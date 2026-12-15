@@ -8,7 +8,7 @@ import {
   LIVE_WAIT_MS,
   MAX_ID,
   MAX_TABS,
-  PROTOCOL,
+  SERVICE_PROTOCOL,
   isLoopbackOrigin,
 } from "../../live/wire";
 import { NOTHING, isRecord, parseJson } from "../util";
@@ -27,6 +27,7 @@ import { createHub } from "./hub";
 import type { Hub, Query } from "./hub";
 import { ensureDir, readKeys, saveKeys, socketPathOf } from "./keys";
 import { samePeer } from "./peer";
+import { scopeOf } from "./project";
 
 type ServiceOptions = {
   port: number;
@@ -122,19 +123,24 @@ const attachTab = (hub: Hub, socket: Socket, origin: string): void => {
   socket.on("error", closed);
 };
 
-const queryOf = (command: Record<string, unknown>): Query => ({
-  origins: Array.isArray(command.origins)
-    ? command.origins.filter(
-        (value): value is string => typeof value === "string"
-      )
-    : [],
-  timeout:
-    typeof command.timeout === "number"
-      ? Math.min(Math.max(command.timeout, 0), MAX_WAIT_MS)
-      : LIVE_WAIT_MS,
-  ...(typeof command.tab === "string" ? { tab: command.tab } : {}),
-  ...(typeof command.after === "number" ? { after: command.after } : {}),
-});
+const queryOf = (command: Record<string, unknown>): Query => {
+  const project = scopeOf(command.project);
+
+  return {
+    origins: Array.isArray(command.origins)
+      ? command.origins.filter(
+          (value): value is string => typeof value === "string"
+        )
+      : [],
+    ...(project === undefined ? {} : { project }),
+    timeout:
+      typeof command.timeout === "number"
+        ? Math.min(Math.max(command.timeout, 0), MAX_WAIT_MS)
+        : LIVE_WAIT_MS,
+    ...(typeof command.tab === "string" ? { tab: command.tab } : {}),
+    ...(typeof command.after === "number" ? { after: command.after } : {}),
+  };
+};
 
 const listenTcp = async (server: Server, port: number): Promise<void> => {
   await new Promise<void>((resolve, reject) => {
@@ -199,6 +205,12 @@ const openRelay = (
     isRecord(command) && typeof command.origin === "string"
       ? command.origin
       : "";
+  const project =
+    isRecord(command) &&
+    typeof command.project === "string" &&
+    command.project !== ""
+      ? command.project
+      : undefined;
   const sessions = new Map<string, ReturnType<Hub["relay"]>>();
 
   socket.on("close", () => {
@@ -236,11 +248,15 @@ const openRelay = (
         return;
       }
 
-      session = hub.relay(origin, (message) => {
-        if (!socket.destroyed) {
-          socket.write(`${JSON.stringify({ message, tabId })}\n`);
-        }
-      });
+      session = hub.relay(
+        origin,
+        (message) => {
+          if (!socket.destroyed) {
+            socket.write(`${JSON.stringify({ message, tabId })}\n`);
+          }
+        },
+        project
+      );
 
       sessions.set(tabId, session);
     }
@@ -359,8 +375,20 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
     }
 
     if (command.cmd === "pair") {
+      const { origins, project } = queryOf(command);
+      const home = Array.isArray(command.home)
+        ? command.home.filter(
+            (value): value is string => typeof value === "string"
+          )
+        : undefined;
+      const invites = hub.invite(origins, {
+        fallback: command.fallback === true,
+        ...(home === undefined ? {} : { home }),
+        ...(project === undefined ? {} : { project }),
+      });
+
       socket.end(
-        `${JSON.stringify({ invites: hub.invite(queryOf(command).origins), ok: true, protocol: PROTOCOL })}\n`
+        `${JSON.stringify({ invites, ok: true, paired: hub.paired(home ?? origins), protocol: SERVICE_PROTOCOL })}\n`
       );
 
       return;

@@ -2,14 +2,18 @@ import { spawn } from "node:child_process";
 import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
 
-import { LIVE_WAIT_MS, PROTOCOL } from "../../live/wire";
+import { LIVE_WAIT_MS, SERVICE_PROTOCOL } from "../../live/wire";
 import { isRecord, parseJson, sleep } from "../util";
 import type { Answer, Invite } from "./hub";
 import { liveDir, socketPathOf } from "./keys";
+import type { Scope } from "./project";
 
 type Command = {
   cmd: "now" | "wait" | "stop" | "pair";
   origins?: readonly string[];
+  project?: Scope;
+  fallback?: boolean;
+  home?: readonly string[];
   tab?: string;
   after?: number;
   timeout?: number;
@@ -37,8 +41,15 @@ const invitesOf = (answer: unknown): Invite[] =>
           isRecord(item) &&
           typeof item.origin === "string" &&
           typeof item.kid === "string" &&
-          typeof item.key === "string"
+          typeof item.key === "string" &&
+          typeof item.asked === "boolean" &&
+          (item.path === undefined || typeof item.path === "string")
       )
+    : [];
+
+const pairedOf = (answer: unknown): string[] =>
+  isRecord(answer) && Array.isArray(answer.paired)
+    ? answer.paired.filter((item): item is string => typeof item === "string")
     : [];
 
 const ask = async (
@@ -126,7 +137,7 @@ const current = async (socketPath: string): Promise<boolean> => {
   });
   const protocol: unknown = isRecord(answer) ? answer.protocol : undefined;
 
-  return typeof protocol === "number" && protocol >= PROTOCOL;
+  return typeof protocol === "number" && protocol >= SERVICE_PROTOCOL;
 };
 
 const retire = async (socketPath: string): Promise<boolean> => {
@@ -177,4 +188,4 @@ const ensureService = async (
   return "";
 };
 
-export { ask, ensureService, invitesOf, reachable };
+export { ask, ensureService, invitesOf, pairedOf, reachable };

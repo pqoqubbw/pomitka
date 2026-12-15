@@ -10,12 +10,15 @@ import type { Counts } from "../../types";
 import { cleanDeep, cleanText } from "../clean";
 import { isRecord } from "../util";
 import type { Key } from "./keys";
+import { within } from "./project";
+import type { Scope } from "./project";
 
 type Issue = Record<string, unknown> & { id: string; tier: string };
 
 type Tab = {
   id: string;
   origin: string;
+  project: string | undefined;
   url: string;
   loadId: string;
   focused: boolean;
@@ -82,6 +85,7 @@ type Found = {
   moved?: { from: string; to: string };
   outdated?: boolean;
   truncated?: { sent: number; total: number };
+  others?: TabInfo[];
 };
 
 type Missing = {
@@ -90,12 +94,16 @@ type Missing = {
   tabs: TabInfo[];
   tab?: TabInfo;
   rev?: number;
+  busy?: boolean;
+  relayed?: string[];
+  foreign?: TabInfo[];
 };
 
 type Answer = Found | Missing;
 
 type Query = {
   origins: string[];
+  project?: Scope;
   tab?: string;
   after?: number;
   timeout: number;
@@ -109,17 +117,33 @@ type Session = {
   tabNonce: string;
   key: string | null;
   tab: Tab | null;
+  project?: string;
 };
 
-type Invite = { origin: string; kid: string; key: string };
+type Invite = {
+  origin: string;
+  kid: string;
+  key: string;
+  path?: string;
+  asked: boolean;
+};
+
+type Wanted = { project?: Scope; fallback?: boolean; home?: string[] };
+
+type Waiting = { at: number; path?: string };
 
 type Hub = {
   open: (origin: string, send: (message: unknown) => void) => Session;
-  relay: (origin: string, send: (message: unknown) => void) => Session;
+  relay: (
+    origin: string,
+    send: (message: unknown) => void,
+    project?: string
+  ) => Session;
   message: (session: Session, message: unknown) => boolean;
   closed: (session: Session) => void;
   query: (query: Query) => Promise<Answer>;
-  invite: (origins: readonly string[]) => Invite[];
+  invite: (origins: readonly string[], wanted?: Wanted) => Invite[];
+  paired: (origins: readonly string[]) => string[];
   connected: () => boolean;
   sweep: (now: number) => void;
   wake: () => void;
@@ -141,6 +165,7 @@ const MAX_REVS = 4096;
 const MAX_OUTCOMES = 5000;
 const GONE_MS = 2000;
 const RELOAD_MS = 10_000;
+const REUSE_MS = 24 * 60 * 60 * 1000;
 
 const hex = (bytes: number): string =>
   process.getBuiltinModule("node:crypto").randomBytes(bytes).toString("hex");
@@ -191,13 +216,25 @@ const routeOf = (value: string): string => {
 
 const slotOf = (origin: string, id: string): string => `${origin} ${id}`;
 
+const allowedBy = (
+  query: Pick<Query, "origins" | "project">
+): ((tab: Tab) => boolean) => {
+  const origins = new Set(query.origins);
+  const { project } = query;
+
+  return (tab) =>
+    project !== undefined && tab.project !== undefined
+      ? within(tab.project, project)
+      : origins.size === 0 || origins.has(tab.origin);
+};
+
 const scoreOf = (tab: Tab): number =>
   (tab.connected ? 4 : 0) + (tab.focused ? 2 : 0) + (tab.visible ? 1 : 0);
 
 const pickTab = (
   tabs: ReadonlyMap<string, Tab>,
   owners: ReadonlyMap<number, string>,
-  query: Pick<Query, "origins" | "tab" | "after">
+  query: Pick<Query, "origins" | "project" | "tab" | "after">
 ): Tab | null => {
   const list = [...tabs.values()].filter((tab) => tab.rev > 0);
 
@@ -205,9 +242,7 @@ const pickTab = (
     return list.find((tab) => tab.id === query.tab) ?? null;
   }
 
-  const origins = new Set(query.origins);
-  const allowed = (tab: Tab): boolean =>
-    origins.size === 0 || origins.has(tab.origin);
+  const allowed = allowedBy(query);
   const owner =
     query.after === undefined
       ? undefined
@@ -392,6 +427,7 @@ const tabOf = (
     level: old?.level ?? "aa",
     loadId: message.loadId,
     origin: session.origin,
+    project: session.project,
     ...kept(old),
     rev: old?.rev ?? 0,
     send: session.send,
@@ -418,6 +454,25 @@ const issuesOf = (value: unknown): Issue[] => {
 
 const urlOf = (value: string): string =>
   cleanText(withoutPairing(value), URL_MAX);
+
+const pathOf = (origin: string, value: unknown): string | undefined => {
+  if (
+    typeof value !== "string" ||
+    value.length > URL_MAX ||
+    !value.startsWith("/") ||
+    value.startsWith("//")
+  ) {
+    return undefined;
+  }
+
+  try {
+    const url = new URL(value, origin);
+
+    return url.origin === origin ? cleanText(url.pathname, URL_MAX) : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const idsOf = (value: unknown): string[] =>
   Array.isArray(value)
@@ -515,7 +570,8 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     return true;
   };
 
-  const waiting = new Map<string, number>();
+  const waiting = new Map<string, Waiting>();
+  const relays = new Set<string>();
   const waiters = new Set<() => void>();
   const owners = new Map<number, string>();
   let rev = 0;
@@ -537,8 +593,14 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     session.tabNonce = message.nonce;
 
     if (typeof message.kid !== "string") {
+      const path = pathOf(session.origin, message.path);
+
       waiting.delete(session.origin);
-      waiting.set(session.origin, Date.now());
+
+      waiting.set(session.origin, {
+        at: Date.now(),
+        ...(path === undefined ? {} : { path }),
+      });
 
       while (waiting.size > MAX_WAITING) {
         const oldest = waiting.keys().next().value;
@@ -557,13 +619,31 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
 
     const known = keys.get(message.kid);
 
-    if (known === undefined || known.origin !== session.origin) {
+    if (
+      known !== undefined &&
+      !known.used &&
+      Date.now() - known.at >= REUSE_MS
+    ) {
+      keys.delete(message.kid);
+      saveKeys();
+    }
+
+    if (
+      known === undefined ||
+      known.origin !== session.origin ||
+      !keys.has(message.kid)
+    ) {
       session.send({ t: "unknown" });
 
       return false;
     }
 
     session.key = known.key;
+
+    if (!known.used) {
+      keys.set(message.kid, { ...known, used: true });
+      saveKeys();
+    }
 
     session.send({
       mac: macOf(
@@ -823,6 +903,22 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
   };
 
   const query = async (wanted: Query): Promise<Answer> => {
+    const othersOf = (picked: Tab): TabInfo[] => {
+      if (wanted.tab !== undefined || wanted.after !== undefined) {
+        return [];
+      }
+
+      const allowed = allowedBy(wanted);
+
+      return [...tabs.values()]
+        .filter(
+          (tab) =>
+            tab !== picked && tab.connected && tab.rev > 0 && allowed(tab)
+        )
+        .toSorted((a, b) => scoreOf(b) - scoreOf(a) || b.focusAt - a.focusAt)
+        .map((tab) => infoOf(tab));
+    };
+
     const ready = (): Found | null => {
       const tab = pickTab(tabs, owners, wanted);
 
@@ -835,7 +931,10 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
         return null;
       }
 
-      return answerOf(tab, owners, wanted.after);
+      const others = othersOf(tab);
+      const found = answerOf(tab, owners, wanted.after);
+
+      return others.length === 0 ? found : { ...found, others };
     };
 
     const lost = (): Missing | null => {
@@ -927,10 +1026,36 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
           reason = "no_tab";
         }
 
+        const allowed = allowedBy(wanted);
+        const busy = [...tabs.values()].some(
+          (known) => known.connected && allowed(known)
+        );
+        const relayed = [...relays].filter(
+          (origin) =>
+            wanted.origins.length === 0 || wanted.origins.includes(origin)
+        );
+        const foreign = [...tabs.values()]
+          .filter(
+            (known) =>
+              known.connected &&
+              known.rev > 0 &&
+              known.project !== undefined &&
+              wanted.origins.includes(known.origin) &&
+              !allowed(known)
+          )
+          .map((known) => infoOf(known));
+
         finish(
           reason === "gone"
             ? (lost() ?? { ok: false, reason, tabs: listTabs(tabs) })
-            : { ok: false, reason, tabs: listTabs(tabs) }
+            : {
+                ok: false,
+                reason,
+                tabs: listTabs(tabs),
+                ...(busy ? { busy } : {}),
+                ...(relayed.length === 0 ? {} : { relayed }),
+                ...(foreign.length === 0 ? {} : { foreign }),
+              }
         );
       }, wanted.timeout);
 
@@ -939,42 +1064,95 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     });
   };
 
-  const invite = (origins: readonly string[]): Invite[] => {
-    const now = Date.now();
-    const wanted = new Set(
-      [...waiting].flatMap(([origin, at]) =>
-        now - at < DROP_MS &&
-        isLoopbackOrigin(origin) &&
-        (origins.length === 0 || origins.includes(origin))
-          ? [origin]
-          : []
-      )
+  const pairedOrigins = (): Set<string> =>
+    new Set(
+      [...keys.values()]
+        .filter((known) => known.used)
+        .map((known) => known.origin)
     );
 
-    return [...wanted].map((origin) => {
-      while (keys.size >= MAX_KEYS) {
-        const oldest = keys.keys().next().value;
+  const mint = (origin: string, now: number): { kid: string; key: string } => {
+    const spare = [...keys].find(
+      ([, known]) =>
+        known.origin === origin && !known.used && now - known.at < REUSE_MS
+    );
 
-        if (oldest === undefined) {
-          break;
-        }
+    if (spare !== undefined) {
+      const [kid, known] = spare;
 
-        keys.delete(oldest);
+      return { key: known.key, kid };
+    }
+
+    for (const [kid, known] of keys) {
+      if (known.origin === origin && !known.used) {
+        keys.delete(kid);
+      }
+    }
+
+    while (keys.size >= MAX_KEYS) {
+      const oldest = keys.keys().next().value;
+
+      if (oldest === undefined) {
+        break;
       }
 
-      const kid = hex(KID_BYTES);
-      const key = hex(KEY_BYTES);
+      keys.delete(oldest);
+    }
 
-      keys.set(kid, { key, origin });
+    const kid = hex(KID_BYTES);
+    const key = hex(KEY_BYTES);
+
+    keys.set(kid, { at: now, key, origin, used: false });
+
+    return { key, kid };
+  };
+
+  const invite = (
+    origins: readonly string[],
+    { fallback = false, home, project }: Wanted
+  ): Invite[] => {
+    const allowed = allowedBy({
+      origins: [...origins],
+      ...(project === undefined ? {} : { project }),
+    });
+
+    if ([...tabs.values()].some((tab) => tab.connected && allowed(tab))) {
+      return [];
+    }
+
+    const now = Date.now();
+    const asked = [...waiting].flatMap(([origin, seen]) =>
+      now - seen.at < DROP_MS &&
+      isLoopbackOrigin(origin) &&
+      (origins.length === 0 || origins.includes(origin))
+        ? [{ origin, path: seen.path }]
+        : []
+    );
+    const picked =
+      asked.length > 0 || !fallback
+        ? asked
+        : [...new Set(home ?? origins)]
+            .filter(
+              (origin) =>
+                isLoopbackOrigin(origin) && !pairedOrigins().has(origin)
+            )
+            .map((origin) => ({ origin, path: undefined }));
+
+    return picked.map(({ origin, path }) => {
       waiting.delete(origin);
 
-      return { key, kid, origin };
+      return {
+        ...mint(origin, now),
+        asked: asked.length > 0,
+        origin,
+        ...(path === undefined ? {} : { path }),
+      };
     });
   };
 
   const sweep = (now: number): void => {
-    for (const [origin, at] of waiting) {
-      if (now - at > DROP_MS) {
+    for (const [origin, seen] of waiting) {
+      if (now - seen.at > DROP_MS) {
         waiting.delete(origin);
       }
     }
@@ -989,8 +1167,8 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
   return {
     closed,
     connected: () => [...tabs.values()].some((tab) => tab.connected),
-    invite: (origins) => {
-      const found = invite(origins);
+    invite: (origins, wanted = {}) => {
+      const found = invite(origins, wanted);
 
       if (found.length > 0) {
         saveKeys();
@@ -1008,16 +1186,26 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
       tabNonce: "",
       trusted: false,
     }),
+    paired: (origins) => {
+      const known = pairedOrigins();
+
+      return origins.filter((origin) => known.has(origin));
+    },
     query,
-    relay: (origin, send) => ({
-      key: "relay",
-      nonce: "",
-      origin,
-      send,
-      tab: null,
-      tabNonce: "",
-      trusted: true,
-    }),
+    relay: (origin, send, project) => {
+      relays.add(origin);
+
+      return {
+        key: "relay",
+        nonce: "",
+        origin,
+        ...(project === undefined ? {} : { project }),
+        send,
+        tab: null,
+        tabNonce: "",
+        trusted: true,
+      };
+    },
     sweep,
     wake,
   };

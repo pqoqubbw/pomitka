@@ -4,6 +4,7 @@ import { countsOf } from "../report/json";
 import { createMemory } from "./gone";
 import { hotChannel } from "./hot";
 import type { Hot } from "./hot";
+import { redact } from "./redact";
 import {
   HEADLESS,
   LIVE_PORT,
@@ -22,6 +23,8 @@ type Link = { pairing: Pairing | null; nonce: string; authed: boolean };
 const STORE_KEY = "pomitka:live";
 const STALE_KEY = "pomitka:live-stale";
 const HINT_KEY = "pomitka:live-hint";
+const POLICY_KEY = "pomitka:live-policy";
+const HOST_KEY = "pomitka:live-host";
 const PAIR_PARAM = "pomitka-pair";
 const PAIR_LINK = /^(?<kid>[\da-f]{16})\.(?<key>[\da-f]{64})$/u;
 const TAB_KEY = "pomitka:tab";
@@ -252,13 +255,43 @@ const missedRecently = (): boolean => {
   return Date.now() - at < MISS_MS;
 };
 
+const pathOf = (path: string): { path?: string } =>
+  redact(path) === path ? { path } : {};
+
+const socketTo = (url: string): WebSocket | null => {
+  try {
+    return new WebSocket(url);
+  } catch {
+    return null;
+  }
+};
+
+const once = (key: string, say: () => void): void => {
+  if (read(sessionStorage, key) === null) {
+    write(sessionStorage, key, "1");
+    say();
+  }
+};
+
 const connectBridge = (
   instance: Instance,
   options: BridgeOptions = {}
 ): (() => void) => {
+  if (Reflect.get(globalThis, Symbol.for(HEADLESS)) === true) {
+    return NOTHING;
+  }
+
+  if (!isLoopbackHost(location.hostname)) {
+    once(HOST_KEY, () => {
+      console.info(
+        `pomitka: coding agents can read this tab only on localhost, 127.0.0.1 or a name under .localhost. open it at ${location.protocol}//localhost${location.port === "" ? "" : `:${location.port}`} to connect it.`
+      );
+    });
+
+    return NOTHING;
+  }
+
   if (
-    Reflect.get(globalThis, Symbol.for(HEADLESS)) === true ||
-    !isLoopbackHost(location.hostname) ||
     !globalThis.isSecureContext ||
     crypto.subtle === undefined ||
     typeof WebSocket === "undefined"
@@ -269,6 +302,7 @@ const connectBridge = (
   takePairing();
 
   const port = options.port ?? LIVE_PORT;
+  const target = `ws://127.0.0.1:${port}`;
   const tabId = tabIdOf();
   const loadId = randomHex(NONCE_BYTES);
   const state: {
@@ -496,7 +530,14 @@ const connectBridge = (
       return;
     }
 
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/`);
+    const socket = socketTo(`${target}/`);
+
+    if (socket === null) {
+      write(sessionStorage, MISS_KEY, String(Date.now()));
+
+      return;
+    }
+
     const link: Link = {
       authed: false,
       nonce: randomHex(NONCE_BYTES),
@@ -514,7 +555,9 @@ const connectBridge = (
           nonce: link.nonce,
           t: "hello",
           v: 1,
-          ...(link.pairing === null ? {} : { kid: link.pairing.kid }),
+          ...(link.pairing === null
+            ? pathOf(location.pathname)
+            : { kid: link.pairing.kid }),
         })
       );
     });
@@ -641,6 +684,20 @@ const connectBridge = (
     send({ t: "leaving" });
   };
 
+  const onPolicy = (event: Event): void => {
+    if (
+      "blockedURI" in event &&
+      typeof event.blockedURI === "string" &&
+      event.blockedURI.startsWith(target)
+    ) {
+      once(POLICY_KEY, () => {
+        console.warn(
+          `pomitka: this page's content security policy blocks ${target}, so coding agents can't read this tab. add it to connect-src while you develop, or in a vite app use pomitka() from pomitka/vite.`
+        );
+      });
+    }
+  };
+
   const onHash = (): void => {
     takePairing();
 
@@ -660,6 +717,7 @@ const connectBridge = (
     globalThis.removeEventListener("hashchange", onHash);
     globalThis.removeEventListener("pagehide", onLeave);
     DOC.removeEventListener(document, "visibilitychange", onFocus);
+    DOC.removeEventListener(document, "securitypolicyviolation", onPolicy);
     stayHome();
     state.socket?.close();
   };
@@ -690,6 +748,7 @@ const connectBridge = (
   globalThis.addEventListener("hashchange", onHash);
   globalThis.addEventListener("pagehide", onLeave);
   DOC.addEventListener(document, "visibilitychange", onFocus);
+  DOC.addEventListener(document, "securitypolicyviolation", onPolicy);
 
   if (hot === null) {
     connect();

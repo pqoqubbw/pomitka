@@ -2,6 +2,7 @@ import { connect } from "node:net";
 import type { Socket } from "node:net";
 
 import { samePeer } from "./cli/live/peer";
+import { projectOf } from "./cli/live/project";
 import { ensureService, reachable } from "./cli/live/reader";
 import { PROJECT_PATH, projectOfRoot } from "./cli/project";
 import type { Project } from "./cli/project";
@@ -99,6 +100,7 @@ const pomitka = (): Plugin => ({
     const vetted = new WeakMap<object, Promise<boolean>>();
     const tabsOf = new WeakMap<object, Set<string>>();
     const links = new Map<string, Socket>();
+    const scope = projectOf(server.config.root ?? process.cwd());
     let port = "";
     const root = server.config.root ?? process.cwd();
     const known: { at: number; project: Project | null } = {
@@ -204,7 +206,10 @@ const pomitka = (): Plugin => ({
       let text = "";
 
       socket.setEncoding("utf-8");
-      socket.write(`${JSON.stringify({ cmd: "relay", origin })}\n`);
+
+      socket.write(
+        `${JSON.stringify({ cmd: "relay", origin, project: scope })}\n`
+      );
 
       socket.on("data", (chunk: string) => {
         text += chunk;

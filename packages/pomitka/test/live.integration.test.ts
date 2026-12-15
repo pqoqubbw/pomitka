@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { createServer as createNetServer } from "node:net";
@@ -147,6 +147,16 @@ const state: {
 
 const LEAK_WINDOW_MS = 3000;
 
+const causeOf = (result: Result): string | undefined =>
+  (
+    JSON.parse(result.stderr.trim().split("\n").at(-1) ?? "{}") as {
+      error?: { cause?: string };
+    }
+  ).error?.cause;
+const linkOf = (result: Result): string =>
+  /(?<link>http\S+#pomitka-pair=[\d.a-f]+)/u.exec(result.stderr)?.groups
+    ?.link ?? "";
+
 describe("pomitka now", () => {
   beforeAll(async () => {
     const server = createServer((request, response) => {
@@ -158,6 +168,10 @@ describe("pomitka now", () => {
       }
 
       response.setHeader("content-type", "text/html");
+
+      if (request.url === "/locked") {
+        response.setHeader("content-security-policy", "default-src 'self'");
+      }
 
       response.end(
         request.url === "/menu"
@@ -331,7 +345,9 @@ describe("pomitka now", () => {
       const stranger = await browser.newContext();
       const fresh = await stranger.newPage();
 
-      await fresh.goto(state.url);
+      await fresh.goto(
+        `${state.url}reset/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b?token=secret`
+      );
 
       await new Promise<void>((resolve) => {
         setTimeout(resolve, LEAK_WINDOW_MS);
@@ -375,11 +391,27 @@ describe("pomitka now", () => {
 
       const away = await runCli(run, ["now", "--json"]);
 
+      const hellos = received
+        .filter((text) => text.includes('"hello"'))
+        .map((text) => JSON.parse(text) as { kid?: string; path?: string });
+
       expect({
         after: [
           after.exit,
           after.live.diff?.fixed.length,
           after.reports[0]?.issues.length,
+        ],
+        hello: [
+          hellos.some((hello) => hello.kid !== undefined),
+          hellos
+            .filter((hello) => hello.kid !== undefined)
+            .every((hello) => hello.path === undefined),
+          hellos
+            .filter((hello) => hello.kid === undefined)
+            .map((hello) => hello.path),
+          received.some(
+            (text) => text.includes("secret") || text.includes("9f86d081")
+          ),
         ],
         away: [away.code, away.stdout.includes('"rev"')],
         upgraded: [upgraded.code, upgraded.stdout.includes('"rev"')],
@@ -413,6 +445,7 @@ describe("pomitka now", () => {
         twice: [twice.code, twice.stderr.includes("already running")],
       }).toStrictEqual({
         after: [0, 1, 0],
+        hello: [true, true, [undefined], false],
         away: [1, true],
         upgraded: [0, true],
         text: [true, true, true],
@@ -598,6 +631,121 @@ describe("pomitka now", () => {
           still: 1,
         },
         gone: [2, "", "tab_gone"],
+      });
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "points the user at the page and the reason when no tab is connected",
+    async () => {
+      const run = await freshRun();
+
+      state.run = run;
+
+      const { browser } = state;
+
+      if (browser === null) {
+        throw new Error("the browser did not start");
+      }
+
+      const context = await browser.newContext();
+
+      onTestFinished(async () => {
+        await runCli(run, ["live", "--stop"]);
+        await context.close();
+      });
+
+      const configure = (config: Record<string, unknown>): void => {
+        writeFileSync(
+          path.join(run.cwd, "pomitka.config.json"),
+          JSON.stringify(config)
+        );
+      };
+
+      configure({ base: `http://localhost:${await freePort()}` });
+
+      const down = await runCli(run, ["now", "--timeout", "1", "--json"]);
+
+      configure({ base: state.url, routes: ["/locked"] });
+
+      const locked = await runCli(run, ["now", "--timeout", "1", "--json"]);
+
+      configure({ base: state.url, routes: ["/deep/page?x=1"] });
+
+      const first = linkOf(await runCli(run, ["now", "--timeout", "1"]));
+      const again = linkOf(await runCli(run, ["now", "--timeout", "1"]));
+      const page = await context.newPage();
+
+      await page.goto(first);
+
+      const read = await runCli(run, ["now", "--json"]);
+      const other = await context.newPage();
+
+      await other.goto(state.url);
+
+      await expect
+        .poll(
+          async () => {
+            const result = await runCli(run, ["now"]);
+
+            return result.stdout;
+          },
+          { timeout: 20_000 }
+        )
+        .toContain("1 more tab of this project is open: tab ");
+
+      const warnings: string[] = [];
+
+      other.on("console", (message) => {
+        if (message.type() === "warning") {
+          warnings.push(message.text());
+        }
+      });
+
+      await other.goto(`${state.url}locked`);
+
+      await expect
+        .poll(() => warnings.join("\n"), { timeout: 10_000 })
+        .toContain("content security policy blocks ws://127.0.0.1:");
+
+      await page.close();
+      await other.close();
+
+      const loop = state.url.replace("localhost", "127.0.0.1");
+      const looped = await context.newPage();
+
+      await looped.goto(`${loop}deep/page`);
+
+      const asked = { link: "" };
+
+      await expect
+        .poll(
+          async () => {
+            asked.link = linkOf(await runCli(run, ["now", "--timeout", "1"]));
+
+            return asked.link.startsWith(`${loop}deep/page#pomitka-pair=`);
+          },
+          { timeout: 20_000 }
+        )
+        .toBe(true);
+
+      await looped.goto(asked.link);
+
+      const viaLoop = await runCli(run, ["now", "--json"]);
+
+      expect({
+        again: again === first,
+        loop: [viaLoop.code, (JSON.parse(viaLoop.stdout) as Doc).live.tab.url],
+        causes: [down.code, causeOf(down), locked.code, causeOf(locked)],
+        link: first.startsWith(`${state.url}deep/page?x=1#pomitka-pair=`),
+        read: [read.code, (JSON.parse(read.stdout) as Doc).live.tab.url],
+      }).toStrictEqual({
+        again: true,
+        loop: [1, `${loop}deep/page`],
+        causes: [2, "server_down", 2, "csp"],
+        link: true,
+        read: [1, `${state.url}deep/page?x=1`],
       });
     },
     TIMEOUT_MS

@@ -14,6 +14,8 @@ const LIVE_WAIT_MS = 8000;
 
 const PROTOCOL = 2;
 
+const SERVICE_PROTOCOL = 3;
+
 const HEADLESS = "pomitka.headless/1";
 
 const PAIRED = /(?<lead>[#&])pomitka-pair=[^&]*&?/gu;
@@ -40,6 +42,7 @@ export {
   MAX_LINE,
   MAX_TABS,
   PROTOCOL,
+  SERVICE_PROTOCOL,
   isLoopbackHost,
   isLoopbackOrigin,
   isTabId,
