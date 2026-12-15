@@ -1,3 +1,5 @@
+import nodePath from "node:path";
+
 type Env = Record<string, string | undefined>;
 
 type Format = "text" | "json" | "github";
@@ -76,16 +78,23 @@ const dlxOf = (env: Env): string => {
   return RUNNERS.find(([prefix]) => agent.startsWith(prefix))?.[1] ?? "npx";
 };
 
-const installedAt = (script: string, cwd: string, sep: string): boolean => {
-  const at = script.indexOf(`${sep}node_modules${sep}`);
+const BINS = ["pomitka", "pomitka.cmd"];
 
-  if (at === -1) {
-    return false;
+const installedAt = (
+  cwd: string,
+  exists: (path: string) => boolean
+): boolean => {
+  for (let dir = nodePath.resolve(cwd); ; dir = nodePath.dirname(dir)) {
+    if (exists(nodePath.join(dir, "package.json"))) {
+      return BINS.some((bin) =>
+        exists(nodePath.join(dir, "node_modules", ".bin", bin))
+      );
+    }
+
+    if (nodePath.dirname(dir) === dir) {
+      return false;
+    }
   }
-
-  const owner = script.slice(0, at);
-
-  return cwd === owner || cwd.startsWith(`${owner}${sep}`);
 };
 
 const formatOf = ({ env, flags }: ModeInput): Format => {

@@ -547,7 +547,10 @@ const navigate = async (
       if (REFUSED.test(errorText)) {
         if (!waiting) {
           waiting = true;
-          onWait();
+
+          if (!SERVERS.has(new URL(url).origin)) {
+            onWait();
+          }
         }
 
         if (Date.now() >= deadline || !(await serverUp(url))) {

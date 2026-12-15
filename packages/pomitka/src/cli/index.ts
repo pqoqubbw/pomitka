@@ -677,7 +677,9 @@ const firstSeen = (
   diff: ReturnType<typeof guardDiff>,
   before: readonly Report[]
 ): ReturnType<typeof guardDiff> => {
-  const urls = new Set(before.map((report) => report.url));
+  const urls = new Set(
+    before.filter((report) => report.version !== "").map((report) => report.url)
+  );
   const schemes = schemesOf(before[0]);
 
   const fresh = (entry: Entry): boolean => {
@@ -1363,7 +1365,7 @@ const output = createOutput(
   modeOf({
     env: process.env,
     flags: globalsOf(argv),
-    installed: installedAt(import.meta.filename, process.cwd(), nodePath.sep),
+    installed: installedAt(process.cwd(), existsSync),
     platform: process.platform,
     tty: {
       stderr: process.stderr.isTTY,

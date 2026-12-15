@@ -201,7 +201,7 @@ npx pomitka verify
 
 `init` writes `"scheme": "both"` when your styles have a dark mode: a `prefers-color-scheme: dark` query, Tailwind `dark:` classes, a `darkMode` setting or `@custom-variant dark`, a `.dark` class or `[data-theme="dark"]` selector, or `next-themes` or `mode-watcher`. The dark pass only sets `prefers-color-scheme: dark`. A class-based theme shows its dark colors there only if a script sets the class from that media query, as `next-themes` does with `enableSystem`; otherwise the dark pass checks the light colors again.
 
-`verify` checks every route in the config on the same host as the last check, plus any other page the last `check` covered, so `check /settings` followed by `verify` still covers the whole config. It runs in the config's `scheme` and the last check's scheme together, so if either was dark, the verify includes dark. A finding on a page or in a scheme the last check didn't cover is listed under `still`, never `new`, because the last check couldn't have seen it. `--against file` compares with that report instead of `.pomitka/last.json`, and then only reruns that report's pages in its scheme.
+`verify` checks every route in the config on the same host as the last check, plus any other page the last `check` covered, so `check /settings` followed by `verify` still covers the whole config. It runs in the config's `scheme` and the last check's scheme together, so if either was dark, the verify includes dark. A finding on a page or in a scheme the last check didn't cover, or on a page that failed to load in it, is listed under `still`, never `new`, because the last check couldn't have seen it. `--against file` compares with that report instead of `.pomitka/last.json`, and then only reruns that report's pages in its scheme.
 
 `check` and `verify` both rewrite `.pomitka/last.json`, so a fix shows under `fixed` once. After a fix, run `verify`, not `check`. A `check` after the fix makes the fixed state the new baseline, and `verify` then has nothing to report as fixed.
 
@@ -251,7 +251,7 @@ If a page reloads or redirects while pomitka checks it, pomitka checks the new d
 
 When nothing answers at a URL's address, pomitka prints `nothing answers at localhost:3000 yet, waiting up to 10 s for the server…` on stderr once per address and waits up to 10 s for a dev server that is still starting. After that the URL fails with exit code 3. On a local address its JSON error gets `hint: "start the dev server"`, and the text output ends with `next: start the dev server, then npx --no-install pomitka check …` with your arguments. Other URLs on the same address fail right away instead of waiting again.
 
-The `next:` line runs pomitka through `npx --no-install pomitka` when pomitka is installed in the project. Otherwise it uses the runner that started it: `npx`, `pnpm dlx`, `yarn dlx` or `bunx`.
+The `next:` line runs pomitka through `npx --no-install pomitka` when the nearest `package.json` above the current folder has pomitka in its `node_modules/.bin`. Otherwise it uses the runner that started it: `npx`, `pnpm dlx`, `yarn dlx` or `bunx`.
 
 The CLI needs Chrome, Chromium, Edge or Brave 123 or newer. It uses the one in `CHROME_PATH` if you set it, then one installed on the machine, then Playwright's, then the Chrome headless shell in pomitka's cache. Without any of them it exits 4 and prints the command that installs the headless shell there:
 

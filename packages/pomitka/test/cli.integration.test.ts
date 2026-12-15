@@ -472,16 +472,20 @@ describe.concurrent("pomitka cli", () => {
       const doc = JSON.parse(checked.stdout) as {
         reports: { error?: { reason: string; hint?: string } }[];
       };
+      const verified = await runCli(["verify"], cwd);
+      const line = `nothing answers at 127.0.0.1:${port} yet, waiting up to 10 s for the server`;
 
       expect({
         code: checked.code,
         error: doc.reports[0]?.error,
-        waiting: checked.stderr.includes(
-          `nothing answers at 127.0.0.1:${port} yet, waiting up to 10 s for the server`
-        ),
+        verify: verified.code,
+        waits: verified.stderr.split(line).length - 1,
+        waiting: checked.stderr.includes(line),
       }).toMatchObject({
         code: 3,
         error: { hint: "start the dev server", reason: "page_error" },
+        verify: 3,
+        waits: 1,
         waiting: true,
       });
     },
@@ -546,6 +550,46 @@ describe.concurrent("pomitka cli", () => {
           .filter((issue) => issue.tier === "certain")
           .map((issue) => issue.rule)
       ).toStrictEqual(["role"]);
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "lists findings of a page that failed in the last check as still",
+    async ({ onTestFinished }) => {
+      const state = { status: 503 };
+      const server = createServer((_request, response) => {
+        response.statusCode = state.status;
+        response.setHeader("content-type", "text/html");
+        response.end(BROKEN);
+      });
+
+      await new Promise<void>((resolve) => {
+        server.listen(0, "127.0.0.1", resolve);
+      });
+
+      onTestFinished(async () => {
+        await closeServer(server);
+      });
+
+      const address = server.address();
+      const url = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}/`;
+      const cwd = scratch("pomitka-failed-before-");
+      const checked = await runCli(["check", url], cwd);
+
+      state.status = 200;
+
+      const verified = await runCli(["verify", "--json"], cwd);
+      const diff = JSON.parse(verified.stdout) as {
+        new: unknown[];
+        still: { issue: { rule: string } }[];
+      };
+
+      expect({
+        check: checked.code,
+        fresh: diff.new.length,
+        still: diff.still.map((entry) => entry.issue.rule).toSorted(),
+      }).toStrictEqual({ check: 3, fresh: 0, still: ["contrast", "role"] });
     },
     TIMEOUT_MS
   );

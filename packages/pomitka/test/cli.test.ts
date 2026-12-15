@@ -332,18 +332,25 @@ describe(modeOf, () => {
       "pnpm dlx",
     ]);
 
+    const files = new Set([
+      "/repo/package.json",
+      "/repo/node_modules/.pnpm/pomitka@1.0.0/node_modules/pomitka/dist/cli.js",
+      "/repo/apps/web/package.json",
+      "/repo/apps/web/node_modules/.bin/pomitka",
+      "/repo/apps/site/package.json",
+      "/repo/apps/win/package.json",
+      "/repo/apps/win/node_modules/.bin/pomitka.cmd",
+    ]);
+
     expect(
       [
-        ["/app/node_modules/pomitka/dist/cli.js", "/app"],
-        [
-          "/app/node_modules/.pnpm/pomitka@1.0.0/node_modules/pomitka/dist/cli.js",
-          "/app/web",
-        ],
-        ["/home/u/.npm/_npx/ab/node_modules/pomitka/dist/cli.js", "/app"],
-        ["/app/packages/pomitka/dist/cli.js", "/app"],
-        ["/app/node_modules/pomitka/dist/cli.js", "/application"],
-      ].map(([script = "", cwd = ""]) => installedAt(script, cwd, "/"))
-    ).toStrictEqual([true, true, false, false, false]);
+        "/repo/apps/web/src",
+        "/repo/apps/site",
+        "/repo/apps/win",
+        "/repo",
+        "/elsewhere",
+      ].map((cwd) => installedAt(cwd, (file) => files.has(file)))
+    ).toStrictEqual([true, false, true, false, false]);
   });
 
   it("reads CI=0 and CI=false as not in ci", () => {

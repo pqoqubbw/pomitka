@@ -105,14 +105,16 @@ const clampSpan = (
 
 const intoScroller = (rect: DOMRect, node: Element): DOMRect | null => {
   const box = node.getBoundingClientRect();
-  const style = getComputedStyle(node);
   const top = box.top + node.clientTop - node.scrollTop;
-  const left = box.left + node.clientLeft - node.scrollLeft;
-  const ltr = style.direction !== "rtl";
+  const start = box.left + node.clientLeft - node.scrollLeft;
+  const left =
+    getComputedStyle(node).direction === "rtl"
+      ? start + node.clientWidth - node.scrollWidth
+      : start;
 
   if (
     missesSpan(rect.top, rect.height, top, node.scrollHeight) ||
-    (ltr && missesSpan(rect.left, rect.width, left, node.scrollWidth))
+    missesSpan(rect.left, rect.width, left, node.scrollWidth)
   ) {
     return null;
   }
@@ -125,31 +127,49 @@ const intoScroller = (rect: DOMRect, node: Element): DOMRect | null => {
   );
 };
 
-const holdsAbsolute = (style: CSSStyleDeclaration): boolean =>
-  style.position !== "static" ||
+const HOLDING_CHANGES =
+  /\b(?:transform|perspective|filter|backdrop-filter|translate|rotate|scale|contain)\b/u;
+
+const holdsFixed = (style: CSSStyleDeclaration): boolean =>
   style.transform !== "none" ||
+  style.translate !== "none" ||
+  style.rotate !== "none" ||
+  style.scale !== "none" ||
+  style.perspective !== "none" ||
   style.filter !== "none" ||
-  style.contain.includes("paint") ||
-  style.contain.includes("layout");
+  style.backdropFilter !== "none" ||
+  HOLDING_CHANGES.test(style.willChange) ||
+  /\b(?:paint|layout|strict|content)\b/u.test(style.contain) ||
+  style.containerType !== "normal";
+
+const holdsAbsolute = (style: CSSStyleDeclaration): boolean =>
+  style.position !== "static" || holdsFixed(style);
+
+const escapeOf = (style: CSSStyleDeclaration): string =>
+  style.position === "fixed" || style.position === "absolute"
+    ? style.position
+    : "";
+
+const holds = (escape: string, style: CSSStyleDeclaration): boolean => {
+  if (escape === "fixed") {
+    return holdsFixed(style);
+  }
+
+  return escape !== "absolute" || holdsAbsolute(style);
+};
 
 const isOutside = (el: Element, found: DOMRect): boolean => {
   const root = DOC.documentElement(document);
   const body = DOC.body(document);
   const shown = getComputedStyle(root);
   const lent = shown.overflowX === "visible" && shown.overflowY === "visible";
-  const own = getComputedStyle(el);
   let rect = found;
-  let pinned = own.position === "fixed";
-  let lifted = own.position === "absolute";
+  let escape = escapeOf(getComputedStyle(el));
 
-  for (
-    let node = parentOf(el);
-    node && node !== root && !pinned;
-    node = parentOf(node)
-  ) {
+  for (let node = parentOf(el); node && node !== root; node = parentOf(node)) {
     const style = getComputedStyle(node);
 
-    if (lifted && !holdsAbsolute(style)) {
+    if (!holds(escape, style)) {
       continue;
     }
 
@@ -166,10 +186,10 @@ const isOutside = (el: Element, found: DOMRect): boolean => {
       rect = inside;
     }
 
-    pinned = style.position === "fixed";
-    lifted = style.position === "absolute";
+    escape = escapeOf(style);
   }
 
+  const pinned = escape === "fixed";
   const left = rect.left + (pinned ? 0 : scrollX);
   const top = rect.top + (pinned ? 0 : scrollY);
   const width = pinned ? innerWidth : root.scrollWidth;
