@@ -14,7 +14,7 @@ import {
 import type { Failure } from "./failure";
 import type { Glyphs, Paint } from "./output";
 import type { Run } from "./run";
-import { onlyInOf } from "./scheme";
+import { elsewhereOf, onlyInOf } from "./scheme";
 import type { SchemeIssue, SchemeReport } from "./scheme";
 import type { SignIn } from "./signin";
 import { LAST_FILE, emptyReport } from "./util";
@@ -83,6 +83,7 @@ type ErrorJson = {
   message: string;
   reason: string;
   details?: readonly string[];
+  next?: string;
   auth?: SignIn;
 };
 
@@ -178,6 +179,43 @@ const lineOf = (issue: IssueJson, glyph: string, paint: Paint): string =>
     .filter((part) => part !== "")
     .join(GAP)}`;
 
+const stringIn = (value: unknown, key: string): string => {
+  const found: unknown =
+    typeof value === "object" && value !== null
+      ? Reflect.get(value, key)
+      : undefined;
+
+  return typeof found === "string" ? oneLine(found) : "";
+};
+
+const fixText = (issue: object): string => {
+  const fix: unknown = Reflect.get(issue, "fix");
+
+  return [stringIn(fix, "text"), stringIn(fix, "code")]
+    .filter((part) => part !== "")
+    .join(GAP);
+};
+
+const detailLines = (issue: IssueJson): string[] => {
+  const why = issue.tier === "review" ? stringIn(issue, "reason") : "";
+  const fix = fixText(issue);
+  const other = elsewhereOf(issue);
+  const otherFix = other === null ? "" : fixText(other);
+
+  return [
+    ...(why === "" ? [] : [`${GAP}why: ${why}`]),
+    ...(fix === "" ? [] : [`${GAP}fix: ${fix}`]),
+    ...(other === null
+      ? []
+      : [
+          `${GAP}in ${other.scheme}: ${oneLine(other.headline)}`,
+          ...(otherFix === "" || otherFix === fix
+            ? []
+            : [`${GAP}fix in ${other.scheme}: ${otherFix}`]),
+        ]),
+  ];
+};
+
 const isFaulted = (run: Run): boolean =>
   run.faults !== undefined && run.faults.length > 0;
 
@@ -264,6 +302,7 @@ const issueLines = (issues: readonly IssueJson[], view: View): string[] => {
   return issues.flatMap((issue, index) => [
     ...(index === first ? [view.paint.bold("improve")] : []),
     lineOf(issue, glyphOf(issue, view), view.paint),
+    ...detailLines(issue),
   ]);
 };
 
@@ -388,6 +427,8 @@ const SECTION_GLYPH: Record<SectionName, keyof Glyphs> = {
   unstable: "warn",
 };
 
+const BARE_SECTIONS = new Set(["fixed", "hidden", "removed"]);
+
 const SECTION_NOTES: Partial<Record<string, string>> = {
   hidden:
     "hiding does not count as a fix. undo it and fix the cause, or tell the user if the element is decorative.",
@@ -430,6 +471,10 @@ const sectionOf = (
 
     for (const entry of shown) {
       lines.push(lineOf(entry.issue, glyph, view.paint));
+
+      if (!BARE_SECTIONS.has(title)) {
+        lines.push(...detailLines(entry.issue));
+      }
 
       if (entry.how !== undefined) {
         lines.push(`${GAP}hidden with ${entry.how}`);
@@ -593,6 +638,7 @@ const errorJson = (failure: Failure): ErrorJson => ({
   ...(failure.details === undefined || failure.details.length === 0
     ? {}
     : { details: failure.details }),
+  ...(failure.next === undefined ? {} : { next: failure.next }),
 });
 
 const reportJson = (run: Run, limit: number): ReportJson => {

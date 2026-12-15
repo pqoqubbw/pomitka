@@ -8,7 +8,7 @@ import type { Parsed, Schemes } from "./args";
 import { authOf, isLoopback, originOf, secretsOf } from "./auth";
 import type { Auth } from "./auth";
 import type { CdpClient } from "./cdp";
-import { INSTALL_COMMAND, isNotFound, launchBrowser } from "./chrome";
+import { installCommand, isNotFound, launchBrowser } from "./chrome";
 import type { Browser } from "./chrome";
 import {
   CONFIG_NAME,
@@ -73,10 +73,10 @@ import {
   writeTrusted,
 } from "./login";
 import { renderHelp } from "./meta";
-import { modeOf } from "./mode";
+import { LOCAL_RUNNER, installedAt, modeOf } from "./mode";
 import { createOutput } from "./output";
 import type { Output } from "./output";
-import { isReport, mergePasses } from "./run";
+import { SERVER_WAIT_MS, isReport, mergePasses } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
 import { auditSchemes, schemeText, schemesOf } from "./scheme";
 import { STATE_DIR, readState, trackedState, writeState } from "./state";
@@ -111,6 +111,7 @@ const HIDDEN_FILE = ".pomitka/hidden.json";
 const PACKAGE_URL = new URL("../package.json", import.meta.url);
 const SKILL_URL = new URL("../skills/pomitka/SKILL.md", import.meta.url);
 const STILL_MS = 15_000;
+const MS_PER_SECOND = 1000;
 const TYPICAL_SECONDS = 10;
 
 const state: {
@@ -204,10 +205,10 @@ const lastOf = (runs: readonly Run[], prior: readonly Report[]): Report[] =>
       : (prior.find((report) => report.url === run.url) ?? run.report)
   );
 
-const noBrowser = (runner: string): Failure => ({
+const noBrowser = (dlx: string): Failure => ({
   details: ["install one, or set CHROME_PATH to a chrome or chromium binary"],
   headline: "can't find chrome.",
-  next: `${runner} ${INSTALL_COMMAND}`,
+  next: `${dlx} ${installCommand(process.env)}`,
   reason: "no_browser",
 });
 
@@ -224,7 +225,7 @@ const startBrowser = async (
   try {
     state.browser = await launching;
   } catch (error) {
-    throw isNotFound(error) ? failWith(noBrowser(output.mode.runner)) : error;
+    throw isNotFound(error) ? failWith(noBrowser(output.mode.dlx)) : error;
   } finally {
     state.launching = null;
   }
@@ -257,6 +258,7 @@ const tracker = (
 ): ((phase: Phase, url: string) => void) => {
   const { more } = output.glyphs;
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const waited = new Set<string>();
 
   return (phase, url) => {
     const name = label(url);
@@ -281,7 +283,15 @@ const tracker = (
       timer.unref();
       timers.set(url, timer);
     } else if (phase === "waiting") {
-      output.progress(`waiting for ${url}${more}`, `waiting for ${url}${more}`);
+      const { host, origin } = new URL(url);
+
+      if (!waited.has(origin)) {
+        waited.add(origin);
+
+        const text = `nothing answers at ${host} yet, waiting up to ${SERVER_WAIT_MS / MS_PER_SECOND} s for the server${more}`;
+
+        output.progress(text, text);
+      }
     } else if (phase === "checking") {
       output.progress(`checking ${name}${more}`);
     }
@@ -444,7 +454,13 @@ const nextAfter = (
   ) {
     signIn();
   } else if (runs.some((run) => run.error !== undefined)) {
-    output.next(`${runner} pomitka ${command}`);
+    const first = runs.find((run) => run.error?.next !== undefined)?.error;
+
+    output.next(
+      first?.next === undefined
+        ? `${runner} pomitka ${command}`
+        : `${first.next}, then ${runner} pomitka ${command}`
+    );
   } else if (exit === EXIT_ISSUES) {
     output.next(`${runner} pomitka verify`);
   } else if (runs.some((run) => statusOf(run) === "incomplete")) {
@@ -515,7 +531,7 @@ const runCheck = async (
   }
 
   const level = parsed.level ?? config.level ?? "aa";
-  const scheme: Schemes = parsed.scheme ?? "light";
+  const scheme: Schemes = parsed.scheme ?? config.scheme ?? "light";
   const scope: Scope = { level, wcag: parsed.wcag ?? "2.2" };
   const view: View = {
     ...viewOf(
@@ -630,8 +646,28 @@ const readBefore = (file: string, shown: string, runner: string): Report[] => {
   }
 };
 
+const configUrls = (found: Found | null): string[] => {
+  try {
+    return urlsOf([], found?.config ?? {});
+  } catch {
+    return [];
+  }
+};
+
+const unionOf = (
+  one: Schemes | undefined,
+  two: Schemes | undefined
+): Schemes | undefined => {
+  if (one === undefined || two === undefined || one === two) {
+    return one ?? two;
+  }
+
+  return "both";
+};
+
 const runVerify = async (
   parsed: Verify,
+  found: Found | null,
   root: string,
   context: Context
 ): Promise<number> => {
@@ -656,7 +692,9 @@ const runVerify = async (
   const before = withCarried(raw, carried);
   const urls = [
     ...new Set(
-      before.map((report) => report.url).filter((url) => WEB_URL.test(url))
+      [...configUrls(found), ...before.map((report) => report.url)].filter(
+        (url) => WEB_URL.test(url)
+      )
     ),
   ];
   const level = parsed.level ?? before[0]?.level;
@@ -669,7 +707,10 @@ const runVerify = async (
     });
   }
 
-  const scheme: Schemes = parsed.scheme ?? schemesOf(before[0]) ?? "light";
+  const scheme: Schemes =
+    parsed.scheme ??
+    unionOf(found?.config.scheme, schemesOf(before[0])) ??
+    "light";
   const view = viewOf(output, parsed, urls);
   const auth = await sessionOf(
     output,
@@ -851,7 +892,9 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
     formatResult(plan, cwd, { color: output.paint.green, ok: output.glyphs.ok })
   );
 
-  output.next(`${mode.runner} pomitka check`);
+  output.next(
+    `${plan.install === null ? mode.runner : LOCAL_RUNNER} pomitka check`
+  );
 
   return EXIT_CLEAN;
 };
@@ -1184,7 +1227,7 @@ const runHook = async (root: string, output: Output): Promise<number> => {
     return EXIT_CLEAN;
   }
 
-  const reason = hookReason(certain, "npx --no-install");
+  const reason = hookReason(certain, LOCAL_RUNNER);
 
   output.out(
     `${JSON.stringify(
@@ -1262,7 +1305,7 @@ const main = async (context: Context): Promise<number> => {
   }
 
   return parsed.kind === "verify"
-    ? await runVerify(parsed, root, context)
+    ? await runVerify(parsed, found, root, context)
     : await runCheck(parsed, found, root, context);
 };
 
@@ -1272,6 +1315,7 @@ const output = createOutput(
   modeOf({
     env: process.env,
     flags: globalsOf(argv),
+    installed: installedAt(import.meta.filename, process.cwd(), nodePath.sep),
     platform: process.platform,
     tty: {
       stderr: process.stderr.isTTY,

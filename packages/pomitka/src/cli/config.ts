@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import nodePath from "node:path";
 
+import type { Schemes } from "./args";
 import { failWith, messageOf } from "./failure";
 import { isRecord } from "./util";
 
@@ -12,13 +13,14 @@ type Config = {
   routes?: string[];
   level?: Level;
   all?: boolean;
+  scheme?: Schemes;
 };
 
 type Found = { path: string; config: Config; unknown: string[] };
 
 const CONFIG_NAME = "pomitka.config.json";
 
-const KEYS = ["base", "routes", "level", "all"] as const;
+const KEYS = ["base", "routes", "level", "all", "scheme"] as const;
 
 const KNOWN_KEYS = new Set<string>(["$schema", ...KEYS]);
 
@@ -39,6 +41,9 @@ const PAGE_EXTENSIONS = new Set([
 const isLevel = (value: unknown): value is Level =>
   value === "aa" || value === "aaa";
 
+const isSchemes = (value: unknown): value is Schemes =>
+  value === "light" || value === "dark" || value === "both";
+
 const parseConfig = (text: string): Config => {
   const raw: unknown = JSON.parse(text);
 
@@ -46,7 +51,7 @@ const parseConfig = (text: string): Config => {
     throw new Error("it must be a json object");
   }
 
-  const { all, base, level, routes } = raw;
+  const { all, base, level, routes, scheme } = raw;
   const config: Config = {};
 
   if (base !== undefined) {
@@ -82,6 +87,14 @@ const parseConfig = (text: string): Config => {
     }
 
     config.all = all;
+  }
+
+  if (scheme !== undefined) {
+    if (!isSchemes(scheme)) {
+      throw new Error('scheme must be "light", "dark" or "both"');
+    }
+
+    config.scheme = scheme;
   }
 
   return config;

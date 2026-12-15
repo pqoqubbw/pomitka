@@ -15,7 +15,13 @@ import { parseArgs } from "../src/cli/args";
 import { authOf } from "../src/cli/auth";
 import { createClient } from "../src/cli/cdp";
 import type { CdpClient, Socket } from "../src/cli/cdp";
-import { findBinary, flagsFor, majorOf, profileBase } from "../src/cli/chrome";
+import {
+  findBinary,
+  flagsFor,
+  installCommand,
+  majorOf,
+  profileBase,
+} from "../src/cli/chrome";
 import type { Locate, Platform } from "../src/cli/chrome";
 import {
   allOf,
@@ -42,12 +48,12 @@ import type { View } from "../src/cli/format";
 import { formatPlan, planInit, writeFiles } from "../src/cli/init";
 import { readTrusted, writeTrusted } from "../src/cli/login";
 import { COMMANDS, renderHelp } from "../src/cli/meta";
-import { modeOf } from "../src/cli/mode";
+import { installedAt, modeOf } from "../src/cli/mode";
 import type { Mode, ModeInput } from "../src/cli/mode";
 import { createOutput, paintOf } from "../src/cli/output";
 import { mergePasses, narrowPass, overlayText, scanMain } from "../src/cli/run";
 import type { FrameContext, Run, Target } from "../src/cli/run";
-import { mergeRuns, onlyInOf } from "../src/cli/scheme";
+import { elsewhereOf, mergeRuns, onlyInOf } from "../src/cli/scheme";
 import { signInOf } from "../src/cli/signin";
 import type { IssueJson, Report } from "../src/report/json";
 import { scratch } from "./scratch";
@@ -314,6 +320,32 @@ describe(modeOf, () => {
     ).toStrictEqual(["pnpm dlx", "yarn dlx", "bunx", "npx", "npx"]);
   });
 
+  it("runs pomitka through the local install when the project has it", () => {
+    const installed = modeOf({
+      ...INPUT,
+      env: { npm_config_user_agent: "pnpm/10.0.0" },
+      installed: true,
+    });
+
+    expect([installed.runner, installed.dlx]).toStrictEqual([
+      "npx --no-install",
+      "pnpm dlx",
+    ]);
+
+    expect(
+      [
+        ["/app/node_modules/pomitka/dist/cli.js", "/app"],
+        [
+          "/app/node_modules/.pnpm/pomitka@1.0.0/node_modules/pomitka/dist/cli.js",
+          "/app/web",
+        ],
+        ["/home/u/.npm/_npx/ab/node_modules/pomitka/dist/cli.js", "/app"],
+        ["/app/packages/pomitka/dist/cli.js", "/app"],
+        ["/app/node_modules/pomitka/dist/cli.js", "/application"],
+      ].map(([script = "", cwd = ""]) => installedAt(script, cwd, "/"))
+    ).toStrictEqual([true, true, false, false, false]);
+  });
+
   it("reads CI=0 and CI=false as not in ci", () => {
     expect(
       ["1", "true", "0", "false", undefined].map(
@@ -459,6 +491,8 @@ describe("config", () => {
     });
 
     expect(() => parseConfig('{"level":"b"}')).toThrow("level");
+    expect(() => parseConfig('{"scheme":"night"}')).toThrow("scheme");
+    expect(parseConfig('{"scheme":"both"}')).toStrictEqual({ scheme: "both" });
   });
 
   it("joins paths and page files to the base, keeps hosts", () => {
@@ -585,11 +619,42 @@ describe(formatRun, () => {
       viewOf({ all: true, limit: 2 })
     );
 
-    expect(text.split("\n").slice(0, 4)).toStrictEqual([
+    expect(text.split("\n").slice(0, 6)).toStrictEqual([
       "http://x.test/  2 certain, 1 review",
       "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
+      "  fix: fix it",
       "✗ role  contrast 2.1:1, needs 4.5:1  button  main > button",
+      "  fix: fix it",
       "  and 1 more. run with --limit 0, or read .pomitka/last.json",
+    ]);
+  });
+
+  it("prints the fix under each finding and the reason under a review", () => {
+    const text = formatRun(
+      [
+        runOf([
+          issueOf({
+            fix: { code: "color:\n  #767676;", text: "darken the text" },
+            id: "c1",
+          }),
+          issueOf({
+            id: "r1",
+            reason: "an image sits under the text",
+            rule: "name",
+            tier: "review",
+          }),
+        ]),
+      ],
+      [],
+      viewOf({ all: true })
+    );
+
+    expect(text.split("\n").slice(1, 6)).toStrictEqual([
+      "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
+      "  fix: darken the text  color: #767676;",
+      "? name  contrast 2.1:1, needs 4.5:1  button  main > button",
+      "  why: an image sits under the text",
+      "  fix: fix it",
     ]);
   });
 
@@ -1091,10 +1156,14 @@ describe("improve findings", () => {
       [
         "http://x.test/  1 certain, 1 review, 2 improve",
         "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
+        "  fix: fix it",
         "? name  contrast 2.1:1, needs 4.5:1  button  main > button",
+        "  fix: fix it",
         "improve",
         "◇ input-zoom-ios  field zooms the page on iphone  input  input",
+        "  fix: fix it",
         "◇ video-inline  video opens full screen on iphone  Hero  video",
+        "  fix: fix it",
         "",
         "1 certain issue, 1 to review, 2 to improve, 1 url",
         "",
@@ -1105,6 +1174,7 @@ describe("improve findings", () => {
       [
         "http://x.test/  1 certain",
         "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
+        "  fix: fix it",
         "",
         "1 certain issue, 1 to review, 2 to improve (add --all), 1 url",
         "",
@@ -1119,11 +1189,14 @@ describe("improve findings", () => {
       viewOf({ all: true, limit: 3 })
     );
 
-    expect(text.split("\n").slice(1, 6)).toStrictEqual([
+    expect(text.split("\n").slice(1, 9)).toStrictEqual([
       "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
+      "  fix: fix it",
       "? name  contrast 2.1:1, needs 4.5:1  button  main > button",
+      "  fix: fix it",
       "improve",
       "◇ input-zoom-ios  field zooms the page on iphone  input  input",
+      "  fix: fix it",
       "  and 1 more. run with --limit 0, or read .pomitka/last.json",
     ]);
   });
@@ -1220,6 +1293,36 @@ describe(mergeRuns, () => {
   });
   const faint = issueOf({ id: "c2", rule: "name", selector: "main > p" });
 
+  it("shows what the other scheme measured when it differs", () => {
+    const [run] = mergeRuns(
+      [runOf([certain])],
+      [
+        runOf([
+          issueOf({
+            fix: { code: "color: #ddd;", text: "lighten the text" },
+            headline: "contrast 3.4:1, needs 4.5:1",
+            id: "c1",
+          }),
+        ]),
+      ]
+    );
+
+    expect([
+      run?.report.issues.map((issue) => elsewhereOf(issue)?.scheme),
+      formatRun(run === undefined ? [] : [run], [], viewOf())
+        .split("\n")
+        .slice(1, 5),
+    ]).toStrictEqual([
+      ["dark"],
+      [
+        "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
+        "  fix: fix it",
+        "  in dark: contrast 3.4:1, needs 4.5:1",
+        "  fix in dark: lighten the text  color: #ddd;",
+      ],
+    ]);
+  });
+
   it("keeps one finding seen in both runs and marks the others", () => {
     const runs = mergeRuns(
       [runOf([certain, faint], { complete: true, seconds: 2 })],
@@ -1256,12 +1359,15 @@ describe(mergeRuns, () => {
     expect(
       formatRun(runs, [], viewOf({ all: true }))
         .split("\n")
-        .slice(1, 5)
+        .slice(1, 8)
     ).toStrictEqual([
       "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
+      "  fix: fix it",
       "✗ name  contrast 2.1:1, needs 4.5:1  button  main > p  only in light",
+      "  fix: fix it",
       "improve",
       "◇ color-scheme  dark page, light controls  html  html  only in dark",
+      "  fix: fix it",
     ]);
   });
 
@@ -1447,7 +1553,46 @@ const projectOf = (files: Record<string, string>): string => {
 
 const INIT = { install: true, level: "aa", skill: "# skill\n" } as const;
 
+const schemeOf = (files: Record<string, string>): unknown => {
+  const plan = planInit(
+    projectOf({
+      "package.json": JSON.stringify({ dependencies: { vite: "7.0.0" } }),
+      ...files,
+    }),
+    INIT
+  );
+  const config = plan.writes.find((write) =>
+    write.path.endsWith("pomitka.config.json")
+  );
+
+  return config === undefined ? undefined : parseConfig(config.content).scheme;
+};
+
 describe(planInit, () => {
+  it("asks for light and dark when the app styles a dark scheme", () => {
+    expect([
+      schemeOf({
+        "src/index.css": "@media (prefers-color-scheme: dark) { body {} }",
+      }),
+      schemeOf({ "src/app.tsx": '<p className="text-black dark:text-white">' }),
+      schemeOf({ "src/app.css": ".dark { --bg: #000; }" }),
+      schemeOf({ "src/app.css": "@custom-variant dark (&:is(.dark *));" }),
+      schemeOf({ "src/app.css": ".darker { color: red; } .dark-mode-x {}" }),
+      schemeOf({
+        "node_modules/x/a.css": "@media (prefers-color-scheme: dark) {}",
+      }),
+      schemeOf({ "src/app.tsx": "const dark = true;" }),
+    ]).toStrictEqual([
+      "both",
+      "both",
+      "both",
+      "both",
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("finds a next app, its layout, port and package manager", () => {
     const plan = planInit(
       projectOf({
@@ -1795,6 +1940,31 @@ describe(findBinary, () => {
         ])
       )
     ).toBe(fresh);
+  });
+
+  it("finds the headless shell that the install hint puts in the cache", () => {
+    const root = "/c/browsers/chrome-headless-shell";
+    const fresh = `${root}/mac_arm-159.0.8154.59/chrome-headless-shell-mac-arm64/chrome-headless-shell`;
+    const env = { POMITKA_CACHE_DIR: "/c" };
+
+    expect([
+      findBinary(
+        locateOf(
+          "darwin",
+          [
+            `${root}/mac_arm-99.0.1.2/chrome-headless-shell-mac-arm64/chrome-headless-shell`,
+            fresh,
+          ],
+          { env }
+        )
+      ),
+      installCommand(env),
+      installCommand({ POMITKA_CACHE_DIR: "/c d" }),
+    ]).toStrictEqual([
+      fresh,
+      "@puppeteer/browsers@3.2.7 install chrome-headless-shell@stable --path /c/browsers",
+      '@puppeteer/browsers@3.2.7 install chrome-headless-shell@stable --path "/c d/browsers"',
+    ]);
   });
 });
 

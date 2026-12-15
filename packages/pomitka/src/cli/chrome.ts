@@ -66,6 +66,12 @@ const BASE_FLAGS: readonly string[] = [
 const INSTALL_COMMAND =
   "@puppeteer/browsers@3.2.7 install chrome-headless-shell@stable";
 
+const SHELL = "chrome-headless-shell";
+
+const BUILD = /^[a-z\d_]+-(?<build>\d+(?:\.\d+)*)$/u;
+
+const PLAIN_PATH = /^[\w./:\\-]+$/u;
+
 const NOT_FOUND = Symbol("pomitka.no-browser");
 
 const MAC_APPS: readonly string[] = [
@@ -146,6 +152,49 @@ const fromPlaywright = (locate: Locate): string[] => {
     );
 };
 
+const browsersDir = (env: Env): string =>
+  nodePath.join(cacheRoot(env), "browsers");
+
+const quoted = (path: string): string =>
+  PLAIN_PATH.test(path) ? path : `"${path}"`;
+
+const installCommand = (env: Env): string =>
+  `${INSTALL_COMMAND} --path ${quoted(browsersDir(env))}`;
+
+const buildOf = (name: string): number[] =>
+  (BUILD.exec(name)?.groups?.build ?? "").split(".").map(Number);
+
+const newerBuild = (a: string, b: string): number => {
+  const left = buildOf(a);
+  const right = buildOf(b);
+
+  for (const [index, part] of right.entries()) {
+    const diff = part - (left[index] ?? 0);
+
+    if (diff !== 0) {
+      return diff;
+    }
+  }
+
+  return 0;
+};
+
+const fromPomitka = (locate: Locate): string[] => {
+  const root = nodePath.join(browsersDir(locate.env), SHELL);
+  const binary = locate.platform === "win32" ? `${SHELL}.exe` : SHELL;
+
+  return locate
+    .list(root)
+    .filter((name) => BUILD.test(name))
+    .toSorted(newerBuild)
+    .flatMap((name) =>
+      locate
+        .list(nodePath.join(root, name))
+        .filter((inner) => inner.startsWith(`${SHELL}-`))
+        .map((inner) => nodePath.join(root, name, inner, binary))
+    );
+};
+
 const fromSystem = (locate: Locate): string[] => {
   const { env, home, platform, which } = locate;
 
@@ -175,6 +224,7 @@ const candidates = (locate: Locate): string[] => {
     ...(given !== undefined && given !== "" ? [given] : []),
     ...fromSystem(locate),
     ...fromPlaywright(locate),
+    ...fromPomitka(locate),
   ];
 };
 
@@ -617,9 +667,9 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
 
 export type { Browser, Locate, Platform };
 export {
-  INSTALL_COMMAND,
   findBinary,
   flagsFor,
+  installCommand,
   isNotFound,
   launchBrowser,
   majorOf,

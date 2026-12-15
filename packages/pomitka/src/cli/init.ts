@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+} from "node:fs";
 import nodePath from "node:path";
 
 import { CONFIG_NAME, parseConfig } from "./config";
@@ -22,6 +28,7 @@ type Snippet = { file: string; code: string; where: string };
 
 type Plan = {
   framework: Framework;
+  dark: boolean;
   manager: Manager | null;
   base: string;
   root: string;
@@ -84,6 +91,34 @@ const LOCKS: [string, Manager][] = [
   ["bun.lockb", "bun"],
   ["package-lock.json", "npm"],
 ];
+
+const DARK_DEPENDENCIES = ["next-themes", "mode-watcher"];
+
+const DARK_SIGNS: readonly RegExp[] = [
+  /prefers-color-scheme\s*:\s*dark/u,
+  /@custom-variant\s+dark\b/u,
+  /\bdarkMode\s*:/u,
+  /["'`\s]dark:[\w[-]/u,
+  /(?:^|[\s,}])(?::root|html)?\.dark\b[^-\w]/mu,
+  /\[data-theme=["']?dark/u,
+];
+
+const SOURCE_FILE =
+  /\.(?:css|scss|sass|less|[cm]?[jt]sx?|vue|svelte|astro|html)$/u;
+
+const SKIP_DIRS = new Set([
+  "node_modules",
+  "dist",
+  "build",
+  "out",
+  "coverage",
+  "public",
+  "vendor",
+]);
+
+const SCAN_DEPTH = 6;
+const SCAN_FILES = 3000;
+const SCAN_BYTES = 262_144;
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/u;
 
@@ -185,6 +220,59 @@ const readText = (file: string): string => {
   } catch {
     return "";
   }
+};
+
+const sourceFiles = (dir: string, depth: number, found: string[]): void => {
+  if (depth > SCAN_DEPTH || found.length >= SCAN_FILES) {
+    return;
+  }
+
+  let entries: {
+    name: string;
+    isDirectory: () => boolean;
+    isFile: () => boolean;
+  }[] = [];
+
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+
+  for (const entry of entries) {
+    if (found.length >= SCAN_FILES) {
+      return;
+    }
+
+    const path = nodePath.join(dir, entry.name);
+
+    if (entry.isDirectory()) {
+      if (!entry.name.startsWith(".") && !SKIP_DIRS.has(entry.name)) {
+        sourceFiles(path, depth + 1, found);
+      }
+    } else if (entry.isFile() && SOURCE_FILE.test(entry.name)) {
+      found.push(path);
+    }
+  }
+};
+
+const darkOf = (cwd: string, pkg: Package | null): boolean => {
+  if (
+    pkg !== null &&
+    DARK_DEPENDENCIES.some((name) => hasDependency(pkg, name))
+  ) {
+    return true;
+  }
+
+  const files: string[] = [];
+
+  sourceFiles(cwd, 0, files);
+
+  return files.some((file) => {
+    const text = readText(file).slice(0, SCAN_BYTES);
+
+    return DARK_SIGNS.some((sign) => sign.test(text));
+  });
 };
 
 const portOf = (
@@ -438,8 +526,12 @@ const hookWrite = (
   };
 };
 
-const configOf = (base: string, level: Level): string =>
-  `${JSON.stringify({ base, level, routes: ["/"] }, null, 2)}\n`;
+const configOf = (base: string, level: Level, dark: boolean): string =>
+  `${JSON.stringify(
+    { base, level, routes: ["/"], ...(dark ? { scheme: "both" } : {}) },
+    null,
+    2
+  )}\n`;
 
 const planInit = (cwd: string, options: PlanOptions): Plan => {
   const pkg = readPackage(cwd);
@@ -448,12 +540,13 @@ const planInit = (cwd: string, options: PlanOptions): Plan => {
   const installed = pkg !== null && hasDependency(pkg, "pomitka");
   const manager = pkg === null ? null : managerOf(cwd, pkg);
   const config = nodePath.join(cwd, CONFIG_NAME);
+  const dark = !existsSync(config) && darkOf(cwd, pkg);
   const hooks =
     options.hook === true ? HOOKS.map((hook) => hookWrite(cwd, hook)) : [];
   const skipped = hooks.filter((hook) => typeof hook === "string");
   const writes: Write[] = [
     {
-      content: configOf(base, options.level),
+      content: configOf(base, options.level, dark),
       path: config,
       unchanged: existsSync(config),
     },
@@ -471,6 +564,7 @@ const planInit = (cwd: string, options: PlanOptions): Plan => {
 
   return {
     base,
+    dark,
     framework,
     install:
       options.install && manager !== null && !installed
@@ -543,7 +637,7 @@ const writeLine = (write: Write, file: string): string => {
 
 const formatPlan = (plan: Plan, cwd: string): string => {
   const lines = [
-    `${plan.framework === "plain" ? "plain html" : plan.framework} project, dev server at ${plan.base}`,
+    `${plan.framework === "plain" ? "plain html" : plan.framework} project, dev server at ${plan.base}${plan.dark ? ", dark mode found, so checks run in light and dark" : ""}`,
     "",
   ];
 

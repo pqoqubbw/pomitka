@@ -51,7 +51,7 @@ A card shows:
 - what is wrong and the measured values;
 - the fix as code;
 - the WCAG criterion, with an icon that links to its Understanding page;
-- the name of the component the element belongs to, read from source maps;
+- the name of the React component the element belongs to, read from React's component tree (other frameworks show the tag);
 - `Copy prompt`, which copies the finding as a prompt for a coding agent.
 
 Findings on `<html>` or `<body>`, and elements too large to leave room for a card above or below them, have no ring. Their card opens next to the badge. A card taller than the screen stops at the edge and scrolls.
@@ -179,7 +179,7 @@ npx pomitka verify
 | command | what it does |
 | --- | --- |
 | `check [url...]` | check pages and save the report to `.pomitka/last.json` |
-| `verify` | check the last pages again, twice, and list what is fixed, still there, new, unstable, hidden or removed |
+| `verify` | check the config's routes and the last check's pages again, twice, and list what is fixed, still there, new, unstable, hidden or removed |
 | `now` | read the findings of the browser tab you have open |
 | `live` | run the local service for open tabs in the foreground; `--stop` ends it |
 | `init` | set up pomitka in this project |
@@ -187,28 +187,39 @@ npx pomitka verify
 | `logout` | forget that session |
 | `hook` | the agent stop hook that `init --hook` installs |
 
-`check` with no URLs reads `base` and `routes` from `pomitka.config.json`. A path such as `/pricing` joins `base`. The config also takes `level` and `all`:
+`check` with no URLs reads `base` and `routes` from `pomitka.config.json`. A path such as `/pricing` joins `base`. The config also takes `level`, `all` and `scheme` (`"light"`, `"dark"` or `"both"`, default `"light"`). A flag wins over the config:
 
 ```json
 {
   "base": "http://localhost:3000",
   "routes": ["/", "/pricing"],
   "level": "aa",
-  "all": false
+  "all": false,
+  "scheme": "both"
 }
 ```
 
+`init` writes `"scheme": "both"` when your styles have a dark mode: a `prefers-color-scheme: dark` query, Tailwind `dark:` classes or a `darkMode` setting, a `.dark` class or `[data-theme="dark"]` selector, or `next-themes`. The dark pass sets `prefers-color-scheme: dark`, so a theme that only switches on a stored choice stays light.
+
+`verify` checks every route in the config plus any other page the last `check` covered, so `check /settings` followed by `verify` still covers the whole config. It runs in the config's `scheme` and the last check's scheme together, so if either was dark, the verify includes dark. Findings on a page the last check didn't cover show up as `new`. `--against file` compares with that report instead of `.pomitka/last.json`.
+
+Each `check` replaces `.pomitka/last.json`, so after a fix, run `verify`, not `check`. A `check` after the fix makes the fixed state the new baseline, and `verify` then has nothing to report as fixed.
+
+Each finding prints on one line, followed by an indented `fix:` line with the change to make, and code when the fix has some (`fix: change the text color to reach 4.54:1  color: #767676;`). With `--all`, a review finding also gets a `why:` line that says why pomitka couldn't decide.
+
+pomitka loads each page, waits until 2 s after the load event so data that arrives after load is on the page, and then checks it.
+
 The CLI prints certain issues only. `--all` adds review and improve findings; they never fail the run. The CLI runs 106 of the 131 rules. The other 25 watch how a person uses the page, such as pressing Tab through a form, so they only run in the browser.
 
-A finding that went away because its element was hidden (`aria-hidden`, `display: none`, `opacity: 0` and the like) is not fixed. `check` and `verify` save it to `.pomitka/hidden.json` and keep failing until the hiding is undone.
+A finding that went away because its element was hidden (`aria-hidden`, `display: none`, `opacity: 0`, a position no scroll reaches and the like) is not fixed. An element further down a scrolling panel, such as the main area of an app shell, counts as on the page. `check` and `verify` save it to `.pomitka/hidden.json` and keep failing until the hiding is undone.
 
 | flag | what it does |
 | --- | --- |
 | `--level aaa` | check at AAA |
 | `--wcag 2.1` | check against WCAG 2.1 |
 | `--all` | also list review and improve findings |
-| `--limit n` | at most `n` lines per URL |
-| `--scheme dark`, `--scheme both` | check in dark mode, or in light and dark in one run |
+| `--limit n` | at most `n` findings per URL |
+| `--scheme dark`, `--scheme both` | check in dark mode, or in light and dark in one run; overrides `scheme` in the config |
 | `--storage-state file` | sign in with a Playwright storage state; `-` reads it from stdin |
 | `--against file` | let `verify` compare with this report instead of the last one |
 | `--json` | print one JSON document |
@@ -238,17 +249,27 @@ When several apply, the code is 4, then 3, 2, 1 and 5, in that order. One URL fa
 
 If a page reloads or redirects while pomitka checks it, pomitka checks the new document instead. A page that keeps loading new documents fails with exit code 3.
 
-The CLI needs Chrome, Chromium, Edge or Brave 123 or newer. It uses the one in `CHROME_PATH` if you set it, then one installed on the machine, then Playwright's.
+When nothing answers at a URL's address, pomitka prints `nothing answers at localhost:3000 yet` on stderr and waits up to 10 s for a dev server that is still starting. After that the URL fails with exit code 3 and `next: start the dev server, then npx --no-install pomitka check`. Other URLs on the same address fail right away instead of waiting again.
+
+The `next:` line runs pomitka through `npx --no-install pomitka` when pomitka is installed in the project. Otherwise it uses the runner that started it: `npx`, `pnpm dlx`, `yarn dlx` or `bunx`.
+
+The CLI needs Chrome, Chromium, Edge or Brave 123 or newer. It uses the one in `CHROME_PATH` if you set it, then one installed on the machine, then Playwright's, then the Chrome headless shell in pomitka's cache. Without any of them it exits 4 and prints the command that installs the headless shell there:
+
+```sh
+npx @puppeteer/browsers@3.2.7 install chrome-headless-shell@stable --path ~/Library/Caches/pomitka/browsers
+```
+
+The cache folder is `~/Library/Caches/pomitka` on macOS, `%LOCALAPPDATA%\pomitka` on Windows, `$XDG_CACHE_HOME/pomitka` or `~/.cache/pomitka` on Linux, or `POMITKA_CACHE_DIR`. The printed command has the full path.
 
 <details>
 <summary>The JSON report</summary>
 
 `--json` prints one document with schema `pomitka/1`. Fields are only ever added.
 
-- In `check`, every report has a `status`: `ok`, `failed` or `incomplete`. A failed one has `error: { reason, message }`. An incomplete one has `faults`, a list of messages, when pomitka itself failed on the page. `verify` lists failed URLs under `failed`.
+- In `check`, every report has a `status`: `ok`, `failed` or `incomplete`. A failed one has `error: { reason, message }`, plus `next` when there is something to do first, such as `start the dev server`. An incomplete one has `faults`, a list of messages, when pomitka itself failed on the page. `verify` lists failed URLs under `failed`.
 - `untrusted` names the fields that can contain text from the checked page.
 - `counts` has `certain`, `review` and `improve`, without findings answered `fine`.
-- With `--scheme both`, the document's `scheme` is `both`, each report has `schemes: ["light", "dark"]`, and a finding seen in only one of them has `onlyIn: "light"` or `"dark"`.
+- With `--scheme both`, the document's `scheme` is `both`, each report has `schemes: ["light", "dark"]`, and a finding seen in only one of them has `onlyIn: "light"` or `"dark"`. A finding seen in both that measured differently in the other scheme has `elsewhere: { scheme, tier, headline, data, fix }`, and the text output adds an `in dark:` line, plus a `fix in dark:` line when that fix differs.
 - `check` and `verify` add `coverage: { wcag, level, criteria, totals }`. Each criterion has `sc`, `title`, `level`, `state` (`fails`, `review`, `clean` or `person`) and its `certain` and `review` counts.
 
 Each finding has the fields listed in [What a finding contains](#what-a-finding-contains).
@@ -328,7 +349,7 @@ Under an agent, the CLI prints plain output and never asks questions. It recogni
 | `POMITKA_NO_SANDBOX` | `1` lets a signed-in check run without Chrome's sandbox |
 | `POMITKA_LIVE_PORT` | the port of the local service (default 7457) |
 | `POMITKA_LIVE_DIR` | where the local service keeps its socket |
-| `POMITKA_CACHE_DIR` | where pomitka keeps sessions, pairing keys and signed-in hosts |
+| `POMITKA_CACHE_DIR` | where pomitka keeps sessions, pairing keys, signed-in hosts and the headless shell |
 | `CI`, `GITHUB_ACTIONS` | plain output; GitHub annotations |
 | `NO_COLOR`, `FORCE_COLOR`, `TERM=dumb` | color output |
 
@@ -393,7 +414,7 @@ Events are `snapshot`, `checking`, `change`, `pass`, `settled`, `level`, `error`
 | `headline`, `reason` | what is wrong, and for review why pomitka couldn't decide |
 | `data` | the measured values, such as the colors and the ratio |
 | `fix` | `{ text, code }`, the change to make |
-| `selector`, `element`, `component`, `rect` | where it is: a CSS selector, the tag, the component chain from source maps, the box |
+| `selector`, `element`, `component`, `rect` | where it is: a CSS selector, the tag, the React component chain (up to two names), the box |
 | `frame` | the iframe it was found in (CLI only) |
 | `text`, `markup` | the element's text and markup, cleaned |
 | `answered` | `"fine"` when someone ignored it, `"bug"` when someone confirmed it |

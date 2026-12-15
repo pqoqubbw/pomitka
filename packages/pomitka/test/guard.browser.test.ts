@@ -129,6 +129,24 @@ describe(guard, () => {
     });
   });
 
+  it("keeps a fixed element in an inner scroller of an app shell", () => {
+    document.body.innerHTML = `
+      <div style="height: 300px; overflow: hidden; display: flex; flex-direction: column">
+        <header style="height: 40px">bar</header>
+        <main style="flex: 1; overflow: auto">
+          <div style="height: 2000px">
+            <p id="low" style="margin-top: 1600px">low</p>
+            <p id="gone" style="position: absolute; top: -9999px">gone</p>
+          </div>
+        </main>
+      </div>
+    `;
+
+    expect(
+      hows([probeOf("low", { rect: { ...SIZED, y: 1640 } }), probeOf("gone")])
+    ).toStrictEqual({ gone: "a position off the page", low: undefined });
+  });
+
   it("follows the element by its text when the selector moves", () => {
     document.body.innerHTML = FIXTURE;
 

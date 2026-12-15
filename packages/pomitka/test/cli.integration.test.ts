@@ -191,6 +191,27 @@ const site = async (
   return served;
 };
 
+const LATE_DATA = page(
+  '<p>loading</p><script>addEventListener("load", () => { setTimeout(() => { document.querySelector("main").insertAdjacentHTML("beforeend", \'<div role="banana">odd</div>\'); }, 800); });</script>'
+);
+
+const docOf = (text: string): { scheme: string; summary: { urls: number } } =>
+  JSON.parse(text) as { scheme: string; summary: { urls: number } };
+
+const freePort = async (): Promise<number> => {
+  const server = createServer();
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const address = server.address();
+
+  await closeServer(server);
+
+  return typeof address === "object" && address !== null ? address.port : 0;
+};
+
 const lastIn = (cwd: string): string => path.join(cwd, ".pomitka", "last.json");
 
 describe.concurrent("pomitka cli", () => {
@@ -434,6 +455,125 @@ describe.concurrent("pomitka cli", () => {
         progress: true,
         scheme: "both",
         schemes: ["light", "dark"],
+      });
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "fails a url fast when nothing listens and says to start the server",
+    async () => {
+      const port = await freePort();
+      const cwd = scratch("pomitka-down-");
+      const checked = await runCli(
+        ["check", "--json", `http://127.0.0.1:${port}/`],
+        cwd
+      );
+      const doc = JSON.parse(checked.stdout) as {
+        reports: { error?: { reason: string; next?: string } }[];
+      };
+
+      expect({
+        code: checked.code,
+        error: doc.reports[0]?.error,
+        waiting: checked.stderr.includes(
+          `nothing answers at 127.0.0.1:${port} yet, waiting up to 10 s for the server`
+        ),
+      }).toMatchObject({
+        code: 3,
+        error: { next: "start the dev server", reason: "page_error" },
+        waiting: true,
+      });
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "waits for a dev server that starts after the check",
+    async ({ onTestFinished }) => {
+      const port = await freePort();
+      const cwd = scratch("pomitka-starting-");
+      const server = createServer((_request, response) => {
+        response.setHeader("content-type", "text/html");
+        response.end(FIXED);
+      });
+
+      onTestFinished(async () => {
+        if (server.listening) {
+          await closeServer(server);
+        }
+      });
+
+      const child = spawn(
+        process.execPath,
+        [CLI, "check", `http://127.0.0.1:${port}/`],
+        { cwd, env: envOf() }
+      );
+      let stderr = "";
+
+      child.stderr.on("data", (chunk: Buffer) => {
+        stderr += chunk.toString();
+
+        if (stderr.includes("nothing answers") && !server.listening) {
+          server.listen(port, "127.0.0.1");
+        }
+      });
+
+      const code = await new Promise<number | null>((resolve) => {
+        child.on("close", resolve);
+      });
+
+      expect({
+        code,
+        waited: stderr.includes("nothing answers"),
+      }).toStrictEqual({ code: 0, waited: true });
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "checks content that arrives after load",
+    async ({ onTestFinished }) => {
+      const served = await site(LATE_DATA, onTestFinished);
+      const cwd = scratch("pomitka-late-");
+      const checked = await runCli(["check", "--json", served.url], cwd);
+      const doc = JSON.parse(checked.stdout) as {
+        reports: { issues: { rule: string; tier: string }[] }[];
+      };
+
+      expect(
+        doc.reports[0]?.issues
+          .filter((issue) => issue.tier === "certain")
+          .map((issue) => issue.rule)
+      ).toStrictEqual(["role"]);
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "verifies the config routes and the scheme from the config",
+    async ({ onTestFinished }) => {
+      const served = await site(DARK_ONLY, onTestFinished);
+      const cwd = scratch("pomitka-config-verify-");
+
+      writeFileSync(
+        path.join(cwd, "pomitka.config.json"),
+        JSON.stringify({
+          base: served.url,
+          routes: ["/", "/settings"],
+          scheme: "both",
+        })
+      );
+
+      const checked = await runCli(["check", "--json", "/settings"], cwd);
+      const verified = await runCli(["verify", "--json"], cwd);
+
+      expect({
+        check: docOf(checked.stdout),
+        verify: docOf(verified.stdout),
+      }).toMatchObject({
+        check: { scheme: "both", summary: { urls: 1 } },
+        verify: { scheme: "both", summary: { urls: 2 } },
       });
     },
     TIMEOUT_MS

@@ -9,6 +9,7 @@ type ModeInput = {
   platform: string;
   tty: { stdin: boolean; stdout: boolean; stderr: boolean };
   flags: { json: boolean; format?: Format; noColor: boolean; debug: boolean };
+  installed?: boolean;
 };
 
 type Mode = {
@@ -22,6 +23,7 @@ type Mode = {
   ascii: boolean;
   agent: string | null;
   runner: string;
+  dlx: string;
   debug: boolean;
 };
 
@@ -39,6 +41,8 @@ const RUNNERS: readonly [string, string][] = [
   ["yarn/", "yarn dlx"],
   ["bun/", "bunx"],
 ];
+
+const LOCAL_RUNNER = "npx --no-install";
 
 const FALSE_VALUES = new Set(["", "0", "false"]);
 
@@ -66,10 +70,22 @@ const colorOf = (env: Env, noColor: boolean, tty: boolean): boolean => {
   return env.TERM !== "dumb" && tty;
 };
 
-const runnerOf = (env: Env): string => {
+const dlxOf = (env: Env): string => {
   const agent = env.npm_config_user_agent ?? "";
 
   return RUNNERS.find(([prefix]) => agent.startsWith(prefix))?.[1] ?? "npx";
+};
+
+const installedAt = (script: string, cwd: string, sep: string): boolean => {
+  const at = script.indexOf(`${sep}node_modules${sep}`);
+
+  if (at === -1) {
+    return false;
+  }
+
+  const owner = script.slice(0, at);
+
+  return cwd === owner || cwd.startsWith(`${owner}${sep}`);
 };
 
 const formatOf = ({ env, flags }: ModeInput): Format => {
@@ -96,6 +112,7 @@ const modeOf = (input: ModeInput): Mode => {
   const ci = isCi(env);
   const interactive =
     format === "text" && !ci && agent === null && tty.stdin && tty.stderr;
+  const dlx = dlxOf(env);
 
   return {
     agent,
@@ -107,13 +124,14 @@ const modeOf = (input: ModeInput): Mode => {
       stdout: colorOf(env, flags.noColor, tty.stdout),
     },
     debug: flags.debug,
+    dlx,
     format,
     interactive,
     piped: !tty.stdin,
     pretty: tty.stdout,
-    runner: runnerOf(env),
+    runner: input.installed === true ? LOCAL_RUNNER : dlx,
   };
 };
 
 export type { Format, Mode, ModeInput };
-export { modeOf };
+export { LOCAL_RUNNER, installedAt, modeOf };
