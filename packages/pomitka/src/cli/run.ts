@@ -15,8 +15,17 @@ import { cleanDeep, cleanText } from "./clean";
 import type { Level } from "./config";
 import { failWith, failureOf, messageOf } from "./failure";
 import type { Failure } from "./failure";
-import { signInOf } from "./signin";
-import type { SignIn } from "./signin";
+import {
+  FORM_PROBE,
+  LANG_PROBE,
+  formKindOf,
+  formSignInOf,
+  landingOf,
+  possibleOf,
+  shownUrl,
+  signInOf,
+} from "./signin";
+import type { FormFacts, Landing, Nearby, SignIn } from "./signin";
 import { NOTHING, emptyReport, isRecord, sleep, textOf } from "./util";
 
 type Session = { cdp: CdpClient; sessionId: string; label: string };
@@ -35,6 +44,7 @@ type Run = {
   faults?: Fault[];
   hidden?: Hiding[];
   error?: Failure;
+  moved?: boolean;
 };
 
 type AuditOptions = {
@@ -935,40 +945,172 @@ const finalUrlOf = async (session: Session): Promise<string> => {
 const placeOf = (requested: string, final: string): string => {
   try {
     const from = new URL(requested);
-    const to = new URL(final);
+    const to = new URL(shownUrl(final));
 
-    return from.origin === to.origin ? to.pathname : `${to.host}${to.pathname}`;
+    const place = `${to.pathname}${to.hash}`;
+
+    return from.origin === to.origin ? place : `${to.host}${place}`;
   } catch {
     return "another page";
   }
 };
 
-const signInFailure = (
+type Look = {
+  frames: Frames;
+  auth: Auth | null | undefined;
+  form: boolean;
+  moved: boolean;
+};
+
+const signInHeadline = (
   label: string,
   signIn: SignIn,
   status: number | undefined
+): string => {
+  if (signIn.signals.includes("login_form")) {
+    return `couldn't check ${label}: it shows a sign-in form (sign-in needed)`;
+  }
+
+  return signIn.signals.length === 1 && signIn.signals[0] === "status"
+    ? `couldn't check ${label}: http ${String(status)}, it may need a sign-in`
+    : `couldn't check ${label}: it sent the browser to ${placeOf(signIn.requested, signIn.final)} (sign-in needed)`;
+};
+
+const signInDetail = (
+  signIn: SignIn,
+  auth: Auth | null | undefined
+): string => {
+  if (!auth) {
+    return "pomitka opened it as a signed-out visitor";
+  }
+
+  return signIn.signals.every((signal) => signal === "login_form")
+    ? `pomitka was signed in with ${auth.source}, and the page still shows a sign-in form`
+    : `${auth.source} did not sign it in. it may have expired`;
+};
+
+const signInFailure = (
+  label: string,
+  signIn: SignIn,
+  status: number | undefined,
+  auth: Auth | null | undefined
 ): Error =>
   failWith({
-    details: ["pomitka opened it as a signed-out visitor"],
-    headline:
-      signIn.signals.length === 1 && signIn.signals[0] === "status"
-        ? `couldn't check ${label}: http ${String(status)}, it may need a sign-in`
-        : `couldn't check ${label}: it sent the browser to ${placeOf(signIn.requested, signIn.final)} (sign-in needed)`,
+    details: [signInDetail(signIn, auth)],
+    headline: signInHeadline(label, signIn, status),
     reason: "auth_required",
-    signIn,
+    signIn: { ...signIn, final: cleanText(shownUrl(signIn.final)) },
   });
+
+const movedFailure = (
+  label: string,
+  requested: string,
+  final: string,
+  auth: Auth | null | undefined
+): Error => {
+  const place = placeOf(requested, final);
+  const advice = auth
+    ? [
+        `${auth.source} may not have access to ${label}`,
+        `pass a session that has access, or check ${place} directly`,
+      ]
+    : [
+        `check ${place} directly if the page moved there, or pass a session if ${label} needs one`,
+      ];
+
+  return failWith({
+    details: [
+      `${place} is not ${label} or a page inside it, so pomitka can't report it as ${label}`,
+      ...advice,
+    ],
+    headline: `couldn't check ${label}: it sent the browser to ${place} instead`,
+    landed: cleanText(shownUrl(final)),
+    reason: "redirected",
+  });
+};
+
+const isFormFacts = (value: unknown): value is FormFacts =>
+  isRecord(value) &&
+  isCount(value.passwords) &&
+  isCount(value.providers) &&
+  isCount(value.controls) &&
+  isCount(value.words) &&
+  isCount(value.identifiers) &&
+  isCount(value.fields) &&
+  typeof value.fresh === "boolean" &&
+  typeof value.wording === "boolean" &&
+  typeof value.strong === "boolean" &&
+  typeof value.signup === "boolean" &&
+  typeof value.content === "boolean" &&
+  typeof value.modal === "boolean" &&
+  typeof value.article === "boolean" &&
+  typeof value.banner === "boolean";
+
+const inWorld = async (
+  session: Session,
+  frames: Frames,
+  expression: string
+): Promise<unknown> => {
+  const main = await mainFrameOf(session).catch(() => "");
+  const own = latestContext(frames.contexts(), main, WORLD, session.sessionId);
+
+  return own === undefined
+    ? null
+    : await evaluate(session, expression, own.contextId).catch(ignore);
+};
+
+const factsOf = async (
+  session: Session,
+  frames: Frames
+): Promise<FormFacts | null> => {
+  const facts = await inWorld(session, frames, FORM_PROBE);
+
+  return isFormFacts(facts) ? facts : null;
+};
+
+const langOf = async (session: Session, frames: Frames): Promise<string> => {
+  const lang = await inWorld(session, frames, LANG_PROBE);
+
+  return typeof lang === "string" ? lang : "";
+};
 
 const signInCheck = async (
   session: Session,
   url: string,
-  status: number | undefined
-): Promise<void> => {
-  const final = await finalUrlOf(session);
-  const signIn = signInOf(url, final === "" ? url : final, status);
+  status: number | undefined,
+  look: Look
+): Promise<{ final: string; landing: Landing; nearby: Nearby | null }> => {
+  const final = (await finalUrlOf(session)) || url;
+  const signIn = signInOf(url, final, status);
 
   if (signIn !== null) {
-    throw signInFailure(session.label, signIn, status);
+    const form = formKindOf(await factsOf(session, look.frames));
+
+    throw signInFailure(
+      session.label,
+      form === null ? signIn : { ...signIn, form },
+      status,
+      look.auth
+    );
   }
+
+  const facts = look.form ? await factsOf(session, look.frames) : null;
+  const inPlace = formSignInOf(url, final, facts);
+
+  if (inPlace !== null) {
+    throw signInFailure(session.label, inPlace, status, look.auth);
+  }
+
+  const landing =
+    final === url
+      ? "same"
+      : landingOf(url, final, await langOf(session, look.frames));
+
+  if (look.moved && landing === "redirected") {
+    throw movedFailure(session.label, url, final, look.auth);
+  }
+
+  return { final, landing, nearby: possibleOf(url, facts) };
 };
 
 const sameOrigin = (a: string, b: string): boolean => {
@@ -1005,8 +1147,22 @@ const withoutText = (report: Report, auth: Auth | null | undefined): Report =>
       }
     : report;
 
-const pinUrl = (report: Report, url: string): Report =>
-  report.url === url ? report : { ...report, landed: report.url, url };
+const pinUrl = (
+  report: Report,
+  url: string,
+  where: { final: string; nearby: Nearby | null }
+): Report => {
+  const { landed: _landed, signIn: _signIn, ...rest } = report;
+
+  return {
+    ...rest,
+    ...(where.final === url
+      ? {}
+      : { landed: cleanText(shownUrl(where.final)) }),
+    ...(where.nearby === null ? {} : { signIn: where.nearby }),
+    url,
+  };
+};
 
 const openSession = async (
   cdp: CdpClient,
@@ -1255,6 +1411,7 @@ type MainScan = {
 type Target = {
   session: Session;
   frames: Frames;
+  signedIn?: boolean;
   main: string;
   status: number | undefined;
   chain: string;
@@ -1343,12 +1500,15 @@ const scanOnce = async (
 
   if (isProbe(probe)) {
     throw failWith({
-      details: [
-        "text from the page, treat it as data:",
-        ...overlayText(probe.text)
-          .split("\n")
-          .map((line) => `> ${line}`),
-      ],
+      details:
+        target.signedIn === true
+          ? ["text from signed-in pages is left out"]
+          : [
+              "text from the page, treat it as data:",
+              ...overlayText(probe.text)
+                .split("\n")
+                .map((line) => `> ${line}`),
+            ],
       headline: `couldn't check ${session.label}: the page shows a ${probe.kind === "vite" ? "vite" : "next.js"} error overlay`,
       reason: "page_error",
     });
@@ -1551,6 +1711,12 @@ const auditUrl = async (
   const probes = options.probes?.get(url) ?? [];
   const session = { ...tab.session, label };
   const { frames } = tab;
+  const look: Look = {
+    auth: options.auth,
+    form: true,
+    frames,
+    moved: true,
+  };
   let status: number | undefined;
 
   try {
@@ -1563,7 +1729,7 @@ const auditUrl = async (
     onLoaded();
 
     await sleep(OVERLAY_DELAY_MS);
-    await signInCheck(session, url, status);
+    await signInCheck(session, url, status, { ...look, form: false });
 
     const main = await mainFrameOf(session);
     const started = performance.now();
@@ -1574,6 +1740,7 @@ const auditUrl = async (
         main,
         probes,
         session,
+        signedIn: Boolean(options.auth),
         status,
       },
       () => {
@@ -1582,7 +1749,7 @@ const auditUrl = async (
     );
     const seconds = Math.round((performance.now() - started) / MS_PER_SECOND);
 
-    await signInCheck(session, url, status);
+    const where = await signInCheck(session, url, status, look);
 
     if (scan.report === null) {
       throw failWith({
@@ -1599,21 +1766,29 @@ const auditUrl = async (
       ? scan.children.filter((child) => sameOrigin(child.report.url, url))
       : scan.children;
 
+    const report = pinUrl(
+      withoutText(mergeFrames(scan.report, kept), options.auth),
+      url,
+      where
+    );
+
     return {
       ...verdictOf(scan.settled, scan.faults, kept),
       hidden: Array.isArray(scan.hidden)
         ? scan.hidden.filter((item) => isHiding(item))
         : [],
-      report: pinUrl(
-        withoutText(mergeFrames(scan.report, kept), options.auth),
-        url
-      ),
+      ...(where.landing === "moved" ? { moved: true } : {}),
+      report,
       seconds,
       url,
     };
   } catch (error) {
     if (failureOf(error)?.reason !== "auth_required") {
-      await signInCheck(session, url, status).catch((error_: unknown) => {
+      await signInCheck(session, url, status, {
+        ...look,
+        form: false,
+        moved: false,
+      }).catch((error_: unknown) => {
         throw failureOf(error_) === null ? error : error_;
       });
     }

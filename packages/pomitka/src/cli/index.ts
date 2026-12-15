@@ -1,5 +1,6 @@
-import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 
 import { LIVE_PORT, isTabId } from "../live/wire";
 import type { Report } from "../report/json";
@@ -50,6 +51,7 @@ import {
   withCarried,
 } from "./format";
 import type { Entry, Meta, View } from "./format";
+import { playwrightState } from "./found";
 import {
   changedSince,
   hookOutput,
@@ -106,7 +108,7 @@ import {
   writeSaved,
   writeTrusted,
 } from "./login";
-import { renderHelp } from "./meta";
+import { flagOf, renderHelp } from "./meta";
 import { LOCAL_RUNNER, installedAt, modeOf } from "./mode";
 import { createOutput } from "./output";
 import type { Output } from "./output";
@@ -114,6 +116,7 @@ import { routeFilesOf } from "./routes";
 import { SERVER_WAIT_MS, isReport, mergePasses } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
 import { auditSchemes, onlyInOf, schemeText, schemesOf } from "./scheme";
+import { samePage, sameSite, shownUrl } from "./signin";
 import { STATE_DIR, readState, trackedState, writeState } from "./state";
 import { LAST_FILE, isRecord } from "./util";
 
@@ -146,7 +149,10 @@ const HIDDEN_FILE = ".pomitka/hidden.json";
 const PACKAGE_URL = new URL("../package.json", import.meta.url);
 const SKILL_URL = new URL("../skills/pomitka/SKILL.md", import.meta.url);
 const STILL_MS = 15_000;
+const STDIN_WAIT_MS = 120_000;
 const MS_PER_SECOND = 1000;
+const GATED = new Set(["auth_required", "redirected"]);
+const PLAIN_ARG = /^[\w./@:+,=-]+$/u;
 const TYPICAL_SECONDS = 10;
 
 const state: {
@@ -364,45 +370,77 @@ const render = (
   }
 };
 
-const PLAYWRIGHT_AUTH = [
-  "playwright/.auth",
-  ".auth",
-  "e2e/.auth",
-  "tests/.auth",
-];
+const ignoreError = (error: unknown): unknown => error;
 
-const playwrightState = (root: string): string | null => {
-  for (const dir of PLAYWRIGHT_AUTH) {
-    const path = nodePath.join(root, dir);
+const PIPE_HELP =
+  "pipe it in: node your-login-script.mjs | pomitka check --storage-state -";
 
-    if (existsSync(path)) {
-      const file = readdirSync(path).find((name) => name.endsWith(".json"));
+const stdinFailure = (headline: string, command: string): Error =>
+  failWith({
+    details: [PIPE_HELP],
+    headline,
+    next: `node your-login-script.mjs | ${command} --storage-state -`,
+    reason: "usage",
+  });
 
-      if (file !== undefined) {
-        return `${dir}/${file}`;
-      }
-    }
-  }
-
-  return null;
-};
-
-const readStdin = async (piped: boolean): Promise<string> => {
+const readStdin = async (piped: boolean, command: string): Promise<string> => {
   if (!piped) {
-    throw failWith({
-      details: ["pipe it in: node login.mjs | pomitka check --storage-state -"],
-      headline: "can't read a storage state from a terminal.",
-      reason: "usage",
-    });
+    throw stdinFailure("can't read a storage state from a terminal.", command);
   }
 
   const chunks: Buffer[] = [];
+  const { stdin } = process;
+  const reader = stdin[Symbol.asyncIterator]();
+  const quiet = new AbortController();
+  const seconds = Number(process.env.POMITKA_STDIN_SECONDS);
+  const waitMs =
+    Number.isFinite(seconds) && seconds > 0
+      ? seconds * MS_PER_SECOND
+      : STDIN_WAIT_MS;
+  const pending = reader.next();
 
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+  pending.catch(ignoreError);
+
+  const first = await Promise.race([
+    pending,
+    wait(waitMs, null, { signal: quiet.signal }).catch(() => null),
+  ]);
+
+  quiet.abort();
+
+  if (first === null) {
+    stdin.destroy();
+
+    throw stdinFailure(
+      `can't read a storage state from stdin: nothing arrived in ${waitMs / MS_PER_SECOND} s.`,
+      command
+    );
   }
 
-  return Buffer.concat(chunks).toString("utf-8");
+  const rest = { [Symbol.asyncIterator]: () => reader };
+
+  const add = (chunk: unknown): void => {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+  };
+
+  if (first.done !== true) {
+    add(first.value);
+
+    for await (const chunk of rest) {
+      add(chunk);
+    }
+  }
+
+  const text = Buffer.concat(chunks).toString("utf-8");
+
+  if (text.trim() === "") {
+    throw stdinFailure(
+      "can't read a storage state from stdin: it was empty.",
+      command
+    );
+  }
+
+  return text;
 };
 
 const sessionOf = async (
@@ -411,6 +449,7 @@ const sessionOf = async (
     state?: string;
     urls: readonly string[];
     trusted: readonly string[];
+    command: string;
   },
   root: string
 ): Promise<Auth | null> => {
@@ -421,7 +460,11 @@ const sessionOf = async (
   const auth = await authOf({
     env: process.env,
     root,
-    stdin: async () => await readStdin(output.mode.piped),
+    stdin: async () =>
+      await readStdin(
+        output.mode.piped,
+        `${output.mode.runner} pomitka ${input.command}`
+      ),
     trusted: input.trusted,
     urls: input.urls,
     ...(input.state === undefined ? {} : { state: input.state }),
@@ -443,26 +486,83 @@ const sessionOf = async (
   return auth;
 };
 
+const shellArg = (value: string): string =>
+  PLAIN_ARG.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
+
+const withSession = (line: string, source: string | undefined): string => {
+  if (source === undefined) {
+    return line;
+  }
+
+  return source === "-"
+    ? `node your-login-script.mjs | ${line} --storage-state -`
+    : `${line} --storage-state ${shellArg(source)}`;
+};
+
+const isGated = (run: Run): boolean => run.error?.reason === "auth_required";
+
+const formOnly = (run: Run): boolean =>
+  run.error?.signIn?.signals.every((signal) => signal === "login_form") ===
+  true;
+
+const providersOnly = (runs: readonly Run[]): boolean => {
+  const gated = runs.filter((run) => isGated(run));
+
+  return (
+    gated.length > 0 &&
+    gated.every(
+      (run) =>
+        run.error?.signIn?.form === "providers" ||
+        run.error?.signIn?.form === "identifier"
+    )
+  );
+};
+
+type Again = { command: string; source?: string | undefined };
+
 const signInNext = (
   output: Output,
   root: string,
-  command: string,
-  auth: Auth | null
+  again: Again,
+  auth: Auth | null,
+  runs: readonly Run[]
 ): void => {
   const { runner } = output.mode;
+  const { command, source } = again;
   const found = playwrightState(root);
+  const first = runs.find((run) => isGated(run))?.url ?? "";
 
-  if (readSaved(root, process.env) !== null) {
+  if (
+    auth !== null &&
+    source !== undefined &&
+    runs.filter((run) => isGated(run)).every(formOnly)
+  ) {
+    output.next(withSession(`${runner} pomitka ${command}`, source));
+  } else if (auth !== null && source !== undefined) {
+    output.warn(
+      `${auth.source} did not sign this page in. it may have expired: make a fresh one the way it was made, then check again.`
+    );
+
+    output.next(withSession(`${runner} pomitka ${command}`, source));
+  } else if (readSaved(root, process.env) !== null) {
     output.warn(
       "the session saved by pomitka login did not sign this page in. it may have expired."
     );
 
     output.next(`${runner} pomitka login`);
   } else if (auth === null && found !== null) {
-    output.next(`${runner} pomitka ${command} --storage-state ${found}`);
+    output.next(
+      `${runner} pomitka ${command} --storage-state ${shellArg(found)}`
+    );
+  } else if (providersOnly(runs)) {
+    output.note(
+      "the sign-in page offers only provider buttons or an email-first form, so a script can't sign in. if the page is open in a browser where pomitka runs, use pomitka now; otherwise sign in once by hand with pomitka login."
+    );
+
+    output.next(`${runner} pomitka login ${shellArg(first)}`.trimEnd());
   } else {
     output.next(
-      `node login.mjs | ${runner} pomitka ${command} --storage-state -`
+      `node your-login-script.mjs | ${runner} pomitka ${command} --storage-state -`
     );
   }
 };
@@ -474,32 +574,84 @@ const withoutState = (argv: readonly string[]): string[] =>
       argv[index - 1] !== "--storage-state"
   );
 
+const retryOf = (
+  command: string,
+  runs: readonly Run[],
+  failed: readonly Run[]
+): string => {
+  const [name, ...rest] = command.split(" ");
+
+  if (
+    name !== "check" ||
+    failed.length === 0 ||
+    failed.length === runs.length
+  ) {
+    return command;
+  }
+
+  const kept = rest.filter((arg, index) => {
+    const previous = rest[index - 1] ?? "";
+
+    return (
+      arg.startsWith("-") ||
+      (previous.startsWith("-") &&
+        !previous.includes("=") &&
+        flagOf(previous)?.value !== undefined)
+    );
+  });
+
+  return ["check", ...kept, ...failed.map((run) => shellArg(run.url))].join(
+    " "
+  );
+};
+
 const nextAfter = (
   output: Output,
   runs: readonly Run[],
   exit: number,
-  command: string,
-  signIn?: () => void
+  again: Again,
+  signIn: { auth: Auth | null; root: string }
 ): void => {
   const { runner } = output.mode;
+  const line = (command: string): string =>
+    withSession(`${runner} pomitka ${command}`, again.source);
+  const failed = runs.filter((run) => run.error !== undefined);
+  const retry = { ...again, command: retryOf(again.command, runs, failed) };
 
-  if (
-    signIn !== undefined &&
-    runs.some((run) => run.error?.reason === "auth_required")
-  ) {
-    signIn();
-  } else if (runs.some((run) => run.error !== undefined)) {
-    const hint = runs.find((run) => run.error?.hint !== undefined)?.error?.hint;
+  if (runs.some((run) => isGated(run))) {
+    signInNext(output, signIn.root, retry, signIn.auth, runs);
+  } else if (failed.length > 0) {
+    const broken = failed.filter((run) => run.error?.reason !== "redirected");
+    const rerun = retryOf(again.command, runs, broken);
+    const hint = failed.find((run) => run.error?.hint !== undefined)?.error
+      ?.hint;
+    const own = failed.find((run) => run.error?.next !== undefined)?.error
+      ?.next;
+    const [only] = runs;
+    const landed = only?.error?.landed;
 
-    output.next(
-      hint === undefined
-        ? `${runner} pomitka ${command}`
-        : `${hint}, then ${runner} pomitka ${command}`
-    );
+    if (own !== undefined) {
+      output.next(own);
+    } else if (broken.length === 0) {
+      if (
+        runs.length === 1 &&
+        signIn.auth === null &&
+        landed !== undefined &&
+        !landed.includes(":token") &&
+        only !== undefined &&
+        sameSite(only.url, landed)
+      ) {
+        output.next(line(`check ${shellArg(landed)}`));
+      }
+    } else {
+      output.next(
+        hint === undefined ? line(rerun) : `${hint}, then ${line(rerun)}`
+      );
+    }
   } else if (exit === EXIT_ISSUES) {
-    output.next(`${runner} pomitka verify`);
+    output.next(line("verify"));
   } else if (runs.some((run) => statusOf(run) === "incomplete")) {
-    output.next(`${runner} pomitka ${command}`);
+    output.next(line(again.command));
   }
 };
 
@@ -516,11 +668,13 @@ const settle = (root: string, done: Settled): number => {
   return exitCodeOf({
     certain: done.certain,
     failed: runs.filter(
-      (run) => run.error !== undefined && run.error.reason !== "auth_required"
+      (run) => run.error !== undefined && !GATED.has(run.error.reason)
     ).length,
     hidden: done.diff.hidden.length,
     incomplete: done.incomplete,
-    signIn: runs.filter((run) => run.error?.reason === "auth_required").length,
+    signIn: runs.filter(
+      (run) => run.error !== undefined && GATED.has(run.error.reason)
+    ).length,
   });
 };
 
@@ -537,6 +691,16 @@ const metaOf = (
   scheme,
   version: versionOf(),
 });
+
+const noteMoved = (output: Output, runs: readonly Run[]): void => {
+  for (const run of runs) {
+    const { landed } = run.report;
+
+    if (run.error === undefined && run.moved === true && landed !== undefined) {
+      output.warn(`checked ${landed} (redirected from ${run.report.url})`);
+    }
+  }
+};
 
 const debugFaults = (output: Output, runs: readonly Run[]): void => {
   for (const run of runs) {
@@ -586,6 +750,7 @@ const runCheck = async (
   const auth = await sessionOf(
     output,
     {
+      command: withoutState(context.argv).join(" "),
       trusted,
       urls,
       ...(parsed.storageState === undefined
@@ -649,9 +814,18 @@ const runCheck = async (
     text: () => formatRun(runs, diff.hidden, view),
   });
 
-  nextAfter(output, runs, exit, context.argv.join(" "), () => {
-    signInNext(output, root, withoutState(context.argv).join(" "), auth);
-  });
+  noteMoved(output, runs);
+
+  nextAfter(
+    output,
+    runs,
+    exit,
+    {
+      command: withoutState(context.argv).join(" "),
+      source: parsed.storageState,
+    },
+    { auth, root }
+  );
 
   return exit;
 };
@@ -741,6 +915,57 @@ const unionOf = (
   return "both";
 };
 
+const placeOf = (url: string): string => {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+};
+
+const samePlaces = (
+  before: readonly Report[],
+  urls: readonly string[],
+  runs: readonly Run[],
+  view: {
+    label: (url: string) => string;
+    runner: string;
+    source: string | undefined;
+  }
+): Run[] =>
+  runs.map((run, index) => {
+    const asked = urls[index] ?? run.url;
+    const earlier = before.find((report) => report.url === asked);
+
+    if (run.error !== undefined || earlier === undefined) {
+      return run;
+    }
+
+    const then = earlier.landed ?? earlier.url;
+    const now = run.report.landed ?? run.report.url;
+
+    return samePage(then, now)
+      ? run
+      : {
+          ...run,
+          complete: false,
+          error: {
+            details: [
+              "the two checks saw different pages, so pomitka can't compare them",
+              "check the url again to start over",
+            ],
+            headline: `couldn't verify ${view.label(asked)}: it opened ${placeOf(now)}, the earlier check opened ${placeOf(shownUrl(then))}`,
+            landed: shownUrl(now),
+            next: withSession(
+              `${view.runner} pomitka check ${asked}`,
+              view.source
+            ),
+            reason: "redirected",
+          },
+          url: asked,
+        };
+  });
+
 const runVerify = async (
   parsed: Verify,
   found: Found | null,
@@ -797,6 +1022,7 @@ const runVerify = async (
   const auth = await sessionOf(
     output,
     {
+      command: "verify",
       trusted: readTrusted(root, process.env),
       urls,
       ...(parsed.storageState === undefined
@@ -840,7 +1066,11 @@ const runVerify = async (
     },
     auth
   );
-  const runs = mergePasses(pair.first, pair.second);
+  const runs = samePlaces(before, urls, mergePasses(pair.first, pair.second), {
+    label: view.label,
+    runner,
+    source: parsed.storageState,
+  });
 
   debugFaults(output, runs);
   const ok = runs.filter((run) => run.error === undefined);
@@ -877,9 +1107,15 @@ const runVerify = async (
     text: () => formatDiff(diff, runs, { ...view, coverage: scope }),
   });
 
-  nextAfter(output, runs, exit, "verify", () => {
-    signInNext(output, root, "verify", auth);
-  });
+  noteMoved(output, runs);
+
+  nextAfter(
+    output,
+    runs,
+    exit,
+    { command: "verify", source: parsed.storageState },
+    { auth, root }
+  );
 
   return exit;
 };
@@ -1390,7 +1626,11 @@ const runHook = async (
   found: Found | undefined,
   output: Output
 ): Promise<number> => {
-  const input = output.mode.piped ? await readStdin(true).catch(() => "") : "";
+  const input = output.mode.piped
+    ? await readStdin(true, `${output.mode.runner} pomitka hook`).catch(
+        () => ""
+      )
+    : "";
   const event = parseEvent(input);
 
   if (found === undefined || looping(event) || trackedState(root)) {

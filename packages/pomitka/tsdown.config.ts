@@ -90,6 +90,42 @@ const UI_COPY: Rolldown.Plugin = {
   transform: dropUiCopy,
 };
 
+const VERSION_FILE = /[/\\]src[/\\]version\.ts$/u;
+
+const PLACEHOLDER = 'const VERSION = "0.0.0" as string;';
+
+const PACKAGE: unknown = JSON.parse(
+  readFileSync(new URL("package.json", import.meta.url), "utf-8")
+);
+
+const stampVersion = (code: string, id: string): string | null => {
+  if (!VERSION_FILE.test(id)) {
+    return null;
+  }
+
+  const version =
+    typeof PACKAGE === "object" &&
+    PACKAGE !== null &&
+    "version" in PACKAGE &&
+    typeof PACKAGE.version === "string"
+      ? PACKAGE.version
+      : "";
+
+  if (version === "" || !code.includes(PLACEHOLDER)) {
+    throw new Error(`can't stamp the package version into ${id}`);
+  }
+
+  return code.replace(
+    PLACEHOLDER,
+    `const VERSION = ${JSON.stringify(version)} as string;`
+  );
+};
+
+const STAMP_VERSION: Rolldown.Plugin = {
+  name: "pomitka:version",
+  transform: stampVersion,
+};
+
 const KEEP_CONSTANTS: Rolldown.InputOptions = {
   optimization: { inlineConst: false },
 };
@@ -140,6 +176,7 @@ const config = defineConfig([
     format: "esm",
     minify: { compress: false },
     platform: "neutral",
+    plugins: [STAMP_VERSION],
     sourcemap: false,
     unbundle: true,
   },
@@ -151,7 +188,7 @@ const config = defineConfig([
     minify: true,
     outputOptions: { comments: false },
     platform: "browser",
-    plugins: [RULE_ORDER, PRECOMPRESS],
+    plugins: [STAMP_VERSION, RULE_ORDER, PRECOMPRESS],
   },
   {
     define: { "import.meta.hot": "undefined" },
@@ -161,7 +198,7 @@ const config = defineConfig([
     minify: true,
     outputOptions: { comments: false },
     platform: "browser",
-    plugins: [RULE_ORDER, UI_COPY, PRECOMPRESS],
+    plugins: [STAMP_VERSION, RULE_ORDER, UI_COPY, PRECOMPRESS],
   },
   {
     entry: { "pomitka.chain": "src/hosts/chain.ts" },
@@ -179,6 +216,7 @@ const config = defineConfig([
     format: "esm",
     outExtensions: () => ({ dts: ".d.ts", js: ".js" }),
     platform: "node",
+    plugins: [STAMP_VERSION],
     sourcemap: false,
   },
   {
@@ -191,10 +229,10 @@ const config = defineConfig([
     minify: true,
     outExtensions: () => ({ js: ".js" }),
     platform: "node",
-    plugins: [PRECOMPRESS],
+    plugins: [STAMP_VERSION, PRECOMPRESS],
     sourcemap: false,
   },
 ]);
 
-export { KEEP_CONSTANTS, PRECOMPRESS, RULE_ORDER };
+export { KEEP_CONSTANTS, PRECOMPRESS, RULE_ORDER, STAMP_VERSION };
 export default config;

@@ -18,6 +18,7 @@ const UNTRUSTED = [
   "url",
   "tab",
   "moved",
+  "landed",
 ] as const;
 
 const cleanText = (

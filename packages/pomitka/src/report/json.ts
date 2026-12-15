@@ -57,6 +57,7 @@ type Report = {
   counts: Counts;
   issues: IssueJson[];
   landed?: string;
+  signIn?: "possible" | "present";
 };
 
 const MODULUS = 2_147_483_647;
