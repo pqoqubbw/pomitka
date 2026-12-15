@@ -1,3 +1,5 @@
+import nodePath from "node:path";
+
 type Env = Record<string, string | undefined>;
 
 type Format = "text" | "json" | "github";
@@ -9,6 +11,7 @@ type ModeInput = {
   platform: string;
   tty: { stdin: boolean; stdout: boolean; stderr: boolean };
   flags: { json: boolean; format?: Format; noColor: boolean; debug: boolean };
+  installed?: boolean;
 };
 
 type Mode = {
@@ -22,6 +25,7 @@ type Mode = {
   ascii: boolean;
   agent: string | null;
   runner: string;
+  dlx: string;
   debug: boolean;
 };
 
@@ -39,6 +43,8 @@ const RUNNERS: readonly [string, string][] = [
   ["yarn/", "yarn dlx"],
   ["bun/", "bunx"],
 ];
+
+const LOCAL_RUNNER = "npx --no-install";
 
 const FALSE_VALUES = new Set(["", "0", "false"]);
 
@@ -66,10 +72,29 @@ const colorOf = (env: Env, noColor: boolean, tty: boolean): boolean => {
   return env.TERM !== "dumb" && tty;
 };
 
-const runnerOf = (env: Env): string => {
+const dlxOf = (env: Env): string => {
   const agent = env.npm_config_user_agent ?? "";
 
   return RUNNERS.find(([prefix]) => agent.startsWith(prefix))?.[1] ?? "npx";
+};
+
+const BINS = ["pomitka", "pomitka.cmd"];
+
+const installedAt = (
+  cwd: string,
+  exists: (path: string) => boolean
+): boolean => {
+  for (let dir = nodePath.resolve(cwd); ; dir = nodePath.dirname(dir)) {
+    if (exists(nodePath.join(dir, "package.json"))) {
+      return BINS.some((bin) =>
+        exists(nodePath.join(dir, "node_modules", ".bin", bin))
+      );
+    }
+
+    if (nodePath.dirname(dir) === dir) {
+      return false;
+    }
+  }
 };
 
 const formatOf = ({ env, flags }: ModeInput): Format => {
@@ -96,6 +121,7 @@ const modeOf = (input: ModeInput): Mode => {
   const ci = isCi(env);
   const interactive =
     format === "text" && !ci && agent === null && tty.stdin && tty.stderr;
+  const dlx = dlxOf(env);
 
   return {
     agent,
@@ -107,13 +133,14 @@ const modeOf = (input: ModeInput): Mode => {
       stdout: colorOf(env, flags.noColor, tty.stdout),
     },
     debug: flags.debug,
+    dlx,
     format,
     interactive,
     piped: !tty.stdin,
     pretty: tty.stdout,
-    runner: runnerOf(env),
+    runner: input.installed === true ? LOCAL_RUNNER : dlx,
   };
 };
 
 export type { Format, Mode, ModeInput };
-export { modeOf };
+export { LOCAL_RUNNER, installedAt, modeOf };

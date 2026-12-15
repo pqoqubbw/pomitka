@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { connect } from "node:net";
 
 import type { WcagVersion } from "../core/wcag";
 import type { Hiding, Probe as GuardProbe } from "../report/guard";
@@ -7,6 +8,7 @@ import type { IssueJson, Report } from "../report/json";
 import { SCHEMA } from "../version";
 import type { Scheme } from "./args";
 import type { Auth } from "./auth";
+import { isLoopback } from "./auth";
 import type { CdpClient } from "./cdp";
 import { cleanDeep, cleanText } from "./clean";
 import type { Level } from "./config";
@@ -51,12 +53,17 @@ const WORLD = "pomitka";
 const CHAIN_NAME = /^[A-Za-z_$][\w$.]{0,79}$/u;
 const CHAIN_MAX = 2;
 
-const RETRY_MS = 60_000;
+const SERVER_WAIT_MS = 10_000;
+const PROBE_STEP_MS = 250;
+const PROBE_TIMEOUT_MS = 1000;
 const RETRY_STEP_MS = 500;
+const HTTP_PORT = 80;
+const HTTPS_PORT = 443;
+const BRACKETS = /^\[|\]$/gu;
 const LOAD_TIMEOUT_MS = 30_000;
 const HTTP_ERROR_STATUS = 400;
 const OVERLAY_DELAY_MS = 400;
-const SIGN_IN_DWELL_MS = 2000;
+const DWELL_MS = 2000;
 const MAX_FRAMES = 20;
 const SETTLE_MS = 45_000;
 const MAX_RELOADS = 3;
@@ -415,20 +422,100 @@ const watchNavigation = (cdp: CdpClient, sessionId: string) => {
   };
 };
 
+const SERVERS = new Map<string, Promise<boolean>>();
+
+const answers = async (url: URL): Promise<boolean> =>
+  await new Promise<boolean>((resolve) => {
+    const socket = connect({
+      host: url.hostname.replaceAll(BRACKETS, ""),
+      port:
+        Number(url.port) ||
+        (url.protocol === "https:" ? HTTPS_PORT : HTTP_PORT),
+    });
+
+    const done = (up: boolean): void => {
+      socket.destroy();
+      resolve(up);
+    };
+
+    socket.setTimeout(PROBE_TIMEOUT_MS);
+
+    socket.once("connect", () => {
+      done(true);
+    });
+
+    socket.once("timeout", () => {
+      done(false);
+    });
+
+    socket.once("error", () => {
+      done(false);
+    });
+  });
+
+const waitForServer = async (url: URL): Promise<boolean> => {
+  const deadline = Date.now() + SERVER_WAIT_MS;
+
+  while (Date.now() < deadline) {
+    if (await answers(url)) {
+      return true;
+    }
+
+    await sleep(PROBE_STEP_MS);
+  }
+
+  return false;
+};
+
+const serverUp = async (href: string): Promise<boolean> => {
+  const url = new URL(href);
+  const known = SERVERS.get(url.origin);
+
+  if (known !== undefined) {
+    return await known;
+  }
+
+  const waiting = waitForServer(url);
+
+  SERVERS.set(url.origin, waiting);
+
+  const up = await waiting;
+
+  if (up) {
+    SERVERS.delete(url.origin);
+  }
+
+  return up;
+};
+
 const netText = (errorText: string): string =>
   errorText.startsWith("net::ERR_")
     ? errorText.replace(NET_ERROR, "").replaceAll("_", " ").toLowerCase()
     : errorText;
 
+const refusedFailure = (
+  label: string,
+  url: string,
+  errorText: string
+): Error => {
+  const { host, origin } = new URL(url);
+  const local = isLoopback(origin);
+
+  return failWith({
+    debug: errorText,
+    details: [
+      `nothing answered at ${host} for ${SERVER_WAIT_MS / MS_PER_SECOND} s`,
+      ...(local ? ["start the dev server, then check again"] : []),
+    ],
+    headline: `couldn't load ${label}: ${netText(errorText)}`,
+    ...(local ? { hint: "start the dev server" } : {}),
+    reason: "page_error",
+  });
+};
+
 const loadFailure = (label: string, errorText: string): Error =>
   failWith({
     debug: errorText,
-    details: REFUSED.test(errorText)
-      ? [
-          `nothing answered for ${RETRY_MS / MS_PER_SECOND} s`,
-          "start the dev server, then check again",
-        ]
-      : [],
     headline: `couldn't load ${label}: ${netText(errorText)}`,
     reason: "page_error",
   });
@@ -439,7 +526,7 @@ const navigate = async (
   onWait: () => void
 ): Promise<number | undefined> => {
   const { cdp, sessionId } = session;
-  const deadline = Date.now() + RETRY_MS;
+  const deadline = Date.now() + SERVER_WAIT_MS;
   const watch = watchNavigation(cdp, sessionId);
   let waiting = false;
 
@@ -457,10 +544,17 @@ const navigate = async (
         return mainStatusOf(watch.responses, frameId);
       }
 
-      if (REFUSED.test(errorText) && Date.now() < deadline) {
+      if (REFUSED.test(errorText)) {
         if (!waiting) {
           waiting = true;
-          onWait();
+
+          if (!SERVERS.has(new URL(url).origin)) {
+            onWait();
+          }
+        }
+
+        if (Date.now() >= deadline || !(await serverUp(url))) {
+          throw refusedFailure(session.label, url, errorText);
         }
 
         await sleep(RETRY_STEP_MS);
@@ -1229,6 +1323,9 @@ const scanOnce = async (
 ): Promise<MainScan> => {
   const { chain, frames, main, probes, session, status } = target;
   const loadedAt = performance.now() - OVERLAY_DELAY_MS;
+
+  await sleep(Math.max(0, DWELL_MS - (performance.now() - loadedAt)));
+
   const probe = await evaluate(session, PROBE, own.contextId, true);
 
   if (isProbe(probe)) {
@@ -1269,8 +1366,6 @@ const scanOnce = async (
     isRecord(scanned) && isReport(scanned.report) ? scanned.report : null;
   const narrow =
     found === null ? narrowOf(null) : await narrowPass(session, own.contextId);
-
-  await sleep(Math.max(0, SIGN_IN_DWELL_MS - (performance.now() - loadedAt)));
 
   if (found === null || !isRecord(scanned)) {
     return EMPTY_SCAN;
@@ -1639,6 +1734,7 @@ const auditAll = async (
 
 export type { AuditOptions, Fault, FrameContext, Phase, Run, Target };
 export {
+  SERVER_WAIT_MS,
   TABS,
   auditAll,
   isReport,

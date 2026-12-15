@@ -6,13 +6,42 @@ import type { CdpClient } from "./cdp";
 import { TABS, auditAll, joinFaults } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
 
-type SchemeIssue = IssueJson & { onlyIn?: Scheme };
+type Elsewhere = {
+  scheme: Scheme;
+  tier: IssueJson["tier"];
+  headline: string;
+  data: IssueJson["data"];
+  fix: IssueJson["fix"];
+};
+
+type SchemeIssue = IssueJson & { onlyIn?: Scheme; elsewhere?: Elsewhere };
 
 type SchemeReport = Report & { schemes?: Scheme[] };
 
 const BOTH: Scheme[] = ["light", "dark"];
 
 const onlyInOf = (issue: SchemeIssue): Scheme | null => issue.onlyIn ?? null;
+
+const elsewhereOf = (issue: SchemeIssue): Elsewhere | null =>
+  issue.elsewhere ?? null;
+
+const besides = (
+  kept: IssueJson,
+  other: IssueJson,
+  scheme: Scheme
+): SchemeIssue =>
+  kept.headline === other.headline
+    ? kept
+    : {
+        ...kept,
+        elsewhere: {
+          data: other.data,
+          fix: other.fix,
+          headline: other.headline,
+          scheme,
+          tier: other.tier,
+        },
+      };
 
 const schemesOf = (report: Report | undefined): Schemes | undefined => {
   if (report === undefined) {
@@ -43,8 +72,8 @@ const mergeReports = (light: Report, dark: Report): SchemeReport => {
       }
 
       return other.tier === "certain" && issue.tier !== "certain"
-        ? other
-        : issue;
+        ? besides(other, issue, "light")
+        : besides(issue, other, "dark");
     }),
     ...dark.issues
       .filter((issue) => !lights.has(issue.id))
@@ -124,4 +153,11 @@ const auditSchemes = async (
 };
 
 export type { SchemeIssue, SchemeReport };
-export { auditSchemes, mergeRuns, onlyInOf, schemeText, schemesOf };
+export {
+  auditSchemes,
+  elsewhereOf,
+  mergeRuns,
+  onlyInOf,
+  schemeText,
+  schemesOf,
+};

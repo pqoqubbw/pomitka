@@ -54,10 +54,14 @@ const FLAGS: readonly Flag[] = [
     value: "name",
   },
   { help: "also list the issues to review and to improve", name: "--all" },
-  { help: "lines per url, 0 for all (default 0)", name: "--limit", value: "n" },
+  {
+    help: "findings per url, 0 for all (default 0)",
+    name: "--limit",
+    value: "n",
+  },
   {
     choices: SCHEMES,
-    help: "color scheme: light, dark or both (default light)",
+    help: "color scheme to check (default: config, else light)",
     name: "--scheme",
     value: "light|dark|both",
   },
@@ -105,12 +109,14 @@ const GLOBAL_FLAGS: readonly string[] = [
 const COMMANDS: readonly Command[] = [
   {
     about: [
-      "opens each url in headless chrome and lists every",
-      "certain issue as: rule  headline  element-or-component  selector.",
-      "urls come from the arguments, else from pomitka.config.json (base and",
-      "routes). a path like /pricing joins the configured base. the report",
-      "is written to .pomitka/last.json. --all adds what to review and what",
-      "to improve; improve findings never change the exit code.",
+      "opens each url in headless chrome, waits until 2 s after load, and",
+      "lists every certain issue as: rule  headline  element-or-component",
+      "selector, with an indented fix: line under it. urls come from the",
+      "arguments, else from pomitka.config.json (base and routes). a path",
+      "like /pricing joins the configured base. when nothing answers, it",
+      "waits up to 10 s for the server. the report is written to",
+      ".pomitka/last.json. --all adds what to review, with a why: line, and",
+      "what to improve; improve findings never change the exit code.",
     ],
     args: "[url...]",
     examples: [
@@ -134,8 +140,9 @@ const COMMANDS: readonly Command[] = [
   },
   {
     about: [
-      "reruns the urls of the last check twice and lists what is fixed,",
-      "still there, new or unstable. a finding that went away because its",
+      "reruns the config routes and the other urls of the last check twice,",
+      "in the config scheme and the last check's scheme, and lists what is",
+      "fixed, still there, new or unstable. a finding that went away because its",
       "element was hidden does not count as fixed and keeps check and",
       "verify failing until the hiding is undone (.pomitka/hidden.json).",
     ],
@@ -153,7 +160,7 @@ const COMMANDS: readonly Command[] = [
       "--format",
     ],
     name: "verify",
-    summary: "rerun the last check and compare",
+    summary: "rerun the routes and the last check, and compare",
   },
   {
     about: [
@@ -192,7 +199,8 @@ const COMMANDS: readonly Command[] = [
   {
     about: [
       "finds next, vite or plain html in this folder, writes",
-      "pomitka.config.json and the agent skill, installs pomitka as a dev",
+      'pomitka.config.json (with "scheme": "both" when the styles have a',
+      "dark mode) and the agent skill, installs pomitka as a dev",
       "dependency and prints the line to add to your layout or entry. it",
       "asks first, or applies at once with --yes. existing files stay.",
     ],
@@ -242,7 +250,7 @@ const EXIT_CODES: readonly (readonly [number, string])[] = [
   [1, "certain issues, or findings hidden instead of fixed"],
   [2, "usage, config, or input needed"],
   [3, "page, build or install error"],
-  [4, "no browser (set CHROME_PATH to use your own)"],
+  [4, "no browser (run the next: command, or set CHROME_PATH)"],
   [5, "incomplete run, a page did not settle or pomitka failed on it"],
   [130, "interrupted"],
   [143, "terminated"],
@@ -250,7 +258,7 @@ const EXIT_CODES: readonly (readonly [number, string])[] = [
 
 const CONFIG_TEXT: readonly string[] = [
   '{ "base": "http://localhost:3000", "routes": ["/", "/pricing"],',
-  '  "level": "aa", "all": false }',
+  '  "level": "aa", "all": false, "scheme": "light|dark|both" }',
 ];
 
 const FLAG_WIDTH = 22;

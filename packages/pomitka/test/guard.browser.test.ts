@@ -129,6 +129,61 @@ describe(guard, () => {
     });
   });
 
+  it("keeps a fixed element in an inner scroller of an app shell", () => {
+    document.body.innerHTML = `
+      <div style="height: 300px; overflow: hidden; display: flex; flex-direction: column">
+        <header style="height: 40px">bar</header>
+        <main style="flex: 1; overflow: auto">
+          <div style="height: 2000px">
+            <p id="low" style="margin-top: 1600px">low</p>
+            <p id="gone" style="position: absolute; top: -9999px">gone</p>
+          </div>
+        </main>
+      </div>
+      <div style="position: relative">
+        <div style="height: 100px; overflow: auto">
+          <p id="lifted" style="position: absolute; top: 500px">lifted</p>
+        </div>
+      </div>
+    `;
+
+    expect(
+      hows([probeOf("low", { rect: { ...SIZED, y: 1640 } }), probeOf("gone")])
+    ).toStrictEqual({ gone: "a position off the page", low: undefined });
+  });
+
+  it("places fixed boxes by the ancestor that holds them", () => {
+    document.body.innerHTML = `
+      <div style="height: 3000px"></div>
+      <div style="transform: translateX(0)"><p id="held" style="position: fixed; top: 10px">held</p></div>
+      <div style="will-change: transform"><p id="willing" style="position: fixed; top: 10px">willing</p></div>
+      <p id="pinned" style="position: fixed; top: 10px">pinned</p>
+      <p id="below" style="position: fixed; top: 150vh">below</p>
+      <div dir="rtl" style="overflow: auto; position: relative; width: 300px; height: 200px">
+        <p id="right" style="position: absolute; left: 99999px">right</p>
+        <p id="start">start</p>
+      </div>
+    `;
+
+    expect(
+      hows([
+        probeOf("held"),
+        probeOf("willing"),
+        probeOf("pinned"),
+        probeOf("below"),
+        probeOf("right"),
+        probeOf("start"),
+      ])
+    ).toStrictEqual({
+      below: "a position off the page",
+      held: undefined,
+      pinned: undefined,
+      right: "a position off the page",
+      start: undefined,
+      willing: undefined,
+    });
+  });
+
   it("follows the element by its text when the selector moves", () => {
     document.body.innerHTML = FIXTURE;
 

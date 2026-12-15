@@ -15,6 +15,7 @@ type Failure = {
   headline: string;
   details?: readonly string[];
   next?: string;
+  hint?: string;
   debug?: string;
   signIn?: SignIn;
 };
