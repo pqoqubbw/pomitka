@@ -1626,10 +1626,10 @@ describe(mergeRuns, () => {
       "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
       "  fix: fix it",
       "✗ name  contrast 2.1:1, needs 4.5:1  button  main > p  only in light",
-      "  fix: fix it",
+      "  fix: in light styles only: fix it",
       "improve",
       "◇ color-scheme  dark page, light controls  html  html  only in dark",
-      "  fix: fix it",
+      "  fix: in dark styles only: fix it",
     ]);
   });
 
