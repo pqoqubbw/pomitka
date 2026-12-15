@@ -86,8 +86,13 @@ const issue = (id: string, key = `k${id}`): Record<string, unknown> => ({
 
 const NOTHING_LEFT = { closed: [], fixed: [], removed: [] };
 
+const NOT_YET: Promise<{ ok: false; reason: string }> = Promise.resolve({
+  ok: false,
+  reason: "waiting",
+});
+
 describe("live hub", () => {
-  it("pairs a new tab and answers with its findings", async () => {
+  it("pairs a new tab and answers with its findings, never with its pairing key", async () => {
     const { hub } = hubOf();
     const { session, wire } = pairTab(hub, ORIGIN);
 
@@ -96,14 +101,16 @@ describe("live hub", () => {
       seq: 1,
       settled: true,
       t: "state",
+      url: `${ORIGIN}/a#/b&pomitka-pair=${"c".repeat(16)}.${"d".repeat(64)}`,
     });
 
     const answer = await hub.query({ origins: [ORIGIN], timeout: 10 });
 
-    expect([lastOf(wire).t, answer.ok && answer.counts.certain]).toStrictEqual([
-      "ready",
-      1,
-    ]);
+    expect([
+      lastOf(wire).t,
+      answer.ok && answer.counts.certain,
+      answer.ok && answer.tab.url,
+    ]).toStrictEqual(["ready", 1, `${ORIGIN}/a#/b`]);
   });
 
   it("refuses a key from another origin and a wrong proof", () => {
@@ -175,13 +182,14 @@ describe("live hub", () => {
     ]).toStrictEqual([false, 1, "x"]);
   });
 
-  it("tells fixed findings from removed ones by the element the tab tracked", async () => {
+  it("tells fixed findings from removed ones by the element the tab tracked, and keeps one that came back", async () => {
     const { hub } = hubOf();
     const { session } = pairTab(hub, ORIGIN);
 
     hub.message(session, {
       issues: [issue("a"), issue("b"), issue("d"), issue("e")],
       left: NOTHING_LEFT,
+      protocol: 2,
       seq: 1,
       settled: true,
       t: "state",
@@ -192,6 +200,7 @@ describe("live hub", () => {
     hub.message(session, {
       issues: [issue("b"), issue("c"), issue("e", "kx")],
       left: { closed: ["ka"], fixed: ["kd"], removed: ["ka", "ke"] },
+      protocol: 2,
       seq: 2,
       settled: true,
       t: "state",
@@ -200,11 +209,11 @@ describe("live hub", () => {
     const answer = await waiting;
 
     expect(answer.ok ? answer.diff : null).toStrictEqual({
-      added: ["c", "e"],
+      added: ["c"],
       closed: ["a"],
       fixed: ["d"],
-      removed: ["a", "e"],
-      still: ["b"],
+      removed: ["a"],
+      still: ["b", "e"],
     });
   });
 
@@ -237,6 +246,125 @@ describe("live hub", () => {
     ).toStrictEqual([true, ["a"], []]);
   });
 
+  it("marks a tab outdated by its protocol, not by a state without element keys", async () => {
+    const { hub } = hubOf();
+    const { session } = pairTab(hub, ORIGIN);
+
+    hub.message(session, {
+      issues: [issue("a"), issue("b")],
+      protocol: 2,
+      seq: 1,
+      settled: true,
+      t: "state",
+    });
+
+    const waiting = hub.query({ after: 1, origins: [], timeout: 1000 });
+
+    hub.message(session, {
+      issues: [{ ...issue("b"), key: undefined }],
+      protocol: 2,
+      seq: 2,
+      settled: true,
+      t: "state",
+    });
+
+    const answer = await waiting;
+
+    expect(
+      answer.ok
+        ? [answer.outdated, answer.diff?.fixed, answer.diff?.removed]
+        : null
+    ).toStrictEqual([undefined, [], ["a"]]);
+  });
+
+  it("takes an answer without a new check and keeps the findings of the last one", async () => {
+    const { hub } = hubOf();
+    const { session } = pairTab(hub, ORIGIN);
+
+    hub.message(session, {
+      issues: [issue("a"), issue("b")],
+      left: NOTHING_LEFT,
+      protocol: 2,
+      seq: 3,
+      settled: true,
+      t: "state",
+    });
+
+    hub.message(session, {
+      answers: [{ id: "a", rule: "name", value: "fine" }],
+      seq: 2,
+      t: "answers",
+    });
+
+    const waiting = hub.query({ after: 1, origins: [], timeout: 1000 });
+
+    hub.message(session, {
+      answers: [
+        { id: "a", rule: "name", value: "fine" },
+        { id: "b", rule: "other", value: "bug" },
+      ],
+      seq: 3,
+      t: "answers",
+    });
+
+    const answer = await waiting;
+
+    expect(
+      answer.ok
+        ? [
+            answer.rev,
+            answer.counts.certain,
+            answer.issues.map((item) => item.answered),
+            answer.diff,
+          ]
+        : null
+    ).toStrictEqual([
+      2,
+      1,
+      ["fine", undefined],
+      { added: [], closed: [], fixed: [], removed: [], still: ["a", "b"] },
+    ]);
+  });
+
+  it("says when the tab sent only part of its findings and keeps the rest out of removed", async () => {
+    const { hub } = hubOf();
+    const { session } = pairTab(hub, ORIGIN);
+
+    hub.message(session, {
+      counts: { certain: 3, improve: 0, review: 0 },
+      issues: [issue("a"), issue("b")],
+      left: NOTHING_LEFT,
+      protocol: 2,
+      seq: 1,
+      settled: true,
+      t: "state",
+      total: 3,
+    });
+
+    const waiting = hub.query({ after: 1, origins: [], timeout: 1000 });
+
+    hub.message(session, {
+      counts: { certain: 3, improve: 0, review: 0 },
+      issues: [issue("b"), issue("c")],
+      left: NOTHING_LEFT,
+      protocol: 2,
+      seq: 2,
+      settled: true,
+      t: "state",
+      total: 3,
+    });
+
+    const answer = await waiting;
+
+    expect(
+      answer.ok ? [answer.truncated, answer.counts.certain, answer.diff] : null
+    ).toStrictEqual([
+      { sent: 2, total: 3 },
+      3,
+      { added: ["c"], closed: [], fixed: [], removed: [], still: ["b", "a"] },
+    ]);
+  });
+
   it("compares --after only on the same route, whatever the query or a trailing slash", async () => {
     const { hub } = hubOf();
     const { session } = pairTab(hub, ORIGIN);
@@ -253,6 +381,7 @@ describe("live hub", () => {
       hub.message(session, {
         issues: ids.map((id) => issue(id)),
         left: { closed: [], fixed: ["ka"], removed: [] },
+        protocol: 2,
         seq: index + 1,
         settled: true,
         t: "state",
@@ -277,7 +406,7 @@ describe("live hub", () => {
     ]);
   });
 
-  it("waits out a reload the tab announced, and gives up early on one that just dropped", async () => {
+  it("waits out a reload the tab announced for a while, and gives up early on one that just dropped", async () => {
     vi.useFakeTimers();
 
     onTestFinished(() => {
@@ -292,6 +421,7 @@ describe("live hub", () => {
       hub.message(session, {
         issues: [issue("x")],
         left: NOTHING_LEFT,
+        protocol: 2,
         seq: 1,
         settled: true,
         t: "state",
@@ -325,6 +455,7 @@ describe("live hub", () => {
     hub.message(back.session, {
       issues: [issue("y")],
       left: NOTHING_LEFT,
+      protocol: 2,
       seq: 1,
       settled: true,
       t: "state",
@@ -332,8 +463,24 @@ describe("live hub", () => {
 
     await Promise.all(asked);
 
-    expect({ early, outcomes }).toStrictEqual({
+    hub.message(back.session, { t: "leaving" });
+    hub.closed(back.session);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    const closed = hub.query({ origins: [], tab: "leaving", timeout: 10_000 });
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    const late = await Promise.race([closed, NOT_YET]);
+
+    expect({
+      early,
+      late: late.ok ? "found" : late.reason,
+      outcomes,
+    }).toStrictEqual({
       early: { dropped: "gone" },
+      late: "gone",
       outcomes: { dropped: "gone", leaving: "found" },
     });
   });
@@ -401,6 +548,7 @@ describe("live hub", () => {
     hub.message(first, {
       issues: [issue("a")],
       left: NOTHING_LEFT,
+      protocol: 2,
       seq: 1,
       settled: true,
       t: "state",
@@ -431,6 +579,7 @@ describe("live hub", () => {
     hub.message(first, {
       issues: [],
       left: { closed: [], fixed: ["ka"], removed: [] },
+      protocol: 2,
       seq: 2,
       settled: true,
       t: "state",

@@ -94,6 +94,7 @@ import {
   movedLine,
   otherTabs,
   outdatedLine,
+  truncatedLine,
   settledOf,
   tabLine,
 } from "./live/view";
@@ -1257,6 +1258,7 @@ const runNow = async (
     movedLine(live),
     closedLine(live),
     outdatedLine(live),
+    truncatedLine(live),
     PAGE_NOTE,
   ].filter((line): line is string => line !== null);
 
@@ -1272,6 +1274,7 @@ const runNow = async (
         ...(live.reloaded === true ? { reloaded: true } : {}),
         ...(live.moved === undefined ? {} : { moved: live.moved }),
         ...(live.outdated === true ? { outdated: true } : {}),
+        ...(live.truncated === undefined ? {} : { truncated: live.truncated }),
         ...(onSignInPage(live.tab.url) ? { signIn: true } : {}),
       },
     }),

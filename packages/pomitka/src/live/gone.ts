@@ -37,13 +37,16 @@ const shut = (layer: Element | undefined): boolean => {
   return false;
 };
 
+const MAX_AWAY = 2000;
+
 const createMemory = (): Memory => {
   const names = new WeakMap<Element, Map<string, string>>();
   const memo: {
     count: number;
     seen: Map<string, Seen>;
     now: Map<string, Seen>;
-  } = { count: 0, now: new Map(), seen: new Map() };
+    away: Map<string, Seen>;
+  } = { away: new Map(), count: 0, now: new Map(), seen: new Map() };
 
   const keyOf = (el: Element, slot: string): string => {
     const own = names.get(el) ?? new Map<string, string>();
@@ -79,27 +82,53 @@ const createMemory = (): Memory => {
     });
   };
 
+  const sort = (
+    left: Left,
+    away: Map<string, Seen>,
+    key: string,
+    seen: Seen
+  ): void => {
+    const target = seen.el.deref();
+
+    if (target !== undefined && rendered(target)) {
+      left.fixed.push(key);
+
+      return;
+    }
+
+    left.removed.push(key);
+    away.set(key, seen);
+
+    if (seen.layer !== null && shut(seen.layer.deref())) {
+      left.closed.push(key);
+    }
+  };
+
   const look = (): Left => {
     const left: Left = { closed: [], fixed: [], removed: [] };
+    const away = new Map<string, Seen>();
 
-    for (const [key, { el, layer }] of memo.seen) {
-      if (memo.now.has(key)) {
-        continue;
-      }
-
-      const target = el.deref();
-
-      if (target !== undefined && rendered(target)) {
-        left.fixed.push(key);
-      } else {
-        left.removed.push(key);
-
-        if (layer !== null && shut(layer.deref())) {
-          left.closed.push(key);
-        }
+    for (const [key, seen] of memo.away) {
+      if (!memo.now.has(key)) {
+        sort(left, away, key, seen);
       }
     }
 
+    for (const [key, seen] of memo.seen) {
+      if (!memo.now.has(key) && !memo.away.has(key)) {
+        sort(left, away, key, seen);
+      }
+    }
+
+    for (const key of away.keys()) {
+      if (away.size <= MAX_AWAY) {
+        break;
+      }
+
+      away.delete(key);
+    }
+
+    memo.away = away;
     memo.seen = memo.now;
 
     return left;

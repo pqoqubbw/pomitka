@@ -242,7 +242,7 @@ wcag 2.2 aa: 1 fail, 1 to review, 31 checked clean, 22 left to a person
 | 2 | wrong arguments, no URLs, a broken config, a page that needs a sign-in, `init` without `--yes` when it can't ask you, or `now` without a connected tab |
 | 3 | a page, the build or the install failed |
 | 4 | no usable Chrome |
-| 5 | a page didn't settle or pomitka failed on it, or `now --after` couldn't compare because the tab moved to another page or a dialog closed |
+| 5 | a page didn't settle or pomitka failed on it, or `now --after` couldn't prove a fix because findings went away with their element or the tab moved to another page, and no certain or confirmed findings remain |
 | 130, 143 | interrupted or terminated |
 
 When several apply, the code is 4, then 3, 2, 1 and 5, in that order. One URL failing never stops the others.

@@ -250,6 +250,10 @@ describe("pomitka now", () => {
       ]);
       const after = JSON.parse(second.stdout) as Doc;
 
+      await runCli(run, ["live", "--stop"]);
+
+      const upgraded = await runCli(run, ["now", "--json"]);
+
       const warnings: string[] = [];
       const received: string[] = [];
 
@@ -378,6 +382,7 @@ describe("pomitka now", () => {
           after.reports[0]?.issues.length,
         ],
         away: [away.code, away.stdout.includes('"rev"')],
+        upgraded: [upgraded.code, upgraded.stdout.includes('"rev"')],
         text: [
           plain.stdout.startsWith(`tab ${before.live.tab.id} on ${state.url}`),
           plain.stdout.includes("\n  fix: "),
@@ -409,6 +414,7 @@ describe("pomitka now", () => {
       }).toStrictEqual({
         after: [0, 1, 0],
         away: [1, true],
+        upgraded: [0, true],
         text: [true, true, true],
         before: [1, state.url, ["name #save"]],
         empty: [2, true],
@@ -547,6 +553,8 @@ describe("pomitka now", () => {
         ],
         answered: [
           marked.code,
+          answered.live.diff?.fixed.length,
+          answered.live.diff?.removed.length,
           answered.reports[0]?.issues
             .filter((issue) => issue.answered !== undefined)
             .map(
@@ -562,7 +570,7 @@ describe("pomitka now", () => {
         gone: [gone.code, gone.stdout, error.error?.reason],
       }).toStrictEqual({
         after: [1, 1, true],
-        answered: [1, ["target #save bug"]],
+        answered: [1, 0, 0, ["target #save bug"]],
         diff: {
           closed: ["name #close", "target #close"],
           fixed: ["name #save", "target #save"],

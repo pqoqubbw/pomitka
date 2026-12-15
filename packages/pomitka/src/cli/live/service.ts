@@ -398,16 +398,16 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
 
       text += chunk;
 
-      if (text.length > (relay === null ? READ_LIMIT : MAX_PAYLOAD)) {
-        socket.destroy();
-
-        return;
-      }
-
       for (let end = text.indexOf("\n"); end !== -1; end = text.indexOf("\n")) {
         const line = text.slice(0, end);
 
         text = text.slice(end + 1);
+
+        if (line.length > (relay === null ? READ_LIMIT : MAX_PAYLOAD)) {
+          socket.destroy();
+
+          return;
+        }
 
         if (relay !== null) {
           life.last = Date.now();
@@ -421,6 +421,10 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
 
           return;
         }
+      }
+
+      if (text.length > (relay === null ? READ_LIMIT : MAX_PAYLOAD)) {
+        socket.destroy();
       }
     });
   });

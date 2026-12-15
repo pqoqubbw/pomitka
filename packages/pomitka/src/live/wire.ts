@@ -4,7 +4,7 @@ const MAX_ID = 64;
 
 const MAX_TABS = 64;
 
-const MAX_LINE = 2_097_152;
+const MAX_LINE = 1_900_000;
 
 const TAB_ID = /^[\w-]{1,64}$/u;
 
@@ -15,6 +15,11 @@ const LIVE_WAIT_MS = 8000;
 const PROTOCOL = 2;
 
 const HEADLESS = "pomitka.headless/1";
+
+const PAIRED = /(?<lead>[#&])pomitka-pair=[^&]*&?/gu;
+
+const withoutPairing = (url: string): string =>
+  url.replaceAll(PAIRED, (_, lead: string) => lead).replace(/[#&]$/u, "");
 
 const LOOPBACK_HOST =
   /^(?:localhost|[\w-]+(?:\.[\w-]+)*\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/u;
@@ -38,4 +43,5 @@ export {
   isLoopbackHost,
   isLoopbackOrigin,
   isTabId,
+  withoutPairing,
 };

@@ -1,9 +1,17 @@
 import { DOC } from "../core/doc";
 import type { Instance } from "../instance";
+import { countsOf } from "../report/json";
 import { createMemory } from "./gone";
 import { hotChannel } from "./hot";
 import type { Hot } from "./hot";
-import { HEADLESS, LIVE_PORT, isTabId, isLoopbackHost } from "./wire";
+import {
+  HEADLESS,
+  LIVE_PORT,
+  PROTOCOL,
+  isTabId,
+  isLoopbackHost,
+  withoutPairing,
+} from "./wire";
 
 type BridgeOptions = { port?: number };
 
@@ -24,6 +32,9 @@ const AWAY_STEPS_S = [3, 6, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 105, 120];
 const NONCE_BYTES = 16;
 const HEX = 16;
 const PAD = 2;
+const MAX_SENT = 5000;
+const STATE_BYTES = 1_500_000;
+const UTF8_MAX = 3;
 
 const randomHex = (bytes: number): string =>
   [...crypto.getRandomValues(new Uint8Array(bytes))]
@@ -166,6 +177,47 @@ const tabIdOf = (): string => {
 
 const NOTHING = (): void => undefined;
 
+const rankOf = (tier: string): number => {
+  if (tier === "certain") {
+    return 0;
+  }
+
+  return tier === "review" ? 1 : 2;
+};
+
+const sizeOf = (value: unknown): number =>
+  new TextEncoder().encode(JSON.stringify(value)).length;
+
+const fitted = <T extends { tier: string }>(issues: T[]): T[] => {
+  if (
+    issues.length <= MAX_SENT &&
+    JSON.stringify(issues).length * UTF8_MAX <= STATE_BYTES
+  ) {
+    return issues;
+  }
+
+  const order = issues
+    .map((issue, index) => ({ index, issue }))
+    .toSorted(
+      (a, b) => rankOf(a.issue.tier) - rankOf(b.issue.tier) || a.index - b.index
+    );
+  const kept = new Set<number>();
+  let used = 0;
+
+  for (const { index, issue } of order) {
+    const size = sizeOf(issue) + 1;
+
+    if (kept.size >= MAX_SENT || used + size > STATE_BYTES) {
+      break;
+    }
+
+    kept.add(index);
+    used += size;
+  }
+
+  return issues.filter((_, index) => kept.has(index));
+};
+
 type Message = Record<string, unknown> & { t: string };
 
 const isMessage = (value: unknown): value is Message =>
@@ -190,7 +242,7 @@ const messageOf = (data: unknown): Message | null => {
 
 const focusOf = (): { focused: boolean; visible: boolean; url: string } => ({
   focused: DOC.hasFocus(document),
-  url: location.href,
+  url: withoutPairing(location.href),
   visible: DOC.visibilityState(document) === "visible",
 });
 
@@ -249,6 +301,14 @@ const connectBridge = (
 
   const hot: Hot | null = hotChannel();
 
+  const goAway = (): void => {
+    away.timers = AWAY_STEPS_S.map((seconds) =>
+      setTimeout(() => {
+        connect(true);
+      }, seconds * 1000)
+    );
+  };
+
   const send = (message: unknown): void => {
     if (!state.ready) {
       return;
@@ -262,7 +322,10 @@ const connectBridge = (
   };
 
   const memory = createMemory();
-  const memo: { answers: string } = { answers: "" };
+  const memo: { answers: string; ids: Set<string> } = {
+    answers: "",
+    ids: new Set(),
+  };
 
   const answersOf = (): string => JSON.stringify(instance.answers());
 
@@ -286,17 +349,41 @@ const connectBridge = (
             }))
           )
         : [];
+      const issues = fitted(
+        json.map((issue, index) => ({ ...issue, key: keys[index] }))
+      );
+
+      memo.ids = new Set(json.map((issue) => issue.id));
 
       send({
-        issues: json.map((issue, index) => ({ ...issue, key: keys[index] })),
+        counts: countsOf(json),
+        issues,
         ...(aligned ? { left: memory.look() } : {}),
         level: instance.level(),
+        protocol: PROTOCOL,
         seq: state.settledSeq,
         settled: true,
         t: "state",
-        url: location.href,
+        total: json.length,
+        url: withoutPairing(location.href),
       });
     }
+  };
+
+  const sendAnswers = (): void => {
+    memo.answers = answersOf();
+
+    const list = instance.issues();
+
+    send({
+      answers: instance
+        .answers()
+        .filter((entry) => memo.ids.has(entry.id))
+        .slice(0, MAX_SENT),
+      counts: countsOf(list.filter((issue) => issue.el.isConnected)),
+      seq: state.settledSeq,
+      t: "answers",
+    });
   };
 
   const sendFocus = (): void => {
@@ -448,6 +535,16 @@ const connectBridge = (
 
       state.socket = null;
       state.ready = false;
+
+      if (
+        !state.stopped &&
+        !state.refused &&
+        away.timers.length === 0 &&
+        pairingOf() !== null &&
+        DOC.visibilityState(document) === "visible"
+      ) {
+        goAway();
+      }
     });
   };
 
@@ -532,11 +629,7 @@ const connectBridge = (
       return;
     }
 
-    away.timers = AWAY_STEPS_S.map((seconds) =>
-      setTimeout(() => {
-        connect(true);
-      }, seconds * 1000)
-    );
+    goAway();
   };
 
   const onLeave = (): void => {
@@ -580,11 +673,10 @@ const connectBridge = (
       stop();
     } else if (
       state.settledSeq >= 0 &&
-      answersOf() !== memo.answers &&
-      (state.socket !== null || state.mode === "hot")
+      state.ready &&
+      answersOf() !== memo.answers
     ) {
-      state.settledSeq = event.seq;
-      sendState();
+      sendAnswers();
     }
   });
 
