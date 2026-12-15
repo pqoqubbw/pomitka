@@ -25,11 +25,24 @@ const onlyInOf = (issue: SchemeIssue): Scheme | null => issue.onlyIn ?? null;
 const elsewhereOf = (issue: SchemeIssue): Elsewhere | null =>
   issue.elsewhere ?? null;
 
-const onlyIn = (issue: IssueJson, scheme: Scheme): SchemeIssue => ({
-  ...issue,
-  fix: { ...issue.fix, text: `in ${scheme} styles only: ${issue.fix.text}` },
-  onlyIn: scheme,
-});
+const COLOR_CRITERIA = new Set(["1.4.3", "1.4.6", "1.4.11"]);
+
+const DECLARATIONS = /^(?:[^{}]+\{)?(?:\s*[a-z-]+\s*:[^:;{}]+;)+\s*\}?$/u;
+
+const styled = (issue: IssueJson): boolean =>
+  COLOR_CRITERIA.has(issue.wcag) || DECLARATIONS.test(issue.fix.code ?? "");
+
+const onlyIn = (issue: IssueJson, scheme: Scheme): SchemeIssue =>
+  styled(issue)
+    ? {
+        ...issue,
+        fix: {
+          ...issue.fix,
+          text: `in ${scheme} styles only: ${issue.fix.text}`,
+        },
+        onlyIn: scheme,
+      }
+    : { ...issue, onlyIn: scheme };
 
 const besides = (
   kept: IssueJson,
