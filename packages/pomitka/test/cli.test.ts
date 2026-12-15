@@ -48,6 +48,17 @@ import {
 import type { View } from "../src/cli/format";
 import { pathOf, reasonOf, writeBaseline } from "../src/cli/hook";
 import { formatPlan, planInit, writeFiles } from "../src/cli/init";
+import {
+  closedLine,
+  diffLine,
+  liveExit,
+  liveJson,
+  liveNext,
+  liveRun,
+  movedLine,
+  settledOf,
+  tabLine,
+} from "../src/cli/live/view";
 import { readTrusted, writeTrusted } from "../src/cli/login";
 import { COMMANDS, renderHelp } from "../src/cli/meta";
 import { installedAt, modeOf } from "../src/cli/mode";
@@ -595,6 +606,14 @@ describe(createClient, () => {
   });
 });
 
+const liveOutcome = (
+  found: Parameters<typeof liveExit>[0]
+): [number, string | null] => {
+  const exit = liveExit(found, liveRun(found, "0.0.0"));
+
+  return [exit, liveNext(found, exit, 4)];
+};
+
 describe(formatRun, () => {
   const certain = issueOf({ id: "c1" });
   const review = issueOf({ id: "r1", rule: "name", tier: "review" });
@@ -665,6 +684,221 @@ describe(formatRun, () => {
       "  why: an image sits under the text",
       "  fix: fix it",
     ]);
+  });
+
+  it("reads a live tab with every finding field, its answers and fix lines", () => {
+    const raw = {
+      ...issueOf({ id: "c1" }),
+      data: { ratio: 2.1, token: "--gray", nested: { no: 1 } },
+      fix: { code: "color: #595959", text: "darken the text" },
+      frame: "http://x.test/frame",
+      reason: "a canvas sits under the text",
+      since: "2.0",
+      spec: "WCAG 2.2",
+    };
+    const found = {
+      counts: { certain: 9, improve: 0, review: 0 },
+      issues: [
+        raw,
+        {
+          ...issueOf({ id: "r1", rule: "name", tier: "review" }),
+          answered: "bug",
+        },
+        {
+          ...issueOf({ id: "r2", rule: "role", tier: "review" }),
+          answered: "fine",
+        },
+        { ...issueOf({ id: "c2", rule: "lang" }), answered: "fine" },
+      ],
+      level: "aa",
+      ok: true as const,
+      rev: 7,
+      tab: {
+        ageMs: 0,
+        connected: true,
+        focused: true,
+        id: "t1",
+        origin: "http://x.test",
+        url: "http://x.test/",
+        visible: true,
+      },
+    };
+    const run = liveRun(found, "0.0.0");
+    const [first] = run.report.issues;
+    const lines = formatRun([run], [], viewOf()).trim().split("\n");
+
+    expect({
+      answered: run.report.issues.map((issue) => issue.answered),
+      counts: run.report.counts,
+      first: first && {
+        data: first.data,
+        fix: first.fix,
+        frame: first.frame,
+        reason: first.reason,
+        since: first.since,
+        spec: first.spec,
+      },
+      lines,
+    }).toStrictEqual({
+      answered: [undefined, "bug", "fine", undefined],
+      counts: { certain: 2, improve: 0, review: 1 },
+      first: {
+        data: { ratio: 2.1, token: "--gray" },
+        fix: { code: "color: #595959", text: "darken the text" },
+        frame: "http://x.test/frame",
+        reason: "a canvas sits under the text",
+        since: "2.0",
+        spec: "WCAG 2.2",
+      },
+      lines: [
+        "http://x.test/  2 certain",
+        "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button in frame http://x.test/frame",
+        "  fix: darken the text  color: #595959",
+        "✗ lang  contrast 2.1:1, needs 4.5:1  button  main > button",
+        "  fix: fix it",
+        "✗ name  contrast 2.1:1, needs 4.5:1  button  main > button  confirmed by the user",
+        "  fix: fix it",
+        "",
+        "2 certain issues, 1 confirmed by the user, 1 url",
+      ],
+    });
+  });
+
+  it("says what is left after a live fix by tier, and which findings only went away", () => {
+    const run = runOf([
+      issueOf({ id: "s1", tier: "review" }),
+      issueOf({ answered: "bug", id: "s2", tier: "review" }),
+      issueOf({ id: "n1" }),
+    ]);
+    const bare = {
+      counts: { certain: 1, improve: 0, review: 2 },
+      issues: [],
+      level: "aa",
+      ok: true as const,
+      rev: 9,
+      tab: {
+        ageMs: 2000,
+        connected: true,
+        focused: false,
+        id: "t1",
+        origin: "http://x.test",
+        url: "http://x.test/",
+        visible: true,
+      },
+    };
+    const found = {
+      ...bare,
+      diff: {
+        added: ["n1"],
+        closed: ["g1"],
+        fixed: ["f1"],
+        removed: ["g1", "g2"],
+        still: ["s1", "s2"],
+      },
+    };
+
+    expect([
+      tabLine(found),
+      diffLine(found, run, 7),
+      closedLine(found),
+      diffLine({ ...bare, reloaded: true }, run, 7),
+      movedLine({
+        ...bare,
+        moved: { from: "http://x.test/app", to: "http://x.test/login" },
+      }),
+      movedLine({
+        ...found,
+        tab: { ...found.tab, url: "http://x.test/sign-in?next=/" },
+      }),
+    ]).toStrictEqual([
+      "tab t1 on http://x.test/, visible, checked 2 s ago, rev 9",
+      "fixed 1, removed 2, new 1, still 2: 1 confirmed by the user, 1 to review",
+      "1 of the removed findings were in a dialog, popover or menu that is closed now, so their fix is not checked. ask the user to open it again, then run the next: command.",
+      "rev 7 is not an earlier check of this tab, so this is a fresh check.",
+      "the tab moved from http://x.test/app to http://x.test/login, so nothing is compared and nothing counts as fixed. it now shows a sign-in page. ask the user to sign in and go back, then run pomitka now again.",
+      "this tab shows a sign-in page, not the app behind it. ask the user to sign in and open the page again.",
+    ]);
+  });
+
+  it("exits on what a live tab leaves to fix, and asks for a fresh look when nothing was compared", () => {
+    const tab = {
+      ageMs: 0,
+      connected: true,
+      focused: true,
+      id: "t1",
+      origin: "http://x.test",
+      url: "http://x.test/",
+      visible: true,
+    };
+    const bare = {
+      counts: { certain: 0, improve: 0, review: 0 },
+      level: "aa",
+      ok: true as const,
+      rev: 9,
+      tab,
+    };
+    const confirmed = {
+      ...issueOf({ id: "r1", tier: "review" }),
+      answered: "bug",
+    };
+    const improve = {
+      ...issueOf({ id: "i1", tier: "improve" }),
+      answered: "bug",
+    };
+    const diff = {
+      added: [],
+      closed: ["x"],
+      fixed: [],
+      removed: ["x"],
+      still: [],
+    };
+
+    const legacy = {
+      ...bare,
+      diff: { ...diff, closed: [], fixed: ["a"], removed: [] },
+      issues: [],
+    };
+
+    Reflect.deleteProperty(legacy.diff, "closed");
+    Reflect.deleteProperty(legacy.diff, "removed");
+
+    expect({
+      bug: liveOutcome({ ...bare, issues: [confirmed] }),
+      bugAndClosed: liveOutcome({ ...bare, diff, issues: [confirmed] }),
+      clean: liveOutcome({ ...bare, issues: [improve] }),
+      closed: liveOutcome({ ...bare, diff, issues: [] }),
+      removed: liveOutcome({
+        ...bare,
+        diff: { ...diff, closed: [] },
+        issues: [],
+      }),
+      moved: liveOutcome({
+        ...bare,
+        issues: [],
+        moved: { from: "http://x.test/a", to: "http://x.test/b" },
+      }),
+      oldService: settledOf(legacy).diff,
+      partial: [
+        liveJson({ ...bare, issues: [], truncated: { sent: 0, total: 4 } })
+          .complete,
+        liveJson({ ...bare, issues: [] }).complete,
+      ],
+    }).toStrictEqual({
+      bug: [1, "pomitka now --tab t1 --after 9"],
+      bugAndClosed: [1, "pomitka now --tab t1"],
+      clean: [0, null],
+      closed: [5, "pomitka now --tab t1"],
+      removed: [5, "pomitka now --tab t1"],
+      moved: [5, "pomitka now --tab t1"],
+      oldService: {
+        added: [],
+        closed: [],
+        fixed: ["a"],
+        removed: [],
+        still: [],
+      },
+      partial: [false, undefined],
+    });
   });
 
   it("names the reason when pomitka itself failed on a page", () => {

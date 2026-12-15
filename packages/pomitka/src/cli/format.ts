@@ -167,6 +167,14 @@ const onlyText = (issue: IssueJson): string => {
   return only === null ? "" : `only in ${only}`;
 };
 
+const ANSWERS: Record<NonNullable<IssueJson["answered"]>, string> = {
+  bug: "confirmed by the user",
+  fine: "marked fine by the user",
+};
+
+const answerText = (issue: IssueJson): string =>
+  issue.answered === undefined ? "" : ANSWERS[issue.answered];
+
 const lineOf = (issue: IssueJson, glyph: string, paint: Paint): string =>
   `${glyph} ${[
     sourceOf(issue),
@@ -175,6 +183,7 @@ const lineOf = (issue: IssueJson, glyph: string, paint: Paint): string =>
     whoOf(issue),
     paint.faint(whereOf(issue)),
     onlyText(issue),
+    answerText(issue),
   ]
     .filter((part) => part !== "")
     .join(GAP)}`;
@@ -244,7 +253,9 @@ const byIssue = (a: IssueJson, b: IssueJson): number =>
 
 const sortedIssues = (report: Report, all: boolean): IssueJson[] =>
   report.issues
-    .filter((issue) => all || issue.tier === "certain")
+    .filter(
+      (issue) => all || issue.tier === "certain" || issue.answered === "bug"
+    )
     .toSorted(byIssue);
 
 const certainOf = (reports: readonly Report[]): number =>
@@ -287,7 +298,7 @@ const failureLines = (failure: Failure, view: View): string[] => [
 ];
 
 const glyphOf = (issue: IssueJson, view: View): string => {
-  if (issue.tier === "certain") {
+  if (issue.tier === "certain" || issue.answered === "bug") {
     return view.paint.red(view.glyphs.fail);
   }
 
@@ -370,12 +381,20 @@ const summaryText = (
   view: View
 ): string => {
   const incomplete = runs.filter((run) => statusOf(run) === "incomplete");
+  const confirmed = runs.reduce(
+    (sum, run) =>
+      sum +
+      run.report.issues.filter((issue) => issue.answered === "bug").length,
+    0
+  );
+  const review = summary.review - confirmed;
   const clauses = [
     summary.certain > 0 || incomplete.length > 0
       ? plural(summary.certain, "certain issue")
       : "no certain issues",
-    summary.review > 0
-      ? `${summary.review} to review${view.all || summary.improve > 0 ? "" : " (add --all)"}`
+    confirmed > 0 ? `${confirmed} confirmed by the user` : "",
+    review > 0
+      ? `${review} to review${view.all || summary.improve > 0 ? "" : " (add --all)"}`
       : "",
     summary.improve > 0
       ? `${summary.improve} to improve${view.all ? "" : " (add --all)"}`

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
 
-import { LIVE_WAIT_MS } from "../../live/wire";
+import { LIVE_WAIT_MS, PROTOCOL } from "../../live/wire";
 import { isRecord, parseJson, sleep } from "../util";
 import type { Answer, Invite } from "./hub";
 import { liveDir, socketPathOf } from "./keys";
@@ -117,13 +117,45 @@ const serviceEnv = (
     })
   );
 
+const NO_ORIGIN = "-";
+
+const current = async (socketPath: string): Promise<boolean> => {
+  const answer: unknown = await ask(socketPath, {
+    cmd: "pair",
+    origins: [NO_ORIGIN],
+  });
+  const protocol: unknown = isRecord(answer) ? answer.protocol : undefined;
+
+  return typeof protocol === "number" && protocol >= PROTOCOL;
+};
+
+const retire = async (socketPath: string): Promise<boolean> => {
+  await ask(socketPath, { cmd: "stop" });
+
+  for (let waited = 0; waited < START_WAIT_MS; waited += START_STEP_MS) {
+    if (!(await reachable(socketPath))) {
+      return true;
+    }
+
+    await sleep(START_STEP_MS);
+  }
+
+  return false;
+};
+
 const ensureService = async (
   env: Readonly<Record<string, string | undefined>>
 ): Promise<string> => {
   const socketPath = socketPathOf(liveDir());
 
   if (await reachable(socketPath)) {
-    return socketPath;
+    if (await current(socketPath)) {
+      return socketPath;
+    }
+
+    if (!(await retire(socketPath))) {
+      return "";
+    }
   }
 
   const child = spawn(process.execPath, [CLI_PATH, "live"], {

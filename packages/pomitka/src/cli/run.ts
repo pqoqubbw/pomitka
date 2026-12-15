@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 
 import type { WcagVersion } from "../core/wcag";
+import { HEADLESS } from "../live/wire";
 import type { Hiding, Probe as GuardProbe } from "../report/guard";
 import { hash } from "../report/json";
 import type { IssueJson, Report } from "../report/json";
@@ -46,6 +47,8 @@ type AuditOptions = {
   auth?: Auth | null;
   tabs?: number;
 };
+
+const HEADLESS_MARK = `Object.defineProperty(globalThis, Symbol.for("${HEADLESS}"), { value: true });`;
 
 const IIFE_URL = new URL("pomitka.cli.iife.js", import.meta.url);
 const CHAIN_URL = new URL("pomitka.chain.iife.js", import.meta.url);
@@ -612,6 +615,11 @@ const frameTracker = (
           { source: script, worldName: WORLD },
           child
         ),
+        cdp.send(
+          "Page.addScriptToEvaluateOnNewDocument",
+          { source: HEADLESS_MARK },
+          child
+        ),
         cdp.send("Runtime.enable", {}, child),
         cdp.send(
           "Target.setAutoAttach",
@@ -1153,6 +1161,11 @@ const prepareTab = async (
     cdp.send(
       "Page.addScriptToEvaluateOnNewDocument",
       { source: script, worldName: WORLD },
+      sessionId
+    ),
+    cdp.send(
+      "Page.addScriptToEvaluateOnNewDocument",
+      { source: HEADLESS_MARK },
       sessionId
     ),
   ]);

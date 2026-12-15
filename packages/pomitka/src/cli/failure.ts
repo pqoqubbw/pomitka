@@ -5,6 +5,7 @@ type Reason =
   | "auth_required"
   | "config"
   | "action_required"
+  | "tab_gone"
   | "no_browser"
   | "page_error"
   | "browser_error"
@@ -37,6 +38,7 @@ const EXIT_OF: Record<Reason, number> = {
   install_error: EXIT_PAGE,
   no_browser: EXIT_NO_BROWSER,
   page_error: EXIT_PAGE,
+  tab_gone: EXIT_USAGE,
   usage: EXIT_USAGE,
 };
 

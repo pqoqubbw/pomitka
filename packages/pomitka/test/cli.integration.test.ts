@@ -30,7 +30,7 @@ const IIFE = path.resolve(import.meta.dirname, "../dist/pomitka.iife.js");
 const ASCII_MAX = 0x7f;
 
 const BARE_HOSTS = page(
-  '<x-card><p style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p></x-card><label for="b">Amount</label><x-box id="b"></x-box><script>customElements.define("x-box", class extends HTMLElement {});</script>'
+  '<x-card><p style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p></x-card><label for="b">Amount</label><x-box id="b"></x-box><script>customElements.define("x-box", class extends HTMLElement {});</script><script>if (globalThis[Symbol.for("pomitka.headless/1")] !== true) document.querySelector("main").insertAdjacentHTML("beforeend", \'<div role="banana">odd</div>\');</script>'
 );
 
 const RELOADS_ONCE = page(
@@ -118,7 +118,7 @@ describe.concurrent("pomitka cli", () => {
   );
 
   it(
-    "finishes a page with custom elements that have no shadow root",
+    "finishes a page with custom elements and marks it as headless for the page's own pomitka",
     async ({ onTestFinished }) => {
       const served = await site(BARE_HOSTS, onTestFinished);
       const cwd = scratch("pomitka-bare-hosts-");

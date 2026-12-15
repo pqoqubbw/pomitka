@@ -8,6 +8,7 @@ import {
   LIVE_WAIT_MS,
   MAX_ID,
   MAX_TABS,
+  PROTOCOL,
   isLoopbackOrigin,
 } from "../../live/wire";
 import { NOTHING, isRecord, parseJson } from "../util";
@@ -359,7 +360,7 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
 
     if (command.cmd === "pair") {
       socket.end(
-        `${JSON.stringify({ invites: hub.invite(queryOf(command).origins), ok: true })}\n`
+        `${JSON.stringify({ invites: hub.invite(queryOf(command).origins), ok: true, protocol: PROTOCOL })}\n`
       );
 
       return;
@@ -397,16 +398,16 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
 
       text += chunk;
 
-      if (text.length > (relay === null ? READ_LIMIT : MAX_PAYLOAD)) {
-        socket.destroy();
-
-        return;
-      }
-
       for (let end = text.indexOf("\n"); end !== -1; end = text.indexOf("\n")) {
         const line = text.slice(0, end);
 
         text = text.slice(end + 1);
+
+        if (line.length > (relay === null ? READ_LIMIT : MAX_PAYLOAD)) {
+          socket.destroy();
+
+          return;
+        }
 
         if (relay !== null) {
           life.last = Date.now();
@@ -420,6 +421,10 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
 
           return;
         }
+      }
+
+      if (text.length > (relay === null ? READ_LIMIT : MAX_PAYLOAD)) {
+        socket.destroy();
       }
     });
   });

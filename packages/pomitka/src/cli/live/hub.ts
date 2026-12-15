@@ -1,4 +1,10 @@
-import { MAX_ID, isLoopbackOrigin } from "../../live/wire";
+import {
+  MAX_ID,
+  PROTOCOL,
+  isTabId,
+  isLoopbackOrigin,
+  withoutPairing,
+} from "../../live/wire";
 import { countsOf } from "../../report/json";
 import type { Counts } from "../../types";
 import { cleanDeep, cleanText } from "../clean";
@@ -16,13 +22,20 @@ type Tab = {
   visible: boolean;
   focusAt: number;
   connected: boolean;
+  synced: boolean;
   seq: number;
   rev: number;
   issues: Issue[];
   counts: Counts;
   level: string;
   updatedAt: number;
-  history: { rev: number; ids: Set<string> }[];
+  history: Entry[];
+  outcomes: Map<string, Outcome>;
+  outdated: boolean;
+  total: number;
+  checked: number;
+  leaving: boolean;
+  droppedAt: number;
   send: (message: unknown) => void;
 };
 
@@ -36,7 +49,26 @@ type TabInfo = {
   ageMs: number;
 };
 
-type Diff = { fixed: string[]; added: string[]; still: string[] };
+type Outcome = "fixed" | "removed" | "closed";
+
+type Entry = {
+  rev: number;
+  ids: Set<string>;
+  keys: Map<string, string> | null;
+  url: string;
+  loadId: string;
+  outdated: boolean;
+  partial: boolean;
+};
+
+type Diff = {
+  fixed: string[];
+  added: string[];
+  still: string[];
+  removed: string[];
+  closed: string[];
+  partial?: boolean;
+};
 
 type Found = {
   ok: true;
@@ -47,12 +79,17 @@ type Found = {
   issues: Issue[];
   diff?: Diff;
   reloaded?: boolean;
+  moved?: { from: string; to: string };
+  outdated?: boolean;
+  truncated?: { sent: number; total: number };
 };
 
 type Missing = {
   ok: false;
-  reason: "no_tab" | "timeout" | "bad_request";
+  reason: "no_tab" | "timeout" | "gone" | "bad_request";
   tabs: TabInfo[];
+  tab?: TabInfo;
+  rev?: number;
 };
 
 type Answer = Found | Missing;
@@ -100,6 +137,10 @@ const MAX_TABS_PER_ORIGIN = 32;
 const MAX_ISSUES = 5000;
 const MAX_KEYS = 256;
 const MAX_WAITING = 32;
+const MAX_REVS = 4096;
+const MAX_OUTCOMES = 5000;
+const GONE_MS = 2000;
+const RELOAD_MS = 10_000;
 
 const hex = (bytes: number): string =>
   process.getBuiltinModule("node:crypto").randomBytes(bytes).toString("hex");
@@ -134,12 +175,29 @@ const infoOf = (tab: Tab): TabInfo => ({
 const listTabs = (tabs: ReadonlyMap<string, Tab>): TabInfo[] =>
   [...tabs.values()].filter((tab) => tab.rev > 0).map((tab) => infoOf(tab));
 
+const HASH_ROUTE = /^#!?\//u;
+
+const routeOf = (value: string): string => {
+  try {
+    const url = new URL(value);
+
+    const route = HASH_ROUTE.test(url.hash) ? url.hash : "";
+
+    return `${url.origin}${url.pathname.replace(/\/+$/u, "")}${route.replace(/\/+$/u, "")}`;
+  } catch {
+    return value;
+  }
+};
+
+const slotOf = (origin: string, id: string): string => `${origin} ${id}`;
+
 const scoreOf = (tab: Tab): number =>
   (tab.connected ? 4 : 0) + (tab.focused ? 2 : 0) + (tab.visible ? 1 : 0);
 
 const pickTab = (
   tabs: ReadonlyMap<string, Tab>,
-  query: Pick<Query, "origins" | "tab">
+  owners: ReadonlyMap<number, string>,
+  query: Pick<Query, "origins" | "tab" | "after">
 ): Tab | null => {
   const list = [...tabs.values()].filter((tab) => tab.rev > 0);
 
@@ -148,8 +206,18 @@ const pickTab = (
   }
 
   const origins = new Set(query.origins);
-  const pool =
-    origins.size === 0 ? list : list.filter((tab) => origins.has(tab.origin));
+  const allowed = (tab: Tab): boolean =>
+    origins.size === 0 || origins.has(tab.origin);
+  const owner =
+    query.after === undefined
+      ? undefined
+      : tabs.get(owners.get(query.after) ?? "");
+
+  if (owner !== undefined && owner.rev > 0 && allowed(owner)) {
+    return owner;
+  }
+
+  const pool = list.filter((tab) => allowed(tab));
 
   return (
     pool.toSorted(
@@ -158,7 +226,64 @@ const pickTab = (
   );
 };
 
-const answerOf = (tab: Tab, after?: number): Found => {
+const keyedDiff = (
+  before: ReadonlyMap<string, string>,
+  now: ReadonlyMap<string, string>,
+  outcomes: ReadonlyMap<string, Outcome>,
+  cut: { before: boolean; last: boolean }
+): Diff => {
+  const diff: Diff = {
+    added: [],
+    closed: [],
+    fixed: [],
+    removed: [],
+    still: [],
+  };
+  const fresh: string[] = [];
+
+  for (const [key, id] of now) {
+    (before.has(key) ? diff.still : fresh).push(id);
+  }
+
+  for (const [key, id] of before) {
+    if (now.has(key)) {
+      continue;
+    }
+
+    const outcome = outcomes.get(key);
+    const back = outcome === "fixed" ? -1 : fresh.indexOf(id);
+
+    if (back !== -1) {
+      fresh.splice(back, 1);
+      diff.still.push(id);
+    } else if (outcome === undefined && cut.last) {
+      diff.still.push(id);
+    } else if (outcome === "fixed") {
+      diff.fixed.push(id);
+    } else {
+      diff.removed.push(id);
+
+      if (outcome === "closed") {
+        diff.closed.push(id);
+      }
+    }
+  }
+
+  if (cut.before) {
+    diff.still.push(...fresh);
+    diff.partial = true;
+  } else {
+    diff.added = fresh;
+  }
+
+  return diff;
+};
+
+const answerOf = (
+  tab: Tab,
+  owners: ReadonlyMap<number, string>,
+  after?: number
+): Found => {
   const base: Found = {
     counts: tab.counts,
     issues: tab.issues,
@@ -166,29 +291,80 @@ const answerOf = (tab: Tab, after?: number): Found => {
     ok: true,
     rev: tab.rev,
     tab: infoOf(tab),
+    ...(tab.total > tab.issues.length
+      ? { truncated: { sent: tab.issues.length, total: tab.total } }
+      : {}),
   };
 
   if (after === undefined) {
     return base;
   }
 
-  const before = tab.history.findLast((entry) => entry.rev <= after);
+  const before =
+    owners.get(after) === slotOf(tab.origin, tab.id)
+      ? tab.history.findLast((entry) => entry.rev <= after)
+      : undefined;
 
   if (before === undefined) {
     return { ...base, reloaded: true };
   }
 
+  const url = tab.history.at(-1)?.url ?? tab.url;
+
+  if (routeOf(before.url) !== routeOf(url)) {
+    return { ...base, moved: { from: before.url, to: url } };
+  }
+
+  const last = tab.history.at(-1);
+
+  if (
+    last !== undefined &&
+    before.keys !== null &&
+    last.keys !== null &&
+    before.loadId === last.loadId
+  ) {
+    return {
+      ...base,
+      diff: keyedDiff(before.keys, last.keys, tab.outcomes, {
+        before: before.partial,
+        last: last.partial,
+      }),
+    };
+  }
+
   const now = new Set(tab.issues.map((issue) => issue.id));
+  const left = [...before.ids].filter((id) => !now.has(id));
+  const outdated = last?.outdated === true;
 
   return {
     ...base,
     diff: {
       added: [...now].filter((id) => !before.ids.has(id)),
-      fixed: [...before.ids].filter((id) => !now.has(id)),
+      closed: [],
+      fixed: outdated ? left : [],
+      removed: outdated ? [] : left,
       still: [...now].filter((id) => before.ids.has(id)),
     },
+    ...(outdated ? { outdated: true } : {}),
   };
 };
+
+const kept = (
+  old: Tab | undefined
+): Pick<Tab, "checked" | "outcomes" | "outdated" | "total"> =>
+  old === undefined
+    ? {
+        checked: 0,
+        outcomes: new Map<string, Outcome>(),
+        outdated: false,
+        total: 0,
+      }
+    : {
+        checked: old.checked,
+        outcomes: old.outcomes,
+        outdated: old.outdated,
+        total: old.total,
+      };
 
 const tabOf = (
   session: Session,
@@ -211,12 +387,16 @@ const tabOf = (
     history: old?.history ?? [],
     id: message.tabId,
     issues: old?.issues ?? [],
+    droppedAt: 0,
+    leaving: false,
     level: old?.level ?? "aa",
     loadId: message.loadId,
     origin: session.origin,
+    ...kept(old),
     rev: old?.rev ?? 0,
     send: session.send,
     seq: old?.loadId === message.loadId ? old.seq : -1,
+    synced: false,
     updatedAt: Date.now(),
     url: message.url,
     visible: message.visible,
@@ -236,7 +416,78 @@ const issuesOf = (value: unknown): Issue[] => {
   return Array.isArray(cleaned) ? cleaned.filter((item) => isIssue(item)) : [];
 };
 
-const urlOf = (value: string): string => cleanText(value, URL_MAX);
+const urlOf = (value: string): string =>
+  cleanText(withoutPairing(value), URL_MAX);
+
+const idsOf = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value
+        .slice(0, MAX_ISSUES)
+        .filter(
+          (id): id is string => typeof id === "string" && id.length <= MAX_ID
+        )
+    : [];
+
+const keysOf = (issues: readonly Issue[]): Map<string, string> | null => {
+  const keys = new Map<string, string>();
+
+  for (const issue of issues) {
+    if (typeof issue.key !== "string" || issue.key.length > MAX_ID) {
+      return null;
+    }
+
+    keys.set(issue.key, issue.id);
+  }
+
+  return keys;
+};
+
+const countsIn = (value: unknown): Counts => {
+  const counts: Counts = { certain: 0, improve: 0, review: 0 };
+
+  if (isRecord(value)) {
+    for (const tier of ["certain", "improve", "review"] as const) {
+      const count = value[tier];
+
+      counts[tier] =
+        typeof count === "number" && Number.isSafeInteger(count) && count > 0
+          ? count
+          : 0;
+    }
+  }
+
+  return counts;
+};
+
+const record = (tab: Tab, left: unknown): void => {
+  if (!isRecord(left)) {
+    return;
+  }
+
+  const closed = new Set(idsOf(left.closed));
+  const marks: [string, Outcome][] = [
+    ...idsOf(left.fixed).map((key): [string, Outcome] => [key, "fixed"]),
+    ...idsOf(left.removed).map((key): [string, Outcome] => [
+      key,
+      closed.has(key) ? "closed" : "removed",
+    ]),
+  ];
+
+  for (const [key, outcome] of marks) {
+    tab.outcomes.delete(key);
+    tab.outcomes.set(key, outcome);
+  }
+
+  while (tab.outcomes.size > MAX_OUTCOMES) {
+    const oldest = tab.outcomes.keys().next().value;
+
+    if (oldest === undefined) {
+      break;
+    }
+
+    tab.outcomes.delete(oldest);
+  }
+};
 
 const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
   const tabs = new Map<string, Tab>();
@@ -266,6 +517,7 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
 
   const waiting = new Map<string, number>();
   const waiters = new Set<() => void>();
+  const owners = new Map<number, string>();
   let rev = 0;
 
   const wake = (): void => {
@@ -339,7 +591,7 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
           macOf(key, `tab|${session.nonce}|${session.tabNonce}`)
         )) ||
       typeof message.tabId !== "string" ||
-      message.tabId.length > MAX_ID ||
+      !isTabId(message.tabId) ||
       typeof message.loadId !== "string" ||
       message.loadId.length > MAX_ID ||
       typeof message.url !== "string"
@@ -347,7 +599,7 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
       return false;
     }
 
-    const slot = `${session.origin} ${message.tabId}`;
+    const slot = slotOf(session.origin, message.tabId);
     const old = tabs.get(slot);
 
     if (old?.connected === true && old.send !== session.send) {
@@ -373,6 +625,7 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     tabs.set(slot, tab);
     session.tab = tab;
     session.send({ t: "ready" });
+    wake();
 
     return true;
   };
@@ -392,35 +645,146 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     wake();
   };
 
+  const commit = (
+    tab: Tab,
+    {
+      checked,
+      ...entry
+    }: Omit<Entry, "rev" | "loadId" | "url"> & {
+      checked: boolean;
+    }
+  ): void => {
+    rev += 1;
+    tab.rev = rev;
+
+    if (checked) {
+      tab.checked = rev;
+    }
+
+    tab.counts =
+      tab.total > tab.issues.length ? tab.counts : countsOf(tab.issues);
+
+    tab.updatedAt = Date.now();
+
+    tab.history = [
+      ...tab.history,
+      { ...entry, loadId: tab.loadId, rev, url: tab.url },
+    ].slice(-HISTORY);
+
+    owners.set(rev, slotOf(tab.origin, tab.id));
+
+    while (owners.size > MAX_REVS) {
+      const oldest = owners.keys().next().value;
+
+      if (oldest === undefined) {
+        break;
+      }
+
+      owners.delete(oldest);
+    }
+
+    wake();
+  };
+
   const state = (tab: Tab, message: Record<string, unknown>): void => {
-    if (
-      message.settled !== true ||
-      typeof message.seq !== "number" ||
-      message.seq === tab.seq
-    ) {
+    if (message.settled !== true || typeof message.seq !== "number") {
+      return;
+    }
+
+    record(tab, message.left);
+
+    if (message.seq === tab.seq) {
+      tab.synced = true;
+      wake();
+
       return;
     }
 
     const issues = issuesOf(message.issues);
+    const total =
+      typeof message.total === "number" &&
+      Number.isSafeInteger(message.total) &&
+      message.total > issues.length
+        ? message.total
+        : issues.length;
 
-    rev += 1;
     tab.seq = message.seq;
-    tab.rev = rev;
+    tab.synced = true;
     tab.issues = issues;
-    tab.counts = countsOf(issues);
+    tab.total = total;
+    tab.counts = total > issues.length ? countsIn(message.counts) : tab.counts;
     tab.level = message.level === "aaa" ? "aaa" : "aa";
-    tab.updatedAt = Date.now();
 
     if (typeof message.url === "string") {
       tab.url = urlOf(message.url);
     }
 
-    tab.history = [
-      ...tab.history,
-      { ids: new Set(issues.map((issue) => issue.id)), rev },
-    ].slice(-HISTORY);
+    tab.outdated = !(
+      typeof message.protocol === "number" && message.protocol >= PROTOCOL
+    );
 
-    wake();
+    commit(tab, {
+      checked: true,
+      ids: new Set(issues.map((issue) => issue.id)),
+      keys: tab.outdated ? null : keysOf(issues),
+      outdated: tab.outdated,
+      partial: total > issues.length,
+    });
+  };
+
+  const answers = (tab: Tab, message: Record<string, unknown>): void => {
+    const last = tab.history.at(-1);
+
+    if (
+      message.seq !== tab.seq ||
+      last === undefined ||
+      !Array.isArray(message.answers)
+    ) {
+      return;
+    }
+
+    const given = new Map<string, unknown>();
+
+    for (const entry of message.answers.slice(0, MAX_ISSUES)) {
+      if (
+        isRecord(entry) &&
+        typeof entry.id === "string" &&
+        typeof entry.rule === "string" &&
+        (entry.value === "fine" || entry.value === "bug")
+      ) {
+        given.set(`${entry.rule} ${entry.id}`, entry.value);
+      }
+    }
+
+    let changed = false;
+
+    tab.issues = tab.issues.map((issue) => {
+      const value = given.get(`${String(issue.rule)} ${issue.id}`);
+
+      if (value === issue.answered) {
+        return issue;
+      }
+
+      changed = true;
+
+      const { answered: _, ...rest } = issue;
+
+      return value === undefined ? rest : { ...rest, answered: value };
+    });
+
+    if (changed) {
+      if (tab.total > tab.issues.length) {
+        tab.counts = countsIn(message.counts);
+      }
+
+      commit(tab, {
+        checked: false,
+        ids: last.ids,
+        keys: last.keys,
+        outdated: last.outdated,
+        partial: last.partial,
+      });
+    }
   };
 
   const message = (session: Session, value: unknown): boolean => {
@@ -440,6 +804,10 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
       focus(session.tab, value);
     } else if (value.t === "state") {
       state(session.tab, value);
+    } else if (value.t === "answers") {
+      answers(session.tab, value);
+    } else if (value.t === "leaving") {
+      session.tab.leaving = true;
     }
 
     return true;
@@ -449,22 +817,39 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     if (session.tab !== null) {
       session.tab.connected = false;
       session.tab.focused = false;
+      session.tab.droppedAt = Date.now();
       wake();
     }
   };
 
   const query = async (wanted: Query): Promise<Answer> => {
     const ready = (): Found | null => {
-      const tab = pickTab(tabs, wanted);
+      const tab = pickTab(tabs, owners, wanted);
 
       if (
         tab === null ||
-        (wanted.after !== undefined && tab.rev <= wanted.after)
+        !tab.connected ||
+        !tab.synced ||
+        (wanted.after !== undefined && tab.checked <= wanted.after)
       ) {
         return null;
       }
 
-      return answerOf(tab, wanted.after);
+      return answerOf(tab, owners, wanted.after);
+    };
+
+    const lost = (): Missing | null => {
+      const tab = pickTab(tabs, owners, wanted);
+
+      return tab === null || tab.connected
+        ? null
+        : {
+            ok: false,
+            reason: "gone",
+            rev: tab.rev,
+            tab: infoOf(tab),
+            tabs: listTabs(tabs),
+          };
     };
 
     const first = ready();
@@ -480,32 +865,77 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     }
 
     return await new Promise<Answer>((resolve) => {
-      let timer: NodeJS.Timeout | null = null;
+      const timers: {
+        end: NodeJS.Timeout | null;
+        grace: NodeJS.Timeout | null;
+      } = { end: null, grace: null };
+
+      const finish = (answer: Answer): void => {
+        for (const timer of [timers.end, timers.grace]) {
+          if (timer !== null) {
+            clearTimeout(timer);
+          }
+        }
+
+        waiters.delete(check);
+        resolve(answer);
+      };
 
       const check = (): void => {
         const found = ready();
 
         if (found !== null) {
-          if (timer !== null) {
-            clearTimeout(timer);
-          }
+          finish(found);
 
-          waiters.delete(check);
-          resolve(found);
+          return;
+        }
+
+        const tab = pickTab(tabs, owners, wanted);
+
+        if (timers.grace === null && tab !== null && !tab.connected) {
+          const window = tab.leaving ? RELOAD_MS : GONE_MS;
+
+          timers.grace = setTimeout(
+            () => {
+              timers.grace = null;
+
+              const still = lost();
+
+              if (still !== null) {
+                finish(still);
+              }
+            },
+            Math.min(
+              Math.max(0, tab.droppedAt + window - Date.now()),
+              wanted.timeout
+            )
+          );
         }
       };
 
-      timer = setTimeout(() => {
-        waiters.delete(check);
+      timers.end = setTimeout(() => {
+        timers.end = null;
 
-        resolve({
-          ok: false,
-          reason: wanted.after === undefined ? "no_tab" : "timeout",
-          tabs: listTabs(tabs),
-        });
+        const tab = pickTab(tabs, owners, wanted);
+        let reason: Missing["reason"] = "timeout";
+
+        if (tab === null) {
+          reason = "no_tab";
+        } else if (!tab.connected) {
+          reason = "gone";
+        } else if (wanted.after === undefined) {
+          reason = "no_tab";
+        }
+
+        finish(
+          reason === "gone"
+            ? (lost() ?? { ok: false, reason, tabs: listTabs(tabs) })
+            : { ok: false, reason, tabs: listTabs(tabs) }
+        );
       }, wanted.timeout);
 
       waiters.add(check);
+      check();
     });
   };
 
@@ -593,5 +1023,5 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
   };
 };
 
-export type { Answer, Found, Hub, Invite, Query };
+export type { Answer, Found, Hub, Invite, Missing, Query, TabInfo };
 export { createHub, macOf };

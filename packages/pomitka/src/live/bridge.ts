@@ -1,8 +1,17 @@
 import { DOC } from "../core/doc";
 import type { Instance } from "../instance";
+import { countsOf } from "../report/json";
+import { createMemory } from "./gone";
 import { hotChannel } from "./hot";
 import type { Hot } from "./hot";
-import { LIVE_PORT, isLoopbackHost } from "./wire";
+import {
+  HEADLESS,
+  LIVE_PORT,
+  PROTOCOL,
+  isTabId,
+  isLoopbackHost,
+  withoutPairing,
+} from "./wire";
 
 type BridgeOptions = { port?: number };
 
@@ -23,6 +32,9 @@ const AWAY_STEPS_S = [3, 6, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 105, 120];
 const NONCE_BYTES = 16;
 const HEX = 16;
 const PAD = 2;
+const MAX_SENT = 5000;
+const STATE_BYTES = 1_500_000;
+const UTF8_MAX = 3;
 
 const randomHex = (bytes: number): string =>
   [...crypto.getRandomValues(new Uint8Array(bytes))]
@@ -152,7 +164,7 @@ const takePairing = (): void => {
 const tabIdOf = (): string => {
   const known = read(sessionStorage, TAB_KEY);
 
-  if (known !== null) {
+  if (known !== null && isTabId(known)) {
     return known;
   }
 
@@ -164,6 +176,47 @@ const tabIdOf = (): string => {
 };
 
 const NOTHING = (): void => undefined;
+
+const rankOf = (tier: string): number => {
+  if (tier === "certain") {
+    return 0;
+  }
+
+  return tier === "review" ? 1 : 2;
+};
+
+const sizeOf = (value: unknown): number =>
+  new TextEncoder().encode(JSON.stringify(value)).length;
+
+const fitted = <T extends { tier: string }>(issues: T[]): T[] => {
+  if (
+    issues.length <= MAX_SENT &&
+    JSON.stringify(issues).length * UTF8_MAX <= STATE_BYTES
+  ) {
+    return issues;
+  }
+
+  const order = issues
+    .map((issue, index) => ({ index, issue }))
+    .toSorted(
+      (a, b) => rankOf(a.issue.tier) - rankOf(b.issue.tier) || a.index - b.index
+    );
+  const kept = new Set<number>();
+  let used = 0;
+
+  for (const { index, issue } of order) {
+    const size = sizeOf(issue) + 1;
+
+    if (kept.size >= MAX_SENT || used + size > STATE_BYTES) {
+      break;
+    }
+
+    kept.add(index);
+    used += size;
+  }
+
+  return issues.filter((_, index) => kept.has(index));
+};
 
 type Message = Record<string, unknown> & { t: string };
 
@@ -189,7 +242,7 @@ const messageOf = (data: unknown): Message | null => {
 
 const focusOf = (): { focused: boolean; visible: boolean; url: string } => ({
   focused: DOC.hasFocus(document),
-  url: location.href,
+  url: withoutPairing(location.href),
   visible: DOC.visibilityState(document) === "visible",
 });
 
@@ -204,6 +257,7 @@ const connectBridge = (
   options: BridgeOptions = {}
 ): (() => void) => {
   if (
+    Reflect.get(globalThis, Symbol.for(HEADLESS)) === true ||
     !isLoopbackHost(location.hostname) ||
     !globalThis.isSecureContext ||
     crypto.subtle === undefined ||
@@ -247,6 +301,14 @@ const connectBridge = (
 
   const hot: Hot | null = hotChannel();
 
+  const goAway = (): void => {
+    away.timers = AWAY_STEPS_S.map((seconds) =>
+      setTimeout(() => {
+        connect(true);
+      }, seconds * 1000)
+    );
+  };
+
   const send = (message: unknown): void => {
     if (!state.ready) {
       return;
@@ -259,17 +321,74 @@ const connectBridge = (
     }
   };
 
+  const memory = createMemory();
+  const memo: { answers: string; ids: Set<string> } = {
+    answers: "",
+    ids: new Set(),
+  };
+
+  const answersOf = (): string => JSON.stringify(instance.answers());
+
   const sendState = (): void => {
-    if (state.settledSeq >= 0) {
+    if (state.settledSeq >= 0 && state.ready) {
+      memo.answers = answersOf();
+
+      const list = instance
+        .issues()
+        .filter(
+          (issue) =>
+            issue.el.isConnected && instance.ruleOf(issue.rule) !== undefined
+        );
+      const json = instance.json(list);
+      const aligned = json.length === list.length;
+      const keys = aligned
+        ? memory.keysOf(
+            list.map((issue) => ({
+              el: issue.el,
+              slot: `${issue.rule}|${issue.data?.attribute ?? ""}`,
+            }))
+          )
+        : [];
+      const issues = fitted(
+        json.map((issue, index) => ({ ...issue, key: keys[index] }))
+      );
+
+      memo.ids = new Set(json.map((issue) => issue.id));
+
       send({
-        issues: instance.json(),
+        counts: countsOf(json),
+        issues,
+        ...(aligned ? { left: memory.look() } : {}),
         level: instance.level(),
+        protocol: PROTOCOL,
         seq: state.settledSeq,
         settled: true,
         t: "state",
-        url: location.href,
+        total: json.length,
+        url: withoutPairing(location.href),
       });
     }
+  };
+
+  const sendAnswers = (): void => {
+    memo.answers = answersOf();
+
+    const list = instance
+      .issues()
+      .filter(
+        (issue) =>
+          issue.el.isConnected && instance.ruleOf(issue.rule) !== undefined
+      );
+
+    send({
+      answers: instance
+        .answers()
+        .filter((entry) => memo.ids.has(entry.id))
+        .slice(0, MAX_SENT),
+      counts: countsOf(instance.json(list)),
+      seq: state.settledSeq,
+      t: "answers",
+    });
   };
 
   const sendFocus = (): void => {
@@ -371,7 +490,7 @@ const connectBridge = (
       state.stopped ||
       state.refused ||
       state.socket !== null ||
-      state.settledSeq < 0 ||
+      (state.settledSeq < 0 && pairingOf() === null) ||
       (!force && missedRecently())
     ) {
       return;
@@ -421,6 +540,16 @@ const connectBridge = (
 
       state.socket = null;
       state.ready = false;
+
+      if (
+        !state.stopped &&
+        !state.refused &&
+        away.timers.length === 0 &&
+        pairingOf() !== null &&
+        DOC.visibilityState(document) === "visible"
+      ) {
+        goAway();
+      }
     });
   };
 
@@ -477,7 +606,7 @@ const connectBridge = (
       if (state.mode === "probing") {
         state.mode = "ws";
 
-        if (state.settledSeq >= 0 && !state.tried) {
+        if ((state.settledSeq >= 0 || pairingOf() !== null) && !state.tried) {
           state.tried = true;
           connect();
         }
@@ -505,11 +634,11 @@ const connectBridge = (
       return;
     }
 
-    away.timers = AWAY_STEPS_S.map((seconds) =>
-      setTimeout(() => {
-        connect(true);
-      }, seconds * 1000)
-    );
+    goAway();
+  };
+
+  const onLeave = (): void => {
+    send({ t: "leaving" });
   };
 
   const onHash = (): void => {
@@ -529,6 +658,7 @@ const connectBridge = (
     globalThis.removeEventListener("focus", onFocus);
     globalThis.removeEventListener("blur", onBlur);
     globalThis.removeEventListener("hashchange", onHash);
+    globalThis.removeEventListener("pagehide", onLeave);
     DOC.removeEventListener(document, "visibilitychange", onFocus);
     stayHome();
     state.socket?.close();
@@ -546,15 +676,24 @@ const connectBridge = (
       }
     } else if (event.type === "destroy") {
       stop();
+    } else if (
+      state.settledSeq >= 0 &&
+      state.ready &&
+      answersOf() !== memo.answers
+    ) {
+      sendAnswers();
     }
   });
 
   globalThis.addEventListener("focus", onFocus);
   globalThis.addEventListener("blur", onBlur);
   globalThis.addEventListener("hashchange", onHash);
+  globalThis.addEventListener("pagehide", onLeave);
   DOC.addEventListener(document, "visibilitychange", onFocus);
 
-  if (hot !== null) {
+  if (hot === null) {
+    connect();
+  } else {
     startHot(hot);
   }
 

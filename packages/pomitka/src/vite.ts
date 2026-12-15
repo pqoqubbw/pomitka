@@ -4,7 +4,7 @@ import type { Socket } from "node:net";
 import { samePeer } from "./cli/live/peer";
 import { ensureService, reachable } from "./cli/live/reader";
 import { NOTHING, isRecord, parseJson } from "./cli/util";
-import { isLoopbackOrigin, MAX_ID, MAX_TABS } from "./live/wire";
+import { isLoopbackOrigin, MAX_ID, MAX_LINE, MAX_TABS } from "./live/wire";
 
 type Client = {
   socket?: unknown;
@@ -298,11 +298,18 @@ const pomitka = (): Plugin => ({
         tabsOf.set(raw, tabs);
         owners.set(slot, { client, raw });
 
+        const line = JSON.stringify({
+          message: data.message,
+          tabId: data.tabId,
+        });
+
+        if (line.length > MAX_LINE) {
+          return;
+        }
+
         const socket = await linkFor(origin);
 
-        socket?.write(
-          `${JSON.stringify({ message: data.message, tabId: data.tabId })}\n`
-        );
+        socket?.write(`${line}\n`);
       })();
     });
   },
