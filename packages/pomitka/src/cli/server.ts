@@ -246,6 +246,12 @@ const movedFailure = (input: Guard, url: string, own: string): Failure => ({
   server: own,
 });
 
+const answers = async (look: Look, origin: string): Promise<boolean> => {
+  const seen = await look(origin);
+
+  return seen.up;
+};
+
 const verdictOf = async (
   input: Guard,
   origin: string,
@@ -256,9 +262,13 @@ const verdictOf = async (
   const elsewhere = lock !== null && !samePort(lock, origin) ? lock : null;
 
   if (seen.up && (seen.project === null || seen.project.id === id)) {
-    return seen.project === null && elsewhere !== null && origin === input.base
-      ? { lock: elsewhere, origin }
-      : { origin };
+    const noted =
+      seen.project === null &&
+      elsewhere !== null &&
+      origin === input.base &&
+      (await answers(look, elsewhere));
+
+    return noted ? { lock: elsewhere, origin } : { origin };
   }
 
   const own = elsewhere ?? (await searchOwn(origin, id, look));

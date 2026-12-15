@@ -538,7 +538,6 @@ type Again = {
   command: string;
   source?: string | undefined;
   insecure?: boolean | undefined;
-  based?: ((server: string) => string) | undefined;
 };
 
 const signInNext = (
@@ -796,17 +795,18 @@ const gateOf = async (
           return [];
         }
 
-        return lock === undefined
-          ? [run]
-          : [
-              {
-                ...run,
-                report: {
-                  ...run.report,
-                  server: { lock, warning: "next_elsewhere" as const },
-                },
-              },
-            ];
+        return [
+          {
+            ...run,
+            report: {
+              ...run.report,
+              ...(lock === undefined
+                ? {}
+                : { server: { lock, warning: "next_elsewhere" as const } }),
+              ...(input.guarded.includes(url) ? {} : { named: true as const }),
+            },
+          },
+        ];
       }),
     pending,
   };
@@ -827,9 +827,6 @@ const ownNext = (
     ? line(withInsecure(retry, true))
     : failed.find((run) => run.error?.next !== undefined)?.error?.next;
 
-const lockOf = (runs: readonly Run[]): string | undefined =>
-  runs.find((run) => run.report.server !== undefined)?.report.server?.lock;
-
 const cleanNext = (
   output: Output,
   runs: readonly Run[],
@@ -837,11 +834,8 @@ const cleanNext = (
   context: { again: Again; line: (command: string) => string }
 ): void => {
   const { again, line } = context;
-  const lock = lockOf(runs);
 
-  if (lock !== undefined && again.based !== undefined) {
-    output.next(again.based(lock));
-  } else if (issues) {
+  if (issues) {
     output.next(line(withInsecure("verify", again.insecure)));
   } else if (runs.some((run) => statusOf(run) === "incomplete")) {
     output.next(line(again.command));
@@ -1094,7 +1088,6 @@ const runCheck = async (
     runs,
     exit,
     {
-      based: nextWithBase(context, parsed.storageState),
       command: withoutState(context.argv).join(" "),
       insecure: parsed.insecure === true,
       source: parsed.storageState,
@@ -1268,6 +1261,9 @@ const runVerify = async (
     moveOf(read, stored, target)
   );
   const before = withCarried(raw, carried);
+  const named = new Set(
+    raw.filter((report) => report.named === true).map((report) => report.url)
+  );
   const urls = [
     ...new Set(
       [
@@ -1322,7 +1318,7 @@ const runVerify = async (
     command: nextWithBase(context, parsed.storageState),
     config,
     found,
-    guarded: target === null ? urls : [],
+    guarded: target === null ? urls.filter((url) => !named.has(url)) : [],
     label: view.label,
     root,
     shape: { level, scheme },
@@ -1412,7 +1408,6 @@ const runVerify = async (
     runs,
     exit,
     {
-      based: nextWithBase(context, parsed.storageState),
       command: withInsecure("verify", parsed.insecure),
       insecure: parsed.insecure,
       source: parsed.storageState,

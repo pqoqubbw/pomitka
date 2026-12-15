@@ -182,6 +182,10 @@ describe("project identity", () => {
 
   it("notes, never refuses, a base away from this project's next dev lock", async () => {
     const proxied = await guard(
+      { "http://localhost:3000": null, "http://localhost:3001": null },
+      { lock: "http://localhost:3001" }
+    );
+    const stale = await guard(
       { "http://localhost:3000": null },
       { lock: "http://localhost:3001" }
     );
@@ -194,7 +198,7 @@ describe("project identity", () => {
       { lock: "http://localhost:3000", urls: ["http://127.0.0.1:3000/"] }
     );
 
-    expect([proxied, same, loopback]).toStrictEqual([
+    expect([proxied, stale, same, loopback]).toStrictEqual([
       {
         blocked: new Map(),
         notes: new Map([
@@ -203,6 +207,7 @@ describe("project identity", () => {
         ]),
         warnings: [],
       },
+      { blocked: new Map(), notes: new Map(), warnings: [] },
       { blocked: new Map(), notes: new Map(), warnings: [] },
       { blocked: new Map(), notes: new Map(), warnings: [] },
     ]);

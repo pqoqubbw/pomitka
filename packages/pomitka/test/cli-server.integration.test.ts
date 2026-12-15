@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import type { Server } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -112,6 +113,32 @@ const nextDoor = async (
   return await nextDoor(first, second, tries - 1);
 };
 
+const listening = async (): Promise<Server> => {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "text/html" }).end(BROKEN);
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "::", resolve);
+  });
+
+  return server;
+};
+
+const portOfServer = (server: Server): number => {
+  const address = server.address();
+
+  return typeof address === "object" && address !== null ? address.port : 0;
+};
+
+const closing = async (server: Server): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    server.close(() => {
+      resolve();
+    });
+  });
+};
+
 const nextOf = (stderr: string): string | undefined =>
   stderr.split("\n").find((line) => line.startsWith("next:"));
 
@@ -162,6 +189,7 @@ describe.concurrent("pomitka cli picks the server", () => {
         const refused = await runCli(["check", "--json"], cwd);
         const text = await runCli(["check", "--scheme", "light", "/"], cwd);
         const typed = await runCli(["check", "--json", `${other.url}/`], cwd);
+        const again = await runCli(["verify", "--json"], cwd);
         const named = await runCli(["check", "--json"], cwd, {
           env: { POMITKA_BASE: own.url },
         });
@@ -184,6 +212,11 @@ describe.concurrent("pomitka cli picks the server", () => {
             report(typed.stdout),
             typed.stderr.includes("serves another project folder"),
           ],
+          again: [
+            again.code,
+            (docOf(again.stdout) as unknown as VerifyDoc).failed,
+            again.stderr.includes("serves another project folder"),
+          ],
         }).toStrictEqual({
           named: [1, [[`${own.url}/`, "ok"]]],
           next: `next: npx pomitka check --scheme light / --base ${own.url}`,
@@ -200,6 +233,7 @@ describe.concurrent("pomitka cli picks the server", () => {
             },
           ],
           typed: [1, [[`${other.url}/`, "ok"]], true],
+          again: [1, [], true],
         });
       } finally {
         await other.close();
@@ -213,24 +247,17 @@ describe.concurrent("pomitka cli picks the server", () => {
     "checks a *.localhost base and notes next dev running on another port",
     async () => {
       const cwd = project();
-      const plain = createServer((_request, response) => {
-        response.writeHead(200, { "content-type": "text/html" }).end(BROKEN);
-      });
-
-      await new Promise<void>((resolve) => {
-        plain.listen(0, "::", resolve);
-      });
-
-      const address = plain.address();
-      const port =
-        typeof address === "object" && address !== null ? address.port : 0;
-      const own = `http://localhost:${port + 1}`;
+      const plain = await listening();
+      const locked = await listening();
+      const port = portOfServer(plain);
+      const lockPort = portOfServer(locked);
+      const own = `http://localhost:${lockPort}`;
 
       mkdirSync(path.join(cwd, ".next", "dev"), { recursive: true });
 
       writeFileSync(
         path.join(cwd, ".next", "dev", "lock"),
-        JSON.stringify({ appUrl: own, pid: process.pid, port: port + 1 })
+        JSON.stringify({ appUrl: own, pid: process.pid, port: lockPort })
       );
 
       writeFileSync(
@@ -248,22 +275,22 @@ describe.concurrent("pomitka cli picks the server", () => {
           next: nextOf(text.stderr),
           server: report?.server,
           status: report?.status,
+          summed: text.stdout.includes(
+            `1 url may not be this project's next server (next dev runs on localhost:${lockPort})`
+          ),
           warned: text.stdout.includes(
-            `this project's next dev server runs at ${own}`
+            `this project's next dev server runs at ${own}, so these findings may be from another app. if that is the app, check it with --base ${own}`
           ),
         }).toStrictEqual({
           code: 1,
-          next: `next: npx pomitka check --base ${own}`,
+          next: "next: npx pomitka verify",
           server: { lock: own, warning: "next_elsewhere" },
           status: "ok",
+          summed: true,
           warned: true,
         });
       } finally {
-        await new Promise<void>((resolve) => {
-          plain.close(() => {
-            resolve();
-          });
-        });
+        await Promise.all([closing(plain), closing(locked)]);
       }
     },
     TIMEOUT_MS
@@ -273,13 +300,23 @@ describe.concurrent("pomitka cli picks the server", () => {
     "asks which project answers before verify and before a page reads it",
     async () => {
       const cwd = project();
-      const [other, own] = await nextDoor(project(), cwd);
+      const [first, own] = await nextDoor(cwd, cwd);
       const probe = `${own.url}/__pomitka/project`;
 
       writeFileSync(
         path.join(cwd, "pomitka.config.json"),
-        JSON.stringify({ base: own.url, routes: ["/"] })
+        JSON.stringify({ base: first.url, routes: ["/"] })
       );
+
+      const checked = await runCli(["check"], cwd);
+
+      await first.close();
+
+      const other = await startVite(project(), Number(new URL(first.url).port));
+
+      if (other === null) {
+        throw new Error("vite did not start");
+      }
 
       try {
         const plain = await fetch(probe);
@@ -289,7 +326,6 @@ describe.concurrent("pomitka cli picks the server", () => {
         const embedded = await fetch(probe, {
           headers: { "sec-fetch-site": "same-site" },
         });
-        const checked = await runCli(["check", "--base", other.url], cwd);
         const verified = await runCli(["verify", "--json"], cwd);
         const text = await runCli(["verify"], cwd);
         const doc = docOf(verified.stdout) as unknown as {

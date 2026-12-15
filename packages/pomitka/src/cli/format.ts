@@ -373,7 +373,7 @@ const blockOf = (run: Run, view: View): string[] => {
     ...(run.report.server === undefined
       ? []
       : [
-          `${GAP}${paint.yellow(view.glyphs.warn)} this project's next dev server runs at ${run.report.server.lock}, so these findings may be from another app`,
+          `${GAP}${paint.yellow(view.glyphs.warn)} this project's next dev server runs at ${run.report.server.lock}, so these findings may be from another app. if that is the app, check it with --base ${run.report.server.lock}`,
         ]),
     ...faultLines(run, view),
     ...issueLines(shown, view),
@@ -394,6 +394,17 @@ const summaryOf = (runs: readonly Run[], hidden: number): Summary => {
     review: reports.reduce((sum, report) => sum + report.counts.review, 0),
     urls: runs.length,
   };
+};
+
+const elsewhereClause = (runs: readonly Run[]): string => {
+  const elsewhere = runs.filter(
+    (run) => run.error === undefined && run.report.server !== undefined
+  );
+  const lock = elsewhere[0]?.report.server?.lock;
+
+  return lock === undefined
+    ? ""
+    : `${plural(elsewhere.length, "url")} may not be this project's next server (next dev runs on ${new URL(lock).host})`;
 };
 
 const summaryText = (
@@ -417,9 +428,6 @@ const summaryText = (
   const signIns = runs.filter(
     (run) => run.error === undefined && run.report.signIn === "possible"
   ).length;
-  const elsewhere = runs.filter(
-    (run) => run.error === undefined && run.report.server !== undefined
-  ).length;
   const clauses = [
     summary.failed > 0
       ? `${summary.failed} of ${plural(summary.urls, "url")} failed`
@@ -438,9 +446,7 @@ const summaryText = (
     signIns > 0
       ? `${plural(signIns, "url")} may show a sign-in form instead of the page`
       : "",
-    elsewhere > 0
-      ? `${plural(elsewhere, "url")} may be another app than this project's next dev server`
-      : "",
+    elsewhereClause(runs),
     incomplete.length > 0 || summary.failed > 0
       ? ""
       : plural(summary.urls, "url"),

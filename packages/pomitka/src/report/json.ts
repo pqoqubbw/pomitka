@@ -59,6 +59,7 @@ type Report = {
   landed?: string;
   signIn?: "possible" | "present";
   server?: { warning: "next_elsewhere"; lock: string };
+  named?: true;
 };
 
 const MODULUS = 2_147_483_647;
