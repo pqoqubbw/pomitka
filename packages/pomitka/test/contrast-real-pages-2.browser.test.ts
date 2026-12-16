@@ -265,6 +265,8 @@ const SM_STYLE = `<style>
   .sm-dot { position: absolute; left: 300px; top: 150px; width: 2px; height: 2px; border-radius: 50%; background: rgb(41, 163, 131); opacity: 0.75; box-shadow: rgba(41, 163, 131, 0.65) 0 0 5px 1.5px; animation: sm-drift 4s linear infinite; }
   .sm-slab { position: absolute; left: 60px; top: 120px; width: 200px; height: 60px; background: rgb(20, 20, 20); }
   @keyframes sm-drift { to { transform: translateY(100px); } }
+  .sm-comet { position: absolute; left: 160px; top: 0; width: 40px; height: 24px; border-radius: 12px; background: rgb(20, 20, 20); animation: sm-fall 30s linear infinite; }
+  @keyframes sm-fall { to { transform: translateY(300px); } }
   .sm-panel { position: relative; z-index: 3; margin: 0 40px; transform: translate(0px, 0px); }
   .sm-glass { position: relative; border-radius: 6px; background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(4px); box-shadow: rgba(0, 0, 0, 0.1) 0 1px 3px; }
   .sm-col { display: flex; flex-direction: column; border-radius: inherit; }
@@ -1757,6 +1759,10 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `${SM_STYLE}${codePanel('<div class="sm-slab"></div>', "", FAILS, 'data-expect="contrast:review" style="color: rgb(110, 110, 110)"')}${codePanel("", "inset: 60px 20px 20px", 'data-expect="contrast:review"', UNPLAYED)}`,
     name: "speechmatics.com code panel over a dark slab, or with a ring that crosses the lines, stays undecided",
+  },
+  {
+    html: `${SM_STYLE}${codePanel('<div class="sm-comet"></div>', "", FAILS, 'data-expect="contrast:review" style="color: rgb(100, 100, 100)"')}`,
+    name: "speechmatics.com code panel with a dark dot that is away now but drifts under the lines stays undecided",
   },
   {
     html: `

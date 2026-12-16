@@ -4519,6 +4519,87 @@ const tonesUnder = (dig: Dig, scene: Scene, el: Element): boolean =>
   underIn(dig, scene, el, true) ||
   (dig.glass !== null && underIn(dig, scene, el, false));
 
+const SMIL = "animate, animateMotion, animateTransform, set";
+
+const driftersIn = (el: Element): Set<Element> => {
+  const found = new Set<Element>();
+
+  for (const { effect, playState } of DOC.getAnimations(document)) {
+    if (
+      effect instanceof KeyframeEffect &&
+      effect.target !== null &&
+      playState !== "finished" &&
+      playState !== "idle"
+    ) {
+      found.add(effect.target);
+    }
+  }
+
+  for (const tick of el.querySelectorAll(SMIL)) {
+    let root: Element = tick;
+
+    for (
+      let at = tick.parentElement;
+      at?.namespaceURI === SVG;
+      at = at.parentElement
+    ) {
+      root = at;
+    }
+
+    found.add(root);
+  }
+
+  return found;
+};
+
+const paintsAny = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  paintsBox(style) ||
+  ownWords(node) ||
+  node.namespaceURI === SVG ||
+  framed(node) ||
+  SELF_DRAWN.has(tagOf(node)) ||
+  boxedPseudo(node, ctx, true);
+
+const driftTones = (dig: Dig, scene: Scene, el: Element): boolean => {
+  const { ctx, scope } = scene;
+
+  for (const mover of driftersIn(el)) {
+    if (
+      scope.contains(mover) ||
+      mover.contains(scope) ||
+      paintsAbove(mover, scope) ||
+      (!el.contains(mover) && paintsBefore(mover, el))
+    ) {
+      continue;
+    }
+
+    if (dig.glass?.contains(mover) ?? false) {
+      return false;
+    }
+
+    for (const node of [mover, ...mover.querySelectorAll("*")]) {
+      if (node.namespaceURI === SVG && tagOf(node) !== "svg") {
+        continue;
+      }
+
+      const style = getComputedStyle(node);
+      const own = paintsAny(node, style, ctx) ? tonesIn(node, ctx) : [];
+
+      if (own === null) {
+        return false;
+      }
+
+      dig.tones.push(...own);
+    }
+  }
+
+  return true;
+};
+
 const settleOn = (
   dig: Dig,
   scene: Scene,
@@ -4534,7 +4615,8 @@ const settleOn = (
       (within(reach ?? dig.box, paddingOf(el, style)) &&
         radiiOf(style).length === 0)
     ) ||
-    tonesUnder(dig, scene, el)
+    tonesUnder(dig, scene, el) ||
+    !driftTones(dig, scene, el)
   ) {
     return null;
   }
