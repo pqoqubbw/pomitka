@@ -1793,7 +1793,7 @@ const dropTones = (layer: Layer): Rgba[] | null => {
     const colors = match.groups?.args?.match(COLOR_TOKEN) ?? [];
     const color = colors.length === 1 ? parseColor(colors[0] ?? "") : null;
 
-    if (color === null || color === undefined || color.outOfGamut) {
+    if (color === null || color.outOfGamut) {
       return null;
     }
 
@@ -2390,11 +2390,11 @@ const castUnder = (
     at + 1 >= chain.length ||
     !chain
       .slice(0, at)
-      .every(
-        (node) =>
-          readLayer(node, ctx).opacity === 1 &&
-          readLayer(node, ctx).group === null
-      )
+      .every((node) => {
+        const { group, opacity } = readLayer(node, ctx);
+
+        return opacity === 1 && group === null;
+      })
   ) {
     return null;
   }
@@ -3378,7 +3378,7 @@ const holdsCover = (node: Element, text: DOMRect): boolean => {
 type Edges = { bottom: number; left: number; right: number; top: number };
 
 const scrollFrameOf = (el: Element): Element | null => {
-  for (let at: Element | null = el; at; at = parentOf(at)) {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
     if (at === document.documentElement || at === document.body) {
       return null;
     }
@@ -7653,6 +7653,33 @@ const steadyTo = (from: Element, a: Element, b: Element): boolean => {
   return true;
 };
 
+const RANGED: { back: Rgba | null; ratio: number } = { back: null, ratio: 0 };
+
+const noteRange = (inks: readonly Rgba[], backs: readonly Rgba[]): void => {
+  for (const [at, back] of backs.entries()) {
+    const ratio = contrastRatio(inks[at] ?? back, back);
+
+    if (RANGED.back === null || ratio > RANGED.ratio) {
+      RANGED.back = back;
+      RANGED.ratio = ratio;
+    }
+  }
+};
+
+const rangedOf = (found: Finding | null): Finding | null =>
+  found?.tier !== "certain" ||
+  RANGED.back === null ||
+  typeof found.data?.ratio !== "number"
+    ? found
+    : {
+        ...found,
+        data: {
+          ...found.data,
+          bg: toCss(RANGED.back),
+          ratio: Math.floor(RANGED.ratio * CENTS) / CENTS,
+        },
+      };
+
 const rangeHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -7682,11 +7709,14 @@ const rangeHolds = (
 
     return back;
   });
-  const held = holdsAll(
-    backs.map((back) => (judge.fg.a < 1 ? onto(judge.fg, back) : judge.fg)),
-    backs,
-    judge.need
+  const inks = backs.map((back) =>
+    judge.fg.a < 1 ? onto(judge.fg, back) : judge.fg
   );
+  const held = holdsAll(inks, backs, judge.need);
+
+  if (judge.fails && held === false) {
+    noteRange(inks, backs);
+  }
 
   return judge.fails ? held === false : held === true;
 };
@@ -9515,9 +9545,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   LAST.painted = false;
   LAST.plain = false;
   LAST.tinted = false;
+  RANGED.back = null;
 
   try {
-    return remember(el, ctx, replayed(el, checkWith(el, ctx), ctx));
+    return remember(el, ctx, replayed(el, rangedOf(checkWith(el, ctx)), ctx));
   } finally {
     CHAIN.length = 0;
     FADES.length = 0;
