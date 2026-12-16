@@ -120,6 +120,7 @@ import {
   paintsOver,
   sunkBelow,
 } from "../core/order";
+import type { Levels } from "../core/picture";
 import { toneSamples } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
@@ -133,7 +134,7 @@ import {
   VEIL_REASON,
   WIDE_REASON,
 } from "../core/reasons";
-import { TOLERANCE, replayOf } from "../core/replay";
+import { TOLERANCE, replayOf, turnedRange } from "../core/replay";
 import type { Outcome, Witness } from "../core/replay";
 import { restyledAt, unwatchRestyle, watchRestyle } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
@@ -7571,6 +7572,64 @@ const holdsBeside =
     return holds;
   };
 
+const steadyTo = (from: Element, a: Element, b: Element): boolean => {
+  for (
+    let at: Element | null = from;
+    at !== null && !(at.contains(a) && at.contains(b));
+    at = flatParentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+
+    if (
+      PINNED.has(style.position) ||
+      SCROLLING.has(style.overflowX) ||
+      SCROLLING.has(style.overflowY)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const rangeHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  levels: Levels
+): boolean => {
+  const reach = reachOf(node, style, judge.el);
+  const base = judge.base();
+
+  if (reach === null || base.a < 1 || paintsAbove(node, judge.el)) {
+    return false;
+  }
+
+  const backs = [
+    [levels.low, levels.under],
+    [levels.high, levels.over],
+  ].map(([black = [], white = []]) => {
+    const back = { ...base };
+
+    for (const [at, channel] of CHANNELS.entries()) {
+      const floor = base[channel];
+      const seen =
+        ((black[at] ?? 0) * (1 - floor) + (white[at] ?? BYTE) * floor) / BYTE;
+
+      back[channel] = floor + (seen - floor) * reach.alpha;
+    }
+
+    return back;
+  });
+  const held = holdsAll(
+    backs.map((back) => (judge.fg.a < 1 ? onto(judge.fg, back) : judge.fg)),
+    backs,
+    judge.need
+  );
+
+  return judge.fails ? held === false : held === true;
+};
+
 const SWEPT_MEDIA: ReadonlySet<string> = new Set([...PHOTOS, "canvas"]);
 
 const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
@@ -7585,6 +7644,20 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
 
     if (drawn === true) {
       return true;
+    }
+
+    const range =
+      drawn === null &&
+      !shadow &&
+      !away &&
+      spill === undefined &&
+      at === undefined &&
+      [node, whole.el].every((from) => steadyTo(from, node, whole.el))
+        ? turnedRange(node, rect, whole.el, ctx)
+        : null;
+
+    if (range !== null) {
+      return range !== "sampling" && rangeHolds(node, style, whole, range);
     }
 
     if (

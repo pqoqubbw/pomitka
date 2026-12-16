@@ -2015,6 +2015,62 @@ const doctorTerminal = (mark: string, wrap: string): string =>
     </div>
   </div>`;
 
+const grainOf = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 8;
+  canvas.height = 8;
+
+  const paint = canvas.getContext("2d");
+
+  for (let at = 0; at < 64; at += 1) {
+    if (paint !== null) {
+      paint.fillStyle = `rgba(255, 255, 255, ${(at % 5) / 50})`;
+      paint.fillRect(at % 8, Math.floor(at / 8), 1, 1);
+    }
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const shaderBand = (
+  id: string,
+  shades: readonly string[],
+  want: string
+): string => `
+  <main style="position: relative; z-index: 1; overflow: clip; width: 900px; height: 420px; background: rgb(1, 1, 1)">
+    <div style="pointer-events: none; position: absolute; z-index: 1; box-sizing: border-box; left: -100px; top: 300px; width: 700px; height: 900px; rotate: 315deg; transform-origin: 0% 0%; border-inline: 0.5px solid oklab(0.51 0 0 / 0.2)">
+      <div style="position: relative; isolation: isolate; width: 100%; height: 100%">
+        <canvas data-shades="${shades.join("|")}" width="350" height="450" style="position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; contain: strict; overflow: clip"></canvas>
+      </div>
+    </div>
+    <div style="pointer-events: none; position: absolute; inset: 0; z-index: 5"><div style="position: absolute; inset: 0; opacity: 0.25; background: url('${grainOf()}') 0 0 / 8px 8px repeat"></div></div>
+    <div style="position: relative; z-index: 10; padding: 200px 120px">
+      <p id="${id}" ${want} style="margin: 0; font: 16px/24px sans-serif; color: lab(59.79 0 0)">Paper desktop unlocks a new design workflow</p>
+    </div>
+  </main>`;
+
+const SHADER_MS = 40;
+
+const shaderLoop = (canvas: HTMLCanvasElement): number => {
+  const shades = (canvas.dataset.shades ?? "").split("|");
+  const paint = canvas.getContext("2d");
+  let step = 0;
+
+  const frame = (): void => {
+    if (paint !== null) {
+      paint.fillStyle = shades[step % shades.length] ?? "";
+      paint.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    step += 1;
+  };
+
+  frame();
+
+  return window.setInterval(frame, SHADER_MS);
+};
+
 describe("contrast on more rows taken from real pages", () => {
   let engine: Engine | null = null;
 
@@ -2936,5 +2992,25 @@ describe("contrast on more rows taken from real pages", () => {
         : ["near", "review", COVERED_REASON, "?"],
       ["far", "review", COVERED_REASON, "?"],
     ]);
+  });
+
+  it("paper.design text over a shader canvas in a turned wrapper is judged by every frame the canvas showed under it", async () => {
+    document.body.innerHTML = `<section>
+      ${shaderBand("dark", ["rgb(0, 0, 0)", "rgb(20, 20, 24)"], "")}
+      ${shaderBand("bright", ["rgb(230, 230, 230)", "rgb(250, 250, 250)"], FAILS)}
+      ${shaderBand("swing", ["rgb(0, 0, 0)", "rgb(250, 250, 250)"], 'data-expect="contrast:review"')}
+    </section>`;
+
+    const loops = [...document.querySelectorAll("canvas")].map(shaderLoop);
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      for (const loop of loops) {
+        window.clearInterval(loop);
+      }
+    }
   });
 });
