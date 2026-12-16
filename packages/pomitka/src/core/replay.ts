@@ -33,7 +33,7 @@ import type { Snap, Tiles } from "./frames";
 import { inkRects, inksMeet } from "./ink";
 import { holdRechecks } from "./later";
 import { lazy as once } from "./lazy";
-import { maskClears } from "./mask";
+import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams } from "./motion";
 import { NATIVE_PROMISE } from "./native";
 import { leadingNumber } from "./number";
@@ -3414,15 +3414,102 @@ const tiltIn = ({ fore, rect, style }: Node, scene: Scene): Tilt | null => {
   return fore === null ? tiltOf(style, rect) : foreTilt(style, rect);
 };
 
+const RADIUS = /^(?<size>[\d.]+)px(?: (?<other>[\d.]+)px)?$/u;
+
+const cornerOf = (
+  style: CSSStyleDeclaration,
+  corner: string
+): { x: number; y: number } | null => {
+  const found = RADIUS.exec(
+    style.getPropertyValue(`border-${corner}-radius`)
+  )?.groups;
+
+  return found === undefined
+    ? null
+    : { x: Number(found.size), y: Number(found.other ?? found.size) };
+};
+
+const roundHolds = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  inner: Box
+): boolean =>
+  CORNERS.every((corner) => {
+    const radius = cornerOf(style, corner);
+
+    if (radius === null) {
+      return false;
+    }
+
+    if (radius.x === 0 || radius.y === 0) {
+      return true;
+    }
+
+    const right = corner.endsWith("right");
+    const bottom = corner.startsWith("bottom");
+    const x = right ? inner.left + inner.width : inner.left;
+    const y = bottom ? inner.top + inner.height : inner.top;
+    const cx = right ? rect.right - radius.x : rect.left + radius.x;
+    const cy = bottom ? rect.bottom - radius.y : rect.top + radius.y;
+    const dx = right ? Math.max(0, x - cx) : Math.max(0, cx - x);
+    const dy = bottom ? Math.max(0, y - cy) : Math.max(0, cy - y);
+
+    return (dx / radius.x) ** 2 + (dy / radius.y) ** 2 <= 1;
+  });
+
+const sheetOver = (scene: Scene, el: Element, under: Element): number => {
+  const style = getComputedStyle(el);
+
+  if (
+    el.contains(under) ||
+    style.backgroundClip !== "border-box" ||
+    style.mixBlendMode !== "normal" ||
+    backdropOf(style) !== "none" ||
+    !inertFilter(style.filter) ||
+    !paintsBefore(under, el)
+  ) {
+    return 0;
+  }
+
+  const rect = flatRect(
+    el.getBoundingClientRect(),
+    scene.frame,
+    slipFor(scene, el)
+  );
+
+  if (!within(scene.reach, rect) || !roundHolds(style, rect, scene.reach)) {
+    return 0;
+  }
+
+  let shown = alphaOf(style.backgroundColor);
+
+  for (
+    let at: Element | null = el;
+    at !== null && !at.contains(under);
+    at = flatParentOf(at)
+  ) {
+    shown *= Number(getComputedStyle(at).opacity);
+  }
+
+  return shown;
+};
+
+const shownThrough = (scene: Scene, el: Element): number =>
+  scene.chain.reduce((left, at) => left * (1 - sheetOver(scene, at, el)), 1);
+
 const smudge = (
   node: Node,
   facts: Facts,
+  scene: Scene,
   { known, stretch }: { known: number; stretch: number }
 ): void => {
   const blurs = blursOf(node.style.filter).filter((radius) => radius > 0);
 
   if (blurs.length > 0) {
-    facts.smear = Math.max(facts.smear, strengthOf(node));
+    facts.smear = Math.max(
+      facts.smear,
+      strengthOf(node) * shownThrough(scene, node.el)
+    );
 
     facts.blur =
       facts.unknown > known
@@ -3944,7 +4031,7 @@ const emit = (
       : [...placedAt(tilt.box, at), ...tilt.css];
   const group = node.group ? groupDecl(style, facts) : [];
 
-  smudge(node, facts, { known, stretch: tilt?.stretch ?? 1 });
+  smudge(node, facts, scene, { known, stretch: tilt?.stretch ?? 1 });
 
   if (node.fore !== null || el !== scene.glass) {
     return `${open}${tagged([...place, ...decl, ...group], inner)}${close}`;
@@ -3970,6 +4057,151 @@ const floorOf = (scope: Element): string | null => {
         `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:${style.backgroundColor}`
       )}"></div>`
     : null;
+};
+
+type Travel = { ahead: number; behind: number };
+
+const travelOf = (
+  chain: readonly Element[],
+  from: number
+): { x: Travel; y: Travel } => {
+  const x = { ahead: 0, behind: 0 };
+  const y = { ahead: 0, behind: 0 };
+
+  for (const el of chain.slice(from + 1)) {
+    const style = getComputedStyle(el);
+
+    if (portal(el)) {
+      continue;
+    }
+
+    if (SCROLLING.has(style.overflowX)) {
+      x.ahead += Math.max(0, el.scrollWidth - el.clientWidth - el.scrollLeft);
+      x.behind += el.scrollLeft;
+    }
+
+    if (SCROLLING.has(style.overflowY)) {
+      y.ahead += Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);
+      y.behind += el.scrollTop;
+    }
+  }
+
+  return { x, y };
+};
+
+const spanOn = (
+  start: number,
+  size: number,
+  { ahead, behind }: Travel
+): [number, number] | null =>
+  ahead === 0 && behind === 0 ? null : [start - ahead, start + size + behind];
+
+const inertFade = (
+  chain: readonly Element[],
+  from: number,
+  lines: readonly DOMRect[]
+): boolean => {
+  const el = chain[from];
+
+  if (el === undefined) {
+    return false;
+  }
+
+  const style = getComputedStyle(el);
+
+  if (
+    !masked(style) ||
+    style.opacity !== "1" ||
+    !inertFilter(style.filter) ||
+    style.mixBlendMode !== "normal" ||
+    style.clipPath !== "none" ||
+    backdropOf(style) !== "none"
+  ) {
+    return false;
+  }
+
+  const box = el.getBoundingClientRect();
+  const { x, y } = travelOf(chain, from);
+
+  return (
+    lines.length > 0 &&
+    lines.every((line) =>
+      maskIsInert(style, box, line, {
+        x: spanOn(line.left - box.left, line.width, x),
+        y: spanOn(line.top - box.top, line.height, y),
+      })
+    )
+  );
+};
+
+const paddingOf = (el: Element, style: CSSStyleDeclaration): Box => {
+  const box = el.getBoundingClientRect();
+  const left = widthOf(style, "left");
+  const top = widthOf(style, "top");
+
+  return {
+    height: box.height - top - widthOf(style, "bottom"),
+    left: box.left + left,
+    top: box.top + top,
+    width: box.width - left - widthOf(style, "right"),
+  };
+};
+
+const holdsAll = (style: CSSStyleDeclaration, free: boolean): boolean =>
+  !free &&
+  style.overflowX !== "visible" &&
+  style.overflowY !== "visible" &&
+  ["", "0px"].includes(style.getPropertyValue("overflow-clip-margin"));
+
+const groundOf = (scene: Scene): string | null => {
+  const { ctx, scope } = scene;
+  const box = scope.getBoundingClientRect();
+  let free = freeOf(getComputedStyle(scope)) !== "";
+
+  for (let at = scene.chain.indexOf(scope) - 1; at >= 0; at -= 1) {
+    const el = scene.chain[at];
+
+    if (el === undefined || portal(el)) {
+      return null;
+    }
+
+    const style = getComputedStyle(el);
+
+    if (
+      (grouped(style) && !inertFade(scene.chain, at, linesOf(scene.el))) ||
+      boxedPseudo(el, ctx, true)
+    ) {
+      return null;
+    }
+
+    const floor = floorOf(el);
+
+    if (floor !== null) {
+      return (holdsAll(style, free) ||
+        (within(box, paddingOf(el, style)) && radiiOf(style).length === 0)) &&
+        !underOthers(
+          scope,
+          box,
+          ctx,
+          (node) =>
+            scope.contains(node) ||
+            paintsAbove(node, scope) ||
+            (!el.contains(node) && paintsBefore(node, el)),
+          true,
+          true
+        )
+        ? floor
+        : null;
+    }
+
+    if (paintsBox(style)) {
+      return null;
+    }
+
+    free ||= freeOf(style) !== "";
+  }
+
+  return null;
 };
 
 const SCROLLABLE: ReadonlySet<string> = new Set(["auto", "scroll", "hidden"]);
@@ -4171,7 +4403,7 @@ const stageOf = (
 
     body += canvas;
   } else {
-    const floor = scene.open ? floorOf(scene.scope) : null;
+    const floor = scene.open ? (floorOf(scene.scope) ?? groundOf(scene)) : null;
 
     facts.unknown += floor === null ? 1 : 0;
     body += floor ?? UNKNOWN;
@@ -4832,7 +5064,12 @@ const lostAbove = (
   start: number,
   ctx: RuleContext
 ): boolean =>
-  chain.slice(0, from).some((at) => shaped(getComputedStyle(at))) ||
+  chain
+    .slice(0, from)
+    .some(
+      (at, index) =>
+        shaped(getComputedStyle(at)) && !inertFade(chain, index, linesOf(el))
+    ) ||
   slidUnderMask(chain, ctx) ||
   sunkBelow(
     el,

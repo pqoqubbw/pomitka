@@ -258,6 +258,38 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .ph-desk { position: relative; height: 400px; font: 15px/20px sans-serif; }
+        .ph-paper { position: absolute; inset: 0; background: linear-gradient(rgb(253, 238, 205), rgb(255, 254, 244)); }
+        .ph-window { position: relative; height: 380px; overflow: hidden; border-radius: 8px; background: rgb(211, 218, 198); }
+        .ph-view { height: 100%; overflow: scroll; }
+      </style>
+      <div class="ph-desk">
+        <div class="ph-paper"></div>
+        <div class="ph-window">
+          <div class="ph-view">
+            <div style="height: 900px; padding-top: 30px">
+              <p ${FAILS} style="color: rgb(101, 103, 94)">Pineapple</p>
+              <p style="color: rgb(64, 66, 58)">No pineapple</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="ph-desk">
+        <div class="ph-paper"></div>
+        <div class="ph-window">
+          <div style="position: absolute; left: 0; top: 40px; width: 200px; height: 80px; background: rgb(20, 20, 20)"></div>
+          <div class="ph-view" style="position: relative">
+            <div style="height: 900px; padding-top: 30px">
+              <p data-expect="contrast:review" style="color: rgb(48, 50, 44)">Over a dark blob</p>
+            </div>
+          </div>
+        </div>
+      </div>`,
+    name: "posthog.com/careers text in a scroller of a window over a desktop wallpaper is judged on the window",
+  },
+  {
+    html: `
+      <style>
         .lf-callout { position: relative; width: 560px; margin-bottom: 12px; padding: 16px 24px; background: repeating-linear-gradient(315deg, rgb(246, 246, 243), rgb(246, 246, 243) 2px, rgb(236, 226, 205) 4px, rgb(246, 246, 243) 4px, rgb(246, 246, 243) 6px); font: 14px/20px sans-serif; }
         .lf-callout::before { content: ""; position: absolute; inset: -1px; z-index: 10; pointer-events: none; background: rgb(64, 64, 57); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M0 0H8V1H1V8H0Z'/%3E%3C/svg%3E") 0 0 / 8px 8px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M0 0H8V1H1V8H0Z'/%3E%3C/svg%3E") 100% 100% / 8px 8px no-repeat; }
         .lf-corner { position: absolute; left: 0; top: 0; font: 10px/12px sans-serif; }
@@ -268,6 +300,21 @@ const CASES: readonly { name: string; html: string }[] = [
         <span data-expect="contrast:review" class="lf-corner" style="color: rgb(61, 61, 56)">Tip</span>
       </div>`,
     name: "langfuse.com callout corner marks drawn by a masked ::before stay out of the replay for text clear of the mask tiles, and text under a tile stays for review",
+  },
+  {
+    html: `
+      <style>
+        .hf-grid { position: relative; display: grid; grid-template-columns: repeat(2, 260px); gap: 12px; padding: 40px; background: rgb(255, 255, 255); font: 16px/24px sans-serif; }
+        .hf-glow { position: absolute; inset: 120px 0 0; height: 50%; transform: rotate(6deg); border-radius: 50%; background: linear-gradient(rgba(236, 72, 153, 0.1), rgb(255, 255, 255) 50%, rgba(59, 130, 246, 0.1)); filter: blur(40px); }
+        .hf-card { position: relative; height: 180px; padding: 20px; border-radius: 26px; background: rgba(255, 255, 255, 0.8); }
+        .hf-card p { margin: 0; color: rgb(106, 114, 130); }
+      </style>
+      <div class="hf-grid">
+        <div class="hf-glow"></div>
+        <div class="hf-card"><p ${UNPLAYED}>State-of-the-art AI models</p></div>
+        <div class="hf-card" style="background: rgba(255, 255, 255, 0.1)"><p data-expect="contrast:review">Python client</p></div>
+      </div>`,
+    name: "huggingface.co card text over a blurred glow is judged with the glow's blur error damped by the card fill",
   },
   {
     html: `
@@ -285,6 +332,42 @@ const CASES: readonly { name: string; html: string }[] = [
         <b ${FAILS}>Mirrors</b>
       </div>`,
     name: "ctan.org buttons and footer on prefixed -webkit-linear-gradient backgrounds are replayed: links on the light end pass, gray text on the dark end fails",
+  },
+  {
+    html: `
+      <style>
+        .pb-desk { position: relative; height: 400px; font: 15px/20px sans-serif; }
+        .pb-paper { position: absolute; inset: 0; background: linear-gradient(rgb(253, 238, 205), rgb(255, 254, 244)); }
+        .pb-window { position: relative; height: 380px; overflow: hidden; border-radius: 8px; background: rgb(211, 218, 198); }
+        .pb-fade { position: relative; height: 100%; overflow: hidden; mask-image: linear-gradient(to bottom, transparent 0, #000 32px, #000 calc(100% - 32px), transparent); }
+        .pb-view { height: 100%; overflow: scroll; }
+      </style>
+      <div class="pb-desk">
+        <div class="pb-paper"></div>
+        <div class="pb-window">
+          <div class="pb-fade">
+            <div class="pb-view">
+              <div style="height: 900px; padding-top: 60px">
+                <p ${FAILS} style="color: rgb(101, 103, 94)">Dec 10, 2026</p>
+                <p style="color: rgb(64, 66, 58)">Most teams assume headcount is the bottleneck</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pb-desk">
+        <div class="pb-paper"></div>
+        <div class="pb-window">
+          <div class="pb-fade">
+            <div class="pb-view">
+              <div style="height: 900px">
+                <p data-expect="contrast:review" style="margin: 0; padding-top: 4px; color: rgb(64, 66, 58)">Under the fade for good</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`,
+    name: "posthog.com/blog text in a scroller under a scroll fade of the window is judged without the fade where it can scroll clear of it",
   },
   {
     html: `
