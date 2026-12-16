@@ -51,7 +51,7 @@ import {
   sunkBelow,
 } from "./order";
 import { grown, mixOf, pictureIn, pictureMark } from "./picture";
-import type { Box, Drawn, Picture } from "./picture";
+import type { Box, Drawn, Levels, Picture } from "./picture";
 import { pause, vectorAt } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
 import { reelIn } from "./reel";
@@ -160,6 +160,12 @@ type Placed = {
 
 type Frame = { at: Point; el: Element; turn: number; zoom: number };
 
+type Turned = {
+  canvas: HTMLCanvasElement;
+  host: Element;
+  plain: Element | null;
+};
+
 type Scene = {
   el: Element;
   frame: Frame | null;
@@ -191,6 +197,7 @@ type Scene = {
   sweep: Box | null;
   raw: boolean;
   lit: Element | null;
+  turned: Map<Element, Turned>;
 };
 
 type Cell = {
@@ -4160,6 +4167,263 @@ const loneCanvas = (node: Node): boolean =>
   ) &&
   clipsHold(node);
 
+const bareLayer = (style: CSSStyleDeclaration): boolean =>
+  style.visibility === "visible" &&
+  !paintsBox(style) &&
+  !grouped(style) &&
+  !tilted(style) &&
+  style.outlineStyle === "none" &&
+  style.display !== "contents" &&
+  style.display !== "inline" &&
+  radiiOf(style).length === 0;
+
+const plainLayer = (el: Element): boolean => {
+  const style = getComputedStyle(el);
+
+  return (
+    bareLayer(style) &&
+    clipOf(el, style).length === 0 &&
+    PSEUDOS.every((pseudo) => EMPTY.has(getComputedStyle(el, pseudo).content))
+  );
+};
+
+const bareCanvas = (style: CSSStyleDeclaration): boolean =>
+  bareLayer(style) &&
+  SIDES.every(
+    (side) =>
+      style.getPropertyValue(`padding-${side}`) === "0px" &&
+      style.getPropertyValue(`border-${side}-width`) === "0px"
+  );
+
+const canvasTurn = (
+  el: Element,
+  held: (at: Element) => boolean
+): Turned | null => {
+  if (!(el instanceof HTMLCanvasElement) || !bareCanvas(getComputedStyle(el))) {
+    return null;
+  }
+
+  const up = flatParentOf(el);
+  const flat = up === null || !tilted(getComputedStyle(up));
+  const host = flat && up !== null ? flatParentOf(up) : up;
+  const plain = flat ? up : null;
+
+  return host !== null &&
+    tilted(getComputedStyle(host)) &&
+    (plain === null || plainLayer(plain)) &&
+    [el, plain, host].every((at) => at === null || !held(at))
+    ? { canvas: el, host, plain }
+    : null;
+};
+
+const turnedOf = (scene: Scene, el: Element): Turned | null =>
+  scene.frame === null ? canvasTurn(el, (at) => scene.inChain.has(at)) : null;
+
+const noteTurned = (scene: Scene, turned: Turned): boolean => {
+  const known = scene.turned.get(turned.host);
+
+  if (known !== undefined) {
+    return known.canvas === turned.canvas;
+  }
+
+  for (const at of [turned.canvas, turned.plain]) {
+    if (at !== null) {
+      if (strange(at, scene.ctx)) {
+        return false;
+      }
+
+      scene.stirs.push(...stirsOf(at, scene.ctx));
+    }
+  }
+
+  scene.turned.set(turned.host, turned);
+
+  return true;
+};
+
+type Local = { box: Box; reach: Box; host: Box };
+
+const PATCH = 128;
+
+const placeIn =
+  (scene: Scene) =>
+  (el: Element): DOMRect =>
+    flatRect(el.getBoundingClientRect(), null, slipFor(scene, el));
+
+const localOf = (
+  { canvas, host }: Turned,
+  reach: Box,
+  place: (el: Element) => DOMRect
+): Local | null => {
+  const style = getComputedStyle(host);
+  const own = getComputedStyle(canvas);
+  const width = edgeOf(own, "width");
+  const height = edgeOf(own, "height");
+  const whole = wholeOf(style);
+  const tilt = tiltOf(style, place(host));
+
+  if (width === null || height === null || whole === null || tilt === null) {
+    return null;
+  }
+
+  const [a, b, c, d] = whole;
+  const det = a * d - b * c;
+  const rect = place(canvas);
+
+  if (
+    Math.abs(Math.abs(a) * width + Math.abs(c) * height - rect.width) >
+      TILT_SLACK ||
+    Math.abs(Math.abs(b) * width + Math.abs(d) * height - rect.height) >
+      TILT_SLACK
+  ) {
+    return null;
+  }
+
+  const hub = {
+    x: tilt.box.left + tilt.box.width / 2,
+    y: tilt.box.top + tilt.box.height / 2,
+  };
+  const back = (x: number, y: number): Point => ({
+    x: (d * (x - hub.x) - c * (y - hub.y)) / det + tilt.box.width / 2,
+    y: (a * (y - hub.y) - b * (x - hub.x)) / det + tilt.box.height / 2,
+  });
+  const mid = back(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  const box = {
+    height,
+    left: mid.x - width / 2,
+    top: mid.y - height / 2,
+    width,
+  };
+  const corners = [
+    back(reach.left, reach.top),
+    back(reach.left + reach.width, reach.top),
+    back(reach.left, reach.top + reach.height),
+    back(reach.left + reach.width, reach.top + reach.height),
+  ];
+  const xs = corners.map((corner) => corner.x - box.left);
+  const ys = corners.map((corner) => corner.y - box.top);
+  const left = PATCH * Math.floor((Math.min(...xs) - 1) / PATCH);
+  const top = PATCH * Math.floor((Math.min(...ys) - 1) / PATCH);
+
+  return {
+    box,
+    host: tilt.box,
+    reach: {
+      height: PATCH * Math.ceil((Math.max(...ys) + 1) / PATCH) - top,
+      left,
+      top,
+      width: PATCH * Math.ceil((Math.max(...xs) + 1) / PATCH) - left,
+    },
+  };
+};
+
+const framesOf = (
+  turned: Turned,
+  local: Local,
+  { kept, text, wake }: { kept: boolean; text: Element; wake: () => void }
+): Picture | "sampling" | null =>
+  framesIn(
+    turned.canvas,
+    {
+      box: {
+        height: local.box.height,
+        left: 0,
+        top: 0,
+        width: local.box.width,
+      },
+      even: true,
+      kept,
+      reach: local.reach,
+      style: getComputedStyle(turned.canvas),
+    },
+    text,
+    wake
+  );
+
+const turnedPaint = (
+  node: Node,
+  turned: Turned,
+  scene: Scene,
+  facts: Facts
+): string => {
+  const local =
+    scene.raw ||
+    tiltIn(node, scene) === null ||
+    !(node.group || clipOf(node.el, node.style).length === 0)
+      ? null
+      : localOf(turned, scene.reach, placeIn(scene));
+  const shown =
+    local === null
+      ? null
+      : framesOf(turned, local, {
+          kept: false,
+          text: scene.el,
+          wake: wakeOf(scene),
+        });
+
+  if (shown === "sampling") {
+    facts.sampling = true;
+
+    return "";
+  }
+
+  facts.unknown += 1;
+
+  if (shown === null || local === null) {
+    facts.foreign += 1;
+
+    return UNKNOWN;
+  }
+
+  facts.pictures.push(shown);
+
+  return `<div style="position:absolute;left:${local.box.left - widthOf(node.style, "left")}px;top:${local.box.top - widthOf(node.style, "top")}px;width:${local.box.width}px;height:${local.box.height}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div>`;
+};
+
+const plainUp = (host: Element): boolean => {
+  for (let at: Element | null = host; at; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (grouped(style) || style.visibility !== "visible") {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const turnedRange = (
+  canvas: Element,
+  text: DOMRect,
+  el: Element,
+  ctx: RuleContext
+): Levels | "sampling" | null => {
+  const turned = canvasTurn(canvas, (at) => at.contains(el));
+  const local =
+    turned === null || !plainUp(turned.host)
+      ? null
+      : localOf(turned, text, (at) => at.getBoundingClientRect());
+
+  if (turned === null || local === null) {
+    return null;
+  }
+
+  const asked = new WeakRef(ctx);
+  const shown = framesOf(turned, local, {
+    kept: true,
+    text: el,
+    wake: () => {
+      const live = asked.deref();
+
+      if (live !== undefined) {
+        nudged(el, live);
+      }
+    },
+  });
+
+  return typeof shown === "string" ? shown : (shown?.levels ?? null);
+};
+
 const sweptIn = (
   node: Node,
   scene: Scene,
@@ -4290,6 +4554,12 @@ const emit = (
 
   if (node.media) {
     inner += mediaOf(node, scene, facts, decl);
+  }
+
+  const turned = node.fore === null ? scene.turned.get(el) : undefined;
+
+  if (turned !== undefined) {
+    inner += turnedPaint(node, turned, scene, facts);
   }
 
   if (node.group) {
@@ -5622,6 +5892,9 @@ const partOf = (scene: Scene, el: Element, loose: boolean): Part => {
   return loose && sinksUnder(el, scene.scope) ? "skip" : "draw";
 };
 
+const drawsIn = (node: Node, style: CSSStyleDeclaration): boolean =>
+  node.media || paintsBox(style) || node.veils.length > 0;
+
 const build = (scene: Scene, painters: Map<Element, boolean>): boolean => {
   if (!linked(scene)) {
     return false;
@@ -5630,7 +5903,8 @@ const build = (scene: Scene, painters: Map<Element, boolean>): boolean => {
   const loose = scene.open && !isolates(scene.scope);
 
   for (const [painter, away] of painters) {
-    const el = layerOf(painter);
+    const turned = turnedOf(scene, layerOf(painter));
+    const el = turned?.host ?? layerOf(painter);
     const part = partOf(scene, el, loose);
 
     if (part === "stop") {
@@ -5641,22 +5915,23 @@ const build = (scene: Scene, painters: Map<Element, boolean>): boolean => {
       continue;
     }
 
+    if (turned !== null && !noteTurned(scene, turned)) {
+      return false;
+    }
+
     const style = getComputedStyle(el);
 
     if (inkUnder(scene, el)) {
       return false;
     }
 
-    if (idle(scene, el, style)) {
+    if (turned === null && idle(scene, el, style)) {
       continue;
     }
 
     const node = attach(scene, el);
 
-    if (
-      node === null ||
-      !(node.media || paintsBox(style) || node.veils.length > 0)
-    ) {
+    if (node === null || !(turned !== null || drawsIn(node, style))) {
       return false;
     }
 
@@ -6126,6 +6401,7 @@ const sceneOf = (
         stirs: [],
         sweep: sweepOf(reach, slip, loose),
         top: [],
+        turned: new Map(),
       };
 };
 
@@ -7446,4 +7722,5 @@ export {
   replayIdle,
   replayKept,
   replayOf,
+  turnedRange,
 };
