@@ -1411,9 +1411,9 @@ const CASES: readonly { name: string; html: string }[] = [
         .veil span { position: absolute; top: 12px; }
       </style>
       <div class="page"><span style="left: 240px">search samba.org</span><span class="light" style="left: 20px">think Samba</span></div>
-      <div class="page" style="background-size: 200px 60px"><span style="left: 120px; top: 70px">Releases</span><span style="left: 60px; top: 10px" data-expect="contrast:review">Where is Steve?</span></div>
-      <div class="page" style="background-repeat: repeat-x; background-size: 100px 120px; width: 400px"><span style="left: 256px">Go</span><span style="left: 256px; top: 80px" data-expect="contrast:review">get Samba</span></div>
-      <div class="page"><span style="left: 20px" data-expect="contrast:certain">On the dark half</span><span style="left: 160px" data-expect="contrast:review">Across both halves</span></div>
+      <div class="page" style="background-size: 200px 60px"><span style="left: 120px; top: 70px">Releases</span><span style="left: 60px; top: 10px" data-expect="contrast:${REPLAYS ? "certain" : "review"}">Where is Steve?</span></div>
+      <div class="page" style="background-repeat: repeat-x; background-size: 100px 120px; width: 400px"><span style="left: 256px">Go</span><span style="left: 256px; top: 80px" data-expect="contrast:${REPLAYS ? "certain" : "review"}">get Samba</span></div>
+      <div class="page"><span style="left: 20px" data-expect="contrast:certain">On the dark half</span><span style="left: 160px" data-expect="contrast:${REPLAYS ? "certain" : "review"}">Across both halves</span></div>
       <div class="page" style="background-position: 200px 0"><span style="left: 20px">Before the image</span><span style="left: 220px" data-expect="contrast:certain">Where it starts</span></div>
       <div class="page"><div class="veil"><span style="left: 240px">search samba.org:</span><span class="light" style="left: 20px">hack Samba</span></div></div>
       <div class="page"><div class="veil"><span style="left: 20px" data-expect="contrast:certain">contact Samba</span></div></div>`,
