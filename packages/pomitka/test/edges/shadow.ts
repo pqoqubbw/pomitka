@@ -176,7 +176,7 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
     {
       expect: { "#h >>> #a": "none" },
       html: `<span id="l">Close</span>${host(`<button id="a"></button>`)}`,
-      name: "shadow button labelled through ariaLabelledByElements",
+      name: "shadow button labeled through ariaLabelledByElements",
       setup: (root) => {
         const button = root
           .querySelector("#h")

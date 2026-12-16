@@ -190,7 +190,7 @@ const CONTRAST: readonly EdgeCase[] = [
     expect: { "#t": "safe" },
     html: p("color:#bbb;background:#fff", "🔥🔥🔥"),
     name: "emoji only",
-    why: "emoji paint in their own colours, CSS colour says little",
+    why: "emoji paint in their own colors, CSS color says little",
   },
   {
     expect: { "#t": "safe" },
@@ -495,7 +495,7 @@ const CONTRAST: readonly EdgeCase[] = [
   {
     expect: { "#t": "certain" },
     html: p("color:rgb(0 0 0 / 0.35);background:#fff"),
-    name: "semi transparent text colour",
+    name: "semi transparent text color",
     why: "black at 35% over white is #a6a6a6, 2.4:1",
   },
   {
@@ -507,7 +507,7 @@ const CONTRAST: readonly EdgeCase[] = [
   {
     expect: { "#t": "certain" },
     html: p("color:#000;-webkit-text-fill-color:#bbb;background:#fff"),
-    name: "text fill colour overrides color",
+    name: "text fill color overrides color",
     why: "painted glyphs use -webkit-text-fill-color #bbb, 1.9:1",
   },
   {
@@ -520,7 +520,7 @@ const CONTRAST: readonly EdgeCase[] = [
     expect: { "#t": "safe" },
     html: p("color:#555;background:#fff;mix-blend-mode:difference"),
     name: "blend mode",
-    why: "blend modes change painted colours; review at most",
+    why: "blend modes change painted colors; review at most",
   },
   {
     expect: { "#t": REPLAYS ? "certain" : "safe" },
@@ -598,7 +598,7 @@ const CONTRAST: readonly EdgeCase[] = [
   {
     expect: { "#t": "any" },
     html: p("color:color(display-p3 0.6 0.6 0.6);background:#fff"),
-    name: "p3 text colour",
+    name: "p3 text color",
     why: "about 2.8:1, a clear failure; certain or review both acceptable",
   },
   {
@@ -780,7 +780,7 @@ const GRADIENTS: readonly EdgeCase[] = [
       "Hi"
     ),
     name: "gradient text with a shifted background position",
-    why: "the shifted tile is not modelled, so every color of the gradient counts and black passes while white fails",
+    why: "the shifted tile is not modeled, so every color of the gradient counts and black passes while white fails",
   },
   {
     expect: { "#t": "review" },
@@ -942,7 +942,7 @@ const MEDIA: readonly EdgeCase[] = [
     expect: { "#t": "certain" },
     html: '<div style="position:relative;width:400px;height:120px"><div style="position:absolute;inset:0;background:#fff"></div><p id="t" style="position:relative;color:#eee;margin:0;padding:40px;font:16px sans-serif">Over a plain white sibling</p></div>',
     name: "text over a plain opaque sibling",
-    why: "the sibling is a solid colour, 1.16:1, and the text fails on it and on the page",
+    why: "the sibling is a solid color, 1.16:1, and the text fails on it and on the page",
   },
   {
     expect: { "#t": "certain" },

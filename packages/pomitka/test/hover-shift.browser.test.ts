@@ -33,12 +33,12 @@ const FIXTURE = `
     <p>Read <a href="#a" class="bold-hover" data-expect="hover-shift:improve">the docs</a> today.</p>
     <p><a href="#b" class="pill" data-expect="hover-shift:improve">Home</a><a href="#c" class="pill">About</a></p>
     <p class="row"><span class="name" data-expect="hover-shift:improve">Ada</span> wrote this</p>
-    <p style="text-align: center"><a href="#d" class="bold-hover" data-expect="hover-shift:improve">centred</a></p>
+    <p style="text-align: center"><a href="#d" class="bold-hover" data-expect="hover-shift:improve">centered</a></p>
     <p><a href="#e" class="hover:font-semibold" data-expect="hover-shift:improve">tailwind v4</a> link</p>
   </section>
   <section id="pass">
     <p><a href="#f" class="same">same weight</a> next</p>
-    <p><a href="#g" class="hover:text-blue-600">colour only</a> next</p>
+    <p><a href="#g" class="hover:text-blue-600">color only</a> next</p>
     <p><a href="#h" class="fixed">fixed width</a> next</p>
     <p><a href="#i" class="trick" data-text="reserved">reserved</a> next</p>
     <p><code class="mono bold-hover">mono</code> next</p>

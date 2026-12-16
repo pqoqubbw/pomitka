@@ -304,7 +304,7 @@ describe(modeOf, () => {
     ]);
   });
 
-  it("orders the colour switches", () => {
+  it("orders the color switches", () => {
     expect([
       colorOf({}),
       colorOf({ tty: { stdout: false } }),
@@ -1041,7 +1041,7 @@ describe(formatRun, () => {
     ]);
   });
 
-  it("changes only escape codes when colour is on", () => {
+  it("changes only escape codes when color is on", () => {
     const runs = [runOf([certain, review], { complete: false })];
     const plain = formatRun(runs, [], viewOf({ all: true }));
     const colored = formatRun(runs, [], viewOf({ all: true }, true));
@@ -1463,7 +1463,7 @@ describe("improve findings", () => {
     ]);
   });
 
-  it("changes only escape codes when colour is on, and falls back to ascii", () => {
+  it("changes only escape codes when color is on, and falls back to ascii", () => {
     const runs = [runOf([certain, improve])];
     const plain = formatRun(runs, [], viewOf({ all: true }));
     const colored = formatRun(runs, [], viewOf({ all: true }, true));

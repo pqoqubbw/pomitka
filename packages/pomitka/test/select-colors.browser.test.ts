@@ -80,7 +80,7 @@ describe("select-colors", () => {
     document.body.innerHTML = FIXTURE;
   };
 
-  it("flags selects with a fixed text colour and no background under a switching color-scheme", async () => {
+  it("flags selects with a fixed text color and no background under a switching color-scheme", async () => {
     mount();
     engine = await audit("aa", RULES);
 

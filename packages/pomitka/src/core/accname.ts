@@ -36,7 +36,7 @@ type Walk = (
   inLabelledby: boolean
 ) => string;
 
-type Labelled = Element & { labels?: NodeListOf<HTMLLabelElement> | null };
+type Labeled = Element & { labels?: NodeListOf<HTMLLabelElement> | null };
 
 type IdRoot = Node & {
   getElementById?: (id: string) => HTMLElement | null;
@@ -77,7 +77,7 @@ const EMPTY_CONTENT: ReadonlySet<string> = new Set([
 
 const VENDOR_KEYWORD = /^-[a-z]+-[a-z-]+$/u;
 
-const LABELLED_TAGS: ReadonlySet<string> = new Set([
+const LABELED_TAGS: ReadonlySet<string> = new Set([
   "button",
   "select",
   "textarea",
@@ -92,7 +92,7 @@ const labelUp = (el: Element): HTMLLabelElement | null => {
   return found instanceof HTMLLabelElement ? found : null;
 };
 
-const isLabelled = (el: Element): el is Labelled => "labels" in el;
+const isLabeled = (el: Element): el is Labeled => "labels" in el;
 
 const forLabels = (
   root: Document | ShadowRoot,
@@ -122,7 +122,7 @@ const inTreeOrder = (a: Node, b: Node): number =>
     : 1;
 
 const labelsOf = (el: Element): HTMLLabelElement[] => {
-  if (!isLabelled(el)) {
+  if (!isLabeled(el)) {
     return [];
   }
 
@@ -356,10 +356,10 @@ const buttonName = (
   type: string,
   state: NameState
 ): string => {
-  const labelled = asciiTrim(labelsName(el, state));
+  const labeled = asciiTrim(labelsName(el, state));
 
-  if (labelled) {
-    return labelled;
+  if (labeled) {
+    return labeled;
   }
 
   if (hasAttrOf(el, "value")) {
@@ -389,10 +389,10 @@ const inputName = (el: Element, state: NameState): string => {
   }
 
   if (type === "image") {
-    const labelled = asciiTrim(labelsName(el, state));
+    const labeled = asciiTrim(labelsName(el, state));
     const alt = asciiTrim(attrOf(el, "alt") ?? "");
 
-    return labelled || alt || asciiTrim(attrOf(el, "title") ?? "");
+    return labeled || alt || asciiTrim(attrOf(el, "title") ?? "");
   }
 
   return labelsName(el, state);
@@ -425,7 +425,7 @@ const nativeName = (el: Element, state: NameState): string => {
     return inputName(el, state);
   }
 
-  if (LABELLED_TAGS.has(tag)) {
+  if (LABELED_TAGS.has(tag)) {
     return labelsName(el, state);
   }
 
@@ -722,10 +722,10 @@ const computeIn = (
   const slot = tagOf(el) === "slot";
 
   if (!(inLabelledby || slot)) {
-    const labelled = labelledbyName(el, state);
+    const labeled = labelledbyName(el, state);
 
-    if (labelled) {
-      return labelled;
+    if (labeled) {
+      return labeled;
     }
   }
 
@@ -734,17 +734,17 @@ const computeIn = (
   const role = roleOf(el);
   const control = controlRole(el, role);
   const label = slot ? "" : asciiTrim(attrOf(el, "aria-label") ?? "");
-  const labelled = ANY_TEXT.test(label);
+  const labeled = ANY_TEXT.test(label);
 
   if (
     inTraversal &&
     EMBEDDED_CONTROLS.has(control) &&
-    !(labelled && el === state.root)
+    !(labeled && el === state.root)
   ) {
     return controlValue(el, control);
   }
 
-  if (labelled) {
+  if (labeled) {
     return label;
   }
 

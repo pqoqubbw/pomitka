@@ -7,7 +7,7 @@ const WIDTH = 720;
 const HEIGHT = 450;
 
 describe("badge aim", () => {
-  it("lights the quadrant of the badge centre when the pointer is still", () => {
+  it("lights the quadrant of the badge center when the pointer is still", () => {
     expect(aimOf({ x: 664, y: 390 }, ZERO, WIDTH, HEIGHT)).toBe("bottom-right");
 
     expect(aimOf({ x: 166, y: 136 }, ZERO, WIDTH, HEIGHT)).toBe("top-left");

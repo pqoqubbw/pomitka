@@ -23,7 +23,7 @@ const FIXTURE = `
     <div style="transition: all 0s">zero</div>
     <div style="transition: all 0s 200ms">delay only</div>
     <div style="transition-property: all; transition-duration: 0ms">zero ms</div>
-    <button class="transition-colors" style="transition: color 150ms, background-color 150ms">colours</button>
+    <button class="transition-colors" style="transition: color 150ms, background-color 150ms">colors</button>
     <button class="transition" style="${TW_TRANSITION}">tailwind transition</button>
     <div style="transition: opacity 200ms, transform 200ms">named</div>
     <div style="transition: all 0s, opacity 200ms">all at zero</div>

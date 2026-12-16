@@ -541,7 +541,7 @@ const firstElement = (node: Node | null): Element | null => {
   return at;
 };
 
-const neighbour = (node: Node | null, back: boolean): Element | null => {
+const neighbor = (node: Node | null, back: boolean): Element | null => {
   if (node instanceof Element) {
     return node;
   }
@@ -3423,8 +3423,8 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const damageGap = (record: MutationRecord, parent: Element): void => {
-    const before = neighbour(record.previousSibling, true);
-    const after = neighbour(record.nextSibling, false);
+    const before = neighbor(record.previousSibling, true);
+    const after = neighbor(record.nextSibling, false);
 
     if (before || after) {
       addDamage(before);
@@ -3855,7 +3855,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const scheme = matchMedia("(prefers-color-scheme: dark)");
 
   const onScheme = (): void => {
-    rescanFor("system colour scheme");
+    rescanFor("system color scheme");
   };
 
   const handlers: [string, (event: Event) => void, AddEventListenerOptions][] =

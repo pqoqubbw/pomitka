@@ -77,7 +77,7 @@ describe("forced-icon", () => {
     document.body.replaceChildren();
   });
 
-  it("flags one-colour icons fixed in the svg inside controls", async () => {
+  it("flags one-color icons fixed in the svg inside controls", async () => {
     document.body.innerHTML = FIXTURE;
 
     if (!SUPPORTED) {
@@ -89,7 +89,7 @@ describe("forced-icon", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it.runIf(SUPPORTED)("reports the fixed colour", async () => {
+  it.runIf(SUPPORTED)("reports the fixed color", async () => {
     document.body.innerHTML = `<section><button>${icon('fill="#111827"')}</button></section>`;
     engine = await audit("aa", RULES);
 

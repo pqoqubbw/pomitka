@@ -27,7 +27,7 @@ import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "name";
 
-const LABELLED_ROLES: ReadonlySet<string> = new Set([
+const LABELED_ROLES: ReadonlySet<string> = new Set([
   "textbox",
   "combobox",
   "searchbox",
@@ -382,7 +382,7 @@ const spokenOf = (issue: Issue): string => {
 };
 
 const takesLabel = (issue: Issue): boolean =>
-  LABELLED_ROLES.has(String(issue.data?.role)) &&
+  LABELED_ROLES.has(String(issue.data?.role)) &&
   LABELABLE.has(issue.el.localName);
 
 const reviewLine = (issue: Issue): string =>
@@ -425,7 +425,7 @@ const fix = (issue: Issue): Fix => {
     };
   }
 
-  if (LABELLED_ROLES.has(role)) {
+  if (LABELED_ROLES.has(role)) {
     return {
       code: 'aria-labelledby="…"',
       text: "point aria-labelledby at the id of its visible label",

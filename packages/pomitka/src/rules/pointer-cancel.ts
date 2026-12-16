@@ -252,7 +252,7 @@ const pointerCancel: Rule = {
   meta: {
     ask: "On press?",
     family: "focus",
-    help: "an action that fires as soon as the pointer goes down cannot be cancelled. people with tremors or who mis-tap need to slide off and release elsewhere to back out.",
+    help: "an action that fires as soon as the pointer goes down cannot be canceled. people with tremors or who mis-tap need to slide off and release elsewhere to back out.",
     id: RULE_ID,
     input: true,
     label: "fires on press",

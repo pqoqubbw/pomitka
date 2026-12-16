@@ -786,7 +786,7 @@ const LINK: readonly EdgeCase[] = [
   {
     expect: { "#a": "certain" },
     html: '<p style="color:#202122;background:#fff">see the <a id="a" href="#x" style="color:#0645ad;text-decoration:none">article</a> on history</p>',
-    name: "wiki-style link colours",
+    name: "wiki-style link colors",
     why: "WCAG 1.4.1 F73: 1.89:1",
   },
   {
@@ -799,13 +799,13 @@ const LINK: readonly EdgeCase[] = [
     expect: { "#a": "none" },
     html: '<p style="color:#000">read the <a id="a" href="#x" style="color:#0000ee">guide</a> before you start</p>',
     name: "underlined link",
-    why: "G183 not needed: underline is a non-colour cue",
+    why: "G183 not needed: underline is a non-color cue",
   },
   {
     expect: { "#a": "none" },
     html: '<p style="color:#000">read the <a id="a" href="#x" style="color:#0000ee;text-decoration:none;font-weight:700">guide</a> before you start</p>',
     name: "bold link",
-    why: "WCAG 1.4.1: weight is a non-colour cue",
+    why: "WCAG 1.4.1: weight is a non-color cue",
   },
   {
     expect: { "#a": "none" },
@@ -823,7 +823,7 @@ const LINK: readonly EdgeCase[] = [
     expect: { "#a": "none" },
     html: '<p style="color:#000">read the <a id="a" href="#x" style="color:#0000ee;text-decoration:none;border-bottom:1px solid currentColor">guide</a> before you start</p>',
     name: "border-bottom cue",
-    why: "WCAG 1.4.1: border is a non-colour cue",
+    why: "WCAG 1.4.1: border is a non-color cue",
   },
   {
     expect: { "#a": "safe" },
@@ -841,13 +841,13 @@ const LINK: readonly EdgeCase[] = [
     expect: { "#a": "none" },
     html: '<p style="color:#000;text-decoration:underline">read the <a id="a" href="#x" style="color:#0000ee">guide</a> today</p>',
     name: "underline from the paragraph",
-    why: "the whole text is underlined, link is not distinguished by colour alone but neither is it a colour-only cue failure",
+    why: "the whole text is underlined, link is not distinguished by color alone but neither is it a color-only cue failure",
   },
   {
     expect: { "#a": "certain" },
     html: '<p style="color:#000">read the <a id="a" href="#x" style="color:#0000ee;text-decoration-line:underline;text-decoration-color:transparent">guide</a> before you start</p>',
     name: "transparent underline",
-    why: "WCAG 1.4.1 F73: the underline is invisible, colour is the only cue",
+    why: "WCAG 1.4.1 F73: the underline is invisible, color is the only cue",
   },
   {
     expect: { "#a": "certain" },
@@ -1056,7 +1056,7 @@ const PLACEHOLDER: readonly EdgeCase[] = [
   {
     expect: { "#a": "none" },
     html: '<input id="a" placeholder="search" style="width:200px;height:32px">',
-    name: "user agent placeholder colour",
+    name: "user agent placeholder color",
     why: "Chrome default #757575 on white, 4.61:1",
   },
   {
@@ -1149,13 +1149,13 @@ const TARGET: readonly EdgeCase[] = [
   {
     expect: { "#a": "certain", "#b": "certain" },
     html: `<div style="display:flex;gap:7px;margin:40px 8px"><button id="a" style="${SMALL}"></button><button id="b" style="${SMALL}"></button></div>`,
-    name: "16px buttons 23px apart centre to centre",
+    name: "16px buttons 23px apart center to center",
     why: "WCAG 2.5.8 spacing exception fails at 23px",
   },
   {
     expect: { "#a": "none", "#b": "none" },
     html: `<div style="display:flex;gap:8px;margin:40px 8px"><button id="a" style="${SMALL}"></button><button id="b" style="${SMALL}"></button></div>`,
-    name: "16px buttons 24px apart centre to centre",
+    name: "16px buttons 24px apart center to center",
     why: "WCAG 2.5.8 spacing exception: circles only touch",
   },
   {
@@ -1627,7 +1627,7 @@ const TARGET: readonly EdgeCase[] = [
   {
     expect: { "#a": "certain" },
     html: `<div style="${ROW}"><a href="/item?id=2" style="${SMALL};display:block"></a><a id="a" href="/item?id=2" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div>`,
-    name: "hacker news: same-place link does not hide another neighbour",
+    name: "hacker news: same-place link does not hide another neighbor",
     why: "WCAG 2.5.8: links to the same page count as one target, but the button on the other side is a separate target whose circle overlaps",
   },
   {

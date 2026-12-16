@@ -9,7 +9,7 @@ argument-hint: "<test file | rule id | base ref>"
 
 This skill applies the checklist below to a target and reports. It changes code only when asked.
 
-A test earns its place when it catches a change no other test catches and fails only when behaviour changes. Every finding below is about that.
+A test earns its place when it catches a change no other test catches and fails only when behavior changes. Every finding below is about that.
 
 ## What each kind of test protects
 

@@ -96,7 +96,7 @@ const SEE_THROUGH: readonly EdgeCase[] = [
     expect: { "#t": "review" },
     html: iconButton("background:#0a0a09;color:rgba(245,245,240,0.3)", STACKED),
     name: "two translucent outlines drawn on top of each other",
-    why: "the doubled stroke is brighter than one layer, so the colour is not known",
+    why: "the doubled stroke is brighter than one layer, so the color is not known",
   },
   {
     expect: { "#t": "none" },
@@ -188,7 +188,7 @@ const BOXES: readonly EdgeCase[] = [
       `<div style="background:linear-gradient(#fff,#eee);padding:8px"><button type="button" id="t" role="checkbox" aria-checked="false" aria-label="A" style="${BOX}border:1px solid #ddd;background:transparent"></button></div>`
     ),
     name: "checkbox on a gradient",
-    why: "the adjacent colour is a gradient, review",
+    why: "the adjacent color is a gradient, review",
   },
   {
     expect: { "#t": "certain" },
@@ -346,7 +346,7 @@ const BOXES: readonly EdgeCase[] = [
     html: page(
       '<span style="position:relative;display:inline-flex;padding:9px;color:#ccc"><input type="checkbox" id="t" aria-label="A" style="opacity:0;position:absolute;top:0;left:0;width:100%;height:100%;margin:0"><svg focusable="false" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"/></svg></span>'
     ),
-    name: "mui checkbox recoloured to #ccc",
+    name: "mui checkbox recolored to #ccc",
     why: "the svg is the only drawing, 1.61:1; the transparent input over it is part of the control",
   },
   {
@@ -747,7 +747,7 @@ const ICONS: readonly EdgeCase[] = [
     expect: { "#t": "review" },
     html: `<style>:root{color-scheme:dark}</style><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#3f3f46">${STROKE}</button>`,
     name: "dark color-scheme with no background set",
-    why: "the canvas colour depends on the scheme, review",
+    why: "the canvas color depends on the scheme, review",
   },
   {
     expect: { "#t": "none" },
@@ -788,7 +788,7 @@ const ICONS: readonly EdgeCase[] = [
       `<svg width="16" height="16" viewBox="0 0 24 24"><defs><linearGradient id="g"><stop offset="0" stop-color="#ddd"/><stop offset="1" stop-color="#eee"/></linearGradient></defs><path fill="url(#g)" d="M4 4h16v16H4z"/></svg>`
     ),
     name: "gradient-filled icon",
-    why: "a gradient paint can't be measured as one colour",
+    why: "a gradient paint can't be measured as one color",
   },
   {
     expect: { "#t": "review" },
@@ -796,8 +796,8 @@ const ICONS: readonly EdgeCase[] = [
       "",
       '<svg width="16" height="16" viewBox="0 0 24 24"><path fill="#ddd" d="M4 4h8v16H4z"/><path fill="#eee" d="M12 4h8v16h-8z"/></svg>'
     ),
-    name: "two-colour faint icon",
-    why: "several colours, review",
+    name: "two-color faint icon",
+    why: "several colors, review",
   },
   {
     expect: { "#t": "certain" },
@@ -924,7 +924,7 @@ const ICONS: readonly EdgeCase[] = [
       )
     ),
     name: "icon with a drop-shadow filter",
-    why: "a filter changes the painted colour, review",
+    why: "a filter changes the painted color, review",
   },
   {
     expect: { "#t": "review" },
@@ -1278,7 +1278,7 @@ const BOUNDARY: readonly EdgeCase[] = [
     expect: { "#t": "none" },
     html: `<style>:root{color-scheme:dark}</style><input id="t" style="border:1px solid #555;background:transparent;width:180px">`,
     name: "field on an unknown dark canvas",
-    why: "the canvas colour depends on the scheme, not guessed as white",
+    why: "the canvas color depends on the scheme, not guessed as white",
   },
 ];
 

@@ -193,7 +193,7 @@ const CONTAINER_NAME: readonly EdgeCase[] = [
   {
     expect: { "#a": "review" },
     html: '<div id="l"><template shadowrootmode="open"><span></span></template></div><div id="a" role="region" aria-labelledby="l">x</div>',
-    name: "region labelled by a shadow host with no text",
+    name: "region labeled by a shadow host with no text",
     why: "the label may come from shadow content pomitka can't read for sure",
   },
   {
@@ -269,7 +269,7 @@ const LINK_IN_TEXT: readonly EdgeCase[] = [
     expect: { "#a": "none" },
     html: '<p style="color:#000;font:16px sans-serif">read the <a id="a" href="#x" style="color:#000;text-decoration:none;font-size:24px">guide</a> before you start</p>',
     name: "link set apart by a larger font size",
-    why: "WCAG F73 accepts a visual cue other than colour",
+    why: "WCAG F73 accepts a visual cue other than color",
   },
 ];
 
@@ -383,7 +383,7 @@ const TARGET: readonly EdgeCase[] = [
     expect: { "#a": "certain" },
     html: '<div style="display: flex"><textarea id="a" aria-label="note" style="width: 16px; height: 16px; padding: 0; margin: 0; border: 1px solid #000; resize: none"></textarea><button style="width: 16px; height: 16px; padding: 0; margin: 0">x</button></div>',
     name: "tiny textarea right next to a button",
-    why: "WCAG 2.5.8: a 16 px target with a neighbour closer than 24 px",
+    why: "WCAG 2.5.8: a 16 px target with a neighbor closer than 24 px",
   },
 ];
 

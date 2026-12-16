@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CORNERS, isCorner, nearest, neighbour } from "../src/ui/shell/corner";
+import { CORNERS, isCorner, nearest, neighbor } from "../src/ui/shell/corner";
 
 describe("corner", () => {
   it("picks the quadrant of a point", () => {
@@ -12,12 +12,12 @@ describe("corner", () => {
     ]).toStrictEqual(["bottom-right", "top-left", "top-right", "bottom-left"]);
   });
 
-  it("moves to the neighbouring corner with arrow keys", () => {
+  it("moves to the neighboring corner with arrow keys", () => {
     expect([
-      neighbour("bottom-right", "ArrowLeft"),
-      neighbour("bottom-right", "ArrowUp"),
-      neighbour("top-left", "ArrowLeft"),
-      neighbour("top-left", "Enter"),
+      neighbor("bottom-right", "ArrowLeft"),
+      neighbor("bottom-right", "ArrowUp"),
+      neighbor("top-left", "ArrowLeft"),
+      neighbor("top-left", "Enter"),
     ]).toStrictEqual(["bottom-left", "top-right", "top-left", "top-left"]);
   });
 

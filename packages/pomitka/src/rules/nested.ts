@@ -274,7 +274,7 @@ const nested: Rule = {
       attrs: ["role"],
       tags: ["a", "button", "meter", "progress", "option"],
     },
-    help: "a control inside a link, button or other control whose children are presentational breaks keyboard and screen reader behaviour. keep them as siblings.",
+    help: "a control inside a link, button or other control whose children are presentational breaks keyboard and screen reader behavior. keep them as siblings.",
     id: RULE_ID,
     label: "nested",
     level: "a",

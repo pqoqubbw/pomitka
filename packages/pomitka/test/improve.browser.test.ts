@@ -94,7 +94,7 @@ describe("improve tier", () => {
     ]);
   });
 
-  it("serialises improve findings with their source and no criterion", async () => {
+  it("serializes improve findings with their source and no criterion", async () => {
     document.body.innerHTML = FIXTURE;
 
     const instance = make();

@@ -1421,7 +1421,7 @@ const CASES: readonly Case[] = [
     html: "<input>",
     line: "Added text that says what is wrong",
     made: {
-      data: { element: "input", kind: "colour", text: "" },
+      data: { element: "input", kind: "color", text: "" },
       tier: "review",
     },
     rule: errorIdentification,

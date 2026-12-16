@@ -30,7 +30,7 @@ const nearest = (
     y: y < height / 2 ? "top" : "bottom",
   });
 
-const neighbour = (corner: Corner, key: string): Corner => {
+const neighbor = (corner: Corner, key: string): Corner => {
   const side = sideOf(corner);
 
   if (key === "ArrowLeft" || key === "ArrowRight") {
@@ -63,6 +63,6 @@ export {
   anchorCss,
   isCorner,
   nearest,
-  neighbour,
+  neighbor,
   sideOf,
 };

@@ -208,7 +208,7 @@ const CASES: readonly { name: string; html: string }[] = [
         <button data-expect="contrast:certain" style="color: rgb(102, 102, 102); background: rgb(0, 0, 0)">X</button>
         <button aria-label="Close X" data-expect="contrast:certain" style="color: rgb(102, 102, 102); background: rgb(0, 0, 0)">X</button>
       </div>`,
-    name: "a one-character glyph in a control labelled by other words is not text",
+    name: "a one-character glyph in a control labeled by other words is not text",
   },
   {
     html: `
@@ -218,7 +218,7 @@ const CASES: readonly { name: string; html: string }[] = [
           <kbd style="margin-left: auto; display: flex; gap: 2px; color: rgb(141, 141, 134)"><span style="font: 16px/1 sans-serif">⌘</span><span data-expect="contrast:certain" style="font: 13px monospace">K</span></kbd>
         </button>
       </div>`,
-    name: "laravel.com the K of a key hint in a labelled search button is text",
+    name: "laravel.com the K of a key hint in a labeled search button is text",
   },
   {
     html: `

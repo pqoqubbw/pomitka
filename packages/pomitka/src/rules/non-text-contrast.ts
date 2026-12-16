@@ -132,7 +132,7 @@ const MAX_TABS = 24;
 
 const HAIRLINE = 1;
 
-const COLOUR_STEP = 1.5 / 255;
+const COLOR_STEP = 1.5 / 255;
 
 const PRIVATE_FIRST = 0xe0_00;
 
@@ -412,16 +412,16 @@ const shadowParts = (raw: string) =>
   raw === "none"
     ? []
     : raw.split(SHADOW_SPLIT).map((part) => {
-        const colour = SHADOW_COLOR.exec(part)?.[0] ?? "";
+        const color = SHADOW_COLOR.exec(part)?.[0] ?? "";
         const [x = 0, y = 0, blur = 0, spread = 0] = (
-          part.replace(colour, "").match(SHADOW_LENGTH) ?? []
+          part.replace(color, "").match(SHADOW_LENGTH) ?? []
         ).map(leadingNumber);
 
         return {
           blur,
-          color: rgbaOf(colour === "" ? "currentcolor" : colour),
+          color: rgbaOf(color === "" ? "currentcolor" : color),
           inset: part.includes("inset"),
-          raw: colour,
+          raw: color,
           spread,
           x,
           y,
@@ -887,16 +887,16 @@ const opacityOf = (el: Element, stop: Element | null): number => {
   return opacity;
 };
 
-const sameColour = (a: Rgba, b: Rgba): boolean =>
-  Math.abs(a.r - b.r) < COLOUR_STEP &&
-  Math.abs(a.g - b.g) < COLOUR_STEP &&
-  Math.abs(a.b - b.b) < COLOUR_STEP &&
-  Math.abs(a.a - b.a) < COLOUR_STEP;
+const alikeColor = (a: Rgba, b: Rgba): boolean =>
+  Math.abs(a.r - b.r) < COLOR_STEP &&
+  Math.abs(a.g - b.g) < COLOR_STEP &&
+  Math.abs(a.b - b.b) < COLOR_STEP &&
+  Math.abs(a.a - b.a) < COLOR_STEP;
 
 const addPaint = (
   raw: string,
   alpha: number,
-  colours: Rgba[],
+  colors: Rgba[],
   reasons: string[]
 ): void => {
   if (raw === "none" || raw === "") {
@@ -939,8 +939,8 @@ const addPaint = (
 
   const paint = { ...color, a };
 
-  if (!colours.some((known) => sameColour(known, paint))) {
-    colours.push(paint);
+  if (!colors.some((known) => alikeColor(known, paint))) {
+    colors.push(paint);
   }
 };
 
@@ -1048,7 +1048,7 @@ const apart = (drawn: readonly Drawn[]): boolean => {
 
 type Styler = (el: Element, prop: string) => string | null;
 
-type Ink = { colours: Rgba[]; reasons: string[]; drawn: Drawn[] };
+type Ink = { colors: Rgba[]; reasons: string[]; drawn: Drawn[] };
 
 type Budget = { shapes: number; uses: Set<Element>; split: boolean };
 
@@ -1162,7 +1162,7 @@ const paletteOf = (): OffscreenCanvasRenderingContext2D | null => {
   return PALETTE.ctx;
 };
 
-const hexColour = (hex: string): Rgba => {
+const hexColor = (hex: string): Rgba => {
   const digits = hex.length <= 4 ? hex.replaceAll(/./gu, "$&$&") : hex;
   const byte = (at: number): number =>
     Number.parseInt(digits.slice(at, at + 2), 16) / 255;
@@ -1175,7 +1175,7 @@ const hexColour = (hex: string): Rgba => {
   };
 };
 
-const namedColour = (word: string): string | null => {
+const namedColor = (word: string): string | null => {
   const palette = paletteOf();
 
   if (palette === null) {
@@ -1195,16 +1195,16 @@ const namedColour = (word: string): string | null => {
     : null;
 };
 
-const colourOf = (raw: string): Rgba | null => {
+const colorOf = (raw: string): Rgba | null => {
   const hex = HEX.exec(raw)?.groups?.hex;
 
   if (hex !== undefined) {
-    return hexColour(hex);
+    return hexColor(hex);
   }
 
-  const named = WORD.test(raw) ? namedColour(raw) : null;
+  const named = WORD.test(raw) ? namedColor(raw) : null;
 
-  return rgbaOf(raw) ?? (named === null ? null : colourOf(named));
+  return rgbaOf(raw) ?? (named === null ? null : colorOf(named));
 };
 
 const canonical = (prop: string, raw: string): string | null => {
@@ -1220,18 +1220,18 @@ const canonical = (prop: string, raw: string): string | null => {
     return raw;
   }
 
-  const colour = colourOf(raw);
+  const color = colorOf(raw);
 
-  return colour === null
+  return color === null
     ? null
-    : `rgba(${String(colour.r * 255)}, ${String(colour.g * 255)}, ${String(colour.b * 255)}, ${String(colour.a)})`;
+    : `rgba(${String(color.r * 255)}, ${String(color.g * 255)}, ${String(color.b * 255)}, ${String(color.a)})`;
 };
 
-const sameColourText = (a: string | null, b: string | null): boolean => {
+const sameColorText = (a: string | null, b: string | null): boolean => {
   const first = a === null ? null : rgbaOf(a);
   const second = b === null ? null : rgbaOf(b);
 
-  return first !== null && second !== null && sameColour(first, second);
+  return first !== null && second !== null && alikeColor(first, second);
 };
 
 const UNCOPIED = new Set(["image", "foreignObject", "script", "feImage"]);
@@ -1434,7 +1434,7 @@ const cloneStyler = (
       return outer;
     }
 
-    return sameColourText(value(el, "color"), base("color")) ? outer : null;
+    return sameColorText(value(el, "color"), base("color")) ? outer : null;
   };
 
   return value;
@@ -1453,7 +1453,7 @@ const sameValue = (prop: string, a: string | null, b: string): boolean => {
     const first = rgbaOf(a);
     const second = rgbaOf(b);
 
-    return first !== null && second !== null && sameColour(first, second);
+    return first !== null && second !== null && alikeColor(first, second);
   }
 
   return prop !== "visibility" && Number(a) === leadingNumber(b);
@@ -1511,10 +1511,10 @@ const paintShape = (
   const strokeAlpha = opacity * strokeOpacity;
   const stroked = leadingNumber(width) > 0;
 
-  addPaint(fill, fillAlpha, ink.colours, ink.reasons);
+  addPaint(fill, fillAlpha, ink.colors, ink.reasons);
 
   if (stroked) {
-    addPaint(stroke, strokeAlpha, ink.colours, ink.reasons);
+    addPaint(stroke, strokeAlpha, ink.colors, ink.reasons);
   }
 
   ink.drawn.push(
@@ -1899,9 +1899,9 @@ const liveMask = (
 };
 
 const mergeInk = (into: Ink, from: Ink): void => {
-  for (const colour of from.colours) {
-    if (!into.colours.some((known) => sameColour(known, colour))) {
-      into.colours.push(colour);
+  for (const color of from.colors) {
+    if (!into.colors.some((known) => alikeColor(known, color))) {
+      into.colors.push(color);
     }
   }
 
@@ -1910,8 +1910,8 @@ const mergeInk = (into: Ink, from: Ink): void => {
 };
 
 const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
-  const ink: Ink = { colours: [], drawn: [], reasons: [] };
-  const { colours, reasons, drawn } = ink;
+  const ink: Ink = { colors: [], drawn: [], reasons: [] };
+  const { colors, reasons, drawn } = ink;
   const shapes = svg.querySelectorAll(SHAPES);
   const budget: Budget = {
     shapes: shapes.length,
@@ -1946,7 +1946,7 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
     const masked = liveMask(shape, svg, ink, ctx);
 
     if (tag === "use") {
-      const sprite: Ink = { colours: [], drawn: [], reasons: [] };
+      const sprite: Ink = { colors: [], drawn: [], reasons: [] };
 
       if (spriteInk(shape, live, opacity, sprite, budget, ctx)) {
         mergeInk(ink, sprite);
@@ -1964,7 +1964,7 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
   }
 
   if (
-    colours.length === 1 &&
+    colors.length === 1 &&
     reasons.includes(REASONS.translucent) &&
     apart(drawn)
   ) {
@@ -1975,11 +1975,11 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
     );
   }
 
-  if (colours.length > 1) {
+  if (colors.length > 1) {
     reasons.push(REASONS.colors);
   }
 
-  const [color] = colours;
+  const [color] = colors;
 
   if (color === undefined) {
     return reasons.length > 0 ? { color: null, reasons } : null;

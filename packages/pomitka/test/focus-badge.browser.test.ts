@@ -38,7 +38,7 @@ const parts = (shadow: ShadowRoot) => ({
   ui: find(shadow, SEL.ui),
 });
 
-const centre = (node: Element): readonly [number, number] => {
+const center = (node: Element): readonly [number, number] => {
   const box = node.getBoundingClientRect();
 
   return [box.left + box.width / 2, box.top + box.height / 2];
@@ -52,7 +52,7 @@ const controlled = (shadow: ShadowRoot, badge: Element): string | null => {
     : (shadow.querySelector<HTMLElement>(`#${id}`)?.dataset.slice ?? "");
 };
 
-const press = (node: Element): Step[] => [["move", ...centre(node)], ["down"]];
+const press = (node: Element): Step[] => [["move", ...center(node)], ["down"]];
 
 describe("corner badge", () => {
   afterEach(() => {
@@ -147,7 +147,7 @@ describe("corner badge", () => {
     expect(logo.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("moves to the neighbouring corner with arrow keys", async () => {
+  it("moves to the neighboring corner with arrow keys", async () => {
     const { shadow } = await mount("<p>fine</p>");
     const { logo, ui } = parts(shadow);
 
@@ -191,7 +191,7 @@ describe("corner badge", () => {
   it("treats a move under the threshold as a click", async () => {
     const { shadow } = await mount("<button></button>");
     const { badge, ui } = parts(shadow);
-    const [x, y] = centre(badge);
+    const [x, y] = center(badge);
 
     await pointer([...press(badge), ["move", x - 3, y - 2, 2], ["up"]]);
     await frames(2);
@@ -221,7 +221,7 @@ describe("corner badge", () => {
   it("lands where a fling points, not where it was let go", async () => {
     const { shadow } = await mount("<button></button>");
     const { badge, ui } = parts(shadow);
-    const [x, y] = centre(badge);
+    const [x, y] = center(badge);
 
     await pointer([
       ...press(badge),

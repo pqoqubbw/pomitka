@@ -230,7 +230,7 @@ const styleHiding = (el: Element, text: string): string | null => {
   }
 
   return CLEAR_COLOR.test(style.color) || style.color === "transparent"
-    ? "a transparent text colour"
+    ? "a transparent text color"
     : null;
 };
 
