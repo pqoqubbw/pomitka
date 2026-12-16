@@ -122,6 +122,7 @@ type Outcome = {
   waits: boolean;
   loose: boolean;
   veiled: boolean;
+  clear: readonly Element[];
   letters: readonly Witness[];
 };
 
@@ -141,6 +142,7 @@ type Plan = {
   sampling: boolean;
   rested: boolean;
   veiled: boolean;
+  clear: readonly Element[];
   rim: Rim | null;
   below: Stage | null;
   top: Stage;
@@ -174,6 +176,7 @@ type Scene = {
   top: Node[];
   glass: Element | null;
   above: Set<Element>;
+  clear: Set<Element>;
   capped: boolean;
   spread: boolean;
   ink: readonly DOMRect[];
@@ -4971,6 +4974,65 @@ const beside = (
   return !scene.lines.some((line) => meets(line, box));
 };
 
+const steadyBy = (scene: Scene, node: Element, position: string): boolean => {
+  const { chain, scope } = scene;
+  const parent = flatParentOf(node);
+  const holder =
+    position === "absolute" && node instanceof HTMLElement
+      ? node.offsetParent
+      : parent;
+  const from = holder === null ? -1 : chain.indexOf(holder);
+  const to = chain.indexOf(scope);
+  const scoped = getComputedStyle(scope);
+
+  return (
+    parent !== null &&
+    chain.indexOf(parent) >= from &&
+    from >= 0 &&
+    from < to &&
+    !PINNED.has(position) &&
+    !PINNED.has(scoped.position) &&
+    !raised(scope) &&
+    chain.slice(from, to).every((el) => !drifts(el, getComputedStyle(el)))
+  );
+};
+
+const bareRim = (style: CSSStyleDeclaration): boolean =>
+  alphaOf(style.backgroundColor) === 0 &&
+  style.backgroundImage === "none" &&
+  style.boxShadow === "none" &&
+  style.outlineStyle === "none" &&
+  bordered(style) &&
+  !grouped(style) &&
+  slid(style);
+
+const rimOutside = (
+  scene: Scene,
+  node: Element,
+  style: CSSStyleDeclaration
+): boolean => {
+  if (
+    !scene.open ||
+    scene.frame !== null ||
+    insideScope(scene, node) ||
+    !bareRim(style) ||
+    framed(node) ||
+    SELF_DRAWN.has(tagOf(node)) ||
+    node.namespaceURI === SVG ||
+    NON_SPACE.test(node.textContent ?? "") ||
+    scene.ctx.shadowRootOf(node) !== null ||
+    boxedPseudo(node, scene.ctx, true) ||
+    node.getAnimations().length > 0 ||
+    !steadyBy(scene, node, style.position)
+  ) {
+    return false;
+  }
+
+  const shape = roundOf(node, style);
+
+  return shape !== null && portsOf(scene).some((port) => roundIn(port, shape));
+};
+
 const smeared = (scene: Scene, node: Element): boolean =>
   unscaled(scene) && !NON_SPACE.test(node.textContent ?? "");
 
@@ -4996,6 +5058,12 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
       ((idle(scene, node, style) && !inkUnder(scene, node)) ||
         beside(scene, node, style))
     ) {
+      return true;
+    }
+
+    if (above && !band && rimOutside(scene, node, style)) {
+      scene.clear.add(node);
+
       return true;
     }
 
@@ -5649,6 +5717,7 @@ const sceneOf = (
         el: request.el,
         frame,
         above: new Set(),
+        clear: new Set(),
         capped: false,
         glass: glass.el,
         inChain: new Set(chain),
@@ -5859,6 +5928,7 @@ const drafted = (
     top,
     twin,
     veiled: scene.above.size > 0 || scene.capped,
+    clear: [...scene.clear],
     waits,
     win,
   };
@@ -6463,6 +6533,7 @@ const judge = (plan: Plan, read: Read): Outcome | null => {
         ),
     loose: false,
     veiled: plan.veiled,
+    clear: plan.clear,
     waits: plan.waits,
     worst: whole.worst,
   };

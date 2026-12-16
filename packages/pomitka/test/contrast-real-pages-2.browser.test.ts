@@ -1751,12 +1751,12 @@ const CASES: readonly { name: string; html: string }[] = [
     name: "ginkgo.bio fixed glass nav at the top edge of a page with a gradient background",
   },
   {
-    html: `${SM_STYLE}${codePanel("", "display: none", FAILS, UNPLAYED)}`,
+    html: `${SM_STYLE}${codePanel("", "", FAILS, UNPLAYED)}`,
     name: "speechmatics.com code lines in a clear scroller on a glass card over a faint grid are judged over everything under the scroller",
   },
   {
-    html: `${SM_STYLE}${codePanel('<div class="sm-slab"></div>', "display: none", FAILS, 'data-expect="contrast:review" style="color: rgb(110, 110, 110)"')}`,
-    name: "speechmatics.com code panel over a dark slab stays undecided for gray lines",
+    html: `${SM_STYLE}${codePanel('<div class="sm-slab"></div>', "", FAILS, 'data-expect="contrast:review" style="color: rgb(110, 110, 110)"')}${codePanel("", "inset: 60px 20px 20px", 'data-expect="contrast:review"', UNPLAYED)}`,
+    name: "speechmatics.com code panel over a dark slab, or with a ring that crosses the lines, stays undecided",
   },
   {
     html: `

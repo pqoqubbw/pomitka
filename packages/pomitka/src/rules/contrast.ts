@@ -8941,7 +8941,7 @@ const replayable = (
 const replayFailed = (
   el: Element,
   sample: Sample,
-  { back, best, ink, seen }: Outcome,
+  { back, best, clear, ink, seen }: Outcome,
   ctx: RuleContext
 ): Finding | null => {
   const need = needOf(sample, ctx);
@@ -8974,7 +8974,7 @@ const replayFailed = (
     data,
     EMPTY_WALK,
     ctx,
-    (node) => !paintsAbove(node, el)
+    (node) => !paintsAbove(node, el) || clear.includes(node)
   );
 };
 
