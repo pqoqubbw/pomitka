@@ -152,7 +152,7 @@ import {
   textFrame,
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
-import { isTrackedHost } from "../live/hosts";
+import { hostSet, isTrackedHost } from "../live/hosts";
 import type {
   CardCopy,
   Data,
@@ -1005,9 +1005,9 @@ const sealedSlot = (
 };
 
 const isSealed = (parent: Element, ctx: RuleContext): boolean =>
+  isTrackedHost(parent) &&
   parent.shadowRoot === null &&
-  ctx.shadowRootOf(parent) === null &&
-  isTrackedHost(parent);
+  ctx.shadowRootOf(parent) === null;
 
 const hostOf = (node: Element): Element | null => {
   if (node === DOC.documentElement(document)) {
@@ -1046,11 +1046,18 @@ const chainInto = (
   ctx: RuleContext
 ): boolean => {
   if (!ctx.hosts) {
+    const tracked = hostSet() !== null;
+    let hidden = false;
+
     for (let node: Element | null = el; node; node = lightParent(node)) {
       chain.push(node);
+
+      const parent = parentOf(node);
+
+      hidden ||= tracked && parent !== null && isSealed(parent, ctx);
     }
 
-    return false;
+    return hidden;
   }
 
   const parents = ctx.slice("contrast:parents", newParents);
@@ -1069,7 +1076,6 @@ const chainInto = (
       if (
         next !== null &&
         next === parentOf(node) &&
-        tagOf(next).includes("-") &&
         isSealed(next, ctx)
       ) {
         sealed.add(node);
@@ -5569,7 +5575,8 @@ const earlyWith = (
   text: TextBox,
   judged: Judged
 ): { early: Finding | null | undefined; shade: number | null } => {
-  const blended = blendedOutcome(el, CHAIN, judged);
+  const blended =
+    reason === SEALED_REASON ? undefined : blendedOutcome(el, CHAIN, judged);
 
   if (blended !== undefined) {
     return { early: blended, shade: null };
@@ -8615,7 +8622,7 @@ const checkSample = (
 
   const need = needOf(sample, ctx);
 
-  const moved = motionOutcome(el, chain, { need, sample }, ctx);
+  const moved = motionOutcome(el, chain, { need, sample, sealed }, ctx);
 
   if (moved !== undefined) {
     return moved;
@@ -9171,7 +9178,7 @@ const keptOr = (
 const motionOutcome = (
   el: Element,
   chain: readonly Element[],
-  judged: { need: number; sample: Sample },
+  judged: { need: number; sample: Sample; sealed: boolean },
   ctx: RuleContext
 ): Finding | null | undefined => {
   const motion = motionIn(chain, ctx);
@@ -9190,8 +9197,12 @@ const motionOutcome = (
     return keptOr(el, null, ctx);
   }
 
-  return motion === null || HELD.has(motion.el)
-    ? undefined
+  if (motion === null || HELD.has(motion.el)) {
+    return undefined;
+  }
+
+  return judged.sealed
+    ? unknownReview(SEALED_REASON, judged.need, judged.sample)
     : rangeOutcome(el, motion, judged, ctx);
 };
 
