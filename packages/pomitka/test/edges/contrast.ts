@@ -194,6 +194,18 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: `<div style="position:relative;width:360px;font:16px/24px sans-serif;background:#fff"><button type="button" style="font:inherit">Menu</button><div style="position:absolute;top:34px;left:0;z-index:1000;min-width:160px;padding:8px 0;background:#fff;background-clip:padding-box;border:1px solid rgba(0,0,0,.15);border-radius:4px"><a href="#" style="display:block;padding:4px 24px;color:#212529;text-decoration:none">Action</a><a href="#" style="display:block;padding:4px 24px;color:#212529;text-decoration:none">Another action</a><a href="#" style="display:block;padding:4px 24px;color:#212529;text-decoration:none">Something else</a></div><p id="t" style="margin:16px 0 0;color:#999">Muted note</p></div>`,
+    name: "muted text under an open Bootstrap dropdown menu",
+    why: "Bootstrap clips the menu's opaque fill to the padding box under a translucent border, and that fill hides every glyph of the text below",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.mark::before{content:"";position:absolute;inset:0 -4px;background:#1e1b4b;rotate:-2deg}</style><h2 style="position:relative;margin:20px;font:700 32px/40px sans-serif;color:#111;background:#fff"><span class="mark" style="position:absolute;left:60px;top:0;width:90px;height:40px"></span><span id="t" style="position:relative">Ship faster</span></h2>`,
+    name: "heading over a marker highlight tilted by the rotate property",
+    why: "the highlight's ::before turns through rotate (Tailwind v4 before:-rotate-2), so its fill cannot be placed, but it paints #1e1b4b behind part of the #111 heading, and dark on dark fails either way",
+  },
+  {
+    expect: { "#t": "none" },
     html: `<style>html{background:#111}</style><div style="color:#ccc;font:16px/24px sans-serif;padding:16px;width:600px"><figure style="margin:0;display:flex;flex-direction:column;gap:20px"><figcaption>95.88%</figcaption><div style="display:grid;grid-template-columns:auto 1fr;column-gap:12px;font-size:12px"><div style="position:relative;height:112px;width:28px"><span style="position:absolute;left:0;bottom:0">0%</span></div><div style="position:relative;height:112px"><svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible"><path d="M0 98 C30 90 40 10 100 8" fill="none" stroke="#eee" vector-effect="non-scaling-stroke"/></svg></div></div><div style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border-width:0"><table><caption>tests passing after each run</caption><thead><tr><th>Date</th><th>Passing</th><th>Share</th></tr></thead><tbody><tr><td>Nov 8</td><td>800</td><td>1.50%</td></tr><tr><td>Nov 8</td><td>1700</td><td>3.60%</td></tr><tr><td>Nov 8</td><td>2600</td><td>5.70%</td></tr><tr><td id="t">Nov 9</td><td>3500</td><td>7.80%</td></tr><tr><td>Nov 9</td><td>4400</td><td>9.90%</td></tr><tr><td>Nov 9</td><td>5300</td><td>12.00%</td></tr><tr><td>Nov 10</td><td>6200</td><td>14.10%</td></tr><tr><td>Nov 10</td><td>7100</td><td>16.20%</td></tr><tr><td>Nov 10</td><td>8000</td><td>18.30%</td></tr><tr><td>Nov 11</td><td>8900</td><td>20.40%</td></tr></tbody></table></div></figure></div>`,
     name: "table inside a clip-path sr-only wrapper",
     why: "clip-path: inset(50%) on the sr-only wrapper hides its whole table, so the cells that spill over the chart are not visible text",
