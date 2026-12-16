@@ -1949,6 +1949,25 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="dz-window"><div class="dz-card lifted"><h2>Design system</h2><p class="faint" data-expect="contrast:review">Semantic colors</p></div></div>`,
     name: "daisyui.com mockup window: an identity transform on the card keeps its text in the flow beside the window dots",
   },
+  {
+    html: `
+      <style>
+        .rm-page { position: relative; width: 1000px; height: 520px; background: rgb(255, 255, 255); }
+        .rm-content { position: relative; zoom: 1.40625; width: 700px; height: 360px; }
+        .rm-shape { position: absolute; left: 0; top: 20px; width: 700px; height: 300px; z-index: 301; border-radius: 8px; background: rgb(0, 0, 0); }
+        .rm-widget { position: absolute; left: 39px; width: 179px; height: 18px; z-index: 302; }
+        .rm-scaled { display: flex; width: 179px; height: 18px; zoom: 0.711111; transform: scale(1.40625); transform-origin: 0 0; }
+        .rm-scaled.uneven { transform: scale(1.2); }
+        .rm-widget p { margin: 0; font: 500 12px/18px sans-serif; }
+      </style>
+      <article class="rm-page"><div class="rm-content">
+        <div class="rm-shape"></div>
+        <div class="rm-widget" style="top: 60px"><div class="rm-scaled"><p><span ${UNPLAYED} style="color: rgb(255, 255, 255)">Company</span></p></div></div>
+        <div class="rm-widget" style="top: 120px"><div class="rm-scaled"><p><a ${FAILS} href="#" style="color: rgba(255, 255, 255, 0.4)">Templates</a></p></div></div>
+        <div class="rm-widget" style="top: 180px"><div class="rm-scaled uneven"><p><span data-expect="contrast:review" style="color: rgb(255, 255, 255)">Product</span></p></div></div>
+      </div></article>`,
+    name: "readymag.com footer: a widget layer zoomed as a whole holds text whose own zoom and scale cancel out, so the links are replayed in the layer's coordinates, and a widget scaled a second time keeps its text for review",
+  },
 ];
 
 const DOCTOR_FILL =

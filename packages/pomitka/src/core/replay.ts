@@ -1369,30 +1369,49 @@ const SNUG = 1e-6;
 
 const MIN_GRIP = 0.1;
 
+const zoomedBy = (style: CSSStyleDeclaration): number | null => {
+  if (style.zoom === undefined || style.zoom === "" || style.zoom === "1") {
+    return 1;
+  }
+
+  const zoom = Number(style.zoom);
+
+  return Number.isFinite(zoom) && zoom > 0 ? zoom : null;
+};
+
 const poseOf = (
   style: CSSStyleDeclaration
 ): { turn: number; zoom: number } | null => {
-  const whole =
-    style.zoom === undefined || style.zoom === "" || style.zoom === "1"
-      ? wholeOf(style)
-      : null;
+  const whole = wholeOf(style);
+  const zoomed = zoomedBy(style);
 
-  if (whole === null) {
+  if (whole === null || zoomed === null) {
     return null;
   }
 
   const [a, b, c, d] = whole;
-  const zoom = Math.hypot(a, b);
+  const zoom = Math.hypot(a, b) * zoomed;
   const turn = Math.atan2(b, a);
 
   return Math.abs(a - d) <= SNUG &&
     Math.abs(b + c) <= SNUG &&
     zoom >= MIN_ZOOM &&
     zoom <= MAX_ZOOM &&
-    (turn === 0 || Math.abs(Math.cos(2 * turn)) >= MIN_GRIP)
+    (turn === 0 || (zoomed === 1 && Math.abs(Math.cos(2 * turn)) >= MIN_GRIP))
     ? { turn, zoom: Math.abs(zoom - 1) <= SNUG ? 1 : zoom }
     : null;
 };
+
+const UNITY = 1e-4;
+
+const evened = (style: CSSStyleDeclaration): boolean => {
+  const pose = poseOf(style);
+
+  return pose !== null && pose.turn === 0 && Math.abs(pose.zoom - 1) <= UNITY;
+};
+
+const bent = (style: CSSStyleDeclaration): boolean =>
+  tilted(style) && !evened(style);
 
 const frameOf = (chain: readonly Element[]): Frame | false | null => {
   let frame: Frame | null = null;
@@ -1400,7 +1419,7 @@ const frameOf = (chain: readonly Element[]): Frame | false | null => {
   for (const el of chain) {
     const style = getComputedStyle(el);
 
-    if (tilted(style)) {
+    if (bent(style)) {
       const pose = poseOf(style);
 
       if (frame !== null || pose === null) {
@@ -1429,7 +1448,7 @@ const leveled = (el: Element, frame: Frame | null): boolean => {
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
     if (at === frame?.el) {
       met = true;
-    } else if (tilted(getComputedStyle(at))) {
+    } else if (bent(getComputedStyle(at))) {
       return false;
     }
   }

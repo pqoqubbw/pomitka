@@ -1526,6 +1526,10 @@ const BUILT: readonly {
     name: "white heading in a turned ticket under a see-through badge that is not part of the ticket",
   },
   {
+    html: `<div style="position:relative;height:100%;background:#fff"><div style="position:relative;zoom:1.4;height:100%"><div style="position:absolute;left:0;top:0;width:130px;height:86px;border-radius:6px;background:#111"></div><div style="position:absolute;left:10px;top:8px"><div style="zoom:0.714286;transform:scale(1.4);transform-origin:0 0"><p data-want="pass" style="${TEXT}color:#fff">Company</p><p data-want="certain" style="${TEXT}color:rgba(255,255,255,0.4)">Templates</p></div></div><div style="position:absolute;left:96px;top:60px"><div style="zoom:0.714286;transform:scale(1.4);transform-origin:0 0"><p data-want="review" style="${TEXT}color:#888">Over the edge</p></div></div></div></div>`,
+    name: "readymag.com links in a zoomed widget layer whose own zoom and scale cancel out, over a black shape and across its edge",
+  },
+  {
     html: `<style>.oracle-tile::before{content:"";position:absolute;inset:8px;z-index:0;background:#f5f5f7;clip-path:inset(1px round 30px)}</style><div style="position:relative;height:100%;background:#fff"><div class="oracle-tile" style="display:grid"><div style="position:absolute;left:32px;top:24px"><p data-want="pass" style="${TEXT}color:#1d1d1f">iPhone Duo</p><p data-want="certain" style="${TEXT}color:#767676">Hello, hello.</p></div></div></div>`,
     name: "card title and a gray line over a fill that is a ::before of a box that is not positioned",
   },
