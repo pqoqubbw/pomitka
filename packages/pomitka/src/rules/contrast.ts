@@ -33,6 +33,7 @@ import {
   steadyBox,
   sweepsClear,
   textCovered,
+  textRects,
   underOthers,
   upright,
   veiled,
@@ -292,8 +293,6 @@ const HALO_BLUR = 4;
 const HALO_STEM = 0.05;
 
 const REGULAR = 400;
-
-const BLEND_STEPS = 8;
 
 const GRADIENT_STEPS = 32;
 
@@ -1261,6 +1260,71 @@ const linePseudoColors = (el: Element, style: CSSStyleDeclaration): boolean => {
   );
 };
 
+const SHADOW_SPILL = 2;
+
+const UNTURNED = ["transform", "rotate", "scale"] as const;
+
+const shadowsClipped = (el: Element, style: CSSStyleDeclaration): boolean => {
+  const shadows = shadowsOf(style.textShadow);
+  const rects = textRects(el);
+
+  if (shadows === null || rects.length === 0) {
+    return false;
+  }
+
+  const spread = (shadow: Shadow) =>
+    rects.map(
+      (rect) =>
+        new DOMRect(
+          rect.left + shadow.x - shadow.blur * SHADOW_SPILL,
+          rect.top + shadow.y - shadow.blur * SHADOW_SPILL,
+          rect.width + shadow.blur * SHADOW_SPILL * 2,
+          rect.height + shadow.blur * SHADOW_SPILL * 2
+        )
+    );
+  const casts = shadows.flatMap(spread);
+
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    const own = at === el ? style : getComputedStyle(at);
+
+    if (UNTURNED.some((name) => !["", "none"].includes(own[name]))) {
+      return false;
+    }
+
+    const clipX = own.overflowX !== "visible";
+    const clipY = own.overflowY !== "visible";
+
+    if (
+      (clipX || clipY) &&
+      ["", "0px"].includes(own.overflowClipMargin) &&
+      at instanceof HTMLElement &&
+      at.scrollWidth <= at.clientWidth &&
+      at.scrollHeight <= at.clientHeight
+    ) {
+      const box = at.getBoundingClientRect();
+      const left = box.left + at.clientLeft;
+      const top = box.top + at.clientTop;
+
+      if (
+        casts.every(
+          (cast) =>
+            (clipX &&
+              (cast.right <= left || cast.left >= left + at.clientWidth)) ||
+            (clipY && (cast.bottom <= top || cast.top >= top + at.clientHeight))
+        )
+      ) {
+        return true;
+      }
+    }
+
+    if (own.position === "absolute" || own.position === "fixed") {
+      return false;
+    }
+  }
+
+  return false;
+};
+
 const textReason = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -1273,7 +1337,9 @@ const textReason = (
 
   if (
     style.textShadow !== "none" &&
-    (shadowsOf(style.textShadow)?.some((shadow) => shadow.color.a > 0) ?? true)
+    (shadowsOf(style.textShadow)?.some((shadow) => shadow.color.a > 0) ??
+      true) &&
+    !shadowsClipped(el, style)
   ) {
     return SHADOW_REASON;
   }
@@ -3874,13 +3940,35 @@ const shadowsOf = (raw: string): Shadow[] | null => {
   return shadows;
 };
 
-const blendRatios = (fg: Rgba, back: Rgba, shadow: Rgba, from: number) =>
-  times(BLEND_STEPS + 1 - from, (step) =>
-    contrastRatio(
-      fg,
-      mixRgba(back, shadow, (shadow.a * (from + step)) / BLEND_STEPS)
-    )
-  );
+type Shade = { color: Rgba; peak: number; thin: boolean };
+
+const shadedEnds = (back: Rgba, shade: Shade): [Rgba, Rgba] => {
+  const top = mixRgba(back, shade.color, shade.peak);
+  const floor = {
+    a: 1,
+    b: Math.min(back.b, top.b),
+    g: Math.min(back.g, top.g),
+    r: Math.min(back.r, top.r),
+  };
+
+  return [floor, luminance(top) > luminance(back) ? top : back];
+};
+
+const shadedBest = (fg: Rgba, back: Rgba, shade: Shade): number =>
+  Math.max(...shadedEnds(back, shade).map((end) => contrastRatio(fg, end)));
+
+const shadedWorst = (fg: Rgba, back: Rgba, shade: Shade): number => {
+  const [floor, ceiling] = shadedEnds(back, shade);
+  const ink = luminance(fg);
+
+  return ink >= luminance(floor) && ink <= luminance(ceiling)
+    ? 1
+    : Math.min(contrastRatio(fg, floor), contrastRatio(fg, ceiling));
+};
+
+const rimsGlyphs = (back: Rgba, shade: Shade, need: number): boolean =>
+  shade.thin &&
+  contrastRatio(mixRgba(back, shade.color, shade.peak), back) >= need;
 
 const isHalo = (shadow: Shadow): boolean =>
   Math.abs(shadow.x) <= HALO_OFFSET &&
@@ -3913,9 +4001,11 @@ const haloClears = (
   reach: number,
   need: number
 ): boolean =>
-  [reach, ...times(BLEND_STEPS + 1, (step) => step / BLEND_STEPS)]
-    .filter((share) => share >= reach)
-    .every((share) => contrastRatio(fg, mixRgba(back, shadow, share)) >= need);
+  shadedWorst(fg, mixRgba(back, shadow, reach), {
+    color: shadow,
+    peak: 1,
+    thin: false,
+  }) >= need;
 
 const GLOW_BLUR = 2;
 
@@ -3947,7 +4037,7 @@ const glowClears = (
 const oneShadow = (
   sample: Sample,
   ctx: RuleContext
-): { shadows: Shadow[]; first: Shadow } | null => {
+): { shadows: Shadow[]; first: Shadow; shade: Shade } | null => {
   const { style } = sample;
 
   if (
@@ -3966,7 +4056,19 @@ const oneShadow = (
     first === undefined ||
     !shadows.every((shadow) => toCss(shadow.color) === toCss(first.color))
     ? null
-    : { first, shadows };
+    : {
+        first,
+        shade: {
+          color: first.color,
+          peak:
+            1 -
+            shadows.reduce((left, shadow) => left * (1 - shadow.color.a), 1),
+          thin: shadows.every(
+            (item) => item.blur <= sample.size * OUTLINE_BLUR
+          ),
+        },
+        shadows,
+      };
 };
 
 const shadowClears = (
@@ -3981,10 +4083,10 @@ const shadowClears = (
     return false;
   }
 
-  const { first, shadows } = one;
+  const { first, shade, shadows } = one;
   const fg = sample.fg.rgba;
 
-  if (blendRatios(fg, back, first.color, 0).every((ratio) => ratio >= need)) {
+  if (shadedWorst(fg, back, shade) >= need) {
     return true;
   }
 
@@ -4007,9 +4109,7 @@ const shadowClears = (
 
   return (
     peak !== null &&
-    times(BLEND_STEPS + 1, (step) =>
-      contrastRatio(fg, mixRgba(back, first.color, (peak * step) / BLEND_STEPS))
-    ).every((ratio) => ratio >= need)
+    shadedWorst(fg, back, { color: first.color, peak, thin: false }) >= need
   );
 };
 
@@ -4646,33 +4746,30 @@ const clearedBy = (
   );
 };
 
-const shadowFails = ({
-  canvas,
-  ctx,
-  need,
-  sample,
-  walked,
-}: Judged): number | null => {
+const shadowFails = (
+  { canvas, ctx, need, sample, walked }: Judged,
+  bound: Fills | null
+): number | null => {
   const one = oneShadow(sample, ctx);
 
-  if (one === null || !shadowKnown(walked, canvas, sample)) {
+  if (
+    one === null ||
+    (bound === null && !shadowKnown(walked, canvas, sample))
+  ) {
     return null;
   }
 
-  const shadow = one.first.color;
-  const thin = one.shadows.every(
-    (item) => item.blur <= sample.size * OUTLINE_BLUR
-  );
   let outlined = false;
-  const ratios = variantsOf(walked).flatMap((variant) => {
+  const ratios = (
+    bound === null ? variantsOf(walked) : [{ ...walked, fills: bound }]
+  ).map((variant) => {
     composeMixes(CHAIN, sample.fg.rgba, canvas, ctx, variant);
 
     const back = { ...BACK_MIX };
 
-    outlined ||=
-      thin && contrastRatio(mixRgba(back, shadow, shadow.a), back) >= need;
+    outlined ||= rimsGlyphs(back, one.shade, need);
 
-    return blendRatios(sample.fg.rgba, back, shadow, 0);
+    return shadedBest(sample.fg.rgba, back, one.shade);
   });
   const best = Math.max(...ratios);
 
@@ -4833,7 +4930,7 @@ type Layered = { at: number; color: Rgba };
 
 const hullJudged = (
   combos: readonly (readonly Layered[])[],
-  shadow: Rgba | null,
+  shadow: Shade | null,
   { canvas, chain, ctx, need, sample, walked }: Judged & { chain: Element[] }
 ): "passes" | Fills | null => {
   const texts: Rgba[] = [];
@@ -4841,6 +4938,7 @@ const hullJudged = (
   let best: { ratio: number; fills: Fills } | null = null;
   let worst = walked.fills;
   let low = Number.POSITIVE_INFINITY;
+  let shaded = true;
 
   for (const combo of combos) {
     const fills = chain.map((_, index) => {
@@ -4860,7 +4958,11 @@ const hullJudged = (
     backs.push({ ...BACK_MIX });
 
     if (shadow !== null) {
-      backs.push(mixRgba(BACK_MIX, shadow, shadow.a));
+      backs.push(...shadedEnds(BACK_MIX, shadow));
+
+      shaded &&=
+        shadedBest(TEXT_MIX, BACK_MIX, shadow) < need &&
+        !rimsGlyphs(BACK_MIX, shadow, need);
     }
 
     if (best === null || ratio > best.ratio) {
@@ -4884,9 +4986,7 @@ const hullJudged = (
     return "passes";
   }
 
-  return holds === false && best !== null && shadow === null
-    ? best.fills
-    : null;
+  return holds === false && best !== null && shaded ? best.fills : null;
 };
 
 const MAX_COMBOS = 1200;
@@ -4994,7 +5094,7 @@ const hullBound = (
     return null;
   }
 
-  const shadow = shaded ? (oneShadow(sample, ctx)?.first.color ?? null) : null;
+  const shadow = shaded ? (oneShadow(sample, ctx)?.shade ?? null) : null;
 
   if (hulls === null || (shaded && shadow === null)) {
     return null;
@@ -5294,7 +5394,10 @@ const earlyWith = (
   text: TextBox,
   judged: Judged
 ): { early: Finding | null | undefined; shade: number | null } => {
-  const shade = reason === SHADOW_REASON ? shadowFails(judged) : null;
+  const shade =
+    reason === SHADOW_REASON
+      ? shadowFails(judged, bound === "passes" ? null : bound)
+      : null;
 
   return {
     early:
@@ -8291,6 +8394,16 @@ const lifted = (style: CSSStyleDeclaration): boolean =>
 
 type Owner = { at: Element; path: Element[] };
 
+const clippedAbove = (from: Element): boolean => {
+  for (let at = flatParentOf(from); at !== null; at = flatParentOf(at)) {
+    if (textClipped(getComputedStyle(at))) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const clipOwner = (from: Element, ctx: RuleContext): Owner | null | "lost" => {
   const path: Element[] = [];
   let node: Element | null = from;
@@ -8303,7 +8416,7 @@ const clipOwner = (from: Element, ctx: RuleContext): Owner | null | "lost" => {
     }
 
     if (lifted(layer.style)) {
-      return "lost";
+      return clippedAbove(node) ? "lost" : null;
     }
 
     if (

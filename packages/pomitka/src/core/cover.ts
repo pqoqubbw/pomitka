@@ -3726,6 +3726,7 @@ export {
   sweepsClear,
   prepareCover,
   textCovered,
+  textRects,
   projectInto,
   slides,
   underOthers,
