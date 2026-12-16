@@ -214,6 +214,8 @@ export default defineConfig({
         "packages/*/test/cli-pages.integration.test.ts",
         "packages/*/test/cli-kit.ts",
         "packages/*/test/live.integration.test.ts",
+        "packages/*/test/live-diff.integration.test.ts",
+        "packages/*/test/live-kit.ts",
         "packages/*/test/live-vite.integration.test.ts",
       ],
       rules: {
