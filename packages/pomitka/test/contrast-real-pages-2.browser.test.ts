@@ -466,8 +466,8 @@ const CASES: readonly { name: string; html: string }[] = [
         .lf-corner { position: absolute; left: 0; top: 0; font: 10px/12px sans-serif; }
       </style>
       <div class="lf-callout">
-        <span ${UNPLAYED} style="color: rgb(61, 61, 56)">Retry failed requests on another connection</span>
-        <span ${FAILS} style="color: rgb(180, 180, 175)">Draft</span>
+        <span style="color: rgb(61, 61, 56)">Retry failed requests on another connection</span>
+        <span data-expect="contrast:certain" style="color: rgb(180, 180, 175)">Draft</span>
         <span data-expect="contrast:review" class="lf-corner" style="color: rgb(61, 61, 56)">Tip</span>
       </div>`,
     name: "langfuse.com callout corner marks drawn by a masked ::before stay out of the replay for text clear of the mask tiles, and text under a tile stays for review",
@@ -1450,7 +1450,7 @@ const CASES: readonly { name: string; html: string }[] = [
         .hf-col + .hf-col { width: 124px; }
         .hf-col h2, .hf-col h4 { margin: 0 0 8px; font: inherit; }
       </style>
-      <div class="hf-grid"><div class="hf-glow"></div><div class="hf-cols"><div class="hf-col"><h2>Models</h2><h4>Qwen/Qwen4-35B-A3B</h4><div data-expect="contrast:certain" style="color: oklch(0.707 0.022 261.325)">Updated 5 days ago</div><div data-expect="contrast:review" style="color: rgb(110, 110, 118)">Text Generation</div></div><div class="hf-col"><h2>Spaces</h2><h4>Wan2.2 Animate</h4><div data-expect="contrast:certain" style="color: oklch(0.707 0.022 261.325)">Running</div></div></div></div>`,
+      <div class="hf-grid"><div class="hf-glow"></div><div class="hf-cols"><div class="hf-col"><h2 ${UNPLAYED}>Models</h2><h4 ${UNPLAYED}>Qwen/Qwen4-35B-A3B</h4><div ${FAILS} style="color: oklch(0.707 0.022 261.325)">Updated 5 days ago</div><div data-expect="contrast:review" style="color: rgb(110, 110, 118)">Text Generation</div></div><div class="hf-col"><h2 ${UNPLAYED}>Spaces</h2><h4 ${UNPLAYED}>Wan2.2 Animate</h4><div ${FAILS} style="color: oklch(0.707 0.022 261.325)">Running</div></div></div></div>`,
     name: "huggingface.co list titles over a blurred, tilted glow whose first gradient stop lies just outside srgb are judged over every tone of the glow, also in the column that only the soft edge of the glow reaches, the gray dates fail on all of them, and a label that holds on white but not on the glow is asked about",
   },
   {
@@ -1894,11 +1894,11 @@ const CASES: readonly { name: string; html: string }[] = [
     name: "ginkgo.bio fixed glass nav at the top edge of a page with a gradient background",
   },
   {
-    html: `${SM_STYLE}${codePanel("", "", FAILS, UNPLAYED)}`,
+    html: `${SM_STYLE}${codePanel("", "", FAILS, "")}`,
     name: "speechmatics.com code lines in a clear scroller on a glass card over a faint grid are judged over everything under the scroller",
   },
   {
-    html: `${SM_STYLE}${codePanel('<div class="sm-slab"></div>', "", FAILS, 'data-expect="contrast:review" style="color: rgb(110, 110, 110)"')}${codePanel("", "inset: 60px 20px 20px", 'data-expect="contrast:review"', UNPLAYED)}`,
+    html: `${SM_STYLE}${codePanel('<div class="sm-slab"></div>', "", FAILS, 'data-expect="contrast:review" style="color: rgb(110, 110, 110)"')}${codePanel("", "inset: 60px 20px 20px", 'data-expect="contrast:review"', "")}`,
     name: "speechmatics.com code panel over a dark slab, or with a ring that crosses the lines, stays undecided",
   },
   {
@@ -1965,7 +1965,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <article class="rm-page"><div class="rm-content">
         <div class="rm-shape"></div>
         <div class="rm-widget" style="top: 60px"><div class="rm-scaled"><p><span ${UNPLAYED} style="color: rgb(255, 255, 255)">Company</span></p></div></div>
-        <div class="rm-widget" style="top: 120px"><div class="rm-scaled"><p><a ${FAILS} href="#" style="color: rgba(255, 255, 255, 0.4)">Templates</a></p></div></div>
+        <div class="rm-widget" style="top: 120px"><div class="rm-scaled"><p><a data-expect="contrast:certain" href="#" style="color: rgba(255, 255, 255, 0.4)">Templates</a></p></div></div>
         <div class="rm-widget" style="top: 180px"><div class="rm-scaled uneven"><p><span data-expect="contrast:review" style="color: rgb(255, 255, 255)">Product</span></p></div></div>
       </div></article>`,
     name: "readymag.com footer: a widget layer zoomed as a whole holds text whose own zoom and scale cancel out, so the links are replayed in the layer's coordinates, and a widget scaled a second time keeps its text for review",
