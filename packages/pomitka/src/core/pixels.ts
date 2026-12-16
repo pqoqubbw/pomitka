@@ -11,6 +11,13 @@ type Window = { x0: number; x1: number; y0: number; y1: number };
 
 type Load = { since: number; done: Promise<void> };
 
+type Drawing = {
+  data: string;
+  blur: number;
+  strength: number;
+  view: readonly [number, number] | null;
+};
+
 type ReadBytes = (this: Response) => Promise<ArrayBuffer>;
 
 const URL_IN = /url\("(?<url>[^"]+)"\)/gu;
@@ -21,6 +28,19 @@ const DATA_URL = /^data:(?<head>[^,]*),(?<body>.*)$/su;
 
 const MOVING_SVG =
   /<(?:animate|set|image|foreignObject|filter)\b|@keyframes|@media|@container|animation/iu;
+
+const STIRRING_SVG =
+  /<(?:animate|set|image|foreignObject|feImage|script)\b|@keyframes|@media|@container|@import|animation|blur\(|drop-shadow\(/iu;
+
+const VIEW_BOX = /<svg\b[^>]*?\sviewBox\s*=\s*["'](?<box>[^"']*)["']/iu;
+
+const DEVIATION = /\sstdDeviation\s*=\s*["'](?<amount>[^"']*)["']/giu;
+
+const MAX_DRAWING = 65_536;
+
+const STRENGTH_SIDE = 512;
+
+const STRENGTH_SLACK = 0.02;
 
 const MAX_PIXELS = 4_000_000;
 
@@ -904,17 +924,100 @@ const sizeOf = (layer: string): readonly [number, number] | null => {
 
 const STILLS = new Map<string, boolean>();
 
+const DRAWINGS = new Map<string, Drawing | null>();
+
+const drawingOf = (bytes: Uint8Array): Drawing | null => {
+  const text = new TextDecoder().decode(bytes);
+  const view = VIEW_BOX.exec(text)
+    ?.groups?.box?.trim()
+    .split(/[\s,]+/u);
+  const [wide = 0, tall = 0] = (view ?? []).slice(2).map(Number);
+  const blur = Math.max(
+    0,
+    ...[...text.matchAll(DEVIATION)].flatMap((match) =>
+      (match.groups?.amount ?? "")
+        .trim()
+        .split(/[\s,]+/u)
+        .map(Number)
+    )
+  );
+
+  return bytes.length > MAX_DRAWING ||
+    !text.includes("<svg") ||
+    STIRRING_SVG.test(text) ||
+    Number.isNaN(blur)
+    ? null
+    : {
+        blur,
+        data: `data:image/svg+xml;base64,${btoa(textOf(bytes, 0, bytes.length))}`,
+        strength: 1,
+        view: wide > 0 && tall > 0 ? [wide, tall] : null,
+      };
+};
+
+const strengthOf = async (
+  bytes: Uint8Array<ArrayBuffer>,
+  [wide, tall]: readonly [number, number]
+): Promise<number> => {
+  const scale = Math.min(1, STRENGTH_SIDE / Math.max(wide, tall));
+  const width = Math.max(1, Math.round(wide * scale));
+  const height = Math.max(1, Math.round(tall * scale));
+  const picture = await drawnOf(bytes, "svg");
+  const paint = new OffscreenCanvas(width, height).getContext("2d", {
+    willReadFrequently: true,
+  });
+
+  if (paint === null) {
+    return 1;
+  }
+
+  paint.drawImage(picture, 0, 0, width, height);
+
+  const { data } = paint.getImageData(0, 0, width, height);
+  let most = 0;
+
+  for (let at = 3; at < data.length; at += 4) {
+    most = Math.max(most, data[at] ?? 0);
+  }
+
+  return Math.min(1, most / BYTE + STRENGTH_SLACK);
+};
+
+const sizedDrawing = async (
+  bytes: Uint8Array<ArrayBuffer>
+): Promise<Drawing | null> => {
+  const drawing = drawingOf(bytes);
+
+  if (
+    drawing?.view === null ||
+    drawing === null ||
+    drawing.blur === 0 ||
+    typeof OffscreenCanvas !== "function"
+  ) {
+    return drawing;
+  }
+
+  return {
+    ...drawing,
+    strength: await strengthOf(bytes, drawing.view).catch(() => 1),
+  };
+};
+
 const loadStill = async (
   url: string,
   key: string,
   since: number
 ): Promise<void> => {
-  const still = await bytesOf(url, AS_IMAGE)
-    .then((bytes) => bytes !== null && kindOf(bytes) === "raster")
-    .catch(() => false);
+  const bytes = await bytesOf(url, AS_IMAGE).catch(() => null);
+  const kind = bytes === null ? null : kindOf(bytes);
+  const drawing =
+    bytes === null || kind === "raster"
+      ? null
+      : await sizedDrawing(bytes).catch(() => null);
 
   LOADS.delete(key);
-  STILLS.set(url, still);
+  STILLS.set(url, kind === "raster");
+  DRAWINGS.set(url, drawing);
 
   if (MISSED.delete(key) && since + LATE > performance.now()) {
     rescanReaders();
@@ -936,8 +1039,12 @@ const stillAt = (url: string): boolean | undefined => {
 
 const stillLoading = (url: string): boolean => LOADS.has(`still ${url}`);
 
-export type { Grid };
+const drawingAt = (url: string): Drawing | null | undefined =>
+  stillAt(url) === undefined ? undefined : DRAWINGS.get(url);
+
+export type { Drawing, Grid };
 export {
+  drawingAt,
   gridOf,
   imagesLoading,
   markAlpha,

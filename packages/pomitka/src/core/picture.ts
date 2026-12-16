@@ -1,5 +1,5 @@
 import { DOC } from "./doc";
-import { stillAt, stillLoading } from "./pixels";
+import { drawingAt, stillAt, stillLoading } from "./pixels";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
 
@@ -21,6 +21,15 @@ type Picture = Box & {
   token: string;
   sheer: boolean;
   bounds: Bounds | null;
+};
+
+type Drawn = {
+  box: Box;
+  strength: number;
+  data: string;
+  size: string;
+  position: string;
+  sigma: number;
 };
 
 type Cut = { left: boolean; top: boolean; right: boolean; bottom: boolean };
@@ -49,6 +58,12 @@ const SLIP = 0.01;
 const PNG = "data:image/png;base64,";
 
 const PLACE = /^(?<x>-?[\d.]+)(?<xu>%|px) (?<y>-?[\d.]+)(?<yu>%|px)$/u;
+
+const FITS: Readonly<Record<string, string>> = {
+  contain: "contain",
+  cover: "cover",
+  fill: "100% 100%",
+};
 
 const KEPT = new WeakMap<Element, Map<string, Picture | "tainted" | null>>();
 
@@ -508,12 +523,48 @@ const frameIn = (
   return keptIn(el, token, () => drawn(source, inner, style, frame, token));
 };
 
+const drawnIn = (
+  url: string,
+  box: Box,
+  style: CSSStyleDeclaration
+): Drawn | "loading" | null => {
+  const drawing = drawingAt(url);
+  const size = FITS[style.objectFit];
+  const view = style.getPropertyValue("object-view-box");
+
+  if (drawing === undefined) {
+    return stillLoading(url) ? "loading" : null;
+  }
+
+  if (
+    drawing === null ||
+    size === undefined ||
+    !(view === "" || view === "none") ||
+    !PLACE.test(style.objectPosition) ||
+    (drawing.view === null && style.objectFit !== "fill") ||
+    (drawing.blur > 0 && style.objectFit === "cover")
+  ) {
+    return null;
+  }
+
+  const [wide, tall] = drawing.view ?? [box.width, box.height];
+
+  return {
+    box,
+    data: drawing.data,
+    position: style.objectPosition,
+    strength: drawing.strength,
+    sigma: drawing.blur * Math.max(box.width / wide, box.height / tall),
+    size,
+  };
+};
+
 const pictureIn = (
   el: Element,
   box: Box,
   style: CSSStyleDeclaration,
   reach: Box
-): Picture | "blank" | "loading" | null => {
+): Picture | Drawn | "blank" | "loading" | null => {
   if (!(el instanceof HTMLImageElement)) {
     return null;
   }
@@ -526,7 +577,13 @@ const pictureIn = (
     return null;
   }
 
-  if (stillAt(el.currentSrc) !== true) {
+  const still = stillAt(el.currentSrc);
+
+  if (still === false) {
+    return drawnIn(el.currentSrc, box, style);
+  }
+
+  if (still === undefined) {
     return stillLoading(el.currentSrc) ? "loading" : null;
   }
 
@@ -544,7 +601,7 @@ const pictureIn = (
   return picture === "tainted" ? null : picture;
 };
 
-export type { Bounds, Box, Cut, Picture, Source };
+export type { Bounds, Box, Cut, Drawn, Picture, Source };
 export {
   encoded,
   frameIn,

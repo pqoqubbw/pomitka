@@ -50,7 +50,7 @@ import {
   sunkBelow,
 } from "./order";
 import { grown, mixOf, pictureIn, pictureMark } from "./picture";
-import type { Box, Picture } from "./picture";
+import type { Box, Drawn, Picture } from "./picture";
 import { pause } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
 import { reelIn } from "./reel";
@@ -3134,7 +3134,7 @@ const UNDERLAY =
 const shownIn = (
   { el, rect, style }: Node,
   scene: Scene
-): Picture | "blank" | "loading" | "sampling" | null => {
+): Picture | Drawn | "blank" | "loading" | "sampling" | null => {
   const edges = SIDES.map(
     (side) =>
       widthOf(style, side) +
@@ -3233,6 +3233,36 @@ const contentOf = (
   return `${picture.sheer ? "" : UNDERLAY}<div style="position:absolute;left:${picture.box.left + scene.reach.left - inside.x}px;top:${picture.box.top + scene.reach.top - inside.y}px;width:${picture.box.width}px;height:${picture.box.height}px;overflow:hidden"><div style="position:absolute;left:${picture.left - picture.box.left}px;top:${picture.top - picture.box.top}px;width:${picture.width}px;height:${picture.height}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div></div>`;
 };
 
+const drawnOf = (
+  { el, rect, style }: Node,
+  scene: Scene,
+  facts: Facts,
+  { box, data, position, sigma, size, strength }: Drawn
+): string => {
+  const inside = innerOf(rect, style);
+
+  if (sigma > 0) {
+    facts.blur = Math.max(facts.blur, sigma);
+
+    facts.smear = Math.max(
+      facts.smear,
+      strength * Number(style.opacity) * shownThrough(scene, el)
+    );
+  }
+
+  return `<div style="${escaped(
+    [
+      "position:absolute",
+      `left:${box.left - inside.x}px`,
+      `top:${box.top - inside.y}px`,
+      `width:${box.width}px`,
+      `height:${box.height}px`,
+      "visibility:visible",
+      `background:url('${data}') ${position}/${size} no-repeat`,
+    ].join(";")
+  )}"></div>`;
+};
+
 const mediaOf = (
   node: Node,
   scene: Scene,
@@ -3253,6 +3283,12 @@ const mediaOf = (
   }
 
   facts.sampling ||= shown === "sampling";
+
+  if (shown !== null && typeof shown !== "string" && "data" in shown) {
+    decl.push("overflow:hidden");
+
+    return drawnOf(node, scene, facts, shown);
+  }
 
   const picture = typeof shown === "string" ? null : shown;
 

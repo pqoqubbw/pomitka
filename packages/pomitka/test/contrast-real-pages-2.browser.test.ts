@@ -87,6 +87,21 @@ const halves = (left: string, right: string): string => {
 const DRAWING =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4' fill='%23e6e6e6'/%3E%3C/svg%3E";
 
+const glowSvg = (inside: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 720 720" preserveAspectRatio="none" fill="none">${inside}</svg>`
+  )}`;
+
+const SOFT_GLOW = glowSvg(
+  '<g opacity="0.32" filter="url(#f)"><circle cx="360" cy="360" r="90" fill="#93e8ff"/></g><defs><filter id="f" x="0" y="0" width="720" height="720" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="134"/></filter></defs>'
+);
+
+const PULSING_GLOW = glowSvg(
+  '<circle cx="360" cy="360" r="200" fill="#93e8ff" opacity="0.32"><animate attributeName="opacity" values="0.32;1;0.32" dur="2s" repeatCount="indefinite"/></circle>'
+);
+
+const SOLID_DOT = glowSvg('<circle cx="360" cy="360" r="300" fill="#fff"/>');
+
 const UNPLAYED = 'data-expect-webkit="contrast:review"';
 
 const FAILS = `data-expect="contrast:certain" ${UNPLAYED}`;
@@ -234,6 +249,35 @@ const CORNER_MASK =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M8 0V1H3C1.9 1 1 1.9 1 3V8H0V0H8Z'/%3E%3C/svg%3E\")";
 
 const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      <style>
+        .cc-hero { position: relative; overflow: clip; height: 220px; background: rgb(0, 16, 21); font: 16px/22px sans-serif; }
+        .cc-glow { position: absolute; left: -120px; top: -260px; width: 720px; height: 720px; object-fit: contain; }
+        .cc-copy { position: relative; margin: 0; padding: 60px 32px 0; }
+        .cc-copy p { margin: 0 0 12px; }
+      </style>
+      <div class="cc-hero">
+        <img class="cc-glow" alt="" src="${SOFT_GLOW}">
+        <div class="cc-copy">
+          <p ${UNPLAYED} style="color: rgb(160, 164, 180)">Rebuild the tools you use every day</p>
+          <p ${FAILS} style="color: rgb(64, 68, 80)">47 stages</p>
+        </div>
+      </div>
+      <div class="cc-hero">
+        <img class="cc-glow" alt="" src="${PULSING_GLOW}">
+        <div class="cc-copy">
+          <p data-expect="contrast:review" style="color: rgb(133, 136, 153)">Learn about TCP servers</p>
+        </div>
+      </div>
+      <div class="cc-hero">
+        <img class="cc-glow" alt="" src="${SOLID_DOT}">
+        <div class="cc-copy">
+          <p ${FAILS} style="color: rgb(170, 170, 170)">Build your own Redis</p>
+        </div>
+      </div>`,
+    name: "codecrafters.io copy over a glow drawn by an SVG image with a blur filter is replayed from the drawing itself, a glow that animates stays for review, and a solid shape under light text fails",
+  },
   {
     html: `
       <style>
