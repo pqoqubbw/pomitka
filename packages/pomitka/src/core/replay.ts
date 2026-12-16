@@ -153,7 +153,7 @@ type Plan = {
 };
 
 type Placed = {
-  letters: readonly DOMRect[];
+  letters: () => readonly DOMRect[];
   rects: readonly DOMRect[];
   win: Box;
 };
@@ -4860,7 +4860,7 @@ const upright = (chain: readonly Element[]): boolean =>
     return slid(style) && ["", "1"].includes(style.zoom);
   });
 
-const portsOf = (scene: Scene): Round[] => {
+const portsIn = (scene: Scene): Round[] => {
   const { chain, scope } = scene;
   const from = chain.indexOf(scope);
   const ports: Round[] = [];
@@ -4890,6 +4890,18 @@ const portsOf = (scene: Scene): Round[] => {
 
     free ||= freeOf(style) !== "";
   }
+
+  return ports;
+};
+
+const portsOf = (scene: Scene): Round[] => {
+  const all = scene.ctx.pass(
+    "replay:ports",
+    () => new WeakMap<Scene, Round[]>()
+  );
+  const ports = all.get(scene) ?? portsIn(scene);
+
+  all.set(scene, ports);
 
   return ports;
 };
@@ -5118,7 +5130,7 @@ const tonesUnder = (dig: Dig, scene: Scene, el: Element): boolean =>
 
 const SMIL = "animate, animateMotion, animateTransform, set";
 
-const driftersIn = (el: Element): Set<Element> => {
+const animatedIn = (): Set<Element> => {
   const found = new Set<Element>();
 
   for (const { effect, playState } of DOC.getAnimations(document)) {
@@ -5131,6 +5143,12 @@ const driftersIn = (el: Element): Set<Element> => {
       found.add(effect.target);
     }
   }
+
+  return found;
+};
+
+const smilIn = (el: Element): Set<Element> => {
+  const found = new Set<Element>();
 
   for (const tick of el.querySelectorAll(SMIL)) {
     let root: Element = tick;
@@ -5161,10 +5179,20 @@ const paintsAny = (
   SELF_DRAWN.has(tagOf(node)) ||
   boxedPseudo(node, ctx, true);
 
+const driftersIn = (el: Element, ctx: RuleContext): Set<Element> => {
+  const animated = ctx.pass("replay:animated", animatedIn);
+  const smil = ctx.pass("replay:smil", () => new Map<Element, Set<Element>>());
+  const own = smil.get(el) ?? smilIn(el);
+
+  smil.set(el, own);
+
+  return new Set([...animated, ...own]);
+};
+
 const driftTones = (dig: Dig, scene: Scene, el: Element): boolean => {
   const { ctx, scope } = scene;
 
-  for (const mover of driftersIn(el)) {
+  for (const mover of driftersIn(el, ctx)) {
     if (
       scope.contains(mover) ||
       mover.contains(scope) ||
@@ -6514,7 +6542,7 @@ const inClip = (rect: DOMRect, clip: Box): DOMRect | null => {
 
 const lettersIn = (
   scene: Scene,
-  letters: readonly DOMRect[],
+  letters: () => readonly DOMRect[],
   win: Box
 ): Box[] => {
   if (scene.open || scene.pin !== null || scene.frame !== null) {
@@ -6547,7 +6575,7 @@ const lettersIn = (
   );
   const out: Box[] = [];
 
-  for (const letter of letters) {
+  for (const letter of letters()) {
     let rect: DOMRect | null = letter;
 
     for (const clip of bounds) {
@@ -6660,9 +6688,15 @@ const planned = (
     return null;
   }
 
-  const letters = (lettersOf(el) ?? []).map((rect) =>
-    flatRect(rect, frame, slip)
-  );
+  const read: { letters: readonly DOMRect[] | null } = { letters: null };
+
+  const letters = (): readonly DOMRect[] => {
+    read.letters ??= (lettersOf(el) ?? []).map((rect) =>
+      flatRect(rect, frame, slip)
+    );
+
+    return read.letters;
+  };
 
   const pin = pinOf(chain, frame);
 
