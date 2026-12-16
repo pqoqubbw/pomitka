@@ -2058,6 +2058,33 @@ describe("contrast on more rows taken from real pages", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it.each([
+    ["border-box", "contrast:certain"],
+    ["padding-box", "contrast:certain"],
+    ["inset(0px)", "contrast:certain"],
+    ["polygon(0 0, 100% 0, 100% 100%, 0 100%)", "contrast:certain"],
+    ["circle(50%)", "contrast:review"],
+    ["inset(0px) content-box", "contrast:review"],
+    ["inset(-760px 0px 0px)", "contrast:review"],
+  ])(
+    "paper.design footer clipped by %s keeps its fixed backdrop off the page above it",
+    async (clip, outside) => {
+      document.body.innerHTML = `<section style="background: rgb(236, 234, 228)">
+        <main style="position: relative; z-index: 1; height: 900px">
+          <h2 data-expect="${outside}" style="margin: 0; padding-top: 200px; font: 500 40px/48px sans-serif; color: rgb(145, 145, 145)">a fully connected canvas</h2>
+        </main>
+        <footer style="clip-path: ${clip}; overflow: hidden; height: 700px; border: 4px solid rgb(236, 234, 228); padding: 12px; background: rgb(255, 255, 255)">
+          <p data-expect="contrast:review" style="margin: 0; font: 16px/24px sans-serif; color: rgb(160, 160, 160)">Inside the footer</p>
+          <div style="position: fixed; inset: 0; background: rgb(20, 20, 20)"></div>
+        </footer>
+      </section>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("a fixed label under page content that covers it at every scroll offset stays hidden", async () => {
     document.body.innerHTML = `<section>
       <div style="position: fixed; left: 100px; top: 40px">
