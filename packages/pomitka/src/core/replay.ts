@@ -3488,16 +3488,15 @@ const lifterOf =
       return { ...layer, image: `url("${vector}")` };
     }
 
-    const shown = backdropIn(el, layer, { reach, rect, style });
+    const shown = backdropIn(el, layer, { reach, rect, style }, wakeOf(scene));
 
     if (shown === "absent") {
       return { ...layer, image: "none" };
     }
 
     if (shown === null || typeof shown === "string" || !("token" in shown)) {
-      if (shown !== null) {
-        facts.loading = true;
-      }
+      facts.sampling ||= shown === "sampling";
+      facts.loading ||= shown !== null && shown !== "sampling";
 
       if (shown instanceof HTMLImageElement) {
         scene.loads.push(shown);
