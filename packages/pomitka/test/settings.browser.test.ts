@@ -166,7 +166,7 @@ describe("settings", () => {
     ]);
   });
 
-  it("copies each command for the current page and level and marks only that row", async () => {
+  it("copies each command and marks the rows it copied", async () => {
     const write = vi
       .spyOn(navigator.clipboard, "writeText")
       .mockResolvedValue();
@@ -175,6 +175,7 @@ describe("settings", () => {
     await tap(shadow, "settings:agents");
     await tap(shadow, "settings:cli:check");
     await tap(shadow, "settings:cli:init");
+    await tap(shadow, "settings:cli:verify");
 
     expect([
       write.mock.calls.map(([text]) => text),
@@ -185,8 +186,9 @@ describe("settings", () => {
       [
         `npx pomitka check '${location.href.replaceAll("'", String.raw`'\''`)}' --level aaa`,
         "npx pomitka init",
+        "npx pomitka verify",
       ],
-      [true, true, false],
+      [true, true, true],
     ]);
   });
 

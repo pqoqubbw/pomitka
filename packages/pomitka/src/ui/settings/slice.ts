@@ -30,13 +30,13 @@ const settingsSlice: SliceFactory = (ctx): Slice => {
     ctx.copied(`settings:${command}`);
 
   const commandOf = (command: Command): string => {
-    if (command === "init") {
-      return "npx pomitka init";
+    if (command !== "check") {
+      return `npx pomitka ${command}`;
     }
 
     const flag = instance.level() === "aaa" ? " --level aaa" : "";
 
-    return `npx pomitka ${command} ${shellQuote(location.href)}${flag}`;
+    return `npx pomitka check ${shellQuote(location.href)}${flag}`;
   };
 
   const instant = (): void => {
