@@ -86,6 +86,7 @@ import type {
   Look,
   Maybe,
   Painted,
+  Stack,
   Tint,
   Tones,
   Torn,
@@ -187,6 +188,7 @@ type Layer = {
   clips: boolean;
   scrolls: boolean;
   contents: boolean;
+  stack: Stack;
 };
 
 type Canvas = { color: Rgba; sheer: boolean; unknown: boolean };
@@ -770,6 +772,7 @@ const layerOf = (
     look,
     opacity: opacityOf(contents, held, style),
     scrolls: SCROLLING.has(overflowX) || SCROLLING.has(overflowY),
+    stack: {},
     style,
     wide: parsed?.outOfGamut ?? false,
   };
@@ -1710,6 +1713,7 @@ const pseudoFills = (
       look: layer.look,
       node,
       scroller: x || y ? { rect: rectOf(node, ctx), x, y } : null,
+      stack: layer.stack,
       style: layer.style,
     };
   });

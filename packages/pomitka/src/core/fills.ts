@@ -1913,11 +1913,14 @@ const covers = (outer: DOMRect, inner: DOMRect): boolean =>
   outer.top <= inner.top + SLACK &&
   outer.bottom >= inner.bottom - SLACK;
 
+type Stack = { context?: boolean };
+
 type Step = {
   node: Element;
   style: CSSStyleDeclaration;
   look: Look | null;
   scroller: { rect: DOMRect; x: boolean; y: boolean } | null;
+  stack: Stack;
 };
 
 const EDGE = 2;
@@ -1945,28 +1948,16 @@ const scrollsAway = (fill: Fill, steps: readonly Step[], at: number): boolean =>
           (scroller.y && atEdge(fill.rect, scroller.rect, "y"))
     );
 
-type Contexts = (boolean | undefined)[];
+const contextAt = ({ stack, style }: Step): boolean => {
+  stack.context ??= formsContext(style);
 
-const contextAt = (
-  style: CSSStyleDeclaration,
-  index: number,
-  contexts: Contexts
-): boolean => {
-  let context = contexts[index];
-
-  if (context === undefined) {
-    context = formsContext(style);
-    contexts[index] = context;
-  }
-
-  return context;
+  return stack.context;
 };
 
 const raisedAbove = (
   fill: Fill,
   steps: readonly Step[],
-  at: number,
-  contexts: Contexts
+  at: number
 ): number | null => {
   const level = fill.z ?? 0;
 
@@ -1978,7 +1969,7 @@ const raisedAbove = (
     }
 
     const { style } = step;
-    const context = contextAt(style, index, contexts);
+    const context = contextAt(step);
 
     if (style.position !== "static" || context) {
       const z = style.position === "static" ? 0 : (zOf(style.zIndex) ?? 0);
@@ -2006,7 +1997,7 @@ const contextAbove = (steps: readonly Step[], at: number): number => {
   for (let index = at + 1; index < steps.length; index += 1) {
     const step = steps[index];
 
-    if (step && formsContext(step.style)) {
+    if (step && contextAt(step)) {
       return index;
     }
   }
@@ -2017,14 +2008,10 @@ const contextAbove = (steps: readonly Step[], at: number): number => {
 const slotOf = (
   fill: Fill,
   steps: readonly Step[],
-  {
-    at,
-    context,
-    contexts,
-  }: { at: number; context: boolean; contexts: Contexts }
+  { at, context }: { at: number; context: boolean }
 ): number | null => {
   if (!sunk(fill)) {
-    return raisedAbove(fill, steps, at, contexts);
+    return raisedAbove(fill, steps, at);
   }
 
   return context ? at : contextAbove(steps, at);
@@ -2432,7 +2419,6 @@ const placedOf = (
 ): Placed[] | null => {
   const out: Placed[] = [];
   const { text } = seen;
-  const contexts: Contexts = [];
   let rest: Rest | undefined;
 
   for (const [at, step] of indexed(steps)) {
@@ -2446,7 +2432,6 @@ const placedOf = (
       const slot = slotOf(fill, steps, {
         at,
         context: look?.context ?? false,
-        contexts,
       });
 
       if (fill.pinned && slot !== null && solid !== -1 && slot > solid) {
@@ -2609,7 +2594,18 @@ const fillsUnder = (
     : null;
 };
 
-export type { Fill, Free, Look, Maybe, Painted, Tint, Tones, Torn, View };
+export type {
+  Fill,
+  Free,
+  Look,
+  Maybe,
+  Painted,
+  Stack,
+  Tint,
+  Tones,
+  Torn,
+  View,
+};
 export {
   COLOR_TOKEN,
   GRADIENT_LAYER,
