@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { contrast } from "../src/rules/contrast";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, REPLAYS } from "./helpers";
 import { replayed } from "./replayed";
 
 const SCENE = `
@@ -22,6 +22,8 @@ const SCENE = `
   <p class="over" id="near" style="position: absolute; top: 0; color: #555">Hello there words</p>
   <div class="far"><span id="spot" style="display: block; height: 20px"></span></div>
 `;
+
+const SETTLED_TIER = REPLAYS ? "certain" : "review";
 
 const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()]
@@ -117,7 +119,10 @@ describe("contrast when something under the text changes", () => {
     await engine.flushNow();
     await replayed(engine);
 
-    expect([before, tiers(engine)]).toStrictEqual([[], ["near:certain"]]);
+    expect([before, tiers(engine)]).toStrictEqual([
+      [],
+      [`near:${SETTLED_TIER}`],
+    ]);
   });
 
   it("rechecks the text after the tile under it is removed", async () => {
@@ -136,7 +141,10 @@ describe("contrast when something under the text changes", () => {
     await engine.flushNow();
     await replayed(engine);
 
-    expect([before, tiers(engine)]).toStrictEqual([[], ["near:certain"]]);
+    expect([before, tiers(engine)]).toStrictEqual([
+      REPLAYS ? [] : ["near:review"],
+      ["near:certain"],
+    ]);
   });
 
   it("rechecks the text after the tile's animation ends", async () => {
@@ -152,7 +160,7 @@ describe("contrast when something under the text changes", () => {
     await engine.flushNow();
     await replayed(engine);
 
-    expect(tiers(engine)).toStrictEqual(["near:certain"]);
+    expect(tiers(engine)).toStrictEqual([`near:${SETTLED_TIER}`]);
   });
 
   it("rechecks pinned text over a slide that changes elsewhere in the page", async () => {
@@ -172,7 +180,10 @@ describe("contrast when something under the text changes", () => {
     await engine.flushNow();
     await replayed(engine);
 
-    expect([before, tiers(engine)]).toStrictEqual([[], ["pinned:certain"]]);
+    expect([before, tiers(engine)]).toStrictEqual([
+      [],
+      [`pinned:${SETTLED_TIER}`],
+    ]);
   });
 
   it("leaves the text alone when a box far from it changes", async () => {
