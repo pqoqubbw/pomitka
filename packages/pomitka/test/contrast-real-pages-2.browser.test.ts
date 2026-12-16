@@ -233,6 +233,49 @@ const stackOf = (chips: string): string =>
 const CORNER_MASK =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M8 0V1H3C1.9 1 1 1.9 1 3V8H0V0H8Z'/%3E%3C/svg%3E\")";
 
+const codePanel = (
+  under: string,
+  ring: string,
+  num: string,
+  line: string
+): string =>
+  `<div class="sm-hero">
+    <svg class="sm-grid" viewBox="0 0 560 320" fill="none"><path d="M0 40H560M0 140H560M0 240H560M100 0V320M300 0V320" stroke="rgb(242, 242, 240)" stroke-width="0.5"></path></svg>
+    <span class="sm-dot"></span>
+    ${under}
+    <div class="sm-panel">
+      <div class="sm-glass">
+        <div class="sm-col">
+          <div class="sm-head"></div>
+          <div class="sm-port">
+            <div class="sm-scroll">
+              <div class="sm-nums">${["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((n) => `<div ${num}>${n}</div>`).join("")}</div>
+              <div class="sm-code">${["import os", "import sys", "", "def main():", '    key = os.environ["API_KEY"]', "    run(key, language='en', operating_point='enhanced', max_delay=2.0)", "", "if __name__ == '__main__':", "    main()"].map((text) => `<div ${text === "" ? "" : line}>${text || "&nbsp;"}</div>`).join("")}</div>
+            </div>
+          </div>
+        </div>
+        <div class="sm-ring" style="${ring}"></div>
+      </div>
+    </div>
+  </div>`;
+
+const SM_STYLE = `<style>
+  .sm-hero { position: relative; width: 560px; padding: 40px 0; background: rgb(255, 255, 255); }
+  .sm-grid { position: absolute; left: 0; top: 0; width: 560px; height: 320px; }
+  .sm-dot { position: absolute; left: 300px; top: 150px; width: 2px; height: 2px; border-radius: 50%; background: rgb(41, 163, 131); opacity: 0.75; box-shadow: rgba(41, 163, 131, 0.65) 0 0 5px 1.5px; animation: sm-drift 4s linear infinite; }
+  .sm-slab { position: absolute; left: 60px; top: 120px; width: 200px; height: 60px; background: rgb(20, 20, 20); }
+  @keyframes sm-drift { to { transform: translateY(100px); } }
+  .sm-panel { position: relative; z-index: 3; margin: 0 40px; transform: translate(0px, 0px); }
+  .sm-glass { position: relative; border-radius: 6px; background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(4px); box-shadow: rgba(0, 0, 0, 0.1) 0 1px 3px; }
+  .sm-col { display: flex; flex-direction: column; border-radius: inherit; }
+  .sm-head { height: 40px; }
+  .sm-port { position: relative; height: 160px; overflow: hidden; border-radius: 0 0 6px 6px; }
+  .sm-scroll { display: flex; height: 100%; overflow: auto; padding-top: 8px; box-sizing: border-box; font: 14.4px/24px monospace; }
+  .sm-nums { flex-shrink: 0; width: 32px; padding: 0 12px 0 24px; text-align: right; color: rgba(0, 8, 48, 0.27); }
+  .sm-code { white-space: pre; color: rgb(33, 32, 28); }
+  .sm-ring { position: absolute; inset: -1px; border: 1px solid rgba(25, 21, 1, 0.29); border-radius: 7px; pointer-events: none; }
+</style>`;
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -1706,6 +1749,14 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>
       <div style="height: 1200px"></div>`,
     name: "ginkgo.bio fixed glass nav at the top edge of a page with a gradient background",
+  },
+  {
+    html: `${SM_STYLE}${codePanel("", "display: none", FAILS, UNPLAYED)}`,
+    name: "speechmatics.com code lines in a clear scroller on a glass card over a faint grid are judged over everything under the scroller",
+  },
+  {
+    html: `${SM_STYLE}${codePanel('<div class="sm-slab"></div>', "display: none", FAILS, 'data-expect="contrast:review" style="color: rgb(110, 110, 110)"')}`,
+    name: "speechmatics.com code panel over a dark slab stays undecided for gray lines",
   },
   {
     html: `

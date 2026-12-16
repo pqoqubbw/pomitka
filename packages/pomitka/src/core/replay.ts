@@ -15,6 +15,7 @@ import {
   outOfFlow,
   pseudoBox,
   quiet,
+  shadowTones,
   staysAside,
   sweptPseudo,
   unseen,
@@ -83,6 +84,7 @@ type Node = {
 
 type Facts = {
   unknown: number;
+  ground: readonly [readonly number[], readonly number[]] | null;
   foreign: number;
   spin: number;
   soft: boolean;
@@ -4045,6 +4047,11 @@ const emit = (
   return `${open}${tagged([...place, ...group], frostOf(style, facts) + paint)}${close}`;
 };
 
+const sheetOf = (color: string): string =>
+  `<div style="${escaped(
+    `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:${color}`
+  )}"></div>`;
+
 const floorOf = (scope: Element): string | null => {
   const style = getComputedStyle(scope);
 
@@ -4053,9 +4060,7 @@ const floorOf = (scope: Element): string | null => {
     style.backgroundClip !== "content-box" &&
     !style.boxShadow.includes("inset") &&
     !tinted(style.backgroundColor)
-    ? `<div style="${escaped(
-        `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:${style.backgroundColor}`
-      )}"></div>`
+    ? sheetOf(style.backgroundColor)
     : null;
 };
 
@@ -4153,12 +4158,472 @@ const holdsAll = (style: CSSStyleDeclaration, free: boolean): boolean =>
   style.overflowY !== "visible" &&
   ["", "0px"].includes(style.getPropertyValue("overflow-clip-margin"));
 
-const groundOf = (scene: Scene): string | null => {
-  const { ctx, scope } = scene;
-  const box = scope.getBoundingClientRect();
-  let free = freeOf(getComputedStyle(scope)) !== "";
+type Round = { box: Box; radii: readonly Point[] };
 
-  for (let at = scene.chain.indexOf(scope) - 1; at >= 0; at -= 1) {
+const RADII = /^(?<x>[\d.]+)(?<xu>px|%)(?: (?<y>[\d.]+)(?<yu>px|%))?$/u;
+
+const EDGE = 1 / 64;
+
+const ORIGIN: Point = { x: 0, y: 0 };
+
+const radiusOf = (value: string, box: Box): Point | null => {
+  const found = RADII.exec(value)?.groups;
+
+  if (found === undefined) {
+    return null;
+  }
+
+  const x = Number(found.x);
+  const y = Number(found.y ?? found.x);
+
+  return {
+    x: found.xu === "%" ? (x * box.width) / 100 : x,
+    y: (found.yu ?? found.xu) === "%" ? (y * box.height) / 100 : y,
+  };
+};
+
+const fitOf = (size: number, sum: number): number => (sum > 0 ? size / sum : 1);
+
+const roundOf = (el: Element, style: CSSStyleDeclaration): Round | null => {
+  const outer = el.getBoundingClientRect();
+  const radii: Point[] = [];
+
+  for (const corner of CORNERS) {
+    const radius = radiusOf(
+      style.getPropertyValue(`border-${corner}-radius`),
+      outer
+    );
+
+    if (radius === null) {
+      return null;
+    }
+
+    radii.push(radius);
+  }
+
+  const [nw = ORIGIN, ne = ORIGIN, se = ORIGIN, sw = ORIGIN] = radii;
+  const scale = Math.min(
+    1,
+    fitOf(outer.width, nw.x + ne.x),
+    fitOf(outer.width, sw.x + se.x),
+    fitOf(outer.height, nw.y + sw.y),
+    fitOf(outer.height, ne.y + se.y)
+  );
+  const [top, right, bottom, left] = SIDES.map((side) => widthOf(style, side));
+  const insets = [
+    { x: left, y: top },
+    { x: right, y: top },
+    { x: right, y: bottom },
+    { x: left, y: bottom },
+  ];
+
+  return {
+    box: paddingOf(el, style),
+    radii: radii.map((radius, at) => ({
+      x: Math.max(0, radius.x * scale - (insets[at]?.x ?? 0)),
+      y: Math.max(0, radius.y * scale - (insets[at]?.y ?? 0)),
+    })),
+  };
+};
+
+const squareOf = (box: Box, at: number, size: Point): Box => ({
+  height: size.y,
+  left: at === 1 || at === 2 ? box.left + box.width - size.x : box.left,
+  top: at >= 2 ? box.top + box.height - size.y : box.top,
+  width: size.x,
+});
+
+const roundIn = (inner: Round, outer: Round): boolean =>
+  within(grown(inner.box, -EDGE), outer.box) &&
+  outer.radii.every((radius, at) => {
+    if (radius.x <= 0 || radius.y <= 0) {
+      return true;
+    }
+
+    const own = inner.radii[at] ?? ORIGIN;
+    const a = squareOf(inner.box, at, ORIGIN);
+    const b = squareOf(outer.box, at, ORIGIN);
+
+    return (
+      !meets(grown(inner.box, -EDGE), squareOf(outer.box, at, radius)) ||
+      (Math.abs(a.left - b.left) <= EDGE &&
+        Math.abs(a.top - b.top) <= EDGE &&
+        own.x >= radius.x - EDGE &&
+        own.y >= radius.y - EDGE)
+    );
+  });
+
+const upright = (chain: readonly Element[]): boolean =>
+  chain.every((el) => {
+    const style = getComputedStyle(el);
+
+    return slid(style) && ["", "1"].includes(style.zoom);
+  });
+
+const portsOf = (scene: Scene): Round[] => {
+  const { chain, scope } = scene;
+  const from = chain.indexOf(scope);
+  const ports: Round[] = [];
+
+  if (
+    !upright(chain) ||
+    chain.slice(from + 1).some((el) => freeOf(getComputedStyle(el)) !== "")
+  ) {
+    return ports;
+  }
+
+  let free = false;
+
+  for (let at = from; at >= 0; at -= 1) {
+    const el = chain[at];
+
+    if (el === undefined || portal(el)) {
+      break;
+    }
+
+    const style = getComputedStyle(el);
+    const port = holdsAll(style, free) ? roundOf(el, style) : null;
+
+    if (port !== null) {
+      ports.push(port);
+    }
+
+    free ||= freeOf(style) !== "";
+  }
+
+  return ports;
+};
+
+const FROSTS = /^(?:blur\([\d.]+px\) ?)+$/u;
+
+const frostIn = (style: CSSStyleDeclaration): number | null => {
+  const backdrop = backdropOf(style);
+
+  if (backdrop === "none") {
+    return 0;
+  }
+
+  return FROSTS.test(backdrop)
+    ? Math.max(
+        ...[...backdrop.matchAll(BLUR)].map((blur) =>
+          Number(blur.groups?.radius ?? 0)
+        )
+      )
+    : null;
+};
+
+const flatFill = (style: CSSStyleDeclaration): boolean =>
+  style.backgroundImage === "none" &&
+  ["border-box", "padding-box"].includes(style.backgroundClip) &&
+  !style.boxShadow.includes("inset") &&
+  style.outlineStyle === "none" &&
+  !tinted(style.backgroundColor) &&
+  !shaped(style);
+
+type Bound = readonly [readonly number[], readonly number[]];
+
+type Ground = { body: string; bound: Bound | null };
+
+const plainPaint = (paint: string): boolean =>
+  paint === "none" || (parseColor(paint) !== null && !tinted(paint));
+
+const MOVES: ReadonlySet<string> = new Set([
+  "composite",
+  "computedOffset",
+  "easing",
+  "offset",
+  "opacity",
+  "rotate",
+  "scale",
+  "transform",
+  "translate",
+]);
+
+const movesOnly = (el: Element, subtree: boolean): boolean =>
+  el
+    .getAnimations({ subtree })
+    .every(
+      ({ effect }) =>
+        effect instanceof KeyframeEffect &&
+        effect
+          .getKeyframes()
+          .every((keys) => Object.keys(keys).every((key) => MOVES.has(key)))
+    );
+
+const vectorTones = (svg: Element): string[] | null => {
+  const tones: string[] = [];
+
+  if (!movesOnly(svg, true)) {
+    return null;
+  }
+
+  for (const node of [svg, ...svg.querySelectorAll("*")]) {
+    const style = getComputedStyle(node);
+
+    if (
+      (node !== svg && !SHAPES.has(node.localName)) ||
+      style.filter !== "none" ||
+      masked(style) ||
+      style.mixBlendMode !== "normal" ||
+      TIPS.some((tip) => !["", "none"].includes(style.getPropertyValue(tip))) ||
+      !plainPaint(style.fill) ||
+      !plainPaint(style.stroke)
+    ) {
+      return null;
+    }
+
+    tones.push(
+      ...[style.fill, style.stroke].filter((paint) => paint !== "none")
+    );
+  }
+
+  return tones;
+};
+
+const ownWords = (node: Element): boolean =>
+  [...node.childNodes].some(
+    (kid) => isTextNode(kid) && NON_SPACE.test(kid.nodeValue ?? "")
+  );
+
+const boxTones = (
+  node: Element,
+  style: CSSStyleDeclaration
+): (string | Rgba)[] | null => {
+  const shadows =
+    style.boxShadow === "none" ? [] : shadowTones(style.boxShadow);
+
+  if (
+    shadows === null ||
+    style.boxShadow.includes("inset") ||
+    style.backgroundImage !== "none" ||
+    style.outlineStyle !== "none" ||
+    style.filter !== "none" ||
+    masked(style) ||
+    backdropOf(style) !== "none" ||
+    framed(node) ||
+    SELF_DRAWN.has(tagOf(node)) ||
+    ownWords(node) ||
+    !movesOnly(node, false)
+  ) {
+    return null;
+  }
+
+  return [
+    ...[
+      style.backgroundColor,
+      ...SIDES.filter((side) => widthOf(style, side) > 0).map((side) =>
+        style.getPropertyValue(`border-${side}-color`)
+      ),
+    ].filter((tone) => alphaOf(tone) > 0),
+    ...shadows,
+  ];
+};
+
+const tonesIn = (node: Element, ctx: RuleContext): (string | Rgba)[] | null => {
+  const style = getComputedStyle(node);
+
+  if (style.mixBlendMode !== "normal" || boxedPseudo(node, ctx, true)) {
+    return null;
+  }
+
+  if (node.namespaceURI === SVG) {
+    return tagOf(node) === "svg" && !paintsBox(style)
+      ? vectorTones(node)
+      : null;
+  }
+
+  return boxTones(node, style);
+};
+
+const rgbaIn = (tone: string): Rgba | undefined =>
+  tinted(tone) ? undefined : parseColor(tone)?.rgba;
+
+const boundOf = (tones: readonly (string | Rgba)[]): Bound | null => {
+  const low = [BYTE, BYTE, BYTE];
+  const high = [0, 0, 0];
+
+  for (const tone of tones) {
+    const rgba = typeof tone === "string" ? rgbaIn(tone) : tone;
+
+    if (rgba === undefined) {
+      return null;
+    }
+
+    for (const [channel, level] of [rgba.r, rgba.g, rgba.b].entries()) {
+      low[channel] = Math.min(low[channel] ?? BYTE, Math.floor(level * BYTE));
+      high[channel] = Math.max(high[channel] ?? 0, Math.ceil(level * BYTE));
+    }
+  }
+
+  return [low, high];
+};
+
+type Dig = {
+  box: Box;
+  free: boolean;
+  glass: Element | null;
+  ports: readonly Round[];
+  reach: Box | null;
+  sheets: { color: string; outer: boolean }[];
+  tones: (string | Rgba)[];
+};
+
+const harmlessIn =
+  (dig: Dig, { ctx, scope }: Scene, el: Element, inner: boolean) =>
+  (node: Element): boolean => {
+    if (
+      scope.contains(node) ||
+      paintsAbove(node, scope) ||
+      (!el.contains(node) && paintsBefore(node, el))
+    ) {
+      return true;
+    }
+
+    if (dig.glass !== null && dig.glass.contains(node) !== inner) {
+      return true;
+    }
+
+    if (dig.glass !== null && inner) {
+      return false;
+    }
+
+    const own = tonesIn(node, ctx);
+
+    dig.tones.push(...(own ?? []));
+
+    return own !== null;
+  };
+
+const underIn = (
+  dig: Dig,
+  scene: Scene,
+  el: Element,
+  inner: boolean
+): boolean => {
+  const rect = inner ? dig.box : (dig.reach ?? dig.box);
+
+  return underOthers(
+    scene.scope,
+    new DOMRect(rect.left, rect.top, rect.width, rect.height),
+    scene.ctx,
+    harmlessIn(dig, scene, el, inner),
+    true,
+    true
+  );
+};
+
+const tonesUnder = (dig: Dig, scene: Scene, el: Element): boolean =>
+  underIn(dig, scene, el, true) ||
+  (dig.glass !== null && underIn(dig, scene, el, false));
+
+const settleOn = (
+  dig: Dig,
+  scene: Scene,
+  el: Element,
+  floor: string
+): Ground | null => {
+  const style = getComputedStyle(el);
+  const { glass, reach, sheets, tones } = dig;
+
+  if (
+    !(
+      (reach === null && holdsAll(style, dig.free)) ||
+      (within(reach ?? dig.box, paddingOf(el, style)) &&
+        radiiOf(style).length === 0)
+    ) ||
+    tonesUnder(dig, scene, el)
+  ) {
+    return null;
+  }
+
+  if (tones.length === 0) {
+    return {
+      body: floor + sheets.map((sheet) => sheetOf(sheet.color)).join(""),
+      bound: null,
+    };
+  }
+
+  const glazed = glass !== null;
+  const bound = boundOf([
+    style.backgroundColor,
+    ...tones,
+    ...sheets
+      .filter((sheet) => sheet.outer || !glazed)
+      .map((sheet) => sheet.color),
+  ]);
+
+  return bound === null
+    ? null
+    : {
+        body:
+          UNKNOWN +
+          sheets
+            .filter((sheet) => !sheet.outer && glazed)
+            .map((sheet) => sheetOf(sheet.color))
+            .join(""),
+        bound,
+      };
+};
+
+const frostReach = (box: Box, frost: number, el: Element): Box => {
+  const near = grown(box, Math.ceil(frost * 3) + RIM);
+  const rim = grown(el.getBoundingClientRect(), RIM);
+  const left = Math.max(near.left, rim.left);
+  const top = Math.max(near.top, rim.top);
+
+  return {
+    height: Math.min(near.top + near.height, rim.top + rim.height) - top,
+    left,
+    top,
+    width: Math.min(near.left + near.width, rim.left + rim.width) - left,
+  };
+};
+
+const layOn = (dig: Dig, scene: Scene, el: Element, frost: number): boolean => {
+  const style = getComputedStyle(el);
+  const shape = roundOf(el, style);
+  const { reach } = dig;
+
+  if (
+    (frost > 0 && dig.glass !== null) ||
+    shape === null ||
+    !flatFill(style) ||
+    !upright(scene.chain) ||
+    !(reach === null
+      ? dig.ports.some((port) => roundIn(port, shape))
+      : roundIn({ box: reach, radii: [] }, shape))
+  ) {
+    return false;
+  }
+
+  if (alphaOf(style.backgroundColor) > 0) {
+    dig.sheets.unshift({
+      color: style.backgroundColor,
+      outer: dig.glass !== null,
+    });
+  }
+
+  if (frost > 0) {
+    dig.reach = frostReach(dig.box, frost, el);
+    dig.glass = el;
+  }
+
+  return true;
+};
+
+const groundOf = (scene: Scene): Ground | null => {
+  const { ctx, scope } = scene;
+  const dig: Dig = {
+    box: scope.getBoundingClientRect(),
+    free: false,
+    glass: null,
+    ports: portsOf(scene),
+    reach: null,
+    sheets: [],
+    tones: [],
+  };
+
+  for (let at = scene.chain.indexOf(scope); at >= 0; at -= 1) {
     const el = scene.chain[at];
 
     if (el === undefined || portal(el)) {
@@ -4166,42 +4631,39 @@ const groundOf = (scene: Scene): string | null => {
     }
 
     const style = getComputedStyle(el);
+    const frost = frostIn(style);
+    const glassy = frost !== null && frost > 0;
 
     if (
-      (grouped(style) && !inertFade(scene.chain, at, linesOf(scene.el))) ||
-      boxedPseudo(el, ctx, true)
+      frost === null ||
+      (grouped(style) &&
+        !glassy &&
+        !inertFade(scene.chain, at, linesOf(scene.el))) ||
+      boxedPseudo(el, ctx, el !== scope)
     ) {
       return null;
     }
 
-    const floor = floorOf(el);
+    const floor = el === scope ? null : floorOf(el);
 
     if (floor !== null) {
-      return (holdsAll(style, free) ||
-        (within(box, paddingOf(el, style)) && radiiOf(style).length === 0)) &&
-        !underOthers(
-          scope,
-          box,
-          ctx,
-          (node) =>
-            scope.contains(node) ||
-            paintsAbove(node, scope) ||
-            (!el.contains(node) && paintsBefore(node, el)),
-          true,
-          true
-        )
-        ? floor
-        : null;
+      return settleOn(dig, scene, el, floor);
     }
 
-    if (paintsBox(style)) {
+    if ((paintsBox(style) || glassy) && !layOn(dig, scene, el, frost)) {
       return null;
     }
 
-    free ||= freeOf(style) !== "";
+    dig.free ||= freeOf(style) !== "";
   }
 
   return null;
+};
+
+const groundIn = (scene: Scene): Ground | null => {
+  const floor = floorOf(scene.scope);
+
+  return floor === null ? groundOf(scene) : { body: floor, bound: null };
 };
 
 const SCROLLABLE: ReadonlySet<string> = new Set(["auto", "scroll", "hidden"]);
@@ -4243,6 +4705,7 @@ const newFacts = (): Facts => ({
   blur: 0,
   flip: false,
   foreign: 0,
+  ground: null,
   harsh: false,
   haze: false,
   loading: false,
@@ -4373,6 +4836,15 @@ const staged = (body: string, facts: Facts, win: Box): Stage | null =>
     ? { body, facts, mapped: facts.wide ? mappedOf(body) : null, win }
     : null;
 
+const groundBody = (scene: Scene, facts: Facts): string => {
+  const ground = scene.open ? groundIn(scene) : null;
+
+  facts.unknown += ground === null || ground.bound !== null ? 1 : 0;
+  facts.ground = ground?.bound ?? null;
+
+  return ground?.body ?? UNKNOWN;
+};
+
 const stageOf = (
   scene: Scene,
   win: Box,
@@ -4403,10 +4875,7 @@ const stageOf = (
 
     body += canvas;
   } else {
-    const floor = scene.open ? (floorOf(scene.scope) ?? groundOf(scene)) : null;
-
-    facts.unknown += floor === null ? 1 : 0;
-    body += floor ?? UNKNOWN;
+    body += groundBody(scene, facts);
   }
 
   const glass =
@@ -5527,9 +5996,14 @@ const shownAs = (
 const cellsFor = (stage: Stage, range: Job["range"], ink: string): Cell[] => {
   const { pictures } = stage.facts;
   const blind = crossed(stage.facts) && pictures.length > 0;
+  const bound =
+    range ??
+    (stage.facts.unknown === 1 && pictures.length === 0
+      ? stage.facts.ground
+      : null);
   const corners = cornersOf(
     stage.facts,
-    range === null || stage.facts.foreign > 0 || blind ? FULL : range
+    bound === null || stage.facts.foreign > 0 || blind ? FULL : bound
   );
 
   const bodies =
