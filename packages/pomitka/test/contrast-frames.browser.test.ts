@@ -227,7 +227,7 @@ describe.skipIf(!REPLAYS)(
         ${boxed("dark", sheet("dark"), WHITE)}
         ${boxed("light", sheet("light"), WHITE, "contrast:certain")}
         ${boxed("dense", sheet("dense", 2), WHITE)}
-        ${boxed("halved", sheet("halved"), WHITE, "contrast:review")}
+        ${boxed("halved", sheet("halved"), WHITE, REPLAYS ? "contrast:certain" : "contrast:review")}
         ${boxed("tinted-clear", sheet("tinted-clear"), WHITE)}
         ${boxed("tinted-dull", sheet("tinted-dull"), "rgb(150, 150, 150)", "contrast:certain")}
       </section>`;

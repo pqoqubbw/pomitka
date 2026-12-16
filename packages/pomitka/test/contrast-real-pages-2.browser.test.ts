@@ -626,7 +626,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <style>html { height: 100%; overflow-x: clip } body { margin: 0; overflow-x: clip; background: rgb(250, 249, 248) }</style>
       <div style="overflow-x: clip; background: rgb(250, 249, 248)">
         <div style="height: 3000px"></div>
-        <a data-expect="contrast:review" href="#features" style="display: inline-flex; align-items: center; height: 52px; padding: 0 24px; border-radius: 80px; background-image: linear-gradient(104deg, rgb(1, 69, 186), rgb(0, 97, 226) 48%, rgb(75, 156, 246)); color: rgb(255, 255, 255); font: 600 16px/24px sans-serif; text-decoration: none">Learn more</a>
+        <a data-expect="contrast:${REPLAYS ? "certain" : "review"}" href="#features" style="display: inline-flex; align-items: center; height: 52px; padding: 0 24px; border-radius: 80px; background-image: linear-gradient(104deg, rgb(1, 69, 186), rgb(0, 97, 226) 48%, rgb(75, 156, 246)); color: rgb(255, 255, 255); font: 600 16px/24px sans-serif; text-decoration: none">Learn more</a>
       </div>`,
     name: "cosine.sh gradient button below the fold of a page whose root clips only sideways is judged on its gradient, not on the page",
   },
@@ -819,10 +819,10 @@ const CASES: readonly { name: string; html: string }[] = [
         <div class="lin-caption">
           <p ${UNPLAYED}>Linear Code</p>
           <p style="margin-left: 240px" ${FAILS}>Workbench</p>
-          <p data-expect="contrast:review">A cloud coding agent that already knows your codebase</p>
+          <p data-expect="contrast:${REPLAYS ? "certain" : "review"}">A cloud coding agent that already knows your codebase</p>
         </div>
       </div>`,
-    name: "linear.app card caption is judged through the svg fade and by the pixels of the screenshot under it, and a line that crosses dark and pale pixels is left for review",
+    name: "linear.app card caption is judged through the svg fade and by the pixels of the screenshot under it, and a line whose words sit on pale pixels fails",
   },
   {
     html: `
@@ -1559,7 +1559,7 @@ describe("contrast on more rows taken from real pages", () => {
       `boxed:review:${COVERED_REASON}`,
       ...(REPLAYS ? [] : [`quote:review:${MEDIA_REASON}`]),
       `role:review:${MEDIA_REASON}`,
-      `split:review:${COVERED_REASON}`,
+      REPLAYS ? "split:certain:" : `split:review:${COVERED_REASON}`,
     ]);
   });
 

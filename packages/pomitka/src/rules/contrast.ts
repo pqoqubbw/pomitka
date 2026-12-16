@@ -133,7 +133,7 @@ import {
   WIDE_REASON,
 } from "../core/reasons";
 import { TOLERANCE, replayOf } from "../core/replay";
-import type { Outcome } from "../core/replay";
+import type { Outcome, Witness } from "../core/replay";
 import { restyledAt, unwatchRestyle, watchRestyle } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
 import { note } from "../core/sheet";
@@ -8711,6 +8711,22 @@ const uncovered = (
   return painted?.tier === "review" ? painted : found;
 };
 
+const weakest = (outcome: Outcome, need: number): Witness | null => {
+  if (outcome.waits || outcome.loose || outcome.veiled) {
+    return null;
+  }
+
+  let found: Witness | null = null;
+
+  for (const letter of outcome.letters) {
+    if (letter.best < need && (found === null || letter.best < found.best)) {
+      found = letter;
+    }
+  }
+
+  return found;
+};
+
 const replayed = (
   el: Element,
   found: Finding | null,
@@ -8761,6 +8777,12 @@ const replayed = (
   }
 
   if (outcome.best >= need) {
+    const letter = weakest(outcome, need);
+
+    if (letter !== null) {
+      return replayFailed(el, sample, { ...outcome, ...letter }, ctx);
+    }
+
     return outcome.waits
       ? keptOr(el, found, ctx)
       : uncovered(el, sample, found, outcome, ctx);

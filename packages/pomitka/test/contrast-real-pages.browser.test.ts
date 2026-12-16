@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 import { withPrototype } from "./prototype";
 
 const ICON =
@@ -612,7 +612,7 @@ const CASES: readonly { name: string; html: string }[] = [
           </svg>
         </div>
         <div style="position: relative; z-index: 1; padding: 100px 0 0 30px">
-          <p data-expect="contrast:review" style="max-width: 520px; margin: 0; color: rgb(117, 117, 117); font: 22px/28px sans-serif">Mono helps businesses link their customers accounts for financial data, bank payments and identity verification across Africa.</p>
+          <p data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="max-width: 520px; margin: 0; color: rgb(117, 117, 117); font: 22px/28px sans-serif">Mono helps businesses link their customers accounts for financial data, bank payments and identity verification across Africa.</p>
         </div>
       </div>`,
     name: "mono.co hero paragraph over a blurred pastel svg that covers part of it",
@@ -2021,7 +2021,7 @@ describe("contrast on rows taken from real pages", () => {
       <div style="position: relative; height: 3000px; background: rgb(255, 255, 255)">
         <p style="position: absolute; top: 2400px; left: 20px; margin: 0; color: rgb(118, 118, 118); font: 16px sans-serif">Wallets</p>
         <div style="position: absolute; top: 2595px; left: 0; width: 60px; height: 40px; background: rgb(20, 20, 20)"></div>
-        <p style="position: absolute; top: 2600px; left: 20px; margin: 0; color: rgb(118, 118, 118); font: 16px sans-serif" data-expect="contrast:review">Smart contracts</p>
+        <p style="position: absolute; top: 2600px; left: 20px; margin: 0; color: rgb(118, 118, 118); font: 16px sans-serif" data-expect="contrast:${REPLAYS ? "certain" : "review"}">Smart contracts</p>
       </div>
     </section>`;
 

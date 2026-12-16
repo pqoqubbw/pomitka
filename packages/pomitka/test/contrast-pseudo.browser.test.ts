@@ -95,7 +95,9 @@ describe("contrast with pseudo-element fills", () => {
       "marker:certain:",
       "over:certain:",
       "ringed:certain:",
-      "round:review:a pseudo-element paints over or under the text",
+      REPLAYS
+        ? "round:certain:"
+        : "round:review:a pseudo-element paints over or under the text",
       "shade:certain:",
       "sunk-loose:certain:",
       "tab-faint:certain:",
@@ -189,7 +191,9 @@ describe("contrast with pseudo-element fills", () => {
     expect(snapshot(engine)).toStrictEqual([
       "card-dim:certain:",
       "dots-faint:certain:",
-      "ramp:review:the background is an image or gradient",
+      REPLAYS
+        ? "ramp:certain:"
+        : "ramp:review:the background is an image or gradient",
       "tab-faint:certain:",
     ]);
   });

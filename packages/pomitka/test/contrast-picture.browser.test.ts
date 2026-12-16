@@ -26,6 +26,35 @@ const stripe = (): string => {
   return canvas.toDataURL("image/png");
 };
 
+const split = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 400;
+  canvas.height = 100;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = "rgb(34, 34, 34)";
+    paint.fillRect(0, 0, 400, 100);
+    paint.fillStyle = "rgb(255, 255, 255)";
+    paint.fillRect(0, 0, 200, 100);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const over = (inside: string): string =>
+  `<div style="position: relative; width: 400px; height: 100px; margin-bottom: 8px"><img alt="" src="${split()}" style="position: absolute; inset: 0; width: 100%; height: 100%">${inside}</div>`;
+
+const placed = (
+  id: string,
+  left: number,
+  words: string,
+  want: string
+): string =>
+  `<p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: ${left}px; top: 38px; margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: rgb(255, 255, 255)">${words}</p>`;
+
 const line = (id: string, top: number, color: string, want: string): string =>
   `<p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: 12px; top: ${top}px; margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: ${color}">Text over a stretched picture</p>`;
 
@@ -48,6 +77,24 @@ describe("contrast over a picture the browser stretches", () => {
     </section>`;
 
     await document.querySelector("img")?.decode();
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("fails a line when one of its letters fails at its best, as the ACT rule judges each character, and keeps a line review when only punctuation sits on the light part", async () => {
+    document.body.innerHTML = `<section>
+      ${over(placed("split", 120, "Snow fell on the dark hills tonight", "contrast:certain"))}
+      ${over(placed("dots", 184, "... dark hills tonight", "contrast:review"))}
+      ${over(placed("dark", 220, "Dark hills tonight", ""))}
+    </section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
 
     engine = await audit("aa", [contrast]);
 

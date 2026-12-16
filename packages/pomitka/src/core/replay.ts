@@ -30,6 +30,7 @@ import {
 import type { Snap, Tiles } from "./frames";
 import { inkRects, inksMeet } from "./ink";
 import { holdRechecks } from "./later";
+import { lazy as once } from "./lazy";
 import { maskClears } from "./mask";
 import { driftOf, roams } from "./motion";
 import { NATIVE_PROMISE } from "./native";
@@ -105,6 +106,8 @@ type Request = {
   native: (el: Element, style: CSSStyleDeclaration) => boolean;
 };
 
+type Witness = { best: number; seen: number; back: Rgba; ink: Rgba };
+
 type Outcome = {
   worst: number;
   best: number;
@@ -114,6 +117,7 @@ type Outcome = {
   waits: boolean;
   loose: boolean;
   veiled: boolean;
+  letters: readonly Witness[];
 };
 
 type Stage = { body: string; mapped: string | null; facts: Facts; win: Box };
@@ -124,6 +128,7 @@ type Plan = {
   key: string;
   win: Box;
   lines: readonly Box[];
+  letters: readonly Box[];
   ink: Rgba;
   twin: boolean;
   waits: boolean;
@@ -134,6 +139,12 @@ type Plan = {
   rim: Rim | null;
   below: Stage | null;
   top: Stage;
+};
+
+type Placed = {
+  letters: readonly DOMRect[];
+  rects: readonly DOMRect[];
+  win: Box;
 };
 
 type Frame = { at: Point; el: Element; turn: number; zoom: number };
@@ -911,6 +922,55 @@ const linesOf = (el: Element): DOMRect[] => {
   }
 
   return rects;
+};
+
+const LETTER = once(() => /[\p{L}\p{N}]/u);
+
+const MAX_LETTERS = 400;
+
+const LETTER_PAD = 0.25;
+
+const lettersOf = (el: Element): DOMRect[] | null => {
+  const range = DOC.createRange(document);
+  const rects: DOMRect[] = [];
+
+  for (let node = el.firstChild; node; node = node.nextSibling) {
+    const text = isTextNode(node) ? (node.nodeValue ?? "") : "";
+    let at = 0;
+
+    for (const char of text) {
+      if (LETTER().test(char)) {
+        range.setStart(node, at);
+        range.setEnd(node, at + char.length);
+
+        for (const rect of range.getClientRects()) {
+          if (rect.width > 0 && rect.height > 0) {
+            rects.push(rect);
+          }
+        }
+
+        if (rects.length > MAX_LETTERS) {
+          return null;
+        }
+      }
+
+      at += char.length;
+    }
+  }
+
+  return rects;
+};
+
+const paddedIn = (rect: DOMRect, pad: number, win: Box): Box => {
+  const left = Math.max(rect.left - pad - win.left, 0);
+  const top = Math.max(rect.top - pad - win.top, 0);
+
+  return {
+    height: Math.min(rect.bottom + pad - win.top, win.height) - top,
+    left,
+    top,
+    width: Math.min(rect.right + pad - win.left, win.width) - left,
+  };
 };
 
 const windowOf = (rects: readonly DOMRect[]): Box => {
@@ -4645,11 +4705,98 @@ const either = (
   fact: "blank" | "loading" | "sampling" | "wide"
 ): boolean => top.facts[fact] || below?.facts[fact] === true;
 
+const veils = (style: CSSStyleDeclaration): boolean =>
+  style.clipPath !== "none" ||
+  style.filter !== "none" ||
+  [style.maskImage, style.getPropertyValue("-webkit-mask-image")].some(
+    (value) => !(value === "none" || value === "")
+  );
+
+const letterClip = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  { frame, slip }: { frame: Frame | null; slip: Point }
+): Box | null => {
+  if (style.overflowX === "visible" && style.overflowY === "visible") {
+    return null;
+  }
+
+  const box = flatRect(el.getBoundingClientRect(), frame, slip);
+
+  return {
+    height: el.clientHeight,
+    left: box.left + widthOf(style, "left"),
+    top: box.top + widthOf(style, "top"),
+    width: el.clientWidth,
+  };
+};
+
+const inClip = (rect: DOMRect, clip: Box): DOMRect | null => {
+  const left = Math.max(rect.left, clip.left);
+  const top = Math.max(rect.top, clip.top);
+  const right = Math.min(rect.right, clip.left + clip.width);
+  const bottom = Math.min(rect.bottom, clip.top + clip.height);
+
+  return right > left && bottom > top
+    ? new DOMRect(left, top, right - left, bottom - top)
+    : null;
+};
+
+const lettersIn = (
+  scene: Scene,
+  letters: readonly DOMRect[],
+  win: Box
+): Box[] => {
+  if (scene.open || scene.pin !== null || scene.frame !== null) {
+    return [];
+  }
+
+  const root = DOC.documentElement(document);
+  const bounds: Box[] = [];
+
+  for (const el of scene.chain) {
+    const style = getComputedStyle(el);
+
+    if (veils(style)) {
+      return [];
+    }
+
+    const clip =
+      el === root || el === DOC.body(document)
+        ? null
+        : letterClip(el, style, { frame: scene.frame, slip: scene.slip });
+
+    if (clip !== null) {
+      bounds.push(clip);
+    }
+  }
+
+  const pad = Math.max(
+    1,
+    (leadingNumber(getComputedStyle(scene.el).fontSize) || 0) * LETTER_PAD
+  );
+  const out: Box[] = [];
+
+  for (const letter of letters) {
+    let rect: DOMRect | null = letter;
+
+    for (const clip of bounds) {
+      rect = rect === null ? null : inClip(rect, clip);
+    }
+
+    if (rect !== null) {
+      out.push(paddedIn(rect, pad, win));
+    }
+  }
+
+  return out;
+};
+
 const drafted = (
   request: Request,
   ctx: RuleContext,
   draft: Draft,
-  { rects, win }: { rects: readonly DOMRect[]; win: Box }
+  { letters, rects, win }: Placed
 ): Plan | "soon" | null => {
   const { el, ink } = request;
   const { frame } = draft;
@@ -4683,6 +4830,7 @@ const drafted = (
 
   const { below, top } = stages;
   const twin = twinned(scene, ink);
+  const shown = twin ? [] : lettersIn(scene, letters, win);
   const waits = either(stages, "loading");
   const blank = either(stages, "blank");
   const sampling = either(stages, "sampling");
@@ -4701,13 +4849,14 @@ const drafted = (
     blank,
     ink,
     key: hashOf(
-      `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${[
+      `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${[
         ...(below?.facts.pictures ?? []),
         ...top.facts.pictures,
       ]
         .map((picture) => picture.token)
         .join(";")}`
     ),
+    letters: shown,
     lines,
     rested: scene.pin === null || atRest(),
     rim: scene.rim,
@@ -4737,15 +4886,29 @@ const planned = (request: Request, ctx: RuleContext): Plan | "soon" | null => {
     return null;
   }
 
+  const letters = (lettersOf(el) ?? []).map((rect) =>
+    flatRect(rect, frame, slip)
+  );
+
   const pin = pinOf(chain, frame);
   const rested =
     pin === null
       ? null
-      : drafted(request, ctx, { chain, frame, pin, slip }, { rects, win });
+      : drafted(
+          request,
+          ctx,
+          { chain, frame, pin, slip },
+          { letters, rects, win }
+        );
 
   return (
     rested ??
-    drafted(request, ctx, { chain, frame, pin: null, slip }, { rects, win })
+    drafted(
+      request,
+      ctx,
+      { chain, frame, pin: null, slip },
+      { letters, rects, win }
+    )
   );
 };
 
@@ -5158,79 +5321,140 @@ type Read = { back: Bounds; fore: Bounds | null };
 const traceless = (best: number, seen: number, twin: boolean): boolean =>
   best === 0 || (twin && seen === 1);
 
-const judge = (plan: Plan, { back, fore }: Read): Outcome | null => {
-  const { ink, win } = plan;
-  const slack = slackOf(plan.top.facts);
-  const flat = [
-    Math.round(ink.r * BYTE),
-    Math.round(ink.g * BYTE),
-    Math.round(ink.b * BYTE),
-  ] as const;
-  const solid = lumaOf(...flat);
-  let worst = Number.POSITIVE_INFINITY;
-  let best = 0;
-  let seen = 0;
-  let spot = 0;
-  let lighter = true;
+type Tally = {
+  worst: number;
+  best: number;
+  seen: number;
+  spot: number;
+  lighter: boolean;
+};
 
-  for (const line of plan.lines) {
-    const span = spanOf(line, win);
+type Pass = {
+  read: Read;
+  win: Box;
+  slack: number;
+  solid: number;
+};
 
-    for (let y = span.y0; y < span.y1; y += 1) {
-      for (let x = span.x0; x < span.x1; x += 1) {
-        const b = around(back, win, span, slack, x, y);
-        const f = fore === null ? null : around(fore, win, span, slack, x, y);
-        const backLow = lumaOf(b[0], b[1], b[2]);
-        const backHigh = lumaOf(b[3], b[4], b[5]);
-        const inkLow = f === null ? solid : lumaOf(f[0], f[1], f[2]);
-        const inkHigh = f === null ? solid : lumaOf(f[3], f[4], f[5]);
-        const lit = ratioOf(inkHigh, backLow);
-        const dim = ratioOf(backHigh, inkLow);
-        let near = 1;
+const tallyOf = ({ read, slack, solid, win }: Pass, span: Span): Tally => {
+  const { back, fore } = read;
+  const tally: Tally = {
+    best: 0,
+    lighter: true,
+    seen: 0,
+    spot: 0,
+    worst: Number.POSITIVE_INFINITY,
+  };
 
-        if (inkLow > backHigh) {
-          near = ratioOf(inkLow, backHigh);
-        } else if (backLow > inkHigh) {
-          near = ratioOf(backLow, inkHigh);
-        }
+  for (let y = span.y0; y < span.y1; y += 1) {
+    for (let x = span.x0; x < span.x1; x += 1) {
+      const b = around(back, win, span, slack, x, y);
+      const f = fore === null ? null : around(fore, win, span, slack, x, y);
+      const backLow = lumaOf(b[0], b[1], b[2]);
+      const backHigh = lumaOf(b[3], b[4], b[5]);
+      const inkLow = f === null ? solid : lumaOf(f[0], f[1], f[2]);
+      const inkHigh = f === null ? solid : lumaOf(f[3], f[4], f[5]);
+      let near = 1;
 
-        const at = (y * win.width + x) * 3;
-        const over = ratioOf(
-          fore === null ? solid : lumaAt(fore.high, at),
-          lumaAt(back.low, at)
-        );
-        const under = ratioOf(
-          lumaAt(back.high, at),
-          fore === null ? solid : lumaAt(fore.low, at)
-        );
+      if (inkLow > backHigh) {
+        near = ratioOf(inkLow, backHigh);
+      } else if (backLow > inkHigh) {
+        near = ratioOf(backLow, inkHigh);
+      }
 
-        worst = Math.min(worst, near);
-        best = Math.max(best, lit, dim);
+      const at = (y * win.width + x) * 3;
+      const over = ratioOf(
+        fore === null ? solid : lumaAt(fore.high, at),
+        lumaAt(back.low, at)
+      );
+      const under = ratioOf(
+        lumaAt(back.high, at),
+        fore === null ? solid : lumaAt(fore.low, at)
+      );
 
-        if (Math.max(over, under) > seen) {
-          seen = Math.max(over, under);
-          spot = at;
-          lighter = over >= under;
-        }
+      tally.worst = Math.min(tally.worst, near);
+
+      tally.best = Math.max(
+        tally.best,
+        ratioOf(inkHigh, backLow),
+        ratioOf(backHigh, inkLow)
+      );
+
+      if (Math.max(over, under) > tally.seen) {
+        tally.seen = Math.max(over, under);
+        tally.spot = at;
+        tally.lighter = over >= under;
       }
     }
   }
 
-  if (traceless(best, seen, fore !== null)) {
+  return tally;
+};
+
+const witnessOf = ({ read }: Pass, ink: Rgba, tally: Tally): Witness => {
+  const { back, fore } = read;
+  const strokes = tally.lighter ? fore?.high : fore?.low;
+
+  return {
+    back: colorAt(tally.lighter ? back.low : back.high, tally.spot),
+    best: tally.best,
+    ink:
+      strokes === undefined ? { ...ink, a: 1 } : colorAt(strokes, tally.spot),
+    seen: tally.seen,
+  };
+};
+
+const judge = (plan: Plan, read: Read): Outcome | null => {
+  const { ink, win } = plan;
+  const pass: Pass = {
+    read,
+    slack: slackOf(plan.top.facts),
+    solid: lumaOf(
+      Math.round(ink.r * BYTE),
+      Math.round(ink.g * BYTE),
+      Math.round(ink.b * BYTE)
+    ),
+    win,
+  };
+  const whole: Tally = {
+    best: 0,
+    lighter: true,
+    seen: 0,
+    spot: 0,
+    worst: Number.POSITIVE_INFINITY,
+  };
+
+  for (const line of plan.lines) {
+    const tally = tallyOf(pass, spanOf(line, win));
+
+    whole.worst = Math.min(whole.worst, tally.worst);
+    whole.best = Math.max(whole.best, tally.best);
+
+    if (tally.seen > whole.seen) {
+      whole.seen = tally.seen;
+      whole.spot = tally.spot;
+      whole.lighter = tally.lighter;
+    }
+  }
+
+  if (traceless(whole.best, whole.seen, read.fore !== null)) {
     return null;
   }
 
-  const strokes = lighter ? fore?.high : fore?.low;
+  const shown = witnessOf(pass, ink, whole);
 
   return {
-    back: colorAt(lighter ? back.low : back.high, spot),
-    best: plan.blank ? Number.POSITIVE_INFINITY : best,
-    ink: strokes === undefined ? { ...ink, a: 1 } : colorAt(strokes, spot),
-    seen,
+    ...shown,
+    best: plan.blank ? Number.POSITIVE_INFINITY : whole.best,
+    letters: plan.blank
+      ? []
+      : plan.letters.map((letter) =>
+          witnessOf(pass, ink, tallyOf(pass, spanOf(letter, win)))
+        ),
     loose: false,
     veiled: plan.veiled,
     waits: plan.waits,
-    worst,
+    worst: whole.worst,
   };
 };
 
@@ -5323,6 +5547,13 @@ const verdictOf = (plan: Plan, shot: Shot, cells: Pair): Outcome | null => {
     : {
         ...seen,
         best: Math.max(seen.best, other.best),
+        letters: seen.letters.map((letter, at) => ({
+          ...letter,
+          best: Math.max(
+            letter.best,
+            other.letters[at]?.best ?? Number.POSITIVE_INFINITY
+          ),
+        })),
         worst: Math.min(seen.worst, other.worst),
       };
 };
@@ -5647,7 +5878,13 @@ const swung = (done: Done | undefined): Outcome | null =>
   done.span === null ||
   performance.now() - done.since > RESTLESS_HOLD
     ? null
-    : { ...done.outcome, ...done.span, loose: !done.rested, waits: false };
+    : {
+        ...done.outcome,
+        ...done.span,
+        letters: [],
+        loose: !done.rested,
+        waits: false,
+      };
 
 const replayOf = (
   request: Request,
@@ -5722,7 +5959,7 @@ const replayIdle = async (): Promise<void> => {
   }
 };
 
-export type { Outcome };
+export type { Outcome, Witness };
 export {
   RESTLESS_HOLD,
   RESTLESS_MS,

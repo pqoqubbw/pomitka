@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 
 const PIXEL =
   "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
@@ -179,7 +179,7 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       ${dark(`<div style="position: absolute; inset: 0; opacity: 0.2; filter: saturate(2)"><div style="position: absolute; inset: 0; filter: blur(12px)"><div style="position: absolute; inset: 0 40% 0 0; background: ${STRIPES}"></div></div></div>`, "Managed RDS and ElastiCache")}
-      ${dark(`<div style="position: absolute; inset: 0; opacity: 0.9"><div style="position: absolute; inset: 0; filter: blur(12px)"><div style="position: absolute; inset: 0 40% 0 0; background: ${STRIPES.replaceAll("68, 170, 255", "250, 250, 255")}"></div></div></div>`, "Stripes nearly at full strength", 'data-expect="contrast:review"')}`,
+      ${dark(`<div style="position: absolute; inset: 0; opacity: 0.9"><div style="position: absolute; inset: 0; filter: blur(12px)"><div style="position: absolute; inset: 0 40% 0 0; background: ${STRIPES.replaceAll("68, 170, 255", "250, 250, 255")}"></div></div></div>`, "Stripes nearly at full strength", `data-expect="contrast:${REPLAYS ? "certain" : "review"}"`)}`,
     name: "laravel.com/cloud text over blurred stripes under a 20% opacity group",
   },
   {
