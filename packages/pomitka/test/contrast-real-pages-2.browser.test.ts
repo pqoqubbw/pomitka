@@ -373,6 +373,32 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="padding: 12px; background: rgb(0, 0, 0); font: 500 13px/20px sans-serif">
+        <span style="color: rgb(255, 255, 255); -webkit-text-stroke: 1.3px rgb(0, 0, 0); paint-order: stroke">Five launches in five days</span>
+      </div>
+      <div style="padding: 12px; background: rgb(0, 0, 0); font: 500 13px/20px sans-serif">
+        <span data-expect="contrast:certain" style="color: rgb(80, 80, 80); -webkit-text-stroke: 1.3px rgb(0, 0, 0); paint-order: stroke">Five launches in five days</span>
+      </div>
+      <div style="padding: 12px; background: rgb(0, 0, 0); font: 500 13px/20px sans-serif">
+        <span data-expect="contrast:review" style="color: rgb(80, 80, 80); -webkit-text-stroke: 1.3px rgb(255, 255, 255); paint-order: stroke">Five launches in five days</span>
+      </div>
+      <div style="padding: 12px; background: rgb(0, 0, 0); font: 500 13px/20px sans-serif">
+        <span data-expect="contrast:review" style="color: rgb(255, 255, 255); -webkit-text-stroke: 1.3px rgb(0, 0, 0)">Five launches in five days</span>
+      </div>`,
+    name: "attio.com banner text with a stroke painted under its fill, judged like a crisp halo, while a stroke drawn over the fill stays open",
+  },
+  {
+    html: `
+      <div style="padding: 12px; background: rgb(167, 241, 117); font: 500 16px/24px sans-serif">
+        <span style="color: rgb(14, 19, 24); text-shadow: rgba(57, 70, 96, 0.14) 0 0 1px, rgba(43, 53, 74, 0.3) 0 2px 12px">Free for individuals</span>
+      </div>
+      <div style="padding: 12px; background: rgb(120, 120, 120); font: 500 16px/24px sans-serif">
+        <span data-expect="contrast:review" style="color: rgb(255, 255, 255); text-shadow: rgba(0, 0, 0, 0.8) 0 0 1px, rgba(255, 255, 255, 0.3) 0 2px 12px">Free for individuals</span>
+      </div>`,
+    name: "affinity.serif.com button label with two shadow colors that pass in every mix, unlike a dark and a light shadow that pull the backdrop both ways",
+  },
+  {
+    html: `
       <div style="width: 300px; padding: 20px; background-image: linear-gradient(rgb(0, 0, 0), rgb(40, 40, 40))">
         <div style="opacity: 0.45"><p data-expect="contrast:review" style="margin: 0; color: rgb(255, 255, 255); font: 16px/24px sans-serif">Custom rules</p></div>
       </div>
