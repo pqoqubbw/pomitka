@@ -1702,6 +1702,9 @@ const SIDES_OF = ["top", "right", "bottom", "left"] as const;
 
 const MOVES = ["transform", "translate", "rotate", "scale"] as const;
 
+const unmoved = (shift: Shift | null): boolean =>
+  shift !== null && shift.every((value, index) => value === IDENTITY[index]);
+
 const outOfFlow = (style: CSSStyleDeclaration): boolean =>
   style.position === "absolute" ||
   style.position === "fixed" ||
@@ -1711,7 +1714,11 @@ const outOfFlow = (style: CSSStyleDeclaration): boolean =>
 
       return offset !== "auto" && leadingNumber(offset) !== 0;
     })) ||
-  MOVES.some((name) => style.getPropertyValue(name) !== "none") ||
+  MOVES.some(
+    (name) =>
+      style.getPropertyValue(name) !== "none" &&
+      !(name === "transform" && unmoved(flattened(style.transform)))
+  ) ||
   SIDES_OF.some(
     (side) => leadingNumber(style.getPropertyValue(`margin-${side}`)) < 0
   );
