@@ -67,9 +67,9 @@ const CHECKER = painted(2, 2, (x, y) => ((x + y) % 2 === 0 ? 0 : 255));
 const striped = (width: number, height: number, from: number): string =>
   painted(width, height, (_, y) => (y >= from && y < from + 3 ? 240 : 20));
 
-const STRIPED = striped(320, 80, 22);
+const STRIPED = striped(320, 80, 18);
 
-const SEAMED = striped(24, 80, 22);
+const SEAMED = striped(24, 80, 18);
 
 const EDGED = painted(24, 80, (x) => (x === 23 ? 240 : 20));
 
@@ -186,7 +186,7 @@ describe("contrast over a background image the page may read", () => {
       ${boxed("edged", picture(EDGED, "0 0 / 24px 80px repeat-x"), WHITE, "contrast:review")}
       ${boxed("far", `${picture(SMALL_LIGHT, "no-repeat right 4px bottom 4px / 40px 20px")}, ${picture(STRIPED, FULL)}`, WHITE, "")}
       ${boxed("under", `${picture(LIGHT, "no-repeat 8px 20px / 200px 40px")}, ${picture(STRIPED, FULL)}`, WHITE, "contrast:certain", "contrast:certain")}
-      ${boxed("contained", picture(striped(640, 160, 44), "center / contain no-repeat"), WHITE, "", "")}
+      ${boxed("contained", picture(striped(640, 160, 36), "center / contain no-repeat"), WHITE, "", "")}
     </section>`;
 
     engine = await audit("aa", [contrast]);
