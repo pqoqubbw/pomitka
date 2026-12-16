@@ -1945,10 +1945,28 @@ const scrollsAway = (fill: Fill, steps: readonly Step[], at: number): boolean =>
           (scroller.y && atEdge(fill.rect, scroller.rect, "y"))
     );
 
+type Contexts = (boolean | undefined)[];
+
+const contextAt = (
+  style: CSSStyleDeclaration,
+  index: number,
+  contexts: Contexts
+): boolean => {
+  let context = contexts[index];
+
+  if (context === undefined) {
+    context = formsContext(style);
+    contexts[index] = context;
+  }
+
+  return context;
+};
+
 const raisedAbove = (
   fill: Fill,
   steps: readonly Step[],
-  at: number
+  at: number,
+  contexts: Contexts
 ): number | null => {
   const level = fill.z ?? 0;
 
@@ -1960,7 +1978,7 @@ const raisedAbove = (
     }
 
     const { style } = step;
-    const context = formsContext(style);
+    const context = contextAt(style, index, contexts);
 
     if (style.position !== "static" || context) {
       const z = style.position === "static" ? 0 : (zOf(style.zIndex) ?? 0);
@@ -1999,11 +2017,14 @@ const contextAbove = (steps: readonly Step[], at: number): number => {
 const slotOf = (
   fill: Fill,
   steps: readonly Step[],
-  at: number,
-  context: boolean
+  {
+    at,
+    context,
+    contexts,
+  }: { at: number; context: boolean; contexts: Contexts }
 ): number | null => {
   if (!sunk(fill)) {
-    return raisedAbove(fill, steps, at);
+    return raisedAbove(fill, steps, at, contexts);
   }
 
   return context ? at : contextAbove(steps, at);
@@ -2411,6 +2432,7 @@ const placedOf = (
 ): Placed[] | null => {
   const out: Placed[] = [];
   const { text } = seen;
+  const contexts: Contexts = [];
   let rest: Rest | undefined;
 
   for (const [at, step] of indexed(steps)) {
@@ -2421,7 +2443,11 @@ const placedOf = (
     }
 
     for (const fill of look?.fills.toReversed() ?? []) {
-      const slot = slotOf(fill, steps, at, look?.context ?? false);
+      const slot = slotOf(fill, steps, {
+        at,
+        context: look?.context ?? false,
+        contexts,
+      });
 
       if (fill.pinned && slot !== null && solid !== -1 && slot > solid) {
         continue;
