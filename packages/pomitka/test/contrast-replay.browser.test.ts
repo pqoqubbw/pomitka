@@ -468,6 +468,38 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       .toStrictEqual(["gray:certain", "held:certain"]);
   });
 
+  it("squarespace.com reads a photo from another origin picked from a srcset by width through a copy larger than the size the page gives the photo", async () => {
+    const key = `photo-dense-${crypto.randomUUID()}-png`;
+    const foreign = `${location.protocol}//[::1]:${location.port}/__pomitka/hold/${key}`;
+    const tile = (id: string, color: string): string =>
+      `<div style="position: relative; width: 300px; height: 100px; margin-bottom: 8px; background: rgb(255, 255, 255)"><img alt="" srcset="${foreign} 4w" sizes="2px" style="${FILL}; object-fit: cover"><p id="${id}" style="position: absolute; left: 160px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: ${color}">Domains</p></div>`;
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    document.body.innerHTML = `<section>
+      ${tile("light", WHITE)}
+      ${tile("gray", "rgb(90, 90, 90)")}
+    </section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return tiers(run);
+      })
+      .toStrictEqual(["gray:certain"]);
+  });
+
   it("reports the colors the browser painted, not the widened bounds it decides on", async () => {
     document.body.innerHTML = `<section>
       ${panel("shown-strong", "rgb(160, 160, 160)", "rgba(0, 0, 0, 0.8)", `style="${LINE}; color: rgb(110, 110, 110)"`)}

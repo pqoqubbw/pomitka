@@ -83,6 +83,8 @@ const MAX_TWINS = 16;
 
 const TWIN_MS = 8000;
 
+const SCALED_FITS: ReadonlySet<string> = new Set(["contain", "cover", "fill"]);
+
 const SCRATCH: { paint: Paint | null } = { paint: null };
 
 const scratch = (width: number, height: number): Paint | null => {
@@ -690,6 +692,25 @@ const twinOf = (url: string, referrer: string): Twin => {
   return twin;
 };
 
+const sameImage = (
+  twin: HTMLImageElement,
+  el: HTMLImageElement,
+  style: CSSStyleDeclaration
+): boolean => {
+  const { naturalHeight: tall, naturalWidth: wide } = el;
+
+  if (twin.naturalWidth === wide && twin.naturalHeight === tall) {
+    return true;
+  }
+
+  const scale = twin.naturalWidth / wide;
+
+  return (
+    SCALED_FITS.has(style.objectFit) &&
+    Math.abs(twin.naturalHeight - tall * scale) <= scale
+  );
+};
+
 const twinIn = (
   el: HTMLImageElement,
   place: { box: Box; reach: Box; style: CSSStyleDeclaration },
@@ -711,11 +732,7 @@ const twinIn = (
 
   const { img } = twin;
 
-  if (
-    twin.state === "failed" ||
-    img.naturalWidth !== el.naturalWidth ||
-    img.naturalHeight !== el.naturalHeight
-  ) {
+  if (twin.state === "failed" || !sameImage(img, el, place.style)) {
     return null;
   }
 
