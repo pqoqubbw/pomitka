@@ -33,6 +33,8 @@ type Drawn = {
   sigma: number;
 };
 
+type Overshoot = { share: number; levels: number };
+
 type Cut = { left: boolean; top: boolean; right: boolean; bottom: boolean };
 
 type Source = {
@@ -40,15 +42,25 @@ type Source = {
   wide: number;
   tall: number;
   cut?: Cut;
+  turned?: boolean;
+  smooth?: boolean;
 };
 
 const MAX_SCRATCH = 1_048_576;
 
 const KERNEL = 2;
 
+const LOBES = 3;
+
+const UPSCALED = 0.5;
+
 const HALF = 0.5;
 
-const OVERSHOOT = 0.29;
+const CUBIC: Overshoot = { levels: 0, share: 0.29 };
+
+const LANCZOS: Overshoot = { levels: 1, share: 0.72 };
+
+const STRIDE = 8;
 
 const MAX_KEPT = 8;
 
@@ -221,11 +233,16 @@ const spansOf = (
   return count > 0 ? { high, low, reached } : null;
 };
 
-const reachOf = (sx: number, sy: number): number => {
-  const most = Math.max(sx, sy);
+const reachOf = (sx: number, sy: number): number =>
+  Math.ceil(LOBES * Math.max(1, sx, sy)) + 1;
 
-  return KERNEL + (most > 1 ? KERNEL * Math.ceil(most) : 0);
-};
+const cubicOf = (most: number): number =>
+  KERNEL + (most > 1 ? KERNEL * Math.ceil(most) : 0);
+
+const ringsAt = (source: Source, most: number): boolean =>
+  source.smooth !== true &&
+  (source.turned === true ||
+    most > UPSCALED * Math.min(1, globalThis.devicePixelRatio || 1));
 
 const opened = (cut: Cut | undefined, xs: boolean[], ys: boolean[]): boolean =>
   cut !== undefined &&
@@ -270,6 +287,37 @@ const rowsIn = (
   }
 };
 
+const folded = (
+  { high, low }: Bounds,
+  to: number,
+  data: Uint8ClampedArray,
+  from: number
+): void => {
+  const alpha = data[from + 3] ?? 0;
+
+  for (let channel = 0; channel < 3; channel += 1) {
+    const value = ((data[from + channel] ?? 0) * alpha) / BYTE;
+    const down = Math.floor(value);
+    const up = Math.ceil(value);
+
+    low[to + channel] = Math.min(low[to + channel] ?? 0, down);
+    high[to + channel] = Math.max(high[to + channel] ?? 0, up);
+
+    low[to + channel + 4] = Math.min(
+      low[to + channel + 4] ?? 0,
+      down + BYTE - alpha
+    );
+
+    high[to + channel + 4] = Math.max(
+      high[to + channel + 4] ?? 0,
+      up + BYTE - alpha
+    );
+  }
+
+  low[to + 3] = Math.min(low[to + 3] ?? 0, alpha);
+  high[to + 3] = Math.max(high[to + 3] ?? 0, alpha);
+};
+
 const across = (
   source: Source,
   xs: { low: Int32Array; high: Int32Array },
@@ -279,8 +327,8 @@ const across = (
   const width = xs.low.length;
   const first = xs.low[0] ?? 0;
   const cols = { count: (xs.high[width - 1] ?? 0) - first + 1, from: first };
-  const low = new Uint8ClampedArray(rows.count * width * 4).fill(BYTE);
-  const high = new Uint8ClampedArray(rows.count * width * 4);
+  const low = new Uint8ClampedArray(rows.count * width * STRIDE).fill(BYTE);
+  const high = new Uint8ClampedArray(rows.count * width * STRIDE);
 
   if (cols.count > MAX_SCRATCH) {
     return null;
@@ -298,7 +346,7 @@ const across = (
 
     for (let row = 0; row < count; row += 1) {
       for (let x = 0; x < width; x += 1) {
-        const to = ((start + row) * width + x) * 4;
+        const to = ((start + row) * width + x) * STRIDE;
         const last = (xs.high[x] ?? 0) - first;
 
         for (let col = (xs.low[x] ?? 0) - first; col <= last; col += 1) {
@@ -309,12 +357,7 @@ const across = (
             return null;
           }
 
-          for (let channel = alpha === 0 ? 3 : 0; channel < 4; channel += 1) {
-            const value = data[from + channel] ?? 0;
-
-            low[to + channel] = Math.min(low[to + channel] ?? 0, value);
-            high[to + channel] = Math.max(high[to + channel] ?? 0, value);
-          }
+          folded({ high, low }, to, data, from);
         }
       }
     }
@@ -323,43 +366,87 @@ const across = (
   return { high, low };
 };
 
-const widened = (low: number, high: number): [number, number] => {
-  const spread = (high - low) * OVERSHOOT;
+const widened = (
+  low: number,
+  high: number,
+  { levels, share }: Overshoot
+): [number, number] => {
+  const spread = high > low ? (high - low) * share + levels : 0;
 
-  return [
-    Math.max(0, Math.floor(low - spread)),
-    Math.min(BYTE, Math.ceil(high + spread)),
-  ];
+  return [low - spread, high + spread];
 };
 
 const unmixed = (
+  ends: readonly [number, number][],
   low: Uint8ClampedArray,
   high: Uint8ClampedArray,
   to: number
 ): void => {
-  const least = low[to + 3] ?? 0;
-  const most = high[to + 3] ?? 0;
-
-  if (least === BYTE) {
-    return;
-  }
-
-  const darks = [0, 1, 2].map((channel) => low[to + channel] ?? 0);
-  const lights = [0, 1, 2].map((channel) => high[to + channel] ?? 0);
-  const under = Math.ceil(
-    Math.max(...darks.map((dark) => most * (BYTE - dark) + least * dark)) / BYTE
+  const [least, most] = ends[3] ?? [BYTE, BYTE];
+  const floor = Math.max(0, least);
+  const lifts = [0, 1, 2].map(
+    (channel) => (ends[channel + 4]?.[1] ?? 0) - BYTE
   );
-  const over = Math.floor(
-    least + ((most - least) * Math.max(...lights)) / BYTE
+  const excess = Math.max(0, Math.min(Math.max(...lifts), BYTE - floor));
+  const darks = [0, 1, 2].map((channel) => {
+    const dark = ends[channel]?.[0] ?? 0;
+
+    return Math.max(0, Math.min(dark, Math.max(least, dark - excess)));
+  });
+  const lights = [0, 1, 2].map((channel) =>
+    Math.min(BYTE, Math.max(0, ends[channel]?.[1] ?? 0))
   );
+  const blacks = [0, 1, 2].map((channel) =>
+    Math.max(0, (ends[channel + 4]?.[0] ?? 0) - excess)
+  );
+  const whites = [0, 1, 2].map((channel) =>
+    Math.min(
+      BYTE,
+      Math.max(
+        ends[channel + 4]?.[1] ?? 0,
+        (ends[channel]?.[0] ?? 0) < 0
+          ? Math.min(
+              BYTE - floor,
+              (ends[channel + 4]?.[1] ?? 0) - (ends[channel]?.[0] ?? 0)
+            )
+          : 0,
+        most > BYTE
+          ? Math.min(
+              lights[channel] ?? 0,
+              (ends[channel + 4]?.[1] ?? 0) + most - BYTE
+            )
+          : 0
+      )
+    )
+  );
+  const under = Math.min(
+    BYTE,
+    Math.ceil(
+      Math.max(
+        ...darks.map((dark, channel) => BYTE - (blacks[channel] ?? 0) + dark)
+      )
+    )
+  );
+  const roof = Math.floor(
+    Math.min(
+      ...lights.map((light, channel) => BYTE - (whites[channel] ?? 0) + light)
+    )
+  );
+  const top = Math.max(...lights);
+  const over = roof >= top ? roof : Math.min(BYTE, Math.ceil(top));
 
   for (let channel = 0; channel < 3; channel += 1) {
-    const dark = darks[channel] ?? 0;
-    const light = lights[channel] ?? 0;
-    const top = Math.max(most * light, over * BYTE - least * (BYTE - light));
+    const dark = Math.max(
+      0,
+      Math.min(darks[channel] ?? 0, (blacks[channel] ?? 0) - BYTE + under)
+    );
+    const light = Math.max(
+      lights[channel] ?? 0,
+      (whites[channel] ?? 0) - BYTE + over
+    );
 
-    low[to + channel] = under === 0 ? 0 : Math.floor((least * dark) / under);
-    high[to + channel] = over === 0 ? 0 : Math.ceil(top / over);
+    low[to + channel] = under === 0 ? 0 : Math.floor((dark * BYTE) / under);
+    high[to + channel] = over === 0 ? 0 : Math.ceil((light * BYTE) / over);
   }
 
   low[to + 3] = under;
@@ -369,45 +456,46 @@ const unmixed = (
 const downward = (
   lines: Bounds,
   ys: { low: Int32Array; high: Int32Array },
-  { height, width }: Box
+  { height, width }: Box,
+  overshoot: Overshoot
 ): Bounds => {
   const top = ys.low[0] ?? 0;
-  const low = new Uint8ClampedArray(width * height * 4).fill(BYTE);
+  const low = new Uint8ClampedArray(width * height * 4);
   const high = new Uint8ClampedArray(width * height * 4);
+  const least = new Uint8ClampedArray(STRIDE);
+  const most = new Uint8ClampedArray(STRIDE);
 
   for (let y = 0; y < height; y += 1) {
     const last = (ys.high[y] ?? 0) - top;
 
     for (let x = 0; x < width; x += 1) {
-      const to = (y * width + x) * 4;
+      least.fill(BYTE);
+      most.fill(0);
 
       for (let row = (ys.low[y] ?? 0) - top; row <= last; row += 1) {
-        const from = (row * width + x) * 4;
+        const from = (row * width + x) * STRIDE;
 
-        for (let channel = 0; channel < 4; channel += 1) {
-          low[to + channel] = Math.min(
-            low[to + channel] ?? 0,
+        for (let channel = 0; channel < STRIDE; channel += 1) {
+          least[channel] = Math.min(
+            least[channel] ?? 0,
             lines.low[from + channel] ?? 0
           );
 
-          high[to + channel] = Math.max(
-            high[to + channel] ?? 0,
+          most[channel] = Math.max(
+            most[channel] ?? 0,
             lines.high[from + channel] ?? 0
           );
         }
       }
 
-      for (let channel = 0; channel < 4; channel += 1) {
-        const [down, up] = widened(
-          low[to + channel] ?? 0,
-          high[to + channel] ?? 0
-        );
-
-        low[to + channel] = down;
-        high[to + channel] = up;
-      }
-
-      unmixed(low, high, to);
+      unmixed(
+        [...least].map((value, channel) =>
+          widened(value, most[channel] ?? 0, overshoot)
+        ),
+        low,
+        high,
+        (y * width + x) * 4
+      );
     }
   }
 
@@ -422,7 +510,9 @@ const sampled = (
 ): Bounds | "tainted" | null => {
   const sx = source.wide / object.width;
   const sy = source.tall / object.height;
-  const reach = reachOf(sx, sy);
+  const most = Math.max(sx, sy);
+  const ringing = ringsAt(source, most);
+  const reach = ringing ? reachOf(sx, sy) : cubicOf(most);
   const xs = spansOf(region.width, region.left, object.left, sx, {
     reach,
     size: source.wide,
@@ -455,7 +545,7 @@ const sampled = (
     return lines;
   }
 
-  return downward(lines, ys, region);
+  return downward(lines, ys, region, ringing ? LANCZOS : CUBIC);
 };
 
 const see = (data: Uint8ClampedArray): boolean => {
@@ -658,6 +748,10 @@ const pictureIn = (
     {
       image: el,
       tall: el.naturalHeight,
+      turned:
+        style.transform !== "none" ||
+        style.scale !== "none" ||
+        style.rotate !== "none",
       wide: el.naturalWidth,
     },
     { box, reach, style },

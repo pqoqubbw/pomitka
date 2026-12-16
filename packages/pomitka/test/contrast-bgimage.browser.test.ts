@@ -240,7 +240,7 @@ describe("contrast over a background image the page may read", () => {
 
     document.body.innerHTML = `<section>${VEIL}
       ${veiled("pattern-pale", `${grid} rgb(255, 255, 255)`, "rgb(150, 150, 150)", "contrast:certain")}
-      ${veiled("pattern-ink", `${grid} rgb(246, 246, 243)`, "rgb(61, 61, 56)", "")}
+      ${veiled("pattern-ink", `${grid} rgb(246, 246, 243)`, "rgb(61, 61, 56)", "contrast:review")}
       ${veiled("pattern-over-black", `${grid}, linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0)) rgb(255, 255, 255)`, WHITE, "contrast:review")}
     </section>`;
 

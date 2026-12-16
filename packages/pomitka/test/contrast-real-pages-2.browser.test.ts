@@ -1350,7 +1350,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </style>
       <div class="st-stat"><img alt="" src="${halves("rgb(246, 249, 252)", "rgb(225, 232, 240)")}">
         <p ${UNPLAYED}>99.999% <a href="#uptime" ${UNPLAYED}>historical uptime</a> <a href="#status" ${FAILS} style="color: rgb(100, 128, 178)">for Stripe services</a></p>
-        <div class="st-card"><h4 ${UNPLAYED}>Stripe Atlas.</h4><p ${UNPLAYED}>Incorporate and get everything you need to fundraise, bank, and accept payments in two business days.</p></div>
+        <div class="st-card"><h4 ${UNPLAYED}>Stripe Atlas.</h4><p data-expect="contrast:review">Incorporate and get everything you need to fundraise, bank, and accept payments in two business days.</p></div>
       </div>
       <div class="st-stat st-on"><img alt="" src="${halves("rgb(246, 249, 252)", "rgb(225, 232, 240)")}">
         <p ${UNPLAYED}>135+ <a href="#currencies" data-expect="contrast:review">currencies supported</a></p>

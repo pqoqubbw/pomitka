@@ -617,6 +617,7 @@ const boundsIn = (
         top: span.y0 > 0,
       },
       image: sheet,
+      smooth: true,
       tall,
       wide,
     },
