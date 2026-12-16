@@ -202,7 +202,7 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "Bootstrap clips the menu's opaque fill to the padding box under a translucent border, and that fill hides every glyph of the text below",
   },
   {
-    expect: { "#t": "any" },
+    expect: { "#t": REPLAYS ? "certain" : "review" },
     html: `<style>.mark::before{content:"";position:absolute;inset:0 -4px;background:#1e1b4b;rotate:-2deg}</style><h2 style="position:relative;margin:20px;font:700 32px/40px sans-serif;color:#111;background:#fff"><span class="mark" style="position:absolute;left:60px;top:0;width:90px;height:40px"></span><span id="t" style="position:relative">Ship faster</span></h2>`,
     name: "heading over a marker highlight tilted by the rotate property",
     why: "the highlight's ::before turns through rotate (Tailwind v4 before:-rotate-2), so its fill cannot be placed, but it paints #1e1b4b behind part of the #111 heading, and dark on dark fails either way; the replay makes it certain, and WebKit, which has no replay, keeps it at review",
