@@ -2659,7 +2659,7 @@ const anchored = (el: Element, style: CSSStyleDeclaration): boolean => {
       return true;
     }
 
-    if (clipOf(at, s).length > 0) {
+    if (clipOf(at, s).length > 0 && scrolls(at, s)) {
       return false;
     }
   }

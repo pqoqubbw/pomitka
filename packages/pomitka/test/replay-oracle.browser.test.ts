@@ -1072,9 +1072,16 @@ const BUILT: readonly {
   {
     html: over(
       `<div style="height:40px;overflow:hidden"><div style="position:absolute;inset:0;background:#111"></div></div>`,
-      line("review", "Over a panel that leaves its clip")
+      line("pass", "Over a panel that leaves its clip")
     ),
     name: "text over an absolute panel that its static clipping parent does not clip",
+  },
+  {
+    html: over(
+      `<div style="position:relative;height:40px;overflow:hidden"><div style="position:absolute;left:0;right:0;top:0;height:400px;background:#111"></div></div>`,
+      line("certain", "Under a panel its parent clips")
+    ),
+    name: "text under an absolute panel that its positioned parent clips",
   },
   {
     html: over(
