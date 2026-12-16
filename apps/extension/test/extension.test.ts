@@ -453,4 +453,28 @@ describe("extension", () => {
     },
     TIMEOUT_MS * 3
   );
+
+  it(
+    "saves the level picked in its own settings and shows it in the toolbar",
+    async () => {
+      const tab = await harness.open("/page");
+
+      const level = async (): Promise<string> => {
+        const title = await harness.title(tab);
+
+        return /WCAG 2\.2 (?<level>AAA?)/u.exec(title)?.groups?.level ?? "";
+      };
+
+      await harness.click(tab);
+      await expect.poll(level, { timeout: TIMEOUT_MS }).toBe("AA");
+
+      await harness.press(tab, "badge:settings");
+      await harness.press(tab, "settings:level");
+      await expect.poll(level, { timeout: TIMEOUT_MS }).toBe("AAA");
+
+      await harness.press(tab, "settings:level");
+      await expect.poll(level, { timeout: TIMEOUT_MS }).toBe("AA");
+    },
+    TIMEOUT_MS * 3
+  );
 });

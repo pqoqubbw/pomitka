@@ -44,6 +44,6 @@ To open settings, click the logo on the badge, right-click the badge, or press S
 
 ## What it remembers
 
-pomitka keeps the level, the theme, the rings switch, hidden groups and the badge corner in `localStorage`, separately for each origin. The [Chrome extension](/docs/chrome-extension#what-it-keeps) takes the level from its own menu.
+pomitka keeps the level, the theme, the rings switch, hidden groups and the badge corner in `localStorage`, separately for each origin. The [Chrome extension](/docs/chrome-extension#what-it-keeps) keeps the level itself, for every site.
 
 Your app's CSS can't restyle the badge, the list or the cards, and none of pomitka's CSS reaches your app.

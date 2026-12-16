@@ -15,7 +15,9 @@ type FramesChanged = { type: "frames" };
 
 type HookOpen = { type: "open" };
 
-type FromPage = Summary | FramesChanged | HookOpen;
+type LevelPicked = { type: "level"; level: Target };
+
+type FromPage = Summary | FramesChanged | HookOpen | LevelPicked;
 
 type ToPage = { type: "stop" } | { type: "level"; level: Target };
 
@@ -33,7 +35,8 @@ const isFromPage = (value: unknown): value is FromPage =>
   isRecord(value) &&
   (value.type === "summary" ||
     value.type === "frames" ||
-    value.type === "open");
+    value.type === "open" ||
+    (value.type === "level" && isTarget(value.level)));
 
 const tallyOf = ({
   certain,

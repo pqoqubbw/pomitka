@@ -26,7 +26,7 @@ The extension runs the same checks as your app and draws the same rings, chips a
 
 - `right-click`
 
-  Pick Check WCAG A and AA, or Also check AAA. Chrome remembers the choice, and it applies to every tab.
+  Pick Check WCAG A and AA, or Also check AAA. Chrome remembers the choice, and it applies to every tab. The WCAG level row in pomitka's settings sets the same choice.
 :::
 
 The check stays on when the tab reloads or opens another page of the same site. It turns off when the tab moves to another site, and the tooltip says so.
@@ -45,6 +45,6 @@ When the page already runs pomitka, such as your own app in development, the ext
 
 ## What it keeps
 
-The theme, Show rings, hidden groups and the badge corner go into the site's `localStorage`, as in your app. The level comes from the right-click menu. Switching it in pomitka's settings lasts only until the page reloads.
+The theme, Show rings, hidden groups and the badge corner go into the site's `localStorage`, as in your app. The extension keeps the level for every site. Switch it in the right-click menu or in pomitka's settings, and every tab and the tooltip follow.
 
 Ignored findings aren't saved. See [Ignoring findings](/docs/ignoring-findings#when-it-comes-back).
