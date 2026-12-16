@@ -9,6 +9,8 @@ type Box = {
 
 const NON_SPACE = /\S/u;
 
+const EDGE_SLACK = 1;
+
 const FIELDS: ReadonlySet<string> = new Set(["input", "select", "textarea"]);
 
 const OUT_OF_FLOW: ReadonlySet<string> = new Set([
@@ -50,10 +52,10 @@ const meets = (box: Box, areas: readonly Box[]): boolean =>
   );
 
 const encloses = (outer: Box, inner: Box): boolean =>
-  outer.left <= inner.left &&
-  outer.top <= inner.top &&
-  outer.right >= inner.right &&
-  outer.bottom >= inner.bottom;
+  outer.left - EDGE_SLACK <= inner.left &&
+  outer.top - EDGE_SLACK <= inner.top &&
+  outer.right + EDGE_SLACK >= inner.right &&
+  outer.bottom + EDGE_SLACK >= inner.bottom;
 
 const upOf = (el: Element): Element | null => {
   const parent = parentOf(el);
