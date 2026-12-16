@@ -150,13 +150,15 @@ describe("sweep regressions", () => {
   });
 
   it("rechecks slotted text once its host is upgraded with a closed shadow root", async () => {
-    document.body.innerHTML = `<section style="background: #fff"><sweep-late-bar><p data-expect="contrast:review" style="color: #ddd; mix-blend-mode: screen">screened text in a late bar</p></sweep-late-bar></section>`;
+    const tag = `sweep-late-bar-${crypto.randomUUID()}`;
+
+    document.body.innerHTML = `<section style="background: #fff"><${tag}><p data-expect="contrast:review" style="color: #ddd; mix-blend-mode: screen">screened text in a late bar</p></${tag}></section>`;
     const audited = await audit("aa", [contrast]);
 
     engine = audited;
 
     customElements.define(
-      "sweep-late-bar",
+      tag,
       hostOf(
         "closed",
         '<div style="background: #000; padding: 20px"><slot></slot></div>'
