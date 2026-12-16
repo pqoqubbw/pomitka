@@ -3024,7 +3024,7 @@ const pinnedCover = (
     const stays = fixed && pin.fixed && viewFixed(pin.el);
 
     if (
-      !(pin.below || pin.full) ||
+      !(pin.below || pin.full || underneath(index, pin.el, el)) ||
       pin.el === root ||
       kin.related(pin.el) ||
       !(stays
