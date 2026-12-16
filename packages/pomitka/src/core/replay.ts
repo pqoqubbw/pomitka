@@ -98,6 +98,7 @@ type Facts = {
   blank: boolean;
   sampling: boolean;
   pictures: Picture[];
+  even: number;
   wide: boolean;
 };
 
@@ -122,6 +123,8 @@ type Outcome = {
   veiled: boolean;
   letters: readonly Witness[];
 };
+
+type Whole = { box: Box; reach: Box; whole: Picture | Drawn };
 
 type Stage = { body: string; mapped: string | null; facts: Facts; win: Box };
 
@@ -233,6 +236,8 @@ const MAX_NODES = 256;
 
 const MAX_BLUR = 64;
 
+const MAX_WHOLE = 262_144;
+
 const FAR = 9999;
 
 const TOLERANCE = 2;
@@ -342,6 +347,8 @@ const BLUR = /blur\((?<radius>[\d.]+)px\)/gu;
 
 const SYSTEM =
   /\b(?:canvas|canvastext|linktext|visitedtext|activetext|buttonface|buttontext|buttonborder|field|fieldtext|highlight|highlighttext|selecteditem|selecteditemtext|mark|marktext|graytext|accentcolor|accentcolortext)\b|light-dark\(/iu;
+
+const SPREADING = /(?:blur|drop-shadow|url)\(/u;
 
 const FILTER = /(?<name>[a-z-]+)\((?<amount>[^()]*)\)/gu;
 
@@ -2344,7 +2351,7 @@ const spun = ({ el, media, rect, style }: Node, scene: Scene): boolean => {
   return (
     scene.frame === null &&
     !scene.inChain.has(el) &&
-    !media &&
+    (!media || tagOf(el) === "img") &&
     el.namespaceURI !== SVG &&
     backdropOf(style) === "none" &&
     (style.zoom === undefined || style.zoom === "" || style.zoom === "1") &&
@@ -2873,10 +2880,18 @@ const layerOf = (painter: Element): Element =>
 const crossed = (facts: Facts): boolean => facts.soft || facts.spin > 0;
 
 const noteFilters = (facts: Facts, value: string): void => {
+  let gray = false;
+
   for (const match of value.matchAll(FILTER)) {
     const { amount = "", name = "" } = match.groups ?? {};
     const scale = amount.includes("%") ? PERCENT : 1;
     const rich = name === "saturate" && !(leadingNumber(amount) * scale <= 1);
+
+    if (gray && name === "saturate") {
+      continue;
+    }
+
+    gray ||= name === "grayscale" && leadingNumber(amount) * scale >= 1;
 
     if (name === "blur") {
       facts.blur = Math.max(facts.blur, leadingNumber(amount) || 0);
@@ -3131,10 +3146,46 @@ const wakeOf = ({ ctx, el }: Scene): (() => void) => {
 const UNDERLAY =
   '<div style="position:absolute;left:0;top:0;right:0;bottom:0;visibility:visible;background:var(--w)"></div>';
 
+const blurred = (style: CSSStyleDeclaration): boolean =>
+  blursOf(style.filter).some((radius) => radius > 0);
+
+const wholeIn = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): Whole | "blank" | "loading" | null => {
+  const laid = tilted(style) ? tiltOf(style, rect)?.box : rect;
+
+  if (laid === undefined || laid.width * laid.height > MAX_WHOLE) {
+    return null;
+  }
+
+  const box = {
+    height: laid.height,
+    left: laid.left,
+    top: laid.top,
+    width: laid.width,
+  };
+
+  const left = Math.floor(box.left);
+  const top = Math.floor(box.top);
+  const reach = {
+    height: Math.ceil(box.top + box.height) - top,
+    left,
+    top,
+    width: Math.ceil(box.left + box.width) - left,
+  };
+  const shown = pictureIn(el, box, style, reach);
+
+  return shown === null || typeof shown === "string"
+    ? shown
+    : { box, reach, whole: shown };
+};
+
 const shownIn = (
   { el, rect, style }: Node,
   scene: Scene
-): Picture | Drawn | "blank" | "loading" | "sampling" | null => {
+): Picture | Drawn | Whole | "blank" | "loading" | "sampling" | null => {
   const edges = SIDES.map(
     (side) =>
       widthOf(style, side) +
@@ -3154,6 +3205,12 @@ const shownIn = (
 
   if (padded && radiiOf(style).length > 0) {
     return null;
+  }
+
+  if (tagOf(el) === "img" && (blurred(style) || tilted(style))) {
+    return blurred(style) && edges.every((edge) => edge === 0)
+      ? wholeIn(el, style, rect)
+      : null;
   }
 
   if (el instanceof HTMLCanvasElement) {
@@ -3263,6 +3320,28 @@ const drawnOf = (
   )}"></div>`;
 };
 
+const evenOf = (
+  node: Node,
+  scene: Scene,
+  facts: Facts,
+  { box, reach, whole }: Whole
+): string => {
+  const inside = innerOf(node.rect, node.style);
+
+  if ("data" in whole) {
+    return drawnOf(node, scene, facts, {
+      ...whole,
+      box: { ...box, left: inside.x, top: inside.y },
+    });
+  }
+
+  facts.unknown += 1;
+  facts.even += 1;
+  facts.pictures.push(whole);
+
+  return `<div style="position:absolute;left:${reach.left + whole.left - box.left}px;top:${reach.top + whole.top - box.top}px;width:${whole.width}px;height:${whole.height}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div>`;
+};
+
 const mediaOf = (
   node: Node,
   scene: Scene,
@@ -3283,6 +3362,12 @@ const mediaOf = (
   }
 
   facts.sampling ||= shown === "sampling";
+
+  if (shown !== null && typeof shown !== "string" && "whole" in shown) {
+    decl.push("overflow:hidden");
+
+    return evenOf(node, scene, facts, shown);
+  }
 
   if (shown !== null && typeof shown !== "string" && "data" in shown) {
     decl.push("overflow:hidden");
@@ -3548,7 +3633,7 @@ const smudge = (
     );
 
     facts.blur =
-      facts.unknown > known
+      facts.unknown - facts.even > known
         ? Number.POSITIVE_INFINITY
         : Math.max(facts.blur, ...blurs.map((radius) => radius * stretch));
   }
@@ -3998,7 +4083,7 @@ const emit = (
     return early;
   }
 
-  const known = facts.unknown;
+  const known = facts.unknown - facts.even;
   let at = origin;
   let open = "";
   let close = "";
@@ -4277,6 +4362,7 @@ const cut = (
 const newFacts = (): Facts => ({
   blank: false,
   blur: 0,
+  even: 0,
   flip: false,
   foreign: 0,
   harsh: false,
@@ -4527,7 +4613,7 @@ const beside = (
   if (
     scene.lines.length === 0 ||
     !(scene.glass?.contains(node) ?? false) ||
-    style.filter !== "none" ||
+    SPREADING.test(style.filter) ||
     boxedPseudo(node, scene.ctx, true)
   ) {
     return false;
@@ -4566,7 +4652,11 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
       return true;
     }
 
-    if (band !== soft || ((above || band) && scene.glass !== null)) {
+    if (
+      band !== soft ||
+      ((above || (band && !(scene.glass?.contains(node) ?? false))) &&
+        scene.glass !== null)
+    ) {
       blocked = true;
 
       return false;
@@ -5495,7 +5585,11 @@ const cellsFor = (stage: Stage, range: Job["range"], ink: string): Cell[] => {
   const blind = crossed(stage.facts) && pictures.length > 0;
   const corners = cornersOf(
     stage.facts,
-    range === null || stage.facts.foreign > 0 || blind ? FULL : range
+    range === null ||
+      stage.facts.foreign > 0 ||
+      (blind && pictures.length > stage.facts.even)
+      ? FULL
+      : range
   );
 
   const bodies =

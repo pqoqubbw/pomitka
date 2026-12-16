@@ -102,6 +102,27 @@ const PULSING_GLOW = glowSvg(
 
 const SOLID_DOT = glowSvg('<circle cx="360" cy="360" r="300" fill="#fff"/>');
 
+const portrait = (top: string, bottom: string): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 96;
+  canvas.height = 96;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = bottom;
+    paint.fillRect(0, 0, 96, 96);
+    paint.fillStyle = top;
+    paint.fillRect(24, 8, 48, 48);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const teamCard = (picture: string, lines: string): string =>
+  `<a class="vc-card" href="#"><img class="vc-avatar" alt="" src="${picture}"><img class="vc-blur" alt="" src="${picture}"><div class="vc-meta">${lines}</div></a>`;
+
 const UNPLAYED = 'data-expect-webkit="contrast:review"';
 
 const FAILS = `data-expect="contrast:certain" ${UNPLAYED}`;
@@ -249,6 +270,24 @@ const CORNER_MASK =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M8 0V1H3C1.9 1 1 1.9 1 3V8H0V0H8Z'/%3E%3C/svg%3E\")";
 
 const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      <style>
+        .vc-root { position: relative; z-index: 1; display: flex; gap: 16px; padding: 16px; background: rgba(0, 0, 0, 0.1); backdrop-filter: blur(4px); font: 14px/20px sans-serif; }
+        .vc-card { position: relative; display: block; width: 220px; padding: 8px; overflow: hidden; border-radius: 16px; background: rgba(0, 0, 0, 0.4); transform: translateX(0); text-decoration: none; }
+        .vc-avatar { display: block; width: 204px; height: 220px; border-radius: 12px; filter: grayscale(1); object-fit: cover; }
+        .vc-blur { position: absolute; z-index: -1; left: -8px; top: -8px; width: 236px; height: 244px; filter: blur(32px) grayscale(1) saturate(2); transform: scale(1.1); }
+        .vc-meta { padding: 6px 8px; }
+        .vc-meta p { margin: 0; }
+      </style>
+      <div style="background: rgb(10, 10, 10)">
+        <div class="vc-root">
+          ${teamCard(portrait("rgb(120, 110, 100)", "rgb(40, 44, 48)"), `<p ${UNPLAYED} style="color: rgb(237, 237, 237)">Mery Kaftar</p><p ${FAILS} style="color: rgb(70, 70, 70)">Designer</p>`)}
+          ${teamCard(portrait("rgb(40, 44, 48)", "rgb(250, 250, 250)"), '<p data-expect="contrast:review" style="color: rgb(237, 237, 237)">Rauno Freiberg</p>')}
+        </div>
+      </div>`,
+    name: "vercel.com/design team cards: the blurred, scaled copy of the avatar under the name is replayed from its own pixels inside the glass, and a light avatar whose glow reaches the name keeps it for review",
+  },
   {
     html: `
       <style>
