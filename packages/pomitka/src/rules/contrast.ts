@@ -1250,9 +1250,14 @@ const lineFilled = (el: Element): boolean =>
     return lineFill(el) || (parent !== null && lineFilled(parent));
   });
 
+const lineColors = (el: Element): readonly [string, string] =>
+  indexIn("contrast:line-colors", el, () => [
+    getComputedStyle(el, "::first-line").color,
+    getComputedStyle(el, "::first-letter").color,
+  ]);
+
 const linePseudoColors = (el: Element, style: CSSStyleDeclaration): boolean => {
-  const firstLine = getComputedStyle(el, "::first-line").color;
-  const firstLetter = getComputedStyle(el, "::first-letter").color;
+  const [firstLine, firstLetter] = lineColors(el);
 
   return (
     (firstLine !== "" && firstLine !== style.color) ||
