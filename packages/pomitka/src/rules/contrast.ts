@@ -3168,6 +3168,64 @@ const holdsCover = (node: Element, text: DOMRect): boolean => {
   return true;
 };
 
+type Edges = { bottom: number; left: number; right: number; top: number };
+
+const scrollFrameOf = (el: Element): Element | null => {
+  for (let at: Element | null = el; at; at = parentOf(at)) {
+    if (at === document.documentElement || at === document.body) {
+      return null;
+    }
+
+    const style = getComputedStyle(at);
+
+    if (
+      PINNED.has(style.position) ||
+      (SCROLLING.has(style.overflowY) && at.scrollHeight > at.clientHeight) ||
+      (SCROLLING.has(style.overflowX) && at.scrollWidth > at.clientWidth)
+    ) {
+      return at;
+    }
+  }
+
+  return null;
+};
+
+const coversAlways = (box: Edges, text: DOMRect): boolean => {
+  const root = DOC.scrollingElement(document) ?? document.documentElement;
+  const down = root.scrollTop;
+  const right = Math.abs(root.scrollLeft);
+  const tall = Math.max(0, root.scrollHeight - root.clientHeight);
+  const wide = Math.max(0, root.scrollWidth - root.clientWidth);
+
+  return (
+    box.top + down <= text.top &&
+    box.bottom + down - tall >= text.bottom &&
+    box.left + right <= text.left &&
+    box.right + right - wide >= text.right
+  );
+};
+
+const sweptOver = (
+  el: Element,
+  node: Element,
+  box: Edges,
+  text: DOMRect
+): boolean => {
+  const own = scrollFrameOf(el);
+  const other = scrollFrameOf(node);
+
+  if (own === other) {
+    return true;
+  }
+
+  return (
+    own !== null &&
+    other === null &&
+    getComputedStyle(own).position === "fixed" &&
+    coversAlways(box, text)
+  );
+};
+
 const buriedBy = (
   el: Element,
   text: DOMRect,
@@ -3185,7 +3243,10 @@ const buriedBy = (
   const box = solidBox(node, style);
 
   return (
-    box !== null && insideRound(box, style, text) && holdsCover(node, text)
+    box !== null &&
+    insideRound(box, style, text) &&
+    holdsCover(node, text) &&
+    sweptOver(el, node, box, text)
   );
 };
 
@@ -6233,6 +6294,62 @@ const hides = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
   );
 };
 
+const insideHider = (
+  node: Element,
+  judge: Judge,
+  ctx: RuleContext
+): boolean => {
+  for (let at: Element | null = node; at; at = parentOf(at)) {
+    if (at.contains(judge.el)) {
+      return false;
+    }
+
+    const { style } = readLayer(at, ctx);
+
+    if (style.position === "fixed") {
+      return false;
+    }
+
+    if (
+      at !== node &&
+      style.position !== "static" &&
+      style.zIndex !== "auto" &&
+      style.overflowX !== "visible" &&
+      style.overflowY !== "visible" &&
+      hides(at, judge, ctx)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const hidesAlways = (
+  node: Element,
+  judge: Judge,
+  ctx: RuleContext
+): boolean => {
+  const { text } = judge;
+  const spill = text.height * GLYPH_SPILL;
+  const box = paintedBox(rectOf(node, ctx), readLayer(node, ctx).style);
+
+  return (
+    box !== null &&
+    sweptOver(
+      judge.el,
+      node,
+      box,
+      new DOMRect(
+        text.left - spill,
+        text.top - spill,
+        text.width + spill * 2,
+        text.height + spill * 2
+      )
+    )
+  );
+};
+
 const BORDER_SIDES = ["Top", "Right", "Bottom", "Left"] as const;
 
 const allOrNothing = (color: string): boolean => {
@@ -7120,6 +7237,25 @@ const underGroup = (node: Element, judge: Judge): boolean =>
   judge.group.contains(node) &&
   !paintsAbove(node, judge.el);
 
+const behindHider = (
+  node: Element,
+  judge: Judge,
+  plain: boolean,
+  ctx: RuleContext
+): boolean => {
+  if (insideHider(node, judge, ctx)) {
+    return true;
+  }
+
+  if (judge.fails && plain && hides(node, judge, ctx)) {
+    HIDDEN.by ||= hidesAlways(node, judge, ctx);
+
+    return true;
+  }
+
+  return false;
+};
+
 const holdsBeside =
   (whole: Judge, ctx: RuleContext): Harmless =>
   (node, style, shadow, away, spill, at) => {
@@ -7148,9 +7284,7 @@ const holdsBeside =
       return known;
     }
 
-    if (judge.fails && plain && hides(node, judge, ctx)) {
-      HIDDEN.by = true;
-
+    if (behindHider(node, judge, plain, ctx)) {
       return true;
     }
 

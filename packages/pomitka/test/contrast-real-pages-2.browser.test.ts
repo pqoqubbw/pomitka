@@ -1479,6 +1479,39 @@ describe("contrast on more rows taken from real pages", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("paper.design fixed footer that page content covers until the page is scrolled to the end is judged on the footer", async () => {
+    document.body.innerHTML = `<section>
+      <main style="position: relative; z-index: 1; overflow: hidden; height: 1600px; background: rgb(252, 252, 250)"><div style="position: absolute; inset: 0; z-index: 0; background-image: ${corner("rgba(0, 0, 0, 0.1)")}; background-size: 8px 8px"></div></main>
+      <footer style="clip-path: border-box; overflow: hidden; height: 1400px; background: rgb(252, 252, 250)">
+        <div style="position: fixed; left: 100px; top: 120px; isolation: isolate">
+          <h4 data-expect="contrast:certain" style="margin: 0; font: 500 14px/28px sans-serif; color: color(srgb 0.094 0.094 0.094 / 0.5)">Tools</h4>
+          <h4 style="margin: 0; font: 500 14px/28px sans-serif; color: rgb(24, 24, 24)">Community</h4>
+          <div style="position: relative; width: 120px">
+            <div style="position: absolute; inset: 0; background-image: ${corner("rgb(236, 236, 236)")}; background-size: 4px 4px"></div>
+            <h4 data-expect="contrast:review" style="position: relative; margin: 0; font: 500 14px/28px sans-serif; color: color(srgb 0.094 0.094 0.094 / 0.5)">Compare</h4>
+          </div>
+        </div>
+      </footer>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("a fixed label under page content that covers it at every scroll offset stays hidden", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: fixed; left: 100px; top: 40px">
+        <p style="margin: 0; font: 14px/28px sans-serif; color: rgb(153, 153, 153)">Behind the page</p>
+      </div>
+      <main style="position: relative; z-index: 1; overflow: hidden; height: 2400px; background: rgb(255, 255, 255)"></main>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("mintlify.design collapsed code block scrolled by a script keeps the lines above the cut on the card", async () => {
     document.body.innerHTML = `<section>${collapsed(MENTHA_DARK, codeLines("rgb(180, 180, 180)", 30))}</section>`;
     document.querySelector("#cb-view")?.scrollTo(0, 140);
