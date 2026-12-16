@@ -463,9 +463,9 @@ describe.skipIf(!REPLAYS)(
         document.body.innerHTML = `<section>${under}
           <div data-backdrop style="position: fixed; inset: 0; z-index: -1; background: rgb(255, 255, 255) url('${STRIPES}') 0 0 / 6px 6px; will-change: opacity; opacity: 1"></div>
           <div style="height: 3000px; padding: 40px; font: 16px/24px sans-serif">
-            <p data-expect="${dark}" style="color: rgb(24, 29, 39)">Get started</p>
+            <p data-expect="${dark}" data-expect-firefox="contrast:review" style="color: rgb(24, 29, 39)">Get started</p>
             <p data-expect="${gray}" style="color: rgb(113, 118, 128)">From 3,650+ reviews</p>
-            <p data-expect="${light}" style="color: rgb(190, 190, 190)">Free versions</p>
+            <p data-expect="${light}" data-expect-firefox="contrast:review" style="color: rgb(190, 190, 190)">Free versions</p>
           </div>
         </section>`;
 

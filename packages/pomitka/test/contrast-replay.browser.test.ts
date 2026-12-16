@@ -153,6 +153,18 @@ const glowing = (id: string, radius: number, want: string): string =>
     "overflow: hidden; background: rgb(17, 24, 39)"
   );
 
+const checker = (dark: number, light: number): string =>
+  painted((paint) => {
+    for (let y = 0; y < 100; y += 2) {
+      for (let x = 0; x < 400; x += 2) {
+        const level = (x + y) % 4 === 0 ? dark : light;
+
+        paint.fillStyle = `rgb(${level}, ${level}, ${level})`;
+        paint.fillRect(x, y, 2, 2);
+      }
+    }
+  });
+
 const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}`)
@@ -433,6 +445,17 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       "speckled:review",
       "vivid:certain",
     ]);
+  });
+
+  it("bounds a fine pattern scaled down slightly by the ringing of a Lanczos filter, which Firefox paints well past the darkest and lightest pixels of the image", async () => {
+    document.body.innerHTML = `<section>
+      ${shown(checker(150, 230), "width: 392px; height: 98px; object-fit: fill", "ringing", "rgb(0, 0, 0)")}
+      ${shown(checker(200, 240), "width: 392px; height: 98px; object-fit: fill", "light", "rgb(0, 0, 0)")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(tiers(engine)).toStrictEqual(["ringing:review"]);
   });
 
   it("reports the colors the browser painted, not the widened bounds it decides on", async () => {

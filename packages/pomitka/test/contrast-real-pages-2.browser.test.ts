@@ -147,6 +147,8 @@ const UNPLAYED = 'data-expect-webkit="contrast:review"';
 
 const FAILS = `data-expect="contrast:certain" ${UNPLAYED}`;
 
+const SVG_UNDRAWN = 'data-expect-firefox="contrast:review"';
+
 const fade = (
   id: string,
   [y1, y2]: readonly [number, number],
@@ -368,7 +370,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </style>
       <div style="background: rgb(10, 10, 10)">
         <div class="vc-root">
-          ${teamCard(portrait("rgb(120, 110, 100)", "rgb(40, 44, 48)"), `<p ${UNPLAYED} style="color: rgb(237, 237, 237)">Mery Kaftar</p><p ${FAILS} style="color: rgb(70, 70, 70)">Designer</p>`)}
+          ${teamCard(portrait("rgb(120, 110, 100)", "rgb(40, 44, 48)"), `<p ${UNPLAYED} data-expect-firefox="contrast:review" style="color: rgb(237, 237, 237)">Mery Kaftar</p><p ${FAILS} data-expect-firefox="contrast:review" style="color: rgb(70, 70, 70)">Designer</p>`)}
           ${teamCard(portrait("rgb(40, 44, 48)", "rgb(250, 250, 250)"), '<p data-expect="contrast:review" style="color: rgb(237, 237, 237)">Rauno Freiberg</p>')}
         </div>
       </div>`,
@@ -385,8 +387,8 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="cc-hero">
         <img class="cc-glow" alt="" src="${SOFT_GLOW}">
         <div class="cc-copy">
-          <p ${UNPLAYED} style="color: rgb(160, 164, 180)">Rebuild the tools you use every day</p>
-          <p ${FAILS} style="color: rgb(64, 68, 80)">47 stages</p>
+          <p ${UNPLAYED} ${SVG_UNDRAWN} style="color: rgb(160, 164, 180)">Rebuild the tools you use every day</p>
+          <p ${FAILS} ${SVG_UNDRAWN} style="color: rgb(64, 68, 80)">47 stages</p>
         </div>
       </div>
       <div class="cc-hero">
@@ -398,7 +400,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="cc-hero">
         <img class="cc-glow" alt="" src="${SOLID_DOT}">
         <div class="cc-copy">
-          <p ${FAILS} style="color: rgb(170, 170, 170)">Build your own Redis</p>
+          <p ${FAILS} ${SVG_UNDRAWN} style="color: rgb(170, 170, 170)">Build your own Redis</p>
         </div>
       </div>`,
     name: "codecrafters.io copy over a glow drawn by an SVG image with a blur filter is replayed from the drawing itself, a glow that animates stays for review, and a solid shape under light text fails",
@@ -1395,7 +1397,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </style>
       <div class="st-stat"><img alt="" src="${halves("rgb(246, 249, 252)", "rgb(225, 232, 240)")}">
         <p ${UNPLAYED}>99.999% <a href="#uptime" ${UNPLAYED}>historical uptime</a> <a href="#status" ${FAILS} style="color: rgb(100, 128, 178)">for Stripe services</a></p>
-        <div class="st-card"><h4 ${UNPLAYED}>Stripe Atlas.</h4><p ${UNPLAYED}>Incorporate and get everything you need to fundraise, bank, and accept payments in two business days.</p></div>
+        <div class="st-card"><h4 ${UNPLAYED}>Stripe Atlas.</h4><p data-expect="contrast:review">Incorporate and get everything you need to fundraise, bank, and accept payments in two business days.</p></div>
       </div>
       <div class="st-stat st-on"><img alt="" src="${halves("rgb(246, 249, 252)", "rgb(225, 232, 240)")}">
         <p ${UNPLAYED}>135+ <a href="#currencies" data-expect="contrast:review">currencies supported</a></p>

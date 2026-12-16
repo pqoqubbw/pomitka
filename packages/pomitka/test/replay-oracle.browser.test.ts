@@ -517,12 +517,16 @@ const hazeRow = (want: string, color: string): string =>
   `<div style="position:relative;height:100%;overflow:hidden;background:rgb(19, 19, 22)"><img alt="" src="${SEE_GLOW}" style="position:absolute;left:0;top:-100px;width:400px;height:400px"><p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;color:${color}">Plans for every stage</p></div>`;
 
 const glowRow = (want: string, color: string): string =>
-  `<div style="position:relative;height:100%;overflow:hidden;background:rgb(0, 16, 21)"><img alt="" src="${GLOW_SVG}" style="position:absolute;left:-180px;top:-300px;width:720px;height:720px;object-fit:contain"><p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;color:${color}">Rebuild the tools you use</p></div>`;
+  `<div style="position:relative;height:100%;overflow:hidden;background:rgb(0, 16, 21)"><img alt="" src="${GLOW_SVG}" style="position:absolute;left:-180px;top:-300px;width:720px;height:720px;object-fit:contain"><p data-want="${want}" ${SVG_UNDRAWN} style="${TEXT}position:relative;padding:48px 12px;color:${color}">Rebuild the tools you use</p></div>`;
 
 const cardRow = (want: string, color: string): string =>
-  `<div style="position:relative;height:100%;overflow:hidden;background:#0a0a0a"><div style="position:relative;height:100%;transform:translateX(0);background:rgba(0, 0, 0, 0.4)"><img alt="" src="${PORTRAIT}" style="position:absolute;z-index:-1;left:20px;top:-110px;width:320px;height:150px;filter:blur(32px) grayscale(1) saturate(2);transform:scale(1.1)"><p data-want="${want}" style="${TEXT}position:relative;padding:60px 12px 0;color:${color}">Mery Kaftar</p></div></div>`;
+  `<div style="position:relative;height:100%;overflow:hidden;background:#0a0a0a"><div style="position:relative;height:100%;transform:translateX(0);background:rgba(0, 0, 0, 0.4)"><img alt="" src="${PORTRAIT}" style="position:absolute;z-index:-1;left:20px;top:-110px;width:320px;height:150px;filter:blur(32px) grayscale(1) saturate(2);transform:scale(1.1)"><p data-want="${want}" data-want-firefox="review" style="${TEXT}position:relative;padding:60px 12px 0;color:${color}">Mery Kaftar</p></div></div>`;
 
 const TEXT = "margin:0;font:16px/24px Arial, sans-serif;";
+
+const SVG_UNDRAWN = 'data-want-firefox="review"';
+
+const ENGINE_WANT = `want${server.browser.charAt(0).toUpperCase()}${server.browser.slice(1)}`;
 
 const TITLE = "margin:0;font:bold 32px/40px Arial, sans-serif;";
 
@@ -860,7 +864,7 @@ const BUILT: readonly {
     name: "light text on a dark box with a faint line image inside a frosted wrapper",
   },
   {
-    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background:url(${tiles("")}) 0 0 / 12px 12px"><p data-want="pass" style="${TEXT}color:#fff">Pattern section</p></div>`,
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background:url(${tiles("")}) 0 0 / 12px 12px"><p data-want="pass" ${SVG_UNDRAWN} style="${TEXT}color:#fff">Pattern section</p></div>`,
     name: "white text on a still svg pattern the replay draws as it is",
   },
   {
@@ -1799,7 +1803,11 @@ describe("replayed contrast against painted pixels", () => {
 
       expect(
         texts.map((el, at) => `${named(el)}: ${rows[at]?.tier ?? ""}`)
-      ).toStrictEqual(texts.map((el) => `${named(el)}: ${el.dataset.want}`));
+      ).toStrictEqual(
+        texts.map(
+          (el) => `${named(el)}: ${el.dataset[ENGINE_WANT] ?? el.dataset.want}`
+        )
+      );
     },
     120_000
   );
