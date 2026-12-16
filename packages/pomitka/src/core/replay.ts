@@ -7002,22 +7002,18 @@ const rangeOf = (
 
 type Span = { x0: number; x1: number; y0: number; y1: number };
 
+const BACK_NEAR = new Float64Array(6);
+
+const FORE_NEAR = new Float64Array(6);
+
 const around = (
   bounds: Bounds,
-  win: Box,
-  span: Span,
-  slack: number,
-  x: number,
-  y: number
-): [number, number, number, number, number, number] => {
-  const out: [number, number, number, number, number, number] = [
-    BYTE,
-    BYTE,
-    BYTE,
-    0,
-    0,
-    0,
-  ];
+  { span, win }: { span: Span; win: Box },
+  { slack, x, y }: { slack: number; x: number; y: number },
+  out: Float64Array
+): Float64Array => {
+  out.fill(BYTE, 0, 3);
+  out.fill(0, 3, 6);
 
   for (let dy = -1; dy <= 1; dy += 1) {
     const row = Math.min(Math.max(y + dy, span.y0), span.y1 - 1);
@@ -7027,15 +7023,16 @@ const around = (
       const from = (row * win.width + column) * 3;
 
       for (let channel = 0; channel < 3; channel += 1) {
-        out[channel] = Math.min(
-          out[channel] ?? 0,
-          bounds.low[from + channel] ?? 0
-        );
+        const low = bounds.low[from + channel] ?? 0;
+        const high = bounds.high[from + channel] ?? 0;
 
-        out[channel + 3] = Math.max(
-          out[channel + 3] ?? 0,
-          bounds.high[from + channel] ?? 0
-        );
+        if (low < (out[channel] ?? 0)) {
+          out[channel] = low;
+        }
+
+        if (high > (out[channel + 3] ?? 0)) {
+          out[channel + 3] = high;
+        }
       }
     }
   }
@@ -7051,7 +7048,7 @@ const around = (
 const ratioOf = (light: number, dark: number): number =>
   (light + FLARE) / (dark + FLARE);
 
-const lumaAt = (levels: Uint8ClampedArray, at: number): number =>
+const lumaAt = (levels: ArrayLike<number>, at: number): number =>
   lumaOf(levels[at] ?? 0, levels[at + 1] ?? 0, levels[at + 2] ?? 0);
 
 const colorAt = (levels: Uint8ClampedArray, at: number): Rgba => ({
@@ -7100,12 +7097,15 @@ const tallyOf = ({ read, slack, solid, win }: Pass, span: Span): Tally => {
 
   for (let y = span.y0; y < span.y1; y += 1) {
     for (let x = span.x0; x < span.x1; x += 1) {
-      const b = around(back, win, span, slack, x, y);
-      const f = fore === null ? null : around(fore, win, span, slack, x, y);
-      const backLow = lumaOf(b[0], b[1], b[2]);
-      const backHigh = lumaOf(b[3], b[4], b[5]);
-      const inkLow = f === null ? solid : lumaOf(f[0], f[1], f[2]);
-      const inkHigh = f === null ? solid : lumaOf(f[3], f[4], f[5]);
+      const b = around(back, { span, win }, { slack, x, y }, BACK_NEAR);
+      const f =
+        fore === null
+          ? null
+          : around(fore, { span, win }, { slack, x, y }, FORE_NEAR);
+      const backLow = lumaAt(b, 0);
+      const backHigh = lumaAt(b, 3);
+      const inkLow = f === null ? solid : lumaAt(f, 0);
+      const inkHigh = f === null ? solid : lumaAt(f, 3);
       let near = 1;
 
       if (inkLow > backHigh) {
