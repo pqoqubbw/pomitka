@@ -48,7 +48,10 @@ const flatten = (node: ContainerDirective): RootContent[] => {
 
           return {
             ...kid,
-            children: [{ type: "text", value: `${step}. ` }, ...kid.children],
+            children: [
+              { type: "text", value: `${String(step).padStart(2, "0")} ` },
+              ...kid.children,
+            ],
           } satisfies Heading;
         }
 
