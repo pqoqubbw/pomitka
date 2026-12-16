@@ -3314,15 +3314,102 @@ const tiltIn = ({ fore, rect, style }: Node, scene: Scene): Tilt | null => {
   return fore === null ? tiltOf(style, rect) : foreTilt(style, rect);
 };
 
+const RADIUS = /^(?<size>[\d.]+)px(?: (?<other>[\d.]+)px)?$/u;
+
+const cornerOf = (
+  style: CSSStyleDeclaration,
+  corner: string
+): { x: number; y: number } | null => {
+  const found = RADIUS.exec(
+    style.getPropertyValue(`border-${corner}-radius`)
+  )?.groups;
+
+  return found === undefined
+    ? null
+    : { x: Number(found.size), y: Number(found.other ?? found.size) };
+};
+
+const roundHolds = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  inner: Box
+): boolean =>
+  CORNERS.every((corner) => {
+    const radius = cornerOf(style, corner);
+
+    if (radius === null) {
+      return false;
+    }
+
+    if (radius.x === 0 || radius.y === 0) {
+      return true;
+    }
+
+    const right = corner.endsWith("right");
+    const bottom = corner.startsWith("bottom");
+    const x = right ? inner.left + inner.width : inner.left;
+    const y = bottom ? inner.top + inner.height : inner.top;
+    const cx = right ? rect.right - radius.x : rect.left + radius.x;
+    const cy = bottom ? rect.bottom - radius.y : rect.top + radius.y;
+    const dx = right ? Math.max(0, x - cx) : Math.max(0, cx - x);
+    const dy = bottom ? Math.max(0, y - cy) : Math.max(0, cy - y);
+
+    return (dx / radius.x) ** 2 + (dy / radius.y) ** 2 <= 1;
+  });
+
+const sheetOver = (scene: Scene, el: Element, under: Element): number => {
+  const style = getComputedStyle(el);
+
+  if (
+    el.contains(under) ||
+    style.backgroundClip !== "border-box" ||
+    style.mixBlendMode !== "normal" ||
+    backdropOf(style) !== "none" ||
+    !inertFilter(style.filter) ||
+    !paintsBefore(under, el)
+  ) {
+    return 0;
+  }
+
+  const rect = flatRect(
+    el.getBoundingClientRect(),
+    scene.frame,
+    slipFor(scene, el)
+  );
+
+  if (!within(scene.reach, rect) || !roundHolds(style, rect, scene.reach)) {
+    return 0;
+  }
+
+  let shown = alphaOf(style.backgroundColor);
+
+  for (
+    let at: Element | null = el;
+    at !== null && !at.contains(under);
+    at = flatParentOf(at)
+  ) {
+    shown *= Number(getComputedStyle(at).opacity);
+  }
+
+  return shown;
+};
+
+const shownThrough = (scene: Scene, el: Element): number =>
+  scene.chain.reduce((left, at) => left * (1 - sheetOver(scene, at, el)), 1);
+
 const smudge = (
   node: Node,
   facts: Facts,
+  scene: Scene,
   { known, stretch }: { known: number; stretch: number }
 ): void => {
   const blurs = blursOf(node.style.filter).filter((radius) => radius > 0);
 
   if (blurs.length > 0) {
-    facts.smear = Math.max(facts.smear, strengthOf(node));
+    facts.smear = Math.max(
+      facts.smear,
+      strengthOf(node) * shownThrough(scene, node.el)
+    );
 
     facts.blur =
       facts.unknown > known
@@ -3844,7 +3931,7 @@ const emit = (
       : [...placedAt(tilt.box, at), ...tilt.css];
   const group = node.group ? groupDecl(style, facts) : [];
 
-  smudge(node, facts, { known, stretch: tilt?.stretch ?? 1 });
+  smudge(node, facts, scene, { known, stretch: tilt?.stretch ?? 1 });
 
   if (node.fore !== null || el !== scene.glass) {
     return `${open}${tagged([...place, ...decl, ...group], inner)}${close}`;

@@ -247,6 +247,21 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .hf-grid { position: relative; display: grid; grid-template-columns: repeat(2, 260px); gap: 12px; padding: 40px; background: rgb(255, 255, 255); font: 16px/24px sans-serif; }
+        .hf-glow { position: absolute; inset: 120px 0 0; height: 50%; transform: rotate(6deg); border-radius: 50%; background: linear-gradient(rgba(236, 72, 153, 0.1), rgb(255, 255, 255) 50%, rgba(59, 130, 246, 0.1)); filter: blur(40px); }
+        .hf-card { position: relative; height: 180px; padding: 20px; border-radius: 26px; background: rgba(255, 255, 255, 0.8); }
+        .hf-card p { margin: 0; color: rgb(106, 114, 130); }
+      </style>
+      <div class="hf-grid">
+        <div class="hf-glow"></div>
+        <div class="hf-card"><p ${UNPLAYED}>State-of-the-art AI models</p></div>
+        <div class="hf-card" style="background: rgba(255, 255, 255, 0.1)"><p data-expect="contrast:review">Python client</p></div>
+      </div>`,
+    name: "huggingface.co card text over a blurred glow is judged with the glow's blur error damped by the card fill",
+  },
+  {
+    html: `
+      <style>
         .pb-desk { position: relative; height: 400px; font: 15px/20px sans-serif; }
         .pb-paper { position: absolute; inset: 0; background: linear-gradient(rgb(253, 238, 205), rgb(255, 254, 244)); }
         .pb-window { position: relative; height: 380px; overflow: hidden; border-radius: 8px; background: rgb(211, 218, 198); }
