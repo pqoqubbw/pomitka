@@ -33,6 +33,10 @@ const SEEK_MS = 2000;
 
 const SECOND = 1000;
 
+const BRIGHT = new Set(["pq", "hlg"]);
+
+const LIGHTS = new WeakMap<HTMLVideoElement, { src: string; hdr: boolean }>();
+
 const TWINS = new WeakMap<HTMLVideoElement, Twin>();
 
 const HOLDS = new WeakMap<HTMLVideoElement, () => void>();
@@ -185,6 +189,29 @@ const resting = (video: HTMLVideoElement): boolean | "soon" => {
   return "soon";
 };
 
+const hdr = (video: HTMLVideoElement): boolean => {
+  const known = LIGHTS.get(video);
+
+  if (known?.src === video.currentSrc) {
+    return known.hdr;
+  }
+
+  let bright = false;
+
+  try {
+    const frame = new VideoFrame(video);
+
+    bright = BRIGHT.has(frame.colorSpace.transfer ?? "");
+    frame.close();
+  } catch {
+    bright = false;
+  }
+
+  LIGHTS.set(video, { hdr: bright, src: video.currentSrc });
+
+  return bright;
+};
+
 const reelIn = (
   video: HTMLVideoElement,
   place: Place,
@@ -208,6 +235,10 @@ const reelIn = (
     return rest === "soon" ? "sampling" : null;
   }
 
+  if (hdr(video)) {
+    return null;
+  }
+
   const stamp = `${video.currentSrc}|${video.currentTime}`;
   const own = frameIn(video, sourceOf(video), place, stamp);
 
@@ -219,6 +250,10 @@ const reelIn = (
 
   if (twin.state !== "ready") {
     return twin.state === "loading" ? "sampling" : null;
+  }
+
+  if (hdr(twin.video)) {
+    return null;
   }
 
   const copied = frameIn(

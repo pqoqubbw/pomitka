@@ -343,6 +343,30 @@ describe.skipIf(!REPLAYS)(
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     });
 
+    it("leaves text over an hdr video for review, since its pixels are tone mapped on readback and brighter than white on the screen", async () => {
+      const real = globalThis.VideoFrame;
+
+      globalThis.VideoFrame = class {
+        readonly colorSpace = { transfer: "pq" };
+
+        close(): void {
+          this.colorSpace.transfer = "pq";
+        }
+      } as unknown as typeof VideoFrame;
+
+      try {
+        document.body.innerHTML = `<section>${boxed("bright", reel("bright", DARK_REEL), "rgb(45, 45, 45)", "contrast:review")}</section>`;
+
+        await loaded(reelOf("bright"));
+
+        engine = await audit("aa", [contrast]);
+
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      } finally {
+        globalThis.VideoFrame = real;
+      }
+    });
+
     it("reports nothing for text over a video that is about to end, then judges it by the last frame", async () => {
       document.body.innerHTML = `<section>${boxed("ending", reel("ending", TURNING_REEL), WHITE)}</section>`;
 
