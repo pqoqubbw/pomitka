@@ -2921,6 +2921,15 @@ const freeOf = (free: Free, s: CSSStyleDeclaration): Free => {
   return s.position === "absolute" && free === "" ? "absolute" : free;
 };
 
+const beforeStart = (
+  node: Element,
+  s: CSSStyleDeclaration,
+  rect: DOMRect,
+  box: DOMRect
+): boolean =>
+  rect.bottom + node.scrollTop <= box.top ||
+  (s.direction !== "rtl" && rect.right + node.scrollLeft <= box.left);
+
 const outOfReach = (el: Element, text: DOMRect): boolean => {
   let rect = text;
   let free = freeOf("", getComputedStyle(el));
@@ -2943,6 +2952,10 @@ const outOfReach = (el: Element, text: DOMRect): boolean => {
     const box = node.getBoundingClientRect();
 
     if (SCROLLING.has(s.overflowX) || SCROLLING.has(s.overflowY)) {
+      if (beforeStart(node, s, rect, box)) {
+        return true;
+      }
+
       rect = projectInto(rect, box);
     } else if (
       CLIPS.has(s.overflowX) &&

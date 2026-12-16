@@ -1702,6 +1702,33 @@ describe("contrast on more rows taken from real pages", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("designsystem.digital.gov label parked left of a scroller start is out of reach, and text scrolled out of view above stays judged", async () => {
+    document.body.innerHTML = `<section>
+      <div style="height: 200px; overflow: hidden auto; background: rgb(255, 255, 255)">
+        <div style="position: relative; height: 600px; font: 12px/14px sans-serif">
+          <span style="position: absolute; left: -15000px; top: 40px; color: rgb(250, 250, 250)">View on GitHub</span>
+        </div>
+      </div>
+      <div id="scrolled" style="height: 200px; overflow: hidden auto; background: rgb(255, 255, 255)">
+        <div style="height: 900px; font: 14px/20px sans-serif">
+          <p data-expect="contrast:certain" style="margin: 0; color: rgb(170, 170, 170)">Scrolled past</p>
+        </div>
+      </div>
+      <div id="sideways" style="width: 300px; overflow: auto hidden; background: rgb(255, 255, 255)">
+        <div style="width: 1200px; font: 14px/20px sans-serif">
+          <p data-expect="contrast:certain" style="margin: 0; width: 200px; color: rgb(170, 170, 170)">Scrolled aside</p>
+        </div>
+      </div>
+    </section>`;
+
+    document.querySelector("#scrolled")?.scrollTo(0, 400);
+    document.querySelector("#sideways")?.scrollTo(600, 0);
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("paper.design fixed footer that page content covers until the page is scrolled to the end is judged on the footer", async () => {
     document.body.innerHTML = `<section>
       <main style="position: relative; z-index: 1; overflow: hidden; height: 1600px; background: rgb(252, 252, 250)"><div style="position: absolute; inset: 0; z-index: 0; background-image: ${corner("rgba(0, 0, 0, 0.1)")}; background-size: 8px 8px"></div></main>
