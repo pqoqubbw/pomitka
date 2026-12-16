@@ -3373,12 +3373,37 @@ const scrollFrameOf = (el: Element): Element | null => {
   return null;
 };
 
+const pageStart = (wide: number, tall: number): number | null => {
+  const html = getComputedStyle(document.documentElement);
+  const body = document.body ? getComputedStyle(document.body) : html;
+
+  if (wide === 0 && tall === 0) {
+    return 0;
+  }
+
+  if (
+    html.writingMode !== "horizontal-tb" ||
+    body.writingMode !== "horizontal-tb" ||
+    (wide > 0 && html.direction !== body.direction)
+  ) {
+    return null;
+  }
+
+  return html.direction === "rtl" ? -wide : 0;
+};
+
 const coversAlways = (box: Edges, text: DOMRect): boolean => {
   const root = DOC.scrollingElement(document) ?? document.documentElement;
   const down = root.scrollTop;
-  const right = Math.abs(root.scrollLeft);
   const tall = Math.max(0, root.scrollHeight - root.clientHeight);
   const wide = Math.max(0, root.scrollWidth - root.clientWidth);
+  const start = pageStart(wide, tall);
+
+  if (start === null) {
+    return false;
+  }
+
+  const right = root.scrollLeft - start;
 
   return (
     box.top + down <= text.top &&

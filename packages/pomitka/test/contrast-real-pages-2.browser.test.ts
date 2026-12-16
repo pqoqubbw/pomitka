@@ -2182,6 +2182,25 @@ describe("contrast on more rows taken from real pages", () => {
     }
   );
 
+  it("a fixed label on a right-to-left page that scrolls sideways out from under page content is judged", async () => {
+    document.documentElement.dir = "rtl";
+    document.body.innerHTML = `<section>
+      <div style="position: fixed; left: 20px; top: 40px">
+        <p data-expect="contrast:certain" style="margin: 0; font: 14px/28px sans-serif; color: rgb(153, 153, 153)">Behind the page</p>
+      </div>
+      <main style="position: absolute; z-index: 1; left: 0; top: 0; width: 400vw; height: 120px; background: rgb(255, 255, 255)"></main>
+      <div style="width: 300vw; height: 10px"></div>
+    </section>`;
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      document.documentElement.removeAttribute("dir");
+    }
+  });
+
   it("a fixed label under page content that covers it at every scroll offset stays hidden", async () => {
     document.body.innerHTML = `<section>
       <div style="position: fixed; left: 100px; top: 40px">
