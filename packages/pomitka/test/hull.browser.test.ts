@@ -27,6 +27,13 @@ const straight = (from: Rgba, to: Rgba, t: number): Rgba => ({
   r: from.r + (to.r - from.r) * t,
 });
 
+const shaded = (color: Rgba): Rgba => ({
+  a: 1,
+  b: color.b * 0.4,
+  g: color.g * 0.4,
+  r: color.r * 0.4,
+});
+
 const darkest = (colors: readonly Rgba[]): number =>
   Math.min(...colors.map(luminance));
 
@@ -82,12 +89,6 @@ describe(gradientHull, () => {
   it("bounds a scrim over an oklab blend whose sampled tones outgrow the color budget", () => {
     const blue = rgb(10, 20, 200);
     const orange = rgb(250, 180, 20);
-    const shaded = (color: Rgba): Rgba => ({
-      a: 1,
-      b: color.b * 0.4,
-      g: color.g * 0.4,
-      r: color.r * 0.4,
-    });
     const hull = hullUnder(
       "linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.6)), linear-gradient(to right in oklab, rgb(10, 20, 200), rgb(250, 180, 20))"
     );
@@ -95,8 +96,7 @@ describe(gradientHull, () => {
 
     expect([
       darkest(hull) <= darkest(plain.map(shaded)),
-      Math.max(...hull.map(luminance)) >=
-        Math.max(...plain.map(luminance)),
+      Math.max(...hull.map(luminance)) >= Math.max(...plain.map(luminance)),
     ]).toStrictEqual([true, true]);
   });
 });

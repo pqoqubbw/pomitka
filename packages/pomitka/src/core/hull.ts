@@ -1455,7 +1455,7 @@ const stack = (top: readonly Rgba[], bottom: readonly Rgba[]): Rgba[] => [
 
 const cornerOf = (low: number[], high: number[], mask: number): Rgba => {
   const pick = (bit: number): number =>
-    (mask & (1 << bit)) === 0 ? (low[bit] ?? 0) : (high[bit] ?? 0);
+    Math.floor(mask / 2 ** bit) % 2 === 0 ? (low[bit] ?? 0) : (high[bit] ?? 0);
   const a = pick(3);
 
   return a === 0
@@ -1468,10 +1468,10 @@ const cornersOf = (tones: readonly Rgba[]): Rgba[] => {
   const high = [0, 0, 0, 0];
 
   for (const { a, b, g, r } of tones) {
-    [r * a, g * a, b * a, a].forEach((value, at) => {
+    for (const [at, value] of [r * a, g * a, b * a, a].entries()) {
       low[at] = Math.min(low[at] ?? 1, value);
       high[at] = Math.max(high[at] ?? 0, value);
-    });
+    }
   }
 
   if (high.slice(0, 3).some((value) => value > (low[3] ?? 0) + FLAT)) {
@@ -1559,9 +1559,7 @@ const gradientHull = (
 ): Rgba[] | null => hullWith(style, { box, text }, true);
 
 const rectKey = (rect: DOMRect | null): string =>
-  rect === null
-    ? "-"
-    : `${rect.left},${rect.top},${rect.width},${rect.height}`;
+  rect === null ? "-" : `${rect.left},${rect.top},${rect.width},${rect.height}`;
 
 const keptHull = (
   style: CSSStyleDeclaration,

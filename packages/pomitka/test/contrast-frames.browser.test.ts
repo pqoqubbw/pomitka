@@ -349,12 +349,14 @@ describe.skipIf(!REPLAYS)(
       globalThis.VideoFrame = class {
         readonly colorSpace: { transfer: string };
 
-        readonly close = (): undefined => undefined;
+        readonly close: () => void;
 
         constructor(video: HTMLVideoElement) {
           this.colorSpace = {
             transfer: video.dataset.reel === "bright" ? "pq" : "bt709",
           };
+
+          this.close = (): undefined => undefined;
         }
       } as unknown as typeof VideoFrame;
 

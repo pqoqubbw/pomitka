@@ -92,7 +92,12 @@ import type {
   View,
 } from "../core/fills";
 import { glowBeside } from "../core/glow";
-import { gradientHull, keptHull, opaqueGradient, stopTones } from "../core/hull";
+import {
+  gradientHull,
+  keptHull,
+  opaqueGradient,
+  stopTones,
+} from "../core/hull";
 import { inkOf } from "../core/ink";
 import { recheckLater, recheckQuietly } from "../core/later";
 import {
@@ -1073,11 +1078,7 @@ const chainInto = (
       next = composedParentOf(node, ctx);
       parents.set(node, next);
 
-      if (
-        next !== null &&
-        next === parentOf(node) &&
-        isSealed(next, ctx)
-      ) {
+      if (next !== null && next === parentOf(node) && isSealed(next, ctx)) {
         sealed.add(node);
       }
     }
@@ -1340,14 +1341,14 @@ const shadowsClipped = (
   ctx: RuleContext
 ): boolean => {
   const seen = ctx.pass("contrast:clipped-shadows", newClipped);
-  let clipped = seen.get(el);
+  let cut = seen.get(el);
 
-  if (clipped === undefined) {
-    clipped = clipsShadows(el, style);
-    seen.set(el, clipped);
+  if (cut === undefined) {
+    cut = clipsShadows(el, style);
+    seen.set(el, cut);
   }
 
-  return clipped;
+  return cut;
 };
 
 const textReason = (
@@ -2388,13 +2389,11 @@ const castUnder = (
     ink === null ||
     parseColor(ink.webkitTextFillColor || ink.color)?.rgba.a !== 1 ||
     at + 1 >= chain.length ||
-    !chain
-      .slice(0, at)
-      .every((node) => {
-        const { group, opacity } = readLayer(node, ctx);
+    !chain.slice(0, at).every((node) => {
+      const { group, opacity } = readLayer(node, ctx);
 
-        return opacity === 1 && group === null;
-      })
+      return opacity === 1 && group === null;
+    })
   ) {
     return null;
   }
@@ -3399,7 +3398,8 @@ const scrollFrameOf = (el: Element): Element | null => {
 
 const pageStart = (wide: number, tall: number): number | null => {
   const html = getComputedStyle(document.documentElement);
-  const body = document.body ? getComputedStyle(document.body) : html;
+  const page: Element | null = DOC.body(document);
+  const body = page === null ? html : getComputedStyle(page);
 
   if (wide === 0 && tall === 0) {
     return 0;

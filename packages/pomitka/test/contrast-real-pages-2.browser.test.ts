@@ -2062,6 +2062,9 @@ const turnedShader = (id: string, shades: readonly string[]): string => `
     </div>
   </main>`;
 
+const olderLine = (tag: string, size: string): string =>
+  `<${tag} data-expect="contrast:certain" style="margin: 0; flex: none; ${size}; color: rgb(153, 153, 153)">Older message</${tag}>`;
+
 const SHADER_MS = 40;
 
 const shaderLoop = (canvas: HTMLCanvasElement): number => {
@@ -2127,15 +2130,12 @@ describe("contrast on more rows taken from real pages", () => {
   });
 
   it("chat history in a column-reverse scroller and a row-reverse strip stays judged where it starts above or left of the scroller", async () => {
-    const line = (tag: string, size: string): string =>
-      `<${tag} data-expect="contrast:certain" style="margin: 0; flex: none; ${size}; color: rgb(153, 153, 153)">Older message</${tag}>`;
-
     document.body.innerHTML = `<section style="font: 14px/20px sans-serif">
       <div style="height: 200px; overflow: auto; display: flex; flex-direction: column-reverse; background: rgb(255, 255, 255)">
-        ${Array.from({ length: 6 }, () => line("p", "height: 60px")).join("")}
+        ${Array.from({ length: 6 }, () => olderLine("p", "height: 60px")).join("")}
       </div>
       <div style="width: 300px; overflow: auto; display: flex; flex-direction: row-reverse; background: rgb(255, 255, 255)">
-        ${Array.from({ length: 3 }, () => line("span", "width: 200px")).join("")}
+        ${Array.from({ length: 3 }, () => olderLine("span", "width: 200px")).join("")}
       </div>
       <div style="width: 300px; height: 100px; overflow: auto; writing-mode: vertical-rl; background: rgb(255, 255, 255)">
         <div style="block-size: 900px"></div><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153)">Far line</p>
@@ -2196,6 +2196,7 @@ describe("contrast on more rows taken from real pages", () => {
 
   it("a fixed label on a right-to-left page that scrolls sideways out from under page content is judged", async () => {
     document.documentElement.dir = "rtl";
+
     document.body.innerHTML = `<section>
       <div style="position: fixed; left: 20px; top: 40px">
         <p data-expect="contrast:certain" style="margin: 0; font: 14px/28px sans-serif; color: rgb(153, 153, 153)">Behind the page</p>
@@ -3058,9 +3059,11 @@ describe("contrast on more rows taken from real pages", () => {
         (issue) => issue.el?.id === "dim"
       );
 
-      expect([found?.tier, found?.data?.bg, found?.data?.ratio]).toStrictEqual(
-        ["certain", "rgb(37 37 57)", 2]
-      );
+      expect([found?.tier, found?.data?.bg, found?.data?.ratio]).toStrictEqual([
+        "certain",
+        "rgb(37 37 57)",
+        2,
+      ]);
     } finally {
       for (const loop of loops) {
         window.clearInterval(loop);
