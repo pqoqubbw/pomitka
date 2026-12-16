@@ -165,6 +165,12 @@ const checker = (dark: number, light: number): string =>
     }
   });
 
+const sliding = (motion: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100" viewBox="0 0 400 100"><rect width="400" height="100" fill="#fff"/><rect width="200" height="100" fill="#000">${motion}</rect></svg>`)}`;
+
+const slidOver = (src: string, id: string, want: string): string =>
+  `<div style="position: relative; width: 400px; height: 100px; margin-bottom: 8px"><img alt="" src="${src}" style="${FILL}"><p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: 10px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: rgb(204, 204, 204)">Moving</p></div>`;
+
 const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}`)
@@ -407,15 +413,10 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
   });
 
   it("leaves text over an svg picture that moves a shape with animateTransform or animateMotion for review, and reads the same picture held still", async () => {
-    const slide = (motion: string): string =>
-      `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100" viewBox="0 0 400 100"><rect width="400" height="100" fill="#fff"/><rect width="200" height="100" fill="#000">${motion}</rect></svg>`)}`;
-    const over = (src: string, id: string, want: string): string =>
-      `<div style="position: relative; width: 400px; height: 100px; margin-bottom: 8px"><img alt="" src="${src}" style="${FILL}"><p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: 10px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: rgb(204, 204, 204)">Moving</p></div>`;
-
     document.body.innerHTML = `<section>
-      ${over(slide('<animateTransform attributeName="transform" type="translate" values="0 0;200 0;0 0" dur="2s" repeatCount="indefinite"/>'), "turned", "contrast:review")}
-      ${over(slide('<animateMotion path="M 0 0 H 200 Z" dur="2s" repeatCount="indefinite"/>'), "carried", "contrast:review")}
-      ${over(slide(""), "still", "")}
+      ${slidOver(sliding('<animateTransform attributeName="transform" type="translate" values="0 0;200 0;0 0" dur="2s" repeatCount="indefinite"/>'), "turned", "contrast:review")}
+      ${slidOver(sliding('<animateMotion path="M 0 0 H 200 Z" dur="2s" repeatCount="indefinite"/>'), "carried", "contrast:review")}
+      ${slidOver(sliding(""), "still", "")}
     </section>`;
 
     await Promise.all(
