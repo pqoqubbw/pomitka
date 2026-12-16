@@ -337,6 +337,19 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="width: 300px; padding: 8px; background-color: rgb(255, 255, 255); background-image: linear-gradient(rgb(255, 255, 255) 5%, rgb(246, 246, 246) 100%); font: 12px sans-serif">
+        <a href="#top" data-expect="contrast:certain" style="color: rgb(0, 153, 215); text-shadow: rgb(255, 255, 255) 0 1px 0">back to top</a>
+      </div>
+      <div style="width: 300px; padding: 8px; background-color: rgb(255, 255, 255); background-image: linear-gradient(rgb(255, 255, 255) 5%, rgb(246, 246, 246) 100%); font: 12px sans-serif">
+        <a href="#top" data-expect="contrast:review" style="color: rgb(0, 153, 215); text-shadow: rgb(0, 0, 0) 0 1px 0">back to top</a>
+      </div>
+      <div style="width: 300px; padding: 8px; background-color: rgb(255, 255, 255); background-image: linear-gradient(rgb(255, 255, 255) 5%, rgb(246, 246, 246) 100%); font: 12px sans-serif">
+        <a href="#top" data-expect="contrast:review" style="color: rgb(0, 153, 215); text-shadow: rgba(0, 0, 0, 0.8) 0 1px 3px, rgba(0, 0, 0, 0.8) 0 1px 3px">back to top</a>
+      </div>`,
+    name: "docs.lob.com back to top link fails over every tone of its gradient even with its white shadow at full strength, while a crisp dark outline could carry it, and so could two soft shadows that stack darker than either alone",
+  },
+  {
+    html: `
       <div style="width: 300px; padding: 20px; background-image: linear-gradient(rgb(0, 0, 0), rgb(40, 40, 40))">
         <div style="opacity: 0.45"><p data-expect="contrast:review" style="margin: 0; color: rgb(255, 255, 255); font: 16px/24px sans-serif">Custom rules</p></div>
       </div>

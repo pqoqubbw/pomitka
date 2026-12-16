@@ -1100,11 +1100,11 @@ const CASES: readonly { name: string; html: string }[] = [
         <div style="position: relative; padding: 20px 0; background-image: radial-gradient(at 100% 50%, rgb(242, 242, 242), rgb(255, 255, 255) 80%)">
           <ul style="margin: 0; padding: 0 20px; list-style: none; text-shadow: rgb(255, 255, 255) 0 1px 0; font: 15px/33px sans-serif">
             <li><a href="#draggable" style="color: rgb(77, 77, 77)">Draggable</a></li>
-            <li><a href="#droppable" data-expect="contrast:review" style="color: rgb(153, 153, 153)">Droppable</a></li>
+            <li><a href="#droppable" data-expect="contrast:certain" style="color: rgb(153, 153, 153)">Droppable</a></li>
           </ul>
         </div>
       </div>`,
-    name: "jqueryui.com sidebar links with a white text shadow on a light radial gradient",
+    name: "jqueryui.com sidebar links with a white text shadow on a light radial gradient, where the light link fails over every tone even with the shadow at full strength",
   },
   {
     html: `
