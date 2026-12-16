@@ -86,6 +86,7 @@ import type {
   Look,
   Maybe,
   Painted,
+  Stack,
   Tint,
   Tones,
   Torn,
@@ -202,6 +203,7 @@ type Layer = {
   clips: boolean;
   scrolls: boolean;
   contents: boolean;
+  stack: Stack;
 };
 
 type Canvas = { color: Rgba; sheer: boolean; unknown: boolean };
@@ -776,6 +778,7 @@ const layerOf = (
     look,
     opacity: opacityOf(contents, held, style),
     scrolls: SCROLLING.has(overflowX) || SCROLLING.has(overflowY),
+    stack: {},
     style,
     wide: parsed?.outOfGamut ?? false,
   };
@@ -924,6 +927,22 @@ const clamped = (style: CSSStyleDeclaration): boolean =>
   style.webkitLineClamp !== "" &&
   style.webkitLineClamp !== "none";
 
+type Clip = { x: boolean; y: boolean; stop: boolean };
+
+const readClip = (at: Element): Clip => {
+  const style = getComputedStyle(at);
+  const boxed = !BOXLESS.has(style.display);
+
+  return {
+    stop: style.position === "absolute" || style.position === "fixed",
+    x: boxed && clipped(style, style.overflowX),
+    y: boxed && (clipped(style, style.overflowY) || clamped(style)),
+  };
+};
+
+const clipOf = (at: Element): Clip =>
+  inEpoch() ? indexIn("contrast:clip", at, () => readClip(at)) : readClip(at);
+
 const visibleOf = (rect: DOMRect, from: Element): DOMRect => {
   const doc = from.ownerDocument;
   let { left, top, right, bottom } = rect;
@@ -933,11 +952,9 @@ const visibleOf = (rect: DOMRect, from: Element): DOMRect => {
     at && at !== DOC.body(doc) && at !== DOC.documentElement(doc);
     at = parentOf(at)
   ) {
-    const style = getComputedStyle(at);
-    const x = clipped(style, style.overflowX);
-    const y = clipped(style, style.overflowY) || clamped(style);
+    const { stop, x, y } = clipOf(at);
 
-    if ((x || y) && !BOXLESS.has(style.display)) {
+    if (x || y) {
       const box = at.getBoundingClientRect();
 
       if (x) {
@@ -951,7 +968,7 @@ const visibleOf = (rect: DOMRect, from: Element): DOMRect => {
       }
     }
 
-    if (style.position === "absolute" || style.position === "fixed") {
+    if (stop) {
       break;
     }
   }
@@ -1258,9 +1275,14 @@ const lineFilled = (el: Element): boolean =>
     return lineFill(el) || (parent !== null && lineFilled(parent));
   });
 
+const lineColors = (el: Element): readonly [string, string] =>
+  indexIn("contrast:line-colors", el, () => [
+    getComputedStyle(el, "::first-line").color,
+    getComputedStyle(el, "::first-letter").color,
+  ]);
+
 const linePseudoColors = (el: Element, style: CSSStyleDeclaration): boolean => {
-  const firstLine = getComputedStyle(el, "::first-line").color;
-  const firstLetter = getComputedStyle(el, "::first-letter").color;
+  const [firstLine, firstLetter] = lineColors(el);
 
   return (
     (firstLine !== "" && firstLine !== style.color) ||
@@ -1731,6 +1753,7 @@ const pseudoFills = (
       look: layer.look,
       node,
       scroller: x || y ? { rect: rectOf(node, ctx), x, y } : null,
+      stack: layer.stack,
       style: layer.style,
     };
   });

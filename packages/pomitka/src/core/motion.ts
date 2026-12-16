@@ -596,22 +596,41 @@ const restingIn = (
   return seen;
 };
 
+type Tally = { moving: boolean; settling: boolean; ranges: Swing[] };
+
+const tallied = (tally: Tally, items: readonly Seen[]): void => {
+  for (const item of items) {
+    if (item.kind === "range") {
+      tally.ranges.push(item.range);
+    } else if (item.kind === "moving") {
+      tally.moving = true;
+    } else {
+      tally.settling = true;
+    }
+  }
+};
+
 const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
   const { found, live } = ctx.pass("motion:chain", motionsOf);
-  const seen = chain.flatMap((node) => [
-    ...(found.get(node) ?? []),
-    ...restingIn(node, live.get(node), ctx),
-  ]);
-  const ranges = seen.flatMap((item) =>
-    item.kind === "range" ? [item.range] : []
-  );
-  const [range] = ranges;
+  const tally: Tally = { moving: false, ranges: [], settling: false };
 
-  if (seen.some((item) => item.kind === "moving") || ranges.length > 1) {
+  for (const node of chain) {
+    const own = found.get(node);
+
+    if (own !== undefined) {
+      tallied(tally, own);
+    }
+
+    tallied(tally, restingIn(node, live.get(node), ctx));
+  }
+
+  const [range] = tally.ranges;
+
+  if (tally.moving || tally.ranges.length > 1) {
     return "moving";
   }
 
-  if (seen.some((item) => item.kind === "settling")) {
+  if (tally.settling) {
     return "settling";
   }
 

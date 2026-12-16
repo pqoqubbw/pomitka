@@ -1884,11 +1884,14 @@ const covers = (outer: DOMRect, inner: DOMRect): boolean =>
   outer.top <= inner.top + SLACK &&
   outer.bottom >= inner.bottom - SLACK;
 
+type Stack = { context?: boolean };
+
 type Step = {
   node: Element;
   style: CSSStyleDeclaration;
   look: Look | null;
   scroller: { rect: DOMRect; x: boolean; y: boolean } | null;
+  stack: Stack;
 };
 
 const EDGE = 2;
@@ -1916,6 +1919,12 @@ const scrollsAway = (fill: Fill, steps: readonly Step[], at: number): boolean =>
           (scroller.y && atEdge(fill.rect, scroller.rect, "y"))
     );
 
+const contextAt = ({ stack, style }: Step): boolean => {
+  stack.context ??= formsContext(style);
+
+  return stack.context;
+};
+
 const raisedAbove = (
   fill: Fill,
   steps: readonly Step[],
@@ -1931,7 +1940,7 @@ const raisedAbove = (
     }
 
     const { style } = step;
-    const context = formsContext(style);
+    const context = contextAt(step);
 
     if (style.position !== "static" || context) {
       const z = style.position === "static" ? 0 : (zOf(style.zIndex) ?? 0);
@@ -1959,7 +1968,7 @@ const contextAbove = (steps: readonly Step[], at: number): number => {
   for (let index = at + 1; index < steps.length; index += 1) {
     const step = steps[index];
 
-    if (step && formsContext(step.style)) {
+    if (step && contextAt(step)) {
       return index;
     }
   }
@@ -1970,8 +1979,7 @@ const contextAbove = (steps: readonly Step[], at: number): number => {
 const slotOf = (
   fill: Fill,
   steps: readonly Step[],
-  at: number,
-  context: boolean
+  { at, context }: { at: number; context: boolean }
 ): number | null => {
   if (!sunk(fill)) {
     return raisedAbove(fill, steps, at);
@@ -2392,7 +2400,10 @@ const placedOf = (
     }
 
     for (const fill of look?.fills.toReversed() ?? []) {
-      const slot = slotOf(fill, steps, at, look?.context ?? false);
+      const slot = slotOf(fill, steps, {
+        at,
+        context: look?.context ?? false,
+      });
 
       if (fill.pinned && slot !== null && solid !== -1 && slot > solid) {
         continue;
@@ -2554,7 +2565,18 @@ const fillsUnder = (
     : null;
 };
 
-export type { Fill, Free, Look, Maybe, Painted, Tint, Tones, Torn, View };
+export type {
+  Fill,
+  Free,
+  Look,
+  Maybe,
+  Painted,
+  Stack,
+  Tint,
+  Tones,
+  Torn,
+  View,
+};
 export {
   COLOR_TOKEN,
   GRADIENT_LAYER,
