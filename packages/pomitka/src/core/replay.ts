@@ -5366,6 +5366,14 @@ const rimOutside = (
 const smeared = (scene: Scene, node: Element): boolean =>
   unscaled(scene) && !NON_SPACE.test(node.textContent ?? "");
 
+const pastGlass = (
+  scene: Scene,
+  node: Element,
+  above: boolean,
+  band: boolean
+): boolean =>
+  scene.glass !== null && (above || (band && !scene.glass.contains(node)));
+
 const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
   const found = new Map<Element, boolean>();
   const { spread } = scene;
@@ -5397,11 +5405,7 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
       return true;
     }
 
-    if (
-      band !== soft ||
-      ((above || (band && !(scene.glass?.contains(node) ?? false))) &&
-        scene.glass !== null)
-    ) {
+    if (band !== soft || pastGlass(scene, node, above, band)) {
       blocked = true;
 
       return false;
