@@ -4,6 +4,7 @@ import { tagOf } from "./dom";
 import { inertFilter } from "./fills";
 import { byIdIn, rootOf } from "./ids";
 import type { IdRoot } from "./ids";
+import { GRADIENTS } from "./keywords";
 import { microtask } from "./native";
 import { leadingNumber } from "./number";
 import { ellipseLines, flattenPath } from "./svg-path";
@@ -41,11 +42,6 @@ const SILENT: ReadonlySet<string> = new Set([
   "style",
   "symbol",
   "title",
-]);
-
-const GRADIENTS: ReadonlySet<string> = new Set([
-  "linearGradient",
-  "radialGradient",
 ]);
 
 const LIMIT = 2000;

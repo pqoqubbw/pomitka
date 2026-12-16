@@ -8,6 +8,7 @@ import {
   tonesIn,
 } from "./color";
 import type { ParsedColor, Rgba } from "./color";
+import { ANGLE } from "./keywords";
 import {
   GRADIENT_CALL,
   LINEAR_CALL,
@@ -59,8 +60,6 @@ const MAX_COLORS = 1200;
 const KEY_SCALE = 10_000;
 
 const LEGACY = /^(?:rgba?\(|transparent)/u;
-
-const ANGLE = /^(?<value>-?[\d.]+)(?<unit>deg|grad|rad|turn)$/u;
 
 const TURNS: Readonly<Record<string, number>> = {
   deg: 1 / 360,

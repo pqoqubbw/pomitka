@@ -16,6 +16,7 @@ import {
   holdsAll,
   luminance,
   unpremultiply,
+  blend as onto,
 } from "../core/color";
 import type { ParsedColor, Rgba } from "../core/color";
 import type { Harmless } from "../core/cover";
@@ -77,6 +78,7 @@ import {
   shadowTones,
   tornOf,
   visibleShadow,
+  same,
 } from "../core/fills";
 import type {
   Fill,
@@ -99,6 +101,8 @@ import {
   PSEUDOS,
   SCROLLING,
   SIDES,
+  ANGLE,
+  WIDE_COLOR,
 } from "../core/keywords";
 import { recheckLater, recheckQuietly } from "../core/later";
 import {
@@ -304,8 +308,6 @@ const GRADIENT_STEPS = 32;
 const GRADIENT = /^linear-gradient\((?<args>.*)\)$/u;
 
 const GRADIENT_SPLIT = /,(?![^(]*\))/u;
-
-const GRADIENT_ANGLE = /^(?<value>-?[\d.]+)(?<unit>deg|grad|rad|turn)$/u;
 
 const GRADIENT_SIDES: Record<string, number> = {
   "to bottom": 180,
@@ -514,9 +516,6 @@ const flatStop = (raw: string): Rgba | null => {
   return parsed === null || parsed.outOfGamut ? null : parsed.rgba;
 };
 
-const sameRgba = (a: Rgba, b: Rgba): boolean =>
-  a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
-
 const flatGradient = (layer: string): Rgba | null => {
   const [inner] = linearLayers(layer.trim()) ?? [];
 
@@ -532,7 +531,7 @@ const flatGradient = (layer: string): Rgba | null => {
   return colors.length >= 2 &&
     first !== undefined &&
     first !== null &&
-    colors.every((color) => color !== null && sameRgba(color, first))
+    colors.every((color) => color !== null && same(color, first))
     ? first
     : null;
 };
@@ -3310,9 +3309,6 @@ const solidBox = (
   );
 };
 
-const meetsRect = (a: DOMRect, b: DOMRect): boolean =>
-  a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-
 const insideRound = (
   box: DOMRect,
   style: CSSStyleDeclaration,
@@ -3332,7 +3328,7 @@ const insideRound = (
     new DOMRect(box.left, box.bottom - round, round, round),
   ];
 
-  return round === 0 || corners.every((corner) => !meetsRect(corner, text));
+  return round === 0 || corners.every((corner) => !intersects(corner, text));
 };
 
 const holdsCover = (node: Element, text: DOMRect): boolean => {
@@ -3827,7 +3823,7 @@ const angleOf = (raw: string): number | null => {
     return side;
   }
 
-  const groups = GRADIENT_ANGLE.exec(raw)?.groups;
+  const groups = ANGLE.exec(raw)?.groups;
 
   return groups === undefined
     ? null
@@ -5585,9 +5581,6 @@ const ratiosOf = (
     ratio: Math.max(ratioWith(sample.fg.rgba, false), shade ?? 0),
   };
 };
-
-const onto = (top: Rgba, bottom: Rgba): Rgba =>
-  unpremultiply(over(premultiply(top), premultiply(bottom)));
 
 const clears = (fg: Rgba, back: Rgba, need: number): boolean =>
   contrastRatio(fg.a < 1 ? onto(fg, back) : fg, back) >= need;
@@ -9535,8 +9528,6 @@ const evidence = (issue: Issue): Evidence => {
   };
 };
 
-const WIDE_VALUE = /^color\((?<space>[\w-]+) (?<channels>[^)]+)\)$/u;
-
 const UNKNOWN_LINES: Record<string, string> = {
   [CLIPPED_REASON]: "The text is clipped to a background",
   [COVERED_REASON]: COVERED_LINE,
@@ -9578,7 +9569,7 @@ const channelText = (channel: string): string => {
 };
 
 const shortValue = (css: string): string => {
-  const wide = WIDE_VALUE.exec(css)?.groups;
+  const wide = WIDE_COLOR.exec(css)?.groups;
 
   return wide === undefined
     ? css

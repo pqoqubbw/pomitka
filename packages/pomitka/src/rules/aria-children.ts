@@ -5,6 +5,7 @@ import {
   isFocusable,
   isRendered,
   tagOf,
+  isContents,
 } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { tokensOf } from "../core/ids";
@@ -163,9 +164,6 @@ const SKIPPED = new Set([
   "col",
   "colgroup",
 ]);
-
-const isContents = (el: Element): boolean =>
-  getComputedStyle(el).display === "contents";
 
 const isNativeOption = (el: Element): boolean =>
   NATIVE_OPTIONS.has(el.localName) && closestOf(el, "select") !== null;

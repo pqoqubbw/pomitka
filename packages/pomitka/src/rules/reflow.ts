@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
+import { CLIPPING } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -20,8 +21,6 @@ const SLACK = 1;
 
 const EXEMPT =
   'table, pre, code, canvas, img, video, map, svg, iframe, [role="grid"], [role="treegrid"], [role="table"]';
-
-const CLIPPING = new Set(["auto", "scroll", "hidden", "clip"]);
 
 const NON_SPACE = /\S/u;
 

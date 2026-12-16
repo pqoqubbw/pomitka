@@ -1,5 +1,5 @@
 import { DOC } from "./doc";
-import { SIDES, WEB_PROTOCOLS, URL_ONLY } from "./keywords";
+import { SIDES, WEB_PROTOCOLS, URL_ONLY, BOXES, TILING } from "./keywords";
 import { argsOfList } from "./layers";
 import { leadingNumber } from "./number";
 import { encoded, regionOf, sampled } from "./picture";
@@ -31,17 +31,6 @@ const PERCENT = /^(?<value>-?[\d.]+(?:e-?\d+)?)%$/u;
 
 const MIXED =
   /^calc\((?<part>-?[\d.]+(?:e-?\d+)?)% (?<sign>[+-]) (?<value>-?[\d.]+(?:e-?\d+)?)px\)$/u;
-
-const BOXES: ReadonlySet<string> = new Set([
-  "border-box",
-  "padding-box",
-  "content-box",
-]);
-
-const TILING: Readonly<Record<string, readonly [string, string]>> = {
-  "repeat-x": ["repeat", "no-repeat"],
-  "repeat-y": ["no-repeat", "repeat"],
-};
 
 const REPEATS: ReadonlySet<string> = new Set(["repeat", "no-repeat"]);
 

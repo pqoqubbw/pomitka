@@ -32,7 +32,14 @@ import {
 } from "./frames";
 import type { Snap, Tiles } from "./frames";
 import { inkRects, inksMeet } from "./ink";
-import { PSEUDOS, SIDES, SCROLLING, PINNED, URL_ONLY } from "./keywords";
+import {
+  PSEUDOS,
+  SIDES,
+  SCROLLING,
+  PINNED,
+  URL_ONLY,
+  GRADIENTS,
+} from "./keywords";
 import { holdRechecks } from "./later";
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
@@ -1665,11 +1672,6 @@ const SHAPES: ReadonlySet<string> = new Set([
   "rect",
 ]);
 
-const SERVERS: ReadonlySet<string> = new Set([
-  "linearGradient",
-  "radialGradient",
-]);
-
 const UNDRAWN: ReadonlySet<string> = new Set([
   "clipPath",
   "defs",
@@ -1923,7 +1925,7 @@ const serverOf = (el: Element, sketch: Sketch): string | null => {
 
   const tag = tagOf(el);
   const style = getComputedStyle(el);
-  const attrs = SERVERS.has(tag) && flatTurn(style) ? attrsOf(el) : null;
+  const attrs = GRADIENTS.has(tag) && flatTurn(style) ? attrsOf(el) : null;
   const stops = attrs === null ? null : stopsOf(el, sketch);
   let name: string | null = null;
 

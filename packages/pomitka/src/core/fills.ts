@@ -3,7 +3,7 @@ import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { gradientSamples } from "./hull";
-import { BORDER_SIDES, PSEUDOS, SIDES, SCROLLING } from "./keywords";
+import { BORDER_SIDES, PSEUDOS, SIDES, SCROLLING, TILING } from "./keywords";
 import {
   argsOfList,
   boxIn,
@@ -191,11 +191,6 @@ const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
 
 const PLACED_LAYER =
   /^(?:-webkit-)?(?:url|image-set|(?:repeating-)?(?:linear|radial|conic)-gradient)\(/u;
-
-const AXIS_REPEAT: Readonly<Record<string, readonly [string, string]>> = {
-  "repeat-x": ["repeat", "no-repeat"],
-  "repeat-y": ["no-repeat", "repeat"],
-};
 
 const spanMisses = (
   size: string | undefined,
@@ -393,7 +388,7 @@ const repeatsOf = (
 ): readonly [string | undefined, string | undefined] => {
   const repeat = wordsOf(value);
 
-  return AXIS_REPEAT[repeat[0] ?? ""] ?? [repeat[0], repeat[1] ?? repeat[0]];
+  return TILING[repeat[0] ?? ""] ?? [repeat[0], repeat[1] ?? repeat[0]];
 };
 
 const imageMisses = (
@@ -2596,6 +2591,7 @@ export {
   pseudoBox,
   pseudoLook,
   quiet,
+  same,
   SHADOW_SPLIT,
   staysAside,
   sweptPseudo,

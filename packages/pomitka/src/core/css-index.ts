@@ -5,6 +5,7 @@ import {
   FLAT_STEP,
   flatSheetSteps,
   sheetRules,
+  flatSheet,
 } from "./css-rules";
 import type { FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
@@ -972,11 +973,8 @@ const indexed = (selector: string): boolean =>
       entryOf(single, ANY_DECLARED, NO_CONDITIONS, NO_MENTIONS) !== null
   );
 
-const flatOf = (sheet: CSSStyleSheet): FlatSheet | null =>
-  drain(flatSheetSteps(sheet));
-
 const sheetDeclares = (sheet: CSSStyleSheet, pattern: RegExp): boolean => {
-  const flat = flatOf(sheet);
+  const flat = flatSheet(sheet);
 
   if (flat === null) {
     return false;
@@ -1003,7 +1001,7 @@ const declaresMatching = (index: CssIndex, pattern: RegExp): boolean =>
   index.sheets.some((sheet) => sheetDeclares(sheet, pattern));
 
 const sheetSafeArea = (sheet: CSSStyleSheet): boolean => {
-  const flat = flatOf(sheet);
+  const flat = flatSheet(sheet);
 
   if (flat === null) {
     return false;
@@ -1491,7 +1489,7 @@ const rulesMatching = (
   const found: Matched[] = [];
 
   for (const sheet of cssIndexOf(el, ctx).sheets) {
-    const flat = flatOf(sheet);
+    const flat = flatSheet(sheet);
 
     if (flat === null || flat.unreadable) {
       return null;

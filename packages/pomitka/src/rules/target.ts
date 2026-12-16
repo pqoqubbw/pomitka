@@ -25,7 +25,7 @@ import {
   nextSiblingOf,
   parentOf,
 } from "../core/el";
-import { OUT_OF_FLOW, WEB_PROTOCOLS } from "../core/keywords";
+import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import { code, note } from "../core/sheet";
@@ -152,8 +152,6 @@ const INLINE = new Set([
 const FLOWING = new Set([...INLINE, "contents"]);
 
 const ATOMS = new Set(["inline-block", "inline-flex", "inline-grid"]);
-
-const ROWS = new Set(["flex", "inline-flex", "grid", "inline-grid"]);
 
 const CLIPPING = new Set(["hidden", "clip"]);
 const SCROLLING = new Set(["auto", "scroll"]);
@@ -1340,7 +1338,7 @@ const rowOf = (el: Element): Element | null => {
   const item = INLINE.has(getComputedStyle(el).display) ? blockOf(el) : el;
   const row = item ? parentOf(item) : null;
 
-  return row && ROWS.has(getComputedStyle(row).display) ? item : null;
+  return row && LAYOUTS.has(getComputedStyle(row).display) ? item : null;
 };
 
 const itemIn = (node: Node, row: Element): Node => {
