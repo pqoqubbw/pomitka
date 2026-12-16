@@ -4480,7 +4480,7 @@ const glassIn = (
     rooted ||= found === null && (at === 0 ? toned(style) : grouped(style));
   }
 
-  return sigma > MAX_BLUR ? null : { el: found, sigma };
+  return { el: found, sigma };
 };
 
 const beside = (
@@ -4953,7 +4953,7 @@ const chainOf = (el: Element): Element[] => {
 const pinOf = (
   chain: readonly Element[],
   frame: Frame | null
-): Element | null => {
+): Element | "unrested" | null => {
   const from = scopeOf(chain);
   const el = chain[from];
 
@@ -4963,17 +4963,26 @@ const pinOf = (
 
   const style = getComputedStyle(el);
 
-  return style.position === "fixed" &&
-    !raised(el) &&
-    !scrolls(el, style) &&
-    viewFixed(el) &&
-    chain.slice(1, from).every((at) => {
+  if (
+    !(
+      (style.position === "fixed" && viewFixed(el)) ||
+      (style.position === "sticky" &&
+        chain
+          .slice(from)
+          .some((at) => backdropOf(getComputedStyle(at)) !== "none"))
+    ) ||
+    raised(el) ||
+    scrolls(el, style) ||
+    !chain.slice(1, from).every((at) => {
       const s = getComputedStyle(at);
 
       return !drifts(at, s) && !(isolates(at) && clipOf(at, s).length > 0);
     })
-    ? el
-    : null;
+  ) {
+    return null;
+  }
+
+  return style.position === "sticky" && !atRest() ? "unrested" : el;
 };
 
 const drifting = (el: Element, ctx: RuleContext): boolean => {
@@ -5004,7 +5013,7 @@ const hemOf = (
     ? { reach: win, rim: null }
     : hemmed(
         win,
-        glass.sigma,
+        glass.sigma > MAX_BLUR ? Number.POSITIVE_INFINITY : glass.sigma,
         flatRect(glass.el.getBoundingClientRect(), frame, slip)
       );
 
@@ -5016,6 +5025,53 @@ type Draft = {
 };
 
 const UPRIGHT = "horizontal-tb";
+
+const originOf = (
+  scene: Pick<Scene, "pin" | "rise" | "slip">
+): Point | null => {
+  const html = DOC.documentElement(document);
+  const style = getComputedStyle(html);
+  const box = html.getBoundingClientRect();
+  const lift = slipFor(scene, html);
+
+  return style.writingMode === UPRIGHT && style.direction === "ltr"
+    ? {
+        x: box.left - (leadingNumber(style.marginLeft) || 0) + lift.x,
+        y: box.top - (leadingNumber(style.marginTop) || 0) + lift.y,
+      }
+    : null;
+};
+
+const docked = (
+  { reach, rim }: { reach: Box; rim: Rim | null },
+  origin: Point | null
+): { reach: Box; rim: Rim | null } => {
+  const left = Math.max(0, (origin?.x ?? reach.left) - reach.left);
+  const top = Math.max(0, (origin?.y ?? reach.top) - reach.top);
+  const cuts = [left, top, 0, 0];
+
+  if (left >= reach.width || top >= reach.height) {
+    return { reach, rim };
+  }
+
+  return {
+    reach: {
+      height: reach.height - top,
+      left: reach.left + left,
+      top: reach.top + top,
+      width: reach.width - left,
+    },
+    rim:
+      rim === null
+        ? null
+        : {
+            ...rim,
+            edges: rim.edges.map((edge, at) =>
+              Math.max(0, edge - (cuts[at] ?? 0))
+            ),
+          },
+  };
+};
 
 const sidelong = (html: Element): boolean =>
   html.scrollWidth > html.clientWidth &&
@@ -5107,7 +5163,11 @@ const sceneOf = (
     return null;
   }
 
-  const { reach, rim } = hemOf(glass, win, { frame, slip });
+  const rise = { x: window.scrollX, y: window.scrollY };
+  const { reach, rim } = docked(
+    hemOf(glass, win, { frame, slip }),
+    frame === null ? originOf({ pin, rise, slip }) : null
+  );
   const frosted = glass.sigma > 0;
   const loose = [pin, frame].every((anchor) => anchor === null) && from === 0;
 
@@ -5134,7 +5194,7 @@ const sceneOf = (
         reach,
         request,
         rim,
-        rise: { x: window.scrollX, y: window.scrollY },
+        rise,
         scope,
         skip: null,
         slip,
@@ -5335,7 +5395,10 @@ const drafted = (
   };
 };
 
-const planned = (request: Request, ctx: RuleContext): Plan | "soon" | null => {
+const planned = (
+  request: Request,
+  ctx: RuleContext
+): Plan | "soon" | "asleep" | null => {
   const { el } = request;
   const chain = chainOf(el);
   const frame = frameOf(chain);
@@ -5357,6 +5420,13 @@ const planned = (request: Request, ctx: RuleContext): Plan | "soon" | null => {
   );
 
   const pin = pinOf(chain, frame);
+
+  if (pin === "unrested") {
+    wakeAtRest(el, ctx);
+
+    return "asleep";
+  }
+
   const rested =
     pin === null
       ? null

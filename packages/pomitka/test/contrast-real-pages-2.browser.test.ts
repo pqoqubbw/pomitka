@@ -1628,6 +1628,61 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(4, 3, 32); padding-bottom: 200px">
+        <nav style="height: 88px; padding: 16px 24px 0; background-image: linear-gradient(rgb(5, 6, 36) 5%, rgba(5, 6, 36, 0) 100%)">
+          <div style="height: 72px; background: rgba(42, 50, 117, 0.5); backdrop-filter: blur(74px) saturate(1.6)">
+            <a href="#cluster" data-expect-webkit="contrast:review" style="display: inline-block; padding: 16px 24px; color: rgb(255, 255, 255); font: 15px / 40px sans-serif">DeepCluster</a>
+          </div>
+        </nav>
+      </div>`,
+    name: "deepinfra.com nav link on a glass bar with a blur wider than the replay window",
+  },
+  {
+    html: `
+      <div style="background: rgb(4, 3, 32); padding-bottom: 200px">
+        <nav style="position: relative; height: 88px; padding: 16px 24px 0; background-image: linear-gradient(rgb(5, 6, 36) 5%, rgba(5, 6, 36, 0) 100%)">
+          <div style="position: absolute; left: 250px; top: 16px; width: 200px; height: 72px; background: rgb(255, 255, 255)"></div>
+          <div style="position: relative; height: 72px; background: rgba(42, 50, 117, 0.5); backdrop-filter: blur(74px) saturate(1.6)">
+            <a href="#cluster" data-expect="contrast:review" style="display: inline-block; padding: 16px 24px; color: rgb(255, 255, 255); font: 15px / 40px sans-serif">DeepCluster</a>
+          </div>
+        </nav>
+      </div>`,
+    name: "deepinfra.com nav link on a glass bar with a wide blur over a white block near the text",
+  },
+  {
+    html: `
+      <div style="background: rgb(11, 11, 12)">
+        <header style="position: sticky; top: 0; z-index: 60; padding: 24px; background: rgba(11, 11, 12, 0.82); backdrop-filter: blur(24px) saturate(1.5)">
+          <button type="button" data-expect-webkit="contrast:review" style="border: 0; background: none; color: rgb(163, 158, 149); font: 15px sans-serif">AI Employees</button>
+        </header>
+        <div style="height: 300px"></div>
+        <div style="height: 600px; background: rgb(255, 255, 255)"></div>
+      </div>`,
+    name: "marblism.com sticky glass header judged where it rests, over the dark page",
+  },
+  {
+    html: `
+      <div style="background: rgb(11, 11, 12)">
+        <header style="position: sticky; top: 0; z-index: 60; padding: 24px; background: rgba(11, 11, 12, 0.5); backdrop-filter: blur(24px) saturate(1.5)">
+          <button type="button" data-expect="contrast:certain" data-expect-webkit="contrast:review" style="border: 0; background: none; color: rgb(163, 158, 149); font: 15px sans-serif">AI Employees</button>
+        </header>
+        <div style="height: 200px; margin-top: -80px; background: rgb(255, 255, 255)"></div>
+        <div style="height: 600px"></div>
+      </div>`,
+    name: "marblism.com sticky glass header that rests over a white band",
+  },
+  {
+    html: `
+      <style>body { background-image: linear-gradient(rgb(242, 238, 235), rgb(249, 249, 249)) }</style>
+      <div style="position: absolute; top: 0; left: 0; width: 100%; height: 400px; background: rgb(230, 228, 226)"></div>
+      <div style="position: fixed; top: 0; left: 0; right: 0; z-index: 9; background: rgba(255, 255, 255, 0.4); backdrop-filter: blur(16px)">
+        <a href="#lab" data-expect-webkit="contrast:review" style="display: block; padding: 4px 24px; color: rgb(11, 31, 48); font: 15px / 24px sans-serif">Cloud Lab</a>
+      </div>
+      <div style="height: 1200px"></div>`,
+    name: "ginkgo.bio fixed glass nav at the top edge of a page with a gradient background",
+  },
+  {
+    html: `
       <style>
         .lf-box { position: relative; width: 420px; margin-bottom: 16px; border: 1px solid rgb(207, 207, 201); background: rgb(246, 246, 243); font: 14px/28px sans-serif; }
         .lf-box::before { content: ""; position: absolute; inset: -1px; z-index: 10; pointer-events: none; background: rgb(64, 64, 57); mask-image: ${CORNER_MASK}, ${CORNER_MASK}; mask-position: 0 0, 100% 100%; mask-size: 8px 8px; mask-repeat: no-repeat; }
