@@ -1336,10 +1336,11 @@ const textReason = (
   }
 
   if (
-    style.textShadow !== "none" &&
-    (shadowsOf(style.textShadow)?.some((shadow) => shadow.color.a > 0) ??
-      true) &&
-    !shadowsClipped(el, style)
+    (style.textShadow !== "none" &&
+      (shadowsOf(style.textShadow)?.some((shadow) => shadow.color.a > 0) ??
+        true) &&
+      !shadowsClipped(el, style)) ||
+    haloStroke(style)
   ) {
     return SHADOW_REASON;
   }
@@ -1352,6 +1353,29 @@ const textReason = (
 };
 
 const HAIRLINE = 1 / 64;
+
+const PAINTS = ["fill", "stroke", "markers"];
+
+const haloStroke = (style: CSSStyleDeclaration): boolean => {
+  const named = style.paintOrder
+    .split(/\s+/u)
+    .filter((part) => PAINTS.includes(part));
+  const order = [...named, ...PAINTS.filter((part) => !named.includes(part))];
+
+  return stroked(style) && order.indexOf("stroke") < order.indexOf("fill");
+};
+
+const strokeHalo = (style: CSSStyleDeclaration): Shadow[] | null => {
+  if (!haloStroke(style)) {
+    return [];
+  }
+
+  const color = parseColor(style.webkitTextStrokeColor);
+
+  return color === null || color.outOfGamut
+    ? null
+    : [{ blur: 0, color: color.rgba, x: 0, y: 0 }];
+};
 
 const stroked = (style: CSSStyleDeclaration): boolean => {
   const width = leadingNumber(style.webkitTextStrokeWidth || "0");
@@ -3940,19 +3964,48 @@ const shadowsOf = (raw: string): Shadow[] | null => {
   return shadows;
 };
 
-type Shade = { color: Rgba; peak: number; thin: boolean };
+type Cast = { color: Rgba; alpha: number };
+
+type Shade = { coats: readonly Cast[]; thin: boolean };
+
+const MAX_COATS = 6;
+
+const coatedOf = (back: Rgba, shade: Shade): Rgba[] => {
+  let tones = [back];
+
+  for (const coat of shade.coats.toReversed()) {
+    tones = tones.flatMap((tone) => [
+      tone,
+      mixRgba(tone, coat.color, coat.alpha),
+    ]);
+  }
+
+  return tones;
+};
 
 const shadedEnds = (back: Rgba, shade: Shade): [Rgba, Rgba] => {
-  const top = mixRgba(back, shade.color, shade.peak);
+  const tones = coatedOf(back, shade);
   const floor = {
     a: 1,
-    b: Math.min(back.b, top.b),
-    g: Math.min(back.g, top.g),
-    r: Math.min(back.r, top.r),
+    b: Math.min(...tones.map((tone) => tone.b)),
+    g: Math.min(...tones.map((tone) => tone.g)),
+    r: Math.min(...tones.map((tone) => tone.r)),
   };
+  let ceiling = back;
 
-  return [floor, luminance(top) > luminance(back) ? top : back];
+  for (const tone of tones) {
+    if (luminance(tone) > luminance(ceiling)) {
+      ceiling = tone;
+    }
+  }
+
+  return [floor, ceiling];
 };
+
+const flatShade = (color: Rgba, alpha: number): Shade => ({
+  coats: [{ alpha, color }],
+  thin: false,
+});
 
 const shadedBest = (fg: Rgba, back: Rgba, shade: Shade): number =>
   Math.max(...shadedEnds(back, shade).map((end) => contrastRatio(fg, end)));
@@ -3968,7 +4021,7 @@ const shadedWorst = (fg: Rgba, back: Rgba, shade: Shade): number => {
 
 const rimsGlyphs = (back: Rgba, shade: Shade, need: number): boolean =>
   shade.thin &&
-  contrastRatio(mixRgba(back, shade.color, shade.peak), back) >= need;
+  coatedOf(back, shade).some((tone) => contrastRatio(tone, back) >= need);
 
 const isHalo = (shadow: Shadow): boolean =>
   Math.abs(shadow.x) <= HALO_OFFSET &&
@@ -4001,11 +4054,7 @@ const haloClears = (
   reach: number,
   need: number
 ): boolean =>
-  shadedWorst(fg, mixRgba(back, shadow, reach), {
-    color: shadow,
-    peak: 1,
-    thin: false,
-  }) >= need;
+  shadedWorst(fg, mixRgba(back, shadow, reach), flatShade(shadow, 1)) >= need;
 
 const GLOW_BLUR = 2;
 
@@ -4037,35 +4086,40 @@ const glowClears = (
 const oneShadow = (
   sample: Sample,
   ctx: RuleContext
-): { shadows: Shadow[]; first: Shadow; shade: Shade } | null => {
+): { shadows: Shadow[]; first: Shadow | null; shade: Shade } | null => {
   const { style } = sample;
 
   if (
     sample.fg.rgba.a < 1 ||
     textClipped(style) ||
-    stroked(style) ||
+    (stroked(style) && !haloStroke(style)) ||
     (usesLinePseudos(ctx) && linePseudoColors(sample.from, style))
   ) {
     return null;
   }
 
-  const shadows = shadowsOf(style.textShadow);
+  const cast =
+    style.textShadow === "none" || shadowsClipped(sample.from, style)
+      ? []
+      : shadowsOf(style.textShadow);
+  const halo = strokeHalo(style);
+  const shadows = cast === null || halo === null ? null : [...cast, ...halo];
   const [first] = shadows ?? [];
 
-  return shadows === null ||
-    first === undefined ||
-    !shadows.every((shadow) => toCss(shadow.color) === toCss(first.color))
+  return shadows === null || first === undefined || shadows.length > MAX_COATS
     ? null
     : {
-        first,
+        first: shadows.every(
+          (shadow) => toCss(shadow.color) === toCss(first.color)
+        )
+          ? first
+          : null,
         shade: {
-          color: first.color,
-          peak:
-            1 -
-            shadows.reduce((left, shadow) => left * (1 - shadow.color.a), 1),
-          thin: shadows.every(
-            (item) => item.blur <= sample.size * OUTLINE_BLUR
-          ),
+          coats: shadows.map((shadow) => ({
+            alpha: shadow.color.a,
+            color: shadow.color,
+          })),
+          thin: shadows.some((item) => item.blur <= sample.size * OUTLINE_BLUR),
         },
         shadows,
       };
@@ -4090,6 +4144,10 @@ const shadowClears = (
     return true;
   }
 
+  if (first === null) {
+    return false;
+  }
+
   if (glowClears(fg, back, first.color, shadows, need)) {
     return true;
   }
@@ -4108,8 +4166,7 @@ const shadowClears = (
   );
 
   return (
-    peak !== null &&
-    shadedWorst(fg, back, { color: first.color, peak, thin: false }) >= need
+    peak !== null && shadedWorst(fg, back, flatShade(first.color, peak)) >= need
   );
 };
 
