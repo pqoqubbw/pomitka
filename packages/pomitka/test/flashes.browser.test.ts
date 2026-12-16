@@ -211,6 +211,27 @@ describe("live flash check", () => {
       .toStrictEqual(["a:certain:2.3.1:general"]);
   });
 
+  it("rechecks a blink that a carousel slides into view with a transition", async () => {
+    const current = await run(
+      '<div style="width: 400px; height: 300px; overflow: hidden"><div id="slide" style="transform: translateX(100%); transition: transform 50ms"><div id="a" class="big fast"></div></div></div>'
+    );
+
+    await wait(AFTER_FIRST_SCAN_MS);
+    await current.flushNow();
+
+    expect(findings(current)).toStrictEqual([]);
+
+    const slide = document.querySelector<HTMLElement>("#slide");
+
+    if (slide) {
+      slide.style.transform = "none";
+    }
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["a:certain:2.3.1:general"]);
+  });
+
   it("accepts motion and pulses that are slow, small or not bright", async () => {
     const current = await run(
       [
@@ -222,8 +243,23 @@ describe("live flash check", () => {
         '<div id="paused" class="big fast" style="animation-play-state: paused"></div>',
         '<div id="short" class="big" style="animation: blink 0.2s 2"></div>',
         '<div id="hidden" style="opacity: 0"><div class="big fast"></div></div>',
+        '<div id="held" class="big"></div>',
       ].join(""),
-      "aaa"
+      "aaa",
+      () => {
+        const ticker = document
+          .querySelector("#held")
+          ?.animate(
+            [
+              { backgroundColor: "#000" },
+              { backgroundColor: "#fff" },
+              { backgroundColor: "#000" },
+            ],
+            { duration: 150, iterations: Number.POSITIVE_INFINITY }
+          );
+
+        ticker?.updatePlaybackRate(0);
+      }
     );
 
     await wait(AFTER_FIRST_SCAN_MS);
