@@ -903,6 +903,31 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect([short, tiers(engine)]).toStrictEqual([[], ["grown:review"]]);
   });
 
+  it("keeps the verdict of a sticky glass header from where it rests while the page is scrolled", async () => {
+    document.body.innerHTML = `<section>
+      <div style="height: 100px; background: rgb(255, 255, 255)"></div>
+      <header style="position: sticky; top: 0; z-index: 9; padding: 20px 24px; background: rgba(255, 255, 255, 0.5); backdrop-filter: blur(8px) saturate(1.2)">
+        <a id="docs" href="#docs" style="color: rgb(95, 95, 102); font: 15px / 24px sans-serif">Docs</a>
+      </header>
+      <div style="height: 300px; margin-top: -64px; background: rgb(0, 0, 0)"></div>
+      <div style="height: 3000px; background: rgb(255, 255, 255)"></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const rest = tiers(engine);
+
+    scrollTo(0, 300);
+    engine.rescan();
+    await engine.flushNow();
+    await replayed(engine);
+
+    expect([rest, tiers(engine)]).toStrictEqual([
+      ["docs:certain"],
+      ["docs:certain"],
+    ]);
+  });
+
   it("does not render again after the page scrolls", async () => {
     document.body.innerHTML = `<section>
       ${PASSING}

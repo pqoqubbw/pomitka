@@ -1436,6 +1436,28 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "linear.app/documents text and a frosted badge under a fade that sits in a wrapper of its own inside the card",
   },
+  {
+    html: `
+      <div style="background: rgb(11, 11, 12)">
+        <header style="position: sticky; top: 0; z-index: 60; padding: 24px; background: rgba(11, 11, 12, 0.82); backdrop-filter: blur(24px) saturate(1.5)">
+          <button type="button" data-expect-webkit="contrast:review" style="border: 0; background: none; color: rgb(163, 158, 149); font: 15px sans-serif">AI Employees</button>
+        </header>
+        <div style="height: 300px"></div>
+        <div style="height: 600px; background: rgb(255, 255, 255)"></div>
+      </div>`,
+    name: "marblism.com sticky glass header judged where it rests, over the dark page",
+  },
+  {
+    html: `
+      <div style="background: rgb(11, 11, 12)">
+        <header style="position: sticky; top: 0; z-index: 60; padding: 24px; background: rgba(11, 11, 12, 0.5); backdrop-filter: blur(24px) saturate(1.5)">
+          <button type="button" data-expect="contrast:certain" data-expect-webkit="contrast:review" style="border: 0; background: none; color: rgb(163, 158, 149); font: 15px sans-serif">AI Employees</button>
+        </header>
+        <div style="height: 200px; margin-top: -80px; background: rgb(255, 255, 255)"></div>
+        <div style="height: 600px"></div>
+      </div>`,
+    name: "marblism.com sticky glass header that rests over a white band",
+  },
 ];
 
 const DOCTOR_FILL =

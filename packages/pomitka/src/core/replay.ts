@@ -4621,7 +4621,7 @@ const chainOf = (el: Element): Element[] => {
 const pinOf = (
   chain: readonly Element[],
   frame: Frame | null
-): Element | null => {
+): Element | "unrested" | null => {
   const from = scopeOf(chain);
   const el = chain[from];
 
@@ -4631,17 +4631,26 @@ const pinOf = (
 
   const style = getComputedStyle(el);
 
-  return style.position === "fixed" &&
-    !raised(el) &&
-    !scrolls(el, style) &&
-    viewFixed(el) &&
-    chain.slice(1, from).every((at) => {
+  if (
+    !(
+      (style.position === "fixed" && viewFixed(el)) ||
+      (style.position === "sticky" &&
+        chain
+          .slice(from)
+          .some((at) => backdropOf(getComputedStyle(at)) !== "none"))
+    ) ||
+    raised(el) ||
+    scrolls(el, style) ||
+    !chain.slice(1, from).every((at) => {
       const s = getComputedStyle(at);
 
       return !drifts(at, s) && !(isolates(at) && clipOf(at, s).length > 0);
     })
-    ? el
-    : null;
+  ) {
+    return null;
+  }
+
+  return style.position === "sticky" && !atRest() ? "unrested" : el;
 };
 
 const drifting = (el: Element, ctx: RuleContext): boolean => {
@@ -4998,7 +5007,10 @@ const drafted = (
   };
 };
 
-const planned = (request: Request, ctx: RuleContext): Plan | "soon" | null => {
+const planned = (
+  request: Request,
+  ctx: RuleContext
+): Plan | "soon" | "asleep" | null => {
   const { el } = request;
   const chain = chainOf(el);
   const frame = frameOf(chain);
@@ -5020,6 +5032,13 @@ const planned = (request: Request, ctx: RuleContext): Plan | "soon" | null => {
   );
 
   const pin = pinOf(chain, frame);
+
+  if (pin === "unrested") {
+    wakeAtRest(el, ctx);
+
+    return "asleep";
+  }
+
   const rested =
     pin === null
       ? null
