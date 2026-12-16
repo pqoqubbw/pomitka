@@ -407,6 +407,8 @@ const PREDEFINED: Record<string, (values: Vec3, alpha: number) => ParsedColor> =
       fromXyzD65(multiply(LINEAR_A98_TO_XYZ, map3(values, a98ToLinear)), alpha),
     "display-p3": (values, alpha) =>
       fromXyzD65(multiply(LINEAR_P3_TO_XYZ, map3(values, toLinear)), alpha),
+    "display-p3-linear": (values, alpha) =>
+      fromXyzD65(multiply(LINEAR_P3_TO_XYZ, values), alpha),
     "prophoto-rgb": (values, alpha) =>
       fromXyzD65(
         multiply(

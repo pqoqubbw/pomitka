@@ -68,6 +68,18 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
+    html: p("color:color(display-p3-linear 0.2 0.2 0.2);background:#fff"),
+    name: "display-p3-linear grey",
+    why: "the linear p3 gray 0.2 is #7c7c7c, 4.17:1 < 4.5:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:color(display-p3-linear 0.15 0.15 0.15);background:#fff"),
+    name: "display-p3-linear darker grey",
+    why: "the linear p3 gray 0.15 is #6c6c6c, 5.25:1",
+  },
+  {
+    expect: { "#t": "certain" },
     html: p("color:#888;background:#fff;font-size:23px"),
     name: "normal 23px is not large",
     why: "23px normal < 24px, needs 4.5:1",
