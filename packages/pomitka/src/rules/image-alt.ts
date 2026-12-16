@@ -3,9 +3,11 @@ import { explicitRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, isElementNode, isTextNode } from "../core/el";
+import { PRESENTATIONAL } from "../core/keywords";
 import { inPresentationalChildren } from "../core/presentational";
 import { UNSURE_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
+import { SVG_NS } from "../core/text";
 import type {
   CardCopy,
   Evidence,
@@ -18,14 +20,10 @@ import type {
 
 const RULE_ID = "image-alt";
 
-const PRESENTATIONAL = new Set(["none", "presentation"]);
-
 const SVG_ROLES: ReadonlySet<string> = new Set([
   "graphics-document",
   "graphics-symbol",
 ]);
-
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 const ID_SPLIT = /\s+/u;
 

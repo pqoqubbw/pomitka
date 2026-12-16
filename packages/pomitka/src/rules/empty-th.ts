@@ -6,6 +6,7 @@ import {
   isRendered,
   textOf,
 } from "../core/dom";
+import { HUMAN_TEXT } from "../core/keywords";
 import { indexed } from "../core/native";
 import { code, note } from "../core/sheet";
 import type {
@@ -28,15 +29,13 @@ import {
 
 const RULE_ID = "empty-th";
 
-const CONTENT = /[\p{L}\p{N}]/u;
-
 const hasData = (
   cell: Element | undefined,
   kinds: ReadonlyMap<Element, string>
 ): cell is Element =>
   cell !== undefined &&
   kinds.get(cell) === "data" &&
-  CONTENT.test(cell.textContent ?? "") &&
+  HUMAN_TEXT.test(cell.textContent ?? "") &&
   cell.querySelector(FOCUSABLE) === null;
 
 const empty = (el: Element): boolean =>

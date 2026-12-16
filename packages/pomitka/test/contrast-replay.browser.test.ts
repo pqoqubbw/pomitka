@@ -153,6 +153,31 @@ const glowing = (id: string, radius: number, want: string): string =>
     "overflow: hidden; background: rgb(17, 24, 39)"
   );
 
+const checker = (dark: number, light: number): string =>
+  painted((paint) => {
+    for (let y = 0; y < 100; y += 2) {
+      for (let x = 0; x < 400; x += 2) {
+        const level = (x + y) % 4 === 0 ? dark : light;
+
+        paint.fillStyle = `rgb(${level}, ${level}, ${level})`;
+        paint.fillRect(x, y, 2, 2);
+      }
+    }
+  });
+
+const sliding = (motion: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100" viewBox="0 0 400 100"><rect width="400" height="100" fill="#fff"/><rect width="200" height="100" fill="#000">${motion}</rect></svg>`)}`;
+
+const slidOver = (src: string, id: string, want: string): string =>
+  `<div style="position: relative; width: 400px; height: 100px; margin-bottom: 8px"><img alt="" src="${src}" style="${FILL}"><p id="${id}" data-expect="${want}" data-expect-firefox="contrast:review" data-expect-webkit="contrast:review" style="position: absolute; left: 10px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: rgb(204, 204, 204)">Moving</p></div>`;
+
+const PHOTOS = 17;
+
+const TWIN_WAIT = { interval: 50, timeout: 5000 };
+
+const fickle = (id: string, kind: string): string =>
+  `<div style="position: relative; width: 300px; height: 100px; margin-bottom: 8px"><img alt="" src="${location.protocol}//[::1]:${location.port}/__pomitka/fickle/photo-${crypto.randomUUID()}-${kind}" style="${FILL}; object-fit: fill"><p id="${id}" data-expect="contrast:review" style="position: absolute; left: 160px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: rgb(204, 204, 204)">Domains</p></div>`;
+
 const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}`)
@@ -312,7 +337,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("copies an absolutely positioned pseudo-element of a box that is not positioned and one turned around its center, so a number on the turned bar fails and a line where the bar would lie unturned passes, and leaves the text for review when a box between the host and the containing block clips, when the bar turns around a corner or is shifted as well, and when a see-through turned bar paints above the text", async () => {
+  it("copies an absolute pseudo-element past a clip that does not hold it and one turned around its center, and leaves a corner turn, a shift and a see-through bar above for review", async () => {
     const fails = `data-expect="contrast:certain" ${UNPLAYED}`;
     const asks = 'data-expect="contrast:review"';
     const top = "position: absolute; left: 208px; top: 20px; margin: 0";
@@ -322,14 +347,14 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       .ps-slide { position: relative; width: 440px; height: 120px; margin-bottom: 12px; background: rgb(255, 255, 255); color: ${WHITE}; font: 16px/24px sans-serif; }
       .ps-fill::before { content: ""; position: absolute; inset: 0; z-index: 0; background: rgb(15, 23, 42); }
       .ps-clip { overflow: hidden; width: 100px; height: 40px; }
-      .ps-line { position: relative; margin: 0; padding: 60px 0 0 200px; white-space: nowrap; }
+      .ps-line { position: relative; margin: 0; padding: 40px 0 0 200px; white-space: nowrap; }
       .ps-band { position: relative; overflow: hidden; width: 440px; height: 200px; margin-bottom: 12px; background: rgb(4, 30, 24); color: ${WHITE}; font: 16px/24px sans-serif; }
       .ps-band::before { content: ""; position: absolute; left: 20px; top: 80px; width: 400px; height: 40px; rotate: 90deg; background: rgb(229, 231, 235); }
       .ps-hinge::before { transform-origin: 0 0; }
       .ps-slid::before { translate: 100px 0; }
       .ps-lid::before { z-index: 2; background: rgba(229, 231, 235, 0.5); }
     </style><section>
-      <div class="ps-slide"><div class="ps-clip"><div class="ps-fill"></div></div><p id="escape" class="ps-line" ${asks}>Text on a fill that escapes</p></div>
+      <div class="ps-slide"><div class="ps-clip"><div class="ps-fill"></div></div><p id="escape" class="ps-line" ${UNPLAYED}>Text on a fill that escapes</p></div>
       <div class="ps-band"><p id="bar" ${fails} style="${top}">24</p><p id="beside" ${UNPLAYED} style="${side}">Beside the bar</p></div>
       <div class="ps-band ps-hinge"><p id="hinge" ${asks} style="${top}">24</p></div>
       <div class="ps-band ps-slid"><p id="slid" ${asks} style="${top}">24</p></div>
@@ -382,6 +407,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       ${card(`${photo("filter: saturate(3)")}${DARK}${text("saturated-gray", WHITE, "contrast:review")}`, "filter: grayscale(1)")}
       ${card(`${photo("filter: saturate(3)")}${PALE}${text("saturated-inverted", BLACK, "contrast:review")}`, "filter: invert(1)")}
       ${card(`${photo()}${veil("rgb(51, 51, 51)", "mix-blend-mode: difference")}${DARK}${text("difference", WHITE, "contrast:review")}`)}
+      ${card(`${photo()}${veil("rgb(220, 40, 40)", "mix-blend-mode: exclusion")}${DARK}${text("exclusion", WHITE, "contrast:review")}`)}
       ${card(`${photo("filter: saturate(3)")}${DARK}${text("saturated-once", WHITE, "")}`)}
       ${card(`${photo()}${DARK}${text("gray", WHITE, "")}`, "filter: grayscale(1)")}
       ${card(`${photo()}${PALE}${text("inverted-once", BLACK, "")}`, "filter: invert(1)")}
@@ -393,7 +419,25 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("judges text over a still photo by the part of the photo that shows under it, and leaves a photo it cannot bound for review", async () => {
+  it("leaves text over an svg picture that moves a shape with animateTransform or animateMotion for review, and reads the same picture held still", async () => {
+    document.body.innerHTML = `<section>
+      ${slidOver(sliding('<animateTransform attributeName="transform" type="translate" values="0 0;200 0;0 0" dur="2s" repeatCount="indefinite"/>'), "turned", "contrast:review")}
+      ${slidOver(sliding('<animateMotion path="M 0 0 H 200 Z" dur="2s" repeatCount="indefinite"/>'), "carried", "contrast:review")}
+      ${slidOver(sliding(""), "still", "")}
+    </section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges text over a still photo by the part of the photo that shows under it, reads through a picture with nothing drawn, and leaves a photo it cannot bound for review", async () => {
     const halves = painted((paint) => {
       paint.fillStyle = "rgb(20, 20, 20)";
       paint.fillRect(0, 0, 200, 100);
@@ -428,11 +472,151 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
 
     expect(tiers(engine)).toStrictEqual([
       "centered:certain",
-      "hollow:review",
       "moving:review",
       "speckled:review",
       "vivid:certain",
     ]);
+  });
+
+  it("bounds a fine pattern scaled down slightly by the ringing of a Lanczos filter, which Firefox paints well past the darkest and lightest pixels of the image", async () => {
+    document.body.innerHTML = `<section>
+      ${shown(checker(150, 230), "width: 392px; height: 98px; object-fit: fill", "ringing", "rgb(0, 0, 0)")}
+      ${shown(checker(200, 240), "width: 392px; height: 98px; object-fit: fill", "light", "rgb(0, 0, 0)")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(tiers(engine)).toStrictEqual(["ringing:review"]);
+  });
+
+  it("sketch.com reads a photo from another origin that serves it to anyone through a copy loaded with CORS, under a wrapper that leaves the clip of a box that does not hold it", async () => {
+    const key = `photo-foreign-${crypto.randomUUID()}-png`;
+    const foreign = `${location.protocol}//[::1]:${location.port}/__pomitka/hold/${key}`;
+    const nav = (id: string, color: string, clip: string): string =>
+      `<div style="position: relative; z-index: 0; width: 300px; height: 100px; margin-bottom: 8px; background: rgb(255, 255, 255)"><div style="height: 10px; ${clip}"><div style="position: absolute; inset: 0; z-index: -1; overflow: hidden"><img alt="" src="${foreign}" style="${FILL}"></div></div><p id="${id}" style="position: absolute; left: 160px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: ${color}">Product</p></div>`;
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    document.body.innerHTML = `<section>
+      ${nav("light", WHITE, "overflow: hidden")}
+      ${nav("gray", "rgb(90, 90, 90)", "overflow: hidden")}
+      ${nav("held", WHITE, "position: relative; overflow: hidden")}
+    </section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return tiers(run);
+      })
+      .toStrictEqual(["gray:certain", "held:certain"]);
+  });
+
+  it("squarespace.com reads a photo from another origin picked from a srcset by width through a copy larger than the size the page gives the photo", async () => {
+    const key = `photo-dense-${crypto.randomUUID()}-png`;
+    const foreign = `${location.protocol}//[::1]:${location.port}/__pomitka/hold/${key}`;
+    const tile = (id: string, color: string): string =>
+      `<div style="position: relative; width: 300px; height: 100px; margin-bottom: 8px; background: rgb(255, 255, 255)"><img alt="" srcset="${foreign} 4w" sizes="2px" style="${FILL}; object-fit: cover"><p id="${id}" style="position: absolute; left: 160px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: ${color}">Domains</p></div>`;
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    document.body.innerHTML = `<section>
+      ${tile("light", WHITE)}
+      ${tile("gray", "rgb(90, 90, 90)")}
+    </section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return tiers(run);
+      })
+      .toStrictEqual(["gray:certain"]);
+  });
+
+  it("leaves text for review over a photo from another origin whose copy loaded with CORS may not be the bytes on screen: one with no date, one changed after the page loaded, one that differs between two loads", async () => {
+    document.body.innerHTML = `<section>
+      ${fickle("undated", "plain")}
+      ${fickle("changed", "fresh")}
+      ${fickle("turning", "turning")}
+    </section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return [run.loading(), mismatches(run, "aa")];
+      }, TWIN_WAIT)
+      .toStrictEqual([false, []]);
+  });
+
+  it("settles over more photos from another origin than it keeps copies of, and leaves the ones it has no room for to review", async () => {
+    const keys = Array.from(
+      { length: PHOTOS },
+      () => `photo-many-${crypto.randomUUID()}-png`
+    );
+
+    await Promise.all(
+      keys.map(async (key) => {
+        await fetch(`/__pomitka/release/${key}`);
+      })
+    );
+
+    document.body.innerHTML = `<section>${keys.map((key, at) => `<div style="position: relative; width: 300px; height: 40px"><img alt="" src="${location.protocol}//[::1]:${location.port}/__pomitka/hold/${key}" style="${FILL}"><p id="many-${at}" style="position: absolute; left: 160px; top: 8px; margin: 0; font: 16px/24px sans-serif; color: rgb(90, 90, 90)">Product</p></div>`).join("")}</section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        const found = [...run.issues.values()].map((issue) => issue.tier);
+
+        return [
+          run.loading(),
+          found.filter((tier) => tier === "certain").length,
+          found.filter((tier) => tier === "review").length,
+        ];
+      }, TWIN_WAIT)
+      .toStrictEqual(REPLAYS ? [false, PHOTOS - 1, 1] : [false, 0, PHOTOS]);
   });
 
   it("reports the colors the browser painted, not the widened bounds it decides on", async () => {
@@ -900,6 +1084,61 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     await replayed(engine);
 
     expect([short, tiers(engine)]).toStrictEqual([[], ["grown:review"]]);
+  });
+
+  it("judges text in a scroller again when a box under the scroller changes its fill", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: relative; padding: 20px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="tile" style="position: absolute; left: 0; top: 0; width: 400px; height: 200px; background: rgb(238, 238, 238)"></div>
+        <div style="position: relative; overflow: auto; width: 300px; height: 150px; padding: 10px">
+          <div style="position: absolute; left: -80px; top: -80px; width: 100px; height: 100px; border-radius: 50%; background: rgb(0, 0, 0)"></div>
+          <p id="grounded" style="position: relative; margin: 0; color: rgb(85, 85, 85)">Hello there words</p>
+          <div style="height: 600px"></div>
+        </div>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const light = tiers(engine);
+
+    document
+      .querySelector("#tile")
+      ?.setAttribute(
+        "style",
+        "position: absolute; left: 0; top: 0; width: 400px; height: 200px; background: rgb(51, 51, 51)"
+      );
+
+    engine.rescan();
+    await engine.flushNow();
+    await replayed(engine);
+
+    expect([light, tiers(engine)]).toStrictEqual([[], ["grounded:review"]]);
+  });
+
+  it("keeps the verdict of a sticky glass header from where it rests while the page is scrolled", async () => {
+    document.body.innerHTML = `<section>
+      <div style="height: 100px; background: rgb(255, 255, 255)"></div>
+      <header style="position: sticky; top: 0; z-index: 9; padding: 20px 24px; background: rgba(255, 255, 255, 0.5); backdrop-filter: blur(8px) saturate(1.2)">
+        <a id="docs" href="#docs" style="color: rgb(95, 95, 102); font: 15px / 24px sans-serif">Docs</a>
+      </header>
+      <div style="height: 300px; margin-top: -64px; background: rgb(0, 0, 0)"></div>
+      <div style="height: 3000px; background: rgb(255, 255, 255)"></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const rest = tiers(engine);
+
+    scrollTo(0, 300);
+    engine.rescan();
+    await engine.flushNow();
+    await replayed(engine);
+
+    expect([rest, tiers(engine)]).toStrictEqual([
+      ["docs:certain"],
+      ["docs:certain"],
+    ]);
   });
 
   it("does not render again after the page scrolls", async () => {

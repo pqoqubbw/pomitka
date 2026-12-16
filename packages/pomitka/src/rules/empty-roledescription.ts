@@ -1,12 +1,11 @@
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
+import { TRANSPARENT_ROLES } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "empty-roledescription";
-
-const ROLELESS = new Set(["", "generic", "none", "presentation"]);
 
 const ASCII_TEXT = /[^\t\n\f\r ]/u;
 
@@ -19,7 +18,7 @@ const check = (el: Element): Finding | null => {
 
   const role = roleOf(el);
 
-  return ROLELESS.has(role)
+  return TRANSPARENT_ROLES.has(role)
     ? null
     : {
         data: { role },

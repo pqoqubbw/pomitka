@@ -1,7 +1,9 @@
 import type { RuleContext } from "../types";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
+import { URL_ONLY } from "./keywords";
 import { NATIVE_PROMISE } from "./native";
+import { SVG_NS, HTML_NS } from "./text";
 
 type Box = { low: number[]; high: number[]; alphas: number[] };
 
@@ -11,16 +13,37 @@ type Window = { x0: number; x1: number; y0: number; y1: number };
 
 type Load = { since: number; done: Promise<void> };
 
+type Drawing = {
+  data: string;
+  blur: number;
+  strength: number;
+  view: readonly [number, number] | null;
+};
+
 type ReadBytes = (this: Response) => Promise<ArrayBuffer>;
 
 const URL_IN = /url\("(?<url>[^"]+)"\)/gu;
 
-const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
+const soleUrl = (layer: string): string | undefined =>
+  URL_ONLY.exec(layer)?.groups?.url;
 
 const DATA_URL = /^data:(?<head>[^,]*),(?<body>.*)$/su;
 
 const MOVING_SVG =
-  /<(?:animate|set|image|foreignObject|filter)\b|@keyframes|@media|@container|animation/iu;
+  /<(?:animate\w*|set|image|foreignObject|filter)\b|@keyframes|@media|@container|animation/iu;
+
+const STIRRING_SVG =
+  /<(?:animate\w*|set|image|foreignObject|feImage|script)\b|@keyframes|@media|@container|@import|animation|blur\(|drop-shadow\(/iu;
+
+const VIEW_BOX = /<svg\b[^>]*?\sviewBox\s*=\s*["'](?<box>[^"']*)["']/iu;
+
+const DEVIATION = /\sstdDeviation\s*=\s*["'](?<amount>[^"']*)["']/giu;
+
+const MAX_DRAWING = 65_536;
+
+const STRENGTH_SIDE = 512;
+
+const STRENGTH_SLACK = 0.02;
 
 const MAX_PIXELS = 4_000_000;
 
@@ -221,6 +244,126 @@ const kindOf = (bytes: Uint8Array): "raster" | "svg" | null => {
 const AS_IMAGE =
   "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8";
 
+const COPIES = new Map<string, HTMLImageElement | null>();
+
+const COPYING = new Map<string, Promise<void>>();
+
+const WEB_URL = /^https?:/iu;
+
+const COPY_POLL = 100;
+
+const modesOf = (url: string): (string | null)[] => {
+  const modes = new Set<string | null>();
+
+  for (const img of document.images) {
+    if (img.currentSrc === url) {
+      modes.add(img.crossOrigin);
+    }
+  }
+
+  return modes.size === 0 ? [null] : [...modes];
+};
+
+const probeCopy = (url: string, mode: string | null): HTMLImageElement => {
+  const img = DOC.createTag(document, "img");
+
+  img.loading = "lazy";
+  img.crossOrigin = mode;
+  img.src = url;
+
+  return img;
+};
+
+const FETCHED = new Set<string>();
+
+const WATCH: { on: boolean } = { on: false };
+
+const watchFetches = (): void => {
+  if (WATCH.on || typeof PerformanceObserver !== "function") {
+    return;
+  }
+
+  WATCH.on = true;
+
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (FETCHED.size >= MAX_TONES) {
+          FETCHED.clear();
+        }
+
+        FETCHED.add(entry.name);
+      }
+    }).observe({ buffered: true, type: "resource" });
+  } catch {
+    WATCH.on = false;
+  }
+};
+
+const fetchedBy = (url: string): boolean =>
+  FETCHED.has(url) || performance.getEntriesByName(url, "resource").length > 0;
+
+const awaitCopy = async (url: string, since: number): Promise<void> => {
+  const done = fetchedBy(url);
+  const probes = modesOf(url).map((mode) => probeCopy(url, mode));
+  const img = probes.find((probe) => probe.complete) ?? probes[0];
+
+  if (
+    img === undefined ||
+    img.complete ||
+    done ||
+    since + LATE < performance.now()
+  ) {
+    if (COPIES.size >= MAX_TONES) {
+      COPIES.clear();
+    }
+
+    COPIES.set(
+      url,
+      img !== undefined && img.complete && img.naturalWidth > 0 ? img : null
+    );
+
+    return;
+  }
+
+  await new NATIVE_PROMISE<void>((resolve) => {
+    setTimeout(resolve, COPY_POLL);
+  });
+
+  await awaitCopy(url, since);
+};
+
+const copied = async (url: string): Promise<void> => {
+  if (!WEB_URL.test(url) || COPIES.has(url)) {
+    return;
+  }
+
+  watchFetches();
+
+  const running = COPYING.get(url) ?? awaitCopy(url, performance.now());
+
+  COPYING.set(url, running);
+
+  try {
+    await running;
+  } finally {
+    COPYING.delete(url);
+  }
+};
+
+const copiedFor = async (url: string, key: string): Promise<void> => {
+  await copied(url);
+
+  const load = LOADS.get(key);
+
+  if (load !== undefined) {
+    load.since = performance.now();
+  }
+};
+
+const pageCopy = (url: string): HTMLImageElement | null =>
+  COPIES.get(url) ?? null;
+
 const bytesOf = async (
   url: string,
   accept = "*/*"
@@ -237,12 +380,78 @@ const bytesOf = async (
     return null;
   }
 
+  await copied(url);
+
   const response = await NATIVE_FETCH.call(globalThis, url, {
     credentials: "same-origin",
     headers: { accept },
   });
 
   return response.ok ? new Uint8Array(await NATIVE_BYTES.call(response)) : null;
+};
+
+const SKEW_MS = 3_600_000;
+
+const datedBefore = (response: Response, since: number): boolean => {
+  const modified = Date.parse(response.headers.get("last-modified") ?? "");
+
+  return (
+    response.ok &&
+    !response.redirected &&
+    Number.isFinite(modified) &&
+    modified <= since - SKEW_MS
+  );
+};
+
+const POLICIES: ReadonlySet<string> = new Set([
+  "",
+  "no-referrer",
+  "no-referrer-when-downgrade",
+  "origin",
+  "origin-when-cross-origin",
+  "same-origin",
+  "strict-origin",
+  "strict-origin-when-cross-origin",
+  "unsafe-url",
+]);
+
+const isPolicy = (value: string): value is ReferrerPolicy =>
+  POLICIES.has(value);
+
+const sameBytes = (first: Uint8Array, second: Uint8Array): boolean =>
+  first.length === second.length &&
+  first.every((byte, at) => byte === second[at]);
+
+const servedTwice = async (
+  url: string,
+  referrer: string
+): Promise<Uint8Array<ArrayBuffer> | null> => {
+  if (NATIVE_FETCH === null || NATIVE_BYTES === null || !isPolicy(referrer)) {
+    return null;
+  }
+
+  const ask = async (cache: RequestCache): Promise<Response> =>
+    await NATIVE_FETCH.call(globalThis, url, {
+      cache,
+      credentials: "same-origin",
+      headers: { accept: AS_IMAGE },
+      mode: "cors",
+      referrerPolicy: referrer,
+    });
+  const kept = await ask("force-cache");
+  const fresh = await ask("no-store");
+
+  if (
+    !datedBefore(kept, performance.timeOrigin) ||
+    !datedBefore(fresh, performance.timeOrigin)
+  ) {
+    return null;
+  }
+
+  const first = new Uint8Array(await NATIVE_BYTES.call(kept));
+  const second = new Uint8Array(await NATIVE_BYTES.call(fresh));
+
+  return sameBytes(first, second) ? first : null;
 };
 
 const pictureOf = async (
@@ -490,6 +699,8 @@ const imagesLoading = (): boolean => {
 };
 
 const decoded = async (url: string): Promise<HTMLImageElement | null> => {
+  await copied(url);
+
   const img = DOC.createTag(document, "img");
 
   img.src = url;
@@ -536,6 +747,8 @@ const loadSize = async (url: string): Promise<boolean> => {
 };
 
 const loadTone = async (url: string): Promise<void> => {
+  await copiedFor(url, url);
+
   const [tone, sized] = await NATIVE_PROMISE.all([
     measure(url).catch(() => null),
     loadSize(url).catch(() => false),
@@ -629,6 +842,8 @@ const loadMark = async (
   width: number,
   height: number
 ): Promise<Uint8Array | null> => {
+  await copiedFor(url, `${width}x${height} ${url}`);
+
   const bytes = await bytesOf(url);
   const kind = bytes === null ? null : kindOf(bytes);
 
@@ -673,10 +888,10 @@ const loadMark = async (
 
 const settleMark = async (
   key: string,
-  since: number,
   load: Promise<Uint8Array | null>
 ): Promise<void> => {
   const alphas = await load.catch(() => null);
+  const since = LOADS.get(key)?.since ?? 0;
 
   LOADS.delete(key);
   MARKS.set(key, alphas);
@@ -691,7 +906,7 @@ const markAlpha = (
   width: number,
   height: number
 ): Uint8Array | null | undefined => {
-  const url = URL_ONLY.exec(layer.trim())?.groups?.url;
+  const url = soleUrl(layer.trim());
 
   if (url === undefined) {
     return null;
@@ -705,7 +920,7 @@ const markAlpha = (
 
   if (!LOADS.has(key) && MARKS.size < MAX_TONES) {
     const since = performance.now();
-    const done = settleMark(key, since, loadMark(url, width, height));
+    const done = settleMark(key, loadMark(url, width, height));
 
     MISSED.add(key);
     LOADS.set(key, { done, since });
@@ -715,7 +930,7 @@ const markAlpha = (
 };
 
 const toneSamples = (layer: string): Rgba[] | null => {
-  const url = URL_ONLY.exec(layer)?.groups?.url;
+  const url = soleUrl(layer);
 
   if (url === undefined) {
     return null;
@@ -732,7 +947,7 @@ const toneSamples = (layer: string): Rgba[] | null => {
 };
 
 const gridOf = (layer: string): Grid | null => {
-  const url = URL_ONLY.exec(layer)?.groups?.url;
+  const url = soleUrl(layer);
   const grid = url === undefined ? undefined : GRIDS.get(url);
   const size = url === undefined ? undefined : SIZES.get(url);
 
@@ -796,7 +1011,7 @@ const windowTone = (grid: Grid, { x0, x1, y0, y1 }: Window): Rgba[] => {
 };
 
 const sizeOf = (layer: string): readonly [number, number] | null => {
-  const url = URL_ONLY.exec(layer)?.groups?.url;
+  const url = soleUrl(layer);
 
   if (url === undefined) {
     return null;
@@ -812,17 +1027,131 @@ const sizeOf = (layer: string): readonly [number, number] | null => {
 
 const STILLS = new Map<string, boolean>();
 
-const loadStill = async (
-  url: string,
-  key: string,
-  since: number
-): Promise<void> => {
-  const still = await bytesOf(url, AS_IMAGE)
-    .then((bytes) => bytes !== null && kindOf(bytes) === "raster")
-    .catch(() => false);
+const DRAWINGS = new Map<string, Drawing | null>();
+
+const drawingOf = (bytes: Uint8Array): Drawing | null => {
+  const text = new TextDecoder().decode(bytes);
+  const view = VIEW_BOX.exec(text)
+    ?.groups?.box?.trim()
+    .split(/[\s,]+/u);
+  const [wide = 0, tall = 0] = (view ?? []).slice(2).map(Number);
+  const blur = Math.max(
+    0,
+    ...[...text.matchAll(DEVIATION)].flatMap((match) =>
+      (match.groups?.amount ?? "")
+        .trim()
+        .split(/[\s,]+/u)
+        .map(Number)
+    )
+  );
+
+  return bytes.length > MAX_DRAWING ||
+    !text.includes("<svg") ||
+    STIRRING_SVG.test(text) ||
+    Number.isNaN(blur)
+    ? null
+    : {
+        blur,
+        data: `data:image/svg+xml;base64,${btoa(textOf(bytes, 0, bytes.length))}`,
+        strength: 1,
+        view: wide > 0 && tall > 0 ? [wide, tall] : null,
+      };
+};
+
+const strengthOf = async (
+  bytes: Uint8Array<ArrayBuffer>,
+  [wide, tall]: readonly [number, number]
+): Promise<number> => {
+  const scale = Math.min(1, STRENGTH_SIDE / Math.max(wide, tall));
+  const width = Math.max(1, Math.round(wide * scale));
+  const height = Math.max(1, Math.round(tall * scale));
+  const picture = await drawnOf(bytes, "svg");
+  const paint = new OffscreenCanvas(width, height).getContext("2d", {
+    willReadFrequently: true,
+  });
+
+  if (paint === null) {
+    return 1;
+  }
+
+  paint.drawImage(picture, 0, 0, width, height);
+
+  const { data } = paint.getImageData(0, 0, width, height);
+  let most = 0;
+
+  for (let at = 3; at < data.length; at += 4) {
+    most = Math.max(most, data[at] ?? 0);
+  }
+
+  return Math.min(1, most / BYTE + STRENGTH_SLACK);
+};
+
+const sizedDrawing = async (
+  bytes: Uint8Array<ArrayBuffer>
+): Promise<Drawing | null> => {
+  const drawing = drawingOf(bytes);
+
+  if (
+    drawing?.view === null ||
+    drawing === null ||
+    drawing.blur === 0 ||
+    typeof OffscreenCanvas !== "function"
+  ) {
+    return drawing;
+  }
+
+  return {
+    ...drawing,
+    strength: await strengthOf(bytes, drawing.view).catch(() => 1),
+  };
+};
+
+const nesting = (): string =>
+  `<svg xmlns="${SVG_NS}" width="2" height="2"><foreignObject width="2" height="2"><div xmlns="${HTML_NS}" style="width:2px;height:2px;background:#000 url('data:image/svg+xml;base64,${btoa(`<svg xmlns="${SVG_NS}" width="2" height="2" data-at="${performance.now()}"><rect width="2" height="2" fill="#fff"/></svg>`)}') 0 0/100% 100%"></div></foreignObject></svg>`;
+
+const NESTED: { drawn: Promise<boolean> | null } = { drawn: null };
+
+const nestingDrawn = async (): Promise<boolean> => {
+  const img = DOC.createTag(document, "img");
+  const paint = DOC.createTag(document, "canvas").getContext("2d", {
+    willReadFrequently: true,
+  });
+
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(nesting())}`;
+  await img.decode();
+
+  if (paint === null) {
+    return false;
+  }
+
+  paint.drawImage(img, 0, 0);
+
+  return [...paint.getImageData(1, 1, 1, 1).data].every(
+    (level) => level === BYTE
+  );
+};
+
+const nested = async (): Promise<boolean> => {
+  NESTED.drawn ??= nestingDrawn().catch(() => false);
+
+  return await NESTED.drawn;
+};
+
+const loadStill = async (url: string, key: string): Promise<void> => {
+  await copiedFor(url, key);
+
+  const bytes = await bytesOf(url, AS_IMAGE).catch(() => null);
+  const kind = bytes === null ? null : kindOf(bytes);
+  const drawing =
+    bytes === null || kind === "raster" || !(await nested())
+      ? null
+      : await sizedDrawing(bytes).catch(() => null);
+
+  const since = LOADS.get(key)?.since ?? 0;
 
   LOADS.delete(key);
-  STILLS.set(url, still);
+  STILLS.set(url, kind === "raster");
+  DRAWINGS.set(url, drawing);
 
   if (MISSED.delete(key) && since + LATE > performance.now()) {
     rescanReaders();
@@ -836,7 +1165,7 @@ const stillAt = (url: string): boolean | undefined => {
     const since = performance.now();
 
     MISSED.add(key);
-    LOADS.set(key, { done: loadStill(url, key, since), since });
+    LOADS.set(key, { done: loadStill(url, key), since });
   }
 
   return STILLS.get(url);
@@ -844,17 +1173,33 @@ const stillAt = (url: string): boolean | undefined => {
 
 const stillLoading = (url: string): boolean => LOADS.has(`still ${url}`);
 
-export type { Grid };
+const drawingAt = (url: string): Drawing | null | undefined =>
+  stillAt(url) === undefined ? undefined : DRAWINGS.get(url);
+
+const vectorAt = (url: string): string | null => {
+  const drawing = drawingAt(url);
+
+  return drawing === undefined || drawing === null || drawing.blur > 0
+    ? null
+    : drawing.data;
+};
+
+export type { Drawing, Grid };
 export {
+  drawingAt,
   gridOf,
   imagesLoading,
   markAlpha,
   noteImages,
+  pageCopy,
   pause,
   readImages,
+  servedTwice,
   sizeOf,
   stillAt,
   stillLoading,
+  soleUrl,
   toneSamples,
+  vectorAt,
   windowTone,
 };

@@ -407,6 +407,8 @@ const PREDEFINED: Record<string, (values: Vec3, alpha: number) => ParsedColor> =
       fromXyzD65(multiply(LINEAR_A98_TO_XYZ, map3(values, a98ToLinear)), alpha),
     "display-p3": (values, alpha) =>
       fromXyzD65(multiply(LINEAR_P3_TO_XYZ, map3(values, toLinear)), alpha),
+    "display-p3-linear": (values, alpha) =>
+      fromXyzD65(multiply(LINEAR_P3_TO_XYZ, values), alpha),
     "prophoto-rgb": (values, alpha) =>
       fromXyzD65(
         multiply(
@@ -854,19 +856,14 @@ const D65_WHITE: Vec3 = [0.3127 / 0.329, 1, (1 - 0.3127 - 0.329) / 0.329];
 
 const LAB_TWENTY_FIVE_POW_7 = 25 ** 7;
 
-const labF = (value: number): number =>
-  value > LAB_EPSILON
-    ? Math.cbrt(value)
-    : (LAB_KAPPA * value + LAB_OFFSET) / LAB_SCALE;
-
 const toLab = (color: Rgba): Vec3 => {
   const [x, y, z] = multiply(
     LINEAR_SRGB_TO_XYZ,
     map3([color.r, color.g, color.b], toLinear)
   );
-  const fx = labF(x / D65_WHITE[0]);
-  const fy = labF(y / D65_WHITE[1]);
-  const fz = labF(z / D65_WHITE[2]);
+  const fx = labSide(x / D65_WHITE[0]);
+  const fy = labSide(y / D65_WHITE[1]);
+  const fz = labSide(z / D65_WHITE[2]);
 
   return [
     LAB_SCALE * fy - LAB_OFFSET,
@@ -1012,6 +1009,8 @@ export {
   piled,
   tonesIn,
   toCssLab,
+  fromLinear,
+  oklabToLinear,
   toLinear,
   toOklabOf,
   toOklch,

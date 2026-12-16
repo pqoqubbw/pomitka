@@ -12,6 +12,9 @@ const over = (under: string, style: string, text: string): string =>
 const turned = (turn: string, fill: string, scrim = ""): string =>
   `<div style="position:relative;height:120px"><div style="position:absolute;left:20px;top:30px;width:300px;height:60px;box-sizing:border-box;padding:4px 8px;background:${fill};${turn}">${scrim}<p id="t" style="margin:0;font:16px/24px sans-serif;white-space:nowrap;color:#111">Label</p></div></div>`;
 
+const glowRow = (ink: number): string =>
+  `<div style="position:relative;width:360px;height:80px;overflow:hidden;background:#000"><div style="position:absolute;top:0;bottom:0;left:-872px;width:2000px;background-image:linear-gradient(to right,color(display-p3 0.58 0 0.89),rgb(185,5,12));opacity:0.1"></div><p id="t" style="position:relative;margin:0;padding:24px 0 0 30px;font:16px/24px sans-serif;color:rgb(${ink},${ink},${ink})">Label</p></div>`;
+
 const CARD = `<div style="position:absolute;inset:4px;background:#fff;outline:1px solid #ddd;border-radius:8px"></div>`;
 
 const FIELD =
@@ -23,6 +26,12 @@ const CONTRAST: readonly EdgeCase[] = [
     html: p("color:#000;font-size:14pt;font-weight:700;background:#777"),
     name: "bold 14pt black on #777",
     why: "4.69:1 passes even the normal-text 4.5:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="background:#fff;width:420px;height:120px"><div style="width:200px;overflow:hidden;transform:scale(2);transform-origin:0 0"><p style="margin:0;padding-left:120px;font:16px/20px sans-serif"><span id="t" style="color:#fff;text-shadow:0 0 2px #000,0 0 2px #000">Zoom</span></p></div></div>`,
+    name: "white label with a dark halo on a card zoomed 2x that clips its content",
+    why: "the card scales by 2, so its untransformed client box ends at 200px while the label sits near 240px inside the visible card; the halo is on screen and the text needs review, never a verdict that drops the shadow",
   },
   {
     expect: { "#t": "certain" },
@@ -67,6 +76,66 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "18px bold < 18.66px, needs 4.5:1, 3.54:1 fails",
   },
   {
+    expect: { "#t": "review" },
+    html: p(
+      "color:#888;background:#fff;font-size:20px;font-variation-settings:'wght' 700"
+    ),
+    name: "wght 700 at 20px between the thresholds",
+    why: "the wght axis draws it bold while font-weight stays 400, and WCAG defines bold by weight only, so 3.54:1 is neither a sure pass nor a sure failure",
+  },
+  {
+    expect: { "#t": "review" },
+    html: p(
+      "color:#888;background:#fff;font-size:20px;font-weight:300;font-variation-settings:'opsz' 20,'wght' 650"
+    ),
+    name: "wght 650 under a light font-weight",
+    why: "an axis in the semibold range counts like a computed semibold",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "color:#888;background:#fff;font-size:20px;font-variation-settings:'wght' 500"
+    ),
+    name: "wght 500 at 20px is not large",
+    why: "a medium axis is no bold reading, 3.54:1 < 4.5:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "color:#999;background:#fff;font-size:20px;font-variation-settings:'wght' 800"
+    ),
+    name: "wght 800 at 20px below 3:1",
+    why: "2.85:1 fails even the large-text 3:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "color:#888;background:#fff;font-size:18px;font-variation-settings:'wght' 700"
+    ),
+    name: "wght 700 at 18px is not large",
+    why: "18px < 18.66px is normal text at any weight, 3.54:1 < 4.5:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p(
+      "color:#767676;background:#fff;font-size:20px;font-variation-settings:'wght' 700"
+    ),
+    name: "wght 700 at 4.54:1 passes",
+    why: "4.54:1 passes the normal-text 4.5:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:color(display-p3-linear 0.2 0.2 0.2);background:#fff"),
+    name: "display-p3-linear gray",
+    why: "the linear p3 gray 0.2 is #7c7c7c, 4.17:1 < 4.5:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:color(display-p3-linear 0.15 0.15 0.15);background:#fff"),
+    name: "display-p3-linear darker gray",
+    why: "the linear p3 gray 0.15 is #6c6c6c, 5.25:1",
+  },
+  {
     expect: { "#t": "certain" },
     html: p("color:#888;background:#fff;font-size:23px"),
     name: "normal 23px is not large",
@@ -98,6 +167,18 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: `<div style="position:relative"><span style="position:absolute;opacity:0.0001"><ul style="margin:0;background:#fbf9f9"><li><p id="t" style="${BASE}color:#1b0b3b">Brand guidelines</p></li></ul></span></div>`,
+    name: "a closed menu at opacity 0.0001, as mixpanel.com hides its header dropdowns",
+    why: "at 1/10000 the text moves no pixel by even half a level, so nothing is painted to judge",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff"><div style="opacity:0.05"><p id="t" style="${BASE}color:#000">Faded to a trace</p></div></div>`,
+    name: "text faded to 5% still paints and fails",
+    why: "5% black over white is a visible gray far below 4.5:1, so the vanishing test must not swallow it",
+  },
+  {
+    expect: { "#t": "none" },
     html: `<div style="color:#999;background:#fff"><p id="t" style="${BASE}position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">screen reader only</p></div>`,
     name: "sr-only clipped text",
     why: "visually hidden text is not visible text",
@@ -119,6 +200,18 @@ const CONTRAST: readonly EdgeCase[] = [
     html: `<div style="position:relative;width:620px;height:160px;overflow:hidden;border-radius:18px;background:#191918;font:13px/22px monospace"><span id="t" style="position:absolute;left:220px;top:60px;color:#444">right</span><div id="panel" style="position:absolute;z-index:10;left:250px;top:8px;width:208px;height:140px;overflow:hidden;border-radius:12px;background:linear-gradient(#f4f4f2,#e4e4e2)"><button type="button" style="display:block;margin:8px;border:0;background:none;color:#333;font:12px sans-serif">Preview</button></div></div>`,
     name: "code half under an opaque floating panel",
     why: "the first letters stay visible beside the panel",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="position:relative;width:360px;font:16px/24px sans-serif;background:#fff"><button type="button" style="font:inherit">Menu</button><div style="position:absolute;top:34px;left:0;z-index:1000;min-width:160px;padding:8px 0;background:#fff;background-clip:padding-box;border:1px solid rgba(0,0,0,.15);border-radius:4px"><a href="#" style="display:block;padding:4px 24px;color:#212529;text-decoration:none">Action</a><a href="#" style="display:block;padding:4px 24px;color:#212529;text-decoration:none">Another action</a><a href="#" style="display:block;padding:4px 24px;color:#212529;text-decoration:none">Something else</a></div><p id="t" style="margin:16px 0 0;color:#999">Muted note</p></div>`,
+    name: "muted text under an open Bootstrap dropdown menu",
+    why: "Bootstrap clips the menu's opaque fill to the padding box under a translucent border, and that fill hides every glyph of the text below",
+  },
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: `<style>.mark::before{content:"";position:absolute;inset:-6px -4px;background:#1e1b4b;rotate:-2deg}</style><h2 style="position:relative;margin:20px;font:700 32px/40px sans-serif;color:#111;background:#fff"><span class="mark" style="position:absolute;left:60px;top:0;width:90px;height:40px"></span><span id="t" style="position:relative">Ship faster</span></h2>`,
+    name: "heading over a marker highlight tilted by the rotate property",
+    why: "the highlight's ::before turns through rotate (Tailwind v4 before:-rotate-2), so its fill cannot be placed, but it paints #1e1b4b behind part of the #111 heading, and dark on dark fails either way; the replay makes it certain, and WebKit, which has no replay, keeps it at review; the bar reaches 6px past the line box, so the letter boxes of a font whose content area is taller than the line, as on Linux, still lie on it",
   },
   {
     expect: { "#t": "none" },
@@ -208,9 +301,9 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "safe" },
-    html: p("color:#888;background:linear-gradient(90deg,#fff,#000 20px)"),
+    html: p("color:#888;background:linear-gradient(90deg,#fff,#000 10px)"),
     name: "text over a gradient it passes on in part",
-    why: "the text starts on white and runs onto black; review",
+    why: "the text starts on white and runs onto black within its first letter, so every letter passes at its best pixel; review",
   },
   {
     expect: { "#t": "safe" },
@@ -703,6 +796,48 @@ const GRADIENTS: readonly EdgeCase[] = [
     why: "passes on the left, fails on the right",
   },
   {
+    expect: { "#t": "review" },
+    html: p(
+      "display:inline-block;color:rgb(34,34,34);background:linear-gradient(to right,rgb(249,62,185),rgb(9,251,136)) 0 0/100% 100%"
+    ),
+    name: "dark text on a pink to green gradient that dips between its samples",
+    why: "each of nine evenly spaced colors is above 4.51:1, but the luminance of the blend sinks to 4.48:1 between two of them",
+  },
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: p(
+      "display:inline-block;color:#000;background:linear-gradient(to right in oklab,rgb(161,22,218),rgb(45,221,0))"
+    ),
+    name: "black text on a purple to green oklab gradient",
+    why: "3.6:1 on the purple end, above 10:1 on the green end, so the letters on the purple end fail at their best pixel",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p(
+      "display:inline-block;color:#000;background:linear-gradient(to right in oklab,rgb(18,192,135),rgb(176,97,78))"
+    ),
+    name: "black text on a teal to brown oklab gradient just above the threshold",
+    why: "the darkest color of the blend is 4.67:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#222;background:linear-gradient(90deg,#fff,#f2f2f2)"),
+    name: "dark text on a near white gradient",
+    why: "above 14:1 everywhere",
+  },
+  {
+    expect: { "#t": "review" },
+    html: glowRow(119),
+    name: "gray text over a faint glow from a wide-gamut purple to an srgb red",
+    why: "black is 4.6:1, every stop tone at 10% keeps 4.5:1, but the oklab blend between the two stops lightens to 4.46:1 and the screen shows 4.45:1 to 4.47:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: glowRow(121),
+    name: "lighter gray text over the same faint wide-gamut glow",
+    why: "4.6:1 on the lightest point of the blend",
+  },
+  {
     expect: { "#t": "none" },
     html: `<div style="padding:8px;background:oklch(0.18 0 0)"><span style="display:inline-flex;padding:0 7px;border:1px solid transparent;border-radius:999px;font:500 11px/16px sans-serif;background:linear-gradient(135deg,oklch(0.235 0.016 300),oklch(0.24 0.014 65)) padding-box,linear-gradient(100deg,oklch(0.48 0.06 300),oklch(0.52 0.055 65)) border-box"><span id="t" style="background-image:linear-gradient(100deg,oklch(0.82 0.07 300),oklch(0.86 0.065 70));background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent">Pro</span></span></div>`,
     name: "uiarc.dev gradient Pro label on a gradient-bordered badge",
@@ -789,6 +924,18 @@ const GRADIENTS: readonly EdgeCase[] = [
     why: "Chrome paints the parent's gradient only partly through a transformed child",
   },
   {
+    expect: { "#t": "none" },
+    html: `<div style="position:relative;background:#fff;padding:8px"><h2 id="t" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(1px,1px,1px,1px);clip-path:inset(50%);margin:0;font:700 1px/1px sans-serif;color:transparent">All articles</h2><p style="${BASE}color:#111">Visible</p></div>`,
+    name: "yna.co.kr: positioned screen reader heading with transparent text",
+    why: "no ancestor clips a background to text, so nothing paints the transparent glyphs",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="background:linear-gradient(90deg,#000,#222);background-clip:text;-webkit-background-clip:text;color:transparent"><p style="${BASE}position:relative">Plain <span id="t" style="position:absolute;left:0;top:0">lifted</span></p></div>`,
+    name: "positioned span below gradient text further up",
+    why: "a lifted child of gradient text may or may not show the ancestor's fill",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<p style="${BASE}background:linear-gradient(90deg,#ccc,#ddd);background-clip:text;-webkit-background-clip:text;color:transparent">Gradient <span id="t">inner words</span></p>`,
     name: "light grey gradient text through a plain inner span",
@@ -824,6 +971,15 @@ const AAA: readonly EdgeCase[] = [
     level: "aaa",
     name: "large text at 4.54 passes enhanced",
     why: "AAA large text needs 4.5:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: p(
+      "color:#666;background:#fff;font-size:20px;font-variation-settings:'wght' 700"
+    ),
+    level: "aaa",
+    name: "wght 700 at 20px between the enhanced thresholds",
+    why: "5.74:1 passes AAA large text but not AAA normal text",
   },
 ];
 
@@ -933,10 +1089,10 @@ const MEDIA: readonly EdgeCase[] = [
     why: "canvas pixels are unknown",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": REPLAYS ? "none" : "review" },
     html: `<div style="position:relative;width:400px;height:120px"><div style="position:absolute;inset:0;background-image:url(${MEDIA_PNG})"></div><p id="t" style="position:relative;color:#fff;margin:0;padding:40px;font:16px sans-serif">Over a sibling with a background image</p></div>`,
     name: "text over a sibling background image",
-    why: "image backdrop is unknown",
+    why: "the replay reads the tiled navy image, 18:1 under white text; without the replay the image backdrop is unknown",
   },
   {
     expect: { "#t": "certain" },

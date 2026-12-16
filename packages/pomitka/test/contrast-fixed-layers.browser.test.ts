@@ -28,6 +28,10 @@ const TICK_MS = 4;
 
 const WAIT = { interval: 100, timeout: 10_000 };
 
+const STRIPES = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="6" height="6" viewBox="0 0 6 6" fill="none"><g fill="#000" fill-opacity=".04"><path d="m3.70703 0-3.70703 3.70703v-1.41406l2.29297-2.29297z"/><path d="m6 3.70703-2.29297 2.29297h-1.41406l3.70703-3.70703z"/></g></svg>')}`;
+
+const SPECK = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill-opacity="0.02"/></svg>')}")`;
+
 const TRAIL_WAIT = { interval: 100, timeout: 20_000 };
 
 const MILLION = `
@@ -427,6 +431,69 @@ describe.skipIf(!REPLAYS)(
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     });
+
+    it.each([
+      {
+        canvas: "rgb(255, 255, 255)",
+        page: "a white page",
+        dark: "",
+        gray: "contrast:review",
+        light: "contrast:certain",
+        under: "",
+      },
+      {
+        canvas: "rgb(0, 0, 0)",
+        page: "a black page",
+        dark: "contrast:review",
+        gray: "contrast:review",
+        light: "contrast:review",
+        under: "",
+      },
+      {
+        canvas: "rgb(255, 255, 255)",
+        page: "a white page with a black layer under it",
+        dark: "contrast:review",
+        gray: "contrast:review",
+        light: "contrast:review",
+        under: `<div style="position: fixed; inset: 0; z-index: -2; background: rgb(0, 0, 0)"></div>`,
+      },
+    ])(
+      "untitledui.com text over a fixed striped backdrop whose opacity a script drives is judged over every opacity the script can set, over $page",
+      async ({ canvas, dark, gray, light, under }) => {
+        document.documentElement.style.background = canvas;
+
+        document.body.innerHTML = `<section>${under}
+          <div data-backdrop style="position: fixed; inset: 0; z-index: -1; background: rgb(255, 255, 255) url('${STRIPES}') 0 0 / 6px 6px; will-change: opacity; opacity: 1"></div>
+          <div style="height: 3000px; padding: 40px; font: 16px/24px sans-serif">
+            <p data-expect="${dark}" data-expect-firefox="contrast:review" style="color: rgb(24, 29, 39)">Get started</p>
+            <p data-expect="${gray}" style="color: rgb(113, 118, 128)">From 3,650+ reviews</p>
+            <p data-expect="${light}" data-expect-firefox="contrast:review" style="color: rgb(190, 190, 190)">Free versions</p>
+          </div>
+        </section>`;
+
+        try {
+          engine = await audit("aa", [contrast]);
+
+          expect(mismatches(engine, "aa")).toStrictEqual([]);
+        } finally {
+          document.documentElement.style.removeProperty("background");
+        }
+      }
+    );
+
+    it("judges text over a fixed layer under a mask image both with the layer shown and with it hidden", async () => {
+      document.body.innerHTML = `<section>
+        <div style="position: fixed; inset: 0; background: rgb(0, 0, 0); mask-image: ${SPECK}; -webkit-mask-image: ${SPECK}"></div>
+        <div style="position: relative; height: 3000px; padding: 40px; font: 20px/24px sans-serif">
+          <p data-expect="contrast:review" style="color: rgb(0, 0, 0)">Hello there words</p>
+          <p data-expect="contrast:review" style="color: rgb(255, 255, 255)">White words here</p>
+        </div>
+      </section>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
   }
 );
 
@@ -465,6 +532,18 @@ describe("contrast over what a fixed wrapper under the page holds", () => {
         line("night", [208, 120], CLEAR),
       ].join("")
     );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges positioned text that rests over a fixed box short of the viewport on that box", async () => {
+    document.body.innerHTML = `<section style="font: 16px/24px sans-serif">
+      <div style="position: fixed; left: 0; top: 0; width: 300px; height: 200px; background: rgb(0, 0, 0)"></div>
+      <p data-expect-webkit="contrast:review" style="position: relative; margin: 0; padding-top: 100px; color: rgb(255, 255, 255)">Over the box</p>
+      <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: relative; margin: 0; color: rgb(51, 51, 51)">Dark on the box</p>
+    </section>`;
 
     engine = await audit("aa", [contrast]);
 

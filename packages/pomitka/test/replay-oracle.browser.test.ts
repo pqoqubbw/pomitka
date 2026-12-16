@@ -90,13 +90,15 @@ const colorCss = (draw: () => number, alpha: boolean): string => {
   return `rgba(${shade(draw)}, ${shade(draw)}, ${shade(draw)}, ${a})`;
 };
 
+const UNREAD = "<defs><foreignObject/></defs>";
+
 const hex = (draw: () => number): string =>
   [shade(draw), shade(draw), shade(draw)]
     .map((part) => part.toString(16).padStart(2, "0"))
     .join("");
 
 const picture = (draw: () => number): string => {
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='24'><rect width='20' height='24' fill='#${hex(draw)}'/><rect x='20' width='20' height='24' fill='#${hex(draw)}'/></svg>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='24'>${UNREAD}<rect width='20' height='24' fill='#${hex(draw)}'/><rect x='20' width='20' height='24' fill='#${hex(draw)}'/></svg>`;
 
   return `url(data:image/svg+xml,${encodeURIComponent(svg).replaceAll("'", "%27")})`;
 };
@@ -359,13 +361,13 @@ const verdictOf = (
   tier: string,
   replay: readonly [number, number] | null,
   truth: readonly [number, number],
-  need: number
+  { letter, need }: { letter: number; need: number }
 ): string => {
   if (truth[1] === 0) {
     return "unsampled";
   }
 
-  if (tier === "certain" && truth[1] >= need) {
+  if (tier === "certain" && truth[1] >= need && letter >= need) {
     return "false-positive";
   }
 
@@ -389,6 +391,29 @@ const verdictOf = (
 
 const TURNED = "[data-turned]";
 
+const LETTER = /[\p{L}\p{N}]/u;
+
+const lettersOf = (el: Element): DOMRect[] => {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const rects: DOMRect[] = [];
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.textContent ?? "";
+
+    for (let at = 0; at < text.length; at += 1) {
+      if (LETTER.test(text.charAt(at))) {
+        const range = document.createRange();
+
+        range.setStart(node, at);
+        range.setEnd(node, at + 1);
+        rects.push(range.getBoundingClientRect());
+      }
+    }
+  }
+
+  return rects;
+};
+
 const rectsOf = (el: Element): DOMRect[] => {
   const range = document.createRange();
 
@@ -404,11 +429,16 @@ const CELL_WIDTH = 360;
 const CELL_HEIGHT = 120;
 
 const PHOTO = `data:image/svg+xml,${encodeURIComponent(
-  "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><rect width='40' height='40' fill='#16324f'/><rect x='40' width='40' height='40' fill='#f2d492'/></svg>"
+  `<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'>${UNREAD}<rect width='40' height='40' fill='#16324f'/><rect x='40' width='40' height='40' fill='#f2d492'/></svg>`
 ).replaceAll("'", "%27")}`;
 
+const tiles = (extra: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12'>${extra}<rect width='12' height='12' fill='#1b1b1b'/><rect width='6' height='6' fill='#2a2a2a'/></svg>`
+  ).replaceAll("'", "%27")}`;
+
 const LINES = `data:image/svg+xml,${encodeURIComponent(
-  "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><path d='M0 20h80' stroke='#fff' stroke-opacity='0.2'/></svg>"
+  `<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'>${UNREAD}<path d='M0 20h80' stroke='#fff' stroke-opacity='0.2'/></svg>`
 ).replaceAll("'", "%27")}`;
 
 const drawn = (
@@ -457,7 +487,46 @@ const STRIPES = drawn(1080, 360, (pen) => {
   }
 });
 
+const LATTICE = drawn(400, 400, (pen) => {
+  pen.fillStyle = "rgba(0, 0, 0, 0.08)";
+  pen.fillRect(0, 0, 400, 60);
+  pen.fillRect(0, 0, 60, 400);
+});
+
+const PORTRAIT = drawn(96, 96, (pen) => {
+  pen.fillStyle = "rgb(70, 74, 78)";
+  pen.fillRect(0, 0, 96, 96);
+  pen.fillStyle = "rgb(130, 120, 110)";
+  pen.fillRect(24, 8, 48, 48);
+});
+
+const GLOW_SVG = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 720 720" preserveAspectRatio="none" fill="none"><g opacity="0.32" filter="url(#f)"><circle cx="360" cy="360" r="90" fill="#93e8ff"/></g><defs><filter id="f" x="0" y="0" width="720" height="720" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="134"/></filter></defs></svg>'
+)}`;
+
+const SEE_GLOW = drawn(200, 200, (pen) => {
+  const glow = pen.createRadialGradient(100, 100, 0, 100, 100, 100);
+
+  glow.addColorStop(0, "rgba(108, 71, 255, 0.6)");
+  glow.addColorStop(1, "rgba(108, 71, 255, 0)");
+  pen.fillStyle = glow;
+  pen.fillRect(0, 0, 200, 200);
+});
+
+const hazeRow = (want: string, color: string): string =>
+  `<div style="position:relative;height:100%;overflow:hidden;background:rgb(19, 19, 22)"><img alt="" src="${SEE_GLOW}" style="position:absolute;left:0;top:-100px;width:400px;height:400px"><p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;color:${color}">Plans for every stage</p></div>`;
+
+const glowRow = (want: string, color: string): string =>
+  `<div style="position:relative;height:100%;overflow:hidden;background:rgb(0, 16, 21)"><img alt="" src="${GLOW_SVG}" style="position:absolute;left:-180px;top:-300px;width:720px;height:720px;object-fit:contain"><p data-want="${want}" ${SVG_UNDRAWN} style="${TEXT}position:relative;padding:48px 12px;color:${color}">Rebuild the tools you use</p></div>`;
+
+const cardRow = (want: string, color: string): string =>
+  `<div style="position:relative;height:100%;overflow:hidden;background:#0a0a0a"><div style="position:relative;height:100%;transform:translateX(0);background:rgba(0, 0, 0, 0.4)"><img alt="" src="${PORTRAIT}" style="position:absolute;z-index:-1;left:20px;top:-110px;width:320px;height:150px;filter:blur(32px) grayscale(1) saturate(2);transform:scale(1.1)"><p data-want="${want}" data-want-firefox="review" style="${TEXT}position:relative;padding:60px 12px 0;color:${color}">Mery Kaftar</p></div></div>`;
+
 const TEXT = "margin:0;font:16px/24px Arial, sans-serif;";
+
+const SVG_UNDRAWN = 'data-want-firefox="review"';
+
+const ENGINE_WANT = `want${server.browser.charAt(0).toUpperCase()}${server.browser.slice(1)}`;
 
 const TITLE = "margin:0;font:bold 32px/40px Arial, sans-serif;";
 
@@ -686,6 +755,58 @@ const BUILT: readonly {
     name: "tailwind gradient from amber-300 to orange-400",
   },
   {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:-webkit-linear-gradient(top, #fff, #ccc)"><p data-want="pass" style="${TEXT}color:rgb(66, 66, 133)">Guest Book</p></div>`,
+    name: "ctan.org button on a prefixed vertical gradient",
+  },
+  {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:-webkit-linear-gradient(left, #ddd, #888)"><p data-want="certain" style="${TEXT}color:rgb(110, 110, 110)">Hosted by DANTE</p></div>`,
+    name: "ctan.org footer on a prefixed horizontal gradient",
+  },
+  {
+    html: `<style>.oracle-pane::before{content:"";position:absolute;inset:0;background:#111}</style><div style="position:relative;height:100%;background:#fff"><div style="overflow:hidden;height:20px"><div class="oracle-pane"></div></div><p data-want="pass" style="${TEXT}position:relative;margin:24px;color:#fff">Shaded by a clip-free pane</p></div>`,
+    name: "white line over a ::before fill whose containing block lies outside the overflow clip around its host",
+  },
+  {
+    html: `<style>.oracle-pane::before{content:"";position:absolute;inset:0;background:#111}</style><div style="position:relative;height:100%;background:#fff"><div style="position:relative;overflow:hidden;height:20px"><div class="oracle-pane"></div></div><p data-want="certain" style="${TEXT}position:relative;margin:24px;color:#fff">Clipped pane leaves it bare</p></div>`,
+    name: "white line beside a ::before fill clipped by its positioned containing block",
+  },
+  {
+    html: `<style>.oracle-pane::before{content:"";position:absolute;inset:0;background:#111}</style><div style="position:relative;height:100%;background:#fff"><div style="overflow:hidden;height:20px;opacity:0.99"><div class="oracle-pane"></div></div><p data-want="review" style="${TEXT}position:relative;margin:24px;color:#fff">Faded clip-free pane</p></div>`,
+    name: "white line over a ::before fill that escapes the overflow clip of a translucent group around its host",
+  },
+  {
+    html: `<style>.oracle-glow::before{content:"";position:absolute;inset:0;background:radial-gradient(300px, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.2))}</style><div class="oracle-glow" style="position:relative;height:100%"><div style="height:100%;padding:30px 12px;box-sizing:border-box;background:url(${LATTICE}) 0 0 / 40px 40px rgb(250, 250, 250)"><p data-want="pass" style="${TEXT}position:relative;color:#000">Many tiles of a see-through pattern</p></div></div>`,
+    name: "langfuse.com dark line over a see-through pattern tiled on an opaque fill under a glow",
+  },
+  {
+    html: `<style>.oracle-glow::before{content:"";position:absolute;inset:0;background:radial-gradient(300px, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.2))}</style><div class="oracle-glow" style="position:relative;height:100%"><div style="height:100%;padding:30px 12px;box-sizing:border-box;background:url(${LATTICE}) 0 0 / 40px 40px rgb(250, 250, 250)"><p data-want="certain" style="${TEXT}position:relative;color:#9a9a9a">Many tiles of a see-through pattern</p></div></div>`,
+    name: "langfuse.com pale line over a see-through pattern tiled on an opaque fill under a glow",
+  },
+  {
+    html: glowRow("pass", "rgb(160, 164, 180)"),
+    name: "codecrafters.io light line over a glow drawn by an svg image with a blur filter",
+  },
+  {
+    html: glowRow("certain", "rgb(64, 68, 80)"),
+    name: "codecrafters.io dark line over a glow drawn by an svg image with a blur filter",
+  },
+  {
+    html: cardRow("pass", "#ededed"),
+    name: "vercel.com/design light name under the spill of a blurred, scaled avatar",
+  },
+  {
+    html: cardRow("certain", "#707070"),
+    name: "vercel.com/design gray name under the spill of a blurred, scaled avatar",
+  },
+  {
+    html: hazeRow("pass", "rgb(230, 230, 240)"),
+    name: "clerk.com light line over a see-through glow image",
+  },
+  {
+    html: hazeRow("certain", "rgb(90, 80, 140)"),
+    name: "clerk.com dim line over a see-through glow image",
+  },
+  {
     html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:linear-gradient(to right in oklab, oklch(68.5% 0.169 237.323), oklch(62.3% 0.214 259.815))"><p data-want="certain" style="${TEXT}color:#fff">Start free trial</p></div>`,
     name: "tailwind v4 gradient from sky-500 to blue-500 outside srgb",
   },
@@ -741,6 +862,14 @@ const BUILT: readonly {
     glass: true,
     html: `<div style="height:100%;background:#fff"><div style="height:100%;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)"><div style="box-sizing:border-box;height:100%;padding:24px;background-color:#0d0c1c;background-image:url(${LINES}), none;background-size:80px 40px, auto"><p data-want="review" style="${TEXT}color:#f8f4ea">Light text in a frosted page</p></div></div></div>`,
     name: "light text on a dark box with a faint line image inside a frosted wrapper",
+  },
+  {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background:url(${tiles("")}) 0 0 / 12px 12px"><p data-want="pass" ${SVG_UNDRAWN} style="${TEXT}color:#fff">Pattern section</p></div>`,
+    name: "white text on a still svg pattern the replay draws as it is",
+  },
+  {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background:url(${tiles(UNREAD)}) 0 0 / 12px 12px"><p data-want="review" style="${TEXT}color:#fff">Pattern section</p></div>`,
+    name: "white text on an svg pattern the replay cannot read",
   },
   {
     html: `
@@ -877,7 +1006,7 @@ const BUILT: readonly {
   {
     html: over(
       `<div style="position:absolute;inset:0;overflow:hidden"><div style="position:absolute;left:120px;top:0;width:120px;height:120px;background:#111;transform:rotate(45deg)"></div></div>`,
-      line("review", "Over a turned square")
+      line("certain", "Over a turned square")
     ),
     name: "text over a square turned by 45 degrees",
   },
@@ -947,14 +1076,21 @@ const BUILT: readonly {
   {
     html: over(
       `<div style="height:40px;overflow:hidden"><div style="position:absolute;inset:0;background:#111"></div></div>`,
-      line("review", "Over a panel that leaves its clip")
+      line("pass", "Over a panel that leaves its clip")
     ),
     name: "text over an absolute panel that its static clipping parent does not clip",
   },
   {
     html: over(
+      `<div style="position:relative;height:40px;overflow:hidden"><div style="position:absolute;left:0;right:0;top:0;height:400px;background:#111"></div></div>`,
+      line("certain", "Under a panel its parent clips")
+    ),
+    name: "text under an absolute panel that its positioned parent clips",
+  },
+  {
+    html: over(
       `<div style="position:absolute;inset:0;background:#111;mask-image:linear-gradient(#000, #000), linear-gradient(90deg, #000 50%, transparent 50%);mask-composite:exclude"></div>`,
-      line("review", "Over a mask with two layers")
+      line("certain", "Over a mask with two layers")
     ),
     name: "text over a panel whose two mask layers exclude each other",
   },
@@ -998,7 +1134,7 @@ const BUILT: readonly {
     html: shot(
       SPLIT,
       "",
-      line("review", "A line that runs from the dark half to the pale")
+      line("certain", "A line that runs from the dark half to the pale")
     ),
     name: "caption across both halves of a screenshot",
   },
@@ -1322,7 +1458,7 @@ const BUILT: readonly {
     html: glow(
       "background:#fff",
       "left:135px;top:15px;width:90px;height:90px;background:#0f172a;rotate:45deg",
-      `<p data-want="review" style="${TEXT}position:relative;color:#767676">A diamond behind the middle</p>`
+      `<p data-want="certain" style="${TEXT}position:relative;color:#767676">A diamond behind the middle</p>`
     ),
     name: "gray line that a dark diamond crosses in the middle",
   },
@@ -1401,6 +1537,18 @@ const BUILT: readonly {
     name: "white heading in a turned ticket under a see-through badge that is not part of the ticket",
   },
   {
+    html: `<div style="position:relative;height:100%;background:#fff"><div style="position:relative;zoom:1.4;height:100%"><div style="position:absolute;left:0;top:0;width:130px;height:86px;border-radius:6px;background:#111"></div><div style="position:absolute;left:10px;top:8px"><div style="zoom:0.714286;transform:scale(1.4);transform-origin:0 0"><p data-want="pass" style="${TEXT}color:#fff">Company</p><p data-want="certain" style="${TEXT}color:rgba(255,255,255,0.4)">Templates</p></div></div><div style="position:absolute;left:96px;top:60px"><div style="zoom:0.714286;transform:scale(1.4);transform-origin:0 0"><p data-want="review" style="${TEXT}color:#888">Over the edge</p></div></div></div></div>`,
+    name: "readymag.com links in a zoomed widget layer whose own zoom and scale cancel out, over a black shape and across its edge",
+  },
+  {
+    html: `<div style="position:relative;height:50%;overflow:hidden"><div style="position:absolute;inset:0;background:linear-gradient(#3c145a,#141e50)"><div style="position:absolute;inset:0;background:#111114;mask-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='4' fill='black'/%3E%3Crect y='4' width='10' height='3' fill='black' fill-opacity='0.5'/%3E%3C/svg%3E&quot;);mask-size:100% 100%"></div></div><p data-want="pass" style="${TEXT}position:relative;padding:12px;color:#fff">What will you build today?</p></div><div style="position:relative;height:50%;overflow:hidden"><div style="position:absolute;inset:0;background:#c8c8c8"><div style="position:absolute;inset:0;background:#e6e6e6;mask-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='4' fill='black'/%3E%3Crect y='4' width='10' height='3' fill='black' fill-opacity='0.5'/%3E%3C/svg%3E&quot;);mask-size:100% 100%"></div></div><p data-want="certain" style="${TEXT}position:relative;padding:12px;color:#bebebe">Under a pale fog</p></div>`,
+    name: "bolt.new hero lines over a fog that an image mask fades out above a painted art layer",
+  },
+  {
+    html: `<div style="position:relative;height:50%;overflow:hidden"><div style="position:absolute;inset:0;background:#f0f0f0"><div style="position:absolute;inset:0;background:#111114;mask-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='4' fill='black'/%3E%3Crect y='4' width='10' height='3' fill='black' fill-opacity='0.5'/%3E%3C/svg%3E&quot;);mask-size:100% 100%"></div></div><p data-want="review" style="${TEXT}position:relative;padding:12px;color:#fff">Over a dark fog on a pale art</p></div>`,
+    name: "white line over a dark fog that an image mask fades out above a pale art layer",
+  },
+  {
     html: `<style>.oracle-tile::before{content:"";position:absolute;inset:8px;z-index:0;background:#f5f5f7;clip-path:inset(1px round 30px)}</style><div style="position:relative;height:100%;background:#fff"><div class="oracle-tile" style="display:grid"><div style="position:absolute;left:32px;top:24px"><p data-want="pass" style="${TEXT}color:#1d1d1f">iPhone Duo</p><p data-want="certain" style="${TEXT}color:#767676">Hello, hello.</p></div></div></div>`,
     name: "card title and a gray line over a fill that is a ::before of a box that is not positioned",
   },
@@ -1413,7 +1561,7 @@ const BUILT: readonly {
     name: "white line over a ::before glow turned by twenty degrees",
   },
   {
-    html: `<style>.oracle-slat::before{content:"";position:absolute;left:30px;top:40px;width:300px;height:40px;rotate:-20deg;background:#e5e7eb}</style><div class="oracle-slat" style="position:relative;height:100%;overflow:hidden;background:#041e18"><p data-want="review" style="${TEXT}position:relative;padding:20px;color:#fff">A slat crosses this line at a slant</p></div>`,
+    html: `<style>.oracle-slat::before{content:"";position:absolute;left:30px;top:40px;width:300px;height:40px;rotate:-20deg;background:#e5e7eb}</style><div class="oracle-slat" style="position:relative;height:100%;overflow:hidden;background:#041e18"><p data-want="certain" style="${TEXT}position:relative;padding:20px;color:#fff">A slat crosses this line at a slant</p></div>`,
     name: "white line that a pale ::before slat crosses at a slant",
   },
   {
@@ -1473,6 +1621,7 @@ const measure = async (
   );
   const kept = texts.map((el) => replayKept(el));
   const lines = texts.map((el) => rectsOf(el));
+  const letters = texts.map((el) => lettersOf(el));
   const sources = texts.map(
     (el) => el.closest(".case")?.innerHTML.slice(0, 900) ?? ""
   );
@@ -1524,6 +1673,20 @@ const measure = async (
       scale
     );
     const tier = found.get(el)?.tier ?? "pass";
+    const sampled = {
+      back,
+      fore,
+      mask:
+        mask !== null && turned.includes(el)
+          ? { at: turned.indexOf(el), data: mask }
+          : null,
+    };
+    const letter = Math.min(
+      ...(letters[at] ?? [])
+        .map((rect) => truthOf(sampled, [rect], origin, scale)[1])
+        .filter((high) => high > 0),
+      Number.POSITIVE_INFINITY
+    );
 
     return {
       css: sources[at] ?? "",
@@ -1532,7 +1695,7 @@ const measure = async (
       replay,
       tier,
       truth: [cents(truth[0]), cents(truth[1])],
-      verdict: verdictOf(tier, replay, truth, need(el)),
+      verdict: verdictOf(tier, replay, truth, { letter, need: need(el) }),
     };
   });
 };
@@ -1659,7 +1822,11 @@ describe("replayed contrast against painted pixels", () => {
 
       expect(
         texts.map((el, at) => `${named(el)}: ${rows[at]?.tier ?? ""}`)
-      ).toStrictEqual(texts.map((el) => `${named(el)}: ${el.dataset.want}`));
+      ).toStrictEqual(
+        texts.map(
+          (el) => `${named(el)}: ${el.dataset[ENGINE_WANT] ?? el.dataset.want}`
+        )
+      );
     },
     120_000
   );

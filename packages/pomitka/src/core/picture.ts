@@ -1,5 +1,7 @@
 import { DOC } from "./doc";
-import { stillAt, stillLoading } from "./pixels";
+import { holdRechecks } from "./later";
+import { NATIVE_PROMISE } from "./native";
+import { drawingAt, servedTwice, stillAt, stillLoading } from "./pixels";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
 
@@ -21,25 +23,67 @@ type Picture = Box & {
   token: string;
   sheer: boolean;
   bounds: Bounds | null;
+  open?: boolean;
+  levels?: Levels;
 };
+
+type Levels = {
+  low: number[];
+  high: number[];
+  under: number[];
+  over: number[];
+};
+
+type Drawn = {
+  box: Box;
+  strength: number;
+  data: string;
+  size: string;
+  position: string;
+  sigma: number;
+};
+
+type Overshoot = { share: number; levels: number };
+
+type Twin = {
+  bitmap: ImageBitmap | null;
+  state: "loading" | "ready" | "failed";
+  used: number;
+  users: WeakRef<Element>[];
+  wakes: Set<() => void>;
+};
+
+type Size = readonly [number, number];
+
+type Sizing = { size: Size | null | undefined; wakes: Set<() => void> };
+
+type Cut = { left: boolean; top: boolean; right: boolean; bottom: boolean };
 
 type Source = {
   image: CanvasImageSource;
   wide: number;
   tall: number;
-};
-
-type Grid = {
-  data: Uint8ClampedArray;
-  cols: number;
-  rows: number;
-  xs: Uint8Array;
-  ys: Uint8Array;
+  natural?: readonly [number, number];
+  cut?: Cut;
+  turned?: boolean;
+  smooth?: boolean;
 };
 
 const MAX_SCRATCH = 1_048_576;
 
-const MAX_FINE = 4;
+const KERNEL = 2;
+
+const LOBES = 3;
+
+const UPSCALED = 0.5;
+
+const HALF = 0.5;
+
+const CUBIC: Overshoot = { levels: 0, share: 0.29 };
+
+const LANCZOS: Overshoot = { levels: 1, share: 0.72 };
+
+const STRIDE = 8;
 
 const MAX_KEPT = 8;
 
@@ -47,17 +91,34 @@ const BYTE = 255;
 
 const SLIP = 0.01;
 
-const WITHIN = 2;
-
-const ACROSS = 1;
-
 const PNG = "data:image/png;base64,";
 
 const PLACE = /^(?<x>-?[\d.]+)(?<xu>%|px) (?<y>-?[\d.]+)(?<yu>%|px)$/u;
 
-const KEPT = new WeakMap<Element, Map<string, Picture | "tainted" | null>>();
+const FITS: Readonly<Record<string, string>> = {
+  contain: "contain",
+  cover: "cover",
+  fill: "100% 100%",
+};
+
+const KEPT = new WeakMap<object, Map<string, Picture | "tainted" | null>>();
 
 const MARK: { url: string | null | undefined } = { url: undefined };
+
+const TWINS = new Map<string, Twin>();
+
+const MAX_TWINS = 16;
+
+const TWIN_MS = 8000;
+
+const BITMAPS = new Map<string, Sizing>();
+
+const MAX_BITMAPS = 1024;
+
+const MEASURING: { count: number; idle: (() => void)[] } = {
+  count: 0,
+  idle: [],
+};
 
 const SCRATCH: { paint: Paint | null } = { paint: null };
 
@@ -177,158 +238,84 @@ const regionOf = (box: Box, reach: Box): Box | null => {
     : null;
 };
 
-const placed = (
+const spanOf = (
+  at: number,
+  offset: number,
+  scale: number,
+  reach: number
+): [number, number] => [
+  Math.floor((at - 1 - offset) * scale - HALF) - reach + 1,
+  Math.floor((at + 2 - offset) * scale - HALF) + reach,
+];
+
+const spansOf = (
   count: number,
-  fine: number,
   from: number,
-  to: number
-): Uint8Array => {
-  const kinds = new Uint8Array(count);
+  offset: number,
+  scale: number,
+  { reach, size }: { reach: number; size: number }
+): { low: Int32Array; high: Int32Array; reached: boolean[] } | null => {
+  const low = new Int32Array(count);
+  const high = new Int32Array(count);
+  const reached = [false, false];
 
   for (let at = 0; at < count; at += 1) {
-    const start = at / fine;
-    const end = (at + 1) / fine;
+    const [start, end] = spanOf(from + at, offset, scale, reach);
 
-    if (start >= from - SLIP && end <= to + SLIP) {
-      kinds[at] = WITHIN;
-    } else if (end > from + SLIP && start < to - SLIP) {
-      kinds[at] = ACROSS;
-    }
+    reached[0] = reached[0] === true || start < 0;
+    reached[1] = reached[1] === true || end > size - 1;
+    low[at] = Math.max(0, Math.min(size - 1, start));
+    high[at] = Math.max(0, Math.min(size - 1, end));
   }
 
-  return kinds;
+  return count > 0 ? { high, low, reached } : null;
 };
 
-const across = (
-  { cols, data, rows, xs, ys }: Grid,
-  width: number,
-  fine: number
-): Bounds & { solid: Uint8Array } => {
-  const low = new Uint8ClampedArray(rows * width * 3).fill(BYTE);
-  const high = new Uint8ClampedArray(rows * width * 3);
-  const solid = new Uint8Array(rows * width).fill(1);
+const reachOf = (sx: number, sy: number): number =>
+  Math.ceil(LOBES * Math.max(1, sx, sy)) + 1;
 
-  for (let row = 0; row < rows; row += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const to = (row * width + x) * 3;
+const cubicOf = (most: number): number =>
+  KERNEL + (most > 1 ? KERNEL * Math.ceil(most) : 0);
 
-      for (let col = x * fine; col < (x + 3) * fine; col += 1) {
-        const from = (row * cols + col) * 4;
-        const kind = Math.min(xs[col] ?? 0, ys[row] ?? 0);
+const ringsAt = (source: Source, most: number): boolean =>
+  source.smooth !== true &&
+  (source.turned === true ||
+    most > UPSCALED * Math.min(1, globalThis.devicePixelRatio || 1));
 
-        if (kind > 0 && data[from + 3] === BYTE) {
-          for (let channel = 0; channel < 3; channel += 1) {
-            const value = data[from + channel] ?? 0;
+const opened = (cut: Cut | undefined, xs: boolean[], ys: boolean[]): boolean =>
+  cut !== undefined &&
+  ((cut.left && xs[0] === true) ||
+    (cut.right && xs[1] === true) ||
+    (cut.top && ys[0] === true) ||
+    (cut.bottom && ys[1] === true));
 
-            low[to + channel] = Math.min(low[to + channel] ?? 0, value);
-            high[to + channel] = Math.max(high[to + channel] ?? 0, value);
-          }
-        } else if (
-          kind === WITHIN &&
-          col >= (x + 1) * fine &&
-          col < (x + 2) * fine
-        ) {
-          solid[row * width + x] = 0;
-        }
-      }
-    }
-  }
-
-  return { high, low, solid };
-};
-
-const boundsOf = (grid: Grid, region: Box, fine: number): Bounds | null => {
-  const { height, width } = region;
-  const lines = across(grid, width, fine);
-  const low = new Uint8ClampedArray(width * height * 4).fill(BYTE);
-  const high = new Uint8ClampedArray(width * height * 4);
-
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const to = (y * width + x) * 4;
-
-      for (let row = y * fine; row < (y + 3) * fine; row += 1) {
-        const from = (row * width + x) * 3;
-        const own = row >= (y + 1) * fine && row < (y + 2) * fine;
-
-        if (own && lines.solid[row * width + x] === 0) {
-          return null;
-        }
-
-        for (let channel = 0; channel < 3; channel += 1) {
-          low[to + channel] = Math.min(
-            low[to + channel] ?? 0,
-            lines.low[from + channel] ?? 0
-          );
-
-          high[to + channel] = Math.max(
-            high[to + channel] ?? 0,
-            lines.high[from + channel] ?? 0
-          );
-        }
-      }
-
-      if ((low[to] ?? 0) > (high[to] ?? 0)) {
-        return null;
-      }
-
-      high[to + 3] = BYTE;
-    }
-  }
-
-  return { high, low };
-};
-
-const gridOf = (
-  { image, tall, wide }: Source,
-  object: Box,
-  region: Box
-): (Grid & { fine: number }) | "tainted" | null => {
-  const sx = wide / object.width;
-  const sy = tall / object.height;
-  const area = (region.width + 2) * (region.height + 2);
-  const fine = Math.max(
-    1,
-    Math.min(
-      MAX_FINE,
-      Math.ceil(Math.max(sx, sy)),
-      Math.floor(Math.sqrt(MAX_SCRATCH / area))
-    )
-  );
-  const cols = (region.width + 2) * fine;
-  const rows = (region.height + 2) * fine;
-  const paint = cols * rows > MAX_SCRATCH ? null : scratch(cols, rows);
+const rowsIn = (
+  { image }: Source,
+  cols: { from: number; count: number },
+  rows: { from: number; count: number }
+): Uint8ClampedArray | "tainted" | null => {
+  const paint = scratch(cols.count, rows.count);
 
   if (paint === null) {
     return null;
   }
 
-  paint.imageSmoothingEnabled = Math.max(sx, sy) > fine;
+  paint.imageSmoothingEnabled = false;
 
   try {
     paint.drawImage(
       image,
-      (region.left - 1 - object.left) * sx,
-      (region.top - 1 - object.top) * sy,
-      (region.width + 2) * sx,
-      (region.height + 2) * sy,
+      cols.from,
+      rows.from,
+      cols.count,
+      rows.count,
       0,
       0,
-      cols,
-      rows
+      cols.count,
+      rows.count
     );
 
-    const left = object.left - region.left + 1;
-    const top = object.top - region.top + 1;
-
-    return {
-      cols,
-      data: paint.getImageData(0, 0, cols, rows).data,
-      fine,
-      rows,
-      xs: placed(cols, fine, left, left + object.width),
-      ys: placed(rows, fine, top, top + object.height),
-    };
+    return paint.getImageData(0, 0, cols.count, rows.count).data;
   } catch (error) {
     SCRATCH.paint = null;
 
@@ -338,16 +325,363 @@ const gridOf = (
   }
 };
 
+type Lane = { data: Uint8ClampedArray; base: number; step: number };
+
+type Spans = { low: Int32Array; high: Int32Array; first: number };
+
+const QUEUE: { at: Int32Array } = { at: new Int32Array(256) };
+
+const queueOf = (size: number): Int32Array => {
+  if (QUEUE.at.length < size) {
+    QUEUE.at = new Int32Array(size * 2);
+  }
+
+  return QUEUE.at;
+};
+
+const slide = (from: Lane, to: Lane, spans: Spans, sign: number): void => {
+  const { base, data, step } = from;
+  const count = spans.low.length;
+  const queue = queueOf((spans.high[count - 1] ?? 0) - spans.first + 1);
+  let head = 0;
+  let tail = 0;
+  let next = 0;
+
+  for (let at = 0; at < count; at += 1) {
+    const end = (spans.high[at] ?? 0) - spans.first;
+
+    for (; next <= end; next += 1) {
+      const value = (data[base + next * step] ?? 0) * sign;
+
+      while (
+        tail > head &&
+        (data[base + (queue[tail - 1] ?? 0) * step] ?? 0) * sign >= value
+      ) {
+        tail -= 1;
+      }
+
+      queue[tail] = next;
+      tail += 1;
+    }
+
+    const start = (spans.low[at] ?? 0) - spans.first;
+
+    while ((queue[head] ?? 0) < start) {
+      head += 1;
+    }
+
+    to.data[to.base + at * to.step] =
+      data[base + (queue[head] ?? 0) * step] ?? 0;
+  }
+};
+
+const foldRow = (
+  data: Uint8ClampedArray,
+  from: number,
+  count: number,
+  { high, low }: Bounds
+): void => {
+  for (let col = 0; col < count; col += 1) {
+    const at = from + col * 4;
+    const to = col * STRIDE;
+    const alpha = data[at + 3] ?? 0;
+    const rest = BYTE - alpha;
+
+    for (let channel = 0; channel < 3; channel += 1) {
+      const value = ((data[at + channel] ?? 0) * alpha) / BYTE;
+      const down = Math.floor(value);
+      const up = Math.ceil(value);
+
+      low[to + channel] = down;
+      high[to + channel] = up;
+      low[to + channel + 4] = down + rest;
+      high[to + channel + 4] = up + rest;
+    }
+
+    low[to + 3] = alpha;
+    high[to + 3] = alpha;
+  }
+};
+
+const solid = (data: Uint8ClampedArray): boolean => {
+  for (let at = 3; at < data.length; at += 4) {
+    if (data[at] !== BYTE) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const foldedRows = (
+  bounds: Bounds,
+  spans: Spans,
+  band: { data: Uint8ClampedArray; start: number; count: number; cols: number }
+): void => {
+  const width = spans.low.length;
+  const row = {
+    high: new Uint8ClampedArray(band.cols * STRIDE),
+    low: new Uint8ClampedArray(band.cols * STRIDE),
+  };
+
+  for (let at = 0; at < band.count; at += 1) {
+    const base = (band.start + at) * width * STRIDE;
+
+    foldRow(band.data, at * band.cols * 4, band.cols, row);
+
+    for (let channel = 0; channel < STRIDE - 1; channel += 1) {
+      slide(
+        { base: channel, data: row.low, step: STRIDE },
+        { base: base + channel, data: bounds.low, step: STRIDE },
+        spans,
+        1
+      );
+
+      slide(
+        { base: channel, data: row.high, step: STRIDE },
+        { base: base + channel, data: bounds.high, step: STRIDE },
+        spans,
+        -1
+      );
+    }
+  }
+};
+
+const across = (
+  source: Source,
+  xs: { low: Int32Array; high: Int32Array },
+  rows: { from: number; count: number },
+  sheer: boolean
+): Bounds | "tainted" | null => {
+  const width = xs.low.length;
+  const first = xs.low[0] ?? 0;
+  const cols = { count: (xs.high[width - 1] ?? 0) - first + 1, from: first };
+  const low = new Uint8ClampedArray(rows.count * width * STRIDE).fill(BYTE);
+  const high = new Uint8ClampedArray(rows.count * width * STRIDE);
+
+  if (cols.count > MAX_SCRATCH) {
+    return null;
+  }
+
+  const band = Math.max(1, Math.floor(MAX_SCRATCH / cols.count));
+  const spans = { first, high: xs.high, low: xs.low };
+
+  for (let start = 0; start < rows.count; start += band) {
+    const count = Math.min(band, rows.count - start);
+    const data = rowsIn(source, cols, { count, from: rows.from + start });
+
+    if (data === null || data === "tainted") {
+      return data;
+    }
+
+    if (!sheer && !solid(data)) {
+      return null;
+    }
+
+    foldedRows({ high, low }, spans, {
+      cols: cols.count,
+      count,
+      data,
+      start,
+    });
+  }
+
+  return { high, low };
+};
+
+const ENDS = new Float64Array(STRIDE * 2);
+
+const DARKS = new Float64Array(3);
+
+const LIGHTS = new Float64Array(3);
+
+const BLACKS = new Float64Array(3);
+
+const WHITES = new Float64Array(3);
+
+const spreadEnds = (ends: Float64Array, least: number, most: number): void => {
+  const floor = Math.max(0, least);
+  const excess = Math.max(
+    0,
+    Math.min(
+      Math.max(
+        (ends[9] ?? 0) - BYTE,
+        (ends[11] ?? 0) - BYTE,
+        (ends[13] ?? 0) - BYTE
+      ),
+      BYTE - floor
+    )
+  );
+
+  for (let channel = 0; channel < 3; channel += 1) {
+    const dark = ends[channel * 2] ?? 0;
+    const light = Math.min(BYTE, Math.max(0, ends[channel * 2 + 1] ?? 0));
+    const white = ends[channel * 2 + 9] ?? 0;
+
+    DARKS[channel] = Math.max(
+      0,
+      Math.min(dark, Math.max(least, dark - excess))
+    );
+
+    LIGHTS[channel] = light;
+    BLACKS[channel] = Math.max(0, (ends[channel * 2 + 8] ?? 0) - excess);
+
+    WHITES[channel] = Math.min(
+      BYTE,
+      Math.max(
+        white,
+        dark < 0 ? Math.min(BYTE - floor, white - dark) : 0,
+        most > BYTE ? Math.min(light, white + most - BYTE) : 0
+      )
+    );
+  }
+};
+
+const unmixed = (
+  ends: Float64Array,
+  low: Uint8ClampedArray,
+  high: Uint8ClampedArray,
+  to: number
+): void => {
+  spreadEnds(ends, ends[6] ?? BYTE, ends[7] ?? BYTE);
+
+  let deep = -Infinity;
+  let shallow = Infinity;
+  let top = -Infinity;
+
+  for (let channel = 0; channel < 3; channel += 1) {
+    const light = LIGHTS[channel] ?? 0;
+
+    deep = Math.max(
+      deep,
+      BYTE - (BLACKS[channel] ?? 0) + (DARKS[channel] ?? 0)
+    );
+
+    shallow = Math.min(shallow, BYTE - (WHITES[channel] ?? 0) + light);
+    top = Math.max(top, light);
+  }
+
+  const under = Math.min(BYTE, Math.ceil(deep));
+  const roof = Math.floor(shallow);
+  const over = roof >= top ? roof : Math.min(BYTE, Math.ceil(top));
+
+  for (let channel = 0; channel < 3; channel += 1) {
+    const dark = Math.max(
+      0,
+      Math.min(DARKS[channel] ?? 0, (BLACKS[channel] ?? 0) - BYTE + under)
+    );
+    const light = Math.max(
+      LIGHTS[channel] ?? 0,
+      (WHITES[channel] ?? 0) - BYTE + over
+    );
+
+    low[to + channel] = under === 0 ? 0 : Math.floor((dark * BYTE) / under);
+    high[to + channel] = over === 0 ? 0 : Math.ceil((light * BYTE) / over);
+  }
+
+  low[to + 3] = under;
+  high[to + 3] = over;
+};
+
+const downward = (
+  lines: Bounds,
+  ys: { low: Int32Array; high: Int32Array },
+  { height, width }: Box,
+  { levels, share }: Overshoot
+): Bounds => {
+  const low = new Uint8ClampedArray(width * height * 4);
+  const high = new Uint8ClampedArray(width * height * 4);
+  const least = new Uint8ClampedArray(width * height * STRIDE);
+  const most = new Uint8ClampedArray(width * height * STRIDE);
+  const spans = { first: ys.low[0] ?? 0, high: ys.high, low: ys.low };
+  const step = width * STRIDE;
+
+  for (let at = 0; at < step; at += 1) {
+    slide(
+      { base: at, data: lines.low, step },
+      { base: at, data: least, step },
+      spans,
+      1
+    );
+
+    slide(
+      { base: at, data: lines.high, step },
+      { base: at, data: most, step },
+      spans,
+      -1
+    );
+  }
+
+  for (let at = 0; at < width * height; at += 1) {
+    for (let channel = 0; channel < STRIDE; channel += 1) {
+      const down = least[at * STRIDE + channel] ?? 0;
+      const up = most[at * STRIDE + channel] ?? 0;
+      const spread = up > down ? (up - down) * share + levels : 0;
+
+      ENDS[channel * 2] = down - spread;
+      ENDS[channel * 2 + 1] = up + spread;
+    }
+
+    unmixed(ENDS, low, high, at * 4);
+  }
+
+  return { high, low };
+};
+
 const sampled = (
   source: Source,
   object: Box,
-  region: Box
+  region: Box,
+  sheer = false
 ): Bounds | "tainted" | null => {
-  const grid = gridOf(source, object, region);
+  const sx = source.wide / object.width;
+  const sy = source.tall / object.height;
+  const most = Math.max(sx, sy);
+  const ringing = ringsAt(source, most);
+  const reach = ringing ? reachOf(sx, sy) : cubicOf(most);
+  const xs = spansOf(region.width, region.left, object.left, sx, {
+    reach,
+    size: source.wide,
+  });
+  const ys = spansOf(region.height, region.top, object.top, sy, {
+    reach,
+    size: source.tall,
+  });
 
-  return grid === null || grid === "tainted"
-    ? grid
-    : boundsOf(grid, region, grid.fine);
+  if (
+    xs === null ||
+    ys === null ||
+    opened(source.cut, xs.reached, ys.reached)
+  ) {
+    return null;
+  }
+
+  const top = ys.low[0] ?? 0;
+  const lines = across(
+    source,
+    xs,
+    {
+      count: (ys.high[region.height - 1] ?? 0) - top + 1,
+      from: top,
+    },
+    sheer
+  );
+
+  if (lines === null || lines === "tainted") {
+    return lines;
+  }
+
+  return downward(lines, ys, region, ringing ? LANCZOS : CUBIC);
+};
+
+const see = (data: Uint8ClampedArray): boolean => {
+  for (let at = 3; at < data.length; at += 4) {
+    if (data[at] !== BYTE) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 const drawn = (
@@ -357,10 +691,13 @@ const drawn = (
   reach: Box,
   token: string
 ): Picture | "tainted" | null => {
-  const object = objectOf(style, box, source.wide, source.tall);
+  const [wide, tall] = source.natural ?? [source.wide, source.tall];
+  const object = objectOf(style, box, wide, tall);
   const region = regionOf(box, reach);
   const bounds =
-    object === null || region === null ? null : sampled(source, object, region);
+    object === null || region === null
+      ? null
+      : sampled(source, object, region, true);
 
   if (region === null || bounds === null || bounds === "tainted") {
     return bounds === "tainted" ? bounds : null;
@@ -377,9 +714,20 @@ const drawn = (
     region.height
   );
 
+  const sheer = see(bounds.low) || see(bounds.high);
+
   return low === null || high === null
     ? null
-    : { ...region, bounds, box, high, low, sheer: false, token };
+    : {
+        ...region,
+        bounds: sheer ? null : bounds,
+        box,
+        high,
+        low,
+        open: sheer,
+        sheer,
+        token,
+      };
 };
 
 const MIXES = new WeakMap<Picture, Map<number, string | null>>();
@@ -398,8 +746,6 @@ const mixOf = (picture: Picture, mask: number): string | null => {
           data[at + channel] = bounds.high[at + channel] ?? 0;
         }
       }
-
-      data[at + 3] = BYTE;
     }
 
     mix = encoded(data, width, height);
@@ -411,7 +757,7 @@ const mixOf = (picture: Picture, mask: number): string | null => {
 };
 
 const keptIn = (
-  el: Element,
+  el: object,
   token: string,
   make: () => Picture | "tainted" | null
 ): Picture | "tainted" | null => {
@@ -437,7 +783,7 @@ const framed = (box: Box, reach: Box): { inner: Box; frame: Box } => ({
 });
 
 const frameIn = (
-  el: Element,
+  el: object,
   source: Source,
   { box, reach, style }: { box: Box; reach: Box; style: CSSStyleDeclaration },
   stamp: string
@@ -447,6 +793,7 @@ const frameIn = (
     stamp,
     source.wide,
     source.tall,
+    ...(source.natural ?? []),
     inner.left,
     inner.top,
     inner.width,
@@ -460,12 +807,288 @@ const frameIn = (
   return keptIn(el, token, () => drawn(source, inner, style, frame, token));
 };
 
+const drawnIn = (
+  url: string,
+  box: Box,
+  style: CSSStyleDeclaration
+): Drawn | "loading" | null => {
+  const drawing = drawingAt(url);
+  const size = FITS[style.objectFit];
+  const view = style.getPropertyValue("object-view-box");
+
+  if (drawing === undefined) {
+    return stillLoading(url) ? "loading" : null;
+  }
+
+  if (
+    drawing === null ||
+    size === undefined ||
+    !(view === "" || view === "none") ||
+    !PLACE.test(style.objectPosition) ||
+    (drawing.view === null && style.objectFit !== "fill") ||
+    (drawing.blur > 0 && style.objectFit === "cover")
+  ) {
+    return null;
+  }
+
+  const [wide, tall] = drawing.view ?? [box.width, box.height];
+
+  return {
+    box,
+    data: drawing.data,
+    position: style.objectPosition,
+    strength: drawing.strength,
+    sigma: drawing.blur * Math.max(box.width / wide, box.height / tall),
+    size,
+  };
+};
+
+const measured = async (img: HTMLImageElement): Promise<Size | null> => {
+  const bitmap = await createImageBitmap(img);
+
+  try {
+    return bitmap.width > 0 && bitmap.height > 0
+      ? [bitmap.width, bitmap.height]
+      : null;
+  } finally {
+    bitmap.close();
+  }
+};
+
+const sizeInto = async (
+  sizing: Sizing,
+  img: HTMLImageElement,
+  release: () => void
+): Promise<void> => {
+  sizing.size = await measured(img).catch(() => null);
+  release();
+
+  const { wakes } = sizing;
+
+  sizing.wakes = new Set();
+  MEASURING.count -= 1;
+
+  for (const wake of wakes) {
+    wake();
+  }
+
+  if (MEASURING.count === 0) {
+    for (const resolve of MEASURING.idle.splice(0)) {
+      resolve();
+    }
+  }
+};
+
+const picturesBusy = (): boolean => MEASURING.count > 0;
+
+const picturesIdle = async (): Promise<void> => {
+  if (picturesBusy()) {
+    await new NATIVE_PROMISE<void>((resolve) => {
+      MEASURING.idle.push(resolve);
+    });
+  }
+};
+
+const roomFor = (): void => {
+  for (const [url, known] of BITMAPS) {
+    if (BITMAPS.size < MAX_BITMAPS) {
+      return;
+    }
+
+    if (known.size !== undefined) {
+      BITMAPS.delete(url);
+    }
+  }
+};
+
+const bitmapOf = (
+  img: HTMLImageElement,
+  wake?: () => void
+): Size | null | undefined => {
+  const url = img.currentSrc || img.src;
+  const known = BITMAPS.get(url);
+
+  if (known !== undefined) {
+    if (known.size === undefined && wake !== undefined) {
+      known.wakes.add(wake);
+    }
+
+    return known.size;
+  }
+
+  roomFor();
+
+  const sizing: Sizing = { size: undefined, wakes: new Set() };
+  const release = holdRechecks();
+
+  if (wake !== undefined) {
+    sizing.wakes.add(wake);
+  }
+
+  BITMAPS.set(url, sizing);
+  MEASURING.count += 1;
+
+  void sizeInto(sizing, img, release);
+
+  return undefined;
+};
+
+const settleTwin = (
+  twin: Twin,
+  bitmap: ImageBitmap | null,
+  release: () => void
+): void => {
+  if (twin.state !== "loading") {
+    bitmap?.close();
+
+    return;
+  }
+
+  twin.state = bitmap === null ? "failed" : "ready";
+  twin.bitmap = bitmap;
+  release();
+
+  const { wakes } = twin;
+
+  twin.wakes = new Set();
+
+  for (const wake of wakes) {
+    wake();
+  }
+};
+
+const loadTwin = async (
+  twin: Twin,
+  url: string,
+  referrer: string,
+  release: () => void
+): Promise<void> => {
+  const bytes = await servedTwice(url, referrer).catch(() => null);
+  const bitmap =
+    bytes === null
+      ? null
+      : await createImageBitmap(new Blob([bytes]), {
+          imageOrientation: "from-image",
+        }).catch(() => null);
+
+  settleTwin(twin, bitmap, release);
+};
+
+const needed = (twin: Twin, now: number): boolean =>
+  twin.used + TWIN_MS > now &&
+  twin.users.some((user) => user.deref()?.isConnected === true);
+
+const roomForTwin = (now: number): boolean => {
+  if (TWINS.size < MAX_TWINS) {
+    return true;
+  }
+
+  for (const [url, twin] of TWINS) {
+    if (twin.state !== "loading" && !needed(twin, now)) {
+      TWINS.delete(url);
+      twin.bitmap?.close();
+
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const usedBy = (twin: Twin, el: Element, now: number): Twin => {
+  twin.used = now;
+
+  if (!twin.users.some((user) => user.deref() === el)) {
+    twin.users = [
+      ...twin.users.filter((user) => user.deref() !== undefined),
+      new WeakRef(el),
+    ];
+  }
+
+  return twin;
+};
+
+const twinOf = (el: HTMLImageElement): Twin | null => {
+  const now = performance.now();
+  const url = el.currentSrc;
+  const known = TWINS.get(url);
+
+  if (known !== undefined) {
+    return usedBy(known, el, now);
+  }
+
+  if (!roomForTwin(now)) {
+    return null;
+  }
+
+  const twin: Twin = {
+    bitmap: null,
+    state: "loading",
+    used: now,
+    users: [new WeakRef(el)],
+    wakes: new Set(),
+  };
+  const release = holdRechecks();
+
+  TWINS.set(url, twin);
+
+  window.setTimeout(() => {
+    settleTwin(twin, null, release);
+  }, TWIN_MS);
+
+  void loadTwin(twin, url, el.referrerPolicy, release);
+
+  return twin;
+};
+
+const twinIn = (
+  el: HTMLImageElement,
+  bitmap: Size,
+  place: { box: Box; reach: Box; style: CSSStyleDeclaration },
+  wake: (() => void) | undefined
+): Picture | "sampling" | null => {
+  if (place.style.imageOrientation !== "from-image") {
+    return null;
+  }
+
+  const twin = twinOf(el);
+
+  if (twin?.state === "loading") {
+    if (wake !== undefined) {
+      twin.wakes.add(wake);
+    }
+
+    return "sampling";
+  }
+
+  const copy = twin?.bitmap ?? null;
+
+  if (copy === null || copy.width !== bitmap[0] || copy.height !== bitmap[1]) {
+    return null;
+  }
+
+  const copied = frameIn(
+    copy,
+    {
+      image: copy,
+      natural: [el.naturalWidth, el.naturalHeight],
+      tall: bitmap[1],
+      wide: bitmap[0],
+    },
+    place,
+    `${el.currentSrc}|twin`
+  );
+
+  return copied === "tainted" ? null : copied;
+};
+
 const pictureIn = (
   el: Element,
   box: Box,
   style: CSSStyleDeclaration,
-  reach: Box
-): Picture | "blank" | "loading" | null => {
+  reach: Box,
+  wake?: () => void
+): Picture | Drawn | "blank" | "loading" | "sampling" | null => {
   if (!(el instanceof HTMLImageElement)) {
     return null;
   }
@@ -478,26 +1101,45 @@ const pictureIn = (
     return null;
   }
 
-  if (stillAt(el.currentSrc) !== true) {
+  const still = stillAt(el.currentSrc);
+
+  if (still === false) {
+    return drawnIn(el.currentSrc, box, style);
+  }
+
+  if (still === undefined) {
     return stillLoading(el.currentSrc) ? "loading" : null;
   }
 
+  const bitmap = bitmapOf(el, wake);
+
+  if (bitmap === undefined || bitmap === null) {
+    return bitmap === undefined ? "sampling" : null;
+  }
+
+  const place = { box, reach, style };
   const picture = frameIn(
     el,
     {
       image: el,
-      tall: el.naturalHeight,
-      wide: el.naturalWidth,
+      natural: [el.naturalWidth, el.naturalHeight],
+      tall: bitmap[1],
+      turned:
+        style.transform !== "none" ||
+        style.scale !== "none" ||
+        style.rotate !== "none",
+      wide: bitmap[0],
     },
-    { box, reach, style },
+    place,
     el.currentSrc
   );
 
-  return picture === "tainted" ? null : picture;
+  return picture === "tainted" ? twinIn(el, bitmap, place, wake) : picture;
 };
 
-export type { Bounds, Box, Picture, Source };
+export type { Bounds, Box, Cut, Drawn, Levels, Picture, Size, Source };
 export {
+  bitmapOf,
   encoded,
   frameIn,
   framed,
@@ -506,6 +1148,9 @@ export {
   objectOf,
   pictureIn,
   pictureMark,
+  picturesBusy,
+  picturesIdle,
+  reachOf,
   regionOf,
   sampled,
   scratch,

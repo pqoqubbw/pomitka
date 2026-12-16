@@ -1,11 +1,10 @@
 import { styleOf } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
 import { replaced } from "../core/sheet";
+import { HTML_NS } from "../core/text";
 import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = ["cursor", "link"].join("-");
-
-const XHTML = "http://www.w3.org/1999/xhtml";
 
 const PLAIN = new Set(["default", "text"]);
 
@@ -47,7 +46,7 @@ const isEditable = (el: Element): boolean => {
 const check = (el: Element): Finding | null => {
   if (
     el.localName !== "a" ||
-    el.namespaceURI !== XHTML ||
+    el.namespaceURI !== HTML_NS ||
     !hasAttrOf(el, "href")
   ) {
     return null;

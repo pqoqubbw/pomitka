@@ -6,6 +6,7 @@ import {
   framed,
   grown,
   objectOf,
+  reachOf,
   regionOf,
   sampled,
   scratch,
@@ -124,6 +125,8 @@ const HELD = new WeakMap<HTMLCanvasElement, Held>();
 
 const TURNS = new WeakMap<HTMLCanvasElement, number>();
 
+const OPAQUE = new WeakSet<HTMLCanvasElement>();
+
 const ACTIVE = new Set<Watch>();
 
 const TRAILING = new Set<Watch>();
@@ -138,16 +141,23 @@ const within = (value: number, most: number): number =>
 const spanOf = (canvas: HTMLCanvasElement, object: Box, region: Box): Span => {
   const sx = canvas.width / object.width;
   const sy = canvas.height / object.height;
+  const reach = reachOf(sx, sy) + 1;
 
   return {
-    x0: within(Math.floor((region.left - 1 - object.left) * sx), canvas.width),
-    x1: within(
-      Math.ceil((region.left + region.width + 1 - object.left) * sx),
+    x0: within(
+      Math.floor((region.left - 1 - object.left) * sx) - reach,
       canvas.width
     ),
-    y0: within(Math.floor((region.top - 1 - object.top) * sy), canvas.height),
+    x1: within(
+      Math.ceil((region.left + region.width + 1 - object.left) * sx) + reach,
+      canvas.width
+    ),
+    y0: within(
+      Math.floor((region.top - 1 - object.top) * sy) - reach,
+      canvas.height
+    ),
     y1: within(
-      Math.ceil((region.top + region.height + 1 - object.top) * sy),
+      Math.ceil((region.top + region.height + 1 - object.top) * sy) + reach,
       canvas.height
     ),
   };
@@ -160,6 +170,51 @@ const around = (spans: readonly Span[]): Span => ({
   y1: Math.max(...spans.map((span) => span.y1)),
 });
 
+const shotIn = (
+  canvas: HTMLCanvasElement,
+  span: Span,
+  fill: string | null
+): Uint8ClampedArray<ArrayBuffer> | null => {
+  const wide = span.x1 - span.x0;
+  const tall = span.y1 - span.y0;
+  const paint = scratch(wide, tall);
+
+  if (paint === null) {
+    return null;
+  }
+
+  paint.imageSmoothingEnabled = false;
+
+  if (fill !== null) {
+    paint.fillStyle = fill;
+    paint.fillRect(0, 0, wide, tall);
+  }
+
+  paint.drawImage(canvas, span.x0, span.y0, wide, tall, 0, 0, wide, tall);
+
+  return paint.getImageData(0, 0, wide, tall).data;
+};
+
+const solid = (data: Uint8ClampedArray): boolean => {
+  for (let at = 3; at < data.length; at += 4) {
+    if (data[at] !== BYTE) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const alike = (a: Uint8ClampedArray, b: Uint8ClampedArray): boolean => {
+  for (let at = 0; at < a.length; at += 1) {
+    if (a[at] !== b[at]) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const snapOf = (canvas: HTMLCanvasElement, span: Span): Snap | null => {
   const wide = span.x1 - span.x0;
   const tall = span.y1 - span.y0;
@@ -169,28 +224,32 @@ const snapOf = (canvas: HTMLCanvasElement, span: Span): Snap | null => {
   }
 
   try {
-    const shots = ["#000", "#fff"].map((fill) => {
-      const paint = scratch(wide, tall);
+    if (OPAQUE.has(canvas)) {
+      const raw = shotIn(canvas, span, null);
 
-      if (paint === null) {
+      if (raw === null) {
         return null;
       }
 
-      paint.imageSmoothingEnabled = false;
-      paint.fillStyle = fill;
-      paint.fillRect(0, 0, wide, tall);
-      paint.drawImage(canvas, span.x0, span.y0, wide, tall, 0, 0, wide, tall);
+      if (solid(raw)) {
+        return { black: raw, span, white: raw };
+      }
 
-      return paint.getImageData(0, 0, wide, tall).data;
-    });
-    const [black, white] = shots;
+      OPAQUE.delete(canvas);
+    }
 
-    return black === null ||
-      black === undefined ||
-      white === null ||
-      white === undefined
-      ? null
-      : { black, span, white };
+    const black = shotIn(canvas, span, "#000");
+    const white = black === null ? null : shotIn(canvas, span, "#fff");
+
+    if (black === null || white === null) {
+      return null;
+    }
+
+    if (alike(black, white)) {
+      OPAQUE.add(canvas);
+    }
+
+    return { black, span, white };
   } catch {
     return null;
   }
@@ -232,37 +291,65 @@ const drawnAnywhere = (canvas: HTMLCanvasElement): boolean => {
 
 const printOf = ({ black, span, white }: Snap, part: Span): Print => {
   const wide = span.x1 - span.x0;
-  const tones: Tones = {
-    high: [0, 0, 0],
-    low: [BYTE, BYTE, BYTE],
-    over: [0, 0, 0],
-    under: [BYTE, BYTE, BYTE],
-  };
+  let low0 = BYTE;
+  let low1 = BYTE;
+  let low2 = BYTE;
+  let under0 = BYTE;
+  let under1 = BYTE;
+  let under2 = BYTE;
+  let high0 = 0;
+  let high1 = 0;
+  let high2 = 0;
+  let over0 = 0;
+  let over1 = 0;
+  let over2 = 0;
   let sign = 0;
 
   for (let y = part.y0; y < part.y1; y += 1) {
+    let from = ((y - span.y0) * wide + (part.x0 - span.x0)) * 4;
+
     for (let x = part.x0; x < part.x1; x += 1) {
-      const from = ((y - span.y0) * wide + (x - span.x0)) * 4;
+      const dark0 = black[from] ?? 0;
+      const dark1 = black[from + 1] ?? 0;
+      const dark2 = black[from + 2] ?? 0;
+      const light0 = white[from] ?? 0;
+      const light1 = white[from + 1] ?? 0;
+      const light2 = white[from + 2] ?? 0;
 
-      for (const channel of CHANNELS) {
-        const dark = black[from + channel] ?? 0;
-        const light = white[from + channel] ?? 0;
-
-        tones.low[channel] = Math.min(tones.low[channel] ?? 0, dark);
-        tones.high[channel] = Math.max(tones.high[channel] ?? 0, dark);
-        tones.under[channel] = Math.min(tones.under[channel] ?? 0, light);
-        tones.over[channel] = Math.max(tones.over[channel] ?? 0, light);
-        sign = (sign * SIGN_BASE + dark * (BYTE + 1) + light + 1) % SIGN_PRIME;
-      }
+      low0 = Math.min(low0, dark0);
+      low1 = Math.min(low1, dark1);
+      low2 = Math.min(low2, dark2);
+      high0 = Math.max(high0, dark0);
+      high1 = Math.max(high1, dark1);
+      high2 = Math.max(high2, dark2);
+      under0 = Math.min(under0, light0);
+      under1 = Math.min(under1, light1);
+      under2 = Math.min(under2, light2);
+      over0 = Math.max(over0, light0);
+      over1 = Math.max(over1, light1);
+      over2 = Math.max(over2, light2);
+      sign = (sign * SIGN_BASE + dark0 * (BYTE + 1) + light0 + 1) % SIGN_PRIME;
+      sign = (sign * SIGN_BASE + dark1 * (BYTE + 1) + light1 + 1) % SIGN_PRIME;
+      sign = (sign * SIGN_BASE + dark2 * (BYTE + 1) + light2 + 1) % SIGN_PRIME;
+      from += 4;
     }
   }
 
   return {
     inked:
-      tones.high.some((value) => value > 0) ||
-      tones.under.some((value) => value < BYTE),
+      high0 > 0 ||
+      high1 > 0 ||
+      high2 > 0 ||
+      under0 < BYTE ||
+      under1 < BYTE ||
+      under2 < BYTE,
     sign,
-    tones,
+    tones: {
+      high: [high0, high1, high2],
+      low: [low0, low1, low2],
+      over: [over0, over1, over2],
+      under: [under0, under1, under2],
+    },
   };
 };
 
@@ -354,30 +441,34 @@ const coarse = (tiles: Tiles, part: Span): Print => {
     x: Math.ceil((part.x1 - span.x0) / TILE),
     y: Math.ceil((part.y1 - span.y0) / TILE),
   };
+  let { sign } = print;
 
   for (let y = Math.floor((part.y0 - span.y0) / TILE); y < to.y; y += 1) {
     for (let x = Math.floor((part.x0 - span.x0) / TILE); x < to.x; x += 1) {
-      for (const channel of CHANNELS) {
+      for (let channel = 0; channel < 3; channel += 1) {
         const at = (y * cols + x) * 3 + channel;
-        const levels = [
-          tiles.low[at] ?? 0,
-          tiles.high[at] ?? 0,
-          tiles.under[at] ?? 0,
-          tiles.over[at] ?? 0,
-        ] as const;
+        const low = tiles.low[at] ?? 0;
+        const high = tiles.high[at] ?? 0;
+        const under = tiles.under[at] ?? 0;
+        const over = tiles.over[at] ?? 0;
 
-        tones.low[channel] = Math.min(tones.low[channel] ?? 0, levels[0]);
-        tones.high[channel] = Math.max(tones.high[channel] ?? 0, levels[1]);
-        tones.under[channel] = Math.min(tones.under[channel] ?? 0, levels[2]);
-        tones.over[channel] = Math.max(tones.over[channel] ?? 0, levels[3]);
+        tones.low[channel] = Math.min(tones.low[channel] ?? 0, low);
+        tones.high[channel] = Math.max(tones.high[channel] ?? 0, high);
+        tones.under[channel] = Math.min(tones.under[channel] ?? 0, under);
+        tones.over[channel] = Math.max(tones.over[channel] ?? 0, over);
 
-        print.sign =
-          (print.sign * SIGN_BASE +
-            levels.reduce((sum, level) => sum * (BYTE + 1) + level, 1)) %
+        sign =
+          (sign * SIGN_BASE +
+            (((1 * (BYTE + 1) + low) * (BYTE + 1) + high) * (BYTE + 1) +
+              under) *
+              (BYTE + 1) +
+            over) %
           SIGN_PRIME;
       }
     }
   }
+
+  print.sign = sign;
 
   print.inked =
     tones.high.some((value) => value > 0) ||
@@ -478,50 +569,58 @@ const exceeds = (a: Tones, b: Tones): boolean =>
       (b.under[at] ?? 0) < (a.under[at] ?? 0)
   );
 
-const lightest = (
-  high: readonly number[],
-  over: readonly number[]
-): number[] => {
-  const top = high.map((value) => Math.min(BYTE, value + 1));
-  const cap = over.map((value) => Math.min(BYTE, value + 1));
-  const room = BYTE - Math.max(...top);
+const lightestInto = (
+  high: ArrayLike<number>,
+  over: ArrayLike<number>,
+  at: number,
+  out: Uint8ClampedArray
+): void => {
+  const top0 = Math.min(BYTE, (high[at] ?? 0) + 1);
+  const top1 = Math.min(BYTE, (high[at + 1] ?? 0) + 1);
+  const top2 = Math.min(BYTE, (high[at + 2] ?? 0) + 1);
+  const cap0 = Math.min(BYTE, (over[at] ?? 0) + 1);
+  const cap1 = Math.min(BYTE, (over[at + 1] ?? 0) + 1);
+  const cap2 = Math.min(BYTE, (over[at + 2] ?? 0) + 1);
+  const room = BYTE - Math.max(top0, top1, top2);
   const gap = Math.max(
     0,
-    Math.min(room, Math.max(...cap.map((value, at) => value - (top[at] ?? 0))))
+    Math.min(room, Math.max(cap0 - top0, cap1 - top1, cap2 - top2))
   );
   const alpha = BYTE - gap;
+  const lift = (top: number, cap: number): number =>
+    alpha === 0
+      ? 0
+      : Math.min(BYTE, Math.ceil((Math.max(top, cap - gap) * BYTE) / alpha));
 
-  return [
-    ...top.map((value, at) =>
-      alpha === 0
-        ? 0
-        : Math.min(
-            BYTE,
-            Math.ceil((Math.max(value, (cap[at] ?? 0) - gap) * BYTE) / alpha)
-          )
-    ),
-    alpha,
-  ];
+  out[at] = lift(top0, cap0);
+  out[at + 1] = lift(top1, cap1);
+  out[at + 2] = lift(top2, cap2);
+  out[at + 3] = alpha;
 };
 
-const darkest = (
-  low: readonly number[],
-  under: readonly number[]
-): number[] => {
-  const floor = low.map((value) => Math.max(0, value - 1));
-  const base = under.map((value) => Math.max(0, value - 1));
+const darkestInto = (
+  low: ArrayLike<number>,
+  under: ArrayLike<number>,
+  at: number,
+  out: Uint8ClampedArray
+): void => {
+  const floor0 = Math.max(0, (low[at] ?? 0) - 1);
+  const floor1 = Math.max(0, (low[at + 1] ?? 0) - 1);
+  const floor2 = Math.max(0, (low[at + 2] ?? 0) - 1);
   const gap = Math.max(
     0,
-    Math.min(...base.map((value, at) => value - (floor[at] ?? 0)))
+    Math.min(
+      Math.max(0, (under[at] ?? 0) - 1) - floor0,
+      Math.max(0, (under[at + 1] ?? 0) - 1) - floor1,
+      Math.max(0, (under[at + 2] ?? 0) - 1) - floor2
+    )
   );
   const alpha = BYTE - gap;
 
-  return [
-    ...floor.map((value) =>
-      alpha === 0 ? 0 : Math.floor((value * BYTE) / alpha)
-    ),
-    alpha,
-  ];
+  out[at] = alpha === 0 ? 0 : Math.floor((floor0 * BYTE) / alpha);
+  out[at + 1] = alpha === 0 ? 0 : Math.floor((floor1 * BYTE) / alpha);
+  out[at + 2] = alpha === 0 ? 0 : Math.floor((floor2 * BYTE) / alpha);
+  out[at + 3] = alpha;
 };
 
 const pictured = (
@@ -541,10 +640,15 @@ const pictured = (
         token: `${watch.token}|${watch.turn}`,
       };
 
-const shadesOf = (tones: Tones): [string | null, string | null] => [
-  encoded(new Uint8ClampedArray(darkest(tones.low, tones.under)), 1, 1),
-  encoded(new Uint8ClampedArray(lightest(tones.high, tones.over)), 1, 1),
-];
+const shadesOf = (tones: Tones): [string | null, string | null] => {
+  const low = new Uint8ClampedArray(4);
+  const high = new Uint8ClampedArray(4);
+
+  darkestInto(tones.low, tones.under, 0, low);
+  lightestInto(tones.high, tones.over, 0, high);
+
+  return [encoded(low, 1, 1), encoded(high, 1, 1)];
+};
 
 const CLEAR: Tones = {
   high: [0, 0, 0],
@@ -554,18 +658,12 @@ const CLEAR: Tones = {
 };
 
 const flat = (watch: Watch, seen: Tones): Picture | null => {
-  const [low, high] = shadesOf(
-    watch.open ? merged(roomy(seen), CLEAR) : roomy(seen)
-  );
+  const levels = watch.open ? merged(roomy(seen), CLEAR) : roomy(seen);
+  const [low, high] = shadesOf(levels);
+  const picture = pictured(watch, low, high);
 
-  return pictured(watch, low, high);
+  return picture === null ? null : { ...picture, levels };
 };
-
-const triple = (data: Uint8ClampedArray, at: number): number[] => [
-  data[at] ?? 0,
-  data[at + 1] ?? 0,
-  data[at + 2] ?? 0,
-];
 
 const exact = (watch: Watch, black: Bounds, white: Bounds): Picture | null => {
   const { height, width } = watch.region;
@@ -573,8 +671,8 @@ const exact = (watch: Watch, black: Bounds, white: Bounds): Picture | null => {
   const high = new Uint8ClampedArray(width * height * 4);
 
   for (let at = 0; at < low.length; at += 4) {
-    low.set(darkest(triple(black.low, at), triple(white.low, at)), at);
-    high.set(lightest(triple(black.high, at), triple(white.high, at)), at);
+    darkestInto(black.low, white.low, at, low);
+    lightestInto(black.high, white.high, at, high);
   }
 
   return pictured(
@@ -601,7 +699,18 @@ const boundsIn = (
   sheet.getContext("2d")?.putImageData(new ImageData(data, wide, tall), 0, 0);
 
   const bounds = sampled(
-    { image: sheet, tall, wide },
+    {
+      cut: {
+        bottom: span.y1 < canvas.height,
+        left: span.x0 > 0,
+        right: span.x1 < canvas.width,
+        top: span.y0 > 0,
+      },
+      image: sheet,
+      smooth: true,
+      tall,
+      wide,
+    },
     {
       height: tall / sy,
       left: object.left + span.x0 / sx,
@@ -616,7 +725,10 @@ const boundsIn = (
 
 const still = (watch: Watch, snap: Snap): Picture | null => {
   const black = boundsIn(watch, snap, snap.black);
-  const white = black === null ? null : boundsIn(watch, snap, snap.white);
+  const white =
+    black === null || snap.white === snap.black
+      ? black
+      : boundsIn(watch, snap, snap.white);
 
   return black === null || white === null ? null : exact(watch, black, white);
 };
@@ -940,11 +1052,13 @@ type Shown = {
   reach: Box;
   style: CSSStyleDeclaration;
   swept?: boolean;
+  even?: boolean;
+  kept?: boolean;
 };
 
 const framesIn = (
   canvas: HTMLCanvasElement,
-  { box, reach, style, swept = false }: Shown,
+  { box, even = false, kept = false, reach, style, swept = false }: Shown,
   text: Element,
   wake: () => void
 ): Picture | "sampling" | null => {
@@ -974,13 +1088,14 @@ const framesIn = (
     frame.width,
     frame.height,
     swept,
+    even,
   ].join("|");
   const watch = watchOf(held, token, () => ({
     born: 0,
     box: inner,
     canvas,
     checked: 0,
-    flat: swept,
+    flat: swept || even,
     grew: 0,
     moving: false,
     object,
@@ -1013,7 +1128,11 @@ const framesIn = (
 
   watch.wakes.set(text, wake);
 
-  return watch.state === "sampling" ? "sampling" : watch.picture;
+  if (watch.state === "sampling") {
+    return kept && watch.picture !== null ? watch.picture : "sampling";
+  }
+
+  return watch.picture;
 };
 
 const framesBusy = (): boolean => ACTIVE.size > 0;

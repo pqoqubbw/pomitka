@@ -7,6 +7,7 @@ import {
   textOf,
 } from "../core/dom";
 import { closestOf, isDocumentNode, parentOf } from "../core/el";
+import { CLIPS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -18,8 +19,6 @@ type Extent = { bottom: number; right: number };
 const RULE_ID = "clipped-text";
 
 const TEXT_LENGTH = 80;
-
-const CLIPS = new Set(["hidden", "clip"]);
 
 const SKIPPED = new Set([
   "img",

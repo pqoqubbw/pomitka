@@ -113,6 +113,24 @@ const nextDoor = async (
   return await nextDoor(first, second, tries - 1);
 };
 
+const movedFrom = async (
+  root: string,
+  port: number,
+  tries = MAX_TRIES
+): Promise<Vite> => {
+  const moved = await startVite(root, port + 1);
+
+  if (moved !== null) {
+    return moved;
+  }
+
+  if (tries <= 1) {
+    throw new Error("no free port after the first server");
+  }
+
+  return await movedFrom(root, port + 1, tries - 1);
+};
+
 const listening = async (): Promise<Server> => {
   const server = createServer((_request, response) => {
     response.writeHead(200, { "content-type": "text/html" }).end(BROKEN);
@@ -380,11 +398,7 @@ describe.concurrent("pomitka cli picks the server", () => {
 
       await first.close();
 
-      const moved = await startVite(cwd, Number(new URL(first.url).port) + 1);
-
-      if (moved === null) {
-        throw new Error("vite did not start");
-      }
+      const moved = await movedFrom(cwd, Number(new URL(first.url).port));
 
       try {
         const plain = await runCli(["verify", "--json"], cwd);

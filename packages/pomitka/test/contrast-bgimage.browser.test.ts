@@ -1,0 +1,280 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches, REPLAYS } from "./helpers";
+
+const WHITE = "rgb(255, 255, 255)";
+
+const INK = "rgb(30, 30, 30)";
+
+const SEED = 7;
+
+const STEP = 1_103_515_245;
+
+const SHIFT = 12_345;
+
+const SPAN = 2 ** 31;
+
+const painted = (
+  width: number,
+  height: number,
+  draw: (x: number, y: number) => number
+): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = width;
+  canvas.height = height;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    const image = paint.createImageData(width, height);
+
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const at = (y * width + x) * 4;
+        const tone = draw(x, y);
+
+        image.data.set([tone, tone, tone, 255], at);
+      }
+    }
+
+    paint.putImageData(image, 0, 0);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const noise = (
+  low: number,
+  high: number,
+  [width, height]: readonly [number, number]
+): string => {
+  let state = SEED;
+
+  return painted(width, height, () => {
+    state = (state * STEP + SHIFT) % SPAN;
+
+    return low + (state % (high - low + 1));
+  });
+};
+
+const LIGHT = noise(215, 250, [200, 40]);
+
+const CHECKER = painted(2, 2, (x, y) => ((x + y) % 2 === 0 ? 0 : 255));
+
+const striped = (width: number, height: number, from: number): string =>
+  painted(width, height, (_, y) => (y >= from && y < from + 3 ? 240 : 20));
+
+const STRIPED = striped(320, 80, 18);
+
+const SEAMED = striped(24, 80, 18);
+
+const EDGED = painted(24, 80, (x) => (x === 23 ? 240 : 20));
+
+const SMALL_LIGHT = noise(215, 250, [40, 20]);
+
+const big = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 2600;
+  canvas.height = 1700;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = "rgb(20, 20, 20)";
+    paint.fillRect(0, 0, 2600, 1700);
+    paint.fillStyle = "rgb(240, 240, 240)";
+    paint.fillRect(1300, 0, 1300, 1700);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const UNPLAYED = "contrast:review";
+
+const expected = (want: string, webkit = UNPLAYED): string =>
+  [
+    want === "" ? "" : `data-expect="${want}"`,
+    webkit === want ? "" : `data-expect-webkit="${webkit}"`,
+  ].join(" ");
+
+const boxed = (
+  id: string,
+  background: string,
+  color: string,
+  want: string,
+  webkit = UNPLAYED
+): string =>
+  `<div style="width: 320px; height: 80px; margin-bottom: 8px; background: ${background}"><p id="${id}" ${expected(want, webkit)} style="margin: 0; padding: 28px 16px; font: 16px/24px sans-serif; white-space: nowrap; color: ${color}">Text on a picture</p></div>`;
+
+const picture = (url: string, rest = ""): string =>
+  `url(&quot;${url}&quot;) ${rest}`;
+
+const FULL = "0 0 / 320px 80px";
+
+const lattice = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 400;
+  canvas.height = 400;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = "rgba(0, 0, 0, 0.1)";
+    paint.fillRect(0, 0, 400, 20);
+    paint.fillRect(0, 0, 20, 400);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const VEIL = `<style>.veiled { position: relative; } .veiled > div::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(400px, rgba(250, 250, 250, 0.1), rgba(250, 250, 250, 0.3)); } .veiled p { position: relative; }</style>`;
+
+const veiled = (
+  id: string,
+  background: string,
+  color: string,
+  want: string
+): string =>
+  `<div class="veiled" style="margin-bottom: 8px"><div style="width: 880px; height: 120px; background: ${background}"><p id="${id}" ${expected(want)} style="margin: 0; padding: 30px 16px 66px; font: 16px/24px sans-serif; white-space: nowrap; color: ${color}">Text under a glow that runs across many tiles of a pattern which is mostly see-through</p></div></div>`;
+
+const tiers = (engine: Engine): string[] =>
+  [...engine.issues.values()].map((issue) => `${issue.el.id}:${issue.tier}`);
+
+describe("contrast over a background image the page may read", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  it("judges text by the pixels of the photo under its line, so a light stripe between lines does not count and a fine checker stays for review", async () => {
+    document.body.innerHTML = `<section>
+      ${boxed("clear", picture(STRIPED, FULL), WHITE, "")}
+      ${boxed("dim", picture(STRIPED, FULL), INK, "contrast:certain")}
+      ${boxed("checker", picture(CHECKER), WHITE, "contrast:review")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads a photo too large for the tone reader at the size the page paints it", async () => {
+    const photo = big();
+
+    document.body.innerHTML = `<section>
+      ${boxed("large", picture(photo, FULL), WHITE, "")}
+      ${boxed("large-dim", picture(photo, FULL), INK, "contrast:certain")}
+      ${boxed("covered", picture(photo, "left / cover"), WHITE, "")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("places tiles by position, size and repeat, keeps both sides of a seam, and leaves out a tile that never reaches the text", async () => {
+    document.body.innerHTML = `<section>
+      ${boxed("seams", picture(SEAMED, "0.5px 0 / 24px 80px repeat-x"), WHITE, "")}
+      ${boxed("edged", picture(EDGED, "0 0 / 24px 80px repeat-x"), WHITE, "contrast:review")}
+      ${boxed("far", `${picture(SMALL_LIGHT, "no-repeat right 4px bottom 4px / 40px 20px")}, ${picture(STRIPED, FULL)}`, WHITE, "")}
+      ${boxed("under", `${picture(LIGHT, "no-repeat 8px 20px / 200px 40px")}, ${picture(STRIPED, FULL)}`, WHITE, "contrast:certain", "contrast:certain")}
+      ${boxed("contained", picture(striped(640, 160, 36), "center / contain no-repeat"), WHITE, "", "")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("stacks a photo under a gradient and under another photo in layer order", async () => {
+    document.body.innerHTML = `<section>
+      ${boxed("tinted", `linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)), ${picture(STRIPED, FULL)}`, WHITE, "")}
+      ${boxed("over", `${picture(STRIPED, FULL)}, ${picture(LIGHT, FULL)}`, WHITE, "")}
+      ${boxed("beneath", `${picture(LIGHT, FULL)}, ${picture(STRIPED, FULL)}`, WHITE, "contrast:certain", "contrast:certain")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads a same-origin photo from the page's own copy, and leaves text for review over a photo from another origin, a fixed photo and an image set", async () => {
+    const key = `bg-${crypto.randomUUID()}-striped-png`;
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    const own = `/__pomitka/hold/${key}`;
+    const foreign = `${location.protocol}//[::1]:${location.port}${own}`;
+
+    document.body.innerHTML = `<section>
+      ${boxed("own", picture(own, FULL), WHITE, "")}
+      ${boxed("foreign", picture(foreign, FULL), WHITE, "contrast:review")}
+      ${boxed("fixed", picture(STRIPED, `${FULL} fixed`), WHITE, "contrast:review")}
+      ${boxed("set", `image-set(&quot;${STRIPED}&quot; 1x) ${FULL}`, WHITE, "contrast:review")}
+    </section>`;
+
+    await expect
+      .poll(() =>
+        [own, foreign].map((url) => {
+          const probe = new Image();
+
+          probe.loading = "lazy";
+          probe.src = url;
+
+          return probe.complete && probe.naturalWidth > 0;
+        })
+      )
+      .toStrictEqual([true, true]);
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("langfuse.com reads a see-through pattern tiled many times over its opaque background color, one tile period at a time", async () => {
+    const grid = picture(lattice(), "0 0 / 40px 40px");
+
+    document.body.innerHTML = `<section>${VEIL}
+      ${veiled("pattern-pale", `${grid} rgb(255, 255, 255)`, "rgb(150, 150, 150)", "contrast:certain")}
+      ${veiled("pattern-ink", `${grid} rgb(246, 246, 243)`, "rgb(61, 61, 56)", "contrast:review")}
+      ${veiled("pattern-over-black", `${grid}, linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0)) rgb(255, 255, 255)`, WHITE, "contrast:review")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("keeps text over a background photo that has not arrived at the verdict the styles give, and judges it by the photo once it is there", async () => {
+    const key = `bg-${crypto.randomUUID()}-striped-png`;
+
+    document.body.innerHTML = `<section>
+      ${boxed("held", `${picture(`/__pomitka/hold/${key}`, FULL)} rgb(250, 250, 250)`, INK, "")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+    const before = tiers(run);
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return tiers(run);
+      })
+      .toStrictEqual([REPLAYS ? "held:certain" : "held:review"]);
+
+    expect(before).toStrictEqual(["held:review"]);
+  });
+});

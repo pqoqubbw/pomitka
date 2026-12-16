@@ -2,6 +2,7 @@ import { rgbaOf } from "../core/color";
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
 import { flatParentOf, parentOf, upOf } from "../core/el";
+import { SCROLLING, CLIPS } from "../core/keywords";
 import { indexed, microtask } from "../core/native";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
@@ -687,19 +688,15 @@ const div = (css: string) => {
   return el;
 };
 
-const SCROLLS = new Set(["auto", "scroll"]);
-
 const scrollable = (el: Element, style: CSSStyleDeclaration) => {
   const y =
-    (SCROLLS.has(style.overflowY) ||
-      (style.overflowY === "hidden" && SCROLLS.has(style.overflowX))) &&
+    (SCROLLING.has(style.overflowY) ||
+      (style.overflowY === "hidden" && SCROLLING.has(style.overflowX))) &&
     el.scrollHeight > el.clientHeight;
-  const x = SCROLLS.has(style.overflowX) && el.scrollWidth > el.clientWidth;
+  const x = SCROLLING.has(style.overflowX) && el.scrollWidth > el.clientWidth;
 
   return x || y;
 };
-
-const CUTS: ReadonlySet<string> = new Set(["hidden", "clip"]);
 
 const CLIPS_OWN: ReadonlySet<string> = new Set([
   "-webkit-box",
@@ -715,8 +712,8 @@ const CLIPS_OWN: ReadonlySet<string> = new Set([
 ]);
 
 const cutOf = (parent: Element, style: CSSStyleDeclaration): Cut | null => {
-  const x = CUTS.has(style.overflowX);
-  const y = CUTS.has(style.overflowY);
+  const x = CLIPS.has(style.overflowX);
+  const y = CLIPS.has(style.overflowY);
   const margin = style.overflowClipMargin;
 
   return (x || y) &&
@@ -770,7 +767,7 @@ const cutsAbove = (node: Element, own: CSSStyleDeclaration): readonly Cut[] => {
 
   const style = getComputedStyle(parent);
 
-  if (SCROLLS.has(style.overflowX) || SCROLLS.has(style.overflowY)) {
+  if (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY)) {
     return kept(node, NO_CUTS);
   }
 

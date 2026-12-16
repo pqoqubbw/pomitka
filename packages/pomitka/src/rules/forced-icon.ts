@@ -4,6 +4,7 @@ import { cssIndexOf, matchingIn, prepareCss, viewOf } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import { replaced } from "../core/sheet";
+import { SVG_NS } from "../core/text";
 import type {
   CardCopy,
   Evidence,
@@ -15,8 +16,6 @@ import type {
 } from "../types";
 
 const RULE_ID = "forced-icon";
-
-const SVG = "http://www.w3.org/2000/svg";
 
 const MAX_ICON = 64;
 
@@ -180,7 +179,7 @@ const isSmall = (svg: Element): boolean => {
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     el.localName !== "svg" ||
-    el.namespaceURI !== SVG ||
+    el.namespaceURI !== SVG_NS ||
     closestOf(el, CONTROL) === null ||
     el.querySelector(ARTWORK) !== null
   ) {

@@ -1,5 +1,5 @@
 import type { Mark, RuleContext } from "../types";
-import { clipsAway, insetRect } from "./clip";
+import { clipRects, clipsAway, insetRect } from "./clip";
 import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
@@ -15,7 +15,6 @@ import {
   inertFilter,
   paintedBox,
   paintsBox as boxPaints,
-  PSEUDOS,
   SHADOW_SPLIT,
   shadowBands,
   sweptPseudo,
@@ -24,6 +23,7 @@ import {
 import type { Free, Tones } from "./fills";
 import { FOREIGN } from "./foreign";
 import { gradientHull, stopTones } from "./hull";
+import { CLIPS, PINNED, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList } from "./layers";
 import { maskIsInert } from "./mask";
 import { indexed } from "./native";
@@ -39,6 +39,7 @@ import {
 } from "./order";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
+import { SVG_NS } from "./text";
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -65,6 +66,7 @@ type Kin = {
 type Pinned = {
   el: Element;
   box: Box;
+  cut?: Box | undefined;
   below: boolean;
   full: boolean;
   fixed: boolean;
@@ -109,10 +111,6 @@ const sunk = (s: CSSStyleDeclaration): boolean =>
 
 const SLACK = 1;
 
-const SCROLLING: ReadonlySet<string> = new Set(["auto", "scroll"]);
-
-const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
-
 const CLIPPING: ReadonlySet<string> = new Set([
   "block",
   "flow-root",
@@ -132,8 +130,6 @@ const REPLACED: ReadonlySet<string> = new Set([
   "object",
   "video",
 ]);
-
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 const CHECK_BATCH = 64;
 
@@ -176,6 +172,9 @@ const shift = (b: Box, x: number, y: number): Box => ({
   top: b.top + y,
 });
 
+const crossed = (a: Box, b: Box): boolean =>
+  a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
 const empty = (box: Box): boolean =>
   box.right <= box.left || box.bottom <= box.top;
 
@@ -189,13 +188,10 @@ const scrolls = (s: CSSStyleDeclaration): boolean =>
   SCROLLING.has(s.overflowX) || SCROLLING.has(s.overflowY);
 
 const bordered = (s: CSSStyleDeclaration): boolean =>
-  s.borderStyle !== "none" &&
-  [
-    s.borderTopWidth,
-    s.borderRightWidth,
-    s.borderBottomWidth,
-    s.borderLeftWidth,
-  ].some((width) => width !== "0px");
+  s.borderTopWidth !== "0px" ||
+  s.borderRightWidth !== "0px" ||
+  s.borderBottomWidth !== "0px" ||
+  s.borderLeftWidth !== "0px";
 
 const NON_SPACE = /\S/u;
 
@@ -516,6 +512,19 @@ const fillsView = (r: DOMRect, ctx: RuleContext): boolean =>
   r.width >= ctx.win.innerWidth - SLACK &&
   r.height >= ctx.win.innerHeight - SLACK;
 
+const coversView = (r: DOMRect, ctx: RuleContext): boolean =>
+  r.left <= SLACK &&
+  r.top <= SLACK &&
+  r.right >= ctx.win.innerWidth - SLACK &&
+  r.bottom >= ctx.win.innerHeight - SLACK;
+
+const dimsView = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  r: DOMRect,
+  ctx: RuleContext
+): boolean => coversView(r, ctx) && dims(el, s);
+
 const dims = (el: Element, s: CSSStyleDeclaration): boolean => {
   const alpha =
     (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
@@ -821,6 +830,7 @@ type Walk = {
   pinned: Element | null;
   clips: readonly Clip[];
   spill?: Spill | undefined;
+  cut?: Box | undefined;
 };
 
 const bandsOf = (box: Box, { by, clips }: Spill): Box[] => {
@@ -1144,6 +1154,132 @@ const viewportFlow = (el: Element): boolean => {
   return root.overflowX === "visible" && root.overflowY === "visible";
 };
 
+const REFERENCE = /^(?:border|padding|content|margin)-box$/u;
+
+const edgeOf = (s: CSSStyleDeclaration, part: string, side: string): number =>
+  leadingNumber(
+    s.getPropertyValue(`${part}-${side}${part === "border" ? "-width" : ""}`)
+  );
+
+const insetBy = (
+  r: DOMRect,
+  s: CSSStyleDeclaration,
+  parts: readonly string[],
+  sign: number
+): DOMRect => {
+  const [top, right, bottom, left] = ["top", "right", "bottom", "left"].map(
+    (side) =>
+      parts.reduce((sum, part) => sum + Math.max(0, edgeOf(s, part, side)), 0) *
+      sign
+  );
+
+  return new DOMRect(
+    r.left + (left ?? 0),
+    r.top + (top ?? 0),
+    Math.max(0, r.width - (left ?? 0) - (right ?? 0)),
+    Math.max(0, r.height - (top ?? 0) - (bottom ?? 0))
+  );
+};
+
+const referenceOf = (
+  value: string,
+  r: DOMRect,
+  s: CSSStyleDeclaration
+): DOMRect => {
+  if (value === "padding-box") {
+    return insetBy(r, s, ["border"], 1);
+  }
+
+  if (value === "content-box") {
+    return insetBy(r, s, ["border", "padding"], 1);
+  }
+
+  return value === "margin-box" ? insetBy(r, s, ["margin"], -1) : r;
+};
+
+const hullOf = (rects: readonly DOMRect[]): DOMRect => {
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const top = Math.min(...rects.map((rect) => rect.top));
+  const right = Math.max(...rects.map((rect) => rect.right));
+  const bottom = Math.max(...rects.map((rect) => rect.bottom));
+
+  return rects.length === 0
+    ? new DOMRect(0, 0, 0, 0)
+    : new DOMRect(left, top, right - left, bottom - top);
+};
+
+const clipBound = (el: Element, s: CSSStyleDeclaration): DOMRect | null => {
+  const value = s.clipPath.trim();
+
+  if (
+    !(el instanceof HTMLElement) ||
+    s.display === "contents" ||
+    s.display === "inline" ||
+    !upright(el)
+  ) {
+    return null;
+  }
+
+  const r = el.getBoundingClientRect();
+
+  if (REFERENCE.test(value)) {
+    return referenceOf(value, r, s);
+  }
+
+  if (value.startsWith("inset(")) {
+    return insetRect(value, r);
+  }
+
+  if (value.startsWith("polygon(")) {
+    const rects = clipRects(value, r);
+
+    return rects === null ? null : hullOf(rects);
+  }
+
+  return null;
+};
+
+const cutIn = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  walk: Walk,
+  index: Index
+): Box | undefined => {
+  if (s.clipPath === "none" || walk.island !== null) {
+    return walk.cut;
+  }
+
+  const bound = clipBound(el, s);
+
+  if (bound === null) {
+    return walk.cut;
+  }
+
+  const box = placed(bound, null, index);
+
+  index.clips.set(el, {
+    box: placed(el.getBoundingClientRect(), null, index),
+    island: null,
+  });
+
+  const { cut } = walk;
+
+  return cut === undefined
+    ? box
+    : {
+        bottom: Math.max(
+          Math.max(cut.top, box.top),
+          Math.min(cut.bottom, box.bottom)
+        ),
+        left: Math.max(cut.left, box.left),
+        right: Math.max(
+          Math.max(cut.left, box.left),
+          Math.min(cut.right, box.right)
+        ),
+        top: Math.max(cut.top, box.top),
+      };
+};
+
 const within = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -1154,8 +1290,11 @@ const within = (
     CLIPPING.has(s.display) && !viewportFlow(el)
       ? clipsOf(el, s, walk, index)
       : walk.clips;
+  const cut = cutIn(el, s, walk, index);
 
-  return clips === walk.clips ? walk : { ...walk, clips };
+  return clips === walk.clips && cut === walk.cut
+    ? walk
+    : { ...walk, clips, cut };
 };
 
 const visit = (
@@ -1208,10 +1347,11 @@ const visit = (
     index.pinned.push({
       below: s.zIndex.startsWith("-"),
       box: boxOf(r),
+      cut: walk.cut,
       el,
       fixed,
       full,
-      veil: full && fixed && dims(el, s),
+      veil: full && fixed && dimsView(el, s, r, ctx),
     });
   } else if (s.display !== "contents") {
     addPaint(el, s, walk, index, order, ctx);
@@ -2472,6 +2612,11 @@ const reaches = (
   }
 
   const text = shift(boxOf(rect), scrollX, scrollY);
+
+  if (pin.cut !== undefined && !crossed(pin.cut, text)) {
+    return false;
+  }
+
   const cache = ctx.pass("cover:reach", () => new Map<Element, Box[] | null>());
   let boxes = cache.get(pin.el);
 
@@ -2871,7 +3016,7 @@ const pinnedCover = (
     const stays = fixed && pin.fixed && viewFixed(pin.el);
 
     if (
-      !(pin.below || pin.full) ||
+      !(pin.below || pin.full || underneath(index, pin.el, el)) ||
       pin.el === root ||
       kin.related(pin.el) ||
       !(stays
@@ -2895,8 +3040,6 @@ const pinnedCover = (
     );
   });
 
-const CLIPS: ReadonlySet<string> = new Set(["hidden", "clip"]);
-
 const freed = (free: Free, s: CSSStyleDeclaration): Free =>
   free !== "" && holds(free, s) ? "" : free;
 
@@ -2907,6 +3050,29 @@ const freeOf = (free: Free, s: CSSStyleDeclaration): Free => {
 
   return s.position === "absolute" && free === "" ? "absolute" : free;
 };
+
+const FLEXES: ReadonlySet<string> = new Set(["flex", "inline-flex"]);
+
+const flexFlips = (s: CSSStyleDeclaration, reverse: string): boolean =>
+  FLEXES.has(s.display) &&
+  (s.flexDirection === reverse || s.flexWrap === "wrap-reverse");
+
+const flipsDown = (s: CSSStyleDeclaration): boolean =>
+  s.writingMode !== "horizontal-tb" || flexFlips(s, "column-reverse");
+
+const flipsAcross = (s: CSSStyleDeclaration): boolean =>
+  s.direction === "rtl" ||
+  s.writingMode !== "horizontal-tb" ||
+  flexFlips(s, "row-reverse");
+
+const beforeStart = (
+  node: Element,
+  s: CSSStyleDeclaration,
+  rect: DOMRect,
+  box: DOMRect
+): boolean =>
+  (!flipsDown(s) && rect.bottom + node.scrollTop <= box.top) ||
+  (!flipsAcross(s) && rect.right + node.scrollLeft <= box.left);
 
 const outOfReach = (el: Element, text: DOMRect): boolean => {
   let rect = text;
@@ -2930,6 +3096,10 @@ const outOfReach = (el: Element, text: DOMRect): boolean => {
     const box = node.getBoundingClientRect();
 
     if (SCROLLING.has(s.overflowX) || SCROLLING.has(s.overflowY)) {
+      if (beforeStart(node, s, rect, box)) {
+        return true;
+      }
+
       rect = projectInto(rect, box);
     } else if (
       CLIPS.has(s.overflowX) &&
@@ -3700,7 +3870,6 @@ export type { Harmless };
 export {
   coverHolds,
   drawnBox,
-  PINNED,
   coverNow,
   freed,
   freeOf,
@@ -3713,6 +3882,7 @@ export {
   sweepsClear,
   prepareCover,
   textCovered,
+  textRects,
   projectInto,
   slides,
   underOthers,

@@ -227,7 +227,7 @@ describe.skipIf(!REPLAYS)(
         ${boxed("dark", sheet("dark"), WHITE)}
         ${boxed("light", sheet("light"), WHITE, "contrast:certain")}
         ${boxed("dense", sheet("dense", 2), WHITE)}
-        ${boxed("halved", sheet("halved"), WHITE, "contrast:review")}
+        ${boxed("halved", sheet("halved"), WHITE, "contrast:certain")}
         ${boxed("tinted-clear", sheet("tinted-clear"), WHITE)}
         ${boxed("tinted-dull", sheet("tinted-dull"), "rgb(150, 150, 150)", "contrast:certain")}
       </section>`;
@@ -341,6 +341,36 @@ describe.skipIf(!REPLAYS)(
       engine = await audit("aa", [contrast]);
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+
+    it("leaves text over an hdr video for review, since its pixels are tone mapped on readback and brighter than white on the screen", async () => {
+      const real = globalThis.VideoFrame;
+
+      globalThis.VideoFrame = class {
+        readonly colorSpace: { transfer: string };
+
+        readonly close: () => void;
+
+        constructor(video: HTMLVideoElement) {
+          this.colorSpace = {
+            transfer: video.dataset.reel === "bright" ? "pq" : "bt709",
+          };
+
+          this.close = (): undefined => undefined;
+        }
+      } as unknown as typeof VideoFrame;
+
+      try {
+        document.body.innerHTML = `<section>${boxed("bright", reel("bright", DARK_REEL), "rgb(45, 45, 45)", "contrast:review")}</section>`;
+
+        await loaded(reelOf("bright"));
+
+        engine = await audit("aa", [contrast]);
+
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      } finally {
+        globalThis.VideoFrame = real;
+      }
     });
 
     it("reports nothing for text over a video that is about to end, then judges it by the last frame", async () => {

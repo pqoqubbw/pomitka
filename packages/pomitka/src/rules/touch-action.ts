@@ -1,12 +1,11 @@
 import { DOC } from "../core/doc";
 import { styleOf } from "../core/dom";
 import { attrOf } from "../core/el";
+import { SCROLLING, CLIPS } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "touch-action";
-
-const SCROLLS = new Set(["auto", "scroll"]);
 
 const PAGE_SLACK = 48;
 
@@ -32,10 +31,8 @@ const hasOwnGestures = (el: Element): boolean => {
 };
 
 const scrollsBox = (el: Element, style: CSSStyleDeclaration): boolean =>
-  (SCROLLS.has(style.overflowY) && el.scrollHeight > el.clientHeight + 1) ||
-  (SCROLLS.has(style.overflowX) && el.scrollWidth > el.clientWidth + 1);
-
-const CLIPS = new Set(["hidden", "clip"]);
+  (SCROLLING.has(style.overflowY) && el.scrollHeight > el.clientHeight + 1) ||
+  (SCROLLING.has(style.overflowX) && el.scrollWidth > el.clientWidth + 1);
 
 const viewportClips = (
   doc: Document,

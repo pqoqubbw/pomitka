@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
+import { REDUCE_QUERY } from "../core/keywords";
 import { wholeSeconds } from "../core/number";
 import { code, note } from "../core/sheet";
 import type {
@@ -14,8 +15,6 @@ import type {
 } from "../types";
 
 const RULE_ID = "reduced-motion";
-
-const QUERY = "(prefers-reduced-motion: reduce)";
 
 const LONG_MS = 5000;
 
@@ -123,7 +122,7 @@ const motionOf = (
 };
 
 const watch = (ctx: LiveContext): (() => void) => {
-  const media = ctx.win.matchMedia(QUERY);
+  const media = ctx.win.matchMedia(REDUCE_QUERY);
   const reported = new Set<Element>();
   let timer = 0;
 

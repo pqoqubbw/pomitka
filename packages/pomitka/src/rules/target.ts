@@ -25,6 +25,7 @@ import {
   nextSiblingOf,
   parentOf,
 } from "../core/el";
+import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import { code, note } from "../core/sheet";
@@ -151,8 +152,6 @@ const INLINE = new Set([
 const FLOWING = new Set([...INLINE, "contents"]);
 
 const ATOMS = new Set(["inline-block", "inline-flex", "inline-grid"]);
-
-const ROWS = new Set(["flex", "inline-flex", "grid", "inline-grid"]);
 
 const CLIPPING = new Set(["hidden", "clip"]);
 const SCROLLING = new Set(["auto", "scroll"]);
@@ -1110,8 +1109,6 @@ const MUTED = "script, style, template, title, desc";
 
 const ARIA_HIDDEN = '[aria-hidden="true" i]';
 
-const OUT_OF_FLOW = new Set(["absolute", "fixed"]);
-
 const NO_WORDS: Words = { long: false, other: 0, quiet: 0, same: 0 };
 
 const shows = (style: CSSStyleDeclaration): boolean =>
@@ -1341,7 +1338,7 @@ const rowOf = (el: Element): Element | null => {
   const item = INLINE.has(getComputedStyle(el).display) ? blockOf(el) : el;
   const row = item ? parentOf(item) : null;
 
-  return row && ROWS.has(getComputedStyle(row).display) ? item : null;
+  return row && LAYOUTS.has(getComputedStyle(row).display) ? item : null;
 };
 
 const itemIn = (node: Node, row: Element): Node => {
@@ -1644,10 +1641,8 @@ const push = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
   }
 };
 
-const WEB = new Set(["http:", "https:"]);
-
 const webLink = (el: Element): el is HTMLAnchorElement => {
-  if (!(el instanceof HTMLAnchorElement) || !WEB.has(el.protocol)) {
+  if (!(el instanceof HTMLAnchorElement) || !WEB_PROTOCOLS.has(el.protocol)) {
     return false;
   }
 

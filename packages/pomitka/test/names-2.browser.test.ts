@@ -78,6 +78,7 @@ const OBJECTS = `
     <object type="image/png" data="${PNG}" width="20" height="20" title="Logo"></object>
     <object type="image/png" data="${PNG}" width="20" height="20" data-expect="image-alt:review"><span>Logo</span></object>
     <object id="broken" type="image/png" data="/missing-pomitka-image.png" width="20" height="20">Fallback text</object>
+    <object id="spaced" type="image/png" data="/missing-pomitka-logo.png" width="20" height="20" data-expect="image-alt:certain">&nbsp;</object>
     <object data="${PNG}#logo.png" width="20" height="20" data-expect="image-alt:review"></object>
     <object type="application/pdf" data="${PNG}" width="20" height="20"></object>
     <object type="image/png" data="${PNG}" width="20" height="20" role="img" data-expect="image-alt:certain"></object>
@@ -240,6 +241,14 @@ const framesReady = (): boolean =>
       frame.contentDocument.URL !== "about:blank"
   );
 
+const shownText = (selector: string): number => {
+  const range = document.createRange();
+
+  range.selectNodeContents(document.querySelector(selector) ?? document.body);
+
+  return range.getClientRects().length;
+};
+
 const issuesOn = (engine: Engine, el: Element): string[] =>
   [...engine.issues.values()]
     .filter((issue) => issue.el === el)
@@ -308,6 +317,8 @@ describe("names, labels, links, frames and orientation", () => {
       )
       .toBeGreaterThan(FALLBACK_LAID_OUT_PX);
 
+    await expect.poll(() => shownText("#spaced"), POLL).toBe(1);
+
     engine = await audit("aa", [name, imageAlt]);
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
@@ -362,6 +373,33 @@ describe("names, labels, links, frames and orientation", () => {
     await expect
       .poll(() => (engine ? mismatches(engine, "aa") : ["no engine"]), POLL)
       .toStrictEqual([]);
+  });
+
+  it("waits for a preview frame whose images are still loading, then flags it", async () => {
+    const key = `frame-${crypto.randomUUID()}`;
+
+    document.body.innerHTML = `<section><iframe title="Email preview" tabindex="-1" srcdoc="<a href='/view'>View in browser</a><img src='/__pomitka/hold/${key}' alt='Banner'>"></iframe></section>`;
+
+    const frame = document.querySelector("iframe");
+
+    await expect
+      .poll(() => frame?.contentDocument?.querySelector("img") !== null, POLL)
+      .toBe(true);
+
+    expect(frame?.contentDocument?.readyState).toBe("interactive");
+
+    engine = await audit("aa", [iframeTabindex]);
+
+    expect(issuesOn(engine, frame ?? document.body)).toStrictEqual([]);
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    await expect
+      .poll(
+        () => (engine ? issuesOn(engine, frame ?? document.body) : []),
+        POLL
+      )
+      .toStrictEqual(["iframe-tabindex:certain:2.1.1"]);
   });
 
   it("skips frames behind an open modal", async () => {

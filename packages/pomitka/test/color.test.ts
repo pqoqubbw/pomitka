@@ -52,6 +52,20 @@ describe("contrast ratio", () => {
     );
   });
 
+  it("reads display-p3-linear as p3 primaries without a transfer curve", () => {
+    expect(
+      [
+        "color(display-p3-linear 0.2 0.2 0.2)",
+        "color(display-p3-linear 0.1 0.4 0.2)",
+        "color(display-p3-linear 0.5 0.25 0.75)",
+      ].map((color) => toHex(parseColor(color)?.rgba ?? WHITE))
+    ).toStrictEqual(["#7c7c7c", "#33ac78", "#c586e6"]);
+
+    expect(parseColor("color(display-p3-linear 1 0 0)")?.outOfGamut).toBe(true);
+
+    expect(parseColor("color(display-p3-gamma 0.2 0.2 0.2)")).toBeNull();
+  });
+
   it("reads hsl() and hwb() the browser keeps when a channel is none", () => {
     expect(toHex(parseColor("hsl(120 50% 50%)")?.rgba ?? WHITE)).toBe(
       "#40bf40"

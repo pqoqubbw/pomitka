@@ -99,10 +99,8 @@ const watch = (ctx: LiveContext): (() => void) => {
 
   const observer = new MutationObserver(
     ctx.guard((records) => {
-      const count = records.filter(isForeign).length;
-
-      if (count > 0) {
-        foreign += count;
+      if (records.some(isForeign)) {
+        foreign += 1;
         lastForeign = performance.now();
       }
     })
@@ -119,7 +117,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         return;
       }
 
-      foreign += observer.takeRecords().filter(isForeign).length;
+      foreign += observer.takeRecords().some(isForeign) ? 1 : 0;
 
       const moved = deepActive(ctx.doc) !== before;
       const changed = !busy && foreign !== seen;

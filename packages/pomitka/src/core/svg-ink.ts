@@ -4,13 +4,13 @@ import { tagOf } from "./dom";
 import { inertFilter } from "./fills";
 import { byIdIn, rootOf } from "./ids";
 import type { IdRoot } from "./ids";
+import { GRADIENTS } from "./keywords";
 import { microtask } from "./native";
 import { leadingNumber } from "./number";
 import { ellipseLines, flattenPath } from "./svg-path";
+import { SVG_NS } from "./text";
 
 type SvgInk = { tones: Rgba[]; keep: number };
-
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 const SHAPES: ReadonlySet<string> = new Set([
   "circle",
@@ -42,11 +42,6 @@ const SILENT: ReadonlySet<string> = new Set([
   "style",
   "symbol",
   "title",
-]);
-
-const GRADIENTS: ReadonlySet<string> = new Set([
-  "linearGradient",
-  "radialGradient",
 ]);
 
 const LIMIT = 2000;

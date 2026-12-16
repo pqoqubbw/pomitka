@@ -106,7 +106,7 @@ const untouchedFixtures = (): Plugin => ({
 });
 
 const HELD_IMAGE =
-  /^\/__pomitka\/(?<verb>hold|release|flaky|reset)\/(?<key>[\w-]+)$/u;
+  /^\/__pomitka\/(?<verb>hold|release|flaky|fickle|reset)\/(?<key>[\w-]+)$/u;
 
 const HELD_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16"></svg>';
@@ -114,10 +114,67 @@ const HELD_SVG =
 const FLAKY_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16"><rect width="40" height="16"/></svg>';
 
-const serveHeld = (response: ServerResponse, svg = HELD_SVG): void => {
-  response.setHeader("content-type", "image/svg+xml");
+const HELD_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAADklEQVR4nGMQQQIMxHEAYbQDwV99vVMAAAAASUVORK5CYII=",
+  "base64"
+);
+
+const STRIPED_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAUAAAABQCAIAAADnUzvSAAAAyklEQVR42u3YQQkAAAgEQUPYP6MRTCGizEQQ9nFGAmeFE4CAAQEDAgYBAwIGBAwIGAQMCBgQMAgYEDAgYEDAIGBAwMBAwAWcJWAQMLASsBUBnliAgAEBg4ABAQMCBgQMAgYEDAgYBAwIGBAwIGAQMCBgQMCAgEHAgIABAYOAAQEDAgYEDAIGBAwIGBAwCBgQMCBgEDAgYEDAgIBBwICAAQGDgAEBAwIGBAwCBgQMCBgQMAgYEDAgYBAwIGBAwICAQcCAgAEBAwKGDxomYhzw2Fv5WwAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+const BLACK_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAADElEQVR4nGNgIB0AAAA0AAF2Xq7DAAAAAElFTkSuQmCC",
+  "base64"
+);
+
+const WHITE_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAD0lEQVR4nGP4jwQYiOMAANuQL9FuRbCyAAAAAElFTkSuQmCC",
+  "base64"
+);
+
+const DATED = "Wed, 01 Jan 2020 00:00:00 GMT";
+
+const serveFickle = (
+  response: ServerResponse,
+  { key, shared, tries }: { key: string; shared: boolean; tries: number }
+): void => {
+  const turning = key.endsWith("-turning");
+  const white = shared && (!turning || tries % 2 === 1);
+
+  response.setHeader("content-type", "image/png");
   response.setHeader("cache-control", "no-store");
-  response.end(svg);
+
+  if (shared) {
+    response.setHeader("access-control-allow-origin", "*");
+  }
+
+  if (turning) {
+    response.setHeader("last-modified", DATED);
+  } else if (key.endsWith("-fresh")) {
+    response.setHeader("last-modified", new Date().toUTCString());
+  }
+
+  response.end(white ? WHITE_PNG : BLACK_PNG);
+};
+
+const serveHeld = (
+  response: ServerResponse,
+  svg = HELD_SVG,
+  key = ""
+): void => {
+  const png = key.endsWith("-png");
+
+  response.setHeader("content-type", png ? "image/png" : "image/svg+xml");
+  response.setHeader("cache-control", "no-store");
+
+  if (png) {
+    response.setHeader("last-modified", DATED);
+    response.end(key.endsWith("-striped-png") ? STRIPED_PNG : HELD_PNG);
+  } else {
+    response.end(svg);
+  }
 };
 
 const heldImages = (): Plugin => {
@@ -128,7 +185,7 @@ const heldImages = (): Plugin => {
     for (const [waitingKey, waiting] of held) {
       if (waitingKey.startsWith(prefix)) {
         for (const image of waiting) {
-          serveHeld(image);
+          serveHeld(image, HELD_SVG, waitingKey);
         }
 
         held.delete(waitingKey);
@@ -166,9 +223,19 @@ const heldImages = (): Plugin => {
           return;
         }
 
+        if (verb === "fickle") {
+          const shared = request.headers.origin !== undefined;
+          const count = (tries.get(key) ?? 0) + Number(shared);
+
+          tries.set(key, count);
+          serveFickle(response, { key, shared, tries: count });
+
+          return;
+        }
+
         if (verb === "hold") {
           if (released.has(key)) {
-            serveHeld(response);
+            serveHeld(response, HELD_SVG, key);
           } else {
             held.set(key, [...(held.get(key) ?? []), response]);
           }
@@ -190,7 +257,7 @@ const heldImages = (): Plugin => {
         }
 
         for (const image of held.get(key) ?? []) {
-          serveHeld(image);
+          serveHeld(image, HELD_SVG, key);
         }
 
         held.delete(key);

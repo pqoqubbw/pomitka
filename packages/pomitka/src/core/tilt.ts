@@ -317,4 +317,13 @@ const gapTo = (polygon: readonly Point[], rect: DOMRect): number => {
 };
 
 export type { Frame, Point };
-export { cornersOf, frameOf, gapTo, intoFrame, rectCorners, textFrame };
+export {
+  cornersOf,
+  frameOf,
+  gapTo,
+  intoFrame,
+  rectCorners,
+  textFrame,
+  times,
+  turnOf,
+};

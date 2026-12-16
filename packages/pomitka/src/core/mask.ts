@@ -1,4 +1,5 @@
 import { parseColor } from "./color";
+import { BOXES } from "./keywords";
 import {
   GRADIENT_CALL,
   argsOfList,
@@ -261,12 +262,6 @@ const intersectAll = (
       return both === null ? [] : [both];
     })
   );
-
-const BOXES: ReadonlySet<string> = new Set([
-  "border-box",
-  "padding-box",
-  "content-box",
-]);
 
 const areaOf = (
   style: CSSStyleDeclaration,
@@ -743,5 +738,122 @@ const maskPeak = (style: CSSStyleDeclaration): number | null => {
   return peak;
 };
 
-export { maskClears, maskIsInert, maskPeak, maskRange, maskTruncates };
+const MASK_URL = /^url\((?:"[^"]*"|'[^']*'|[^()'"]*)\)$/u;
+
+const LENGTH_ONLY = /^-?[\d.]+(?:px|%)$/u;
+
+const REPEATS: Readonly<Record<string, readonly [boolean, boolean]>> = {
+  "no-repeat": [false, false],
+  "no-repeat no-repeat": [false, false],
+  "no-repeat repeat": [false, true],
+  "repeat no-repeat": [true, false],
+  "repeat-x": [true, false],
+  "repeat-y": [false, true],
+};
+
+const sizedLayer = (image: string, size: string): boolean => {
+  if (ANY_GRADIENT.test(image)) {
+    return true;
+  }
+
+  const words = wordsOf(size);
+
+  return (
+    MASK_URL.test(image) &&
+    words.length === 2 &&
+    words.every((word) => LENGTH_ONLY.test(word))
+  );
+};
+
+const tileOf = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  index: number,
+  image: string
+): Region | null | undefined => {
+  const size = cycled(argsOfList(style.maskSize), index, "auto").trim();
+  const repeat =
+    REPEATS[cycled(argsOfList(style.maskRepeat), index, "repeat").trim()];
+  const origin = areaOf(
+    style,
+    box,
+    cycled(argsOfList(style.maskOrigin || "border-box"), index, "border-box")
+  );
+  const clip = areaOf(
+    style,
+    box,
+    cycled(argsOfList(style.maskClip || "border-box"), index, "border-box")
+  );
+
+  if (
+    repeat === undefined ||
+    origin === null ||
+    clip === null ||
+    !sizedLayer(image, size)
+  ) {
+    return undefined;
+  }
+
+  const laid = regionOf(
+    size,
+    cycled(argsOfList(style.maskPosition), index, "0px 0px"),
+    "no-repeat",
+    origin
+  );
+
+  if (laid === null) {
+    return undefined;
+  }
+
+  const [alongX, alongY] = repeat;
+  const tile = {
+    h: alongY ? clip.h : laid.h,
+    w: alongX ? clip.w : laid.w,
+    x: alongX ? clip.x : laid.x + origin.x,
+    y: alongY ? clip.y : laid.y + origin.y,
+  };
+
+  return overlap(tile, clip);
+};
+
+const BORDER_SOURCE = "-webkit-mask-box-image-source";
+
+const maskBounds = (
+  style: CSSStyleDeclaration,
+  box: DOMRect
+): DOMRect[] | null => {
+  const layers = argsOfList(style.maskImage).map((layer) => layer.trim());
+  const border = style.getPropertyValue(BORDER_SOURCE).trim();
+
+  if (layers.length === 0 || (border !== "" && border !== "none")) {
+    return null;
+  }
+
+  const out: DOMRect[] = [];
+
+  for (const [index, image] of indexed(layers)) {
+    const tile = tileOf(style, box, index, image);
+
+    if (tile === undefined) {
+      return null;
+    }
+
+    if (tile !== null) {
+      out.push(
+        new DOMRect(box.left + tile.x, box.top + tile.y, tile.w, tile.h)
+      );
+    }
+  }
+
+  return out;
+};
+
+export {
+  maskBounds,
+  maskClears,
+  maskIsInert,
+  maskPeak,
+  maskRange,
+  maskTruncates,
+};
 export type { Cut };

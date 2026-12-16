@@ -10,6 +10,7 @@ import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
+import { SCROLLING } from "../core/keywords";
 import { indexed } from "../core/native";
 import { note } from "../core/sheet";
 import type {
@@ -105,8 +106,6 @@ const EXACT_PROPERTIES = new Set([
   "background",
   "visibility",
 ]);
-
-const SCROLLS: ReadonlySet<string> = new Set(["auto", "scroll"]);
 
 const RECHECK_EVENTS = [
   "animationstart",
@@ -470,7 +469,7 @@ const clipBox = (el: Element, win: Window): DOMRect | null => {
   for (let node = parentOf(el); node; node = parentOf(node)) {
     const style = getComputedStyle(node);
 
-    if (SCROLLS.has(style.overflowX) || SCROLLS.has(style.overflowY)) {
+    if (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY)) {
       wide = Math.min(wide, node.clientWidth);
       tall = Math.min(tall, node.clientHeight);
     } else if (style.overflowX !== "visible" || style.overflowY !== "visible") {

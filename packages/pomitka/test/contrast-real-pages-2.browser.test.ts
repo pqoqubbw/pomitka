@@ -31,6 +31,25 @@ const still = (fill: string): string => {
 
 const corner = (fill: string): string => `url("${still(fill)}")`;
 
+const gridTile = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 40;
+  canvas.height = 40;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = "rgb(246, 246, 243)";
+    paint.fillRect(0, 0, 40, 40);
+    paint.fillStyle = "rgb(230, 230, 225)";
+    paint.fillRect(0, 0, 40, 1);
+    paint.fillRect(0, 0, 1, 40);
+  }
+
+  return `url("${canvas.toDataURL("image/png")}")`;
+};
+
 const slim = (fill: string): string => {
   const canvas = document.createElement("canvas");
 
@@ -68,9 +87,67 @@ const halves = (left: string, right: string): string => {
 const DRAWING =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4' fill='%23e6e6e6'/%3E%3C/svg%3E";
 
+const glowSvg = (inside: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 720 720" preserveAspectRatio="none" fill="none">${inside}</svg>`
+  )}`;
+
+const SOFT_GLOW = glowSvg(
+  '<g opacity="0.32" filter="url(#f)"><circle cx="360" cy="360" r="90" fill="#93e8ff"/></g><defs><filter id="f" x="0" y="0" width="720" height="720" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="134"/></filter></defs>'
+);
+
+const PULSING_GLOW = glowSvg(
+  '<circle cx="360" cy="360" r="200" fill="#93e8ff" opacity="0.32"><animate attributeName="opacity" values="0.32;1;0.32" dur="2s" repeatCount="indefinite"/></circle>'
+);
+
+const SOLID_DOT = glowSvg('<circle cx="360" cy="360" r="300" fill="#fff"/>');
+
+const portrait = (top: string, bottom: string): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 96;
+  canvas.height = 96;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = bottom;
+    paint.fillRect(0, 0, 96, 96);
+    paint.fillStyle = top;
+    paint.fillRect(24, 8, 48, 48);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const haze = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 200;
+  canvas.height = 200;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    const glow = paint.createRadialGradient(100, 100, 0, 100, 100, 100);
+
+    glow.addColorStop(0, "rgba(108, 71, 255, 0.6)");
+    glow.addColorStop(1, "rgba(108, 71, 255, 0)");
+    paint.fillStyle = glow;
+    paint.fillRect(0, 0, 200, 200);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const teamCard = (picture: string, lines: string): string =>
+  `<a class="vc-card" href="#"><img class="vc-avatar" alt="" src="${picture}"><img class="vc-blur" alt="" src="${picture}"><div class="vc-meta">${lines}</div></a>`;
+
 const UNPLAYED = 'data-expect-webkit="contrast:review"';
 
 const FAILS = `data-expect="contrast:certain" ${UNPLAYED}`;
+
+const SVG_UNDRAWN = 'data-expect-firefox="contrast:review"';
 
 const fade = (
   id: string,
@@ -211,7 +288,258 @@ const chipOf = (id: string, style: string, text: string): string =>
 const stackOf = (chips: string): string =>
   `<div style="background: rgb(0, 0, 0); padding: 40px"><div style="display: flex; flex-direction: column; gap: 8px; width: 149px">${chips}</div></div>`;
 
+const CORNER_MASK =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M8 0V1H3C1.9 1 1 1.9 1 3V8H0V0H8Z'/%3E%3C/svg%3E\")";
+
+const codePanel = (
+  under: string,
+  ring: string,
+  num: string,
+  line: string
+): string =>
+  `<div class="sm-hero">
+    <svg class="sm-grid" viewBox="0 0 560 320" fill="none"><path d="M0 40H560M0 140H560M0 240H560M100 0V320M300 0V320" stroke="rgb(242, 242, 240)" stroke-width="0.5"></path></svg>
+    <span class="sm-dot"></span>
+    ${under}
+    <div class="sm-panel">
+      <div class="sm-glass">
+        <div class="sm-col">
+          <div class="sm-head"></div>
+          <div class="sm-port">
+            <div class="sm-scroll">
+              <div class="sm-nums">${["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((n) => `<div ${num}>${n}</div>`).join("")}</div>
+              <div class="sm-code">${["import os", "import sys", "", "def main():", '    key = os.environ["API_KEY"]', "    run(key, language='en', operating_point='enhanced', max_delay=2.0)", "", "if __name__ == '__main__':", "    main()"].map((text) => `<div ${text === "" ? "" : line}>${text || "&nbsp;"}</div>`).join("")}</div>
+            </div>
+          </div>
+        </div>
+        <div class="sm-ring" style="${ring}"></div>
+      </div>
+    </div>
+  </div>`;
+
+const SM_STYLE = `<style>
+  .sm-hero { position: relative; width: 560px; padding: 40px 0; background: rgb(255, 255, 255); }
+  .sm-grid { position: absolute; left: 0; top: 0; width: 560px; height: 320px; }
+  .sm-dot { position: absolute; left: 300px; top: 150px; width: 2px; height: 2px; border-radius: 50%; background: rgb(41, 163, 131); opacity: 0.75; box-shadow: rgba(41, 163, 131, 0.65) 0 0 5px 1.5px; animation: sm-drift 4s linear infinite; }
+  .sm-slab { position: absolute; left: 60px; top: 120px; width: 200px; height: 60px; background: rgb(20, 20, 20); }
+  @keyframes sm-drift { to { transform: translateY(100px); } }
+  .sm-comet { position: absolute; left: 160px; top: 0; width: 40px; height: 24px; border-radius: 12px; background: rgb(20, 20, 20); animation: sm-fall 30s linear infinite; }
+  @keyframes sm-fall { to { transform: translateY(300px); } }
+  .sm-panel { position: relative; z-index: 3; margin: 0 40px; transform: translate(0px, 0px); }
+  .sm-glass { position: relative; border-radius: 6px; background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(4px); box-shadow: rgba(0, 0, 0, 0.1) 0 1px 3px; }
+  .sm-col { display: flex; flex-direction: column; border-radius: inherit; }
+  .sm-head { height: 40px; }
+  .sm-port { position: relative; height: 160px; overflow: hidden; border-radius: 0 0 6px 6px; }
+  .sm-scroll { display: flex; height: 100%; overflow: auto; padding-top: 8px; box-sizing: border-box; font: 14.4px/24px monospace; }
+  .sm-nums { flex-shrink: 0; width: 32px; padding: 0 12px 0 24px; text-align: right; color: rgba(0, 8, 48, 0.27); }
+  .sm-code { white-space: pre; color: rgb(33, 32, 28); }
+  .sm-ring { position: absolute; inset: -1px; border: 1px solid rgba(25, 21, 1, 0.29); border-radius: 7px; pointer-events: none; }
+</style>`;
+
 const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      <style>
+        .ck-band { position: relative; overflow: hidden; height: 160px; background: rgb(19, 19, 22); font: 15px/22px sans-serif; }
+        .ck-glow { position: absolute; left: 0; top: -100px; width: 400px; height: 400px; }
+        .ck-copy { position: relative; margin: 0; padding: 50px 24px 0; }
+      </style>
+      <div class="ck-band">
+        <img class="ck-glow" alt="" src="${haze()}">
+        <p class="ck-copy" ${UNPLAYED} style="color: rgb(230, 230, 240)">Plans for every stage</p>
+      </div>
+      <div class="ck-band">
+        <img class="ck-glow" alt="" src="${haze()}">
+        <p class="ck-copy" ${FAILS} style="color: rgb(90, 80, 140)">Plans for every stage</p>
+      </div>
+      <div class="ck-band" style="background: rgb(90, 90, 90)">
+        <img class="ck-glow" alt="" src="${haze()}" style="mix-blend-mode: overlay">
+        <p class="ck-copy" data-expect="contrast:review" style="color: rgb(255, 255, 255)">Plans for every stage</p>
+      </div>`,
+    name: "clerk.com text over a see-through glow image is replayed with the image's own alpha, and a glow that blends with overlay stays for review",
+  },
+  {
+    html: `
+      <style>
+        .vc-root { position: relative; z-index: 1; display: flex; gap: 16px; padding: 16px; background: rgba(0, 0, 0, 0.1); backdrop-filter: blur(4px); font: 14px/20px sans-serif; }
+        .vc-card { position: relative; display: block; width: 220px; padding: 8px; overflow: hidden; border-radius: 16px; background: rgba(0, 0, 0, 0.4); transform: translateX(0); text-decoration: none; }
+        .vc-avatar { display: block; width: 204px; height: 220px; border-radius: 12px; filter: grayscale(1); object-fit: cover; }
+        .vc-blur { position: absolute; z-index: -1; left: -8px; top: -8px; width: 236px; height: 244px; filter: blur(32px) grayscale(1) saturate(2); transform: scale(1.1); }
+        .vc-meta { padding: 6px 8px; }
+        .vc-meta p { margin: 0; }
+      </style>
+      <div style="background: rgb(10, 10, 10)">
+        <div class="vc-root">
+          ${teamCard(portrait("rgb(120, 110, 100)", "rgb(40, 44, 48)"), `<p ${UNPLAYED} data-expect-firefox="contrast:review" style="color: rgb(237, 237, 237)">Mery Kaftar</p><p ${FAILS} data-expect-firefox="contrast:review" style="color: rgb(70, 70, 70)">Designer</p>`)}
+          ${teamCard(portrait("rgb(40, 44, 48)", "rgb(250, 250, 250)"), '<p data-expect="contrast:review" style="color: rgb(237, 237, 237)">Rauno Freiberg</p>')}
+        </div>
+      </div>`,
+    name: "vercel.com/design team cards: the blurred, scaled copy of the avatar under the name is replayed from its own pixels inside the glass, and a light avatar whose glow reaches the name keeps it for review",
+  },
+  {
+    html: `
+      <style>
+        .cc-hero { position: relative; overflow: clip; height: 220px; background: rgb(0, 16, 21); font: 16px/22px sans-serif; }
+        .cc-glow { position: absolute; left: -120px; top: -260px; width: 720px; height: 720px; object-fit: contain; }
+        .cc-copy { position: relative; margin: 0; padding: 60px 32px 0; }
+        .cc-copy p { margin: 0 0 12px; }
+      </style>
+      <div class="cc-hero">
+        <img class="cc-glow" alt="" src="${SOFT_GLOW}">
+        <div class="cc-copy">
+          <p ${UNPLAYED} ${SVG_UNDRAWN} style="color: rgb(160, 164, 180)">Rebuild the tools you use every day</p>
+          <p ${FAILS} ${SVG_UNDRAWN} style="color: rgb(64, 68, 80)">47 stages</p>
+        </div>
+      </div>
+      <div class="cc-hero">
+        <img class="cc-glow" alt="" src="${PULSING_GLOW}">
+        <div class="cc-copy">
+          <p data-expect="contrast:review" style="color: rgb(133, 136, 153)">Learn about TCP servers</p>
+        </div>
+      </div>
+      <div class="cc-hero">
+        <img class="cc-glow" alt="" src="${SOLID_DOT}">
+        <div class="cc-copy">
+          <p ${FAILS} ${SVG_UNDRAWN} style="color: rgb(170, 170, 170)">Build your own Redis</p>
+        </div>
+      </div>`,
+    name: "codecrafters.io copy over a glow drawn by an SVG image with a blur filter is replayed from the drawing itself, a glow that animates stays for review, and a solid shape under light text fails",
+  },
+  {
+    html: `
+      <style>
+        .lf-wrap { position: relative; background: rgb(237, 237, 232); }
+        .lf-grid { overflow-x: clip; }
+        .lf-article { padding: 24px 32px; background: rgb(246, 246, 243) ${gridTile()} 0 0 / 40px 40px; font: 14px/20px sans-serif; }
+        .lf-article::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(50vmax, rgba(246, 246, 243, 0.15), rgba(246, 246, 243, 0.85)); }
+        .lf-prose { position: relative; }
+      </style>
+      <div class="lf-wrap">
+        <div class="lf-grid">
+          <article class="lf-article">
+            <div class="lf-prose">
+              <a ${UNPLAYED} href="#" style="color: rgb(64, 64, 57)">Models</a>
+              <span ${FAILS} style="color: rgb(170, 170, 165)">Updated last week</span>
+            </div>
+          </article>
+        </div>
+      </div>`,
+    name: "langfuse.com docs text over a grid pattern under a ::before glow whose containing block lies outside an overflow-x clip is replayed without that clip",
+  },
+  {
+    html: `
+      <style>
+        .ph-desk { position: relative; height: 400px; font: 15px/20px sans-serif; }
+        .ph-paper { position: absolute; inset: 0; background: linear-gradient(rgb(253, 238, 205), rgb(255, 254, 244)); }
+        .ph-window { position: relative; height: 380px; overflow: hidden; border-radius: 8px; background: rgb(211, 218, 198); }
+        .ph-view { height: 100%; overflow: scroll; }
+      </style>
+      <div class="ph-desk">
+        <div class="ph-paper"></div>
+        <div class="ph-window">
+          <div class="ph-view">
+            <div style="height: 900px; padding-top: 30px">
+              <p ${FAILS} style="color: rgb(101, 103, 94)">Pineapple</p>
+              <p style="color: rgb(64, 66, 58)">No pineapple</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="ph-desk">
+        <div class="ph-paper"></div>
+        <div class="ph-window">
+          <div style="position: absolute; left: 0; top: 40px; width: 200px; height: 80px; background: rgb(20, 20, 20)"></div>
+          <div class="ph-view" style="position: relative">
+            <div style="height: 900px; padding-top: 30px">
+              <p data-expect="contrast:review" style="color: rgb(48, 50, 44)">Over a dark blob</p>
+            </div>
+          </div>
+        </div>
+      </div>`,
+    name: "posthog.com/careers text in a scroller of a window over a desktop wallpaper is judged on the window",
+  },
+  {
+    html: `
+      <style>
+        .lf-callout { position: relative; width: 560px; margin-bottom: 12px; padding: 16px 24px; background: repeating-linear-gradient(315deg, rgb(246, 246, 243), rgb(246, 246, 243) 2px, rgb(236, 226, 205) 4px, rgb(246, 246, 243) 4px, rgb(246, 246, 243) 6px); font: 14px/20px sans-serif; }
+        .lf-callout::before { content: ""; position: absolute; inset: -1px; z-index: 10; pointer-events: none; background: rgb(64, 64, 57); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M0 0H8V1H1V8H0Z'/%3E%3C/svg%3E") 0 0 / 8px 8px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M0 0H8V1H1V8H0Z'/%3E%3C/svg%3E") 100% 100% / 8px 8px no-repeat; }
+        .lf-corner { position: absolute; left: 0; top: 0; font: 10px/12px sans-serif; }
+      </style>
+      <div class="lf-callout">
+        <span style="color: rgb(61, 61, 56)">Retry failed requests on another connection</span>
+        <span data-expect="contrast:certain" style="color: rgb(180, 180, 175)">Draft</span>
+        <span data-expect="contrast:review" class="lf-corner" style="color: rgb(61, 61, 56)">Tip</span>
+      </div>`,
+    name: "langfuse.com callout corner marks drawn by a masked ::before stay out of the replay for text clear of the mask tiles, and text under a tile stays for review",
+  },
+  {
+    html: `
+      <style>
+        .hf-grid { position: relative; display: grid; grid-template-columns: repeat(2, 260px); gap: 12px; padding: 40px; background: rgb(255, 255, 255); font: 16px/24px sans-serif; }
+        .hf-glow { position: absolute; inset: 120px 0 0; height: 50%; transform: rotate(6deg); border-radius: 50%; background: linear-gradient(rgba(236, 72, 153, 0.1), rgb(255, 255, 255) 50%, rgba(59, 130, 246, 0.1)); filter: blur(40px); }
+        .hf-card { position: relative; height: 180px; padding: 20px; border-radius: 26px; background: rgba(255, 255, 255, 0.8); }
+        .hf-card p { margin: 0; color: rgb(106, 114, 130); }
+      </style>
+      <div class="hf-grid">
+        <div class="hf-glow"></div>
+        <div class="hf-card"><p ${UNPLAYED}>State-of-the-art AI models</p></div>
+        <div class="hf-card" style="background: rgba(255, 255, 255, 0.1)"><p data-expect="contrast:review">Python client</p></div>
+      </div>`,
+    name: "huggingface.co card text over a blurred glow is judged with the glow's blur error damped by the card fill",
+  },
+  {
+    html: `
+      <style>
+        .ctan-foot { padding: 12px 16px; background-color: rgb(136, 136, 136); background-image: -webkit-linear-gradient(top, rgb(221, 221, 221), rgb(136, 136, 136)); font: 13px/22px sans-serif; }
+        .ctan-foot a { display: inline-block; padding: 0 16px; border-radius: 4px; background-color: rgb(204, 204, 204); background-image: -webkit-linear-gradient(top, rgb(255, 255, 255), rgb(204, 204, 204)); color: rgb(66, 66, 133); text-decoration: none; }
+        .ctan-foot span { color: rgb(110, 110, 110); }
+        .ctan-foot b { font-weight: 400; color: rgb(66, 66, 133); }
+      </style>
+      <div class="ctan-foot">
+        <a ${UNPLAYED} href="#">Guest Book</a>
+        <span ${FAILS}>Hosted by DANTE</span>
+      </div>
+      <div class="ctan-foot" style="background-image: -webkit-linear-gradient(top, rgb(136, 136, 136), rgb(30, 30, 30))">
+        <b ${FAILS}>Mirrors</b>
+      </div>`,
+    name: "ctan.org buttons and footer on prefixed -webkit-linear-gradient backgrounds are replayed: links on the light end pass, gray text on the dark end fails",
+  },
+  {
+    html: `
+      <style>
+        .pb-desk { position: relative; height: 400px; font: 15px/20px sans-serif; }
+        .pb-paper { position: absolute; inset: 0; background: linear-gradient(rgb(253, 238, 205), rgb(255, 254, 244)); }
+        .pb-window { position: relative; height: 380px; overflow: hidden; border-radius: 8px; background: rgb(211, 218, 198); }
+        .pb-fade { position: relative; height: 100%; overflow: hidden; mask-image: linear-gradient(to bottom, transparent 0, #000 32px, #000 calc(100% - 32px), transparent); }
+        .pb-view { height: 100%; overflow: scroll; }
+      </style>
+      <div class="pb-desk">
+        <div class="pb-paper"></div>
+        <div class="pb-window">
+          <div class="pb-fade">
+            <div class="pb-view">
+              <div style="height: 900px; padding-top: 60px">
+                <p ${FAILS} style="color: rgb(101, 103, 94)">Dec 10, 2026</p>
+                <p style="color: rgb(64, 66, 58)">Most teams assume headcount is the bottleneck</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pb-desk">
+        <div class="pb-paper"></div>
+        <div class="pb-window">
+          <div class="pb-fade">
+            <div class="pb-view">
+              <div style="height: 900px">
+                <p data-expect="contrast:review" style="margin: 0; padding-top: 4px; color: rgb(64, 66, 58)">Under the fade for good</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`,
+    name: "posthog.com/blog text in a scroller under a scroll fade of the window is judged without the fade where it can scroll clear of it",
+  },
   {
     html: `
       <style>
@@ -334,6 +662,80 @@ const CASES: readonly { name: string; html: string }[] = [
         <p data-expect="contrast:review" style="margin: 0; color: rgb(0, 0, 0); font-weight: 300; text-shadow: white 0 0 3px">haloed</p>
       </div>`,
     name: "fsf.org Donate with a 4 px halo that reaches well under half its color beside the glyphs, and a halo around a light weight whose stems are too thin to estimate",
+  },
+  {
+    html: `
+      <div style="width: 300px; padding: 8px; background-color: rgb(255, 255, 255); background-image: linear-gradient(rgb(255, 255, 255) 5%, rgb(246, 246, 246) 100%); font: 12px sans-serif">
+        <a href="#top" data-expect="contrast:certain" style="color: rgb(0, 153, 215); text-shadow: rgb(255, 255, 255) 0 1px 0">back to top</a>
+      </div>
+      <div style="width: 300px; padding: 8px; background-color: rgb(255, 255, 255); background-image: linear-gradient(rgb(255, 255, 255) 5%, rgb(246, 246, 246) 100%); font: 12px sans-serif">
+        <a href="#top" data-expect="contrast:review" style="color: rgb(0, 153, 215); text-shadow: rgb(0, 0, 0) 0 1px 0">back to top</a>
+      </div>
+      <div style="width: 300px; padding: 8px; background-color: rgb(255, 255, 255); background-image: linear-gradient(rgb(255, 255, 255) 5%, rgb(246, 246, 246) 100%); font: 12px sans-serif">
+        <a href="#top" data-expect="contrast:review" style="color: rgb(0, 153, 215); text-shadow: rgba(0, 0, 0, 0.8) 0 1px 3px, rgba(0, 0, 0, 0.8) 0 1px 3px">back to top</a>
+      </div>`,
+    name: "docs.lob.com back to top link fails over every tone of its gradient even with its white shadow at full strength, while a crisp dark outline could carry it, and so could two soft shadows that stack darker than either alone",
+  },
+  {
+    html: `
+      <style>
+        .mask { overflow: hidden; height: 22.7px; font: 17.6px/21.12px sans-serif }
+        .mask span { display: block; height: 22.7px }
+      </style>
+      <div style="padding: 12px; background: rgb(201, 182, 255)">
+        <div class="mask"><span style="color: rgb(49, 49, 49); text-shadow: rgb(49, 49, 49) 0 26.4px 0">SEE OPEN ROLES</span></div>
+      </div>
+      <div style="padding: 12px; background: rgb(51, 153, 255)">
+        <div class="mask"><span data-expect="contrast:certain" style="color: rgb(255, 255, 255); text-shadow: rgb(0, 0, 0) 0 26.4px 0">SEE OPEN ROLES</span></div>
+      </div>
+      <div style="padding: 12px; background: rgb(201, 182, 255)">
+        <div class="mask" style="overflow: visible"><span data-expect="contrast:review" style="color: rgb(49, 49, 49); text-shadow: rgb(49, 49, 49) 0 26.4px 0">SEE OPEN ROLES</span></div>
+      </div>
+      <div style="padding: 12px; background: rgb(201, 182, 255)">
+        <div class="mask"><span data-expect="contrast:review" style="color: rgb(49, 49, 49); text-shadow: rgb(49, 49, 49) 0 26.4px 0">SEE OPEN ROLES</span><span>ROLL</span></div>
+      </div>`,
+    name: "mdhub.ai rolling button label whose text shadow copy sits a line below inside a box that clips it, unlike a box that shows it or can scroll it into view",
+  },
+  {
+    html: `
+      <div style="padding: 12px; background: rgb(0, 0, 0); font: 500 13px/20px sans-serif">
+        <span style="color: rgb(255, 255, 255); -webkit-text-stroke: 1.3px rgb(0, 0, 0); paint-order: stroke">Five launches in five days</span>
+      </div>
+      <div style="padding: 12px; background: rgb(0, 0, 0); font: 500 13px/20px sans-serif">
+        <span data-expect="contrast:certain" style="color: rgb(80, 80, 80); -webkit-text-stroke: 1.3px rgb(0, 0, 0); paint-order: stroke">Five launches in five days</span>
+      </div>
+      <div style="padding: 12px; background: rgb(0, 0, 0); font: 500 13px/20px sans-serif">
+        <span data-expect="contrast:review" style="color: rgb(80, 80, 80); -webkit-text-stroke: 1.3px rgb(255, 255, 255); paint-order: stroke">Five launches in five days</span>
+      </div>
+      <div style="padding: 12px; background: rgb(0, 0, 0); font: 500 13px/20px sans-serif">
+        <span data-expect="contrast:review" style="color: rgb(255, 255, 255); -webkit-text-stroke: 1.3px rgb(0, 0, 0)">Five launches in five days</span>
+      </div>`,
+    name: "attio.com banner text with a stroke painted under its fill, judged like a crisp halo, while a stroke drawn over the fill stays open",
+  },
+  {
+    html: `
+      <div style="padding: 12px; background: rgb(167, 241, 117); font: 500 16px/24px sans-serif">
+        <span style="color: rgb(14, 19, 24); text-shadow: rgba(57, 70, 96, 0.14) 0 0 1px, rgba(43, 53, 74, 0.3) 0 2px 12px">Free for individuals</span>
+      </div>
+      <div style="padding: 12px; background: rgb(120, 120, 120); font: 500 16px/24px sans-serif">
+        <span data-expect="contrast:review" style="color: rgb(255, 255, 255); text-shadow: rgba(0, 0, 0, 0.8) 0 0 1px, rgba(255, 255, 255, 0.3) 0 2px 12px">Free for individuals</span>
+      </div>`,
+    name: "affinity.serif.com button label with two shadow colors that pass in every mix, unlike a dark and a light shadow that pull the backdrop both ways",
+  },
+  {
+    html: `
+      <section style="padding: 12px; background: rgb(16, 16, 16); font: 18px/25px sans-serif">
+        <div style="position: relative; z-index: 50">
+          <p style="margin: 0; width: fit-content; color: rgb(181, 189, 201); mix-blend-mode: screen; -webkit-text-stroke: 1.8px rgb(0, 0, 0); paint-order: stroke">Agents + automations</p>
+        </div>
+      </section>
+      <section style="padding: 12px; background: rgb(255, 255, 255); font: 18px/25px sans-serif">
+        <p data-expect="contrast:certain" style="margin: 0; color: rgb(200, 200, 200); mix-blend-mode: screen">Agents + automations</p>
+      </section>
+      <section style="padding: 12px; background: rgb(40, 40, 40); font: 18px/25px sans-serif">
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(255, 255, 255); mix-blend-mode: multiply">Agents + automations</p>
+      </section>`,
+    name: "attio.com links blended with screen over a flat dark section, judged both blended and isolated, so only a verdict both agree on stands",
   },
   {
     html: `
@@ -626,7 +1028,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <style>html { height: 100%; overflow-x: clip } body { margin: 0; overflow-x: clip; background: rgb(250, 249, 248) }</style>
       <div style="overflow-x: clip; background: rgb(250, 249, 248)">
         <div style="height: 3000px"></div>
-        <a data-expect="contrast:review" href="#features" style="display: inline-flex; align-items: center; height: 52px; padding: 0 24px; border-radius: 80px; background-image: linear-gradient(104deg, rgb(1, 69, 186), rgb(0, 97, 226) 48%, rgb(75, 156, 246)); color: rgb(255, 255, 255); font: 600 16px/24px sans-serif; text-decoration: none">Learn more</a>
+        <a data-expect="contrast:${REPLAYS ? "certain" : "review"}" href="#features" style="display: inline-flex; align-items: center; height: 52px; padding: 0 24px; border-radius: 80px; background-image: linear-gradient(104deg, rgb(1, 69, 186), rgb(0, 97, 226) 48%, rgb(75, 156, 246)); color: rgb(255, 255, 255); font: 600 16px/24px sans-serif; text-decoration: none">Learn more</a>
       </div>`,
     name: "cosine.sh gradient button below the fold of a page whose root clips only sideways is judged on its gradient, not on the page",
   },
@@ -819,10 +1221,10 @@ const CASES: readonly { name: string; html: string }[] = [
         <div class="lin-caption">
           <p ${UNPLAYED}>Linear Code</p>
           <p style="margin-left: 240px" ${FAILS}>Workbench</p>
-          <p data-expect="contrast:review">A cloud coding agent that already knows your codebase</p>
+          <p data-expect="contrast:${REPLAYS ? "certain" : "review"}">A cloud coding agent that already knows your codebase</p>
         </div>
       </div>`,
-    name: "linear.app card caption is judged through the svg fade and by the pixels of the screenshot under it, and a line that crosses dark and pale pixels is left for review",
+    name: "linear.app card caption is judged through the svg fade and by the pixels of the screenshot under it, and a line whose words sit on pale pixels fails",
   },
   {
     html: `
@@ -995,7 +1397,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </style>
       <div class="st-stat"><img alt="" src="${halves("rgb(246, 249, 252)", "rgb(225, 232, 240)")}">
         <p ${UNPLAYED}>99.999% <a href="#uptime" ${UNPLAYED}>historical uptime</a> <a href="#status" ${FAILS} style="color: rgb(100, 128, 178)">for Stripe services</a></p>
-        <div class="st-card"><h4 ${UNPLAYED}>Stripe Atlas.</h4><p ${UNPLAYED}>Incorporate and get everything you need to fundraise, bank, and accept payments in two business days.</p></div>
+        <div class="st-card"><h4 ${UNPLAYED}>Stripe Atlas.</h4><p data-expect="contrast:review">Incorporate and get everything you need to fundraise, bank, and accept payments in two business days.</p></div>
       </div>
       <div class="st-stat st-on"><img alt="" src="${halves("rgb(246, 249, 252)", "rgb(225, 232, 240)")}">
         <p ${UNPLAYED}>135+ <a href="#currencies" data-expect="contrast:review">currencies supported</a></p>
@@ -1048,7 +1450,7 @@ const CASES: readonly { name: string; html: string }[] = [
         .hf-col + .hf-col { width: 124px; }
         .hf-col h2, .hf-col h4 { margin: 0 0 8px; font: inherit; }
       </style>
-      <div class="hf-grid"><div class="hf-glow"></div><div class="hf-cols"><div class="hf-col"><h2>Models</h2><h4>Qwen/Qwen4-35B-A3B</h4><div data-expect="contrast:certain" style="color: oklch(0.707 0.022 261.325)">Updated 5 days ago</div><div data-expect="contrast:review" style="color: rgb(110, 110, 118)">Text Generation</div></div><div class="hf-col"><h2>Spaces</h2><h4>Wan2.2 Animate</h4><div data-expect="contrast:certain" style="color: oklch(0.707 0.022 261.325)">Running</div></div></div></div>`,
+      <div class="hf-grid"><div class="hf-glow"></div><div class="hf-cols"><div class="hf-col"><h2 ${UNPLAYED}>Models</h2><h4 ${UNPLAYED}>Qwen/Qwen4-35B-A3B</h4><div ${FAILS} style="color: oklch(0.707 0.022 261.325)">Updated 5 days ago</div><div data-expect="contrast:review" style="color: rgb(110, 110, 118)">Text Generation</div></div><div class="hf-col"><h2 ${UNPLAYED}>Spaces</h2><h4 ${UNPLAYED}>Wan2.2 Animate</h4><div ${FAILS} style="color: oklch(0.707 0.022 261.325)">Running</div></div></div></div>`,
     name: "huggingface.co list titles over a blurred, tilted glow whose first gradient stop lies just outside srgb are judged over every tone of the glow, also in the column that only the soft edge of the glow reaches, the gray dates fail on all of them, and a label that holds on white but not on the glow is asked about",
   },
   {
@@ -1436,6 +1838,156 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "linear.app/documents text and a frosted badge under a fade that sits in a wrapper of its own inside the card",
   },
+  {
+    html: `
+      <div style="background: rgb(4, 3, 32); padding-bottom: 200px">
+        <nav style="height: 88px; padding: 16px 24px 0; background-image: linear-gradient(rgb(5, 6, 36) 5%, rgba(5, 6, 36, 0) 100%)">
+          <div style="height: 72px; background: rgba(42, 50, 117, 0.5); backdrop-filter: blur(74px) saturate(1.6)">
+            <a href="#cluster" data-expect-webkit="contrast:review" style="display: inline-block; padding: 16px 24px; color: rgb(255, 255, 255); font: 15px / 40px sans-serif">DeepCluster</a>
+          </div>
+        </nav>
+      </div>`,
+    name: "deepinfra.com nav link on a glass bar with a blur wider than the replay window",
+  },
+  {
+    html: `
+      <div style="background: rgb(4, 3, 32); padding-bottom: 200px">
+        <nav style="position: relative; height: 88px; padding: 16px 24px 0; background-image: linear-gradient(rgb(5, 6, 36) 5%, rgba(5, 6, 36, 0) 100%)">
+          <div style="position: absolute; left: 250px; top: 16px; width: 200px; height: 72px; background: rgb(255, 255, 255)"></div>
+          <div style="position: relative; height: 72px; background: rgba(42, 50, 117, 0.5); backdrop-filter: blur(74px) saturate(1.6)">
+            <a href="#cluster" data-expect="contrast:review" style="display: inline-block; padding: 16px 24px; color: rgb(255, 255, 255); font: 15px / 40px sans-serif">DeepCluster</a>
+          </div>
+        </nav>
+      </div>`,
+    name: "deepinfra.com nav link on a glass bar with a wide blur over a white block near the text",
+  },
+  {
+    html: `
+      <div style="background: rgb(11, 11, 12)">
+        <header style="position: sticky; top: 0; z-index: 60; padding: 24px; background: rgba(11, 11, 12, 0.82); backdrop-filter: blur(24px) saturate(1.5)">
+          <button type="button" data-expect-webkit="contrast:review" style="border: 0; background: none; color: rgb(163, 158, 149); font: 15px sans-serif">AI Employees</button>
+        </header>
+        <div style="height: 300px"></div>
+        <div style="height: 600px; background: rgb(255, 255, 255)"></div>
+      </div>`,
+    name: "marblism.com sticky glass header judged where it rests, over the dark page",
+  },
+  {
+    html: `
+      <div style="background: rgb(11, 11, 12)">
+        <header style="position: sticky; top: 0; z-index: 60; padding: 24px; background: rgba(11, 11, 12, 0.5); backdrop-filter: blur(24px) saturate(1.5)">
+          <button type="button" data-expect="contrast:certain" data-expect-webkit="contrast:review" style="border: 0; background: none; color: rgb(163, 158, 149); font: 15px sans-serif">AI Employees</button>
+        </header>
+        <div style="height: 200px; margin-top: -80px; background: rgb(255, 255, 255)"></div>
+        <div style="height: 600px"></div>
+      </div>`,
+    name: "marblism.com sticky glass header that rests over a white band",
+  },
+  {
+    html: `
+      <style>body { background-image: linear-gradient(rgb(242, 238, 235), rgb(249, 249, 249)) }</style>
+      <div style="position: absolute; top: 0; left: 0; width: 100%; height: 400px; background: rgb(230, 228, 226)"></div>
+      <div style="position: fixed; top: 0; left: 0; right: 0; z-index: 9; background: rgba(255, 255, 255, 0.4); backdrop-filter: blur(16px)">
+        <a href="#lab" data-expect-webkit="contrast:review" style="display: block; padding: 4px 24px; color: rgb(11, 31, 48); font: 15px / 24px sans-serif">Cloud Lab</a>
+      </div>
+      <div style="height: 1200px"></div>`,
+    name: "ginkgo.bio fixed glass nav at the top edge of a page with a gradient background",
+  },
+  {
+    html: `${SM_STYLE}${codePanel("", "", FAILS, "")}`,
+    name: "speechmatics.com code lines in a clear scroller on a glass card over a faint grid are judged over everything under the scroller",
+  },
+  {
+    html: `${SM_STYLE}${codePanel('<div class="sm-slab"></div>', "", FAILS, 'data-expect="contrast:review" style="color: rgb(110, 110, 110)"')}${codePanel("", "inset: 60px 20px 20px", 'data-expect="contrast:review"', "")}`,
+    name: "speechmatics.com code panel over a dark slab, or with a ring that crosses the lines, stays undecided",
+  },
+  {
+    html: `${SM_STYLE}${codePanel('<div class="sm-comet"></div>', "", FAILS, 'data-expect="contrast:review" style="color: rgb(100, 100, 100)"')}`,
+    name: "speechmatics.com code panel with a dark dot that is away now but drifts under the lines stays undecided",
+  },
+  {
+    html: `
+      <style>
+        .lf-box { position: relative; width: 420px; margin-bottom: 16px; border: 1px solid rgb(207, 207, 201); background: rgb(246, 246, 243); font: 14px/28px sans-serif; }
+        .lf-box::before { content: ""; position: absolute; inset: -1px; z-index: 10; pointer-events: none; background: rgb(64, 64, 57); mask-image: ${CORNER_MASK}, ${CORNER_MASK}; mask-position: 0 0, 100% 100%; mask-size: 8px 8px; mask-repeat: no-repeat; }
+        .lf-box.tiled::before { mask-repeat: repeat; }
+        .lf-box td { padding: 8px 16px; color: rgb(61, 61, 56); }
+        .lf-box td.faint { color: rgb(170, 170, 165); }
+        .lf-corner { position: absolute; left: 0; top: 0; font: 10px/10px sans-serif; color: rgb(61, 61, 56); }
+      </style>
+      <div class="lf-box"><table><tr><td>Provider</td><td class="faint" data-expect="contrast:certain">API key</td></tr></table></div>
+      <div class="lf-box"><span class="lf-corner" data-expect="contrast:review">ab</span><table><tr><td>Authentication</td></tr></table></div>
+      <div class="lf-box tiled"><table><tr><td data-expect="contrast:review">OpenAI Responses</td></tr></table></div>`,
+    name: "langfuse.com corner box: a pseudo-element masked down to corner tiles paints nothing over the table text away from the corners",
+  },
+  {
+    html: `
+      <style>
+        .kth-item { display: flex; align-items: center; gap: 4px; padding: 8px; border: 0; background: rgb(255, 255, 255); font: 16px/24px sans-serif; color: rgb(0, 0, 97); }
+        .kth-item::after { content: ""; width: 20px; height: 20px; background: rgb(0, 0, 97); mask-image: ${CORNER_MASK}; mask-size: cover; rotate: 90deg; }
+        .kth-item.faint { color: rgb(160, 160, 180); }
+        .kth-item.wide::after { width: 8px; height: 60px; mask-image: none; }
+        .ax-label { display: flex; gap: 8px; padding: 8px; background: rgb(255, 255, 255); font: 14px/24px sans-serif; color: rgb(26, 26, 26); }
+        .ax-label::before { content: ""; position: relative; top: 2px; bottom: -2px; width: 16px; height: 16px; border-radius: 50%; background: rgb(178, 178, 178); }
+        .ax-label.shifted::before { top: 0; bottom: 0; left: 30px; background: rgb(26, 26, 26); }
+      </style>
+      <button class="kth-item"><span>Utbildning</span></button>
+      <button class="kth-item faint"><span data-expect="contrast:certain">Forskning</span></button>
+      <button class="kth-item wide"><span data-expect="contrast:review">Samverkan</span></button>
+      <label class="ax-label"><span>Compare</span></label>
+      <label class="ax-label shifted"><span data-expect="contrast:review">Compare</span></label>`,
+    name: "kth.se menu chevron turned in its own square and arcteryx.com radio dot nudged down stay beside the label in their row",
+  },
+  {
+    html: `
+      <style>
+        .dz-window { padding: 16px; background: rgb(250, 250, 250); font: 16px/24px sans-serif; color: rgb(24, 24, 27); }
+        .dz-window::before { content: ""; display: block; width: 12px; height: 12px; margin-bottom: 16px; border-radius: 50%; opacity: 0.3; box-shadow: rgb(24, 24, 27) 22px 0 0; }
+        .dz-card { position: relative; padding: 16px; background: rgb(255, 255, 255); transform: translateX(0); }
+        .dz-card.lifted { transform: translateY(-36px); }
+        .dz-card .faint { color: rgb(170, 170, 175); }
+      </style>
+      <div class="dz-window"><div class="dz-card"><h2>Design system</h2><p class="faint" data-expect="contrast:certain">Semantic colors</p></div></div>
+      <div class="dz-window"><div class="dz-card lifted"><h2>Design system</h2><p class="faint" data-expect="contrast:review">Semantic colors</p></div></div>`,
+    name: "daisyui.com mockup window: an identity transform on the card keeps its text in the flow beside the window dots",
+  },
+  {
+    html: `
+      <style>
+        .rm-page { position: relative; width: 1000px; height: 520px; background: rgb(255, 255, 255); }
+        .rm-content { position: relative; zoom: 1.40625; width: 700px; height: 360px; }
+        .rm-shape { position: absolute; left: 0; top: 20px; width: 700px; height: 300px; z-index: 301; border-radius: 8px; background: rgb(0, 0, 0); }
+        .rm-widget { position: absolute; left: 39px; width: 179px; height: 18px; z-index: 302; }
+        .rm-scaled { display: flex; width: 179px; height: 18px; zoom: 0.711111; transform: scale(1.40625); transform-origin: 0 0; }
+        .rm-scaled.uneven { transform: scale(1.2); }
+        .rm-widget p { margin: 0; font: 500 12px/18px sans-serif; }
+      </style>
+      <article class="rm-page"><div class="rm-content">
+        <div class="rm-shape"></div>
+        <div class="rm-widget" style="top: 60px"><div class="rm-scaled"><p><span ${UNPLAYED} style="color: rgb(255, 255, 255)">Company</span></p></div></div>
+        <div class="rm-widget" style="top: 120px"><div class="rm-scaled"><p><a data-expect="contrast:certain" href="#" style="color: rgba(255, 255, 255, 0.4)">Templates</a></p></div></div>
+        <div class="rm-widget" style="top: 180px"><div class="rm-scaled uneven"><p><span data-expect="contrast:review" style="color: rgb(255, 255, 255)">Product</span></p></div></div>
+      </div></article>`,
+    name: "readymag.com footer: a widget layer zoomed as a whole holds text whose own zoom and scale cancel out, so the links are replayed in the layer's coordinates, and a widget scaled a second time keeps its text for review",
+  },
+  {
+    html: `
+      <style>
+        .bn-hero { position: relative; width: 480px; height: 120px; margin-bottom: 8px; overflow: hidden; }
+        .bn-art { position: absolute; inset: 0; background: linear-gradient(rgb(60, 20, 90), rgb(20, 30, 80)); }
+        .bn-art.pale { background: rgb(240, 240, 240); }
+        .bn-fog { position: absolute; inset: 0; background: rgb(17, 17, 20); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='5' fill='black'/%3E%3C/svg%3E"); mask-size: 100% 100%; }
+        .bn-fog.blended { mix-blend-mode: multiply; }
+        .bn-line { position: relative; z-index: 10; margin: 0; padding: 40px 16px; font: 600 20px/28px sans-serif; color: rgb(255, 255, 255); }
+      </style>
+      <div class="bn-hero"><div class="bn-art"><div class="bn-fog"></div></div><p ${UNPLAYED} class="bn-line">What will you build today?</p></div>
+      <div class="bn-hero"><div class="bn-art pale"><div class="bn-fog"></div></div><p data-expect="contrast:review" class="bn-line">Over a pale art</p></div>
+      <div class="bn-hero"><div class="bn-art"><div class="bn-fog" style="background: rgb(240, 240, 240)"></div><div class="bn-fog"></div></div><p data-expect="contrast:review" class="bn-line">Under two masked fogs</p></div>
+      <div class="bn-hero"><div class="bn-art"><div class="bn-fog"></div><div style="position: absolute; inset: 0; background: rgb(200, 200, 200); mix-blend-mode: multiply"></div></div><p data-expect="contrast:review" class="bn-line">Under a blended layer</p></div>
+      <div class="bn-hero"><div class="bn-art"><div class="bn-fog blended"></div></div><p data-expect="contrast:review" class="bn-line">Under a blended fog</p></div>
+      <div class="bn-hero"><div class="bn-art pale"><div class="bn-fog" style="background: rgb(17, 17, 20)"><p data-expect="contrast:review" class="bn-line">Inside the fog</p></div></div></div>`,
+    name: "bolt.new hero: a fog under an image mask is bounded by the scene without it and with it whole, and two masked layers, a blend mode or text inside the fog keep the text for review",
+  },
 ];
 
 const DOCTOR_FILL =
@@ -1463,6 +2015,77 @@ const doctorTerminal = (mark: string, wrap: string): string =>
     </div>
   </div>`;
 
+const grainOf = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 8;
+  canvas.height = 8;
+
+  const paint = canvas.getContext("2d");
+
+  for (let at = 0; at < 64; at += 1) {
+    if (paint !== null) {
+      paint.fillStyle = `rgba(255, 255, 255, ${(at % 5) / 50})`;
+      paint.fillRect(at % 8, Math.floor(at / 8), 1, 1);
+    }
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const shaderBand = (
+  id: string,
+  shades: readonly string[],
+  want: string
+): string => `
+  <main style="position: relative; z-index: 1; overflow: clip; width: 900px; height: 420px; background: rgb(1, 1, 1)">
+    <div style="pointer-events: none; position: absolute; z-index: 1; box-sizing: border-box; left: -100px; top: 300px; width: 700px; height: 900px; rotate: 315deg; transform-origin: 0% 0%; border-inline: 0.5px solid oklab(0.51 0 0 / 0.2)">
+      <div style="position: relative; isolation: isolate; width: 100%; height: 100%">
+        <canvas data-shades="${shades.join("|")}" width="350" height="450" style="position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; contain: strict; overflow: clip"></canvas>
+      </div>
+    </div>
+    <div style="pointer-events: none; position: absolute; inset: 0; z-index: 5"><div style="position: absolute; inset: 0; opacity: 0.25; background: url('${grainOf()}') 0 0 / 8px 8px repeat"></div></div>
+    <div style="position: relative; z-index: 10; padding: 200px 120px">
+      <p id="${id}" ${want} style="margin: 0; font: 16px/24px sans-serif; color: lab(59.79 0 0)">Paper desktop unlocks a new design workflow</p>
+    </div>
+  </main>`;
+
+const turnedShader = (id: string, shades: readonly string[]): string => `
+  <main style="position: relative; z-index: 1; overflow: clip; width: 900px; height: 420px; background: rgb(1, 1, 1)">
+    <div style="pointer-events: none; position: absolute; z-index: 1; box-sizing: border-box; left: -100px; top: 300px; width: 700px; height: 900px; rotate: 315deg; transform-origin: 0% 0%">
+      <div style="position: relative; isolation: isolate; width: 100%; height: 100%">
+        <canvas data-shades="${shades.join("|")}" width="350" height="450" style="position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%"></canvas>
+      </div>
+    </div>
+    <div style="position: relative; z-index: 10; padding: 200px 120px">
+      <p id="${id}" style="margin: 0; font: 16px/24px sans-serif; color: rgb(85, 85, 85)">Paper desktop unlocks a new design workflow</p>
+    </div>
+  </main>`;
+
+const olderLine = (tag: string, size: string): string =>
+  `<${tag} data-expect="contrast:certain" style="margin: 0; flex: none; ${size}; color: rgb(153, 153, 153)">Older message</${tag}>`;
+
+const SHADER_MS = 40;
+
+const shaderLoop = (canvas: HTMLCanvasElement): number => {
+  const shades = (canvas.dataset.shades ?? "").split("|");
+  const paint = canvas.getContext("2d");
+  let step = 0;
+
+  const frame = (): void => {
+    if (paint !== null) {
+      paint.fillStyle = shades[step % shades.length] ?? "";
+      paint.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    step += 1;
+  };
+
+  frame();
+
+  return window.setInterval(frame, SHADER_MS);
+};
+
 describe("contrast on more rows taken from real pages", () => {
   let engine: Engine | null = null;
 
@@ -1474,6 +2097,131 @@ describe("contrast on more rows taken from real pages", () => {
 
   it.each(CASES)("$name", async ({ html }) => {
     document.body.innerHTML = `<section>${html}</section>`;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("designsystem.digital.gov label parked left of a scroller start is out of reach, and text scrolled out of view above stays judged", async () => {
+    document.body.innerHTML = `<section>
+      <div style="height: 200px; overflow: hidden auto; background: rgb(255, 255, 255)">
+        <div style="position: relative; height: 600px; font: 12px/14px sans-serif">
+          <span style="position: absolute; left: -15000px; top: 40px; color: rgb(250, 250, 250)">View on GitHub</span>
+        </div>
+      </div>
+      <div id="scrolled" style="height: 200px; overflow: hidden auto; background: rgb(255, 255, 255)">
+        <div style="height: 900px; font: 14px/20px sans-serif">
+          <p data-expect="contrast:certain" style="margin: 0; color: rgb(170, 170, 170)">Scrolled past</p>
+        </div>
+      </div>
+      <div id="sideways" style="width: 300px; overflow: auto hidden; background: rgb(255, 255, 255)">
+        <div style="width: 1200px; font: 14px/20px sans-serif">
+          <p data-expect="contrast:certain" style="margin: 0; width: 200px; color: rgb(170, 170, 170)">Scrolled aside</p>
+        </div>
+      </div>
+    </section>`;
+
+    document.querySelector("#scrolled")?.scrollTo(0, 400);
+    document.querySelector("#sideways")?.scrollTo(600, 0);
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("chat history in a column-reverse scroller and a row-reverse strip stays judged where it starts above or left of the scroller", async () => {
+    document.body.innerHTML = `<section style="font: 14px/20px sans-serif">
+      <div style="height: 200px; overflow: auto; display: flex; flex-direction: column-reverse; background: rgb(255, 255, 255)">
+        ${Array.from({ length: 6 }, () => olderLine("p", "height: 60px")).join("")}
+      </div>
+      <div style="width: 300px; overflow: auto; display: flex; flex-direction: row-reverse; background: rgb(255, 255, 255)">
+        ${Array.from({ length: 3 }, () => olderLine("span", "width: 200px")).join("")}
+      </div>
+      <div style="width: 300px; height: 100px; overflow: auto; writing-mode: vertical-rl; background: rgb(255, 255, 255)">
+        <div style="block-size: 900px"></div><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153)">Far line</p>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("paper.design fixed footer that page content covers until the page is scrolled to the end is judged on the footer", async () => {
+    document.body.innerHTML = `<section>
+      <main style="position: relative; z-index: 1; overflow: hidden; height: 1600px; background: rgb(252, 252, 250)"><div style="position: absolute; inset: 0; z-index: 0; background-image: ${corner("rgba(0, 0, 0, 0.1)")}; background-size: 8px 8px"></div></main>
+      <footer style="clip-path: border-box; overflow: hidden; height: 1400px; background: rgb(252, 252, 250)">
+        <div style="position: fixed; left: 100px; top: 120px; isolation: isolate">
+          <h4 data-expect="contrast:certain" style="margin: 0; font: 500 14px/28px sans-serif; color: color(srgb 0.094 0.094 0.094 / 0.5)">Tools</h4>
+          <h4 style="margin: 0; font: 500 14px/28px sans-serif; color: rgb(24, 24, 24)">Community</h4>
+          <div style="position: relative; width: 120px">
+            <div style="position: absolute; inset: 0; background-image: ${corner("rgb(236, 236, 236)")}; background-size: 4px 4px"></div>
+            <h4 data-expect="contrast:review" style="position: relative; margin: 0; font: 500 14px/28px sans-serif; color: color(srgb 0.094 0.094 0.094 / 0.5)">Compare</h4>
+          </div>
+        </div>
+      </footer>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["border-box", "contrast:certain"],
+    ["padding-box", "contrast:certain"],
+    ["inset(0px)", "contrast:certain"],
+    ["polygon(0 0, 100% 0, 100% 100%, 0 100%)", "contrast:certain"],
+    ["circle(50%)", "contrast:review"],
+    ["inset(0px) content-box", "contrast:review"],
+    ["inset(-760px 0px 0px)", "contrast:review"],
+  ])(
+    "paper.design footer clipped by %s keeps its fixed backdrop off the page above it",
+    async (clip, outside) => {
+      document.body.innerHTML = `<section style="background: rgb(236, 234, 228)">
+        <main style="position: relative; z-index: 1; height: 900px">
+          <h2 data-expect="${outside}" style="margin: 0; padding-top: 200px; font: 500 40px/48px sans-serif; color: rgb(145, 145, 145)">a fully connected canvas</h2>
+        </main>
+        <footer style="clip-path: ${clip}; overflow: hidden; height: 700px; border: 4px solid rgb(236, 234, 228); padding: 12px; background: rgb(255, 255, 255)">
+          <p data-expect="contrast:review" style="margin: 0; font: 16px/24px sans-serif; color: rgb(160, 160, 160)">Inside the footer</p>
+          <div style="position: fixed; inset: 0; background: rgb(20, 20, 20)"></div>
+        </footer>
+      </section>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("a fixed label on a right-to-left page that scrolls sideways out from under page content is judged", async () => {
+    document.documentElement.dir = "rtl";
+
+    document.body.innerHTML = `<section>
+      <div style="position: fixed; left: 20px; top: 40px">
+        <p data-expect="contrast:certain" style="margin: 0; font: 14px/28px sans-serif; color: rgb(153, 153, 153)">Behind the page</p>
+      </div>
+      <main style="position: absolute; z-index: 1; left: 0; top: 0; width: 400vw; height: 120px; background: rgb(255, 255, 255)"></main>
+      <div style="width: 300vw; height: 10px"></div>
+    </section>`;
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      document.documentElement.removeAttribute("dir");
+    }
+  });
+
+  it("a fixed label under page content that covers it at every scroll offset stays hidden", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: fixed; left: 100px; top: 40px">
+        <p style="margin: 0; font: 14px/28px sans-serif; color: rgb(153, 153, 153)">Behind the page</p>
+      </div>
+      <main style="position: relative; z-index: 1; overflow: hidden; height: 2400px; background: rgb(255, 255, 255)"></main>
+    </section>`;
+
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
@@ -1559,7 +2307,7 @@ describe("contrast on more rows taken from real pages", () => {
       `boxed:review:${COVERED_REASON}`,
       ...(REPLAYS ? [] : [`quote:review:${MEDIA_REASON}`]),
       `role:review:${MEDIA_REASON}`,
-      `split:review:${COVERED_REASON}`,
+      REPLAYS ? "split:certain:" : `split:review:${COVERED_REASON}`,
     ]);
   });
 
@@ -1951,6 +2699,7 @@ describe("contrast on more rows taken from real pages", () => {
       ${barePill("", "screen", "rgb(160, 200, 255)")}
       ${barePill(`data-expect="contrast:certain"`, "lighten", "rgb(20, 60, 120)")}
       ${barePill(`data-expect="contrast:certain" data-expect-webkit="contrast:review"`, "difference", "rgb(20, 60, 120)")}
+      ${barePill(`data-expect="contrast:certain"`, "exclusion", "rgb(20, 60, 120)")}
       ${barePill(`data-expect="contrast:certain"`, "screen", "rgb(20, 60, 120)", "--fill: rgba(10, 40, 80, 0.6)")}
       <div style="display: inline-block; background: rgb(255, 255, 255)">
         ${barePill("", "screen", "rgb(20, 60, 120)")}
@@ -2296,5 +3045,49 @@ describe("contrast on more rows taken from real pages", () => {
         : ["near", "review", COVERED_REASON, "?"],
       ["far", "review", COVERED_REASON, "?"],
     ]);
+  });
+
+  it("paper.design text that fails over a shader canvas in a turned wrapper reports the colors the canvas showed", async () => {
+    document.body.innerHTML = `<section>${turnedShader("dim", ["rgb(40, 40, 60)", "rgb(50, 50, 70)"])}</section>`;
+
+    const loops = [...document.querySelectorAll("canvas")].map(shaderLoop);
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      const found = [...engine.issues.values()].find(
+        (issue) => issue.el?.id === "dim"
+      );
+
+      expect([found?.tier, found?.data?.bg, found?.data?.ratio]).toStrictEqual([
+        "certain",
+        "rgb(37 37 57)",
+        2,
+      ]);
+    } finally {
+      for (const loop of loops) {
+        window.clearInterval(loop);
+      }
+    }
+  });
+
+  it("paper.design text over a shader canvas in a turned wrapper is judged by every frame the canvas showed under it", async () => {
+    document.body.innerHTML = `<section>
+      ${shaderBand("dark", ["rgb(0, 0, 0)", "rgb(20, 20, 24)"], "")}
+      ${shaderBand("bright", ["rgb(230, 230, 230)", "rgb(250, 250, 250)"], FAILS)}
+      ${shaderBand("swing", ["rgb(0, 0, 0)", "rgb(250, 250, 250)"], 'data-expect="contrast:review"')}
+    </section>`;
+
+    const loops = [...document.querySelectorAll("canvas")].map(shaderLoop);
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      for (const loop of loops) {
+        window.clearInterval(loop);
+      }
+    }
   });
 });

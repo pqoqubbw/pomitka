@@ -87,6 +87,13 @@ const CASES: readonly Case[] = [
     title: "No accessible name",
   },
   {
+    html: '<span id="search-label">Search</span><site-search><template shadowrootmode="open"><button aria-labelledby="search-label"><svg width="16" height="16"></svg></button></template></site-search>',
+    line: "Its label is outside its shadow root",
+    rule: name,
+    sheet: ['+ aria-label="…"'],
+    title: "No accessible name",
+  },
+  {
     at: "button",
     html: "<button></button>",
     line: "Its name may come from shadow DOM",
@@ -195,7 +202,7 @@ describe("card copy for names", () => {
   });
 
   it.each(CASES)("$rule.meta.id: $title", async (item) => {
-    document.body.innerHTML = item.html;
+    document.body.setHTMLUnsafe(item.html);
 
     const issue = await issueOf(item);
 

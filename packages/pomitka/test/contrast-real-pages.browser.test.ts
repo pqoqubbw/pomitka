@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 import { withPrototype } from "./prototype";
 
 const ICON =
@@ -306,6 +306,18 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="position: fixed; top: 0; right: 0; left: -33554428px; width: 100vw; height: 100vh; z-index: 50; background: rgba(85, 77, 86, 0.5)"></div>
+      <div style="background: rgb(255, 255, 255); padding: 8px"><a data-expect="contrast:certain" style="display: inline-block; padding: 8px 16px; color: rgb(255, 255, 255); background: rgb(57, 137, 249); font: 500 18px/24px sans-serif">Get started</a></div>`,
+    name: "zeplin.io video modal parked far off the screen is not a dimmer over the page",
+  },
+  {
+    html: `
+      <div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: 50; background: rgba(85, 77, 86, 0.5)"></div>
+      <div style="background: rgb(255, 255, 255); padding: 8px"><a style="display: inline-block; padding: 8px 16px; color: rgb(255, 255, 255); background: rgb(57, 137, 249); font: 500 18px/24px sans-serif">Get started</a></div>`,
+    name: "the same modal open over the page leaves the button behind it alone",
+  },
+  {
+    html: `
       <style>
         .chevron::after { content: ""; display: block; width: 20px; height: 20px; margin-left: auto; background: ${ICON} center / 2rem 2rem no-repeat; transform: rotate(180deg); }
         .grow::after { content: ""; display: block; width: 100%; height: 2px; background: currentColor; transform: scaleX(0); }
@@ -490,12 +502,12 @@ const CASES: readonly { name: string; html: string }[] = [
         <div style="position: relative; overflow: hidden; height: 300px">
           <img alt="" src="${PHOTO}" style="position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover">
           <div style="position: relative; z-index: 2; padding: 40px">
-            <h3 data-expect="contrast:review" style="margin: 0; color: rgb(255, 255, 255); font: 28px sans-serif">Courses</h3>
+            <h3 data-expect-webkit="contrast:review" style="margin: 0; color: rgb(255, 255, 255); font: 28px sans-serif">Courses</h3>
           </div>
         </div>
         <p style="margin: 0; padding: 20px 40px; color: rgb(255, 255, 255); font: 16px sans-serif">Sell what you know</p>
       </div>`,
-    name: "kajabi.com slide title over a cover image placed above the section background",
+    name: "kajabi.com slide title over a half see-through cover image placed above the section background is judged with the image",
   },
   {
     html: `
@@ -595,12 +607,12 @@ const CASES: readonly { name: string; html: string }[] = [
         </div>
         <div style="position: absolute; inset: 0">
           <div style="position: absolute; right: 0; bottom: 0; left: 0; z-index: 99; text-align: right; font: 12px sans-serif">
-            <a href="#t" data-expect="contrast:review" style="color: rgb(255, 255, 255)">Terms of use</a>
-            <a href="#p" data-expect="contrast:review" style="color: rgb(255, 255, 255)">Privacy &amp; cookies</a>
+            <a href="#t" data-expect-webkit="contrast:review" style="color: rgb(255, 255, 255)">Terms of use</a>
+            <a href="#p" data-expect-webkit="contrast:review" style="color: rgb(255, 255, 255)">Privacy &amp; cookies</a>
           </div>
         </div>
       </div>`,
-    name: "imperial.ac.uk sign-in footer links over a fixed full-screen campus photo above the body",
+    name: "imperial.ac.uk sign-in footer links over a fixed full-screen campus photo under a dark tint pass on every pixel the photo can have",
   },
   {
     html: `
@@ -612,7 +624,7 @@ const CASES: readonly { name: string; html: string }[] = [
           </svg>
         </div>
         <div style="position: relative; z-index: 1; padding: 100px 0 0 30px">
-          <p data-expect="contrast:review" style="max-width: 520px; margin: 0; color: rgb(117, 117, 117); font: 22px/28px sans-serif">Mono helps businesses link their customers accounts for financial data, bank payments and identity verification across Africa.</p>
+          <p data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="max-width: 520px; margin: 0; color: rgb(117, 117, 117); font: 22px/28px sans-serif">Mono helps businesses link their customers accounts for financial data, bank payments and identity verification across Africa.</p>
         </div>
       </div>`,
     name: "mono.co hero paragraph over a blurred pastel svg that covers part of it",
@@ -737,9 +749,9 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <ul style="margin: 0; padding: 0; list-style: none; background: rgb(255, 255, 255); width: 660px">
         <li><a style="position: relative; display: block; padding: 9px 70px 6px 0; background: url('${ARROW}') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif"><span data-expect="contrast:review" style="color: rgb(120, 120, 113); font-size: 12px">01:11</span></a></li>
-        <li><a style="position: relative; display: block; padding: 9px 70px 6px 18px; background: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27%3E%3Crect width=%2710%27 height=%2710%27/%3E%3C/svg%3E') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif"><span data-expect="contrast:review" style="color: rgb(120, 120, 113); font-size: 12px">01:12</span></a></li>
+        <li><a style="position: relative; display: block; padding: 9px 70px 6px 18px; background: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27%3E%3Crect width=%2710%27 height=%2710%27/%3E%3C/svg%3E') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif"><span data-expect="contrast:certain" data-expect-webkit="contrast:review" data-expect-firefox="contrast:review" style="color: rgb(120, 120, 113); font-size: 12px">01:12</span></a></li>
       </ul>`,
-    name: "asahi.com/news time under the arrow tile, or beside an svg tile with no size of its own",
+    name: "asahi.com/news time under the arrow tile, or beside an svg tile with no size of its own that the replay draws",
   },
   {
     html: `
@@ -1100,11 +1112,11 @@ const CASES: readonly { name: string; html: string }[] = [
         <div style="position: relative; padding: 20px 0; background-image: radial-gradient(at 100% 50%, rgb(242, 242, 242), rgb(255, 255, 255) 80%)">
           <ul style="margin: 0; padding: 0 20px; list-style: none; text-shadow: rgb(255, 255, 255) 0 1px 0; font: 15px/33px sans-serif">
             <li><a href="#draggable" style="color: rgb(77, 77, 77)">Draggable</a></li>
-            <li><a href="#droppable" data-expect="contrast:review" style="color: rgb(153, 153, 153)">Droppable</a></li>
+            <li><a href="#droppable" data-expect="contrast:certain" style="color: rgb(153, 153, 153)">Droppable</a></li>
           </ul>
         </div>
       </div>`,
-    name: "jqueryui.com sidebar links with a white text shadow on a light radial gradient",
+    name: "jqueryui.com sidebar links with a white text shadow on a light radial gradient, where the light link fails over every tone even with the shadow at full strength",
   },
   {
     html: `
@@ -1411,9 +1423,9 @@ const CASES: readonly { name: string; html: string }[] = [
         .veil span { position: absolute; top: 12px; }
       </style>
       <div class="page"><span style="left: 240px">search samba.org</span><span class="light" style="left: 20px">think Samba</span></div>
-      <div class="page" style="background-size: 200px 60px"><span style="left: 120px; top: 70px">Releases</span><span style="left: 60px; top: 10px" data-expect="contrast:review">Where is Steve?</span></div>
-      <div class="page" style="background-repeat: repeat-x; background-size: 100px 120px; width: 400px"><span style="left: 256px">Go</span><span style="left: 256px; top: 80px" data-expect="contrast:review">get Samba</span></div>
-      <div class="page"><span style="left: 20px" data-expect="contrast:certain">On the dark half</span><span style="left: 160px" data-expect="contrast:review">Across both halves</span></div>
+      <div class="page" style="background-size: 200px 60px"><span style="left: 120px; top: 70px">Releases</span><span style="left: 60px; top: 10px" data-expect="contrast:${REPLAYS ? "certain" : "review"}">Where is Steve?</span></div>
+      <div class="page" style="background-repeat: repeat-x; background-size: 100px 120px; width: 400px"><span style="left: 256px">Go</span><span style="left: 256px; top: 80px" data-expect="contrast:${REPLAYS ? "certain" : "review"}">get Samba</span></div>
+      <div class="page"><span style="left: 20px" data-expect="contrast:certain">On the dark half</span><span style="left: 160px" data-expect="contrast:${REPLAYS ? "certain" : "review"}">Across both halves</span></div>
       <div class="page" style="background-position: 200px 0"><span style="left: 20px">Before the image</span><span style="left: 220px" data-expect="contrast:certain">Where it starts</span></div>
       <div class="page"><div class="veil"><span style="left: 240px">search samba.org:</span><span class="light" style="left: 20px">hack Samba</span></div></div>
       <div class="page"><div class="veil"><span style="left: 20px" data-expect="contrast:certain">contact Samba</span></div></div>`,
@@ -2021,7 +2033,7 @@ describe("contrast on rows taken from real pages", () => {
       <div style="position: relative; height: 3000px; background: rgb(255, 255, 255)">
         <p style="position: absolute; top: 2400px; left: 20px; margin: 0; color: rgb(118, 118, 118); font: 16px sans-serif">Wallets</p>
         <div style="position: absolute; top: 2595px; left: 0; width: 60px; height: 40px; background: rgb(20, 20, 20)"></div>
-        <p style="position: absolute; top: 2600px; left: 20px; margin: 0; color: rgb(118, 118, 118); font: 16px sans-serif" data-expect="contrast:review">Smart contracts</p>
+        <p style="position: absolute; top: 2600px; left: 20px; margin: 0; color: rgb(118, 118, 118); font: 16px sans-serif" data-expect="contrast:${REPLAYS ? "certain" : "review"}">Smart contracts</p>
       </div>
     </section>`;
 

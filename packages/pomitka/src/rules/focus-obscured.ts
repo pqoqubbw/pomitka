@@ -2,6 +2,7 @@ import { parseColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, firstOwnHit, STYLE_OPAQUE } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
+import { PINNED } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import { onKeyboardFocus, settle, wait } from "../live/keyboard";
 import type {
@@ -20,8 +21,6 @@ const RULE_ID = "focus-obscured";
 const GRID = 3;
 const INSET = 1;
 const RECHECK_MS = 300;
-
-const PINNED = new Set(["fixed", "sticky"]);
 
 const HEADER = 'header, [role="banner" i]';
 

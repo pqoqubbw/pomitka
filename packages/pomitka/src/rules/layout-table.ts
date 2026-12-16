@@ -1,11 +1,10 @@
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden } from "../core/dom";
+import { PRESENTATIONAL } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "layout-table";
-
-const PRESENTATIONAL = new Set(["none", "presentation"]);
 
 const TEXT = /\S/u;
 
