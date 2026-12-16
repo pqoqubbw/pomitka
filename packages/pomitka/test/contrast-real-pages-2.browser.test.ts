@@ -350,6 +350,26 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <style>
+        .mask { overflow: hidden; height: 22.7px; font: 17.6px/21.12px sans-serif }
+        .mask span { display: block; height: 22.7px }
+      </style>
+      <div style="padding: 12px; background: rgb(201, 182, 255)">
+        <div class="mask"><span style="color: rgb(49, 49, 49); text-shadow: rgb(49, 49, 49) 0 26.4px 0">SEE OPEN ROLES</span></div>
+      </div>
+      <div style="padding: 12px; background: rgb(51, 153, 255)">
+        <div class="mask"><span data-expect="contrast:certain" style="color: rgb(255, 255, 255); text-shadow: rgb(0, 0, 0) 0 26.4px 0">SEE OPEN ROLES</span></div>
+      </div>
+      <div style="padding: 12px; background: rgb(201, 182, 255)">
+        <div class="mask" style="overflow: visible"><span data-expect="contrast:review" style="color: rgb(49, 49, 49); text-shadow: rgb(49, 49, 49) 0 26.4px 0">SEE OPEN ROLES</span></div>
+      </div>
+      <div style="padding: 12px; background: rgb(201, 182, 255)">
+        <div class="mask"><span data-expect="contrast:review" style="color: rgb(49, 49, 49); text-shadow: rgb(49, 49, 49) 0 26.4px 0">SEE OPEN ROLES</span><span>ROLL</span></div>
+      </div>`,
+    name: "mdhub.ai rolling button label whose text shadow copy sits a line below inside a box that clips it, unlike a box that shows it or can scroll it into view",
+  },
+  {
+    html: `
       <div style="width: 300px; padding: 20px; background-image: linear-gradient(rgb(0, 0, 0), rgb(40, 40, 40))">
         <div style="opacity: 0.45"><p data-expect="contrast:review" style="margin: 0; color: rgb(255, 255, 255); font: 16px/24px sans-serif">Custom rules</p></div>
       </div>

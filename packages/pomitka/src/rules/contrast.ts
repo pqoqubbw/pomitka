@@ -33,6 +33,7 @@ import {
   steadyBox,
   sweepsClear,
   textCovered,
+  textRects,
   underOthers,
   upright,
   veiled,
@@ -1259,6 +1260,71 @@ const linePseudoColors = (el: Element, style: CSSStyleDeclaration): boolean => {
   );
 };
 
+const SHADOW_SPILL = 2;
+
+const UNTURNED = ["transform", "rotate", "scale"] as const;
+
+const shadowsClipped = (el: Element, style: CSSStyleDeclaration): boolean => {
+  const shadows = shadowsOf(style.textShadow);
+  const rects = textRects(el);
+
+  if (shadows === null || rects.length === 0) {
+    return false;
+  }
+
+  const spread = (shadow: Shadow) =>
+    rects.map(
+      (rect) =>
+        new DOMRect(
+          rect.left + shadow.x - shadow.blur * SHADOW_SPILL,
+          rect.top + shadow.y - shadow.blur * SHADOW_SPILL,
+          rect.width + shadow.blur * SHADOW_SPILL * 2,
+          rect.height + shadow.blur * SHADOW_SPILL * 2
+        )
+    );
+  const casts = shadows.flatMap(spread);
+
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    const own = at === el ? style : getComputedStyle(at);
+
+    if (UNTURNED.some((name) => !["", "none"].includes(own[name]))) {
+      return false;
+    }
+
+    const clipX = own.overflowX !== "visible";
+    const clipY = own.overflowY !== "visible";
+
+    if (
+      (clipX || clipY) &&
+      ["", "0px"].includes(own.overflowClipMargin) &&
+      at instanceof HTMLElement &&
+      at.scrollWidth <= at.clientWidth &&
+      at.scrollHeight <= at.clientHeight
+    ) {
+      const box = at.getBoundingClientRect();
+      const left = box.left + at.clientLeft;
+      const top = box.top + at.clientTop;
+
+      if (
+        casts.every(
+          (cast) =>
+            (clipX &&
+              (cast.right <= left || cast.left >= left + at.clientWidth)) ||
+            (clipY && (cast.bottom <= top || cast.top >= top + at.clientHeight))
+        )
+      ) {
+        return true;
+      }
+    }
+
+    if (own.position === "absolute" || own.position === "fixed") {
+      return false;
+    }
+  }
+
+  return false;
+};
+
 const textReason = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -1271,7 +1337,9 @@ const textReason = (
 
   if (
     style.textShadow !== "none" &&
-    (shadowsOf(style.textShadow)?.some((shadow) => shadow.color.a > 0) ?? true)
+    (shadowsOf(style.textShadow)?.some((shadow) => shadow.color.a > 0) ??
+      true) &&
+    !shadowsClipped(el, style)
   ) {
     return SHADOW_REASON;
   }
