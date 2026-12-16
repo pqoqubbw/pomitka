@@ -553,6 +553,21 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <section style="padding: 12px; background: rgb(16, 16, 16); font: 18px/25px sans-serif">
+        <div style="position: relative; z-index: 50">
+          <p style="margin: 0; width: fit-content; color: rgb(181, 189, 201); mix-blend-mode: screen; -webkit-text-stroke: 1.8px rgb(0, 0, 0); paint-order: stroke">Agents + automations</p>
+        </div>
+      </section>
+      <section style="padding: 12px; background: rgb(255, 255, 255); font: 18px/25px sans-serif">
+        <p data-expect="contrast:certain" style="margin: 0; color: rgb(200, 200, 200); mix-blend-mode: screen">Agents + automations</p>
+      </section>
+      <section style="padding: 12px; background: rgb(40, 40, 40); font: 18px/25px sans-serif">
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(255, 255, 255); mix-blend-mode: multiply">Agents + automations</p>
+      </section>`,
+    name: "attio.com links blended with screen over a flat dark section, judged both blended and isolated, so only a verdict both agree on stands",
+  },
+  {
+    html: `
       <div style="width: 300px; padding: 20px; background-image: linear-gradient(rgb(0, 0, 0), rgb(40, 40, 40))">
         <div style="opacity: 0.45"><p data-expect="contrast:review" style="margin: 0; color: rgb(255, 255, 255); font: 16px/24px sans-serif">Custom rules</p></div>
       </div>

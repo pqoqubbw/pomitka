@@ -5451,6 +5451,12 @@ const earlyWith = (
   text: TextBox,
   judged: Judged
 ): { early: Finding | null | undefined; shade: number | null } => {
+  const blended = blendedOutcome(el, CHAIN, judged);
+
+  if (blended !== undefined) {
+    return { early: blended, shade: null };
+  }
+
   const shade =
     reason === SHADOW_REASON
       ? shadowFails(judged, bound === "passes" ? null : bound)
@@ -7800,6 +7806,130 @@ const unveiled = (el: Element, ctx: RuleContext): Sample | null => {
   return sample === null || veiled(el, ctx) ? null : sample;
 };
 
+const blendTone = (mode: Blend, back: Rgba, top: Rgba): Rgba => ({
+  a: 1,
+  b: mode(back.b, top.b),
+  g: mode(back.g, top.g),
+  r: mode(back.r, top.r),
+});
+
+const blendsOnItsOwn = (
+  chain: readonly Element[],
+  { sample, walked }: Judged,
+  ctx: RuleContext
+): boolean => {
+  const own = readLayer(sample.from, ctx);
+
+  return (
+    own.group === BLEND_REASON &&
+    own.opacity === 1 &&
+    own.bg.a === 0 &&
+    own.blur === 0 &&
+    own.insets.length === 0 &&
+    !own.wide &&
+    (own.look === null || own.look.fills?.length === 0) &&
+    chain.every(
+      (node) => node === sample.from || plainLayer(readLayer(node, ctx))
+    ) &&
+    walked.reasons.every((item) => item === BLEND_REASON) &&
+    walked.maybe.length === 0 &&
+    walked.over.length === 0 &&
+    walked.tints.length === 0 &&
+    walked.fills.every((list) => list.length === 0)
+  );
+};
+
+const ownBlend = (chain: readonly Element[], judged: Judged): Blend | null => {
+  const { canvas, ctx, sample, walked } = judged;
+  const mode = SEPARABLE[sample.style.mixBlendMode];
+
+  return mode === undefined ||
+    mode === NORMAL ||
+    sample.unread ||
+    sample.fg.rgba.a < 1 ||
+    sample.fg.outOfGamut ||
+    textClipped(sample.style) ||
+    (usesLinePseudos(ctx) && linePseudoColors(sample.from, sample.style)) ||
+    (!walked.opaque && (canvas.unknown || canvas.sheer)) ||
+    !blendsOnItsOwn(chain, judged, ctx)
+    ? null
+    : mode;
+};
+
+const blendedOutcome = (
+  el: Element,
+  chain: Element[],
+  judged: Judged
+): Finding | null | undefined => {
+  const { canvas, ctx, need, sample, walked } = judged;
+  const mode = ownBlend(chain, judged);
+  const fg = sample.fg.rgba;
+
+  if (mode === null) {
+    return undefined;
+  }
+
+  const plain =
+    sample.style.textShadow === "none" && !stroked(sample.style)
+      ? { coats: [], thin: false }
+      : (oneShadow(sample, ctx)?.shade ?? null);
+
+  if (plain === null) {
+    return undefined;
+  }
+
+  composeMixes(chain, fg, canvas, ctx, walked);
+
+  const back = { ...BACK_MIX };
+
+  if (back.a < 1) {
+    return undefined;
+  }
+
+  const looks = [
+    { ink: fg, shade: plain },
+    {
+      ink: blendTone(mode, back, fg),
+      shade: {
+        ...plain,
+        coats: plain.coats.map((coat) => ({
+          ...coat,
+          color: blendTone(mode, back, coat.color),
+        })),
+      },
+    },
+  ];
+
+  if (
+    looks.every(
+      ({ ink, shade }) => shadedWorst(ink, back, shade) >= need + MARGIN
+    )
+  ) {
+    return passUnder(el, sample, chain, need, ctx, () => back);
+  }
+
+  const bests = looks.map(({ ink, shade }) => shadedBest(ink, back, shade));
+
+  if (
+    bests.some((best) => best >= need) ||
+    looks.some(({ shade }) => rimsGlyphs(back, shade, need))
+  ) {
+    return undefined;
+  }
+
+  const ratio = Math.max(...bests);
+  const top = looks[bests.indexOf(ratio)]?.ink ?? fg;
+
+  Object.assign(TEXT_MIX, top);
+
+  return failed(
+    el,
+    sample,
+    { back, exact: false, mapped: undefined, need, ratio, walked },
+    ctx
+  );
+};
+
 const hulled = (reason: string | null, walked: Walked): boolean =>
   reason === IMAGE_REASON ||
   (reason === SHADOW_REASON && walked.reasons[0] === IMAGE_REASON);
@@ -8349,7 +8479,6 @@ const checkSample = (
       ? faded
       : { ...faded, reasons: [MASK_REASON, ...faded.reasons] };
   const reason = reasonOf(sample, walked, canvas, ctx, sealed);
-
   const bound = hulled(reason, walked)
     ? hullBound(el, chain, sample, walked, canvas, need, ctx)
     : null;
