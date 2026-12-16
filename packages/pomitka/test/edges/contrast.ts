@@ -28,6 +28,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "4.69:1 passes even the normal-text 4.5:1",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div style="background:#fff;width:420px;height:120px"><div style="width:200px;overflow:hidden;transform:scale(2);transform-origin:0 0"><p style="margin:0;padding-left:120px;font:16px/20px sans-serif"><span id="t" style="color:#fff;text-shadow:0 0 2px #000,0 0 2px #000">Zoom</span></p></div></div>`,
+    name: "white label with a dark halo on a card zoomed 2x that clips its content",
+    why: "the card scales by 2, so its untransformed client box ends at 200px while the label sits near 240px inside the visible card; the halo is on screen and the text needs review, never a verdict that drops the shadow",
+  },
+  {
     expect: { "#t": "certain" },
     html: p("color:#999;background:#fff"),
     name: "faint grey on white",
