@@ -2,7 +2,7 @@ import { clipRects } from "./clip";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
-import { gradientHull } from "./hull";
+import { gradientSamples } from "./hull";
 import {
   argsOfList,
   boxIn,
@@ -1977,7 +1977,7 @@ const hullPlaced = (
     fill.mode === "normal" &&
     fill.style !== null &&
     fill.style.backgroundImage !== "none"
-      ? gradientHull(fill.style, fill.rect, text)
+      ? gradientSamples(fill.style, fill.rect, text)
       : null;
 
   if (hull === null) {

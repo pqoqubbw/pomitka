@@ -763,6 +763,36 @@ const GRADIENTS: readonly EdgeCase[] = [
     why: "passes on the left, fails on the right",
   },
   {
+    expect: { "#t": "review" },
+    html: p(
+      "display:inline-block;color:rgb(34,34,34);background:linear-gradient(to right,rgb(249,62,185),rgb(9,251,136)) 0 0/100% 100%"
+    ),
+    name: "dark text on a pink to green gradient that dips between its samples",
+    why: "each of nine evenly spaced colors is above 4.51:1, but the luminance of the blend sinks to 4.48:1 between two of them",
+  },
+  {
+    expect: { "#t": "review" },
+    html: p(
+      "display:inline-block;color:#000;background:linear-gradient(to right in oklab,rgb(161,22,218),rgb(45,221,0))"
+    ),
+    name: "black text on a purple to green oklab gradient",
+    why: "3.6:1 on the purple end, above 10:1 on the green end",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p(
+      "display:inline-block;color:#000;background:linear-gradient(to right in oklab,rgb(18,192,135),rgb(176,97,78))"
+    ),
+    name: "black text on a teal to brown oklab gradient just above the threshold",
+    why: "the darkest color of the blend is 4.67:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#222;background:linear-gradient(90deg,#fff,#f2f2f2)"),
+    name: "dark text on a near white gradient",
+    why: "above 14:1 everywhere",
+  },
+  {
     expect: { "#t": "none" },
     html: `<div style="padding:8px;background:oklch(0.18 0 0)"><span style="display:inline-flex;padding:0 7px;border:1px solid transparent;border-radius:999px;font:500 11px/16px sans-serif;background:linear-gradient(135deg,oklch(0.235 0.016 300),oklch(0.24 0.014 65)) padding-box,linear-gradient(100deg,oklch(0.48 0.06 300),oklch(0.52 0.055 65)) border-box"><span id="t" style="background-image:linear-gradient(100deg,oklch(0.82 0.07 300),oklch(0.86 0.065 70));background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent">Pro</span></span></div>`,
     name: "uiarc.dev gradient Pro label on a gradient-bordered badge",
