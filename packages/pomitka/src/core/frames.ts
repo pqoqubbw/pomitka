@@ -6,6 +6,7 @@ import {
   framed,
   grown,
   objectOf,
+  reachOf,
   regionOf,
   sampled,
   scratch,
@@ -138,16 +139,23 @@ const within = (value: number, most: number): number =>
 const spanOf = (canvas: HTMLCanvasElement, object: Box, region: Box): Span => {
   const sx = canvas.width / object.width;
   const sy = canvas.height / object.height;
+  const reach = reachOf(sx, sy) + 1;
 
   return {
-    x0: within(Math.floor((region.left - 1 - object.left) * sx), canvas.width),
-    x1: within(
-      Math.ceil((region.left + region.width + 1 - object.left) * sx),
+    x0: within(
+      Math.floor((region.left - 1 - object.left) * sx) - reach,
       canvas.width
     ),
-    y0: within(Math.floor((region.top - 1 - object.top) * sy), canvas.height),
+    x1: within(
+      Math.ceil((region.left + region.width + 1 - object.left) * sx) + reach,
+      canvas.width
+    ),
+    y0: within(
+      Math.floor((region.top - 1 - object.top) * sy) - reach,
+      canvas.height
+    ),
     y1: within(
-      Math.ceil((region.top + region.height + 1 - object.top) * sy),
+      Math.ceil((region.top + region.height + 1 - object.top) * sy) + reach,
       canvas.height
     ),
   };
@@ -601,7 +609,17 @@ const boundsIn = (
   sheet.getContext("2d")?.putImageData(new ImageData(data, wide, tall), 0, 0);
 
   const bounds = sampled(
-    { image: sheet, tall, wide },
+    {
+      cut: {
+        bottom: span.y1 < canvas.height,
+        left: span.x0 > 0,
+        right: span.x1 < canvas.width,
+        top: span.y0 > 0,
+      },
+      image: sheet,
+      tall,
+      wide,
+    },
     {
       height: tall / sy,
       left: object.left + span.x0 / sx,

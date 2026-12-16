@@ -23,33 +23,28 @@ type Picture = Box & {
   bounds: Bounds | null;
 };
 
+type Cut = { left: boolean; top: boolean; right: boolean; bottom: boolean };
+
 type Source = {
   image: CanvasImageSource;
   wide: number;
   tall: number;
-};
-
-type Grid = {
-  data: Uint8ClampedArray;
-  cols: number;
-  rows: number;
-  xs: Uint8Array;
-  ys: Uint8Array;
+  cut?: Cut;
 };
 
 const MAX_SCRATCH = 1_048_576;
 
-const MAX_FINE = 4;
+const KERNEL = 2;
+
+const HALF = 0.5;
+
+const OVERSHOOT = 0.29;
 
 const MAX_KEPT = 8;
 
 const BYTE = 255;
 
 const SLIP = 0.01;
-
-const WITHIN = 2;
-
-const ACROSS = 1;
 
 const PNG = "data:image/png;base64,";
 
@@ -177,83 +172,165 @@ const regionOf = (box: Box, reach: Box): Box | null => {
     : null;
 };
 
-const placed = (
+const spanOf = (
+  at: number,
+  offset: number,
+  scale: number,
+  reach: number
+): [number, number] => [
+  Math.floor((at - 1 - offset) * scale - HALF) - reach + 1,
+  Math.floor((at + 2 - offset) * scale - HALF) + reach,
+];
+
+const spansOf = (
   count: number,
-  fine: number,
   from: number,
-  to: number
-): Uint8Array => {
-  const kinds = new Uint8Array(count);
+  offset: number,
+  scale: number,
+  { reach, size }: { reach: number; size: number }
+): { low: Int32Array; high: Int32Array; reached: boolean[] } | null => {
+  const low = new Int32Array(count);
+  const high = new Int32Array(count);
+  const reached = [false, false];
 
   for (let at = 0; at < count; at += 1) {
-    const start = at / fine;
-    const end = (at + 1) / fine;
+    const [start, end] = spanOf(from + at, offset, scale, reach);
 
-    if (start >= from - SLIP && end <= to + SLIP) {
-      kinds[at] = WITHIN;
-    } else if (end > from + SLIP && start < to - SLIP) {
-      kinds[at] = ACROSS;
-    }
+    reached[0] = reached[0] === true || start < 0;
+    reached[1] = reached[1] === true || end > size - 1;
+    low[at] = Math.max(0, Math.min(size - 1, start));
+    high[at] = Math.max(0, Math.min(size - 1, end));
   }
 
-  return kinds;
+  return count > 0 ? { high, low, reached } : null;
+};
+
+const reachOf = (sx: number, sy: number): number => {
+  const most = Math.max(sx, sy);
+
+  return KERNEL + (most > 1 ? KERNEL * Math.ceil(most) : 0);
+};
+
+const opened = (cut: Cut | undefined, xs: boolean[], ys: boolean[]): boolean =>
+  cut !== undefined &&
+  ((cut.left && xs[0] === true) ||
+    (cut.right && xs[1] === true) ||
+    (cut.top && ys[0] === true) ||
+    (cut.bottom && ys[1] === true));
+
+const rowsIn = (
+  { image }: Source,
+  cols: { from: number; count: number },
+  rows: { from: number; count: number }
+): Uint8ClampedArray | "tainted" | null => {
+  const paint = scratch(cols.count, rows.count);
+
+  if (paint === null) {
+    return null;
+  }
+
+  paint.imageSmoothingEnabled = false;
+
+  try {
+    paint.drawImage(
+      image,
+      cols.from,
+      rows.from,
+      cols.count,
+      rows.count,
+      0,
+      0,
+      cols.count,
+      rows.count
+    );
+
+    return paint.getImageData(0, 0, cols.count, rows.count).data;
+  } catch (error) {
+    SCRATCH.paint = null;
+
+    return error instanceof DOMException && error.name === "SecurityError"
+      ? "tainted"
+      : null;
+  }
 };
 
 const across = (
-  { cols, data, rows, xs, ys }: Grid,
-  width: number,
-  fine: number
-): Bounds & { solid: Uint8Array } => {
-  const low = new Uint8ClampedArray(rows * width * 3).fill(BYTE);
-  const high = new Uint8ClampedArray(rows * width * 3);
-  const solid = new Uint8Array(rows * width).fill(1);
+  source: Source,
+  xs: { low: Int32Array; high: Int32Array },
+  rows: { from: number; count: number }
+): Bounds | "tainted" | null => {
+  const width = xs.low.length;
+  const first = xs.low[0] ?? 0;
+  const cols = { count: (xs.high[width - 1] ?? 0) - first + 1, from: first };
+  const low = new Uint8ClampedArray(rows.count * width * 3).fill(BYTE);
+  const high = new Uint8ClampedArray(rows.count * width * 3);
 
-  for (let row = 0; row < rows; row += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const to = (row * width + x) * 3;
+  if (cols.count > MAX_SCRATCH) {
+    return null;
+  }
 
-      for (let col = x * fine; col < (x + 3) * fine; col += 1) {
-        const from = (row * cols + col) * 4;
-        const kind = Math.min(xs[col] ?? 0, ys[row] ?? 0);
+  const band = Math.max(1, Math.floor(MAX_SCRATCH / cols.count));
 
-        if (kind > 0 && data[from + 3] === BYTE) {
+  for (let start = 0; start < rows.count; start += band) {
+    const count = Math.min(band, rows.count - start);
+    const data = rowsIn(source, cols, { count, from: rows.from + start });
+
+    if (data === null || data === "tainted") {
+      return data;
+    }
+
+    for (let row = 0; row < count; row += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const to = ((start + row) * width + x) * 3;
+        const last = (xs.high[x] ?? 0) - first;
+
+        for (let col = (xs.low[x] ?? 0) - first; col <= last; col += 1) {
+          const from = (row * cols.count + col) * 4;
+
+          if (data[from + 3] !== BYTE) {
+            return null;
+          }
+
           for (let channel = 0; channel < 3; channel += 1) {
             const value = data[from + channel] ?? 0;
 
             low[to + channel] = Math.min(low[to + channel] ?? 0, value);
             high[to + channel] = Math.max(high[to + channel] ?? 0, value);
           }
-        } else if (
-          kind === WITHIN &&
-          col >= (x + 1) * fine &&
-          col < (x + 2) * fine
-        ) {
-          solid[row * width + x] = 0;
         }
       }
     }
   }
 
-  return { high, low, solid };
+  return { high, low };
 };
 
-const boundsOf = (grid: Grid, region: Box, fine: number): Bounds | null => {
-  const { height, width } = region;
-  const lines = across(grid, width, fine);
+const widened = (low: number, high: number): [number, number] => {
+  const spread = (high - low) * OVERSHOOT;
+
+  return [
+    Math.max(0, Math.floor(low - spread)),
+    Math.min(BYTE, Math.ceil(high + spread)),
+  ];
+};
+
+const downward = (
+  lines: Bounds,
+  ys: { low: Int32Array; high: Int32Array },
+  { height, width }: Box
+): Bounds => {
+  const top = ys.low[0] ?? 0;
   const low = new Uint8ClampedArray(width * height * 4).fill(BYTE);
   const high = new Uint8ClampedArray(width * height * 4);
 
   for (let y = 0; y < height; y += 1) {
+    const last = (ys.high[y] ?? 0) - top;
+
     for (let x = 0; x < width; x += 1) {
       const to = (y * width + x) * 4;
 
-      for (let row = y * fine; row < (y + 3) * fine; row += 1) {
+      for (let row = (ys.low[y] ?? 0) - top; row <= last; row += 1) {
         const from = (row * width + x) * 3;
-        const own = row >= (y + 1) * fine && row < (y + 2) * fine;
-
-        if (own && lines.solid[row * width + x] === 0) {
-          return null;
-        }
 
         for (let channel = 0; channel < 3; channel += 1) {
           low[to + channel] = Math.min(
@@ -268,8 +345,14 @@ const boundsOf = (grid: Grid, region: Box, fine: number): Bounds | null => {
         }
       }
 
-      if ((low[to] ?? 0) > (high[to] ?? 0)) {
-        return null;
+      for (let channel = 0; channel < 3; channel += 1) {
+        const [down, up] = widened(
+          low[to + channel] ?? 0,
+          high[to + channel] ?? 0
+        );
+
+        low[to + channel] = down;
+        high[to + channel] = up;
       }
 
       high[to + 3] = BYTE;
@@ -279,75 +362,42 @@ const boundsOf = (grid: Grid, region: Box, fine: number): Bounds | null => {
   return { high, low };
 };
 
-const gridOf = (
-  { image, tall, wide }: Source,
-  object: Box,
-  region: Box
-): (Grid & { fine: number }) | "tainted" | null => {
-  const sx = wide / object.width;
-  const sy = tall / object.height;
-  const area = (region.width + 2) * (region.height + 2);
-  const fine = Math.max(
-    1,
-    Math.min(
-      MAX_FINE,
-      Math.ceil(Math.max(sx, sy)),
-      Math.floor(Math.sqrt(MAX_SCRATCH / area))
-    )
-  );
-  const cols = (region.width + 2) * fine;
-  const rows = (region.height + 2) * fine;
-  const paint = cols * rows > MAX_SCRATCH ? null : scratch(cols, rows);
-
-  if (paint === null) {
-    return null;
-  }
-
-  paint.imageSmoothingEnabled = Math.max(sx, sy) > fine;
-
-  try {
-    paint.drawImage(
-      image,
-      (region.left - 1 - object.left) * sx,
-      (region.top - 1 - object.top) * sy,
-      (region.width + 2) * sx,
-      (region.height + 2) * sy,
-      0,
-      0,
-      cols,
-      rows
-    );
-
-    const left = object.left - region.left + 1;
-    const top = object.top - region.top + 1;
-
-    return {
-      cols,
-      data: paint.getImageData(0, 0, cols, rows).data,
-      fine,
-      rows,
-      xs: placed(cols, fine, left, left + object.width),
-      ys: placed(rows, fine, top, top + object.height),
-    };
-  } catch (error) {
-    SCRATCH.paint = null;
-
-    return error instanceof DOMException && error.name === "SecurityError"
-      ? "tainted"
-      : null;
-  }
-};
-
 const sampled = (
   source: Source,
   object: Box,
   region: Box
 ): Bounds | "tainted" | null => {
-  const grid = gridOf(source, object, region);
+  const sx = source.wide / object.width;
+  const sy = source.tall / object.height;
+  const reach = reachOf(sx, sy);
+  const xs = spansOf(region.width, region.left, object.left, sx, {
+    reach,
+    size: source.wide,
+  });
+  const ys = spansOf(region.height, region.top, object.top, sy, {
+    reach,
+    size: source.tall,
+  });
 
-  return grid === null || grid === "tainted"
-    ? grid
-    : boundsOf(grid, region, grid.fine);
+  if (
+    xs === null ||
+    ys === null ||
+    opened(source.cut, xs.reached, ys.reached)
+  ) {
+    return null;
+  }
+
+  const top = ys.low[0] ?? 0;
+  const lines = across(source, xs, {
+    count: (ys.high[region.height - 1] ?? 0) - top + 1,
+    from: top,
+  });
+
+  if (lines === null || lines === "tainted") {
+    return lines;
+  }
+
+  return downward(lines, ys, region);
 };
 
 const drawn = (
@@ -496,7 +546,7 @@ const pictureIn = (
   return picture === "tainted" ? null : picture;
 };
 
-export type { Bounds, Box, Picture, Source };
+export type { Bounds, Box, Cut, Picture, Source };
 export {
   encoded,
   frameIn,
@@ -506,6 +556,7 @@ export {
   objectOf,
   pictureIn,
   pictureMark,
+  reachOf,
   regionOf,
   sampled,
   scratch,
