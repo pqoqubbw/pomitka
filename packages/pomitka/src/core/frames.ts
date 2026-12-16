@@ -562,11 +562,11 @@ const CLEAR: Tones = {
 };
 
 const flat = (watch: Watch, seen: Tones): Picture | null => {
-  const [low, high] = shadesOf(
-    watch.open ? merged(roomy(seen), CLEAR) : roomy(seen)
-  );
+  const levels = watch.open ? merged(roomy(seen), CLEAR) : roomy(seen);
+  const [low, high] = shadesOf(levels);
+  const picture = pictured(watch, low, high);
 
-  return pictured(watch, low, high);
+  return picture === null ? null : { ...picture, levels };
 };
 
 const triple = (data: Uint8ClampedArray, at: number): number[] => [
@@ -959,11 +959,13 @@ type Shown = {
   reach: Box;
   style: CSSStyleDeclaration;
   swept?: boolean;
+  even?: boolean;
+  kept?: boolean;
 };
 
 const framesIn = (
   canvas: HTMLCanvasElement,
-  { box, reach, style, swept = false }: Shown,
+  { box, even = false, kept = false, reach, style, swept = false }: Shown,
   text: Element,
   wake: () => void
 ): Picture | "sampling" | null => {
@@ -993,13 +995,14 @@ const framesIn = (
     frame.width,
     frame.height,
     swept,
+    even,
   ].join("|");
   const watch = watchOf(held, token, () => ({
     born: 0,
     box: inner,
     canvas,
     checked: 0,
-    flat: swept,
+    flat: swept || even,
     grew: 0,
     moving: false,
     object,
@@ -1032,7 +1035,11 @@ const framesIn = (
 
   watch.wakes.set(text, wake);
 
-  return watch.state === "sampling" ? "sampling" : watch.picture;
+  if (watch.state === "sampling") {
+    return kept && watch.picture !== null ? watch.picture : "sampling";
+  }
+
+  return watch.picture;
 };
 
 const framesBusy = (): boolean => ACTIVE.size > 0;

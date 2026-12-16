@@ -23,6 +23,14 @@ type Picture = Box & {
   sheer: boolean;
   bounds: Bounds | null;
   open?: boolean;
+  levels?: Levels;
+};
+
+type Levels = {
+  low: number[];
+  high: number[];
+  under: number[];
+  over: number[];
 };
 
 type Drawn = {
@@ -884,7 +892,7 @@ const pictureIn = (
   return picture === "tainted" ? twinIn(el, place, wake) : picture;
 };
 
-export type { Bounds, Box, Cut, Drawn, Picture, Source };
+export type { Bounds, Box, Cut, Drawn, Levels, Picture, Source };
 export {
   encoded,
   frameIn,
