@@ -6619,7 +6619,7 @@ const drafted = (
     blank,
     ink,
     key: hashOf(
-      `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${[
+      `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${JSON.stringify(below?.facts.ground ?? null)}|${JSON.stringify(top.facts.ground)}|${[
         ...(below?.facts.pictures ?? []),
         ...top.facts.pictures,
       ]

@@ -990,6 +990,36 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect([short, tiers(engine)]).toStrictEqual([[], ["grown:review"]]);
   });
 
+  it("judges text in a scroller again when a box under the scroller changes its fill", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: relative; padding: 20px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="tile" style="position: absolute; left: 0; top: 0; width: 400px; height: 200px; background: rgb(238, 238, 238)"></div>
+        <div style="position: relative; overflow: auto; width: 300px; height: 150px; padding: 10px">
+          <div style="position: absolute; left: -80px; top: -80px; width: 100px; height: 100px; border-radius: 50%; background: rgb(0, 0, 0)"></div>
+          <p id="grounded" style="position: relative; margin: 0; color: rgb(85, 85, 85)">Hello there words</p>
+          <div style="height: 600px"></div>
+        </div>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const light = tiers(engine);
+
+    document
+      .querySelector("#tile")
+      ?.setAttribute(
+        "style",
+        "position: absolute; left: 0; top: 0; width: 400px; height: 200px; background: rgb(51, 51, 51)"
+      );
+
+    engine.rescan();
+    await engine.flushNow();
+    await replayed(engine);
+
+    expect([light, tiers(engine)]).toStrictEqual([[], ["grounded:review"]]);
+  });
+
   it("keeps the verdict of a sticky glass header from where it rests while the page is scrolled", async () => {
     document.body.innerHTML = `<section>
       <div style="height: 100px; background: rgb(255, 255, 255)"></div>
