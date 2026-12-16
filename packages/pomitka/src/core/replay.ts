@@ -33,7 +33,7 @@ import type { Snap, Tiles } from "./frames";
 import { inkRects, inksMeet } from "./ink";
 import { holdRechecks } from "./later";
 import { lazy as once } from "./lazy";
-import { maskClears } from "./mask";
+import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams } from "./motion";
 import { NATIVE_PROMISE } from "./native";
 import { leadingNumber } from "./number";
@@ -3872,6 +3872,81 @@ const floorOf = (scope: Element): string | null => {
     : null;
 };
 
+type Travel = { ahead: number; behind: number };
+
+const travelOf = (
+  chain: readonly Element[],
+  from: number
+): { x: Travel; y: Travel } => {
+  const x = { ahead: 0, behind: 0 };
+  const y = { ahead: 0, behind: 0 };
+
+  for (const el of chain.slice(from + 1)) {
+    const style = getComputedStyle(el);
+
+    if (portal(el)) {
+      continue;
+    }
+
+    if (SCROLLING.has(style.overflowX)) {
+      x.ahead += Math.max(0, el.scrollWidth - el.clientWidth - el.scrollLeft);
+      x.behind += el.scrollLeft;
+    }
+
+    if (SCROLLING.has(style.overflowY)) {
+      y.ahead += Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);
+      y.behind += el.scrollTop;
+    }
+  }
+
+  return { x, y };
+};
+
+const spanOn = (
+  start: number,
+  size: number,
+  { ahead, behind }: Travel
+): [number, number] | null =>
+  ahead === 0 && behind === 0 ? null : [start - ahead, start + size + behind];
+
+const inertFade = (
+  chain: readonly Element[],
+  from: number,
+  lines: readonly DOMRect[]
+): boolean => {
+  const el = chain[from];
+
+  if (el === undefined) {
+    return false;
+  }
+
+  const style = getComputedStyle(el);
+
+  if (
+    !masked(style) ||
+    style.opacity !== "1" ||
+    !inertFilter(style.filter) ||
+    style.mixBlendMode !== "normal" ||
+    style.clipPath !== "none" ||
+    backdropOf(style) !== "none"
+  ) {
+    return false;
+  }
+
+  const box = el.getBoundingClientRect();
+  const { x, y } = travelOf(chain, from);
+
+  return (
+    lines.length > 0 &&
+    lines.every((line) =>
+      maskIsInert(style, box, line, {
+        x: spanOn(line.left - box.left, line.width, x),
+        y: spanOn(line.top - box.top, line.height, y),
+      })
+    )
+  );
+};
+
 const paddingOf = (el: Element, style: CSSStyleDeclaration): Box => {
   const box = el.getBoundingClientRect();
   const left = widthOf(style, "left");
@@ -3885,9 +3960,11 @@ const paddingOf = (el: Element, style: CSSStyleDeclaration): Box => {
   };
 };
 
-const rounded = (style: CSSStyleDeclaration, free: boolean): boolean =>
-  radiiOf(style).length > 0 &&
-  (free || style.overflowX === "visible" || style.overflowY === "visible");
+const holdsAll = (style: CSSStyleDeclaration, free: boolean): boolean =>
+  !free &&
+  style.overflowX !== "visible" &&
+  style.overflowY !== "visible" &&
+  ["", "0px"].includes(style.getPropertyValue("overflow-clip-margin"));
 
 const groundOf = (scene: Scene): string | null => {
   const { ctx, scope } = scene;
@@ -3903,15 +3980,18 @@ const groundOf = (scene: Scene): string | null => {
 
     const style = getComputedStyle(el);
 
-    if (grouped(style) || boxedPseudo(el, ctx, true)) {
+    if (
+      (grouped(style) && !inertFade(scene.chain, at, linesOf(scene.el))) ||
+      boxedPseudo(el, ctx, true)
+    ) {
       return null;
     }
 
     const floor = floorOf(el);
 
     if (floor !== null) {
-      return within(box, paddingOf(el, style)) &&
-        !rounded(style, free) &&
+      return (holdsAll(style, free) ||
+        (within(box, paddingOf(el, style)) && radiiOf(style).length === 0)) &&
         !underOthers(
           scope,
           box,
@@ -4797,7 +4877,12 @@ const lostAbove = (
   start: number,
   ctx: RuleContext
 ): boolean =>
-  chain.slice(0, from).some((at) => shaped(getComputedStyle(at))) ||
+  chain
+    .slice(0, from)
+    .some(
+      (at, index) =>
+        shaped(getComputedStyle(at)) && !inertFade(chain, index, linesOf(el))
+    ) ||
   slidUnderMask(chain, ctx) ||
   sunkBelow(
     el,

@@ -247,6 +247,42 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .pb-desk { position: relative; height: 400px; font: 15px/20px sans-serif; }
+        .pb-paper { position: absolute; inset: 0; background: linear-gradient(rgb(253, 238, 205), rgb(255, 254, 244)); }
+        .pb-window { position: relative; height: 380px; overflow: hidden; border-radius: 8px; background: rgb(211, 218, 198); }
+        .pb-fade { position: relative; height: 100%; overflow: hidden; mask-image: linear-gradient(to bottom, transparent 0, #000 32px, #000 calc(100% - 32px), transparent); }
+        .pb-view { height: 100%; overflow: scroll; }
+      </style>
+      <div class="pb-desk">
+        <div class="pb-paper"></div>
+        <div class="pb-window">
+          <div class="pb-fade">
+            <div class="pb-view">
+              <div style="height: 900px; padding-top: 60px">
+                <p ${FAILS} style="color: rgb(101, 103, 94)">Dec 10, 2026</p>
+                <p style="color: rgb(64, 66, 58)">Most teams assume headcount is the bottleneck</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pb-desk">
+        <div class="pb-paper"></div>
+        <div class="pb-window">
+          <div class="pb-fade">
+            <div class="pb-view">
+              <div style="height: 900px">
+                <p data-expect="contrast:review" style="margin: 0; padding-top: 4px; color: rgb(64, 66, 58)">Under the fade for good</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`,
+    name: "posthog.com/blog text in a scroller under a scroll fade of the window is judged without the fade where it can scroll clear of it",
+  },
+  {
+    html: `
+      <style>
         .rd-row { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; background: rgb(255, 255, 255); }
         .rd-cta { display: flex; align-items: center; justify-content: center; width: 156px; height: 49px; border-radius: 7px; background-color: rgb(252, 252, 252); box-shadow: rgba(255, 255, 255, 0.06) 0 0 1px 1px inset, rgba(0, 0, 0, 0.1) 0 1.5px 2px, oklch(61% 0.175 237.3) 0 0 0 1px; text-decoration: none; }
         .rd-cta > div { font: 500 17px/145% sans-serif; }
