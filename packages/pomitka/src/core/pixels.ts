@@ -358,6 +358,70 @@ const bytesOf = async (
   return response.ok ? new Uint8Array(await NATIVE_BYTES.call(response)) : null;
 };
 
+const SKEW_MS = 3_600_000;
+
+const datedBefore = (response: Response, since: number): boolean => {
+  const modified = Date.parse(response.headers.get("last-modified") ?? "");
+
+  return (
+    response.ok &&
+    !response.redirected &&
+    Number.isFinite(modified) &&
+    modified <= since - SKEW_MS
+  );
+};
+
+const POLICIES: ReadonlySet<string> = new Set([
+  "",
+  "no-referrer",
+  "no-referrer-when-downgrade",
+  "origin",
+  "origin-when-cross-origin",
+  "same-origin",
+  "strict-origin",
+  "strict-origin-when-cross-origin",
+  "unsafe-url",
+]);
+
+const isPolicy = (value: string): value is ReferrerPolicy =>
+  POLICIES.has(value);
+
+const sameBytes = (first: Uint8Array, second: Uint8Array): boolean =>
+  first.length === second.length &&
+  first.every((byte, at) => byte === second[at]);
+
+const servedTwice = async (
+  url: string,
+  referrer: string
+): Promise<Uint8Array<ArrayBuffer> | null> => {
+  if (NATIVE_FETCH === null || NATIVE_BYTES === null || !isPolicy(referrer)) {
+    return null;
+  }
+
+  const ask = async (cache: RequestCache): Promise<Response> =>
+    await NATIVE_FETCH.call(globalThis, url, {
+      cache,
+      credentials: "same-origin",
+      headers: { accept: AS_IMAGE },
+      mode: "cors",
+      referrerPolicy: referrer,
+    });
+  const kept = await ask("force-cache");
+  const fresh = await ask("no-store");
+
+  if (
+    !datedBefore(kept, performance.timeOrigin) ||
+    !datedBefore(fresh, performance.timeOrigin)
+  ) {
+    return null;
+  }
+
+  const first = new Uint8Array(await NATIVE_BYTES.call(kept));
+  const second = new Uint8Array(await NATIVE_BYTES.call(fresh));
+
+  return sameBytes(first, second) ? first : null;
+};
+
 const pictureOf = async (
   bytes: Uint8Array<ArrayBuffer>,
   kind: "raster" | "svg"
@@ -1098,6 +1162,7 @@ export {
   pageCopy,
   pause,
   readImages,
+  servedTwice,
   sizeOf,
   stillAt,
   stillLoading,

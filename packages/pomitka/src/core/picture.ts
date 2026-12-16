@@ -1,6 +1,6 @@
 import { DOC } from "./doc";
 import { holdRechecks } from "./later";
-import { drawingAt, stillAt, stillLoading } from "./pixels";
+import { drawingAt, servedTwice, stillAt, stillLoading } from "./pixels";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
 
@@ -45,8 +45,10 @@ type Drawn = {
 type Overshoot = { share: number; levels: number };
 
 type Twin = {
-  img: HTMLImageElement;
+  bitmap: ImageBitmap | null;
   state: "loading" | "ready" | "failed";
+  used: number;
+  users: WeakRef<Element>[];
   wakes: Set<() => void>;
 };
 
@@ -98,7 +100,7 @@ const FITS: Readonly<Record<string, string>> = {
   fill: "100% 100%",
 };
 
-const KEPT = new WeakMap<Element, Map<string, Picture | "tainted" | null>>();
+const KEPT = new WeakMap<object, Map<string, Picture | "tainted" | null>>();
 
 const MARK: { url: string | null | undefined } = { url: undefined };
 
@@ -661,7 +663,7 @@ const mixOf = (picture: Picture, mask: number): string | null => {
 };
 
 const keptIn = (
-  el: Element,
+  el: object,
   token: string,
   make: () => Picture | "tainted" | null
 ): Picture | "tainted" | null => {
@@ -687,7 +689,7 @@ const framed = (box: Box, reach: Box): { inner: Box; frame: Box } => ({
 });
 
 const frameIn = (
-  el: Element,
+  el: object,
   source: Source,
   { box, reach, style }: { box: Box; reach: Box; style: CSSStyleDeclaration },
   stamp: string
@@ -819,54 +821,110 @@ const bitmapOf = (
   return undefined;
 };
 
-const twinOf = (url: string, referrer: string): Twin => {
+const settleTwin = (
+  twin: Twin,
+  bitmap: ImageBitmap | null,
+  release: () => void
+): void => {
+  if (twin.state !== "loading") {
+    bitmap?.close();
+
+    return;
+  }
+
+  twin.state = bitmap === null ? "failed" : "ready";
+  twin.bitmap = bitmap;
+  release();
+
+  const { wakes } = twin;
+
+  twin.wakes = new Set();
+
+  for (const wake of wakes) {
+    wake();
+  }
+};
+
+const loadTwin = async (
+  twin: Twin,
+  url: string,
+  referrer: string,
+  release: () => void
+): Promise<void> => {
+  const bytes = await servedTwice(url, referrer).catch(() => null);
+  const bitmap =
+    bytes === null
+      ? null
+      : await createImageBitmap(new Blob([bytes]), {
+          imageOrientation: "from-image",
+        }).catch(() => null);
+
+  settleTwin(twin, bitmap, release);
+};
+
+const needed = (twin: Twin, now: number): boolean =>
+  twin.used + TWIN_MS > now &&
+  twin.users.some((user) => user.deref()?.isConnected === true);
+
+const roomForTwin = (now: number): boolean => {
+  if (TWINS.size < MAX_TWINS) {
+    return true;
+  }
+
+  for (const [url, twin] of TWINS) {
+    if (twin.state !== "loading" && !needed(twin, now)) {
+      TWINS.delete(url);
+      twin.bitmap?.close();
+
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const usedBy = (twin: Twin, el: Element, now: number): Twin => {
+  twin.used = now;
+
+  if (!twin.users.some((user) => user.deref() === el)) {
+    twin.users = [
+      ...twin.users.filter((user) => user.deref() !== undefined),
+      new WeakRef(el),
+    ];
+  }
+
+  return twin;
+};
+
+const twinOf = (el: HTMLImageElement): Twin | null => {
+  const now = performance.now();
+  const url = el.currentSrc;
   const known = TWINS.get(url);
 
   if (known !== undefined) {
-    return known;
+    return usedBy(known, el, now);
   }
 
-  if (TWINS.size >= MAX_TWINS) {
-    TWINS.clear();
+  if (!roomForTwin(now)) {
+    return null;
   }
 
-  const img = DOC.createTag(document, "img");
-  const twin: Twin = { img, state: "loading", wakes: new Set() };
+  const twin: Twin = {
+    bitmap: null,
+    state: "loading",
+    used: now,
+    users: [new WeakRef(el)],
+    wakes: new Set(),
+  };
   const release = holdRechecks();
 
-  const settle = (state: Twin["state"]): void => {
-    if (twin.state !== "loading") {
-      return;
-    }
-
-    twin.state = state;
-    release();
-
-    const { wakes } = twin;
-
-    twin.wakes = new Set();
-
-    for (const wake of wakes) {
-      wake();
-    }
-  };
-
-  img.addEventListener("load", () => {
-    settle("ready");
-  });
-
-  img.addEventListener("error", () => {
-    settle("failed");
-  });
+  TWINS.set(url, twin);
 
   window.setTimeout(() => {
-    settle("failed");
+    settleTwin(twin, null, release);
   }, TWIN_MS);
 
-  img.crossOrigin = "anonymous";
-  img.referrerPolicy = referrer;
-  img.src = url;
-  TWINS.set(url, twin);
+  void loadTwin(twin, url, el.referrerPolicy, release);
 
   return twin;
 };
@@ -881,9 +939,9 @@ const twinIn = (
     return null;
   }
 
-  const twin = twinOf(el.currentSrc, el.referrerPolicy);
+  const twin = twinOf(el);
 
-  if (twin.state === "loading") {
+  if (twin?.state === "loading") {
     if (wake !== undefined) {
       twin.wakes.add(wake);
     }
@@ -891,20 +949,16 @@ const twinIn = (
     return "sampling";
   }
 
-  const { img } = twin;
+  const copy = twin?.bitmap ?? null;
 
-  if (
-    twin.state === "failed" ||
-    img.naturalWidth !== bitmap[0] ||
-    img.naturalHeight !== bitmap[1]
-  ) {
+  if (copy === null || copy.width !== bitmap[0] || copy.height !== bitmap[1]) {
     return null;
   }
 
   const copied = frameIn(
-    img,
+    copy,
     {
-      image: img,
+      image: copy,
       natural: [el.naturalWidth, el.naturalHeight],
       tall: bitmap[1],
       wide: bitmap[0],
