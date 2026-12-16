@@ -891,6 +891,18 @@ const GRADIENTS: readonly EdgeCase[] = [
     why: "Chrome paints the parent's gradient only partly through a transformed child",
   },
   {
+    expect: { "#t": "none" },
+    html: `<div style="position:relative;background:#fff;padding:8px"><h2 id="t" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(1px,1px,1px,1px);clip-path:inset(50%);margin:0;font:700 1px/1px sans-serif;color:transparent">All articles</h2><p style="${BASE}color:#111">Visible</p></div>`,
+    name: "yna.co.kr: positioned screen reader heading with transparent text",
+    why: "no ancestor clips a background to text, so nothing paints the transparent glyphs",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="background:linear-gradient(90deg,#000,#222);background-clip:text;-webkit-background-clip:text;color:transparent"><p style="${BASE}position:relative">Plain <span id="t" style="position:absolute;left:0;top:0">lifted</span></p></div>`,
+    name: "positioned span below gradient text further up",
+    why: "a lifted child of gradient text may or may not show the ancestor's fill",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<p style="${BASE}background:linear-gradient(90deg,#ccc,#ddd);background-clip:text;-webkit-background-clip:text;color:transparent">Gradient <span id="t">inner words</span></p>`,
     name: "light grey gradient text through a plain inner span",

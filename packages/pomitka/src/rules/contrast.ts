@@ -8157,6 +8157,16 @@ const lifted = (style: CSSStyleDeclaration): boolean =>
 
 type Owner = { at: Element; path: Element[] };
 
+const clippedAbove = (from: Element): boolean => {
+  for (let at = flatParentOf(from); at !== null; at = flatParentOf(at)) {
+    if (textClipped(getComputedStyle(at))) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const clipOwner = (from: Element, ctx: RuleContext): Owner | null | "lost" => {
   const path: Element[] = [];
   let node: Element | null = from;
@@ -8169,7 +8179,7 @@ const clipOwner = (from: Element, ctx: RuleContext): Owner | null | "lost" => {
     }
 
     if (lifted(layer.style)) {
-      return "lost";
+      return clippedAbove(node) ? "lost" : null;
     }
 
     if (
