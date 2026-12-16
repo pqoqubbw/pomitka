@@ -933,10 +933,10 @@ const MEDIA: readonly EdgeCase[] = [
     why: "canvas pixels are unknown",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": REPLAYS ? "none" : "review" },
     html: `<div style="position:relative;width:400px;height:120px"><div style="position:absolute;inset:0;background-image:url(${MEDIA_PNG})"></div><p id="t" style="position:relative;color:#fff;margin:0;padding:40px;font:16px sans-serif">Over a sibling with a background image</p></div>`,
     name: "text over a sibling background image",
-    why: "image backdrop is unknown",
+    why: "the replay reads the tiled navy image, 18:1 under white text; without the replay the image backdrop is unknown",
   },
   {
     expect: { "#t": "certain" },

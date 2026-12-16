@@ -221,6 +221,94 @@ const kindOf = (bytes: Uint8Array): "raster" | "svg" | null => {
 const AS_IMAGE =
   "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8";
 
+const COPIES = new Map<string, HTMLImageElement | null>();
+
+const COPYING = new Map<string, Promise<void>>();
+
+const WEB_URL = /^https?:/iu;
+
+const COPY_POLL = 100;
+
+const probeCopy = (url: string): HTMLImageElement => {
+  const img = DOC.createTag(document, "img");
+
+  img.loading = "lazy";
+  img.src = url;
+
+  return img;
+};
+
+const FETCHED = new Set<string>();
+
+const WATCH: { on: boolean } = { on: false };
+
+const watchFetches = (): void => {
+  if (WATCH.on || typeof PerformanceObserver !== "function") {
+    return;
+  }
+
+  WATCH.on = true;
+
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (FETCHED.size >= MAX_TONES) {
+          FETCHED.clear();
+        }
+
+        FETCHED.add(entry.name);
+      }
+    }).observe({ buffered: true, type: "resource" });
+  } catch {
+    WATCH.on = false;
+  }
+};
+
+const fetchedBy = (url: string): boolean =>
+  FETCHED.has(url) || performance.getEntriesByName(url, "resource").length > 0;
+
+const awaitCopy = async (url: string, since: number): Promise<void> => {
+  const done = fetchedBy(url);
+  const img = probeCopy(url);
+
+  if (img.complete || done || since + LATE < performance.now()) {
+    if (COPIES.size >= MAX_TONES) {
+      COPIES.clear();
+    }
+
+    COPIES.set(url, img.complete && img.naturalWidth > 0 ? img : null);
+
+    return;
+  }
+
+  await new NATIVE_PROMISE<void>((resolve) => {
+    setTimeout(resolve, COPY_POLL);
+  });
+
+  await awaitCopy(url, since);
+};
+
+const copied = async (url: string): Promise<void> => {
+  if (!WEB_URL.test(url) || COPIES.has(url)) {
+    return;
+  }
+
+  watchFetches();
+
+  const running = COPYING.get(url) ?? awaitCopy(url, performance.now());
+
+  COPYING.set(url, running);
+
+  try {
+    await running;
+  } finally {
+    COPYING.delete(url);
+  }
+};
+
+const pageCopy = (url: string): HTMLImageElement | null =>
+  COPIES.get(url) ?? null;
+
 const bytesOf = async (
   url: string,
   accept = "*/*"
@@ -236,6 +324,8 @@ const bytesOf = async (
   if (NATIVE_FETCH === null || NATIVE_BYTES === null) {
     return null;
   }
+
+  await copied(url);
 
   const response = await NATIVE_FETCH.call(globalThis, url, {
     credentials: "same-origin",
@@ -490,6 +580,8 @@ const imagesLoading = (): boolean => {
 };
 
 const decoded = async (url: string): Promise<HTMLImageElement | null> => {
+  await copied(url);
+
   const img = DOC.createTag(document, "img");
 
   img.src = url;
@@ -850,6 +942,7 @@ export {
   imagesLoading,
   markAlpha,
   noteImages,
+  pageCopy,
   pause,
   readImages,
   sizeOf,

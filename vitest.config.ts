@@ -114,10 +114,31 @@ const HELD_SVG =
 const FLAKY_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16"><rect width="40" height="16"/></svg>';
 
-const serveHeld = (response: ServerResponse, svg = HELD_SVG): void => {
-  response.setHeader("content-type", "image/svg+xml");
+const HELD_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAADklEQVR4nGMQQQIMxHEAYbQDwV99vVMAAAAASUVORK5CYII=",
+  "base64"
+);
+
+const STRIPED_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAUAAAABQCAIAAADnUzvSAAAAy0lEQVR42u3YMQ0AAAgEMUTgXyMS8MBCIK0EkhueSOCscAIQMCBgQMAgYEDAgIABAYOAAQEDAgYBAwIGBAwIGAQMCBgQMCBgEDAgYGAccAFnCRgEDKwEbEWAJxYgYEDAIGBAwICAAQGDgAEBAwIGAQMCBgQMCBgEDAgYEDAgYBAwIGBAwCBgQMCAgAEBg4ABAQMCBgQMAgYEDAgYBAwIGBAwIGAQMCBgQMAgYEDAgIABAYOAAQEDAgYEDAIGBAwIGAQMCBgQMCBg+K0B+Ecc8FpqkhwAAAAASUVORK5CYII=",
+  "base64"
+);
+
+const serveHeld = (
+  response: ServerResponse,
+  svg = HELD_SVG,
+  key = ""
+): void => {
+  const png = key.endsWith("-png");
+
+  response.setHeader("content-type", png ? "image/png" : "image/svg+xml");
   response.setHeader("cache-control", "no-store");
-  response.end(svg);
+
+  if (png) {
+    response.end(key.endsWith("-striped-png") ? STRIPED_PNG : HELD_PNG);
+  } else {
+    response.end(svg);
+  }
 };
 
 const heldImages = (): Plugin => {
@@ -128,7 +149,7 @@ const heldImages = (): Plugin => {
     for (const [waitingKey, waiting] of held) {
       if (waitingKey.startsWith(prefix)) {
         for (const image of waiting) {
-          serveHeld(image);
+          serveHeld(image, HELD_SVG, waitingKey);
         }
 
         held.delete(waitingKey);
@@ -168,7 +189,7 @@ const heldImages = (): Plugin => {
 
         if (verb === "hold") {
           if (released.has(key)) {
-            serveHeld(response);
+            serveHeld(response, HELD_SVG, key);
           } else {
             held.set(key, [...(held.get(key) ?? []), response]);
           }
@@ -190,7 +211,7 @@ const heldImages = (): Plugin => {
         }
 
         for (const image of held.get(key) ?? []) {
-          serveHeld(image);
+          serveHeld(image, HELD_SVG, key);
         }
 
         held.delete(key);

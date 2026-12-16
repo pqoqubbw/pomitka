@@ -1,0 +1,616 @@
+import { DOC } from "./doc";
+import { leadingNumber } from "./number";
+import { encoded, regionOf, sampled } from "./picture";
+import type { Bounds, Box, Picture, Source } from "./picture";
+import { pageCopy, stillAt, stillLoading } from "./pixels";
+
+type Layer = {
+  image: string;
+  size: string;
+  x: string;
+  y: string;
+  repeat: string;
+  origin: string;
+  clip: string;
+  attachment: string;
+};
+
+type Span = { from: number; to: number };
+
+type Axis = { origin: number; tile: number; repeat: boolean };
+
+type Backdrop = Picture | HTMLImageElement | "absent" | "polling";
+
+type Made = Picture | "absent" | null;
+
+const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
+
+const PX = /^(?<value>-?[\d.]+(?:e-?\d+)?)px$/u;
+
+const PERCENT = /^(?<value>-?[\d.]+(?:e-?\d+)?)%$/u;
+
+const MIXED =
+  /^calc\((?<part>-?[\d.]+(?:e-?\d+)?)% (?<sign>[+-]) (?<value>-?[\d.]+(?:e-?\d+)?)px\)$/u;
+
+const SIDES = ["top", "right", "bottom", "left"] as const;
+
+const BOXES: ReadonlySet<string> = new Set([
+  "border-box",
+  "padding-box",
+  "content-box",
+]);
+
+const TILING: Readonly<Record<string, readonly [string, string]>> = {
+  "repeat-x": ["repeat", "no-repeat"],
+  "repeat-y": ["no-repeat", "repeat"],
+};
+
+const REPEATS: ReadonlySet<string> = new Set(["repeat", "no-repeat"]);
+
+const HTTP: ReadonlySet<string> = new Set(["http:", "https:"]);
+
+const FIXED_BYTES: ReadonlySet<string> = new Set(["data:", "blob:"]);
+
+const BYTE = 255;
+
+const MARGIN = 1;
+
+const GRAIN = 1e-6;
+
+const SEEN = 2;
+
+const MAX_MOSAIC = 4_000_000;
+
+const MAX_IMAGES = 256;
+
+const MAX_KEPT = 8;
+
+const WAIT_MS = 10_000;
+
+const IMAGES = new Map<string, HTMLImageElement>();
+
+const MISSING = new Map<string, number>();
+
+const KEPT = new WeakMap<Element, Map<string, Made>>();
+
+const amountOf = (match: RegExpExecArray | null): number =>
+  Number(match?.groups?.value ?? Number.NaN);
+
+const lengthIn = (value: string, whole: number): number | null => {
+  const px = amountOf(PX.exec(value));
+
+  if (Number.isFinite(px)) {
+    return px;
+  }
+
+  const part = amountOf(PERCENT.exec(value));
+
+  return Number.isFinite(part) ? (whole * part) / 100 : null;
+};
+
+const offsetIn = (value: string, spare: number): number | null => {
+  const plain = lengthIn(value, spare);
+
+  if (plain !== null) {
+    return plain;
+  }
+
+  const mixed = MIXED.exec(value)?.groups;
+
+  if (mixed === undefined) {
+    return null;
+  }
+
+  const shift = Number(mixed.value) * (mixed.sign === "-" ? -1 : 1);
+  const offset = (spare * Number(mixed.part)) / 100 + shift;
+
+  return Number.isFinite(offset) ? offset : null;
+};
+
+const tileOf = (
+  size: string,
+  area: Box,
+  wide: number,
+  tall: number
+): { width: number; height: number } | null => {
+  if (size === "cover" || size === "contain") {
+    const fit = size === "cover" ? Math.max : Math.min;
+    const scale = fit(area.width / wide, area.height / tall);
+
+    return { height: tall * scale, width: wide * scale };
+  }
+
+  const [across = "auto", down = "auto", ...rest] = size.split(" ");
+
+  if (rest.length > 0) {
+    return null;
+  }
+
+  const width = across === "auto" ? null : lengthIn(across, area.width);
+  const height = down === "auto" ? null : lengthIn(down, area.height);
+
+  if (
+    (across !== "auto" && width === null) ||
+    (down !== "auto" && height === null)
+  ) {
+    return null;
+  }
+
+  if (width !== null && height !== null) {
+    return { height, width };
+  }
+
+  if (width !== null) {
+    return { height: (width * tall) / wide, width };
+  }
+
+  if (height !== null) {
+    return { height, width: (height * wide) / tall };
+  }
+
+  return { height: tall, width: wide };
+};
+
+const repeatOf = (value: string): readonly [boolean, boolean] | null => {
+  const words = value.split(" ");
+  const [across = "", down = across] = TILING[value] ?? words;
+
+  if (words.length > 2) {
+    return null;
+  }
+
+  const kinds = [across, down].map((word) =>
+    REPEATS.has(word) ? word === "repeat" : null
+  );
+  const [x = null, y = null] = kinds;
+
+  return x === null || y === null ? null : [x, y];
+};
+
+const inset = (box: Box, edges: readonly number[]): Box => {
+  const [top = 0, right = 0, bottom = 0, left = 0] = edges;
+
+  return {
+    height: box.height - top - bottom,
+    left: box.left + left,
+    top: box.top + top,
+    width: box.width - left - right,
+  };
+};
+
+const boxIn = (
+  rect: Box,
+  style: CSSStyleDeclaration,
+  kind: string
+): Box | null => {
+  if (!BOXES.has(kind)) {
+    return null;
+  }
+
+  if (kind === "border-box") {
+    return rect;
+  }
+
+  const padding = inset(
+    rect,
+    SIDES.map(
+      (side) =>
+        leadingNumber(style.getPropertyValue(`border-${side}-width`)) || 0
+    )
+  );
+
+  return kind === "padding-box"
+    ? padding
+    : inset(
+        padding,
+        SIDES.map(
+          (side) =>
+            leadingNumber(style.getPropertyValue(`padding-${side}`)) || 0
+        )
+      );
+};
+
+const kindOf = (pixel: number, axis: Axis): number => {
+  if (axis.repeat) {
+    return SEEN;
+  }
+
+  const end = axis.origin + axis.tile;
+
+  if (pixel - MARGIN >= axis.origin && pixel + 1 + MARGIN <= end) {
+    return SEEN;
+  }
+
+  return pixel + 1 + MARGIN <= axis.origin || pixel - MARGIN >= end ? 0 : 1;
+};
+
+const seenSpan = (from: number, count: number, axis: Axis): Span | null => {
+  let first = -1;
+  let last = -1;
+
+  for (let at = 0; at < count; at += 1) {
+    if (kindOf(from + at, axis) === SEEN) {
+      first = first === -1 ? at : first;
+      last = at;
+    }
+  }
+
+  return first === -1 ? null : { from: from + first, to: from + last + 1 };
+};
+
+const tilesOver = (
+  span: Span,
+  axis: Axis
+): { first: number; count: number } => {
+  if (!axis.repeat) {
+    return { count: 1, first: 0 };
+  }
+
+  const first = Math.floor((span.from - SEEN - axis.origin) / axis.tile);
+  const last = Math.floor((span.to + SEEN - axis.origin) / axis.tile);
+
+  return { count: last - first + 1, first };
+};
+
+const steady = (
+  { count, first }: { first: number; count: number },
+  axis: Axis
+): boolean => {
+  const device = axis.tile * globalThis.devicePixelRatio;
+
+  return (
+    (count === 1 && first === 0) ||
+    Math.abs(device - Math.round(device)) < GRAIN
+  );
+};
+
+const mosaicOf = (
+  image: HTMLImageElement,
+  across: number,
+  down: number
+): Source | null => {
+  const wide = image.naturalWidth * across;
+  const tall = image.naturalHeight * down;
+
+  if (across === 1 && down === 1) {
+    return { image, tall, wide };
+  }
+
+  if (wide * tall > MAX_MOSAIC) {
+    return null;
+  }
+
+  const canvas = DOC.createTag(document, "canvas");
+
+  canvas.width = wide;
+  canvas.height = tall;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint === null) {
+    return null;
+  }
+
+  for (let col = 0; col < across; col += 1) {
+    for (let row = 0; row < down; row += 1) {
+      paint.drawImage(
+        image,
+        col * image.naturalWidth,
+        row * image.naturalHeight
+      );
+    }
+  }
+
+  return { image: canvas, tall, wide };
+};
+
+type Seen = { bounds: Bounds; box: Box };
+
+const seenIn = (
+  image: HTMLImageElement,
+  spans: readonly [Span, Span],
+  [across, down]: readonly [Axis, Axis]
+): Seen | null => {
+  const [spanX, spanY] = spans;
+  const cols = tilesOver(spanX, across);
+  const rows = tilesOver(spanY, down);
+  const source =
+    steady(cols, across) && steady(rows, down)
+      ? mosaicOf(image, cols.count, rows.count)
+      : null;
+  const box = {
+    height: spanY.to - spanY.from,
+    left: spanX.from,
+    top: spanY.from,
+    width: spanX.to - spanX.from,
+  };
+  const bounds =
+    source === null
+      ? null
+      : sampled(
+          source,
+          {
+            height: rows.count * down.tile,
+            left: across.origin + cols.first * across.tile,
+            top: down.origin + rows.first * down.tile,
+            width: cols.count * across.tile,
+          },
+          box
+        );
+
+  return bounds === null || bounds === "tainted" ? null : { bounds, box };
+};
+
+const laid = (
+  region: Box,
+  kinds: readonly [readonly number[], readonly number[]],
+  seen: Seen | null
+): Bounds => {
+  const { height, left, top, width } = region;
+  const [xs, ys] = kinds;
+  const low = new Uint8ClampedArray(width * height * 4);
+  const high = new Uint8ClampedArray(width * height * 4);
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const kind = Math.min(xs[x] ?? 0, ys[y] ?? 0);
+      const to = (y * width + x) * 4;
+
+      if (kind === SEEN && seen !== null) {
+        const { bounds, box } = seen;
+        const from =
+          ((top + y - box.top) * box.width + (left + x - box.left)) * 4;
+
+        low.set(bounds.low.subarray(from, from + 3), to);
+        high.set(bounds.high.subarray(from, from + 3), to);
+        low[to + 3] = BYTE;
+        high[to + 3] = BYTE;
+      } else if (kind > 0) {
+        high.fill(BYTE, to, to + 4);
+        low[to + 3] = BYTE;
+      }
+    }
+  }
+
+  return { high, low };
+};
+
+const boundsIn = (
+  image: HTMLImageElement,
+  region: Box,
+  axes: readonly [Axis, Axis]
+): Bounds | "absent" | null => {
+  const { height, left, top, width } = region;
+  const [across, down] = axes;
+  const xs = Array.from({ length: width }, (_, at) =>
+    kindOf(left + at, across)
+  );
+  const ys = Array.from({ length: height }, (_, at) => kindOf(top + at, down));
+
+  if (xs.every((kind) => kind === 0) || ys.every((kind) => kind === 0)) {
+    return "absent";
+  }
+
+  const spanX = seenSpan(left, width, across);
+  const spanY = seenSpan(top, height, down);
+  const seen =
+    spanX === null || spanY === null
+      ? null
+      : seenIn(image, [spanX, spanY], axes);
+
+  if (spanX !== null && spanY !== null && seen === null) {
+    return null;
+  }
+
+  return laid(region, [xs, ys], seen);
+};
+
+const schemeOf = (url: string): string => {
+  try {
+    return new URL(url).protocol;
+  } catch {
+    return "";
+  }
+};
+
+const imageOf = (url: string): HTMLImageElement | null => {
+  const scheme = schemeOf(url);
+
+  if (HTTP.has(scheme)) {
+    return pageCopy(url);
+  }
+
+  const kept = IMAGES.get(url);
+
+  if (kept !== undefined || !FIXED_BYTES.has(scheme)) {
+    return kept ?? null;
+  }
+
+  const img = DOC.createTag(document, "img");
+
+  img.src = url;
+
+  if (IMAGES.size >= MAX_IMAGES) {
+    IMAGES.clear();
+  }
+
+  IMAGES.set(url, img);
+
+  return img;
+};
+
+const waiting = (url: string): "polling" | null => {
+  const since = MISSING.get(url) ?? performance.now();
+
+  MISSING.set(url, since);
+
+  return since + WAIT_MS > performance.now() ? "polling" : null;
+};
+
+const axesOf = (
+  layer: Layer,
+  { area, natural }: { area: Box; natural: readonly [number, number] }
+): readonly [Axis, Axis] | "absent" | null => {
+  const [wide, tall] = natural;
+  const tile = tileOf(layer.size, area, wide, tall);
+  const repeat = repeatOf(layer.repeat);
+
+  if (
+    tile === null ||
+    repeat === null ||
+    !Number.isFinite(tile.width) ||
+    !Number.isFinite(tile.height)
+  ) {
+    return null;
+  }
+
+  if (tile.width <= 0 || tile.height <= 0) {
+    return "absent";
+  }
+
+  const x = offsetIn(layer.x, area.width - tile.width);
+  const y = offsetIn(layer.y, area.height - tile.height);
+
+  if (x === null || y === null) {
+    return null;
+  }
+
+  return [
+    { origin: area.left + x, repeat: repeat[0], tile: tile.width },
+    { origin: area.top + y, repeat: repeat[1], tile: tile.height },
+  ];
+};
+
+const madeIn = (el: Element, token: string, make: () => Made): Made => {
+  const kept = KEPT.get(el) ?? new Map<string, Made>();
+  let made = kept.get(token);
+
+  if (made === undefined) {
+    if (kept.size >= MAX_KEPT) {
+      kept.clear();
+    }
+
+    made = make();
+    kept.set(token, made);
+    KEPT.set(el, kept);
+  }
+
+  return made;
+};
+
+const pictureOf = (
+  image: HTMLImageElement,
+  region: Box,
+  axes: readonly [Axis, Axis],
+  token: string
+): Made => {
+  const bounds = boundsIn(image, region, axes);
+
+  if (bounds === null || bounds === "absent") {
+    return bounds;
+  }
+
+  const low = encoded(
+    new Uint8ClampedArray(bounds.low),
+    region.width,
+    region.height
+  );
+  const high = encoded(
+    new Uint8ClampedArray(bounds.high),
+    region.width,
+    region.height
+  );
+
+  return low === null || high === null
+    ? null
+    : { ...region, bounds, box: region, high, low, sheer: false, token };
+};
+
+const backdropIn = (
+  el: Element,
+  layer: Layer,
+  { rect, reach, style }: { rect: Box; reach: Box; style: CSSStyleDeclaration }
+): Backdrop | null => {
+  const url = URL_ONLY.exec(layer.image)?.groups?.url;
+
+  if (
+    url === undefined ||
+    layer.attachment !== "scroll" ||
+    style.imageOrientation !== "from-image"
+  ) {
+    return null;
+  }
+
+  const still = stillAt(url);
+
+  if (still !== true) {
+    return still === undefined && stillLoading(url) ? waiting(url) : null;
+  }
+
+  const image = imageOf(url);
+
+  if (image === null || !image.complete) {
+    return image;
+  }
+
+  const { naturalHeight, naturalWidth } = image;
+  const shifted = {
+    height: rect.height,
+    left: rect.left - reach.left,
+    top: rect.top - reach.top,
+    width: rect.width,
+  };
+  const area = boxIn(shifted, style, layer.origin);
+  const clip = boxIn(shifted, style, layer.clip);
+
+  if (
+    naturalWidth === 0 ||
+    naturalHeight === 0 ||
+    area === null ||
+    clip === null
+  ) {
+    return null;
+  }
+
+  const frame = { height: reach.height, left: 0, top: 0, width: reach.width };
+  const region = regionOf(clip, frame);
+
+  if (
+    ![
+      clip.left,
+      clip.top,
+      clip.width,
+      clip.height,
+      frame.width,
+      frame.height,
+    ].every(Number.isFinite)
+  ) {
+    return null;
+  }
+
+  if (region === null) {
+    return "absent";
+  }
+
+  const axes = axesOf(layer, { area, natural: [naturalWidth, naturalHeight] });
+
+  if (axes === null || axes === "absent") {
+    return axes;
+  }
+
+  const token = [
+    url,
+    naturalWidth,
+    naturalHeight,
+    region.left,
+    region.top,
+    region.width,
+    region.height,
+    ...axes.flatMap((axis) => [axis.origin, axis.tile, axis.repeat]),
+  ].join("|");
+
+  return madeIn(el, token, () => pictureOf(image, region, axes, token));
+};
+
+export type { Backdrop, Layer };
+export { backdropIn };
