@@ -198,7 +198,7 @@ describe("contrast with pseudo-element fills", () => {
     ]);
   });
 
-  it("ignores drop shadows under an opaque fill and asks about other filters", async () => {
+  it("bolt.new ignores drop shadows under an opaque fill, judges text over black drop shadows by the backdrop with and without them, and asks about other filters", async () => {
     const strip = `padding: 0 4px; ${FONT}`;
 
     document.body.innerHTML = `
@@ -206,6 +206,12 @@ describe("contrast with pseudo-element fills", () => {
         <span id="strip" style="${strip} background: rgb(244, 245, 246); color: #999; filter: drop-shadow(rgb(244, 245, 246) 8px 0 0) drop-shadow(rgb(244, 245, 246) -8px 0 0)">400M+</span>
         <span id="clear-strip" style="${strip} color: #333; filter: drop-shadow(#000 8px 0 0)">no fill</span>
         <span id="dimmed" style="${strip} background: #fff; color: #333; filter: brightness(0.5)">dimmed</span>
+      </p>
+      <p style="margin-top: 60px; background: rgb(28, 39, 59); ${FONT}">
+        <span id="glow-free" style="${strip} color: rgb(247, 247, 248); filter: drop-shadow(rgba(0, 0, 0, 0.04) 0 10px 8px) drop-shadow(rgba(0, 0, 0, 0.1) 0 4px 3px)">Build with</span>
+      </p>
+      <p style="margin-top: 60px; background: rgb(34, 34, 34); ${FONT}">
+        <span id="sunk" style="${strip} color: rgb(51, 51, 51); filter: drop-shadow(rgba(0, 0, 0, 0.5) 0 4px 3px)">sunk</span>
       </p>
     `;
 
@@ -218,6 +224,7 @@ describe("contrast with pseudo-element fills", () => {
       "clear-strip:review:a filter is applied",
       "dimmed:review:a filter is applied",
       "strip:certain:",
+      "sunk:certain:",
     ]);
   });
 

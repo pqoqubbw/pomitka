@@ -1748,6 +1748,46 @@ const pseudoFills = (
 
 const DROP_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
 
+const DROPS = /drop-shadow\((?<args>(?:[^()]|\([^()]*\))*)\)/gu;
+
+const dropTones = (layer: Layer): Rgba[] | null => {
+  const { style } = layer;
+
+  if (
+    !DROP_ONLY.test(style.filter) ||
+    style.mixBlendMode !== "normal" ||
+    !(style.maskImage === "" || style.maskImage === "none") ||
+    layer.opacity !== 1
+  ) {
+    return null;
+  }
+
+  const tones: Rgba[] = [];
+
+  for (const match of style.filter.matchAll(DROPS)) {
+    const colors = match.groups?.args?.match(COLOR_TOKEN) ?? [];
+    const color = colors.length === 1 ? parseColor(colors[0] ?? "") : null;
+
+    if (color === null || color === undefined || color.outOfGamut) {
+      return null;
+    }
+
+    if (color.rgba.a > 0) {
+      tones.push(color.rgba);
+    }
+  }
+
+  const end = tones[0]?.r;
+
+  return tones.every((tone) =>
+    CHANNELS.every(
+      (channel) => tone[channel] === end && (end === 0 || end === 1)
+    )
+  )
+    ? tones
+    : null;
+};
+
 const seals = (layer: Layer, sealed: boolean): boolean =>
   sealed && layer.opacity === 1 && layer.group === null;
 
@@ -2302,6 +2342,46 @@ const maskReasons = (
   return reasons;
 };
 
+const DROP_SLOT = "drop:";
+
+const spreadReason = (walked: Walked): string =>
+  walked.maybe.every((item) => item.top?.startsWith(DROP_SLOT) === true)
+    ? FILTER_REASON
+    : PSEUDO_REASON;
+
+const castUnder = (
+  chain: readonly Element[],
+  at: number,
+  layer: Layer,
+  ctx: RuleContext
+): Maybe[] | null => {
+  const tones = dropTones(layer);
+  const ink = chain[0] === undefined ? null : getComputedStyle(chain[0]);
+
+  if (
+    tones === null ||
+    ink === null ||
+    parseColor(ink.webkitTextFillColor || ink.color)?.rgba.a !== 1 ||
+    at + 1 >= chain.length ||
+    !chain
+      .slice(0, at)
+      .every(
+        (node) =>
+          readLayer(node, ctx).opacity === 1 &&
+          readLayer(node, ctx).group === null
+      )
+  ) {
+    return null;
+  }
+
+  return tones.map((color, index) => ({
+    above: false,
+    color,
+    slot: at + 1,
+    top: `${DROP_SLOT}${at}:${index}`,
+  }));
+};
+
 const groupReasons = (
   node: Element,
   layer: Layer,
@@ -2311,12 +2391,14 @@ const groupReasons = (
     at,
     chain,
     fades,
+    insets,
     scrollers,
     sealed,
     still,
     text,
   }: {
     at: number;
+    insets: Maybe[];
     chain: readonly Element[];
     fades: Fade[] | undefined;
     scrollers: Scrollers;
@@ -2341,9 +2423,19 @@ const groupReasons = (
   }
 
   if (layer.group === FILTER_REASON) {
-    return shadowedOnly(node, layer, seen, sealed, ctx)
-      ? reasons
-      : withReason(reasons, FILTER_REASON);
+    if (shadowedOnly(node, layer, seen, sealed, ctx)) {
+      return reasons;
+    }
+
+    const cast = castUnder(chain, at, layer, ctx);
+
+    if (cast === null) {
+      return withReason(reasons, FILTER_REASON);
+    }
+
+    insets.push(...cast);
+
+    return reasons;
   }
 
   return maskReasons(
@@ -2933,7 +3025,7 @@ const walkWith = (
       layer,
       reasons,
       current,
-      { at, chain, fades, scrollers, sealed, still, text },
+      { at, chain, fades, insets, scrollers, sealed, still, text },
       ctx
     );
 
@@ -8513,7 +8605,7 @@ const checkSample = (
   if (outcome !== "fail") {
     return outcome === "pass"
       ? passUnder(el, sample, chain, need, ctx, () => back)
-      : unknownReview(PSEUDO_REASON, need, sample);
+      : unknownReview(spreadReason(walked), need, sample);
   }
 
   const seen = throughVeil(
