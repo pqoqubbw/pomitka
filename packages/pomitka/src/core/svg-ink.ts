@@ -7,10 +7,9 @@ import type { IdRoot } from "./ids";
 import { microtask } from "./native";
 import { leadingNumber } from "./number";
 import { ellipseLines, flattenPath } from "./svg-path";
+import { SVG_NS } from "./text";
 
 type SvgInk = { tones: Rgba[]; keep: number };
-
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 const SHAPES: ReadonlySet<string> = new Set([
   "circle",

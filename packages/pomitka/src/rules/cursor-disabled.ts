@@ -1,11 +1,10 @@
 import { styleOf } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { code, note } from "../core/sheet";
+import { HTML_NS } from "../core/text";
 import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = ["cursor", "disabled"].join("-");
-
-const XHTML = "http://www.w3.org/1999/xhtml";
 
 const CONTROLS = new Set(["button", "input", "select", "textarea"]);
 
@@ -27,7 +26,7 @@ const isAriaControl = (el: Element): boolean => {
 };
 
 const offBy = (el: Element): "disabled" | "aria" | null => {
-  if (el.namespaceURI !== XHTML) {
+  if (el.namespaceURI !== HTML_NS) {
     return null;
   }
 

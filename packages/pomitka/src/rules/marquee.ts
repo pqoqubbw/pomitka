@@ -3,6 +3,7 @@ import { describe, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
 import { wholeSeconds } from "../core/number";
 import { code, note } from "../core/sheet";
+import { HTML_NS } from "../core/text";
 import type {
   CardCopy,
   Evidence,
@@ -32,8 +33,6 @@ const hasControls = (el: Element): boolean =>
 const TICK_MS = 1000;
 
 const IDLE_MAX_MS = 8000;
-
-const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const INTEGER = /^[\t\n\f\r ]*(?<value>[+-]?\d+)/u;
 

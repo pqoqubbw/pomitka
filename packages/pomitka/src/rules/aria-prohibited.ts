@@ -14,6 +14,7 @@ import {
 import { isAriaHidden } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
+import { HTML_NS } from "../core/text";
 import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-prohibited";
@@ -35,8 +36,6 @@ const PHRASE_ROLES: ReadonlyMap<string, string> = new Map([
 const LANDMARK_TAGS = new Set(["header", "footer", "section"]);
 
 const DRAFT_TAGS: ReadonlySet<string> = new Set(["dfn", "dt", "mark", "time"]);
-
-const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const filled = (el: Element, attribute: string): boolean =>
   (attrOf(el, attribute)?.trim() ?? "") !== "";

@@ -1,3 +1,5 @@
+import { SVG_NS } from "./text";
+
 type Method = (...args: unknown[]) => unknown;
 
 type Listener = ((event: never) => void) | EventListenerObject;
@@ -67,8 +69,7 @@ const DOC = {
   createSvg: <K extends keyof SVGElementTagNameMap>(
     doc: Document,
     tag: K
-  ): SVGElementTagNameMap[K] =>
-    call(doc, "createElementNS", ["http://www.w3.org/2000/svg", tag]),
+  ): SVGElementTagNameMap[K] => call(doc, "createElementNS", [SVG_NS, tag]),
   createTag: <K extends keyof HTMLElementTagNameMap>(
     doc: Document,
     tag: K

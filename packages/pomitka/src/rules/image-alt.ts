@@ -6,6 +6,7 @@ import { attrOf, hasAttrOf, isElementNode, isTextNode } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
 import { UNSURE_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
+import { SVG_NS } from "../core/text";
 import type {
   CardCopy,
   Evidence,
@@ -24,8 +25,6 @@ const SVG_ROLES: ReadonlySet<string> = new Set([
   "graphics-document",
   "graphics-symbol",
 ]);
-
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 const ID_SPLIT = /\s+/u;
 

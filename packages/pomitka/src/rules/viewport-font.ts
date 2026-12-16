@@ -6,6 +6,7 @@ import { describe, isRendered } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
+import { SVG_NS } from "../core/text";
 import type {
   CardCopy,
   Evidence,
@@ -49,8 +50,6 @@ const TOKEN =
 const PSEUDO_ELEMENT = /::|:(?:before|after|first-line|first-letter)\b/iu;
 
 const TEXT = /\S/u;
-
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 const TOLERANCE = 0.5;
 

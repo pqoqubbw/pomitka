@@ -39,6 +39,7 @@ import {
 } from "./order";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
+import { SVG_NS } from "./text";
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -133,8 +134,6 @@ const REPLACED: ReadonlySet<string> = new Set([
   "object",
   "video",
 ]);
-
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 const CHECK_BATCH = 64;
 

@@ -1,6 +1,7 @@
 import { describe, formAssociated, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
 import { code } from "../core/sheet";
+import { HTML_NS } from "../core/text";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Conflict = { aria: string; native: string };
@@ -47,8 +48,6 @@ const DISABLEABLE = new Set([
   "select",
   "textarea",
 ]);
-
-const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const supportsDisabled = (el: Element): boolean =>
   el.namespaceURI === HTML_NS &&

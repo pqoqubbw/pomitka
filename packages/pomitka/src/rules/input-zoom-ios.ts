@@ -2,6 +2,7 @@ import { clipsAll, isAriaHidden, styleOf } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { replaced } from "../core/sheet";
+import { HTML_NS } from "../core/text";
 import type {
   CardCopy,
   Finding,
@@ -96,7 +97,7 @@ const atPhoneWidth = (el: Element): boolean => {
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     !ctx.slice(PHONE_KEY, () => atPhoneWidth(el)) ||
-    el.namespaceURI !== "http://www.w3.org/1999/xhtml" ||
+    el.namespaceURI !== HTML_NS ||
     !takesText(el) ||
     matchesOf(el, ":disabled") ||
     (el.localName !== "select" && hasAttrOf(el, "readonly"))
