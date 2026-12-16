@@ -59,6 +59,7 @@ import { RIM, rimWeight } from "./rim";
 type Point = { x: number; y: number };
 
 type Veil = {
+  passed: readonly Element[];
   style: CSSStyleDeclaration;
   rect: DOMRect;
   last: boolean;
@@ -2320,21 +2321,34 @@ const PSEUDOS = ["::before", "::after"] as const;
 
 const MARGINS = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
 
-const unclipped = (host: Element): boolean => {
+const passedBy = (host: Element): Element[] | null => {
+  const passed: Element[] = [];
+
   for (let at: Element | null = host; at; at = flatParentOf(at)) {
-    const style = getComputedStyle(at);
-
-    if (holds("absolute", style)) {
-      return true;
+    if (holds("absolute", getComputedStyle(at))) {
+      return passed;
     }
 
-    if (clipOf(at, style).length > 0 || at.parentElement !== flatParentOf(at)) {
-      return false;
+    if (at.parentElement !== flatParentOf(at)) {
+      return null;
     }
+
+    passed.push(at);
   }
 
-  return true;
+  return passed;
 };
+
+const unclipped = (passed: readonly Element[]): boolean =>
+  passed.every((at) => clipOf(at, getComputedStyle(at)).length === 0);
+
+const NONE: readonly Element[] = [];
+
+const listed = (passed: readonly Element[] | null): readonly Element[] =>
+  passed ?? NONE;
+
+const freed = (group: boolean, passed: readonly Element[] | null): boolean =>
+  passed !== null && (!group || unclipped(passed));
 
 const SLID = /^(?:none|matrix\(1, 0, 0, 1, [^,()]+, [^,()]+\))$/u;
 
@@ -2345,12 +2359,13 @@ const slid = (style: CSSStyleDeclaration): boolean =>
   );
 
 const copied = (
-  { el, style: host }: Node,
+  { el, group, style: host }: Node,
   style: CSSStyleDeclaration,
-  scene: Scene
+  scene: Scene,
+  passed: readonly Element[] | null
 ): boolean =>
   host.display !== "contents" &&
-  unclipped(el) &&
+  freed(group, passed) &&
   scene.frame === null &&
   style.content === '""' &&
   style.position === "absolute" &&
@@ -2485,6 +2500,8 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
     return veils;
   }
 
+  const passed = passedBy(el);
+
   for (const name of PSEUDOS) {
     const style = getComputedStyle(el, name);
 
@@ -2513,7 +2530,7 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
     const over =
       (inChain || !node.group) && foreAbove(el, { last, style }, scene.el);
 
-    if (!copied(node, style, scene) || (over && scene.glass !== null)) {
+    if (!copied(node, style, scene, passed) || (over && scene.glass !== null)) {
       return null;
     }
 
@@ -2527,7 +2544,7 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
 
     scene.stirs.push(...stirsIn(el));
 
-    veils.push({ last, over, rect, style });
+    veils.push({ last, over, passed: listed(passed), rect, style });
   }
 
   return veils;
@@ -2583,12 +2600,12 @@ const layerVeils = (node: Node, list: Node[]): void => {
   const { el, style } = node;
   const outer = clipOf(el, style).length > 0 ? [...node.clips, el] : node.clips;
 
-  for (const { last, over, rect, style: skin } of node.veils) {
+  for (const { last, over, passed, rect, style: skin } of node.veils) {
     (node.group ? node.kids : list).push({
       adrift: false,
       bare: false,
       pinned: node.pinned,
-      clips: node.group ? [] : outer,
+      clips: node.group ? [] : outer.filter((at) => !passed.includes(at)),
       el,
       fore: { last, over },
       group: true,
@@ -2695,7 +2712,11 @@ const attach = (scene: Scene, el: Element): Node | null => {
     if (s.display !== "contents" && isolates(at)) {
       const parent = attach(scene, at);
 
-      if (parent === null || (!held && clipsKids(parent, s))) {
+      if (
+        parent === null ||
+        ((!held || node.veils.some(({ passed }) => passed.includes(at))) &&
+          clipsKids(parent, s))
+      ) {
         scene.ok = false;
 
         return null;

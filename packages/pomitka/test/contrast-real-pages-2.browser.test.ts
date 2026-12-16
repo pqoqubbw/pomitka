@@ -31,6 +31,25 @@ const still = (fill: string): string => {
 
 const corner = (fill: string): string => `url("${still(fill)}")`;
 
+const gridTile = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 40;
+  canvas.height = 40;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = "rgb(246, 246, 243)";
+    paint.fillRect(0, 0, 40, 40);
+    paint.fillStyle = "rgb(230, 230, 225)";
+    paint.fillRect(0, 0, 40, 1);
+    paint.fillRect(0, 0, 1, 40);
+  }
+
+  return `url("${canvas.toDataURL("image/png")}")`;
+};
+
 const slim = (fill: string): string => {
   const canvas = document.createElement("canvas");
 
@@ -212,6 +231,27 @@ const stackOf = (chips: string): string =>
   `<div style="background: rgb(0, 0, 0); padding: 40px"><div style="display: flex; flex-direction: column; gap: 8px; width: 149px">${chips}</div></div>`;
 
 const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      <style>
+        .lf-wrap { position: relative; background: rgb(237, 237, 232); }
+        .lf-grid { overflow-x: clip; }
+        .lf-article { padding: 24px 32px; background: rgb(246, 246, 243) ${gridTile()} 0 0 / 40px 40px; font: 14px/20px sans-serif; }
+        .lf-article::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(50vmax, rgba(246, 246, 243, 0.15), rgba(246, 246, 243, 0.85)); }
+        .lf-prose { position: relative; }
+      </style>
+      <div class="lf-wrap">
+        <div class="lf-grid">
+          <article class="lf-article">
+            <div class="lf-prose">
+              <a ${UNPLAYED} href="#" style="color: rgb(64, 64, 57)">Models</a>
+              <span ${FAILS} style="color: rgb(170, 170, 165)">Updated last week</span>
+            </div>
+          </article>
+        </div>
+      </div>`,
+    name: "langfuse.com docs text over a grid pattern under a ::before glow whose containing block lies outside an overflow-x clip is replayed without that clip",
+  },
   {
     html: `
       <style>

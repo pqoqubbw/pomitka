@@ -694,6 +694,18 @@ const BUILT: readonly {
     name: "ctan.org footer on a prefixed horizontal gradient",
   },
   {
+    html: `<style>.oracle-pane::before{content:"";position:absolute;inset:0;background:#111}</style><div style="position:relative;height:100%;background:#fff"><div style="overflow:hidden;height:20px"><div class="oracle-pane"></div></div><p data-want="pass" style="${TEXT}position:relative;margin:24px;color:#fff">Shaded by a clip-free pane</p></div>`,
+    name: "white line over a ::before fill whose containing block lies outside the overflow clip around its host",
+  },
+  {
+    html: `<style>.oracle-pane::before{content:"";position:absolute;inset:0;background:#111}</style><div style="position:relative;height:100%;background:#fff"><div style="position:relative;overflow:hidden;height:20px"><div class="oracle-pane"></div></div><p data-want="certain" style="${TEXT}position:relative;margin:24px;color:#fff">Clipped pane leaves it bare</p></div>`,
+    name: "white line beside a ::before fill clipped by its positioned containing block",
+  },
+  {
+    html: `<style>.oracle-pane::before{content:"";position:absolute;inset:0;background:#111}</style><div style="position:relative;height:100%;background:#fff"><div style="overflow:hidden;height:20px;opacity:0.99"><div class="oracle-pane"></div></div><p data-want="review" style="${TEXT}position:relative;margin:24px;color:#fff">Faded clip-free pane</p></div>`,
+    name: "white line over a ::before fill that escapes the overflow clip of a translucent group around its host",
+  },
+  {
     html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:linear-gradient(to right in oklab, oklch(68.5% 0.169 237.323), oklch(62.3% 0.214 259.815))"><p data-want="certain" style="${TEXT}color:#fff">Start free trial</p></div>`,
     name: "tailwind v4 gradient from sky-500 to blue-500 outside srgb",
   },
