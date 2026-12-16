@@ -13,7 +13,7 @@ import {
   shrink,
   wordsOf,
 } from "./layers";
-import { maskClears } from "./mask";
+import { maskBounds, maskClears } from "./mask";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
 import { markAlpha, sizeOf } from "./pixels";
@@ -1702,15 +1702,18 @@ const fillsOf = (
   const patches = patchesFor(style, rect, plain || mark !== null || masked);
 
   return cut(
-    [
-      ...patches,
-      ...strips(style, rect).map((strip) => ({ color: null, rect: strip })),
-      ...shadowPatches(style.boxShadow, rect).map((patch) => ({
-        ...patch,
-        color: plain ? patch.color : null,
-      })),
-    ],
-    (plain || masked) && style.clipPath !== "none" ? clips : null
+    cut(
+      [
+        ...patches,
+        ...strips(style, rect).map((strip) => ({ color: null, rect: strip })),
+        ...shadowPatches(style.boxShadow, rect).map((patch) => ({
+          ...patch,
+          color: plain ? patch.color : null,
+        })),
+      ],
+      (plain || masked) && style.clipPath !== "none" ? clips : null
+    ),
+    tilesOf(style, rect, shift)
   ).map((patch): Fill => ({
     after,
     color: patch.color,
@@ -1723,6 +1726,18 @@ const fillsOf = (
     style: plain || masked ? style : null,
     z,
   }));
+};
+
+const tilesOf = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  shift: Shift
+): DOMRect[] | null => {
+  const [x, y] = cornerInset(style, rect.width, rect.height);
+
+  return plainEffects(style) || stretched(shift) || x > 0 || y > 0
+    ? null
+    : maskBounds(style, rect);
 };
 
 const MARK_URL = /^url\("[^"]+"\)$/u;
