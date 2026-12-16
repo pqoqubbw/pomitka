@@ -211,6 +211,9 @@ const chipOf = (id: string, style: string, text: string): string =>
 const stackOf = (chips: string): string =>
   `<div style="background: rgb(0, 0, 0); padding: 40px"><div style="display: flex; flex-direction: column; gap: 8px; width: 149px">${chips}</div></div>`;
 
+const CORNER_MASK =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M8 0V1H3C1.9 1 1 1.9 1 3V8H0V0H8Z'/%3E%3C/svg%3E\")";
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -417,6 +420,39 @@ const CASES: readonly { name: string; html: string }[] = [
         <p data-expect="contrast:review" style="margin: 0; color: rgb(0, 0, 0); font-weight: 300; text-shadow: white 0 0 3px">haloed</p>
       </div>`,
     name: "fsf.org Donate with a 4 px halo that reaches well under half its color beside the glyphs, and a halo around a light weight whose stems are too thin to estimate",
+  },
+  {
+    html: `
+      <div style="width: 300px; padding: 8px; background-color: rgb(255, 255, 255); background-image: linear-gradient(rgb(255, 255, 255) 5%, rgb(246, 246, 246) 100%); font: 12px sans-serif">
+        <a href="#top" data-expect="contrast:certain" style="color: rgb(0, 153, 215); text-shadow: rgb(255, 255, 255) 0 1px 0">back to top</a>
+      </div>
+      <div style="width: 300px; padding: 8px; background-color: rgb(255, 255, 255); background-image: linear-gradient(rgb(255, 255, 255) 5%, rgb(246, 246, 246) 100%); font: 12px sans-serif">
+        <a href="#top" data-expect="contrast:review" style="color: rgb(0, 153, 215); text-shadow: rgb(0, 0, 0) 0 1px 0">back to top</a>
+      </div>
+      <div style="width: 300px; padding: 8px; background-color: rgb(255, 255, 255); background-image: linear-gradient(rgb(255, 255, 255) 5%, rgb(246, 246, 246) 100%); font: 12px sans-serif">
+        <a href="#top" data-expect="contrast:review" style="color: rgb(0, 153, 215); text-shadow: rgba(0, 0, 0, 0.8) 0 1px 3px, rgba(0, 0, 0, 0.8) 0 1px 3px">back to top</a>
+      </div>`,
+    name: "docs.lob.com back to top link fails over every tone of its gradient even with its white shadow at full strength, while a crisp dark outline could carry it, and so could two soft shadows that stack darker than either alone",
+  },
+  {
+    html: `
+      <style>
+        .mask { overflow: hidden; height: 22.7px; font: 17.6px/21.12px sans-serif }
+        .mask span { display: block; height: 22.7px }
+      </style>
+      <div style="padding: 12px; background: rgb(201, 182, 255)">
+        <div class="mask"><span style="color: rgb(49, 49, 49); text-shadow: rgb(49, 49, 49) 0 26.4px 0">SEE OPEN ROLES</span></div>
+      </div>
+      <div style="padding: 12px; background: rgb(51, 153, 255)">
+        <div class="mask"><span data-expect="contrast:certain" style="color: rgb(255, 255, 255); text-shadow: rgb(0, 0, 0) 0 26.4px 0">SEE OPEN ROLES</span></div>
+      </div>
+      <div style="padding: 12px; background: rgb(201, 182, 255)">
+        <div class="mask" style="overflow: visible"><span data-expect="contrast:review" style="color: rgb(49, 49, 49); text-shadow: rgb(49, 49, 49) 0 26.4px 0">SEE OPEN ROLES</span></div>
+      </div>
+      <div style="padding: 12px; background: rgb(201, 182, 255)">
+        <div class="mask"><span data-expect="contrast:review" style="color: rgb(49, 49, 49); text-shadow: rgb(49, 49, 49) 0 26.4px 0">SEE OPEN ROLES</span><span>ROLL</span></div>
+      </div>`,
+    name: "mdhub.ai rolling button label whose text shadow copy sits a line below inside a box that clips it, unlike a box that shows it or can scroll it into view",
   },
   {
     html: `
@@ -1519,6 +1555,39 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "linear.app/documents text and a frosted badge under a fade that sits in a wrapper of its own inside the card",
   },
+  {
+    html: `
+      <style>
+        .lf-box { position: relative; width: 420px; margin-bottom: 16px; border: 1px solid rgb(207, 207, 201); background: rgb(246, 246, 243); font: 14px/28px sans-serif; }
+        .lf-box::before { content: ""; position: absolute; inset: -1px; z-index: 10; pointer-events: none; background: rgb(64, 64, 57); mask-image: ${CORNER_MASK}, ${CORNER_MASK}; mask-position: 0 0, 100% 100%; mask-size: 8px 8px; mask-repeat: no-repeat; }
+        .lf-box.tiled::before { mask-repeat: repeat; }
+        .lf-box td { padding: 8px 16px; color: rgb(61, 61, 56); }
+        .lf-box td.faint { color: rgb(170, 170, 165); }
+        .lf-corner { position: absolute; left: 0; top: 0; font: 10px/10px sans-serif; color: rgb(61, 61, 56); }
+      </style>
+      <div class="lf-box"><table><tr><td>Provider</td><td class="faint" data-expect="contrast:certain">API key</td></tr></table></div>
+      <div class="lf-box"><span class="lf-corner" data-expect="contrast:review">ab</span><table><tr><td>Authentication</td></tr></table></div>
+      <div class="lf-box tiled"><table><tr><td data-expect="contrast:review">OpenAI Responses</td></tr></table></div>`,
+    name: "langfuse.com corner box: a pseudo-element masked down to corner tiles paints nothing over the table text away from the corners",
+  },
+  {
+    html: `
+      <style>
+        .kth-item { display: flex; align-items: center; gap: 4px; padding: 8px; border: 0; background: rgb(255, 255, 255); font: 16px/24px sans-serif; color: rgb(0, 0, 97); }
+        .kth-item::after { content: ""; width: 20px; height: 20px; background: rgb(0, 0, 97); mask-image: ${CORNER_MASK}; mask-size: cover; rotate: 90deg; }
+        .kth-item.faint { color: rgb(160, 160, 180); }
+        .kth-item.wide::after { width: 8px; height: 60px; mask-image: none; }
+        .ax-label { display: flex; gap: 8px; padding: 8px; background: rgb(255, 255, 255); font: 14px/24px sans-serif; color: rgb(26, 26, 26); }
+        .ax-label::before { content: ""; position: relative; top: 2px; bottom: -2px; width: 16px; height: 16px; border-radius: 50%; background: rgb(178, 178, 178); }
+        .ax-label.shifted::before { top: 0; bottom: 0; left: 30px; background: rgb(26, 26, 26); }
+      </style>
+      <button class="kth-item"><span>Utbildning</span></button>
+      <button class="kth-item faint"><span data-expect="contrast:certain">Forskning</span></button>
+      <button class="kth-item wide"><span data-expect="contrast:review">Samverkan</span></button>
+      <label class="ax-label"><span>Compare</span></label>
+      <label class="ax-label shifted"><span data-expect="contrast:review">Compare</span></label>`,
+    name: "kth.se menu chevron turned in its own square and arcteryx.com radio dot nudged down stay beside the label in their row",
+  },
 ];
 
 const DOCTOR_FILL =
@@ -1557,6 +1626,39 @@ describe("contrast on more rows taken from real pages", () => {
 
   it.each(CASES)("$name", async ({ html }) => {
     document.body.innerHTML = `<section>${html}</section>`;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("paper.design fixed footer that page content covers until the page is scrolled to the end is judged on the footer", async () => {
+    document.body.innerHTML = `<section>
+      <main style="position: relative; z-index: 1; overflow: hidden; height: 1600px; background: rgb(252, 252, 250)"><div style="position: absolute; inset: 0; z-index: 0; background-image: ${corner("rgba(0, 0, 0, 0.1)")}; background-size: 8px 8px"></div></main>
+      <footer style="clip-path: border-box; overflow: hidden; height: 1400px; background: rgb(252, 252, 250)">
+        <div style="position: fixed; left: 100px; top: 120px; isolation: isolate">
+          <h4 data-expect="contrast:certain" style="margin: 0; font: 500 14px/28px sans-serif; color: color(srgb 0.094 0.094 0.094 / 0.5)">Tools</h4>
+          <h4 style="margin: 0; font: 500 14px/28px sans-serif; color: rgb(24, 24, 24)">Community</h4>
+          <div style="position: relative; width: 120px">
+            <div style="position: absolute; inset: 0; background-image: ${corner("rgb(236, 236, 236)")}; background-size: 4px 4px"></div>
+            <h4 data-expect="contrast:review" style="position: relative; margin: 0; font: 500 14px/28px sans-serif; color: color(srgb 0.094 0.094 0.094 / 0.5)">Compare</h4>
+          </div>
+        </div>
+      </footer>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("a fixed label under page content that covers it at every scroll offset stays hidden", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: fixed; left: 100px; top: 40px">
+        <p style="margin: 0; font: 14px/28px sans-serif; color: rgb(153, 153, 153)">Behind the page</p>
+      </div>
+      <main style="position: relative; z-index: 1; overflow: hidden; height: 2400px; background: rgb(255, 255, 255)"></main>
+    </section>`;
+
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);

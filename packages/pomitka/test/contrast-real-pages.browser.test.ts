@@ -306,6 +306,18 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="position: fixed; top: 0; right: 0; left: -33554428px; width: 100vw; height: 100vh; z-index: 50; background: rgba(85, 77, 86, 0.5)"></div>
+      <div style="background: rgb(255, 255, 255); padding: 8px"><a data-expect="contrast:certain" style="display: inline-block; padding: 8px 16px; color: rgb(255, 255, 255); background: rgb(57, 137, 249); font: 500 18px/24px sans-serif">Get started</a></div>`,
+    name: "zeplin.io video modal parked far off the screen is not a dimmer over the page",
+  },
+  {
+    html: `
+      <div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: 50; background: rgba(85, 77, 86, 0.5)"></div>
+      <div style="background: rgb(255, 255, 255); padding: 8px"><a style="display: inline-block; padding: 8px 16px; color: rgb(255, 255, 255); background: rgb(57, 137, 249); font: 500 18px/24px sans-serif">Get started</a></div>`,
+    name: "the same modal open over the page leaves the button behind it alone",
+  },
+  {
+    html: `
       <style>
         .chevron::after { content: ""; display: block; width: 20px; height: 20px; margin-left: auto; background: ${ICON} center / 2rem 2rem no-repeat; transform: rotate(180deg); }
         .grow::after { content: ""; display: block; width: 100%; height: 2px; background: currentColor; transform: scaleX(0); }
@@ -1100,11 +1112,11 @@ const CASES: readonly { name: string; html: string }[] = [
         <div style="position: relative; padding: 20px 0; background-image: radial-gradient(at 100% 50%, rgb(242, 242, 242), rgb(255, 255, 255) 80%)">
           <ul style="margin: 0; padding: 0 20px; list-style: none; text-shadow: rgb(255, 255, 255) 0 1px 0; font: 15px/33px sans-serif">
             <li><a href="#draggable" style="color: rgb(77, 77, 77)">Draggable</a></li>
-            <li><a href="#droppable" data-expect="contrast:review" style="color: rgb(153, 153, 153)">Droppable</a></li>
+            <li><a href="#droppable" data-expect="contrast:certain" style="color: rgb(153, 153, 153)">Droppable</a></li>
           </ul>
         </div>
       </div>`,
-    name: "jqueryui.com sidebar links with a white text shadow on a light radial gradient",
+    name: "jqueryui.com sidebar links with a white text shadow on a light radial gradient, where the light link fails over every tone even with the shadow at full strength",
   },
   {
     html: `
