@@ -1014,6 +1014,8 @@ export {
   piled,
   tonesIn,
   toCssLab,
+  fromLinear,
+  oklabToLinear,
   toLinear,
   toOklabOf,
   toOklch,
