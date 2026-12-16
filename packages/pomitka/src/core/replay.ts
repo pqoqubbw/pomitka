@@ -50,7 +50,14 @@ import {
   sinksUnder,
   sunkBelow,
 } from "./order";
-import { grown, mixOf, pictureIn, pictureMark } from "./picture";
+import {
+  grown,
+  mixOf,
+  pictureIn,
+  pictureMark,
+  picturesBusy,
+  picturesIdle,
+} from "./picture";
 import type { Box, Drawn, Levels, Picture } from "./picture";
 import { pause, soleUrl, vectorAt } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
@@ -7691,9 +7698,10 @@ const rendering = (): boolean =>
   STATE.running || STATE.timer !== 0 || QUEUE.length > 0;
 
 const replayBusy = (): boolean =>
-  rendering() || framesBusy() || SWEEPING.count > 0;
+  rendering() || framesBusy() || picturesBusy() || SWEEPING.count > 0;
 
 const replayIdle = async (): Promise<void> => {
+  await picturesIdle();
   await framesIdle();
 
   if (SWEEPING.count > 0) {

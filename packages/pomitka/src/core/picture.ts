@@ -1,5 +1,6 @@
 import { DOC } from "./doc";
 import { holdRechecks } from "./later";
+import { NATIVE_PROMISE } from "./native";
 import { drawingAt, servedTwice, stillAt, stillLoading } from "./pixels";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
@@ -113,6 +114,11 @@ const TWIN_MS = 8000;
 const BITMAPS = new Map<string, Sizing>();
 
 const MAX_BITMAPS = 1024;
+
+const MEASURING: { count: number; idle: (() => void)[] } = {
+  count: 0,
+  idle: [],
+};
 
 const SCRATCH: { paint: Paint | null } = { paint: null };
 
@@ -772,9 +778,26 @@ const sizeInto = async (
   const { wakes } = sizing;
 
   sizing.wakes = new Set();
+  MEASURING.count -= 1;
 
   for (const wake of wakes) {
     wake();
+  }
+
+  if (MEASURING.count === 0) {
+    for (const resolve of MEASURING.idle.splice(0)) {
+      resolve();
+    }
+  }
+};
+
+const picturesBusy = (): boolean => MEASURING.count > 0;
+
+const picturesIdle = async (): Promise<void> => {
+  if (picturesBusy()) {
+    await new NATIVE_PROMISE<void>((resolve) => {
+      MEASURING.idle.push(resolve);
+    });
   }
 };
 
@@ -815,6 +838,7 @@ const bitmapOf = (
   }
 
   BITMAPS.set(url, sizing);
+  MEASURING.count += 1;
 
   void sizeInto(sizing, img, release);
 
@@ -1036,6 +1060,8 @@ export {
   objectOf,
   pictureIn,
   pictureMark,
+  picturesBusy,
+  picturesIdle,
   reachOf,
   regionOf,
   sampled,
