@@ -160,7 +160,7 @@ const shifts = (
   return value;
 };
 
-const hasNeighbour = (el: Element): boolean => {
+const hasNeighbor = (el: Element): boolean => {
   for (let node = el.nextSibling; node; node = node.nextSibling) {
     if (
       node.nodeType === Node.TEXT_NODE &&
@@ -268,7 +268,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     !Number.isFinite(rest) ||
     style.fontVariationSettings !== "normal" ||
     (display === "inline-block" && fixedWidth(el, ctx)) ||
-    !hasNeighbour(el) ||
+    !hasNeighbor(el) ||
     reserved(el, ctx) ||
     !shifts(el, style, rest, hover, ctx)
   ) {
@@ -313,7 +313,7 @@ const hoverShift: Rule = {
   headline,
   meta: {
     family: "improve-layout",
-    help: "bold on hover makes the label wider and pushes its neighbours.",
+    help: "bold on hover makes the label wider and pushes its neighbors.",
     id: RULE_ID,
     label: "hover shift",
     level: "aa",

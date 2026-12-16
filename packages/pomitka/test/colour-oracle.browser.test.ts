@@ -103,8 +103,8 @@ const imageOf = async (el: HTMLElement): Promise<ImageData> => {
   return context.getImageData(0, 0, bitmap.width, bitmap.height);
 };
 
-describe("colour parsing against painted pixels", () => {
-  it("reads every syntax the browser serialises", async () => {
+describe("color parsing against painted pixels", () => {
+  it("reads every syntax the browser serializes", async () => {
     const count = 300;
     const draw = random(SEED);
     const host = document.createElement("div");
@@ -116,15 +116,15 @@ describe("colour parsing against painted pixels", () => {
 
     host.style.cssText = `position:relative;width:${COLUMNS * SIZE}px;height:${Math.ceil(count / COLUMNS) * SIZE}px;background:#fff;color:#123456;`;
 
-    const colours = Array.from({ length: count }, () =>
+    const colors = Array.from({ length: count }, () =>
       pick(draw, syntaxes)(draw)
     );
 
-    for (const [index, colour] of colours.entries()) {
+    for (const [index, color] of colors.entries()) {
       const cell = document.createElement("i");
 
       cell.style.cssText = `position:absolute;left:${(index % COLUMNS) * SIZE}px;top:${Math.floor(index / COLUMNS) * SIZE}px;width:${SIZE}px;height:${SIZE}px;`;
-      cell.style.setProperty("background-color", colour);
+      cell.style.setProperty("background-color", color);
       host.append(cell);
     }
 
@@ -133,7 +133,7 @@ describe("colour parsing against painted pixels", () => {
 
     const image = await imageOf(host);
     const scale = image.width / host.getBoundingClientRect().width;
-    const rows = colours.map((colour, index) => {
+    const rows = colors.map((color, index) => {
       const cell = host.children[index];
       const computed = cell ? getComputedStyle(cell).backgroundColor : "";
       const parsed = parseColor(computed);
@@ -145,7 +145,7 @@ describe("colour parsing against painted pixels", () => {
       );
 
       if (!parsed) {
-        return { colour, computed, verdict: "unparsed" };
+        return { color, computed, verdict: "unparsed" };
       }
 
       const ours = over(premultiply(parsed.rgba), WHITE);
@@ -161,7 +161,7 @@ describe("colour parsing against painted pixels", () => {
         verdict = parsed.outOfGamut ? "wide-gamut" : "mismatch";
       }
 
-      return { colour, computed, delta: Math.round(delta), verdict };
+      return { color, computed, delta: Math.round(delta), verdict };
     });
 
     await writeReport("colour-oracle", rows);

@@ -797,13 +797,13 @@ const LAYOUT_TABLE: readonly EdgeCase[] = [
   {
     expect: { "#a": "none" },
     html: '<table id="a" role="presentation" aria-label="Prices"><tr><th>Name</th></tr><tr><td>Tea</td></tr></table>',
-    name: "role cancelled by a global aria attribute",
+    name: "role canceled by a global aria attribute",
     why: "ARIA 1.2 presentational role conflict resolution: aria-label brings the table role back",
   },
   {
     expect: { "#a": "none" },
     html: '<table id="a" role="presentation" tabindex="0"><tr><th>Name</th></tr><tr><td>Tea</td></tr></table>',
-    name: "role cancelled by focusability",
+    name: "role canceled by focusability",
     why: "ARIA 1.2 conflict resolution: focusable elements keep their implicit role",
   },
   {
@@ -1077,7 +1077,7 @@ const LABEL_FOR: readonly EdgeCase[] = [
     expect: { "#a": "review" },
     html: '<label id="a" for="w">Email</label><div id="w"><input type="email"></div>',
     name: "label pointing at a wrapper div",
-    why: "the input inside the wrapper is not labelled",
+    why: "the input inside the wrapper is not labeled",
   },
   {
     expect: { "#a": "review" },
@@ -1551,7 +1551,7 @@ const CONTAINER_NAME: readonly EdgeCase[] = [
   {
     expect: { "#a": "certain" },
     html: '<span id="e"></span><div id="a" role="region" aria-labelledby="e">x</div>',
-    name: "region labelled by an empty element",
+    name: "region labeled by an empty element",
     why: "the computed name is empty, so the MUST is not met",
   },
   {

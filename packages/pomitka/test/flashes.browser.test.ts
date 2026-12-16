@@ -166,7 +166,7 @@ describe("live flash check", () => {
       .toStrictEqual([]);
   });
 
-  it("asks about text whose colour a script toggles with a transition", async () => {
+  it("asks about text whose color a script toggles with a transition", async () => {
     const current = await run(
       `<p id="a" style="width: 400px; height: 300px; margin: 0; color: #000; transition: color 40ms linear">${"warning ".repeat(80)}</p>`
     );
@@ -189,7 +189,7 @@ describe("live flash check", () => {
     }
   });
 
-  it("keeps watching after a transition is cancelled before its events", async () => {
+  it("keeps watching after a transition is canceled before its events", async () => {
     const current = await run(
       '<div id="a" class="big"></div><div id="b" style="width: 10px; height: 10px; transition: background-color 1s"></div>'
     );

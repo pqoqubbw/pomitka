@@ -187,7 +187,7 @@ const ORIENTATION = `
     .flip { transform: none; }
     @media (orientation: landscape) {
       .lock { transform: rotate(90deg); }
-      .centred { transform: translate(-50%, -50%) rotate(90deg); }
+      .centered { transform: translate(-50%, -50%) rotate(90deg); }
       .icon { transform: rotate(90deg); }
       .turn { transform: rotate(360deg); }
       .same { transform: rotate(90deg); }
@@ -214,7 +214,7 @@ const ORIENTATION = `
   </style>
   <section>
     <div class="full lock" data-expect="orientation-lock:certain"></div>
-    <div class="full centred" data-expect="orientation-lock:certain"></div>
+    <div class="full centered" data-expect="orientation-lock:certain"></div>
     <div class="small icon" data-expect="orientation-lock:review"></div>
     <div class="full turn"></div>
     <div class="full portrait" data-expect="orientation-lock:review"></div>
@@ -318,7 +318,7 @@ describe("names, labels, links, frames and orientation", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("checks links told apart by colour alone", async () => {
+  it("checks links told apart by color alone", async () => {
     document.body.innerHTML = LINKS;
     engine = await audit("aa", [linkInText]);
     expect(mismatches(engine, "aa")).toStrictEqual([]);

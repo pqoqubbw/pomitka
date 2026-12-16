@@ -149,7 +149,7 @@ const verdictOf = (
   }
 
   return deltas.some((value) => (value ?? 0) > TOLERANCE + EPSILON)
-    ? "colour-mismatch"
+    ? "color-mismatch"
     : "ok";
 };
 

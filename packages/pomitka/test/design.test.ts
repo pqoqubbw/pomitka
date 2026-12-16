@@ -25,7 +25,7 @@ describe("design data", () => {
     expect(hexOf(gamutMap([0, 0.516, 0.17]))).toBe("#008329");
   });
 
-  it("keeps colours inside srgb and the extremes unchanged", () => {
+  it("keeps colors inside srgb and the extremes unchanged", () => {
     expect(hexOf(gamutMap([1, 1, 1]))).toBe("#ffffff");
     expect(hexOf(gamutMap([0, 0, 0]))).toBe("#000000");
     expect(hexOf(gamutMap([0.5, 0.5, 0.5]))).toBe("#808080");

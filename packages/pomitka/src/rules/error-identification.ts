@@ -30,14 +30,14 @@ type Kind = { headline: string; value: string; wcag: string };
 
 const RULE_ID = "error-identification";
 
-const COLOUR: Kind = {
+const COLOR: Kind = {
   headline: "only a color marks the error",
   value: "color only",
   wcag: "1.4.1",
 };
 
 const KINDS: Record<string, Kind | undefined> = {
-  colour: COLOUR,
+  color: COLOR,
   icon: {
     headline: "only an icon marks the error",
     value: "icon only",
@@ -412,7 +412,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     if (icons.length > 0) {
       report(field, "icon", "");
     } else if (marked && action.cause.target !== null) {
-      report(field, "colour", "");
+      report(field, "color", "");
     }
   };
 
@@ -474,8 +474,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const kindOf = (issue: Issue): Kind =>
-  KINDS[String(issue.data?.kind)] ?? COLOUR;
+const kindOf = (issue: Issue): Kind => KINDS[String(issue.data?.kind)] ?? COLOR;
 
 const headline = (issue: Issue): string => kindOf(issue).headline;
 
