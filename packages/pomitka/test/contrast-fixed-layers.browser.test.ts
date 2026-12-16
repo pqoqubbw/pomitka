@@ -538,6 +538,18 @@ describe("contrast over what a fixed wrapper under the page holds", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("judges positioned text that rests over a fixed box short of the viewport on that box", async () => {
+    document.body.innerHTML = `<section style="font: 16px/24px sans-serif">
+      <div style="position: fixed; left: 0; top: 0; width: 300px; height: 200px; background: rgb(0, 0, 0)"></div>
+      <p data-expect-webkit="contrast:review" style="position: relative; margin: 0; padding-top: 100px; color: rgb(255, 255, 255)">Over the box</p>
+      <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: relative; margin: 0; color: rgb(51, 51, 51)">Dark on the box</p>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("keeps text over an image inside such a wrapper at review", async () => {
     document.body.innerHTML = million(
       `<div class="mil-stage">${photo()}</div>`,

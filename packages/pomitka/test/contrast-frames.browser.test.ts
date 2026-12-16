@@ -227,7 +227,7 @@ describe.skipIf(!REPLAYS)(
         ${boxed("dark", sheet("dark"), WHITE)}
         ${boxed("light", sheet("light"), WHITE, "contrast:certain")}
         ${boxed("dense", sheet("dense", 2), WHITE)}
-        ${boxed("halved", sheet("halved"), WHITE, REPLAYS ? "contrast:certain" : "contrast:review")}
+        ${boxed("halved", sheet("halved"), WHITE, "contrast:certain")}
         ${boxed("tinted-clear", sheet("tinted-clear"), WHITE)}
         ${boxed("tinted-dull", sheet("tinted-dull"), "rgb(150, 150, 150)", "contrast:certain")}
       </section>`;
@@ -347,10 +347,16 @@ describe.skipIf(!REPLAYS)(
       const real = globalThis.VideoFrame;
 
       globalThis.VideoFrame = class {
-        readonly colorSpace = { transfer: "pq" };
+        readonly colorSpace: { transfer: string };
 
-        close(): void {
-          this.colorSpace.transfer = "pq";
+        readonly close: () => void;
+
+        constructor(video: HTMLVideoElement) {
+          this.colorSpace = {
+            transfer: video.dataset.reel === "bright" ? "pq" : "bt709",
+          };
+
+          this.close = (): undefined => undefined;
         }
       } as unknown as typeof VideoFrame;
 

@@ -92,7 +92,12 @@ import type {
   View,
 } from "../core/fills";
 import { glowBeside } from "../core/glow";
-import { gradientHull, opaqueGradient, stopTones } from "../core/hull";
+import {
+  gradientHull,
+  keptHull,
+  opaqueGradient,
+  stopTones,
+} from "../core/hull";
 import { inkOf } from "../core/ink";
 import {
   BORDER_SIDES,
@@ -162,7 +167,7 @@ import {
   textFrame,
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
-import { isTrackedHost } from "../live/hosts";
+import { hostSet, isTrackedHost } from "../live/hosts";
 import type {
   CardCopy,
   Data,
@@ -1006,9 +1011,9 @@ const sealedSlot = (
 };
 
 const isSealed = (parent: Element, ctx: RuleContext): boolean =>
+  isTrackedHost(parent) &&
   parent.shadowRoot === null &&
-  ctx.shadowRootOf(parent) === null &&
-  isTrackedHost(parent);
+  ctx.shadowRootOf(parent) === null;
 
 const hostOf = (node: Element): Element | null => {
   if (node === DOC.documentElement(document)) {
@@ -1047,11 +1052,18 @@ const chainInto = (
   ctx: RuleContext
 ): boolean => {
   if (!ctx.hosts) {
+    const tracked = hostSet() !== null;
+    let hidden = false;
+
     for (let node: Element | null = el; node; node = lightParent(node)) {
       chain.push(node);
+
+      const parent = parentOf(node);
+
+      hidden ||= tracked && parent !== null && isSealed(parent, ctx);
     }
 
-    return false;
+    return hidden;
   }
 
   const parents = ctx.slice("contrast:parents", newParents);
@@ -1067,12 +1079,7 @@ const chainInto = (
       next = composedParentOf(node, ctx);
       parents.set(node, next);
 
-      if (
-        next !== null &&
-        next === parentOf(node) &&
-        tagOf(next).includes("-") &&
-        isSealed(next, ctx)
-      ) {
+      if (next !== null && next === parentOf(node) && isSealed(next, ctx)) {
         sealed.add(node);
       }
     }
@@ -1266,7 +1273,7 @@ const SHADOW_SPILL = 2;
 
 const UNTURNED = ["transform", "rotate", "scale"] as const;
 
-const shadowsClipped = (el: Element, style: CSSStyleDeclaration): boolean => {
+const clipsShadows = (el: Element, style: CSSStyleDeclaration): boolean => {
   const shadows = shadowsOf(style.textShadow);
   const rects = textRects(el);
 
@@ -1327,6 +1334,24 @@ const shadowsClipped = (el: Element, style: CSSStyleDeclaration): boolean => {
   return false;
 };
 
+const newClipped = (): WeakMap<Element, boolean> => new WeakMap();
+
+const shadowsClipped = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean => {
+  const seen = ctx.pass("contrast:clipped-shadows", newClipped);
+  let cut = seen.get(el);
+
+  if (cut === undefined) {
+    cut = clipsShadows(el, style);
+    seen.set(el, cut);
+  }
+
+  return cut;
+};
+
 const textReason = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -1341,7 +1366,7 @@ const textReason = (
     (style.textShadow !== "none" &&
       (shadowsOf(style.textShadow)?.some((shadow) => shadow.color.a > 0) ??
         true) &&
-      !shadowsClipped(el, style)) ||
+      !shadowsClipped(el, style, ctx)) ||
     haloStroke(style)
   ) {
     return SHADOW_REASON;
@@ -1770,7 +1795,7 @@ const dropTones = (layer: Layer): Rgba[] | null => {
     const colors = match.groups?.args?.match(COLOR_TOKEN) ?? [];
     const color = colors.length === 1 ? parseColor(colors[0] ?? "") : null;
 
-    if (color === null || color === undefined || color.outOfGamut) {
+    if (color === null || color.outOfGamut) {
       return null;
     }
 
@@ -2365,13 +2390,11 @@ const castUnder = (
     ink === null ||
     parseColor(ink.webkitTextFillColor || ink.color)?.rgba.a !== 1 ||
     at + 1 >= chain.length ||
-    !chain
-      .slice(0, at)
-      .every(
-        (node) =>
-          readLayer(node, ctx).opacity === 1 &&
-          readLayer(node, ctx).group === null
-      )
+    !chain.slice(0, at).every((node) => {
+      const { group, opacity } = readLayer(node, ctx);
+
+      return opacity === 1 && group === null;
+    })
   ) {
     return null;
   }
@@ -3352,7 +3375,7 @@ const holdsCover = (node: Element, text: DOMRect): boolean => {
 type Edges = { bottom: number; left: number; right: number; top: number };
 
 const scrollFrameOf = (el: Element): Element | null => {
-  for (let at: Element | null = el; at; at = parentOf(at)) {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
     if (at === document.documentElement || at === document.body) {
       return null;
     }
@@ -3371,12 +3394,38 @@ const scrollFrameOf = (el: Element): Element | null => {
   return null;
 };
 
+const pageStart = (wide: number, tall: number): number | null => {
+  const html = getComputedStyle(document.documentElement);
+  const page: Element | null = DOC.body(document);
+  const body = page === null ? html : getComputedStyle(page);
+
+  if (wide === 0 && tall === 0) {
+    return 0;
+  }
+
+  if (
+    html.writingMode !== "horizontal-tb" ||
+    body.writingMode !== "horizontal-tb" ||
+    (wide > 0 && html.direction !== body.direction)
+  ) {
+    return null;
+  }
+
+  return html.direction === "rtl" ? -wide : 0;
+};
+
 const coversAlways = (box: Edges, text: DOMRect): boolean => {
   const root = DOC.scrollingElement(document) ?? document.documentElement;
   const down = root.scrollTop;
-  const right = Math.abs(root.scrollLeft);
   const tall = Math.max(0, root.scrollHeight - root.clientHeight);
   const wide = Math.max(0, root.scrollWidth - root.clientWidth);
+  const start = pageStart(wide, tall);
+
+  if (start === null) {
+    return false;
+  }
+
+  const right = root.scrollLeft - start;
 
   return (
     box.top + down <= text.top &&
@@ -4190,7 +4239,7 @@ const oneShadow = (
   }
 
   const cast =
-    style.textShadow === "none" || shadowsClipped(sample.from, style)
+    style.textShadow === "none" || shadowsClipped(sample.from, style, ctx)
       ? []
       : shadowsOf(style.textShadow);
   const halo = strokeHalo(style);
@@ -4568,16 +4617,27 @@ const placeOf = (node: Element, ctx: RuleContext): DOMRect | null => {
     : null;
 };
 
+const newHulls = (): Map<string, Rgba[] | null> => new Map();
+
+const hullAt = (
+  style: CSSStyleDeclaration,
+  box: DOMRect | null,
+  text: DOMRect,
+  ctx: RuleContext
+): Rgba[] | null =>
+  keptHull(style, { box, text }, ctx.pass("contrast:hulls", newHulls));
+
 const hullOf = (
   chain: readonly Element[],
   node: Element,
   text: DOMRect,
   ctx: RuleContext
 ): Rgba[] | null =>
-  gradientHull(
+  hullAt(
     readLayer(node, ctx).style,
     travels(chain, node, ctx) || !steady(node, ctx) ? null : placeOf(node, ctx),
-    text
+    text,
+    ctx
   );
 
 type Over = { backs: readonly Rgba[]; floor: Element; text: DOMRect };
@@ -5540,7 +5600,8 @@ const earlyWith = (
   text: TextBox,
   judged: Judged
 ): { early: Finding | null | undefined; shade: number | null } => {
-  const blended = blendedOutcome(el, CHAIN, judged);
+  const blended =
+    reason === SEALED_REASON ? undefined : blendedOutcome(el, CHAIN, judged);
 
   if (blended !== undefined) {
     return { early: blended, shade: null };
@@ -5665,7 +5726,7 @@ const topsOf = (
   const tops =
     style.backgroundImage === "none"
       ? [TRANSPARENT]
-      : gradientHull(style, steady(node, ctx) ? rectOf(node, ctx) : null, text);
+      : hullAt(style, steady(node, ctx) ? rectOf(node, ctx) : null, text, ctx);
   const { look } = readLayer(node, ctx);
 
   if (look?.fills === null) {
@@ -7583,6 +7644,33 @@ const steadyTo = (from: Element, a: Element, b: Element): boolean => {
   return true;
 };
 
+const RANGED: { back: Rgba | null; ratio: number } = { back: null, ratio: 0 };
+
+const noteRange = (inks: readonly Rgba[], backs: readonly Rgba[]): void => {
+  for (const [at, back] of backs.entries()) {
+    const ratio = contrastRatio(inks[at] ?? back, back);
+
+    if (RANGED.back === null || ratio > RANGED.ratio) {
+      RANGED.back = back;
+      RANGED.ratio = ratio;
+    }
+  }
+};
+
+const rangedOf = (found: Finding | null): Finding | null =>
+  found?.tier !== "certain" ||
+  RANGED.back === null ||
+  typeof found.data?.ratio !== "number"
+    ? found
+    : {
+        ...found,
+        data: {
+          ...found.data,
+          bg: toCss(RANGED.back),
+          ratio: Math.floor(RANGED.ratio * CENTS) / CENTS,
+        },
+      };
+
 const rangeHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -7612,11 +7700,14 @@ const rangeHolds = (
 
     return back;
   });
-  const held = holdsAll(
-    backs.map((back) => (judge.fg.a < 1 ? onto(judge.fg, back) : judge.fg)),
-    backs,
-    judge.need
+  const inks = backs.map((back) =>
+    judge.fg.a < 1 ? onto(judge.fg, back) : judge.fg
   );
+  const held = holdsAll(inks, backs, judge.need);
+
+  if (judge.fails && held === false) {
+    noteRange(inks, backs);
+  }
 
   return judge.fails ? held === false : held === true;
 };
@@ -7639,6 +7730,7 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
 
     const range =
       drawn === null &&
+      node instanceof HTMLCanvasElement &&
       !shadow &&
       !away &&
       spill === undefined &&
@@ -8581,7 +8673,7 @@ const checkSample = (
 
   const need = needOf(sample, ctx);
 
-  const moved = motionOutcome(el, chain, { need, sample }, ctx);
+  const moved = motionOutcome(el, chain, { need, sample, sealed }, ctx);
 
   if (moved !== undefined) {
     return moved;
@@ -8856,7 +8948,7 @@ const inksOf = (
       ? placedIn(rectOf(owner.at, ctx), own)
       : null;
   const box = placed !== null && contains(placed, text) ? placed : null;
-  const hull = gradientHull(own, box, text);
+  const hull = hullAt(own, box, text, ctx);
   const colors = new Map(
     (hull ?? []).map((color) => {
       const ink = back.rgba.a > 0 ? onto(color, back.rgba) : color;
@@ -9137,7 +9229,7 @@ const keptOr = (
 const motionOutcome = (
   el: Element,
   chain: readonly Element[],
-  judged: { need: number; sample: Sample },
+  judged: { need: number; sample: Sample; sealed: boolean },
   ctx: RuleContext
 ): Finding | null | undefined => {
   const motion = motionIn(chain, ctx);
@@ -9156,8 +9248,12 @@ const motionOutcome = (
     return keptOr(el, null, ctx);
   }
 
-  return motion === null || HELD.has(motion.el)
-    ? undefined
+  if (motion === null || HELD.has(motion.el)) {
+    return undefined;
+  }
+
+  return judged.sealed
+    ? unknownReview(SEALED_REASON, judged.need, judged.sample)
     : rangeOutcome(el, motion, judged, ctx);
 };
 
@@ -9440,9 +9536,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   LAST.painted = false;
   LAST.plain = false;
   LAST.tinted = false;
+  RANGED.back = null;
 
   try {
-    return remember(el, ctx, replayed(el, checkWith(el, ctx), ctx));
+    return remember(el, ctx, replayed(el, rangedOf(checkWith(el, ctx)), ctx));
   } finally {
     CHAIN.length = 0;
     FADES.length = 0;

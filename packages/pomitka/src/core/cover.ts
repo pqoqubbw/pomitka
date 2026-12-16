@@ -3019,7 +3019,7 @@ const pinnedCover = (
     const stays = fixed && pin.fixed && viewFixed(pin.el);
 
     if (
-      !(pin.below || pin.full) ||
+      !(pin.below || pin.full || underneath(index, pin.el, el)) ||
       pin.el === root ||
       kin.related(pin.el) ||
       !(stays
@@ -3054,14 +3054,28 @@ const freeOf = (free: Free, s: CSSStyleDeclaration): Free => {
   return s.position === "absolute" && free === "" ? "absolute" : free;
 };
 
+const FLEXES: ReadonlySet<string> = new Set(["flex", "inline-flex"]);
+
+const flexFlips = (s: CSSStyleDeclaration, reverse: string): boolean =>
+  FLEXES.has(s.display) &&
+  (s.flexDirection === reverse || s.flexWrap === "wrap-reverse");
+
+const flipsDown = (s: CSSStyleDeclaration): boolean =>
+  s.writingMode !== "horizontal-tb" || flexFlips(s, "column-reverse");
+
+const flipsAcross = (s: CSSStyleDeclaration): boolean =>
+  s.direction === "rtl" ||
+  s.writingMode !== "horizontal-tb" ||
+  flexFlips(s, "row-reverse");
+
 const beforeStart = (
   node: Element,
   s: CSSStyleDeclaration,
   rect: DOMRect,
   box: DOMRect
 ): boolean =>
-  rect.bottom + node.scrollTop <= box.top ||
-  (s.direction !== "rtl" && rect.right + node.scrollLeft <= box.left);
+  (!flipsDown(s) && rect.bottom + node.scrollTop <= box.top) ||
+  (!flipsAcross(s) && rect.right + node.scrollLeft <= box.left);
 
 const outOfReach = (el: Element, text: DOMRect): boolean => {
   let rect = text;

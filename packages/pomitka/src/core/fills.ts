@@ -18,7 +18,7 @@ import { maskBounds, maskClears } from "./mask";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
 import { markAlpha, sizeOf } from "./pixels";
-import { gapTo } from "./tilt";
+import { gapTo, times as timesLinear, turnOf as turnLinear } from "./tilt";
 import type { Point } from "./tilt";
 
 type Mode =
@@ -699,38 +699,21 @@ const placedShift = (style: CSSStyleDeclaration): Shift | null => {
   return px(z) === 0 && moves.every(Number.isFinite) ? moves : null;
 };
 
-const ANGLE = /^(?<amount>-?[\d.]+(?:e-?\d+)?)deg$/u;
-
 const times = (outer: Shift, inner: Shift): Shift => {
   const [a, b, c, d, e, f] = outer;
   const [p, q, r, s, t, u] = inner;
 
   return [
-    a * p + c * q,
-    b * p + d * q,
-    a * r + c * s,
-    b * r + d * s,
+    ...timesLinear([a, b, c, d], [p, q, r, s]),
     a * t + c * u + e,
     b * t + d * u + f,
   ];
 };
 
 const turnOf = (rotate: string): Shift | null => {
-  if (rotate === "none") {
-    return IDENTITY;
-  }
+  const turn = turnLinear(rotate);
 
-  const amount = ANGLE.exec(rotate.trim())?.groups?.amount;
-
-  if (amount === undefined) {
-    return null;
-  }
-
-  const angle = (Number(amount) * Math.PI) / 180;
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-
-  return [cos, sin, -sin, cos, 0, 0];
+  return turn === null ? null : [...turn, 0, 0];
 };
 
 const stretchOf = (scale: string): Shift | null => {

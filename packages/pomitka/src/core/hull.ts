@@ -59,6 +59,8 @@ const MAX_COLORS = 1200;
 
 const KEY_SCALE = 10_000;
 
+const CORNERS = 16;
+
 const LEGACY = /^(?:rgba?\(|transparent)/u;
 
 const TURNS: Readonly<Record<string, number>> = {
@@ -1450,6 +1452,57 @@ const stack = (top: readonly Rgba[], bottom: readonly Rgba[]): Rgba[] => [
   ).values(),
 ];
 
+const cornerOf = (low: number[], high: number[], mask: number): Rgba => {
+  const pick = (bit: number): number =>
+    Math.floor(mask / 2 ** bit) % 2 === 0 ? (low[bit] ?? 0) : (high[bit] ?? 0);
+  const a = pick(3);
+
+  return a === 0
+    ? CLEAR
+    : { a, b: pick(2) / a, g: pick(1) / a, r: pick(0) / a };
+};
+
+const cornersOf = (tones: readonly Rgba[]): Rgba[] => {
+  const low = [1, 1, 1, 1];
+  const high = [0, 0, 0, 0];
+
+  for (const { a, b, g, r } of tones) {
+    for (const [at, value] of [r * a, g * a, b * a, a].entries()) {
+      low[at] = Math.min(low[at] ?? 1, value);
+      high[at] = Math.max(high[at] ?? 0, value);
+    }
+  }
+
+  if (high.slice(0, 3).some((value) => value > (low[3] ?? 0) + FLAT)) {
+    return [...tones];
+  }
+
+  return [
+    ...new Map(
+      Array.from({ length: CORNERS }, (_, mask) => {
+        const color = cornerOf(low, high, mask);
+
+        return [keyOf(color), color] as const;
+      })
+    ).values(),
+  ];
+};
+
+const fewer = (tones: readonly Rgba[]): readonly Rgba[] =>
+  tones.length > CORNERS ? cornersOf(tones) : tones;
+
+const stackWithin = (
+  top: readonly Rgba[],
+  bottom: readonly Rgba[]
+): Rgba[] | null => {
+  const hull =
+    top.length * bottom.length > MAX_COLORS
+      ? stack(fewer(top), fewer(bottom))
+      : stack(top, bottom);
+
+  return hull.length > MAX_COLORS ? null : hull;
+};
+
 const opaqueGradient = (image: string, size: string): boolean =>
   argsOfList(size).every((value) => FULL.has(value)) &&
   argsOfList(image).some((layer) => {
@@ -1488,9 +1541,9 @@ const hullWith = (
   let hull = first;
 
   for (const layer of rest) {
-    hull = hull === null || layer === null ? null : stack(hull, layer);
+    hull = hull === null || layer === null ? null : stackWithin(hull, layer);
 
-    if (hull === null || hull.length > MAX_COLORS) {
+    if (hull === null) {
       return null;
     }
   }
@@ -1504,10 +1557,42 @@ const gradientHull = (
   text: DOMRect
 ): Rgba[] | null => hullWith(style, { box, text }, true);
 
+const rectKey = (rect: DOMRect | null): string =>
+  rect === null ? "-" : `${rect.left},${rect.top},${rect.width},${rect.height}`;
+
+const keptHull = (
+  style: CSSStyleDeclaration,
+  { box, text }: { box: DOMRect | null; text: DOMRect },
+  kept: Map<string, Rgba[] | null>
+): Rgba[] | null => {
+  const image = style.backgroundImage;
+
+  if (image.includes("url(")) {
+    return gradientHull(style, box, text);
+  }
+
+  const key = [
+    image,
+    style.backgroundSize,
+    style.backgroundAttachment,
+    style.backgroundBlendMode,
+    rectKey(box),
+    rectKey(text),
+  ].join("|");
+  let hull = kept.get(key);
+
+  if (hull === undefined) {
+    hull = gradientHull(style, box, text);
+    kept.set(key, hull);
+  }
+
+  return hull === null ? null : [...hull];
+};
+
 const gradientSamples = (
   style: CSSStyleDeclaration,
   box: DOMRect | null,
   text: DOMRect
 ): Rgba[] | null => hullWith(style, { box, text }, false);
 
-export { gradientHull, gradientSamples, opaqueGradient, stopTones };
+export { gradientHull, gradientSamples, keptHull, opaqueGradient, stopTones };

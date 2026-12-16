@@ -32,6 +32,7 @@ import { createSlicer, nextFrame } from "../core/schedule";
 import { truncate } from "../core/text";
 import { LEVEL_RANK, NEW_IN_22, NOT_IN_21_REASON } from "../core/wcag";
 import type { WcagVersion } from "../core/wcag";
+import { isTrackedHost } from "../live/hosts";
 import type {
   Change,
   Finding,
@@ -3929,7 +3930,7 @@ const createEngine = (options: EngineOptions): Engine => {
       return false;
     }
 
-    if (shadowOf(host) === null) {
+    if (shadowOf(host) === null && !isTrackedHost(host)) {
       return false;
     }
 

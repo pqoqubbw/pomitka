@@ -2050,6 +2050,21 @@ const shaderBand = (
     </div>
   </main>`;
 
+const turnedShader = (id: string, shades: readonly string[]): string => `
+  <main style="position: relative; z-index: 1; overflow: clip; width: 900px; height: 420px; background: rgb(1, 1, 1)">
+    <div style="pointer-events: none; position: absolute; z-index: 1; box-sizing: border-box; left: -100px; top: 300px; width: 700px; height: 900px; rotate: 315deg; transform-origin: 0% 0%">
+      <div style="position: relative; isolation: isolate; width: 100%; height: 100%">
+        <canvas data-shades="${shades.join("|")}" width="350" height="450" style="position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%"></canvas>
+      </div>
+    </div>
+    <div style="position: relative; z-index: 10; padding: 200px 120px">
+      <p id="${id}" style="margin: 0; font: 16px/24px sans-serif; color: rgb(85, 85, 85)">Paper desktop unlocks a new design workflow</p>
+    </div>
+  </main>`;
+
+const olderLine = (tag: string, size: string): string =>
+  `<${tag} data-expect="contrast:certain" style="margin: 0; flex: none; ${size}; color: rgb(153, 153, 153)">Older message</${tag}>`;
+
 const SHADER_MS = 40;
 
 const shaderLoop = (canvas: HTMLCanvasElement): number => {
@@ -2114,6 +2129,24 @@ describe("contrast on more rows taken from real pages", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("chat history in a column-reverse scroller and a row-reverse strip stays judged where it starts above or left of the scroller", async () => {
+    document.body.innerHTML = `<section style="font: 14px/20px sans-serif">
+      <div style="height: 200px; overflow: auto; display: flex; flex-direction: column-reverse; background: rgb(255, 255, 255)">
+        ${Array.from({ length: 6 }, () => olderLine("p", "height: 60px")).join("")}
+      </div>
+      <div style="width: 300px; overflow: auto; display: flex; flex-direction: row-reverse; background: rgb(255, 255, 255)">
+        ${Array.from({ length: 3 }, () => olderLine("span", "width: 200px")).join("")}
+      </div>
+      <div style="width: 300px; height: 100px; overflow: auto; writing-mode: vertical-rl; background: rgb(255, 255, 255)">
+        <div style="block-size: 900px"></div><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153)">Far line</p>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("paper.design fixed footer that page content covers until the page is scrolled to the end is judged on the footer", async () => {
     document.body.innerHTML = `<section>
       <main style="position: relative; z-index: 1; overflow: hidden; height: 1600px; background: rgb(252, 252, 250)"><div style="position: absolute; inset: 0; z-index: 0; background-image: ${corner("rgba(0, 0, 0, 0.1)")}; background-size: 8px 8px"></div></main>
@@ -2160,6 +2193,26 @@ describe("contrast on more rows taken from real pages", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it("a fixed label on a right-to-left page that scrolls sideways out from under page content is judged", async () => {
+    document.documentElement.dir = "rtl";
+
+    document.body.innerHTML = `<section>
+      <div style="position: fixed; left: 20px; top: 40px">
+        <p data-expect="contrast:certain" style="margin: 0; font: 14px/28px sans-serif; color: rgb(153, 153, 153)">Behind the page</p>
+      </div>
+      <main style="position: absolute; z-index: 1; left: 0; top: 0; width: 400vw; height: 120px; background: rgb(255, 255, 255)"></main>
+      <div style="width: 300vw; height: 10px"></div>
+    </section>`;
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      document.documentElement.removeAttribute("dir");
+    }
+  });
 
   it("a fixed label under page content that covers it at every scroll offset stays hidden", async () => {
     document.body.innerHTML = `<section>
@@ -2992,6 +3045,30 @@ describe("contrast on more rows taken from real pages", () => {
         : ["near", "review", COVERED_REASON, "?"],
       ["far", "review", COVERED_REASON, "?"],
     ]);
+  });
+
+  it("paper.design text that fails over a shader canvas in a turned wrapper reports the colors the canvas showed", async () => {
+    document.body.innerHTML = `<section>${turnedShader("dim", ["rgb(40, 40, 60)", "rgb(50, 50, 70)"])}</section>`;
+
+    const loops = [...document.querySelectorAll("canvas")].map(shaderLoop);
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      const found = [...engine.issues.values()].find(
+        (issue) => issue.el?.id === "dim"
+      );
+
+      expect([found?.tier, found?.data?.bg, found?.data?.ratio]).toStrictEqual([
+        "certain",
+        "rgb(37 37 57)",
+        2,
+      ]);
+    } finally {
+      for (const loop of loops) {
+        window.clearInterval(loop);
+      }
+    }
   });
 
   it("paper.design text over a shader canvas in a turned wrapper is judged by every frame the canvas showed under it", async () => {

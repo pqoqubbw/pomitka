@@ -130,6 +130,61 @@ describe("sweep regressions", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("leaves slotted text in a closed shadow root to review when the page has no other shadow host", async () => {
+    document.body.innerHTML = `<section style="background: #fff"><div id="closed-card"><p data-expect="contrast:review" style="color: #ddd">light text in a closed card</p><p data-expect="contrast:review" style="color: #ddd; mix-blend-mode: screen">screened text in a closed card</p></div></section>`;
+
+    document
+      .querySelector("#closed-card")
+      ?.attachShadow({ mode: "closed" })
+      .append(
+        document
+          .createRange()
+          .createContextualFragment(
+            '<div style="background: #000; padding: 20px"><slot></slot></div>'
+          )
+      );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("rechecks slotted text once its host is upgraded with a closed shadow root", async () => {
+    document.body.innerHTML = `<section style="background: #fff"><sweep-late-bar><p data-expect="contrast:review" style="color: #ddd; mix-blend-mode: screen">screened text in a late bar</p></sweep-late-bar></section>`;
+    const audited = await audit("aa", [contrast]);
+
+    engine = audited;
+
+    customElements.define(
+      "sweep-late-bar",
+      hostOf(
+        "closed",
+        '<div style="background: #000; padding: 20px"><slot></slot></div>'
+      )
+    );
+
+    await expect.poll(() => mismatches(audited, "aa")).toStrictEqual([]);
+  });
+
+  it("leaves slotted text in a closed shadow root on a plain element to review", async () => {
+    document.body.innerHTML = `${SLOTS}<section style="background: #fff"><div id="closed-div"><p data-expect="contrast:review" style="color: #ddd">light text in a closed div</p></div></section>`;
+
+    document
+      .querySelector("#closed-div")
+      ?.attachShadow({ mode: "closed" })
+      .append(
+        document
+          .createRange()
+          .createContextualFragment(
+            '<div style="background: #000; padding: 20px"><slot></slot></div>'
+          )
+      );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("reads slotted button text with the color and fill of the shadow part that paints it", async () => {
     document.body.innerHTML = WA;
     engine = await audit("aa", [contrast]);
