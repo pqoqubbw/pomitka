@@ -4694,6 +4694,53 @@ type Draft = {
 
 const UPRIGHT = "horizontal-tb";
 
+const originOf = (
+  scene: Pick<Scene, "pin" | "rise" | "slip">
+): Point | null => {
+  const html = DOC.documentElement(document);
+  const style = getComputedStyle(html);
+  const box = html.getBoundingClientRect();
+  const lift = slipFor(scene, html);
+
+  return style.writingMode === UPRIGHT && style.direction === "ltr"
+    ? {
+        x: box.left - (leadingNumber(style.marginLeft) || 0) + lift.x,
+        y: box.top - (leadingNumber(style.marginTop) || 0) + lift.y,
+      }
+    : null;
+};
+
+const docked = (
+  { reach, rim }: { reach: Box; rim: Rim | null },
+  origin: Point | null
+): { reach: Box; rim: Rim | null } => {
+  const left = Math.max(0, (origin?.x ?? reach.left) - reach.left);
+  const top = Math.max(0, (origin?.y ?? reach.top) - reach.top);
+  const cuts = [left, top, 0, 0];
+
+  if (left >= reach.width || top >= reach.height) {
+    return { reach, rim };
+  }
+
+  return {
+    reach: {
+      height: reach.height - top,
+      left: reach.left + left,
+      top: reach.top + top,
+      width: reach.width - left,
+    },
+    rim:
+      rim === null
+        ? null
+        : {
+            ...rim,
+            edges: rim.edges.map((edge, at) =>
+              Math.max(0, edge - (cuts[at] ?? 0))
+            ),
+          },
+  };
+};
+
 const sidelong = (html: Element): boolean =>
   html.scrollWidth > html.clientWidth &&
   (window.scrollX < 0 ||
@@ -4779,7 +4826,11 @@ const sceneOf = (
     return null;
   }
 
-  const { reach, rim } = hemOf(glass, win, { frame, slip });
+  const rise = { x: window.scrollX, y: window.scrollY };
+  const { reach, rim } = docked(
+    hemOf(glass, win, { frame, slip }),
+    frame === null ? originOf({ pin, rise, slip }) : null
+  );
   const frosted = glass.sigma > 0;
   const loose = [pin, frame].every((anchor) => anchor === null) && from === 0;
 
@@ -4806,7 +4857,7 @@ const sceneOf = (
         reach,
         request,
         rim,
-        rise: { x: window.scrollX, y: window.scrollY },
+        rise,
         scope,
         skip: null,
         slip,

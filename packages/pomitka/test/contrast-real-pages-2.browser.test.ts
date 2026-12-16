@@ -1481,6 +1481,16 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "marblism.com sticky glass header that rests over a white band",
   },
+  {
+    html: `
+      <style>body { background-image: linear-gradient(rgb(242, 238, 235), rgb(249, 249, 249)) }</style>
+      <div style="position: absolute; top: 0; left: 0; width: 100%; height: 400px; background: rgb(230, 228, 226)"></div>
+      <div style="position: fixed; top: 0; left: 0; right: 0; z-index: 9; background: rgba(255, 255, 255, 0.4); backdrop-filter: blur(16px)">
+        <a href="#lab" data-expect-webkit="contrast:review" style="display: block; padding: 4px 24px; color: rgb(11, 31, 48); font: 15px / 24px sans-serif">Cloud Lab</a>
+      </div>
+      <div style="height: 1200px"></div>`,
+    name: "ginkgo.bio fixed glass nav at the top edge of a page with a gradient background",
+  },
 ];
 
 const DOCTOR_FILL =
