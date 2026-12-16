@@ -1,4 +1,6 @@
 import type { RuleContext } from "../types";
+import { backdropIn } from "./backdrop";
+import type { Layer } from "./backdrop";
 import { parseColor, toLinear } from "./color";
 import type { Rgba } from "./color";
 import { inkOver, slides, tilted, underOthers, viewFixed } from "./cover";
@@ -2788,10 +2790,45 @@ const noteFilters = (facts: Facts, value: string): void => {
   }
 };
 
+const listOf = (style: CSSStyleDeclaration, name: string): string[] =>
+  split(style.getPropertyValue(name));
+
+const layerAt = (
+  lists: readonly (readonly string[])[],
+  image: string,
+  at: number
+): Layer => {
+  const [x, y, size, repeat, origin, clip, attachment] = lists.map(
+    (list) => list[at % list.length] ?? ""
+  );
+
+  return {
+    attachment: attachment ?? "",
+    clip: clip ?? "",
+    image,
+    origin: origin ?? "",
+    repeat: repeat ?? "",
+    size: size ?? "",
+    x: x ?? "",
+    y: y ?? "",
+  };
+};
+
+const LAYER_LISTS = [
+  "background-position-x",
+  "background-position-y",
+  "background-size",
+  "background-repeat",
+  "background-origin",
+  "background-clip",
+  "background-attachment",
+] as const;
+
 const layersOf = (
   node: Pick<Node, "bare" | "style">,
   facts: Facts,
-  color: boolean
+  color: boolean,
+  lift: ((layer: Layer) => Layer | null) | null = null
 ): string[] => {
   const { style } = node;
   const image = style.backgroundImage;
@@ -2813,33 +2850,53 @@ const layersOf = (
     return decl;
   }
 
-  const attachments = split(style.backgroundAttachment);
-  const layers = split(image).map((layer, at) => {
-    const attachment = attachments[at % attachments.length] ?? "scroll";
+  const lists = LAYER_LISTS.map((name) => listOf(style, name));
+  let pictured = false;
+  const layers = split(image).map((value, at) => {
+    const layer = layerAt(lists, value, at);
 
     if (
-      layer === "none" ||
-      (GRADIENT_LAYER.test(layer) && attachment === "scroll")
+      value === "none" ||
+      (GRADIENT_LAYER.test(value) && layer.attachment === "scroll")
     ) {
       return layer;
+    }
+
+    const shown = lift === null ? null : lift(layer);
+
+    if (shown !== null) {
+      pictured = true;
+
+      return shown;
     }
 
     facts.unknown += 1;
     facts.foreign += 1;
 
-    return "linear-gradient(var(--u),var(--u))";
+    return { ...layer, image: "linear-gradient(var(--u),var(--u))" };
   });
 
   for (const mode of split(style.backgroundBlendMode)) {
     facts.harsh ||= !MONOTONE.has(mode);
   }
 
-  decl.push(`background-image:${layers.join(",")}`);
+  decl.push(`background-image:${layers.map((layer) => layer.image).join(",")}`);
 
-  for (const name of ["position", "size", "repeat", "origin", "clip"]) {
+  if (pictured) {
     decl.push(
-      `background-${name}:${style.getPropertyValue(`background-${name}`)}`
+      `background-position-x:${layers.map((layer) => layer.x).join(",")}`,
+      `background-position-y:${layers.map((layer) => layer.y).join(",")}`,
+      `background-size:${layers.map((layer) => layer.size).join(",")}`,
+      `background-repeat:${layers.map((layer) => layer.repeat).join(",")}`,
+      `background-origin:${layers.map((layer) => layer.origin).join(",")}`,
+      `background-clip:${layers.map((layer) => layer.clip).join(",")}`
     );
+  } else {
+    for (const name of ["position", "size", "repeat", "origin", "clip"]) {
+      decl.push(
+        `background-${name}:${style.getPropertyValue(`background-${name}`)}`
+      );
+    }
   }
 
   if (style.backgroundBlendMode !== "normal") {
@@ -3106,10 +3163,82 @@ const mediaOf = (
   return contentOf(node, scene, facts, picture);
 };
 
-const skinOf = (node: Pick<Node, "bare" | "style">, facts: Facts): string[] => {
+const POLL_MS = 250;
+
+const POLLING = new WeakSet<Element>();
+
+const pollFor = (scene: Scene): void => {
+  const { el } = scene;
+
+  if (POLLING.has(el)) {
+    return;
+  }
+
+  const wake = wakeOf(scene);
+
+  POLLING.add(el);
+
+  setTimeout(() => {
+    POLLING.delete(el);
+    wake();
+  }, POLL_MS);
+};
+
+const liftable = (node: Node, scene: Scene): boolean =>
+  !scene.raw &&
+  scene.frame === null &&
+  node.fore === null &&
+  !tilted(node.style) &&
+  node.style.display !== "inline";
+
+const lifterOf =
+  (node: Node, scene: Scene, facts: Facts) =>
+  (layer: Layer): Layer | null => {
+    const { el, rect, style } = node;
+    const shown = backdropIn(el, layer, { reach: scene.reach, rect, style });
+
+    if (shown === "absent") {
+      return { ...layer, image: "none" };
+    }
+
+    if (shown === null || typeof shown === "string" || !("token" in shown)) {
+      if (shown !== null) {
+        facts.loading = true;
+      }
+
+      if (shown instanceof HTMLImageElement) {
+        scene.loads.push(shown);
+      } else if (shown === "polling") {
+        pollFor(scene);
+      }
+
+      return null;
+    }
+
+    facts.unknown += 1;
+    facts.pictures.push(shown);
+
+    return {
+      ...layer,
+      clip: layer.clip,
+      image: `var(--p${facts.pictures.length - 1})`,
+      origin: "border-box",
+      repeat: "no-repeat",
+      size: `${shown.width}px ${shown.height}px`,
+      x: `${shown.left + scene.reach.left - rect.left}px`,
+      y: `${shown.top + scene.reach.top - rect.top}px`,
+    };
+  };
+
+const skinOf = (node: Node, facts: Facts, scene: Scene): string[] => {
   const { style } = node;
   const decl = [
-    ...layersOf(node, facts, true),
+    ...layersOf(
+      node,
+      facts,
+      true,
+      liftable(node, scene) ? lifterOf(node, scene, facts) : null
+    ),
     ...edgesOf(style, false),
     `color:${style.color}`,
     `visibility:${style.visibility === "visible" ? "visible" : "hidden"}`,
@@ -3681,7 +3810,7 @@ const emit = (
     }
   }
 
-  const decl = skinOf(node, facts);
+  const decl = skinOf(node, facts, scene);
   let inner = "";
 
   if (node.media) {

@@ -448,8 +448,6 @@ const mixOf = (picture: Picture, mask: number): string | null => {
           data[at + channel] = bounds.high[at + channel] ?? 0;
         }
       }
-
-      data[at + 3] = BYTE;
     }
 
     mix = encoded(data, width, height);
