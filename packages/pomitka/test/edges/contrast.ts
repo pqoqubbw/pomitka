@@ -12,6 +12,9 @@ const over = (under: string, style: string, text: string): string =>
 const turned = (turn: string, fill: string, scrim = ""): string =>
   `<div style="position:relative;height:120px"><div style="position:absolute;left:20px;top:30px;width:300px;height:60px;box-sizing:border-box;padding:4px 8px;background:${fill};${turn}">${scrim}<p id="t" style="margin:0;font:16px/24px sans-serif;white-space:nowrap;color:#111">Label</p></div></div>`;
 
+const glowRow = (ink: number): string =>
+  `<div style="position:relative;width:360px;height:80px;overflow:hidden;background:#000"><div style="position:absolute;top:0;bottom:0;left:-872px;width:2000px;background-image:linear-gradient(to right,color(display-p3 0.58 0 0.89),rgb(185,5,12));opacity:0.1"></div><p id="t" style="position:relative;margin:0;padding:24px 0 0 30px;font:16px/24px sans-serif;color:rgb(${ink},${ink},${ink})">Label</p></div>`;
+
 const CARD = `<div style="position:absolute;inset:4px;background:#fff;outline:1px solid #ddd;border-radius:8px"></div>`;
 
 const FIELD =
@@ -815,6 +818,18 @@ const GRADIENTS: readonly EdgeCase[] = [
     html: p("color:#222;background:linear-gradient(90deg,#fff,#f2f2f2)"),
     name: "dark text on a near white gradient",
     why: "above 14:1 everywhere",
+  },
+  {
+    expect: { "#t": "review" },
+    html: glowRow(119),
+    name: "gray text over a faint glow from a wide-gamut purple to an srgb red",
+    why: "black is 4.6:1, every stop tone at 10% keeps 4.5:1, but the oklab blend between the two stops lightens to 4.46:1 and the screen shows 4.45:1 to 4.47:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: glowRow(121),
+    name: "lighter gray text over the same faint wide-gamut glow",
+    why: "4.6:1 on the lightest point of the blend",
   },
   {
     expect: { "#t": "none" },

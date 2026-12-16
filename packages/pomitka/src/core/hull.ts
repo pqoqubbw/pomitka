@@ -1,5 +1,13 @@
-import { luminance, mixOklab, parseColor, tonesIn } from "./color";
-import type { Rgba } from "./color";
+import {
+  fromLinear,
+  luminance,
+  mixOklab,
+  oklabToLinear,
+  parseColor,
+  toOklabOf,
+  tonesIn,
+} from "./color";
+import type { ParsedColor, Rgba } from "./color";
 import {
   GRADIENT_CALL,
   LINEAR_CALL,
@@ -1272,12 +1280,108 @@ const spreadOf = (
   return out;
 };
 
+const CUBIC_STEPS = 3;
+
+const rootsIn = (a: number, b: number, c: number): number[] => {
+  if (Math.abs(a) <= FLAT) {
+    return Math.abs(b) <= FLAT ? [] : [-c / b];
+  }
+
+  const square = b * b - 4 * a * c;
+
+  if (square < 0) {
+    return [];
+  }
+
+  const root = Math.sqrt(square);
+
+  return [(-b - root) / (2 * a), (-b + root) / (2 * a)];
+};
+
+const cubicRange = ([y0 = 0, y1 = 0, y2 = 0, y3 = 0]: readonly number[]): [
+  number,
+  number,
+] => {
+  const d1 = y1 - y0;
+  const d2 = y2 - 2 * y1 + y0;
+  const d3 = y3 - 3 * y2 + 3 * y1 - y0;
+  const at = (s: number): number =>
+    y0 + d1 * s + (d2 * s * (s - 1)) / 2 + (d3 * s * (s - 1) * (s - 2)) / 6;
+  const values = [
+    0,
+    CUBIC_STEPS,
+    ...rootsIn(d3 / 2, d2 - d3, d1 - d2 / 2 + d3 / 3).filter(
+      (s) => s > 0 && s < CUBIC_STEPS
+    ),
+  ].map(at);
+
+  return [Math.min(...values), Math.max(...values)];
+};
+
+const chordBox = (from: Rgba, to: Rgba): Rgba[] => {
+  const [l0, a0, b0] = toOklabOf(from);
+  const [l1, a1, b1] = toOklabOf(to);
+  const samples = Array.from({ length: CUBIC_STEPS + 1 }, (_, step) => {
+    const t = step / CUBIC_STEPS;
+
+    return oklabToLinear([lerp(l0, l1, t), lerp(a0, a1, t), lerp(b0, b1, t)]);
+  });
+  const [r, g, b] = CHANNELS.map((c) =>
+    cubicRange(samples.map((sample) => sample[c])).map(fromLinear)
+  );
+
+  return [
+    [0, -MARGIN],
+    [1, MARGIN],
+  ].map(([k = 0, pad = 0]) => ({
+    a: from.a,
+    b: (b?.[k] ?? 0) + pad,
+    g: (g?.[k] ?? 0) + pad,
+    r: (r?.[k] ?? 0) + pad,
+  }));
+};
+
+const wideSpread = (
+  colors: readonly ParsedColor[],
+  curved: boolean,
+  hinted: boolean
+): Rgba[] | null => {
+  const out: Rgba[] = [];
+
+  for (let index = 1; index < colors.length; index += 1) {
+    const from = colors[index - 1];
+    const to = colors[index];
+
+    if (
+      curved &&
+      from !== undefined &&
+      to !== undefined &&
+      (from.outOfGamut || to.outOfGamut) &&
+      from.rgba.a > 0 &&
+      to.rgba.a > 0
+    ) {
+      if (from.rgba.a !== to.rgba.a || hinted) {
+        return null;
+      }
+
+      for (const head of tonesIn(from)) {
+        for (const tail of tonesIn(to)) {
+          out.push(...chordBox(head, tail));
+        }
+      }
+    }
+  }
+
+  return out;
+};
+
 const listed = (
   parts: readonly string[],
   head: Pick<Head, "blend" | "curved">
 ): Rgba[] | null => {
   const tones: Rgba[] = [];
   const plain: Rgba[][] = [[]];
+  const colors: ParsedColor[] = [];
   let hinted = false;
 
   for (const part of parts) {
@@ -1286,6 +1390,7 @@ const listed = (
 
     if (parsed !== null) {
       tones.push(...tonesIn(parsed));
+      colors.push(parsed);
 
       if (parsed.outOfGamut) {
         plain.push([]);
@@ -1308,6 +1413,14 @@ const listed = (
 
     tones.push(...spread);
   }
+
+  const wide = wideSpread(colors, head.curved, hinted);
+
+  if (wide === null) {
+    return null;
+  }
+
+  tones.push(...wide);
 
   return tones.length > 0 ? tones : null;
 };

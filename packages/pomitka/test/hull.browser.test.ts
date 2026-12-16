@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { luminance, mixOklab } from "../src/core/color";
+import { luminance, mixOklab, parseColor } from "../src/core/color";
 import type { Rgba } from "../src/core/color";
 import { gradientHull, stopTones } from "../src/core/hull";
 
@@ -90,5 +90,27 @@ describe(stopTones, () => {
     expect(
       Math.max(...(tones ?? []).map((tone) => tone.g))
     ).toBeGreaterThanOrEqual(Math.max(...curve.map((color) => color.g)));
+  });
+
+  it("spans the channels an oklab blend reaches from a stop outside srgb", () => {
+    const wide = parseColor("color(display-p3 0.58 0 0.89)");
+    const tones = stopTones(
+      "linear-gradient(color(display-p3 0.58 0 0.89), rgb(185, 5, 12))"
+    );
+    const curve = [wide?.rgba, wide?.mapped, wide?.wide].flatMap((from) =>
+      from === undefined ? [] : along(from, rgb(185, 5, 12), mixOklab)
+    );
+
+    expect(
+      Math.max(...(tones ?? []).map((tone) => tone.g))
+    ).toBeGreaterThanOrEqual(Math.max(...curve.map((color) => color.g)));
+  });
+
+  it("refuses an oklab blend from a stop outside srgb to a stop of another opacity", () => {
+    expect(
+      stopTones(
+        "linear-gradient(color(display-p3 0.58 0 0.89 / 0.5), rgb(185, 5, 12))"
+      )
+    ).toBeNull();
   });
 });
