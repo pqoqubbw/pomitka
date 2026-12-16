@@ -255,6 +255,20 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .lf-callout { position: relative; width: 560px; margin-bottom: 12px; padding: 16px 24px; background: repeating-linear-gradient(315deg, rgb(246, 246, 243), rgb(246, 246, 243) 2px, rgb(236, 226, 205) 4px, rgb(246, 246, 243) 4px, rgb(246, 246, 243) 6px); font: 14px/20px sans-serif; }
+        .lf-callout::before { content: ""; position: absolute; inset: -1px; z-index: 10; pointer-events: none; background: rgb(64, 64, 57); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M0 0H8V1H1V8H0Z'/%3E%3C/svg%3E") 0 0 / 8px 8px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M0 0H8V1H1V8H0Z'/%3E%3C/svg%3E") 100% 100% / 8px 8px no-repeat; }
+        .lf-corner { position: absolute; left: 0; top: 0; font: 10px/12px sans-serif; }
+      </style>
+      <div class="lf-callout">
+        <span ${UNPLAYED} style="color: rgb(61, 61, 56)">Retry failed requests on another connection</span>
+        <span ${FAILS} style="color: rgb(180, 180, 175)">Draft</span>
+        <span data-expect="contrast:review" class="lf-corner" style="color: rgb(61, 61, 56)">Tip</span>
+      </div>`,
+    name: "langfuse.com callout corner marks drawn by a masked ::before stay out of the replay for text clear of the mask tiles, and text under a tile stays for review",
+  },
+  {
+    html: `
+      <style>
         .ctan-foot { padding: 12px 16px; background-color: rgb(136, 136, 136); background-image: -webkit-linear-gradient(top, rgb(221, 221, 221), rgb(136, 136, 136)); font: 13px/22px sans-serif; }
         .ctan-foot a { display: inline-block; padding: 0 16px; border-radius: 4px; background-color: rgb(204, 204, 204); background-image: -webkit-linear-gradient(top, rgb(255, 255, 255), rgb(204, 204, 204)); color: rgb(66, 66, 133); text-decoration: none; }
         .ctan-foot span { color: rgb(110, 110, 110); }

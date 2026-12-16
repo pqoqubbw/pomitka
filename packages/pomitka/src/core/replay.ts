@@ -411,6 +411,18 @@ const CORNERS = [
   "bottom-left",
 ] as const;
 
+const MASK_LISTS = [
+  "mask-image",
+  "mask-size",
+  "mask-position",
+  "mask-repeat",
+  "mask-origin",
+] as const;
+
+const NO_REPEAT = /^no-repeat(?: no-repeat)?$/u;
+
+const UNTURNED = ["transform", "rotate", "scale", "translate"] as const;
+
 const MASKS = [
   "mask-image",
   "mask-size",
@@ -1062,12 +1074,76 @@ const hazeOf = (filter: string): number | null => {
   return radius === undefined ? null : Math.ceil(Number(radius) * BLUR_REACH);
 };
 
+const TILE_LENGTH = /^(?<at>-?[\d.]+)(?<unit>px|%)$/u;
+
+const tileAt = (value: string, room: number): number | null => {
+  const match = TILE_LENGTH.exec(value)?.groups;
+
+  if (match === undefined) {
+    return null;
+  }
+
+  const at = Number(match.at);
+
+  return match.unit === "px" ? at : (room * at) / 100;
+};
+
+const tileOf = (
+  box: DOMRect,
+  [image = "", size = "", place = "", repeat = "", origin = ""]: string[]
+): DOMRect | null => {
+  const [width = null, height = null] = size
+    .split(" ")
+    .map((part) => (part.endsWith("px") ? tileAt(part, 0) : null));
+  const [x = "", y = ""] = place.split(" ");
+
+  if (
+    image === "none" ||
+    origin !== "border-box" ||
+    !NO_REPEAT.test(repeat) ||
+    width === null ||
+    height === null
+  ) {
+    return null;
+  }
+
+  const left = tileAt(x, box.width - width);
+  const top = tileAt(y, box.height - height);
+
+  return left === null || top === null
+    ? null
+    : new DOMRect(box.left + left, box.top + top, width, height);
+};
+
+const maskTiles = (
+  style: CSSStyleDeclaration,
+  box: DOMRect
+): DOMRect[] | null => {
+  if (
+    !masked(style) ||
+    !UNTURNED.every((name) => style.getPropertyValue(name) === "none")
+  ) {
+    return null;
+  }
+
+  const lists = MASK_LISTS.map((name) => split(maskOf(style, name)));
+  const tiles = (lists[0] ?? []).map((_, at) =>
+    tileOf(
+      box,
+      lists.map((list) => list[at % list.length] ?? "")
+    )
+  );
+
+  return tiles.every((tile) => tile !== null) ? tiles : null;
+};
+
 const apart = (
   el: Element,
   style: CSSStyleDeclaration,
   area: DOMRect | null
 ): boolean => {
   const haze = hazeOf(style.filter);
+  const box = sweptPseudo(blockOf(el, "absolute"), style);
 
   return (
     area !== null &&
@@ -1075,9 +1151,8 @@ const apart = (
     style.position === "absolute" &&
     style.boxShadow === "none" &&
     style.outlineStyle === "none" &&
-    !meets(
-      grown(sweptPseudo(blockOf(el, "absolute"), style), haze),
-      grown(area, APART)
+    (maskTiles(style, box) ?? [box]).every(
+      (part) => !meets(grown(part, haze), grown(area, APART))
     )
   );
 };
