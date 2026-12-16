@@ -904,17 +904,27 @@ const sizeOf = (layer: string): readonly [number, number] | null => {
 
 const STILLS = new Map<string, boolean>();
 
+const VECTORS = new Map<string, string>();
+
+const MAX_VECTOR = 65_536;
+
 const loadStill = async (
   url: string,
   key: string,
   since: number
 ): Promise<void> => {
-  const still = await bytesOf(url, AS_IMAGE)
-    .then((bytes) => bytes !== null && kindOf(bytes) === "raster")
-    .catch(() => false);
+  const bytes = await bytesOf(url, AS_IMAGE).catch(() => null);
+  const kind = bytes === null ? null : kindOf(bytes);
+
+  if (bytes !== null && kind === "svg" && bytes.length <= MAX_VECTOR) {
+    VECTORS.set(
+      url,
+      `data:image/svg+xml,${encodeURIComponent(new TextDecoder().decode(bytes))}`
+    );
+  }
 
   LOADS.delete(key);
-  STILLS.set(url, still);
+  STILLS.set(url, kind === "raster");
 
   if (MISSED.delete(key) && since + LATE > performance.now()) {
     rescanReaders();
@@ -936,6 +946,9 @@ const stillAt = (url: string): boolean | undefined => {
 
 const stillLoading = (url: string): boolean => LOADS.has(`still ${url}`);
 
+const vectorAt = (url: string): string | null =>
+  stillAt(url) === false ? (VECTORS.get(url) ?? null) : null;
+
 export type { Grid };
 export {
   gridOf,
@@ -949,5 +962,6 @@ export {
   stillAt,
   stillLoading,
   toneSamples,
+  vectorAt,
   windowTone,
 };

@@ -51,7 +51,7 @@ import {
 } from "./order";
 import { grown, mixOf, pictureIn, pictureMark } from "./picture";
 import type { Box, Picture } from "./picture";
-import { pause } from "./pixels";
+import { pause, vectorAt } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
 import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
@@ -3285,17 +3285,27 @@ const pollFor = (scene: Scene): void => {
 };
 
 const liftable = (node: Node, scene: Scene): boolean =>
-  !scene.raw &&
   scene.frame === null &&
   node.fore === null &&
   !tilted(node.style) &&
   node.style.display !== "inline";
 
+const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
+
 const lifterOf =
   (node: Node, scene: Scene, facts: Facts) =>
   (layer: Layer): Layer | null => {
     const { el, rect, style } = node;
-    const shown = backdropIn(el, layer, { reach: scene.reach, rect, style });
+    const reach = scene.raw ? viewOf() : scene.reach;
+    const url = URL_ONLY.exec(layer.image)?.groups?.url;
+    const vector =
+      url === undefined || layer.attachment !== "scroll" ? null : vectorAt(url);
+
+    if (vector !== null) {
+      return { ...layer, image: `url("${vector}")` };
+    }
+
+    const shown = backdropIn(el, layer, { reach, rect, style });
 
     if (shown === "absent") {
       return { ...layer, image: "none" };
@@ -3325,8 +3335,8 @@ const lifterOf =
       origin: "border-box",
       repeat: "no-repeat",
       size: `${shown.width}px ${shown.height}px`,
-      x: `${shown.left + scene.reach.left - rect.left}px`,
-      y: `${shown.top + scene.reach.top - rect.top}px`,
+      x: `${shown.left + reach.left - rect.left}px`,
+      y: `${shown.top + reach.top - rect.top}px`,
     };
   };
 
@@ -3535,6 +3545,11 @@ type Sweep = {
   shown: WeakMap<Element, { at: string; picture: Picture | null }>;
 };
 
+type Plate = {
+  body: string;
+  pictures: readonly Picture[];
+};
+
 const SWEEPS = new WeakMap<Element, Map<string, Sweep>>();
 
 const SWEEPING = { count: 0 };
@@ -3553,11 +3568,12 @@ const viewOf = (): Box => {
 };
 
 const sweepShot = async (
-  body: string,
+  plate: Plate,
   view: Box,
   snap: Snap,
   top = 0
 ): Promise<Snap | "skewed" | null> => {
+  const { body, pictures } = plate;
   const rows =
     Math.floor(
       MAX_ATLAS /
@@ -3577,7 +3593,7 @@ const sweepShot = async (
   const cells = ["#000", "#fff"].map((fill) => ({
     body: `<div style="position:absolute;left:0;top:${-top}px;width:${view.width}px;height:${view.height}px">${body}</div>`,
     mapped: false,
-    vars: `--u:${fill}`,
+    vars: `--u:${fill}${pictures.map((picture, n) => `;--p${n}:url('${fill === "#000" ? picture.low : picture.high}')`).join("")}`,
     win,
     y: 0,
   }));
@@ -3601,7 +3617,7 @@ const sweepShot = async (
   }
 
   return top + rows < view.height
-    ? await sweepShot(body, view, snap, top + rows)
+    ? await sweepShot(plate, view, snap, top + rows)
     : snap;
 };
 
@@ -3637,7 +3653,7 @@ const sweepDone = (sweep: Sweep, tiles: Tiles | null): void => {
 
 const sweepRun = async (
   sweep: Sweep,
-  body: string,
+  plate: Plate,
   blur: number,
   view: Box
 ): Promise<void> => {
@@ -3650,7 +3666,7 @@ const sweepRun = async (
     const size = view.width * view.height * 4;
     const sharp = blur === 0 || blur * rasterScale() <= (await softLimit());
     const snap = sharp
-      ? await sweepShot(body, view, {
+      ? await sweepShot(plate, view, {
           black: new Uint8ClampedArray(size),
           span: { x0: 0, x1: view.width, y0: 0, y1: view.height },
           white: new Uint8ClampedArray(size),
@@ -3658,6 +3674,7 @@ const sweepRun = async (
       : null;
 
     STATE.broken ||= snap === "skewed";
+
     tiles = snap === null || snap === "skewed" ? null : tilesOf(snap);
   } catch {
     tiles = null;
@@ -3714,11 +3731,13 @@ const overAll = (run: Sweep): Sweep => {
 const runFor = (
   node: Node,
   scene: Scene,
-  body: string,
+  plate: Plate,
   facts: Facts
 ): Sweep | null => {
   const view = viewOf();
-  const key = hashOf(`${body}|${view.width},${view.height}`);
+  const key = hashOf(
+    `${plate.body}|${plate.pictures.map((picture) => picture.token).join(",")}|${view.width},${view.height}`
+  );
   const all = SWEEPS.get(node.el) ?? new Map<string, Sweep>();
   const slot = sweepKey(node);
   const last = all.get(slot);
@@ -3759,7 +3778,13 @@ const runFor = (
 
   all.set(slot, run);
   SWEEPS.set(node.el, all);
-  void sweepRun(run, UNKNOWN + body, facts.blur, view);
+
+  void sweepRun(
+    run,
+    { ...plate, body: UNKNOWN + plate.body },
+    facts.blur,
+    view
+  );
 
   return run;
 };
@@ -3821,8 +3846,8 @@ const sweptBox = (
   scene.raw = false;
 
   if (
-    facts.unknown > 0 ||
-    facts.pictures.length > 0 ||
+    facts.foreign > 0 ||
+    facts.unknown !== facts.pictures.length ||
     facts.loading ||
     facts.sampling ||
     facts.wide
@@ -3830,7 +3855,7 @@ const sweptBox = (
     return null;
   }
 
-  const run = runFor(node, scene, body, facts);
+  const run = runFor(node, scene, { body, pictures: facts.pictures }, facts);
 
   if (run === null) {
     return null;

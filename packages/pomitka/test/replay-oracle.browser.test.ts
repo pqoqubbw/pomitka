@@ -702,7 +702,7 @@ const BUILT: readonly {
     html: `
       <div style="position:relative;display:grid;place-items:center;height:100%;background-image:url(${PHOTO});background-size:cover">
         <div style="grid-area:1 / 1;width:100%;height:100%;background-color:rgba(42, 50, 60, 0.6)"></div>
-        <div style="grid-area:1 / 1;z-index:0;color:#d7dde4"><p data-want="review" style="${TEXT}">Hello there</p></div>
+        <div style="grid-area:1 / 1;z-index:0;color:#d7dde4"><p data-want="certain" style="${TEXT}">Hello there</p></div>
       </div>`,
     name: "daisyui hero with a 60% overlay",
   },
@@ -790,13 +790,13 @@ const BUILT: readonly {
     html: glass(
       `background:url(${PHOTO}) center / cover`,
       "background:rgba(255, 255, 255, 0.2);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)",
-      `<p data-want="review" style="${TEXT}color:#fff">Glass card</p>`
+      `<p data-want="pass" style="${TEXT}color:#fff">Glass card</p>`
     ),
     name: "thin glass card over a photo",
   },
   {
     glass: true,
-    html: `<div style="height:100%;background:#fff"><div style="height:100%;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)"><div style="box-sizing:border-box;height:100%;padding:24px;background-color:#0d0c1c;background-image:url(${LINES}), none;background-size:80px 40px, auto"><p data-want="review" style="${TEXT}color:#f8f4ea">Light text in a frosted page</p></div></div></div>`,
+    html: `<div style="height:100%;background:#fff"><div style="height:100%;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)"><div style="box-sizing:border-box;height:100%;padding:24px;background-color:#0d0c1c;background-image:url(${LINES}), none;background-size:80px 40px, auto"><p data-want="pass" style="${TEXT}color:#f8f4ea">Light text in a frosted page</p></div></div></div>`,
     name: "light text on a dark box with a faint line image inside a frosted wrapper",
   },
   {
