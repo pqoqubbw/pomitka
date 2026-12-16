@@ -25,13 +25,12 @@ while IFS= read -r -d '' file; do
     packages/*)
       everything
       ;;
-    apps/extension/* | apps/*/test/*)
+    apps/extension/* | apps/site/* | apps/*/test/*)
       unit=true
       ;;
     apps/playground/*)
       browser=true
       ;;
-    apps/site/*) ;;
     .github/*.md | .github/ISSUE_TEMPLATE/* | .github/dependabot.yml | .claude/*) ;;
     */*)
       everything

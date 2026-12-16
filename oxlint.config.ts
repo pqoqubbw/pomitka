@@ -184,6 +184,19 @@ export default defineConfig({
       rules: { "eslint/no-empty-function": "off" },
     },
     {
+      files: ["apps/site/app/**/page.tsx", "apps/site/app/**/route.ts"],
+      rules: { "import/exports-last": "off", "import/group-exports": "off" },
+    },
+    {
+      files: ["apps/site/components/search.tsx"],
+      rules: {
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/no-noninteractive-element-interactions": "off",
+        "jsx-a11y/no-noninteractive-element-to-interactive-role": "off",
+        "jsx-a11y/prefer-tag-over-role": "off",
+      },
+    },
+    {
       files: ["apps/playground/src/app.tsx", "apps/playground/src/fresh.tsx"],
       rules: {
         "jsx-a11y/alt-text": "off",

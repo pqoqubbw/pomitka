@@ -1,0 +1,132 @@
+---
+title: Findings
+description: Each problem pomitka finds is one object. This page lists its fields and how its tier is decided.
+---
+
+## Read findings
+
+```ts title="log.ts"
+await pomitka.settled();
+
+for (const finding of pomitka.json()) {
+  console.log(finding.tier, finding.rule, finding.selector);
+}
+```
+
+`json()` and `report().issues` return one object per finding, of the exported type `IssueJson`. The command line's `--json` output uses the same fields. `issues()` returns the live findings with their elements.
+
+## Fields
+
+### Check and verdict
+
+:::fields
+- `id` `string`
+
+  Built from the rule, the element's selector and, for rules that report one, the attribute, so it stays the same between checks while the selector does. Pass it to `answer()`.
+
+- `rule` `string`
+
+  The rule id, such as `contrast`.
+
+- `tier` `"certain" | "review" | "improve"`
+
+  How sure pomitka is. See [Tiers](#tiers).
+
+- `answered` `"fine" | "bug"` optional
+
+  `"fine"` when someone ignored the finding, `"bug"` when someone confirmed it. See [Ignoring from code](/docs/ignoring-from-code).
+:::
+
+### Which criterion
+
+:::fields
+- `level` `"a" | "aa" | "aaa"`
+
+  The WCAG level of the criterion.
+
+- `wcag` `string`
+
+  The criterion, such as `1.4.3`. Empty for improve findings.
+
+- `since` `"2.0" | "2.1" | "2.2"` optional
+
+  The WCAG version that added the criterion.
+
+- `spec` `Source`
+
+  What the finding rests on: `"WCAG 2.2"`, `"WAI-ARIA 1.2"`, `"ARIA in HTML"`, `"ARIA 1.3 ED"`, `"AccName ED"`, `"HTML-AAM WD"`, `"APG"` or `"platform guideline"`.
+:::
+
+### What to change
+
+:::fields
+- `headline` `string`
+
+  What is wrong.
+
+- `reason` `string` optional
+
+  For review, why pomitka could not decide.
+
+- `data` `Record<string, string | number>`
+
+  The measured values, such as the colors and the ratio.
+
+- `fix` `{ text, code? }`
+
+  The change to make, and the code for it when there is one.
+:::
+
+### Which element
+
+:::fields
+- `selector` `string`
+
+  A CSS selector for the element. It starts at the element or the nearest ancestor with a `data-testid` or a unique `id`, so adding one keeps the selector and the `id` stable when the page around it changes.
+
+- `element` `string`
+
+  The tag with its id and first two classes, such as `button#save.btn`.
+
+- `component` `string[]`
+
+  Up to two React component names around the element, nearest first. Empty outside React.
+
+- `rect` `{ x, y, width, height }`
+
+  The element's box in page coordinates, in whole pixels.
+
+- `text` `string`
+
+  The element's text, up to 60 characters. Empty for inputs and text areas.
+
+- `markup` `string`
+
+  The element's opening tag followed by its text, up to 300 characters. Attribute values are kept only for safe attributes, such as `id`, `class` and `role`.
+
+- `frame` `string` optional
+
+  The URL of the iframe it was found in. Only `check` and `verify` set it.
+:::
+
+## Tiers
+
+:::tiers
+- `certain`
+
+  A definite failure. It always rests on WCAG 2.2, WAI-ARIA 1.2 or ARIA in HTML.
+
+- `review`
+
+  pomitka could not decide. Findings based on a draft, such as ARIA 1.3, AccName or HTML-AAM, or on the ARIA Authoring Practices are always review.
+
+- `improve`
+
+  A provable problem outside WCAG. It never counts as a WCAG failure or toward the command line's exit code.
+:::
+
+## Settings and tiers
+
+`wcag: "2.1"` turns findings for the nine criteria added in 2.2 into review, with the reason "a WCAG 2.2 criterion, not part of WCAG 2.1". Those criteria are 2.4.11, 2.4.12, 2.4.13, 2.5.7, 2.5.8, 3.2.6, 3.3.7, 3.3.8 and 3.3.9.
+
+`targetSize: 44` reviews targets under 44 px against 2.5.5, an AAA criterion, even at level AA. `48` also reviews targets between 44 and 48 px, with `spec: "platform guideline"`.

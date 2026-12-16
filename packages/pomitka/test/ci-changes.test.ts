@@ -84,7 +84,7 @@ describe("ci changes", () => {
       false,
       false,
     ],
-    [["apps/site/app/layout.tsx"], false, false],
+    [["apps/site/app/layout.tsx"], false, true],
     [["apps/extension/src/content.ts"], false, true],
     [["apps/site/test/a.test.ts"], false, true],
     [["apps/playground/src/app.tsx"], true, false],
