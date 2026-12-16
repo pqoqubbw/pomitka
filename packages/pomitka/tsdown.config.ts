@@ -214,6 +214,7 @@ const config = defineConfig([
     dts: true,
     entry: { vite: "src/vite.ts" },
     format: "esm",
+    minify: true,
     outExtensions: () => ({ dts: ".d.ts", js: ".js" }),
     platform: "node",
     plugins: [STAMP_VERSION],
