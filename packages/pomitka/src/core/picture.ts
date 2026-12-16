@@ -1,4 +1,5 @@
 import { DOC } from "./doc";
+import { holdRechecks } from "./later";
 import { drawingAt, stillAt, stillLoading } from "./pixels";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
@@ -34,6 +35,12 @@ type Drawn = {
 };
 
 type Overshoot = { share: number; levels: number };
+
+type Twin = {
+  img: HTMLImageElement;
+  state: "loading" | "ready" | "failed";
+  wakes: Set<() => void>;
+};
 
 type Cut = { left: boolean; top: boolean; right: boolean; bottom: boolean };
 
@@ -81,6 +88,14 @@ const FITS: Readonly<Record<string, string>> = {
 const KEPT = new WeakMap<Element, Map<string, Picture | "tainted" | null>>();
 
 const MARK: { url: string | null | undefined } = { url: undefined };
+
+const TWINS = new Map<string, Twin>();
+
+const MAX_TWINS = 16;
+
+const TWIN_MS = 8000;
+
+const SCALED_FITS: ReadonlySet<string> = new Set(["contain", "cover", "fill"]);
 
 const SCRATCH: { paint: Paint | null } = { paint: null };
 
@@ -715,12 +730,119 @@ const drawnIn = (
   };
 };
 
+const twinOf = (url: string, referrer: string): Twin => {
+  const known = TWINS.get(url);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  if (TWINS.size >= MAX_TWINS) {
+    TWINS.clear();
+  }
+
+  const img = DOC.createTag(document, "img");
+  const twin: Twin = { img, state: "loading", wakes: new Set() };
+  const release = holdRechecks();
+
+  const settle = (state: Twin["state"]): void => {
+    if (twin.state !== "loading") {
+      return;
+    }
+
+    twin.state = state;
+    release();
+
+    const { wakes } = twin;
+
+    twin.wakes = new Set();
+
+    for (const wake of wakes) {
+      wake();
+    }
+  };
+
+  img.addEventListener("load", () => {
+    settle("ready");
+  });
+
+  img.addEventListener("error", () => {
+    settle("failed");
+  });
+
+  window.setTimeout(() => {
+    settle("failed");
+  }, TWIN_MS);
+
+  img.crossOrigin = "anonymous";
+  img.referrerPolicy = referrer;
+  img.src = url;
+  TWINS.set(url, twin);
+
+  return twin;
+};
+
+const sameImage = (
+  twin: HTMLImageElement,
+  el: HTMLImageElement,
+  style: CSSStyleDeclaration
+): boolean => {
+  const { naturalHeight: tall, naturalWidth: wide } = el;
+
+  if (twin.naturalWidth === wide && twin.naturalHeight === tall) {
+    return true;
+  }
+
+  const scale = twin.naturalWidth / wide;
+
+  return (
+    SCALED_FITS.has(style.objectFit) &&
+    Math.abs(twin.naturalHeight - tall * scale) <= scale
+  );
+};
+
+const twinIn = (
+  el: HTMLImageElement,
+  place: { box: Box; reach: Box; style: CSSStyleDeclaration },
+  wake: (() => void) | undefined
+): Picture | "sampling" | null => {
+  if (place.style.imageOrientation !== "from-image") {
+    return null;
+  }
+
+  const twin = twinOf(el.currentSrc, el.referrerPolicy);
+
+  if (twin.state === "loading") {
+    if (wake !== undefined) {
+      twin.wakes.add(wake);
+    }
+
+    return "sampling";
+  }
+
+  const { img } = twin;
+
+  if (twin.state === "failed" || !sameImage(img, el, place.style)) {
+    return null;
+  }
+
+  const copied = frameIn(
+    img,
+    { image: img, tall: img.naturalHeight, wide: img.naturalWidth },
+    place,
+    `${el.currentSrc}|twin`
+  );
+
+  return copied === "tainted" ? null : copied;
+};
+
 const pictureIn = (
   el: Element,
   box: Box,
   style: CSSStyleDeclaration,
-  reach: Box
-): Picture | Drawn | "blank" | "loading" | null => {
+  reach: Box,
+  wake?: () => void
+): Picture | Drawn | "blank" | "loading" | "sampling" | null => {
   if (!(el instanceof HTMLImageElement)) {
     return null;
   }
@@ -743,6 +865,7 @@ const pictureIn = (
     return stillLoading(el.currentSrc) ? "loading" : null;
   }
 
+  const place = { box, reach, style };
   const picture = frameIn(
     el,
     {
@@ -754,11 +877,11 @@ const pictureIn = (
         style.rotate !== "none",
       wide: el.naturalWidth,
     },
-    { box, reach, style },
+    place,
     el.currentSrc
   );
 
-  return picture === "tainted" ? null : picture;
+  return picture === "tainted" ? twinIn(el, place, wake) : picture;
 };
 
 export type { Bounds, Box, Cut, Drawn, Picture, Source };

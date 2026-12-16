@@ -2659,7 +2659,7 @@ const anchored = (el: Element, style: CSSStyleDeclaration): boolean => {
       return true;
     }
 
-    if (clipOf(at, s).length > 0) {
+    if (clipOf(at, s).length > 0 && scrolls(at, s)) {
       return false;
     }
   }
@@ -3162,8 +3162,9 @@ const blurred = (style: CSSStyleDeclaration): boolean =>
 const wholeIn = (
   el: Element,
   style: CSSStyleDeclaration,
-  rect: DOMRect
-): Whole | "blank" | "loading" | null => {
+  rect: DOMRect,
+  wake: () => void
+): Whole | "blank" | "loading" | "sampling" | null => {
   const laid = tilted(style) ? tiltOf(style, rect)?.box : rect;
 
   if (laid === undefined || laid.width * laid.height > MAX_WHOLE) {
@@ -3185,7 +3186,7 @@ const wholeIn = (
     top,
     width: Math.ceil(box.left + box.width) - left,
   };
-  const shown = pictureIn(el, box, style, reach);
+  const shown = pictureIn(el, box, style, reach, wake);
 
   return shown === null || typeof shown === "string"
     ? shown
@@ -3219,7 +3220,7 @@ const shownIn = (
 
   if (tagOf(el) === "img" && (blurred(style) || tilted(style))) {
     return blurred(style) && edges.every((edge) => edge === 0)
-      ? wholeIn(el, style, rect)
+      ? wholeIn(el, style, rect, wakeOf(scene))
       : null;
   }
 
@@ -3241,7 +3242,9 @@ const shownIn = (
     );
   }
 
-  return tagOf(el) === "img" ? pictureIn(el, box, style, scene.reach) : null;
+  return tagOf(el) === "img"
+    ? pictureIn(el, box, style, scene.reach, wakeOf(scene))
+    : null;
 };
 
 const drawing = (
