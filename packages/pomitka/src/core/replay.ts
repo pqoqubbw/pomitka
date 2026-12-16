@@ -51,7 +51,7 @@ import {
 } from "./order";
 import { grown, mixOf, pictureIn, pictureMark } from "./picture";
 import type { Box, Picture } from "./picture";
-import { pause } from "./pixels";
+import { pause, vectorAt } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
 import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
@@ -181,6 +181,7 @@ type Scene = {
   ok: boolean;
   sweep: Box | null;
   raw: boolean;
+  lit: Element | null;
 };
 
 type Cell = {
@@ -3052,10 +3053,14 @@ const innerOf = (rect: DOMRect, style: CSSStyleDeclaration): Point => ({
   y: rect.top + widthOf(style, "top"),
 });
 
-const groupDecl = (style: CSSStyleDeclaration, facts: Facts): string[] => {
+const groupDecl = (
+  style: CSSStyleDeclaration,
+  facts: Facts,
+  lit: boolean
+): string[] => {
   const decl = ["isolation:isolate"];
 
-  if (style.opacity !== "1") {
+  if (style.opacity !== "1" && !lit) {
     decl.push(`opacity:${style.opacity}`);
   }
 
@@ -3285,17 +3290,27 @@ const pollFor = (scene: Scene): void => {
 };
 
 const liftable = (node: Node, scene: Scene): boolean =>
-  !scene.raw &&
   scene.frame === null &&
   node.fore === null &&
   !tilted(node.style) &&
   node.style.display !== "inline";
 
+const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
+
 const lifterOf =
   (node: Node, scene: Scene, facts: Facts) =>
   (layer: Layer): Layer | null => {
     const { el, rect, style } = node;
-    const shown = backdropIn(el, layer, { reach: scene.reach, rect, style });
+    const reach = scene.raw ? viewOf() : scene.reach;
+    const url = URL_ONLY.exec(layer.image)?.groups?.url;
+    const vector =
+      url === undefined || layer.attachment !== "scroll" ? null : vectorAt(url);
+
+    if (vector !== null) {
+      return { ...layer, image: `url("${vector}")` };
+    }
+
+    const shown = backdropIn(el, layer, { reach, rect, style });
 
     if (shown === "absent") {
       return { ...layer, image: "none" };
@@ -3325,8 +3340,8 @@ const lifterOf =
       origin: "border-box",
       repeat: "no-repeat",
       size: `${shown.width}px ${shown.height}px`,
-      x: `${shown.left + scene.reach.left - rect.left}px`,
-      y: `${shown.top + scene.reach.top - rect.top}px`,
+      x: `${shown.left + reach.left - rect.left}px`,
+      y: `${shown.top + reach.top - rect.top}px`,
     };
   };
 
@@ -3535,6 +3550,14 @@ type Sweep = {
   shown: WeakMap<Element, { at: string; picture: Picture | null }>;
 };
 
+type Tone = readonly [number, number, number];
+
+type Plate = {
+  body: string;
+  pictures: readonly Picture[];
+  floor: Tone | null;
+};
+
 const SWEEPS = new WeakMap<Element, Map<string, Sweep>>();
 
 const SWEEPING = { count: 0 };
@@ -3553,11 +3576,12 @@ const viewOf = (): Box => {
 };
 
 const sweepShot = async (
-  body: string,
+  plate: Plate,
   view: Box,
   snap: Snap,
   top = 0
 ): Promise<Snap | "skewed" | null> => {
+  const { body, pictures } = plate;
   const rows =
     Math.floor(
       MAX_ATLAS /
@@ -3577,7 +3601,7 @@ const sweepShot = async (
   const cells = ["#000", "#fff"].map((fill) => ({
     body: `<div style="position:absolute;left:0;top:${-top}px;width:${view.width}px;height:${view.height}px">${body}</div>`,
     mapped: false,
-    vars: `--u:${fill}`,
+    vars: `--u:${fill}${pictures.map((picture, n) => `;--p${n}:url('${fill === "#000" ? picture.low : picture.high}')`).join("")}`,
     win,
     y: 0,
   }));
@@ -3601,7 +3625,7 @@ const sweepShot = async (
   }
 
   return top + rows < view.height
-    ? await sweepShot(body, view, snap, top + rows)
+    ? await sweepShot(plate, view, snap, top + rows)
     : snap;
 };
 
@@ -3635,9 +3659,25 @@ const sweepDone = (sweep: Sweep, tiles: Tiles | null): void => {
   }
 };
 
+const floored = (tiles: Tiles, tone: Tone | null): Tiles => {
+  if (tone === null) {
+    return tiles;
+  }
+
+  const at = (index: number): number => tone[index % 3] ?? 0;
+
+  return {
+    ...tiles,
+    high: tiles.high.map((value, index) => Math.max(value, at(index))),
+    low: tiles.low.map((value, index) => Math.min(value, at(index))),
+    over: tiles.over.map((value, index) => Math.max(value, at(index))),
+    under: tiles.under.map((value, index) => Math.min(value, at(index))),
+  };
+};
+
 const sweepRun = async (
   sweep: Sweep,
-  body: string,
+  plate: Plate,
   blur: number,
   view: Box
 ): Promise<void> => {
@@ -3650,7 +3690,7 @@ const sweepRun = async (
     const size = view.width * view.height * 4;
     const sharp = blur === 0 || blur * rasterScale() <= (await softLimit());
     const snap = sharp
-      ? await sweepShot(body, view, {
+      ? await sweepShot(plate, view, {
           black: new Uint8ClampedArray(size),
           span: { x0: 0, x1: view.width, y0: 0, y1: view.height },
           white: new Uint8ClampedArray(size),
@@ -3658,7 +3698,11 @@ const sweepRun = async (
       : null;
 
     STATE.broken ||= snap === "skewed";
-    tiles = snap === null || snap === "skewed" ? null : tilesOf(snap);
+
+    tiles =
+      snap === null || snap === "skewed"
+        ? null
+        : floored(tilesOf(snap), plate.floor);
   } catch {
     tiles = null;
   }
@@ -3714,11 +3758,13 @@ const overAll = (run: Sweep): Sweep => {
 const runFor = (
   node: Node,
   scene: Scene,
-  body: string,
+  plate: Plate,
   facts: Facts
 ): Sweep | null => {
   const view = viewOf();
-  const key = hashOf(`${body}|${view.width},${view.height}`);
+  const key = hashOf(
+    `${plate.body}|${plate.pictures.map((picture) => picture.token).join(",")}|${plate.floor?.join(",") ?? ""}|${view.width},${view.height}`
+  );
   const all = SWEEPS.get(node.el) ?? new Map<string, Sweep>();
   const slot = sweepKey(node);
   const last = all.get(slot);
@@ -3759,7 +3805,13 @@ const runFor = (
 
   all.set(slot, run);
   SWEEPS.set(node.el, all);
-  void sweepRun(run, UNKNOWN + body, facts.blur, view);
+
+  void sweepRun(
+    run,
+    { ...plate, body: UNKNOWN + plate.body },
+    facts.blur,
+    view
+  );
 
   return run;
 };
@@ -3792,6 +3844,55 @@ const sweptShades = (run: Sweep, text: Element, sweep: Box): Picture | null => {
   return picture;
 };
 
+const fading = (el: Element, style: CSSStyleDeclaration): boolean =>
+  (el instanceof HTMLElement &&
+    el.style.opacity !== "" &&
+    style.opacity !== "1") ||
+  style.willChange.split(",").some((name) => name.trim() === "opacity");
+
+const toneOf = (owner: Element): Tone | null => {
+  const style = getComputedStyle(owner);
+  const color = parseColor(style.backgroundColor);
+
+  if (
+    color === null ||
+    color.outOfGamut ||
+    color.rgba.a !== 1 ||
+    style.backgroundImage !== "none" ||
+    bordered(style) ||
+    style.boxShadow !== "none"
+  ) {
+    return null;
+  }
+
+  const { b, g, r } = color.rgba;
+
+  return [Math.round(r * BYTE), Math.round(g * BYTE), Math.round(b * BYTE)];
+};
+
+const floorUnder = (scene: Scene, node: Node): Tone | null => {
+  const html = DOC.documentElement(document);
+  const body: Element | null = DOC.body(document);
+  const own = alphaOf(getComputedStyle(html).backgroundColor) > 0;
+  const owner = own || body === null ? html : body;
+
+  if (
+    !inertFilter(node.style.filter) ||
+    node.style.clipPath !== "none" ||
+    masked(node.style) ||
+    [...scene.nodes.values()].some(
+      (other) =>
+        other.el !== owner &&
+        !node.el.contains(other.el) &&
+        paintsBefore(other.el, node.el)
+    )
+  ) {
+    return null;
+  }
+
+  return toneOf(owner);
+};
+
 const sweptBox = (
   node: Node,
   scene: Scene,
@@ -3805,9 +3906,17 @@ const sweptBox = (
     return null;
   }
 
+  const fades = fading(node.el, node.style);
+  const floor = fades ? floorUnder(scene, node) : null;
+
+  if (fades && floor === null) {
+    return null;
+  }
+
   const facts = newFacts();
 
   scene.raw = true;
+  scene.lit = floor === null ? null : node.el;
 
   const slip = slipFor(scene, node.el);
   const body = emit(
@@ -3819,10 +3928,11 @@ const sweptBox = (
   );
 
   scene.raw = false;
+  scene.lit = null;
 
   if (
-    facts.unknown > 0 ||
-    facts.pictures.length > 0 ||
+    facts.foreign > 0 ||
+    facts.unknown !== facts.pictures.length ||
     facts.loading ||
     facts.sampling ||
     facts.wide
@@ -3830,7 +3940,12 @@ const sweptBox = (
     return null;
   }
 
-  const run = runFor(node, scene, body, facts);
+  const run = runFor(
+    node,
+    scene,
+    { body, floor, pictures: facts.pictures },
+    facts
+  );
 
   if (run === null) {
     return null;
@@ -4029,7 +4144,7 @@ const emit = (
     tilt === null
       ? placedAt(rect, at)
       : [...placedAt(tilt.box, at), ...tilt.css];
-  const group = node.group ? groupDecl(style, facts) : [];
+  const group = node.group ? groupDecl(style, facts, el === scene.lit) : [];
 
   smudge(node, facts, scene, { known, stretch: tilt?.stretch ?? 1 });
 
@@ -5191,6 +5306,7 @@ const sceneOf = (
         open,
         pin,
         raw: false,
+        lit: null,
         reach,
         request,
         rim,
