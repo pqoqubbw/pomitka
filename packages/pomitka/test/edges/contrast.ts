@@ -771,12 +771,12 @@ const GRADIENTS: readonly EdgeCase[] = [
     why: "each of nine evenly spaced colors is above 4.51:1, but the luminance of the blend sinks to 4.48:1 between two of them",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": REPLAYS ? "certain" : "review" },
     html: p(
       "display:inline-block;color:#000;background:linear-gradient(to right in oklab,rgb(161,22,218),rgb(45,221,0))"
     ),
     name: "black text on a purple to green oklab gradient",
-    why: "3.6:1 on the purple end, above 10:1 on the green end",
+    why: "3.6:1 on the purple end, above 10:1 on the green end, so the letters on the purple end fail at their best pixel",
   },
   {
     expect: { "#t": "none" },
