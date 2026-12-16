@@ -1438,6 +1438,29 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(4, 3, 32); padding-bottom: 200px">
+        <nav style="height: 88px; padding: 16px 24px 0; background-image: linear-gradient(rgb(5, 6, 36) 5%, rgba(5, 6, 36, 0) 100%)">
+          <div style="height: 72px; background: rgba(42, 50, 117, 0.5); backdrop-filter: blur(74px) saturate(1.6)">
+            <a href="#cluster" data-expect-webkit="contrast:review" style="display: inline-block; padding: 16px 24px; color: rgb(255, 255, 255); font: 15px / 40px sans-serif">DeepCluster</a>
+          </div>
+        </nav>
+      </div>`,
+    name: "deepinfra.com nav link on a glass bar with a blur wider than the replay window",
+  },
+  {
+    html: `
+      <div style="background: rgb(4, 3, 32); padding-bottom: 200px">
+        <nav style="position: relative; height: 88px; padding: 16px 24px 0; background-image: linear-gradient(rgb(5, 6, 36) 5%, rgba(5, 6, 36, 0) 100%)">
+          <div style="position: absolute; left: 250px; top: 16px; width: 200px; height: 72px; background: rgb(255, 255, 255)"></div>
+          <div style="position: relative; height: 72px; background: rgba(42, 50, 117, 0.5); backdrop-filter: blur(74px) saturate(1.6)">
+            <a href="#cluster" data-expect="contrast:review" style="display: inline-block; padding: 16px 24px; color: rgb(255, 255, 255); font: 15px / 40px sans-serif">DeepCluster</a>
+          </div>
+        </nav>
+      </div>`,
+    name: "deepinfra.com nav link on a glass bar with a wide blur over a white block near the text",
+  },
+  {
+    html: `
       <div style="background: rgb(11, 11, 12)">
         <header style="position: sticky; top: 0; z-index: 60; padding: 24px; background: rgba(11, 11, 12, 0.82); backdrop-filter: blur(24px) saturate(1.5)">
           <button type="button" data-expect-webkit="contrast:review" style="border: 0; background: none; color: rgb(163, 158, 149); font: 15px sans-serif">AI Employees</button>

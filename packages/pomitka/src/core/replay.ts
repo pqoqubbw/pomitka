@@ -4148,7 +4148,7 @@ const glassIn = (
     rooted ||= found === null && (at === 0 ? toned(style) : grouped(style));
   }
 
-  return sigma > MAX_BLUR ? null : { el: found, sigma };
+  return { el: found, sigma };
 };
 
 const beside = (
@@ -4681,7 +4681,7 @@ const hemOf = (
     ? { reach: win, rim: null }
     : hemmed(
         win,
-        glass.sigma,
+        glass.sigma > MAX_BLUR ? Number.POSITIVE_INFINITY : glass.sigma,
         flatRect(glass.el.getBoundingClientRect(), frame, slip)
       );
 
