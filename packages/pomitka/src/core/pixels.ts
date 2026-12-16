@@ -252,10 +252,23 @@ const WEB_URL = /^https?:/iu;
 
 const COPY_POLL = 100;
 
-const probeCopy = (url: string): HTMLImageElement => {
+const modesOf = (url: string): (string | null)[] => {
+  const modes = new Set<string | null>();
+
+  for (const img of document.images) {
+    if (img.currentSrc === url) {
+      modes.add(img.crossOrigin);
+    }
+  }
+
+  return modes.size === 0 ? [null] : [...modes];
+};
+
+const probeCopy = (url: string, mode: string | null): HTMLImageElement => {
   const img = DOC.createTag(document, "img");
 
   img.loading = "lazy";
+  img.crossOrigin = mode;
   img.src = url;
 
   return img;
@@ -292,14 +305,23 @@ const fetchedBy = (url: string): boolean =>
 
 const awaitCopy = async (url: string, since: number): Promise<void> => {
   const done = fetchedBy(url);
-  const img = probeCopy(url);
+  const probes = modesOf(url).map((mode) => probeCopy(url, mode));
+  const img = probes.find((probe) => probe.complete) ?? probes[0];
 
-  if (img.complete || done || since + LATE < performance.now()) {
+  if (
+    img === undefined ||
+    img.complete ||
+    done ||
+    since + LATE < performance.now()
+  ) {
     if (COPIES.size >= MAX_TONES) {
       COPIES.clear();
     }
 
-    COPIES.set(url, img.complete && img.naturalWidth > 0 ? img : null);
+    COPIES.set(
+      url,
+      img !== undefined && img.complete && img.naturalWidth > 0 ? img : null
+    );
 
     return;
   }
@@ -326,6 +348,16 @@ const copied = async (url: string): Promise<void> => {
     await running;
   } finally {
     COPYING.delete(url);
+  }
+};
+
+const copiedFor = async (url: string, key: string): Promise<void> => {
+  await copied(url);
+
+  const load = LOADS.get(key);
+
+  if (load !== undefined) {
+    load.since = performance.now();
   }
 };
 
@@ -715,6 +747,8 @@ const loadSize = async (url: string): Promise<boolean> => {
 };
 
 const loadTone = async (url: string): Promise<void> => {
+  await copiedFor(url, url);
+
   const [tone, sized] = await NATIVE_PROMISE.all([
     measure(url).catch(() => null),
     loadSize(url).catch(() => false),
@@ -808,6 +842,8 @@ const loadMark = async (
   width: number,
   height: number
 ): Promise<Uint8Array | null> => {
+  await copiedFor(url, `${width}x${height} ${url}`);
+
   const bytes = await bytesOf(url);
   const kind = bytes === null ? null : kindOf(bytes);
 
@@ -852,10 +888,10 @@ const loadMark = async (
 
 const settleMark = async (
   key: string,
-  since: number,
   load: Promise<Uint8Array | null>
 ): Promise<void> => {
   const alphas = await load.catch(() => null);
+  const since = LOADS.get(key)?.since ?? 0;
 
   LOADS.delete(key);
   MARKS.set(key, alphas);
@@ -884,7 +920,7 @@ const markAlpha = (
 
   if (!LOADS.has(key) && MARKS.size < MAX_TONES) {
     const since = performance.now();
-    const done = settleMark(key, since, loadMark(url, width, height));
+    const done = settleMark(key, loadMark(url, width, height));
 
     MISSED.add(key);
     LOADS.set(key, { done, since });
@@ -1105,17 +1141,17 @@ const nested = async (): Promise<boolean> => {
   return await NESTED.drawn;
 };
 
-const loadStill = async (
-  url: string,
-  key: string,
-  since: number
-): Promise<void> => {
+const loadStill = async (url: string, key: string): Promise<void> => {
+  await copiedFor(url, key);
+
   const bytes = await bytesOf(url, AS_IMAGE).catch(() => null);
   const kind = bytes === null ? null : kindOf(bytes);
   const drawing =
     bytes === null || kind === "raster" || !(await nested())
       ? null
       : await sizedDrawing(bytes).catch(() => null);
+
+  const since = LOADS.get(key)?.since ?? 0;
 
   LOADS.delete(key);
   STILLS.set(url, kind === "raster");
@@ -1133,7 +1169,7 @@ const stillAt = (url: string): boolean | undefined => {
     const since = performance.now();
 
     MISSED.add(key);
-    LOADS.set(key, { done: loadStill(url, key, since), since });
+    LOADS.set(key, { done: loadStill(url, key), since });
   }
 
   return STILLS.get(url);
