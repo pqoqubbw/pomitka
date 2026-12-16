@@ -158,6 +158,18 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: `<div style="position:relative"><span style="position:absolute;opacity:0.0001"><ul style="margin:0;background:#fbf9f9"><li><p id="t" style="${BASE}color:#1b0b3b">Brand guidelines</p></li></ul></span></div>`,
+    name: "a closed menu at opacity 0.0001, as mixpanel.com hides its header dropdowns",
+    why: "at 1/10000 the text moves no pixel by even half a level, so nothing is painted to judge",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff"><div style="opacity:0.05"><p id="t" style="${BASE}color:#000">Faded to a trace</p></div></div>`,
+    name: "text faded to 5% still paints and fails",
+    why: "5% black over white is a visible gray far below 4.5:1, so the vanishing test must not swallow it",
+  },
+  {
+    expect: { "#t": "none" },
     html: `<div style="color:#999;background:#fff"><p id="t" style="${BASE}position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">screen reader only</p></div>`,
     name: "sr-only clipped text",
     why: "visually hidden text is not visible text",

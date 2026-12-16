@@ -353,6 +353,7 @@ const SPACES = /\s+/u;
 const NORMAL_WEIGHT = 400;
 const WEIGHT_AXIS = /["']wght["']\s+(?<value>-?[\d.]+)/gu;
 const MARGIN = 0.05;
+const VANISH = 1 / 512;
 const BYTE = 255;
 const EPSILON = 1e-6;
 const INSET_PAINT = 3;
@@ -3002,12 +3003,29 @@ const cutAway = (el: Element | null): boolean => {
   return inEpoch() ? indexIn("contrast:cut-away", el, find) : find();
 };
 
+const vanished = (el: Element): boolean => {
+  let alpha = 1;
+
+  for (let at: Element | null = el; at; at = parentOf(at)) {
+    alpha *= HELD.get(at) ?? Number(styleOf(at).opacity);
+
+    if (alpha < VANISH) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const unseen = (el: Element): boolean => {
   const style = styleOf(el);
 
   if (style.display !== "contents") {
     return (
-      isInvisibleWith(el, HELD) || clippedAway(style) || cutAway(parentOf(el))
+      isInvisibleWith(el, HELD) ||
+      clippedAway(style) ||
+      cutAway(parentOf(el)) ||
+      vanished(el)
     );
   }
 
