@@ -7,6 +7,7 @@ import {
   isRendered,
 } from "../core/dom";
 import { attrOf, closestOf, matchesOf } from "../core/el";
+import { VOWEL } from "../core/keywords";
 import { PRESENTATIONAL_CHILDREN } from "../core/presentational";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Issue, Rule } from "../types";
@@ -189,8 +190,6 @@ const check = (el: Element): Finding | null => {
     tier: "review",
   };
 };
-
-const VOWEL = /^[aeiou]/u;
 
 const REVIEW_NOTES = new Map([
   [CONTENT_MODEL, "only HTML forbids it, ARIA allows it"],

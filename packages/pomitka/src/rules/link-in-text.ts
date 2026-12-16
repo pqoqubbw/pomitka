@@ -9,6 +9,7 @@ import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, styleOf } from "../core/dom";
 import { matchesOf, parentOf, isTextNode } from "../core/el";
+import { BORDER_SIDES, HUMAN_TEXT } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
 import type {
@@ -53,11 +54,7 @@ const FONT_PROPERTIES = [
   "wordSpacing",
 ] as const;
 
-const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
-
 const WORD = /\p{L}{2,}/u;
-
-const LETTER = /[\p{L}\p{N}]/u;
 
 const MIN_CONTRAST = 3;
 
@@ -180,7 +177,7 @@ const hasBorder = (
   style: CSSStyleDeclaration,
   backdrop: Rgba | null
 ): boolean =>
-  SIDES.some(
+  BORDER_SIDES.some(
     (side) =>
       leadingNumber(
         style.getPropertyValue(`border-${side.toLowerCase()}-width`)
@@ -403,7 +400,7 @@ const besideText = (
 };
 
 const scan = (el: Element, ctx: RuleContext): Finding | null => {
-  if (!matchesOf(el, LINK) || !LETTER.test(el.textContent ?? "")) {
+  if (!matchesOf(el, LINK) || !HUMAN_TEXT.test(el.textContent ?? "")) {
     return null;
   }
 

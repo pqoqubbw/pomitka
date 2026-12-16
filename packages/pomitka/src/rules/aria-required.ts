@@ -12,6 +12,7 @@ import {
   isInert,
 } from "../core/dom";
 import { attrOf } from "../core/el";
+import { FIELD_TAGS } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import { capitalize } from "../core/text";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -59,8 +60,6 @@ const nativeState = (el: Element): string | undefined => {
 
   return undefined;
 };
-
-const FIELD_TAGS = new Set(["input", "select", "textarea"]);
 
 const hasFieldValue = (el: Element): boolean =>
   FIELD_TAGS.has(el.localName) &&

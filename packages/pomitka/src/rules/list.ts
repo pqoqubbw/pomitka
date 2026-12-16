@@ -1,6 +1,7 @@
 import { explicitRole } from "../core/aria";
 import { describe, isAriaHidden, tagOf, isContents } from "../core/dom";
 import { attrOf, hasAttrOf, upOf } from "../core/el";
+import { PRESENTATIONAL } from "../core/keywords";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -10,8 +11,6 @@ const RULE_ID = "list";
 const LIST_PARENTS = new Set(["ul", "ol", "menu", "dir"]);
 
 const CONTAINERS = new Set(["ul", "ol", "menu"]);
-
-const PRESENTATIONAL = new Set(["none", "presentation"]);
 
 const WRAPPER_REASON =
   "browsers disagree on whether a role=none wrapper keeps the item in the list";

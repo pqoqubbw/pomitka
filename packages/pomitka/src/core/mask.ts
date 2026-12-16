@@ -1,4 +1,5 @@
 import { parseColor } from "./color";
+import { BOXES } from "./keywords";
 import {
   GRADIENT_CALL,
   argsOfList,
@@ -261,12 +262,6 @@ const intersectAll = (
       return both === null ? [] : [both];
     })
   );
-
-const BOXES: ReadonlySet<string> = new Set([
-  "border-box",
-  "padding-box",
-  "content-box",
-]);
 
 const areaOf = (
   style: CSSStyleDeclaration,

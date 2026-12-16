@@ -16,6 +16,7 @@ import {
   tagOf,
 } from "../core/dom";
 import { attrOf, matchesOf } from "../core/el";
+import { WIDE_COLOR } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { SCHEME_REASON } from "../core/reasons";
 import type {
@@ -66,8 +67,6 @@ const TEXT_TYPES = new Set([
 const BROWSER_REASON = "the placeholder keeps the browser's default color";
 
 const DECLARATION = /^color:\s*(?<value>.+?);?$/u;
-
-const WIDE = /^color\((?<space>[\w-]+) (?<channels>[^)]+)\)$/u;
 
 const BYTE = 255;
 
@@ -415,7 +414,7 @@ const headline = (issue: Issue): string =>
 
 const valueOf = (code: string): string => {
   const declared = DECLARATION.exec(code)?.groups?.value ?? code;
-  const wide = WIDE.exec(declared)?.groups;
+  const wide = WIDE_COLOR.exec(declared)?.groups;
 
   return wide === undefined
     ? declared

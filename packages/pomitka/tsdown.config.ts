@@ -10,7 +10,45 @@ const RULE_LISTS = /[/\\]src[/\\]rules[/\\](?:index|cli)\.ts$/u;
 
 const RULE_IMPORT = /^import \{ \w+ \} from "\.\/(?<file>[\w-]+)";$/u;
 
-const SCOPES = ["element", "document", "page", "live"];
+const GROUPS = [
+  "element aria",
+  "page names",
+  "element names",
+  "element structure",
+  "element improve-motion",
+  "element forms",
+  "page improve-modes",
+  "element contrast",
+  "element improve-input",
+  "element improve-modes",
+  "element improve-media",
+  "element media",
+  "element improve-pointer",
+  "element improve-layout",
+  "element focus",
+  "element improve-touch",
+  "element page",
+  "page focus",
+  "document improve-touch",
+  "document page",
+  "page contrast",
+  "element text",
+  "page text",
+  "page improve-pointer",
+  "page improve-touch",
+  "page page",
+  "page structure",
+  "page targets",
+  "live motion",
+  "live forms",
+  "live aria",
+  "live page",
+  "live focus",
+  "live improve-links",
+  "live media",
+  "live structure",
+  "live targets",
+];
 
 const LOCAL = /^\s+local: true,$/mu;
 
@@ -18,11 +56,12 @@ const keyOf = (dir: string, file: string): string => {
   const text = readFileSync(path.join(dir, `${file}.ts`), "utf-8");
   const scope = /scope: "(?<scope>\w+)"/u.exec(text)?.groups?.scope ?? "";
   const family = /family: "(?<family>[\w-]+)"/u.exec(text)?.groups?.family;
-  const rank = SCOPES.indexOf(scope);
+  const group = GROUPS.indexOf(`${scope} ${family}`);
+  const rank = group === -1 ? GROUPS.length : group;
 
   const local = LOCAL.test(text) ? "local" : "shared";
 
-  return `${rank === -1 ? SCOPES.length : rank} ${family ?? "~"} ${local} ${file}`;
+  return `${String(rank).padStart(2, "0")} ${scope} ${family ?? "~"} ${local} ${file}`;
 };
 
 const groupRules = (code: string, id: string): string | null => {
@@ -214,6 +253,7 @@ const config = defineConfig([
     dts: true,
     entry: { vite: "src/vite.ts" },
     format: "esm",
+    minify: true,
     outExtensions: () => ({ dts: ".d.ts", js: ".js" }),
     platform: "node",
     plugins: [STAMP_VERSION],

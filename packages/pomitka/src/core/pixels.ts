@@ -1,7 +1,9 @@
 import type { RuleContext } from "../types";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
+import { URL_ONLY } from "./keywords";
 import { NATIVE_PROMISE } from "./native";
+import { SVG_NS, HTML_NS } from "./text";
 
 type Box = { low: number[]; high: number[]; alphas: number[] };
 
@@ -21,8 +23,6 @@ type Drawing = {
 type ReadBytes = (this: Response) => Promise<ArrayBuffer>;
 
 const URL_IN = /url\("(?<url>[^"]+)"\)/gu;
-
-const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
 
 const soleUrl = (layer: string): string | undefined =>
   URL_ONLY.exec(layer)?.groups?.url;
@@ -1106,12 +1106,8 @@ const sizedDrawing = async (
   };
 };
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-const XHTML_NS = "http://www.w3.org/1999/xhtml";
-
 const nesting = (): string =>
-  `<svg xmlns="${SVG_NS}" width="2" height="2"><foreignObject width="2" height="2"><div xmlns="${XHTML_NS}" style="width:2px;height:2px;background:#000 url('data:image/svg+xml;base64,${btoa(`<svg xmlns="${SVG_NS}" width="2" height="2" data-at="${performance.now()}"><rect width="2" height="2" fill="#fff"/></svg>`)}') 0 0/100% 100%"></div></foreignObject></svg>`;
+  `<svg xmlns="${SVG_NS}" width="2" height="2"><foreignObject width="2" height="2"><div xmlns="${HTML_NS}" style="width:2px;height:2px;background:#000 url('data:image/svg+xml;base64,${btoa(`<svg xmlns="${SVG_NS}" width="2" height="2" data-at="${performance.now()}"><rect width="2" height="2" fill="#fff"/></svg>`)}') 0 0/100% 100%"></div></foreignObject></svg>`;
 
 const NESTED: { drawn: Promise<boolean> | null } = { drawn: null };
 

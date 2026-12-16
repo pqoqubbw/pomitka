@@ -16,6 +16,7 @@ import {
   holdsAll,
   luminance,
   unpremultiply,
+  blend as onto,
 } from "../core/color";
 import type { ParsedColor, Rgba } from "../core/color";
 import type { Harmless } from "../core/cover";
@@ -27,7 +28,6 @@ import {
   mightBeCovered,
   inkOver,
   outOfReach,
-  PINNED,
   projectInto,
   slides,
   steadyBox,
@@ -73,12 +73,12 @@ import {
   outlines,
   paintedBox,
   paintsBox,
-  PSEUDOS,
   pseudoLook,
   shadowReach,
   shadowTones,
   tornOf,
   visibleShadow,
+  same,
 } from "../core/fills";
 import type {
   Fill,
@@ -94,6 +94,16 @@ import type {
 import { glowBeside } from "../core/glow";
 import { gradientHull, opaqueGradient, stopTones } from "../core/hull";
 import { inkOf } from "../core/ink";
+import {
+  BORDER_SIDES,
+  HUMAN_TEXT,
+  PINNED,
+  PSEUDOS,
+  SCROLLING,
+  SIDES,
+  ANGLE,
+  WIDE_COLOR,
+} from "../core/keywords";
 import { recheckLater, recheckQuietly } from "../core/later";
 import {
   GRADIENT_CALL,
@@ -240,8 +250,6 @@ const SKIP_TEXT = new Set([
 
 const SILENT = '[aria-hidden="true" i], [inert]';
 
-const SCROLLING = new Set(["auto", "scroll"]);
-
 const NON_SPACE = /\S/u;
 
 const NO_REASONS: readonly string[] = [];
@@ -301,8 +309,6 @@ const GRADIENT = /^linear-gradient\((?<args>.*)\)$/u;
 
 const GRADIENT_SPLIT = /,(?![^(]*\))/u;
 
-const GRADIENT_ANGLE = /^(?<value>-?[\d.]+)(?<unit>deg|grad|rad|turn)$/u;
-
 const GRADIENT_SIDES: Record<string, number> = {
   "to bottom": 180,
   "to left": 270,
@@ -321,8 +327,6 @@ const STOP_POSITION = /^(?<value>-?[\d.]+)%$/u;
 
 const SEALED_REASON =
   "the text is slotted into a closed shadow root, so its background can't be read";
-
-const HUMAN_TEXT = /[\p{L}\p{N}]/u;
 
 const VALUE_TYPES = new Set([
   "",
@@ -512,9 +516,6 @@ const flatStop = (raw: string): Rgba | null => {
   return parsed === null || parsed.outOfGamut ? null : parsed.rgba;
 };
 
-const sameRgba = (a: Rgba, b: Rgba): boolean =>
-  a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
-
 const flatGradient = (layer: string): Rgba | null => {
   const [inner] = linearLayers(layer.trim()) ?? [];
 
@@ -530,7 +531,7 @@ const flatGradient = (layer: string): Rgba | null => {
   return colors.length >= 2 &&
     first !== undefined &&
     first !== null &&
-    colors.every((color) => color !== null && sameRgba(color, first))
+    colors.every((color) => color !== null && same(color, first))
     ? first
     : null;
 };
@@ -3308,9 +3309,6 @@ const solidBox = (
   );
 };
 
-const meetsRect = (a: DOMRect, b: DOMRect): boolean =>
-  a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-
 const insideRound = (
   box: DOMRect,
   style: CSSStyleDeclaration,
@@ -3330,7 +3328,7 @@ const insideRound = (
     new DOMRect(box.left, box.bottom - round, round, round),
   ];
 
-  return round === 0 || corners.every((corner) => !meetsRect(corner, text));
+  return round === 0 || corners.every((corner) => !intersects(corner, text));
 };
 
 const holdsCover = (node: Element, text: DOMRect): boolean => {
@@ -3825,7 +3823,7 @@ const angleOf = (raw: string): number | null => {
     return side;
   }
 
-  const groups = GRADIENT_ANGLE.exec(raw)?.groups;
+  const groups = ANGLE.exec(raw)?.groups;
 
   return groups === undefined
     ? null
@@ -4275,8 +4273,6 @@ const CONTROLS: ReadonlySet<string> = new Set([
   "select",
   "textarea",
 ]);
-
-const SIDES = ["top", "right", "bottom", "left"] as const;
 
 const fillColors = (
   node: Element,
@@ -5586,9 +5582,6 @@ const ratiosOf = (
   };
 };
 
-const onto = (top: Rgba, bottom: Rgba): Rgba =>
-  unpremultiply(over(premultiply(top), premultiply(bottom)));
-
 const clears = (fg: Rgba, back: Rgba, need: number): boolean =>
   contrastRatio(fg.a < 1 ? onto(fg, back) : fg, back) >= need;
 
@@ -6608,8 +6601,6 @@ const hidesAlways = (
     )
   );
 };
-
-const BORDER_SIDES = ["Top", "Right", "Bottom", "Left"] as const;
 
 const allOrNothing = (color: string): boolean => {
   const alpha = parseColor(color)?.rgba.a;
@@ -9537,8 +9528,6 @@ const evidence = (issue: Issue): Evidence => {
   };
 };
 
-const WIDE_VALUE = /^color\((?<space>[\w-]+) (?<channels>[^)]+)\)$/u;
-
 const UNKNOWN_LINES: Record<string, string> = {
   [CLIPPED_REASON]: "The text is clipped to a background",
   [COVERED_REASON]: COVERED_LINE,
@@ -9580,7 +9569,7 @@ const channelText = (channel: string): string => {
 };
 
 const shortValue = (css: string): string => {
-  const wide = WIDE_VALUE.exec(css)?.groups;
+  const wide = WIDE_COLOR.exec(css)?.groups;
 
   return wide === undefined
     ? css

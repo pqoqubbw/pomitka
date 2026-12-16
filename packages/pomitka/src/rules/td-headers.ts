@@ -3,6 +3,7 @@ import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
 import { indexIn } from "../core/epoch";
 import { tokensOf } from "../core/ids";
+import { TABLE_ROLES } from "../core/keywords";
 import { code, note, replaced } from "../core/sheet";
 import type {
   CardCopy,
@@ -15,8 +16,6 @@ import type {
 } from "../types";
 
 const RULE_ID = "td-headers";
-
-const TABLE_ROLES = new Set(["table", "grid", "treegrid"]);
 
 const CELLS = new Set(["td", "th"]);
 

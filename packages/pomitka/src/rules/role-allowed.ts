@@ -17,7 +17,7 @@ import { attrOf, closestOf, closestUp, hasAttrOf, parentOf } from "../core/el";
 import { indexed } from "../core/native";
 import { FALLBACK_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
-import { capitalize } from "../core/text";
+import { capitalize, HTML_NS } from "../core/text";
 import type {
   CardCopy,
   Evidence,
@@ -37,8 +37,6 @@ type Row = {
 type RowSpec = { allowed: string; legacy?: string; stable: boolean };
 
 const RULE_ID = "role-allowed";
-
-const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const NON_1_2_ROLES: ReadonlySet<string> = new Set(
   "comment image mark sectionfooter sectionheader suggestion".split(" ")

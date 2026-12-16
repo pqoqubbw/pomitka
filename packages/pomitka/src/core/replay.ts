@@ -32,6 +32,7 @@ import {
 } from "./frames";
 import type { Snap, Tiles } from "./frames";
 import { inkRects, inksMeet } from "./ink";
+import { PSEUDOS, SIDES, SCROLLING, PINNED, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
@@ -63,6 +64,7 @@ import { pause, soleUrl, vectorAt } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
 import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
+import { SVG_NS, HTML_NS } from "./text";
 
 type Point = { x: number; y: number };
 
@@ -241,10 +243,6 @@ type Waiting = { key: string; asked: Set<RuleContext> };
 
 type Shot = { data: Uint8ClampedArray; width: number };
 
-const XHTML = "http://www.w3.org/1999/xhtml";
-
-const SVG = "http://www.w3.org/2000/svg";
-
 const NON_SPACE = /\S/u;
 
 const MAX_AREA = 262_144;
@@ -339,7 +337,7 @@ const CHECKS: readonly Check[] = [
   },
   {
     css: "background:#fff",
-    inner: `<svg xmlns="${SVG}" viewBox="0 0 8 8" preserveAspectRatio="none" style="position:absolute;display:block;left:0;top:0;width:16px;height:16px"><defs><linearGradient id="check" x1="0" y1="1" x2="0" y2="0"><stop offset="0.25" style="stop-color:#000"/><stop offset="0.5" style="stop-color:#000;stop-opacity:0"/></linearGradient></defs><rect width="8" height="8" style="fill:url(&quot;#check&quot;)"/></svg>`,
+    inner: `<svg xmlns="${SVG_NS}" viewBox="0 0 8 8" preserveAspectRatio="none" style="position:absolute;display:block;left:0;top:0;width:16px;height:16px"><defs><linearGradient id="check" x1="0" y1="1" x2="0" y2="0"><stop offset="0.25" style="stop-color:#000"/><stop offset="0.5" style="stop-color:#000;stop-opacity:0"/></linearGradient></defs><rect width="8" height="8" style="fill:url(&quot;#check&quot;)"/></svg>`,
     marks: [
       [8, 3, true],
       [8, 13, false],
@@ -425,12 +423,6 @@ const MONOTONE: ReadonlySet<string> = new Set([
   "soft-light",
   "plus-lighter",
 ]);
-
-const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
-
-const SCROLLING: ReadonlySet<string> = new Set(["auto", "scroll"]);
-
-const SIDES = ["top", "right", "bottom", "left"] as const;
 
 const CORNERS = [
   "top-left",
@@ -879,7 +871,7 @@ const strange = (el: Element, ctx: RuleContext): boolean => {
       offBase(
         style,
         base,
-        el.namespaceURI !== SVG && lazy(style) ? "content-visibility" : ""
+        el.namespaceURI !== SVG_NS && lazy(style) ? "content-visibility" : ""
       );
 
     seen.set(el, odd);
@@ -1674,11 +1666,6 @@ const SHAPES: ReadonlySet<string> = new Set([
   "rect",
 ]);
 
-const SERVERS: ReadonlySet<string> = new Set([
-  "linearGradient",
-  "radialGradient",
-]);
-
 const UNDRAWN: ReadonlySet<string> = new Set([
   "clipPath",
   "defs",
@@ -1932,7 +1919,7 @@ const serverOf = (el: Element, sketch: Sketch): string | null => {
 
   const tag = tagOf(el);
   const style = getComputedStyle(el);
-  const attrs = SERVERS.has(tag) && flatTurn(style) ? attrsOf(el) : null;
+  const attrs = GRADIENTS.has(tag) && flatTurn(style) ? attrsOf(el) : null;
   const stops = attrs === null ? null : stopsOf(el, sketch);
   let name: string | null = null;
 
@@ -2390,7 +2377,7 @@ const spun = ({ el, media, rect, style }: Node, scene: Scene): boolean => {
     scene.frame === null &&
     !scene.inChain.has(el) &&
     (!media || tagOf(el) === "img") &&
-    el.namespaceURI !== SVG &&
+    el.namespaceURI !== SVG_NS &&
     backdropOf(style) === "none" &&
     (style.zoom === undefined || style.zoom === "" || style.zoom === "1") &&
     (up === null || leveled(up, null)) &&
@@ -2432,7 +2419,7 @@ const unfit = (node: Node, scene: Scene): boolean => {
   const { el, rect, style } = node;
 
   return (
-    (el.namespaceURI === SVG && vectorOf(el, style, scene.ctx) === null) ||
+    (el.namespaceURI === SVG_NS && vectorOf(el, style, scene.ctx) === null) ||
     GAUGES.has(tagOf(el)) ||
     !(leveled(el, scene.frame) || spun(node, scene)) ||
     style.translate.split(" ").length > 2 ||
@@ -2450,8 +2437,6 @@ const unfit = (node: Node, scene: Scene): boolean => {
     torn(el, style)
   );
 };
-
-const PSEUDOS = ["::before", "::after"] as const;
 
 const MARGINS = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
 
@@ -2504,7 +2489,7 @@ const copied = (
   style.content === '""' &&
   style.position === "absolute" &&
   host.display !== "inline" &&
-  el.namespaceURI !== SVG &&
+  el.namespaceURI !== SVG_NS &&
   (slid(style) ||
     foreTilt(style, pseudoBox(blockOf(el, "absolute"), style)) !== null) &&
   (style.getPropertyValue("zoom") || "1") === "1" &&
@@ -2719,7 +2704,7 @@ const stirsOf = (el: Element, ctx: RuleContext): Animation[] => {
 
   if (stirs === undefined) {
     stirs = Element.prototype.getAnimations
-      .call(el, { subtree: el.namespaceURI === SVG })
+      .call(el, { subtree: el.namespaceURI === SVG_NS })
       .filter(
         ({ playState }) => playState !== "finished" && playState !== "idle"
       );
@@ -2917,7 +2902,7 @@ const rootOf = (painter: Element): Element => {
 
   for (
     let parent = flatParentOf(at);
-    parent !== null && parent.namespaceURI === SVG;
+    parent !== null && parent.namespaceURI === SVG_NS;
     parent = flatParentOf(at)
   ) {
     at = parent;
@@ -2927,7 +2912,7 @@ const rootOf = (painter: Element): Element => {
 };
 
 const layerOf = (painter: Element): Element =>
-  painter.namespaceURI === SVG ? rootOf(painter) : painter;
+  painter.namespaceURI === SVG_NS ? rootOf(painter) : painter;
 
 const crossed = (facts: Facts): boolean => facts.soft || facts.spin > 0;
 
@@ -3311,7 +3296,7 @@ const drawing = (
     (side) => leadingNumber(style.getPropertyValue(`padding-${side}`)) || 0
   );
 
-  return `<svg xmlns="${SVG}"${vector.attrs}${styled([
+  return `<svg xmlns="${SVG_NS}"${vector.attrs}${styled([
     "position:absolute",
     "display:block",
     "overflow:hidden",
@@ -3329,7 +3314,7 @@ const contentOf = (
   picture: Picture | null
 ): string => {
   const vector =
-    el.namespaceURI === SVG ? vectorOf(el, style, scene.ctx) : null;
+    el.namespaceURI === SVG_NS ? vectorOf(el, style, scene.ctx) : null;
 
   if (vector !== null) {
     facts.unknown += vector.blanks;
@@ -5023,7 +5008,7 @@ const tonesIn = (node: Element, ctx: RuleContext): (string | Rgba)[] | null => {
     return null;
   }
 
-  if (node.namespaceURI === SVG) {
+  if (node.namespaceURI === SVG_NS) {
     return tagOf(node) === "svg" && !paintsBox(style)
       ? vectorTones(node)
       : null;
@@ -5140,7 +5125,7 @@ const smilIn = (el: Element): Set<Element> => {
 
     for (
       let at = tick.parentElement;
-      at?.namespaceURI === SVG;
+      at?.namespaceURI === SVG_NS;
       at = at.parentElement
     ) {
       root = at;
@@ -5159,7 +5144,7 @@ const paintsAny = (
 ): boolean =>
   paintsBox(style) ||
   ownWords(node) ||
-  node.namespaceURI === SVG ||
+  node.namespaceURI === SVG_NS ||
   framed(node) ||
   SELF_DRAWN.has(tagOf(node)) ||
   boxedPseudo(node, ctx, true);
@@ -5192,7 +5177,7 @@ const driftTones = (dig: Dig, scene: Scene, el: Element): boolean => {
     }
 
     for (const node of [mover, ...mover.querySelectorAll("*")]) {
-      if (node.namespaceURI === SVG && tagOf(node) !== "svg") {
+      if (node.namespaceURI === SVG_NS && tagOf(node) !== "svg") {
         continue;
       }
 
@@ -5722,7 +5707,7 @@ const rimOutside = (
     !bareRim(style) ||
     framed(node) ||
     SELF_DRAWN.has(tagOf(node)) ||
-    node.namespaceURI === SVG ||
+    node.namespaceURI === SVG_NS ||
     NON_SPACE.test(node.textContent ?? "") ||
     scene.ctx.shadowRootOf(node) !== null ||
     boxedPseudo(node, scene.ctx, true) ||
@@ -5881,7 +5866,7 @@ const linked = (scene: Scene): boolean => {
       style.display !== "contents" &&
       (paintsBox(style) || isolates(el));
 
-    if (el.namespaceURI === SVG) {
+    if (el.namespaceURI === SVG_NS) {
       return false;
     }
 
@@ -5926,7 +5911,7 @@ const SELF_DRAWN: ReadonlySet<string> = new Set([
 
 const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
   !(framed(el) || SELF_DRAWN.has(tagOf(el))) &&
-  el.namespaceURI !== SVG &&
+  el.namespaceURI !== SVG_NS &&
   !paintsBox(style) &&
   style.outlineStyle === "none" &&
   style.display !== "list-item" &&
@@ -6899,7 +6884,7 @@ const drawn = async (
   width: number,
   height: number
 ): Promise<Shot | null> => {
-  const svg = `<svg xmlns="${SVG}" width="${width}" height="${height}"><foreignObject x="0" y="0" width="${width}" height="${height}"><div xmlns="${XHTML}" style="position:relative;width:${width}px;height:${height}px;margin:0">${body}</div></foreignObject></svg>`;
+  const svg = `<svg xmlns="${SVG_NS}" width="${width}" height="${height}"><foreignObject x="0" y="0" width="${width}" height="${height}"><div xmlns="${HTML_NS}" style="position:relative;width:${width}px;height:${height}px;margin:0">${body}</div></foreignObject></svg>`;
   const image = DOC.createTag(document, "img");
 
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

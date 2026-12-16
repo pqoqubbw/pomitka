@@ -1,6 +1,7 @@
 import { explicitRole } from "../core/aria";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
+import { TABLE_ROLES } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -13,8 +14,6 @@ import type {
 } from "../types";
 
 const RULE_ID = "table-headers";
-
-const TABLE_ROLES = new Set(["table", "grid", "treegrid"]);
 
 const HEADERS =
   'th, [role~="columnheader" i], [role~="rowheader" i], [scope], [headers]';

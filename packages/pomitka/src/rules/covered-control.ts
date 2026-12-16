@@ -10,6 +10,7 @@ import {
   OPAQUE_OPTIONS,
 } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { PINNED, CLIPPING } from "../core/keywords";
 import { openModals } from "../core/modal";
 import { code, note } from "../core/sheet";
 import type {
@@ -38,10 +39,6 @@ const CONTROLS =
 
 const POPUPS =
   'dialog, [popover], [role~="dialog"], [role~="alertdialog"], [role~="menu"], [role~="listbox"], [role~="tooltip"], [role~="alert"], [role~="status"], [role~="log"], [aria-modal="true" i], [data-radix-popper-content-wrapper]';
-
-const PINNED = new Set(["fixed", "sticky"]);
-
-const CLIPPING = new Set(["auto", "scroll", "hidden", "clip"]);
 
 const MIN_SIZE = 8;
 const EDGE = 1;

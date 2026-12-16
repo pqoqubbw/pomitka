@@ -8,6 +8,7 @@ import {
 } from "../core/css-index";
 import type { CssEntry, CssIndex, Keyframes } from "../core/css-index";
 import { styleOf } from "../core/dom";
+import { REDUCE_QUERY } from "../core/keywords";
 import { indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { code } from "../core/sheet";
@@ -55,8 +56,6 @@ const MOVING = new Set([
 const MOVING_PREFIXES = ["inset-", "offset-"];
 
 const STILL = new Set(["", "0", "0%", "0px", "initial", "none", "unset"]);
-
-const REDUCE_QUERY = "(prefers-reduced-motion: reduce)";
 
 const MOTION_HINT = /reduc|motion/iu;
 

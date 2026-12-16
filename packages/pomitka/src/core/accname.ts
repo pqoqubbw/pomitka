@@ -1,7 +1,7 @@
 import { NAME_FROM_CONTENT, roleOf } from "./aria";
 import { contentText } from "./css-content";
 import { DOC } from "./doc";
-import { isRendered, tagOf } from "./dom";
+import { isRendered, tagOf, VISIBILITY_OPTIONS } from "./dom";
 import {
   attrOf,
   closestOf,
@@ -165,14 +165,8 @@ const asciiTrim = (text: string): string => text.replaceAll(ASCII_EDGES, "");
 
 const hasText = (text: string): boolean => NON_SPACE_CHAR.test(text);
 
-const SKIPPED_ONLY = {
-  checkVisibilityCSS: true,
-  contentVisibilityAuto: false,
-  visibilityProperty: true,
-} as CheckVisibilityOptions;
-
 const visibleIgnoringSkip = (el: Element): boolean =>
-  el.checkVisibility(SKIPPED_ONLY);
+  el.checkVisibility(VISIBILITY_OPTIONS);
 
 const hiddenForName = (el: Element, state?: NameState): boolean => {
   const hider = flatClosestOf(el, ARIA_HIDDEN);

@@ -9,6 +9,7 @@ import {
   behindModal,
 } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { FIELD_TAGS } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -90,8 +91,6 @@ const readable = (el: Element): Document | null => {
   }
 };
 
-const FIELDS = new Set(["input", "select", "textarea"]);
-
 const kindOf = (el: Element): string => {
   if (el.localName === "a" || el.localName === "area") {
     return "a link";
@@ -101,7 +100,7 @@ const kindOf = (el: Element): string => {
     return "a button";
   }
 
-  if (FIELDS.has(el.localName)) {
+  if (FIELD_TAGS.has(el.localName)) {
     return "a field";
   }
 

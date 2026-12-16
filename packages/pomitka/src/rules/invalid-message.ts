@@ -3,6 +3,7 @@ import { explicitRole } from "../core/aria";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { tokensOf } from "../core/ids";
+import { FIELD_TAGS } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -16,8 +17,6 @@ import type {
 } from "../types";
 
 const RULE_ID = "invalid-without-message";
-
-const NATIVE_CONTROLS = new Set(["input", "select", "textarea"]);
 
 const CONTROL_ROLES = new Set([
   "checkbox",
@@ -42,7 +41,7 @@ const isControl = (el: Element): boolean => {
     return CONTROL_ROLES.has(role);
   }
 
-  if (!NATIVE_CONTROLS.has(el.localName)) {
+  if (!FIELD_TAGS.has(el.localName)) {
     return false;
   }
 

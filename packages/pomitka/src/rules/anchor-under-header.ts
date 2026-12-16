@@ -2,6 +2,7 @@ import { parseColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, firstOwnHit, styleOf, STYLE_OPAQUE } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { PINNED } from "../core/keywords";
 import { pixelsOf } from "../core/number";
 import { code } from "../core/sheet";
 import type {
@@ -25,8 +26,6 @@ const TOLERANCE = 4;
 const STILL_FRAMES = 3;
 const MAX_FRAMES = 180;
 const SAMPLES = [0.25, 0.5, 0.75];
-
-const PINNED = new Set(["fixed", "sticky"]);
 
 const SCROLLS = new Set(["auto", "scroll", "overlay"]);
 

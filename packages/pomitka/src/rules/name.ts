@@ -19,6 +19,7 @@ import {
   isRendered,
 } from "../core/dom";
 import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
+import { FIELD_TAGS } from "../core/keywords";
 import { indexed } from "../core/native";
 import { inPresentationalChildren } from "../core/presentational";
 import { UNSURE_REASON } from "../core/reasons";
@@ -33,8 +34,6 @@ const LABELLED_ROLES: ReadonlySet<string> = new Set([
   "searchbox",
   "listbox",
 ]);
-
-const LABELABLE: ReadonlySet<string> = new Set(["input", "select", "textarea"]);
 
 const SPOKEN: ReadonlyMap<string, string> = new Map([["summary", "button"]]);
 
@@ -383,7 +382,7 @@ const spokenOf = (issue: Issue): string => {
 
 const takesLabel = (issue: Issue): boolean =>
   LABELLED_ROLES.has(String(issue.data?.role)) &&
-  LABELABLE.has(issue.el.localName);
+  FIELD_TAGS.has(issue.el.localName);
 
 const reviewLine = (issue: Issue): string =>
   REVIEW_LINES.get(issue.reason ?? "") ??

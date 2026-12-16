@@ -1,4 +1,5 @@
 import { DOC } from "./doc";
+import { SIDES, WEB_PROTOCOLS, BOXES, TILING } from "./keywords";
 import { argsOfList } from "./layers";
 import { leadingNumber } from "./number";
 import { bitmapOf, encoded, regionOf, sampled } from "./picture";
@@ -37,22 +38,7 @@ const PERCENT = /^(?<value>-?[\d.]+(?:e-?\d+)?)%$/u;
 const MIXED =
   /^calc\((?<part>-?[\d.]+(?:e-?\d+)?)% (?<sign>[+-]) (?<value>-?[\d.]+(?:e-?\d+)?)px\)$/u;
 
-const SIDES = ["top", "right", "bottom", "left"] as const;
-
-const BOXES: ReadonlySet<string> = new Set([
-  "border-box",
-  "padding-box",
-  "content-box",
-]);
-
-const TILING: Readonly<Record<string, readonly [string, string]>> = {
-  "repeat-x": ["repeat", "no-repeat"],
-  "repeat-y": ["no-repeat", "repeat"],
-};
-
 const REPEATS: ReadonlySet<string> = new Set(["repeat", "no-repeat"]);
-
-const HTTP: ReadonlySet<string> = new Set(["http:", "https:"]);
 
 const FIXED_BYTES: ReadonlySet<string> = new Set(["data:", "blob:"]);
 
@@ -443,7 +429,7 @@ const schemeOf = (url: string): string => {
 const imageOf = (url: string): HTMLImageElement | null => {
   const scheme = schemeOf(url);
 
-  if (HTTP.has(scheme)) {
+  if (WEB_PROTOCOLS.has(scheme)) {
     return pageCopy(url);
   }
 

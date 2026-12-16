@@ -3,6 +3,7 @@ import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { gradientSamples } from "./hull";
+import { BORDER_SIDES, PSEUDOS, SIDES, SCROLLING, TILING } from "./keywords";
 import {
   argsOfList,
   boxIn,
@@ -60,8 +61,6 @@ type Look = {
   context: boolean;
   aside: boolean;
 };
-
-const PSEUDOS = ["::before", "::after"] as const;
 
 const COLOR_TOKEN: Readonly<RegExp> =
   /(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((?:[^()]|\([^()]*\))*\)|transparent/gu;
@@ -192,11 +191,6 @@ const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
 
 const PLACED_LAYER =
   /^(?:-webkit-)?(?:url|image-set|(?:repeating-)?(?:linear|radial|conic)-gradient)\(/u;
-
-const AXIS_REPEAT: Readonly<Record<string, readonly [string, string]>> = {
-  "repeat-x": ["repeat", "no-repeat"],
-  "repeat-y": ["no-repeat", "repeat"],
-};
 
 const spanMisses = (
   size: string | undefined,
@@ -394,7 +388,7 @@ const repeatsOf = (
 ): readonly [string | undefined, string | undefined] => {
   const repeat = wordsOf(value);
 
-  return AXIS_REPEAT[repeat[0] ?? ""] ?? [repeat[0], repeat[1] ?? repeat[0]];
+  return TILING[repeat[0] ?? ""] ?? [repeat[0], repeat[1] ?? repeat[0]];
 };
 
 const imageMisses = (
@@ -957,13 +951,9 @@ const sweptPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
 
 const zOf = (z: string): number | null => (z === "auto" ? null : Number(z));
 
-const SCROLLS: ReadonlySet<string> = new Set(["auto", "scroll"]);
-
-const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
-
 const stripOf = (
   rect: DOMRect,
-  side: (typeof SIDES)[number],
+  side: (typeof BORDER_SIDES)[number],
   width: number
 ): DOMRect => {
   if (side === "Top") {
@@ -980,7 +970,7 @@ const stripOf = (
 };
 
 const strips = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] =>
-  SIDES.flatMap((side) => {
+  BORDER_SIDES.flatMap((side) => {
     const width = px(
       style.getPropertyValue(`border-${side.toLowerCase()}-width`)
     );
@@ -1003,7 +993,7 @@ const paintsBox = (style: CSSStyleDeclaration): boolean =>
   visibleShadow(style.boxShadow) ||
   style.filter.includes("url(") ||
   style.backdropFilter !== "none" ||
-  SIDES.some(
+  BORDER_SIDES.some(
     (side) =>
       leadingNumber(
         style.getPropertyValue(`border-${side.toLowerCase()}-width`)
@@ -1135,7 +1125,7 @@ const staysAside = (
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
 
 const ring = (rect: DOMRect, width: number): DOMRect[] =>
-  SIDES.map((side) => stripOf(rect, side, width));
+  BORDER_SIDES.map((side) => stripOf(rect, side, width));
 
 const outside = (
   rect: DOMRect,
@@ -1335,8 +1325,8 @@ const shadowTones = (shadow: string): Rgba[] | null => {
 };
 
 const scrollsNow = (host: Element, style: CSSStyleDeclaration): boolean =>
-  (SCROLLS.has(style.overflowX) && host.scrollWidth > host.clientWidth) ||
-  (SCROLLS.has(style.overflowY) && host.scrollHeight > host.clientHeight);
+  (SCROLLING.has(style.overflowX) && host.scrollWidth > host.clientWidth) ||
+  (SCROLLING.has(style.overflowY) && host.scrollHeight > host.clientHeight);
 
 const cut = (
   patches: readonly Patch[],
@@ -1698,8 +1688,6 @@ const unseen = (style: CSSStyleDeclaration): boolean => {
   return shift !== null && flat(shift);
 };
 
-const SIDES_OF = ["top", "right", "bottom", "left"] as const;
-
 const MOVES = ["transform", "translate", "rotate", "scale"] as const;
 
 const unmoved = (shift: Shift | null): boolean =>
@@ -1709,7 +1697,7 @@ const outOfFlow = (style: CSSStyleDeclaration): boolean =>
   style.position === "absolute" ||
   style.position === "fixed" ||
   (style.position !== "static" &&
-    SIDES_OF.some((side) => {
+    SIDES.some((side) => {
       const offset = style.getPropertyValue(side);
 
       return offset !== "auto" && leadingNumber(offset) !== 0;
@@ -1719,7 +1707,7 @@ const outOfFlow = (style: CSSStyleDeclaration): boolean =>
       style.getPropertyValue(name) !== "none" &&
       !(name === "transform" && unmoved(flattened(style.transform)))
   ) ||
-  SIDES_OF.some(
+  SIDES.some(
     (side) => leadingNumber(style.getPropertyValue(`margin-${side}`)) < 0
   );
 
@@ -2600,10 +2588,10 @@ export {
   outOfFlow,
   paintedBox,
   paintsBox,
-  PSEUDOS,
   pseudoBox,
   pseudoLook,
   quiet,
+  same,
   SHADOW_SPLIT,
   staysAside,
   sweptPseudo,

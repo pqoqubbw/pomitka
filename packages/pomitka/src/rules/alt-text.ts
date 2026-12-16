@@ -1,6 +1,7 @@
 import { declaredRole } from "../core/aria";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
+import { PRESENTATIONAL } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -10,8 +11,6 @@ const IMAGE_FILE = /\.(?:apng|avif|bmp|gif|ico|jpe?g|png|svg|tiff?|webp)$/iu;
 
 const CAMERA_NAME =
   /^(?:img|dsc|dscn|dcim|pxl|mvimg|screenshot)[\s_-]?\d{3}[\d\s_.:-]*(?:\sat\s[\d\s.:]+(?:[ap]m)?)?(?:\.(?:jpe?g|png|heic|gif|webp))?$/iu;
-
-const PRESENTATIONAL = new Set(["none", "presentation"]);
 
 const fileOf = (src: string): string => {
   const path = src.split(/[?#]/u)[0] ?? "";

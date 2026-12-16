@@ -3,6 +3,7 @@ import { parseColor } from "./color";
 import { upright } from "./cover";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
+import { SIDES } from "./keywords";
 import { recheckLater } from "./later";
 import { leadingNumber } from "./number";
 import { freshPaint } from "./scratch";
@@ -42,8 +43,6 @@ const SIGN_BASE = 257;
 const ALPHA_WORD = 16_777_216;
 
 const SIGN_PRIME = 4_294_967_291;
-
-const SIDES = ["top", "right", "bottom", "left"] as const;
 
 const WATCHES = new WeakMap<RuleContext, WeakMap<HTMLCanvasElement, Watch>>();
 

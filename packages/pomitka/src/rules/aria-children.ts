@@ -5,9 +5,11 @@ import {
   isFocusable,
   isRendered,
   tagOf,
+  isContents,
 } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { tokensOf } from "../core/ids";
+import { TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
 import type {
@@ -154,8 +156,6 @@ const INTERACTIVE = new Set([
   "combobox",
 ]);
 
-const TRANSPARENT = new Set(["", "generic", "none", "presentation"]);
-
 const SKIPPED = new Set([
   "script",
   "template",
@@ -164,9 +164,6 @@ const SKIPPED = new Set([
   "col",
   "colgroup",
 ]);
-
-const isContents = (el: Element): boolean =>
-  getComputedStyle(el).display === "contents";
 
 const isNativeOption = (el: Element): boolean =>
   NATIVE_OPTIONS.has(el.localName) && closestOf(el, "select") !== null;
@@ -304,7 +301,7 @@ const walk = (
       continue;
     }
 
-    if (TRANSPARENT.has(role)) {
+    if (TRANSPARENT_ROLES.has(role)) {
       const before = found.length;
 
       if (!isBareLi && textInside(child, container)) {

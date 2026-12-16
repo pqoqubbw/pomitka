@@ -3,6 +3,7 @@ import { tagOf } from "../core/dom";
 import { parentOf } from "../core/el";
 import { focusRulesStayIn } from "../core/focus-rules";
 import type { Reach } from "../core/focus-rules";
+import { PSEUDOS } from "../core/keywords";
 import type { Finding, LiveContext } from "../types";
 import { hostSet, trackHosts } from "./hosts";
 import { onKeyboardFocus, settle } from "./keyboard";
@@ -75,8 +76,6 @@ const PSEUDO_PROPERTIES = [
   "opacity",
   "transform",
 ];
-
-const PSEUDOS = ["::before", "::after"] as const;
 
 const STRIDE = PROPERTIES.length + PSEUDOS.length * PSEUDO_PROPERTIES.length;
 

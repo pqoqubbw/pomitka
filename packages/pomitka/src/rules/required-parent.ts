@@ -1,6 +1,7 @@
 import { explicitRole, roleOf } from "../core/aria";
 import { describe, isAriaHidden, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf, upOf } from "../core/el";
+import { TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -22,8 +23,6 @@ const CONTEXTS: ReadonlyMap<string, readonly string[]> = new Map([
   ["tab", ["tablist"]],
   ["treeitem", ["tree", "group"]],
 ]);
-
-const TRANSPARENT = new Set(["", "generic", "none", "presentation"]);
 
 const OPAQUE_TAGS = new Set(["select", "datalist"]);
 
@@ -57,7 +56,7 @@ const GROUP_REASON =
   "its group sits in no menu or listbox. ARIA 1.2 lists group alone, the ARIA 1.3 draft asks for group inside a menu or listbox";
 
 const isTransparent = (node: Element): boolean =>
-  TRANSPARENT.has(roleOf(node)) ||
+  TRANSPARENT_ROLES.has(roleOf(node)) ||
   (node.localName === "li" && explicitRole(node) === null);
 
 const contextOf = (group: Element): string => {

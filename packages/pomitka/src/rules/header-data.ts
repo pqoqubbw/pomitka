@@ -2,6 +2,7 @@ import { explicitRole } from "../core/aria";
 import { describe, isAriaHidden, textOf } from "../core/dom";
 import { closestOf, closestUp, hasAttrOf } from "../core/el";
 import { tokensOf } from "../core/ids";
+import { TABLE_ROLES } from "../core/keywords";
 import { indexed } from "../core/native";
 import { code, note } from "../core/sheet";
 import type {
@@ -32,8 +33,6 @@ const RULE_ID = "headers-without-data";
 const HEADER_ROLES = new Set(["columnheader", "rowheader"]);
 
 const DATA_ROLES = new Set(["cell", "gridcell"]);
-
-const TABLE_ROLES = new Set(["table", "grid", "treegrid"]);
 
 const LAYOUT_ROLES = new Set(["presentation", "none"]);
 

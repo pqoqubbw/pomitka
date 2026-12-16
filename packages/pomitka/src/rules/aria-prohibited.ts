@@ -13,12 +13,12 @@ import {
 } from "../core/aria";
 import { isAriaHidden } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
+import { PRESENTATIONAL, VOWEL } from "../core/keywords";
 import { code, note } from "../core/sheet";
+import { HTML_NS } from "../core/text";
 import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-prohibited";
-
-const PRESENTATIONAL = new Set(["none", "presentation"]);
 
 const PHRASE_ROLES: ReadonlyMap<string, string> = new Map([
   ["caption", "caption"],
@@ -35,8 +35,6 @@ const PHRASE_ROLES: ReadonlyMap<string, string> = new Map([
 const LANDMARK_TAGS = new Set(["header", "footer", "section"]);
 
 const DRAFT_TAGS: ReadonlySet<string> = new Set(["dfn", "dt", "mark", "time"]);
-
-const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const filled = (el: Element, attribute: string): boolean =>
   (attrOf(el, attribute)?.trim() ?? "") !== "";
@@ -236,8 +234,6 @@ const NOUNS: ReadonlyMap<string, string> = new Map([
   ["aria-brailleroledescription", "braille role description"],
   ["aria-roledescription", "role description"],
 ]);
-
-const VOWEL = /^[aeiou]/u;
 
 const headline = (issue: Issue): string =>
   `${issue.data?.attribute ?? "aria-label"} ignored here`;

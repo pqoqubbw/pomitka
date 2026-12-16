@@ -1,5 +1,6 @@
 import { styleOf } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
+import { OUT_OF_FLOW } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Rule } from "../types";
 
@@ -25,8 +26,6 @@ const LAID_OUT_BY_PARENT: ReadonlySet<string> = new Set([
   "inline-flex",
   "inline-grid",
 ]);
-
-const OUT_OF_FLOW: ReadonlySet<string> = new Set(["absolute", "fixed"]);
 
 const SIZED_CONTAINMENT = /\b(?:size|strict)\b/u;
 
