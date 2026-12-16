@@ -1003,6 +1003,41 @@ const sizedDrawing = async (
   };
 };
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const XHTML_NS = "http://www.w3.org/1999/xhtml";
+
+const nesting = (): string =>
+  `<svg xmlns="${SVG_NS}" width="2" height="2"><foreignObject width="2" height="2"><div xmlns="${XHTML_NS}" style="width:2px;height:2px;background:#000 url('data:image/svg+xml;base64,${btoa(`<svg xmlns="${SVG_NS}" width="2" height="2" data-at="${performance.now()}"><rect width="2" height="2" fill="#fff"/></svg>`)}') 0 0/100% 100%"></div></foreignObject></svg>`;
+
+const NESTED: { drawn: Promise<boolean> | null } = { drawn: null };
+
+const nestingDrawn = async (): Promise<boolean> => {
+  const img = DOC.createTag(document, "img");
+  const paint = DOC.createTag(document, "canvas").getContext("2d", {
+    willReadFrequently: true,
+  });
+
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(nesting())}`;
+  await img.decode();
+
+  if (paint === null) {
+    return false;
+  }
+
+  paint.drawImage(img, 0, 0);
+
+  return [...paint.getImageData(1, 1, 1, 1).data].every(
+    (level) => level === BYTE
+  );
+};
+
+const nested = async (): Promise<boolean> => {
+  NESTED.drawn ??= nestingDrawn().catch(() => false);
+
+  return await NESTED.drawn;
+};
+
 const loadStill = async (
   url: string,
   key: string,
@@ -1011,7 +1046,7 @@ const loadStill = async (
   const bytes = await bytesOf(url, AS_IMAGE).catch(() => null);
   const kind = bytes === null ? null : kindOf(bytes);
   const drawing =
-    bytes === null || kind === "raster"
+    bytes === null || kind === "raster" || !(await nested())
       ? null
       : await sizedDrawing(bytes).catch(() => null);
 
