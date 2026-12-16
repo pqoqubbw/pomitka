@@ -9,6 +9,7 @@ import {
 } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf, isDocumentNode } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
+import { SCROLLING } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -23,8 +24,6 @@ import type {
 const RULE_ID = "unreachable-scroller";
 
 const APPLE_VENDOR = "Apple";
-
-const SCROLLING = new Set(["auto", "scroll"]);
 
 const SLACK = 1;
 

@@ -1,5 +1,6 @@
 import { describe, formAssociated, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
+import { FIELD_TAGS } from "../core/keywords";
 import { code } from "../core/sheet";
 import { HTML_NS } from "../core/text";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -9,8 +10,6 @@ type Conflict = { aria: string; native: string };
 const RULE_ID = "aria-conflict";
 
 const INTEGER = /^[-+]?\d+$/u;
-
-const FIELDS = new Set(["input", "select", "textarea"]);
 
 const CHECKABLE = new Set(["checkbox", "radio"]);
 
@@ -81,7 +80,7 @@ const spanDiffers = (el: Element, attribute: string): boolean => {
 
 const stateConflicts = (el: Element): Conflict[] => {
   const out: Conflict[] = [];
-  const field = FIELDS.has(el.localName);
+  const field = FIELD_TAGS.has(el.localName);
   const type = typeOf(el);
 
   if (

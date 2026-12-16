@@ -27,7 +27,6 @@ import {
   mightBeCovered,
   inkOver,
   outOfReach,
-  PINNED,
   projectInto,
   slides,
   steadyBox,
@@ -73,7 +72,6 @@ import {
   outlines,
   paintedBox,
   paintsBox,
-  PSEUDOS,
   pseudoLook,
   shadowReach,
   shadowTones,
@@ -94,6 +92,14 @@ import type {
 import { glowBeside } from "../core/glow";
 import { gradientHull, opaqueGradient, stopTones } from "../core/hull";
 import { inkOf } from "../core/ink";
+import {
+  BORDER_SIDES,
+  HUMAN_TEXT,
+  PINNED,
+  PSEUDOS,
+  SCROLLING,
+  SIDES,
+} from "../core/keywords";
 import { recheckLater, recheckQuietly } from "../core/later";
 import {
   GRADIENT_CALL,
@@ -240,8 +246,6 @@ const SKIP_TEXT = new Set([
 
 const SILENT = '[aria-hidden="true" i], [inert]';
 
-const SCROLLING = new Set(["auto", "scroll"]);
-
 const NON_SPACE = /\S/u;
 
 const NO_REASONS: readonly string[] = [];
@@ -321,8 +325,6 @@ const STOP_POSITION = /^(?<value>-?[\d.]+)%$/u;
 
 const SEALED_REASON =
   "the text is slotted into a closed shadow root, so its background can't be read";
-
-const HUMAN_TEXT = /[\p{L}\p{N}]/u;
 
 const VALUE_TYPES = new Set([
   "",
@@ -4276,8 +4278,6 @@ const CONTROLS: ReadonlySet<string> = new Set([
   "textarea",
 ]);
 
-const SIDES = ["top", "right", "bottom", "left"] as const;
-
 const fillColors = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -6608,8 +6608,6 @@ const hidesAlways = (
     )
   );
 };
-
-const BORDER_SIDES = ["Top", "Right", "Bottom", "Left"] as const;
 
 const allOrNothing = (color: string): boolean => {
   const alpha = parseColor(color)?.rgba.a;

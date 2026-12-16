@@ -1,5 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { WEB_PROTOCOLS } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -12,8 +13,6 @@ import type {
 } from "../types";
 
 const RULE_ID = "target-blank";
-
-const WEB_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:"]);
 
 const SAYS_NEW_TAB =
   /\b(?:new|separate|another)\s+(?:browser\s+)?(?:tab|window)\b|\bopens?\s+(?:in\s+)?(?:a\s+)?new\b|\bnew-(?:tab|window)\b/iu;

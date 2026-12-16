@@ -1,6 +1,7 @@
 import type { RuleContext } from "../types";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
+import { URL_ONLY } from "./keywords";
 import { NATIVE_PROMISE } from "./native";
 import { SVG_NS, HTML_NS } from "./text";
 
@@ -22,8 +23,6 @@ type Drawing = {
 type ReadBytes = (this: Response) => Promise<ArrayBuffer>;
 
 const URL_IN = /url\("(?<url>[^"]+)"\)/gu;
-
-const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
 
 const DATA_URL = /^data:(?<head>[^,]*),(?<body>.*)$/su;
 

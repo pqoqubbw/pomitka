@@ -2,6 +2,7 @@ import { parseColor, toOklch } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, STYLE_VISIBLE, textOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { BORDER_SIDES } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import { SNIPPET_LENGTH } from "../core/text";
 import { onAction } from "../live/action";
@@ -67,8 +68,6 @@ const ICON = 'svg, img, [role~="img"], i';
 const COLOR_TOKEN =
   /(?:rgba?|hsla?|color|oklch|oklab|lab|lch|hwb)\([^)]*\)|#[\da-f]{3,8}\b/giu;
 
-const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
-
 const RED_MIN_ALPHA = 0.5;
 const RED_MIN_CHROMA = 0.09;
 const RED_MIN_LIGHTNESS = 0.35;
@@ -97,7 +96,7 @@ const channelsOf = (el: Element, text: boolean): Set<string> => {
   const style = getComputedStyle(el);
   const found = new Set<string>();
 
-  for (const side of SIDES) {
+  for (const side of BORDER_SIDES) {
     const width = style.getPropertyValue(`border-${side.toLowerCase()}-width`);
     const kind = style.getPropertyValue(`border-${side.toLowerCase()}-style`);
 

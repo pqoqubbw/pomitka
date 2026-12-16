@@ -7,6 +7,7 @@ import {
 } from "../core/aria";
 import { describe, isAriaHidden, isRendered, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
+import { FIELD_TAGS, PRESENTATIONAL, VOWEL } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -34,11 +35,7 @@ const DISPUTED_TAGS = new Set([
   "section",
 ]);
 
-const PRESENTATIONAL = new Set(["none", "presentation"]);
-
 const FALLBACK_ROLES = /\S\s+\S/u;
-
-const NATIVE_FIELDS = new Set(["input", "select", "textarea"]);
 
 const NATIVE_REASON =
   "aria in html allows some extra attributes on native form fields";
@@ -122,7 +119,7 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  if (NATIVE_FIELDS.has(tagOf(el)) && !hasAttrOf(el, "role")) {
+  if (FIELD_TAGS.has(tagOf(el)) && !hasAttrOf(el, "role")) {
     return hard.length === 0
       ? null
       : {
@@ -156,8 +153,6 @@ const STATES: Record<string, string> = {
 };
 
 const MAX_ROWS = 4;
-
-const VOWEL = /^[aeiou]/u;
 
 const namesOf = (issue: Issue): string[] =>
   String(issue.data?.attributes ?? "")

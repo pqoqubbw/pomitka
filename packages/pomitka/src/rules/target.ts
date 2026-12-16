@@ -25,6 +25,7 @@ import {
   nextSiblingOf,
   parentOf,
 } from "../core/el";
+import { OUT_OF_FLOW, WEB_PROTOCOLS } from "../core/keywords";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import { code, note } from "../core/sheet";
@@ -1110,8 +1111,6 @@ const MUTED = "script, style, template, title, desc";
 
 const ARIA_HIDDEN = '[aria-hidden="true" i]';
 
-const OUT_OF_FLOW = new Set(["absolute", "fixed"]);
-
 const NO_WORDS: Words = { long: false, other: 0, quiet: 0, same: 0 };
 
 const shows = (style: CSSStyleDeclaration): boolean =>
@@ -1644,10 +1643,8 @@ const push = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
   }
 };
 
-const WEB = new Set(["http:", "https:"]);
-
 const webLink = (el: Element): el is HTMLAnchorElement => {
-  if (!(el instanceof HTMLAnchorElement) || !WEB.has(el.protocol)) {
+  if (!(el instanceof HTMLAnchorElement) || !WEB_PROTOCOLS.has(el.protocol)) {
     return false;
   }
 

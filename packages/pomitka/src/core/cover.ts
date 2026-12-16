@@ -15,7 +15,6 @@ import {
   inertFilter,
   paintedBox,
   paintsBox as boxPaints,
-  PSEUDOS,
   SHADOW_SPLIT,
   shadowBands,
   sweptPseudo,
@@ -24,6 +23,7 @@ import {
 import type { Free, Tones } from "./fills";
 import { FOREIGN } from "./foreign";
 import { gradientHull, stopTones } from "./hull";
+import { CLIPS, PINNED, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList } from "./layers";
 import { maskIsInert } from "./mask";
 import { indexed } from "./native";
@@ -110,10 +110,6 @@ const sunk = (s: CSSStyleDeclaration): boolean =>
   s.position !== "static" && s.zIndex.startsWith("-");
 
 const SLACK = 1;
-
-const SCROLLING: ReadonlySet<string> = new Set(["auto", "scroll"]);
-
-const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
 
 const CLIPPING: ReadonlySet<string> = new Set([
   "block",
@@ -3047,8 +3043,6 @@ const pinnedCover = (
     );
   });
 
-const CLIPS: ReadonlySet<string> = new Set(["hidden", "clip"]);
-
 const freed = (free: Free, s: CSSStyleDeclaration): Free =>
   free !== "" && holds(free, s) ? "" : free;
 
@@ -3865,7 +3859,6 @@ export type { Harmless };
 export {
   coverHolds,
   drawnBox,
-  PINNED,
   coverNow,
   freed,
   freeOf,

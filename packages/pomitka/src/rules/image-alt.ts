@@ -3,6 +3,7 @@ import { explicitRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, isElementNode, isTextNode } from "../core/el";
+import { PRESENTATIONAL } from "../core/keywords";
 import { inPresentationalChildren } from "../core/presentational";
 import { UNSURE_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
@@ -18,8 +19,6 @@ import type {
 } from "../types";
 
 const RULE_ID = "image-alt";
-
-const PRESENTATIONAL = new Set(["none", "presentation"]);
 
 const SVG_ROLES: ReadonlySet<string> = new Set([
   "graphics-document",

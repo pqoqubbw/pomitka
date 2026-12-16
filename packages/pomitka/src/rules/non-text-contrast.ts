@@ -26,6 +26,7 @@ import {
   visuallyHidden,
 } from "../core/dom";
 import { attrOf, closestOf, isTextNode, matchesOf, parentOf } from "../core/el";
+import { PSEUDOS, SIDES, HUMAN_TEXT } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { paintsAbove } from "../core/order";
 import { prepareCssAndCover } from "../core/prepare";
@@ -138,16 +139,10 @@ const PRIVATE_FIRST = 0xe0_00;
 
 const PRIVATE_LAST = 0xf8_ff;
 
-const HUMAN_TEXT = /[\p{L}\p{N}]/u;
-
 const ICON_FONT =
   /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon|bootstrap-icons|lucide|tabler/iu;
 
 const QUOTED = /^"(?<text>.*)"$/u;
-
-const SIDES = ["top", "right", "bottom", "left"] as const;
-
-const PSEUDOS = ["::before", "::after"] as const;
 
 const PLAIN_BORDERS = new Set(["solid", "dashed", "dotted", "double"]);
 

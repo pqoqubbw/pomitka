@@ -2,6 +2,7 @@ import type { RuleContext } from "../types";
 import { cssIndexOf, keyframesIn } from "./css-index";
 import type { Keyframes } from "./css-index";
 import { DOC } from "./doc";
+import { PSEUDOS, REDUCE_QUERY } from "./keywords";
 import { argsOfList, cycled } from "./layers";
 import { leadingNumber } from "./number";
 import { mayHavePseudos } from "./pseudo";
@@ -39,8 +40,6 @@ const fadesOnly = (keys: Iterable<string>): boolean =>
 
     return META.has(name) || name === "opacity" || MOVES.has(name);
   });
-
-const PSEUDO_SIDES = ["::before", "::after"] as const;
 
 const META: ReadonlySet<string> = new Set([
   "composite",
@@ -198,8 +197,6 @@ type Drift = { ahead: Shift; behind: Shift } | "lost" | null;
 
 const SLIDES = ["transform", "translate"] as const;
 
-const CALM = "(prefers-reduced-motion: reduce)";
-
 const ONE_WAY: ReadonlySet<string> = new Set(["normal", "reverse"]);
 
 const TERM =
@@ -244,7 +241,7 @@ const loops = (
   return (
     timeline === DOC.timeline(document) &&
     (playState === "running" ||
-      (playState === "paused" && !matchMedia(CALM).matches)) &&
+      (playState === "paused" && !matchMedia(REDUCE_QUERY).matches)) &&
     iterations === Number.POSITIVE_INFINITY &&
     ONE_WAY.has(direction ?? "normal")
   );
@@ -590,7 +587,7 @@ const restingIn = (
   const seen = [
     ...resting(node, null, live, ctx),
     ...(mayHavePseudos(node, ctx)
-      ? PSEUDO_SIDES.flatMap((side) => resting(node, side, live, ctx))
+      ? PSEUDOS.flatMap((side) => resting(node, side, live, ctx))
       : []),
   ];
 

@@ -1,14 +1,13 @@
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
+import { PRESENTATIONAL } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "empty-caption";
 
 const TEXT = /\S/u;
-
-const PRESENTATIONAL = new Set(["none", "presentation"]);
 
 const CONTENT =
   "img, svg, picture, canvas, video, object, embed, iframe, math, input, select, textarea, button, [aria-label], [aria-labelledby], [title]";

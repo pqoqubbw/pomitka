@@ -8,6 +8,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { tokensOf } from "../core/ids";
+import { TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
 import type {
@@ -153,8 +154,6 @@ const INTERACTIVE = new Set([
   "searchbox",
   "combobox",
 ]);
-
-const TRANSPARENT = new Set(["", "generic", "none", "presentation"]);
 
 const SKIPPED = new Set([
   "script",
@@ -304,7 +303,7 @@ const walk = (
       continue;
     }
 
-    if (TRANSPARENT.has(role)) {
+    if (TRANSPARENT_ROLES.has(role)) {
       const before = found.length;
 
       if (!isBareLi && textInside(child, container)) {

@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
 import { closestOf, matchesOf, parentOf } from "../core/el";
 import { FOCUS_GUARDS } from "../core/focus-guards";
+import { OUT_OF_FLOW } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
 import { deepActive } from "../live/action";
@@ -32,8 +33,6 @@ const SEEN = {
 const CONTROLS =
   'input, select, textarea, [role="checkbox"], [role="radio"], [role="switch"]';
 
-const POSITIONED = new Set(["absolute", "fixed"]);
-
 const RECT = /^rect\((?<values>.*)\)$/u;
 
 const INSET_HALF = /^inset\(\s*50%/u;
@@ -54,7 +53,7 @@ const isZeroClip = (style: CSSStyleDeclaration): boolean => {
     ?.groups?.values?.split(/[\s,]+/u)
     .map((part) => leadingNumber(part));
 
-  if (!POSITIONED.has(style.position) || values?.length !== 4) {
+  if (!OUT_OF_FLOW.has(style.position) || values?.length !== 4) {
     return false;
   }
 
@@ -112,7 +111,7 @@ const hiddenCss = (el: Element): string => {
 const offscreenCss = (el: Element): string => {
   for (const node of upFrom(el)) {
     const style = styleOf(node);
-    const positioned = POSITIONED.has(style.position);
+    const positioned = OUT_OF_FLOW.has(style.position);
 
     for (const [name, moved] of [
       ["left", positioned],

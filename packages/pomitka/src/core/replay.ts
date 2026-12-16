@@ -32,6 +32,7 @@ import {
 } from "./frames";
 import type { Snap, Tiles } from "./frames";
 import { inkRects, inksMeet } from "./ink";
+import { PSEUDOS, SIDES, SCROLLING, PINNED, URL_ONLY } from "./keywords";
 import { holdRechecks } from "./later";
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
@@ -415,12 +416,6 @@ const MONOTONE: ReadonlySet<string> = new Set([
   "soft-light",
   "plus-lighter",
 ]);
-
-const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
-
-const SCROLLING: ReadonlySet<string> = new Set(["auto", "scroll"]);
-
-const SIDES = ["top", "right", "bottom", "left"] as const;
 
 const CORNERS = [
   "top-left",
@@ -2447,8 +2442,6 @@ const unfit = (node: Node, scene: Scene): boolean => {
   );
 };
 
-const PSEUDOS = ["::before", "::after"] as const;
-
 const MARGINS = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
 
 const passedBy = (host: Element): Element[] | null => {
@@ -3471,8 +3464,6 @@ const liftable = (node: Node, scene: Scene): boolean =>
   node.fore === null &&
   !tilted(node.style) &&
   node.style.display !== "inline";
-
-const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
 
 const lifterOf =
   (node: Node, scene: Scene, facts: Facts) =>

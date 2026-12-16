@@ -2,6 +2,7 @@ import { ROLES, implicitRole, isValidRole, roleTokens } from "../core/aria";
 import { closest } from "../core/closest";
 import { describe, isAriaHidden, isInert } from "../core/dom";
 import { attrOf } from "../core/el";
+import { VOWEL } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Issue, Fix, Rule } from "../types";
 
@@ -14,8 +15,6 @@ const SHORT_MAX = 20;
 const SHORT_HEAD = 8;
 
 const SHORT_TAIL = 7;
-
-const VOWEL = /^[aeiou]/u;
 
 const KNOWN_EXTRA = new Set(["text"]);
 

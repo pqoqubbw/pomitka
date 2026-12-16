@@ -20,6 +20,7 @@ import {
 } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { tokensOf } from "../core/ids";
+import { BORDER_SIDES, PSEUDOS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { note } from "../core/sheet";
 import { suggestColor } from "../core/suggest";
@@ -67,10 +68,6 @@ const TEXT_TYPES: ReadonlySet<string> = new Set([
   "password",
   "number",
 ]);
-
-const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
-
-const PSEUDOS = ["::before", "::after"] as const;
 
 const UA_LOOKS = new WeakMap<Document, Map<string, string>>();
 
@@ -203,7 +200,7 @@ const shadowCues = (
 };
 
 const borderCues = (style: CSSStyleDeclaration, outside: Rgba): Cue[] =>
-  SIDES.flatMap((side) => {
+  BORDER_SIDES.flatMap((side) => {
     const width = leadingNumber(
       style.getPropertyValue(`border-${side.toLowerCase()}-width`)
     );

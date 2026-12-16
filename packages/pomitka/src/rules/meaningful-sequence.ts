@@ -11,6 +11,7 @@ import {
   textOf,
 } from "../core/dom";
 import { isStubbed, matchesOf, parentOf } from "../core/el";
+import { OUT_OF_FLOW } from "../core/keywords";
 import { note } from "../core/sheet";
 import type {
   CardCopy,
@@ -51,8 +52,6 @@ const INLINE =
   '[style*="order" i], [style*="reverse" i], [style*="grid" i], [style*="flex-flow" i]';
 
 const LAYOUTS = new Set(["flex", "inline-flex", "grid", "inline-grid"]);
-
-const OUT_OF_FLOW = new Set(["absolute", "fixed"]);
 
 const INDEPENDENT =
   'article, aside, footer, header, main, nav, section, form, [role~="article" i], [role~="banner" i], [role~="complementary" i], [role~="contentinfo" i], [role~="main" i], [role~="navigation" i], [role~="region" i], [role~="search" i]';
