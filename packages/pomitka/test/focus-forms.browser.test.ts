@@ -80,7 +80,7 @@ const empties = (form: HTMLFormElement): HTMLInputElement[] =>
   ].filter((input) => input.value === "");
 
 const HELPERS = {
-  colour: (form: HTMLFormElement): void => {
+  color: (form: HTMLFormElement): void => {
     for (const input of empties(form)) {
       input.classList.add("bad");
     }
@@ -131,7 +131,7 @@ const HELPERS = {
     }
   },
   summary: (form: HTMLFormElement): void => {
-    HELPERS.colour(form);
+    HELPERS.color(form);
 
     form.insertAdjacentHTML(
       "afterbegin",
@@ -214,11 +214,11 @@ describe("live form error checks", () => {
   });
 
   it(
-    "reviews fields marked only by colour, an icon or an unlinked message",
+    "reviews fields marked only by color, an icon or an unlinked message",
     async () => {
       const current = await run(
         `<section>
-          ${FORM("a", "colour", '<label for="a-email">email</label><input id="a-email" class="field" data-expect="error-identification:review"><input id="a-name" class="field" aria-label="name" value="ada">')}
+          ${FORM("a", "color", '<label for="a-email">email</label><input id="a-email" class="field" data-expect="error-identification:review"><input id="a-name" class="field" aria-label="name" value="ada">')}
           ${FORM("b", "icon", '<label for="b-email">email</label><input id="b-email" class="field" data-expect="error-identification:review">')}
           ${FORM("c", "unlinked", '<label for="c-email">email</label><input id="c-email" class="field" data-expect="error-identification:review">')}
         </section>`,
@@ -256,8 +256,8 @@ describe("live form error checks", () => {
           ${FORM("h", "valid", '<label for="h-email">email</label><input id="h-email" class="field" value="a@b.c">')}
           ${FORM("i", "live", '<label for="i-email">email</label><input id="i-email" class="field">')}
           <div><form id="j" novalidate onsubmit="event.preventDefault(); document.getElementById('j-email').focus()"><label for="j-email">email</label><input id="j-email" class="field brand"><button id="j-send">send</button></form></div>
-          <div><form id="k" novalidate onsubmit="event.preventDefault(); window.formHelpers.colour(this)"><label for="k-email">email</label><input id="k-email" class="field bad"><button id="k-send">send</button></form></div>
-          ${FORM("l", "colour", '<div aria-hidden="true"><input id="l-email" class="field" tabindex="-1" aria-label="mock email"></div>')}
+          <div><form id="k" novalidate onsubmit="event.preventDefault(); window.formHelpers.color(this)"><label for="k-email">email</label><input id="k-email" class="field bad"><button id="k-send">send</button></form></div>
+          ${FORM("l", "color", '<div aria-hidden="true"><input id="l-email" class="field" tabindex="-1" aria-label="mock email"></div>')}
         </section>`,
         [errorIdentification]
       );
@@ -279,7 +279,7 @@ describe("live form error checks", () => {
     async () => {
       const current = await run(
         `<section>
-          ${FORM("l", "colour", '<label for="l-email">email</label><input id="l-email" class="field" data-expect="error-identification:review"><label for="l-name">name</label><input id="l-name" class="field" data-expect="error-identification:review">')}
+          ${FORM("l", "color", '<label for="l-email">email</label><input id="l-email" class="field" data-expect="error-identification:review"><label for="l-name">name</label><input id="l-name" class="field" data-expect="error-identification:review">')}
         </section>`,
         [errorIdentification]
       );

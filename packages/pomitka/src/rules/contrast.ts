@@ -3698,7 +3698,7 @@ const fieldValue = (el: Element): string =>
 
 const ONE_CHARACTER = /^.$/su;
 
-const LABELLED_CONTROL =
+const LABELED_CONTROL =
   'button[aria-label], a[aria-label], [role="button"][aria-label], [role="link"][aria-label]';
 
 const labelGlyph = (el: Element, text: string): boolean => {
@@ -3708,7 +3708,7 @@ const labelGlyph = (el: Element, text: string): boolean => {
     return false;
   }
 
-  const control = closestOf(el, LABELLED_CONTROL);
+  const control = closestOf(el, LABELED_CONTROL);
   const label = control === null ? "" : (attrOf(control, "aria-label") ?? "");
 
   return (

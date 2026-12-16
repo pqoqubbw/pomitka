@@ -137,7 +137,7 @@ const isBackdrop = (el: Element, view: Box): boolean => {
   );
 };
 
-const labelled = (hit: Element, control: Element): boolean =>
+const labeled = (hit: Element, control: Element): boolean =>
   labelsOf(control).some((label) => label === hit || label.contains(hit));
 
 const coverAt = (
@@ -152,7 +152,7 @@ const coverAt = (
     hit === control ||
     control.contains(hit) ||
     hit.contains(control) ||
-    labelled(hit, control) ||
+    labeled(hit, control) ||
     !hit.checkVisibility(OPAQUE_OPTIONS)
   ) {
     return null;
@@ -210,13 +210,13 @@ const coverOf = (el: Element, memo: Memo): Element | null => {
     return null;
   }
 
-  const [centre, ...rest] = pointsOf(rect);
+  const [center, ...rest] = pointsOf(rect);
 
-  if (!centre) {
+  if (!center) {
     return null;
   }
 
-  const cover = coverAt(el, centre, memo);
+  const cover = coverAt(el, center, memo);
 
   if (cover === null) {
     return null;

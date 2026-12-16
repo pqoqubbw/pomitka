@@ -15,7 +15,7 @@ const NAME: EdgeCase[] = [
   {
     expect: { "#a": "none" },
     html: '<span id="l">Close</span><button id="a"></button>',
-    name: "button labelled through ariaLabelledByElements",
+    name: "button labeled through ariaLabelledByElements",
     setup: (root) => {
       const button = root.querySelector("#a");
 
@@ -58,25 +58,25 @@ const NAME: EdgeCase[] = [
     "accname 1.2 step 2B: unresolved ids add nothing"
   ),
   edge(
-    "unlabelled text input",
+    "unlabeled text input",
     '<input id="a" type="text">',
     { "#a": "certain" },
     "ACT e086e5 failed example: textbox with no name"
   ),
   edge(
-    "unlabelled select",
+    "unlabeled select",
     '<select id="a"><option>one</option></select>',
     { "#a": "certain" },
     "ACT e086e5: combobox (select) needs a name; option text is not its name"
   ),
   edge(
-    "unlabelled textarea",
+    "unlabeled textarea",
     '<textarea id="a"></textarea>',
     { "#a": "certain" },
     "ACT e086e5"
   ),
   edge(
-    "unlabelled checkbox",
+    "unlabeled checkbox",
     '<input id="a" type="checkbox">',
     { "#a": "certain" },
     "ACT e086e5 / 4.1.2: checkbox needs a name"
@@ -712,7 +712,7 @@ const ARIA_PROHIBITED: EdgeCase[] = [
     "AccName 1.2 takes the img alt text through aria-labelledby, so the region has a name and ARIA 1.2 region allows aria-labelledby"
   ),
   edge(
-    "region labelled by a missing id",
+    "region labeled by a missing id",
     '<div id="a" role="region" aria-labelledby="nope">x</div>',
     { "#a": "safe" },
     "the author declared a region, the broken reference is container-name's finding; the generic fallback is a user agent mapping"
@@ -1042,7 +1042,7 @@ const ARIA_PARENT: EdgeCase[] = [
     "ACT ff89c9: option needs listbox or group"
   ),
   edge(
-    "tab inside labelled region between tablist",
+    "tab inside labeled region between tablist",
     '<div role="tablist"><section aria-label="r"><div id="a" role="tab">x</div></section></div>',
     { "#a": "certain" },
     "region is not transparent"
@@ -2122,7 +2122,7 @@ const PLACEHOLDER_LABEL: EdgeCase[] = [
     "aria-labelledby",
     '<span id="t">Email</span><input id="a" aria-labelledby="t" placeholder="you@x">',
     { "#a": "none" },
-    "labelled"
+    "labeled"
   ),
   edge(
     "aria-labelledby to empty",
@@ -2164,7 +2164,7 @@ const PLACEHOLDER_LABEL: EdgeCase[] = [
     "shadcn form field",
     '<div class="space-y-2"><label class="text-sm font-medium" for="a">Username</label><input id="a" class="flex h-9" placeholder="shadcn" aria-describedby="d"><p id="d">public name</p></div>',
     { "#a": "none" },
-    "labelled"
+    "labeled"
   ),
   edge(
     "whitespace placeholder",

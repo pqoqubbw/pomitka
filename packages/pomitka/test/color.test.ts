@@ -38,7 +38,7 @@ describe("contrast ratio", () => {
     );
   });
 
-  it("reads modern colour syntaxes the browser serialises", () => {
+  it("reads modern color syntaxes the browser serializes", () => {
     expect(toHex(parseColor("oklch(0.6279 0.2577 29.23)")?.rgba ?? WHITE)).toBe(
       "#ff0000"
     );
@@ -121,11 +121,11 @@ describe("contrast ratio", () => {
   it("flags wide gamut, keeps alpha and rejects unknown input", () => {
     expect(parseColor("color(display-p3 1 0 0)")?.outOfGamut).toBe(true);
     expect(parseColor("rgba(10, 20, 30, 0.5)")?.rgba.a).toBe(0.5);
-    expect(parseColor("not-a-colour")).toBeNull();
+    expect(parseColor("not-a-color")).toBeNull();
   });
 });
 
-describe("colour difference", () => {
+describe("color difference", () => {
   it("matches known ciede2000 values", () => {
     expect(
       deltaE2000(rgbaOf("rgb(255 255 255)"), rgbaOf("rgb(0 0 0)"))

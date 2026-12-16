@@ -49,7 +49,7 @@ const LIBRARY: readonly (readonly [string, string])[] = [
     '<span dir="ltr" data-orientation="horizontal" aria-disabled="false" style="position:relative;display:flex;width:200px;height:20px"><span data-orientation="horizontal" style="flex:1;height:4px;background:#e4e4e7"><span style="display:block;width:50%;height:4px;background:#18181b"></span></span><span style="position:absolute;left:50%"><span role="slider" aria-valuemin="0" aria-valuemax="100" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" aria-valuenow="50" aria-label="Volume" style="display:block;width:16px;height:16px;background:#fff;box-shadow:0 0 0 1px #18181b"></span></span></span>',
   ],
   [
-    "radix select labelled",
+    "radix select labeled",
     '<label id="fl" for="fr">Fruit</label><button type="button" role="combobox" id="fr" aria-controls="radix-:r3:" aria-expanded="false" aria-autocomplete="none" dir="ltr" data-state="closed" data-placeholder=""><span style="pointer-events:none">Select a fruit</span><svg width="15" height="15" aria-hidden="true"><path d="M0 0h15v15z"/></svg></button>',
   ],
   [
@@ -133,7 +133,7 @@ const LIBRARY: readonly (readonly [string, string])[] = [
     '<nav role="navigation" aria-label="pagination"><ul style="display:flex;list-style:none"><li><a aria-label="Go to previous page" href="#p" style="display:inline-flex;height:36px;padding:0 10px"><svg aria-hidden="true" width="16" height="16"><path d="M0 0h16v16z"/></svg><span>Previous</span></a></li><li><a aria-current="page" href="#1" style="display:inline-flex;width:36px;height:36px">1</a></li><li><span aria-hidden="true"><svg width="16" height="16"><path d="M0 0h16v16z"/></svg><span class="sr-only">More pages</span></span></li></ul></nav>',
   ],
   [
-    "shadcn carousel labelled",
+    "shadcn carousel labeled",
     '<div role="region" aria-roledescription="carousel" aria-label="Featured"><div style="overflow:hidden"><div style="display:flex"><div role="group" aria-roledescription="slide" style="min-width:100%">1</div></div></div><button><svg aria-hidden="true" width="16" height="16"><path d="M0 0h16v16z"/></svg><span class="sr-only">Previous slide</span></button></div>',
   ],
   [
@@ -322,7 +322,7 @@ const LIBRARY: readonly (readonly [string, string])[] = [
     '<table><caption>Plans</caption><tr><th scope="col">Plan</th><th scope="col">Price</th></tr><tr><td>Pro</td><td>$10</td></tr></table>',
   ],
   [
-    "progress labelled",
+    "progress labeled",
     '<label for="pg">Upload</label><progress id="pg" value="30" max="100"></progress>',
   ],
   [

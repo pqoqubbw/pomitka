@@ -35,14 +35,14 @@ const velocityOf = (samples: readonly Sample[], now: number): Point => {
 };
 
 const aimOf = (
-  centre: Point,
+  center: Point,
   velocity: Point,
   width: number,
   height: number
 ): Corner =>
   nearest(
-    centre.x + project(velocity.x),
-    centre.y + project(velocity.y),
+    center.x + project(velocity.x),
+    center.y + project(velocity.y),
     width,
     height
   );

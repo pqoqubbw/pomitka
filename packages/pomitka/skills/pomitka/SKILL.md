@@ -100,7 +100,7 @@ Rules:
 - Target size: make the control at least 24 by 24 CSS px at AA (44 at AAA), or add space around it.
 - ARIA: use the role or attribute the `fix:` line suggests. Prefer the native element (`<button>`, `<a href>`) over a role.
 - Focus: give `:focus-visible` a visible outline or ring on the element itself. Keep focused elements out from under sticky headers with `scroll-padding-top`.
-- Links in text: a link inside a sentence needs an underline (or another non-colour cue) unless its colour differs from the text by 3:1.
+- Links in text: a link inside a sentence needs an underline (or another non-color cue) unless its color differs from the text by 3:1.
 - Visible label and name: when a control has `aria-label`, it must contain the words the user sees, in the same order.
 - Autocomplete: use the exact token the `fix:` line suggests (`given-name`, `email`, `postal-code`).
 - Pasting passwords: never block paste in login password fields.

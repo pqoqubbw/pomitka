@@ -37,8 +37,8 @@ const CSS = `
   .ghost { animation: nowhere 1s infinite }
   .bg-swap { transition: all 150ms }
   .bg-swap:hover { background: #eee }
-  .colour-move { transition: color .2s }
-  .colour-move:hover { transform: translateY(-2px) }
+  .color-move { transition: color .2s }
+  .color-move:hover { transform: translateY(-2px) }
   .press { transition: transform .16s }
   .press:active { transform: scale(0.97) }
   .nudge { transition: translate .2s }
@@ -70,11 +70,11 @@ const FIXTURE = `
     <div class="motion-safe:animate-bounce">safe</div>
     <div class="animate-bounce motion-reduce:animate-none">reduce</div>
     <div class="paused">paused</div>
-    <button class="transition-colors" type="button">colours</button>
+    <button class="transition-colors" type="button">colors</button>
     <div class="group"><span class="chevron">v</span></div>
     <a href="#b" class="instant">instant</a>
     <div class="ghost">missing keyframes</div>
-    <a href="#c" class="colour-move">colour transition</a>
+    <a href="#c" class="color-move">color transition</a>
     <button class="bg-swap" type="button">background shorthand</button>
     <p>still</p>
     <a href="#a" class="lift">card lift</a>

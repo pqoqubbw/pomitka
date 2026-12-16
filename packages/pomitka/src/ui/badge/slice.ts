@@ -5,7 +5,7 @@ import { ICON_MARK } from "../icon-data";
 import { countText } from "../kit/count";
 import { BADGE } from "../metrics";
 import { moving } from "../motion";
-import { neighbour } from "../shell/corner";
+import { neighbor } from "../shell/corner";
 import { PANEL_ID } from "../shell/panel-id";
 import type { PanelId, Slice, SliceFactory } from "../shell/types";
 import { TIER, TIERS } from "../tiers";
@@ -170,7 +170,7 @@ const badgeSlice: SliceFactory = (ctx): Slice => {
 
   const move = (key: string): void => {
     const { corner } = ctx.view();
-    const next = neighbour(corner, key);
+    const next = neighbor(corner, key);
 
     if (next !== corner) {
       ctx.setView({ corner: next });

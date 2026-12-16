@@ -57,7 +57,7 @@ const IMAGES = `
   </section>
 `;
 
-const SELF_LABELLED = `
+const SELF_LABELED = `
   <button id="self-a" aria-labelledby="self-a file-a">Delete</button>
   <span id="file-a">file.txt</span>
   <button id="self-b" aria-label="Remove" aria-labelledby="self-b row-b">x</button>
@@ -135,7 +135,7 @@ describe("names rules", () => {
   });
 
   it("names a control that lists itself in aria-labelledby", () => {
-    document.body.innerHTML = SELF_LABELLED;
+    document.body.innerHTML = SELF_LABELED;
 
     expect(nameOf("self-a")).toBe("Delete file.txt");
     expect(nameOf("self-b")).toBe("Remove row 3");

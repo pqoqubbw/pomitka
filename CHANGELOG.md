@@ -2,6 +2,10 @@
 
 Every release of pomitka, newest first. The npm package and the Chrome extension share one version. The `/release` skill adds each entry, and the GitHub release copies it. The extension zip of each version is under GitHub releases as `extension-v*`. The site shows the same list at https://pomitka.com/changelog.
 
+## Unreleased
+
+- Rule texts, cards, CLI output and docs use American spelling: color, center, behavior, neighbor, labeled, canceled. `error-identification` now reports `kind: "color"` in finding `data` instead of `"colour"`.
+
 ## 0.0.3 (2026-12-15)
 
 - pomitka is now licensed under PolyForm Shield 1.0.0 instead of MIT. You can use it for free in any project, commercial ones included, and change it and ship it with your app, but you can't use it to build a product that competes with pomitka. Versions 0.0.2 and earlier stay under MIT.

@@ -156,7 +156,7 @@ const placeholderLabel: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "review",
-    title: "field is labelled only by a placeholder or title",
+    title: "field is labeled only by a placeholder or title",
     wcag: "3.3.2",
   },
   scope: "element",

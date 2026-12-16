@@ -83,7 +83,7 @@ describe(guard, () => {
       nil: "font-size 0",
       none: "display, visibility or opacity",
       plain: undefined,
-      see: "a transparent text colour",
+      see: "a transparent text color",
       tiny: "a size of 1px or less",
       untab: 'tabindex="-1"',
       zero: "a size of 1px or less",

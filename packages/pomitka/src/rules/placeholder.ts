@@ -76,14 +76,14 @@ const CENTS = 100;
 
 const UA_PLACEHOLDERS = new WeakMap<Document, Map<string, Look>>();
 
-type Look = { colour: string; background: string };
+type Look = { color: string; background: string };
 
 const placeholderLook = (
   style: CSSStyleDeclaration,
   field: CSSStyleDeclaration
 ): Look => ({
   background: `${field.backgroundColor}|${field.backgroundImage}`,
-  colour: `${style.color}|${style.opacity}`,
+  color: `${style.color}|${style.opacity}`,
 });
 
 const defaultPlaceholder = (el: Element, field: CSSStyleDeclaration): Look => {
@@ -129,7 +129,7 @@ const browserLook = (
   const look = placeholderLook(style, field);
   const fallback = defaultPlaceholder(el, field);
 
-  if (look.colour !== fallback.colour) {
+  if (look.color !== fallback.color) {
     return "none";
   }
 

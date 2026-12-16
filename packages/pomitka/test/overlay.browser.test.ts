@@ -82,7 +82,7 @@ const boxes = (count: number, css: (i: number) => string): HTMLElement[] => {
   return list;
 };
 
-const centre = (el: Element): [number, number] => {
+const center = (el: Element): [number, number] => {
   const r = el.getBoundingClientRect();
 
   return [r.left + r.width / 2, r.top + r.height / 2];
@@ -227,7 +227,7 @@ describe("overlay at scale", () => {
       list[Math.round((100_000 + innerHeight / 2) / 40)]
     );
 
-    expect(overlay.pick(...centre(visible))).toBe(visible);
+    expect(overlay.pick(...center(visible))).toBe(visible);
     expect(overlay.stats().items).toBeLessThan(nearViewport());
   });
 
@@ -552,7 +552,7 @@ describe("overlay at scale", () => {
     expect(overlay.stats()).toStrictEqual({ items: 1, merged: 0, rings: 1 });
   });
 
-  it("merges neighbours into rings with a count only when dense", async () => {
+  it("merges neighbors into rings with a count only when dense", async () => {
     const few = boxes(
       16,
       (i) =>
@@ -579,7 +579,7 @@ describe("overlay at scale", () => {
     await frames(4);
 
     expect(overlay.stats()).toStrictEqual({ items: 402, merged: 4, rings: 6 });
-    expect(overlay.pick(...centre(required(dense[45])))).toBe(dense[45]);
+    expect(overlay.pick(...center(required(dense[45])))).toBe(dense[45]);
   });
 
   it("outlines a finding in a scroller inside a scroller", async () => {
@@ -603,7 +603,7 @@ describe("overlay at scale", () => {
     overlay.setShown([groupOf(target)]);
     await frames(4);
 
-    expect(overlay.pick(...centre(target))).toBe(target);
+    expect(overlay.pick(...center(target))).toBe(target);
 
     const before = overlay.stats();
 
@@ -621,7 +621,7 @@ describe("overlay at scale", () => {
     overlay.setShown([groupOf(el)]);
     await frames(3);
 
-    const before = centre(el);
+    const before = center(el);
 
     expect(overlay.pick(...before)).toBe(el);
 
@@ -630,7 +630,7 @@ describe("overlay at scale", () => {
     await frames(2);
 
     expect(overlay.pick(...before)).toBeNull();
-    expect(overlay.pick(...centre(el))).toBe(el);
+    expect(overlay.pick(...center(el))).toBe(el);
   });
 
   it("measures only around a mutation that moves nothing", async () => {
@@ -666,7 +666,7 @@ describe("overlay at scale", () => {
     overlay.setShown([groupOf(last)]);
     await frames(6);
 
-    const before = centre(last);
+    const before = center(last);
 
     required(
       document.querySelector<HTMLElement>("#top") ?? undefined
@@ -675,7 +675,7 @@ describe("overlay at scale", () => {
     await frames(6);
 
     expect(overlay.pick(...before)).toBeNull();
-    expect(overlay.pick(...centre(last))).toBe(last);
+    expect(overlay.pick(...center(last))).toBe(last);
   });
 
   it("re-measures far findings a mutation moved once they come near", async () => {
@@ -698,7 +698,7 @@ describe("overlay at scale", () => {
     last.scrollIntoView({ block: "center" });
     await frames(6);
 
-    expect(overlay.pick(...centre(last))).toBe(last);
+    expect(overlay.pick(...center(last))).toBe(last);
   });
 
   it("follows a transform transition by reading only inside its target", async () => {
@@ -729,7 +729,7 @@ describe("overlay at scale", () => {
 
       expect(counts[3]).toBeGreaterThan(0);
       expect(sum(counts) - (counts[3] ?? 0)).toBe(0);
-      expect(overlay.pick(...centre(moving))).toBe(moving);
+      expect(overlay.pick(...center(moving))).toBe(moving);
     } finally {
       reads.mockRestore();
     }
@@ -775,7 +775,7 @@ describe("overlay at scale", () => {
     overlay.setShown([groupOf(last)]);
     await frames(6);
 
-    const before = centre(last);
+    const before = center(last);
 
     const done = ended(grow);
 
@@ -785,6 +785,6 @@ describe("overlay at scale", () => {
     await frames(6);
 
     expect(overlay.pick(...before)).toBeNull();
-    expect(overlay.pick(...centre(last))).toBe(last);
+    expect(overlay.pick(...center(last))).toBe(last);
   });
 });

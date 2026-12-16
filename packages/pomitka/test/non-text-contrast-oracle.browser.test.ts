@@ -173,7 +173,7 @@ const verdictOf = (
   }
 
   return deltas.some((value) => Math.round(value ?? 0) > TOLERANCE)
-    ? "colour-mismatch"
+    ? "color-mismatch"
     : "ok";
 };
 

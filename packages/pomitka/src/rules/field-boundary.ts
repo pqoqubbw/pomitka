@@ -395,14 +395,14 @@ const showsLabel = (el: Element): boolean => {
 };
 
 const hasVisibleLabel = (el: Field, ctx: RuleContext): boolean => {
-  const labelled = tokensOf(el, "aria-labelledby")
+  const labeled = tokensOf(el, "aria-labelledby")
     .map((id) => ctx.byId(el, id))
     .filter((node): node is Element => node !== null && node !== el);
 
   const before = el.previousElementSibling;
   const nearby = before === null ? [] : [before];
 
-  return [...labelsOf(el), ...labelled, ...nearby].some(showsLabel);
+  return [...labelsOf(el), ...labeled, ...nearby].some(showsLabel);
 };
 
 const showsPlaceholder = (el: Field): boolean =>
