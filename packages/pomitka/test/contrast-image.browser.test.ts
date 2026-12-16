@@ -199,6 +199,22 @@ describe("contrast on background images", () => {
       "",
     ],
     [
+      "an svg that moves a shape with animateTransform",
+      () =>
+        svgUrl(
+          '<rect width="10" height="10" fill="#fff"/><rect width="10" height="10" fill="#000" transform="translate(10 0)"><animateTransform attributeName="transform" type="translate" values="10 0;0 0" dur="2s" repeatCount="indefinite"/></rect>'
+        ),
+      "",
+    ],
+    [
+      "an svg that moves a shape with animateMotion",
+      () =>
+        svgUrl(
+          '<rect width="10" height="10" fill="#fff"/><rect x="10" width="10" height="10" fill="#000"><animateMotion path="M 0 0 H -10 Z" dur="2s" repeatCount="indefinite"/></rect>'
+        ),
+      "",
+    ],
+    [
       "an svg with a CSS animation",
       () =>
         svgUrl(

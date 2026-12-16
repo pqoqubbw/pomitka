@@ -27,10 +27,10 @@ const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
 const DATA_URL = /^data:(?<head>[^,]*),(?<body>.*)$/su;
 
 const MOVING_SVG =
-  /<(?:animate|set|image|foreignObject|filter)\b|@keyframes|@media|@container|animation/iu;
+  /<(?:animate\w*|set|image|foreignObject|filter)\b|@keyframes|@media|@container|animation/iu;
 
 const STIRRING_SVG =
-  /<(?:animate|set|image|foreignObject|feImage|script)\b|@keyframes|@media|@container|@import|animation|blur\(|drop-shadow\(/iu;
+  /<(?:animate\w*|set|image|foreignObject|feImage|script)\b|@keyframes|@media|@container|@import|animation|blur\(|drop-shadow\(/iu;
 
 const VIEW_BOX = /<svg\b[^>]*?\sviewBox\s*=\s*["'](?<box>[^"']*)["']/iu;
 

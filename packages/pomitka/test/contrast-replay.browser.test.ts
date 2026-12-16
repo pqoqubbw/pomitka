@@ -406,6 +406,29 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("leaves text over an svg picture that moves a shape with animateTransform or animateMotion for review, and reads the same picture held still", async () => {
+    const slide = (motion: string): string =>
+      `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100" viewBox="0 0 400 100"><rect width="400" height="100" fill="#fff"/><rect width="200" height="100" fill="#000">${motion}</rect></svg>`)}`;
+    const over = (src: string, id: string, want: string): string =>
+      `<div style="position: relative; width: 400px; height: 100px; margin-bottom: 8px"><img alt="" src="${src}" style="${FILL}"><p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: 10px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: rgb(204, 204, 204)">Moving</p></div>`;
+
+    document.body.innerHTML = `<section>
+      ${over(slide('<animateTransform attributeName="transform" type="translate" values="0 0;200 0;0 0" dur="2s" repeatCount="indefinite"/>'), "turned", "contrast:review")}
+      ${over(slide('<animateMotion path="M 0 0 H 200 Z" dur="2s" repeatCount="indefinite"/>'), "carried", "contrast:review")}
+      ${over(slide(""), "still", "")}
+    </section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("judges text over a still photo by the part of the photo that shows under it, reads through a picture with nothing drawn, and leaves a photo it cannot bound for review", async () => {
     const halves = painted((paint) => {
       paint.fillStyle = "rgb(20, 20, 20)";
