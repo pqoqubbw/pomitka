@@ -31,6 +31,7 @@ import type {
 import {
   THRESHOLDS,
   aloneLine,
+  axisOf,
   backgroundNote,
   canvasColor,
   chainOf,
@@ -393,7 +394,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const finding = verdict(
-    { el, fg, size, textRect, weight },
+    { axis: axisOf(style), el, fg, size, textRect, weight },
     ratio,
     data,
     best.walked,

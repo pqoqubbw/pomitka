@@ -67,6 +67,54 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "18px bold < 18.66px, needs 4.5:1, 3.54:1 fails",
   },
   {
+    expect: { "#t": "review" },
+    html: p(
+      "color:#888;background:#fff;font-size:20px;font-variation-settings:'wght' 700"
+    ),
+    name: "wght 700 at 20px between the thresholds",
+    why: "the wght axis draws it bold while font-weight stays 400, and WCAG defines bold by weight only, so 3.54:1 is neither a sure pass nor a sure failure",
+  },
+  {
+    expect: { "#t": "review" },
+    html: p(
+      "color:#888;background:#fff;font-size:20px;font-weight:300;font-variation-settings:'opsz' 20,'wght' 650"
+    ),
+    name: "wght 650 under a light font-weight",
+    why: "an axis in the semibold range counts like a computed semibold",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "color:#888;background:#fff;font-size:20px;font-variation-settings:'wght' 500"
+    ),
+    name: "wght 500 at 20px is not large",
+    why: "a medium axis is no bold reading, 3.54:1 < 4.5:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "color:#999;background:#fff;font-size:20px;font-variation-settings:'wght' 800"
+    ),
+    name: "wght 800 at 20px below 3:1",
+    why: "2.85:1 fails even the large-text 3:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "color:#888;background:#fff;font-size:18px;font-variation-settings:'wght' 700"
+    ),
+    name: "wght 700 at 18px is not large",
+    why: "18px < 18.66px is normal text at any weight, 3.54:1 < 4.5:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p(
+      "color:#767676;background:#fff;font-size:20px;font-variation-settings:'wght' 700"
+    ),
+    name: "wght 700 at 4.54:1 passes",
+    why: "4.54:1 passes the normal-text 4.5:1",
+  },
+  {
     expect: { "#t": "certain" },
     html: p("color:color(display-p3-linear 0.2 0.2 0.2);background:#fff"),
     name: "display-p3-linear grey",
@@ -836,6 +884,15 @@ const AAA: readonly EdgeCase[] = [
     level: "aaa",
     name: "large text at 4.54 passes enhanced",
     why: "AAA large text needs 4.5:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: p(
+      "color:#666;background:#fff;font-size:20px;font-variation-settings:'wght' 700"
+    ),
+    level: "aaa",
+    name: "wght 700 at 20px between the enhanced thresholds",
+    why: "5.74:1 passes AAA large text but not AAA normal text",
   },
 ];
 
