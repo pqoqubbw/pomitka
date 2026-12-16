@@ -607,12 +607,12 @@ const CASES: readonly { name: string; html: string }[] = [
         </div>
         <div style="position: absolute; inset: 0">
           <div style="position: absolute; right: 0; bottom: 0; left: 0; z-index: 99; text-align: right; font: 12px sans-serif">
-            <a href="#t" data-expect="contrast:review" style="color: rgb(255, 255, 255)">Terms of use</a>
-            <a href="#p" data-expect="contrast:review" style="color: rgb(255, 255, 255)">Privacy &amp; cookies</a>
+            <a href="#t" data-expect-webkit="contrast:review" style="color: rgb(255, 255, 255)">Terms of use</a>
+            <a href="#p" data-expect-webkit="contrast:review" style="color: rgb(255, 255, 255)">Privacy &amp; cookies</a>
           </div>
         </div>
       </div>`,
-    name: "imperial.ac.uk sign-in footer links over a fixed full-screen campus photo above the body",
+    name: "imperial.ac.uk sign-in footer links over a fixed full-screen campus photo under a dark tint pass on every pixel the photo can have",
   },
   {
     html: `
@@ -749,9 +749,9 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <ul style="margin: 0; padding: 0; list-style: none; background: rgb(255, 255, 255); width: 660px">
         <li><a style="position: relative; display: block; padding: 9px 70px 6px 0; background: url('${ARROW}') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif"><span data-expect="contrast:review" style="color: rgb(120, 120, 113); font-size: 12px">01:11</span></a></li>
-        <li><a style="position: relative; display: block; padding: 9px 70px 6px 18px; background: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27%3E%3Crect width=%2710%27 height=%2710%27/%3E%3C/svg%3E') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif"><span data-expect="contrast:review" style="color: rgb(120, 120, 113); font-size: 12px">01:12</span></a></li>
+        <li><a style="position: relative; display: block; padding: 9px 70px 6px 18px; background: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27%3E%3Crect width=%2710%27 height=%2710%27/%3E%3C/svg%3E') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif"><span data-expect="contrast:certain" data-expect-webkit="contrast:review" style="color: rgb(120, 120, 113); font-size: 12px">01:12</span></a></li>
       </ul>`,
-    name: "asahi.com/news time under the arrow tile, or beside an svg tile with no size of its own",
+    name: "asahi.com/news time under the arrow tile, or beside an svg tile with no size of its own that the replay draws",
   },
   {
     html: `

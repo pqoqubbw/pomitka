@@ -90,13 +90,15 @@ const colorCss = (draw: () => number, alpha: boolean): string => {
   return `rgba(${shade(draw)}, ${shade(draw)}, ${shade(draw)}, ${a})`;
 };
 
+const UNREAD = "<defs><foreignObject/></defs>";
+
 const hex = (draw: () => number): string =>
   [shade(draw), shade(draw), shade(draw)]
     .map((part) => part.toString(16).padStart(2, "0"))
     .join("");
 
 const picture = (draw: () => number): string => {
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='24'><rect width='20' height='24' fill='#${hex(draw)}'/><rect x='20' width='20' height='24' fill='#${hex(draw)}'/></svg>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='24'>${UNREAD}<rect width='20' height='24' fill='#${hex(draw)}'/><rect x='20' width='20' height='24' fill='#${hex(draw)}'/></svg>`;
 
   return `url(data:image/svg+xml,${encodeURIComponent(svg).replaceAll("'", "%27")})`;
 };
@@ -427,11 +429,16 @@ const CELL_WIDTH = 360;
 const CELL_HEIGHT = 120;
 
 const PHOTO = `data:image/svg+xml,${encodeURIComponent(
-  "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><rect width='40' height='40' fill='#16324f'/><rect x='40' width='40' height='40' fill='#f2d492'/></svg>"
+  `<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'>${UNREAD}<rect width='40' height='40' fill='#16324f'/><rect x='40' width='40' height='40' fill='#f2d492'/></svg>`
 ).replaceAll("'", "%27")}`;
 
+const tiles = (extra: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12'>${extra}<rect width='12' height='12' fill='#1b1b1b'/><rect width='6' height='6' fill='#2a2a2a'/></svg>`
+  ).replaceAll("'", "%27")}`;
+
 const LINES = `data:image/svg+xml,${encodeURIComponent(
-  "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><path d='M0 20h80' stroke='#fff' stroke-opacity='0.2'/></svg>"
+  `<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'>${UNREAD}<path d='M0 20h80' stroke='#fff' stroke-opacity='0.2'/></svg>`
 ).replaceAll("'", "%27")}`;
 
 const drawn = (
@@ -851,6 +858,14 @@ const BUILT: readonly {
     glass: true,
     html: `<div style="height:100%;background:#fff"><div style="height:100%;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)"><div style="box-sizing:border-box;height:100%;padding:24px;background-color:#0d0c1c;background-image:url(${LINES}), none;background-size:80px 40px, auto"><p data-want="review" style="${TEXT}color:#f8f4ea">Light text in a frosted page</p></div></div></div>`,
     name: "light text on a dark box with a faint line image inside a frosted wrapper",
+  },
+  {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background:url(${tiles("")}) 0 0 / 12px 12px"><p data-want="pass" style="${TEXT}color:#fff">Pattern section</p></div>`,
+    name: "white text on a still svg pattern the replay draws as it is",
+  },
+  {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background:url(${tiles(UNREAD)}) 0 0 / 12px 12px"><p data-want="review" style="${TEXT}color:#fff">Pattern section</p></div>`,
+    name: "white text on an svg pattern the replay cannot read",
   },
   {
     html: `

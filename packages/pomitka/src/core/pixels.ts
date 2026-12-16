@@ -1042,6 +1042,14 @@ const stillLoading = (url: string): boolean => LOADS.has(`still ${url}`);
 const drawingAt = (url: string): Drawing | null | undefined =>
   stillAt(url) === undefined ? undefined : DRAWINGS.get(url);
 
+const vectorAt = (url: string): string | null => {
+  const drawing = drawingAt(url);
+
+  return drawing === undefined || drawing === null || drawing.blur > 0
+    ? null
+    : drawing.data;
+};
+
 export type { Drawing, Grid };
 export {
   drawingAt,
@@ -1056,5 +1064,6 @@ export {
   stillAt,
   stillLoading,
   toneSamples,
+  vectorAt,
   windowTone,
 };

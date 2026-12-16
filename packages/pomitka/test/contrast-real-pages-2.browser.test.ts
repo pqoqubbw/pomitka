@@ -651,6 +651,47 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="padding: 12px; background: rgb(0, 0, 0); font: 500 13px/20px sans-serif">
+        <span style="color: rgb(255, 255, 255); -webkit-text-stroke: 1.3px rgb(0, 0, 0); paint-order: stroke">Five launches in five days</span>
+      </div>
+      <div style="padding: 12px; background: rgb(0, 0, 0); font: 500 13px/20px sans-serif">
+        <span data-expect="contrast:certain" style="color: rgb(80, 80, 80); -webkit-text-stroke: 1.3px rgb(0, 0, 0); paint-order: stroke">Five launches in five days</span>
+      </div>
+      <div style="padding: 12px; background: rgb(0, 0, 0); font: 500 13px/20px sans-serif">
+        <span data-expect="contrast:review" style="color: rgb(80, 80, 80); -webkit-text-stroke: 1.3px rgb(255, 255, 255); paint-order: stroke">Five launches in five days</span>
+      </div>
+      <div style="padding: 12px; background: rgb(0, 0, 0); font: 500 13px/20px sans-serif">
+        <span data-expect="contrast:review" style="color: rgb(255, 255, 255); -webkit-text-stroke: 1.3px rgb(0, 0, 0)">Five launches in five days</span>
+      </div>`,
+    name: "attio.com banner text with a stroke painted under its fill, judged like a crisp halo, while a stroke drawn over the fill stays open",
+  },
+  {
+    html: `
+      <div style="padding: 12px; background: rgb(167, 241, 117); font: 500 16px/24px sans-serif">
+        <span style="color: rgb(14, 19, 24); text-shadow: rgba(57, 70, 96, 0.14) 0 0 1px, rgba(43, 53, 74, 0.3) 0 2px 12px">Free for individuals</span>
+      </div>
+      <div style="padding: 12px; background: rgb(120, 120, 120); font: 500 16px/24px sans-serif">
+        <span data-expect="contrast:review" style="color: rgb(255, 255, 255); text-shadow: rgba(0, 0, 0, 0.8) 0 0 1px, rgba(255, 255, 255, 0.3) 0 2px 12px">Free for individuals</span>
+      </div>`,
+    name: "affinity.serif.com button label with two shadow colors that pass in every mix, unlike a dark and a light shadow that pull the backdrop both ways",
+  },
+  {
+    html: `
+      <section style="padding: 12px; background: rgb(16, 16, 16); font: 18px/25px sans-serif">
+        <div style="position: relative; z-index: 50">
+          <p style="margin: 0; width: fit-content; color: rgb(181, 189, 201); mix-blend-mode: screen; -webkit-text-stroke: 1.8px rgb(0, 0, 0); paint-order: stroke">Agents + automations</p>
+        </div>
+      </section>
+      <section style="padding: 12px; background: rgb(255, 255, 255); font: 18px/25px sans-serif">
+        <p data-expect="contrast:certain" style="margin: 0; color: rgb(200, 200, 200); mix-blend-mode: screen">Agents + automations</p>
+      </section>
+      <section style="padding: 12px; background: rgb(40, 40, 40); font: 18px/25px sans-serif">
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(255, 255, 255); mix-blend-mode: multiply">Agents + automations</p>
+      </section>`,
+    name: "attio.com links blended with screen over a flat dark section, judged both blended and isolated, so only a verdict both agree on stands",
+  },
+  {
+    html: `
       <div style="width: 300px; padding: 20px; background-image: linear-gradient(rgb(0, 0, 0), rgb(40, 40, 40))">
         <div style="opacity: 0.45"><p data-expect="contrast:review" style="margin: 0; color: rgb(255, 255, 255); font: 16px/24px sans-serif">Custom rules</p></div>
       </div>
@@ -1752,6 +1793,61 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(4, 3, 32); padding-bottom: 200px">
+        <nav style="height: 88px; padding: 16px 24px 0; background-image: linear-gradient(rgb(5, 6, 36) 5%, rgba(5, 6, 36, 0) 100%)">
+          <div style="height: 72px; background: rgba(42, 50, 117, 0.5); backdrop-filter: blur(74px) saturate(1.6)">
+            <a href="#cluster" data-expect-webkit="contrast:review" style="display: inline-block; padding: 16px 24px; color: rgb(255, 255, 255); font: 15px / 40px sans-serif">DeepCluster</a>
+          </div>
+        </nav>
+      </div>`,
+    name: "deepinfra.com nav link on a glass bar with a blur wider than the replay window",
+  },
+  {
+    html: `
+      <div style="background: rgb(4, 3, 32); padding-bottom: 200px">
+        <nav style="position: relative; height: 88px; padding: 16px 24px 0; background-image: linear-gradient(rgb(5, 6, 36) 5%, rgba(5, 6, 36, 0) 100%)">
+          <div style="position: absolute; left: 250px; top: 16px; width: 200px; height: 72px; background: rgb(255, 255, 255)"></div>
+          <div style="position: relative; height: 72px; background: rgba(42, 50, 117, 0.5); backdrop-filter: blur(74px) saturate(1.6)">
+            <a href="#cluster" data-expect="contrast:review" style="display: inline-block; padding: 16px 24px; color: rgb(255, 255, 255); font: 15px / 40px sans-serif">DeepCluster</a>
+          </div>
+        </nav>
+      </div>`,
+    name: "deepinfra.com nav link on a glass bar with a wide blur over a white block near the text",
+  },
+  {
+    html: `
+      <div style="background: rgb(11, 11, 12)">
+        <header style="position: sticky; top: 0; z-index: 60; padding: 24px; background: rgba(11, 11, 12, 0.82); backdrop-filter: blur(24px) saturate(1.5)">
+          <button type="button" data-expect-webkit="contrast:review" style="border: 0; background: none; color: rgb(163, 158, 149); font: 15px sans-serif">AI Employees</button>
+        </header>
+        <div style="height: 300px"></div>
+        <div style="height: 600px; background: rgb(255, 255, 255)"></div>
+      </div>`,
+    name: "marblism.com sticky glass header judged where it rests, over the dark page",
+  },
+  {
+    html: `
+      <div style="background: rgb(11, 11, 12)">
+        <header style="position: sticky; top: 0; z-index: 60; padding: 24px; background: rgba(11, 11, 12, 0.5); backdrop-filter: blur(24px) saturate(1.5)">
+          <button type="button" data-expect="contrast:certain" data-expect-webkit="contrast:review" style="border: 0; background: none; color: rgb(163, 158, 149); font: 15px sans-serif">AI Employees</button>
+        </header>
+        <div style="height: 200px; margin-top: -80px; background: rgb(255, 255, 255)"></div>
+        <div style="height: 600px"></div>
+      </div>`,
+    name: "marblism.com sticky glass header that rests over a white band",
+  },
+  {
+    html: `
+      <style>body { background-image: linear-gradient(rgb(242, 238, 235), rgb(249, 249, 249)) }</style>
+      <div style="position: absolute; top: 0; left: 0; width: 100%; height: 400px; background: rgb(230, 228, 226)"></div>
+      <div style="position: fixed; top: 0; left: 0; right: 0; z-index: 9; background: rgba(255, 255, 255, 0.4); backdrop-filter: blur(16px)">
+        <a href="#lab" data-expect-webkit="contrast:review" style="display: block; padding: 4px 24px; color: rgb(11, 31, 48); font: 15px / 24px sans-serif">Cloud Lab</a>
+      </div>
+      <div style="height: 1200px"></div>`,
+    name: "ginkgo.bio fixed glass nav at the top edge of a page with a gradient background",
+  },
+  {
+    html: `
       <style>
         .lf-box { position: relative; width: 420px; margin-bottom: 16px; border: 1px solid rgb(207, 207, 201); background: rgb(246, 246, 243); font: 14px/28px sans-serif; }
         .lf-box::before { content: ""; position: absolute; inset: -1px; z-index: 10; pointer-events: none; background: rgb(64, 64, 57); mask-image: ${CORNER_MASK}, ${CORNER_MASK}; mask-position: 0 0, 100% 100%; mask-size: 8px 8px; mask-repeat: no-repeat; }
@@ -1782,6 +1878,19 @@ const CASES: readonly { name: string; html: string }[] = [
       <label class="ax-label"><span>Compare</span></label>
       <label class="ax-label shifted"><span data-expect="contrast:review">Compare</span></label>`,
     name: "kth.se menu chevron turned in its own square and arcteryx.com radio dot nudged down stay beside the label in their row",
+  },
+  {
+    html: `
+      <style>
+        .dz-window { padding: 16px; background: rgb(250, 250, 250); font: 16px/24px sans-serif; color: rgb(24, 24, 27); }
+        .dz-window::before { content: ""; display: block; width: 12px; height: 12px; margin-bottom: 16px; border-radius: 50%; opacity: 0.3; box-shadow: rgb(24, 24, 27) 22px 0 0; }
+        .dz-card { position: relative; padding: 16px; background: rgb(255, 255, 255); transform: translateX(0); }
+        .dz-card.lifted { transform: translateY(-36px); }
+        .dz-card .faint { color: rgb(170, 170, 175); }
+      </style>
+      <div class="dz-window"><div class="dz-card"><h2>Design system</h2><p class="faint" data-expect="contrast:certain">Semantic colors</p></div></div>
+      <div class="dz-window"><div class="dz-card lifted"><h2>Design system</h2><p class="faint" data-expect="contrast:review">Semantic colors</p></div></div>`,
+    name: "daisyui.com mockup window: an identity transform on the card keeps its text in the flow beside the window dots",
   },
 ];
 
