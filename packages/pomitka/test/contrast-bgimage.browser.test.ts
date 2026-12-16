@@ -93,18 +93,22 @@ const big = (): string => {
   return canvas.toDataURL("image/png");
 };
 
-const expected = (want: string): string =>
-  want === ""
-    ? ""
-    : `data-expect="${want}"${REPLAYS ? "" : ' data-expect-webkit="contrast:review"'}`;
+const UNPLAYED = "contrast:review";
+
+const expected = (want: string, webkit = UNPLAYED): string =>
+  [
+    want === "" ? "" : `data-expect="${want}"`,
+    webkit === want ? "" : `data-expect-webkit="${webkit}"`,
+  ].join(" ");
 
 const boxed = (
   id: string,
   background: string,
   color: string,
-  want: string
+  want: string,
+  webkit = UNPLAYED
 ): string =>
-  `<div style="width: 320px; height: 80px; margin-bottom: 8px; background: ${background}"><p id="${id}" ${expected(want)} style="margin: 0; padding: 28px 16px; font: 16px/24px sans-serif; white-space: nowrap; color: ${color}">Text on a picture</p></div>`;
+  `<div style="width: 320px; height: 80px; margin-bottom: 8px; background: ${background}"><p id="${id}" ${expected(want, webkit)} style="margin: 0; padding: 28px 16px; font: 16px/24px sans-serif; white-space: nowrap; color: ${color}">Text on a picture</p></div>`;
 
 const picture = (url: string, rest = ""): string =>
   `url(&quot;${url}&quot;) ${rest}`;
@@ -181,8 +185,8 @@ describe("contrast over a background image the page may read", () => {
       ${boxed("seams", picture(SEAMED, "0.5px 0 / 24px 80px repeat-x"), WHITE, "")}
       ${boxed("edged", picture(EDGED, "0 0 / 24px 80px repeat-x"), WHITE, "contrast:review")}
       ${boxed("far", `${picture(SMALL_LIGHT, "no-repeat right 4px bottom 4px / 40px 20px")}, ${picture(STRIPED, FULL)}`, WHITE, "")}
-      ${boxed("under", `${picture(LIGHT, "no-repeat 8px 20px / 200px 40px")}, ${picture(STRIPED, FULL)}`, WHITE, "contrast:certain")}
-      ${boxed("contained", picture(striped(640, 160, 44), "center / contain no-repeat"), WHITE, "")}
+      ${boxed("under", `${picture(LIGHT, "no-repeat 8px 20px / 200px 40px")}, ${picture(STRIPED, FULL)}`, WHITE, "contrast:certain", "contrast:certain")}
+      ${boxed("contained", picture(striped(640, 160, 44), "center / contain no-repeat"), WHITE, "", "")}
     </section>`;
 
     engine = await audit("aa", [contrast]);
@@ -194,7 +198,7 @@ describe("contrast over a background image the page may read", () => {
     document.body.innerHTML = `<section>
       ${boxed("tinted", `linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)), ${picture(STRIPED, FULL)}`, WHITE, "")}
       ${boxed("over", `${picture(STRIPED, FULL)}, ${picture(LIGHT, FULL)}`, WHITE, "")}
-      ${boxed("beneath", `${picture(LIGHT, FULL)}, ${picture(STRIPED, FULL)}`, WHITE, "contrast:certain")}
+      ${boxed("beneath", `${picture(LIGHT, FULL)}, ${picture(STRIPED, FULL)}`, WHITE, "contrast:certain", "contrast:certain")}
     </section>`;
 
     engine = await audit("aa", [contrast]);
