@@ -516,6 +516,19 @@ const fillsView = (r: DOMRect, ctx: RuleContext): boolean =>
   r.width >= ctx.win.innerWidth - SLACK &&
   r.height >= ctx.win.innerHeight - SLACK;
 
+const coversView = (r: DOMRect, ctx: RuleContext): boolean =>
+  r.left <= SLACK &&
+  r.top <= SLACK &&
+  r.right >= ctx.win.innerWidth - SLACK &&
+  r.bottom >= ctx.win.innerHeight - SLACK;
+
+const dimsView = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  r: DOMRect,
+  ctx: RuleContext
+): boolean => coversView(r, ctx) && dims(el, s);
+
 const dims = (el: Element, s: CSSStyleDeclaration): boolean => {
   const alpha =
     (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
@@ -1211,7 +1224,7 @@ const visit = (
       el,
       fixed,
       full,
-      veil: full && fixed && dims(el, s),
+      veil: full && fixed && dimsView(el, s, r, ctx),
     });
   } else if (s.display !== "contents") {
     addPaint(el, s, walk, index, order, ctx);
