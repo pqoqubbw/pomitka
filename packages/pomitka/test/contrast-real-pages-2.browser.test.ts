@@ -1951,6 +1951,43 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="dz-window"><div class="dz-card lifted"><h2>Design system</h2><p class="faint" data-expect="contrast:review">Semantic colors</p></div></div>`,
     name: "daisyui.com mockup window: an identity transform on the card keeps its text in the flow beside the window dots",
   },
+  {
+    html: `
+      <style>
+        .rm-page { position: relative; width: 1000px; height: 520px; background: rgb(255, 255, 255); }
+        .rm-content { position: relative; zoom: 1.40625; width: 700px; height: 360px; }
+        .rm-shape { position: absolute; left: 0; top: 20px; width: 700px; height: 300px; z-index: 301; border-radius: 8px; background: rgb(0, 0, 0); }
+        .rm-widget { position: absolute; left: 39px; width: 179px; height: 18px; z-index: 302; }
+        .rm-scaled { display: flex; width: 179px; height: 18px; zoom: 0.711111; transform: scale(1.40625); transform-origin: 0 0; }
+        .rm-scaled.uneven { transform: scale(1.2); }
+        .rm-widget p { margin: 0; font: 500 12px/18px sans-serif; }
+      </style>
+      <article class="rm-page"><div class="rm-content">
+        <div class="rm-shape"></div>
+        <div class="rm-widget" style="top: 60px"><div class="rm-scaled"><p><span ${UNPLAYED} style="color: rgb(255, 255, 255)">Company</span></p></div></div>
+        <div class="rm-widget" style="top: 120px"><div class="rm-scaled"><p><a ${FAILS} href="#" style="color: rgba(255, 255, 255, 0.4)">Templates</a></p></div></div>
+        <div class="rm-widget" style="top: 180px"><div class="rm-scaled uneven"><p><span data-expect="contrast:review" style="color: rgb(255, 255, 255)">Product</span></p></div></div>
+      </div></article>`,
+    name: "readymag.com footer: a widget layer zoomed as a whole holds text whose own zoom and scale cancel out, so the links are replayed in the layer's coordinates, and a widget scaled a second time keeps its text for review",
+  },
+  {
+    html: `
+      <style>
+        .bn-hero { position: relative; width: 480px; height: 120px; margin-bottom: 8px; overflow: hidden; }
+        .bn-art { position: absolute; inset: 0; background: linear-gradient(rgb(60, 20, 90), rgb(20, 30, 80)); }
+        .bn-art.pale { background: rgb(240, 240, 240); }
+        .bn-fog { position: absolute; inset: 0; background: rgb(17, 17, 20); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='5' fill='black'/%3E%3C/svg%3E"); mask-size: 100% 100%; }
+        .bn-fog.blended { mix-blend-mode: multiply; }
+        .bn-line { position: relative; z-index: 10; margin: 0; padding: 40px 16px; font: 600 20px/28px sans-serif; color: rgb(255, 255, 255); }
+      </style>
+      <div class="bn-hero"><div class="bn-art"><div class="bn-fog"></div></div><p ${UNPLAYED} class="bn-line">What will you build today?</p></div>
+      <div class="bn-hero"><div class="bn-art pale"><div class="bn-fog"></div></div><p data-expect="contrast:review" class="bn-line">Over a pale art</p></div>
+      <div class="bn-hero"><div class="bn-art"><div class="bn-fog" style="background: rgb(240, 240, 240)"></div><div class="bn-fog"></div></div><p data-expect="contrast:review" class="bn-line">Under two masked fogs</p></div>
+      <div class="bn-hero"><div class="bn-art"><div class="bn-fog"></div><div style="position: absolute; inset: 0; background: rgb(200, 200, 200); mix-blend-mode: multiply"></div></div><p data-expect="contrast:review" class="bn-line">Under a blended layer</p></div>
+      <div class="bn-hero"><div class="bn-art"><div class="bn-fog blended"></div></div><p data-expect="contrast:review" class="bn-line">Under a blended fog</p></div>
+      <div class="bn-hero"><div class="bn-art pale"><div class="bn-fog" style="background: rgb(17, 17, 20)"><p data-expect="contrast:review" class="bn-line">Inside the fog</p></div></div></div>`,
+    name: "bolt.new hero: a fog under an image mask is bounded by the scene without it and with it whole, and two masked layers, a blend mode or text inside the fog keep the text for review",
+  },
 ];
 
 const DOCTOR_FILL =
@@ -2040,6 +2077,33 @@ describe("contrast on more rows taken from real pages", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([
+    ["border-box", "contrast:certain"],
+    ["padding-box", "contrast:certain"],
+    ["inset(0px)", "contrast:certain"],
+    ["polygon(0 0, 100% 0, 100% 100%, 0 100%)", "contrast:certain"],
+    ["circle(50%)", "contrast:review"],
+    ["inset(0px) content-box", "contrast:review"],
+    ["inset(-760px 0px 0px)", "contrast:review"],
+  ])(
+    "paper.design footer clipped by %s keeps its fixed backdrop off the page above it",
+    async (clip, outside) => {
+      document.body.innerHTML = `<section style="background: rgb(236, 234, 228)">
+        <main style="position: relative; z-index: 1; height: 900px">
+          <h2 data-expect="${outside}" style="margin: 0; padding-top: 200px; font: 500 40px/48px sans-serif; color: rgb(145, 145, 145)">a fully connected canvas</h2>
+        </main>
+        <footer style="clip-path: ${clip}; overflow: hidden; height: 700px; border: 4px solid rgb(236, 234, 228); padding: 12px; background: rgb(255, 255, 255)">
+          <p data-expect="contrast:review" style="margin: 0; font: 16px/24px sans-serif; color: rgb(160, 160, 160)">Inside the footer</p>
+          <div style="position: fixed; inset: 0; background: rgb(20, 20, 20)"></div>
+        </footer>
+      </section>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 
   it("a fixed label under page content that covers it at every scroll offset stays hidden", async () => {
     document.body.innerHTML = `<section>

@@ -102,6 +102,7 @@ type Facts = {
   pictures: Picture[];
   even: number;
   wide: boolean;
+  masks: number;
 };
 
 type Request = {
@@ -1263,10 +1264,14 @@ const oddMask = (style: CSSStyleDeclaration): boolean => {
 const blursOf = (filter: string): number[] =>
   [...filter.matchAll(BLUR)].map((match) => Number(match.groups?.radius ?? 0));
 
-const oddShape = (style: CSSStyleDeclaration, soft = false): boolean =>
+const oddShape = (
+  style: CSSStyleDeclaration,
+  soft = false,
+  gate = false
+): boolean =>
   !(style.clipPath === "none" || SHAPE.test(style.clipPath)) ||
   style.clipPath.includes("url(") ||
-  oddMask(style) ||
+  (oddMask(style) && !gate) ||
   (!inertFilter(style.filter) &&
     filtersOf(style.filter).some(
       (name) => !(TONAL.has(name) || (soft && name === "blur"))
@@ -1369,30 +1374,49 @@ const SNUG = 1e-6;
 
 const MIN_GRIP = 0.1;
 
+const zoomedBy = (style: CSSStyleDeclaration): number | null => {
+  if (style.zoom === undefined || style.zoom === "" || style.zoom === "1") {
+    return 1;
+  }
+
+  const zoom = Number(style.zoom);
+
+  return Number.isFinite(zoom) && zoom > 0 ? zoom : null;
+};
+
 const poseOf = (
   style: CSSStyleDeclaration
 ): { turn: number; zoom: number } | null => {
-  const whole =
-    style.zoom === undefined || style.zoom === "" || style.zoom === "1"
-      ? wholeOf(style)
-      : null;
+  const whole = wholeOf(style);
+  const zoomed = zoomedBy(style);
 
-  if (whole === null) {
+  if (whole === null || zoomed === null) {
     return null;
   }
 
   const [a, b, c, d] = whole;
-  const zoom = Math.hypot(a, b);
+  const zoom = Math.hypot(a, b) * zoomed;
   const turn = Math.atan2(b, a);
 
   return Math.abs(a - d) <= SNUG &&
     Math.abs(b + c) <= SNUG &&
     zoom >= MIN_ZOOM &&
     zoom <= MAX_ZOOM &&
-    (turn === 0 || Math.abs(Math.cos(2 * turn)) >= MIN_GRIP)
+    (turn === 0 || (zoomed === 1 && Math.abs(Math.cos(2 * turn)) >= MIN_GRIP))
     ? { turn, zoom: Math.abs(zoom - 1) <= SNUG ? 1 : zoom }
     : null;
 };
+
+const UNITY = 1e-4;
+
+const evened = (style: CSSStyleDeclaration): boolean => {
+  const pose = poseOf(style);
+
+  return pose !== null && pose.turn === 0 && Math.abs(pose.zoom - 1) <= UNITY;
+};
+
+const bent = (style: CSSStyleDeclaration): boolean =>
+  tilted(style) && !evened(style);
 
 const frameOf = (chain: readonly Element[]): Frame | false | null => {
   let frame: Frame | null = null;
@@ -1400,7 +1424,7 @@ const frameOf = (chain: readonly Element[]): Frame | false | null => {
   for (const el of chain) {
     const style = getComputedStyle(el);
 
-    if (tilted(style)) {
+    if (bent(style)) {
       const pose = poseOf(style);
 
       if (frame !== null || pose === null) {
@@ -1429,7 +1453,7 @@ const leveled = (el: Element, frame: Frame | null): boolean => {
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
     if (at === frame?.el) {
       met = true;
-    } else if (tilted(getComputedStyle(at))) {
+    } else if (bent(getComputedStyle(at))) {
       return false;
     }
   }
@@ -2386,6 +2410,16 @@ const marked = (
   style.display.includes("list-item") &&
   (style.listStyleType !== "none" || style.listStyleImage !== "none");
 
+const gates = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  scene: Scene
+): boolean =>
+  !scene.inChain.has(el) &&
+  scene.glass === null &&
+  style.mixBlendMode === "normal" &&
+  backdropOf(style) === "none";
+
 const unfit = (node: Node, scene: Scene): boolean => {
   const { el, rect, style } = node;
 
@@ -2396,7 +2430,11 @@ const unfit = (node: Node, scene: Scene): boolean => {
     style.translate.split(" ").length > 2 ||
     scene.request.native(el, style) ||
     oddBox(style) ||
-    oddShape(style, unscaled(scene) && !scene.inChain.has(el)) ||
+    oddShape(
+      style,
+      unscaled(scene) && !scene.inChain.has(el),
+      gates(el, style, scene)
+    ) ||
     oddGlass(el, style, scene) ||
     offPalette(style) ||
     outlined(style, rect, scene.reach) ||
@@ -3079,8 +3117,12 @@ const groupDecl = (
   lit: boolean
 ): string[] => {
   const decl = ["isolation:isolate"];
+  const gate = oddMask(style);
 
-  if (style.opacity !== "1" && !lit) {
+  if (gate) {
+    decl.push(`opacity:calc(var(--k) * ${lit ? "1" : style.opacity})`);
+    facts.masks += 1;
+  } else if (style.opacity !== "1" && !lit) {
     decl.push(`opacity:${style.opacity}`);
   }
 
@@ -3099,7 +3141,7 @@ const groupDecl = (
     decl.push(`clip-path:${style.clipPath}`);
   }
 
-  if (masked(style)) {
+  if (masked(style) && !gate) {
     for (const name of MASKS) {
       const value = maskOf(style, name);
 
@@ -5045,6 +5087,7 @@ const newFacts = (): Facts => ({
   harsh: false,
   haze: false,
   loading: false,
+  masks: 0,
   mixed: false,
   pictures: [],
   sampling: false,
@@ -5058,14 +5101,15 @@ const newFacts = (): Facts => ({
 });
 
 const usable = (facts: Facts): boolean =>
-  facts.unknown === 0 ||
-  !(
-    facts.harsh ||
-    facts.twist ||
-    (facts.flip && facts.unknown > 1) ||
-    facts.spin > 1 ||
-    (facts.spin === 1 && (facts.soft || facts.flip))
-  );
+  (facts.masks === 0 || (facts.masks === 1 && !facts.mixed && !facts.harsh)) &&
+  (facts.unknown === 0 ||
+    !(
+      facts.harsh ||
+      facts.twist ||
+      (facts.flip && facts.unknown > 1) ||
+      facts.spin > 1 ||
+      (facts.spin === 1 && (facts.soft || facts.flip))
+    ));
 
 const sheerCanvas = (style: CSSStyleDeclaration): boolean => {
   const alpha = alphaOf(style.backgroundColor);
@@ -6405,6 +6449,8 @@ const shownAs = (
   return `--w:${at === 0 ? "#000" : "#fff"}${pictures.map((picture, n) => `;--p${n}:url('${at === 0 ? picture.low : picture.high}')`).join("")}`;
 };
 
+const GATES: readonly string[] = [";--k:0", ";--k:1"];
+
 const cellsFor = (stage: Stage, range: Job["range"], ink: string): Cell[] => {
   const { pictures } = stage.facts;
   const blind = crossed(stage.facts) && pictures.length > 0;
@@ -6425,14 +6471,18 @@ const cellsFor = (stage: Stage, range: Job["range"], ink: string): Cell[] => {
   const bodies =
     stage.mapped === null ? [stage.body] : [stage.body, stage.mapped];
 
+  const swaps = stage.facts.masks > 0 ? GATES : [""];
+
   return bodies.flatMap((body, twin) =>
-    corners.map((corner, at) => ({
-      body,
-      mapped: twin > 0,
-      vars: `--u:${corner};--i:${ink};${shownAs(pictures, blind ? corner : null, at)}`,
-      win: stage.win,
-      y: 0,
-    }))
+    swaps.flatMap((gate) =>
+      corners.map((corner, at) => ({
+        body,
+        mapped: twin > 0,
+        vars: `--u:${corner};--i:${ink};${shownAs(pictures, blind ? corner : null, at)}${gate}`,
+        win: stage.win,
+        y: 0,
+      }))
+    )
   );
 };
 

@@ -1537,6 +1537,18 @@ const BUILT: readonly {
     name: "white heading in a turned ticket under a see-through badge that is not part of the ticket",
   },
   {
+    html: `<div style="position:relative;height:100%;background:#fff"><div style="position:relative;zoom:1.4;height:100%"><div style="position:absolute;left:0;top:0;width:130px;height:86px;border-radius:6px;background:#111"></div><div style="position:absolute;left:10px;top:8px"><div style="zoom:0.714286;transform:scale(1.4);transform-origin:0 0"><p data-want="pass" style="${TEXT}color:#fff">Company</p><p data-want="certain" style="${TEXT}color:rgba(255,255,255,0.4)">Templates</p></div></div><div style="position:absolute;left:96px;top:60px"><div style="zoom:0.714286;transform:scale(1.4);transform-origin:0 0"><p data-want="review" style="${TEXT}color:#888">Over the edge</p></div></div></div></div>`,
+    name: "readymag.com links in a zoomed widget layer whose own zoom and scale cancel out, over a black shape and across its edge",
+  },
+  {
+    html: `<div style="position:relative;height:50%;overflow:hidden"><div style="position:absolute;inset:0;background:linear-gradient(#3c145a,#141e50)"><div style="position:absolute;inset:0;background:#111114;mask-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='4' fill='black'/%3E%3Crect y='4' width='10' height='3' fill='black' fill-opacity='0.5'/%3E%3C/svg%3E&quot;);mask-size:100% 100%"></div></div><p data-want="pass" style="${TEXT}position:relative;padding:12px;color:#fff">What will you build today?</p></div><div style="position:relative;height:50%;overflow:hidden"><div style="position:absolute;inset:0;background:#c8c8c8"><div style="position:absolute;inset:0;background:#e6e6e6;mask-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='4' fill='black'/%3E%3Crect y='4' width='10' height='3' fill='black' fill-opacity='0.5'/%3E%3C/svg%3E&quot;);mask-size:100% 100%"></div></div><p data-want="certain" style="${TEXT}position:relative;padding:12px;color:#bebebe">Under a pale fog</p></div>`,
+    name: "bolt.new hero lines over a fog that an image mask fades out above a painted art layer",
+  },
+  {
+    html: `<div style="position:relative;height:50%;overflow:hidden"><div style="position:absolute;inset:0;background:#f0f0f0"><div style="position:absolute;inset:0;background:#111114;mask-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='4' fill='black'/%3E%3Crect y='4' width='10' height='3' fill='black' fill-opacity='0.5'/%3E%3C/svg%3E&quot;);mask-size:100% 100%"></div></div><p data-want="review" style="${TEXT}position:relative;padding:12px;color:#fff">Over a dark fog on a pale art</p></div>`,
+    name: "white line over a dark fog that an image mask fades out above a pale art layer",
+  },
+  {
     html: `<style>.oracle-tile::before{content:"";position:absolute;inset:8px;z-index:0;background:#f5f5f7;clip-path:inset(1px round 30px)}</style><div style="position:relative;height:100%;background:#fff"><div class="oracle-tile" style="display:grid"><div style="position:absolute;left:32px;top:24px"><p data-want="pass" style="${TEXT}color:#1d1d1f">iPhone Duo</p><p data-want="certain" style="${TEXT}color:#767676">Hello, hello.</p></div></div></div>`,
     name: "card title and a gray line over a fill that is a ::before of a box that is not positioned",
   },
