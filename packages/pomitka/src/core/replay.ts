@@ -52,7 +52,7 @@ import {
 } from "./order";
 import { grown, mixOf, pictureIn, pictureMark } from "./picture";
 import type { Box, Drawn, Levels, Picture } from "./picture";
-import { pause, vectorAt } from "./pixels";
+import { pause, soleUrl, vectorAt } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
 import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
@@ -3475,14 +3475,12 @@ const liftable = (node: Node, scene: Scene): boolean =>
   !tilted(node.style) &&
   node.style.display !== "inline";
 
-const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
-
 const lifterOf =
   (node: Node, scene: Scene, facts: Facts) =>
   (layer: Layer): Layer | null => {
     const { el, rect, style } = node;
     const reach = scene.raw ? viewOf() : scene.reach;
-    const url = URL_ONLY.exec(layer.image)?.groups?.url;
+    const url = soleUrl(layer.image);
     const vector =
       url === undefined || layer.attachment !== "scroll" ? null : vectorAt(url);
 

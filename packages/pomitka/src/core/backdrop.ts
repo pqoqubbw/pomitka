@@ -3,7 +3,7 @@ import { argsOfList } from "./layers";
 import { leadingNumber } from "./number";
 import { encoded, regionOf, sampled } from "./picture";
 import type { Bounds, Box, Picture, Source } from "./picture";
-import { pageCopy, stillAt, stillLoading } from "./pixels";
+import { pageCopy, soleUrl, stillAt, stillLoading } from "./pixels";
 
 type Layer = {
   image: string;
@@ -24,7 +24,9 @@ type Backdrop = Picture | HTMLImageElement | "absent" | "polling";
 
 type Made = Picture | "absent" | null;
 
-const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
+type Seen = { bounds: Bounds; box: Box };
+
+const OPAQUE = /^rgb\(\d+, \d+, \d+\)$/u;
 
 const PX = /^(?<value>-?[\d.]+(?:e-?\d+)?)px$/u;
 
@@ -310,8 +312,6 @@ const mosaicOf = (
   return { image: canvas, tall, wide };
 };
 
-type Seen = { bounds: Bounds; box: Box };
-
 const periodOf = (span: Span, axis: Axis): Span => {
   const tile = Math.round(axis.tile);
 
@@ -548,8 +548,6 @@ const pictureOf = (
     : { ...region, bounds, box: region, high, low, sheer: false, token };
 };
 
-const OPAQUE = /^rgb\(\d+, \d+, \d+\)$/u;
-
 const floorOf = (style: CSSStyleDeclaration, layer: Layer): string | null => {
   const images = argsOfList(style.backgroundImage).filter(
     (image) => image !== "none"
@@ -568,7 +566,7 @@ const backdropIn = (
   layer: Layer,
   { rect, reach, style }: { rect: Box; reach: Box; style: CSSStyleDeclaration }
 ): Backdrop | null => {
-  const url = URL_ONLY.exec(layer.image)?.groups?.url;
+  const url = soleUrl(layer.image);
 
   if (
     url === undefined ||

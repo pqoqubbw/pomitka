@@ -24,6 +24,9 @@ const URL_IN = /url\("(?<url>[^"]+)"\)/gu;
 
 const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
 
+const soleUrl = (layer: string): string | undefined =>
+  URL_ONLY.exec(layer)?.groups?.url;
+
 const DATA_URL = /^data:(?<head>[^,]*),(?<body>.*)$/su;
 
 const MOVING_SVG =
@@ -803,7 +806,7 @@ const markAlpha = (
   width: number,
   height: number
 ): Uint8Array | null | undefined => {
-  const url = URL_ONLY.exec(layer.trim())?.groups?.url;
+  const url = soleUrl(layer.trim());
 
   if (url === undefined) {
     return null;
@@ -827,7 +830,7 @@ const markAlpha = (
 };
 
 const toneSamples = (layer: string): Rgba[] | null => {
-  const url = URL_ONLY.exec(layer)?.groups?.url;
+  const url = soleUrl(layer);
 
   if (url === undefined) {
     return null;
@@ -844,7 +847,7 @@ const toneSamples = (layer: string): Rgba[] | null => {
 };
 
 const gridOf = (layer: string): Grid | null => {
-  const url = URL_ONLY.exec(layer)?.groups?.url;
+  const url = soleUrl(layer);
   const grid = url === undefined ? undefined : GRIDS.get(url);
   const size = url === undefined ? undefined : SIZES.get(url);
 
@@ -908,7 +911,7 @@ const windowTone = (grid: Grid, { x0, x1, y0, y1 }: Window): Rgba[] => {
 };
 
 const sizeOf = (layer: string): readonly [number, number] | null => {
-  const url = URL_ONLY.exec(layer)?.groups?.url;
+  const url = soleUrl(layer);
 
   if (url === undefined) {
     return null;
@@ -1098,6 +1101,7 @@ export {
   sizeOf,
   stillAt,
   stillLoading,
+  soleUrl,
   toneSamples,
   vectorAt,
   windowTone,
