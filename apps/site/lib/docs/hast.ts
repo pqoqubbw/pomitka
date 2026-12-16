@@ -248,6 +248,7 @@ const defRow = (state: State, item: ListItem, tier: boolean): Element => {
 
   if (head.arg !== null) {
     parts.push(
+      text(" "),
       el("span", { className: ["def-arg"] }, [
         text(head.arg[0]?.type === "inlineCode" ? head.arg[0].value : ""),
       ])
@@ -256,6 +257,7 @@ const defRow = (state: State, item: ListItem, tier: boolean): Element => {
 
   if (head.fallback !== null) {
     parts.push(
+      text(" "),
       el("span", { className: ["def-default"] }, inline(state, head.fallback))
     );
   }
