@@ -262,5 +262,23 @@
     "kind": "guard",
     "source": "if (TEXT_MIX.a < 1 - EPSILON || BACK_MIX.a < 1 - EPSILON) { return undefined; }",
     "reason": "composeMixes ends with finishMix over the canvas color, which canvasColor always composites over white, so both mixes come out opaque and the guard never fires."
+  },
+  {
+    "file": "contrast",
+    "kind": "exclusion",
+    "source": "PAINTS = [ drop \"markers\"",
+    "reason": "haloStroke only asks whether stroke comes before fill in the paint order. Markers never changes where stroke and fill stand relative to each other, so for every paint-order value the order without it says the same."
+  },
+  {
+    "file": "required-parent",
+    "kind": "exclusion",
+    "source": "OPAQUE_TAGS = new Set([ drop \"select\"",
+    "reason": "A single select draws its options in the browser's own popup, so they are never rendered in the page and the engine never checks them. A select with multiple or size is a listbox, which every role a select can hold accepts, so its children get the same verdict either way."
+  },
+  {
+    "file": "target",
+    "kind": "guard",
+    "source": "if (!webLink(t.el)) { return false; }",
+    "reason": "sameLink then looks the element's href up in a map of web links only. A button has no href, an SVG link's href is an object, and a mailto:, tel: or javascript: link never resolves to a web link's URL, so the lookup finds nothing. Only a hash link that resolves to the URL of a large full link beside it could match, and then both go to the same place, so the twin verdict is right either way."
   }
 ]
