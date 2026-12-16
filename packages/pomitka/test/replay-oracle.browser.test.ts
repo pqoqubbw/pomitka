@@ -457,6 +457,12 @@ const STRIPES = drawn(1080, 360, (pen) => {
   }
 });
 
+const LATTICE = drawn(400, 400, (pen) => {
+  pen.fillStyle = "rgba(0, 0, 0, 0.08)";
+  pen.fillRect(0, 0, 400, 60);
+  pen.fillRect(0, 0, 60, 400);
+});
+
 const TEXT = "margin:0;font:16px/24px Arial, sans-serif;";
 
 const TITLE = "margin:0;font:bold 32px/40px Arial, sans-serif;";
@@ -704,6 +710,14 @@ const BUILT: readonly {
   {
     html: `<style>.oracle-pane::before{content:"";position:absolute;inset:0;background:#111}</style><div style="position:relative;height:100%;background:#fff"><div style="overflow:hidden;height:20px;opacity:0.99"><div class="oracle-pane"></div></div><p data-want="review" style="${TEXT}position:relative;margin:24px;color:#fff">Faded clip-free pane</p></div>`,
     name: "white line over a ::before fill that escapes the overflow clip of a translucent group around its host",
+  },
+  {
+    html: `<style>.oracle-glow::before{content:"";position:absolute;inset:0;background:radial-gradient(300px, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.2))}</style><div class="oracle-glow" style="position:relative;height:100%"><div style="height:100%;padding:30px 12px;box-sizing:border-box;background:url(${LATTICE}) 0 0 / 40px 40px rgb(250, 250, 250)"><p data-want="pass" style="${TEXT}position:relative;color:#000">Many tiles of a see-through pattern</p></div></div>`,
+    name: "langfuse.com dark line over a see-through pattern tiled on an opaque fill under a glow",
+  },
+  {
+    html: `<style>.oracle-glow::before{content:"";position:absolute;inset:0;background:radial-gradient(300px, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.2))}</style><div class="oracle-glow" style="position:relative;height:100%"><div style="height:100%;padding:30px 12px;box-sizing:border-box;background:url(${LATTICE}) 0 0 / 40px 40px rgb(250, 250, 250)"><p data-want="certain" style="${TEXT}position:relative;color:#9a9a9a">Many tiles of a see-through pattern</p></div></div>`,
+    name: "langfuse.com pale line over a see-through pattern tiled on an opaque fill under a glow",
   },
   {
     html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:linear-gradient(to right in oklab, oklch(68.5% 0.169 237.323), oklch(62.3% 0.214 259.815))"><p data-want="certain" style="${TEXT}color:#fff">Start free trial</p></div>`,

@@ -1,4 +1,5 @@
 import { DOC } from "./doc";
+import { argsOfList } from "./layers";
 import { leadingNumber } from "./number";
 import { encoded, regionOf, sampled } from "./picture";
 import type { Bounds, Box, Picture, Source } from "./picture";
@@ -266,13 +267,13 @@ const steady = (
 
 const mosaicOf = (
   image: HTMLImageElement,
-  across: number,
-  down: number
+  [across, down]: readonly [number, number],
+  floor: string | null
 ): Source | null => {
   const wide = image.naturalWidth * across;
   const tall = image.naturalHeight * down;
 
-  if (across === 1 && down === 1) {
+  if (across === 1 && down === 1 && floor === null) {
     return { image, tall, wide };
   }
 
@@ -291,6 +292,11 @@ const mosaicOf = (
     return null;
   }
 
+  if (floor !== null) {
+    paint.fillStyle = floor;
+    paint.fillRect(0, 0, wide, tall);
+  }
+
   for (let col = 0; col < across; col += 1) {
     for (let row = 0; row < down; row += 1) {
       paint.drawImage(
@@ -306,17 +312,30 @@ const mosaicOf = (
 
 type Seen = { bounds: Bounds; box: Box };
 
+const periodOf = (span: Span, axis: Axis): Span => {
+  const tile = Math.round(axis.tile);
+
+  return axis.repeat &&
+    tile > 0 &&
+    Math.abs(axis.tile - tile) < GRAIN &&
+    span.to - span.from > tile
+    ? { from: span.from, to: span.from + tile }
+    : span;
+};
+
 const seenIn = (
   image: HTMLImageElement,
   spans: readonly [Span, Span],
-  [across, down]: readonly [Axis, Axis]
+  [across, down]: readonly [Axis, Axis],
+  floor: string | null
 ): Seen | null => {
-  const [spanX, spanY] = spans;
+  const spanX = periodOf(spans[0], across);
+  const spanY = periodOf(spans[1], down);
   const cols = tilesOver(spanX, across);
   const rows = tilesOver(spanY, down);
   const source =
     steady(cols, across) && steady(rows, down)
-      ? mosaicOf(image, cols.count, rows.count)
+      ? mosaicOf(image, [cols.count, rows.count], floor)
       : null;
   const box = {
     height: spanY.to - spanY.from,
@@ -359,7 +378,9 @@ const laid = (
       if (kind === SEEN && seen !== null) {
         const { bounds, box } = seen;
         const from =
-          ((top + y - box.top) * box.width + (left + x - box.left)) * 4;
+          (((top + y - box.top) % box.height) * box.width +
+            ((left + x - box.left) % box.width)) *
+          4;
 
         low.set(bounds.low.subarray(from, from + 3), to);
         high.set(bounds.high.subarray(from, from + 3), to);
@@ -378,7 +399,8 @@ const laid = (
 const boundsIn = (
   image: HTMLImageElement,
   region: Box,
-  axes: readonly [Axis, Axis]
+  axes: readonly [Axis, Axis],
+  floor: string | null
 ): Bounds | "absent" | null => {
   const { height, left, top, width } = region;
   const [across, down] = axes;
@@ -396,7 +418,7 @@ const boundsIn = (
   const seen =
     spanX === null || spanY === null
       ? null
-      : seenIn(image, [spanX, spanY], axes);
+      : seenIn(image, [spanX, spanY], axes, floor);
 
   if (spanX !== null && spanY !== null && seen === null) {
     return null;
@@ -502,9 +524,9 @@ const pictureOf = (
   image: HTMLImageElement,
   region: Box,
   axes: readonly [Axis, Axis],
-  token: string
+  { floor, token }: { floor: string | null; token: string }
 ): Made => {
-  const bounds = boundsIn(image, region, axes);
+  const bounds = boundsIn(image, region, axes, floor);
 
   if (bounds === null || bounds === "absent") {
     return bounds;
@@ -524,6 +546,21 @@ const pictureOf = (
   return low === null || high === null
     ? null
     : { ...region, bounds, box: region, high, low, sheer: false, token };
+};
+
+const OPAQUE = /^rgb\(\d+, \d+, \d+\)$/u;
+
+const floorOf = (style: CSSStyleDeclaration, layer: Layer): string | null => {
+  const images = argsOfList(style.backgroundImage).filter(
+    (image) => image !== "none"
+  );
+
+  return OPAQUE.test(style.backgroundColor) &&
+    images.at(-1) === layer.image &&
+    images.indexOf(layer.image) === images.length - 1 &&
+    argsOfList(style.backgroundBlendMode).every((mode) => mode === "normal")
+    ? style.backgroundColor
+    : null;
 };
 
 const backdropIn = (
@@ -598,8 +635,10 @@ const backdropIn = (
     return axes;
   }
 
+  const floor = floorOf(style, layer);
   const token = [
     url,
+    floor,
     naturalWidth,
     naturalHeight,
     region.left,
@@ -609,7 +648,9 @@ const backdropIn = (
     ...axes.flatMap((axis) => [axis.origin, axis.tile, axis.repeat]),
   ].join("|");
 
-  return madeIn(el, token, () => pictureOf(image, region, axes, token));
+  return madeIn(el, token, () =>
+    pictureOf(image, region, axes, { floor, token })
+  );
 };
 
 export type { Backdrop, Layer };

@@ -111,6 +111,33 @@ const picture = (url: string, rest = ""): string =>
 
 const FULL = "0 0 / 320px 80px";
 
+const lattice = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 400;
+  canvas.height = 400;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = "rgba(0, 0, 0, 0.1)";
+    paint.fillRect(0, 0, 400, 20);
+    paint.fillRect(0, 0, 20, 400);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const VEIL = `<style>.veiled { position: relative; } .veiled > div::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(400px, rgba(250, 250, 250, 0.1), rgba(250, 250, 250, 0.3)); } .veiled p { position: relative; }</style>`;
+
+const veiled = (
+  id: string,
+  background: string,
+  color: string,
+  want: string
+): string =>
+  `<div class="veiled" style="margin-bottom: 8px"><div style="width: 880px; height: 120px; background: ${background}"><p id="${id}" ${expected(want)} style="margin: 0; padding: 30px 16px 66px; font: 16px/24px sans-serif; white-space: nowrap; color: ${color}">Text under a glow that runs across many tiles of a pattern which is mostly see-through</p></div></div>`;
+
 const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()].map((issue) => `${issue.el.id}:${issue.tier}`);
 
@@ -202,6 +229,20 @@ describe("contrast over a background image the page may read", () => {
         })
       )
       .toStrictEqual([true, true]);
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("langfuse.com reads a see-through pattern tiled many times over its opaque background color, one tile period at a time", async () => {
+    const grid = picture(lattice(), "0 0 / 40px 40px");
+
+    document.body.innerHTML = `<section>${VEIL}
+      ${veiled("pattern-pale", `${grid} rgb(255, 255, 255)`, "rgb(150, 150, 150)", "contrast:certain")}
+      ${veiled("pattern-ink", `${grid} rgb(246, 246, 243)`, "rgb(61, 61, 56)", "")}
+      ${veiled("pattern-over-black", `${grid}, linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0)) rgb(255, 255, 255)`, WHITE, "contrast:review")}
+    </section>`;
 
     engine = await audit("aa", [contrast]);
 
