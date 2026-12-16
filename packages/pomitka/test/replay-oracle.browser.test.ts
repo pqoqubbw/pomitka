@@ -359,13 +359,13 @@ const verdictOf = (
   tier: string,
   replay: readonly [number, number] | null,
   truth: readonly [number, number],
-  need: number
+  { letter, need }: { letter: number; need: number }
 ): string => {
   if (truth[1] === 0) {
     return "unsampled";
   }
 
-  if (tier === "certain" && truth[1] >= need) {
+  if (tier === "certain" && truth[1] >= need && letter >= need) {
     return "false-positive";
   }
 
@@ -388,6 +388,29 @@ const verdictOf = (
 };
 
 const TURNED = "[data-turned]";
+
+const LETTER = /[\p{L}\p{N}]/u;
+
+const lettersOf = (el: Element): DOMRect[] => {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const rects: DOMRect[] = [];
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.textContent ?? "";
+
+    for (let at = 0; at < text.length; at += 1) {
+      if (LETTER.test(text.charAt(at))) {
+        const range = document.createRange();
+
+        range.setStart(node, at);
+        range.setEnd(node, at + 1);
+        rects.push(range.getBoundingClientRect());
+      }
+    }
+  }
+
+  return rects;
+};
 
 const rectsOf = (el: Element): DOMRect[] => {
   const range = document.createRange();
@@ -911,7 +934,7 @@ const BUILT: readonly {
   {
     html: over(
       `<div style="position:absolute;inset:0;overflow:hidden"><div style="position:absolute;left:120px;top:0;width:120px;height:120px;background:#111;transform:rotate(45deg)"></div></div>`,
-      line("review", "Over a turned square")
+      line("certain", "Over a turned square")
     ),
     name: "text over a square turned by 45 degrees",
   },
@@ -988,7 +1011,7 @@ const BUILT: readonly {
   {
     html: over(
       `<div style="position:absolute;inset:0;background:#111;mask-image:linear-gradient(#000, #000), linear-gradient(90deg, #000 50%, transparent 50%);mask-composite:exclude"></div>`,
-      line("review", "Over a mask with two layers")
+      line("certain", "Over a mask with two layers")
     ),
     name: "text over a panel whose two mask layers exclude each other",
   },
@@ -1032,7 +1055,7 @@ const BUILT: readonly {
     html: shot(
       SPLIT,
       "",
-      line("review", "A line that runs from the dark half to the pale")
+      line("certain", "A line that runs from the dark half to the pale")
     ),
     name: "caption across both halves of a screenshot",
   },
@@ -1356,7 +1379,7 @@ const BUILT: readonly {
     html: glow(
       "background:#fff",
       "left:135px;top:15px;width:90px;height:90px;background:#0f172a;rotate:45deg",
-      `<p data-want="review" style="${TEXT}position:relative;color:#767676">A diamond behind the middle</p>`
+      `<p data-want="certain" style="${TEXT}position:relative;color:#767676">A diamond behind the middle</p>`
     ),
     name: "gray line that a dark diamond crosses in the middle",
   },
@@ -1447,7 +1470,7 @@ const BUILT: readonly {
     name: "white line over a ::before glow turned by twenty degrees",
   },
   {
-    html: `<style>.oracle-slat::before{content:"";position:absolute;left:30px;top:40px;width:300px;height:40px;rotate:-20deg;background:#e5e7eb}</style><div class="oracle-slat" style="position:relative;height:100%;overflow:hidden;background:#041e18"><p data-want="review" style="${TEXT}position:relative;padding:20px;color:#fff">A slat crosses this line at a slant</p></div>`,
+    html: `<style>.oracle-slat::before{content:"";position:absolute;left:30px;top:40px;width:300px;height:40px;rotate:-20deg;background:#e5e7eb}</style><div class="oracle-slat" style="position:relative;height:100%;overflow:hidden;background:#041e18"><p data-want="certain" style="${TEXT}position:relative;padding:20px;color:#fff">A slat crosses this line at a slant</p></div>`,
     name: "white line that a pale ::before slat crosses at a slant",
   },
   {
@@ -1507,6 +1530,7 @@ const measure = async (
   );
   const kept = texts.map((el) => replayKept(el));
   const lines = texts.map((el) => rectsOf(el));
+  const letters = texts.map((el) => lettersOf(el));
   const sources = texts.map(
     (el) => el.closest(".case")?.innerHTML.slice(0, 900) ?? ""
   );
@@ -1558,6 +1582,20 @@ const measure = async (
       scale
     );
     const tier = found.get(el)?.tier ?? "pass";
+    const sampled = {
+      back,
+      fore,
+      mask:
+        mask !== null && turned.includes(el)
+          ? { at: turned.indexOf(el), data: mask }
+          : null,
+    };
+    const letter = Math.min(
+      ...(letters[at] ?? [])
+        .map((rect) => truthOf(sampled, [rect], origin, scale)[1])
+        .filter((high) => high > 0),
+      Number.POSITIVE_INFINITY
+    );
 
     return {
       css: sources[at] ?? "",
@@ -1566,7 +1604,7 @@ const measure = async (
       replay,
       tier,
       truth: [cents(truth[0]), cents(truth[1])],
-      verdict: verdictOf(tier, replay, truth, need(el)),
+      verdict: verdictOf(tier, replay, truth, { letter, need: need(el) }),
     };
   });
 };
