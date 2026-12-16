@@ -2067,16 +2067,28 @@ const createEngine = (options: EngineOptions): Engine => {
     const epoch = mutations;
     const since = performance.now();
 
+    const retry = (): boolean => {
+      const tries = retried.get(prepare) ?? 0;
+
+      if (tries >= PREPARE_RETRIES) {
+        return false;
+      }
+
+      retried.set(prepare, tries + 1);
+      prepared.delete(prepare);
+
+      return true;
+    };
+
     try {
       const steps = prepare(ctx);
 
       for (let step = steps.next(); ; step = steps.next()) {
         if (step.done === true) {
-          if (!reshapedSince(epoch, since)) {
+          if (reshapedSince(epoch, since)) {
+            retry();
+          } else {
             step.value();
-          } else if ((retried.get(prepare) ?? 0) < PREPARE_RETRIES) {
-            retried.set(prepare, (retried.get(prepare) ?? 0) + 1);
-            prepared.delete(prepare);
           }
 
           return true;
@@ -2087,6 +2099,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
           if (stopped) {
             return false;
+          }
+
+          if (reshapedSince(epoch, since) && retry()) {
+            return true;
           }
         }
       }
