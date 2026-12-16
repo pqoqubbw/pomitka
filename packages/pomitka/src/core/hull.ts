@@ -1558,10 +1558,44 @@ const gradientHull = (
   text: DOMRect
 ): Rgba[] | null => hullWith(style, { box, text }, true);
 
+const rectKey = (rect: DOMRect | null): string =>
+  rect === null
+    ? "-"
+    : `${rect.left},${rect.top},${rect.width},${rect.height}`;
+
+const keptHull = (
+  style: CSSStyleDeclaration,
+  { box, text }: { box: DOMRect | null; text: DOMRect },
+  kept: Map<string, Rgba[] | null>
+): Rgba[] | null => {
+  const image = style.backgroundImage;
+
+  if (image.includes("url(")) {
+    return gradientHull(style, box, text);
+  }
+
+  const key = [
+    image,
+    style.backgroundSize,
+    style.backgroundAttachment,
+    style.backgroundBlendMode,
+    rectKey(box),
+    rectKey(text),
+  ].join("|");
+  let hull = kept.get(key);
+
+  if (hull === undefined) {
+    hull = gradientHull(style, box, text);
+    kept.set(key, hull);
+  }
+
+  return hull === null ? null : [...hull];
+};
+
 const gradientSamples = (
   style: CSSStyleDeclaration,
   box: DOMRect | null,
   text: DOMRect
 ): Rgba[] | null => hullWith(style, { box, text }, false);
 
-export { gradientHull, gradientSamples, opaqueGradient, stopTones };
+export { gradientHull, gradientSamples, keptHull, opaqueGradient, stopTones };

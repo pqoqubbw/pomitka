@@ -92,7 +92,7 @@ import type {
   View,
 } from "../core/fills";
 import { glowBeside } from "../core/glow";
-import { gradientHull, opaqueGradient, stopTones } from "../core/hull";
+import { gradientHull, keptHull, opaqueGradient, stopTones } from "../core/hull";
 import { inkOf } from "../core/ink";
 import { recheckLater, recheckQuietly } from "../core/later";
 import {
@@ -1271,7 +1271,7 @@ const SHADOW_SPILL = 2;
 
 const UNTURNED = ["transform", "rotate", "scale"] as const;
 
-const shadowsClipped = (el: Element, style: CSSStyleDeclaration): boolean => {
+const clipsShadows = (el: Element, style: CSSStyleDeclaration): boolean => {
   const shadows = shadowsOf(style.textShadow);
   const rects = textRects(el);
 
@@ -1332,6 +1332,24 @@ const shadowsClipped = (el: Element, style: CSSStyleDeclaration): boolean => {
   return false;
 };
 
+const newClipped = (): WeakMap<Element, boolean> => new WeakMap();
+
+const shadowsClipped = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean => {
+  const seen = ctx.pass("contrast:clipped-shadows", newClipped);
+  let clipped = seen.get(el);
+
+  if (clipped === undefined) {
+    clipped = clipsShadows(el, style);
+    seen.set(el, clipped);
+  }
+
+  return clipped;
+};
+
 const textReason = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -1346,7 +1364,7 @@ const textReason = (
     (style.textShadow !== "none" &&
       (shadowsOf(style.textShadow)?.some((shadow) => shadow.color.a > 0) ??
         true) &&
-      !shadowsClipped(el, style)) ||
+      !shadowsClipped(el, style, ctx)) ||
     haloStroke(style)
   ) {
     return SHADOW_REASON;
@@ -4223,7 +4241,7 @@ const oneShadow = (
   }
 
   const cast =
-    style.textShadow === "none" || shadowsClipped(sample.from, style)
+    style.textShadow === "none" || shadowsClipped(sample.from, style, ctx)
       ? []
       : shadowsOf(style.textShadow);
   const halo = strokeHalo(style);
@@ -4603,16 +4621,27 @@ const placeOf = (node: Element, ctx: RuleContext): DOMRect | null => {
     : null;
 };
 
+const newHulls = (): Map<string, Rgba[] | null> => new Map();
+
+const hullAt = (
+  style: CSSStyleDeclaration,
+  box: DOMRect | null,
+  text: DOMRect,
+  ctx: RuleContext
+): Rgba[] | null =>
+  keptHull(style, { box, text }, ctx.pass("contrast:hulls", newHulls));
+
 const hullOf = (
   chain: readonly Element[],
   node: Element,
   text: DOMRect,
   ctx: RuleContext
 ): Rgba[] | null =>
-  gradientHull(
+  hullAt(
     readLayer(node, ctx).style,
     travels(chain, node, ctx) || !steady(node, ctx) ? null : placeOf(node, ctx),
-    text
+    text,
+    ctx
   );
 
 type Over = { backs: readonly Rgba[]; floor: Element; text: DOMRect };
@@ -5704,7 +5733,7 @@ const topsOf = (
   const tops =
     style.backgroundImage === "none"
       ? [TRANSPARENT]
-      : gradientHull(style, steady(node, ctx) ? rectOf(node, ctx) : null, text);
+      : hullAt(style, steady(node, ctx) ? rectOf(node, ctx) : null, text, ctx);
   const { look } = readLayer(node, ctx);
 
   if (look?.fills === null) {
@@ -7680,6 +7709,7 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
 
     const range =
       drawn === null &&
+      node instanceof HTMLCanvasElement &&
       !shadow &&
       !away &&
       spill === undefined &&
@@ -8897,7 +8927,7 @@ const inksOf = (
       ? placedIn(rectOf(owner.at, ctx), own)
       : null;
   const box = placed !== null && contains(placed, text) ? placed : null;
-  const hull = gradientHull(own, box, text);
+  const hull = hullAt(own, box, text, ctx);
   const colors = new Map(
     (hull ?? []).map((color) => {
       const ink = back.rgba.a > 0 ? onto(color, back.rgba) : color;
