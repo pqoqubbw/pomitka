@@ -1326,6 +1326,7 @@ const MODE_MIX: Readonly<
   Record<Exclude<Tint["mode"], "normal">, (back: number, top: number) => number>
 > = {
   darken: Math.min,
+  exclusion: (back, top) => back + top - 2 * back * top,
   lighten: Math.max,
   multiply: (back, top) => back * top,
   screen: (back, top) => back + top - back * top,
@@ -6276,6 +6277,7 @@ const NORMAL: Blend = (_base, top) => top;
 
 const SEPARABLE: Readonly<Record<string, Blend>> = {
   darken: Math.min,
+  exclusion: (b, s) => b + s - 2 * b * s,
   "hard-light": (b, s) => (s <= 0.5 ? 2 * b * s : 1 - 2 * (1 - b) * (1 - s)),
   lighten: Math.max,
   multiply: (b, s) => b * s,

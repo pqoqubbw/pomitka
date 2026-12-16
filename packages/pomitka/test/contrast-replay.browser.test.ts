@@ -382,6 +382,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       ${card(`${photo("filter: saturate(3)")}${DARK}${text("saturated-gray", WHITE, "contrast:review")}`, "filter: grayscale(1)")}
       ${card(`${photo("filter: saturate(3)")}${PALE}${text("saturated-inverted", BLACK, "contrast:review")}`, "filter: invert(1)")}
       ${card(`${photo()}${veil("rgb(51, 51, 51)", "mix-blend-mode: difference")}${DARK}${text("difference", WHITE, "contrast:review")}`)}
+      ${card(`${photo()}${veil("rgb(220, 40, 40)", "mix-blend-mode: exclusion")}${DARK}${text("exclusion", WHITE, "contrast:review")}`)}
       ${card(`${photo("filter: saturate(3)")}${DARK}${text("saturated-once", WHITE, "")}`)}
       ${card(`${photo()}${DARK}${text("gray", WHITE, "")}`, "filter: grayscale(1)")}
       ${card(`${photo()}${PALE}${text("inverted-once", BLACK, "")}`, "filter: invert(1)")}

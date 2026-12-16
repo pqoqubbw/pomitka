@@ -1951,6 +1951,7 @@ describe("contrast on more rows taken from real pages", () => {
       ${barePill("", "screen", "rgb(160, 200, 255)")}
       ${barePill(`data-expect="contrast:certain"`, "lighten", "rgb(20, 60, 120)")}
       ${barePill(`data-expect="contrast:certain" data-expect-webkit="contrast:review"`, "difference", "rgb(20, 60, 120)")}
+      ${barePill(`data-expect="contrast:certain"`, "exclusion", "rgb(20, 60, 120)")}
       ${barePill(`data-expect="contrast:certain"`, "screen", "rgb(20, 60, 120)", "--fill: rgba(10, 40, 80, 0.6)")}
       <div style="display: inline-block; background: rgb(255, 255, 255)">
         ${barePill("", "screen", "rgb(20, 60, 120)")}
