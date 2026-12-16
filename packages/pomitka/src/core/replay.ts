@@ -3736,7 +3736,10 @@ type Plate = {
   body: string;
   pictures: readonly Picture[];
   floor: Tone | null;
+  gates: readonly string[];
 };
+
+const GATES: readonly string[] = [";--k:0", ";--k:1"];
 
 const SWEEPS = new WeakMap<Element, Map<string, Sweep>>();
 
@@ -3759,6 +3762,7 @@ const sweepShot = async (
   plate: Plate,
   view: Box,
   snap: Snap,
+  gate: string,
   top = 0
 ): Promise<Snap | "skewed" | null> => {
   const { body, pictures } = plate;
@@ -3781,7 +3785,7 @@ const sweepShot = async (
   const cells = ["#000", "#fff"].map((fill) => ({
     body: `<div style="position:absolute;left:0;top:${-top}px;width:${view.width}px;height:${view.height}px">${body}</div>`,
     mapped: false,
-    vars: `--u:${fill}${pictures.map((picture, n) => `;--p${n}:url('${fill === "#000" ? picture.low : picture.high}')`).join("")}`,
+    vars: `--u:${fill};--w:${fill}${pictures.map((picture, n) => `;--p${n}:url('${fill === "#000" ? picture.low : picture.high}')`).join("")}${gate}`,
     win,
     y: 0,
   }));
@@ -3805,7 +3809,7 @@ const sweepShot = async (
   }
 
   return top + rows < view.height
-    ? await sweepShot(plate, view, snap, top + rows)
+    ? await sweepShot(plate, view, snap, gate, top + rows)
     : snap;
 };
 
@@ -3855,6 +3859,53 @@ const floored = (tiles: Tiles, tone: Tone | null): Tiles => {
   };
 };
 
+const gateTiles = async (
+  plate: Plate,
+  view: Box,
+  gate: string
+): Promise<Tiles | null> => {
+  const size = view.width * view.height * 4;
+  const snap = await sweepShot(
+    plate,
+    view,
+    {
+      black: new Uint8ClampedArray(size),
+      span: { x0: 0, x1: view.width, y0: 0, y1: view.height },
+      white: new Uint8ClampedArray(size),
+    },
+    gate
+  );
+
+  STATE.broken ||= snap === "skewed";
+
+  return snap === null || snap === "skewed"
+    ? null
+    : floored(tilesOf(snap), plate.floor);
+};
+
+const plateTiles = async (
+  plate: Plate,
+  view: Box,
+  pending: readonly string[],
+  pool: Tiles | null
+): Promise<Tiles | null> => {
+  const [gate, ...rest] = pending;
+
+  if (gate === undefined) {
+    return pool;
+  }
+
+  const tiles = await gateTiles(plate, view, gate);
+
+  if (tiles === null) {
+    return null;
+  }
+
+  const next = pool === null ? tiles : pooled(pool, tiles);
+
+  return next === null ? null : await plateTiles(plate, view, rest, next);
+};
+
 const sweepRun = async (
   sweep: Sweep,
   plate: Plate,
@@ -3867,22 +3918,9 @@ const sweepRun = async (
   SWEEPING.count += 1;
 
   try {
-    const size = view.width * view.height * 4;
     const sharp = blur === 0 || blur * rasterScale() <= (await softLimit());
-    const snap = sharp
-      ? await sweepShot(plate, view, {
-          black: new Uint8ClampedArray(size),
-          span: { x0: 0, x1: view.width, y0: 0, y1: view.height },
-          white: new Uint8ClampedArray(size),
-        })
-      : null;
 
-    STATE.broken ||= snap === "skewed";
-
-    tiles =
-      snap === null || snap === "skewed"
-        ? null
-        : floored(tilesOf(snap), plate.floor);
+    tiles = sharp ? await plateTiles(plate, view, plate.gates, null) : null;
   } catch {
     tiles = null;
   }
@@ -4111,6 +4149,7 @@ const sweptBox = (
   scene.lit = null;
 
   if (
+    !usable(facts) ||
     facts.foreign > 0 ||
     facts.unknown !== facts.pictures.length ||
     facts.loading ||
@@ -4123,7 +4162,12 @@ const sweptBox = (
   const run = runFor(
     node,
     scene,
-    { body, floor, pictures: facts.pictures },
+    {
+      body,
+      floor,
+      gates: facts.masks > 0 ? GATES : [""],
+      pictures: facts.pictures,
+    },
     facts
   );
 
@@ -6724,8 +6768,6 @@ const shownAs = (
 
   return `--w:${at === 0 ? "#000" : "#fff"}${pictures.map((picture, n) => `;--p${n}:url('${at === 0 ? picture.low : picture.high}')`).join("")}`;
 };
-
-const GATES: readonly string[] = [";--k:0", ";--k:1"];
 
 const cellsFor = (stage: Stage, range: Job["range"], ink: string): Cell[] => {
   const { pictures } = stage.facts;

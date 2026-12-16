@@ -30,6 +30,8 @@ const WAIT = { interval: 100, timeout: 10_000 };
 
 const STRIPES = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="6" height="6" viewBox="0 0 6 6" fill="none"><g fill="#000" fill-opacity=".04"><path d="m3.70703 0-3.70703 3.70703v-1.41406l2.29297-2.29297z"/><path d="m6 3.70703-2.29297 2.29297h-1.41406l3.70703-3.70703z"/></g></svg>')}`;
 
+const SPECK = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill-opacity="0.02"/></svg>')}")`;
+
 const TRAIL_WAIT = { interval: 100, timeout: 20_000 };
 
 const MILLION = `
@@ -478,6 +480,20 @@ describe.skipIf(!REPLAYS)(
         }
       }
     );
+
+    it("judges text over a fixed layer under a mask image both with the layer shown and with it hidden", async () => {
+      document.body.innerHTML = `<section>
+        <div style="position: fixed; inset: 0; background: rgb(0, 0, 0); mask-image: ${SPECK}; -webkit-mask-image: ${SPECK}"></div>
+        <div style="position: relative; height: 3000px; padding: 40px; font: 20px/24px sans-serif">
+          <p data-expect="contrast:review" style="color: rgb(0, 0, 0)">Hello there words</p>
+          <p data-expect="contrast:review" style="color: rgb(255, 255, 255)">White words here</p>
+        </div>
+      </section>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
   }
 );
 
