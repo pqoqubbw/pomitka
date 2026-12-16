@@ -1,23 +1,31 @@
 import {
   COMMANDS,
-  ENV,
-  ENV_GROUPS,
   EXIT_CODES,
-  EXIT_ORDER,
   GLOBAL_FLAGS,
   defaultOf,
   flagOf,
 } from "../../../../../packages/pomitka/src/cli/meta";
 import type {
   Command,
-  EnvVar,
   ExitCode,
   Flag,
 } from "../../../../../packages/pomitka/src/cli/meta";
+import {
+  ENV,
+  ENV_GROUPS,
+  EXIT_ABOUT,
+  EXIT_ORDER,
+  FLAG_GROUPS,
+  LEADS,
+} from "../../../../../packages/pomitka/src/cli/reference";
+import type {
+  EnvVar,
+  ExitGroup,
+} from "../../../../../packages/pomitka/src/cli/reference";
 
 type Page = { title: string; description: string; markdown: string };
 
-const EXIT_GROUPS: readonly (readonly [ExitCode["group"], string])[] = [
+const EXIT_GROUPS: readonly (readonly [ExitGroup, string])[] = [
   ["findings", "Findings"],
   ["problems", "Run problems"],
   ["signals", "Signals"],
@@ -56,13 +64,15 @@ const flagBlocks = (command: Command): string[] => {
     return [];
   }
 
-  if (command.groups === undefined) {
+  const groups = FLAG_GROUPS[command.name];
+
+  if (groups === undefined) {
     return [
       fields(flagsOf(command.flags).map((flag) => flagRow(flag, command))),
     ];
   }
 
-  return command.groups.flatMap((group) => [
+  return groups.flatMap((group) => [
     `### ${group.label}`,
     fields(flagsOf(group.flags).map((flag) => flagRow(flag, command))),
   ]);
@@ -74,11 +84,12 @@ const commandSection = (command: Command): string =>
     ["```sh", `npx pomitka ${command.name} ${command.args}`.trim(), "```"].join(
       "\n"
     ),
-    command.lead,
+    LEADS[command.name],
     ...flagBlocks(command),
   ].join("\n\n");
 
-const exitRow = (exit: ExitCode): string => row(code(String(exit.code)), exit.about);
+const exitRow = (exit: ExitCode): string =>
+  row(code(String(exit.code)), EXIT_ABOUT[exit.code]?.about ?? "");
 
 const envRow = (variable: EnvVar): string => {
   const head = [
@@ -110,7 +121,7 @@ const markdownOf = (): Page => {
       ...EXIT_GROUPS.flatMap(([group, label]) => [
         `### ${label}`,
         fields(
-          EXIT_CODES.filter((exit) => exit.group === group).map((exit) =>
+          EXIT_CODES.filter((exit) => EXIT_ABOUT[exit.code]?.group === group).map((exit) =>
             exitRow(exit)
           )
         ),

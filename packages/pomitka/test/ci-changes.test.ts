@@ -78,7 +78,8 @@ describe("ci changes", () => {
   });
 
   it.each([
-    [["README.md", "LICENSE", ".claude/skills/a/SKILL.md"], false, false],
+    [["LICENSE", ".claude/skills/a/SKILL.md"], false, false],
+    [["README.md"], false, true],
     [
       [".github/CONTRIBUTING.md", ".github/ISSUE_TEMPLATE/bug.yml"],
       false,

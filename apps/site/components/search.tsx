@@ -123,6 +123,17 @@ const Search = ({ icon }: Props) => {
   const open = useCallback(() => {
     load();
 
+    const holder = dialog.current?.closest<HTMLElement>("[popover]");
+
+    if (
+      holder !== null &&
+      holder !== undefined &&
+      holder.parentElement?.checkVisibility() === true &&
+      !holder.checkVisibility()
+    ) {
+      holder.showPopover();
+    }
+
     if (dialog.current?.open !== true) {
       dialog.current?.showModal();
     }

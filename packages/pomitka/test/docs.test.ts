@@ -7,14 +7,21 @@ import { markdownOf as changelogPage } from "../../../apps/site/lib/docs/generat
 import { markdownOf as checksPage } from "../../../apps/site/lib/docs/generated/checks";
 import { markdownOf as commandsPage } from "../../../apps/site/lib/docs/generated/commands";
 import { EXIT_OF } from "../src/cli/failure";
+import { exitCodeOf } from "../src/cli/format";
 import {
   COMMANDS,
-  ENV,
   EXIT_CODES,
   FLAGS,
   GLOBAL_FLAGS,
   commandOf,
 } from "../src/cli/meta";
+import {
+  ENV,
+  EXIT_ABOUT,
+  EXIT_ORDER,
+  FLAG_GROUPS,
+  LEADS,
+} from "../src/cli/reference";
 import { CLI_RULES } from "../src/rules/cli";
 import { RULES } from "../src/rules/index";
 
@@ -340,6 +347,15 @@ describe("docs", () => {
 });
 
 describe("cli meta", () => {
+  it("orders the page outcomes the way exitCodeOf picks them", () => {
+    expect([
+      exitCodeOf({ certain: 1, failed: 1, incomplete: true, signIn: 1 }),
+      exitCodeOf({ certain: 1, incomplete: true, signIn: 1 }),
+      exitCodeOf({ certain: 1, incomplete: true }),
+      exitCodeOf({ certain: 0, incomplete: true }),
+    ]).toStrictEqual(EXIT_ORDER.slice(1));
+  });
+
   it("lists every environment variable the cli reads", () => {
     expect(
       [...envReads()]
@@ -349,23 +365,64 @@ describe("cli meta", () => {
   });
 
   it("groups every flag of a command exactly once", () => {
+    const grouped = COMMANDS.filter(
+      (command) => FLAG_GROUPS[command.name] !== undefined
+    );
+
     expect(
-      COMMANDS.filter((command) => command.groups !== undefined).map(
-        (command) => ({
-          flags: command.groups?.flatMap((group) => group.flags).toSorted(),
-          name: command.name,
-        })
-      )
+      grouped.map((command) => ({
+        flags: FLAG_GROUPS[command.name]
+          ?.flatMap((group) => group.flags)
+          .toSorted(),
+        name: command.name,
+      }))
     ).toStrictEqual(
-      COMMANDS.filter((command) => command.groups !== undefined).map(
-        (command) => ({ flags: command.flags.toSorted(), name: command.name })
-      )
+      grouped.map((command) => ({
+        flags: command.flags.toSorted(),
+        name: command.name,
+      }))
+    );
+  });
+
+  it("gives every command a lead and only those", () => {
+    expect(Object.keys(LEADS).toSorted()).toStrictEqual(
+      COMMANDS.map((command) => command.name).toSorted()
+    );
+
+    expect(
+      COMMANDS.filter((command) => LEADS[command.name].trim() === "")
+    ).toStrictEqual([]);
+  });
+
+  it("groups flags only for commands that exist", () => {
+    const names = new Set<string>(COMMANDS.map((command) => command.name));
+
+    expect(
+      Object.keys(FLAG_GROUPS).filter((name) => !names.has(name))
+    ).toStrictEqual([]);
+  });
+
+  it("explains every exit code and only those", () => {
+    expect(
+      Object.keys(EXIT_ABOUT)
+        .map(Number)
+        .toSorted((a, b) => a - b)
+    ).toStrictEqual(
+      EXIT_CODES.map(({ code }) => code).toSorted((a, b) => a - b)
+    );
+  });
+
+  it("orders exactly the exit codes a run can end with", () => {
+    expect(EXIT_ORDER.toSorted((a, b) => a - b)).toStrictEqual(
+      EXIT_CODES.map(({ code }) => code)
+        .filter((code) => code !== 0 && EXIT_ABOUT[code]?.group !== "signals")
+        .toSorted((a, b) => a - b)
     );
   });
 
   it("names every failure reason under its own exit code", () => {
-    const named = EXIT_CODES.flatMap(({ about, code }) =>
-      spansOf(about)
+    const named = EXIT_CODES.flatMap(({ code }) =>
+      spansOf(EXIT_ABOUT[code]?.about ?? "")
         .filter((span) => REASONS.has(span))
         .map((reason) => `${reason} ${code}`)
     );

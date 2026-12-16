@@ -11,7 +11,11 @@ type Props = {
 };
 
 const visibleCode = (button: HTMLElement | null): string => {
-  const block = button?.closest(".tabset") ?? button?.closest(".code");
+  const own = button?.closest(".code");
+  const block =
+    own === null || own === undefined || own.classList.contains("code-head")
+      ? button?.closest(".tabset")
+      : own;
   const pre = [...(block?.querySelectorAll("pre") ?? [])].find(
     (node) => node.closest("[hidden]") === null
   );
@@ -49,7 +53,7 @@ const CopyButton = ({ copy, done }: Props) => {
 
   return (
     <button
-      aria-label={copied ? "Copied" : "Copy code"}
+      aria-label="Copy code"
       className="copy"
       data-copied={copied ? "" : undefined}
       onClick={onClick}

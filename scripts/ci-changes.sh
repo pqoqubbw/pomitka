@@ -25,7 +25,7 @@ while IFS= read -r -d '' file; do
     packages/*)
       everything
       ;;
-    apps/extension/* | apps/site/* | apps/*/test/*)
+    README.md | apps/extension/* | apps/site/* | apps/*/test/*)
       unit=true
       ;;
     apps/playground/*)

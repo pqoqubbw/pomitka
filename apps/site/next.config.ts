@@ -35,6 +35,11 @@ const config: NextConfig = {
     { destination: "/docs", permanent: false, source: "/" },
     { destination: "/docs/changelog", permanent: true, source: "/changelog" },
     { destination: "/docs", permanent: true, source: "/docs/introduction" },
+    {
+      destination: "/docs.md",
+      permanent: true,
+      source: "/docs/introduction.md",
+    },
   ],
   rewrites: () => ({
     afterFiles: [],

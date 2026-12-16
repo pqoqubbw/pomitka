@@ -8,6 +8,7 @@ import { NAV } from "../../content/nav";
 import { twinOf } from "./markdown";
 import { SITE_URL, allDocs } from "./pages";
 import type { Doc } from "./pages";
+import { headingOf } from "./parse";
 import { ROOT } from "./source";
 
 type Skill = {
@@ -98,9 +99,7 @@ const tableRows = (doc: Doc): Entry[] => {
 
   for (const node of doc.tree.children) {
     if (node.type === "heading") {
-      const id = doc.headings.find(
-        (heading) => heading.text === toString(node)
-      )?.id;
+      const id = headingOf(node)?.id;
 
       anchor = id === undefined ? doc.href : `${doc.href}#${id}`;
     }
