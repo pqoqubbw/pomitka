@@ -1,6 +1,7 @@
 import { DOC } from "./doc";
 import { holdRechecks } from "./later";
-import { drawingAt, stillAt, stillLoading } from "./pixels";
+import { NATIVE_PROMISE } from "./native";
+import { drawingAt, servedTwice, stillAt, stillLoading } from "./pixels";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
 
@@ -45,10 +46,16 @@ type Drawn = {
 type Overshoot = { share: number; levels: number };
 
 type Twin = {
-  img: HTMLImageElement;
+  bitmap: ImageBitmap | null;
   state: "loading" | "ready" | "failed";
+  used: number;
+  users: WeakRef<Element>[];
   wakes: Set<() => void>;
 };
+
+type Size = readonly [number, number];
+
+type Sizing = { size: Size | null | undefined; wakes: Set<() => void> };
 
 type Cut = { left: boolean; top: boolean; right: boolean; bottom: boolean };
 
@@ -56,6 +63,7 @@ type Source = {
   image: CanvasImageSource;
   wide: number;
   tall: number;
+  natural?: readonly [number, number];
   cut?: Cut;
   turned?: boolean;
   smooth?: boolean;
@@ -93,7 +101,7 @@ const FITS: Readonly<Record<string, string>> = {
   fill: "100% 100%",
 };
 
-const KEPT = new WeakMap<Element, Map<string, Picture | "tainted" | null>>();
+const KEPT = new WeakMap<object, Map<string, Picture | "tainted" | null>>();
 
 const MARK: { url: string | null | undefined } = { url: undefined };
 
@@ -103,7 +111,14 @@ const MAX_TWINS = 16;
 
 const TWIN_MS = 8000;
 
-const SCALED_FITS: ReadonlySet<string> = new Set(["contain", "cover", "fill"]);
+const BITMAPS = new Map<string, Sizing>();
+
+const MAX_BITMAPS = 1024;
+
+const MEASURING: { count: number; idle: (() => void)[] } = {
+  count: 0,
+  idle: [],
+};
 
 const SCRATCH: { paint: Paint | null } = { paint: null };
 
@@ -588,7 +603,8 @@ const drawn = (
   reach: Box,
   token: string
 ): Picture | "tainted" | null => {
-  const object = objectOf(style, box, source.wide, source.tall);
+  const [wide, tall] = source.natural ?? [source.wide, source.tall];
+  const object = objectOf(style, box, wide, tall);
   const region = regionOf(box, reach);
   const bounds =
     object === null || region === null
@@ -653,7 +669,7 @@ const mixOf = (picture: Picture, mask: number): string | null => {
 };
 
 const keptIn = (
-  el: Element,
+  el: object,
   token: string,
   make: () => Picture | "tainted" | null
 ): Picture | "tainted" | null => {
@@ -679,7 +695,7 @@ const framed = (box: Box, reach: Box): { inner: Box; frame: Box } => ({
 });
 
 const frameIn = (
-  el: Element,
+  el: object,
   source: Source,
   { box, reach, style }: { box: Box; reach: Box; style: CSSStyleDeclaration },
   stamp: string
@@ -689,6 +705,7 @@ const frameIn = (
     stamp,
     source.wide,
     source.tall,
+    ...(source.natural ?? []),
     inner.left,
     inner.top,
     inner.width,
@@ -738,79 +755,207 @@ const drawnIn = (
   };
 };
 
-const twinOf = (url: string, referrer: string): Twin => {
-  const known = TWINS.get(url);
+const measured = async (img: HTMLImageElement): Promise<Size | null> => {
+  const bitmap = await createImageBitmap(img);
 
-  if (known !== undefined) {
-    return known;
+  try {
+    return bitmap.width > 0 && bitmap.height > 0
+      ? [bitmap.width, bitmap.height]
+      : null;
+  } finally {
+    bitmap.close();
+  }
+};
+
+const sizeInto = async (
+  sizing: Sizing,
+  img: HTMLImageElement,
+  release: () => void
+): Promise<void> => {
+  sizing.size = await measured(img).catch(() => null);
+  release();
+
+  const { wakes } = sizing;
+
+  sizing.wakes = new Set();
+  MEASURING.count -= 1;
+
+  for (const wake of wakes) {
+    wake();
   }
 
-  if (TWINS.size >= MAX_TWINS) {
-    TWINS.clear();
+  if (MEASURING.count === 0) {
+    for (const resolve of MEASURING.idle.splice(0)) {
+      resolve();
+    }
   }
+};
 
-  const img = DOC.createTag(document, "img");
-  const twin: Twin = { img, state: "loading", wakes: new Set() };
-  const release = holdRechecks();
+const picturesBusy = (): boolean => MEASURING.count > 0;
 
-  const settle = (state: Twin["state"]): void => {
-    if (twin.state !== "loading") {
+const picturesIdle = async (): Promise<void> => {
+  if (picturesBusy()) {
+    await new NATIVE_PROMISE<void>((resolve) => {
+      MEASURING.idle.push(resolve);
+    });
+  }
+};
+
+const roomFor = (): void => {
+  for (const [url, known] of BITMAPS) {
+    if (BITMAPS.size < MAX_BITMAPS) {
       return;
     }
 
-    twin.state = state;
-    release();
-
-    const { wakes } = twin;
-
-    twin.wakes = new Set();
-
-    for (const wake of wakes) {
-      wake();
+    if (known.size !== undefined) {
+      BITMAPS.delete(url);
     }
-  };
+  }
+};
 
-  img.addEventListener("load", () => {
-    settle("ready");
-  });
+const bitmapOf = (
+  img: HTMLImageElement,
+  wake?: () => void
+): Size | null | undefined => {
+  const url = img.currentSrc || img.src;
+  const known = BITMAPS.get(url);
 
-  img.addEventListener("error", () => {
-    settle("failed");
-  });
+  if (known !== undefined) {
+    if (known.size === undefined && wake !== undefined) {
+      known.wakes.add(wake);
+    }
 
-  window.setTimeout(() => {
-    settle("failed");
-  }, TWIN_MS);
+    return known.size;
+  }
 
-  img.crossOrigin = "anonymous";
-  img.referrerPolicy = referrer;
-  img.src = url;
-  TWINS.set(url, twin);
+  roomFor();
+
+  const sizing: Sizing = { size: undefined, wakes: new Set() };
+  const release = holdRechecks();
+
+  if (wake !== undefined) {
+    sizing.wakes.add(wake);
+  }
+
+  BITMAPS.set(url, sizing);
+  MEASURING.count += 1;
+
+  void sizeInto(sizing, img, release);
+
+  return undefined;
+};
+
+const settleTwin = (
+  twin: Twin,
+  bitmap: ImageBitmap | null,
+  release: () => void
+): void => {
+  if (twin.state !== "loading") {
+    bitmap?.close();
+
+    return;
+  }
+
+  twin.state = bitmap === null ? "failed" : "ready";
+  twin.bitmap = bitmap;
+  release();
+
+  const { wakes } = twin;
+
+  twin.wakes = new Set();
+
+  for (const wake of wakes) {
+    wake();
+  }
+};
+
+const loadTwin = async (
+  twin: Twin,
+  url: string,
+  referrer: string,
+  release: () => void
+): Promise<void> => {
+  const bytes = await servedTwice(url, referrer).catch(() => null);
+  const bitmap =
+    bytes === null
+      ? null
+      : await createImageBitmap(new Blob([bytes]), {
+          imageOrientation: "from-image",
+        }).catch(() => null);
+
+  settleTwin(twin, bitmap, release);
+};
+
+const needed = (twin: Twin, now: number): boolean =>
+  twin.used + TWIN_MS > now &&
+  twin.users.some((user) => user.deref()?.isConnected === true);
+
+const roomForTwin = (now: number): boolean => {
+  if (TWINS.size < MAX_TWINS) {
+    return true;
+  }
+
+  for (const [url, twin] of TWINS) {
+    if (twin.state !== "loading" && !needed(twin, now)) {
+      TWINS.delete(url);
+      twin.bitmap?.close();
+
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const usedBy = (twin: Twin, el: Element, now: number): Twin => {
+  twin.used = now;
+
+  if (!twin.users.some((user) => user.deref() === el)) {
+    twin.users = [
+      ...twin.users.filter((user) => user.deref() !== undefined),
+      new WeakRef(el),
+    ];
+  }
 
   return twin;
 };
 
-const sameImage = (
-  twin: HTMLImageElement,
-  el: HTMLImageElement,
-  style: CSSStyleDeclaration
-): boolean => {
-  const { naturalHeight: tall, naturalWidth: wide } = el;
+const twinOf = (el: HTMLImageElement): Twin | null => {
+  const now = performance.now();
+  const url = el.currentSrc;
+  const known = TWINS.get(url);
 
-  if (twin.naturalWidth === wide && twin.naturalHeight === tall) {
-    return true;
+  if (known !== undefined) {
+    return usedBy(known, el, now);
   }
 
-  const scale = twin.naturalWidth / wide;
+  if (!roomForTwin(now)) {
+    return null;
+  }
 
-  return (
-    SCALED_FITS.has(style.objectFit) &&
-    Math.abs(twin.naturalHeight - tall * scale) <= scale
-  );
+  const twin: Twin = {
+    bitmap: null,
+    state: "loading",
+    used: now,
+    users: [new WeakRef(el)],
+    wakes: new Set(),
+  };
+  const release = holdRechecks();
+
+  TWINS.set(url, twin);
+
+  window.setTimeout(() => {
+    settleTwin(twin, null, release);
+  }, TWIN_MS);
+
+  void loadTwin(twin, url, el.referrerPolicy, release);
+
+  return twin;
 };
 
 const twinIn = (
   el: HTMLImageElement,
+  bitmap: Size,
   place: { box: Box; reach: Box; style: CSSStyleDeclaration },
   wake: (() => void) | undefined
 ): Picture | "sampling" | null => {
@@ -818,9 +963,9 @@ const twinIn = (
     return null;
   }
 
-  const twin = twinOf(el.currentSrc, el.referrerPolicy);
+  const twin = twinOf(el);
 
-  if (twin.state === "loading") {
+  if (twin?.state === "loading") {
     if (wake !== undefined) {
       twin.wakes.add(wake);
     }
@@ -828,15 +973,20 @@ const twinIn = (
     return "sampling";
   }
 
-  const { img } = twin;
+  const copy = twin?.bitmap ?? null;
 
-  if (twin.state === "failed" || !sameImage(img, el, place.style)) {
+  if (copy === null || copy.width !== bitmap[0] || copy.height !== bitmap[1]) {
     return null;
   }
 
   const copied = frameIn(
-    img,
-    { image: img, tall: img.naturalHeight, wide: img.naturalWidth },
+    copy,
+    {
+      image: copy,
+      natural: [el.naturalWidth, el.naturalHeight],
+      tall: bitmap[1],
+      wide: bitmap[0],
+    },
     place,
     `${el.currentSrc}|twin`
   );
@@ -873,27 +1023,35 @@ const pictureIn = (
     return stillLoading(el.currentSrc) ? "loading" : null;
   }
 
+  const bitmap = bitmapOf(el, wake);
+
+  if (bitmap === undefined || bitmap === null) {
+    return bitmap === undefined ? "sampling" : null;
+  }
+
   const place = { box, reach, style };
   const picture = frameIn(
     el,
     {
       image: el,
-      tall: el.naturalHeight,
+      natural: [el.naturalWidth, el.naturalHeight],
+      tall: bitmap[1],
       turned:
         style.transform !== "none" ||
         style.scale !== "none" ||
         style.rotate !== "none",
-      wide: el.naturalWidth,
+      wide: bitmap[0],
     },
     place,
     el.currentSrc
   );
 
-  return picture === "tainted" ? twinIn(el, place, wake) : picture;
+  return picture === "tainted" ? twinIn(el, bitmap, place, wake) : picture;
 };
 
-export type { Bounds, Box, Cut, Drawn, Levels, Picture, Source };
+export type { Bounds, Box, Cut, Drawn, Levels, Picture, Size, Source };
 export {
+  bitmapOf,
   encoded,
   frameIn,
   framed,
@@ -902,6 +1060,8 @@ export {
   objectOf,
   pictureIn,
   pictureMark,
+  picturesBusy,
+  picturesIdle,
   reachOf,
   regionOf,
   sampled,

@@ -50,9 +50,16 @@ import {
   sinksUnder,
   sunkBelow,
 } from "./order";
-import { grown, mixOf, pictureIn, pictureMark } from "./picture";
+import {
+  grown,
+  mixOf,
+  pictureIn,
+  pictureMark,
+  picturesBusy,
+  picturesIdle,
+} from "./picture";
 import type { Box, Drawn, Levels, Picture } from "./picture";
-import { pause, vectorAt } from "./pixels";
+import { pause, soleUrl, vectorAt } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
 import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
@@ -3469,14 +3476,12 @@ const liftable = (node: Node, scene: Scene): boolean =>
   !tilted(node.style) &&
   node.style.display !== "inline";
 
-const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
-
 const lifterOf =
   (node: Node, scene: Scene, facts: Facts) =>
   (layer: Layer): Layer | null => {
     const { el, rect, style } = node;
     const reach = scene.raw ? viewOf() : scene.reach;
-    const url = URL_ONLY.exec(layer.image)?.groups?.url;
+    const url = soleUrl(layer.image);
     const vector =
       url === undefined || layer.attachment !== "scroll" ? null : vectorAt(url);
 
@@ -3484,16 +3489,15 @@ const lifterOf =
       return { ...layer, image: `url("${vector}")` };
     }
 
-    const shown = backdropIn(el, layer, { reach, rect, style });
+    const shown = backdropIn(el, layer, { reach, rect, style }, wakeOf(scene));
 
     if (shown === "absent") {
       return { ...layer, image: "none" };
     }
 
     if (shown === null || typeof shown === "string" || !("token" in shown)) {
-      if (shown !== null) {
-        facts.loading = true;
-      }
+      facts.sampling ||= shown === "sampling";
+      facts.loading ||= shown !== null && shown !== "sampling";
 
       if (shown instanceof HTMLImageElement) {
         scene.loads.push(shown);
@@ -7751,9 +7755,10 @@ const rendering = (): boolean =>
   STATE.running || STATE.timer !== 0 || QUEUE.length > 0;
 
 const replayBusy = (): boolean =>
-  rendering() || framesBusy() || SWEEPING.count > 0;
+  rendering() || framesBusy() || picturesBusy() || SWEEPING.count > 0;
 
 const replayIdle = async (): Promise<void> => {
+  await picturesIdle();
   await framesIdle();
 
   if (SWEEPING.count > 0) {

@@ -1,9 +1,9 @@
 import { DOC } from "./doc";
 import { argsOfList } from "./layers";
 import { leadingNumber } from "./number";
-import { encoded, regionOf, sampled } from "./picture";
+import { bitmapOf, encoded, regionOf, sampled } from "./picture";
 import type { Bounds, Box, Picture, Source } from "./picture";
-import { pageCopy, stillAt, stillLoading } from "./pixels";
+import { pageCopy, soleUrl, stillAt, stillLoading } from "./pixels";
 
 type Layer = {
   image: string;
@@ -20,11 +20,15 @@ type Span = { from: number; to: number };
 
 type Axis = { origin: number; tile: number; repeat: boolean };
 
-type Backdrop = Picture | HTMLImageElement | "absent" | "polling";
+type Backdrop = Picture | HTMLImageElement | "absent" | "polling" | "sampling";
 
 type Made = Picture | "absent" | null;
 
-const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
+type Seen = { bounds: Bounds; box: Box };
+
+type Art = { image: HTMLImageElement; wide: number; tall: number };
+
+const OPAQUE = /^rgb\(\d+, \d+, \d+\)$/u;
 
 const PX = /^(?<value>-?[\d.]+(?:e-?\d+)?)px$/u;
 
@@ -266,12 +270,13 @@ const steady = (
 };
 
 const mosaicOf = (
-  image: HTMLImageElement,
+  art: Art,
   [across, down]: readonly [number, number],
   floor: string | null
 ): Source | null => {
-  const wide = image.naturalWidth * across;
-  const tall = image.naturalHeight * down;
+  const { image } = art;
+  const wide = art.wide * across;
+  const tall = art.tall * down;
 
   if (across === 1 && down === 1 && floor === null) {
     return { image, tall, wide };
@@ -301,16 +306,16 @@ const mosaicOf = (
     for (let row = 0; row < down; row += 1) {
       paint.drawImage(
         image,
-        col * image.naturalWidth,
-        row * image.naturalHeight
+        col * art.wide,
+        row * art.tall,
+        art.wide,
+        art.tall
       );
     }
   }
 
   return { image: canvas, tall, wide };
 };
-
-type Seen = { bounds: Bounds; box: Box };
 
 const periodOf = (span: Span, axis: Axis): Span => {
   const tile = Math.round(axis.tile);
@@ -324,7 +329,7 @@ const periodOf = (span: Span, axis: Axis): Span => {
 };
 
 const seenIn = (
-  image: HTMLImageElement,
+  art: Art,
   spans: readonly [Span, Span],
   [across, down]: readonly [Axis, Axis],
   floor: string | null
@@ -335,7 +340,7 @@ const seenIn = (
   const rows = tilesOver(spanY, down);
   const source =
     steady(cols, across) && steady(rows, down)
-      ? mosaicOf(image, [cols.count, rows.count], floor)
+      ? mosaicOf(art, [cols.count, rows.count], floor)
       : null;
   const box = {
     height: spanY.to - spanY.from,
@@ -397,7 +402,7 @@ const laid = (
 };
 
 const boundsIn = (
-  image: HTMLImageElement,
+  art: Art,
   region: Box,
   axes: readonly [Axis, Axis],
   floor: string | null
@@ -418,7 +423,7 @@ const boundsIn = (
   const seen =
     spanX === null || spanY === null
       ? null
-      : seenIn(image, [spanX, spanY], axes, floor);
+      : seenIn(art, [spanX, spanY], axes, floor);
 
   if (spanX !== null && spanY !== null && seen === null) {
     return null;
@@ -521,12 +526,12 @@ const madeIn = (el: Element, token: string, make: () => Made): Made => {
 };
 
 const pictureOf = (
-  image: HTMLImageElement,
+  art: Art,
   region: Box,
   axes: readonly [Axis, Axis],
   { floor, token }: { floor: string | null; token: string }
 ): Made => {
-  const bounds = boundsIn(image, region, axes, floor);
+  const bounds = boundsIn(art, region, axes, floor);
 
   if (bounds === null || bounds === "absent") {
     return bounds;
@@ -548,8 +553,6 @@ const pictureOf = (
     : { ...region, bounds, box: region, high, low, sheer: false, token };
 };
 
-const OPAQUE = /^rgb\(\d+, \d+, \d+\)$/u;
-
 const floorOf = (style: CSSStyleDeclaration, layer: Layer): string | null => {
   const images = argsOfList(style.backgroundImage).filter(
     (image) => image !== "none"
@@ -566,9 +569,10 @@ const floorOf = (style: CSSStyleDeclaration, layer: Layer): string | null => {
 const backdropIn = (
   el: Element,
   layer: Layer,
-  { rect, reach, style }: { rect: Box; reach: Box; style: CSSStyleDeclaration }
+  { rect, reach, style }: { rect: Box; reach: Box; style: CSSStyleDeclaration },
+  wake?: () => void
 ): Backdrop | null => {
-  const url = URL_ONLY.exec(layer.image)?.groups?.url;
+  const url = soleUrl(layer.image);
 
   if (
     url === undefined ||
@@ -588,6 +592,12 @@ const backdropIn = (
 
   if (image === null || !image.complete) {
     return image;
+  }
+
+  const bitmap = bitmapOf(image, wake);
+
+  if (bitmap === undefined || bitmap === null) {
+    return bitmap === undefined ? "sampling" : null;
   }
 
   const { naturalHeight, naturalWidth } = image;
@@ -641,6 +651,7 @@ const backdropIn = (
     floor,
     naturalWidth,
     naturalHeight,
+    ...bitmap,
     region.left,
     region.top,
     region.width,
@@ -649,7 +660,10 @@ const backdropIn = (
   ].join("|");
 
   return madeIn(el, token, () =>
-    pictureOf(image, region, axes, { floor, token })
+    pictureOf({ image, tall: bitmap[1], wide: bitmap[0] }, region, axes, {
+      floor,
+      token,
+    })
   );
 };
 

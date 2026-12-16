@@ -106,7 +106,7 @@ const untouchedFixtures = (): Plugin => ({
 });
 
 const HELD_IMAGE =
-  /^\/__pomitka\/(?<verb>hold|release|flaky|reset)\/(?<key>[\w-]+)$/u;
+  /^\/__pomitka\/(?<verb>hold|release|flaky|fickle|reset)\/(?<key>[\w-]+)$/u;
 
 const HELD_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16"></svg>';
@@ -124,6 +124,41 @@ const STRIPED_PNG = Buffer.from(
   "base64"
 );
 
+const BLACK_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAADElEQVR4nGNgIB0AAAA0AAF2Xq7DAAAAAElFTkSuQmCC",
+  "base64"
+);
+
+const WHITE_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAD0lEQVR4nGP4jwQYiOMAANuQL9FuRbCyAAAAAElFTkSuQmCC",
+  "base64"
+);
+
+const DATED = "Wed, 01 Jan 2020 00:00:00 GMT";
+
+const serveFickle = (
+  response: ServerResponse,
+  { key, shared, tries }: { key: string; shared: boolean; tries: number }
+): void => {
+  const turning = key.endsWith("-turning");
+  const white = shared && (!turning || tries % 2 === 1);
+
+  response.setHeader("content-type", "image/png");
+  response.setHeader("cache-control", "no-store");
+
+  if (shared) {
+    response.setHeader("access-control-allow-origin", "*");
+  }
+
+  if (turning) {
+    response.setHeader("last-modified", DATED);
+  } else if (key.endsWith("-fresh")) {
+    response.setHeader("last-modified", new Date().toUTCString());
+  }
+
+  response.end(white ? WHITE_PNG : BLACK_PNG);
+};
+
 const serveHeld = (
   response: ServerResponse,
   svg = HELD_SVG,
@@ -135,6 +170,7 @@ const serveHeld = (
   response.setHeader("cache-control", "no-store");
 
   if (png) {
+    response.setHeader("last-modified", DATED);
     response.end(key.endsWith("-striped-png") ? STRIPED_PNG : HELD_PNG);
   } else {
     response.end(svg);
@@ -183,6 +219,16 @@ const heldImages = (): Plugin => {
           } else {
             serveHeld(response, FLAKY_SVG);
           }
+
+          return;
+        }
+
+        if (verb === "fickle") {
+          const shared = request.headers.origin !== undefined;
+          const count = (tries.get(key) ?? 0) + Number(shared);
+
+          tries.set(key, count);
+          serveFickle(response, { key, shared, tries: count });
 
           return;
         }

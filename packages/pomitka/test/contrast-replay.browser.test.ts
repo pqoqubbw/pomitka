@@ -165,6 +165,19 @@ const checker = (dark: number, light: number): string =>
     }
   });
 
+const sliding = (motion: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100" viewBox="0 0 400 100"><rect width="400" height="100" fill="#fff"/><rect width="200" height="100" fill="#000">${motion}</rect></svg>`)}`;
+
+const slidOver = (src: string, id: string, want: string): string =>
+  `<div style="position: relative; width: 400px; height: 100px; margin-bottom: 8px"><img alt="" src="${src}" style="${FILL}"><p id="${id}" data-expect="${want}" data-expect-firefox="contrast:review" data-expect-webkit="contrast:review" style="position: absolute; left: 10px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: rgb(204, 204, 204)">Moving</p></div>`;
+
+const PHOTOS = 17;
+
+const TWIN_WAIT = { interval: 50, timeout: 5000 };
+
+const fickle = (id: string, kind: string): string =>
+  `<div style="position: relative; width: 300px; height: 100px; margin-bottom: 8px"><img alt="" src="${location.protocol}//[::1]:${location.port}/__pomitka/fickle/photo-${crypto.randomUUID()}-${kind}" style="${FILL}; object-fit: fill"><p id="${id}" data-expect="contrast:review" style="position: absolute; left: 160px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: rgb(204, 204, 204)">Domains</p></div>`;
+
 const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}`)
@@ -406,6 +419,24 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("leaves text over an svg picture that moves a shape with animateTransform or animateMotion for review, and reads the same picture held still", async () => {
+    document.body.innerHTML = `<section>
+      ${slidOver(sliding('<animateTransform attributeName="transform" type="translate" values="0 0;200 0;0 0" dur="2s" repeatCount="indefinite"/>'), "turned", "contrast:review")}
+      ${slidOver(sliding('<animateMotion path="M 0 0 H 200 Z" dur="2s" repeatCount="indefinite"/>'), "carried", "contrast:review")}
+      ${slidOver(sliding(""), "still", "")}
+    </section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("judges text over a still photo by the part of the photo that shows under it, reads through a picture with nothing drawn, and leaves a photo it cannot bound for review", async () => {
     const halves = painted((paint) => {
       paint.fillStyle = "rgb(20, 20, 20)";
@@ -521,6 +552,71 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
         return tiers(run);
       })
       .toStrictEqual(["gray:certain"]);
+  });
+
+  it("leaves text for review over a photo from another origin whose copy loaded with CORS may not be the bytes on screen: one with no date, one changed after the page loaded, one that differs between two loads", async () => {
+    document.body.innerHTML = `<section>
+      ${fickle("undated", "plain")}
+      ${fickle("changed", "fresh")}
+      ${fickle("turning", "turning")}
+    </section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return [run.loading(), mismatches(run, "aa")];
+      }, TWIN_WAIT)
+      .toStrictEqual([false, []]);
+  });
+
+  it("settles over more photos from another origin than it keeps copies of, and leaves the ones it has no room for to review", async () => {
+    const keys = Array.from(
+      { length: PHOTOS },
+      () => `photo-many-${crypto.randomUUID()}-png`
+    );
+
+    await Promise.all(
+      keys.map(async (key) => {
+        await fetch(`/__pomitka/release/${key}`);
+      })
+    );
+
+    document.body.innerHTML = `<section>${keys.map((key, at) => `<div style="position: relative; width: 300px; height: 40px"><img alt="" src="${location.protocol}//[::1]:${location.port}/__pomitka/hold/${key}" style="${FILL}"><p id="many-${at}" style="position: absolute; left: 160px; top: 8px; margin: 0; font: 16px/24px sans-serif; color: rgb(90, 90, 90)">Product</p></div>`).join("")}</section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        const found = [...run.issues.values()].map((issue) => issue.tier);
+
+        return [
+          run.loading(),
+          found.filter((tier) => tier === "certain").length,
+          found.filter((tier) => tier === "review").length,
+        ];
+      }, TWIN_WAIT)
+      .toStrictEqual(REPLAYS ? [false, PHOTOS - 1, 1] : [false, 0, PHOTOS]);
   });
 
   it("reports the colors the browser painted, not the widened bounds it decides on", async () => {
