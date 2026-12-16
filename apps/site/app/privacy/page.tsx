@@ -8,7 +8,7 @@ const metadata: Metadata = {
 const PrivacyPage = () => (
   <main>
     <h1>Privacy policy</h1>
-    <p className="updated">Last updated November 24, 2026</p>
+    <p className="updated">Last updated December 17, 2026</p>
 
     <p>
       This policy covers the pomitka Chrome extension. It collects no user data.
@@ -23,11 +23,20 @@ const PrivacyPage = () => (
     </p>
 
     <h2>What it stores</h2>
-    <p>Two things, kept locally in Chrome:</p>
+    <p>In the extension&apos;s own storage in Chrome:</p>
     <ul>
       <li>the level you picked, AA or AAA;</li>
       <li>which tabs are being checked, cleared when the browser closes.</li>
     </ul>
+    <p>
+      In the local storage of each site you check, under keys that start with{" "}
+      <code>pomitka:</code>, four display settings, so the overlay looks the
+      same next time: the light or dark theme, whether rings are shown, which
+      check groups are hidden, and the corner the badge sits in. Scripts on that
+      site can read these keys. Clearing the site&apos;s data in Chrome removes
+      them.
+    </p>
+    <p>None of this leaves your device.</p>
 
     <h2>What it sends</h2>
     <p>

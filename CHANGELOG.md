@@ -1,9 +1,11 @@
 # Changelog
 
-Every release of pomitka, newest first. The npm package and the Chrome extension share one version. The `/release` skill adds each entry, and the GitHub release copies it. The extension zip of each version is under GitHub releases as `extension-v*`. The site shows the same list at https://pomitka.com/changelog.
+Every release of pomitka, newest first. The npm package and the Chrome extension share one version. The `/release` skill adds each entry, and the GitHub release copies it. The extension zip of each version is under GitHub releases as `extension-v*`. The site shows the same list at https://pomitka.com/docs/changelog.
 
 ## Unreleased
 
+- The docs live at https://pomitka.com/docs, with a Markdown version of every page, `llms.txt` and the agent skill for coding agents. The README is now a short overview that links to them.
+- `pomitka --help` shows the real defaults of `verify` (the last check's level, WCAG version and scheme) and of `--format` (`github` in GitHub Actions), names every reason behind exit codes 1 and 2, and says that `now --timeout` stops at 120 seconds.
 - Rule texts, cards, CLI output and docs use American spelling: color, center, behavior, neighbor, labeled, canceled. `error-identification` now reports `kind: "color"` in finding `data` instead of `"colour"`.
 
 ## 0.0.3 (2026-12-15)

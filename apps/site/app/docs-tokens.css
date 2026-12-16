@@ -1,0 +1,16 @@
+:root {
+  --color-code-keyword: var(--color-violet-800);
+  --color-code-string: var(--color-emerald-800);
+  --color-code-tag: var(--color-blue-800);
+  --color-code-component: var(--color-fuchsia-800);
+  --color-code-attr: var(--color-amber-800);
+  --color-code-punct: var(--color-fg-subtle);
+  --color-dark-code-keyword: var(--color-violet-300);
+  --color-dark-code-string: var(--color-emerald-300);
+  --color-dark-code-tag: var(--color-blue-300);
+  --color-dark-code-component: var(--color-fuchsia-300);
+  --color-dark-code-attr: var(--color-amber-300);
+  --color-dark-code-punct: var(--color-dark-fg-subtle);
+  --text-code: 12.5px;
+  --leading-code: 18px;
+}

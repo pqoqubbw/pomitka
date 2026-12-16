@@ -1,11 +1,3 @@
-type Flag = {
-  name: string;
-  short?: string;
-  value?: string;
-  choices?: readonly string[];
-  help: string;
-};
-
 type CommandName =
   | "check"
   | "verify"
@@ -16,6 +8,16 @@ type CommandName =
   | "logout"
   | "hook";
 
+type Flag = {
+  name: string;
+  short?: string;
+  value?: string;
+  choices?: readonly string[];
+  help: string;
+  default?: string;
+  defaults?: Partial<Record<CommandName, string>>;
+};
+
 type Command = {
   name: CommandName;
   args: string;
@@ -23,6 +25,11 @@ type Command = {
   about: readonly string[];
   flags: readonly string[];
   examples: readonly string[];
+};
+
+type ExitCode = {
+  code: number;
+  help: string;
 };
 
 const LEVELS = ["aa", "aaa"] as const;
@@ -36,32 +43,40 @@ const FORMATS = ["text", "json", "github"] as const;
 const FLAGS: readonly Flag[] = [
   {
     choices: LEVELS,
-    help: "wcag level (default aa)",
+    default: "config, else aa",
+    defaults: { init: "aa", verify: "last check's" },
+    help: "wcag level",
     name: "--level",
     value: "aa|aaa",
   },
   {
     choices: WCAG_VERSIONS,
-    help: "wcag version (default 2.2)",
+    default: "2.2",
+    defaults: { verify: "last check's, else 2.2" },
+    help: "wcag version",
     name: "--wcag",
     value: "2.2|2.1",
   },
   { help: "print one json document", name: "--json" },
   {
     choices: FORMATS,
-    help: "text, json or github (default text)",
+    default: "text, github in actions",
+    help: "text, json or github",
     name: "--format",
     value: "name",
   },
   { help: "also list the issues to review and to improve", name: "--all" },
   {
-    help: "findings per url, 0 for all (default 0)",
+    default: "0",
+    help: "findings per url, 0 for all",
     name: "--limit",
     value: "n",
   },
   {
     choices: SCHEMES,
-    help: "color scheme to check (default: config, else light)",
+    default: "config, else light",
+    defaults: { verify: "config + last check's" },
+    help: "color scheme to check",
     name: "--scheme",
     value: "light|dark|both",
   },
@@ -86,12 +101,13 @@ const FLAGS: readonly Flag[] = [
     value: "rev",
   },
   {
-    help: "seconds to wait (default 15, 20 with --after)",
+    default: "15, 20 with --after",
+    help: "seconds to wait, up to 120",
     name: "--timeout",
     value: "s",
   },
   {
-    help: "read this tab instead of the focused one",
+    help: "read this tab instead of picking one",
     name: "--tab",
     value: "id",
   },
@@ -200,9 +216,10 @@ const COMMANDS: readonly Command[] = [
     about: [
       "reads the findings from the browser tab you have open, where <Pomitka />",
       "or start() runs, through a local service it starts when needed. a",
-      "connected tab wins, then the focused one, then the one you used last;",
-      "with --after, the tab that made that rev. a closed tab is never read:",
-      "it exits 2 with tab_gone. after a fix, run the next: line, now --tab",
+      "connected tab wins, then the focused one, a visible one, and the one",
+      "you focused last; with --after, the tab that made that rev, and with",
+      "--tab, that tab only. a closed tab is never read: it exits 2 with",
+      "tab_gone. after a fix, run the next: line, now --tab",
       "<id> --after <rev>, to wait for that tab to check again and see what",
       "was fixed, removed, new and still there. it exits 5 when findings went",
       "away with their element or the tab moved to another page, so nothing",
@@ -301,15 +318,24 @@ const COMMANDS: readonly Command[] = [
   },
 ];
 
-const EXIT_CODES: readonly (readonly [number, string])[] = [
-  [0, "no certain issues"],
-  [1, "certain issues, or findings hidden instead of fixed"],
-  [2, "usage, config, input needed, sign-in, redirect or wrong server"],
-  [3, "page, build or install error"],
-  [4, "no browser (run the next: command, or set CHROME_PATH)"],
-  [5, "incomplete run, a page did not settle or pomitka failed on it"],
-  [130, "interrupted"],
-  [143, "terminated"],
+const EXIT_CODES: readonly ExitCode[] = [
+  { code: 0, help: "no certain issues" },
+  {
+    code: 1,
+    help: "certain issues, hidden ones, or review ones the user confirmed",
+  },
+  {
+    code: 2,
+    help: "usage, config, input, sign-in, redirect, server, cert or closed tab",
+  },
+  { code: 3, help: "page, build or install error" },
+  { code: 4, help: "no browser (run the next: command, or set CHROME_PATH)" },
+  {
+    code: 5,
+    help: "incomplete run, a page did not settle or pomitka failed on it",
+  },
+  { code: 130, help: "interrupted" },
+  { code: 143, help: "terminated" },
 ];
 
 const CONFIG_TEXT: readonly string[] = [
@@ -325,7 +351,14 @@ const flagOf = (name: string): Flag | undefined =>
 const commandOf = (name: string | undefined): Command | undefined =>
   COMMANDS.find((command) => command.name === name);
 
-const flagLine = (flag: Flag): string => {
+const defaultOf = (flag: Flag, command?: CommandName): string | undefined =>
+  (command === undefined ? undefined : flag.defaults?.[command]) ??
+  flag.default;
+
+const flagLine = (flag: Flag, command?: CommandName): string => {
+  const fallback = defaultOf(flag, command);
+  const help =
+    fallback === undefined ? flag.help : `${flag.help} (default ${fallback})`;
   const head = [
     flag.short === undefined ? flag.name : `${flag.name}, ${flag.short}`,
     flag.value ?? "",
@@ -333,11 +366,11 @@ const flagLine = (flag: Flag): string => {
     .filter((part) => part !== "")
     .join(" ");
 
-  return `  ${head.padEnd(FLAG_WIDTH)}${head.length >= FLAG_WIDTH ? " " : ""}${flag.help}`;
+  return `  ${head.padEnd(FLAG_WIDTH)}${head.length >= FLAG_WIDTH ? " " : ""}${help}`;
 };
 
 const exitLines = (): string[] =>
-  EXIT_CODES.map(([code, text]) => `  ${String(code).padEnd(5)}${text}`);
+  EXIT_CODES.map(({ code, help }) => `  ${String(code).padEnd(5)}${help}`);
 
 const withRunner = (example: string, runner: string): string =>
   `    ${runner} ${example}`;
@@ -391,7 +424,9 @@ const renderHelp = (name: string | undefined, runner: string): string => {
     command.about.join("\n"),
     section(
       "flags",
-      flagsOf([...command.flags, ...GLOBAL_FLAGS]).map((flag) => flagLine(flag))
+      flagsOf([...command.flags, ...GLOBAL_FLAGS]).map((flag) =>
+        flagLine(flag, command.name)
+      )
     ),
     section(
       "examples",
@@ -401,5 +436,16 @@ const renderHelp = (name: string | undefined, runner: string): string => {
   ].join("\n\n")}\n`;
 };
 
-export type { CommandName };
-export { COMMANDS, FORMATS, GLOBAL_FLAGS, commandOf, flagOf, renderHelp };
+export type { Command, CommandName, ExitCode, Flag };
+export {
+  COMMANDS,
+  CONFIG_TEXT,
+  EXIT_CODES,
+  FLAGS,
+  FORMATS,
+  GLOBAL_FLAGS,
+  commandOf,
+  defaultOf,
+  flagOf,
+  renderHelp,
+};
