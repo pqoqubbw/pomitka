@@ -705,12 +705,76 @@ const placedShift = (style: CSSStyleDeclaration): Shift | null => {
   return px(z) === 0 && moves.every(Number.isFinite) ? moves : null;
 };
 
+const ANGLE = /^(?<amount>-?[\d.]+(?:e-?\d+)?)deg$/u;
+
+const times = (outer: Shift, inner: Shift): Shift => {
+  const [a, b, c, d, e, f] = outer;
+  const [p, q, r, s, t, u] = inner;
+
+  return [
+    a * p + c * q,
+    b * p + d * q,
+    a * r + c * s,
+    b * r + d * s,
+    a * t + c * u + e,
+    b * t + d * u + f,
+  ];
+};
+
+const turnOf = (rotate: string): Shift | null => {
+  if (rotate === "none") {
+    return IDENTITY;
+  }
+
+  const amount = ANGLE.exec(rotate.trim())?.groups?.amount;
+
+  if (amount === undefined) {
+    return null;
+  }
+
+  const angle = (Number(amount) * Math.PI) / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+
+  return [cos, sin, -sin, cos, 0, 0];
+};
+
+const stretchOf = (scale: string): Shift | null => {
+  if (scale === "none") {
+    return IDENTITY;
+  }
+
+  const [x = Number.NaN, y = x, z = 1, ...rest] = scale
+    .trim()
+    .split(/\s+/u)
+    .map(Number);
+
+  return rest.length === 0 && z === 1 && Number.isFinite(x + y)
+    ? [x, 0, 0, y, 0, 0]
+    : null;
+};
+
+const ownShift = (style: CSSStyleDeclaration): Shift | null => {
+  const shift = shiftOf(style.transform);
+
+  if (style.rotate === "none" && style.scale === "none") {
+    return shift;
+  }
+
+  const turn = turnOf(style.rotate);
+  const stretch = stretchOf(style.scale);
+
+  return shift === null || turn === null || stretch === null
+    ? null
+    : times(turn, times(stretch, shift));
+};
+
 const staysInBox = (
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
   row: boolean
 ): boolean => {
-  const shift = shiftOf(style.transform);
+  const shift = ownShift(style);
 
   if (shift === IDENTITY) {
     return true;
@@ -972,7 +1036,7 @@ const translateStays = (
   const parts = style.translate.trim().split(/\s+/u);
 
   if (
-    shiftOf(style.transform) !== IDENTITY ||
+    ownShift(style) !== IDENTITY ||
     parts.length > 3 ||
     !parts.every((part) => PX_ONLY.test(part))
   ) {
@@ -1031,16 +1095,15 @@ const inFlow = (
   IN_FLOW.has(style.position) &&
   style.float === "none" &&
   staysInBox(style, pseudo, row) &&
-  style.rotate === "none" &&
-  style.scale === "none" &&
   translateStays(style, pseudo, row) &&
   (row ? rowSides(host, style, pseudo) : TOWARD_TEXT[pseudo]).every(
     (margin) => leadingNumber(style[margin]) >= 0
   ) &&
   (style.position !== "relative" ||
-    [style.top, style.right, style.bottom, style.left].every(
-      (offset) => offset === "auto" || leadingNumber(offset) === 0
-    ));
+    (row
+      ? [style.right, style.left]
+      : [style.top, style.right, style.bottom, style.left]
+    ).every((offset) => offset === "auto" || leadingNumber(offset) === 0));
 
 const GRID = /^(?:inline-)?grid$/u;
 

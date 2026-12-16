@@ -1454,6 +1454,24 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="lf-box tiled"><table><tr><td data-expect="contrast:review">OpenAI Responses</td></tr></table></div>`,
     name: "langfuse.com corner box: a pseudo-element masked down to corner tiles paints nothing over the table text away from the corners",
   },
+  {
+    html: `
+      <style>
+        .kth-item { display: flex; align-items: center; gap: 4px; padding: 8px; border: 0; background: rgb(255, 255, 255); font: 16px/24px sans-serif; color: rgb(0, 0, 97); }
+        .kth-item::after { content: ""; width: 20px; height: 20px; background: rgb(0, 0, 97); mask-image: ${CORNER_MASK}; mask-size: cover; rotate: 90deg; }
+        .kth-item.faint { color: rgb(160, 160, 180); }
+        .kth-item.wide::after { width: 8px; height: 60px; mask-image: none; }
+        .ax-label { display: flex; gap: 8px; padding: 8px; background: rgb(255, 255, 255); font: 14px/24px sans-serif; color: rgb(26, 26, 26); }
+        .ax-label::before { content: ""; position: relative; top: 2px; bottom: -2px; width: 16px; height: 16px; border-radius: 50%; background: rgb(178, 178, 178); }
+        .ax-label.shifted::before { top: 0; bottom: 0; left: 30px; background: rgb(26, 26, 26); }
+      </style>
+      <button class="kth-item"><span>Utbildning</span></button>
+      <button class="kth-item faint"><span data-expect="contrast:certain">Forskning</span></button>
+      <button class="kth-item wide"><span data-expect="contrast:review">Samverkan</span></button>
+      <label class="ax-label"><span>Compare</span></label>
+      <label class="ax-label shifted"><span data-expect="contrast:review">Compare</span></label>`,
+    name: "kth.se menu chevron turned in its own square and arcteryx.com radio dot nudged down stay beside the label in their row",
+  },
 ];
 
 const DOCTOR_FILL =
