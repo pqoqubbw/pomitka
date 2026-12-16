@@ -1505,6 +1505,19 @@ const CASES: readonly { name: string; html: string }[] = [
       <label class="ax-label shifted"><span data-expect="contrast:review">Compare</span></label>`,
     name: "kth.se menu chevron turned in its own square and arcteryx.com radio dot nudged down stay beside the label in their row",
   },
+  {
+    html: `
+      <style>
+        .dz-window { padding: 16px; background: rgb(250, 250, 250); font: 16px/24px sans-serif; color: rgb(24, 24, 27); }
+        .dz-window::before { content: ""; display: block; width: 12px; height: 12px; margin-bottom: 16px; border-radius: 50%; opacity: 0.3; box-shadow: rgb(24, 24, 27) 22px 0 0; }
+        .dz-card { position: relative; padding: 16px; background: rgb(255, 255, 255); transform: translateX(0); }
+        .dz-card.lifted { transform: translateY(-36px); }
+        .dz-card .faint { color: rgb(170, 170, 175); }
+      </style>
+      <div class="dz-window"><div class="dz-card"><h2>Design system</h2><p class="faint" data-expect="contrast:certain">Semantic colors</p></div></div>
+      <div class="dz-window"><div class="dz-card lifted"><h2>Design system</h2><p class="faint" data-expect="contrast:review">Semantic colors</p></div></div>`,
+    name: "daisyui.com mockup window: an identity transform on the card keeps its text in the flow beside the window dots",
+  },
 ];
 
 const DOCTOR_FILL =
