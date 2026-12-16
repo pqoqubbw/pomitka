@@ -1968,6 +1968,24 @@ const CASES: readonly { name: string; html: string }[] = [
       </div></article>`,
     name: "readymag.com footer: a widget layer zoomed as a whole holds text whose own zoom and scale cancel out, so the links are replayed in the layer's coordinates, and a widget scaled a second time keeps its text for review",
   },
+  {
+    html: `
+      <style>
+        .bn-hero { position: relative; width: 480px; height: 120px; margin-bottom: 8px; overflow: hidden; }
+        .bn-art { position: absolute; inset: 0; background: linear-gradient(rgb(60, 20, 90), rgb(20, 30, 80)); }
+        .bn-art.pale { background: rgb(240, 240, 240); }
+        .bn-fog { position: absolute; inset: 0; background: rgb(17, 17, 20); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='5' fill='black'/%3E%3C/svg%3E"); mask-size: 100% 100%; }
+        .bn-fog.blended { mix-blend-mode: multiply; }
+        .bn-line { position: relative; z-index: 10; margin: 0; padding: 40px 16px; font: 600 20px/28px sans-serif; color: rgb(255, 255, 255); }
+      </style>
+      <div class="bn-hero"><div class="bn-art"><div class="bn-fog"></div></div><p ${UNPLAYED} class="bn-line">What will you build today?</p></div>
+      <div class="bn-hero"><div class="bn-art pale"><div class="bn-fog"></div></div><p data-expect="contrast:review" class="bn-line">Over a pale art</p></div>
+      <div class="bn-hero"><div class="bn-art"><div class="bn-fog" style="background: rgb(240, 240, 240)"></div><div class="bn-fog"></div></div><p data-expect="contrast:review" class="bn-line">Under two masked fogs</p></div>
+      <div class="bn-hero"><div class="bn-art"><div class="bn-fog"></div><div style="position: absolute; inset: 0; background: rgb(200, 200, 200); mix-blend-mode: multiply"></div></div><p data-expect="contrast:review" class="bn-line">Under a blended layer</p></div>
+      <div class="bn-hero"><div class="bn-art"><div class="bn-fog blended"></div></div><p data-expect="contrast:review" class="bn-line">Under a blended fog</p></div>
+      <div class="bn-hero"><div class="bn-art pale"><div class="bn-fog" style="background: rgb(17, 17, 20)"><p data-expect="contrast:review" class="bn-line">Inside the fog</p></div></div></div>`,
+    name: "bolt.new hero: a fog under an image mask is bounded by the scene without it and with it whole, and two masked layers, a blend mode or text inside the fog keep the text for review",
+  },
 ];
 
 const DOCTOR_FILL =
