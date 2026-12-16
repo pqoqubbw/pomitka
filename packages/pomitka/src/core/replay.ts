@@ -4614,6 +4614,11 @@ const layOn = (dig: Dig, scene: Scene, el: Element, frost: number): boolean => {
   return true;
 };
 
+const rimmedOnly = (style: CSSStyleDeclaration): boolean =>
+  alphaOf(style.backgroundColor) === 0 &&
+  style.backgroundImage === "none" &&
+  !style.boxShadow.includes("inset");
+
 const groundOf = (scene: Scene): Ground | null => {
   const { ctx, scope } = scene;
   const dig: Dig = {
@@ -4653,7 +4658,11 @@ const groundOf = (scene: Scene): Ground | null => {
       return settleOn(dig, scene, el, floor);
     }
 
-    if ((paintsBox(style) || glassy) && !layOn(dig, scene, el, frost)) {
+    if (
+      (paintsBox(style) || glassy) &&
+      !(el === scope && rimmedOnly(style)) &&
+      !layOn(dig, scene, el, frost)
+    ) {
       return null;
     }
 
