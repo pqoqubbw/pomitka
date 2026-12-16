@@ -3872,6 +3872,71 @@ const floorOf = (scope: Element): string | null => {
     : null;
 };
 
+const paddingOf = (el: Element, style: CSSStyleDeclaration): Box => {
+  const box = el.getBoundingClientRect();
+  const left = widthOf(style, "left");
+  const top = widthOf(style, "top");
+
+  return {
+    height: box.height - top - widthOf(style, "bottom"),
+    left: box.left + left,
+    top: box.top + top,
+    width: box.width - left - widthOf(style, "right"),
+  };
+};
+
+const rounded = (style: CSSStyleDeclaration, free: boolean): boolean =>
+  radiiOf(style).length > 0 &&
+  (free || style.overflowX === "visible" || style.overflowY === "visible");
+
+const groundOf = (scene: Scene): string | null => {
+  const { ctx, scope } = scene;
+  const box = scope.getBoundingClientRect();
+  let free = freeOf(getComputedStyle(scope)) !== "";
+
+  for (let at = scene.chain.indexOf(scope) - 1; at >= 0; at -= 1) {
+    const el = scene.chain[at];
+
+    if (el === undefined || portal(el)) {
+      return null;
+    }
+
+    const style = getComputedStyle(el);
+
+    if (grouped(style) || boxedPseudo(el, ctx, true)) {
+      return null;
+    }
+
+    const floor = floorOf(el);
+
+    if (floor !== null) {
+      return within(box, paddingOf(el, style)) &&
+        !rounded(style, free) &&
+        !underOthers(
+          scope,
+          box,
+          ctx,
+          (node) =>
+            scope.contains(node) ||
+            paintsAbove(node, scope) ||
+            (!el.contains(node) && paintsBefore(node, el)),
+          true,
+          true
+        )
+        ? floor
+        : null;
+    }
+
+    if (paintsBox(style)) {
+      return null;
+    }
+
+    free ||= freeOf(style) !== "";
+  }
+
+  return null;
+};
+
 const SCROLLABLE: ReadonlySet<string> = new Set(["auto", "scroll", "hidden"]);
 
 const cut = (
@@ -4071,7 +4136,7 @@ const stageOf = (
 
     body += canvas;
   } else {
-    const floor = scene.open ? floorOf(scene.scope) : null;
+    const floor = scene.open ? (floorOf(scene.scope) ?? groundOf(scene)) : null;
 
     facts.unknown += floor === null ? 1 : 0;
     body += floor ?? UNKNOWN;

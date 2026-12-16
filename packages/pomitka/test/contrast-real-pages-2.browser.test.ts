@@ -215,6 +215,38 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .ph-desk { position: relative; height: 400px; font: 15px/20px sans-serif; }
+        .ph-paper { position: absolute; inset: 0; background: linear-gradient(rgb(253, 238, 205), rgb(255, 254, 244)); }
+        .ph-window { position: relative; height: 380px; overflow: hidden; border-radius: 8px; background: rgb(211, 218, 198); }
+        .ph-view { height: 100%; overflow: scroll; }
+      </style>
+      <div class="ph-desk">
+        <div class="ph-paper"></div>
+        <div class="ph-window">
+          <div class="ph-view">
+            <div style="height: 900px; padding-top: 30px">
+              <p ${FAILS} style="color: rgb(101, 103, 94)">Pineapple</p>
+              <p style="color: rgb(64, 66, 58)">No pineapple</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="ph-desk">
+        <div class="ph-paper"></div>
+        <div class="ph-window">
+          <div style="position: absolute; left: 0; top: 40px; width: 200px; height: 80px; background: rgb(20, 20, 20)"></div>
+          <div class="ph-view" style="position: relative">
+            <div style="height: 900px; padding-top: 30px">
+              <p data-expect="contrast:review" style="color: rgb(48, 50, 44)">Over a dark blob</p>
+            </div>
+          </div>
+        </div>
+      </div>`,
+    name: "posthog.com/careers text in a scroller of a window over a desktop wallpaper is judged on the window",
+  },
+  {
+    html: `
+      <style>
         .rd-row { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; background: rgb(255, 255, 255); }
         .rd-cta { display: flex; align-items: center; justify-content: center; width: 156px; height: 49px; border-radius: 7px; background-color: rgb(252, 252, 252); box-shadow: rgba(255, 255, 255, 0.06) 0 0 1px 1px inset, rgba(0, 0, 0, 0.1) 0 1.5px 2px, oklch(61% 0.175 237.3) 0 0 0 1px; text-decoration: none; }
         .rd-cta > div { font: 500 17px/145% sans-serif; }
