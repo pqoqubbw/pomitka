@@ -432,14 +432,6 @@ const CORNERS = [
   "bottom-left",
 ] as const;
 
-const MASK_LISTS = [
-  "mask-image",
-  "mask-size",
-  "mask-position",
-  "mask-repeat",
-  "mask-origin",
-] as const;
-
 const NO_REPEAT = /^no-repeat(?: no-repeat)?$/u;
 
 const UNTURNED = ["transform", "rotate", "scale", "translate"] as const;
@@ -453,6 +445,8 @@ const MASKS = [
   "mask-clip",
   "mask-composite",
 ] as const;
+
+const MASK_LISTS = MASKS.slice(0, 5);
 
 const COMPOSITES =
   /^(?:add|subtract|intersect|exclude)(?:, (?:add|subtract|intersect|exclude))*$/u;
@@ -3515,7 +3509,6 @@ const lifterOf =
 
     return {
       ...layer,
-      clip: layer.clip,
       image: `var(--p${facts.pictures.length - 1})`,
       origin: "border-box",
       repeat: "no-repeat",
@@ -3609,19 +3602,22 @@ const tiltIn = ({ fore, rect, style }: Node, scene: Scene): Tilt | null => {
   return fore === null ? tiltOf(style, rect) : foreTilt(style, rect);
 };
 
-const RADIUS = /^(?<size>[\d.]+)px(?: (?<other>[\d.]+)px)?$/u;
+const RADII = /^(?<x>[\d.]+)(?<xu>px|%)(?: (?<y>[\d.]+)(?<yu>px|%))?$/u;
 
-const cornerOf = (
-  style: CSSStyleDeclaration,
-  corner: string
-): { x: number; y: number } | null => {
-  const found = RADIUS.exec(
-    style.getPropertyValue(`border-${corner}-radius`)
-  )?.groups;
+const radiusOf = (value: string, box: Box): Point | null => {
+  const found = RADII.exec(value)?.groups;
 
-  return found === undefined
-    ? null
-    : { x: Number(found.size), y: Number(found.other ?? found.size) };
+  if (found === undefined) {
+    return null;
+  }
+
+  const x = Number(found.x);
+  const y = Number(found.y ?? found.x);
+
+  return {
+    x: found.xu === "%" ? (x * box.width) / 100 : x,
+    y: (found.yu ?? found.xu) === "%" ? (y * box.height) / 100 : y,
+  };
 };
 
 const roundHolds = (
@@ -3630,7 +3626,10 @@ const roundHolds = (
   inner: Box
 ): boolean =>
   CORNERS.every((corner) => {
-    const radius = cornerOf(style, corner);
+    const radius = radiusOf(
+      style.getPropertyValue(`border-${corner}-radius`),
+      rect
+    );
 
     if (radius === null) {
       return false;
@@ -4760,27 +4759,9 @@ const holdsAll = (style: CSSStyleDeclaration, free: boolean): boolean =>
 
 type Round = { box: Box; radii: readonly Point[] };
 
-const RADII = /^(?<x>[\d.]+)(?<xu>px|%)(?: (?<y>[\d.]+)(?<yu>px|%))?$/u;
-
 const EDGE = 1 / 64;
 
 const ORIGIN: Point = { x: 0, y: 0 };
-
-const radiusOf = (value: string, box: Box): Point | null => {
-  const found = RADII.exec(value)?.groups;
-
-  if (found === undefined) {
-    return null;
-  }
-
-  const x = Number(found.x);
-  const y = Number(found.y ?? found.x);
-
-  return {
-    x: found.xu === "%" ? (x * box.width) / 100 : x,
-    y: (found.yu ?? found.xu) === "%" ? (y * box.height) / 100 : y,
-  };
-};
 
 const fitOf = (size: number, sum: number): number => (sum > 0 ? size / sum : 1);
 
