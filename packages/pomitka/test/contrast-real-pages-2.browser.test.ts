@@ -120,6 +120,26 @@ const portrait = (top: string, bottom: string): string => {
   return canvas.toDataURL("image/png");
 };
 
+const haze = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 200;
+  canvas.height = 200;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    const glow = paint.createRadialGradient(100, 100, 0, 100, 100, 100);
+
+    glow.addColorStop(0, "rgba(108, 71, 255, 0.6)");
+    glow.addColorStop(1, "rgba(108, 71, 255, 0)");
+    paint.fillStyle = glow;
+    paint.fillRect(0, 0, 200, 200);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
 const teamCard = (picture: string, lines: string): string =>
   `<a class="vc-card" href="#"><img class="vc-avatar" alt="" src="${picture}"><img class="vc-blur" alt="" src="${picture}"><div class="vc-meta">${lines}</div></a>`;
 
@@ -270,6 +290,27 @@ const CORNER_MASK =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M8 0V1H3C1.9 1 1 1.9 1 3V8H0V0H8Z'/%3E%3C/svg%3E\")";
 
 const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      <style>
+        .ck-band { position: relative; overflow: hidden; height: 160px; background: rgb(19, 19, 22); font: 15px/22px sans-serif; }
+        .ck-glow { position: absolute; left: 0; top: -100px; width: 400px; height: 400px; }
+        .ck-copy { position: relative; margin: 0; padding: 50px 24px 0; }
+      </style>
+      <div class="ck-band">
+        <img class="ck-glow" alt="" src="${haze()}">
+        <p class="ck-copy" ${UNPLAYED} style="color: rgb(230, 230, 240)">Plans for every stage</p>
+      </div>
+      <div class="ck-band">
+        <img class="ck-glow" alt="" src="${haze()}">
+        <p class="ck-copy" ${FAILS} style="color: rgb(90, 80, 140)">Plans for every stage</p>
+      </div>
+      <div class="ck-band" style="background: rgb(90, 90, 90)">
+        <img class="ck-glow" alt="" src="${haze()}" style="mix-blend-mode: overlay">
+        <p class="ck-copy" data-expect="contrast:review" style="color: rgb(255, 255, 255)">Plans for every stage</p>
+      </div>`,
+    name: "clerk.com text over a see-through glow image is replayed with the image's own alpha, and a glow that blends with overlay stays for review",
+  },
   {
     html: `
       <style>

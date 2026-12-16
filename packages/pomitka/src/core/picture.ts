@@ -21,6 +21,7 @@ type Picture = Box & {
   token: string;
   sheer: boolean;
   bounds: Bounds | null;
+  open?: boolean;
 };
 
 type Drawn = {
@@ -272,13 +273,14 @@ const rowsIn = (
 const across = (
   source: Source,
   xs: { low: Int32Array; high: Int32Array },
-  rows: { from: number; count: number }
+  rows: { from: number; count: number },
+  sheer: boolean
 ): Bounds | "tainted" | null => {
   const width = xs.low.length;
   const first = xs.low[0] ?? 0;
   const cols = { count: (xs.high[width - 1] ?? 0) - first + 1, from: first };
-  const low = new Uint8ClampedArray(rows.count * width * 3).fill(BYTE);
-  const high = new Uint8ClampedArray(rows.count * width * 3);
+  const low = new Uint8ClampedArray(rows.count * width * 4).fill(BYTE);
+  const high = new Uint8ClampedArray(rows.count * width * 4);
 
   if (cols.count > MAX_SCRATCH) {
     return null;
@@ -296,17 +298,18 @@ const across = (
 
     for (let row = 0; row < count; row += 1) {
       for (let x = 0; x < width; x += 1) {
-        const to = ((start + row) * width + x) * 3;
+        const to = ((start + row) * width + x) * 4;
         const last = (xs.high[x] ?? 0) - first;
 
         for (let col = (xs.low[x] ?? 0) - first; col <= last; col += 1) {
           const from = (row * cols.count + col) * 4;
+          const alpha = data[from + 3] ?? 0;
 
-          if (data[from + 3] !== BYTE) {
+          if (alpha !== BYTE && !sheer) {
             return null;
           }
 
-          for (let channel = 0; channel < 3; channel += 1) {
+          for (let channel = alpha === 0 ? 3 : 0; channel < 4; channel += 1) {
             const value = data[from + channel] ?? 0;
 
             low[to + channel] = Math.min(low[to + channel] ?? 0, value);
@@ -329,6 +332,40 @@ const widened = (low: number, high: number): [number, number] => {
   ];
 };
 
+const unmixed = (
+  low: Uint8ClampedArray,
+  high: Uint8ClampedArray,
+  to: number
+): void => {
+  const least = low[to + 3] ?? 0;
+  const most = high[to + 3] ?? 0;
+
+  if (least === BYTE) {
+    return;
+  }
+
+  const darks = [0, 1, 2].map((channel) => low[to + channel] ?? 0);
+  const lights = [0, 1, 2].map((channel) => high[to + channel] ?? 0);
+  const under = Math.ceil(
+    Math.max(...darks.map((dark) => most * (BYTE - dark) + least * dark)) / BYTE
+  );
+  const over = Math.floor(
+    least + ((most - least) * Math.max(...lights)) / BYTE
+  );
+
+  for (let channel = 0; channel < 3; channel += 1) {
+    const dark = darks[channel] ?? 0;
+    const light = lights[channel] ?? 0;
+    const top = Math.max(most * light, over * BYTE - least * (BYTE - light));
+
+    low[to + channel] = under === 0 ? 0 : Math.floor((least * dark) / under);
+    high[to + channel] = over === 0 ? 0 : Math.ceil(top / over);
+  }
+
+  low[to + 3] = under;
+  high[to + 3] = over;
+};
+
 const downward = (
   lines: Bounds,
   ys: { low: Int32Array; high: Int32Array },
@@ -345,9 +382,9 @@ const downward = (
       const to = (y * width + x) * 4;
 
       for (let row = (ys.low[y] ?? 0) - top; row <= last; row += 1) {
-        const from = (row * width + x) * 3;
+        const from = (row * width + x) * 4;
 
-        for (let channel = 0; channel < 3; channel += 1) {
+        for (let channel = 0; channel < 4; channel += 1) {
           low[to + channel] = Math.min(
             low[to + channel] ?? 0,
             lines.low[from + channel] ?? 0
@@ -360,7 +397,7 @@ const downward = (
         }
       }
 
-      for (let channel = 0; channel < 3; channel += 1) {
+      for (let channel = 0; channel < 4; channel += 1) {
         const [down, up] = widened(
           low[to + channel] ?? 0,
           high[to + channel] ?? 0
@@ -370,7 +407,7 @@ const downward = (
         high[to + channel] = up;
       }
 
-      high[to + 3] = BYTE;
+      unmixed(low, high, to);
     }
   }
 
@@ -380,7 +417,8 @@ const downward = (
 const sampled = (
   source: Source,
   object: Box,
-  region: Box
+  region: Box,
+  sheer = false
 ): Bounds | "tainted" | null => {
   const sx = source.wide / object.width;
   const sy = source.tall / object.height;
@@ -403,16 +441,31 @@ const sampled = (
   }
 
   const top = ys.low[0] ?? 0;
-  const lines = across(source, xs, {
-    count: (ys.high[region.height - 1] ?? 0) - top + 1,
-    from: top,
-  });
+  const lines = across(
+    source,
+    xs,
+    {
+      count: (ys.high[region.height - 1] ?? 0) - top + 1,
+      from: top,
+    },
+    sheer
+  );
 
   if (lines === null || lines === "tainted") {
     return lines;
   }
 
   return downward(lines, ys, region);
+};
+
+const see = (data: Uint8ClampedArray): boolean => {
+  for (let at = 3; at < data.length; at += 4) {
+    if (data[at] !== BYTE) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 const drawn = (
@@ -425,7 +478,9 @@ const drawn = (
   const object = objectOf(style, box, source.wide, source.tall);
   const region = regionOf(box, reach);
   const bounds =
-    object === null || region === null ? null : sampled(source, object, region);
+    object === null || region === null
+      ? null
+      : sampled(source, object, region, true);
 
   if (region === null || bounds === null || bounds === "tainted") {
     return bounds === "tainted" ? bounds : null;
@@ -442,9 +497,20 @@ const drawn = (
     region.height
   );
 
+  const sheer = see(bounds.low) || see(bounds.high);
+
   return low === null || high === null
     ? null
-    : { ...region, bounds, box, high, low, sheer: false, token };
+    : {
+        ...region,
+        bounds: sheer ? null : bounds,
+        box,
+        high,
+        low,
+        open: sheer,
+        sheer,
+        token,
+      };
 };
 
 const MIXES = new WeakMap<Picture, Map<number, string | null>>();

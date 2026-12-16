@@ -502,12 +502,12 @@ const CASES: readonly { name: string; html: string }[] = [
         <div style="position: relative; overflow: hidden; height: 300px">
           <img alt="" src="${PHOTO}" style="position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover">
           <div style="position: relative; z-index: 2; padding: 40px">
-            <h3 data-expect="contrast:review" style="margin: 0; color: rgb(255, 255, 255); font: 28px sans-serif">Courses</h3>
+            <h3 data-expect-webkit="contrast:review" style="margin: 0; color: rgb(255, 255, 255); font: 28px sans-serif">Courses</h3>
           </div>
         </div>
         <p style="margin: 0; padding: 20px 40px; color: rgb(255, 255, 255); font: 16px sans-serif">Sell what you know</p>
       </div>`,
-    name: "kajabi.com slide title over a cover image placed above the section background",
+    name: "kajabi.com slide title over a half see-through cover image placed above the section background is judged with the image",
   },
   {
     html: `

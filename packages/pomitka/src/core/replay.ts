@@ -3285,6 +3285,7 @@ const contentOf = (
 
   const inside = innerOf(rect, style);
 
+  facts.sheer ||= picture.open === true;
   facts.pictures.push(picture);
 
   return `${picture.sheer ? "" : UNDERLAY}<div style="position:absolute;left:${picture.box.left + scene.reach.left - inside.x}px;top:${picture.box.top + scene.reach.top - inside.y}px;width:${picture.box.width}px;height:${picture.box.height}px;overflow:hidden"><div style="position:absolute;left:${picture.left - picture.box.left}px;top:${picture.top - picture.box.top}px;width:${picture.width}px;height:${picture.height}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div></div>`;
@@ -3337,6 +3338,7 @@ const evenOf = (
 
   facts.unknown += 1;
   facts.even += 1;
+  facts.sheer ||= whole.open === true;
   facts.pictures.push(whole);
 
   return `<div style="position:absolute;left:${reach.left + whole.left - box.left}px;top:${reach.top + whole.top - box.top}px;width:${whole.width}px;height:${whole.height}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div>`;

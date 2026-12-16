@@ -394,7 +394,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("judges text over a still photo by the part of the photo that shows under it, and leaves a photo it cannot bound for review", async () => {
+  it("judges text over a still photo by the part of the photo that shows under it, reads through a picture with nothing drawn, and leaves a photo it cannot bound for review", async () => {
     const halves = painted((paint) => {
       paint.fillStyle = "rgb(20, 20, 20)";
       paint.fillRect(0, 0, 200, 100);
@@ -429,7 +429,6 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
 
     expect(tiers(engine)).toStrictEqual([
       "centered:certain",
-      "hollow:review",
       "moving:review",
       "speckled:review",
       "vivid:certain",

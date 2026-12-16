@@ -497,6 +497,18 @@ const GLOW_SVG = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 720 720" preserveAspectRatio="none" fill="none"><g opacity="0.32" filter="url(#f)"><circle cx="360" cy="360" r="90" fill="#93e8ff"/></g><defs><filter id="f" x="0" y="0" width="720" height="720" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="134"/></filter></defs></svg>'
 )}`;
 
+const SEE_GLOW = drawn(200, 200, (pen) => {
+  const glow = pen.createRadialGradient(100, 100, 0, 100, 100, 100);
+
+  glow.addColorStop(0, "rgba(108, 71, 255, 0.6)");
+  glow.addColorStop(1, "rgba(108, 71, 255, 0)");
+  pen.fillStyle = glow;
+  pen.fillRect(0, 0, 200, 200);
+});
+
+const hazeRow = (want: string, color: string): string =>
+  `<div style="position:relative;height:100%;overflow:hidden;background:rgb(19, 19, 22)"><img alt="" src="${SEE_GLOW}" style="position:absolute;left:0;top:-100px;width:400px;height:400px"><p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;color:${color}">Plans for every stage</p></div>`;
+
 const glowRow = (want: string, color: string): string =>
   `<div style="position:relative;height:100%;overflow:hidden;background:rgb(0, 16, 21)"><img alt="" src="${GLOW_SVG}" style="position:absolute;left:-180px;top:-300px;width:720px;height:720px;object-fit:contain"><p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;color:${color}">Rebuild the tools you use</p></div>`;
 
@@ -774,6 +786,14 @@ const BUILT: readonly {
   {
     html: cardRow("certain", "#707070"),
     name: "vercel.com/design gray name under the spill of a blurred, scaled avatar",
+  },
+  {
+    html: hazeRow("pass", "rgb(230, 230, 240)"),
+    name: "clerk.com light line over a see-through glow image",
+  },
+  {
+    html: hazeRow("certain", "rgb(90, 80, 140)"),
+    name: "clerk.com dim line over a see-through glow image",
   },
   {
     html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:linear-gradient(to right in oklab, oklch(68.5% 0.169 237.323), oklch(62.3% 0.214 259.815))"><p data-want="certain" style="${TEXT}color:#fff">Start free trial</p></div>`,
