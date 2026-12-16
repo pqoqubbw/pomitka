@@ -211,6 +211,9 @@ const chipOf = (id: string, style: string, text: string): string =>
 const stackOf = (chips: string): string =>
   `<div style="background: rgb(0, 0, 0); padding: 40px"><div style="display: flex; flex-direction: column; gap: 8px; width: 149px">${chips}</div></div>`;
 
+const CORNER_MASK =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M8 0V1H3C1.9 1 1 1.9 1 3V8H0V0H8Z'/%3E%3C/svg%3E\")";
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -1435,6 +1438,39 @@ const CASES: readonly { name: string; html: string }[] = [
         </div>
       </div>`,
     name: "linear.app/documents text and a frosted badge under a fade that sits in a wrapper of its own inside the card",
+  },
+  {
+    html: `
+      <style>
+        .lf-box { position: relative; width: 420px; margin-bottom: 16px; border: 1px solid rgb(207, 207, 201); background: rgb(246, 246, 243); font: 14px/28px sans-serif; }
+        .lf-box::before { content: ""; position: absolute; inset: -1px; z-index: 10; pointer-events: none; background: rgb(64, 64, 57); mask-image: ${CORNER_MASK}, ${CORNER_MASK}; mask-position: 0 0, 100% 100%; mask-size: 8px 8px; mask-repeat: no-repeat; }
+        .lf-box.tiled::before { mask-repeat: repeat; }
+        .lf-box td { padding: 8px 16px; color: rgb(61, 61, 56); }
+        .lf-box td.faint { color: rgb(170, 170, 165); }
+        .lf-corner { position: absolute; left: 0; top: 0; font: 10px/10px sans-serif; color: rgb(61, 61, 56); }
+      </style>
+      <div class="lf-box"><table><tr><td>Provider</td><td class="faint" data-expect="contrast:certain">API key</td></tr></table></div>
+      <div class="lf-box"><span class="lf-corner" data-expect="contrast:review">ab</span><table><tr><td>Authentication</td></tr></table></div>
+      <div class="lf-box tiled"><table><tr><td data-expect="contrast:review">OpenAI Responses</td></tr></table></div>`,
+    name: "langfuse.com corner box: a pseudo-element masked down to corner tiles paints nothing over the table text away from the corners",
+  },
+  {
+    html: `
+      <style>
+        .kth-item { display: flex; align-items: center; gap: 4px; padding: 8px; border: 0; background: rgb(255, 255, 255); font: 16px/24px sans-serif; color: rgb(0, 0, 97); }
+        .kth-item::after { content: ""; width: 20px; height: 20px; background: rgb(0, 0, 97); mask-image: ${CORNER_MASK}; mask-size: cover; rotate: 90deg; }
+        .kth-item.faint { color: rgb(160, 160, 180); }
+        .kth-item.wide::after { width: 8px; height: 60px; mask-image: none; }
+        .ax-label { display: flex; gap: 8px; padding: 8px; background: rgb(255, 255, 255); font: 14px/24px sans-serif; color: rgb(26, 26, 26); }
+        .ax-label::before { content: ""; position: relative; top: 2px; bottom: -2px; width: 16px; height: 16px; border-radius: 50%; background: rgb(178, 178, 178); }
+        .ax-label.shifted::before { top: 0; bottom: 0; left: 30px; background: rgb(26, 26, 26); }
+      </style>
+      <button class="kth-item"><span>Utbildning</span></button>
+      <button class="kth-item faint"><span data-expect="contrast:certain">Forskning</span></button>
+      <button class="kth-item wide"><span data-expect="contrast:review">Samverkan</span></button>
+      <label class="ax-label"><span>Compare</span></label>
+      <label class="ax-label shifted"><span data-expect="contrast:review">Compare</span></label>`,
+    name: "kth.se menu chevron turned in its own square and arcteryx.com radio dot nudged down stay beside the label in their row",
   },
 ];
 
