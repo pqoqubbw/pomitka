@@ -20,7 +20,13 @@ import { markAlpha, sizeOf } from "./pixels";
 import { gapTo } from "./tilt";
 import type { Point } from "./tilt";
 
-type Mode = "darken" | "lighten" | "multiply" | "normal" | "screen";
+type Mode =
+  | "darken"
+  | "exclusion"
+  | "lighten"
+  | "multiply"
+  | "normal"
+  | "screen";
 
 type Mark = { box: DOMRect; layer: string };
 
@@ -39,6 +45,7 @@ type Fill = {
 
 const MODES: readonly Mode[] = [
   "darken",
+  "exclusion",
   "lighten",
   "multiply",
   "normal",

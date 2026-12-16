@@ -351,6 +351,7 @@ const BOLD_WEIGHT = 700;
 const SEMIBOLD_WEIGHT = 600;
 const SPACES = /\s+/u;
 const NORMAL_WEIGHT = 400;
+const WEIGHT_AXIS = /["']wght["']\s+(?<value>-?[\d.]+)/gu;
 const MARGIN = 0.05;
 const BYTE = 255;
 const EPSILON = 1e-6;
@@ -1134,10 +1135,10 @@ const zoomOf = (el: Element): number => {
 const isLarge = (size: number, weight: number): boolean =>
   size >= LARGE_SIZE || (size >= BOLD_SIZE && weight >= BOLD_WEIGHT);
 
-const isSemiboldLarge = (size: number, weight: number): boolean =>
+const isSemiboldLarge = (size: number, weight: number, axis: number): boolean =>
   size >= BOLD_SIZE &&
   size < LARGE_SIZE &&
-  weight >= SEMIBOLD_WEIGHT &&
+  Math.max(weight, axis) >= SEMIBOLD_WEIGHT &&
   weight < BOLD_WEIGHT;
 
 const SHEET_SCANS = new WeakMap<CSSStyleSheet, SheetScan>();
@@ -1325,6 +1326,7 @@ const MODE_MIX: Readonly<
   Record<Exclude<Tint["mode"], "normal">, (back: number, top: number) => number>
 > = {
   darken: Math.min,
+  exclusion: (back, top) => back + top - 2 * back * top,
   lighten: Math.max,
   multiply: (back, top) => back * top,
   screen: (back, top) => back + top - back * top,
@@ -3031,6 +3033,7 @@ type Measured = {
   owner?: Element;
   size: number;
   weight: number;
+  axis: number;
   fg: ParsedColor;
   textRect: DOMRect;
   exact?: boolean;
@@ -3282,9 +3285,12 @@ const verdict = (
     return null;
   }
 
-  if (isSemiboldLarge(sample.size, sample.weight) && ratio >= threshold.large) {
+  if (
+    isSemiboldLarge(sample.size, sample.weight, sample.axis) &&
+    ratio >= threshold.large
+  ) {
     return review(
-      `semibold large text sits between the ${threshold.large}:1 and ${threshold.normal}:1 thresholds`
+      `${sample.weight >= SEMIBOLD_WEIGHT ? "semibold" : "variable-weight"} large text sits between the ${threshold.large}:1 and ${threshold.normal}:1 thresholds`
     );
   }
 
@@ -3456,6 +3462,14 @@ const sampleOf = (el: Element, ctx: RuleContext): Sample | null => {
 
 const weightOf = (style: CSSStyleDeclaration): number =>
   Math.trunc(Number(style.fontWeight)) || NORMAL_WEIGHT;
+
+const axisOf = (style: CSSStyleDeclaration): number =>
+  Math.max(
+    0,
+    ...[...style.fontVariationSettings.matchAll(WEIGHT_AXIS)].map(
+      (match) => Number(match.groups?.value) || 0
+    )
+  );
 
 const largeAt = (size: number, style: CSSStyleDeclaration): boolean => {
   if (size >= LARGE_SIZE) {
@@ -4366,6 +4380,7 @@ const failsOverAny = (
       owner: el,
       fg: sample.fg,
       size: sample.size,
+      axis: axisOf(sample.style),
       textRect: text,
       weight: shape.weight,
     },
@@ -6262,6 +6277,7 @@ const NORMAL: Blend = (_base, top) => top;
 
 const SEPARABLE: Readonly<Record<string, Blend>> = {
   darken: Math.min,
+  exclusion: (b, s) => b + s - 2 * b * s,
   "hard-light": (b, s) => (s <= 0.5 ? 2 * b * s : 1 - 2 * (1 - b) * (1 - s)),
   lighten: Math.max,
   multiply: (b, s) => b * s,
@@ -7524,6 +7540,7 @@ const failed = (
       fg: sample.fg,
       mapped,
       size: sample.size,
+      axis: axisOf(sample.style),
       textRect,
       weight: shape.weight,
     },
@@ -8627,6 +8644,7 @@ const replayFailed = (
       exact: false,
       fg: sample.fg,
       size: sample.size,
+      axis: axisOf(sample.style),
       textRect: el.getBoundingClientRect(),
       weight: shape.weight,
     },
@@ -9139,6 +9157,7 @@ export {
   SHADOW_SPLIT,
   THRESHOLDS,
   aloneLine,
+  axisOf,
   backgroundNote,
   canvasColor,
   chainOf,
