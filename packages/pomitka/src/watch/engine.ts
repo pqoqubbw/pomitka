@@ -47,6 +47,15 @@ import type {
 } from "../types";
 import { createDispatch } from "./dispatch";
 import type { Dispatch } from "./dispatch";
+import {
+  bearsText,
+  boxOf,
+  encloses,
+  meets,
+  OUT_OF_FLOW,
+  upOf,
+} from "./painted";
+import type { Box } from "./painted";
 import { createStore, INSERT_LIMIT } from "./store";
 import type { Placement } from "./store";
 import { createWorld } from "./world";
@@ -155,6 +164,13 @@ type Confirmation = { el: Element; key: string; rule: Rule };
 type Removal = { parent: Node; next: Node | null; stamp: number };
 
 type Scope = Element | ShadowRoot;
+
+type Painted = {
+  readonly list: readonly [Element, Element | null][];
+  readonly skip: ReadonlySet<Element>;
+};
+
+type Spot = { readonly from: Element; readonly boxes: readonly Box[] };
 
 type Kept = { ref: WeakRef<Change>; items: number };
 
@@ -511,6 +527,13 @@ const composedContains = (scope: Element, el: Element): boolean => {
   }
 };
 
+const outermost = (tops: readonly Element[]): Element[] =>
+  tops.filter(
+    (top, index) =>
+      tops.indexOf(top) === index &&
+      !tops.some((other) => other !== top && composedContains(other, top))
+  );
+
 const elementOfNode = (node: Node): Element | null => {
   if (node instanceof Element) {
     return node;
@@ -741,6 +764,9 @@ const createEngine = (options: EngineOptions): Engine => {
   const shallow = new Set<Element>();
   const touchedIds = new Set<string>();
   const damage = new Set<Element>();
+  const painters = new Map<Element, Element | null>();
+  const paintBoxes = new WeakMap<Element, Box>();
+  const layers = new Set<Element>();
   const moved = new Set<Element>();
   let reinserted = false;
   const passthrough = new Set<Element>();
@@ -1107,6 +1133,13 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const markPainter = (el: Element | null, around: Element | null): void => {
+    if (el && !isOwn(el)) {
+      painters.set(el, painters.get(el) ?? around);
+      schedule();
+    }
+  };
+
   const ending = new Map<Animation, () => void>();
   const stalls = new Map<Animation, number>();
   let settling = 0;
@@ -1161,6 +1194,7 @@ const createEngine = (options: EngineOptions): Engine => {
       if (!stopped) {
         world.bump();
         markDirty(animated);
+        markPainter(animated, animated && parentOf(animated));
       }
     }, STALL_MS);
   };
@@ -1785,6 +1819,14 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const noteLayer = (el: Element, rendered: boolean): void => {
+    if (rendered && OUT_OF_FLOW.has(styleOf(el).position)) {
+      layers.add(el);
+    } else {
+      layers.delete(el);
+    }
+  };
+
   const checkOne = (
     el: Element,
     work: PassWork,
@@ -1805,6 +1847,8 @@ const createEngine = (options: EngineOptions): Engine => {
       clearKeys(el, work.draft, only);
       passthrough.delete(el);
     }
+
+    noteLayer(el, rendered);
 
     if (rendered) {
       renderedBefore.add(el);
@@ -1877,6 +1921,168 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     return true;
+  };
+
+  const spotsOf = (painted: readonly [Element, Element | null][]): Spot[] => {
+    const spots: Spot[] = [];
+
+    for (const [el, around] of painted) {
+      if (el.isConnected && (!inside(el) || ignored(el))) {
+        continue;
+      }
+
+      const now = el.isConnected ? boxOf(el) : null;
+      const before =
+        paintBoxes.get(el) ??
+        (around !== null && inside(around) ? boxOf(around) : null);
+      const from = el.isConnected ? upOf(el) : around;
+
+      if (now === null) {
+        paintBoxes.delete(el);
+      } else {
+        paintBoxes.set(el, now);
+      }
+
+      const boxes = [now, before].filter((box) => box !== null);
+
+      if (boxes.length > 0 && from !== null && inside(from)) {
+        spots.push({ boxes, from });
+      }
+    }
+
+    return spots;
+  };
+
+  const groundOf = ({ boxes, from }: Spot): Element => {
+    for (let at: Element | null = from; at !== null && at !== root;) {
+      const box = boxOf(at);
+
+      if (box !== null && boxes.every((inner) => encloses(box, inner))) {
+        return at;
+      }
+
+      at = upOf(at);
+    }
+
+    return root;
+  };
+
+  const scopesOf = (
+    spots: readonly Spot[],
+    areas: readonly Box[]
+  ): Element[] => {
+    const grounds = outermost(spots.map(groundOf));
+    const raised = [...layers].filter((layer) => {
+      if (!layer.isConnected || !inside(layer) || ignored(layer)) {
+        layers.delete(layer);
+
+        return false;
+      }
+
+      const box = boxOf(layer);
+
+      return (
+        (box === null || meets(box, areas)) &&
+        !grounds.some((ground) => composedContains(ground, layer))
+      );
+    });
+
+    return outermost([...grounds, ...raised]);
+  };
+
+  const nodesOf = function* nodesOf(
+    scope: Scope,
+    skip: ReadonlySet<Element>
+  ): Generator<Element> {
+    const own = scope instanceof Element ? shadowOf(scope) : null;
+
+    if (own) {
+      yield* nodesOf(own, skip);
+    }
+
+    let node = firstChildOf(scope);
+
+    while (node) {
+      if (skip.has(node) || matchesOf(node, ignoreSelector)) {
+        node = following(node, scope);
+
+        continue;
+      }
+
+      yield node;
+
+      const shadow = shadowOf(node);
+
+      if (shadow) {
+        yield* nodesOf(shadow, skip);
+      }
+
+      node = firstChildOf(node) ?? following(node, scope);
+    }
+  };
+
+  const underPainted = async ({
+    list,
+    skip,
+  }: Painted): Promise<Element[] | null> => {
+    const spots = spotsOf(list);
+    const areas = spots.flatMap((spot) => spot.boxes);
+    const found: Element[] = [];
+
+    for (const scope of scopesOf(spots, areas)) {
+      if (skip.has(scope)) {
+        continue;
+      }
+
+      for (const el of [scope, ...nodesOf(scope, skip)]) {
+        const box = bearsText(el) ? boxOf(el) : null;
+
+        if (box !== null && meets(box, areas)) {
+          found.push(el);
+        }
+
+        if (due()) {
+          await pauseWork();
+
+          if (stopped) {
+            return null;
+          }
+        }
+      }
+    }
+
+    return found;
+  };
+
+  const withArea = function* withArea(
+    first: Iterable<Element>,
+    extra: readonly Element[],
+    seen: Set<Element>
+  ): Generator<Element> {
+    yield* first;
+
+    for (const el of extra) {
+      if (el.isConnected && !seen.has(el) && !ignored(el)) {
+        seen.add(el);
+        groupStarts.push(visits);
+        visits += 1;
+        yield el;
+      }
+    }
+  };
+
+  const checkWithArea = async (
+    elements: Iterable<Element>,
+    painted: Painted,
+    wide: boolean,
+    work: PassWork
+  ): Promise<boolean> => {
+    const extra = wide ? [] : await underPainted(painted);
+
+    return (
+      extra !== null &&
+      (await checkElements(withArea(elements, extra, work.seen), work))
+    );
   };
 
   const shiftedOf = function* shiftedOf(
@@ -2487,6 +2693,7 @@ const createEngine = (options: EngineOptions): Engine => {
     shallow.size > 0 ||
     touchedIds.size > 0 ||
     damage.size > 0 ||
+    painters.size > 0 ||
     moved.size > 0 ||
     pageStale ||
     removedRoots.length > 0 ||
@@ -2757,6 +2964,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     held.delete(el);
     passthrough.delete(el);
+    layers.delete(el);
     bareHosts.delete(el);
     waitingHosts.get(el.localName)?.delete(el);
     renderedBefore.delete(el);
@@ -2792,6 +3000,12 @@ const createEngine = (options: EngineOptions): Engine => {
     for (const el of passthrough) {
       if (!el.isConnected) {
         passthrough.delete(el);
+      }
+    }
+
+    for (const el of layers) {
+      if (!el.isConnected) {
+        layers.delete(el);
       }
     }
 
@@ -3208,6 +3422,10 @@ const createEngine = (options: EngineOptions): Engine => {
     damage.clear();
     work.removed = removedNodes.length > 0;
 
+    const painted = { list: [...painters], skip: new Set(dirty) };
+
+    painters.clear();
+
     const elements = gather(wasFull, wasRestyle, work);
 
     applyLive(work.draft);
@@ -3229,7 +3447,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (
       (wide && !(await checkViewport(work))) ||
-      !(await checkElements(elements, work)) ||
+      !(await checkWithArea(elements, painted, wide, work)) ||
       !(await checkShifted(work)) ||
       !(await confirmAll(work.draft, work.confirmations))
     ) {
@@ -3387,6 +3605,7 @@ const createEngine = (options: EngineOptions): Engine => {
     if (SUBTREE_ATTRS.has(name) || name.startsWith("data-")) {
       addDamage(el);
       markDirty(el);
+      markPainter(el, parentOf(el));
 
       if (!STYLE_ATTRS.has(name) && !name.startsWith("data-")) {
         touchLinked(el, el);
@@ -3571,6 +3790,10 @@ const createEngine = (options: EngineOptions): Engine => {
       if (removed instanceof Element) {
         removedRoots.push(removed);
         touchLinked(removed, record.target);
+
+        if (!moves.has(removed)) {
+          markPainter(removed, el);
+        }
       }
     }
 
@@ -3596,6 +3819,7 @@ const createEngine = (options: EngineOptions): Engine => {
           } else {
             moved.delete(added);
             markDirty(added);
+            markPainter(added, null);
           }
         }
       }
@@ -3810,8 +4034,11 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const onAnimationEnd = (event: Event): void => {
+    const el = eventTarget(event);
+
     world.bump();
-    markDirty(eventTarget(event));
+    markDirty(el);
+    markPainter(el, el && parentOf(el));
   };
 
   const rescanFor = (verb: string): void => {
@@ -4067,6 +4294,8 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     observer.disconnect();
+    painters.clear();
+    layers.clear();
     queued = [];
     window.clearTimeout(hostTimer);
     bareHosts.clear();
