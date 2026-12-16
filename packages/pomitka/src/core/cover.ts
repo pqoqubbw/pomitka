@@ -193,13 +193,10 @@ const scrolls = (s: CSSStyleDeclaration): boolean =>
   SCROLLING.has(s.overflowX) || SCROLLING.has(s.overflowY);
 
 const bordered = (s: CSSStyleDeclaration): boolean =>
-  s.borderStyle !== "none" &&
-  [
-    s.borderTopWidth,
-    s.borderRightWidth,
-    s.borderBottomWidth,
-    s.borderLeftWidth,
-  ].some((width) => width !== "0px");
+  s.borderTopWidth !== "0px" ||
+  s.borderRightWidth !== "0px" ||
+  s.borderBottomWidth !== "0px" ||
+  s.borderLeftWidth !== "0px";
 
 const NON_SPACE = /\S/u;
 
