@@ -486,6 +486,23 @@ const LATTICE = drawn(400, 400, (pen) => {
   pen.fillRect(0, 0, 60, 400);
 });
 
+const PORTRAIT = drawn(96, 96, (pen) => {
+  pen.fillStyle = "rgb(70, 74, 78)";
+  pen.fillRect(0, 0, 96, 96);
+  pen.fillStyle = "rgb(130, 120, 110)";
+  pen.fillRect(24, 8, 48, 48);
+});
+
+const GLOW_SVG = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 720 720" preserveAspectRatio="none" fill="none"><g opacity="0.32" filter="url(#f)"><circle cx="360" cy="360" r="90" fill="#93e8ff"/></g><defs><filter id="f" x="0" y="0" width="720" height="720" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="134"/></filter></defs></svg>'
+)}`;
+
+const glowRow = (want: string, color: string): string =>
+  `<div style="position:relative;height:100%;overflow:hidden;background:rgb(0, 16, 21)"><img alt="" src="${GLOW_SVG}" style="position:absolute;left:-180px;top:-300px;width:720px;height:720px;object-fit:contain"><p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;color:${color}">Rebuild the tools you use</p></div>`;
+
+const cardRow = (want: string, color: string): string =>
+  `<div style="position:relative;height:100%;overflow:hidden;background:#0a0a0a"><div style="position:relative;height:100%;transform:translateX(0);background:rgba(0, 0, 0, 0.4)"><img alt="" src="${PORTRAIT}" style="position:absolute;z-index:-1;left:20px;top:-110px;width:320px;height:150px;filter:blur(32px) grayscale(1) saturate(2);transform:scale(1.1)"><p data-want="${want}" style="${TEXT}position:relative;padding:60px 12px 0;color:${color}">Mery Kaftar</p></div></div>`;
+
 const TEXT = "margin:0;font:16px/24px Arial, sans-serif;";
 
 const TITLE = "margin:0;font:bold 32px/40px Arial, sans-serif;";
@@ -741,6 +758,22 @@ const BUILT: readonly {
   {
     html: `<style>.oracle-glow::before{content:"";position:absolute;inset:0;background:radial-gradient(300px, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.2))}</style><div class="oracle-glow" style="position:relative;height:100%"><div style="height:100%;padding:30px 12px;box-sizing:border-box;background:url(${LATTICE}) 0 0 / 40px 40px rgb(250, 250, 250)"><p data-want="certain" style="${TEXT}position:relative;color:#9a9a9a">Many tiles of a see-through pattern</p></div></div>`,
     name: "langfuse.com pale line over a see-through pattern tiled on an opaque fill under a glow",
+  },
+  {
+    html: glowRow("pass", "rgb(160, 164, 180)"),
+    name: "codecrafters.io light line over a glow drawn by an svg image with a blur filter",
+  },
+  {
+    html: glowRow("certain", "rgb(64, 68, 80)"),
+    name: "codecrafters.io dark line over a glow drawn by an svg image with a blur filter",
+  },
+  {
+    html: cardRow("pass", "#ededed"),
+    name: "vercel.com/design light name under the spill of a blurred, scaled avatar",
+  },
+  {
+    html: cardRow("certain", "#707070"),
+    name: "vercel.com/design gray name under the spill of a blurred, scaled avatar",
   },
   {
     html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:linear-gradient(to right in oklab, oklch(68.5% 0.169 237.323), oklch(62.3% 0.214 259.815))"><p data-want="certain" style="${TEXT}color:#fff">Start free trial</p></div>`,
