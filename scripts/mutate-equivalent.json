@@ -280,5 +280,11 @@
     "kind": "guard",
     "source": "if (!webLink(t.el)) { return false; }",
     "reason": "sameLink then looks the element's href up in a map of web links only. A button has no href, an SVG link's href is an object, and a mailto:, tel: or javascript: link never resolves to a web link's URL, so the lookup finds nothing. Only a hash link that resolves to the URL of a large full link beside it could match, and then both go to the same place, so the twin verdict is right either way."
+  },
+  {
+    "file": "contrast",
+    "kind": "flip",
+    "source": "return { ...found, reason: COVERED_REASON, tier: \"review\" };",
+    "reason": "refined runs only on a certain that the style path already proved over every color a sibling can paint, and the replay's worst ratio is a lower bound widened by its tolerance, so it stays below the threshold whenever that proof holds. The branch is a safety net for a wrong style proof; no input that the style path judges correctly reaches it, and the probes on contrast tests, the replay oracle, edge suites and ten targeted layouts never did."
   }
 ]
