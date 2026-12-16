@@ -28,6 +28,8 @@ const TICK_MS = 4;
 
 const WAIT = { interval: 100, timeout: 10_000 };
 
+const STRIPES = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="6" height="6" viewBox="0 0 6 6" fill="none"><g fill="#000" fill-opacity=".04"><path d="m3.70703 0-3.70703 3.70703v-1.41406l2.29297-2.29297z"/><path d="m6 3.70703-2.29297 2.29297h-1.41406l3.70703-3.70703z"/></g></svg>')}`;
+
 const TRAIL_WAIT = { interval: 100, timeout: 20_000 };
 
 const MILLION = `
@@ -427,6 +429,55 @@ describe.skipIf(!REPLAYS)(
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     });
+
+    it.each([
+      {
+        canvas: "rgb(255, 255, 255)",
+        page: "a white page",
+        dark: "",
+        gray: "contrast:review",
+        light: "contrast:certain",
+        under: "",
+      },
+      {
+        canvas: "rgb(0, 0, 0)",
+        page: "a black page",
+        dark: "contrast:review",
+        gray: "contrast:review",
+        light: "contrast:review",
+        under: "",
+      },
+      {
+        canvas: "rgb(255, 255, 255)",
+        page: "a white page with a black layer under it",
+        dark: "contrast:review",
+        gray: "contrast:review",
+        light: "contrast:review",
+        under: `<div style="position: fixed; inset: 0; z-index: -2; background: rgb(0, 0, 0)"></div>`,
+      },
+    ])(
+      "untitledui.com text over a fixed striped backdrop whose opacity a script drives is judged over every opacity the script can set, over $page",
+      async ({ canvas, dark, gray, light, under }) => {
+        document.documentElement.style.background = canvas;
+
+        document.body.innerHTML = `<section>${under}
+          <div data-backdrop style="position: fixed; inset: 0; z-index: -1; background: rgb(255, 255, 255) url('${STRIPES}') 0 0 / 6px 6px; will-change: opacity; opacity: 1"></div>
+          <div style="height: 3000px; padding: 40px; font: 16px/24px sans-serif">
+            <p data-expect="${dark}" style="color: rgb(24, 29, 39)">Get started</p>
+            <p data-expect="${gray}" style="color: rgb(113, 118, 128)">From 3,650+ reviews</p>
+            <p data-expect="${light}" style="color: rgb(190, 190, 190)">Free versions</p>
+          </div>
+        </section>`;
+
+        try {
+          engine = await audit("aa", [contrast]);
+
+          expect(mismatches(engine, "aa")).toStrictEqual([]);
+        } finally {
+          document.documentElement.style.removeProperty("background");
+        }
+      }
+    );
   }
 );
 
