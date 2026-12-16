@@ -686,6 +686,14 @@ const BUILT: readonly {
     name: "tailwind gradient from amber-300 to orange-400",
   },
   {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:-webkit-linear-gradient(top, #fff, #ccc)"><p data-want="pass" style="${TEXT}color:rgb(66, 66, 133)">Guest Book</p></div>`,
+    name: "ctan.org button on a prefixed vertical gradient",
+  },
+  {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:-webkit-linear-gradient(left, #ddd, #888)"><p data-want="certain" style="${TEXT}color:rgb(110, 110, 110)">Hosted by DANTE</p></div>`,
+    name: "ctan.org footer on a prefixed horizontal gradient",
+  },
+  {
     html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:linear-gradient(to right in oklab, oklch(68.5% 0.169 237.323), oklch(62.3% 0.214 259.815))"><p data-want="certain" style="${TEXT}color:#fff">Start free trial</p></div>`,
     name: "tailwind v4 gradient from sky-500 to blue-500 outside srgb",
   },

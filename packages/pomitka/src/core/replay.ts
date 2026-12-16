@@ -377,6 +377,9 @@ const penned = (style: CSSStyleDeclaration): boolean =>
 const CLIPPABLE =
   /^(?:block|flow-root|inline-block|list-item|(?:inline-)?(?:flex|grid)|table-cell|table-caption|-webkit-(?:inline-)?box)$/u;
 
+const PAINTED_GRADIENT =
+  /^-webkit-(?:repeating-)?(?:linear|radial)-gradient\(/u;
+
 const SETTLED =
   /^(?:-webkit-|-moz-)?(?:accent|align|anchor|animation|app-region|appearance|aspect|baseline|block-size|border-(?:horizontal-|vertical-)?spacing|bottom|box-(?:align|decoration|direction|flex|lines|ordinal|orient|pack|sizing)|break|caption|caret|clear|color|column-(?:count|fill|gap|span|width)|(?:column|row)-rule-(?:color|width)|contain-intrinsic|container|counter|cursor|direction|display|dominant|field|fill|flex|float|flood|font|forced|glyph|grid|hanging|height|hyphen|image|ime|initial-letter|inline-size|inset|interactivity|interest|interpolate|justify|left|letter|lighting|line|list|locale|margin|marker|math|max-|min-|nbsp|object|order|orphans|osx|overflow-(?:anchor|wrap)|overlay|overscroll|padding|page|paint-order|(?:perspective|transform)-(?:box|origin|style)|perspective$|backface|pointer|position$|print|quotes|reading|resize|right|row-gap|rtl|ruby|scroll|shape|speak|stop|stroke|tab|table|tap|text|timeline|top|touch|transition|trigger|unicode|user|vector|vertical|view-timeline|white|widows|width|window-drag|word|wrap|writing|z-index)|^(?:cx|cy|d|r|rx|ry|x|y)$|-(?:block|inline)(?:-|$)|^border-(?:start|end)-(?:start|end)-radius$|^(?:-webkit-)?(?:border-image|mask-border|mask-box-image)(?:-(?:outset|repeat|slice|width))?$|^--|^(?:background-(?:attachment|blend-mode|clip|color|image|origin|position|position-x|position-y|repeat|size)|border-(?:top|right|bottom|left)-(?:color|style|width)|border-(?:top|bottom)-(?:left|right)-radius|border-collapse|box-shadow|opacity|filter|(?:-webkit-)?backdrop-filter|mix-blend-mode|isolation|clip-path|(?:-webkit-)?mask-(?:image|size|position|position-x|position-y|repeat|origin|clip|composite)|overflow-[xy]|overflow-clip-margin|contain|visibility|will-change|transform|translate|rotate|scale|zoom|outline-(?:color|offset|style|width)|view-transition-name)$/u;
 
@@ -2857,7 +2860,8 @@ const layersOf = (
 
     if (
       value === "none" ||
-      (GRADIENT_LAYER.test(value) && layer.attachment === "scroll")
+      ((GRADIENT_LAYER.test(value) || PAINTED_GRADIENT.test(value)) &&
+        layer.attachment === "scroll")
     ) {
       return layer;
     }

@@ -215,6 +215,23 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .ctan-foot { padding: 12px 16px; background-color: rgb(136, 136, 136); background-image: -webkit-linear-gradient(top, rgb(221, 221, 221), rgb(136, 136, 136)); font: 13px/22px sans-serif; }
+        .ctan-foot a { display: inline-block; padding: 0 16px; border-radius: 4px; background-color: rgb(204, 204, 204); background-image: -webkit-linear-gradient(top, rgb(255, 255, 255), rgb(204, 204, 204)); color: rgb(66, 66, 133); text-decoration: none; }
+        .ctan-foot span { color: rgb(110, 110, 110); }
+        .ctan-foot b { font-weight: 400; color: rgb(66, 66, 133); }
+      </style>
+      <div class="ctan-foot">
+        <a ${UNPLAYED} href="#">Guest Book</a>
+        <span ${FAILS}>Hosted by DANTE</span>
+      </div>
+      <div class="ctan-foot" style="background-image: -webkit-linear-gradient(top, rgb(136, 136, 136), rgb(30, 30, 30))">
+        <b ${FAILS}>Mirrors</b>
+      </div>`,
+    name: "ctan.org buttons and footer on prefixed -webkit-linear-gradient backgrounds are replayed: links on the light end pass, gray text on the dark end fails",
+  },
+  {
+    html: `
+      <style>
         .rd-row { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; background: rgb(255, 255, 255); }
         .rd-cta { display: flex; align-items: center; justify-content: center; width: 156px; height: 49px; border-radius: 7px; background-color: rgb(252, 252, 252); box-shadow: rgba(255, 255, 255, 0.06) 0 0 1px 1px inset, rgba(0, 0, 0, 0.1) 0 1.5px 2px, oklch(61% 0.175 237.3) 0 0 0 1px; text-decoration: none; }
         .rd-cta > div { font: 500 17px/145% sans-serif; }
