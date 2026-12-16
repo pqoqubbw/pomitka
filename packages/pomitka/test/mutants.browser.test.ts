@@ -21,6 +21,12 @@ const ALT_TEXT: readonly EdgeCase[] = [
 const ARIA_ALLOWED: readonly EdgeCase[] = [
   {
     expect: { "#a": "none" },
+    html: '<form id="a" class="header-search" action="/search" aria-autocomplete="list"><input type="search" name="q" aria-label="Search"></form>',
+    name: "header search form with aria-autocomplete",
+    why: "an unnamed form maps to form or generic depending on the spec, so no role to judge against",
+  },
+  {
+    expect: { "#a": "none" },
     html: '<aside id="a" aria-pressed="true">x</aside>',
     name: "unsupported attribute on aside",
     why: "aside maps to complementary or generic depending on the spec, so no role to judge against",
@@ -266,6 +272,12 @@ const LANG_VALID: readonly EdgeCase[] = [
 
 const LINK_IN_TEXT: readonly EdgeCase[] = [
   {
+    expect: { "#a": "certain", "#h >>> #b": "none" },
+    html: '<div id="h"><template shadowrootmode="open"><style>a { color: #0057b8; text-decoration: none }</style><a id="b" href="/docs">Docs</a></template></div><p style="color: #111; font: 16px sans-serif">Read <a id="a" href="#8" style="color: #0057b8; text-decoration: none">the docs</a> today.</p>',
+    name: "header link at the top of a shadow root before a body link",
+    why: "a link with no block around it in its shadow root has no text to compare, and the body link still fails WCAG F73",
+  },
+  {
     expect: { "#a": "none" },
     html: '<p style="color:#000;font:16px sans-serif">read the <a id="a" href="#x" style="color:#000;text-decoration:none;font-size:24px">guide</a> before you start</p>',
     name: "link set apart by a larger font size",
@@ -283,6 +295,12 @@ const LIST: readonly EdgeCase[] = [
 ];
 
 const NAME: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none" },
+    html: '<img id="a" usemap="floors" alt="Floor plan" width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACw="><map name="floors"><area shape="rect" coords="0,0,10,10" href="/level-1"></map>',
+    name: "image with a usemap missing its hash",
+    why: "HTML parses usemap as a hash-name reference, so without # the image is not an image map",
+  },
   {
     expect: { "#a": "none" },
     html: '<img id="a" usemap="#" alt="Floor plan" width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACw="><map name="floors"><area shape="rect" coords="0,0,10,10" href="/level-1"></map>',
@@ -307,6 +325,13 @@ const NESTED: readonly EdgeCase[] = [
 ];
 
 const NON_TEXT_CONTRAST: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none", "#t": "none" },
+    html: '<style>.tab:focus{outline:none;box-shadow:inset 0 0 0 2px #e4e4e7}</style><div role="tablist" style="display:flex"><button class="tab" role="tab" id="t" aria-selected="true" style="border:0;border-bottom:2px solid #2563eb;background:none;padding:8px;font:inherit;color:#111">Account</button><button class="tab" role="tab" id="a" aria-selected="false" tabindex="-1" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#111">Password</button><button class="tab" role="tab" aria-selected="false" tabindex="-1" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#111">Billing</button></div>',
+    name: "tabs with manual activation and focus on an unselected tab",
+    setup: (root) => root.querySelector<HTMLElement>("#a")?.focus(),
+    why: "a focus ring on an unselected tab marks focus, not selection, and the selected tab's line is 5.2:1",
+  },
   {
     expect: { "#a": "review" },
     html: '<div role="tablist" aria-label="files"><button id="a" role="tab" aria-selected="true" style="border: 0; border-top: 2px solid #ddd; background: #fff">Files</button><button role="tab" aria-selected="false" style="border: 0; background: #fff">Settings</button></div>',
