@@ -1296,7 +1296,7 @@ const shadowsClipped = (el: Element, style: CSSStyleDeclaration): boolean => {
 
     if (
       (clipX || clipY) &&
-      ["", "0px"].includes(own.overflowClipMargin) &&
+      ["", "0px"].includes(own.getPropertyValue("overflow-clip-margin")) &&
       at instanceof HTMLElement &&
       at.scrollWidth <= at.clientWidth &&
       at.scrollHeight <= at.clientHeight
