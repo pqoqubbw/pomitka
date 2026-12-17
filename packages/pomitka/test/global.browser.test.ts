@@ -19,7 +19,10 @@ describe("script tag", () => {
     Reflect.set(globalThis, Symbol.for("pomitka.headless/1"), true);
     SCOPE.__POMITKA__ = { level: "aa" };
 
-    await import("../src/hosts/global");
+    const entry = new URL("../src/hosts/global.ts", import.meta.url);
+
+    entry.search = `run=${crypto.randomUUID()}`;
+    await import(entry.href);
 
     expect(SCOPE.pomitka?.level()).toBe("aa");
   });
