@@ -835,6 +835,8 @@ button {
 .mock {
   position: absolute;
   inset: 0;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .mock-page {

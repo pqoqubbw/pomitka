@@ -37,13 +37,14 @@ const Header = () => (
       Menu
     </button>
     <nav aria-label="Elsewhere" className="top-links">
-      <a className="top-link" href={STORE}>
+      <a className="top-link" href={STORE} rel="noreferrer" target="_blank">
         <svg aria-hidden="true" height="14" viewBox="0 0 16 16" width="14">
           <path d={CHROME} fill="currentColor" />
         </svg>
         Chrome extension
+        <span className="sr-only"> (opens in a new tab)</span>
       </a>
-      <a className="top-link" href={REPO}>
+      <a className="top-link" href={REPO} rel="noreferrer" target="_blank">
         <svg aria-hidden="true" height="16" viewBox="0 0 24 24" width="16">
           <path d={GITHUB} fill="currentColor" />
         </svg>
@@ -51,6 +52,7 @@ const Header = () => (
           GitHub
           <span className="top-version">v{versionOf()}</span>
         </span>
+        <span className="sr-only"> (opens in a new tab)</span>
       </a>
     </nav>
   </header>
