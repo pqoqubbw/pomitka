@@ -143,6 +143,7 @@ const run = (): Running => {
   let pageCopy: string | null = null;
   let reconnectTimer = 0;
   let hooksOpen = false;
+  let applied: Target = "aa";
   let last: Summary = {
     certain: 0,
     checking: true,
@@ -189,6 +190,9 @@ const run = (): Running => {
       });
     } else if (event.type === "settled") {
       publish({ ...tallyOf(event.counts), checking: false, ready: true });
+    } else if (event.type === "level" && event.level !== applied) {
+      applied = event.level;
+      post({ level: event.level, type: "level" });
     }
   };
 
@@ -205,6 +209,8 @@ const run = (): Running => {
     if (stopped || instance !== null) {
       return;
     }
+
+    applied = level;
 
     instance = createPomitka({
       id: OWN_ID,
@@ -291,6 +297,7 @@ const run = (): Running => {
     if (message.type === "stop") {
       stop();
     } else {
+      applied = message.level;
       instance?.setLevel(message.level);
     }
   };

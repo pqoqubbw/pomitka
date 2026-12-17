@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import * as REACT from "../src/adapters/react/index";
 import * as REACT_NOOP from "../src/adapters/react/noop";
@@ -16,5 +16,20 @@ describe("exports", () => {
     expect(Object.keys(REACT_NOOP).toSorted()).toStrictEqual(
       Object.keys(REACT).toSorted()
     );
+  });
+
+  it("loads the main entry where no bundler defines process", async () => {
+    vi.resetModules();
+    vi.stubGlobal("process", undefined);
+
+    try {
+      const entry = await import("../src/index");
+
+      expect(Object.keys(entry).toSorted()).toStrictEqual(
+        Object.keys(MAIN).toSorted()
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

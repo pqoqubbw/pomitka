@@ -4,6 +4,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 
 ## Unreleased
 
+- Confirm fixes in Settings copies `npx pomitka verify`, which runs. It used to copy a URL that `verify` refuses.
+- The level picked in Settings inside the Chrome extension is saved and updates the toolbar tooltip, like a pick from the right-click menu.
+- `import "pomitka"` no longer throws where `process` is undefined, such as a browser module loaded without a bundler.
+- A script tag with `data-level="aa"` pins AA, the same way `data-level="aaa"` pins AAA.
 - The docs live at https://pomitka.com/docs, with a Markdown version of every page, `llms.txt` and the agent skill for coding agents. The README is now a short overview that links to them.
 - `pomitka --help` shows the real defaults of `verify` (the last check's level, WCAG version and scheme) and of `--format` (`github` in GitHub Actions), names every reason behind exit codes 1 and 2, and says that `now --timeout` stops at 120 seconds.
 - Rule texts, cards, CLI output and docs use American spelling: color, center, behavior, neighbor, labeled, canceled. `error-identification` now reports `kind: "color"` in finding `data` instead of `"colour"`.

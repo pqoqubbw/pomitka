@@ -17,7 +17,7 @@ const BUDGETS: readonly Budget[] = [
   { file: "instance.js", limit: 1980 },
   { file: "react.js", limit: 695 },
   { file: "lens.js", limit: 684 },
-  { file: "index.js", limit: 290 },
+  { file: "index.js", limit: 306 },
   { file: "core.js", limit: 285 },
   { file: "production.js", limit: 280 },
   { file: "noop.js", limit: 461 },

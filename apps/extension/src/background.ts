@@ -315,6 +315,12 @@ const onConnect = (port: chrome.runtime.Port): void => {
       return;
     }
 
+    if (message.type === "level") {
+      void applyLevel(message.level);
+
+      return;
+    }
+
     if (message.type === "frames") {
       if (top) {
         void (async () => {
@@ -418,6 +424,21 @@ const levelOfMenu = (id: string | number): Target | null => {
   return id === LEVEL_MENU.aaa ? "aaa" : null;
 };
 
+const applyLevel = async (level: Target): Promise<void> => {
+  await chrome.storage.local.set({ [LEVEL_KEY]: level });
+
+  try {
+    await chrome.contextMenus.update(LEVEL_MENU[level], { checked: true });
+  } catch {
+    await createMenus();
+  }
+
+  for (const tabId of TABS.keys()) {
+    send(tabId, { level, type: "level" });
+    void render(tabId);
+  }
+};
+
 const onMenu = async (info: chrome.contextMenus.OnClickData): Promise<void> => {
   const level = levelOfMenu(info.menuItemId);
 
@@ -425,12 +446,7 @@ const onMenu = async (info: chrome.contextMenus.OnClickData): Promise<void> => {
     return;
   }
 
-  await chrome.storage.local.set({ [LEVEL_KEY]: level });
-
-  for (const tabId of TABS.keys()) {
-    send(tabId, { level, type: "level" });
-    void render(tabId);
-  }
+  await applyLevel(level);
 };
 
 const queued = async (tab: chrome.tabs.Tab): Promise<void> => {

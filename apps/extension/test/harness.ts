@@ -35,6 +35,7 @@ type Harness = {
   title: (tab: Tab) => Promise<string>;
   evaluate: (tab: Tab, expression: string) => Promise<unknown>;
   pressTab: (tab: Tab) => Promise<void>;
+  press: (tab: Tab, act: string) => Promise<void>;
   navigate: (tab: Tab, url: string) => Promise<void>;
   restartWorker: () => Promise<void>;
   logs: () => string[];
@@ -121,6 +122,33 @@ const targetsOf = async (
   return isRecord(response) && Array.isArray(response.targetInfos)
     ? response.targetInfos.filter(isRecord)
     : [];
+};
+
+type DomNode = {
+  nodeId: number;
+  attributes?: string[];
+  children?: DomNode[];
+  shadowRoots?: DomNode[];
+};
+
+const findAct = (node: DomNode, act: string): number | null => {
+  const attributes = node.attributes ?? [];
+
+  for (let index = 0; index < attributes.length; index += 2) {
+    if (attributes[index] === "data-act" && attributes[index + 1] === act) {
+      return node.nodeId;
+    }
+  }
+
+  for (const child of [...(node.shadowRoots ?? []), ...(node.children ?? [])]) {
+    const found = findAct(child, act);
+
+    if (found !== null) {
+      return found;
+    }
+  }
+
+  return null;
 };
 
 const marked = (url: string, mark: string): string =>
@@ -287,6 +315,43 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
     }
   };
 
+  const press = async (tab: Tab, act: string): Promise<void> => {
+    const center = await vi.waitFor(
+      async () => {
+        const { root } = (await cdp.send(
+          "DOM.getDocument",
+          { depth: -1, pierce: true },
+          tab.session
+        )) as { root: DomNode };
+        const nodeId = findAct(root, act);
+
+        if (nodeId === null) {
+          throw new Error(`no ${act} on the page`);
+        }
+
+        const { model } = (await cdp.send(
+          "DOM.getBoxModel",
+          { nodeId },
+          tab.session
+        )) as { model: { content: number[] } };
+        const [left = 0, top = 0] = model.content;
+        const right = model.content[4] ?? left;
+        const bottom = model.content[5] ?? top;
+
+        return { x: (left + right) / 2, y: (top + bottom) / 2 };
+      },
+      { interval: STEP_MS, timeout: STEP_MS * 50 }
+    );
+
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await cdp.send(
+        "Input.dispatchMouseEvent",
+        { button: "left", clickCount: 1, type, ...center },
+        tab.session
+      );
+    }
+  };
+
   const urlOf = async (tab: Tab): Promise<string> =>
     String(await evaluate(tab, "location.href"));
 
@@ -420,6 +485,7 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
     openUrl,
     origin,
     other,
+    press,
     pressTab,
     restartWorker,
     screenshot,

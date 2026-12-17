@@ -16,9 +16,9 @@ Put it at the end of `<body>`. pomitka starts once the HTML is parsed. The packa
 The tag reads these attributes:
 
 :::fields
-- `data-level` `aaa`
+- `data-level` `aa|aaa`
 
-  Check at AAA. The level in Settings is then locked.
+  Check at this level. The level in Settings is then locked.
 
 - `data-wcag` `2.1`
 

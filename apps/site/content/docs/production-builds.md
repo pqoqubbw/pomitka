@@ -13,7 +13,7 @@ npm install -D pomitka
 
 ## How it drops out
 
-In a production build, Vite, webpack and Next.js (with webpack or Turbopack) read the `production` export condition and pick a no-op entry for `pomitka` and `pomitka/react`. A bundler that ignores the condition gets the full entry. It reads `process.env.NODE_ENV`, so the bundler has to replace that, and when it is `"production"`, `start()`, `createPomitka()`, `attachOverlay()` and `<Pomitka />` do nothing. In React Server Components, `pomitka` resolves to the no-op entry through the `react-server` condition in development too, because the checker runs only in the browser.
+In a production build, Vite, webpack and Next.js (with webpack or Turbopack) read the `production` export condition and pick a no-op entry for `pomitka` and `pomitka/react`. A bundler that ignores the condition gets the full entry. It reads `process.env.NODE_ENV`, so the bundler has to replace that, and when it is `"production"`, `start()`, `createPomitka()`, `attachOverlay()` and `<Pomitka />` do nothing. Without a bundler, as in a browser module that imports `dist/index.js` directly, there is no `process`, and you get the full checker. In React Server Components, `pomitka` resolves to the no-op entry through the `react-server` condition in development too, because the checker runs only in the browser.
 
 ## Each entry
 

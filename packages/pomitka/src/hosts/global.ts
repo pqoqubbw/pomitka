@@ -41,8 +41,8 @@ const liveOf = (
 };
 
 const boot = (): void => {
-  const level =
-    (injected.level ?? script?.dataset.level) === "aaa" ? "aaa" : undefined;
+  const given = injected.level ?? script?.dataset.level;
+  const level = given === "aa" || given === "aaa" ? given : undefined;
 
   const wcag = (injected.wcag ?? script?.dataset.wcag) === "2.1";
   const size = Number(injected.targetSize ?? script?.dataset.targetSize);
