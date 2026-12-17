@@ -6,6 +6,7 @@ import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 
 import { hastOf } from "../lib/docs/hast";
 import type { Doc } from "../lib/docs/pages";
+import { CodeScroll } from "./code-scroll";
 import { CopyButton } from "./copy-button";
 import { Figure } from "./figure";
 import { Icon } from "./icon";
@@ -53,7 +54,11 @@ const CUSTOM: Record<string, ComponentType<TabsProps & FigureProps>> = {
   "docs-tabs": DocsTabs,
 };
 
-const COMPONENTS: Partial<Components> = { ...CUSTOM, a: Anchor };
+const COMPONENTS: Partial<Components> = {
+  ...CUSTOM,
+  a: Anchor,
+  pre: CodeScroll,
+};
 
 const DocBody = ({ doc }: Props) =>
   toJsxRuntime(hastOf(doc.tree), {

@@ -2,10 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { DocBody } from "../../../components/doc-body";
-import { Header } from "../../../components/header";
 import { Pager } from "../../../components/pager";
 import { Rail } from "../../../components/rail";
-import { Sidebar } from "../../../components/sidebar";
 import { HOME } from "../../../content/nav";
 import { SITE_URL, allDocs, docOf, neighbors } from "../../../lib/docs/pages";
 
@@ -71,12 +69,11 @@ const Page = async ({ params }: Props) => {
     notFound();
   }
 
-  const docs = await allDocs();
   const { next, previous } = await neighbors(doc.slug);
 
   return (
-    <div className="frame">
-      <main className="main" id="content">
+    <>
+      <main className="main" id="content" tabIndex={-1}>
         <p className="sr-only">
           An index of these docs for coding agents is at /llms.txt, and every
           page is also available as Markdown at its URL with .md added.
@@ -101,9 +98,7 @@ const Page = async ({ params }: Props) => {
           />
         </nav>
       ) : null}
-      <Sidebar current={doc.slug} docs={docs} />
-      <Header />
-    </div>
+    </>
   );
 };
 

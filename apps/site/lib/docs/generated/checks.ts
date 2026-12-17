@@ -29,6 +29,10 @@ const IN_CLI: ReadonlySet<string> = new Set(
   CLI_RULES.map((rule) => rule.meta.id)
 );
 
+const NONE = "—";
+
+const HEAD = ["Check", "Rule", "Criterion", "Highest tier", "Runs in"];
+
 const ATTRIBUTE = /(?<![\w-])(?:aria-[a-z]+|lang)(?![\w-])/gu;
 
 const code = (text: string): string => `\`${text}\``;
@@ -46,7 +50,7 @@ const wcagRow = (rule: Rule): string =>
   `| ${titleOf(rule)} | ${code(rule.meta.id)} | ${code(`${rule.meta.wcag} ${rule.meta.level.toUpperCase()}`)} | ${code(rule.meta.tier ?? "certain")} | ${runsIn(rule)} |`;
 
 const improveRow = (rule: Rule): string =>
-  `| ${titleOf(rule)} | ${code(rule.meta.id)} | ${runsIn(rule)} |`;
+  `| ${titleOf(rule)} | ${code(rule.meta.id)} | ${NONE} | ${code(rule.meta.tier ?? "improve")} | ${runsIn(rule)} |`;
 
 const groupSection = (
   group: GroupId,
@@ -76,16 +80,12 @@ const markdownOf = (): Page => {
     "## WCAG checks",
     `${wcag.length} WCAG checks in ${countWord(WCAG_GROUPS.length)} groups. Each row shows the check, its rule id, its WCAG criterion and level, and the highest tier it can report. AAA checks run only when the level is AAA.`,
     ...WCAG_GROUPS.map((group) =>
-      groupSection(
-        group,
-        ["Check", "Rule", "Criterion", "Highest tier", "Runs in"],
-        wcagRow
-      )
+groupSection(group, HEAD, wcagRow)
     ),
     "## Improve checks",
     `${improve.length} improve checks in ${countWord(IMPROVE_GROUPS.length)} groups. They give advice beyond WCAG and never count toward WCAG or the CLI exit code.`,
     ...IMPROVE_GROUPS.map((group) =>
-      groupSection(group, ["Check", "Rule", "Runs in"], improveRow)
+      groupSection(group, HEAD, improveRow)
     ),
   ];
 

@@ -9,6 +9,7 @@
     "type": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "github-slugger": "2.0.0",
     "hast-util-to-jsx-runtime": "2.3.7",
     "mdast-util-directive": "3.1.0",

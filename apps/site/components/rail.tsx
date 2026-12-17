@@ -86,7 +86,7 @@ const Rail = ({ items }: Props) => {
       {items.map((item) => (
         <li key={item.id}>
           <a
-            aria-current={item.id === active ? "true" : undefined}
+            aria-current={item.id === active ? "location" : undefined}
             className="rail-link"
             href={`#${item.id}`}
           >
