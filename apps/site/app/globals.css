@@ -39,7 +39,8 @@ body {
 }
 
 ::selection {
-  background: var(--color-selection);
+  background: var(--color-fg);
+  color: var(--color-fg-inverse);
 }
 
 button {
