@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 
 import { NavList } from "./nav-list";
 import type { NavItem } from "./nav-list";
+import { Scrollbar } from "./scrollbar";
 import { SIDE_KEY } from "./side-key";
 
 type Props = {
@@ -35,15 +36,17 @@ const SideScroll = ({ items }: Props) => {
   }, []);
 
   return (
-    <ScrollArea.Root className="side-scroll">
-      <ScrollArea.Viewport className="side-viewport" ref={viewport}>
-        <ScrollArea.Content className="side-content">
+    <ScrollArea.Root className="-mt-(--side-fade) -mr-3.5 -ml-1 flex min-h-0 flex-col [--side-fade:28px]">
+      <ScrollArea.Viewport
+        className="min-h-0 flex-[0_1_auto] overscroll-contain side-fade"
+        id="side-viewport"
+        ref={viewport}
+      >
+        <ScrollArea.Content className="pt-(--side-fade) pr-3.5 pb-6 pl-1">
           <NavList items={items} />
         </ScrollArea.Content>
       </ScrollArea.Viewport>
-      <ScrollArea.Scrollbar className="scrollbar">
-        <ScrollArea.Thumb className="scrollbar-thumb" />
-      </ScrollArea.Scrollbar>
+      <Scrollbar />
     </ScrollArea.Root>
   );
 };

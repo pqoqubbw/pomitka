@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 
 import { SEARCH } from "./handles";
+import { Scrollbar } from "./scrollbar";
 import { SearchIcon } from "./search-icon";
 import { loadIndex, matches } from "./search-index";
 import type { Entry } from "./search-index";
@@ -21,7 +22,7 @@ const close = () => {
 };
 
 const keepInView = (viewport: HTMLElement | null, index: number) => {
-  const rows = viewport?.querySelectorAll<HTMLElement>(".search-result");
+  const rows = viewport?.querySelectorAll<HTMLElement>('[role="option"]');
   const row = rows?.[index];
   const first = rows?.[0];
 
@@ -126,12 +127,12 @@ const SearchPanel = () => {
       open
       value={query}
     >
-      <div className="search-input-row">
+      <div className="flex h-12 flex-none items-center gap-2.5 px-4 text-fg-muted">
         <SearchIcon />
         <Autocomplete.Input
           aria-expanded={results.length > 0}
           aria-label="Search docs"
-          className="search-input"
+          className="h-full min-w-0 flex-1 bg-transparent p-0 text-15 leading-line-24 text-fg outline-none placeholder:text-fg-subtle max-md:text-16"
           onKeyDownCapture={onKeyDownCapture}
           placeholder="Search docs"
           ref={input}
@@ -139,37 +140,44 @@ const SearchPanel = () => {
         />
       </div>
       {results.length > 0 ? (
-        <ScrollArea.Root className="search-scroll">
-          <ScrollArea.Viewport className="search-viewport" ref={viewport}>
+        <ScrollArea.Root className="flex min-h-0 flex-col border-t border-border">
+          <ScrollArea.Viewport
+            className="max-h-[calc(var(--search-row)*8.5+var(--search-pad))] min-h-0 flex-[0_1_auto] scroll-py-(--search-pad) overscroll-contain"
+            ref={viewport}
+          >
             <ScrollArea.Content>
               <Autocomplete.List
                 aria-label="Results"
-                className="search-results"
+                className="p-(--search-pad) [contain:inline-size]"
               >
                 {(entry: Entry) => (
                   <Autocomplete.Item
-                    className="search-result"
+                    className="flex h-(--search-row) cursor-default items-center justify-between gap-4 rounded-[calc(var(--search-radius)-var(--search-pad))] px-2.5 text-14 no-underline data-highlighted:bg-selected"
                     key={entry.h + entry.t}
                     render={
                       <Link href={entry.h} onNavigate={close} tabIndex={-1} />
                     }
                     value={entry}
                   >
-                    <span className="search-title">{entry.t}</span>
-                    <span className="search-page">{entry.p}</span>
+                    <span className="min-w-0 truncate font-book text-fg">
+                      {entry.t}
+                    </span>
+                    <span className="max-w-[45%] flex-none truncate text-13 text-fg-muted">
+                      {entry.p}
+                    </span>
                   </Autocomplete.Item>
                 )}
               </Autocomplete.List>
             </ScrollArea.Content>
           </ScrollArea.Viewport>
-          <ScrollArea.Scrollbar className="scrollbar">
-            <ScrollArea.Thumb className="scrollbar-thumb" />
-          </ScrollArea.Scrollbar>
+          <Scrollbar />
         </ScrollArea.Root>
       ) : null}
       <Autocomplete.Status
         className={
-          results.length === 0 && status !== "" ? "search-empty" : "sr-only"
+          results.length === 0 && status !== ""
+            ? "flex h-[calc(var(--search-row)+var(--search-pad)*2)] items-center border-t border-border px-[calc(10px+var(--search-pad))] text-14 text-fg-muted"
+            : "sr-only"
         }
       >
         {status}

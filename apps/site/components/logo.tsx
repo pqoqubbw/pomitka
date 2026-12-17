@@ -11,7 +11,7 @@ const Logo = () => {
   return (
     <svg
       aria-hidden="true"
-      className="logo"
+      className="flex-none"
       height={HEIGHT}
       viewBox={BOX}
       width={WIDTH}

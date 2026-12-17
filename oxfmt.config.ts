@@ -14,4 +14,8 @@ export default defineConfig({
     "**/test/ibm/**",
     "**/test/wpt/**",
   ],
+  sortTailwindcss: {
+    ...ultracite.sortTailwindcss,
+    stylesheet: "./apps/site/app/globals.css",
+  },
 });

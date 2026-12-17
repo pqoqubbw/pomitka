@@ -56,7 +56,7 @@ const RootLayout = ({ children }: Props) => (
       <script>{PLATFORM}</script>
     </head>
     <body>
-      <div className="root">{children}</div>
+      <div className="isolate">{children}</div>
     </body>
   </html>
 );

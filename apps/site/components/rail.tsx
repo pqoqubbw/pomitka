@@ -21,7 +21,7 @@ const Rail = ({ items }: Props) => {
 
       return node === null || node === undefined ? [] : [node];
     });
-    const end = document.querySelector(".pager");
+    const end = document.querySelector('nav[aria-label="Pages"]');
     const seen = new Set<Element>();
     let atEnd = false;
 
@@ -82,12 +82,12 @@ const Rail = ({ items }: Props) => {
   }, [items]);
 
   return (
-    <ul className="rail-list">
+    <ul>
       {items.map((item) => (
         <li key={item.id}>
           <a
             aria-current={item.id === active ? "location" : undefined}
-            className="rail-link"
+            className="flex min-h-7 items-center py-1 pl-3 text-13 font-book text-fg-muted no-underline [box-shadow:inset_1px_0_0_var(--color-border)] transition-[color,box-shadow] hover:text-fg aria-[current=location]:text-fg aria-[current=location]:[box-shadow:inset_1px_0_0_var(--color-fg)]"
             href={`#${item.id}`}
           >
             {item.label}
