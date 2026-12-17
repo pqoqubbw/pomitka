@@ -38,6 +38,10 @@ body {
   outline-offset: 2px;
 }
 
+::selection {
+  background: var(--color-selection);
+}
+
 button {
   font: inherit;
   letter-spacing: inherit;
@@ -552,6 +556,7 @@ button {
 }
 
 .code-tab {
+  position: relative;
   height: 40px;
   padding: 0;
   border: 0;
@@ -566,6 +571,18 @@ button {
 
 .code-tab[aria-selected="true"] {
   color: var(--color-fg);
+}
+
+.code-tab:focus-visible {
+  outline: none;
+}
+
+.code-tab:focus-visible::after {
+  position: absolute;
+  inset: 8px -6px;
+  border-radius: 5.5px;
+  outline: 2px solid var(--color-fg);
+  content: "";
 }
 
 .code-panel {
