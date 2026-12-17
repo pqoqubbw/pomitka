@@ -10,8 +10,8 @@
     "pomitka": "workspace:*"
   },
   "devDependencies": {
-    "@types/chrome": "0.3.9",
-    "@types/node": "^22.20.7",
+    "@types/chrome": "0.3.10",
+    "@types/node": "^22.20.8",
     "tsdown": "catalog:",
     "typescript": "catalog:"
   }
