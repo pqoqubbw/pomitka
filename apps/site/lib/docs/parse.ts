@@ -349,7 +349,7 @@ const collectLinks = (tree: Root): Link[] => {
 const nowrap = (code: InlineCode, sticky: string): Emphasis => {
   const node: Emphasis = {
     children: [code, { type: "text", value: sticky }],
-    data: { hName: "span", hProperties: { className: ["nowrap"] } },
+    data: { hName: "span", hProperties: { className: ["whitespace-nowrap"] } },
     type: "emphasis",
   };
 

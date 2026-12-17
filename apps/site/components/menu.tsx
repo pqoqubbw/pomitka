@@ -15,7 +15,11 @@ type Props = {
 };
 
 const MenuButton = () => (
-  <Drawer.Trigger className="menu-button" handle={MENU}>
+  <Drawer.Trigger
+    className="order-3 ml-4 hidden h-8 items-center rounded-[8.25px] bg-control px-2.5 text-14 font-medium text-fg-body max-md:flex"
+    handle={MENU}
+    id="menu-button"
+  >
     Menu
   </Drawer.Trigger>
 );
@@ -64,23 +68,27 @@ const MenuDrawer = ({ items }: Props) => {
       }}
     >
       <Drawer.Portal>
-        <Drawer.Backdrop className="menu-backdrop" />
-        <Drawer.Viewport className="menu-viewport">
-          <ScrollArea.Root
-            className="menu-scroll"
-            style={{ position: undefined }}
-          >
-            <ScrollArea.Viewport className="menu-scroll-viewport">
-              <ScrollArea.Content className="menu-scroll-content">
+        <Drawer.Backdrop className="fixed inset-0 bg-shade-16 opacity-[calc(1-var(--drawer-swipe-progress,0))] transition-opacity duration-(--snap) ease-(--layout) data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Drawer.Viewport className="fixed inset-0">
+          <ScrollArea.Root className="h-full" style={{ position: undefined }}>
+            <ScrollArea.Viewport className="h-full overscroll-contain">
+              <ScrollArea.Content className="flex min-h-full items-end pt-12">
                 <Drawer.Popup
-                  className="menu-sheet"
+                  className="w-full [transform:translateY(var(--drawer-swipe-movement-y,0))] rounded-t-[16px] bg-panel px-4 pb-[calc(24px+env(safe-area-inset-bottom))] [box-shadow:0_0_0_1px_var(--color-shade-8),0_-12px_32px_-16px_var(--color-shade-16)] outline-0 transition-transform duration-(--snap) ease-(--layout) data-ending-style:[transform:translateY(calc(max(100dvh,100%)+2px))] data-starting-style:[transform:translateY(calc(max(100dvh,100%)+2px))] motion-reduce:transition-none"
                   finalFocus={() => !keepFocus.current}
                 >
-                  <div aria-hidden="true" className="menu-grabber" />
+                  <div
+                    aria-hidden="true"
+                    className="mx-auto mt-2 mb-5 h-1 w-9 rounded-[2px] bg-border-strong"
+                  />
                   <Drawer.Title className="sr-only">Docs</Drawer.Title>
                   <Drawer.Close className="sr-only">Close</Drawer.Close>
-                  <Drawer.Content className="menu-body">
-                    <SearchTrigger onOpen={toSearch} returnTo=".menu-button" />
+                  <Drawer.Content className="flex flex-col gap-6">
+                    <SearchTrigger
+                      keys={false}
+                      onOpen={toSearch}
+                      returnTo="#menu-button"
+                    />
                     <NavList items={items} onNavigate={leave} />
                   </Drawer.Content>
                 </Drawer.Popup>

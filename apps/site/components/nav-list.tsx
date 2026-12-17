@@ -29,16 +29,18 @@ const NavList = ({ items, onNavigate }: Props) => {
   const path = usePathname();
 
   return (
-    <nav aria-label="Docs" className="side-nav">
+    <nav aria-label="Docs" className="flex flex-col gap-6">
       {groupsOf(items).map(([group, links]) => (
-        <div className="side-group" key={group}>
-          <p className="side-label">{group}</p>
-          <ul className="side-list">
+        <div key={group}>
+          <p className="flex h-7 items-center gap-2.5 text-13 font-semibold text-fg after:h-px after:flex-1 after:bg-border">
+            {group}
+          </p>
+          <ul>
             {links.map((item) => (
               <li key={item.href}>
                 <Link
                   aria-current={item.href === path ? "page" : undefined}
-                  className={item.mono ? "side-link mono" : "side-link"}
+                  className={`flex min-h-7 items-center py-1 text-fg-muted no-underline transition-colors hover:text-fg aria-[current=page]:text-fg ${item.mono ? "font-mono text-13 font-regular tracking-14" : "text-14 font-book"}`}
                   href={item.href}
                   onClick={() => {
                     onNavigate?.();

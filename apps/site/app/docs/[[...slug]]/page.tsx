@@ -73,21 +73,32 @@ const Page = async ({ params }: Props) => {
 
   return (
     <>
-      <main className="main" id="content" tabIndex={-1}>
+      <main
+        className="doc flex min-w-0 flex-col gap-14 pt-2 pb-30 [grid-area:main] focus:outline-none max-md:pt-8"
+        id="content"
+        tabIndex={-1}
+      >
         <p className="sr-only">
           An index of these docs for coding agents is at /llms.txt, and every
           page is also available as Markdown at its URL with .md added.
         </p>
-        <div className="title-block">
-          <h1 className={doc.mono ? "title mono" : "title"}>{doc.title}</h1>
-          <p className="lead">{doc.description}</p>
+        <div className="flex flex-col gap-3">
+          <h1
+            className={`text-32 font-semibold text-balance text-fg max-md:text-24 ${doc.mono ? "font-mono" : ""}`}
+          >
+            {doc.title}
+          </h1>
+          <p className="text-18 text-pretty text-fg-muted">{doc.description}</p>
         </div>
         <DocBody doc={doc} />
         <Pager next={next} previous={previous} />
       </main>
       {doc.toc.length > 0 ? (
-        <nav aria-labelledby="rail-label" className="rail">
-          <p className="rail-label" id="rail-label">
+        <nav
+          aria-labelledby="rail-label"
+          className="sticky top-0 flex flex-col gap-2.5 pt-4 pb-6 [grid-area:rail] max-lg:hidden"
+        >
+          <p className="text-13 font-medium text-fg" id="rail-label">
             On this page
           </p>
           <Rail

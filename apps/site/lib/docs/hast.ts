@@ -20,6 +20,14 @@ import type { Handler, State } from "mdast-util-to-hast";
 
 import { TIERS, codeDataOf, headingOf } from "./parse";
 
+type Kind = "heading" | "release" | "part" | "sub";
+
+const KIND = new WeakMap<Element, Kind>();
+
+const ROW_LISTS = new WeakSet<Element>();
+
+const SUBGROUPS = new WeakSet<Element>();
+
 const FILE_TITLE = /[./]/u;
 
 const DEFAULT = /^\s*default\b/u;
@@ -29,6 +37,96 @@ const el = (
   properties: Element["properties"],
   children: ElementContent[] = []
 ): Element => ({ children, properties, tagName, type: "element" });
+
+const cx = (classes: string): string[] => classes.split(" ");
+
+const kinded = (kind: Kind, node: Element): Element => {
+  KIND.set(node, kind);
+
+  return node;
+};
+
+const headed = (tag: string, id: string, children: ElementContent[]): Element =>
+  kinded(
+    "heading",
+    el(
+      tag,
+      {
+        className: cx(
+          "flex items-center gap-3 text-16 font-semibold text-fg after:h-px after:flex-1 after:bg-border"
+        ),
+        id,
+      },
+      children
+    )
+  );
+
+const number = (value: string): Element =>
+  el(
+    "span",
+    {
+      className: cx(
+        "flex-none font-mono text-13 font-regular tracking-0 text-fg-subtle"
+      ),
+    },
+    [text(value)]
+  );
+
+const rowClasses = (tight: boolean): string[] =>
+  tight
+    ? cx("border-b border-border py-3")
+    : cx("border-b border-border py-3.5");
+
+const swatchOf = (tier: string): string[] => {
+  if (tier === "certain") {
+    return cx("[box-shadow:inset_0_0_0_1.5px_var(--color-fix)]");
+  }
+
+  return tier === "review"
+    ? cx("[box-shadow:inset_0_0_0_1.5px_var(--color-review)]")
+    : cx("[box-shadow:inset_0_0_0_1.5px_var(--color-improve)]");
+};
+
+const block = (padding: string, children: ElementContent[]): Element =>
+  el(
+    "div",
+    {
+      className: [
+        ...cx("flex min-w-0 flex-col rounded-[11px] bg-bg-subtle"),
+        ...cx(padding),
+      ],
+      dataCode: "",
+    },
+    children
+  );
+
+const panel = (
+  layout: string,
+  children: ElementContent[],
+  properties: Element["properties"] = {}
+): Element =>
+  el(
+    "div",
+    {
+      ...properties,
+      className: [
+        ...cx(
+          "min-w-0 rounded-[7.5px] bg-bg [box-shadow:inset_0_0_0_1px_var(--color-shadow),0_1px_2px_var(--color-shadow)]"
+        ),
+        ...cx(layout),
+      ],
+    },
+    children
+  );
+
+const kindOf = (node: Element | null): Kind | undefined =>
+  node === null ? undefined : KIND.get(node);
+
+const titled = (node: Element | null): boolean => {
+  const kind = kindOf(node);
+
+  return kind === "heading" || kind === "release";
+};
 
 const text = (value: string): ElementContent => ({ type: "text", value });
 
@@ -48,48 +146,77 @@ const heading: Handler = (state, node: MdHeading) => {
   }
 
   if (info.release !== null) {
-    return el(tag, { className: ["heading", "release"], id: info.id }, [
-      el("span", { className: ["release-version"] }, [
-        text(info.release.version),
-      ]),
-      text(" "),
-      el("time", { className: ["release-date"], dateTime: info.release.date }, [
-        text(info.release.day),
-      ]),
-    ]);
+    return kinded(
+      "release",
+      el(
+        tag,
+        {
+          className: cx(
+            "flex items-baseline gap-3 text-16 font-semibold text-fg after:h-px after:flex-1 after:self-center after:bg-border"
+          ),
+          id: info.id,
+        },
+        [
+          el(
+            "span",
+            { className: cx("font-mono font-regular tracking-0 text-fg") },
+            [text(info.release.version)]
+          ),
+          text(" "),
+          el(
+            "time",
+            {
+              className: cx("text-13 font-regular text-fg-muted"),
+              dateTime: info.release.date,
+            },
+            [text(info.release.day)]
+          ),
+        ]
+      )
+    );
   }
 
-  const body = el("span", { className: ["heading-text"] }, state.all(node));
+  const body = el("span", { className: ["min-w-0"] }, state.all(node));
 
   if (info.step !== null) {
-    return el(tag, { className: ["heading", "step"], id: info.id }, [
-      el("span", { className: ["step-number"] }, [
-        text(String(info.step).padStart(2, "0")),
-      ]),
+    return headed(tag, info.id, [
+      number(String(info.step).padStart(2, "0")),
       text(" "),
       body,
     ]);
   }
 
   if (info.kind === "group") {
-    return el(tag, { className: ["heading"], id: info.id }, [
-      el("span", { className: ["heading-text"] }, [text(info.text)]),
+    return headed(tag, info.id, [
+      el("span", { className: ["min-w-0"] }, [text(info.text)]),
       text(" "),
-      el("span", { className: ["heading-count"] }, [
-        text(String(info.count ?? 0)),
-      ]),
+      number(String(info.count ?? 0)),
     ]);
   }
 
   if (info.kind === "part") {
-    return el(tag, { className: ["part"], id: info.id }, state.all(node));
+    return kinded(
+      "part",
+      el(
+        tag,
+        { className: cx("text-20 font-semibold text-fg"), id: info.id },
+        state.all(node)
+      )
+    );
   }
 
   if (node.depth === 3) {
-    return el(tag, { className: ["sub"], id: info.id }, state.all(node));
+    return kinded(
+      "sub",
+      el(
+        tag,
+        { className: cx("text-13 font-medium text-fg-muted"), id: info.id },
+        state.all(node)
+      )
+    );
   }
 
-  return el(tag, { className: ["heading"], id: info.id }, [body]);
+  return headed(tag, info.id, [body]);
 };
 
 const copy = (): Element => el("docs-copy", {});
@@ -113,26 +240,42 @@ const code: Handler = (_state, node: Code) => {
   const lines = node.value.split("\n").length;
 
   if (title === null) {
-    return el(
-      "div",
-      { className: ["code"], dataLines: lines === 1 ? "one" : "many" },
-      [
-        el("div", { className: ["code-panel", "code-solo"] }, [
-          pre(node),
-          copy(),
-        ]),
-      ]
-    );
+    const one = lines === 1;
+
+    return block("p-[3.5px]", [
+      panel(
+        one
+          ? "flex min-h-10 items-center justify-between pr-[12.5px]"
+          : "flex items-start justify-between py-[12.5px] pr-[12.5px]",
+        [pre(node), copy()],
+        { dataSolo: one ? "one" : "many" }
+      ),
+    ]);
   }
 
-  return el("div", { className: ["code"], dataLines: "many" }, [
-    el("div", { className: ["code-bar"] }, [
-      el("span", { className: ["code-title"], dataKind: titleKind(title) }, [
-        text(title),
-      ]),
-      copy(),
-    ]),
-    el("div", { className: ["code-panel"] }, [pre(node)]),
+  return block("px-[3.5px] pb-[3.5px]", [
+    el(
+      "div",
+      {
+        className: cx(
+          "flex h-10 flex-none items-center justify-between gap-3 px-[12.5px]"
+        ),
+      },
+      [
+        el(
+          "span",
+          {
+            className:
+              titleKind(title) === "file"
+                ? cx("font-mono text-12 tracking-0 text-fg-muted")
+                : cx("text-13 font-medium text-fg"),
+          },
+          [text(title)]
+        ),
+        copy(),
+      ]
+    ),
+    panel("py-[12.5px]", [pre(node)]),
   ]);
 };
 
@@ -228,37 +371,61 @@ const defRow = (state: State, item: ListItem, tier: boolean): Element => {
     parts.push(
       el("span", {
         ariaHidden: "true",
-        className: ["swatch"],
-        dataTier: tierName,
+        className: [
+          ...cx("my-0.5 h-4 w-7 flex-none self-center rounded-[5.5px]"),
+          ...swatchOf(tierName),
+        ],
       })
     );
   }
 
   if (head.term) {
     parts.push(
-      el("span", { className: ["def-term"] }, inline(state, head.name))
+      el(
+        "span",
+        { className: cx("font-medium text-fg") },
+        inline(state, head.name)
+      )
     );
   } else {
     parts.push(
-      el("span", { className: ["def-name"] }, [
-        text(head.name[0]?.type === "inlineCode" ? head.name[0].value : ""),
-      ])
+      el(
+        "span",
+        {
+          className: cx(
+            "font-mono text-13 leading-5 tracking-0 whitespace-pre-wrap text-fg"
+          ),
+        },
+        [text(head.name[0]?.type === "inlineCode" ? head.name[0].value : "")]
+      )
     );
   }
 
   if (head.arg !== null) {
     parts.push(
       text(" "),
-      el("span", { className: ["def-arg"] }, [
-        text(head.arg[0]?.type === "inlineCode" ? head.arg[0].value : ""),
-      ])
+      el(
+        "span",
+        {
+          className: cx("font-mono text-13 leading-5 tracking-0 text-fg-muted"),
+        },
+        [text(head.arg[0]?.type === "inlineCode" ? head.arg[0].value : "")]
+      )
     );
   }
 
   if (head.fallback !== null) {
     parts.push(
       text(" "),
-      el("span", { className: ["def-default"] }, inline(state, head.fallback))
+      el(
+        "span",
+        {
+          className: cx(
+            "text-12 leading-5 tracking-0 text-fg-subtle [&_code]:[font-size:var(--text-12)]"
+          ),
+        },
+        inline(state, head.fallback)
+      )
     );
   }
 
@@ -267,10 +434,26 @@ const defRow = (state: State, item: ListItem, tier: boolean): Element => {
     ...state.all({ children: body, type: "listItem", spread: true }),
   ];
 
-  return el("div", { className: ["def-row"] }, [
-    el("dt", { className: ["def-head"] }, parts),
-    el("dd", { className: ["def-body"] }, description),
-  ]);
+  return el(
+    "div",
+    {
+      className: cx(
+        "flex flex-col gap-1 border-b border-border py-3.5 first:border-t"
+      ),
+    },
+    [
+      el(
+        "dt",
+        { className: cx("flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5") },
+        parts
+      ),
+      el(
+        "dd",
+        { className: cx("flex flex-col gap-2 empty:hidden") },
+        description
+      ),
+    ]
+  );
 };
 
 const listItems = (list: List): ListItem[] => list.children;
@@ -282,16 +465,31 @@ const fields = (
 ): Element =>
   el(
     "dl",
-    { className: ["defs", ...(tier ? ["tiers"] : [])] },
+    {},
     listItems(onlyList(node)).map((item) => defRow(state, item, tier))
   );
 
+const rowList = (list: Element): Element => {
+  list.properties.className = ["block"];
+  ROW_LISTS.add(list);
+
+  for (const item of list.children) {
+    if (item.type === "element") {
+      item.properties.className = rowClasses(false);
+    }
+  }
+
+  return list;
+};
+
 const rows = (state: State, node: ContainerDirective): Element =>
-  el(
-    "ul",
-    { className: ["rows"] },
-    listItems(onlyList(node)).map((item) =>
-      el("li", { className: ["row"] }, state.all({ ...item, spread: true }))
+  rowList(
+    el(
+      "ul",
+      {},
+      listItems(onlyList(node)).map((item) =>
+        el("li", {}, state.all({ ...item, spread: true }))
+      )
     )
   );
 
@@ -319,15 +517,21 @@ const tabs = (state: State, node: ContainerDirective): Element => {
   return el(
     "docs-tabs",
     {
-      labels: JSON.stringify(panels.map((panel) => panel.label)),
-      titles: JSON.stringify(panels.map((panel) => panel.title)),
+      labels: JSON.stringify(panels.map((tab) => tab.label)),
+      titles: JSON.stringify(panels.map((tab) => tab.title)),
     },
-    panels.map((panel) =>
-      el("div", { className: ["tab-body"] }, [
-        el("div", { className: ["tab-code"] }, [
-          el("div", { className: ["code-panel"] }, [pre(panel.code)]),
-        ]),
-        ...state.all({ children: panel.rest, type: "blockquote" }),
+    panels.map((tab) =>
+      el("div", { className: cx("flex flex-col gap-4") }, [
+        el(
+          "div",
+          {
+            className: cx(
+              "rounded-b-[11px] bg-bg-subtle px-[3.5px] pb-[3.5px]"
+            ),
+          },
+          [panel("py-[12.5px]", [pre(tab.code)])]
+        ),
+        ...state.all({ children: tab.rest, type: "blockquote" }),
       ])
     )
   );
@@ -391,7 +595,8 @@ const subgroups = (body: ElementContent[]): ElementContent[] => {
 
   for (const node of body) {
     if (isHeading(node, "h3")) {
-      group = el("div", { className: ["subgroup"] }, [node]);
+      group = el("div", { className: cx("flex flex-col gap-2") }, [node]);
+      SUBGROUPS.add(group);
       out.push(group);
     } else if (group === null || node.type === "text") {
       if (node.type !== "text" || node.value.trim() !== "") {
@@ -403,12 +608,6 @@ const subgroups = (body: ElementContent[]): ElementContent[] => {
   }
 
   return out;
-};
-
-const classesOf = (node: Element | null): string[] => {
-  const value = node?.properties.className;
-
-  return Array.isArray(value) ? value.map(String) : [];
 };
 
 const NONE = "—";
@@ -447,41 +646,73 @@ const markGroupTable = (body: ElementContent[]): void => {
   visitCells(table);
 };
 
+const tighten = (body: ElementContent[]): void => {
+  for (const node of body) {
+    if (node.type === "element" && ROW_LISTS.has(node)) {
+      for (const item of node.children) {
+        if (item.type === "element") {
+          item.properties.className = rowClasses(true);
+        }
+      }
+    }
+  }
+};
+
+const spaced = (children: ElementContent[]): ElementContent[] => {
+  let previous: Element | null = null;
+
+  for (const node of children) {
+    if (node.type !== "element") {
+      continue;
+    }
+
+    if (SUBGROUPS.has(node) && previous !== null && !titled(previous)) {
+      node.properties.className = cx("mt-3 flex flex-col gap-2");
+    }
+
+    previous = node;
+  }
+
+  return children;
+};
+
+const gapOf = (head: Element | null, tight: boolean): string => {
+  if (kindOf(head) === "part") {
+    return "gap-3";
+  }
+
+  return tight ? "gap-2" : "gap-4";
+};
+
 const section = (head: Element | null, body: ElementContent[]): Element => {
-  const kinds = classesOf(head);
+  const release = kindOf(head) === "release";
   const table = head !== null && rowCount(body) !== null;
   const grouped = head?.tagName === "h3" || table;
-  const tight = grouped || kinds.includes("release");
+  const tight = grouped || release;
 
   if (table) {
     markGroupTable(body);
   }
 
-  if (kinds.includes("release")) {
+  if (release) {
     for (const node of body) {
       if (isHeading(node, "ul")) {
-        node.properties.className = ["rows"];
-
-        for (const item of node.children) {
-          if (item.type === "element") {
-            item.properties.className = ["row"];
-          }
-        }
+        rowList(node);
       }
     }
+  }
+
+  if (tight) {
+    tighten(body);
   }
 
   return el(
     head === null ? "div" : "section",
     {
       ...(head === null ? {} : { ariaLabelledby: String(head.properties.id) }),
-      className: [
-        "section",
-        ...(tight ? ["tight"] : []),
-        ...(kinds.includes("part") ? ["part-section"] : []),
-      ],
+      className: cx(`flex min-w-0 flex-col ${gapOf(head, tight)}`),
     },
-    [...(head === null ? [] : [head]), ...subgroups(body)]
+    spaced([...(head === null ? [] : [head]), ...subgroups(body)])
   );
 };
 
@@ -501,10 +732,7 @@ const sectionize = (root: HastRoot): HastRoot => {
       continue;
     }
 
-    if (
-      isHeading(node, "h2") ||
-      (isHeading(node, "h3") && classesOf(node).includes("heading"))
-    ) {
+    if (isHeading(node, "h2") || (isHeading(node, "h3") && titled(node))) {
       flush();
       head = node;
       body = [];
