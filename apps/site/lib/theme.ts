@@ -6,7 +6,9 @@ import {
   COPIED,
   EASE,
   FAST,
+  LAYOUT,
   SLOW,
+  SNAP_MAX,
   SWAP_BLUR,
   SWAP_SCALE,
 } from "../../../packages/pomitka/src/ui/metrics";
@@ -48,7 +50,7 @@ const themeCss = (): string => {
     .join(";");
 
   return [
-    `:root{--ease:${EASE};--fast:${FAST}ms;--base:${BASE}ms;--slow:${SLOW}ms;--copied:${COPIED}ms;--swap-scale:${SWAP_SCALE};--swap-blur:${SWAP_BLUR}px}`,
+    `:root{--ease:${EASE};--fast:${FAST}ms;--base:${BASE}ms;--slow:${SLOW}ms;--snap:${SNAP_MAX}ms;--layout:${LAYOUT};--copied:${COPIED}ms;--swap-scale:${SWAP_SCALE};--swap-blur:${SWAP_BLUR}px}`,
     `@media (prefers-color-scheme:dark){:root{${dark}}}`,
   ].join("\n");
 };

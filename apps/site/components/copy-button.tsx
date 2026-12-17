@@ -52,22 +52,24 @@ const CopyButton = ({ copy, done }: Props) => {
   };
 
   return (
-    <button
-      aria-label="Copy code"
-      className="copy"
-      data-copied={copied ? "" : undefined}
-      onClick={onClick}
-      ref={ref}
-      type="button"
-    >
-      <span aria-hidden="true" className="copy-glyphs">
-        <span className="copy-from">{copy}</span>
-        <span className="copy-to">{done}</span>
-      </span>
+    <>
+      <button
+        aria-label="Copy code"
+        className="copy"
+        data-copied={copied ? "" : undefined}
+        onClick={onClick}
+        ref={ref}
+        type="button"
+      >
+        <span aria-hidden="true" className="copy-glyphs">
+          <span className="copy-from">{copy}</span>
+          <span className="copy-to">{done}</span>
+        </span>
+      </button>
       <span aria-live="polite" className="sr-only">
         {copied ? "Copied" : ""}
       </span>
-    </button>
+    </>
   );
 };
 

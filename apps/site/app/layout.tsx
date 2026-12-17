@@ -27,6 +27,9 @@ const MONO = localFont({
   weight: "400 600",
 });
 
+const PLATFORM =
+  'document.documentElement.dataset.platform=/Mac|iPhone|iPad/.test(navigator.platform)?"mac":"other"';
+
 const metadata: Metadata = {
   metadataBase: new URL("https://pomitka.com"),
   title: { default: "Pomitka", template: "%s | Pomitka docs" },
@@ -37,7 +40,11 @@ const viewport: Viewport = {
 };
 
 const RootLayout = ({ children }: Props) => (
-  <html className={`${SANS.variable} ${MONO.variable}`} lang="en">
+  <html
+    suppressHydrationWarning
+    className={`${SANS.variable} ${MONO.variable}`}
+    lang="en"
+  >
     <head>
       <link
         href="/llms.txt"
@@ -46,8 +53,11 @@ const RootLayout = ({ children }: Props) => (
         type="text/plain"
       />
       <style>{themeCss()}</style>
+      <script>{PLATFORM}</script>
     </head>
-    <body>{children}</body>
+    <body>
+      <div className="root">{children}</div>
+    </body>
   </html>
 );
 

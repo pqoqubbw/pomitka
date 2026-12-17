@@ -411,11 +411,51 @@ const classesOf = (node: Element | null): string[] => {
   return Array.isArray(value) ? value.map(String) : [];
 };
 
+const NONE = "—";
+
+const textOf = (node: ElementContent): string => {
+  if (node.type === "text") {
+    return node.value;
+  }
+
+  return node.type === "element" ? node.children.map(textOf).join("") : "";
+};
+
+const visitCells = (node: Element): void => {
+  for (const kid of node.children) {
+    if (kid.type !== "element") {
+      continue;
+    }
+
+    if (kid.tagName === "td" && textOf(kid).trim() === NONE) {
+      kid.properties.className = ["none"];
+    }
+
+    visitCells(kid);
+  }
+};
+
+const markGroupTable = (body: ElementContent[]): void => {
+  const table = body.find((node): node is Element => isHeading(node, "table"));
+
+  if (table === undefined) {
+    return;
+  }
+
+  table.properties.className = ["group-table"];
+
+  visitCells(table);
+};
+
 const section = (head: Element | null, body: ElementContent[]): Element => {
   const kinds = classesOf(head);
-  const grouped =
-    head?.tagName === "h3" || (head !== null && rowCount(body) !== null);
+  const table = head !== null && rowCount(body) !== null;
+  const grouped = head?.tagName === "h3" || table;
   const tight = grouped || kinds.includes("release");
+
+  if (table) {
+    markGroupTable(body);
+  }
 
   if (kinds.includes("release")) {
     for (const node of body) {

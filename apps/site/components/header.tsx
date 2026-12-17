@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ROOT } from "../lib/docs/source";
 import { CHROME, GITHUB } from "./glyphs";
 import { Logo } from "./logo";
+import { MenuButton } from "./menu";
 
 const STORE =
   "https://chromewebstore.google.com/detail/pomitka/diijjajdmmfpjlhfnfifgaieinaefpcp";
@@ -33,9 +34,7 @@ const Header = () => (
     <Link aria-label="Pomitka" className="brand" href="/docs">
       <Logo />
     </Link>
-    <button className="menu-button" popoverTarget="sidebar" type="button">
-      Menu
-    </button>
+    <MenuButton />
     <nav aria-label="Elsewhere" className="top-links">
       <a className="top-link" href={STORE} rel="noreferrer" target="_blank">
         <svg aria-hidden="true" height="14" viewBox="0 0 16 16" width="14">
