@@ -364,7 +364,10 @@ const canvasesOf = (ctx: RuleContext): Canvas[] => {
   const canvas = canvasColor(ctx);
 
   return canvas.unknown
-    ? [canvas, { color: DARK_CANVAS, sheer: canvas.sheer, unknown: true }]
+    ? [
+        canvas,
+        { color: DARK_CANVAS, dark: true, sheer: canvas.sheer, unknown: true },
+      ]
     : [canvas];
 };
 

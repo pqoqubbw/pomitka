@@ -110,15 +110,15 @@ const fitsIn = (
   scroller: Element
 ): { chip: boolean; clipped: boolean } => {
   const box = scroller.getBoundingClientRect();
+  const open = scroller.scrollHeight <= scroller.clientHeight;
 
   return {
     chip: chips.length > 0,
     clipped: chips.some(
       (chip) =>
         chip.left < box.left ||
-        chip.top < box.top ||
         chip.left + chip.w > box.right ||
-        chip.top + chip.h > box.bottom
+        (!open && (chip.top < box.top || chip.top + chip.h > box.bottom))
     ),
   };
 };

@@ -2017,6 +2017,34 @@ describe("contrast on rows taken from real pages", () => {
     }
   });
 
+  it("base-ui.com/llms.txt plain text the browser shows on its own dark canvas", async () => {
+    document.body.innerHTML = `<section><style>:root { color-scheme: dark; background: none; } body { background: none; }</style>
+      <pre style="margin: 0; font: 13px/20px monospace"># Base UI</pre>
+      <p data-expect="contrast:certain" style="margin: 8px 0 0; color: rgb(68, 68, 68); font: 16px sans-serif">Overview</p>
+      <div style="position: relative; height: 40px; margin: 8px 0 0">
+        <div style="position: absolute; left: 0; top: 0; width: 60px; height: 40px; background: rgb(40, 40, 40)"></div>
+        <p data-expect="contrast:certain" style="position: absolute; left: 20px; top: 10px; margin: 0; color: rgb(90, 90, 90); font: 16px sans-serif">Releases</p>
+      </div>
+      <div style="position: relative; height: 40px; margin: 8px 0 0">
+        <div style="position: absolute; left: 0; top: 0; width: 60px; height: 40px; background: rgb(40, 40, 40); filter: blur(4px)"></div>
+        <p style="position: absolute; left: 20px; top: 10px; margin: 0; color: rgb(200, 200, 200); font: 16px sans-serif">Handbook</p>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const running = engine;
+
+    await vi.waitFor(
+      async () => {
+        expect(running.loading()).toBe(false);
+        await running.flushNow();
+        expect(mismatches(running, "aa")).toStrictEqual([]);
+      },
+      { interval: 50, timeout: 6000 }
+    );
+  });
+
   it("lynx.invisible-island.net links above a fixed body image that no scroll brings under them", async () => {
     document.body.innerHTML = `<section><style>html { background: none; } body { background: ${PAGE} no-repeat fixed center 200px; }</style>
       <p style="margin: 0; padding: 8px 20px; height: 40px"><a href="#home" style="color: rgb(0, 0, 238); font: 16px sans-serif">https://lynx.invisible-island.net/</a></p>

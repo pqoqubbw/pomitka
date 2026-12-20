@@ -744,10 +744,10 @@ const ICONS: readonly EdgeCase[] = [
     why: "1.31:1",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: `<style>:root{color-scheme:dark}</style><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#3f3f46">${STROKE}</button>`,
     name: "dark color-scheme with no background set",
-    why: "the canvas color depends on the scheme, review",
+    why: "the browser's dark canvas is read from Canvas, and the icon is under 3:1 on it",
   },
   {
     expect: { "#t": "none" },
@@ -1275,10 +1275,10 @@ const BOUNDARY: readonly EdgeCase[] = [
     why: "no edge reaches 3:1",
   },
   {
-    expect: { "#t": "none" },
+    expect: { "#t": "review" },
     html: `<style>:root{color-scheme:dark}</style><input id="t" style="border:1px solid #555;background:transparent;width:180px">`,
-    name: "field on an unknown dark canvas",
-    why: "the canvas color depends on the scheme, not guessed as white",
+    name: "field on the browser's dark canvas",
+    why: "the canvas is read from Canvas, not guessed as white, and the border is under 3:1 on it",
   },
 ];
 
