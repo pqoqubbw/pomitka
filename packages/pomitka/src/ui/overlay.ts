@@ -2691,7 +2691,13 @@ const createOverlay = (
 
   const measureScroller = (layer: Layer): ScrollerPlace => {
     const s = required(layer.source);
-    const open = layer.whole && s.scrollHeight <= s.clientHeight;
+    const { overflowY } = getComputedStyle(s);
+    const open =
+      layer.whole &&
+      s.scrollHeight <= s.clientHeight &&
+      (s.scrollWidth > s.clientWidth ||
+        overflowY === "hidden" ||
+        overflowY === "clip");
     let clip: string | null = null;
 
     if (layer.parent) {
@@ -2705,8 +2711,6 @@ const createOverlay = (
 
       clip = `position:absolute;left:${left}px;top:${top}px;width:${s.clientWidth}px;height:${s.clientHeight}px;${cut}`;
     }
-
-    const { overflowY } = getComputedStyle(s);
 
     return {
       clip,

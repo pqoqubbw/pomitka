@@ -340,6 +340,68 @@ describe("contrast under scroll fades", () => {
     await expect(settled(engine)).resolves.toStrictEqual([]);
   });
 
+  it("a fixed edge fade still counts after a script mirrors the scroll into one unrelated property", async () => {
+    document.body.innerHTML = `<section>
+      <div data-strip style="${BOX}; height: 36px; display: flex; overflow-x: scroll; overflow-y: hidden; scrollbar-width: none; mask-image: linear-gradient(to right, rgb(0, 0, 0) 80%, transparent)">
+        ${["index", "button", "checkbox", "field", "form", "switch"]
+          .map(
+            (name) =>
+              `<a href="#${name}" style="flex: none; padding: 6px 12px; color: rgb(100, 100, 100)">${name}.tsx</a>`
+          )
+          .join("")}
+      </div>
+    </section>`;
+
+    const strip = document.querySelector<HTMLElement>("[data-strip]");
+
+    if (strip === null) {
+      throw new Error("the strip did not render");
+    }
+
+    const mirror = (): void => {
+      strip.style.setProperty("--scroll-x", `${strip.scrollLeft}px`);
+    };
+
+    mirror();
+    strip.addEventListener("scroll", mirror);
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    const quiet = async (): Promise<string[]> => {
+      await vi.waitFor(async () => {
+        expect(engine.loading()).toBe(false);
+        await engine.flushNow();
+      });
+
+      return verdicts(engine).toSorted();
+    };
+
+    const atLoad = await quiet();
+
+    expect(atLoad).not.toStrictEqual([]);
+
+    const { passes } = engine.stats;
+
+    await new Promise((resolve) => {
+      strip.addEventListener("scroll", resolve, { once: true });
+      strip.scrollLeft = 120;
+    });
+
+    engine.rescan();
+
+    await vi.waitFor(
+      async () => {
+        await engine.flushNow();
+        expect(engine.stats.passes).toBeGreaterThan(passes);
+      },
+      { interval: 100, timeout: 4000 }
+    );
+
+    await expect(quiet()).resolves.toStrictEqual(atLoad);
+  });
+
   it.each(CASES)("$name", async ({ html }) => {
     document.body.innerHTML = `<section>${html}</section>`;
 

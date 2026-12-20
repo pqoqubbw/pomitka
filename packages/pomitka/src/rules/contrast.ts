@@ -886,6 +886,18 @@ const darkCanvas = (): Rgba | null => {
   return DARK_CANVAS.color;
 };
 
+const ownCanvas = (): boolean => {
+  if (window.top === window) {
+    return true;
+  }
+
+  const owner = window.frameElement;
+
+  return (
+    owner !== null && !getComputedStyle(owner).colorScheme.includes("dark")
+  );
+};
+
 const canvasColor = (ctx: RuleContext): Canvas =>
   ctx.pass("contrast:canvas", () => {
     const html = DOC.documentElement(document);
@@ -898,7 +910,8 @@ const canvasColor = (ctx: RuleContext): Canvas =>
       (!scheme.includes("light") ||
         matchMedia("(prefers-color-scheme: dark)").matches);
 
-    const floor = dark ? darkCanvas() : WHITE;
+    const own = ownCanvas();
+    const floor = dark && own ? darkCanvas() : WHITE;
 
     return {
       color: unpremultiply(
@@ -906,7 +919,7 @@ const canvasColor = (ctx: RuleContext): Canvas =>
       ),
       dark: source.a < 1 && dark,
       sheer: source.a > 0 && source.a < 1,
-      unknown: source.a < 1 && floor === null,
+      unknown: source.a < 1 && ((dark && !own) || floor === null),
     };
   });
 
@@ -2367,29 +2380,33 @@ const mirrorsScroll = (node: Element, axis: "x" | "y"): boolean => {
     return false;
   }
 
-  const done = axis === "x" ? node.scrollLeft : node.scrollTop;
+  const done = Math.abs(axis === "x" ? node.scrollLeft : node.scrollTop);
   const room =
     axis === "x"
       ? node.scrollWidth - node.clientWidth
       : node.scrollHeight - node.clientHeight;
-  const marks = [Math.abs(done), room - Math.abs(done)].filter(
-    (mark) => mark >= MIRROR_MIN
-  );
+
+  if (room < MIRROR_MIN) {
+    return false;
+  }
+
+  const values: number[] = [];
 
   for (let at = 0; at < style.length; at += 1) {
     const name = style.item(at);
     const value = style.getPropertyValue(name).trim();
 
-    if (
-      name.startsWith("--") &&
-      value.endsWith("px") &&
-      marks.some((mark) => Math.abs(Number(value.slice(0, -2)) - mark) <= 1)
-    ) {
-      return true;
+    if (name.startsWith("--") && value.endsWith("px")) {
+      values.push(Number(value.slice(0, -2)));
     }
   }
 
-  return false;
+  const start = values.findIndex((value) => Math.abs(value - done) <= 1);
+  const end = values.findIndex(
+    (value, at) => at !== start && Math.abs(value - (room - done)) <= 1
+  );
+
+  return start !== -1 && end !== -1;
 };
 
 const edgeFade = (
