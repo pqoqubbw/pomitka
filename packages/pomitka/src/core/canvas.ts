@@ -8,6 +8,7 @@ import { recheckLater } from "./later";
 import { leadingNumber } from "./number";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
+import { signed } from "./sign";
 
 type Slice = { height: number; width: number; x: number; y: number };
 
@@ -38,11 +39,7 @@ const MARGIN = 24;
 
 const ALPHA = 3;
 
-const SIGN_BASE = 257;
-
 const ALPHA_WORD = 16_777_216;
-
-const SIGN_PRIME = 4_294_967_291;
 
 const WATCHES = new WeakMap<RuleContext, WeakMap<HTMLCanvasElement, Watch>>();
 
@@ -114,15 +111,18 @@ const printFrom = (data: Uint8ClampedArray): Print => {
     data.byteOffset,
     data.byteLength / 4
   );
-  let sign = 0;
-  let drawn = false;
+  const { length } = words;
+  let sign = length;
+  let top = 0;
 
-  for (const word of words) {
-    sign = (sign * SIGN_BASE + word + 1) % SIGN_PRIME;
-    drawn ||= word >= ALPHA_WORD;
+  for (let at = 0; at < length; at += 1) {
+    const word = words[at] ?? 0;
+
+    sign = signed(sign, word);
+    top = Math.max(top, word);
   }
 
-  return { drawn, sign };
+  return { drawn: top >= ALPHA_WORD, sign };
 };
 
 const printOf = (canvas: HTMLCanvasElement, ctx: RuleContext): Print | null => {

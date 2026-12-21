@@ -12,6 +12,7 @@ import {
   scratch,
 } from "./picture";
 import type { Bounds, Box, Picture } from "./picture";
+import { signed } from "./sign";
 
 type Span = { x0: number; y0: number; x1: number; y1: number };
 
@@ -115,11 +116,12 @@ const TRAIL_SNAP = 524_288;
 
 const PROBE = 256;
 
-const SIGN_BASE = 257;
-
-const SIGN_PRIME = 4_294_967_291;
+const RADIX = BYTE + 1;
 
 const CHANNELS = [0, 1, 2] as const;
+
+const packed = (a: number, b: number, c: number): number =>
+  (a * RADIX + b) * RADIX + c;
 
 const HELD = new WeakMap<HTMLCanvasElement, Held>();
 
@@ -328,9 +330,8 @@ const printOf = ({ black, span, white }: Snap, part: Span): Print => {
       over0 = Math.max(over0, light0);
       over1 = Math.max(over1, light1);
       over2 = Math.max(over2, light2);
-      sign = (sign * SIGN_BASE + dark0 * (BYTE + 1) + light0 + 1) % SIGN_PRIME;
-      sign = (sign * SIGN_BASE + dark1 * (BYTE + 1) + light1 + 1) % SIGN_PRIME;
-      sign = (sign * SIGN_BASE + dark2 * (BYTE + 1) + light2 + 1) % SIGN_PRIME;
+      sign = signed(sign, packed(dark0, dark1, dark2));
+      sign = signed(sign, packed(light0, light1, light2));
       from += 4;
     }
   }
@@ -365,7 +366,7 @@ const merged = (a: Tones | null, b: Tones): Tones =>
 
 const joined = (a: Print, b: Print): Print => ({
   inked: a.inked || b.inked,
-  sign: (a.sign * SIGN_BASE + b.sign + 1) % SIGN_PRIME,
+  sign: signed(a.sign, b.sign),
   tones: merged(a.tones, b.tones),
 });
 
@@ -457,13 +458,7 @@ const coarse = (tiles: Tiles, part: Span): Print => {
         tones.under[channel] = Math.min(tones.under[channel] ?? 0, under);
         tones.over[channel] = Math.max(tones.over[channel] ?? 0, over);
 
-        sign =
-          (sign * SIGN_BASE +
-            (((1 * (BYTE + 1) + low) * (BYTE + 1) + high) * (BYTE + 1) +
-              under) *
-              (BYTE + 1) +
-            over) %
-          SIGN_PRIME;
+        sign = signed(sign, low * RADIX ** 3 + packed(high, under, over));
       }
     }
   }

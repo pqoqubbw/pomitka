@@ -34,6 +34,7 @@ import {
   sweepsClear,
   textCovered,
   textRects,
+  tilted,
   underOthers,
   upright,
   veiled,
@@ -846,6 +847,38 @@ const rectOf = (el: Element, ctx: RuleContext): DOMRect => {
   rects.set(el, rect);
 
   return rect;
+};
+
+const newUpright = (): Map<Element, boolean> => new Map();
+
+const uprightIn = (el: Element, ctx: RuleContext): boolean => {
+  const known = ctx.slice("contrast:upright", newUpright);
+  const line: Element[] = [];
+  let result = true;
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const found = known.get(at);
+
+    if (found !== undefined) {
+      result = found;
+
+      break;
+    }
+
+    line.push(at);
+
+    if (tilted(getComputedStyle(at))) {
+      result = false;
+
+      break;
+    }
+  }
+
+  for (const at of line) {
+    known.set(at, result);
+  }
+
+  return result;
 };
 
 const schemeMeta = (): string =>
@@ -6141,7 +6174,7 @@ const veilsOver = (
     }
 
     const layer = readLayer(at, ctx);
-    const above = paintsBelow(node, at);
+    const above = sunkUnder(node, at);
 
     if (above && sunk) {
       return null;
@@ -6733,7 +6766,7 @@ const hides = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
     box.top <= text.top - spill &&
     box.right >= text.right + spill &&
     box.bottom >= text.bottom + spill &&
-    upright(node) &&
+    uprightIn(node, ctx) &&
     paintsOver(node, judge.el) &&
     keepsPaint(node, judge, box, ctx)
   );
@@ -6841,7 +6874,7 @@ const screensOver = (
     box !== null &&
     plainScreen(node, judge.el) &&
     solidPaint(layer.style) &&
-    upright(node) &&
+    uprightIn(node, ctx) &&
     paintsOver(node, judge.el) &&
     keepsPaint(node, judge, box, ctx)
   );
@@ -7240,7 +7273,7 @@ const tintsOver = (node: Element, judge: Judge, ctx: RuleContext): Layer[] => {
   ) {
     layers.push(readLayer(at, ctx));
 
-    if (paintsBelow(node, at)) {
+    if (sunkUnder(node, at)) {
       reach = layers.length;
     }
   }
@@ -7589,6 +7622,11 @@ const edged = (
   { ctx, still }: { ctx: RuleContext; still: boolean }
 ): boolean => {
   const { text } = judge;
+
+  if (judge.floor !== null && sunkUnder(node, judge.floor)) {
+    return false;
+  }
+
   const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map((side) =>
     rimOf(style, side)
   );
@@ -7607,9 +7645,7 @@ const edged = (
         strip.height > 0 &&
         intersects(strip, text) &&
         (!inked() || inkOver(judge.el, strip))
-    ) &&
-    !paintsAbove(node, judge.el) &&
-    !(judge.floor !== null && sunkUnder(node, judge.floor))
+    ) && !paintsAbove(node, judge.el)
   );
 };
 
@@ -7680,6 +7716,13 @@ const underGroup = (node: Element, judge: Judge): boolean =>
   judge.group.contains(node) &&
   !paintsAbove(node, judge.el);
 
+const underFloor = (node: Element, judge: Judge, plain: boolean): boolean =>
+  !judge.fails &&
+  judge.floor !== null &&
+  !(plain && tagOf(node) === "svg") &&
+  sunkUnder(node, judge.floor) &&
+  !paintsAbove(node, judge.el);
+
 const behindHider = (
   node: Element,
   judge: Judge,
@@ -7727,7 +7770,10 @@ const holdsBeside =
       return known;
     }
 
-    if (behindHider(node, judge, plain, ctx)) {
+    if (
+      underFloor(node, judge, plain) ||
+      behindHider(node, judge, plain, ctx)
+    ) {
       return true;
     }
 
@@ -7889,8 +7935,13 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
 
 const SAME_BOX = 0.5;
 
-const textShape = (owner: Element | null, text: DOMRect): Point[] => {
-  const frame = owner === null || upright(owner) ? null : textFrame(owner);
+const textShape = (
+  owner: Element | null,
+  text: DOMRect,
+  ctx: RuleContext
+): Point[] => {
+  const frame =
+    owner === null || uprightIn(owner, ctx) ? null : textFrame(owner);
   const corners = frame === null ? null : cornersOf(frame);
   const xs = corners?.map(([x]) => x) ?? [];
   const ys = corners?.map(([, y]) => y) ?? [];
@@ -7915,7 +7966,7 @@ const shadowCaps = (
   }
 
   const box = rectOf(node, ctx);
-  const shape = textShape(at === undefined ? el : null, text);
+  const shape = textShape(at === undefined ? el : null, text, ctx);
 
   if (box.width === 0 && box.height === 0) {
     const caps = shadowReach(style.boxShadow, box, shape);
@@ -7927,7 +7978,7 @@ const shadowCaps = (
     return null;
   }
 
-  if (upright(node)) {
+  if (uprightIn(node, ctx)) {
     return shadowReach(style.boxShadow, box, shape);
   }
 

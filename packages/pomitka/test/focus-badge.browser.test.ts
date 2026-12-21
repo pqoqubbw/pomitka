@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 
 import { createPomitka } from "../src";
@@ -50,6 +50,32 @@ const controlled = (shadow: ShadowRoot, badge: Element): string | null => {
   return id === null
     ? null
     : (shadow.querySelector<HTMLElement>(`#${id}`)?.dataset.slice ?? "");
+};
+
+const EVENT_GAP_MS = 8;
+
+const steadyClock = (): void => {
+  const times = new WeakMap<Event, number>();
+  let now = 0;
+
+  const clock = vi
+    .spyOn(Event.prototype, "timeStamp", "get")
+    .mockImplementation(function timeStamp(this: Event) {
+      const known = times.get(this);
+
+      if (known !== undefined) {
+        return known;
+      }
+
+      now += EVENT_GAP_MS;
+      times.set(this, now);
+
+      return now;
+    });
+
+  cleanups.push(() => {
+    clock.mockRestore();
+  });
 };
 
 const press = (node: Element): Step[] => [["move", ...center(node)], ["down"]];
@@ -223,10 +249,11 @@ describe("corner badge", () => {
     const { badge, ui } = parts(shadow);
     const [x, y] = center(badge);
 
+    steadyClock();
+
     await pointer([
       ...press(badge),
       ["move", innerWidth * 0.75, y, 2],
-      ["wait", 20],
       ["move", innerWidth * 0.6, y, 2],
       ["up"],
     ]);

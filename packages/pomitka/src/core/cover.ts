@@ -667,12 +667,17 @@ const clipsOf = (
   walk: Walk,
   index: Index
 ): readonly Clip[] => {
+  const x = s.overflowX !== "visible";
+  const y = s.overflowY !== "visible";
+
+  if (!x && !y && walk.clips.every((clip) => clip.held)) {
+    return walk.clips;
+  }
+
   const held = anchors(s);
   const kept = held
     ? walk.clips.map((clip) => (clip.held ? clip : { ...clip, held }))
     : walk.clips;
-  const x = s.overflowX !== "visible";
-  const y = s.overflowY !== "visible";
 
   if (
     (!x && !y) ||
@@ -2227,10 +2232,10 @@ const hitsIsland = (
   for (let band = first; band <= last; band += 1) {
     for (const painter of bands.get(band) ?? []) {
       if (
+        meets(painter.box, region) &&
         fresh(done, painter) &&
         painter.el !== query.skip &&
         !empty(painter.box) &&
-        meets(painter.box, region) &&
         !(
           (painter.shadow || painter.spill !== undefined) &&
           query.place &&
@@ -2268,30 +2273,66 @@ const contextual = (s: CSSStyleDeclaration): boolean =>
   s.willChange !== "auto" ||
   s.contain.includes("paint");
 
-const levelOf = (node: Element): Level | null => {
+type Tops = { context: Element | null; positioned: Element | null };
+
+const NO_TOPS: Tops = { context: null, positioned: null };
+
+const newTops = (): Map<Element, Tops> => new Map();
+
+const newLevels = (): Map<Element, Level | null> => new Map();
+
+const topsOver = (node: Element, ctx: RuleContext): Tops => {
+  const known = ctx.slice("cover:tops", newTops);
   const html = DOC.documentElement(document);
-  let context: Element | null = null;
-  let positioned: Element | null = null;
+  const line: Element[] = [];
+  let tops = NO_TOPS;
 
   for (let at: Element | null = node; at && at !== html; at = parentOf(at)) {
-    const s = getComputedStyle(at);
+    const found = known.get(at);
 
-    if (contextual(s)) {
-      context = at;
-    } else if (s.position !== "static") {
-      positioned = at;
+    if (found !== undefined) {
+      tops = found;
+
+      break;
     }
+
+    line.push(at);
   }
 
+  for (const at of line.toReversed()) {
+    if (tops.context === null) {
+      const s = getComputedStyle(at);
+
+      if (contextual(s)) {
+        tops = { context: at, positioned: tops.positioned };
+      } else if (tops.positioned === null && s.position !== "static") {
+        tops = { context: null, positioned: at };
+      }
+    }
+
+    known.set(at, tops);
+  }
+
+  return tops;
+};
+
+const levelOf = (node: Element, ctx: RuleContext): Level | null => {
+  const levels = ctx.slice("cover:levels", newLevels);
+  const known = levels.get(node);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const { context, positioned } = topsOver(node, ctx);
   const top = context ?? positioned;
+  const z = top === null ? "auto" : getComputedStyle(top).zIndex;
+  const level =
+    top === null ? null : { el: top, z: z === "auto" ? 0 : Number(z) };
 
-  if (top === null) {
-    return null;
-  }
+  levels.set(node, level);
 
-  const z = getComputedStyle(top).zIndex;
-
-  return { el: top, z: z === "auto" ? 0 : Number(z) };
+  return level;
 };
 
 const clearPaint = (s: CSSStyleDeclaration): boolean =>
@@ -2304,9 +2345,10 @@ const screened = (
   index: Index,
   pin: Element,
   el: Element,
-  text: DOMRect
+  text: DOMRect,
+  ctx: RuleContext
 ): boolean => {
-  const theirs = levelOf(pin);
+  const theirs = levelOf(pin, ctx);
   const body = DOC.body(document);
   let screen: Element | null = null;
 
@@ -2331,7 +2373,7 @@ const screened = (
     }
   }
 
-  const own = screen === null ? undefined : levelOf(screen);
+  const own = screen === null ? undefined : levelOf(screen, ctx);
 
   return (
     own === null ||
@@ -2343,9 +2385,14 @@ const screened = (
   );
 };
 
-const underneath = (index: Index, pin: Element, el: Element): boolean => {
-  const own = levelOf(el);
-  const theirs = levelOf(pin);
+const underneath = (
+  index: Index,
+  pin: Element,
+  el: Element,
+  ctx: RuleContext
+): boolean => {
+  const own = levelOf(el, ctx);
+  const theirs = levelOf(pin, ctx);
 
   if (own === null || theirs === null || theirs.el !== pin) {
     return false;
@@ -2825,31 +2872,39 @@ type Bared = {
   rooted: boolean;
 };
 
+const paintersOf = (
+  index: Index,
+  island: Island,
+  ctx: RuleContext
+): readonly Painter[] =>
+  sliced(ctx, "cover:painters", island, () => [
+    ...new Set([...(index.bands.get(island)?.values() ?? [])].flat()),
+  ]);
+
 const bare = (
   pin: Pinned,
   index: Index,
   seen: Seen,
   harmless: Harmless | null,
-  { at, band, deep, rooted }: Bared
+  { at, band, deep, rooted }: Bared,
+  ctx: RuleContext
 ): boolean =>
   harmless !== null &&
   harmless(pin.el, getComputedStyle(pin.el), false, false, undefined, at) &&
   (!(deep || rooted || (pin.below && pin.fixed)) ||
-    [...(index.bands.get(pin.el)?.values() ?? [])]
-      .flat()
-      .every(
-        (painter) =>
-          ghostOf(painter, index, seen) ||
-          offBand(painter, pin, band, index) ||
-          harmless(
-            painter.el,
-            painter.style,
-            painter.shadow,
-            !deep,
-            painter.spill,
-            at
-          )
-      ));
+    paintersOf(index, pin.el, ctx).every(
+      (painter) =>
+        ghostOf(painter, index, seen) ||
+        offBand(painter, pin, band, index) ||
+        harmless(
+          painter.el,
+          painter.style,
+          painter.shadow,
+          !deep,
+          painter.spill,
+          at
+        )
+    ));
 
 const opaqueOver = (painter: Element, text: DOMRect): boolean => {
   const s = getComputedStyle(painter);
@@ -2912,14 +2967,14 @@ const sealed = (
       painter.spill === undefined &&
       contains(painter.box, box)
   );
-  const own = near.length === 0 ? null : levelOf(el);
+  const own = near.length === 0 ? null : levelOf(el, ctx);
 
   return (
     own !== null &&
     near.some(
       (painter) =>
         still(painter.el, index) &&
-        levelOf(painter.el)?.el === own.el &&
+        levelOf(painter.el, ctx)?.el === own.el &&
         sealedBy(painter.el, own.el, text)
     )
   );
@@ -3016,26 +3071,33 @@ const pinnedCover = (
     const stays = fixed && pin.fixed && viewFixed(pin.el);
 
     if (
-      !(pin.below || pin.full || underneath(index, pin.el, el)) ||
+      !(pin.below || pin.full || underneath(index, pin.el, el, ctx)) ||
       pin.el === root ||
       kin.related(pin.el) ||
       !(stays
         ? stillOver(pin, text, { index, seen }, ctx)
         : reaches(pin, rect, index, seen, ctx)) ||
-      (pin.below && rect !== null && screened(index, pin.el, el, rect))
+      (pin.below && rect !== null && screened(index, pin.el, el, rect, ctx))
     ) {
       return false;
     }
 
-    const deep = !pin.below && underneath(index, pin.el, el);
+    const deep = !pin.below && underneath(index, pin.el, el, ctx);
 
     return (
       (!deep || harmless !== null) &&
-      !bare(pin, index, seen, harmless, {
-        ...metOn(pin, el, text, index, ctx, { stays, whole }),
-        deep,
-        rooted,
-      }) &&
+      !bare(
+        pin,
+        index,
+        seen,
+        harmless,
+        {
+          ...metOn(pin, el, text, index, ctx, { stays, whole }),
+          deep,
+          rooted,
+        },
+        ctx
+      ) &&
       !(deep && sealed(index, el, island, text, ctx))
     );
   });
@@ -3460,7 +3522,8 @@ const underSeal = (
   let seal: boolean | undefined;
 
   return (node, style, shadow, away, spill, at) => {
-    seal ??= levelOf(el)?.el === root && sealed(index, el, deepest, rect, ctx);
+    seal ??=
+      levelOf(el, ctx)?.el === root && sealed(index, el, deepest, rect, ctx);
 
     return (
       (seal && !paintsAbove(node, el)) ||

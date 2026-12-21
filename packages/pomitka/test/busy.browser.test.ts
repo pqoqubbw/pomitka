@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { holdRechecks } from "../src/core/later";
 import { createPomitka, flushOf } from "../src/instance";
 import type { Instance } from "../src/instance";
 import { contrast } from "../src/rules/contrast";
@@ -12,6 +13,7 @@ const SETTLE_WITHIN_MS = 3000;
 const FIND_WITHIN_MS = 700;
 const FRAME_GAP_MS = 100;
 const SLOW_RULE_MS = 250;
+const HELD_CHECK = 5;
 
 const live: Instance[] = [];
 
@@ -318,6 +320,61 @@ describe("a page that never settles", () => {
     } finally {
       window.clearInterval(tick);
     }
+  });
+
+  it("settles after a recheck whose hold opened and closed inside one pass", async () => {
+    document.body.innerHTML = '<main><p id="late">0</p></main>';
+
+    const meta = {
+      family: "structure",
+      help: "",
+      label: "",
+      level: "a",
+      title: "",
+      wcag: "",
+    } as const;
+    let checks = 0;
+
+    const late: Rule = {
+      check: (el, ctx) => {
+        if (el.id !== "late") {
+          return null;
+        }
+
+        checks += 1;
+
+        if (checks <= HELD_CHECK) {
+          const release = holdRechecks();
+
+          window.setTimeout(() => {
+            ctx.recheck?.(el);
+            release();
+          }, 0);
+
+          return {
+            reason: `look ${checks}`,
+            rule: "probe-late",
+            tier: "review",
+          };
+        }
+
+        return { rule: "probe-late", tier: "certain" };
+      },
+      meta: { ...meta, id: "probe-late" },
+      scope: "element",
+    };
+    const slow: Rule = {
+      meta: { ...meta, id: "probe-slow" },
+      scope: "page",
+      steps: slowSteps,
+    };
+    const instance = createPomitka({ rules: [late, slow] });
+
+    live.push(instance);
+
+    await expect(instance.settled(SETTLE_WITHIN_MS)).resolves.toBe(true);
+
+    expect(tiersOf(instance)).toContain("probe-late certain");
   });
 
   it("mariadb.org settles while a script scrolls its sponsor strip every 40 ms", async () => {

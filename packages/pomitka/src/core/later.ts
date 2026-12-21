@@ -8,7 +8,7 @@ const DUE = new Map<number, number>();
 
 const PENDING = new WeakMap<RuleContext, Batch>();
 
-const HOLDS = { count: 0 };
+const HOLDS = { count: 0, released: 0 };
 
 const holdRechecks = (): (() => void) => {
   let held = true;
@@ -19,6 +19,7 @@ const holdRechecks = (): (() => void) => {
     if (held) {
       held = false;
       HOLDS.count -= 1;
+      HOLDS.released += 1;
     }
   };
 };
@@ -151,4 +152,12 @@ const rechecksPending = (): boolean => {
   return false;
 };
 
-export { holdRechecks, recheckLater, recheckQuietly, rechecksPending };
+const holdsReleased = (): number => HOLDS.released;
+
+export {
+  holdRechecks,
+  holdsReleased,
+  recheckLater,
+  recheckQuietly,
+  rechecksPending,
+};

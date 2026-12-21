@@ -1,5 +1,6 @@
 import { DOC } from "./core/doc";
 import { tagOf } from "./core/dom";
+import { holdsReleased } from "./core/later";
 import { ownOf } from "./core/own";
 import { anonymousId, claim, release } from "./core/registry";
 import type { Entry } from "./core/registry";
@@ -253,7 +254,8 @@ const createInstance = (
   const calmBy = async (
     deadline: number,
     after: number,
-    spare: boolean
+    spare: boolean,
+    released: number
   ): Promise<boolean> => {
     if (engine.loading()) {
       const left = deadline - performance.now();
@@ -264,20 +266,27 @@ const createInstance = (
 
       await engine.rest(Math.min(SETTLE_POLL_MS, left));
 
-      return await calmBy(deadline, engine.stats.passes + 1, true);
+      return await calmBy(deadline, engine.stats.passes + 1, true, released);
     }
 
     if (calm()) {
       return true;
     }
 
+    const now = holdsReleased();
+    const owed = spare || now !== released;
     const done = engine.stats.passes >= after;
 
-    if (done && !(spare && engine.pending())) {
+    if (done && !(owed && engine.pending())) {
       return true;
     }
 
-    if (done && !(await engine.lookNow()) && !engine.loading()) {
+    if (
+      done &&
+      !(await engine.lookNow()) &&
+      !engine.loading() &&
+      !(holdsReleased() !== now && engine.pending())
+    ) {
       return true;
     }
 
@@ -292,12 +301,14 @@ const createInstance = (
     return await calmBy(
       deadline,
       done ? engine.stats.passes + 1 : after,
-      spare && !done
+      owed && !done,
+      now
     );
   };
 
   const settled = async (timeout = SETTLE_TIMEOUT_MS): Promise<boolean> => {
     const deadline = performance.now() + timeout;
+    const released = holdsReleased();
 
     engine.drain();
 
@@ -305,7 +316,7 @@ const createInstance = (
 
     await engine.rest(Math.min(SETTLE_POLL_MS, timeout));
 
-    return await calmBy(deadline, after, true);
+    return await calmBy(deadline, after, true, released);
   };
 
   const watchSettled = async (): Promise<void> => {
