@@ -1,7 +1,7 @@
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
-import { indexIn } from "./epoch";
+import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { HOLDS } from "./fills";
 
 type Rank = {
@@ -117,11 +117,11 @@ const stepOf = (at: Element, parent: Element | null): Step =>
 
 const isolates = (el: Element): boolean => stepOf(el, flatParentOf(el)).stacks;
 
-const rankOf = (
+const readRank = (
   node: Element,
   top: Element | null,
   text: boolean,
-  fore: Fore | null = null
+  fore: Fore | null
 ): Rank => {
   let context: Element | null = null;
   let z = 0;
@@ -206,20 +206,78 @@ const rankOf = (
   };
 };
 
-const commonOf = (a: Element, b: Element): Element | null => {
-  const line = new Set<Element>();
+type Ranks = { ink: Map<Element, Rank>; paint: Map<Element, Rank> };
 
-  for (let at: Element | null = b; at; at = flatParentOf(at)) {
-    line.add(at);
+const newRanks = (): Ranks => ({ ink: new Map(), paint: new Map() });
+
+const newRanksByTop = (): Map<Element | null, Ranks> => new Map();
+
+const rankOf = (
+  node: Element,
+  top: Element | null,
+  text: boolean,
+  fore: Fore | null = null
+): Rank => {
+  if (fore !== null || !inEpoch()) {
+    return readRank(node, top, text, fore);
   }
 
-  for (let at: Element | null = a; at; at = flatParentOf(at)) {
-    if (line.has(at)) {
-      return at;
+  const tops = epochMemo("order:ranks", newRanksByTop);
+  let ranks = tops.get(top);
+
+  if (ranks === undefined) {
+    ranks = newRanks();
+    tops.set(top, ranks);
+  }
+
+  const known = text ? ranks.ink : ranks.paint;
+  let rank = known.get(node);
+
+  if (rank === undefined) {
+    rank = readRank(node, top, text, null);
+    known.set(node, rank);
+  }
+
+  return rank;
+};
+
+type Meeting = { of: Element | null; tops: Map<Element, Element | null> };
+
+const newMeeting = (): Meeting => ({ of: null, tops: new Map() });
+
+const commonOf = (a: Element, b: Element): Element | null => {
+  const meeting = epochMemo("order:meeting", newMeeting);
+  const { tops } = meeting;
+
+  if (meeting.of !== b) {
+    meeting.of = b;
+    tops.clear();
+
+    for (let at: Element | null = b; at; at = flatParentOf(at)) {
+      tops.set(at, at);
     }
   }
 
-  return null;
+  const line: Element[] = [];
+  let top: Element | null = null;
+
+  for (let at: Element | null = a; at; at = flatParentOf(at)) {
+    const known = tops.get(at);
+
+    if (known !== undefined) {
+      top = known;
+
+      break;
+    }
+
+    line.push(at);
+  }
+
+  for (const at of line) {
+    tops.set(at, top);
+  }
+
+  return top;
 };
 
 const precedes = (a: Element, b: Element): boolean =>
