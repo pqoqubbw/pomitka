@@ -2045,6 +2045,30 @@ describe("contrast on rows taken from real pages", () => {
     );
   });
 
+  it("keeps a dark frame in review when the page around it is dark by its meta tag", async () => {
+    const around = window.parent.document;
+    const meta = around.createElement("meta");
+
+    meta.name = "color-scheme";
+    meta.content = "dark";
+
+    document.body.innerHTML = `<section><style>:root { color-scheme: dark; background: none; } body { background: none; }</style>
+      <p data-expect="contrast:review" style="margin: 0; color: rgb(68, 68, 68); font: 16px sans-serif">Overview</p>
+    </section>`;
+
+    around.head.append(meta);
+
+    try {
+      expect(window.frameElement).not.toBeNull();
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      meta.remove();
+    }
+  });
+
   it("lynx.invisible-island.net links above a fixed body image that no scroll brings under them", async () => {
     document.body.innerHTML = `<section><style>html { background: none; } body { background: ${PAGE} no-repeat fixed center 200px; }</style>
       <p style="margin: 0; padding: 8px 20px; height: 40px"><a href="#home" style="color: rgb(0, 0, 238); font: 16px sans-serif">https://lynx.invisible-island.net/</a></p>

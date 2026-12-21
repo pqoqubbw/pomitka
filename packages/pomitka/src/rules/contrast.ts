@@ -881,9 +881,9 @@ const uprightIn = (el: Element, ctx: RuleContext): boolean => {
   return result;
 };
 
-const schemeMeta = (): string =>
-  DOC.head(document)
-    ?.querySelector('meta[name="color-scheme"]')
+const schemeMeta = (doc: Document): string =>
+  DOC.head(doc)
+    ?.querySelector('meta[name="color-scheme" i]')
     ?.getAttribute("content") ?? "";
 
 const canvasOwner = (ctx: RuleContext): Element | null => {
@@ -926,9 +926,15 @@ const ownCanvas = (): boolean => {
 
   const owner = window.frameElement;
 
-  return (
-    owner !== null && !getComputedStyle(owner).colorScheme.includes("dark")
-  );
+  if (owner === null) {
+    return false;
+  }
+
+  const { colorScheme } = getComputedStyle(owner);
+
+  return !(
+    colorScheme === "normal" ? schemeMeta(owner.ownerDocument) : colorScheme
+  ).includes("dark");
 };
 
 const canvasColor = (ctx: RuleContext): Canvas =>
@@ -937,7 +943,7 @@ const canvasColor = (ctx: RuleContext): Canvas =>
     const owner = canvasOwner(ctx);
     const source = owner === null ? TRANSPARENT : readLayer(owner, ctx).bg;
 
-    const scheme = `${getComputedStyle(html).colorScheme} ${schemeMeta()}`;
+    const scheme = `${getComputedStyle(html).colorScheme} ${schemeMeta(document)}`;
     const dark =
       scheme.includes("dark") &&
       (!scheme.includes("light") ||
