@@ -780,16 +780,17 @@ const oddClip = (
   style: CSSStyleDeclaration,
   base: Base
 ): boolean => {
-  const margin = style.getPropertyValue("overflow-clip-margin");
-  const spare = margin !== "" && margin !== "0px";
-
   if (framed(el)) {
     return base.media !== "visible" && spills(el, style);
   }
 
-  return (
-    clips(style) && !portal(el) && (spare || !CLIPPABLE.test(style.display))
-  );
+  if (!clips(style) || portal(el)) {
+    return false;
+  }
+
+  const margin = style.getPropertyValue("overflow-clip-margin");
+
+  return (margin !== "" && margin !== "0px") || !CLIPPABLE.test(style.display);
 };
 
 const BASES = new WeakMap<Document, Base>();

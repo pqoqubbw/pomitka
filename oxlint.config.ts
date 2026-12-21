@@ -168,7 +168,10 @@ export default defineConfig({
       rules: { "eslint/no-restricted-properties": "off" },
     },
     {
-      files: ["packages/pomitka/src/cli/live/frames.ts"],
+      files: [
+        "packages/pomitka/src/cli/live/frames.ts",
+        "packages/pomitka/src/core/sign.ts",
+      ],
       rules: { "eslint/no-bitwise": "off" },
     },
     {
