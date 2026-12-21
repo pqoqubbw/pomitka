@@ -28,6 +28,8 @@ const REDRAW_WITHIN_A_SECOND_MS = 650;
 
 const REDRAW_BEFORE_LAST_READ_MS = 300;
 
+const BELOW_TEXT = 16;
+
 const SIDES: readonly Drawn[] = [
   { h: 300, w: 60, x: 0, y: 0 },
   { h: 300, w: 60, x: 740, y: 0 },
@@ -251,15 +253,16 @@ describe("contrast over a canvas", () => {
   });
 
   it.each([
-    { at: { x: 100, y: 270 }, expected: [], name: "far from the text" },
+    { below: 250, expected: [], name: "far from the text", x: 100 },
     {
-      at: { x: 205, y: 28 },
+      below: BELOW_TEXT,
       expected: REPLAYS ? [] : [MEDIA_REASON],
       name: "inside the margin around the text",
+      x: 205,
     },
   ])(
     "judges text over a canvas that keeps animating $name",
-    async ({ at, expected }) => {
+    async ({ below, expected, x }) => {
       document.body.innerHTML = `<section>${FOOTER(
         SUNK_CANVAS,
         `<h3 style="margin: 0; font: 14px sans-serif; color: rgb(10, 10, 10)">Explore</h3>`
@@ -267,6 +270,9 @@ describe("contrast over a canvas", () => {
 
       const canvas = document.querySelector("canvas");
       const paint = canvas?.getContext("2d") ?? null;
+      const text = document.querySelector("h3")?.getBoundingClientRect();
+      const top = canvas?.getBoundingClientRect().top ?? 0;
+      const at = { x, y: Math.ceil((text?.bottom ?? 0) - top) + below };
       let step = 0;
       const timer = window.setInterval(() => {
         step += 1;
