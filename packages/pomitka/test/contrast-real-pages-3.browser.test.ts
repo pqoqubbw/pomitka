@@ -23,6 +23,9 @@ const themed = (query: string): string =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="60" viewBox="0 0 320 60"><style>rect{fill:#fff}@media ${query}{rect{fill:#192c37}}</style><rect width="320" height="60"/></svg>`
   )}`;
 
+const overThemed = (query: string): string =>
+  `<div class="page"><img class="art" alt="" src="${themed(query)}"><p ${UNSURE}>One platform</p></div>`;
+
 const APART = drawn(
   '<rect class="a" x="260" y="0" width="60" height="60" fill="#192c37"/>'
 );
@@ -190,15 +193,13 @@ describe("inth.com", () => {
   });
 
   it("a drawing whose scheme query has a second condition, or whose page sets its scheme in a meta tag, is left to a person", async () => {
-    const over = (query: string): string =>
-      `<div class="page"><img class="art" alt="" src="${themed(query)}"><p ${UNSURE}>One platform</p></div>`;
     const css = `.art { position: absolute; left: 0; top: 0; width: 320px; height: 60px; } .page p { position: relative; }`;
     const meta = document.createElement("meta");
 
     engine = await show(
       css,
-      over("(prefers-color-scheme:dark) and (min-width:600px)") +
-        over("(prefers-color-scheme:dark) or (min-width:100px)")
+      overThemed("(prefers-color-scheme:dark) and (min-width:600px)") +
+        overThemed("(prefers-color-scheme:dark) or (min-width:100px)")
     );
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
@@ -209,7 +210,7 @@ describe("inth.com", () => {
     document.head.append(meta);
 
     try {
-      engine = await show(css, over("(prefers-color-scheme:dark)"));
+      engine = await show(css, overThemed("(prefers-color-scheme:dark)"));
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     } finally {
