@@ -2,6 +2,7 @@ import { clipRects } from "./clip";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
+import { flatParentOf } from "./el";
 import { gradientSamples } from "./hull";
 import { BORDER_SIDES, PSEUDOS, SIDES, SCROLLING, TILING } from "./keywords";
 import {
@@ -38,6 +39,7 @@ type Fill = {
   mode: Mode;
   masked: boolean;
   pinned: boolean;
+  sticks: boolean;
   rect: DOMRect;
   shade: number | null;
   style: CSSStyleDeclaration | null;
@@ -1059,23 +1061,25 @@ const rowSides = (
     : [textOnLeft ? "marginLeft" : "marginRight"];
 };
 
+const gapOf = (gap: string): number => (gap.endsWith("px") ? px(gap) : 0);
+
 const inFlow = (
   host: Element,
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
-  row: boolean
+  gap: number | null
 ): boolean =>
   IN_FLOW.has(style.position) &&
   style.float === "none" &&
-  staysInBox(style, pseudo, row) &&
-  translateStays(style, pseudo, row) &&
-  (row ? rowSides(host, style, pseudo) : TOWARD_TEXT[pseudo]).every(
-    (margin) => leadingNumber(style[margin]) >= 0
+  staysInBox(style, pseudo, gap !== null) &&
+  translateStays(style, pseudo, gap !== null) &&
+  (gap === null ? TOWARD_TEXT[pseudo] : rowSides(host, style, pseudo)).every(
+    (margin) => leadingNumber(style[margin]) + (gap ?? 0) >= 0
   ) &&
   (style.position !== "relative" ||
-    (row
-      ? [style.right, style.left]
-      : [style.top, style.right, style.bottom, style.left]
+    (gap === null
+      ? [style.top, style.right, style.bottom, style.left]
+      : [style.right, style.left]
     ).every((offset) => offset === "auto" || leadingNumber(offset) === 0));
 
 const GRID = /^(?:inline-)?grid$/u;
@@ -1103,6 +1107,8 @@ const staysAside = (
       hostStyle.flexDirection === "row" &&
       hostStyle.flexWrap === "nowrap" &&
       style.order === "0"
+      ? gapOf(hostStyle.columnGap)
+      : null
   ) && !gridPlaced(hostStyle, style);
 
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
@@ -1249,6 +1255,20 @@ const filterSpill = (filter: string): { by: number; tones: Tones } => {
   return { by, tones };
 };
 
+const castsOver = (node: Element, el: Element): boolean => {
+  for (
+    let at: Element | null = node;
+    at !== null && !at.contains(el);
+    at = flatParentOf(at)
+  ) {
+    if (filterSpill(getComputedStyle(at).filter).by > 0) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const SHADOW_TAIL = 1.5;
 
 const capOf = (part: string, box: DOMRect, text: readonly Point[]): number => {
@@ -1368,30 +1388,54 @@ const tracksOf = (list: string): number[] | null => {
     : null;
 };
 
-const lineAfter = (from: number, end: string): number => {
+const lineAfter = (from: number, end: string, lines: number): number => {
   if (end.startsWith("span ")) {
     return from + Number(end.slice(5));
   }
 
-  return end === "auto" ? from + 1 : Number(end);
+  const line = end === "auto" ? from + 1 : Number(end);
+
+  return line < 0 ? lines + 1 + line : line;
 };
 
-const offsetOf = (
+const spanOf = (sizes: readonly number[], gap: number): number =>
+  sizes.reduce((sum, size) => sum + size + gap, 0);
+
+type Area = { at: number; filled: number | null };
+
+const areaOf = (
   start: string,
   end: string,
   sizes: readonly number[],
   gap: number
-): number | null => {
+): Area | null => {
   const from = Number(start);
-  const to = lineAfter(from, end);
+  const to = lineAfter(from, end, sizes.length + 1);
 
   return Number.isInteger(from) &&
     from >= 1 &&
     to > from &&
     to <= sizes.length + 1
-    ? sizes.slice(0, from - 1).reduce((sum, size) => sum + size + gap, 0)
+    ? {
+        at: spanOf(sizes.slice(0, from - 1), gap),
+        filled:
+          Number(end) < 0
+            ? spanOf(sizes.slice(from - 1, to - 1), gap) - gap
+            : null,
+      }
     : null;
 };
+
+const fillsArea = ({ filled }: Area, size: number): boolean =>
+  filled === null || Math.abs(filled - size) <= SLACK;
+
+const leadsFrom = (
+  align: string,
+  sizes: readonly number[],
+  gap: number,
+  room: number
+): boolean =>
+  AT_START.has(align) || Math.abs(spanOf(sizes, gap) - gap - room) <= SLACK;
 
 const gridRect = (
   host: Element,
@@ -1412,22 +1456,34 @@ const gridRect = (
       style.alignSelf,
       grid.justifyItems,
       grid.alignItems,
-    ].every((value) => AT_START.has(value))
+    ].every((value) => AT_START.has(value)) ||
+    !leadsFrom(
+      grid.justifyContent,
+      columns,
+      gapOf(grid.columnGap),
+      host.clientWidth - px(grid.paddingLeft) - px(grid.paddingRight)
+    ) ||
+    !leadsFrom(
+      grid.alignContent,
+      rows,
+      gapOf(grid.rowGap),
+      host.clientHeight - px(grid.paddingTop) - px(grid.paddingBottom)
+    )
   ) {
     return null;
   }
 
-  const x = offsetOf(
+  const x = areaOf(
     style.gridColumnStart,
     style.gridColumnEnd,
     columns,
-    px(grid.columnGap)
+    gapOf(grid.columnGap)
   );
-  const y = offsetOf(
+  const y = areaOf(
     style.gridRowStart,
     style.gridRowEnd,
     rows,
-    px(grid.rowGap)
+    gapOf(grid.rowGap)
   );
 
   if (x === null || y === null) {
@@ -1452,12 +1508,18 @@ const gridRect = (
           0
         ));
 
-  return new DOMRect(
-    box.left + edges("Left") + x,
-    box.top + edges("Top") + y,
-    outer("Width", ["Left", "Right"]),
-    outer("Height", ["Top", "Bottom"])
-  );
+  const width = outer("Width", ["Left", "Right"]);
+  const height = outer("Height", ["Top", "Bottom"]);
+
+  return fillsArea(x, width + px(style.marginLeft) + px(style.marginRight)) &&
+    fillsArea(y, height + px(style.marginTop) + px(style.marginBottom))
+    ? new DOMRect(
+        box.left + edges("Left") + x.at,
+        box.top + edges("Top") + y.at,
+        width,
+        height
+      )
+    : null;
 };
 
 const FLOAT_HOSTS: ReadonlySet<string> = new Set([
@@ -1586,6 +1648,63 @@ const nudge = (start: string, end: string): number | null => {
   return value.endsWith("px") ? leadingNumber(value) * sign : null;
 };
 
+const ridesPage = (host: Element): boolean => {
+  const root = DOC.documentElement(document);
+  const lent = getComputedStyle(root).overflowY === "visible";
+  let node: Element | null = host;
+
+  while (node !== null && node !== root) {
+    const style = getComputedStyle(node);
+
+    if (
+      style.position === "fixed" ||
+      style.position === "sticky" ||
+      MOVES.some((name) => style.getPropertyValue(name) !== "none") ||
+      (!(lent && node === DOC.body(document)) &&
+        [style.overflowX, style.overflowY].some(
+          (value) => value !== "visible" && value !== "clip"
+        ))
+    ) {
+      return false;
+    }
+
+    node = node.parentElement;
+  }
+
+  return node !== null;
+};
+
+const stickyRect = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  shift: Shift
+): DOMRect | null => {
+  const area =
+    stuck(style) && unmoved(shift) && ridesPage(host)
+      ? gridRect(host, style)
+      : null;
+
+  return area !== null && area.top + scrollY >= px(style.top) - SLACK
+    ? new DOMRect(
+        area.left + scrollX,
+        area.top + scrollY,
+        area.width,
+        area.height
+      )
+    : null;
+};
+
+const parkedBox = (
+  host: Element,
+  style: CSSStyleDeclaration
+): DOMRect | null => {
+  const shift = placedShift(style);
+
+  return shift === null || style.position !== "sticky"
+    ? null
+    : stickyRect(host, style, shift);
+};
+
 const placeOf = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -1605,6 +1724,10 @@ const placeOf = (
     return area === null || x === null || y === null
       ? null
       : new DOMRect(area.x + x, area.y + y, area.width, area.height);
+  }
+
+  if (style.position === "sticky") {
+    return stickyRect(host, style, shift);
   }
 
   if (style.position !== "absolute" && style.position !== "fixed") {
@@ -1736,7 +1859,8 @@ const fillsOf = (
     shift,
     mode !== null && clips !== null
   );
-  const pinned = pinnedAt(host, style, rect);
+  const sticks = style.position === "sticky";
+  const pinned = sticks || pinnedAt(host, style, rect);
   const after = pseudo === "::after";
   const z = zOf(style.zIndex);
   const mark = plain ? null : markIn(style, shift, rect);
@@ -1764,6 +1888,7 @@ const fillsOf = (
     pinned,
     rect: patch.rect,
     shade: patch.shade ?? null,
+    sticks,
     style: plain || masked ? style : null,
     z,
   }));
@@ -2337,7 +2462,7 @@ const pinnedMeets = (
   const box = steps[outer]?.scroller?.rect ?? text;
 
   if (slot !== null) {
-    return meets(fill.rect, sweptOf(box));
+    return fill.sticks || meets(fill.rect, sweptOf(box));
   }
 
   if (rest === false) {
@@ -2582,6 +2707,7 @@ export {
   GRADIENT_LAYER,
   blendsAlone,
   blockOf,
+  castsOver,
   FAR,
   fillsUnder,
   filterSpill,
@@ -2591,6 +2717,7 @@ export {
   imagesSized,
   inertFilter,
   outOfFlow,
+  parkedBox,
   paintedBox,
   paintsBox,
   pseudoBox,

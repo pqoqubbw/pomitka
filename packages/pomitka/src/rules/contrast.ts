@@ -70,6 +70,7 @@ import {
   imageMisses,
   imagesSized,
   inertFilter,
+  castsOver,
   outOfFlow,
   outlines,
   paintedBox,
@@ -5900,7 +5901,10 @@ const topsOf = (
       : hullAt(style, steady(node, ctx) ? rectOf(node, ctx) : null, text, ctx);
   const { look } = readLayer(node, ctx);
 
-  if (look?.fills === null) {
+  if (
+    look?.fills === null ||
+    look?.fills.some((fill) => fill.sticks) === true
+  ) {
     return null;
   }
 
@@ -6700,8 +6704,19 @@ const spillRange = (judge: Judge, tones: readonly Rgba[]): boolean | null => {
   );
 };
 
+const oneShade = (tones: readonly Rgba[]): boolean =>
+  tones.length > 0 &&
+  tones.every((tone) =>
+    CHANNELS.every((channel) => tone[channel] === tones[0]?.[channel])
+  );
+
 const spillHolds = (node: Element, judge: Judge, tones: Tones): boolean => {
   const { el, fails, floor } = judge;
+
+  if (!castsOver(node, el)) {
+    return true;
+  }
+
   const below =
     floor !== null && (sunkUnder(node, floor) || paintsBelow(node, floor));
 
@@ -6719,7 +6734,7 @@ const spillHolds = (node: Element, judge: Judge, tones: Tones): boolean => {
   }
 
   if (paintsAbove(node, el)) {
-    return tones.length === 1 && shadowHolds(node, judge, tones, 1);
+    return oneShade(tones) && shadowHolds(node, judge, tones, 1);
   }
 
   const holds = spillRange(judge, tones);

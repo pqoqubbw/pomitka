@@ -16,6 +16,8 @@ import {
   pseudoBox,
   quiet,
   shadowTones,
+  castsOver,
+  parkedBox,
   staysAside,
   sweptPseudo,
   unseen,
@@ -37,7 +39,7 @@ import { holdRechecks } from "./later";
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams } from "./motion";
-import { NATIVE_PROMISE } from "./native";
+import { NATIVE_PROMISE, indexed } from "./native";
 import { leadingNumber } from "./number";
 import type { Painter } from "./order";
 import {
@@ -147,6 +149,7 @@ type Plan = {
   key: string;
   win: Box;
   lines: readonly Box[];
+  glyphs: readonly Box[];
   letters: readonly Box[];
   ink: Rgba;
   twin: boolean;
@@ -164,6 +167,7 @@ type Plan = {
 type Placed = {
   letters: () => readonly DOMRect[];
   rects: readonly DOMRect[];
+  strokes: readonly DOMRect[];
   win: Box;
 };
 
@@ -408,7 +412,7 @@ const PAINTED_GRADIENT =
   /^-webkit-(?:repeating-)?(?:linear|radial)-gradient\(/u;
 
 const SETTLED =
-  /^(?:-webkit-|-moz-)?(?:accent|align|anchor|animation|app-region|appearance|aspect|baseline|block-size|border-(?:horizontal-|vertical-)?spacing|bottom|box-(?:align|decoration|direction|flex|lines|ordinal|orient|pack|sizing)|break|caption|caret|clear|color|column-(?:count|fill|gap|span|width)|(?:column|row)-rule-(?:color|width)|contain-intrinsic|container|counter|cursor|direction|display|dominant|field|fill|flex|float|flood|font|forced|glyph|grid|hanging|height|hyphen|image|ime|initial-letter|inline-size|inset|interactivity|interest|interpolate|justify|left|letter|lighting|line|list|locale|margin|marker|math|max-|min-|nbsp|object|order|orphans|osx|overflow-(?:anchor|wrap)|overlay|overscroll|padding|page|paint-order|(?:perspective|transform)-(?:box|origin|style)|perspective$|backface|pointer|position$|print|quotes|reading|resize|right|row-gap|rtl|ruby|scroll|shape|speak|stop|stroke|tab|table|tap|text|timeline|top|touch|transition|trigger|unicode|user|vector|vertical|view-timeline|white|widows|width|window-drag|word|wrap|writing|z-index)|^(?:cx|cy|d|r|rx|ry|x|y)$|-(?:block|inline)(?:-|$)|^border-(?:start|end)-(?:start|end)-radius$|^(?:-webkit-)?(?:border-image|mask-border|mask-box-image)(?:-(?:outset|repeat|slice|width))?$|^--|^(?:background-(?:attachment|blend-mode|clip|color|image|origin|position|position-x|position-y|repeat|size)|border-(?:top|right|bottom|left)-(?:color|style|width)|border-(?:top|bottom)-(?:left|right)-radius|border-collapse|box-shadow|opacity|filter|(?:-webkit-)?backdrop-filter|mix-blend-mode|isolation|clip-path|(?:-webkit-)?mask-(?:image|size|position|position-x|position-y|repeat|origin|clip|composite)|overflow-[xy]|overflow-clip-margin|contain|visibility|will-change|transform|translate|rotate|scale|zoom|outline-(?:color|offset|style|width)|view-transition-name)$/u;
+  /^(?:-webkit-|-moz-)?(?:accent|align|anchor|animation|app-region|appearance|aspect|baseline|block-size|border-(?:horizontal-|vertical-)?spacing|bottom|box-(?:align|decoration|direction|flex|lines|ordinal|orient|pack|sizing)|break|caption|caret|clear|color|column-(?:count|fill|gap|span|width)|(?:column|row)-rule-(?:color|width)|contain-intrinsic|container|counter|cursor|direction|display|dominant|field|fill|flex|float|flood|font|forced|glyph|grid|hanging|height|hyphen|image|ime|initial-letter|inline-size|inset|interactivity|interest|interpolate|justify|left|letter|lighting|line|list|locale|margin|marker|math|max-|min-|nbsp|object|order|orphans|osx|overflow-(?:anchor|wrap)|overlay|overscroll|padding|page|paint-order|(?:perspective|transform)-(?:box|origin|style)|perspective$|backface|pointer|position$|print|quotes|reading|resize|right|row-gap|rtl|ruby|scroll|shape|speak|stop|stroke|tab|table|tap|text|timeline|top|touch|transition|trigger|unicode|user|vector|vertical|view-timeline|white|widows|width|window-drag|word|wrap|writing|z-index)|^(?:cx|cy|d|r|rx|ry|x|y)$|-(?:block|inline)(?:-|$)|^border-(?:start|end)-(?:start|end)-radius$|^(?:-webkit-)?(?:border-image|mask-border|mask-box-image)(?:-(?:outset|repeat|slice|width))?$|^--|^(?:background-(?:attachment|blend-mode|clip|color|image|origin|position|position-x|position-y|repeat|size)|border-(?:top|right|bottom|left)-(?:color|style|width)|(?:border-(?:top|bottom)-(?:left|right)-radius|corner-(?:top|bottom|start|end)-(?:left|right|start|end)-shape)|border-collapse|box-shadow|opacity|filter|(?:-webkit-)?backdrop-filter|mix-blend-mode|isolation|clip-path|(?:-webkit-)?mask-(?:image|size|position|position-x|position-y|repeat|origin|clip|composite)|overflow-[xy]|overflow-clip-margin|contain|visibility|will-change|transform|translate|rotate|scale|zoom|outline-(?:color|offset|style|width)|view-transition-name)$/u;
 
 const MONOTONE: ReadonlySet<string> = new Set([
   "normal",
@@ -1241,7 +1245,35 @@ const filtersOf = (value: string): string[] =>
     ? []
     : [...value.matchAll(FUNCTION)].map((match) => match.groups?.name ?? "");
 
+const cornerOf = (
+  style: CSSStyleDeclaration,
+  corner: (typeof CORNERS)[number]
+): string => style.getPropertyValue(`corner-${corner}-shape`);
+
+const ROUND = /^(?:|round|superellipse\(1\))$/u;
+
+const BULGE = /^superellipse\((?:infinity|(?<curve>[\d.]+))\)$/u;
+
+const bulges = (shape: string): boolean => {
+  const found = BULGE.exec(shape);
+
+  return found !== null && Number(found.groups?.curve ?? 1) >= 1;
+};
+
+const cutIn = (style: CSSStyleDeclaration): boolean =>
+  CORNERS.some((corner) => {
+    const shape = cornerOf(style, corner);
+
+    return !(
+      ROUND.test(shape) ||
+      ["squircle", "square"].includes(shape) ||
+      bulges(shape) ||
+      style.getPropertyValue(`border-${corner}-radius`) === "0px"
+    );
+  });
+
 const oddBox = (style: CSSStyleDeclaration): boolean =>
+  cutIn(style) ||
   style.backgroundClip.includes("text") ||
   (style.display.startsWith("table") &&
     style.borderCollapse === "collapse" &&
@@ -2472,11 +2504,17 @@ const freed = (group: boolean, passed: readonly Element[] | null): boolean =>
 
 const SLID = /^(?:none|matrix\(1, 0, 0, 1, [^,()]+, [^,()]+\))$/u;
 
+const SHIFTED = /^(?:none|-?[\d.]+(?:px|%)(?: -?[\d.]+(?:px|%))?)$/u;
+
 const slid = (style: CSSStyleDeclaration): boolean =>
   SLID.test(style.transform) &&
-  ["translate", "rotate", "scale"].every(
-    (name) => style.getPropertyValue(name) === "none"
-  );
+  SHIFTED.test(style.translate) &&
+  ["rotate", "scale"].every((name) => style.getPropertyValue(name) === "none");
+
+const inOneBox = (el: Element, host: CSSStyleDeclaration): boolean =>
+  host.display !== "inline" ||
+  (el.getClientRects().length === 1 &&
+    SIDES.every((side) => widthOf(host, side) === 0));
 
 const copied = (
   { el, group, style: host }: Node,
@@ -2489,7 +2527,7 @@ const copied = (
   scene.frame === null &&
   style.content === '""' &&
   style.position === "absolute" &&
-  host.display !== "inline" &&
+  inOneBox(el, host) &&
   el.namespaceURI !== SVG_NS &&
   (slid(style) ||
     foreTilt(style, pseudoBox(blockOf(el, "absolute"), style)) !== null) &&
@@ -2557,6 +2595,26 @@ const ringed = (
   backdropOf(style) === "none" &&
   scene.ink.every((line) => maskClears(style, box, line));
 
+const flatlyUnder = (scene: Scene, el: Element): DOMRect | null => {
+  for (
+    let at: Element | null = el;
+    at !== null && !scene.inChain.has(at);
+    at = flatParentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+
+    if (
+      PINNED.has(style.position) ||
+      tilted(style) ||
+      !inertFilter(style.filter)
+    ) {
+      return null;
+    }
+  }
+
+  return seenFrom(scene, el, scene.area);
+};
+
 const absent = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -2566,11 +2624,7 @@ const absent = (
   style.content === "normal" ||
   style.display === "none" ||
   ghost(el, style) ||
-  (apart(
-    el,
-    style,
-    scene.inChain.has(el) ? seenFrom(scene, el, scene.area) : null
-  ) &&
+  (apart(el, style, flatlyUnder(scene, el)) &&
     (scene.frame === null || inertFilter(style.filter)) &&
     !stirred(el, scene.ctx));
 
@@ -2584,6 +2638,42 @@ const gone = (
   (scene.open &&
     !isolates(scene.scope) &&
     sinksUnder(el, scene.scope, { last, style }));
+
+const REACH = 1;
+
+const parkedClear = (
+  scene: Scene,
+  el: Element,
+  style: CSSStyleDeclaration,
+  last: boolean
+): boolean => {
+  const box =
+    scene.frame === null &&
+    scene.glass === null &&
+    scene.pin === null &&
+    style.boxShadow === "none" &&
+    style.filter === "none" &&
+    style.outlineStyle === "none" &&
+    foreAbove(el, { last, style }, scene.el) &&
+    !scene.chain
+      .slice(scene.chain.indexOf(el) + 1)
+      .some((at) => drifts(at, getComputedStyle(at)))
+      ? parkedBox(el, style)
+      : null;
+
+  return (
+    box !== null &&
+    !meets(
+      grown(box, REACH),
+      new DOMRect(
+        scene.area.left + window.scrollX,
+        scene.area.top + window.scrollY,
+        scene.area.width,
+        scene.area.height
+      )
+    )
+  );
+};
 
 const besideText = (
   scene: Scene,
@@ -2610,6 +2700,15 @@ const caps = (
 ): boolean =>
   tilted(style) ||
   !(ringed(scene, style, box) || hollow(style, rect, scene.lines));
+
+const clearOfText = (
+  scene: Scene,
+  node: Node,
+  style: CSSStyleDeclaration,
+  name: (typeof PSEUDOS)[number]
+): boolean =>
+  besideText(scene, node, style, name) ||
+  parkedClear(scene, node.el, style, name === "::after");
 
 const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
   const { el } = node;
@@ -2643,7 +2742,7 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
       continue;
     }
 
-    if (inChain && besideText(scene, node, style, name)) {
+    if (inChain && clearOfText(scene, node, style, name)) {
       continue;
     }
 
@@ -3066,7 +3165,16 @@ const radiiOf = (style: CSSStyleDeclaration): string[] =>
   CORNERS.flatMap((corner) => {
     const radius = style.getPropertyValue(`border-${corner}-radius`);
 
-    return radius === "0px" ? [] : [`border-${corner}-radius:${radius}`];
+    if (radius === "0px") {
+      return [];
+    }
+
+    const shape = cornerOf(style, corner);
+
+    return [
+      `border-${corner}-radius:${radius}`,
+      ...(ROUND.test(shape) ? [] : [`corner-${corner}-shape:${shape}`]),
+    ];
   });
 
 const edgesOf = (style: CSSStyleDeclaration, clear: boolean): string[] => {
@@ -4765,7 +4873,7 @@ const roundOf = (el: Element, style: CSSStyleDeclaration): Round | null => {
       outer
     );
 
-    if (radius === null) {
+    if (radius === null || !ROUND.test(cornerOf(style, corner))) {
       return null;
     }
 
@@ -5747,6 +5855,11 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
     spill?: unknown
   ): boolean => {
     const band = spill !== undefined;
+
+    if (band && spill !== null && !castsOver(node, scene.el)) {
+      return true;
+    }
+
     const soft = band && smeared(scene, node);
     const above = band === soft && paintsAbove(node, scene.el);
 
@@ -6561,11 +6674,18 @@ const lettersIn = (
   return out;
 };
 
+const inWindow = (rect: DOMRect, win: Box): Box => ({
+  height: rect.height,
+  left: rect.left - win.left,
+  top: rect.top - win.top,
+  width: rect.width,
+});
+
 const drafted = (
   request: Request,
   ctx: RuleContext,
   draft: Draft,
-  { letters, rects, win }: Placed
+  { letters, rects, strokes, win }: Placed
 ): Plan | "soon" | null => {
   const { el, ink } = request;
   const { frame } = draft;
@@ -6603,13 +6723,9 @@ const drafted = (
   const waits = either(stages, "loading");
   const blank = either(stages, "blank");
   const sampling = either(stages, "sampling");
-  const lines = rects.map((rect) => ({
-    height: rect.height,
-    left: rect.left - win.left,
-    top: rect.top - win.top,
-    width: rect.width,
-  }));
-  const marks = lines.map(
+  const lines = rects.map((rect) => inWindow(rect, win));
+  const glyphs = strokes.map((rect) => inWindow(rect, win));
+  const marks = [...lines, ...glyphs].map(
     (line) => `${line.left},${line.top},${line.width},${line.height}`
   );
 
@@ -6625,6 +6741,7 @@ const drafted = (
         .map((picture) => picture.token)
         .join(";")}`
     ),
+    glyphs,
     letters: shown,
     lines,
     rested: scene.pin === null || atRest(),
@@ -6653,6 +6770,11 @@ const planned = (
 
   const slip = slipOf(chain);
   const rects = linesOf(el).map((rect) => flatRect(rect, frame, slip));
+  const inks =
+    frame === null
+      ? inkRects(el).map((rect) => flatRect(rect, frame, slip))
+      : rects;
+  const strokes = inks.length === rects.length ? inks : rects;
   const win = windowOf(rects);
 
   if (rects.length === 0 || win.width > MAX_SIDE || win.height > MAX_SIDE) {
@@ -6684,7 +6806,7 @@ const planned = (
           request,
           ctx,
           { chain, frame, pin, slip },
-          { letters, rects, win }
+          { letters, rects, strokes, win }
         );
 
   return (
@@ -6693,7 +6815,7 @@ const planned = (
       request,
       ctx,
       { chain, frame, pin: null, slip },
-      { letters, rects, win }
+      { letters, rects, strokes, win }
     )
   );
 };
@@ -7190,7 +7312,11 @@ type Pass = {
   solid: number;
 };
 
-const tallyOf = ({ read, slack, solid, win }: Pass, span: Span): Tally => {
+const tallyOf = (
+  { read, slack, solid, win }: Pass,
+  span: Span,
+  inked: Span = span
+): Tally => {
   const { back, fore } = read;
   const tally: Tally = {
     best: 0,
@@ -7199,6 +7325,8 @@ const tallyOf = ({ read, slack, solid, win }: Pass, span: Span): Tally => {
     spot: 0,
     worst: Number.POSITIVE_INFINITY,
   };
+
+  const rows = inked.y1 > inked.y0 ? inked : span;
 
   spread(back, { span, win }, slack, BACK_NEAR);
 
@@ -7231,7 +7359,9 @@ const tallyOf = ({ read, slack, solid, win }: Pass, span: Span): Tally => {
         fore === null ? solid : lumaAt(fore.low, at)
       );
 
-      tally.worst = Math.min(tally.worst, near);
+      if (y >= rows.y0 && y < rows.y1) {
+        tally.worst = Math.min(tally.worst, near);
+      }
 
       tally.best = Math.max(
         tally.best,
@@ -7283,8 +7413,12 @@ const judge = (plan: Plan, read: Read): Outcome | null => {
     worst: Number.POSITIVE_INFINITY,
   };
 
-  for (const line of plan.lines) {
-    const tally = tallyOf(pass, spanOf(line, win));
+  for (const [at, line] of indexed(plan.lines)) {
+    const tally = tallyOf(
+      pass,
+      spanOf(line, win),
+      spanOf(plan.glyphs[at] ?? line, win)
+    );
 
     whole.worst = Math.min(whole.worst, tally.worst);
     whole.best = Math.max(whole.best, tally.best);
