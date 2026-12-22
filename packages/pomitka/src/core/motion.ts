@@ -641,6 +641,7 @@ const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
 
 type Passage = {
   box: DOMRect;
+  drawing: boolean;
   last: Animation;
   left: number;
   lives: boolean;
@@ -662,7 +663,7 @@ const stageOf = (el: Element): Element => {
 };
 
 const passagesOf = (): Passage[] => {
-  const stages = new Map<Element, Omit<Passage, "box">>();
+  const stages = new Map<Element, Omit<Passage, "box" | "drawing">>();
   const clock = DOC.timeline(document);
 
   for (const animation of DOC.getAnimations(document)) {
@@ -694,6 +695,7 @@ const passagesOf = (): Passage[] => {
   return [...stages].map(([stage, passage]) => ({
     ...passage,
     box: stage.getBoundingClientRect(),
+    drawing: stage instanceof SVGElement,
   }));
 };
 

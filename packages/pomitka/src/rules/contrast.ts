@@ -9798,10 +9798,9 @@ const settled = (
   ctx: RuleContext
 ): Finding | null => {
   judgedOf(ctx).set(el, {
-    crossed:
-      passages.length > 0
-        ? performance.now()
-        : (judgedOf(ctx).get(el)?.crossed ?? Number.NEGATIVE_INFINITY),
+    crossed: passages.some(({ drawing }) => drawing)
+      ? performance.now()
+      : (judgedOf(ctx).get(el)?.crossed ?? Number.NEGATIVE_INFINITY),
     since: null,
     state: "passed",
   });
@@ -9820,7 +9819,9 @@ const outwaited = (
   const before = known.get(el);
   const state = before?.state ?? "open";
   const met = passages.some(({ lives }) => lives);
-  const crossed = met ? now : (before?.crossed ?? Number.NEGATIVE_INFINITY);
+  const crossed = passages.some(({ drawing, lives }) => drawing && lives)
+    ? now
+    : (before?.crossed ?? Number.NEGATIVE_INFINITY);
   const since = before?.since ?? now;
   let left = 0;
 

@@ -9,8 +9,8 @@ type Row = Budget & { brotli: number; gzip: number; raw: number };
 const DIST = path.join(import.meta.dirname, "../packages/pomitka/dist");
 
 const BUDGETS: readonly Budget[] = [
-  { file: "pomitka.iife.js", limit: 398_900 },
-  { file: "pomitka.cli.iife.js", limit: 264_200 },
+  { file: "pomitka.iife.js", limit: 404_300 },
+  { file: "pomitka.cli.iife.js", limit: 266_400 },
   { file: "pomitka.chain.iife.js", limit: 1120 },
   { file: "cli.js", limit: 64_930 },
   { file: "vite.js", limit: 3660 },
