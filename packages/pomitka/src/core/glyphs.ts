@@ -19,7 +19,11 @@ type Room = Readonly<{ width: number; height: number }>;
 
 type Pen = { ascent: number; height: number; loose: number };
 
-type Spaced = { fontKerning?: string; letterSpacing?: string };
+type Spaced = {
+  fontKerning?: string;
+  letterSpacing?: string;
+  textRendering?: string;
+};
 
 const MAX_RUNS = 400;
 
@@ -249,6 +253,24 @@ const piecesIn = (node: Text): Piece[] | null => {
   return pieces;
 };
 
+const advances = (paint: Paint, text: string): readonly number[] => {
+  const pen: Spaced = paint;
+  const plain = paint.measureText(text).width;
+
+  if (pen.textRendering === undefined) {
+    return [plain];
+  }
+
+  pen.textRendering = "optimizeLegibility";
+
+  const spaced =
+    paint.measureText(`${text} `).width - paint.measureText(" ").width;
+
+  pen.textRendering = "auto";
+
+  return [plain, spaced];
+};
+
 const typeOf = (el: Element): Type | null => {
   const style = getComputedStyle(el);
   const paint = drawnPlainly(style) ? paintOf() : null;
@@ -292,9 +314,9 @@ const typeOf = (el: Element): Type | null => {
   const fits = pieces.every(
     ({ rect, right, text }) =>
       Math.abs(rect.height - height) <= EXACT &&
-      Math.abs(
-        right - rect.left - paint.measureText(cased(text, style)).width
-      ) <= RUN_FIT
+      advances(paint, cased(text, style)).some(
+        (width) => Math.abs(right - rect.left - width) <= RUN_FIT
+      )
   );
   const pen = fits ? penFor(paint, type.face, height) : null;
 

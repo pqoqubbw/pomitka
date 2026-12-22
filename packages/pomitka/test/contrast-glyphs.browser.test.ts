@@ -179,6 +179,17 @@ describe("contrast right beside the letters", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it.skipIf(!REPLAYS)(
+    "draws words that a font sets closer to the space after them",
+    () => {
+      document.body.innerHTML = `<p style="font: 32px/40px Arial, 'Liberation Sans', sans-serif">A label with a T here</p>`;
+
+      const text = document.querySelector("p");
+
+      expect(text === null ? null : typeOf(text)).not.toBeNull();
+    }
+  );
+
   it("draws no letters of its own when the page switches off the slant a canvas would add", () => {
     document.body.innerHTML = [
       "font-style: italic",

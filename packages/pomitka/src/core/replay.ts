@@ -7774,7 +7774,7 @@ const ringOf = (depth: number): readonly Point[] => {
   return rasterScale() < FINE ? COARSE_RING : RING;
 };
 
-type Close = { at: number; worst: number };
+type Close = { at: number; seen: number; worst: number };
 
 const ownTone = ({ b, g, r }: Rgba): Tone => [
   Math.round(r * BYTE),
@@ -7799,7 +7799,7 @@ const closest = (
   const ring = stepsOf(ringOf(SOLID), width);
   const around = stepsOf(BESIDE, width);
   const own = ownTone(ink);
-  const found: Close = { at: 0, worst: Number.POSITIVE_INFINITY };
+  const found: Close = { at: 0, seen: 0, worst: Number.POSITIVE_INFINITY };
 
   for (const [at, depth] of cells.entries()) {
     if (depth > 0) {
@@ -7820,6 +7820,12 @@ const closest = (
       const backLow = eased(dark, -slack);
       const backHigh = eased(light, slack);
       let ratio = 1;
+
+      found.seen = Math.max(
+        found.seen,
+        ratioOf(eased(to, 0), eased(dark, 0)),
+        ratioOf(eased(light, 0), eased(from, 0))
+      );
 
       if (inkLow > backHigh) {
         ratio = ratioOf(inkLow, backHigh);
@@ -7899,7 +7905,10 @@ const nearer = (job: Job, rough: Outcome, shot: Shot, pair: Pair): Outcome => {
 
   return {
     ...rough,
-    spot: spotAt(plan, shown, near.at, cells[near.at] ?? 0),
+    spot:
+      near.seen < plan.need
+        ? null
+        : spotAt(plan, shown, near.at, cells[near.at] ?? 0),
     worst: Math.max(rough.worst, Math.min(near.worst, mapped)),
   };
 };
