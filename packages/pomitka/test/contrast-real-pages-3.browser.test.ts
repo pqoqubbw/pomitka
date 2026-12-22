@@ -390,6 +390,43 @@ describe("inth.com", () => {
     expect(first).toStrictEqual([]);
   });
 
+  it("a drawing that goes away early does not keep the check open", async () => {
+    document.body.innerHTML = `<style>body { margin: 0; background: #fff; } .plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; margin: 0; color: rgb(25, 44, 55); font: 500 16px/24px sans-serif; }</style>
+      <div class="plan"><p>Count the sale</p></div>`;
+
+    const instance = createPomitka({ rules: [contrast] });
+
+    await instance.settled();
+
+    document
+      .querySelector(".plan")
+      ?.insertAdjacentHTML(
+        "beforeend",
+        `<svg width="320" height="80"><defs><path id="wire" d="M0 48H320" stroke="#fff" stroke-width="20"/></defs><g><use href="#wire"/></g></svg>`
+      );
+
+    const drawing = document.querySelector(".plan svg");
+
+    drawing
+      ?.querySelector("g")
+      ?.animate([{ opacity: 0 }, { opacity: 1 }], 7000);
+
+    const during = await instance.settled(1500);
+
+    drawing?.remove();
+
+    const after = await instance.settled(3000);
+    const found = instance.issues().length;
+
+    instance.destroy();
+
+    expect({ after, during, found }).toStrictEqual({
+      after: true,
+      during: false,
+      found: 0,
+    });
+  });
+
   it("a failure does not outlive the backdrop it was measured on", async () => {
     engine = await show(
       ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; color: #fff; }",

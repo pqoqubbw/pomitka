@@ -6,7 +6,7 @@ const SLACK_MS = 100;
 
 const DUE = new Map<number, number>();
 
-const PENDING = new WeakMap<RuleContext, Set<Batch>>();
+const PENDING = new WeakMap<RuleContext, Batch>();
 
 const HOLDS = { count: 0, released: 0 };
 
@@ -74,12 +74,9 @@ const recheckLater = (
   el: Element | null = null
 ): void => {
   const due = performance.now() + wait;
-  const batches = PENDING.get(ctx) ?? new Set<Batch>();
-  const pending = [...batches].find(
-    (batch) => batch.due >= due && batch.due <= due + SLACK_MS
-  );
+  const pending = PENDING.get(ctx);
 
-  if (pending !== undefined) {
+  if (pending !== undefined && pending.due >= due) {
     if (el === null) {
       pending.els = null;
     } else {
@@ -95,13 +92,14 @@ const recheckLater = (
   };
   const until = due + SLACK_MS;
 
-  batches.add(batch);
-  PENDING.set(ctx, batches);
+  PENDING.set(ctx, batch);
   DUE.set(until, (DUE.get(until) ?? 0) + 1);
 
   window.setTimeout(
     guarded(ctx, () => {
-      batches.delete(batch);
+      if (PENDING.get(ctx) === batch) {
+        PENDING.delete(ctx);
+      }
 
       try {
         fire(ctx, batch.els);
@@ -138,6 +136,34 @@ const recheckQuietly = (ctx: RuleContext, wait: number, el: Element): void => {
   );
 };
 
+const recheckIn = (
+  ctx: RuleContext,
+  wait: number,
+  el: Element,
+  open: boolean
+): (() => void) => {
+  const release = open ? holdRechecks() : null;
+  const ref = new WeakRef(el);
+
+  const timer = window.setTimeout(
+    guarded(ctx, () => {
+      try {
+        fire(ctx, new Set([ref]));
+      } finally {
+        window.setTimeout(() => {
+          release?.();
+        }, SLACK_MS);
+      }
+    }),
+    wait
+  );
+
+  return () => {
+    window.clearTimeout(timer);
+    release?.();
+  };
+};
+
 const rechecksPending = (): boolean => {
   if (HOLDS.count > 0) {
     return true;
@@ -159,6 +185,7 @@ const holdsReleased = (): number => HOLDS.released;
 export {
   holdRechecks,
   holdsReleased,
+  recheckIn,
   recheckLater,
   recheckQuietly,
   rechecksPending,

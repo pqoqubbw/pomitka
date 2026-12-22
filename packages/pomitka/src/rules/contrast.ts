@@ -112,7 +112,7 @@ import {
   ANGLE,
   WIDE_COLOR,
 } from "../core/keywords";
-import { recheckLater, recheckQuietly } from "../core/later";
+import { recheckIn, recheckLater, recheckQuietly } from "../core/later";
 import {
   GRADIENT_CALL,
   argsOfList,
@@ -9735,10 +9735,23 @@ const PLAY_WAIT_MS = 12_000;
 const SWAP_WAIT_MS = 3000;
 
 type Standing = {
+  cancel: (() => void) | null;
   crossed: number;
   paused: boolean;
+  resumed: boolean;
   since: number | null;
   state: "open" | "passed" | "unsure";
+  waited: number;
+};
+
+const UNJUDGED: Standing = {
+  cancel: null,
+  crossed: Number.NEGATIVE_INFINITY,
+  paused: false,
+  resumed: false,
+  since: null,
+  state: "open",
+  waited: 0,
 };
 
 const JUDGED = new WeakMap<RuleContext, WeakMap<Element, Standing>>();
@@ -9802,13 +9815,19 @@ const settled = (
   passages: readonly Passage[],
   ctx: RuleContext
 ): Finding | null => {
+  const now = performance.now();
+  const before = judgedOf(ctx).get(el) ?? UNJUDGED;
+
+  before.cancel?.();
+
   judgedOf(ctx).set(el, {
-    crossed: passages.some(isDrawn)
-      ? performance.now()
-      : (judgedOf(ctx).get(el)?.crossed ?? Number.NEGATIVE_INFINITY),
+    cancel: null,
+    crossed: passages.some(isDrawn) ? now : before.crossed,
     paused: false,
+    resumed: false,
     since: null,
     state: found === null ? "passed" : "unsure",
+    waited: before.waited + now - (before.since ?? now),
   });
 
   return found;
@@ -9848,6 +9867,28 @@ const holdOf = (
   );
 };
 
+type Waiting = Standing & { since: number };
+
+const waitingFrom = (
+  before: Standing,
+  living: readonly Passage[],
+  now: number
+): Waiting => {
+  const runs = living.some((passage) => passage.runs);
+  const resumes =
+    runs && before.paused && before.since !== null && !before.resumed;
+
+  return {
+    cancel: null,
+    crossed: living.some(isDrawn) ? now : before.crossed,
+    paused: living.length > 0 && !runs,
+    resumed: resumes || before.resumed,
+    since: resumes ? now : (before.since ?? now),
+    state: before.state,
+    waited: before.waited,
+  };
+};
+
 const outwaited = (
   el: Element,
   found: Finding,
@@ -9855,34 +9896,37 @@ const outwaited = (
   ctx: RuleContext
 ): Finding | null => {
   const now = performance.now();
-  const before = judgedOf(ctx).get(el);
+  const before = judgedOf(ctx).get(el) ?? UNJUDGED;
   const living = passages.filter(({ lives }) => lives);
-  const runs = living.some((passage) => passage.runs);
-  const resumed = runs && before?.paused === true;
-
-  const standing = {
-    crossed: living.some(isDrawn)
-      ? now
-      : (before?.crossed ?? Number.NEGATIVE_INFINITY),
-    paused: living.length > 0 && !runs,
-    since: resumed ? now : (before?.since ?? now),
-    state: before?.state ?? "open",
-  };
-
+  const standing = waitingFrom(before, living, now);
   const left = holdOf(el, living, standing, ctx) - now;
 
+  before.cancel?.();
+
   if (left <= 0) {
-    judgedOf(ctx).set(el, {
-      ...standing,
-      state:
-        standing.paused && standing.state === "passed" ? "passed" : "unsure",
-    });
+    const mayResume =
+      standing.paused && !standing.resumed && standing.state === "passed";
+
+    judgedOf(ctx).set(
+      el,
+      mayResume
+        ? standing
+        : {
+            ...standing,
+            since: null,
+            state: "unsure",
+            waited: standing.waited + now - standing.since,
+          }
+    );
 
     return found;
   }
 
-  judgedOf(ctx).set(el, standing);
-  recheckLater(ctx, left, el);
+  judgedOf(ctx).set(el, {
+    ...standing,
+    cancel: recheckIn(ctx, left, el, standing.waited < PLAY_WAIT_MS),
+  });
+
   LAST.held = true;
 
   return null;
