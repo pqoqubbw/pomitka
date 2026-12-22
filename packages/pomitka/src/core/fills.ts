@@ -1063,6 +1063,13 @@ const rowSides = (
 
 const gapOf = (gap: string): number => (gap.endsWith("px") ? px(gap) : 0);
 
+const pullsText = (host: Element): boolean =>
+  [...host.children].some((kid) => {
+    const { marginLeft, marginRight } = getComputedStyle(kid);
+
+    return leadingNumber(marginLeft) < 0 || leadingNumber(marginRight) < 0;
+  });
+
 const inFlow = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -1093,6 +1100,9 @@ const gridPlaced = (
   GRID.test(hostStyle.display) &&
   (style.gridRowStart !== "auto" || style.gridColumnStart !== "auto");
 
+const rowGap = (host: Element, style: CSSStyleDeclaration): number =>
+  pullsText(host) ? 0 : gapOf(style.columnGap);
+
 const staysAside = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
@@ -1107,7 +1117,7 @@ const staysAside = (
       hostStyle.flexDirection === "row" &&
       hostStyle.flexWrap === "nowrap" &&
       style.order === "0"
-      ? gapOf(hostStyle.columnGap)
+      ? rowGap(host, hostStyle)
       : null
   ) && !gridPlaced(hostStyle, style);
 
@@ -1415,7 +1425,8 @@ const areaOf = (
   return Number.isInteger(from) &&
     from >= 1 &&
     to > from &&
-    to <= sizes.length + 1
+    to <= sizes.length + 1 &&
+    (!end.startsWith("-") || (from === 1 && end === "-1"))
     ? {
         at: spanOf(sizes.slice(0, from - 1), gap),
         filled:
@@ -1450,6 +1461,7 @@ const gridRect = (
     rows === null ||
     grid.direction !== "ltr" ||
     grid.writingMode !== "horizontal-tb" ||
+    [grid.columnGap, grid.rowGap].some((gap) => gap.endsWith("%")) ||
     scrollsNow(host, grid) ||
     ![
       style.justifySelf,
@@ -1648,6 +1660,9 @@ const nudge = (start: string, end: string): number | null => {
   return value.endsWith("px") ? leadingNumber(value) * sign : null;
 };
 
+const zoomed = (style: CSSStyleDeclaration): boolean =>
+  !["", "1", "normal"].includes(style.getPropertyValue("zoom"));
+
 const ridesPage = (host: Element): boolean => {
   const root = DOC.documentElement(document);
   const lent = getComputedStyle(root).overflowY === "visible";
@@ -1659,6 +1674,7 @@ const ridesPage = (host: Element): boolean => {
     if (
       style.position === "fixed" ||
       style.position === "sticky" ||
+      zoomed(style) ||
       MOVES.some((name) => style.getPropertyValue(name) !== "none") ||
       (!(lent && node === DOC.body(document)) &&
         [style.overflowX, style.overflowY].some(
@@ -1671,7 +1687,7 @@ const ridesPage = (host: Element): boolean => {
     node = node.parentElement;
   }
 
-  return node !== null;
+  return node !== null && !zoomed(getComputedStyle(root));
 };
 
 const stickyRect = (

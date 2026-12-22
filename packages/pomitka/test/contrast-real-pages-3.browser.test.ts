@@ -18,6 +18,11 @@ const drawn = (body: string): string =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="60" viewBox="0 0 320 60"><style>@media (prefers-color-scheme:dark){.a{fill:#fff}}</style>${body}</svg>`
   )}`;
 
+const themed = (query: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="60" viewBox="0 0 320 60"><style>rect{fill:#fff}@media ${query}{rect{fill:#192c37}}</style><rect width="320" height="60"/></svg>`
+  )}`;
+
 const APART = drawn(
   '<rect class="a" x="260" y="0" width="60" height="60" fill="#192c37"/>'
 );
@@ -179,6 +184,69 @@ describe("inth.com", () => {
       `<div class="page"><img class="art" alt="" src="${APART}"><p ${STYLED} ${SVG_UNDRAWN}>One platform</p></div>
         <div class="page"><img class="art" alt="" src="${BEHIND}"><p ${FAILS} ${STYLED} ${SVG_UNDRAWN}>One banner</p></div>
         <div class="page"><img class="art" style="color-scheme:dark" alt="" src="${APART}"><p ${UNSURE}>One registry</p></div>`
+    );
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("a drawing whose scheme query has a second condition, or whose page sets its scheme in a meta tag, is left to a person", async () => {
+    const over = (query: string): string =>
+      `<div class="page"><img class="art" alt="" src="${themed(query)}"><p ${UNSURE}>One platform</p></div>`;
+    const css = `.art { position: absolute; left: 0; top: 0; width: 320px; height: 60px; } .page p { position: relative; }`;
+    const meta = document.createElement("meta");
+
+    engine = await show(
+      css,
+      over("(prefers-color-scheme:dark) and (min-width:600px)") +
+        over("(prefers-color-scheme:dark) or (min-width:100px)")
+    );
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    engine.stop();
+    meta.name = "color-scheme";
+    meta.content = "dark";
+    document.head.append(meta);
+
+    try {
+      engine = await show(css, over("(prefers-color-scheme:dark)"));
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      meta.remove();
+    }
+  });
+
+  it("a grid pseudo-element whose tracks can't be placed for sure is left to a person", async () => {
+    engine = await show(
+      `.late { display: grid; width: 480px; grid-template-columns: 100px; grid-auto-columns: 100px; isolation: isolate; }
+      .late::before { content: ""; grid-row: 1; grid-column: 3 / -1; z-index: -1; background: rgb(25, 44, 55); }
+      .late p { grid-row: 1; }
+      .cover { display: grid; width: 480px; grid-template-columns: 100px 100px; grid-template-rows: 40px; margin-top: 16px; }
+      .cover::before { content: ""; position: sticky; top: 0; z-index: 2; grid-row: 1; grid-column: 2; background: rgba(0, 0, 0, 0.87); }
+      .cover p { grid-row: 1; grid-column: 2; }
+      .share { column-gap: 50%; }
+      .big { zoom: 2; width: 240px; }`,
+      `<div class="late"><p ${UNSURE}>First</p><p ${UNSURE}>Second</p><p ${UNSURE}>Third</p></div>
+      <div class="cover share"><p ${UNSURE}>Shared</p></div>
+      <div class="cover big"><p ${UNSURE}>Zoomed</p></div>`
+    );
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("text pulled over a flex pseudo-element by its own margin, and a capital that reaches above the lowercase letters, are left to a person", async () => {
+    engine = await show(
+      `.row { display: flex; column-gap: 20px; width: 400px; }
+      .row::before { content: ""; width: 40px; height: 24px; margin-right: -20px; background: rgb(25, 44, 55); }
+      .row p { margin-left: -20px; }
+      .head { position: relative; isolation: isolate; width: 300px; height: 48px; margin-top: 16px; }
+      .head p { font: 500 32px/48px sans-serif; color: rgb(255, 255, 255); }
+      .head p::first-letter { text-transform: uppercase; }
+      .head i { position: absolute; left: 0; top: 0; z-index: -2; width: 300px; height: 48px; background: rgb(0, 0, 0); }
+      .head b { position: absolute; left: 0; top: 10px; z-index: -1; width: 300px; height: 5px; background: rgb(255, 255, 255); }`,
+      `<div class="row"><p ${UNSURE}>Contact sales</p></div>
+      <div class="head"><p ${UNSURE}>e</p><i></i><b></b></div>`
     );
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);

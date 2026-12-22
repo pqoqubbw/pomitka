@@ -6756,6 +6756,35 @@ const drafted = (
   };
 };
 
+const OWN_LETTERS = [
+  "font-family",
+  "font-size",
+  "font-variant-caps",
+  "text-transform",
+];
+
+const startsOwn = (el: Element): boolean => {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    for (const part of ["::first-letter", "::first-line"]) {
+      const first = getComputedStyle(at, part);
+
+      if (
+        !["baseline", style.verticalAlign].includes(first.verticalAlign) ||
+        OWN_LETTERS.some(
+          (name) =>
+            first.getPropertyValue(name) !== style.getPropertyValue(name)
+        )
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+};
+
 const planned = (
   request: Request,
   ctx: RuleContext
@@ -6771,7 +6800,7 @@ const planned = (
   const slip = slipOf(chain);
   const rects = linesOf(el).map((rect) => flatRect(rect, frame, slip));
   const inks =
-    frame === null
+    frame === null && !startsOwn(el)
       ? inkRects(el).map((rect) => flatRect(rect, frame, slip))
       : rects;
   const strokes = inks.length === rects.length ? inks : rects;

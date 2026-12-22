@@ -34,7 +34,7 @@ const MOVING_SVG =
   /<(?:animate\w*|set|image|foreignObject|filter)\b|@keyframes|@media|@container|animation/iu;
 
 const STIRRING_SVG =
-  /<(?:animate\w*|set|image|foreignObject|feImage|script)\b|@keyframes|@media|@container|@import|animation|blur\(|drop-shadow\(/iu;
+  /<(?:animate\w*|set|image|foreignObject|feImage|script)\b|@keyframes|@media|@container|@import|animation|blur\(|drop-shadow\(|light-dark\(|<style\b[^>]*\smedia\b/iu;
 
 const VIEW_BOX = /<svg\b[^>]*?\sviewBox\s*=\s*["'](?<box>[^"']*)["']/iu;
 
@@ -43,7 +43,7 @@ const DEVIATION = /\sstdDeviation\s*=\s*["'](?<amount>[^"']*)["']/giu;
 const MAX_DRAWING = 131_072;
 
 const SCHEMED =
-  /@media\s*\(\s*prefers-color-scheme\s*:\s*(?<asked>light|dark)\s*\)/giu;
+  /@media\s*\(\s*prefers-color-scheme\s*:\s*(?<asked>light|dark)\s*\)(?=\s*\{)/giu;
 
 const STRENGTH_SIDE = 512;
 
