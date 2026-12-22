@@ -7,9 +7,9 @@ import {
   sheetRules,
   flatSheet,
 } from "./css-rules";
-import type { FlatSheet } from "./css-rules";
+import type { FlatSheet, Scope } from "./css-rules";
 import { DOC } from "./doc";
-import { attrOf, matchesOf, isDocumentNode } from "./el";
+import { parentOf, attrOf, matchesOf, isDocumentNode } from "./el";
 
 type Condition = { kind: "media" | "supports" | "other"; text: string };
 
@@ -1412,22 +1412,51 @@ const subjectText = (single: string): { key: string; text: string } | null => {
   return { key: keyOf(last.text), text: STRUCTURAL.test(text) ? "*" : text };
 };
 
-const PLAIN_PSEUDO = /:(?:not|is|where)\(/giu;
+const LITERAL = /\\.|\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]/gu;
+
+const FIXED_PSEUDO =
+  /:(?:(?:first|last|only)-(?:child|of-type)|nth-(?:last-)?(?:child|of-type)|empty|has|is|not|where)(?![\w-])/giu;
 
 const BY_ID = /(?<!\\)#|\[\s*id\b/iu;
 
-type Subject = { text: string; style: CSSStyleDeclaration; exact: boolean };
+type Subject = {
+  conditions: readonly Condition[];
+  exact: boolean;
+  roots: readonly string[];
+  style: CSSStyleDeclaration;
+  text: string;
+};
 
 type Matched = { style: CSSStyleDeclaration; exact: boolean };
 
-const exactOf = (item: FlatSheet["items"][number], single: string): boolean =>
-  item.scope === null &&
-  !item.nested &&
-  !single.replaceAll(PLAIN_PSEUDO, "(").includes(":") &&
-  !BY_ID.test(single) &&
-  conditionsOf(item.style.parentRule).every(
-    (condition) => condition.kind !== "other"
-  );
+const DYNAMIC = /[:&]/u;
+
+const readable = (single: string): boolean =>
+  !DYNAMIC.test(single.replaceAll(LITERAL, "").replaceAll(FIXED_PSEUDO, ""));
+
+const rootsOf = (scope: Scope | null): string[] => {
+  const roots: string[] = [];
+
+  for (let at = scope; at !== null; at = at.outer) {
+    const start: unknown = "start" in at.rule ? at.rule.start : null;
+
+    if (typeof start === "string" && readable(start)) {
+      roots.push(start);
+    }
+  }
+
+  return roots;
+};
+
+const outsideOf = (el: Element, root: string): boolean => {
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    if (safeMatches(at, root) !== false) {
+      return false;
+    }
+  }
+
+  return true;
+};
 
 const subjectsOf = (
   flat: FlatSheet,
@@ -1443,14 +1472,23 @@ const subjectsOf = (
           true
       )
     ) {
+      const conditions = conditionsOf(item.style.parentRule);
+      const roots = rootsOf(item.scope);
+
       for (const single of splitList(item.selector)) {
         const subject = subjectText(single);
 
         if (subject !== null) {
+          const whole = readable(single);
           const entry = {
-            exact: exactOf(item, single),
+            conditions,
+            exact:
+              whole &&
+              !BY_ID.test(single) &&
+              conditions.every((condition) => condition.kind !== "other"),
+            roots,
             style: item.style,
-            text: subject.text,
+            text: whole ? single : subject.text,
           };
           const list = byKey.get(subject.key);
 
@@ -1499,7 +1537,12 @@ const rulesMatching = (
 
     for (const key of keys) {
       for (const subject of subjects.get(key) ?? []) {
-        const hit = safeMatches(as, subject.text);
+        const hit =
+          subject.conditions.every(
+            (condition) => condition.kind === "other" || holds(condition, ctx)
+          ) &&
+          !subject.roots.some((root) => outsideOf(as, root)) &&
+          safeMatches(as, subject.text);
 
         if (hit !== false) {
           found.push({

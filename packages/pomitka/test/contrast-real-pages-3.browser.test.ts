@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createPomitka } from "../src";
 import { contrast } from "../src/rules/contrast";
 import { loadFonts } from "../src/ui/fonts";
+import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 
@@ -44,6 +46,17 @@ const show = async (css: string, html: string): Promise<Engine> => {
 
   return await audit("aa", [contrast]);
 };
+
+const DRAWINGS = "/packages/pomitka/test/drawings/";
+
+const planOf = (ref: string, words: string): string =>
+  `<div class="plan"><svg width="320" height="80"><use href="${DRAWINGS}${ref}"/></svg>${words}</div>`;
+
+const tiersOf = (engine: Engine): string[] =>
+  [...engine.issues.values()].map((issue) => issue.tier);
+
+const namesOf = (engine: Engine): string[] =>
+  [...engine.issues.values()].map((issue) => issue.el.id).toSorted();
 
 describe("inth.com", () => {
   let engine: Engine | undefined;
@@ -191,7 +204,8 @@ describe("inth.com", () => {
         .page p { position: relative; width: 200px; }`,
       `<div class="page"><img class="art" alt="" src="${APART}"><p ${STYLED} ${SVG_UNDRAWN}>One platform</p></div>
         <div class="page"><img class="art" alt="" src="${BEHIND}"><p ${FAILS} ${STYLED} ${SVG_UNDRAWN}>One banner</p></div>
-        <div class="page"><img class="art" style="color-scheme:dark" alt="" src="${APART}"><p ${UNSURE}>One registry</p></div>`
+        <div class="page"><img class="art" style="color-scheme:dark" alt="" src="${APART}"><p ${STYLED} ${SVG_UNDRAWN}>One registry</p></div>
+        <div class="page"><img class="art" style="color-scheme:dark" alt="" src="${BEHIND}"><p ${STYLED} ${SVG_UNDRAWN}>One switch</p></div>`
     );
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
@@ -256,5 +270,127 @@ describe("inth.com", () => {
     );
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("a sprite from another file counts only where its strokes and words can reach the text", async () => {
+    document.body.innerHTML = `<style>
+      body { margin: 0; background: rgb(255, 255, 255); }
+      .plan { position: relative; width: 320px; height: 80px; }
+      .plan svg { position: absolute; inset: 0; }
+      .plan p { position: absolute; left: 10px; top: 28px; margin: 0; color: rgb(25, 44, 55); font: 500 16px/24px sans-serif; }
+      .plan .low { top: 52px; }
+    </style>
+    ${planOf("plan.svg#thin", "<p>Thin</p>")}
+    ${planOf("plan.svg#wide", `<p ${UNSURE}>Wide</p>`)}
+    ${planOf("plan.svg#scaled", `<p ${UNSURE}>Scaled</p>`)}
+    ${planOf("plan.svg#glowing", `<p ${UNSURE}>Glowing</p>`)}
+    ${planOf("plan.svg#words", `<p ${UNSURE}>Close</p><p class="low">Far</p>`)}
+    ${planOf("plan.svg#marked", `<p ${UNSURE}>Marked</p>`)}
+    ${planOf("styled.svg#thin", `<p ${UNSURE}>Styled</p>`)}`;
+
+    await vi.waitFor(() => {
+      expect(
+        [...document.querySelectorAll("use")].filter(
+          (use) => use.getBoundingClientRect().width === 0
+        )
+      ).toStrictEqual([]);
+    });
+
+    const instance = createPomitka({ rules: [contrast] });
+
+    await instance.settled();
+
+    const issues = new Map(
+      instance.issues().map((issue, at) => [`${at}`, issue])
+    );
+
+    instance.destroy();
+
+    expect(mismatches({ issues }, "aa")).toStrictEqual([]);
+  });
+
+  it("text that passed stays quiet while a drawing plays over it, and is judged again once the drawing ends", async () => {
+    engine = await show(
+      ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; }",
+      '<div class="plan"><p>Count the sale</p></div>'
+    );
+
+    const plan = document.querySelector(".plan");
+    const states = [tiersOf(engine)];
+
+    plan?.insertAdjacentHTML(
+      "beforeend",
+      `<svg width="320" height="80"><defs><path id="wire" d="M0 48H320" stroke="#fff" stroke-width="20"/></defs><g><use href="#wire"/></g></svg>`
+    );
+
+    const play = plan
+      ?.querySelector("svg g")
+      ?.animate([{ opacity: 0 }, { opacity: 1 }], 60_000);
+
+    play?.pause();
+    engine.rescan();
+    await engine.flushNow();
+    states.push(tiersOf(engine));
+
+    play?.play();
+    engine.rescan();
+    await engine.flushNow();
+    states.push(tiersOf(engine));
+
+    play?.finish();
+
+    const running = engine;
+
+    await vi.waitFor(
+      () => {
+        expect(tiersOf(running)).toStrictEqual(["review"]);
+      },
+      { interval: 50, timeout: 6000 }
+    );
+
+    expect(states).toStrictEqual([[], [], []]);
+  });
+
+  it("text first seen under a short drawing waits for its end, and one under a paused or long drawing is left to a person at once", async () => {
+    const css =
+      ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; }";
+    const drawing =
+      '<svg width="320" height="80"><g><use href="#wire"/></g></svg>';
+
+    document.body.innerHTML = `<style>body { margin: 0; background: #fff; } ${css} p { margin: 0; color: rgb(25, 44, 55); font: 500 16px/24px sans-serif; }</style>
+      <svg width="0" height="0"><defs><path id="wire" d="M0 48H320" stroke="#fff" stroke-width="20"/></defs></svg>
+      <div class="plan"><p id="short">Short</p>${drawing}</div>
+      <div class="plan"><p id="long">Long</p>${drawing}</div>
+      <div class="plan"><p id="paused">Paused</p>${drawing}</div>`;
+
+    const plays = [...document.querySelectorAll(".plan svg g")].map(
+      (group, at) =>
+        group.animate([{ opacity: 0 }, { opacity: 0 }], at === 1 ? 60_000 : 900)
+    );
+
+    plays[2]?.pause();
+
+    const running = createEngine({
+      ignore: [],
+      isOwn: () => false,
+      root: document.body,
+      rules: [contrast],
+      target: "aa",
+    });
+
+    engine = running;
+    running.start();
+    await running.flushNow();
+
+    const during = namesOf(running);
+
+    await vi.waitFor(
+      () => {
+        expect(namesOf(running)).toStrictEqual(["long", "paused", "short"]);
+      },
+      { interval: 50, timeout: 4000 }
+    );
+
+    expect(during).toStrictEqual(["long", "paused"]);
   });
 });

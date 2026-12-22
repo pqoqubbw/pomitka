@@ -639,5 +639,104 @@ const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
     : { el: range.el, values: spread(range.values) };
 };
 
-export type { Drift, Shift, Swing };
-export { ENDING_MS, driftOf, leftOf, motionIn, roams, tints };
+type Passage = {
+  box: DOMRect;
+  last: Animation;
+  left: number;
+  lives: boolean;
+  runs: boolean;
+};
+
+const stageOf = (el: Element): Element => {
+  let stage = el;
+
+  for (
+    let at: Element | null = el;
+    at instanceof SVGElement;
+    at = at.ownerSVGElement
+  ) {
+    stage = at;
+  }
+
+  return stage;
+};
+
+const passagesOf = (): Passage[] => {
+  const stages = new Map<Element, Omit<Passage, "box">>();
+  const clock = DOC.timeline(document);
+
+  for (const animation of DOC.getAnimations(document)) {
+    const { effect, playState, timeline } = animation;
+    const left = leftOf(animation);
+
+    if (
+      playState !== "idle" &&
+      timeline === clock &&
+      Number.isFinite(left) &&
+      effect instanceof KeyframeEffect &&
+      effect.target !== null
+    ) {
+      const stage = stageOf(effect.target);
+
+      const known = stages.get(stage);
+      const lives = playState !== "finished" || known?.lives === true;
+      const runs = playState === "running" || known?.runs === true;
+
+      stages.set(
+        stage,
+        known === undefined || left > known.left
+          ? { last: animation, left, lives, runs }
+          : { ...known, lives, runs }
+      );
+    }
+  }
+
+  return [...stages].map(([stage, passage]) => ({
+    ...passage,
+    box: stage.getBoundingClientRect(),
+  }));
+};
+
+const touches = (box: DOMRect, own: DOMRect): boolean =>
+  box.width + box.height > 0 &&
+  box.left <= own.right &&
+  box.right >= own.left &&
+  box.top <= own.bottom &&
+  box.bottom >= own.top;
+
+const passagesOver = (el: Element, ctx: RuleContext): Passage[] => {
+  const passages = ctx.pass("motion:passages", passagesOf);
+
+  if (passages.length === 0) {
+    return passages;
+  }
+
+  const own = el.getBoundingClientRect();
+
+  return passages.filter(({ box }) => touches(box, own));
+};
+
+const drawingsOf = (): DOMRect[] =>
+  [...DOC.querySelectorAll(document, "svg")]
+    .filter((el) => !(el instanceof SVGElement) || el.ownerSVGElement === null)
+    .map((el) => el.getBoundingClientRect());
+
+const drawnOver = (el: Element, ctx: RuleContext): boolean => {
+  const own = el.getBoundingClientRect();
+
+  return ctx
+    .pass("motion:drawings", drawingsOf)
+    .some((box) => touches(box, own));
+};
+
+export type { Drift, Passage, Shift, Swing };
+export {
+  ENDING_MS,
+  drawnOver,
+  driftOf,
+  leftOf,
+  motionIn,
+  passagesOver,
+  roams,
+  tints,
+};

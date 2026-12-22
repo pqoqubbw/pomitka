@@ -42,7 +42,7 @@ const BENCH = ["packages/*/test/*-bench.browser.test.ts"];
 const INVARIANCE_ALL = ["packages/*/test/invariance-all-*.browser.test.ts"];
 
 const FIXTURE_FILES =
-  /^\/packages\/pomitka\/test\/(?:act|apg|axe|gds|ibm|wpt)\/[^?#]+$/u;
+  /^\/packages\/pomitka\/test\/(?:act|apg|axe|drawings|gds|ibm|wpt)\/[^?#]+$/u;
 
 const FIXTURE_TYPES: Readonly<Record<string, string>> = {
   ".css": "text/css; charset=utf-8",
