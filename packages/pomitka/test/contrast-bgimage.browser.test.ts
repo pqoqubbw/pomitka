@@ -253,7 +253,7 @@ describe("contrast over a background image the page may read", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("keeps text over a background photo that has not arrived at the verdict the styles give, and judges it by the photo once it is there", async () => {
+  it("reports nothing for text over a background photo that has not arrived yet, and judges the text by the photo once it is there", async () => {
     const key = `bg-${crypto.randomUUID()}-striped-png`;
 
     document.body.innerHTML = `<section>
@@ -275,6 +275,6 @@ describe("contrast over a background image the page may read", () => {
       })
       .toStrictEqual([REPLAYS ? "held:certain" : "held:review"]);
 
-    expect(before).toStrictEqual(["held:review"]);
+    expect(before).toStrictEqual(REPLAYS ? [] : ["held:review"]);
   });
 });

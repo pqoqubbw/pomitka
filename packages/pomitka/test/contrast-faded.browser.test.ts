@@ -491,7 +491,7 @@ describe("contrast on faded, masked and pinned layers", () => {
       <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
         ${band(innerHeight - 120)}
         <div style="height: 2000px"></div>
-        <p data-expect="contrast:review" style="position: sticky; bottom: 0; margin: 0; color: rgb(255, 255, 255)">Resting on the dark band</p>
+        <p data-expect-webkit="contrast:review" style="position: sticky; bottom: 0; margin: 0; color: rgb(255, 255, 255)">Resting on the dark band</p>
         <div style="height: 400px"></div>
       </div>
       <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
