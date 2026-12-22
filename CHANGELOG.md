@@ -11,6 +11,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - The docs live at https://pomitka.com/docs, with a Markdown version of every page, `llms.txt` and the agent skill for coding agents. The README is now a short overview that links to them.
 - `pomitka --help` shows the real defaults of `verify` (the last check's level, WCAG version and scheme) and of `--format` (`github` in GitHub Actions), names every reason behind exit codes 1 and 2, and says that `now --timeout` stops at 120 seconds.
 - Rule texts, cards, CLI output and docs use American spelling: color, center, behavior, neighbor, labeled, canceled. `error-identification` now reports `kind: "color"` in finding `data` instead of `"colour"`.
+- `contrast` keeps the verdict of text that passed while a drawing or an animation runs over it for a moment, so a "Contrast?" chip no longer appears and goes away by itself. Failures still show at once.
+- `contrast` ignores a sprite from another file when its strokes and text can't reach the text it checks, and reads `prefers-color-scheme` in SVG images from the element's own `color-scheme`.
+- `non-text-contrast` matches `:empty`, `:nth-child()`, `:has()` and similar selectors exactly and skips `@media` and `@supports` rules that don't apply, so fewer sprite icons are left to `review`.
 
 ## 0.0.3 (2026-12-15)
 
