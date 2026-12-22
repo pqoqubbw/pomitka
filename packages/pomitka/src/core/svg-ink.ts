@@ -278,8 +278,24 @@ const misses = (
   }
 
   const { box, scale } = placedOf(el, s);
-  const width = stroked ? leadingNumber(s.strokeWidth) * scale : 0;
-  const em = worded ? leadingNumber(s.fontSize) * scale * EM_REACH : 0;
+  const parts = worded
+    ? [...el.querySelectorAll("*")].map((part) => getComputedStyle(part))
+    : [];
+  const own = stroked ? leadingNumber(s.strokeWidth) : 0;
+
+  const width =
+    Math.max(
+      own,
+      ...parts.map((part) =>
+        part.stroke === "none" ? 0 : leadingNumber(part.strokeWidth)
+      )
+    ) * scale;
+
+  const em = worded
+    ? Math.max(...[s, ...parts].map((part) => leadingNumber(part.fontSize))) *
+      scale *
+      EM_REACH
+    : 0;
 
   return !Number.isNaN(width + em) && beyond(box, region, width * 2 + em + 1);
 };
@@ -735,13 +751,16 @@ const spriteMisses = (
     region === null ||
     screen === null ||
     box.width + box.height === 0 ||
+    Number(s.strokeMiterlimit) > 4 ||
     !beyond(box, region, GAP)
   ) {
     return false;
   }
 
+  const { wake } = budget;
+
   const reach = spriteReach(el, s, () => {
-    budget.wake?.();
+    wake?.();
   });
 
   if (reach === undefined) {

@@ -279,6 +279,7 @@ describe("inth.com", () => {
       .plan svg { position: absolute; inset: 0; }
       .plan p { position: absolute; left: 10px; top: 28px; margin: 0; color: rgb(25, 44, 55); font: 500 16px/24px sans-serif; }
       .plan .low { top: 52px; }
+      .plan svg:has([href$="#sharp"]) { stroke-miterlimit: 40; }
     </style>
     ${planOf("plan.svg#thin", "<p>Thin</p>")}
     ${planOf("plan.svg#wide", `<p ${UNSURE}>Wide</p>`)}
@@ -286,7 +287,11 @@ describe("inth.com", () => {
     ${planOf("plan.svg#glowing", `<p ${UNSURE}>Glowing</p>`)}
     ${planOf("plan.svg#words", `<p ${UNSURE}>Close</p><p class="low">Far</p>`)}
     ${planOf("plan.svg#marked", `<p ${UNSURE}>Marked</p>`)}
-    ${planOf("styled.svg#thin", `<p ${UNSURE}>Styled</p>`)}`;
+    ${planOf("plan.svg#1-spanned", `<p ${UNSURE}>Spanned</p>`)}
+    ${planOf("plan.svg#1-thin", "<p>Numbered</p>")}
+    ${planOf("plan.svg#sharp", `<p ${UNSURE}>Sharp</p>`)}
+    ${planOf("styled.svg#thin", `<p ${UNSURE}>Styled</p>`)}
+    <div class="plan"><svg width="320" height="80"><text x="10" y="8" font-size="4" fill="#fff">A<tspan stroke="#192c37" stroke-width="60">B</tspan></text></svg><p ${UNSURE}>Stroked</p></div>`;
 
     await vi.waitFor(() => {
       expect(
@@ -349,6 +354,64 @@ describe("inth.com", () => {
     );
 
     expect(states).toStrictEqual([[], [], []]);
+  });
+
+  it("text over a paused drawing is left to a person once the drawing has not played for a while", async () => {
+    engine = await show(
+      ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; }",
+      '<div class="plan"><p>Count the sale</p></div>'
+    );
+
+    const stage = document.querySelector(".plan");
+
+    stage?.insertAdjacentHTML(
+      "beforeend",
+      `<svg width="320" height="80"><defs><path id="wire" d="M0 48H320" stroke="#fff" stroke-width="20"/></defs><g><use href="#wire"/></g></svg>`
+    );
+
+    stage
+      ?.querySelector("svg g")
+      ?.animate([{ opacity: 0 }, { opacity: 1 }], 900)
+      .pause();
+
+    engine.rescan();
+    await engine.flushNow();
+
+    const first = tiersOf(engine);
+    const running = engine;
+
+    await vi.waitFor(
+      () => {
+        expect(tiersOf(running)).toStrictEqual(["review"]);
+      },
+      { interval: 100, timeout: 10_000 }
+    );
+
+    expect(first).toStrictEqual([]);
+  });
+
+  it("a failure does not outlive the backdrop it was measured on", async () => {
+    engine = await show(
+      ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; color: #fff; }",
+      '<div class="plan"><p>Count the sale</p></div>'
+    );
+
+    const before = tiersOf(engine);
+
+    document
+      .querySelector(".plan")
+      ?.insertAdjacentHTML(
+        "afterbegin",
+        `<svg width="320" height="80"><defs><path id="wire" d="M0 40H320" stroke="#000" stroke-width="80"/></defs><g><use href="#wire"/></g></svg>`
+      );
+
+    engine.rescan();
+    await engine.flushNow();
+
+    expect({ after: tiersOf(engine), before }).toStrictEqual({
+      after: ["review"],
+      before: ["certain"],
+    });
   });
 
   it("text first seen under a short drawing waits for its end, and one under a paused or long drawing is left to a person at once", async () => {

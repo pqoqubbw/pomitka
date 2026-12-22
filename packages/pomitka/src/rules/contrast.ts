@@ -9728,12 +9728,15 @@ const replayed = (
     : replayFailed(el, sample, outcome, ctx);
 };
 
-const FIRST_WAIT_MS = 10_000;
+const FIRST_WAIT_MS = 8000;
+
+const PLAY_WAIT_MS = 12_000;
 
 const SWAP_WAIT_MS = 3000;
 
 type Standing = {
   crossed: number;
+  paused: boolean;
   since: number | null;
   state: "open" | "passed" | "unsure";
 };
@@ -9791,6 +9794,8 @@ const recheckAfter = (
   last.addEventListener("cancel", done);
 };
 
+const isDrawn = ({ drawing }: Passage): boolean => drawing;
+
 const settled = (
   el: Element,
   found: Finding | null,
@@ -9798,14 +9803,49 @@ const settled = (
   ctx: RuleContext
 ): Finding | null => {
   judgedOf(ctx).set(el, {
-    crossed: passages.some(({ drawing }) => drawing)
+    crossed: passages.some(isDrawn)
       ? performance.now()
       : (judgedOf(ctx).get(el)?.crossed ?? Number.NEGATIVE_INFINITY),
+    paused: false,
     since: null,
-    state: "passed",
+    state: found === null ? "passed" : "unsure",
   });
 
   return found;
+};
+
+const holdOf = (
+  el: Element,
+  passages: readonly Passage[],
+  { crossed, paused, since, state }: Standing & { since: number },
+  ctx: RuleContext
+): number => {
+  const runs = passages.some((passage) => passage.runs);
+
+  if (state === "unsure") {
+    return 0;
+  }
+
+  if (state === "open") {
+    return passages.some(
+      (passage) => passage.runs && passage.left <= FIRST_WAIT_MS
+    )
+      ? since + FIRST_WAIT_MS
+      : 0;
+  }
+
+  if (runs) {
+    return since + PLAY_WAIT_MS;
+  }
+
+  if (paused) {
+    return since + FIRST_WAIT_MS;
+  }
+
+  return Math.min(
+    since + PLAY_WAIT_MS,
+    Math.max(crossed, drawnOver(el, ctx) ? since : crossed) + SWAP_WAIT_MS
+  );
 };
 
 const outwaited = (
@@ -9814,43 +9854,38 @@ const outwaited = (
   passages: readonly Passage[],
   ctx: RuleContext
 ): Finding | null => {
-  const known = judgedOf(ctx);
   const now = performance.now();
-  const before = known.get(el);
-  const state = before?.state ?? "open";
-  const met = passages.some(({ lives }) => lives);
-  const crossed = passages.some(({ drawing, lives }) => drawing && lives)
-    ? now
-    : (before?.crossed ?? Number.NEGATIVE_INFINITY);
-  const since = before?.since ?? now;
-  let left = 0;
+  const before = judgedOf(ctx).get(el);
+  const living = passages.filter(({ lives }) => lives);
+  const runs = living.some((passage) => passage.runs);
+  const resumed = runs && before?.paused === true;
 
-  if (state === "passed") {
-    const ended = drawnOver(el, ctx) ? since : crossed;
+  const standing = {
+    crossed: living.some(isDrawn)
+      ? now
+      : (before?.crossed ?? Number.NEGATIVE_INFINITY),
+    paused: living.length > 0 && !runs,
+    since: resumed ? now : (before?.since ?? now),
+    state: before?.state ?? "open",
+  };
 
-    left = met
-      ? Number.POSITIVE_INFINITY
-      : Math.max(crossed, ended) + SWAP_WAIT_MS - now;
-  } else if (
-    state === "open" &&
-    passages.some((passage) => passage.runs && passage.left <= FIRST_WAIT_MS)
-  ) {
-    left = since + FIRST_WAIT_MS - now;
-  }
+  const left = holdOf(el, living, standing, ctx) - now;
 
   if (left <= 0) {
-    known.set(el, { crossed, since: null, state: "unsure" });
+    judgedOf(ctx).set(el, {
+      ...standing,
+      state:
+        standing.paused && standing.state === "passed" ? "passed" : "unsure",
+    });
 
     return found;
   }
 
-  known.set(el, { crossed, since, state });
+  judgedOf(ctx).set(el, standing);
+  recheckLater(ctx, left, el);
+  LAST.held = true;
 
-  if (Number.isFinite(left)) {
-    recheckLater(ctx, left, el);
-  }
-
-  return keptOr(el, null, ctx);
+  return null;
 };
 
 const calmed = (

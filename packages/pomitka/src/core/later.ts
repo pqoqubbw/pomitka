@@ -6,7 +6,7 @@ const SLACK_MS = 100;
 
 const DUE = new Map<number, number>();
 
-const PENDING = new WeakMap<RuleContext, Batch>();
+const PENDING = new WeakMap<RuleContext, Set<Batch>>();
 
 const HOLDS = { count: 0, released: 0 };
 
@@ -74,9 +74,12 @@ const recheckLater = (
   el: Element | null = null
 ): void => {
   const due = performance.now() + wait;
-  const pending = PENDING.get(ctx);
+  const batches = PENDING.get(ctx) ?? new Set<Batch>();
+  const pending = [...batches].find(
+    (batch) => batch.due >= due && batch.due <= due + SLACK_MS
+  );
 
-  if (pending !== undefined && pending.due >= due) {
+  if (pending !== undefined) {
     if (el === null) {
       pending.els = null;
     } else {
@@ -92,14 +95,13 @@ const recheckLater = (
   };
   const until = due + SLACK_MS;
 
-  PENDING.set(ctx, batch);
+  batches.add(batch);
+  PENDING.set(ctx, batches);
   DUE.set(until, (DUE.get(until) ?? 0) + 1);
 
   window.setTimeout(
     guarded(ctx, () => {
-      if (PENDING.get(ctx) === batch) {
-        PENDING.delete(ctx);
-      }
+      batches.delete(batch);
 
       try {
         fire(ctx, batch.els);

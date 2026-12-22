@@ -26,6 +26,8 @@ const DRAWN: ReadonlySet<string> = new Set([
   "use",
 ]);
 
+const WORDED: ReadonlySet<string> = new Set(["text", "tspan"]);
+
 const RESHAPES =
   /stroke|filter|marker|effect|animation|transition|transform|font|letter|text|url\(|@import|content/iu;
 
@@ -182,7 +184,7 @@ const reachIn = (
   }
 
   const scale = from * stretch;
-  const worded = el.localName === "text";
+  const worded = WORDED.has(el.localName);
   const inner = [...el.children];
 
   if (worded && MARKS.test(el.textContent ?? "")) {
@@ -242,7 +244,7 @@ const spriteReach = (
     return doc;
   }
 
-  const target = doc.querySelector(`#${id}`);
+  const target = doc.querySelector(`#${CSS.escape(id)}`);
 
   return target === null
     ? null

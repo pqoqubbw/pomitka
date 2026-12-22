@@ -8,5 +8,8 @@
     <g id="glowing" fill="none" stroke="#fff"><path filter="url(#blur)" d="M10 10H310" stroke-width="2"/></g>
     <text id="words" x="10" y="14" fill="#fff" font-size="16">Plan</text>
     <text id="marked" x="10" y="14" fill="#fff" font-size="4">Pla&#x0300;n</text>
+    <text id="1-spanned" x="10" y="14" fill="#fff" font-size="4">Pl<tspan font-size="16">an</tspan></text>
+    <g id="1-thin" fill="none" stroke="#fff"><path d="M10 10H310" stroke-width="2"/></g>
+    <g id="sharp" fill="none" stroke="#fff"><path d="M12 6L16 20L20 6" stroke-width="2"/></g>
   </defs>
 </svg>
