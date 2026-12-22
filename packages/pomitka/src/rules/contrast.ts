@@ -120,7 +120,13 @@ import {
   noImage,
 } from "../core/layers";
 import { lazy } from "../core/lazy";
-import { maskIsInert, maskPeak, maskRange, maskTruncates } from "../core/mask";
+import {
+  maskIsInert,
+  maskPeak,
+  maskRange,
+  maskTruncates,
+  scrollFade,
+} from "../core/mask";
 import { driftOf, motionIn, roams } from "../core/motion";
 import type { Shift, Swing } from "../core/motion";
 import { indexed, times } from "../core/native";
@@ -207,7 +213,12 @@ type Layer = {
   stack: Stack;
 };
 
-type Canvas = { color: Rgba; sheer: boolean; unknown: boolean };
+type Canvas = {
+  color: Rgba;
+  dark: boolean;
+  sheer: boolean;
+  unknown: boolean;
+};
 
 type SheetScan = {
   at: number;
@@ -870,9 +881,9 @@ const uprightIn = (el: Element, ctx: RuleContext): boolean => {
   return result;
 };
 
-const schemeMeta = (): string =>
-  DOC.head(document)
-    ?.querySelector('meta[name="color-scheme"]')
+const schemeMeta = (doc: Document): string =>
+  DOC.head(doc)
+    ?.querySelector('meta[name="color-scheme" i]')
     ?.getAttribute("content") ?? "";
 
 const canvasOwner = (ctx: RuleContext): Element | null => {
@@ -884,22 +895,70 @@ const canvasOwner = (ctx: RuleContext): Element | null => {
     : html;
 };
 
+const DARK_CANVAS: { color: Rgba | null | undefined } = { color: undefined };
+
+const darkCanvas = (): Rgba | null => {
+  if (DARK_CANVAS.color === undefined) {
+    const read = probeControl(
+      document,
+      "div",
+      (control) => {
+        control.style.colorScheme = "dark";
+        control.style.backgroundColor = "Canvas";
+      },
+      (control) => getComputedStyle(control).backgroundColor
+    );
+    const parsed = parseColor(read);
+
+    DARK_CANVAS.color =
+      parsed === null || parsed.outOfGamut || parsed.rgba.a !== 1
+        ? null
+        : parsed.rgba;
+  }
+
+  return DARK_CANVAS.color;
+};
+
+const ownCanvas = (): boolean => {
+  if (window.top === window) {
+    return true;
+  }
+
+  const owner = window.frameElement;
+
+  if (owner === null) {
+    return false;
+  }
+
+  const { colorScheme } = getComputedStyle(owner);
+
+  return !(
+    colorScheme === "normal" ? schemeMeta(owner.ownerDocument) : colorScheme
+  ).includes("dark");
+};
+
 const canvasColor = (ctx: RuleContext): Canvas =>
   ctx.pass("contrast:canvas", () => {
     const html = DOC.documentElement(document);
     const owner = canvasOwner(ctx);
     const source = owner === null ? TRANSPARENT : readLayer(owner, ctx).bg;
 
-    const scheme = `${getComputedStyle(html).colorScheme} ${schemeMeta()}`;
+    const scheme = `${getComputedStyle(html).colorScheme} ${schemeMeta(document)}`;
     const dark =
       scheme.includes("dark") &&
       (!scheme.includes("light") ||
         matchMedia("(prefers-color-scheme: dark)").matches);
 
+    const own = ownCanvas();
+    const floor = dark && own ? darkCanvas() : WHITE;
+
     return {
-      color: unpremultiply(over(premultiply(source), premultiply(WHITE))),
+      color: unpremultiply(
+        over(premultiply(source), premultiply(floor ?? WHITE))
+      ),
+      dark: source.a < 1 && dark,
       sheer: source.a > 0 && source.a < 1,
-      unknown: source.a < 1 && dark,
+      unknown: source.a < 1 && ((dark && !own) || floor === null),
     };
   });
 
@@ -2060,6 +2119,8 @@ const FADE = new Map<number, number>();
 
 const FADE_LINES = 2.5;
 
+const MIRROR_MIN = 2;
+
 const linesOf = (text: TextBox): DOMRect[] => {
   const { node } = text;
 
@@ -2351,6 +2412,55 @@ const rangeOf = (ride: Ride, rest: () => Span | null): Span | null => {
   return typeof ride === "object" ? ride : rest();
 };
 
+const mirrorsScroll = (node: Element, axis: "x" | "y"): boolean => {
+  const style = node instanceof HTMLElement ? node.style : null;
+
+  if (style === null) {
+    return false;
+  }
+
+  const done = Math.abs(axis === "x" ? node.scrollLeft : node.scrollTop);
+  const room =
+    axis === "x"
+      ? node.scrollWidth - node.clientWidth
+      : node.scrollHeight - node.clientHeight;
+
+  if (room < MIRROR_MIN) {
+    return false;
+  }
+
+  const values: number[] = [];
+
+  for (let at = 0; at < style.length; at += 1) {
+    const name = style.item(at);
+    const value = style.getPropertyValue(name).trim();
+
+    if (name.startsWith("--") && value.endsWith("px")) {
+      values.push(Number(value.slice(0, -2)));
+    }
+  }
+
+  const start = values.findIndex((value) => Math.abs(value - done) <= 1);
+  const end = values.findIndex(
+    (value, at) => at !== start && Math.abs(value - (room - done)) <= 1
+  );
+
+  return start !== -1 && end !== -1;
+};
+
+const edgeFade = (
+  node: Element,
+  layer: Layer,
+  box: DOMRect,
+  seen: DOMRect
+): boolean =>
+  (scrollerOn(node, layer, "x") === node &&
+    scrollFade(layer.style, box, "x", seen) &&
+    mirrorsScroll(node, "x")) ||
+  (scrollerOn(node, layer, "y") === node &&
+    scrollFade(layer.style, box, "y", seen) &&
+    mirrorsScroll(node, "y"));
+
 const maskReasons = (
   node: Element,
   layer: Layer,
@@ -2374,6 +2484,11 @@ const maskReasons = (
   ctx: RuleContext
 ): string[] | null => {
   const box = rectOf(node, ctx);
+
+  if (edgeFade(node, layer, box, seen)) {
+    return reasons;
+  }
+
   const where = { box, seen, still };
   const x = travelIn(
     scrollers.x ?? scrollerOn(node, layer, "x"),
@@ -4522,7 +4637,7 @@ const lidded = (
       composeMixes(
         inner,
         fg,
-        { color: shade, sheer: false, unknown: false },
+        { color: shade, dark: false, sheer: false, unknown: false },
         ctx,
         variant
       );
@@ -4885,7 +5000,7 @@ const mixesOver = (
         composeMixes(
           top,
           fg,
-          { color: shade, sheer: false, unknown: false },
+          { color: shade, dark: false, sheer: false, unknown: false },
           ctx,
           {
             ...variant,
@@ -9536,7 +9651,7 @@ const replayed = (
   const canvas = canvasColor(ctx);
   const outcome = replayOf(
     {
-      canvas: canvas.unknown ? null : canvas.color,
+      canvas: canvas.unknown || canvas.dark ? null : canvas.color,
       el,
       ink: sample.fg.rgba,
       native: drawnNatively,

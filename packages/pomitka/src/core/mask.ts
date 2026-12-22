@@ -654,6 +654,86 @@ const maskTruncates = (
   return head && tail;
 };
 
+const spans = (
+  region: Region,
+  box: DOMRect,
+  text: Region,
+  axis: Axis
+): boolean => {
+  const [at, length, from, to] =
+    axis === "x"
+      ? [region.x, region.w, region.y, region.y + region.h]
+      : [region.y, region.h, region.x, region.x + region.w];
+  const [full, low, high] =
+    axis === "x"
+      ? [box.width, text.y, text.y + text.h]
+      : [box.height, text.x, text.x + text.w];
+
+  return (
+    at <= SLACK &&
+    at + length >= full - SLACK &&
+    from <= low + SLACK &&
+    to >= high - SLACK
+  );
+};
+
+const scrollFade = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  axis: Axis,
+  seen: DOMRect
+): boolean => {
+  const text = localOf(seen, box);
+  const size = axis === "x" ? text.w : text.h;
+  const layers = linearLayers(style.maskImage);
+
+  if (
+    layers === null ||
+    !plainMode(style) ||
+    compositeOf(style, layers.length) !== "add"
+  ) {
+    return false;
+  }
+
+  const sizes = argsOfList(style.maskSize);
+  const positions = argsOfList(style.maskPosition);
+  const repeats = argsOfList(style.maskRepeat);
+  const length = axis === "x" ? box.width : box.height;
+  let fades = 0;
+
+  for (const [index, inner] of indexed(layers)) {
+    const layer = layerOf(inner, box.width, box.height);
+
+    if (layer === null) {
+      return false;
+    }
+
+    if (layer.stops.every((stop) => stop.alpha === 1)) {
+      continue;
+    }
+
+    const region = regionOf(
+      cycled(sizes, index, "auto"),
+      cycled(positions, index, "0px 0px"),
+      cycled(repeats, index, "repeat"),
+      box
+    );
+
+    if (
+      layer.axis !== axis ||
+      region === null ||
+      !spans(region, box, text, axis) ||
+      !opaqueSpans(layer, length).some(([from, to]) => to - from >= size)
+    ) {
+      return false;
+    }
+
+    fades += 1;
+  }
+
+  return fades > 0;
+};
+
 const maskRange = (
   style: CSSStyleDeclaration,
   box: DOMRect,
@@ -855,5 +935,6 @@ export {
   maskPeak,
   maskRange,
   maskTruncates,
+  scrollFade,
 };
 export type { Cut };

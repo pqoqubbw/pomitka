@@ -505,6 +505,27 @@ describe("canvas chips", () => {
     expect([...seen].toSorted()).toStrictEqual(keys);
   });
 
+  it("puts the chip above a tab in a strip that scrolls only sideways", async () => {
+    const strip = place(
+      "left:40px;top:160px;width:300px;height:36px;overflow-x:scroll;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;"
+    );
+
+    strip.innerHTML = ["a", "b", "c", "d", "e", "f"]
+      .map(
+        (k) =>
+          `<span id="tab-${k}" style="display:inline-block;width:110px;height:36px">${k}.tsx</span>`
+      )
+      .join("");
+
+    const tab = strip.querySelector("#tab-b") ?? strip;
+    const overlay = mount();
+
+    overlay.setShown([named(tab)]);
+    await frames(6);
+
+    expect(overlay.chipBox(...aboveLeft(tab))?.el).toBe(tab);
+  });
+
   it("shows rings and chips of fixed elements", async () => {
     const fixed = place(
       "position:fixed;left:200px;top:200px;width:80px;height:30px;"

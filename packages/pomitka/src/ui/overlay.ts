@@ -185,6 +185,7 @@ type ScrollerView = {
   width: number;
   height: number;
   full: number;
+  open: boolean;
   scrolls: boolean;
 };
 
@@ -335,6 +336,7 @@ const CROSS_SPAN = 64;
 const PLACE_ORDER: readonly Tone[] = TONES.toReversed();
 const WHOLE_MAX = 256;
 const WHOLE_PAD = 8;
+const OPEN_REACH: number = CHIP_REACH + WHOLE_PAD;
 const WHOLE_CHIP = 160;
 const WHOLE_SIDE = 4096;
 const AHEAD = 6;
@@ -990,6 +992,12 @@ const viewOf = (layer: Layer, place: ScrollerPlace | null): void => {
   s.left = scroll.x - layer.bandLeft;
   s.right = scroll.x + view.width - layer.bandLeft;
 
+  if (view.open) {
+    s.floor = 0;
+
+    return;
+  }
+
   if (view.scrolls) {
     s.ceil = view.full - layer.bandTop;
 
@@ -1012,7 +1020,9 @@ const floorOf = (plan: Plan) => {
 };
 
 const unclipped = (css: string): string =>
-  css.replace(/overflow:\s*hidden;?/u, "overflow: visible;");
+  css
+    .replace(/overflow:\s*hidden;?/u, "overflow: visible;")
+    .replace(/clip-path:[^;]*;?/u, "");
 
 const maxOf = (layer: Layer): Extent => {
   const s = required(layer.source);
@@ -2681,6 +2691,13 @@ const createOverlay = (
 
   const measureScroller = (layer: Layer): ScrollerPlace => {
     const s = required(layer.source);
+    const { overflowY } = getComputedStyle(s);
+    const open =
+      layer.whole &&
+      s.scrollHeight <= s.clientHeight &&
+      (s.scrollWidth > s.clientWidth ||
+        overflowY === "hidden" ||
+        overflowY === "clip");
     let clip: string | null = null;
 
     if (layer.parent) {
@@ -2688,11 +2705,12 @@ const createOverlay = (
       const o = originOf(layer.parent);
       const left = r.left + s.clientLeft - o.x;
       const top = r.top + s.clientTop - o.y;
+      const cut = open
+        ? `clip-path:inset(${-OPEN_REACH}px 0px);`
+        : "overflow:hidden;";
 
-      clip = `position:absolute;left:${left}px;top:${top}px;width:${s.clientWidth}px;height:${s.clientHeight}px;overflow:hidden;`;
+      clip = `position:absolute;left:${left}px;top:${top}px;width:${s.clientWidth}px;height:${s.clientHeight}px;${cut}`;
     }
-
-    const { overflowY } = getComputedStyle(s);
 
     return {
       clip,
@@ -2702,6 +2720,7 @@ const createOverlay = (
       view: {
         full: Math.max(s.scrollHeight, s.clientHeight),
         height: s.clientHeight,
+        open,
         scrolls: overflowY === "auto" || overflowY === "scroll",
         width: s.clientWidth,
       },
@@ -3431,7 +3450,7 @@ const createOverlay = (
       right = Math.max(right, e.x + e.w);
     }
 
-    const reach = CHIP_REACH + WHOLE_PAD;
+    const reach = OPEN_REACH;
 
     top = Math.floor(top - reach);
     left = Math.floor(left - HALO_OUT - WHOLE_PAD);
