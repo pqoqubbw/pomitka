@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { typeOf } from "../src/core/glyphs";
 import { SPOT_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
@@ -140,6 +141,64 @@ describe("contrast right beside the letters", () => {
       `<a data-expect="contrast:review" style="color: rgb(60, 60, 60)">Docs</a>`,
       `<div style="position: relative; z-index: 9; height: 40px; margin-top: -40px; background: rgba(20, 20, 20, 0.5)"></div>`
     );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("draws a system font with the letter shapes and spacing of its real size", async () => {
+    const words = ["Documentation", "Internationalization", "Communication"];
+
+    document.body.innerHTML = `<section>${words
+      .map((word) =>
+        card(
+          `<i style="position: absolute; top: 21px; width: 2px; height: 3px; background: rgb(20, 20, 20)"></i><p data-expect="contrast:review" style="position: absolute; left: 10px; top: 10px; margin: 0; font: 14px/26px system-ui; white-space: nowrap; color: rgb(20, 20, 20)">${word}</p>`
+        )
+      )
+      .join("")}</section>`;
+
+    for (const text of document.querySelectorAll("p")) {
+      const range = document.createRange();
+      const node = text.firstChild ?? text;
+      const end = node.textContent?.length ?? 0;
+
+      range.setStart(node, end - 1);
+      range.setEnd(node, end);
+
+      const stem = range.getBoundingClientRect().left + 1;
+      const edge = text.parentElement?.getBoundingClientRect().left ?? 0;
+
+      text.parentElement
+        ?.querySelector("i")
+        ?.style.setProperty("left", `${Math.round(stem - edge)}px`);
+    }
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("draws no letters of its own when the page switches off the slant a canvas would add", () => {
+    document.body.innerHTML = [
+      "font-style: italic",
+      "font-style: italic; font-synthesis: none",
+      "font-synthesis: none",
+    ]
+      .map((css) => line("", "Hold", css))
+      .join("");
+
+    expect(
+      [...document.querySelectorAll("p")].map((el) => typeOf(el) !== null)
+    ).toStrictEqual([true, false, true]);
+  });
+
+  it("asks when a layer pinned to the screen can end up under a see-through sticky bar", async () => {
+    document.body.innerHTML = `<div style="position: relative; background: rgb(255, 255, 255)">
+      <div style="position: fixed; top: 0; left: 0; width: 100%; height: 40px; background: rgb(20, 20, 20)"></div>
+      <div style="height: 100px"></div>
+      <header style="position: sticky; top: 0; z-index: 5; height: 40px; font: 16px/40px sans-serif"><a data-expect="contrast:review" style="color: rgb(60, 60, 60)">Docs</a></header>
+      <div style="height: 2900px"></div></div>`;
 
     engine = await audit("aa", [contrast]);
 

@@ -61,6 +61,8 @@ const AS_DRAWN: readonly (readonly [string, readonly string[]])[] = [
   ["direction", ["ltr"]],
   ["font-feature-settings", ["normal"]],
   ["font-size-adjust", ["none"]],
+  ["font-optical-sizing", ["auto"]],
+  ["font-palette", ["normal"]],
   ["font-stretch", ["100%", "normal"]],
   ["font-variant-alternates", ["normal"]],
   ["font-variant-caps", ["normal"]],
@@ -83,7 +85,12 @@ const SHEET: { paint: Paint | null } = { paint: null };
 
 const paintOf = (): Paint | null => (SHEET.paint ??= freshPaint());
 
+const slantedAlike = (style: CSSStyleDeclaration): boolean =>
+  style.fontStyle === "normal" ||
+  ["", "auto"].includes(style.getPropertyValue("font-synthesis-style"));
+
 const drawnPlainly = (style: CSSStyleDeclaration): boolean =>
+  slantedAlike(style) &&
   AS_DRAWN.every(([name, values]) => {
     const value = style.getPropertyValue(name);
 
@@ -101,8 +108,7 @@ const fontAt = ({ family, size, slant }: Type["face"], scale: number): string =>
 
 const dressed = (
   paint: Paint,
-  { face, gap, kerning }: Pick<Type, "face" | "gap" | "kerning">,
-  scale: number
+  { face, gap, kerning }: Pick<Type, "face" | "gap" | "kerning">
 ): boolean => {
   const pen: Spaced = paint;
 
@@ -110,7 +116,7 @@ const dressed = (
 
   const unset = paint.font;
 
-  paint.font = fontAt(face, scale);
+  paint.font = fontAt(face, 1);
   paint.textBaseline = "alphabetic";
   paint.textAlign = "left";
   paint.direction = "ltr";
@@ -124,7 +130,7 @@ const dressed = (
   }
 
   if (pen.letterSpacing !== undefined) {
-    pen.letterSpacing = `${gap * scale}px`;
+    pen.letterSpacing = `${gap}px`;
   }
 
   if (pen.fontKerning !== undefined) {
@@ -278,7 +284,7 @@ const typeOf = (el: Element): Type | null => {
   if (
     height === undefined ||
     pieces.length > MAX_RUNS ||
-    !dressed(paint, type, 1)
+    !dressed(paint, type)
   ) {
     return null;
   }
@@ -319,14 +325,15 @@ const inkCells = (
   paint.canvas.width = width;
   paint.canvas.height = height;
 
-  if (!dressed(paint, type, scale)) {
+  if (!dressed(paint, type)) {
     return null;
   }
 
   paint.fillStyle = OPAQUE;
+  paint.setTransform(scale, 0, 0, scale, 0, 0);
 
   for (const { base, left, text } of type.runs) {
-    paint.fillText(text, left * scale, base * scale);
+    paint.fillText(text, left, base);
   }
 
   const { data } = paint.getImageData(0, 0, width, height);

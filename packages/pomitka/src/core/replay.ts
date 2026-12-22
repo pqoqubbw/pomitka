@@ -6090,8 +6090,27 @@ const partOf = (scene: Scene, el: Element, loose: boolean): Part => {
 const drawsIn = (node: Node, style: CSSStyleDeclaration): boolean =>
   node.media || paintsBox(style) || node.veils.length > 0;
 
+const pinsWith = (scene: Scene, layer: Element): boolean => {
+  const held =
+    scene.pin !== null && getComputedStyle(scene.pin).position === "fixed";
+
+  for (let at: Element | null = layer; at; at = flatParentOf(at)) {
+    if (scene.inChain.has(at)) {
+      return true;
+    }
+
+    const { position } = getComputedStyle(at);
+
+    if (PINNED.has(position) && !(held && position === "fixed")) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const restsIn = (scene: Scene, layer: Element): boolean =>
-  scene.pin !== null && !scene.above.has(layer);
+  scene.pin !== null && !scene.above.has(layer) && pinsWith(scene, layer);
 
 const build = (scene: Scene, painters: Map<Element, boolean>): boolean => {
   if (!linked(scene)) {
@@ -6344,9 +6363,14 @@ const chainOf = (el: Element): Element[] => {
   return chain;
 };
 
-const seesThrough = (chain: readonly Element[]): boolean =>
+const seesThrough = (
+  chain: readonly Element[],
+  { bottom, top }: CSSStyleDeclaration
+): boolean =>
   chain.some((at) => backdropOf(getComputedStyle(at)) !== "none") ||
-  chain.every((at) => floorOf(at) === null);
+  (top !== "auto" &&
+    bottom === "auto" &&
+    chain.every((at) => floorOf(at) === null));
 
 const pinOf = (
   chain: readonly Element[],
@@ -6364,7 +6388,7 @@ const pinOf = (
   if (
     !(
       (style.position === "fixed" && viewFixed(el)) ||
-      (style.position === "sticky" && seesThrough(chain.slice(from)))
+      (style.position === "sticky" && seesThrough(chain.slice(from), style))
     ) ||
     raised(el) ||
     scrolls(el, style) ||
