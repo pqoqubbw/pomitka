@@ -1411,34 +1411,47 @@ const lineAfter = (from: number, end: string, lines: number): number => {
 const spanOf = (sizes: readonly number[], gap: number): number =>
   sizes.reduce((sum, size) => sum + size + gap, 0);
 
-type Area = { at: number; filled: number | null };
+type Tracks = { sizes: readonly number[]; gap: number };
 
-const areaOf = (
+const onlyAt = (at: number, { gap, sizes }: Tracks, size: number): boolean => {
+  const starts = sizes.flatMap((_, first) =>
+    sizes.some(
+      (__, last) =>
+        last >= first &&
+        Math.abs(spanOf(sizes.slice(first, last + 1), gap) - gap - size) <=
+          SLACK
+    )
+      ? [spanOf(sizes.slice(0, first), gap)]
+      : []
+  );
+
+  return (
+    starts.length > 0 && starts.every((start) => Math.abs(start - at) <= SLACK)
+  );
+};
+
+const placeIn = (
   start: string,
   end: string,
-  sizes: readonly number[],
-  gap: number
-): Area | null => {
+  { gap, sizes }: Tracks,
+  size: number
+): number | null => {
   const from = Number(start);
   const to = lineAfter(from, end, sizes.length + 1);
 
-  return Number.isInteger(from) &&
-    from >= 1 &&
-    to > from &&
-    to <= sizes.length + 1 &&
-    (!end.startsWith("-") || (from === 1 && end === "-1"))
-    ? {
-        at: spanOf(sizes.slice(0, from - 1), gap),
-        filled:
-          Number(end) < 0
-            ? spanOf(sizes.slice(from - 1, to - 1), gap) - gap
-            : null,
-      }
-    : null;
-};
+  if (
+    !Number.isInteger(from) ||
+    from < 1 ||
+    to <= from ||
+    to > sizes.length + 1
+  ) {
+    return null;
+  }
 
-const fillsArea = ({ filled }: Area, size: number): boolean =>
-  filled === null || Math.abs(filled - size) <= SLACK;
+  const at = spanOf(sizes.slice(0, from - 1), gap);
+
+  return end.startsWith("-") && !onlyAt(at, { gap, sizes }, size) ? null : at;
+};
 
 const leadsFrom = (
   align: string,
@@ -1485,23 +1498,6 @@ const gridRect = (
     return null;
   }
 
-  const x = areaOf(
-    style.gridColumnStart,
-    style.gridColumnEnd,
-    columns,
-    gapOf(grid.columnGap)
-  );
-  const y = areaOf(
-    style.gridRowStart,
-    style.gridRowEnd,
-    rows,
-    gapOf(grid.rowGap)
-  );
-
-  if (x === null || y === null) {
-    return null;
-  }
-
   const box = host.getBoundingClientRect();
   const edges = (side: "Left" | "Top"): number =>
     px(grid[`border${side}Width`]) +
@@ -1523,15 +1519,27 @@ const gridRect = (
   const width = outer("Width", ["Left", "Right"]);
   const height = outer("Height", ["Top", "Bottom"]);
 
-  return fillsArea(x, width + px(style.marginLeft) + px(style.marginRight)) &&
-    fillsArea(y, height + px(style.marginTop) + px(style.marginBottom))
-    ? new DOMRect(
-        box.left + edges("Left") + x.at,
-        box.top + edges("Top") + y.at,
+  const x = placeIn(
+    style.gridColumnStart,
+    style.gridColumnEnd,
+    { gap: gapOf(grid.columnGap), sizes: columns },
+    width + px(style.marginLeft) + px(style.marginRight)
+  );
+  const y = placeIn(
+    style.gridRowStart,
+    style.gridRowEnd,
+    { gap: gapOf(grid.rowGap), sizes: rows },
+    height + px(style.marginTop) + px(style.marginBottom)
+  );
+
+  return x === null || y === null
+    ? null
+    : new DOMRect(
+        box.left + edges("Left") + x,
+        box.top + edges("Top") + y,
         width,
         height
-      )
-    : null;
+      );
 };
 
 const FLOAT_HOSTS: ReadonlySet<string> = new Set([

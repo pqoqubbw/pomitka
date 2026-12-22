@@ -83,9 +83,14 @@ describe("inth.com", () => {
       `.card { display: grid; grid-template-columns: 20px 200px 20px; grid-template-rows: 24px; width: 240px; isolation: isolate; margin-bottom: 16px; }
         .card::before { content: ""; grid-column: 1 / -1; grid-row: 1 / -1; z-index: -1; background: rgb(25, 44, 55); }
         .card p { grid-column: 2; grid-row: 1; color: rgb(255, 255, 255); }
+        .price { display: grid; grid-template-columns: 200px 30px 160px; grid-template-rows: 24px; isolation: isolate; }
+        .price::before { content: ""; grid-column: 2 / -1; grid-row: 1 / -1; z-index: -1; background: rgb(25, 44, 55); }
+        .price p { grid-column: 1; grid-row: 1; }
+        .price .cost { grid-column: 3; color: rgb(255, 255, 255); }
         .card .dim { color: rgb(60, 80, 90); }`,
       `<div class="card"><p>Read the guide</p></div>
-        <div class="card"><p class="dim" ${FAILS}>Read the note</p></div>`
+        <div class="card"><p class="dim" ${FAILS}>Read the note</p></div>
+        <div class="price"><p>Your plan</p><p class="cost">From today</p></div>`
     );
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
