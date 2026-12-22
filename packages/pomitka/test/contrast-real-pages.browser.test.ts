@@ -775,10 +775,10 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="background: rgb(255, 255, 255)">
         <div style="position: relative; height: 40px; background: rgb(23, 23, 23)"><p style="margin: 0; color: rgb(255, 255, 255); font: 14px sans-serif">GoReleaser v2.20 is out!</p></div>
-        <div style="position: sticky; top: 0; z-index: 20; height: 56px"><nav style="padding: 18px"><a data-expect="contrast:review" style="color: rgb(74, 85, 101); font: 14px sans-serif">Docs</a></nav></div>
+        <div style="position: sticky; top: 0; z-index: 20; height: 56px"><nav style="padding: 18px"><a data-expect-webkit="contrast:review" style="color: rgb(74, 85, 101); font: 14px sans-serif">Docs</a></nav></div>
         <div style="height: 1500px"></div>
       </div>`,
-    name: "goreleaser.com sticky nav below a relatively positioned banner whose box may shift",
+    name: "goreleaser.com sticky nav below a relatively positioned banner, judged where it rests",
   },
   {
     html: `
@@ -1455,7 +1455,7 @@ const CASES: readonly { name: string; html: string }[] = [
         </div>
         <div class="shell">
           <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: rgb(240, 240, 240); stroke: transparent; stroke-width: 0"></path></svg>
-          <div class="content"><h3 data-expect="contrast:review">Free</h3><p data-expect="contrast:review">Build and test your first agents.</p></div>
+          <div class="content"><h3 data-expect="contrast:certain" data-expect-webkit="contrast:review">Free</h3><p data-expect="contrast:certain" data-expect-webkit="contrast:review">Build and test your first agents.</p></div>
         </div>
         <div class="shell">
           <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: transparent; stroke: rgb(240, 240, 240); stroke-width: 40"></path></svg>
@@ -1463,7 +1463,7 @@ const CASES: readonly { name: string; html: string }[] = [
         </div>
         <div class="shell">
           <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: transparent; stroke: transparent; stroke-width: 0"></path><text x="20" y="60" fill="rgb(240, 240, 240)">Free</text></svg>
-          <div class="content"><h3 data-expect="contrast:review">Free</h3><p data-expect="contrast:review">Build and test your first agents.</p></div>
+          <div class="content"><h3 data-expect="contrast:review">Free</h3><p data-expect-webkit="contrast:review">Build and test your first agents.</p></div>
         </div>
       </section>`,
     name: "mastra.ai pricing cards over an svg frame whose path paints nothing",

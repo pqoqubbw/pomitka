@@ -1200,6 +1200,25 @@ const askScheme = async (): Promise<void> => {
 
 const schemesFollowed = (): boolean => SCHEMES.followed;
 
+const STILL_WAKES = new Map<string, Map<Element, () => void>>();
+
+const whenStill = (url: string, el: Element, wake: () => void): void => {
+  const wakes = STILL_WAKES.get(url) ?? new Map<Element, () => void>();
+
+  wakes.set(el, wake);
+  STILL_WAKES.set(url, wakes);
+};
+
+const wakeStill = (url: string): void => {
+  const wakes = STILL_WAKES.get(url);
+
+  STILL_WAKES.delete(url);
+
+  for (const wake of wakes?.values() ?? []) {
+    wake();
+  }
+};
+
 const loadStill = async (url: string, key: string): Promise<void> => {
   await copiedFor(url, key);
 
@@ -1219,6 +1238,7 @@ const loadStill = async (url: string, key: string): Promise<void> => {
   LOADS.delete(key);
   STILLS.set(url, kind === "raster");
   DRAWINGS.set(url, drawing);
+  wakeStill(url);
 
   if (MISSED.delete(key) && since + LATE > performance.now()) {
     rescanReaders();
@@ -1270,6 +1290,7 @@ export {
   sizeOf,
   stillAt,
   stillLoading,
+  whenStill,
   soleUrl,
   toneSamples,
   vectorAt,

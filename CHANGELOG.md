@@ -14,6 +14,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` keeps the verdict of text that passed while a drawing or an animation runs over it for a moment, so a "Contrast?" chip no longer appears and goes away by itself. Failures still show at once.
 - `contrast` ignores a sprite from another file when its strokes and text can't reach the text it checks, and reads `prefers-color-scheme` in SVG images from the element's own `color-scheme`.
 - `non-text-contrast` matches `:empty`, `:nth-child()`, `:has()` and similar selectors exactly and skips `@media` and `@supports` rules that don't apply, so fewer sprite icons are left to `review`.
+- `contrast` takes a second, closer look at text over an uneven background. It draws the scene at twice the size and compares the ink with the pixels right beside each letter, not with the whole line box. Text near a dot, an underline, a soft shadow or a faint pattern now passes when every letter clears the threshold there.
+- When only part of a text is too faint, its `review` card names the colors and the ratio measured at the weakest spot.
+- `contrast` judges links in a see-through sticky header over what lies under the header at the top of the page, and reads an image that leaves empty bars in its box.
+- `contrast` waits up to 3 seconds for an image that is still loading under a text before it asks "Contrast?", and checks the text again once the image can be read.
 
 ## 0.0.3 (2026-12-15)
 

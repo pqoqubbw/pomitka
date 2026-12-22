@@ -189,7 +189,13 @@ const pictureMark = (): string | null => {
 const shift = (value = "", unit = "", spare = 0): number =>
   unit === "%" ? (spare * Number(value)) / 100 : Number(value);
 
-const objectOf = (
+const covers = (outer: Box, inner: Box): boolean =>
+  outer.left <= inner.left + SLIP &&
+  outer.top <= inner.top + SLIP &&
+  outer.left + outer.width >= inner.left + inner.width - SLIP &&
+  outer.top + outer.height >= inner.top + inner.height - SLIP;
+
+const placedIn = (
   style: CSSStyleDeclaration,
   box: Box,
   wide: number,
@@ -219,11 +225,31 @@ const objectOf = (
   const left = box.left + shift(place.x, place.xu, box.width - width);
   const top = box.top + shift(place.y, place.yu, box.height - height);
 
-  return left <= box.left + SLIP &&
-    top <= box.top + SLIP &&
-    left + width >= box.left + box.width - SLIP &&
-    top + height >= box.top + box.height - SLIP
-    ? { height, left, top, width }
+  return { height, left, top, width };
+};
+
+const objectOf = (
+  style: CSSStyleDeclaration,
+  box: Box,
+  wide: number,
+  tall: number
+): Box | null => {
+  const object = placedIn(style, box, wide, tall);
+
+  return object !== null && covers(object, box) ? object : null;
+};
+
+const letterboxed = (object: Box, box: Box, region: Box): Bounds | null => {
+  const near = grown(object, 1);
+  const missed =
+    near.left >= region.left + region.width ||
+    near.top >= region.top + region.height ||
+    near.left + near.width <= region.left ||
+    near.top + near.height <= region.top;
+  const size = region.width * region.height * 4;
+
+  return missed && !covers(object, box)
+    ? { high: new Uint8ClampedArray(size), low: new Uint8ClampedArray(size) }
     : null;
 };
 
@@ -698,12 +724,17 @@ const drawn = (
   token: string
 ): Picture | "tainted" | null => {
   const [wide, tall] = source.natural ?? [source.wide, source.tall];
-  const object = objectOf(style, box, wide, tall);
+  const object = placedIn(style, box, wide, tall);
   const region = regionOf(box, reach);
+  const readable =
+    object !== null &&
+    region !== null &&
+    (covers(object, box) || covers(object, grown(region, 1)));
   const bounds =
     object === null || region === null
       ? null
-      : sampled(source, object, region, true);
+      : (letterboxed(object, box, region) ??
+        (readable ? sampled(source, object, region, true) : null));
 
   if (region === null || bounds === null || bounds === "tainted") {
     return bounds === "tainted" ? bounds : null;

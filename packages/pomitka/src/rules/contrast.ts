@@ -160,12 +160,13 @@ import {
   MEDIA_REASON,
   OVERLAP_REASON,
   ROUNDING_REASON,
+  SPOT_REASON,
   SCHEME_REASON,
   VEIL_REASON,
   WIDE_REASON,
 } from "../core/reasons";
 import { TOLERANCE, replayOf, turnedRange } from "../core/replay";
-import type { Outcome, Witness } from "../core/replay";
+import type { Outcome, Spot, Witness } from "../core/replay";
 import { restyledAt, unwatchRestyle, watchRestyle } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
 import { note } from "../core/sheet";
@@ -9529,23 +9530,51 @@ const replayable = (
     : null;
 };
 
-const replayFailed = (
-  el: Element,
+const paintedData = (
   sample: Sample,
-  { back, best, clear, ink, seen }: Outcome,
+  { back, ink, seen }: Spot,
+  need: number,
   ctx: RuleContext
-): Finding | null => {
-  const need = needOf(sample, ctx);
-  const shape = shapeOf(need, sample);
+): Data => {
   const authored = sample.style.webkitTextFillColor || sample.style.color;
-  const data: Data = {
-    ...shape,
+
+  return {
+    ...shapeOf(need, sample),
     bg: toCss(back),
     fg: toCss(ink),
     ratio: Math.floor(seen * CENTS) / CENTS,
     space: spaceOf(authored),
     ...authoredData(sample, authored, need === THRESHOLDS[ctx.target].large),
   };
+};
+
+const spotted = (
+  el: Element,
+  sample: Sample,
+  spot: Spot,
+  ctx: RuleContext
+): Finding => {
+  const need = needOf(sample, ctx);
+  const reason = spot.seen < need ? SPOT_REASON : ROUNDING_REASON;
+
+  return {
+    data: paintedData(sample, spot, need, ctx),
+    reason: looksDisabled(el) ? DISABLED_REASON : reason,
+    rule: RULE_ID,
+    tier: "review",
+  };
+};
+
+const replayFailed = (
+  el: Element,
+  sample: Sample,
+  outcome: Outcome,
+  ctx: RuleContext
+): Finding | null => {
+  const { best, clear } = outcome;
+  const need = needOf(sample, ctx);
+  const shape = shapeOf(need, sample);
+  const data = paintedData(sample, outcome, need, ctx);
 
   if (looksDisabled(el)) {
     return { data, reason: DISABLED_REASON, rule: RULE_ID, tier: "review" };
@@ -9658,6 +9687,49 @@ const weakest = (outcome: Outcome, need: number): Witness | null => {
   return found;
 };
 
+const ARRIVE_MS = 3000;
+
+const ARRIVING = new WeakMap<Element, number>();
+
+const late = (el: Element, ctx: RuleContext): boolean => {
+  const now = performance.now();
+  const since = ARRIVING.get(el) ?? now;
+  const left = ARRIVE_MS - (now - since);
+
+  ARRIVING.set(el, since);
+
+  if (left > 0) {
+    recheckLater(ctx, left, el);
+  }
+
+  return left <= 0;
+};
+
+const mixed = (
+  el: Element,
+  {
+    found,
+    outcome,
+    sample,
+  }: { found: Finding | null; outcome: Outcome; sample: Sample },
+  ctx: RuleContext
+): Finding | null => {
+  const need = needOf(sample, ctx);
+  const letter = weakest(outcome, need);
+
+  if (letter !== null) {
+    return replayFailed(el, sample, { ...outcome, ...letter }, ctx);
+  }
+
+  if (outcome.waits) {
+    return keptOr(el, late(el, ctx) ? found : null, ctx);
+  }
+
+  return outcome.spot === null || outcome.loose || outcome.seen < need
+    ? uncovered(el, sample, found, outcome, ctx)
+    : spotted(el, sample, outcome.spot, ctx);
+};
+
 const replayed = (
   el: Element,
   found: Finding | null,
@@ -9676,6 +9748,7 @@ const replayed = (
       el,
       ink: sample.fg.rgba,
       native: drawnNatively,
+      need: needOf(sample, ctx),
       vivid: sample.fg.outOfGamut,
     },
     ctx
@@ -9693,6 +9766,10 @@ const replayed = (
     return keptOr(el, found !== null && approximate(found) ? found : null, ctx);
   }
 
+  if (!outcome.waits) {
+    ARRIVING.delete(el);
+  }
+
   const need = needOf(sample, ctx);
 
   if (found !== null && approximate(found)) {
@@ -9708,15 +9785,7 @@ const replayed = (
   }
 
   if (outcome.best >= need) {
-    const letter = weakest(outcome, need);
-
-    if (letter !== null) {
-      return replayFailed(el, sample, { ...outcome, ...letter }, ctx);
-    }
-
-    return outcome.waits
-      ? keptOr(el, found, ctx)
-      : uncovered(el, sample, found, outcome, ctx);
+    return mixed(el, { found, outcome, sample }, ctx);
   }
 
   if (outcome.loose) {
@@ -10107,6 +10176,7 @@ const REVIEW_LINES: Record<string, string> = {
   [OVERLAP_REASON]: "Another element overlaps it",
   [ROUNDING_REASON]: "Within rounding of the threshold",
   [SCROLL_END_REASON]: "Faded at the end of its scroll",
+  [SPOT_REASON]: "Too low in part of the text",
   [WIDE_REASON]: "Measured after clipping to sRGB",
 };
 

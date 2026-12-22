@@ -1,5 +1,8 @@
 const ROUNDING_REASON = "the ratio is within rounding of the threshold";
 
+const SPOT_REASON =
+  "its contrast is too low in one part of the text and high enough in the rest";
+
 const WIDE_REASON = "a wide-gamut color is clipped to srgb before measuring";
 
 const SCHEME_REASON = "the page background depends on the color scheme";
@@ -28,6 +31,7 @@ export {
   MEDIA_REASON,
   OVERLAP_REASON,
   ROUNDING_REASON,
+  SPOT_REASON,
   SCHEME_REASON,
   UNSURE_REASON,
   VEIL_REASON,

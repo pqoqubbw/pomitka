@@ -256,12 +256,12 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     scrollTo(0, 0);
   });
 
-  it("allows more rendering error when a blurred shadow is in the scene", async () => {
+  it("passes text over a soft shadow when every pixel beside its letters clears the threshold", async () => {
     const edge = veil("rgba(0, 0, 0, 0.553)");
 
     document.body.innerHTML = `<section>
       ${card(`${photo()}${edge}${text("sharp", WHITE, "")}`)}
-      ${card(`${photo()}${edge}${text("soft", WHITE, "contrast:review")}`, "box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2)")}
+      ${card(`${photo()}${edge}${text("soft", WHITE, "")}`, "box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2)")}
     </section>`;
 
     engine = await audit("aa", [contrast]);
@@ -835,7 +835,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect([before, during]).toStrictEqual([[], []]);
   });
 
-  it("judges text over a photo that has not arrived by the box painted under it, and judges again once the photo is there", async () => {
+  it("judges text over a photo that has not arrived by the box painted under it, asks when the photo takes too long, and judges again once it is there", async () => {
     const key = `photo-blank-${crypto.randomUUID()}`;
     const held = `/__pomitka/hold/${key}`;
     const dark = "background: rgb(20, 20, 20)";
@@ -851,6 +851,10 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     const run = engine;
     const before = tiers(run);
 
+    await expect
+      .poll(() => tiers(run), { timeout: 6000 })
+      .toStrictEqual(["named:review", "unreadable:review"]);
+
     await fetch(`/__pomitka/release/${key}`);
 
     await expect
@@ -861,7 +865,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       })
       .toStrictEqual(["named:review", "readable:review", "unreadable:review"]);
 
-    expect(before).toStrictEqual(["named:review", "unreadable:review"]);
+    expect(before).toStrictEqual([]);
   });
 
   it("keeps a pass on a scene that keeps changing when one of its renders ran while a photo was still loading", async () => {
@@ -921,7 +925,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     ]);
   });
 
-  it("renders a scene again each time it changes while its photo is still loading, and leaves the text for review", async () => {
+  it("renders a scene again each time it changes while its photo is still loading, and asks once the photo takes too long", async () => {
     const key = `photo-never-${crypto.randomUUID()}`;
 
     document.body.innerHTML = `<section>${shown(`/__pomitka/hold/${key}`, "", "never", WHITE)}</section>`;
@@ -940,21 +944,13 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       seen.push(tiers(run));
     }
 
+    await expect
+      .poll(() => tiers(run), { timeout: 6000 })
+      .toStrictEqual(["never:review"]);
+
     await fetch(`/__pomitka/release/${key}`);
 
-    const review = ["never:review"];
-
-    expect(seen).toStrictEqual([
-      review,
-      true,
-      review,
-      true,
-      review,
-      true,
-      review,
-      true,
-      review,
-    ]);
+    expect(seen).toStrictEqual([[], true, [], true, [], true, [], true, []]);
   });
 
   it("keeps the verdict of a scene that keeps changing while every state it rendered passes, without rendering it again", async () => {

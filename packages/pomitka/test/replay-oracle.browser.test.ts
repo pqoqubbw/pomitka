@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { page, server } from "vitest/browser";
 
+import { rechecksPending } from "../src/core/later";
 import { leadingNumber } from "../src/core/number";
 import { replayKept } from "../src/core/replay";
 import { contrast } from "../src/rules/contrast";
@@ -312,6 +313,50 @@ const markOf = (at: number): readonly [number, number, number] => [
 
 type Mask = { at: number; data: ImageData };
 
+type Shots = {
+  back: ImageData;
+  fore: ImageData;
+  inked: Uint8Array | null;
+  mask: Mask | null;
+};
+
+const TRACE = 0.05;
+
+const CORE = 0.5;
+
+const apart = (one: ImageData, two: ImageData, at: number): number =>
+  Math.max(
+    ...[0, 1, 2].map((channel) =>
+      Math.abs(
+        (one.data[at * 4 + channel] ?? 0) - (two.data[at * 4 + channel] ?? 0)
+      )
+    )
+  );
+
+const besideInk = (
+  back: ImageData,
+  glyphs: ImageData,
+  boxes: ImageData
+): Uint8Array => {
+  const { height, width } = back;
+  const near = new Uint8Array(width * height);
+
+  for (let at = 0; at < near.length; at += 1) {
+    const full = apart(back, boxes, at);
+    const share = full === 0 ? 0 : apart(back, glyphs, at) / full;
+
+    if (share >= CORE) {
+      for (const row of [at - width, at, at + width]) {
+        near.fill(1, Math.max(row - 1, 0), Math.max(row + 2, 0));
+      }
+    } else if (share >= TRACE) {
+      near[at] = 1;
+    }
+  }
+
+  return near;
+};
+
 const marked = (mask: Mask | null, x: number, y: number): boolean => {
   const from = (y * (mask?.data.width ?? 0) + x) * 4;
 
@@ -325,7 +370,7 @@ const marked = (mask: Mask | null, x: number, y: number): boolean => {
 };
 
 const truthOf = (
-  { back, fore, mask }: { back: ImageData; fore: ImageData; mask: Mask | null },
+  { back, fore, inked, mask }: Shots,
   rects: readonly DOMRect[],
   origin: DOMRect,
   scale: number
@@ -341,7 +386,10 @@ const truthOf = (
 
     for (let y = y0; y < y1; y += 1) {
       for (let x = x0; x < x1; x += 1) {
-        if (marked(mask, x, y)) {
+        if (
+          marked(mask, x, y) &&
+          (inked === null || inked[y * back.width + x] === 1)
+        ) {
           const under = lumaAt(back, x, y);
           const over = lumaAt(fore, x, y);
           const ratio =
@@ -361,7 +409,7 @@ const verdictOf = (
   tier: string,
   replay: readonly [number, number] | null,
   truth: readonly [number, number],
-  { letter, need }: { letter: number; need: number }
+  { letter, lowest, need }: { letter: number; lowest: number; need: number }
 ): string => {
   if (truth[1] === 0) {
     return "unsampled";
@@ -371,18 +419,18 @@ const verdictOf = (
     return "false-positive";
   }
 
-  if (tier === "pass" && truth[0] < need) {
+  if (tier === "pass" && lowest < need) {
     return truth[1] === 1 ? "unpainted" : "missed";
   }
 
   if (
     replay !== null &&
-    (replay[0] > truth[0] + SLACK || replay[1] < truth[1] - SLACK)
+    (replay[0] > lowest + SLACK || replay[1] < truth[1] - SLACK)
   ) {
     return "outside";
   }
 
-  if (tier === "review" && (truth[0] >= need || truth[1] < need)) {
+  if (tier === "review" && (lowest >= need || truth[1] < need)) {
     return "undecided";
   }
 
@@ -1616,6 +1664,13 @@ const measure = async (
   need: (el: HTMLElement) => number
 ): Promise<Row[]> => {
   const engine = await audit("aa", [contrast]);
+
+  await expect
+    .poll(() => rechecksPending(), { interval: 100, timeout: 10_000 })
+    .toBe(false);
+
+  await engine.flushNow();
+
   const found = new Map(
     [...engine.issues.values()].map((issue) => [issue.el, issue])
   );
@@ -1641,6 +1696,14 @@ const measure = async (
   host.className = "fore";
 
   const fore = await pixelsOf(host);
+
+  host.className = "glyphs";
+
+  const glyphs = await pixelsOf(host);
+
+  host.className = "boxes";
+
+  const near = besideInk(back, glyphs, await pixelsOf(host));
   const turned = texts.filter((el) => el.closest(TURNED) !== null);
 
   for (const [at, el] of turned.entries()) {
@@ -1659,28 +1722,22 @@ const measure = async (
       outcome === null
         ? null
         : ([cents(outcome.worst), cents(outcome.best)] as const);
-    const truth = truthOf(
-      {
-        back,
-        fore,
-        mask:
-          mask !== null && turned.includes(el)
-            ? { at: turned.indexOf(el), data: mask }
-            : null,
-      },
-      lines[at] ?? [],
-      origin,
-      scale
-    );
     const tier = found.get(el)?.tier ?? "pass";
     const sampled = {
       back,
       fore,
+      inked: null,
       mask:
         mask !== null && turned.includes(el)
           ? { at: turned.indexOf(el), data: mask }
           : null,
     };
+    const rects = lines[at] ?? [];
+    const truth = truthOf(sampled, rects, origin, scale);
+    const closely = outcome !== null && outcome.spot !== null;
+    const [lowest] = closely
+      ? truthOf({ ...sampled, inked: near }, rects, origin, scale)
+      : truth;
     const letter = Math.min(
       ...(letters[at] ?? [])
         .map((rect) => truthOf(sampled, [rect], origin, scale)[1])
@@ -1694,14 +1751,18 @@ const measure = async (
       reason: found.get(el)?.reason ?? "",
       replay,
       tier,
-      truth: [cents(truth[0]), cents(truth[1])],
-      verdict: verdictOf(tier, replay, truth, { letter, need: need(el) }),
+      truth: [cents(lowest), cents(truth[1])],
+      verdict: verdictOf(tier, replay, truth, {
+        letter,
+        lowest,
+        need: need(el),
+      }),
     };
   });
 };
 
 const SHEET =
-  ".back [data-text]{-webkit-text-fill-color:transparent !important}.fore [data-text]>span{background:currentColor;-webkit-text-fill-color:transparent}.mask [data-text]>span{background:var(--mark);-webkit-text-fill-color:transparent}";
+  ".back [data-text]{-webkit-text-fill-color:transparent !important}.fore [data-text]>span{background:currentColor;-webkit-text-fill-color:transparent}.glyphs [data-text]>span{-webkit-text-fill-color:#0f0}.boxes [data-text]>span{background:#0f0;-webkit-text-fill-color:transparent}.mask [data-text]>span{background:var(--mark);-webkit-text-fill-color:transparent}";
 
 const mount = (width: number, height: number, html: string): HTMLElement => {
   const host = document.createElement("div");
@@ -1803,7 +1864,9 @@ describe("replayed contrast against painted pixels", () => {
     expect(
       rows
         .filter((row) => !QUIET.has(row.verdict))
-        .map((row) => `${row.verdict}: ${row.css}`)
+        .map(({ css, replay, truth, verdict }) =>
+          [verdict, replay?.join(" to "), truth.join(" to "), css].join(": ")
+        )
     ).toStrictEqual([]);
 
     expect(

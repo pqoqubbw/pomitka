@@ -33,6 +33,8 @@ import {
   tilesOf,
 } from "./frames";
 import type { Snap, Tiles } from "./frames";
+import { SOLID, inkCells, typeOf } from "./glyphs";
+import type { Type } from "./glyphs";
 import { inkRects, inksMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, PINNED, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
@@ -62,7 +64,7 @@ import {
   picturesIdle,
 } from "./picture";
 import type { Box, Drawn, Levels, Picture } from "./picture";
-import { pause, soleUrl, vectorAt } from "./pixels";
+import { pause, soleUrl, stillLoading, vectorAt, whenStill } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
 import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
@@ -119,12 +121,15 @@ type Facts = {
 type Request = {
   el: Element;
   ink: Rgba;
+  need: number;
   vivid: boolean;
   canvas: Rgba | null;
   native: (el: Element, style: CSSStyleDeclaration) => boolean;
 };
 
 type Witness = { best: number; seen: number; back: Rgba; ink: Rgba };
+
+type Spot = { seen: number; back: Rgba; ink: Rgba };
 
 type Outcome = {
   worst: number;
@@ -137,6 +142,7 @@ type Outcome = {
   veiled: boolean;
   clear: readonly Element[];
   letters: readonly Witness[];
+  spot: Spot | null;
 };
 
 type Whole = { box: Box; reach: Box; whole: Picture | Drawn };
@@ -151,6 +157,8 @@ type Plan = {
   lines: readonly Box[];
   glyphs: readonly Box[];
   letters: readonly Box[];
+  type: Type | null;
+  need: number;
   ink: Rgba;
   twin: boolean;
   waits: boolean;
@@ -168,6 +176,7 @@ type Placed = {
   letters: () => readonly DOMRect[];
   rects: readonly DOMRect[];
   strokes: readonly DOMRect[];
+  type: Type | null;
   win: Box;
 };
 
@@ -230,6 +239,7 @@ type Job = {
   release: () => void;
   range: readonly [readonly number[], readonly number[]] | null;
   solo: boolean;
+  rough: Outcome | null;
 };
 
 type Done = {
@@ -252,6 +262,12 @@ const NON_SPACE = /\S/u;
 const MAX_AREA = 262_144;
 
 const MAX_SIDE = 4096;
+
+const FINE = 2;
+
+const CHANNELS = [0, 1, 2] as const;
+
+const MAX_FINE = 2_097_152;
 
 const MAX_ATLAS = 4_194_304;
 
@@ -937,10 +953,11 @@ const scrolls = (el: Element, style: CSSStyleDeclaration): boolean => {
   return (range && free) || el.scrollTop !== 0 || el.scrollLeft !== 0;
 };
 
+const drags = (el: Element, style: CSSStyleDeclaration): boolean =>
+  raised(el) || (!portal(el) && scrolls(el, style));
+
 const drifts = (el: Element, style: CSSStyleDeclaration): boolean =>
-  PINNED.has(style.position) ||
-  raised(el) ||
-  (!portal(el) && scrolls(el, style));
+  PINNED.has(style.position) || drags(el, style);
 
 const linesOf = (el: Element): DOMRect[] => {
   const range = DOC.createRange(document);
@@ -1839,6 +1856,7 @@ const DRAWN = [
   "stroke-miterlimit",
   "stroke-dasharray",
   "stroke-dashoffset",
+  "vector-effect",
   "paint-order",
   "shape-rendering",
   "transform",
@@ -1997,9 +2015,7 @@ const fancy = (style: CSSStyleDeclaration): boolean =>
   style.mixBlendMode !== "normal" ||
   !flatTurn(style) ||
   !(style.outlineStyle === "none" || style.outlineWidth === "0px") ||
-  [...TIPS, "vector-effect"].some(
-    (name) => (style.getPropertyValue(name) || "none") !== "none"
-  ) ||
+  TIPS.some((name) => (style.getPropertyValue(name) || "none") !== "none") ||
   offBase(style, baseOf(), "clip-rule");
 
 const effectsIn = (el: Element, sketch: Sketch): string | null => {
@@ -2978,19 +2994,33 @@ const attach = (scene: Scene, el: Element): Node | null => {
   return node;
 };
 
-const settledUnder = (scene: Scene, painter: Element): boolean => {
+const settledUnder = (
+  scene: Scene,
+  painter: Element,
+  resting: boolean
+): boolean => {
   for (let at: Element | null = painter; at; at = flatParentOf(at)) {
     if (scene.inChain.has(at)) {
       return true;
     }
 
-    if (drifts(at, getComputedStyle(at))) {
+    const style = getComputedStyle(at);
+
+    if (resting ? drags(at, style) : drifts(at, style)) {
       return false;
     }
   }
 
   return false;
 };
+
+const strays = (
+  scene: Scene,
+  el: Element,
+  { fixed, resting }: { fixed: boolean; resting: boolean }
+): boolean =>
+  !settledUnder(scene, el, resting) ||
+  (!resting && fixed && el !== scene.scope);
 
 const insideScope = (scene: Scene, painter: Element): boolean => {
   for (
@@ -6060,6 +6090,28 @@ const partOf = (scene: Scene, el: Element, loose: boolean): Part => {
 const drawsIn = (node: Node, style: CSSStyleDeclaration): boolean =>
   node.media || paintsBox(style) || node.veils.length > 0;
 
+const pinsWith = (scene: Scene, layer: Element): boolean => {
+  const held =
+    scene.pin !== null && getComputedStyle(scene.pin).position === "fixed";
+
+  for (let at: Element | null = layer; at; at = flatParentOf(at)) {
+    if (scene.inChain.has(at)) {
+      return true;
+    }
+
+    const { position } = getComputedStyle(at);
+
+    if (PINNED.has(position) && !(held && position === "fixed")) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const restsIn = (scene: Scene, layer: Element): boolean =>
+  scene.pin !== null && !scene.above.has(layer) && pinsWith(scene, layer);
+
 const build = (scene: Scene, painters: Map<Element, boolean>): boolean => {
   if (!linked(scene)) {
     return false;
@@ -6070,7 +6122,8 @@ const build = (scene: Scene, painters: Map<Element, boolean>): boolean => {
   for (const [painter, away] of painters) {
     const turned = turnedOf(scene, layerOf(painter));
     const el = turned?.host ?? layerOf(painter);
-    const part = partOf(scene, el, loose);
+    const resting = restsIn(scene, layerOf(painter));
+    const part = away && resting ? "skip" : partOf(scene, el, loose);
 
     if (part === "stop") {
       return false;
@@ -6101,9 +6154,7 @@ const build = (scene: Scene, painters: Map<Element, boolean>): boolean => {
     }
 
     node.adrift ||=
-      away ||
-      !settledUnder(scene, el) ||
-      (style.position === "fixed" && el !== scene.scope);
+      away || strays(scene, el, { fixed: style.position === "fixed", resting });
   }
 
   return scene.ok;
@@ -6312,6 +6363,15 @@ const chainOf = (el: Element): Element[] => {
   return chain;
 };
 
+const seesThrough = (
+  chain: readonly Element[],
+  { bottom, top }: CSSStyleDeclaration
+): boolean =>
+  chain.some((at) => backdropOf(getComputedStyle(at)) !== "none") ||
+  (top !== "auto" &&
+    bottom === "auto" &&
+    chain.every((at) => floorOf(at) === null));
+
 const pinOf = (
   chain: readonly Element[],
   frame: Frame | null
@@ -6328,10 +6388,7 @@ const pinOf = (
   if (
     !(
       (style.position === "fixed" && viewFixed(el)) ||
-      (style.position === "sticky" &&
-        chain
-          .slice(from)
-          .some((at) => backdropOf(getComputedStyle(at)) !== "none"))
+      (style.position === "sticky" && seesThrough(chain.slice(from), style))
     ) ||
     raised(el) ||
     scrolls(el, style) ||
@@ -6583,8 +6640,12 @@ const stagesOf = (
   }
 
   for (const img of scene.loads) {
-    if (img instanceof HTMLImageElement && !img.complete) {
-      wakeOn(img, LOADS, scene.el, scene.ctx);
+    if (img instanceof HTMLImageElement) {
+      if (!img.complete) {
+        wakeOn(img, LOADS, scene.el, scene.ctx);
+      } else if (stillLoading(img.currentSrc)) {
+        whenStill(img.currentSrc, scene.el, wakeOf(scene));
+      }
     }
   }
 
@@ -6694,9 +6755,9 @@ const drafted = (
   request: Request,
   ctx: RuleContext,
   draft: Draft,
-  { letters, rects, strokes, win }: Placed
+  { letters, rects, strokes, type, win }: Placed
 ): Plan | "soon" | null => {
-  const { el, ink } = request;
+  const { el, ink, need } = request;
   const { frame } = draft;
   const scene = sceneOf(request, ctx, draft, { rects, win });
 
@@ -6743,7 +6804,7 @@ const drafted = (
     blank,
     ink,
     key: hashOf(
-      `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${JSON.stringify(below?.facts.ground ?? null)}|${JSON.stringify(top.facts.ground)}|${[
+      `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${need}|${JSON.stringify(type)}|${JSON.stringify(below?.facts.ground ?? null)}|${JSON.stringify(top.facts.ground)}|${[
         ...(below?.facts.pictures ?? []),
         ...top.facts.pictures,
       ]
@@ -6753,11 +6814,13 @@ const drafted = (
     glyphs,
     letters: shown,
     lines,
+    need,
     rested: scene.pin === null || atRest(),
     rim: scene.rim,
     sampling,
     top,
     twin,
+    type,
     veiled: scene.above.size > 0 || scene.capped,
     clear: [...scene.clear],
     waits,
@@ -6794,6 +6857,21 @@ const startsOwn = (el: Element): boolean => {
   return false;
 };
 
+const typedIn = (el: Element, slip: Point, win: Box): Type | null => {
+  const type = typeOf(el);
+
+  return type === null
+    ? null
+    : {
+        ...type,
+        runs: type.runs.map(({ base, left, text }) => {
+          const at = flatRect(new DOMRect(left, base, 0, 0), null, slip);
+
+          return { base: at.top - win.top, left: at.left - win.left, text };
+        }),
+      };
+};
+
 const planned = (
   request: Request,
   ctx: RuleContext
@@ -6818,6 +6896,8 @@ const planned = (
   if (rects.length === 0 || win.width > MAX_SIDE || win.height > MAX_SIDE) {
     return null;
   }
+
+  const type = frame === null && inks !== rects ? typedIn(el, slip, win) : null;
 
   const read: { letters: readonly DOMRect[] | null } = { letters: null };
 
@@ -6844,7 +6924,7 @@ const planned = (
           request,
           ctx,
           { chain, frame, pin, slip },
-          { letters, rects, strokes, win }
+          { letters, rects, strokes, type, win }
         );
 
   return (
@@ -6853,7 +6933,7 @@ const planned = (
       request,
       ctx,
       { chain, frame, pin: null, slip },
-      { letters, rects, strokes, win }
+      { letters, rects, strokes, type, win }
     )
   );
 };
@@ -6987,11 +7067,12 @@ const cellsOf = (job: Job): Pair => {
 
 const paintOf = (
   width: number,
-  height: number
+  height: number,
+  close: boolean
 ): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null => {
   if (typeof OffscreenCanvas === "function") {
     return new OffscreenCanvas(width, height).getContext("2d", {
-      willReadFrequently: true,
+      willReadFrequently: !close,
     });
   }
 
@@ -7000,7 +7081,7 @@ const paintOf = (
   canvas.width = width;
   canvas.height = height;
 
-  return canvas.getContext("2d", { willReadFrequently: true });
+  return canvas.getContext("2d", { willReadFrequently: !close });
 };
 
 const tuned = (shot: Shot): boolean =>
@@ -7043,7 +7124,8 @@ const decoded = async (image: HTMLImageElement): Promise<boolean> =>
 const drawn = async (
   body: string,
   width: number,
-  height: number
+  height: number,
+  close = false
 ): Promise<Shot | null> => {
   const svg = `<svg xmlns="${SVG_NS}" width="${width}" height="${height}"><foreignObject x="0" y="0" width="${width}" height="${height}"><div xmlns="${HTML_NS}" style="position:relative;width:${width}px;height:${height}px;margin:0">${body}</div></foreignObject></svg>`;
   const image = DOC.createTag(document, "img");
@@ -7054,7 +7136,7 @@ const drawn = async (
     return null;
   }
 
-  const paint = paintOf(width, height);
+  const paint = paintOf(width, height, close);
 
   if (paint === null) {
     return null;
@@ -7069,7 +7151,8 @@ const drawn = async (
 };
 
 const raster = async (
-  cells: readonly Cell[]
+  cells: readonly Cell[],
+  close = false
 ): Promise<Shot | "skewed" | null> => {
   const width = Math.max(
     STRIP * (PROBES.length + CHECKS.length),
@@ -7096,7 +7179,7 @@ const raster = async (
     body += `<div style="position:absolute;left:0;top:${cell.y}px;width:${cell.win.width}px;height:${cell.win.height}px;overflow:hidden;isolation:isolate;background:#fff;${cell.vars}">${cell.body}</div>`;
   }
 
-  const shot = await drawn(body, width, height);
+  const shot = await drawn(body, width, height, close);
 
   if (shot === null) {
     return null;
@@ -7144,11 +7227,13 @@ const boundsOf = (shot: Shot, cells: readonly Cell[]): Bounds | null => {
   return { high, low };
 };
 
+const smearOf = (facts: Facts): number => Math.ceil(facts.smear * SMEAR * BYTE);
+
+const rasterScale = (): number =>
+  window.devicePixelRatio * (window.visualViewport?.scale ?? 1);
+
 const slackOf = (facts: Facts): number =>
-  Math.max(
-    facts.haze ? HAZE : TOLERANCE,
-    TOLERANCE + Math.ceil(facts.smear * SMEAR * BYTE)
-  );
+  Math.max(facts.haze ? HAZE : TOLERANCE, TOLERANCE + smearOf(facts));
 
 const widen = (
   bounds: Bounds,
@@ -7316,7 +7401,7 @@ const lumaAt = (levels: ArrayLike<number>, at: number): number =>
 const ratioOf = (light: number, dark: number): number =>
   (light + FLARE) / (dark + FLARE);
 
-const colorAt = (levels: Uint8ClampedArray, at: number): Rgba => ({
+const colorAt = (levels: ArrayLike<number>, at: number): Rgba => ({
   a: 1,
   b: (levels[at + 2] ?? 0) / BYTE,
   g: (levels[at + 1] ?? 0) / BYTE,
@@ -7483,6 +7568,7 @@ const judge = (plan: Plan, read: Read): Outcome | null => {
           witnessOf(pass, ink, tallyOf(pass, spanOf(letter, win)))
         ),
     loose: false,
+    spot: null,
     veiled: plan.veiled,
     clear: plan.clear,
     waits: plan.waits,
@@ -7513,7 +7599,8 @@ const spanned = (
       };
 };
 
-const finish = (job: Job, outcome: Outcome | null): void => {
+const finish = (job: Job, found: Outcome | null): void => {
+  const outcome = found ?? job.rough;
   const { el, plan } = job;
   const before = DONE.get(el);
   const now = performance.now();
@@ -7590,13 +7677,260 @@ const verdictOf = (plan: Plan, shot: Shot, cells: Pair): Outcome | null => {
       };
 };
 
+const twice = ({ height, left, top, width }: Box): Box => ({
+  height: height * FINE,
+  left: left * FINE,
+  top: top * FINE,
+  width: width * FINE,
+});
+
+const enlarged = (body: string): string =>
+  `<div style="position:absolute;left:0;top:0;width:${100 / FINE}%;height:${100 / FINE}%;transform:scale(${FINE});transform-origin:0 0">${body}</div>`;
+
+const finer = (plan: Plan, { height, width }: Box = plan.win): Plan | null =>
+  plan.type === null ||
+  width * FINE > MAX_SIDE ||
+  width * height * FINE * FINE > MAX_FINE
+    ? null
+    : {
+        ...plan,
+        glyphs: plan.glyphs.map(twice),
+        letters: [],
+        lines: plan.lines.map(twice),
+        top: {
+          body: enlarged(plan.top.body),
+          facts: { ...plan.top.facts, blur: plan.top.facts.blur * FINE },
+          mapped: plan.top.mapped === null ? null : enlarged(plan.top.mapped),
+          win: twice(plan.top.win),
+        },
+        win: twice(plan.win),
+      };
+
+const closer = (job: Job, outcome: Outcome | null): Job | null => {
+  const { need } = job.plan;
+  const plan =
+    outcome === null ||
+    outcome.waits ||
+    outcome.worst >= need ||
+    outcome.best < need
+      ? null
+      : finer(job.plan);
+
+  return plan === null ? null : { ...job, plan, rough: outcome };
+};
+
+const reachOver = (
+  { high, low }: Bounds,
+  at: number,
+  steps: readonly number[],
+  allowed: Uint8Array | null
+): readonly [Tone, Tone] => {
+  const least: [number, number, number] = [BYTE, BYTE, BYTE];
+  const most: [number, number, number] = [0, 0, 0];
+
+  for (const step of steps) {
+    const cell = at + step;
+
+    if (allowed === null || (allowed[cell] ?? 0) > 0) {
+      for (const channel of CHANNELS) {
+        least[channel] = Math.min(
+          least[channel],
+          low[cell * 3 + channel] ?? least[channel]
+        );
+
+        most[channel] = Math.max(
+          most[channel],
+          high[cell * 3 + channel] ?? most[channel]
+        );
+      }
+    }
+  }
+
+  return [least, most];
+};
+
+const eased = ([r, g, b]: Tone, by: number): number =>
+  lumaOf(
+    Math.min(Math.max(r + by, 0), BYTE),
+    Math.min(Math.max(g + by, 0), BYTE),
+    Math.min(Math.max(b + by, 0), BYTE)
+  );
+
+const COARSE_RING = [-3, -2, -1, 0, 1, 2, 3].flatMap((y) =>
+  [-3, -2, -1, 0, 1, 2, 3]
+    .filter((x) => x * x + y * y <= (FINE + 1) ** 2)
+    .map((x) => ({ x, y }))
+);
+
+const RING = COARSE_RING.filter(({ x, y }) => x * x + y * y <= FINE * FINE);
+
+const BESIDE = RING.filter(({ x, y }) => Math.max(x * x, y * y) <= 1);
+
+const ringOf = (depth: number): readonly Point[] => {
+  if (depth !== SOLID) {
+    return BESIDE;
+  }
+
+  return rasterScale() < FINE ? COARSE_RING : RING;
+};
+
+type Close = { at: number; seen: number; worst: number };
+
+const ownTone = ({ b, g, r }: Rgba): Tone => [
+  Math.round(r * BYTE),
+  Math.round(g * BYTE),
+  Math.round(b * BYTE),
+];
+
+const stepsOf = (points: readonly Point[], width: number): number[] =>
+  points.map(({ x, y }) => y * width + x);
+
+const nearSlack = (facts: Facts): number =>
+  Number.isInteger(rasterScale()) && rasterScale() <= FINE
+    ? TOLERANCE + smearOf(facts)
+    : slackOf(facts);
+
+const closest = (
+  { ink, top, win: { width } }: Plan,
+  { back, fore }: Read,
+  cells: Uint8Array
+): Close => {
+  const slack = nearSlack(top.facts);
+  const ring = stepsOf(ringOf(SOLID), width);
+  const around = stepsOf(BESIDE, width);
+  const own = ownTone(ink);
+  const found: Close = { at: 0, seen: 0, worst: Number.POSITIVE_INFINITY };
+
+  for (const [at, depth] of cells.entries()) {
+    if (depth > 0) {
+      const [dark, light] = reachOver(
+        back,
+        at,
+        depth === SOLID ? ring : around,
+        null
+      );
+      const [from, to] =
+        fore === null ? [own, own] : reachOver(fore, at, around, cells);
+      const known = own.every(
+        (level, channel) => from[channel] === level && to[channel] === level
+      );
+      const loose = known ? 0 : slack;
+      const inkLow = eased(from, -loose);
+      const inkHigh = eased(to, loose);
+      const backLow = eased(dark, -slack);
+      const backHigh = eased(light, slack);
+      let ratio = 1;
+
+      found.seen = Math.max(
+        found.seen,
+        ratioOf(eased(to, 0), eased(dark, 0)),
+        ratioOf(eased(light, 0), eased(from, 0))
+      );
+
+      if (inkLow > backHigh) {
+        ratio = ratioOf(inkLow, backHigh);
+      } else if (backLow > inkHigh) {
+        ratio = ratioOf(backLow, inkHigh);
+      }
+
+      if (ratio < found.worst) {
+        found.at = at;
+        found.worst = ratio;
+      }
+    }
+  }
+
+  return found;
+};
+
+const exactAt = ({ high, low }: Bounds, at: number): Tone | null => {
+  const [r = 0, g = 0, b = 0] = low.subarray(at * 3, at * 3 + 3);
+
+  return high[at * 3] === r && high[at * 3 + 1] === g && high[at * 3 + 2] === b
+    ? [r, g, b]
+    : null;
+};
+
+const contrastOf = (one: Tone, other: Tone): number => {
+  const [low = 0, high = 0] = [lumaOf(...one), lumaOf(...other)].toSorted(
+    (a, b) => a - b
+  );
+
+  return ratioOf(high, low);
+};
+
+const spotAt = (
+  { ink, win: { width } }: Plan,
+  { back, fore }: Read,
+  at: number,
+  depth: number
+): Spot | null => {
+  const own = fore === null ? ownTone(ink) : exactAt(fore, at);
+  let spot: Spot | null = null;
+
+  if (own === null) {
+    return null;
+  }
+
+  for (const step of stepsOf(ringOf(depth), width)) {
+    const tone = exactAt(back, at + step);
+
+    if (tone === null) {
+      return null;
+    }
+
+    const seen = contrastOf(own, tone);
+
+    if (spot === null || seen < spot.seen) {
+      spot = { back: colorAt(tone, 0), ink: colorAt(own, 0), seen };
+    }
+  }
+
+  return spot;
+};
+
+const nearer = (job: Job, rough: Outcome, shot: Shot, pair: Pair): Outcome => {
+  const { plan } = job;
+  const cells = plan.type === null ? null : inkCells(plan.type, plan.win, FINE);
+  const shown = readOf(shot, pair, false);
+  const wide = readOf(shot, pair, true);
+
+  if (cells === null || shown === null) {
+    return rough;
+  }
+
+  const near = closest(plan, shown, cells);
+  const mapped =
+    wide === null ? Number.POSITIVE_INFINITY : closest(plan, wide, cells).worst;
+
+  return {
+    ...rough,
+    spot:
+      near.seen < plan.need
+        ? null
+        : spotAt(plan, shown, near.at, cells[near.at] ?? 0),
+    worst: Math.max(rough.worst, Math.min(near.worst, mapped)),
+  };
+};
+
 const settle = (job: Job, shot: Shot, cells: Pair): Job | null => {
   const { below, rim } = job.plan;
 
-  if (below === null || job.range !== null) {
-    finish(job, verdictOf(job.plan, shot, cells));
+  if (job.rough !== null) {
+    finish(job, nearer(job, job.rough, shot, cells));
 
     return null;
+  }
+
+  if (below === null || job.range !== null) {
+    const outcome = verdictOf(job.plan, shot, cells);
+    const next = closer(job, outcome);
+
+    if (next === null) {
+      finish(job, outcome);
+    }
+
+    return next;
   }
 
   const back = boundsOf(shot, cells.back);
@@ -7618,6 +7952,9 @@ const taken = (): { jobs: Job[]; pairs: Pair[] } => {
   const pairs: Pair[] = [];
   let width = STRIP * (PROBES.length + CHECKS.length);
   let height = STRIP;
+  const [first] = QUEUE;
+  const close = first !== undefined && first.rough !== null;
+  const room = close ? MAX_FINE : MAX_ATLAS;
 
   for (let [job] = QUEUE; job !== undefined; [job] = QUEUE) {
     const pair = cellsOf(job);
@@ -7630,7 +7967,9 @@ const taken = (): { jobs: Job[]; pairs: Pair[] } => {
       finish(job, null);
     } else if (
       jobs.length > 0 &&
-      (job.solo || wide * (height + tall) > MAX_ATLAS)
+      (job.solo ||
+        (job.rough !== null) !== close ||
+        wide * (height + tall) > room)
     ) {
       break;
     } else {
@@ -7726,9 +8065,6 @@ const softLimit = async (): Promise<number> => {
   return STATE.soft;
 };
 
-const rasterScale = (): number =>
-  window.devicePixelRatio * (window.visualViewport?.scale ?? 1);
-
 const sharp = async (jobs: readonly Job[]): Promise<boolean[]> => {
   const blurs = jobs.map((job) => stageNow(job).facts.blur);
   const limit = blurs.some((blur) => blur > 0) ? await softLimit() : 0;
@@ -7757,7 +8093,10 @@ const batch = async (): Promise<void> => {
   STATE.beat = performance.now();
 
   try {
-    shot = await raster(pairs.flatMap((pair) => [...pair.back, ...pair.fore]));
+    shot = await raster(
+      pairs.flatMap((pair) => [...pair.back, ...pair.fore]),
+      jobs[0]?.rough !== null
+    );
   } catch {
     shot = null;
   }
@@ -7859,6 +8198,7 @@ const enqueue = (el: Element, plan: Plan, ctx: RuleContext): void => {
     plan,
     range: null,
     release: held(),
+    rough: null,
     solo: false,
   });
 
@@ -7915,6 +8255,7 @@ const swung = (done: Done | undefined): Outcome | null =>
         ...done.span,
         letters: [],
         loose: !done.rested,
+        spot: null,
         waits: false,
       };
 
@@ -7992,7 +8333,7 @@ const replayIdle = async (): Promise<void> => {
   }
 };
 
-export type { Outcome, Witness };
+export type { Outcome, Spot, Witness };
 export {
   RESTLESS_HOLD,
   RESTLESS_MS,

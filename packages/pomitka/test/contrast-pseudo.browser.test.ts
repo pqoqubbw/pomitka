@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { SPOT_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS } from "./helpers";
 import { settle } from "./settle";
+
+const spotOr = (reason: string): string => (REPLAYS ? SPOT_REASON : reason);
 
 const FONT = "font: 16px/24px sans-serif;";
 
@@ -84,13 +87,13 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "clipped:certain:",
-      "cross-edge:review:a pseudo-element paints over or under the text",
+      `cross-edge:review:${spotOr("a pseudo-element paints over or under the text")}`,
       "cross-faint:certain:",
       "direct:review:a pseudo-element paints over or under the text",
       "edge:certain:",
       "gutter:certain:",
       "hair:certain:",
-      "half:review:a pseudo-element paints over or under the text",
+      `half:review:${spotOr("a pseudo-element paints over or under the text")}`,
       "line:certain:",
       "marker:certain:",
       "over:certain:",
@@ -129,13 +132,13 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "cornered:certain:",
-      "edges-still:review:a mask is applied",
+      `edges-still:review:${spotOr("a mask is applied")}`,
       "edges:certain:",
-      "fade:review:a mask is applied",
-      "faded-corner:review:a mask is applied",
+      `fade:review:${spotOr("a mask is applied")}`,
+      `faded-corner:review:${spotOr("a mask is applied")}`,
       "faded-side:certain:",
       "inner-scroller:certain:",
-      "left-half:review:a mask is applied",
+      `left-half:review:${spotOr("a mask is applied")}`,
       REPLAYS ? "radial:certain:" : "radial:review:a mask is applied",
       "sized:certain:",
       "solid:certain:",
@@ -274,7 +277,7 @@ describe("contrast with pseudo-element fills", () => {
     await engine.flushNow();
 
     expect(snapshot(engine)).toStrictEqual([
-      "key-glow:review:a pseudo-element paints over or under the text",
+      `key-glow:review:${spotOr("a pseudo-element paints over or under the text")}`,
     ]);
   });
 
