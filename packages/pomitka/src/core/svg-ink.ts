@@ -7,6 +7,7 @@ import type { IdRoot } from "./ids";
 import { GRADIENTS } from "./keywords";
 import { microtask } from "./native";
 import { leadingNumber } from "./number";
+import { spriteReach } from "./sprite";
 import { ellipseLines, flattenPath } from "./svg-path";
 import { SVG_NS } from "./text";
 
@@ -251,31 +252,52 @@ const placedOf = (el: Element, s: CSSStyleDeclaration): Placed => {
   return placed;
 };
 
+const MARKS = /\p{M}/u;
+
+const EM_REACH = 2;
+
+const beyond = (box: DOMRect, region: DOMRect, grow: number): boolean =>
+  box.right + grow <= region.left ||
+  box.left - grow >= region.right ||
+  box.bottom + grow <= region.top ||
+  box.top - grow >= region.bottom;
+
 const misses = (
   el: Element,
   s: CSSStyleDeclaration,
   stroked: boolean,
   region: DOMRect
 ): boolean => {
-  if (OUTLINE.has(tagOf(el)) || (stroked && Number(s.strokeMiterlimit) > 4)) {
+  const worded = OUTLINE.has(tagOf(el));
+
+  if (
+    (worded && MARKS.test(el.textContent ?? "")) ||
+    (stroked && Number(s.strokeMiterlimit) > 4)
+  ) {
     return false;
   }
 
   const { box, scale } = placedOf(el, s);
-  const width = stroked ? leadingNumber(s.strokeWidth) * scale : 0;
+  const parts = worded
+    ? [...el.querySelectorAll("*")].map((part) => getComputedStyle(part))
+    : [];
+  const own = stroked ? leadingNumber(s.strokeWidth) : 0;
 
-  if (Number.isNaN(width)) {
-    return false;
-  }
+  const width =
+    Math.max(
+      own,
+      ...parts.map((part) =>
+        part.stroke === "none" ? 0 : leadingNumber(part.strokeWidth)
+      )
+    ) * scale;
 
-  const grow = width * 2 + 1;
+  const em = worded
+    ? Math.max(...[s, ...parts].map((part) => leadingNumber(part.fontSize))) *
+      scale *
+      EM_REACH
+    : 0;
 
-  return (
-    box.right + grow <= region.left ||
-    box.left - grow >= region.right ||
-    box.bottom + grow <= region.top ||
-    box.top - grow >= region.bottom
-  );
+  return !Number.isNaN(width + em) && beyond(box, region, width * 2 + em + 1);
 };
 
 const STEP = 8;
@@ -286,7 +308,12 @@ const GAP = 1;
 
 const CHUNK = 32;
 
-type Budget = { left: number; seen: Map<Element, Trace | null> };
+type Budget = {
+  left: number;
+  seen: Map<Element, Trace | null>;
+  waits: boolean;
+  wake: (() => void) | null;
+};
 
 type Chunk = {
   left: number;
@@ -712,6 +739,47 @@ const maskedAway = (
   );
 };
 
+const spriteMisses = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  { budget, region }: Walk
+): boolean => {
+  const screen = el instanceof SVGGraphicsElement ? el.getScreenCTM() : null;
+  const box = el.getBoundingClientRect();
+
+  if (
+    region === null ||
+    screen === null ||
+    box.width + box.height === 0 ||
+    Number(s.strokeMiterlimit) > 4 ||
+    !beyond(box, region, GAP)
+  ) {
+    return false;
+  }
+
+  const { wake } = budget;
+
+  const reach = spriteReach(el, s, () => {
+    wake?.();
+  });
+
+  if (reach === undefined) {
+    budget.waits = true;
+  }
+
+  if (reach === null || reach === undefined) {
+    return false;
+  }
+
+  const [scale] = singular(screen);
+
+  return beyond(
+    box,
+    region,
+    (reach.stroke * 2 + reach.em * EM_REACH) * scale + GAP
+  );
+};
+
 const nodeInk = (el: Element, walk: Walk): boolean => {
   walk.seen.count += 1;
 
@@ -739,6 +807,10 @@ const nodeInk = (el: Element, walk: Walk): boolean => {
 
   if (GROUPS.has(tag)) {
     return maskedAway(el, s, walk) || childrenInk(el, { ...walk, alpha });
+  }
+
+  if (tag === "use") {
+    return spriteMisses(el, s, walk);
   }
 
   if (!SHAPES.has(tag)) {
@@ -776,7 +848,12 @@ const childrenInk = (el: Element, walk: Walk): boolean => {
   return true;
 };
 
-const svgBudget = (): Budget => ({ left: PASS_POINTS, seen: new Map() });
+const svgBudget = (): Budget => ({
+  left: PASS_POINTS,
+  seen: new Map(),
+  waits: false,
+  wake: null,
+});
 
 const svgInk = (
   svg: Element,

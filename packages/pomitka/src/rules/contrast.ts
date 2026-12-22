@@ -112,7 +112,7 @@ import {
   ANGLE,
   WIDE_COLOR,
 } from "../core/keywords";
-import { recheckLater, recheckQuietly } from "../core/later";
+import { recheckIn, recheckLater, recheckQuietly } from "../core/later";
 import {
   GRADIENT_CALL,
   argsOfList,
@@ -128,8 +128,14 @@ import {
   maskTruncates,
   scrollFade,
 } from "../core/mask";
-import { driftOf, motionIn, roams } from "../core/motion";
-import type { Shift, Swing } from "../core/motion";
+import {
+  drawnOver,
+  driftOf,
+  motionIn,
+  passagesOver,
+  roams,
+} from "../core/motion";
+import type { Passage, Shift, Swing } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
 import {
@@ -9722,6 +9728,236 @@ const replayed = (
     : replayFailed(el, sample, outcome, ctx);
 };
 
+const FIRST_WAIT_MS = 8000;
+
+const PLAY_WAIT_MS = 12_000;
+
+const SWAP_WAIT_MS = 3000;
+
+type Standing = {
+  cancel: (() => void) | null;
+  crossed: number;
+  paused: boolean;
+  resumed: boolean;
+  since: number | null;
+  state: "open" | "passed" | "unsure";
+  waited: number;
+};
+
+const UNJUDGED: Standing = {
+  cancel: null,
+  crossed: Number.NEGATIVE_INFINITY,
+  paused: false,
+  resumed: false,
+  since: null,
+  state: "open",
+  waited: 0,
+};
+
+const JUDGED = new WeakMap<RuleContext, WeakMap<Element, Standing>>();
+
+const judgedOf = (ctx: RuleContext): WeakMap<Element, Standing> => {
+  let judged = JUDGED.get(ctx);
+
+  if (judged === undefined) {
+    judged = new WeakMap();
+    JUDGED.set(ctx, judged);
+  }
+
+  return judged;
+};
+
+const WAITING = new WeakMap<
+  RuleContext,
+  WeakMap<Animation, WeakMap<Element, true>>
+>();
+
+const recheckAfter = (
+  { last }: Passage,
+  el: Element,
+  ctx: RuleContext
+): void => {
+  const waiting = WAITING.get(ctx) ?? new WeakMap();
+  const els = waiting.get(last) ?? new WeakMap<Element, true>();
+
+  WAITING.set(ctx, waiting);
+  waiting.set(last, els);
+
+  if (els.has(el)) {
+    return;
+  }
+
+  els.set(el, true);
+
+  const ref = new WeakRef(el);
+
+  const done = (): void => {
+    const at = ref.deref();
+
+    last.removeEventListener("finish", done);
+    last.removeEventListener("cancel", done);
+
+    if (at !== undefined) {
+      els.delete(at);
+      recheckQuietly(ctx, 0, at);
+    }
+  };
+
+  last.addEventListener("finish", done);
+  last.addEventListener("cancel", done);
+};
+
+const isDrawn = ({ drawing }: Passage): boolean => drawing;
+
+const settled = (
+  el: Element,
+  found: Finding | null,
+  passages: readonly Passage[],
+  ctx: RuleContext
+): Finding | null => {
+  const now = performance.now();
+  const before = judgedOf(ctx).get(el) ?? UNJUDGED;
+
+  before.cancel?.();
+
+  judgedOf(ctx).set(el, {
+    cancel: null,
+    crossed: passages.some(isDrawn) ? now : before.crossed,
+    paused: false,
+    resumed: false,
+    since: null,
+    state: found === null ? "passed" : "unsure",
+    waited: before.waited + now - (before.since ?? now),
+  });
+
+  return found;
+};
+
+const holdOf = (
+  el: Element,
+  passages: readonly Passage[],
+  { crossed, paused, since, state }: Standing & { since: number },
+  ctx: RuleContext
+): number => {
+  const runs = passages.some((passage) => passage.runs);
+
+  if (state === "unsure") {
+    return 0;
+  }
+
+  if (state === "open") {
+    return passages.some(
+      (passage) => passage.runs && passage.left <= FIRST_WAIT_MS
+    )
+      ? since + FIRST_WAIT_MS
+      : 0;
+  }
+
+  if (runs) {
+    return since + PLAY_WAIT_MS;
+  }
+
+  if (paused) {
+    return since + FIRST_WAIT_MS;
+  }
+
+  return Math.min(
+    since + PLAY_WAIT_MS,
+    Math.max(crossed, drawnOver(el, ctx) ? since : crossed) + SWAP_WAIT_MS
+  );
+};
+
+type Waiting = Standing & { since: number };
+
+const waitingFrom = (
+  before: Standing,
+  living: readonly Passage[],
+  now: number
+): Waiting => {
+  const runs = living.some((passage) => passage.runs);
+  const resumes =
+    runs && before.paused && before.since !== null && !before.resumed;
+
+  return {
+    cancel: null,
+    crossed: living.some(isDrawn) ? now : before.crossed,
+    paused: living.length > 0 && !runs,
+    resumed: resumes || before.resumed,
+    since: resumes ? now : (before.since ?? now),
+    state: before.state,
+    waited: before.waited,
+  };
+};
+
+const outwaited = (
+  el: Element,
+  found: Finding,
+  passages: readonly Passage[],
+  ctx: RuleContext
+): Finding | null => {
+  const now = performance.now();
+  const before = judgedOf(ctx).get(el) ?? UNJUDGED;
+  const living = passages.filter(({ lives }) => lives);
+  const standing = waitingFrom(before, living, now);
+  const left = holdOf(el, living, standing, ctx) - now;
+
+  before.cancel?.();
+
+  if (left <= 0) {
+    const mayResume =
+      standing.paused && !standing.resumed && standing.state === "passed";
+
+    judgedOf(ctx).set(
+      el,
+      mayResume
+        ? standing
+        : {
+            ...standing,
+            since: null,
+            state: "unsure",
+            waited: standing.waited + now - standing.since,
+          }
+    );
+
+    return found;
+  }
+
+  judgedOf(ctx).set(el, {
+    ...standing,
+    cancel: recheckIn(ctx, left, el, standing.waited < PLAY_WAIT_MS),
+  });
+
+  LAST.held = true;
+
+  return null;
+};
+
+const calmed = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  const passages = passagesOver(el, ctx);
+
+  for (const passage of passages) {
+    if (passage.lives) {
+      recheckAfter(passage, el, ctx);
+    }
+  }
+
+  if (LAST.held) {
+    return found;
+  }
+
+  if (found?.tier === "review" && budgetOf(ctx).waits) {
+    return keptOr(el, null, ctx);
+  }
+
+  return found?.tier === "review" && REPLAYABLE.has(found.reason ?? "")
+    ? outwaited(el, found, passages, ctx)
+    : settled(el, found, passages, ctx);
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (flatClosestOf(el, SILENT) !== null) {
     return null;
@@ -9742,8 +9978,23 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   LAST.tinted = false;
   RANGED.back = null;
 
+  const budget = budgetOf(ctx);
+  const waiting = new WeakRef(el);
+
+  budget.waits = false;
+
+  budget.wake = () => {
+    const at = waiting.deref();
+
+    if (at !== undefined) {
+      recheckQuietly(ctx, 0, at);
+    }
+  };
+
   try {
-    return remember(el, ctx, replayed(el, rangedOf(checkWith(el, ctx)), ctx));
+    const found = replayed(el, rangedOf(checkWith(el, ctx)), ctx);
+
+    return remember(el, ctx, calmed(el, found, ctx));
   } finally {
     CHAIN.length = 0;
     FADES.length = 0;

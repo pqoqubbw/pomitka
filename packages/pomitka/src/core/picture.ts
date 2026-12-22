@@ -1,7 +1,13 @@
 import { DOC } from "./doc";
 import { holdRechecks } from "./later";
 import { NATIVE_PROMISE } from "./native";
-import { drawingAt, servedTwice, stillAt, stillLoading } from "./pixels";
+import {
+  drawingAt,
+  schemesFollowed,
+  servedTwice,
+  stillAt,
+  stillLoading,
+} from "./pixels";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
 
@@ -822,9 +828,11 @@ const schemeOf = ({ colorScheme }: CSSStyleDeclaration): string | null => {
   const names = colorScheme.split(" ");
   const own = names.includes("dark") ? "dark" : "light";
 
-  return own === asked || (names.includes("light") && own === "dark")
-    ? asked
-    : null;
+  if (own === asked || (names.includes("light") && own === "dark")) {
+    return asked;
+  }
+
+  return colorScheme !== "normal" && schemesFollowed() ? own : null;
 };
 
 const drawnIn = (

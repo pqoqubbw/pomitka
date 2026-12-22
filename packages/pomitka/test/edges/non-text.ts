@@ -1478,6 +1478,54 @@ const SPRITES: readonly EdgeCase[] = [
     why: "whether the symbol counts as hovered is not read, so its fill is unknown",
   },
   {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>.list>:empty{display:none}.list>:nth-child(2),.row:has(.x:not(:empty)) path{opacity:0}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "faint sprite on a page with positional rules for other elements",
+    why: "neither the symbol nor its copy sits in .list or .row, so the icon stays #ccc: 1.6:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<style>.list>:empty{display:none}.list>:nth-child(2){color:#ccc}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#333"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "dark sprite on a page with positional rules for other elements",
+    why: "the rules reach neither the symbol nor its copy, so the icon stays #333: 12.6:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>@media print{path{fill:#000}}@layer base{@media (min-width:1px){.other path{fill:#000}}}@supports (display:nope){path{fill:#000}}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "faint sprite under print and unsupported rules",
+    why: "rules in blocks that don't hold now paint nothing, so the icon stays #ccc: 1.6:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>.list{path{fill:#000}&:hover path{fill:#000}}@scope (.list){:scope{color:#000}path{fill:#000}}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "faint sprite outside a nested and a scoped rule",
+    why: "the symbol and its copy have no .list above them, so the icon stays #ccc: 1.6:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>@layer base{path:first-child{fill:#ccc}}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#333"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite whose path a positional rule in a layer fills",
+    why: "the path is the first child in the symbol and in its copy, so every browser fills it #ccc: 1.6:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>path:nth-child(1):hover{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite under a positional rule that also needs hover",
+    why: "whether the path counts as hovered is not read, so its fill is unknown",
+  },
+  {
     expect: { "#t": "none" },
     html: page(
       `<style>symbol path{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`

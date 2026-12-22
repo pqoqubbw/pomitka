@@ -136,6 +136,34 @@ const recheckQuietly = (ctx: RuleContext, wait: number, el: Element): void => {
   );
 };
 
+const recheckIn = (
+  ctx: RuleContext,
+  wait: number,
+  el: Element,
+  open: boolean
+): (() => void) => {
+  const release = open ? holdRechecks() : null;
+  const ref = new WeakRef(el);
+
+  const timer = window.setTimeout(
+    guarded(ctx, () => {
+      try {
+        fire(ctx, new Set([ref]));
+      } finally {
+        window.setTimeout(() => {
+          release?.();
+        }, SLACK_MS);
+      }
+    }),
+    wait
+  );
+
+  return () => {
+    window.clearTimeout(timer);
+    release?.();
+  };
+};
+
 const rechecksPending = (): boolean => {
   if (HOLDS.count > 0) {
     return true;
@@ -157,6 +185,7 @@ const holdsReleased = (): number => HOLDS.released;
 export {
   holdRechecks,
   holdsReleased,
+  recheckIn,
   recheckLater,
   recheckQuietly,
   rechecksPending,

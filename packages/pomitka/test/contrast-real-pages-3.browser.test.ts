@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createPomitka } from "../src";
 import { contrast } from "../src/rules/contrast";
 import { loadFonts } from "../src/ui/fonts";
+import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 
@@ -44,6 +46,17 @@ const show = async (css: string, html: string): Promise<Engine> => {
 
   return await audit("aa", [contrast]);
 };
+
+const DRAWINGS = "/packages/pomitka/test/drawings/";
+
+const planOf = (ref: string, words: string): string =>
+  `<div class="plan"><svg width="320" height="80"><use href="${DRAWINGS}${ref}"/></svg>${words}</div>`;
+
+const tiersOf = (engine: Engine): string[] =>
+  [...engine.issues.values()].map((issue) => issue.tier);
+
+const namesOf = (engine: Engine): string[] =>
+  [...engine.issues.values()].map((issue) => issue.el.id).toSorted();
 
 describe("inth.com", () => {
   let engine: Engine | undefined;
@@ -191,7 +204,8 @@ describe("inth.com", () => {
         .page p { position: relative; width: 200px; }`,
       `<div class="page"><img class="art" alt="" src="${APART}"><p ${STYLED} ${SVG_UNDRAWN}>One platform</p></div>
         <div class="page"><img class="art" alt="" src="${BEHIND}"><p ${FAILS} ${STYLED} ${SVG_UNDRAWN}>One banner</p></div>
-        <div class="page"><img class="art" style="color-scheme:dark" alt="" src="${APART}"><p ${UNSURE}>One registry</p></div>`
+        <div class="page"><img class="art" style="color-scheme:dark" alt="" src="${APART}"><p ${STYLED} ${SVG_UNDRAWN}>One registry</p></div>
+        <div class="page"><img class="art" style="color-scheme:dark" alt="" src="${BEHIND}"><p ${STYLED} ${SVG_UNDRAWN}>One switch</p></div>`
     );
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
@@ -256,5 +270,227 @@ describe("inth.com", () => {
     );
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("a sprite from another file counts only where its strokes and words can reach the text", async () => {
+    document.body.innerHTML = `<style>
+      body { margin: 0; background: rgb(255, 255, 255); }
+      .plan { position: relative; width: 320px; height: 80px; }
+      .plan svg { position: absolute; inset: 0; }
+      .plan p { position: absolute; left: 10px; top: 28px; margin: 0; color: rgb(25, 44, 55); font: 500 16px/24px sans-serif; }
+      .plan .low { top: 52px; }
+      .plan svg:has([href$="#sharp"]) { stroke-miterlimit: 40; }
+    </style>
+    ${planOf("plan.svg#thin", "<p>Thin</p>")}
+    ${planOf("plan.svg#wide", `<p ${UNSURE}>Wide</p>`)}
+    ${planOf("plan.svg#scaled", `<p ${UNSURE}>Scaled</p>`)}
+    ${planOf("plan.svg#glowing", `<p ${UNSURE}>Glowing</p>`)}
+    ${planOf("plan.svg#words", `<p ${UNSURE}>Close</p><p class="low">Far</p>`)}
+    ${planOf("plan.svg#marked", `<p ${UNSURE}>Marked</p>`)}
+    ${planOf("plan.svg#1-spanned", `<p ${UNSURE}>Spanned</p>`)}
+    ${planOf("plan.svg#1-thin", "<p>Numbered</p>")}
+    ${planOf("plan.svg#sharp", `<p ${UNSURE}>Sharp</p>`)}
+    ${planOf("styled.svg#thin", `<p ${UNSURE}>Styled</p>`)}
+    <div class="plan"><svg width="320" height="80"><text x="10" y="8" font-size="4" fill="#fff">A<tspan stroke="#192c37" stroke-width="60">B</tspan></text></svg><p ${UNSURE}>Stroked</p></div>`;
+
+    await vi.waitFor(() => {
+      expect(
+        [...document.querySelectorAll("use")].filter(
+          (use) => use.getBoundingClientRect().width === 0
+        )
+      ).toStrictEqual([]);
+    });
+
+    const instance = createPomitka({ rules: [contrast] });
+
+    await instance.settled();
+
+    const issues = new Map(
+      instance.issues().map((issue, at) => [`${at}`, issue])
+    );
+
+    instance.destroy();
+
+    expect(mismatches({ issues }, "aa")).toStrictEqual([]);
+  });
+
+  it("text that passed stays quiet while a drawing plays over it, and is judged again once the drawing ends", async () => {
+    engine = await show(
+      ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; }",
+      '<div class="plan"><p>Count the sale</p></div>'
+    );
+
+    const plan = document.querySelector(".plan");
+    const states = [tiersOf(engine)];
+
+    plan?.insertAdjacentHTML(
+      "beforeend",
+      `<svg width="320" height="80"><defs><path id="wire" d="M0 48H320" stroke="#fff" stroke-width="20"/></defs><g><use href="#wire"/></g></svg>`
+    );
+
+    const play = plan
+      ?.querySelector("svg g")
+      ?.animate([{ opacity: 0 }, { opacity: 1 }], 60_000);
+
+    play?.pause();
+    engine.rescan();
+    await engine.flushNow();
+    states.push(tiersOf(engine));
+
+    play?.play();
+    engine.rescan();
+    await engine.flushNow();
+    states.push(tiersOf(engine));
+
+    play?.finish();
+
+    const running = engine;
+
+    await vi.waitFor(
+      () => {
+        expect(tiersOf(running)).toStrictEqual(["review"]);
+      },
+      { interval: 50, timeout: 6000 }
+    );
+
+    expect(states).toStrictEqual([[], [], []]);
+  });
+
+  it("text over a paused drawing is left to a person once the drawing has not played for a while", async () => {
+    engine = await show(
+      ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; }",
+      '<div class="plan"><p>Count the sale</p></div>'
+    );
+
+    const stage = document.querySelector(".plan");
+
+    stage?.insertAdjacentHTML(
+      "beforeend",
+      `<svg width="320" height="80"><defs><path id="wire" d="M0 48H320" stroke="#fff" stroke-width="20"/></defs><g><use href="#wire"/></g></svg>`
+    );
+
+    stage
+      ?.querySelector("svg g")
+      ?.animate([{ opacity: 0 }, { opacity: 1 }], 900)
+      .pause();
+
+    engine.rescan();
+    await engine.flushNow();
+
+    const first = tiersOf(engine);
+    const running = engine;
+
+    await vi.waitFor(
+      () => {
+        expect(tiersOf(running)).toStrictEqual(["review"]);
+      },
+      { interval: 100, timeout: 10_000 }
+    );
+
+    expect(first).toStrictEqual([]);
+  });
+
+  it("a drawing that goes away early does not keep the check open", async () => {
+    document.body.innerHTML = `<style>body { margin: 0; background: #fff; } .plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; margin: 0; color: rgb(25, 44, 55); font: 500 16px/24px sans-serif; }</style>
+      <div class="plan"><p>Count the sale</p></div>`;
+
+    const instance = createPomitka({ rules: [contrast] });
+
+    await instance.settled();
+
+    document
+      .querySelector(".plan")
+      ?.insertAdjacentHTML(
+        "beforeend",
+        `<svg width="320" height="80"><defs><path id="wire" d="M0 48H320" stroke="#fff" stroke-width="20"/></defs><g><use href="#wire"/></g></svg>`
+      );
+
+    const drawing = document.querySelector(".plan svg");
+
+    drawing
+      ?.querySelector("g")
+      ?.animate([{ opacity: 0 }, { opacity: 1 }], 7000);
+
+    const during = await instance.settled(1500);
+
+    drawing?.remove();
+
+    const after = await instance.settled(3000);
+    const found = instance.issues().length;
+
+    instance.destroy();
+
+    expect({ after, during, found }).toStrictEqual({
+      after: true,
+      during: false,
+      found: 0,
+    });
+  });
+
+  it("a failure does not outlive the backdrop it was measured on", async () => {
+    engine = await show(
+      ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; color: #fff; }",
+      '<div class="plan"><p>Count the sale</p></div>'
+    );
+
+    const before = tiersOf(engine);
+
+    document
+      .querySelector(".plan")
+      ?.insertAdjacentHTML(
+        "afterbegin",
+        `<svg width="320" height="80"><defs><path id="wire" d="M0 40H320" stroke="#000" stroke-width="80"/></defs><g><use href="#wire"/></g></svg>`
+      );
+
+    engine.rescan();
+    await engine.flushNow();
+
+    expect({ after: tiersOf(engine), before }).toStrictEqual({
+      after: ["review"],
+      before: ["certain"],
+    });
+  });
+
+  it("text first seen under a short drawing waits for its end, and one under a paused or long drawing is left to a person at once", async () => {
+    const css =
+      ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; }";
+    const drawing =
+      '<svg width="320" height="80"><g><use href="#wire"/></g></svg>';
+
+    document.body.innerHTML = `<style>body { margin: 0; background: #fff; } ${css} p { margin: 0; color: rgb(25, 44, 55); font: 500 16px/24px sans-serif; }</style>
+      <svg width="0" height="0"><defs><path id="wire" d="M0 48H320" stroke="#fff" stroke-width="20"/></defs></svg>
+      <div class="plan"><p id="short">Short</p>${drawing}</div>
+      <div class="plan"><p id="long">Long</p>${drawing}</div>
+      <div class="plan"><p id="paused">Paused</p>${drawing}</div>`;
+
+    const plays = [...document.querySelectorAll(".plan svg g")].map(
+      (group, at) =>
+        group.animate([{ opacity: 0 }, { opacity: 0 }], at === 1 ? 60_000 : 900)
+    );
+
+    plays[2]?.pause();
+
+    const running = createEngine({
+      ignore: [],
+      isOwn: () => false,
+      root: document.body,
+      rules: [contrast],
+      target: "aa",
+    });
+
+    engine = running;
+    running.start();
+    await running.flushNow();
+
+    const during = namesOf(running);
+
+    await vi.waitFor(
+      () => {
+        expect(namesOf(running)).toStrictEqual(["long", "paused", "short"]);
+      },
+      { interval: 50, timeout: 4000 }
+    );
+
+    expect(during).toStrictEqual(["long", "paused"]);
   });
 });

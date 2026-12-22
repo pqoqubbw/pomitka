@@ -368,6 +368,22 @@ const copiedFor = async (url: string, key: string): Promise<void> => {
 const pageCopy = (url: string): HTMLImageElement | null =>
   COPIES.get(url) ?? null;
 
+const fetchedBytes = async (
+  url: string,
+  accept: string
+): Promise<Uint8Array<ArrayBuffer> | null> => {
+  if (NATIVE_FETCH === null || NATIVE_BYTES === null) {
+    return null;
+  }
+
+  const response = await NATIVE_FETCH.call(globalThis, url, {
+    credentials: "same-origin",
+    headers: { accept },
+  });
+
+  return response.ok ? new Uint8Array(await NATIVE_BYTES.call(response)) : null;
+};
+
 const bytesOf = async (
   url: string,
   accept = "*/*"
@@ -380,18 +396,9 @@ const bytesOf = async (
       : new TextEncoder().encode(decodeURIComponent(data.body));
   }
 
-  if (NATIVE_FETCH === null || NATIVE_BYTES === null) {
-    return null;
-  }
-
   await copied(url);
 
-  const response = await NATIVE_FETCH.call(globalThis, url, {
-    credentials: "same-origin",
-    headers: { accept },
-  });
-
-  return response.ok ? new Uint8Array(await NATIVE_BYTES.call(response)) : null;
+  return await fetchedBytes(url, accept);
 };
 
 const SKEW_MS = 3_600_000;
@@ -1126,24 +1133,35 @@ const nesting = (): string =>
 
 const NESTED: { drawn: Promise<boolean> | null } = { drawn: null };
 
-const nestingDrawn = async (): Promise<boolean> => {
+const shadesOf = async (
+  drawing: string,
+  rows: readonly number[]
+): Promise<number[]> => {
   const img = DOC.createTag(document, "img");
   const paint = DOC.createTag(document, "canvas").getContext("2d", {
     willReadFrequently: true,
   });
 
-  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(nesting())}`;
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawing)}`;
   await img.decode();
 
   if (paint === null) {
-    return false;
+    return [];
   }
 
   paint.drawImage(img, 0, 0);
 
-  return [...paint.getImageData(1, 1, 1, 1).data].every(
-    (level) => level === BYTE
-  );
+  return rows.map((row) => {
+    const [r = -1, g, b, a] = paint.getImageData(1, row, 1, 1).data;
+
+    return r === g && g === b && a === BYTE ? r : -1;
+  });
+};
+
+const nestingDrawn = async (): Promise<boolean> => {
+  const [shade] = await shadesOf(nesting(), [1]);
+
+  return shade === BYTE;
 };
 
 const nested = async (): Promise<boolean> => {
@@ -1151,6 +1169,36 @@ const nested = async (): Promise<boolean> => {
 
   return await NESTED.drawn;
 };
+
+const SCHEMES: { asked: Promise<boolean> | null; followed: boolean } = {
+  asked: null,
+  followed: false,
+};
+
+const schemed = (): string => {
+  const inner = `<svg xmlns="${SVG_NS}" width="2" height="2" data-at="${performance.now()}"><style>rect{fill:#000}@media (prefers-color-scheme:dark){rect{fill:#fff}}</style><rect width="2" height="2"/></svg>`;
+  const boxes = ["light", "dark"]
+    .map(
+      (scheme) =>
+        `<div style="color-scheme:${scheme};width:2px;height:2px;background:url('data:image/svg+xml;base64,${btoa(inner)}') 0 0/100% 100%"></div>`
+    )
+    .join("");
+
+  return `<svg xmlns="${SVG_NS}" width="2" height="4"><foreignObject width="2" height="4"><div xmlns="${HTML_NS}">${boxes}</div></foreignObject></svg>`;
+};
+
+const schemeFollowed = async (): Promise<boolean> => {
+  const [light, dark] = await shadesOf(schemed(), [1, 3]);
+
+  return light === 0 && dark === BYTE;
+};
+
+const askScheme = async (): Promise<void> => {
+  SCHEMES.asked ??= schemeFollowed().catch(() => false);
+  SCHEMES.followed = await SCHEMES.asked;
+};
+
+const schemesFollowed = (): boolean => SCHEMES.followed;
 
 const loadStill = async (url: string, key: string): Promise<void> => {
   await copiedFor(url, key);
@@ -1161,6 +1209,10 @@ const loadStill = async (url: string, key: string): Promise<void> => {
     bytes === null || kind === "raster" || !(await nested())
       ? null
       : await sizedDrawing(bytes).catch(() => null);
+
+  if (drawing !== null && drawing.dark !== null) {
+    await askScheme();
+  }
 
   const since = LOADS.get(key)?.since ?? 0;
 
@@ -1205,6 +1257,7 @@ const vectorAt = (url: string): string | null => {
 export type { Drawing, Grid };
 export {
   drawingAt,
+  fetchedBytes,
   gridOf,
   imagesLoading,
   markAlpha,
@@ -1212,6 +1265,7 @@ export {
   pageCopy,
   pause,
   readImages,
+  schemesFollowed,
   servedTwice,
   sizeOf,
   stillAt,

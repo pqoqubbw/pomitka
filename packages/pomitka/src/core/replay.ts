@@ -2180,7 +2180,16 @@ const blankOf = (
     return "";
   }
 
-  const pad = (leadingNumber(style.strokeWidth) || 0) + BLANK_PAD;
+  const strokes = [...el.querySelectorAll("*")].map(
+    (part) => getComputedStyle(part).strokeWidth
+  );
+
+  const pad =
+    Math.max(
+      ...[style.strokeWidth, ...strokes].map(
+        (width) => leadingNumber(width) || 0
+      )
+    ) + BLANK_PAD;
 
   sketch.blanks += 1;
 

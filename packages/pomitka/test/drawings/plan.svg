@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="blur"><feGaussianBlur stdDeviation="9"/></filter>
+    <path id="line" d="M1 1H31" stroke-width="6"/>
+    <g id="thin" fill="none" stroke="#fff"><path d="M10 10H310" stroke-width="2"/></g>
+    <g id="wide" fill="none" stroke="#fff"><path d="M10 10H310" stroke-width="60"/></g>
+    <g id="scaled" fill="none" stroke="#fff"><g transform="scale(10 10)"><use href="#line"/></g></g>
+    <g id="glowing" fill="none" stroke="#fff"><path filter="url(#blur)" d="M10 10H310" stroke-width="2"/></g>
+    <text id="words" x="10" y="14" fill="#fff" font-size="16">Plan</text>
+    <text id="marked" x="10" y="14" fill="#fff" font-size="4">Pla&#x0300;n</text>
+    <text id="1-spanned" x="10" y="14" fill="#fff" font-size="4">Pl<tspan font-size="16">an</tspan></text>
+    <g id="1-thin" fill="none" stroke="#fff"><path d="M10 10H310" stroke-width="2"/></g>
+    <g id="sharp" fill="none" stroke="#fff"><path d="M12 6L16 20L20 6" stroke-width="2"/></g>
+  </defs>
+</svg>
