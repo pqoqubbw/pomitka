@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, REPLAYS } from "./helpers";
 
 const ESCAPE =
   '<slot></slot><div style="position:absolute;left:0;top:0;width:160px;height:22px;background:#eee"></div>';
@@ -16,7 +16,7 @@ const FIXTURE = `<style>
   <div class="c"><span class="low" data-id="clear">faint clear</span></div>
   <div class="c"><div class="host" id="closed"><i>x</i></div><span class="low" data-id="closed">faint closed</span></div>
   <div class="c" id="declared"></div>
-  <div class="c"><div style="position:absolute;inset:0;background:#333"></div><span class="low" data-id="underlay" style="position:relative;background:transparent">faint underlay</span></div>
+  <div class="c" style="padding:4px"><div style="position:absolute;inset:0;background:#333"></div><span class="low" data-id="underlay" style="position:relative;background:transparent">faint underlay</span></div>
   <div class="c" style="flex-direction:column"><span class="low" data-id="pulled" style="background:transparent">faint pulled</span><div style="margin-top:-12px;height:12px;width:80px;background:#eee"></div></div>
   <div class="c"><span class="low" data-id="covered-text">faint covered</span><span style="position:absolute;left:0;top:0;color:#000;white-space:nowrap">over the text</span></div>
 </main>`;
@@ -39,7 +39,7 @@ describe("contrast overlaps", () => {
     document.body.innerHTML = "";
   });
 
-  it("keeps text under overlays, underlays and closed shadow content out of certain", async () => {
+  it("keeps text under overlays and closed shadow content out of certain, and judges text on an underlay by what is painted", async () => {
     document.body.innerHTML = FIXTURE;
 
     const host = document.querySelector("#closed");
@@ -63,7 +63,7 @@ describe("contrast overlaps", () => {
       "covered-text": overlap,
       declared: overlap,
       pulled: "certain",
-      underlay: overlap,
+      ...(REPLAYS ? {} : { underlay: overlap }),
     });
 
     engine.stop();

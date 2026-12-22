@@ -807,6 +807,26 @@ const frameIn = (
   return keptIn(el, token, () => drawn(source, inner, style, frame, token));
 };
 
+const schemeOf = ({ colorScheme }: CSSStyleDeclaration): string | null => {
+  const asked = matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+
+  if (
+    colorScheme === "normal" &&
+    DOC.querySelector(document, 'meta[name="color-scheme" i]') !== null
+  ) {
+    return null;
+  }
+
+  const names = colorScheme.split(" ");
+  const own = names.includes("dark") ? "dark" : "light";
+
+  return own === asked || (names.includes("light") && own === "dark")
+    ? asked
+    : null;
+};
+
 const drawnIn = (
   url: string,
   box: Box,
@@ -831,11 +851,17 @@ const drawnIn = (
     return null;
   }
 
+  const scheme = drawing.dark === null ? "light" : schemeOf(style);
+
+  if (scheme === null) {
+    return null;
+  }
+
   const [wide, tall] = drawing.view ?? [box.width, box.height];
 
   return {
     box,
-    data: drawing.data,
+    data: scheme === "dark" ? (drawing.dark ?? drawing.data) : drawing.data,
     position: style.objectPosition,
     strength: drawing.strength,
     sigma: drawing.blur * Math.max(box.width / wide, box.height / tall),

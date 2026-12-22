@@ -14,6 +14,7 @@ type Window = { x0: number; x1: number; y0: number; y1: number };
 type Load = { since: number; done: Promise<void> };
 
 type Drawing = {
+  dark: string | null;
   data: string;
   blur: number;
   strength: number;
@@ -33,13 +34,16 @@ const MOVING_SVG =
   /<(?:animate\w*|set|image|foreignObject|filter)\b|@keyframes|@media|@container|animation/iu;
 
 const STIRRING_SVG =
-  /<(?:animate\w*|set|image|foreignObject|feImage|script)\b|@keyframes|@media|@container|@import|animation|blur\(|drop-shadow\(/iu;
+  /<(?:animate\w*|set|image|foreignObject|feImage|script)\b|@keyframes|@media|@container|@import|animation|blur\(|drop-shadow\(|light-dark\(|<style\b[^>]*\smedia\b/iu;
 
 const VIEW_BOX = /<svg\b[^>]*?\sviewBox\s*=\s*["'](?<box>[^"']*)["']/iu;
 
 const DEVIATION = /\sstdDeviation\s*=\s*["'](?<amount>[^"']*)["']/giu;
 
-const MAX_DRAWING = 65_536;
+const MAX_DRAWING = 131_072;
+
+const SCHEMED =
+  /@media\s*\(\s*prefers-color-scheme\s*:\s*(?<asked>light|dark)\s*\)(?=\s*\{)/giu;
 
 const STRENGTH_SIDE = 512;
 
@@ -1029,8 +1033,17 @@ const STILLS = new Map<string, boolean>();
 
 const DRAWINGS = new Map<string, Drawing | null>();
 
+const schemedAs = (raw: string, scheme: string): string =>
+  `data:image/svg+xml;base64,${btoa(
+    raw.replaceAll(SCHEMED, (_, asked: string) =>
+      asked.toLowerCase() === scheme ? "@media all" : "@media not all"
+    )
+  )}`;
+
 const drawingOf = (bytes: Uint8Array): Drawing | null => {
   const text = new TextDecoder().decode(bytes);
+  const plain = text.replaceAll(SCHEMED, "");
+  const raw = bytes.length > MAX_DRAWING ? "" : textOf(bytes, 0, bytes.length);
   const view = VIEW_BOX.exec(text)
     ?.groups?.box?.trim()
     .split(/[\s,]+/u);
@@ -1047,12 +1060,13 @@ const drawingOf = (bytes: Uint8Array): Drawing | null => {
 
   return bytes.length > MAX_DRAWING ||
     !text.includes("<svg") ||
-    STIRRING_SVG.test(text) ||
+    STIRRING_SVG.test(plain) ||
     Number.isNaN(blur)
     ? null
     : {
         blur,
-        data: `data:image/svg+xml;base64,${btoa(textOf(bytes, 0, bytes.length))}`,
+        dark: plain === text ? null : schemedAs(raw, "dark"),
+        data: schemedAs(raw, "light"),
         strength: 1,
         view: wide > 0 && tall > 0 ? [wide, tall] : null,
       };
@@ -1095,6 +1109,7 @@ const sizedDrawing = async (
     drawing?.view === null ||
     drawing === null ||
     drawing.blur === 0 ||
+    drawing.dark !== null ||
     typeof OffscreenCanvas !== "function"
   ) {
     return drawing;
@@ -1179,7 +1194,10 @@ const drawingAt = (url: string): Drawing | null | undefined =>
 const vectorAt = (url: string): string | null => {
   const drawing = drawingAt(url);
 
-  return drawing === undefined || drawing === null || drawing.blur > 0
+  return drawing === undefined ||
+    drawing === null ||
+    drawing.dark !== null ||
+    drawing.blur > 0
     ? null
     : drawing.data;
 };
