@@ -248,4 +248,112 @@ describe("contrast of text beside decoration that never reaches it", () => {
       ...Array.from({ length: 4 }, () => ({ price: "review" })),
     ]);
   });
+
+  it("a bar at the end of the page is left to a person when anything of the page still reaches it there", async () => {
+    const base = `.sheet { position: relative; z-index: 1; height: 1600px; background: rgba(0, 0, 0, 0.6); }
+      footer { position: sticky; bottom: 0; height: 200px; }
+      footer p { margin: 0; padding: 10px 40px; }`;
+    const looks = [
+      ".sheet::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 60px; background: rgba(0, 0, 0, 0.6); }",
+      ".sheet { box-shadow: 0 30px 40px rgba(0, 0, 0, 0.8); }",
+      ".sheet { filter: drop-shadow(0 30px 20px rgba(0, 0, 0, 0.9)); }",
+      ".sheet { outline: 60px solid rgba(0, 0, 0, 0.6); }",
+      "footer { bottom: 80px; }",
+      "footer { transform: translateY(-100px); }",
+      "footer p { margin-top: -100px; height: 60px; }",
+      ".sheet { height: auto; } .sheet div { height: 1600px; margin-bottom: -120px; }",
+    ];
+    const seen: string[] = [];
+
+    for (const look of looks) {
+      const { price = "" } = await verdicts(
+        `${base} ${look}`,
+        `<div><main class="sheet"><div></div></main><footer class="paper"><p id="price">Every price is public.</p></footer></div>`
+      );
+
+      seen.push(price);
+    }
+
+    expect(seen).toStrictEqual(looks.map(() => "review"));
+  });
+
+  it("a soft edge counts as far as it reaches", async () => {
+    const seen: string[] = [];
+
+    for (const gap of [40, 10]) {
+      const { price = "" } = await verdicts(
+        `.sheet { position: relative; z-index: 1; height: 1600px; }
+        .sheet i { position: absolute; bottom: ${gap}px; left: 0; width: 100%; height: 60px; background: #000; filter: blur(10px); }
+        footer { position: sticky; bottom: 0; height: 200px; }
+        footer p { margin: 0; padding: 10px 40px; }`,
+        `<div><main class="sheet"><i></i></main><footer class="paper"><p id="price">Every price is public.</p></footer></div>`
+      );
+
+      seen.push(price);
+    }
+
+    expect(seen).toStrictEqual([PROVEN, "review"]);
+  });
+
+  it("a see-through card is not taken for the solid floor over the art behind it", async () => {
+    await expect(
+      verdicts(
+        `.art::before { content: ""; display: block; height: 120px; background: #000; }
+        .card { position: relative; margin-top: -80px; padding: 20px; background: #fff; }
+        .sheer { opacity: 0.5; }
+        .card p { margin: 0; }`,
+        `<div class="art"><div class="card"><p id="solid">Card title</p></div></div>
+        <div class="art"><div class="card sheer"><p id="sheer">Card title</p></div></div>
+        <div class="art"><div class="sheer"><div class="card"><p id="wrapped">Card title</p></div></div></div>`
+      )
+    ).resolves.toStrictEqual({
+      sheer: "review",
+      solid: "pass",
+      wrapped: "review",
+    });
+  });
+
+  it("decoration in a reordered or overfull row may sit on the words", async () => {
+    await expect(
+      verdicts(
+        `.box { width: 200px; }
+        .box::before { content: ""; position: relative; top: -24px; height: 24px; background: #000; }
+        .back { display: flex; flex-direction: column-reverse; }
+        .last { display: flex; flex-direction: column; }
+        .last::before { order: 1; }
+        .grid { display: grid; }
+        .grid::before { order: 1; }
+        .row { display: flex; width: 60px; gap: 8px; }
+        .row span { min-width: 0; white-space: nowrap; }
+        .row::after { content: ""; flex: none; width: 20px; height: 20px; background: #000; }
+        .turned::after { transform: rotate(45deg); }`,
+        `<div class="box back"><span id="back">Products</span></div>
+        <div class="box last"><span id="last">Products</span></div>
+        <div class="box grid"><span id="grid">Products</span></div>
+        <div class="row"><span id="over">Products and more</span></div>
+        <div class="row turned"><span id="turned">Products and more</span></div>`
+      )
+    ).resolves.toStrictEqual({
+      back: "review",
+      grid: "review",
+      last: "review",
+      over: "review",
+      turned: "review",
+    });
+  });
+
+  it("rows counted from the end and glass that darkens what is behind it are not guessed", async () => {
+    await expect(
+      verdicts(
+        `.tracks { display: grid; grid-template: 40px 40px / 200px; grid-auto-rows: 40px; }
+        .tracks::before { content: ""; grid-area: 1 / 1; background: #000; }
+        .tracks i { grid-area: -4 / 1; }
+        .tracks span { grid-area: 1 / 1; }
+        .glass { position: relative; z-index: 0; }
+        .glass::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(255, 255, 255, 0.3); backdrop-filter: brightness(0.2); }`,
+        `<div class="tracks"><i></i><span id="tracks">Ending</span></div>
+        <div class="glass"><span id="glass">Dimmed</span></div>`
+      )
+    ).resolves.toStrictEqual({ glass: "review", tracks: "review" });
+  });
 });

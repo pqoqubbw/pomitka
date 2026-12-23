@@ -1831,6 +1831,13 @@ const scrollsOn = (
   (SCROLLING.has(layer.style.overflowY) ||
     (layer.style.overflowY === "hidden" && outside(rectOf(node, ctx), raw())));
 
+const solidStep = (style: CSSStyleDeclaration): boolean =>
+  style.opacity === "1" &&
+  style.mixBlendMode === "normal" &&
+  inertFilter(style.filter) &&
+  (style.maskImage === "" || style.maskImage === "none") &&
+  style.clipPath === "none";
+
 const behindFloor = (
   host: Element,
   floor: { node: Element; style: CSSStyleDeclaration } | undefined
@@ -1896,7 +1903,10 @@ const pseudoFills = (
         steps
           .slice(0, at)
           .some((below) => outOfFlow(below.style, step.style)) &&
-        !behindFloor(step.node, floor < at ? steps[floor] : undefined) &&
+        !(
+          steps.slice(0, at).every((below) => solidStep(below.style)) &&
+          behindFloor(step.node, floor < at ? steps[floor] : undefined)
+        ) &&
         intersects(rectOf(step.node, ctx), text)
     )
   ) {

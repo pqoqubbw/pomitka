@@ -642,8 +642,11 @@ const inertFilter = (filter: string): boolean => {
   return false;
 };
 
+const BLURS_ONLY = /^(?:none|(?:blur\([\d.]+px\) ?)+)$/u;
+
 const plainEffects = (style: CSSStyleDeclaration): boolean =>
   style.filter === "none" &&
+  BLURS_ONLY.test(style.backdropFilter ?? "none") &&
   (style.maskImage === "" || style.maskImage === "none");
 
 const sizeOfPseudo = (style: CSSStyleDeclaration): [number, number] => {
@@ -1099,6 +1102,9 @@ const risesAway = (
   return y !== null && (pseudo === "::after" ? y >= 0 : y <= 0);
 };
 
+const STACKS_LINES =
+  /^(?:block|inline|inline-block|flow-root|list-item|table-cell)$/u;
+
 const inFlow = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -1116,7 +1122,10 @@ const inFlow = (
     ([style.right, style.left].every(
       (offset) => offset === "auto" || leadingNumber(offset) === 0
     ) &&
-      (gap !== null || risesAway(style, pseudo))));
+      (gap !== null ||
+        nudge(style.top, style.bottom) === 0 ||
+        (STACKS_LINES.test(getComputedStyle(host).display) &&
+          risesAway(style, pseudo)))));
 
 const GRID = /^(?:inline-)?grid$/u;
 
@@ -1128,6 +1137,11 @@ const gridPlaced = (
 ): boolean =>
   GRID.test(hostStyle.display) &&
   (style.gridRowStart !== "auto" || style.gridColumnStart !== "auto");
+
+const spillsOver = (host: Element): boolean =>
+  [...host.children].some(
+    (kid) => kid.scrollWidth > kid.clientWidth + 1 && kid.clientWidth > 0
+  );
 
 const rowGap = (host: Element, style: CSSStyleDeclaration): number =>
   pullsText(host) ? 0 : gapOf(style.columnGap);
@@ -1148,7 +1162,9 @@ const staysAside = (
       style.order === "0"
       ? rowGap(host, hostStyle)
       : null
-  ) && !gridPlaced(hostStyle, style);
+  ) &&
+  !gridPlaced(hostStyle, style) &&
+  !(rowHost(hostStyle) && spillsOver(host));
 
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
 
@@ -1490,6 +1506,14 @@ const leadsFrom = (
 ): boolean =>
   AT_START.has(align) || Math.abs(spanOf(sizes, gap) - gap - room) <= SLACK;
 
+const countsBack = (style: CSSStyleDeclaration): boolean =>
+  [
+    style.gridRowStart,
+    style.gridRowEnd,
+    style.gridColumnStart,
+    style.gridColumnEnd,
+  ].some((line) => line.includes("-"));
+
 const gridRect = (
   host: Element,
   style: CSSStyleDeclaration
@@ -1505,6 +1529,7 @@ const gridRect = (
     grid.writingMode !== "horizontal-tb" ||
     [grid.columnGap, grid.rowGap].some((gap) => gap.endsWith("%")) ||
     scrollsNow(host, grid) ||
+    [...host.children].some((kid) => countsBack(getComputedStyle(kid))) ||
     ![
       style.justifySelf,
       style.alignSelf,

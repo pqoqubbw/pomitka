@@ -23,6 +23,7 @@ import {
   sweptPseudo,
   unseen,
   GRADIENT_LAYER,
+  SHADOW_SPLIT,
 } from "./fills";
 import type { Free } from "./fills";
 import {
@@ -5943,6 +5944,7 @@ const endsBefore = (el: Element, style: CSSStyleDeclaration): boolean =>
   ["static", "relative"].includes(style.position) &&
   style.float === "none" &&
   !tilted(style) &&
+  style.transform === "none" &&
   style.translate === "none" &&
   [style.top, style.bottom].every((at) => at === "auto" || at === "0px") &&
   leadingNumber(style.marginBottom) >= 0 &&
@@ -5987,25 +5989,147 @@ const precedes = (bar: Element, first: Element): boolean => {
 };
 
 const restsLast = (scene: Scene, bar: Element): boolean => {
-  const { bottom, position, top } = getComputedStyle(bar);
+  const style = getComputedStyle(bar);
 
   return (
-    position === "sticky" &&
-    top === "auto" &&
-    bottom !== "auto" &&
+    style.position === "sticky" &&
+    style.top === "auto" &&
+    style.bottom === "0px" &&
+    !tilted(style) &&
+    style.transform === "none" &&
+    style.translate === "none" &&
+    leadingNumber(style.marginBottom) === 0 &&
     scene.pin === null &&
-    scene.frame === null
+    scene.frame === null &&
+    scene.lines.every((line) => {
+      const box = bar.getBoundingClientRect();
+
+      return line.top >= box.top - 1 && line.bottom <= box.bottom + 1;
+    })
   );
+};
+
+const besideFlow = (el: Element): boolean => {
+  const { display, position } = getComputedStyle(el);
+
+  return display === "none" || ["absolute", "fixed"].includes(position);
+};
+
+const neighborOf = (el: Element, back: boolean): Element | null => {
+  const step = (at: Element): Element | null =>
+    back ? at.previousElementSibling : at.nextElementSibling;
+  let at = step(el);
+
+  while (at !== null && besideFlow(at)) {
+    at = step(at);
+  }
+
+  return at;
+};
+
+const barTop = (bar: Element): number | null => {
+  const shell = bar.parentElement;
+  const before = neighborOf(bar, true);
+
+  if (shell === null || before === null || neighborOf(bar, false) !== null) {
+    return null;
+  }
+
+  const style = getComputedStyle(shell);
+  const end =
+    shell.getBoundingClientRect().bottom -
+    leadingNumber(style.paddingBottom) -
+    widthOf(style, "bottom");
+  const above = before.getBoundingClientRect().bottom;
+
+  return above <= end - bar.getBoundingClientRect().height + 1 ? above : null;
+};
+
+const SHRUNK =
+  /^(?:none|matrix\((?:0|1|0?\.\d+), 0, 0, (?:0|1|0?\.\d+), 0, 0\))$/u;
+
+const inwardShadow = (style: CSSStyleDeclaration): boolean =>
+  style.boxShadow === "none" ||
+  style.boxShadow
+    .split(SHADOW_SPLIT)
+    .every((shadow) => shadow.includes("inset"));
+
+const spillBelow = (style: CSSStyleDeclaration): number | null => {
+  const haze = hazeOf(style.filter);
+
+  return haze === null || !inwardShadow(style) || style.outlineStyle !== "none"
+    ? null
+    : haze;
+};
+
+const pseudoEnd = (el: Element, style: CSSStyleDeclaration): number | null => {
+  if (style.position === "absolute") {
+    return sweptPseudo(blockOf(el, "absolute"), style).bottom;
+  }
+
+  return style.position === "static" &&
+    SHRUNK.test(style.transform) &&
+    ["translate", "rotate", "scale"].every(
+      (name) => style.getPropertyValue(name) === "none"
+    ) &&
+    leadingNumber(style.marginBottom) >= 0 &&
+    el.scrollHeight <= el.clientHeight + 1
+    ? el.getBoundingClientRect().bottom
+    : null;
+};
+
+const paintEnd = (el: Element, ctx: RuleContext): number | null => {
+  const own = spillBelow(getComputedStyle(el));
+  let end = el.getBoundingClientRect().bottom;
+
+  if (own === null) {
+    return null;
+  }
+
+  if (!mayHavePseudos(el, ctx)) {
+    return end + own;
+  }
+
+  for (const name of PSEUDOS) {
+    const style = getComputedStyle(el, name);
+
+    if (
+      EMPTY.has(style.content) ||
+      style.display === "none" ||
+      !(paintsBox(style) || grouped(style))
+    ) {
+      continue;
+    }
+
+    const spill = spillBelow(style);
+    const bottom = pseudoEnd(el, style);
+
+    if (bottom === null || spill === null) {
+      return null;
+    }
+
+    end = Math.max(end, bottom + spill);
+  }
+
+  return end + own;
 };
 
 type Climb = { at: Element; bottom: number };
 
-const climbed = (node: Element, shell: Element | null): Climb | null => {
-  let { bottom } = node.getBoundingClientRect();
+const climbed = (
+  node: Element,
+  shell: Element | null,
+  ctx: RuleContext
+): Climb | null => {
+  let bottom = paintEnd(node, ctx);
   let at = node;
   let free = false;
 
-  while (at.parentElement !== null && at.parentElement !== shell) {
+  while (
+    bottom !== null &&
+    at.parentElement !== null &&
+    at.parentElement !== shell
+  ) {
     const { position } = getComputedStyle(at);
 
     if (position === "fixed") {
@@ -6016,6 +6140,11 @@ const climbed = (node: Element, shell: Element | null): Climb | null => {
     at = at.parentElement;
 
     const style = getComputedStyle(at);
+    const haze = hazeOf(style.filter);
+
+    if (haze === null) {
+      return null;
+    }
 
     if (
       style.overflowY !== "visible" &&
@@ -6023,9 +6152,11 @@ const climbed = (node: Element, shell: Element | null): Climb | null => {
     ) {
       bottom = Math.min(bottom, at.getBoundingClientRect().bottom);
     }
+
+    bottom += haze;
   }
 
-  return at.parentElement === null ? null : { at, bottom };
+  return bottom === null || at.parentElement === null ? null : { at, bottom };
 };
 
 const scrollsOff = (scene: Scene, node: Element): boolean => {
@@ -6037,12 +6168,15 @@ const scrollsOff = (scene: Scene, node: Element): boolean => {
     return false;
   }
 
-  const top = climbed(node, bar.parentElement);
+  const rest = barTop(bar);
+  const top =
+    rest === null ? null : climbed(node, bar.parentElement, scene.ctx);
 
   return (
+    rest !== null &&
     top !== null &&
     precedes(bar, top.at) &&
-    top.bottom <= top.at.getBoundingClientRect().bottom + 1
+    top.bottom <= rest + 1
   );
 };
 
@@ -6055,7 +6189,7 @@ const sparesText = (
   (!band &&
     ((idle(scene, node, style) && !inkUnder(scene, node)) ||
       beside(scene, node, style))) ||
-  scrollsOff(scene, node);
+  (!band && scrollsOff(scene, node));
 
 const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
   const found = new Map<Element, boolean>();
