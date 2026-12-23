@@ -104,7 +104,7 @@ import {
   opaqueGradient,
   stopTones,
 } from "../core/hull";
-import { inkOf } from "../core/ink";
+import { inkOf, inkRects } from "../core/ink";
 import {
   BORDER_SIDES,
   HUMAN_TEXT,
@@ -9684,21 +9684,23 @@ const spotted = (
 };
 
 const wordsRect = (el: Element): DOMRect => {
-  const rects = textRects(el);
+  const box = el.getBoundingClientRect();
+  const rects = inkRects(el);
 
   if (rects.length === 0) {
-    return el.getBoundingClientRect();
+    return box;
   }
 
   const left = Math.min(...rects.map((rect) => rect.left));
+  const right = Math.max(...rects.map((rect) => rect.right));
   const top = Math.min(...rects.map((rect) => rect.top));
+  const bottom = Math.max(...rects.map((rect) => rect.bottom));
+  const from = Math.max(top, box.top);
+  const to = Math.min(bottom, box.bottom);
 
-  return new DOMRect(
-    left,
-    top,
-    Math.max(...rects.map((rect) => rect.right)) - left,
-    Math.max(...rects.map((rect) => rect.bottom)) - top
-  );
+  return to > from
+    ? new DOMRect(left, from, right - left, to - from)
+    : new DOMRect(left, top, right - left, bottom - top);
 };
 
 const replayFailed = (

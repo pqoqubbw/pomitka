@@ -206,24 +206,27 @@ describe("contrast over a background image the page may read", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("reads a same-origin photo from the page's own copy, and leaves text for review over a photo from another origin, a fixed photo and an image set", async () => {
+  it("reads a same-origin photo from the page's own copy and a dated photo from another origin through a copy loaded with CORS, and leaves text for review over an undated one, a fixed photo and an image set", async () => {
     const key = `bg-${crypto.randomUUID()}-striped-png`;
 
     await fetch(`/__pomitka/release/${key}`);
 
     const own = `/__pomitka/hold/${key}`;
-    const foreign = `${location.protocol}//[::1]:${location.port}${own}`;
+    const elsewhere = `${location.protocol}//[::1]:${location.port}`;
+    const foreign = `${elsewhere}${own}`;
+    const undated = `${elsewhere}/__pomitka/fickle/${key}-plain`;
 
     document.body.innerHTML = `<section>
       ${boxed("own", picture(own, FULL), WHITE, "")}
-      ${boxed("foreign", picture(foreign, FULL), WHITE, "contrast:review")}
+      ${boxed("foreign", picture(foreign, FULL), WHITE, "")}
+      ${boxed("undated", picture(undated, FULL), WHITE, "contrast:review")}
       ${boxed("fixed", picture(STRIPED, `${FULL} fixed`), WHITE, "contrast:review")}
       ${boxed("set", `image-set(&quot;${STRIPED}&quot; 1x) ${FULL}`, WHITE, "contrast:review")}
     </section>`;
 
     await expect
       .poll(() =>
-        [own, foreign].map((url) => {
+        [own, foreign, undated].map((url) => {
           const probe = new Image();
 
           probe.loading = "lazy";
@@ -232,11 +235,19 @@ describe("contrast over a background image the page may read", () => {
           return probe.complete && probe.naturalWidth > 0;
         })
       )
-      .toStrictEqual([true, true]);
+      .toStrictEqual([true, true, true]);
 
     engine = await audit("aa", [contrast]);
 
-    expect(mismatches(engine, "aa")).toStrictEqual([]);
+    const run = engine;
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return [run.loading(), mismatches(run, "aa")];
+      })
+      .toStrictEqual([false, []]);
   });
 
   it("langfuse.com reads a see-through pattern tiled many times over its opaque background color, one tile period at a time", async () => {

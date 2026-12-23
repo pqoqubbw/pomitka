@@ -2,8 +2,8 @@ import { DOC } from "./doc";
 import { SIDES, WEB_PROTOCOLS, BOXES, TILING } from "./keywords";
 import { argsOfList } from "./layers";
 import { leadingNumber } from "./number";
-import { bitmapOf, encoded, regionOf, sampled } from "./picture";
-import type { Bounds, Box, Picture, Source } from "./picture";
+import { bitmapOf, copyOf, encoded, regionOf, sampled } from "./picture";
+import type { Bounds, Box, Picture, Size, Source } from "./picture";
 import { pageCopy, soleUrl, stillAt, stillLoading } from "./pixels";
 
 type Layer = {
@@ -27,7 +27,7 @@ type Made = Picture | "absent" | null;
 
 type Seen = { bounds: Bounds; box: Box };
 
-type Art = { image: HTMLImageElement; wide: number; tall: number };
+type Art = { image: CanvasImageSource; wide: number; tall: number };
 
 const OPAQUE = /^rgb\(\d+, \d+, \d+\)$/u;
 
@@ -426,6 +426,9 @@ const schemeOf = (url: string): string => {
   }
 };
 
+const foreign = (url: string): boolean =>
+  WEB_PROTOCOLS.has(schemeOf(url)) && new URL(url).origin !== location.origin;
+
 const imageOf = (url: string): HTMLImageElement | null => {
   const scheme = schemeOf(url);
 
@@ -552,6 +555,54 @@ const floorOf = (style: CSSStyleDeclaration, layer: Layer): string | null => {
     : null;
 };
 
+const finite = ({ height, left, top, width }: Box): boolean =>
+  [left, top, width, height].every(Number.isFinite);
+
+const sourceOf = (
+  el: Element,
+  url: string,
+  image: HTMLImageElement,
+  { bitmap, wake }: { bitmap: Size; wake: (() => void) | undefined }
+): CanvasImageSource | "sampling" | null =>
+  foreign(url) ? copyOf({ el, referrer: "", url }, bitmap, wake) : image;
+
+const placeOf = (
+  layer: Layer,
+  { naturalHeight, naturalWidth }: HTMLImageElement,
+  { rect, reach, style }: { rect: Box; reach: Box; style: CSSStyleDeclaration }
+): { axes: readonly [Axis, Axis]; region: Box } | "absent" | null => {
+  const shifted = {
+    height: rect.height,
+    left: rect.left - reach.left,
+    top: rect.top - reach.top,
+    width: rect.width,
+  };
+  const area = boxIn(shifted, style, layer.origin);
+  const clip = boxIn(shifted, style, layer.clip);
+  const frame = { height: reach.height, left: 0, top: 0, width: reach.width };
+
+  if (
+    naturalWidth === 0 ||
+    naturalHeight === 0 ||
+    area === null ||
+    clip === null ||
+    !finite(clip) ||
+    !finite(frame)
+  ) {
+    return null;
+  }
+
+  const region = regionOf(clip, frame);
+
+  if (region === null) {
+    return "absent";
+  }
+
+  const axes = axesOf(layer, { area, natural: [naturalWidth, naturalHeight] });
+
+  return axes === null || axes === "absent" ? axes : { axes, region };
+};
+
 const backdropIn = (
   el: Element,
   layer: Layer,
@@ -586,51 +637,20 @@ const backdropIn = (
     return bitmap === undefined ? "sampling" : null;
   }
 
+  const placed = placeOf(layer, image, { reach, rect, style });
+
+  if (placed === null || placed === "absent") {
+    return placed;
+  }
+
+  const source = sourceOf(el, url, image, { bitmap, wake });
+
+  if (source === null || source === "sampling") {
+    return source;
+  }
+
+  const { axes, region } = placed;
   const { naturalHeight, naturalWidth } = image;
-  const shifted = {
-    height: rect.height,
-    left: rect.left - reach.left,
-    top: rect.top - reach.top,
-    width: rect.width,
-  };
-  const area = boxIn(shifted, style, layer.origin);
-  const clip = boxIn(shifted, style, layer.clip);
-
-  if (
-    naturalWidth === 0 ||
-    naturalHeight === 0 ||
-    area === null ||
-    clip === null
-  ) {
-    return null;
-  }
-
-  const frame = { height: reach.height, left: 0, top: 0, width: reach.width };
-  const region = regionOf(clip, frame);
-
-  if (
-    ![
-      clip.left,
-      clip.top,
-      clip.width,
-      clip.height,
-      frame.width,
-      frame.height,
-    ].every(Number.isFinite)
-  ) {
-    return null;
-  }
-
-  if (region === null) {
-    return "absent";
-  }
-
-  const axes = axesOf(layer, { area, natural: [naturalWidth, naturalHeight] });
-
-  if (axes === null || axes === "absent") {
-    return axes;
-  }
-
   const floor = floorOf(style, layer);
   const token = [
     url,
@@ -646,10 +666,15 @@ const backdropIn = (
   ].join("|");
 
   return madeIn(el, token, () =>
-    pictureOf({ image, tall: bitmap[1], wide: bitmap[0] }, region, axes, {
-      floor,
-      token,
-    })
+    pictureOf(
+      { image: source, tall: bitmap[1], wide: bitmap[0] },
+      region,
+      axes,
+      {
+        floor,
+        token,
+      }
+    )
   );
 };
 

@@ -372,9 +372,43 @@ const copiedFor = async (url: string, key: string): Promise<void> => {
 const pageCopy = (url: string): HTMLImageElement | null =>
   COPIES.get(url) ?? null;
 
+const SKEW_MS = 3_600_000;
+
+const MAX_AGE = /(?:^|[\s,])max-age=(?<seconds>\d+)/iu;
+
+const LASTING_S = 2_592_000;
+
+const lasting = (headers: Headers): boolean => {
+  const control = headers.get("cache-control") ?? "";
+
+  return (
+    headers.get("last-modified") === null &&
+    !/no-store|no-cache/iu.test(control) &&
+    Number(MAX_AGE.exec(control)?.groups?.seconds ?? 0) >= LASTING_S
+  );
+};
+
+const settledBefore = (response: Response, since: number): boolean => {
+  const modified = Date.parse(response.headers.get("last-modified") ?? "");
+
+  return (
+    response.ok &&
+    !response.redirected &&
+    ((Number.isFinite(modified) && modified <= since - SKEW_MS) ||
+      lasting(response.headers))
+  );
+};
+
+const rolled = (url: string, response: Response): boolean =>
+  new URL(url, location.href).origin !== location.origin &&
+  !settledBefore(response, performance.timeOrigin) &&
+  (response.redirected ||
+    /no-store/iu.test(response.headers.get("cache-control") ?? ""));
+
 const fetchedBytes = async (
   url: string,
-  accept: string
+  accept: string,
+  sure = false
 ): Promise<Uint8Array<ArrayBuffer> | null> => {
   if (NATIVE_FETCH === null || NATIVE_BYTES === null) {
     return null;
@@ -385,12 +419,15 @@ const fetchedBytes = async (
     headers: { accept },
   });
 
-  return response.ok ? new Uint8Array(await NATIVE_BYTES.call(response)) : null;
+  return response.ok && !(sure && rolled(url, response))
+    ? new Uint8Array(await NATIVE_BYTES.call(response))
+    : null;
 };
 
 const bytesOf = async (
   url: string,
-  accept = "*/*"
+  accept = "*/*",
+  sure = accept === "*/*"
 ): Promise<Uint8Array<ArrayBuffer> | null> => {
   const data = DATA_URL.exec(url)?.groups;
 
@@ -402,20 +439,7 @@ const bytesOf = async (
 
   await copied(url);
 
-  return await fetchedBytes(url, accept);
-};
-
-const SKEW_MS = 3_600_000;
-
-const datedBefore = (response: Response, since: number): boolean => {
-  const modified = Date.parse(response.headers.get("last-modified") ?? "");
-
-  return (
-    response.ok &&
-    !response.redirected &&
-    Number.isFinite(modified) &&
-    modified <= since - SKEW_MS
-  );
+  return await fetchedBytes(url, accept, sure);
 };
 
 const POLICIES: ReadonlySet<string> = new Set([
@@ -457,8 +481,8 @@ const servedTwice = async (
   const fresh = await ask("no-store");
 
   if (
-    !datedBefore(kept, performance.timeOrigin) ||
-    !datedBefore(fresh, performance.timeOrigin)
+    !settledBefore(kept, performance.timeOrigin) ||
+    !settledBefore(fresh, performance.timeOrigin)
   ) {
     return null;
   }

@@ -706,6 +706,59 @@ const sampled = (
   return downward(lines, ys, region, ringing ? LANCZOS : CUBIC);
 };
 
+const RIM = 1;
+
+const kindAt = (at: number, from: number, size: number): number => {
+  if (at - RIM >= from && at + 1 + RIM <= from + size) {
+    return 2;
+  }
+
+  return at + 1 + RIM <= from || at - RIM >= from + size ? 0 : 1;
+};
+
+const edged = (
+  source: Source,
+  object: Box,
+  region: Box
+): Bounds | "tainted" | null => {
+  const bounds = sampled(source, object, region, true);
+
+  if (bounds === null || bounds === "tainted") {
+    return bounds;
+  }
+
+  const { high, low } = bounds;
+
+  for (let y = 0; y < region.height; y += 1) {
+    const row = kindAt(region.top + y, object.top, object.height);
+
+    for (let x = 0; x < region.width; x += 1) {
+      const kind = Math.min(
+        row,
+        kindAt(region.left + x, object.left, object.width)
+      );
+      const at = (y * region.width + x) * 4;
+
+      if (kind === 0) {
+        low.fill(0, at, at + 4);
+        high.fill(0, at, at + 4);
+      } else if (kind === 1) {
+        const light = Math.max(
+          high[at] ?? 0,
+          high[at + 1] ?? 0,
+          high[at + 2] ?? 0
+        );
+
+        low.fill(0, at, at + 3);
+        high[at + 3] = Math.ceil((light * (high[at + 3] ?? 0)) / BYTE);
+        high.fill(BYTE, at, at + 3);
+      }
+    }
+  }
+
+  return bounds;
+};
+
 const see = (data: Uint8ClampedArray): boolean => {
   for (let at = 3; at < data.length; at += 4) {
     if (data[at] !== BYTE) {
@@ -734,7 +787,9 @@ const drawn = (
     object === null || region === null
       ? null
       : (letterboxed(object, box, region) ??
-        (readable ? sampled(source, object, region, true) : null));
+        (readable
+          ? sampled(source, object, region, true)
+          : edged(source, object, region)));
 
   if (region === null || bounds === null || bounds === "tainted") {
     return bounds === "tainted" ? bounds : null;
@@ -1073,9 +1128,8 @@ const usedBy = (twin: Twin, el: Element, now: number): Twin => {
   return twin;
 };
 
-const twinOf = (el: HTMLImageElement): Twin | null => {
+const twinOf = (url: string, referrer: string, el: Element): Twin | null => {
   const now = performance.now();
-  const url = el.currentSrc;
   const known = TWINS.get(url);
 
   if (known !== undefined) {
@@ -1101,22 +1155,17 @@ const twinOf = (el: HTMLImageElement): Twin | null => {
     settleTwin(twin, null, release);
   }, TWIN_MS);
 
-  void loadTwin(twin, url, el.referrerPolicy, release);
+  void loadTwin(twin, url, referrer, release);
 
   return twin;
 };
 
-const twinIn = (
-  el: HTMLImageElement,
+const copyOf = (
+  { el, referrer, url }: { el: Element; referrer: string; url: string },
   bitmap: Size,
-  place: { box: Box; reach: Box; style: CSSStyleDeclaration },
   wake: (() => void) | undefined
-): Picture | "sampling" | null => {
-  if (place.style.imageOrientation !== "from-image") {
-    return null;
-  }
-
-  const twin = twinOf(el);
+): ImageBitmap | "sampling" | null => {
+  const twin = twinOf(url, referrer, el);
 
   if (twin?.state === "loading") {
     if (wake !== undefined) {
@@ -1128,8 +1177,28 @@ const twinIn = (
 
   const copy = twin?.bitmap ?? null;
 
-  if (copy === null || copy.width !== bitmap[0] || copy.height !== bitmap[1]) {
-    return null;
+  return copy === null || copy.width !== bitmap[0] || copy.height !== bitmap[1]
+    ? null
+    : copy;
+};
+
+const twinIn = (
+  el: HTMLImageElement,
+  bitmap: Size,
+  place: { box: Box; reach: Box; style: CSSStyleDeclaration },
+  wake: (() => void) | undefined
+): Picture | "sampling" | null => {
+  const copy =
+    place.style.imageOrientation === "from-image"
+      ? copyOf(
+          { el, referrer: el.referrerPolicy, url: el.currentSrc },
+          bitmap,
+          wake
+        )
+      : null;
+
+  if (copy === null || copy === "sampling") {
+    return copy;
   }
 
   const copied = frameIn(
@@ -1205,6 +1274,7 @@ const pictureIn = (
 export type { Bounds, Box, Cut, Drawn, Levels, Picture, Size, Source };
 export {
   bitmapOf,
+  copyOf,
   encoded,
   frameIn,
   framed,
