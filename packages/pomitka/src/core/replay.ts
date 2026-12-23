@@ -824,10 +824,7 @@ const unfiltered = (el: Element): boolean =>
 
 const spills = (el: Element, style: CSSStyleDeclaration): boolean =>
   (style.overflowX === "visible" || style.overflowY === "visible") &&
-  !(
-    tagOf(el) === "svg" &&
-    (snug(el) || (wideOpen(style) && unfiltered(el)))
-  );
+  !(tagOf(el) === "svg" && (snug(el) || (wideOpen(style) && unfiltered(el))));
 
 const oddClip = (
   el: Element,
@@ -2592,10 +2589,7 @@ const gates = (
   style.mixBlendMode === "normal" &&
   backdropOf(style) === "none";
 
-const selfPainted = (
-  { el, rect, style }: Node,
-  scene: Scene
-): boolean =>
+const selfPainted = ({ el, rect, style }: Node, scene: Scene): boolean =>
   GAUGES.has(tagOf(el)) ||
   scene.request.native(el, style) ||
   oddBox(style) ||
@@ -7524,13 +7518,36 @@ const heldIn = (
   return held;
 };
 
+const restOf = (
+  { el, hushed, stirs }: Scene,
+  frame: Draft["frame"],
+  ctx: RuleContext
+): "moving" | "soon" | "still" => {
+  const loose = stirs.filter((stir) => !framing(stir, frame));
+  const running = [...loose, ...hushed];
+
+  if (running.length === 0) {
+    STIRRED.delete(el);
+
+    return "still";
+  }
+
+  wakeAfter(el, running, ctx);
+
+  if (brief(el, running)) {
+    return "soon";
+  }
+
+  return loose.length > 0 ? "moving" : "still";
+};
+
 const drafted = (
   request: Request,
   ctx: RuleContext,
   draft: Draft,
   { letters, rects, strokes, type, win }: Placed
 ): Plan | "soon" | null => {
-  const { el, ink, need } = request;
+  const { ink, need } = request;
   const { frame } = draft;
   const scene = sceneOf(request, ctx, draft, { rects, win });
 
@@ -7540,28 +7557,10 @@ const drafted = (
 
   const painters = gather(scene, scene.area);
   const built = painters !== null && build(scene, painters);
-  const stirs = scene.stirs.filter((stir) => !framing(stir, frame));
+  const rest = restOf(scene, frame, ctx);
 
-  const running = [...stirs, ...scene.hushed];
-
-  if (running.length > 0) {
-    wakeAfter(el, running, ctx);
-
-    if (brief(el, running)) {
-      return "soon";
-    }
-  }
-
-  if (stirs.length > 0) {
-    return null;
-  }
-
-  if (running.length === 0) {
-    STIRRED.delete(el);
-  }
-
-  if (!built) {
-    return null;
+  if (rest !== "still" || !built) {
+    return rest === "soon" ? rest : null;
   }
 
   const stages = stagesOf(scene, win);
