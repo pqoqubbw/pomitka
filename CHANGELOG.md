@@ -48,7 +48,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a page whose `body` sets `overflow` the same way as any other page, so its fixed header is no longer compared with layers further down.
 - `contrast` reads background images from another site when that site allows it, and trusts such an image without a date when its server lets browsers keep it for a month or longer. It no longer trusts one that the server forbids to store or redirects to, since each load may show another picture.
 - `contrast` reads an image whose shape differs from its box by a fraction of a pixel, and text that crosses the edge of a picture.
-- `contrast` ignores what lies under an opaque layer below the text, fully transparent shadows, and a neighbor that overlaps the text's box but not its words.
+- `contrast` ignores what lies under an opaque layer below the text, fully transparent shadows, side lines that a fixed pseudo-element draws down the page, and a neighbor that overlaps the text's box but not its words.
 - `contrast` compares a ratio close to the threshold on the colors a screen paints, after rounding to 8 bits per channel, so colors in `oklch` or `lab` get the same answer as their hex twins.
 - `contrast` no longer passes a fixed text over a fixed layer that covers it only on one side, or over what a small pinned element paints outside its own box.
 - `clipped-text` ignores text that waits below its box for a reveal animation.

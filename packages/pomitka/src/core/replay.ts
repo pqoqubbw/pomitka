@@ -297,6 +297,8 @@ const TOLERANCE = 2;
 
 const APART = 2;
 
+const SCROLLABLE: ReadonlySet<string> = new Set(["auto", "scroll", "hidden"]);
+
 const HAZE = 6;
 
 const SMEAR = 0.05;
@@ -2843,6 +2845,47 @@ const absent = (
     (scene.frame === null || inertFilter(style.filter)) &&
     !stirred(el, scene.ctx));
 
+const pansSideways = (el: Element): boolean =>
+  !portal(el) &&
+  SCROLLABLE.has(getComputedStyle(el).overflowX) &&
+  el.scrollWidth > el.clientWidth;
+
+const railed = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  scene: Scene
+): boolean => {
+  if (
+    style.position !== "fixed" ||
+    scene.frame !== null ||
+    !slid(style) ||
+    alphaOf(style.backgroundColor) > 0 ||
+    style.backgroundImage !== "none" ||
+    style.outlineStyle !== "none" ||
+    visibleShadow(style.boxShadow) ||
+    grouped(style) ||
+    widthOf(style, "top") > 0 ||
+    widthOf(style, "bottom") > 0 ||
+    stirred(el, scene.ctx) ||
+    scene.chain.some(pansSideways)
+  ) {
+    return false;
+  }
+
+  const { left, right } = sweptPseudo(blockOf(el, "fixed"), style);
+  const from = left + widthOf(style, "left") + APART;
+  const to = right - widthOf(style, "right") - APART;
+
+  const start = scene.area.left + scrollX;
+  const end = scene.area.right + scrollX;
+
+  return (
+    (start >= from && end <= to) ||
+    end <= left - APART ||
+    start >= right + APART
+  );
+};
+
 const gone = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -2850,6 +2893,7 @@ const gone = (
   last: boolean
 ): boolean =>
   absent(el, style, scene) ||
+  railed(el, style, scene) ||
   (scene.open &&
     !isolates(scene.scope) &&
     sinksUnder(el, scene.scope, { last, style }));
@@ -5664,8 +5708,6 @@ const groundIn = (scene: Scene): Ground | null => {
 
   return floor === null ? groundOf(scene) : { body: floor, bound: null };
 };
-
-const SCROLLABLE: ReadonlySet<string> = new Set(["auto", "scroll", "hidden"]);
 
 const cut = (
   el: Element,

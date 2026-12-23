@@ -1809,6 +1809,17 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <style>body::before { content: ""; position: fixed; top: 0; bottom: 0; left: 50%; right: -100px; width: 380px; transform: translateX(-50%); box-sizing: border-box; border: 0 solid rgb(217, 217, 213); border-width: 0 1px; pointer-events: none; z-index: 25; }</style>
+      <div style="position: relative; z-index: 0; height: 140px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <img alt="" src="${halves(4, 4, "rgb(255, 255, 255)", "rgb(255, 255, 255)").slice(5, -2)}" style="position: absolute; left: 0; top: 0; width: 100%; height: 140px">
+        <p data-expect-webkit="contrast:review" style="position: absolute; top: 40px; left: 120px; margin: 0; color: rgb(20, 20, 20)">Parse</p>
+        <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: absolute; top: 70px; left: 120px; margin: 0; color: rgb(200, 200, 200)">Parse</p>
+        <p data-expect="contrast:review" style="position: absolute; top: 100px; left: calc(50% - 196px); margin: 0; color: rgb(20, 20, 20)">Rail</p>
+      </div>`,
+    name: "llamaindex.ai text between the two side lines a fixed pseudo-element draws down the whole page",
+  },
+  {
+    html: `
       <div style="background: oklch(0.985 0 0); padding: 20px; font: 14px sans-serif">
         <p style="margin: 0; color: oklch(0.556 0 0)">Neutral 500 on neutral 50</p>
         <p data-expect="contrast:certain" style="margin: 0; color: oklch(0.56 0 0)">One gray lighter</p>
