@@ -635,6 +635,31 @@ describe("text beside a pinned section with a moving part", () => {
     expect(found).toStrictEqual([]);
   });
 
+  it("passes a link in a sticky header from any start scroll over a section pinned further down", async () => {
+    document.body.innerHTML = PINNED_SECTION.replace(
+      "position: fixed; left: 0; right: 0",
+      "position: sticky"
+    ).replace("padding-top: 60px; ", "");
+
+    const runs: string[][] = [];
+
+    for (const y of [0, 700, 2000]) {
+      scrollTo(0, y);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      runs.push(snapshot(engine));
+      engine.stop();
+      engines.pop();
+    }
+
+    scrollTo(0, 0);
+
+    expect(runs).toStrictEqual([[], [], []]);
+  });
+
   it("never asks about the text while the part moves", async () => {
     document.body.innerHTML = PINNED_SECTION;
 
@@ -673,6 +698,47 @@ describe("text beside a pinned section with a moving part", () => {
       after: [],
       seen: [],
     });
+  });
+});
+
+const ENTER_MS = 1500;
+
+const FRAME_MS = 16;
+
+describe("text beside a layer that is still arriving", () => {
+  afterEach(cleanUp);
+
+  it("says nothing while a heading above the text sharpens out of a blur", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255)">
+        <h1 style="${TEXT} background: none; color: rgb(20, 20, 20)"><span id="word" style="display: inline-block; font-size: 60px; line-height: 70px">Heading</span></h1>
+        <p id="lead" style="${TEXT} background: none; margin-top: 12px; color: rgb(30, 30, 30)">Dark text on white</p>
+      </div>`;
+
+    document
+      .querySelector("#word")
+      ?.animate([{ filter: "blur(60px)" }, { filter: "blur(0px)" }], ENTER_MS);
+
+    const pomitka = start({ overlay: false, rules: [contrast] });
+    const seen = new Set<string>();
+
+    for (const _ of Array.from({ length: ENTER_MS / FRAME_MS })) {
+      await nextFrame();
+
+      for (const { el, tier } of pomitka.issues()) {
+        seen.add(`${el.id}:${tier}`);
+      }
+    }
+
+    await pomitka.settled(REVEAL_MS);
+
+    for (const { el, tier } of pomitka.issues()) {
+      seen.add(`${el.id}:${tier}`);
+    }
+
+    pomitka.destroy();
+
+    expect([...seen]).toStrictEqual([]);
   });
 });
 

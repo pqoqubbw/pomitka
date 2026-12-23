@@ -2246,6 +2246,34 @@ const hitsPainter = (
   );
 };
 
+const STIR = { on: false };
+
+const SOON_MS = 3000;
+
+const endsSoon = (animation: Animation): boolean => {
+  const { currentTime, effect, playState, playbackRate } = animation;
+  const end = Number(effect?.getComputedTiming().endTime ?? Infinity);
+
+  return (
+    playState === "running" &&
+    playbackRate > 0 &&
+    typeof currentTime === "number" &&
+    (end - currentTime) / playbackRate <= SOON_MS
+  );
+};
+
+const arriving = (el: Element, index: Index): boolean => {
+  const moving = movingOf(index);
+
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    if (moving.has(node) && node.getAnimations().some(endsSoon)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const hitsIsland = (
   index: Index,
   island: Island,
@@ -2280,6 +2308,8 @@ const hitsIsland = (
         !(query.visual && ghostOf(painter, index, query.seen)) &&
         hitsPainter(index, painter, { done, query, region })
       ) {
+        STIR.on ||= arriving(painter.el, index);
+
         return true;
       }
     }
@@ -2438,8 +2468,6 @@ const underneath = (
         (index.orders.get(own.el) ?? Number.NEGATIVE_INFINITY))
   );
 };
-
-const STIR = { on: false };
 
 const fenceOf = (target: Element, pin: Element): Element | null => {
   for (
@@ -3230,9 +3258,11 @@ const trackOf = (
   };
 };
 
+type Rest = { at: DOMRect; stuck: DOMRect };
+
 const parked = (
   pin: Pinned,
-  rest: DOMRect | null,
+  rest: Rest | null,
   index: Index,
   seen: Seen,
   ctx: RuleContext
@@ -3242,7 +3272,11 @@ const parked = (
   }
 
   if (pin.fixed) {
-    return viewFixed(pin.el) && !stillOver(pin, rest, { index, seen }, ctx);
+    return (
+      viewFixed(pin.el) &&
+      !stillOver(pin, rest.at, { index, seen }, ctx) &&
+      !stillOver(pin, rest.stuck, { index, seen }, ctx)
+    );
   }
 
   const cache = ctx.pass("cover:tracks", () => new Map<Element, Box | null>());
@@ -3253,7 +3287,7 @@ const parked = (
     cache.set(pin.el, track);
   }
 
-  return track !== null && !meets(track, boxOf(rest));
+  return track !== null && !meets(track, boxOf(rest.at));
 };
 
 const pinnedCover = (
@@ -3275,7 +3309,7 @@ const pinnedCover = (
   }: {
     fixed: boolean;
     island: Island;
-    rest: DOMRect | null;
+    rest: Rest | null;
     text: DOMRect;
     whole: boolean;
   }
@@ -3916,19 +3950,34 @@ const reachRect = (
 };
 
 const barAt = (
+  index: Index,
   root: Element | null,
-  resting: { rest: DOMRect } | null
-): DOMRect | null => {
-  if (root === null || resting === null) {
+  rect: DOMRect,
+  chain: readonly Element[]
+): Rest | null => {
+  if (root === null || chain.length > 1 || (chain[0] ?? root) !== root) {
     return null;
   }
 
   const { bottom, position, top } = getComputedStyle(root);
-  const { height, left, top: at, width } = resting.rest;
 
-  return position === "sticky" && top !== "auto" && bottom === "auto"
-    ? new DOMRect(left + scrollX, at + scrollY, width, height)
-    : null;
+  if (position !== "sticky" || !top.endsWith("px") || bottom !== "auto") {
+    return null;
+  }
+
+  const rest = restRect(index, root, rect, null);
+
+  if (rest === null) {
+    return null;
+  }
+
+  const { height, left, width } = rest;
+  const inset = rect.top - root.getBoundingClientRect().top;
+
+  return {
+    at: new DOMRect(left + scrollX, rest.top + scrollY, width, height),
+    stuck: new DOMRect(left, leadingNumber(top) + inset, width, height),
+  };
 };
 
 const overlapped = (
@@ -3967,8 +4016,8 @@ const overlapped = (
         fixed,
         island: chain.at(-1) ?? null,
         rest: fixed
-          ? rect
-          : barAt(root, restOfRoot(index, el, root, rect, chain)),
+          ? { at: rect, stuck: rect }
+          : barAt(index, root, rect, chain),
         text: rect,
         whole,
       }
