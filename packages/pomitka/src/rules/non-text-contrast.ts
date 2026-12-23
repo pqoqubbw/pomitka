@@ -40,6 +40,7 @@ import {
   WIDE_REASON,
 } from "../core/reasons";
 import { note } from "../core/sheet";
+import { standInOf } from "../core/stand-in";
 import { suggestColor } from "../core/suggest";
 import { capitalize, SVG_NS } from "../core/text";
 import type {
@@ -660,7 +661,7 @@ const lookOf = (
   addOutline(painter, style);
   addShadows(painter, style);
 
-  if (style.backgroundImage !== "none") {
+  if (style.backgroundImage !== "none" || style.borderImageSource !== "none") {
     painter.reasons.push(REASONS.image);
   }
 
@@ -737,6 +738,20 @@ const sitsInside = (host: Element, style: CSSStyleDeclaration): boolean =>
       leadingNumber(style.getPropertyValue(`margin-${side}`)) === 0
   );
 
+const sheer = (style: CSSStyleDeclaration): boolean =>
+  style.boxShadow !== "none" ||
+  [
+    style.backgroundColor,
+    ...SIDES.filter(
+      (side) =>
+        leadingNumber(style.getPropertyValue(`border-${side}-width`)) > 0
+    ).map((side) => style.getPropertyValue(`border-${side}-color`)),
+  ].some((raw) => {
+    const color = rgbaOf(raw);
+
+    return color === null || (color.a > 0 && color.a < 1);
+  });
+
 const pseudoLook = (
   el: Element,
   scene: Scene,
@@ -752,10 +767,18 @@ const pseudoLook = (
     return parts;
   }
 
+  let painted = 0;
+  let mixes = false;
+
   for (const pseudo of PSEUDOS) {
     const style = getComputedStyle(el, pseudo);
 
-    if (style.content === "none" || style.content === "normal") {
+    if (
+      style.content === "none" ||
+      style.content === "normal" ||
+      style.display === "none" ||
+      style.visibility !== "visible"
+    ) {
       continue;
     }
 
@@ -767,8 +790,14 @@ const pseudoLook = (
     parts.sure &&=
       style.content === '""' && (under === null || sitsInside(el, style));
 
-    parts.depth = Math.max(parts.depth, drawn.cues.length > 0 ? 1 : 0);
+    if (drawn.cues.length > 0) {
+      painted += 1;
+      mixes ||= sheer(style);
+      parts.depth = 1;
+    }
   }
+
+  parts.sure &&= painted < 2 || !mixes;
 
   return parts;
 };
@@ -2612,31 +2641,11 @@ const hiddenInputVisual = (
   input: HTMLInputElement,
   ctx: RuleContext
 ): Element | null => {
-  let anchor: Element = input;
-  const parent = parentOf(input);
+  const visual = standInOf(input);
 
-  if (
-    parent !== null &&
-    parent.childElementCount === 1 &&
-    visuallyHidden(parent)
-  ) {
-    anchor = parent;
-  } else if (!visuallyHidden(input)) {
-    return null;
-  }
-
-  const visual = anchor.nextElementSibling;
-
-  if (
-    visual === null ||
-    isInvisible(visual) ||
-    visuallyHidden(visual) ||
-    tagOf(visual) === "input"
-  ) {
-    return null;
-  }
-
-  return contentOf(visual, ctx).kind === "text" ? null : visual;
+  return visual === null || contentOf(visual, ctx).kind === "text"
+    ? null
+    : visual;
 };
 
 const nativeChoice = (el: HTMLInputElement, ctx: RuleContext) => {

@@ -8,7 +8,7 @@ import {
   viewOf,
 } from "../core/css-index";
 import type { CssEntry, CssIndex, Keyframes } from "../core/css-index";
-import { styleOf } from "../core/dom";
+import { styleOf, textOf } from "../core/dom";
 import { REDUCE_QUERY } from "../core/keywords";
 import { indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
@@ -215,6 +215,12 @@ const HIDDEN_REST: ReadonlyMap<string, RegExp> = new Map([
   ["visibility", /^hidden$/u],
 ]);
 
+const ANY_REST: ReadonlyMap<string, RegExp> = new Map(
+  [...HIDDEN_REST.keys()].map((name) => [name, /./u])
+);
+
+const CONTENT = "audio, canvas, iframe, img, input, picture, svg, video";
+
 const SHOWN_REST: Readonly<Record<string, string>> = {
   opacity: "opacity: 1;",
   visibility: "visibility: visible;",
@@ -226,17 +232,29 @@ const SHOWN_CLASS: Readonly<Record<string, string>> = {
 };
 
 const hiddenAtRest = (el: Element, ctx: RuleContext): string => {
+  if (
+    textOf(el, 1) === "" &&
+    !el.matches(CONTENT) &&
+    !el.querySelector(CONTENT)
+  ) {
+    return "";
+  }
+
+  const rules = rulesMatching(el, ANY_REST, ctx) ?? [];
   const inline = el instanceof HTMLElement || el instanceof SVGElement;
   const styles = [
-    ...(rulesMatching(el, HIDDEN_REST, ctx) ?? [])
-      .filter((rule) => rule.exact)
-      .map((rule) => rule.style),
-    ...(inline ? [el.style] : []),
+    ...rules,
+    ...(inline ? [{ exact: true, style: el.style }] : []),
   ];
 
   for (const [name, hidden] of HIDDEN_REST) {
+    const set = styles.filter(
+      ({ style }) => style.getPropertyValue(name) !== ""
+    );
+
     if (
-      styles.some((style) => hidden.test(style.getPropertyValue(name).trim()))
+      set.some(({ exact }) => exact) &&
+      set.every(({ style }) => hidden.test(style.getPropertyValue(name).trim()))
     ) {
       return name;
     }

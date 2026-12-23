@@ -43,6 +43,7 @@ const MIN_RATIO = 3;
 const RATIO_SLACK = 0.005;
 const AREA_SLACK = 1;
 const EDGE = 1;
+const INSET_WIDTH = 3;
 const PROBE = 1;
 const MAX_DESCENDANTS = 64;
 
@@ -258,6 +259,21 @@ const spanAlong = (
     : [start - scroll[0], start - scroll[0] + scroll[1]];
 };
 
+const UNCLIPPED = /^(?:inline|contents|ruby.*|table|table-(?!cell).*)$/u;
+
+const clipsAt = (node: Element, style: CSSStyleDeclaration): boolean =>
+  node instanceof HTMLElement && !UNCLIPPED.test(style.display);
+
+const startsElsewhere = (style: CSSStyleDeclaration): boolean =>
+  !style.writingMode.startsWith("horizontal") ||
+  (style.display.endsWith("flex") &&
+    `${style.flexDirection} ${style.flexWrap}`.includes("reverse")) ||
+  `${style.alignContent} ${style.justifyContent}`.includes("end");
+
+const ranges = (node: Element): boolean =>
+  node.scrollWidth > node.clientWidth + EDGE ||
+  node.scrollHeight > node.clientHeight + EDGE;
+
 const regionOf = (node: Element, style: CSSStyleDeclaration): Box => {
   const box = node.getBoundingClientRect();
   const margin = clipMargin(style);
@@ -303,8 +319,18 @@ const roomAround = (el: Element): Box => {
   ) {
     const style = getComputedStyle(node);
 
-    if (!holds(escape, style)) {
+    if (style.display === "contents" || !holds(escape, style)) {
       continue;
+    }
+
+    escape = escapeOf(style);
+
+    if (!clipsAt(node, style)) {
+      continue;
+    }
+
+    if (startsElsewhere(style) && ranges(node)) {
+      return room;
     }
 
     const region = regionOf(node, style);
@@ -326,8 +352,6 @@ const roomAround = (el: Element): Box => {
         region.bottom - region.top <= node.clientHeight + EDGE ||
         region.bottom === Infinity;
     }
-
-    escape = escapeOf(style);
   }
 
   return room;
@@ -358,7 +382,16 @@ const cutFrom = (
   const drawn = (space: Box): number =>
     areaIn(box, outer, space) - areaIn(box, ring.offset, space);
 
-  return Math.max(0, drawn(OPEN) - drawn(room));
+  const loose: Box = {
+    bottom: room.bottom + EDGE,
+    left: room.left - EDGE,
+    right: room.right + EDGE,
+    top: room.top - EDGE,
+  };
+
+  return drawn(OPEN) - drawn(loose) > AREA_SLACK
+    ? drawn(OPEN) - drawn(room)
+    : 0;
 };
 
 const measure = (
@@ -548,12 +581,16 @@ const measured = (issue: Issue): string =>
 const cutOff = (issue: Issue): boolean =>
   issue.data?.cut === 1 && Number(issue.data.ratio) >= MIN_RATIO - RATIO_SLACK;
 
+const insetWidth = (issue: Issue): number =>
+  Math.max(INSET_WIDTH, Number(issue.data?.width));
+
 const card = (issue: Issue): CardCopy => {
   if (cutOff(issue)) {
     return {
       line: `Cut off by overflow, ${issue.data?.area} of ${issue.data?.required} px² show`,
       sheet: [
-        code("+", `outline-offset: -${issue.data?.width}px;`),
+        code("+", `outline-width: ${insetWidth(issue)}px;`),
+        code("+", `outline-offset: -${insetWidth(issue)}px;`),
         note("or add padding to the box that clips"),
       ],
     };
@@ -594,7 +631,7 @@ const value = (issue: Issue): string =>
 const fix = (issue: Issue): Fix =>
   cutOff(issue)
     ? {
-        code: `outline-offset: -${issue.data?.width}px;`,
+        code: `outline-width: ${insetWidth(issue)}px; outline-offset: -${insetWidth(issue)}px;`,
         text: "draw the outline inside the element, or add padding to the box whose overflow cuts it off",
       }
     : {

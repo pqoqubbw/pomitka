@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
-import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { textOf } from "../core/dom";
+import { attrOf, closestOf, hasAttrOf, parentOf } from "../core/el";
 import { WEB_PROTOCOLS } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import { navigationOf } from "../live/action";
@@ -12,7 +13,7 @@ import type {
   Rule,
 } from "../types";
 
-type Pending = { el: Element; from: string; to: string };
+type Pending = { el: Element; from: string; mark: string; to: string };
 
 const RULE_ID = "cmd-click";
 
@@ -25,6 +26,8 @@ const LOOK_MS = [0, 300, 1500];
 const RETURN_MS = 600;
 
 const MAX_PAGES = 20;
+
+const TEXT_LENGTH = 80;
 
 const APPLE = /mac|iphone|ipad/iu;
 
@@ -43,6 +46,16 @@ const pathOf = (href: string): string | null => {
   } catch {
     return null;
   }
+};
+
+const markOf = (link: Element, to: string): string => {
+  const path: string[] = [];
+
+  for (let node: Element | null = link; node; node = parentOf(node)) {
+    path.push(node.localName);
+  }
+
+  return [to, path.join("<"), textOf(link, TEXT_LENGTH)].join(" ");
 };
 
 const opensHere = (link: HTMLAnchorElement): boolean => {
@@ -81,28 +94,29 @@ const watch = (ctx: LiveContext): (() => void) => {
     });
   };
 
-  const revisit = (): void => {
-    const paths = pages.get(here());
-
-    if (paths === undefined) {
-      return;
-    }
-
-    for (const link of DOC.querySelectorAll(doc, LINKS)) {
+  const linksOf = (marks: ReadonlySet<string>): Element[] =>
+    [...DOC.querySelectorAll(doc, LINKS)].filter((link) => {
       const to = isAnchor(link) ? pathOf(link.href) : null;
 
-      if (to !== null && paths.has(to) && !ctx.isOwn(link)) {
+      return to !== null && !ctx.isOwn(link) && marks.has(markOf(link, to));
+    });
+
+  const revisit = (): void => {
+    const marks = pages.get(here());
+
+    if (marks !== undefined && marks.size > 0) {
+      for (const link of linksOf(marks)) {
         flag(link);
       }
     }
   };
 
   const caught = (current: Pending): void => {
-    const paths = pages.get(current.from) ?? new Set<string>();
+    const marks = pages.get(current.from) ?? new Set<string>();
 
     pending = null;
-    paths.add(current.to);
-    pages.set(current.from, paths);
+    marks.add(current.mark);
+    pages.set(current.from, marks);
 
     if (pages.size > MAX_PAGES) {
       pages.delete(pages.keys().next().value ?? "");
@@ -126,8 +140,13 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     pending = null;
 
-    if (pages.get(current.from)?.delete(current.to) === true) {
-      ctx.report(current.el, RULE_ID, null);
+    if (pages.get(current.from)?.delete(current.mark) === true) {
+      for (const link of new Set([
+        current.el,
+        ...linksOf(new Set([current.mark])),
+      ])) {
+        ctx.report(link, RULE_ID, null);
+      }
     }
   };
 
@@ -178,7 +197,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       return;
     }
 
-    const current: Pending = { el: link, from, to };
+    const current: Pending = { el: link, from, mark: markOf(link, to), to };
 
     pending = current;
 

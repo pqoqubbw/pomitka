@@ -46,7 +46,8 @@ const CASES: readonly Case[] = [
     },
     rule: focusAppearance,
     sheet: [
-      "+ outline-offset: -2px;",
+      "+ outline-width: 3px;",
+      "+ outline-offset: -3px;",
       "// or add padding to the box that clips",
     ],
     title: "Focus indicator is too small or faint",

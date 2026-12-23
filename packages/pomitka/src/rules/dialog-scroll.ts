@@ -2,7 +2,7 @@ import { parseColor } from "../core/color";
 import { pinnedRoots } from "../core/cover";
 import { DOC } from "../core/doc";
 import { styleOf, OPAQUE_OPTIONS } from "../core/dom";
-import { flatParentOf } from "../core/el";
+import { flatParentOf, stubbedAround } from "../core/el";
 import { CLIPS } from "../core/keywords";
 import { matchesModal, openModals } from "../core/modal";
 import { code, note } from "../core/sheet";
@@ -108,7 +108,7 @@ const letsScroll = (modal: Element, ctx: RuleContext): boolean => {
 
 const check = (root: Element, ctx: RuleContext): Finding[] => {
   const modal = openModals(ctx.doc).findLast(
-    (el) => root.contains(el) && !ctx.isOwn(el)
+    (el) => root.contains(el) && !ctx.isOwn(el) && !stubbedAround(el)
   );
 
   return modal === undefined || !pageScrolls(ctx.doc) || !letsScroll(modal, ctx)

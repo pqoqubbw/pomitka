@@ -9,7 +9,7 @@ import {
   textOf,
   OPAQUE_OPTIONS,
 } from "../core/dom";
-import { isTextNode, parentOf } from "../core/el";
+import { isTextNode, parentOf, stubbedAround } from "../core/el";
 import { LAYOUTS, OUT_OF_FLOW, SCROLLING } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
@@ -26,6 +26,8 @@ import type {
 type Kind = "flex" | "grows" | "inline" | "visible";
 
 type Span = { left: number; right: number };
+
+type Placed = { child: Element; rect: DOMRect };
 
 type Dead = { kind: Kind; item?: Element };
 
@@ -196,6 +198,7 @@ const deadInline = (el: Element, text: Span, rtl: boolean): Dead | null => {
     if (style.display !== "inline" && style.display !== "contents") {
       return (style.overflowX !== "visible" && style.textOverflow !== "clip") ||
         style.display.startsWith("table") ||
+        !unscaled(node) ||
         beyond(text, contentOf(node, style), rtl) <= SLACK
         ? null
         : { kind: "inline" };
@@ -205,23 +208,46 @@ const deadInline = (el: Element, text: Span, rtl: boolean): Dead | null => {
   return null;
 };
 
+const isFlex = (el: Element): boolean => styleOf(el).display.endsWith("flex");
+
+const unscaled = (el: Element): boolean =>
+  !(el instanceof HTMLElement) ||
+  Math.abs(el.getBoundingClientRect().width - el.offsetWidth) <= 1;
+
 const rowOf = (style: CSSStyleDeclaration): boolean =>
   style.display.endsWith("grid") ||
   (style.display.endsWith("flex") && ALONG.has(style.flexDirection));
 
-const besideIn = (item: Element, row: Element): Element[] => {
+const newRows = (): Map<Element, Placed[]> => new Map();
+
+const placedIn = (row: Element, ctx: RuleContext): Placed[] => {
+  const rows = ctx.pass(`${RULE_ID}:rows`, newRows);
+  const known = rows.get(row);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const placed = [...row.children]
+    .map((child) => ({ child, rect: child.getBoundingClientRect() }))
+    .filter(
+      ({ child, rect }) =>
+        rect.width > 0 && !OUT_OF_FLOW.has(styleOf(child).position)
+    );
+
+  rows.set(row, placed);
+
+  return placed;
+};
+
+const besideIn = (item: Element, row: Element, ctx: RuleContext): Placed[] => {
   const own = item.getBoundingClientRect();
 
-  return [...row.children].filter((child) => {
-    const rect = child.getBoundingClientRect();
-
-    return (
-      rect.width > 0 &&
-      rect.top < own.bottom &&
-      rect.bottom > own.top &&
-      !OUT_OF_FLOW.has(styleOf(child).position)
-    );
-  });
+  return styleOf(row).flexWrap === "nowrap" || !isFlex(row)
+    ? placedIn(row, ctx).filter(
+        ({ rect }) => rect.top < own.bottom && rect.bottom > own.top
+      )
+    : [{ child: item, rect: own }];
 };
 
 const outerSpan = (el: Element, rect: DOMRect): Span => {
@@ -237,15 +263,15 @@ const pushedOut = (
   item: Element,
   row: Element,
   style: CSSStyleDeclaration,
-  rtl: boolean
+  rtl: boolean,
+  ctx: RuleContext
 ): number => {
   const own = item.getBoundingClientRect();
   const edge = contentOf(row, style);
 
   return Math.max(
     0,
-    ...besideIn(item, row)
-      .map((child) => ({ child, rect: child.getBoundingClientRect() }))
+    ...besideIn(item, row, ctx)
       .filter(
         ({ child, rect }) =>
           child === item ||
@@ -261,7 +287,7 @@ const outerWidth = (el: Element): number => {
   return right - left;
 };
 
-const fills = (child: Element, box: Element): boolean => {
+const fills = (child: Element, box: Element, ctx: RuleContext): boolean => {
   const style = styleOf(box);
   const { left, right } = contentOf(box, style);
 
@@ -273,11 +299,11 @@ const fills = (child: Element, box: Element): boolean => {
     return outerWidth(child) >= right - left - FIT;
   }
 
-  const line = besideIn(child, box);
+  const line = besideIn(child, box, ctx);
   const gaps = (leadingNumber(style.columnGap) || 0) * (line.length - 1);
 
   return (
-    line.reduce((sum, item) => sum + outerWidth(item), gaps) >=
+    line.reduce((sum, item) => sum + outerWidth(item.child), gaps) >=
     right - left - FIT
   );
 };
@@ -286,7 +312,8 @@ const growing = (
   el: Element,
   style: CSSStyleDeclaration,
   text: Span,
-  rtl: boolean
+  rtl: boolean,
+  ctx: RuleContext
 ): Dead | null => {
   const room = contentOf(el, style);
   const width = text.right - text.left;
@@ -304,7 +331,8 @@ const growing = (
 
     if (
       row === null ||
-      !fills(inner, item) ||
+      !unscaled(row) ||
+      !fills(inner, item, ctx) ||
       own.overflowX !== "visible" ||
       OUT_OF_FLOW.has(own.position) ||
       own.display.startsWith("table")
@@ -319,7 +347,7 @@ const growing = (
       own.minWidth === "auto" &&
       (around.display.endsWith("grid") || Number(own.flexShrink) > 0)
     ) {
-      const past = pushedOut(item, row, around, rtl);
+      const past = pushedOut(item, row, around, rtl, ctx);
 
       if (past > SLACK && width > past + spare) {
         return { item, kind: "grows" };
@@ -332,7 +360,7 @@ const growing = (
   return null;
 };
 
-const deadOf = (el: Element): Dead | null => {
+const deadOf = (el: Element, ctx: RuleContext): Dead | null => {
   const style = styleOf(el);
 
   if (
@@ -363,7 +391,7 @@ const deadOf = (el: Element): Dead | null => {
     return deadInline(el, text, rtl);
   }
 
-  if (el.clientWidth < MIN_WIDTH) {
+  if (el.clientWidth < MIN_WIDTH || !unscaled(el)) {
     return null;
   }
 
@@ -378,7 +406,7 @@ const deadOf = (el: Element): Dead | null => {
   }
 
   return el.scrollWidth <= el.clientWidth + 1
-    ? growing(el, style, text, rtl)
+    ? growing(el, style, text, rtl, ctx)
     : null;
 };
 
@@ -391,7 +419,7 @@ const steps = function* steps(
   for (const el of candidatesIn(root, ctx)) {
     yield WEIGHT;
 
-    const dead = ctx.isOwn(el) ? null : deadOf(el);
+    const dead = ctx.isOwn(el) || stubbedAround(el) ? null : deadOf(el, ctx);
 
     if (dead !== null) {
       out.push({
@@ -411,7 +439,8 @@ const steps = function* steps(
   return out;
 };
 
-const confirm = (el: Element): boolean => deadOf(el) !== null;
+const confirm = (el: Element, ctx: RuleContext): boolean =>
+  deadOf(el, ctx) !== null;
 
 const kindOf = (issue: Issue): Kind => {
   const kind = issue.data?.kind;

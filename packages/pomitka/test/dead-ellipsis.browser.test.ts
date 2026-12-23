@@ -31,6 +31,10 @@ const FAILS: Record<string, string> = {
   ),
   "an inline element": `<div style="${BOX}"><span ${DEAD} style="${CUT}">${LONG}</span></div>`,
   "no overflow: hidden": `<p ${DEAD} style="${BOX};text-overflow:ellipsis;white-space:nowrap">${LONG}</p>`,
+  "an item too long for a row that wraps": flex(
+    `<div><p ${DEAD} style="margin:0;${CUT}">${LONG}</p></div><i>#</i>`,
+    "flex-wrap:wrap"
+  ),
   "no overflow: hidden, right to left": `<p dir="rtl" ${DEAD} style="${BOX};margin-left:400px;text-overflow:ellipsis;white-space:nowrap">${LONG}</p>`,
   "the item pushes a button out": flex(
     `<div><p ${DEAD} style="margin:0;${CUT}">a name that nearly fits here</p></div><button style="flex:none;width:80px">Open</button>`
@@ -38,6 +42,10 @@ const FAILS: Record<string, string> = {
 };
 
 const PASSES: Record<string, string> = {
+  "a chip in a row that wraps": `<div style="${BOX};display:flex;flex-wrap:wrap;gap:8px"><div style="display:inline-flex"><span style="${CUT}">React</span></div><div style="display:inline-flex"><span style="${CUT}">Svelte and friends</span></div><div style="display:inline-flex"><span style="${CUT}">Something longer</span></div></div>`,
+  "a box that fits, scaled up": `<div style="width:300px;transform:scale(1.5);transform-origin:0 0"><span style="display:inline-block;text-overflow:ellipsis;white-space:nowrap">a name that fits exactly</span></div>`,
+  "a flex box that fits, scaled up": `<div style="width:300px;transform:scale(1.5);transform-origin:0 0"><span style="display:inline-flex;${CUT}">a name that fits exactly</span></div>`,
+  "an inline element that fits, scaled up": `<div style="${BOX};width:190px;transform:scale(1.5);transform-origin:0 0"><span style="${CUT}">a name that fits exactly</span></div>`,
   "a carousel of cards that do not shrink": `<div style="${BOX};overflow:hidden">${flex(`<div style="flex:none"><p style="margin:0;${CUT}">${LONG}</p></div><div style="flex:none"><p style="margin:0;${CUT}">${LONG}</p></div>`)}</div>`,
   "a flex box with a truncated child": `<div style="${BOX};display:flex;${CUT}"><span style="min-width:0;${CUT}">${LONG}</span></div>`,
   "a flex item that can shrink": flex(

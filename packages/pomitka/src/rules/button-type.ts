@@ -1,6 +1,14 @@
 import { attrOf, hasAttrOf } from "../core/el";
 import { code, note } from "../core/sheet";
-import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "button-type";
 
@@ -57,14 +65,20 @@ const stateOf = (el: Element): string | null => {
   return ROLES.has(role) ? `role="${role}"` : null;
 };
 
-const submitsBeside = (el: HTMLButtonElement): boolean =>
-  el.form !== null &&
-  SENDS.every((name) => !hasAttrOf(el, name)) &&
-  [...el.form.querySelectorAll(TYPED)].some(
-    (other) => other !== el && SUBMITS.has(typeOf(other))
-  );
+const newForms = (): Map<Element, boolean> => new Map();
 
-const check = (el: Element): Finding | null => {
+const hasSubmit = (form: HTMLFormElement, ctx: RuleContext): boolean => {
+  const known = ctx.pass(`${RULE_ID}:forms`, newForms);
+  const has =
+    known.get(form) ??
+    [...form.querySelectorAll(TYPED)].some((el) => SUBMITS.has(typeOf(el)));
+
+  known.set(form, has);
+
+  return has;
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     !isButton(el) ||
     TYPES.has(typeOf(el)) ||
@@ -76,7 +90,10 @@ const check = (el: Element): Finding | null => {
 
   const state = stateOf(el);
 
-  if (state === null && !submitsBeside(el)) {
+  if (
+    state === null &&
+    (SENDS.some((name) => hasAttrOf(el, name)) || !hasSubmit(el.form, ctx))
+  ) {
     return null;
   }
 

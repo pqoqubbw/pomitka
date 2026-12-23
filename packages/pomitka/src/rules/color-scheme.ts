@@ -2,6 +2,7 @@ import { luminance, parseColor, toHex, WHITE, blend } from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { styleOf, OPAQUE_OPTIONS } from "../core/dom";
+import { isStubbed } from "../core/el";
 import { OUT_OF_FLOW } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
@@ -47,7 +48,7 @@ const coversPage = (el: Element, html: Element): boolean => {
 
 const wrapperOf = (el: Element, html: Element): Element | null => {
   for (const child of el.children) {
-    if (coversPage(child, html)) {
+    if (!isStubbed(child) && coversPage(child, html)) {
       return child;
     }
   }

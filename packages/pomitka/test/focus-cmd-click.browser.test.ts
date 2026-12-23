@@ -79,7 +79,9 @@ describe("cmd-click", () => {
 
     expect(engine.issues.size).toBe(0);
 
-    document.body.innerHTML = '<a id="back" href="/cmd/g">back</a>';
+    document.body.innerHTML =
+      '<a id="back" href="/cmd/g">gone</a><a href="/cmd/g">another link to it</a><p><a href="/cmd/g">gone</a></p>';
+
     history.back();
 
     await expect

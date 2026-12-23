@@ -1707,6 +1707,66 @@ const SPRITES: readonly EdgeCase[] = [
   },
 ];
 
+const pseudoBox = (before: string, after = "content:none", own = ""): string =>
+  page(
+    `<style>#t{position:relative;display:block;width:20px;height:20px;${own}}#t::before{content:"";position:absolute;inset:0;${before}}#t::after{${after}}</style><span role="checkbox" id="t" tabindex="0" aria-checked="false" aria-label="Pack"></span>`
+  );
+
+const DRAWN_BOXES: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "certain" },
+    html: pseudoBox("background:rgba(0,0,0,.35)"),
+    name: "a box drawn by one see-through pseudo-element",
+    why: "nothing else paints over it: #a6a6a6 on white, 2.44:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: pseudoBox(
+      "background:rgba(0,0,0,.35)",
+      'content:"";position:absolute;inset:0;background:rgba(0,0,0,.35)'
+    ),
+    name: "two see-through pseudo-elements on top of each other",
+    why: "together they paint #6c6c6c, 5.3:1, darker than each of them alone",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: pseudoBox(
+      "border:1px solid #ccc",
+      'content:"";position:absolute;inset:4px;background:#bbb'
+    ),
+    name: "a box and a mark drawn by two solid pseudo-elements",
+    why: "neither reaches 3:1: 1.6:1 and 1.92:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: pseudoBox(
+      "inset:4px;background:#111;display:none",
+      "content:none",
+      "border:1px solid #ccc;"
+    ),
+    name: "a check mark that is not displayed",
+    why: "only the border is on screen, 1.6:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: pseudoBox(
+      "inset:4px;background:#111;visibility:hidden",
+      "content:none",
+      "border:1px solid #ccc;"
+    ),
+    name: "a check mark with visibility: hidden",
+    why: "only the border is on screen, 1.6:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: pseudoBox(
+      "border:2px solid #ccc;border-image:linear-gradient(#000,#000) 1"
+    ),
+    name: "a border image on the box",
+    why: "the image paints over the border color",
+  },
+];
+
 const SUITES = {
   "non-text": {
     "field-boundary": BOUNDARY,
@@ -1717,6 +1777,7 @@ const SUITES = {
       ...OTHERS,
       ...SEE_THROUGH,
       ...SPRITES,
+      ...DRAWN_BOXES,
       ...OFF_CANVAS,
     ],
   },

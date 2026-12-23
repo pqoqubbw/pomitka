@@ -1731,6 +1731,30 @@ const CASES: readonly Case[] = [
   },
   {
     at: "[data-card]",
+    html: `${PING}<style>.dim{opacity:0}</style><span data-card class="pinging dim" style="display:block;width:20px;height:20px"></span>`,
+    line: "Stopped when the system asks",
+    rule: motionReduced,
+    sheet: [
+      "+ @media (prefers-reduced-motion) {",
+      "+   animation: none;",
+      "+ }",
+    ],
+    title: "Keeps moving with reduced motion on",
+  },
+  {
+    at: "[data-card]",
+    html: `${PING}<style>.dim{opacity:0}.dim.in{opacity:1}</style><span data-card class="pinging dim in">ping</span>`,
+    line: "Stopped when the system asks",
+    rule: motionReduced,
+    sheet: [
+      "+ @media (prefers-reduced-motion) {",
+      "+   animation: none;",
+      "+ }",
+    ],
+    title: "Keeps moving with reduced motion on",
+  },
+  {
+    at: "[data-card]",
     html: `${PING}<span data-card class="pinging">ping</span>`,
     line: "Stopped when the system asks",
     rule: motionReduced,
