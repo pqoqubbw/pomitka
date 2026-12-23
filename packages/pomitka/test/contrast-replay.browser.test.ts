@@ -788,6 +788,24 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("electronjs.org repeats the page gradient below the first screen when html is as tall as the window", async () => {
+    const half = Math.round(innerHeight / 2);
+    const line = (id: string, color: string, want = ""): string =>
+      `<div style="height: ${half}px"><div style="width: 420px; background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.1))"><p id="${id}" ${want} style="${TEXT}; color: ${color}">Text on the page gradient</p></div></div>`;
+
+    document.body.innerHTML = `<style>html { height: ${2 * half}px } body { height: 100%; margin: 0; background: linear-gradient(rgb(245, 245, 245) 50%, rgb(16, 16, 16) 50%) }</style><section>
+      <div style="height: ${4 * half}px"></div>
+      ${line("light", "rgb(70, 70, 70)")}
+      ${line("dark", WHITE)}
+      ${line("pale", WHITE, 'data-expect="contrast:certain"')}
+      ${line("dim", "rgb(70, 70, 70)", 'data-expect="contrast:certain"')}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("gives text in a scroller the same verdict at any scroll offset", async () => {
     const runs: string[][] = [];
 

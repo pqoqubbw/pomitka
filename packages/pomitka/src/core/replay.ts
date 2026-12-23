@@ -49,6 +49,7 @@ import type { Type } from "./glyphs";
 import { inkRects, inksMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, PINNED, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
+import { argsOfList } from "./layers";
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams } from "./motion";
@@ -5781,6 +5782,65 @@ const sheerCanvas = (style: CSSStyleDeclaration): boolean => {
   return alpha < 1 && (alpha > 0 || style.backgroundImage !== "none");
 };
 
+const PURE_GRADIENT = /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/u;
+
+const MAX_TILES = 64;
+
+const eachIs = (value: string, want: string): boolean =>
+  argsOfList(value).every((part) => part === want);
+
+const evenly = (
+  style: CSSStyleDeclaration,
+  root: CSSStyleDeclaration,
+  { height, width }: Box
+): boolean =>
+  argsOfList(style.backgroundImage).every((image) =>
+    PURE_GRADIENT.test(image)
+  ) &&
+  eachIs(style.backgroundAttachment, "scroll") &&
+  eachIs(style.backgroundSize, "auto") &&
+  eachIs(style.backgroundOrigin, "padding-box") &&
+  eachIs(style.backgroundRepeat, "repeat") &&
+  SIDES.every((side) => widthOf(root, side) === 0) &&
+  height >= 1 &&
+  width >= 1 &&
+  Number.isInteger(height) &&
+  Number.isInteger(width);
+
+const canvasTiles = (
+  reach: Box,
+  rect: DOMRect,
+  style: CSSStyleDeclaration,
+  root: CSSStyleDeclaration
+): DOMRect[] | null => {
+  if (style.backgroundImage === "none" || within(reach, rect)) {
+    return [rect];
+  }
+
+  if (!evenly(style, root, rect)) {
+    return null;
+  }
+
+  const { height, left, top, width } = rect;
+  const col = Math.floor((reach.left - left) / width);
+  const row = Math.floor((reach.top - top) / height);
+  const cols = Math.ceil((reach.left + reach.width - left) / width) - col;
+  const rows = Math.ceil((reach.top + reach.height - top) / height) - row;
+
+  return cols * rows > MAX_TILES
+    ? null
+    : Array.from(
+        { length: cols * rows },
+        (_, at) =>
+          new DOMRect(
+            left + (col + (at % cols)) * width,
+            top + (row + Math.floor(at / cols)) * height,
+            width,
+            height
+          )
+      );
+};
+
 const canvasNode = (
   scene: Scene,
   facts: Facts,
@@ -5812,6 +5872,7 @@ const canvasNode = (
     style,
     veils: [],
   };
+  const tiles = canvasTiles(scene.reach, rect, style, root);
 
   if (
     grouped(root) ||
@@ -5823,13 +5884,7 @@ const canvasNode = (
     lazy(style) ||
     offPalette(style) ||
     style.backgroundClip.includes("text") ||
-    (style.backgroundImage !== "none" &&
-      !within(scene.reach, {
-        height: rect.height,
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-      }))
+    tiles === null
   ) {
     return null;
   }
@@ -5851,24 +5906,24 @@ const canvasNode = (
     return fill;
   }
 
+  const look = [
+    ...layersOf(node, facts, false),
+    ...SIDES.flatMap((side) => {
+      const padding = root.getPropertyValue(`padding-${side}`);
+      const width = widthOf(root, side);
+
+      return [
+        `padding-${side}:${padding}`,
+        `border-${side}:${width}px solid transparent`,
+      ];
+    }),
+  ];
+
   return (
     fill +
-    tagged(
-      [
-        ...placedAt(rect, origin),
-        ...layersOf(node, facts, false),
-        ...SIDES.flatMap((side) => {
-          const padding = root.getPropertyValue(`padding-${side}`);
-          const width = widthOf(root, side);
-
-          return [
-            `padding-${side}:${padding}`,
-            `border-${side}:${width}px solid transparent`,
-          ];
-        }),
-      ],
-      ""
-    )
+    tiles
+      .map((tile) => tagged([...placedAt(tile, origin), ...look], ""))
+      .join("")
   );
 };
 
