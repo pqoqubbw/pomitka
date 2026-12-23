@@ -56,6 +56,15 @@ const addStyle = (
   return style;
 };
 
+const pendingLink = (at: number): HTMLLinkElement => {
+  const link = document.createElement("link");
+
+  link.rel = "stylesheet";
+  link.href = `/packages/pomitka/test/gds/assets/stylesheets/tests.css?pending=${at}`;
+
+  return link;
+};
+
 const indexFor = (el: Element): CssIndex => cssIndexOf(el, contextOf());
 
 const bySelector = (index: CssIndex, selector: string): CssEntry | undefined =>
@@ -304,15 +313,6 @@ describe("css index", () => {
       true,
     ]);
   });
-
-  const pendingLink = (at: number): HTMLLinkElement => {
-    const link = document.createElement("link");
-
-    link.rel = "stylesheet";
-    link.href = `/packages/pomitka/test/gds/assets/stylesheets/tests.css?pending=${at}`;
-
-    return link;
-  };
 
   it("marks the first index incomplete while a stylesheet link is loading", () => {
     const host = document.createElement("div");
