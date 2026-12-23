@@ -3152,4 +3152,17 @@ describe("contrast on more rows taken from real pages", () => {
 
     expect(seen).toStrictEqual([[], [], [], []]);
   });
+
+  it("places gradient stops that lie before the box (zingbus.com)", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 900px; height: 120px; background: linear-gradient(rgb(0, 89, 162) -62.08%, rgb(70, 171, 235) 172.27%)">
+        <div style="position: absolute; top: 33px; left: 100px; width: 312px; color: #fff; font: 600 22px/22px Arial" data-expect="contrast:review">Revolutionize travel with green initiatives!</div>
+        <span style="position: absolute; top: 90px; left: 500px; color: #fff; font: 700 18px/20px Arial" data-expect="contrast:certain">18L</span>
+      </div>
+      <p style="width: 300px; height: 60px; margin: 0; color: #333; font: 16px/20px Arial; background: #fff; -webkit-mask-image: linear-gradient(transparent -300%, #000 100%); mask-image: linear-gradient(transparent -300%, #000 100%)">Masked words</p>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine)).toStrictEqual([]);
+  });
 });

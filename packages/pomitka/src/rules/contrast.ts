@@ -4138,7 +4138,7 @@ const parseGradient = (raw: string): Gradient | null => {
   }
 
   const stops: Stop[] = [];
-  let last = 0;
+  let last = Number.NEGATIVE_INFINITY;
 
   for (const [index, stop] of indexed(parsed)) {
     if (stop === null) {

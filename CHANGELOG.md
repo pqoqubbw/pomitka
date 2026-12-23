@@ -39,6 +39,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges a text that fades in as it scrolls into view (`animation-timeline: view()`) at the end of the fade, when the fade ends in the lower two thirds of the screen. It used to answer `review` for every such text.
 - `contrast` ignores a page background that changes on scroll when an opaque section lies between it and the text.
 - `contrast` judges a text over or inside a gradient that slides (`background-position` in an endless animation) over all the colors of the gradient. A gradient tile smaller than its box no longer counts as see-through when it repeats.
+- `contrast` places a gradient stop with a negative position, such as `-60%`, where the browser does. It used to move the stop to 0%, so text on such a gradient or under such a mask could pass or fail by mistake.
 - `contrast` reads text beside a scroll box that has nothing to scroll and paints nothing.
 - `contrast` follows a page gradient that repeats below the first screen, which happens when `html` is only as tall as the window.
 - `contrast` gives text that scrolls over a sticky full-screen layer the same `review` at every scroll position. It used to measure the layer where it stood at that moment and could report a failure or a pass that the next scroll changed.
