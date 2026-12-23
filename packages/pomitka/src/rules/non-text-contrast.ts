@@ -802,12 +802,7 @@ const pseudoLook = (
   return parts;
 };
 
-const paintsSomething = (el: Element): boolean => {
-  if (tagOf(el) === "svg") {
-    return true;
-  }
-
-  const style = getComputedStyle(el);
+const paintsBox = (style: CSSStyleDeclaration): boolean => {
   const fill = rgbaOf(style.backgroundColor);
 
   return (
@@ -821,6 +816,23 @@ const paintsSomething = (el: Element): boolean => {
     )
   );
 };
+
+const paintsSomething = (el: Element): boolean =>
+  tagOf(el) === "svg" || paintsBox(getComputedStyle(el));
+
+const paintsPseudo = (el: Element): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const style = getComputedStyle(el, pseudo);
+
+    return (
+      style.content !== "none" &&
+      style.content !== "normal" &&
+      style.display !== "none" &&
+      style.visibility === "visible" &&
+      style.opacity !== "0" &&
+      paintsBox(style)
+    );
+  });
 
 const HOLD_SLACK = 1;
 
@@ -2333,7 +2345,7 @@ const faceOver = (
   ) {
     const holder = at;
 
-    if (alters(getComputedStyle(holder))) {
+    if (alters(getComputedStyle(holder)) || paintsPseudo(holder)) {
       where = "part";
     } else if (paintsSomething(holder)) {
       if (
@@ -2363,7 +2375,7 @@ const faceUnder = (
       node.contains(icon) ||
       icon.contains(node) ||
       isInvisible(node) ||
-      !paintsSomething(node)
+      !(paintsSomething(node) || paintsPseudo(node))
     ) {
       continue;
     }
@@ -2381,6 +2393,7 @@ const faceUnder = (
     if (
       shown === "mixed" ||
       flatFill(node, rect) === null ||
+      paintsPseudo(node) ||
       !paintsBetween(node, icon, control)
     ) {
       mixed.add(node);

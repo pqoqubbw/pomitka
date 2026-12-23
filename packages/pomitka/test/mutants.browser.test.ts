@@ -3,6 +3,9 @@ import { describe } from "vitest";
 import { edgeSuite } from "./edges";
 import type { EdgeCase } from "./edges";
 
+const TAB =
+  "border:0;background:none;padding:4px;font:inherit;color:#111;border-bottom:2px solid ";
+
 const ALT_TEXT: readonly EdgeCase[] = [
   {
     expect: { "#a": "none" },
@@ -223,6 +226,18 @@ const CONTRAST: readonly EdgeCase[] = [
     name: "hint on a frosted layer over a search field",
     why: "the field text blurs through the layer, so the backdrop under the hint is not one color",
   },
+  {
+    expect: { "#a": "certain" },
+    html: '<input id="a" type="email" value="ada@example.com" aria-label="Email" style="background:#fff;color:#bbb;font:16px sans-serif;border:1px solid #111">',
+    name: "typed address in a pale color in an email field",
+    why: "the value of a text field is text, 1.9:1",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<select multiple size="2" aria-label="Size" style="background:#fff;font:16px sans-serif"><option id="a" style="color:#ddd">Small</option><option>Large</option></select>',
+    name: "pale option in a list box",
+    why: "browsers draw options their own way, so their styles prove nothing",
+  },
 ];
 
 const EMPTY_HEADING: readonly EdgeCase[] = [
@@ -289,6 +304,18 @@ const LINK_IN_TEXT: readonly EdgeCase[] = [
     name: "link set apart by a larger font size",
     why: "WCAG F73 accepts a visual cue other than color",
   },
+  {
+    expect: { "#a": "none" },
+    html: '<p style="color:#111;font:16px sans-serif">Read <a id="a" href="#x" style="color:#0057b8;text-decoration:none;font-stretch:condensed">the docs</a> today.</p>',
+    name: "link set apart by a narrower font",
+    why: "WCAG F73 accepts a visual cue other than color",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<p style="color:#111;font:16px sans-serif">Read the docs <a id="a" href="#x" style="color:#0057b8;text-decoration:none">&rarr;</a> today.</p>',
+    name: "arrow link beside words",
+    why: "an arrow is a shape, not words that blend into the sentence",
+  },
 ];
 
 const LIST: readonly EdgeCase[] = [
@@ -297,6 +324,12 @@ const LIST: readonly EdgeCase[] = [
     html: '<ul id="a"><li>one</li><script>void 0</script><template><li>two</li></template></ul>',
     name: "script and template inside a list",
     why: "HTML content model: ul allows li and script-supporting elements",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div role="list"><div><span><li id="a">Apple</li></span></div></div>',
+    name: "item in wrappers inside a div with role list",
+    why: "a list lies above the wrappers, so the item may still belong to it",
   },
 ];
 
@@ -379,6 +412,12 @@ const NON_TEXT_CONTRAST: readonly EdgeCase[] = [
     html: '<div role="radiogroup" aria-label="Theme" style="display: inline-flex; background: #fff"><button id="a" role="radio" aria-checked="false" aria-label="Light" style="width: 32px; height: 32px; border: 0; background: none; color: #ddd"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 2h12v12H2z" fill="currentColor"></path></svg></button><button id="b" role="radio" aria-checked="true" aria-label="Dark" style="width: 32px; height: 32px; border: 0; background: #333; color: #fff"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 2h12v12H2z" fill="currentColor"></path></svg></button></div>',
     name: "unselected icon segment with a faint icon",
     why: "the icon alone identifies the segment, and it is 1.36:1 on the group",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div role="tablist" style="display:flex;background:#fff"><button role="tab" id="a" aria-selected="true" style="${TAB}#ddd">A</button>${`<button role="tab" aria-selected="false" style="${TAB}transparent">B</button>`.repeat(24)}</div>`,
+    name: "faint selected mark among 25 tabs",
+    why: "a strip this long is left out, because comparing every tab costs too much",
   },
 ];
 

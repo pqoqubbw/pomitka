@@ -147,6 +147,15 @@ const serveFickle = (
   const white = shared && (!turning || tries % 2 === 1);
 
   response.setHeader("content-type", "image/png");
+
+  if (key.endsWith("-shifting")) {
+    response.setHeader("cache-control", "no-cache");
+    response.setHeader("access-control-allow-origin", "*");
+    response.end(tries === 1 ? WHITE_PNG : BLACK_PNG);
+
+    return;
+  }
+
   response.setHeader("cache-control", rolling ? LASTING : "no-store");
 
   if (shared) {
@@ -232,7 +241,8 @@ const heldImages = (): Plugin => {
 
         if (verb === "fickle") {
           const shared = request.headers.origin !== undefined;
-          const count = (tries.get(key) ?? 0) + Number(shared);
+          const counts = shared || key.endsWith("-shifting");
+          const count = (tries.get(key) ?? 0) + Number(counts);
 
           tries.set(key, count);
           serveFickle(response, { key, shared, tries: count });

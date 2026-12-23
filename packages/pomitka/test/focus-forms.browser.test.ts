@@ -4,6 +4,8 @@ import { userEvent } from "vitest/browser";
 import { CALM_MS } from "../src/live/action";
 import { wait } from "../src/live/keyboard";
 import { errorIdentification } from "../src/rules/error-identification";
+import { name } from "../src/rules/name";
+import { placeholderLabel } from "../src/rules/placeholder-label";
 import { redundantEntry } from "../src/rules/redundant-entry";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
@@ -192,6 +194,32 @@ const wizard = (root: HTMLElement, steps: readonly string[]): void => {
 const type = async (selector: string, text: string): Promise<void> => {
   await userEvent.type(element(selector), text);
 };
+
+describe("a field that clears its placeholder while it has focus", () => {
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it("keeps one answer through every focus and blur", async () => {
+    const started = await run(
+      `<input id="find" placeholder="Search" onfocus="this.placeholder=''" onblur="this.placeholder='Search'"><button id="away">Go</button>`,
+      [name, placeholderLabel]
+    );
+    const found = (): string[] =>
+      [...started.issues.values()].map(({ rule, tier }) => `${rule}:${tier}`);
+    const seen = [found()];
+
+    for (const id of ["#find", "#away", "#find", "#away"]) {
+      await userEvent.click(element(id));
+      await started.flushNow();
+      seen.push(found());
+    }
+
+    expect(seen).toStrictEqual(seen.map(() => ["placeholder-label:review"]));
+  });
+});
 
 describe("live form error checks", () => {
   beforeEach(async () => {

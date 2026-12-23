@@ -1817,6 +1817,22 @@ const FACES: EdgeCase[] = [
     why: "the white chip paints over the dark face",
   },
   {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>.chip{position:relative;z-index:0;display:block}.chip::before{content:"";position:absolute;inset:0;z-index:-1;background:#fff}</style><button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;inset:0;background:#000"></span><span class="chip">${SOLID}</span></button>`
+    ),
+    name: "a faint icon on a white chip that a pseudo-element paints over a dark face",
+    why: "the chip lies between the icon and the dark face, and its box is not read",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>.face::before{content:"";position:absolute;inset:0;background:#fff}</style><button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;inset:0;background:#000"></span><span class="face" style="position:absolute;inset:0"></span><span style="position:relative">${SOLID}</span></button>`
+    ),
+    name: "a faint icon over a white face that a pseudo-element of an empty span paints",
+    why: "the white face hides the dark one under the icon",
+  },
+  {
     expect: { "#t": "certain" },
     html: page(
       `<button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;left:0;top:0;bottom:0;width:0;overflow:hidden"><span style="display:block;width:40px;height:40px;background:#000"></span></span>${SOLID}</button>`

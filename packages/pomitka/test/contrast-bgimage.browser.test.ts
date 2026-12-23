@@ -145,6 +145,15 @@ const veiled = (
 const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()].map((issue) => `${issue.el.id}:${issue.tier}`);
 
+const arrived = (url: string): boolean => {
+  const probe = new Image();
+
+  probe.loading = "lazy";
+  probe.src = url;
+
+  return probe.complete && probe.naturalWidth > 0;
+};
+
 describe("contrast over a background image the page may read", () => {
   let engine: Engine | null = null;
 
@@ -225,17 +234,40 @@ describe("contrast over a background image the page may read", () => {
     </section>`;
 
     await expect
-      .poll(() =>
-        [own, foreign, undated].map((url) => {
-          const probe = new Image();
-
-          probe.loading = "lazy";
-          probe.src = url;
-
-          return probe.complete && probe.naturalWidth > 0;
-        })
-      )
+      .poll(() => [own, foreign, undated].map(arrived))
       .toStrictEqual([true, true, true]);
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return [run.loading(), mismatches(run, "aa")];
+      })
+      .toStrictEqual([false, []]);
+  });
+
+  it("reads the copy on screen of a photo that is another one on the next request, and leaves text for review when that copy is on another origin", async () => {
+    const at = `/__pomitka/fickle/bg-${crypto.randomUUID()}`;
+    const here = `${location.origin}${at}`;
+    const elsewhere = `${location.protocol}//[::1]:${location.port}${at}`;
+    const urls = ["own", "own-pale", "far", "far-pale"].map(
+      (id) => `${id.startsWith("own") ? here : elsewhere}-${id}-shifting`
+    );
+    const [own = "", ownPale = "", far = "", farPale = ""] = urls;
+    const gray = "rgb(90, 90, 90)";
+
+    document.body.innerHTML = `<section>
+      ${boxed("own", picture(own, FULL), gray, "")}
+      ${boxed("own-pale", picture(ownPale, FULL), WHITE, "contrast:certain")}
+      ${boxed("far", picture(far, FULL), gray, "contrast:review")}
+      ${boxed("far-pale", picture(farPale, FULL), WHITE, "contrast:review")}
+    </section>`;
+
+    await expect.poll(() => urls.every(arrived)).toBe(true);
 
     engine = await audit("aa", [contrast]);
 

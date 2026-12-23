@@ -378,15 +378,16 @@ const MAX_AGE = /(?:^|[\s,])max-age=(?<seconds>\d+)/iu;
 
 const LASTING_S = 2_592_000;
 
-const lasting = (headers: Headers): boolean => {
+const keptFor = (headers: Headers): number => {
   const control = headers.get("cache-control") ?? "";
 
-  return (
-    headers.get("last-modified") === null &&
-    !/no-store|no-cache/iu.test(control) &&
-    Number(MAX_AGE.exec(control)?.groups?.seconds ?? 0) >= LASTING_S
-  );
+  return /no-store|no-cache/iu.test(control)
+    ? 0
+    : Number(MAX_AGE.exec(control)?.groups?.seconds ?? 0);
 };
+
+const lasting = (headers: Headers): boolean =>
+  headers.get("last-modified") === null && keptFor(headers) >= LASTING_S;
 
 const settledBefore = (response: Response, since: number): boolean => {
   const modified = Date.parse(response.headers.get("last-modified") ?? "");
@@ -399,35 +400,93 @@ const settledBefore = (response: Response, since: number): boolean => {
   );
 };
 
-const rolled = (url: string, response: Response): boolean =>
-  new URL(url, location.href).origin !== location.origin &&
-  !settledBefore(response, performance.timeOrigin) &&
-  (response.redirected ||
-    /no-store/iu.test(response.headers.get("cache-control") ?? ""));
+const FAR = 60_000;
+
+const datedAt = (url: string, response: Response): boolean => {
+  if (settledBefore(response, performance.timeOrigin)) {
+    return true;
+  }
+
+  const modified = Date.parse(response.headers.get("last-modified") ?? "");
+
+  return (
+    response.ok &&
+    !response.redirected &&
+    new URL(url, location.href).origin === location.origin &&
+    modified <= performance.timeOrigin - FAR
+  );
+};
+
+const mayTurn = (url: string, { headers, redirected }: Response): boolean => {
+  const own = new URL(url, location.href).origin === location.origin;
+  const marked =
+    own && (headers.has("etag") || headers.get("last-modified") !== null);
+
+  return (redirected && !own) || (keptFor(headers) === 0 && !marked);
+};
+
+const sameBytes = (first: Uint8Array, second: Uint8Array): boolean =>
+  first.length === second.length &&
+  first.every((byte, at) => byte === second[at]);
+
+const answered = async (
+  url: string,
+  accept: string,
+  cache: RequestCache
+): Promise<Response | null> =>
+  NATIVE_FETCH === null
+    ? null
+    : await NATIVE_FETCH.call(globalThis, url, {
+        cache,
+        credentials: "same-origin",
+        headers: { accept },
+      });
+
+const bodyOf = async (
+  response: Response | null
+): Promise<Uint8Array<ArrayBuffer> | null> =>
+  response?.ok === true && NATIVE_BYTES !== null
+    ? new Uint8Array(await NATIVE_BYTES.call(response))
+    : null;
 
 const fetchedBytes = async (
   url: string,
-  accept: string,
-  sure = false
+  accept: string
+): Promise<Uint8Array<ArrayBuffer> | null> =>
+  await bodyOf(await answered(url, accept, "default"));
+
+const sureBytes = async (
+  url: string,
+  accept: string
 ): Promise<Uint8Array<ArrayBuffer> | null> => {
-  if (NATIVE_FETCH === null || NATIVE_BYTES === null) {
+  const kept = await answered(url, accept, "force-cache").catch(() => null);
+  const response = kept ?? (await answered(url, accept, "no-store"));
+
+  if (response === null) {
     return null;
   }
 
-  const response = await NATIVE_FETCH.call(globalThis, url, {
-    credentials: "same-origin",
-    headers: { accept },
-  });
+  if (datedAt(url, response)) {
+    return await bodyOf(response);
+  }
 
-  return response.ok && !(sure && rolled(url, response))
-    ? new Uint8Array(await NATIVE_BYTES.call(response))
+  if (kept === null || mayTurn(url, response)) {
+    return null;
+  }
+
+  const [first, second] = await NATIVE_PROMISE.all([
+    bodyOf(kept),
+    answered(url, accept, "no-store").then(bodyOf),
+  ]);
+
+  return first !== null && second !== null && sameBytes(first, second)
+    ? first
     : null;
 };
 
 const bytesOf = async (
   url: string,
-  accept = "*/*",
-  sure = accept === "*/*"
+  accept = "*/*"
 ): Promise<Uint8Array<ArrayBuffer> | null> => {
   const data = DATA_URL.exec(url)?.groups;
 
@@ -439,7 +498,9 @@ const bytesOf = async (
 
   await copied(url);
 
-  return await fetchedBytes(url, accept, sure);
+  return accept === "*/*"
+    ? await sureBytes(url, accept)
+    : await fetchedBytes(url, accept);
 };
 
 const POLICIES: ReadonlySet<string> = new Set([
@@ -456,10 +517,6 @@ const POLICIES: ReadonlySet<string> = new Set([
 
 const isPolicy = (value: string): value is ReferrerPolicy =>
   POLICIES.has(value);
-
-const sameBytes = (first: Uint8Array, second: Uint8Array): boolean =>
-  first.length === second.length &&
-  first.every((byte, at) => byte === second[at]);
 
 const servedTwice = async (
   url: string,

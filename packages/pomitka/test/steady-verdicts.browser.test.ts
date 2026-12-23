@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { BLANK_MS } from "../src/core/placeholder";
 import { clippedText } from "../src/rules/clipped-text";
 import { name } from "../src/rules/name";
 import { nonTextContrast } from "../src/rules/non-text-contrast";
@@ -8,6 +9,8 @@ import { userSelect } from "../src/rules/user-select";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
 import { settle } from "./settle";
+
+const BLANK_WAIT = { interval: 100, timeout: BLANK_MS * 2 };
 
 const engines: Engine[] = [];
 
@@ -116,17 +119,20 @@ describe("findings that follow the page without a rescan", () => {
 
     const during = found(engine);
 
-    byId("ask").removeAttribute("placeholder");
-    await settle(engine);
+    expect({ before, during }).toStrictEqual({ before, during: before });
 
-    expect({ before, during, gone: found(engine) }).toStrictEqual({
-      before,
-      during: before,
-      gone: ["ask:name:certain"],
-    });
+    byId("ask").removeAttribute("placeholder");
+
+    await expect
+      .poll(async () => {
+        await settle(engine);
+
+        return found(engine);
+      }, BLANK_WAIT)
+      .toStrictEqual(["ask:name:certain"]);
   });
 
-  it("reports a field whose placeholder a script removed for good", async () => {
+  it("keeps one answer while a script swaps a placeholder for the first time and reports the field once it stays empty", async () => {
     const engine = await started(`<input id="find" placeholder="Search">`, [
       name,
       placeholderLabel,
@@ -136,10 +142,18 @@ describe("findings that follow the page without a rescan", () => {
     byId("find").setAttribute("placeholder", "");
     await settle(engine);
 
-    expect({ after: found(engine), before }).toStrictEqual({
-      after: ["find:name:certain"],
+    expect({ before, during: found(engine) }).toStrictEqual({
       before: ["find:placeholder-label:review"],
+      during: before,
     });
+
+    await expect
+      .poll(async () => {
+        await settle(engine);
+
+        return found(engine);
+      }, BLANK_WAIT)
+      .toStrictEqual(["find:name:certain"]);
   });
 
   it("asks about clipped text that a transform does not move out of its box", async () => {
