@@ -3165,4 +3165,25 @@ describe("contrast on more rows taken from real pages", () => {
 
     expect(mismatches(engine)).toStrictEqual([]);
   });
+
+  it.runIf(REPLAYS)(
+    "reports the painted colors of a failing text under a translucent layer (vooma.ai)",
+    async () => {
+      document.body.innerHTML = `
+      <main style="position: relative; height: 200px; background: rgb(248, 250, 240)">
+        <section style="height: 200px; background: linear-gradient(90deg, rgb(70, 70, 70), rgb(90, 90, 90))"></section>
+        <nav style="position: absolute; z-index: 10; top: 20px; left: 20px"><p style="margin: 0; opacity: 0.5; color: rgb(248, 250, 240); font: 14px/20px Arial">Solutions</p></nav>
+        <div style="position: absolute; z-index: 11; inset: 0; background: rgba(0, 0, 0, 0.1)"></div>
+      </main>`;
+
+      engine = await audit("aa", [contrast]);
+
+      const [issue] = engine.issues.values();
+
+      expect(issue).toMatchObject({
+        data: { bg: "rgb(63 63 63)", fg: "rgb(143 144 140)" },
+        tier: "certain",
+      });
+    }
+  );
 });

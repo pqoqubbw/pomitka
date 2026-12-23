@@ -9792,17 +9792,24 @@ const failsBare = (found: Finding | null, need: number): boolean =>
   found.data.ratio < need;
 
 const veiledFailure = (
+  sample: Sample,
   found: Finding | null,
   outcome: Outcome,
-  need: number
+  ctx: RuleContext
 ): Finding | null => {
+  const need = needOf(sample, ctx);
+
   if (found === null || !failsBare(found, need) || outcome.worst <= 1) {
     return found;
   }
 
   const { reason: _reason, ...bare } = found;
 
-  return { ...bare, tier: "certain" };
+  return {
+    ...bare,
+    data: paintedData(sample, outcome, need, ctx),
+    tier: "certain",
+  };
 };
 
 const refined = (
@@ -10010,7 +10017,7 @@ const replayed = (
   }
 
   return outcome.veiled
-    ? veiledFailure(found, outcome, need)
+    ? veiledFailure(sample, found, outcome, ctx)
     : replayFailed(el, sample, outcome, ctx);
 };
 
