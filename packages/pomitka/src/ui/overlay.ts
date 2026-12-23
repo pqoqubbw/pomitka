@@ -6,6 +6,8 @@ import { SCROLLING, CLIPS } from "../core/keywords";
 import { indexed, microtask } from "../core/native";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
+import { areasOf, modeOf, shownFor, unionOf } from "./area";
+import type { Mode } from "./area";
 import { TIER_RANK } from "./category";
 import {
   CHIP_CLEAR,
@@ -19,6 +21,7 @@ import {
   soloOf,
 } from "./chips/chip";
 import type { ChipLayout, ChipStamps } from "./chips/chip";
+import { joinedParts, outlineOf } from "./chips/outline";
 import {
   HALO_OFF,
   HALO_OUT,
@@ -167,6 +170,8 @@ type Entry = {
   epoch: number;
   mark: number;
   cuts: readonly Cut[];
+  mode: Mode;
+  parts: readonly Box[];
 };
 
 type Cut = { el: Element; x: boolean; y: boolean };
@@ -262,6 +267,7 @@ type Walk = {
 
 type Ring = {
   box: Box;
+  parts: readonly Box[];
   el: Element | null;
   radius: number;
   tier: Shown["tier"];
@@ -804,6 +810,34 @@ const cutRect = (r: DOMRect, cuts: readonly Cut[]): DOMRect | null => {
     : null;
 };
 
+type Area = { rect: DOMRect; parts: readonly DOMRect[] };
+
+const areaOf = (el: Element, mode: Mode, cuts: readonly Cut[]): Area | null => {
+  const parts = areasOf(el, mode).flatMap((part) => cutRect(part, cuts) ?? []);
+  const rect = unionOf(parts);
+
+  return rect === null ? null : { parts, rect };
+};
+
+const NO_PARTS: readonly Box[] = [];
+
+const samePart = (a: Box, b: Box | undefined): boolean =>
+  b !== undefined &&
+  Math.abs(a.x - b.x) < 0.5 &&
+  Math.abs(a.y - b.y) < 0.5 &&
+  Math.abs(a.w - b.w) < 0.5 &&
+  Math.abs(a.h - b.h) < 0.5;
+
+const partsWithin = ({ parts, rect }: Area): readonly Box[] =>
+  parts.length < 2
+    ? NO_PARTS
+    : parts.map((part) => ({
+        h: part.height,
+        w: part.width,
+        x: part.left - rect.left,
+        y: part.top - rect.top,
+      }));
+
 const clips = (style: CSSStyleDeclaration) =>
   style.overflowX !== "visible" || style.overflowY !== "visible";
 
@@ -1307,15 +1341,63 @@ const toneOf = (ring: Ring): Tone =>
     ? "ignored"
     : ring.tier;
 
-const outerOf = (s: Surface, ring: Ring): Box => {
+const outerBox = (s: Surface, box: Box): Box => {
   const half = lineOf(s, RING_W) / 2;
-  const { box } = ring;
   const x = snapLine(s, box.x - RING_OFF, RING_W) - half;
   const y = snapLine(s, box.y - RING_OFF, RING_W) - half;
   const right = snapLine(s, box.x + box.w + RING_OFF, RING_W) + half;
   const bottom = snapLine(s, box.y + box.h + RING_OFF, RING_W) + half;
 
   return { h: bottom - y, w: right - x, x, y };
+};
+
+const outerOf = (s: Surface, ring: Ring): Box =>
+  outerBox(s, ring.parts[0] ?? ring.box);
+
+const outlinePath = (
+  s: Surface,
+  points: readonly Point[],
+  radius: number,
+  lw: number
+) => {
+  const edge = 1 + lw / 2;
+  const at = points.map(({ x, y }) => ({
+    x: Math.max(edge, Math.min(s.width - edge, snapLine(s, x, lw))),
+    y: Math.max(edge, Math.min(s.height - edge, snapLine(s, y, lw))),
+  }));
+  const last = at.at(-1);
+  const [first] = at;
+
+  if (first === undefined || last === undefined) {
+    return;
+  }
+
+  s.ctx.moveTo((last.x + first.x) / 2, (last.y + first.y) / 2);
+
+  for (const [i, point] of at.entries()) {
+    const before = at[i - 1] ?? last;
+    const after = at[i + 1] ?? first;
+    const room = Math.min(
+      Math.hypot(point.x - before.x, point.y - before.y),
+      Math.hypot(after.x - point.x, after.y - point.y)
+    );
+
+    s.ctx.arcTo(point.x, point.y, after.x, after.y, Math.min(radius, room / 2));
+  }
+
+  s.ctx.closePath();
+};
+
+const tracePath = (s: Surface, ring: Ring, off: number, lw: number) => {
+  for (const group of joinedParts(ring.parts, RING_OUT)) {
+    const [only] = group;
+
+    if (group.length === 1 && only !== undefined) {
+      ringPath(s, only, off, ring.radius + off, lw);
+    } else {
+      outlinePath(s, outlineOf(group, off), ring.radius + off, lw);
+    }
+  }
 };
 
 const strokeRings = (
@@ -1333,7 +1415,7 @@ const strokeRings = (
 
   for (const ring of rings) {
     if ((!halo || ring.hover) && toneOf(ring) === tone) {
-      ringPath(s, ring.box, off, ring.radius + off, lw);
+      tracePath(s, ring, off, lw);
       drawn = true;
     }
   }
@@ -1475,8 +1557,11 @@ const spanOf = (from: number, to: number) =>
     Math.floor(Math.max(from, to) / CROSS_CELL),
   ] as const;
 
-const crossingOf = (s: Surface, rings: readonly Ring[]): Crossing => {
-  const outers = rings.map((ring) => outerOf(s, ring));
+const crossingOf = (s: Surface, shown: readonly Ring[]): Crossing => {
+  const rings = shown.flatMap((ring) => ring.parts.map(() => ring));
+  const outers = shown.flatMap((ring) =>
+    ring.parts.map((part) => outerBox(s, part))
+  );
   const cells = new Map<number, number[]>();
   const wide: number[] = [];
 
@@ -1563,7 +1648,9 @@ const clampBox = (s: Surface, x: number, y: number, w: number): Box => ({
 });
 
 const onOther = (box: Box, ring: Ring, rings: readonly Ring[]): boolean =>
-  rings.some((other) => other !== ring && meets(box, other.box));
+  rings.some(
+    (other) => other !== ring && other.parts.some((part) => meets(box, part))
+  );
 
 const forcedSpot = (
   s: Surface,
@@ -1608,6 +1695,10 @@ const inView = (s: Surface, ring: Ring): boolean =>
   ring.box.y + ring.box.h + RING_OUT > s.top &&
   ring.box.y - RING_OUT < s.bottom;
 
+const onOwn = (s: Surface, box: Box, ring: Ring): boolean =>
+  ring.parts.length > 1 &&
+  ring.parts.some((part) => nearBox(box, outerBox(s, part), CHIP_CLEAR));
+
 const chipAt = (
   s: Surface,
   ring: Ring,
@@ -1619,6 +1710,7 @@ const chipAt = (
   if (
     !fits(s, box) ||
     pinned(s, box, ring, strict) ||
+    onOwn(s, box, ring) ||
     crosses(s, box, ring, crossing)
   ) {
     return null;
@@ -1637,7 +1729,11 @@ const placeChip = (
   crossing: Crossing,
   commit = true
 ): Box | null => {
-  const spots = spotsFor(s, outerOf(s, ring), w, ring);
+  const last = ring.parts.length > 1 ? ring.parts.at(-1) : undefined;
+  const spots = [
+    ...spotsFor(s, outerOf(s, ring), w, ring),
+    ...(last === undefined ? [] : spotsFor(s, outerBox(s, last), w, ring)),
+  ];
 
   for (const strict of s.blocked.length > 0 ? [true, false] : [false]) {
     for (const spot of spots) {
@@ -2266,7 +2362,9 @@ const createOverlay = (
     (e.y + e.h >= layer.bandTop - CHIP_REACH &&
       e.y <= layer.bandTop + layer.bandHeight + CHIP_REACH);
 
-  const settle = (e: Entry, layer: Layer | null, r: DOMRect) => {
+  const settle = (e: Entry, layer: Layer | null, area: Area) => {
+    const r = area.rect;
+    const parts = partsWithin(area);
     const o = layer ? originOf(layer) : pageAt;
     const x = r.left - o.x;
     const y = r.top - o.y;
@@ -2277,7 +2375,9 @@ const createOverlay = (
       Math.abs(x - e.x) < 0.5 &&
       Math.abs(y - e.y) < 0.5 &&
       Math.abs(r.width - e.w) < 0.5 &&
-      Math.abs(r.height - e.h) < 0.5
+      Math.abs(r.height - e.h) < 0.5 &&
+      parts.length === e.parts.length &&
+      parts.every((part, at) => samePart(part, e.parts[at]))
     ) {
       return;
     }
@@ -2294,6 +2394,7 @@ const createOverlay = (
     e.y = y;
     e.w = r.width;
     e.h = r.height;
+    e.parts = parts;
     gridAdd(grid, e);
 
     if (layer && touches(layer, e)) {
@@ -2301,10 +2402,10 @@ const createOverlay = (
     }
   };
 
-  const zeroRect = (e: Entry, layer: Layer | null): DOMRect => {
+  const zeroArea = (e: Entry, layer: Layer | null): Area => {
     const o = layer ? originOf(layer) : pageAt;
 
-    return new DOMRect(e.x + o.x, e.y + o.y, 0, 0);
+    return { parts: [], rect: new DOMRect(e.x + o.x, e.y + o.y, 0, 0) };
   };
 
   const measure = (e: Entry) => {
@@ -2321,13 +2422,12 @@ const createOverlay = (
     }
 
     if (e.cuts.length > 0) {
-      e.cuts = state === "hidden" ? [] : cutsOf(e.el);
+      e.cuts = state === "hidden" ? [] : cutsOf(shownFor(e.el));
     }
 
-    const r =
-      state === "hidden" ? null : cutRect(e.el.getBoundingClientRect(), e.cuts);
+    const area = state === "hidden" ? null : areaOf(e.el, e.mode, e.cuts);
 
-    settle(e, e.layer, r ?? zeroRect(e, e.layer));
+    settle(e, e.layer, area ?? zeroArea(e, e.layer));
   };
 
   const resolve = (e: Entry) => {
@@ -2343,21 +2443,26 @@ const createOverlay = (
 
     const state = e.el.isConnected ? hiddenOrSkipped(e.el) : "hidden";
 
-    e.cuts = state === null ? cutsOf(e.el) : [];
+    e.cuts = state === null ? cutsOf(shownFor(e.el)) : [];
 
-    const seen =
-      state === null ? cutRect(e.el.getBoundingClientRect(), e.cuts) : null;
-    const r = seen ?? zeroRect(e, layer);
+    if (state === null) {
+      e.mode = modeOf(e.el, e.group.issues);
+    }
+
+    const seen = state === null ? areaOf(e.el, e.mode, e.cuts) : null;
+    const area = seen ?? zeroArea(e, layer);
 
     if (seen !== null) {
+      const r = seen.parts[0] ?? seen.rect;
+
       e.radius = Math.min(
-        leadingNumber(getComputedStyle(e.el).borderTopLeftRadius) || 0,
+        leadingNumber(getComputedStyle(shownFor(e.el)).borderTopLeftRadius) || 0,
         r.width / 2,
         r.height / 2
       );
     }
 
-    settle(e, layer, r);
+    settle(e, layer, area);
   };
 
   const layerValid = (e: Entry) => {
@@ -3222,6 +3327,14 @@ const createOverlay = (
 
       return {
         box,
+        parts:
+          e.parts.length === 0
+            ? [box]
+            : e.parts.map((part) => ({
+                ...part,
+                x: part.x + box.x,
+                y: part.y + box.y,
+              })),
         chips: group.chips,
         el: e.el,
         hover: hover || group.active,
@@ -3288,8 +3401,11 @@ const createOverlay = (
 
       merged += 1;
 
+      const box = unionBox(cell.boxes);
+
       rings.push({
-        box: unionBox(cell.boxes),
+        box,
+        parts: [box],
         chips: [
           {
             group: null,
@@ -3577,7 +3693,8 @@ const createOverlay = (
       into.append(node);
     }
 
-    const r = e.el.getBoundingClientRect();
+    const areas = areasOf(e.el, e.mode);
+    const r = unionOf(areas) ?? e.el.getBoundingClientRect();
     const w = node.offsetWidth;
     const chip = layer.surface.hits.find((hit) => hit.el === el)?.box;
     const chipTop = chip === undefined ? 0 : chip.y + layer.bandTop;
@@ -3602,7 +3719,7 @@ const createOverlay = (
 
     node.dataset.above = String(side === "above");
 
-    const left = e.x + cardLeft(r, w) - r.left;
+    const left = e.x + cardLeft(areas[0] ?? r, w) - r.left;
     const top = cardTop(
       {
         bottom: e.y + e.h + under,
@@ -4028,11 +4145,22 @@ const createOverlay = (
     if (e) {
       const owner = e.grid?.owner;
 
-      if (owner && changed(e.group, group)) {
+      const other = changed(e.group, group);
+
+      if (owner && other) {
         owner.dirty = true;
       }
 
       e.group = group;
+
+      const mode =
+        other && e.el.isConnected ? modeOf(e.el, group.issues) : e.mode;
+
+      if (mode !== e.mode) {
+        e.mode = mode;
+        e.epoch = 0;
+        measure(e);
+      }
 
       return;
     }
@@ -4048,6 +4176,8 @@ const createOverlay = (
       cuts: [],
       layerAt: 0,
       mark: 0,
+      mode: "box",
+      parts: NO_PARTS,
       radius: 0,
       slot: all.length,
       to: 0,
@@ -4131,7 +4261,7 @@ const createOverlay = (
     const o = originNow(layer);
 
     for (const e of layer.items.slice(0, LOOSE_PROBE)) {
-      const r = cutRect(e.el.getBoundingClientRect(), e.cuts);
+      const r = areaOf(e.el, e.mode, e.cuts)?.rect ?? null;
 
       if (
         r !== null &&
@@ -4573,7 +4703,17 @@ const createOverlay = (
 
         const a = e.w * e.h;
 
-        if (a < area) {
+        if (
+          a < area &&
+          (e.parts.length === 0 ||
+            e.parts.some(
+              (part) =>
+                x >= left + part.x - PICK_SLOP &&
+                x <= left + part.x + part.w + PICK_SLOP &&
+                y >= top + part.y - PICK_SLOP &&
+                y <= top + part.y + part.h + PICK_SLOP
+            ))
+        ) {
           area = a;
           best = e.el;
         }
