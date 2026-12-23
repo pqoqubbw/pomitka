@@ -9358,7 +9358,11 @@ const inkOutcome = (
 
 const TRANSIENT: ReadonlySet<string> = new Set([MOVING_REASON, REVEAL_REASON]);
 
-type Kept = { found: Finding | null; target: string };
+type Kept = {
+  found: Finding | null;
+  ride?: string | null;
+  target: string;
+};
 
 const LAST = {
   held: false,
@@ -9381,12 +9385,55 @@ const keptOf = (ctx: RuleContext): WeakMap<Element, Kept> => {
   return kept;
 };
 
+const rideAlong = (el: Element, ctx: RuleContext): string | null => {
+  const look: string[] = [getComputedStyle(el).color];
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const { backgroundColor, backgroundImage, opacity } = getComputedStyle(at);
+
+    if (roams(driftOf(at, ctx))) {
+      return look.join(",");
+    }
+
+    look.push(backgroundColor, backgroundImage, opacity);
+  }
+
+  return null;
+};
+
+const SLIVER = 2;
+
+const coreOf = ({ height, left, top, width }: DOMRect): DOMRect =>
+  new DOMRect(
+    left + SLIVER,
+    top + SLIVER,
+    Math.max(0, width - SLIVER * 2),
+    Math.max(0, height - SLIVER * 2)
+  );
+
+const carriedOff = (el: Element, ctx: RuleContext): Finding | null => {
+  const kept = keptOf(ctx).get(el);
+
+  return kept?.ride !== undefined &&
+    kept.ride !== null &&
+    kept.target === ctx.target &&
+    outOfReach(el, coreOf(wordsRect(el))) &&
+    kept.ride === rideAlong(el, ctx)
+    ? kept.found
+    : null;
+};
+
 const remember = (
   el: Element,
   ctx: RuleContext,
   found: Finding | null
 ): Finding | null => {
   const kept = keptOf(ctx);
+  const carried = found === null ? carriedOff(el, ctx) : null;
+
+  if (carried !== null) {
+    return carried;
+  }
 
   if (LAST.held || TRANSIENT.has(found?.reason ?? "")) {
     if (found !== null && !kept.has(el)) {
@@ -9399,7 +9446,11 @@ const remember = (
   if (found === null && !LAST.painted) {
     kept.delete(el);
   } else {
-    kept.set(el, { found, target: ctx.target });
+    kept.set(el, {
+      found,
+      ride: found?.tier === "certain" ? rideAlong(el, ctx) : null,
+      target: ctx.target,
+    });
   }
 
   return found;

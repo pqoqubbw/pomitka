@@ -2868,6 +2868,7 @@ export {
   blendsAlone,
   blockOf,
   castsOver,
+  cornerInset,
   FAR,
   fillsUnder,
   filterSpill,

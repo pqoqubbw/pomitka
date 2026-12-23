@@ -7,6 +7,7 @@ import { tagOf } from "./dom";
 import { flatParentOf, isStubbed, matchesOf, parentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
+  cornerInset,
   blockOf,
   filterSpill,
   haloBands,
@@ -1107,10 +1108,14 @@ const roamingOf = (index: Index): Set<Element> => {
   return index.roaming;
 };
 
-const still = (el: Element, index: Index): boolean => {
+const stillUpTo = (el: Element, top: Element | null, index: Index): boolean => {
   const moving = movingOf(index);
 
-  for (let node: Element | null = el; node; node = parentOf(node)) {
+  for (
+    let node: Element | null = el;
+    node && node !== top;
+    node = parentOf(node)
+  ) {
     if (moving.has(node)) {
       return false;
     }
@@ -1118,6 +1123,9 @@ const still = (el: Element, index: Index): boolean => {
 
   return true;
 };
+
+const still = (el: Element, index: Index): boolean =>
+  stillUpTo(el, null, index);
 
 type Seen = Map<Element, boolean>;
 
@@ -1336,6 +1344,16 @@ const within = (
     : { ...walk, clips, cut };
 };
 
+const heldIn = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  walk: Walk,
+  index: Index
+): Walk =>
+  !scrolls(s) && CLIPPING.has(s.display)
+    ? { ...walk, clips: clipsOf(el, s, walk, index) }
+    : walk;
+
 const visit = (
   el: Element,
   from: Walk,
@@ -1431,7 +1449,7 @@ const visit = (
   }
 
   return inner || pinnedHere
-    ? islandWalk(el, pinned, spill)
+    ? heldIn(el, s, islandWalk(el, pinned, spill), index)
     : within(el, s, walk, index);
 };
 
@@ -2133,9 +2151,27 @@ type Query = {
 const below = (painter: Painter, query: Query): boolean =>
   painter.order < query.after && (painter.plain ??= plainOf(painter.style));
 
+const movedOff = (
+  { box, el, island, shadow, spill }: Painter,
+  region: Box,
+  ctx: RuleContext
+): boolean => {
+  if (shadow || spill !== undefined) {
+    return false;
+  }
+
+  const now = inIsland(el.getBoundingClientRect(), island, ctx);
+
+  return (
+    Math.abs(now.right - now.left - (box.right - box.left)) < SLACK &&
+    Math.abs(now.bottom - now.top - (box.bottom - box.top)) < SLACK &&
+    !meets(now, region)
+  );
+};
+
 const glyphsMeet = (painter: Painter, region: Box, query: Query): boolean => {
   if (!painter.text) {
-    return true;
+    return !movedOff(painter, region, query.ctx);
   }
 
   let glyphs = query.glyphs.get(painter);
@@ -2543,8 +2579,9 @@ const boxesIn = (
     ...[...inner]
       .filter(
         (painter) =>
-          !ghostOf(painter, index, seen) ||
-          movers.some((target) => target.contains(painter.el))
+          !empty(painter.box) &&
+          (!ghostOf(painter, index, seen) ||
+            movers.some((target) => target.contains(painter.el)))
       )
       .map((painter) => shift(painter.box, -o.x, -o.y)),
   ];
@@ -3129,11 +3166,20 @@ const opaqueOver = (painter: Element, text: DOMRect): boolean => {
   const s = getComputedStyle(painter);
   const rect = painter.getBoundingClientRect();
 
+  const [x, y] = cornerInset(s, rect.width, rect.height);
+
   return (
-    s.borderRadius === "0px" &&
     s.backgroundClip === "border-box" &&
     steadyBox(painter) &&
-    contains(boxOf(rect), boxOf(text)) &&
+    contains(
+      {
+        bottom: rect.bottom - y,
+        left: rect.left + x,
+        right: rect.right - x,
+        top: rect.top + y,
+      },
+      boxOf(text)
+    ) &&
     (s.backgroundColor.startsWith("rgb(") ||
       (gradientHull(s, rect, text)?.every((color) => color.a >= 1) ?? false))
   );
@@ -3192,7 +3238,9 @@ const sealed = (
     own !== null &&
     near.some(
       (painter) =>
-        still(painter.el, index) &&
+        (painter.el.contains(el)
+          ? stillUpTo(el, painter.el, index)
+          : still(painter.el, index)) &&
         levelOf(painter.el, ctx)?.el === own.el &&
         sealedBy(painter.el, own.el, text)
     )

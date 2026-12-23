@@ -3163,7 +3163,7 @@ describe("contrast on more rows taken from real pages", () => {
 
     engine = await audit("aa", [contrast]);
 
-    expect(mismatches(engine)).toStrictEqual([]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it.runIf(REPLAYS)(
