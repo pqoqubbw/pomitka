@@ -1786,6 +1786,23 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="padding: 20px; background: linear-gradient(135deg, rgb(255, 240, 200), rgb(200, 220, 255))">
+        <pre style="margin: 0; padding: 10px; background: rgb(252, 252, 252); color: rgb(36, 41, 46); font: 14px monospace"><span data-expect="contrast:certain" style="color: rgb(215, 58, 73)">import</span> replicate</pre>
+      </div>
+      <div style="background: rgba(255, 255, 255, 0.8)"><button style="padding: 8px; border: 0; background: rgb(2, 120, 213); color: rgb(255, 255, 255); font: 14px sans-serif">Manage Preferences</button></div>
+      <div style="background: rgb(0, 0, 0)"><div style="opacity: 0.99"><p data-expect="contrast:review" style="margin: 0; background: rgb(2, 120, 213); color: rgb(255, 255, 255); font: 14px sans-serif">Manage Cookies</p></div></div>`,
+    name: "replicate.com and split.io colors an opaque fill settles, whatever its ancestors paint under it",
+  },
+  {
+    html: `
+      <div style="background: oklch(0.985 0 0); padding: 20px; font: 14px sans-serif">
+        <p style="margin: 0; color: oklch(0.556 0 0)">Neutral 500 on neutral 50</p>
+        <p data-expect="contrast:certain" style="margin: 0; color: oklch(0.56 0 0)">One gray lighter</p>
+      </div>`,
+    name: "ui.shadcn.com neutral text whose oklch colors land on whole bytes",
+  },
+  {
+    html: `
       <div style="background: rgb(255, 255, 255); padding: 20px">
         <div style="padding: 32px; border-radius: 12px; background: rgba(241, 245, 249, 0.5)">
           <p style="margin: 0; color: rgb(100, 116, 139); font: 14px / 20px sans-serif">Recibe pedidos de manera rápida</p>
@@ -1844,10 +1861,11 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="background: rgb(255, 255, 255); padding: 20px">
         <div style="padding: 32px; border-radius: 12px; background: oklch(0.968 0.007 247.896 / 0.5)">
-          <p data-expect="contrast:review" style="margin: 0; color: rgb(100, 116, 139); font: 14px / 20px sans-serif">Recibe pedidos de manera rápida</p>
+          <p style="margin: 0; color: rgb(100, 116, 139); font: 14px / 20px sans-serif">Recibe pedidos de manera rápida</p>
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(101, 117, 140); font: 14px / 20px sans-serif">Recibe pedidos desde todos los canales</p>
         </div>
       </div>`,
-    name: "getjusto.com slate text on a half slate-100 card written in oklch",
+    name: "getjusto.com slate text on a half slate-100 card written in oklch, one clear of the blend rounding and one inside it",
   },
   ...KREA,
   {

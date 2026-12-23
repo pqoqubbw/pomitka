@@ -5710,24 +5710,55 @@ const isByte = (color: Rgba): boolean =>
     (channel) => Math.abs(channel * BYTE - Math.round(channel * BYTE)) < EPSILON
   );
 
-const isExact = (
+const abovePaint = (
   chain: readonly Element[],
-  { ctx, sample, walked: { fills, maybe, over: overlays, tints } }: Judged,
-  bound: Fills | null,
-  mapped: number | undefined
+  { ctx, walked }: Judged
+): readonly Element[] | null => {
+  let below: Flow = "none";
+
+  for (const [at, node] of indexed(chain)) {
+    const layer = readLayer(node, ctx);
+
+    if (
+      layer.bg.a === 1 &&
+      flatLayer(layer) &&
+      paintOf(layer, below) === "yes" &&
+      !walked.bare.has(at)
+    ) {
+      return chain.slice(at + 1).every((behind) => {
+        const { group, opacity } = readLayer(behind, ctx);
+
+        return group === null && opacity === 1;
+      })
+        ? chain.slice(0, at + 1)
+        : null;
+    }
+
+    below = flowBelow(layer, below);
+  }
+
+  return chain;
+};
+
+const unlayered = (
+  drawn: readonly Element[],
+  { fills, maybe, over: overlays, tints }: Walked
 ): boolean =>
-  bound === null &&
-  mapped === undefined &&
-  isByte(sample.fg.rgba) &&
-  isByte(BACK_MIX) &&
   overlays.length === 0 &&
   tints.length === 0 &&
   maybe.length === 0 &&
-  fills.every((list) => list.length === 0) &&
-  chain.every((node) => flatLayer(readLayer(node, ctx)));
+  fills.slice(0, drawn.length).every((list) => list.length === 0);
+
+const isExact = (
+  drawn: readonly Element[],
+  { ctx, sample, walked }: Judged
+): boolean =>
+  isByte(sample.fg.rgba) &&
+  isByte(BACK_MIX) &&
+  unlayered(drawn, walked) &&
+  drawn.every((node) => flatLayer(readLayer(node, ctx)));
 
 const BLEND_ERROR = 1.9;
-const RGB = /^rgba?\(/u;
 
 const seeThrough = (layer: Layer): boolean =>
   layer.opacity === 1 &&
@@ -5735,9 +5766,7 @@ const seeThrough = (layer: Layer): boolean =>
   layer.image === null &&
   layer.blur === 0 &&
   layer.insets.length === 0 &&
-  !layer.wide &&
-  (layer.bg.a === 0 ||
-    (RGB.test(layer.style.backgroundColor) && isByte({ ...layer.bg, a: 1 })));
+  !layer.wide;
 
 const edgeOf = (back: Rgba, slack: number, pick: 1 | -1): Rgba => {
   const at = (channel: number): number =>
@@ -5756,28 +5785,17 @@ const edgeOf = (back: Rgba, slack: number, pick: 1 | -1): Rgba => {
 
 const banded = (
   chain: Element[],
-  { canvas, ctx, sample, walked }: Judged,
-  {
-    bound,
-    mapped,
-    need,
-  }: { bound: Fills | null; mapped: number | undefined; need: number }
+  drawn: readonly Element[],
+  { canvas, ctx, need, sample, walked }: Judged
 ): boolean => {
-  const { fills, maybe, over: overlays, tints } = walked;
-  const layers = chain.map((node) => readLayer(node, ctx));
+  const layers = drawn.map((node) => readLayer(node, ctx));
   const slack =
     BLEND_ERROR * layers.filter(({ bg }) => bg.a > 0 && bg.a < 1).length;
 
   if (
     slack === 0 ||
-    bound !== null ||
-    mapped !== undefined ||
     !isByte(sample.fg.rgba) ||
-    !RGB.test(sample.style.webkitTextFillColor || sample.style.color) ||
-    overlays.length > 0 ||
-    tints.length > 0 ||
-    maybe.length > 0 ||
-    fills.some((list) => list.length > 0) ||
+    !unlayered(drawn, walked) ||
     !layers.every(seeThrough)
   ) {
     return false;
@@ -5803,10 +5821,15 @@ const banded = (
 const exactOf = (
   chain: Element[],
   judged: Judged,
-  given: { bound: Fills | null; mapped: number | undefined; need: number }
-): boolean =>
-  isExact(chain, judged, given.bound, given.mapped) ||
-  banded(chain, judged, given);
+  { bound, mapped }: { bound: Fills | null; mapped: number | undefined }
+): boolean => {
+  const drawn =
+    bound === null && mapped === undefined ? abovePaint(chain, judged) : null;
+
+  return (
+    drawn !== null && (isExact(drawn, judged) || banded(chain, drawn, judged))
+  );
+};
 
 const needOf = (sample: Sample, ctx: RuleContext): number => {
   const threshold = THRESHOLDS[ctx.target];
@@ -9055,7 +9078,7 @@ const checkSample = (
   const { mapped, ratio } = ratiosOf(judged, fills, shade);
   const back = { ...BACK_MIX };
 
-  const exact = exactOf(chain, judged, { bound, mapped, need });
+  const exact = exactOf(chain, judged, { bound, mapped });
   const outcome = outcomeOf(spread, ratio, need, sample, exact);
 
   if (outcome !== "fail") {

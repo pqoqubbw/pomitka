@@ -328,14 +328,30 @@ const mixOklab = (from: Rgba, to: Rgba, t: number): Rgba => {
   return { a, b, g, r };
 };
 
+const TIE = 0.01;
+
+const LOOSE_TIE = 0.05;
+
+const snapped = (values: Vec3, tie: number): Vec3 =>
+  values.every(
+    (value) =>
+      value >= 0 && value <= 1 && Math.abs(((value * BYTE) % 1) - 0.5) > tie
+  )
+    ? map3(values, (value) => Math.round(value * BYTE) / BYTE)
+    : values;
+
 const fromLinearSrgb = (linear: Vec3, alpha: number): ParsedColor => {
   const gamma = map3(linear, fromLinear);
-  const [r, g, b] = map3(gamma, clamp01);
-  const rgba = { a: alpha, b, g, r };
+  const clamped = map3(gamma, clamp01);
 
   if (!outside(gamma)) {
-    return { outOfGamut: false, rgba };
+    const [r, g, b] = alpha === 1 ? snapped(clamped, LOOSE_TIE) : clamped;
+
+    return { outOfGamut: false, rgba: { a: alpha, b, g, r } };
   }
+
+  const [r, g, b] = clamped;
+  const rgba = { a: alpha, b, g, r };
 
   const [mr, mg, mb] = mapGamut(linear);
 
@@ -430,16 +446,6 @@ const PREDEFINED: Record<string, (values: Vec3, alpha: number) => ParsedColor> =
     "xyz-d65": (values, alpha) => fromXyzD65(values, alpha),
   };
 
-const TIE = 0.01;
-
-const snapped = (values: Vec3): Vec3 =>
-  values.every(
-    (value) =>
-      value >= 0 && value <= 1 && Math.abs(((value * BYTE) % 1) - 0.5) > TIE
-  )
-    ? map3(values, (value) => Math.round(value * BYTE) / BYTE)
-    : values;
-
 const parsePredefined = (
   channels: string[],
   alpha: number
@@ -459,7 +465,7 @@ const parsePredefined = (
   }
 
   return convert(
-    space === "srgb" && alpha === 1 ? snapped(values) : values,
+    space === "srgb" && alpha === 1 ? snapped(values, TIE) : values,
     alpha
   );
 };
