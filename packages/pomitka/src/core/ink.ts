@@ -1,5 +1,6 @@
 import { DOC } from "./doc";
 import { isTextNode } from "./el";
+import { visibleShadow } from "./fills";
 
 type Meter = { context: CanvasRenderingContext2D | null };
 
@@ -82,7 +83,7 @@ const inkOf = (
 const plain = (style: CSSStyleDeclaration): boolean =>
   style.writingMode === "horizontal-tb" &&
   style.textDecorationLine === "none" &&
-  style.textShadow === "none" &&
+  !visibleShadow(style.textShadow) &&
   style.getPropertyValue("text-emphasis-style") === "none" &&
   style.getPropertyValue("-webkit-text-stroke-width") === "0px";
 

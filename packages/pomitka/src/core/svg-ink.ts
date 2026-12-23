@@ -1,7 +1,7 @@
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { tagOf } from "./dom";
-import { inertFilter } from "./fills";
+import { inertFilter, visibleShadow } from "./fills";
 import { byIdIn, rootOf } from "./ids";
 import type { IdRoot } from "./ids";
 import { GRADIENTS } from "./keywords";
@@ -883,7 +883,7 @@ const svgInk = (
     tagOf(svg) !== "svg" ||
     s.backgroundImage !== "none" ||
     parseColor(s.backgroundColor)?.rgba.a !== 0 ||
-    s.boxShadow !== "none" ||
+    visibleShadow(s.boxShadow) ||
     !["top", "right", "bottom", "left"].every(
       (side) => s.getPropertyValue(`border-${side}-width`) === "0px"
     ) ||

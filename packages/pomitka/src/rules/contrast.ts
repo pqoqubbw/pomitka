@@ -4055,7 +4055,7 @@ const inkless = (sample: Sample): boolean =>
   !sample.unread &&
   sample.fg.rgba.a === 0 &&
   !textClipped(sample.style) &&
-  sample.style.textShadow === "none" &&
+  !visibleShadow(sample.style.textShadow) &&
   !stroked(sample.style);
 
 type Stop = { color: Rgba; at: number };
@@ -4545,7 +4545,7 @@ const fillColors = (
   const tops =
     plainPaint(node, style) &&
     style.filter === "none" &&
-    style.boxShadow === "none" &&
+    !visibleShadow(style.boxShadow) &&
     (style.outlineStyle === "none" ||
       leadingNumber(style.outlineWidth) === 0) &&
     !CONTROLS.has(tagOf(node)) &&
@@ -8441,7 +8441,7 @@ const blendedOutcome = (
   }
 
   const plain =
-    sample.style.textShadow === "none" && !stroked(sample.style)
+    !visibleShadow(sample.style.textShadow) && !stroked(sample.style)
       ? { coats: [], thin: false }
       : (oneShadow(sample, ctx)?.shade ?? null);
 
@@ -8835,7 +8835,7 @@ const paintsOwnBox = (owner: Element, ctx: RuleContext): boolean => {
     layer.style.visibility === "visible" &&
     (layer.bg.a > 0 ||
       layer.image !== null ||
-      layer.style.boxShadow !== "none" ||
+      visibleShadow(layer.style.boxShadow) ||
       !noImage(layer.style.backgroundImage))
   );
 };
@@ -9868,7 +9868,7 @@ const castUnseen = (
   { worst }: Outcome,
   need: number
 ): boolean =>
-  sample.style.textShadow !== "none" &&
+  visibleShadow(sample.style.textShadow) &&
   found !== null &&
   !approximate(found) &&
   !(worst >= need && castHolds(sample, need));

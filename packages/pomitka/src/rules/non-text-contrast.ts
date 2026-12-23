@@ -26,7 +26,7 @@ import {
   visuallyHidden,
 } from "../core/dom";
 import { attrOf, closestOf, isTextNode, matchesOf, parentOf } from "../core/el";
-import { inertFilter } from "../core/fills";
+import { inertFilter, visibleShadow } from "../core/fills";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { paintsAbove, paintsBefore, paintsBetween } from "../core/order";
@@ -740,7 +740,7 @@ const sitsInside = (host: Element, style: CSSStyleDeclaration): boolean =>
   );
 
 const sheer = (style: CSSStyleDeclaration): boolean =>
-  style.boxShadow !== "none" ||
+  visibleShadow(style.boxShadow) ||
   [
     style.backgroundColor,
     ...SIDES.filter(
@@ -813,7 +813,7 @@ const paintsSomething = (el: Element): boolean => {
   return (
     (fill !== null && fill.a > 0) ||
     style.backgroundImage !== "none" ||
-    style.boxShadow !== "none" ||
+    visibleShadow(style.boxShadow) ||
     SIDES.some(
       (side) =>
         leadingNumber(style.getPropertyValue(`border-${side}-width`)) > 0 &&
@@ -2068,7 +2068,7 @@ const fontPaint = (graphic: Graphic): Paint => {
     reasons.push(REASONS.wide);
   }
 
-  if (style.textShadow !== "none") {
+  if (visibleShadow(style.textShadow)) {
     reasons.push(REASONS.shadow);
   }
 
@@ -2109,7 +2109,7 @@ const flatBox = (node: Element, style: CSSStyleDeclaration): boolean =>
   style.mixBlendMode === "normal" &&
   (style.maskImage === "" || style.maskImage === "none") &&
   (style.backdropFilter ?? "none") === "none" &&
-  style.boxShadow === "none" &&
+  !visibleShadow(style.boxShadow) &&
   style.outlineStyle === "none" &&
   style.clipPath === "none" &&
   style.transform === "none" &&

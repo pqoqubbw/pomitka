@@ -9,6 +9,7 @@ import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, styleOf } from "../core/dom";
 import { matchesOf, parentOf, isTextNode } from "../core/el";
+import { visibleShadow } from "../core/fills";
 import { BORDER_SIDES, HUMAN_TEXT } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
@@ -206,8 +207,8 @@ const hasCue = (
   decorated(style) ||
   hasBorder(style, backdrop) ||
   (style.outlineStyle !== "none" && leadingNumber(style.outlineWidth) > 0) ||
-  style.boxShadow !== "none" ||
-  style.textShadow !== "none" ||
+  visibleShadow(style.boxShadow) ||
+  visibleShadow(style.textShadow) ||
   style.backgroundImage !== "none" ||
   differs(style.backgroundColor, backdrop) ||
   hasPseudo(el, "::before") ||

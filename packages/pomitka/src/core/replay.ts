@@ -32,6 +32,7 @@ import {
   unseen,
   GRADIENT_LAYER,
   SHADOW_SPLIT,
+  visibleShadow,
 } from "./fills";
 import type { Free } from "./fills";
 import {
@@ -553,18 +554,15 @@ const hazy = (shadow: string): boolean =>
   );
 
 const haloOf = (style: CSSStyleDeclaration): number => {
-  const shadows =
-    style.boxShadow === "none"
-      ? []
-      : split(style.boxShadow).map((layer) => {
-          const [x = 0, y = 0, blur = 0, spread = 0] = [
-            ...layer.matchAll(LENGTH),
-          ].map((match) => Number(match.groups?.size ?? 0));
+  const shadows = visibleShadow(style.boxShadow)
+    ? split(style.boxShadow).map((layer) => {
+        const [x = 0, y = 0, blur = 0, spread = 0] = [
+          ...layer.matchAll(LENGTH),
+        ].map((match) => Number(match.groups?.size ?? 0));
 
-          return (
-            Math.max(Math.abs(x), Math.abs(y)) + blur * 2 + Math.abs(spread)
-          );
-        });
+        return Math.max(Math.abs(x), Math.abs(y)) + blur * 2 + Math.abs(spread);
+      })
+    : [];
   const outline =
     style.outlineStyle === "none"
       ? 0
@@ -673,7 +671,7 @@ const paintsBox = (style: CSSStyleDeclaration): boolean =>
   style.visibility === "visible" &&
   (alphaOf(style.backgroundColor) > 0 ||
     style.backgroundImage !== "none" ||
-    style.boxShadow !== "none" ||
+    visibleShadow(style.boxShadow) ||
     bordered(style));
 
 const maskOf = (style: CSSStyleDeclaration, name: string): string =>
@@ -1198,7 +1196,7 @@ const apart = (
     area !== null &&
     haze !== null &&
     style.position === "absolute" &&
-    style.boxShadow === "none" &&
+    !visibleShadow(style.boxShadow) &&
     style.outlineStyle === "none" &&
     (maskTiles(style, box) ?? [box]).every(
       (part) => !meets(grown(part, haze), grown(area, APART))
@@ -2780,7 +2778,7 @@ const hollow = (
   if (
     alphaOf(style.backgroundColor) > 0 ||
     style.backgroundImage !== "none" ||
-    style.boxShadow !== "none" ||
+    visibleShadow(style.boxShadow) ||
     grouped(style)
   ) {
     return false;
@@ -2868,7 +2866,7 @@ const parkedClear = (
     scene.frame === null &&
     scene.glass === null &&
     scene.pin === null &&
-    style.boxShadow === "none" &&
+    !visibleShadow(style.boxShadow) &&
     style.filter === "none" &&
     style.outlineStyle === "none" &&
     foreAbove(el, { last, style }, scene.el) &&
@@ -2900,7 +2898,7 @@ const besideText = (
 ): boolean =>
   scene.frame === null &&
   scene.glass === null &&
-  style.boxShadow === "none" &&
+  !visibleShadow(style.boxShadow) &&
   style.filter === "none" &&
   style.outlineStyle === "none" &&
   backdropOf(style) === "none" &&
@@ -2931,7 +2929,7 @@ const inOtherTracks = (
   const box =
     scene.frame === null &&
     scene.glass === null &&
-    style.boxShadow === "none" &&
+    !visibleShadow(style.boxShadow) &&
     style.filter === "none" &&
     style.outlineStyle === "none" &&
     backdropOf(style) === "none"
@@ -3907,7 +3905,7 @@ const skinOf = (node: Node, facts: Facts, scene: Scene): string[] => {
 
   facts.wide ||= paintsOf(style).some(vivid);
 
-  if (style.boxShadow !== "none") {
+  if (visibleShadow(style.boxShadow)) {
     facts.haze ||= hazy(style.boxShadow);
     decl.push(`box-shadow:${style.boxShadow}`);
   }
@@ -3958,7 +3956,7 @@ const strengthOf = ({ kids, media, style, veils }: Node): number => {
     veils.length === 0 &&
     !media &&
     !bordered(style) &&
-    style.boxShadow === "none";
+    !visibleShadow(style.boxShadow);
   const tones = [
     style.backgroundColor,
     ...(style.backgroundImage.match(COLOR_TOKEN) ?? []),
@@ -4450,7 +4448,7 @@ const toneOf = (owner: Element): Tone | null => {
     color.rgba.a !== 1 ||
     style.backgroundImage !== "none" ||
     bordered(style) ||
-    style.boxShadow !== "none"
+    visibleShadow(style.boxShadow)
   ) {
     return null;
   }
@@ -5282,8 +5280,9 @@ const boxTones = (
   node: Element,
   style: CSSStyleDeclaration
 ): (string | Rgba)[] | null => {
-  const shadows =
-    style.boxShadow === "none" ? [] : shadowTones(style.boxShadow);
+  const shadows = visibleShadow(style.boxShadow)
+    ? shadowTones(style.boxShadow)
+    : [];
 
   if (
     shadows === null ||
@@ -5775,7 +5774,7 @@ const canvasNode = (
   if (
     grouped(root) ||
     bordered(root) ||
-    root.boxShadow !== "none" ||
+    visibleShadow(root.boxShadow) ||
     root.contain !== "none" ||
     style.contain !== "none" ||
     lazy(root) ||
@@ -6000,7 +5999,7 @@ const steadyBy = (scene: Scene, node: Element, position: string): boolean => {
 const bareRim = (style: CSSStyleDeclaration): boolean =>
   alphaOf(style.backgroundColor) === 0 &&
   style.backgroundImage === "none" &&
-  style.boxShadow === "none" &&
+  !visibleShadow(style.boxShadow) &&
   style.outlineStyle === "none" &&
   bordered(style) &&
   !grouped(style) &&
@@ -6155,7 +6154,7 @@ const SHRUNK =
   /^(?:none|matrix\((?:0|1|0?\.\d+), 0, 0, (?:0|1|0?\.\d+), 0, 0\))$/u;
 
 const inwardShadow = (style: CSSStyleDeclaration): boolean =>
-  style.boxShadow === "none" ||
+  !visibleShadow(style.boxShadow) ||
   style.boxShadow
     .split(SHADOW_SPLIT)
     .every((shadow) => shadow.includes("inset"));
@@ -6187,7 +6186,7 @@ const holdsPseudo = (el: Element, style: CSSStyleDeclaration): boolean =>
 const wordsEnd = (el: Element, style: CSSStyleDeclaration): number | null => {
   const bottoms = textRects(el).map(({ bottom }) => bottom);
 
-  return bottoms.length > 0 && style.textShadow !== "none"
+  return bottoms.length > 0 && visibleShadow(style.textShadow)
     ? null
     : Math.max(...bottoms, el.getBoundingClientRect().bottom);
 };
@@ -6822,7 +6821,7 @@ const drawable = (el: Element): boolean => {
 
   return (
     !matchMedia("(forced-colors: active)").matches &&
-    own.textShadow === "none" &&
+    !visibleShadow(own.textShadow) &&
     !((leadingNumber(own.webkitTextStrokeWidth) || 0) > 0)
   );
 };

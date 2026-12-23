@@ -1795,6 +1795,13 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="position: relative; height: 60px; background: rgb(255, 255, 255)"><i style="position: absolute; left: 116px; top: 0; width: 60px; height: 40px; background: rgb(0, 0, 0); filter: blur(8px)"></i>
+        <h3 data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: relative; margin: 0; padding: 10px 0; color: rgb(153, 153, 153); font: 400 16px sans-serif; text-shadow: rgba(0, 0, 0, 0) 0 0 0, rgba(0, 0, 0, 0) 0 0 0">Y más lindo :)</h3>
+      </div>`,
+    name: "somosinternet.co heading whose text shadows are fully transparent",
+  },
+  {
+    html: `
       <div style="background: oklch(0.985 0 0); padding: 20px; font: 14px sans-serif">
         <p style="margin: 0; color: oklch(0.556 0 0)">Neutral 500 on neutral 50</p>
         <p data-expect="contrast:certain" style="margin: 0; color: oklch(0.56 0 0)">One gray lighter</p>

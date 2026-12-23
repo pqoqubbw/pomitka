@@ -1455,7 +1455,7 @@ const readable = (
   (holder === null || !scrollsNow(holder, getComputedStyle(holder))) &&
   !(
     stretched(shift) &&
-    (style.clipPath !== "none" || style.boxShadow !== "none")
+    (style.clipPath !== "none" || visibleShadow(style.boxShadow))
   );
 
 const SPACES = /\s+/u;

@@ -16,6 +16,7 @@ import {
   tagOf,
 } from "../core/dom";
 import { attrOf, matchesOf } from "../core/el";
+import { visibleShadow } from "../core/fills";
 import { HUMAN_TEXT, WIDE_COLOR } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { placeholderOf } from "../core/placeholder";
@@ -168,7 +169,7 @@ const reasonsOf = (style: CSSStyleDeclaration, alpha: number): string[] => {
     reasons.push(REASONS.transparent);
   }
 
-  if (style.textShadow !== "none") {
+  if (visibleShadow(style.textShadow)) {
     reasons.push(REASONS.shadow);
   }
 

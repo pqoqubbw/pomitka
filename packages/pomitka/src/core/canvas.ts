@@ -3,6 +3,7 @@ import { parseColor } from "./color";
 import { upright } from "./cover";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
+import { visibleShadow } from "./fills";
 import { SIDES } from "./keywords";
 import { recheckLater } from "./later";
 import { leadingNumber } from "./number";
@@ -235,7 +236,7 @@ const isCanvas = (el: Element): el is HTMLCanvasElement =>
 const bare = (s: CSSStyleDeclaration): boolean =>
   s.filter === "none" &&
   (s.backdropFilter ?? "none") === "none" &&
-  s.boxShadow === "none" &&
+  !visibleShadow(s.boxShadow) &&
   s.backgroundImage === "none" &&
   parseColor(s.backgroundColor)?.rgba.a === 0 &&
   (s.objectFit === "fill" || s.objectFit === "") &&

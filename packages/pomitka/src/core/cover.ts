@@ -19,6 +19,7 @@ import {
   shadowBands,
   sweptPseudo,
   unseen,
+  visibleShadow,
 } from "./fills";
 import type { Free, Tones } from "./fills";
 import { FOREIGN } from "./foreign";
@@ -947,7 +948,7 @@ const blurTones = (el: Element, s: CSSStyleDeclaration): Tones => {
     REPLACED.has(tagOf(el)) ||
     el.childElementCount > 0 ||
     ownText(el) ||
-    s.boxShadow !== "none" ||
+    visibleShadow(s.boxShadow) ||
     PSEUDOS.some((pseudo) => {
       const { content } = getComputedStyle(el, pseudo);
 
@@ -994,7 +995,7 @@ const addPaint = (
   const own = ownText(el);
   const text =
     own &&
-    s.textShadow === "none" &&
+    !visibleShadow(s.textShadow) &&
     !mayHavePseudos(el, ctx) &&
     !paintsBox(el, s, ctx);
   const whole = own || paintsBox(el, s, ctx);
