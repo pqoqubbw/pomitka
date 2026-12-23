@@ -1409,6 +1409,16 @@ const BUILT: readonly {
   },
   {
     html: `
+      <div style="position:relative;isolation:isolate;height:100%;overflow:hidden;background:#fff">
+        <svg viewBox="0 0 40 40" fill="none" style="position:absolute;left:0;top:0;width:40px;height:40px;overflow:visible"><path fill="url(#spill-fill)" d="M0 0h360v64H0z"></path><path stroke="#111827" stroke-width="2" d="M0 90h360"></path><defs><linearGradient id="spill-fill" x1="0" x2="360" y1="0" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#111827"></stop><stop offset="1" stop-color="#1e3a8a"></stop></linearGradient></defs></svg>
+        <p data-want="pass" style="${TEXT}position:absolute;left:120px;top:8px;color:#e5e7eb">On the drawing</p>
+        <p data-want="certain" style="${TEXT}position:absolute;left:120px;top:36px;color:#374151">Lost on the drawing</p>
+        <p data-want="pass" style="${TEXT}position:absolute;left:120px;top:94px;color:#374151">Below it</p>
+      </div>`,
+    name: "small svg whose shapes run far past its box under the text",
+  },
+  {
+    html: `
       <div style="position:relative;isolation:isolate;height:100%;overflow:hidden;border-radius:16px;background:#212126">
         <div aria-hidden="true" style="position:absolute;inset:0;z-index:10;pointer-events:none">
           <svg viewBox="0 0 360 120" fill="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible"><path fill="#fff" fill-opacity="0.05" d="M20 10h320v100H20z"></path><path stroke="#fff" stroke-opacity="0.05" d="M20 10h320v100H20z"></path></svg>

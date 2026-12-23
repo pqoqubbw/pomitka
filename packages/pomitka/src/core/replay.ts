@@ -238,6 +238,7 @@ type Scene = {
   lines: readonly DOMRect[];
   skip: Element | null;
   stirs: Animation[];
+  hushed: Animation[];
   ok: boolean;
   sweep: Box | null;
   raw: boolean;
@@ -813,9 +814,20 @@ const snug = (el: Element): boolean => {
 const framed = (el: Element): boolean =>
   MEDIA.has(tagOf(el)) && tagOf(el) !== "picture";
 
+const wideOpen = (style: CSSStyleDeclaration): boolean =>
+  style.overflowX === "visible" && style.overflowY === "visible";
+
+const unfiltered = (el: Element): boolean =>
+  [...el.querySelectorAll("*")].every(
+    (part) => getComputedStyle(part).filter === "none"
+  );
+
 const spills = (el: Element, style: CSSStyleDeclaration): boolean =>
   (style.overflowX === "visible" || style.overflowY === "visible") &&
-  !(tagOf(el) === "svg" && snug(el));
+  !(
+    tagOf(el) === "svg" &&
+    (snug(el) || (wideOpen(style) && unfiltered(el)))
+  );
 
 const oddClip = (
   el: Element,
@@ -2580,16 +2592,24 @@ const gates = (
   style.mixBlendMode === "normal" &&
   backdropOf(style) === "none";
 
+const selfPainted = (
+  { el, rect, style }: Node,
+  scene: Scene
+): boolean =>
+  GAUGES.has(tagOf(el)) ||
+  scene.request.native(el, style) ||
+  oddBox(style) ||
+  outlined(style, rect, scene.reach) ||
+  marked(el, style, scene);
+
 const unfit = (node: Node, scene: Scene): boolean => {
-  const { el, rect, style } = node;
+  const { el, style } = node;
 
   return (
     (el.namespaceURI === SVG_NS && vectorOf(el, style, scene.ctx) === null) ||
-    GAUGES.has(tagOf(el)) ||
+    selfPainted(node, scene) ||
     !(leveled(el, scene.frame) || spun(node, scene)) ||
     style.translate.split(" ").length > 2 ||
-    scene.request.native(el, style) ||
-    oddBox(style) ||
     oddShape(
       style,
       unscaled(scene) && !scene.inChain.has(el),
@@ -2597,8 +2617,6 @@ const unfit = (node: Node, scene: Scene): boolean => {
     ) ||
     oddGlass(el, style, scene) ||
     offPalette(style) ||
-    outlined(style, rect, scene.reach) ||
-    marked(el, style, scene) ||
     torn(el, style)
   );
 };
@@ -3178,7 +3196,9 @@ const hazeFor = (node: Node, scene: Scene): Haze | null => {
     style.mixBlendMode !== "normal" ||
     el.childElementCount > 0 ||
     scene.ctx.shadowRootOf(el) !== null ||
+    el.namespaceURI === SVG_NS ||
     SELF_DRAWN.has(tagOf(el)) ||
+    selfPainted(node, scene) ||
     !movesOnly(el, false)
   ) {
     return null;
@@ -3231,9 +3251,7 @@ const admitted = (node: Node, scene: Scene): boolean => {
 
   node.haze = hazeFor(node, scene);
 
-  if (node.haze === null) {
-    scene.stirs.push(...stirs);
-  }
+  (node.haze === null ? scene.stirs : scene.hushed).push(...stirs);
 
   return node.haze !== null || !odd;
 };
@@ -3785,7 +3803,7 @@ const drawing = (
   return `<svg xmlns="${SVG_NS}"${vector.attrs}${styled([
     "position:absolute",
     "display:block",
-    "overflow:hidden",
+    `overflow:${wideOpen(style) ? "visible" : "hidden"}`,
     `left:${pad[3] ?? 0}px`,
     `top:${pad[0] ?? 0}px`,
     `width:${rect.width - (left ?? 0) - (right ?? 0)}px`,
@@ -7339,6 +7357,7 @@ const sceneOf = (
         slip,
         spread: frosted,
         stirs: [],
+        hushed: [],
         sweep: sweepOf(reach, slip, loose),
         top: [],
         turned: new Map(),
@@ -7523,13 +7542,23 @@ const drafted = (
   const built = painters !== null && build(scene, painters);
   const stirs = scene.stirs.filter((stir) => !framing(stir, frame));
 
-  if (stirs.length > 0) {
-    wakeAfter(el, stirs, ctx);
+  const running = [...stirs, ...scene.hushed];
 
-    return brief(el, stirs) ? "soon" : null;
+  if (running.length > 0) {
+    wakeAfter(el, running, ctx);
+
+    if (brief(el, running)) {
+      return "soon";
+    }
   }
 
-  STIRRED.delete(el);
+  if (stirs.length > 0) {
+    return null;
+  }
+
+  if (running.length === 0) {
+    STIRRED.delete(el);
+  }
 
   if (!built) {
     return null;

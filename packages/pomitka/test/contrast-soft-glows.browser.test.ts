@@ -79,6 +79,24 @@ describe.runIf(REPLAYS)("wide glows under see-through buttons", () => {
       },
     ],
     [
+      "reviews text over a bullet that a dim layer draws",
+      {
+        glow: "display: list-item; list-style: square inside; font-size: 400px; line-height: 200px; color: rgb(255, 255, 255); background: rgba(255, 255, 255, 0.05); filter: blur(1px)",
+        ink: "rgb(248, 245, 242)",
+        page: DARK,
+        tier: "review",
+      },
+    ],
+    [
+      "reviews text over a layer with a border image",
+      {
+        glow: "border: 100px solid rgb(6, 6, 14); border-image: linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255)) 1; background: rgba(255, 255, 255, 0.05); filter: blur(1px); box-sizing: border-box",
+        ink: "rgb(248, 245, 242)",
+        page: DARK,
+        tier: "review",
+      },
+    ],
+    [
       "reviews faint text that the glow could save on a page without a background",
       {
         glow: "opacity: 0.8; background: rgb(0, 0, 0); filter: blur(80px)",
