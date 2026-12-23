@@ -3103,4 +3103,53 @@ describe("contrast on more rows taken from real pages", () => {
       }
     }
   });
+
+  it("circuithub.com steps that scroll over a sticky dark stage get one answer at every scroll position", async () => {
+    document.body.innerHTML = `
+      <style>
+        .story { position: relative; background: rgb(232, 234, 236); }
+        .stage { position: sticky; z-index: 0; top: 0; height: 100vh; overflow: hidden; }
+        .mask { position: absolute; inset: 20px; background: rgb(17, 24, 39); }
+        .shade { position: absolute; inset: 0; background-image: linear-gradient(90deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.25)); }
+        .steps { position: relative; z-index: 1; margin-top: -100vh; }
+        .steps section { height: 120vh; padding: 60px; box-sizing: border-box; }
+        .steps p { color: rgb(255, 255, 255); }
+      </style>
+      <div style="height: 300px"></div>
+      <section class="story">
+        <div class="stage"><div class="mask"><div class="shade"></div></div></div>
+        <div class="steps">
+          <section><p data-expect="contrast:review">First step</p></section>
+          <section>
+            <p data-expect="contrast:review">Every board takes its own route</p>
+            <p data-expect="contrast:review" style="color: rgb(60, 60, 60)">Dark words on the pale section</p>
+            <div style="position: relative; background: rgb(255, 255, 255)"><p style="color: rgb(60, 60, 60)">A solid card</p></div>
+          </section>
+          <section><p data-expect="contrast:review">Third step</p></section>
+        </div>
+      </section>
+      <div style="height: 900px"></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const seen = [mismatches(engine, "aa")];
+
+    try {
+      for (const top of [700, 1500, 0]) {
+        window.scrollTo(0, top);
+        engine.rescan();
+
+        await new Promise((resolve) => {
+          setTimeout(resolve, 700);
+        });
+
+        await engine.flushNow();
+        seen.push(mismatches(engine, "aa"));
+      }
+    } finally {
+      window.scrollTo(0, 0);
+    }
+
+    expect(seen).toStrictEqual([[], [], [], []]);
+  });
 });

@@ -915,6 +915,7 @@ describe("contrast while an entrance animation runs", () => {
         await new Promise((resolve) => {
           setTimeout(resolve, 1500);
         });
+
         await engine.flushNow();
         seen.push(reasons(engine));
       }

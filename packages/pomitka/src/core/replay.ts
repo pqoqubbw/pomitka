@@ -6670,6 +6670,20 @@ const pinsWith = (scene: Scene, layer: Element): boolean => {
 const restsIn = (scene: Scene, layer: Element): boolean =>
   scene.pin !== null && !scene.above.has(layer) && pinsWith(scene, layer);
 
+const setAdrift = (scene: Scene, el: Element): void => {
+  for (
+    let at: Element | null = el;
+    at && !scene.inChain.has(at);
+    at = flatParentOf(at)
+  ) {
+    const node = scene.nodes.get(at);
+
+    if (node !== undefined) {
+      node.adrift = true;
+    }
+  }
+};
+
 const passesBy = (scene: Scene, el: Element): boolean => {
   const node = attach(scene, el);
 
@@ -6677,7 +6691,7 @@ const passesBy = (scene: Scene, el: Element): boolean => {
     return false;
   }
 
-  node.adrift = true;
+  setAdrift(scene, el);
 
   return true;
 };
@@ -6719,7 +6733,9 @@ const placed = (
     return false;
   }
 
-  node.adrift ||= stray;
+  if (stray) {
+    setAdrift(scene, el);
+  }
 
   return true;
 };

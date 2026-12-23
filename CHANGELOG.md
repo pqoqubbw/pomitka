@@ -41,6 +41,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges a text over or inside a gradient that slides (`background-position` in an endless animation) over all the colors of the gradient. A gradient tile smaller than its box no longer counts as see-through when it repeats.
 - `contrast` reads text beside a scroll box that has nothing to scroll and paints nothing.
 - `contrast` follows a page gradient that repeats below the first screen, which happens when `html` is only as tall as the window.
+- `contrast` gives text that scrolls over a sticky full-screen layer the same `review` at every scroll position. It used to measure the layer where it stood at that moment and could report a failure or a pass that the next scroll changed.
 - `contrast` reads a photo with no date only when it matches the copy on screen or a second load, so an address that answers with another photo each time gives `review`.
 - `list` reports a certain failure only when an item has no list around it or a list has no items. An item wrapped in a `div` and a stray element beside real items are `review`, and an empty divider in a list is not reported.
 - `aria-children` reports a certain failure only when the container has none of the children its role needs. An extra button beside real tabs is `review`.
