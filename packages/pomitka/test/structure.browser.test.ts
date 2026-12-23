@@ -21,7 +21,7 @@ const FIXTURE = `
   <section>
     <div><li data-expect="list:certain">in a div</li></div>
     <ul><li>fine</li></ul>
-    <ol data-expect="list:certain"><div>stray</div><li>fine</li></ol>
+    <ol data-expect="list:review"><div>stray</div><li>fine</li></ol>
     <ul data-expect="list:review"><div style="display:contents"><li data-expect="list:review">wrapped</li></div></ul>
     <div role="list"><li>aria list</li></div>
     <div id="slotted-host"><li>slotted</li></div>

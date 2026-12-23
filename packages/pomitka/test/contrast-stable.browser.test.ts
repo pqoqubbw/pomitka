@@ -619,6 +619,22 @@ describe("text beside a pinned section with a moving part", () => {
     expect(snapshot(engine)).toStrictEqual([]);
   });
 
+  it("passes the fixed link when the body hands its scrolling to the page", async () => {
+    document.body.style.cssText = "overflow: hidden auto";
+    document.body.innerHTML = PINNED_SECTION;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const found = snapshot(engine);
+
+    document.body.removeAttribute("style");
+
+    expect(found).toStrictEqual([]);
+  });
+
   it("never asks about the text while the part moves", async () => {
     document.body.innerHTML = PINNED_SECTION;
 

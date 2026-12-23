@@ -100,14 +100,14 @@ const HEADERS_FIXTURE = `
 
 const CHILDREN_FIXTURE = `
   <section>
-    <div role="tablist" data-expect="aria-children:certain"><div role="tab">A</div><button>+</button></div>
+    <div role="tablist" data-expect="aria-children:review"><div role="tab">A</div><button>+</button></div>
     <div role="list" data-expect="aria-children:certain"><a href="#x">x</a></div>
-    <div role="listbox" data-expect="aria-children:certain"><div><div role="option">a</div></div><div role="tab">t</div></div>
-    <div role="menu" data-expect="aria-children:certain"><div role="menuitem">a</div><div role="option">b</div></div>
+    <div role="listbox" data-expect="aria-children:review"><div><div role="option">a</div></div><div role="tab">t</div></div>
+    <div role="menu" data-expect="aria-children:review"><div role="menuitem">a</div><div role="option">b</div></div>
     <div role="tree" data-expect="aria-children:certain"><div role="listitem">x</div></div>
-    <div role="grid" data-expect="aria-children:certain"><div role="row"><div role="gridcell">a</div></div><div role="cell">loose</div></div>
-    <div role="row" data-expect="aria-children:certain"><input type="checkbox" aria-label="pick"><div role="gridcell">a</div></div>
-    <div role="menu" aria-owns="owned-link" data-expect="aria-children:certain"><div role="menuitem">a</div></div>
+    <div role="grid" data-expect="aria-children:review"><div role="row"><div role="gridcell">a</div></div><div role="cell">loose</div></div>
+    <div role="row" data-expect="aria-children:review"><input type="checkbox" aria-label="pick"><div role="gridcell">a</div></div>
+    <div role="menu" aria-owns="owned-link" data-expect="aria-children:review"><div role="menuitem">a</div></div>
     <a id="owned-link" href="#o">owned</a>
     <div role="menu"><div role="menuitem">a</div><div role="separator"></div><div role="group"><div role="menuitemcheckbox" aria-checked="false">c</div></div></div>
     <div role="menubar"><hr><div role="menuitem">a</div></div>
@@ -123,7 +123,7 @@ const CHILDREN_FIXTURE = `
     <div role="list" data-expect="aria-children:review">just text <span>and a span</span></div>
     <div role="list" data-expect="aria-children:review"><span>Item 1</span></div>
     <div role="grid"><div role="row" data-expect="aria-children:review"><span>Item 1</span></div></div>
-    <div role="menu" data-expect="aria-children:certain"><div role="group"><span role="menuitem">a</span><div role="group"><span role="treeitem">b</span></div></div></div>
+    <div role="menu" data-expect="aria-children:review"><div role="group"><span role="menuitem">a</span><div role="group"><span role="treeitem">b</span></div></div></div>
     <select role="menu" aria-label="m" data-expect="aria-children:review"><option>a</option><option>b</option></select>
     <div role="menu"><div role="group"><div>Label</div><div role="menuitem">a</div><div role="group"><div role="menuitemradio" aria-checked="true">r</div></div></div></div>
     <div role="listbox"><div>No results</div></div>

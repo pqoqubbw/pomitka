@@ -1395,8 +1395,7 @@ const visit = (
     addPaint(el, s, walk, index, order, ctx);
   }
 
-  const inner =
-    !pinnedHere && scrolls(s) && el !== DOC.documentElement(document);
+  const inner = !pinnedHere && scrolls(s) && !viewportFlow(el);
 
   if (inner) {
     const painter = {
@@ -2776,6 +2775,12 @@ const sweeps = (
   );
 };
 
+const inView = (box: Box): boolean =>
+  box.left < innerWidth &&
+  box.right > 0 &&
+  box.top < innerHeight &&
+  box.bottom > 0;
+
 const reaches = (
   pin: Pinned,
   rect: DOMRect | null,
@@ -2784,7 +2789,10 @@ const reaches = (
   ctx: RuleContext
 ): boolean => {
   if (rect === null) {
-    return true;
+    return (
+      !(pin.fixed && viewFixed(pin.el)) ||
+      touches(reachIn(pin, index, seen, ctx), inView)
+    );
   }
 
   const text = shift(boxOf(rect), scrollX, scrollY);
@@ -2909,6 +2917,7 @@ const meetAt = (pin: Pinned, band: Box | null): DOMRect | undefined => {
 
 const panned = (el: Element, s: CSSStyleDeclaration): boolean =>
   (scrolls(s) &&
+    !viewportFlow(el) &&
     (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth)) ||
   el.scrollTop !== 0 ||
   el.scrollLeft !== 0;

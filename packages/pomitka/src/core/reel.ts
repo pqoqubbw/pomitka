@@ -20,6 +20,8 @@ const NEAR = 0.001;
 
 const HAVE_FRAME = 2;
 
+const BACK = 0.5;
+
 const EVENTS = [
   "loadeddata",
   "play",
@@ -167,23 +169,14 @@ const twinOf = (video: HTMLVideoElement): Twin => {
   return twin;
 };
 
-type Seen = { again: boolean; src: string; time: number };
-
-const SEEN = new WeakMap<HTMLVideoElement, Seen>();
-
 const replays = (video: HTMLVideoElement): boolean => {
-  const { currentSrc: src, currentTime: time } = video;
-  const known = SEEN.get(video);
-  const again = known?.src === src && (known.again || time < known.time - NEAR);
+  const { currentTime, duration, played } = video;
+  const furthest = played.length === 0 ? 0 : played.end(played.length - 1);
 
-  SEEN.set(video, { again, src, time });
-
-  return again && !video.paused;
+  return furthest - currentTime > Math.min(BACK, duration / 2);
 };
 
 const resting = (video: HTMLVideoElement): boolean | "soon" => {
-  const again = replays(video);
-
   if (video.seeking) {
     hold(video, SEEK_MS);
 
@@ -196,7 +189,12 @@ const resting = (video: HTMLVideoElement): boolean | "soon" => {
 
   const left = video.duration - video.currentTime;
 
-  if (video.loop || again || !Number.isFinite(left) || left > MAX_REST) {
+  if (
+    video.loop ||
+    replays(video) ||
+    !Number.isFinite(left) ||
+    left > MAX_REST
+  ) {
     return false;
   }
 
