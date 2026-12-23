@@ -28,7 +28,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `focus-lost` also reports a button that disables itself when pressed from the keyboard, which drops focus to the page in Chrome and Safari.
 - `focus-appearance` subtracts the part of the outline that `overflow` cuts off.
 - `color-scheme` reads the background of a wrapper that fills the page, not only of `html` and `body`.
-- `motion-reduced` adds `opacity: 1` or `visibility: visible` to its fix when the element is hidden without its animation.
+- `motion-reduced` adds `opacity: 1` or `visibility: visible` to its fix when the element has content and is hidden without its animation.
+- `contrast` says nothing about text over a CSS background image until the image has been read, for at most 3 seconds, and keeps a "Contrast?" chip in place while it checks the text again.
 
 ## 0.0.3 (2026-12-15)
 
