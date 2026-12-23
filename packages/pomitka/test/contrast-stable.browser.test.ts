@@ -584,6 +584,82 @@ describe("text in a fixed layer inside a scrolled shell", () => {
   });
 });
 
+const PINNED_SECTION = `
+  <div style="background: rgb(255, 255, 255)">
+    <header style="position: fixed; left: 0; right: 0; top: 0; z-index: 10; height: 40px"><a id="link" href="#x" style="${TEXT} background: none; color: rgb(30, 30, 30)">Features</a></header>
+    <p id="first" style="${TEXT} background: none; padding-top: 60px; color: rgb(30, 30, 30)">Dark text at the top of the page</p>
+    <div style="height: 1200px"></div>
+    <div style="height: 2400px">
+      <section style="position: sticky; top: 0; height: 100vh"><div id="pill" style="position: absolute; left: 0; top: 200px; width: 300px; height: 60px; background: rgb(20, 20, 20)"></div></section>
+    </div>
+    <p id="over" style="${TEXT} background: none; position: relative; z-index: 1; margin: -1000px 0 0 400px; color: rgb(30, 30, 30)">Dark text that scrolls beside the pill</p>
+    <div style="height: 2000px"></div>
+  </div>`;
+
+const SLIDE_MS = 1500;
+
+const SLIDE_STEPS = [100, 300, 500, 700, 900, 1100, 1300];
+
+const nextFrame = async (): Promise<unknown> =>
+  await new Promise((resolve) => {
+    requestAnimationFrame(resolve);
+  });
+
+describe("text beside a pinned section with a moving part", () => {
+  afterEach(cleanUp);
+
+  it("passes a fixed link over a section that is pinned further down", async () => {
+    document.body.innerHTML = PINNED_SECTION;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([]);
+  });
+
+  it("never asks about the text while the part moves", async () => {
+    document.body.innerHTML = PINNED_SECTION;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const seen = new Set<string>();
+    const pill = document.querySelector<HTMLElement>("#pill");
+    const slide = pill?.animate(
+      [{ transform: "translateY(60px)" }, { transform: "translateY(0)" }],
+      SLIDE_MS
+    );
+
+    slide?.pause();
+
+    for (const at of SLIDE_STEPS) {
+      if (slide) {
+        slide.currentTime = at;
+      }
+
+      engine.rescan();
+      await engine.flushNow();
+      await nextFrame();
+
+      for (const line of snapshot(engine)) {
+        seen.add(line);
+      }
+    }
+
+    slide?.finish();
+    await settle(engine);
+
+    expect({ after: snapshot(engine), seen: [...seen] }).toStrictEqual({
+      after: [],
+      seen: [],
+    });
+  });
+});
+
 describe("pages seen without an element registry", () => {
   afterEach(cleanUp);
 

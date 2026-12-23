@@ -30,6 +30,14 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `color-scheme` reads the background of a wrapper that fills the page, not only of `html` and `body`.
 - `motion-reduced` adds `opacity: 1` or `visibility: visible` to its fix when the element has content and is hidden without its animation.
 - `contrast` says nothing about text over a CSS background image until the image has been read, for at most 3 seconds, and keeps a "Contrast?" chip in place while it checks the text again.
+- `contrast` keeps its last answer while a part of a fixed or sticky layer moves, for at most 3 seconds, so a "Contrast?" chip no longer blinks when a header or a pinned section animates.
+- `contrast` compares text in a fixed or sticky header with other pinned layers where they sit at the top of the page. A pinned section further down or a skip link parked off screen no longer turns the whole header into `review`.
+- An animation inside a pinned layer no longer makes `contrast`, `non-text-contrast` and `target` treat that layer as if it covered the whole page.
+- `name`, `non-text-contrast` and other checks look at a button again when only something inside it is shown, hidden or restyled.
+- The placeholder checks and `name` keep one answer while a script types and deletes a placeholder.
+- `clipped-text` ignores text that waits below its box for a reveal animation.
+- `user-select` gives the same answer for a slide at any scale.
+- Improve checks finish on pages that never stop changing, and a stylesheet that is still loading no longer hides their findings.
 
 ## 0.0.3 (2026-12-15)
 

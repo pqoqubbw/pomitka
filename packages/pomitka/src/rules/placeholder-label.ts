@@ -1,6 +1,7 @@
 import { accessibleName, labelsOf } from "../core/accname";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
+import { placeholderOf } from "../core/placeholder";
 import { code } from "../core/sheet";
 import { clip } from "../core/text";
 import type {
@@ -43,7 +44,7 @@ const sourceOf = (
   el: HTMLInputElement | HTMLTextAreaElement,
   name: string
 ): string | null => {
-  const placeholder = attrOf(el, "placeholder")?.trim() ?? "";
+  const placeholder = placeholderOf(el).trim();
   const title = attrOf(el, "title")?.trim() ?? "";
 
   if (title !== "" && name === title) {

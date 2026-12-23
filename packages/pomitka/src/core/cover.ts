@@ -96,6 +96,7 @@ type Index = {
   paints: Paint[];
   kinds: Map<Element, boolean>;
   moving: Set<Element> | null;
+  roaming: Set<Element> | null;
   mark: Mark | null;
   fragile: boolean;
   vw: number;
@@ -1073,6 +1074,38 @@ const movingOf = (index: Index): Set<Element> => {
   return index.moving;
 };
 
+const IN_PLACE: ReadonlySet<string> = new Set([
+  "backgroundColor",
+  "borderBottomColor",
+  "borderLeftColor",
+  "borderRightColor",
+  "borderTopColor",
+  "color",
+  "composite",
+  "computedOffset",
+  "easing",
+  "fill",
+  "offset",
+  "opacity",
+  "stroke",
+]);
+
+const staysPut = ({ effect }: Animation): boolean =>
+  effect instanceof KeyframeEffect &&
+  effect
+    .getKeyframes()
+    .every((frame) => Object.keys(frame).every((name) => IN_PLACE.has(name)));
+
+const roamingOf = (index: Index): Set<Element> => {
+  index.roaming ??= new Set(
+    [...movingOf(index)].filter(
+      (target) => !target.getAnimations().every(staysPut)
+    )
+  );
+
+  return index.roaming;
+};
+
 const still = (el: Element, index: Index): boolean => {
   const moving = movingOf(index);
 
@@ -1413,6 +1446,7 @@ const indexSteps = function* indexSteps(
     kinds: new Map(),
     mark: ctx.world?.mark() ?? null,
     moving: null,
+    roaming: null,
     orders: new Map(),
     origins: new Map(),
     paints: [],
@@ -2406,19 +2440,57 @@ const underneath = (
   );
 };
 
-const paintBoxes = (
+const STIR = { on: false };
+
+const fenceOf = (target: Element, pin: Element): Element | null => {
+  for (
+    let node: Element | null = target;
+    node && node !== pin;
+    node = flatParentOf(node)
+  ) {
+    if (getComputedStyle(node).position === "fixed") {
+      return null;
+    }
+
+    const over = flatParentOf(node);
+
+    if (over === null) {
+      return null;
+    }
+
+    const s = getComputedStyle(over);
+
+    if (
+      s.position !== "static" &&
+      CLIPS.has(s.overflowX) &&
+      CLIPS.has(s.overflowY)
+    ) {
+      return over;
+    }
+  }
+
+  return null;
+};
+
+const roomAround = (pin: Pinned): Box => {
+  const { bottom, left, right, top } = pin.el.getBoundingClientRect();
+
+  return {
+    bottom: bottom + innerHeight,
+    left: left - innerWidth,
+    right: right + innerWidth,
+    top: top - innerHeight,
+  };
+};
+
+type Spread = { boxes: Box[]; loose: Box | null };
+
+const boxesIn = (
   pin: Pinned,
   index: Index,
   seen: Seen,
   ctx: RuleContext
-): Box[] | null => {
-  if (
-    !still(pin.el, index) ||
-    [...movingOf(index)].some((target) => pin.el.contains(target))
-  ) {
-    return null;
-  }
-
+): Box[] => {
   const s = getComputedStyle(pin.el);
   const rect = pin.el.getBoundingClientRect();
   const clip = ownClip(pin.el, s, s.display === "inline");
@@ -2430,13 +2502,70 @@ const paintBoxes = (
       ].map((box) => boxOf(cutTo(box, clip)));
   const o = index.origins.get(pin.el) ?? { x: 0, y: 0 };
   const inner = new Set([...(index.bands.get(pin.el)?.values() ?? [])].flat());
+  const movers = [...movingOf(index)].filter((target) =>
+    pin.el.contains(target)
+  );
 
   return [
     ...own,
     ...[...inner]
-      .filter((painter) => !ghostOf(painter, index, seen))
+      .filter(
+        (painter) =>
+          !ghostOf(painter, index, seen) ||
+          movers.some((target) => target.contains(painter.el))
+      )
       .map((painter) => shift(painter.box, -o.x, -o.y)),
   ];
+};
+
+const reachIn = (
+  pin: Pinned,
+  index: Index,
+  seen: Seen,
+  ctx: RuleContext
+): Spread => {
+  const cache = ctx.pass("cover:reach", () => new Map<Element, Spread>());
+  const known = cache.get(pin.el);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const boxes = boxesIn(pin, index, seen, ctx);
+  let loose = still(pin.el, index) ? null : roomAround(pin);
+
+  for (const target of roamingOf(index)) {
+    if (pin.el.contains(target)) {
+      const fence = fenceOf(target, pin.el);
+
+      if (fence === null) {
+        loose ??= roomAround(pin);
+      } else {
+        boxes.push(boxOf(fence.getBoundingClientRect()));
+      }
+    }
+  }
+
+  const reach = { boxes, loose };
+
+  cache.set(pin.el, reach);
+
+  return reach;
+};
+
+const touches = (
+  { boxes, loose }: Spread,
+  hits: (box: Box) => boolean
+): boolean => {
+  if (boxes.some(hits)) {
+    return true;
+  }
+
+  const stirred = loose !== null && hits(loose);
+
+  STIR.on ||= stirred;
+
+  return stirred;
 };
 
 type Travel = { up: number; down: number };
@@ -2664,15 +2793,9 @@ const reaches = (
     return false;
   }
 
-  const cache = ctx.pass("cover:reach", () => new Map<Element, Box[] | null>());
-  let boxes = cache.get(pin.el);
-
-  if (boxes === undefined) {
-    boxes = paintBoxes(pin, index, seen, ctx);
-    cache.set(pin.el, boxes);
-  }
-
-  return boxes === null || boxes.some((box) => sweeps(box, text, pin, ctx));
+  return touches(reachIn(pin, index, seen, ctx), (box) =>
+    sweeps(box, text, pin, ctx)
+  );
 };
 
 const innerScroller = (el: Element, pin: Element): Element | null => {
@@ -2816,13 +2939,20 @@ const sideways = (ctx: RuleContext): boolean =>
       );
     }));
 
-const calm = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
+const settledIn = (pin: Pinned, index: Index): boolean =>
   still(pin.el, index) &&
-  ![...movingOf(index)].some((target) => pin.el.contains(target)) &&
+  ![...roamingOf(index)].some((target) => pin.el.contains(target));
+
+const calm = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
+  settledIn(pin, index) &&
   !panned(pin.el, getComputedStyle(pin.el)) &&
   !sideways(ctx);
 
-type Steady = { calm: boolean; from: WeakMap<Element, boolean> };
+type Steady = {
+  calm: boolean;
+  from: WeakMap<Element, boolean>;
+  moves: boolean;
+};
 
 const steadyFor = (
   pin: Pinned,
@@ -2834,10 +2964,12 @@ const steadyFor = (
   const known = all.get(pin.el) ?? {
     calm: calm(pin, index, ctx),
     from: new WeakMap<Element, boolean>(),
+    moves: !settledIn(pin, index),
   };
   const parent = flatParentOf(el);
 
   all.set(pin.el, known);
+  STIR.on ||= known.moves;
 
   if (!known.calm || parent === null) {
     return known.calm;
@@ -2849,6 +2981,12 @@ const steadyFor = (
 
   return held;
 };
+
+const stirAnew = (): void => {
+  STIR.on = false;
+};
+
+const stirs = (): boolean => STIR.on;
 
 const offBand = (
   painter: Painter,
@@ -3019,17 +3157,8 @@ const stillOver = (
   text: DOMRect,
   { index, seen }: { index: Index; seen: Seen },
   ctx: RuleContext
-): boolean => {
-  const cache = ctx.pass("cover:reach", () => new Map<Element, Box[] | null>());
-  let boxes = cache.get(pin.el);
-
-  if (boxes === undefined) {
-    boxes = paintBoxes(pin, index, seen, ctx);
-    cache.set(pin.el, boxes);
-  }
-
-  return boxes === null || boxes.some((box) => meets(box, boxOf(text)));
-};
+): boolean =>
+  touches(reachIn(pin, index, seen, ctx), (box) => meets(box, boxOf(text)));
 
 type Met = { at: DOMRect | undefined; band: Box | null };
 
@@ -3050,6 +3179,74 @@ const metOn = (
   };
 };
 
+const trackOf = (
+  pin: Pinned,
+  index: Index,
+  seen: Seen,
+  ctx: RuleContext
+): Box | null => {
+  let block = flatParentOf(pin.el);
+
+  while (block && getComputedStyle(block).display === "contents") {
+    block = flatParentOf(block);
+  }
+
+  if (
+    pin.fixed ||
+    block === null ||
+    innerScroller(pin.el, DOC.documentElement(document)) !== null
+  ) {
+    return null;
+  }
+
+  const own = pin.el.getBoundingClientRect();
+  const track = block.getBoundingClientRect();
+  const boxes = [boxOf(own), ...boxesIn(pin, index, seen, ctx)];
+
+  return {
+    bottom:
+      track.bottom +
+      scrollY +
+      Math.max(...boxes.map((box) => box.bottom - own.bottom)),
+    left:
+      Math.min(track.left, own.left) +
+      scrollX +
+      Math.min(...boxes.map((box) => box.left - own.left)),
+    right:
+      Math.max(track.right, own.right) +
+      scrollX +
+      Math.max(...boxes.map((box) => box.right - own.right)),
+    top:
+      track.top + scrollY + Math.min(...boxes.map((box) => box.top - own.top)),
+  };
+};
+
+const parked = (
+  pin: Pinned,
+  rest: DOMRect | null,
+  index: Index,
+  seen: Seen,
+  ctx: RuleContext
+): boolean => {
+  if (rest === null) {
+    return false;
+  }
+
+  if (pin.fixed) {
+    return viewFixed(pin.el) && !stillOver(pin, rest, { index, seen }, ctx);
+  }
+
+  const cache = ctx.pass("cover:tracks", () => new Map<Element, Box | null>());
+  let track = cache.get(pin.el);
+
+  if (track === undefined) {
+    track = trackOf(pin, index, seen, ctx);
+    cache.set(pin.el, track);
+  }
+
+  return track !== null && !meets(track, boxOf(rest));
+};
+
 const pinnedCover = (
   index: Index,
   el: Element,
@@ -3063,9 +3260,16 @@ const pinnedCover = (
   {
     fixed,
     island,
+    rest,
     text,
     whole,
-  }: { fixed: boolean; island: Island; text: DOMRect; whole: boolean }
+  }: {
+    fixed: boolean;
+    island: Island;
+    rest: DOMRect | null;
+    text: DOMRect;
+    whole: boolean;
+  }
 ): boolean =>
   index.pinned.some((pin) => {
     const stays = fixed && pin.fixed && viewFixed(pin.el);
@@ -3074,6 +3278,7 @@ const pinnedCover = (
       !(pin.below || pin.full || underneath(index, pin.el, el, ctx)) ||
       pin.el === root ||
       kin.related(pin.el) ||
+      parked(pin, rest, index, seen, ctx) ||
       !(stays
         ? stillOver(pin, text, { index, seen }, ctx)
         : reaches(pin, rect, index, seen, ctx)) ||
@@ -3701,6 +3906,22 @@ const reachRect = (
     : null;
 };
 
+const barAt = (
+  root: Element | null,
+  resting: { rest: DOMRect } | null
+): DOMRect | null => {
+  if (root === null || resting === null) {
+    return null;
+  }
+
+  const { bottom, position, top } = getComputedStyle(root);
+  const { height, left, top: at, width } = resting.rest;
+
+  return position === "sticky" && top !== "auto" && bottom === "auto"
+    ? new DOMRect(left + scrollX, at + scrollY, width, height)
+    : null;
+};
+
 const overlapped = (
   el: Element,
   rect: DOMRect,
@@ -3720,6 +3941,7 @@ const overlapped = (
   const chain = chainOf(el, self, index);
   const seen = ctx.pass("cover:seen", () => new Map<Element, boolean>());
   const glyphs = ctx.pass("cover:glyphs", () => new Map<Painter, Box[]>());
+  const fixed = fixedRoot(root, chain, index);
 
   if (
     pinnedCover(
@@ -3733,8 +3955,11 @@ const overlapped = (
       harmless,
       rooted,
       {
-        fixed: fixedRoot(root, chain, index),
+        fixed,
         island: chain.at(-1) ?? null,
+        rest: fixed
+          ? rect
+          : barAt(root, restOfRoot(index, el, root, rect, chain)),
         text: rect,
         whole,
       }
@@ -3931,6 +4156,8 @@ const mightBeHidden = (
 
 export type { Harmless };
 export {
+  stirAnew,
+  stirs,
   coverHolds,
   drawnBox,
   coverNow,

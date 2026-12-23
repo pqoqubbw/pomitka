@@ -31,6 +31,8 @@ import {
   projectInto,
   slides,
   steadyBox,
+  stirAnew,
+  stirs,
   sweepsClear,
   textCovered,
   textRects,
@@ -9761,6 +9763,14 @@ const ARRIVING = new WeakMap<Element, number>();
 
 const READING = new WeakMap<Element, number>();
 
+const STIRRED = new WeakMap<Element, number>();
+
+const COVERING: ReadonlySet<string> = new Set([
+  COVER_REASON,
+  COVERED_REASON,
+  MEDIA_REASON,
+]);
+
 const late = (el: Element, ctx: RuleContext, starts = ARRIVING): boolean => {
   const now = performance.now();
   const since = starts.get(el) ?? now;
@@ -10075,6 +10085,20 @@ const outwaited = (
   return null;
 };
 
+const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
+  const { waits, wake } = budgetOf(ctx);
+
+  if (waits) {
+    return true;
+  }
+
+  if (wake !== null && whenRead(wake) && !late(el, ctx, READING)) {
+    return true;
+  }
+
+  return stirs() && COVERING.has(found.reason ?? "") && !late(el, ctx, STIRRED);
+};
+
 const calmed = (
   el: Element,
   found: Finding | null,
@@ -10092,18 +10116,7 @@ const calmed = (
     return found;
   }
 
-  const { waits, wake } = budgetOf(ctx);
-
-  if (found?.tier === "review" && waits) {
-    return keptOr(el, null, ctx);
-  }
-
-  if (
-    found?.tier === "review" &&
-    wake !== null &&
-    whenRead(wake) &&
-    !late(el, ctx, READING)
-  ) {
+  if (found?.tier === "review" && unready(el, found, ctx)) {
     return keptOr(el, null, ctx);
   }
 
@@ -10137,6 +10150,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   budget.waits = false;
   askAnew();
+  stirAnew();
 
   budget.wake = () => {
     const at = waiting.deref();
@@ -10148,6 +10162,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   try {
     const found = replayed(el, rangedOf(checkWith(el, ctx)), ctx);
+
+    if (!stirs()) {
+      STIRRED.delete(el);
+    }
 
     return remember(el, ctx, calmed(el, found, ctx));
   } finally {

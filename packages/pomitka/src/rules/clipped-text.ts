@@ -60,7 +60,34 @@ const clampOf = (style: CSSStyleDeclaration): string =>
 const clips = (style: CSSStyleDeclaration): boolean =>
   CLIPS.has(style.overflowX) || CLIPS.has(style.overflowY);
 
+const shiftedIn = (
+  node: Element | null,
+  el: Element,
+  known: Map<Element, boolean>
+): boolean => {
+  if (node === null || node === el) {
+    return false;
+  }
+
+  const before = known.get(node);
+
+  if (before !== undefined) {
+    return before;
+  }
+
+  const { transform, translate } = getComputedStyle(node);
+  const shifted =
+    transform !== "none" ||
+    translate !== "none" ||
+    shiftedIn(node.parentElement, el, known);
+
+  known.set(node, shifted);
+
+  return shifted;
+};
+
 const extentOf = (el: Element): Extent => {
+  const shifted = new Map<Element, boolean>();
   const range = DOC.createRange(el.ownerDocument);
   const walker = DOC.createTreeWalker(
     el.ownerDocument,
@@ -75,7 +102,10 @@ const extentOf = (el: Element): Extent => {
     node !== null && count < MAX_NODES;
     node = walker.nextNode()
   ) {
-    if (NON_SPACE.test(node.nodeValue ?? "")) {
+    if (
+      NON_SPACE.test(node.nodeValue ?? "") &&
+      !shiftedIn(node.parentElement, el, shifted)
+    ) {
       range.selectNodeContents(node);
 
       const rect = range.getBoundingClientRect();

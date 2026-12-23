@@ -62,6 +62,10 @@ const hiddenText = (el: Element, style: CSSStyleDeclaration): boolean => {
     return false;
   }
 
+  if (el instanceof HTMLElement) {
+    return el.offsetWidth <= 1 || el.offsetHeight <= 1;
+  }
+
   const rect = el.getBoundingClientRect();
 
   return rect.width <= 1 || rect.height <= 1;

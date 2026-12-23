@@ -18,6 +18,7 @@ import {
 import { attrOf, matchesOf } from "../core/el";
 import { WIDE_COLOR } from "../core/keywords";
 import { leadingNumber } from "../core/number";
+import { placeholderOf } from "../core/placeholder";
 import { SCHEME_REASON } from "../core/reasons";
 import type {
   CardCopy,
@@ -138,13 +139,13 @@ const browserLook = (
 
 const isField = (el: Element): boolean => {
   if (el instanceof HTMLTextAreaElement) {
-    return el.placeholder.trim() !== "";
+    return placeholderOf(el).trim() !== "";
   }
 
   return (
     el instanceof HTMLInputElement &&
     TEXT_TYPES.has(el.type) &&
-    el.placeholder.trim() !== ""
+    placeholderOf(el).trim() !== ""
   );
 };
 
