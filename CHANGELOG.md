@@ -63,6 +63,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` ignores what lies under an opaque layer below the text, fully transparent shadows, side lines that a fixed pseudo-element draws down the page, and a neighbor that overlaps the text's box but not its words.
 - `contrast` compares a ratio close to the threshold on the colors a screen paints, after rounding to 8 bits per channel, so colors in `oklch` or `lab` get the same answer as their hex twins.
 - `contrast` no longer passes a fixed text over a fixed layer that covers it only on one side, or over what a small pinned element paints outside its own box.
+- `contrast` decides text over a wide soft glow, such as a colored blob with `blur(80px)` behind a hero, by the lightest and the darkest color the glow can leave there. It used to answer `review` when the glow shared the page with a see-through button or card.
+- `contrast` counts a `::before` or `::after` that is moved away from its element where it is drawn, and no longer reads a gradient that `background-position` shifts to the side as if it lay under the text.
 - `clipped-text` ignores text that waits below its box for a reveal animation.
 - `user-select` gives the same answer for a slide at any scale.
 - Improve checks finish on pages that never stop changing, and a stylesheet that is still loading no longer hides their findings.
