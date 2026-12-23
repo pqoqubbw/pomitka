@@ -6610,6 +6610,16 @@ const SELF_DRAWN: ReadonlySet<string> = new Set([
   "textarea",
 ]);
 
+const barred = (el: Element, style: CSSStyleDeclaration): boolean => {
+  const modes = [style.overflowX, style.overflowY];
+
+  return (
+    modes.includes("scroll") ||
+    (modes.some((mode) => SCROLLING.has(mode)) &&
+      (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight))
+  );
+};
+
 const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
   !(framed(el) || SELF_DRAWN.has(tagOf(el))) &&
   el.namespaceURI !== SVG_NS &&
@@ -6617,7 +6627,7 @@ const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
   style.outlineStyle === "none" &&
   style.display !== "list-item" &&
   backdropOf(style) === "none" &&
-  !(SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY)) &&
+  !barred(el, style) &&
   scene.ctx.shadowRootOf(el) === null &&
   !boxedPseudo(el, scene.ctx, true);
 

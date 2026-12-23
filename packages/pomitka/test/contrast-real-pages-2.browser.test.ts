@@ -1768,6 +1768,17 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .hs-band { position: relative; width: 520px; height: 120px; margin-bottom: 8px; font: 16px/24px sans-serif; }
+        .hs-note { position: absolute; left: 16px; top: 8px; z-index: 1; width: 300px; height: 90px; margin: 0; color: rgb(74, 68, 65); }
+        .hs-line { position: absolute; left: 16px; top: 60px; margin: 0; }
+        .hs-band img { position: absolute; left: 0; top: 0; display: block; width: 520px; height: 120px; }
+      </style>
+      <div class="hs-band"><img alt="" src="${halves("rgb(250, 248, 247)", "rgb(20, 22, 24)")}"><p class="hs-note" ${UNPLAYED} style="overflow: auto">Short banner</p><p class="hs-line" ${UNPLAYED} style="color: rgb(74, 68, 65)">Working across teams</p></div>`,
+    name: "helpscout.com text under a scroll box that has nothing to scroll, whose words stay clear of it",
+  },
+  {
+    html: `
+      <style>
         .lin-page { position: relative; width: 440px; height: 518px; background: rgb(235, 235, 235); }
         .lin-bar { position: absolute; left: 0; right: 0; height: 72px; isolation: isolate; font: 14px/20px sans-serif; }
         .lin-bar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(8, 9, 10) 0%, rgba(0, 0, 0, 0) 100%); pointer-events: none; }
