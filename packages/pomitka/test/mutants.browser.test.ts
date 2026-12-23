@@ -57,8 +57,8 @@ const ARIA_CHILDREN: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "review" },
-    html: '<ul id="a" role="menu" aria-label="Produce"><li>Fruits</li><li role="menuitem" tabindex="0">Apple</li></ul>',
-    name: "plain li with text beside menu items",
+    html: '<ul id="a" role="menu" aria-label="Produce"><li>Fruits</li></ul>',
+    name: "plain li with text alone in a menu",
     why: "the li may be a heading or a divider, so a person should look",
   },
 ];
