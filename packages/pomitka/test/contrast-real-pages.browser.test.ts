@@ -1948,6 +1948,12 @@ const CASES: readonly { name: string; html: string }[] = [
   },
 ];
 
+const shadowed = (under: string, attrs: string, shadow: string): string =>
+  `<div style="position: relative; height: 60px; background: rgb(55, 23, 26)">
+    <div style="position: absolute; inset: 0; background: ${under}"></div>
+    <p ${attrs} style="position: relative; margin: 0; font: 16px/26px sans-serif; color: rgb(255, 255, 255); text-shadow: ${shadow}">Join our remote-first team</p>
+  </div>`;
+
 describe("contrast on rows taken from real pages", () => {
   let engine: Engine | null = null;
 
@@ -2137,6 +2143,18 @@ describe("contrast on rows taken from real pages", () => {
       <button style="position: relative; padding: 8px 16px; border: 0; background: rgb(255, 255, 255); color: rgb(51, 51, 51)">Hover<span style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); opacity: 0"></span></button>
       <p style="margin: 0; color: rgb(51, 51, 51)">Run <code style="position: relative; padding: 0 4px; background: rgb(238, 238, 238)">npm i</code> first</p>
       <div style="position: relative; z-index: 0; background: rgb(255, 255, 255); color: rgb(51, 51, 51)">Glass glide<span style="position: absolute; inset: 0; z-index: -10; background: rgba(0, 0, 0, 0.3)"></span></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("clipboardworks.com sees what lies under text that a shadow already clears on its own background", async () => {
+    document.body.innerHTML = `<section>
+      ${shadowed("rgb(170, 170, 187)", 'data-expect="contrast:review"', "rgba(0, 0, 0, 0.95) 0 1px 8px, rgba(0, 0, 0, 0.8) 0 2px 16px")}
+      ${shadowed("rgb(170, 170, 187)", 'data-expect="contrast:review"', "rgba(0, 0, 0, 0.95) 0 1px 8px")}
+      ${shadowed("rgb(40, 40, 60)", "", "rgba(0, 0, 0, 0.95) 0 1px 8px")}
     </section>`;
 
     engine = await audit("aa", [contrast]);

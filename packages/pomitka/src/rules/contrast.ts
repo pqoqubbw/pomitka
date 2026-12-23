@@ -5615,6 +5615,35 @@ const overUnder = (
   return null;
 };
 
+const HIGHEST = 22;
+
+const castHolds = (sample: Sample, need: number): boolean =>
+  sample.style.textShadow === "none" ||
+  (shadowsOf(sample.style.textShadow)?.every(
+    ({ color }) =>
+      color.a === 0 || contrastRatio(sample.fg.rgba, { ...color, a: 1 }) >= need
+  ) ??
+    false);
+
+const shadedPass = (
+  el: Element,
+  sample: Sample,
+  need: number,
+  ctx: RuleContext
+): Finding | null => {
+  const back = { ...BACK_MIX };
+  const found = passUnder(
+    el,
+    sample,
+    CHAIN,
+    castHolds(sample, need) ? need : HIGHEST,
+    ctx,
+    () => back
+  );
+
+  return found && unknownReview(found.reason ?? COVERED_REASON, need, sample);
+};
+
 const earlyOutcome = (
   reason: string | null,
   bound: "passes" | Fills | null,
@@ -5634,12 +5663,12 @@ const earlyOutcome = (
     return unknownReview(reason, need, sample);
   }
 
-  if (
-    iconFont(sample) ||
-    shown(el, text) === null ||
-    clearedBy(reason, el, sample, walked, canvas, need, ctx)
-  ) {
+  if (iconFont(sample) || shown(el, text) === null) {
     return null;
+  }
+
+  if (clearedBy(reason, el, sample, walked, canvas, need, ctx)) {
+    return reason === SHADOW_REASON ? shadedPass(el, sample, need, ctx) : null;
   }
 
   const mixes =
@@ -9814,6 +9843,17 @@ const mixed = (
     : spotted(el, sample, outcome.spot, ctx);
 };
 
+const castUnseen = (
+  sample: Sample,
+  found: Finding | null,
+  { worst }: Outcome,
+  need: number
+): boolean =>
+  sample.style.textShadow !== "none" &&
+  found !== null &&
+  !approximate(found) &&
+  !(worst >= need && castHolds(sample, need));
+
 const replayed = (
   el: Element,
   found: Finding | null,
@@ -9855,6 +9895,10 @@ const replayed = (
   }
 
   const need = needOf(sample, ctx);
+
+  if (castUnseen(sample, found, outcome, need)) {
+    return found;
+  }
 
   if (found !== null && approximate(found)) {
     return refined(found, outcome, need, () =>
