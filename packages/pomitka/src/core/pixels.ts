@@ -402,6 +402,10 @@ const settledBefore = (response: Response, since: number): boolean => {
 
 const FAR = 60_000;
 
+const SWATCH = 32;
+
+const DRIFT = 8;
+
 const datedAt = (url: string, response: Response): boolean => {
   if (settledBefore(response, performance.timeOrigin)) {
     return true;
@@ -412,18 +416,13 @@ const datedAt = (url: string, response: Response): boolean => {
   return (
     response.ok &&
     !response.redirected &&
-    new URL(url, location.href).origin === location.origin &&
+    isOwnUrl(url) &&
     modified <= performance.timeOrigin - FAR
   );
 };
 
-const mayTurn = (url: string, { headers, redirected }: Response): boolean => {
-  const own = new URL(url, location.href).origin === location.origin;
-  const marked =
-    own && (headers.has("etag") || headers.get("last-modified") !== null);
-
-  return (redirected && !own) || (keptFor(headers) === 0 && !marked);
-};
+const isOwnUrl = (url: string): boolean =>
+  new URL(url, location.href).origin === location.origin;
 
 const sameBytes = (first: Uint8Array, second: Uint8Array): boolean =>
   first.length === second.length &&
@@ -455,6 +454,66 @@ const fetchedBytes = async (
 ): Promise<Uint8Array<ArrayBuffer> | null> =>
   await bodyOf(await answered(url, accept, "default"));
 
+const pictureOf = async (
+  bytes: Uint8Array<ArrayBuffer>,
+  kind: "raster" | "svg"
+): Promise<ImageBitmap> => {
+  if (kind === "raster") {
+    return await createImageBitmap(new Blob([bytes]));
+  }
+
+  const img = DOC.createTag(document, "img");
+  const url = URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" }));
+
+  try {
+    img.src = url;
+    await img.decode();
+
+    return await createImageBitmap(img);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+
+const swatch = (image: CanvasImageSource): Uint8ClampedArray | null => {
+  const paint = new OffscreenCanvas(SWATCH, SWATCH).getContext("2d");
+
+  paint?.drawImage(image, 0, 0, SWATCH, SWATCH);
+
+  return paint?.getImageData(0, 0, SWATCH, SWATCH).data ?? null;
+};
+
+const asShown = async (
+  url: string,
+  bytes: Uint8Array<ArrayBuffer>
+): Promise<boolean | null> => {
+  const shown = pageCopy(url);
+  const kind = kindOf(bytes);
+
+  if (
+    shown === null ||
+    kind === null ||
+    typeof OffscreenCanvas !== "function"
+  ) {
+    return null;
+  }
+
+  const picture = await pictureOf(bytes, kind);
+
+  try {
+    const first = swatch(shown);
+    const second = swatch(picture);
+
+    return (
+      first !== null &&
+      second !== null &&
+      first.every((byte, at) => Math.abs(byte - (second[at] ?? 0)) <= DRIFT)
+    );
+  } finally {
+    picture.close();
+  }
+};
+
 const sureBytes = async (
   url: string,
   accept: string
@@ -470,18 +529,34 @@ const sureBytes = async (
     return await bodyOf(response);
   }
 
-  if (kept === null || mayTurn(url, response)) {
+  if (kept === null) {
     return null;
   }
 
-  const [first, second] = await NATIVE_PROMISE.all([
-    bodyOf(kept),
-    answered(url, accept, "no-store").then(bodyOf),
-  ]);
+  const first = await bodyOf(kept);
 
-  return first !== null && second !== null && sameBytes(first, second)
-    ? first
-    : null;
+  if (first === null) {
+    return null;
+  }
+
+  const own = isOwnUrl(url);
+  const same = own ? await asShown(url, first) : null;
+
+  if (same !== null) {
+    return same ? first : null;
+  }
+
+  if (
+    own
+      ? !kept.headers.has("etag")
+      : kept.redirected || keptFor(kept.headers) === 0
+  ) {
+    return null;
+  }
+
+  const second = await bodyOf(await answered(url, accept, "no-store"));
+
+  return second !== null && sameBytes(first, second) ? first : null;
 };
 
 const bytesOf = async (
@@ -498,7 +573,7 @@ const bytesOf = async (
 
   await copied(url);
 
-  return accept === "*/*"
+  return accept === "*/*" && WEB_URL.test(url)
     ? await sureBytes(url, accept)
     : await fetchedBytes(url, accept);
 };
@@ -548,27 +623,6 @@ const servedTwice = async (
   const second = new Uint8Array(await NATIVE_BYTES.call(fresh));
 
   return sameBytes(first, second) ? first : null;
-};
-
-const pictureOf = async (
-  bytes: Uint8Array<ArrayBuffer>,
-  kind: "raster" | "svg"
-): Promise<ImageBitmap> => {
-  if (kind === "raster") {
-    return await createImageBitmap(new Blob([bytes]));
-  }
-
-  const img = DOC.createTag(document, "img");
-  const url = URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" }));
-
-  try {
-    img.src = url;
-    await img.decode();
-
-    return await createImageBitmap(img);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 };
 
 const newBox = (): Box => ({
