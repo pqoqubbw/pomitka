@@ -2512,6 +2512,9 @@ const roomAround = (pin: Pinned): Box => {
 
 type Spread = { boxes: Box[]; loose: Box | null };
 
+const flungFrom = (el: Element, ctx: RuleContext): DOMRect[] =>
+  mayHavePseudos(el, ctx) && drawnPseudo(el) ? pseudoReach(el) : [];
+
 const boxesIn = (
   pin: Pinned,
   index: Index,
@@ -2525,6 +2528,7 @@ const boxesIn = (
     ? []
     : [
         ...(paints(pin.el, s, ctx) ? [rect] : []),
+        ...flungFrom(pin.el, ctx),
         ...shadowBands(s.boxShadow, rect),
       ].map((box) => boxOf(cutTo(box, clip)));
   const o = index.origins.get(pin.el) ?? { x: 0, y: 0 };
@@ -2927,20 +2931,58 @@ const bandOf = (
   };
 };
 
-const meetAt = (pin: Pinned, band: Box | null): DOMRect | undefined => {
-  if (band === null) {
-    return undefined;
-  }
-
-  const box = pin.el.getBoundingClientRect();
+const sharedBox = (box: Box, band: Box): Box | null => {
   const left = Math.max(box.left, band.left);
   const right = Math.min(box.right, band.right);
   const top = Math.max(box.top, band.top);
   const bottom = Math.min(box.bottom, band.bottom);
 
-  return left < right && top < bottom
-    ? new DOMRect(left, top, right - left, bottom - top)
-    : undefined;
+  return left < right && top < bottom ? { bottom, left, right, top } : null;
+};
+
+const rectOfBox = ({ bottom, left, right, top }: Box): DOMRect =>
+  new DOMRect(left, top, right - left, bottom - top);
+
+const meetAt = (
+  pin: Pinned,
+  band: Box | null,
+  ctx: RuleContext
+): DOMRect | undefined => {
+  if (band === null) {
+    return undefined;
+  }
+
+  const met = [
+    pin.el.getBoundingClientRect(),
+    ...flungFrom(pin.el, ctx),
+  ].flatMap((rect) => sharedBox(boxOf(rect), band) ?? []);
+
+  return met.length === 0
+    ? undefined
+    : rectOfBox({
+        bottom: Math.max(...met.map((box) => box.bottom)),
+        left: Math.min(...met.map((box) => box.left)),
+        right: Math.max(...met.map((box) => box.right)),
+        top: Math.min(...met.map((box) => box.top)),
+      });
+};
+
+const meetIn = (
+  painter: Painter,
+  pin: Pinned,
+  { at, swept }: { at: DOMRect | undefined; swept: Box | null },
+  index: Index
+): DOMRect | undefined => {
+  const o = index.origins.get(pin.el) ?? { x: 0, y: 0 };
+  const box = shift(painter.box, -o.x, -o.y);
+
+  if (swept === null || (at !== undefined && meets(boxOf(at), box))) {
+    return at;
+  }
+
+  const met = sharedBox(box, swept);
+
+  return met === null ? at : rectOfBox(met);
 };
 
 const panned = (el: Element, s: CSSStyleDeclaration): boolean =>
@@ -3045,6 +3087,7 @@ type Bared = {
   band: Box | null;
   deep: boolean;
   rooted: boolean;
+  swept: Box | null;
 };
 
 const paintersOf = (
@@ -3061,7 +3104,7 @@ const bare = (
   index: Index,
   seen: Seen,
   harmless: Harmless | null,
-  { at, band, deep, rooted }: Bared,
+  { at, band, deep, rooted, swept }: Bared,
   ctx: RuleContext
 ): boolean =>
   harmless !== null &&
@@ -3077,7 +3120,7 @@ const bare = (
           painter.shadow,
           !deep,
           painter.spill,
-          at
+          meetIn(painter, pin, { at, swept }, index)
         )
     ));
 
@@ -3197,7 +3240,7 @@ const stillOver = (
 ): boolean =>
   touches(reachIn(pin, index, seen, ctx), (box) => meets(box, boxOf(text)));
 
-type Met = { at: DOMRect | undefined; band: Box | null };
+type Met = { at: DOMRect | undefined; band: Box | null; swept: Box | null };
 
 const metOn = (
   pin: Pinned,
@@ -3210,7 +3253,8 @@ const metOn = (
   const band = bandOf(pin, el, text, ctx, stays);
 
   return {
-    at: meetAt(pin, band),
+    at: meetAt(pin, band, ctx),
+    swept: band,
     band:
       band === null || whole || !steadyFor(pin, el, index, ctx) ? null : band,
   };
