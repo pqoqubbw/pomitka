@@ -12,6 +12,18 @@ const SR_ONLY =
   "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";
 
 const NAME: EdgeCase[] = [
+  edge(
+    "twilio.com tab whose svg has a title and role=presentation",
+    '<button id="a" role="tab"><svg role="presentation" width="20" height="20"><title>Python logo</title><path d="M2 2h16v16H2z"/></svg></button><button id="b" role="tab"><svg role="presentation" width="20" height="20"><path d="M2 2h16v16H2z"/></svg></button><button id="c" role="tab"><svg role="presentation" aria-hidden="true" width="20" height="20"><title>Python logo</title></svg></button>',
+    { "#a": "review", "#b": "certain", "#c": "certain" },
+    "Chrome names the tab from the title, the accname text skips a presentational svg"
+  ),
+  edge(
+    "postgresql.org search button with an icon font glyph",
+    '<style>.fa-search::before{content:"\\f002"}</style><button id="a" type="submit"><i class="fa-search"></i></button><button id="b" type="submit"><i class="fa-search"></i> Search</button>',
+    { "#a": "review", "#b": "none" },
+    "the name is one private use character"
+  ),
   {
     expect: { "#a": "none" },
     html: '<span id="l">Close</span><button id="a"></button>',
@@ -252,6 +264,12 @@ const NAME: EdgeCase[] = [
 ];
 
 const IMAGE_ALT: EdgeCase[] = [
+  edge(
+    "redis.io placeholder img with no source",
+    '<img id="a" width="20" height="20"><img id="b" src="" width="20" height="20">',
+    { "#a": "review", "#b": "review" },
+    "nothing is drawn until a script sets the source"
+  ),
   edge(
     "img without alt",
     '<img id="a" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20">',
@@ -1137,8 +1155,14 @@ const ARIA_CHILDREN: EdgeCase[] = [
   edge(
     "tablist holds a focusable button no tab names in aria-actions",
     '<div id="a" role="tablist" aria-label="Sharks"><div><button role="tab" aria-selected="true">Nurse</button><div><button id="x1" aria-label="Actions"></button></div></div></div>',
-    { "#a": "certain" },
-    "ACT bc4a75: without aria-actions the button is a plain owned child that is not a tab"
+    { "#a": "review" },
+    "ARIA 1.2 5.2.6: at least one instance of one required owned element is expected, so a button beside real tabs is no proven failure"
+  ),
+  edge(
+    "posthog.com pause button beside tabs",
+    '<div id="a" role="tablist" aria-label="Demos"><button>Pause</button><button role="tab" aria-selected="true">x</button></div>',
+    { "#a": "review" },
+    "ARIA 1.2 5.2.6: the tablist owns a tab"
   ),
   edge(
     "tablist holds a button",
@@ -1564,10 +1588,46 @@ const DUP_EXTRA: EdgeCase[] = [
 
 const LIST: EdgeCase[] = [
   edge(
-    "div directly in ul",
-    '<ul id="a"><li>x</li><div>y</div></ul>',
+    "div in ul with no items",
+    '<ul id="a"><div>y</div></ul>',
     { "#a": "certain" },
-    "ACT / HTML ul content model, axe list"
+    "HTML ul content model, and ARIA 1.2 list owns no listitem"
+  ),
+  edge(
+    "elastic.co link beside real items",
+    '<ul id="a"><li>x</li><a href="/">y</a></ul>',
+    { "#a": "review" },
+    "ARIA 1.2 5.2.6: the list still owns an item"
+  ),
+  edge(
+    "stytch.com items wrapped in a div",
+    '<ul id="a"><div><li id="b">x</li></div><div><li>y</li></div></ul>',
+    { "#a": "review", "#b": "none" },
+    "ARIA 1.2: an owned element is any DOM descendant, and the generic div between is skipped"
+  ),
+  edge(
+    "presentational wrapper inside a stray div",
+    '<ul id="a"><div><div role="presentation"><li id="b">x</li></div></div></ul>',
+    { "#a": "review", "#b": "none" },
+    "ARIA 1.2: an owned element is any DOM descendant, and presentational elements between are skipped"
+  ),
+  edge(
+    "empty custom element beside items",
+    '<ul id="a"><li>x</li><x-row></x-row></ul>',
+    { "#a": "review" },
+    "HTML ul content model; the element may render an item once it is defined"
+  ),
+  edge(
+    "dub.co empty divider in ul",
+    '<ul id="a"><li>x</li><div class="h-px" style="height:1px;background:#ddd"></div><li>y</li></ul>',
+    { "#a": "none" },
+    "an empty div exposes nothing to a screen reader"
+  ),
+  edge(
+    "unnamed image beside items",
+    '<ul id="a"><li>x</li><div><img src="/x.png" alt="Logo"></div></ul>',
+    { "#a": "review" },
+    "an image in the list is content"
   ),
   edge(
     "li outside list",

@@ -343,6 +343,22 @@ describe.skipIf(!REPLAYS)(
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     });
 
+    it("hygraph.com keeps text over a looping video at review while the video is paused off the screen", async () => {
+      document.body.innerHTML = `<section>
+        ${boxed("rolling", reel("rolling", DARK_REEL, "loop"), "rgb(45, 45, 45)", "contrast:review")}
+        ${boxed("parked", reel("parked", DARK_REEL, "autoplay loop"), "rgb(45, 45, 45)", "contrast:review")}
+      </section>`;
+
+      const parked = reelOf("parked");
+
+      await Promise.all([loaded(reelOf("rolling")), loaded(parked)]);
+      parked.pause();
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+
     it("leaves text over an hdr video for review, since its pixels are tone mapped on readback and brighter than white on the screen", async () => {
       const real = globalThis.VideoFrame;
 
@@ -397,6 +413,40 @@ describe.skipIf(!REPLAYS)(
       }, WAIT);
 
       expect(during).toStrictEqual([false, true, []]);
+    });
+
+    it("retellai.com stops waiting for the end of a video that a script starts again", async () => {
+      document.body.innerHTML = `<section>${boxed("again", reel("again", TURNING_REEL), WHITE)}</section>`;
+
+      const video = reelOf("again");
+
+      await loaded(video);
+
+      video.addEventListener("ended", () => {
+        video.currentTime = 0;
+        void video.play();
+      });
+
+      video.playbackRate = STEADY;
+      await video.play();
+
+      engine = await audit("aa", [contrast]);
+
+      const live = engine;
+
+      await heard(video, "ended");
+      await heard(video, "seeked");
+      video.playbackRate = SLOW;
+
+      await vi.waitFor(async () => {
+        await live.flushNow();
+        await replayed(live);
+
+        expect([live.loading(), tiers(live)]).toStrictEqual([
+          false,
+          ["again:review"],
+        ]);
+      }, WAIT);
     });
 
     it("linear.app/code reports nothing for text over a video that is still fading in, and leaves a video that pulses forever for review", async () => {

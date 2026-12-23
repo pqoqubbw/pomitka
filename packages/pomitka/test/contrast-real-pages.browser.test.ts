@@ -1231,7 +1231,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="position: fixed; right: 0; bottom: 0; left: 0; z-index: 50; padding: 32px; background-image: linear-gradient(to right bottom in oklab, rgb(255, 114, 75) 0px, rgb(209, 63, 19) 100%)">
         <button type="button" style="padding: 10px 24px; border: 0; color: rgb(165, 49, 15); background-image: linear-gradient(to right bottom, rgb(255, 255, 255), rgb(255, 255, 255)); font: 600 16px sans-serif">Accept All</button>
-        <button type="button" data-expect-webkit="contrast:review" style="padding: 10px 24px; border: 0; color: rgb(165, 49, 15); background-image: linear-gradient(to right bottom, rgba(255, 255, 255, 0.5), rgb(255, 255, 255)); font: 600 16px sans-serif">Decline</button>
+        <button type="button" style="padding: 10px 24px; border: 0; color: rgb(165, 49, 15); background-image: linear-gradient(to right bottom, rgba(255, 255, 255, 0.5), rgb(255, 255, 255)); font: 600 16px sans-serif">Decline</button>
       </div>`,
     name: "tina.io cookie buttons with a flat or a translucent gradient on a gradient banner",
   },
@@ -1389,6 +1389,24 @@ const CASES: readonly { name: string; html: string }[] = [
         <span class="over" data-expect="contrast:review">2026.12.4</span>
       </div>`,
     name: "mise.jdx.dev release version after a rotated inline chevron",
+  },
+  {
+    html: `
+      <style>
+        .menu { width: 115px; background: rgb(255, 255, 255); font: 500 16px/26px sans-serif; }
+        .menu a { color: rgb(28, 30, 33); }
+        .menu a::after { content: ""; display: inline-block; position: relative; top: 2px; margin-left: 5px; border: 6px solid transparent; border-top-color: currentcolor; border-bottom: 0; transform: translateY(-50%); }
+        .menu a.high::after { transform: translateY(-300%); }
+        .menu a.tall::after { border-top-width: 20px; }
+      </style>
+      <div class="menu">
+        <a>30.5</a><br>
+        <a>Documentation pages</a><br>
+        <a style="color: rgb(150, 150, 150)" data-expect="contrast:certain">29.7</a><br>
+        <a class="high" data-expect="contrast:review">Documentation pages</a><br>
+        <a class="tall" data-expect="contrast:review">Documentation pages</a>
+      </div>`,
+    name: "docusaurus.io, playwright.dev and jestjs.io version menu with a lifted caret after the text",
   },
   {
     html: `
@@ -1768,6 +1786,48 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="padding: 20px; background: linear-gradient(135deg, rgb(255, 240, 200), rgb(200, 220, 255))">
+        <pre style="margin: 0; padding: 10px; background: rgb(252, 252, 252); color: rgb(36, 41, 46); font: 14px monospace"><span data-expect="contrast:certain" style="color: rgb(215, 58, 73)">import</span> replicate</pre>
+      </div>
+      <div style="background: rgba(255, 255, 255, 0.8)"><button style="padding: 8px; border: 0; background: rgb(2, 120, 213); color: rgb(255, 255, 255); font: 14px sans-serif">Manage Preferences</button></div>
+      <div style="background: rgb(0, 0, 0)"><div style="opacity: 0.99"><p data-expect="contrast:review" style="margin: 0; background: rgb(2, 120, 213); color: rgb(255, 255, 255); font: 14px sans-serif">Manage Cookies</p></div></div>`,
+    name: "replicate.com and split.io colors an opaque fill settles, whatever its ancestors paint under it",
+  },
+  {
+    html: `
+      <div style="position: relative; height: 60px; background: rgb(255, 255, 255)"><i style="position: absolute; left: 116px; top: 0; width: 60px; height: 40px; background: rgb(0, 0, 0); filter: blur(8px)"></i>
+        <h3 data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: relative; margin: 0; padding: 10px 0; color: rgb(153, 153, 153); font: 400 16px sans-serif; text-shadow: rgba(0, 0, 0, 0) 0 0 0, rgba(0, 0, 0, 0) 0 0 0">Y más lindo :)</h3>
+      </div>`,
+    name: "somosinternet.co heading whose text shadows are fully transparent",
+  },
+  {
+    html: `
+      <div style="position: relative; height: 80px; background: rgb(255, 255, 255); font: 16px sans-serif">
+        <button style="position: relative; height: 66px; border: 0; border-radius: 32px 32px 0 0; font: 16px sans-serif; z-index: 6; width: 200px; background: rgb(255, 255, 255); color: rgb(32, 37, 40); box-shadow: rgba(12, 121, 168, 0.1) 8px -8px 14px">Guides</button><button data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: relative; height: 66px; border: 0; border-radius: 32px 32px 0 0; font: 16px sans-serif; z-index: 3; margin-left: -20px; width: 200px; background: rgb(32, 167, 226); color: rgb(255, 255, 255); box-shadow: rgba(3, 39, 55, 0.4) 8px 8px 24px">Tools<img alt="" src="${PHOTO_GRAY}" style="position: absolute; z-index: -1; left: 40px; top: 13px; width: 120px; height: 40px"></button><button style="position: relative; height: 66px; border: 0; border-radius: 32px 32px 0 0; font: 16px sans-serif; z-index: 2; margin-left: -20px; width: 200px; background: rgb(3, 39, 55); color: rgb(255, 255, 255); box-shadow: rgba(3, 39, 55, 0.4) 8px 8px 24px">Reviews</button>
+      </div>`,
+    name: "smartasset.com tab whose neighbor overlaps its edge and leaves the label clear",
+  },
+  {
+    html: `
+      <style>body::before { content: ""; position: fixed; top: 0; bottom: 0; left: 50%; right: -100px; width: 380px; transform: translateX(-50%); box-sizing: border-box; border: 0 solid rgb(217, 217, 213); border-width: 0 1px; pointer-events: none; z-index: 25; }</style>
+      <div style="position: relative; z-index: 0; height: 140px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <img alt="" src="${halves(4, 4, "rgb(255, 255, 255)", "rgb(255, 255, 255)").slice(5, -2)}" style="position: absolute; left: 0; top: 0; width: 100%; height: 140px">
+        <p data-expect-webkit="contrast:review" style="position: absolute; top: 40px; left: 120px; margin: 0; color: rgb(20, 20, 20)">Parse</p>
+        <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: absolute; top: 70px; left: 120px; margin: 0; color: rgb(200, 200, 200)">Parse</p>
+        <p data-expect="contrast:review" style="position: absolute; top: 100px; left: calc(50% - 196px); margin: 0; color: rgb(20, 20, 20)">Rail</p>
+      </div>`,
+    name: "llamaindex.ai text between the two side lines a fixed pseudo-element draws down the whole page",
+  },
+  {
+    html: `
+      <div style="background: oklch(0.985 0 0); padding: 20px; font: 14px sans-serif">
+        <p style="margin: 0; color: oklch(0.556 0 0)">Neutral 500 on neutral 50</p>
+        <p data-expect="contrast:certain" style="margin: 0; color: oklch(0.56 0 0)">One gray lighter</p>
+      </div>`,
+    name: "ui.shadcn.com neutral text whose oklch colors land on whole bytes",
+  },
+  {
+    html: `
       <div style="background: rgb(255, 255, 255); padding: 20px">
         <div style="padding: 32px; border-radius: 12px; background: rgba(241, 245, 249, 0.5)">
           <p style="margin: 0; color: rgb(100, 116, 139); font: 14px / 20px sans-serif">Recibe pedidos de manera rápida</p>
@@ -1826,10 +1886,11 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="background: rgb(255, 255, 255); padding: 20px">
         <div style="padding: 32px; border-radius: 12px; background: oklch(0.968 0.007 247.896 / 0.5)">
-          <p data-expect="contrast:review" style="margin: 0; color: rgb(100, 116, 139); font: 14px / 20px sans-serif">Recibe pedidos de manera rápida</p>
+          <p style="margin: 0; color: rgb(100, 116, 139); font: 14px / 20px sans-serif">Recibe pedidos de manera rápida</p>
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(101, 117, 140); font: 14px / 20px sans-serif">Recibe pedidos desde todos los canales</p>
         </div>
       </div>`,
-    name: "getjusto.com slate text on a half slate-100 card written in oklch",
+    name: "getjusto.com slate text on a half slate-100 card written in oklch, one clear of the blend rounding and one inside it",
   },
   ...KREA,
   {
@@ -1929,6 +1990,12 @@ const CASES: readonly { name: string; html: string }[] = [
     name: "docs.sui.io sticky toc link that sweeps beside a card whose own overflow clips its decorative pseudo, or not",
   },
 ];
+
+const shadowed = (under: string, attrs: string, shadow: string): string =>
+  `<div style="position: relative; height: 60px; background: rgb(55, 23, 26)">
+    <div style="position: absolute; inset: 0; background: ${under}"></div>
+    <p ${attrs} style="position: relative; margin: 0; font: 16px/26px sans-serif; color: rgb(255, 255, 255); text-shadow: ${shadow}">Join our remote-first team</p>
+  </div>`;
 
 describe("contrast on rows taken from real pages", () => {
   let engine: Engine | null = null;
@@ -2119,6 +2186,64 @@ describe("contrast on rows taken from real pages", () => {
       <button style="position: relative; padding: 8px 16px; border: 0; background: rgb(255, 255, 255); color: rgb(51, 51, 51)">Hover<span style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); opacity: 0"></span></button>
       <p style="margin: 0; color: rgb(51, 51, 51)">Run <code style="position: relative; padding: 0 4px; background: rgb(238, 238, 238)">npm i</code> first</p>
       <div style="position: relative; z-index: 0; background: rgb(255, 255, 255); color: rgb(51, 51, 51)">Glass glide<span style="position: absolute; inset: 0; z-index: -10; background: rgba(0, 0, 0, 0.3)"></span></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("clipboardworks.com sees what lies under text that a shadow already clears on its own background", async () => {
+    document.body.innerHTML = `<section>
+      ${shadowed("rgb(170, 170, 187)", 'data-expect="contrast:review"', "rgba(0, 0, 0, 0.95) 0 1px 8px, rgba(0, 0, 0, 0.8) 0 2px 16px")}
+      ${shadowed("rgb(170, 170, 187)", 'data-expect="contrast:review"', "rgba(0, 0, 0, 0.95) 0 1px 8px")}
+      ${shadowed("rgb(40, 40, 60)", "", "rgba(0, 0, 0, 0.95) 0 1px 8px")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("mezmo.com button whose opaque fill hides a pseudo-element turned out of the plane", async () => {
+    document.body.innerHTML = `<section><style>.sweep { position: relative; isolation: isolate; padding: 20px; } .sweep::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(20, 20, 20); transform: rotateX(20deg); }</style>
+      <div class="sweep"><div style="background: rgb(255, 255, 255); padding: 10px; font: 16px sans-serif"><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153)">Talk to us</p><p style="margin: 0; color: rgb(40, 40, 40)">Read more</p></div></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("wundergraph.com card text above layers that the card's opaque fill hides", async () => {
+    document.body.innerHTML = `<section style="font: 16px sans-serif"><style>.shot::after { content: ""; position: absolute; inset: 0; background: ${PAGE}; transform: perspective(300px) rotateX(20deg); }</style>
+      <div style="position: relative; width: 300px; height: 100px"><div class="shot" style="position: absolute; inset: 0; background: rgb(20, 20, 20)"></div>
+        <div style="position: relative; height: 100px; background: rgb(255, 255, 255)"><i style="position: absolute; left: 116px; top: 0; width: 60px; height: 40px; background: rgb(0, 0, 0); filter: blur(8px)"></i><p data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="position: relative; margin: 0; padding: 10px 0; color: rgb(153, 153, 153); font: 16px sans-serif">Read the story</p></div></div>
+      <div style="position: relative; width: 300px; height: 100px"><div style="overflow: hidden; width: 200px; height: 30px; mix-blend-mode: difference"><video style="position: absolute; left: 0; top: 0; width: 300px; height: 100px; background: rgb(20, 20, 20)"></video></div>
+        <div style="position: absolute; inset: 0; background: rgb(255, 255, 255)"><i style="position: absolute; left: 116px; top: 0; width: 60px; height: 40px; background: rgb(0, 0, 0); filter: blur(8px)"></i><p data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="position: relative; margin: 0; padding: 10px 0; color: rgb(153, 153, 153); font: 16px sans-serif">See the demo</p></div></div>
+      <div style="position: relative; width: 300px; height: 100px"><video style="position: absolute; z-index: 1; left: 0; top: 0; width: 300px; height: 100px"></video>
+        <div style="position: absolute; inset: 0; background: rgb(255, 255, 255)"><i style="position: absolute; left: 116px; top: 0; width: 60px; height: 40px; background: rgb(0, 0, 0); filter: blur(8px)"></i><p data-expect="contrast:review" style="position: relative; margin: 0; padding: 10px 0; color: rgb(153, 153, 153); font: 16px sans-serif">Behind a video</p></div></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("baubap.com link in a glass bar that a hairline ring frames", async () => {
+    document.body.innerHTML = `<section style="background: rgb(255, 255, 255)"><style>.glass { position: relative; width: 400px; height: 66px; border-radius: 16px; background: rgba(255, 255, 255, 0.64); backdrop-filter: blur(10px); } .glass::after { content: ""; position: absolute; inset: 0; border: 1px solid rgb(242, 242, 248); border-radius: 16px; }</style>
+      <div style="position: relative; height: 100px"><img alt="" src="${PHOTO_GRAY}" style="position: absolute; left: 0; top: 0; width: 400px; height: 90px">
+        <div class="glass"><div style="position: relative; padding: 20px"><p ${REPLAYS ? "" : 'data-expect="contrast:review"'} style="position: relative; margin: 0; color: rgb(64, 65, 100); font: 16px sans-serif">Inicio</p></div></div></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about text that scrolls over a dark pseudo-element of a small fixed box", async () => {
+    document.body.innerHTML = `<section><style>.dot { position: fixed; top: 0; left: 0; width: 10px; height: 10px; z-index: 0; } .dot::before { content: ""; position: absolute; left: 0; top: 200px; width: 300px; height: 60px; background: rgb(20, 20, 20); }</style>
+      <div class="dot"></div><p data-expect="contrast:review" style="position: relative; z-index: 1; margin: 700px 0 0; color: rgb(30, 30, 30); font: 16px sans-serif">Page text</p><div style="height: 3000px"></div>
     </section>`;
 
     engine = await audit("aa", [contrast]);

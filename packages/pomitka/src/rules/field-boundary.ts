@@ -22,6 +22,7 @@ import { attrOf, parentOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { BORDER_SIDES, PSEUDOS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
+import { placeholderOf } from "../core/placeholder";
 import { note } from "../core/sheet";
 import { suggestColor } from "../core/suggest";
 import type {
@@ -406,7 +407,7 @@ const hasVisibleLabel = (el: Field, ctx: RuleContext): boolean => {
 };
 
 const showsPlaceholder = (el: Field): boolean =>
-  el.value === "" && el.placeholder.trim() !== "";
+  el.value === "" && placeholderOf(el).trim() !== "";
 
 const eligible = (el: Element, ctx: RuleContext): el is Field =>
   isField(el) &&

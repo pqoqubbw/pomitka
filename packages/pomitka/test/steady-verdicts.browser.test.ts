@@ -1,0 +1,217 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { BLANK_MS } from "../src/core/placeholder";
+import { clippedText } from "../src/rules/clipped-text";
+import { name } from "../src/rules/name";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
+import { placeholderLabel } from "../src/rules/placeholder-label";
+import { userSelect } from "../src/rules/user-select";
+import type { Engine } from "../src/watch/engine";
+import { audit } from "./helpers";
+import { settle } from "./settle";
+
+const BLANK_WAIT = { interval: 100, timeout: BLANK_MS * 2 };
+
+const engines: Engine[] = [];
+
+const found = (engine: Engine): string[] =>
+  [...engine.issues.values()]
+    .map(({ el, rule, tier }) => `${el.id}:${rule}:${tier}`)
+    .toSorted();
+
+const started = async (
+  html: string,
+  rules: Parameters<typeof audit>[1],
+  level: Parameters<typeof audit>[0] = "aa"
+): Promise<Engine> => {
+  document.body.innerHTML = html;
+
+  const engine = await audit(level, rules);
+
+  engines.push(engine);
+  await settle(engine);
+
+  return engine;
+};
+
+const byId = (id: string): HTMLElement => {
+  const el = document.querySelector<HTMLElement>(`#${id}`);
+
+  if (el === null) {
+    throw new Error(`no #${id} in the fixture`);
+  }
+
+  return el;
+};
+
+const paused = (el: Element, frames: Keyframe[]): Animation => {
+  const animation = el.animate(frames, {
+    duration: 1000,
+    iterations: Infinity,
+  });
+
+  animation.currentTime = 500;
+  animation.pause();
+
+  return animation;
+};
+
+describe("findings that follow the page without a rescan", () => {
+  afterEach(() => {
+    for (const engine of engines.splice(0)) {
+      engine.stop();
+    }
+
+    document.body.innerHTML = "";
+  });
+
+  it("drops the finding of a button when a class shows text inside it", async () => {
+    const engine = await started(
+      `<style>#ask{background:#fff;border:0;padding:12px;color:#111}.off{display:none}</style>
+      <button id="ask"><svg width="20" height="20"><path d="M2 2h16v16H2z" fill="#ddd"/></svg><span id="word" class="off">Ask</span></button>`,
+      [name, nonTextContrast]
+    );
+    const before = found(engine);
+
+    byId("word").className = "";
+    await settle(engine);
+
+    expect({ after: found(engine), before }).toStrictEqual({
+      after: [],
+      before: ["ask:name:certain", "ask:non-text-contrast:certain"],
+    });
+  });
+
+  it("ignores text parked below its box by a reveal animation", async () => {
+    const engine = await started(
+      `<div id="box" style="overflow:hidden;height:56px;font:40px/56px sans-serif"><div style="transform:translateY(100%);opacity:0">3 billion users</div></div>`,
+      [clippedText]
+    );
+
+    expect(found(engine)).toStrictEqual([]);
+  });
+
+  it.each(["scale(0.02)", "scale(0)", "none"])(
+    "gives the same user-select answer for a slide under %s",
+    async (transform) => {
+      const engine = await started(
+        `<div style="transform:${transform};overflow:hidden;width:300px"><p id="quote" style="user-select:none;overflow:hidden">A quote from a customer that people may want to copy into a message or a document.</p></div>`,
+        [userSelect]
+      );
+
+      expect(found(engine)).toStrictEqual(["quote:user-select:improve"]);
+    }
+  );
+
+  it("keeps one answer while a script deletes and types a placeholder", async () => {
+    const engine = await started(
+      `<textarea id="ask" placeholder="Ask anything"></textarea>`,
+      [name, placeholderLabel]
+    );
+
+    byId("ask").setAttribute("placeholder", "Ask any");
+    await settle(engine);
+
+    const before = found(engine);
+
+    byId("ask").setAttribute("placeholder", "");
+    await settle(engine);
+
+    const during = found(engine);
+
+    expect({ before, during }).toStrictEqual({ before, during: before });
+
+    byId("ask").removeAttribute("placeholder");
+
+    await expect
+      .poll(async () => {
+        await settle(engine);
+
+        return found(engine);
+      }, BLANK_WAIT)
+      .toStrictEqual(["ask:name:certain"]);
+  });
+
+  it("keeps one answer while a script swaps a placeholder for the first time and reports the field once it stays empty", async () => {
+    const engine = await started(`<input id="find" placeholder="Search">`, [
+      name,
+      placeholderLabel,
+    ]);
+    const before = found(engine);
+
+    byId("find").setAttribute("placeholder", "");
+    await settle(engine);
+
+    expect({ before, during: found(engine) }).toStrictEqual({
+      before: ["find:placeholder-label:review"],
+      during: before,
+    });
+
+    await expect
+      .poll(async () => {
+        await settle(engine);
+
+        return found(engine);
+      }, BLANK_WAIT)
+      .toStrictEqual(["find:name:certain"]);
+  });
+
+  it("asks about clipped text that a transform does not move out of its box", async () => {
+    const lines = "one two three four five six seven eight nine ten ".repeat(4);
+    const engine = await started(
+      ["translateZ(0)", "translateY(2px)", "translateY(-100%)"]
+        .map(
+          (move, at) =>
+            `<div id="box${at}" style="overflow:hidden;height:20px;width:200px;font:16px/20px sans-serif"><div style="transform:${move}">${lines}</div></div>`
+        )
+        .join(""),
+      [clippedText]
+    );
+
+    expect(found(engine)).toStrictEqual([
+      "box0:clipped-text:review",
+      "box1:clipped-text:review",
+      "box2:clipped-text:review",
+    ]);
+  });
+
+  it.each([
+    { frames: [{ opacity: 0 }, { opacity: 1 }], move: "fades", style: "" },
+    {
+      frames: [
+        { transform: "translateY(0)" },
+        { transform: "translateY(300px)" },
+      ],
+      move: "slides inside a clip",
+      style: "overflow:hidden",
+    },
+    {
+      frames: [
+        { transform: "translateY(0)" },
+        { transform: "translateY(300px)" },
+      ],
+      move: "slides freely",
+      style: "",
+    },
+  ])(
+    "keeps a certain icon below a pinned layer while a part of it $move",
+    async ({ frames, style }) => {
+      const engine = await started(
+        `<div style="height:1600px"><div style="position:sticky;top:0;height:100vh;z-index:2;background:#fff;${style}"><div id="part" style="position:absolute;top:100px;width:80px;height:80px;background:#000"></div></div></div>
+        <div style="height:1500px"></div>
+        <button id="icon" aria-label="Add" style="background:#fff;border:0;padding:12px"><svg width="20" height="20"><path d="M2 2h16v16H2z" fill="#ddd"/></svg></button>`,
+        [nonTextContrast]
+      );
+      const before = found(engine);
+
+      paused(byId("part"), frames);
+      engine.rescan();
+      await settle(engine);
+
+      expect({ before, during: found(engine) }).toStrictEqual({
+        before: ["icon:non-text-contrast:certain"],
+        during: ["icon:non-text-contrast:certain"],
+      });
+    }
+  );
+});

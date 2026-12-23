@@ -30,6 +30,8 @@ const ID_SPLIT = /\s+/u;
 const UNTYPED_REASON =
   "the object has no type, so it may not be an image or media";
 
+const EMPTY_REASON = "the image has no source yet, so nothing is drawn";
+
 const MEDIA_TYPE = /^(?:image|audio|video)\//iu;
 
 const MEDIA_FILE =
@@ -146,6 +148,25 @@ const objectFinding = (el: Element, kind: string): Finding => {
     : { data: { kind }, rule: RULE_ID, tier: "certain" };
 };
 
+const isEmptyImage = (el: Element): boolean =>
+  el instanceof HTMLImageElement &&
+  el.currentSrc === "" &&
+  (attrOf(el, "src") ?? "").trim() === "" &&
+  (attrOf(el, "srcset") ?? "").trim() === "";
+
+const imageFinding = (el: Element, kind: string, unsure: boolean): Finding => {
+  const empty = isEmptyImage(el);
+
+  return unsure || empty
+    ? {
+        data: { kind },
+        reason: empty ? EMPTY_REASON : UNSURE_REASON,
+        rule: RULE_ID,
+        tier: "review",
+      }
+    : { data: { kind }, rule: RULE_ID, tier: "certain" };
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const kind = kindOf(el);
 
@@ -194,14 +215,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return objectFinding(el, kind);
   }
 
-  return unsure
-    ? {
-        data: { kind },
-        reason: UNSURE_REASON,
-        rule: RULE_ID,
-        tier: "review",
-      }
-    : { data: { kind }, rule: RULE_ID, tier: "certain" };
+  return imageFinding(el, kind, unsure);
 };
 
 const headline = (): string => "no accessible name";
@@ -248,6 +262,10 @@ const lineOf = (issue: Issue): string => {
 
   if (kind === "object") {
     return objectLine(issue);
+  }
+
+  if (issue.reason === EMPTY_REASON) {
+    return "Has no source yet, so nothing is drawn";
   }
 
   if (issue.tier === "review") {

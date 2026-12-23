@@ -20,6 +20,8 @@ const NEAR = 0.001;
 
 const HAVE_FRAME = 2;
 
+const BACK = 0.5;
+
 const EVENTS = [
   "loadeddata",
   "play",
@@ -167,11 +169,25 @@ const twinOf = (video: HTMLVideoElement): Twin => {
   return twin;
 };
 
+const replays = (video: HTMLVideoElement): boolean => {
+  const { currentTime, duration, played } = video;
+  const furthest = played.length === 0 ? 0 : played.end(played.length - 1);
+
+  return furthest - currentTime > Math.min(BACK, duration / 2);
+};
+
+const resumes = (video: HTMLVideoElement): boolean =>
+  video.paused && !video.ended && (video.autoplay || video.loop);
+
 const resting = (video: HTMLVideoElement): boolean | "soon" => {
   if (video.seeking) {
     hold(video, SEEK_MS);
 
     return "soon";
+  }
+
+  if (resumes(video)) {
+    return false;
   }
 
   if (video.paused || video.ended) {
@@ -180,7 +196,12 @@ const resting = (video: HTMLVideoElement): boolean | "soon" => {
 
   const left = video.duration - video.currentTime;
 
-  if (video.loop || !Number.isFinite(left) || left > MAX_REST) {
+  if (
+    video.loop ||
+    replays(video) ||
+    !Number.isFinite(left) ||
+    left > MAX_REST
+  ) {
     return false;
   }
 

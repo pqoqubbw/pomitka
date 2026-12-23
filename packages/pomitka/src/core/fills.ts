@@ -59,7 +59,7 @@ const modeOf = (style: CSSStyleDeclaration): Mode | null =>
   MODES.find((mode) => mode === style.mixBlendMode) ?? null;
 
 type Look = {
-  fills: readonly Fill[] | null;
+  fills: readonly Fill[];
   context: boolean;
   aside: boolean;
 };
@@ -751,11 +751,40 @@ const ownShift = (style: CSSStyleDeclaration): Shift | null => {
     : times(turn, times(stretch, shift));
 };
 
+const FLEX = /^(?:inline-)?flex$/u;
+
+const CAP_PART = 0.7;
+
+const LINE_ALIGNED: ReadonlySet<string> = new Set([
+  "inline-block",
+  "inline-flex",
+]);
+
+const liftOver = (host: Element, style: CSSStyleDeclaration): number => {
+  const { display, fontSize, lineHeight, writingMode } = getComputedStyle(host);
+  const size = leadingNumber(fontSize);
+
+  if (
+    !LINE_ALIGNED.has(style.display) ||
+    style.verticalAlign !== "baseline" ||
+    FLEX.test(display) ||
+    writingMode !== "horizontal-tb" ||
+    (lineHeight !== "normal" && leadingNumber(lineHeight) < size)
+  ) {
+    return 0;
+  }
+
+  const [, height] = sizeOfPseudo(style);
+
+  return Math.max(0, size * CAP_PART - height - px(style.marginBottom));
+};
+
 const staysInBox = (
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
   gap: number | null,
-  mixed: boolean
+  mixed: boolean,
+  lift: number
 ): boolean => {
   const row = gap !== null;
   const shift = ownShift(style);
@@ -775,7 +804,7 @@ const staysInBox = (
 
   return (
     out !== null &&
-    (row || pseudo === "::before" || out.top >= -SLACK) &&
+    (row || pseudo === "::before" || out.top >= -lift - SLACK) &&
     (row || pseudo === "::after" || out.bottom <= height + SLACK) &&
     (!(textOnLeft || mixed) || out.left >= -room(style.marginLeft) - SLACK) &&
     ((textOnLeft && !mixed) ||
@@ -1113,7 +1142,13 @@ const inFlow = (
 ): boolean =>
   IN_FLOW.has(style.position) &&
   style.float === "none" &&
-  staysInBox(style, pseudo, gap, gap !== null && ordered(host)) &&
+  staysInBox(
+    style,
+    pseudo,
+    gap,
+    gap !== null && ordered(host),
+    liftOver(host, style)
+  ) &&
   translateStays(style, pseudo, gap !== null) &&
   (gap === null ? TOWARD_TEXT[pseudo] : rowSides(host, style, pseudo)).every(
     (margin) => leadingNumber(style[margin]) + (gap ?? 0) >= 0
@@ -1129,8 +1164,6 @@ const inFlow = (
 
 const GRID = /^(?:inline-)?grid$/u;
 
-const FLEX = /^(?:inline-)?flex$/u;
-
 const gridPlaced = (
   hostStyle: CSSStyleDeclaration,
   style: CSSStyleDeclaration
@@ -1138,13 +1171,16 @@ const gridPlaced = (
   GRID.test(hostStyle.display) &&
   (style.gridRowStart !== "auto" || style.gridColumnStart !== "auto");
 
-const spillsOver = (host: Element): boolean =>
-  [...host.children].some(
-    (kid) => kid.scrollWidth > kid.clientWidth + 1 && kid.clientWidth > 0
-  );
-
 const rowGap = (host: Element, style: CSSStyleDeclaration): number =>
   pullsText(host) ? 0 : gapOf(style.columnGap);
+
+const spillsOver = (host: Element, style: CSSStyleDeclaration): boolean => {
+  const room = Math.max(1, rowGap(host, style));
+
+  return [...host.children].some(
+    (kid) => kid.clientWidth > 0 && kid.scrollWidth > kid.clientWidth + room
+  );
+};
 
 const staysAside = (
   host: Element,
@@ -1164,7 +1200,7 @@ const staysAside = (
       : null
   ) &&
   !gridPlaced(hostStyle, style) &&
-  !(rowHost(hostStyle) && spillsOver(host));
+  !(rowHost(hostStyle) && spillsOver(host, hostStyle));
 
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
 
@@ -1419,7 +1455,7 @@ const readable = (
   (holder === null || !scrollsNow(holder, getComputedStyle(holder))) &&
   !(
     stretched(shift) &&
-    (style.clipPath !== "none" || style.boxShadow !== "none")
+    (style.clipPath !== "none" || visibleShadow(style.boxShadow))
   );
 
 const SPACES = /\s+/u;
@@ -1910,15 +1946,54 @@ const outOfFlow = (
   );
 };
 
+const WITHIN = 0.5;
+
+const staysInItem = (
+  item: Element | undefined,
+  host: Element,
+  lines: readonly DOMRect[]
+): boolean => {
+  if (item === undefined || item.parentElement !== host) {
+    return false;
+  }
+
+  const row = getComputedStyle(host);
+  const style = getComputedStyle(item);
+
+  if (!rowHost(row) || style.display === "contents" || outOfFlow(style, row)) {
+    return false;
+  }
+
+  const box = item.getBoundingClientRect();
+
+  return lines.every(
+    (line) => line.left >= box.left - WITHIN && line.right <= box.right + WITHIN
+  );
+};
+
 const quiet = (style: CSSStyleDeclaration): boolean =>
   style.content === '""' ||
   (silent(style.content) && style.textDecorationLine === "none");
+
+const unplaced = (after: boolean, z: number | null): Fill => ({
+  after,
+  color: null,
+  mark: null,
+  masked: false,
+  mode: "normal",
+  pinned: false,
+  rect: new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2),
+  shade: null,
+  sticks: true,
+  style: null,
+  z,
+});
 
 const fillsOf = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number]
-): Fill[] | "aside" | null => {
+): Fill[] | "aside" => {
   const style = getComputedStyle(host, pseudo);
 
   if (
@@ -1937,11 +2012,13 @@ const fillsOf = (
     return "aside";
   }
 
+  const after = pseudo === "::after";
+  const z = zOf(style.zIndex);
   const shift = placedShift(style);
   const rect = shift === null ? null : placeOf(host, style, shift, pseudo);
 
   if (shift === null || rect === null) {
-    return null;
+    return [unplaced(after, z)];
   }
 
   const mode = modeOf(style);
@@ -1954,8 +2031,6 @@ const fillsOf = (
   );
   const sticks = style.position === "sticky";
   const pinned = sticks || pinnedAt(host, style, rect);
-  const after = pseudo === "::after";
-  const z = zOf(style.zIndex);
   const mark = plain ? null : markIn(style, shift, rect);
   const patches = patchesFor(style, rect, plain || mark !== null || masked);
 
@@ -2081,10 +2156,6 @@ const pseudoLook = (host: Element, style: CSSStyleDeclaration): Look => {
 
   for (const pseudo of PSEUDOS) {
     const found = fillsOf(host, style, pseudo);
-
-    if (found === null) {
-      return { aside, context: false, fills: null };
-    }
 
     if (found === "aside") {
       aside = true;
@@ -2613,10 +2684,6 @@ const placedOf = (
   for (const [at, step] of indexed(steps)) {
     const { look } = step;
 
-    if (look?.fills === null) {
-      return null;
-    }
-
     for (const fill of look?.fills.toReversed() ?? []) {
       const slot = slotOf(fill, steps, {
         at,
@@ -2812,6 +2879,7 @@ export {
   outOfFlow,
   griddedBox,
   parkedBox,
+  staysInItem,
   paintedBox,
   paintsBox,
   pseudoBox,

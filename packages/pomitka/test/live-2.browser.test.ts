@@ -104,6 +104,9 @@ const APPEARANCE_STYLE = `
   #auto:focus-visible { outline: auto; }
   #far { width: 20px; height: 20px; padding: 0; margin: 24px; }
   #far:focus-visible { outline: 1px solid #000; outline-offset: 10px; }
+  .ring:focus-visible { outline: 2px solid #000; }
+  #fraction:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+  #drawn-in:focus-visible { outline: 3px solid #000; outline-offset: -3px; }
   #solid:focus-visible { outline: 2px solid #000; }
   #mixed:focus-visible { outline: 1px solid #000; background: rgb(220 220 255); }
   #dotted:focus-visible { outline: 2px dotted #000; }
@@ -139,10 +142,19 @@ const APPEARANCE = `<section>
   <button class="fa" id="mixed" data-expect-aaa="focus-appearance:review">mixed</button>
   <button class="fa" id="dotted" data-expect-aaa="focus-appearance:review">dotted</button>
   <p style="width: 80px; margin: 16px"><a id="wrap" href="#wrap" data-expect-aaa="focus-appearance:review">a link that wraps over lines</a></p>
+  <div style="overflow: hidden; width: 90px; margin: 16px"><button class="fa ring" id="cut" style="margin: 0; width: 90px" data-expect-aaa="focus-appearance:certain">cut</button></div>
+  <div style="overflow: hidden; width: 90px; padding: 4px; margin: 16px"><button class="fa ring" id="roomy" style="margin: 0; width: 90px">roomy</button></div>
+  <div style="overflow: auto; width: 90px; height: 60px; margin: 16px"><div style="padding: 8px; height: 200px"><button class="fa ring" id="scrolled" style="margin: 0">s</button></div></div>
+  <div style="position: relative; height: 40px; margin: 16px"><div style="overflow: hidden; width: 90px; height: 24px"><button class="fa ring" id="free" style="position: absolute; left: 0; top: 4px; margin: 0; width: 90px">free</button></div></div>
+  <div id="log" style="display: flex; flex-direction: column-reverse; overflow: auto; width: 140px; height: 90px; margin: 16px"><div style="flex: none; height: 200px"></div><div style="flex: none; padding: 20px"><button class="fa ring" id="upward" style="margin: 0; width: 90px">up</button></div><div style="flex: none; height: 200px"></div></div>
+  <div style="margin: 16px"><span style="overflow: hidden"><button class="fa ring" id="inline" style="margin: 0">inline</button></span></div>
+  <div style="display: contents; overflow: hidden"><button class="fa ring" id="contents">contents</button></div>
+  <div style="overflow: hidden; width: 200.4px; padding: 4px; margin: 16px"><button class="fa" id="fraction" style="display: block; margin: 0; width: 200.4px; height: 40.4px">fraction</button></div>
+  <div style="overflow: hidden; width: 90px; margin: 16px"><button class="fa" id="drawn-in" style="margin: 0; width: 90px">in</button></div>
   <button class="fa" id="end">end</button>
 </section>`;
 
-const APPEARANCE_STOPS = 11;
+const APPEARANCE_STOPS = 20;
 
 const LOGIN = '<input type="email" autocomplete="username" aria-label="email">';
 

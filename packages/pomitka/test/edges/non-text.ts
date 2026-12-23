@@ -56,6 +56,18 @@ const box = (style: string, attrs = 'role="checkbox" aria-checked="false"') =>
     `<button type="button" id="t" ${attrs} aria-label="Accept" style="${BOX}${style}"></button>`
   );
 
+const drawnBox = (
+  before: string,
+  { after = "", around = "", beside = "", fill = "#161616" } = {}
+): string =>
+  page(
+    `<style>.b{position:relative;display:block;width:20px;height:20px;background:${fill}}.b::before{content:"";position:absolute;inset:0;${before}}.b::after{${after}}</style><div style="position:relative;width:200px;padding:20px;background:#191919;${around}"><label style="display:flex"><span style="position:relative"><input type="checkbox" id="t" aria-label="Pack" style="${SR_ONLY}"><span class="b"><i style="position:absolute;inset:4px;opacity:0;background:#fff"></i></span></span></label>${beside}</div>`,
+    "#191919"
+  );
+
+const connector = (line: string): string =>
+  `<svg aria-hidden="true" fill="none" stroke="#444" stroke-width="1.5" width="160" height="80" style="position:absolute;left:20px;top:20px"><path d="${line}"/></svg>`;
+
 const PATH = '<path d="M4 4h16v16H4z"/>';
 
 const STROKE =
@@ -183,12 +195,12 @@ const BOXES: readonly EdgeCase[] = [
     why: "a blurred black shadow may outline the box, so a person decides",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: page(
       `<div style="background:linear-gradient(#fff,#eee);padding:8px"><button type="button" id="t" role="checkbox" aria-checked="false" aria-label="A" style="${BOX}border:1px solid #ddd;background:transparent"></button></div>`
     ),
     name: "checkbox on a gradient",
-    why: "the adjacent color is a gradient, review",
+    why: "the border is 1.36:1 at the light end and 1.17:1 at the other, so it fails everywhere",
   },
   {
     expect: { "#t": "certain" },
@@ -372,6 +384,61 @@ const BOXES: readonly EdgeCase[] = [
     ),
     name: "large color swatch radio with a pale fill",
     why: "a 48 px swatch is bigger than a choice box, so it is not judged as one",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: drawnBox("border:1px solid rgba(255,255,255,.12)", {
+      after:
+        'content:"";position:absolute;inset:1px;box-shadow:rgba(255,255,255,.06) 0 -1px 2px -.5px',
+    }),
+    name: "checkbox whose faint border is a pseudo-element",
+    why: "untap.so: the pseudo-element lies inside the box, and its border is 1.4:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: drawnBox("border:1px solid rgba(255,255,255,.6)"),
+    name: "checkbox whose clear border is a pseudo-element",
+    why: "the border is above 3:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: drawnBox("inset:-4px;border:1px solid rgba(255,255,255,.12)"),
+    name: "faint pseudo-element border drawn outside the checkbox",
+    why: "it lies over whatever is around the box, which was not measured",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: drawnBox("border:1px solid rgba(255,255,255,.12)", {
+      around:
+        "background:radial-gradient(circle at 0 0,rgba(245,245,245,.055),transparent 60%) #191919",
+    }),
+    name: "faint checkbox on a card with a soft glow",
+    why: "untap.so: the border stays below 3:1 over every tone of the gradient",
+  },
+  {
+    expect: { "#t": "review" },
+    html: drawnBox("border:1px solid #777", {
+      around: "background:linear-gradient(90deg,#000,#fff 40px)",
+      fill: "transparent",
+    }),
+    name: "checkbox on a gradient that runs from black to white",
+    why: "the border passes over one end and fails over the other",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: drawnBox("border:1px solid rgba(255,255,255,.12)", {
+      beside: connector("M10 26V60M10 32Q10 38 16 38H40"),
+    }),
+    name: "faint checkbox with a tree line below it",
+    why: "untap.so: the stroke runs 6 px below the box and never touches it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: drawnBox("border:1px solid rgba(255,255,255,.12)", {
+      beside: connector("M10 10V60"),
+    }),
+    name: "faint checkbox under a line that crosses it",
+    why: "the stroke paints over the box",
   },
 ];
 
@@ -863,7 +930,7 @@ const ICONS: readonly EdgeCase[] = [
     why: "logos are exempt",
   },
   {
-    expect: { "#t": "certain" },
+    expect: { "#t": "review" },
     html: page(
       `<a href="/" id="t" aria-label="Close" style="${ICON_BUTTON}color:#eee">${SOLID}</a>`
     ),
@@ -1640,6 +1707,165 @@ const SPRITES: readonly EdgeCase[] = [
   },
 ];
 
+const pseudoBox = (before: string, after = "content:none", own = ""): string =>
+  page(
+    `<style>#t{position:relative;display:block;width:20px;height:20px;${own}}#t::before{content:"";position:absolute;inset:0;${before}}#t::after{${after}}</style><span role="checkbox" id="t" tabindex="0" aria-checked="false" aria-label="Pack"></span>`
+  );
+
+const DRAWN_BOXES: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "certain" },
+    html: pseudoBox("background:rgba(0,0,0,.35)"),
+    name: "a box drawn by one see-through pseudo-element",
+    why: "nothing else paints over it: #a6a6a6 on white, 2.44:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: pseudoBox(
+      "background:rgba(0,0,0,.35)",
+      'content:"";position:absolute;inset:0;background:rgba(0,0,0,.35)'
+    ),
+    name: "two see-through pseudo-elements on top of each other",
+    why: "together they paint #6c6c6c, 5.3:1, darker than each of them alone",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: pseudoBox(
+      "border:1px solid #ccc",
+      'content:"";position:absolute;inset:4px;background:#bbb'
+    ),
+    name: "a box and a mark drawn by two solid pseudo-elements",
+    why: "neither reaches 3:1: 1.6:1 and 1.92:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: pseudoBox(
+      "inset:4px;background:#111;display:none",
+      "content:none",
+      "border:1px solid #ccc;"
+    ),
+    name: "a check mark that is not displayed",
+    why: "only the border is on screen, 1.6:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: pseudoBox(
+      "inset:4px;background:#111;visibility:hidden",
+      "content:none",
+      "border:1px solid #ccc;"
+    ),
+    name: "a check mark with visibility: hidden",
+    why: "only the border is on screen, 1.6:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: pseudoBox(
+      "border:2px solid #ccc;border-image:linear-gradient(#000,#000) 1"
+    ),
+    name: "a border image on the box",
+    why: "the image paints over the border color",
+  },
+];
+
+const FACES: EdgeCase[] = [
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div role="radiogroup" aria-label="Theme"><input type="radio" id="t" name="theme" style="appearance:none;position:absolute;width:1px;height:1px;margin:-1px;opacity:0"><label for="t" style="display:inline-block;width:32px;height:32px;box-sizing:border-box;border:1px solid #eee;border-radius:16px"><span style="display:block;color:#222">${SOLID}</span></label></div>`
+    ),
+    name: "turbo.build theme switch, a radio drawn as a dark icon in a faint ring",
+    why: "the icon marks the radio, the ring only decorates it",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}position:relative;color:#fafafa"><span style="position:absolute;inset:0;background:#14191e"></span><span style="position:relative">${SOLID}</span></a>`
+    ),
+    name: "remote.com arrow over a face painted by a sibling span",
+    why: "the icon sits on the dark span, 17:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}position:relative;color:#fafafa"><span style="position:absolute;inset:0;background:rgba(0,0,0,0.3)"></span><span style="position:relative">${SOLID}</span></a>`
+    ),
+    name: "an arrow over a see-through face painted by a sibling span",
+    why: "what shows through the face is not read, so a person should look",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}position:relative;color:#fafafa"><span style="position:absolute;inset:0;background:#eee"></span><span style="position:relative">${SOLID}</span></a>`
+    ),
+    name: "an arrow over a light face painted by a sibling span",
+    why: "faint on the span too, but the order of the two is not proven",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;inset:0;opacity:0.08"><span style="position:absolute;inset:0;background:#000"></span></span>${SOLID}</button>`
+    ),
+    name: "a faint icon under a Material state layer at 8%",
+    why: "the black layer barely shows, so it is no dark face",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;inset:0;background:#000"></span><span style="position:relative;display:inline-block;background:#fff">${SOLID}</span></button>`
+    ),
+    name: "a faint icon on its own white chip over a dark face",
+    why: "the white chip paints over the dark face",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>.chip{position:relative;z-index:0;display:block}.chip::before{content:"";position:absolute;inset:0;z-index:-1;background:#fff}</style><button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;inset:0;background:#000"></span><span class="chip">${SOLID}</span></button>`
+    ),
+    name: "a faint icon on a white chip that a pseudo-element paints over a dark face",
+    why: "the chip lies between the icon and the dark face, and its box is not read",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>.face::before{content:"";position:absolute;inset:0;background:#fff}</style><button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;inset:0;background:#000"></span><span class="face" style="position:absolute;inset:0"></span><span style="position:relative">${SOLID}</span></button>`
+    ),
+    name: "a faint icon over a white face that a pseudo-element of an empty span paints",
+    why: "the white face hides the dark one under the icon",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;left:0;top:0;bottom:0;width:0;overflow:hidden"><span style="display:block;width:40px;height:40px;background:#000"></span></span>${SOLID}</button>`
+    ),
+    name: "a faint icon beside a hover wipe that is still closed",
+    why: "the dark wipe has no width yet",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;inset:0;z-index:-1;background:#000"></span>${SOLID}</button>`
+    ),
+    name: "a faint icon with a dark span under the button's own fill",
+    why: "the span may lie under the button, so it is no face",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}position:relative;color:#ddd">${SOLID}<span style="position:absolute;left:100%;top:0;width:8px;height:8px;background:#14191e"></span></a>`
+    ),
+    name: "a faint arrow with a dark dot beside it",
+    why: "the dot does not reach the icon",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<a href="https://jfrog.com/" id="t" aria-label="JFrog" style="${ICON_BUTTON}color:#ddd">${SOLID}</a>`
+    ),
+    name: "jenkins.io sponsor icon that links to another site's home page",
+    why: "1.4.11 exempts logos, and a link to a home page is likely one",
+  },
+];
+
 const SUITES = {
   "non-text": {
     "field-boundary": BOUNDARY,
@@ -1650,7 +1876,9 @@ const SUITES = {
       ...OTHERS,
       ...SEE_THROUGH,
       ...SPRITES,
+      ...DRAWN_BOXES,
       ...OFF_CANVAS,
+      ...FACES,
     ],
   },
 } satisfies Readonly<

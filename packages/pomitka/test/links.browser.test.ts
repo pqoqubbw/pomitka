@@ -186,7 +186,7 @@ describe("live id links", () => {
 
   it("rechecks an owning container when its owned child changes role", async () => {
     const instance = await make(
-      '<div id="l" role="list" aria-owns="i1"><div role="listitem">a</div></div><button id="i1" role="listitem">x</button>',
+      '<div id="l" role="list" aria-owns="i1"></div><button id="i1" role="listitem">x</button>',
       [ariaChildren]
     );
 

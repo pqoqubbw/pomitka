@@ -230,7 +230,7 @@
   {
     "file": "non-text-contrast",
     "kind": "guard",
-    "source": "if (scene === null) { return null; } #2",
+    "source": "if (scene === null) { return null; }",
     "reason": "sceneOf returns null for a slider thumb only when a clipping ancestor hides it. Without the guard lookOf throws on the null scene, and the engine drops a check that throws, so the thumb gets no finding either way."
   },
   {

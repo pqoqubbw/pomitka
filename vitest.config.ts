@@ -134,23 +134,35 @@ const WHITE_PNG = Buffer.from(
   "base64"
 );
 
+const LASTING = "public, max-age=31536000";
+
 const DATED = "Wed, 01 Jan 2020 00:00:00 GMT";
 
 const serveFickle = (
   response: ServerResponse,
   { key, shared, tries }: { key: string; shared: boolean; tries: number }
 ): void => {
-  const turning = key.endsWith("-turning");
+  const rolling = key.endsWith("-rolling");
+  const turning = rolling || key.endsWith("-turning");
   const white = shared && (!turning || tries % 2 === 1);
 
   response.setHeader("content-type", "image/png");
-  response.setHeader("cache-control", "no-store");
+
+  if (key.endsWith("-shifting")) {
+    response.setHeader("cache-control", "no-cache");
+    response.setHeader("access-control-allow-origin", "*");
+    response.end(tries === 1 ? WHITE_PNG : BLACK_PNG);
+
+    return;
+  }
+
+  response.setHeader("cache-control", rolling ? LASTING : "no-store");
 
   if (shared) {
     response.setHeader("access-control-allow-origin", "*");
   }
 
-  if (turning) {
+  if (turning && !rolling) {
     response.setHeader("last-modified", DATED);
   } else if (key.endsWith("-fresh")) {
     response.setHeader("last-modified", new Date().toUTCString());
@@ -165,12 +177,16 @@ const serveHeld = (
   key = ""
 ): void => {
   const png = key.endsWith("-png");
+  const lasting = key.endsWith("-lasting-png");
 
   response.setHeader("content-type", png ? "image/png" : "image/svg+xml");
-  response.setHeader("cache-control", "no-store");
+  response.setHeader("cache-control", lasting ? LASTING : "no-store");
 
   if (png) {
-    response.setHeader("last-modified", DATED);
+    if (!lasting) {
+      response.setHeader("last-modified", DATED);
+    }
+
     response.end(key.endsWith("-striped-png") ? STRIPED_PNG : HELD_PNG);
   } else {
     response.end(svg);
@@ -225,7 +241,8 @@ const heldImages = (): Plugin => {
 
         if (verb === "fickle") {
           const shared = request.headers.origin !== undefined;
-          const count = (tries.get(key) ?? 0) + Number(shared);
+          const counts = shared || key.endsWith("-shifting");
+          const count = (tries.get(key) ?? 0) + Number(counts);
 
           tries.set(key, count);
           serveFickle(response, { key, shared, tries: count });

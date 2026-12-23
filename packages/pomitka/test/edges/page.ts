@@ -988,6 +988,12 @@ const BOUNDARY: readonly EdgeCase[] = [
 
 const PLACEHOLDER: readonly EdgeCase[] = [
   {
+    expect: { "#t": "none" },
+    html: '<input id="t" aria-label="Digit 1" placeholder="○" style="width:32px"><style>#t{color:#111;background:#fff}#t::placeholder{color:#ddd}</style>',
+    name: "mantine.dev pin input whose placeholder is a circle",
+    why: "a circle is no text",
+  },
+  {
     expect: { "#a": "certain" },
     html: '<style>#a::placeholder { color: #aaa; }</style><form aria-label="Switch"><input name="role" aria-label="Role"><input id="a" name="docs_url" aria-label="Docs URL" placeholder="https://docs.example.com" style="background:#fff;width:200px;height:32px"></form>',
     name: "mintlify.com signup form with a field named role",

@@ -26,9 +26,10 @@ import {
   visuallyHidden,
 } from "../core/dom";
 import { attrOf, closestOf, isTextNode, matchesOf, parentOf } from "../core/el";
-import { PSEUDOS, SIDES, HUMAN_TEXT } from "../core/keywords";
+import { inertFilter, visibleShadow } from "../core/fills";
+import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
-import { paintsAbove } from "../core/order";
+import { paintsAbove, paintsBefore, paintsBetween } from "../core/order";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
@@ -40,6 +41,7 @@ import {
   WIDE_REASON,
 } from "../core/reasons";
 import { note } from "../core/sheet";
+import { standInOf } from "../core/stand-in";
 import { suggestColor } from "../core/suggest";
 import { capitalize, SVG_NS } from "../core/text";
 import type {
@@ -59,11 +61,14 @@ import {
   canvasColor,
   chainOf,
   compose,
+  hullLayers,
+  svgMisses,
+  IMAGE_REASON,
   walkChain,
   SHADOW_LENGTH,
   SHADOW_SPLIT,
 } from "./contrast";
-import type { Layers } from "./contrast";
+import type { Layers, Walked } from "./contrast";
 
 type Kind = "box" | "switch" | "icon" | "mark" | "thumb" | "selected";
 
@@ -75,6 +80,7 @@ type Scene = {
   canvas: Canvas;
   chain: Element[];
   layers: Layers;
+  walked: Walked;
   outside: Rgba;
   reasons: string[];
 };
@@ -400,6 +406,7 @@ const sceneOf = (
     layers: walked,
     outside: compose(chain, TRANSPARENT, canvas, ctx, walked).bg,
     reasons,
+    walked,
   };
 };
 
@@ -430,6 +437,7 @@ type Painter = {
   scene: Scene;
   opacity: number;
   fill: Rgba;
+  under: Rgba;
   inside: Rgba;
   cues: Cue[];
   reasons: string[];
@@ -561,14 +569,20 @@ const softReaches = (painter: Painter, group: readonly Layer[]): boolean =>
     }
 
     const top = stack(subset);
-    const local = subset[0]?.inset === true ? blend(top, painter.fill) : top;
-    const painted = paintOn(
-      painter.scene,
-      faded(local, painter.opacity),
-      painter.ctx
-    );
+    const locals =
+      subset[0]?.inset === true
+        ? [blend(top, painter.fill)]
+        : [top, blend(top, painter.under)];
 
-    return contrastRatio(painted, painter.scene.outside) >= NEED - MARGIN;
+    return locals.some((local) => {
+      const painted = paintOn(
+        painter.scene,
+        faded(local, painter.opacity),
+        painter.ctx
+      );
+
+      return contrastRatio(painted, painter.scene.outside) >= NEED - MARGIN;
+    });
   });
 
 const addShadows = (painter: Painter, style: CSSStyleDeclaration): void => {
@@ -611,14 +625,16 @@ const lookOf = (
   style: CSSStyleDeclaration,
   scene: Scene,
   opacity: number,
-  ctx: RuleContext
+  ctx: RuleContext,
+  under = TRANSPARENT
 ): Look => {
-  const fill = rgbaOf(style.backgroundColor);
+  const own = rgbaOf(style.backgroundColor);
 
-  if (fill === null) {
+  if (own === null) {
     return { cues: [], inside: scene.outside, reasons: [REASONS.unparsed] };
   }
 
+  const fill = blend(own, under);
   const inside = paintOn(scene, faded(fill, opacity), ctx);
   const painter: Painter = {
     ctx,
@@ -628,9 +644,10 @@ const lookOf = (
     opacity,
     reasons: isWide(style.backgroundColor) ? [REASONS.wide] : [],
     scene,
+    under,
   };
 
-  if (fill.a > 0) {
+  if (own.a > 0) {
     painter.cues.push({
       color: inside,
       part: "fill",
@@ -645,7 +662,7 @@ const lookOf = (
   addOutline(painter, style);
   addShadows(painter, style);
 
-  if (style.backgroundImage !== "none") {
+  if (style.backgroundImage !== "none" || style.borderImageSource !== "none") {
     painter.reasons.push(REASONS.image);
   }
 
@@ -707,19 +724,52 @@ const addPart = (
   parts.top = strongest([...(parts.top ? [parts.top] : []), ...drawn.cues]);
 };
 
+const UNMOVED = ["transform", "translate", "rotate", "scale"] as const;
+
+const sitsInside = (host: Element, style: CSSStyleDeclaration): boolean =>
+  style.position === "absolute" &&
+  style.opacity === "1" &&
+  style.clipPath === "none" &&
+  (style.maskImage === "" || style.maskImage === "none") &&
+  getComputedStyle(host).position !== "static" &&
+  UNMOVED.every((name) => style[name] === "none") &&
+  SIDES.every(
+    (side) =>
+      leadingNumber(style.getPropertyValue(side)) >= 0 &&
+      leadingNumber(style.getPropertyValue(`margin-${side}`)) === 0
+  );
+
+const sheer = (style: CSSStyleDeclaration): boolean =>
+  visibleShadow(style.boxShadow) ||
+  [
+    style.backgroundColor,
+    ...SIDES.filter(
+      (side) =>
+        leadingNumber(style.getPropertyValue(`border-${side}-width`)) > 0
+    ).map((side) => style.getPropertyValue(`border-${side}-color`)),
+  ].some((raw) => {
+    const color = rgbaOf(raw);
+
+    return color === null || (color.a > 0 && color.a < 1);
+  });
+
 const pseudoLook = (
   el: Element,
   scene: Scene,
   look: Look,
   opacity: number,
   ctx: RuleContext,
-  surface = scene.outside
+  surface = scene.outside,
+  under: Rgba | null = null
 ): Parts => {
   const parts = noParts();
 
   if (!mayHavePseudos(el, ctx)) {
     return parts;
   }
+
+  let painted = 0;
+  let mixes = false;
 
   for (const pseudo of PSEUDOS) {
     const style = getComputedStyle(el, pseudo);
@@ -728,29 +778,37 @@ const pseudoLook = (
       continue;
     }
 
+    if (style.display === "none" || style.visibility !== "visible") {
+      continue;
+    }
+
     const inner: Scene = { ...scene, outside: look.inside };
-    const drawn = lookOf(style, inner, opacity, ctx);
+    const drawn = lookOf(style, inner, opacity, ctx, under ?? TRANSPARENT);
 
     addPart(parts, drawn, style, surface);
-    parts.sure &&= style.content === '""';
-    parts.depth = Math.max(parts.depth, drawn.cues.length > 0 ? 1 : 0);
+
+    parts.sure &&=
+      style.content === '""' && (under === null || sitsInside(el, style));
+
+    if (drawn.cues.length > 0) {
+      painted += 1;
+      mixes ||= sheer(style);
+      parts.depth = 1;
+    }
   }
+
+  parts.sure &&= painted < 2 || !mixes;
 
   return parts;
 };
 
-const paintsSomething = (el: Element): boolean => {
-  if (tagOf(el) === "svg") {
-    return true;
-  }
-
-  const style = getComputedStyle(el);
+const paintsBox = (style: CSSStyleDeclaration): boolean => {
   const fill = rgbaOf(style.backgroundColor);
 
   return (
     (fill !== null && fill.a > 0) ||
     style.backgroundImage !== "none" ||
-    style.boxShadow !== "none" ||
+    visibleShadow(style.boxShadow) ||
     SIDES.some(
       (side) =>
         leadingNumber(style.getPropertyValue(`border-${side}-width`)) > 0 &&
@@ -758,6 +816,23 @@ const paintsSomething = (el: Element): boolean => {
     )
   );
 };
+
+const paintsSomething = (el: Element): boolean =>
+  tagOf(el) === "svg" || paintsBox(getComputedStyle(el));
+
+const paintsPseudo = (el: Element): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const style = getComputedStyle(el, pseudo);
+
+    return (
+      style.content !== "none" &&
+      style.content !== "normal" &&
+      style.display !== "none" &&
+      style.visibility === "visible" &&
+      style.opacity !== "0" &&
+      paintsBox(style)
+    );
+  });
 
 const HOLD_SLACK = 1;
 
@@ -2005,7 +2080,7 @@ const fontPaint = (graphic: Graphic): Paint => {
     reasons.push(REASONS.wide);
   }
 
-  if (style.textShadow !== "none") {
+  if (visibleShadow(style.textShadow)) {
     reasons.push(REASONS.shadow);
   }
 
@@ -2046,7 +2121,7 @@ const flatBox = (node: Element, style: CSSStyleDeclaration): boolean =>
   style.mixBlendMode === "normal" &&
   (style.maskImage === "" || style.maskImage === "none") &&
   (style.backdropFilter ?? "none") === "none" &&
-  style.boxShadow === "none" &&
+  !visibleShadow(style.boxShadow) &&
   style.outlineStyle === "none" &&
   style.clipPath === "none" &&
   style.transform === "none" &&
@@ -2093,8 +2168,12 @@ const insideBorders = (
 };
 
 const sameBackUnder =
-  (el: Element, back: Rgba, rect: DOMRect): Harmless =>
-  (node, style, shadow, _away, spill) => {
+  (el: Element, back: Rgba, rect: DOMRect, ctx: RuleContext): Harmless =>
+  (node, style, shadow, away, spill) => {
+    if (tagOf(node) === "svg") {
+      return !shadow && !away && svgMisses(node, style, rect, ctx);
+    }
+
     const bg = parseColor(style.backgroundColor);
 
     return (
@@ -2140,7 +2219,7 @@ const decide = (
     rect,
     ctx,
     target.allowed,
-    sameBackUnder(target.el, back, rect)
+    sameBackUnder(target.el, back, rect, ctx)
   )
     ? review(COVERED_REASON, data)
     : { data, rule: RULE_ID, tier: "certain" };
@@ -2173,6 +2252,167 @@ const logoLike = (control: Element, graphic: Element): boolean =>
       `${attrOf(node, "class") ?? ""} ${attrOf(node, "id") ?? ""} ${attrOf(node, "aria-label") ?? ""}`
     )
   );
+
+const isOtherSite = (control: Element): boolean => {
+  if (!(control instanceof HTMLAnchorElement)) {
+    return false;
+  }
+
+  const { hostname, pathname, protocol, search } = control;
+
+  return (
+    WEB_PROTOCOLS.has(protocol) &&
+    hostname !== location.hostname &&
+    pathname === "/" &&
+    search === ""
+  );
+};
+
+const covers = (outer: DOMRect, inner: DOMRect): boolean =>
+  outer.left <= inner.left &&
+  outer.right >= inner.right &&
+  outer.top <= inner.top &&
+  outer.bottom >= inner.bottom;
+
+const overlaps = (a: DOMRect, b: DOMRect): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+const clipsBox = (style: CSSStyleDeclaration): boolean =>
+  style.display !== "contents" &&
+  style.display !== "inline" &&
+  (style.overflowX !== "visible" || style.overflowY !== "visible");
+
+const alters = (style: CSSStyleDeclaration): boolean =>
+  style.opacity !== "1" ||
+  !inertFilter(style.filter) ||
+  style.mixBlendMode !== "normal" ||
+  style.clipPath !== "none" ||
+  !["", "none"].includes(style.maskImage);
+
+const shownIn = (
+  node: Element,
+  control: Element,
+  rect: DOMRect
+): "cut" | "mixed" | "whole" => {
+  let free = false;
+  let state: "mixed" | "whole" = "whole";
+
+  for (let at: Element | null = node; at && at !== control;) {
+    const style = getComputedStyle(at);
+    const box = at.getBoundingClientRect();
+
+    if (at !== node && clipsBox(style) && !covers(box, rect)) {
+      if (!free && !overlaps(box, rect)) {
+        return "cut";
+      }
+
+      state = "mixed";
+    }
+
+    state = alters(style) ? "mixed" : state;
+    free ||= style.position === "absolute" || style.position === "fixed";
+    at = parentOf(at);
+  }
+
+  return state;
+};
+
+const flatFill = (node: Element, rect: DOMRect): Rgba | null => {
+  const style = getComputedStyle(node);
+  const color = parseColor(style.backgroundColor);
+
+  return color !== null &&
+    !color.outOfGamut &&
+    color.rgba.a === 1 &&
+    style.backgroundImage === "none" &&
+    covers(node.getBoundingClientRect(), rect)
+    ? color.rgba
+    : null;
+};
+
+const faceOver = (
+  control: Element,
+  icon: Element,
+  rect: DOMRect,
+  faces: readonly Element[]
+): "over" | "part" | "under" => {
+  let where: "over" | "part" | "under" = "over";
+
+  for (
+    let at = parentOf(icon);
+    at !== null && at !== control;
+    at = parentOf(at)
+  ) {
+    const holder = at;
+
+    if (alters(getComputedStyle(holder)) || paintsPseudo(holder)) {
+      where = "part";
+    } else if (paintsSomething(holder)) {
+      if (
+        flatFill(holder, rect) !== null &&
+        faces.every((face) => paintsBefore(face, holder))
+      ) {
+        return "under";
+      }
+
+      where = "part";
+    }
+  }
+
+  return where;
+};
+
+const faceUnder = (
+  control: Element,
+  icon: Element,
+  rect: DOMRect
+): Rgba | "unknown" | null => {
+  const faces: Element[] = [];
+  const mixed = new Set<Element>();
+
+  for (const node of control.querySelectorAll("*")) {
+    if (
+      node.contains(icon) ||
+      icon.contains(node) ||
+      isInvisible(node) ||
+      !(paintsSomething(node) || paintsPseudo(node))
+    ) {
+      continue;
+    }
+
+    const shown = overlaps(node.getBoundingClientRect(), rect)
+      ? shownIn(node, control, rect)
+      : "cut";
+
+    if (shown === "cut") {
+      continue;
+    }
+
+    faces.push(node);
+
+    if (
+      shown === "mixed" ||
+      flatFill(node, rect) === null ||
+      paintsPseudo(node) ||
+      !paintsBetween(node, icon, control)
+    ) {
+      mixed.add(node);
+    }
+  }
+
+  const place =
+    faces.length === 0 ? "under" : faceOver(control, icon, rect, faces);
+
+  if (place === "under") {
+    return null;
+  }
+
+  const [top] = faces.toSorted((a, b) => (paintsBefore(a, b) ? 1 : -1));
+
+  return top === undefined || mixed.has(top) || place === "part"
+    ? "unknown"
+    : flatFill(top, rect);
+};
 
 const iconFinding = (
   owner: Element,
@@ -2241,7 +2481,17 @@ const iconFinding = (
     return review(REASONS.mark, data);
   }
 
-  if (BRANDS.test(accessibleName(control).name)) {
+  const face = faceUnder(control, graphic.el, rect);
+
+  if (face !== null) {
+    if (face !== "unknown" && contrastRatio(colors.fg, face) >= NEED) {
+      return null;
+    }
+
+    reasons.unshift(REASONS.children);
+  }
+
+  if (BRANDS.test(accessibleName(control).name) || isOtherSite(control)) {
     reasons.unshift(REASONS.brand);
   }
 
@@ -2290,21 +2540,121 @@ const markFinding = (
     : iconFinding(owner, visual, { el: svg, pseudo: null }, "mark", ctx);
 };
 
+const cueOver = (
+  visual: Element,
+  scene: Scene,
+  opacity: number,
+  ctx: RuleContext
+): Cue | null => {
+  const style = getComputedStyle(visual);
+  const look = lookOf(style, scene, opacity, ctx);
+  const { top } = pseudoLook(
+    visual,
+    scene,
+    look,
+    opacity,
+    ctx,
+    scene.outside,
+    rgbaOf(style.backgroundColor)
+  );
+
+  return strongest([...look.cues, ...(top ? [top] : [])]);
+};
+
+type Tone = { at: Scene; cue: Cue | null };
+
+const cornersOf = (tones: readonly Tone[]): readonly [Rgba, Rgba] => {
+  const colors = tones.map(({ at }) => at.outside);
+  const corner = (pick: (...values: number[]) => number): Rgba => ({
+    a: 1,
+    b: pick(...colors.map((color) => color.b)),
+    g: pick(...colors.map((color) => color.g)),
+    r: pick(...colors.map((color) => color.r)),
+  });
+
+  return [corner(Math.min), corner(Math.max)];
+};
+
+const clearsAll = (
+  cue: Cue | null,
+  [low, high]: readonly [Rgba, Rgba]
+): boolean =>
+  cue !== null &&
+  luminance(cue.color) > luminance(low) ===
+    luminance(cue.color) > luminance(high) &&
+  contrastRatio(cue.color, low) >= NEED &&
+  contrastRatio(cue.color, high) >= NEED;
+
+const missesAll = (cue: Cue | null, corners: readonly [Rgba, Rgba]): boolean =>
+  cue === null ||
+  corners.every((corner) => contrastRatio(cue.color, corner) < NEED);
+
+const overGradient = (
+  visual: Element,
+  rect: DOMRect,
+  opacity: number,
+  scene: Scene,
+  ctx: RuleContext
+): Scene => {
+  if (
+    scene.reasons.length === 0 ||
+    scene.reasons.some((reason) => reason !== IMAGE_REASON)
+  ) {
+    return scene;
+  }
+
+  const tones = hullLayers(scene.chain, rect, scene.walked, ctx)?.map(
+    (layers) => {
+      const at: Scene = {
+        ...scene,
+        layers,
+        outside: compose(scene.chain, TRANSPARENT, scene.canvas, ctx, layers)
+          .bg,
+        reasons: [],
+      };
+
+      return { at, cue: cueOver(visual, at, opacity, ctx) };
+    }
+  );
+
+  if (tones === undefined || tones.length === 0) {
+    return scene;
+  }
+
+  const corners = cornersOf(tones);
+  const sorted = tones.toSorted(
+    (a, b) => (b.cue?.ratio ?? 0) - (a.cue?.ratio ?? 0)
+  );
+
+  if (tones.every(({ cue }) => missesAll(cue, corners))) {
+    return sorted[0]?.at ?? scene;
+  }
+
+  const weak = sorted.at(-1)?.at ?? scene;
+
+  return tones.every(({ cue }) => clearsAll(cue, corners))
+    ? weak
+    : { ...weak, reasons: scene.reasons };
+};
+
+type Worst = { scene: Scene; look: Look; best: Cue | null };
+
 const worstLook = (
   visual: Element,
   rect: DOMRect,
   opacity: number,
   ctx: RuleContext
 ): { scene: Scene; look: Look; best: Cue | null } | null => {
-  let worst: { scene: Scene; look: Look; best: Cue | null } | null = null;
+  let worst: Worst | null = null;
 
   for (const canvas of canvasesOf(ctx)) {
-    const scene = sceneOf(visual, rect, ctx, canvas);
+    const plain = sceneOf(visual, rect, ctx, canvas);
 
-    if (scene === null) {
+    if (plain === null) {
       return null;
     }
 
+    const scene = overGradient(visual, rect, opacity, plain, ctx);
     const look = lookOf(getComputedStyle(visual), scene, opacity, ctx);
     const best = strongest(look.cues);
 
@@ -2323,11 +2673,13 @@ const judged = (
   [pseudos, children]: readonly [Parts, Parts],
   ctx: RuleContext
 ): boolean =>
-  kind === "switch" &&
   pseudos.sure &&
   children.sure &&
-  (look.cues.length > 0 ? 1 : 0) + Math.max(pseudos.depth, children.depth) >=
-    2 &&
+  (kind === "switch"
+    ? (look.cues.length > 0 ? 1 : 0) +
+        Math.max(pseudos.depth, children.depth) >=
+      2
+    : kind === "box" && pseudos.depth > 0 && !children.present) &&
   Math.max(pseudos.outer, children.outer) < NEED &&
   Math.max(pseudos.best, children.best) <= NEED - MARGIN &&
   contentOf(visual, ctx).kind === "empty";
@@ -2355,7 +2707,7 @@ const boxReasons = (
     reasons.push(REASONS.pseudo);
   }
 
-  if (children.present) {
+  if (children.present || !children.sure) {
     reasons.push(REASONS.children);
   }
 
@@ -2365,6 +2717,43 @@ const boxReasons = (
 
   return reasons;
 };
+
+const shownCue = (
+  kind: Kind,
+  best: Cue | null,
+  parts: readonly Parts[]
+): Cue | null => {
+  const drawn = strongest(
+    parts.map((part) => part.top).filter((top) => top !== null)
+  );
+
+  return kind === "box" && drawn !== null && drawn.ratio > (best?.ratio ?? 0)
+    ? drawn
+    : (best ?? drawn);
+};
+
+const partsOf = (
+  kind: Kind,
+  visual: Element,
+  { look, scene }: Pick<Worst, "look" | "scene">,
+  opacity: number,
+  ctx: RuleContext
+): readonly [Parts, Parts] => [
+  pseudoLook(
+    visual,
+    scene,
+    look,
+    opacity,
+    ctx,
+    scene.outside,
+    kind === "box" ? rgbaOf(getComputedStyle(visual).backgroundColor) : null
+  ),
+  childrenLook(visual, look, scene, opacity, ctx, {
+    nested: kind === "switch",
+    surface: scene.outside,
+    track: null,
+  }),
+];
 
 const choiceFinding = (
   owner: Element,
@@ -2404,25 +2793,14 @@ const choiceFinding = (
     }
   }
 
-  const parts: readonly [Parts, Parts] = [
-    pseudoLook(visual, scene, look, opacity, ctx),
-    childrenLook(visual, look, scene, opacity, ctx, {
-      nested: kind === "switch",
-      surface: scene.outside,
-      track: null,
-    }),
-  ];
+  const parts = partsOf(kind, visual, worst, opacity, ctx);
 
   if (parts.some((part) => part.best >= NEED)) {
     return null;
   }
 
   const sure = judged(kind, visual, look, parts, ctx);
-  const shown =
-    best ??
-    (sure
-      ? strongest(parts.map((part) => part.top).filter((top) => top !== null))
-      : null);
+  const shown = shownCue(kind, best, sure ? parts : []);
   const ratio = shown?.ratio ?? 1;
   const data = measured(
     kind,
@@ -2446,31 +2824,11 @@ const hiddenInputVisual = (
   input: HTMLInputElement,
   ctx: RuleContext
 ): Element | null => {
-  let anchor: Element = input;
-  const parent = parentOf(input);
+  const visual = standInOf(input);
 
-  if (
-    parent !== null &&
-    parent.childElementCount === 1 &&
-    visuallyHidden(parent)
-  ) {
-    anchor = parent;
-  } else if (!visuallyHidden(input)) {
-    return null;
-  }
-
-  const visual = anchor.nextElementSibling;
-
-  if (
-    visual === null ||
-    isInvisible(visual) ||
-    visuallyHidden(visual) ||
-    tagOf(visual) === "input"
-  ) {
-    return null;
-  }
-
-  return contentOf(visual, ctx).kind === "text" ? null : visual;
+  return visual === null || contentOf(visual, ctx).kind === "text"
+    ? null
+    : visual;
 };
 
 const nativeChoice = (el: HTMLInputElement, ctx: RuleContext) => {

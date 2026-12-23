@@ -1,7 +1,9 @@
 import { DOC } from "../core/doc";
 import { describe, isInert, isRendered } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
-import { note } from "../core/sheet";
+import { note, replaced } from "../core/sheet";
+import { onAction } from "../live/action";
+import type { Action, ActionStart } from "../live/action";
 import { countInput, onKeyboardFocus, wait } from "../live/keyboard";
 import type {
   CardCopy,
@@ -16,6 +18,15 @@ import type {
 const RULE_ID = "focus-lost";
 const REASON = "focus fell back to the page after the element went away";
 const MOVED = "focus fell back to the page after the element moved in the DOM";
+
+const DISABLED = "focus fell back to the page after the element was disabled";
+
+const PRESS_KEYS = new Set(["Enter", " "]);
+
+const PRESSED: MutationObserverInit = {
+  attributeFilter: ["disabled"],
+  attributes: true,
+};
 
 const ancestorsOf = (el: Element): Element[] => {
   const list: Element[] = [];
@@ -46,6 +57,11 @@ const fellBack = (): boolean => {
 
 const watch = (ctx: LiveContext): (() => void) => {
   const input = countInput();
+  const disabled = new WeakSet<Element>();
+  const pressed = new MutationObserver(() => {
+    turnedOff = true;
+  });
+  let turnedOff = false;
 
   const check = ctx.guard(async (el: Element): Promise<void> => {
     const seen = input.count();
@@ -59,7 +75,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
 
     if (!fellBack()) {
-      if (el.isConnected) {
+      if (el.isConnected && !disabled.has(el)) {
         ctx.report(el, RULE_ID, null);
       }
 
@@ -82,6 +98,58 @@ const watch = (ctx: LiveContext): (() => void) => {
     ctx.report(anchorFor(el, ancestors), RULE_ID, finding);
   });
 
+  const begin = ctx.guard((start: ActionStart): void => {
+    const { cause, focusBefore } = start;
+
+    pressed.disconnect();
+    turnedOff = false;
+
+    if (
+      cause.type === "keydown" &&
+      PRESS_KEYS.has(cause.key) &&
+      focusBefore !== null &&
+      !matchesOf(focusBefore, ":disabled")
+    ) {
+      pressed.observe(focusBefore, PRESSED);
+    }
+  });
+
+  const end = ctx.guard((action: Action): void => {
+    const el = action.focusBefore;
+
+    turnedOff ||= pressed.takeRecords().length > 0;
+    pressed.disconnect();
+
+    if (
+      el === null ||
+      !turnedOff ||
+      !el.isConnected ||
+      !isRendered(el) ||
+      ctx.isOwn(el) ||
+      action.noisy ||
+      action.routed ||
+      !DOC.hasFocus(document)
+    ) {
+      return;
+    }
+
+    if (fellBack()) {
+      disabled.add(el);
+
+      ctx.report(el, RULE_ID, {
+        data: { element: describe(el) },
+        reason: DISABLED,
+        rule: RULE_ID,
+        tier: "review",
+        wcag: "2.4.3",
+      });
+    } else if (disabled.delete(el)) {
+      ctx.report(el, RULE_ID, null);
+    }
+  });
+
+  const stopActions = onAction(ctx.win, { begin, end, isOwn: ctx.isOwn });
+
   const keyboard = onKeyboardFocus(
     ctx.isOwn,
     (el) => {
@@ -91,6 +159,8 @@ const watch = (ctx: LiveContext): (() => void) => {
   );
 
   return () => {
+    pressed.disconnect();
+    stopActions();
     keyboard.stop();
     input.stop();
   };
@@ -99,6 +169,10 @@ const watch = (ctx: LiveContext): (() => void) => {
 const headline = (issue: Issue): string => {
   if (issue.tier === "certain") {
     return "drops focus as soon as it gets it";
+  }
+
+  if (issue.reason === DISABLED) {
+    return "disabled while focused, focus is lost";
   }
 
   return issue.reason === MOVED
@@ -114,6 +188,16 @@ const card = (issue: Issue): CardCopy => {
     };
   }
 
+  if (issue.reason === DISABLED) {
+    return {
+      line: "The next key press goes to the page",
+      sheet: [
+        ...replaced("disabled", 'aria-disabled="true"'),
+        note("and ignore presses while it waits"),
+      ],
+    };
+  }
+
   return {
     line: "Tab may start over from the top",
     sheet: [
@@ -126,14 +210,22 @@ const card = (issue: Issue): CardCopy => {
   };
 };
 
-const fix = (issue: Issue): Fix =>
-  issue.tier === "certain"
+const fix = (issue: Issue): Fix => {
+  if (issue.tier === "certain") {
+    return {
+      text: "leave focus where the user put it, without calling blur() on focus",
+    };
+  }
+
+  return issue.reason === DISABLED
     ? {
-        text: "leave focus where the user put it, without calling blur() on focus",
+        code: 'aria-disabled="true"',
+        text: "use aria-disabled instead of disabled while it waits, and ignore presses in the handler, so focus stays on it",
       }
     : {
         text: "when you remove or hide the focused element, move focus to the next sensible element yourself",
       };
+};
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",

@@ -15,6 +15,7 @@ import {
 } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { ownersById, reflectedOf } from "./ids";
+import { placeholderOf } from "./placeholder";
 import { NON_SPACE_CHAR, SPACE_RUN, SVG_NS } from "./text";
 
 type NameState = {
@@ -645,7 +646,7 @@ const fallbackName = (el: Element): string => {
   }
 
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    return asciiTrim(attrOf(el, "placeholder") ?? "");
+    return asciiTrim(placeholderOf(el));
   }
 
   return "";

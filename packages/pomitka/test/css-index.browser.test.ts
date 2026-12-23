@@ -56,6 +56,15 @@ const addStyle = (
   return style;
 };
 
+const pendingLink = (at: number): HTMLLinkElement => {
+  const link = document.createElement("link");
+
+  link.rel = "stylesheet";
+  link.href = `/packages/pomitka/test/gds/assets/stylesheets/tests.css?pending=${at}`;
+
+  return link;
+};
+
 const indexFor = (el: Element): CssIndex => cssIndexOf(el, contextOf());
 
 const bySelector = (index: CssIndex, selector: string): CssEntry | undefined =>
@@ -305,20 +314,30 @@ describe("css index", () => {
     ]);
   });
 
-  it("marks the index incomplete while a stylesheet link is loading", () => {
-    const link = document.createElement("link");
+  it("marks the first index incomplete while a stylesheet link is loading", () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    const inner = document.createElement("p");
 
-    link.rel = "stylesheet";
+    root.append(pendingLink(1), inner);
+    document.body.append(host);
+    added.push(host);
 
-    link.href =
-      "/packages/pomitka/test/gds/assets/stylesheets/tests.css?pending";
+    expect(indexFor(inner).complete).toBe(false);
+  });
+
+  it("keeps a complete index while a stylesheet added later is loading", () => {
+    const before = indexFor(document.body).complete;
+    const link = pendingLink(2);
 
     document.head.append(link);
     added.push(link);
 
-    const pending = link.sheet === null;
-
-    expect(indexFor(document.body).complete).toBe(!pending);
+    expect([
+      before,
+      link.sheet,
+      indexFor(document.body).complete,
+    ]).toStrictEqual([true, null, true]);
   });
 
   it("reads shadow root sheets for elements inside the shadow tree", () => {

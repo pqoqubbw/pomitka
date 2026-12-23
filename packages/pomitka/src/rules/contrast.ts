@@ -31,6 +31,8 @@ import {
   projectInto,
   slides,
   steadyBox,
+  stirAnew,
+  stirs,
   sweepsClear,
   textCovered,
   textRects,
@@ -72,6 +74,7 @@ import {
   inertFilter,
   castsOver,
   outOfFlow,
+  staysInItem,
   outlines,
   paintedBox,
   paintsBox,
@@ -101,7 +104,7 @@ import {
   opaqueGradient,
   stopTones,
 } from "../core/hull";
-import { inkOf } from "../core/ink";
+import { inkOf, inkRects } from "../core/ink";
 import {
   BORDER_SIDES,
   HUMAN_TEXT,
@@ -152,7 +155,7 @@ import {
   sunkBelow,
 } from "../core/order";
 import type { Levels } from "../core/picture";
-import { toneSamples } from "../core/pixels";
+import { askAnew, toneSamples, whenRead } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
@@ -1882,7 +1885,7 @@ const pseudoFills = (
   });
 
   const bare = steps.every(
-    (step) => step.look === null || step.look.fills?.length === 0
+    (step) => step.look === null || step.look.fills.length === 0
   );
 
   if (bare && !steps.some((step) => step.look?.aside === true)) {
@@ -1903,6 +1906,7 @@ const pseudoFills = (
         steps
           .slice(0, at)
           .some((below) => outOfFlow(below.style, step.style)) &&
+        !staysInItem(steps[at - 1]?.node, step.node, [text]) &&
         !(
           steps.slice(0, at).every((below) => solidStep(below.style)) &&
           behindFloor(step.node, floor < at ? steps[floor] : undefined)
@@ -4051,7 +4055,7 @@ const inkless = (sample: Sample): boolean =>
   !sample.unread &&
   sample.fg.rgba.a === 0 &&
   !textClipped(sample.style) &&
-  sample.style.textShadow === "none" &&
+  !visibleShadow(sample.style.textShadow) &&
   !stroked(sample.style);
 
 type Stop = { color: Rgba; at: number };
@@ -4541,7 +4545,7 @@ const fillColors = (
   const tops =
     plainPaint(node, style) &&
     style.filter === "none" &&
-    style.boxShadow === "none" &&
+    !visibleShadow(style.boxShadow) &&
     (style.outlineStyle === "none" ||
       leadingNumber(style.outlineWidth) === 0) &&
     !CONTROLS.has(tagOf(node)) &&
@@ -5319,10 +5323,10 @@ const showsBelow = (
   let sealed = true;
 
   for (const [index, item] of indexed(chain)) {
-    if (index > at) {
+    if (index >= at) {
       const layer = readLayer(item, ctx);
 
-      if (layer.image !== null) {
+      if (index > at && layer.image !== null) {
         return true;
       }
 
@@ -5529,6 +5533,26 @@ const hullBound = (
     : judged;
 };
 
+const hullLayers = (
+  chain: readonly Element[],
+  rect: DOMRect,
+  walked: Walked,
+  ctx: RuleContext
+): Layers[] | null => {
+  const hulls = imageHulls(chain, rect, ctx);
+  const combos = hulls === null ? null : combosOf(hulls);
+
+  return (
+    combos?.map((combo) => ({
+      ...walked,
+      fills: chain.map((_, index) => [
+        ...(walked.fills[index] ?? NO_COLORS),
+        ...combo.filter((pick) => pick.at === index).map((pick) => pick.color),
+      ]),
+    })) ?? null
+  );
+};
+
 const unknownReview = (
   reason: string,
   need: number,
@@ -5591,6 +5615,35 @@ const overUnder = (
   return null;
 };
 
+const HIGHEST = 22;
+
+const castHolds = (sample: Sample, need: number): boolean =>
+  sample.style.textShadow === "none" ||
+  (shadowsOf(sample.style.textShadow)?.every(
+    ({ color }) =>
+      color.a === 0 || contrastRatio(sample.fg.rgba, { ...color, a: 1 }) >= need
+  ) ??
+    false);
+
+const shadedPass = (
+  el: Element,
+  sample: Sample,
+  need: number,
+  ctx: RuleContext
+): Finding | null => {
+  const back = { ...BACK_MIX };
+  const found = passUnder(
+    el,
+    sample,
+    CHAIN,
+    castHolds(sample, need) ? need : HIGHEST,
+    ctx,
+    () => back
+  );
+
+  return found && unknownReview(found.reason ?? COVERED_REASON, need, sample);
+};
+
 const earlyOutcome = (
   reason: string | null,
   bound: "passes" | Fills | null,
@@ -5610,12 +5663,12 @@ const earlyOutcome = (
     return unknownReview(reason, need, sample);
   }
 
-  if (
-    iconFont(sample) ||
-    shown(el, text) === null ||
-    clearedBy(reason, el, sample, walked, canvas, need, ctx)
-  ) {
+  if (iconFont(sample) || shown(el, text) === null) {
     return null;
+  }
+
+  if (clearedBy(reason, el, sample, walked, canvas, need, ctx)) {
+    return reason === SHADOW_REASON ? shadedPass(el, sample, need, ctx) : null;
   }
 
   const mixes =
@@ -5649,8 +5702,7 @@ const flatLayer = (layer: Layer): boolean =>
 
 const plainLayer = (layer: Layer): boolean =>
   flatLayer(layer) &&
-  (layer.look === null ||
-    (layer.look.fills?.length === 0 && !layer.look.aside));
+  (layer.look === null || (layer.look.fills.length === 0 && !layer.look.aside));
 
 const isByte = (color: Rgba): boolean =>
   color.a === 1 &&
@@ -5658,24 +5710,55 @@ const isByte = (color: Rgba): boolean =>
     (channel) => Math.abs(channel * BYTE - Math.round(channel * BYTE)) < EPSILON
   );
 
-const isExact = (
+const abovePaint = (
   chain: readonly Element[],
-  { ctx, sample, walked: { fills, maybe, over: overlays, tints } }: Judged,
-  bound: Fills | null,
-  mapped: number | undefined
+  { ctx, walked }: Judged
+): readonly Element[] | null => {
+  let below: Flow = "none";
+
+  for (const [at, node] of indexed(chain)) {
+    const layer = readLayer(node, ctx);
+
+    if (
+      layer.bg.a === 1 &&
+      flatLayer(layer) &&
+      paintOf(layer, below) === "yes" &&
+      !walked.bare.has(at)
+    ) {
+      return chain.slice(at + 1).every((behind) => {
+        const { group, opacity } = readLayer(behind, ctx);
+
+        return group === null && opacity === 1;
+      })
+        ? chain.slice(0, at + 1)
+        : null;
+    }
+
+    below = flowBelow(layer, below);
+  }
+
+  return chain;
+};
+
+const unlayered = (
+  drawn: readonly Element[],
+  { fills, maybe, over: overlays, tints }: Walked
 ): boolean =>
-  bound === null &&
-  mapped === undefined &&
-  isByte(sample.fg.rgba) &&
-  isByte(BACK_MIX) &&
   overlays.length === 0 &&
   tints.length === 0 &&
   maybe.length === 0 &&
-  fills.every((list) => list.length === 0) &&
-  chain.every((node) => flatLayer(readLayer(node, ctx)));
+  fills.slice(0, drawn.length).every((list) => list.length === 0);
+
+const isExact = (
+  drawn: readonly Element[],
+  { ctx, sample, walked }: Judged
+): boolean =>
+  isByte(sample.fg.rgba) &&
+  isByte(BACK_MIX) &&
+  unlayered(drawn, walked) &&
+  drawn.every((node) => flatLayer(readLayer(node, ctx)));
 
 const BLEND_ERROR = 1.9;
-const RGB = /^rgba?\(/u;
 
 const seeThrough = (layer: Layer): boolean =>
   layer.opacity === 1 &&
@@ -5683,9 +5766,7 @@ const seeThrough = (layer: Layer): boolean =>
   layer.image === null &&
   layer.blur === 0 &&
   layer.insets.length === 0 &&
-  !layer.wide &&
-  (layer.bg.a === 0 ||
-    (RGB.test(layer.style.backgroundColor) && isByte({ ...layer.bg, a: 1 })));
+  !layer.wide;
 
 const edgeOf = (back: Rgba, slack: number, pick: 1 | -1): Rgba => {
   const at = (channel: number): number =>
@@ -5704,28 +5785,17 @@ const edgeOf = (back: Rgba, slack: number, pick: 1 | -1): Rgba => {
 
 const banded = (
   chain: Element[],
-  { canvas, ctx, sample, walked }: Judged,
-  {
-    bound,
-    mapped,
-    need,
-  }: { bound: Fills | null; mapped: number | undefined; need: number }
+  drawn: readonly Element[],
+  { canvas, ctx, need, sample, walked }: Judged
 ): boolean => {
-  const { fills, maybe, over: overlays, tints } = walked;
-  const layers = chain.map((node) => readLayer(node, ctx));
+  const layers = drawn.map((node) => readLayer(node, ctx));
   const slack =
     BLEND_ERROR * layers.filter(({ bg }) => bg.a > 0 && bg.a < 1).length;
 
   if (
     slack === 0 ||
-    bound !== null ||
-    mapped !== undefined ||
     !isByte(sample.fg.rgba) ||
-    !RGB.test(sample.style.webkitTextFillColor || sample.style.color) ||
-    overlays.length > 0 ||
-    tints.length > 0 ||
-    maybe.length > 0 ||
-    fills.some((list) => list.length > 0) ||
+    !unlayered(drawn, walked) ||
     !layers.every(seeThrough)
   ) {
     return false;
@@ -5751,10 +5821,15 @@ const banded = (
 const exactOf = (
   chain: Element[],
   judged: Judged,
-  given: { bound: Fills | null; mapped: number | undefined; need: number }
-): boolean =>
-  isExact(chain, judged, given.bound, given.mapped) ||
-  banded(chain, judged, given);
+  { bound, mapped }: { bound: Fills | null; mapped: number | undefined }
+): boolean => {
+  const drawn =
+    bound === null && mapped === undefined ? abovePaint(chain, judged) : null;
+
+  return (
+    drawn !== null && (isExact(drawn, judged) || banded(chain, drawn, judged))
+  );
+};
 
 const needOf = (sample: Sample, ctx: RuleContext): number => {
   const threshold = THRESHOLDS[ctx.target];
@@ -5939,10 +6014,7 @@ const topsOf = (
       : hullAt(style, steady(node, ctx) ? rectOf(node, ctx) : null, text, ctx);
   const { look } = readLayer(node, ctx);
 
-  if (
-    look?.fills === null ||
-    look?.fills.some((fill) => fill.sticks) === true
-  ) {
+  if (look?.fills.some((fill) => fill.sticks) === true) {
     return null;
   }
 
@@ -6328,7 +6400,7 @@ const failsOver = (
 
     if (
       !flatLayer({ ...layer, bg: TRANSPARENT, opacity: 1 }) ||
-      (layer.look?.fills?.length ?? 0) > 0
+      (layer.look?.fills.length ?? 0) > 0
     ) {
       return false;
     }
@@ -6634,6 +6706,15 @@ const strokedHolds = (
 
   return held !== null && held !== fails;
 };
+
+const svgMisses = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  ctx: RuleContext
+): boolean =>
+  svgInk(node, style, rect, budgetOf(ctx))?.tones.length === 0 &&
+  !svgMovesIn(node, false, ctx);
 
 const offFill = (
   node: Element,
@@ -7347,7 +7428,7 @@ const evenTint = (layer: Layer): boolean =>
   layer.image === null &&
   layer.blur === 0 &&
   layer.insets.length === 0 &&
-  (layer.look === null || layer.look.fills?.length === 0);
+  (layer.look === null || layer.look.fills.length === 0);
 
 const fadeThrough = (laid: readonly Layer[]): number | null => {
   let fade = 1;
@@ -8317,7 +8398,7 @@ const blendsOnItsOwn = (
     own.blur === 0 &&
     own.insets.length === 0 &&
     !own.wide &&
-    (own.look === null || own.look.fills?.length === 0) &&
+    (own.look === null || own.look.fills.length === 0) &&
     chain.every(
       (node) => node === sample.from || plainLayer(readLayer(node, ctx))
     ) &&
@@ -8360,7 +8441,7 @@ const blendedOutcome = (
   }
 
   const plain =
-    sample.style.textShadow === "none" && !stroked(sample.style)
+    !visibleShadow(sample.style.textShadow) && !stroked(sample.style)
       ? { coats: [], thin: false }
       : (oneShadow(sample, ctx)?.shade ?? null);
 
@@ -8754,7 +8835,7 @@ const paintsOwnBox = (owner: Element, ctx: RuleContext): boolean => {
     layer.style.visibility === "visible" &&
     (layer.bg.a > 0 ||
       layer.image !== null ||
-      layer.style.boxShadow !== "none" ||
+      visibleShadow(layer.style.boxShadow) ||
       !noImage(layer.style.backgroundImage))
   );
 };
@@ -8997,7 +9078,7 @@ const checkSample = (
   const { mapped, ratio } = ratiosOf(judged, fills, shade);
   const back = { ...BACK_MIX };
 
-  const exact = exactOf(chain, judged, { bound, mapped, need });
+  const exact = exactOf(chain, judged, { bound, mapped });
   const outcome = outcomeOf(spread, ratio, need, sample, exact);
 
   if (outcome !== "fail") {
@@ -9298,14 +9379,20 @@ const remember = (
   ctx: RuleContext,
   found: Finding | null
 ): Finding | null => {
+  const kept = keptOf(ctx);
+
   if (LAST.held || TRANSIENT.has(found?.reason ?? "")) {
+    if (found !== null && !kept.has(el)) {
+      kept.set(el, { found, target: ctx.target });
+    }
+
     return found;
   }
 
   if (found === null && !LAST.painted) {
-    keptOf(ctx).delete(el);
+    kept.delete(el);
   } else {
-    keptOf(ctx).set(el, { found, target: ctx.target });
+    kept.set(el, { found, target: ctx.target });
   }
 
   return found;
@@ -9596,6 +9683,26 @@ const spotted = (
   };
 };
 
+const wordsRect = (el: Element): DOMRect => {
+  const box = el.getBoundingClientRect();
+  const rects = inkRects(el);
+
+  if (rects.length === 0) {
+    return box;
+  }
+
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const right = Math.max(...rects.map((rect) => rect.right));
+  const top = Math.min(...rects.map((rect) => rect.top));
+  const bottom = Math.max(...rects.map((rect) => rect.bottom));
+  const from = Math.max(top, box.top);
+  const to = Math.min(bottom, box.bottom);
+
+  return to > from
+    ? new DOMRect(left, from, right - left, to - from)
+    : new DOMRect(left, top, right - left, bottom - top);
+};
+
 const replayFailed = (
   el: Element,
   sample: Sample,
@@ -9618,7 +9725,7 @@ const replayFailed = (
       fg: sample.fg,
       size: sample.size,
       axis: axisOf(sample.style),
-      textRect: el.getBoundingClientRect(),
+      textRect: wordsRect(el),
       weight: shape.weight,
     },
     best,
@@ -9722,12 +9829,22 @@ const ARRIVE_MS = 3000;
 
 const ARRIVING = new WeakMap<Element, number>();
 
-const late = (el: Element, ctx: RuleContext): boolean => {
+const READING = new WeakMap<Element, number>();
+
+const STIRRED = new WeakMap<Element, number>();
+
+const COVERING: ReadonlySet<string> = new Set([
+  COVER_REASON,
+  COVERED_REASON,
+  MEDIA_REASON,
+]);
+
+const late = (el: Element, ctx: RuleContext, starts = ARRIVING): boolean => {
   const now = performance.now();
-  const since = ARRIVING.get(el) ?? now;
+  const since = starts.get(el) ?? now;
   const left = ARRIVE_MS - (now - since);
 
-  ARRIVING.set(el, since);
+  starts.set(el, since);
 
   if (left > 0) {
     recheckLater(ctx, left, el);
@@ -9764,6 +9881,17 @@ const mixed = (
     ? uncovered(el, sample, found, outcome, ctx)
     : spotted(el, sample, outcome.spot, ctx);
 };
+
+const castUnseen = (
+  sample: Sample,
+  found: Finding | null,
+  { worst }: Outcome,
+  need: number
+): boolean =>
+  visibleShadow(sample.style.textShadow) &&
+  found !== null &&
+  !approximate(found) &&
+  !(worst >= need && castHolds(sample, need));
 
 const replayed = (
   el: Element,
@@ -9806,6 +9934,10 @@ const replayed = (
   }
 
   const need = needOf(sample, ctx);
+
+  if (castUnseen(sample, found, outcome, need)) {
+    return found;
+  }
 
   if (found !== null && approximate(found)) {
     return refined(found, outcome, need, () =>
@@ -10036,6 +10168,20 @@ const outwaited = (
   return null;
 };
 
+const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
+  const { waits, wake } = budgetOf(ctx);
+
+  if (waits) {
+    return true;
+  }
+
+  if (wake !== null && whenRead(wake) && !late(el, ctx, READING)) {
+    return true;
+  }
+
+  return stirs() && COVERING.has(found.reason ?? "") && !late(el, ctx, STIRRED);
+};
+
 const calmed = (
   el: Element,
   found: Finding | null,
@@ -10053,7 +10199,7 @@ const calmed = (
     return found;
   }
 
-  if (found?.tier === "review" && budgetOf(ctx).waits) {
+  if (found?.tier === "review" && unready(el, found, ctx)) {
     return keptOr(el, null, ctx);
   }
 
@@ -10086,6 +10232,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const waiting = new WeakRef(el);
 
   budget.waits = false;
+  askAnew();
+  stirAnew();
 
   budget.wake = () => {
     const at = waiting.deref();
@@ -10097,6 +10245,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   try {
     const found = replayed(el, rangedOf(checkWith(el, ctx)), ctx);
+
+    if (!stirs()) {
+      STIRRED.delete(el);
+    }
 
     return remember(el, ctx, calmed(el, found, ctx));
   } finally {
@@ -10427,10 +10579,13 @@ export {
   contrast,
   evidence,
   fixOf,
+  IMAGE_REASON,
+  hullLayers,
   headlineOf,
   isLarge,
   reviewLine,
   suggestionOf,
+  svgMisses,
   unknownCard,
   value,
   verdict,

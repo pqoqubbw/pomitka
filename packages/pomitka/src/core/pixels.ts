@@ -105,6 +105,10 @@ const LOADS = new Map<string, Load>();
 
 const MISSED = new Set<string>();
 
+const ASKED = new Set<string>();
+
+const READING = new Map<string, Set<() => void>>();
+
 const READERS = new Set<WeakRef<RuleContext>>();
 
 const KNOWN = new WeakSet<RuleContext>();
@@ -368,20 +372,191 @@ const copiedFor = async (url: string, key: string): Promise<void> => {
 const pageCopy = (url: string): HTMLImageElement | null =>
   COPIES.get(url) ?? null;
 
+const SKEW_MS = 3_600_000;
+
+const MAX_AGE = /(?:^|[\s,])max-age=(?<seconds>\d+)/iu;
+
+const LASTING_S = 2_592_000;
+
+const keptFor = (headers: Headers): number => {
+  const control = headers.get("cache-control") ?? "";
+
+  return /no-store|no-cache/iu.test(control)
+    ? 0
+    : Number(MAX_AGE.exec(control)?.groups?.seconds ?? 0);
+};
+
+const lasting = (headers: Headers): boolean =>
+  headers.get("last-modified") === null && keptFor(headers) >= LASTING_S;
+
+const settledBefore = (response: Response, since: number): boolean => {
+  const modified = Date.parse(response.headers.get("last-modified") ?? "");
+
+  return (
+    response.ok &&
+    !response.redirected &&
+    ((Number.isFinite(modified) && modified <= since - SKEW_MS) ||
+      lasting(response.headers))
+  );
+};
+
+const FAR = 60_000;
+
+const SWATCH = 32;
+
+const DRIFT = 8;
+
+const datedAt = (url: string, response: Response): boolean => {
+  if (settledBefore(response, performance.timeOrigin)) {
+    return true;
+  }
+
+  const modified = Date.parse(response.headers.get("last-modified") ?? "");
+
+  return (
+    response.ok &&
+    !response.redirected &&
+    isOwnUrl(url) &&
+    modified <= performance.timeOrigin - FAR
+  );
+};
+
+const isOwnUrl = (url: string): boolean =>
+  new URL(url, location.href).origin === location.origin;
+
+const sameBytes = (first: Uint8Array, second: Uint8Array): boolean =>
+  first.length === second.length &&
+  first.every((byte, at) => byte === second[at]);
+
+const answered = async (
+  url: string,
+  accept: string,
+  cache: RequestCache
+): Promise<Response | null> =>
+  NATIVE_FETCH === null
+    ? null
+    : await NATIVE_FETCH.call(globalThis, url, {
+        cache,
+        credentials: "same-origin",
+        headers: { accept },
+      });
+
+const bodyOf = async (
+  response: Response | null
+): Promise<Uint8Array<ArrayBuffer> | null> =>
+  response?.ok === true && NATIVE_BYTES !== null
+    ? new Uint8Array(await NATIVE_BYTES.call(response))
+    : null;
+
 const fetchedBytes = async (
   url: string,
   accept: string
-): Promise<Uint8Array<ArrayBuffer> | null> => {
-  if (NATIVE_FETCH === null || NATIVE_BYTES === null) {
+): Promise<Uint8Array<ArrayBuffer> | null> =>
+  await bodyOf(await answered(url, accept, "default"));
+
+const pictureOf = async (
+  bytes: Uint8Array<ArrayBuffer>,
+  kind: "raster" | "svg"
+): Promise<ImageBitmap> => {
+  if (kind === "raster") {
+    return await createImageBitmap(new Blob([bytes]));
+  }
+
+  const img = DOC.createTag(document, "img");
+  const url = URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" }));
+
+  try {
+    img.src = url;
+    await img.decode();
+
+    return await createImageBitmap(img);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+
+const swatch = (image: CanvasImageSource): Uint8ClampedArray | null => {
+  const paint = new OffscreenCanvas(SWATCH, SWATCH).getContext("2d");
+
+  paint?.drawImage(image, 0, 0, SWATCH, SWATCH);
+
+  return paint?.getImageData(0, 0, SWATCH, SWATCH).data ?? null;
+};
+
+const asShown = async (
+  url: string,
+  bytes: Uint8Array<ArrayBuffer>
+): Promise<boolean | null> => {
+  const shown = pageCopy(url);
+  const kind = kindOf(bytes);
+
+  if (
+    shown === null ||
+    kind === null ||
+    typeof OffscreenCanvas !== "function"
+  ) {
     return null;
   }
 
-  const response = await NATIVE_FETCH.call(globalThis, url, {
-    credentials: "same-origin",
-    headers: { accept },
-  });
+  const picture = await pictureOf(bytes, kind);
 
-  return response.ok ? new Uint8Array(await NATIVE_BYTES.call(response)) : null;
+  try {
+    const first = swatch(shown);
+    const second = swatch(picture);
+
+    return (
+      first !== null &&
+      second !== null &&
+      first.every((byte, at) => Math.abs(byte - (second[at] ?? 0)) <= DRIFT)
+    );
+  } finally {
+    picture.close();
+  }
+};
+
+const sureBytes = async (
+  url: string,
+  accept: string
+): Promise<Uint8Array<ArrayBuffer> | null> => {
+  const kept = await answered(url, accept, "force-cache").catch(() => null);
+  const response = kept ?? (await answered(url, accept, "no-store"));
+
+  if (response === null) {
+    return null;
+  }
+
+  if (datedAt(url, response)) {
+    return await bodyOf(response);
+  }
+
+  if (kept === null) {
+    return null;
+  }
+
+  const first = await bodyOf(kept);
+
+  if (first === null) {
+    return null;
+  }
+
+  const own = isOwnUrl(url);
+  const same = own ? await asShown(url, first) : null;
+
+  if (same !== null) {
+    return same ? first : null;
+  }
+
+  if (
+    own
+      ? !kept.headers.has("etag")
+      : kept.redirected || keptFor(kept.headers) === 0
+  ) {
+    return null;
+  }
+
+  const second = await bodyOf(await answered(url, accept, "no-store"));
+
+  return second !== null && sameBytes(first, second) ? first : null;
 };
 
 const bytesOf = async (
@@ -398,20 +573,9 @@ const bytesOf = async (
 
   await copied(url);
 
-  return await fetchedBytes(url, accept);
-};
-
-const SKEW_MS = 3_600_000;
-
-const datedBefore = (response: Response, since: number): boolean => {
-  const modified = Date.parse(response.headers.get("last-modified") ?? "");
-
-  return (
-    response.ok &&
-    !response.redirected &&
-    Number.isFinite(modified) &&
-    modified <= since - SKEW_MS
-  );
+  return accept === "*/*" && WEB_URL.test(url)
+    ? await sureBytes(url, accept)
+    : await fetchedBytes(url, accept);
 };
 
 const POLICIES: ReadonlySet<string> = new Set([
@@ -428,10 +592,6 @@ const POLICIES: ReadonlySet<string> = new Set([
 
 const isPolicy = (value: string): value is ReferrerPolicy =>
   POLICIES.has(value);
-
-const sameBytes = (first: Uint8Array, second: Uint8Array): boolean =>
-  first.length === second.length &&
-  first.every((byte, at) => byte === second[at]);
 
 const servedTwice = async (
   url: string,
@@ -453,8 +613,8 @@ const servedTwice = async (
   const fresh = await ask("no-store");
 
   if (
-    !datedBefore(kept, performance.timeOrigin) ||
-    !datedBefore(fresh, performance.timeOrigin)
+    !settledBefore(kept, performance.timeOrigin) ||
+    !settledBefore(fresh, performance.timeOrigin)
   ) {
     return null;
   }
@@ -463,27 +623,6 @@ const servedTwice = async (
   const second = new Uint8Array(await NATIVE_BYTES.call(fresh));
 
   return sameBytes(first, second) ? first : null;
-};
-
-const pictureOf = async (
-  bytes: Uint8Array<ArrayBuffer>,
-  kind: "raster" | "svg"
-): Promise<ImageBitmap> => {
-  if (kind === "raster") {
-    return await createImageBitmap(new Blob([bytes]));
-  }
-
-  const img = DOC.createTag(document, "img");
-  const url = URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" }));
-
-  try {
-    img.src = url;
-    await img.decode();
-
-    return await createImageBitmap(img);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 };
 
 const newBox = (): Box => ({
@@ -695,12 +834,42 @@ const rescanReaders = (): void => {
 const settle = (url: string, tone: Rgba[] | null, sized: boolean): void => {
   const late = (LOADS.get(url)?.since ?? 0) + LATE < performance.now();
 
+  const waiting = READING.get(url);
+
   LOADS.delete(url);
+  READING.delete(url);
   TONES.set(url, tone);
+
+  for (const wake of waiting ?? []) {
+    wake();
+  }
 
   if (MISSED.delete(url) && !late && (tone !== null || sized)) {
     rescanReaders();
   }
+};
+
+const askAnew = (): void => {
+  ASKED.clear();
+};
+
+const whenRead = (wake: () => void): boolean => {
+  const now = performance.now();
+  let reading = false;
+
+  for (const url of ASKED) {
+    const load = LOADS.get(url);
+
+    if (load !== undefined && load.since + LATE > now) {
+      const waiting = READING.get(url) ?? new Set();
+
+      reading = true;
+      waiting.add(wake);
+      READING.set(url, waiting);
+    }
+  }
+
+  return reading;
 };
 
 const imagesLoading = (): boolean => {
@@ -952,6 +1121,7 @@ const toneSamples = (layer: string): Rgba[] | null => {
   if (tone === undefined) {
     start(url);
     MISSED.add(url);
+    ASKED.add(url);
   }
 
   return tone === undefined || tone === null ? null : [...tone];
@@ -1031,6 +1201,7 @@ const sizeOf = (layer: string): readonly [number, number] | null => {
   if (!TONES.has(url)) {
     start(url);
     MISSED.add(url);
+    ASKED.add(url);
   }
 
   return SIZES.get(url) ?? null;
@@ -1276,6 +1447,7 @@ const vectorAt = (url: string): string | null => {
 
 export type { Drawing, Grid };
 export {
+  askAnew,
   drawingAt,
   fetchedBytes,
   gridOf,
@@ -1290,6 +1462,7 @@ export {
   sizeOf,
   stillAt,
   stillLoading,
+  whenRead,
   whenStill,
   soleUrl,
   toneSamples,

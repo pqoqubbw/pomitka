@@ -178,6 +178,26 @@ const TWIN_WAIT = { interval: 50, timeout: 5000 };
 const fickle = (id: string, kind: string): string =>
   `<div style="position: relative; width: 300px; height: 100px; margin-bottom: 8px"><img alt="" src="${location.protocol}//[::1]:${location.port}/__pomitka/fickle/photo-${crypto.randomUUID()}-${kind}" style="${FILL}; object-fit: fill"><p id="${id}" data-expect="contrast:review" style="position: absolute; left: 160px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: rgb(204, 204, 204)">Domains</p></div>`;
 
+const words = (id: string, color: string): string =>
+  `<p id="${id}" style="position: relative; margin: 0; padding: 38px 0 38px 160px; font: 16px/24px sans-serif; color: ${color}">Domains</p>`;
+
+const scratchPaint = (
+  width: number,
+  height: number
+): CanvasRenderingContext2D => {
+  const canvas = document.createElement("canvas");
+  const paint = canvas.getContext("2d");
+
+  canvas.width = width;
+  canvas.height = height;
+
+  if (paint === null) {
+    throw new Error("no 2d context");
+  }
+
+  return paint;
+};
+
 const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}`)
@@ -554,11 +574,98 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       .toStrictEqual(["gray:certain"]);
   });
 
-  it("leaves text for review over a photo from another origin whose copy loaded with CORS may not be the bytes on screen: one with no date, one changed after the page loaded, one that differs between two loads", async () => {
+  it("reads a photo from another origin that has no date but is served for a year, as an image and as a background", async () => {
+    const key = `photo-${crypto.randomUUID()}-lasting-png`;
+    const foreign = `${location.protocol}//[::1]:${location.port}/__pomitka/hold/${key}`;
+    const tile = (id: string, color: string): string =>
+      `<div style="position: relative; width: 300px; height: 100px"><img alt="" src="${foreign}" style="${FILL}">${words(id, color)}</div>
+      <div style="width: 300px; height: 100px; background: url('${foreign}') 0 0 / 100% 100% no-repeat">${words(`${id}-back`, color)}</div>`;
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    document.body.innerHTML = `<section>
+      ${tile("light", WHITE)}
+      ${tile("gray", "rgb(90, 90, 90)")}
+    </section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return [run.loading(), tiers(run)];
+      }, TWIN_WAIT)
+      .toStrictEqual(
+        REPLAYS
+          ? [false, ["gray-back:certain", "gray:certain"]]
+          : [
+              false,
+              [
+                "gray-back:review",
+                "gray:review",
+                "light-back:review",
+                "light:review",
+              ],
+            ]
+      );
+  });
+
+  it("ngrok.com reads a glow that fits its box to a fraction of a pixel under a heading that crosses its lower edge", async () => {
+    const paint = scratchPaint(300, 100);
+    const haze = paint.createLinearGradient(0, 0, 0, 100);
+
+    haze.addColorStop(0, "rgb(120, 60, 200)");
+    haze.addColorStop(0.9, "rgba(120, 60, 200, 0)");
+    paint.fillStyle = haze;
+    paint.fillRect(0, 0, 300, 100);
+
+    const url = paint.canvas.toDataURL("image/png");
+    const tile = (id: string, color: string): string =>
+      `<div style="position: relative; width: 300.4px; height: 140px; background: rgb(10, 10, 10)"><img alt="" src="${url}" style="position: absolute; left: 0; top: 0; width: 100%; height: 100px; object-fit: contain"><p id="${id}" style="position: absolute; left: 90px; top: 88px; margin: 0; font: 16px/24px sans-serif; color: ${color}">Domains</p></div>`;
+
+    document.body.innerHTML = `<section>
+      ${tile("light", WHITE)}
+      ${tile("gray", "rgb(90, 90, 90)")}
+    </section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return [run.loading(), tiers(run)];
+      }, TWIN_WAIT)
+      .toStrictEqual(
+        REPLAYS
+          ? [false, ["gray:certain"]]
+          : [false, ["gray:review", "light:review"]]
+      );
+  });
+
+  it("leaves text for review over a photo from another origin whose copy loaded with CORS may not be the bytes on screen: one with no date, one changed after the page loaded, one that differs between two loads, one that is served for a year and still differs", async () => {
     document.body.innerHTML = `<section>
       ${fickle("undated", "plain")}
       ${fickle("changed", "fresh")}
       ${fickle("turning", "turning")}
+      ${fickle("rolling", "rolling")}
     </section>`;
 
     await Promise.all(
@@ -674,6 +781,24 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       <div style="width: 420px; background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.2))"><p id="veiled" style="${TEXT}; color: ${WHITE}">White on a veil over the page gradient</p></div>
       <div style="width: 420px; background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.2))"><p id="dim" data-expect="contrast:certain" style="${TEXT}; color: rgb(119, 119, 119)">Gray on a veil over the page gradient</p></div>
       <div style="height: 3000px"></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("electronjs.org repeats the page gradient below the first screen when html is as tall as the window", async () => {
+    const half = Math.round(innerHeight / 2);
+    const line = (id: string, color: string, want = ""): string =>
+      `<div style="height: ${half}px"><div style="width: 420px; background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.1))"><p id="${id}" ${want} style="${TEXT}; color: ${color}">Text on the page gradient</p></div></div>`;
+
+    document.body.innerHTML = `<style>html { height: ${2 * half}px } body { height: 100%; margin: 0; background: linear-gradient(rgb(245, 245, 245) 50%, rgb(16, 16, 16) 50%) }</style><section>
+      <div style="height: ${4 * half}px"></div>
+      ${line("light", "rgb(70, 70, 70)")}
+      ${line("dark", WHITE)}
+      ${line("pale", WHITE, 'data-expect="contrast:certain"')}
+      ${line("dim", "rgb(70, 70, 70)", 'data-expect="contrast:certain"')}
     </section>`;
 
     engine = await audit("aa", [contrast]);

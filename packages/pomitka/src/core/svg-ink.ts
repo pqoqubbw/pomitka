@@ -1,7 +1,7 @@
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { tagOf } from "./dom";
-import { inertFilter } from "./fills";
+import { inertFilter, visibleShadow } from "./fills";
 import { byIdIn, rootOf } from "./ids";
 import type { IdRoot } from "./ids";
 import { GRADIENTS } from "./keywords";
@@ -302,6 +302,8 @@ const misses = (
 
 const STEP = 8;
 
+const CLOSE_STEP = 2;
+
 const PASS_POINTS = 20_000;
 
 const GAP = 1;
@@ -310,7 +312,7 @@ const CHUNK = 32;
 
 type Budget = {
   left: number;
-  seen: Map<Element, Trace | null>;
+  seen: Map<number, Map<Element, Trace | null>>;
   waits: boolean;
   wake: (() => void) | null;
 };
@@ -325,7 +327,10 @@ type Chunk = {
 
 type Trace = { key: string; chunks: readonly Chunk[] | null };
 
-const TRACES = new WeakMap<Element, Trace>();
+const TRACES = new Map<number, WeakMap<Element, Trace>>([
+  [STEP, new WeakMap()],
+  [CLOSE_STEP, new WeakMap()],
+]);
 
 const singular = (m: DOMMatrix): [number, number] => {
   const sum = m.a * m.a + m.b * m.b + m.c * m.c + m.d * m.d;
@@ -466,24 +471,28 @@ const agrees = (
 
 const traceOf = (
   el: SVGGeometryElement,
-  step: number,
+  pace: number,
+  high: number,
   budget: Budget
 ): Trace | null => {
-  const seen = budget.seen.get(el);
+  const seen = budget.seen.get(pace) ?? new Map<Element, Trace | null>();
+  const known = seen.get(el);
 
-  if (seen !== undefined) {
-    return seen;
+  if (known !== undefined) {
+    return known;
   }
 
-  const trace = freshTrace(el, step, budget);
+  const trace = freshTrace(el, pace, pace / high, budget);
 
-  budget.seen.set(el, trace);
+  seen.set(el, trace);
+  budget.seen.set(pace, seen);
 
   return trace;
 };
 
 const freshTrace = (
   el: SVGGeometryElement,
+  pace: number,
   step: number,
   budget: Budget
 ): Trace | null => {
@@ -494,7 +503,7 @@ const freshTrace = (
   }
 
   const key = `${tagOf(el)}|${local.a},${local.b},${local.c},${local.d},${local.e},${local.f}|${step}|${shapeOf(el)}`;
-  const kept = TRACES.get(el);
+  const kept = TRACES.get(pace)?.get(el);
 
   if (kept?.key === key) {
     return kept;
@@ -519,7 +528,7 @@ const freshTrace = (
     key,
   };
 
-  TRACES.set(el, trace);
+  TRACES.get(pace)?.set(el, trace);
 
   return trace;
 };
@@ -568,6 +577,28 @@ const crosses = (
 const unpaintedFill = (fill: string): boolean =>
   fill === "none" || parseColor(fill)?.rgba.a === 0;
 
+const staysClear = (
+  chunks: readonly Chunk[],
+  user: DOMRect,
+  reach: number
+): boolean => {
+  const box = {
+    bottom: user.bottom + reach,
+    left: user.left - reach,
+    right: user.right + reach,
+    top: user.top - reach,
+  };
+
+  return chunks.every(
+    (chunk) =>
+      chunk.right < box.left ||
+      chunk.left > box.right ||
+      chunk.bottom < box.top ||
+      chunk.top > box.bottom ||
+      !crosses(chunk.points, box)
+  );
+};
+
 const traced = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -598,33 +629,19 @@ const traced = (
     return false;
   }
 
-  const trace = traceOf(el, STEP / high, budget);
-
-  if (trace === null || trace.chunks === null) {
-    return false;
-  }
-
   const user = userBox(el, region);
 
-  if (user === null) {
-    return false;
-  }
+  return (
+    user !== null &&
+    [STEP, CLOSE_STEP].some((pace) => {
+      const trace = traceOf(el, pace, high, budget);
 
-  const reach = (width * 2 + GAP + STEP / 2) / low;
-  const box = {
-    bottom: user.bottom + reach,
-    left: user.left - reach,
-    right: user.right + reach,
-    top: user.top - reach,
-  };
-
-  return trace.chunks.every(
-    (chunk) =>
-      chunk.right < box.left ||
-      chunk.left > box.right ||
-      chunk.bottom < box.top ||
-      chunk.top > box.bottom ||
-      !crosses(chunk.points, box)
+      return (
+        trace !== null &&
+        trace.chunks !== null &&
+        staysClear(trace.chunks, user, (width * 2 + GAP + pace / 2) / low)
+      );
+    })
   );
 };
 
@@ -866,7 +883,7 @@ const svgInk = (
     tagOf(svg) !== "svg" ||
     s.backgroundImage !== "none" ||
     parseColor(s.backgroundColor)?.rgba.a !== 0 ||
-    s.boxShadow !== "none" ||
+    visibleShadow(s.boxShadow) ||
     !["top", "right", "bottom", "left"].every(
       (side) => s.getPropertyValue(`border-${side}-width`) === "0px"
     ) ||

@@ -1052,7 +1052,8 @@ const sameList = <T>(a: readonly T[], b: readonly T[]): boolean =>
 
 const buildIndex = (root: StyleRoot): CssIndex => {
   const sheets = sheetsOf(root);
-  let complete = !linksPending(root);
+  const previous = LAST.get(root);
+  let complete = !linksPending(root) || previous?.complete === true;
   const parts = sheets.map((sheet) => {
     const part = drain(partSteps(sheet));
 
@@ -1066,7 +1067,6 @@ const buildIndex = (root: StyleRoot): CssIndex => {
 
     return part;
   });
-  const previous = LAST.get(root);
 
   if (
     previous &&

@@ -60,7 +60,64 @@ const clampOf = (style: CSSStyleDeclaration): string =>
 const clips = (style: CSSStyleDeclaration): boolean =>
   CLIPS.has(style.overflowX) || CLIPS.has(style.overflowY);
 
+type Shift = { x: number; y: number };
+
+const STILL: Shift = { x: 0, y: 0 };
+
+const SLID = /^matrix\(1, 0, 0, 1, (?<x>-?[\d.e-]+), (?<y>-?[\d.e-]+)\)$/u;
+
+const slideOf = (value: string, size: number): number =>
+  value.endsWith("%")
+    ? (leadingNumber(value) / 100) * size
+    : leadingNumber(value);
+
+const ownShift = (node: Element): Shift | null => {
+  const { transform, translate } = getComputedStyle(node);
+  const slid = SLID.exec(transform)?.groups;
+
+  if (transform !== "none" && slid === undefined) {
+    return null;
+  }
+
+  const [x = "0px", y = "0px"] =
+    translate === "none" ? [] : translate.split(" ");
+  const box = node.getBoundingClientRect();
+
+  return {
+    x: Number(slid?.x ?? 0) + slideOf(x, box.width),
+    y: Number(slid?.y ?? 0) + slideOf(y, box.height),
+  };
+};
+
+const shiftIn = (
+  node: Element | null,
+  el: Element,
+  known: Map<Element, Shift | null>
+): Shift | null => {
+  if (node === null || node === el) {
+    return STILL;
+  }
+
+  const before = known.get(node);
+
+  if (before !== undefined) {
+    return before;
+  }
+
+  const outer = shiftIn(node.parentElement, el, known);
+  const own = outer === null ? null : ownShift(node);
+  const shift =
+    outer === null || own === null
+      ? null
+      : { x: outer.x + own.x, y: outer.y + own.y };
+
+  known.set(node, shift);
+
+  return shift;
+};
+
 const extentOf = (el: Element): Extent => {
+  const shifts = new Map<Element, Shift | null>();
   const range = DOC.createRange(el.ownerDocument);
   const walker = DOC.createTreeWalker(
     el.ownerDocument,
@@ -75,13 +132,17 @@ const extentOf = (el: Element): Extent => {
     node !== null && count < MAX_NODES;
     node = walker.nextNode()
   ) {
-    if (NON_SPACE.test(node.nodeValue ?? "")) {
+    const shift = NON_SPACE.test(node.nodeValue ?? "")
+      ? shiftIn(node.parentElement, el, shifts)
+      : null;
+
+    if (shift !== null) {
       range.selectNodeContents(node);
 
       const rect = range.getBoundingClientRect();
 
-      extent.bottom = Math.max(extent.bottom, rect.bottom);
-      extent.right = Math.max(extent.right, rect.right);
+      extent.bottom = Math.max(extent.bottom, rect.bottom - shift.y);
+      extent.right = Math.max(extent.right, rect.right - shift.x);
       count += 1;
     }
   }

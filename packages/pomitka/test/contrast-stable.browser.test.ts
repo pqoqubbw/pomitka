@@ -584,6 +584,192 @@ describe("text in a fixed layer inside a scrolled shell", () => {
   });
 });
 
+const PINNED_SECTION = `
+  <div style="background: rgb(255, 255, 255)">
+    <header style="position: fixed; left: 0; right: 0; top: 0; z-index: 10; height: 40px"><a id="link" href="#x" style="${TEXT} background: none; color: rgb(30, 30, 30)">Features</a></header>
+    <p id="first" style="${TEXT} background: none; padding-top: 60px; color: rgb(30, 30, 30)">Dark text at the top of the page</p>
+    <div style="height: 1200px"></div>
+    <div style="height: 2400px">
+      <section style="position: sticky; top: 0; height: 100vh"><div id="pill" style="position: absolute; left: 0; top: 200px; width: 300px; height: 60px; background: rgb(20, 20, 20)"></div></section>
+    </div>
+    <p id="over" style="${TEXT} background: none; position: relative; z-index: 1; margin: -1000px 0 0 400px; color: rgb(30, 30, 30)">Dark text that scrolls beside the pill</p>
+    <div style="height: 2000px"></div>
+  </div>`;
+
+const SLIDE_MS = 1500;
+
+const SLIDE_STEPS = [100, 300, 500, 700, 900, 1100, 1300];
+
+const nextFrame = async (): Promise<unknown> =>
+  await new Promise((resolve) => {
+    requestAnimationFrame(resolve);
+  });
+
+describe("text beside a pinned section with a moving part", () => {
+  afterEach(cleanUp);
+
+  it("passes a fixed link over a section that is pinned further down", async () => {
+    document.body.innerHTML = PINNED_SECTION;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([]);
+  });
+
+  it("never passes a fixed link over a fixed dark strip, whatever the start scroll", async () => {
+    const tiers: (string | undefined)[] = [];
+
+    for (const y of [0, 300, 1000]) {
+      document.body.innerHTML = `<header style="position: fixed; left: 0; top: 0; z-index: 10; height: 40px"><a href="#x" style="${TEXT} background: none; color: rgb(30, 30, 30)">Features</a></header>
+        <div style="position: fixed; left: 0; top: 0; width: 300px; height: 60px; background: rgb(20, 20, 20)"></div>
+        <div style="height: 4000px"></div>`;
+
+      scrollTo(0, y);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      tiers.push([...engine.issues.values()][0]?.tier);
+      engine.stop();
+      engines.pop();
+    }
+
+    scrollTo(0, 0);
+
+    expect(tiers).toStrictEqual([
+      REPLAYS ? "certain" : "review",
+      "review",
+      "review",
+    ]);
+  });
+
+  it("passes the fixed link when the body hands its scrolling to the page", async () => {
+    document.body.style.cssText = "overflow: hidden auto";
+    document.body.innerHTML = PINNED_SECTION;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const found = snapshot(engine);
+
+    document.body.removeAttribute("style");
+
+    expect(found).toStrictEqual([]);
+  });
+
+  it("passes a link in a sticky header from any start scroll over a section pinned further down", async () => {
+    document.body.innerHTML = PINNED_SECTION.replace(
+      "position: fixed; left: 0; right: 0",
+      "position: sticky"
+    ).replace("padding-top: 60px; ", "");
+
+    const runs: string[][] = [];
+
+    for (const y of [0, 700, 2000]) {
+      scrollTo(0, y);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      runs.push(snapshot(engine));
+      engine.stop();
+      engines.pop();
+    }
+
+    scrollTo(0, 0);
+
+    expect(runs).toStrictEqual([[], [], []]);
+  });
+
+  it("never asks about the text while the part moves", async () => {
+    document.body.innerHTML = PINNED_SECTION;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const seen = new Set<string>();
+    const pill = document.querySelector<HTMLElement>("#pill");
+    const slide = pill?.animate(
+      [{ transform: "translateY(60px)" }, { transform: "translateY(0)" }],
+      SLIDE_MS
+    );
+
+    slide?.pause();
+
+    for (const at of SLIDE_STEPS) {
+      if (slide) {
+        slide.currentTime = at;
+      }
+
+      engine.rescan();
+      await engine.flushNow();
+      await nextFrame();
+
+      for (const line of snapshot(engine)) {
+        seen.add(line);
+      }
+    }
+
+    slide?.finish();
+    await settle(engine);
+
+    expect({ after: snapshot(engine), seen: [...seen] }).toStrictEqual({
+      after: [],
+      seen: [],
+    });
+  });
+});
+
+const ENTER_MS = 1500;
+
+const FRAME_MS = 16;
+
+describe("text beside a layer that is still arriving", () => {
+  afterEach(cleanUp);
+
+  it("says nothing while a heading above the text sharpens out of a blur", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255)">
+        <h1 style="${TEXT} background: none; color: rgb(20, 20, 20)"><span id="word" style="display: inline-block; font-size: 60px; line-height: 70px">Heading</span></h1>
+        <p id="lead" style="${TEXT} background: none; margin-top: 12px; color: rgb(30, 30, 30)">Dark text on white</p>
+      </div>`;
+
+    document
+      .querySelector("#word")
+      ?.animate([{ filter: "blur(60px)" }, { filter: "blur(0px)" }], ENTER_MS);
+
+    const pomitka = start({ overlay: false, rules: [contrast] });
+    const seen = new Set<string>();
+
+    for (const _ of Array.from({ length: ENTER_MS / FRAME_MS })) {
+      await nextFrame();
+
+      for (const { el, tier } of pomitka.issues()) {
+        seen.add(`${el.id}:${tier}`);
+      }
+    }
+
+    await pomitka.settled(REVEAL_MS);
+
+    for (const { el, tier } of pomitka.issues()) {
+      seen.add(`${el.id}:${tier}`);
+    }
+
+    pomitka.destroy();
+
+    expect([...seen]).toStrictEqual([]);
+  });
+});
+
 describe("pages seen without an element registry", () => {
   afterEach(cleanUp);
 

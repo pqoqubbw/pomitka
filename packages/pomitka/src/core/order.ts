@@ -404,6 +404,23 @@ const paintsBelow = (painter: Element, floor: Element): boolean => {
   );
 };
 
+const buriedUnder = (painter: Element, floor: Element): boolean => {
+  const top = commonOf(painter, floor);
+
+  if (canvasOf(floor)) {
+    return false;
+  }
+
+  if (top === floor) {
+    return painter !== floor && !overFloor(painter, floor);
+  }
+
+  return (
+    top !== painter &&
+    lower(rankOf(painter, top, true), rankOf(floor, top, false))
+  );
+};
+
 const sunkBelow = (
   text: Element,
   paints: (owner: Element) => boolean
@@ -480,6 +497,8 @@ export type { Fore, Painter };
 export {
   appleEngine,
   beforeEither,
+  buriedUnder,
+  canvasOf,
   foreAbove,
   namedForTransition,
   CLEAR,

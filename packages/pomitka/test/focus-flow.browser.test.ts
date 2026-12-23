@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { commands, server, userEvent } from "vitest/browser";
 
+import { CALM_MS } from "../src/live/action";
 import { nextFrame, wait } from "../src/live/keyboard";
 import { RESTORE_MS, focusEscape } from "../src/rules/focus-escape";
 import { focusLost } from "../src/rules/focus-lost";
@@ -423,6 +424,46 @@ describe("live focus flow checks", () => {
     await expect
       .poll(() => withSc(current), POLL)
       .toStrictEqual(["list:focus-lost:review:2.4.3"]);
+  });
+
+  it("asks about a button that disables itself when pressed", async () => {
+    const current = await run('<button id="save">save</button>');
+
+    element("#save").addEventListener("click", (event) => {
+      if (event.currentTarget instanceof HTMLButtonElement) {
+        event.currentTarget.disabled = true;
+      }
+    });
+
+    await tabThrough(1);
+    await userEvent.keyboard("{Enter}");
+
+    await expect
+      .poll(() => withSc(current), POLL)
+      .toStrictEqual(
+        server.browser === "firefox" ? [] : ["save:focus-lost:review:2.4.3"]
+      );
+  });
+
+  it("accepts a pressed button that hands focus on", async () => {
+    const current = await run(
+      '<button id="wait">wait</button><button id="next">next</button>'
+    );
+
+    element("#wait").addEventListener("click", (event) => {
+      if (event.currentTarget instanceof HTMLButtonElement) {
+        event.currentTarget.disabled = true;
+        element("#next").focus();
+      }
+    });
+
+    await tabThrough(1);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => document.activeElement?.id, POLL).toBe("next");
+    await wait(CALM_MS * 2);
+    await current.flushNow();
+
+    expect(findings(current)).toStrictEqual([]);
   });
 
   it("accepts focus moving between buttons", async () => {

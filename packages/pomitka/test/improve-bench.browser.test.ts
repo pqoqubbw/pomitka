@@ -4,10 +4,14 @@ import { server } from "vitest/browser";
 import { cssIndexOf } from "../src/core/css-index";
 import { styleOf } from "../src/core/dom";
 import { anchorUnderHeader } from "../src/rules/anchor-under-header";
+import { buttonType } from "../src/rules/button-type";
+import { cmdClick } from "../src/rules/cmd-click";
 import { colorScheme } from "../src/rules/color-scheme";
 import { coveredControl } from "../src/rules/covered-control";
 import { cursorDisabled } from "../src/rules/cursor-disabled";
 import { cursorLink } from "../src/rules/cursor-link";
+import { deadEllipsis } from "../src/rules/dead-ellipsis";
+import { dialogScroll } from "../src/rules/dialog-scroll";
 import { fakeLink } from "../src/rules/fake-link";
 import { forcedFocus } from "../src/rules/forced-focus";
 import { forcedIcon } from "../src/rules/forced-icon";
@@ -33,10 +37,14 @@ declare const POMITKA_BENCH: string;
 
 const RULES: readonly Rule[] = [
   anchorUnderHeader,
+  buttonType,
+  cmdClick,
   colorScheme,
   coveredControl,
   cursorDisabled,
   cursorLink,
+  deadEllipsis,
+  dialogScroll,
   fakeLink,
   forcedFocus,
   forcedIcon,

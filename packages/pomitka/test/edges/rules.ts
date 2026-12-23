@@ -1017,6 +1017,12 @@ const FORM_GROUP: readonly EdgeCase[] = [
     why: "a hidden input is not an option",
   },
   {
+    expect: { "#c1": "none", "#c2": "none" },
+    html: '<label><input id="c1" type="checkbox" name="completed" aria-label="Complete Book the flights"></label><label><input id="c2" type="checkbox" name="completed" aria-label="Complete Pack"></label>',
+    name: "task list checkboxes with one name and no value",
+    why: "without a value every box submits the same, so they cannot be the options of one question",
+  },
+  {
     expect: { "#r1": "none" },
     html: `<div hidden>${radios("size")}</div>`,
     name: "hidden radios",

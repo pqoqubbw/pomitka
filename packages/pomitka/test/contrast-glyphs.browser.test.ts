@@ -113,7 +113,7 @@ describe("contrast right beside the letters", () => {
     document.body.innerHTML = `<section>
       ${card(`${image}${line("", "Bars")}`)}
       ${card(`${image}${line("contrast:certain", "On it", "left: 184px")}`)}
-      ${card(`${image}${line("contrast:review", "Half on the picture", "left: 130px")}`)}
+      ${card(`${image}${line("contrast:certain", "Half on the picture", "left: 130px")}`)}
     </section>`;
 
     engine = await audit("aa", [contrast]);

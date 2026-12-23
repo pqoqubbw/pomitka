@@ -18,6 +18,45 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - When only part of a text is too faint, its `review` card names the colors and the ratio measured at the weakest spot.
 - `contrast` judges links in a see-through sticky header over what lies under the header at the top of the page, and reads an image that leaves empty bars in its box.
 - `contrast` waits up to 3 seconds for an image that is still loading under a text before it asks "Contrast?", and checks the text again once the image can be read.
+- New improve check `dead-ellipsis` finds text that asks for an ellipsis but still runs past its box, and names the cause: an inline element, a missing `overflow: hidden`, a flex box, or a flex or grid item that can't shrink.
+- New improve check `button-type` finds a button in a form that has no `type` and doesn't look like a submit button, such as a menu trigger, a toggle, or a button next to an explicit `type="submit"`.
+- New improve check `dialog-scroll` finds an open modal dialog that leaves the page behind it scrollable.
+- New improve check `cmd-click` finds links whose click handler opens the page in the same tab while Cmd or Ctrl is held. It needs a real click, so it doesn't run in `pomitka check`.
+- `non-text-contrast` judges checkboxes and radio buttons drawn by a pseudo-element or placed on a gradient, where it used to answer `review`. A box on a gradient fails only when it is too faint over every color under it.
+- `contrast` passes text beside a line drawn by a pseudo-element that fills the rest of the row, and reads curved SVG strokes near a text more closely.
+- `form-group` counts checkboxes as one group only when they have a `value`, so separate checkboxes that happen to share a `name` are no longer reported.
+- `focus-lost` also reports a button that disables itself when pressed from the keyboard, which drops focus to the page in Chrome and Safari.
+- `focus-appearance` subtracts the part of the outline that `overflow` cuts off.
+- `color-scheme` reads the background of a wrapper that fills the page, not only of `html` and `body`.
+- `motion-reduced` adds `opacity: 1` or `visibility: visible` to its fix when the element has content and is hidden without its animation.
+- `contrast` says nothing about text over a CSS background image until the image has been read, for at most 3 seconds, and keeps a "Contrast?" chip in place while it checks the text again.
+- `contrast` keeps its last answer while a part of a fixed or sticky layer moves, for at most 3 seconds, so a "Contrast?" chip no longer blinks when a header or a pinned section animates.
+- `contrast` compares text in a fixed or sticky header with other pinned layers where they sit at the top of the page. A pinned section further down or a skip link parked off screen no longer turns the whole header into `review`.
+- An animation inside a pinned layer no longer makes `contrast`, `non-text-contrast` and `target` treat that layer as if it covered the whole page.
+- `name`, `non-text-contrast` and other checks look at a button again when only something inside it is shown, hidden or restyled.
+- The placeholder checks and `name` keep one answer while a script types and deletes a placeholder, or clears it while the field has focus.
+- `contrast` leaves text over a looping or autoplay video for `review` while the video is paused off the screen, because another frame follows.
+- `contrast` follows a page gradient that repeats below the first screen, which happens when `html` is only as tall as the window.
+- `contrast` reads a photo with no date only when it matches the copy on screen or a second load, so an address that answers with another photo each time gives `review`.
+- `list` reports a certain failure only when an item has no list around it or a list has no items. An item wrapped in a `div` and a stray element beside real items are `review`, and an empty divider in a list is not reported.
+- `aria-children` reports a certain failure only when the container has none of the children its role needs. An extra button beside real tabs is `review`.
+- `non-text-contrast` reads the button face that a child element paints under the icon, and leaves an icon that links to another site's home page to `review`, since logos are exempt.
+- `non-text-contrast` leaves a radio or checkbox to `review` when its label also draws an icon.
+- `placeholder-contrast` skips a placeholder without letters or digits, such as "○".
+- `name` asks for a look when the only name is an icon font character, or an svg title that browsers disagree on. `image-alt` asks instead of failing when the image has no source yet.
+- `contrast` judges text beside a small caret drawn after it and lifted a few pixels, as in Docusaurus menus.
+- A check now finishes on pages that restart a video or an animation again and again.
+- `contrast` looks at what lies under a text with a `text-shadow` even when the shadow already makes it readable on its own background. White text with a dark shadow over a bright photo used to pass without a look, and is now `review`.
+- `contrast` waits up to 3 seconds for a layer near the text to finish its entrance animation, such as a heading that sharpens out of a blur, before it asks for a look.
+- `contrast` reads a page whose `body` sets `overflow` the same way as any other page, so its fixed header is no longer compared with layers further down.
+- `contrast` reads background images from another site when that site allows it, and trusts such an image without a date when its server lets browsers keep it for a month or longer. It no longer trusts one that the server forbids to store or redirects to, since each load may show another picture.
+- `contrast` reads an image whose shape differs from its box by a fraction of a pixel, and text that crosses the edge of a picture.
+- `contrast` ignores what lies under an opaque layer below the text, fully transparent shadows, side lines that a fixed pseudo-element draws down the page, and a neighbor that overlaps the text's box but not its words.
+- `contrast` compares a ratio close to the threshold on the colors a screen paints, after rounding to 8 bits per channel, so colors in `oklch` or `lab` get the same answer as their hex twins.
+- `contrast` no longer passes a fixed text over a fixed layer that covers it only on one side, or over what a small pinned element paints outside its own box.
+- `clipped-text` ignores text that waits below its box for a reveal animation.
+- `user-select` gives the same answer for a slide at any scale.
+- Improve checks finish on pages that never stop changing, and a stylesheet that is still loading no longer hides their findings.
 
 ## 0.0.3 (2026-12-15)
 

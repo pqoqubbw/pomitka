@@ -236,6 +236,8 @@ const PRIORITY: Record<string, number> = {
   key: 3,
 };
 
+const IMPROVE_SPAN_MS = 250;
+
 const NAME_OWNERS =
   'button, a[href], summary, label, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="treeitem"]';
 
@@ -1195,6 +1197,7 @@ const createEngine = (options: EngineOptions): Engine => {
       if (!stopped) {
         world.bump();
         markDirty(animated);
+        markAbove(animated);
         markPainter(animated, animated && parentOf(animated));
       }
     }, STALL_MS);
@@ -1274,6 +1277,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
     return now - endingFrom < ENDING_BUDGET_MS;
   };
+
+  const stillEnding = (): boolean =>
+    settling > 0 &&
+    (endingFrom === 0 || performance.now() - endingFrom < ENDING_BUDGET_MS);
 
   const markShallow = (el: Element | null): void => {
     if (el && !ignored(el)) {
@@ -3293,6 +3300,7 @@ const createEngine = (options: EngineOptions): Engine => {
     work: PassWork
   ): Promise<number | null> => {
     const epoch = mutations;
+    const from = performance.now();
 
     for (let index = 0; index < job.els.length; index += 1) {
       const el = job.els[index];
@@ -3309,7 +3317,7 @@ const createEngine = (options: EngineOptions): Engine => {
           return null;
         }
 
-        if (mutations !== epoch) {
+        if (mutations !== epoch && performance.now() - from > IMPROVE_SPAN_MS) {
           return index + 1;
         }
       }
@@ -3587,6 +3595,20 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const markAbove = (el: Element | null): void => {
+    if (!el) {
+      return;
+    }
+
+    markShallow(closestOf(el, NAME_OWNERS));
+
+    for (let up = parentOf(el); up && up !== root; up = parentOf(up)) {
+      if (store.holds(up)) {
+        markShallow(up);
+      }
+    }
+  };
+
   const onAttribute = (el: Element, record: MutationRecord): void => {
     const name = record.attributeName ?? "";
 
@@ -3623,6 +3645,7 @@ const createEngine = (options: EngineOptions): Engine => {
       addDamage(el);
       markDirty(el);
       markPainter(el, parentOf(el));
+      markAbove(el);
 
       if (!STYLE_ATTRS.has(name) && !name.startsWith("data-")) {
         touchLinked(el, el);
@@ -4056,6 +4079,7 @@ const createEngine = (options: EngineOptions): Engine => {
     world.bump();
     markDirty(el);
     markPainter(el, el && parentOf(el));
+    markAbove(el);
   };
 
   const rescanFor = (verb: string): void => {
@@ -4492,7 +4516,8 @@ const createEngine = (options: EngineOptions): Engine => {
       imagesLoading() ||
       rechecksPending() ||
       endingSoon() ||
-      settling > 0 ||
+      stillEnding() ||
+      carry !== null ||
       holding(),
     refresh,
     rescan,
