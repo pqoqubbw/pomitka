@@ -176,11 +176,18 @@ const replays = (video: HTMLVideoElement): boolean => {
   return furthest - currentTime > Math.min(BACK, duration / 2);
 };
 
+const resumes = (video: HTMLVideoElement): boolean =>
+  video.paused && !video.ended && (video.autoplay || video.loop);
+
 const resting = (video: HTMLVideoElement): boolean | "soon" => {
   if (video.seeking) {
     hold(video, SEEK_MS);
 
     return "soon";
+  }
+
+  if (resumes(video)) {
+    return false;
   }
 
   if (video.paused || video.ended) {

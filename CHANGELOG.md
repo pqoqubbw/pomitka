@@ -34,7 +34,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` compares text in a fixed or sticky header with other pinned layers where they sit at the top of the page. A pinned section further down or a skip link parked off screen no longer turns the whole header into `review`.
 - An animation inside a pinned layer no longer makes `contrast`, `non-text-contrast` and `target` treat that layer as if it covered the whole page.
 - `name`, `non-text-contrast` and other checks look at a button again when only something inside it is shown, hidden or restyled.
-- The placeholder checks and `name` keep one answer while a script types and deletes a placeholder.
+- The placeholder checks and `name` keep one answer while a script types and deletes a placeholder, or clears it while the field has focus.
+- `contrast` leaves text over a looping or autoplay video for `review` while the video is paused off the screen, because another frame follows.
+- `contrast` reads a photo with no date only when it matches the copy on screen or a second load, so an address that answers with another photo each time gives `review`.
 - `list` reports a certain failure only when an item has no list around it or a list has no items. An item wrapped in a `div` and a stray element beside real items are `review`, and an empty divider in a list is not reported.
 - `aria-children` reports a certain failure only when the container has none of the children its role needs. An extra button beside real tabs is `review`.
 - `non-text-contrast` reads the button face that a child element paints under the icon, and leaves an icon that links to another site's home page to `review`, since logos are exempt.
