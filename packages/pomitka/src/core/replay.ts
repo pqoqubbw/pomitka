@@ -52,7 +52,7 @@ import { holdRechecks } from "./later";
 import { argsOfList } from "./layers";
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
-import { driftOf, roams } from "./motion";
+import { driftOf, roams, scrubbed, stirring } from "./motion";
 import { NATIVE_PROMISE, indexed } from "./native";
 import { leadingNumber } from "./number";
 import type { Painter } from "./order";
@@ -3286,7 +3286,11 @@ const admitted = (node: Node, scene: Scene): boolean => {
     return false;
   }
 
-  const stirs = stirsOf(node.el, scene.ctx);
+  const stirs = scene.inChain.has(node.el)
+    ? stirsOf(node.el, scene.ctx)
+    : Element.prototype.getAnimations
+        .call(node.el, { subtree: node.el.namespaceURI === SVG_NS })
+        .filter(stirring);
   const odd = unfit(node, scene);
 
   if (!odd && stirs.length === 0) {
@@ -3405,6 +3409,20 @@ const planted = (scene: Scene, el: Element): Node | null => {
   return node;
 };
 
+const movesIn = (at: Element, { effect }: Animation): boolean => {
+  for (
+    let el = effect instanceof KeyframeEffect ? effect.target : null;
+    el;
+    el = flatParentOf(el)
+  ) {
+    if (el === at) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const attach = (scene: Scene, el: Element): Node | null => {
   const { ok, stirs } = scene;
   const waits = stirs.length;
@@ -3420,7 +3438,11 @@ const attach = (scene: Scene, el: Element): Node | null => {
   const known = scene.placed.has(at) ? scene.nodes.get(at) : undefined;
 
   scene.ok = true;
-  scene.hushed.push(...stirs.splice(waits));
+
+  for (const stir of stirs.splice(waits)) {
+    (movesIn(at, stir) ? scene.hushed : stirs).push(stir);
+  }
+
   scene.cloaks.set(at, haze);
 
   if (known !== undefined) {
@@ -7021,11 +7043,13 @@ const wakeAfter = (
   stirs: readonly Animation[],
   ctx: RuleContext
 ): void => {
-  if (WAKING.has(el)) {
+  const ending = stirs.filter((stir) => !scrubbed(stir));
+
+  if (WAKING.has(el) || ending.length === 0) {
     return;
   }
 
-  let left = stirs.length;
+  let left = ending.length;
 
   const wake = (): void => {
     left -= 1;
@@ -7038,7 +7062,7 @@ const wakeAfter = (
 
   WAKING.add(el);
 
-  for (const stir of stirs) {
+  for (const stir of ending) {
     void stir.finished.then(wake).catch(wake);
   }
 };

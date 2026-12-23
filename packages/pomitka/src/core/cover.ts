@@ -431,6 +431,81 @@ const staysIn = (box: DOMRect, own: DOMRect): boolean =>
     box.right <= own.right + LEAVES &&
     box.bottom <= own.bottom + LEAVES);
 
+const scaleOf = (part: Element): number => {
+  try {
+    const matrix = SVGGraphicsElement.prototype.getScreenCTM.call(part);
+
+    return matrix === null
+      ? 1
+      : Math.max(
+          Math.hypot(matrix.a, matrix.b),
+          Math.hypot(matrix.c, matrix.d)
+        );
+  } catch {
+    return 1;
+  }
+};
+
+const TIPS = ["marker-start", "marker-mid", "marker-end"];
+
+const MARKED = /url\(["']?#(?<id>[^"')]+)["']?\)/u;
+
+const partById = (svg: Element, id: string): Element | null => {
+  const root = svg.getRootNode();
+
+  return root instanceof ShadowRoot
+    ? root.querySelector(`#${id}`)
+    : DOC.getElementById(document, id);
+};
+
+const tipReach = (
+  svg: Element,
+  style: CSSStyleDeclaration,
+  stroke: number
+): number =>
+  Math.max(
+    0,
+    ...TIPS.map((name) => {
+      const id = MARKED.exec(style.getPropertyValue(name))?.groups?.id;
+      const tip = id === undefined ? null : partById(svg, id);
+
+      if (!(tip instanceof SVGMarkerElement)) {
+        return 0;
+      }
+
+      const unit =
+        tip.markerUnits.baseVal === SVGMarkerElement.SVG_MARKERUNITS_STROKEWIDTH
+          ? stroke
+          : 1;
+
+      return (
+        unit *
+        Math.hypot(
+          tip.markerWidth.baseVal.value,
+          tip.markerHeight.baseVal.value
+        )
+      );
+    })
+  );
+
+const strokeReach = (
+  svg: Element,
+  part: Element,
+  style: CSSStyleDeclaration
+): number => {
+  const width = leadingNumber(style.strokeWidth) || 0;
+  const scale = style.vectorEffect === "non-scaling-stroke" ? 1 : scaleOf(part);
+
+  return (
+    scale *
+      Math.max(
+        style.stroke === "none" ? 0 : width,
+        tipReach(svg, style, width)
+      ) +
+    1
+  );
+};
+
 const drawnBox = (el: Element): DOMRect => {
   const own = el.getBoundingClientRect();
 
@@ -450,13 +525,13 @@ const drawnBox = (el: Element): DOMRect => {
     const style = getComputedStyle(part);
     const box = part.getBoundingClientRect();
 
-    if (
-      DRAWN.has(tagOf(part)) &&
-      style.display !== "none" &&
-      !staysIn(box, own)
-    ) {
-      const pad = (leadingNumber(style.strokeWidth) || 0) + 1;
+    if (!DRAWN.has(tagOf(part)) || style.display === "none") {
+      continue;
+    }
 
+    const pad = strokeReach(el, part, style);
+
+    if (pad > 1 || !staysIn(box, own)) {
       left = Math.min(left, box.left - pad);
       top = Math.min(top, box.top - pad);
       right = Math.max(right, box.right + pad);

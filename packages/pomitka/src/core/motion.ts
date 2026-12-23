@@ -388,6 +388,25 @@ const revealOf = (
     : { kind: "range", range: { el: target, scrolled, values } };
 };
 
+const scrubbed = ({ timeline }: Animation): boolean =>
+  timeline !== null && timeline !== DOC.timeline(document);
+
+const stirring = (animation: Animation): boolean => {
+  const { effect, playState } = animation;
+
+  if (playState !== "finished") {
+    return playState !== "idle";
+  }
+
+  return (
+    scrubbed(animation) &&
+    !(
+      effect instanceof KeyframeEffect &&
+      settlesInView(animation, effect, []) === true
+    )
+  );
+};
+
 const seenOf = (animation: Animation): Seen | null => {
   const { effect, playState, timeline } = animation;
   const scrolled = timeline !== null && timeline !== DOC.timeline(document);
@@ -1056,6 +1075,8 @@ export {
   motionIn,
   passagesOver,
   roams,
+  scrubbed,
   slidIn,
+  stirring,
   tints,
 };
