@@ -773,12 +773,11 @@ const pseudoLook = (
   for (const pseudo of PSEUDOS) {
     const style = getComputedStyle(el, pseudo);
 
-    if (
-      style.content === "none" ||
-      style.content === "normal" ||
-      style.display === "none" ||
-      style.visibility !== "visible"
-    ) {
+    if (style.content === "none" || style.content === "normal") {
+      continue;
+    }
+
+    if (style.display === "none" || style.visibility !== "visible") {
       continue;
     }
 
