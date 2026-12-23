@@ -1,21 +1,29 @@
 import { attrOf } from "./el";
 
-const TYPED = new WeakMap<Element, string>();
+type Typed = { changes: number; text: string };
+
+const TYPED = new WeakMap<Element, Typed>();
 
 const placeholderOf = (el: Element): string => {
   const text = attrOf(el, "placeholder");
+  const seen = TYPED.get(el);
 
   if (text === null) {
     return "";
   }
 
-  if (text.trim() !== "") {
-    TYPED.set(el, text);
-
-    return text;
+  if (text.trim() === "") {
+    return seen !== undefined && seen.changes > 0 ? seen.text : "";
   }
 
-  return TYPED.get(el) ?? "";
+  if (seen === undefined) {
+    TYPED.set(el, { changes: 0, text });
+  } else if (seen.text !== text) {
+    seen.changes += 1;
+    seen.text = text;
+  }
+
+  return text;
 };
 
 export { placeholderOf };

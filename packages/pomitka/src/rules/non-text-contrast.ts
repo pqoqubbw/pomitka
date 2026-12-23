@@ -26,9 +26,10 @@ import {
   visuallyHidden,
 } from "../core/dom";
 import { attrOf, closestOf, isTextNode, matchesOf, parentOf } from "../core/el";
+import { inertFilter } from "../core/fills";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
-import { paintsAbove } from "../core/order";
+import { paintsAbove, paintsBefore, paintsBetween } from "../core/order";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
@@ -2264,12 +2265,98 @@ const covers = (outer: DOMRect, inner: DOMRect): boolean =>
 const overlaps = (a: DOMRect, b: DOMRect): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
+const clipsBox = (style: CSSStyleDeclaration): boolean =>
+  style.display !== "contents" &&
+  style.display !== "inline" &&
+  (style.overflowX !== "visible" || style.overflowY !== "visible");
+
+const alters = (style: CSSStyleDeclaration): boolean =>
+  style.opacity !== "1" ||
+  !inertFilter(style.filter) ||
+  style.mixBlendMode !== "normal" ||
+  style.clipPath !== "none" ||
+  !["", "none"].includes(style.maskImage);
+
+const shownIn = (
+  node: Element,
+  control: Element,
+  rect: DOMRect
+): "cut" | "mixed" | "whole" => {
+  let free = false;
+  let state: "mixed" | "whole" = "whole";
+
+  for (let at: Element | null = node; at && at !== control;) {
+    const style = getComputedStyle(at);
+    const box = at.getBoundingClientRect();
+
+    if (at !== node && clipsBox(style) && !covers(box, rect)) {
+      if (!free && !overlaps(box, rect)) {
+        return "cut";
+      }
+
+      state = "mixed";
+    }
+
+    state = alters(style) ? "mixed" : state;
+    free ||= style.position === "absolute" || style.position === "fixed";
+    at = parentOf(at);
+  }
+
+  return state;
+};
+
+const flatFill = (node: Element, rect: DOMRect): Rgba | null => {
+  const style = getComputedStyle(node);
+  const color = parseColor(style.backgroundColor);
+
+  return color !== null &&
+    !color.outOfGamut &&
+    color.rgba.a === 1 &&
+    style.backgroundImage === "none" &&
+    covers(node.getBoundingClientRect(), rect)
+    ? color.rgba
+    : null;
+};
+
+const faceOver = (
+  control: Element,
+  icon: Element,
+  rect: DOMRect,
+  faces: readonly Element[]
+): "over" | "part" | "under" => {
+  let where: "over" | "part" | "under" = "over";
+
+  for (
+    let at = parentOf(icon);
+    at !== null && at !== control;
+    at = parentOf(at)
+  ) {
+    const holder = at;
+
+    if (alters(getComputedStyle(holder))) {
+      where = "part";
+    } else if (paintsSomething(holder)) {
+      if (
+        flatFill(holder, rect) !== null &&
+        faces.every((face) => paintsBefore(face, holder))
+      ) {
+        return "under";
+      }
+
+      where = "part";
+    }
+  }
+
+  return where;
+};
+
 const faceUnder = (
   control: Element,
   icon: Element,
   rect: DOMRect
 ): Rgba | "unknown" | null => {
-  let face: Rgba | "unknown" | null = null;
+  const faces: Element[] = [];
+  const mixed = new Set<Element>();
 
   for (const node of control.querySelectorAll("*")) {
     if (
@@ -2281,27 +2368,37 @@ const faceUnder = (
       continue;
     }
 
-    const box = node.getBoundingClientRect();
+    const shown = overlaps(node.getBoundingClientRect(), rect)
+      ? shownIn(node, control, rect)
+      : "cut";
 
-    if (!overlaps(box, rect)) {
+    if (shown === "cut") {
       continue;
     }
 
-    const style = getComputedStyle(node);
-    const color = parseColor(style.backgroundColor);
+    faces.push(node);
 
-    face =
-      color !== null &&
-      !color.outOfGamut &&
-      color.rgba.a === 1 &&
-      style.backgroundImage === "none" &&
-      style.opacity === "1" &&
-      covers(box, rect)
-        ? color.rgba
-        : "unknown";
+    if (
+      shown === "mixed" ||
+      flatFill(node, rect) === null ||
+      !paintsBetween(node, icon, control)
+    ) {
+      mixed.add(node);
+    }
   }
 
-  return face;
+  const place =
+    faces.length === 0 ? "under" : faceOver(control, icon, rect, faces);
+
+  if (place === "under") {
+    return null;
+  }
+
+  const [top] = faces.toSorted((a, b) => (paintsBefore(a, b) ? 1 : -1));
+
+  return top === undefined || mixed.has(top) || place === "part"
+    ? "unknown"
+    : flatFill(top, rect);
 };
 
 const iconFinding = (

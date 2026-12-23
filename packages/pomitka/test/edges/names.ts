@@ -1606,6 +1606,18 @@ const LIST: EdgeCase[] = [
     "ARIA 1.2: an owned element is any DOM descendant, and the generic div between is skipped"
   ),
   edge(
+    "presentational wrapper inside a stray div",
+    '<ul id="a"><div><div role="presentation"><li id="b">x</li></div></div></ul>',
+    { "#a": "review", "#b": "none" },
+    "ARIA 1.2: an owned element is any DOM descendant, and presentational elements between are skipped"
+  ),
+  edge(
+    "empty custom element beside items",
+    '<ul id="a"><li>x</li><x-row></x-row></ul>',
+    { "#a": "review" },
+    "HTML ul content model; the element may render an item once it is defined"
+  ),
+  edge(
     "dub.co empty divider in ul",
     '<ul id="a"><li>x</li><div class="h-px" style="height:1px;background:#ddd"></div><li>y</li></ul>',
     { "#a": "none" },

@@ -1801,6 +1801,38 @@ const FACES: EdgeCase[] = [
     why: "faint on the span too, but the order of the two is not proven",
   },
   {
+    expect: { "#t": "review" },
+    html: page(
+      `<button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;inset:0;opacity:0.08"><span style="position:absolute;inset:0;background:#000"></span></span>${SOLID}</button>`
+    ),
+    name: "a faint icon under a Material state layer at 8%",
+    why: "the black layer barely shows, so it is no dark face",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;inset:0;background:#000"></span><span style="position:relative;display:inline-block;background:#fff">${SOLID}</span></button>`
+    ),
+    name: "a faint icon on its own white chip over a dark face",
+    why: "the white chip paints over the dark face",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;left:0;top:0;bottom:0;width:0;overflow:hidden"><span style="display:block;width:40px;height:40px;background:#000"></span></span>${SOLID}</button>`
+    ),
+    name: "a faint icon beside a hover wipe that is still closed",
+    why: "the dark wipe has no width yet",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;inset:0;z-index:-1;background:#000"></span>${SOLID}</button>`
+    ),
+    name: "a faint icon with a dark span under the button's own fill",
+    why: "the span may lie under the button, so it is no face",
+  },
+  {
     expect: { "#t": "certain" },
     html: page(
       `<a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}position:relative;color:#ddd">${SOLID}<span style="position:absolute;left:100%;top:0;width:8px;height:8px;background:#14191e"></span></a>`

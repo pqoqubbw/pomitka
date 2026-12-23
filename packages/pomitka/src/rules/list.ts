@@ -73,14 +73,28 @@ const CONTENT =
   "a[href], audio, button, canvas, hr, iframe, img, input, object, select, svg, textarea, video, [aria-label], [aria-labelledby], [role], [tabindex]";
 
 const isBlank = (el: Element): boolean =>
+  !tagOf(el).includes("-") &&
+  el.shadowRoot === null &&
   (el.textContent ?? "").trim() === "" &&
   !el.matches(CONTENT) &&
   el.querySelector(CONTENT) === null;
 
+const listOver = (item: Element): Element | null => {
+  let node = upOf(item)?.closest(LISTS) ?? null;
+
+  while (
+    node !== null &&
+    !isListLike(node) &&
+    TRANSPARENT_ROLES.has(roleOf(node))
+  ) {
+    node = upOf(node)?.closest(LISTS) ?? null;
+  }
+
+  return node;
+};
+
 const holdsItems = (el: Element): boolean =>
-  [...el.querySelectorAll("li")].some(
-    (item) => upOf(item)?.closest(LISTS) === el
-  );
+  [...el.querySelectorAll("li")].some((item) => listOver(item) === el);
 
 const isPassable = (el: Element): boolean =>
   (el.localName === "li" && !hasAttrOf(el, "role")) ||

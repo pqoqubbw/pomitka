@@ -105,6 +105,10 @@ describe("findings that follow the page without a rescan", () => {
       `<textarea id="ask" placeholder="Ask anything"></textarea>`,
       [name, placeholderLabel]
     );
+
+    byId("ask").setAttribute("placeholder", "Ask any");
+    await settle(engine);
+
     const before = found(engine);
 
     byId("ask").setAttribute("placeholder", "");
@@ -120,6 +124,41 @@ describe("findings that follow the page without a rescan", () => {
       during: before,
       gone: ["ask:name:certain"],
     });
+  });
+
+  it("reports a field whose placeholder a script removed for good", async () => {
+    const engine = await started(`<input id="find" placeholder="Search">`, [
+      name,
+      placeholderLabel,
+    ]);
+    const before = found(engine);
+
+    byId("find").setAttribute("placeholder", "");
+    await settle(engine);
+
+    expect({ after: found(engine), before }).toStrictEqual({
+      after: ["find:name:certain"],
+      before: ["find:placeholder-label:review"],
+    });
+  });
+
+  it("asks about clipped text that a transform does not move out of its box", async () => {
+    const lines = "one two three four five six seven eight nine ten ".repeat(4);
+    const engine = await started(
+      ["translateZ(0)", "translateY(2px)", "translateY(-100%)"]
+        .map(
+          (move, at) =>
+            `<div id="box${at}" style="overflow:hidden;height:20px;width:200px;font:16px/20px sans-serif"><div style="transform:${move}">${lines}</div></div>`
+        )
+        .join(""),
+      [clippedText]
+    );
+
+    expect(found(engine)).toStrictEqual([
+      "box0:clipped-text:review",
+      "box1:clipped-text:review",
+      "box2:clipped-text:review",
+    ]);
   });
 
   it.each([
