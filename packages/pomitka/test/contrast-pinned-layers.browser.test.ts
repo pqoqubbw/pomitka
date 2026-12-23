@@ -11,6 +11,30 @@ const nextFrame = async (): Promise<number> =>
 
 const CARD = '<div class="card"><i></i><span>June 2025</span></div>';
 
+const MARQUEE = `
+  <style>
+    @keyframes carry { to { transform: translateX(-600px); } }
+    #port { width: 300px; overflow: hidden; background: rgb(255, 255, 255); }
+    .track { display: flex; width: max-content; animation: carry 10s linear infinite; }
+    .track > div { flex: none; width: 100px; }
+    .track span, .track button { padding: 0; border: 0; background: none; color: rgb(170, 170, 170); font: 16px/20px Arial; }
+  </style>
+  <div id="port">
+    <div class="track">
+      <div><span id="ridden">Fast words</span></div>
+      <div><button id="pressed">Press</button></div>
+      ${"<div><span>Words</span></div>".repeat(10)}
+    </div>
+  </div>`;
+
+const ride = (run: Animation | undefined, time: number): void => {
+  run?.pause();
+
+  if (run !== undefined) {
+    run.currentTime = time;
+  }
+};
+
 describe("pinned layers and moving cards on real sites", () => {
   let engine: Engine | null = null;
 
@@ -89,5 +113,89 @@ describe("pinned layers and moving cards on real sites", () => {
     expect(
       [...new Set(seen.map((tiers) => tiers.join(" ")))].toSorted()
     ).toStrictEqual(["certain", "none", "none certain"]);
+  });
+
+  it.each(["#port", ".track"])(
+    "drops the kept verdict of a text off screen once %s changes its background",
+    async (selector) => {
+      document.body.innerHTML = MARQUEE;
+
+      const [run] = document.getAnimations();
+      const running = await audit("aa", [contrast]);
+      const text = document.querySelector("#ridden");
+
+      const verdict = async (): Promise<string> => {
+        running.rescan();
+        await running.flushNow();
+
+        return (
+          [...running.issues.values()].find((issue) => issue.el === text)
+            ?.tier ?? "none"
+        );
+      };
+
+      engine = running;
+      ride(run, 0);
+
+      const seen = [await verdict()];
+
+      ride(run, 6000);
+      seen.push(await verdict());
+
+      document
+        .querySelector<HTMLElement>(selector)
+        ?.style.setProperty("background", "rgb(17, 17, 17)");
+
+      seen.push(await verdict());
+
+      expect(seen).toStrictEqual(["certain", "certain", "none"]);
+    }
+  );
+
+  it("drops the kept verdict of a button that is disabled off screen", async () => {
+    document.body.innerHTML = MARQUEE;
+
+    const [run] = document.getAnimations();
+    const running = await audit("aa", [contrast]);
+    const button = document.querySelector("#pressed");
+    const flagged = (): boolean =>
+      [...running.issues.values()].some((issue) => issue.el === button);
+
+    engine = running;
+    ride(run, 0);
+    running.rescan();
+    await running.flushNow();
+
+    const seen = [flagged()];
+
+    ride(run, 6000);
+    button?.toggleAttribute("disabled", true);
+    running.rescan();
+    await running.flushNow();
+    seen.push(flagged());
+
+    expect(seen).toStrictEqual([true, false]);
+  });
+
+  it.each([
+    "top: 80px; left: 0; width: 100%; height: 100%",
+    "inset: 80px 0 -80px 0",
+    "top: 100%; left: 0; width: 100%; height: 100%",
+  ])("counts a pseudo-element drawn below its host (%s)", async (place) => {
+    document.body.innerHTML = `
+      <style>
+        .host { position: absolute; top: 0; left: 0; width: 300px; height: 60px; background: #fff; }
+        .host::after { content: ""; position: absolute; ${place}; background: #000; }
+        .words { position: absolute; top: 90px; margin: 0; }
+      </style>
+      <div style="position: relative; width: 600px; height: 200px; background: #fff; font: 16px/20px Arial">
+        <div class="host"></div>
+        <p class="words" style="left: 20px; color: #bbb">Light words</p>
+        <p class="words" style="left: 140px; color: #333" data-expect="contrast:certain">Dark words</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });

@@ -2766,8 +2766,7 @@ type Back = { at: number; reason: string };
 const solidUnder = (layer: Layer, box: DOMRect, text: DOMRect): boolean =>
   contains(box, text) &&
   !textClipped(layer.style) &&
-  (layer.bg.a >= 1 ||
-    opaqueGradient(layer.style.backgroundImage, layer.style.backgroundSize));
+  (layer.bg.a >= 1 || opaqueGradient(layer.style));
 
 const solidOf = (
   next: { bare: boolean; box: DOMRect; text: DOMRect },
@@ -3517,7 +3516,7 @@ const solidBox = (
   const fill = parseColor(style.backgroundColor);
   const opaque =
     (fill !== null && fill.rgba.a >= 1 && style.backgroundImage === "none") ||
-    opaqueGradient(style.backgroundImage, style.backgroundSize);
+    opaqueGradient(style);
 
   if (
     !opaque ||
@@ -7398,10 +7397,7 @@ const tints = (layer: Layer): boolean =>
   (layer.bg.a < 1 &&
     (layer.bg.a > 0 ||
       (layer.style.backgroundImage !== "none" &&
-        !opaqueGradient(
-          layer.style.backgroundImage,
-          layer.style.backgroundSize
-        ))));
+        !opaqueGradient(layer.style))));
 
 const tintsOver = (node: Element, judge: Judge, ctx: RuleContext): Layer[] => {
   const layers: Layer[] = [];
@@ -8229,10 +8225,7 @@ const floorOf = (
       (layer.bg.a >= 1 ||
         (new Set(argsOfList(layer.style.backgroundClip)).size === 1 &&
           !textClipped(layer.style) &&
-          opaqueGradient(
-            layer.style.backgroundImage,
-            layer.style.backgroundSize
-          ))) &&
+          opaqueGradient(layer.style))) &&
       layer.style.clipPath === "none" &&
       layer.style.visibility === "visible" &&
       painted !== null &&
@@ -9386,19 +9379,22 @@ const keptOf = (ctx: RuleContext): WeakMap<Element, Kept> => {
 };
 
 const rideAlong = (el: Element, ctx: RuleContext): string | null => {
-  const look: string[] = [getComputedStyle(el).color];
+  const { color, fontSize, fontWeight } = getComputedStyle(el);
+  const look: unknown[] = [el.textContent, color, fontSize, fontWeight];
+  let rides = false;
 
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
     const { backgroundColor, backgroundImage, opacity } = getComputedStyle(at);
 
-    if (roams(driftOf(at, ctx))) {
-      return look.join(",");
-    }
-
+    rides ||= roams(driftOf(at, ctx));
     look.push(backgroundColor, backgroundImage, opacity);
+
+    if (rides && parseColor(backgroundColor)?.rgba.a === 1) {
+      break;
+    }
   }
 
-  return null;
+  return rides ? JSON.stringify(look) : null;
 };
 
 const SLIVER = 2;
@@ -9417,6 +9413,7 @@ const carriedOff = (el: Element, ctx: RuleContext): Finding | null => {
   return kept?.ride !== undefined &&
     kept.ride !== null &&
     kept.target === ctx.target &&
+    !isSkipped(el) &&
     outOfReach(el, coreOf(wordsRect(el))) &&
     kept.ride === rideAlong(el, ctx)
     ? kept.found

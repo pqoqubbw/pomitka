@@ -55,6 +55,7 @@ type Painter = {
   style: CSSStyleDeclaration;
   text: boolean;
   shadow: boolean;
+  fore: boolean;
   spill: Tones | undefined;
   plain?: boolean;
 };
@@ -1032,6 +1033,7 @@ const addPaint = (
     const painter = {
       box,
       el,
+      fore: at >= base.length && at < pieces.length,
       island: walk.island,
       order,
       shadow,
@@ -1423,6 +1425,7 @@ const visit = (
         walk.clips
       ),
       el,
+      fore: false,
       island: walk.island,
       order,
       shadow: false,
@@ -2152,11 +2155,11 @@ const below = (painter: Painter, query: Query): boolean =>
   painter.order < query.after && (painter.plain ??= plainOf(painter.style));
 
 const movedOff = (
-  { box, el, island, shadow, spill }: Painter,
+  { box, el, fore, island, shadow, spill }: Painter,
   region: Box,
   ctx: RuleContext
 ): boolean => {
-  if (shadow || spill !== undefined) {
+  if (shadow || fore || spill !== undefined) {
     return false;
   }
 

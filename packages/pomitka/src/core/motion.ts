@@ -317,6 +317,77 @@ const slidesUnder = (
   return pseudo === null ? { el: target, kind: "ground" } : { kind: "moving" };
 };
 
+const NEAR = 0.02;
+
+const holdsNow = (
+  target: Element,
+  effect: KeyframeEffect,
+  values: readonly number[]
+): boolean => {
+  const { easing, progress } = effect.getComputedTiming();
+  const [first = 1] = values;
+  const last = values.at(-1) ?? 1;
+  const now = Number(getComputedStyle(target).opacity);
+
+  if (typeof progress !== "number") {
+    return true;
+  }
+
+  const frames = effect.getKeyframes();
+  const even =
+    values.length === 2 &&
+    easing === "linear" &&
+    frames[0]?.easing === "linear";
+  const want = even ? first + (last - first) * progress : now;
+
+  return (
+    now >= first - NEAR &&
+    now <= last + NEAR &&
+    Math.abs(now - want) <= NEAR &&
+    (progress < 1 || last - now <= NEAR) &&
+    (progress > 0 || now - first <= NEAR)
+  );
+};
+
+const fadesAlone = (animation: Animation, target: Element): boolean =>
+  target
+    .getAnimations()
+    .every(
+      (other) =>
+        other === animation ||
+        (other.effect instanceof KeyframeEffect &&
+          other.effect.getKeyframes().every((frame) => !("opacity" in frame)))
+    );
+
+type Fade = {
+  effect: KeyframeEffect;
+  target: Element;
+  values: readonly number[];
+};
+
+const revealOf = (
+  animation: Animation,
+  { effect, target, values }: Fade
+): Seen => {
+  const scrolled = animation.timeline !== DOC.timeline(document);
+
+  if (scrolled && effect.pseudoElement !== null) {
+    return { kind: "moving" };
+  }
+
+  const settles = settlesInView(animation, effect, values);
+
+  if (settles === null && isEarly(animation)) {
+    return { kind: "early" };
+  }
+
+  return settles === true &&
+    fadesAlone(animation, target) &&
+    holdsNow(target, effect, values)
+    ? { el: target, kind: "rest", value: values.at(-1) ?? 1 }
+    : { kind: "range", range: { el: target, scrolled, values } };
+};
+
 const seenOf = (animation: Animation): Seen | null => {
   const { effect, playState, timeline } = animation;
   const scrolled = timeline !== null && timeline !== DOC.timeline(document);
@@ -369,18 +440,7 @@ const seenOf = (animation: Animation): Seen | null => {
     return { kind: "moving" };
   }
 
-  const settles = settlesInView(animation, effect, values);
-
-  if (settles === null && isEarly(animation)) {
-    return { kind: "early" };
-  }
-
-  return settles === true
-    ? { el: effect.target, kind: "rest", value: values.at(-1) ?? 1 }
-    : {
-        kind: "range",
-        range: { el: effect.target, scrolled, values },
-      };
+  return revealOf(animation, { effect, target: effect.target, values });
 };
 
 type Loop = { from: string; jumps: boolean; to: string };

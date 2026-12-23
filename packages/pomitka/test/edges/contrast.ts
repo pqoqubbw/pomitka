@@ -23,6 +23,15 @@ const FIELD =
 const CONTRAST: readonly EdgeCase[] = [
   {
     expect: { "#t": "none" },
+    html: p(
+      "width:380px;color:#333;background:linear-gradient(#000,#000) 300px 0 no-repeat #fff",
+      "Short words"
+    ),
+    name: "a one-color gradient that starts past the words",
+    why: "the gradient image is placed 300px in and does not repeat, so the words sit on white at 12.6:1",
+  },
+  {
+    expect: { "#t": "none" },
     html: p("color:#000;font-size:14pt;font-weight:700;background:#777"),
     name: "bold 14pt black on #777",
     why: "4.69:1 passes even the normal-text 4.5:1",

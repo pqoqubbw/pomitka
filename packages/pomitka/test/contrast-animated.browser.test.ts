@@ -831,6 +831,46 @@ describe("contrast while an entrance animation runs", () => {
     }
   );
 
+  it.skipIf(NO_VIEW_TIMELINE).each([
+    [
+      "a pseudo-element under the text",
+      `#t::before { content: ""; position: absolute; z-index: -1; inset: 0; background: rgb(0, 0, 0); animation: reveal linear both; animation-timeline: view(); animation-range: cover 0% cover 40%; }`,
+    ],
+    [
+      "a text that a later animation leaves faint",
+      "#t { animation: reveal linear both, dim 0.01s forwards; animation-timeline: view(), auto; animation-range: cover 0% cover 40%, normal; }",
+    ],
+  ])("never credits a scroll reveal to %s", async (_, look) => {
+    document.body.innerHTML = `
+      <style>
+        @keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes dim { to { opacity: 0.3; } }
+        #track { height: 300px; overflow-y: auto; background: rgb(255, 255, 255); font: 16px/24px Arial; }
+        #t { position: relative; z-index: 0; margin: 500px 0 900px; color: rgb(51, 51, 51); }
+        ${look}
+      </style>
+      <div id="track"><p id="t">Words that scroll into view</p></div>`;
+
+    const engine = await audit("aa", [contrast]);
+    const track = document.querySelector("#track");
+    const seen = new Set<string>();
+
+    current = engine;
+
+    for (const top of [225, 250, 400, 225]) {
+      await new Promise((resolve) => {
+        track?.addEventListener("scroll", resolve, { once: true });
+        track?.scrollTo({ top });
+      });
+
+      engine.rescan();
+      await engine.flushNow();
+      seen.add([...engine.issues.values()].map(({ tier }) => tier).join(","));
+    }
+
+    expect([...seen]).toStrictEqual(["review"]);
+  });
+
   it("judges a gradient that slides behind or inside a text over all its tones (pave.com, zerotier.com, vite.dev)", async () => {
     document.body.innerHTML = `
       <style>

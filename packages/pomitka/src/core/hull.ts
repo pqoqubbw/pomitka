@@ -1128,6 +1128,13 @@ const tiles = (style: CSSStyleDeclaration, index: number): boolean =>
 const sizedFull = (style: CSSStyleDeclaration, index: number): boolean =>
   FULL.has(cycled(argsOfList(style.backgroundSize), index, "auto"));
 
+const UNMOVED = /^(?:0(?:px)?|-?[\d.]+%)$/u;
+
+const unmoved = (style: CSSStyleDeclaration, index: number): boolean =>
+  wordsOf(cycled(argsOfList(style.backgroundPosition), index, "0% 0%")).every(
+    (word) => UNMOVED.test(word)
+  );
+
 const blankets = (style: CSSStyleDeclaration, index: number): boolean =>
   cycled(argsOfList(style.backgroundSize), index, "auto") === "cover" ||
   (sizedFull(style, index) && tiles(style, index));
@@ -1504,13 +1511,17 @@ const stackWithin = (
   return hull.length > MAX_COLORS ? null : hull;
 };
 
-const opaqueGradient = (image: string, size: string): boolean =>
-  argsOfList(size).every((value) => FULL.has(value)) &&
-  argsOfList(image).some((layer) => {
+const opaqueGradient = (style: CSSStyleDeclaration): boolean =>
+  argsOfList(style.backgroundImage).some((layer, index) => {
     const inner = GRADIENT_CALL.exec(layer)?.groups?.inner;
     const stops = inner === undefined ? null : stopsOf(inner);
 
-    return stops !== null && stops.every((color) => color.a >= 1);
+    return (
+      stops !== null &&
+      stops.every((color) => color.a >= 1) &&
+      sizedFull(style, index) &&
+      (tiles(style, index) || unmoved(style, index))
+    );
   });
 
 const hullWith = (
@@ -1530,7 +1541,7 @@ const hullWith = (
   const layers = [...indexed(argsOfList(style.backgroundImage))]
     .filter(([, layer]) => layer !== "none")
     .map(([index, layer]) => {
-      const full = sizedFull(style, index);
+      const full = sizedFull(style, index) && unmoved(style, index);
 
       return layer.startsWith("url(")
         ? urlSamples(layer, { box: placed ? box : null, index, style }, text)
@@ -1582,6 +1593,7 @@ const keptHull = (
   const key = [
     image,
     style.backgroundSize,
+    style.backgroundPosition,
     style.backgroundRepeat,
     style.backgroundAttachment,
     style.backgroundBlendMode,
