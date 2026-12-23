@@ -18,6 +18,7 @@ import { autocompleteMissing } from "./autocomplete-missing";
 import { autoplayAudio } from "./autoplay-audio";
 import { autoplayLoop } from "./autoplay-loop";
 import { bodyHidden } from "./body-hidden";
+import { buttonType } from "./button-type";
 import { bypass } from "./bypass";
 import { characterShortcuts } from "./character-shortcuts";
 import { clippedText } from "./clipped-text";
@@ -26,7 +27,9 @@ import { containerName } from "./container-name";
 import { contrast } from "./contrast";
 import { cursorDisabled } from "./cursor-disabled";
 import { cursorLink } from "./cursor-link";
+import { deadEllipsis } from "./dead-ellipsis";
 import { deprecatedAria } from "./deprecated-aria";
+import { dialogScroll } from "./dialog-scroll";
 import { dl } from "./dl";
 import { dupId } from "./dup-id";
 import { emptyCaption } from "./empty-caption";
@@ -201,6 +204,7 @@ const CLI_RULES: readonly Rule[] = [
   safeArea,
   stickyHover,
   inputType,
+  buttonType,
   spellcheckCodes,
   transitionAll,
   motionReduced,
@@ -213,6 +217,8 @@ const CLI_RULES: readonly Rule[] = [
   forcedIcon,
   imgNoSize,
   hoverShift,
+  deadEllipsis,
+  dialogScroll,
 ];
 
 export { CLI_RULES };

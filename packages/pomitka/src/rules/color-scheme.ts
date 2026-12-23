@@ -1,7 +1,8 @@
 import { luminance, parseColor, toHex, WHITE, blend } from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
-import { styleOf } from "../core/dom";
+import { styleOf, OPAQUE_OPTIONS } from "../core/dom";
+import { OUT_OF_FLOW } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -17,6 +18,10 @@ const RULE_ID = "color-scheme";
 
 const DARK_LUMINANCE = 0.05;
 
+const EDGE = 1;
+
+const MAX_WRAPPERS = 8;
+
 const backgroundOf = (style: CSSStyleDeclaration): Rgba | null => {
   if (style.backgroundImage !== "none") {
     return null;
@@ -25,26 +30,56 @@ const backgroundOf = (style: CSSStyleDeclaration): Rgba | null => {
   return parseColor(style.backgroundColor)?.rgba ?? null;
 };
 
+const coversPage = (el: Element, html: Element): boolean => {
+  const rect = el.getBoundingClientRect();
+  const top = rect.top + html.scrollTop;
+
+  return (
+    rect.left <= EDGE &&
+    top <= EDGE &&
+    rect.right >= html.clientWidth - EDGE &&
+    top + rect.height >=
+      Math.max(html.scrollHeight, html.clientHeight) - EDGE &&
+    !OUT_OF_FLOW.has(styleOf(el).position) &&
+    el.checkVisibility(OPAQUE_OPTIONS)
+  );
+};
+
+const wrapperOf = (el: Element, html: Element): Element | null => {
+  for (const child of el.children) {
+    if (coversPage(child, html)) {
+      return child;
+    }
+  }
+
+  return null;
+};
+
 const canvasOf = (html: Element, body: Element | null): Rgba | null => {
   const root = backgroundOf(styleOf(html));
 
-  if (root === null || root.a > 0) {
-    return root;
+  if (root === null || body === null) {
+    return root === null || root.a === 0 ? null : root;
   }
 
-  if (body === null) {
-    return null;
+  let shown = root;
+  let node = root.a > 0 ? wrapperOf(html, html) : body;
+
+  for (let depth = 0; node !== null && depth < MAX_WRAPPERS; depth += 1) {
+    const style = styleOf(node);
+    const fill = backgroundOf(style);
+
+    if (style.colorScheme !== "normal" || fill === null) {
+      return null;
+    }
+
+    shown = fill.a > 0 ? blend(fill, shown) : shown;
+
+    node =
+      node !== body || coversPage(node, html) ? wrapperOf(node, html) : null;
   }
 
-  const bodyStyle = styleOf(body);
-
-  if (bodyStyle.colorScheme !== "normal") {
-    return null;
-  }
-
-  const fill = backgroundOf(bodyStyle);
-
-  return fill === null || fill.a === 0 ? null : fill;
+  return shown.a === 0 ? null : shown;
 };
 
 const ownScrollbars = (style: CSSStyleDeclaration): boolean => {

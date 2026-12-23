@@ -104,6 +104,7 @@ const APPEARANCE_STYLE = `
   #auto:focus-visible { outline: auto; }
   #far { width: 20px; height: 20px; padding: 0; margin: 24px; }
   #far:focus-visible { outline: 1px solid #000; outline-offset: 10px; }
+  .ring:focus-visible { outline: 2px solid #000; }
   #solid:focus-visible { outline: 2px solid #000; }
   #mixed:focus-visible { outline: 1px solid #000; background: rgb(220 220 255); }
   #dotted:focus-visible { outline: 2px dotted #000; }
@@ -139,10 +140,13 @@ const APPEARANCE = `<section>
   <button class="fa" id="mixed" data-expect-aaa="focus-appearance:review">mixed</button>
   <button class="fa" id="dotted" data-expect-aaa="focus-appearance:review">dotted</button>
   <p style="width: 80px; margin: 16px"><a id="wrap" href="#wrap" data-expect-aaa="focus-appearance:review">a link that wraps over lines</a></p>
+  <div style="overflow: hidden; width: 90px; margin: 16px"><button class="fa ring" id="cut" style="margin: 0; width: 90px" data-expect-aaa="focus-appearance:certain">cut</button></div>
+  <div style="overflow: hidden; width: 90px; padding: 4px; margin: 16px"><button class="fa ring" id="roomy" style="margin: 0; width: 90px">roomy</button></div>
+  <div style="overflow: auto; width: 90px; height: 60px; margin: 16px"><div style="padding: 8px; height: 200px"><button class="fa ring" id="scrolled" style="margin: 0">s</button></div></div>
   <button class="fa" id="end">end</button>
 </section>`;
 
-const APPEARANCE_STOPS = 11;
+const APPEARANCE_STOPS = 14;
 
 const LOGIN = '<input type="email" autocomplete="username" aria-label="email">';
 

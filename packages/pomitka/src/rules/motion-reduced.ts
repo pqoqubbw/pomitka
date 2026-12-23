@@ -4,6 +4,7 @@ import {
   documentIndexOf,
   matchingIn,
   prepareCss,
+  rulesMatching,
   viewOf,
 } from "../core/css-index";
 import type { CssEntry, CssIndex, Keyframes } from "../core/css-index";
@@ -209,6 +210,41 @@ const movingTransition = (
   return null;
 };
 
+const HIDDEN_REST: ReadonlyMap<string, RegExp> = new Map([
+  ["opacity", /^0(?:\.0+)?%?$/u],
+  ["visibility", /^hidden$/u],
+]);
+
+const SHOWN_REST: Readonly<Record<string, string>> = {
+  opacity: "opacity: 1;",
+  visibility: "visibility: visible;",
+};
+
+const SHOWN_CLASS: Readonly<Record<string, string>> = {
+  opacity: "opacity-100",
+  visibility: "visible",
+};
+
+const hiddenAtRest = (el: Element, ctx: RuleContext): string => {
+  const inline = el instanceof HTMLElement || el instanceof SVGElement;
+  const styles = [
+    ...(rulesMatching(el, HIDDEN_REST, ctx) ?? [])
+      .filter((rule) => rule.exact)
+      .map((rule) => rule.style),
+    ...(inline ? [el.style] : []),
+  ];
+
+  for (const [name, hidden] of HIDDEN_REST) {
+    if (
+      styles.some((style) => hidden.test(style.getPropertyValue(name).trim()))
+    ) {
+      return name;
+    }
+  }
+
+  return "";
+};
+
 const HINTED = new WeakMap<CssIndex, boolean>();
 
 const hinted = (index: CssIndex): boolean => {
@@ -252,7 +288,11 @@ const motionOf = (
 
     return name === null || !outer.complete || hinted(outer)
       ? null
-      : { data: { kind: "animation", name }, rule: RULE_ID, tier: "improve" };
+      : {
+          data: { kind: "animation", name, rest: hiddenAtRest(el, ctx) },
+          rule: RULE_ID,
+          tier: "improve",
+        };
   }
 
   const moved = movingTransition(el, style, index, ctx);
@@ -304,16 +344,29 @@ const headline = (): string => "keeps moving with reduced motion on";
 
 const value = (): string => "keeps moving";
 
-const fix = (issue: Issue): Fix =>
-  issue.data?.kind === "transition"
+const shownAtRest = (issue: Issue): string =>
+  SHOWN_REST[String(issue.data?.rest)] ?? "";
+
+const fix = (issue: Issue): Fix => {
+  if (issue.data?.kind === "transition") {
+    return {
+      code: "@media (prefers-reduced-motion: reduce) { transition: none; }",
+      text: "turn the movement off when the system asks for less motion",
+    };
+  }
+
+  const shown = shownAtRest(issue);
+
+  return shown === ""
     ? {
-        code: "@media (prefers-reduced-motion: reduce) { transition: none; }",
-        text: "turn the movement off when the system asks for less motion",
-      }
-    : {
         code: "@media (prefers-reduced-motion: reduce) { animation: none; }",
         text: "stop the animation, or swap it for a fade, when the system asks for less motion",
+      }
+    : {
+        code: `@media (prefers-reduced-motion: reduce) { animation: none; ${shown} }`,
+        text: `stop the animation when the system asks for less motion, and set ${shown.replace(";", "")}, because without the animation it stays hidden`,
       };
+};
 
 const card = (issue: Issue): CardCopy => {
   const transition = issue.data?.kind === "transition";
@@ -324,6 +377,8 @@ const card = (issue: Issue): CardCopy => {
     ? "Turned off when the system asks"
     : "Stopped when the system asks";
 
+  const shown = shownAtRest(issue);
+
   if (classes.some((name) => utility.test(name))) {
     return {
       line,
@@ -332,6 +387,14 @@ const card = (issue: Issue): CardCopy => {
           "+",
           `motion-reduce:${transition ? "transition" : "animate"}-none`
         ),
+        ...(shown === ""
+          ? []
+          : [
+              code(
+                "+",
+                `motion-reduce:${SHOWN_CLASS[String(issue.data?.rest)]}`
+              ),
+            ]),
       ],
     };
   }
@@ -341,6 +404,7 @@ const card = (issue: Issue): CardCopy => {
     sheet: [
       code("+", "@media (prefers-reduced-motion) {"),
       code("+", `  ${property}: none;`),
+      ...(shown === "" ? [] : [code("+", `  ${shown}`)]),
       code("+", "}"),
     ],
   };

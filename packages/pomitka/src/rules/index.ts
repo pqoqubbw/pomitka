@@ -20,9 +20,11 @@ import { autocompleteMissing } from "./autocomplete-missing";
 import { autoplayAudio } from "./autoplay-audio";
 import { autoplayLoop } from "./autoplay-loop";
 import { bodyHidden } from "./body-hidden";
+import { buttonType } from "./button-type";
 import { bypass } from "./bypass";
 import { characterShortcuts } from "./character-shortcuts";
 import { clippedText } from "./clipped-text";
+import { cmdClick } from "./cmd-click";
 import { colorScheme } from "./color-scheme";
 import { compositeKeys } from "./composite-keys";
 import { consistentHelp } from "./consistent-help";
@@ -32,8 +34,10 @@ import { contextChange } from "./context-change";
 import { contrast } from "./contrast";
 import { cursorDisabled } from "./cursor-disabled";
 import { cursorLink } from "./cursor-link";
+import { deadEllipsis } from "./dead-ellipsis";
 import { deprecatedAria } from "./deprecated-aria";
 import { dialogFocus } from "./dialog-focus";
+import { dialogScroll } from "./dialog-scroll";
 import { dl } from "./dl";
 import { dragging } from "./dragging";
 import { dupId } from "./dup-id";
@@ -249,10 +253,12 @@ const RULES: readonly Rule[] = [
   safeArea,
   stickyHover,
   inputType,
+  buttonType,
   spellcheckCodes,
   transitionAll,
   motionReduced,
   fakeLink,
+  cmdClick,
   anchorUnderHeader,
   cursorLink,
   cursorDisabled,
@@ -263,6 +269,8 @@ const RULES: readonly Rule[] = [
   forcedIcon,
   imgNoSize,
   hoverShift,
+  deadEllipsis,
+  dialogScroll,
 ];
 
 export { RULES };

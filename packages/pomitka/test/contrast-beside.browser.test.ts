@@ -399,4 +399,22 @@ describe("contrast of text beside decoration that never reaches it", () => {
       )
     ).resolves.toStrictEqual({ glass: "review", tracks: "review" });
   });
+
+  it("a line that fills the row after a label leaves the label alone, a label pulled over the line does not", async () => {
+    await expect(
+      verdicts(
+        `.rule { display: flex; align-items: center; gap: 8px; width: 300px; color: #606373; }
+        .rule::after { content: ""; flex-grow: 1; height: 1px; background: #ccc; }
+        .chip { display: flex; margin: 0 -4px; padding: 0 4px; }
+        .far { display: flex; margin: 0 -40px 0 40px; }`,
+        `<div class="rule"><div><div class="chip"><span id="label">In progress</span></div></div></div>
+        <div class="rule"><div><div class="chip"><span id="dim" style="color: #999">In progress</span></div></div></div>
+        <div class="rule"><div><div class="far"><span id="pulled">In progress</span></div></div></div>`
+      )
+    ).resolves.toStrictEqual({
+      dim: "certain",
+      label: "pass",
+      pulled: "review",
+    });
+  });
 });

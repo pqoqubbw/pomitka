@@ -56,6 +56,18 @@ const box = (style: string, attrs = 'role="checkbox" aria-checked="false"') =>
     `<button type="button" id="t" ${attrs} aria-label="Accept" style="${BOX}${style}"></button>`
   );
 
+const drawnBox = (
+  before: string,
+  { after = "", around = "", beside = "", fill = "#161616" } = {}
+): string =>
+  page(
+    `<style>.b{position:relative;display:block;width:20px;height:20px;background:${fill}}.b::before{content:"";position:absolute;inset:0;${before}}.b::after{${after}}</style><div style="position:relative;width:200px;padding:20px;background:#191919;${around}"><label style="display:flex"><span style="position:relative"><input type="checkbox" id="t" aria-label="Pack" style="${SR_ONLY}"><span class="b"><i style="position:absolute;inset:4px;opacity:0;background:#fff"></i></span></span></label>${beside}</div>`,
+    "#191919"
+  );
+
+const connector = (line: string): string =>
+  `<svg aria-hidden="true" fill="none" stroke="#444" stroke-width="1.5" width="160" height="80" style="position:absolute;left:20px;top:20px"><path d="${line}"/></svg>`;
+
 const PATH = '<path d="M4 4h16v16H4z"/>';
 
 const STROKE =
@@ -183,12 +195,12 @@ const BOXES: readonly EdgeCase[] = [
     why: "a blurred black shadow may outline the box, so a person decides",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: page(
       `<div style="background:linear-gradient(#fff,#eee);padding:8px"><button type="button" id="t" role="checkbox" aria-checked="false" aria-label="A" style="${BOX}border:1px solid #ddd;background:transparent"></button></div>`
     ),
     name: "checkbox on a gradient",
-    why: "the adjacent color is a gradient, review",
+    why: "the border is 1.36:1 at the light end and 1.17:1 at the other, so it fails everywhere",
   },
   {
     expect: { "#t": "certain" },
@@ -372,6 +384,61 @@ const BOXES: readonly EdgeCase[] = [
     ),
     name: "large color swatch radio with a pale fill",
     why: "a 48 px swatch is bigger than a choice box, so it is not judged as one",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: drawnBox("border:1px solid rgba(255,255,255,.12)", {
+      after:
+        'content:"";position:absolute;inset:1px;box-shadow:rgba(255,255,255,.06) 0 -1px 2px -.5px',
+    }),
+    name: "checkbox whose faint border is a pseudo-element",
+    why: "untap.so: the pseudo-element lies inside the box, and its border is 1.4:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: drawnBox("border:1px solid rgba(255,255,255,.6)"),
+    name: "checkbox whose clear border is a pseudo-element",
+    why: "the border is above 3:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: drawnBox("inset:-4px;border:1px solid rgba(255,255,255,.12)"),
+    name: "faint pseudo-element border drawn outside the checkbox",
+    why: "it lies over whatever is around the box, which was not measured",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: drawnBox("border:1px solid rgba(255,255,255,.12)", {
+      around:
+        "background:radial-gradient(circle at 0 0,rgba(245,245,245,.055),transparent 60%) #191919",
+    }),
+    name: "faint checkbox on a card with a soft glow",
+    why: "untap.so: the border stays below 3:1 over every tone of the gradient",
+  },
+  {
+    expect: { "#t": "review" },
+    html: drawnBox("border:1px solid #777", {
+      around: "background:linear-gradient(90deg,#000,#fff 40px)",
+      fill: "transparent",
+    }),
+    name: "checkbox on a gradient that runs from black to white",
+    why: "the border passes over one end and fails over the other",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: drawnBox("border:1px solid rgba(255,255,255,.12)", {
+      beside: connector("M10 26V60M10 32Q10 38 16 38H40"),
+    }),
+    name: "faint checkbox with a tree line below it",
+    why: "untap.so: the stroke runs 6 px below the box and never touches it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: drawnBox("border:1px solid rgba(255,255,255,.12)", {
+      beside: connector("M10 10V60"),
+    }),
+    name: "faint checkbox under a line that crosses it",
+    why: "the stroke paints over the box",
   },
 ];
 

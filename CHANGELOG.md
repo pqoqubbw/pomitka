@@ -18,6 +18,17 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - When only part of a text is too faint, its `review` card names the colors and the ratio measured at the weakest spot.
 - `contrast` judges links in a see-through sticky header over what lies under the header at the top of the page, and reads an image that leaves empty bars in its box.
 - `contrast` waits up to 3 seconds for an image that is still loading under a text before it asks "Contrast?", and checks the text again once the image can be read.
+- New improve check `dead-ellipsis` finds text that asks for an ellipsis but still runs past its box, and names the cause: an inline element, a missing `overflow: hidden`, a flex box, or a flex or grid item that can't shrink.
+- New improve check `button-type` finds a button in a form that has no `type` and doesn't look like a submit button, such as a menu trigger, a toggle, or a button next to an explicit `type="submit"`.
+- New improve check `dialog-scroll` finds an open modal dialog that leaves the page behind it scrollable.
+- New improve check `cmd-click` finds links whose click handler opens the page in the same tab while Cmd or Ctrl is held. It needs a real click, so it doesn't run in `pomitka check`.
+- `non-text-contrast` judges checkboxes and radio buttons drawn by a pseudo-element or placed on a gradient, where it used to answer `review`. A box on a gradient fails only when it is too faint over every color under it.
+- `contrast` passes text beside a line drawn by a pseudo-element that fills the rest of the row, and reads curved SVG strokes near a text more closely.
+- `form-group` counts checkboxes as one group only when they have a `value`, so separate checkboxes that happen to share a `name` are no longer reported.
+- `focus-lost` also reports a button that disables itself when pressed from the keyboard, which drops focus to the page in Chrome and Safari.
+- `focus-appearance` subtracts the part of the outline that `overflow` cuts off.
+- `color-scheme` reads the background of a wrapper that fills the page, not only of `html` and `body`.
+- `motion-reduced` adds `opacity: 1` or `visibility: visible` to its fix when the element is hidden without its animation.
 
 ## 0.0.3 (2026-12-15)
 

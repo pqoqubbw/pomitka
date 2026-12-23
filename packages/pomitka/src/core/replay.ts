@@ -26,6 +26,7 @@ import {
   castsOver,
   griddedBox,
   parkedBox,
+  staysInItem,
   staysAside,
   sweptPseudo,
   unseen,
@@ -2822,9 +2823,14 @@ const besideText = (
   style.outlineStyle === "none" &&
   backdropOf(style) === "none" &&
   staysAside(el, host, style, name) &&
-  !scene.chain
+  (!scene.chain
     .slice(scene.chain.indexOf(el) + 1)
-    .some((below) => outOfFlow(getComputedStyle(below), host));
+    .some((below) => outOfFlow(getComputedStyle(below), host)) ||
+    staysInItem(
+      scene.chain[scene.chain.indexOf(el) + 1],
+      el,
+      linesOf(scene.el)
+    ));
 
 const caps = (
   scene: Scene,

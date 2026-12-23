@@ -1138,13 +1138,16 @@ const gridPlaced = (
   GRID.test(hostStyle.display) &&
   (style.gridRowStart !== "auto" || style.gridColumnStart !== "auto");
 
-const spillsOver = (host: Element): boolean =>
-  [...host.children].some(
-    (kid) => kid.scrollWidth > kid.clientWidth + 1 && kid.clientWidth > 0
-  );
-
 const rowGap = (host: Element, style: CSSStyleDeclaration): number =>
   pullsText(host) ? 0 : gapOf(style.columnGap);
+
+const spillsOver = (host: Element, style: CSSStyleDeclaration): boolean => {
+  const room = Math.max(1, rowGap(host, style));
+
+  return [...host.children].some(
+    (kid) => kid.clientWidth > 0 && kid.scrollWidth > kid.clientWidth + room
+  );
+};
 
 const staysAside = (
   host: Element,
@@ -1164,7 +1167,7 @@ const staysAside = (
       : null
   ) &&
   !gridPlaced(hostStyle, style) &&
-  !(rowHost(hostStyle) && spillsOver(host));
+  !(rowHost(hostStyle) && spillsOver(host, hostStyle));
 
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
 
@@ -1907,6 +1910,31 @@ const outOfFlow = (
     sides.some(
       (side) => leadingNumber(style.getPropertyValue(`margin-${side}`)) < 0
     )
+  );
+};
+
+const WITHIN = 0.5;
+
+const staysInItem = (
+  item: Element | undefined,
+  host: Element,
+  lines: readonly DOMRect[]
+): boolean => {
+  if (item === undefined || item.parentElement !== host) {
+    return false;
+  }
+
+  const row = getComputedStyle(host);
+  const style = getComputedStyle(item);
+
+  if (!rowHost(row) || style.display === "contents" || outOfFlow(style, row)) {
+    return false;
+  }
+
+  const box = item.getBoundingClientRect();
+
+  return lines.every(
+    (line) => line.left >= box.left - WITHIN && line.right <= box.right + WITHIN
   );
 };
 
@@ -2812,6 +2840,7 @@ export {
   outOfFlow,
   griddedBox,
   parkedBox,
+  staysInItem,
   paintedBox,
   paintsBox,
   pseudoBox,

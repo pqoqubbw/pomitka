@@ -29,7 +29,8 @@ const nameOf = (el: Element): string => attrOf(el, "name") ?? "";
 const isChoice = (el: Element): el is HTMLInputElement =>
   el instanceof HTMLInputElement &&
   CHOICES.has(typeOf(el)) &&
-  nameOf(el) !== "";
+  nameOf(el) !== "" &&
+  (typeOf(el) === "radio" || hasAttrOf(el, "value"));
 
 const groupOf = (el: Element): Element | typeof CELL | null => {
   for (let up = parentOf(el); up !== null; up = parentOf(up)) {

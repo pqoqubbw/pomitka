@@ -13,6 +13,8 @@ import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, tagOf } from "../core/dom";
 import { parentOf } from "../core/el";
+import { escapeOf, holds } from "../core/holds";
+import { CLIPPING } from "../core/keywords";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { code, note } from "../core/sheet";
 import { changes, watchFocusChange } from "../live/focus-style";
@@ -32,7 +34,9 @@ type Ring = { style: string; width: number; color: string; offset: number };
 
 type Pending = FocusEntry<Ring>;
 
-type Measure = { area: number; required: number; ratio: number };
+type Measure = { area: number; cut: boolean; required: number; ratio: number };
+
+type Box = { left: number; top: number; right: number; bottom: number };
 
 const RULE_ID = "focus-appearance";
 const MIN_RATIO = 3;
@@ -233,6 +237,130 @@ const sizeOf = (el: Element, box: DOMRect): [number, number] =>
     ? [el.offsetWidth, el.offsetHeight]
     : [box.width, box.height];
 
+const clipMargin = (style: CSSStyleDeclaration): number =>
+  /border-box|content-box/u.test(style.getPropertyValue("overflow-clip-margin"))
+    ? Infinity
+    : leadingNumber(style.getPropertyValue("overflow-clip-margin")) || 0;
+
+const spanAlong = (
+  overflow: string,
+  start: number,
+  size: number,
+  scroll: readonly [number, number],
+  margin: number
+): [number, number] => {
+  if (!CLIPPING.has(overflow)) {
+    return [-Infinity, Infinity];
+  }
+
+  return overflow === "clip"
+    ? [start - margin, start + size + margin]
+    : [start - scroll[0], start - scroll[0] + scroll[1]];
+};
+
+const regionOf = (node: Element, style: CSSStyleDeclaration): Box => {
+  const box = node.getBoundingClientRect();
+  const margin = clipMargin(style);
+  const before =
+    style.direction === "rtl" ? node.scrollWidth - node.clientWidth : 0;
+  const [left, right] = spanAlong(
+    style.overflowX,
+    box.left + node.clientLeft,
+    node.clientWidth,
+    [node.scrollLeft + before, node.scrollWidth],
+    margin
+  );
+  const [top, bottom] = spanAlong(
+    style.overflowY,
+    box.top + node.clientTop,
+    node.clientHeight,
+    [node.scrollTop, node.scrollHeight],
+    margin
+  );
+
+  return { bottom, left, right, top };
+};
+
+const OPEN: Box = {
+  bottom: Infinity,
+  left: -Infinity,
+  right: Infinity,
+  top: -Infinity,
+};
+
+const roomAround = (el: Element): Box => {
+  const root = DOC.documentElement(el.ownerDocument);
+  const body = DOC.body(el.ownerDocument);
+  const room = { ...OPEN };
+  let escape = escapeOf(getComputedStyle(el));
+  let across = true;
+  let along = true;
+
+  for (
+    let node = parentOf(el);
+    node && node !== root && node !== body;
+    node = parentOf(node)
+  ) {
+    const style = getComputedStyle(node);
+
+    if (!holds(escape, style)) {
+      continue;
+    }
+
+    const region = regionOf(node, style);
+
+    if (across) {
+      room.left = Math.max(room.left, region.left);
+      room.right = Math.min(room.right, region.right);
+
+      across =
+        region.right - region.left <= node.clientWidth + EDGE ||
+        region.right === Infinity;
+    }
+
+    if (along) {
+      room.top = Math.max(room.top, region.top);
+      room.bottom = Math.min(room.bottom, region.bottom);
+
+      along =
+        region.bottom - region.top <= node.clientHeight + EDGE ||
+        region.bottom === Infinity;
+    }
+
+    escape = escapeOf(style);
+  }
+
+  return room;
+};
+
+const areaIn = (box: DOMRect, out: number, room: Box): number =>
+  Math.max(
+    0,
+    Math.min(box.right + out, room.right) - Math.max(box.left - out, room.left)
+  ) *
+  Math.max(
+    0,
+    Math.min(box.bottom + out, room.bottom) - Math.max(box.top - out, room.top)
+  );
+
+const cutFrom = (
+  el: Element,
+  box: DOMRect,
+  ring: Ring,
+  [width, height]: readonly [number, number]
+): number => {
+  if (Math.abs(box.width - width) > 1 || Math.abs(box.height - height) > 1) {
+    return 0;
+  }
+
+  const room = roomAround(el);
+  const outer = ring.offset + ring.width;
+  const drawn = (space: Box): number =>
+    areaIn(box, outer, space) - areaIn(box, ring.offset, space);
+
+  return Math.max(0, drawn(OPEN) - drawn(room));
+};
+
 const measure = (
   el: Element,
   ring: Ring,
@@ -272,16 +400,18 @@ const measure = (
     return UNKNOWN_BACKGROUND;
   }
 
+  const cut = cutFrom(el, box, ring, [width, height]);
   const area =
     (innerWidth + 2 * ring.width) * (innerHeight + 2 * ring.width) -
-    innerWidth * innerHeight;
+    innerWidth * innerHeight -
+    cut;
   const ratio = Math.min(
     ...backgrounds.map((background) =>
       contrastRatio(blend(color.rgba, background), background)
     )
   );
 
-  return { area, ratio, required: 4 * (width + height) };
+  return { area, cut: cut > AREA_SLACK, ratio, required: 4 * (width + height) };
 };
 
 const fails = (result: Measure): boolean =>
@@ -340,6 +470,7 @@ const verdict = (
   const data = {
     ...ringData(entry.extra),
     area: Math.round(result.area),
+    cut: result.cut ? 1 : 0,
     element: describe(el),
     ratio: Math.round(result.ratio * 100) / 100,
     required: Math.round(result.required),
@@ -414,7 +545,20 @@ const measured = (issue: Issue): string =>
     ? `Ring contrast is ${ratioText(Number(issue.data?.ratio))}, needs 3:1`
     : `Ring area is ${issue.data?.area} px², needs ${issue.data?.required}`;
 
+const cutOff = (issue: Issue): boolean =>
+  issue.data?.cut === 1 && Number(issue.data.ratio) >= MIN_RATIO - RATIO_SLACK;
+
 const card = (issue: Issue): CardCopy => {
+  if (cutOff(issue)) {
+    return {
+      line: `Cut off by overflow, ${issue.data?.area} of ${issue.data?.required} px² show`,
+      sheet: [
+        code("+", `outline-offset: -${issue.data?.width}px;`),
+        note("or add padding to the box that clips"),
+      ],
+    };
+  }
+
   if (issue.data?.style === undefined) {
     const reason = issue.reason ?? "";
 
@@ -447,10 +591,16 @@ const value = (issue: Issue): string =>
     ? "check focus"
     : `${issue.data.width} px, ${ratioText(Number(issue.data.ratio))}`;
 
-const fix = (): Fix => ({
-  code: ":focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }",
-  text: "draw a solid outline at least 2 px thick with 3:1 contrast against the colors around it",
-});
+const fix = (issue: Issue): Fix =>
+  cutOff(issue)
+    ? {
+        code: `outline-offset: -${issue.data?.width}px;`,
+        text: "draw the outline inside the element, or add padding to the box whose overflow cuts it off",
+      }
+    : {
+        code: ":focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }",
+        text: "draw a solid outline at least 2 px thick with 3:1 contrast against the colors around it",
+      };
 
 const evidence = (issue: Issue): Evidence =>
   issue.data?.ratio === undefined

@@ -72,6 +72,7 @@ import {
   inertFilter,
   castsOver,
   outOfFlow,
+  staysInItem,
   outlines,
   paintedBox,
   paintsBox,
@@ -1903,6 +1904,7 @@ const pseudoFills = (
         steps
           .slice(0, at)
           .some((below) => outOfFlow(below.style, step.style)) &&
+        !staysInItem(steps[at - 1]?.node, step.node, [text]) &&
         !(
           steps.slice(0, at).every((below) => solidStep(below.style)) &&
           behindFloor(step.node, floor < at ? steps[floor] : undefined)
@@ -5319,10 +5321,10 @@ const showsBelow = (
   let sealed = true;
 
   for (const [index, item] of indexed(chain)) {
-    if (index > at) {
+    if (index >= at) {
       const layer = readLayer(item, ctx);
 
-      if (layer.image !== null) {
+      if (index > at && layer.image !== null) {
         return true;
       }
 
@@ -5527,6 +5529,26 @@ const hullBound = (
     sealsHull(combos, chain.slice(hulls[0]?.at ?? 0), ctx)
     ? "sealed"
     : judged;
+};
+
+const hullLayers = (
+  chain: readonly Element[],
+  rect: DOMRect,
+  walked: Walked,
+  ctx: RuleContext
+): Layers[] | null => {
+  const hulls = imageHulls(chain, rect, ctx);
+  const combos = hulls === null ? null : combosOf(hulls);
+
+  return (
+    combos?.map((combo) => ({
+      ...walked,
+      fills: chain.map((_, index) => [
+        ...(walked.fills[index] ?? NO_COLORS),
+        ...combo.filter((pick) => pick.at === index).map((pick) => pick.color),
+      ]),
+    })) ?? null
+  );
 };
 
 const unknownReview = (
@@ -6634,6 +6656,15 @@ const strokedHolds = (
 
   return held !== null && held !== fails;
 };
+
+const svgMisses = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  ctx: RuleContext
+): boolean =>
+  svgInk(node, style, rect, budgetOf(ctx))?.tones.length === 0 &&
+  !svgMovesIn(node, false, ctx);
 
 const offFill = (
   node: Element,
@@ -10427,10 +10458,13 @@ export {
   contrast,
   evidence,
   fixOf,
+  IMAGE_REASON,
+  hullLayers,
   headlineOf,
   isLarge,
   reviewLine,
   suggestionOf,
+  svgMisses,
   unknownCard,
   value,
   verdict,

@@ -29,6 +29,29 @@ const ring = (style: string): Made => ({
 
 const CASES: readonly Case[] = [
   {
+    html: "<button>cut</button>",
+    line: "Cut off by overflow, 120 of 440 px² show",
+    made: {
+      data: {
+        area: 120,
+        color: "#000",
+        cut: 1,
+        element: "button",
+        ratio: 21,
+        required: 440,
+        style: "solid",
+        width: 2,
+      },
+      tier: "certain",
+    },
+    rule: focusAppearance,
+    sheet: [
+      "+ outline-offset: -2px;",
+      "// or add padding to the box that clips",
+    ],
+    title: "Focus indicator is too small or faint",
+  },
+  {
     html: "<button>dotted</button>",
     line: "Dots make the painted area unclear",
     made: ring("dotted"),

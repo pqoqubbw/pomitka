@@ -22,9 +22,11 @@ import { autocompleteMissing } from "../src/rules/autocomplete-missing";
 import { autoplayAudio } from "../src/rules/autoplay-audio";
 import { autoplayLoop } from "../src/rules/autoplay-loop";
 import { bodyHidden } from "../src/rules/body-hidden";
+import { buttonType } from "../src/rules/button-type";
 import { bypass } from "../src/rules/bypass";
 import { characterShortcuts } from "../src/rules/character-shortcuts";
 import { clippedText } from "../src/rules/clipped-text";
+import { cmdClick } from "../src/rules/cmd-click";
 import { colorScheme } from "../src/rules/color-scheme";
 import { compositeKeys } from "../src/rules/composite-keys";
 import { consistentHelp } from "../src/rules/consistent-help";
@@ -35,8 +37,10 @@ import { contrast } from "../src/rules/contrast";
 import { coveredControl } from "../src/rules/covered-control";
 import { cursorDisabled } from "../src/rules/cursor-disabled";
 import { cursorLink } from "../src/rules/cursor-link";
+import { deadEllipsis } from "../src/rules/dead-ellipsis";
 import { deprecatedAria } from "../src/rules/deprecated-aria";
 import { dialogFocus } from "../src/rules/dialog-focus";
+import { dialogScroll } from "../src/rules/dialog-scroll";
 import { dl } from "../src/rules/dl";
 import { dragging } from "../src/rules/dragging";
 import { dupId } from "../src/rules/dup-id";
@@ -217,6 +221,11 @@ const refreshIssue = (): Issue => {
 
 const LONG = "This paragraph holds an order number people copy";
 
+const ELLIPSIS = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+
+const LONG_NAME =
+  "quarterly-report-with-a-very-long-file-name-that-never-ends.pdf";
+
 const PING =
   "<style>@keyframes ping { 75%, 100% { transform: scale(2) } } .animate-ping, .pinging { animation: ping 1s infinite }</style>";
 
@@ -265,7 +274,7 @@ const NON_TEXT_CONTRAST_HTML = framed(
   [
     `<button type="button" id="icon" aria-label="Close" style="${ICON_BUTTON}color:#a1a1aa">${ICON}</button>`,
     `<input type="checkbox" id="box" aria-label="Accept" style="${BOX}border:1px solid #d4d4d8;background:#fff">`,
-    `<div style="background:linear-gradient(#fff,#eee);padding:8px"><button type="button" id="gradient" role="checkbox" aria-checked="false" aria-label="A" style="${BOX}border:1px solid #ddd;background:transparent"></button></div>`,
+    `<div style="background:linear-gradient(#fff,#222);padding:8px"><button type="button" id="gradient" role="checkbox" aria-checked="false" aria-label="A" style="${BOX}border:1px solid #ddd;background:transparent"></button></div>`,
     `<a href="/github" id="mark" aria-label="GitHub" style="${ICON_BUTTON}color:#c9d1d9">${ICON}</a>`,
   ].join("")
 );
@@ -777,6 +786,53 @@ const CASES: readonly Case[] = [
     sheet: ["+ max-width: 100%;", "// fine if it needs 2D scrolling"],
     title: "Page scrolls sideways at 320 px",
     width: NARROW,
+  },
+  {
+    html: '<form><button id="a" aria-expanded="false">More</button></form>',
+    line: "Kept from submitting the form",
+    rule: buttonType,
+    sheet: ['+ type="button"', "// or submit, if it sends the form"],
+    title: "Without a type, a click submits the form",
+  },
+  {
+    html: `<div style="width:200px"><span id="a" style="${ELLIPSIS}">${LONG_NAME}</span></div>`,
+    line: "Made a block, so the ellipsis works",
+    rule: deadEllipsis,
+    sheet: ["+ display: block;", "+ overflow: hidden;"],
+    title: "Long text sticks out, no ellipsis",
+  },
+  {
+    html: `<p id="a" style="width:200px;text-overflow:ellipsis;white-space:nowrap">${LONG_NAME}</p>`,
+    line: "Clipped, so the ellipsis shows",
+    rule: deadEllipsis,
+    sheet: ["+ overflow: hidden;"],
+    title: "Long text sticks out, no ellipsis",
+  },
+  {
+    html: `<div id="a" style="display:flex;width:200px;${ELLIPSIS}">${LONG_NAME}</div>`,
+    line: "Moved to the text, flex boxes skip it",
+    rule: deadEllipsis,
+    sheet: ["+ <span>…</span>", "// with the ellipsis and min-width: 0"],
+    title: "Long text is cut with no ellipsis",
+  },
+  {
+    html: `<div style="display:flex;width:200px"><div class="cell"><p id="a" style="${ELLIPSIS}">${LONG_NAME}</p></div></div>`,
+    line: "Allowed the item around it to shrink",
+    rule: deadEllipsis,
+    sheet: ["+ min-width: 0;", "// on div.cell"],
+    title: "Long text sticks out, no ellipsis",
+  },
+  {
+    html: '<div style="height:4000px"></div><div style="position:fixed;inset:0;background:#0008"><div id="a" role="dialog" aria-modal="true" aria-label="Edit">Edit</div></div>',
+    line: "Locked while the dialog is open",
+    rule: dialogScroll,
+    sheet: [
+      '+ html:has([aria-modal="true"]) {',
+      "+   overflow: hidden;",
+      "+ }",
+      "// scrollbar-gutter: stable avoids a jump",
+    ],
+    title: "Page still scrolls behind this dialog",
   },
   {
     html: '<div style="color-scheme: light dark"><select id="a" style="color: #333" aria-label="a"><option>one</option></select></div>',
@@ -1585,7 +1641,7 @@ const CASES: readonly Case[] = [
   },
   {
     at: "[data-card]",
-    html: '<label><input data-card type="checkbox" name="fruit">A</label><label><input type="checkbox" name="fruit">B</label><label><input type="checkbox" name="fruit">C</label>',
+    html: '<label><input data-card type="checkbox" name="fruit" value="a">A</label><label><input type="checkbox" name="fruit" value="b">B</label><label><input type="checkbox" name="fruit" value="c">C</label>',
     line: "Each is read with no question",
     rule: formGroup,
     sheet: [
@@ -1650,6 +1706,27 @@ const CASES: readonly Case[] = [
     line: "Stopped when the system asks",
     rule: motionReduced,
     sheet: ["+ motion-reduce:animate-none"],
+    title: "Keeps moving with reduced motion on",
+  },
+  {
+    at: "[data-card]",
+    html: `${PING}<span data-card class="animate-ping" style="opacity:0">ping</span>`,
+    line: "Stopped when the system asks",
+    rule: motionReduced,
+    sheet: ["+ motion-reduce:animate-none", "+ motion-reduce:opacity-100"],
+    title: "Keeps moving with reduced motion on",
+  },
+  {
+    at: "[data-card]",
+    html: `${PING}<style>.dim{opacity:0}</style><span data-card class="pinging dim">ping</span>`,
+    line: "Stopped when the system asks",
+    rule: motionReduced,
+    sheet: [
+      "+ @media (prefers-reduced-motion) {",
+      "+   animation: none;",
+      "+   opacity: 1;",
+      "+ }",
+    ],
     title: "Keeps moving with reduced motion on",
   },
   {
@@ -2227,6 +2304,34 @@ const CASES: readonly Case[] = [
     rule: focusLost,
     sheet: ["// find a blur() call on focus"],
     title: "Drops focus as soon as it gets it",
+  },
+  {
+    html: '<a href="/pricing">pricing</a>',
+    line: "Left to the browser, it opens a tab",
+    made: { data: { key: "Cmd" }, tier: "improve" },
+    rule: cmdClick,
+    sheet: [
+      "+ if (event.metaKey || event.ctrlKey)",
+      "+   return;",
+      "// before preventDefault()",
+    ],
+    title: "Cmd-click opens it here, not in a new tab",
+  },
+  {
+    html: '<button id="save" disabled>save</button>',
+    line: "The next key press goes to the page",
+    made: {
+      data: { element: "<button>" },
+      reason: "focus fell back to the page after the element was disabled",
+      tier: "review",
+    },
+    rule: focusLost,
+    sheet: [
+      "− disabled",
+      '+ aria-disabled="true"',
+      "// and ignore presses while it waits",
+    ],
+    title: "Disabled while focused, focus is lost",
   },
   {
     html: '<button id="gone">gone</button>',

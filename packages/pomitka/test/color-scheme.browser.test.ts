@@ -106,6 +106,40 @@ describe("color-scheme", () => {
     await expect(flags()).resolves.toStrictEqual(["color-scheme:improve"]);
   });
 
+  it("reads a wrapper that fills the page", async () => {
+    document.body.style.margin = "0";
+
+    document.body.innerHTML =
+      '<div id="root" style="min-height:100vh"><div style="min-height:100vh;background:#09090b">app</div></div>';
+
+    await expect(flags()).resolves.toStrictEqual(["color-scheme:improve"]);
+
+    document.body.innerHTML =
+      '<div style="min-height:100vh;background:#09090b;color-scheme:dark">app</div>';
+
+    await expect(flags()).resolves.toStrictEqual([]);
+
+    document.body.innerHTML =
+      '<div style="height:300px;background:#09090b">hero</div><div style="height:2000px">rest</div>';
+
+    await expect(flags()).resolves.toStrictEqual([]);
+
+    document.body.innerHTML =
+      '<div style="position:fixed;inset:0;background:#09090b">backdrop</div>';
+
+    await expect(flags()).resolves.toStrictEqual([]);
+  });
+
+  it("stays quiet when a light wrapper covers a dark root", async () => {
+    html.style.backgroundColor = "#09090b";
+    document.body.style.margin = "0";
+
+    document.body.innerHTML =
+      '<div style="min-height:100vh;background:#fff">app</div>';
+
+    await expect(flags()).resolves.toStrictEqual([]);
+  });
+
   it("follows a theme switch on the root", async () => {
     engine = await audit("aa", [colorScheme]);
 
