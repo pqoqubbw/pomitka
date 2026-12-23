@@ -1802,6 +1802,13 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="position: relative; height: 80px; background: rgb(255, 255, 255); font: 16px sans-serif">
+        <button style="position: relative; height: 66px; border: 0; border-radius: 32px 32px 0 0; font: 16px sans-serif; z-index: 6; width: 200px; background: rgb(255, 255, 255); color: rgb(32, 37, 40); box-shadow: rgba(12, 121, 168, 0.1) 8px -8px 14px">Guides</button><button data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: relative; height: 66px; border: 0; border-radius: 32px 32px 0 0; font: 16px sans-serif; z-index: 3; margin-left: -20px; width: 200px; background: rgb(32, 167, 226); color: rgb(255, 255, 255); box-shadow: rgba(3, 39, 55, 0.4) 8px 8px 24px">Tools<img alt="" src="${PHOTO_GRAY}" style="position: absolute; z-index: -1; left: 40px; top: 13px; width: 120px; height: 40px"></button><button style="position: relative; height: 66px; border: 0; border-radius: 32px 32px 0 0; font: 16px sans-serif; z-index: 2; margin-left: -20px; width: 200px; background: rgb(3, 39, 55); color: rgb(255, 255, 255); box-shadow: rgba(3, 39, 55, 0.4) 8px 8px 24px">Reviews</button>
+      </div>`,
+    name: "smartasset.com tab whose neighbor overlaps its edge and leaves the label clear",
+  },
+  {
+    html: `
       <div style="background: oklch(0.985 0 0); padding: 20px; font: 14px sans-serif">
         <p style="margin: 0; color: oklch(0.556 0 0)">Neutral 500 on neutral 50</p>
         <p data-expect="contrast:certain" style="margin: 0; color: oklch(0.56 0 0)">One gray lighter</p>

@@ -9683,6 +9683,24 @@ const spotted = (
   };
 };
 
+const wordsRect = (el: Element): DOMRect => {
+  const rects = textRects(el);
+
+  if (rects.length === 0) {
+    return el.getBoundingClientRect();
+  }
+
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const top = Math.min(...rects.map((rect) => rect.top));
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(...rects.map((rect) => rect.right)) - left,
+    Math.max(...rects.map((rect) => rect.bottom)) - top
+  );
+};
+
 const replayFailed = (
   el: Element,
   sample: Sample,
@@ -9705,7 +9723,7 @@ const replayFailed = (
       fg: sample.fg,
       size: sample.size,
       axis: axisOf(sample.style),
-      textRect: el.getBoundingClientRect(),
+      textRect: wordsRect(el),
       weight: shape.weight,
     },
     best,
