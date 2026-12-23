@@ -107,7 +107,12 @@ type Node = {
   bare: boolean;
   fore: { last: boolean; over: boolean } | null;
   veils: Veil[];
+  haze: Haze | null;
 };
+
+type Bound = readonly [readonly number[], readonly number[]];
+
+type Haze = { alpha: number; tones: Bound };
 
 type Facts = {
   unknown: number;
@@ -128,6 +133,8 @@ type Facts = {
   sampling: boolean;
   pictures: Picture[];
   even: number;
+  hazes: Bound[];
+  blended: boolean;
   wide: boolean;
   masks: number;
 };
@@ -139,6 +146,7 @@ type Request = {
   vivid: boolean;
   canvas: Rgba | null;
   native: (el: Element, style: CSSStyleDeclaration) => boolean;
+  coat: (el: Element, style: CSSStyleDeclaration) => Rgba[][] | null;
 };
 
 type Witness = { best: number; seen: number; back: Rgba; ink: Rgba };
@@ -3132,6 +3140,7 @@ const layerVeils = (node: Node, list: Node[]): void => {
       el,
       fore: { last, over },
       group: true,
+      haze: null,
       kids: [],
       media: false,
       rect,
@@ -3155,8 +3164,38 @@ const heldBy = (free: Free, style: CSSStyleDeclaration): boolean =>
 const misfit = (node: Node, scene: Scene): boolean =>
   scene.nodes.size > MAX_NODES ||
   strange(node.el, scene.ctx) ||
-  unfit(node, scene) ||
   !anchored(node.el, node.style);
+
+const peakOf = (tones: readonly Rgba[]): number =>
+  Math.max(0, ...tones.map(({ a }) => a));
+
+const hazeFor = (node: Node, scene: Scene): Haze | null => {
+  const { el, style } = node;
+
+  if (
+    scene.inChain.has(el) ||
+    scene.above.has(el) ||
+    style.mixBlendMode !== "normal" ||
+    el.childElementCount > 0 ||
+    scene.ctx.shadowRootOf(el) !== null ||
+    SELF_DRAWN.has(tagOf(el)) ||
+    !movesOnly(el, false)
+  ) {
+    return null;
+  }
+
+  const coat = scene.request.coat(el, style);
+  const tones = coat === null ? null : boundOf(coat.flat());
+
+  if (coat === null || tones === null) {
+    return null;
+  }
+
+  const fades = stirsOf(el, scene.ctx).length > 0;
+  const clear = coat.reduce((left, layer) => left * (1 - peakOf(layer)), 1);
+
+  return { alpha: (fades ? 1 : Number(style.opacity)) * (1 - clear), tones };
+};
 
 const heldToView = (scene: Scene, el: Element): boolean => {
   for (
@@ -3178,14 +3217,33 @@ const heldToView = (scene: Scene, el: Element): boolean => {
   return false;
 };
 
+const admitted = (node: Node, scene: Scene): boolean => {
+  if (misfit(node, scene)) {
+    return false;
+  }
+
+  const stirs = stirsOf(node.el, scene.ctx);
+  const odd = unfit(node, scene);
+
+  if (!odd && stirs.length === 0) {
+    return true;
+  }
+
+  node.haze = hazeFor(node, scene);
+
+  if (node.haze === null) {
+    scene.stirs.push(...stirs);
+  }
+
+  return node.haze !== null || !odd;
+};
+
 const attach = (scene: Scene, el: Element): Node | null => {
   const known = scene.nodes.get(el);
 
   if (known !== undefined) {
     return known;
   }
-
-  scene.stirs.push(...stirsOf(el, scene.ctx));
 
   const style = getComputedStyle(el);
   const node: Node = {
@@ -3195,6 +3253,7 @@ const attach = (scene: Scene, el: Element): Node | null => {
     el,
     fore: null,
     group: isolates(el),
+    haze: null,
     kids: [],
     media: framed(el),
     pinned: scene.sweep !== null && heldToView(scene, el),
@@ -3206,7 +3265,7 @@ const attach = (scene: Scene, el: Element): Node | null => {
 
   scene.nodes.set(el, node);
 
-  if (veils === null || misfit(node, scene)) {
+  if (veils === null || !admitted(node, scene)) {
     scene.ok = false;
 
     return null;
@@ -3534,9 +3593,9 @@ const innerOf = (rect: DOMRect, style: CSSStyleDeclaration): Point => ({
 const groupDecl = (
   style: CSSStyleDeclaration,
   facts: Facts,
-  { idle, lit }: { idle: boolean; lit: boolean }
+  { idle, lit, open }: { idle: boolean; lit: boolean; open: boolean }
 ): string[] => {
-  const decl = ["isolation:isolate"];
+  const decl = open ? [] : ["isolation:isolate"];
   const gate = !idle && oddMask(style);
 
   if (gate) {
@@ -4566,6 +4625,7 @@ const sweptBox = (
   if (
     !usable(facts) ||
     facts.foreign > 0 ||
+    facts.hazes.length > 0 ||
     facts.unknown !== facts.pictures.length ||
     facts.loading ||
     facts.sampling ||
@@ -4932,6 +4992,50 @@ const sweptIn = (
   return `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div>`;
 };
 
+const plainAround = (el: Element, scene: Scene): boolean => {
+  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
+    const node = scene.nodes.get(at);
+
+    if (
+      node !== undefined &&
+      node.group &&
+      (at === scene.glass || grouped(node.style) || tilted(node.style))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const blendFree = (scene: Scene): boolean =>
+  [...scene.nodes.values()].every(
+    ({ style, veils }) =>
+      style.mixBlendMode === "normal" &&
+      veils.every((veil) => veil.style.mixBlendMode === "normal")
+  );
+
+const hazed = (
+  { el }: Node,
+  { alpha, tones }: Haze,
+  scene: Scene,
+  facts: Facts
+): string => {
+  const place = `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;visibility:visible;opacity:${alpha}`;
+
+  facts.unknown += 1;
+
+  const drawn =
+    plainAround(el, scene) && blendFree(scene)
+      ? `background:var(--h${facts.hazes.length});mix-blend-mode:var(--b)`
+      : "background:var(--w)";
+
+  facts.blended ||= drawn !== "background:var(--w)";
+  facts.hazes.push(tones);
+
+  return `<div style="${place};${drawn}"></div>`;
+};
+
 const apartFrom = (
   node: Node,
   scene: Scene,
@@ -4940,6 +5044,10 @@ const apartFrom = (
 ): string | null => {
   if (node.fore === null && node.el === scene.skip) {
     return "";
+  }
+
+  if (node.haze !== null) {
+    return hazed(node, node.haze, scene, facts);
   }
 
   const loose = node.pinned && !scene.raw;
@@ -4959,11 +5067,15 @@ const apartFrom = (
   return null;
 };
 
+const hasHaze = (node: Node): boolean =>
+  node.haze !== null || node.kids.some(hasHaze);
+
 const groupOfNode = (node: Node, scene: Scene, facts: Facts): string[] =>
   node.group
     ? groupDecl(node.style, facts, {
         idle: node.fore === null && idleMask(node.el, node.style, scene),
         lit: node.el === scene.lit,
+        open: facts.blended && !grouped(node.style) && hasHaze(node),
       })
     : [];
 
@@ -5255,8 +5367,6 @@ const flatFill = (style: CSSStyleDeclaration): boolean =>
   style.outlineStyle === "none" &&
   !tinted(style.backgroundColor) &&
   !shaped(style);
-
-type Bound = readonly [readonly number[], readonly number[]];
 
 type Ground = { body: string; bound: Bound | null };
 
@@ -5745,12 +5855,14 @@ const cut = (
 const newFacts = (): Facts => ({
   blank: false,
   blur: 0,
+  blended: false,
   even: 0,
   flip: false,
   foreign: 0,
   ground: null,
   harsh: false,
   haze: false,
+  hazes: [],
   loading: false,
   masks: 0,
   mixed: false,
@@ -5766,6 +5878,7 @@ const newFacts = (): Facts => ({
 });
 
 const usable = (facts: Facts): boolean =>
+  (facts.hazes.length === 0 || !crossed(facts)) &&
   (facts.masks === 0 || (facts.masks === 1 && !facts.mixed && !facts.harsh)) &&
   (facts.unknown === 0 ||
     !(
@@ -5865,6 +5978,7 @@ const canvasNode = (
     el: owner,
     fore: null,
     group: false,
+    haze: null,
     kids: [],
     media: false,
     pinned: false,
@@ -6007,7 +6121,13 @@ const stageOf = (
     }
   }
 
-  return staged(rooted ? rootGroup(base, body) : body, facts, win);
+  const under = base === "" ? sheetOf("#fff") : base;
+
+  return staged(
+    rooted ? rootGroup(base, (facts.blended ? under : "") + body) : body,
+    facts,
+    win
+  );
 };
 
 const scopeOf = (chain: readonly Element[]): number => {
@@ -7443,7 +7563,9 @@ const drafted = (
         ...top.facts.pictures,
       ]
         .map((picture) => picture.token)
-        .join(";")}`
+        .join(
+          ";"
+        )}|${JSON.stringify([below?.facts.hazes ?? [], top.facts.hazes])}`
     ),
     glyphs,
     letters: shown,
@@ -7609,7 +7731,10 @@ const cornersOf = (
   const [low, high] = range;
   const same = low.every((value, at) => value === high[at]);
 
-  if (facts.unknown === 0 || (same && facts.pictures.length === 0)) {
+  if (
+    facts.unknown === 0 ||
+    (same && facts.pictures.length === 0 && facts.hazes.length === 0)
+  ) {
     return [`rgb(${low.join(",")})`];
   }
 
@@ -7660,12 +7785,22 @@ const shownAs = (
   return `--w:${at === 0 ? "#000" : "#fff"}${pictures.map((picture, n) => `;--p${n}:url('${at === 0 ? picture.low : picture.high}')`).join("")}`;
 };
 
+const tintedAs = (hazes: readonly Bound[], at: number): string =>
+  hazes.length === 0
+    ? ""
+    : `;--b:${at === 0 ? "darken" : "lighten"}${hazes
+        .map(
+          ([low, high], n) =>
+            `;--h${n}:rgb(${(at === 0 ? low : high).join(",")})`
+        )
+        .join("")}`;
+
 const cellsFor = (stage: Stage, range: Job["range"], ink: string): Cell[] => {
-  const { pictures } = stage.facts;
+  const { hazes, pictures } = stage.facts;
   const blind = crossed(stage.facts) && pictures.length > 0;
   const bound =
     range ??
-    (stage.facts.unknown === 1 && pictures.length === 0
+    (stage.facts.unknown - hazes.length === 1 && pictures.length === 0
       ? stage.facts.ground
       : null);
   const corners = cornersOf(
@@ -7687,7 +7822,7 @@ const cellsFor = (stage: Stage, range: Job["range"], ink: string): Cell[] => {
       corners.map((corner, at) => ({
         body,
         mapped: twin > 0,
-        vars: `--u:${corner};--i:${ink};${shownAs(pictures, blind ? corner : null, at)}${gate}`,
+        vars: `--u:${corner};--i:${ink};${shownAs(pictures, blind ? corner : null, at)}${tintedAs(hazes, at)}${gate}`,
         win: stage.win,
         y: 0,
       }))
