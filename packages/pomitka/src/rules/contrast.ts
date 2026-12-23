@@ -1885,7 +1885,7 @@ const pseudoFills = (
   });
 
   const bare = steps.every(
-    (step) => step.look === null || step.look.fills?.length === 0
+    (step) => step.look === null || step.look.fills.length === 0
   );
 
   if (bare && !steps.some((step) => step.look?.aside === true)) {
@@ -5702,8 +5702,7 @@ const flatLayer = (layer: Layer): boolean =>
 
 const plainLayer = (layer: Layer): boolean =>
   flatLayer(layer) &&
-  (layer.look === null ||
-    (layer.look.fills?.length === 0 && !layer.look.aside));
+  (layer.look === null || (layer.look.fills.length === 0 && !layer.look.aside));
 
 const isByte = (color: Rgba): boolean =>
   color.a === 1 &&
@@ -5992,10 +5991,7 @@ const topsOf = (
       : hullAt(style, steady(node, ctx) ? rectOf(node, ctx) : null, text, ctx);
   const { look } = readLayer(node, ctx);
 
-  if (
-    look?.fills === null ||
-    look?.fills.some((fill) => fill.sticks) === true
-  ) {
+  if (look?.fills.some((fill) => fill.sticks) === true) {
     return null;
   }
 
@@ -6381,7 +6377,7 @@ const failsOver = (
 
     if (
       !flatLayer({ ...layer, bg: TRANSPARENT, opacity: 1 }) ||
-      (layer.look?.fills?.length ?? 0) > 0
+      (layer.look?.fills.length ?? 0) > 0
     ) {
       return false;
     }
@@ -7409,7 +7405,7 @@ const evenTint = (layer: Layer): boolean =>
   layer.image === null &&
   layer.blur === 0 &&
   layer.insets.length === 0 &&
-  (layer.look === null || layer.look.fills?.length === 0);
+  (layer.look === null || layer.look.fills.length === 0);
 
 const fadeThrough = (laid: readonly Layer[]): number | null => {
   let fade = 1;
@@ -8379,7 +8375,7 @@ const blendsOnItsOwn = (
     own.blur === 0 &&
     own.insets.length === 0 &&
     !own.wide &&
-    (own.look === null || own.look.fills?.length === 0) &&
+    (own.look === null || own.look.fills.length === 0) &&
     chain.every(
       (node) => node === sample.from || plainLayer(readLayer(node, ctx))
     ) &&

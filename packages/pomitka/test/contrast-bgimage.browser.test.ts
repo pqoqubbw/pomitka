@@ -275,6 +275,6 @@ describe("contrast over a background image the page may read", () => {
       })
       .toStrictEqual([REPLAYS ? "held:certain" : "held:review"]);
 
-    expect(before).toStrictEqual(REPLAYS ? [] : ["held:review"]);
+    expect(before).toStrictEqual([]);
   });
 });

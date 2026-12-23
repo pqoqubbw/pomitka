@@ -619,6 +619,34 @@ describe("text beside a pinned section with a moving part", () => {
     expect(snapshot(engine)).toStrictEqual([]);
   });
 
+  it("never passes a fixed link over a fixed dark strip, whatever the start scroll", async () => {
+    const tiers: (string | undefined)[] = [];
+
+    for (const y of [0, 300, 1000]) {
+      document.body.innerHTML = `<header style="position: fixed; left: 0; top: 0; z-index: 10; height: 40px"><a href="#x" style="${TEXT} background: none; color: rgb(30, 30, 30)">Features</a></header>
+        <div style="position: fixed; left: 0; top: 0; width: 300px; height: 60px; background: rgb(20, 20, 20)"></div>
+        <div style="height: 4000px"></div>`;
+
+      scrollTo(0, y);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      tiers.push([...engine.issues.values()][0]?.tier);
+      engine.stop();
+      engines.pop();
+    }
+
+    scrollTo(0, 0);
+
+    expect(tiers).toStrictEqual([
+      REPLAYS ? "certain" : "review",
+      "review",
+      "review",
+    ]);
+  });
+
   it("passes the fixed link when the body hands its scrolling to the page", async () => {
     document.body.style.cssText = "overflow: hidden auto";
     document.body.innerHTML = PINNED_SECTION;

@@ -59,7 +59,7 @@ const modeOf = (style: CSSStyleDeclaration): Mode | null =>
   MODES.find((mode) => mode === style.mixBlendMode) ?? null;
 
 type Look = {
-  fills: readonly Fill[] | null;
+  fills: readonly Fill[];
   context: boolean;
   aside: boolean;
 };
@@ -1975,11 +1975,25 @@ const quiet = (style: CSSStyleDeclaration): boolean =>
   style.content === '""' ||
   (silent(style.content) && style.textDecorationLine === "none");
 
+const unplaced = (after: boolean, z: number | null): Fill => ({
+  after,
+  color: null,
+  mark: null,
+  masked: false,
+  mode: "normal",
+  pinned: false,
+  rect: new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2),
+  shade: null,
+  sticks: true,
+  style: null,
+  z,
+});
+
 const fillsOf = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number]
-): Fill[] | "aside" | null => {
+): Fill[] | "aside" => {
   const style = getComputedStyle(host, pseudo);
 
   if (
@@ -1998,11 +2012,13 @@ const fillsOf = (
     return "aside";
   }
 
+  const after = pseudo === "::after";
+  const z = zOf(style.zIndex);
   const shift = placedShift(style);
   const rect = shift === null ? null : placeOf(host, style, shift, pseudo);
 
   if (shift === null || rect === null) {
-    return null;
+    return [unplaced(after, z)];
   }
 
   const mode = modeOf(style);
@@ -2015,8 +2031,6 @@ const fillsOf = (
   );
   const sticks = style.position === "sticky";
   const pinned = sticks || pinnedAt(host, style, rect);
-  const after = pseudo === "::after";
-  const z = zOf(style.zIndex);
   const mark = plain ? null : markIn(style, shift, rect);
   const patches = patchesFor(style, rect, plain || mark !== null || masked);
 
@@ -2142,10 +2156,6 @@ const pseudoLook = (host: Element, style: CSSStyleDeclaration): Look => {
 
   for (const pseudo of PSEUDOS) {
     const found = fillsOf(host, style, pseudo);
-
-    if (found === null) {
-      return { aside, context: false, fills: null };
-    }
 
     if (found === "aside") {
       aside = true;
@@ -2673,10 +2683,6 @@ const placedOf = (
 
   for (const [at, step] of indexed(steps)) {
     const { look } = step;
-
-    if (look?.fills === null) {
-      return null;
-    }
 
     for (const fill of look?.fills.toReversed() ?? []) {
       const slot = slotOf(fill, steps, {

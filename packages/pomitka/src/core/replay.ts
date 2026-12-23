@@ -58,6 +58,8 @@ import {
   GAUGES,
   MEDIA,
   beforeEither,
+  buriedUnder,
+  canvasOf,
   foreAbove,
   isolates,
   paintsAbove,
@@ -219,6 +221,7 @@ type Scene = {
   glass: Element | null;
   above: Set<Element>;
   clear: Set<Element>;
+  floor: Element | null;
   capped: boolean;
   spread: boolean;
   ink: readonly DOMRect[];
@@ -1638,7 +1641,10 @@ const lifted = (scene: Pick<Scene, "pin">, el: Element): boolean => {
   }
 
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
-    if (at === scene.pin) {
+    if (
+      at === scene.pin ||
+      (getComputedStyle(at).position === "fixed" && viewFixed(at))
+    ) {
       return false;
     }
   }
@@ -2680,6 +2686,92 @@ const CORNER_INSET = 1 - Math.SQRT1_2;
 
 const PIXELS = /^[\d.]+px$/u;
 
+const cornerCut = (style: CSSStyleDeclaration, rect: DOMRect): number => {
+  const round = Math.max(
+    ...CORNERS.map((corner) => {
+      const radius = style.getPropertyValue(`border-${corner}-radius`);
+
+      return PIXELS.test(radius)
+        ? leadingNumber(radius) || 0
+        : Math.min(rect.width, rect.height) / 2;
+    })
+  );
+
+  return Math.min(round, rect.width / 2, rect.height / 2) * CORNER_INSET;
+};
+
+const shrunk = (rect: DOMRect, by: number): DOMRect =>
+  new DOMRect(
+    rect.left + by,
+    rect.top + by,
+    rect.width - by * 2,
+    rect.height - by * 2
+  );
+
+const opaqueOver = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  area: DOMRect
+): boolean => {
+  const rect = el.getBoundingClientRect();
+
+  return (
+    style.visibility === "visible" &&
+    style.display !== "contents" &&
+    style.display !== "inline" &&
+    alphaOf(style.backgroundColor) === 1 &&
+    split(style.backgroundClip).every((box) => box.trim() === "border-box") &&
+    !torn(el, style) &&
+    !canvasOf(el) &&
+    within(area, shrunk(rect, cornerCut(style, rect)))
+  );
+};
+
+const floorIn = (chain: readonly Element[], area: DOMRect): Element | null => {
+  let floor: Element | null = null;
+
+  for (const el of chain) {
+    const style = getComputedStyle(el);
+
+    if (
+      grouped(style) ||
+      (clips(style) && !within(area, el.getBoundingClientRect()))
+    ) {
+      return floor;
+    }
+
+    floor = PINNED.has(style.position) || scrolls(el, style) ? null : floor;
+
+    if (!scrolls(el, style) && opaqueOver(el, style, area)) {
+      floor = el;
+    }
+  }
+
+  return floor;
+};
+
+const buriedFore = (
+  scene: Scene,
+  el: Element,
+  fore: { last: boolean; style: CSSStyleDeclaration }
+): boolean =>
+  scene.floor !== null &&
+  beforeEither({ el, fore }, { el: scene.floor, fore: null });
+
+const buried = (scene: Scene, el: Element): boolean =>
+  scene.floor !== null &&
+  !scene.inChain.has(el) &&
+  buriedUnder(el, scene.floor) &&
+  (!mayHavePseudos(el, scene.ctx) ||
+    PSEUDOS.every((name) => {
+      const style = getComputedStyle(el, name);
+
+      return (
+        EMPTY.has(style.content) ||
+        buriedFore(scene, el, { last: name === "::after", style })
+      );
+    }));
+
 const hollow = (
   style: CSSStyleDeclaration,
   rect: DOMRect,
@@ -2694,17 +2786,7 @@ const hollow = (
     return false;
   }
 
-  const round = Math.max(
-    ...CORNERS.map((corner) => {
-      const radius = style.getPropertyValue(`border-${corner}-radius`);
-
-      return PIXELS.test(radius)
-        ? leadingNumber(radius) || 0
-        : Math.min(rect.width, rect.height) / 2;
-    })
-  );
-  const inset =
-    Math.min(round, rect.width / 2, rect.height / 2) * CORNER_INSET + 1;
+  const inset = cornerCut(style, rect) + 1;
   const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map(
     (side) => widthOf(style, side) + inset
   );
@@ -2875,9 +2957,56 @@ const clearOfText = (
 const frostedOver = (scene: Scene, style: CSSStyleDeclaration): boolean =>
   scene.glass !== null || backdropOf(style) !== "none";
 
-const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
+const bareFore = (style: CSSStyleDeclaration, inChain: boolean): boolean =>
+  quiet(style) ||
+  (inChain && (style.position === "static" || style.position === "relative"));
+
+const veilIn = (
+  node: Node,
+  scene: Scene,
+  name: (typeof PSEUDOS)[number],
+  passed: Element[] | null
+): Veil | "none" | null => {
   const { el } = node;
   const inChain = scene.inChain.has(el);
+  const style = getComputedStyle(el, name);
+  const last = name === "::after";
+
+  if (gone(el, style, scene, last) || buriedFore(scene, el, { last, style })) {
+    return "none";
+  }
+
+  if (!(paintsBox(style) || grouped(style))) {
+    return bareFore(style, inChain) ? "none" : null;
+  }
+
+  if (inChain && clearOfText(scene, node, style, name)) {
+    return "none";
+  }
+
+  if (!copied(node, style, scene, passed)) {
+    return null;
+  }
+
+  const over =
+    (inChain || !node.group) && foreAbove(el, { last, style }, scene.el);
+  const block = blockOf(el, "absolute");
+  const box = slid(style) ? sweptPseudo(block, style) : pseudoBox(block, style);
+  const rect = flatRect(box, scene.frame, slipFor(scene, el));
+
+  if (over && frostedOver(scene, style)) {
+    return slid(style) && hollow(style, rect, scene.lines) ? "none" : null;
+  }
+
+  scene.capped ||= over && caps(scene, style, box, rect);
+
+  scene.stirs.push(...stirsIn(el));
+
+  return { last, over, passed: listed(passed), rect, style };
+};
+
+const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
+  const { el } = node;
   const veils: Veil[] = [];
 
   if (!mayHavePseudos(el, scene.ctx)) {
@@ -2887,51 +3016,15 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
   const passed = passedBy(el);
 
   for (const name of PSEUDOS) {
-    const style = getComputedStyle(el, name);
+    const veil = veilIn(node, scene, name, passed);
 
-    const last = name === "::after";
-
-    if (gone(el, style, scene, last)) {
-      continue;
-    }
-
-    if (!(paintsBox(style) || grouped(style))) {
-      if (
-        !quiet(style) &&
-        (!inChain ||
-          (style.position !== "static" && style.position !== "relative"))
-      ) {
-        return null;
-      }
-
-      continue;
-    }
-
-    if (inChain && clearOfText(scene, node, style, name)) {
-      continue;
-    }
-
-    const over =
-      (inChain || !node.group) && foreAbove(el, { last, style }, scene.el);
-
-    if (
-      !copied(node, style, scene, passed) ||
-      (over && frostedOver(scene, style))
-    ) {
+    if (veil === null) {
       return null;
     }
 
-    const block = blockOf(el, "absolute");
-    const box = slid(style)
-      ? sweptPseudo(block, style)
-      : pseudoBox(block, style);
-    const rect = flatRect(box, scene.frame, slipFor(scene, el));
-
-    scene.capped ||= over && caps(scene, style, box, rect);
-
-    scene.stirs.push(...stirsIn(el));
-
-    veils.push({ last, over, passed: listed(passed), rect, style });
+    if (veil !== "none") {
+      veils.push(veil);
+    }
   }
 
   return veils;
@@ -6247,6 +6340,10 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
   ): boolean => {
     const band = spill !== undefined;
 
+    if (buried(scene, layerOf(node))) {
+      return true;
+    }
+
     if (band && spill !== null && !castsOver(node, scene.el)) {
       return true;
     }
@@ -6966,14 +7063,16 @@ const sceneOf = (
   );
   const frosted = glass.sigma > 0;
   const loose = [pin, frame].every((anchor) => anchor === null) && from === 0;
+  const area = pageRect(reach, frame, slip);
 
   return reach.width * reach.height > MAX_AREA
     ? null
     : {
-        area: pageRect(reach, frame, slip),
+        area,
         chain,
         ctx,
         el: request.el,
+        floor: floorIn(chain.slice(from + 1), area),
         frame,
         above: new Set(),
         clear: new Set(),
