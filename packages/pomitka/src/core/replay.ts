@@ -239,6 +239,8 @@ type Scene = {
   skip: Element | null;
   stirs: Animation[];
   hushed: Animation[];
+  cloaks: Map<Element, Haze>;
+  placed: Set<Element>;
   ok: boolean;
   sweep: Box | null;
   raw: boolean;
@@ -3231,7 +3233,55 @@ const heldToView = (scene: Scene, el: Element): boolean => {
   return false;
 };
 
+const ANY_TONE: Bound = [
+  [0, 0, 0],
+  [BYTE, BYTE, BYTE],
+];
+
+const cloakOf = (
+  scene: Scene,
+  el: Element
+): { at: Element; haze: Haze } | null => {
+  let found: { at: Element; haze: Haze } | null = null;
+
+  for (
+    let at: Element | null = el;
+    at && !scene.inChain.has(at);
+    at = flatParentOf(at)
+  ) {
+    if (scene.above.has(at)) {
+      return null;
+    }
+
+    const { display, mixBlendMode, opacity } = getComputedStyle(at);
+    const alpha = Number(opacity);
+
+    if (
+      alpha < (found?.haze.alpha ?? 1) &&
+      display !== "contents" &&
+      mixBlendMode === "normal" &&
+      stirsOf(at, scene.ctx).length === 0
+    ) {
+      found = { at, haze: { alpha, tones: ANY_TONE } };
+    }
+
+    if (raised(at)) {
+      break;
+    }
+  }
+
+  return found;
+};
+
 const admitted = (node: Node, scene: Scene): boolean => {
+  const cloak = scene.cloaks.get(node.el);
+
+  if (cloak !== undefined) {
+    node.haze = cloak;
+
+    return true;
+  }
+
   if (misfit(node, scene)) {
     return false;
   }
@@ -3250,11 +3300,28 @@ const admitted = (node: Node, scene: Scene): boolean => {
   return node.haze !== null || !odd;
 };
 
-const attach = (scene: Scene, el: Element): Node | null => {
+const veilsFor = (node: Node, scene: Scene): Veil[] | null =>
+  scene.cloaks.has(node.el) ? [] : veilsOf(node, scene);
+
+const refuses = (node: Node, scene: Scene): boolean => {
+  if (!admitted(node, scene)) {
+    return true;
+  }
+
+  if (node.haze !== null || dozes(node.el, null, scene.ctx) !== true) {
+    return false;
+  }
+
+  DOZE.by = node.el;
+
+  return true;
+};
+
+const planted = (scene: Scene, el: Element): Node | null => {
   const known = scene.nodes.get(el);
 
   if (known !== undefined) {
-    return known;
+    return scene.placed.has(el) ? known : null;
   }
 
   const style = getComputedStyle(el);
@@ -3273,18 +3340,11 @@ const attach = (scene: Scene, el: Element): Node | null => {
     style,
     veils: [],
   };
-  const veils = veilsOf(node, scene);
+  const veils = veilsFor(node, scene);
 
   scene.nodes.set(el, node);
 
-  if (veils === null || !admitted(node, scene)) {
-    scene.ok = false;
-
-    return null;
-  }
-
-  if (dozes(el, null, scene.ctx) === true) {
-    DOZE.by = el;
+  if (veils === null || refuses(node, scene)) {
     scene.ok = false;
 
     return null;
@@ -3304,7 +3364,7 @@ const attach = (scene: Scene, el: Element): Node | null => {
     const held = heldBy(free, s);
 
     if (s.display !== "contents" && isolates(at)) {
-      const parent = attach(scene, at);
+      const parent = planted(scene, at);
 
       if (
         parent === null ||
@@ -3340,8 +3400,38 @@ const attach = (scene: Scene, el: Element): Node | null => {
 
   list.push(node);
   layerVeils(node, list);
+  scene.placed.add(el);
 
   return node;
+};
+
+const attach = (scene: Scene, el: Element): Node | null => {
+  const { ok, stirs } = scene;
+  const waits = stirs.length;
+  const node = planted(scene, el);
+  const exact = node !== null && stirs.length === waits;
+  const cloak = exact ? null : cloakOf(scene, el);
+
+  if (cloak === null || !ok) {
+    return node;
+  }
+
+  const { at, haze } = cloak;
+  const known = scene.placed.has(at) ? scene.nodes.get(at) : undefined;
+
+  scene.ok = true;
+  scene.hushed.push(...stirs.splice(waits));
+  scene.cloaks.set(at, haze);
+
+  if (known !== undefined) {
+    known.haze = haze;
+
+    return known;
+  }
+
+  scene.nodes.delete(at);
+
+  return planted(scene, at);
 };
 
 const settledUnder = (
@@ -5070,6 +5160,12 @@ const apartFrom = (
   }
 
   if (loose || (node.adrift && !node.pinned)) {
+    const cloak = node.fore === null ? cloakOf(scene, node.el) : null;
+
+    if (cloak !== null && cloak.at === node.el) {
+      return hazed(node, cloak.haze, scene, facts);
+    }
+
     facts.unknown += 1;
     facts.foreign += 1;
 
@@ -6778,7 +6874,7 @@ const partOf = (scene: Scene, el: Element, loose: boolean): Part => {
 };
 
 const drawsIn = (node: Node, style: CSSStyleDeclaration): boolean =>
-  node.media || paintsBox(style) || node.veils.length > 0;
+  node.haze !== null || node.media || paintsBox(style) || node.veils.length > 0;
 
 const pinsWith = (scene: Scene, layer: Element): boolean => {
   const held =
@@ -7352,6 +7448,8 @@ const sceneOf = (
         spread: frosted,
         stirs: [],
         hushed: [],
+        cloaks: new Map(),
+        placed: new Set(),
         sweep: sweepOf(reach, slip, loose),
         top: [],
         turned: new Map(),

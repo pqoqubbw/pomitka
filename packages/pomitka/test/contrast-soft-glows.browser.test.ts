@@ -110,4 +110,25 @@ describe.runIf(REPLAYS)("wide glows under see-through buttons", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("bounds photos that drift in a faded layer by its opacity (dmodel.ai)", async () => {
+    const photo = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="40" height="40" fill="#16324f"/><rect x="40" width="40" height="40" fill="#f2d492"/></svg>')}`;
+
+    document.body.innerHTML = `
+      <style>@keyframes pan { to { transform: translateX(-50%); } }</style>
+      <div style="position: relative; z-index: 0; width: 400px; height: 200px; background: rgb(255, 255, 255); font: 16px/24px Arial">
+        <div style="position: absolute; z-index: -1; inset: 0; overflow: hidden; opacity: 0.3">
+          <div style="display: flex; width: 800px; height: 100%; animation: pan 60s linear infinite">
+            <img alt="" src="${photo}" style="width: 400px; height: 200px"><img alt="" src="${photo}" style="width: 400px; height: 200px; transform: scaleX(-1)">
+          </div>
+        </div>
+        <p style="color: rgb(17, 17, 17)">Open roles</p>
+        <p data-expect="contrast:certain" style="color: rgb(221, 221, 221)">Our blog</p>
+        <p data-expect="contrast:review" style="color: rgb(102, 102, 102)">Contact us</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });
