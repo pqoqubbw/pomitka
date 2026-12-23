@@ -902,7 +902,7 @@ const spillOf = (
     : { by: own.by, clips: walk.clips, own: el, tones: own.tones };
 };
 
-const BLUR_ONLY = /^blur\((?<px>[\d.]+)px\)$/u;
+const BLUR_ONLY = /^blur\((?<px>[\d.e-]+)px\)$/u;
 
 const SIDE_WIDTHS = [
   "border-top-width",
