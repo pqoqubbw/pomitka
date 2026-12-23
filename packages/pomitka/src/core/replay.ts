@@ -3,7 +3,14 @@ import { backdropIn } from "./backdrop";
 import type { Layer } from "./backdrop";
 import { parseColor, toLinear } from "./color";
 import type { Rgba } from "./color";
-import { inkOver, slides, tilted, underOthers, viewFixed } from "./cover";
+import {
+  inkOver,
+  slides,
+  tilted,
+  underOthers,
+  viewFixed,
+  textRects,
+} from "./cover";
 import { DOC } from "./doc";
 import { probeControl, tagOf } from "./dom";
 import { attrOf, flatParentOf, isTextNode, matchesOf } from "./el";
@@ -384,7 +391,7 @@ const DIM = 64;
 
 const FUNCTION = /(?<name>[a-z-]+)\(/gu;
 
-const BLUR = /blur\((?<radius>[\d.]+)px\)/gu;
+const BLUR = /blur\((?<radius>[\d.e-]+)px\)/gu;
 
 const SYSTEM =
   /\b(?:canvas|canvastext|linktext|visitedtext|activetext|buttonface|buttontext|buttonborder|field|fieldtext|highlight|highlighttext|selecteditem|selecteditemtext|mark|marktext|graytext|accentcolor|accentcolortext)\b|light-dark\(/iu;
@@ -1098,7 +1105,7 @@ const outlined = (
   );
 };
 
-const LONE_BLUR = /^blur\((?<radius>[\d.]+)px\)$/u;
+const LONE_BLUR = /^blur\((?<radius>[\d.e-]+)px\)$/u;
 
 const BLUR_REACH = 3;
 
@@ -2625,7 +2632,7 @@ const inOneBox = (el: Element, host: CSSStyleDeclaration): boolean =>
   (el.getClientRects().length === 1 &&
     SIDES.every((side) => widthOf(host, side) === 0));
 
-const FROSTS = /^(?:blur\([\d.]+px\) ?)+$/u;
+const FROSTS = /^(?:blur\([\d.e-]+px\) ?)+$/u;
 
 const frostIn = (style: CSSStyleDeclaration): number | null => {
   const backdrop = backdropOf(style);
@@ -6054,12 +6061,36 @@ const inwardShadow = (style: CSSStyleDeclaration): boolean =>
     .split(SHADOW_SPLIT)
     .every((shadow) => shadow.includes("inset"));
 
+const REFLECT = "-webkit-box-reflect";
+
 const spillBelow = (style: CSSStyleDeclaration): number | null => {
   const haze = hazeOf(style.filter);
 
-  return haze === null || !inwardShadow(style) || style.outlineStyle !== "none"
+  return haze === null ||
+    !inwardShadow(style) ||
+    style.outlineStyle !== "none" ||
+    style.borderImageSource !== "none" ||
+    !["", "none"].includes(style.getPropertyValue(REFLECT))
     ? null
     : haze;
+};
+
+const drawsPast = (el: Element, style: CSSStyleDeclaration): boolean =>
+  tagOf(el) === "svg" && style.overflowY === "visible";
+
+const NO_WORDS: ReadonlySet<string> = new Set(['""', "none", "normal"]);
+
+const holdsPseudo = (el: Element, style: CSSStyleDeclaration): boolean =>
+  getComputedStyle(el).display === "inline"
+    ? style.display === "inline" && !paintsBox(style)
+    : el.scrollHeight <= el.clientHeight + 1;
+
+const wordsEnd = (el: Element, style: CSSStyleDeclaration): number | null => {
+  const bottoms = textRects(el).map(({ bottom }) => bottom);
+
+  return bottoms.length > 0 && style.textShadow !== "none"
+    ? null
+    : Math.max(...bottoms, el.getBoundingClientRect().bottom);
 };
 
 const pseudoEnd = (el: Element, style: CSSStyleDeclaration): number | null => {
@@ -6073,16 +6104,17 @@ const pseudoEnd = (el: Element, style: CSSStyleDeclaration): number | null => {
       (name) => style.getPropertyValue(name) === "none"
     ) &&
     leadingNumber(style.marginBottom) >= 0 &&
-    el.scrollHeight <= el.clientHeight + 1
+    holdsPseudo(el, style)
     ? el.getBoundingClientRect().bottom
     : null;
 };
 
 const paintEnd = (el: Element, ctx: RuleContext): number | null => {
-  const own = spillBelow(getComputedStyle(el));
-  let end = el.getBoundingClientRect().bottom;
+  const look = getComputedStyle(el);
+  const own = spillBelow(look);
+  let end = wordsEnd(el, look);
 
-  if (own === null) {
+  if (own === null || end === null || drawsPast(el, look)) {
     return null;
   }
 
@@ -6096,7 +6128,7 @@ const paintEnd = (el: Element, ctx: RuleContext): number | null => {
     if (
       EMPTY.has(style.content) ||
       style.display === "none" ||
-      !(paintsBox(style) || grouped(style))
+      (NO_WORDS.has(style.content) && !(paintsBox(style) || grouped(style)))
     ) {
       continue;
     }
@@ -6142,7 +6174,7 @@ const climbed = (
     const style = getComputedStyle(at);
     const haze = hazeOf(style.filter);
 
-    if (haze === null) {
+    if (haze === null || drawsPast(at, style)) {
       return null;
     }
 
@@ -6159,15 +6191,15 @@ const climbed = (
   return bottom === null || at.parentElement === null ? null : { at, bottom };
 };
 
-const scrollsOff = (scene: Scene, node: Element): boolean => {
+const lastBar = (scene: Scene): Element | null => {
   const bar = scene.chain.find((el) =>
     PINNED.has(getComputedStyle(el).position)
   );
 
-  if (bar === undefined || !restsLast(scene, bar)) {
-    return false;
-  }
+  return bar !== undefined && restsLast(scene, bar) ? bar : null;
+};
 
+const scrollsOff = (scene: Scene, bar: Element, node: Element): boolean => {
   const rest = barTop(bar);
   const top =
     rest === null ? null : climbed(node, bar.parentElement, scene.ctx);
@@ -6183,13 +6215,17 @@ const scrollsOff = (scene: Scene, node: Element): boolean => {
 const sparesText = (
   scene: Scene,
   node: Element,
-  style: CSSStyleDeclaration,
-  band: boolean
-): boolean =>
-  (!band &&
-    ((idle(scene, node, style) && !inkUnder(scene, node)) ||
-      beside(scene, node, style))) ||
-  (!band && scrollsOff(scene, node));
+  style: CSSStyleDeclaration
+): boolean | null => {
+  const still = idle(scene, node, style);
+  const bar = lastBar(scene);
+
+  if (bar === null || bar.contains(node) || barTop(bar) === null) {
+    return (still && !inkUnder(scene, node)) || beside(scene, node, style);
+  }
+
+  return scrollsOff(scene, bar, node) || (still ? null : false);
+};
 
 const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
   const found = new Map<Element, boolean>();
@@ -6212,8 +6248,16 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
     const soft = band && smeared(scene, node);
     const above = band === soft && paintsAbove(node, scene.el);
 
-    if (above && sparesText(scene, node, style, band)) {
+    const spared = above && !band && sparesText(scene, node, style);
+
+    if (spared === true) {
       return true;
+    }
+
+    if (spared === null) {
+      blocked = true;
+
+      return false;
     }
 
     if (above && !band && rimOutside(scene, node, style)) {

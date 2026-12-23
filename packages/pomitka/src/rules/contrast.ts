@@ -518,7 +518,7 @@ const groupReason = (
 
 const BACKDROP_REASON = "a backdrop filter is applied";
 
-const BLUR_ONLY = /^blur\((?<radius>[\d.]+)px\)$/u;
+const BLUR_ONLY = /^blur\((?<radius>[\d.e-]+)px\)$/u;
 
 const blurOf = (backdrop: string | undefined): number => {
   const radius = BLUR_ONLY.exec(backdrop ?? "")?.groups?.radius;

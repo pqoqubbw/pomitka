@@ -642,7 +642,7 @@ const inertFilter = (filter: string): boolean => {
   return false;
 };
 
-const BLURS_ONLY = /^(?:none|(?:blur\([\d.]+px\) ?)+)$/u;
+const BLURS_ONLY = /^(?:none|(?:blur\([\d.e-]+px\) ?)+)$/u;
 
 const plainEffects = (style: CSSStyleDeclaration): boolean =>
   style.filter === "none" &&

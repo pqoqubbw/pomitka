@@ -280,10 +280,14 @@ describe("contrast of text beside decoration that never reaches it", () => {
   it("a soft edge counts as far as it reaches", async () => {
     const seen: string[] = [];
 
-    for (const gap of [40, 10]) {
+    for (const [gap, blur] of [
+      [40, 10],
+      [10, 10],
+      [4, 0.00001],
+    ]) {
       const { price = "" } = await verdicts(
         `.sheet { position: relative; z-index: 1; height: 1600px; }
-        .sheet i { position: absolute; bottom: ${gap}px; left: 0; width: 100%; height: 60px; background: #000; filter: blur(10px); }
+        .sheet i { position: absolute; bottom: ${gap}px; left: 0; width: 100%; height: 60px; background: #000; filter: blur(${blur}px); }
         footer { position: sticky; bottom: 0; height: 200px; }
         footer p { margin: 0; padding: 10px 40px; }`,
         `<div><main class="sheet"><i></i></main><footer class="paper"><p id="price">Every price is public.</p></footer></div>`
@@ -292,7 +296,46 @@ describe("contrast of text beside decoration that never reaches it", () => {
       seen.push(price);
     }
 
-    expect(seen).toStrictEqual([PROVEN, "review"]);
+    expect(seen).toStrictEqual([PROVEN, "review", PROVEN]);
+  });
+
+  it("what a box draws past its own edge counts for a bar at the end of the page", async () => {
+    const base = `.sheet { position: relative; z-index: 1; height: 1600px; }
+      .sheet > * { position: absolute; bottom: 0; left: 0; }
+      footer { position: sticky; bottom: 0; height: 200px; }
+      footer p { margin: 0; padding: 0 40px; }`;
+    const wave = `<svg viewBox="0 0 400 40" preserveAspectRatio="none" class="wave"><path d="M0 0H400V100H0Z" fill="rgba(0,0,0,.6)"/></svg>`;
+    const looks = [
+      [".wave { width: 100%; height: 40px; }", wave],
+      [".wave { width: 100%; height: 40px; overflow: visible; }", wave],
+      [
+        ".big { left: 40px; font: 700 120px/0.6 Arial; }",
+        `<div class="big">ggg</div>`,
+      ],
+      [
+        ".note { left: 40px; width: 120px; height: 24px; }",
+        `<div class="note">Several words that wrap onto more lines here and there</div>`,
+      ],
+      [
+        ".rim { width: 100%; height: 40px; border: 1px solid; border-image: linear-gradient(#0009, #0009) 1 / 60px / 60px; }",
+        `<div class="rim"></div>`,
+      ],
+    ] as const;
+    const seen: string[] = [];
+
+    for (const [look, art] of looks) {
+      const { price = "" } = await verdicts(
+        `${base} ${look}`,
+        `<div><main class="paper sheet">${art}</main><footer class="paper"><p id="price">Every price is public.</p></footer></div>`
+      );
+
+      seen.push(price);
+    }
+
+    const [clipped, ...past] = seen;
+
+    expect(clipped).toBe(PROVEN);
+    expect(past).toStrictEqual(past.map(() => "review"));
   });
 
   it("a see-through card is not taken for the solid floor over the art behind it", async () => {
