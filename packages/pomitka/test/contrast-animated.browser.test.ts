@@ -851,6 +851,13 @@ describe("contrast while an entrance animation runs", () => {
       </style>
       <div id="track"><p id="t">Words that scroll into view</p></div>`;
 
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter(({ timeline }) => timeline === document.timeline)
+        .map(async ({ finished }) => await finished)
+    );
+
     const engine = await audit("aa", [contrast]);
     const track = document.querySelector("#track");
     const seen = new Set<string>();

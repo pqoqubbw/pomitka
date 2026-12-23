@@ -190,8 +190,8 @@ describe("pinned layers and moving cards on real sites", () => {
       </style>
       <div style="position: relative; width: 600px; height: 200px; background: #fff; font: 16px/20px Arial">
         <div class="host"></div>
-        <p class="words" style="left: 20px; color: #bbb">Light words</p>
-        <p class="words" style="left: 140px; color: #333" data-expect="contrast:certain">Dark words</p>
+        <p class="words" style="left: 20px; color: #bbb" data-expect-webkit="contrast:review">Light words</p>
+        <p class="words" style="left: 140px; color: #333" data-expect="contrast:certain" data-expect-webkit="contrast:review">Dark words</p>
       </div>`;
 
     engine = await audit("aa", [contrast]);

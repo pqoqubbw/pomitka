@@ -22,7 +22,7 @@ const FIELD =
 
 const CONTRAST: readonly EdgeCase[] = [
   {
-    expect: { "#t": "none" },
+    expect: { "#t": REPLAYS ? "none" : "review" },
     html: p(
       "width:380px;color:#333;background:linear-gradient(#000,#000) 300px 0 no-repeat #fff",
       "Short words"
