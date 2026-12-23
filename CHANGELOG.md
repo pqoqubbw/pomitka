@@ -46,6 +46,11 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` looks at what lies under a text with a `text-shadow` even when the shadow already makes it readable on its own background. White text with a dark shadow over a bright photo used to pass without a look, and is now `review`.
 - `contrast` waits up to 3 seconds for a layer near the text to finish its entrance animation, such as a heading that sharpens out of a blur, before it asks for a look.
 - `contrast` reads a page whose `body` sets `overflow` the same way as any other page, so its fixed header is no longer compared with layers further down.
+- `contrast` reads background images from another site when that site allows it, and trusts such an image without a date when its server lets browsers keep it for a month or longer. It no longer trusts one that the server forbids to store or redirects to, since each load may show another picture.
+- `contrast` reads an image whose shape differs from its box by a fraction of a pixel, and text that crosses the edge of a picture.
+- `contrast` ignores what lies under an opaque layer below the text, fully transparent shadows, and a neighbor that overlaps the text's box but not its words.
+- `contrast` compares a ratio close to the threshold on the colors a screen paints, after rounding to 8 bits per channel, so colors in `oklch` or `lab` get the same answer as their hex twins.
+- `contrast` no longer passes a fixed text over a fixed layer that covers it only on one side, or over what a small pinned element paints outside its own box.
 - `clipped-text` ignores text that waits below its box for a reveal animation.
 - `user-select` gives the same answer for a slide at any scale.
 - Improve checks finish on pages that never stop changing, and a stylesheet that is still loading no longer hides their findings.

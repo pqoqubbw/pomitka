@@ -52,6 +52,12 @@ const ARIA_CHILDREN: readonly EdgeCase[] = [
     name: "focusable combobox straight inside a list",
     why: "ARIA 1.2: list owns only listitem children",
   },
+  {
+    expect: { "#a": "review" },
+    html: '<ul id="a" role="menu" aria-label="Produce"><li>Fruits</li><li role="menuitem" tabindex="0">Apple</li></ul>',
+    name: "plain li with text beside menu items",
+    why: "the li may be a heading or a divider, so a person should look",
+  },
 ];
 
 const ARIA_CONFLICT: readonly EdgeCase[] = [
@@ -296,6 +302,12 @@ const LIST: readonly EdgeCase[] = [
 
 const NAME: readonly EdgeCase[] = [
   {
+    expect: { "#a": "certain" },
+    html: '<img id="a" usemap="#twins" alt="Floor plan" width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACw="><map name="twins"><area shape="rect" coords="0,0,10,10" href="/level-1" alt="Level 1"><area shape="rect" coords="10,0,20,10" href="/level-1"></map>',
+    name: "area with no alt beside a named area with the same address",
+    why: "only an empty alt marks a repeated area as redundant, a missing one leaves the link without a name",
+  },
+  {
     expect: { "#a": "none" },
     html: '<img id="a" usemap="floors" alt="Floor plan" width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACw="><map name="floors"><area shape="rect" coords="0,0,10,10" href="/level-1"></map>',
     name: "image with a usemap missing its hash",
@@ -349,6 +361,24 @@ const NON_TEXT_CONTRAST: readonly EdgeCase[] = [
     html: '<button id="a" role="checkbox" aria-checked="true" aria-label="A" style="width: 16px; height: 16px; padding: 0; border: 1px solid #ccc; background: #fff"><svg width="14" height="14" viewBox="0 0 14 14" style="display: block; background: #2563eb"><path d="M3 7l3 3 5-6" stroke="#fff" fill="none"></path></svg></button>',
     name: "checked checkbox filled by its svg",
     why: "the svg may draw the edge the faint border lacks, so a person should look",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<button id="a" aria-label="Chart" style="width: 48px; height: 24px; padding: 0; border: 0; background: #fff"><object type="image/svg+xml" width="20" height="20"></object><svg width="20" height="20" viewBox="0 0 20 20"><path d="M2 2h16v16H2z" fill="#ddd"></path></svg></button>',
+    name: "button with an embedded drawing beside a faint icon",
+    why: "the embedded drawing may identify the button, and the page cannot read it",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<button id="a" aria-label="More" style="width: 24px; height: 24px; padding: 0; border: 0; background: #fff"><svg width="3" height="3" viewBox="0 0 3 3"><path d="M0 0h3v3H0z" fill="#ddd"></path></svg></button>',
+    name: "button whose only drawing is a three pixel dot",
+    why: "a drawing this small is a detail, not the icon that identifies the button",
+  },
+  {
+    expect: { "#a": "certain", "#b": "none" },
+    html: '<div role="radiogroup" aria-label="Theme" style="display: inline-flex; background: #fff"><button id="a" role="radio" aria-checked="false" aria-label="Light" style="width: 32px; height: 32px; border: 0; background: none; color: #ddd"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 2h12v12H2z" fill="currentColor"></path></svg></button><button id="b" role="radio" aria-checked="true" aria-label="Dark" style="width: 32px; height: 32px; border: 0; background: #333; color: #fff"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 2h12v12H2z" fill="currentColor"></path></svg></button></div>',
+    name: "unselected icon segment with a faint icon",
+    why: "the icon alone identifies the segment, and it is 1.36:1 on the group",
   },
 ];
 
