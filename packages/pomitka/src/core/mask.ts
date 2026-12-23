@@ -328,6 +328,14 @@ const solidOf = (style: CSSStyleDeclaration, box: DOMRect): Region[] | null => {
     : null;
 };
 
+const readsEnough = (
+  layers: readonly (string | null)[],
+  composite: string
+): boolean =>
+  composite === "intersect"
+    ? !layers.includes(null)
+    : layers.some((inner) => inner !== null);
+
 const opaqueOf = (
   style: CSSStyleDeclaration,
   box: DOMRect
@@ -338,11 +346,15 @@ const opaqueOf = (
     return solid;
   }
 
-  const layers = linearLayers(style.maskImage);
+  const images = argsOfList(style.maskImage);
+  const composite = compositeOf(style, images.length);
+  const layers = images.map((image) => linearLayers(image)?.[0] ?? null);
 
-  const composite = layers === null ? null : compositeOf(style, layers.length);
-
-  if (layers === null || composite === null || !plainMode(style)) {
+  if (
+    composite === null ||
+    !plainMode(style) ||
+    !readsEnough(layers, composite)
+  ) {
     return null;
   }
 
@@ -354,6 +366,10 @@ const opaqueOf = (
   const perLayer: Region[][] = [];
 
   for (const [index, inner] of indexed(layers)) {
+    if (inner === null) {
+      continue;
+    }
+
     const origin = areaOf(style, box, cycled(origins, index, "border-box"));
     const clip = areaOf(style, box, cycled(clips, index, "border-box"));
     const laid =

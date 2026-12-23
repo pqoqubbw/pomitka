@@ -1945,10 +1945,12 @@ const CASES: readonly { name: string; html: string }[] = [
         .dz-window::before { content: ""; display: block; width: 12px; height: 12px; margin-bottom: 16px; border-radius: 50%; opacity: 0.3; box-shadow: rgb(24, 24, 27) 22px 0 0; }
         .dz-card { position: relative; padding: 16px; background: rgb(255, 255, 255); transform: translateX(0); }
         .dz-card.lifted { transform: translateY(-36px); }
+        .dz-card.sheer { background: none; }
         .dz-card .faint { color: rgb(170, 170, 175); }
       </style>
       <div class="dz-window"><div class="dz-card"><h2>Design system</h2><p class="faint" data-expect="contrast:certain">Semantic colors</p></div></div>
-      <div class="dz-window"><div class="dz-card lifted"><h2>Design system</h2><p class="faint" data-expect="contrast:review">Semantic colors</p></div></div>`,
+      <div class="dz-window"><div class="dz-card lifted"><h2>Design system</h2><p class="faint" data-expect="contrast:certain">Semantic colors</p></div></div>
+      <div class="dz-window"><div class="dz-card lifted sheer"><p class="faint" data-expect="contrast:review">Semantic colors</p></div></div>`,
     name: "daisyui.com mockup window: an identity transform on the card keeps its text in the flow beside the window dots",
   },
   {

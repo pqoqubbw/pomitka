@@ -143,6 +143,7 @@ import {
   CLEAR,
   GAUGES,
   MEDIA,
+  foreAbove,
   isolates,
   paintsAbove,
   paintsBelow,
@@ -1830,6 +1831,21 @@ const scrollsOn = (
   (SCROLLING.has(layer.style.overflowY) ||
     (layer.style.overflowY === "hidden" && outside(rectOf(node, ctx), raw())));
 
+const behindFloor = (
+  host: Element,
+  floor: { node: Element; style: CSSStyleDeclaration } | undefined
+): boolean =>
+  floor !== undefined &&
+  (floor.style.position !== "static" || floor.style.transform !== "none") &&
+  PSEUDOS.every((name) => {
+    const style = getComputedStyle(host, name);
+
+    return (
+      !paintsBox(style) ||
+      !foreAbove(host, { last: name === "::after", style }, floor.node)
+    );
+  });
+
 const pseudoFills = (
   chain: readonly Element[],
   {
@@ -1877,7 +1893,10 @@ const pseudoFills = (
     steps.some(
       (step, at) =>
         step.look?.aside === true &&
-        steps.slice(0, at).some((below) => outOfFlow(below.style)) &&
+        steps
+          .slice(0, at)
+          .some((below) => outOfFlow(below.style, step.style)) &&
+        !behindFloor(step.node, floor < at ? steps[floor] : undefined) &&
         intersects(rectOf(step.node, ctx), text)
     )
   ) {
@@ -5619,7 +5638,9 @@ const flatLayer = (layer: Layer): boolean =>
   !layer.wide;
 
 const plainLayer = (layer: Layer): boolean =>
-  flatLayer(layer) && (layer.look === null || layer.look.fills?.length === 0);
+  flatLayer(layer) &&
+  (layer.look === null ||
+    (layer.look.fills?.length === 0 && !layer.look.aside));
 
 const isByte = (color: Rgba): boolean =>
   color.a === 1 &&
@@ -7954,7 +7975,7 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
       SWEPT_MEDIA.has(tagOf(node)) &&
       !intersects(rectOf(node, ctx), whole.text)
     ) {
-      return false;
+      return !underGroup(node, whole) && underFloor(node, whole, true);
     }
 
     return beside(node, style, shadow, away, spill, at);
@@ -9725,7 +9746,11 @@ const mixed = (
     return keptOr(el, late(el, ctx) ? found : null, ctx);
   }
 
-  return outcome.spot === null || outcome.loose || outcome.seen < need
+  if (outcome.loose) {
+    return keptOr(el, found, ctx);
+  }
+
+  return outcome.spot === null || outcome.seen < need
     ? uncovered(el, sample, found, outcome, ctx)
     : spotted(el, sample, outcome.spot, ctx);
 };

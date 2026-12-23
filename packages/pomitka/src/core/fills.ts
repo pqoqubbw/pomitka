@@ -751,8 +751,10 @@ const ownShift = (style: CSSStyleDeclaration): Shift | null => {
 const staysInBox = (
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
-  row: boolean
+  gap: number | null,
+  mixed: boolean
 ): boolean => {
+  const row = gap !== null;
   const shift = ownShift(style);
 
   if (shift === IDENTITY) {
@@ -765,16 +767,16 @@ const staysInBox = (
       ? null
       : moved(new DOMRect(0, 0, width, height), shift, style.transformOrigin);
   const textOnLeft = (pseudo === "::after") === (style.direction !== "rtl");
-  const room = row
-    ? Math.max(0, px(textOnLeft ? style.marginLeft : style.marginRight))
-    : 0;
+  const room = (margin: string): number =>
+    row ? Math.max(0, px(margin) + gap) : 0;
 
   return (
     out !== null &&
     (row || pseudo === "::before" || out.top >= -SLACK) &&
     (row || pseudo === "::after" || out.bottom <= height + SLACK) &&
-    (!textOnLeft || out.left >= -room - SLACK) &&
-    (textOnLeft || out.right <= width + room + SLACK)
+    (!(textOnLeft || mixed) || out.left >= -room(style.marginLeft) - SLACK) &&
+    ((textOnLeft && !mixed) ||
+      out.right <= width + room(style.marginRight) + SLACK)
   );
 };
 
@@ -1070,6 +1072,33 @@ const pullsText = (host: Element): boolean =>
     return leadingNumber(marginLeft) < 0 || leadingNumber(marginRight) < 0;
   });
 
+const nudge = (start: string, end: string): number | null => {
+  if (
+    start !== "auto" &&
+    end !== "auto" &&
+    leadingNumber(start) !== -leadingNumber(end)
+  ) {
+    return null;
+  }
+
+  const [value, sign] = start === "auto" ? [end, -1] : [start, 1];
+
+  if (value === "auto") {
+    return 0;
+  }
+
+  return value.endsWith("px") ? leadingNumber(value) * sign : null;
+};
+
+const risesAway = (
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const y = nudge(style.top, style.bottom);
+
+  return y !== null && (pseudo === "::after" ? y >= 0 : y <= 0);
+};
+
 const inFlow = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -1078,16 +1107,16 @@ const inFlow = (
 ): boolean =>
   IN_FLOW.has(style.position) &&
   style.float === "none" &&
-  staysInBox(style, pseudo, gap !== null) &&
+  staysInBox(style, pseudo, gap, gap !== null && ordered(host)) &&
   translateStays(style, pseudo, gap !== null) &&
   (gap === null ? TOWARD_TEXT[pseudo] : rowSides(host, style, pseudo)).every(
     (margin) => leadingNumber(style[margin]) + (gap ?? 0) >= 0
   ) &&
   (style.position !== "relative" ||
-    (gap === null
-      ? [style.top, style.right, style.bottom, style.left]
-      : [style.right, style.left]
-    ).every((offset) => offset === "auto" || leadingNumber(offset) === 0));
+    ([style.right, style.left].every(
+      (offset) => offset === "auto" || leadingNumber(offset) === 0
+    ) &&
+      (gap !== null || risesAway(style, pseudo))));
 
 const GRID = /^(?:inline-)?grid$/u;
 
@@ -1650,24 +1679,6 @@ const flowRect = (
     : moved(area, shift, style.transformOrigin);
 };
 
-const nudge = (start: string, end: string): number | null => {
-  if (
-    start !== "auto" &&
-    end !== "auto" &&
-    leadingNumber(start) !== -leadingNumber(end)
-  ) {
-    return null;
-  }
-
-  const [value, sign] = start === "auto" ? [end, -1] : [start, 1];
-
-  if (value === "auto") {
-    return 0;
-  }
-
-  return value.endsWith("px") ? leadingNumber(value) * sign : null;
-};
-
 const zoomed = (style: CSSStyleDeclaration): boolean =>
   !["", "1", "normal"].includes(style.getPropertyValue("zoom"));
 
@@ -1727,6 +1738,23 @@ const parkedBox = (
   return shift === null || style.position !== "sticky"
     ? null
     : stickyRect(host, style, shift);
+};
+
+const griddedBox = (
+  host: Element,
+  style: CSSStyleDeclaration
+): DOMRect | null => {
+  const shift = placedShift(style);
+  const area =
+    shift === null ||
+    style.position !== "static" ||
+    !gridPlaced(getComputedStyle(host), style)
+      ? null
+      : gridRect(host, style);
+
+  return shift === null || area === null
+    ? null
+    : moved(area, shift, style.transformOrigin);
 };
 
 const placeOf = (
@@ -1823,23 +1851,39 @@ const MOVES = ["transform", "translate", "rotate", "scale"] as const;
 const unmoved = (shift: Shift | null): boolean =>
   shift !== null && shift.every((value, index) => value === IDENTITY[index]);
 
-const outOfFlow = (style: CSSStyleDeclaration): boolean =>
-  style.position === "absolute" ||
-  style.position === "fixed" ||
-  (style.position !== "static" &&
-    SIDES.some((side) => {
-      const offset = style.getPropertyValue(side);
+const ACROSS = ["left", "right"] as const;
 
-      return offset !== "auto" && leadingNumber(offset) !== 0;
-    })) ||
-  MOVES.some(
-    (name) =>
-      style.getPropertyValue(name) !== "none" &&
-      !(name === "transform" && unmoved(flattened(style.transform)))
-  ) ||
-  SIDES.some(
-    (side) => leadingNumber(style.getPropertyValue(`margin-${side}`)) < 0
+const rowHost = (style: CSSStyleDeclaration): boolean =>
+  FLEX.test(style.display) &&
+  style.flexDirection === "row" &&
+  style.flexWrap === "nowrap" &&
+  style.writingMode === "horizontal-tb";
+
+const outOfFlow = (
+  style: CSSStyleDeclaration,
+  host: CSSStyleDeclaration | null = null
+): boolean => {
+  const sides = host !== null && rowHost(host) ? ACROSS : SIDES;
+
+  return (
+    style.position === "absolute" ||
+    style.position === "fixed" ||
+    (style.position !== "static" &&
+      sides.some((side) => {
+        const offset = style.getPropertyValue(side);
+
+        return offset !== "auto" && leadingNumber(offset) !== 0;
+      })) ||
+    MOVES.some(
+      (name) =>
+        style.getPropertyValue(name) !== "none" &&
+        !(name === "transform" && unmoved(flattened(style.transform)))
+    ) ||
+    sides.some(
+      (side) => leadingNumber(style.getPropertyValue(`margin-${side}`)) < 0
+    )
   );
+};
 
 const quiet = (style: CSSStyleDeclaration): boolean =>
   style.content === '""' ||
@@ -2741,6 +2785,7 @@ export {
   imagesSized,
   inertFilter,
   outOfFlow,
+  griddedBox,
   parkedBox,
   paintedBox,
   paintsBox,

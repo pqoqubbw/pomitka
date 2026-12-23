@@ -17,6 +17,7 @@ import {
   quiet,
   shadowTones,
   castsOver,
+  griddedBox,
   parkedBox,
   staysAside,
   sweptPseudo,
@@ -2463,6 +2464,88 @@ const marked = (
   style.display.includes("list-item") &&
   (style.listStyleType !== "none" || style.listStyleImage !== "none");
 
+const travelOf = (
+  chain: readonly Element[],
+  from: number
+): { x: Travel; y: Travel } => {
+  const x = { ahead: 0, behind: 0 };
+  const y = { ahead: 0, behind: 0 };
+
+  for (const el of chain.slice(from + 1)) {
+    const style = getComputedStyle(el);
+
+    if (portal(el)) {
+      continue;
+    }
+
+    if (SCROLLING.has(style.overflowX)) {
+      x.ahead += Math.max(0, el.scrollWidth - el.clientWidth - el.scrollLeft);
+      x.behind += el.scrollLeft;
+    }
+
+    if (SCROLLING.has(style.overflowY)) {
+      y.ahead += Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);
+      y.behind += el.scrollTop;
+    }
+  }
+
+  return { x, y };
+};
+
+const spanOn = (
+  start: number,
+  size: number,
+  { ahead, behind }: Travel
+): [number, number] | null =>
+  ahead === 0 && behind === 0 ? null : [start - ahead, start + size + behind];
+
+const inertFade = (
+  chain: readonly Element[],
+  from: number,
+  lines: readonly DOMRect[]
+): boolean => {
+  const el = chain[from];
+
+  if (el === undefined) {
+    return false;
+  }
+
+  const style = getComputedStyle(el);
+
+  if (
+    !masked(style) ||
+    style.opacity !== "1" ||
+    !inertFilter(style.filter) ||
+    style.mixBlendMode !== "normal" ||
+    style.clipPath !== "none" ||
+    backdropOf(style) !== "none"
+  ) {
+    return false;
+  }
+
+  const box = el.getBoundingClientRect();
+  const { x, y } = travelOf(chain, from);
+
+  return (
+    lines.length > 0 &&
+    lines.every((line) =>
+      maskIsInert(style, box, line, {
+        x: spanOn(line.left - box.left, line.width, x),
+        y: spanOn(line.top - box.top, line.height, y),
+      })
+    )
+  );
+};
+
+const idleMask = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  scene: Scene
+): boolean =>
+  scene.inChain.has(el) &&
+  oddMask(style) &&
+  inertFade(scene.chain, scene.chain.indexOf(el), linesOf(scene.el));
+
 const gates = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -2486,7 +2569,7 @@ const unfit = (node: Node, scene: Scene): boolean => {
     oddShape(
       style,
       unscaled(scene) && !scene.inChain.has(el),
-      gates(el, style, scene)
+      gates(el, style, scene) || idleMask(el, style, scene)
     ) ||
     oddGlass(el, style, scene) ||
     offPalette(style) ||
@@ -2541,6 +2624,24 @@ const inOneBox = (el: Element, host: CSSStyleDeclaration): boolean =>
   (el.getClientRects().length === 1 &&
     SIDES.every((side) => widthOf(host, side) === 0));
 
+const FROSTS = /^(?:blur\([\d.]+px\) ?)+$/u;
+
+const frostIn = (style: CSSStyleDeclaration): number | null => {
+  const backdrop = backdropOf(style);
+
+  if (backdrop === "none") {
+    return 0;
+  }
+
+  return FROSTS.test(backdrop)
+    ? Math.max(
+        ...[...backdrop.matchAll(BLUR)].map((blur) =>
+          Number(blur.groups?.radius ?? 0)
+        )
+      )
+    : null;
+};
+
 const copied = (
   { el, group, style: host }: Node,
   style: CSSStyleDeclaration,
@@ -2562,7 +2663,7 @@ const copied = (
   !oddBox(style) &&
   !oddShape(style, unscaled(scene)) &&
   !offPalette(style) &&
-  backdropOf(style) === "none" &&
+  frostIn(style) !== null &&
   style.outlineStyle === "none" &&
   !CONTAINED.test(style.contain);
 
@@ -2715,7 +2816,7 @@ const besideText = (
   staysAside(el, host, style, name) &&
   !scene.chain
     .slice(scene.chain.indexOf(el) + 1)
-    .some((below) => outOfFlow(getComputedStyle(below)));
+    .some((below) => outOfFlow(getComputedStyle(below), host));
 
 const caps = (
   scene: Scene,
@@ -2726,6 +2827,27 @@ const caps = (
   tilted(style) ||
   !(ringed(scene, style, box) || hollow(style, rect, scene.lines));
 
+const inOtherTracks = (
+  scene: Scene,
+  { el }: Node,
+  style: CSSStyleDeclaration
+): boolean => {
+  const box =
+    scene.frame === null &&
+    scene.glass === null &&
+    style.boxShadow === "none" &&
+    style.filter === "none" &&
+    style.outlineStyle === "none" &&
+    backdropOf(style) === "none"
+      ? griddedBox(el, style)
+      : null;
+
+  return (
+    box !== null &&
+    linesOf(scene.el).every((line) => !meets(grown(box, REACH), line))
+  );
+};
+
 const clearOfText = (
   scene: Scene,
   node: Node,
@@ -2733,7 +2855,11 @@ const clearOfText = (
   name: (typeof PSEUDOS)[number]
 ): boolean =>
   besideText(scene, node, style, name) ||
+  inOtherTracks(scene, node, style) ||
   parkedClear(scene, node.el, style, name === "::after");
+
+const frostedOver = (scene: Scene, style: CSSStyleDeclaration): boolean =>
+  scene.glass !== null || backdropOf(style) !== "none";
 
 const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
   const { el } = node;
@@ -2774,7 +2900,10 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
     const over =
       (inChain || !node.group) && foreAbove(el, { last, style }, scene.el);
 
-    if (!copied(node, style, scene, passed) || (over && scene.glass !== null)) {
+    if (
+      !copied(node, style, scene, passed) ||
+      (over && frostedOver(scene, style))
+    ) {
       return null;
     }
 
@@ -3255,10 +3384,10 @@ const innerOf = (rect: DOMRect, style: CSSStyleDeclaration): Point => ({
 const groupDecl = (
   style: CSSStyleDeclaration,
   facts: Facts,
-  lit: boolean
+  { idle, lit }: { idle: boolean; lit: boolean }
 ): string[] => {
   const decl = ["isolation:isolate"];
-  const gate = oddMask(style);
+  const gate = !idle && oddMask(style);
 
   if (gate) {
     decl.push(`opacity:calc(var(--k) * ${lit ? "1" : style.opacity})`);
@@ -3282,7 +3411,7 @@ const groupDecl = (
     decl.push(`clip-path:${style.clipPath}`);
   }
 
-  if (masked(style) && !gate) {
+  if (masked(style) && !gate && !idle) {
     for (const name of MASKS) {
       const value = maskOf(style, name);
 
@@ -4680,6 +4809,24 @@ const apartFrom = (
   return null;
 };
 
+const groupOfNode = (node: Node, scene: Scene, facts: Facts): string[] =>
+  node.group
+    ? groupDecl(node.style, facts, {
+        idle: node.fore === null && idleMask(node.el, node.style, scene),
+        lit: node.el === scene.lit,
+      })
+    : [];
+
+const underFrost = ({ fore, style }: Node, facts: Facts): string => {
+  if (fore === null || backdropOf(style) === "none") {
+    return "";
+  }
+
+  facts.unknown += 1;
+
+  return UNKNOWN;
+};
+
 const emit = (
   node: Node,
   origin: Point,
@@ -4767,12 +4914,12 @@ const emit = (
     tilt === null
       ? placedAt(rect, at)
       : [...placedAt(tilt.box, at), ...tilt.css];
-  const group = node.group ? groupDecl(style, facts, el === scene.lit) : [];
+  const group = groupOfNode(node, scene, facts);
 
   smudge(node, facts, scene, { known, stretch: tilt?.stretch ?? 1 });
 
   if (node.fore !== null || el !== scene.glass) {
-    return `${open}${tagged([...place, ...decl, ...group], inner)}${close}`;
+    return `${open}${underFrost(node, facts)}${tagged([...place, ...decl, ...group], inner)}${close}`;
   }
 
   const paint = tagged(
@@ -4801,79 +4948,6 @@ const floorOf = (scope: Element): string | null => {
 };
 
 type Travel = { ahead: number; behind: number };
-
-const travelOf = (
-  chain: readonly Element[],
-  from: number
-): { x: Travel; y: Travel } => {
-  const x = { ahead: 0, behind: 0 };
-  const y = { ahead: 0, behind: 0 };
-
-  for (const el of chain.slice(from + 1)) {
-    const style = getComputedStyle(el);
-
-    if (portal(el)) {
-      continue;
-    }
-
-    if (SCROLLING.has(style.overflowX)) {
-      x.ahead += Math.max(0, el.scrollWidth - el.clientWidth - el.scrollLeft);
-      x.behind += el.scrollLeft;
-    }
-
-    if (SCROLLING.has(style.overflowY)) {
-      y.ahead += Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);
-      y.behind += el.scrollTop;
-    }
-  }
-
-  return { x, y };
-};
-
-const spanOn = (
-  start: number,
-  size: number,
-  { ahead, behind }: Travel
-): [number, number] | null =>
-  ahead === 0 && behind === 0 ? null : [start - ahead, start + size + behind];
-
-const inertFade = (
-  chain: readonly Element[],
-  from: number,
-  lines: readonly DOMRect[]
-): boolean => {
-  const el = chain[from];
-
-  if (el === undefined) {
-    return false;
-  }
-
-  const style = getComputedStyle(el);
-
-  if (
-    !masked(style) ||
-    style.opacity !== "1" ||
-    !inertFilter(style.filter) ||
-    style.mixBlendMode !== "normal" ||
-    style.clipPath !== "none" ||
-    backdropOf(style) !== "none"
-  ) {
-    return false;
-  }
-
-  const box = el.getBoundingClientRect();
-  const { x, y } = travelOf(chain, from);
-
-  return (
-    lines.length > 0 &&
-    lines.every((line) =>
-      maskIsInert(style, box, line, {
-        x: spanOn(line.left - box.left, line.width, x),
-        y: spanOn(line.top - box.top, line.height, y),
-      })
-    )
-  );
-};
 
 const paddingOf = (el: Element, style: CSSStyleDeclaration): Box => {
   const box = el.getBoundingClientRect();
@@ -5022,24 +5096,6 @@ const portsOf = (scene: Scene): Round[] => {
   all.set(scene, ports);
 
   return ports;
-};
-
-const FROSTS = /^(?:blur\([\d.]+px\) ?)+$/u;
-
-const frostIn = (style: CSSStyleDeclaration): number | null => {
-  const backdrop = backdropOf(style);
-
-  if (backdrop === "none") {
-    return 0;
-  }
-
-  return FROSTS.test(backdrop)
-    ? Math.max(
-        ...[...backdrop.matchAll(BLUR)].map((blur) =>
-          Number(blur.groups?.radius ?? 0)
-        )
-      )
-    : null;
 };
 
 const flatFill = (style: CSSStyleDeclaration): boolean =>
@@ -5881,6 +5937,126 @@ const pastGlass = (
 ): boolean =>
   scene.glass !== null && (above || (band && !scene.glass.contains(node)));
 
+const STACKED = /^(?:block|flow-root|flex)$/u;
+
+const endsBefore = (el: Element, style: CSSStyleDeclaration): boolean =>
+  ["static", "relative"].includes(style.position) &&
+  style.float === "none" &&
+  !tilted(style) &&
+  style.translate === "none" &&
+  [style.top, style.bottom].every((at) => at === "auto" || at === "0px") &&
+  leadingNumber(style.marginBottom) >= 0 &&
+  leadingNumber(style.marginTop) >= 0 &&
+  el.namespaceURI !== SVG_NS;
+
+const precedes = (bar: Element, first: Element): boolean => {
+  const parent = bar.parentElement;
+  const held = parent === null ? null : getComputedStyle(parent);
+
+  if (
+    held === null ||
+    held.writingMode !== "horizontal-tb" ||
+    !STACKED.test(held.display) ||
+    (held.display === "flex" && held.flexDirection !== "column") ||
+    leadingNumber(getComputedStyle(bar).marginTop) < 0
+  ) {
+    return false;
+  }
+
+  for (
+    let at = bar.previousElementSibling;
+    at !== null;
+    at = at.previousElementSibling
+  ) {
+    const style = getComputedStyle(at);
+
+    if (at === first) {
+      return endsBefore(at, style);
+    }
+
+    if (
+      style.display !== "none" &&
+      (leadingNumber(style.marginTop) < 0 ||
+        leadingNumber(style.marginBottom) < 0)
+    ) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+const restsLast = (scene: Scene, bar: Element): boolean => {
+  const { bottom, position, top } = getComputedStyle(bar);
+
+  return (
+    position === "sticky" &&
+    top === "auto" &&
+    bottom !== "auto" &&
+    scene.pin === null &&
+    scene.frame === null
+  );
+};
+
+type Climb = { at: Element; bottom: number };
+
+const climbed = (node: Element, shell: Element | null): Climb | null => {
+  let { bottom } = node.getBoundingClientRect();
+  let at = node;
+  let free = false;
+
+  while (at.parentElement !== null && at.parentElement !== shell) {
+    const { position } = getComputedStyle(at);
+
+    if (position === "fixed") {
+      return null;
+    }
+
+    free = position === "absolute" || (free && position === "static");
+    at = at.parentElement;
+
+    const style = getComputedStyle(at);
+
+    if (
+      style.overflowY !== "visible" &&
+      !(free && style.position === "static")
+    ) {
+      bottom = Math.min(bottom, at.getBoundingClientRect().bottom);
+    }
+  }
+
+  return at.parentElement === null ? null : { at, bottom };
+};
+
+const scrollsOff = (scene: Scene, node: Element): boolean => {
+  const bar = scene.chain.find((el) =>
+    PINNED.has(getComputedStyle(el).position)
+  );
+
+  if (bar === undefined || !restsLast(scene, bar)) {
+    return false;
+  }
+
+  const top = climbed(node, bar.parentElement);
+
+  return (
+    top !== null &&
+    precedes(bar, top.at) &&
+    top.bottom <= top.at.getBoundingClientRect().bottom + 1
+  );
+};
+
+const sparesText = (
+  scene: Scene,
+  node: Element,
+  style: CSSStyleDeclaration,
+  band: boolean
+): boolean =>
+  (!band &&
+    ((idle(scene, node, style) && !inkUnder(scene, node)) ||
+      beside(scene, node, style))) ||
+  scrollsOff(scene, node);
+
 const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
   const found = new Map<Element, boolean>();
   const { spread } = scene;
@@ -5902,12 +6078,7 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
     const soft = band && smeared(scene, node);
     const above = band === soft && paintsAbove(node, scene.el);
 
-    if (
-      above &&
-      !band &&
-      ((idle(scene, node, style) && !inkUnder(scene, node)) ||
-        beside(scene, node, style))
-    ) {
+    if (above && sparesText(scene, node, style, band)) {
       return true;
     }
 
@@ -6112,6 +6283,60 @@ const pinsWith = (scene: Scene, layer: Element): boolean => {
 const restsIn = (scene: Scene, layer: Element): boolean =>
   scene.pin !== null && !scene.above.has(layer) && pinsWith(scene, layer);
 
+const passesBy = (scene: Scene, el: Element): boolean => {
+  const node = attach(scene, el);
+
+  if (node === null || node.pinned) {
+    return false;
+  }
+
+  node.adrift = true;
+
+  return true;
+};
+
+const placed = (
+  scene: Scene,
+  painter: Element,
+  away: boolean,
+  loose: boolean
+): boolean => {
+  const turned = turnedOf(scene, layerOf(painter));
+  const el = turned?.host ?? layerOf(painter);
+  const resting = restsIn(scene, layerOf(painter));
+  const part = away && resting ? "skip" : partOf(scene, el, loose);
+
+  if (part !== "draw") {
+    return part === "skip";
+  }
+
+  if (turned !== null && !noteTurned(scene, turned)) {
+    return false;
+  }
+
+  const style = getComputedStyle(el);
+  const stray =
+    away || strays(scene, el, { fixed: style.position === "fixed", resting });
+
+  if (inkUnder(scene, el)) {
+    return stray && turned === null && passesBy(scene, el);
+  }
+
+  if (turned === null && idle(scene, el, style)) {
+    return true;
+  }
+
+  const node = attach(scene, el);
+
+  if (node === null || !(turned !== null || drawsIn(node, style))) {
+    return false;
+  }
+
+  node.adrift ||= stray;
+
+  return true;
+};
+
 const build = (scene: Scene, painters: Map<Element, boolean>): boolean => {
   if (!linked(scene)) {
     return false;
@@ -6120,41 +6345,9 @@ const build = (scene: Scene, painters: Map<Element, boolean>): boolean => {
   const loose = scene.open && !isolates(scene.scope);
 
   for (const [painter, away] of painters) {
-    const turned = turnedOf(scene, layerOf(painter));
-    const el = turned?.host ?? layerOf(painter);
-    const resting = restsIn(scene, layerOf(painter));
-    const part = away && resting ? "skip" : partOf(scene, el, loose);
-
-    if (part === "stop") {
+    if (!placed(scene, painter, away, loose)) {
       return false;
     }
-
-    if (part === "skip") {
-      continue;
-    }
-
-    if (turned !== null && !noteTurned(scene, turned)) {
-      return false;
-    }
-
-    const style = getComputedStyle(el);
-
-    if (inkUnder(scene, el)) {
-      return false;
-    }
-
-    if (turned === null && idle(scene, el, style)) {
-      continue;
-    }
-
-    const node = attach(scene, el);
-
-    if (node === null || !(turned !== null || drawsIn(node, style))) {
-      return false;
-    }
-
-    node.adrift ||=
-      away || strays(scene, el, { fixed: style.position === "fixed", resting });
   }
 
   return scene.ok;
@@ -6751,6 +6944,42 @@ const inWindow = (rect: DOMRect, win: Box): Box => ({
   width: rect.width,
 });
 
+const innerClip = (clip: Box, ink: DOMRect): Box => {
+  const left = Math.min(clip.left + 1, Math.max(clip.left, ink.left));
+  const top = Math.min(clip.top + 1, Math.max(clip.top, ink.top));
+  const right = clip.left + clip.width;
+  const bottom = clip.top + clip.height;
+
+  return {
+    height: Math.max(bottom - 1, Math.min(bottom, ink.bottom)) - top,
+    left,
+    top,
+    width: Math.max(right - 1, Math.min(right, ink.right)) - left,
+  };
+};
+
+const heldIn = (
+  chain: readonly Element[],
+  { rect, stroke }: { rect: DOMRect; stroke: DOMRect },
+  { frame, slip }: { frame: Frame | null; slip: Point }
+): DOMRect => {
+  let held = rect;
+
+  for (const at of chain) {
+    if (
+      cut(at, [held], { frame, slip }) &&
+      !cut(at, [stroke], { frame, slip })
+    ) {
+      const clip = letterClip(at, getComputedStyle(at), { frame, slip });
+
+      held =
+        (clip === null ? null : inClip(held, innerClip(clip, stroke))) ?? held;
+    }
+  }
+
+  return held;
+};
+
 const drafted = (
   request: Request,
   ctx: RuleContext,
@@ -6885,19 +7114,22 @@ const planned = (
   }
 
   const slip = slipOf(chain);
-  const rects = linesOf(el).map((rect) => flatRect(rect, frame, slip));
+  const full = linesOf(el).map((rect) => flatRect(rect, frame, slip));
   const inks =
     frame === null && !startsOwn(el)
       ? inkRects(el).map((rect) => flatRect(rect, frame, slip))
-      : rects;
-  const strokes = inks.length === rects.length ? inks : rects;
+      : full;
+  const strokes = inks.length === full.length ? inks : full;
+  const rects = full.map((rect, index) =>
+    heldIn(chain, { rect, stroke: strokes[index] ?? rect }, { frame, slip })
+  );
   const win = windowOf(rects);
 
   if (rects.length === 0 || win.width > MAX_SIDE || win.height > MAX_SIDE) {
     return null;
   }
 
-  const type = frame === null && inks !== rects ? typedIn(el, slip, win) : null;
+  const type = frame === null && inks !== full ? typedIn(el, slip, win) : null;
 
   const read: { letters: readonly DOMRect[] | null } = { letters: null };
 
@@ -6912,9 +7144,18 @@ const planned = (
   const pin = pinOf(chain, frame);
 
   if (pin === "unrested") {
+    const anywhere = drafted(
+      request,
+      ctx,
+      { chain, frame, pin: null, slip },
+      { letters, rects, strokes, type, win }
+    );
+
     wakeAtRest(el, ctx);
 
-    return "asleep";
+    return anywhere === null || anywhere === "soon"
+      ? "asleep"
+      : { ...anywhere, rested: false };
   }
 
   const rested =
