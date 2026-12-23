@@ -2456,7 +2456,8 @@ const createOverlay = (
       const r = seen.parts[0] ?? seen.rect;
 
       e.radius = Math.min(
-        leadingNumber(getComputedStyle(shownFor(e.el)).borderTopLeftRadius) || 0,
+        leadingNumber(getComputedStyle(shownFor(e.el)).borderTopLeftRadius) ||
+          0,
         r.width / 2,
         r.height / 2
       );
