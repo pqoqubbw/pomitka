@@ -153,7 +153,7 @@ import {
   sunkBelow,
 } from "../core/order";
 import type { Levels } from "../core/picture";
-import { toneSamples } from "../core/pixels";
+import { askAnew, toneSamples, whenRead } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
@@ -9329,14 +9329,20 @@ const remember = (
   ctx: RuleContext,
   found: Finding | null
 ): Finding | null => {
+  const kept = keptOf(ctx);
+
   if (LAST.held || TRANSIENT.has(found?.reason ?? "")) {
+    if (found !== null && !kept.has(el)) {
+      kept.set(el, { found, target: ctx.target });
+    }
+
     return found;
   }
 
   if (found === null && !LAST.painted) {
-    keptOf(ctx).delete(el);
+    kept.delete(el);
   } else {
-    keptOf(ctx).set(el, { found, target: ctx.target });
+    kept.set(el, { found, target: ctx.target });
   }
 
   return found;
@@ -9753,12 +9759,14 @@ const ARRIVE_MS = 3000;
 
 const ARRIVING = new WeakMap<Element, number>();
 
-const late = (el: Element, ctx: RuleContext): boolean => {
+const READING = new WeakMap<Element, number>();
+
+const late = (el: Element, ctx: RuleContext, starts = ARRIVING): boolean => {
   const now = performance.now();
-  const since = ARRIVING.get(el) ?? now;
+  const since = starts.get(el) ?? now;
   const left = ARRIVE_MS - (now - since);
 
-  ARRIVING.set(el, since);
+  starts.set(el, since);
 
   if (left > 0) {
     recheckLater(ctx, left, el);
@@ -10084,7 +10092,18 @@ const calmed = (
     return found;
   }
 
-  if (found?.tier === "review" && budgetOf(ctx).waits) {
+  const { waits, wake } = budgetOf(ctx);
+
+  if (found?.tier === "review" && waits) {
+    return keptOr(el, null, ctx);
+  }
+
+  if (
+    found?.tier === "review" &&
+    wake !== null &&
+    whenRead(wake) &&
+    !late(el, ctx, READING)
+  ) {
     return keptOr(el, null, ctx);
   }
 
@@ -10117,6 +10136,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const waiting = new WeakRef(el);
 
   budget.waits = false;
+  askAnew();
 
   budget.wake = () => {
     const at = waiting.deref();

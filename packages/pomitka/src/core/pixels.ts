@@ -105,6 +105,10 @@ const LOADS = new Map<string, Load>();
 
 const MISSED = new Set<string>();
 
+const ASKED = new Set<string>();
+
+const READING = new Map<string, Set<() => void>>();
+
 const READERS = new Set<WeakRef<RuleContext>>();
 
 const KNOWN = new WeakSet<RuleContext>();
@@ -695,12 +699,42 @@ const rescanReaders = (): void => {
 const settle = (url: string, tone: Rgba[] | null, sized: boolean): void => {
   const late = (LOADS.get(url)?.since ?? 0) + LATE < performance.now();
 
+  const waiting = READING.get(url);
+
   LOADS.delete(url);
+  READING.delete(url);
   TONES.set(url, tone);
+
+  for (const wake of waiting ?? []) {
+    wake();
+  }
 
   if (MISSED.delete(url) && !late && (tone !== null || sized)) {
     rescanReaders();
   }
+};
+
+const askAnew = (): void => {
+  ASKED.clear();
+};
+
+const whenRead = (wake: () => void): boolean => {
+  const now = performance.now();
+  let reading = false;
+
+  for (const url of ASKED) {
+    const load = LOADS.get(url);
+
+    if (load !== undefined && load.since + LATE > now) {
+      const waiting = READING.get(url) ?? new Set();
+
+      reading = true;
+      waiting.add(wake);
+      READING.set(url, waiting);
+    }
+  }
+
+  return reading;
 };
 
 const imagesLoading = (): boolean => {
@@ -952,6 +986,7 @@ const toneSamples = (layer: string): Rgba[] | null => {
   if (tone === undefined) {
     start(url);
     MISSED.add(url);
+    ASKED.add(url);
   }
 
   return tone === undefined || tone === null ? null : [...tone];
@@ -1031,6 +1066,7 @@ const sizeOf = (layer: string): readonly [number, number] | null => {
   if (!TONES.has(url)) {
     start(url);
     MISSED.add(url);
+    ASKED.add(url);
   }
 
   return SIZES.get(url) ?? null;
@@ -1276,6 +1312,7 @@ const vectorAt = (url: string): string | null => {
 
 export type { Drawing, Grid };
 export {
+  askAnew,
   drawingAt,
   fetchedBytes,
   gridOf,
@@ -1290,6 +1327,7 @@ export {
   sizeOf,
   stillAt,
   stillLoading,
+  whenRead,
   whenStill,
   soleUrl,
   toneSamples,

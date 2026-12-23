@@ -135,9 +135,9 @@ const verdict = (engine: Engine): string => {
   return issue?.tier ?? "pass";
 };
 
-const onBody = (url: string, size = ""): string =>
+const onBody = (url: string, size = "", color = "rgb(0, 0, 0)"): string =>
   `<style>body { background: rgb(255, 255, 255) url("${url}") ${size}; }</style>
-   <p data-probe style="margin: 20px; color: rgb(0, 0, 0); font: 16px sans-serif">Text on an image</p>`;
+   <p data-probe style="margin: 20px; color: ${color}; font: 16px sans-serif">Text on an image</p>`;
 
 const RECHECK = { interval: 100, timeout: 4000 };
 
@@ -253,8 +253,36 @@ describe("contrast on background images", () => {
     expect(verdict(await check(onBody(await url(), size)))).toBe("review");
   });
 
-  it("rechecks text once a slow image arrives", async () => {
+  it("says nothing while an image loads and judges the text once it arrives", async () => {
     const key = `image-slow-${crypto.randomUUID()}`;
+
+    document.body.innerHTML = onBody(
+      `/__pomitka/hold/${key}`,
+      "",
+      "rgb(255, 255, 255)"
+    );
+
+    const engine = await audit("aa", [contrast]);
+    const seen = new Set<string>();
+    const stop = engine.subscribe(() => {
+      seen.add(verdict(engine));
+    });
+
+    engines.push(engine);
+
+    expect(verdict(engine)).toBe("pass");
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    await expect(until(engine, "certain")).resolves.toBe("certain");
+
+    stop();
+
+    expect([...seen]).not.toContain("review");
+  });
+
+  it("asks about text over an image that never arrives", async () => {
+    const key = `image-lost-${crypto.randomUUID()}`;
 
     document.body.innerHTML = onBody(`/__pomitka/hold/${key}`);
 
@@ -262,11 +290,11 @@ describe("contrast on background images", () => {
 
     engines.push(engine);
 
-    expect(verdict(engine)).toBe("review");
-
-    await fetch(`/__pomitka/release/${key}`);
-
-    await expect(until(engine, "pass")).resolves.toBe("pass");
+    try {
+      await expect(until(engine, "review")).resolves.toBe("review");
+    } finally {
+      await fetch(`/__pomitka/release/${key}`);
+    }
   });
 
   it("settles once a slow image the check waits for has arrived", async () => {
