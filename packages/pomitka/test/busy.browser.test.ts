@@ -51,6 +51,18 @@ const nextFrames = async (): Promise<void> => {
   });
 };
 
+const scrollOf = async (el: Element): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    el.addEventListener(
+      "scroll",
+      () => {
+        resolve();
+      },
+      { once: true }
+    );
+  });
+};
+
 const shakenStrip = (): { probe: Rule; shake: () => void } => {
   document.body.innerHTML = `<main><div id="track" style="display: flex; overflow-x: auto; width: 300px">${Array.from({ length: 40 }, (_, index) => `<span style="flex: none; width: 80px">Item ${index}</span>`).join("")}</div></main>`;
 
@@ -71,9 +83,12 @@ const shakenStrip = (): { probe: Rule; shake: () => void } => {
       prepare: function* prepare() {
         if (track && armed) {
           armed = false;
+
+          const scrolled = scrollOf(track);
+
           track.scrollLeft += 120;
 
-          yield nextFrames();
+          yield scrolled.then(nextFrames);
         }
 
         return () => {
