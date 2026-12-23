@@ -1120,17 +1120,17 @@ type Place = { box: DOMRect; index: number; style: CSSStyleDeclaration };
 
 const TILED: ReadonlySet<string> = new Set(["repeat", "round"]);
 
-const blankets = (style: CSSStyleDeclaration, index: number): boolean => {
-  const size = cycled(argsOfList(style.backgroundSize), index, "auto");
-  const repeat = wordsOf(
-    cycled(argsOfList(style.backgroundRepeat), index, "repeat")
+const tiles = (style: CSSStyleDeclaration, index: number): boolean =>
+  wordsOf(cycled(argsOfList(style.backgroundRepeat), index, "repeat")).every(
+    (word) => TILED.has(word)
   );
 
-  return (
-    size === "cover" ||
-    (FULL.has(size) && repeat.every((word) => TILED.has(word)))
-  );
-};
+const sizedFull = (style: CSSStyleDeclaration, index: number): boolean =>
+  FULL.has(cycled(argsOfList(style.backgroundSize), index, "auto"));
+
+const blankets = (style: CSSStyleDeclaration, index: number): boolean =>
+  cycled(argsOfList(style.backgroundSize), index, "auto") === "cover" ||
+  (sizedFull(style, index) && tiles(style, index));
 
 const urlSamples = (
   layer: string,
@@ -1202,7 +1202,8 @@ const layerSamples = (
   { box, gaps, text }: { box: DOMRect | null; gaps: boolean; text: DOMRect },
   bounded: boolean
 ): Rgba[] | null => {
-  const linear = gaps ? undefined : LINEAR_CALL.exec(layer)?.groups?.inner;
+  const linear =
+    box === null ? undefined : LINEAR_CALL.exec(layer)?.groups?.inner;
   const head = linear === undefined ? null : headOf(linear);
   const direction =
     head === null || box === null ? null : directionOf(head.words, box);
@@ -1523,19 +1524,26 @@ const hullWith = (
     return null;
   }
 
-  const gaps = !argsOfList(style.backgroundSize).every((value) =>
-    FULL.has(value)
-  );
   const placed = argsOfList(style.backgroundAttachment).every(
     (value) => value === "scroll"
   );
   const layers = [...indexed(argsOfList(style.backgroundImage))]
     .filter(([, layer]) => layer !== "none")
-    .map(([index, layer]) =>
-      layer.startsWith("url(")
+    .map(([index, layer]) => {
+      const full = sizedFull(style, index);
+
+      return layer.startsWith("url(")
         ? urlSamples(layer, { box: placed ? box : null, index, style }, text)
-        : layerSamples(layer, { box: placed ? box : null, gaps, text }, bounded)
-    );
+        : layerSamples(
+            layer,
+            {
+              box: placed && full ? box : null,
+              gaps: !full && !tiles(style, index),
+              text,
+            },
+            bounded
+          );
+    });
 
   const [first = null, ...rest] = layers;
   let hull = first;
@@ -1574,6 +1582,7 @@ const keptHull = (
   const key = [
     image,
     style.backgroundSize,
+    style.backgroundRepeat,
     style.backgroundAttachment,
     style.backgroundBlendMode,
     rectKey(box),

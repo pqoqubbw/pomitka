@@ -874,11 +874,19 @@ const GRADIENTS: readonly EdgeCase[] = [
     why: "the image may paint any color inside the glyphs",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "none" },
     html: `<style>@keyframes edge-pan{to{background-position:100% 0}}</style>${p(
       "background:linear-gradient(90deg,#000,#222);background-size:200% 100%;background-clip:text;-webkit-background-clip:text;color:transparent;animation:edge-pan 2s linear infinite"
     )}`,
     name: "gradient text with a panning background",
+    why: "the fill moves, but the text holds on every color of the gradient",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>@keyframes edge-sweep{to{background-position:100% 0}}</style>${p(
+      "background:linear-gradient(90deg,#000,#eee);background-size:200% 100%;background-clip:text;-webkit-background-clip:text;color:transparent;animation:edge-sweep 2s linear infinite"
+    )}`,
+    name: "gradient text with a panning background that gets too light",
     why: "the fill moves, so the colors under the glyphs keep changing",
   },
   {

@@ -36,6 +36,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name`, `non-text-contrast` and other checks look at a button again when only something inside it is shown, hidden or restyled.
 - The placeholder checks and `name` keep one answer while a script types and deletes a placeholder, or clears it while the field has focus.
 - `contrast` leaves text over a looping or autoplay video for `review` while the video is paused off the screen, because another frame follows.
+- `contrast` judges a text that fades in as it scrolls into view (`animation-timeline: view()`) at the end of the fade, when the fade ends in the lower two thirds of the screen. It used to answer `review` for every such text.
+- `contrast` ignores a page background that changes on scroll when an opaque section lies between it and the text.
+- `contrast` judges a text over or inside a gradient that slides (`background-position` in an endless animation) over all the colors of the gradient. A gradient tile smaller than its box no longer counts as see-through when it repeats.
+- `contrast` reads text beside a scroll box that has nothing to scroll and paints nothing.
 - `contrast` follows a page gradient that repeats below the first screen, which happens when `html` is only as tall as the window.
 - `contrast` reads a photo with no date only when it matches the copy on screen or a second load, so an address that answers with another photo each time gives `review`.
 - `list` reports a certain failure only when an item has no list around it or a list has no items. An item wrapped in a `div` and a stray element beside real items are `review`, and an empty divider in a list is not reported.

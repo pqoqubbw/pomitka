@@ -7,11 +7,23 @@ import { argsOfList, cycled } from "./layers";
 import { leadingNumber } from "./number";
 import { mayHavePseudos } from "./pseudo";
 
-type Swing = { el: Element; values: readonly number[] };
+type Swing = { el: Element; scrolled: boolean; values: readonly number[] };
 
-type Motion = Swing | "moving" | "settling" | null;
+type State = ReadonlyMap<Element, number>;
 
-type Seen = { kind: "moving" | "settling" } | { kind: "range"; range: Swing };
+type Motion = {
+  grounds: readonly Element[];
+  kind: "early" | "moving" | "settling" | "still";
+  scrolled: boolean;
+  slides: readonly Element[];
+  states: readonly State[];
+};
+
+type Seen =
+  | { kind: "early" | "moving" | "settling" }
+  | { kind: "range"; range: Swing }
+  | { el: Element; kind: "rest"; value: number }
+  | { el: Element; kind: "ground" | "slide" };
 
 const TINT =
   /^(?:color|background|filter|backdropFilter|textShadow|webkitTextFillColor|webkitTextStroke|mixBlendMode|textDecorationColor|mask|webkitMask|clipPath|visibility)/u;
@@ -48,11 +60,24 @@ const META: ReadonlySet<string> = new Set([
   "offset",
 ]);
 
+const POSITIONS: ReadonlySet<string> = new Set([
+  "backgroundPosition",
+  "backgroundPositionX",
+  "backgroundPositionY",
+]);
+
+const ownKeys = (keys: Iterable<string>): string[] =>
+  [...keys].filter((key) => !META.has(key));
+
+const GRADIENT = /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/u;
+
 const NAMED_EASING =
   /^(?:linear|ease(?:-in|-out|-in-out)?|step-start|step-end|steps\([^)]*\))$/u;
 
 const BEZIER =
   /^cubic-bezier\(\s*[\d.]+\s*,\s*(?<y1>-?[\d.]+)\s*,\s*[\d.]+\s*,\s*(?<y2>-?[\d.]+)\s*\)$/u;
+
+const REPLACES: ReadonlySet<unknown> = new Set([undefined, "auto", "replace"]);
 
 const STEPS = 2;
 
@@ -112,7 +137,7 @@ const valuesOf = (effect: KeyframeEffect): number[] | null => {
       !Number.isFinite(value) ||
       !inUnit(value) ||
       !calm(frame.easing) ||
-      (frame.composite !== undefined && frame.composite !== "auto")
+      !REPLACES.has(frame.composite)
     ) {
       return null;
     }
@@ -134,6 +159,162 @@ const spread = (values: readonly number[]): number[] => {
   return [...new Set([...values, ...steps])]
     .filter((value) => value > 0)
     .toSorted((a, b) => a - b);
+};
+
+const TOP_ROOM = 2 / 3;
+
+const ALONG_Y: ReadonlySet<unknown> = new Set(["block", "y"]);
+
+const FILLS_ON: ReadonlySet<unknown> = new Set(["both", "forwards"]);
+
+const NUMBER_PER_PERCENT = 1000;
+
+const readOf = (from: object, key: string): unknown => {
+  try {
+    return Reflect.get(from, key);
+  } catch {
+    return null;
+  }
+};
+
+const amountIn = (value: unknown, unit: string): number =>
+  typeof value === "object" &&
+  value !== null &&
+  "unit" in value &&
+  "value" in value &&
+  value.unit === unit
+    ? Number(value.value)
+    : Number.NaN;
+
+const percentIn = (value: unknown): number =>
+  typeof value === "number"
+    ? value / NUMBER_PER_PERCENT
+    : amountIn(value, "percent");
+
+type Reach = { cover: number; from: number };
+
+const INSET = /\d/u;
+
+const insetFree = (target: Element, subject: Element): boolean =>
+  !INSET.test(getComputedStyle(target).animationTimeline ?? "") &&
+  !INSET.test(
+    getComputedStyle(subject).getPropertyValue("view-timeline-inset")
+  );
+
+const reachOf = (
+  timeline: object,
+  {
+    source,
+    subject,
+    target,
+  }: Record<"source" | "subject", HTMLElement> & {
+    target: Element;
+  }
+): Reach => {
+  const from = amountIn(readOf(timeline, "startOffset"), "px");
+  const to = amountIn(readOf(timeline, "endOffset"), "px");
+
+  if (Number.isFinite(to - from) || !insetFree(target, subject)) {
+    return { cover: to - from, from };
+  }
+
+  const now = readOf(timeline, "currentTime");
+  const cover = source.clientHeight + subject.offsetHeight;
+
+  return {
+    cover,
+    from:
+      typeof now === "number"
+        ? source.scrollTop - (cover * percentIn(now)) / 100
+        : Number.NaN,
+  };
+};
+
+const elementIn = (value: object, key: string): HTMLElement | null => {
+  const found = readOf(value, key);
+
+  return found instanceof HTMLElement ? found : null;
+};
+
+const EARLY_MS = 500;
+
+const EARLY = new WeakMap<Animation, number>();
+
+const isEarly = (animation: Animation): boolean => {
+  const now = performance.now();
+  const since = EARLY.get(animation) ?? now;
+
+  EARLY.set(animation, since);
+
+  return now - since < EARLY_MS;
+};
+
+const settlesInView = (
+  { playbackRate, startTime, timeline }: Animation,
+  effect: KeyframeEffect,
+  values: readonly number[]
+): boolean | null => {
+  const subject = timeline === null ? null : elementIn(timeline, "subject");
+  const source = timeline === null ? null : elementIn(timeline, "source");
+  const { direction, endTime, fill, iterations } = effect.getComputedTiming();
+
+  if (
+    timeline === null ||
+    subject === null ||
+    source === null ||
+    effect.target === null ||
+    !subject.contains(effect.target) ||
+    playbackRate !== 1 ||
+    iterations !== 1 ||
+    direction !== "normal" ||
+    !FILLS_ON.has(fill) ||
+    values.some((value, at) => value < (values[at - 1] ?? 0)) ||
+    !ALONG_Y.has(readOf(timeline, "axis")) ||
+    !getComputedStyle(source).writingMode.startsWith("horizontal")
+  ) {
+    return false;
+  }
+
+  const { cover, from } = reachOf(timeline, {
+    source,
+    subject,
+    target: effect.target,
+  });
+  const share = percentIn(startTime) + percentIn(endTime);
+  const end = (cover * share) / 100;
+  const room = cover - subject.offsetHeight;
+  const reach = source.scrollHeight - source.clientHeight;
+
+  if (Number.isNaN(from + end)) {
+    return null;
+  }
+
+  return from + end <= 1 || (end <= room * TOP_ROOM && from + end <= reach + 1);
+};
+
+const slidesUnder = (
+  target: Element,
+  pseudo: string | null,
+  keys: readonly string[]
+): Seen | null => {
+  const style = getComputedStyle(target, pseudo);
+  const unseen =
+    pseudo !== null &&
+    (Number(style.opacity) === 0 || style.visibility !== "visible");
+
+  if (unseen) {
+    return null;
+  }
+
+  if (
+    keys.every((key) => POSITIONS.has(key)) &&
+    argsOfList(style.backgroundImage).every((layer) => GRADIENT.test(layer)) &&
+    argsOfList(style.backgroundRepeat).every((repeat) => repeat === "repeat")
+  ) {
+    return { el: target, kind: "slide" };
+  }
+
+  return pseudo === null ? { el: target, kind: "ground" } : { kind: "moving" };
 };
 
 const seenOf = (animation: Animation): Seen | null => {
@@ -176,11 +357,30 @@ const seenOf = (animation: Animation): Seen | null => {
     };
   }
 
+  const own = ownKeys(keys);
+
+  if (own.every((key) => key.startsWith("background"))) {
+    return slidesUnder(effect.target, effect.pseudoElement, own);
+  }
+
   const values = fadesOnly(keys) ? valuesOf(effect) : null;
 
-  return values === null
-    ? { kind: "moving" }
-    : { kind: "range", range: { el: effect.target, values } };
+  if (values === null) {
+    return { kind: "moving" };
+  }
+
+  const settles = settlesInView(animation, effect, values);
+
+  if (settles === null && isEarly(animation)) {
+    return { kind: "early" };
+  }
+
+  return settles === true
+    ? { el: effect.target, kind: "rest", value: values.at(-1) ?? 1 }
+    : {
+        kind: "range",
+        range: { el: effect.target, scrolled, values },
+      };
 };
 
 type Loop = { from: string; jumps: boolean; to: string };
@@ -525,7 +725,7 @@ const restingOf = (
 
   return pseudo || values === null || !calm(easing) || !values.every(inUnit)
     ? { kind: "moving" }
-    : { kind: "range", range: { el, values } };
+    : { kind: "range", range: { el, scrolled: true, values } };
 };
 
 const SCROLLED = /^(?:scroll|view)\(|^--/u;
@@ -596,12 +796,29 @@ const restingIn = (
   return seen;
 };
 
-type Tally = { moving: boolean; settling: boolean; ranges: Swing[] };
+type Tally = {
+  early: boolean;
+  grounds: Element[];
+  moving: boolean;
+  ranges: Swing[];
+  rests: Map<Element, number>;
+  settling: boolean;
+  slides: Element[];
+};
 
 const tallied = (tally: Tally, items: readonly Seen[]): void => {
   for (const item of items) {
     if (item.kind === "range") {
       tally.ranges.push(item.range);
+    } else if (item.kind === "rest") {
+      tally.moving ||= tally.rests.has(item.el);
+      tally.rests.set(item.el, item.value);
+    } else if (item.kind === "ground") {
+      tally.grounds.push(item.el);
+    } else if (item.kind === "slide") {
+      tally.slides.push(item.el);
+    } else if (item.kind === "early") {
+      tally.early = true;
     } else if (item.kind === "moving") {
       tally.moving = true;
     } else {
@@ -610,9 +827,47 @@ const tallied = (tally: Tally, items: readonly Seen[]): void => {
   }
 };
 
+const statesOf = ({ ranges, rests }: Tally): State[] => {
+  const [range] = ranges;
+
+  if (range !== undefined) {
+    return spread(range.values).map(
+      (value) => new Map([...rests, [range.el, value]])
+    );
+  }
+
+  return rests.size > 0 ? [rests] : [];
+};
+
+const kindOf = ({
+  early,
+  moving,
+  ranges,
+  rests,
+  settling,
+}: Tally): Motion["kind"] => {
+  if (moving || ranges.length > 1 || ranges.some(({ el }) => rests.has(el))) {
+    return "moving";
+  }
+
+  if (early) {
+    return "early";
+  }
+
+  return settling ? "settling" : "still";
+};
+
 const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
   const { found, live } = ctx.pass("motion:chain", motionsOf);
-  const tally: Tally = { moving: false, ranges: [], settling: false };
+  const tally: Tally = {
+    early: false,
+    grounds: [],
+    moving: false,
+    ranges: [],
+    rests: new Map(),
+    settling: false,
+    slides: [],
+  };
 
   for (const node of chain) {
     const own = found.get(node);
@@ -624,20 +879,21 @@ const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
     tallied(tally, restingIn(node, live.get(node), ctx));
   }
 
-  const [range] = tally.ranges;
-
-  if (tally.moving || tally.ranges.length > 1) {
-    return "moving";
-  }
-
-  if (tally.settling) {
-    return "settling";
-  }
-
-  return range === undefined
-    ? null
-    : { el: range.el, values: spread(range.values) };
+  return {
+    grounds: tally.grounds,
+    kind: kindOf(tally),
+    scrolled:
+      tally.rests.size > 0 || tally.ranges.some((range) => range.scrolled),
+    slides: tally.slides,
+    states: statesOf(tally),
+  };
 };
+
+const slidIn = (el: Element, ctx: RuleContext): boolean =>
+  ctx
+    .pass("motion:chain", motionsOf)
+    .found.get(el)
+    ?.some((item) => item.kind === "slide") === true;
 
 type Passage = {
   box: DOMRect;
@@ -731,7 +987,7 @@ const drawnOver = (el: Element, ctx: RuleContext): boolean => {
     .some((box) => touches(box, own));
 };
 
-export type { Drift, Passage, Shift, Swing };
+export type { Drift, Passage, Shift, State };
 export {
   ENDING_MS,
   drawnOver,
@@ -740,5 +996,6 @@ export {
   motionIn,
   passagesOver,
   roams,
+  slidIn,
   tints,
 };

@@ -137,8 +137,9 @@ import {
   motionIn,
   passagesOver,
   roams,
+  slidIn,
 } from "../core/motion";
-import type { Passage, Shift, Swing } from "../core/motion";
+import type { Passage, Shift, State } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
 import {
@@ -839,7 +840,7 @@ const steady = (node: Element, ctx: RuleContext): boolean => {
   let known = seen.get(node);
 
   if (known === undefined) {
-    known = steadyBox(node);
+    known = steadyBox(node) && !slidIn(node, ctx);
     seen.set(node, known);
   }
 
@@ -9203,8 +9204,12 @@ const inkable = (sample: Sample): boolean =>
   !stroked(sample.style) &&
   shadowless(sample.style);
 
-const gradientsOnly = (node: Element, style: CSSStyleDeclaration): boolean =>
-  stillPaint(node, style) &&
+const gradientsOnly = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  (stillPaint(node, style) || slidIn(node, ctx)) &&
   argsOfList(style.backgroundImage).every(
     (layer) => layer === "none" || GRADIENT_CALL.test(layer)
   );
@@ -9255,7 +9260,7 @@ const inksOf = (
     own === null ||
     back === null ||
     back.outOfGamut ||
-    !gradientsOnly(owner.at, own)
+    !gradientsOnly(owner.at, own, ctx)
   ) {
     return null;
   }
@@ -9359,7 +9364,9 @@ const LAST = {
   held: false,
   painted: false,
   plain: false,
+  scrolled: false,
   seen: new WeakMap<RuleContext, WeakMap<Element, Kept>>(),
+  slides: false,
   tinted: false,
 };
 
@@ -9400,17 +9407,19 @@ const remember = (
 
 const rangeOutcome = (
   el: Element,
-  { el: target, values }: Swing,
+  states: readonly State[],
   { need, sample }: { need: number; sample: Sample },
   ctx: RuleContext
 ): Finding | null => {
-  const found = values.map((value) => {
-    HELD.set(target, value);
+  const found = states.map((state) => {
+    for (const [target, value] of state) {
+      HELD.set(target, value);
+    }
 
     try {
       return checkWith(el, ctx);
     } finally {
-      HELD.delete(target);
+      HELD.clear();
     }
   });
   const top = found.at(-1) ?? null;
@@ -9555,6 +9564,26 @@ const keptOr = (
   return kept?.target === ctx.target ? kept.found : found;
 };
 
+const EARLY_WAIT_MS = 50;
+
+const bareTo = (
+  el: Element,
+  { first }: Sample,
+  chain: readonly Element[],
+  nodes: readonly Element[],
+  ctx: RuleContext
+): boolean => {
+  if (nodes.length === 0) {
+    return false;
+  }
+
+  const text = first === null ? el.getBoundingClientRect() : textRectOf(first);
+  const { floor } = floorOf(chain, text, ctx);
+  const depth = floor === null ? chain.length : chain.indexOf(floor);
+
+  return nodes.some((node) => chain.indexOf(node) <= depth);
+};
+
 const motionOutcome = (
   el: Element,
   chain: readonly Element[],
@@ -9562,28 +9591,42 @@ const motionOutcome = (
   ctx: RuleContext
 ): Finding | null | undefined => {
   const motion = motionIn(chain, ctx);
+  const { kind, states } = motion;
 
-  if (motion === "moving") {
+  if (
+    kind === "moving" ||
+    bareTo(el, judged.sample, chain, motion.grounds, ctx)
+  ) {
     return unknownReview(MOVING_REASON, judged.need, judged.sample);
   }
 
-  const fade = motion === null ? fading(el, chain, ctx) : "quiet";
+  if (kind === "early") {
+    recheckLater(ctx, EARLY_WAIT_MS, el);
+
+    return keptOr(el, null, ctx);
+  }
+
+  LAST.scrolled ||= motion.scrolled;
+  LAST.slides ||= bareTo(el, judged.sample, chain, motion.slides, ctx);
+
+  const quiet = kind === "still" && states.length === 0;
+  const fade = quiet ? fading(el, chain, ctx) : "quiet";
 
   if (fade === "restless") {
     return unknownReview(REVEAL_REASON, judged.need, judged.sample);
   }
 
-  if (motion === "settling" || fade === "fading") {
+  if (kind === "settling" || fade === "fading") {
     return keptOr(el, null, ctx);
   }
 
-  if (motion === null || HELD.has(motion.el)) {
+  if (quiet || HELD.size > 0) {
     return undefined;
   }
 
   return judged.sealed
     ? unknownReview(SEALED_REASON, judged.need, judged.sample)
-    : rangeOutcome(el, motion, judged, ctx);
+    : rangeOutcome(el, states, judged, ctx);
 };
 
 const REPLAYABLE: ReadonlySet<string> = new Set([
@@ -9614,6 +9657,11 @@ const undecided = (found: Finding): boolean =>
 const approximate = (found: Finding): boolean =>
   LAST.tinted && found.tier === "certain";
 
+const slidden = (found: Finding | null): Finding | null =>
+  LAST.slides && found !== null && undecided(found)
+    ? { ...found, reason: MOVING_REASON }
+    : found;
+
 const replayable = (
   el: Element,
   found: Finding | null,
@@ -9621,6 +9669,8 @@ const replayable = (
 ): Sample | null => {
   if (
     LAST.held ||
+    LAST.scrolled ||
+    LAST.slides ||
     !LAST.plain ||
     found === null ||
     !(undecided(found) || approximate(found))
@@ -10225,6 +10275,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   LAST.held = false;
   LAST.painted = false;
   LAST.plain = false;
+  LAST.scrolled = false;
+  LAST.slides = false;
   LAST.tinted = false;
   RANGED.back = null;
 
@@ -10244,7 +10296,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   };
 
   try {
-    const found = replayed(el, rangedOf(checkWith(el, ctx)), ctx);
+    const found = replayed(el, slidden(rangedOf(checkWith(el, ctx))), ctx);
 
     if (!stirs()) {
       STIRRED.delete(el);
