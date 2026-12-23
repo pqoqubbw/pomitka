@@ -35,6 +35,14 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - An animation inside a pinned layer no longer makes `contrast`, `non-text-contrast` and `target` treat that layer as if it covered the whole page.
 - `name`, `non-text-contrast` and other checks look at a button again when only something inside it is shown, hidden or restyled.
 - The placeholder checks and `name` keep one answer while a script types and deletes a placeholder.
+- `list` reports a certain failure only when an item has no list around it or a list has no items. An item wrapped in a `div` and a stray element beside real items are `review`, and an empty divider in a list is not reported.
+- `aria-children` reports a certain failure only when the container has none of the children its role needs. An extra button beside real tabs is `review`.
+- `non-text-contrast` reads the button face that a child element paints under the icon, and leaves an icon that links to another site's home page to `review`, since logos are exempt.
+- `non-text-contrast` leaves a radio or checkbox to `review` when its label also draws an icon.
+- `placeholder-contrast` skips a placeholder without letters or digits, such as "○".
+- `name` asks for a look when the only name is an icon font character, or an svg title that browsers disagree on. `image-alt` asks instead of failing when the image has no source yet.
+- `contrast` judges text beside a small caret drawn after it and lifted a few pixels, as in Docusaurus menus.
+- A check now finishes on pages that restart a video or an animation again and again.
 - `clipped-text` ignores text that waits below its box for a reveal animation.
 - `user-select` gives the same answer for a slide at any scale.
 - Improve checks finish on pages that never stop changing, and a stylesheet that is still loading no longer hides their findings.

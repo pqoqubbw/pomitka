@@ -167,7 +167,23 @@ const twinOf = (video: HTMLVideoElement): Twin => {
   return twin;
 };
 
+type Seen = { again: boolean; src: string; time: number };
+
+const SEEN = new WeakMap<HTMLVideoElement, Seen>();
+
+const replays = (video: HTMLVideoElement): boolean => {
+  const { currentSrc: src, currentTime: time } = video;
+  const known = SEEN.get(video);
+  const again = known?.src === src && (known.again || time < known.time - NEAR);
+
+  SEEN.set(video, { again, src, time });
+
+  return again && !video.paused;
+};
+
 const resting = (video: HTMLVideoElement): boolean | "soon" => {
+  const again = replays(video);
+
   if (video.seeking) {
     hold(video, SEEK_MS);
 
@@ -180,7 +196,7 @@ const resting = (video: HTMLVideoElement): boolean | "soon" => {
 
   const left = video.duration - video.currentTime;
 
-  if (video.loop || !Number.isFinite(left) || left > MAX_REST) {
+  if (video.loop || again || !Number.isFinite(left) || left > MAX_REST) {
     return false;
   }
 

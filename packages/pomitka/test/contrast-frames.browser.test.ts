@@ -399,6 +399,40 @@ describe.skipIf(!REPLAYS)(
       expect(during).toStrictEqual([false, true, []]);
     });
 
+    it("retellai.com stops waiting for the end of a video that a script starts again", async () => {
+      document.body.innerHTML = `<section>${boxed("again", reel("again", TURNING_REEL), WHITE)}</section>`;
+
+      const video = reelOf("again");
+
+      await loaded(video);
+
+      video.addEventListener("ended", () => {
+        video.currentTime = 0;
+        void video.play();
+      });
+
+      video.playbackRate = STEADY;
+      await video.play();
+
+      engine = await audit("aa", [contrast]);
+
+      const live = engine;
+
+      await heard(video, "ended");
+      await heard(video, "seeked");
+      video.playbackRate = SLOW;
+
+      await vi.waitFor(async () => {
+        await live.flushNow();
+        await replayed(live);
+
+        expect([live.loading(), tiers(live)]).toStrictEqual([
+          false,
+          ["again:review"],
+        ]);
+      }, WAIT);
+    });
+
     it("linear.app/code reports nothing for text over a video that is still fading in, and leaves a video that pulses forever for review", async () => {
       document.body.innerHTML = `<section>
         <style>

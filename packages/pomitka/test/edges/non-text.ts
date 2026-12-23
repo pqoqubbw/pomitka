@@ -930,7 +930,7 @@ const ICONS: readonly EdgeCase[] = [
     why: "logos are exempt",
   },
   {
-    expect: { "#t": "certain" },
+    expect: { "#t": "review" },
     html: page(
       `<a href="/" id="t" aria-label="Close" style="${ICON_BUTTON}color:#eee">${SOLID}</a>`
     ),
@@ -1767,6 +1767,57 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
   },
 ];
 
+const FACES: EdgeCase[] = [
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div role="radiogroup" aria-label="Theme"><input type="radio" id="t" name="theme" style="appearance:none;position:absolute;width:1px;height:1px;margin:-1px;opacity:0"><label for="t" style="display:inline-block;width:32px;height:32px;box-sizing:border-box;border:1px solid #eee;border-radius:16px"><span style="display:block;color:#222">${SOLID}</span></label></div>`
+    ),
+    name: "turbo.build theme switch, a radio drawn as a dark icon in a faint ring",
+    why: "the icon marks the radio, the ring only decorates it",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}position:relative;color:#fafafa"><span style="position:absolute;inset:0;background:#14191e"></span><span style="position:relative">${SOLID}</span></a>`
+    ),
+    name: "remote.com arrow over a face painted by a sibling span",
+    why: "the icon sits on the dark span, 17:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}position:relative;color:#fafafa"><span style="position:absolute;inset:0;background:rgba(0,0,0,0.3)"></span><span style="position:relative">${SOLID}</span></a>`
+    ),
+    name: "an arrow over a see-through face painted by a sibling span",
+    why: "what shows through the face is not read, so a person should look",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}position:relative;color:#fafafa"><span style="position:absolute;inset:0;background:#eee"></span><span style="position:relative">${SOLID}</span></a>`
+    ),
+    name: "an arrow over a light face painted by a sibling span",
+    why: "faint on the span too, but the order of the two is not proven",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}position:relative;color:#ddd">${SOLID}<span style="position:absolute;left:100%;top:0;width:8px;height:8px;background:#14191e"></span></a>`
+    ),
+    name: "a faint arrow with a dark dot beside it",
+    why: "the dot does not reach the icon",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<a href="https://jfrog.com/" id="t" aria-label="JFrog" style="${ICON_BUTTON}color:#ddd">${SOLID}</a>`
+    ),
+    name: "jenkins.io sponsor icon that links to another site's home page",
+    why: "1.4.11 exempts logos, and a link to a home page is likely one",
+  },
+];
+
 const SUITES = {
   "non-text": {
     "field-boundary": BOUNDARY,
@@ -1779,6 +1830,7 @@ const SUITES = {
       ...SPRITES,
       ...DRAWN_BOXES,
       ...OFF_CANVAS,
+      ...FACES,
     ],
   },
 } satisfies Readonly<

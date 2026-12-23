@@ -1393,6 +1393,24 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .menu { width: 90px; background: rgb(255, 255, 255); font: 500 16px/26px sans-serif; }
+        .menu a { color: rgb(28, 30, 33); }
+        .menu a::after { content: ""; display: inline-block; position: relative; top: 2px; margin-left: 5px; border: 6px solid transparent; border-top-color: currentcolor; border-bottom: 0; transform: translateY(-50%); }
+        .menu a.high::after { transform: translateY(-300%); }
+        .menu a.tall::after { border-top-width: 20px; }
+      </style>
+      <div class="menu">
+        <a>30.5</a><br>
+        <a>Documentation pages</a><br>
+        <a style="color: rgb(150, 150, 150)" data-expect="contrast:certain">29.7</a><br>
+        <a class="high" data-expect="contrast:review">Documentation pages</a><br>
+        <a class="tall" data-expect="contrast:review">Documentation pages</a>
+      </div>`,
+    name: "docusaurus.io, playwright.dev and jestjs.io version menu with a lifted caret after the text",
+  },
+  {
+    html: `
+      <style>
         html { overflow: auto; }
         .page { position: relative; }
         .page::after { content: ""; position: fixed; top: 80px; right: 24px; width: 85px; height: 225px; z-index: 10; background: rgb(200, 0, 0); }

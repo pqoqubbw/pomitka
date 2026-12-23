@@ -1,7 +1,7 @@
-import { explicitRole } from "../core/aria";
+import { explicitRole, roleOf } from "../core/aria";
 import { describe, isAriaHidden, tagOf, isContents } from "../core/dom";
 import { attrOf, hasAttrOf, upOf } from "../core/el";
-import { PRESENTATIONAL } from "../core/keywords";
+import { PRESENTATIONAL, TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -23,6 +23,12 @@ const CUSTOM_LIST_REASON = "a custom element may expose a list role";
 const CUSTOM_ITEM_REASON = "a custom element may expose a listitem role";
 
 const STRAY_CONTENTS_REASON = "the wrapper uses display:contents";
+
+const BETWEEN_REASON =
+  "an element sits between the list and its item, and browsers still expose the item";
+
+const BESIDE_REASON =
+  "it sits beside real items, which screen readers still announce as a list";
 
 const MENU_REASON = "menu is often used as a toolbar of buttons";
 
@@ -59,6 +65,37 @@ const listBehindWrappers = (el: Element): boolean => {
   }
 
   return node !== null && node !== el && isListLike(node);
+};
+
+const LISTS = "ul, ol, menu, dir, [role]";
+
+const CONTENT =
+  "a[href], audio, button, canvas, hr, iframe, img, input, object, select, svg, textarea, video, [aria-label], [aria-labelledby], [role], [tabindex]";
+
+const isBlank = (el: Element): boolean =>
+  (el.textContent ?? "").trim() === "" &&
+  !el.matches(CONTENT) &&
+  el.querySelector(CONTENT) === null;
+
+const holdsItems = (el: Element): boolean =>
+  [...el.querySelectorAll("li")].some(
+    (item) => upOf(item)?.closest(LISTS) === el
+  );
+
+const isPassable = (el: Element): boolean =>
+  (el.localName === "li" && !hasAttrOf(el, "role")) ||
+  TRANSPARENT_ROLES.has(roleOf(el));
+
+const listAbove = (el: Element): { list: Element; through: Element } | null => {
+  let through = el;
+  let node = upOf(el);
+
+  while (node && !isListLike(node) && isPassable(node)) {
+    through = node;
+    node = upOf(node);
+  }
+
+  return node !== null && isListLike(node) ? { list: node, through } : null;
 };
 
 const checkItem = (el: Element): Finding | null => {
@@ -116,6 +153,25 @@ const checkItem = (el: Element): Finding | null => {
     };
   }
 
+  const above = listAbove(el);
+
+  if (above !== null) {
+    return CONTAINERS.has(above.list.localName) &&
+      !hasAttrOf(above.list, "role") &&
+      above.through.localName !== "li"
+      ? null
+      : {
+          data: {
+            kind: "item",
+            problem: "li wrapped inside the list",
+            ...around,
+          },
+          reason: BETWEEN_REASON,
+          rule: RULE_ID,
+          tier: "review",
+        };
+  }
+
   return {
     data: {
       kind: "item",
@@ -145,7 +201,8 @@ const checkContainer = (el: Element): Finding | null => {
       child.localName !== "slot" &&
       explicitRole(child) !== "listitem" &&
       attrOf(child, "aria-hidden")?.trim().toLowerCase() !== "true" &&
-      isRenderedChild(child)
+      isRenderedChild(child) &&
+      !isBlank(child)
     ) {
       stray = child;
       break;
@@ -194,6 +251,16 @@ const checkContainer = (el: Element): Finding | null => {
     };
   }
 
+  if (holdsItems(el)) {
+    return {
+      data,
+      reason:
+        stray.querySelector("li") === null ? BESIDE_REASON : BETWEEN_REASON,
+      rule: RULE_ID,
+      tier: "review",
+    };
+  }
+
   return { data, rule: RULE_ID, tier: "certain" };
 };
 
@@ -218,13 +285,16 @@ const CHILD_NOTES = new Map([
 ]);
 
 const CHILD_LINES = new Map([
+  [BESIDE_REASON, "Screen readers may leave it out of the count"],
   [CUSTOM_ITEM_REASON, "It may act as a list item"],
   [MENU_REASON, "Menus often hold a toolbar of buttons"],
   [STRAY_CONTENTS_REASON, "Browsers may skip it in the count"],
 ]);
 
 const isWrapped = (issue: Issue): boolean =>
-  issue.reason === WRAPPER_REASON || issue.reason === CONTENTS_REASON;
+  issue.reason === WRAPPER_REASON ||
+  issue.reason === CONTENTS_REASON ||
+  issue.reason === BETWEEN_REASON;
 
 const tagIn = (issue: Issue): string => String(issue.data?.tag ?? "div");
 
@@ -245,7 +315,7 @@ const headline = (issue: Issue): string => {
       : "not inside a <ul> or <ol>";
   }
 
-  return issue.reason === WRAPPER_REASON
+  return isWrapped(issue)
     ? "extra wrapper between it and its items"
     : `child <${tagIn(issue)}> isn't <li>`;
 };
@@ -285,7 +355,7 @@ const card = (issue: Issue): CardCopy => {
     return itemCard(issue);
   }
 
-  if (issue.reason === WRAPPER_REASON) {
+  if (isWrapped(issue)) {
     return {
       line: "Browsers may drop them from the list",
       sheet: [

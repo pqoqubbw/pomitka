@@ -90,6 +90,9 @@ const THROUGH_LI_REASON =
 const BARE_LI_REASON =
   "an li outside a list has no list item role, it may be a heading or a divider";
 
+const EXTRA_REASON =
+  "it sits beside items this role allows, and ARIA 1.2 only asks for at least one of them";
+
 const ACTION_REASON =
   "it is an action of an item through aria-actions, which the ARIA 1.3 draft allows here and ARIA 1.2 does not";
 
@@ -105,6 +108,7 @@ const LINES: ReadonlyMap<string, string> = new Map([
   [CUSTOM_REASON, "It may set its own role inside"],
   [THROUGH_LI_REASON, "An li in between may hide its role"],
   [BARE_LI_REASON, "It may be a heading or a divider"],
+  [EXTRA_REASON, "Screen readers may count it as an item or skip it"],
   [ACTION_REASON, "Only the ARIA 1.3 draft allows item actions here"],
 ]);
 
@@ -367,8 +371,14 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     found.push(textFinding(el));
   }
 
-  walk(ownedOf(el, ctx), allowed, role, false, found, actionsIn(el, ctx));
-
+  const matched = walk(
+    ownedOf(el, ctx),
+    allowed,
+    role,
+    false,
+    found,
+    actionsIn(el, ctx)
+  );
   const worst = found.find((item) => item.tier === "certain") ?? found[0];
 
   if (worst === undefined) {
@@ -384,11 +394,11 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     ...(worst.text === undefined ? {} : { text: worst.text }),
   };
 
-  return worst.tier === "certain"
+  return worst.tier === "certain" && !matched
     ? { data, rule: RULE_ID, tier: "certain" }
     : {
         data,
-        reason: worst.reason ?? "",
+        reason: worst.reason ?? EXTRA_REASON,
         rule: RULE_ID,
         tier: "review",
       };

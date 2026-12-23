@@ -91,6 +91,10 @@ type Instance = {
 };
 
 const OWN_PREFIX = "pomitka";
+const SETTLE_PATIENCE_MS = 8000;
+
+const PATIENT_PART = 0.8;
+
 const SETTLE_POLL_MS = 50;
 const SETTLE_TIMEOUT_MS = 10_000;
 
@@ -253,10 +257,13 @@ const createInstance = (
 
   const calmBy = async (
     deadline: number,
+    patience: number,
     after: number,
     spare: boolean,
     released: number
   ): Promise<boolean> => {
+    const patient = performance.now() < patience;
+
     if (engine.loading()) {
       const left = deadline - performance.now();
 
@@ -266,7 +273,13 @@ const createInstance = (
 
       await engine.rest(Math.min(SETTLE_POLL_MS, left));
 
-      return await calmBy(deadline, engine.stats.passes + 1, true, released);
+      return await calmBy(
+        deadline,
+        patience,
+        patient ? engine.stats.passes + 1 : after,
+        patient,
+        released
+      );
     }
 
     if (calm()) {
@@ -274,7 +287,7 @@ const createInstance = (
     }
 
     const now = holdsReleased();
-    const owed = spare || now !== released;
+    const owed = patient && (spare || now !== released);
     const done = engine.stats.passes >= after;
 
     if (done && !(owed && engine.pending())) {
@@ -300,6 +313,7 @@ const createInstance = (
 
     return await calmBy(
       deadline,
+      patience,
       done ? engine.stats.passes + 1 : after,
       owed && !done,
       now
@@ -308,6 +322,8 @@ const createInstance = (
 
   const settled = async (timeout = SETTLE_TIMEOUT_MS): Promise<boolean> => {
     const deadline = performance.now() + timeout;
+    const patience =
+      performance.now() + Math.min(SETTLE_PATIENCE_MS, timeout * PATIENT_PART);
     const released = holdsReleased();
 
     engine.drain();
@@ -316,7 +332,7 @@ const createInstance = (
 
     await engine.rest(Math.min(SETTLE_POLL_MS, timeout));
 
-    return await calmBy(deadline, after, true, released);
+    return await calmBy(deadline, patience, after, true, released);
   };
 
   const watchSettled = async (): Promise<void> => {

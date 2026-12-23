@@ -1278,6 +1278,10 @@ const createEngine = (options: EngineOptions): Engine => {
     return now - endingFrom < ENDING_BUDGET_MS;
   };
 
+  const stillEnding = (): boolean =>
+    settling > 0 &&
+    (endingFrom === 0 || performance.now() - endingFrom < ENDING_BUDGET_MS);
+
   const markShallow = (el: Element | null): void => {
     if (el && !ignored(el)) {
       shallow.add(el);
@@ -4512,7 +4516,7 @@ const createEngine = (options: EngineOptions): Engine => {
       imagesLoading() ||
       rechecksPending() ||
       endingSoon() ||
-      settling > 0 ||
+      stillEnding() ||
       carry !== null ||
       holding(),
     refresh,

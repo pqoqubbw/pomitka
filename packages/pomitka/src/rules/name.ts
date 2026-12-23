@@ -78,7 +78,18 @@ const FRAMES = "iframe, frame";
 const INVISIBLE_REASON =
   "the control is invisible and may sit on top of a visible one";
 
+const DIALOG_REASON = "a dialog without a name is announced only by its role";
+
 const TOOLTIP_REASON = "tooltip text often arrives when it opens";
+
+const TITLE_REASON =
+  "an svg inside has a title but a presentational role, and browsers disagree on whether the title still names it";
+
+const GLYPH_REASON =
+  "its name is only a character of an icon font, which screen readers can't read";
+
+const GLYPHS: Readonly<RegExp> = /^[\p{Co}\s]+$/u;
+
 const LINE_MAX = 40;
 
 const STATUS_REASON = "status indicators are often described by nearby text";
@@ -89,6 +100,18 @@ const CROSS_ROOT_REASON =
 const frameInFocusOrder = (el: Element): boolean =>
   !PRESENTATIONAL_ROLES.has(declaredRole(el) ?? "") &&
   !(hasAttrOf(el, "tabindex") && hasTabIndex(el) && el.tabIndex < 0);
+
+const titledInside = (el: Element): boolean =>
+  [...el.querySelectorAll("svg > title")].some((title) => {
+    const svg = title.parentElement;
+
+    return (
+      (title.textContent ?? "").trim() !== "" &&
+      svg !== null &&
+      PRESENTATIONAL_ROLES.has(explicitRole(svg) ?? "") &&
+      !isAriaHidden(svg)
+    );
+  });
 
 const roleToCheck = (el: Element): string | null => {
   if (el.localName === "area") {
@@ -276,6 +299,37 @@ const imageMapCheck = (img: Element): Finding[] | null => {
   return findings.length === 0 ? null : findings;
 };
 
+const asked = (role: string, reason: string): Finding => ({
+  data: { role },
+  reason,
+  rule: RULE_ID,
+  tier: "review",
+});
+
+const doubtOf = (
+  el: Element,
+  role: string,
+  { crossRoot, unsure }: ReturnType<typeof accessibleName>
+): string | null => {
+  if (crossRoot) {
+    return CROSS_ROOT_REASON;
+  }
+
+  if (unsure) {
+    return UNSURE_REASON;
+  }
+
+  if (titledInside(el)) {
+    return TITLE_REASON;
+  }
+
+  if (OPTIONAL_ROLES.has(role)) {
+    return role === "tooltip" ? TOOLTIP_REASON : DIALOG_REASON;
+  }
+
+  return STATUS_ROLES.has(role) ? STATUS_REASON : null;
+};
+
 const check = (el: Element): Finding | Finding[] | null => {
   if (el.localName === "img" && hasAttrOf(el, "usemap")) {
     return imageMapCheck(el);
@@ -303,74 +357,39 @@ const check = (el: Element): Finding | Finding[] | null => {
     return null;
   }
 
-  const { crossRoot, name, unsure } = accessibleName(el);
+  const named = accessibleName(el);
 
-  if (name !== "") {
-    return null;
+  if (named.name !== "") {
+    return GLYPHS.test(named.name) &&
+      !OPTIONAL_ROLES.has(role) &&
+      !isInvisible(el)
+      ? asked(role, GLYPH_REASON)
+      : null;
   }
 
   if (isInvisible(el)) {
-    if (OPTIONAL_ROLES.has(role)) {
-      return null;
-    }
-
-    return {
-      data: { role },
-      reason: INVISIBLE_REASON,
-      rule: RULE_ID,
-      tier: "review",
-    };
+    return OPTIONAL_ROLES.has(role) ? null : asked(role, INVISIBLE_REASON);
   }
 
-  if (crossRoot) {
-    return {
-      data: { role },
-      reason: CROSS_ROOT_REASON,
-      rule: RULE_ID,
-      tier: "review",
-    };
-  }
+  const reason = doubtOf(el, role, named);
 
-  if (unsure) {
-    return {
-      data: { role },
-      reason: UNSURE_REASON,
-      rule: RULE_ID,
-      tier: "review",
-    };
-  }
-
-  if (OPTIONAL_ROLES.has(role)) {
-    return {
-      data: { role },
-      reason:
-        role === "tooltip"
-          ? TOOLTIP_REASON
-          : "a dialog without a name is announced only by its role",
-      rule: RULE_ID,
-      tier: "review",
-    };
-  }
-
-  if (STATUS_ROLES.has(role)) {
-    return {
-      data: { role },
-      reason: STATUS_REASON,
-      rule: RULE_ID,
-      tier: "review",
-    };
-  }
-
-  return { data: { role }, rule: RULE_ID, tier: "certain" };
+  return reason === null
+    ? { data: { role }, rule: RULE_ID, tier: "certain" }
+    : asked(role, reason);
 };
 
-const headline = (): string => "no accessible name";
+const headline = (issue: Issue): string =>
+  issue.reason === GLYPH_REASON
+    ? "named only by an icon font character"
+    : "no accessible name";
 
 const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
   [INVISIBLE_REASON, "Invisible, may cover a visible control"],
   [UNSURE_REASON, "Its name may come from shadow DOM"],
   [TOOLTIP_REASON, "Tooltip text often arrives on open"],
   [STATUS_REASON, "Often described by nearby text"],
+  [TITLE_REASON, "Its icon has a title that some browsers skip"],
+  [GLYPH_REASON, "An icon font character isn't a word"],
   [CROSS_ROOT_REASON, "Its label is outside its shadow root"],
 ]);
 

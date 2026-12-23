@@ -751,11 +751,40 @@ const ownShift = (style: CSSStyleDeclaration): Shift | null => {
     : times(turn, times(stretch, shift));
 };
 
+const FLEX = /^(?:inline-)?flex$/u;
+
+const CAP_PART = 0.7;
+
+const LINE_ALIGNED: ReadonlySet<string> = new Set([
+  "inline-block",
+  "inline-flex",
+]);
+
+const liftOver = (host: Element, style: CSSStyleDeclaration): number => {
+  const { display, fontSize, lineHeight, writingMode } = getComputedStyle(host);
+  const size = leadingNumber(fontSize);
+
+  if (
+    !LINE_ALIGNED.has(style.display) ||
+    style.verticalAlign !== "baseline" ||
+    FLEX.test(display) ||
+    writingMode !== "horizontal-tb" ||
+    (lineHeight !== "normal" && leadingNumber(lineHeight) < size)
+  ) {
+    return 0;
+  }
+
+  const [, height] = sizeOfPseudo(style);
+
+  return Math.max(0, size * CAP_PART - height - px(style.marginBottom));
+};
+
 const staysInBox = (
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
   gap: number | null,
-  mixed: boolean
+  mixed: boolean,
+  lift: number
 ): boolean => {
   const row = gap !== null;
   const shift = ownShift(style);
@@ -775,7 +804,7 @@ const staysInBox = (
 
   return (
     out !== null &&
-    (row || pseudo === "::before" || out.top >= -SLACK) &&
+    (row || pseudo === "::before" || out.top >= -lift - SLACK) &&
     (row || pseudo === "::after" || out.bottom <= height + SLACK) &&
     (!(textOnLeft || mixed) || out.left >= -room(style.marginLeft) - SLACK) &&
     ((textOnLeft && !mixed) ||
@@ -1113,7 +1142,13 @@ const inFlow = (
 ): boolean =>
   IN_FLOW.has(style.position) &&
   style.float === "none" &&
-  staysInBox(style, pseudo, gap, gap !== null && ordered(host)) &&
+  staysInBox(
+    style,
+    pseudo,
+    gap,
+    gap !== null && ordered(host),
+    liftOver(host, style)
+  ) &&
   translateStays(style, pseudo, gap !== null) &&
   (gap === null ? TOWARD_TEXT[pseudo] : rowSides(host, style, pseudo)).every(
     (margin) => leadingNumber(style[margin]) + (gap ?? 0) >= 0
@@ -1128,8 +1163,6 @@ const inFlow = (
           risesAway(style, pseudo)))));
 
 const GRID = /^(?:inline-)?grid$/u;
-
-const FLEX = /^(?:inline-)?flex$/u;
 
 const gridPlaced = (
   hostStyle: CSSStyleDeclaration,

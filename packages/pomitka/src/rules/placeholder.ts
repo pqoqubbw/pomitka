@@ -16,7 +16,7 @@ import {
   tagOf,
 } from "../core/dom";
 import { attrOf, matchesOf } from "../core/el";
-import { WIDE_COLOR } from "../core/keywords";
+import { HUMAN_TEXT, WIDE_COLOR } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { placeholderOf } from "../core/placeholder";
 import { SCHEME_REASON } from "../core/reasons";
@@ -139,13 +139,13 @@ const browserLook = (
 
 const isField = (el: Element): boolean => {
   if (el instanceof HTMLTextAreaElement) {
-    return placeholderOf(el).trim() !== "";
+    return HUMAN_TEXT.test(placeholderOf(el));
   }
 
   return (
     el instanceof HTMLInputElement &&
     TEXT_TYPES.has(el.type) &&
-    placeholderOf(el).trim() !== ""
+    HUMAN_TEXT.test(placeholderOf(el))
   );
 };
 

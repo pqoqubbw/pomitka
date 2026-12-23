@@ -2201,8 +2201,16 @@ const CASES: readonly Case[] = [
 
   {
     at: "ol",
-    html: "<ol><div>stray</div><li>fine</li></ol>",
+    html: "<ol><div>stray</div></ol>",
     line: "Left out of the item count",
+    rule: list,
+    sheet: ["− <div>…</div>", "+ <li>…</li>", "// or move it out of the list"],
+    title: "Child <div> isn't <li>",
+  },
+  {
+    at: "ol",
+    html: "<ol><div>stray</div><li>fine</li></ol>",
+    line: "Screen readers may leave it out of the count",
     rule: list,
     sheet: ["− <div>…</div>", "+ <li>…</li>", "// or move it out of the list"],
     title: "Child <div> isn't <li>",

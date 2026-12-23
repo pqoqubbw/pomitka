@@ -26,7 +26,7 @@ import {
   visuallyHidden,
 } from "../core/dom";
 import { attrOf, closestOf, isTextNode, matchesOf, parentOf } from "../core/el";
-import { PSEUDOS, SIDES, HUMAN_TEXT } from "../core/keywords";
+import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { paintsAbove } from "../core/order";
 import { prepareCssAndCover } from "../core/prepare";
@@ -2240,6 +2240,70 @@ const logoLike = (control: Element, graphic: Element): boolean =>
     )
   );
 
+const isOtherSite = (control: Element): boolean => {
+  if (!(control instanceof HTMLAnchorElement)) {
+    return false;
+  }
+
+  const { hostname, pathname, protocol, search } = control;
+
+  return (
+    WEB_PROTOCOLS.has(protocol) &&
+    hostname !== location.hostname &&
+    pathname === "/" &&
+    search === ""
+  );
+};
+
+const covers = (outer: DOMRect, inner: DOMRect): boolean =>
+  outer.left <= inner.left &&
+  outer.right >= inner.right &&
+  outer.top <= inner.top &&
+  outer.bottom >= inner.bottom;
+
+const overlaps = (a: DOMRect, b: DOMRect): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+const faceUnder = (
+  control: Element,
+  icon: Element,
+  rect: DOMRect
+): Rgba | "unknown" | null => {
+  let face: Rgba | "unknown" | null = null;
+
+  for (const node of control.querySelectorAll("*")) {
+    if (
+      node.contains(icon) ||
+      icon.contains(node) ||
+      isInvisible(node) ||
+      !paintsSomething(node)
+    ) {
+      continue;
+    }
+
+    const box = node.getBoundingClientRect();
+
+    if (!overlaps(box, rect)) {
+      continue;
+    }
+
+    const style = getComputedStyle(node);
+    const color = parseColor(style.backgroundColor);
+
+    face =
+      color !== null &&
+      !color.outOfGamut &&
+      color.rgba.a === 1 &&
+      style.backgroundImage === "none" &&
+      style.opacity === "1" &&
+      covers(box, rect)
+        ? color.rgba
+        : "unknown";
+  }
+
+  return face;
+};
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -2307,7 +2371,17 @@ const iconFinding = (
     return review(REASONS.mark, data);
   }
 
-  if (BRANDS.test(accessibleName(control).name)) {
+  const face = faceUnder(control, graphic.el, rect);
+
+  if (face !== null) {
+    if (face !== "unknown" && contrastRatio(colors.fg, face) >= NEED) {
+      return null;
+    }
+
+    reasons.unshift(REASONS.children);
+  }
+
+  if (BRANDS.test(accessibleName(control).name) || isOtherSite(control)) {
     reasons.unshift(REASONS.brand);
   }
 
@@ -2523,7 +2597,7 @@ const boxReasons = (
     reasons.push(REASONS.pseudo);
   }
 
-  if (children.present) {
+  if (children.present || !children.sure) {
     reasons.push(REASONS.children);
   }
 

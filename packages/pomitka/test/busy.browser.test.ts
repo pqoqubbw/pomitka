@@ -14,6 +14,7 @@ const FIND_WITHIN_MS = 700;
 const FRAME_GAP_MS = 100;
 const SLOW_RULE_MS = 250;
 const HELD_CHECK = 5;
+const RENDER_MS = 80;
 
 const live: Instance[] = [];
 
@@ -197,6 +198,47 @@ describe("a page that never settles", () => {
           { interval: 10, timeout: FIND_WITHIN_MS }
         )
         .toBe(true);
+    } finally {
+      window.clearInterval(ticker);
+    }
+  });
+
+  it("settles when every check of an updating page starts another render", async () => {
+    document.body.innerHTML =
+      '<main><h1>dashboard</h1><p id="feed" class="on">live</p></main>';
+
+    const feed = document.querySelector("#feed");
+    const ticker = window.setInterval(() => {
+      feed?.classList.toggle("on");
+    }, TICK_MS);
+    const rendering: Rule = {
+      check: () => {
+        const release = holdRechecks();
+
+        window.setTimeout(release, RENDER_MS);
+
+        return null;
+      },
+      meta: {
+        family: "structure",
+        help: "",
+        id: "probe-render",
+        label: "probe",
+        level: "a",
+        source: "WCAG 2.2",
+        tier: "review",
+        title: "probe",
+        wcag: "1.3.1",
+      },
+      scope: "element",
+    };
+
+    try {
+      const instance = createPomitka({ rules: [rendering] });
+
+      live.push(instance);
+
+      await expect(instance.settled(SETTLE_WITHIN_MS)).resolves.toBe(true);
     } finally {
       window.clearInterval(ticker);
     }
