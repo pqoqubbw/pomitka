@@ -43,6 +43,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name` asks for a look when the only name is an icon font character, or an svg title that browsers disagree on. `image-alt` asks instead of failing when the image has no source yet.
 - `contrast` judges text beside a small caret drawn after it and lifted a few pixels, as in Docusaurus menus.
 - A check now finishes on pages that restart a video or an animation again and again.
+- `contrast` looks at what lies under a text with a `text-shadow` even when the shadow already makes it readable on its own background. White text with a dark shadow over a bright photo used to pass without a look, and is now `review`.
+- `contrast` waits up to 3 seconds for a layer near the text to finish its entrance animation, such as a heading that sharpens out of a blur, before it asks for a look.
+- `contrast` reads a page whose `body` sets `overflow` the same way as any other page, so its fixed header is no longer compared with layers further down.
 - `clipped-text` ignores text that waits below its box for a reveal animation.
 - `user-select` gives the same answer for a slide at any scale.
 - Improve checks finish on pages that never stop changing, and a stylesheet that is still loading no longer hides their findings.
