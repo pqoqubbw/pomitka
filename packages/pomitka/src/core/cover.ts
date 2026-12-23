@@ -2563,26 +2563,8 @@ const screened = (
   );
 };
 
-const underneath = (
-  index: Index,
-  pin: Element,
-  el: Element,
-  ctx: RuleContext
-): boolean => {
-  const own = levelOf(el, ctx);
-  const theirs = levelOf(pin, ctx);
-
-  if (own === null || theirs === null || theirs.el !== pin) {
-    return false;
-  }
-
-  return (
-    own.z > theirs.z ||
-    (own.z === theirs.z &&
-      (index.orders.get(pin) ?? Number.POSITIVE_INFINITY) <
-        (index.orders.get(own.el) ?? Number.NEGATIVE_INFINITY))
-  );
-};
+const underneath = (pin: Element, el: Element): boolean =>
+  !pin.contains(el) && !paintsAbove(pin, el);
 
 const fenceOf = (target: Element, pin: Element): Element | null => {
   for (
@@ -3489,7 +3471,7 @@ const pinnedCover = (
     const stays = fixed && pin.fixed && viewFixed(pin.el);
 
     if (
-      !(pin.below || pin.full || underneath(index, pin.el, el, ctx)) ||
+      !(pin.below || pin.full || underneath(pin.el, el)) ||
       pin.el === root ||
       kin.related(pin.el) ||
       parked(pin, rest, index, seen, ctx) ||
@@ -3501,7 +3483,7 @@ const pinnedCover = (
       return false;
     }
 
-    const deep = !pin.below && underneath(index, pin.el, el, ctx);
+    const deep = !pin.below && underneath(pin.el, el);
 
     return (
       (!deep || harmless !== null) &&

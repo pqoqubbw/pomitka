@@ -168,7 +168,10 @@ describe("layers that add up under a text", () => {
 
       const shown = async (): Promise<void> => {
         await expect
-          .poll(() => mismatches(running, "aa"), { interval: 50, timeout: 5000 })
+          .poll(() => mismatches(running, "aa"), {
+            interval: 50,
+            timeout: 5000,
+          })
           .toStrictEqual([]);
       };
 
@@ -186,4 +189,24 @@ describe("layers that add up under a text", () => {
       }
     }
   );
+
+  it.each([
+    ["a clip path", "clip-path: inset(0)"],
+    ["an isolated wrapper", "isolation: isolate"],
+    ["a wrapper with a z-index", "position: relative; z-index: 1"],
+  ])("sees a fixed layer inside %s under a fixed header", async (_, wrap) => {
+    document.body.innerHTML = `
+      <header style="position: fixed; z-index: 100; top: 0; left: 0; right: 0">
+        <p style="margin: 30px 0 0 100px; width: 130px; color: rgb(255, 255, 255); font: 20px/27px Arial" ${FAILS}>How it works</p>
+      </header>
+      <section style="height: 700px; background: rgb(0, 0, 0)">
+        <div style="${wrap}; height: 700px">
+          <div style="position: fixed; inset: 0"><div style="${FULL}; background: rgb(204, 204, 204)"></div></div>
+        </div>
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });
