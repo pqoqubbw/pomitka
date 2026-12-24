@@ -961,7 +961,7 @@ const sweptPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
     style.transformOrigin
   );
 
-  if (tokensOf(style, "rotate").length === 0) {
+  if (tokensOf(style, "rotate").every((turn) => turn === "0deg")) {
     return new DOMRect(out.x + dx, out.y + dy, out.width, out.height);
   }
 

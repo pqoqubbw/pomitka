@@ -29,6 +29,7 @@ import {
   inkOver,
   outOfReach,
   projectInto,
+  pseudoReach,
   slides,
   steadyBox,
   stirAnew,
@@ -6136,20 +6137,37 @@ const shownThrough = (
   return { opacity, sheer };
 };
 
-const foreVeils = (node: Element, text: DOMRect, ctx: RuleContext): boolean => {
-  const { coat, swings } = foreOf(node, text, ctx);
+const foreMeets = (node: Element, el: Element, ctx: RuleContext): boolean =>
+  (readLayer(node, ctx).look?.fills ?? []).some(
+    ({ rect }) => rect.width < FAR && inkOver(el, rect)
+  ) ||
+  pseudoReach(node).some((rect) => inkOver(el, rect)) ||
+  PSEUDOS.some((pseudo) =>
+    visibleShadow(getComputedStyle(node, pseudo).boxShadow)
+  );
+
+const foreVeils = (
+  node: Element,
+  { el, text }: Judge,
+  ctx: RuleContext
+): boolean => {
+  const { aside, coat, swings } = foreOf(node, text, ctx);
 
   return (
-    coat === null || coat.flat().some(({ a }) => a > 0 && (a < 1 || swings))
+    (coat === null ||
+      coat.flat().some(({ a }) => a > 0 && (a < 1 || swings))) &&
+    (aside || swings || !inkOver(el, text) || foreMeets(node, el, ctx))
   );
 };
 
 const veils = (
   node: Element,
   style: CSSStyleDeclaration,
-  { el, text }: Judge,
+  judge: Judge,
   { away, ctx }: { away: boolean; ctx: RuleContext }
 ): boolean => {
+  const { el, text } = judge;
+
   if (!paintsAbove(node, el)) {
     return false;
   }
@@ -6173,7 +6191,7 @@ const veils = (
   return (
     !solid &&
     seen > 0 &&
-    (fill !== 0 || drawn || (!away && foreVeils(node, text, ctx)))
+    (fill !== 0 || drawn || (!away && foreVeils(node, judge, ctx)))
   );
 };
 
@@ -8451,11 +8469,8 @@ const hasSeveral = (
 ): boolean =>
   (coat?.length ?? 0) > (!shadow && groundAt(node, style, ctx).paints ? 0 : 1);
 
-const laidBy = (
-  coat: Coat | null,
-  { tinted }: Show,
-  solid: boolean
-): Rgba[][] => seenIn(coat === null || (tinted && !solid) ? [SHADES] : coat);
+const laidBy = (coat: Coat | null, show: Show, solid: boolean): Rgba[][] =>
+  seenIn(coat === null || (show.tinted && !solid) ? [SHADES] : coat);
 
 const clearIn = ({ plain, soft }: Show, solid: boolean): boolean =>
   solid ? soft : plain;

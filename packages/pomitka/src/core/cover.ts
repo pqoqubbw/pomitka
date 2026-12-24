@@ -4406,6 +4406,7 @@ export {
   textCovered,
   textRects,
   projectInto,
+  pseudoReach,
   slides,
   underOthers,
   steadyBox,
