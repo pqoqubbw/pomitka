@@ -161,6 +161,21 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer asks about a failing text because a closed full-screen menu sits transparent behind the page. A transparent fixed background that may still fade in gives the text over it one answer at every scroll position.
 - `contrast` updates text in a pinned header when the page changes its theme right after a scroll. It used to keep the old answer until the next change.
 - `contrast` no longer switches between a pass and "Contrast?" while a blurred light or a breathing shadow moves near a text, or while an SVG draws in another part of its box.
+- `contrast` judges text that a loop carries under edge overlays or faded pseudo-elements where the text is clear of them. It used to ask about every logo or quote in such a row.
+- `contrast` follows a spinning or overshooting shadow around the text through its whole animation.
+- `contrast` keeps the answer about a text that a script reveals on scroll when the text dims again, and keeps a failure while a script fades the text that has it.
+- `contrast` reads the columns of a table with hidden cells and cells that span columns, and checks the cells again when the style of a `<col>` changes.
+- `contrast` reads `filter: drop-shadow()` by its color, its blur and its distance to the text. The shadow of a nearby icon or card used to turn the text beside it into a question.
+- `contrast` looks past a wrapper that only drops the shadow of what it holds, as the Osano cookie window does.
+- `contrast` treats an opaque gradient on `body` as solid when a layer over it uses a blend mode.
+- `contrast` reads a chevron drawn after a link with a turned border, and the glass a `::before` paints under a navigation bar.
+- `contrast` treats a mask over content that a script slides as a box that clips it. A card resting outside the faded edge used to be judged as if it were in the fade.
+- `contrast` knows that a sticky box stands still when `html` and `body` both hide their overflow, because such a page never scrolls.
+- `contrast` judges text in sticky sections that slide over each other like a stack of cards. An opaque section covers the one before it, so the two never mix.
+- `contrast` judges text in a dialog or a panel with its own opaque background and scroll, whatever the page paints under it.
+- `contrast` reads a fixed background inside a wrapper that clips one axis or scrolls with the text, which is how Gamma builds its pages.
+- `contrast` reads a blurred glow that lies under a frosted bar.
+- `hidden-focus` keeps its one question about the page behind a dialog when the control that carried it goes away. The question moves to the next hidden control.
 
 ## 0.0.3 (2026-12-15)
 
