@@ -158,13 +158,10 @@ const keysIn = (animations: readonly Animation[]): Keys[][] =>
     effect instanceof KeyframeEffect ? effect.getKeyframes() : []
   );
 
-const WRITTEN = [
-  "boxShadow",
-  "opacity",
-  "rotate",
-  "scale",
-  "transform",
-] as const;
+const camel = (name: string): string =>
+  name.replaceAll(/-(?<letter>[a-z])/gu, (_, letter: string) =>
+    letter.toUpperCase()
+  );
 
 const offsetsOf = (key: string): number[] =>
   key.split(",").map((part) => leadingNumber(part.trim()) / 100);
@@ -181,11 +178,10 @@ const framesNamed = (host: Element, name: string): Keys[] => {
             (computedOffset): Record<string, unknown> => ({
               computedOffset,
               ...Object.fromEntries(
-                WRITTEN.flatMap((prop) =>
-                  (frame.style[prop] ?? "") === ""
-                    ? []
-                    : [[prop, frame.style[prop]]]
-                )
+                Array.from(frame.style, (prop) => [
+                  camel(prop),
+                  frame.style.getPropertyValue(prop),
+                ])
               ),
             })
           )

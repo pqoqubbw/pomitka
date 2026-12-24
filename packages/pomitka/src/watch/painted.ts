@@ -1,4 +1,5 @@
 import { parentOf } from "../core/el";
+import { flareOf } from "../core/fills";
 
 type Box = {
   readonly left: number;
@@ -41,6 +42,35 @@ const boxOf = (el: Element): Box | null => {
     top: rect.top + y,
   };
 };
+
+const paintOf = (el: Element): Box | null => {
+  const box = boxOf(el);
+
+  if (box === null) {
+    return null;
+  }
+
+  const rect = el.getBoundingClientRect();
+  const x = box.left - rect.left;
+  const y = box.top - rect.top;
+  const flares = flareOf(el).filter(({ height, width }) => width * height > 0);
+
+  return {
+    bottom: Math.max(box.bottom, ...flares.map((flare) => flare.bottom + y)),
+    left: Math.min(box.left, ...flares.map((flare) => flare.left + x)),
+    right: Math.max(box.right, ...flares.map((flare) => flare.right + x)),
+    top: Math.min(box.top, ...flares.map((flare) => flare.top + y)),
+  };
+};
+
+const FLARE = 48;
+
+const spreadOf = ({ bottom, left, right, top }: Box): Box => ({
+  bottom: bottom + FLARE,
+  left: left - FLARE,
+  right: right + FLARE,
+  top: top - FLARE,
+});
 
 const meets = (box: Box, areas: readonly Box[]): boolean =>
   areas.some(
@@ -87,4 +117,13 @@ const bearsText = (el: Element): boolean => {
 };
 
 export type { Box };
-export { bearsText, boxOf, encloses, meets, OUT_OF_FLOW, upOf };
+export {
+  bearsText,
+  boxOf,
+  encloses,
+  meets,
+  OUT_OF_FLOW,
+  paintOf,
+  spreadOf,
+  upOf,
+};

@@ -55,6 +55,8 @@ import {
   encloses,
   meets,
   OUT_OF_FLOW,
+  paintOf,
+  spreadOf,
   upOf,
 } from "./painted";
 import type { Box } from "./painted";
@@ -172,7 +174,11 @@ type Painted = {
   readonly skip: ReadonlySet<Element>;
 };
 
-type Spot = { readonly from: Element; readonly boxes: readonly Box[] };
+type Spot = {
+  readonly boxes: readonly Box[];
+  readonly from: Element;
+  readonly past: Box | null;
+};
 
 type Kept = { ref: WeakRef<Change>; items: number };
 
@@ -2014,7 +2020,7 @@ const createEngine = (options: EngineOptions): Engine => {
         continue;
       }
 
-      const now = el.isConnected ? boxOf(el) : null;
+      const now = el.isConnected ? paintOf(el) : null;
       const before =
         paintBoxes.get(el) ??
         (around !== null && inside(around) ? boxOf(around) : null);
@@ -2029,7 +2035,11 @@ const createEngine = (options: EngineOptions): Engine => {
       const boxes = [now, before].filter((box) => box !== null);
 
       if (boxes.length > 0 && from !== null && inside(from)) {
-        spots.push({ boxes, from });
+        spots.push({
+          boxes,
+          from,
+          past: before === null && now !== null ? spreadOf(now) : null,
+        });
       }
     }
 
@@ -2104,13 +2114,33 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const flaggedIn = (
+    areas: readonly Box[],
+    skip: ReadonlySet<Element>
+  ): Element[] => {
+    const flagged = new Set<Element>();
+
+    for (const { node } of issues.values()) {
+      if (node?.isConnected === true && !skip.has(node) && bearsText(node)) {
+        flagged.add(node);
+      }
+    }
+
+    return [...flagged].filter((node) => {
+      const box = boxOf(node);
+
+      return box !== null && meets(box, areas);
+    });
+  };
+
   const underPainted = async ({
     list,
     skip,
   }: Painted): Promise<Element[] | null> => {
     const spots = spotsOf(list);
     const areas = spots.flatMap((spot) => spot.boxes);
-    const found: Element[] = [];
+    const past = spots.flatMap((spot) => spot.past ?? []);
+    const found = past.length === 0 ? [] : flaggedIn(past, skip);
 
     for (const scope of scopesOf(spots, areas)) {
       if (skip.has(scope)) {

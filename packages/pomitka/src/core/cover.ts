@@ -82,11 +82,15 @@ type Pinned = {
   veil: boolean;
 };
 
+type Hold = "around" | "free" | "inside";
+
+type Holds = Readonly<Record<Hold, readonly Clip[]>>;
+
 type Paint = {
   el: Element;
   clips: readonly Clip[];
   spill: Spill | undefined;
-  reach: readonly Clip[];
+  reach: Holds;
   inline: boolean;
   hosts: boolean;
   pseudo: boolean;
@@ -930,7 +934,7 @@ const noteRoot = (root: ShadowRoot, index: Index): void => {
 type Piece = {
   box: DOMRect;
   fore: boolean;
-  loose: boolean;
+  hold: Hold;
   shadow: boolean;
 };
 
@@ -939,7 +943,7 @@ const castPieces = (el: Element): Piece[] =>
     haloBounds(halo).map((box) => ({
       box,
       fore: halo.free,
-      loose: halo.free,
+      hold: halo.free ? "free" : "inside",
       shadow: true,
     }))
   );
@@ -959,19 +963,29 @@ const boxesOf = (
   const clip = ownClip(el, s, inline);
   const pieces: Piece[] = [
     ...(whole
-      ? own.map((box) => ({ box, fore: false, loose: false, shadow: false }))
+      ? own.map((box) => ({
+          box,
+          fore: false,
+          hold: "around" as const,
+          shadow: false,
+        }))
       : []),
     ...(whole && pseudo
       ? pseudoReach(el).map((box) => ({
           box,
           fore: true,
-          loose: true,
+          hold: "free" as const,
           shadow: false,
         }))
       : []),
     ...own
       .flatMap((piece) => haloBands(el, s, piece, frames))
-      .map((box) => ({ box, fore: false, loose: false, shadow: true })),
+      .map((box) => ({
+        box,
+        fore: false,
+        hold: "around" as const,
+        shadow: true,
+      })),
     ...(hosts ? castPieces(el) : []),
   ];
 
@@ -1176,16 +1190,16 @@ const addPaint = (
   const pseudo = whole && flung(el, own, ctx) && pseudoReach(el).length > 0;
   const pieces = boxesOf(el, { hosts, inline, pseudo, whole }, s, frames);
   const painters: Painter[] = [];
-  const loose = pieces.some((piece) => piece.loose)
-    ? reachClips(el, s, walk, index)
-    : [];
+  const kinds = new Set(pieces.map(({ hold }) => hold));
+  const reach: Holds = {
+    around: walk.clips,
+    free: kinds.has("free") ? reachClips(el, s, walk, index) : [],
+    inside: kinds.has("inside") ? clipsOf(el, s, walk, index) : [],
+  };
 
   const { spill } = walk;
   const kept = pieces.map((piece) =>
-    clipped(
-      placed(piece.box, walk.island, index),
-      piece.loose ? loose : walk.clips
-    )
+    clipped(placed(piece.box, walk.island, index), reach[piece.hold])
   );
 
   for (const [box, at, band] of laidOut(kept, spill)) {
@@ -1216,7 +1230,7 @@ const addPaint = (
     island: walk.island,
     painters,
     pseudo,
-    reach: loose,
+    reach,
     spill,
     style: s,
     whole,
@@ -1591,7 +1605,7 @@ const visit = (
       island: walk.island,
       painters: [painter],
       pseudo: false,
-      reach: [],
+      reach: { around: walk.clips, free: [], inside: [] },
       spill: undefined,
       style: s,
       whole: true,
@@ -1727,10 +1741,7 @@ const paintHolds = (
   );
   const laid = laidOut(
     pieces.map((piece) =>
-      clipped(
-        shift(boxOf(piece.box), o.x, o.y),
-        piece.loose ? paint.reach : paint.clips
-      )
+      clipped(shift(boxOf(piece.box), o.x, o.y), paint.reach[piece.hold])
     ),
     paint.spill
   );

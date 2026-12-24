@@ -55,7 +55,50 @@ const SCALED = `@keyframes ID { 0%, 100% { transform: scale(0.95); box-shadow: 0
 
 const INSET = `@keyframes ID { 0%, 100% { box-shadow: inset 0 0 0 0 #888; } 50% { box-shadow: inset 0 0 0 40px #888; } }`;
 
+const BEAT = "0%, 30% { opacity: 0; } 65% { opacity: 1; } 100% { opacity: 0; }";
+
 const PULSES: readonly Row[] = [
+  {
+    css: `@keyframes ID { ${BEAT} } .ID { padding: 12px 24px; background: #7c3aed; color: #fff; position: relative; width: 120px; } .ID::after { content: ""; position: absolute; inset: 0; box-shadow: 0 0 24px 4px #7c3aed; ANIM }`,
+    html: `<div class="ID">Start</div><div id="ID" style="margin-top: 8px">No card required</div>`,
+    name: "beat",
+    tier: "review",
+  },
+  {
+    css: `@keyframes ID { ${BEAT} } ${FLOW} ${DOT} box-shadow: 0 0 0 12px #000; ANIM }`,
+    name: "beat-own",
+    tier: "review",
+  },
+  {
+    css: `@keyframes ID { 0% { inset: 0; opacity: 0.8; } 100% { inset: -16px; opacity: 0; } } .ID { padding: 12px 24px; background: #7c3aed; color: #fff; position: relative; width: 120px; } .ID::after { content: ""; position: absolute; inset: 0; box-shadow: 0 0 0 3px #7c3aed; ANIM }`,
+    html: `<div class="ID">Start</div><div id="ID" style="margin-top: 8px">No card required</div>`,
+    name: "growing-inset",
+    tier: "review",
+  },
+  {
+    css: `@keyframes ID { 0% { scale: 1; box-shadow: 0 0 0 1px #000; } 100% { scale: 4; box-shadow: 0 0 0 2px #000; } } .ID { width: 10px; height: 10px; position: relative; } .ID::after { content: ""; position: absolute; inset: 0; border-radius: 50%; ANIM }`,
+    html: BESIDE,
+    name: "growing-scale",
+    tier: "review",
+  },
+  {
+    css: `@keyframes ID { 0% { transform: translateY(0); } 100% { transform: translateY(60px); } } .ID { position: relative; padding: 20px; } .ID::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; box-shadow: 0 0 12px 4px #000; ANIM }`,
+    html: `<div class="ID"><span id="ID">Scanning the document</span></div>`,
+    name: "scan",
+    tier: "review",
+  },
+  {
+    css: `${frames("0 0 0 0 rgba(34, 197, 94, 0.7)", "0 0 0 6px rgba(34, 197, 94, 0)")} .ID { display: flex; gap: 8px; align-items: center; } .ID::before { content: ""; ${GREEN} ANIM }`,
+    html: `<div class="ID">Server one</div><div class="ID"><span id="ID">Server two</span></div><div class="ID">Server three</div>`,
+    name: "status-list",
+    tier: "pass",
+  },
+  {
+    css: `${RING} .ID { display: flex; gap: 6px; align-items: center; overflow: hidden; } .ID::before { content: ""; ${GREEN} ANIM }`,
+    html: `<div class="ID">Server one</div><div id="ID">Server list</div>`,
+    name: "cut-by-host",
+    tier: "pass",
+  },
   {
     css: `${RING} .ID { ${DOT} ANIM }`,
     html: BESIDE,
@@ -279,4 +322,24 @@ describe("contrast: shadows of pseudo-elements", () => {
   it("weighs a still shadow by the place of its pseudo-element", async () => {
     await expect(verdictsOf(STILL)).resolves.toStrictEqual(wanted(STILL));
   });
+
+  it.each(["", "::before"])(
+    "checks the text beside a shadow that comes and goes (%s)",
+    async (pseudo) => {
+      document.body.innerHTML = `<style>.on${pseudo} { box-shadow: 0 0 0 20px #777; } #box::before { content: ""; position: absolute; inset: 0; }</style><div style="padding: 30px; background: #fff; color: #666; font: 14px/20px Arial"><div id="box" class="on" style="position: relative; width: 120px; height: 40px"></div><p style="margin: 6px 0 0">No card required</p></div>`;
+
+      const box = document.querySelector("#box");
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      expect(engine.issues.size).toBe(1);
+
+      box?.classList.remove("on");
+      await expect.poll(() => engine.issues.size, { timeout: 5000 }).toBe(0);
+
+      box?.classList.add("on");
+      await expect.poll(() => engine.issues.size, { timeout: 5000 }).toBe(1);
+    }
+  );
 });

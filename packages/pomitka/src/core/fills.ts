@@ -1543,28 +1543,75 @@ type Around = {
   width: number;
 };
 
-const alongRow = ({
-  height,
-  last,
-  near: { rect },
-  outer,
-  width,
-}: Around): DOMRect => {
-  const spill = Math.max(0, height - outer.height);
+const SEAT_SLACK = 0.5;
 
-  return last
-    ? spanned(
-        rect.right,
-        outer.top - spill,
-        Math.max(outer.right, rect.right + width),
-        outer.bottom + spill
-      )
-    : spanned(
-        Math.min(outer.left, rect.left - width),
-        outer.top - spill,
-        rect.left,
-        outer.bottom + spill
-      );
+const TOP_ALIGNED: ReadonlySet<string> = new Set([
+  "flex-start",
+  "normal",
+  "self-start",
+  "start",
+  "stretch",
+]);
+
+const BOTTOM_ALIGNED: ReadonlySet<string> = new Set([
+  "end",
+  "flex-end",
+  "self-end",
+]);
+
+type Content = { bottom: number; left: number; right: number; top: number };
+
+const contentIn = (box: CSSStyleDeclaration, outer: DOMRect): Content => ({
+  bottom: outer.bottom - px(box.borderBottomWidth) - px(box.paddingBottom),
+  left: outer.left + px(box.borderLeftWidth) + px(box.paddingLeft),
+  right: outer.right - px(box.borderRightWidth) - px(box.paddingRight),
+  top: outer.top + px(box.borderTopWidth) + px(box.paddingTop),
+});
+
+const seatInRow = ({ box, height, outer, style }: Around): number | null => {
+  const { bottom, top } = contentIn(box, outer);
+  const above = px(style.marginTop);
+  const spare = bottom - top - height - above - px(style.marginBottom);
+  const align = style.alignSelf === "auto" ? box.alignItems : style.alignSelf;
+
+  if (align === "center") {
+    return top + spare / 2 + above;
+  }
+
+  if (TOP_ALIGNED.has(align)) {
+    return top + above;
+  }
+
+  return BOTTOM_ALIGNED.has(align) ? top + spare + above : null;
+};
+
+const alongRow = (host: Element, around: Around): DOMRect => {
+  const {
+    box,
+    height,
+    last,
+    near: { rect },
+    outer,
+    style,
+    width,
+  } = around;
+  const seat = seatInRow(around);
+  const spill = Math.max(0, height - outer.height);
+  const top = seat === null ? outer.top - spill : seat - SEAT_SLACK;
+  const bottom =
+    seat === null ? outer.bottom + spill : seat + height + SEAT_SLACK;
+  const { left, right } = contentIn(box, outer);
+  const gap = rowGap(host, box);
+
+  if (last) {
+    const from = rect.right + gap + px(style.marginLeft);
+
+    return spanned(from, top, Math.max(right, from + width), bottom);
+  }
+
+  const to = rect.left - gap - px(style.marginRight);
+
+  return spanned(Math.min(left, to - width), top, to, bottom);
 };
 
 const fromLeft = (
@@ -1636,8 +1683,6 @@ const inColumn = (around: Around): DOMRect => {
 const WITHIN = 0.5;
 
 const LINE_SHARE = 0.9;
-
-const SEAT_SLACK = 0.5;
 
 const SPACE = 0.3;
 
@@ -1783,7 +1828,7 @@ const besideRects = (
   }
 
   if (flex && box.flexDirection === "row") {
-    return [alongRow({ ...around, near })];
+    return [alongRow(host, { ...around, near })];
   }
 
   if (level) {
@@ -2663,7 +2708,7 @@ const unseen = (style: CSSStyleDeclaration): boolean => {
   return shift !== null && flat(shift);
 };
 
-const MOVES = ["transform", "translate", "rotate", "scale"] as const;
+const MOVES = ["translate", "rotate", "scale", "transform"] as const;
 
 const unmoved = (shift: Shift | null): boolean =>
   shift !== null && shift.every((value, index) => value === IDENTITY[index]);
@@ -2816,6 +2861,46 @@ const scaledPaint = (
     strips(style, rect).length > 0) &&
   stretches(scaleIn(holderOf(host, "absolute")));
 
+type Fakes = Map<Element, Animation[]>;
+
+const FAKES = new Map<Node, Fakes>();
+
+const fakesIn = (root: Node): Fakes => {
+  const known = FAKES.get(root);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  if (FAKES.size === 0) {
+    queueMicrotask(() => {
+      FAKES.clear();
+    });
+  }
+
+  const fakes: Fakes = new Map();
+  const running =
+    root instanceof ShadowRoot
+      ? root.getAnimations()
+      : DOC.getAnimations(document);
+
+  for (const animation of running) {
+    const { effect } = animation;
+    const target =
+      effect instanceof KeyframeEffect && effect.pseudoElement !== null
+        ? effect.target
+        : null;
+
+    if (target !== null) {
+      fakes.set(target, [...(fakes.get(target) ?? []), animation]);
+    }
+  }
+
+  FAKES.set(root, fakes);
+
+  return fakes;
+};
+
 const motionsOf = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -2826,14 +2911,10 @@ const motionsOf = (
     return [];
   }
 
-  const listed = Element.prototype.getAnimations
-    .call(host, { subtree: true })
-    .filter(
-      ({ effect }) =>
-        effect instanceof KeyframeEffect &&
-        effect.target === host &&
-        effect.pseudoElement === pseudo
-    );
+  const listed = (fakesIn(host.getRootNode()).get(host) ?? []).filter(
+    ({ effect }) =>
+      effect instanceof KeyframeEffect && effect.pseudoElement === pseudo
+  );
 
   return listed.length === 0
     ? keysWritten(host, style)
@@ -2904,6 +2985,7 @@ type Halo = {
   plain: boolean;
   pose: number;
   pulses: readonly Pulse[];
+  roams: boolean;
 };
 
 const PERCENT_MOVE = /translate(?<axis>[XY]?)\((?<args>[^()]*)\)/gu;
@@ -2934,36 +3016,176 @@ const poseOf = (
   }
 };
 
+const FREE: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const isFree = (position: string): position is Free => FREE.has(position);
+
+const turnText = (name: (typeof MOVES)[number], value: string): string => {
+  if (value === "none" || value === "") {
+    return "";
+  }
+
+  return name === "transform"
+    ? value
+    : `${name}${value.split(" ").length > 2 ? "3d" : ""}(${value.split(" ").join(",")})`;
+};
+
+const turnsAt = (keys: Keys, style: CSSStyleDeclaration): string =>
+  MOVES.map((name) => {
+    const value = keys[name] ?? style[name];
+
+    return turnText(name, typeof value === "string" ? value : "");
+  }).join(" ");
+
 const posesOf = (
   style: CSSStyleDeclaration,
   motions: readonly (readonly Keys[])[]
 ): Shift[] | null => {
-  const keys = motions.flat();
-  const written = keys.flatMap(({ transform }) =>
-    typeof transform === "string" ? [transform] : []
-  );
+  const turning = motions
+    .map((keys) => keys.filter((key) => MOVES.some((name) => name in key)))
+    .filter((keys) => keys.length > 0);
 
-  if (
-    keys.some((key) => "rotate" in key || "scale" in key || "translate" in key)
-  ) {
-    return null;
-  }
-
-  if (written.length === 0) {
+  if (turning.length === 0) {
     const shift = placedShift(style);
 
     return shift === null ? null : [shift];
   }
 
   const size = sizeOfPseudo(style);
-  const poses = written.map((transform) => poseOf(transform, size));
+  const open = turning.some(
+    (keys) =>
+      !(
+        keys.some(({ computedOffset }) => computedOffset === 0) &&
+        keys.some(({ computedOffset }) => computedOffset === 1)
+      )
+  );
+  const poses = turning
+    .flat()
+    .map((keys) => poseOf(turnsAt(keys, style), size));
 
-  return poses.every((pose) => pose !== null) ? poses : null;
+  return poses.every((pose) => pose !== null)
+    ? [...poses, ...(open ? [IDENTITY] : [])]
+    : null;
 };
 
-const FREE: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+const INSETS = /^(?:top|right|bottom|left|inset\w*)$/u;
 
-const isFree = (position: string): position is Free => FREE.has(position);
+const SIZES =
+  /^(?:(?:min|max)?(?:[wW]idth|[hH]eight|InlineSize|BlockSize)|inlineSize|blockSize)$/u;
+
+const SHIFTS = /^margin\w*$/u;
+
+const SIDEWAYS = /left|right|width|inline/iu;
+
+const UPRIGHT = /top|bottom|height|block/iu;
+
+const LENGTHS = /(?<count>[+-]?\s*[\d.]+(?:e[+-]?\d+)?)(?<unit>px|%)/giu;
+
+const lengthsIn = (value: string, size: number): number[] => {
+  const parts = [...value.matchAll(LENGTHS)].map(({ groups }) =>
+    offsetIn(
+      `${(groups?.count ?? "").replaceAll(/\s/gu, "")}${groups?.unit ?? ""}`,
+      size
+    )
+  );
+
+  return value.includes("(")
+    ? [parts.reduce((sum, part) => sum + part, 0)]
+    : parts;
+};
+
+type Travel = readonly (readonly [name: string, value: string])[];
+
+const travelsOf = (motions: readonly (readonly Keys[])[]): Travel =>
+  motions
+    .flat()
+    .flatMap((keys) => Object.entries(keys))
+    .filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === "string" &&
+        [INSETS, SIZES, SHIFTS].some((names) => names.test(entry[0]))
+    );
+
+const overshoot = (
+  travels: Travel,
+  other: RegExp,
+  {
+    block,
+    insets,
+    own,
+  }: { block: number; insets: readonly number[]; own: number }
+): number => {
+  const along = travels.filter(([name]) => !other.test(name));
+  const grows = along.some(([name]) => SIZES.test(name));
+  const size = grows ? 0 : own;
+
+  return Math.max(
+    0,
+    ...insets.filter(Number.isFinite).map((inset) => -inset),
+    ...along.flatMap(([name, value]) =>
+      lengthsIn(value, block).map((length) => {
+        if (SIZES.test(name)) {
+          return length - block;
+        }
+
+        return INSETS.test(name)
+          ? Math.max(-length, length + size - block)
+          : Math.abs(length);
+      })
+    )
+  );
+};
+
+const roamed = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  travels: Travel,
+  poses: readonly Shift[] | null
+): DOMRect => {
+  const free = style.position;
+  const holder = isFree(free) ? holderOf(host, free) : host;
+  const by = scaleIn(holder);
+  const block = isFree(free)
+    ? boxOfBlock(holder, free, by)
+    : host.getBoundingClientRect();
+  const [width, height] = sizeOfPseudo(style);
+  const wide = block.width / by.x;
+  const tall = block.height / by.y;
+  const swing =
+    poses === null
+      ? [Math.hypot(width, height), Math.hypot(width, height)]
+      : [4, 5].map((at) =>
+          Math.max(...poses.map((pose) => Math.abs(pose[at] ?? 0)))
+        );
+  const reach = Math.max(
+    1,
+    ...(poses ?? []).flatMap(([a, b, c, d]) => [
+      Math.hypot(a, b),
+      Math.hypot(c, d),
+    ])
+  );
+  const x =
+    overshoot(travels, UPRIGHT, {
+      block: wide,
+      insets: [px(style.left), px(style.right)],
+      own: width,
+    }) + (swing[0] ?? 0);
+  const y =
+    overshoot(travels, SIDEWAYS, {
+      block: tall,
+      insets: [px(style.top), px(style.bottom)],
+      own: height,
+    }) + (swing[1] ?? 0);
+  const spareX = (x + ((reach - 1) * wide) / 2) * by.x;
+  const spareY = (y + ((reach - 1) * tall) / 2) * by.y;
+
+  return new DOMRect(
+    block.left - spareX,
+    block.top - spareY,
+    block.width + spareX * 2,
+    block.height + spareY * 2
+  );
+};
 
 const haloPlaces = (
   host: Element,
@@ -2996,64 +3218,148 @@ const generated = (style: CSSStyleDeclaration): boolean =>
   style.content !== "normal" &&
   style.display !== "none";
 
+const slidesBy = (
+  poses: readonly Shift[] | null,
+  size: readonly [number, number]
+): boolean =>
+  poses !== null &&
+  ([4, 5] as const).some((at, axis) => {
+    const stops = poses.map((pose) => pose[at]);
+
+    return Math.max(...stops) - Math.min(...stops) > (size[axis] ?? 0);
+  });
+
+const FADING = ["opacity", "visibility"] as const;
+
+const moves = (
+  motions: readonly (readonly Keys[])[],
+  names: readonly string[]
+): boolean => motions.flat().some((keys) => names.some((name) => name in keys));
+
+const dormant = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean =>
+  unseen(style) &&
+  !moves(motionsOf(host, style, pseudo), [...FADING, "scale", "transform"]);
+
+const placesFor = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): DOMRect[] =>
+  isFree(style.position)
+    ? [reachOfPseudo(host, style.position, style)]
+    : besideRects(host, pseudo, style, true);
+
+const castsShadow = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean =>
+  generated(style) &&
+  (style.animationName !== "none" ||
+    (style.visibility === "visible" && visibleShadow(style.boxShadow))) &&
+  !dormant(host, style, pseudo);
+
+const stagesOf = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number],
+  motions: readonly (readonly Keys[])[]
+): Pick<Halo, "exact" | "places" | "roams"> & {
+  poses: Shift[] | null;
+} => {
+  const poses = posesOf(style, motions);
+  const travels = travelsOf(motions);
+
+  if (travels.length > 0 || (poses === null && moves(motions, MOVES))) {
+    return {
+      exact: false,
+      places: [roamed(host, style, travels, poses)],
+      poses,
+      roams: true,
+    };
+  }
+
+  const placed = haloPlaces(host, style, pseudo, poses);
+
+  if (placed === null) {
+    return {
+      exact: false,
+      places: placesFor(host, style, pseudo),
+      poses,
+      roams: false,
+    };
+  }
+
+  const roams = slidesBy(poses, sizeOfPseudo(style));
+
+  return {
+    exact: !roams,
+    places: roams ? [boundsOf(placed)] : placed,
+    poses,
+    roams,
+  };
+};
+
 const haloOf = (
   host: Element,
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number]
 ): Halo | null => {
-  if (
-    !generated(style) ||
-    style.visibility !== "visible" ||
-    (style.animationName === "none" && !visibleShadow(style.boxShadow))
-  ) {
+  if (!castsShadow(host, style, pseudo)) {
     return null;
   }
 
   const motions = motionsOf(host, style, pseudo);
-  const moving = pulsesOf(style, motions);
-  const pulses = moving.length > 0 ? moving : stillPulse(style);
+  const beating = pulsesOf(style, motions);
+  const pulses = beating.length > 0 ? beating : stillPulse(style);
 
-  if (pulses.length === 0 || (moving.length === 0 && unseen(style))) {
+  if (pulses.length === 0) {
     return null;
   }
 
-  const poses = posesOf(style, motions);
+  const { exact, places, poses, roams } = stagesOf(
+    host,
+    style,
+    pseudo,
+    motions
+  );
   const pose = Math.max(
     ...(poses ?? [IDENTITY]).flatMap(([a, b, c, d]) => [
       Math.hypot(a, b),
       Math.hypot(c, d),
     ])
   );
-  const placed = haloPlaces(host, style, pseudo, poses);
-  const { position } = style;
 
   return {
-    exact: placed !== null,
-    free: isFree(position),
+    exact,
+    free: isFree(style.position),
     grown: growthOf(host) * pose,
-    moving: moving.length > 0,
-    opacity: motions.flat().some((keys) => "opacity" in keys)
-      ? 1
-      : Number(style.opacity),
-    places:
-      placed ??
-      (isFree(position)
-        ? [reachOfPseudo(host, position, style)]
-        : besideRects(host, pseudo, style, true)),
+    moving:
+      beating.length > 0 || roams || moves(motions, [...FADING, ...MOVES]),
+    opacity: moves(motions, ["opacity"]) ? 1 : Number(style.opacity),
+    places,
     plain:
+      !roams &&
       poses !== null &&
       modeOf(style) === "normal" &&
       style.clipPath === "none" &&
       inertFilter(style.filter),
     pose,
     pulses,
+    roams,
   };
 };
 
-const haloBounds = ({ grown, places, pulses }: Halo): DOMRect[] =>
-  shadowsOf(pulses).flatMap((shadow) =>
+const haloBounds = ({ grown, places, pulses, roams }: Halo): DOMRect[] => [
+  ...(roams ? places : []),
+  ...shadowsOf(pulses).flatMap((shadow) =>
     places.flatMap((place) => shadowBands(castBy(shadow, grown), place))
-  );
+  ),
+];
 
 const mostOf = (reaches: readonly (readonly number[])[]): number[] =>
   (reaches[0] ?? []).map((_, layer) =>
@@ -3099,6 +3405,11 @@ const pseudoHalos = (host: Element): Halo[] =>
 
     return halo === null ? [] : [halo];
   });
+
+const flareOf = (el: Element): DOMRect[] => [
+  ...haloBands(el, getComputedStyle(el), el.getBoundingClientRect(), []),
+  ...pseudoHalos(el).flatMap(haloBounds),
+];
 
 const pulsing = (base: Fill, halo: Halo, rect: DOMRect): Fill[] => {
   const depth = Math.max(
@@ -3429,7 +3740,7 @@ const fillsOf = (
 
   const pulse = pulseOf(host, style, pseudo);
 
-  if (pulse === null && (!paintsBox(style) || unseen(style))) {
+  if (pulse === null && (!paintsBox(style) || dormant(host, style, pseudo))) {
     return [];
   }
 
@@ -4270,6 +4581,7 @@ export type {
   View,
 };
 export {
+  flareOf,
   GRADIENT_LAYER,
   blendsAlone,
   blockOf,
