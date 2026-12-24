@@ -182,6 +182,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges text on a card with `opacity` below 1 over everything the card lets through. It used to put the page color under the card, so a gradient, a photo or a neighbor there could fail a readable text or hide a failure.
 - `contrast` no longer takes the background of a box with `visibility: hidden` for the background of visible text inside it. It also counts what lies behind a fixed or sticky bar when a wrapper of the bar has `opacity` below 1.
 - `contrast` no longer applies the `opacity` or filter of a wrapper to an open modal dialog or popover inside it. Browsers draw those above the page without it, so readable text could fail.
+- `contrast`, `placeholder-contrast` and `non-text-contrast` count the `::backdrop` of an open modal dialog or popover without a background of its own. White captions in a dark lightbox used to fail.
 - `contrast` keeps one answer for text on a solid fixed or sticky bar while the page scrolls under it, also when the text or its link is see-through.
 - `contrast` asks for a look when a section fades its background in once it is reached. It used to fail the text on the background the section has before that.
 - `contrast` reads a picture on the background of `html` or `body`, a picture painted by a `::before` or `::after`, a picture with see-through pixels, a picture over 4 megapixels and `background-attachment: local`. All of these used to be `review`.

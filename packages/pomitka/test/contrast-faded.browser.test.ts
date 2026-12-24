@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
+import { placeholderContrast } from "../src/rules/placeholder";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
 import { replayed } from "./replayed";
@@ -658,6 +660,65 @@ describe("contrast on faded, masked and pinned layers", () => {
     "keeps the effects of a wrapper (%s) off a modal dialog (%s) with a card (%s) and %s text",
     async (wrap, box, card, ink, want) => {
       document.body.innerHTML = `<div style="${wrap}"><dialog style="border: 0; ${box}"><div style="${card}"><p style="margin: 0; color: ${ink}; font: 16px/24px Arial" data-expect="${want}">Read more</p></div></dialog></div>`;
+
+      document.querySelector("dialog")?.showModal();
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    ["solid white", "background: #fff", "", ""],
+    ["see-through white", "background: rgba(255, 255, 255, 0.9)", "", "review"],
+    ["faded", "background: #fff; opacity: 0.95", "", "review"],
+    ["clear", "background: none", "", "review"],
+    [
+      "clear, on a solid page",
+      "background: none",
+      "background: #fff; min-height: 100vh",
+      "review",
+    ],
+  ])(
+    "keeps the opacity of a wrapper off the fields of a %s dialog",
+    async (_name, box, page, want) => {
+      const of = (rule: string): string =>
+        want === "" ? "" : `${rule}:${want}`;
+
+      document.body.innerHTML = `
+        <style>input { background: none; } input::placeholder { color: #666; opacity: 1; }</style>
+        <main style="${page}"><div style="opacity: 0.6"><dialog style="border: 0; ${box}">
+          <input placeholder="Search" style="border: 0" data-expect="${of("placeholder-contrast")}">
+          <input type="checkbox" style="appearance: none; width: 20px; height: 20px; border: 2px solid #777" data-expect="${of("non-text-contrast")}">
+        </dialog></div></main>`;
+
+      document.querySelector("dialog")?.showModal();
+
+      const engine = await audit("aa", [placeholderContrast, nonTextContrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    ["rgba(0, 0, 0, 0.8)", "#fff", ""],
+    ["rgba(0, 0, 0, 0.8)", "#444", "contrast:certain"],
+    ["#000; opacity: 0.8", "#fff", ""],
+    ["#000", "#444", "contrast:certain"],
+    ["linear-gradient(#000, #222)", "#fff", "contrast:review"],
+    ["none", "#fff", "contrast:certain"],
+  ])(
+    "reads text in a clear dialog over the backdrop %s in %s",
+    async (back, ink, want) => {
+      document.body.innerHTML = `
+        <style>dialog::backdrop { background: ${back}; }</style>
+        <dialog style="border: 0; background: none">${shown(ink, want)}<div style="background: #fff">${shown("#666")}</div></dialog>`;
+
       document.querySelector("dialog")?.showModal();
 
       const engine = await audit("aa", [contrast]);
