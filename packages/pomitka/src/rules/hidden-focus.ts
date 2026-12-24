@@ -10,10 +10,18 @@ import {
   clipsAll,
 } from "../core/dom";
 import { closestOf, hasAttrOf, matchesOf } from "../core/el";
-import { epochMemo, indexIn } from "../core/epoch";
+import { indexIn } from "../core/epoch";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import { code, note } from "../core/sheet";
-import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const HELP = "keyboard users reach it, but screen readers announce nothing";
 
@@ -40,18 +48,43 @@ const isGuard = (el: Element): boolean => {
   return empty && (Number(style.opacity) === 0 || clipsAll(style));
 };
 
-const openModals = (): readonly Element[] =>
-  epochMemo("hidden-focus:modals", () =>
-    [...DOC.querySelectorAll(document, '[aria-modal="true" i]')].filter(
-      (modal) => modal.checkVisibility()
-    )
+const MODAL = '[aria-modal="true" i]';
+
+type Scope = Document | ShadowRoot;
+
+const elementsIn = (scope: Scope, selector: string): Element[] => [
+  ...(scope instanceof ShadowRoot
+    ? scope.querySelectorAll(selector)
+    : DOC.querySelectorAll(scope, selector)),
+];
+
+const shadowsIn = (scope: Scope, ctx: RuleContext): ShadowRoot[] =>
+  elementsIn(scope, "*").flatMap((el) => {
+    const root = ctx.isOwn(el) ? null : ctx.shadowRootOf(el);
+
+    return root === null ? [] : [root, ...shadowsIn(root, ctx)];
+  });
+
+const openModals = (ctx: RuleContext): readonly Element[] =>
+  ctx.pass("hidden-focus:modals", () =>
+    [document, ...shadowsIn(document, ctx)]
+      .flatMap((scope) => elementsIn(scope, MODAL))
+      .filter((modal) => modal.checkVisibility())
   );
+
+const holdsIn = (modal: Element, el: Element): boolean => {
+  const root = modal.getRootNode();
+
+  return (
+    modal.contains(el) || (root instanceof ShadowRoot && root.host.contains(el))
+  );
+};
 
 const hiddenBehind = (modal: Element): readonly Element[] =>
   indexIn("hidden-focus:behind", modal, () =>
     [...DOC.querySelectorAll(document, FOCUSABLE)].filter(
       (el) =>
-        !modal.contains(el) &&
+        !holdsIn(modal, el) &&
         isAriaHidden(el) &&
         isFocusable(el) &&
         !isInert(el) &&
@@ -60,8 +93,11 @@ const hiddenBehind = (modal: Element): readonly Element[] =>
     )
   );
 
-const modalFinding = (el: Element): Finding | null | undefined => {
-  const modal = openModals().find((open) => !open.contains(el));
+const modalFinding = (
+  el: Element,
+  ctx: RuleContext
+): Finding | null | undefined => {
+  const modal = openModals(ctx).find((open) => !holdsIn(open, el));
 
   if (modal === undefined) {
     return undefined;
@@ -79,7 +115,7 @@ const modalFinding = (el: Element): Finding | null | undefined => {
     : null;
 };
 
-const check = (el: Element): Finding | null => {
+const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     !isAriaHidden(el) ||
     !isFocusable(el) ||
@@ -91,7 +127,7 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const modal = modalFinding(el);
+  const modal = modalFinding(el, ctx);
 
   if (modal !== undefined) {
     return modal;

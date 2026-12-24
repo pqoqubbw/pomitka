@@ -252,6 +252,28 @@ describe("pomitka", () => {
     });
   });
 
+  describe("modal dialogs in a shadow root", () => {
+    it("sees the consent banner that keeps focus out of a hidden page (hashicorp.com)", async () => {
+      document.body.innerHTML = `
+        <main aria-hidden="true"><button data-expect="hidden-focus:review">x</button><a href="#y">y</a></main>
+        <aside id="consent"></aside>
+      `;
+
+      const shadow = document
+        .querySelector("#consent")
+        ?.attachShadow({ mode: "open" });
+
+      if (shadow !== undefined) {
+        shadow.innerHTML =
+          '<div role="dialog" aria-modal="true" aria-label="cookies"><button>ok</button></div>';
+      }
+
+      engine = await audit("aa", CORE);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+  });
+
   describe("popup libraries", () => {
     it("ignores page content a modal menu hid while it keeps focus", async () => {
       document.body.innerHTML = `
