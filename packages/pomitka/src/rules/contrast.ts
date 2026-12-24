@@ -881,7 +881,9 @@ const veilUnder = (el: Element): number => {
     style.filter === "none" &&
     ["", "none", undefined].includes(style.backdropFilter) &&
     !visibleShadow(style.boxShadow) &&
-    style.borderStyle === "none"
+    BORDER_SIDES.every(
+      (side) => leadingNumber(style[`border${side}Width`]) === 0
+    )
     ? (parseColor(style.backgroundColor)?.rgba.a ?? 1) * Number(style.opacity)
     : 1;
 };
@@ -3679,7 +3681,12 @@ const raisedReason = (
       return null;
     }
 
-    if (contains(rectOf(node, ctx), shownIn(chain, node, text, ctx))) {
+    const box = rectOf(node, ctx);
+    const shown = shownIn(chain, node, text, ctx);
+
+    if (solidUnder(layer, box, shown)) {
+      left = 0;
+    } else if (contains(box, shown)) {
       left *= 1 - layer.bg.a;
     }
 

@@ -732,6 +732,25 @@ describe("contrast on faded, masked and pinned layers", () => {
     ],
     ["#000", "background: rgba(255, 255, 255, 0.9)", "#666", "contrast:review"],
     ["#000", "background: #fff", "#666", ""],
+    ["#000", "background: linear-gradient(#fff, #eee)", "#444", ""],
+    [
+      "#000",
+      "background: linear-gradient(#fff, #eee)",
+      "#999",
+      "contrast:certain",
+    ],
+    [
+      "#000",
+      "background: linear-gradient(#fff, rgba(255, 255, 255, 0.5))",
+      "#666",
+      "contrast:review",
+    ],
+    [
+      "none; border: 0 solid",
+      "background: rgba(255, 255, 255, 0.9)",
+      "#999",
+      "contrast:certain",
+    ],
   ])(
     "asks about text in a dialog when the backdrop %s shows through (%s), %s text",
     async (back, box, ink, want) => {
