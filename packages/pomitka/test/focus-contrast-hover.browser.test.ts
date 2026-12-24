@@ -293,6 +293,39 @@ describe("contrast reflects the resting state", () => {
     expect(snapshot(engine)).toStrictEqual(["notice:review"]);
   });
 
+  it.each([
+    ["ignores the focus ring", "#tab:focus::before", []],
+    [
+      "counts the resting outline",
+      "#side::after, .group::before",
+      ["side:review"],
+    ],
+  ])(
+    "%s a pseudo-element of a focused button draws",
+    async (_, selector, wants) => {
+      document.body.innerHTML = `
+      <style>
+        #tab { position: absolute; left: 100px; top: 40px; width: 120px; height: 40px; border: 0; padding: 0; background: none; outline: none; }
+        #tab::before { content: ""; position: absolute; inset: 0; background: #eee; }
+        ${selector} { outline: 20px solid #000; }
+      </style>
+      <div class="group" style="position: relative; height: 200px; background: #fff; font: 16px/20px Arial">
+        <button id="tab" class="group" aria-label="Tab"></button>
+        <p id="side" style="position: absolute; left: 224px; top: 50px; margin: 0; color: #555">Side</p>
+      </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      byId("tab").focus();
+      byId("side").dataset.poked = "yes";
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual(wants);
+    }
+  );
+
   it("counts an outline that a focused link in a shadow root always has", async () => {
     document.body.innerHTML = `<div id="host"></div>`;
 

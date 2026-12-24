@@ -18,6 +18,7 @@ const holdsBox = (style: CSSStyleDeclaration): boolean =>
   style.rotate !== "none" ||
   style.scale !== "none" ||
   style.perspective !== "none" ||
+  style.transformStyle === "preserve-3d" ||
   style.filter !== "none" ||
   frosted(style) ||
   HOLDING_CHANGES.test(style.willChange) ||

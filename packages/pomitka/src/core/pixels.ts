@@ -5,6 +5,7 @@ import type { Answer } from "./fetch";
 import { askFor } from "./fetch";
 import { URL_ONLY } from "./keywords";
 import { NATIVE_PROMISE } from "./native";
+import { filterGrowth } from "./svg-growth";
 import { SVG_NS, HTML_NS } from "./text";
 
 type Box = { low: number[]; high: number[]; alphas: number[] };
@@ -1236,89 +1237,6 @@ const ANY_SHADE: Drawing["tones"] = [
   [BYTE, BYTE, BYTE],
 ];
 
-const REMARK = /<!--[\s\S]*?-->/gu;
-
-const SVG_TAG =
-  /<(?<end>\/?)(?<name>[a-z][\w:-]*)(?<rest>(?:"[^"]*"|'[^']*'|[^"'>])*)>/giu;
-
-const TRANSFORM_IN =
-  /\s(?:gradientTransform|(?<own>transform))\s*=\s*["'](?<value>[^"']*)["']/giu;
-
-const TRANSFORM_CALL = /(?<name>[a-z]+)\s*\((?<args>[^)]*)\)/giu;
-
-const REUSED =
-  /<(?:use|pattern|symbol|marker)\b|\sprimitiveUnits\s*=|\btransform\s*:|\b(?:scale|zoom)\s*:/iu;
-
-const growthIn = (name: string, args: readonly number[]): number => {
-  const [a = 1, b = 0, c = 0, d = 1] = args;
-
-  if (!args.every(Number.isFinite)) {
-    return Number.POSITIVE_INFINITY;
-  }
-
-  if (name === "translate" || name === "rotate") {
-    return 1;
-  }
-
-  if (name === "scale") {
-    return Math.max(Math.abs(a), Math.abs(args[1] ?? a));
-  }
-
-  if (name !== "matrix") {
-    return Number.POSITIVE_INFINITY;
-  }
-
-  const sum = a * a + b * b + c * c + d * d;
-  const area = a * d - b * c;
-
-  return Math.sqrt(
-    (sum + Math.sqrt(Math.max(sum * sum - 4 * area * area, 0))) / 2
-  );
-};
-
-const growthOf = (rest: string): number => {
-  let growth = 1;
-
-  for (const { groups } of rest.matchAll(TRANSFORM_IN)) {
-    if (groups?.own !== undefined) {
-      for (const call of (groups.value ?? "").matchAll(TRANSFORM_CALL)) {
-        const args = (call.groups?.args ?? "").trim().split(/[\s,]+/u);
-
-        growth *= growthIn(call.groups?.name ?? "", args.map(Number));
-      }
-    }
-  }
-
-  return growth;
-};
-
-const mostGrown = (text: string): number => {
-  const open: { growth: number; name: string }[] = [];
-  let most = 1;
-  let roots = 0;
-
-  for (const { groups } of text.replaceAll(REMARK, "").matchAll(SVG_TAG)) {
-    const { end = "", name = "", rest = "" } = groups ?? {};
-
-    if (end === "/") {
-      const at = open.findLastIndex((tag) => tag.name === name);
-
-      open.splice(at === -1 ? open.length : at);
-    } else {
-      const growth = (open.at(-1)?.growth ?? 1) * growthOf(rest);
-
-      most = Math.max(most, growth);
-      roots += name === "svg" ? 1 : 0;
-
-      if (!rest.endsWith("/")) {
-        open.push({ growth, name });
-      }
-    }
-  }
-
-  return roots > 1 || REUSED.test(text) ? Number.POSITIVE_INFINITY : most;
-};
-
 const blurIn = (text: string): number => {
   const blur = Math.max(
     0,
@@ -1330,7 +1248,7 @@ const blurIn = (text: string): number => {
     )
   );
 
-  return blur > 0 ? blur * mostGrown(text) : blur;
+  return blur > 0 ? blur * filterGrowth(text) : blur;
 };
 
 const drawingOf = (bytes: Uint8Array): Drawing | null => {

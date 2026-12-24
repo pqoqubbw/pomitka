@@ -203,7 +203,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A tab drawn as a trapezoid, a pseudo-element turned with `perspective()`, no longer turns every text on the page into `review`. `contrast` measures the box it covers.
 - `contrast` measures a transformed pseudo-element at its painted size when a wrapper is scaled or zoomed. It used to look smaller than it is, so text on top of it could get a wrong verdict.
 - `contrast` asks about text over an SVG blur that is wider than browsers can draw, about 500 device pixels.
-- `contrast` counts the `perspective` of the host and the outline when it measures how far a pseudo-element reaches.
+- `contrast` finds where a pseudo-element of a flip card, a tilted card or a CSS cube is painted, through `perspective` and `preserve-3d` on any ancestor. A pseudo-element moved with `translate-z` used to be measured as if it were flat.
+- `contrast` counts the outline of a pseudo-element, also when the outline is all it paints. A focus ring still doesn't count.
 
 ## 0.0.3 (2026-12-15)
 

@@ -153,7 +153,7 @@ describe("contrast with pseudo-element fills", () => {
     [
       "in the perspective around a host with depth",
       ".scene { perspective: 300px } .host { transform-style: preserve-3d } .host::before { transform: translateZ(80px) }",
-      ["edge:review", "far:review"],
+      ["edge:review"],
     ],
     [
       "with its outline in perspective",
@@ -163,6 +163,46 @@ describe("contrast with pseudo-element fills", () => {
     [
       "with its outline, larger than its box",
       ".host::before { outline: 20px solid #000; transform: scale(1.01) }",
+      ["edge:review"],
+    ],
+    [
+      "in a tilted card",
+      ".scene { perspective: 600px } .host { transform-style: preserve-3d; transform: rotateY(20deg) } .host::before { transform: translateZ(80px) scale(1.4) }",
+      ["edge:review"],
+    ],
+    [
+      "in a tilted card, moved by its translate property",
+      ".scene { perspective: 300px } .host { transform-style: preserve-3d } .host::before { translate: 0 0 80px }",
+      ["edge:review"],
+    ],
+    [
+      "in front of a host with perspective",
+      ".host { perspective: 300px } .host::before { translate: 0 0 80px }",
+      ["edge:review"],
+    ],
+    [
+      "on the back of a card",
+      ".scene { perspective: 1000px } .host { transform-style: preserve-3d; transform: rotateY(180deg) } .host::before { transform: rotateY(180deg) translateZ(1px) }",
+      [],
+    ],
+    [
+      "in a scroller with perspective",
+      ".host { perspective: 60px; overflow-y: auto } .host::before { height: 200px; transform: translateZ(20px) }",
+      [],
+    ],
+    [
+      "as an outline alone",
+      ".host::before { background: none; outline: 20px solid #000 }",
+      ["edge:review"],
+    ],
+    [
+      "as an outline alone, larger than its box",
+      ".host::before { background: none; outline: 20px solid #000; transform: scale(1.01) }",
+      ["edge:review"],
+    ],
+    [
+      "as an outline alone in perspective",
+      ".host::before { background: none; outline: 20px solid #000; transform: perspective(1000px) rotateX(5deg) }",
       ["edge:review"],
     ],
     [
@@ -199,6 +239,33 @@ describe("contrast with pseudo-element fills", () => {
       snapshot(engine).map((line) => line.split(":", 2).join(":"))
     ).toStrictEqual(wants);
   });
+
+  it.each([0, 40])(
+    "answers the same in a scroller with perspective scrolled by %i px",
+    async (top) => {
+      document.body.innerHTML = `
+      <style>
+        #scene { position: absolute; left: 20px; top: 20px; width: 300px; height: 200px; perspective: 60px; overflow-y: auto; }
+        #scene::before { content: ""; position: absolute; left: 0; top: 0; width: 120px; height: 20px; background: #000; transform: translateZ(-20px); }
+      </style>
+      <div style="position: relative; height: 400px; background: #fff; font: 16px/20px sans-serif">
+        <div id="scene"><p id="inside" style="position: relative; margin: 120px 0 600px; color: #555">Inside</p></div>
+        <p id="far" style="position: absolute; left: 20px; top: 360px; margin: 0; color: #555">Far below</p>
+      </div>`;
+
+      document.querySelector("#scene")?.scrollTo(0, top);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+
+      await settle(engine);
+
+      expect(
+        snapshot(engine).map((line) => line.split(":", 2).join(":"))
+      ).toStrictEqual(["inside:review"]);
+    }
+  );
 
   it("sees where the glass of a shrunk header ends", async () => {
     document.body.innerHTML = `
