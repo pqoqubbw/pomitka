@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "vitest/browser";
 
 import { contrast } from "../src/rules/contrast";
@@ -652,4 +652,63 @@ describe("contrast of text beside decoration that never reaches it", () => {
       ]);
     }
   );
+
+  it.each([
+    ["a checkbox", "#toggle:checked ~ .answer { height: auto }", "check"],
+    ["an animation", "", "animate"],
+  ])("judges text %s opens without a mutation", async (_name, css, how) => {
+    document.body.innerHTML = `<style>${BASE}
+      .answer { height: 0; overflow: hidden }
+      ${css}</style>
+      <input type="checkbox" id="toggle" aria-label="Open" />
+      <div class="answer"><p id="answer" style="margin: 0; height: 60px; color: #aaa">With one account you connect every service.</p></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const closed = verdictsOf(engine);
+
+    if (how === "check") {
+      document.querySelector<HTMLInputElement>("#toggle")?.click();
+    } else {
+      document
+        .querySelector(".answer")
+        ?.animate([{ height: "0px" }, { height: "60px" }], {
+          duration: 100,
+          fill: "forwards",
+        });
+    }
+
+    await vi.waitFor(() => {
+      expect(verdictsOf(engine).answer).toBe("certain");
+    });
+
+    expect(closed.answer).toBe("pass");
+  });
+
+  it("asks about floated text in a body of no height that lends its overflow", async () => {
+    await expect(
+      verdicts(
+        `body { height: 0; min-height: 0; margin: 0; overflow: hidden }
+        .card { float: left; width: 500px }
+        svg { position: absolute; left: 0; top: 0 }`,
+        `<div class="card"><p id="story" style="margin: 0; height: 60px; color: #555">With one account you connect every service.</p></div>
+        <svg width="600" height="200"><path d="M0 0h600v200z" fill="#12151d"/></svg>`
+      )
+    ).resolves.toStrictEqual({ story: "review" });
+  });
+
+  it("finds the box of a pseudo-element in a link that wraps", async () => {
+    await expect(
+      verdicts(
+        `.wrap { position: relative; width: 240px; font: 16px/24px sans-serif }
+        .wrap a { position: relative; color: #333 }
+        .wrap a::before { content: ""; position: absolute; top: 100%; left: 0; width: 200px; height: 30px; background: #333 }
+        .far { position: absolute; left: 0; top: 48px; margin: 0; width: 60px; overflow: hidden; color: #333 }`,
+        `<div class="wrap" style="padding-left: 0"><span style="display: inline-block; width: 150px">Lead</span><a href="#a">Read the whole long story about it</a><p class="far" id="far">Next</p></div>`
+      )
+    ).resolves.toMatchObject({ far: "pass" });
+  });
 });

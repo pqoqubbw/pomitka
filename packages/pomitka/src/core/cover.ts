@@ -7,6 +7,7 @@ import { clippedAway, tagOf } from "./dom";
 import { closestOf, flatParentOf, isStubbed, matchesOf, parentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
+  areaOfPseudo,
   cornerInset,
   filterSpill,
   haloBands,
@@ -623,11 +624,13 @@ const dimsView = (
   ctx: RuleContext
 ): boolean => coversView(r, ctx) && dims(el, s);
 
+const FAINT = 0.1;
+
 const sheer = (s: CSSStyleDeclaration): boolean => {
   const alpha =
     (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
 
-  return alpha > 0 && alpha < 1;
+  return alpha >= FAINT && alpha < 1;
 };
 
 const dims = (el: Element, s: CSSStyleDeclaration): boolean =>
@@ -645,10 +648,11 @@ const dimsFore = (host: Element, ctx: RuleContext): boolean =>
       s.content !== "none" &&
       s.content !== "normal" &&
       s.display !== "none" &&
-      !vanishes(s) &&
+      !unseen(s) &&
+      s.clipPath === "none" &&
       (s.position === "absolute" || s.position === "fixed") &&
       sheer(s) &&
-      coversView(reachOfPseudo(host, s.position, s), ctx)
+      coversView(areaOfPseudo(host, s.position, s).box, ctx)
     );
   });
 
@@ -657,7 +661,9 @@ const veilsView = (
   s: CSSStyleDeclaration,
   { full, r }: { full: boolean; r: DOMRect },
   ctx: RuleContext
-): boolean => (full && dimsView(el, s, r, ctx)) || dimsFore(el, ctx);
+): boolean =>
+  !s.zIndex.startsWith("-") &&
+  ((full && dimsView(el, s, r, ctx)) || dimsFore(el, ctx));
 
 const islandOrigin = (island: Island): { x: number; y: number } => {
   if (island === null) {
@@ -4242,7 +4248,7 @@ const beforeStart = (
 
 const NO_MARGIN: ReadonlySet<string> = new Set(["", "0px"]);
 
-const shutAway = (el: Element): boolean => {
+const shutBox = (el: Element): Element | null => {
   let free = freeOf("", getComputedStyle(el));
 
   for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
@@ -4257,19 +4263,20 @@ const shutAway = (el: Element): boolean => {
     if (
       free === "" &&
       node instanceof HTMLElement &&
+      !viewportFlow(node) &&
       NO_MARGIN.has(s.getPropertyValue("overflow-clip-margin")) &&
       (node.clientHeight === 0 || node.clientWidth === 0) &&
       canClip(node, s) &&
       CLIPS.has(s.overflowX) &&
       CLIPS.has(s.overflowY)
     ) {
-      return true;
+      return node;
     }
 
     free = freeOf(free, s);
   }
 
-  return false;
+  return null;
 };
 
 const outOfReach = (el: Element, text: DOMRect): boolean => {
@@ -5224,7 +5231,7 @@ export {
   mightBeHidden,
   inkOver,
   outOfReach,
-  shutAway,
+  shutBox,
   pagePainters,
   pinnedRoots,
   sweepsClear,

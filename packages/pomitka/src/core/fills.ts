@@ -1004,9 +1004,12 @@ const boxOfBlock = (
   if (holder !== null) {
     const box = paddingBox(holder, by);
     const { x, y } = rolled(holder);
+    const [first, second] = holder.getClientRects();
+    const left =
+      first === undefined || second === undefined ? box.left : first.left;
 
     return new DOMRect(
-      box.left - x * by.x,
+      left - x * by.x,
       box.top - y * by.y,
       box.width,
       box.height
@@ -1225,7 +1228,7 @@ const castArea = (
   style: CSSStyleDeclaration,
   rim: number
 ): Area | null => {
-  if (!(host instanceof HTMLElement)) {
+  if (!(host instanceof HTMLElement) || host.getClientRects().length > 1) {
     return null;
   }
 
@@ -1264,6 +1267,20 @@ const castArea = (
       };
 };
 
+const scattered = (holder: Element | null): boolean => {
+  if (holder === null || holder.getClientRects().length < 2) {
+    return false;
+  }
+
+  const { direction, display, writingMode } = getComputedStyle(holder);
+
+  return (
+    display !== "inline" ||
+    direction !== "ltr" ||
+    writingMode !== "horizontal-tb"
+  );
+};
+
 const areaOfPseudo = (
   host: Element,
   free: Free,
@@ -1279,7 +1296,7 @@ const areaOfPseudo = (
     return cast;
   }
 
-  if (deep) {
+  if (deep || scattered(holder)) {
     return { box: anywhere(), by: UNSCALED, turned: true };
   }
 

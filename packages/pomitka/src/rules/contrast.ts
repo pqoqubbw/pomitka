@@ -31,7 +31,7 @@ import {
   mightBeCovered,
   inkOver,
   outOfReach,
-  shutAway,
+  shutBox,
   projectInto,
   pseudoReach,
   slides,
@@ -172,6 +172,7 @@ import {
 import type { Passage, Shift, Side, State } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
+import { wakeOnOpen } from "../core/opening";
 import {
   appleEngine,
   CLEAR,
@@ -4259,6 +4260,16 @@ const coverReason = (
   return media && !covered ? MEDIA_REASON : COVERED_REASON;
 };
 
+const shutFor = (el: Element, ctx: RuleContext): boolean => {
+  const box = shutBox(el);
+
+  if (box !== null) {
+    wakeOnOpen(ctx, box, el);
+  }
+
+  return box !== null;
+};
+
 const verdict = (
   sample: Measured,
   ratio: number,
@@ -4286,6 +4297,8 @@ const verdict = (
   });
 
   if (outOfReach(sample.el, sample.textRect)) {
+    shutFor(sample.el, ctx);
+
     return null;
   }
 
@@ -11684,7 +11697,13 @@ const checkSample = (
 
   const faded = walkWith(chain, text, ctx, FADES);
 
-  if (faded === null || faded.hidden) {
+  if (faded === null) {
+    return null;
+  }
+
+  if (faded.hidden) {
+    shutFor(el, ctx);
+
     return null;
   }
 
@@ -13851,7 +13870,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   try {
     const read = failsFaded(el, checkWith(el, ctx), ctx);
 
-    if (read?.tier === "review" && shutAway(el)) {
+    if (read?.tier === "review" && shutFor(el, ctx)) {
       return null;
     }
 

@@ -67,7 +67,11 @@ type Watch = {
   release: (() => void) | null;
 };
 
-type Held = { watches: Map<string, Watch>; checked: number };
+type Held = {
+  asks: WeakMap<Element, number>;
+  checked: number;
+  watches: Map<string, Watch>;
+};
 
 const BYTE = 255;
 
@@ -112,6 +116,8 @@ const MIN_SAMPLES = 3;
 const MAX_WATCHES = 64;
 
 const MAX_FLAT = 1024;
+
+const LEFT_MS = 1000;
 
 const MAX_SNAP = 4_194_304;
 
@@ -1007,19 +1013,25 @@ const heldOf = (canvas: HTMLCanvasElement): Held => {
   let held = HELD.get(canvas);
 
   if (held === undefined) {
-    held = { checked: 0, watches: new Map() };
+    held = { asks: new WeakMap(), checked: 0, watches: new Map() };
     HELD.set(canvas, held);
   }
 
   return held;
 };
 
-const idle = (watch: Watch, now: number): boolean =>
-  watch.state !== "sampling" &&
-  (now - watch.asked > TRAIL_MS ||
-    [...watch.wakes.keys()].every((text) => !text.isConnected));
+const idle = (
+  { asked, state, wakes }: Watch,
+  asks: WeakMap<Element, number>,
+  now: number
+): boolean =>
+  state !== "sampling" &&
+  (now - asked > TRAIL_MS ||
+    [...wakes.keys()].every(
+      (text) => !text.isConnected || (asks.get(text) ?? 0) - asked > LEFT_MS
+    ));
 
-const roomFor = (watches: Map<string, Watch>, even: boolean): boolean => {
+const roomFor = ({ asks, watches }: Held, even: boolean): boolean => {
   const same = [...watches].filter(([, watch]) => watch.flat === even);
   const most = even ? MAX_FLAT : MAX_WATCHES;
 
@@ -1028,7 +1040,7 @@ const roomFor = (watches: Map<string, Watch>, even: boolean): boolean => {
   }
 
   const now = performance.now();
-  const gone = same.filter(([, watch]) => idle(watch, now));
+  const gone = same.filter(([, watch]) => idle(watch, asks, now));
 
   for (const [token, watch] of gone) {
     watches.delete(token);
@@ -1039,18 +1051,19 @@ const roomFor = (watches: Map<string, Watch>, even: boolean): boolean => {
 };
 
 const watchOf = (
-  { watches }: Held,
+  held: Held,
   token: string,
   even: boolean,
   make: () => Watch
 ): Watch | null => {
+  const { watches } = held;
   const known = watches.get(token);
 
   if (known !== undefined) {
     return known;
   }
 
-  if (!roomFor(watches, even)) {
+  if (!roomFor(held, even)) {
     return null;
   }
 
@@ -1143,6 +1156,7 @@ const framesIn = (
   }
 
   watch.asked = performance.now();
+  held.asks.set(text, watch.asked);
   watch.wakes.set(text, wake);
 
   if (watch.state === "sampling") {
@@ -1187,6 +1201,7 @@ export {
   framesBusy,
   framesIdle,
   framesIn,
+  LEFT_MS,
   MAX_SNAP,
   pooled,
   shadesIn,

@@ -229,6 +229,46 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it.each([
+    [
+      "a hidden pseudo-element",
+      "visibility: hidden; background: rgba(0,0,0,.5)",
+    ],
+    [
+      "a clipped away pseudo-element",
+      "clip-path: inset(100%); background: rgba(0,0,0,.5)",
+    ],
+    [
+      "a blurred glow in a corner",
+      "inset: auto 0 0 auto; width: 200px; height: 200px; filter: blur(600px); background: rgba(0,0,0,.5)",
+    ],
+    ["a faint tint", "background: rgba(0,0,0,.03)"],
+  ])("doesn't take %s for a dimmed page", async (_name, style) => {
+    document.body.innerHTML = `<style>#shell{position:fixed;inset:0;pointer-events:none;z-index:9}#shell::before{content:"";position:fixed;inset:0;${style}}</style><p id="faint" style="${TEXT}color:#999">Latest topics</p><div id="shell"></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).map((row) => row.split(":")[0])).toStrictEqual([
+      "faint",
+    ]);
+  });
+
+  it("doesn't take a tinted layer below the page for a dimmed page", async () => {
+    document.body.innerHTML = `<div id="back" style="position:fixed;inset:0;z-index:-1;background:rgba(0,0,80,.2)"></div><p id="faint" style="${TEXT}color:#999">Latest topics</p>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).map((row) => row.split(":")[0])).toStrictEqual([
+      "faint",
+    ]);
+  });
+
   it("skips text under a TrustArc overlay that dims with opacity", async () => {
     document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Terms of service</p><div id="overlay" class="truste_overlay" style="position:fixed;inset:0;background:#000;opacity:.4;z-index:1002000"></div><div class="truste_cm_outerdiv" style="position:fixed;inset:0;z-index:2002000"><div class="truste_box_overlay" style="position:absolute;top:0;left:390px;width:660px;height:400px;background:#fff"><p id="choice" style="${TEXT}color:#222">Your choices regarding cookies</p></div></div>`;
 
