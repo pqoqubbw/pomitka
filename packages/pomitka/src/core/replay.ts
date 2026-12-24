@@ -11,6 +11,7 @@ import {
   viewFixed,
   textRects,
 } from "./cover";
+import { flatSheet, sheetsFor } from "./css-rules";
 import { DOC } from "./doc";
 import { probeControl, tagOf } from "./dom";
 import { attrOf, flatParentOf, isTextNode, matchesOf } from "./el";
@@ -2208,7 +2209,9 @@ const BLANKED: ReadonlySet<string> = new Set(["image", "svg", "text", "use"]);
 
 const FRAMES: ReadonlySet<string> = new Set(["svg", "symbol"]);
 
-const PLAIN_SIZE = /^(?:[\d.]+(?:px)?|100%)$/u;
+const PLACES = ["x", "y", "width", "height"] as const;
+
+const PLAIN_SIZE = /^-?(?:\d+\.?\d*|\.\d+)(?:px|%)?$/u;
 
 const boxOf = (el: Element): DOMRect | null => {
   try {
@@ -2216,36 +2219,6 @@ const boxOf = (el: Element): DOMRect | null => {
   } catch {
     return null;
   }
-};
-
-const sideOf = (
-  hosts: readonly Element[],
-  name: string,
-  whole: number
-): number => {
-  const [raw = "100%"] = hosts.flatMap((el) => attrOf(el, name) ?? []);
-
-  if (!PLAIN_SIZE.test(raw)) {
-    return Number.NaN;
-  }
-
-  return raw === "100%" ? whole : leadingNumber(raw);
-};
-
-const viewSize = (el: Element): readonly [number, number] | null => {
-  const [width = 0, height = 0] = (attrOf(el, "viewBox") ?? "")
-    .trim()
-    .split(/[\s,]+/u)
-    .slice(2)
-    .map(Number);
-
-  return width > 0 && height > 0 ? [width, height] : null;
-};
-
-const portalOf = (root: Element): number => {
-  const rect = root.getBoundingClientRect();
-
-  return Math.max(...(viewSize(root) ?? [rect.width, rect.height]));
 };
 
 const longest = ([a, b, c, d]: Linear): number => {
@@ -2257,48 +2230,13 @@ const longest = ([a, b, c, d]: Linear): number => {
   );
 };
 
-const widenedBy = (
-  part: Element,
-  style: CSSStyleDeclaration,
-  host: Element,
-  root: Element
-): number => {
-  const turn = ownLinear(style);
-  const own = turn === null ? Number.NaN : Math.max(1, longest(turn));
-  const view = FRAMES.has(tagOf(part)) ? viewSize(part) : null;
-
-  if (view === null) {
-    return own;
-  }
-
-  const whole = portalOf(root);
-  const hosts = [host, part];
-  const size = Math.max(
-    sideOf(hosts, "width", whole),
-    sideOf(hosts, "height", whole)
-  );
-
-  return own * Math.max(1, size / Math.min(...view));
-};
-
-const strokeReach = (style: CSSStyleDeclaration): number => {
-  if (style.stroke === "none") {
-    return 0;
-  }
-
-  const width = leadingNumber(style.strokeWidth) || 0;
-
-  return style.strokeLinejoin.startsWith("miter")
-    ? width * Math.max(1, leadingNumber(style.strokeMiterlimit) / 2)
-    : width;
-};
-
 const flatPart = (part: Element, style: CSSStyleDeclaration): boolean =>
   !TIMED.has(tagOf(part)) &&
   tagOf(part) !== "foreignObject" &&
   style.filter === "none" &&
   style.mixBlendMode === "normal" &&
   style.animationName === "none" &&
+  style.textShadow === "none" &&
   TIPS.every((name) => (style.getPropertyValue(name) || "none") === "none");
 
 const sourceOf = (el: Element, sketch: Sketch): Element | null => {
@@ -2311,35 +2249,145 @@ const sourceOf = (el: Element, sketch: Sketch): Element | null => {
   return href.startsWith("#") ? sketch.ctx.byId(el, href.slice(1)) : null;
 };
 
-const blankReach = (el: Element, sketch: Sketch): number | null => {
-  const source = sourceOf(el, sketch);
+const sameSize = (attr: string, used: string): boolean =>
+  used === "" ||
+  used === "auto" ||
+  (used.endsWith("%") === attr.endsWith("%") &&
+    leadingNumber(used) === leadingNumber(attr));
 
-  if (source === null) {
+const portOf = (
+  el: Element,
+  source: Element,
+  style: CSSStyleDeclaration
+): string | null => {
+  const hosts = tagOf(el) === "use" ? [el, source] : [el];
+  let out = "";
+
+  if (
+    !getComputedStyle(source).overflow.startsWith("hidden") ||
+    (source !== el &&
+      (tagOf(source) === "svg" ||
+        source.hasAttribute("x") ||
+        source.hasAttribute("y") ||
+        !flatTurn(getComputedStyle(source))))
+  ) {
     return null;
   }
 
-  let zoom = 1;
-  let reach = strokeReach(getComputedStyle(el));
-
-  for (const part of [source, ...source.querySelectorAll("*")]) {
-    const style = getComputedStyle(part);
+  for (const name of PLACES) {
+    const [raw] = hosts.flatMap((host) => attrOf(host, name)?.trim() ?? []);
+    const used = style.getPropertyValue(name);
+    const value = raw ?? (name === "x" || name === "y" ? "0" : "100%");
 
     if (
-      !flatPart(part, style) ||
-      (part !== el && tagOf(part) === "use") ||
-      part === sketch.root
+      !PLAIN_SIZE.test(value) ||
+      (!(raw === undefined && used === "0px") && !sameSize(value, used))
     ) {
       return null;
     }
 
-    reach = Math.max(reach, strokeReach(style));
+    out += ` ${name}="${value}"`;
+  }
 
-    if (part !== el || tagOf(el) === "svg") {
-      zoom *= widenedBy(part, style, part === source ? el : part, sketch.root);
+  return out;
+};
+
+const strokeReach = (styles: readonly CSSStyleDeclaration[]): number => {
+  if (styles.every((style) => style.stroke === "none")) {
+    return 0;
+  }
+
+  if (
+    styles.some(
+      (style) =>
+        !["", "none"].includes(style.getPropertyValue("vector-effect")) ||
+        !/^[\d.e+-]+(?:px)?$/u.test(style.strokeWidth)
+    )
+  ) {
+    return Number.NaN;
+  }
+
+  const width = Math.max(
+    ...styles.map((style) => leadingNumber(style.strokeWidth))
+  );
+  const spike = styles.some((style) => style.strokeLinejoin.startsWith("miter"))
+    ? Math.max(
+        ...styles.map((style) => leadingNumber(style.strokeMiterlimit) / 2)
+      )
+    : 1;
+
+  return width * Math.max(1, spike);
+};
+
+const STROKE_SIZES = ["stroke-width", "stroke-miterlimit"] as const;
+
+const FIXED_SIZE = /^(?:[\d.]+(?:px)?)?$/u;
+
+const elastic = (style: CSSStyleDeclaration): boolean =>
+  STROKE_SIZES.some((name) => !FIXED_SIZE.test(style.getPropertyValue(name)));
+
+const stretchy = (part: Element): boolean =>
+  (part instanceof SVGElement && elastic(part.style)) ||
+  sheetsFor(part).some((sheet) =>
+    (flatSheet(sheet)?.items ?? []).some(
+      ({ names, selector, style }) =>
+        STROKE_SIZES.some((name) => names.includes(name)) &&
+        elastic(style) &&
+        matchesOf(part, selector)
+    )
+  );
+
+const blankReach = (el: Element, source: Element): number | null => {
+  const styles = [getComputedStyle(el)];
+  let zoom = 1;
+  let glyphs = 0;
+
+  for (const part of [source, ...source.querySelectorAll("*")]) {
+    const style = getComputedStyle(part);
+    const tag = tagOf(part);
+
+    if (
+      !flatPart(part, style) ||
+      (part !== el && stretchy(part)) ||
+      FRAMES.has(tag) ||
+      (part !== el && tag === "use")
+    ) {
+      return null;
+    }
+
+    styles.push(style);
+
+    if (part !== el) {
+      const turn = ownLinear(style);
+
+      zoom *= turn === null ? Number.NaN : Math.max(1, longest(turn));
+    }
+
+    if (tag === "text" || tag === "tspan") {
+      glyphs = Math.max(glyphs, leadingNumber(style.fontSize) / 2);
     }
   }
 
-  return Number.isFinite(zoom * reach) ? zoom * reach + BLANK_PAD : null;
+  const reach = zoom * (strokeReach(styles) + glyphs);
+
+  return Number.isFinite(reach) ? reach : null;
+};
+
+const blankPlace = (el: Element, source: Element): string | null => {
+  const box = boxOf(el);
+  const reach = blankReach(el, source);
+
+  if (box === null || reach === null) {
+    return null;
+  }
+
+  if (box.width === 0 && box.height === 0 && reach === 0) {
+    return "";
+  }
+
+  const pad = reach + BLANK_PAD;
+
+  return ` x="${box.x - pad}" y="${box.y - pad}" width="${box.width + pad * 2}" height="${box.height + pad * 2}"`;
 };
 
 const blankOf = (
@@ -2347,32 +2395,40 @@ const blankOf = (
   style: CSSStyleDeclaration,
   sketch: Sketch
 ): string | null => {
-  const box = boxOf(el);
-  const pad = blankReach(el, sketch);
+  const source = sourceOf(el, sketch);
 
   sketch.count += 1;
 
   if (
-    box === null ||
-    pad === null ||
+    source === null ||
+    source.contains(sketch.root) ||
     fancy(style) ||
-    (style.transform !== "none" && style.transformOrigin !== "0px 0px")
+    !flatPart(el, style) ||
+    (style.transform !== "none" &&
+      (style.transformOrigin !== "0px 0px" ||
+        !["", "view-box"].includes(style.transformBox)))
   ) {
     return null;
   }
 
-  if (box.width === 0 && box.height === 0) {
-    return "";
+  const ported = FRAMES.has(tagOf(source));
+  const place = ported ? portOf(el, source, style) : blankPlace(el, source);
+
+  if (
+    place === null ||
+    place === "" ||
+    (ported && source.querySelector([...TIMED].join(",")) !== null)
+  ) {
+    return place === "" ? "" : null;
   }
 
   sketch.blanks += 1;
 
-  return `<rect x="${box.x - pad}" y="${box.y - pad}" width="${box.width + pad * 2}" height="${box.height + pad * 2}"${styled(
-    [
-      "fill:var(--u)",
-      ...carried(style, ["display", "visibility", "opacity", "transform"]),
-    ]
-  )}/>`;
+  return `<rect${place}${styled([
+    "fill:var(--u)",
+    ...(ported ? ["stroke:var(--u)", `stroke-width:${BLANK_PAD}`] : []),
+    ...carried(style, ["display", "visibility", "opacity", "transform"]),
+  ])}/>`;
 };
 
 const shapeOf = (el: Element, sketch: Sketch): string | null => {

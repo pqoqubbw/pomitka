@@ -292,4 +292,26 @@ describe("contrast reflects the resting state", () => {
 
     expect(snapshot(engine)).toStrictEqual(["notice:review"]);
   });
+
+  it("counts an outline that a focused link in a shadow root always has", async () => {
+    document.body.innerHTML = `<div id="host"></div>`;
+
+    const root = byId("host").attachShadow({ mode: "open" });
+
+    root.innerHTML = `
+      <style>#policy { outline: 2px solid #6f33b7; outline-offset: 2px; }</style>
+      <div style="width: 300px; padding: 20px; background: #111; color: #eee; font: 16px/20px Arial">
+        <span id="notice">This site keeps cookies to work and to count visits. You can change your settings any day. You may close it.</span>
+        <a id="policy" href="#policy" style="display: inline-block; color: #eee">Privacy</a>
+      </div>`;
+
+    root.querySelector<HTMLElement>("#policy")?.focus();
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual(["notice:review"]);
+  });
 });

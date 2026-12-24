@@ -1,3 +1,5 @@
+import { DOC } from "./doc";
+
 type Grouping = CSSRule & { cssRules: CSSRuleList };
 
 type GroupStep = "enter" | "skip" | "stop";
@@ -58,6 +60,18 @@ const sheetRules = (sheet: CSSStyleSheet): CSSRuleList | null => {
 
     return null;
   }
+};
+
+const sheetsFor = (el: Element): CSSStyleSheet[] => {
+  const root = el.getRootNode();
+
+  return [
+    ...DOC.styleSheets(document),
+    ...DOC.adoptedStyleSheets(document),
+    ...(root instanceof ShadowRoot
+      ? [...root.styleSheets, ...root.adoptedStyleSheets]
+      : []),
+  ];
 };
 
 const nestedSelector = (selector: string, parent: string | null): string => {
@@ -326,5 +340,6 @@ export {
   FLAT_STEP,
   selectorsMention,
   sheetRules,
+  sheetsFor,
   walkStyleRules,
 };

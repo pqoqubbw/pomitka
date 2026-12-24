@@ -461,4 +461,21 @@ describe("paint near a text", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([
+    ["an opaque card", "rgb(204, 221, 238)"],
+    ["a see-through card", "rgba(255, 255, 255, 0.6)"],
+  ])("sees %s between text and a gradient that stays put", async (_n, fill) => {
+    document.body.style.cssText =
+      "margin: 0; background: linear-gradient(90deg, rgb(27, 82, 28), rgb(185, 193, 161)) fixed rgb(27, 82, 28)";
+
+    document.body.innerHTML = `
+      <div style="position: absolute; left: 0; top: 0; width: 500px; height: 200px; background: ${fill}"></div>
+      <p style="position: absolute; left: 40px; top: 80px; margin: 0; font: 16px Arial; color: rgb(255, 255, 255)" data-expect="contrast:certain" data-expect-webkit="contrast:review">Some words here</p>
+      <p style="position: absolute; left: 40px; top: 240px; margin: 0; font: 16px Arial; color: rgb(255, 255, 255)">Beside the card</p>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

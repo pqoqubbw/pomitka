@@ -4236,22 +4236,32 @@ const textExtent = (el: Element): DOMRect => {
 const onCanvas = (node: Element, ctx: RuleContext): boolean =>
   node === DOC.documentElement(document) || node === canvasOwner(ctx);
 
+type Cleared = { backs: readonly Rgba[]; lid: Element | null };
+
+const boundsOf = (tones: readonly Rgba[]): Rgba[] =>
+  [Math.min, Math.max].map((pick) => ({
+    a: 1,
+    b: pick(...tones.map((tone) => tone.b)),
+    g: pick(...tones.map((tone) => tone.g)),
+    r: pick(...tones.map((tone) => tone.r)),
+  }));
+
 const gradientClears = (
   el: Element,
   sample: Sample,
   chain: readonly Element[],
   need: number,
   ctx: RuleContext
-): boolean => {
+): Cleared | null => {
   if (sample.fg.rgba.a < 1 || sample.fg.outOfGamut) {
-    return false;
+    return null;
   }
 
   for (const node of chain) {
     const layer = readLayer(node, ctx);
 
     if (layer.opacity !== 1 || layer.group !== null) {
-      return false;
+      return null;
     }
 
     if (layer.image !== null) {
@@ -4261,14 +4271,14 @@ const gradientClears = (
           : null;
 
       if (gradient === null) {
-        return false;
+        return null;
       }
 
       const area = onCanvas(node, ctx) ? DOC.documentElement(document) : node;
       const text = textExtent(el);
 
       if (area !== node && !contains(rectOf(area, ctx), text)) {
-        return false;
+        return null;
       }
 
       const [from, to] = gradientRange(area, gradient.angle, text);
@@ -4282,17 +4292,19 @@ const gradientClears = (
           .filter((at) => at > from && at < to),
       ];
 
-      return points.every(
-        (t) => contrastRatio(sample.fg.rgba, colorAt(gradient.stops, t)) >= need
-      );
+      const tones = points.map((t) => colorAt(gradient.stops, t));
+
+      return tones.every((tone) => contrastRatio(sample.fg.rgba, tone) >= need)
+        ? { backs: boundsOf(tones), lid: node }
+        : null;
     }
 
     if (layer.bg.a > 0) {
-      return false;
+      return null;
     }
   }
 
-  return false;
+  return null;
 };
 
 type Shadow = { color: Rgba; x: number; y: number; blur: number };
@@ -5117,22 +5129,22 @@ const clearedBy = (
   canvas: Canvas,
   need: number,
   ctx: RuleContext
-): boolean => {
+): Cleared | null => {
   const chain = CHAIN;
 
   if (reason === IMAGE_REASON) {
-    return (
-      textReason(sample.from, sample.style, sample.fg.rgba.a, ctx) === null &&
+    return textReason(sample.from, sample.style, sample.fg.rgba.a, ctx) ===
+      null &&
       walked.reasons.every((item) => item === IMAGE_REASON) &&
-      walked.fills.every((list) => list.length === 0) &&
-      gradientClears(el, sample, chain, need, ctx)
-    );
+      walked.fills.every((list) => list.length === 0)
+      ? gradientClears(el, sample, chain, need, ctx)
+      : null;
   }
 
   if (reason === REVEAL_REASON) {
     const sides = new Set<boolean>();
-
-    return (
+    const backs: Rgba[] = [];
+    const holds =
       walked.reasons.every((item) => item === REVEAL_REASON) &&
       [false, true].every((shown) =>
         variantsOf(walked).every((variant) => {
@@ -5146,28 +5158,30 @@ const clearedBy = (
             shown
           );
 
+          backs.push({ ...BACK_MIX });
           sides.add(luminance(BACK_MIX) > luminance(TEXT_MIX));
 
           return contrastRatio(TEXT_MIX, BACK_MIX) >= need;
         })
       ) &&
-      sides.size === 1
-    );
+      sides.size === 1;
+
+    return holds ? { backs: boundsOf(backs), lid: null } : null;
   }
 
   if (reason === NATIVE_REASON) {
-    return nativeClears(sample, walked, ctx);
+    return nativeClears(sample, walked, ctx) ? { backs: [], lid: null } : null;
   }
 
-  return (
-    reason === SHADOW_REASON &&
+  return reason === SHADOW_REASON &&
     shadowKnown(walked, canvas, sample) &&
     variantsOf(walked).every((variant) => {
       composeMixes(chain, sample.fg.rgba, canvas, ctx, variant);
 
       return shadowClears(sample, { ...BACK_MIX }, need, ctx);
     })
-  );
+    ? { backs: [], lid: null }
+    : null;
 };
 
 const shadowFails = (
@@ -5650,6 +5664,24 @@ const shadedPass = (
   return found && unknownReview(found.reason ?? COVERED_REASON, need, sample);
 };
 
+const clearedPass = (
+  el: Element,
+  sample: Sample,
+  need: number,
+  { backs, lid }: Cleared,
+  ctx: RuleContext
+): Finding | null => {
+  for (const back of backs) {
+    const found = passUnder(el, sample, CHAIN, need, ctx, () => back, lid);
+
+    if (found !== null) {
+      return found;
+    }
+  }
+
+  return null;
+};
+
 const earlyOutcome = (
   reason: string | null,
   bound: "passes" | Fills | null,
@@ -5673,8 +5705,12 @@ const earlyOutcome = (
     return null;
   }
 
-  if (clearedBy(reason, el, sample, walked, canvas, need, ctx)) {
-    return reason === SHADOW_REASON ? shadedPass(el, sample, need, ctx) : null;
+  const cleared = clearedBy(reason, el, sample, walked, canvas, need, ctx);
+
+  if (cleared !== null) {
+    return reason === SHADOW_REASON
+      ? shadedPass(el, sample, need, ctx)
+      : clearedPass(el, sample, need, cleared, ctx);
   }
 
   const mixes =

@@ -1,7 +1,6 @@
 import { parseColor } from "./color";
-import { sheetRules, walkStyleRules } from "./css-rules";
+import { sheetRules, sheetsFor, walkStyleRules } from "./css-rules";
 import type { StyleVisitor } from "./css-rules";
-import { DOC } from "./doc";
 import { matchesOf } from "./el";
 
 const FOCUS_PSEUDO = /:focus(?:-visible|-within)?(?![\w-])/giu;
@@ -35,10 +34,7 @@ const ringsAtRest = (el: Element): boolean => {
 
   const visitor = visitorFor(el);
 
-  return [
-    ...DOC.styleSheets(document),
-    ...DOC.adoptedStyleSheets(document),
-  ].some((sheet) => {
+  return sheetsFor(el).some((sheet) => {
     const rules = sheet.disabled ? null : sheetRules(sheet);
 
     return rules !== null && !walkStyleRules(rules, visitor);

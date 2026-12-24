@@ -1655,6 +1655,8 @@ const keptHull = (
     style.backgroundRepeat,
     style.backgroundAttachment,
     style.backgroundBlendMode,
+    style.backgroundClip,
+    style.backgroundColor,
     rectKey(box),
     rectKey(text),
   ].join("|");

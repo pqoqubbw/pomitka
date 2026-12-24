@@ -90,6 +90,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` knows where a pseudo-element paints when its host is stretched or turned, and asks for a look when a neighbor's pseudo-element may land on the text.
 - `target` keeps a failure in place while the size of the button changes, for example the dots of a carousel. It used to turn into `review` and back with every step.
 - `contrast` finds the fill that a `::before` or `::after` gives a button under `zoom` or `scale()`. White text on such a button could fail at 1:1.
+- `contrast` checks what lies between a text and a page gradient that stays in place while the page scrolls. White text on a light card used to pass when the gradient under the card was dark there.
 
 ## 0.0.3 (2026-12-15)
 
