@@ -445,10 +445,14 @@ describe("inth.com", () => {
     engine.rescan();
     await engine.flushNow();
 
-    expect({ after: tiersOf(engine), before }).toStrictEqual({
-      after: ["review"],
-      before: ["certain"],
-    });
+    expect(before).toStrictEqual(["certain"]);
+
+    await expect
+      .poll(() => (engine === undefined ? [] : tiersOf(engine)), {
+        interval: 50,
+        timeout: 4000,
+      })
+      .toStrictEqual(["review"]);
   });
 
   it("text first seen under a short drawing waits for its end, and one under a paused or long drawing is left to a person at once", async () => {

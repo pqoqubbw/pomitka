@@ -733,4 +733,241 @@ describe("contrast while an entrance animation runs", () => {
       expect(seen).toStrictEqual([expected, expected, expected]);
     }
   );
+
+  it.skipIf(NO_VIEW_TIMELINE)(
+    "judges a text that fades in as it enters the screen where the fade ends (hadrius.com, deno.com)",
+    async () => {
+      document.body.innerHTML = `
+        <style>
+          @keyframes reveal { from { opacity: 0; translate: 0 24px; } to { opacity: 1; translate: none; } }
+          @keyframes halfway { from { opacity: 0; } to { opacity: 0.4; } }
+          @keyframes leave { from { opacity: 1; } to { opacity: 0.2; } }
+          .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+          .slow { animation-range: cover 10% cover 60%; }
+          .late { animation-range: cover 0% cover 90%; }
+          .bare { animation-fill-mode: none; }
+          .half { animation-name: halfway; }
+          .leave { animation-name: leave; }
+        </style>
+        <div id="track" style="height: 300px; overflow-y: auto; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+          <div style="height: 700px"></div>
+          <p id="shown" class="reveal" style="margin: 0 0 32px; color: rgb(60, 60, 60)">Shown</p>
+          <p id="faint" class="reveal" style="margin: 0 0 32px; color: rgb(150, 150, 150)">Faint</p>
+          <p id="slow" class="reveal slow" style="margin: 0 0 32px; color: rgb(60, 60, 60)">Slow</p>
+          <div class="reveal"><p id="nested" class="reveal" style="margin: 0 0 32px; color: rgb(60, 60, 60)">Nested</p></div>
+          <p id="late" class="reveal late" style="margin: 0 0 32px; color: rgb(60, 60, 60)">Late</p>
+          <p id="bare" class="reveal bare" style="margin: 0 0 32px; color: rgb(60, 60, 60)">Bare</p>
+          <p id="half" class="reveal half" style="margin: 0 0 32px; color: rgb(60, 60, 60)">Half</p>
+          <p id="leave" class="reveal leave" style="margin: 0 0 32px; color: rgb(60, 60, 60)">Leave</p>
+          <div class="reveal" style="height: 900px"><p id="tall" style="margin: 0 0 32px; color: rgb(60, 60, 60)">Tall</p></div>
+          <div class="reveal" style="height: 900px; animation-range: cover 0% cover 40%"><p id="taller" style="margin: 0 0 32px; color: rgb(60, 60, 60)">Taller</p></div>
+          <p id="end" class="reveal slow" style="margin: 0 0 32px; color: rgb(60, 60, 60)">End</p>
+        </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      await vi.waitFor(async () => {
+        await engine.flushNow();
+        expect(reasons(engine)).toContain("faint:certain:");
+      });
+
+      const track = document.querySelector<HTMLElement>("#track");
+      const expected = [
+        `bare:review:${RANGE}`,
+        `end:review:${RANGE}`,
+        "faint:certain:",
+        "half:certain:",
+        `late:review:${RANGE}`,
+        `leave:review:${RANGE}`,
+        `taller:review:${RANGE}`,
+      ];
+      const seen = [reasons(engine)];
+
+      for (const top of [520, 0]) {
+        await new Promise((resolve) => {
+          track?.addEventListener("scroll", resolve, { once: true });
+          track?.scrollTo({ top });
+        });
+
+        engine.rescan();
+        await engine.flushNow();
+        seen.push(reasons(engine));
+      }
+
+      expect(seen).toStrictEqual([expected, expected, expected]);
+    }
+  );
+
+  it.skipIf(NO_VIEW_TIMELINE)(
+    "ignores a page background that changes on scroll under an opaque section (sentry.io, plain.com)",
+    async () => {
+      document.body.innerHTML = `
+        <style>
+          @keyframes footer-ground { from { background-color: rgb(255, 255, 255); } to { background-color: rgb(25, 50, 39); } }
+          #track { height: 300px; overflow-y: auto; font: 16px/24px sans-serif; animation: footer-ground steps(1) both; animation-timeline: scroll(self); }
+          p { margin: 0; color: rgb(60, 60, 60); }
+        </style>
+        <div id="track">
+          <section style="background: rgb(255, 255, 255)">
+            <p id="card">On a white section</p>
+            <p id="faint" style="color: rgb(150, 150, 150)">Faint on a white section</p>
+          </section>
+          <section style="background: rgba(255, 255, 255, 0.6)"><p id="sheer">On a sheer section</p></section>
+          <p id="bare">On the page</p>
+          <div style="height: 900px"></div>
+        </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(reasons(engine)).toStrictEqual([
+        `bare:review:${MOVING}`,
+        "faint:certain:",
+        `sheer:review:${MOVING}`,
+      ]);
+    }
+  );
+
+  it.skipIf(NO_VIEW_TIMELINE).each([
+    [
+      "a pseudo-element under the text",
+      `#t::before { content: ""; position: absolute; z-index: -1; inset: 0; background: rgb(0, 0, 0); animation: reveal linear both; animation-timeline: view(); animation-range: cover 0% cover 40%; }`,
+    ],
+    [
+      "a text that a later animation leaves faint",
+      "#t { animation: reveal linear both, dim 0.01s forwards; animation-timeline: view(), auto; animation-range: cover 0% cover 40%, normal; }",
+    ],
+  ])("never credits a scroll reveal to %s", async (_, look) => {
+    document.body.innerHTML = `
+      <style>
+        @keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes dim { to { opacity: 0.3; } }
+        #track { height: 300px; overflow-y: auto; background: rgb(255, 255, 255); font: 16px/24px Arial; }
+        #t { position: relative; z-index: 0; margin: 500px 0 900px; color: rgb(51, 51, 51); }
+        ${look}
+      </style>
+      <div id="track"><p id="t">Words that scroll into view</p></div>`;
+
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter(({ timeline }) => timeline === document.timeline)
+        .map(async ({ finished }) => await finished)
+    );
+
+    const engine = await audit("aa", [contrast]);
+    const track = document.querySelector("#track");
+    const seen = new Set<string>();
+
+    current = engine;
+
+    for (const top of [225, 250, 400, 225]) {
+      await new Promise((resolve) => {
+        track?.addEventListener("scroll", resolve, { once: true });
+        track?.scrollTo({ top });
+      });
+
+      engine.rescan();
+      await engine.flushNow();
+      seen.add([...engine.issues.values()].map(({ tier }) => tier).join(","));
+    }
+
+    expect([...seen]).toStrictEqual(["review"]);
+  });
+
+  it("judges a gradient that slides behind or inside a text over all its tones (pave.com, zerotier.com, vite.dev)", async () => {
+    document.body.innerHTML = `
+      <style>
+        @keyframes slide { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+        .slide { background-size: 320% 320%; animation: slide 9s ease-in-out infinite; }
+        .deep { background-image: linear-gradient(135deg, rgb(10, 26, 63), rgb(37, 87, 205), rgb(22, 48, 122)); }
+        .mixed { background-image: linear-gradient(135deg, rgb(10, 26, 63), rgb(200, 210, 255)); }
+        .once { background-repeat: no-repeat; background-size: 40% 100%; }
+        .clip { background-clip: text; -webkit-background-clip: text; color: transparent; }
+        .glow { position: relative; isolation: isolate; }
+        .glow::before { content: ""; position: absolute; inset: 0; opacity: 0; background-image: linear-gradient(rgb(0, 0, 0), rgb(255, 255, 255)); background-size: 150% 150%; animation: slide 9s linear infinite; }
+        p { margin: 0; font: 16px/24px sans-serif; }
+      </style>
+      <div style="background: rgb(255, 255, 255)">
+        <div class="slide deep"><p id="deep" style="color: rgb(255, 255, 255)">Ask the agent</p></div>
+        <div class="slide deep"><p id="dim" style="color: rgb(40, 60, 90)">Dim on every tone</p></div>
+        <div class="slide mixed"><p id="mixed" style="color: rgb(255, 255, 255)">Some tones fail</p></div>
+        <div class="slide deep once"><p id="once" style="color: rgb(255, 255, 255)">One tile</p></div>
+        <div class="slide mixed"><div style="background: rgb(255, 255, 255)"><p id="card" style="color: rgb(60, 60, 60)">On a card</p></div></div>
+        <p id="ink" class="slide deep clip">Gradient words</p>
+        <p id="pale" class="slide clip" style="background-image: linear-gradient(rgb(220, 220, 255), rgb(200, 210, 255))">Pale words</p>
+        <div class="glow"><p id="glow" style="color: rgb(60, 60, 60)">Glow on hover</p></div>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(reasons(engine)).toStrictEqual([
+      "dim:certain:",
+      `mixed:review:${MOVING}`,
+      `once:review:${MOVING}`,
+      "pale:certain:",
+    ]);
+  });
+
+  it.skipIf(NO_VIEW_TIMELINE)(
+    "gives a revealed text over a picture the same answer before and after its reveal (hadrius.com)",
+    async () => {
+      const canvas = document.createElement("canvas");
+      const paint = canvas.getContext("2d");
+
+      canvas.width = 600;
+      canvas.height = 200;
+
+      if (paint) {
+        paint.fillStyle = "rgb(238, 238, 238)";
+        paint.fillRect(0, 0, 600, 200);
+      }
+
+      const wall = canvas.toDataURL("image/png");
+
+      document.body.innerHTML = `
+        <style>
+          @keyframes reveal { from { opacity: 0; translate: 0 24px; } to { opacity: 1; translate: none; } }
+          .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+        </style>
+        <div id="track" style="height: 300px; overflow-y: auto; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+          <div style="height: 700px"></div>
+          <div style="position: relative; height: 200px">
+            <img alt="" width="600" height="200" style="position: absolute; inset: 0" src="${wall}">
+            <h2 id="title" class="reveal" style="position: relative; margin: 0; color: rgb(60, 60, 60)">Built to scale</h2>
+          </div>
+          <div style="height: 700px"></div>
+        </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      const track = document.querySelector<HTMLElement>("#track");
+      const seen: string[][] = [];
+
+      for (const top of [1, 600, 0]) {
+        await new Promise((resolve) => {
+          track?.addEventListener("scroll", resolve, { once: true });
+          track?.scrollTo({ top });
+        });
+
+        engine.rescan();
+
+        await new Promise((resolve) => {
+          setTimeout(resolve, 1500);
+        });
+
+        await engine.flushNow();
+        seen.push(reasons(engine));
+      }
+
+      expect(new Set(seen.map(String)).size).toBe(1);
+    }
+  );
 });

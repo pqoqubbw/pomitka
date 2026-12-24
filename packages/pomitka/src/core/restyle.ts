@@ -41,7 +41,12 @@ const stop = (ctx: RuleContext, el: Element, watch: Watch): void => {
   WATCHES.get(ctx)?.delete(el);
 };
 
-const watchRestyle = (ctx: RuleContext, el: Element, value: string): void => {
+const watchRestyle = (
+  ctx: RuleContext,
+  el: Element,
+  value: string,
+  driver: Element
+): void => {
   const watches = watchesOf(ctx);
   let watch = watches.get(el);
 
@@ -69,6 +74,7 @@ const watchRestyle = (ctx: RuleContext, el: Element, value: string): void => {
     };
 
     created.observer.observe(el, OPTIONS);
+    created.observer.observe(driver, OPTIONS);
     watches.set(el, created);
     watch = created;
   }

@@ -1768,6 +1768,17 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .hs-band { position: relative; width: 520px; height: 120px; margin-bottom: 8px; font: 16px/24px sans-serif; }
+        .hs-note { position: absolute; left: 16px; top: 8px; z-index: 1; width: 300px; height: 90px; margin: 0; color: rgb(74, 68, 65); }
+        .hs-line { position: absolute; left: 16px; top: 60px; margin: 0; }
+        .hs-band img { position: absolute; left: 0; top: 0; display: block; width: 520px; height: 120px; }
+      </style>
+      <div class="hs-band"><img alt="" src="${halves("rgb(250, 248, 247)", "rgb(20, 22, 24)")}"><p class="hs-note" ${UNPLAYED} style="overflow: auto">Short banner</p><p class="hs-line" ${UNPLAYED} style="color: rgb(74, 68, 65)">Working across teams</p></div>`,
+    name: "helpscout.com text under a scroll box that has nothing to scroll, whose words stay clear of it",
+  },
+  {
+    html: `
+      <style>
         .lin-page { position: relative; width: 440px; height: 518px; background: rgb(235, 235, 235); }
         .lin-bar { position: absolute; left: 0; right: 0; height: 72px; isolation: isolate; font: 14px/20px sans-serif; }
         .lin-bar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(8, 9, 10) 0%, rgba(0, 0, 0, 0) 100%); pointer-events: none; }
@@ -1898,7 +1909,7 @@ const CASES: readonly { name: string; html: string }[] = [
     name: "speechmatics.com code lines in a clear scroller on a glass card over a faint grid are judged over everything under the scroller",
   },
   {
-    html: `${SM_STYLE}${codePanel('<div class="sm-slab"></div>', "", FAILS, 'data-expect="contrast:review" style="color: rgb(110, 110, 110)"')}${codePanel("", "inset: 60px 20px 20px", 'data-expect="contrast:review"', "")}`,
+    html: `${SM_STYLE}${codePanel('<div class="sm-slab"></div>', "", FAILS, 'data-expect="contrast:review" style="color: rgb(110, 110, 110)"')}${codePanel("", "inset: 60px 20px 12px", 'data-expect="contrast:review"', "")}`,
     name: "speechmatics.com code panel over a dark slab, or with a ring that crosses the lines, stays undecided",
   },
   {
@@ -3092,4 +3103,87 @@ describe("contrast on more rows taken from real pages", () => {
       }
     }
   });
+
+  it("circuithub.com steps that scroll over a sticky dark stage get one answer at every scroll position", async () => {
+    document.body.innerHTML = `
+      <style>
+        .story { position: relative; background: rgb(232, 234, 236); }
+        .stage { position: sticky; z-index: 0; top: 0; height: 100vh; overflow: hidden; }
+        .mask { position: absolute; inset: 20px; background: rgb(17, 24, 39); }
+        .shade { position: absolute; inset: 0; background-image: linear-gradient(90deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.25)); }
+        .steps { position: relative; z-index: 1; margin-top: -100vh; }
+        .steps section { height: 120vh; padding: 60px; box-sizing: border-box; }
+        .steps p { color: rgb(255, 255, 255); }
+      </style>
+      <div style="height: 300px"></div>
+      <section class="story">
+        <div class="stage"><div class="mask"><div class="shade"></div></div></div>
+        <div class="steps">
+          <section><p data-expect="contrast:review">First step</p></section>
+          <section>
+            <p data-expect="contrast:review">Every board takes its own route</p>
+            <p data-expect="contrast:review" style="color: rgb(60, 60, 60)">Dark words on the pale section</p>
+            <div style="position: relative; background: rgb(255, 255, 255)"><p style="color: rgb(60, 60, 60)">A solid card</p></div>
+          </section>
+          <section><p data-expect="contrast:review">Third step</p></section>
+        </div>
+      </section>
+      <div style="height: 900px"></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const seen = [mismatches(engine, "aa")];
+
+    try {
+      for (const top of [700, 1500, 0]) {
+        window.scrollTo(0, top);
+        engine.rescan();
+
+        await new Promise((resolve) => {
+          setTimeout(resolve, 700);
+        });
+
+        await engine.flushNow();
+        seen.push(mismatches(engine, "aa"));
+      }
+    } finally {
+      window.scrollTo(0, 0);
+    }
+
+    expect(seen).toStrictEqual([[], [], [], []]);
+  });
+
+  it("places gradient stops that lie before the box (zingbus.com)", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 900px; height: 120px; background: linear-gradient(rgb(0, 89, 162) -62.08%, rgb(70, 171, 235) 172.27%)">
+        <div style="position: absolute; top: 33px; left: 100px; width: 312px; color: #fff; font: 600 22px/22px Arial" data-expect="contrast:review">Revolutionize travel with green initiatives!</div>
+        <span style="position: absolute; top: 90px; left: 500px; color: #fff; font: 700 18px/20px Arial" data-expect="contrast:certain">18L</span>
+      </div>
+      <p style="width: 300px; height: 60px; margin: 0; color: #333; font: 16px/20px Arial; background: #fff; -webkit-mask-image: linear-gradient(transparent -300%, #000 100%); mask-image: linear-gradient(transparent -300%, #000 100%)">Masked words</p>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.runIf(REPLAYS)(
+    "reports the painted colors of a failing text under a translucent layer (vooma.ai)",
+    async () => {
+      document.body.innerHTML = `
+      <main style="position: relative; height: 200px; background: rgb(248, 250, 240)">
+        <section style="height: 200px; background: linear-gradient(90deg, rgb(70, 70, 70), rgb(90, 90, 90))"></section>
+        <nav style="position: absolute; z-index: 10; top: 20px; left: 20px"><p style="margin: 0; opacity: 0.5; color: rgb(248, 250, 240); font: 14px/20px Arial">Solutions</p></nav>
+        <div style="position: absolute; z-index: 11; inset: 0; background: rgba(0, 0, 0, 0.1)"></div>
+      </main>`;
+
+      engine = await audit("aa", [contrast]);
+
+      const [issue] = engine.issues.values();
+
+      expect(issue).toMatchObject({
+        data: { bg: "rgb(63 63 63)", fg: "rgb(143 144 140)" },
+        tier: "certain",
+      });
+    }
+  );
 });

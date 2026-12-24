@@ -1,0 +1,134 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { REPLAYS, audit, mismatches } from "./helpers";
+
+type Look = { glow: string; ink: string; page?: string; tier?: string };
+
+const pill = ({ glow, ink, page = "", tier }: Look): string => `
+  <style>@keyframes drift { to { transform: translate(-60px, 30px) scale(1.1); } }</style>
+  <div style="position: relative; width: 700px; height: 300px; ${page}">
+    <div style="position: absolute; z-index: 0; inset: 0; overflow: hidden">
+      <div style="position: absolute; left: 60px; top: 20px; width: 500px; height: 200px; ${glow}"></div>
+    </div>
+    <a style="position: absolute; left: 150px; top: 100px; padding: 8px 16px; border-radius: 99px; background: rgba(128, 128, 128, 0.06); color: ${ink}; font: 14px/20px Arial"${tier === undefined ? "" : ` data-expect="contrast:${tier}"`}>Get a quote</a>
+  </div>`;
+
+const DARK = "background: rgb(6, 6, 14)";
+
+const LIGHT = "background: rgb(255, 255, 255)";
+
+describe.runIf(REPLAYS)("wide glows under see-through buttons", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  it.each<[string, Look]>([
+    [
+      "passes light text over a dark glow (atomic.industries)",
+      {
+        glow: "background: radial-gradient(circle, rgba(0, 118, 190, 0.3), transparent 65%); filter: blur(80px)",
+        ink: "rgb(248, 245, 242)",
+        page: DARK,
+      },
+    ],
+    [
+      "passes dark text over a faint glow (polleverywhere.com)",
+      {
+        glow: "opacity: 0.09; background: rgb(124, 107, 217); filter: blur(80px)",
+        ink: "rgb(80, 95, 115)",
+        page: LIGHT,
+      },
+    ],
+    [
+      "passes text over a glow that floats without end (algouniversity.com)",
+      {
+        glow: "background: rgba(220, 90, 60, 0.06); filter: blur(100px); animation: drift 6s ease-in-out infinite alternate",
+        ink: "rgb(80, 95, 115)",
+        page: LIGHT,
+      },
+    ],
+    [
+      "passes text on a page that paints no background",
+      {
+        glow: "opacity: 0.1; background: rgb(0, 0, 0); filter: blur(80px)",
+        ink: "rgb(70, 70, 70)",
+      },
+    ],
+    [
+      "fails text that is too faint with and without the glow",
+      {
+        glow: "opacity: 0.09; background: rgb(124, 107, 217); filter: blur(80px)",
+        ink: "rgb(170, 175, 180)",
+        page: LIGHT,
+        tier: "certain",
+      },
+    ],
+    [
+      "reviews text that the glow could make too faint",
+      {
+        glow: "opacity: 0.6; background: rgb(60, 60, 90); filter: blur(80px)",
+        ink: "rgb(80, 95, 115)",
+        page: LIGHT,
+        tier: "review",
+      },
+    ],
+    [
+      "reviews text over a bullet that a dim layer draws",
+      {
+        glow: "display: list-item; list-style: square inside; font-size: 400px; line-height: 200px; color: rgb(255, 255, 255); background: rgba(255, 255, 255, 0.05); filter: blur(1px)",
+        ink: "rgb(248, 245, 242)",
+        page: DARK,
+        tier: "review",
+      },
+    ],
+    [
+      "reviews text over a layer with a border image",
+      {
+        glow: "border: 100px solid rgb(6, 6, 14); border-image: linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255)) 1; background: rgba(255, 255, 255, 0.05); filter: blur(1px); box-sizing: border-box",
+        ink: "rgb(248, 245, 242)",
+        page: DARK,
+        tier: "review",
+      },
+    ],
+    [
+      "reviews faint text that the glow could save on a page without a background",
+      {
+        glow: "opacity: 0.8; background: rgb(0, 0, 0); filter: blur(80px)",
+        ink: "rgb(200, 200, 200)",
+        tier: "review",
+      },
+    ],
+  ])("%s", async (_, look) => {
+    document.body.innerHTML = pill(look);
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("bounds photos that drift in a faded layer by its opacity (dmodel.ai)", async () => {
+    const photo = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="40" height="40" fill="#16324f"/><rect x="40" width="40" height="40" fill="#f2d492"/></svg>')}`;
+
+    document.body.innerHTML = `
+      <style>@keyframes pan { to { transform: translateX(-50%); } }</style>
+      <div style="position: relative; z-index: 0; width: 400px; height: 200px; background: rgb(255, 255, 255); font: 16px/24px Arial">
+        <div style="position: absolute; z-index: -1; inset: 0; overflow: hidden; opacity: 0.3">
+          <div style="display: flex; width: 800px; height: 100%; animation: pan 60s linear infinite">
+            <img alt="" src="${photo}" style="width: 400px; height: 200px"><img alt="" src="${photo}" style="width: 400px; height: 200px; transform: scaleX(-1)">
+          </div>
+        </div>
+        <p style="color: rgb(17, 17, 17)">Open roles</p>
+        <p data-expect="contrast:certain" style="color: rgb(221, 221, 221)">Our blog</p>
+        <p data-expect="contrast:review" style="color: rgb(102, 102, 102)">Contact us</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

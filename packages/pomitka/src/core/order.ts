@@ -2,7 +2,7 @@ import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
-import { HOLDS } from "./fills";
+import { CONTAINED } from "./holds";
 
 type Rank = {
   layer: number;
@@ -37,7 +37,7 @@ const APPLE_VENDOR = "Apple";
 const ITEM = /^(?:inline-)?(?:flex|grid)$/u;
 
 const WILL =
-  /transform|perspective|opacity|filter|mask|clip-path|isolation|z-index|view-transition-name/u;
+  /transform|translate|rotate|scale|perspective|opacity|filter|mask|mix-blend-mode|clip-path|isolation|z-index|view-transition-name/u;
 
 const MEDIA: ReadonlySet<string> = new Set([
   "canvas",
@@ -62,7 +62,7 @@ const groups = (s: CSSStyleDeclaration): boolean =>
   s.transformStyle === "preserve-3d" ||
   (s.contentVisibility ?? "visible") !== "visible" ||
   namedForTransition(s) ||
-  HOLDS.test(s.contain) ||
+  CONTAINED.test(s.contain) ||
   WILL.test(s.willChange);
 
 const stacks = (s: CSSStyleDeclaration, item: boolean): boolean =>

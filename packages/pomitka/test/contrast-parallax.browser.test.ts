@@ -1,0 +1,130 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const PHOTO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#222"/></svg>')}`;
+
+const section = (layer: string, text: string, height = 300): string => `
+  <section style="position: relative; width: 400px; height: 260px; background: rgb(255, 255, 255)">
+    <div style="position: absolute; inset: 0; overflow: hidden">
+      <div style="position: absolute; left: 0; top: 0; width: 100%; height: ${height}px; ${layer}"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div>
+    </div>
+    <div style="position: relative; padding: 200px 20px 0; font: 16px/20px Arial">${text}</div>
+  </section>`;
+
+const words = (ink: string, want: string): string =>
+  `<p style="margin: 0; color: ${ink}" ${want}>Learn more</p>`;
+
+const WHITE = "rgb(255, 255, 255)";
+const DARK = "rgb(17, 17, 17)";
+const REVIEW = 'data-expect="contrast:review"';
+const FAILS = 'data-expect="contrast:certain"';
+
+const PAIR = `<img alt="" src="${PHOTO}" style="position: absolute; right: 0; width: 50%; height: 100%">`;
+
+const half = (place: string, at: string, more = "", want = REVIEW): string =>
+  section(
+    "transform: translateY(-180px)",
+    `<div style="${at}">${words(WHITE, want)}</div>`
+  ).replace(
+    /<img [^>]*>/u,
+    `<img alt="" src="${PHOTO}" style="position: absolute; ${place}; height: 100%">${more}`
+  );
+
+describe("a photo that a script slides behind a section", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  it.each([
+    [
+      "asks about words the photo has not reached yet (gridware.io)",
+      section("transform: translate3d(0, -180px, 0)", words(WHITE, REVIEW)),
+    ],
+    [
+      "asks about words that are readable only until the photo comes",
+      section("transform: translateY(-180px)", words(DARK, REVIEW)),
+    ],
+    [
+      "asks when the photo is also scaled",
+      section("transform: translateY(-230px) scale(1.1)", words(WHITE, REVIEW)),
+    ],
+    [
+      "asks when the translate property moves the photo",
+      section("translate: 0 -180px", words(WHITE, REVIEW)),
+    ],
+    [
+      "asks about words in the way of a photo that fills half the frame",
+      half("right: 0; width: 50%", "margin-left: 240px"),
+    ],
+    [
+      "asks about words in the way of one of two photos",
+      half("left: 0; width: 50%", "", PAIR),
+    ],
+    [
+      "fails words beside the way of a photo that fills half the frame",
+      half("right: 0; width: 40%", "width: 160px", "", FAILS),
+    ],
+    [
+      "asks about words on a panel that a script moves as well",
+      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100px)"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div><div style="position: absolute; left: 0; top: 0; width: 300px; height: 60px; background: #fff; transform: translateY(5px)"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,
+    ],
+    [
+      "fails words that end before the way of a photo",
+      half("right: 0; width: 40%", "", "", FAILS),
+    ],
+    [
+      "passes words beside a slide that waits below its frame",
+      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100%)"><img alt="" src="${PHOTO}" style="display: block; width: 160px; height: 100px"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" data-expect="">Learn more</p></div>`,
+    ],
+    [
+      "asks about words in the way of a small photo that a script moves by pixels",
+      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(200px)"><img alt="" src="${PHOTO}" style="display: block; width: 160px; height: 100px"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,
+    ],
+    ...[
+      "translateY(calc(var(--p) * 100%))",
+      "translateY(calc(100% - 60px))",
+      "translate(0%, 100%) translate3d(0px, -100px, 0px)",
+      "translateY(100%); translate: 0px -100px",
+    ].map((shift): [string, string] => [
+      `asks about words in the way of a small photo at ${shift}`,
+      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; --p: 0.3; transform: ${shift}"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 50%"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,
+    ]),
+    [
+      "passes words beside a slide parked with calc()",
+      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translate3d(0px, calc(100% + 0px), 0px)"><img alt="" src="${PHOTO}" style="display: block; width: 160px; height: 100px"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" data-expect="">Learn more</p></div>`,
+    ],
+    ...["translate3d(0px, 0px, 0px)", "translateX(5px)"].map(
+      (shift): [string, string] => [
+        `asks about words on a panel with ${shift} above the photo`,
+        `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100px)"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div><div style="position: absolute; left: 0; top: 0; width: 300px; height: 60px; background: #fff; transform: ${shift}"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,
+      ]
+    ),
+    [
+      "passes words on a still panel with a layer hint above the photo",
+      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100px)"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div><div style="position: absolute; left: 0; top: 0; width: 300px; height: 60px; background: #fff; transform: translateZ(0)"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" data-expect="">Learn more</p></div>`,
+    ],
+    [
+      "fails words beside a small photo that a script placed",
+      section("transform: translateY(20px)", words(WHITE, FAILS), 80),
+    ],
+    [
+      "fails words on a card above the photo",
+      section(
+        "transform: translateY(-180px)",
+        `<div style="background: rgb(255, 255, 255)">${words("rgb(170, 170, 170)", FAILS)}</div>`
+      ),
+    ],
+  ])("%s", async (_, html) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

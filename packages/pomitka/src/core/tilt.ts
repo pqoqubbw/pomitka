@@ -109,6 +109,26 @@ const linearOf = (el: Element): Linear | null => {
   return linear;
 };
 
+const AXIAL = /^matrix\((?!-)[^,]+, 0, 0, (?!-)[^,]+, [^,]+, [^,]+\)$/u;
+
+const leans = (s: CSSStyleDeclaration): boolean =>
+  !(s.rotate === "none" || s.rotate === "0deg") ||
+  !(
+    s.scale === "none" || s.scale.split(" ").every((part) => Number(part) > 0)
+  ) ||
+  !(s.transform === "none" || AXIAL.test(s.transform)) ||
+  !["", "none"].includes(s.getPropertyValue("offset-path"));
+
+const steadyBox = (el: Element): boolean => {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    if (leans(getComputedStyle(at))) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const sizeOf = (style: CSSStyleDeclaration): [number, number] | null => {
   if (!style.width.endsWith("px") || !style.height.endsWith("px")) {
     return null;
@@ -316,13 +336,16 @@ const gapTo = (polygon: readonly Point[], rect: DOMRect): number => {
   );
 };
 
-export type { Frame, Point };
+export type { Frame, Linear, Point };
 export {
   cornersOf,
   frameOf,
   gapTo,
   intoFrame,
+  linearOf,
+  ownLinear,
   rectCorners,
+  steadyBox,
   textFrame,
   times,
   turnOf,

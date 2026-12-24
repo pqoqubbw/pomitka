@@ -136,4 +136,38 @@ describe("target in the changed area", () => {
       expect(lines(instance)).toStrictEqual(await fresh());
     }
   });
+
+  it("keeps a failure in place while the size of the button changes", async () => {
+    const row = document.createElement("main");
+
+    row.style.cssText = "display:flex;gap:4px;width:600px";
+    row.append(button("dot", 10), button("next", 10), button("last", 10));
+    document.body.append(row);
+
+    const instance = make();
+    const tiers = new Set<string>();
+
+    await instance.settled();
+
+    instance.subscribe(() => {
+      for (const issue of instance.issues()) {
+        tiers.add(issue.tier);
+      }
+    });
+
+    for (const width of [12, 14, 11]) {
+      const passed = nextPass(instance);
+
+      document
+        .querySelector<HTMLElement>("#dot")
+        ?.style.setProperty("width", `${width}px`);
+
+      await passed;
+    }
+
+    await instance.settled();
+
+    expect([...tiers]).toStrictEqual(["certain"]);
+    expect(lines(instance)).toStrictEqual(await fresh());
+  });
 });

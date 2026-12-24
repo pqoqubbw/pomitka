@@ -1,0 +1,236 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const nextFrame = async (): Promise<number> =>
+  await new Promise((resolve) => {
+    requestAnimationFrame(resolve);
+  });
+
+const CARD = '<div class="card"><i></i><span>June 2025</span></div>';
+
+const MARQUEE = `
+  <style>
+    @keyframes carry { to { transform: translateX(-600px); } }
+    #port { width: 300px; overflow: hidden; background: rgb(255, 255, 255); }
+    .track { display: flex; width: max-content; animation: carry 10s linear infinite; }
+    .track > div { flex: none; width: 100px; }
+    .track span, .track button { padding: 0; border: 0; background: none; color: rgb(170, 170, 170); font: 16px/20px Arial; }
+  </style>
+  <div id="port">
+    <div class="track">
+      <div><span id="ridden">Fast words</span></div>
+      <div><button id="pressed">Press</button></div>
+      ${"<div><span>Words</span></div>".repeat(10)}
+    </div>
+  </div>`;
+
+const ride = (run: Animation | undefined, time: number): void => {
+  run?.pause();
+
+  if (run !== undefined) {
+    run.currentTime = time;
+  }
+};
+
+describe("pinned layers and moving cards on real sites", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    window.scrollTo(0, 0);
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  it("keeps the verdict of a text above a sticky stage whose content slides up inside it (claimsorted.com)", async () => {
+    document.body.innerHTML = `
+      <div style="height: 200px"></div>
+      <p style="margin: 0; color: rgb(170, 170, 170)" data-expect="contrast:certain">Delegated claims administrator</p>
+      <div style="height: 200px"></div>
+      <section style="height: 400vh">
+        <div style="position: sticky; top: 0; height: 100vh; overflow: clip">
+          <div style="position: absolute; top: -700px; left: 0; width: 100%; height: 60px; background: rgb(20, 20, 20)"></div>
+        </div>
+      </section>`;
+
+    const running = await audit("aa", [contrast]);
+    const seen = [mismatches(running, "aa")];
+
+    engine = running;
+
+    for (const top of [1500, 2200]) {
+      window.scrollTo(0, top);
+      running.rescan();
+      await nextFrame();
+      await running.flushNow();
+      seen.push(mismatches(running, "aa"));
+    }
+
+    expect(seen).toStrictEqual([[], [], []]);
+  });
+
+  it("gives a text on its own card one verdict while a marquee carries it (okcredit.in, herondata.io)", async () => {
+    document.body.innerHTML = `
+      <style>
+        @keyframes run { to { transform: translateX(-600px); } }
+        .track { display: flex; width: max-content; animation: run 1.2s linear infinite; }
+        .card { display: flex; flex: none; align-items: center; gap: 1.5px; box-sizing: border-box; width: 200px; padding: 16px; border-radius: 16px; background: rgb(255, 255, 255); }
+        .card i { flex: none; width: 40px; height: 40px; border-radius: 50%; background: rgb(33, 90, 200); }
+        .card span { color: rgb(170, 170, 170); font: 14px/20px Arial; }
+      </style>
+      <div style="width: 300px; overflow: hidden; background: rgb(249, 250, 240)">
+        <div class="track">${CARD.repeat(6)}</div>
+      </div>`;
+
+    const running = await audit("aa", [contrast]);
+    const cards = [...document.querySelectorAll(".card span")];
+    const seen = cards.map((): string[] => []);
+    const [run] = document.getAnimations();
+
+    engine = running;
+
+    while (Number(run?.currentTime) < 1800) {
+      running.rescan();
+      await nextFrame();
+      await running.flushNow();
+
+      const tiers = new Map(
+        [...running.issues.values()].map((issue) => [issue.el, issue.tier])
+      );
+
+      for (const [at, card] of cards.entries()) {
+        const tier = tiers.get(card) ?? "none";
+
+        if (seen[at]?.at(-1) !== tier) {
+          seen[at]?.push(tier);
+        }
+      }
+    }
+
+    expect(
+      [...new Set(seen.map((tiers) => tiers.join(" ")))].toSorted()
+    ).toStrictEqual(["certain", "none", "none certain"]);
+  });
+
+  it.each(["#port", ".track"])(
+    "drops the kept verdict of a text off screen once %s changes its background",
+    async (selector) => {
+      document.body.innerHTML = MARQUEE;
+
+      const [run] = document.getAnimations();
+      const running = await audit("aa", [contrast]);
+      const text = document.querySelector("#ridden");
+
+      const verdict = async (): Promise<string> => {
+        running.rescan();
+        await running.flushNow();
+
+        return (
+          [...running.issues.values()].find((issue) => issue.el === text)
+            ?.tier ?? "none"
+        );
+      };
+
+      engine = running;
+      ride(run, 0);
+
+      const seen = [await verdict()];
+
+      ride(run, 6000);
+      seen.push(await verdict());
+
+      document
+        .querySelector<HTMLElement>(selector)
+        ?.style.setProperty("background", "rgb(17, 17, 17)");
+
+      seen.push(await verdict());
+
+      expect(seen).toStrictEqual(["certain", "certain", "none"]);
+    }
+  );
+
+  it("compares a fixed header with a sticky bar only where the scroll box around the bar is (buildwithfern.com)", async () => {
+    document.body.innerHTML = `
+      <div style="padding-top: 500px; background: rgb(240, 240, 240)">
+        <header style="position: fixed; inset: 0 0 auto 0; z-index: 99; height: 60px; background: rgba(240, 240, 240, 0.5)"><span data-expect="contrast:certain" style="color: rgb(111, 111, 111); font: 16px Arial">Bar words</span></header>
+        <div style="position: relative; width: 400px; height: 300px">
+          <div style="position: absolute; inset: 0; overflow: auto">
+            <div style="position: sticky; top: 0; z-index: 50; height: 40px; background: rgb(255, 255, 255)"><video width="60" height="20" loop></video></div>
+            <div style="height: 900px"></div>
+          </div>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each(["rgb(255, 255, 255)", "rgb(34, 34, 34)"])(
+    "sees a fixed box inside a sticky bar outside the scroll box, under %s words",
+    async (ink) => {
+      document.body.innerHTML = `
+        <div style="background: rgb(255, 255, 255)">
+          <nav style="position: relative; z-index: 1; float: left; width: 200px; height: 300px"><p data-expect="contrast:review" style="margin: 0; padding-top: 100px; color: ${ink}; font: 16px Arial">Sidebar</p></nav>
+          <main style="height: 300px; overflow: auto">
+            <header style="position: sticky; top: 0; height: 40px"><div style="position: fixed; left: 0; top: 90px; width: 150px; height: 60px; background: rgb(17, 17, 17)"></div></header>
+            <div style="height: 900px"></div>
+          </main>
+        </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("drops the kept verdict of a button that is disabled off screen", async () => {
+    document.body.innerHTML = MARQUEE;
+
+    const [run] = document.getAnimations();
+    const running = await audit("aa", [contrast]);
+    const button = document.querySelector("#pressed");
+    const flagged = (): boolean =>
+      [...running.issues.values()].some((issue) => issue.el === button);
+
+    engine = running;
+    ride(run, 0);
+    running.rescan();
+    await running.flushNow();
+
+    const seen = [flagged()];
+
+    ride(run, 6000);
+    button?.toggleAttribute("disabled", true);
+    running.rescan();
+    await running.flushNow();
+    seen.push(flagged());
+
+    expect(seen).toStrictEqual([true, false]);
+  });
+
+  it.each([
+    "top: 80px; left: 0; width: 100%; height: 100%",
+    "inset: 80px 0 -80px 0",
+    "top: 100%; left: 0; width: 100%; height: 100%",
+  ])("counts a pseudo-element drawn below its host (%s)", async (place) => {
+    document.body.innerHTML = `
+      <style>
+        .host { position: absolute; top: 0; left: 0; width: 300px; height: 60px; background: #fff; }
+        .host::after { content: ""; position: absolute; ${place}; background: #000; }
+        .words { position: absolute; top: 90px; margin: 0; }
+      </style>
+      <div style="position: relative; width: 600px; height: 200px; background: #fff; font: 16px/20px Arial">
+        <div class="host"></div>
+        <p class="words" style="left: 20px; color: #bbb" data-expect-webkit="contrast:review">Light words</p>
+        <p class="words" style="left: 140px; color: #333" data-expect="contrast:certain" data-expect-webkit="contrast:review">Dark words</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

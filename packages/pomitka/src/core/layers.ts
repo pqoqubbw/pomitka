@@ -153,7 +153,7 @@ const stopsAt = (
   at[0] ??= 0;
   at[at.length - 1] ??= length;
 
-  let last = 0;
+  let last = Number.NEGATIVE_INFINITY;
 
   for (let index = 0; index < at.length; index += 1) {
     let value = at[index];

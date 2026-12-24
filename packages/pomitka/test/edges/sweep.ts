@@ -334,6 +334,12 @@ const ARIA_REF: EdgeCase[] = [
     "shadcn FormControl always points at a description that may not render; a dangling description changes nothing for users"
   ),
   edge(
+    "generated id into the page from a shadow root",
+    '<p id=":r1:">We never share it</p><edge-ref-host id="h"><template shadowrootmode="open"><input id="a" aria-label="q" aria-describedby=":r1:"></template></edge-ref-host>',
+    { "#h >>> #a": "review" },
+    "React's useId makes ids with colons, which need escaping in a selector"
+  ),
+  edge(
     "describedby into the page from a shadow root",
     '<p id="outer-hint">We never share it</p><edge-ref-host id="h"><template shadowrootmode="open"><input id="a" aria-label="q" aria-describedby="outer-hint"></template></edge-ref-host>',
     { "#h >>> #a": "review" },

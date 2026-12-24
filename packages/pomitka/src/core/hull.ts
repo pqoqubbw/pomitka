@@ -1120,17 +1120,24 @@ type Place = { box: DOMRect; index: number; style: CSSStyleDeclaration };
 
 const TILED: ReadonlySet<string> = new Set(["repeat", "round"]);
 
-const blankets = (style: CSSStyleDeclaration, index: number): boolean => {
-  const size = cycled(argsOfList(style.backgroundSize), index, "auto");
-  const repeat = wordsOf(
-    cycled(argsOfList(style.backgroundRepeat), index, "repeat")
+const tiles = (style: CSSStyleDeclaration, index: number): boolean =>
+  wordsOf(cycled(argsOfList(style.backgroundRepeat), index, "repeat")).every(
+    (word) => TILED.has(word)
   );
 
-  return (
-    size === "cover" ||
-    (FULL.has(size) && repeat.every((word) => TILED.has(word)))
+const sizedFull = (style: CSSStyleDeclaration, index: number): boolean =>
+  FULL.has(cycled(argsOfList(style.backgroundSize), index, "auto"));
+
+const UNMOVED = /^(?:0(?:px)?|-?[\d.]+%)$/u;
+
+const unmoved = (style: CSSStyleDeclaration, index: number): boolean =>
+  wordsOf(cycled(argsOfList(style.backgroundPosition), index, "0% 0%")).every(
+    (word) => UNMOVED.test(word)
   );
-};
+
+const blankets = (style: CSSStyleDeclaration, index: number): boolean =>
+  cycled(argsOfList(style.backgroundSize), index, "auto") === "cover" ||
+  (sizedFull(style, index) && tiles(style, index));
 
 const urlSamples = (
   layer: string,
@@ -1202,7 +1209,8 @@ const layerSamples = (
   { box, gaps, text }: { box: DOMRect | null; gaps: boolean; text: DOMRect },
   bounded: boolean
 ): Rgba[] | null => {
-  const linear = gaps ? undefined : LINEAR_CALL.exec(layer)?.groups?.inner;
+  const linear =
+    box === null ? undefined : LINEAR_CALL.exec(layer)?.groups?.inner;
   const head = linear === undefined ? null : headOf(linear);
   const direction =
     head === null || box === null ? null : directionOf(head.words, box);
@@ -1503,14 +1511,83 @@ const stackWithin = (
   return hull.length > MAX_COLORS ? null : hull;
 };
 
-const opaqueGradient = (image: string, size: string): boolean =>
-  argsOfList(size).every((value) => FULL.has(value)) &&
-  argsOfList(image).some((layer) => {
+const opaqueGradient = (style: CSSStyleDeclaration): boolean =>
+  argsOfList(style.backgroundImage).some((layer, index) => {
     const inner = GRADIENT_CALL.exec(layer)?.groups?.inner;
     const stops = inner === undefined ? null : stopsOf(inner);
 
-    return stops !== null && stops.every((color) => color.a >= 1);
+    return (
+      stops !== null &&
+      stops.every((color) => color.a >= 1) &&
+      sizedFull(style, index) &&
+      (tiles(style, index) || unmoved(style, index))
+    );
   });
+
+const piledUp = (layers: readonly Rgba[][]): Rgba[] | null => {
+  const [first = null, ...rest] = layers;
+  let hull = first;
+
+  for (const layer of rest) {
+    hull = hull === null ? null : stackWithin(hull, layer);
+  }
+
+  return hull;
+};
+
+const INKS = ["r", "g", "b"] as const;
+
+const OPAQUE_CORNERS = 8;
+
+const rangeOver = (
+  layers: readonly Rgba[][],
+  base: number,
+  ink: (typeof INKS)[number]
+): readonly [number, number] => {
+  let low = base;
+  let high = base;
+
+  for (const layer of layers.toReversed()) {
+    let least = 1;
+    let most = 0;
+
+    for (const { a, [ink]: tone } of layer) {
+      least = Math.min(least, tone * a + low * (1 - a));
+      most = Math.max(most, tone * a + high * (1 - a));
+    }
+
+    low = least;
+    high = most;
+  }
+
+  return [low, high];
+};
+
+const overBase = (
+  layers: readonly Rgba[][],
+  style: CSSStyleDeclaration
+): Rgba[] | null => {
+  const base = parseColor(style.backgroundColor);
+
+  if (
+    base === null ||
+    base.outOfGamut ||
+    base.rgba.a < 1 ||
+    style.backgroundClip.includes("text")
+  ) {
+    return null;
+  }
+
+  const ranges = INKS.map((ink) => rangeOver(layers, base.rgba[ink], ink));
+
+  return Array.from({ length: OPAQUE_CORNERS }, (_, mask) => {
+    const [r = 0, g = 0, b = 0] = ranges.map(([low, high], bit) =>
+      Math.floor(mask / 2 ** bit) % 2 === 0 ? low : high
+    );
+
+    return { a: 1, b, g, r };
+  });
+};
 
 const hullWith = (
   style: CSSStyleDeclaration,
@@ -1523,32 +1600,32 @@ const hullWith = (
     return null;
   }
 
-  const gaps = !argsOfList(style.backgroundSize).every((value) =>
-    FULL.has(value)
-  );
   const placed = argsOfList(style.backgroundAttachment).every(
     (value) => value === "scroll"
   );
   const layers = [...indexed(argsOfList(style.backgroundImage))]
     .filter(([, layer]) => layer !== "none")
-    .map(([index, layer]) =>
-      layer.startsWith("url(")
+    .map(([index, layer]) => {
+      const full = sizedFull(style, index) && unmoved(style, index);
+
+      return layer.startsWith("url(")
         ? urlSamples(layer, { box: placed ? box : null, index, style }, text)
-        : layerSamples(layer, { box: placed ? box : null, gaps, text }, bounded)
-    );
+        : layerSamples(
+            layer,
+            {
+              box: placed && full ? box : null,
+              gaps: !full && !tiles(style, index),
+              text,
+            },
+            bounded
+          );
+    });
 
-  const [first = null, ...rest] = layers;
-  let hull = first;
+  const known = layers.filter((layer) => layer !== null);
 
-  for (const layer of rest) {
-    hull = hull === null || layer === null ? null : stackWithin(hull, layer);
-
-    if (hull === null) {
-      return null;
-    }
-  }
-
-  return hull;
+  return known.length < layers.length || known.length === 0
+    ? null
+    : (piledUp(known) ?? (bounded ? overBase(known, style) : null));
 };
 
 const gradientHull = (
@@ -1574,8 +1651,12 @@ const keptHull = (
   const key = [
     image,
     style.backgroundSize,
+    style.backgroundPosition,
+    style.backgroundRepeat,
     style.backgroundAttachment,
     style.backgroundBlendMode,
+    style.backgroundClip,
+    style.backgroundColor,
     rectKey(box),
     rectKey(text),
   ].join("|");

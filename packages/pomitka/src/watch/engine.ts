@@ -2446,12 +2446,22 @@ const createEngine = (options: EngineOptions): Engine => {
     staleLast = now;
   };
 
-  const doubtedOf = (el: Element, finding: Finding): Finding => {
-    const before = store.get(keyOf(el, finding));
+  const doubtedOf = (key: string, el: Element, finding: Finding): Issue => {
+    const before = store.get(key);
 
-    return before?.tier === "certain" && sameData(before.data, finding.data)
-      ? finding
-      : { ...finding, reason: CHANGED_REASON, tier: "review" };
+    return before?.tier === "certain"
+      ? before
+      : issueOf(key, el, {
+          ...finding,
+          reason: CHANGED_REASON,
+          tier: "review",
+        });
+  };
+
+  const sureOf = (key: string, finding: Finding): boolean => {
+    const before = store.get(key);
+
+    return before?.tier === "certain" && sameData(before.data, finding.data);
   };
 
   const checkPage = async (
@@ -2490,19 +2500,21 @@ const createEngine = (options: EngineOptions): Engine => {
     for (const { el, finding, rule } of found) {
       if (!ignored(el)) {
         const doubted = shaken && finding.tier === "certain";
-        const settledFinding = doubted ? doubtedOf(el, finding) : finding;
+        const key = keyOf(el, finding);
+        const issue =
+          doubted && !sureOf(key, finding)
+            ? doubtedOf(key, el, finding)
+            : issueOf(key, el, finding);
 
         if (doubted) {
           outcome = "shaken";
         }
 
-        const key = keyOf(el, settledFinding);
-
         keys.add(key);
 
-        draft.set(key, issueOf(key, el, settledFinding));
+        draft.set(key, issue);
 
-        if (settledFinding.confirm === true) {
+        if (issue.confirm === true) {
           confirmations.push({ el, key, rule });
         }
       }
@@ -2600,20 +2612,16 @@ const createEngine = (options: EngineOptions): Engine => {
 
         if (!ignored(el)) {
           const key = keyOf(el, finding);
-          const before = store.get(key);
-          const settledFinding: Finding =
-            finding.tier === "certain" &&
-            (shaken ||
-              before?.tier !== "certain" ||
-              !sameData(before.data, finding.data))
-              ? { ...finding, reason: CHANGED_REASON, tier: "review" }
-              : finding;
+          const issue =
+            finding.tier === "certain" && (shaken || !sureOf(key, finding))
+              ? doubtedOf(key, el, finding)
+              : issueOf(key, el, finding);
 
           tierKeys.add(key);
 
-          draft.set(key, issueOf(key, el, settledFinding));
+          draft.set(key, issue);
 
-          if (settledFinding.confirm === true) {
+          if (issue.confirm === true) {
             confirmations.push({ el, key, rule });
           }
         }

@@ -61,7 +61,10 @@ type Walk = {
   ink: SvgInk;
   root: IdRoot;
   seen: { count: number };
+  spots: Spots | null;
 };
+
+type Spots = { boxes: Map<Element, DOMRect | null>; region: DOMRect };
 
 const plain = (s: CSSStyleDeclaration): boolean =>
   inertFilter(s.filter) &&
@@ -91,7 +94,12 @@ const gradientInk = (target: Element, walk: Walk): boolean => {
     const s = getComputedStyle(stop);
     const color = parseColor(s.stopColor);
 
-    if (color === null || color.outOfGamut) {
+    if (
+      color === null ||
+      color.outOfGamut ||
+      stop.firstElementChild !== null ||
+      s.animationName !== "none"
+    ) {
       return false;
     }
 
@@ -136,7 +144,12 @@ const paintInk = (paint: string, walk: Walk): boolean => {
     tag === "pattern" &&
     !hasHref(target) &&
     walk.depth < DEPTH &&
-    childrenInk(target, { ...walk, depth: walk.depth + 1, region: null })
+    childrenInk(target, {
+      ...walk,
+      depth: walk.depth + 1,
+      region: null,
+      spots: null,
+    })
   );
 };
 
@@ -262,22 +275,21 @@ const beyond = (box: DOMRect, region: DOMRect, grow: number): boolean =>
   box.bottom + grow <= region.top ||
   box.top - grow >= region.bottom;
 
-const misses = (
+const growthOf = (
   el: Element,
   s: CSSStyleDeclaration,
-  stroked: boolean,
-  region: DOMRect
-): boolean => {
+  stroked: boolean
+): number => {
   const worded = OUTLINE.has(tagOf(el));
 
   if (
     (worded && MARKS.test(el.textContent ?? "")) ||
     (stroked && Number(s.strokeMiterlimit) > 4)
   ) {
-    return false;
+    return Number.NaN;
   }
 
-  const { box, scale } = placedOf(el, s);
+  const { scale } = placedOf(el, s);
   const parts = worded
     ? [...el.querySelectorAll("*")].map((part) => getComputedStyle(part))
     : [];
@@ -297,7 +309,25 @@ const misses = (
       EM_REACH
     : 0;
 
-  return !Number.isNaN(width + em) && beyond(box, region, width * 2 + em + 1);
+  return width * 2 + em + 1;
+};
+
+const reachOf = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  stroked: boolean
+): DOMRect | null => {
+  const grow = growthOf(el, s, stroked);
+  const { box } = placedOf(el, s);
+
+  return Number.isNaN(grow)
+    ? null
+    : new DOMRect(
+        box.left - grow,
+        box.top - grow,
+        box.width + grow * 2,
+        box.height + grow * 2
+      );
 };
 
 const STEP = 8;
@@ -310,7 +340,15 @@ const GAP = 1;
 
 const CHUNK = 32;
 
+type Drawing = {
+  height: number;
+  shapes: Map<Element, DOMRect | null> | null;
+  width: number;
+};
+
 type Budget = {
+  boxes: Map<Element, Drawing>;
+  era: object | null;
   left: number;
   seen: Map<number, Map<Element, Trace | null>>;
   waits: boolean;
@@ -396,6 +434,48 @@ const lineData = (el: SVGGeometryElement): string => {
   return `M${x1} ${y1}L${x2} ${y2}`;
 };
 
+const radiusOf = (value: string, whole: number): number | null => {
+  if (value === "auto" || value === "") {
+    return null;
+  }
+
+  const size = leadingNumber(value) || 0;
+
+  return value.endsWith("%") ? (size / 100) * whole : size;
+};
+
+const rectData = (el: SVGGeometryElement): string => {
+  const { height, width, x, y } = el.getBBox();
+  const { rx, ry } = getComputedStyle(el);
+  const wide = radiusOf(rx, width);
+  const tall = radiusOf(ry, height);
+  const across = Math.min(width / 2, wide ?? tall ?? 0);
+  const down = Math.min(height / 2, tall ?? wide ?? 0);
+
+  if (width === 0 || height === 0) {
+    return "";
+  }
+
+  if (across === 0 || down === 0) {
+    return `M${x} ${y}h${width}v${height}h${-width}Z`;
+  }
+
+  const arc = (dx: number, dy: number): string =>
+    `a${across} ${down} 0 0 1 ${dx} ${dy}`;
+
+  return [
+    `M${x + across} ${y}`,
+    `H${x + width - across}`,
+    arc(across, down),
+    `V${y + height - down}`,
+    arc(-across, down),
+    `H${x + across}`,
+    arc(-across, -down),
+    `V${y + down}`,
+    `${arc(across, -down)}Z`,
+  ].join("");
+};
+
 const linesOf = (
   el: SVGGeometryElement,
   step: number,
@@ -422,6 +502,8 @@ const linesOf = (
     data = pathData(el);
   } else if (tag === "line") {
     data = lineData(el);
+  } else if (tag === "rect") {
+    data = rectData(el);
   } else if (tag === "polyline" || tag === "polygon") {
     data = pointList(el, tag === "polygon");
   }
@@ -576,6 +658,20 @@ const crosses = (
 
 const unpaintedFill = (fill: string): boolean =>
   fill === "none" || parseColor(fill)?.rgba.a === 0;
+
+const TIMED = "animate, animateMotion, animateTransform, set";
+
+const timed = (el: Element): boolean =>
+  el.firstElementChild !== null && el.querySelector(TIMED) !== null;
+
+const partReach = (el: Element, s: CSSStyleDeclaration): DOMRect | null =>
+  !plain(s) || timed(el)
+    ? null
+    : reachOf(
+        el,
+        s,
+        s.stroke !== "none" && s.strokeWidth !== "0px" && s.strokeWidth !== "0"
+      );
 
 const staysClear = (
   chunks: readonly Chunk[],
@@ -797,10 +893,80 @@ const spriteMisses = (
   );
 };
 
-const nodeInk = (el: Element, walk: Walk): boolean => {
-  walk.seen.count += 1;
+const liesAway = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  stroked: boolean,
+  region: DOMRect,
+  spots: Spots | null
+): boolean => {
+  const reach = reachOf(el, s, stroked);
 
-  if (walk.seen.count > LIMIT || el.namespaceURI !== SVG_NS) {
+  spots?.boxes.set(
+    el,
+    reach &&
+      new DOMRect(
+        reach.left + spots.region.left - region.left,
+        reach.top + spots.region.top - region.top,
+        reach.width,
+        reach.height
+      )
+  );
+
+  return reach !== null && beyond(reach, region, 0);
+};
+
+const knownAway = (el: Element, { spots }: Walk): boolean => {
+  const box = spots?.boxes.get(el) ?? null;
+
+  return spots !== null && box !== null && beyond(box, spots.region, 0);
+};
+
+const overspent = ({ seen }: Walk): boolean => {
+  seen.count += 1;
+
+  return seen.count > LIMIT;
+};
+
+const shapeInk = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  walk: Walk,
+  alpha: number
+): boolean => {
+  const stroked = s.strokeWidth !== "0px" && s.strokeWidth !== "0";
+
+  const region = timed(el) ? null : walk.region;
+
+  if (region !== null && liesAway(el, s, stroked, region, walk.spots)) {
+    return true;
+  }
+
+  if (overspent(walk)) {
+    return false;
+  }
+
+  if (region !== null && traced(el, s, region, walk.budget)) {
+    return true;
+  }
+
+  return (
+    paintInk(s.fill, { ...walk, alpha: alpha * Number(s.fillOpacity) }) &&
+    (!stroked ||
+      paintInk(s.stroke, {
+        ...walk,
+        alpha: alpha * Number(s.strokeOpacity),
+      })) &&
+    childrenInk(el, { ...walk, alpha })
+  );
+};
+
+const nodeInk = (el: Element, walk: Walk): boolean => {
+  if (knownAway(el, walk)) {
+    return true;
+  }
+
+  if (el.namespaceURI !== SVG_NS) {
     return false;
   }
 
@@ -827,32 +993,14 @@ const nodeInk = (el: Element, walk: Walk): boolean => {
   }
 
   if (tag === "use") {
-    return spriteMisses(el, s, walk);
+    return !overspent(walk) && spriteMisses(el, s, walk);
   }
 
   if (!SHAPES.has(tag)) {
     return false;
   }
 
-  const stroked = s.strokeWidth !== "0px" && s.strokeWidth !== "0";
-
-  if (
-    walk.region !== null &&
-    (misses(el, s, stroked, walk.region) ||
-      traced(el, s, walk.region, walk.budget))
-  ) {
-    return true;
-  }
-
-  return (
-    paintInk(s.fill, { ...walk, alpha: alpha * Number(s.fillOpacity) }) &&
-    (!stroked ||
-      paintInk(s.stroke, {
-        ...walk,
-        alpha: alpha * Number(s.strokeOpacity),
-      })) &&
-    childrenInk(el, { ...walk, alpha })
-  );
+  return shapeInk(el, s, walk, alpha);
 };
 
 const childrenInk = (el: Element, walk: Walk): boolean => {
@@ -866,11 +1014,51 @@ const childrenInk = (el: Element, walk: Walk): boolean => {
 };
 
 const svgBudget = (): Budget => ({
+  boxes: new Map(),
+  era: null,
   left: PASS_POINTS,
   seen: new Map(),
   waits: false,
   wake: null,
 });
+
+const MAX_NODES = 4000;
+
+const spotsOf = (
+  svg: Element,
+  region: DOMRect | null,
+  { boxes }: Budget
+): Spots | null => {
+  if (region === null) {
+    return null;
+  }
+
+  const { height, left, top, width } = svg.getBoundingClientRect();
+  let known = boxes.get(svg);
+
+  if (known?.width !== width || known.height !== height) {
+    known = {
+      height,
+      shapes:
+        svg.getAnimations({ subtree: true }).length > 0 ? null : new Map(),
+      width,
+    };
+
+    boxes.set(svg, known);
+  }
+
+  return (
+    known.shapes && {
+      boxes: known.shapes,
+      region: new DOMRect(
+        region.left - left,
+        region.top - top,
+        region.width,
+        region.height
+      ),
+    }
+  );
+};
 
 const svgInk = (
   svg: Element,
@@ -894,7 +1082,7 @@ const svgInk = (
 
   const root = rootOf(svg);
 
-  if (root === null) {
+  if (root === null || svg.querySelectorAll("*").length > MAX_NODES) {
     return null;
   }
 
@@ -908,10 +1096,11 @@ const svgInk = (
     region,
     root,
     seen: { count: 0 },
+    spots: spotsOf(svg, region, budget),
   })
     ? ink
     : null;
 };
 
 export type { Budget, SvgInk };
-export { svgBudget, svgInk };
+export { partReach, svgBudget, svgInk };

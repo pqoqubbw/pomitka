@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { luminance, mixOklab, parseColor } from "../src/core/color";
 import type { Rgba } from "../src/core/color";
-import { gradientHull, stopTones } from "../src/core/hull";
+import { gradientHull, keptHull, stopTones } from "../src/core/hull";
 
 const STEPS = 2000;
 
@@ -133,5 +133,29 @@ describe(stopTones, () => {
         "linear-gradient(color(display-p3 0.58 0 0.89 / 0.5), rgb(185, 5, 12))"
       )
     ).toBeNull();
+  });
+
+  it("keeps the tones of equal gradients over other colors apart", () => {
+    const kept = new Map<string, Rgba[] | null>();
+    const mesh = Array.from(
+      { length: 9 },
+      (_, at) =>
+        `radial-gradient(circle at ${at * 11}% 50%, rgb(${at * 20} 40 200 / 0.1), transparent)`
+    ).join(", ");
+    const [light = 0, dark = 1] = ["rgb(255, 255, 255)", "rgb(17, 17, 17)"].map(
+      (color) => {
+        const el = document.createElement("div");
+
+        el.style.cssText = `position:absolute;left:0;top:0;width:400px;height:24px;background:${mesh} ${color}`;
+        document.body.append(el);
+
+        const box = el.getBoundingClientRect();
+        const hull = keptHull(getComputedStyle(el), { box, text: box }, kept);
+
+        return darkest(hull ?? []);
+      }
+    );
+
+    expect(light).toBeGreaterThan(dark + 0.1);
   });
 });

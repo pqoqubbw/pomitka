@@ -1,0 +1,156 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Rule } from "../src/types";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const REVIEW = 'data-expect="contrast:review"';
+
+const FAILS =
+  'data-expect="contrast:certain" data-expect-webkit="contrast:review"';
+
+const PASSES = 'data-expect="" data-expect-webkit="contrast:review"';
+
+const DOTS = Array.from(
+  { length: 400 },
+  (_, at) =>
+    `<circle cx="${20 + (at % 40) * 9}" cy="${10 + Math.floor(at / 40) * 8}" r="3" fill="#111"/>`
+).join("");
+
+const text = (expects: string): string =>
+  `<p style="position: absolute; left: 40px; top: 180px; margin: 0; white-space: nowrap; font: 16px Arial; color: #333" ${expects}>Some words here</p>`;
+
+const scene = (parts: string, expects: string, wrap = ""): string => `
+  <div style="position: relative; width: 400px; height: 240px; background: rgb(255, 255, 255)">
+    <div style="position: absolute; inset: 0; ${wrap}">
+      <svg aria-hidden="true" viewBox="0 0 400 240" style="position: absolute; left: 0; top: 0; width: 400px; height: 240px">${DOTS}${parts}</svg>
+    </div>
+    ${text(expects)}
+  </div>`;
+
+const UNDER = '<rect x="30" y="170" width="200" height="50" fill="#222"/>';
+
+describe("a drawing that changes during a check", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  it("is read again for the texts that follow", async () => {
+    document.body.innerHTML = `
+      <iframe title="keeps the check in slices" srcdoc="<p>x</p>" style="display: none"></iframe>
+      <div style="position: relative; width: 400px; height: 200px; background: #1f2c42">
+        <svg viewBox="0 0 400 200" style="position: absolute; left: 0; top: 0; width: 400px; height: 200px"><g id="moved" transform="translate(0 -900)"><rect width="400" height="200" fill="#bbb"/></g></svg>
+        ${Array.from({ length: 900 }, (_, at) => `<p id="p${at}" style="position: absolute; left: ${(at % 30) * 12}px; top: ${Math.floor(at / 30) * 5}px; margin: 0; font: 10px Arial; color: #fff">w${at}</p>`).join("")}
+      </div>`;
+
+    const moving: Rule = {
+      ...contrast,
+      check: (el, ctx) => {
+        if (el.id === "p0") {
+          queueMicrotask(() => {
+            document
+              .querySelector("#moved")
+              ?.setAttribute("transform", "translate(0 0)");
+          });
+        }
+
+        return contrast.check?.(el, ctx) ?? null;
+      },
+    };
+
+    engine = await audit("aa", [moving]);
+
+    expect([...engine.issues.values()].map((issue) => issue.el.id)).toContain(
+      "p899"
+    );
+  });
+});
+
+describe("a large drawing under a text", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  it.each([
+    ["shapes that stay away from the text", scene("", 'data-expect=""')],
+    ["one dark shape under the text", scene(UNDER, FAILS)],
+    [
+      "a dark shape inside nested groups",
+      scene(
+        `<g transform="translate(0 100)"><g transform="translate(0 -100)">${UNDER}</g></g>`,
+        FAILS
+      ),
+    ],
+    [
+      "a line whose thick stroke reaches the text",
+      scene(
+        '<path d="M30 130H230" fill="none" stroke="#222" stroke-width="170"/>',
+        FAILS
+      ),
+    ],
+    [
+      "a color filter around the drawing",
+      scene("", PASSES, "filter: grayscale(1)"),
+    ],
+    [
+      "a shadow of a shape that stays away",
+      scene(
+        '<defs><filter id="cast" x="-1" y="-1" width="4" height="8"><feDropShadow dx="0" dy="130" stdDeviation="0" flood-color="#222"/></filter></defs><g filter="url(#cast)"><rect x="30" y="30" width="200" height="60" fill="#222"/></g>',
+        FAILS
+      ),
+    ],
+    [
+      "a shadow around the whole drawing",
+      scene("", REVIEW, "filter: drop-shadow(0 130px 0 #222)"),
+    ],
+    [
+      "a group turned around its own middle",
+      scene(
+        `<g style="transform-box: fill-box; transform-origin: 50% 50%; transform: rotate(180deg)"><rect x="30" y="0" width="200" height="50" fill="#222"/><rect x="0" y="170" width="1" height="50" fill="#fff"/></g>`,
+        FAILS
+      ),
+    ],
+    [
+      "a mask sized by its group",
+      scene(
+        `<defs><mask id="fade" x="0" y="0" width="1" height="0.5"><rect width="400" height="240" fill="#fff"/></mask></defs><g mask="url(#fade)"><rect x="30" y="0" width="200" height="10" fill="#222"/>${UNDER}</g>`,
+        PASSES
+      ),
+    ],
+    [
+      "a gradient whose stops change color",
+      scene(
+        `<defs><linearGradient id="blink"><stop stop-color="#222"><animate attributeName="stop-color" values="#222;#fff;#222" dur="30s" repeatCount="indefinite"/></stop><stop offset="1" stop-color="#222"/></linearGradient></defs><rect x="30" y="170" width="200" height="50" fill="url(#blink)"/>`,
+        REVIEW
+      ),
+    ],
+    [
+      "asks about a gradient with a stop that CSS animates",
+      scene(
+        `<style>@keyframes pulse { 50% { stop-color: #fff } }</style><defs><linearGradient id="pulse"><stop stop-color="#222" style="animation: pulse 30s infinite"/><stop offset="1" stop-color="#222"/></linearGradient></defs><rect x="30" y="170" width="200" height="50" fill="url(#pulse)"/>`,
+        REVIEW
+      ),
+    ],
+    [
+      "a dot that travels over the drawing",
+      scene(
+        '<circle r="4" fill="#111"><animateMotion dur="9s" repeatCount="indefinite" path="M0 0H400V200H0Z"/></circle>',
+        REVIEW
+      ),
+    ],
+  ])("%s", async (_name, html) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

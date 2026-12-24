@@ -29,8 +29,8 @@ import {
   inkOver,
   outOfReach,
   projectInto,
+  pseudoReach,
   slides,
-  steadyBox,
   stirAnew,
   stirs,
   sweepsClear,
@@ -54,6 +54,7 @@ import {
   clippedAway,
   hasOwnText,
 } from "../core/dom";
+import { driverOf } from "../core/driven";
 import {
   attrOf,
   closestOf,
@@ -63,11 +64,11 @@ import {
   parentOf,
 } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
+import { eraOf } from "../core/era";
 import {
   COLOR_TOKEN,
   FAR,
   blendsAlone,
-  shadowBands,
   fillsUnder,
   imageMisses,
   imagesSized,
@@ -79,7 +80,14 @@ import {
   paintedBox,
   paintsBox,
   pseudoLook,
+  besideRects,
+  castBands,
+  castOf,
+  formsContext,
+  insetRoom,
   shadowReach,
+  staysAside,
+  reachOfPseudo,
   shadowTones,
   tornOf,
   visibleShadow,
@@ -97,7 +105,9 @@ import type {
   Torn,
   View,
 } from "../core/fills";
+import { focusRing } from "../core/focus-ring";
 import { glowBeside } from "../core/glow";
+import { canClip } from "../core/holds";
 import {
   gradientHull,
   keptHull,
@@ -134,11 +144,16 @@ import {
 import {
   drawnOver,
   driftOf,
+  leftOf,
   motionIn,
   passagesOver,
   roams,
+  scrubbed,
+  slidIn,
+  stirring,
+  valuesOf,
 } from "../core/motion";
-import type { Passage, Shift, Swing } from "../core/motion";
+import type { Passage, Shift, Side, State } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
 import {
@@ -184,6 +199,7 @@ import {
   frameOf,
   intoFrame,
   rectCorners,
+  steadyBox,
   textFrame,
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
@@ -489,20 +505,15 @@ const columnPaints = (el: Element, ctx: RuleContext): boolean => {
   return painted;
 };
 
-const scripted = (el: Element): boolean => {
-  const inline = (el as Element & Partial<ElementCSSInlineStyle>).style;
-
-  return (
-    (inline?.opacity ?? "") !== "" &&
-    attrOf(el, "style")?.trim() === inline?.cssText.trim()
-  );
-};
+const scripted = (el: Element, ctx: RuleContext): boolean =>
+  driverOf(el, ctx) !== null;
 
 const groupReason = (
   el: Element,
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
 ): string | null => {
-  if (Number(style.opacity) < 1 && scripted(el)) {
+  if (Number(style.opacity) < 1 && scripted(el, ctx)) {
     return REVEAL_REASON;
   }
 
@@ -763,6 +774,14 @@ const textClipped = (style: CSSStyleDeclaration): boolean =>
     return clips.length > 0 && clips.every((clip) => clip === "text");
   });
 
+const clipsAt = (el: Element, style: CSSStyleDeclaration): boolean =>
+  canClip(el, style) &&
+  (style.overflowX !== "visible" || style.overflowY !== "visible");
+
+const scrollsAt = (el: Element, style: CSSStyleDeclaration): boolean =>
+  canClip(el, style) &&
+  (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY));
+
 const layerOf = (
   el: Element,
   ctx: RuleContext,
@@ -773,7 +792,6 @@ const layerOf = (
   const inked = el === INK.at || textClipped(style);
   const contents = style.display === "contents";
   const parsed = parseColor(style.backgroundColor);
-  const { overflowX, overflowY } = style;
   const look =
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
   const flat = flatImage(el, style, contents || parsed === null || inked);
@@ -788,20 +806,17 @@ const layerOf = (
   const layer: Layer = {
     bg: backOf(contents || inked, flat, parsed),
     blur: contents ? 0 : blurOf(painting.backdrop),
-    clips:
-      !contents &&
-      !viewportFlow(el) &&
-      (overflowX !== "visible" || overflowY !== "visible"),
+    clips: !contents && !viewportFlow(el) && clipsAt(el, style),
     contents,
     flow: flowOf(style.display),
-    group: contents ? null : groupReason(el, style),
+    group: contents ? null : groupReason(el, style, ctx),
     image: contents
       ? null
       : (nativeReason(el, style) ?? imageReason(el, style, painting, ctx)),
-    insets: contents ? NO_INSETS : insetsOf(painting.shadow),
+    insets: contents ? NO_INSETS : insetsOf(castOf(el, painting.shadow)),
     look,
     opacity: opacityOf(contents, held, style),
-    scrolls: SCROLLING.has(overflowX) || SCROLLING.has(overflowY),
+    scrolls: scrollsAt(el, style),
     stack: {},
     style,
     wide: parsed?.outOfGamut ?? false,
@@ -839,7 +854,7 @@ const steady = (node: Element, ctx: RuleContext): boolean => {
   let known = seen.get(node);
 
   if (known === undefined) {
-    known = steadyBox(node);
+    known = steadyBox(node) && !slidIn(node, ctx);
     seen.set(node, known);
   }
 
@@ -2765,8 +2780,7 @@ type Back = { at: number; reason: string };
 const solidUnder = (layer: Layer, box: DOMRect, text: DOMRect): boolean =>
   contains(box, text) &&
   !textClipped(layer.style) &&
-  (layer.bg.a >= 1 ||
-    opaqueGradient(layer.style.backgroundImage, layer.style.backgroundSize));
+  (layer.bg.a >= 1 || opaqueGradient(layer.style));
 
 const solidOf = (
   next: { bare: boolean; box: DOMRect; text: DOMRect },
@@ -2875,7 +2889,7 @@ const paintReasons = (
   node: Element,
   layer: Layer,
   current: () => DOMRect | null,
-  chain: readonly Element[],
+  { chain, free }: { chain: readonly Element[]; free: Free },
   ctx: RuleContext
 ):
   | { reasons: string[]; bare: boolean; box: DOMRect; text: DOMRect }
@@ -2888,7 +2902,9 @@ const paintReasons = (
 
   const box = rectOf(node, ctx);
 
-  if (!layer.contents && !layer.scrolls && !intersects(box, seen)) {
+  const carried = layer.scrolls && free === "";
+
+  if (!layer.contents && !carried && !intersects(box, seen)) {
     return { bare: true, box, reasons: [], text: seen };
   }
 
@@ -2916,12 +2932,7 @@ const paintReasons = (
     reasons.push(BACKDROP_REASON);
   }
 
-  if (
-    layer.bg.a > 0 &&
-    !layer.contents &&
-    !layer.scrolls &&
-    !contains(box, seen)
-  ) {
+  if (layer.bg.a > 0 && !layer.contents && !carried && !contains(box, seen)) {
     reasons.push(COVER_REASON);
   }
 
@@ -3130,20 +3141,9 @@ const finish = (
 
 type Records = { back: Back[]; bare: Set<number>; insets: Maybe[] };
 
-const reaches = (inset: Inset, box: DOMRect, text: DOMRect): boolean =>
-  !contains(
-    new DOMRect(
-      box.left + inset.reach,
-      box.top + inset.reach,
-      box.width - inset.reach * 2,
-      box.height - inset.reach * 2
-    ),
-    text
-  );
-
 const record = (
   next: { reasons: string[]; bare: boolean; box: DOMRect; text: DOMRect },
-  layer: Layer,
+  { layer, node }: { layer: Layer; node: Element },
   at: number,
   { back, bare, insets }: Records
 ): void => {
@@ -3157,8 +3157,13 @@ const record = (
     back.push({ at, reason });
   }
 
+  const room =
+    layer.insets.length === 0
+      ? 0
+      : insetRoom(node, layer.style, next.box, next.text);
+
   for (const inset of layer.insets) {
-    if (reaches(inset, next.box, next.text)) {
+    if (inset.reach > room) {
       insets.push({ above: false, color: inset.color, slot: at });
     }
   }
@@ -3305,13 +3310,13 @@ const walkWith = (
     } else {
       wide ||= layer.wide;
 
-      const next = paintReasons(node, layer, current, chain, ctx);
+      const next = paintReasons(node, layer, current, { chain, free }, ctx);
 
       if (next === false) {
         return null;
       }
 
-      record(next, layer, at, { back, bare, insets });
+      record(next, { layer, node }, at, { back, bare, insets });
 
       const solid = solidOf(next, layer);
 
@@ -3516,7 +3521,7 @@ const solidBox = (
   const fill = parseColor(style.backgroundColor);
   const opaque =
     (fill !== null && fill.rgba.a >= 1 && style.backgroundImage === "none") ||
-    opaqueGradient(style.backgroundImage, style.backgroundSize);
+    opaqueGradient(style);
 
   if (
     !opaque ||
@@ -4137,7 +4142,7 @@ const parseGradient = (raw: string): Gradient | null => {
   }
 
   const stops: Stop[] = [];
-  let last = 0;
+  let last = Number.NEGATIVE_INFINITY;
 
   for (const [index, stop] of indexed(parsed)) {
     if (stop === null) {
@@ -4176,16 +4181,44 @@ const colorAt = (stops: readonly Stop[], t: number): Rgba => {
   return previous?.color ?? WHITE;
 };
 
+const paddingBox = (node: Element): DOMRect | null => {
+  const rect = node.getBoundingClientRect();
+  const style = getComputedStyle(node);
+
+  if (style.display !== "inline") {
+    return new DOMRect(
+      rect.left + node.clientLeft,
+      rect.top + node.clientTop,
+      node.clientWidth,
+      node.clientHeight
+    );
+  }
+
+  const left = leadingNumber(style.borderLeftWidth);
+  const top = leadingNumber(style.borderTopWidth);
+
+  return node.getClientRects().length === 1
+    ? new DOMRect(
+        rect.left + left,
+        rect.top + top,
+        rect.width - left - leadingNumber(style.borderRightWidth),
+        rect.height - top - leadingNumber(style.borderBottomWidth)
+      )
+    : null;
+};
+
 const gradientRange = (
   node: Element,
   angle: number,
   text: DOMRect
 ): [number, number] => {
-  const rect = node.getBoundingClientRect();
-  const left = rect.left + node.clientLeft;
-  const top = rect.top + node.clientTop;
-  const width = node.clientWidth;
-  const height = node.clientHeight;
+  const place = paddingBox(node);
+
+  if (place === null) {
+    return [0, 1];
+  }
+
+  const { height, left, top, width } = place;
   const radians = (angle * Math.PI) / 180;
   const dx = Math.sin(radians);
   const dy = -Math.cos(radians);
@@ -4230,22 +4263,129 @@ const textExtent = (el: Element): DOMRect => {
 const onCanvas = (node: Element, ctx: RuleContext): boolean =>
   node === DOC.documentElement(document) || node === canvasOwner(ctx);
 
+const LINE_SLACK = 0.25;
+
+const CUT: ReadonlySet<string> = new Set([
+  "block",
+  "flex",
+  "flow-root",
+  "grid",
+  "inline-block",
+  "inline-flex",
+  "inline-grid",
+  "list-item",
+  "table-cell",
+]);
+
+const SCROLLED = /^(?:auto|scroll)$/u;
+
+const cutBy = (rect: DOMRect, box: DOMRect, at: Element): DOMRect => {
+  const { overflowX, overflowY } = getComputedStyle(at);
+  const slidesX = SCROLLED.test(overflowX) && at.scrollWidth > at.clientWidth;
+  const slidesY = SCROLLED.test(overflowY) && at.scrollHeight > at.clientHeight;
+  const x = overflowX === "visible" ? rect : box;
+  const y = overflowY === "visible" ? rect : box;
+  const cut = clipTo(rect, new DOMRect(x.left, y.top, x.width, y.height));
+
+  return new DOMRect(
+    slidesX ? box.left : cut.left,
+    slidesY ? box.top : cut.top,
+    slidesX ? box.width : cut.width,
+    slidesY ? box.height : cut.height
+  );
+};
+
+const cutsAt = (style: CSSStyleDeclaration): boolean =>
+  (style.overflowX !== "visible" || style.overflowY !== "visible") &&
+  CUT.has(style.display) &&
+  (style.overflowClipMargin === undefined ||
+    leadingNumber(style.overflowClipMargin) === 0);
+
+const shownIn = (
+  chain: readonly Element[],
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): DOMRect => {
+  let free: Free = "";
+  let rect = text;
+
+  for (const at of chain) {
+    const { style } = readLayer(at, ctx);
+
+    free = freed(free, style);
+
+    if (free === "" && cutsAt(style) && at !== DOC.body(document)) {
+      rect = cutBy(rect, rectOf(at, ctx), at);
+    }
+
+    if (at === node) {
+      break;
+    }
+
+    free = freeOf(free, style);
+  }
+
+  return rect;
+};
+
+const leaves = (
+  chain: readonly Element[],
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const [first] = chain;
+
+  if (
+    first === undefined ||
+    node === DOC.documentElement(document) ||
+    node === canvasOwner(ctx)
+  ) {
+    return false;
+  }
+
+  const box = rectOf(node, ctx);
+  const slack =
+    leadingNumber(readLayer(first, ctx).style.fontSize) * LINE_SLACK;
+  const shown = shownIn(chain, node, text, ctx);
+
+  return (
+    shown.width > 0 &&
+    shown.height > 0 &&
+    (shown.left < box.left - 1 ||
+      shown.right > box.right + 1 ||
+      shown.top < box.top - slack ||
+      shown.bottom > box.bottom + slack)
+  );
+};
+
+type Cleared = { backs: readonly Rgba[]; lid: Element | null };
+
+const boundsOf = (tones: readonly Rgba[]): Rgba[] =>
+  [Math.min, Math.max].map((pick) => ({
+    a: 1,
+    b: pick(...tones.map((tone) => tone.b)),
+    g: pick(...tones.map((tone) => tone.g)),
+    r: pick(...tones.map((tone) => tone.r)),
+  }));
+
 const gradientClears = (
   el: Element,
   sample: Sample,
   chain: readonly Element[],
   need: number,
   ctx: RuleContext
-): boolean => {
+): Cleared | null => {
   if (sample.fg.rgba.a < 1 || sample.fg.outOfGamut) {
-    return false;
+    return null;
   }
 
   for (const node of chain) {
     const layer = readLayer(node, ctx);
 
     if (layer.opacity !== 1 || layer.group !== null) {
-      return false;
+      return null;
     }
 
     if (layer.image !== null) {
@@ -4255,14 +4395,17 @@ const gradientClears = (
           : null;
 
       if (gradient === null) {
-        return false;
+        return null;
       }
 
       const area = onCanvas(node, ctx) ? DOC.documentElement(document) : node;
       const text = textExtent(el);
 
-      if (area !== node && !contains(rectOf(area, ctx), text)) {
-        return false;
+      if (
+        leaves(chain, node, text, ctx) ||
+        (area !== node && !contains(rectOf(area, ctx), text))
+      ) {
+        return null;
       }
 
       const [from, to] = gradientRange(area, gradient.angle, text);
@@ -4276,17 +4419,19 @@ const gradientClears = (
           .filter((at) => at > from && at < to),
       ];
 
-      return points.every(
-        (t) => contrastRatio(sample.fg.rgba, colorAt(gradient.stops, t)) >= need
-      );
+      const tones = points.map((t) => colorAt(gradient.stops, t));
+
+      return tones.every((tone) => contrastRatio(sample.fg.rgba, tone) >= need)
+        ? { backs: boundsOf(tones), lid: node }
+        : null;
     }
 
     if (layer.bg.a > 0) {
-      return false;
+      return null;
     }
   }
 
-  return false;
+  return null;
 };
 
 type Shadow = { color: Rgba; x: number; y: number; blur: number };
@@ -4839,18 +4984,25 @@ const hullAt = (
 ): Rgba[] | null =>
   keptHull(style, { box, text }, ctx.pass("contrast:hulls", newHulls));
 
+const NOTHING: Rgba = { a: 0, b: 0, g: 0, r: 0 };
+
 const hullOf = (
   chain: readonly Element[],
   node: Element,
   text: DOMRect,
   ctx: RuleContext
-): Rgba[] | null =>
-  hullAt(
+): Rgba[] | null => {
+  const hull = hullAt(
     readLayer(node, ctx).style,
     travels(chain, node, ctx) || !steady(node, ctx) ? null : placeOf(node, ctx),
     text,
     ctx
   );
+
+  return hull !== null && leaves(chain, node, text, ctx)
+    ? [...hull, NOTHING]
+    : hull;
+};
 
 type Over = { backs: readonly Rgba[]; floor: Element; text: DOMRect };
 
@@ -5111,22 +5263,22 @@ const clearedBy = (
   canvas: Canvas,
   need: number,
   ctx: RuleContext
-): boolean => {
+): Cleared | null => {
   const chain = CHAIN;
 
   if (reason === IMAGE_REASON) {
-    return (
-      textReason(sample.from, sample.style, sample.fg.rgba.a, ctx) === null &&
+    return textReason(sample.from, sample.style, sample.fg.rgba.a, ctx) ===
+      null &&
       walked.reasons.every((item) => item === IMAGE_REASON) &&
-      walked.fills.every((list) => list.length === 0) &&
-      gradientClears(el, sample, chain, need, ctx)
-    );
+      walked.fills.every((list) => list.length === 0)
+      ? gradientClears(el, sample, chain, need, ctx)
+      : null;
   }
 
   if (reason === REVEAL_REASON) {
     const sides = new Set<boolean>();
-
-    return (
+    const backs: Rgba[] = [];
+    const holds =
       walked.reasons.every((item) => item === REVEAL_REASON) &&
       [false, true].every((shown) =>
         variantsOf(walked).every((variant) => {
@@ -5140,28 +5292,30 @@ const clearedBy = (
             shown
           );
 
+          backs.push({ ...BACK_MIX });
           sides.add(luminance(BACK_MIX) > luminance(TEXT_MIX));
 
           return contrastRatio(TEXT_MIX, BACK_MIX) >= need;
         })
       ) &&
-      sides.size === 1
-    );
+      sides.size === 1;
+
+    return holds ? { backs: boundsOf(backs), lid: null } : null;
   }
 
   if (reason === NATIVE_REASON) {
-    return nativeClears(sample, walked, ctx);
+    return nativeClears(sample, walked, ctx) ? { backs: [], lid: null } : null;
   }
 
-  return (
-    reason === SHADOW_REASON &&
+  return reason === SHADOW_REASON &&
     shadowKnown(walked, canvas, sample) &&
     variantsOf(walked).every((variant) => {
       composeMixes(chain, sample.fg.rgba, canvas, ctx, variant);
 
       return shadowClears(sample, { ...BACK_MIX }, need, ctx);
     })
-  );
+    ? { backs: [], lid: null }
+    : null;
 };
 
 const shadowFails = (
@@ -5460,7 +5614,10 @@ const imageHulls = (
         return null;
       }
 
-      hulls.push({ at, colors });
+      hulls.push({
+        at: node === canvasOwner(ctx) ? chain.length - 1 : at,
+        colors,
+      });
 
       if (!showsBelow(colors, chain, { at, text }, ctx)) {
         return hulls;
@@ -5644,6 +5801,24 @@ const shadedPass = (
   return found && unknownReview(found.reason ?? COVERED_REASON, need, sample);
 };
 
+const clearedPass = (
+  el: Element,
+  sample: Sample,
+  need: number,
+  { backs, lid }: Cleared,
+  ctx: RuleContext
+): Finding | null => {
+  for (const back of backs) {
+    const found = passUnder(el, sample, CHAIN, need, ctx, () => back, lid);
+
+    if (found !== null) {
+      return found;
+    }
+  }
+
+  return null;
+};
+
 const earlyOutcome = (
   reason: string | null,
   bound: "passes" | Fills | null,
@@ -5667,8 +5842,12 @@ const earlyOutcome = (
     return null;
   }
 
-  if (clearedBy(reason, el, sample, walked, canvas, need, ctx)) {
-    return reason === SHADOW_REASON ? shadedPass(el, sample, need, ctx) : null;
+  const cleared = clearedBy(reason, el, sample, walked, canvas, need, ctx);
+
+  if (cleared !== null) {
+    return reason === SHADOW_REASON
+      ? shadedPass(el, sample, need, ctx)
+      : clearedPass(el, sample, need, cleared, ctx);
   }
 
   const mixes =
@@ -6002,12 +6181,19 @@ const fillTops = (
     : [fill.color];
 };
 
+const mixesOwn = (style: CSSStyleDeclaration): boolean =>
+  argsOfList(style.backgroundBlendMode).some((mode) => mode !== "normal");
+
 const topsOf = (
   node: Element,
   style: CSSStyleDeclaration,
   text: DOMRect,
   ctx: RuleContext
 ): Rgba[] | null => {
+  if (mixesOwn(style)) {
+    return null;
+  }
+
   const tops =
     style.backgroundImage === "none"
       ? [TRANSPARENT]
@@ -6048,6 +6234,29 @@ type Judge = {
   lid?: Element | null;
   inner?: Inner | null;
   buried?: boolean;
+  pile?: Pile;
+};
+
+type Kind = "box" | "shadow" | "spill";
+
+type Part = { alpha: number; high: Rgba; low: Rgba };
+
+type Sheet = {
+  above: boolean;
+  fade: number;
+  parts: readonly Part[];
+  several: boolean;
+  swings: boolean;
+};
+
+type Laid = { clear: number; high: Rgba; low: Rgba; parts: Part[] };
+
+type Pile = {
+  backs: Laid;
+  fade: number;
+  lids: Laid;
+  seen: Map<Element, Set<Kind>>;
+  sheets: number;
 };
 
 const fadeBy = (color: Rgba, alpha: number): Rgba => ({
@@ -6102,17 +6311,47 @@ const shownThrough = (
   return { opacity, sheer };
 };
 
+const foreMeets = (node: Element, el: Element, ctx: RuleContext): boolean =>
+  (readLayer(node, ctx).look?.fills ?? []).some(
+    ({ rect }) => rect.width < FAR && inkOver(el, rect)
+  ) ||
+  pseudoReach(node).some((rect) => inkOver(el, rect)) ||
+  PSEUDOS.some((pseudo) =>
+    visibleShadow(getComputedStyle(node, pseudo).boxShadow)
+  );
+
+const foreVeils = (
+  node: Element,
+  { el, text }: Judge,
+  ctx: RuleContext
+): boolean => {
+  const { aside, coat, swings } = foreOf(node, text, ctx);
+
+  return (
+    (coat === null ||
+      coat.flat().some(({ a }) => a > 0 && (a < 1 || swings))) &&
+    (aside || swings || !inkOver(el, text) || foreMeets(node, el, ctx))
+  );
+};
+
 const veils = (
   node: Element,
   style: CSSStyleDeclaration,
-  { el, text }: Judge,
+  judge: Judge,
   { away, ctx }: { away: boolean; ctx: RuleContext }
 ): boolean => {
+  const { el, text } = judge;
+
+  if (!paintsAbove(node, el)) {
+    return false;
+  }
+
   const { opacity, sheer } = shownThrough(node, el, ctx);
-  const alpha =
-    (parseColor(style.backgroundColor)?.rgba.a ?? Number.NaN) * opacity;
+  const { alpha: peak, swings } = showOf(node, el, ctx);
+  const fill = parseColor(style.backgroundColor)?.rgba.a ?? Number.NaN;
+  const solid = fill * opacity >= 1 && !sheer && !swings;
+  const seen = Math.max(opacity, peak);
   const drawn =
-    opacity > 0 &&
     style.backgroundImage !== "none" &&
     !away &&
     !imageMisses(
@@ -6124,8 +6363,9 @@ const veils = (
     );
 
   return (
-    !((alpha >= 1 && !sheer) || (alpha === 0 && !drawn)) &&
-    paintsAbove(node, el)
+    !solid &&
+    seen > 0 &&
+    (fill !== 0 || drawn || (!away && foreVeils(node, judge, ctx)))
   );
 };
 
@@ -6639,8 +6879,17 @@ const paintMoves = (
 
 const newMoves = (): Map<Element, boolean> => new Map();
 
-const budgetOf = (ctx: RuleContext): Budget =>
-  ctx.pass("contrast:svg-budget", svgBudget);
+const budgetOf = (ctx: RuleContext): Budget => {
+  const budget = ctx.pass("contrast:svg-budget", svgBudget);
+  const era = eraOf(ctx);
+
+  if (budget.era !== era) {
+    budget.boxes.clear();
+    budget.era = era;
+  }
+
+  return budget;
+};
 
 const svgMovesIn = (
   svg: Element,
@@ -6892,20 +7141,33 @@ const keepsPaint = (
   return false;
 };
 
+const holdsWhole = (outer: DOMRect, inner: DOMRect): boolean =>
+  outer.left <= inner.left &&
+  outer.top <= inner.top &&
+  outer.right >= inner.right &&
+  outer.bottom >= inner.bottom;
+
 const hides = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
   const layer = readLayer(node, ctx);
   const { text } = judge;
   const spill = text.height * GLYPH_SPILL;
+  const room = new DOMRect(
+    text.left - spill,
+    text.top - spill,
+    text.width + spill * 2,
+    text.height + spill * 2
+  );
+
+  if (layer.bg.a < 1 || !holdsWhole(rectOf(node, ctx), room)) {
+    return false;
+  }
+
   const box = paintedBox(rectOf(node, ctx), layer.style);
 
   return (
-    layer.bg.a >= 1 &&
     layer.style.visibility === "visible" &&
     box !== null &&
-    box.left <= text.left - spill &&
-    box.top <= text.top - spill &&
-    box.right >= text.right + spill &&
-    box.bottom >= text.bottom + spill &&
+    holdsWhole(box, room) &&
     uprightIn(node, ctx) &&
     paintsOver(node, judge.el) &&
     keepsPaint(node, judge, box, ctx)
@@ -7085,6 +7347,10 @@ const barePainter = (
 const borderTones = (style: CSSStyleDeclaration): Rgba[] | null => {
   const tones: Rgba[] = [];
 
+  if (style.borderWidth === "0px") {
+    return tones;
+  }
+
   for (const side of SIDES) {
     const width = style.getPropertyValue(`border-${side}-width`);
     const line = style.getPropertyValue(`border-${side}-style`);
@@ -7106,7 +7372,7 @@ const paintCoat = (style: CSSStyleDeclaration): Rgba[][] | null => {
   const bg = parseColor(style.backgroundColor);
   const borders = borderTones(style);
 
-  if (bg === null || borders === null) {
+  if (bg === null || borders === null || mixesOwn(style)) {
     return null;
   }
 
@@ -7129,6 +7395,9 @@ const paintCoat = (style: CSSStyleDeclaration): Rgba[][] | null => {
 
 const paintTones = (style: CSSStyleDeclaration): Rgba[] | null =>
   paintCoat(style)?.flat() ?? null;
+
+const glowCoat = (node: Element, style: CSSStyleDeclaration): Rgba[][] | null =>
+  barePainter(node, style, true) ? paintCoat(style) : null;
 
 const reachOf = (
   node: Element,
@@ -7291,12 +7560,13 @@ const veilTones = (
     return [SHADES];
   }
 
-  const tops = away ? null : topsOf(node, style, text, ctx);
+  const coat = paintCoat(style);
+  const tops = away || coat === null ? null : topsOf(node, style, text, ctx);
   const bg = parseColor(style.backgroundColor);
   const borders = borderTones(style);
 
   return tops === null || bg === null || borders === null
-    ? (paintCoat(style) ?? [SHADES])
+    ? (coat ?? [SHADES])
     : [tonesIn(bg), tops, borders];
 };
 
@@ -7306,13 +7576,7 @@ const resting = (node: Element, el: Element): boolean => {
     at !== null && !at.contains(el);
     at = flatParentOf(at)
   ) {
-    if (
-      Element.prototype.getAnimations
-        .call(at)
-        .some(
-          ({ playState }) => playState !== "finished" && playState !== "idle"
-        )
-    ) {
+    if (Element.prototype.getAnimations.call(at).some(stirring)) {
       return false;
     }
   }
@@ -7397,10 +7661,7 @@ const tints = (layer: Layer): boolean =>
   (layer.bg.a < 1 &&
     (layer.bg.a > 0 ||
       (layer.style.backgroundImage !== "none" &&
-        !opaqueGradient(
-          layer.style.backgroundImage,
-          layer.style.backgroundSize
-        ))));
+        !opaqueGradient(layer.style))));
 
 const tintsOver = (node: Element, judge: Judge, ctx: RuleContext): Layer[] => {
   const layers: Layer[] = [];
@@ -7550,7 +7811,9 @@ const pushedAway = (
   );
 };
 
-type Tinted = "apart" | "bare" | "held" | "murky";
+type Tinted = "apart" | "bare" | "blank" | "faded" | "held" | "murky";
+
+const UNTINTED: ReadonlySet<Tinted> = new Set(["apart", "blank", "faded"]);
 
 const underTint = (
   node: Element,
@@ -7563,7 +7826,7 @@ const underTint = (
   const laid = paints ? tintsOver(node, judge, ctx) : [];
 
   if (laid.length === 0) {
-    return paints ? "bare" : "apart";
+    return paints ? "bare" : "blank";
   }
 
   const behind = veiledHolds(node, judge, ctx);
@@ -7600,7 +7863,7 @@ const underTint = (
       ) === true
   );
 
-  return holds ? "apart" : "murky";
+  return holds ? "faded" : "murky";
 };
 
 const screened = (
@@ -7617,6 +7880,52 @@ type Beside = {
   murky: boolean;
   shadow: boolean;
   spill: Parameters<Harmless>[4];
+};
+
+const insetsAt = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect,
+  ctx: RuleContext
+): Rgba[][] => {
+  const box = rectOf(node, ctx);
+
+  if (!style.boxShadow.includes("inset") || !intersects(box, text)) {
+    return [];
+  }
+
+  const colors = insetColors(castOf(node, style.boxShadow));
+
+  if (!uprightIn(node, ctx) || node.getClientRects().length !== 1) {
+    return colors === null ? [[...SHADES]] : colors.map(({ color }) => [color]);
+  }
+
+  const room = insetRoom(node, style, box, text);
+
+  return colors === null
+    ? [[...SHADES]]
+    : colors.filter(({ reach }) => reach > room).map(({ color }) => [color]);
+};
+
+type Shaded = { caps: number[] | null; tones: Rgba[] | null };
+
+const shadedBy = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  { at, el, text }: { at: DOMRect | undefined; el: Element; text: DOMRect },
+  ctx: RuleContext
+): Shaded => {
+  const outer = shadowTones(style.boxShadow);
+  const caps = shadowCaps(node, style, { at, el, text }, ctx);
+  const inner = insetsAt(node, style, text, ctx).flat();
+
+  return {
+    caps:
+      caps === null || inner.length === 0
+        ? caps
+        : [...caps, ...inner.map(() => 1)],
+    tones: outer === null ? null : [...outer, ...inner],
+  };
 };
 
 const besideHolds = (
@@ -7655,15 +7964,18 @@ const besideHolds = (
     return spillHolds(node, judge, spill);
   }
 
-  return shadow
-    ? shadowHolds(
-        node,
-        judge,
-        shadowTones(style.boxShadow),
-        Number(style.opacity),
-        shadowCaps(node, style, { at, el: judge.el, text: judge.text }, ctx)
-      )
-    : fillHolds(node, style, judge, { away, ctx, murky });
+  if (!shadow) {
+    return fillHolds(node, style, judge, { away, ctx, murky });
+  }
+
+  const { caps, tones } = shadedBy(
+    node,
+    style,
+    { at, el: judge.el, text: judge.text },
+    ctx
+  );
+
+  return shadowHolds(node, judge, tones, Number(style.opacity), caps);
 };
 
 const ringed = (
@@ -7830,7 +8142,7 @@ const drawnBeside = (
       : null;
   }
 
-  if (!outlines(style)) {
+  if (!outlines(style) || focusRing(node)) {
     return null;
   }
 
@@ -7882,6 +8194,32 @@ const behindHider = (
   return false;
 };
 
+const weighs = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  { tint, ...beside }: Omit<Beside, "murky"> & { tint: Tinted }
+): boolean => {
+  const murky = tint === "murky";
+  const { at, away, shadow } = beside;
+  const holds =
+    tint === "held" || besideHolds(node, style, judge, { ...beside, murky });
+
+  return (
+    holds &&
+    (tint === "apart" ||
+      tint === "held" ||
+      away ||
+      (tint === "blank" && !shadow && pseudoFree(node)) ||
+      pileHolds(
+        node,
+        style,
+        at === undefined ? judge : { ...judge, pile: newPile() },
+        { ...beside, murky }
+      ))
+  );
+};
+
 const holdsBeside =
   (whole: Judge, ctx: RuleContext): Harmless =>
   (node, style, shadow, away, spill, at) => {
@@ -7926,21 +8264,609 @@ const holdsBeside =
       return true;
     }
 
-    const holds =
-      tint === "held" ||
-      besideHolds(node, style, judge, {
-        at,
-        away,
-        ctx,
-        murky: tint === "murky",
-        shadow,
-        spill,
-      });
+    const holds = weighs(node, style, judge, {
+      at,
+      away,
+      ctx,
+      shadow,
+      spill,
+      tint,
+    });
 
-    LAST.tinted ||= holds && judge.fails && tint !== "apart";
+    LAST.tinted ||= holds && judge.fails && !UNTINTED.has(tint);
 
     return holds;
   };
+
+const insideRims = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map((side) =>
+    rimOf(style, side)
+  );
+  const level = uprightIn(node, ctx);
+  const frame = level ? null : frameOf(node);
+  const box = level ? rectOf(node, ctx) : frame;
+  const corners = rectCorners(text);
+  const points = frame === null ? corners : intoFrame(frame, corners);
+  const [x, y] = level ? [rectOf(node, ctx).x, rectOf(node, ctx).y] : [0, 0];
+
+  return (
+    box !== null &&
+    points !== null &&
+    node.getClientRects().length === 1 &&
+    points.every(
+      ([px, py]) =>
+        px >= x + left &&
+        px <= x + box.width - right &&
+        py >= y + top &&
+        py <= y + box.height - bottom
+    )
+  );
+};
+
+const endless = (animation: Animation): boolean =>
+  stirring(animation) &&
+  (scrubbed(animation) || !Number.isFinite(leftOf(animation)));
+
+const newLoops = (): Map<Element, Animation[]> => new Map();
+
+const loopsOf = (el: Element, ctx: RuleContext): readonly Animation[] => {
+  const known = ctx.slice("contrast:loops", newLoops);
+  let loops = known.get(el);
+
+  if (loops === undefined) {
+    loops = Element.prototype.getAnimations.call(el).filter(endless);
+
+    known.set(el, loops);
+  }
+
+  return loops;
+};
+
+const SWAYS: ReadonlySet<string> = new Set([
+  "composite",
+  "computedOffset",
+  "easing",
+  "offset",
+  "opacity",
+  "rotate",
+  "scale",
+  "transform",
+  "translate",
+]);
+
+const fadesOrMoves = ({ effect }: Animation): boolean =>
+  effect instanceof KeyframeEffect &&
+  effect
+    .getKeyframes()
+    .every((keys) => Object.keys(keys).every((key) => SWAYS.has(key)));
+
+const fades = ({ effect }: Animation): boolean =>
+  !(effect instanceof KeyframeEffect) ||
+  effect.getKeyframes().some((keys) => keys.opacity !== undefined);
+
+const peakAt = (opacity: number, loops: readonly Animation[]): number =>
+  Math.max(
+    opacity,
+    ...loops
+      .filter(fades)
+      .flatMap(({ effect }) =>
+        effect instanceof KeyframeEffect ? (valuesOf(effect) ?? 1) : 1
+      )
+  );
+
+type Show = {
+  alpha: number;
+  plain: boolean;
+  soft: boolean;
+  swings: boolean;
+  tinted: boolean;
+};
+
+const newShows = (): Map<Element, Show> => new Map();
+
+const SOFT_ONLY = /^(?:(?:blur|drop-shadow)\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
+
+const showAt = (at: Element, ctx: RuleContext): Show => {
+  const known = ctx.slice("contrast:shows", newShows);
+  let show = known.get(at);
+
+  if (show === undefined) {
+    const style = getComputedStyle(at);
+    const loops = loopsOf(at, ctx);
+
+    show = {
+      alpha: peakAt(Number(style.opacity), loops),
+      plain:
+        style.mixBlendMode === "normal" &&
+        (style.filter === "none" || BLUR_ONLY.test(style.filter)) &&
+        loops.every(fadesOrMoves),
+      soft:
+        style.mixBlendMode === "normal" &&
+        (style.filter === "none" || SOFT_ONLY.test(style.filter)) &&
+        loops.every(fadesOrMoves),
+      swings: loops.some((loop) => fades(loop) || !fadesOrMoves(loop)),
+      tinted: !loops.every(fadesOrMoves),
+    };
+
+    known.set(at, show);
+  }
+
+  return show;
+};
+
+const showOf = (node: Element, el: Element, ctx: RuleContext): Show => {
+  const show: Show = {
+    alpha: 1,
+    plain: true,
+    soft: true,
+    swings: false,
+    tinted: false,
+  };
+
+  for (
+    let at: Element | null = node;
+    at !== null && !at.contains(el);
+    at = flatParentOf(at)
+  ) {
+    const step = showAt(at, ctx);
+
+    show.alpha *= step.alpha;
+    show.plain &&= step.plain;
+    show.soft &&= step.soft;
+    show.swings ||= step.swings;
+    show.tinted ||= step.tinted;
+  }
+
+  return show;
+};
+
+const alphaIn = (tones: readonly Rgba[]): number =>
+  Math.max(0, ...tones.map(({ a }) => a));
+
+type Ground = {
+  bg: ReturnType<typeof parseColor>;
+  borders: Rgba[] | null;
+  glass: boolean;
+  paints: boolean;
+};
+
+const newGrounds = (): Map<Element, Ground> => new Map();
+
+const groundAt = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): Ground => {
+  const known = ctx.slice("contrast:grounds", newGrounds);
+  let ground = known.get(node);
+
+  if (ground === undefined) {
+    ground = {
+      bg: parseColor(style.backgroundColor),
+      borders: borderTones(style),
+      glass: (style.backdropFilter ?? "none") !== "none",
+      paints: paintsBox(style),
+    };
+
+    known.set(node, ground);
+  }
+
+  return ground;
+};
+
+const boxCoat = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect,
+  ctx: RuleContext
+): Coat | null => {
+  const { bg, borders, glass, paints } = groundAt(node, style, ctx);
+
+  if (MEDIA_TAGS.has(tagOf(node)) || glass || inkOver(node, text)) {
+    return null;
+  }
+
+  if (!paints || !touches(node, style, text, ctx)) {
+    return [];
+  }
+
+  const tops =
+    (style.filter === "none" ? topsOf(node, style, text, ctx) : null) ??
+    paintCoat(style)?.slice(1, -1).flat() ??
+    null;
+
+  return bg === null || borders === null || tops === null
+    ? null
+    : [
+        tonesIn(bg),
+        tops,
+        ...(style.filter === "none" && insideRims(node, style, text, ctx)
+          ? []
+          : [borders]),
+      ];
+};
+
+const newForeLoops = (): Map<Element, ReadonlyMap<string, Animation[]>> =>
+  new Map();
+
+const foreLoops = (
+  node: Element,
+  ctx: RuleContext
+): ReadonlyMap<string, Animation[]> => {
+  const known = ctx.slice("contrast:fore-loops", newForeLoops);
+  let loops = known.get(node);
+
+  if (loops === undefined) {
+    const found = new Map<string, Animation[]>();
+
+    for (const animation of Element.prototype.getAnimations.call(node, {
+      subtree: true,
+    })) {
+      const { effect } = animation;
+
+      if (
+        effect instanceof KeyframeEffect &&
+        effect.target === node &&
+        effect.pseudoElement !== null &&
+        (fades(animation) || !fadesOrMoves(animation)) &&
+        endless(animation)
+      ) {
+        found.set(effect.pseudoElement, [
+          ...(found.get(effect.pseudoElement) ?? []),
+          animation,
+        ]);
+      }
+    }
+
+    loops = found;
+    known.set(node, loops);
+  }
+
+  return loops;
+};
+
+type Fore = { aside: boolean; coat: Coat | null; swings: boolean };
+
+const NO_FORE: Fore = { aside: false, coat: [], swings: false };
+
+const showsBeside = (style: CSSStyleDeclaration): boolean =>
+  !NO_CONTENT.has(style.content) &&
+  style.display !== "none" &&
+  style.position !== "absolute" &&
+  style.position !== "fixed" &&
+  style.visibility === "visible" &&
+  paintsBox(style);
+
+const standsOver = (
+  node: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  text: DOMRect
+): boolean => {
+  const style = getComputedStyle(node, pseudo);
+
+  return (
+    showsBeside(style) &&
+    besideRects(node, pseudo, style).some((rect) => intersects(rect, text))
+  );
+};
+
+const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
+  if (!mayHavePseudos(node, ctx) || pseudoFree(node)) {
+    return NO_FORE;
+  }
+
+  const { look } = readLayer(node, ctx);
+  const coat: (readonly Rgba[])[] = [];
+  const loops = foreLoops(node, ctx);
+
+  for (const [name, animations] of loops) {
+    const style = getComputedStyle(node, name);
+    const peak = peakAt(Number(style.opacity), animations);
+    const tones = animations.every(fadesOrMoves) ? paintTones(style) : null;
+
+    coat.push((tones ?? SHADES).map((tone) => fadeBy(tone, peak)));
+  }
+
+  for (const { color, mode, rect } of look?.fills ?? []) {
+    if (intersects(rect, text)) {
+      if (color === null) {
+        return { aside: false, coat: null, swings: loops.size > 0 };
+      }
+
+      coat.push(
+        mode === "normal" ? [color] : SHADES.map((at) => fadeBy(at, color.a))
+      );
+    }
+  }
+
+  const near =
+    look?.aside === true && intersects(rectOf(node, ctx), text)
+      ? PSEUDOS.filter(
+          (pseudo) => !loops.has(pseudo) && standsOver(node, pseudo, text)
+        )
+      : [];
+
+  for (const pseudo of near) {
+    const style = getComputedStyle(node, pseudo);
+    const tones = paintTones(style);
+
+    if (tones === null || style.mixBlendMode !== "normal") {
+      return { aside: false, coat: null, swings: loops.size > 0 };
+    }
+
+    coat.push(tones.map((tone) => fadeBy(tone, Number(style.opacity))));
+  }
+
+  return { aside: near.length > 0, coat, swings: loops.size > 0 };
+};
+
+const coatFor = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  { at, ctx, shadow, spill }: Omit<Beside, "away" | "murky">,
+  fore: Coat | null
+): Coat | null => {
+  if (spill !== undefined) {
+    return spill === null ? null : [spill];
+  }
+
+  if (!shadow) {
+    const box = boxCoat(node, style, judge.text, ctx);
+
+    return box === null || fore === null ? null : [...box, ...fore];
+  }
+
+  const { caps, tones } = shadedBy(
+    node,
+    style,
+    { at, el: judge.el, text: judge.text },
+    ctx
+  );
+
+  return (
+    tones?.map((tone, index) => [fadeBy(tone, caps?.[index] ?? 1)]) ?? null
+  );
+};
+
+const kindOf = ({ shadow, spill }: Beside): Kind => {
+  if (spill !== undefined) {
+    return "spill";
+  }
+
+  return shadow ? "shadow" : "box";
+};
+
+const outOfSight = (
+  node: Element,
+  judge: Judge,
+  above: boolean,
+  spill: Beside["spill"]
+): boolean =>
+  (spill !== undefined && !castsOver(node, judge.el)) ||
+  (!above &&
+    ((judge.floor !== null &&
+      (sunkUnder(node, judge.floor) || paintsBelow(node, judge.floor))) ||
+      underLid(node, judge) ||
+      !paintsBetween(node, judge.el, judge.floor)));
+
+const partOf = (alpha: number, tones: readonly Rgba[]): Part => {
+  const low = { a: 1, b: 1, g: 1, r: 1 };
+  const high = { a: 1, b: 0, g: 0, r: 0 };
+
+  for (const channel of CHANNELS) {
+    for (const tone of tones) {
+      low[channel] = Math.min(low[channel], tone[channel]);
+      high[channel] = Math.max(high[channel], tone[channel]);
+    }
+  }
+
+  return { alpha, high, low };
+};
+
+const seenIn = (coat: Coat): Rgba[][] =>
+  coat
+    .map((tones) => tones.filter(({ a }) => a > 0))
+    .filter((tones) => tones.length > 0);
+
+const hasSeveral = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  { ctx, shadow }: Beside,
+  coat: Coat | null
+): boolean =>
+  (coat?.length ?? 0) > (!shadow && groundAt(node, style, ctx).paints ? 0 : 1);
+
+const laidBy = (coat: Coat | null, show: Show, solid: boolean): Rgba[][] =>
+  seenIn(coat === null || (show.tinted && !solid) ? [SHADES] : coat);
+
+const clearIn = ({ plain, soft }: Show, solid: boolean): boolean =>
+  solid ? soft : plain;
+
+const sheetOf = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  beside: Beside
+): Sheet | null => {
+  const { ctx, spill } = beside;
+  const above = paintsAbove(node, judge.el);
+
+  if (outOfSight(node, judge, above, spill)) {
+    return null;
+  }
+
+  const show = showOf(node, judge.el, ctx);
+  const fore =
+    kindOf(beside) === "box" ? foreOf(node, judge.text, ctx) : NO_FORE;
+  const coat = coatFor(node, style, judge, beside, fore.coat);
+  const solid = spill !== undefined && spill !== null;
+
+  if (coat === null && show.alpha >= 1) {
+    return null;
+  }
+
+  const strength = solid ? 1 : show.alpha;
+  const layers = laidBy(coat, show, solid);
+
+  if (layers.length === 0 || strength === 0) {
+    return null;
+  }
+
+  const laid = above ? [] : tintsOver(node, judge, ctx);
+  const fade = fadeThrough(laid);
+  const known = coat !== null && clearIn(show, solid) && fade !== null;
+
+  return {
+    above,
+    fade: fade ?? laid.reduce((left, layer) => left * layer.opacity, 1),
+    parts: layers.map((tones) =>
+      partOf(
+        strength * alphaIn(tones),
+        known ? tones.map((tone) => through(laid, { ...tone, a: 1 })) : SHADES
+      )
+    ),
+    several:
+      fore.aside ||
+      hasSeveral(node, style, beside, beside.shadow ? coat : fore.coat),
+    swings: (show.swings || fore.swings) && !solid,
+  };
+};
+
+const newLaid = (): Laid => ({
+  clear: 1,
+  high: { a: 1, b: 0, g: 0, r: 0 },
+  low: { a: 1, b: 1, g: 1, r: 1 },
+  parts: [],
+});
+
+const newPile = (): Pile => ({
+  backs: newLaid(),
+  fade: 1,
+  lids: newLaid(),
+  seen: new Map(),
+  sheets: 0,
+});
+
+const mixIn = (laid: Laid, parts: readonly Part[]): void => {
+  for (const part of parts) {
+    laid.parts.push(part);
+    laid.clear *= 1 - part.alpha;
+
+    for (const channel of CHANNELS) {
+      laid.low[channel] = Math.min(laid.low[channel], part.low[channel]);
+      laid.high[channel] = Math.max(laid.high[channel], part.high[channel]);
+    }
+  }
+};
+
+const mixedOver = (
+  [dark, light]: readonly [Rgba, Rgba],
+  { clear, high, low }: Laid
+): [Rgba, Rgba] => {
+  const from = { ...dark };
+  const to = { ...light };
+
+  for (const channel of CHANNELS) {
+    from[channel] += (1 - clear) * Math.min(0, low[channel] - from[channel]);
+    to[channel] += (1 - clear) * Math.max(0, high[channel] - to[channel]);
+  }
+
+  return [from, to];
+};
+
+const pulledTo = (
+  from: Rgba,
+  parts: readonly Part[],
+  end: "high" | "low"
+): Rgba => {
+  const seen = { ...from };
+  const way = end === "low" ? -1 : 1;
+
+  for (const channel of CHANNELS) {
+    const pulls = parts
+      .map((part) => ({ alpha: part.alpha, tone: part[end][channel] }))
+      .toSorted((one, other) => way * (one.tone - other.tone));
+
+    for (const { alpha, tone } of pulls) {
+      if (way * (tone - seen[channel]) > 0) {
+        seen[channel] += alpha * (tone - seen[channel]);
+      }
+    }
+  }
+
+  return seen;
+};
+
+const stackedOver = (
+  [dark, light]: readonly [Rgba, Rgba],
+  { parts }: Laid
+): [Rgba, Rgba] => [
+  pulledTo(dark, parts, "low"),
+  pulledTo(light, parts, "high"),
+];
+
+const heldBy = (
+  spread: typeof mixedOver,
+  base: Rgba,
+  fg: Rgba,
+  { backs, fade, lids }: Pile,
+  need: number
+): boolean | null => {
+  const beneath = spread([base, base], backs);
+  const ink = fadeBy(fg, fade);
+
+  return holdsAll(
+    spread([onto(ink, beneath[0]), onto(ink, beneath[1])], lids),
+    spread(beneath, lids),
+    need
+  );
+};
+
+const pileHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  beside: Beside
+): boolean => {
+  const { fails, fg, need, pile } = judge;
+
+  if (pile === undefined) {
+    return true;
+  }
+
+  const base = judge.base();
+  const kind = kindOf(beside);
+  const known = pile.seen.get(node);
+
+  if (base.a < 1 || known?.has(kind) === true) {
+    return true;
+  }
+
+  const sheet = sheetOf(node, style, judge, beside);
+
+  if (sheet === null) {
+    return true;
+  }
+
+  pile.seen.set(node, (known ?? new Set<Kind>()).add(kind));
+  pile.sheets += 1;
+  pile.fade = Math.min(pile.fade, sheet.fade);
+  mixIn(sheet.above ? pile.lids : pile.backs, sheet.parts);
+
+  if (pile.sheets === 1 && !sheet.swings && !sheet.several) {
+    return true;
+  }
+
+  return [mixedOver, stackedOver].some(
+    (spread) => heldBy(spread, base, fg, pile, need) === !fails
+  );
+};
 
 const steadyTo = (from: Element, a: Element, b: Element): boolean => {
   for (
@@ -8033,7 +8959,7 @@ const rangeHolds = (
 const SWEPT_MEDIA: ReadonlySet<string> = new Set([...PHOTOS, "canvas"]);
 
 const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
-  const beside = holdsBeside(whole, ctx);
+  const beside = holdsBeside({ ...whole, pile: newPile() }, ctx);
 
   return (node, style, shadow, away, spill, at) => {
     const rect = at ?? whole.text;
@@ -8064,7 +8990,8 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
     if (
       at !== undefined &&
       SWEPT_MEDIA.has(tagOf(node)) &&
-      !intersects(rectOf(node, ctx), whole.text)
+      !intersects(rectOf(node, ctx), whole.text) &&
+      !paintsAbove(node, whole.el)
     ) {
       return !underGroup(node, whole) && underFloor(node, whole, true);
     }
@@ -8106,10 +9033,11 @@ const shadowCaps = (
   }
 
   const box = rectOf(node, ctx);
+  const cast = castOf(node, style.boxShadow);
   const shape = textShape(at === undefined ? el : null, text, ctx);
 
   if (box.width === 0 && box.height === 0) {
-    const caps = shadowReach(style.boxShadow, box, shape);
+    const caps = shadowReach(cast, box, shape);
 
     return caps.every((cap) => cap === 0) ? caps : null;
   }
@@ -8119,7 +9047,7 @@ const shadowCaps = (
   }
 
   if (uprightIn(node, ctx)) {
-    return shadowReach(style.boxShadow, box, shape);
+    return shadowReach(cast, box, shape);
   }
 
   const frame = frameOf(node);
@@ -8228,10 +9156,7 @@ const floorOf = (
       (layer.bg.a >= 1 ||
         (new Set(argsOfList(layer.style.backgroundClip)).size === 1 &&
           !textClipped(layer.style) &&
-          opaqueGradient(
-            layer.style.backgroundImage,
-            layer.style.backgroundSize
-          ))) &&
+          opaqueGradient(layer.style))) &&
       layer.style.clipPath === "none" &&
       layer.style.visibility === "visible" &&
       painted !== null &&
@@ -8309,6 +9234,67 @@ const othersAt = (
     : null;
 };
 
+const clippedAcross = (
+  { left, right }: DOMRect,
+  chain: readonly Element[],
+  ctx: RuleContext
+): [from: number, to: number] => {
+  let from = left;
+  let to = right;
+  let slid = 0;
+
+  for (const node of chain) {
+    const layer = readLayer(node, ctx);
+
+    if (layer.clips) {
+      if (
+        SCROLLING.has(layer.style.overflowX) &&
+        node.scrollWidth > node.clientWidth
+      ) {
+        break;
+      }
+
+      const box = rectOf(node, ctx);
+      const width = node instanceof HTMLElement ? node.offsetWidth : box.width;
+      const scale = Math.abs(box.width - width) < 1 ? 1 : box.width / width;
+
+      slid += node.scrollLeft * scale;
+
+      from = Math.max(from, box.left - slid);
+      to = Math.min(to, box.right - slid);
+    }
+  }
+
+  return [from, to];
+};
+
+const wordsBox = (
+  el: Element,
+  chain: readonly Element[],
+  ctx: RuleContext
+): DOMRect => {
+  const box = rectOf(el, ctx);
+  const text =
+    el.scrollWidth > el.clientWidth + EDGE &&
+    readLayer(el, ctx).style.overflowX === "visible"
+      ? shown(el, TEXT_BOX)
+      : null;
+
+  if (text === null) {
+    return box;
+  }
+
+  const [left, right] = clippedAcross(text, chain, ctx);
+  const from = Math.min(box.left, left);
+
+  return new DOMRect(
+    from,
+    box.top,
+    Math.max(box.right, right) - from,
+    box.height
+  );
+};
+
 const passUnder = (
   el: Element,
   sample: Sample,
@@ -8323,7 +9309,7 @@ const passUnder = (
       el,
       sample,
       chain,
-      { base, lid, need, text: rectOf(el, ctx), whole: false },
+      { base, lid, need, text: wordsBox(el, chain, ctx), whole: false },
       ctx
     ) === null ||
     iconFont(sample)
@@ -8730,9 +9716,6 @@ const FREE: Held = {
   top: -Infinity,
 };
 
-const UNCLIPPING =
-  /^(?:inline|table-(?:row|column)(?:-group)?|table-(?:header|footer)-group)$/u;
-
 const viewportBox = (node: Element): boolean => {
   const html = DOC.documentElement(document);
 
@@ -8755,7 +9738,7 @@ const heldIn = (
   style: CSSStyleDeclaration,
   box: DOMRect
 ): Held => {
-  const open = viewportBox(node) || UNCLIPPING.test(style.display);
+  const open = viewportBox(node) || !canClip(node, style);
   const across = !open && style.overflowX !== "visible";
   const down = !open && style.overflowY !== "visible";
 
@@ -8905,7 +9888,7 @@ const underBox = (
 
   return (
     intersects(rect, extent) ||
-    shadowBands(readLayer(owner, ctx).style.boxShadow, rect).some((band) =>
+    castBands(owner, readLayer(owner, ctx).style, rect).some((band) =>
       intersects(band, extent)
     )
   );
@@ -8974,6 +9957,183 @@ const passesWhole = (
 ): boolean =>
   sunk === "clear" && !sealed && passesEverywhere(chain, sample, ctx);
 
+const DRIVEN = '[style*="translate"], [style*="matrix"]';
+
+const PICTURES = "img, video, canvas";
+
+const SHOWN = { opacityProperty: true, visibilityProperty: true } as const;
+
+const SLID_DOWN = /^matrix\([\d.]+, 0, 0, [\d.]+, 0, (?<by>-?[\d.]+)\)$/u;
+
+const FLAT_SHIFT = /translateZ\(0(?:px)?\)/gu;
+
+const LOWERED = /^0px (?<by>-?[\d.]+)px$/u;
+
+const slidBy = (layer: Element): number => {
+  const { transform, translate } = getComputedStyle(layer);
+  const shift =
+    transform === "none" ? "0" : SLID_DOWN.exec(transform)?.groups?.by;
+
+  return shift === undefined
+    ? 0
+    : Number(shift) + Number(LOWERED.exec(translate)?.groups?.by ?? 0);
+};
+
+const BY_WHOLE = /translate(?![^;]*\bvar\()[^;]*\b100%/u;
+
+const parked = (layer: Element): boolean =>
+  layer instanceof HTMLElement &&
+  BY_WHOLE.test(attrOf(layer, "style") ?? "") &&
+  Math.abs(Math.abs(slidBy(layer)) - layer.offsetHeight) <= 1;
+
+type Stage = {
+  frame: Element;
+  layer: Element;
+  pictures: readonly Element[];
+};
+
+const NOTABLE = 0.25;
+
+const spansPort = (part: DOMRect, port: DOMRect, least: number): boolean =>
+  part.width >= port.width * least - 1 &&
+  part.height >= port.height * least - 1;
+
+const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
+  if (slidBy(layer) === 0) {
+    return null;
+  }
+
+  let frame = parentOf(layer);
+
+  while (frame !== null && !cutsAt(readLayer(frame, ctx).style)) {
+    frame = parentOf(frame);
+  }
+
+  if (
+    frame === null ||
+    viewportFlow(frame) ||
+    SCROLLED.test(readLayer(frame, ctx).style.overflowY)
+  ) {
+    return null;
+  }
+
+  const box = rectOf(layer, ctx);
+  const port = rectOf(frame, ctx);
+  const open = box.top > port.top + 1 || box.bottom < port.bottom - 1;
+  const spans =
+    box.left <= port.left + 1 &&
+    box.right >= port.right - 1 &&
+    box.height >= port.height - 1;
+
+  if (!open || !spans || port.height <= 0 || !layer.checkVisibility(SHOWN)) {
+    return null;
+  }
+
+  const least = parked(layer) ? 1 : NOTABLE;
+  const pictures =
+    matchesOf(layer, PICTURES) || readLayer(layer, ctx).image !== null
+      ? [layer]
+      : [...layer.querySelectorAll(PICTURES)].filter(
+          (part) =>
+            part.checkVisibility(SHOWN) &&
+            spansPort(rectOf(part, ctx), port, least)
+        );
+
+  return pictures.length === 0 ? null : { frame, layer, pictures };
+};
+
+const stagesOf = (ctx: RuleContext): readonly Stage[] =>
+  ctx.slice("contrast:stages", () =>
+    [...document.querySelectorAll(DRIVEN)].flatMap(
+      (layer) => stageOf(layer, ctx) ?? []
+    )
+  );
+
+const drivenAway = (panel: Element): boolean =>
+  /translate|matrix/u.test(
+    (attrOf(panel, "style") ?? "").replaceAll(FLAT_SHIFT, "")
+  );
+
+const passesBy = (
+  picture: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const { left, right } = rectOf(picture, ctx);
+
+  return left < text.right && right > text.left;
+};
+
+const flooredOver = (
+  layer: Element,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const host = parentOf(layer);
+
+  return (
+    host !== null &&
+    [...host.children].some(
+      (item) =>
+        item !== layer &&
+        !item.contains(el) &&
+        sealsBelow(item, text, ctx) &&
+        solidStep(readLayer(item, ctx).style) &&
+        !drivenAway(item) &&
+        paintsBelow(layer, item) &&
+        paintsBelow(item, el)
+    )
+  );
+};
+
+const besideStage = (
+  el: Element,
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean => {
+  const text = el.getBoundingClientRect();
+
+  return stagesOf(ctx).some(({ frame, layer, pictures }) => {
+    const port = rectOf(frame, ctx);
+
+    if (
+      el.contains(layer) ||
+      layer.contains(el) ||
+      text.right <= port.left ||
+      text.left >= port.right ||
+      text.bottom <= port.top ||
+      text.top >= port.bottom ||
+      contains(rectOf(layer, ctx), text) ||
+      !pictures.some((picture) => passesBy(picture, textExtent(el), ctx)) ||
+      flooredOver(layer, el, text, ctx)
+    ) {
+      return false;
+    }
+
+    const root = chain.findIndex((node) => node.contains(layer));
+
+    return !chain.slice(0, root).some((node) => sealsBelow(node, text, ctx));
+  });
+};
+
+const movedOutcome = (
+  el: Element,
+  chain: readonly Element[],
+  judged: { need: number; sample: Sample; sealed: boolean },
+  ctx: RuleContext
+): Finding | null | undefined => {
+  const moved = motionOutcome(el, chain, judged, ctx);
+
+  if (moved !== undefined || !besideStage(el, chain, ctx)) {
+    return moved;
+  }
+
+  LAST.scrolled = true;
+
+  return unknownReview(MEDIA_REASON, judged.need, judged.sample);
+};
+
 const checkSample = (
   el: Element,
   sample: Sample,
@@ -8996,7 +10156,7 @@ const checkSample = (
 
   const need = needOf(sample, ctx);
 
-  const moved = motionOutcome(el, chain, { need, sample, sealed }, ctx);
+  const moved = movedOutcome(el, chain, { need, sample, sealed }, ctx);
 
   if (moved !== undefined) {
     return moved;
@@ -9203,8 +10363,12 @@ const inkable = (sample: Sample): boolean =>
   !stroked(sample.style) &&
   shadowless(sample.style);
 
-const gradientsOnly = (node: Element, style: CSSStyleDeclaration): boolean =>
-  stillPaint(node, style) &&
+const gradientsOnly = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  (stillPaint(node, style) || slidIn(node, ctx)) &&
   argsOfList(style.backgroundImage).every(
     (layer) => layer === "none" || GRADIENT_CALL.test(layer)
   );
@@ -9255,7 +10419,7 @@ const inksOf = (
     own === null ||
     back === null ||
     back.outOfGamut ||
-    !gradientsOnly(owner.at, own)
+    !gradientsOnly(owner.at, own, ctx)
   ) {
     return null;
   }
@@ -9353,13 +10517,19 @@ const inkOutcome = (
 
 const TRANSIENT: ReadonlySet<string> = new Set([MOVING_REASON, REVEAL_REASON]);
 
-type Kept = { found: Finding | null; target: string };
+type Kept = {
+  found: Finding | null;
+  ride?: string | null;
+  target: string;
+};
 
 const LAST = {
   held: false,
   painted: false,
   plain: false,
+  scrolled: false,
   seen: new WeakMap<RuleContext, WeakMap<Element, Kept>>(),
+  slides: false,
   tinted: false,
 };
 
@@ -9374,12 +10544,59 @@ const keptOf = (ctx: RuleContext): WeakMap<Element, Kept> => {
   return kept;
 };
 
+const rideAlong = (el: Element, ctx: RuleContext): string | null => {
+  const { color, fontSize, fontWeight } = getComputedStyle(el);
+  const look: unknown[] = [el.textContent, color, fontSize, fontWeight];
+  let rides = false;
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const { backgroundColor, backgroundImage, opacity } = getComputedStyle(at);
+
+    rides ||= roams(driftOf(at, ctx));
+    look.push(backgroundColor, backgroundImage, opacity);
+
+    if (rides && parseColor(backgroundColor)?.rgba.a === 1) {
+      break;
+    }
+  }
+
+  return rides ? JSON.stringify(look) : null;
+};
+
+const SLIVER = 2;
+
+const coreOf = ({ height, left, top, width }: DOMRect): DOMRect =>
+  new DOMRect(
+    left + SLIVER,
+    top + SLIVER,
+    Math.max(0, width - SLIVER * 2),
+    Math.max(0, height - SLIVER * 2)
+  );
+
+const carriedOff = (el: Element, ctx: RuleContext): Finding | null => {
+  const kept = keptOf(ctx).get(el);
+
+  return kept?.ride !== undefined &&
+    kept.ride !== null &&
+    kept.target === ctx.target &&
+    !isSkipped(el) &&
+    outOfReach(el, coreOf(wordsRect(el))) &&
+    kept.ride === rideAlong(el, ctx)
+    ? kept.found
+    : null;
+};
+
 const remember = (
   el: Element,
   ctx: RuleContext,
   found: Finding | null
 ): Finding | null => {
   const kept = keptOf(ctx);
+  const carried = found === null ? carriedOff(el, ctx) : null;
+
+  if (carried !== null) {
+    return carried;
+  }
 
   if (LAST.held || TRANSIENT.has(found?.reason ?? "")) {
     if (found !== null && !kept.has(el)) {
@@ -9392,7 +10609,11 @@ const remember = (
   if (found === null && !LAST.painted) {
     kept.delete(el);
   } else {
-    kept.set(el, { found, target: ctx.target });
+    kept.set(el, {
+      found,
+      ride: found?.tier === "certain" ? rideAlong(el, ctx) : null,
+      target: ctx.target,
+    });
   }
 
   return found;
@@ -9400,17 +10621,19 @@ const remember = (
 
 const rangeOutcome = (
   el: Element,
-  { el: target, values }: Swing,
+  states: readonly State[],
   { need, sample }: { need: number; sample: Sample },
   ctx: RuleContext
 ): Finding | null => {
-  const found = values.map((value) => {
-    HELD.set(target, value);
+  const found = states.map((state) => {
+    for (const [target, value] of state) {
+      HELD.set(target, value);
+    }
 
     try {
       return checkWith(el, ctx);
     } finally {
-      HELD.delete(target);
+      HELD.clear();
     }
   });
   const top = found.at(-1) ?? null;
@@ -9460,9 +10683,10 @@ const fadedOf = (ctx: RuleContext): WeakMap<Element, Faded> => {
 
 const fadingNode = (
   chain: readonly Element[],
-  faded: WeakMap<Element, Faded>
+  faded: WeakMap<Element, Faded>,
+  ctx: RuleContext
 ): Element | undefined => {
-  const tracked = chain.filter(scripted);
+  const tracked = chain.filter((at) => scripted(at, ctx));
 
   return (
     tracked.find((at) => Number(getComputedStyle(at).opacity) < 1) ??
@@ -9478,12 +10702,13 @@ const fading = (
   ctx: RuleContext
 ): ScriptFade => {
   const faded = fadedOf(ctx);
-  const node = fadingNode(chain, faded);
+  const node = fadingNode(chain, faded, ctx);
 
   if (node === undefined) {
     return "quiet";
   }
 
+  const driver = driverOf(node, ctx) ?? node;
   const value = getComputedStyle(node).opacity;
   const last = faded.get(node);
   const active = last !== undefined && last.since !== null;
@@ -9492,7 +10717,7 @@ const fading = (
 
   if (active && restyled === null) {
     faded.set(node, { at: now, changed: true, since: now, value });
-    watchRestyle(ctx, node, value);
+    watchRestyle(ctx, node, value, driver);
     recheckLater(ctx, SCRIPT_QUIET_MS, el);
 
     return "fading";
@@ -9507,7 +10732,7 @@ const fading = (
     const changed = last !== undefined;
 
     faded.set(node, { at: now, changed, since, value });
-    watchRestyle(ctx, node, value);
+    watchRestyle(ctx, node, value, driver);
 
     if (now - since >= SCRIPT_BUDGET_MS) {
       recheckQuietly(ctx, SCRIPT_QUIET_MS, el);
@@ -9524,7 +10749,7 @@ const fading = (
   const needed = last.changed ? SCRIPT_QUIET_MS : FIRST_QUIET_MS;
 
   if (quiet < needed) {
-    watchRestyle(ctx, node, value);
+    watchRestyle(ctx, node, value, driver);
 
     if (last.since !== null && now - last.since >= SCRIPT_BUDGET_MS) {
       recheckQuietly(ctx, needed - quiet, el);
@@ -9555,6 +10780,118 @@ const keptOr = (
   return kept?.target === ctx.target ? kept.found : found;
 };
 
+const EARLY_WAIT_MS = 50;
+
+const bareTo = (
+  el: Element,
+  { first }: Sample,
+  chain: readonly Element[],
+  nodes: readonly Element[],
+  ctx: RuleContext
+): boolean => {
+  if (nodes.length === 0) {
+    return false;
+  }
+
+  const text = first === null ? el.getBoundingClientRect() : textRectOf(first);
+  const { floor } = floorOf(chain, text, ctx);
+  const depth = floor === null ? chain.length : chain.indexOf(floor);
+
+  return nodes.some((node) => chain.indexOf(node) <= depth);
+};
+
+const underHost = (host: Element, style: CSSStyleDeclaration): boolean =>
+  style.zIndex.startsWith("-") && !formsContext(getComputedStyle(host));
+
+type Slides = { x: boolean; y: boolean };
+
+const slidesPast = (el: Element, free: string, host: Element): Slides => {
+  let x = free === "fixed";
+  let y = x;
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const { overflowX, overflowY, position } = getComputedStyle(at);
+
+    if (position === "fixed") {
+      return { x: x && free !== "fixed", y: y && free !== "fixed" };
+    }
+
+    if (at === host && free !== "fixed") {
+      break;
+    }
+
+    x ||=
+      position === "sticky" ||
+      (SCROLLING.has(overflowX) && at.scrollWidth > at.clientWidth);
+
+    y ||=
+      position === "sticky" ||
+      (SCROLLING.has(overflowY) && at.scrollHeight > at.clientHeight);
+  }
+
+  return { x, y };
+};
+
+const meetsReach = (
+  el: Element,
+  host: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect
+): boolean => {
+  const free = style.position;
+
+  if (free !== "absolute" && free !== "fixed") {
+    return true;
+  }
+
+  const box = reachOfPseudo(host, free, style);
+
+  if (intersects(box, text)) {
+    return true;
+  }
+
+  const past = slidesPast(el, free, host);
+
+  return (
+    (past.x || (box.left < text.right && box.right > text.left)) &&
+    (past.y || (box.top < text.bottom && box.bottom > text.top)) &&
+    (past.x || past.y)
+  );
+};
+
+const pulsesOver = (
+  el: Element,
+  { first }: Sample,
+  { el: host, pseudo }: Side,
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean => {
+  const side = pseudo === "::after" ? "::after" : "::before";
+  const style = getComputedStyle(host, pseudo);
+
+  if (NO_CONTENT.has(style.content) || style.display === "none") {
+    return false;
+  }
+
+  const text = first === null ? el.getBoundingClientRect() : textRectOf(first);
+
+  if (
+    !meetsReach(el, host, style, text) ||
+    staysAside(host, getComputedStyle(host), style, side)
+  ) {
+    return false;
+  }
+
+  const { floor } = floorOf(chain, text, ctx);
+  const at = chain.indexOf(host) + Number(underHost(host, style));
+
+  return (
+    floor === null ||
+    at <= chain.indexOf(floor) ||
+    foreAbove(host, { last: side === "::after", style }, el)
+  );
+};
+
 const motionOutcome = (
   el: Element,
   chain: readonly Element[],
@@ -9562,28 +10899,43 @@ const motionOutcome = (
   ctx: RuleContext
 ): Finding | null | undefined => {
   const motion = motionIn(chain, ctx);
+  const { kind, states } = motion;
 
-  if (motion === "moving") {
+  if (
+    kind === "moving" ||
+    bareTo(el, judged.sample, chain, motion.grounds, ctx) ||
+    motion.fores.some((side) => pulsesOver(el, judged.sample, side, chain, ctx))
+  ) {
     return unknownReview(MOVING_REASON, judged.need, judged.sample);
   }
 
-  const fade = motion === null ? fading(el, chain, ctx) : "quiet";
+  if (kind === "early") {
+    recheckLater(ctx, EARLY_WAIT_MS, el);
+
+    return keptOr(el, null, ctx);
+  }
+
+  LAST.scrolled ||= motion.scrolled;
+  LAST.slides ||= bareTo(el, judged.sample, chain, motion.slides, ctx);
+
+  const quiet = kind === "still" && states.length === 0;
+  const fade = quiet ? fading(el, chain, ctx) : "quiet";
 
   if (fade === "restless") {
     return unknownReview(REVEAL_REASON, judged.need, judged.sample);
   }
 
-  if (motion === "settling" || fade === "fading") {
+  if (kind === "settling" || fade === "fading") {
     return keptOr(el, null, ctx);
   }
 
-  if (motion === null || HELD.has(motion.el)) {
+  if (quiet || HELD.size > 0) {
     return undefined;
   }
 
   return judged.sealed
     ? unknownReview(SEALED_REASON, judged.need, judged.sample)
-    : rangeOutcome(el, motion, judged, ctx);
+    : rangeOutcome(el, states, judged, ctx);
 };
 
 const REPLAYABLE: ReadonlySet<string> = new Set([
@@ -9614,6 +10966,11 @@ const undecided = (found: Finding): boolean =>
 const approximate = (found: Finding): boolean =>
   LAST.tinted && found.tier === "certain";
 
+const slidden = (found: Finding | null): Finding | null =>
+  LAST.slides && found !== null && undecided(found)
+    ? { ...found, reason: MOVING_REASON }
+    : found;
+
 const replayable = (
   el: Element,
   found: Finding | null,
@@ -9621,6 +10978,8 @@ const replayable = (
 ): Sample | null => {
   if (
     LAST.held ||
+    LAST.scrolled ||
+    LAST.slides ||
     !LAST.plain ||
     found === null ||
     !(undecided(found) || approximate(found))
@@ -9742,17 +11101,24 @@ const failsBare = (found: Finding | null, need: number): boolean =>
   found.data.ratio < need;
 
 const veiledFailure = (
+  sample: Sample,
   found: Finding | null,
   outcome: Outcome,
-  need: number
+  ctx: RuleContext
 ): Finding | null => {
+  const need = needOf(sample, ctx);
+
   if (found === null || !failsBare(found, need) || outcome.worst <= 1) {
     return found;
   }
 
   const { reason: _reason, ...bare } = found;
 
-  return { ...bare, tier: "certain" };
+  return {
+    ...bare,
+    data: paintedData(sample, outcome, need, ctx),
+    tier: "certain",
+  };
 };
 
 const refined = (
@@ -9908,6 +11274,7 @@ const replayed = (
   const outcome = replayOf(
     {
       canvas: canvas.unknown || canvas.dark ? null : canvas.color,
+      coat: glowCoat,
       el,
       ink: sample.fg.rgba,
       native: drawnNatively,
@@ -9960,7 +11327,7 @@ const replayed = (
   }
 
   return outcome.veiled
-    ? veiledFailure(found, outcome, need)
+    ? veiledFailure(sample, found, outcome, ctx)
     : replayFailed(el, sample, outcome, ctx);
 };
 
@@ -10208,6 +11575,223 @@ const calmed = (
     : settled(el, found, passages, ctx);
 };
 
+const PRESSABLE =
+  'a[href], button, summary, label, [role="button"], [role="link"]';
+
+const MAX_SLEEPERS = 200;
+
+const ASLEEP = 0.05;
+
+const HIGHLIGHT = 8;
+
+const WAKE_MS = 3000;
+
+type Coated = { bg: Rgba | null; node: Element; rect: DOMRect };
+
+type Sleeper = {
+  layers: () => readonly Coated[];
+  node: Element;
+  rect: DOMRect;
+  waking: boolean;
+};
+
+type Waking = { opacity: number; since: number };
+
+const WOKEN = new WeakMap<Element, Waking>();
+
+const sleeps = (node: Element, opacity: number): boolean => {
+  if (opacity <= ASLEEP) {
+    WOKEN.set(node, { opacity, since: Number.POSITIVE_INFINITY });
+
+    return true;
+  }
+
+  const last = WOKEN.get(node);
+
+  if (last === undefined || opacity >= 1) {
+    WOKEN.delete(node);
+
+    return false;
+  }
+
+  if (last.opacity !== opacity) {
+    WOKEN.set(node, { opacity, since: performance.now() });
+
+    return true;
+  }
+
+  return performance.now() - last.since < WAKE_MS;
+};
+
+const coatedIn = (sleeper: Element, ctx: RuleContext): Coated[] =>
+  [
+    sleeper,
+    ...[...sleeper.querySelectorAll("*")].slice(0, MAX_SLEEPERS),
+  ].flatMap((node) => {
+    const style = getComputedStyle(node);
+    const bg = parseColor(style.backgroundColor)?.rgba;
+    const known =
+      !MEDIA_TAGS.has(tagOf(node)) &&
+      style.backgroundImage === "none" &&
+      bg !== undefined;
+
+    return known && bg.a === 0
+      ? []
+      : [{ bg: known ? bg : null, node, rect: rectOf(node, ctx) }];
+  });
+
+const sleptIn = (node: Element, ctx: RuleContext): DOMRect => {
+  const box = rectOf(node, ctx);
+
+  return new DOMRect(
+    box.left,
+    box.top,
+    Math.max(box.width, node.scrollWidth),
+    Math.max(box.height, node.scrollHeight)
+  );
+};
+
+const newSleepers = (): Map<Node, Sleeper[]> => new Map();
+
+const isRoot = (node: Node): node is Document | ShadowRoot =>
+  node.nodeType === Node.DOCUMENT_NODE ||
+  node.nodeType === Node.DOCUMENT_FRAGMENT_NODE;
+
+const sleepersIn = (root: Node, ctx: RuleContext): readonly Sleeper[] => {
+  const known = ctx.pass("contrast:sleepers", newSleepers);
+  let sleepers = known.get(root);
+
+  if (sleepers === undefined) {
+    sleepers = isRoot(root)
+      ? [...root.querySelectorAll('[style*="opacity"]')].flatMap((node) => {
+          const opacity = Number(getComputedStyle(node).opacity);
+
+          return opacity < 1 && scripted(node, ctx) && sleeps(node, opacity)
+            ? [
+                {
+                  layers: lazy(() => coatedIn(node, ctx)),
+                  node,
+                  rect: sleptIn(node, ctx),
+                  waking: opacity > ASLEEP,
+                },
+              ]
+            : [];
+        })
+      : [];
+
+    known.set(root, sleepers);
+  }
+
+  return sleepers;
+};
+
+const lightsUp = (control: Element | null, rect: DOMRect): boolean => {
+  if (control === null) {
+    return false;
+  }
+
+  const box = control.getBoundingClientRect();
+
+  return contains(
+    new DOMRect(
+      box.left - HIGHLIGHT,
+      box.top - HIGHLIGHT,
+      box.width + HIGHLIGHT * 2,
+      box.height + HIGHLIGHT * 2
+    ),
+    rect
+  );
+};
+
+const wakesUnder = (
+  { bg, node, rect }: Coated,
+  el: Element,
+  {
+    back,
+    control,
+    floor,
+    ink,
+    need,
+    text,
+  }: {
+    back: Rgba;
+    control: Element | null;
+    floor: Element | null;
+    ink: Rgba;
+    need: number;
+    text: DOMRect;
+  }
+): boolean =>
+  contains(rect, text) &&
+  !lightsUp(control, rect) &&
+  (bg === null || contrastRatio(ink, onto(bg, back)) >= need) &&
+  !paintsAbove(node, el) &&
+  paintsBetween(node, el, floor);
+
+const sleeperUnder = (
+  el: Element,
+  colors: { back: Rgba; ink: Rgba; need: number },
+  ctx: RuleContext
+): Sleeper | null => {
+  const sleepers = sleepersIn(el.getRootNode(), ctx);
+
+  if (sleepers.length === 0) {
+    return null;
+  }
+
+  const text = rectOf(el, ctx);
+  const { floor } = floorOf(CHAIN, text, ctx);
+  const control = closestOf(el, PRESSABLE);
+
+  return (
+    sleepers.find(
+      ({ layers, node, rect }) =>
+        !node.contains(el) &&
+        control?.contains(node) !== true &&
+        intersects(rect, text) &&
+        layers().some((layer) =>
+          wakesUnder(layer, el, { ...colors, control, floor, text })
+        )
+    ) ?? null
+  );
+};
+
+const awakened = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  const back = parseColor(String(found?.data?.bg ?? ""))?.rgba;
+  const ink = parseColor(String(found?.data?.fg ?? ""))?.rgba;
+  const need = Number(found?.data?.need);
+
+  if (
+    found?.tier !== "certain" ||
+    back === undefined ||
+    ink === undefined ||
+    Number.isNaN(need)
+  ) {
+    return found;
+  }
+
+  const sleeper = sleeperUnder(el, { back, ink, need }, ctx);
+
+  if (sleeper === null) {
+    return found;
+  }
+
+  if (sleeper.waking) {
+    recheckLater(ctx, WAKE_MS, el);
+  }
+
+  return {
+    ...found,
+    data: { ...found.data, color: String(found.data?.fg), ratio: "?" },
+    reason: REVEAL_REASON,
+    tier: "review",
+  };
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (flatClosestOf(el, SILENT) !== null) {
     return null;
@@ -10225,6 +11809,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   LAST.held = false;
   LAST.painted = false;
   LAST.plain = false;
+  LAST.scrolled = false;
+  LAST.slides = false;
   LAST.tinted = false;
   RANGED.back = null;
 
@@ -10244,13 +11830,13 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   };
 
   try {
-    const found = replayed(el, rangedOf(checkWith(el, ctx)), ctx);
+    const found = replayed(el, slidden(rangedOf(checkWith(el, ctx))), ctx);
 
     if (!stirs()) {
       STIRRED.delete(el);
     }
 
-    return remember(el, ctx, calmed(el, found, ctx));
+    return remember(el, ctx, awakened(el, calmed(el, found, ctx), ctx));
   } finally {
     CHAIN.length = 0;
     FADES.length = 0;
