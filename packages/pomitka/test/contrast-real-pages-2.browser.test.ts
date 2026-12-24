@@ -99,6 +99,51 @@ const nudged = (shift: number): string => `
     <div style="transform: translateY(${shift}px); transition: transform 0.2s"><p style="margin: 0">One</p><p style="margin: 46px 0 0">Two</p><div style="height: 60px"></div></div>
   </div>`;
 
+const edged = (inner: string, fade: string): string => `
+  <div style="position: relative; width: 400px; background: #fff; color: #595959; font: 16px/20px Arial">${inner}<div style="position: absolute; ${fade}"></div></div>`;
+
+const FOOT =
+  "right: 0; bottom: 0; left: 0; height: 64px; background: linear-gradient(to top, #fff, transparent)";
+
+const SIDE =
+  "top: 0; right: 0; bottom: 0; width: 64px; background: linear-gradient(to left, #fff, transparent)";
+
+const PROSE = `<p style="margin: 0 0 16px">${"The committee will publish the agenda a week before the meeting. ".repeat(24)}</p>`;
+
+const GRID = Array.from(
+  { length: 8 },
+  (_, row) =>
+    `<div data-x style="overflow-x: auto; display: flex">${Array.from({ length: 6 }, (__, cell) => `<p style="flex: none; width: 100px; margin: 0; padding: 20px 0">Cell ${row}${cell}</p>`).join("")}<div style="flex: none; width: 80px"></div></div>`
+).join("");
+
+const LONG_ROWS = [
+  [
+    `<div data-y style="height: 240px; overflow-y: auto">${PROSE}</div>`,
+    FOOT,
+    1,
+  ],
+  [
+    `<div data-y style="height: 240px; overflow-y: auto">${PROSE}<div style="height: 80px"></div></div>`,
+    FOOT,
+    0,
+  ],
+  [
+    `<pre data-x style="margin: 0; padding: 16px; overflow-x: auto"><code>${"pnpm add --save-dev pomitka ".repeat(4)}</code></pre>`,
+    SIDE,
+    1,
+  ],
+  [
+    `<div data-y style="height: 300px; overflow-y: auto">${GRID}<div style="height: 80px"></div></div>`,
+    SIDE,
+    0,
+  ],
+] as const;
+
+const tape = (track: string): string => `
+  <div style="width: 600px; overflow: hidden; color: #595959; font: 16px/20px Arial; mask-image: linear-gradient(to right, transparent, #000 20%, #000 80%, transparent)">
+    <div style="display: flex; width: max-content; ${track}">${["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Fox"].map((name) => `<span style="flex: none; width: 150px; padding: 10px 0; text-align: center">${name}</span>`).join("")}</div>
+  </div>`;
+
 const askedAbout = async (html: string): Promise<string[]> => {
   document.body.innerHTML = html;
 
@@ -3728,6 +3773,49 @@ describe("contrast on more rows taken from real pages", () => {
     await expect(
       askedAbout(hemmed(`${OLDER}${NEWEST}<div style="height: 60px"></div>`))
     ).resolves.toStrictEqual([]);
+  });
+
+  it("judges long text by its first and last line and a row by the scroller that moves it past the fade", async () => {
+    for (const [inner, edge, expected] of LONG_ROWS) {
+      const counts: number[] = [];
+
+      for (const to of [0, 60, 9999]) {
+        document.body.innerHTML = edged(inner, edge);
+
+        for (const el of document.querySelectorAll("[data-x], [data-y]")) {
+          el.scrollTo(
+            Number(el.matches("[data-x]")) * to,
+            Number(el.matches("[data-y]")) * to
+          );
+        }
+
+        const run = await audit("aa", [contrast]);
+
+        counts.push(run.issues.size);
+        run.stop();
+      }
+
+      expect(counts).toStrictEqual([expected, expected, expected]);
+    }
+  });
+
+  it("lifts the mask from a row a script slides wherever the row stands", async () => {
+    for (const track of [
+      "transform: translate3d(0, 0, 0); will-change: transform",
+      "transform: translateX(-0.5px); will-change: transform",
+      "transform: translateX(-10px)",
+      "translate: 0px; transition: translate 0.3s",
+      "transform: translate3d(16px, 0, 0); transition-property: transform",
+      "transform: translateX(-140px)",
+      "translate: calc(0% - 140px) 0; transition: translate 0.3s",
+    ]) {
+      await expect(askedAbout(tape(track))).resolves.toStrictEqual([]);
+    }
+
+    await expect(askedAbout(tape(""))).resolves.toStrictEqual([
+      "Alpha: certain",
+      "Delta: certain",
+    ]);
   });
 
   it("does not take a shift of a few pixels for a slide that lifts a mask", async () => {

@@ -1976,36 +1976,59 @@ const behindFloor = (
 
 const EDGE_SHARE = 0.4;
 
-const atEdge = ({ across, port, spot }: Way, rect: DOMRect): boolean => {
-  const [low, high] = port;
-  const [from, to] = across ? [rect.left, rect.right] : [rect.top, rect.bottom];
+const spanOf = (rect: DOMRect, across: boolean): Lane =>
+  across
+    ? { from: rect.left, to: rect.right }
+    : { from: rect.top, to: rect.bottom };
 
-  return (
-    !intersects(rect, spot) &&
-    Math.min(to, high) - Math.max(from, low) <= (high - low) * EDGE_SHARE
-  );
+const narrow = ({ across, port }: Berth, rect: DOMRect): boolean => {
+  const [low, high] = port;
+  const { from, to } = spanOf(rect, across);
+
+  return Math.min(to, high) - Math.max(from, low) <= (high - low) * EDGE_SHARE;
 };
+
+const hugs = (berth: Berth, rect: DOMRect): boolean => {
+  const [low, high] = berth.port;
+  const { from, to } = spanOf(rect, berth.across);
+
+  return narrow(berth, rect) && (from <= low + EDGE || to >= high - EDGE);
+};
+
+const atEdge = (way: Way, rect: DOMRect): boolean =>
+  narrow(way, rect) && !way.spots.some((spot) => intersects(rect, spot));
 
 const alongWay = <T extends { look: Layer["look"]; node: Element }>(
   step: T,
-  way: Way | null
+  around: (node: Element, rect: DOMRect) => Way | null
 ): T =>
-  step.look === null || way === null
+  step.look === null || step.look.fills.length === 0
     ? step
     : {
         ...step,
         look: {
           ...step.look,
           fills: step.look.fills.filter(
-            ({ after, pinned, pulse, rect, style }) =>
-              pinned ||
-              pulse !== null ||
-              style === null ||
-              !atEdge(way, rect) ||
-              !foreAbove(step.node, { last: after, style }, way.track)
+            ({ after, pinned, pulse, rect, style }) => {
+              if (pinned || pulse !== null || style === null) {
+                return true;
+              }
+
+              const way = around(step.node, rect);
+
+              return (
+                way === null ||
+                !atEdge(way, rect) ||
+                !foreAbove(step.node, { last: after, style }, way.track)
+              );
+            }
           ),
         },
       };
+
+const lifts = (style: CSSStyleDeclaration): boolean =>
+  /\b(?:all|opacity|visibility)\b/u.test(style.transitionProperty) &&
+  /[1-9]/u.test(style.transitionDuration);
 
 const endsFaded = (
   el: Element,
@@ -2017,18 +2040,19 @@ const endsFaded = (
       (fill) =>
         fill.style !== null && !fill.pinned && scrollsAway(fill, steps, at)
     );
-    const way = edges.length === 0 ? null : wayAround(el, node, ctx);
 
-    return (
-      way !== null &&
-      !way.loops &&
-      edges.some(
-        ({ after, rect, style }) =>
-          style !== null &&
-          intersects(rect, way.spot) &&
-          foreAbove(node, { last: after, style }, way.track)
-      )
-    );
+    return edges.some(({ after, rect, style }) => {
+      const way = style === null ? null : wayAround(el, node, rect, ctx);
+
+      return (
+        way !== null &&
+        style !== null &&
+        !way.loops &&
+        !lifts(style) &&
+        way.spots.some((spot) => intersects(rect, spot)) &&
+        foreAbove(node, { last: after, style }, way.track)
+      );
+    });
   });
 
 const pseudoFills = (
@@ -2109,7 +2133,9 @@ const pseudoFills = (
     : fillsUnder(
         el === undefined
           ? steps
-          : steps.map((step) => alongWay(step, wayAround(el, step.node, ctx))),
+          : steps.map((step) =>
+              alongWay(step, (node, rect) => wayAround(el, node, rect, ctx))
+            ),
         {
           raw: inner === undefined || upright(inner.node) ? raw() : null,
           text,
@@ -8770,17 +8796,18 @@ const weighs = (
 
 const OPEN = 1e6;
 
-type Way = {
+type Lane = { from: number; to: number };
+
+type Berth = {
   across: boolean;
-  loops: boolean;
   port: [number, number];
-  spot: DOMRect;
-  track: Element;
+  spans: readonly Lane[];
+  text: DOMRect;
 };
 
-type Berth = Omit<Way, "loops" | "track">;
+type Berthed = { berth: Berth | null; loops: boolean; track: Element };
 
-type Berthed = { track: Element; way: Way | null };
+type Way = Berth & { loops: boolean; spots: DOMRect[]; track: Element };
 
 const newWays = (): Map<Element, Berthed[]> => new Map();
 
@@ -8822,9 +8849,8 @@ const spotIn = (
   return {
     across,
     port: [low, high],
-    spot: across
-      ? new DOMRect(middle, text.top, piece, text.height)
-      : new DOMRect(text.left, middle, text.width, piece),
+    spans: [{ from: middle, to: middle + piece }],
+    text,
   };
 };
 
@@ -8870,14 +8896,10 @@ const flowsBack = (scroller: Element, across: boolean): boolean => {
 
 const LINE = 1.5;
 
-const alongPort = (
-  text: DOMRect,
-  [low, high]: [number, number],
-  across: boolean
-): DOMRect =>
+const laidIn = (text: DOMRect, { from, to }: Lane, across: boolean): DOMRect =>
   across
-    ? new DOMRect(low, text.top, high - low, text.height)
-    : new DOMRect(text.left, low, text.width, high - low);
+    ? new DOMRect(from, text.top, to - from, text.height)
+    : new DOMRect(text.left, from, text.width, to - from);
 
 const scrolledSpot = (
   scroller: Element,
@@ -8894,45 +8916,43 @@ const scrolledSpot = (
 
   const port = portOf(clips, scroller.getBoundingClientRect(), across);
   const [low, high] = port;
-  const at = across ? text.left : text.top;
-  const whole = across ? text.width : text.height;
-  const long = whole > high - low + EDGE;
-  const size = long ? Math.min(line, high - low) : whole;
+  const { from: at, to: end } = spanOf(text, across);
+  const long = end - at > high - low + EDGE;
+  const size = long ? Math.min(line, high - low) : end - at;
   const [back, ahead] = shiftsIn(scroller, across ? x : y, across);
-  const middle = (low + high - size) / 2;
-  const [first, last] = [at, at + whole - size].map((start) =>
-    Math.min(Math.max(middle, start + back), start + ahead)
-  );
-  const spot =
-    first === undefined ||
-    last === undefined ||
-    Math.abs(last - middle) > Math.abs(first - middle)
-      ? (last ?? middle)
-      : first;
+  const spans = (long ? [at, end - size] : [at]).map((start) => {
+    const from = Math.min(
+      Math.max((low + high - size) / 2, start + back),
+      start + ahead
+    );
 
-  if (spot < low - EDGE || spot + size > high + EDGE) {
+    return { from, to: from + size };
+  });
+  const [span] = spans;
+
+  if (
+    span === undefined ||
+    spans.some(({ from, to }) => from < low - EDGE || to > high + EDGE)
+  ) {
     return null;
   }
 
-  const place = across
-    ? new DOMRect(spot, text.top, size, text.height)
-    : new DOMRect(text.left, spot, text.width, size);
-
   return {
     across,
-    next: long ? alongPort(text, port, across) : place,
+    next: laidIn(text, long ? { from: low, to: high } : span, across),
     port,
-    spot: place,
+    spans,
+    text,
   };
 };
 
-const loopWay = (
+const loopBerth = (
   el: Element,
   track: Element,
   drift: Parameters<typeof streamOf>[0],
   clips: readonly Element[],
   ctx: RuleContext
-): Way | null => {
+): Berth | null => {
   const text = textExtent(el);
   const words = { node: wordsOf(el), rect: text, sized: true };
   const root = clips.find((at) => {
@@ -8940,12 +8960,10 @@ const loopWay = (
 
     return CLIPPING.has(overflowX) || CLIPPING.has(overflowY);
   });
-  const spot =
-    root === undefined || !upright(track)
-      ? null
-      : spotIn(streamOf(drift, words, root, ctx), text, clips);
 
-  return spot && { ...spot, loops: true, track };
+  return root === undefined || !upright(track)
+    ? null
+    : spotIn(streamOf(drift, words, root, ctx), text, clips);
 };
 
 const berthsFrom = (el: Element, ctx: RuleContext): Berthed[] => {
@@ -8972,7 +8990,13 @@ const berthsFrom = (el: Element, ctx: RuleContext): Berthed[] => {
     if (roams(drift)) {
       return stages.length > 0
         ? stages
-        : [{ track, way: loopWay(el, track, drift, clips, ctx) }];
+        : [
+            {
+              berth: loopBerth(el, track, drift, clips, ctx),
+              loops: true,
+              track,
+            },
+          ];
     }
 
     if (
@@ -8984,24 +9008,48 @@ const berthsFrom = (el: Element, ctx: RuleContext): Berthed[] => {
     }
 
     if (roomIn(track, true) + roomIn(track, false) > EDGE) {
-      const spot = scrolledSpot(track, text ?? textExtent(el), line, clips);
+      const berth = scrolledSpot(track, text ?? textExtent(el), line, clips);
 
-      stages.push({ track, way: spot && { ...spot, loops: false, track } });
+      stages.push({ berth, loops: false, track });
 
-      if (spot === null) {
+      if (berth === null) {
         return stages;
       }
 
-      text = spot.next;
+      text = berth.next;
     }
   }
 
   return stages;
 };
 
+const wayFrom = (stages: readonly Berthed[], rect: DOMRect): Way | null => {
+  const berths = stages.flatMap(({ berth, loops, track }) =>
+    berth === null ? [] : [{ ...berth, loops, track }]
+  );
+  const main = berths.findLast((berth) => hugs(berth, rect)) ?? berths.at(-1);
+
+  if (main === undefined || berths.length < stages.length) {
+    return null;
+  }
+
+  const { across, text } = main;
+  const cross = berths.findLast((berth) => berth.across !== across)?.spans ?? [
+    spanOf(text, !across),
+  ];
+
+  return {
+    ...main,
+    spots: main.spans.flatMap((span) =>
+      cross.map((side) => laidIn(laidIn(text, span, across), side, !across))
+    ),
+  };
+};
+
 const wayAround = (
   el: Element,
   node: Element,
+  rect: DOMRect,
   ctx: RuleContext
 ): Way | null => {
   const ways = ctx.slice("contrast:ways", newWays);
@@ -9012,11 +9060,14 @@ const wayAround = (
     ways.set(el, stages);
   }
 
-  return stages.findLast(({ track }) => !track.contains(node))?.way ?? null;
+  return wayFrom(
+    stages.filter(({ track }) => !track.contains(node)),
+    rect
+  );
 };
 
 const wayOf = (el: Element, node: Element, ctx: RuleContext): Way | null =>
-  node.contains(el) ? null : wayAround(el, node, ctx);
+  node.contains(el) ? null : wayAround(el, node, rectOf(node, ctx), ctx);
 
 const leftBehind = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
   const way = wayOf(judge.el, node, ctx);
@@ -9100,11 +9151,8 @@ const endsUnder = (
 ): DOMRect | null => {
   const way = wayOf(judge.el, node, ctx);
 
-  return way !== null &&
-    !way.loops &&
-    intersects(rectOf(node, ctx), way.spot) &&
-    paintsAbove(node, judge.el)
-    ? way.spot
+  return way !== null && !way.loops && paintsAbove(node, judge.el)
+    ? (way.spots.find((spot) => intersects(rectOf(node, ctx), spot)) ?? null)
     : null;
 };
 

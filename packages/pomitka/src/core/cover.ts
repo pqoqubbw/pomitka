@@ -815,6 +815,8 @@ const shifted = (s: CSSStyleDeclaration): boolean =>
 
 const TRACK = /\b(?:transform|translate)\b/u;
 
+const PLACED = /(?:^|;)\s*(?:transform|translate)\s*:/u;
+
 const slidesIn = (track: Element): Element[] => {
   const items = [...track.children].filter(
     (item) => getComputedStyle(item).display !== "none"
@@ -828,21 +830,33 @@ const slidesIn = (track: Element): Element[] => {
       );
 };
 
-const queued = (track: Element, port: DOMRect): boolean => {
+const inLine = (items: readonly DOMRect[], across: boolean): boolean => {
+  const [first] = items;
+
+  if (first === undefined || items.length < (across ? 2 : 3)) {
+    return false;
+  }
+
+  return items.every((item) =>
+    across
+      ? item.top < first.bottom && item.bottom > first.top
+      : Math.abs(item.height - first.height) <= 1 &&
+        item.left < first.right &&
+        item.right > first.left
+  );
+};
+
+const queued = (track: Element, port: DOMRect, across: boolean): boolean => {
   const items = slidesIn(track)
     .map((item) => item.getBoundingClientRect())
     .filter(({ height, width }) => width * height > 0);
-  const [first] = items;
 
   return (
-    first !== undefined &&
-    items.every(
-      ({ bottom, top }) => top < first.bottom && bottom > first.top
-    ) &&
-    items.length > 1 &&
-    items.some(
-      ({ left, right, width }) =>
-        right - port.right >= width / 2 || port.left - left >= width / 2
+    inLine(items, across) &&
+    items.some(({ bottom, height, left, right, top, width }) =>
+      across
+        ? right - port.right >= width / 2 || port.left - left >= width / 2
+        : bottom - port.bottom >= height / 2 || port.top - top >= height / 2
     )
   );
 };
@@ -865,6 +879,8 @@ const lengthOf = (part: string, size: number): number => {
     : leadingNumber(part);
 };
 
+const PARTS = /calc\((?:[^()]|\([^()]*\))*\)|\S+/gu;
+
 const shiftOf = (el: Element, s: CSSStyleDeclaration): [number, number] => {
   const { e, f } = new DOMMatrixReadOnly(s.transform);
   const { height, width } = el.getBoundingClientRect();
@@ -873,7 +889,7 @@ const shiftOf = (el: Element, s: CSSStyleDeclaration): [number, number] => {
       ? [el.offsetWidth, el.offsetHeight]
       : [width, height];
   const [x = "0", y = "0"] =
-    s.translate === "none" ? [] : s.translate.split(" ");
+    s.translate === "none" ? [] : (s.translate.match(PARTS) ?? []);
 
   return [e + lengthOf(x, wide), f + lengthOf(y, tall)];
 };
@@ -891,11 +907,12 @@ const centered = (el: Element, s: CSSStyleDeclaration): boolean => {
   );
 };
 
+const scripted = (el: Element, s: CSSStyleDeclaration): boolean =>
+  TRACK.test(attrOf(el, "style") ?? "") || TRACK.test(s.willChange);
+
 const driven = (el: Element, s: CSSStyleDeclaration): boolean =>
-  !centered(el, s) &&
-  (TRACK.test(attrOf(el, "style") ?? "") ||
-    TRACK.test(s.willChange) ||
-    (!STILL.test(s.transitionDuration) && TRACK.test(s.transitionProperty)));
+  scripted(el, s) ||
+  (!STILL.test(s.transitionDuration) && TRACK.test(s.transitionProperty));
 
 const NUDGE = 32;
 
@@ -915,30 +932,33 @@ const beyond = (moved: readonly Moved[], from: number, to: number): Slide => {
   return out.some(({ by }) => Math.abs(by) >= NUDGE) ? "far" : "near";
 };
 
+const cutsOf = (s: CSSStyleDeclaration): [boolean, boolean] => {
+  const cut =
+    s.maskImage !== "" && s.maskImage !== "none" && s.maskClip !== "no-clip";
+
+  return [cut || s.overflowX !== "visible", cut || s.overflowY !== "visible"];
+};
+
 const slides = (path: readonly Element[]): Slide => {
   const across: Moved[] = [];
   const down: Moved[] = [];
   const waiting: Element[] = [];
+  const rolling: Element[] = [];
   let slide: Slide = "still";
 
   for (const el of path) {
     const s = getComputedStyle(el);
-    const cut =
-      s.maskImage !== "" && s.maskImage !== "none" && s.maskClip !== "no-clip";
     const port = el.getBoundingClientRect();
+    const [wide, tall] = cutsOf(s);
     const found = new Set([
-      cut || s.overflowX !== "visible"
-        ? beyond(across, port.left, port.right)
-        : "still",
-      cut || s.overflowY !== "visible"
-        ? beyond(down, port.top, port.bottom)
-        : "still",
+      wide ? beyond(across, port.left, port.right) : "still",
+      tall ? beyond(down, port.top, port.bottom) : "still",
     ]);
 
     if (
       found.has("far") ||
-      ((cut || s.overflowX !== "visible") &&
-        waiting.some((track) => queued(track, port)))
+      (wide && waiting.some((track) => queued(track, port, true))) ||
+      (tall && rolling.some((track) => queued(track, port, false)))
     ) {
       return "far";
     }
@@ -947,13 +967,21 @@ const slides = (path: readonly Element[]): Slide => {
       slide = "near";
     }
 
-    if (shifted(s) && driven(el, s)) {
+    const moves = shifted(s) && driven(el, s);
+
+    if (moves || scripted(el, s)) {
+      waiting.push(el);
+    }
+
+    if (moves || PLACED.test(attrOf(el, "style") ?? "")) {
+      rolling.push(el);
+    }
+
+    if (moves && !centered(el, s)) {
       const [x, y] = shiftOf(el, s);
 
       across.push({ by: x, from: port.left, to: port.right });
       down.push({ by: y, from: port.top, to: port.bottom });
-    } else if (TRACK.test(s.willChange)) {
-      waiting.push(el);
     }
   }
 
