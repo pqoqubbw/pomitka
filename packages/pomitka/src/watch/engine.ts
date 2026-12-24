@@ -827,7 +827,9 @@ const createEngine = (options: EngineOptions): Engine => {
     lastPress < lastScroll && performance.now() - lastScroll < LED_MS;
 
   const beforeScroll = (at: number): boolean =>
-    at <= scrollStart && scrollStart - at < SCROLL_LEAD_MS;
+    at <= scrollStart &&
+    scrollStart - at < SCROLL_LEAD_MS &&
+    !(lastPress <= at && at - lastPress < SCROLL_GAP_MS);
 
   let firstSignal = 0;
   let timer = 0;
@@ -4123,11 +4125,11 @@ const createEngine = (options: EngineOptions): Engine => {
       scrollStart = now;
     }
 
-    lastScroll = now;
+    lastScroll = tick();
   };
 
   const onPress = (): void => {
-    lastPress = performance.now();
+    lastPress = tick();
     onInput();
   };
 
