@@ -240,6 +240,19 @@ describe("contrast under several layers", () => {
     expect(found).toStrictEqual(["foreign:review", "sheer:review"]);
   });
 
+  it("passes a text under a fully transparent image from another host", async () => {
+    const path = `/__pomitka/hold/${crypto.randomUUID()}-clear-png`;
+
+    await fetch(path.replace("hold", "release"));
+
+    const mark = await fromElsewhere(path);
+    const found = await tiersOf(
+      `<div style="${CARD} background: #777"><p id="air" style="margin: 0; padding: 20px; color: #fff; font: 700 30px Arial">Words</p><img alt="" src="${mark}" style="position: absolute; inset: 0; width: 300px; height: 80px"></div>`
+    );
+
+    expect(found).toStrictEqual([]);
+  });
+
   it("checks a text again once an image over it in a shadow root has loaded", async () => {
     const mark = `${MARK}?shadow`;
 

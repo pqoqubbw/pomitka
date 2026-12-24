@@ -96,6 +96,7 @@ import {
   whenStill,
 } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
+import { everlasting, keysIn, pulsesOf } from "./pulse";
 import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
 import { partReach } from "./svg-ink";
@@ -1237,6 +1238,9 @@ const pulsed = (el: Element, style: CSSStyleDeclaration): boolean =>
   style.animationName !== "none" &&
   PSEUDOS.some((name) => pulsesIn(el, style, name).length > 0);
 
+const drawsBox = (el: Element, style: CSSStyleDeclaration): boolean =>
+  paintsBox(style) || grouped(style) || pulsed(el, style);
+
 const apart = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -1309,8 +1313,7 @@ const boxedPseudo = (
       style.display !== "none" &&
       !ghost(el, style) &&
       !apart(el, style, area) &&
-      (paintsBox(style) ||
-        grouped(style) ||
+      (drawsBox(el, style) ||
         (!quiet(style) &&
           (inked ||
             (style.position !== "static" && style.position !== "relative"))))
@@ -4094,7 +4097,7 @@ const veilIn = (
     return "none";
   }
 
-  if (!(paintsBox(style) || grouped(style))) {
+  if (!drawsBox(el, style)) {
     return bareFore(style, inChain) ? "none" : null;
   }
 
@@ -7933,7 +7936,7 @@ const cappedOutside = (scene: Scene, el: Element): boolean => {
 
     if (
       !absent(el, style, scene) &&
-      (paintsBox(style) || grouped(style)) &&
+      drawsBox(el, style) &&
       !ringsRound(scene, el, style) &&
       foreAbove(el, { last: name === "::after", style }, scene.el)
     ) {
@@ -8077,6 +8080,14 @@ const barred = (el: Element, style: CSSStyleDeclaration): boolean => {
   );
 };
 
+const pulsing = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  ctx.pass("replay:animated", animatedIn).has(el) &&
+  pulsesOf(style, keysIn(el.getAnimations().filter(everlasting))).length > 0;
+
 const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
   !(framed(el) || SELF_DRAWN.has(tagOf(el))) &&
   el.namespaceURI !== SVG_NS &&
@@ -8086,6 +8097,7 @@ const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
   style.display !== "list-item" &&
   backdropOf(style) === "none" &&
   !barred(el, style) &&
+  !pulsing(el, style, scene.ctx) &&
   scene.ctx.shadowRootOf(el) === null &&
   !boxedPseudo(el, scene.ctx, true);
 

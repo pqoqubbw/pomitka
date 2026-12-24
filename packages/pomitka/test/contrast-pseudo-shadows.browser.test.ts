@@ -1,0 +1,282 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import { audit } from "./helpers";
+import { settle } from "./settle";
+
+type Row = {
+  color?: string;
+  css: string;
+  html?: string;
+  name: string;
+  tier: "pass" | "review";
+};
+
+const PHASES = [1, 50, 90];
+
+const LONG =
+  "The quick brown fox jumps over the lazy dog and runs away from the cat";
+
+const DOT = "width: 10px; height: 10px; border-radius: 50%;";
+
+const GREEN = `${DOT} background: #22c55e;`;
+
+const HOST = `<span id="ID">Recording</span>`;
+
+const PARAGRAPH = `<p id="ID" style="width: 200px">${LONG}</p>`;
+
+const BESIDE = `<span style="display: inline-flex; gap: 8px; align-items: center"><i class="ID"></i><b id="ID" style="font-weight: 400">Recording</b></span>`;
+
+const FLOW = `#ID { display: inline-flex; gap: 8px; align-items: center; } #ID::before { content: "";`;
+
+const PLACED = `#ID { position: relative; padding-left: 18px; } #ID::before { content: ""; position: absolute; left: 0; top: 5px;`;
+
+const INLINE = `#ID::before { content: ""; display: inline-block; margin-right: 8px;`;
+
+const frames = (from: string, to: string): string =>
+  `@keyframes ID { 0% { box-shadow: ${from}; } 70%, 100% { box-shadow: ${to}; } }`;
+
+const RING = frames(
+  "0 0 0 0 rgba(0, 0, 0, 0.7)",
+  "0 0 0 14px rgba(0, 0, 0, 0)"
+);
+
+const BLUE = frames(
+  "0 0 0 0 oklch(45% 0.3 264 / 0.8)",
+  "0 0 0 14px oklch(45% 0.3 264 / 0)"
+);
+
+const LIME = frames(
+  "0 0 0 0 oklch(72.3% 0.219 149.579 / 0.7)",
+  "0 0 0 14px oklch(72.3% 0.219 149.579 / 0)"
+);
+
+const SCALED = `@keyframes ID { 0%, 100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 0, 0, 0.7); } 70% { transform: scale(1); box-shadow: 0 0 0 14px rgba(0, 0, 0, 0); } }`;
+
+const INSET = `@keyframes ID { 0%, 100% { box-shadow: inset 0 0 0 0 #888; } 50% { box-shadow: inset 0 0 0 40px #888; } }`;
+
+const PULSES: readonly Row[] = [
+  {
+    css: `${RING} .ID { ${DOT} ANIM }`,
+    html: BESIDE,
+    name: "bare-dot",
+    tier: "review",
+  },
+  {
+    css: `${RING} .ID { ${GREEN} position: relative; } .ID::after { content: ""; position: absolute; inset: 0; border-radius: 50%; ANIM }`,
+    html: BESIDE,
+    name: "dot-after",
+    tier: "review",
+  },
+  {
+    css: `${RING} ${PLACED} ${DOT} ANIM }`,
+    name: "placed-bare",
+    tier: "review",
+  },
+  {
+    css: `${SCALED} ${PLACED} ${GREEN} ANIM }`,
+    name: "placed-scaled",
+    tier: "review",
+  },
+  { css: `${RING} ${FLOW} ${DOT} ANIM }`, name: "flow-bare", tier: "review" },
+  {
+    css: `${RING} .ID::before { content: ""; display: inline-block; margin: 0 16px 0 4px; ${GREEN} ANIM }`,
+    html: `<span id="ID">Status</span><span class="ID">Live</span>`,
+    name: "text-before-dot",
+    tier: "review",
+  },
+  {
+    css: `${RING} .ID::before { content: ""; display: inline-block; margin-right: 16px; ${GREEN} ANIM }`,
+    html: `<div id="ID">Status of the service</div><div class="ID">Live</div>`,
+    name: "line-above-dot",
+    tier: "review",
+  },
+  {
+    css: `${RING} .ID { position: relative; border: 0; padding: 10px 20px; background: #06c; color: #fff; } .ID::before { content: ""; position: absolute; inset: 0; ANIM }`,
+    html: `<button class="ID">Buy</button><div id="ID" style="margin-top: 4px">No card needed</div>`,
+    name: "caption",
+    tier: "review",
+  },
+  {
+    css: `${BLUE} .ID { ${GREEN} ANIM }`,
+    html: BESIDE,
+    name: "wide-blue",
+    tier: "review",
+  },
+  {
+    css: `${BLUE} ${FLOW} ${GREEN} ANIM }`,
+    name: "wide-blue-flow",
+    tier: "review",
+  },
+  {
+    color: "#111",
+    css: `${LIME} .ID { ${GREEN} ANIM }`,
+    html: BESIDE,
+    name: "wide-green",
+    tier: "pass",
+  },
+  {
+    color: "#111",
+    css: `${LIME} ${FLOW} ${GREEN} ANIM }`,
+    name: "wide-green-flow",
+    tier: "pass",
+  },
+  {
+    css: `${frames("0 0 0 0 rgba(0, 0, 0, 0.7)", "0 0 0 calc(10px + 4px) rgba(0, 0, 0, 0)")} .ID { ${GREEN} ANIM }`,
+    html: BESIDE,
+    name: "sum",
+    tier: "review",
+  },
+  {
+    css: `${INSET} #ID { display: inline-block; padding: 10px; ANIM }`,
+    name: "inset",
+    tier: "review",
+  },
+  {
+    css: `${INSET} #ID { display: inline-block; padding: 10px; position: relative; } #ID::before { content: ""; position: absolute; inset: 0; ANIM }`,
+    name: "inset-before",
+    tier: "review",
+  },
+  {
+    css: `${RING} #ID { display: flex; flex-direction: column; gap: 24px; } #ID::before { content: ""; ${GREEN} ANIM }`,
+    html: `<div id="ID">Recording</div>`,
+    name: "column",
+    tier: "pass",
+  },
+  {
+    color: "#1f2937",
+    css: `${frames("0 0 0 0 rgba(34, 197, 94, 0.4)", "0 0 0 14px rgba(34, 197, 94, 0)")} ${PLACED} ${GREEN} ANIM }`,
+    name: "pale-ring",
+    tier: "pass",
+  },
+];
+
+const STILL: readonly Row[] = [
+  {
+    css: `.ID { position: relative; ${GREEN} } .ID::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 14px #888; }`,
+    html: BESIDE,
+    name: "halo-after",
+    tier: "review",
+  },
+  {
+    css: `.ID::before { content: ""; display: inline-block; margin: 0 16px 0 4px; ${GREEN} box-shadow: 0 0 0 14px #888; }`,
+    html: `<span id="ID">Status</span><span class="ID">Live</span>`,
+    name: "halo-left",
+    tier: "review",
+  },
+  {
+    css: `${INLINE} ${GREEN} box-shadow: 0 0 0 14px #888; }`,
+    html: PARAGRAPH,
+    name: "halo-lines",
+    tier: "review",
+  },
+  {
+    css: `${INLINE} ${GREEN} box-shadow: 0 0 6px #22c55e; }`,
+    html: PARAGRAPH,
+    name: "glow-lines",
+    tier: "pass",
+  },
+  {
+    css: `#ID::after { content: ""; display: inline-block; margin-left: 6px; ${GREEN} box-shadow: 0 0 0 2px #16a34a; }`,
+    html: PARAGRAPH,
+    name: "ring-last",
+    tier: "pass",
+  },
+  {
+    css: `${INLINE} width: 16px; height: 16px; vertical-align: middle; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }`,
+    html: `<label id="ID">${LONG}</label>`,
+    name: "checkbox",
+    tier: "pass",
+  },
+  {
+    css: `#ID { height: 48px; padding: 0 14px; border: 0; background: #f3f4f6; color: #333; } ${INLINE} ${GREEN} box-shadow: 0 0 0 3px #16a34a; }`,
+    html: `<button id="ID">Go live</button>`,
+    name: "tall-button",
+    tier: "pass",
+  },
+  {
+    css: `#ID { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; } #ID::before { content: ""; ${GREEN} box-shadow: 0 0 0 3px #16a34a; }`,
+    html: `<div id="ID"><span>Online</span></div>`,
+    name: "grid-row",
+    tier: "pass",
+  },
+  {
+    css: `#ID { display: grid; gap: 12px; justify-items: center; } #ID::before { content: ""; width: 40px; height: 40px; background: #eee; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }`,
+    html: `<div id="ID">Profile</div>`,
+    name: "grid-column",
+    tier: "pass",
+  },
+  {
+    css: `#ID { display: flex; flex-direction: column; gap: 12px; align-items: center; } #ID::before { content: ""; width: 40px; height: 40px; background: #eee; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }`,
+    html: `<div id="ID">Profile</div>`,
+    name: "avatar",
+    tier: "pass",
+  },
+  {
+    css: `#ID { display: inline-flex; flex-direction: row-reverse; gap: 10px; align-items: center; } #ID::before { content: ""; ${GREEN} box-shadow: 0 0 0 3px #16a34a; }`,
+    name: "reversed",
+    tier: "pass",
+  },
+  {
+    css: `.ID { display: flex; gap: 8px; align-items: center; } .ID::before { content: ""; ${GREEN} box-shadow: 0 0 0 12px rgba(34, 197, 94, 0.1); }`,
+    html: `<div class="ID"><span id="ID">Server is online</span></div><div class="ID">Server is online</div>`,
+    name: "rows",
+    tier: "pass",
+  },
+];
+
+const engines: Awaited<ReturnType<typeof audit>>[] = [];
+
+const draw = (
+  { color = "#666", css, html = HOST, name }: Row,
+  delay: number
+): string =>
+  `<style>${css.replaceAll("ANIM", `animation: ID 1000s linear -${delay}s infinite;`).replaceAll("ID", name)}</style><div style="width: 400px; padding: 30px; background: #fff; color: ${color}; font: 14px/20px Arial">${html.replaceAll("ID", name)}</div>`;
+
+const verdictsOf = async (
+  rows: readonly Row[],
+  phase = 0
+): Promise<string[]> => {
+  document.body.innerHTML = rows.map((row) => draw(row, phase * 10)).join("");
+
+  const engine = await audit("aa", [contrast]);
+
+  engines.push(engine);
+  await settle(engine);
+
+  const tiers = new Map(
+    [...engine.issues.values()].map(({ el, tier }) => [
+      el.closest("[id]")?.id,
+      tier,
+    ])
+  );
+
+  return rows.map(({ name }) => `${name}:${tiers.get(name) ?? "pass"}`);
+};
+
+const wanted = (rows: readonly Row[]): string[] =>
+  rows.map(({ name, tier }) => `${name}:${tier}`);
+
+describe("contrast: shadows of pseudo-elements", () => {
+  afterEach(() => {
+    for (const engine of engines.splice(0)) {
+      engine.stop();
+    }
+
+    document.body.innerHTML = "";
+  });
+
+  it("weighs a pulsing shadow the same way at every moment of the pulse", async () => {
+    const found: string[][] = [];
+
+    for (const phase of PHASES) {
+      found.push(await verdictsOf(PULSES, phase));
+    }
+
+    expect(found).toStrictEqual(PHASES.map(() => wanted(PULSES)));
+  });
+
+  it("weighs a still shadow by the place of its pseudo-element", async () => {
+    await expect(verdictsOf(STILL)).resolves.toStrictEqual(wanted(STILL));
+  });
+});

@@ -266,8 +266,8 @@ lines down</p>
     html: `
       <div style="background: rgb(15, 16, 17); padding: 10px; font: 13px/20px sans-serif">
         <div style="position: relative; width: 600px; height: 120px">
-          <p data-expect-webkit="contrast:review" style="position: absolute; left: 10px; top: 20px; margin: 0; white-space: nowrap; color: rgb(208, 214, 224)">Row text under a soft panel shadow</p>
-          <p data-expect-webkit="contrast:review" style="position: absolute; left: 10px; top: 70px; margin: 0; white-space: nowrap; color: rgb(176, 181, 190)">Row text under a spread shadow</p>
+          <p style="position: absolute; left: 10px; top: 20px; margin: 0; white-space: nowrap; color: rgb(208, 214, 224)">Row text under a soft panel shadow</p>
+          <p style="position: absolute; left: 10px; top: 70px; margin: 0; white-space: nowrap; color: rgb(176, 181, 190)">Row text under a spread shadow</p>
           <div style="position: absolute; left: 230px; top: 0; width: 300px; height: 50px; background: rgb(15, 16, 17); box-shadow: rgba(8, 9, 10, 0.8) 0px 0px 32px 0px"></div>
           <div style="position: absolute; left: 230px; top: 60px; width: 300px; height: 40px; background: rgb(15, 16, 17); box-shadow: rgba(8, 9, 10, 0.8) -12px 0px 32px 12px"></div>
         </div>

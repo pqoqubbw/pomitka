@@ -1,26 +1,13 @@
 import { DOC } from "./doc";
 import { isTextNode } from "./el";
 import { visibleShadow } from "./fills";
-
-type Meter = { context: CanvasRenderingContext2D | null };
-
-const METER: Meter = { context: null };
+import { contextOf, fontOf } from "./meter";
 
 const SLACK = 1;
 
 const FIT = 1;
 
 const NON_SPACE = /\S/u;
-
-const contextOf = (doc: Document): CanvasRenderingContext2D | null => {
-  if (METER.context === null) {
-    const canvas = DOC.createElement(doc, "canvas");
-
-    METER.context = canvas.getContext("2d");
-  }
-
-  return METER.context;
-};
 
 const shownText = (text: string, transform: string): string => {
   if (transform === "lowercase") {
@@ -31,9 +18,6 @@ const shownText = (text: string, transform: string): string => {
     ? text.toUpperCase()
     : text;
 };
-
-const fontOf = (style: CSSStyleDeclaration): string =>
-  `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
 
 const inkOf = (
   lines: readonly DOMRect[],

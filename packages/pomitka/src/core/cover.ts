@@ -10,6 +10,7 @@ import {
   cornerInset,
   filterSpill,
   haloBands,
+  haloBounds,
   castBands,
   haloed,
   holds,
@@ -17,6 +18,7 @@ import {
   paintedBox,
   paintsBox as boxPaints,
   SHADOW_SPLIT,
+  pseudoHalos,
   reachOfPseudo,
   unseen,
   visibleShadow,
@@ -43,7 +45,7 @@ import {
 } from "./order";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
-import { everlasting, pulsesOf, shadowsOf } from "./pulse";
+import { everlasting, keysIn, pulsesOf, shadowsOf } from "./pulse";
 import { SVG_NS } from "./text";
 import { planeOf, steadyBox } from "./tilt";
 
@@ -86,6 +88,7 @@ type Paint = {
   spill: Spill | undefined;
   reach: readonly Clip[];
   inline: boolean;
+  hosts: boolean;
   pseudo: boolean;
   whole: boolean;
   style: CSSStyleDeclaration;
@@ -547,15 +550,8 @@ const drawnBox = (el: Element): DOMRect => {
   return new DOMRect(left, top, right - left, bottom - top);
 };
 
-const piecesOf = (
-  paint: Pick<Paint, "el" | "inline" | "pseudo">
-): DOMRect[] => {
-  const own = paint.inline
-    ? [...paint.el.getClientRects()]
-    : [drawnBox(paint.el)];
-
-  return paint.pseudo ? [...own, ...pseudoReach(paint.el)] : own;
-};
+const piecesOf = ({ el, inline }: Pick<Paint, "el" | "inline">): DOMRect[] =>
+  inline ? [...el.getClientRects()] : [drawnBox(el)];
 
 const SHOWN = { opacityProperty: true, visibilityProperty: true } as const;
 
@@ -897,11 +893,12 @@ const castsIn = (
 ): (readonly [Element, readonly string[]])[] =>
   [...targets].flatMap((el) => {
     const style = getComputedStyle(el);
-    const pulses = pulsesOf(style, el.getAnimations().filter(everlasting));
+    const pulses = pulsesOf(
+      style,
+      keysIn(el.getAnimations().filter(everlasting))
+    );
 
-    return pulses.length === 0
-      ? []
-      : [[el, shadowsOf(pulses, style.boxShadow)] as const];
+    return pulses.length === 0 ? [] : [[el, shadowsOf(pulses)] as const];
   });
 
 const castingOf = (index: Index): Map<Element, readonly string[]> => {
@@ -930,29 +927,55 @@ const noteRoot = (root: ShadowRoot, index: Index): void => {
   }
 };
 
+type Piece = {
+  box: DOMRect;
+  fore: boolean;
+  loose: boolean;
+  shadow: boolean;
+};
+
+const castPieces = (el: Element): Piece[] =>
+  pseudoHalos(el).flatMap((halo) =>
+    haloBounds(halo).map((box) => ({
+      box,
+      fore: halo.free,
+      loose: halo.free,
+      shadow: true,
+    }))
+  );
+
 const boxesOf = (
   el: Element,
-  pieces: readonly DOMRect[],
   {
-    frames,
+    hosts,
     inline,
-    reach,
-    s,
+    pseudo,
     whole,
-  }: {
-    frames: readonly string[];
-    inline: boolean;
-    reach: number;
-    s: CSSStyleDeclaration;
-    whole: boolean;
-  }
-): DOMRect[] => {
-  const bands = pieces
-    .slice(0, pieces.length - reach)
-    .flatMap((piece) => haloBands(el, s, piece, frames));
+  }: Pick<Paint, "hosts" | "inline" | "pseudo" | "whole">,
+  s: CSSStyleDeclaration,
+  frames: readonly string[]
+): Piece[] => {
+  const own = piecesOf({ el, inline });
   const clip = ownClip(el, s, inline);
+  const pieces: Piece[] = [
+    ...(whole
+      ? own.map((box) => ({ box, fore: false, loose: false, shadow: false }))
+      : []),
+    ...(whole && pseudo
+      ? pseudoReach(el).map((box) => ({
+          box,
+          fore: true,
+          loose: true,
+          shadow: false,
+        }))
+      : []),
+    ...own
+      .flatMap((piece) => haloBands(el, s, piece, frames))
+      .map((box) => ({ box, fore: false, loose: false, shadow: true })),
+    ...(hosts ? castPieces(el) : []),
+  ];
 
-  return (whole ? [...pieces, ...bands] : bands).map((box) => cutTo(box, clip));
+  return pieces.map((piece) => ({ ...piece, box: cutTo(piece.box, clip) }));
 };
 
 type Clip = { el: Element; x: boolean; y: boolean; box: Box; held: boolean };
@@ -1116,6 +1139,16 @@ const flung = (el: Element, own: boolean, ctx: RuleContext): boolean =>
 
 type Visit = { el: Element; walk: Walk };
 
+const castsOut = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  index: Index,
+  ctx: RuleContext
+): boolean =>
+  haloed(s) ||
+  castingOf(index).has(el) ||
+  (mayHavePseudos(el, ctx) && pseudoHalos(el).length > 0);
+
 const addPaint = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -1133,40 +1166,34 @@ const addPaint = (
   const whole = own || paintsBox(el, s, ctx);
 
   const frames = castingOf(index).get(el) ?? [];
+  const hosts = mayHavePseudos(el, ctx);
 
-  if (!whole && !haloed(s) && frames.length === 0) {
+  if (!whole && !castsOut(el, s, index, ctx)) {
     return;
   }
 
   const inline = s.display === "inline" && s.position === "static";
-  const reach = whole && flung(el, own, ctx) ? pseudoReach(el) : [];
-  const pseudo = reach.length > 0;
-  const base = piecesOf({ el, inline, pseudo: false });
-  const pieces = [...base, ...reach];
-  const boxes = boxesOf(el, pieces, {
-    frames,
-    inline,
-    reach: reach.length,
-    s,
-    whole,
-  });
+  const pseudo = whole && flung(el, own, ctx) && pseudoReach(el).length > 0;
+  const pieces = boxesOf(el, { hosts, inline, pseudo, whole }, s, frames);
   const painters: Painter[] = [];
-  const loose = pseudo ? reachClips(el, s, walk, index) : [];
+  const loose = pieces.some((piece) => piece.loose)
+    ? reachClips(el, s, walk, index)
+    : [];
 
   const { spill } = walk;
-  const kept = boxes.map((box, at) =>
+  const kept = pieces.map((piece) =>
     clipped(
-      placed(box, walk.island, index),
-      at >= base.length && at < pieces.length ? loose : walk.clips
+      placed(piece.box, walk.island, index),
+      piece.loose ? loose : walk.clips
     )
   );
 
   for (const [box, at, band] of laidOut(kept, spill)) {
-    const shadow = !whole || at >= pieces.length;
+    const { fore = false, shadow = false } = pieces[at] ?? {};
     const painter = {
       box,
       el,
-      fore: at >= base.length && at < pieces.length,
+      fore,
       island: walk.island,
       order,
       shadow,
@@ -1184,6 +1211,7 @@ const addPaint = (
   index.paints.push({
     clips: walk.clips,
     el,
+    hosts,
     inline,
     island: walk.island,
     painters,
@@ -1558,6 +1586,7 @@ const visit = (
     index.paints.push({
       clips: walk.clips,
       el,
+      hosts: false,
       inline: false,
       island: walk.island,
       painters: [painter],
@@ -1666,8 +1695,7 @@ const paintKept = (el: Element, index: Index, ctx: RuleContext): boolean => {
   }
 
   const whole = paints(el, s, ctx);
-  const kind =
-    whole || haloed(s) || castingOf(index).has(el) ? whole : undefined;
+  const kind = whole || castsOut(el, s, index, ctx) ? whole : undefined;
 
   return index.kinds.get(el) === kind;
 };
@@ -1691,20 +1719,17 @@ const paintHolds = (
   }
 
   const { painters } = paint;
-  const pieces = piecesOf(paint);
-  const own = piecesOf({ ...paint, pseudo: false }).length;
-  const boxes = boxesOf(paint.el, pieces, {
-    frames: castingOf(index).get(paint.el) ?? [],
-    inline: paint.inline,
-    reach: pieces.length - own,
-    s: paint.style,
-    whole: paint.whole,
-  });
+  const pieces = boxesOf(
+    paint.el,
+    paint,
+    paint.style,
+    castingOf(index).get(paint.el) ?? []
+  );
   const laid = laidOut(
-    boxes.map((box, at) =>
+    pieces.map((piece) =>
       clipped(
-        shift(boxOf(box), o.x, o.y),
-        at >= own && at < pieces.length ? paint.reach : paint.clips
+        shift(boxOf(piece.box), o.x, o.y),
+        piece.loose ? paint.reach : paint.clips
       )
     ),
     paint.spill
@@ -2691,6 +2716,9 @@ const boxesIn = (
           ...(paints(pin.el, s, ctx) ? [rect] : []),
           ...flungFrom(pin.el, ctx),
           ...castBands(pin.el, s, rect, s.boxShadow),
+          ...(mayHavePseudos(pin.el, ctx)
+            ? pseudoHalos(pin.el).flatMap(haloBounds)
+            : []),
         ].map((box) => boxOf(cutTo(box, clip)));
   const o = index.origins.get(pin.el) ?? { x: 0, y: 0 };
   const inner = new Set([...(index.bands.get(pin.el)?.values() ?? [])].flat());

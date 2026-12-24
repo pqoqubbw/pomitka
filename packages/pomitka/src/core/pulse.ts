@@ -1,85 +1,214 @@
-import { COLOR_TOKEN, parseColor } from "./color";
+import { parseColor } from "./color";
 import type { Rgba } from "./color";
+import { flatSheet, sheetsFor } from "./css-rules";
 import { DOC } from "./doc";
-import { argsOfList } from "./layers";
+import { argsOfList, wordsOf } from "./layers";
 import { leadingNumber } from "./number";
 
-type Shade = {
-  blur: number;
-  color: Rgba;
-  spread: number;
-  x: number;
-  y: number;
+type Drop = { blur: number; spread: number; x: number; y: number };
+
+type Shade = Drop & {
+  alpha: number;
+  legacy: boolean;
+  tones: readonly Rgba[];
 };
 
-type Pulse = { frames: (readonly Shade[] | null)[]; inset: boolean };
+type Rim = { color: Rgba; reach: number };
 
-const NAMED_COLOR = /#[\da-f]{3,8}\b|\b[a-z]{3,}\b(?!\()/iu;
+type Pulse = { frames: (readonly Shade[] | null)[]; rims: readonly Rim[] };
 
-const LENGTH =
-  /^(?<count>[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(?<unit>[a-z]*)$/iu;
+type Keys = Readonly<Record<string, unknown>>;
 
-const INSET = /\binset\b/iu;
+const TERM =
+  /(?<op>[+-]?)\s*(?<count>[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(?<unit>[a-z]*)/giu;
+
+const LENGTH = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[a-z]*$/iu;
+
+const SUM = /^(?:-webkit-)?calc\((?<sum>[^()*/]*)\)$/iu;
+
+const MATHS = /^(?:-webkit-)?(?:calc|clamp|max|min)\(/iu;
+
+const LEGACY = /^(?:#|rgba?\(|hsla?\(|[a-z]+$)/iu;
 
 const STEPS = 24;
+
+const EXTREMES: readonly Rgba[] = [
+  { a: 1, b: 0, g: 0, r: 0 },
+  { a: 1, b: 1, g: 1, r: 1 },
+];
+
+const UNREAD = "rgb(0, 0, 0) 0px 0px 0px 40px";
+
+const NO_SHADE: Shade = {
+  alpha: 0,
+  blur: 0,
+  legacy: true,
+  spread: 0,
+  tones: [],
+  x: 0,
+  y: 0,
+};
 
 const everlasting = ({ effect }: Animation): boolean =>
   effect?.getComputedTiming().activeDuration === Number.POSITIVE_INFINITY;
 
-const sizeIn = (length: string, em: number): number => {
-  const { count = "", unit = "" } = LENGTH.exec(length)?.groups ?? {};
-  const value = count === "" ? Number.NaN : Number(count);
-
-  if (unit === "px" || value === 0) {
-    return value;
-  }
-
-  if (unit === "em") {
-    return value * em;
-  }
-
-  return unit === "rem"
-    ? value *
-        leadingNumber(getComputedStyle(DOC.documentElement(document)).fontSize)
-    : Number.NaN;
+const UNITS: Readonly<Record<string, (em: number) => number>> = {
+  em: (em) => em,
+  px: () => 1,
+  rem: () =>
+    leadingNumber(getComputedStyle(DOC.documentElement(document)).fontSize),
+  vh: () => innerHeight / 100,
+  vw: () => innerWidth / 100,
 };
 
-const shadeOf = (part: string, em: number): Shade | null => {
-  const token =
-    part.match(COLOR_TOKEN)?.[0] ?? NAMED_COLOR.exec(part)?.[0] ?? "";
+const unitIn = (unit: string, em: number): number =>
+  UNITS[unit.toLowerCase()]?.(em) ?? Number.NaN;
+
+const sizeIn = (word: string, em: number): number => {
+  const sum = LENGTH.test(word) ? word : SUM.exec(word)?.groups?.sum;
+
+  if (sum === undefined) {
+    return Number.NaN;
+  }
+
+  let size = 0;
+
+  for (const { groups } of sum.matchAll(TERM)) {
+    const { count = "", op = "", unit = "" } = groups ?? {};
+    const value = Number(count);
+
+    size +=
+      (op === "-" ? -1 : 1) * (value === 0 ? 0 : value * unitIn(unit, em));
+  }
+
+  return size;
+};
+
+const paintOf = (
+  word: string,
+  { color }: CSSStyleDeclaration
+): Omit<Shade, keyof Drop> => {
+  const token = word.toLowerCase() === "currentcolor" ? color : word;
   const parsed = parseColor(token);
-  const sizes = part
-    .replace(token, "")
-    .trim()
-    .split(/\s+/u)
-    .map((length) => sizeIn(length, em));
-  const [x = 0, y = 0, blur = 0, spread = 0] = sizes;
 
-  return parsed === null ||
-    parsed.outOfGamut ||
-    sizes.length < 2 ||
-    !sizes.every(Number.isFinite)
-    ? null
-    : { blur, color: parsed.rgba, spread, x, y };
+  if (parsed === null) {
+    return { alpha: 1, legacy: true, tones: EXTREMES };
+  }
+
+  return {
+    alpha: parsed.rgba.a,
+    legacy: LEGACY.test(token),
+    tones: [parsed.rgba, ...(parsed.mapped ? [parsed.mapped] : [])],
+  };
 };
 
-const frameOf = (shadow: string, em: number): readonly Shade[] | null => {
+const shadeOf = (part: string, style: CSSStyleDeclaration): Shade | null => {
+  const em = leadingNumber(style.fontSize);
+  const words = wordsOf(part);
+  const lengths = words.filter((word) => LENGTH.test(word) || MATHS.test(word));
+  const [x = 0, y = 0, blur = 0, spread = 0, ...rest] = lengths.map((word) =>
+    sizeIn(word, em)
+  );
+  const paint = words.find((word) => !lengths.includes(word)) ?? "currentcolor";
+
+  return lengths.length < 2 ||
+    rest.length > 0 ||
+    ![x, y, blur, spread].every(Number.isFinite)
+    ? null
+    : { ...paintOf(paint, style), blur, spread, x, y };
+};
+
+const isInset = (part: string): boolean =>
+  wordsOf(part).some((word) => word.toLowerCase() === "inset");
+
+const frameOf = (
+  shadow: string,
+  style: CSSStyleDeclaration
+): readonly Shade[] | null => {
   const shades =
     shadow === "none"
       ? []
       : argsOfList(shadow)
-          .filter((part) => !INSET.test(part))
-          .map((part) => shadeOf(part, em));
+          .filter((part) => !isInset(part))
+          .map((part) => shadeOf(part, style));
 
   return shades.every((shade) => shade !== null) ? shades : null;
 };
 
+const rimsOf = (shadow: string, style: CSSStyleDeclaration): Rim[] =>
+  argsOfList(shadow)
+    .filter(isInset)
+    .flatMap((part) => {
+      const shade = shadeOf(part.replace(/\binset\b/iu, ""), style);
+      const { alpha, blur, spread, tones, x, y } = shade ?? {
+        ...NO_SHADE,
+        alpha: 1,
+        blur: Number.POSITIVE_INFINITY,
+        tones: EXTREMES,
+      };
+
+      return tones.map((tone) => ({
+        color: { ...tone, a: alpha },
+        reach: Math.abs(spread) + blur + Math.max(Math.abs(x), Math.abs(y)),
+      }));
+    });
+
+const keysIn = (animations: readonly Animation[]): Keys[][] =>
+  animations.map(({ effect }) =>
+    effect instanceof KeyframeEffect ? effect.getKeyframes() : []
+  );
+
+const WRITTEN = [
+  "boxShadow",
+  "opacity",
+  "rotate",
+  "scale",
+  "transform",
+] as const;
+
+const offsetsOf = (key: string): number[] =>
+  key.split(",").map((part) => leadingNumber(part.trim()) / 100);
+
+const framesNamed = (host: Element, name: string): Keys[] => {
+  const rule = sheetsFor(host)
+    .flatMap((sheet) => flatSheet(sheet)?.keyframes ?? [])
+    .findLast((keyframes) => keyframes.name === name);
+
+  return [...(rule?.cssRules ?? [])]
+    .flatMap((frame) =>
+      frame instanceof CSSKeyframeRule
+        ? offsetsOf(frame.keyText).map(
+            (computedOffset): Record<string, unknown> => ({
+              computedOffset,
+              ...Object.fromEntries(
+                WRITTEN.flatMap((prop) =>
+                  (frame.style[prop] ?? "") === ""
+                    ? []
+                    : [[prop, frame.style[prop]]]
+                )
+              ),
+            })
+          )
+        : []
+    )
+    .toSorted((a, b) => Number(a.computedOffset) - Number(b.computedOffset));
+};
+
+const keysWritten = (host: Element, style: CSSStyleDeclaration): Keys[][] => {
+  const counts = argsOfList(style.animationIterationCount);
+
+  return argsOfList(style.animationName).flatMap((name, at) =>
+    name !== "none" && counts[at % counts.length] === "infinite"
+      ? [framesNamed(host, name)]
+      : []
+  );
+};
+
 const pulsesOf = (
-  { fontSize }: CSSStyleDeclaration,
-  animations: readonly Animation[]
+  style: CSSStyleDeclaration,
+  motions: readonly (readonly Keys[])[]
 ): Pulse[] =>
-  animations.flatMap(({ effect }): Pulse[] => {
-    const keys = effect instanceof KeyframeEffect ? effect.getKeyframes() : [];
+  motions.flatMap((keys): Pulse[] => {
     const shadows = keys.flatMap(({ boxShadow }) =>
       typeof boxShadow === "string" ? [boxShadow] : []
     );
@@ -88,17 +217,20 @@ const pulsesOf = (
       return [];
     }
 
-    const whole = [keys[0], keys.at(-1)].every(
-      (key) => typeof key?.boxShadow === "string"
+    const whole = [0, 1].every((end) =>
+      keys.some(
+        ({ boxShadow, computedOffset }) =>
+          computedOffset === end && typeof boxShadow === "string"
+      )
     );
 
     return [
       {
         frames: [
-          ...shadows.map((shadow) => frameOf(shadow, leadingNumber(fontSize))),
+          ...shadows.map((shadow) => frameOf(shadow, style)),
           ...(whole ? [] : [null]),
         ],
-        inset: shadows.some((shadow) => INSET.test(shadow)),
+        rims: shadows.flatMap((shadow) => rimsOf(shadow, style)),
       },
     ];
   });
@@ -106,63 +238,52 @@ const pulsesOf = (
 const pixels = (value: number): string =>
   `${Math.round(value * 1000) / 1000}px`;
 
-const shadowOf = (shades: readonly Shade[]): string =>
-  shades.length === 0
+const shadowOf = (casts: readonly Drop[]): string =>
+  casts.length === 0
     ? "none"
-    : shades
+    : casts
         .map(
           ({ blur, spread, x, y }) =>
             `rgb(0, 0, 0) ${[x, y, blur, spread].map(pixels).join(" ")}`
         )
         .join(", ");
 
-const shadowsOf = (pulses: readonly Pulse[], now: string): string[] => [
+const shadowsOf = (pulses: readonly Pulse[]): string[] => [
   ...new Set(
     pulses.flatMap(({ frames }) =>
-      frames.map((frame) => (frame === null ? now : shadowOf(frame)))
+      frames.map((frame) => (frame === null ? UNREAD : shadowOf(frame)))
     )
   ),
 ];
 
-const NO_SHADE: Shade = {
-  blur: 0,
-  color: { a: 0, b: 0, g: 0, r: 0 },
-  spread: 0,
-  x: 0,
-  y: 0,
-};
-
-const between = (from: Shade, to: Shade, share: number): Shade => {
+const between = (from: Drop, to: Drop, share: number): Drop => {
   const mix = (a: number, b: number): number => a + (b - a) * share;
 
   return {
     blur: mix(from.blur, to.blur),
-    color: { ...from.color, a: mix(from.color.a, to.color.a) },
     spread: mix(from.spread, to.spread),
     x: mix(from.x, to.x),
     y: mix(from.y, to.y),
   };
 };
 
-type Caps = (shadow: string) => readonly number[] | null;
+type Caps = (casts: readonly Drop[]) => readonly number[] | null;
 
 const strengths = (
-  from: readonly Shade[],
-  to: readonly Shade[],
+  layers: readonly (readonly [Shade, Shade])[],
   capsOf: Caps
 ): number[] => {
-  const layers = Array.from(
-    { length: Math.max(from.length, to.length) },
-    (_, at) => [from[at] ?? NO_SHADE, to[at] ?? NO_SHADE] as const
-  );
   const most = layers.map(() => 0);
+  const steps = layers.every(([from, to]) => from === to) ? 0 : STEPS;
   let last: { alphas: number[]; caps: readonly number[] | null } | null = null;
 
-  for (let step = 0; step <= STEPS; step += 1) {
-    const shades = layers.map(([a, b]) => between(a, b, step / STEPS));
+  for (let step = 0; step <= steps; step += 1) {
+    const share = steps === 0 ? 0 : step / steps;
     const now = {
-      alphas: shades.map(({ color }) => color.a),
-      caps: capsOf(shadowOf(shades)),
+      alphas: layers.map(
+        ([from, to]) => from.alpha + (to.alpha - from.alpha) * share
+      ),
+      caps: capsOf(layers.map(([from, to]) => between(from, to, share))),
     };
 
     for (const at of layers.keys()) {
@@ -181,6 +302,20 @@ const strengths = (
 const alike = (one: Rgba, other: Rgba): boolean =>
   one.r === other.r && one.g === other.g && one.b === other.b;
 
+const tonesBetween = (from: Shade, to: Shade): readonly Rgba[] => {
+  const shown = [from, to].filter(({ alpha }) => alpha > 0);
+  const tones = shown.flatMap((shade) => shade.tones);
+  const [first] = tones;
+
+  return shown.every(({ legacy }) => legacy) ||
+    (first !== undefined &&
+      from.tones.length === to.tones.length &&
+      from.tones.every((tone, at) => alike(tone, to.tones[at] ?? tone))) ||
+    shown.length < 2
+    ? tones
+    : EXTREMES;
+};
+
 const peaksOf = (pulses: readonly Pulse[], capsOf: Caps): Rgba[][] | null => {
   const sheets: { peak: number; tones: Rgba[] }[] = [];
 
@@ -192,17 +327,23 @@ const peaksOf = (pulses: readonly Pulse[], capsOf: Caps): Rgba[][] | null => {
         return null;
       }
 
-      for (const [layer, peak] of strengths(from, to, capsOf).entries()) {
+      if (at === 0 && frames.length > 1) {
+        continue;
+      }
+
+      const layers = Array.from(
+        { length: Math.max(from.length, to.length) },
+        (_, layer) => [from[layer] ?? NO_SHADE, to[layer] ?? NO_SHADE] as const
+      );
+
+      for (const [layer, peak] of strengths(layers, capsOf).entries()) {
         const sheet = sheets[layer] ?? { peak: 0, tones: [] };
+        const [one = NO_SHADE, other = NO_SHADE] = layers[layer] ?? [];
 
         sheet.peak = Math.max(sheet.peak, peak);
 
-        for (const tone of [from[layer]?.color, to[layer]?.color]) {
-          if (
-            tone !== undefined &&
-            tone.a > 0 &&
-            !sheet.tones.some((one) => alike(one, tone))
-          ) {
+        for (const tone of tonesBetween(one, other)) {
+          if (!sheet.tones.some((known) => alike(known, tone))) {
             sheet.tones.push(tone);
           }
         }
@@ -222,5 +363,13 @@ const peaksOf = (pulses: readonly Pulse[], capsOf: Caps): Rgba[][] | null => {
     );
 };
 
-export type { Pulse };
-export { everlasting, frameOf, peaksOf, pulsesOf, shadowsOf };
+export type { Drop, Keys, Pulse, Rim };
+export {
+  everlasting,
+  frameOf,
+  keysIn,
+  keysWritten,
+  peaksOf,
+  pulsesOf,
+  shadowsOf,
+};

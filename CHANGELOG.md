@@ -146,7 +146,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer takes the border of a wrapper around the whole page for a layer over the text when the page uses `zoom` or a scaled wrapper.
 - `contrast` checks a text again when an image above it finishes loading, and reads images from other hosts that the page may copy.
 - `contrast` gives text near a pulsing ring one answer for the whole pulse and judges the strongest color the ring has where it reaches the text. It used to pass or ask depending on the frame it met. This also covers rings sized in `rem`, inside a shadow root and on `::before` or `::after`.
-- `contrast` counts the shadow of a `::before` or `::after` that reaches the text beside it. It used to ignore such a shadow and pass the text.
+- `contrast` counts the shadow of a `::before` or `::after` that reaches the text beside it, in the same box or outside it. It used to ignore such a shadow and pass the text. A checkbox or a status dot whose shadow stays clear of the label no longer turns the label into a question.
+- `contrast` stacks the `::before` and `::after` of one element by `z-index`. It used to lay them in document order, which could report a failure on text that passes.
 - `contrast` reads how strong a noise image is when its `data:` URL has an unescaped percent sign or when it sits in the page background, so readable text over faint grain passes.
 - `contrast` computes `mix-blend-mode: soft-light`, where it used to ask.
 - `contrast` no longer asks about a failing text because a closed full-screen menu sits transparent behind the page. A transparent fixed background that may still fade in gives the text over it one answer at every scroll position.

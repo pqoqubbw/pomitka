@@ -86,7 +86,12 @@ import {
   castBands,
   castOf,
   insetRoom,
-  shadowReach,
+  dropReach,
+  dropsOf,
+  growthOf,
+  haloSheets,
+  stillPulse,
+  pseudoHalos,
   staysAside,
   reachOfPseudo,
   shadowTones,
@@ -102,6 +107,7 @@ import type {
   Painted,
   Tint,
   Tones,
+  Halo,
   Torn,
   Veil,
   View,
@@ -179,7 +185,8 @@ import type { Home } from "../core/pin-look";
 import { askAnew, toneSamples, whenRead } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
-import { peaksOf, pulsesOf } from "../core/pulse";
+import { keysIn, peaksOf, pulsesOf } from "../core/pulse";
+import type { Drop } from "../core/pulse";
 import {
   COVERED_LINE,
   COVERED_REASON,
@@ -883,7 +890,14 @@ const layerOf = (
     image: contents
       ? null
       : (nativeReason(el, style) ?? imageReason(el, style, painting, ctx)),
-    insets: contents ? NO_INSETS : insetsOf(castOf(el, painting.shadow)),
+    insets: contents
+      ? NO_INSETS
+      : [
+          ...insetsOf(castOf(el, painting.shadow)),
+          ...pulsesOf(style, keysIn(loopsOf(el, ctx))).flatMap(
+            ({ rims }) => rims
+          ),
+        ],
     look,
     opacity: opacityOf(contents, held, style),
     scrolls: scrollsAt(el, style),
@@ -6469,7 +6483,7 @@ const fillTops = (
   }
 
   if (fill.pulse !== null) {
-    return fill.pulse(text)?.flat() ?? null;
+    return fill.pulse(text, false)?.flat() ?? null;
   }
 
   return fill.color === null
@@ -8273,7 +8287,7 @@ const insetsAt = (
     : colors.filter(({ reach }) => reach > room).map(({ color }) => [color]);
 };
 
-type Shaded = { caps: number[] | null; tones: Rgba[] | null };
+type Shaded = { caps: number[] | null; tones: (Rgba[] | null)[] };
 
 const shadedBy = (
   node: Element,
@@ -8281,8 +8295,15 @@ const shadedBy = (
   { at, el, text }: { at: DOMRect | undefined; el: Element; text: DOMRect },
   ctx: RuleContext
 ): Shaded => {
-  const outer = shadowTones(style.boxShadow);
-  const caps = shadowCaps(node, style, { at, el, text }, ctx);
+  const outer = (["rgba", "mapped"] as const).map((wide) =>
+    shadowTones(style.boxShadow, wide)
+  );
+  const caps = capsFor(
+    node,
+    style,
+    { at, el, text },
+    ctx
+  )(dropsOf(style.boxShadow));
   const inner = insetsAt(node, style, text, ctx).flat();
 
   return {
@@ -8290,7 +8311,7 @@ const shadedBy = (
       caps === null || inner.length === 0
         ? caps
         : [...caps, ...inner.map(() => 1)],
-    tones: outer === null ? null : [...outer, ...inner],
+    tones: outer.map((tones) => tones && [...tones, ...inner]),
   };
 };
 
@@ -8340,8 +8361,14 @@ const besideHolds = (
     { at, el: judge.el, text: judge.text },
     ctx
   );
+  const halo = haloCoat(node, judge.text, ctx);
+  const alpha = Number(style.opacity);
 
-  return shadowHolds(node, judge, tones, Number(style.opacity), caps);
+  return (
+    halo !== null &&
+    tones.every((tone) => shadowHolds(node, judge, tone, alpha, caps)) &&
+    (halo.length === 0 || shadowHolds(node, judge, halo.flat(), alpha))
+  );
 };
 
 const ringed = (
@@ -8525,7 +8552,9 @@ const drawnBeside = (
     return false;
   }
 
-  return visibleShadow(style.boxShadow) ? null : true;
+  return visibleShadow(style.boxShadow) || halosAt(node, ctx).length > 0
+    ? null
+    : true;
 };
 
 const underGroup = (node: Element, judge: Judge): boolean =>
@@ -8954,7 +8983,7 @@ const sheetAt = (fill: Fill, text: DOMRect): readonly Rgba[] | null => {
   }
 
   if (fill.pulse !== null) {
-    return fill.pulse(text)?.flat() ?? null;
+    return fill.pulse(text, false)?.flat() ?? null;
   }
 
   const tones = fillTones(fill);
@@ -9014,24 +9043,49 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
   return { aside: near.length > 0, coat, swings: loops.size > 0 };
 };
 
-const castFrames = (
+const newHalos = (): Map<Element, Halo[]> => new Map();
+
+const halosAt = (node: Element, ctx: RuleContext): readonly Halo[] => {
+  const known = ctx.slice("contrast:halos", newHalos);
+  let halos = known.get(node);
+
+  if (halos === undefined) {
+    halos = mayHavePseudos(node, ctx) ? pseudoHalos(node) : [];
+    known.set(node, halos);
+  }
+
+  return halos;
+};
+
+const haloCoat = (
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): Coat | null => {
+  const sheets = halosAt(node, ctx).map((halo) => haloSheets(halo, [text]));
+
+  return sheets.every((sheet) => sheet !== null) ? sheets.flat() : null;
+};
+
+const castCoat = (
   node: Element,
   style: CSSStyleDeclaration,
   judge: Judge,
   { at, ctx }: Pick<Beside, "at" | "ctx">
 ): Coat | null => {
-  const pulses = pulsesOf(style, loopsOf(node, ctx));
+  const { el, text } = judge;
+  const moving = pulsesOf(style, keysIn(loopsOf(node, ctx)));
+  const sheets = peaksOf(
+    moving.length > 0 ? moving : stillPulse(style),
+    capsFor(node, style, { at, el, text }, ctx)
+  );
+  const inner = insetsAt(node, style, text, ctx);
 
-  return pulses.length === 0
-    ? null
-    : (peaksOf(pulses, (boxShadow) =>
-        shadowCaps(
-          node,
-          style,
-          { at, boxShadow, el: judge.el, text: judge.text },
-          ctx
-        )
-      ) ?? [SHADES]);
+  if (moving.length > 0) {
+    return [...(sheets ?? [SHADES]), ...inner];
+  }
+
+  return sheets && [...sheets, ...inner];
 };
 
 const coatFor = (
@@ -9065,22 +9119,10 @@ const coatFor = (
     return box === null || fore === null ? null : [...box, ...fore];
   }
 
-  const frames = castFrames(node, style, judge, { at, ctx });
+  const cast = castCoat(node, style, judge, { at, ctx });
+  const halo = haloCoat(node, judge.text, ctx);
 
-  if (frames !== null) {
-    return frames;
-  }
-
-  const { caps, tones } = shadedBy(
-    node,
-    style,
-    { at, el: judge.el, text: judge.text },
-    ctx
-  );
-
-  return (
-    tones?.map((tone, index) => [fadeBy(tone, caps?.[index] ?? 1)]) ?? null
-  );
+  return cast === null || halo === null ? null : [...cast, ...halo];
 };
 
 const kindOf = ({ shadow, spill }: Beside): Kind => {
@@ -9647,54 +9689,50 @@ const textShape = (
     : rectCorners(text);
 };
 
-const shadowCaps = (
+type CapsOf = (drops: readonly Drop[]) => number[] | null;
+
+const NO_CAPS: CapsOf = () => null;
+
+const capsFor = (
   node: Element,
   style: CSSStyleDeclaration,
-  {
-    at,
-    boxShadow = style.boxShadow,
-    el,
-    text,
-  }: {
-    at: DOMRect | undefined;
-    boxShadow?: string;
-    el: Element;
-    text: DOMRect;
-  },
+  { at, el, text }: { at: DOMRect | undefined; el: Element; text: DOMRect },
   ctx: RuleContext
-): number[] | null => {
+): CapsOf => {
   if (style.content !== "normal") {
-    return null;
+    return NO_CAPS;
   }
 
   const box = rectOf(node, ctx);
-  const cast = castOf(node, boxShadow);
+  const grown = growthOf(node);
   const shape = textShape(at === undefined ? el : null, text, ctx);
 
   if (box.width === 0 && box.height === 0) {
-    const caps = shadowReach(cast, box, shape);
+    return (drops) => {
+      const caps = dropReach(drops, box, shape, grown);
 
-    return caps.every((cap) => cap === 0) ? caps : null;
+      return caps.every((cap) => cap === 0) ? caps : null;
+    };
   }
 
   if (node.getClientRects().length !== 1) {
-    return null;
+    return NO_CAPS;
   }
 
   if (uprightIn(node, ctx)) {
-    return shadowReach(cast, box, shape);
+    return (drops) => dropReach(drops, box, shape, grown);
   }
 
   const frame = frameOf(node);
   const local = frame === null ? null : intoFrame(frame, shape);
 
-  return frame === null || local === null
-    ? null
-    : shadowReach(
-        boxShadow,
-        new DOMRect(0, 0, frame.width, frame.height),
-        local
-      );
+  if (frame === null || local === null) {
+    return NO_CAPS;
+  }
+
+  const flat = new DOMRect(0, 0, frame.width, frame.height);
+
+  return (drops) => dropReach(drops, flat, local);
 };
 
 type Inner = { floor: Element; scope: Element };

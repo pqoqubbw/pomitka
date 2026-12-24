@@ -139,13 +139,19 @@ const GLASS_PNG = Buffer.from(
   "base64"
 );
 
-const pngFor = (key: string): Buffer => {
-  if (key.endsWith("-glass-png")) {
-    return GLASS_PNG;
-  }
+const CLEAR_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAADElEQVR42mNgoBwAAABEAAHpHptRAAAAAElFTkSuQmCC",
+  "base64"
+);
 
-  return key.endsWith("-striped-png") ? STRIPED_PNG : HELD_PNG;
-};
+const PNGS: ReadonlyMap<string, Buffer> = new Map([
+  ["clear", CLEAR_PNG],
+  ["glass", GLASS_PNG],
+  ["striped", STRIPED_PNG],
+]);
+
+const pngFor = (key: string): Buffer =>
+  PNGS.get(/-(?<name>[a-z]+)-png$/u.exec(key)?.groups?.name ?? "") ?? HELD_PNG;
 
 const LASTING = "public, max-age=31536000";
 
