@@ -3072,17 +3072,51 @@ const inView = (box: Box): boolean =>
   box.top < innerHeight &&
   box.bottom > 0;
 
+type Column = Pick<Box, "left" | "right">;
+
+const columnOf = (
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): Column | null => {
+  if (extentOf(ctx)[0] > 0) {
+    return null;
+  }
+
+  let column: Column = { left: text.left, right: text.right };
+
+  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
+    if (
+      at.scrollWidth > at.clientWidth &&
+      !viewportFlow(at) &&
+      !FREE_FLOW.has(getComputedStyle(at).overflowX)
+    ) {
+      column = at.getBoundingClientRect();
+    }
+  }
+
+  return column;
+};
+
 const reaches = (
   pin: Pinned,
   rect: DOMRect | null,
+  column: Column | null,
   index: Index,
   seen: Seen,
   ctx: RuleContext
 ): boolean => {
   if (rect === null) {
+    const passes = (box: Box): boolean =>
+      column === null || (box.left < column.right && box.right > column.left);
+    const held = pin.fixed && viewFixed(pin.el);
+
     return (
-      !(pin.fixed && viewFixed(pin.el)) ||
-      touches(reachIn(pin, index, seen, ctx), inView)
+      (!held && column === null) ||
+      touches(
+        reachIn(pin, index, seen, ctx),
+        (box) => passes(box) && (!held || inView(box))
+      )
     );
   }
 
@@ -3685,8 +3719,10 @@ const pinnedCover = (
     text: DOMRect;
     whole: boolean;
   }
-): boolean =>
-  index.pinned.some((pin) => {
+): boolean => {
+  const column = rect === null ? columnOf(el, text, ctx) : null;
+
+  return index.pinned.some((pin) => {
     const stays = fixed && pin.fixed && viewFixed(pin.el);
 
     if (
@@ -3696,7 +3732,7 @@ const pinnedCover = (
       parked(pin, rest, index, seen, ctx) ||
       !(stays
         ? stillOver(pin, text, { index, seen }, ctx)
-        : reaches(pin, rect, index, seen, ctx)) ||
+        : reaches(pin, rect, column, index, seen, ctx)) ||
       (pin.below && rect !== null && screened(index, pin.el, el, rect, ctx))
     ) {
       return false;
@@ -3721,6 +3757,7 @@ const pinnedCover = (
       !(deep && sealed(index, el, island, text, ctx, pin.el))
     );
   });
+};
 
 const freed = (free: Free, s: CSSStyleDeclaration): Free =>
   free !== "" && holds(free, s) ? "" : free;

@@ -353,6 +353,30 @@ describe("pinned layers and moving cards on real sites", () => {
   });
 
   it.each([
+    ["a sidebar that never reaches it", "width: 120px", "pass"],
+    [
+      "a sidebar on its column",
+      "width: 300px; margin-right: -200px; flex: none; margin-left: calc(100% - 300px)",
+      "review",
+    ],
+  ])(
+    "judges the contents list of a docs page beside %s",
+    async (_name, place, tier) => {
+      document.body.innerHTML = `
+      <div style="display: flex; justify-content: space-between; height: 2400px; background: #fff; font: 14px/20px Arial; color: #444">
+        <nav style="position: sticky; top: 40px; align-self: flex-start; ${place}; height: 400px; overflow: auto; background: #333"></nav>
+        <div style="position: sticky; top: 60px; align-self: flex-start; z-index: 21; width: 160px; height: 200px; overflow: auto"><div style="height: 100%; overflow: scroll"><h2 id="toc" style="margin: 0; font: inherit">On this page</h2></div></div>
+      </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      const seen = await verdictsAt(engine, [0, 700, 1900, 0]);
+
+      expect(seen).toStrictEqual(times4(tier === "pass" ? "" : `toc:${tier}`));
+    }
+  );
+
+  it.each([
     "top: 80px; left: 0; width: 100%; height: 100%",
     "inset: 80px 0 -80px 0",
     "top: 100%; left: 0; width: 100%; height: 100%",
