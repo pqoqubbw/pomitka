@@ -178,6 +178,10 @@ const raisedCount = (width: number, words: string): string => `
   <style>.jobs { display: block; color: #004d4a; font: 600 17px/24px Arial } .jobs::after { content: "5"; position: relative; top: -14px; display: inline-block; width: 14px; height: 14px; padding: 4px; background: #222 }</style>
   <div style="padding: 20px; background: #fff"><a class="jobs" style="width: ${width}px">${words}</a></div>`;
 
+const dawning = (width: string, before: string): string => `
+  <style>.night { position: relative; isolation: isolate; width: ${width}; padding: 40px 0; } .night::before { content: ""; position: absolute; inset: -20px 0; z-index: -2; background: #071a5c; opacity: 0; transition: opacity 0.9s; ${before} }</style>
+  <div style="background: #fdfdfe"><section class="night"><p style="margin: 0; color: rgba(255, 255, 255, 0.8); font: 14px/20px Arial">The patient</p></section></div>`;
+
 const askedAbout = async (html: string): Promise<string[]> => {
   document.body.innerHTML = html;
 
@@ -3971,6 +3975,24 @@ describe("contrast on more rows taken from real pages", () => {
     await expect(askedAbout(raisedCount(70, "Careers"))).resolves.toStrictEqual(
       ["Careers: review"]
     );
+  });
+
+  it("asks about light text in a section whose dark background fades in once it is reached (vinta.com.br)", async () => {
+    await expect(askedAbout(dawning("100%", ""))).resolves.toStrictEqual([
+      "The patient: review",
+    ]);
+
+    await expect(
+      askedAbout(dawning("100%", "transition: none"))
+    ).resolves.toStrictEqual(["The patient: certain"]);
+
+    await expect(askedAbout(dawning("400px", ""))).resolves.toStrictEqual([
+      "The patient: certain",
+    ]);
+
+    await expect(
+      askedAbout(dawning("100%", "background: #eee"))
+    ).resolves.toStrictEqual(["The patient: certain"]);
   });
 
   it("does not take a shift of a few pixels for a slide that lifts a mask", async () => {

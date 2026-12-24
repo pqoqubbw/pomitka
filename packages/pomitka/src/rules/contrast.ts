@@ -182,6 +182,7 @@ import {
   paintsBetween,
   paintsOver,
   sunkBelow,
+  stacks,
 } from "../core/order";
 import type { Levels } from "../core/picture";
 import { homeOf, pinHolder, stillHome, swaysUnder } from "../core/pin-look";
@@ -234,6 +235,7 @@ import {
   textFrame,
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
+import { parseTransitions } from "../core/transitions";
 import { hostSet, isTrackedHost } from "../live/hosts";
 import type {
   CardCopy,
@@ -13244,6 +13246,84 @@ const sleeperUnder = (
   );
 };
 
+const newDawns = (): Map<Element, Coated[]> => new Map();
+
+const FULL_BLEED = 0.98;
+
+const APPEARS: ReadonlySet<string> = new Set(["all", "opacity"]);
+
+const dawnIn = (host: Element, name: (typeof PSEUDOS)[number]): Coated[] => {
+  const style = getComputedStyle(host, name);
+  const { position } = style;
+
+  if (
+    (position !== "absolute" && position !== "fixed") ||
+    style.content === "none" ||
+    !(Number(style.zIndex) < 0) ||
+    Number(style.opacity) > ASLEEP ||
+    !parseTransitions(style).some(
+      ({ ms, property }) => ms > 0 && APPEARS.has(property)
+    )
+  ) {
+    return [];
+  }
+
+  const rgba = parseColor(style.backgroundColor)?.rgba;
+  const bg = style.backgroundImage === "none" ? (rgba ?? null) : null;
+
+  return bg?.a === 0
+    ? []
+    : [{ bg, node: host, rect: reachOfPseudo(host, position, style) }];
+};
+
+const dawnsOf = (host: Element, ctx: RuleContext): readonly Coated[] => {
+  const known = ctx.pass("contrast:dawns", newDawns);
+  const dawns =
+    known.get(host) ??
+    (rectOf(host, ctx).width >= innerWidth * FULL_BLEED
+      ? PSEUDOS.flatMap((name) => dawnIn(host, name))
+      : []);
+
+  known.set(host, dawns);
+
+  return dawns;
+};
+
+const dawnsUnder = (
+  el: Element,
+  { back, ink, need }: { back: Rgba; ink: Rgba; need: number },
+  ctx: RuleContext
+): boolean => {
+  const text = rectOf(el, ctx);
+  const { floor } = floorOf(CHAIN, text, ctx);
+  let dawns = false;
+
+  for (let at = parentOf(el); at !== null; at = parentOf(at)) {
+    dawns ||= dawnsOf(at, ctx).some(
+      ({ bg, rect }) =>
+        contains(rect, text) &&
+        (bg === null || contrastRatio(ink, onto(bg, back)) >= need)
+    );
+
+    if (dawns && stacks(getComputedStyle(at), false)) {
+      return true;
+    }
+
+    if (at === floor) {
+      return false;
+    }
+  }
+
+  return dawns;
+};
+
+const asReveal = (found: Finding): Finding => ({
+  ...found,
+  data: { ...found.data, color: String(found.data?.fg), ratio: "?" },
+  reason: REVEAL_REASON,
+  tier: "review",
+});
+
 const awakened = (
   el: Element,
   found: Finding | null,
@@ -13265,19 +13345,14 @@ const awakened = (
   const sleeper = sleeperUnder(el, { back, ink, need }, ctx);
 
   if (sleeper === null) {
-    return found;
+    return dawnsUnder(el, { back, ink, need }, ctx) ? asReveal(found) : found;
   }
 
   if (sleeper.waking) {
     recheckLater(ctx, WAKE_MS, el);
   }
 
-  return {
-    ...found,
-    data: { ...found.data, color: String(found.data?.fg), ratio: "?" },
-    reason: REVEAL_REASON,
-    tier: "review",
-  };
+  return asReveal(found);
 };
 
 const byWord = (
