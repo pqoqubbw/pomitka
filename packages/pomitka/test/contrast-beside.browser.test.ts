@@ -11,6 +11,23 @@ const svg = (shape: string): string =>
 
 const GRAIN = svg('<rect width="4" height="4" fill="#ddd"/>');
 
+const night = (): string => {
+  const canvas = document.createElement("canvas");
+  const pen = canvas.getContext("2d");
+
+  canvas.width = 8;
+  canvas.height = 8;
+
+  if (pen !== null) {
+    pen.fillStyle = "#222";
+    pen.fillRect(0, 0, 8, 8);
+    pen.fillStyle = "#333";
+    pen.fillRect(2, 2, 4, 4);
+  }
+
+  return `url("${canvas.toDataURL()}")`;
+};
+
 const PLATE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#eee"/></svg>')}`;
 
 const TEETH = svg('<rect width="4" height="8"/>');
@@ -507,8 +524,34 @@ describe("contrast of text beside decoration that never reaches it", () => {
       )
     ).resolves.toStrictEqual({
       dark: "review",
-      faint: FAILS,
+      faint: "certain",
       tab: PROVEN,
     });
+  });
+
+  it("reads text over a drawing on a page with a border, except beside the border", async () => {
+    const plate = "<i></i>";
+
+    await expect(
+      verdicts(
+        `html { border-top: 12px solid #000; }
+        .row { position: relative; height: 40px; }
+        .row i { position: absolute; inset: 0; background: #222 ${night()}; opacity: 0.9; }
+        .row p { position: relative; margin: 0; color: #ddd; }`,
+        `<div class="row" style="margin-top: -12px">${plate}<p id="near">Read more</p></div>
+        <div class="row">${plate}<p id="far">Read more</p></div>`
+      )
+    ).resolves.toStrictEqual({ far: PROVEN, near: "review" });
+  });
+
+  it("ignores a chart that its clip-path has shut, with room above and below", async () => {
+    await expect(
+      verdicts(
+        `.chart { position: relative; height: 40px; }
+        .chart i { position: absolute; inset: 0; background: ${GRAIN}; }`,
+        `<div class="chart"><i style="clip-path: inset(-40px 100% -40px 0)"></i><span id="shut" style="color: #666">Alert</span></div>
+        <div class="chart"><i style="clip-path: inset(-40px 100% -40px 0)"></i><span id="faint" style="color: #aaa">Alert</span></div>`
+      )
+    ).resolves.toStrictEqual({ faint: "certain", shut: "pass" });
   });
 });

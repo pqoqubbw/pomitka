@@ -7523,7 +7523,6 @@ const oddCanvas = (
   style: CSSStyleDeclaration
 ): boolean =>
   grouped(root) ||
-  bordered(root) ||
   visibleShadow(root.boxShadow) ||
   root.contain !== "none" ||
   style.contain !== "none" ||
@@ -7531,6 +7530,29 @@ const oddCanvas = (
   lazy(style) ||
   offPalette(style) ||
   style.backgroundClip.includes("text");
+
+const offRim = (
+  scene: Scene,
+  rect: DOMRect,
+  root: CSSStyleDeclaration
+): boolean => {
+  const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map((side) =>
+    widthOf(root, side)
+  );
+
+  return (
+    scene.frame === null &&
+    within(
+      scene.reach,
+      new DOMRect(
+        rect.left + left,
+        rect.top + top,
+        rect.width - left - right,
+        rect.height - top - bottom
+      )
+    )
+  );
+};
 
 const canvasLifts = (
   { rect, style }: Node,
@@ -7579,7 +7601,11 @@ const canvasNode = (
   const tiles = canvasTiles(scene.reach, rect, style, root);
   const range = pinnedRange(style);
 
-  if (oddCanvas(root, style) || (tiles === null && range === null)) {
+  if (
+    oddCanvas(root, style) ||
+    (bordered(root) && !offRim(scene, rect, root)) ||
+    (tiles === null && range === null)
+  ) {
     return null;
   }
 

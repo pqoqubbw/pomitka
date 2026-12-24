@@ -195,6 +195,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Stylesheets of font hosts such as Google Fonts, which can't be read from the page, no longer turn answers into `review`.
 - `contrast` allows for less drift under a faint box shadow than under a dark one, so a label on a tab indicator with a light shadow gets a plain answer when its ratio is close to the threshold.
 - A native `popover` is checked when it opens while pomitka is running. It used to be skipped until something else on the page changed.
+- `contrast` reads what is drawn under a text on a page whose `html` element has a border. Every such text used to be `review`.
 
 ## 0.0.3 (2026-12-15)
 
