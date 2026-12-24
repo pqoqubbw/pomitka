@@ -296,6 +296,37 @@ describe("pinned layers and moving cards on real sites", () => {
     ]);
   });
 
+  it("lets go of a failure once a dark video slides in behind the words", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 400px; height: 120px; overflow: hidden; background: rgb(255, 255, 255)">
+        <video id="slide" style="position: absolute; inset: 0; width: 100%; height: 100%; background: rgb(17, 17, 17); transform: translateX(100%)"></video>
+        <p style="position: absolute; z-index: 2; top: 40px; left: 20px; margin: 0; color: rgb(221, 221, 221); font: 700 16px/20px Arial">Meet the team</p>
+      </div>`;
+
+    const running = await audit("aa", [contrast]);
+
+    const verdict = async (): Promise<string> => {
+      running.rescan();
+      await running.flushNow();
+      await replayIdle();
+      await running.flushNow();
+
+      return [...running.issues.values()].map(({ tier }) => tier).join(" ");
+    };
+
+    engine = running;
+
+    const seen = [await verdict()];
+
+    document
+      .querySelector<HTMLElement>("#slide")
+      ?.style.setProperty("transform", "none");
+
+    seen.push(await verdict());
+
+    expect(seen).toStrictEqual(["certain", "review"]);
+  });
+
   it("drops the kept verdict of a button that is disabled off screen", async () => {
     document.body.innerHTML = MARQUEE;
 

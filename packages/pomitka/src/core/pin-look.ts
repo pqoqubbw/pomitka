@@ -1,7 +1,17 @@
+import type { RuleContext } from "../types";
+import { pinnedRoots } from "./cover";
 import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
 
+type Home = { holder: string; own: string; rest: DOMRect; turn: number };
+
+type Stand = { far: boolean; rect: DOMRect };
+
 const PINS: ReadonlySet<string> = new Set(["fixed", "sticky"]);
+
+const MAX_HOLDER = 200;
+
+const NEAR = 100;
 
 const pinHolder = (el: Element): Element | null =>
   indexIn("contrast:pin-holder", el, () => {
@@ -13,8 +23,6 @@ const pinHolder = (el: Element): Element | null =>
 
     return null;
   });
-
-const MAX_HOLDER = 200;
 
 const paintOf = (style: CSSStyleDeclaration): unknown[] => [
   style.backgroundColor,
@@ -63,17 +71,66 @@ const holderLook = (holder: Element): string | null =>
     return JSON.stringify(look);
   });
 
-const pinLook = (el: Element): string | null => {
-  const holder = pinHolder(el);
-  const look = holder === null ? null : holderLook(holder);
+const homeOf = (el: Element, ctx: RuleContext): Home | null => {
+  const pin = pinHolder(el);
+  const holder = pin === null ? null : holderLook(pin);
 
-  if (look === null) {
+  if (holder === null || ctx.world === undefined) {
     return null;
   }
 
   const { color, fontSize, fontWeight } = getComputedStyle(el);
 
-  return [color, fontSize, fontWeight, el.textContent, look].join("|");
+  return {
+    holder,
+    own: [color, fontSize, fontWeight, el.textContent].join("|"),
+    rest: el.getBoundingClientRect(),
+    turn: ctx.world.turn(),
+  };
 };
 
-export { pinLook };
+const standOf = (el: Element, ctx: RuleContext): Stand =>
+  indexIn("contrast:stirred", el, () => {
+    let sized = el;
+    let rect = el.getBoundingClientRect();
+
+    for (
+      let up = flatParentOf(el);
+      up && rect.width * rect.height === 0;
+      up = flatParentOf(up)
+    ) {
+      sized = up;
+      rect = up.getBoundingClientRect();
+    }
+
+    return {
+      far:
+        pinHolder(sized) === null &&
+        !pinnedRoots(ctx).some((pin) => sized.contains(pin)),
+      rect,
+    };
+  });
+
+const clearOf = (el: Element, { rest }: Home, ctx: RuleContext): boolean => {
+  if (!el.isConnected) {
+    return true;
+  }
+
+  const { far, rect } = standOf(el, ctx);
+
+  return (
+    far &&
+    (rect.top + window.scrollY > rest.bottom + NEAR ||
+      rect.left + window.scrollX > rest.right + NEAR ||
+      rect.right + window.scrollX < rest.left - NEAR)
+  );
+};
+
+const stillHome = (now: Home, then: Home, ctx: RuleContext): boolean =>
+  now.own === then.own &&
+  now.holder === then.holder &&
+  (ctx.world?.stirredSince(then.turn)?.every((el) => clearOf(el, then, ctx)) ??
+    false);
+
+export type { Home };
+export { homeOf, stillHome };

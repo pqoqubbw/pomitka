@@ -1,7 +1,14 @@
 import type { RuleContext } from "../types";
 import { parseColor } from "./color";
 import { tagOf } from "./dom";
-import { attrOf, closestOf } from "./el";
+import {
+  attrOf,
+  closestOf,
+  firstChildOf,
+  isTextNode,
+  nextSiblingOf,
+  parentOf,
+} from "./el";
 import { leadingNumber } from "./number";
 
 const PIECE: ReadonlySet<string> = new Set([
@@ -32,10 +39,14 @@ const LEVELS = 3;
 
 const NON_SPACE = /\S/u;
 
-const inRow = (el: Element, style: CSSStyleDeclaration): boolean =>
-  style.display.startsWith("inline") ||
-  (el.parentElement !== null &&
-    getComputedStyle(el.parentElement).display.endsWith("flex"));
+const inRow = (el: Element, style: CSSStyleDeclaration): boolean => {
+  const parent = parentOf(el);
+
+  return (
+    style.display.startsWith("inline") ||
+    (parent !== null && getComputedStyle(parent).display.endsWith("flex"))
+  );
+};
 
 const plainPiece = (el: Element): boolean => {
   const style = getComputedStyle(el);
@@ -48,10 +59,30 @@ const plainPiece = (el: Element): boolean => {
   );
 };
 
+const partsOf = (host: Element): Element[] => {
+  const parts: Element[] = [];
+
+  for (let at = firstChildOf(host); at; at = nextSiblingOf(at)) {
+    if (NON_SPACE.test(at.textContent ?? "")) {
+      parts.push(at);
+    }
+  }
+
+  return parts;
+};
+
+const bareWords = (host: Element): boolean => {
+  for (let node = host.firstChild; node; node = node.nextSibling) {
+    if (isTextNode(node) && NON_SPACE.test(node.nodeValue ?? "")) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const cutUp = (host: Element, tag: string): boolean => {
-  const parts = [...host.children].filter((part) =>
-    NON_SPACE.test(part.textContent ?? "")
-  );
+  const parts = partsOf(host);
 
   const words = parts.filter(
     (part) => tagOf(part) === tag && WORD.test((part.textContent ?? "").trim())
@@ -60,11 +91,7 @@ const cutUp = (host: Element, tag: string): boolean => {
   return (
     words.length >= LEAST &&
     words.length >= parts.length * MOST &&
-    [...host.childNodes].every(
-      (node) =>
-        node.nodeType !== Node.TEXT_NODE ||
-        !NON_SPACE.test(node.nodeValue ?? "")
-    )
+    !bareWords(host)
   );
 };
 
@@ -102,7 +129,7 @@ const lightsByWord = (el: Element, ctx: RuleContext): boolean => {
   let piece = el;
 
   for (let level = 0; level < LEVELS; level += 1) {
-    const host = piece.parentElement;
+    const host = parentOf(piece);
     const tag = tagOf(piece);
 
     if (host === null || !PIECE.has(tag) || !plainPiece(piece)) {

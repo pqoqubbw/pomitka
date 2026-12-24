@@ -526,6 +526,7 @@ describe("contrast with pseudo-element fills", () => {
         .fixed::after { position: fixed; z-index: 9999; }
         .strong::after { opacity: 0.4; }
         .blend::after { mix-blend-mode: multiply; }
+        .pair::before, .pair::after { content: ""; position: absolute; inset: 0; z-index: 9; opacity: 0.15; mix-blend-mode: difference; background-image: ${grain}; }
       </style>
       <div class="page">
         <span id="dark" style="color: #222">Dark text under the grain</span>
@@ -534,6 +535,7 @@ describe("contrast with pseudo-element fills", () => {
       </div>
       <div class="page strong"><span id="strong" style="color: #222">Under a strong layer</span></div>
       <div class="page blend"><span id="blend" style="color: #222">Dark text under a blended layer</span><span id="weak" style="color: #ccc">Pale text under it</span></div>
+      <div class="page pair"><span id="twice" style="color: #282828">Dark text under two layers</span></div>
       <div class="page fixed"><span id="screen" style="color: #222">Dark text under a fixed layer</span></div>
     `;
 
@@ -545,10 +547,11 @@ describe("contrast with pseudo-element fills", () => {
     await expect
       .poll(() => snapshot(engine))
       .toStrictEqual([
-          "edge:review:a pseudo-element paints over or under the text",
+        "edge:review:a pseudo-element paints over or under the text",
         "pale:certain:",
         "strong:review:a pseudo-element paints over or under the text",
-      "weak:certain:",
+        "twice:review:a pseudo-element paints over or under the text",
+        "weak:certain:",
       ]);
   });
 

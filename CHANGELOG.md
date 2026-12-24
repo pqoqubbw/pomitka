@@ -119,9 +119,11 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` works out where a block `::before` or `::after` stands and passes over it when the text stays clear of it, also for text inside a scaled mock-up. It also reads mask tiles sized on one axis, such as `10px auto`, so corner marks no longer count as a layer over the whole card.
 - `contrast` reads `transform: perspective(1200px)`, which Framer sets on sections, as no transform when nothing in it leaves the plane. Every text in such a section used to be `review`.
 - `contrast` no longer waits over and over for a text a script fades in when the page is so busy that one check takes longer than 5 seconds. Such a text was missing from the report.
-- `contrast` keeps the answer a text in a fixed or sticky layer got at the top of the page while the page scrolls under it, as long as the layer itself looks the same. A card that waits to fade in, a photo or a pinned section passing under a header no longer changes the answer for the header.
+- `contrast` keeps the answer a text in a fixed or sticky layer got at the top of the page while the page scrolls under it. Any change that can reach the layer, such as a bar that appears behind it, a theme switch or a new page, drops the kept answer and checks the text again. A card that waits to fade in, a photo or a pinned section passing under a header no longer changes the answer for the header.
 - `contrast` judges cards in a carousel that fades at its own edges with the fade left out when the text can scroll clear of it. It used to ask about every card with a decoration under the text.
 - `contrast` keeps a failure in place for up to 3 seconds while something moves over the text, if the color of the text and its background stay the same. A falling snowflake or a sliding card no longer turns the failure into "Contrast?" and back.
+- `contrast` reads the pixels under a text with a `text-shadow`. White text with a dark shadow over a dark photo passes when it is readable both without the shadow and on the shadow's own color. Such text, and see-through text with a shadow, used to be `review`.
+- `contrast` counts the opacity of a wrapper around a text with a `text-shadow`. White text in a block at 40% opacity used to pass at any contrast.
 
 ## 0.0.3 (2026-12-15)
 

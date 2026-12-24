@@ -168,7 +168,8 @@ import {
   sunkBelow,
 } from "../core/order";
 import type { Levels } from "../core/picture";
-import { pinLook } from "../core/pin-look";
+import { homeOf, stillHome } from "../core/pin-look";
+import type { Home } from "../core/pin-look";
 import { askAnew, toneSamples, whenRead } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
@@ -269,8 +270,11 @@ type SheetScan = {
 
 type Fills = readonly (readonly Rgba[])[];
 
+type Grain = { apart: boolean; strength: number };
+
 type Layers = {
   fills: Fills;
+  grain?: Grain;
   over: readonly Rgba[];
   bare: ReadonlySet<number>;
   tints: readonly Tint[];
@@ -1683,12 +1687,29 @@ const opacityAt = (layer: Layer, at: number, shown: boolean): number =>
   (shown && layer.group === REVEAL_REASON ? 1 : layer.opacity) *
   (FADE.get(at) ?? 1);
 
+const leaned = (mix: Mix, tone: number, strength: number): void => {
+  mix.r += (tone - mix.r) * strength;
+  mix.g += (tone - mix.g) * strength;
+  mix.b += (tone - mix.b) * strength;
+};
+
+const grained = ({ apart, strength }: Grain): void => {
+  const lighter = luminance(TEXT_MIX) > luminance(BACK_MIX);
+
+  leaned(TEXT_MIX, lighter === apart ? 1 : 0, strength);
+  leaned(BACK_MIX, lighter === apart ? 0 : 1, strength);
+
+  if (luminance(TEXT_MIX) > luminance(BACK_MIX) !== lighter) {
+    Object.assign(TEXT_MIX, BACK_MIX);
+  }
+};
+
 const composeMixes = (
   chain: Element[],
   fg: Rgba,
   canvas: Canvas,
   ctx: RuleContext,
-  { fills, over: overlays, bare, tints }: Layers = NO_LAYERS,
+  { fills, grain, over: overlays, bare, tints }: Layers = NO_LAYERS,
   mapped = false,
   shown = false,
   bytes = false
@@ -1753,6 +1774,10 @@ const composeMixes = (
   if (front !== null) {
     under(TEXT_MIX, front.text);
     under(BACK_MIX, front.back);
+  }
+
+  if (grain !== undefined) {
+    grained(grain);
   }
 };
 
@@ -2985,11 +3010,35 @@ const variantsOf = (walked: Walked): Walked[] => {
     return { ...walked, fills, over: overlays };
   };
 
-  return [
-    walked,
-    ...walked.maybe.map((item) => apply([item])),
-    apply(walked.maybe),
-  ];
+  const plain = walked.maybe.filter((item) => item.grain !== true);
+  const grains = walked.maybe.filter((item) => item.grain === true);
+  const sets = [[], ...plain.map((item) => [item]), plain];
+
+  if (grains.length === 0) {
+    return sets.map(apply);
+  }
+
+  const below = grains.filter((item) => !item.above);
+  const strength =
+    1 -
+    grains
+      .filter((item) => item.above && item.color.r === 0)
+      .reduce((left, item) => left * (1 - item.color.a), 1);
+
+  return sets
+    .flatMap((picked) =>
+      [0, 1].map((tone) =>
+        apply([...picked, ...below.filter((item) => item.color.r === tone)])
+      )
+    )
+    .flatMap((variant) =>
+      strength === 0
+        ? [variant]
+        : [false, true].map((apart) => ({
+            ...variant,
+            grain: { apart, strength },
+          }))
+    );
 };
 
 const MAX_LAYERS = 6;
@@ -4524,16 +4573,33 @@ const flatShade = (color: Rgba, alpha: number): Shade => ({
   thin: false,
 });
 
-const shadedBest = (fg: Rgba, back: Rgba, shade: Shade): number =>
-  Math.max(...shadedEnds(back, shade).map((end) => contrastRatio(fg, end)));
+const inkedOver = (fg: Rgba, tone: Rgba): Rgba =>
+  fg.a < 1 ? mixRgba(tone, fg, fg.a) : fg;
+
+const shadedBest = (fg: Rgba, back: Rgba, shade: Shade): number => {
+  const ends = shadedEnds(back, shade);
+
+  return Math.max(
+    ...ends.flatMap((end) =>
+      ends.map((tone) => contrastRatio(inkedOver(fg, tone), end))
+    )
+  );
+};
 
 const shadedWorst = (fg: Rgba, back: Rgba, shade: Shade): number => {
   const [floor, ceiling] = shadedEnds(back, shade);
-  const ink = luminance(fg);
+  const inks = [inkedOver(fg, floor), inkedOver(fg, ceiling)];
+  const tones = inks.map(luminance);
 
-  return ink >= luminance(floor) && ink <= luminance(ceiling)
+  return Math.max(...tones) >= luminance(floor) &&
+    Math.min(...tones) <= luminance(ceiling)
     ? 1
-    : Math.min(contrastRatio(fg, floor), contrastRatio(fg, ceiling));
+    : Math.min(
+        ...inks.flatMap((ink) => [
+          contrastRatio(ink, floor),
+          contrastRatio(ink, ceiling),
+        ])
+      );
 };
 
 const rimsGlyphs = (back: Rgba, shade: Shade, need: number): boolean =>
@@ -4595,19 +4661,19 @@ const glowClears = (
         item.blur <= GLOW_BLUR
     ) &&
     luminance(halo) > luminance(back) === lighter &&
-    contrastRatio(fg, back) >= need &&
+    contrastRatio(inkedOver(fg, back), back) >= need &&
     contrastRatio(halo, back) >= need
   );
 };
 
 const oneShadow = (
   sample: Sample,
-  ctx: RuleContext
+  ctx: RuleContext,
+  fade = 1
 ): { shadows: Shadow[]; first: Shadow | null; shade: Shade } | null => {
   const { style } = sample;
 
   if (
-    sample.fg.rgba.a < 1 ||
     textClipped(style) ||
     (stroked(style) && !haloStroke(style)) ||
     (usesLinePseudos(ctx) && linePseudoColors(sample.from, style))
@@ -4620,7 +4686,13 @@ const oneShadow = (
       ? []
       : shadowsOf(style.textShadow);
   const halo = strokeHalo(style);
-  const shadows = cast === null || halo === null ? null : [...cast, ...halo];
+  const shadows =
+    cast === null || halo === null
+      ? null
+      : [...cast, ...halo].map((shadow) => ({
+          ...shadow,
+          color: { ...shadow.color, a: shadow.color.a * fade },
+        }));
   const [first] = shadows ?? [];
 
   return shadows === null || first === undefined || shadows.length > MAX_COATS
@@ -4644,18 +4716,18 @@ const oneShadow = (
 
 const shadowClears = (
   sample: Sample,
-  back: Rgba,
+  { back, fade }: { back: Rgba; fade: number },
   need: number,
   ctx: RuleContext
 ): boolean => {
-  const one = oneShadow(sample, ctx);
+  const one = oneShadow(sample, ctx, fade);
 
   if (one === null) {
     return false;
   }
 
   const { first, shade, shadows } = one;
-  const fg = sample.fg.rgba;
+  const fg = { ...sample.fg.rgba, a: sample.fg.rgba.a * fade };
 
   if (shadedWorst(fg, back, shade) >= need) {
     return true;
@@ -4687,7 +4759,9 @@ const shadowClears = (
   );
 };
 
-const SHADES: readonly Rgba[] = [{ a: 1, b: 0, g: 0, r: 0 }, WHITE];
+const BLACK: Rgba = { a: 1, b: 0, g: 0, r: 0 };
+
+const SHADES: readonly Rgba[] = [BLACK, WHITE];
 
 const SAMPLED: TextBox = { node: null, rect: null, sized: false };
 
@@ -5230,10 +5304,8 @@ const mixesOver = (
   return { backs, texts };
 };
 
-const shadowKnown = (walked: Walked, canvas: Canvas, sample: Sample): boolean =>
-  walked.reasons.length === 0 &&
-  (walked.opaque || !canvas.unknown) &&
-  sample.fg.rgba.a >= 1;
+const shadowKnown = (walked: Walked, canvas: Canvas): boolean =>
+  walked.reasons.length === 0 && (walked.opaque || !canvas.unknown);
 
 const nativeClears = (
   sample: Sample,
@@ -5328,13 +5400,38 @@ const clearedBy = (
   }
 
   return reason === SHADOW_REASON &&
-    shadowKnown(walked, canvas, sample) &&
+    shadowKnown(walked, canvas) &&
     variantsOf(walked).every((variant) => {
       composeMixes(chain, sample.fg.rgba, canvas, ctx, variant);
 
-      return shadowClears(sample, { ...BACK_MIX }, need, ctx);
+      const fade = fadeOver(chain, sample.fg.rgba, ctx);
+
+      return (
+        fade !== null &&
+        shadowClears(sample, { back: { ...BACK_MIX }, fade }, need, ctx)
+      );
     })
     ? { backs: [], lid: null }
+    : null;
+};
+
+const fadeOver = (
+  chain: readonly Element[],
+  fg: Rgba,
+  ctx: RuleContext
+): number | null => {
+  let fade = 1;
+
+  for (const [at, node] of indexed(chain)) {
+    fade *= opacityAt(readLayer(node, ctx), at, false);
+  }
+
+  const ink = inkedOver({ ...fg, a: fg.a * fade }, BACK_MIX);
+
+  return CHANNELS.every(
+    (channel) => Math.abs(ink[channel] - TEXT_MIX[channel]) <= 1 / BYTE
+  )
+    ? fade
     : null;
 };
 
@@ -5344,10 +5441,7 @@ const shadowFails = (
 ): number | null => {
   const one = oneShadow(sample, ctx);
 
-  if (
-    one === null ||
-    (bound === null && !shadowKnown(walked, canvas, sample))
-  ) {
+  if (one === null || (bound === null && !shadowKnown(walked, canvas))) {
     return null;
   }
 
@@ -5358,10 +5452,12 @@ const shadowFails = (
     composeMixes(CHAIN, sample.fg.rgba, canvas, ctx, variant);
 
     const back = { ...BACK_MIX };
+    const fg = sample.fg.rgba;
+    const fade = fadeOver(CHAIN, fg, ctx) ?? 1;
 
     outlined ||= rimsGlyphs(back, one.shade, need);
 
-    return shadedBest(sample.fg.rgba, back, one.shade);
+    return shadedBest({ ...fg, a: fg.a * fade }, back, one.shade);
   });
   const best = Math.max(...ratios);
 
@@ -5664,6 +5760,21 @@ const sealsHull = (
     return layer.opacity === 1 && layer.group === null;
   });
 
+const boundable = (
+  sample: Sample,
+  { canvas, walked }: { canvas: Canvas; walked: Walked },
+  ctx: RuleContext
+): boolean => {
+  const reason = textReason(sample.from, sample.style, sample.fg.rgba.a, ctx);
+
+  return (
+    walked.maybe.length === 0 &&
+    walked.reasons.every((item) => item === IMAGE_REASON) &&
+    (reason === null || reason === SHADOW_REASON) &&
+    (walked.opaque || !canvas.unknown)
+  );
+};
+
 const hullBound = (
   el: Element,
   chain: Element[],
@@ -5679,17 +5790,14 @@ const hullBound = (
   const hulls = textRect === null ? null : imageHulls(chain, textRect, ctx);
   const combos = hulls === null ? null : combosOf(hulls);
 
-  if (
-    combos === null ||
-    walked.maybe.length > 0 ||
-    walked.reasons.some((item) => item !== IMAGE_REASON) ||
-    (reason !== null && !shaded) ||
-    (!walked.opaque && canvas.unknown)
-  ) {
+  if (combos === null || !boundable(sample, { canvas, walked }, ctx)) {
     return null;
   }
 
-  const shadow = shaded ? (oneShadow(sample, ctx)?.shade ?? null) : null;
+  const shadow =
+    shaded && sample.fg.rgba.a >= 1
+      ? (oneShadow(sample, ctx)?.shade ?? null)
+      : null;
 
   if (hulls === null || (shaded && shadow === null)) {
     return null;
@@ -5794,13 +5902,46 @@ const overUnder = (
 
 const HIGHEST = 22;
 
-const castHolds = (sample: Sample, need: number): boolean =>
-  sample.style.textShadow === "none" ||
-  (shadowsOf(sample.style.textShadow)?.every(
-    ({ color }) =>
-      color.a === 0 || contrastRatio(sample.fg.rgba, { ...color, a: 1 }) >= need
-  ) ??
-    false);
+const NEARLY_WHITE = 0.94;
+
+const stands = (fg: Rgba, tone: Rgba, need: number): boolean =>
+  contrastRatio(inkedOver(fg, tone), tone) >= need;
+
+const lightens = (fg: Rgba, tone: Rgba): boolean =>
+  luminance(inkedOver(fg, tone)) > luminance(tone);
+
+const castsOf = (sample: Sample): Rgba[] | null =>
+  sample.style.textShadow === "none"
+    ? []
+    : (shadowsOf(sample.style.textShadow)
+        ?.filter(({ color }) => color.a > 0)
+        .map(({ color }) => ({ ...color, a: 1 })) ?? null);
+
+const castHolds = (sample: Sample, back: Rgba, need: number): boolean => {
+  const fg = sample.fg.rgba;
+
+  return (
+    castsOf(sample)?.every(
+      (cast) =>
+        stands(fg, cast, need) && lightens(fg, cast) === lightens(fg, back)
+    ) ?? false
+  );
+};
+
+const castHoldsAnywhere = (sample: Sample, need: number): boolean => {
+  const fg = sample.fg.rgba;
+  const overDark = stands(fg, BLACK, need);
+
+  return (
+    overDark !== stands(fg, WHITE, need) &&
+    (castsOf(sample)?.every(
+      (cast) =>
+        stands(fg, cast, need) &&
+        (overDark || Math.min(cast.r, cast.g, cast.b) >= NEARLY_WHITE)
+    ) ??
+      false)
+  );
+};
 
 const shadedPass = (
   el: Element,
@@ -5813,7 +5954,7 @@ const shadedPass = (
     el,
     sample,
     CHAIN,
-    castHolds(sample, need) ? need : HIGHEST,
+    castHolds(sample, back, need) ? need : HIGHEST,
     ctx,
     () => back
   );
@@ -5839,13 +5980,42 @@ const clearedPass = (
   return null;
 };
 
+const paintedUnder = (el: Element, ctx: RuleContext): boolean => {
+  const text = shown(el, TEXT_BOX);
+
+  return (
+    text === null ||
+    underOthers(
+      el,
+      text,
+      ctx,
+      (painter) => paintsAbove(painter, el),
+      false,
+      true,
+      true,
+      true
+    )
+  );
+};
+
+const shadeOnly = (
+  reason: string | null,
+  el: Element,
+  { canvas, ctx, walked }: Judged
+): boolean =>
+  reason === SHADOW_REASON &&
+  shadowKnown(walked, canvas) &&
+  !paintedUnder(el, ctx);
+
 const earlyOutcome = (
   reason: string | null,
   bound: "passes" | Fills | null,
   el: Element,
   text: TextBox,
-  { canvas, ctx, need, sample, walked }: Judged
+  judged: Judged
 ): Finding | null | undefined => {
+  const { canvas, ctx, need, sample, walked } = judged;
+
   if (bound === "passes") {
     return null;
   }
@@ -5869,6 +6039,8 @@ const earlyOutcome = (
       ? shadedPass(el, sample, need, ctx)
       : clearedPass(el, sample, need, cleared, ctx);
   }
+
+  LAST.shaded = shadeOnly(reason, el, judged);
 
   const mixes =
     (reason === IMAGE_REASON || reason === BACKDROP_REASON) &&
@@ -9451,7 +9623,7 @@ const blendedOutcome = (
       ? { coats: [], thin: false }
       : (oneShadow(sample, ctx)?.shade ?? null);
 
-  if (plain === null) {
+  if (plain === null || (fg.a < 1 && plain.coats.length > 0)) {
     return undefined;
   }
 
@@ -10551,6 +10723,7 @@ const LAST = {
   seen: new WeakMap<RuleContext, WeakMap<Element, Kept>>(),
   slides: false,
   tinted: false,
+  shaded: false,
 };
 
 const keptOf = (ctx: RuleContext): WeakMap<Element, Kept> => {
@@ -10820,6 +10993,18 @@ const keptOr = (
   return kept?.target === ctx.target ? kept.found : found;
 };
 
+const UPROOTED = new WeakSet<Element>();
+
+const looseOr = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  const kept = keptOr(el, found, ctx);
+
+  return UPROOTED.has(el) ? found : kept;
+};
+
 const EARLY_WAIT_MS = 50;
 
 const bareTo = (
@@ -11056,6 +11241,7 @@ const REPLAYABLE: ReadonlySet<string> = new Set([
   PSEUDO_REASON,
   MEDIA_REASON,
   COVERED_REASON,
+  SHADOW_REASON,
 ]);
 
 const REPLAY_CONTROLS = "button, select, input, textarea, meter, progress";
@@ -11077,6 +11263,10 @@ const slidden = (found: Finding | null): Finding | null =>
   LAST.slides && found !== null && undecided(found)
     ? { ...found, reason: MOVING_REASON }
     : found;
+
+const castDecides = (sample: Sample, ctx: RuleContext): boolean =>
+  visibleShadow(sample.style.textShadow) &&
+  (LAST.shaded || !castHoldsAnywhere(sample, needOf(sample, ctx)));
 
 const replayable = (
   el: Element,
@@ -11102,7 +11292,8 @@ const replayable = (
     sample.sealed ||
     sample.from !== el ||
     sample.first?.parentNode !== el ||
-    textClipped(sample.style)
+    textClipped(sample.style) ||
+    castDecides(sample, ctx)
   ) {
     return null;
   }
@@ -11347,7 +11538,7 @@ const mixed = (
   }
 
   if (outcome.loose) {
-    return keptOr(el, found, ctx);
+    return looseOr(el, found, ctx);
   }
 
   return outcome.spot === null || outcome.seen < need
@@ -11355,16 +11546,21 @@ const mixed = (
     : spotted(el, sample, outcome.spot, ctx);
 };
 
+const waitsWith = (
+  el: Element,
+  found: Finding | null,
+  { waits }: Outcome,
+  ctx: RuleContext
+): Finding | null =>
+  waits && found !== null && !approximate(found)
+    ? keptOr(el, late(el, ctx) ? found : null, ctx)
+    : found;
+
 const castUnseen = (
   sample: Sample,
-  found: Finding | null,
   { worst }: Outcome,
   need: number
-): boolean =>
-  visibleShadow(sample.style.textShadow) &&
-  found !== null &&
-  !approximate(found) &&
-  !(worst >= need && castHolds(sample, need));
+): boolean => visibleShadow(sample.style.textShadow) && worst < need;
 
 const replayed = (
   el: Element,
@@ -11409,8 +11605,8 @@ const replayed = (
 
   const need = needOf(sample, ctx);
 
-  if (castUnseen(sample, found, outcome, need)) {
-    return found;
+  if (castUnseen(sample, outcome, need)) {
+    return waitsWith(el, found, outcome, ctx);
   }
 
   if (found !== null && approximate(found)) {
@@ -11422,7 +11618,7 @@ const replayed = (
   if (outcome.worst >= need) {
     LAST.painted = true;
 
-    return outcome.loose ? keptOr(el, null, ctx) : null;
+    return outcome.loose ? looseOr(el, null, ctx) : null;
   }
 
   if (outcome.best >= need) {
@@ -11430,7 +11626,7 @@ const replayed = (
   }
 
   if (outcome.loose) {
-    return keptOr(el, found, ctx);
+    return looseOr(el, found, ctx);
   }
 
   return outcome.veiled
@@ -11600,7 +11796,8 @@ const stillFails = (
   return found?.tier === "certain" &&
     data?.fg !== undefined &&
     data.fg === found.data?.fg &&
-    data.bg === found.data.bg
+    data.bg === found.data.bg &&
+    !paintedUnder(el, ctx)
     ? found
     : null;
 };
@@ -11956,7 +12153,7 @@ const barelyThere = (el: Element, ctx: RuleContext): boolean => {
   return left < ASLEEP && still;
 };
 
-type Homed = { found: Finding | null; look: string; target: string };
+type Homed = { found: Finding | null; home: Home; target: string };
 
 const HOMED = new WeakMap<RuleContext, WeakMap<Element, Homed>>();
 
@@ -11970,27 +12167,39 @@ const homedOf = (ctx: RuleContext): WeakMap<Element, Homed> => {
 
 const homeVerdict = (
   el: Element,
-  look: string,
+  home: Home,
   ctx: RuleContext
 ): Homed | null => {
   const homed = homedOf(ctx).get(el);
 
-  return homed?.look === look && homed.target === ctx.target ? homed : null;
+  if (homed === undefined) {
+    return null;
+  }
+
+  if (homed.target === ctx.target && stillHome(home, homed.home, ctx)) {
+    return homed;
+  }
+
+  homedOf(ctx).delete(el);
+  UPROOTED.add(el);
+
+  return null;
 };
 
 const atHome = (
   el: Element,
-  look: string | null,
+  home: Home | null,
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
   if (
-    look !== null &&
+    home !== null &&
     atRest() &&
     !LAST.held &&
     found?.reason !== MOVING_REASON
   ) {
-    homedOf(ctx).set(el, { found, look, target: ctx.target });
+    homedOf(ctx).set(el, { found, home, target: ctx.target });
+    UPROOTED.delete(el);
   }
 
   return found;
@@ -12010,8 +12219,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     };
   }
 
-  const look = pinLook(el);
-  const homed = look === null || atRest() ? null : homeVerdict(el, look, ctx);
+  const home = homeOf(el, ctx);
+  const homed = home === null || atRest() ? null : homeVerdict(el, home, ctx);
 
   if (homed !== null) {
     wakeAtRest(el, ctx);
@@ -12023,6 +12232,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   LAST.painted = false;
   LAST.plain = false;
   LAST.scrolled = false;
+  LAST.shaded = false;
   LAST.slides = false;
   LAST.tinted = false;
   RANGED.back = null;
@@ -12052,7 +12262,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
     const seen = awakened(el, calmed(el, found, ctx), ctx);
 
-    return atHome(el, look, remember(el, ctx, byWord(el, seen, ctx)), ctx);
+    return atHome(el, home, remember(el, ctx, byWord(el, seen, ctx)), ctx);
   } finally {
     CHAIN.length = 0;
     FADES.length = 0;

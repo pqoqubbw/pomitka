@@ -2866,6 +2866,7 @@ type Maybe = {
   slot: number;
   color: Rgba;
   above: boolean;
+  grain?: true;
   top?: string;
 };
 
@@ -3016,6 +3017,7 @@ const place = (
       ...EXTREMES.map((tone) => ({
         above: slot === null,
         color: { ...tone, a: fill.faint },
+        grain: true as const,
         slot: slot ?? at,
       }))
     );

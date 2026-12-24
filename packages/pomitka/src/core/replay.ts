@@ -7860,7 +7860,6 @@ const drawable = (el: Element): boolean => {
 
   return (
     !matchMedia("(forced-colors: active)").matches &&
-    !visibleShadow(own.textShadow) &&
     !((leadingNumber(own.webkitTextStrokeWidth) || 0) > 0)
   );
 };

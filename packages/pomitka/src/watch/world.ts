@@ -5,7 +5,10 @@ type Ledger = World & {
   note: (record: MutationRecord) => void;
   hover: (el: Element | null) => void;
   shift: () => void;
+  stir: (el: Element | null) => void;
 };
+
+const MAX_STIRRED = 400;
 
 const TEXT_LOG = 256;
 
@@ -57,6 +60,59 @@ const parentOfText = (record: MutationRecord): Element | null => {
     record.type === "characterData" ? record.target.parentNode : record.target;
 
   return node instanceof Element ? node : null;
+};
+
+const createStirs = (): Pick<Ledger, "stir" | "stirredSince" | "turn"> => {
+  const refs = new WeakMap<Element, WeakRef<Element>>();
+  const stirred = new Map<WeakRef<Element>, number>();
+  let turn = 0;
+  let floor = 0;
+
+  const stir = (el: Element | null): void => {
+    turn += 1;
+
+    if (el === null) {
+      stirred.clear();
+      floor = turn;
+
+      return;
+    }
+
+    const ref = refs.get(el) ?? new WeakRef(el);
+
+    refs.set(el, ref);
+    stirred.delete(ref);
+    stirred.set(ref, turn);
+
+    const [oldest] = stirred;
+
+    if (stirred.size > MAX_STIRRED && oldest !== undefined) {
+      const [past, at] = oldest;
+
+      stirred.delete(past);
+      floor = at;
+    }
+  };
+
+  const stirredSince = (since: number): readonly Element[] | null => {
+    if (since < floor) {
+      return null;
+    }
+
+    const found: Element[] = [];
+
+    for (const [ref, at] of stirred) {
+      const el = at > since ? ref.deref() : undefined;
+
+      if (el !== undefined) {
+        found.push(el);
+      }
+    }
+
+    return found;
+  };
+
+  return { stir, stirredSince, turn: () => turn };
 };
 
 const createWorld = (watches: (root: ShadowRoot) => boolean): Ledger => {
@@ -118,6 +174,7 @@ const createWorld = (watches: (root: ShadowRoot) => boolean): Ledger => {
     mark,
     note,
     shift,
+    ...createStirs(),
     touched,
     watches,
   };
