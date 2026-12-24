@@ -505,6 +505,7 @@ describe("contrast on faded, masked and pinned layers", () => {
       <div style="height: 1600px; transform: translateY(40px); background: rgb(230, 230, 230)"></div>
       <div style="position: fixed; left: 0; bottom: 0; width: 100%; padding: 20px; background: #fff; font: 14px/20px sans-serif">
         <p style="margin: 0; color: #999" data-expect="contrast:certain">This site uses cookies</p>
+        <p style="margin: 0; color: #888; opacity: 0.8" data-expect="contrast:certain">Show details</p>
       </div></section>`;
 
     scrollTo(0, 900);

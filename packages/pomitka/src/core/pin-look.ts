@@ -572,14 +572,11 @@ const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
 
 const shielded = (el: Element, text: DOMRect): boolean => {
   let solid = false;
-  let clear = true;
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     const style = getComputedStyle(at);
 
     const box = at.getBoundingClientRect();
-
-    clear &&= style.opacity === "1" && style.maskImage === "none";
 
     solid ||=
       parseColor(style.backgroundColor)?.rgba.a === 1 &&
@@ -590,8 +587,10 @@ const shielded = (el: Element, text: DOMRect): boolean => {
       box.right >= text.right &&
       box.bottom >= text.bottom;
 
+    solid &&= style.opacity === "1" && style.maskImage === "none";
+
     if (PINS.has(style.position)) {
-      return solid && clear;
+      return solid;
     }
   }
 
