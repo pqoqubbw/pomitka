@@ -478,4 +478,38 @@ describe("paint near a text", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([
+    ["a light page gradient", "rgb(255, 255, 255), rgb(226, 232, 240)", ""],
+    [
+      "a dark page gradient",
+      "rgb(15, 23, 42), rgb(30, 41, 59)",
+      'data-expect="contrast:certain"',
+    ],
+  ])("puts a fill behind the words above %s", async (_n, stops, expects) => {
+    const dark = expects !== "";
+
+    document.body.style.cssText = `margin: 0; background: linear-gradient(${stops})`;
+
+    document.body.innerHTML = `
+      <style>
+        .pill { position: relative; display: inline-block; margin: 20px; padding: 10px 20px; color: rgb(255, 255, 255); font: 16px Arial; }
+        .pill::before { content: ""; position: absolute; inset: 0; z-index: -1; background: ${dark ? "rgb(226, 232, 240)" : "rgb(30, 41, 59)"}; }
+      </style>
+      <a class="pill" ${expects}>Get started now</a>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("sees words that run out of a box with a gradient", async () => {
+    document.body.innerHTML = `
+      <style>.tag { width: 60px; padding: 8px; background: linear-gradient(135deg, rgb(15, 23, 42), rgb(30, 27, 75)); color: rgb(255, 255, 255); font: 16px Arial; white-space: nowrap; }</style>
+      <div style="background: rgb(255, 255, 255)"><div class="tag" data-expect="contrast:certain" data-expect-webkit="contrast:review">Some words here</div><div class="tag" style="line-height: 1; padding: 0 8px">Words</div></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

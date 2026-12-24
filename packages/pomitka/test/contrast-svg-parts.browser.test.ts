@@ -104,6 +104,20 @@ describe("svg parts that a copy cannot draw", () => {
       )}`,
     ],
     [
+      "a stroke whose attribute reads a variable of the copy",
+      scene(
+        `${line('d="M0 60H400" stroke="#111" stroke-width="var(--wire, 2)"')}<use href="#part" style="--wire: 80"/>`,
+        words(20, 75, DARK)
+      ),
+    ],
+    [
+      "a stroke whose paint comes from a variable on the copy",
+      `<style>.wire { stroke: var(--ink); }</style>${scene(
+        `${line('class="wire" d="M0 60H400" stroke-width="80"')}<use href="#part" style="--ink: #111"/>`,
+        words(20, 75, DARK)
+      )}`,
+    ],
+    [
       "a stroke as wide as a share of the drawing",
       scene(
         `${line('d="M0 600H4000" stroke="#111" stroke-width="20%"')}<use href="#part"/>`,

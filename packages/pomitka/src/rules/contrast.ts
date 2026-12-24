@@ -4236,6 +4236,83 @@ const textExtent = (el: Element): DOMRect => {
 const onCanvas = (node: Element, ctx: RuleContext): boolean =>
   node === DOC.documentElement(document) || node === canvasOwner(ctx);
 
+const LINE_SLACK = 0.25;
+
+const cutsAt = (style: CSSStyleDeclaration): boolean =>
+  (style.overflowX !== "visible" || style.overflowY !== "visible") &&
+  !BOXLESS.has(style.display) &&
+  (style.overflowClipMargin === undefined ||
+    leadingNumber(style.overflowClipMargin) === 0);
+
+const shownIn = (
+  chain: readonly Element[],
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): DOMRect => {
+  let free: Free = "";
+  let rect = text;
+
+  for (const at of chain) {
+    const { style } = readLayer(at, ctx);
+
+    free = freed(free, style);
+
+    if (free === "" && cutsAt(style) && at !== DOC.body(document)) {
+      const box = rectOf(at, ctx);
+
+      rect = clipTo(
+        rect,
+        new DOMRect(
+          style.overflowX === "visible" ? rect.left : box.left,
+          style.overflowY === "visible" ? rect.top : box.top,
+          style.overflowX === "visible" ? rect.width : box.width,
+          style.overflowY === "visible" ? rect.height : box.height
+        )
+      );
+    }
+
+    if (at === node) {
+      break;
+    }
+
+    free = freeOf(free, style);
+  }
+
+  return rect;
+};
+
+const leaves = (
+  chain: readonly Element[],
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const [first] = chain;
+
+  if (
+    first === undefined ||
+    node === DOC.documentElement(document) ||
+    node === canvasOwner(ctx)
+  ) {
+    return false;
+  }
+
+  const box = rectOf(node, ctx);
+  const slack =
+    leadingNumber(readLayer(first, ctx).style.fontSize) * LINE_SLACK;
+  const shown = shownIn(chain, node, text, ctx);
+
+  return (
+    shown.width > 0 &&
+    shown.height > 0 &&
+    (shown.left < box.left - 1 ||
+      shown.right > box.right + 1 ||
+      shown.top < box.top - slack ||
+      shown.bottom > box.bottom + slack)
+  );
+};
+
 type Cleared = { backs: readonly Rgba[]; lid: Element | null };
 
 const boundsOf = (tones: readonly Rgba[]): Rgba[] =>
@@ -4277,7 +4354,10 @@ const gradientClears = (
       const area = onCanvas(node, ctx) ? DOC.documentElement(document) : node;
       const text = textExtent(el);
 
-      if (area !== node && !contains(rectOf(area, ctx), text)) {
+      if (
+        leaves(chain, node, text, ctx) ||
+        (area !== node && !contains(rectOf(area, ctx), text))
+      ) {
         return null;
       }
 
@@ -4857,18 +4937,25 @@ const hullAt = (
 ): Rgba[] | null =>
   keptHull(style, { box, text }, ctx.pass("contrast:hulls", newHulls));
 
+const NOTHING: Rgba = { a: 0, b: 0, g: 0, r: 0 };
+
 const hullOf = (
   chain: readonly Element[],
   node: Element,
   text: DOMRect,
   ctx: RuleContext
-): Rgba[] | null =>
-  hullAt(
+): Rgba[] | null => {
+  const hull = hullAt(
     readLayer(node, ctx).style,
     travels(chain, node, ctx) || !steady(node, ctx) ? null : placeOf(node, ctx),
     text,
     ctx
   );
+
+  return hull !== null && leaves(chain, node, text, ctx)
+    ? [...hull, NOTHING]
+    : hull;
+};
 
 type Over = { backs: readonly Rgba[]; floor: Element; text: DOMRect };
 
@@ -5480,7 +5567,10 @@ const imageHulls = (
         return null;
       }
 
-      hulls.push({ at, colors });
+      hulls.push({
+        at: node === canvasOwner(ctx) ? chain.length - 1 : at,
+        colors,
+      });
 
       if (!showsBelow(colors, chain, { at, text }, ctx)) {
         return hulls;

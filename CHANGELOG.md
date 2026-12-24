@@ -92,6 +92,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` finds the fill that a `::before` or `::after` gives a button under `zoom` or `scale()`. White text on such a button could fail at 1:1.
 - `contrast` checks what lies between a text and a page gradient that stays in place while the page scrolls. White text on a light card used to pass when the gradient under the card was dark there.
 - `contrast` reads diagrams whose lines end in arrowheads or dots (SVG `marker`), and tables with collapsed borders. One arrow used to give `review` to every text the drawing could reach, and one bordered row did the same to its neighbors.
+- `contrast` counts a gradient on `body` under a pseudo-element with a negative `z-index`. It used to put the gradient on top, so white text on a dark pill could fail and dark text on the same pill could pass.
+- `contrast` sees text that runs out of a box with a gradient over the page beside that box.
+- `contrast` compares text with a sticky bar inside a scroll box only where that box is, so the verdict of a fixed header no longer changes when a demo window scrolls by.
 
 ## 0.0.3 (2026-12-15)
 

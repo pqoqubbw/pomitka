@@ -11,7 +11,8 @@ import {
   viewFixed,
   textRects,
 } from "./cover";
-import { flatSheet, sheetsFor } from "./css-rules";
+import { derived, flatSheet, sheetsFor } from "./css-rules";
+import type { FlatItem, FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { probeControl, tagOf } from "./dom";
 import { attrOf, flatParentOf, isTextNode, matchesOf } from "./el";
@@ -2369,25 +2370,70 @@ const strokeReach = (styles: readonly CSSStyleDeclaration[]): number => {
   return width * Math.max(1, spike);
 };
 
-const STROKE_SIZES = ["stroke-width", "stroke-miterlimit"] as const;
+const LINED = ["stroke", "stroke-width", "stroke-miterlimit", ...TIPS] as const;
+
+const FIXED_LINE = /^(?!.*var\()/u;
 
 const FIXED_SIZE = /^(?:[\d.]+(?:px)?)?$/u;
 
+const bends = (name: (typeof LINED)[number], value: string): boolean =>
+  !(
+    name === "stroke-width" || name === "stroke-miterlimit"
+      ? FIXED_SIZE
+      : FIXED_LINE
+  ).test(value.trim());
+
 const elastic = (style: CSSStyleDeclaration): boolean =>
-  STROKE_SIZES.some((name) => !FIXED_SIZE.test(style.getPropertyValue(name)));
+  LINED.some((name) => bends(name, style.getPropertyValue(name)));
 
-const stretchy = (part: Element): boolean =>
+const BENT = new WeakMap<FlatSheet, readonly FlatItem[]>();
+
+const bentIn = (sheet: CSSStyleSheet): readonly FlatItem[] | null => {
+  const flat = flatSheet(sheet);
+
+  return flat === null
+    ? null
+    : derived(BENT, flat, () =>
+        flat.items.filter(
+          ({ names, style }) =>
+            LINED.some((name) => names.includes(name)) && elastic(style)
+        )
+      );
+};
+
+const newBent = (): Map<Element, readonly FlatItem[] | null> => new Map();
+
+const bentFor = (
+  part: Element,
+  ctx: RuleContext
+): readonly FlatItem[] | null => {
+  const root = part.getRootNode();
+  const home =
+    root instanceof ShadowRoot ? root.host : DOC.documentElement(document);
+  const known = ctx.pass("replay:bent", newBent);
+  let items = known.get(home);
+
+  if (items === undefined) {
+    const found = sheetsFor(part).map(bentIn);
+
+    items = found.includes(null) ? null : found.flatMap((list) => list ?? []);
+    known.set(home, items);
+  }
+
+  return items;
+};
+
+const stretchy = (part: Element, ctx: RuleContext): boolean =>
   (part instanceof SVGElement && elastic(part.style)) ||
-  sheetsFor(part).some((sheet) =>
-    (flatSheet(sheet)?.items ?? []).some(
-      ({ names, selector, style }) =>
-        STROKE_SIZES.some((name) => names.includes(name)) &&
-        elastic(style) &&
-        matchesOf(part, selector)
-    )
-  );
+  LINED.some((name) => bends(name, attrOf(part, name) ?? "")) ||
+  (bentFor(part, ctx)?.some(({ selector }) => matchesOf(part, selector)) ??
+    true);
 
-const blankReach = (el: Element, source: Element): number | null => {
+const blankReach = (
+  el: Element,
+  source: Element,
+  ctx: RuleContext
+): number | null => {
   const styles = [getComputedStyle(el)];
   let zoom = 1;
   let glyphs = 0;
@@ -2398,7 +2444,7 @@ const blankReach = (el: Element, source: Element): number | null => {
 
     if (
       !flatPart(part, style) ||
-      (part !== el && stretchy(part)) ||
+      (part !== el && stretchy(part, ctx)) ||
       FRAMES.has(tag) ||
       (part !== el && tag === "use")
     ) {
@@ -2423,9 +2469,13 @@ const blankReach = (el: Element, source: Element): number | null => {
   return Number.isFinite(reach) ? reach : null;
 };
 
-const blankPlace = (el: Element, source: Element): string | null => {
+const blankPlace = (
+  el: Element,
+  source: Element,
+  ctx: RuleContext
+): string | null => {
   const box = boxOf(el);
-  const reach = blankReach(el, source);
+  const reach = blankReach(el, source, ctx);
 
   if (box === null || reach === null) {
     return null;
@@ -2462,7 +2512,9 @@ const blankOf = (
   }
 
   const ported = FRAMES.has(tagOf(source));
-  const place = ported ? portOf(el, source, style) : blankPlace(el, source);
+  const place = ported
+    ? portOf(el, source, style)
+    : blankPlace(el, source, sketch.ctx);
 
   if (
     place === null ||

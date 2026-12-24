@@ -152,6 +152,23 @@ describe("pinned layers and moving cards on real sites", () => {
     }
   );
 
+  it("compares a fixed header with a sticky bar only where the scroll box around the bar is (buildwithfern.com)", async () => {
+    document.body.innerHTML = `
+      <div style="padding-top: 500px; background: rgb(240, 240, 240)">
+        <header style="position: fixed; inset: 0 0 auto 0; z-index: 99; height: 60px; background: rgba(240, 240, 240, 0.5)"><span data-expect="contrast:certain" style="color: rgb(111, 111, 111); font: 16px Arial">Bar words</span></header>
+        <div style="position: relative; width: 400px; height: 300px">
+          <div style="position: absolute; inset: 0; overflow: auto">
+            <div style="position: sticky; top: 0; z-index: 50; height: 40px; background: rgb(255, 255, 255)"><video width="60" height="20" loop></video></div>
+            <div style="height: 900px"></div>
+          </div>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("drops the kept verdict of a button that is disabled off screen", async () => {
     document.body.innerHTML = MARQUEE;
 

@@ -2858,6 +2858,48 @@ const extentOf = (ctx: RuleContext): readonly [number, number] =>
     ] as const;
   });
 
+const frameAround = (pin: Pinned): Box | null => {
+  const root = DOC.documentElement(document);
+  let frame: Element | null = null;
+  let free = false;
+  let loose = false;
+
+  for (
+    let at = flatParentOf(pin.el);
+    at && at !== root;
+    at = flatParentOf(at)
+  ) {
+    const s = getComputedStyle(at);
+
+    if (scrolls(s) && !viewportFlow(at)) {
+      frame = at;
+      loose = free && s.position === "static";
+    }
+
+    if (PINNED.has(s.position)) {
+      return null;
+    }
+
+    free = s.position === "absolute" || (free && s.position === "static");
+  }
+
+  return frame === null || loose
+    ? null
+    : shift(boxOf(frame.getBoundingClientRect()), scrollX, scrollY);
+};
+
+const framed = (pin: Pinned, ctx: RuleContext): Box | null => {
+  const frames = ctx.pass("cover:frames", () => new Map<Element, Box | null>());
+  let frame = frames.get(pin.el);
+
+  if (frame === undefined) {
+    frame = frameAround(pin);
+    frames.set(pin.el, frame);
+  }
+
+  return frame;
+};
+
 const sweeps = (
   box: Box,
   text: Box,
@@ -2885,12 +2927,15 @@ const sweeps = (
     ranges.set(pin.el, range);
   }
 
+  if (range === null) {
+    const frame = framed(pin, ctx);
+
+    return frame === null || meets(frame, text);
+  }
+
   const view = shift(text, -scrollX, -scrollY);
 
-  return (
-    range === null ||
-    (box.top + range.up < view.bottom && box.bottom + range.down > view.top)
-  );
+  return box.top + range.up < view.bottom && box.bottom + range.down > view.top;
 };
 
 const inView = (box: Box): boolean =>
@@ -3369,12 +3414,12 @@ const trackOf = (
     block = flatParentOf(block);
   }
 
-  if (
-    pin.fixed ||
-    block === null ||
-    innerScroller(pin.el, DOC.documentElement(document)) !== null
-  ) {
+  if (pin.fixed || block === null) {
     return null;
+  }
+
+  if (innerScroller(pin.el, DOC.documentElement(document)) !== null) {
+    return framed(pin, ctx);
   }
 
   const own = pin.el.getBoundingClientRect();

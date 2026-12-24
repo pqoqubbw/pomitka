@@ -156,7 +156,7 @@ describe("layers that add up under a text", () => {
         under: drawing(
           '<defs><marker id="arrow-head" markerWidth="160" markerHeight="100" refX="0" refY="50" markerUnits="userSpaceOnUse"><rect width="160" height="100" fill="rgb(50, 50, 50)"></rect></marker></defs><path d="M0 40h36" stroke="rgb(50, 50, 50)" marker-end="url(#arrow-head)"></path>'
         ),
-        want: REVIEW,
+        want: FAILS,
       },
     ],
   ])("%s", async (_, look) => {
