@@ -81,8 +81,6 @@ type World = {
   touched: (since: Mark) => readonly (Element | null)[] | null;
   watches: (root: ShadowRoot) => boolean;
   era: () => object;
-  turn: () => number;
-  stirredSince: (turn: number) => readonly Element[] | null;
 };
 
 type RuleContext = {

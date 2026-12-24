@@ -168,7 +168,7 @@ import {
   sunkBelow,
 } from "../core/order";
 import type { Levels } from "../core/picture";
-import { homeOf, stillHome } from "../core/pin-look";
+import { homeOf, pinHolder, stillHome, swaysUnder } from "../core/pin-look";
 import type { Home } from "../core/pin-look";
 import { askAnew, toneSamples, whenRead } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
@@ -4666,10 +4666,14 @@ const glowClears = (
   );
 };
 
+type Setting = { back: Rgba; ink: Rgba; tone: (color: Rgba) => Rgba };
+
+const asWritten = (color: Rgba): Rgba => color;
+
 const oneShadow = (
   sample: Sample,
   ctx: RuleContext,
-  fade = 1
+  tone: Setting["tone"] = asWritten
 ): { shadows: Shadow[]; first: Shadow | null; shade: Shade } | null => {
   const { style } = sample;
 
@@ -4691,7 +4695,7 @@ const oneShadow = (
       ? null
       : [...cast, ...halo].map((shadow) => ({
           ...shadow,
-          color: { ...shadow.color, a: shadow.color.a * fade },
+          color: tone(shadow.color),
         }));
   const [first] = shadows ?? [];
 
@@ -4716,18 +4720,17 @@ const oneShadow = (
 
 const shadowClears = (
   sample: Sample,
-  { back, fade }: { back: Rgba; fade: number },
+  { back, ink: fg, tone }: Setting,
   need: number,
   ctx: RuleContext
 ): boolean => {
-  const one = oneShadow(sample, ctx, fade);
+  const one = oneShadow(sample, ctx, tone);
 
   if (one === null) {
     return false;
   }
 
   const { first, shade, shadows } = one;
-  const fg = { ...sample.fg.rgba, a: sample.fg.rgba.a * fade };
 
   if (shadedWorst(fg, back, shade) >= need) {
     return true;
@@ -5402,36 +5405,47 @@ const clearedBy = (
   return reason === SHADOW_REASON &&
     shadowKnown(walked, canvas) &&
     variantsOf(walked).every((variant) => {
-      composeMixes(chain, sample.fg.rgba, canvas, ctx, variant);
+      const setting = settingOf(sample.fg.rgba, canvas, ctx, variant);
 
-      const fade = fadeOver(chain, sample.fg.rgba, ctx);
-
-      return (
-        fade !== null &&
-        shadowClears(sample, { back: { ...BACK_MIX }, fade }, need, ctx)
-      );
+      return setting !== null && shadowClears(sample, setting, need, ctx);
     })
     ? { backs: [], lid: null }
     : null;
 };
 
-const fadeOver = (
-  chain: readonly Element[],
+const settingOf = (
   fg: Rgba,
-  ctx: RuleContext
-): number | null => {
-  let fade = 1;
+  canvas: Canvas,
+  ctx: RuleContext,
+  variant: Layers
+): Setting | null => {
+  const [low, high] = [BLACK, WHITE].map((color) => {
+    composeMixes(CHAIN, color, canvas, ctx, variant);
 
-  for (const [at, node] of indexed(chain)) {
-    fade *= opacityAt(readLayer(node, ctx), at, false);
-  }
+    return { ...TEXT_MIX };
+  });
 
-  const ink = inkedOver({ ...fg, a: fg.a * fade }, BACK_MIX);
+  composeMixes(CHAIN, fg, canvas, ctx, variant);
+
+  const back = { ...BACK_MIX };
+
+  const tone = (color: Rgba): Rgba => {
+    const at = (channel: (typeof CHANNELS)[number]): number => {
+      const from = low?.[channel] ?? 0;
+
+      return from + color[channel] * ((high?.[channel] ?? 1) - from);
+    };
+
+    return { a: color.a, b: at("b"), g: at("g"), r: at("r") };
+  };
+
+  const ink = tone(fg);
+  const drawn = inkedOver(ink, back);
 
   return CHANNELS.every(
-    (channel) => Math.abs(ink[channel] - TEXT_MIX[channel]) <= 1 / BYTE
+    (channel) => Math.abs(drawn[channel] - TEXT_MIX[channel]) <= 1 / BYTE
   )
-    ? fade
+    ? { back, ink, tone }
     : null;
 };
 
@@ -5439,29 +5453,31 @@ const shadowFails = (
   { canvas, ctx, need, sample, walked }: Judged,
   bound: Fills | null
 ): number | null => {
-  const one = oneShadow(sample, ctx);
-
-  if (one === null || (bound === null && !shadowKnown(walked, canvas))) {
+  if (bound === null && !shadowKnown(walked, canvas)) {
     return null;
   }
 
-  let outlined = false;
-  const ratios = (
-    bound === null ? variantsOf(walked) : [{ ...walked, fills: bound }]
-  ).map((variant) => {
-    composeMixes(CHAIN, sample.fg.rgba, canvas, ctx, variant);
+  let best = 0;
 
-    const back = { ...BACK_MIX };
-    const fg = sample.fg.rgba;
-    const fade = fadeOver(CHAIN, fg, ctx) ?? 1;
+  for (const variant of bound === null
+    ? variantsOf(walked)
+    : [{ ...walked, fills: bound }]) {
+    const setting = settingOf(sample.fg.rgba, canvas, ctx, variant);
+    const shade =
+      setting && (oneShadow(sample, ctx, setting.tone)?.shade ?? null);
 
-    outlined ||= rimsGlyphs(back, one.shade, need);
+    if (
+      setting === null ||
+      shade === null ||
+      rimsGlyphs(setting.back, shade, need)
+    ) {
+      return null;
+    }
 
-    return shadedBest({ ...fg, a: fg.a * fade }, back, one.shade);
-  });
-  const best = Math.max(...ratios);
+    best = Math.max(best, shadedBest(setting.ink, setting.back, shade));
+  }
 
-  return best < need && !outlined ? best : null;
+  return best < need ? best : null;
 };
 
 const DISABLED_CLASS = /(?:^|[-_])(?:disabled|inactive)$/iu;
@@ -5790,7 +5806,11 @@ const hullBound = (
   const hulls = textRect === null ? null : imageHulls(chain, textRect, ctx);
   const combos = hulls === null ? null : combosOf(hulls);
 
-  if (combos === null || !boundable(sample, { canvas, walked }, ctx)) {
+  if (
+    combos === null ||
+    (shaded && !unfaded(ctx)) ||
+    !boundable(sample, { canvas, walked }, ctx)
+  ) {
     return null;
   }
 
@@ -5928,11 +5948,19 @@ const castHolds = (sample: Sample, back: Rgba, need: number): boolean => {
   );
 };
 
-const castHoldsAnywhere = (sample: Sample, need: number): boolean => {
+const unfaded = (ctx: RuleContext): boolean =>
+  CHAIN.every((node) => readLayer(node, ctx).opacity === 1);
+
+const castHoldsAnywhere = (
+  sample: Sample,
+  need: number,
+  ctx: RuleContext
+): boolean => {
   const fg = sample.fg.rgba;
   const overDark = stands(fg, BLACK, need);
 
   return (
+    unfaded(ctx) &&
     overDark !== stands(fg, WHITE, need) &&
     (castsOf(sample)?.every(
       (cast) =>
@@ -11266,7 +11294,7 @@ const slidden = (found: Finding | null): Finding | null =>
 
 const castDecides = (sample: Sample, ctx: RuleContext): boolean =>
   visibleShadow(sample.style.textShadow) &&
-  (LAST.shaded || !castHoldsAnywhere(sample, needOf(sample, ctx)));
+  (LAST.shaded || !castHoldsAnywhere(sample, needOf(sample, ctx), ctx));
 
 const replayable = (
   el: Element,
@@ -11794,6 +11822,7 @@ const stillFails = (
   const found = kept?.target === ctx.target ? kept.found : null;
 
   return found?.tier === "certain" &&
+    !UPROOTED.has(el) &&
     data?.fg !== undefined &&
     data.fg === found.data?.fg &&
     data.bg === found.data.bg &&
@@ -12165,18 +12194,21 @@ const homedOf = (ctx: RuleContext): WeakMap<Element, Homed> => {
   return known;
 };
 
-const homeVerdict = (
-  el: Element,
-  home: Home,
-  ctx: RuleContext
-): Homed | null => {
-  const homed = homedOf(ctx).get(el);
+const homeVerdict = (el: Element, ctx: RuleContext): Homed | null => {
+  const homed = atRest() ? undefined : homedOf(ctx).get(el);
 
   if (homed === undefined) {
     return null;
   }
 
-  if (homed.target === ctx.target && stillHome(home, homed.home, ctx)) {
+  const home =
+    homed.target === ctx.target && pinHolder(el) !== null
+      ? stillHome(el, homed.home, ctx)
+      : null;
+
+  if (home !== null) {
+    homed.home = home;
+
     return homed;
   }
 
@@ -12188,16 +12220,23 @@ const homeVerdict = (
 
 const atHome = (
   el: Element,
-  home: Home | null,
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
-  if (
-    home !== null &&
-    atRest() &&
-    !LAST.held &&
-    found?.reason !== MOVING_REASON
-  ) {
+  if (pinHolder(el) === null) {
+    return found;
+  }
+
+  if (!atRest()) {
+    return found?.tier === "certain" && swaysUnder(el, ctx)
+      ? { ...found, reason: COVERED_REASON, tier: "review" }
+      : found;
+  }
+
+  const home =
+    LAST.held || found?.reason === MOVING_REASON ? null : homeOf(el, ctx);
+
+  if (home !== null) {
     homedOf(ctx).set(el, { found, home, target: ctx.target });
     UPROOTED.delete(el);
   }
@@ -12219,8 +12258,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     };
   }
 
-  const home = homeOf(el, ctx);
-  const homed = home === null || atRest() ? null : homeVerdict(el, home, ctx);
+  const homed = homeVerdict(el, ctx);
 
   if (homed !== null) {
     wakeAtRest(el, ctx);
@@ -12262,7 +12300,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
     const seen = awakened(el, calmed(el, found, ctx), ctx);
 
-    return atHome(el, home, remember(el, ctx, byWord(el, seen, ctx)), ctx);
+    return atHome(el, remember(el, ctx, byWord(el, seen, ctx)), ctx);
   } finally {
     CHAIN.length = 0;
     FADES.length = 0;

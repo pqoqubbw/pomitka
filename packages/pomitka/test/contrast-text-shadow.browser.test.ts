@@ -90,6 +90,20 @@ const cases = (): { name: string; html: string }[] => [
     name: "asks about white text with a white glow over a dark photo",
   },
   {
+    html: `<div style="position: relative; width: 300px; height: 80px">
+      <img alt="" src="${photo(0, 12)}" style="position: absolute; inset: 0; width: 300px; height: 80px">
+      <div style="position: relative; opacity: 0.6"><p ${ASKS} style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 700 17px/24px Arial; text-shadow: -1px -1px 0 #767676, 1px -1px 0 #767676, -1px 1px 0 #767676, 1px 1px 0 #767676">Sample words</p></div>
+    </div>`,
+    name: "asks about outlined text in a faded block over a photo",
+  },
+  {
+    html: `<div style="background: rgb(0, 0, 0)"><div style="background: rgb(255, 255, 255); opacity: 0.7">
+      <p ${ASKS} style="margin: 0; padding: 18px 20px; color: rgb(85, 85, 85); font: 700 17px/24px Arial; text-shadow: rgba(245, 158, 11, 0.8) 0 0 10px, rgb(245, 158, 11) 2px 4px 10px">Sample words</p>
+      <p style="margin: 0; padding: 18px 20px; color: rgb(20, 20, 20); font: 700 17px/24px Arial; text-shadow: rgb(255, 255, 255) 0 0 10px">Sample words</p>
+    </div></div>`,
+    name: "reads a shadow inside a faded card",
+  },
+  {
     html: over(
       photo(0, 6),
       ASKS,

@@ -3706,6 +3706,79 @@ const outOfReach = (el: Element, text: DOMRect): boolean => {
 const pinnedRoots = (ctx: RuleContext): Element[] =>
   indexOf(ctx).pinned.map((pin) => pin.el);
 
+type Layer = { box: Box; el: Element; text: boolean };
+
+const pinsOver = (island: Element, index: Index): boolean =>
+  index.pinned.some(({ el }) => el.contains(island));
+
+const paintersMeeting = (
+  index: Index,
+  island: Island,
+  region: DOMRect,
+  ctx: RuleContext
+): Layer[] => {
+  const place = inIsland(region, island, ctx);
+  const bands = index.bands.get(island);
+  const found = new Set<Painter>();
+
+  for (
+    let band = Math.floor(place.top / BAND);
+    band <= Math.floor(place.bottom / BAND);
+    band += 1
+  ) {
+    for (const painter of bands?.get(band) ?? []) {
+      if (meets(painter.box, place)) {
+        found.add(painter);
+      }
+    }
+  }
+
+  return [...found].map(({ box, el, text }) => ({
+    box: shift(box, -place.left, -place.top),
+    el,
+    text,
+  }));
+};
+
+const layersAt = (
+  el: Element,
+  rest: DOMRect,
+  ctx: RuleContext
+): readonly Layer[] => {
+  const index = indexOf(ctx);
+  const now = el.getBoundingClientRect();
+  const passed = new DOMRect(
+    rest.left - scrollX,
+    rest.top - scrollY,
+    rest.width,
+    rest.height
+  );
+  const layers = paintersMeeting(index, null, passed, ctx);
+
+  for (const island of index.islands) {
+    const pinned = pinsOver(island, index);
+    const region = pinned ? now : passed;
+    const box = boxOf(island.getBoundingClientRect());
+
+    if (meets(box, boxOf(region))) {
+      if (pinned) {
+        layers.push({
+          box: shift(box, -region.left, -region.top),
+          el: island,
+          text: false,
+        });
+      }
+
+      layers.push(...paintersMeeting(index, island, region, ctx));
+    }
+  }
+
+  return layers;
+};
+
+const pagePainters = (ctx: RuleContext): readonly Layer[] =>
+  paintersOf(indexOf(ctx), null, ctx).filter(({ text }) => !text);
+
 const SPOTLIGHT =
   /^(?<color>\S+\([^)]*\)) (?:-?[\d.]+px ){3}(?<spread>[\d.]+)px$/u;
 
@@ -4484,7 +4557,7 @@ const mightBeHidden = (
 ): boolean =>
   overlapped(el, rect, ctx, allowed, true, null, true, false, false, false);
 
-export type { Harmless };
+export type { Harmless, Layer };
 export {
   stirAnew,
   stirs,
@@ -4494,10 +4567,12 @@ export {
   freed,
   freeOf,
   isVeil,
+  layersAt,
   mightBeCovered,
   mightBeHidden,
   inkOver,
   outOfReach,
+  pagePainters,
   pinnedRoots,
   sweepsClear,
   prepareCover,

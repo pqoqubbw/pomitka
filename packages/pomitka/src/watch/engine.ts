@@ -401,13 +401,6 @@ const repaints = (animation: Animation): boolean =>
       Object.keys(frame).some((key) => PAINTED.test(key) || tints(key))
     );
 
-const SHEETS = "style, link";
-
-const restyles = ({ addedNodes, removedNodes, target }: MutationRecord) =>
-  [target, target.parentNode, ...addedNodes, ...removedNodes].some(
-    (node) => node instanceof Element && matchesOf(node, SHEETS)
-  );
-
 const targetOf = (animation: Animation): Element | null =>
   animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
 
@@ -1203,7 +1196,6 @@ const createEngine = (options: EngineOptions): Engine => {
 
       if (!stopped) {
         world.bump();
-        world.stir(animated);
         markDirty(animated);
         markAbove(animated);
         markPainter(animated, animated && parentOf(animated));
@@ -3412,7 +3404,6 @@ const createEngine = (options: EngineOptions): Engine => {
   const cssBefore = (): number => {
     if (cssMoved(doc)) {
       world.bump();
-      world.stir(null);
 
       if (!full) {
         restyle = true;
@@ -3425,7 +3416,6 @@ const createEngine = (options: EngineOptions): Engine => {
   const cssAfter = (wide: boolean, at: number): void => {
     if (cssVersion(doc) !== at) {
       world.bump();
-      world.stir(null);
     }
 
     if (!wide && cssVersion(doc) !== at) {
@@ -3942,12 +3932,6 @@ const createEngine = (options: EngineOptions): Engine => {
 
       if (!el || !(isOwn(el) || onlyOwn(record))) {
         world.note(record);
-
-        if (el && closestOf(el, "head") === null) {
-          world.stir(el);
-        } else if (restyles(record)) {
-          world.stir(null);
-        }
       }
     }
   };
@@ -4101,7 +4085,6 @@ const createEngine = (options: EngineOptions): Engine => {
     const el = eventTarget(event);
 
     world.bump();
-    world.stir(el);
     markDirty(el);
     markPainter(el, el && parentOf(el));
     markAbove(el);
@@ -4119,12 +4102,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     world.shift();
 
-    if (el instanceof HTMLImageElement) {
-      world.stir(el);
-    }
-
     if (el instanceof HTMLLinkElement && el.rel.includes("stylesheet")) {
-      world.stir(null);
       rescanFor("stylesheet loaded");
     } else if (el instanceof Element && EMBEDS.has(el.localName)) {
       markShallow(el);
@@ -4135,7 +4113,6 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const onResize = (): void => {
     world.bump();
-    world.stir(null);
     window.clearTimeout(resizeTimer);
 
     resizeTimer = window.setTimeout(() => {
@@ -4143,12 +4120,8 @@ const createEngine = (options: EngineOptions): Engine => {
     }, RESIZE_MS);
   };
 
-  const onState = ({ type }: Event): void => {
+  const onState = (): void => {
     world.bump();
-
-    if (!type.startsWith("pointer")) {
-      world.stir(null);
-    }
   };
 
   const onFonts = (): void => {
@@ -4158,7 +4131,6 @@ const createEngine = (options: EngineOptions): Engine => {
   const scheme = matchMedia("(prefers-color-scheme: dark)");
 
   const onScheme = (): void => {
-    world.stir(null);
     rescanFor("system color scheme");
   };
 
