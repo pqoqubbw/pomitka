@@ -30,7 +30,7 @@ import { canClip, holdsAbsolute } from "./holds";
 import { gradientHull, stopTones } from "./hull";
 import { CLIPS, PINNED, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList, frameFills, hasFrame } from "./layers";
-import { maskIsInert } from "./mask";
+import { maskClears, maskIsInert } from "./mask";
 import { scrubbed } from "./motion";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
@@ -2699,6 +2699,75 @@ const arriving = (el: Element, index: Index): boolean => {
   return false;
 };
 
+const rectOfBox = ({ bottom, left, right, top }: Box): DOMRect =>
+  new DOMRect(left, top, right - left, bottom - top);
+
+const holeOver = (
+  from: Element,
+  island: Island,
+  index: Index
+): Element | null => {
+  const moving = movingOf(index);
+  let hole: Element | null = null;
+
+  for (
+    let at: Element | null = from;
+    at && at !== island;
+    at = flatParentOf(at)
+  ) {
+    const s = getComputedStyle(at);
+
+    if (hole !== null && (s.filter !== "none" || moving.has(at))) {
+      return null;
+    }
+
+    if (
+      hole === null &&
+      s.maskImage !== "" &&
+      s.maskImage !== "none" &&
+      !moving.has(at)
+    ) {
+      hole = at;
+    }
+  }
+
+  return hole !== null && steadyBox(hole) ? hole : null;
+};
+
+const cutAway = (
+  { el, island }: Painter,
+  region: Box,
+  index: Index,
+  ctx: RuleContext
+): boolean => {
+  const hole = sliced(ctx, "cover:holes", el, () =>
+    holeOver(el, island, index)
+  );
+
+  if (hole === null) {
+    return false;
+  }
+
+  const { x, y } = sliced(ctx, "cover:origins", island, () =>
+    islandOrigin(island)
+  );
+
+  return maskClears(
+    getComputedStyle(hole),
+    hole.getBoundingClientRect(),
+    rectOfBox(shift(region, -x, -y))
+  );
+};
+
+const shows = (
+  painter: Painter,
+  region: Box,
+  index: Index,
+  query: Query
+): boolean =>
+  glyphsMeet(painter, region, query) &&
+  !cutAway(painter, region, index, query.ctx);
+
 const hitsIsland = (
   index: Index,
   island: Island,
@@ -2729,7 +2798,7 @@ const hitsIsland = (
         ) &&
         !below(painter, query) &&
         !query.kin.related(painter.el) &&
-        glyphsMeet(painter, region, query) &&
+        shows(painter, region, index, query) &&
         !(query.visual && ghostOf(painter, index, query.seen)) &&
         hitsPainter(index, painter, { done, query, region })
       ) {
@@ -3461,9 +3530,6 @@ const sharedBox = (box: Box, band: Box): Box | null => {
 
   return left < right && top < bottom ? { bottom, left, right, top } : null;
 };
-
-const rectOfBox = ({ bottom, left, right, top }: Box): DOMRect =>
-  new DOMRect(left, top, right - left, bottom - top);
 
 const meetAt = (
   pin: Pinned,

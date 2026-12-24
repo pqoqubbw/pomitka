@@ -24,6 +24,9 @@ const revealed = (id: string, sheet: string): string =>
   `<div><main class="paper sheet" style="${sheet}"></main>
     <footer class="paper"><p id="${id}">Every price is public.</p></footer></div>`;
 
+const pill = (id: string, kind: string): string =>
+  `<p><a class="pill ${kind}"><u class="rim"><i class="beam"></i></u><span id="${id}">Build with agents</span></a></p>`;
+
 const engines: Engine[] = [];
 
 const verdictsOf = (engine: Engine): Record<string, string> =>
@@ -415,6 +418,32 @@ describe("contrast of text beside decoration that never reaches it", () => {
       dim: "certain",
       label: "pass",
       pulled: "review",
+    });
+  });
+
+  it("ignores a beam that a mask keeps on the border, wherever it runs", async () => {
+    await expect(
+      verdicts(
+        `.pill { position: relative; display: inline-flex; padding: 8px 16px; border: 1px solid #ddd; border-radius: 99px; overflow: hidden; background: #eef; }
+        .rim { position: absolute; inset: 0; border: 1px solid transparent; border-radius: inherit; mask-image: linear-gradient(transparent, transparent), linear-gradient(#000, #000); mask-clip: padding-box, border-box; -webkit-mask-composite: source-in; mask-composite: intersect; }
+        .beam { position: absolute; width: 44px; aspect-ratio: 1; background: linear-gradient(to left, #ff7ad9, #67e8f9, transparent); animation: run 2s linear infinite; }
+        .cut .rim { padding: 1px; border: 0; mask-image: linear-gradient(#000, #000), linear-gradient(#000, #000); mask-clip: content-box, border-box; -webkit-mask-composite: xor; mask-composite: exclude; }
+        .faint { color: #aaa; }
+        .thick .rim { border-width: 14px; }
+        .open .rim { -webkit-mask-composite: source-over; mask-composite: add; }
+        .slid .rim { animation: slide 2s linear infinite; }
+        .thick .beam, .open .beam, .slid .beam { width: 200px; }
+        @keyframes run { to { transform: translateX(120px); } }
+        @keyframes slide { to { transform: translateX(120px); } }`,
+        `${pill("ring", "")}${pill("cut", "cut")}${pill("faint", "faint")}${pill("thick", "thick")}${pill("open", "open")}${pill("slid", "slid")}`
+      )
+    ).resolves.toStrictEqual({
+      cut: "pass",
+      faint: "certain",
+      open: "review",
+      ring: "pass",
+      slid: "review",
+      thick: "review",
     });
   });
 });

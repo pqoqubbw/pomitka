@@ -293,7 +293,7 @@ const TILED: ReadonlySet<string> = new Set(["repeat", "repeat repeat"]);
 const ANY_GRADIENT =
   /^(?:-webkit-)?(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
 
-const solidLayer = (image: string): boolean => {
+const evenLayer = (image: string, alpha: number): boolean => {
   const inner = ANY_GRADIENT.exec(image.trim())?.groups?.inner;
 
   if (inner === undefined) {
@@ -308,9 +308,13 @@ const solidLayer = (image: string): boolean => {
   const first = tones.findIndex((tone) => tone !== null);
 
   return (
-    first !== -1 && tones.slice(first).every((tone) => tone?.rgba.a === SOLID)
+    first !== -1 && tones.slice(first).every((tone) => tone?.rgba.a === alpha)
   );
 };
+
+const solidLayer = (image: string): boolean => evenLayer(image, SOLID);
+
+const blankLayer = (image: string): boolean => evenLayer(image, 0);
 
 const solidOf = (style: CSSStyleDeclaration, box: DOMRect): Region[] | null => {
   const layers = argsOfList(style.maskImage);
@@ -414,6 +418,8 @@ const localOf = (text: DOMRect, box: DOMRect): Region => ({
 
 const XOR: ReadonlySet<string> = new Set(["exclude", "xor"]);
 
+const INTERSECT: ReadonlySet<string> = new Set(["intersect", "source-in"]);
+
 const CORNER = 1 - Math.SQRT1_2;
 
 const CORNERS = [
@@ -439,6 +445,24 @@ const roundOf = (style: CSSStyleDeclaration, box: DOMRect): number => {
   );
 };
 
+const holds = (area: Region, spot: Region, inset: number): boolean =>
+  spot.x >= area.x + inset &&
+  spot.y >= area.y + inset &&
+  spot.x + spot.w <= area.x + area.w - inset &&
+  spot.y + spot.h <= area.y + area.h - inset;
+
+const joined = (
+  style: CSSStyleDeclaration,
+  layers: number,
+  modes: ReadonlySet<string>
+): boolean => {
+  const composites = argsOfList(style.maskComposite);
+
+  return Array.from({ length: layers - 1 }, (_, index) =>
+    cycled(composites, index, "add").trim()
+  ).every((mode) => modes.has(mode));
+};
+
 const maskClears = (
   style: CSSStyleDeclaration,
   box: DOMRect,
@@ -449,31 +473,38 @@ const maskClears = (
 
   if (
     layers.length < 2 ||
-    !layers.every(solidLayer) ||
     !plainMode(style) ||
-    !argsOfList(style.maskRepeat).every((repeat) => TILED.has(repeat.trim())) ||
-    !argsOfList(style.maskComposite).every((mode) => XOR.has(mode.trim()))
+    !argsOfList(style.maskRepeat).every((repeat) => TILED.has(repeat.trim()))
   ) {
     return false;
   }
 
   const spot = localOf(text, box);
   const inset = roundOf(style, box) * CORNER + 1;
+  const areas = layers.map((_, index) =>
+    areaOf(style, box, cycled(clips, index, "border-box"))
+  );
+
+  if (joined(style, layers.length, INTERSECT)) {
+    return layers.some((layer, index) => {
+      const area = areas[index] ?? null;
+
+      return blankLayer(layer) && area !== null && holds(area, spot, inset);
+    });
+  }
+
+  if (!layers.every(solidLayer) || !joined(style, layers.length, XOR)) {
+    return false;
+  }
+
   let holding = 0;
 
-  for (const [index] of indexed(layers)) {
-    const area = areaOf(style, box, cycled(clips, index, "border-box"));
-
+  for (const area of areas) {
     if (area === null) {
       return false;
     }
 
-    if (
-      spot.x >= area.x + inset &&
-      spot.y >= area.y + inset &&
-      spot.x + spot.w <= area.x + area.w - inset &&
-      spot.y + spot.h <= area.y + area.h - inset
-    ) {
+    if (holds(area, spot, inset)) {
       holding += 1;
     } else if (overlap(area, spot) !== null) {
       return false;
