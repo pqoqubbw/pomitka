@@ -44,7 +44,7 @@ import {
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
 import { SVG_NS } from "./text";
-import { steadyBox } from "./tilt";
+import { planeOf, steadyBox } from "./tilt";
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -789,13 +789,13 @@ const tilted = (s: CSSStyleDeclaration): boolean =>
   s.rotate !== "none" ||
   sized(s.scale) ||
   (s.zoom !== undefined && s.zoom !== "" && s.zoom !== "1") ||
-  !(s.transform === "none" || SHIFT_ONLY.test(s.transform));
+  !(s.transform === "none" || SHIFT_ONLY.test(planeOf(s.transform)));
 
 const REST = "matrix(1, 0, 0, 1, 0, 0)";
 
 const shifted = (s: CSSStyleDeclaration): boolean =>
   s.translate !== "none" ||
-  (s.transform !== REST && SHIFT_ONLY.test(s.transform));
+  (s.transform !== REST && SHIFT_ONLY.test(planeOf(s.transform)));
 
 const slides = (path: readonly Element[]): boolean => {
   const moved: DOMRect[] = [];

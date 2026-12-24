@@ -90,7 +90,7 @@ import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
 import { partReach } from "./svg-ink";
 import { SVG_NS, HTML_NS } from "./text";
-import { ownLinear } from "./tilt";
+import { ownLinear, planeOf } from "./tilt";
 
 type Point = { x: number; y: number };
 
@@ -1452,7 +1452,7 @@ const matrixOf = (transform: string): Linear | null => {
     return LEVEL;
   }
 
-  const list = (MATRIX.exec(transform)?.groups?.list ?? "")
+  const list = (MATRIX.exec(planeOf(transform))?.groups?.list ?? "")
     .split(",")
     .map(Number);
   const [a = Number.NaN, b = Number.NaN, c = Number.NaN, d = Number.NaN] = list;

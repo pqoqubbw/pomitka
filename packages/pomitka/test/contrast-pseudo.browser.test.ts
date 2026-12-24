@@ -581,4 +581,36 @@ describe("contrast with pseudo-element fills", () => {
       "over:review:a pseudo-element paints over or under the text",
     ]);
   });
+
+  it("reads a card with transform: perspective() like a flat one, and asks about a card that leans", async () => {
+    document.body.innerHTML = `
+      <style>
+        .card { position: relative; width: 300px; margin: 20px; padding: 20px; background: #f4f5f7; ${FONT} }
+        .card::after { content: ""; position: absolute; inset: 0; border: 1px solid #ebecf0; }
+        .shade { position: absolute; inset: 0; background: #22252b; }
+        .card span { position: relative; }
+      </style>
+      <div style="transform: perspective(1200px)">
+        <div class="card"><span id="dark" style="color: #222">Dark on the card</span></div>
+        <div class="card"><span id="pale" style="color: #bbb">Pale on the card</span></div>
+        <div class="card"><div class="shade"></div><span id="shaded" style="color: #fff">On a shade</span></div>
+      </div>
+      <div style="margin-top: 200px; transform: perspective(300px) rotateY(20deg)"><div class="card"><div class="shade"></div><span id="leans" style="color: #fff">On a leaning card</span></div></div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "leans:review:a pseudo-element paints over or under the text",
+      "pale:certain:",
+      ...(REPLAYS
+        ? []
+        : [
+            "shaded:review:measured on its own background, but another element might cover it",
+          ]),
+    ]);
+  });
 });

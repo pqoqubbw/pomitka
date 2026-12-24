@@ -202,6 +202,7 @@ import {
   cornersOf,
   frameOf,
   intoFrame,
+  planeOf,
   rectCorners,
   steadyBox,
   textFrame,
@@ -3517,7 +3518,7 @@ const coverLayer = (style: CSSStyleDeclaration): boolean =>
   style.mixBlendMode === "normal" &&
   style.clipPath === "none" &&
   (style.maskImage === "" || style.maskImage === "none") &&
-  SHIFT_ONLY.test(style.transform) &&
+  SHIFT_ONLY.test(planeOf(style.transform)) &&
   style.position !== "fixed" &&
   style.position !== "sticky";
 
