@@ -15,7 +15,7 @@ import { derived, flatSheet, sheetsFor } from "./css-rules";
 import type { FlatItem, FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { probeControl, tagOf } from "./dom";
-import { attrOf, flatParentOf, isTextNode, matchesOf } from "./el";
+import { attrOf, flatParentOf, isTextNode, matchesOf, parentOf } from "./el";
 import { eraOf } from "./era";
 import {
   COLOR_TOKEN,
@@ -308,7 +308,9 @@ const MAX_ATLAS = 4_194_304;
 
 const MAX_NODES = 256;
 
-const MAX_BLUR = 64;
+const MAX_BLUR = 160;
+
+const MAX_GLASS_BLUR = 64;
 
 const MAX_WHOLE = 262_144;
 
@@ -2618,6 +2620,149 @@ const blankOf = (
   ])}/>`;
 };
 
+const HANDED = [
+  "clip-rule",
+  "color-interpolation",
+  "fill",
+  "fill-opacity",
+  "fill-rule",
+  "font-size",
+  "paint-order",
+  "shape-rendering",
+  "stroke",
+  "stroke-dasharray",
+  "stroke-dashoffset",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-miterlimit",
+  "stroke-opacity",
+  "stroke-width",
+  "visibility",
+] as const;
+
+const VARIABLE = /var\(\s*(?<name>--[\w-]+)/gu;
+
+const NESTED: readonly (readonly [string, RegExp])[] = [
+  ...VIEWED,
+  ["height", LENGTHS],
+  ["width", LENGTHS],
+];
+
+const inheritsAlike = (
+  use: CSSStyleDeclaration,
+  source: Element,
+  host: CSSStyleDeclaration
+): boolean => {
+  const markup = source.outerHTML;
+
+  return (
+    HANDED.every(
+      (name) => use.getPropertyValue(name) === host.getPropertyValue(name)
+    ) &&
+    [...markup.matchAll(VARIABLE)].every(({ groups }) => {
+      const name = groups?.name ?? "";
+
+      return use.getPropertyValue(name) === host.getPropertyValue(name);
+    }) &&
+    (use.color === host.color ||
+      [source, ...source.querySelectorAll("*")].every((part) => {
+        const style = getComputedStyle(part);
+
+        return ["fill", "stroke", "stop-color", "flood-color"].every(
+          (name) => style.getPropertyValue(name) !== host.color
+        );
+      }))
+  );
+};
+
+const sizedByAttrs = (
+  source: Element,
+  host: Element,
+  style: CSSStyleDeclaration
+): boolean => {
+  const [across = 0, down = 0] = (attrOf(source, "viewBox") ?? "")
+    .split(/[\s,]+/u)
+    .slice(2)
+    .map(Number);
+  const wide = leadingNumber(style.width);
+  const own = {
+    height: [0, host.clientHeight, (wide * down) / across],
+    width: [0, host.clientWidth],
+  };
+
+  return (["width", "height"] as const).every((name) => {
+    const written = attrOf(source, name);
+    const used = style.getPropertyValue(name);
+
+    return written === null
+      ? used === "auto" ||
+          own[name].some((size) => Math.abs(size - leadingNumber(used)) < 1)
+      : sameSize(written, used);
+  });
+};
+
+const untouched = (style: CSSStyleDeclaration): boolean =>
+  !fancy(style) &&
+  style.transform === "none" &&
+  style.filter === "none" &&
+  style.clipPath === "none" &&
+  !masked(style) &&
+  style.animationName === "none";
+
+const usedIn = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  sketch: Sketch
+): string | null => {
+  const source = tagOf(el) === "use" ? sourceOf(el, sketch) : null;
+  const host = source === null ? null : parentOf(source);
+
+  if (
+    source === null ||
+    host === null ||
+    tagOf(source) !== "svg" ||
+    source.contains(sketch.root) ||
+    PLACES.some((name) => attrOf(el, name) !== null) ||
+    ["x", "y"].some((name) => attrOf(source, name) !== null)
+  ) {
+    return null;
+  }
+
+  const frame = getComputedStyle(source);
+  const attrs = attrsOf(source, NESTED);
+
+  if (
+    attrs === null ||
+    frame.display === "none" ||
+    !untouched(style) ||
+    !untouched(frame) ||
+    radiiOf(frame).length > 0 ||
+    source.getAnimations({ subtree: true }).length > 0 ||
+    source.querySelector([...TIMED].join(",")) !== null ||
+    !sizedByAttrs(source, host, frame) ||
+    !inheritsAlike(style, source, getComputedStyle(host))
+  ) {
+    return null;
+  }
+
+  const { near, root } = sketch;
+
+  sketch.near = null;
+  sketch.root = source;
+
+  const body = shapesIn(source, sketch);
+
+  sketch.near = near;
+  sketch.root = root;
+  sketch.count += 1;
+
+  return body === null
+    ? null
+    : `<g${styled(carried(style, ["opacity", "visibility"]))}><svg${attrs}${styled(
+        carried(frame, ["opacity", "overflow", "visibility"])
+      )}>${body}</svg></g>`;
+};
+
 const aimed = (el: Element): boolean =>
   [...el.querySelectorAll([...TIMED].join(","))].some((part) =>
     ["href", "xlink:href"].some((name) => attrOf(part, name) !== null)
@@ -2641,7 +2786,7 @@ const shapeOf = (el: Element, sketch: Sketch): string | null => {
   }
 
   if (BLANKED.has(tag)) {
-    return blankOf(el, style, sketch);
+    return usedIn(el, style, sketch) ?? blankOf(el, style, sketch);
   }
 
   const attrs = SHAPES.has(tag) ? attrsOf(el) : null;
@@ -7943,7 +8088,7 @@ const hemOf = (
     ? { reach: win, rim: null }
     : hemmed(
         win,
-        glass.sigma > MAX_BLUR ? Number.POSITIVE_INFINITY : glass.sigma,
+        glass.sigma > MAX_GLASS_BLUR ? Number.POSITIVE_INFINITY : glass.sigma,
         flatRect(glass.el.getBoundingClientRect(), frame, slip)
       );
 

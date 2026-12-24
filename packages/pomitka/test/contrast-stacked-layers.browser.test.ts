@@ -88,7 +88,7 @@ describe("layers that add up under a text", () => {
         ink: "rgb(51, 51, 51)",
         page: "rgb(255, 255, 255)",
         under:
-          '<div style="position: absolute; inset: -300px; background: linear-gradient(#bbb, #bbb), linear-gradient(#bbb, #bbb), #bbb; background-blend-mode: multiply; filter: blur(80px)"></div>',
+          '<div style="position: absolute; inset: -300px; background: linear-gradient(#bbb, #bbb), linear-gradient(#bbb, #bbb), #bbb; background-blend-mode: multiply; filter: blur(200px)"></div>',
         want: REVIEW,
       },
     ],

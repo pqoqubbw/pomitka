@@ -125,6 +125,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges a text that fades out as it leaves the screen where it is read, and a fixed or sticky header that a scroll timeline tints at the top of the page. It also reads the `linear()` easing Motion writes for scroll fades. All of these used to be `review`.
 - `contrast` reads the pixels under a text with a `text-shadow`. White text with a dark shadow over a dark photo passes when it is readable both without the shadow and on the shadow's own color. Such text, and see-through text with a shadow, used to be `review`.
 - `contrast` counts the opacity of a wrapper around a text with a `text-shadow`. White text in a block at 40% opacity used to pass at any contrast.
+- `contrast` copies icons that an `<svg>` draws through `<use>` from another `<svg>` on the page, which is how Framer places its icons, so a text beside such an icon gets a verdict instead of `review`.
+- `contrast` judges text over a glow with a blur of up to 160 px. The limit used to be 64 px.
 
 ## 0.0.3 (2026-12-15)
 

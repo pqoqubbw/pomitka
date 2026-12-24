@@ -762,6 +762,17 @@ const SHADE =
 const BLOT =
   '<div style="position:absolute;z-index:-1;left:120px;top:10px;width:120px;height:50px;background:#1e293b;filter:blur(12px)"></div>';
 
+const haloed = (blur: number, tone: string, lines: string): string =>
+  `<div style="position:relative;height:100%;overflow:hidden;background:#0b0b12"><div style="position:absolute;left:60px;top:-90px;width:260px;height:180px;border-radius:50%;background:${tone};filter:blur(${blur}px)"></div><div style="position:relative;padding:14px 20px">${lines}</div></div>`;
+
+const haloLines = (wants: readonly [string, string][]): string =>
+  wants
+    .map(
+      ([ink, want]) =>
+        `<p data-want="${want}" style="${TEXT}color:${ink}">A line on the glow</p>`
+    )
+    .join("");
+
 const SMUDGE =
   "position:absolute;left:10px;width:170px;height:36px;background:#17191d;filter:blur(8px);";
 
@@ -774,6 +785,30 @@ const BUILT: readonly {
   glass?: boolean;
   ready?: (box: HTMLElement) => Promise<void>;
 }[] = [
+  ...[80, 100, 120, 150].map((blur) => ({
+    html: haloed(
+      blur,
+      "#7c3aed",
+      haloLines([
+        ["#fff", "pass"],
+        ["#8a8f98", "review"],
+        ["#5b5f68", "certain"],
+      ])
+    ),
+    name: `a glow blurred by ${blur}px`,
+  })),
+  {
+    html: haloed(
+      80,
+      "#f0f0ff",
+      haloLines([
+        ["#fff", "review"],
+        ["#111", "certain"],
+        ["#777", "certain"],
+      ])
+    ),
+    name: "a pale glow blurred by 80px",
+  },
   {
     html: cover(0.7, `<p data-want="pass" style="${TEXT}">Cover block</p>`),
     name: "wordpress cover with a 70% dim",

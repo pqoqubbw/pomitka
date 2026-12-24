@@ -72,7 +72,7 @@ describe.runIf(REPLAYS)("wide glows under see-through buttons", () => {
     [
       "reviews text that the glow could make too faint",
       {
-        glow: "opacity: 0.6; background: rgb(60, 60, 90); filter: blur(80px)",
+        glow: "opacity: 0.6; background: rgb(60, 60, 90); filter: blur(200px)",
         ink: "rgb(80, 95, 115)",
         page: LIGHT,
         tier: "review",
@@ -99,7 +99,7 @@ describe.runIf(REPLAYS)("wide glows under see-through buttons", () => {
     [
       "reviews faint text that the glow could save on a page without a background",
       {
-        glow: "opacity: 0.8; background: rgb(0, 0, 0); filter: blur(80px)",
+        glow: "opacity: 0.8; background: rgb(0, 0, 0); filter: blur(200px)",
         ink: "rgb(200, 200, 200)",
         tier: "review",
       },
