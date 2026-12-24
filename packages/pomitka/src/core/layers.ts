@@ -270,6 +270,13 @@ const CLEAR_STOPS = "transparent, transparent";
 const noImage = (image: string): boolean =>
   image === "none" || argsOfList(image).every((layer) => layer === NO_URL);
 
+const hasFrame = (style: CSSStyleDeclaration): boolean =>
+  !noImage(style.borderImageSource ?? "");
+
+const frameFills = (style: CSSStyleDeclaration): boolean =>
+  hasFrame(style) &&
+  (style.borderImageSlice.includes("fill") || style.borderImageWidth !== "1");
+
 const linearLayers = (image: string): string[] | null => {
   const inners = argsOfList(image).map((layer) =>
     layer === NO_URL
@@ -292,6 +299,8 @@ export {
   stopsAt,
   cycled,
   linearLayers,
+  frameFills,
+  hasFrame,
   noImage,
   positionOf,
   regionOf,

@@ -56,7 +56,7 @@ import { gradientHull } from "./hull";
 import { inkRects, inksMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, PINNED, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
-import { argsOfList } from "./layers";
+import { argsOfList, frameFills } from "./layers";
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams, scrubbed, stirring } from "./motion";
@@ -708,6 +708,7 @@ const bordered = (style: CSSStyleDeclaration): boolean =>
 const paintsBox = (style: CSSStyleDeclaration): boolean =>
   style.visibility === "visible" &&
   (alphaOf(style.backgroundColor) > 0 ||
+    frameFills(style) ||
     style.backgroundImage !== "none" ||
     visibleShadow(style.boxShadow) ||
     bordered(style));

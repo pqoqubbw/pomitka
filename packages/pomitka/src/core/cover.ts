@@ -26,7 +26,7 @@ import { FOREIGN } from "./foreign";
 import { canClip, holdsAbsolute } from "./holds";
 import { gradientHull, stopTones } from "./hull";
 import { CLIPS, PINNED, PSEUDOS, SCROLLING } from "./keywords";
-import { argsOfList } from "./layers";
+import { argsOfList, frameFills, hasFrame } from "./layers";
 import { maskIsInert } from "./mask";
 import { scrubbed } from "./motion";
 import { indexed } from "./native";
@@ -294,6 +294,7 @@ const paintsBox = (
     GAUGES.has(tagOf(el)) ||
     !CLEAR.has(s.backgroundColor) ||
     s.backgroundImage !== "none" ||
+    frameFills(s) ||
     (!inertFilter(s.filter) && !(blank && !s.filter.includes("url("))) ||
     bordered(s) ||
     placedPseudo(el, ctx)
@@ -978,7 +979,7 @@ const SIDE_WIDTHS = [
 
 const toneList = (s: CSSStyleDeclaration): Rgba[] | null => {
   const fill = parseColor(s.backgroundColor);
-  const coat = fill === null ? null : [tonesIn(fill)];
+  const coat = fill === null || hasFrame(s) ? null : [tonesIn(fill)];
 
   for (const layer of coat === null ? [] : argsOfList(s.backgroundImage)) {
     const stops = layer === "none" ? [] : stopTones(layer);

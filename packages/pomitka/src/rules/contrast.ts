@@ -129,6 +129,8 @@ import {
   GRADIENT_CALL,
   argsOfList,
   boxIn,
+  frameFills,
+  hasFrame,
   linearLayers,
   noImage,
 } from "../core/layers";
@@ -334,6 +336,8 @@ const FIRST_LINE_REASON =
 const STROKE_REASON = "the text has a stroke";
 
 const IMAGE_REASON = "the background is an image or gradient";
+
+const FRAME_REASON = "a border image paints under the text";
 
 const COVER_REASON = "a background does not fully cover the text";
 
@@ -667,6 +671,10 @@ const imageReason = (
 
   if (!clipped && !flat && !noImage(style.backgroundImage)) {
     return IMAGE_REASON;
+  }
+
+  if (frameFills(style)) {
+    return FRAME_REASON;
   }
 
   if (
@@ -6428,7 +6436,7 @@ const topsOf = (
   text: DOMRect,
   ctx: RuleContext
 ): Rgba[] | null => {
-  if (mixesOwn(style)) {
+  if (mixesOwn(style) || hasFrame(style)) {
     return null;
   }
 
@@ -6945,6 +6953,10 @@ const edgesOver = (
   style: CSSStyleDeclaration,
   text: DOMRect
 ): Rgba[] | null => {
+  if (frameFills(style)) {
+    return null;
+  }
+
   const box = node.getBoundingClientRect();
   const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map((side) =>
     leadingNumber(style.getPropertyValue(`border-${side}-width`))
@@ -7483,6 +7495,7 @@ const allOrNothing = (color: string): boolean => {
 
 const solidPaint = (style: CSSStyleDeclaration): boolean =>
   noImage(style.backgroundImage) &&
+  !hasFrame(style) &&
   style.mixBlendMode === "normal" &&
   style.filter === "none" &&
   style.backdropFilter === "none" &&
@@ -7591,6 +7604,10 @@ const barePainter = (
 
 const borderTones = (style: CSSStyleDeclaration): Rgba[] | null => {
   const tones: Rgba[] = [];
+
+  if (hasFrame(style)) {
+    return null;
+  }
 
   if (style.borderWidth === "0px") {
     return tones;
@@ -7966,6 +7983,7 @@ const flatFill = (node: Element, style: CSSStyleDeclaration): Rgba | null => {
 
   return fill === null ||
     fill.outOfGamut ||
+    hasFrame(style) ||
     style.backgroundImage !== "none" ||
     style.opacity !== "1" ||
     style.filter !== "none" ||
@@ -11297,6 +11315,7 @@ const failsFaded = (
 };
 
 const REPLAYABLE: ReadonlySet<string> = new Set([
+  FRAME_REASON,
   IMAGE_REASON,
   BACKDROP_REASON,
   BLEND_REASON,
@@ -12428,6 +12447,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [CLIPPED_REASON]: "The text is clipped to a background",
   [COVERED_REASON]: COVERED_LINE,
   [FIRST_LINE_REASON]: "A ::first-line rule changes the color",
+  [FRAME_REASON]: "Text sits on a border image",
   [IMAGE_REASON]: "Text sits on an image or gradient",
   [INLINE_REASON]: "An inline background may not reach",
   [MASK_REASON]: "A mask fades the text",

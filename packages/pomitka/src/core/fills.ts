@@ -11,6 +11,7 @@ import {
   argsOfList,
   boxIn,
   cycled,
+  frameFills,
   linearLayers,
   positionOf,
   regionOf,
@@ -1146,6 +1147,7 @@ const strips = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] =>
 
 const paintsBox = (style: CSSStyleDeclaration): boolean =>
   parseColor(style.backgroundColor)?.rgba.a !== 0 ||
+  frameFills(style) ||
   style.backgroundImage !== "none" ||
   visibleShadow(style.boxShadow) ||
   style.filter.includes("url(") ||
@@ -2673,7 +2675,11 @@ const fillsOf = (
   const pinned = sticks || pinnedAt(host, style, rect);
   const mark = plain ? null : markIn(style, shift, rect);
   const faint = faintOf(style);
-  const patches = patchesFor(style, rect, plain || mark !== null || masked);
+  const patches = patchesFor(
+    style,
+    rect,
+    !frameFills(style) && (plain || mark !== null || masked)
+  );
 
   return cut(
     cut(
