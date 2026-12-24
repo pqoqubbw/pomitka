@@ -96,6 +96,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` sees text that runs out of a box with a gradient over the page beside that box.
 - `contrast` compares text with a sticky bar inside a scroll box only where that box is, so the verdict of a fixed header no longer changes when a demo window scrolls by.
 - `contrast` asks for a look at text over a photo that a script slides behind its section while the page scrolls (parallax). It used to judge the text at the top of the page, where the photo had not reached it yet.
+- `contrast` asks for a look at text whose `opacity` a script drives through a custom property, such as a footer that fades in while the page scrolls. It used to report the faint text in the middle of the fade as a failure.
 
 ## 0.0.3 (2026-12-15)
 

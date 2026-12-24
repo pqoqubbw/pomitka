@@ -54,6 +54,7 @@ import {
   clippedAway,
   hasOwnText,
 } from "../core/dom";
+import { driverOf } from "../core/driven";
 import {
   attrOf,
   closestOf,
@@ -502,20 +503,15 @@ const columnPaints = (el: Element, ctx: RuleContext): boolean => {
   return painted;
 };
 
-const scripted = (el: Element): boolean => {
-  const inline = (el as Element & Partial<ElementCSSInlineStyle>).style;
-
-  return (
-    (inline?.opacity ?? "") !== "" &&
-    attrOf(el, "style")?.trim() === inline?.cssText.trim()
-  );
-};
+const scripted = (el: Element, ctx: RuleContext): boolean =>
+  driverOf(el, ctx) !== null;
 
 const groupReason = (
   el: Element,
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
 ): string | null => {
-  if (Number(style.opacity) < 1 && scripted(el)) {
+  if (Number(style.opacity) < 1 && scripted(el, ctx)) {
     return REVEAL_REASON;
   }
 
@@ -807,7 +803,7 @@ const layerOf = (
       (overflowX !== "visible" || overflowY !== "visible"),
     contents,
     flow: flowOf(style.display),
-    group: contents ? null : groupReason(el, style),
+    group: contents ? null : groupReason(el, style, ctx),
     image: contents
       ? null
       : (nativeReason(el, style) ?? imageReason(el, style, painting, ctx)),
@@ -9832,12 +9828,12 @@ const PICTURES = "img, video, canvas";
 
 const SCROLLED = /^(?:auto|scroll)$/u;
 
-const SLID_DOWN = /^matrix\(1, 0, 0, 1, 0, (-?[\d.]+)\)$/u;
+const SLID_DOWN = /^matrix\(1, 0, 0, 1, 0, (?<by>-?[\d.]+)\)$/u;
 
 type Stage = { frame: Element; layer: Element };
 
 const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
-  const shift = SLID_DOWN.exec(getComputedStyle(layer).transform)?.[1];
+  const shift = SLID_DOWN.exec(getComputedStyle(layer).transform)?.groups?.by;
 
   if (shift === undefined || Number(shift) === 0) {
     return null;
@@ -9910,6 +9906,23 @@ const besideStage = (
   });
 };
 
+const movedOutcome = (
+  el: Element,
+  chain: readonly Element[],
+  judged: { need: number; sample: Sample; sealed: boolean },
+  ctx: RuleContext
+): Finding | null | undefined => {
+  const moved = motionOutcome(el, chain, judged, ctx);
+
+  if (moved !== undefined || !besideStage(el, chain, ctx)) {
+    return moved;
+  }
+
+  LAST.scrolled = true;
+
+  return unknownReview(MEDIA_REASON, judged.need, judged.sample);
+};
+
 const checkSample = (
   el: Element,
   sample: Sample,
@@ -9932,7 +9945,7 @@ const checkSample = (
 
   const need = needOf(sample, ctx);
 
-  const moved = motionOutcome(el, chain, { need, sample, sealed }, ctx);
+  const moved = movedOutcome(el, chain, { need, sample, sealed }, ctx);
 
   if (moved !== undefined) {
     return moved;
@@ -9942,12 +9955,6 @@ const checkSample = (
 
   if (sunk === "hidden") {
     return null;
-  }
-
-  if (besideStage(el, chain, ctx)) {
-    LAST.scrolled = true;
-
-    return unknownReview(MEDIA_REASON, need, sample);
   }
 
   if (passesWhole(sunk, sealed, chain, sample, ctx)) {
@@ -10465,9 +10472,10 @@ const fadedOf = (ctx: RuleContext): WeakMap<Element, Faded> => {
 
 const fadingNode = (
   chain: readonly Element[],
-  faded: WeakMap<Element, Faded>
+  faded: WeakMap<Element, Faded>,
+  ctx: RuleContext
 ): Element | undefined => {
-  const tracked = chain.filter(scripted);
+  const tracked = chain.filter((at) => scripted(at, ctx));
 
   return (
     tracked.find((at) => Number(getComputedStyle(at).opacity) < 1) ??
@@ -10483,12 +10491,13 @@ const fading = (
   ctx: RuleContext
 ): ScriptFade => {
   const faded = fadedOf(ctx);
-  const node = fadingNode(chain, faded);
+  const node = fadingNode(chain, faded, ctx);
 
   if (node === undefined) {
     return "quiet";
   }
 
+  const driver = driverOf(node, ctx) ?? node;
   const value = getComputedStyle(node).opacity;
   const last = faded.get(node);
   const active = last !== undefined && last.since !== null;
@@ -10497,7 +10506,7 @@ const fading = (
 
   if (active && restyled === null) {
     faded.set(node, { at: now, changed: true, since: now, value });
-    watchRestyle(ctx, node, value);
+    watchRestyle(ctx, node, value, driver);
     recheckLater(ctx, SCRIPT_QUIET_MS, el);
 
     return "fading";
@@ -10512,7 +10521,7 @@ const fading = (
     const changed = last !== undefined;
 
     faded.set(node, { at: now, changed, since, value });
-    watchRestyle(ctx, node, value);
+    watchRestyle(ctx, node, value, driver);
 
     if (now - since >= SCRIPT_BUDGET_MS) {
       recheckQuietly(ctx, SCRIPT_QUIET_MS, el);
@@ -10529,7 +10538,7 @@ const fading = (
   const needed = last.changed ? SCRIPT_QUIET_MS : FIRST_QUIET_MS;
 
   if (quiet < needed) {
-    watchRestyle(ctx, node, value);
+    watchRestyle(ctx, node, value, driver);
 
     if (last.since !== null && now - last.since >= SCRIPT_BUDGET_MS) {
       recheckQuietly(ctx, needed - quiet, el);
@@ -11446,7 +11455,7 @@ const sleepersIn = (root: Node, ctx: RuleContext): readonly Sleeper[] => {
       ? [...root.querySelectorAll('[style*="opacity"]')].flatMap((node) => {
           const opacity = Number(getComputedStyle(node).opacity);
 
-          return opacity < 1 && scripted(node) && sleeps(node, opacity)
+          return opacity < 1 && scripted(node, ctx) && sleeps(node, opacity)
             ? [
                 {
                   layers: lazy(() => coatedIn(node, ctx)),
