@@ -149,6 +149,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` counts the shadow of a `::before` or `::after` that reaches the text beside it. It used to ignore such a shadow and pass the text.
 - `contrast` reads how strong a noise image is when its `data:` URL has an unescaped percent sign or when it sits in the page background, so readable text over faint grain passes.
 - `contrast` computes `mix-blend-mode: soft-light`, where it used to ask.
+- `contrast` no longer asks about a failing text because a closed full-screen menu sits transparent behind the page. A transparent fixed background that may still fade in gives the text over it one answer at every scroll position.
 - `contrast` updates text in a pinned header when the page changes its theme right after a scroll. It used to keep the old answer until the next change.
 - `contrast` no longer switches between a pass and "Contrast?" while a blurred light or a breathing shadow moves near a text, or while an SVG draws in another part of its box.
 

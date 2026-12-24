@@ -48,6 +48,7 @@ import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import {
+  FOCUSABLE,
   isDisabled,
   isInvisibleWith,
   styleOf,
@@ -12451,6 +12452,33 @@ const sleptIn = (node: Element, ctx: RuleContext): DOMRect => {
   );
 };
 
+const viewportHeld = (el: Element): boolean =>
+  indexIn("contrast:viewport-held", el, () => {
+    for (let at: Element | null = el; at; at = parentOf(at)) {
+      if (getComputedStyle(at).position === "fixed") {
+        return true;
+      }
+    }
+
+    return false;
+  });
+
+const closedMenu = (node: Element): boolean =>
+  viewportHeld(node) && node.querySelector(FOCUSABLE) !== null;
+
+const passesOver = (rect: DOMRect, text: DOMRect): boolean => {
+  const { scrollHeight } = DOC.documentElement(document);
+  const top = text.top + scrollY;
+  const past = top - Math.max(0, scrollHeight - innerHeight);
+
+  return (
+    rect.left <= text.left &&
+    rect.right >= text.right &&
+    top >= rect.top &&
+    past + text.height <= rect.bottom
+  );
+};
+
 const newSleepers = (): Map<Node, Sleeper[]> => new Map();
 
 const isRoot = (node: Node): node is Document | ShadowRoot =>
@@ -12466,7 +12494,10 @@ const sleepersIn = (root: Node, ctx: RuleContext): readonly Sleeper[] => {
       ? [...root.querySelectorAll('[style*="opacity"]')].flatMap((node) => {
           const opacity = Number(getComputedStyle(node).opacity);
 
-          return opacity < 1 && scripted(node, ctx) && sleeps(node, opacity)
+          return opacity < 1 &&
+            scripted(node, ctx) &&
+            sleeps(node, opacity) &&
+            !closedMenu(node)
             ? [
                 {
                   layers: lazy(() => coatedIn(node, ctx)),
@@ -12522,7 +12553,9 @@ const wakesUnder = (
     text: DOMRect;
   }
 ): boolean =>
-  contains(rect, text) &&
+  (viewportHeld(node) && !viewportHeld(el)
+    ? passesOver(rect, text)
+    : contains(rect, text)) &&
   !lightsUp(control, rect) &&
   (bg === null || contrastRatio(ink, onto(bg, back)) >= need) &&
   !paintsAbove(node, el) &&
@@ -12548,7 +12581,7 @@ const sleeperUnder = (
       ({ layers, node, rect }) =>
         !node.contains(el) &&
         control?.contains(node) !== true &&
-        intersects(rect, text) &&
+        (viewportHeld(node) || intersects(rect, text)) &&
         layers().some((layer) =>
           wakesUnder(layer, el, { ...colors, control, floor, text })
         )

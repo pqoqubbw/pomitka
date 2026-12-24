@@ -69,6 +69,11 @@ const lit = (id: string, color: string): string =>
 
 const engines: Engine[] = [];
 
+const tiersIn = (engine: Engine): string[] =>
+  [...engine.issues.values()]
+    .map(({ el, tier }) => `${el.id}:${tier}`)
+    .toSorted();
+
 const tiersOf = async (html: string): Promise<string[]> => {
   document.body.innerHTML = html;
 
@@ -86,9 +91,7 @@ const tiersOf = async (html: string): Promise<string[]> => {
   engines.push(engine);
   await settle(engine);
 
-  return [...engine.issues.values()]
-    .map(({ el, tier }) => `${el.id}:${tier}`)
-    .toSorted();
+  return tiersIn(engine);
 };
 
 const framed = (id: string, zoom: string, reach: string) =>
@@ -392,6 +395,37 @@ describe("contrast under several layers", () => {
     }
 
     expect(new Set(verdicts)).toStrictEqual(new Set(["review"]));
+  });
+
+  it("gives a failing text one answer at every scroll position over a layer that is still transparent", async () => {
+    const seen: string[][] = [];
+
+    for (const inner of ["", '<a href="/menu">Menu</a>']) {
+      document.body.innerHTML = `<div id="layer" style="position: fixed; inset: 0; z-index: -1; background: #000">${inner}</div><p id="words" style="margin: 200px 40px 3000px; color: #bbb; font: 16px Arial">Words</p>`;
+
+      document
+        .querySelector<HTMLElement>("#layer")
+        ?.style.setProperty("opacity", "0");
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+
+      for (const top of [0, 1500, 0]) {
+        scrollTo(0, top);
+        document.querySelector("#words")?.toggleAttribute("data-again");
+        await settle(engine);
+
+        seen.push(tiersIn(engine));
+      }
+    }
+
+    scrollTo(0, 0);
+
+    expect(seen).toStrictEqual([
+      ...Array.from({ length: 3 }, () => ["words:review"]),
+      ...Array.from({ length: 3 }, () => ["words:certain"]),
+    ]);
   });
 
   it("checks a text again once a lazy image over it has loaded", async () => {
