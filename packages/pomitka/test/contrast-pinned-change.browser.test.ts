@@ -9,12 +9,14 @@ type Case = {
   after: string;
   change: () => void;
   html: string;
-  late?: true;
   name: string;
   rest: string;
+  top?: number;
 };
 
 const DRAWN = REPLAYS ? "" : "review";
+
+const FADED = REPLAYS ? "certain" : "review";
 
 const AFTER_SCROLL_MS = 1100;
 
@@ -175,7 +177,6 @@ const CASES: readonly Case[] = [
     html: `<div style="height: 600px; background: #fff"></div>${LONG}
       <div id="bar" style="${BAR}; z-index: 8; background: #111; opacity: 0"></div>
       <header style="${BAR}; z-index: 9">${words("#ccc")}</header>`,
-    late: true,
     name: "an animation without a mutation shows a dark bar",
     rest: "certain",
   },
@@ -190,6 +191,26 @@ const CASES: readonly Case[] = [
     rest: DRAWN,
   },
   {
+    after: "review",
+    change: () => {
+      document.querySelector("#art")?.classList.add("dark");
+    },
+    html: `<style>#art path { fill: #fff } #art.dark path { fill: #111 }</style>
+      <header style="${BAR}; z-index: 9">${words("#222")}</header>
+      <svg id="art" viewBox="0 0 100 60" preserveAspectRatio="none" style="display: block; width: 100%; height: 600px"><path d="M0 0h100v60H0z"/></svg>${LONG}`,
+    name: "a drawing under a clear header turns dark",
+    rest: "",
+    top: 200,
+  },
+  {
+    after: "review",
+    change: setStyle("#sheet", "background-position", "0 100%"),
+    html: `<header style="${BAR}; z-index: 9">${words("#222")}</header>
+      <div id="sheet" style="height: 600px; background: linear-gradient(#fff 50%, #111 50%) 0 0 / 100% 200%"></div>${LONG}`,
+    name: "a gradient slides to its dark half",
+    rest: DRAWN,
+  },
+  {
     after: "",
     change: setStyle("#top", "visibility", "visible"),
     html: `<div style="height: 600px; background: #fff"></div>${LONG}
@@ -199,6 +220,40 @@ const CASES: readonly Case[] = [
     rest: "",
   },
 ];
+
+const scrolledTo = async (top: number): Promise<void> => {
+  const moved = new Promise((resolve) => {
+    window.addEventListener("scroll", resolve, { once: true });
+  });
+
+  window.scrollTo(0, top);
+  await moved;
+};
+
+const press = (): void => {
+  document.body.dispatchEvent(
+    new PointerEvent("pointerdown", { bubbles: true })
+  );
+};
+
+const spy = (): void => {
+  const on = window.scrollY > 40;
+
+  document.querySelector("header")?.classList.toggle("on", on);
+  window.history.replaceState(null, "", on ? "#s1" : "#s0");
+};
+
+const photoOf = (color: string): string => {
+  const canvas = document.createElement("canvas");
+  const pen = canvas.getContext("2d");
+
+  if (pen) {
+    pen.fillStyle = color;
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  return canvas.toDataURL();
+};
 
 const verdict = async (engine: Engine): Promise<string> => {
   engine.rescan();
@@ -250,12 +305,7 @@ describe("pinned text over a hero that a script moves on scroll", () => {
     const seen = [await verdict(engine)];
 
     for (const top of [100, 200, 700, 1500, 0]) {
-      const moved = new Promise((resolve) => {
-        window.addEventListener("scroll", resolve, { once: true });
-      });
-
-      window.scrollTo(0, top);
-      await moved;
+      await scrolledTo(top);
       seen.push(await verdict(engine));
     }
 
@@ -266,12 +316,7 @@ describe("pinned text over a hero that a script moves on scroll", () => {
     document.body.innerHTML = hero("#fff", false, "#fff");
     window.addEventListener("scroll", drift);
 
-    const moved = new Promise((resolve) => {
-      window.addEventListener("scroll", resolve, { once: true });
-    });
-
-    window.scrollTo(0, 700);
-    await moved;
+    await scrolledTo(700);
     engine = await audit("aa", [contrast]);
 
     await expect(verdict(engine)).resolves.toBe("review");
@@ -289,24 +334,108 @@ describe("pinned text whose surroundings change while the page is scrolled", () 
     window.scrollTo(0, 0);
   });
 
-  it.each(CASES)("$name", async ({ after, change, html, late, rest }) => {
+  it.each(CASES)("$name", async ({ after, change, html, rest, top = 800 }) => {
     document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+
+    const checked = engine;
+
+    await expect(verdict(checked)).resolves.toBe(rest);
+
+    await scrolledTo(top);
+    press();
+    change();
+
+    await expect
+      .poll(async () => await verdict(checked), { timeout: 5000 })
+      .toBe(after);
+  });
+
+  it("keeps the verdict of a sticky header that sticks long before the next check", async () => {
+    document.body.innerHTML = `<div style="height: 100px; background: #fff"></div>
+      <header style="position: sticky; top: 0; height: 60px; background: rgba(255, 255, 255, 0.5)">${words("#5f5f66")}</header>
+      <div style="height: 300px; margin-top: -60px; background: #000"></div>${LONG}`;
+
     engine = await audit("aa", [contrast]);
 
     const seen = [await verdict(engine)];
 
-    window.scrollTo(0, 800);
+    await scrolledTo(300);
+    press();
     seen.push(await verdict(engine));
 
-    if (late) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, AFTER_SCROLL_MS);
-      });
+    expect(seen).toStrictEqual([FADED, FADED]);
+  });
+
+  it("judges a header that turns pale long after the page stopped", async () => {
+    document.body.innerHTML = `${LONG}<header style="${BAR}; background: #fff">${words("#222")}</header>`;
+    engine = await audit("aa", [contrast]);
+
+    const seen = [await verdict(engine)];
+
+    await scrolledTo(800);
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, AFTER_SCROLL_MS);
+    });
+
+    setStyle("#text", "color", "#ccc")();
+    seen.push(await verdict(engine));
+
+    expect(seen).toStrictEqual(["", "certain"]);
+  });
+
+  it("judges a header again once another photo has loaded under it", async () => {
+    document.body.innerHTML = `<header style="${BAR}; z-index: 9">${words("#222")}</header>
+      <img alt="" id="photo" src="${photoOf("#fff")}" style="display: block; width: 100%; height: 600px">${LONG}`;
+
+    const photo = document.querySelector<HTMLImageElement>("#photo");
+
+    await photo?.decode();
+    engine = await audit("aa", [contrast]);
+
+    const rest = await verdict(engine);
+
+    await scrolledTo(200);
+    photo?.setAttribute("src", photoOf("#111"));
+    await photo?.decode();
+
+    const checked = engine;
+
+    expect(rest).toBe(DRAWN);
+
+    await expect
+      .poll(async () => await verdict(checked), { timeout: 5000 })
+      .toBe("review");
+  });
+
+  it("keeps the verdict of a header that a script restyles on scroll while the hash changes", async () => {
+    document.body.innerHTML = `<style>header { color: #999 } header.on { background: #111; color: #fff }</style>
+      <header style="${BAR}"><span style="font: 700 16px/20px Arial">Open an account</span></header>${LONG}`;
+
+    window.addEventListener("scroll", spy);
+    engine = await audit("aa", [contrast]);
+
+    const seen = [await verdict(engine)];
+
+    for (const top of [300, 900, 0]) {
+      await scrolledTo(top);
+      seen.push(await verdict(engine));
     }
 
-    change();
-    seen.push(await verdict(engine));
+    window.removeEventListener("scroll", spy);
+    window.history.replaceState(null, "", " ");
 
-    expect(seen).toStrictEqual([rest, rest, after]);
+    expect(new Set(seen)).toStrictEqual(new Set(["certain"]));
+  });
+
+  it("asks when a hero shifted by a percentage may cover the words at the top", async () => {
+    document.body.innerHTML = `<header style="${BAR}; z-index: 9">${words("#fff")}</header>
+      <div style="height: 600px; background: #111; translate: 0 30%"></div>${LONG}`;
+
+    await scrolledTo(600);
+    engine = await audit("aa", [contrast]);
+
+    await expect(verdict(engine)).resolves.toBe("review");
   });
 });

@@ -773,6 +773,12 @@ const haloLines = (wants: readonly [string, string][]): string =>
     )
     .join("");
 
+const beneath = (fill: string, lines: string): string =>
+  `<div style="position:relative;height:100%;background:linear-gradient(90deg,#0b1020,#f0c040 60%,#c02040)"><div style="position:absolute;inset:6px;border-radius:12px;background:${fill};backdrop-filter:blur(6px) saturate(1.4)"></div><div style="position:relative;padding:14px 20px">${lines}</div></div>`;
+
+const papered = (skin: string, lines: string): string =>
+  `<style>.paper-roll { position: relative; height: 100%; overflow: hidden; background: #1c1824 } .paper-roll::before { content: ""; position: absolute; inset: 0; ${skin} }</style><div class="paper-roll"><div style="padding:14px 20px">${lines}</div><div style="height:400px"></div></div>`;
+
 const SMUDGE =
   "position:absolute;left:10px;width:170px;height:36px;background:#17191d;filter:blur(8px);";
 
@@ -808,6 +814,43 @@ const BUILT: readonly {
       ])
     ),
     name: "a pale glow blurred by 80px",
+  },
+  {
+    glass: true,
+    html: beneath(
+      "rgba(8, 12, 16, 0.92)",
+      haloLines([
+        ["#fff", "pass"],
+        ["#3a3f48", "certain"],
+        ["#7c8088", "review"],
+      ])
+    ),
+    name: "words on a frosted panel that lies beside them",
+  },
+  {
+    glass: true,
+    html: beneath("rgba(8, 12, 16, 0.3)", haloLines([["#fff", "review"]])),
+    name: "words on a thin frosted panel that lies beside them",
+  },
+  {
+    html: papered(
+      "background: linear-gradient(#2a2435, #4a4060); opacity: 0.6",
+      haloLines([
+        ["#fff", "pass"],
+        ["#6a6472", "certain"],
+      ])
+    ),
+    name: "words under a tint that scrolls with its box",
+  },
+  {
+    html: papered(
+      "z-index: -1; background: linear-gradient(#2a2435, #4a4060)",
+      haloLines([
+        ["#fff", "pass"],
+        ["#6a6472", "certain"],
+      ])
+    ),
+    name: "words over a tint below the fill of its box",
   },
   {
     html: cover(0.7, `<p data-want="pass" style="${TEXT}">Cover block</p>`),

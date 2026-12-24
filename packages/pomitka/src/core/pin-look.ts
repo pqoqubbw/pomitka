@@ -11,15 +11,24 @@ import { signed } from "./sign";
 type Part = {
   alpha: number;
   bottom: number;
+  el: WeakRef<Element>;
   left: number;
+  own: boolean;
   paint: number;
   right: number;
   top: number;
 };
 
-type Look = { ink: number; key: string; parts: ReadonlyMap<number, Part> };
+type Look = {
+  ink: number;
+  key: string;
+  parts: ReadonlyMap<number, Part>;
+  turning: boolean;
+};
 
-type Home = { look: Look; moved: number; rest: DOMRect; x: number; y: number };
+type Home = { look: Look; rest: DOMRect; turned: number };
+
+type Moves = { all: ReadonlySet<Element>; brief: ReadonlySet<Element> };
 
 type Sway = { dim: boolean; y: number };
 
@@ -30,6 +39,8 @@ const TRAIL_MS = 1000;
 const FAINT_STEP = 0.01;
 
 const PLACES = ["bottom", "left", "right", "top"] as const;
+
+const SIDEWAYS = ["left", "right"] as const;
 
 const IDS = new WeakMap<Element, number>();
 
@@ -88,6 +99,7 @@ const pinHolder = (el: Element): Element | null =>
 const coatOf = (style: CSSStyleDeclaration): string[] => [
   style.backgroundColor,
   style.backgroundImage,
+  style.backgroundPosition,
   style.backgroundSize,
   style.borderColor,
   style.borderWidth,
@@ -119,12 +131,30 @@ const sideOf = (el: Element, name: string): string[] => {
       ];
 };
 
+const drawingOf = (el: Element): string[] =>
+  [el, ...el.querySelectorAll("*")].flatMap((part) => {
+    const style = getComputedStyle(part);
+
+    return [
+      style.fill,
+      style.stroke,
+      style.stopColor,
+      style.opacity,
+      style.visibility,
+      style.display,
+      part.localName === "use" ? (part.getAttribute("href") ?? "") : "",
+    ];
+  });
+
 const ownPaint = (el: Element, ctx: RuleContext): number =>
   passed("contrast:pin-paint", el, ctx, () =>
     signOf([
       ...coatOf(getComputedStyle(el)),
       ...PSEUDOS.flatMap((name) => sideOf(el, name)),
-      el instanceof HTMLImageElement ? el.currentSrc : "",
+      ...(el instanceof HTMLImageElement
+        ? [el.currentSrc, String(el.complete)]
+        : []),
+      ...(el instanceof SVGElement ? drawingOf(el) : []),
     ])
   );
 
@@ -145,19 +175,33 @@ const overOf = (el: Element | null, ctx: RuleContext): Over =>
         };
       });
 
-const newBusy = (): ReadonlySet<Element> =>
-  new Set(
-    DOC.getAnimations(document).flatMap(({ effect, playState }) =>
+const newMoves = (): Moves => {
+  const all = new Set<Element>();
+  const brief = new Set<Element>();
+
+  for (const { effect, playState } of DOC.getAnimations(document)) {
+    if (
       playState === "running" &&
       effect instanceof KeyframeEffect &&
       effect.target !== null
-        ? [effect.target]
-        : []
-    )
-  );
+    ) {
+      all.add(effect.target);
 
-const busy = (el: Element, ctx: RuleContext): boolean => {
-  const moving = ctx.slice("contrast:pin-busy", newBusy);
+      if (Number.isFinite(Number(effect.getComputedTiming().endTime))) {
+        brief.add(effect.target);
+      }
+    }
+  }
+
+  return { all, brief };
+};
+
+const busy = (
+  el: Element,
+  ctx: RuleContext,
+  kind: keyof Moves = "all"
+): boolean => {
+  const moving = ctx.slice("contrast:pin-moves", newMoves)[kind];
 
   for (let at: Element | null = el; at && moving.size > 0;) {
     if (moving.has(at)) {
@@ -177,6 +221,11 @@ const inkOf = (style: CSSStyleDeclaration): string[] => [
   style.textShadow,
 ];
 
+const ownLayer = (el: Element): boolean =>
+  el === DOC.documentElement(document) ||
+  el === DOC.body(document) ||
+  pinHolder(el) !== null;
+
 const partOf = ({ box, el, text }: Layer, ctx: RuleContext): Part => {
   const { alpha, veil } = overOf(el, ctx);
   const paint = signed(ownPaint(el, ctx), veil);
@@ -184,6 +233,8 @@ const partOf = ({ box, el, text }: Layer, ctx: RuleContext): Part => {
   return {
     ...box,
     alpha,
+    el: new WeakRef(el),
+    own: ownLayer(el),
     paint: text ? signed(paint, signOf(inkOf(getComputedStyle(el)))) : paint,
   };
 };
@@ -199,15 +250,46 @@ const joined = (part: Part, past: Part | undefined): Part =>
         top: Math.min(part.top, past.top),
       };
 
+const ownPart = (el: Element): Part => {
+  const { bottom, left, right, top } = el.getBoundingClientRect();
+  const part = {
+    alpha: 1,
+    bottom,
+    el: new WeakRef(el),
+    left,
+    own: true,
+    paint: 0,
+    right,
+    top,
+  };
+  const holder = pinHolder(el);
+  const held = holder === null ? null : getComputedStyle(holder);
+
+  if (holder === null || held?.position !== "sticky") {
+    return part;
+  }
+
+  const from = holder.getBoundingClientRect();
+
+  return {
+    ...part,
+    bottom: bottom - from.top,
+    left: left - from.left,
+    paint: signOf([held.transform, held.translate]),
+    right: right - from.left,
+    top: top - from.top,
+  };
+};
+
 const lookOf = (el: Element, rest: DOMRect, ctx: RuleContext): Look => {
   const style = getComputedStyle(el);
-  const { bottom, left, right, top } = el.getBoundingClientRect();
-  const parts = new Map<number, Part>([
-    [0, { alpha: 1, bottom, left, paint: 0, right, top }],
-  ]);
+  const parts = new Map<number, Part>([[0, ownPart(el)]]);
+  let turning = busy(el, ctx, "brief");
 
   for (const layer of layersAt(el, rest, ctx)) {
-    if (!busy(layer.el, ctx)) {
+    if (busy(layer.el, ctx)) {
+      turning ||= ownLayer(layer.el) && busy(layer.el, ctx, "brief");
+    } else {
       const id = idOf(layer.el);
 
       parts.set(id, joined(partOf(layer, ctx), parts.get(id)));
@@ -215,68 +297,49 @@ const lookOf = (el: Element, rest: DOMRect, ctx: RuleContext): Look => {
   }
 
   return {
-    ink: signOf([...inkOf(style), style.fontSize, style.fontWeight]),
-    key: [location.href, window.innerWidth, el.textContent].join("|"),
+    ink: signOf([
+      ...inkOf(style),
+      style.fontSize,
+      style.fontWeight,
+      el.textContent,
+    ]),
+    key: [location.pathname, location.search, window.innerWidth].join("|"),
     parts,
+    turning,
   };
 };
 
-const matches = (
+const alike = (
+  part: Part,
+  past: Part,
+  places: readonly (typeof PLACES)[number][]
+): boolean =>
+  past.paint === part.paint &&
+  (places !== PLACES || Math.abs(past.alpha - part.alpha) < FAINT_STEP) &&
+  places.every((place) => Math.abs(past[place] - part[place]) <= 1);
+
+const changedParts = (
   now: Look,
   then: Look,
-  places: readonly (typeof PLACES)[number][],
-  dims: boolean
-): boolean =>
-  now.ink === then.ink &&
-  now.parts.size === then.parts.size &&
-  [...now.parts].every(([id, part]) => {
+  places: readonly (typeof PLACES)[number][]
+): Part[] => {
+  const changed: Part[] = [];
+
+  for (const [id, part] of now.parts) {
     const past = then.parts.get(id);
 
-    return (
-      past?.paint === part.paint &&
-      (dims || Math.abs(past.alpha - part.alpha) < FAINT_STEP) &&
-      places.every((place) => Math.abs(past[place] - part[place]) <= 1)
-    );
-  });
-
-const homeOf = (el: Element, ctx: RuleContext): Home | null => {
-  if (pinHolder(el) === null) {
-    return null;
+    if (past === undefined || !alike(part, past, places)) {
+      changed.push(part);
+    }
   }
 
-  const rest = el.getBoundingClientRect();
-
-  return {
-    look: lookOf(el, rest, ctx),
-    moved: performance.now(),
-    rest,
-    x: window.scrollX,
-    y: window.scrollY,
-  };
-};
-
-const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
-  const look = lookOf(el, home.rest, ctx);
-  const now = performance.now();
-  const x = window.scrollX;
-  const y = window.scrollY;
-
-  if (look.key !== home.look.key) {
-    return null;
+  for (const [id, part] of then.parts) {
+    if (!now.parts.has(id)) {
+      changed.push(part);
+    }
   }
 
-  if (x !== home.x || y !== home.y) {
-    return { look, moved: now, rest: home.rest, x, y };
-  }
-
-  if (matches(look, home.look, PLACES, false)) {
-    return home;
-  }
-
-  return now - home.moved < TRAIL_MS &&
-    matches(look, home.look, ["left", "right"], true)
-    ? { ...home, look }
-    : null;
+  return changed;
 };
 
 const NO_SWAY: Sway = { dim: false, y: 0 };
@@ -288,15 +351,82 @@ const swayOf = (el: Element | null, ctx: RuleContext): Sway =>
         const up = swayOf(flatParentOf(el), ctx);
         const { opacity, transform, translate } = getComputedStyle(el);
         const [, moved = "0"] = translate.split(" ");
+        const shift = leadingNumber(moved) || 0;
+        const span = moved.endsWith("%")
+          ? el.getBoundingClientRect().height / 100
+          : 1;
         const { f } = new DOMMatrixReadOnly(
           transform === "none" ? "" : transform
         );
 
         return {
           dim: up.dim || Number(opacity) < 1,
-          y: up.y + leadingNumber(moved) + f,
+          y: up.y + shift * span + f,
         };
       });
+
+const drifted = ({ el }: Part, ctx: RuleContext): boolean => {
+  const at = el.deref();
+
+  if (at?.isConnected !== true) {
+    return false;
+  }
+
+  const { dim, y } = swayOf(at, ctx);
+
+  return dim || Math.abs(y) >= 1;
+};
+
+const reacts = (now: Look, then: Look, ctx: RuleContext): boolean => {
+  const changed = changedParts(now, then, SIDEWAYS).filter(
+    (part) => part.own || !drifted(part, ctx)
+  );
+
+  return (
+    changed.length === 0 ||
+    now.ink !== then.ink ||
+    now.turning ||
+    changed.some(({ own }) => own)
+  );
+};
+
+const homeOf = (el: Element, ctx: RuleContext): Home | null => {
+  if (pinHolder(el) === null) {
+    return null;
+  }
+
+  const rest = el.getBoundingClientRect();
+
+  return {
+    look: lookOf(el, rest, ctx),
+    rest,
+    turned: Number.NEGATIVE_INFINITY,
+  };
+};
+
+const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
+  const look = lookOf(el, home.rest, ctx);
+  const then = home.look;
+
+  if (look.key !== then.key) {
+    return null;
+  }
+
+  if (
+    look.ink === then.ink &&
+    look.turning === then.turning &&
+    changedParts(look, then, PLACES).length === 0
+  ) {
+    return home;
+  }
+
+  const now = performance.now();
+  const trail = Math.min(ctx.trail?.() ?? 0, now - home.turned);
+
+  return trail < TRAIL_MS && reacts(look, then, ctx)
+    ? { look, rest: home.rest, turned: look.turning ? now : home.turned }
+    : null;
+};
 
 const swaysUnder = (el: Element, ctx: RuleContext): boolean => {
   const text = el.getBoundingClientRect();

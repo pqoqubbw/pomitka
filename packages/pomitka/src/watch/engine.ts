@@ -811,6 +811,8 @@ const createEngine = (options: EngineOptions): Engine => {
   let lastScroll = 0;
   let lastMoved = 0;
   let lastInput = Number.NEGATIVE_INFINITY;
+  let lastPress = Number.NEGATIVE_INFINITY;
+  let lastSpot = { x: win.scrollX, y: win.scrollY };
   let firstSignal = 0;
   let timer = 0;
   let resizeTimer = 0;
@@ -866,6 +868,15 @@ const createEngine = (options: EngineOptions): Engine => {
       return target;
     },
     targetSize,
+    trail: () => {
+      if (win.scrollX !== lastSpot.x || win.scrollY !== lastSpot.y) {
+        return 0;
+      }
+
+      return lastPress >= lastScroll
+        ? Number.POSITIVE_INFINITY
+        : performance.now() - lastScroll;
+    },
     win,
     world,
   };
@@ -4048,6 +4059,11 @@ const createEngine = (options: EngineOptions): Engine => {
     lastInput = performance.now();
   };
 
+  const onPress = (): void => {
+    lastPress = performance.now();
+    onInput();
+  };
+
   const onScroll = (event: Event): void => {
     const now = performance.now();
     const scrolled = event.target;
@@ -4057,6 +4073,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     lastMoved = now;
+    lastSpot = { x: win.scrollX, y: win.scrollY };
 
     if (scrolled instanceof Element && now - lastInput > INPUT_MS) {
       return;
@@ -4145,8 +4162,8 @@ const createEngine = (options: EngineOptions): Engine => {
       ["scroll", onScroll, { capture: true, passive: true }],
       ["wheel", onInput, { capture: true, passive: true }],
       ["touchmove", onInput, { capture: true, passive: true }],
-      ["keydown", onInput, { capture: true }],
-      ["pointerdown", onInput, { capture: true }],
+      ["keydown", onPress, { capture: true }],
+      ["pointerdown", onPress, { capture: true }],
       ["transitionend", onAnimationEnd, { capture: true }],
       ["animationend", onAnimationEnd, { capture: true }],
       ["load", onLoad, { capture: true }],

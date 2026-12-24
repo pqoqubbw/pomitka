@@ -98,6 +98,7 @@ type RuleContext = {
   slice: <T>(key: string, create: () => T) => T;
   rescan?: () => void;
   recheck?: (el: Element) => void;
+  trail?: () => number;
   world?: World;
 };
 

@@ -155,7 +155,11 @@ type Request = {
   vivid: boolean;
   canvas: Rgba | null;
   native: (el: Element, style: CSSStyleDeclaration) => boolean;
-  coat: (el: Element, style: CSSStyleDeclaration) => Rgba[][] | null;
+  coat: (
+    el: Element,
+    style: CSSStyleDeclaration,
+    fore?: boolean
+  ) => Rgba[][] | null;
 };
 
 type Witness = { best: number; seen: number; back: Rgba; ink: Rgba };
@@ -1399,13 +1403,20 @@ const oddGlass = (
 ): boolean => {
   const backdrop = filtersOf(backdropOf(style));
 
+  if (backdrop.length === 0) {
+    return false;
+  }
+
+  const odd =
+    el === scene.glass
+      ? backdrop.some((name) => name !== "blur" && !TONAL.has(name))
+      : scene.inChain.has(el) || scene.above.has(el) || tilted(style);
+
   return (
-    backdrop.length > 0 &&
-    (el !== scene.glass ||
-      backdrop.some((name) => name !== "blur" && !TONAL.has(name)) ||
-      style.mixBlendMode !== "normal" ||
-      masked(style) ||
-      style.clipPath.includes("-box"))
+    odd ||
+    style.mixBlendMode !== "normal" ||
+    masked(style) ||
+    style.clipPath.includes("-box")
   );
 };
 
@@ -3772,23 +3783,49 @@ const ANY_TONE: Bound = [
   [BYTE, BYTE, BYTE],
 ];
 
+const peakOf = (tones: readonly Rgba[]): number =>
+  Math.max(0, ...tones.map(({ a }) => a));
+
+const coverOf = (coat: readonly (readonly Rgba[])[]): number =>
+  1 - coat.reduce((left, layer) => left * (1 - peakOf(layer)), 1);
+
 const murkyFore = (
   { el, style: host }: Node,
   style: CSSStyleDeclaration
 ): boolean =>
   host.display !== "contents" &&
   el.namespaceURI !== SVG_NS &&
-  style.mixBlendMode === "normal";
+  (style.mixBlendMode === "normal" || Number(style.opacity) < 1);
 
-const murkOf = (el: Element, style: CSSStyleDeclaration): number =>
-  stirsIn(el).length === 0 &&
-  style.content === '""' &&
-  style.filter === "none" &&
-  backdropOf(style) === "none" &&
-  style.outlineStyle === "none" &&
-  !visibleShadow(style.boxShadow)
-    ? Number(style.opacity)
-    : 1;
+const murkOf = (
+  scene: Scene,
+  el: Element,
+  style: CSSStyleDeclaration
+): Haze => {
+  if (
+    stirsIn(el).length > 0 ||
+    style.content !== '""' ||
+    style.filter !== "none" ||
+    backdropOf(style) !== "none" ||
+    style.outlineStyle !== "none" ||
+    visibleShadow(style.boxShadow)
+  ) {
+    return { alpha: 1, tones: ANY_TONE };
+  }
+
+  const alpha = Number(style.opacity);
+  const coat =
+    style.mixBlendMode === "normal" &&
+    style.display !== "list-item" &&
+    style.borderImageSource === "none"
+      ? scene.request.coat(el, style, true)
+      : null;
+  const tones = coat === null ? null : boundOf(coat.flat());
+
+  return coat === null || tones === null
+    ? { alpha, tones: ANY_TONE }
+    : { alpha: alpha * coverOf(coat), tones };
+};
 
 const veilIn = (
   node: Node,
@@ -3820,7 +3857,7 @@ const veilIn = (
     return over || !murkyFore(node, style)
       ? null
       : {
-          haze: { alpha: murkOf(el, style), tones: ANY_TONE },
+          haze: murkOf(scene, el, style),
           last,
           over,
           passed: listed(passed),
@@ -3954,9 +3991,6 @@ const misfit = (node: Node, scene: Scene): boolean =>
   strange(node.el, scene.ctx) ||
   !anchored(node.el, node.style);
 
-const peakOf = (tones: readonly Rgba[]): number =>
-  Math.max(0, ...tones.map(({ a }) => a));
-
 const hazeFor = (node: Node, scene: Scene): Haze | null => {
   const { el, style } = node;
 
@@ -3982,9 +4016,11 @@ const hazeFor = (node: Node, scene: Scene): Haze | null => {
   }
 
   const fades = stirsOf(el, scene.ctx).length > 0;
-  const clear = coat.reduce((left, layer) => left * (1 - peakOf(layer)), 1);
 
-  return { alpha: (fades ? 1 : Number(style.opacity)) * (1 - clear), tones };
+  return {
+    alpha: (fades ? 1 : Number(style.opacity)) * coverOf(coat),
+    tones,
+  };
 };
 
 const heldToView = (scene: Scene, el: Element): boolean => {
@@ -4524,13 +4560,22 @@ const groupDecl = (
   return decl;
 };
 
-const frostOf = (style: CSSStyleDeclaration, facts: Facts): string => {
-  const kept = backdropOf(style).replaceAll(BLUR, "").trim();
+const frostOf = (
+  style: CSSStyleDeclaration,
+  facts: Facts,
+  own: boolean
+): string => {
+  const kept = own ? backdropOf(style).replaceAll(BLUR, "").trim() : "";
 
   if (kept !== "") {
     noteFilters(facts, kept);
+  }
+
+  if (kept !== "" || !own) {
     facts.unknown += 1;
   }
+
+  facts.foreign += own ? 0 : 1;
 
   return tagged(
     [
@@ -5905,7 +5950,10 @@ const blendFree = (scene: Scene): boolean =>
   [...scene.nodes.values()].every(
     ({ style, veils }) =>
       style.mixBlendMode === "normal" &&
-      veils.every((veil) => veil.style.mixBlendMode === "normal")
+      veils.every(
+        ({ haze, style: skin }) =>
+          haze !== null || skin.mixBlendMode === "normal"
+      )
   );
 
 const hazed = (
@@ -6079,7 +6127,7 @@ const emit = (
 
   smudge(node, facts, scene, { known, stretch: tilt?.stretch ?? 1 });
 
-  if (node.fore !== null || el !== scene.glass) {
+  if (node.fore !== null || backdropOf(style) === "none") {
     return `${open}${underFrost(node, facts)}${tagged([...place, ...decl, ...group], inner)}${close}`;
   }
 
@@ -6088,7 +6136,7 @@ const emit = (
     inner
   );
 
-  return `${open}${tagged([...place, ...group], frostOf(style, facts) + paint)}${close}`;
+  return `${open}${tagged([...place, ...group], frostOf(style, facts, el === scene.glass) + paint)}${close}`;
 };
 
 const sheetOf = (color: string): string =>
@@ -6688,7 +6736,7 @@ const groundOf = (scene: Scene): Ground | null => {
       (grouped(style) &&
         !glassy &&
         !inertFade(scene.chain, at, linesOf(scene.el))) ||
-      boxedPseudo(el, ctx, el !== scope)
+      (el !== scope && boxedPseudo(el, ctx, true))
     ) {
       return null;
     }
@@ -7594,11 +7642,59 @@ const cappedOutside = (scene: Scene, el: Element): boolean => {
   return false;
 };
 
+const veiledScope = (scene: Scene): boolean => {
+  const { ctx, scope } = scene;
+
+  if (!boxedPseudo(scope, ctx, false)) {
+    return true;
+  }
+
+  const style = getComputedStyle(scope);
+  const node: Node = {
+    adrift: false,
+    bare: false,
+    clips: [],
+    el: scope,
+    fore: null,
+    group: false,
+    haze: null,
+    kids: [],
+    media: false,
+    pinned: false,
+    rect: flatRect(
+      scope.getBoundingClientRect(),
+      scene.frame,
+      slipFor(scene, scope)
+    ),
+    style,
+    veils: [],
+  };
+  const veils = holds("absolute", style) ? veilsOf(node, scene) : null;
+
+  if (veils === null) {
+    return false;
+  }
+
+  node.veils = veils.map((veil) => ({
+    ...veil,
+    passed: [...veil.passed, scope],
+  }));
+
+  layerVeils(node, scene.top);
+
+  return true;
+};
+
 const linked = (scene: Scene): boolean => {
   const html = DOC.documentElement(document);
   const from = scene.chain.indexOf(scene.scope) + (scene.open ? 1 : 0);
 
-  if (scene.chain.slice(0, from).some((el) => cappedOutside(scene, el))) {
+  const outer = scene.chain.slice(0, scene.chain.indexOf(scene.scope));
+
+  if (
+    outer.some((el) => cappedOutside(scene, el)) ||
+    (scene.open && !veiledScope(scene))
+  ) {
     return false;
   }
 
@@ -8241,8 +8337,7 @@ const sceneOf = (
 
   if (
     glass === null ||
-    (open &&
-      (fades(chain, from, request.el) || boxedPseudo(scope, ctx, false))) ||
+    (open && fades(chain, from, request.el)) ||
     chain.slice(start).some((at) => cut(at, rects, { frame, slip })) ||
     lostAbove(request.el, chain, from, pin === null ? start : 0, ctx)
   ) {

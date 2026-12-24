@@ -127,6 +127,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` counts the opacity of a wrapper around a text with a `text-shadow`. White text in a block at 40% opacity used to pass at any contrast.
 - `contrast` copies icons that an `<svg>` draws through `<use>` from another `<svg>` on the page, which is how Framer places its icons, so a text beside such an icon gets a verdict instead of `review`.
 - `contrast` judges text over a glow with a blur of up to 160 px. The limit used to be 64 px.
+- `contrast` judges text on a frosted panel (`backdrop-filter`) that lies under it as a sibling. It counts every color the blur could show through the fill of the panel.
+- `contrast` reads a gradient that `body::before` or another pseudo-element fixes behind the whole page, and bounds a blended one by its opacity.
+- `contrast` reads the pseudo-elements of a box that scrolls, such as a paper texture over a section with `overflow: hidden`. Text in such a box used to be left to `review`.
 
 ## 0.0.3 (2026-12-15)
 

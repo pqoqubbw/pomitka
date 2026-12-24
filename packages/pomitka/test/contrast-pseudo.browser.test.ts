@@ -555,6 +555,30 @@ describe("contrast with pseudo-element fills", () => {
       ]);
   });
 
+  it("reads a gradient that a pseudo-element fixes behind the whole page", async () => {
+    document.body.innerHTML = `
+      <style>
+        .sky { position: relative; isolation: isolate; width: 300px; background: #f4efe6; ${FONT} }
+        .sky::before { content: ""; position: fixed; inset: 0; z-index: 0; background: radial-gradient(circle at 50% 34%, #f6f2ea 0%, #f4efe6 58%, #efe8dd 100%); }
+        .sky::after { content: ""; position: fixed; inset: 0; z-index: 0; opacity: 0.16; mix-blend-mode: multiply; background: conic-gradient(#000, #fff); }
+        .sky p { position: relative; z-index: 1; margin: 0 }
+      </style>
+      <div class="sky"><p id="ink" style="color: #2a2826">Dark on paper</p><p id="weak" style="color: #ccc8c0">Pale on paper</p><p id="edge" style="color: #706c66">Close to the line</p></div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() => snapshot(engine))
+      .toStrictEqual([
+        "edge:review:a pseudo-element paints over or under the text",
+        "weak:certain:",
+      ]);
+  });
+
   it("ignores a mask of small marks and a block at the edge of a section when the text stays clear of them", async () => {
     const mark = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 2 8 5 5 8 2 5z'/%3E%3C/svg%3E")`;
     const marks = ["0 0", "100% 0", "0 100%", "100% 100%"]

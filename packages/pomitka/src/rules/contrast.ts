@@ -7616,8 +7616,12 @@ const paintCoat = (style: CSSStyleDeclaration): Rgba[][] | null => {
 const paintTones = (style: CSSStyleDeclaration): Rgba[] | null =>
   paintCoat(style)?.flat() ?? null;
 
-const glowCoat = (node: Element, style: CSSStyleDeclaration): Rgba[][] | null =>
-  barePainter(node, style, true) ? paintCoat(style) : null;
+const glowCoat = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  fore = false
+): Rgba[][] | null =>
+  fore || barePainter(node, style, true) ? paintCoat(style) : null;
 
 const reachOf = (
   node: Element,
