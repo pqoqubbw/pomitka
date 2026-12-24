@@ -935,10 +935,10 @@ const stretchOf = (
   box: Pick<Box, "height" | "width">
 ): number => {
   const [wide, tall] = view ?? sides ?? [box.width, box.height];
-  const [across = "auto", down = "auto"] = size.split(" ");
+  const [x = "auto", y = "auto"] = size.split(" ");
   const by = [
-    [across, box.width, wide],
-    [down, box.height, tall],
+    [x, box.width, wide],
+    [y, box.height, tall],
   ] as const;
   const set = by.flatMap(([value, room, own]) => {
     const { amount, unit } = LENGTH.exec(value)?.groups ?? {};
