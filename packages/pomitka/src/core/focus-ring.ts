@@ -1,6 +1,7 @@
 import { parseColor } from "./color";
 import { sheetRules, sheetsFor, walkStyleRules } from "./css-rules";
 import type { StyleVisitor } from "./css-rules";
+import { tagOf } from "./dom";
 import { matchesOf } from "./el";
 import { argsOfList } from "./layers";
 
@@ -14,12 +15,9 @@ const FORE = /::?(?:before|after)\s*$/iu;
 
 const LOOSE = /(?:^|[\s>+~])$/u;
 
-const RINGS = {
-  fore: new WeakMap<Element, boolean>(),
-  own: new WeakMap<Element, boolean>(),
-} as const;
+const RINGS = new WeakMap<Element, boolean>();
 
-type Part = keyof typeof RINGS;
+const LIT = new WeakMap<Element, { active: Element; ring: boolean }>();
 
 const draws = (style: CSSStyleDeclaration): boolean =>
   (!HIDDEN.has(style.outlineStyle) || style.outline.includes("var(")) &&
@@ -39,24 +37,24 @@ const hostOf = (selector: string): string => {
   return LOOSE.test(host) ? `${host}*` : host;
 };
 
-const foreAtRest = (el: Element, selector: string): boolean =>
-  argsOfList(selector).some(
-    (part) => FORE.test(part) && holdsAtRest(el, hostOf(part))
-  );
+const holds = (el: Element, selector: string): boolean => {
+  try {
+    return matchesOf(el, selector);
+  } catch {
+    return false;
+  }
+};
 
-const visitorFor = (el: Element, part: Part): StyleVisitor => ({
-  style: (selector, style) =>
-    !(
-      draws(style) && (part === "own" ? holdsAtRest : foreAtRest)(el, selector)
-    ),
+const visitorFor = (el: Element): StyleVisitor => ({
+  style: (selector, style) => !(draws(style) && holdsAtRest(el, selector)),
 });
 
-const ringsAtRest = (el: Element, part: Part): boolean => {
-  if (part === "own" && el instanceof HTMLElement && draws(el.style)) {
+const ringsAtRest = (el: Element): boolean => {
+  if (el instanceof HTMLElement && draws(el.style)) {
     return true;
   }
 
-  const visitor = visitorFor(el, part);
+  const visitor = visitorFor(el);
 
   return sheetsFor(el).some((sheet) => {
     const rules = sheet.disabled ? null : sheetRules(sheet);
@@ -65,27 +63,73 @@ const ringsAtRest = (el: Element, part: Part): boolean => {
   });
 };
 
-const ringed = (el: Element, part: Part): boolean => {
-  const rings = RINGS[part];
-
+const focusRing = (el: Element): boolean => {
   if (!matchesOf(el, ":focus")) {
-    rings.delete(el);
+    RINGS.delete(el);
 
     return false;
   }
 
-  let ring = rings.get(el);
+  let ring = RINGS.get(el);
 
   if (ring === undefined) {
-    ring = !ringsAtRest(el, part);
-    rings.set(el, ring);
+    ring = !ringsAtRest(el);
+    RINGS.set(el, ring);
   }
 
   return ring;
 };
 
-const focusRing = (el: Element): boolean => ringed(el, "own");
+const ringsOnFocus = (host: Element): boolean => {
+  let lit = false;
 
-const foreRing = (host: Element): boolean => ringed(host, "fore");
+  const visitor: StyleVisitor = {
+    style: (selector, style) => {
+      const parts = draws(style)
+        ? argsOfList(selector)
+            .filter((part) => FORE.test(part))
+            .map(hostOf)
+        : [];
+
+      lit ||= parts.some(
+        (part) => part.includes(":focus") && holds(host, part)
+      );
+
+      return !parts.some((part) => holdsAtRest(host, part));
+    },
+  };
+
+  return (
+    sheetsFor(host).every((sheet) => {
+      const rules = sheet.disabled ? null : sheetRules(sheet);
+
+      return rules === null || walkStyleRules(rules, visitor);
+    }) && lit
+  );
+};
+
+const foreRing = (host: Element): boolean => {
+  const root = host.getRootNode();
+  const active =
+    root instanceof Document || root instanceof ShadowRoot
+      ? root.activeElement
+      : null;
+
+  if (active === null || tagOf(active) === "body") {
+    return false;
+  }
+
+  const known = LIT.get(host);
+
+  if (known?.active === active) {
+    return known.ring;
+  }
+
+  const ring = ringsOnFocus(host);
+
+  LIT.set(host, { active, ring });
+
+  return ring;
+};
 
 export { focusRing, foreRing };

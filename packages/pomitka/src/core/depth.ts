@@ -7,6 +7,8 @@ import { leadingNumber } from "./number";
 
 type Landing = { box: DOMRect; root: HTMLElement; unsure: boolean };
 
+type Pan = readonly [number, number];
+
 type Sheet = { box: DOMRect; rim: number };
 
 const MATRIX_3D = /^matrix3d\((?<values>[^()]+)\)$/u;
@@ -199,10 +201,26 @@ const flattenedTo = (
   );
 };
 
-const scrollsAlong = (el: Element, style: CSSStyleDeclaration): boolean =>
-  el !== DOC.scrollingElement(document) &&
-  ((SCROLLING.has(style.overflowX) && el.scrollWidth > el.clientWidth) ||
-    (SCROLLING.has(style.overflowY) && el.scrollHeight > el.clientHeight));
+const panOf = (el: Element, style: CSSStyleDeclaration): readonly Pan[] => {
+  if (el === DOC.scrollingElement(document)) {
+    return [[0, 0]];
+  }
+
+  const wide = SCROLLING.has(style.overflowX)
+    ? el.scrollWidth - el.clientWidth
+    : 0;
+  const tall = SCROLLING.has(style.overflowY)
+    ? el.scrollHeight - el.clientHeight
+    : 0;
+  const { x, y } = rolled(el);
+
+  return wide > 0 || tall > 0
+    ? [
+        [-x, -y],
+        [(style.direction === "rtl" ? -wide : wide) - x, tall - y],
+      ]
+    : [[0, 0]];
+};
 
 const climbFrom = (el: Element, above: Element | null): DOMMatrix | null => {
   const place =
@@ -213,7 +231,7 @@ const climbFrom = (el: Element, above: Element | null): DOMMatrix | null => {
     !(el instanceof HTMLElement) ||
     above.currentCSSZoom !== el.currentCSSZoom
     ? null
-    : lensOf(getComputedStyle(above))
+    : new DOMMatrix()
         .translate(...place)
         .multiply(
           shapeOf(getComputedStyle(el), el.offsetWidth, el.offsetHeight)
@@ -225,6 +243,39 @@ const pressed = (matrix: DOMMatrix): DOMMatrix =>
     matrix
   );
 
+const fallen = (
+  el: HTMLElement,
+  matrix: DOMMatrix,
+  sheet: Sheet,
+  slack: number
+): DOMRect | null => {
+  const style = getComputedStyle(el);
+  const lens = lensOf(style);
+  const boxes = panOf(el, style).map(([x, y]) => {
+    const box = flattenedTo(
+      lens.translate(-x, -y).multiply(matrix),
+      sheet,
+      slack
+    );
+
+    return box === null
+      ? null
+      : new DOMRect(box.x + x, box.y + y, box.width, box.height);
+  });
+  const known = boxes.filter((box) => box !== null);
+  const left = Math.min(...known.map((box) => box.left));
+  const top = Math.min(...known.map((box) => box.top));
+
+  return known.length < boxes.length
+    ? null
+    : new DOMRect(
+        left,
+        top,
+        Math.max(...known.map((box) => box.right)) - left,
+        Math.max(...known.map((box) => box.bottom)) - top
+      );
+};
+
 const landOf = (
   host: Element,
   sheet: Sheet,
@@ -234,7 +285,7 @@ const landOf = (
   const { x, y } = rolled(host);
   let el = host;
   let shown = sheet;
-  let matrix = lensOf(getComputedStyle(el))
+  let matrix = new DOMMatrix()
     .translate(
       host.clientLeft - x + sheet.box.left,
       host.clientTop - y + sheet.box.top
@@ -249,23 +300,15 @@ const landOf = (
 
     unsure ||= disputed(style);
 
-    if (!keepsDepth(style, strict)) {
-      if (!(el instanceof HTMLElement)) {
-        return landing;
-      }
+    if (keepsDepth(style, strict)) {
+      matrix = lensOf(style).multiply(matrix);
+    } else {
+      const box =
+        el instanceof HTMLElement
+          ? fallen(el, matrix, shown, climbs > 0 ? ROUNDED : 0)
+          : null;
 
-      if (scrollsAlong(el, style)) {
-        shown = {
-          box: new DOMRect(0, 0, el.offsetWidth, el.offsetHeight),
-          rim: 0,
-        };
-
-        matrix = new DOMMatrix();
-      }
-
-      const box = flattenedTo(matrix, shown, climbs > 0 ? ROUNDED : 0);
-
-      if (box === null) {
+      if (box === null || !(el instanceof HTMLElement)) {
         return landing;
       }
 
@@ -284,7 +327,12 @@ const landOf = (
         return landing;
       }
 
-      matrix = pressed(matrix);
+      if (panOf(el, style).length > 1) {
+        shown = { box, rim: 0 };
+        matrix = new DOMMatrix();
+      } else {
+        matrix = pressed(lensOf(style).multiply(matrix));
+      }
     }
 
     const above = boxParentOf(el);

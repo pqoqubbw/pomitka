@@ -52,6 +52,16 @@ describe("how much an SVG file enlarges its filtered shapes", () => {
       `<text style="text-transform:none">a</text>${BLURRED}`,
       1,
     ],
+    [
+      "a style without a transform, written with a space",
+      `<style>.a { transform: none; }</style>${BLURRED}`,
+      1,
+    ],
+    [
+      "a prefixed filter in the style sheet",
+      '<style>.a{-webkit-filter:url(#b)}</style><g transform="scale(9)"><rect class="a"/></g>',
+      9,
+    ],
     ["a remark", `<!-- <g transform="scale(9)"> -->${BLURRED}`, 1],
   ])("measures %s", (_, body, wants) => {
     expect(filterGrowth(svg(body))).toBeCloseTo(wants, 2);
@@ -78,6 +88,14 @@ describe("how much an SVG file enlarges its filtered shapes", () => {
     [
       "a transform in a style attribute",
       `<g style="transform:scale(9)">${BLURRED}</g>`,
+    ],
+    [
+      "a nested drawing that a use enlarges",
+      `<defs><svg id="v" viewBox="0 0 10 10" width="10" height="10">${BLURRED}</svg></defs><use href="#v" width="500" height="500"/>`,
+    ],
+    [
+      "a filtered shape in a mask measured in box sizes",
+      `<mask maskContentUnits="objectBoundingBox">${BLURRED}</mask>`,
     ],
     ["a use of itself", `<g id="g">${BLURRED}<use href="#g"/></g>`],
   ])("gives up on %s", (_, body) => {

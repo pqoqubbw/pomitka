@@ -296,6 +296,11 @@ describe("contrast reflects the resting state", () => {
   it.each([
     ["ignores the focus ring", "#tab:focus::before", []],
     [
+      "ignores the ring of a focused part, which",
+      ".box:focus-within::before, .box:has(:focus)::before",
+      [],
+    ],
+    [
       "counts the resting outline",
       "#side::after, .group::before",
       ["side:review"],
@@ -305,12 +310,13 @@ describe("contrast reflects the resting state", () => {
     async (_, selector, wants) => {
       document.body.innerHTML = `
       <style>
-        #tab { position: absolute; left: 100px; top: 40px; width: 120px; height: 40px; border: 0; padding: 0; background: none; outline: none; }
-        #tab::before { content: ""; position: absolute; inset: 0; background: #eee; }
+        .box { position: absolute; left: 100px; top: 40px; width: 120px; height: 40px; }
+        #tab { position: absolute; inset: 0; border: 0; padding: 0; background: none; outline: none; }
+        .box::before, #tab::before { content: ""; position: absolute; inset: 0; background: #eee; }
         ${selector} { outline: 20px solid #000; }
       </style>
       <div class="group" style="position: relative; height: 200px; background: #fff; font: 16px/20px Arial">
-        <button id="tab" class="group" aria-label="Tab"></button>
+        <div class="box"><button id="tab" class="group" aria-label="Tab"></button></div>
         <p id="side" style="position: absolute; left: 224px; top: 50px; margin: 0; color: #555">Side</p>
       </div>`;
 

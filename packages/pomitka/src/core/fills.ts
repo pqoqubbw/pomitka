@@ -1112,7 +1112,9 @@ const sweptPseudo = (
   }
 
   const box = pseudoBox(block, style);
-  const shift = flattened(style.transform);
+  const shift = MATRIX_3D.test(style.transform)
+    ? null
+    : shiftOf(style.transform);
   const [sx = 1, sy = sx] = tokensOf(style, "scale").map(Number);
   const [x = "0px", y = "0px"] = tokensOf(style, "translate");
   const dx = offsetIn(x, box.width);
@@ -1180,28 +1182,26 @@ const castArea = (
   style: CSSStyleDeclaration,
   rim: number,
   strict = false
-): Area => {
+): Area | null => {
   const sheet = { box: pseudoBox(new DOMRect(), style), rim };
   const landing = landOf(host, sheet, style, { stands: upright, strict });
 
   if (landing === null) {
-    return { box: anywhere(), by: UNSCALED, turned: false };
+    return null;
   }
 
   const { box, root, unsure } = landing;
   const by = scaleIn(root);
-  const spun = !upright(root);
-  const placed = spun
-    ? turnedFrom(root, linearOf(root), box)
-    : scaledFrom(paddingBox(root, by), by, box);
+  const placed = upright(root)
+    ? scaledFrom(paddingBox(root, by), by, box)
+    : turnedFrom(root, linearOf(root), box);
+
+  const other = unsure && !strict ? castArea(host, style, rim, true) : null;
 
   return {
-    box:
-      unsure && !strict
-        ? boundsOf([placed, castArea(host, style, rim, true).box])
-        : placed,
+    box: other === null ? placed : boundsOf([placed, other.box]),
     by,
-    turned: spun,
+    turned: true,
   };
 };
 
@@ -1211,11 +1211,22 @@ const areaOfPseudo = (
   style: CSSStyleDeclaration,
   rim = 0
 ): Area => {
-  if (deepened(style, host)) {
-    return castArea(host, style, rim);
+  const holder = holderOf(host, free);
+
+  const deep = deepened(style, host);
+  const cast =
+    deep || (holder === host && !upright(host))
+      ? castArea(host, style, rim)
+      : null;
+
+  if (cast !== null) {
+    return cast;
   }
 
-  const holder = holderOf(host, free);
+  if (deep) {
+    return { box: anywhere(), by: UNSCALED, turned: true };
+  }
+
   const by = scaleOver(host, holder);
   const own = sweptPseudo(new DOMRect(), style, host, rim);
   const spun = holder instanceof HTMLElement && !upright(holder);

@@ -19,9 +19,10 @@ const CALL = /\b(?<name>[a-z]{1,12})\s*\((?<args>[^()]*)\)/giu;
 
 const NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/giu;
 
-const RESHAPED = /(?<![-\w])(?:transform|scale|zoom)\s*:\s*(?!none)/iu;
+const RESHAPED =
+  /(?<![-\w])(?:(?:-webkit-)?transform|scale|zoom)\s*:\s*(?!\s|none)/iu;
 
-const FILTERED = /(?<![-\w])filter\s*:\s*(?!none)/iu;
+const FILTERED = /(?<![-\w])(?:-webkit-)?filter\s*:\s*(?!\s|none)/iu;
 
 const TILED: ReadonlySet<string> = new Set(["marker", "pattern"]);
 
@@ -83,6 +84,7 @@ const growthOf = (
   if (
     TILED.has(name) ||
     (name === "symbol" && attrs.has("viewBox")) ||
+    attrs.get("maskContentUnits") === "objectBoundingBox" ||
     RESHAPED.test(attrs.get("style") ?? "")
   ) {
     return ANY;
@@ -157,6 +159,11 @@ const largest = (growths: readonly number[]): number => {
 
 const reuseIn = (tags: readonly Tag[]): ((tag: Tag) => number) => {
   const uses = new Map<string, Tag[]>();
+  const viewed = new Set(
+    tags.flatMap(({ attrs }) =>
+      attrs.has("viewBox") ? [attrs.get("id") ?? ""] : []
+    )
+  );
   const known = new Map<string, number>();
 
   for (const tag of tags) {
@@ -165,8 +172,9 @@ const reuseIn = (tags: readonly Tag[]): ((tag: Tag) => number) => {
     if (tag.name === "use" && target.startsWith("#")) {
       const id = target.slice(1);
       const same = uses.get(id) ?? [];
+      const sized = tag.attrs.has("width") || tag.attrs.has("height");
 
-      same.push(tag);
+      same.push(viewed.has(id) && sized ? { ...tag, growth: ANY } : tag);
       uses.set(id, same);
     }
   }

@@ -206,6 +206,11 @@ describe("contrast with pseudo-element fills", () => {
       ["edge:review"],
     ],
     [
+      "around a point behind it",
+      ".host::before { transform: rotateX(60deg); transform-origin: 50% 50% 200px } .host { left: 210px; top: -100px }",
+      ["edge:review"],
+    ],
+    [
       "turned around",
       ".host { perspective: 1000px } .host::before { transform: rotateY(180deg) }",
       [],
@@ -240,18 +245,16 @@ describe("contrast with pseudo-element fills", () => {
     ).toStrictEqual(wants);
   });
 
-  it.each([0, 40])(
+  it.each([0, 300])(
     "answers the same in a scroller with perspective scrolled by %i px",
     async (top) => {
       document.body.innerHTML = `
       <style>
-        #scene { position: absolute; left: 20px; top: 20px; width: 300px; height: 200px; perspective: 60px; overflow-y: auto; }
-        #scene::before { content: ""; position: absolute; left: 0; top: 0; width: 120px; height: 20px; background: #000; transform: translateZ(-20px); }
+        #scene { position: relative; height: 200px; background: #fff; perspective: 100px; overflow-y: auto; font: 16px/20px sans-serif; }
+        #scene::before { content: ""; position: absolute; left: 0; top: 0; width: 200px; height: 20px; background: #000; transform: translateZ(-100px); }
+        #scene p { position: relative; margin: 0 0 80px; width: 40px; left: calc(50% - 100px); color: #555; }
       </style>
-      <div style="position: relative; height: 400px; background: #fff; font: 16px/20px sans-serif">
-        <div id="scene"><p id="inside" style="position: relative; margin: 120px 0 600px; color: #555">Inside</p></div>
-        <p id="far" style="position: absolute; left: 20px; top: 360px; margin: 0; color: #555">Far below</p>
-      </div>`;
+      <div id="scene">${["a", "b", "c", "d", "e", "f"].map((id) => `<p id="${id}">Line</p>`).join("")}</div>`;
 
       document.querySelector("#scene")?.scrollTo(0, top);
 
@@ -263,7 +266,11 @@ describe("contrast with pseudo-element fills", () => {
 
       expect(
         snapshot(engine).map((line) => line.split(":", 2).join(":"))
-      ).toStrictEqual(["inside:review"]);
+      ).toStrictEqual(
+        (REPLAYS ? ["b", "c"] : ["a", "b", "c", "d", "e", "f"]).map(
+          (id) => `${id}:review`
+        )
+      );
     }
   );
 

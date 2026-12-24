@@ -1290,7 +1290,11 @@ const apart = (
   const haze = hazeOf(style.filter);
   const { box, by, turned } = areaOfPseudo(el, "absolute", style);
   const grows = Math.max(by.x, by.y);
-  const tiles = turned || stretches(by) ? null : maskTiles(style, box);
+  const tiles =
+    turned || stretches(by)
+      ? null
+      : maskTiles(style, box)?.map((part) => grown(part, (haze ?? 0) * grows));
+  const reach = areaOfPseudo(el, "absolute", style, haze ?? 0).box;
 
   return (
     area !== null &&
@@ -1299,9 +1303,7 @@ const apart = (
     !visibleShadow(style.boxShadow) &&
     !pulsed(el, style) &&
     style.outlineStyle === "none" &&
-    (tiles ?? [box]).every(
-      (part) => !meets(grown(part, haze * grows), grown(area, APART))
-    )
+    (tiles ?? [reach]).every((part) => !meets(part, grown(area, APART)))
   );
 };
 
