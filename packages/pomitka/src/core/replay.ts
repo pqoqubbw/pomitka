@@ -2209,6 +2209,8 @@ const BLANKED: ReadonlySet<string> = new Set(["image", "svg", "text", "use"]);
 
 const FRAMES: ReadonlySet<string> = new Set(["svg", "symbol"]);
 
+const OVERSHOOT = 0.2;
+
 const PLACES = ["x", "y", "width", "height"] as const;
 
 const PLAIN_SIZE = /^-?(?:\d+\.?\d*|\.\d+)(?:px|%)?$/u;
@@ -2364,7 +2366,7 @@ const blankReach = (el: Element, source: Element): number | null => {
     }
 
     if (tag === "text" || tag === "tspan") {
-      glyphs = Math.max(glyphs, leadingNumber(style.fontSize) / 2);
+      glyphs = Math.max(glyphs, leadingNumber(style.fontSize) * OVERSHOOT);
     }
   }
 
