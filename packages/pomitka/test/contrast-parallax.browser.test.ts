@@ -91,6 +91,7 @@ describe("a photo that a script slides behind a section", () => {
       "translateY(calc(var(--p) * 100%))",
       "translateY(calc(100% - 60px))",
       "translate(0%, 100%) translate3d(0px, -100px, 0px)",
+      "translateY(100%); translate: 0px -100px",
     ].map((shift): [string, string] => [
       `asks about words in the way of a small photo at ${shift}`,
       `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; --p: 0.3; transform: ${shift}"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 50%"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,

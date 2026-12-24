@@ -9255,8 +9255,8 @@ const clippedAcross = (
       }
 
       const box = rectOf(node, ctx);
-      const scale =
-        node instanceof HTMLElement ? box.width / node.offsetWidth : 1;
+      const width = node instanceof HTMLElement ? node.offsetWidth : box.width;
+      const scale = Math.abs(box.width - width) < 1 ? 1 : box.width / width;
 
       slid += node.scrollLeft * scale;
 
@@ -9972,10 +9972,11 @@ const LOWERED = /^0px (?<by>-?[\d.]+)px$/u;
 const slidBy = (layer: Element): number => {
   const { transform, translate } = getComputedStyle(layer);
   const shift =
-    SLID_DOWN.exec(transform)?.groups?.by ??
-    (transform === "none" ? LOWERED.exec(translate)?.groups?.by : undefined);
+    transform === "none" ? "0" : SLID_DOWN.exec(transform)?.groups?.by;
 
-  return Number(shift ?? 0);
+  return shift === undefined
+    ? 0
+    : Number(shift) + Number(LOWERED.exec(translate)?.groups?.by ?? 0);
 };
 
 const BY_WHOLE = /translate(?![^;]*\bvar\()[^;]*\b100%/u;

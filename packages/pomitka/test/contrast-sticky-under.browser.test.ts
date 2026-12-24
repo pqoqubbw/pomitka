@@ -119,4 +119,24 @@ describe("text over a sticky layer of its own section", () => {
       );
     }
   );
+
+  it("keeps one answer for a line longer than a box of a fractional width that a script scrolls", async () => {
+    document.body.innerHTML = `
+      <div id="row" style="position: relative; overflow-x: hidden; width: 333.67px; height: 60px; background: #fff">
+        <div style="position: absolute; left: 333.67px; top: 0; width: 334px; height: 40px; background: #222"></div>
+        <p style="position: relative; margin: 0; font: 16px Arial; white-space: nowrap; color: #333">${"Some words here that run far beyond the box. ".repeat(20)}</p>
+      </div>`;
+
+    const row = document.querySelector("#row");
+    const answers = [];
+
+    for (const left of [0, 1001, 2002]) {
+      row?.scrollTo(left, 0);
+      engine = await audit("aa", [contrast]);
+      answers.push(engine.issues.size);
+      engine.stop();
+    }
+
+    expect(answers).toStrictEqual([0, 0, 0]);
+  });
 });
