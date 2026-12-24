@@ -10948,6 +10948,123 @@ const calmed = (
     : settled(el, found, passages, ctx);
 };
 
+const PRESSABLE =
+  'a[href], button, summary, label, [role="button"], [role="link"]';
+
+const MAX_SLEEPERS = 200;
+
+const newSleepers = (): Map<Node, Element[]> => new Map();
+
+const sleepersIn = (root: Node, ctx: RuleContext): readonly Element[] => {
+  const known = ctx.pass("contrast:sleepers", newSleepers);
+  let sleepers = known.get(root);
+
+  if (sleepers === undefined) {
+    sleepers =
+      root instanceof Document || root instanceof ShadowRoot
+        ? [...root.querySelectorAll('[style*="opacity"]')].filter(
+            (node) =>
+              Number(getComputedStyle(node).opacity) < 1 && scripted(node)
+          )
+        : [];
+
+    known.set(root, sleepers);
+  }
+
+  return sleepers;
+};
+
+const wakesUnder = (
+  node: Element,
+  el: Element,
+  {
+    back,
+    floor,
+    ink,
+    need,
+    text,
+  }: {
+    back: Rgba;
+    floor: Element | null;
+    ink: Rgba;
+    need: number;
+    text: DOMRect;
+  },
+  ctx: RuleContext
+): boolean => {
+  if (!contains(rectOf(node, ctx), text)) {
+    return false;
+  }
+
+  const style = getComputedStyle(node);
+  const bg = parseColor(style.backgroundColor)?.rgba;
+  const known =
+    !MEDIA_TAGS.has(tagOf(node)) &&
+    style.backgroundImage === "none" &&
+    bg !== undefined;
+
+  if (known && bg.a === 0) {
+    return false;
+  }
+
+  const seen = known ? onto(bg, back) : null;
+
+  return (
+    (seen === null || contrastRatio(ink, seen) >= need) &&
+    !paintsAbove(node, el) &&
+    paintsBetween(node, el, floor)
+  );
+};
+
+const awakened = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  const back = parseColor(String(found?.data?.bg ?? ""))?.rgba;
+  const ink = parseColor(String(found?.data?.fg ?? ""))?.rgba;
+  const need = Number(found?.data?.need);
+
+  if (
+    found?.tier !== "certain" ||
+    back === undefined ||
+    ink === undefined ||
+    Number.isNaN(need)
+  ) {
+    return found;
+  }
+
+  const sleepers = sleepersIn(el.getRootNode(), ctx);
+
+  if (sleepers.length === 0) {
+    return found;
+  }
+
+  const text = rectOf(el, ctx);
+  const { floor } = floorOf(CHAIN, text, ctx);
+  const control = closestOf(el, PRESSABLE);
+  const wakes = sleepers.some(
+    (sleeper) =>
+      !sleeper.contains(el) &&
+      control?.contains(sleeper) !== true &&
+      [
+        sleeper,
+        ...[...sleeper.querySelectorAll("*")].slice(0, MAX_SLEEPERS),
+      ].some((node) =>
+        wakesUnder(node, el, { back, floor, ink, need, text }, ctx)
+      )
+  );
+
+  return wakes
+    ? {
+        ...found,
+        data: { ...found.data, color: String(found.data?.fg), ratio: "?" },
+        reason: REVEAL_REASON,
+        tier: "review",
+      }
+    : found;
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (flatClosestOf(el, SILENT) !== null) {
     return null;
@@ -10992,7 +11109,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       STIRRED.delete(el);
     }
 
-    return remember(el, ctx, calmed(el, found, ctx));
+    return remember(el, ctx, awakened(el, calmed(el, found, ctx), ctx));
   } finally {
     CHAIN.length = 0;
     FADES.length = 0;

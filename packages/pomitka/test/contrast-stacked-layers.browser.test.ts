@@ -454,4 +454,37 @@ describe("layers that add up under a text", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([
+    ["a layer that hides the failure", "rgb(25, 26, 29)", "", REVIEW],
+    [
+      "a layer that keeps the failure",
+      "rgb(240, 240, 240)",
+      "",
+      'data-expect="contrast:certain"',
+    ],
+    [
+      "a layer off to the side",
+      "rgb(25, 26, 29)",
+      "left: 340px",
+      'data-expect="contrast:certain"',
+    ],
+  ])(
+    "weighs %s, once a script fades it in under light text",
+    async (_, fill, place, want) => {
+      document.body.innerHTML = `
+        <div style="position: relative; background: rgb(255, 255, 255)">
+          <div id="dark" style="${FULL}; background: ${fill}; ${place}"></div>
+          <h2 style="position: relative; margin: 0; width: 300px; color: rgb(250, 250, 250); font: 30px/40px Arial" ${want}>Hours saved</h2>
+        </div>`;
+
+      document
+        .querySelector<HTMLElement>("#dark")
+        ?.style.setProperty("opacity", "0");
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 });
