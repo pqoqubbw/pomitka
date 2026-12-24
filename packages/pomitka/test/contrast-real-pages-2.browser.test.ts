@@ -1909,7 +1909,7 @@ const CASES: readonly { name: string; html: string }[] = [
     name: "speechmatics.com code lines in a clear scroller on a glass card over a faint grid are judged over everything under the scroller",
   },
   {
-    html: `${SM_STYLE}${codePanel('<div class="sm-slab"></div>', "", FAILS, 'data-expect="contrast:review" style="color: rgb(110, 110, 110)"')}${codePanel("", "inset: 60px 20px 20px", 'data-expect="contrast:review"', "")}`,
+    html: `${SM_STYLE}${codePanel('<div class="sm-slab"></div>', "", FAILS, 'data-expect="contrast:review" style="color: rgb(110, 110, 110)"')}${codePanel("", "inset: 60px 20px 12px", 'data-expect="contrast:review"', "")}`,
     name: "speechmatics.com code panel over a dark slab, or with a ring that crosses the lines, stays undecided",
   },
   {
