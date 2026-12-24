@@ -846,8 +846,10 @@ const slides = (path: readonly Element[]): boolean => {
 
   for (const el of path) {
     const s = getComputedStyle(el);
-    const across = s.overflowX !== "visible";
-    const down = s.overflowY !== "visible";
+    const cut =
+      s.maskImage !== "" && s.maskImage !== "none" && s.maskClip !== "no-clip";
+    const across = cut || s.overflowX !== "visible";
+    const down = cut || s.overflowY !== "visible";
 
     if (moved.length + waiting.length > 0 && (across || down)) {
       const port = el.getBoundingClientRect();

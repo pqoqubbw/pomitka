@@ -10,6 +10,17 @@ import { loadFonts } from "../src/ui/fonts";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
 
+const wall = (move: string, color: string, expects: string): string => `
+  <section style="overflow: hidden; background: rgb(228, 227, 232)">
+    <div style="height: 300px; -webkit-mask-image: linear-gradient(transparent 8%, #000 25%, #000 75%, transparent); mask-image: linear-gradient(transparent 8%, #000 25%, #000 75%, transparent)">
+      <div style="transform: ${move}">
+        <div style="height: 440px"></div>
+        <div style="width: 300px; height: 60px; background: #fff; color: ${color}; font: 16px/20px Arial"><p style="margin: 0; padding: 10px" data-expect="${expects}">The angle we look at</p></div>
+        <div style="height: 400px"></div>
+      </div>
+    </div>
+  </section>`;
+
 const GLOW =
   "radial-gradient(circle, rgba(45, 115, 255, 0.18), rgba(0, 0, 0, 0) 62%)";
 
@@ -3358,6 +3369,17 @@ describe("contrast on more rows taken from real pages", () => {
         <p style="position: absolute; left: 0; top: 96px; margin: 0; color: rgb(118, 118, 118)" data-expect="contrast:review">Dimmed by the tail</p>
         <p style="position: absolute; left: 0; top: 130px; margin: 0; color: rgb(118, 118, 118)" data-expect="">Past the tail</p>
       </main>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges a card a script slides under a fading mask where the mask is clear (cortex.io)", async () => {
+    document.body.innerHTML = [
+      wall("translateY(-425px)", "rgb(9, 8, 15)", ""),
+      wall("translateY(-425px)", "rgb(170, 170, 170)", "contrast:certain"),
+    ].join("");
 
     engine = await audit("aa", [contrast]);
 
