@@ -11,7 +11,10 @@ type Swing = { el: Element; scrolled: boolean; values: readonly number[] };
 
 type State = ReadonlyMap<Element, number>;
 
+type Side = { el: Element; pseudo: string };
+
 type Motion = {
+  fores: readonly Side[];
   grounds: readonly Element[];
   kind: "early" | "moving" | "settling" | "still";
   scrolled: boolean;
@@ -23,6 +26,7 @@ type Seen =
   | { kind: "early" | "moving" | "settling" }
   | { kind: "range"; range: Swing }
   | { el: Element; kind: "rest"; value: number }
+  | { el: Element; kind: "fore"; pseudo: string }
   | { el: Element; kind: "ground" | "slide" };
 
 const TINT =
@@ -453,6 +457,17 @@ const seenOf = (animation: Animation): Seen | null => {
     return slidesUnder(effect.target, effect.pseudoElement, own);
   }
 
+  if (
+    effect.pseudoElement !== null &&
+    own.every((key) => key === "opacity" || tints(key))
+  ) {
+    return {
+      el: effect.target,
+      kind: "fore",
+      pseudo: effect.pseudoElement,
+    };
+  }
+
   const values = fadesOnly(keys) ? valuesOf(effect) : null;
 
   if (values === null) {
@@ -877,6 +892,7 @@ const restingIn = (
 
 type Tally = {
   early: boolean;
+  fores: Side[];
   grounds: Element[];
   moving: boolean;
   ranges: Swing[];
@@ -894,6 +910,8 @@ const tallied = (tally: Tally, items: readonly Seen[]): void => {
       tally.rests.set(item.el, item.value);
     } else if (item.kind === "ground") {
       tally.grounds.push(item.el);
+    } else if (item.kind === "fore") {
+      tally.fores.push(item);
     } else if (item.kind === "slide") {
       tally.slides.push(item.el);
     } else if (item.kind === "early") {
@@ -940,6 +958,7 @@ const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
   const { found, live } = ctx.pass("motion:chain", motionsOf);
   const tally: Tally = {
     early: false,
+    fores: [],
     grounds: [],
     moving: false,
     ranges: [],
@@ -959,6 +978,7 @@ const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
   }
 
   return {
+    fores: tally.fores,
     grounds: tally.grounds,
     kind: kindOf(tally),
     scrolled:
@@ -1066,7 +1086,7 @@ const drawnOver = (el: Element, ctx: RuleContext): boolean => {
     .some((box) => touches(box, own));
 };
 
-export type { Drift, Passage, Shift, State };
+export type { Drift, Passage, Shift, Side, State };
 export {
   ENDING_MS,
   drawnOver,

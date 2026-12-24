@@ -67,7 +67,6 @@ import {
   COLOR_TOKEN,
   FAR,
   blendsAlone,
-  shadowBands,
   fillsUnder,
   imageMisses,
   imagesSized,
@@ -79,7 +78,14 @@ import {
   paintedBox,
   paintsBox,
   pseudoLook,
+  blockOf,
+  castBands,
+  castOf,
+  formsContext,
+  insetRoom,
   shadowReach,
+  staysAside,
+  sweptPseudo,
   shadowTones,
   tornOf,
   visibleShadow,
@@ -143,7 +149,7 @@ import {
   stirring,
   valuesOf,
 } from "../core/motion";
-import type { Passage, Shift, State } from "../core/motion";
+import type { Passage, Shift, Side, State } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
 import {
@@ -803,7 +809,7 @@ const layerOf = (
     image: contents
       ? null
       : (nativeReason(el, style) ?? imageReason(el, style, painting, ctx)),
-    insets: contents ? NO_INSETS : insetsOf(painting.shadow),
+    insets: contents ? NO_INSETS : insetsOf(castOf(el, painting.shadow)),
     look,
     opacity: opacityOf(contents, held, style),
     scrolls: SCROLLING.has(overflowX) || SCROLLING.has(overflowY),
@@ -3134,20 +3140,9 @@ const finish = (
 
 type Records = { back: Back[]; bare: Set<number>; insets: Maybe[] };
 
-const reaches = (inset: Inset, box: DOMRect, text: DOMRect): boolean =>
-  !contains(
-    new DOMRect(
-      box.left + inset.reach,
-      box.top + inset.reach,
-      box.width - inset.reach * 2,
-      box.height - inset.reach * 2
-    ),
-    text
-  );
-
 const record = (
   next: { reasons: string[]; bare: boolean; box: DOMRect; text: DOMRect },
-  layer: Layer,
+  { layer, node }: { layer: Layer; node: Element },
   at: number,
   { back, bare, insets }: Records
 ): void => {
@@ -3161,8 +3156,13 @@ const record = (
     back.push({ at, reason });
   }
 
+  const room =
+    layer.insets.length === 0
+      ? 0
+      : insetRoom(node, layer.style, next.box, next.text);
+
   for (const inset of layer.insets) {
-    if (reaches(inset, next.box, next.text)) {
+    if (inset.reach > room) {
       insets.push({ above: false, color: inset.color, slot: at });
     }
   }
@@ -3315,7 +3315,7 @@ const walkWith = (
         return null;
       }
 
-      record(next, layer, at, { back, bare, insets });
+      record(next, { layer, node }, at, { back, bare, insets });
 
       const solid = solidOf(next, layer);
 
@@ -6136,17 +6136,30 @@ const shownThrough = (
   return { opacity, sheer };
 };
 
+const foreVeils = (node: Element, text: DOMRect, ctx: RuleContext): boolean => {
+  const { coat, swings } = foreOf(node, text, ctx);
+
+  return (
+    coat === null || coat.flat().some(({ a }) => a > 0 && (a < 1 || swings))
+  );
+};
+
 const veils = (
   node: Element,
   style: CSSStyleDeclaration,
   { el, text }: Judge,
   { away, ctx }: { away: boolean; ctx: RuleContext }
 ): boolean => {
+  if (!paintsAbove(node, el)) {
+    return false;
+  }
+
   const { opacity, sheer } = shownThrough(node, el, ctx);
-  const alpha =
-    (parseColor(style.backgroundColor)?.rgba.a ?? Number.NaN) * opacity;
+  const { alpha: peak, swings } = showOf(node, el, ctx);
+  const fill = parseColor(style.backgroundColor)?.rgba.a ?? Number.NaN;
+  const solid = fill * opacity >= 1 && !sheer && !swings;
+  const seen = Math.max(opacity, peak);
   const drawn =
-    opacity > 0 &&
     style.backgroundImage !== "none" &&
     !away &&
     !imageMisses(
@@ -6158,8 +6171,9 @@ const veils = (
     );
 
   return (
-    !((alpha >= 1 && !sheer) || (alpha === 0 && !drawn)) &&
-    paintsAbove(node, el)
+    !solid &&
+    seen > 0 &&
+    (fill !== 0 || drawn || (!away && foreVeils(node, text, ctx)))
   );
 };
 
@@ -7662,18 +7676,13 @@ const insetsAt = (
     return [];
   }
 
-  const colors = insetColors(style.boxShadow);
+  const colors = insetColors(castOf(node, style.boxShadow));
 
   if (!uprightIn(node, ctx) || node.getClientRects().length !== 1) {
     return colors === null ? [[...SHADES]] : colors.map(({ color }) => [color]);
   }
 
-  const room = Math.min(
-    text.left - box.left,
-    box.right - text.right,
-    text.top - box.top,
-    box.bottom - text.bottom
-  );
+  const room = insetRoom(node, style, box, text);
 
   return colors === null
     ? [[...SHADES]]
@@ -8132,9 +8141,17 @@ const peakAt = (opacity: number, loops: readonly Animation[]): number =>
       )
   );
 
-type Show = { alpha: number; plain: boolean; swings: boolean };
+type Show = {
+  alpha: number;
+  plain: boolean;
+  soft: boolean;
+  swings: boolean;
+  tinted: boolean;
+};
 
 const newShows = (): Map<Element, Show> => new Map();
+
+const SOFT_ONLY = /^(?:(?:blur|drop-shadow)\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
 
 const showAt = (at: Element, ctx: RuleContext): Show => {
   const known = ctx.slice("contrast:shows", newShows);
@@ -8150,7 +8167,12 @@ const showAt = (at: Element, ctx: RuleContext): Show => {
         style.mixBlendMode === "normal" &&
         (style.filter === "none" || BLUR_ONLY.test(style.filter)) &&
         loops.every(fadesOrMoves),
+      soft:
+        style.mixBlendMode === "normal" &&
+        (style.filter === "none" || SOFT_ONLY.test(style.filter)) &&
+        loops.every(fadesOrMoves),
       swings: loops.some((loop) => fades(loop) || !fadesOrMoves(loop)),
+      tinted: !loops.every(fadesOrMoves),
     };
 
     known.set(at, show);
@@ -8160,7 +8182,13 @@ const showAt = (at: Element, ctx: RuleContext): Show => {
 };
 
 const showOf = (node: Element, el: Element, ctx: RuleContext): Show => {
-  const show: Show = { alpha: 1, plain: true, swings: false };
+  const show: Show = {
+    alpha: 1,
+    plain: true,
+    soft: true,
+    swings: false,
+    tinted: false,
+  };
 
   for (
     let at: Element | null = node;
@@ -8171,7 +8199,9 @@ const showOf = (node: Element, el: Element, ctx: RuleContext): Show => {
 
     show.alpha *= step.alpha;
     show.plain &&= step.plain;
+    show.soft &&= step.soft;
     show.swings ||= step.swings;
+    show.tinted ||= step.tinted;
   }
 
   return show;
@@ -8282,9 +8312,17 @@ const foreLoops = (
   return loops;
 };
 
-type Fore = { coat: Coat | null; swings: boolean };
+type Fore = { aside: boolean; coat: Coat | null; swings: boolean };
 
-const NO_FORE: Fore = { coat: [], swings: false };
+const NO_FORE: Fore = { aside: false, coat: [], swings: false };
+
+const showsBeside = (style: CSSStyleDeclaration): boolean =>
+  !NO_CONTENT.has(style.content) &&
+  style.display !== "none" &&
+  style.position !== "absolute" &&
+  style.position !== "fixed" &&
+  style.visibility === "visible" &&
+  paintsBox(style);
 
 const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
   if (!mayHavePseudos(node, ctx) || pseudoFree(node)) {
@@ -8306,7 +8344,7 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
   for (const { color, mode, rect } of look?.fills ?? []) {
     if (intersects(rect, text)) {
       if (color === null) {
-        return { coat: null, swings: loops.size > 0 };
+        return { aside: false, coat: null, swings: loops.size > 0 };
       }
 
       coat.push(
@@ -8315,7 +8353,25 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
     }
   }
 
-  return { coat, swings: loops.size > 0 };
+  const aside = look?.aside === true && intersects(rectOf(node, ctx), text);
+
+  if (aside) {
+    for (const pseudo of PSEUDOS) {
+      const style = getComputedStyle(node, pseudo);
+
+      if (!loops.has(pseudo) && showsBeside(style)) {
+        const tones = paintTones(style);
+
+        if (tones === null || style.mixBlendMode !== "normal") {
+          return { aside: false, coat: null, swings: loops.size > 0 };
+        }
+
+        coat.push(tones.map((tone) => fadeBy(tone, Number(style.opacity))));
+      }
+    }
+  }
+
+  return { aside, coat, swings: loops.size > 0 };
 };
 
 const coatFor = (
@@ -8395,6 +8451,15 @@ const hasSeveral = (
 ): boolean =>
   (coat?.length ?? 0) > (!shadow && groundAt(node, style, ctx).paints ? 0 : 1);
 
+const laidBy = (
+  coat: Coat | null,
+  { tinted }: Show,
+  solid: boolean
+): Rgba[][] => seenIn(coat === null || (tinted && !solid) ? [SHADES] : coat);
+
+const clearIn = ({ plain, soft }: Show, solid: boolean): boolean =>
+  solid ? soft : plain;
+
 const sheetOf = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -8419,7 +8484,7 @@ const sheetOf = (
   }
 
   const strength = solid ? 1 : show.alpha;
-  const layers = seenIn(coat ?? [SHADES]);
+  const layers = laidBy(coat, show, solid);
 
   if (layers.length === 0 || strength === 0) {
     return null;
@@ -8427,7 +8492,7 @@ const sheetOf = (
 
   const laid = above ? [] : tintsOver(node, judge, ctx);
   const fade = fadeThrough(laid);
-  const known = coat !== null && show.plain && fade !== null;
+  const known = coat !== null && clearIn(show, solid) && fade !== null;
 
   return {
     above,
@@ -8438,7 +8503,9 @@ const sheetOf = (
         known ? tones.map((tone) => through(laid, { ...tone, a: 1 })) : SHADES
       )
     ),
-    several: hasSeveral(node, style, beside, beside.shadow ? coat : fore.coat),
+    several:
+      fore.aside ||
+      hasSeveral(node, style, beside, beside.shadow ? coat : fore.coat),
     swings: (show.swings || fore.swings) && !solid,
   };
 };
@@ -8695,7 +8762,8 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
     if (
       at !== undefined &&
       SWEPT_MEDIA.has(tagOf(node)) &&
-      !intersects(rectOf(node, ctx), whole.text)
+      !intersects(rectOf(node, ctx), whole.text) &&
+      !paintsAbove(node, whole.el)
     ) {
       return !underGroup(node, whole) && underFloor(node, whole, true);
     }
@@ -8737,10 +8805,11 @@ const shadowCaps = (
   }
 
   const box = rectOf(node, ctx);
+  const cast = castOf(node, style.boxShadow);
   const shape = textShape(at === undefined ? el : null, text, ctx);
 
   if (box.width === 0 && box.height === 0) {
-    const caps = shadowReach(style.boxShadow, box, shape);
+    const caps = shadowReach(cast, box, shape);
 
     return caps.every((cap) => cap === 0) ? caps : null;
   }
@@ -8750,7 +8819,7 @@ const shadowCaps = (
   }
 
   if (uprightIn(node, ctx)) {
-    return shadowReach(style.boxShadow, box, shape);
+    return shadowReach(cast, box, shape);
   }
 
   const frame = frameOf(node);
@@ -9533,7 +9602,7 @@ const underBox = (
 
   return (
     intersects(rect, extent) ||
-    shadowBands(readLayer(owner, ctx).style.boxShadow, rect).some((band) =>
+    castBands(owner, readLayer(owner, ctx).style, rect).some((band) =>
       intersects(band, extent)
     )
   );
@@ -10266,6 +10335,44 @@ const bareTo = (
   return nodes.some((node) => chain.indexOf(node) <= depth);
 };
 
+const underHost = (host: Element, style: CSSStyleDeclaration): boolean =>
+  style.zIndex.startsWith("-") && !formsContext(getComputedStyle(host));
+
+const pulsesOver = (
+  el: Element,
+  { first }: Sample,
+  { el: host, pseudo }: Side,
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean => {
+  const side = pseudo === "::after" ? "::after" : "::before";
+  const style = getComputedStyle(host, pseudo);
+
+  if (NO_CONTENT.has(style.content) || style.display === "none") {
+    return false;
+  }
+
+  const text = first === null ? el.getBoundingClientRect() : textRectOf(first);
+  const free = style.position;
+
+  if (
+    free === "absolute" || free === "fixed"
+      ? !intersects(sweptPseudo(blockOf(host, free), style), text)
+      : staysAside(host, getComputedStyle(host), style, side)
+  ) {
+    return false;
+  }
+
+  const { floor } = floorOf(chain, text, ctx);
+  const at = chain.indexOf(host) + Number(underHost(host, style));
+
+  return (
+    floor === null ||
+    at <= chain.indexOf(floor) ||
+    foreAbove(host, { last: side === "::after", style }, el)
+  );
+};
+
 const motionOutcome = (
   el: Element,
   chain: readonly Element[],
@@ -10277,7 +10384,8 @@ const motionOutcome = (
 
   if (
     kind === "moving" ||
-    bareTo(el, judged.sample, chain, motion.grounds, ctx)
+    bareTo(el, judged.sample, chain, motion.grounds, ctx) ||
+    motion.fores.some((side) => pulsesOver(el, judged.sample, side, chain, ctx))
   ) {
     return unknownReview(MOVING_REASON, judged.need, judged.sample);
   }

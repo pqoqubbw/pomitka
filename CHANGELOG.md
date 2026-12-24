@@ -79,6 +79,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` weighs a shadow by how far it is from the text, and each layer of a stack by its own strength, so fewer texts near soft shadows are left for `review`.
 - `contrast` judges a button over a photo in a pseudo-element it can't copy when the button's fill is strong enough to hold the answer, and ignores an underline collapsed with `scale: 0 1` until hover.
 - `contrast` compares header text with a sticky sidebar only over the width the sidebar has, and no longer treats a full-screen background that fades with the scroll as an open dialog's backdrop.
+- `contrast` leaves text for `review` while a script keeps the section behind it at `opacity: 0` until you scroll there. It used to compare white text with the page under the dark section that had not faded in yet.
+- `contrast` gives the same answer below the first screen and after you scroll there on pages with an empty full-screen canvas, such as confetti or a custom cursor.
+- `contrast` sees a `::before` or `::after` of a neighboring element when it is an ordinary block, or when it paints over the text, and measures an inner shadow from the inside of the border, along round corners and at the size `zoom` or `scale` gives it.
+- `contrast` no longer applies the opacity loop of a `::before` or `::after` to the text next to it. A pulsing dot or glow used to make readable text fail.
 
 ## 0.0.3 (2026-12-15)
 

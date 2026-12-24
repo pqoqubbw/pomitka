@@ -11,13 +11,13 @@ import {
   blockOf,
   filterSpill,
   haloBands,
+  castBands,
   haloed,
   holds,
   inertFilter,
   paintedBox,
   paintsBox as boxPaints,
   SHADOW_SPLIT,
-  shadowBands,
   sweptPseudo,
   unseen,
   visibleShadow,
@@ -225,7 +225,7 @@ const placedPseudo = (el: Element, ctx: RuleContext): boolean => {
       p.content !== "none" &&
       p.content !== "normal" &&
       p.display !== "none" &&
-      p.position !== "static"
+      (p.position !== "static" || (boxPaints(p) && !unseen(p)))
     );
   });
 };
@@ -555,16 +555,28 @@ const piecesOf = (
 
 const SHOWN = { opacityProperty: true, visibilityProperty: true } as const;
 
+const fadesOnScroll = (animation: Animation): boolean =>
+  scrubbed(animation) &&
+  animation.effect instanceof KeyframeEffect &&
+  animation.effect.getKeyframes().some((keys) => keys.opacity !== undefined);
+
+const risesOnScroll = (el: Element, s: CSSStyleDeclaration): boolean =>
+  s.opacity === "0" &&
+  s.visibility === "visible" &&
+  Element.prototype.getAnimations.call(el).some(fadesOnScroll);
+
 const showsPaint = (
   el: Element,
   s: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean => {
-  if (s.opacity === "0") {
+  const rises = risesOnScroll(el, s);
+
+  if (s.opacity === "0" && !rises) {
     return false;
   }
 
-  if (el.checkVisibility(SHOWN) && paints(el, s, ctx)) {
+  if ((rises || el.checkVisibility(SHOWN)) && paints(el, s, ctx)) {
     return true;
   }
 
@@ -604,11 +616,6 @@ const dimsView = (
   r: DOMRect,
   ctx: RuleContext
 ): boolean => coversView(r, ctx) && dims(el, s);
-
-const fadesOnScroll = (animation: Animation): boolean =>
-  scrubbed(animation) &&
-  animation.effect instanceof KeyframeEffect &&
-  animation.effect.getKeyframes().some((keys) => keys.opacity !== undefined);
 
 const dims = (el: Element, s: CSSStyleDeclaration): boolean => {
   const alpha =
@@ -905,7 +912,7 @@ const boxesOf = (
 ): DOMRect[] => {
   const bands = pieces
     .slice(0, pieces.length - reach)
-    .flatMap((piece) => haloBands(s, piece));
+    .flatMap((piece) => haloBands(el, s, piece));
   const clip = ownClip(el, s, inline);
 
   return (whole ? [...pieces, ...bands] : bands).map((box) => cutTo(box, clip));
@@ -2632,13 +2639,14 @@ const boxesIn = (
   const s = getComputedStyle(pin.el);
   const rect = pin.el.getBoundingClientRect();
   const clip = ownClip(pin.el, s, s.display === "inline");
-  const own = isGhost(s)
-    ? []
-    : [
-        ...(paints(pin.el, s, ctx) ? [rect] : []),
-        ...flungFrom(pin.el, ctx),
-        ...shadowBands(s.boxShadow, rect),
-      ].map((box) => boxOf(cutTo(box, clip)));
+  const own =
+    isGhost(s) && !risesOnScroll(pin.el, s)
+      ? []
+      : [
+          ...(paints(pin.el, s, ctx) ? [rect] : []),
+          ...flungFrom(pin.el, ctx),
+          ...castBands(pin.el, s, rect),
+        ].map((box) => boxOf(cutTo(box, clip)));
   const o = index.origins.get(pin.el) ?? { x: 0, y: 0 };
   const inner = new Set([...(index.bands.get(pin.el)?.values() ?? [])].flat());
   const movers = [...movingOf(index)].filter((target) =>

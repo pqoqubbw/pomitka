@@ -114,7 +114,7 @@ const paintedBox = (
 const radiusOf = (value: string, size: number): number =>
   value.endsWith("%") ? (leadingNumber(value) / 100) * size : px(value);
 
-const cornerInset = (
+const roundOf = (
   style: CSSStyleDeclaration,
   width: number,
   height: number
@@ -142,7 +142,17 @@ const cornerInset = (
   const rx = Math.max(...corners.map(([value]) => value)) * fit;
   const ry = Math.max(...corners.map(([, value]) => value)) * fit;
 
-  return [Math.min(rx, width / 2) * CORNER, Math.min(ry, height / 2) * CORNER];
+  return [Math.min(rx, width / 2), Math.min(ry, height / 2)];
+};
+
+const cornerInset = (
+  style: CSSStyleDeclaration,
+  width: number,
+  height: number
+): [number, number] => {
+  const [rx, ry] = roundOf(style, width, height);
+
+  return [rx * CORNER, ry * CORNER];
 };
 
 const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
@@ -1252,7 +1262,7 @@ const shadowColor = (part: string): Rgba | null => {
   return r === g && g === b && (r === 0 || r === 1) ? parsed.rgba : null;
 };
 
-const shadowPatches = (shadow: string, rect: DOMRect): Patch[] =>
+const shadowPatches = (shadow: string, rect: DOMRect, rim = 0): Patch[] =>
   shadow === "none"
     ? []
     : shadow.split(SHADOW_SPLIT).flatMap((part, shade): Patch[] => {
@@ -1270,7 +1280,7 @@ const shadowPatches = (shadow: string, rect: DOMRect): Patch[] =>
           const color = shadowColor(part);
 
           return width > 0
-            ? ring(rect, width).map((band) => ({
+            ? ring(rect, width + rim).map((band) => ({
                 color,
                 rect: band,
                 shade,
@@ -1284,8 +1294,8 @@ const shadowPatches = (shadow: string, rect: DOMRect): Patch[] =>
         }));
       });
 
-const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
-  shadowPatches(shadow, rect).map((patch) => patch.rect);
+const shadowBands = (shadow: string, rect: DOMRect, rim = 0): DOMRect[] =>
+  shadowPatches(shadow, rect, rim).map((patch) => patch.rect);
 
 const outlines = (style: CSSStyleDeclaration): boolean =>
   style.outlineStyle !== "none" &&
@@ -1314,10 +1324,89 @@ const outlineBands = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] => {
   );
 };
 
-const haloBands = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] => [
-  ...shadowBands(style.boxShadow, rect),
-  ...outlineBands(style, rect),
-];
+const GROWN = 0.01;
+
+const growthOf = (el: Element): number => {
+  if (!(el instanceof HTMLElement)) {
+    return 1;
+  }
+
+  const { offsetHeight, offsetWidth } = el;
+  const { height, width } = el.getBoundingClientRect();
+  const grown = Math.max(width / offsetWidth, height / offsetHeight);
+  const rounding = 1 / Math.max(1, Math.min(offsetWidth, offsetHeight));
+
+  return Number.isFinite(grown) && grown > 1 + GROWN + rounding ? grown : 1;
+};
+
+const castOf = (el: Element, shadow: string): string => {
+  const grown = visibleShadow(shadow) ? growthOf(el) : 1;
+
+  return grown === 1
+    ? shadow
+    : shadow.replaceAll(
+        SHADOW_LENGTHS,
+        (length) => `${leadingNumber(length) * grown}px`
+      );
+};
+
+const insetRoom = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  text: DOMRect
+): number => {
+  const grown = growthOf(el);
+  const [top = 0, right = 0, bottom = 0, left = 0] = BORDER_SIDES.map(
+    (side) => leadingNumber(style[`border${side}Width`]) * grown
+  );
+  const [rx, ry] = roundOf(style, box.width / grown, box.height / grown);
+  const across = [text.left - box.left - left, box.right - right - text.right];
+  const down = [text.top - box.top - top, box.bottom - bottom - text.bottom];
+  const wide = rx * grown - Math.min(left, right);
+  const tall = ry * grown - Math.min(top, bottom);
+  const corners =
+    wide <= 0 || tall <= 0
+      ? []
+      : across.flatMap((x) =>
+          down.map((y) =>
+            x < wide && y < tall
+              ? Math.min(wide, tall) *
+                (1 - Math.hypot((wide - x) / wide, (tall - y) / tall))
+              : Number.POSITIVE_INFINITY
+          )
+        );
+
+  return Math.min(...across, ...down, ...corners);
+};
+
+const rimIn = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): number =>
+  style.boxShadow.includes("inset")
+    ? growthOf(el) *
+        Math.max(
+          ...BORDER_SIDES.map((side) =>
+            leadingNumber(style[`border${side}Width`])
+          )
+        ) +
+      Math.max(...cornerInset(style, rect.width, rect.height))
+    : 0;
+
+const castBands = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect[] =>
+  shadowBands(castOf(el, style.boxShadow), rect, rimIn(el, style, rect));
+
+const haloBands = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect[] => [...castBands(el, style, rect), ...outlineBands(style, rect)];
 
 const haloed = (style: CSSStyleDeclaration): boolean =>
   visibleShadow(style.boxShadow) || outlines(style);
@@ -2882,6 +2971,7 @@ export type {
   View,
 };
 export {
+  formsContext,
   COLOR_TOKEN,
   GRADIENT_LAYER,
   blendsAlone,
@@ -2912,6 +3002,9 @@ export {
   tornOf,
   unseen,
   haloBands,
+  castBands,
+  castOf,
+  insetRoom,
   haloed,
   outlines,
   shadowBands,
