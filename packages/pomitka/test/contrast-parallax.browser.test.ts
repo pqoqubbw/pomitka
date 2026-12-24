@@ -84,6 +84,16 @@ describe("a photo that a script slides behind a section", () => {
       `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100%)"><img alt="" src="${PHOTO}" style="display: block; width: 160px; height: 100px"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" data-expect="">Learn more</p></div>`,
     ],
     [
+      "asks about words in the way of a small photo that a script moves by pixels",
+      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(200px)"><img alt="" src="${PHOTO}" style="display: block; width: 160px; height: 100px"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,
+    ],
+    ...["translate3d(0px, 0px, 0px)", "translateX(5px)"].map(
+      (shift): [string, string] => [
+        `asks about words on a panel with ${shift} above the photo`,
+        `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100px)"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div><div style="position: absolute; left: 0; top: 0; width: 300px; height: 60px; background: #fff; transform: ${shift}"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,
+      ]
+    ),
+    [
       "passes words on a still panel with a layer hint above the photo",
       `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100px)"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div><div style="position: absolute; left: 0; top: 0; width: 300px; height: 60px; background: #fff; transform: translateZ(0)"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" data-expect="">Learn more</p></div>`,
     ],

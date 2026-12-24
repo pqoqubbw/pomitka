@@ -7141,20 +7141,33 @@ const keepsPaint = (
   return false;
 };
 
+const holdsWhole = (outer: DOMRect, inner: DOMRect): boolean =>
+  outer.left <= inner.left &&
+  outer.top <= inner.top &&
+  outer.right >= inner.right &&
+  outer.bottom >= inner.bottom;
+
 const hides = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
   const layer = readLayer(node, ctx);
   const { text } = judge;
   const spill = text.height * GLYPH_SPILL;
+  const room = new DOMRect(
+    text.left - spill,
+    text.top - spill,
+    text.width + spill * 2,
+    text.height + spill * 2
+  );
+
+  if (layer.bg.a < 1 || !holdsWhole(rectOf(node, ctx), room)) {
+    return false;
+  }
+
   const box = paintedBox(rectOf(node, ctx), layer.style);
 
   return (
-    layer.bg.a >= 1 &&
     layer.style.visibility === "visible" &&
     box !== null &&
-    box.left <= text.left - spill &&
-    box.top <= text.top - spill &&
-    box.right >= text.right + spill &&
-    box.bottom >= text.bottom + spill &&
+    holdsWhole(box, room) &&
     uprightIn(node, ctx) &&
     paintsOver(node, judge.el) &&
     keepsPaint(node, judge, box, ctx)
@@ -7333,6 +7346,10 @@ const barePainter = (
 
 const borderTones = (style: CSSStyleDeclaration): Rgba[] | null => {
   const tones: Rgba[] = [];
+
+  if (style.borderWidth === "0px") {
+    return tones;
+  }
 
   for (const side of SIDES) {
     const width = style.getPropertyValue(`border-${side}-width`);
@@ -9887,6 +9904,10 @@ const SHOWN = { opacityProperty: true, visibilityProperty: true } as const;
 
 const SLID_DOWN = /^matrix\([\d.]+, 0, 0, [\d.]+, 0, (?<by>-?[\d.]+)\)$/u;
 
+const PARKED = /translate[^;]*\b100%/u;
+
+const FLAT_SHIFT = /translateZ\(0(?:px)?\)/gu;
+
 const LOWERED = /^0px (?<by>-?[\d.]+)px$/u;
 
 const slidBy = (layer: Element): number => {
@@ -9941,7 +9962,7 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
     return null;
   }
 
-  const least = box.bottom <= port.top || box.top >= port.bottom ? 1 : NOTABLE;
+  const least = PARKED.test(attrOf(layer, "style") ?? "") ? 1 : NOTABLE;
   const pictures =
     matchesOf(layer, PICTURES) || readLayer(layer, ctx).image !== null
       ? [layer]
@@ -9962,7 +9983,9 @@ const stagesOf = (ctx: RuleContext): readonly Stage[] =>
   );
 
 const drivenAway = (panel: Element): boolean =>
-  matchesOf(panel, DRIVEN) && slidBy(panel) !== 0;
+  /translate|matrix/u.test(
+    (attrOf(panel, "style") ?? "").replaceAll(FLAT_SHIFT, "")
+  );
 
 const passesBy = (
   picture: Element,

@@ -2070,6 +2070,7 @@ const stopsOf = (el: Element, sketch: Sketch): string | null => {
     if (
       attrs === null ||
       kid.firstElementChild !== null ||
+      style.animationName !== "none" ||
       tinted(style.getPropertyValue("stop-color")) ||
       offBase(style, base, "clip-rule")
     ) {

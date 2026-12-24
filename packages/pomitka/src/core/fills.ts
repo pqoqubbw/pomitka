@@ -127,6 +127,10 @@ const roundOf = (
   width: number,
   height: number
 ): [number, number] => {
+  if (style.borderRadius === "0px") {
+    return [0, 0];
+  }
+
   const corners = [
     style.borderTopLeftRadius,
     style.borderTopRightRadius,

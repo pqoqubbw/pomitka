@@ -3239,6 +3239,7 @@ const offBand = (
 type Bared = {
   at: DOMRect | undefined;
   band: Box | null;
+  column: Span | null;
   deep: boolean;
   rooted: boolean;
   swept: Box | null;
@@ -3253,18 +3254,76 @@ const paintersOf = (
     ...new Set([...(index.bands.get(island)?.values() ?? [])].flat()),
   ]);
 
+const newInner = (): Map<Element, readonly Painter[]> => new Map();
+
+const innerPainters = (
+  pin: Element,
+  index: Index,
+  ctx: RuleContext
+): readonly Painter[] => {
+  const known = ctx.slice("cover:inner", newInner);
+  let painters = known.get(pin);
+
+  if (painters === undefined) {
+    painters = [...index.islands].flatMap((island) =>
+      island !== pin && pin.contains(island)
+        ? paintersOf(index, island, ctx)
+        : []
+    );
+
+    known.set(pin, painters);
+  }
+
+  return painters;
+};
+
+const inColumn = (
+  painters: readonly Painter[],
+  pin: Pinned,
+  column: Span | null,
+  index: Index
+): readonly Painter[] => {
+  if (column === null) {
+    return painters;
+  }
+
+  const { x } = index.origins.get(pin.el) ?? { x: 0 };
+
+  return painters.filter(
+    ({ box, shadow, spill }) =>
+      shadow ||
+      spill !== undefined ||
+      (box.right - x > column.from && box.left - x < column.to)
+  );
+};
+
+const CROWD = 200;
+
 const bare = (
   pin: Pinned,
   index: Index,
   seen: Seen,
   harmless: Harmless | null,
-  { at, band, deep, rooted, swept }: Bared,
+  { at, band, column, deep, rooted, swept }: Bared,
   ctx: RuleContext
-): boolean =>
-  harmless !== null &&
-  harmless(pin.el, getComputedStyle(pin.el), false, false, undefined, at) &&
-  (!(deep || rooted || pin.below) ||
-    paintersOf(index, pin.el, ctx).every(
+): boolean => {
+  if (
+    harmless === null ||
+    !harmless(pin.el, getComputedStyle(pin.el), false, false, undefined, at)
+  ) {
+    return false;
+  }
+
+  if (!(deep || rooted || pin.below)) {
+    return true;
+  }
+
+  const near = inColumn(paintersOf(index, pin.el, ctx), pin, column, index);
+  const inner = innerPainters(pin.el, index, ctx);
+
+  return (
+    (pin.fixed || near.length + inner.length <= CROWD) &&
+    near.every(
       (painter) =>
         ghostOf(painter, index, seen) ||
         offBand(painter, pin, band, index) ||
@@ -3276,7 +3335,21 @@ const bare = (
           painter.spill,
           meetIn(painter, pin, { at, swept }, index)
         )
-    ));
+    ) &&
+    inner.every(
+      (painter) =>
+        ghostOf(painter, index, seen) ||
+        harmless(
+          painter.el,
+          painter.style,
+          painter.shadow,
+          true,
+          painter.spill,
+          at
+        )
+    )
+  );
+};
 
 const opaqueOver = (painter: Element, text: DOMRect): boolean => {
   const s = getComputedStyle(painter);
@@ -3407,7 +3480,12 @@ const stillOver = (
 ): boolean =>
   touches(reachIn(pin, index, seen, ctx), (box) => meets(box, boxOf(text)));
 
-type Met = { at: DOMRect | undefined; band: Box | null; swept: Box | null };
+type Met = {
+  at: DOMRect | undefined;
+  band: Box | null;
+  column: Span | null;
+  swept: Box | null;
+};
 
 const metOn = (
   pin: Pinned,
@@ -3418,12 +3496,16 @@ const metOn = (
   { stays, whole }: { stays: boolean; whole: boolean }
 ): Met => {
   const band = bandOf(pin, el, text, ctx, stays);
+  const steady = !whole && steadyFor(pin, el, index, ctx);
 
   return {
     at: meetAt(pin, band, ctx),
+    band: steady ? band : null,
+    column:
+      steady && !pin.fixed && extentOf(ctx)[0] === 0
+        ? { from: text.left, to: text.right }
+        : null,
     swept: band,
-    band:
-      band === null || whole || !steadyFor(pin, el, index, ctx) ? null : band,
   };
 };
 

@@ -106,6 +106,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` sees a sticky layer under a text of the same section, such as a photo that stays in place while the headline scrolls over it. The section's own background used to hide the layer from the check, so faint text could pass.
 - `contrast` checks many texts over one large inline SVG faster. A page with 300 texts over a drawing of 3,000 shapes takes about 0.2 seconds instead of 3.
 - `contrast` no longer counts the background of a scroll box under absolutely positioned text that has left the box.
+- `contrast` looks inside a scroll area that sits in a sticky or fixed layer under a text. A dark carousel there used to be missed, so dark text passed and light text failed.
 
 ## 0.0.3 (2026-12-15)
 

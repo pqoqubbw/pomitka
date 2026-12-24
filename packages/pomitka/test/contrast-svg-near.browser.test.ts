@@ -134,6 +134,13 @@ describe("a large drawing under a text", () => {
       ),
     ],
     [
+      "asks about a gradient with a stop that CSS animates",
+      scene(
+        `<style>@keyframes pulse { 50% { stop-color: #fff } }</style><defs><linearGradient id="pulse"><stop stop-color="#222" style="animation: pulse 30s infinite"/><stop offset="1" stop-color="#222"/></linearGradient></defs><rect x="30" y="170" width="200" height="50" fill="url(#pulse)"/>`,
+        REVIEW
+      ),
+    ],
+    [
       "a dot that travels over the drawing",
       scene(
         '<circle r="4" fill="#111"><animateMotion dur="9s" repeatCount="indefinite" path="M0 0H400V200H0Z"/></circle>',

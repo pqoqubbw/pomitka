@@ -94,7 +94,12 @@ const gradientInk = (target: Element, walk: Walk): boolean => {
     const s = getComputedStyle(stop);
     const color = parseColor(s.stopColor);
 
-    if (color === null || color.outOfGamut || stop.firstElementChild !== null) {
+    if (
+      color === null ||
+      color.outOfGamut ||
+      stop.firstElementChild !== null ||
+      s.animationName !== "none"
+    ) {
       return false;
     }
 

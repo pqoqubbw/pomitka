@@ -57,6 +57,37 @@ describe("text over a sticky layer of its own section", () => {
         <div style="margin-top: -300px; padding: 0 80px"><p style="font: 14px Arial; color: #f8fafc" ${REVIEW}>Some words here</p></div>
       </section>`,
     ],
+    ...["position: sticky; z-index: -1", "position: sticky"].map(
+      (pin): [string, string] => [
+        `asks about text over a scroller inside a layer with ${pin}`,
+        `<section style="position: relative; isolation: isolate; height: 1600px; background: #fff">
+          <div style="${pin}; top: 0; height: 400px"><div style="display: flex; overflow-x: auto; width: 400px; height: 100%"><div style="flex: 0 0 100%; background: #222"></div><div style="flex: 0 0 100%; background: #222"></div></div></div>
+          <div style="position: relative; margin-top: -380px; padding-top: 20px; font: 16px Arial">
+            <p style="color: #333" ${REVIEW}>Some words here</p>
+            <p style="color: #bbb" ${REVIEW}>Some words here</p>
+          </div>
+        </section>`,
+      ]
+    ),
+    [
+      "decides text beside the boxes of a layer with a negative z-index",
+      `<section style="position: relative; isolation: isolate; height: 1600px; background: #fff">
+        <div style="position: sticky; top: 0; z-index: -1; height: 400px"><div style="margin-left: 300px; width: 90px; height: 100%; background: #222"></div></div>
+        <div style="position: relative; margin-top: -380px; width: 280px; font: 16px Arial">
+          <p style="color: #333" data-expect="">Some words here</p>
+          <p style="color: #bbb" data-expect="contrast:certain">Some words here</p>
+        </div>
+      </section>`,
+    ],
+    [
+      "asks about text that runs past its own floor over a sticky layer",
+      `<section style="position: relative; isolation: isolate; height: 1600px; background: #fff">
+        <div style="position: sticky; top: 0; z-index: -1; height: 400px; background: #222"></div>
+        <div style="position: relative; margin-top: -380px; width: 80px; background: #fff; font: 16px Arial; white-space: nowrap">
+          <p style="color: #bbb" ${REVIEW}>Some words that run past the box</p>
+        </div>
+      </section>`,
+    ],
   ])("%s", async (_name, html) => {
     document.body.innerHTML = html;
     engine = await audit("aa", [contrast]);
