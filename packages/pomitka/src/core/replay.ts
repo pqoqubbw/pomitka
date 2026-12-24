@@ -3413,7 +3413,7 @@ const vectorOf = (node: Node, scene: Scene): Vector | null => {
     seen.set(el, vector);
   }
 
-  return vector ?? nearVector(node, scene);
+  return vector ?? (tilted(style) ? null : nearVector(node, scene));
 };
 
 type Tilt = { box: DOMRect; css: string[]; stretch: number };
@@ -3522,8 +3522,8 @@ const spun = ({ el, media, rect, style }: Node, scene: Scene): boolean => {
   return (
     scene.frame === null &&
     !scene.inChain.has(el) &&
-    (!media || tagOf(el) === "img") &&
-    el.namespaceURI !== SVG_NS &&
+    (!media || ["img", "svg"].includes(tagOf(el))) &&
+    (el.namespaceURI !== SVG_NS || tagOf(el) === "svg") &&
     backdropOf(style) === "none" &&
     (style.zoom === undefined || style.zoom === "" || style.zoom === "1") &&
     (up === null || leveled(up, null)) &&
@@ -5310,7 +5310,7 @@ const contentOf = (
     facts.unknown += vector.blanks;
     facts.foreign += vector.blanks;
 
-    return drawing(vector, rect, style);
+    return drawing(vector, tiltIn(node, scene)?.box ?? rect, style);
   }
 
   facts.unknown += 1;

@@ -662,6 +662,15 @@ const ended = (want: string, label: string): string =>
 const line = (want: string, label: string, color = "#fff"): string =>
   `<p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;color:${color}">${label}</p>`;
 
+const spunArt = (look: string, body: string): string =>
+  `<div style="position:absolute;inset:0;overflow:hidden"><svg viewBox="0 0 100 200" style="position:absolute;left:50px;top:-40px;width:100px;height:200px;${look}">${body}</svg></div>`;
+
+const TWO_TONE =
+  '<rect width="100" height="200" fill="#111"></rect><rect width="100" height="150" fill="#fff"></rect>';
+
+const RINGS =
+  '<rect x="-100" y="-100" width="300" height="400" fill="#111"></rect><circle cx="50" cy="100" r="40" fill="none" stroke="#2b2b2b" stroke-width="12" stroke-dasharray="90 400"></circle>';
+
 const FADES =
   "linear-gradient(in oklab, rgb(8, 9, 10), rgba(8, 9, 10, 0) 37.5%), linear-gradient(to top in oklab, rgb(8, 9, 10), rgba(8, 9, 10, 0) 37.5%), linear-gradient(to right in oklab, rgb(8, 9, 10), rgba(8, 9, 10, 0) 56.25%), linear-gradient(to left in oklab, rgb(8, 9, 10), rgba(8, 9, 10, 0) 28.75%)";
 
@@ -1452,6 +1461,55 @@ const BUILT: readonly {
   {
     html: over(GRID, line("certain", "Over a grid of lines", "#ccc")),
     name: "text over an svg grid with a nested drawing, unreadable",
+  },
+  {
+    html: over(
+      spunArt("rotate:-90deg", TWO_TONE),
+      line("pass", "A white part", "#333")
+    ),
+    name: "drawing turned a quarter, dark words on its white part",
+  },
+  {
+    html: over(
+      spunArt("transform:rotate(-90deg)", TWO_TONE),
+      line("certain", "A white part", "#eee")
+    ),
+    name: "drawing turned a quarter, white words on its white part",
+  },
+  {
+    html: over(
+      spunArt("transform:rotate(90deg)", TWO_TONE),
+      line("certain", "A white part", "#333")
+    ),
+    name: "drawing turned the other way, dark words that start on its dark part",
+  },
+  {
+    html: over(
+      spunArt("transform:scaleX(-1) rotate(-90deg)", TWO_TONE),
+      line("certain", "A white part", "#333")
+    ),
+    name: "drawing turned and mirrored, dark words that start on its dark part",
+  },
+  {
+    html: over(
+      spunArt("transform:rotate(-47deg) scale(1.6)", RINGS),
+      line("pass", "Inside a ring", "#fff")
+    ),
+    name: "drawing turned by 47 degrees with a ring, light words",
+  },
+  {
+    html: over(
+      spunArt("transform:rotate(-47deg) scale(1.6)", RINGS),
+      line("certain", "Inside a ring", "#444")
+    ),
+    name: "drawing turned by 47 degrees with a ring, dark words",
+  },
+  {
+    html: over(
+      spunArt("transform:rotate(30deg) scale(1.6)", RINGS),
+      line("pass", "Inside a ring", "#fff")
+    ),
+    name: "drawing turned by 30 degrees and grown, light words",
   },
   {
     html: over(GLOW, line("review", "Over a blurred glow")),

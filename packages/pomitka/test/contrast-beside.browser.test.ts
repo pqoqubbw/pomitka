@@ -55,6 +55,9 @@ const revealed = (id: string, sheet: string): string =>
 const pill = (id: string, kind: string): string =>
   `<p><a class="pill ${kind}"><u class="rim"><i class="beam"></i></u><span id="${id}">Build with agents</span></a></p>`;
 
+const ring = (id: string, ink: string, width: number): string =>
+  `<div class="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" stroke="#e5e5e5" stroke-width="${width}"/><circle cx="32" cy="32" r="28" stroke="#000" stroke-width="${width}" stroke-dasharray="60 200"/></svg><span id="${id}" style="color: ${ink}">58%</span></div>`;
+
 const stage = (id: string, pin: string, ink: string): string =>
   `<div class="stage"><img alt="" src="${PLATE}" class="plate"><div class="pin" style="${pin}"><p id="${id}" style="color: ${ink}">Summary</p></div><div style="height: 800px"></div></div>`;
 
@@ -601,6 +604,21 @@ describe("contrast of text beside decoration that never reaches it", () => {
       open: "review",
       pulse: "review",
       shut: "pass",
+    });
+  });
+
+  it("reads a number inside a progress ring turned to start at the top", async () => {
+    await expect(
+      verdicts(
+        `.ring { position: relative; width: 64px; height: 64px; margin: 10px; }
+        svg { display: block; width: 100%; height: 100%; fill: none; transform: rotate(-90deg); }
+        span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; }`,
+        `${ring("dark", "#333", 6)}${ring("faint", "#aaa", 6)}${ring("thick", "#333", 40)}`
+      )
+    ).resolves.toStrictEqual({
+      dark: PROVEN,
+      faint: FAILS,
+      thick: "review",
     });
   });
 });
