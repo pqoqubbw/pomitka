@@ -100,6 +100,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` leaves masks, filters and other templates of an open SVG drawing out of its size, so a drawing no longer reaches text far away from it when the page scrolls.
 - `contrast` reads a gradient behind inline text where each word sits on it. White words on the light end of such a gradient used to pass.
 - `contrast` skips text for screen readers that is clipped to nothing with `clip: rect(0, 0, 0, 0)`, which used to block a closer look at the words next to it.
+- `contrast` copies only the shapes of an inline `svg` that reach the text, so a large illustration or a pattern with hundreds of shapes no longer turns the text next to it into `review`.
+- `contrast` asks about text that an animated SVG shape can travel over, also while the shape is far away from it.
+- `contrast` follows the browser on what clips a text: `overflow` on an inline element clips nothing, and a query container does not hold absolutely positioned text. Tooltips and badges in such boxes used to pass without a look.
+- `contrast` no longer counts the background of a scroll box under absolutely positioned text that has left the box.
 
 ## 0.0.3 (2026-12-15)
 
