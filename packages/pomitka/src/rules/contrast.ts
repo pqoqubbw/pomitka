@@ -843,11 +843,12 @@ const layerOf = (
   const style = given ?? getComputedStyle(el);
   const inked = el === INK.at || textClipped(style);
   const contents = style.display === "contents";
+  const bare = contents || style.visibility !== "visible";
   const parsed = parseColor(style.backgroundColor);
   const look =
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
-  const flat = flatImage(el, style, contents || parsed === null || inked);
-  const own = backOf(contents || inked, flat, parsed);
+  const flat = flatImage(el, style, bare || parsed === null || inked);
+  const own = backOf(bare || inked, flat, parsed);
   const column = own.a < 1 ? columnFill(el, ctx) : TRANSPARENT;
   const painting: Painting = {
     backdrop: style.backdropFilter,
@@ -865,10 +866,10 @@ const layerOf = (
     contents,
     flow: flowOf(style.display),
     group: contents ? null : groupReason(el, style, ctx),
-    image: contents
+    image: bare
       ? null
       : (nativeReason(el, style) ?? imageReason(el, style, painting)),
-    insets: contents
+    insets: bare
       ? NO_INSETS
       : [
           ...insetsOf(castOf(el, painting.shadow)),
@@ -880,7 +881,7 @@ const layerOf = (
     opacity: opacityOf(contents, held, style),
     scrolls: scrollsAt(el, style),
     style,
-    wide: parsed?.outOfGamut ?? false,
+    wide: !bare && (parsed?.outOfGamut ?? false),
   };
 
   return layer;

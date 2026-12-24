@@ -2433,6 +2433,16 @@ const keepsSeal = (
     s.maskImage === "none" ||
     maskIsInert(s, box, rect, { x: null, y: null }));
 
+const sealsUp = (root: Element, text: DOMRect): boolean => {
+  for (let at = flatParentOf(root); at; at = flatParentOf(at)) {
+    if (!keepsSeal(getComputedStyle(at), at.getBoundingClientRect(), text)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const opaqueWithin = (
   el: Element,
   root: Element,
@@ -2446,7 +2456,9 @@ const opaqueWithin = (
     const s = getComputedStyle(p);
     const box = p.getBoundingClientRect();
     const painted =
-      s.backgroundImage === "none" && s.backgroundColor.startsWith("rgb(")
+      s.visibility === "visible" &&
+      s.backgroundImage === "none" &&
+      s.backgroundColor.startsWith("rgb(")
         ? paintedBox(box, s)
         : null;
 
@@ -2455,7 +2467,7 @@ const opaqueWithin = (
       keepsSeal(s, box, rect);
 
     if (p === root) {
-      return sealed;
+      return sealed && sealsUp(root, rect);
     }
 
     if (index.islands.has(p)) {
@@ -5077,6 +5089,7 @@ const mightBeHidden = (
 
 export type { Harmless, Layer };
 export {
+  sealsUp,
   stirAnew,
   stirs,
   coverHolds,

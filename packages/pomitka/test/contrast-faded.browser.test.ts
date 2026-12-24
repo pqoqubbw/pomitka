@@ -388,6 +388,14 @@ const tiers = (engine: Engine): string[] =>
 const band = (top: number): string =>
   `<div style="position: absolute; left: 0; right: 0; top: ${top}px; height: 240px; background: rgb(20, 20, 20)"></div>`;
 
+const hiddenBox = (
+  back: string,
+  box: string,
+  ink: string,
+  want: string
+): string =>
+  `<div style="padding: 20px; background: ${back}"><div style="visibility: hidden; background: ${box}"><p style="visibility: visible; margin: 0; color: ${ink}; font: 16px/24px Arial" ${want}>Read more</p></div></div>`;
+
 describe("contrast on faded, masked and pinned layers", () => {
   let current: Engine | null = null;
 
@@ -499,6 +507,50 @@ describe("contrast on faded, masked and pinned layers", () => {
       );
     }
   );
+
+  it.each<[string, { at: number; hero: string; look: string }]>([
+    ["at the top", { at: 0, hero: "", look: "" }],
+    [
+      "scrolled over a moved hero",
+      { at: 300, hero: "transform: translateY(1px)", look: "" },
+    ],
+    ["sticky", { at: 0, hero: "", look: "position: sticky" }],
+  ])(
+    "never judges a solid bar in a see-through wrapper over the page color alone, %s",
+    async (_name, { at, hero, look }) => {
+      document.body.innerHTML = `
+        <style>body { margin: 0; }</style>
+        <div style="height: 700px; margin-bottom: -700px; background: #222; ${hero}"></div>
+        <div style="opacity: 0.6; height: 2700px; position: relative">
+          <div style="position: fixed; top: 0; left: 0; width: 300px; background: #fff; ${look}">
+            <p style="margin: 0; color: #444; font: 16px/24px Arial" data-expect="contrast:review">Read more</p>
+          </div>
+        </div>`;
+
+      window.scrollTo(0, at);
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("looks past the background of a hidden box with visible text", async () => {
+    document.body.innerHTML = `
+      ${hiddenBox("#fff", "#222", "#eee", 'data-expect="contrast:certain"')}
+      ${hiddenBox("#222", "#fff", "#999", "")}
+      ${hiddenBox("#fff", "linear-gradient(#222, #222)", "#eee", 'data-expect="contrast:certain"')}
+      <div style="height: 700px; background: #222"></div>
+      <div style="position: fixed; bottom: 0; left: 0; width: 300px; visibility: hidden; background: #fff"><p style="visibility: visible; margin: 0; color: #eee; font: 16px/24px Arial" data-expect-webkit="contrast:review">Read more</p></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 
   it("fails text on a solid fixed bar on a scrolled page, whatever scrolling moved under the bar", async () => {
     document.body.innerHTML = `<section>

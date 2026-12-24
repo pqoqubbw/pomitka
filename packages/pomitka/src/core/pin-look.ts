@@ -1,7 +1,7 @@
 import type { RuleContext } from "../types";
 import { tick } from "./clock";
 import { parseColor } from "./color";
-import { layersAt, pagePainters } from "./cover";
+import { layersAt, pagePainters, sealsUp } from "./cover";
 import type { Layer } from "./cover";
 import { DOC } from "./doc";
 import { flatParentOf } from "./el";
@@ -575,10 +575,10 @@ const shielded = (el: Element, text: DOMRect): boolean => {
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     const style = getComputedStyle(at);
-
     const box = at.getBoundingClientRect();
 
     solid ||=
+      style.visibility === "visible" &&
       parseColor(style.backgroundColor)?.rgba.a === 1 &&
       style.clipPath === "none" &&
       style.backgroundClip === "border-box" &&
@@ -590,7 +590,7 @@ const shielded = (el: Element, text: DOMRect): boolean => {
     solid &&= style.opacity === "1" && style.maskImage === "none";
 
     if (PINS.has(style.position)) {
-      return solid;
+      return solid && sealsUp(at, text);
     }
   }
 
