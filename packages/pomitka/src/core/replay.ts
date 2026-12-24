@@ -15,6 +15,7 @@ import { DOC } from "./doc";
 import { probeControl, tagOf } from "./dom";
 import { attrOf, flatParentOf, isTextNode, matchesOf } from "./el";
 import {
+  focused,
   COLOR_TOKEN,
   blockOf,
   holds,
@@ -2596,7 +2597,7 @@ const selfPainted = ({ el, rect, style }: Node, scene: Scene): boolean =>
   GAUGES.has(tagOf(el)) ||
   scene.request.native(el, style) ||
   oddBox(style) ||
-  outlined(style, rect, scene.reach) ||
+  (outlined(style, rect, scene.reach) && !focused(el)) ||
   marked(el, style, scene);
 
 const unfit = (node: Node, scene: Scene): boolean => {

@@ -76,6 +76,7 @@ import {
   outOfFlow,
   staysInItem,
   outlines,
+  focused,
   paintedBox,
   paintsBox,
   pseudoLook,
@@ -7942,7 +7943,7 @@ const drawnBeside = (
       : null;
   }
 
-  if (!outlines(style)) {
+  if (!outlines(style) || focused(node)) {
     return null;
   }
 

@@ -2,7 +2,7 @@ import { clipRects } from "./clip";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
-import { flatParentOf } from "./el";
+import { flatParentOf, matchesOf } from "./el";
 import { gradientSamples } from "./hull";
 import { BORDER_SIDES, PSEUDOS, SIDES, SCROLLING, TILING } from "./keywords";
 import {
@@ -1302,8 +1302,14 @@ const outlines = (style: CSSStyleDeclaration): boolean =>
   leadingNumber(style.outlineWidth) > 0 &&
   parseColor(style.outlineColor)?.rgba.a !== 0;
 
-const outlineBands = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] => {
-  if (!outlines(style)) {
+const focused = (el: Element): boolean => matchesOf(el, ":focus");
+
+const outlineBands = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect[] => {
+  if (!outlines(style) || focused(el)) {
     return [];
   }
 
@@ -1406,7 +1412,10 @@ const haloBands = (
   el: Element,
   style: CSSStyleDeclaration,
   rect: DOMRect
-): DOMRect[] => [...castBands(el, style, rect), ...outlineBands(style, rect)];
+): DOMRect[] => [
+  ...castBands(el, style, rect),
+  ...outlineBands(el, style, rect),
+];
 
 const haloed = (style: CSSStyleDeclaration): boolean =>
   visibleShadow(style.boxShadow) || outlines(style);
@@ -3007,6 +3016,7 @@ export {
   insetRoom,
   haloed,
   outlines,
+  focused,
   shadowBands,
   shadowReach,
   shadowTones,

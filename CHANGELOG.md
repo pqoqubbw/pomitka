@@ -83,6 +83,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` gives the same answer below the first screen and after you scroll there on pages with an empty full-screen canvas, such as confetti or a custom cursor.
 - `contrast` sees a `::before` or `::after` of a neighboring element when it is an ordinary block, or when it paints over the text, and measures an inner shadow from the inside of the border, along round corners and at the size `zoom` or `scale` gives it.
 - `contrast` no longer applies the opacity loop of a `::before` or `::after` to the text next to it. A pulsing dot or glow used to make readable text fail.
+- `contrast` passes text inside a card that an SVG rectangle outlines, such as a light that runs around the border. It used to treat the whole inside of the rectangle as drawn.
+- `contrast` ignores the focus ring of a link or button next to the text, so its answer stays the same while focus moves.
 
 ## 0.0.3 (2026-12-15)
 
