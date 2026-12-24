@@ -11,6 +11,7 @@ import {
   filterSpill,
   haloBands,
   castBands,
+  shadowFrames,
   haloed,
   holds,
   inertFilter,
@@ -102,6 +103,7 @@ type Index = {
   paints: Paint[];
   kinds: Map<Element, boolean>;
   moving: Set<Element> | null;
+  casting: Map<Element, readonly string[]> | null;
   roaming: Set<Element> | null;
   mark: Mark | null;
   fragile: boolean;
@@ -864,15 +866,51 @@ const cutTo = (rect: DOMRect, clip: DOMRect | null): DOMRect => {
   );
 };
 
+const movingOf = (index: Index): Set<Element> => {
+  index.moving ??= new Set(
+    DOC.getAnimations(document).flatMap((animation) => {
+      const { effect } = animation;
+      const target =
+        effect !== null && "target" in effect ? effect.target : null;
+
+      return target instanceof Element && animation.playState !== "finished"
+        ? [target]
+        : [];
+    })
+  );
+
+  return index.moving;
+};
+
+const everlasting = ({ effect }: Animation): boolean =>
+  effect?.getComputedTiming().activeDuration === Number.POSITIVE_INFINITY;
+
+const castingOf = (index: Index): Map<Element, readonly string[]> => {
+  index.casting ??= new Map(
+    [...movingOf(index)].flatMap((el) => {
+      const frames = shadowFrames(
+        "none",
+        el.getAnimations().filter(everlasting)
+      );
+
+      return frames.length === 0 ? [] : [[el, frames] as const];
+    })
+  );
+
+  return index.casting;
+};
+
 const boxesOf = (
   el: Element,
   pieces: readonly DOMRect[],
   {
+    frames,
     inline,
     reach,
     s,
     whole,
   }: {
+    frames: readonly string[];
     inline: boolean;
     reach: number;
     s: CSSStyleDeclaration;
@@ -881,7 +919,7 @@ const boxesOf = (
 ): DOMRect[] => {
   const bands = pieces
     .slice(0, pieces.length - reach)
-    .flatMap((piece) => haloBands(el, s, piece));
+    .flatMap((piece) => haloBands(el, s, piece, frames));
   const clip = ownClip(el, s, inline);
 
   return (whole ? [...pieces, ...bands] : bands).map((box) => cutTo(box, clip));
@@ -1064,7 +1102,9 @@ const addPaint = (
     !paintsBox(el, s, ctx);
   const whole = own || paintsBox(el, s, ctx);
 
-  if (!whole && !haloed(s)) {
+  const frames = castingOf(index).get(el) ?? [];
+
+  if (!whole && !haloed(s) && frames.length === 0) {
     return;
   }
 
@@ -1074,6 +1114,7 @@ const addPaint = (
   const base = piecesOf({ el, inline, pseudo: false });
   const pieces = [...base, ...reach];
   const boxes = boxesOf(el, pieces, {
+    frames,
     inline,
     reach: reach.length,
     s,
@@ -1122,22 +1163,6 @@ const addPaint = (
     style: s,
     whole,
   });
-};
-
-const movingOf = (index: Index): Set<Element> => {
-  index.moving ??= new Set(
-    DOC.getAnimations(document).flatMap((animation) => {
-      const { effect } = animation;
-      const target =
-        effect !== null && "target" in effect ? effect.target : null;
-
-      return target instanceof Element && animation.playState !== "finished"
-        ? [target]
-        : [];
-    })
-  );
-
-  return index.moving;
 };
 
 const IN_PLACE: ReadonlySet<string> = new Set([
@@ -1530,6 +1555,7 @@ const indexSteps = function* indexSteps(
     kinds: new Map(),
     mark: ctx.world?.mark() ?? null,
     moving: null,
+    casting: null,
     roaming: null,
     orders: new Map(),
     origins: new Map(),
@@ -1609,7 +1635,8 @@ const paintKept = (el: Element, index: Index, ctx: RuleContext): boolean => {
   }
 
   const whole = paints(el, s, ctx);
-  const kind = whole || haloed(s) ? whole : undefined;
+  const kind =
+    whole || haloed(s) || castingOf(index).has(el) ? whole : undefined;
 
   return index.kinds.get(el) === kind;
 };
@@ -1622,6 +1649,7 @@ const same = (a: Box, b: Box): boolean =>
 
 const paintHolds = (
   paint: Paint,
+  index: Index,
   origins: Map<Island, { x: number; y: number }>
 ): boolean => {
   let o = origins.get(paint.island);
@@ -1635,6 +1663,7 @@ const paintHolds = (
   const pieces = piecesOf(paint);
   const own = piecesOf({ ...paint, pseudo: false }).length;
   const boxes = boxesOf(paint.el, pieces, {
+    frames: castingOf(index).get(paint.el) ?? [],
     inline: paint.inline,
     reach: pieces.length - own,
     s: paint.style,
@@ -1728,7 +1757,7 @@ const holdSteps = function* holdSteps(
   let checked = 0;
 
   for (const paint of touched.length === 0 ? [] : index.paints) {
-    if (!paintHolds(paint, origins)) {
+    if (!paintHolds(paint, index, origins)) {
       return false;
     }
 
@@ -2627,7 +2656,7 @@ const boxesIn = (
       : [
           ...(paints(pin.el, s, ctx) ? [rect] : []),
           ...flungFrom(pin.el, ctx),
-          ...castBands(pin.el, s, rect),
+          ...castBands(pin.el, s, rect, s.boxShadow),
         ].map((box) => boxOf(cutTo(box, clip)));
   const o = index.origins.get(pin.el) ?? { x: 0, y: 0 };
   const inner = new Set([...(index.bands.get(pin.el)?.values() ?? [])].flat());

@@ -1397,10 +1397,23 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const shadowLoads = new AbortController();
+
+  const onShadowLoad = (event: Event): void => {
+    onLoad(event);
+  };
+
   const watchShadow = (shadow: ShadowRoot): void => {
     if (!watchedShadows.has(shadow)) {
       watchedShadows.add(shadow);
       observer.observe(shadow, OBSERVED);
+
+      for (const type of ["load", "error"]) {
+        shadow.addEventListener(type, onShadowLoad, {
+          capture: true,
+          signal: shadowLoads.signal,
+        });
+      }
     }
   };
 
@@ -4450,6 +4463,7 @@ const createEngine = (options: EngineOptions): Engine => {
     window.removeEventListener("hashchange", onState);
     window.removeEventListener("load", onWindowLoad);
     DOC.fonts(document).removeEventListener("loadingdone", onFonts);
+    shadowLoads.abort();
     scheme.removeEventListener("change", onScheme);
     wakeResting();
   };

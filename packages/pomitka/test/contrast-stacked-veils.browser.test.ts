@@ -19,6 +19,30 @@ const GRAIN = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w
 
 const DRAWN = `<svg width="300" height="80" style="position: absolute; inset: 0"><rect width="300" height="80" fill="${VEIL}"/></svg>`;
 
+const MARK = "/packages/pomitka/design/icons/mark.svg";
+
+const HAZE =
+  "/packages/pomitka/test/gds/assets/test_images/bbc-blocks-dark.png";
+
+const loaded = async (src: string): Promise<string> => {
+  const img = new Image();
+
+  img.src = src;
+  await img.decode();
+
+  return src;
+};
+
+const fromElsewhere = async (): Promise<string> =>
+  await Promise.any(
+    ["localhost", "127.0.0.1", "[::1]"]
+      .filter((host) => host !== location.hostname)
+      .map(
+        async (host) =>
+          await loaded(`${location.protocol}//${host}:${location.port}${HAZE}`)
+      )
+  );
+
 const engines: Engine[] = [];
 
 const tiersOf = async (html: string): Promise<string[]> => {
@@ -167,8 +191,81 @@ describe("contrast under several layers", () => {
     expect(found).toStrictEqual(["near:certain"]);
   });
 
+  it("reads a see-through image from another host that lies over a text", async () => {
+    const mark = await fromElsewhere();
+    const found = await tiersOf(
+      `<div style="${CARD} background: #777"><p id="foreign" style="margin: 0; padding: 20px; color: #fff; font: 700 30px Arial">Words</p><img alt="" src="${mark}" style="position: absolute; inset: 0; width: 300px; height: 80px"></div>`
+    );
+
+    expect(found).toStrictEqual(["foreign:review"]);
+  });
+
+  it("reads see-through images over a text after an image from another host", async () => {
+    const mark = await fromElsewhere();
+    const found = await tiersOf(
+      `<div style="${CARD} background: #777"><p id="foreign" style="margin: 0; padding: 20px; color: #fff; font: 700 30px Arial">Words</p><img alt="" src="${mark}" style="position: absolute; inset: 0; width: 300px; height: 80px"></div>${pictured("sheer", "0.6")}${pictured("clear", "0")}`
+    );
+
+    expect(found).toStrictEqual(["foreign:review", "sheer:review"]);
+  });
+
+  it("checks a text again once an image over it in a shadow root has loaded", async () => {
+    const mark = `${MARK}?shadow`;
+
+    document.body.innerHTML = `<div id="host"></div>`;
+
+    const root = document
+      .querySelector("#host")
+      ?.attachShadow({ mode: "open" });
+
+    if (root === undefined) {
+      throw new Error("no shadow root");
+    }
+
+    root.innerHTML = `<div style="${CARD} background: #777"><p style="margin: 0; padding: 20px; color: #fff; font: 700 30px Arial">Words</p><img alt="" style="position: absolute; inset: 0; width: 300px; height: 80px; opacity: 0.5"></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+    expect(engine.issues.size).toBe(0);
+
+    const img = root.querySelector("img");
+
+    img?.setAttribute("src", mark);
+
+    await expect
+      .poll(() => [...engine.issues.values()].map(({ tier }) => tier), {
+        timeout: 5000,
+      })
+      .toStrictEqual(["review"]);
+  });
+
+  it("gives one answer for a pulsing ring near a text at every moment", async () => {
+    const verdicts: string[][] = [];
+
+    for (const phase of [1, 20, 35, 65, 90]) {
+      verdicts.push(
+        await tiersOf(`
+          <style>
+            @keyframes ring {
+              0% { box-shadow: 0 0 0 0 rgba(0, 0, 0, 0.6); }
+              70%, 100% { box-shadow: 0 0 0 30px rgba(0, 0, 0, 0); }
+            }
+          </style>
+          <div style="${CARD} background: #fff"><i style="position: absolute; left: 20px; top: 10px; width: 60px; height: 60px; border-radius: 50%; background: #06c; animation: ring 1000s linear ${-phase * 10}s infinite"></i><span id="label" style="position: absolute; left: 25px; top: 78px; color: #666; font: 14px/18px Arial">Record</span></div>
+        `)
+      );
+    }
+
+    expect(new Set(verdicts.map((found) => found.join(" ")))).toStrictEqual(
+      new Set(["label:review"])
+    );
+  });
+
   it("checks a text again once a lazy image over it has loaded", async () => {
-    const mark = new URL("../design/icons/mark.svg", import.meta.url).href;
+    const mark = `${MARK}?lazy`;
+
     const found = await tiersOf(
       `<div style="height: 9000px"></div><div style="${CARD} background: #777"><p id="late" style="margin: 0; padding: 20px; color: #fff; font: 700 30px Arial">Words</p><img loading="lazy" alt="" src="${mark}" style="position: absolute; inset: 0; width: 300px; height: 80px; opacity: 0.5"></div>`
     );

@@ -1872,19 +1872,49 @@ const rimIn = (
       Math.max(...cornerInset(style, rect.width, rect.height))
     : 0;
 
+const shadowFrames = (
+  now: string,
+  animations: readonly Animation[]
+): string[] => {
+  const runs = animations.flatMap(({ effect }) => {
+    const frames =
+      effect instanceof KeyframeEffect
+        ? effect
+            .getKeyframes()
+            .map(({ boxShadow }) =>
+              typeof boxShadow === "string" ? boxShadow : null
+            )
+        : [];
+
+    return frames.some((frame) => frame !== null) ? [frames] : [];
+  });
+  const open = runs.some(
+    (frames) => frames[0] === null || frames.at(-1) === null
+  );
+
+  return [
+    ...(open ? [now] : []),
+    ...runs.flat().filter((frame) => frame !== null),
+  ];
+};
+
 const castBands = (
   el: Element,
   style: CSSStyleDeclaration,
-  rect: DOMRect
-): DOMRect[] =>
-  shadowBands(castOf(el, style.boxShadow), rect, rimIn(el, style, rect));
+  rect: DOMRect,
+  shadow: string
+): DOMRect[] => shadowBands(castOf(el, shadow), rect, rimIn(el, style, rect));
 
 const haloBands = (
   el: Element,
   style: CSSStyleDeclaration,
-  rect: DOMRect
+  rect: DOMRect,
+  frames: readonly string[]
 ): DOMRect[] => [
-  ...castBands(el, style, rect),
+  ...(frames.length === 0
+    ? [style.boxShadow]
+    : frames.map((frame) => frame.replaceAll(COLOR_TOKEN, "rgb(0, 0, 0)"))
+  ).flatMap((shadow) => castBands(el, style, rect, shadow)),
   ...outlineBands(el, style, rect),
 ];
 
@@ -3557,6 +3587,7 @@ export {
   unseen,
   haloBands,
   castBands,
+  shadowFrames,
   castOf,
   insetRoom,
   besideRects,

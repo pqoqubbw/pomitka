@@ -1,7 +1,7 @@
 import type { RuleContext } from "../types";
 import { upright } from "./cover";
 import { recheckLater } from "./later";
-import { bitmapOf, copyOf, placedIn, scratch } from "./picture";
+import { bitmapOf, copyOf, dropScratch, placedIn, scratch } from "./picture";
 import type { Box } from "./picture";
 
 const SIDE = 48;
@@ -75,6 +75,8 @@ const readAt = (
 
     return judged(paint.getImageData(0, 0, width, height).data);
   } catch {
+    dropScratch();
+
     return "tainted";
   }
 };
@@ -123,7 +125,9 @@ const untainted = (
     return copy === null ? "sheer" : "clear";
   }
 
-  return readAt(copy, place.object, place.region);
+  const film = readAt(copy, place.object, place.region);
+
+  return film === "tainted" ? "sheer" : film;
 };
 
 const filmOf = (

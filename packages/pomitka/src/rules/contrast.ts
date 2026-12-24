@@ -83,6 +83,7 @@ import {
   pseudoLook,
   besideRects,
   castBands,
+  shadowFrames,
   castOf,
   insetRoom,
   shadowReach,
@@ -8995,24 +8996,21 @@ const castFrames = (
   judge: Judge,
   { at, ctx }: Pick<Beside, "at" | "ctx">
 ): Coat | null => {
-  const casts = loopsOf(node, ctx).flatMap(({ effect }) =>
-    effect instanceof KeyframeEffect
-      ? effect
-          .getKeyframes()
-          .flatMap(({ boxShadow }) =>
-            typeof boxShadow === "string" ? [boxShadow] : []
-          )
-      : []
-  );
+  const frames = shadowFrames(style.boxShadow, loopsOf(node, ctx));
 
-  if (casts.length === 0) {
+  if (frames.length === 0) {
     return null;
   }
 
-  const coat: Rgba[][] = [];
+  const casts: { cap: number; tones: Rgba[] }[] = [];
 
-  for (const boxShadow of [style.boxShadow, ...casts]) {
+  for (const boxShadow of frames) {
     const tones = boxShadow === "none" ? [] : shadowTones(boxShadow);
+
+    if (tones === null || boxShadow.includes("inset")) {
+      return [SHADES];
+    }
+
     const caps = shadowCaps(
       node,
       style,
@@ -9020,16 +9018,26 @@ const castFrames = (
       ctx
     );
 
-    if (tones === null || boxShadow.includes("inset")) {
-      return [SHADES];
-    }
-
     for (const [index, tone] of indexed(tones)) {
-      (coat[index] ??= []).push(fadeBy(tone, caps?.[index] ?? 1));
+      const cast = casts[index] ?? { cap: 0, tones: [] };
+
+      cast.cap = Math.max(cast.cap, caps?.[index] ?? 1);
+      cast.tones.push(tone);
+      casts[index] = cast;
     }
   }
 
-  return coat;
+  return casts.flatMap(({ cap, tones }) => {
+    const peak = Math.max(...tones.map(({ a }) => a)) * cap;
+    const seen = tones
+      .filter(({ a }) => a > 0)
+      .flatMap((tone) => [
+        { ...tone, a: 0 },
+        { ...tone, a: peak },
+      ]);
+
+    return peak > 0 ? [seen] : [];
+  });
 };
 
 const coatFor = (
@@ -10521,9 +10529,12 @@ const underBox = (
 
   return (
     intersects(rect, extent) ||
-    castBands(owner, readLayer(owner, ctx).style, rect).some((band) =>
-      intersects(band, extent)
-    )
+    castBands(
+      owner,
+      readLayer(owner, ctx).style,
+      rect,
+      readLayer(owner, ctx).style.boxShadow
+    ).some((band) => intersects(band, extent))
   );
 };
 
