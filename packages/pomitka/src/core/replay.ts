@@ -62,7 +62,7 @@ import {
 import type { Snap, Tiles } from "./frames";
 import { SOLID, inkCells, typeOf } from "./glyphs";
 import type { Type } from "./glyphs";
-import { gradientHull } from "./hull";
+import { gradientHull, opaqueGradient } from "./hull";
 import { inkRects, inksMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, PINNED, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
@@ -7162,7 +7162,11 @@ const usable = (facts: Facts): boolean =>
 const sheerCanvas = (style: CSSStyleDeclaration): boolean => {
   const alpha = alphaOf(style.backgroundColor);
 
-  return alpha < 1 && (alpha > 0 || style.backgroundImage !== "none");
+  return (
+    alpha < 1 &&
+    (alpha > 0 || style.backgroundImage !== "none") &&
+    !opaqueGradient(style)
+  );
 };
 
 const PURE_GRADIENT = /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/u;

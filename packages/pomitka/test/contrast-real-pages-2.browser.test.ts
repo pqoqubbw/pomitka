@@ -658,6 +658,15 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <style>body { background: linear-gradient(rgb(255, 255, 255) 0%, rgb(249, 250, 251) 20%); }</style>
+      <div style="mix-blend-mode: multiply; padding: 16px; font: 14px/20px sans-serif">
+        <p ${UNPLAYED} style="margin: 0; color: rgb(55, 65, 81)">Trusted by growing teams</p>
+        <p ${FAILS} style="margin: 0; color: rgb(170, 175, 185)">Learn more</p>
+      </div>`,
+    name: "gocardless.com page in one multiply layer over a body with an opaque gradient",
+  },
+  {
+    html: `
       <style>
         @keyframes ef-run { to { transform: translateX(-50%); } }
         .ef-port { position: relative; overflow: hidden; width: 600px; margin-bottom: 12px; background: rgb(255, 255, 255); color: rgb(58, 59, 60); font: 14px/20px sans-serif; }
