@@ -27,6 +27,7 @@ import { attrOf, flatParentOf, isTextNode, matchesOf, parentOf } from "./el";
 import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import {
+  collapsed,
   besideRects,
   clearerOf,
   blockOf,
@@ -1252,7 +1253,9 @@ const pulsed = (el: Element, style: CSSStyleDeclaration): boolean =>
   PSEUDOS.some((name) => pulsesIn(el, style, name).length > 0);
 
 const drawsBox = (el: Element, style: CSSStyleDeclaration): boolean =>
-  paintsBox(style) || grouped(style) || pulsed(el, style) || blinks(el, style);
+  ((paintsBox(style) || grouped(style)) && !collapsed(style)) ||
+  pulsed(el, style) ||
+  blinks(el, style);
 
 const apart = (
   el: Element,

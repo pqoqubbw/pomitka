@@ -3385,6 +3385,16 @@ const generated = (style: CSSStyleDeclaration): boolean =>
   style.content !== "normal" &&
   style.display !== "none";
 
+const collapsed = (style: CSSStyleDeclaration): boolean =>
+  style.content === '""' &&
+  isFree(style.position) &&
+  style.animationName === "none" &&
+  style.width.endsWith("px") &&
+  style.height.endsWith("px") &&
+  sizeOfPseudo(style).includes(0) &&
+  !visibleShadow(style.boxShadow) &&
+  style.outlineStyle === "none";
+
 const slidesBy = (
   poses: readonly Shift[] | null,
   size: readonly [number, number]
@@ -4000,7 +4010,10 @@ const fillsOf = (
 
   const pulse = pulseOf(host, style, pseudo);
 
-  if (pulse === null && (!paintsBox(style) || dormant(host, style, pseudo))) {
+  if (
+    pulse === null &&
+    (!paintsBox(style) || collapsed(style) || dormant(host, style, pseudo))
+  ) {
     return [];
   }
 
@@ -4851,6 +4864,7 @@ export {
   FAR,
   fillsUnder,
   scrollsAway,
+  collapsed,
   filterDrops,
   filterSpill,
   holds,
