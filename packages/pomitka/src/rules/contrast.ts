@@ -12916,15 +12916,15 @@ const revealedOf = (ctx: RuleContext): WeakMap<Element, Revealed> => {
 };
 
 const standingOf = (el: Element, ctx: RuleContext): string => {
-  const { fontSize, fontWeight } = getComputedStyle(el);
+  const { fontSize, fontWeight } = readLayer(el, ctx).style;
   const look = [ctx.target, el.textContent, fontSize, fontWeight];
 
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
-    const { backgroundColor, backgroundImage } = getComputedStyle(at);
+    const { bg, style } = readLayer(at, ctx);
 
-    look.push(backgroundColor, backgroundImage);
+    look.push(style.backgroundColor, style.backgroundImage);
 
-    if (parseColor(backgroundColor)?.rgba.a === 1) {
+    if (bg.a === 1) {
       break;
     }
   }
@@ -12965,7 +12965,7 @@ const onceShown = (
   }
 
   if (
-    known !== undefined &&
+    (known !== undefined || found?.tier === "certain") &&
     !LAST.held &&
     found?.tier !== "review" &&
     !dimmed(el, ctx)

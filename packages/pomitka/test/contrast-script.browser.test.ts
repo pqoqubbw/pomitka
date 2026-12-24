@@ -104,6 +104,35 @@ describe("contrast while a script keeps changing the opacity", () => {
     }
   );
 
+  it("keeps a failure while a script fades the text that has it (hellobonsai.com)", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <p id="faint" style="margin: 0; color: rgb(190, 190, 190)">Some words</p>
+        <p id="good" style="margin: 0; color: rgb(85, 85, 85)">Some other words</p>
+      </div>`;
+
+    current = await audit("aa", [contrast]);
+
+    const seen = new Set<string>();
+    const watch = window.setInterval(() => {
+      seen.add(JSON.stringify(current && reasons(current)));
+    }, FADE_STEP_MS);
+
+    for (const line of document.querySelectorAll("p")) {
+      line.style.opacity = "0.4";
+    }
+
+    await sleep(SCRIPT_BUDGET_MS / 2);
+    window.clearInterval(watch);
+
+    expect(seen).toStrictEqual(
+      new Set([
+        JSON.stringify(["faint:certain:"]),
+        JSON.stringify(["faint:certain:", `good:review:${REVEAL}`]),
+      ])
+    );
+  });
+
   it("asks about a scroll reveal once and keeps the answer when the text dims again (pocketworlds.com)", async () => {
     document.body.innerHTML = `
       <div id="ground" style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
