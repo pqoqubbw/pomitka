@@ -3,7 +3,7 @@ import { clipRects, clipsAway, insetRect } from "./clip";
 import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
-import { tagOf } from "./dom";
+import { clippedAway, tagOf } from "./dom";
 import { closestOf, flatParentOf, isStubbed, matchesOf, parentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
@@ -306,7 +306,10 @@ const paints = (
 ): boolean => ownText(el) || paintsBox(el, s, ctx);
 
 const isGhost = (s: CSSStyleDeclaration): boolean =>
-  s.opacity === "0" || s.visibility !== "visible" || clipsAway(s.clipPath);
+  s.opacity === "0" ||
+  s.visibility !== "visible" ||
+  clipsAway(s.clipPath) ||
+  clippedAway(s);
 
 const RANGES = new WeakMap<Document, Range>();
 
@@ -1198,7 +1201,8 @@ const fadedOf = (el: Element | null, index: Index, seen: Seen): boolean => {
     const s = getComputedStyle(el);
 
     faded =
-      ((s.opacity === "0" || clipsAway(s.clipPath)) && still(el, index)) ||
+      ((s.opacity === "0" || clipsAway(s.clipPath) || clippedAway(s)) &&
+        still(el, index)) ||
       fadedOf(parentOf(el), index, seen);
 
     seen.set(el, faded);

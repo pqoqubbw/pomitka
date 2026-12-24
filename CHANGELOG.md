@@ -98,6 +98,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks for a look at text over a photo that a script slides behind its section while the page scrolls (parallax). It used to judge the text at the top of the page, where the photo had not reached it yet.
 - `contrast` asks for a look at text whose `opacity` a script drives through a custom property, such as a footer that fades in while the page scrolls. It used to report the faint text in the middle of the fade as a failure.
 - `contrast` leaves masks, filters and other templates of an open SVG drawing out of its size, so a drawing no longer reaches text far away from it when the page scrolls.
+- `contrast` reads a gradient behind inline text where each word sits on it. White words on the light end of such a gradient used to pass.
+- `contrast` skips text for screen readers that is clipped to nothing with `clip: rect(0, 0, 0, 0)`, which used to block a closer look at the words next to it.
 
 ## 0.0.3 (2026-12-15)
 

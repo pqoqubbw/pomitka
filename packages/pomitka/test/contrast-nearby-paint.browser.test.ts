@@ -27,6 +27,21 @@ const SIDE = '<div class="side" style="position: absolute; inset: 0"></div>';
 const line = (radius: string): string =>
   `<svg aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none"><rect width="100%" height="100%" ${radius} pathLength="100" fill="none" stroke="lab(78.5 -64.9 39.7)" stroke-width="2" stroke-dasharray="12 88" style="animation: run 9s steps(100) infinite"></rect></svg>`;
 
+const dusk = (): string => {
+  const canvas = document.createElement("canvas");
+  const pen = canvas.getContext("2d");
+
+  canvas.width = 60;
+  canvas.height = 38;
+
+  if (pen !== null) {
+    pen.fillStyle = "rgb(17, 24, 39)";
+    pen.fillRect(0, 0, 60, 38);
+  }
+
+  return canvas.toDataURL();
+};
+
 const OUT =
   'data-expect="contrast:certain" data-expect-webkit="contrast:review"';
 
@@ -535,6 +550,22 @@ describe("paint near a text", () => {
         <span data-expect="contrast:certain" data-expect-webkit="contrast:review" style="background: linear-gradient(90deg, rgb(0, 0, 0), rgb(221, 221, 221))">Some words here</span>
         <span style="background: linear-gradient(90deg, rgb(0, 0, 0), rgb(68, 68, 68))">Other words</span>
       </p>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("skips words for screen readers that no one can see (discord.com)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .menu { position: relative; display: inline-block; padding: 9px 26px; color: rgb(255, 255, 255); font: 16px/20px Arial; }
+        .hidden { position: absolute; left: 40px; top: 20px; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+      </style>
+      <div style="position: relative; background: rgb(26, 32, 129)">
+        <img alt="" src="${dusk()}" style="position: absolute; left: 0; top: 0; width: 60px; height: 38px">
+        <div class="menu"><div class="hidden">1 of 9</div><span data-expect-webkit="contrast:review">Developers</span></div>
+      </div>`;
 
     engine = await audit("aa", [contrast]);
 
