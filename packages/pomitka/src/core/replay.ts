@@ -3,6 +3,7 @@ import { backdropIn } from "./backdrop";
 import type { Layer } from "./backdrop";
 import { over as laidOver, parseColor, toLinear } from "./color";
 import type { Rgba } from "./color";
+import { conjures } from "./conjure";
 import {
   inkOver,
   slides,
@@ -2671,33 +2672,6 @@ const NESTED: readonly (readonly [string, RegExp])[] = [
   ["width", LENGTHS],
 ];
 
-const inheritsAlike = (
-  use: CSSStyleDeclaration,
-  source: Element,
-  host: CSSStyleDeclaration
-): boolean => {
-  const markup = source.outerHTML;
-
-  return (
-    HANDED.every(
-      (name) => use.getPropertyValue(name) === host.getPropertyValue(name)
-    ) &&
-    [...markup.matchAll(VARIABLE)].every(({ groups }) => {
-      const name = groups?.name ?? "";
-
-      return use.getPropertyValue(name) === host.getPropertyValue(name);
-    }) &&
-    (use.color === host.color ||
-      [source, ...source.querySelectorAll("*")].every((part) => {
-        const style = getComputedStyle(part);
-
-        return ["fill", "stroke", "stop-color", "flood-color"].every(
-          (name) => style.getPropertyValue(name) !== host.color
-        );
-      }))
-  );
-};
-
 const COMPOUND = /^[\w*.#-]+$/u;
 
 const PAINTING: ReadonlySet<string> = new Set([
@@ -2713,70 +2687,153 @@ const PAINTING: ReadonlySet<string> = new Set([
   "stop-opacity",
 ]);
 
-const REACHING = new WeakMap<FlatSheet, readonly FlatItem[]>();
+type Reaching = {
+  asks: readonly string[];
+  local: boolean;
+  placed: boolean;
+  selector: string;
+};
 
-const reachingIn = (sheet: CSSStyleSheet): readonly FlatItem[] | null => {
+const REACHING = new WeakMap<FlatSheet, readonly Reaching[]>();
+
+const variablesIn = (text: string): string[] =>
+  [...text.matchAll(VARIABLE)].flatMap(({ groups }) => groups?.name ?? []);
+
+const everywhere = (scope: FlatItem["scope"]): boolean => {
+  for (let at = scope; at !== null; at = at.outer) {
+    const { rule } = at;
+
+    if (!(
+      rule instanceof CSSImportRule ||
+      rule instanceof CSSLayerBlockRule ||
+      rule instanceof CSSMediaRule ||
+      rule instanceof CSSSupportsRule
+    )) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const CONTAINER_UNIT = /\dcq(?:[bhiw]|max|min)\b/u;
+
+const reachingIn = (sheet: CSSStyleSheet): readonly Reaching[] | null => {
   const flat = flatSheet(sheet);
 
   return flat === null
     ? null
     : derived(REACHING, flat, () =>
-        flat.items.filter(
-          ({ names, selector }) =>
-            !COMPOUND.test(selector) &&
-            names.some((name) => PAINTING.has(name) || name.startsWith("--"))
-        )
+        flat.items.flatMap(({ names, scope, selector, style }) => {
+          if (
+            !names.some((name) => PAINTING.has(name) || name.startsWith("--"))
+          ) {
+            return [];
+          }
+
+          const text = style.cssText;
+          const item = {
+            asks: variablesIn(text),
+            local: !COMPOUND.test(selector),
+            placed: !everywhere(scope) || CONTAINER_UNIT.test(text),
+            selector,
+          };
+
+          return item.local || item.placed || item.asks.length > 0
+            ? [item]
+            : [];
+        })
       );
 };
 
-const matchedAlone = (source: Element): boolean => {
+const chosen = (root: Element, selector: string): number[] => {
+  const parts = [root, ...root.querySelectorAll("*")];
+
+  return matchesOf(root, selector) || root.querySelector(selector) !== null
+    ? parts.flatMap((part, at) => (matchesOf(part, selector) ? at : []))
+    : [];
+};
+
+const askedOf = (source: Element): readonly string[] | null => {
   const lists = sheetsFor(source).map(reachingIn);
-
-  if (lists.includes(null)) {
-    return false;
-  }
-
   const shade = DOC.createDocumentFragment(document);
   const twin = source.cloneNode(true);
+  const asked = new Set(variablesIn(source.outerHTML));
+
+  if (!(twin instanceof Element)) {
+    return null;
+  }
 
   shade.append(twin);
 
-  const parts = [source, ...source.querySelectorAll("*")];
-  const twins = [...shade.querySelectorAll("*")];
+  for (const items of lists) {
+    if (items === null) {
+      return null;
+    }
 
-  return (
-    parts.length === twins.length &&
-    lists.every((items) =>
-      (items ?? []).every(({ selector }) =>
-        parts.every((part, at) => {
-          const other = twins[at];
+    for (const { asks, local, placed, selector } of items) {
+      const here = chosen(source, selector);
 
-          return (
-            other !== undefined &&
-            matchesOf(part, selector) === matchesOf(other, selector)
-          );
-        })
-      )
-    )
-  );
-};
+      if (
+        (placed && here.length > 0) ||
+        (local && here.join(",") !== chosen(twin, selector).join(","))
+      ) {
+        return null;
+      }
 
-const newAlone = (): Map<Element, boolean> => new Map();
-
-const styledAlone = (source: Element): boolean => {
-  const known = indexIn(
-    "replay:alone",
-    DOC.documentElement(document),
-    newAlone
-  );
-  let alone = known.get(source);
-
-  if (alone === undefined) {
-    alone = matchedAlone(source);
-    known.set(source, alone);
+      if (here.length > 0) {
+        for (const name of asks) {
+          asked.add(name);
+        }
+      }
+    }
   }
 
-  return alone;
+  return [...asked];
+};
+
+const newAsked = (): Map<Element, readonly string[] | null> => new Map();
+
+const askedBy = (source: Element): readonly string[] | null => {
+  const known = indexIn(
+    "replay:asked",
+    DOC.documentElement(document),
+    newAsked
+  );
+  let asked = known.get(source);
+
+  if (asked === undefined) {
+    asked = askedOf(source);
+    known.set(source, asked);
+  }
+
+  return asked;
+};
+
+const inheritsAlike = (
+  use: CSSStyleDeclaration,
+  source: Element,
+  host: CSSStyleDeclaration
+): boolean => {
+  const asked = askedBy(source);
+
+  return (
+    asked !== null &&
+    HANDED.every(
+      (name) => use.getPropertyValue(name) === host.getPropertyValue(name)
+    ) &&
+    asked.every(
+      (name) => use.getPropertyValue(name) === host.getPropertyValue(name)
+    ) &&
+    (use.color === host.color ||
+      [source, ...source.querySelectorAll("*")].every((part) => {
+        const style = getComputedStyle(part);
+
+        return ["fill", "stroke", "stop-color", "flood-color"].every(
+          (name) => style.getPropertyValue(name) !== host.color
+        );
+      }))
+  );
 };
 
 const sizedByAttrs = (
@@ -2844,8 +2901,7 @@ const usedIn = (
     source.getAnimations({ subtree: true }).length > 0 ||
     source.querySelector([...TIMED].join(",")) !== null ||
     !sizedByAttrs(source, host, frame) ||
-    !inheritsAlike(style, source, getComputedStyle(host)) ||
-    !styledAlone(source)
+    !inheritsAlike(style, source, getComputedStyle(host))
   ) {
     return null;
   }
@@ -4204,7 +4260,8 @@ const heldToView = (scene: Scene, el: Element): boolean => {
 
 const cloakOf = (
   scene: Scene,
-  el: Element
+  el: Element,
+  over: boolean
 ): { at: Element; haze: Haze } | null => {
   let found: { at: Element; haze: Haze } | null = null;
 
@@ -4213,7 +4270,7 @@ const cloakOf = (
     at && !scene.inChain.has(at);
     at = flatParentOf(at)
   ) {
-    if (scene.above.has(at)) {
+    if (!over && scene.above.has(at)) {
       return null;
     }
 
@@ -4392,7 +4449,7 @@ const attach = (scene: Scene, el: Element): Node | null => {
   const waits = stirs.length;
   const node = planted(scene, el);
   const exact = node !== null && stirs.length === waits;
-  const cloak = exact ? null : cloakOf(scene, el);
+  const cloak = exact ? null : cloakOf(scene, el, false);
 
   if (cloak === null || !ok) {
     return node;
@@ -6165,7 +6222,7 @@ const apartFrom = (
   }
 
   if (loose || (node.adrift && !node.pinned)) {
-    const cloak = node.fore === null ? cloakOf(scene, node.el) : null;
+    const cloak = node.fore === null ? cloakOf(scene, node.el, true) : null;
 
     if (cloak !== null && cloak.at === node.el) {
       return hazed(node, cloak.haze, scene, facts);
@@ -7957,6 +8014,7 @@ const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
   !(framed(el) || SELF_DRAWN.has(tagOf(el))) &&
   el.namespaceURI !== SVG_NS &&
   !paintsBox(style) &&
+  !conjures(el, style) &&
   style.outlineStyle === "none" &&
   style.display !== "list-item" &&
   backdropOf(style) === "none" &&

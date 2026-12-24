@@ -1532,6 +1532,21 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <svg width="0" height="0" style="position: absolute"><filter id="rw-flood"><feFlood flood-color="#fff" flood-opacity=".7"/></filter><filter id="rw-grain"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4"/></filter></svg>
+      <section style="position: relative; width: 440px; padding: 20px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(102, 102, 102)">Words under a flood</p>
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(17, 17, 17)">Dark words under a flood</p>
+        <div style="position: absolute; inset: 0; filter: url(#rw-flood)"></div>
+      </section>
+      <section style="position: relative; width: 440px; padding: 20px; background: rgb(10, 11, 14); font: 16px/24px sans-serif">
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(122, 122, 128)">Words under strong grain</p>
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(139, 139, 144)">Paler words under strong grain</p>
+        <div style="position: absolute; inset: 0; opacity: 0.4; filter: url(#rw-grain)"></div>
+      </section>`,
+    name: "ravion.com copy stays for review under a strong layer that only its SVG filter paints, a flood or a grain",
+  },
+  {
+    html: `
       <style>
         .cb-nav { position: relative; width: 256px; height: 160px; background: rgb(255, 255, 255); color: rgb(82, 82, 82); font: 14px/32px sans-serif; }
         .cb-scroll { height: 100%; overflow-y: auto; }
