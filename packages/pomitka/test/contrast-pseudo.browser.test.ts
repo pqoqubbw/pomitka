@@ -144,15 +144,49 @@ describe("contrast with pseudo-element fills", () => {
     }
   );
 
-  it("asks about a pseudo-element its host draws in perspective", async () => {
+  it.each([
+    [
+      "in its host's perspective",
+      ".host { perspective: 60px } .host::before { transform: rotateX(30deg); transform-origin: top }",
+      ["edge:review"],
+    ],
+    [
+      "in the perspective around a host with depth",
+      ".scene { perspective: 300px } .host { transform-style: preserve-3d } .host::before { transform: translateZ(80px) }",
+      ["edge:review", "far:review"],
+    ],
+    [
+      "with its outline in perspective",
+      ".host::before { outline: 20px solid #000; transform: perspective(1000px) rotateX(5deg) }",
+      ["edge:review"],
+    ],
+    [
+      "with its outline, larger than its box",
+      ".host::before { outline: 20px solid #000; transform: scale(1.01) }",
+      ["edge:review"],
+    ],
+    [
+      "turned around",
+      ".host { perspective: 1000px } .host::before { transform: rotateY(180deg) }",
+      [],
+    ],
+    [
+      "in a zoomed page part",
+      ".scene { zoom: 1.25 } .host { position: static } .host::before { left: 100px; top: 60px; width: 120px; height: 40px; transform: scale(1.01) }",
+      ["edge:review"],
+    ],
+  ])("measures a pseudo-element drawn %s", async (_, css, wants) => {
     document.body.innerHTML = `
       <style>
-        .host { position: absolute; left: 100px; top: 60px; width: 120px; height: 40px; perspective: 60px; }
-        .host::before { content: ""; position: absolute; inset: 0; background: #000; transform: rotateX(-30deg); transform-origin: top; }
+        .scene { height: 100px; }
+        .host { position: absolute; left: 100px; top: 60px; width: 120px; height: 40px; }
+        .host::before { content: ""; position: absolute; inset: 0; background: #000; }
+        ${css}
       </style>
-      <div style="position: relative; height: 200px; background: #fff; font: 16px/20px sans-serif">
-        <div class="host"></div>
+      <div style="position: relative; height: 400px; background: #fff; font: 16px/20px sans-serif">
+        <div class="scene"><div class="host"></div></div>
         <p id="edge" style="position: absolute; left: 224px; top: 70px; margin: 0; color: #555">Side</p>
+        <p id="far" style="position: absolute; left: 20px; top: 360px; margin: 0; color: #555">Far below</p>
       </div>`;
 
     const engine = await audit("aa", [contrast]);
@@ -163,7 +197,31 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(
       snapshot(engine).map((line) => line.split(":", 2).join(":"))
-    ).toStrictEqual(["edge:review"]);
+    ).toStrictEqual(wants);
+  });
+
+  it("sees where the glass of a shrunk header ends", async () => {
+    document.body.innerHTML = `
+      <style>
+        .bar { position: absolute; left: 0; top: 0; width: 400px; height: 60px; }
+        .bar::before { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(8px); }
+        .bar p { position: absolute; left: 20px; top: 50px; margin: 0; color: #555; font: 16px/20px sans-serif; }
+      </style>
+      <div style="position: relative; height: 200px; background: #000">
+        <div style="position: absolute; transform: scale(0.8); transform-origin: 0 0">
+          <div class="bar"><p id="edge">Half on the glass</p></div>
+        </div>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    await settle(engine);
+
+    expect(
+      snapshot(engine).map((line) => line.split(":", 2).join(":"))
+    ).not.toStrictEqual([]);
   });
 
   it("measures provable fills and asks about the rest", async () => {

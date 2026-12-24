@@ -97,6 +97,7 @@ import {
   pseudoHalos,
   staysAside,
   reachOfPseudo,
+  zoomOf,
   shadowTones,
   tornOf,
   visibleShadow,
@@ -1422,12 +1423,6 @@ const MEDIA_TAGS = new Set([
   "foreignObject",
   "foreignobject",
 ]);
-
-const zoomOf = (el: Element): number => {
-  const zoom = (el as Element & { currentCSSZoom?: number }).currentCSSZoom;
-
-  return typeof zoom === "number" && zoom > 0 ? zoom : 1;
-};
 
 const isLarge = (size: number, weight: number): boolean =>
   size >= LARGE_SIZE || (size >= BOLD_SIZE && weight >= BOLD_WEIGHT);

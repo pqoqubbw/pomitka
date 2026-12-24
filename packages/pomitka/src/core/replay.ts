@@ -28,6 +28,7 @@ import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import {
   areaOfPseudo,
+  stretches,
   collapsed,
   besideRects,
   clearerOf,
@@ -1286,8 +1287,9 @@ const apart = (
   area: DOMRect | null
 ): boolean => {
   const haze = hazeOf(style.filter);
-  const { box, by } = areaOfPseudo(el, "absolute", style);
-  const tiles = by === 1 ? maskTiles(style, box) : null;
+  const { box, by, turned } = areaOfPseudo(el, "absolute", style);
+  const grows = Math.max(by.x, by.y);
+  const tiles = turned || stretches(by) ? null : maskTiles(style, box);
 
   return (
     area !== null &&
@@ -1297,7 +1299,7 @@ const apart = (
     !pulsed(el, style) &&
     style.outlineStyle === "none" &&
     (tiles ?? [box]).every(
-      (part) => !meets(grown(part, haze * by), grown(area, APART))
+      (part) => !meets(grown(part, haze * grows), grown(area, APART))
     )
   );
 };
@@ -3948,15 +3950,16 @@ const railed = (
     return false;
   }
 
-  const { left, right } = sweptPseudo(blockOf(el, "fixed"), style, el);
-  const from = left + widthOf(style, "left") + APART;
-  const to = right - widthOf(style, "right") - APART;
+  const { box, by, turned } = areaOfPseudo(el, "fixed", style);
+  const { left, right } = box;
+  const from = left + widthOf(style, "left") * by.x + APART;
+  const to = right - widthOf(style, "right") * by.x - APART;
 
   const start = scene.area.left + scrollX;
   const end = scene.area.right + scrollX;
 
   return (
-    (start >= from && end <= to) ||
+    (!turned && start >= from && end <= to) ||
     end <= left - APART ||
     start >= right + APART
   );
@@ -4284,17 +4287,19 @@ const linedWith = (
     return false;
   }
 
-  const block = blockOf(el, "absolute");
-  const own = sweptPseudo(block, style, el);
+  const { box: own, by, turned } = areaOfPseudo(el, "absolute", style);
   const box = el.getBoundingClientRect();
   const boxes = [
-    shrunk(own, cornerCut(style, own)),
+    shrunk(own, cornerCut(style, own) * Math.max(1, by.x, by.y)),
     ...(clipOf(el, host).length > 0 ? [shrunk(box, cornerCut(host, box))] : []),
   ];
   const slip = slipFor(scene, el);
 
-  return boxes.every((area) =>
-    within(scene.reach, flatRect(area, scene.frame, slip))
+  return (
+    !turned &&
+    boxes.every((area) =>
+      within(scene.reach, flatRect(area, scene.frame, slip))
+    )
   );
 };
 
@@ -8073,7 +8078,7 @@ const wordsEnd = (el: Element, style: CSSStyleDeclaration): number | null => {
 
 const pseudoEnd = (el: Element, style: CSSStyleDeclaration): number | null => {
   if (style.position === "absolute") {
-    return sweptPseudo(blockOf(el, "absolute"), style, el).bottom;
+    return areaOfPseudo(el, "absolute", style).box.bottom;
   }
 
   return style.position === "static" &&
@@ -10607,6 +10612,11 @@ const nearer = (job: Job, rough: Outcome, shot: Shot, pair: Pair): Outcome => {
   const near = closest(plan, shown, cells);
   const mapped =
     wide === null ? Number.POSITIVE_INFINITY : closest(plan, wide, cells).worst;
+  const worst = Math.min(near.worst, mapped);
+
+  if (worst > rough.best) {
+    return rough;
+  }
 
   return {
     ...rough,
@@ -10614,7 +10624,7 @@ const nearer = (job: Job, rough: Outcome, shot: Shot, pair: Pair): Outcome => {
       near.seen < plan.need
         ? null
         : spotAt(plan, shown, near.at, cells[near.at] ?? 0),
-    worst: Math.max(rough.worst, Math.min(near.worst, mapped)),
+    worst: Math.max(rough.worst, worst),
   };
 };
 

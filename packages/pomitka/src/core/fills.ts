@@ -1084,22 +1084,56 @@ const tokensOf = (style: CSSStyleDeclaration, name: string): string[] => {
   return value === "" || value === "none" ? [] : value.split(" ");
 };
 
-const flatHost = (host: Element): boolean => {
-  const { perspective, transformStyle } = getComputedStyle(host);
-
-  return perspective === "none" && transformStyle !== "preserve-3d";
-};
-
 const NEAREST = 0.1;
 
+const deepHost = (host: Element): boolean => {
+  const { perspective, transform, transformStyle } = getComputedStyle(host);
+
+  if (perspective !== "none") {
+    return host.scrollLeft !== 0 || host.scrollTop !== 0;
+  }
+
+  if (transformStyle !== "preserve-3d") {
+    return false;
+  }
+
+  const parent = host.parentElement;
+
+  return (
+    MATRIX_3D.test(transform) ||
+    (parent !== null &&
+      (getComputedStyle(parent).perspective !== "none" || deepHost(parent)))
+  );
+};
+
+const lensOf = (block: DOMRect, host: Element): DOMMatrix => {
+  const { perspective, perspectiveOrigin } = getComputedStyle(host);
+
+  if (perspective === "none") {
+    return new DOMMatrix();
+  }
+
+  const [x = 0, y = 0] = perspectiveOrigin.split(" ").map((part) => px(part));
+  const eye = new DOMMatrix();
+  const left = block.left + x - host.clientLeft;
+  const top = block.top + y - host.clientTop;
+
+  eye.m34 = -1 / Math.max(px(perspective), 1);
+
+  return new DOMMatrix()
+    .translate(left, top)
+    .multiply(eye)
+    .translate(-left, -top);
+};
+
 const projected = (
-  box: DOMRect,
+  { block, box, rim }: { block: DOMRect; box: DOMRect; rim: number },
   style: CSSStyleDeclaration,
   host: Element
 ): DOMRect | null => {
   if (
     !MATRIX_3D.test(style.transform) ||
-    !flatHost(host) ||
+    deepHost(host) ||
     ["translate", "rotate", "scale"].some(
       (name) => tokensOf(style, name).length > 0
     )
@@ -1107,15 +1141,16 @@ const projected = (
     return null;
   }
 
-  const matrix = new DOMMatrixReadOnly(style.transform);
   const [ox = 0, oy = 0, oz = 0] = style.transformOrigin
     .split(" ")
     .map((part) => px(part));
-  const left = box.left + ox;
-  const top = box.top + oy;
-  const corners = [box.left - left, box.right - left].flatMap((x) =>
-    [box.top - top, box.bottom - top].map((y) =>
-      matrix.transformPoint(new DOMPoint(x, y, -oz))
+  const matrix = lensOf(block, host)
+    .translate(box.left + ox, box.top + oy, oz)
+    .multiply(new DOMMatrixReadOnly(style.transform))
+    .translate(-box.left - ox, -box.top - oy, -oz);
+  const corners = [box.left - rim, box.right + rim].flatMap((x) =>
+    [box.top - rim, box.bottom + rim].map((y) =>
+      matrix.transformPoint(new DOMPoint(x, y))
     )
   );
 
@@ -1123,24 +1158,26 @@ const projected = (
     return null;
   }
 
-  const xs = corners.map(({ w, x }) => left + x / w);
-  const ys = corners.map(({ w, y }) => top + y / w);
-  const x1 = Math.min(...xs);
-  const y1 = Math.min(...ys);
+  const xs = corners.map(({ w, x }) => x / w);
+  const ys = corners.map(({ w, y }) => y / w);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
 
-  return new DOMRect(x1, y1, Math.max(...xs) - x1, Math.max(...ys) - y1);
+  return new DOMRect(left, top, Math.max(...xs) - left, Math.max(...ys) - top);
 };
+
+const deepened = (style: CSSStyleDeclaration, host: Element): boolean =>
+  MATRIX_3D.test(style.transform) &&
+  (getComputedStyle(host).perspective !== "none" || deepHost(host));
 
 const sweptPseudo = (
   block: DOMRect,
   style: CSSStyleDeclaration,
-  host: Element
+  host: Element,
+  rim = 0
 ): DOMRect => {
   const box = pseudoBox(block, style);
-  const deep =
-    MATRIX_3D.test(style.transform) &&
-    getComputedStyle(host).perspective !== "none";
-  const shift = deep ? null : flattened(style.transform);
+  const shift = deepened(style, host) ? null : flattened(style.transform);
   const [sx = 1, sy = sx] = tokensOf(style, "scale").map(Number);
   const [x = "0px", y = "0px"] = tokensOf(style, "translate");
   const dx = offsetIn(x, box.width);
@@ -1148,24 +1185,30 @@ const sweptPseudo = (
 
   if (shift === null || ![sx, sy, dx, dy].every(Number.isFinite)) {
     return (
-      projected(box, style, host) ?? new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2)
+      projected({ block, box, rim }, style, host) ??
+      new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2)
     );
   }
 
   const [a, b, c, d, e, f] = shift;
+  const [ox = 0, oy = 0] = style.transformOrigin
+    .split(" ")
+    .map((part) => px(part));
   const out = moved(
-    box,
+    new DOMRect(
+      box.left - rim,
+      box.top - rim,
+      box.width + rim * 2,
+      box.height + rim * 2
+    ),
     [a * sx, b * sy, c * sx, d * sy, e * sx, f * sy],
-    style.transformOrigin
+    `${ox + rim}px ${oy + rim}px`
   );
 
   if (tokensOf(style, "rotate").every((turn) => turn === "0deg")) {
     return new DOMRect(out.x + dx, out.y + dy, out.width, out.height);
   }
 
-  const [ox = 0, oy = 0] = style.transformOrigin
-    .split(" ")
-    .map((part) => px(part));
   const cx = box.left + ox;
   const cy = box.top + oy;
   const reach = Math.hypot(
@@ -1176,21 +1219,55 @@ const sweptPseudo = (
   return new DOMRect(cx - reach + dx, cy - reach + dy, reach * 2, reach * 2);
 };
 
+const zoomOf = (el: Element | null): number => {
+  const zoom = el?.currentCSSZoom;
+
+  return typeof zoom === "number" && zoom > 0 ? zoom : 1;
+};
+
+const scaleOver = (host: Element, holder: Element | null): Scale => {
+  const { x, y } = scaleIn(holder);
+  const zoom = zoomOf(host) / zoomOf(holder);
+
+  return { x: x * zoom, y: y * zoom };
+};
+
+const outlineReach = (style: CSSStyleDeclaration): number =>
+  outlines(style)
+    ? Math.max(
+        0,
+        leadingNumber(style.outlineWidth) +
+          (leadingNumber(style.outlineOffset) || 0)
+      )
+    : 0;
+
 const areaOfPseudo = (
   host: Element,
   free: Free,
-  style: CSSStyleDeclaration
-): { box: DOMRect; by: number } => {
+  style: CSSStyleDeclaration,
+  rim = 0
+): { box: DOMRect; by: Scale; turned: boolean } => {
   const holder = holderOf(host, free);
-  const by = scaleIn(holder);
-  const own = sweptPseudo(new DOMRect(), style, host);
+  const by = scaleOver(host, holder);
+  const own = sweptPseudo(new DOMRect(), style, host, rim);
+  const spun = holder instanceof HTMLElement && !upright(holder);
+  const zoom = zoomOf(host) / zoomOf(holder);
 
   return {
-    box:
-      holder instanceof HTMLElement && !upright(holder)
-        ? turnedFrom(holder, linearOf(holder), own)
-        : scaledFrom(boxOfBlock(holder, free, by), by, own),
-    by: Math.max(by.x, by.y),
+    box: spun
+      ? turnedFrom(
+          holder,
+          linearOf(holder),
+          new DOMRect(
+            own.x * zoom,
+            own.y * zoom,
+            own.width * zoom,
+            own.height * zoom
+          )
+        )
+      : scaledFrom(boxOfBlock(holder, free, scaleIn(holder)), by, own),
+    by,
+    turned: spun,
   };
 };
 
@@ -1199,8 +1276,8 @@ const reachOfPseudo = (
   free: Free,
   style: CSSStyleDeclaration
 ): DOMRect => {
-  const { box, by } = areaOfPseudo(host, free, style);
-  const spill = filterSpill(style.filter).by * by;
+  const { box, by } = areaOfPseudo(host, free, style, outlineReach(style));
+  const spill = filterSpill(style.filter).by * Math.max(by.x, by.y);
 
   return new DOMRect(
     box.left - spill,
@@ -2121,12 +2198,8 @@ const outlines = (style: CSSStyleDeclaration): boolean =>
   leadingNumber(style.outlineWidth) > 0 &&
   parseColor(style.outlineColor)?.rgba.a !== 0;
 
-const outlineBands = (
-  el: Element,
-  style: CSSStyleDeclaration,
-  rect: DOMRect
-): DOMRect[] => {
-  if (!outlines(style) || focusRing(el)) {
+const ringBands = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] => {
+  if (!outlines(style)) {
     return [];
   }
 
@@ -2146,6 +2219,12 @@ const outlineBands = (
     leadingNumber(style.outlineWidth)
   );
 };
+
+const outlineBands = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect[] => (focusRing(el) ? [] : ringBands(style, rect));
 
 const GROWN = 0.01;
 
@@ -2834,7 +2913,7 @@ const liftedBox = (
   free: "absolute" | "fixed"
 ): DOMRect | null => {
   const holder = holderOf(host, free);
-  const by = scaleIn(holder);
+  const by = scaleOver(host, holder);
 
   if (holder !== null && !upright(holder)) {
     return null;
@@ -2842,7 +2921,7 @@ const liftedBox = (
 
   if (stretches(by) && readable(holder, style, shift)) {
     return scaledFrom(
-      boxOfBlock(holder, free, by),
+      boxOfBlock(holder, free, scaleIn(holder)),
       by,
       moved(rectOfPseudo(new DOMRect(), style), shift, style.transformOrigin)
     );
@@ -3069,12 +3148,7 @@ const clearerOf = (
     return null;
   }
 
-  const by = scaleIn(holder);
-  const box = scaledFrom(
-    boxOfBlock(holder, "absolute", by),
-    by,
-    sweptPseudo(new DOMRect(), style, host)
-  );
+  const { box, by } = areaOfPseudo(host, "absolute", style);
   const own = new DOMRect(0, 0, box.width / by.x, box.height / by.y);
 
   return (text) =>
@@ -3100,7 +3174,7 @@ const scaledPaint = (
     style.clipPath !== "none" ||
     visibleShadow(style.boxShadow) ||
     strips(style, rect).length > 0) &&
-  stretches(scaleIn(holderOf(host, "absolute")));
+  stretches(scaleOver(host, holderOf(host, "absolute")));
 
 type Fakes = Map<Element, Animation[]>;
 
@@ -3408,9 +3482,9 @@ const roamed = (
 ): DOMRect => {
   const free = style.position;
   const holder = isFree(free) ? holderOf(host, free) : host;
-  const by = scaleIn(holder);
+  const by = scaleOver(host, holder);
   const block = isFree(free)
-    ? boxOfBlock(holder, free, by)
+    ? boxOfBlock(holder, free, scaleIn(holder))
     : host.getBoundingClientRect();
   const [width, height] = sizeOfPseudo(style);
   const wide = block.width / by.x;
@@ -4067,7 +4141,10 @@ const boxFills = (
     cut(
       [
         ...patches,
-        ...strips(style, rect).map((strip) => ({ color: null, rect: strip })),
+        ...[...strips(style, rect), ...ringBands(style, rect)].map((band) => ({
+          color: null,
+          rect: band,
+        })),
         ...castPatches(style, castBox(style, rect), plain, pulse),
       ],
       (plain || masked) && style.clipPath !== "none" ? clips : null
@@ -4951,6 +5028,8 @@ export type {
   View,
 };
 export {
+  stretches,
+  zoomOf,
   areaOfPseudo,
   blinks,
   flareOf,

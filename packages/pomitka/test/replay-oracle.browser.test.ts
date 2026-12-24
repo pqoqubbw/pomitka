@@ -666,6 +666,10 @@ const MIST = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="700" height="500" viewBox="0 0 700 500" fill="none"><g opacity="0.5" filter="url(#f)"><ellipse cx="150" cy="200" rx="200" ry="150" fill="#8c60cd"/></g><g opacity="0.5" filter="url(#g)"><ellipse cx="500" cy="300" rx="180" ry="150" fill="#7214ff"/></g><defs><filter id="f" x="-500" y="-500" width="1700" height="1500" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="120"/></filter><filter id="g" x="-500" y="-500" width="1700" height="1500" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="60"/></filter></defs></svg>'
 ).replaceAll("'", "%27")}`;
 
+const SWOLLEN = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900"><defs><filter id="f" x="-720" y="-450" width="1800" height="1125" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="80"/></filter></defs><g transform="scale(4)"><g filter="url(#f)"><ellipse cx="180" cy="112" rx="120" ry="100"/></g></g></svg>'
+)}`;
+
 const misted = (place: string, text: string): string =>
   `<div style="height:100%;background:#09090b url(&quot;${MIST}&quot;) ${place}">${text.replace("<p ", `<p ${SVG_UNDRAWN} `)}</div>`;
 
@@ -1557,6 +1561,10 @@ const BUILT: readonly {
       line("review", "Secure by design", "#fff")
     ),
     name: "blurred svg background with a blur wider than browsers draw",
+  },
+  {
+    html: `<div style="height:100%;background:#fff url(&quot;${SWOLLEN}&quot;) 50% 50% / 1440px 900px">${line("certain", "Secure by design", "#ccc").replace("<p ", `<p ${SVG_UNDRAWN} `)}</div>`,
+    name: "blurred svg background whose own transform makes the blur wider",
   },
   {
     html: over(GLOW, line("review", "Over a blurred glow")),

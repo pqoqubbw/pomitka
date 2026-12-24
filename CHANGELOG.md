@@ -202,7 +202,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` skips background images of zero size, which browsers don't paint. A daisyUI button with its noise turned off now gets its exact ratio.
 - A tab drawn as a trapezoid, a pseudo-element turned with `perspective()`, no longer turns every text on the page into `review`. `contrast` measures the box it covers.
 - `contrast` measures a transformed pseudo-element at its painted size when a wrapper is scaled or zoomed. It used to look smaller than it is, so text on top of it could get a wrong verdict.
-- `contrast` asks about text over an SVG blur that is wider than browsers can draw, about 500 device pixels, and about text near a pseudo-element drawn in its host's `perspective`.
+- `contrast` asks about text over an SVG blur that is wider than browsers can draw, about 500 device pixels.
+- `contrast` counts the `perspective` of the host and the outline when it measures how far a pseudo-element reaches.
 
 ## 0.0.3 (2026-12-15)
 
