@@ -7804,6 +7804,8 @@ const beside = (
     scene.lines.length === 0 ||
     !(scene.glass?.contains(node) ?? false) ||
     SPREADING.test(style.filter) ||
+    (tagOf(node) === "svg" && style.overflowX === "visible") ||
+    node.getAnimations().length > 0 ||
     boxedPseudo(node, scene.ctx, true)
   ) {
     return false;

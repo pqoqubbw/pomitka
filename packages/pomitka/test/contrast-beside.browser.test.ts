@@ -580,4 +580,27 @@ describe("contrast of text beside decoration that never reaches it", () => {
       under: "review",
     });
   });
+
+  it("asks about a link beside a logo that paints past its own box or pulses, in a glass header", async () => {
+    const wide = "M0 0h24v24H0zM30 2h64v20H30z";
+
+    await expect(
+      verdicts(
+        `header { position: sticky; top: 0; display: flex; align-items: center; height: 60px; padding: 0 20px; background: rgba(246, 248, 251, 0.82); backdrop-filter: blur(24px); }
+        svg { display: block; }
+        .open svg { overflow: visible; }
+        .dashes { height: 200px; background: #f6f8fb ${DASHES}; }
+        .pulse { width: 16px; height: 16px; animation: pulse 60s infinite; }
+        @keyframes pulse { 50% { box-shadow: 0 0 0 80px #000; } }
+        header a + a, header b + a { margin-left: 12px; position: relative; color: #465266; }`,
+        `<header class="open"><a><svg viewBox="0 0 24 24" width="24" height="24"><path d="${wide}" fill="#345"/></svg></a><a id="open">Sign in now</a></header>
+        <header><a><svg viewBox="0 0 24 24" width="24" height="24"><path d="${wide}" fill="#345"/></svg></a><a id="shut">Sign in now</a></header>
+        <div class="dashes"><header><b class="pulse"></b><a id="pulse">Sign in now</a></header></div>`
+      )
+    ).resolves.toStrictEqual({
+      open: "review",
+      pulse: "review",
+      shut: "pass",
+    });
+  });
 });
