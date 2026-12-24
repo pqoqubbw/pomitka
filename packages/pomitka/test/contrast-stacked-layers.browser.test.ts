@@ -35,6 +35,23 @@ const DARK_CARD = "background: linear-gradient(#242424, #262626)";
 
 const SCROLL_TIMELINES = CSS.supports("animation-timeline: scroll()");
 
+const halves = (top: string, low: string): string => {
+  const canvas = document.createElement("canvas");
+  const pen = canvas.getContext("2d");
+
+  canvas.width = 40;
+  canvas.height = 80;
+
+  for (const [at, tone] of [top, low].entries()) {
+    if (pen !== null) {
+      pen.fillStyle = tone;
+      pen.fillRect(0, at * 40, 40, 40);
+    }
+  }
+
+  return `url(${canvas.toDataURL()})`;
+};
+
 const drawing = (shape: string): string =>
   `<svg viewBox="0 0 40 40" style="position: absolute; left: 0; top: 0; width: 40px; height: 40px; overflow: visible">${shape}</svg>`;
 
@@ -621,5 +638,28 @@ describe("layers that add up under a text", () => {
     expect(mismatches(engine)).toStrictEqual([]);
 
     expect(Number(issue?.data?.ratio) > 4).toBe(REPLAYS);
+  });
+
+  it.each<[string, { ink: string; top: number; want: string }]>([
+    [
+      "passes dark text on the light half of a page picture",
+      { ink: "#222", top: 700, want: ONLY_WEBKIT_ASKS },
+    ],
+    [
+      "fails light text on the light half of a page picture",
+      { ink: "#ddd", top: 700, want: FAILS },
+    ],
+    [
+      "passes light text on the dark half of a page picture",
+      { ink: "#ddd", top: 900, want: ONLY_WEBKIT_ASKS },
+    ],
+  ])("%s", async (_name, { ink, top, want }) => {
+    document.body.innerHTML = `
+      <style>body { margin: 0 30px; padding-top: 50px; height: 1550px; background: ${halves("#fff", "#333")} 0 0 / 100% 100% no-repeat; }</style>
+      <p style="position: absolute; left: 100px; top: ${top}px; margin: 0; color: ${ink}; font: 16px/24px Arial" ${want}>Read more</p>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine)).toStrictEqual([]);
   });
 });

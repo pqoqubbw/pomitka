@@ -7434,6 +7434,18 @@ const oddCanvas = (
   offPalette(style) ||
   style.backgroundClip.includes("text");
 
+const canvasLifts = (
+  { rect, style }: Node,
+  scene: Scene,
+  root: CSSStyleDeclaration
+): boolean =>
+  scene.frame === null &&
+  within(scene.reach, rect) &&
+  !bordered(root) &&
+  !bordered(style) &&
+  eachIs(style.backgroundClip, "border-box") &&
+  !style.backgroundOrigin.includes("content-box");
+
 const canvasNode = (
   scene: Scene,
   facts: Facts,
@@ -7494,9 +7506,17 @@ const canvasNode = (
     return fill;
   }
 
+  const lift = canvasLifts(node, scene, root)
+    ? lifterOf(node, scene, facts)
+    : null;
+
   const look = [
-    ...layersOf(node, facts, false, ({ image }) => {
-      const url = inlined(image);
+    ...layersOf(node, facts, false, (layer) => {
+      if (lift !== null) {
+        return lift(layer);
+      }
+
+      const url = inlined(layer.image);
 
       facts.loading ||= url !== null && awaited(scene, url);
 
