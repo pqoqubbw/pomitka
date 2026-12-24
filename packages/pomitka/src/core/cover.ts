@@ -2852,6 +2852,7 @@ const screenOf = (el: Element, text: DOMRect): Element | null | undefined => {
     screen ??=
       p !== body &&
       p !== DOC.documentElement(document) &&
+      s.visibility === "visible" &&
       s.backgroundImage === "none" &&
       s.backgroundColor.startsWith("rgb(") &&
       contains(boxOf(p.getBoundingClientRect()), boxOf(text))

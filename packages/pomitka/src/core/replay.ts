@@ -6630,6 +6630,7 @@ const floorOf = (scope: Element): string | null => {
   const style = getComputedStyle(scope);
 
   return alphaOf(style.backgroundColor) === 1 &&
+    style.visibility === "visible" &&
     style.backgroundImage === "none" &&
     style.backgroundClip !== "content-box" &&
     !style.boxShadow.includes("inset") &&
@@ -10842,6 +10843,7 @@ export {
   RESTLESS_MS,
   RESTLESS_TRIES,
   TOLERANCE,
+  raised,
   replayBusy,
   replayIdle,
   replayKept,
