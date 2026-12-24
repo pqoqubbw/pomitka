@@ -21,6 +21,7 @@ import { eraOf } from "./era";
 import {
   COLOR_TOKEN,
   besideRects,
+  clearerOf,
   blockOf,
   holds,
   inertFilter,
@@ -7788,6 +7789,16 @@ const holderOf = (scene: Scene): Node | null => {
   return null;
 };
 
+const ringsRound = (
+  scene: Scene,
+  el: Element,
+  style: CSSStyleDeclaration
+): boolean => {
+  const seen = flatlyUnder(scene, el);
+
+  return seen !== null && clearerOf(el, style)?.(seen) === true;
+};
+
 const cappedOutside = (scene: Scene, el: Element): boolean => {
   if (!mayHavePseudos(el, scene.ctx)) {
     return false;
@@ -7799,6 +7810,7 @@ const cappedOutside = (scene: Scene, el: Element): boolean => {
     if (
       !absent(el, style, scene) &&
       (paintsBox(style) || grouped(style)) &&
+      !ringsRound(scene, el, style) &&
       foreAbove(el, { last: name === "::after", style }, scene.el)
     ) {
       return true;

@@ -44,6 +44,7 @@ type Mark = { box: DOMRect; layer: string };
 
 type Fill = {
   after: boolean;
+  clears: ((text: DOMRect) => boolean) | null;
   color: Rgba | null;
   faint: number;
   mark: Mark | null;
@@ -2602,6 +2603,7 @@ const unplaced = (
   style: CSSStyleDeclaration
 ): Fill => ({
   after,
+  clears: null,
   color: null,
   faint: faintOf(style),
   mark: null,
@@ -2614,6 +2616,47 @@ const unplaced = (
   style: null,
   z,
 });
+
+const clearerOf = (
+  host: Element,
+  style: CSSStyleDeclaration
+): ((text: DOMRect) => boolean) | null => {
+  if (
+    style.position !== "absolute" ||
+    ["", "none"].includes(style.maskImage) ||
+    style.filter !== "none" ||
+    (style.backdropFilter ?? "none") !== "none" ||
+    placedShift(style) !== IDENTITY
+  ) {
+    return null;
+  }
+
+  const holder = holderOf(host, "absolute");
+
+  if (!upright(holder)) {
+    return null;
+  }
+
+  const by = scaleIn(holder);
+  const box = scaledFrom(
+    boxOfBlock(holder, "absolute", by),
+    by,
+    sweptPseudo(new DOMRect(), style)
+  );
+  const own = new DOMRect(0, 0, box.width / by.x, box.height / by.y);
+
+  return (text) =>
+    maskClears(
+      style,
+      own,
+      new DOMRect(
+        (text.x - box.x) / by.x,
+        (text.y - box.y) / by.y,
+        text.width / by.x,
+        text.height / by.y
+      )
+    );
+};
 
 const scaledPaint = (
   host: Element,
@@ -2660,7 +2703,7 @@ const fillsOf = (
   }
 
   if (scaledPaint(host, style, rect)) {
-    return [unplaced(after, z, style)];
+    return [{ ...unplaced(after, z, style), clears: clearerOf(host, style) }];
   }
 
   const mode = modeOf(style);
@@ -2696,6 +2739,7 @@ const fillsOf = (
     tilesOf(style, rect, shift)
   ).map((patch): Fill => ({
     after,
+    clears: null,
     color: patch.color,
     faint,
     mark,
@@ -3296,7 +3340,10 @@ const partOf = (outer: DOMRect, inner: DOMRect): DOMRect | null => {
 };
 
 const cleared = (fill: Fill, text: DOMRect): boolean =>
-  fill.masked && fill.style !== null && maskClears(fill.style, fill.rect, text);
+  fill.clears?.(text) === true ||
+  (fill.masked &&
+    fill.style !== null &&
+    maskClears(fill.style, fill.rect, text));
 
 const reaches = (
   fill: Fill,
@@ -3496,6 +3543,7 @@ export {
   staysInItem,
   paintedBox,
   paintsBox,
+  clearerOf,
   pseudoBox,
   pseudoLook,
   quiet,

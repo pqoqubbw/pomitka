@@ -1696,6 +1696,24 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .rp-frame { position: relative; width: 460px; border-radius: 12px; background: rgb(13, 13, 13); transform: scale(0.882353); transform-origin: 0 0; font: 14px/20px sans-serif; color: rgb(250, 250, 250); }
+        .rp-frame::after { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: 12px; background-image: linear-gradient(rgba(255, 255, 255, 0.18), transparent 57%); mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0); mask-clip: content-box, border-box; mask-origin: content-box, border-box; mask-composite: exclude; pointer-events: none; }
+        .rp-list { position: relative; margin: 0; padding: 24px; }
+        .rp-card { position: relative; isolation: isolate; padding: 12px; border: 1px solid transparent; border-radius: 16px; background: rgb(22, 22, 22); }
+        .rp-card::before { content: ""; position: absolute; inset: -1px; padding: 1px; border-radius: 16px; background-image: linear-gradient(rgba(255, 255, 255, 0.14), transparent 75%); mask-image: linear-gradient(#fff 0 0), linear-gradient(#fff 0 0); mask-clip: content-box, border-box; mask-origin: content-box, border-box; mask-composite: exclude; pointer-events: none; }
+        .rp-card p { margin: 0; }
+        .rp-card span { padding: 2px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.055); }
+      </style>
+      <div class="rp-frame"><div class="rp-list"><div class="rp-card">
+        <p>Call the climbing gym</p>
+        <p data-expect="contrast:certain" style="color: rgb(90, 90, 90)">Two gyms, a third in January</p>
+        <span>Today</span>
+      </div></div></div>`,
+    name: "roma.app cards inside a scaled window are judged under gradient borders that a pseudo-element of the card and one of the window cut out with two mask layers",
+  },
+  {
+    html: `
+      <style>
         .vc-models { position: relative; width: 440px; margin-bottom: 12px; background: rgb(0, 0, 0); color: rgb(161, 161, 161); font: 14px/20px sans-serif; }
         .vc-rows { position: relative; overflow-x: auto; }
         .vc-rows a { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 8px; color: inherit; text-decoration: none; }
