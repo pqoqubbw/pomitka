@@ -805,6 +805,8 @@ const shifted = (s: CSSStyleDeclaration): boolean =>
   s.translate !== "none" ||
   (s.transform !== REST && SHIFT_ONLY.test(planeOf(s.transform)));
 
+const TRACK = /\b(?:transform|translate)\b/u;
+
 const slides = (path: readonly Element[]): boolean => {
   const moved: DOMRect[] = [];
 
@@ -828,7 +830,7 @@ const slides = (path: readonly Element[]): boolean => {
       }
     }
 
-    if (shifted(s)) {
+    if (shifted(s) || TRACK.test(s.willChange)) {
       moved.push(el.getBoundingClientRect());
     }
   }
