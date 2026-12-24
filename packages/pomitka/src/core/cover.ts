@@ -28,7 +28,7 @@ import type { Free, Tones } from "./fills";
 import { FOREIGN } from "./foreign";
 import { canClip, holdsAbsolute } from "./holds";
 import { gradientHull, stopTones } from "./hull";
-import { CLIPS, PINNED, PSEUDOS, SCROLLING } from "./keywords";
+import { CLIPS, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList, frameFills, hasFrame } from "./layers";
 import { maskClears, maskIsInert } from "./mask";
 import { scrubbed } from "./motion";
@@ -44,6 +44,7 @@ import {
   paintsOver,
   raisedIn,
 } from "./order";
+import { pinsAt } from "./pinned";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
 import { everlasting, keysIn, pulsesOf, shadowsOf } from "./pulse";
@@ -1751,7 +1752,7 @@ const visit = (
   const walk = walkOf(el, from, s);
   const { spill } = walk;
 
-  const pinnedHere = walk.pinned === null && PINNED.has(s.position);
+  const pinnedHere = walk.pinned === null && pinsAt(s);
   const pinned = pinnedHere ? el : walk.pinned;
 
   if (pinnedHere) {
@@ -3150,7 +3151,7 @@ const stillBox = (
   s: CSSStyleDeclaration,
   pinned: Element
 ): boolean =>
-  !PINNED.has(s.position) &&
+  !pinsAt(s) &&
   s.overflowX !== "clip" &&
   s.overflowY !== "clip" &&
   node.scrollHeight <= node.clientHeight &&
@@ -3163,8 +3164,7 @@ const portOf = (
   outer: Element | null
 ): Port | null => {
   if (
-    node !== outer ||
-    !scrolls(s) ||
+    scrolls(s) !== (node === outer) ||
     getComputedStyle(pinned).top.endsWith("%") ||
     (node.scrollWidth > node.clientWidth && !unstuckAcross(pinned))
   ) {
@@ -3210,9 +3210,7 @@ const portAround = (
 
     if (
       !viewportFlow(node) &&
-      (PINNED.has(s.position) ||
-        !FREE_FLOW.has(s.overflowX) ||
-        !FREE_FLOW.has(s.overflowY))
+      (pinsAt(s) || !FREE_FLOW.has(s.overflowX) || !FREE_FLOW.has(s.overflowY))
     ) {
       if (stillBox(node, s, pin.el)) {
         return "still";
@@ -3302,7 +3300,7 @@ const frameAround = (pin: Pinned): Box | null => {
       loose = free && s.position === "static";
     }
 
-    if (PINNED.has(s.position) || s.filter !== "none") {
+    if (pinsAt(s) || s.filter !== "none") {
       return null;
     }
 

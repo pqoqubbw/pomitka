@@ -10,8 +10,9 @@ import {
   OPAQUE_OPTIONS,
 } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
-import { PINNED, CLIPPING } from "../core/keywords";
+import { CLIPPING } from "../core/keywords";
 import { openModals } from "../core/modal";
+import { pinsAt } from "../core/pinned";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -74,7 +75,7 @@ const pinnedOf = (el: Element, memo: Memo): Element | null => {
   const parent = parentOf(el);
   let found: Element | null = null;
 
-  if (PINNED.has(styleOf(el).position)) {
+  if (pinsAt(styleOf(el))) {
     found = el;
   } else if (parent) {
     found = pinnedOf(parent, memo);

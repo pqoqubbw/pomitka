@@ -129,7 +129,6 @@ import { inkOf, inkRects } from "../core/ink";
 import {
   BORDER_SIDES,
   HUMAN_TEXT,
-  PINNED,
   PSEUDOS,
   SCROLLING,
   SIDES,
@@ -187,6 +186,7 @@ import {
 import type { Levels } from "../core/picture";
 import { homeOf, pinHolder, stillHome, swaysUnder } from "../core/pin-look";
 import type { Home } from "../core/pin-look";
+import { pinsAt } from "../core/pinned";
 import { askAnew, toneSamples, whenRead } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
@@ -2213,9 +2213,7 @@ const pseudoFills = (
         intersects(rectOf(step.node, ctx), text) &&
         !(
           still &&
-          !steps
-            .slice(0, at)
-            .some((below) => PINNED.has(below.style.position)) &&
+          !steps.slice(0, at).some((below) => pinsAt(below.style)) &&
           !PSEUDOS.some((pseudo) => standsOver(step.node, pseudo, text))
         )
     )
@@ -3078,7 +3076,7 @@ const screensBlur = (
 ): boolean => {
   const own = readLayer(node, ctx);
 
-  if (own.scrolls || PINNED.has(own.style.position)) {
+  if (own.scrolls || pinsAt(own.style)) {
     return false;
   }
 
@@ -3097,7 +3095,7 @@ const screensBlur = (
       return true;
     }
 
-    if (layer.scrolls || PINNED.has(layer.style.position)) {
+    if (layer.scrolls || pinsAt(layer.style)) {
       return false;
     }
   }
@@ -3173,7 +3171,7 @@ const travels = (
   chain.slice(0, chain.indexOf(node)).some((item) => {
     const layer = readLayer(item, ctx);
 
-    return layer.scrolls || PINNED.has(layer.style.position);
+    return layer.scrolls || pinsAt(layer.style);
   });
 
 const FIXED_BLOCK = [
@@ -4083,7 +4081,7 @@ const scrollFrameOf = (el: Element): Element | null => {
     const style = getComputedStyle(at);
 
     if (
-      PINNED.has(style.position) ||
+      pinsAt(style) ||
       (SCROLLING.has(style.overflowY) && at.scrollHeight > at.clientHeight) ||
       (SCROLLING.has(style.overflowX) && at.scrollWidth > at.clientWidth)
     ) {
@@ -6759,7 +6757,7 @@ const anchorOf = (node: Element): Element | null => {
     const style = getComputedStyle(at);
 
     if (
-      PINNED.has(style.position) ||
+      pinsAt(style) ||
       style.overflowX !== "visible" ||
       style.overflowY !== "visible"
     ) {
@@ -7812,7 +7810,7 @@ const keepsPaint = (
       step.opacity !== 1 ||
       step.group !== null ||
       step.style.clipPath !== "none" ||
-      PINNED.has(step.style.position) ||
+      pinsAt(step.style) ||
       (step.clips && !contains(rectOf(at, ctx), box))
     ) {
       return false;
@@ -7933,7 +7931,7 @@ const solidPaint = (style: CSSStyleDeclaration): boolean =>
 const pinnedChain = (el: Element): boolean =>
   indexIn("contrast:pinned-chain", el, () => {
     for (let at: Element | null = el; at; at = parentOf(at)) {
-      if (PINNED.has(getComputedStyle(at).position)) {
+      if (pinsAt(getComputedStyle(at))) {
         return true;
       }
     }
@@ -8178,7 +8176,7 @@ const reachOf = (
     }
 
     reach.isolated ||= at !== node && isolates(at);
-    reach.pinned ||= PINNED.has(step.position);
+    reach.pinned ||= pinsAt(step);
     reach.alpha *= Number(step.opacity);
   }
 
@@ -9211,11 +9209,7 @@ const berthsFrom = (el: Element, ctx: RuleContext): Berthed[] => {
           ];
     }
 
-    if (
-      track === body ||
-      track === html ||
-      PINNED.has(getComputedStyle(track).position)
-    ) {
+    if (track === body || track === html || pinsAt(getComputedStyle(track))) {
       return stages;
     }
 
@@ -9297,7 +9291,7 @@ const leftBehind = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
     at !== null && !at.contains(judge.el);
     at = flatParentOf(at)
   ) {
-    if (PINNED.has(getComputedStyle(at).position)) {
+    if (pinsAt(getComputedStyle(at))) {
       return false;
     }
   }
@@ -10345,7 +10339,7 @@ const steadyTo = (from: Element, a: Element, b: Element): boolean => {
     const style = getComputedStyle(at);
 
     if (
-      PINNED.has(style.position) ||
+      pinsAt(style) ||
       SCROLLING.has(style.overflowX) ||
       SCROLLING.has(style.overflowY)
     ) {

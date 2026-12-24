@@ -65,7 +65,7 @@ import { SOLID, inkCells, typeOf } from "./glyphs";
 import type { Type } from "./glyphs";
 import { gradientHull, opaqueGradient } from "./hull";
 import { inkRects, inksMeet } from "./ink";
-import { PSEUDOS, SIDES, SCROLLING, PINNED, GRADIENTS } from "./keywords";
+import { PSEUDOS, SIDES, SCROLLING, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
 import { argsOfList, attachedOf, frameFills } from "./layers";
 import { lazy as once } from "./lazy";
@@ -96,6 +96,7 @@ import {
   picturesIdle,
 } from "./picture";
 import type { Box, Drawn, Levels, Picture } from "./picture";
+import { pinsAt } from "./pinned";
 import {
   drawingAt,
   pause,
@@ -1032,7 +1033,7 @@ const drags = (el: Element, style: CSSStyleDeclaration): boolean =>
   raised(el) || (!portal(el) && scrolls(el, style));
 
 const drifts = (el: Element, style: CSSStyleDeclaration): boolean =>
-  PINNED.has(style.position) || drags(el, style);
+  pinsAt(style) || drags(el, style);
 
 const linesOf = (el: Element): DOMRect[] => {
   const range = DOC.createRange(document);
@@ -1655,7 +1656,7 @@ const slipOf = (chain: readonly Element[]): Point => {
       slip.x += spare(el.scrollLeft);
       slip.y += spare(el.scrollTop);
 
-      if (PINNED.has(getComputedStyle(el).position)) {
+      if (pinsAt(getComputedStyle(el))) {
         return slip;
       }
     }
@@ -3714,7 +3715,7 @@ const floorIn = (chain: readonly Element[], area: DOMRect): Element | null => {
       return floor;
     }
 
-    floor = PINNED.has(style.position) || scrolls(el, style) ? null : floor;
+    floor = pinsAt(style) || scrolls(el, style) ? null : floor;
 
     if (!scrolls(el, style) && opaqueOver(el, style, area)) {
       floor = el;
@@ -3794,11 +3795,7 @@ const flatlyUnder = (scene: Scene, el: Element): DOMRect | null => {
   ) {
     const style = getComputedStyle(at);
 
-    if (
-      PINNED.has(style.position) ||
-      tilted(style) ||
-      !inertFilter(style.filter)
-    ) {
+    if (pinsAt(style) || tilted(style) || !inertFilter(style.filter)) {
       return null;
     }
   }
@@ -7690,8 +7687,13 @@ const beside = (
   return !scene.lines.some((line) => meets(line, box));
 };
 
-const steadyBy = (scene: Scene, node: Element, position: string): boolean => {
+const steadyBy = (
+  scene: Scene,
+  node: Element,
+  style: CSSStyleDeclaration
+): boolean => {
   const { chain, scope } = scene;
+  const { position } = style;
   const parent = flatParentOf(node);
   const holder =
     position === "absolute" && node instanceof HTMLElement
@@ -7706,8 +7708,8 @@ const steadyBy = (scene: Scene, node: Element, position: string): boolean => {
     chain.indexOf(parent) >= from &&
     from >= 0 &&
     from < to &&
-    !PINNED.has(position) &&
-    !PINNED.has(scoped.position) &&
+    !pinsAt(style) &&
+    !pinsAt(scoped) &&
     !raised(scope) &&
     chain.slice(from, to).every((el) => !drifts(el, getComputedStyle(el)))
   );
@@ -7739,7 +7741,7 @@ const rimOutside = (
     scene.ctx.shadowRootOf(node) !== null ||
     boxedPseudo(node, scene.ctx, true) ||
     node.getAnimations().length > 0 ||
-    !steadyBy(scene, node, style.position)
+    !steadyBy(scene, node, style)
   ) {
     return false;
   }
@@ -8007,9 +8009,7 @@ const climbed = (
 };
 
 const lastBar = (scene: Scene): Element | null => {
-  const bar = scene.chain.find((el) =>
-    PINNED.has(getComputedStyle(el).position)
-  );
+  const bar = scene.chain.find((el) => pinsAt(getComputedStyle(el)));
 
   return bar !== undefined && restsLast(scene, bar) ? bar : null;
 };
@@ -8370,9 +8370,9 @@ const pinsWith = (scene: Scene, layer: Element): boolean => {
       return true;
     }
 
-    const { position } = getComputedStyle(at);
+    const style = getComputedStyle(at);
 
-    if (PINNED.has(position) && !(held && position === "fixed")) {
+    if (pinsAt(style) && !(held && style.position === "fixed")) {
       return false;
     }
   }

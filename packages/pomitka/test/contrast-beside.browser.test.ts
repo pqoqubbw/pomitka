@@ -11,6 +11,8 @@ const svg = (shape: string): string =>
 
 const GRAIN = svg('<rect width="4" height="4" fill="#ddd"/>');
 
+const PLATE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#eee"/></svg>')}`;
+
 const TEETH = svg('<rect width="4" height="8"/>');
 
 const BASE = `body { margin: 0; background: #fff; font: 16px/24px Arial, sans-serif; color: #12151d; }
@@ -26,6 +28,9 @@ const revealed = (id: string, sheet: string): string =>
 
 const pill = (id: string, kind: string): string =>
   `<p><a class="pill ${kind}"><u class="rim"><i class="beam"></i></u><span id="${id}">Build with agents</span></a></p>`;
+
+const stage = (id: string, pin: string, ink: string): string =>
+  `<div class="stage"><img alt="" src="${PLATE}" class="plate"><div class="pin" style="${pin}"><p id="${id}" style="color: ${ink}">Summary</p></div><div style="height: 800px"></div></div>`;
 
 const engines: Engine[] = [];
 
@@ -444,6 +449,24 @@ describe("contrast of text beside decoration that never reaches it", () => {
       ring: "pass",
       slid: "review",
       thick: "review",
+    });
+  });
+
+  it("does not let a sticky box travel where nothing can move it", async () => {
+    await expect(
+      verdicts(
+        `.stage { position: relative; width: 600px; height: 300px; overflow: hidden; background: #222 ${svg('<rect width="4" height="8" fill="#333"/>')}; }
+        .pin { position: sticky; width: 200px; }
+        .pin p { margin: 0; padding: 10px; }
+        .plate { position: absolute; z-index: 1; left: 0; top: 160px; width: 250px; height: 60px; }
+        .beside .plate { left: 300px; top: 0; }`,
+        `${stage("loose", "", "#ddd")}${stage("faint", "", "#777")}${stage("stuck", "top: 0", "#ddd")}<div class="beside">${stage("dull", "top: 0", "#777")}</div>`
+      )
+    ).resolves.toStrictEqual({
+      dull: "certain",
+      faint: "certain",
+      loose: "pass",
+      stuck: "pass",
     });
   });
 });

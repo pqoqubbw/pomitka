@@ -2,8 +2,8 @@ import { parseColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, firstOwnHit, styleOf, STYLE_OPAQUE } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
-import { PINNED } from "../core/keywords";
 import { pixelsOf } from "../core/number";
+import { pinsAt } from "../core/pinned";
 import { code } from "../core/sheet";
 import type {
   CardCopy,
@@ -102,7 +102,7 @@ const pinnedCover = (hit: Element, target: Element): Element | null => {
 
     opaque ||= paints(node);
 
-    if (PINNED.has(styleOf(node).position)) {
+    if (pinsAt(styleOf(node))) {
       return opaque && closestOf(node, EXEMPT) === null ? node : null;
     }
   }
@@ -113,7 +113,7 @@ const pinnedCover = (hit: Element, target: Element): Element | null => {
 const coverOf = (target: Element, ctx: LiveContext): Cover | null => {
   const style = styleOf(target);
 
-  if (PINNED.has(style.position)) {
+  if (pinsAt(style)) {
     return null;
   }
 

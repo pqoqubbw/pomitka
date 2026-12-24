@@ -8,6 +8,7 @@ import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
 import { PSEUDOS } from "./keywords";
 import { paintsAbove } from "./order";
+import { pinsAt } from "./pinned";
 import { signed } from "./sign";
 
 type Part = {
@@ -43,8 +44,6 @@ type Home = {
 type Moves = { all: ReadonlySet<Element>; brief: ReadonlySet<Element> };
 
 type Sway = { dim: boolean; y: number };
-
-const PINS: ReadonlySet<string> = new Set(["fixed", "sticky"]);
 
 const TRAIL_MS = 1000;
 
@@ -102,7 +101,7 @@ const passed = <V>(
 const pinHolder = (el: Element): Element | null =>
   indexIn("contrast:pin-holder", el, () => {
     for (let at: Element | null = el; at; at = flatParentOf(at)) {
-      if (PINS.has(getComputedStyle(at).position)) {
+      if (pinsAt(getComputedStyle(at))) {
         return at;
       }
     }
@@ -589,7 +588,7 @@ const shielded = (el: Element, text: DOMRect): boolean => {
 
     solid &&= style.opacity === "1" && style.maskImage === "none";
 
-    if (PINS.has(style.position)) {
+    if (pinsAt(style)) {
       return solid && sealsUp(at, text);
     }
   }
