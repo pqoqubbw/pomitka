@@ -7681,8 +7681,7 @@ const pastGlass = (
   above: boolean,
   band: boolean
 ): boolean =>
-  scene.glass !== null &&
-  (scene.glass.contains(node) ? above && band : above || band);
+  scene.glass !== null && above && (band || !scene.glass.contains(node));
 
 const STACKED = /^(?:block|flow-root|flex)$/u;
 

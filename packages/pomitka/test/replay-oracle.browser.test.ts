@@ -590,6 +590,12 @@ const glass = (backdrop: string, card: string, text: string): string => `
     <div style="padding:12px 16px;border-radius:16px;${card}">${text}</div>
   </div>`;
 
+const glowing = (blur: number, card: string, text: string): string => `
+  <div style="position:relative;height:100%;overflow:hidden;background:#fff">
+    <div style="position:absolute;right:-20px;top:-20px;width:240px;height:160px;opacity:0.6;filter:blur(${blur}px);background-image:radial-gradient(circle at 100% 0%, rgb(34, 197, 94), rgba(34, 197, 94, 0.1) 60%, rgba(0, 0, 0, 0) 90%)"></div>
+    <div style="position:relative;margin:20px;padding:12px 16px;border-radius:16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);${card}">${text}</div>
+  </div>`;
+
 const over = (under: string, text: string): string =>
   `<div style="position:relative;height:100%;background:#fff">${under}${text}</div>`;
 
@@ -1044,6 +1050,18 @@ const BUILT: readonly {
     html: `<div style="padding:24px"><button type="button" data-want="certain" style="height:48px;padding:0 30px;border:0;border-radius:3px;color:#fff;font:500 14px/24px Arial, sans-serif;background:linear-gradient(45deg, #fe6b8b 30%, #ff8e53 90%);box-shadow:0 3px 5px 2px rgba(255, 105, 135, 0.3)">Styled button</button></div>`,
     name: "mui gradient button",
   },
+  ...[24, 100, 160].map((blur) => ({
+    glass: true,
+    html: glowing(
+      blur,
+      "background:rgba(255, 255, 255, 0.5)",
+      haloLines([
+        ["#222", "pass"],
+        ["#aaa", "certain"],
+      ])
+    ),
+    name: `words on glass over a glow blurred by ${blur}px`,
+  })),
   {
     glass: true,
     html: glass(
