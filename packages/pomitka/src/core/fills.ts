@@ -2463,9 +2463,27 @@ const countsBack = (style: CSSStyleDeclaration): boolean =>
     style.gridColumnEnd,
   ].some((line) => line.includes("-"));
 
+const WIDEST = 100_000;
+
+const spread = (
+  at: number | null,
+  size: number,
+  [start, end]: readonly [string, string],
+  banded: boolean
+): [at: number, size: number] | null => {
+  if (at !== null) {
+    return [at, size];
+  }
+
+  return banded && start === "auto" && end === "auto"
+    ? [-WIDEST, WIDEST * 2]
+    : null;
+};
+
 const gridRect = (
   host: Element,
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  banded = false
 ): DOMRect | null => {
   const grid = getComputedStyle(host);
   const columns = tracksOf(grid.gridTemplateColumns);
@@ -2522,26 +2540,36 @@ const gridRect = (
   const width = outer("Width", ["Left", "Right"]);
   const height = outer("Height", ["Top", "Bottom"]);
 
-  const x = placeIn(
-    style.gridColumnStart,
-    style.gridColumnEnd,
-    { gap: gapOf(grid.columnGap), sizes: columns },
-    width + px(style.marginLeft) + px(style.marginRight)
+  const x = spread(
+    placeIn(
+      style.gridColumnStart,
+      style.gridColumnEnd,
+      { gap: gapOf(grid.columnGap), sizes: columns },
+      width + px(style.marginLeft) + px(style.marginRight)
+    ),
+    width,
+    [style.gridColumnStart, style.gridColumnEnd],
+    banded
   );
-  const y = placeIn(
-    style.gridRowStart,
-    style.gridRowEnd,
-    { gap: gapOf(grid.rowGap), sizes: rows },
-    height + px(style.marginTop) + px(style.marginBottom)
+  const y = spread(
+    placeIn(
+      style.gridRowStart,
+      style.gridRowEnd,
+      { gap: gapOf(grid.rowGap), sizes: rows },
+      height + px(style.marginTop) + px(style.marginBottom)
+    ),
+    height,
+    [style.gridRowStart, style.gridRowEnd],
+    banded
   );
 
   return x === null || y === null
     ? null
     : new DOMRect(
-        box.left + edges("Left") + x,
-        box.top + edges("Top") + y,
-        width,
-        height
+        box.left + edges("Left") + x[0],
+        box.top + edges("Top") + y[0],
+        x[1],
+        y[1]
       );
 };
 
@@ -2724,7 +2752,7 @@ const griddedBox = (
     style.position !== "static" ||
     !gridPlaced(getComputedStyle(host), style)
       ? null
-      : gridRect(host, style);
+      : gridRect(host, style, true);
 
   return shift === null || area === null
     ? null

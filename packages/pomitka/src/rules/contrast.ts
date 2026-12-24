@@ -12855,6 +12855,36 @@ const late = (el: Element, ctx: RuleContext, starts = ARRIVING): boolean => {
   return left <= 0;
 };
 
+const sameTone = (a: Rgba, b: Rgba): boolean =>
+  (["b", "g", "r"] as const).every(
+    (channel) => Math.round(a[channel] * BYTE) === Math.round(b[channel] * BYTE)
+  );
+
+const onOwnFill = (
+  el: Element,
+  sample: Sample,
+  outcome: Outcome,
+  ctx: RuleContext
+): boolean => {
+  if (!outcome.even || outcome.veiled || sample.fg.rgba.a < 1) {
+    return false;
+  }
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const { bg, wide } = readLayer(at, ctx);
+
+    if (bg.a === 1) {
+      return !wide && sameTone(bg, outcome.back);
+    }
+  }
+
+  const canvas = canvasColor(ctx);
+
+  return (
+    !canvas.unknown && !canvas.dark && sameTone(canvas.color, outcome.back)
+  );
+};
+
 const mixed = (
   el: Element,
   {
@@ -12877,6 +12907,12 @@ const mixed = (
 
   if (outcome.loose) {
     return looseOr(el, found, ctx);
+  }
+
+  if (outcome.seen >= need && onOwnFill(el, sample, outcome, ctx)) {
+    LAST.painted = true;
+
+    return null;
   }
 
   return outcome.spot === null || outcome.seen < need

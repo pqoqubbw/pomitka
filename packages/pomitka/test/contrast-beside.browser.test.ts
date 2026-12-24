@@ -469,4 +469,27 @@ describe("contrast of text beside decoration that never reaches it", () => {
       stuck: "pass",
     });
   });
+
+  it("reads a label under rules that a grid keeps in their own row", async () => {
+    await expect(
+      verdicts(
+        `body { background: #fafafa; }
+        .label { display: grid; grid-template-columns: auto 1fr; gap: 20px 0; color: #737373; }
+        .label::before, .label::after { content: ""; grid-row: 1; height: 1px; background: #000; }
+        .pulled::before { height: 70px; margin-bottom: -60px; background: #737373; }
+        .tinted { position: relative; }
+        .tint { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.01); }
+        .tinted .label { position: relative; }`,
+        `<div class="label" id="ruled">Acquisition</div>
+        <div class="label" id="faint" style="color: #aaa">Acquisition</div>
+        <div class="label pulled" id="pulled">Acquisition</div>
+        <div class="tinted"><div class="tint"></div><div class="label" id="tinted">Acquisition</div></div>`
+      )
+    ).resolves.toStrictEqual({
+      faint: FAILS,
+      pulled: "review",
+      ruled: PROVEN,
+      tinted: "review",
+    });
+  });
 });

@@ -202,6 +202,7 @@ type Outcome = {
   loose: boolean;
   veiled: boolean;
   clear: readonly Element[];
+  even: boolean;
   letters: readonly Witness[];
   spot: Spot | null;
 };
@@ -10018,6 +10019,40 @@ const witnessOf = ({ read }: Pass, ink: Rgba, tally: Tally): Witness => {
   };
 };
 
+const evenUnder = (plan: Plan, { back, fore }: Read): boolean => {
+  const { lines, win } = plan;
+  const first = lines[0] === undefined ? null : spanOf(lines[0], win);
+
+  if (first === null || fore !== null || plan.blank) {
+    return false;
+  }
+
+  const start = (first.y0 * win.width + first.x0) * 3;
+
+  return lines.every((line) => {
+    const { x0, x1, y0, y1 } = spanOf(line, win);
+
+    for (let y = y0; y < y1; y += 1) {
+      for (let x = x0; x < x1; x += 1) {
+        const at = (y * win.width + x) * 3;
+
+        for (const channel of CHANNELS) {
+          const tone = back.low[start + channel];
+
+          if (
+            back.low[at + channel] !== tone ||
+            back.high[at + channel] !== tone
+          ) {
+            return false;
+          }
+        }
+      }
+    }
+
+    return true;
+  });
+};
+
 const judge = (plan: Plan, read: Read): Outcome | null => {
   const { ink, win } = plan;
   const pass: Pass = {
@@ -10064,6 +10099,10 @@ const judge = (plan: Plan, read: Read): Outcome | null => {
   return {
     ...shown,
     best: plan.blank ? Number.POSITIVE_INFINITY : whole.best,
+    even:
+      pass.slack === TOLERANCE &&
+      whole.worst < plan.need &&
+      evenUnder(plan, read),
     letters: plan.blank
       ? []
       : plan.letters.map((letter) =>
@@ -10168,6 +10207,7 @@ const verdictOf = (plan: Plan, shot: Shot, cells: Pair): Outcome | null => {
     : {
         ...seen,
         best: Math.max(seen.best, other.best),
+        even: seen.even && other.even,
         letters: seen.letters.map((letter, at) => ({
           ...letter,
           best: Math.max(
