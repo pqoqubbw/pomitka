@@ -2,12 +2,14 @@ import type { RuleContext } from "../types";
 
 type Watch = {
   at: number;
+  high: number;
   lease: number;
+  low: number;
   observer: MutationObserver;
   value: string;
 };
 
-const LEASE_MS = 5000;
+const LEASE_MS = 30_000;
 
 const OPTIONS: MutationObserverInit = {
   attributeFilter: ["class", "style"],
@@ -32,6 +34,8 @@ const compare = (watch: Watch, el: Element): void => {
   if (opacity !== watch.value) {
     watch.value = opacity;
     watch.at = performance.now();
+    watch.high = Math.max(watch.high, Number(opacity));
+    watch.low = Math.min(watch.low, Number(opacity));
   }
 };
 
@@ -54,7 +58,9 @@ const watchRestyle = (
     const ref = new WeakRef(el);
     const created: Watch = {
       at: 0,
+      high: Number(value),
       lease: 0,
+      low: Number(value),
       observer: new MutationObserver(() => {
         const target = ref.deref();
 
@@ -119,4 +125,9 @@ const unwatchRestyle = (ctx: RuleContext, el: Element): void => {
   }
 };
 
-export { restyledAt, unwatchRestyle, watchRestyle };
+const swungIn = (
+  ctx: RuleContext,
+  el: Element
+): { high: number; low: number } | null => WATCHES.get(ctx)?.get(el) ?? null;
+
+export { restyledAt, swungIn, unwatchRestyle, watchRestyle };

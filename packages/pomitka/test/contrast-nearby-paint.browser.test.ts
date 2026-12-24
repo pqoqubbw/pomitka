@@ -589,4 +589,31 @@ describe("paint near a text", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("checks the cells again when the highlight moves to another column", async () => {
+    document.body.innerHTML = `
+      <style>
+        table { border-spacing: 0; background: rgb(255, 255, 255); color: rgb(55, 65, 81); font: 14px/20px sans-serif; }
+        .hl { background: rgb(29, 78, 216); }
+      </style>
+      <table><colgroup><col><col><col></colgroup><tr><td>Seats</td><td id="mid">Five</td><td id="end">Ten</td></tr></table>`;
+
+    const running = await audit("aa", [contrast]);
+    const [, mid, end] = document.querySelectorAll("col");
+    const found = (): string[] =>
+      [...running.issues.values()].map(({ el, tier }) => `${el.id}:${tier}`);
+
+    engine = running;
+    expect(found()).toStrictEqual([]);
+
+    mid?.classList.add("hl");
+    await expect.poll(found, SETTLE).toStrictEqual(["mid:certain"]);
+
+    mid?.classList.remove("hl");
+    end?.classList.add("hl");
+    await expect.poll(found, SETTLE).toStrictEqual(["end:certain"]);
+
+    end?.classList.remove("hl");
+    await expect.poll(found, SETTLE).toStrictEqual([]);
+  });
 });

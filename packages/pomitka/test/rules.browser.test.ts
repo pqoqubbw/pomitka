@@ -104,6 +104,11 @@ const CORE = [
   hiddenFocus,
 ];
 
+const focusVerdicts = (engine: Engine | null): string[] =>
+  [...(engine?.issues.values() ?? [])]
+    .filter(({ rule }) => rule === "hidden-focus")
+    .map(({ data, el, tier }) => `${el.id}:${tier}:${data?.count ?? 0}`);
+
 describe("pomitka", () => {
   let engine: Engine | null = null;
 
@@ -249,6 +254,121 @@ describe("pomitka", () => {
       engine = await audit("aa", CORE);
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+  });
+
+  describe("modal dialogs in a shadow root", () => {
+    const DIALOG = 'role="dialog" aria-modal="true" aria-label="cookies"';
+    const LINKS = `<a id="home" href="#a">Home</a><button id="go">Go</button>`;
+
+    const cases: {
+      html: string;
+      name: string;
+      shadows: Record<string, string>;
+      want: string[];
+    }[] = [
+      {
+        html: `<main aria-hidden="true">${LINKS}</main><x-consent></x-consent>`,
+        name: "a consent banner over a hidden page (hashicorp.com)",
+        shadows: { "x-consent": `<div ${DIALOG}><button>ok</button></div>` },
+        want: ["home:review:2"],
+      },
+      {
+        html: `<main aria-hidden="true">${LINKS}</main><x-consent></x-consent>`,
+        name: "a closed banner that only sets visibility",
+        shadows: {
+          "x-consent": `<style>:host { visibility: hidden }</style><div ${DIALOG}><button>ok</button></div>`,
+        },
+        want: ["home:certain:0", "go:certain:0"],
+      },
+      {
+        html: `<main aria-hidden="true">${LINKS}</main><x-consent></x-consent>`,
+        name: "a closed banner that is inert and see-through",
+        shadows: {
+          "x-consent": `<div style="opacity: 0" inert ${DIALOG}><button>ok</button></div>`,
+        },
+        want: ["home:certain:0", "go:certain:0"],
+      },
+      {
+        html: `<x-dialog><p aria-hidden="true">${LINKS}</p></x-dialog>`,
+        name: "content slotted into the open dialog",
+        shadows: { "x-dialog": `<div ${DIALOG}><slot></slot></div>` },
+        want: ["home:certain:0", "go:certain:0"],
+      },
+      {
+        html: `<x-shell><main aria-hidden="true">${LINKS}</main></x-shell>`,
+        name: "a drawer in the shell that wraps the page",
+        shadows: { "x-shell": `<slot></slot><nav ${DIALOG}>menu</nav>` },
+        want: ["home:review:2"],
+      },
+      {
+        html: `<main aria-hidden="true"><x-app></x-app></main><div ${DIALOG}><button>ok</button></div>`,
+        name: "a hidden page inside a shadow root",
+        shadows: { "x-app": LINKS },
+        want: ["home:review:2"],
+      },
+      {
+        html: `<main aria-hidden="true"><a href="#x" data-pomitka-ignore>x</a>${LINKS}</main><div ${DIALOG}><button>ok</button></div>`,
+        name: "an ignored link first",
+        shadows: {},
+        want: ["home:review:2"],
+      },
+    ];
+
+    it.each(cases)("$name", async ({ html, shadows, want }) => {
+      document.body.innerHTML = html;
+
+      for (const [host, inner] of Object.entries(shadows)) {
+        const root = document
+          .querySelector(host)
+          ?.attachShadow({ mode: "open" });
+
+        if (root !== undefined) {
+          root.innerHTML = inner;
+        }
+      }
+
+      engine = await audit("aa", CORE);
+
+      expect(focusVerdicts(engine)).toStrictEqual(want);
+    });
+
+    it("follows a banner that opens after the page is hidden and closes before it is shown", async () => {
+      document.body.innerHTML = `<main aria-hidden="true">${LINKS}</main>`;
+
+      const banner = document.createElement("aside");
+
+      const root = banner.attachShadow({ mode: "open" });
+
+      root.innerHTML = `<div ${DIALOG}><button>ok</button></div>`;
+      engine = await audit("aa", CORE);
+      document.body.append(banner);
+
+      await expect
+        .poll(() => focusVerdicts(engine))
+        .toStrictEqual(["home:review:2"]);
+
+      banner.style.display = "none";
+
+      await expect
+        .poll(() => focusVerdicts(engine))
+        .toStrictEqual(["home:certain:0", "go:certain:0"]);
+    });
+
+    it("moves the question to the next control when the first one leaves the tab order", async () => {
+      document.body.innerHTML = `<main aria-hidden="true">${LINKS}</main><div ${DIALOG}><button>ok</button></div>`;
+      engine = await audit("aa", CORE);
+      document.querySelector("#home")?.setAttribute("tabindex", "-1");
+
+      await expect
+        .poll(() => focusVerdicts(engine))
+        .toStrictEqual(["go:review:1"]);
+
+      document.querySelector("#home")?.setAttribute("tabindex", "0");
+
+      await expect
+        .poll(() => focusVerdicts(engine))
+        .toStrictEqual(["home:review:2"]);
     });
   });
 

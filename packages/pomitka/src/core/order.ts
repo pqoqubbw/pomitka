@@ -34,7 +34,7 @@ const RAISED = 5;
 
 const APPLE_VENDOR = "Apple";
 
-const ITEM = /^(?:inline-)?(?:flex|grid)$/u;
+const ITEM: Readonly<RegExp> = /^(?:inline-)?(?:flex|grid)$/u;
 
 const WILL =
   /transform|translate|rotate|scale|perspective|opacity|filter|mask|mix-blend-mode|clip-path|isolation|z-index|view-transition-name/u;
@@ -116,6 +116,8 @@ const stepOf = (at: Element, parent: Element | null): Step =>
   );
 
 const isolates = (el: Element): boolean => stepOf(el, flatParentOf(el)).stacks;
+
+const levelOf = (el: Element): number => stepOf(el, flatParentOf(el)).z;
 
 const readRank = (
   node: Element,
@@ -503,8 +505,10 @@ export {
   namedForTransition,
   CLEAR,
   GAUGES,
+  ITEM,
   MEDIA,
   isolates,
+  levelOf,
   paintsAbove,
   paintsBefore,
   sinksUnder,
@@ -512,5 +516,6 @@ export {
   paintsBetween,
   paintsOver,
   raisedIn,
+  stacks,
   sunkBelow,
 };

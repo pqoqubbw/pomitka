@@ -10,6 +10,186 @@ import { loadFonts } from "../src/ui/fonts";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
 
+const wall = (move: string, color: string, expects: string): string => `
+  <section style="overflow: hidden; background: rgb(228, 227, 232)">
+    <div style="height: 300px; -webkit-mask-image: linear-gradient(transparent 8%, #000 25%, #000 75%, transparent); mask-image: linear-gradient(transparent 8%, #000 25%, #000 75%, transparent)">
+      <div style="transform: ${move}">
+        <div style="height: 440px"></div>
+        <div style="width: 300px; height: 60px; background: #fff; color: ${color}; font: 16px/20px Arial"><p style="margin: 0; padding: 10px" data-expect="${expects}">The angle we look at</p></div>
+        <div style="height: 400px"></div>
+      </div>
+    </div>
+  </section>`;
+
+const pile = (extra: string): string => `
+    <div>
+      <div style="position: sticky; top: calc(100vh - 1200px)">
+        <div style="height: 1200px; background: #fff; font: 15px/20px Arial">
+          <div style="height: 500px"></div>
+          <p style="margin: 0; color: rgb(125, 125, 125)" data-expect="contrast:${extra === "" ? "certain" : "review"}">What is Nowports</p>
+          <p style="margin: 0; color: rgb(60, 60, 60)" data-expect="">Digital freight forwarder</p>
+        </div>
+      </div>
+      <div style="position: sticky; top: 0">
+        <div style="height: 1200px; background: #fff; font: 40px/50px Arial">${extra}
+          <p style="margin: 0; padding: 40px; color: #112" data-expect="">Importing</p>
+        </div>
+      </div>
+    </div>
+    <div style="height: 900px"></div>`;
+
+const overFixed = (place: string): string => `
+    <div style="position: ${place}; inset: 0"><h1 style="width: 400px; margin: 0; font: 85px/80px Arial; word-break: break-all">Build Natural Language</h1></div>
+    <div style="position: absolute; inset: 0; z-index: 400">
+      <div style="width: 300px; height: 200px; margin: 50px auto; overflow: auto; background: #fff">
+        <p style="margin: 0; padding: 60px 16px 0; font: 15px/20px Arial; color: rgb(24, 119, 242)" data-expect="contrast:certain">Cookie Policy</p>
+        <p style="margin: 0; padding: 0 16px; font: 15px/20px Arial; color: rgb(5, 5, 5)" data-expect="">We use cookies</p>
+      </div>
+    </div>`;
+
+const fadedRow = (color: string, side: string, padding: number): string => `
+    <div style="position: relative; width: 400px; background: #fff; font: 16px/20px Arial">
+      <div style="overflow-x: auto; display: flex; gap: 16px; padding-right: ${padding}px">
+        ${["One", "Two", "Three", "Four"].map((name) => `<p style="flex: none; width: 170px; margin: 0; color: ${color}">${name} questions</p>`).join("")}
+      </div>
+      <div style="position: absolute; ${side}: 0; top: 0; width: 64px; height: 100%; background: linear-gradient(to ${side}, transparent, #fff)"></div>
+    </div>`;
+
+const appShell = (page: string, box: string, verdict: string): string => `
+      <style>html { overflow: hidden } body { background: #fff } ${page}</style>
+      <div style="${box}"><div style="height: 400px; overflow: auto">
+        <div style="position: relative; display: grid; width: 380px; color: #fff; font: 16px/20px Arial">
+          <div style="position: absolute; inset: 0; z-index: -2; background: rgb(170, 17, 17)"></div>
+          <div style="z-index: 1"><p style="margin: 0; padding: 20px" data-expect="${verdict}">Fresh-roasted coffee</p></div>
+        </div>
+        <div style="height: 900px"></div>
+      </div></div>`;
+
+const darkColumn = (row: string): string =>
+  `<table style="margin-left: 120px; border-collapse: collapse; font: 16px/20px Arial"><colgroup><col><col style="background: #1f2937"><col></colgroup><tbody><tr>${row}</tr></tbody></table>`;
+
+const carriedStrip = (block: string): string => `
+      <style>@keyframes carry { to { transform: translateX(-50%) } }</style>
+      <div style="position: relative; overflow: hidden; width: 500px; background: #fff; font: 16px/20px Arial">
+        <div style="position: absolute; left: 0; top: 0; height: 40px; ${block}"></div>
+        <div style="position: relative; display: flex; width: max-content; animation: carry 4000s linear infinite">${'<span style="padding: 10px 60px; color: #666">Slack</span>'.repeat(8)}</div>
+      </div>`;
+
+const chat = (style: string, rows: string): string => `
+  <div style="position: relative; width: 400px; height: 300px; background: #fff; color: #575757; font: 16px/20px Arial">
+    <div style="height: 300px; overflow-y: auto; ${style}">${rows}</div>
+    <div style="position: absolute; right: 0; bottom: 0; left: 0; height: 48px; background: linear-gradient(to top, #fff 30%, transparent)"></div>
+  </div>`;
+
+const OLDER = `<p style="margin: 0; padding: 14px 0">Older</p>`.repeat(14);
+
+const NEWEST = `<p style="margin: 0; padding: 14px 0">Newest</p>`;
+
+const CAPTIONS =
+  `<section style="height: 300px; scroll-snap-align: start; display: flex; align-items: flex-end"><p style="margin: 0; padding-bottom: 10px">Caption</p></section>`.repeat(
+    3
+  );
+
+const hemmed = (rows: string): string => `
+  <style>.hem { position: relative; width: 400px; background: #fff; color: #575757; font: 16px/20px Arial } .hem::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 48px; background: linear-gradient(to top, #fff 30%, transparent) }</style>
+  <div class="hem"><div style="height: 300px; overflow-y: auto">${rows}</div></div>`;
+
+const nudged = (shift: number): string => `
+  <div style="width: 300px; height: 100px; background: #fff; color: #555; font: 16px/20px Arial; mask-image: linear-gradient(#000 40%, transparent)">
+    <div style="transform: translateY(${shift}px); transition: transform 0.2s"><p style="margin: 0">One</p><p style="margin: 46px 0 0">Two</p><div style="height: 60px"></div></div>
+  </div>`;
+
+const edged = (inner: string, fade: string): string => `
+  <div style="position: relative; width: 400px; background: #fff; color: #595959; font: 16px/20px Arial">${inner}<div style="position: absolute; ${fade}"></div></div>`;
+
+const FOOT =
+  "right: 0; bottom: 0; left: 0; height: 64px; background: linear-gradient(to top, #fff, transparent)";
+
+const SIDE =
+  "top: 0; right: 0; bottom: 0; width: 64px; background: linear-gradient(to left, #fff, transparent)";
+
+const PROSE = `<p style="margin: 0 0 16px">${"The committee will publish the agenda a week before the meeting. ".repeat(24)}</p>`;
+
+const GRID = Array.from(
+  { length: 8 },
+  (_, row) =>
+    `<div data-x style="overflow-x: auto; display: flex">${Array.from({ length: 6 }, (__, cell) => `<p style="flex: none; width: 100px; margin: 0; padding: 20px 0">Cell ${row}${cell}</p>`).join("")}<div style="flex: none; width: 80px"></div></div>`
+).join("");
+
+const LONG_ROWS = [
+  [
+    `<div data-y style="height: 240px; overflow-y: auto">${PROSE}</div>`,
+    FOOT,
+    1,
+  ],
+  [
+    `<div data-y style="height: 240px; overflow-y: auto">${PROSE}<div style="height: 80px"></div></div>`,
+    FOOT,
+    0,
+  ],
+  [
+    `<pre data-x style="margin: 0; padding: 16px; overflow-x: auto"><code>${"pnpm add --save-dev pomitka ".repeat(4)}</code></pre>`,
+    SIDE,
+    1,
+  ],
+  [
+    `<div data-y style="height: 300px; overflow-y: auto">${GRID}<div style="height: 80px"></div></div>`,
+    SIDE,
+    0,
+  ],
+] as const;
+
+const TITLES = [
+  "Alpha",
+  "Bravo",
+  "Charlie",
+  "Delta",
+  "Echo",
+  "Fox",
+  "Golf",
+  "Hotel",
+];
+
+const fadedList = (list: string): string => `
+  <div style="width: 320px; height: 240px; overflow: hidden; background: #fff; color: #595959; font: 16px/20px Arial; mask-image: linear-gradient(to bottom, #000 40%, transparent)">
+    <div style="${list}">${TITLES.map((name) => `<p style="margin: 0; padding: 10px 16px">${name}</p>`).join("")}</div>
+  </div>`;
+
+const stories = (shift: string): string => `
+  <div style="width: 500px; height: 200px; overflow: hidden; background: #fff; color: #595959; font: 16px/20px Arial; mask-image: linear-gradient(to bottom, #000 40%, transparent)">
+    <p style="margin: 0; padding: 20px 0 100px">Latest stories</p>
+    <div style="overflow: hidden"><div style="display: flex; transform: translate3d(${shift}, 0px, 0px)">${TITLES.slice(
+      0,
+      5
+    )
+      .map(
+        (name) =>
+          `<p style="flex: none; width: 240px; margin: 0; padding: 20px 0 40px">${name}</p>`
+      )
+      .join("")}</div></div>
+  </div>`;
+
+const tape = (track: string): string => `
+  <div style="width: 600px; overflow: hidden; color: #595959; font: 16px/20px Arial; mask-image: linear-gradient(to right, transparent, #000 20%, #000 80%, transparent)">
+    <div style="display: flex; width: max-content; ${track}">${["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Fox"].map((name) => `<span style="flex: none; width: 150px; padding: 10px 0; text-align: center">${name}</span>`).join("")}</div>
+  </div>`;
+
+const askedAbout = async (html: string): Promise<string[]> => {
+  document.body.innerHTML = html;
+
+  const engine = await audit("aa", [contrast]);
+  const found = [...engine.issues.values()].map(
+    ({ el, tier }) => `${el.textContent}: ${tier}`
+  );
+
+  engine.stop();
+
+  return found;
+};
+
+const tightHeading = (color: string, border: string, verdict: string): string =>
+  `<div style="width: 480px; background: #fff"><h1 style="margin: 0; font: 700 48px/48px Arial"><span style="color: ${color}" data-expect="${verdict}">Your org changed this morning. </span><span style="background: linear-gradient(96deg, rgb(108, 61, 244), rgb(220, 62, 150)); -webkit-background-clip: text; background-clip: text; color: transparent; border-bottom: ${border}">Your spreadsheet didn't.</span></h1></div>`;
+
 const GLOW =
   "radial-gradient(circle, rgba(45, 115, 255, 0.18), rgba(0, 0, 0, 0) 62%)";
 
@@ -336,6 +516,13 @@ const SM_STYLE = `<style>
   .sm-ring { position: absolute; inset: -1px; border: 1px solid rgba(25, 21, 1, 0.29); border-radius: 7px; pointer-events: none; }
 </style>`;
 
+const NAMES = ["Ada", "Grace", "Alan", "Edsger", "Barbara"];
+
+const edgeNames = (): string =>
+  ["<div>", '<div aria-hidden="true">']
+    .flatMap((tag) => NAMES.map((name) => `${tag}${name}</div>`))
+    .join("");
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -439,7 +626,7 @@ const CASES: readonly { name: string; html: string }[] = [
         <div class="ph-window">
           <div class="ph-view">
             <div style="height: 900px; padding-top: 30px">
-              <p ${FAILS} style="color: rgb(101, 103, 94)">Pineapple</p>
+              <p data-expect="contrast:certain" style="color: rgb(101, 103, 94)">Pineapple</p>
               <p style="color: rgb(64, 66, 58)">No pineapple</p>
             </div>
           </div>
@@ -519,7 +706,7 @@ const CASES: readonly { name: string; html: string }[] = [
           <div class="pb-fade">
             <div class="pb-view">
               <div style="height: 900px; padding-top: 60px">
-                <p ${FAILS} style="color: rgb(101, 103, 94)">Dec 10, 2026</p>
+                <p data-expect="contrast:certain" style="color: rgb(101, 103, 94)">Dec 10, 2026</p>
                 <p style="color: rgb(64, 66, 58)">Most teams assume headcount is the bottleneck</p>
               </div>
             </div>
@@ -598,11 +785,82 @@ const CASES: readonly { name: string; html: string }[] = [
       <table style="border-collapse: collapse; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
         <colgroup><col><col style="background: rgb(238, 242, 255)"></colgroup>
         <tr>
-          <th data-expect="contrast:review" style="padding: 12px">Starter</th>
+          <th style="padding: 12px">Starter</th>
           <th style="padding: 12px"><div style="display: inline-block; padding: 2px 8px; border-radius: 9999px; background: rgb(17, 24, 39); color: rgb(255, 255, 255)">Most popular</div></th>
         </tr>
       </table>`,
     name: "pricing table badge on its own fill in a highlighted column",
+  },
+  {
+    html: `
+      <table style="border-spacing: 0; background: rgb(255, 255, 255); color: rgb(110, 110, 110); font: 14px/20px sans-serif">
+        <colgroup><col span="2"><col style="background: rgb(40, 40, 40)"><col></colgroup>
+        <thead><tr><th rowspan="2">Feature</th><th>Free</th><th data-expect="contrast:certain">Pro</th><th>Team</th></tr>
+        <tr><td>0</td><td data-expect="contrast:certain">10</td><td>20</td></tr></thead>
+        <tbody>
+          <tr><th>Seats</th><td>1</td><td style="color: rgb(230, 230, 230)">5</td><td>9</td></tr>
+          <tr><th>Logs</th><td>1</td><td style="background: rgb(255, 255, 255)">5</td><td>9</td></tr>
+          <tr><th>Notes</th><td colspan="2">Across both plans</td><td>9</td></tr>
+          <tr><th>Backups</th><td>1</td><td colspan="2" data-expect="contrast:certain">On both plans</td></tr>
+          <tr style="background: rgba(0, 0, 0, 0.04)"><th>Support</th><td>Mail</td><td data-expect="contrast:review">Chat</td><td>Phone</td></tr>
+        </tbody>
+      </table>`,
+    name: "prisma.io pricing table with one painted column",
+  },
+  {
+    html: `
+      <table style="border-spacing: 0; background: rgb(255, 255, 255); color: rgb(60, 60, 60); font: 14px/20px sans-serif">
+        <colgroup><col style="width: 200px"><col style="width: 240px; background: rgb(30, 30, 40)"></colgroup>
+        ${["rgb(240, 240, 240)", "rgb(80, 80, 80)"]
+          .map(
+            (color, at) =>
+              `<tr><th>Seats</th><td style="position: relative; padding: 16px; color: ${color}"><span aria-hidden="true" style="position: absolute; inset: 0; background: radial-gradient(circle at 100% 0, rgba(128, 128, 128, 0.9) 0, rgba(128, 128, 128, 0) 30px)"></span><span ${at === 0 ? UNPLAYED : 'data-expect="contrast:certain"'} style="position: relative">Unlimited</span></td></tr>`
+          )
+          .join("")}
+      </table>`,
+    name: "a glow in the corner of a cell in a painted column",
+  },
+  {
+    html: `
+      <style>
+        .hc { border-spacing: 0; margin-bottom: 8px; background: rgb(255, 255, 255); color: rgb(55, 65, 81); font: 14px/20px sans-serif; }
+        .hc .gone { display: none; }
+        .hc .lit { color: rgb(255, 255, 255); }
+        .hc .blue { background: rgb(29, 78, 216); }
+      </style>
+      <table class="hc"><colgroup><col><col><col class="blue"></colgroup><tr><td>Seats</td><td class="gone">10</td><td>Alpha</td></tr></table>
+      <table class="hc"><colgroup><col><col><col class="blue"></colgroup><tr><td>Seats</td><td class="gone">10</td><td class="lit" data-expect="contrast:certain">Alpha</td></tr></table>
+      <table class="hc"><colgroup><col><col class="blue"></colgroup><tr><td class="gone">Seats</td><td>Alpha</td><td class="lit">Beta</td></tr></table>
+      <table class="hc"><colgroup><col><col class="gone"><col class="blue"></colgroup><tr><td>Seats</td><td class="gone">10</td><td class="lit">Alpha</td></tr></table>
+      <table class="hc"><colgroup><col><col class="blue"></colgroup><tbody style="display: block; overflow: auto; height: 40px"><tr><td>Seats</td><td data-expect="contrast:review">Alpha</td></tr></tbody></table>
+      <table class="hc"><colgroup><col><col class="blue"></colgroup><tr><td>Seats</td><td class="lit" data-expect="contrast:review" style="display: flex">Alpha</td></tr></table>`,
+    name: "pricing table that hides a cell at small widths, with a painted column",
+  },
+  {
+    html: `
+      <style>body { background: linear-gradient(rgb(255, 255, 255) 0%, rgb(249, 250, 251) 20%); }</style>
+      <div style="mix-blend-mode: multiply; padding: 16px; font: 14px/20px sans-serif">
+        <p ${UNPLAYED} style="margin: 0; color: rgb(55, 65, 81)">Trusted by growing teams</p>
+        <p ${FAILS} style="margin: 0; color: rgb(170, 175, 185)">Learn more</p>
+      </div>`,
+    name: "gocardless.com page in one multiply layer over a body with an opaque gradient",
+  },
+  {
+    html: `
+      <style>
+        @keyframes ef-run { to { transform: translateX(-50%); } }
+        .ef-port { position: relative; overflow: hidden; width: 600px; margin-bottom: 12px; background: rgb(255, 255, 255); color: rgb(58, 59, 60); font: 14px/20px sans-serif; }
+        .ef-row { display: flex; width: max-content; animation: ef-run 4000s linear infinite; }
+        .ef-row div { flex: none; width: 130px; padding: 16px 0; }
+        .ef-port > i { position: absolute; z-index: 1; inset: 0 auto 0 0; width: 100px; background: linear-gradient(90deg, rgb(255, 255, 255), rgba(255, 255, 255, 0)); }
+        .ef-port > i + i { inset: 0 0 0 auto; background: linear-gradient(270deg, rgb(255, 255, 255), rgba(255, 255, 255, 0)); }
+        .ef-pseudo::before, .ef-pseudo::after { content: ""; position: absolute; z-index: 1; inset: 0 auto 0 0; width: 100px; background: linear-gradient(90deg, rgb(255, 255, 255), rgba(255, 255, 255, 0)); }
+        .ef-pseudo::after { inset: 0 0 0 auto; background: linear-gradient(270deg, rgb(255, 255, 255), rgba(255, 255, 255, 0)); }
+      </style>
+      <div class="ef-port"><i></i><i></i><div class="ef-row">${edgeNames()}</div></div>
+      <div class="ef-port ef-pseudo"><div class="ef-row">${edgeNames()}</div></div>
+      <div class="ef-port"><i style="width: 340px"></i><i style="width: 340px"></i><div class="ef-row"><div data-expect="contrast:review">Ada</div><div data-expect="contrast:review">Grace</div><div aria-hidden="true">Ada</div><div aria-hidden="true">Grace</div></div></div>`,
+    name: "prisma.io testimonials that a loop carries under fades at both edges",
   },
   {
     html: `
@@ -1434,7 +1692,7 @@ const CASES: readonly { name: string; html: string }[] = [
         .hu-dim .hu-glow { background: rgb(3, 7, 18); }
       </style>
       <div class="hu-page">
-        <div class="hu-card"><div class="hu-glow"></div><div class="hu-menu"><div>Payment successful</div><div ${UNPLAYED} style="color: rgba(255, 255, 255, 0.6)">Products</div><kbd data-expect="contrast:certain" style="color: rgba(255, 255, 255, 0.25)">Ctrl D</kbd></div></div>
+        <div class="hu-card"><div class="hu-glow"></div><div class="hu-menu"><div>Payment successful</div><div style="color: rgba(255, 255, 255, 0.6)">Products</div><kbd data-expect="contrast:certain" style="color: rgba(255, 255, 255, 0.25)">Ctrl D</kbd></div></div>
         <div class="hu-card hu-hot"><div class="hu-glow"></div><div class="hu-menu"><div data-expect="contrast:review">Payment successful</div></div></div>
         <div class="hu-card hu-dim"><div class="hu-glow"></div><div class="hu-menu"><div data-expect="contrast:review" style="color: rgba(255, 255, 255, 0.5)">Products</div></div></div>
       </div>`,
@@ -1518,6 +1776,35 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <svg width="0" height="0" style="position: absolute"><filter id="rv-noise"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4" stitchTiles="stitch"/></filter><filter id="rv-goo"><feGaussianBlur in="SourceGraphic" stdDeviation="8"/><feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 18 -7"/></filter></svg>
+      <section style="position: relative; isolation: isolate; width: 440px; padding: 20px; background: rgb(255, 109, 25); color: rgb(96, 22, 22); font: 16px/24px sans-serif">
+        <span data-expect="contrast:review">Agents finish a fix in minutes</span>
+        <span style="color: rgb(20, 4, 4)">Undo is a fire drill</span>
+        <div style="position: absolute; inset: 0; z-index: 9999; mix-blend-mode: multiply; opacity: 0.035; pointer-events: none; filter: url(#rv-noise)"></div>
+      </section>
+      <section style="position: relative; width: 440px; padding: 20px; background: rgb(255, 109, 25); color: rgb(96, 22, 22); font: 16px/24px sans-serif">
+        <span>Changes nobody can see</span>
+        <div style="position: absolute; inset: 0; pointer-events: none; filter: url(#rv-goo)"></div>
+      </section>`,
+    name: "ravion.com copy under an empty layer whose SVG filter makes noise of its own stays for review near the threshold, and a filter that only bends what the layer holds changes nothing",
+  },
+  {
+    html: `
+      <svg width="0" height="0" style="position: absolute"><filter id="rw-flood"><feFlood flood-color="#fff" flood-opacity=".7"/></filter><filter id="rw-grain"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4"/></filter></svg>
+      <section style="position: relative; width: 440px; padding: 20px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(102, 102, 102)">Words under a flood</p>
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(17, 17, 17)">Dark words under a flood</p>
+        <div style="position: absolute; inset: 0; filter: url(#rw-flood)"></div>
+      </section>
+      <section style="position: relative; width: 440px; padding: 20px; background: rgb(10, 11, 14); font: 16px/24px sans-serif">
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(122, 122, 128)">Words under strong grain</p>
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(139, 139, 144)">Paler words under strong grain</p>
+        <div style="position: absolute; inset: 0; opacity: 0.4; filter: url(#rw-grain)"></div>
+      </section>`,
+    name: "ravion.com copy stays for review under a strong layer that only its SVG filter paints, a flood or a grain",
+  },
+  {
+    html: `
       <style>
         .cb-nav { position: relative; width: 256px; height: 160px; background: rgb(255, 255, 255); color: rgb(82, 82, 82); font: 14px/32px sans-serif; }
         .cb-scroll { height: 100%; overflow-y: auto; }
@@ -1525,8 +1812,8 @@ const CASES: readonly { name: string; html: string }[] = [
         .cb-list li { height: 32px; padding: 0 16px; }
         .cb-fade { position: absolute; right: 0; bottom: 0; left: 0; height: 48px; pointer-events: none; background-image: linear-gradient(to top, rgb(255, 255, 255), rgba(0, 0, 0, 0)); }
       </style>
-      <nav class="cb-nav"><div class="cb-scroll"><ul class="cb-list"><li>Introduction</li><li>Accordion</li><li>Breadcrumb</li><li>Button</li><li data-expect="contrast:review">Checkbox</li><li>Code snippet</li><li>Combo box</li><li>Content switcher</li><li>Data table</li><li>Date picker</li><li>Dropdown</li><li>File uploader</li></ul></div><div class="cb-fade"></div></nav>`,
-    name: "svelte.carbondesignsystem.com side navigation links that only pass under the fade at the foot of their scroller keep their verdict, and the link that rests under the fade stays for review",
+      <nav class="cb-nav"><div class="cb-scroll"><ul class="cb-list"><li>Introduction</li><li>Accordion</li><li>Breadcrumb</li><li>Button</li><li>Checkbox</li><li>Code snippet</li><li>Combo box</li><li>Content switcher</li><li>Data table</li><li>Date picker</li><li>Dropdown</li><li>File uploader</li></ul></div><div class="cb-fade"></div></nav>`,
+    name: "svelte.carbondesignsystem.com side navigation links keep their verdict under the fade at the foot of their scroller, because each of them scrolls clear of it",
   },
   {
     html: `
@@ -1678,6 +1965,24 @@ const CASES: readonly { name: string; html: string }[] = [
         <p style="color: rgb(161, 161, 161)">Provider degraded?</p>
       </div>`,
     name: "vercel.com/ai-gateway panel whose gradient border is a ::before cut out by two mask layers at the z-index of its tabs is judged with the tabs above the border and the caption under it",
+  },
+  {
+    html: `
+      <style>
+        .rp-frame { position: relative; width: 460px; border-radius: 12px; background: rgb(13, 13, 13); transform: scale(0.882353); transform-origin: 0 0; font: 14px/20px sans-serif; color: rgb(250, 250, 250); }
+        .rp-frame::after { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: 12px; background-image: linear-gradient(rgba(255, 255, 255, 0.18), transparent 57%); mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0); mask-clip: content-box, border-box; mask-origin: content-box, border-box; mask-composite: exclude; pointer-events: none; }
+        .rp-list { position: relative; margin: 0; padding: 24px; }
+        .rp-card { position: relative; isolation: isolate; padding: 12px; border: 1px solid transparent; border-radius: 16px; background: rgb(22, 22, 22); }
+        .rp-card::before { content: ""; position: absolute; inset: -1px; padding: 1px; border-radius: 16px; background-image: linear-gradient(rgba(255, 255, 255, 0.14), transparent 75%); mask-image: linear-gradient(#fff 0 0), linear-gradient(#fff 0 0); mask-clip: content-box, border-box; mask-origin: content-box, border-box; mask-composite: exclude; pointer-events: none; }
+        .rp-card p { margin: 0; }
+        .rp-card span { padding: 2px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.055); }
+      </style>
+      <div class="rp-frame"><div class="rp-list"><div class="rp-card">
+        <p>Call the climbing gym</p>
+        <p data-expect="contrast:certain" style="color: rgb(90, 90, 90)">Two gyms, a third in January</p>
+        <span>Today</span>
+      </div></div></div>`,
+    name: "roma.app cards inside a scaled window are judged under gradient borders that a pseudo-element of the card and one of the window cut out with two mask layers",
   },
   {
     html: `
@@ -2001,6 +2306,18 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="bn-hero"><div class="bn-art pale"><div class="bn-fog" style="background: rgb(17, 17, 20)"><p data-expect="contrast:review" class="bn-line">Inside the fog</p></div></div></div>`,
     name: "bolt.new hero: a fog under an image mask is bounded by the scene without it and with it whole, and two masked layers, a blend mode or text inside the fog keep the text for review",
   },
+  {
+    html: `
+      <div style="position: relative; background: rgb(255, 255, 255); font: 14px/20px sans-serif; color: rgb(90, 90, 90)">
+        <p>How to build a product team</p>
+        <span style="position: absolute; top: 0; left: 0; width: 300px; height: 60px; opacity: 0.0001; pointer-events: none"><span style="display: block; height: 60px; background: rgb(60, 60, 60); backdrop-filter: blur(7px)"></span></span>
+      </div>
+      <div style="position: relative; background: rgb(255, 255, 255); font: 14px/20px sans-serif; color: rgb(90, 90, 90)">
+        <p data-expect="contrast:review">How to build a product team</p>
+        <span style="position: absolute; top: 0; left: 0; width: 300px; height: 60px; opacity: 0.4; pointer-events: none"><span style="display: block; height: 60px; background: rgb(60, 60, 60); backdrop-filter: blur(7px)"></span></span>
+      </div>`,
+    name: "mixpanel.com closed menu that keeps a trace of opacity over the page",
+  },
 ];
 
 const DOCTOR_FILL =
@@ -2080,6 +2397,8 @@ const olderLine = (tag: string, size: string): string =>
 
 const SHADER_MS = 40;
 
+const RHYTHM = [0, 1, 1, 0, 1, 0, 0];
+
 const shaderLoop = (canvas: HTMLCanvasElement): number => {
   const shades = (canvas.dataset.shades ?? "").split("|");
   const paint = canvas.getContext("2d");
@@ -2087,7 +2406,7 @@ const shaderLoop = (canvas: HTMLCanvasElement): number => {
 
   const frame = (): void => {
     if (paint !== null) {
-      paint.fillStyle = shades[step % shades.length] ?? "";
+      paint.fillStyle = shades[RHYTHM[step % RHYTHM.length] ?? 0] ?? "";
       paint.fillRect(0, 0, canvas.width, canvas.height);
     }
 
@@ -3184,6 +3503,571 @@ describe("contrast on more rows taken from real pages", () => {
         data: { bg: "rgb(63 63 63)", fg: "rgb(143 144 140)" },
         tier: "certain",
       });
+    }
+  );
+
+  it("fades the shadow a filter drops by its distance to the text (yummysuperapp.com, cityfurnish.com)", async () => {
+    const soft = "drop-shadow(0 22px 34px rgba(5, 39, 30, 0.28))";
+    const lined = [
+      "1px 0 0 #fff",
+      "-1px 0 0 #fff",
+      "0 1px 0 #fff",
+      "0 -1px 0 #fff",
+      "0 3px 4px rgba(24, 24, 32, 0.12)",
+      "0 10px 18px rgba(24, 24, 32, 0.1)",
+    ]
+      .map((drop) => `drop-shadow(${drop})`)
+      .join(" ");
+
+    document.body.innerHTML = `
+      <main style="position: relative; height: 420px; background: #fff; font: 15px/20px Arial">
+        <div style="position: absolute; left: 0; top: 0; width: 300px; height: 200px; filter: ${soft}; background: #05271e"></div>
+        <p style="position: absolute; left: 0; top: 310px; margin: 0; color: rgb(91, 91, 102)" data-expect="">La IA escribe por ti</p>
+        <p style="position: absolute; left: 0; top: 226px; margin: 0; color: rgb(110, 110, 110)" data-expect="contrast:review">Too close to tell</p>
+        <div style="position: absolute; left: 400px; top: 0; width: 40px; height: 40px; filter: ${lined}; background: #4a36b3"></div>
+        <p style="position: absolute; left: 470px; top: 10px; margin: 0; color: rgb(18, 18, 26)" data-expect="">2 lakh+ users</p>
+      </main>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("follows a shadow a filter drops for three times its blur", async () => {
+    document.body.innerHTML = `
+      <main style="position: relative; height: 200px; background: #fff; font: 15px/20px Arial">
+        <div style="position: absolute; left: 0; top: 0; width: 300px; height: 60px; filter: drop-shadow(0 0 20px #000); background: #000"></div>
+        <p style="position: absolute; left: 0; top: 96px; margin: 0; color: rgb(118, 118, 118)" data-expect="contrast:review">Dimmed by the tail</p>
+        <p style="position: absolute; left: 0; top: 130px; margin: 0; color: rgb(118, 118, 118)" data-expect="">Past the tail</p>
+      </main>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges a card a script slides under a fading mask where the mask is clear (cortex.io)", async () => {
+    document.body.innerHTML = [
+      wall("translateY(-425px)", "rgb(9, 8, 15)", ""),
+      wall("translateY(-425px)", "rgb(170, 170, 170)", "contrast:certain"),
+    ].join("");
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("bounds a shadow a filter drops from the text or a box around it (cortex.io, guesty.com)", async () => {
+    document.body.innerHTML = `
+      <section style="padding: 20px; background: rgb(4, 3, 10); font: 500 36px/36px Arial; white-space: nowrap">
+        <h1 style="margin: 0; font: inherit; color: rgb(236, 234, 244); filter: drop-shadow(0 0 48px rgba(255, 255, 255, 0.6))" data-expect="">Give your engineers</h1>
+        <h2 style="margin: 0; font: inherit; color: rgb(236, 234, 244); filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.6))" data-expect="contrast:review">Give your engineers</h2>
+        <h3 style="margin: 0; font: inherit; color: rgb(60, 60, 70); filter: drop-shadow(0 0 48px rgba(255, 255, 255, 0.1))" data-expect="contrast:certain">Give your engineers</h3>
+      </section>
+      <section style="padding: 20px; background: #fff; font: 22px/30px Arial">
+        <div style="filter: drop-shadow(rgba(84, 161, 138, 0.18) 0 0 2px)"><p style="margin: 0; color: rgb(16, 16, 16)" data-expect="">1-3 listings</p></div>
+        <div style="filter: drop-shadow(rgba(84, 161, 138, 0.18) 0 0 2px)"><p style="margin: 0; color: rgb(115, 115, 115)" data-expect="contrast:review">1-3 listings</p></div>
+        <div style="filter: drop-shadow(rgba(84, 161, 138, 0.18) 0 0 2px)"><p style="margin: 0; color: rgb(190, 190, 190)" data-expect="contrast:certain">1-3 listings</p></div>
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("knows that a sticky deck stands still when html and body both hide their overflow (exlyapp.com)", async () => {
+    const root = document.documentElement;
+
+    root.style.overflow = "hidden auto";
+    document.body.style.overflow = "hidden auto";
+
+    document.body.innerHTML = `
+      <div style="height: 400px; padding: 20px; background: #fff; font: 500 20px/24px Arial">
+        <p style="margin: 0; color: rgb(146, 137, 208)" data-expect="contrast:certain">courses sold</p>
+        <p style="margin: 0; color: rgb(40, 40, 60)" data-expect="">creators strong</p>
+      </div>
+      <div style="position: relative">
+        <div style="position: sticky; top: 0; z-index: 1; height: 100vh; overflow: hidden">
+          <div style="position: absolute; inset: 0; z-index: 1; transform: translate(0, 0); background: radial-gradient(#fff, #e5eeff)">Designed for a wide range</div>
+          <div style="position: absolute; inset: 0; z-index: 2; opacity: 0; transform: translateX(-300px); background: radial-gradient(#fff, #e5eeff)">Establish your brand</div>
+        </div>
+      </div>
+      <div style="height: 1500px"></div>`;
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      root.style.overflow = "";
+      document.body.style.overflow = "";
+    }
+  });
+
+  it("judges text in a sticky section that an opaque section covers whole later (nowports.com)", async () => {
+    document.body.innerHTML = pile("");
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    engine.stop();
+
+    document.body.innerHTML = pile(
+      '<b style="position: absolute; top: -40px; left: 0; width: 200px; height: 30px; background: rgba(0, 0, 0, 0.5)"></b>'
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("passes a card a fade at the edge of its row covers only until the row scrolls (jointaro.com)", async () => {
+    await expect(
+      askedAbout(fadedRow("rgb(87, 87, 87)", "right", 80))
+    ).resolves.toStrictEqual([]);
+
+    await expect(
+      askedAbout(fadedRow("rgb(87, 87, 87)", "left", 0))
+    ).resolves.toStrictEqual(["One questions: review"]);
+
+    await expect(
+      askedAbout(
+        fadedRow("rgb(87, 87, 87)", "right", 80).replace(
+          "overflow-x: auto",
+          "overflow-x: hidden"
+        )
+      )
+    ).resolves.toStrictEqual(["Three questions: review"]);
+
+    await expect(
+      askedAbout(fadedRow("rgb(170, 170, 170)", "right", 80))
+    ).resolves.toContain("One questions: certain");
+  });
+
+  it("judges text in an app shell over the section color at z-index -2, unless a box in between paints over it (craftcoffee.com)", async () => {
+    const cases = [
+      appShell("", "", REPLAYS ? "" : "contrast:review"),
+      appShell("html { background: #fff }", "", "contrast:certain"),
+      appShell("", "background: #fff", "contrast:certain"),
+      appShell("", "background: rgba(255, 255, 255, 0.5)", "contrast:review"),
+    ];
+
+    for (const html of cases) {
+      document.body.innerHTML = html;
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+      engine.stop();
+    }
+  });
+
+  it("counts an out-of-flow or non-cell child of a row as one column", async () => {
+    document.body.innerHTML = [
+      darkColumn(
+        `<th style="position: absolute; left: 0; width: 110px; background: #fff">Seats</th><td style="color: #e5e7eb" data-expect="">Basic plan</td><td style="color: #666" data-expect="">Pro plan</td>`
+      ),
+      darkColumn(
+        `<th style="position: absolute; left: 0; width: 110px; background: #fff">Seats</th><td style="color: #666" data-expect="contrast:certain">Basic plan</td>`
+      ),
+      darkColumn(
+        `<td style="display: block; background: #fff">a</td><td style="display: block; background: #fff">b</td><td style="color: #666" data-expect="contrast:certain">Pro plan</td>`
+      ),
+    ].join("");
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about text over a see-through card whose wrapper drops a shadow, and judges text beside it", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; height: 200px; background: #fff; font: 16px/20px Arial">
+        <div style="position: absolute; left: 20px; top: 20px; width: 300px; height: 160px; filter: drop-shadow(0 0 10px #000)"><div style="width: 300px; height: 60px; background: rgba(0, 0, 0, 0.45)"></div></div>
+        <p style="position: absolute; left: 60px; top: 25px; margin: 0; color: #fff" data-expect="contrast:review">Over the glass card</p>
+        <p style="position: absolute; left: 60px; top: 150px; margin: 0; color: #444" data-expect="">Under the glass card</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about a sticky title that stays above the sections sliding under it", async () => {
+    document.body.innerHTML = `
+      <div>
+        <h2 style="position: sticky; top: 24px; z-index: 2; margin: 0; font: 700 18px/24px Arial; color: #333" data-expect="contrast:review">How it works</h2>
+        <section style="position: sticky; top: 0; height: 500px; background: #fff"></section>
+        <section style="position: sticky; top: 0; height: 500px; background: #101828"></section>
+      </div>
+      <div style="height: 1500px"></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges a list a stylesheet centers under a fade where it stands", async () => {
+    for (const place of ["class", "style", "eased"]) {
+      document.body.innerHTML = `
+        <style>.centered { transform: translateY(-50%) } .eased { transform: translateY(-50%); transition: all 0.2s }</style>
+        <div style="position: relative; width: 300px; height: 160px; -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent)">
+          <div ${place === "style" ? `style="transform: translate3d(0, -50%, 0)"` : `class="${place === "class" ? "centered" : "eased"}"`} id="list"><p style="margin: 0; color: #666" data-expect="">Row one</p><p style="margin: 80px 0 0; color: #666" data-expect="contrast:certain">Row two</p></div>
+        </div>`;
+
+      const list = document.querySelector<HTMLElement>("#list");
+
+      list?.style.setProperty("position", "absolute");
+      list?.style.setProperty("top", "50%");
+      list?.style.setProperty("font", "16px/20px Arial");
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+      engine.stop();
+    }
+  });
+
+  it("asks about a row that a loop carries over a dark block or under a wide veil", async () => {
+    await expect(
+      askedAbout(carriedStrip("width: 220px; background: #222"))
+    ).resolves.toContain("Slack: review");
+
+    await expect(
+      askedAbout(
+        carriedStrip(
+          "width: 225px; z-index: 2; background: rgba(255, 255, 255, 0.7)"
+        )
+      )
+    ).resolves.toContain("Slack: review");
+
+    await expect(
+      askedAbout(
+        carriedStrip(
+          "width: 160px; z-index: 2; background: linear-gradient(to right, #fff, transparent)"
+        )
+      )
+    ).resolves.toStrictEqual([]);
+  });
+
+  it("asks about the row that rests under a fade when no scroll takes it out", async () => {
+    const reversed = "display: flex; flex-direction: column-reverse";
+
+    for (const [style, rows, expected] of [
+      ["", OLDER + NEWEST, ["Newest: review"]],
+      ["box-sizing: border-box; padding-bottom: 60px", OLDER + NEWEST, []],
+      [reversed, NEWEST + OLDER, ["Newest: review"]],
+      ["scroll-snap-type: y mandatory", CAPTIONS, ["Caption: review"]],
+    ] as const) {
+      await expect(askedAbout(chat(style, rows))).resolves.toStrictEqual(
+        expected
+      );
+    }
+  });
+
+  it("gives text in nested scrollers under a fade one answer, whatever is scrolled", async () => {
+    const list = `<div style="height: 200px">Intro</div><div style="height: 120px; overflow-y: auto">${OLDER}${NEWEST}</div>`;
+    const code = `<div style="height: 256px">Intro</div><pre style="margin: 0; overflow-x: auto; font: inherit"><code>${"npm install ".repeat(12)}</code></pre>`;
+    const more = `<div style="height: 200px"></div>`;
+
+    for (const [rows, expected] of [
+      [list + more, 0],
+      [list, 1],
+      [code + more, 0],
+      [code, 1],
+    ] as const) {
+      const counts: number[] = [];
+
+      for (const top of [0, 60, 9999]) {
+        document.body.innerHTML = chat("", rows);
+
+        document
+          .querySelector("[style*='height: 300px; overflow']")
+          ?.scrollTo(0, top);
+
+        const run = await audit("aa", [contrast]);
+
+        counts.push(run.issues.size);
+        run.stop();
+      }
+
+      expect(counts).toStrictEqual([expected, expected, expected]);
+    }
+  });
+
+  it("asks about a slid row under a fade that no slide can clear", async () => {
+    for (const mask of [
+      "mask: linear-gradient(#000, #000) top / 100% calc(100% - 80px) no-repeat, linear-gradient(#000, transparent) bottom / 100% 80px no-repeat",
+      "mask-image: radial-gradient(ellipse at top, #000 40%, transparent 72%)",
+      "mask-image: linear-gradient(170deg, #000 50%, transparent 85%)",
+    ]) {
+      for (const shift of ["0px", "-150px"]) {
+        const asked = await askedAbout(`
+          <div style="width: 600px; height: 240px; overflow: hidden; background: #fff; color: #595959; font: 16px/20px Arial; ${mask}">
+            <div style="height: 180px"></div>
+            <div style="overflow: hidden"><div style="display: flex; width: max-content; will-change: transform; transform: translate3d(${shift}, 0px, 0px)">${TITLES.map((name) => `<span style="flex: none; width: 150px; padding: 10px 0; text-align: center">${name}</span>`).join("")}</div></div>
+          </div>`);
+
+        expect(asked).toHaveLength(4);
+
+        expect(asked.every((line) => line.endsWith("review"))).toBe(true);
+      }
+    }
+  });
+
+  it("asks about a list that a finished reveal left with an identity transform", async () => {
+    for (const reveal of [
+      "opacity: 1; transform: translateY(0px); transition: opacity 0.6s ease, transform 0.6s ease",
+      "transform: scale(1); transition: transform 0.3s",
+    ]) {
+      await expect(askedAbout(fadedList(reveal))).resolves.toStrictEqual([
+        "Charlie: review",
+        "Delta: review",
+        "Echo: review",
+        "Fox: review",
+      ]);
+    }
+  });
+
+  it("asks about the last rows under a fade that the wrapper draws with a pseudo-element", async () => {
+    await expect(askedAbout(hemmed(OLDER + NEWEST))).resolves.toStrictEqual([
+      "Newest: review",
+    ]);
+
+    await expect(
+      askedAbout(hemmed(`${OLDER}${NEWEST}<div style="height: 60px"></div>`))
+    ).resolves.toStrictEqual([]);
+  });
+
+  it("judges long text by its first and last line and a row by the scroller that moves it past the fade", async () => {
+    for (const [inner, edge, expected] of LONG_ROWS) {
+      const counts: number[] = [];
+
+      for (const to of [0, 60, 9999]) {
+        document.body.innerHTML = edged(inner, edge);
+
+        for (const el of document.querySelectorAll("[data-x], [data-y]")) {
+          el.scrollTo(
+            Number(el.matches("[data-x]")) * to,
+            Number(el.matches("[data-y]")) * to
+          );
+        }
+
+        const run = await audit("aa", [contrast]);
+
+        counts.push(run.issues.size);
+        run.stop();
+      }
+
+      expect(counts).toStrictEqual([expected, expected, expected]);
+    }
+  });
+
+  it("keeps a mask on content nothing proves to slide past it", async () => {
+    for (const list of ["", "transform: none", "will-change: transform"]) {
+      await expect(askedAbout(fadedList(list))).resolves.toStrictEqual([
+        "Delta: certain",
+        "Echo: certain",
+        "Fox: certain",
+      ]);
+    }
+
+    await expect(
+      askedAbout(fadedList("transform: translate(0px, 0px)"))
+    ).resolves.toStrictEqual([
+      "Charlie: review",
+      "Delta: review",
+      "Echo: review",
+      "Fox: review",
+    ]);
+
+    await expect(
+      askedAbout(tape("text-transform: capitalize"))
+    ).resolves.toStrictEqual(["Alpha: certain", "Delta: certain"]);
+  });
+
+  it("asks about the last rows under a fade whose transition covers every property", async () => {
+    const rows = TITLES.map(
+      (name) => `<p style="margin: 0; padding: 10px">${name}</p>`
+    ).join("");
+
+    for (const [property, expected] of [
+      ["all", ["Golf: review", "Hotel: review"]],
+      ["opacity", []],
+    ] as const) {
+      await expect(
+        askedAbout(`
+          <style>.ab-list { position: relative; width: 400px; background: #fff; color: #595959; font: 16px/20px Arial; }
+          .ab-list::after { content: ""; position: absolute; ${FOOT}; pointer-events: none; transition: ${property} 0.3s; }</style>
+          <div class="ab-list"><div style="height: 240px; overflow-y: auto">${rows}</div></div>`)
+      ).resolves.toStrictEqual(expected);
+    }
+  });
+
+  it("keeps a fade that runs across the way the row slides", async () => {
+    for (const shift of ["0px", "-240px"]) {
+      const asked = await askedAbout(stories(shift));
+
+      expect(asked).toHaveLength(3);
+
+      expect(asked.every((line) => line.endsWith("certain"))).toBe(true);
+    }
+  });
+
+  it("lifts the mask from a row a script slides wherever the row stands", async () => {
+    for (const track of [
+      "transform: translate3d(0, 0, 0); will-change: transform",
+      "transform: translateX(-0.5px); will-change: transform",
+      "transform: translateX(-10px)",
+      "transform: translate3d(16px, 0, 0); transition-property: transform",
+      "transform: translateX(-140px)",
+      "translate: calc(0% - 140px) 0; transition: translate 0.3s",
+    ]) {
+      await expect(askedAbout(tape(track))).resolves.toStrictEqual([]);
+    }
+
+    await expect(askedAbout(tape(""))).resolves.toStrictEqual([
+      "Alpha: certain",
+      "Delta: certain",
+    ]);
+
+    for (const track of [
+      "will-change: transform",
+      "translate: 0px; transition: translate 0.3s",
+      "transform: matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1); transition: opacity 1s, transform 1s",
+    ]) {
+      await expect(askedAbout(tape(track))).resolves.toStrictEqual([
+        "Alpha: review",
+        "Delta: review",
+      ]);
+    }
+  });
+
+  it("does not take a shift of a few pixels for a slide that lifts a mask", async () => {
+    await expect(askedAbout(nudged(8))).resolves.toStrictEqual(["Two: review"]);
+
+    await expect(askedAbout(nudged(-60))).resolves.toStrictEqual([]);
+  });
+
+  it("asks about a table column under rows that start with a counter", async () => {
+    await expect(
+      askedAbout(
+        `<style>.counted tr::before { content: "1" }</style><div class="counted">${darkColumn(`<td style="color: #e5e7eb">Basic</td><td style="color: #444">Free</td>`)}</div>`
+      )
+    ).resolves.toStrictEqual(["Basic: review", "Free: review"]);
+  });
+
+  it("asks about text over a pseudo-element whose wrapper drops a shadow", async () => {
+    for (const paint of [
+      'content: ""; background: rgba(0, 0, 0, 0.45)',
+      "content: linear-gradient(#555, #555)",
+    ]) {
+      await expect(
+        askedAbout(`
+        <style>.pane { position: relative; width: 300px; height: 60px } .pane::before { ${paint}; position: absolute; inset: 0 }</style>
+        <div style="position: relative; height: 120px; background: #fff; font: 16px/20px Arial">
+          <div style="position: absolute; left: 20px; top: 20px; filter: drop-shadow(0 0 10px rgba(0, 0, 0, 0.4))"><div class="pane"></div></div>
+          <p style="position: absolute; left: 40px; top: 40px; margin: 0; color: #fff">Label</p>
+        </div>`)
+      ).resolves.toStrictEqual(["Label: review"]);
+    }
+  });
+
+  it("keeps a heading clear of the gradient words that follow it on tight lines (teamgather.co)", async () => {
+    document.body.innerHTML = [
+      tightHeading("rgb(29, 28, 31)", "0", ""),
+      tightHeading("rgb(170, 170, 170)", "0", "contrast:certain"),
+      tightHeading(
+        "rgb(29, 28, 31)",
+        "8px solid rgb(40, 40, 40)",
+        "contrast:review"
+      ),
+    ].join("");
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges text on an opaque scroller by its own floor, whatever the page paints under it (wit.ai)", async () => {
+    for (const place of ["fixed", "absolute"]) {
+      document.body.innerHTML = overFixed(place);
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+      engine.stop();
+    }
+  });
+
+  it("does not count a cookie window that drops its shadow through a wrapper as cover (striga.com)", async () => {
+    document.body.innerHTML = `
+      <p style="margin: 0; padding: 20px; font: 12px/16px Arial; color: rgb(124, 124, 124); background: #f8f8f7" data-expect="contrast:certain">Local rails in 80+ countries</p>
+      <p style="margin: 0; padding: 20px; font: 12px/16px Arial; color: rgb(60, 60, 60); background: #f8f8f7" data-expect="">Money settles in seconds</p>
+      <div style="height: 3000px"></div>
+      <div style="position: fixed; inset: 0; z-index: 9; pointer-events: none; filter: drop-shadow(rgba(0, 0, 0, 0.05) 0 4px 12px)">
+        <div style="position: fixed; right: 20px; bottom: 20px; width: 270px; height: 180px; overflow: auto; background: #fff; clip-path: inset(0 round 12px)">
+          <p style="font: 12px/16px Arial; color: #222" data-expect="">This site uses cookies</p>
+          <button style="border: 0; background: #1a1a1a; color: #fff" data-expect="">Accept</button>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.runIf(REPLAYS)(
+    "reads a fixed picture behind text in a wrapper that clips sideways (alpaca.markets)",
+    async () => {
+      const lines = encodeURIComponent(
+        '<svg width="100%" height="100%" viewBox="0 0 800 900" fill="none" xmlns="http://www.w3.org/2000/svg"><line x1="50" x2="50" y2="900" stroke="#e3ddcc"/></svg>'
+      );
+
+      document.body.innerHTML = `
+        <div style="position: relative; isolation: isolate; overflow-x: clip">
+          <div style="position: fixed; inset: 0; z-index: -30; background: rgb(252, 251, 250)"></div>
+          <div style="position: fixed; inset: 0; z-index: -10; background: url(&quot;data:image/svg+xml,${lines}&quot;) 50% 0 / 800px 900px repeat-y"></div>
+          <p style="margin: 0; padding: 20px; font: 600 40px Arial; color: rgb(40, 38, 37)" data-expect="">Agent first</p>
+          <p style="margin: 0; padding: 20px; font: 16px Arial; color: rgb(130, 130, 130)" data-expect="contrast:certain">Set up in minutes</p>
+          <div style="height: 3000px"></div>
+        </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.runIf(REPLAYS)(
+    "reads a fixed fill inside a clipped wrapper that scrolls with the text (hypermile.ai)",
+    async () => {
+      const root = document.documentElement;
+
+      root.style.overflow = "hidden auto";
+      document.body.style.overflow = "hidden";
+
+      document.body.innerHTML = `
+        <div style="position: relative">
+          <div style="position: absolute; inset: 0; clip-path: inset(0)"><div style="position: fixed; inset: 0; background: rgb(62, 48, 113)"></div></div>
+          <div style="position: relative; padding: 40px 20px">
+            <p style="margin: 0; font: 700 39px Arial; color: #fff" data-expect="">State of the art</p>
+            <p style="margin: 0; font: 16px Arial; color: rgb(110, 110, 140)" data-expect="contrast:certain">Fuel saved per truck</p>
+          </div>
+          <div style="height: 3000px"></div>
+        </div>`;
+
+      try {
+        engine = await audit("aa", [contrast]);
+
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      } finally {
+        root.style.overflow = "";
+        document.body.style.overflow = "";
+      }
     }
   );
 });

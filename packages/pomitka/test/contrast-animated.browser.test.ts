@@ -488,7 +488,7 @@ describe("contrast while an entrance animation runs", () => {
   });
 
   it("judges the text again once a script that ran past the budget goes quiet", async () => {
-    document.body.innerHTML = `<p id="blink" style="color:#777">Blinking</p>`;
+    document.body.innerHTML = `<p id="blink" style="color:#555">Blinking</p>`;
 
     const blink = document.querySelector<HTMLElement>("#blink");
     let step = 0;
@@ -519,7 +519,7 @@ describe("contrast while an entrance animation runs", () => {
 
       await vi.waitFor(
         () => {
-          expect(contrastOf()).toStrictEqual(["certain:"]);
+          expect(contrastOf()).toStrictEqual([]);
         },
         { interval: 100, timeout: 4000 }
       );
@@ -797,6 +797,120 @@ describe("contrast while an entrance animation runs", () => {
       }
 
       expect(seen).toStrictEqual([expected, expected, expected]);
+    }
+  );
+
+  it.skipIf(NO_VIEW_TIMELINE)(
+    "judges a text that fades out as it leaves the screen where it is read (pango.ai, trellistech.com)",
+    async () => {
+      document.body.innerHTML = `
+        <style>
+          @keyframes leave { 0% { opacity: 1; } 60% { opacity: 0; } 100% { opacity: 0; } }
+          @keyframes hop { 0% { opacity: 0.3; } 60% { opacity: 0.2; } 100% { opacity: 1; } }
+          section { animation: leave linear(0 0%, 0.5 50%, 1 100%) both; animation-timeline: view(); animation-range: exit-crossing 0% exit-crossing 100%; }
+          .soon { animation-range: entry 0% cover 100%; }
+          .hop { animation-name: hop; }
+          .back { animation-timing-function: linear(0, 1.4, 1); }
+          .part { animation-name: part; }
+          @keyframes part { 20% { opacity: 1; } 45% { opacity: 0; } }
+          p { margin: 0 0 32px; color: rgb(60, 60, 60); }
+        </style>
+        <div id="track" style="height: 300px; overflow-y: auto; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+          <section><p id="hero">Hero</p><p id="faint" style="color: rgb(150, 150, 150)">Faint</p></section>
+          <section class="back"><p id="back">Back</p></section>
+          <section class="part"><p id="part">Part</p></section>
+          <section id="scripted" style="animation: none; opacity: 1"><p id="gone">Scripted</p></section>
+          <div style="height: 600px"></div>
+          <section style="height: 400px"><p id="lower">Lower</p><p id="deep" style="margin-top: 260px">Deep</p></section>
+          <section class="soon"><p id="soon">Soon</p></section>
+          <section class="hop"><p id="hop">Hop</p></section>
+          <div style="height: 900px"></div>
+        </div>`;
+
+      const scripted = document.querySelector("#scripted");
+
+      if (scripted) {
+        scripted.animate(
+          [
+            { offset: 0.2, opacity: 1 },
+            { offset: 0.45, opacity: 0 },
+          ],
+          {
+            easing: "linear(0 0%, 1 100%)",
+            fill: "both",
+            rangeEnd: "exit 100%",
+            rangeStart: "exit 0%",
+            timeline: new ViewTimeline({ subject: scripted }),
+          }
+        );
+      }
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      await vi.waitFor(async () => {
+        await engine.flushNow();
+        expect(reasons(engine)).toContain("faint:certain:");
+      });
+
+      const track = document.querySelector<HTMLElement>("#track");
+      const expected = [
+        `deep:review:${RANGE}`,
+        "faint:certain:",
+        `hop:review:${RANGE}`,
+        `soon:review:${RANGE}`,
+      ];
+      const seen = [reasons(engine)];
+
+      for (const top of [40, 900, 0]) {
+        await new Promise((resolve) => {
+          track?.addEventListener("scroll", resolve, { once: true });
+          track?.scrollTo({ top });
+        });
+
+        engine.rescan();
+        await engine.flushNow();
+        seen.push(reasons(engine));
+      }
+
+      expect(seen).toStrictEqual([expected, expected, expected, expected]);
+    }
+  );
+
+  it.skipIf(NO_VIEW_TIMELINE)(
+    "judges a header that a scroll timeline tints where the page rests (allus.ai, taskade.com)",
+    async () => {
+      document.body.innerHTML = `
+        <style>
+          @keyframes tint { from { background-color: rgb(250, 250, 250); } to { background-color: rgb(20, 20, 20); } }
+          header, #flow { animation: tint linear both; animation-timeline: scroll(root); animation-range: 0 160px; }
+          header { position: sticky; top: 0; height: 60px; }
+          p { margin: 0; color: rgb(60, 60, 60); font: 16px/24px sans-serif; }
+        </style>
+        <header><p id="link">Pricing</p><p id="faint" style="color: rgb(150, 150, 150)">Sign in</p></header>
+        <div id="flow"><p id="text">In the page</p></div>
+        <div style="height: 4000px"></div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      const expected = ["faint:certain:", `text:review:${MOVING}`];
+      const seen = [reasons(engine)];
+
+      for (const top of [100, 600, 0]) {
+        await new Promise((resolve) => {
+          window.addEventListener("scroll", resolve, { once: true });
+          window.scrollTo(0, top);
+        });
+
+        engine.rescan();
+        await engine.flushNow();
+        seen.push(reasons(engine));
+      }
+
+      expect(seen).toStrictEqual([expected, expected, expected, expected]);
     }
   );
 

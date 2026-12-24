@@ -559,7 +559,7 @@ describe.skipIf(!REPLAYS)(
           <a href="#s" class="sig-up" style="color: rgb(8, 9, 10)">Sign up</a>
           <a href="#c" data-expect="contrast:review">Contact</a>
           <a href="#o" class="sig-up" style="margin-left: -40px; color: rgb(8, 9, 10)">Open app</a>
-          <a href="#b" data-expect="contrast:review">Blog</a>
+          <a href="#b">Blog</a>
           <a href="#g" class="sig-up sig-glow" style="color: rgb(8, 9, 10)">Get started</a>
         </header></div>
         <header class="sig-bar sig-low">

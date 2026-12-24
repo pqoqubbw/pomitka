@@ -1,7 +1,5 @@
-import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
-  behindModal,
   describe,
   isAriaHidden,
   isFocusable,
@@ -10,10 +8,24 @@ import {
   clipsAll,
 } from "../core/dom";
 import { closestOf, hasAttrOf, matchesOf } from "../core/el";
-import { epochMemo, indexIn } from "../core/epoch";
+import { indexIn } from "../core/epoch";
 import { FOCUS_GUARDS } from "../core/focus-guards";
+import {
+  acrossShadows,
+  closesUp,
+  matchesModal,
+  modalOver,
+} from "../core/modal";
 import { code, note } from "../core/sheet";
-import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const HELP = "keyboard users reach it, but screen readers announce nothing";
 
@@ -40,34 +52,35 @@ const isGuard = (el: Element): boolean => {
   return empty && (Number(style.opacity) === 0 || clipsAll(style));
 };
 
-const openModals = (): readonly Element[] =>
-  epochMemo("hidden-focus:modals", () =>
-    [...DOC.querySelectorAll(document, '[aria-modal="true" i]')].filter(
-      (modal) => modal.checkVisibility()
-    )
-  );
+const leaks = (el: Element): boolean =>
+  isAriaHidden(el) &&
+  isFocusable(el) &&
+  !isInert(el) &&
+  closestOf(el, HIDDEN_BY_POPUP) === null &&
+  !matchesOf(el, FOCUS_GUARDS);
 
-const hiddenBehind = (modal: Element): readonly Element[] =>
+const hiddenBehind = (modal: Element, ctx: RuleContext): readonly Element[] =>
   indexIn("hidden-focus:behind", modal, () =>
-    [...DOC.querySelectorAll(document, FOCUSABLE)].filter(
+    acrossShadows(ctx, FOCUSABLE).filter(
       (el) =>
-        !modal.contains(el) &&
-        isAriaHidden(el) &&
-        isFocusable(el) &&
-        !isInert(el) &&
-        !behindModal(el) &&
+        !ctx.isOwn(el) &&
+        ctx.audits?.(el) !== false &&
+        leaks(el) &&
+        modalOver(el, ctx) === modal &&
         isRendered(el)
     )
   );
 
-const modalFinding = (el: Element): Finding | null | undefined => {
-  const modal = openModals().find((open) => !open.contains(el));
-
-  if (modal === undefined) {
-    return undefined;
+const modalFinding = (
+  el: Element,
+  modal: Element,
+  ctx: RuleContext
+): Finding | null => {
+  if (matchesModal(modal)) {
+    return null;
   }
 
-  const behind = hiddenBehind(modal);
+  const behind = hiddenBehind(modal, ctx);
 
   return behind[0] === el
     ? {
@@ -79,22 +92,17 @@ const modalFinding = (el: Element): Finding | null | undefined => {
     : null;
 };
 
-const check = (el: Element): Finding | null => {
-  if (
-    !isAriaHidden(el) ||
-    !isFocusable(el) ||
-    isInert(el) ||
-    behindModal(el) ||
-    closestOf(el, HIDDEN_BY_POPUP) !== null ||
-    matchesOf(el, FOCUS_GUARDS)
-  ) {
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  if (!leaks(el)) {
+    closesUp(el, ctx);
+
     return null;
   }
 
-  const modal = modalFinding(el);
+  const modal = modalOver(el, ctx);
 
-  if (modal !== undefined) {
-    return modal;
+  if (modal !== null) {
+    return modalFinding(el, modal, ctx);
   }
 
   if (isGuard(el)) {

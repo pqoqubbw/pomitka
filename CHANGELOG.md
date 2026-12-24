@@ -105,9 +105,80 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` follows the browser on what clips a text: `overflow` on an inline element clips nothing, and a query container does not hold absolutely positioned text. Tooltips and badges in such boxes used to pass without a look.
 - `contrast` sees a sticky layer under a text of the same section, such as a photo that stays in place while the headline scrolls over it. The section's own background used to hide the layer from the check, so faint text could pass.
 - `contrast` checks many texts over one large inline SVG faster. A page with 300 texts over a drawing of 3,000 shapes takes about 0.2 seconds instead of 3.
+- `contrast` judges the visible part of a text that its box cuts off, such as a line that ends in an ellipsis or a line clamp. It used to leave such text for `review` over an uneven background.
+- `contrast` waits for a fade that starts while a check is running. It used to judge the half faded frame, so a card that fades in could fail for a second or two and then pass.
+- `contrast` gives `review` for a heading split into words or letters that light up one by one on scroll. Each dim word used to be a failure at the top of the page and pass once it was read.
+- `contrast` skips text below 5% opacity, the same way it skips text at 0. Some themes park a section at 1% opacity until it scrolls into view.
 - `contrast` no longer counts the background of a scroll box under absolutely positioned text that has left the box.
 - `contrast` looks inside a scroll area that sits in a sticky or fixed layer under a text. A dark carousel there used to be missed, so dark text passed and light text failed.
 - `contrast` follows a line that runs past its own box when it looks for what lies under the text.
+- `contrast` orders the pseudo-elements of a flex or grid box against its items by `z-index`, so text raised above a dark veil is no longer reported as a failure.
+- `contrast` fails text that a script fades when it is too faint even at full opacity. It used to answer `review` for as long as the fade ran.
+- `contrast` judges text in a demo that a script fades in and out in a loop at its strongest opacity, the same way it reads a CSS animation. Text that pulses between two visible opacities still has to pass at both.
+- `contrast` bounds a faint pseudo-element it can't read, such as film grain on `body::after` at 2% opacity, by that opacity. One such layer used to turn every text on the page into `review`.
+- `contrast` works out where a block `::before` or `::after` stands and passes over it when the text stays clear of it, also for text inside a scaled mock-up. It also reads mask tiles sized on one axis, such as `10px auto`, so corner marks no longer count as a layer over the whole card.
+- `contrast` reads `transform: perspective(1200px)`, which Framer sets on sections, as no transform when nothing in it leaves the plane. Every text in such a section used to be `review`.
+- `contrast` no longer waits over and over for a text a script fades in when the page is so busy that one check takes longer than 5 seconds. Such a text was missing from the report.
+- `contrast` keeps the answer a text in a fixed or sticky layer got at the top of the page while the page scrolls under it, also when the header or the hero restyles itself on scroll. When a layer that meets the text changes while the page holds still, such as a carousel slide, a bar that appears or a theme switch, the text is checked again.
+- `contrast` judges cards in a carousel that fades at its own edges with the fade left out when the text can scroll clear of it. It used to ask about every card with a decoration under the text.
+- `contrast` keeps a failure in place for up to 3 seconds while something moves over the text, if the color of the text and its background stay the same. A falling snowflake or a sliding card no longer turns the failure into "Contrast?" and back.
+- `contrast` judges a text that fades out as it leaves the screen where it is read, and a fixed or sticky header that a scroll timeline tints at the top of the page. It also reads the `linear()` easing Motion writes for scroll fades. All of these used to be `review`.
+- `contrast` reads the pixels under a text with a `text-shadow`. White text with a dark shadow over a dark photo passes when it is readable both without the shadow and on the shadow's own color. Such text, and see-through text with a shadow, used to be `review`.
+- `contrast` counts the opacity of a wrapper around a text with a `text-shadow`. White text in a block at 40% opacity used to pass at any contrast.
+- `contrast` copies icons that an `<svg>` draws through `<use>` from another `<svg>` on the page, which is how Framer places its icons, so a text beside such an icon gets a verdict instead of `review`.
+- `contrast` judges text over a glow with a blur of up to 160 px. The limit used to be 64 px.
+- `contrast` judges text on a frosted panel (`backdrop-filter`) that lies under it as a sibling. It counts every color the blur could show through the fill of the panel.
+- `contrast` reads a gradient that `body::before` or another pseudo-element fixes behind the whole page, and bounds a blended one by its opacity.
+- `contrast` reads the pseudo-elements of a box that scrolls, such as a paper texture over a section with `overflow: hidden`. Text in such a box used to be left to `review`.
+- `contrast` bounds a film of SVG noise that a pseudo-element lays over the page by the strength and the tones of the noise, so text far from the threshold gets a verdict. It also judges text on a frosted card through the ring or the sheen drawn over the card.
+- `contrast` counts an empty element with an SVG filter that draws on its own, such as `feTurbulence`, as a layer over the text. Text under it used to pass on colors nobody sees.
+- `contrast` tells a header the page restyles on scroll from a theme change by when the change happened, so a click or a key press right after a scroll no longer changes the verdict.
+- `contrast` passes text that a script holds nearly invisible and shifted, waiting for a reveal, when it is readable at full opacity, and asks for a look when the HTML itself sets such a style. It used to report such text as a failure.
+- `contrast` reads a `border-image` that fills the box as the background of the text. White text on such a panel used to fail against the color under it.
+- `contrast` clears a gradient border cut out by a mask inside a scaled card, so the text in the card gets a verdict.
+- `contrast` asks for a look when the styles of an icon drawn through `<use>` depend on where it stands on the page, and when a filter paints an empty box.
+- `contrast` judges header text again after a theme change that happens close to a scroll. It used to take the change for the header's reaction to the scroll and keep the old answer.
+- `contrast` adds up the see-through layers over a text together with the `::after` of its own box and the opacity of its wrapper. Two veils that were each harmless could hide a failure.
+- `contrast` lays the `::after` of a wrapper over text that has its own `opacity`. It used to fade the pseudo-element together with the text, so the ratio was off in both directions.
+- `contrast` sees a veil over the text that a `<canvas>`, a thick see-through border or a `border-image` paints. Such text used to pass without a look.
+- `contrast` reads the pixels of an image that lies above a text. A see-through image over the text gives `review`, where the text used to pass without a word.
+- `contrast` counts an SVG or a gradient pseudo-element under a text together with the other layers over it.
+- `contrast` no longer takes the border of a wrapper around the whole page for a layer over the text when the page uses `zoom` or a scaled wrapper.
+- `contrast` checks a text again when an image above it finishes loading, and reads images from other hosts that the page may copy.
+- `contrast` gives text near a pulsing ring one answer for the whole pulse and judges the strongest color the ring has where it reaches the text. It used to pass or ask depending on the frame it met. This also covers rings sized in `rem`, inside a shadow root and on `::before` or `::after`.
+- `contrast` reads background pictures in the extension that loaded before you turned it on. It used to ask about text over or near such a picture.
+- `contrast` reads pictures on pages that wrap `fetch`, as error trackers and analytics scripts do. The component used to ask there while the CLI and the extension had an answer.
+- `contrast` counts the shadow of a `::before` or `::after` that reaches the text beside it, in the same box or outside it. It used to ignore such a shadow and pass the text. A checkbox or a status dot whose shadow stays clear of the label no longer turns the label into a question.
+- `contrast` gives one answer beside a `::before` or `::after` whose shadow fades, grows or slides in an endless animation, and checks nearby text again when an element or something inside it gains or loses a shadow. A ring that sweeps over the text between two keyframes counts too.
+- `contrast` passes text at the faded edge of a carousel whose script has already set the start position of the track, also when that position is 0. It used to ask until the carousel moved.
+- `contrast` reads the background of a `<col>` as a layer under the cells of that column. One painted column used to turn every cell of the table into a question.
+- `contrast` no longer asks about the contents list of a docs page because of the sidebar on the other side. Two pinned columns that share no width can't meet on a page that doesn't scroll sideways.
+- `contrast` ignores a closed menu that keeps a trace of opacity, such as `0.0001`. It used to ask about every text the menu lies over.
+- `hidden-focus` sees a modal dialog inside a shadow root, such as a consent banner. It used to report every link of the hidden page behind it as a certain failure, and now asks once. It checks again when the dialog opens or closes, and a closed dialog that only sets `visibility` no longer counts as open.
+- `contrast` stacks the `::before` and `::after` of one element by `z-index`. It used to lay them in document order, which could report a failure on text that passes.
+- `contrast` reads how strong a noise image is when its `data:` URL has an unescaped percent sign or when it sits in the page background, so readable text over faint grain passes.
+- `contrast` computes `mix-blend-mode: soft-light`, where it used to ask.
+- `contrast` no longer asks about a failing text because a closed full-screen menu sits transparent behind the page. A transparent fixed background that may still fade in gives the text over it one answer at every scroll position.
+- `contrast` updates text in a pinned header when the page changes its theme right after a scroll. It used to keep the old answer until the next change.
+- `contrast` no longer switches between a pass and "Contrast?" while a blurred light or a breathing shadow moves near a text, or while an SVG draws in another part of its box.
+- `contrast` judges text that a loop carries under edge overlays or faded pseudo-elements where the text is clear of them. It used to ask about every logo or quote in such a row.
+- `contrast` follows a spinning or overshooting shadow around the text through its whole animation.
+- `contrast` keeps the answer about a text that a script reveals on scroll when the text dims again, and keeps a failure while a script fades the text that has it.
+- `contrast` reads the columns of a table with hidden cells and cells that span columns, and checks the cells again when the style of a `<col>` changes.
+- `contrast` reads `filter: drop-shadow()` by its color, its blur and its distance to the text. The shadow of a nearby icon or card used to turn the text beside it into a question.
+- `contrast` looks past a wrapper that only drops the shadow of what it holds, as the Osano cookie window does.
+- `contrast` treats an opaque gradient on `body` as solid when a layer over it uses a blend mode.
+- `contrast` reads a chevron drawn after a link with a turned border, and the glass a `::before` paints under a navigation bar.
+- `contrast` treats a mask over content that a script slides as a box that clips it. A card resting outside the faded edge used to be judged as if it were in the fade.
+- `contrast` knows that a sticky box stands still when `html` and `body` both hide their overflow, because such a page never scrolls.
+- `contrast` judges text in sticky sections that slide over each other like a stack of cards. An opaque section covers the one before it, so the two never mix.
+- `contrast` judges text in a dialog or a panel with its own opaque background and scroll, whatever the page paints under it.
+- `contrast` reads a fixed background inside a wrapper that clips one axis or scrolls with the text, which is how Gamma builds its pages.
+- `contrast` reads a blurred glow that lies under a frosted bar.
+- `contrast` passes a card or a list row that a fade at the edge of its scroller covers only until the reader scrolls. A row that stays under the fade at the end of the scroll is still a question.
+- `contrast` judges text in a scrolling app shell over a section color at a negative `z-index`. It used to take the background of `body` for a layer above that color and could report readable text as a failure.
+- `contrast` keeps plain words apart from gradient words in the same heading. A gradient clipped to its text paints only inside its own letters.
+- `hidden-focus` keeps its one question about the page behind a dialog when the control that carried it goes away. The question moves to the next hidden control.
 
 ## 0.0.3 (2026-12-15)
 

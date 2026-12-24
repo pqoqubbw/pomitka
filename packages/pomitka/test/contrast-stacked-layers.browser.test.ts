@@ -88,7 +88,7 @@ describe("layers that add up under a text", () => {
         ink: "rgb(51, 51, 51)",
         page: "rgb(255, 255, 255)",
         under:
-          '<div style="position: absolute; inset: -300px; background: linear-gradient(#bbb, #bbb), linear-gradient(#bbb, #bbb), #bbb; background-blend-mode: multiply; filter: blur(80px)"></div>',
+          '<div style="position: absolute; inset: -300px; background: linear-gradient(#bbb, #bbb), linear-gradient(#bbb, #bbb), #bbb; background-blend-mode: multiply; filter: blur(200px)"></div>',
         want: REVIEW,
       },
     ],
@@ -309,6 +309,33 @@ describe("layers that add up under a text", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([
+    ["passes", "rgba(0, 0, 0, 0.5)", "rgba(255, 255, 255, 0.4)", ""],
+    [
+      "fails",
+      "rgba(255, 255, 255, 0.4)",
+      "rgba(0, 0, 0, 0.5)",
+      'data-expect="contrast:certain"',
+    ],
+  ])(
+    "%s text whose ::before is raised above the ::after by z-index",
+    async (_, before, after, want) => {
+      document.body.innerHTML = `
+        <style>
+          .pair::before, .pair::after { content: ""; position: absolute; inset: 0; }
+          .pair::before { z-index: 1; background: ${before}; }
+          .pair::after { background: ${after}; }
+        </style>
+        <div class="pair" style="position: relative; isolation: isolate; width: 300px; background: rgb(255, 255, 255)">
+          <p style="position: relative; margin: 0; color: rgb(0, 0, 0); font: 30px/40px Arial" ${want}>Get a quote</p>
+        </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 
   it("passes text over glows that drift without fading", async () => {
     document.body.innerHTML = `

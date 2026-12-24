@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { SPOT_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS } from "./helpers";
 import { settle } from "./settle";
+
+const NESTS = server.browser === "chromium";
 
 const spotOr = (reason: string): string => (REPLAYS ? SPOT_REASON : reason);
 
@@ -66,6 +69,12 @@ const snapshot = (engine: Engine): string[] =>
 
 const tint = (id: string, mode: string, color: string): string =>
   `#${id}::before { content: ""; position: absolute; inset: 0; border-radius: 9px; mix-blend-mode: ${mode}; background: ${color}; }`;
+
+const mock = (id: string, place: string): string =>
+  `<div style="position: relative; height: 100px"><div style="position: absolute; left: 20px; ${place}; transform: scale(0.9); transform-origin: 0 0; color: #fff"><span id="${id}">A label in a scaled mock-up</span></div></div>`;
+
+const filmOf = (peak: number): string =>
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 ${peak} 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
 
 describe("contrast with pseudo-element fills", () => {
   afterEach(() => {
@@ -486,4 +495,346 @@ describe("contrast with pseudo-element fills", () => {
       "shifted:review:a pseudo-element paints over or under the text",
     ]);
   });
+
+  it("orders a pseudo-element against flex and grid items by their z-index", async () => {
+    document.body.innerHTML = `
+      <style>
+        .row { display: flex; width: 300px; padding: 8px; margin-bottom: 20px; background: #222; ${FONT} }
+        .veil::before { content: ""; position: absolute; inset: 0; z-index: 1; background: rgba(0, 0, 0, 0.5); }
+        .base::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #08090a; }
+        .chip { background: rgb(191, 10, 48); color: #fff; }
+      </style>
+      <div style="position: relative"><div class="row veil"><div style="z-index: 2"><span id="raised" class="chip">Raised flex item</span></div></div></div>
+      <div style="position: relative"><div class="row veil" style="display: grid"><div style="z-index: 1"><span id="level" class="chip">Later at the same level</span></div></div></div>
+      <div style="position: relative"><div class="row veil" style="display: block"><div style="z-index: 2"><span id="block" class="chip">Not an item</span></div></div></div>
+      <div style="position: relative"><div class="row veil"><div style="z-index: 0"><span id="under" class="chip">Item under the veil</span></div></div></div>
+      <div style="position: relative; display: flex; background: #fff"><div class="base" style="position: static; z-index: 0; width: 300px; ${FONT}"><span id="based" style="color: #eee">On the fill of an item</span></div></div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "block:certain:",
+      "under:certain:",
+    ]);
+  });
+
+  it("bounds a faint pseudo-element it cannot read by its opacity, and asks about text that could tip over the threshold", async () => {
+    const grain = `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
+
+    document.body.innerHTML = `
+      <style>
+        .page { position: relative; width: 300px; margin-bottom: 20px; background: #fff; ${FONT} }
+        .page::after { content: ""; position: absolute; inset: 0; z-index: 9; pointer-events: none; opacity: 0.02; background-image: ${grain}; }
+        .fixed::after { position: fixed; z-index: 9999; }
+        .strong::after { opacity: 0.4; }
+        .blend::after { mix-blend-mode: multiply; }
+        .pair::before, .pair::after { content: ""; position: absolute; inset: 0; z-index: 9; opacity: 0.15; mix-blend-mode: difference; background-image: ${grain}; }
+      </style>
+      <div class="page">
+        <span id="dark" style="color: #222">Dark text under the grain</span>
+        <span id="pale" style="color: #bbb">Pale text under the grain</span>
+        <span id="edge" style="color: #767676">Close to the line</span>
+      </div>
+      <div class="page strong"><span id="strong" style="color: #222">Under a strong layer</span></div>
+      <div class="page blend"><span id="blend" style="color: #222">Dark text under a blended layer</span><span id="weak" style="color: #ccc">Pale text under it</span></div>
+      <div class="page pair"><span id="twice" style="color: #282828">Dark text under two layers</span></div>
+      <div class="page fixed"><span id="screen" style="color: #222">Dark text under a fixed layer</span></div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() => snapshot(engine))
+      .toStrictEqual([
+        "edge:review:a pseudo-element paints over or under the text",
+        "pale:certain:",
+        ...(NESTS
+          ? []
+          : ["strong:review:a pseudo-element paints over or under the text"]),
+        "twice:review:a pseudo-element paints over or under the text",
+        "weak:certain:",
+      ]);
+  });
+
+  it("reads a gradient that a pseudo-element fixes behind the whole page", async () => {
+    document.body.innerHTML = `
+      <style>
+        .sky { position: relative; isolation: isolate; width: 300px; background: #f4efe6; ${FONT} }
+        .sky::before { content: ""; position: fixed; inset: 0; z-index: 0; background: radial-gradient(circle at 50% 34%, #f6f2ea 0%, #f4efe6 58%, #efe8dd 100%); }
+        .sky::after { content: ""; position: fixed; inset: 0; z-index: 0; opacity: 0.16; mix-blend-mode: multiply; background: conic-gradient(#000, #fff); }
+        .sky p { position: relative; z-index: 1; margin: 0 }
+      </style>
+      <div class="sky"><p id="ink" style="color: #2a2826">Dark on paper</p><p id="weak" style="color: #ccc8c0">Pale on paper</p><p id="edge" style="color: #706c66">Close to the line</p></div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() => snapshot(engine))
+      .toStrictEqual([
+        "edge:review:a pseudo-element paints over or under the text",
+        ...(REPLAYS
+          ? ["weak:certain:"]
+          : [
+              "ink:review:a pseudo-element paints over or under the text",
+              "weak:review:a pseudo-element paints over or under the text",
+            ]),
+      ]);
+  });
+
+  it.each([
+    [
+      "faint",
+      0.2,
+      [
+        "edge:review:a pseudo-element paints over or under the text",
+        "weak:certain:",
+      ],
+    ],
+    [
+      "heavy",
+      2,
+      [
+        "edge:review:a pseudo-element paints over or under the text",
+        "ink:review:a pseudo-element paints over or under the text",
+        "weak:review:a pseudo-element paints over or under the text",
+      ],
+    ],
+  ] as const)(
+    "bounds a %s film of grain that a pseudo-element fixes over the whole page",
+    async (_name, peak, want) => {
+      document.body.innerHTML = `
+        <style>
+          .film { position: relative; isolation: isolate; width: 300px; background: #0a0b0e; ${FONT} }
+          .film::before { content: ""; position: fixed; inset: 0; z-index: 200; pointer-events: none; opacity: 0.45; background-image: ${filmOf(peak)}; }
+          .film p { margin: 0 }
+        </style>
+        <div class="film"><p id="ink" style="color: #f4f4f5">Light on dark</p><p id="weak" style="color: #3a3d44">Dim on dark</p><p id="edge" style="color: #7a7d84">Close to the line</p></div>
+      `;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await engine.flushNow();
+
+      await expect
+        .poll(() => snapshot(engine))
+        .toStrictEqual(
+          NESTS
+            ? [...want]
+            : ["edge", "ink", "weak"].map(
+                (id) =>
+                  `${id}:review:a pseudo-element paints over or under the text`
+              )
+        );
+    }
+  );
+
+  it.each([
+    [
+      "that paints strongly outside its view box",
+      "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='0.9'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)'/%3E%3Cpath d='M-400 0H0V100H-400ZM100 0H500V100H100Z' fill='%23fff' fill-opacity='.8'/%3E%3C/svg%3E",
+    ],
+    [
+      "whose noise is far finer than its view box",
+      "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='60'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='1' height='1' filter='url(%23n)'/%3E%3C/svg%3E",
+    ],
+  ])("asks about text under a film %s", async (_name, film) => {
+    document.body.innerHTML = `
+        <style>
+          .film { position: relative; isolation: isolate; width: 300px; background: #0a0b0e; ${FONT} }
+          .film::before { content: ""; position: fixed; inset: 0; z-index: 200; pointer-events: none; background: url("data:image/svg+xml,${film}") 0 0/100% 100%; }
+          .film p { margin: 0 }
+        </style>
+        <div class="film"><p id="ink" style="color: #aaa">Pale on dark</p></div>
+      `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() => snapshot(engine))
+      .toStrictEqual([
+        "ink:review:a pseudo-element paints over or under the text",
+      ]);
+  });
+
+  it.each([0, 100])(
+    "follows a pseudo-element that scrolls with its box, scrolled by %s px",
+    async (top) => {
+      document.body.innerHTML = `
+        <style>
+          .reel { position: relative; width: 300px; height: 200px; overflow: auto; background: #fff; ${FONT} }
+          .reel::before { content: ""; position: absolute; inset: 0; background: linear-gradient(#111, #222); }
+          .reel p { position: relative; margin: 0; padding: 210px 0 600px; }
+        </style>
+        <div class="reel"><p id="dark" style="color: #111">Below the fill</p></div>
+        <div class="reel"><p id="pale" style="color: #fff">Below the fill</p></div>
+      `;
+
+      for (const reel of document.querySelectorAll(".reel")) {
+        reel.scrollTop = top;
+      }
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await engine.flushNow();
+
+      await expect
+        .poll(() => snapshot(engine))
+        .toStrictEqual(
+          REPLAYS
+            ? ["pale:certain:"]
+            : ["dark", "pale"].map(
+                (id) =>
+                  `${id}:review:a pseudo-element paints over or under the text`
+              )
+        );
+    }
+  );
+
+  it("ignores a mask of small marks and a block at the edge of a section when the text stays clear of them", async () => {
+    const mark = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 2 8 5 5 8 2 5z'/%3E%3C/svg%3E")`;
+    const marks = ["0 0", "100% 0", "0 100%", "100% 100%"]
+      .map((at) => `${mark} ${at} / 10px auto no-repeat`)
+      .join(", ");
+
+    document.body.innerHTML = `
+      <style>
+        .framed { position: relative; width: 300px; height: 100px; margin: 20px; background: #fff; ${FONT} }
+        .framed::after { content: ""; position: absolute; inset: -5px; background: #c7c8ce; mask: ${marks}; }
+        .sheet { width: 400px; margin: 20px; background: #000; ${FONT} }
+        .sheet::before, .sheet::after { content: ""; display: block; height: 36px; background: #f9f9f9; }
+        .sheet::before { border-radius: 0 0 36px 36px; }
+      </style>
+      <div class="framed"><p style="margin: 30px 40px"><span id="inside" style="color: #222">Between the marks</span></p><span id="over" style="position: absolute; left: 0; top: 40px; color: #222">Over a mark</span></div>
+      <div class="sheet"><p style="margin: -20px 0 0; height: 20px"></p>${mock("clear", "top: 20px")}</div>
+      <div class="sheet">${mock("meets", "top: -30px")}</div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "meets:review:a pseudo-element paints over or under the text",
+      "over:review:a pseudo-element paints over or under the text",
+    ]);
+  });
+
+  it("reads a card with transform: perspective() like a flat one, and asks about a card that leans", async () => {
+    document.body.innerHTML = `
+      <style>
+        .card { position: relative; width: 300px; margin: 20px; padding: 20px; background: #f4f5f7; ${FONT} }
+        .card::after { content: ""; position: absolute; inset: 0; border: 1px solid #ebecf0; }
+        .shade { position: absolute; inset: 0; background: #22252b; }
+        .card span { position: relative; }
+      </style>
+      <div style="transform: perspective(1200px)">
+        <div class="card"><span id="dark" style="color: #222">Dark on the card</span></div>
+        <div class="card"><span id="pale" style="color: #bbb">Pale on the card</span></div>
+        <div class="card"><div class="shade"></div><span id="shaded" style="color: #fff">On a shade</span></div>
+      </div>
+      <div style="margin-top: 200px; transform: perspective(300px) rotateY(20deg)"><div class="card"><div class="shade"></div><span id="leans" style="color: #fff">On a leaning card</span></div></div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "leans:review:a pseudo-element paints over or under the text",
+      "pale:certain:",
+      ...(REPLAYS
+        ? []
+        : [
+            "shaded:review:measured on its own background, but another element might cover it",
+          ]),
+    ]);
+  });
+
+  it("keeps a turned chevron after the text out of it, and asks when it reaches back (gobble.com)", async () => {
+    const chevron =
+      'content: ""; display: inline-block; width: 7px; height: 7px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg)';
+
+    document.body.innerHTML = `
+      <style>
+        header { padding: 20px; background: rgb(157, 21, 37); }
+        a { display: inline-block; margin-right: 30px; color: #fff; font: 600 18px/23px Arial; }
+        #nudged::after { ${chevron}; position: relative; top: -2px; left: 8px; }
+        #spaced::after { ${chevron}; margin-left: 8px; }
+        #middle::after { ${chevron}; margin-left: 8px; vertical-align: middle; }
+        #tight::after { ${chevron}; }
+        #back::after { ${chevron}; position: relative; left: -8px; }
+        #high::after { ${chevron}; margin-left: 8px; vertical-align: 14px; }
+      </style>
+      <header>
+        <a id="nudged">Our plans</a>
+        <a id="spaced">Our plans</a>
+        <a id="middle">Our plans</a>
+        <a id="tight">Our plans</a>
+        <a id="back">Our plans</a>
+        <a id="high">Our plans</a>
+      </header>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "back:review:a pseudo-element paints over or under the text",
+      "high:review:a pseudo-element paints over or under the text",
+      "tight:review:a pseudo-element paints over or under the text",
+    ]);
+  });
+
+  it.runIf(REPLAYS)(
+    "bounds the glass a bar paints in ::before by its fill (remix.com)",
+    async () => {
+      document.body.innerHTML = `
+      <style>
+        nav { position: fixed; z-index: 9; left: 0; right: 0; height: 50px; ${FONT} }
+        nav::before { content: ""; position: absolute; inset: 0; z-index: 0; backdrop-filter: blur(10px) saturate(1.4); }
+        nav span { position: relative; z-index: 1; display: inline-block; padding: 16px; }
+        .thick::before { background: rgba(255, 255, 255, 0.88); }
+        .thin::before { background: rgba(255, 255, 255, 0.4); }
+        .round::before { background: rgba(255, 255, 255, 0.88); border-radius: 25px; }
+        .short::before { right: auto; width: 40px; background: rgba(255, 255, 255, 0.88); }
+      </style>
+      <nav class="thick" style="top: 0"><span id="dark" style="color: rgb(49, 59, 77)">Solutions</span><span id="pale" style="color: rgb(200, 200, 200)">Solutions</span></nav>
+      <nav class="thin" style="top: 60px"><span id="thin" style="color: rgb(49, 59, 77)">Solutions</span></nav>
+      <nav class="round" style="top: 120px"><span id="round" style="margin-left: 20px; color: rgb(49, 59, 77)">Solutions</span></nav>
+      <nav class="short" style="top: 180px"><span id="short" style="color: rgb(49, 59, 77)">Solutions</span></nav>
+      <section style="height: 300px; background: linear-gradient(90deg, #111, #eee)"></section>
+    `;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await engine.flushNow();
+
+      expect(snapshot(engine)).toStrictEqual([
+        "pale:certain:",
+        "short:review:a pseudo-element paints over or under the text",
+        "thin:review:a pseudo-element paints over or under the text",
+      ]);
+    }
+  );
 });

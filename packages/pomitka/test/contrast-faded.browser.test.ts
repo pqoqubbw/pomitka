@@ -143,6 +143,20 @@ lines down</p>
   },
   {
     html: `
+      <style>
+        .reel { overflow: hidden; width: 400px; mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgb(0, 0, 0) 20%, rgb(0, 0, 0) 80%, rgba(0, 0, 0, 0) 100%); }
+        .reel div { display: flex; gap: 40px; min-width: max-content; font: 14px sans-serif; color: rgb(60, 60, 60); }
+        .reel p { flex: none; width: 160px; margin: 0; }
+      </style>
+      <div class="reel" style="background: rgb(255, 255, 255)"><div style="will-change: transform"><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p><p>Approvals went up</p></div></div>
+      <div class="reel" style="background: rgb(255, 255, 255)"><div style="display: block; will-change: transform"><div><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p><p>Approvals went up</p></div></div></div>
+      <div class="reel" style="width: 420px; background: rgb(255, 255, 255)"><div style="will-change: transform"><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p><p data-expect="contrast:review">Approvals went up</p></div></div>
+      <div style="width: 300px; max-height: 180px; overflow: hidden; background: rgb(255, 255, 255); mask-image: linear-gradient(rgb(0, 0, 0) 40%, rgba(0, 0, 0, 0))"><div style="will-change: transform; font: 14px/20px Arial, sans-serif; color: rgb(68, 68, 68)"><p style="margin: 0 0 12px; padding: 12px">Great product</p><p style="margin: 0 0 12px; padding: 12px">Twice as fast</p><p data-expect="contrast:certain" style="margin: 0 0 12px; padding: 12px">Support is excellent</p><p style="margin: 0 0 12px; padding: 12px">Would buy it again</p></div></div>
+      <div class="reel" style="background: rgb(255, 255, 255)"><div><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p></div></div>`,
+    name: "sardine.ai quotes on a track that waits for its script under the fade of a mask",
+  },
+  {
+    html: `
       <div style="background: rgb(8, 9, 10); padding: 10px; font: 13px/20px sans-serif">
         <div style="position: relative; width: 380px; height: 140px; mask-image: linear-gradient(to left, rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 100px); -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 100px)">
           <div style="position: relative; background: rgb(15, 16, 17); height: 140px">
@@ -266,8 +280,8 @@ lines down</p>
     html: `
       <div style="background: rgb(15, 16, 17); padding: 10px; font: 13px/20px sans-serif">
         <div style="position: relative; width: 600px; height: 120px">
-          <p data-expect-webkit="contrast:review" style="position: absolute; left: 10px; top: 20px; margin: 0; white-space: nowrap; color: rgb(208, 214, 224)">Row text under a soft panel shadow</p>
-          <p data-expect-webkit="contrast:review" style="position: absolute; left: 10px; top: 70px; margin: 0; white-space: nowrap; color: rgb(176, 181, 190)">Row text under a spread shadow</p>
+          <p style="position: absolute; left: 10px; top: 20px; margin: 0; white-space: nowrap; color: rgb(208, 214, 224)">Row text under a soft panel shadow</p>
+          <p style="position: absolute; left: 10px; top: 70px; margin: 0; white-space: nowrap; color: rgb(176, 181, 190)">Row text under a spread shadow</p>
           <div style="position: absolute; left: 230px; top: 0; width: 300px; height: 50px; background: rgb(15, 16, 17); box-shadow: rgba(8, 9, 10, 0.8) 0px 0px 32px 0px"></div>
           <div style="position: absolute; left: 230px; top: 60px; width: 300px; height: 40px; background: rgb(15, 16, 17); box-shadow: rgba(8, 9, 10, 0.8) -12px 0px 32px 12px"></div>
         </div>

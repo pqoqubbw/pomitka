@@ -1,0 +1,148 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { replayIdle } from "../src/core/replay";
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const photo = (from: number, to: number): string => {
+  const canvas = document.createElement("canvas");
+  const paint = canvas.getContext("2d");
+
+  canvas.width = 300;
+  canvas.height = 80;
+
+  if (paint) {
+    for (let x = 0; x < canvas.width; x += 4) {
+      const tone = from + ((to - from) * ((x / 4) % 9)) / 8;
+
+      paint.fillStyle = `rgb(${tone}, ${tone}, ${tone})`;
+      paint.fillRect(x, 0, 4, canvas.height);
+    }
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const over = (image: string, attrs: string, style: string): string =>
+  `<div style="position: relative; width: 300px; height: 80px">
+    <img alt="" src="${image}" style="position: absolute; inset: 0; width: 300px; height: 80px">
+    <p ${attrs} style="position: relative; margin: 0; padding: 20px; font: 16px/24px sans-serif; ${style}">Track your expenses</p>
+  </div>`;
+
+const ASKS_WEBKIT = 'data-expect-webkit="contrast:review"';
+
+const ASKS = 'data-expect="contrast:review"';
+
+const DARK = [10, 60] as const;
+
+const MIDDLE = [60, 170] as const;
+
+const LIGHT = [215, 250] as const;
+
+const cases = (): { name: string; html: string }[] => [
+  {
+    html: over(
+      photo(...DARK),
+      ASKS_WEBKIT,
+      "color: rgb(255, 255, 255); text-shadow: rgba(0, 0, 0, 0.5) 0 2px 4px"
+    ),
+    name: "passes white text with a black shadow over a dark photo",
+  },
+  {
+    html: over(
+      photo(...DARK),
+      ASKS_WEBKIT,
+      "color: rgb(255, 255, 255); text-shadow: rgba(0, 0, 0, 0.9) 0 1px 2px, rgba(0, 0, 0, 0.5) 0 2px 10px"
+    ),
+    name: "passes white text with two black shadows over a dark photo",
+  },
+  {
+    html: over(
+      photo(...DARK),
+      ASKS_WEBKIT,
+      "color: rgba(255, 255, 255, 0.9); text-shadow: rgba(0, 0, 0, 0.5) 0 2px 4px"
+    ),
+    name: "passes see-through white text with a black shadow over a dark photo",
+  },
+  {
+    html: over(
+      photo(...LIGHT),
+      ASKS_WEBKIT,
+      "color: rgb(51, 51, 51); text-shadow: rgb(255, 255, 255) 0.4px 0 0, rgb(255, 255, 255) -0.4px 0 0"
+    ),
+    name: "passes dark text with a white outline over a light photo",
+  },
+  {
+    html: over(
+      photo(...MIDDLE),
+      ASKS,
+      "color: rgb(255, 255, 255); text-shadow: rgba(0, 0, 0, 0.5) 0 2px 4px"
+    ),
+    name: "asks about white text whose photo is too light without the shadow",
+  },
+  {
+    html: over(
+      photo(...DARK),
+      ASKS,
+      "color: rgb(255, 255, 255); text-shadow: rgba(255, 255, 255, 0.6) 0 0 12px"
+    ),
+    name: "asks about white text with a white glow over a dark photo",
+  },
+  {
+    html: `<div style="position: relative; width: 300px; height: 80px">
+      <img alt="" src="${photo(0, 12)}" style="position: absolute; inset: 0; width: 300px; height: 80px">
+      <div style="position: relative; opacity: 0.6"><p ${ASKS} style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 700 17px/24px Arial; text-shadow: -1px -1px 0 #767676, 1px -1px 0 #767676, -1px 1px 0 #767676, 1px 1px 0 #767676">Sample words</p></div>
+    </div>`,
+    name: "asks about outlined text in a faded block over a photo",
+  },
+  {
+    html: `<div style="background: rgb(0, 0, 0)"><div style="background: rgb(255, 255, 255); opacity: 0.7">
+      <p ${ASKS} style="margin: 0; padding: 18px 20px; color: rgb(85, 85, 85); font: 700 17px/24px Arial; text-shadow: rgba(245, 158, 11, 0.8) 0 0 10px, rgb(245, 158, 11) 2px 4px 10px">Sample words</p>
+      <p style="margin: 0; padding: 18px 20px; color: rgb(20, 20, 20); font: 700 17px/24px Arial; text-shadow: rgb(255, 255, 255) 0 0 10px">Sample words</p>
+    </div></div>`,
+    name: "reads a shadow inside a faded card",
+  },
+  {
+    html: over(
+      photo(0, 6),
+      ASKS,
+      "color: rgb(118, 118, 118); font-size: 28px; text-shadow: rgb(255, 255, 255) 0 0 6px"
+    ),
+    name: "asks about gray text between a black photo and a white shadow",
+  },
+  {
+    html: `<div style="padding: 20px; background: rgb(23, 57, 112)">
+      <p style="margin: 0; color: rgba(255, 255, 255, 0.94); font: 18px/28px sans-serif; text-shadow: rgba(16, 48, 96, 0.34) 0 1px 22px">Natural</p>
+      <p ${ASKS} style="margin: 0; color: rgba(255, 255, 255, 0.94); font: 18px/28px sans-serif; text-shadow: rgba(255, 255, 255, 0.6) 0 1px 22px">Natural</p>
+      <p data-expect="contrast:certain" style="margin: 0; color: rgba(255, 255, 255, 0.45); font: 18px/28px sans-serif; text-shadow: rgba(16, 48, 96, 0.34) 0 1px 22px">Natural</p>
+      <div style="opacity: 0.4"><p data-expect="contrast:certain" style="margin: 0; color: rgb(255, 255, 255); font: 18px/28px sans-serif; text-shadow: rgba(23, 57, 112, 0.34) 0 1px 22px">Natural</p></div>
+    </div>`,
+    name: "reads see-through text and its shadow over a flat fill",
+  },
+];
+
+describe("contrast of text with a shadow", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it.each(cases())("$name", async ({ html }) => {
+    document.body.innerHTML = `<section>${html}</section>`;
+
+    for (const image of document.images) {
+      await image.decode();
+    }
+
+    engine = await audit("aa", [contrast]);
+    await engine.flushNow();
+    await replayIdle();
+    await engine.flushNow();
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

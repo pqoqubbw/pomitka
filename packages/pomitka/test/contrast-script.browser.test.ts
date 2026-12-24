@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPomitka } from "../src";
 import { SCRIPT_BUDGET_MS, contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, sleep } from "./helpers";
 
 const REVEAL = "a script sets its opacity, so it may still be fading in";
 
@@ -23,15 +23,20 @@ describe("contrast while a script keeps changing the opacity", () => {
     document.body.replaceChildren();
   });
 
-  it.each(["1", "0.8"])(
-    "settles with a review when a script keeps flipping the opacity between 0.6 and %s",
-    async (other) => {
-      document.body.innerHTML = `<p id="blink" style="color:#777">Blinking</p>`;
+  it.each([
+    ["0.6", "1", "#555", [`review:${REVEAL}`]],
+    ["0.6", "0.8", "#555", [`review:${REVEAL}`]],
+    ["0.6", "0.8", "#777", ["certain:"]],
+    ["0", "1", "#555", []],
+  ])(
+    "settles when a script keeps flipping the opacity between %s and %s on %s",
+    async (one, other, color, verdicts) => {
+      document.body.innerHTML = `<p id="blink" style="color:${color}">Blinking</p>`;
 
       const blink = document.querySelector<HTMLElement>("#blink");
       const timer = window.setInterval(() => {
         if (blink) {
-          blink.style.opacity = blink.style.opacity === "0.6" ? other : "0.6";
+          blink.style.opacity = blink.style.opacity === one ? other : one;
         }
       }, 100);
       const instance = createPomitka();
@@ -45,7 +50,7 @@ describe("contrast while a script keeps changing the opacity", () => {
             .issues()
             .filter((issue) => issue.rule === "contrast")
             .map((issue) => `${issue.tier}:${issue.reason ?? ""}`),
-        ]).toStrictEqual([true, [`review:${REVEAL}`]]);
+        ]).toStrictEqual([true, verdicts]);
       } finally {
         window.clearInterval(timer);
         instance.destroy();
@@ -54,13 +59,198 @@ describe("contrast while a script keeps changing the opacity", () => {
     20_000
   );
 
+  it.each(["html", "script"])(
+    "never fails text that waits off its place for a reveal, with the style set by %s",
+    async (source) => {
+      document.body.innerHTML = `
+        <style>div { background: rgb(255, 255, 255); font: 16px/24px sans-serif } p { margin: 0 } section { margin-bottom: 80px }</style>
+        <div>
+          <section style="opacity:0.12;transform:translateY(46px)"><p id="waits">Waits for its turn</p><p id="faint" style="color: rgb(190, 190, 190)">Faint in the end too</p></section>
+          <section style="opacity:0.12"><p id="dimmed">Dimmed in place</p></section>
+          <section style="opacity:0.4;transform:translateY(46px)"><p id="half">Half way there</p></section>
+        </div>`;
+
+      if (source === "script") {
+        for (const section of document.querySelectorAll("section")) {
+          const { opacity } = section.style;
+
+          section.style.opacity = "";
+          section.style.opacity = opacity;
+        }
+      }
+
+      current = await audit("aa", [contrast]);
+      await current.flushNow();
+
+      const dimmed = source === "script" ? `review:${REVEAL}` : "certain:";
+
+      await vi.waitFor(() => {
+        expect(current && reasons(current)).toStrictEqual([
+          `dimmed:${dimmed}`,
+          "faint:certain:",
+          `half:review:${REVEAL}`,
+          ...(source === "script" ? [] : [`waits:review:${REVEAL}`]),
+        ]);
+      });
+
+      for (const section of document.querySelectorAll("section")) {
+        section.style.opacity = "1";
+        section.style.transform = "none";
+      }
+
+      await vi.waitFor(() => {
+        expect(current && reasons(current)).toStrictEqual(["faint:certain:"]);
+      }, SCRIPT_BUDGET_MS);
+    }
+  );
+
+  it("keeps a failure while a script fades the text that has it (hellobonsai.com)", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <p id="faint" style="margin: 0; color: rgb(190, 190, 190)">Some words</p>
+        <p id="good" style="margin: 0; color: rgb(85, 85, 85)">Some other words</p>
+      </div>`;
+
+    current = await audit("aa", [contrast]);
+
+    const seen = new Set<string>();
+    const watch = window.setInterval(() => {
+      seen.add(JSON.stringify(current && reasons(current)));
+    }, FADE_STEP_MS);
+
+    for (const line of document.querySelectorAll("p")) {
+      line.style.opacity = "0.4";
+    }
+
+    await sleep(SCRIPT_BUDGET_MS / 2);
+    window.clearInterval(watch);
+
+    expect(seen).toStrictEqual(
+      new Set([
+        JSON.stringify(["faint:certain:"]),
+        JSON.stringify(["faint:certain:", `good:review:${REVEAL}`]),
+      ])
+    );
+  });
+
+  it("asks again about a step that a script dims for good", async () => {
+    document.body.innerHTML = `
+      <ul style="margin: 0; background: rgb(255, 255, 255); color: rgb(68, 68, 68); font: 16px/24px sans-serif">
+        <li id="first" style="opacity: 0.35">Step one</li>
+        <li id="second">Step two</li>
+      </ul>`;
+
+    const [first, second] = document.querySelectorAll("li");
+    const verdicts = (): string[] | null => current && reasons(current);
+    const wait = { interval: 50, timeout: SCRIPT_BUDGET_MS };
+
+    current = await audit("aa", [contrast]);
+
+    first?.style.setProperty("opacity", "1");
+    second?.style.setProperty("opacity", "0.35");
+
+    await vi.waitFor(() => {
+      expect(verdicts()).toStrictEqual([`second:review:${REVEAL}`]);
+    }, wait);
+
+    first?.style.setProperty("opacity", "0.35");
+    second?.style.setProperty("opacity", "1");
+
+    await vi.waitFor(() => {
+      expect(verdicts()).toStrictEqual([`first:review:${REVEAL}`]);
+    }, wait);
+  }, 20_000);
+
+  it("asks about a scroll reveal once and keeps the answer when the text dims again (pocketworlds.com)", async () => {
+    document.body.innerHTML = `
+      <div id="ground" style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <p id="good" style="margin: 0; color: rgb(85, 85, 85)">Some words</p>
+        <p id="faint" style="margin: 0; color: rgb(190, 190, 190)">Some other words</p>
+      </div>
+      <div style="height: 3000px"></div>`;
+
+    const lines = [...document.querySelectorAll("p")];
+
+    const fadeTo = (opacity: string): void => {
+      for (const line of lines) {
+        line.style.opacity = opacity;
+      }
+    };
+
+    const verdicts = (): string[] | null => current && reasons(current);
+    const wait = { interval: 50, timeout: SCRIPT_BUDGET_MS };
+
+    fadeTo("0.4");
+
+    current = await audit("aa", [contrast]);
+
+    await vi.waitFor(() => {
+      expect(verdicts()).toStrictEqual([
+        "faint:certain:",
+        `good:review:${REVEAL}`,
+      ]);
+    }, wait);
+
+    fadeTo("1");
+
+    await vi.waitFor(() => {
+      expect(verdicts()).toStrictEqual(["faint:certain:"]);
+    }, wait);
+
+    const seen = new Set<string>();
+
+    await new Promise((resolve) => {
+      window.addEventListener("scroll", resolve, { once: true });
+      window.scrollBy(0, 40);
+    });
+
+    fadeTo("0.4");
+
+    const watch = window.setInterval(() => {
+      seen.add(JSON.stringify(verdicts()));
+    }, FADE_STEP_MS);
+
+    await sleep(SCRIPT_BUDGET_MS / 2);
+    window.clearInterval(watch);
+
+    expect([...seen]).toStrictEqual([JSON.stringify(["faint:certain:"])]);
+
+    const ground = document.querySelector<HTMLElement>("#ground");
+
+    if (ground) {
+      ground.style.background = "rgb(120, 120, 120)";
+    }
+
+    await vi.waitFor(() => {
+      expect(verdicts()).toContain("good:certain:");
+    }, wait);
+  }, 20_000);
+
+  it("fails faint text that a transform only centers, and asks when it only scales", async () => {
+    document.body.innerHTML = `
+      <style>.stage { position: relative; height: 90px; background: #fff } .stage p { margin: 0; color: #111; font: 700 60px Arial }</style>
+      <div class="stage"><p id="moved" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);opacity:.12">404</p></div>
+      <div class="stage"><p id="placed" style="position:absolute;left:50%;top:50%;translate:-50% -50%;opacity:.15">404</p></div>
+      <div class="stage"><div style="transform:scale(1.01);opacity:.2"><p id="scaled">404</p></div></div>`;
+
+    current = await audit("aa", [contrast]);
+
+    await vi.waitFor(() => {
+      expect(current && reasons(current)).toStrictEqual([
+        "moved:certain:",
+        "placed:certain:",
+        `scaled:review:${REVEAL}`,
+      ]);
+    }, SCRIPT_BUDGET_MS);
+  });
+
   it.each([
-    ["fails", "0.6", "rgb(119, 119, 119)"],
-    ["passes", "0.6", "rgb(89, 89, 89)"],
-    ["fails", "1", "rgb(119, 119, 119)"],
+    ["fails", "0.6", "rgb(119, 119, 119)", "certain:"],
+    ["passes", "0.6", "rgb(89, 89, 89)", `review:${REVEAL}`],
+    ["fails", "1", "rgb(119, 119, 119)", "certain:"],
   ])(
-    "reviews text a script flips away and back between checks when it %s at the opacity it ends on, starting at %s",
-    async (_, start, color) => {
+    "keeps one verdict for text a script flips away and back between checks when it %s at the opacity it ends on, starting at %s",
+    async (_, start, color, verdict) => {
       document.body.innerHTML = `
         <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
           <p id="blink" style="margin: 0; color: ${color}">Blinking</p>
@@ -96,7 +286,7 @@ describe("contrast while a script keeps changing the opacity", () => {
       try {
         await vi.waitFor(
           () => {
-            expect(reasons(engine)).toStrictEqual([`blink:review:${REVEAL}`]);
+            expect(reasons(engine)).toStrictEqual([`blink:${verdict}`]);
           },
           { interval: 50, timeout: SCRIPT_BUDGET_MS * 2 }
         );
@@ -105,7 +295,7 @@ describe("contrast while a script keeps changing the opacity", () => {
       }
 
       expect(
-        [...seen].filter((reason) => !reason.includes("review"))
+        [...seen].filter((reason) => reason !== `blink:${verdict}`)
       ).toStrictEqual([]);
     },
     20_000

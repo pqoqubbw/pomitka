@@ -83,6 +83,17 @@ const serve = async (pages: Pages): Promise<Server> => {
 
     const page = pages[path];
 
+    if (page !== undefined && path.endsWith(".png")) {
+      response.writeHead(200, {
+        "content-type": "image/png",
+        "last-modified": "Mon, 21 Dec 2020 02:55:50 GMT",
+      });
+
+      response.end(Buffer.from(page, "base64"));
+
+      return;
+    }
+
     response.writeHead(page === undefined ? 404 : 200, {
       "content-type": path.endsWith(".svg") ? "image/svg+xml" : "text/html",
     });

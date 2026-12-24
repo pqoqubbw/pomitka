@@ -63,12 +63,25 @@ const scaleOf = (value: string): Linear | null => {
   return [x, 0, 0, y];
 };
 
+const FLAT_3D =
+  /^matrix3d\((?<x>[^,]+, [^,]+), 0, 0, (?<y>[^,]+, [^,]+), 0, 0, [^,]+, [^,]+, [^,]+, [^,]+, (?<shift>[^,]+, [^,]+), 0, 1\)$/u;
+
+const planeOf = (value: string): string => {
+  const parts = FLAT_3D.exec(value)?.groups;
+
+  return parts === undefined
+    ? value
+    : `matrix(${parts.x}, ${parts.y}, ${parts.shift})`;
+};
+
 const matrixOf = (value: string): Linear | null => {
   if (value === "none") {
     return IDENTITY;
   }
 
-  const values = MATRIX.exec(value)?.groups?.values?.split(",").map(Number);
+  const values = MATRIX.exec(planeOf(value))
+    ?.groups?.values?.split(",")
+    .map(Number);
 
   if (values?.length !== 6 || !values.every(Number.isFinite)) {
     return null;
@@ -116,7 +129,7 @@ const leans = (s: CSSStyleDeclaration): boolean =>
   !(
     s.scale === "none" || s.scale.split(" ").every((part) => Number(part) > 0)
   ) ||
-  !(s.transform === "none" || AXIAL.test(s.transform)) ||
+  !(s.transform === "none" || AXIAL.test(planeOf(s.transform))) ||
   !["", "none"].includes(s.getPropertyValue("offset-path"));
 
 const steadyBox = (el: Element): boolean => {
@@ -339,6 +352,7 @@ const gapTo = (polygon: readonly Point[], rect: DOMRect): number => {
 export type { Frame, Linear, Point };
 export {
   cornersOf,
+  planeOf,
   frameOf,
   gapTo,
   intoFrame,

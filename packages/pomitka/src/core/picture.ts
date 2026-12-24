@@ -147,6 +147,10 @@ const scratch = (width: number, height: number): Paint | null => {
   return paint;
 };
 
+const dropScratch = (): void => {
+  SCRATCH.paint = null;
+};
+
 const encoded = (
   data: Uint8ClampedArray<ArrayBuffer>,
   width: number,
@@ -349,7 +353,7 @@ const rowsIn = (
 
     return paint.getImageData(0, 0, cols.count, rows.count).data;
   } catch (error) {
-    SCRATCH.paint = null;
+    dropScratch();
 
     return error instanceof DOMException && error.name === "SecurityError"
       ? "tainted"
@@ -1275,6 +1279,7 @@ export type { Bounds, Box, Cut, Drawn, Levels, Picture, Size, Source };
 export {
   bitmapOf,
   copyOf,
+  dropScratch,
   encoded,
   frameIn,
   framed,
@@ -1285,6 +1290,7 @@ export {
   pictureMark,
   picturesBusy,
   picturesIdle,
+  placedIn,
   reachOf,
   regionOf,
   sampled,

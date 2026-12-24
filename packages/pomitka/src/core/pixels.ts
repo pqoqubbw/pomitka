@@ -1,6 +1,8 @@
 import type { RuleContext } from "../types";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
+import type { Answer } from "./fetch";
+import { askFor } from "./fetch";
 import { URL_ONLY } from "./keywords";
 import { NATIVE_PROMISE } from "./native";
 import { SVG_NS, HTML_NS } from "./text";
@@ -18,10 +20,9 @@ type Drawing = {
   data: string;
   blur: number;
   strength: number;
+  tones: readonly [readonly number[], readonly number[]];
   view: readonly [number, number] | null;
 };
-
-type ReadBytes = (this: Response) => Promise<ArrayBuffer>;
 
 const URL_IN = /url\("(?<url>[^"]+)"\)/gu;
 
@@ -29,6 +30,8 @@ const soleUrl = (layer: string): string | undefined =>
   URL_ONLY.exec(layer)?.groups?.url;
 
 const DATA_URL = /^data:(?<head>[^,]*),(?<body>.*)$/su;
+
+const BARE_PERCENT = /%(?![\da-f]{2})/giu;
 
 const MOVING_SVG =
   /<(?:animate\w*|set|image|foreignObject|filter)\b|@keyframes|@media|@container|animation/iu;
@@ -38,6 +41,13 @@ const STIRRING_SVG =
 
 const VIEW_BOX = /<svg\b[^>]*?\sviewBox\s*=\s*["'](?<box>[^"']*)["']/iu;
 
+const SIDES_IN =
+  /<svg\b(?=[^>]*?\swidth\s*=\s*["'](?<wide>[\d.]+)(?:px)?["'])[^>]*?\sheight\s*=\s*["'](?<tall>[\d.]+)(?:px)?["']/iu;
+
+const NOISE = /<feTurbulence\b/iu;
+
+const NOISE_SLACK = 1.25;
+
 const DEVIATION = /\sstdDeviation\s*=\s*["'](?<amount>[^"']*)["']/giu;
 
 const MAX_DRAWING = 131_072;
@@ -46,6 +56,8 @@ const SCHEMED =
   /@media\s*\(\s*prefers-color-scheme\s*:\s*(?<asked>light|dark)\s*\)(?=\s*\{)/giu;
 
 const STRENGTH_SIDE = 512;
+
+const LEAST_SIDE = 64;
 
 const STRENGTH_SLACK = 0.02;
 
@@ -64,24 +76,6 @@ const LATE = 3000;
 const BYTE = 255;
 
 const CLEAR: Rgba = { a: 0, b: 0, g: 0, r: 0 };
-
-const NATIVE_CODE = /\{\s*\[native code\]\s*\}\s*$/u;
-
-const isNative = (value: unknown): boolean =>
-  typeof value === "function" &&
-  NATIVE_CODE.test(Function.prototype.toString.call(value));
-
-const isReader = (value: unknown): value is ReadBytes => isNative(value);
-
-const READER: unknown =
-  typeof Response === "function"
-    ? Object.getOwnPropertyDescriptor(Response.prototype, "arrayBuffer")?.value
-    : null;
-
-const NATIVE_FETCH: typeof fetch | null =
-  typeof fetch === "function" && isNative(fetch) ? fetch : null;
-
-const NATIVE_BYTES: ReadBytes | null = isReader(READER) ? READER : null;
 
 const TONES = new Map<string, Rgba[] | null>();
 
@@ -311,6 +305,27 @@ const watchFetches = (): void => {
 const fetchedBy = (url: string): boolean =>
   FETCHED.has(url) || performance.getEntriesByName(url, "resource").length > 0;
 
+const shownBy = (img: HTMLImageElement | undefined): HTMLImageElement | null =>
+  img !== undefined && img.complete && img.naturalWidth > 0 ? img : null;
+
+const loadedCopy = async (url: string): Promise<HTMLImageElement | null> => {
+  if (
+    isOwnUrl(url) &&
+    (await sureBytes(url, AS_IMAGE).catch(() => null)) === null
+  ) {
+    return null;
+  }
+
+  const [mode = null] = modesOf(url);
+  const img = DOC.createTag(document, "img");
+
+  img.crossOrigin = mode;
+  img.src = url;
+  await img.decode().catch(() => null);
+
+  return shownBy(img);
+};
+
 const awaitCopy = async (url: string, since: number): Promise<void> => {
   const done = fetchedBy(url);
   const probes = modesOf(url).map((mode) => probeCopy(url, mode));
@@ -326,10 +341,7 @@ const awaitCopy = async (url: string, since: number): Promise<void> => {
       COPIES.clear();
     }
 
-    COPIES.set(
-      url,
-      img !== undefined && img.complete && img.naturalWidth > 0 ? img : null
-    );
+    COPIES.set(url, shownBy(img) ?? (done ? await loadedCopy(url) : null));
 
     return;
   }
@@ -389,7 +401,7 @@ const keptFor = (headers: Headers): number => {
 const lasting = (headers: Headers): boolean =>
   headers.get("last-modified") === null && keptFor(headers) >= LASTING_S;
 
-const settledBefore = (response: Response, since: number): boolean => {
+const settledBefore = (response: Answer, since: number): boolean => {
   const modified = Date.parse(response.headers.get("last-modified") ?? "");
 
   return (
@@ -406,7 +418,7 @@ const SWATCH = 32;
 
 const DRIFT = 8;
 
-const datedAt = (url: string, response: Response): boolean => {
+const datedAt = (url: string, response: Answer): boolean => {
   if (settledBefore(response, performance.timeOrigin)) {
     return true;
   }
@@ -432,21 +444,17 @@ const answered = async (
   url: string,
   accept: string,
   cache: RequestCache
-): Promise<Response | null> =>
-  NATIVE_FETCH === null
-    ? null
-    : await NATIVE_FETCH.call(globalThis, url, {
-        cache,
-        credentials: "same-origin",
-        headers: { accept },
-      });
+): Promise<Answer | null> =>
+  await askFor(url, {
+    cache,
+    credentials: "same-origin",
+    headers: { accept },
+  });
 
 const bodyOf = async (
-  response: Response | null
+  response: Answer | null
 ): Promise<Uint8Array<ArrayBuffer> | null> =>
-  response?.ok === true && NATIVE_BYTES !== null
-    ? new Uint8Array(await NATIVE_BYTES.call(response))
-    : null;
+  response?.ok === true ? await response.bytes() : null;
 
 const fetchedBytes = async (
   url: string,
@@ -568,7 +576,9 @@ const bytesOf = async (
   if (data?.body !== undefined) {
     return data.head?.endsWith(";base64") === true
       ? Uint8Array.from(atob(data.body), (char) => char.codePointAt(0) ?? 0)
-      : new TextEncoder().encode(decodeURIComponent(data.body));
+      : new TextEncoder().encode(
+          decodeURIComponent(data.body.replaceAll(BARE_PERCENT, "%25"))
+        );
   }
 
   await copied(url);
@@ -597,12 +607,12 @@ const servedTwice = async (
   url: string,
   referrer: string
 ): Promise<Uint8Array<ArrayBuffer> | null> => {
-  if (NATIVE_FETCH === null || NATIVE_BYTES === null || !isPolicy(referrer)) {
+  if (!isPolicy(referrer)) {
     return null;
   }
 
-  const ask = async (cache: RequestCache): Promise<Response> =>
-    await NATIVE_FETCH.call(globalThis, url, {
+  const ask = async (cache: RequestCache): Promise<Answer | null> =>
+    await askFor(url, {
       cache,
       credentials: "same-origin",
       headers: { accept: AS_IMAGE },
@@ -613,14 +623,16 @@ const servedTwice = async (
   const fresh = await ask("no-store");
 
   if (
+    kept === null ||
+    fresh === null ||
     !settledBefore(kept, performance.timeOrigin) ||
     !settledBefore(fresh, performance.timeOrigin)
   ) {
     return null;
   }
 
-  const first = new Uint8Array(await NATIVE_BYTES.call(kept));
-  const second = new Uint8Array(await NATIVE_BYTES.call(fresh));
+  const first = await kept.bytes();
+  const second = await fresh.bytes();
 
   return sameBytes(first, second) ? first : null;
 };
@@ -1218,6 +1230,11 @@ const schemedAs = (raw: string, scheme: string): string =>
     )
   )}`;
 
+const ANY_SHADE: Drawing["tones"] = [
+  [0, 0, 0],
+  [BYTE, BYTE, BYTE],
+];
+
 const drawingOf = (bytes: Uint8Array): Drawing | null => {
   const text = new TextDecoder().decode(bytes);
   const plain = text.replaceAll(SCHEMED, "");
@@ -1246,15 +1263,48 @@ const drawingOf = (bytes: Uint8Array): Drawing | null => {
         dark: plain === text ? null : schemedAs(raw, "dark"),
         data: schemedAs(raw, "light"),
         strength: 1,
+        tones: ANY_SHADE,
         view: wide > 0 && tall > 0 ? [wide, tall] : null,
       };
 };
 
-const strengthOf = async (
+const UNMEASURED = { strength: 1, tones: ANY_SHADE };
+
+const SHADE_SLACK = 13;
+
+const FADED = 2;
+
+const sparseTones = (data: Uint8ClampedArray): Drawing["tones"] => {
+  const low = [BYTE, BYTE, BYTE];
+  const high = [0, 0, 0];
+
+  for (let at = 0; at < data.length; at += 4) {
+    if ((data[at + 3] ?? 0) > FADED) {
+      for (let channel = 0; channel < 3; channel += 1) {
+        const level = data[at + channel] ?? 0;
+
+        low[channel] = Math.min(low[channel] ?? 0, level);
+        high[channel] = Math.max(high[channel] ?? 0, level);
+      }
+    }
+  }
+
+  return low.every((level, channel) => level <= (high[channel] ?? 0))
+    ? [
+        low.map((level) => Math.max(0, level - SHADE_SLACK)),
+        high.map((level) => Math.min(BYTE, level + SHADE_SLACK)),
+      ]
+    : ANY_SHADE;
+};
+
+type Peak = { strength: number; tones: Drawing["tones"] | null };
+
+const peakOf = async (
   bytes: Uint8Array<ArrayBuffer>,
   [wide, tall]: readonly [number, number]
-): Promise<number> => {
-  const scale = Math.min(1, STRENGTH_SIDE / Math.max(wide, tall));
+): Promise<Peak> => {
+  const side = Math.max(wide, tall);
+  const scale = Math.min(STRENGTH_SIDE, Math.max(LEAST_SIDE, side)) / side;
   const width = Math.max(1, Math.round(wide * scale));
   const height = Math.max(1, Math.round(tall * scale));
   const picture = await drawnOf(bytes, "svg");
@@ -1263,7 +1313,7 @@ const strengthOf = async (
   });
 
   if (paint === null) {
-    return 1;
+    return UNMEASURED;
   }
 
   paint.drawImage(picture, 0, 0, width, height);
@@ -1275,7 +1325,61 @@ const strengthOf = async (
     most = Math.max(most, data[at] ?? 0);
   }
 
-  return Math.min(1, most / BYTE + STRENGTH_SLACK);
+  return {
+    strength: Math.min(1, most / BYTE + STRENGTH_SLACK),
+    tones: most > FADED ? sparseTones(data) : null,
+  };
+};
+
+const AROUND = 2;
+
+const widened = (
+  text: string,
+  [wide, tall]: readonly [number, number]
+): Uint8Array<ArrayBuffer> => {
+  const [x = 0, y = 0] = (VIEW_BOX.exec(text)?.groups?.box ?? "")
+    .trim()
+    .split(/[\s,]+/u)
+    .map(Number);
+  const across = AROUND * 2 + 1;
+  const box = [
+    x - wide * AROUND,
+    y - tall * AROUND,
+    wide * across,
+    tall * across,
+  ].join(" ");
+
+  return new TextEncoder().encode(
+    text.replace(/<svg\b[^>]*>/iu, (tag) =>
+      tag
+        .replace(/\sviewBox\s*=\s*(?:"[^"]*"|'[^']*')/iu, "")
+        .replace(/^<svg/iu, `<svg viewBox="${box}"`)
+    )
+  );
+};
+
+const spanOf = (one: Peak["tones"], other: Peak["tones"]): Drawing["tones"] =>
+  one === null || other === null
+    ? (one ?? other ?? ANY_SHADE)
+    : [
+        one[0].map((level, at) => Math.min(level, other[0][at] ?? level)),
+        one[1].map((level, at) => Math.max(level, other[1][at] ?? level)),
+      ];
+
+const strengthOf = async (
+  bytes: Uint8Array<ArrayBuffer>,
+  text: string,
+  sides: readonly [number, number]
+): Promise<Pick<Drawing, "strength" | "tones">> => {
+  const [own, around] = await NATIVE_PROMISE.all([
+    peakOf(bytes, sides),
+    peakOf(widened(text, sides), sides),
+  ]);
+
+  return {
+    strength: Math.max(own.strength, around.strength),
+    tones: spanOf(own.tones, around.tones),
+  };
 };
 
 const sizedDrawing = async (
@@ -1284,18 +1388,34 @@ const sizedDrawing = async (
   const drawing = drawingOf(bytes);
 
   if (
-    drawing?.view === null ||
     drawing === null ||
-    drawing.blur === 0 ||
     drawing.dark !== null ||
     typeof OffscreenCanvas !== "function"
   ) {
     return drawing;
   }
 
+  const text = new TextDecoder().decode(bytes);
+  const noisy = NOISE.test(text);
+  const { tall, wide } = SIDES_IN.exec(text)?.groups ?? {};
+  const sides =
+    drawing.view ??
+    (noisy && Number(wide) > 0 && Number(tall) > 0
+      ? ([Number(wide), Number(tall)] as const)
+      : null);
+
+  if (sides === null || !(noisy || drawing.blur > 0)) {
+    return drawing;
+  }
+
+  const { strength, tones } = await strengthOf(bytes, text, sides).catch(
+    () => UNMEASURED
+  );
+
   return {
     ...drawing,
-    strength: await strengthOf(bytes, drawing.view).catch(() => 1),
+    strength: noisy ? Math.min(1, strength * NOISE_SLACK) : strength,
+    tones,
   };
 };
 

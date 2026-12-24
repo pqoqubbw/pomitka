@@ -807,6 +807,33 @@ const maskRange = (
   return { hi, lo: outside ? 0 : lo };
 };
 
+const fadeAxes = (
+  style: CSSStyleDeclaration,
+  box: DOMRect
+): ReadonlySet<Axis> | null => {
+  const layers = linearLayers(style.maskImage);
+  const sizes = argsOfList(style.maskSize);
+  const axes = new Set<Axis>();
+
+  if (layers === null || !sizes.every((size) => WHOLE.has(size.trim()))) {
+    return null;
+  }
+
+  for (const inner of layers) {
+    const layer = layerOf(inner, box.width, box.height);
+
+    if (layer === null) {
+      return null;
+    }
+
+    if (layer.stops.some(({ alpha }) => alpha !== layer.stops[0]?.alpha)) {
+      axes.add(layer.axis);
+    }
+  }
+
+  return axes;
+};
+
 const maskPeak = (style: CSSStyleDeclaration): number | null => {
   const [layer, ...rest] = argsOfList(style.maskImage);
   const inner = GRADIENT_CALL.exec(layer?.trim() ?? "")?.groups?.inner;
@@ -834,7 +861,7 @@ const maskPeak = (style: CSSStyleDeclaration): number | null => {
   return peak;
 };
 
-const MASK_URL = /^url\((?:"[^"]*"|'[^']*'|[^()'"]*)\)$/u;
+const MASK_URL = /^url\((?:"[^"#]*"|'[^'#]*'|[^()'"#]*)\)$/u;
 
 const LENGTH_ONLY = /^-?[\d.]+(?:px|%)$/u;
 
@@ -856,9 +883,18 @@ const sizedLayer = (image: string, size: string): boolean => {
 
   return (
     MASK_URL.test(image) &&
-    words.length === 2 &&
-    words.every((word) => LENGTH_ONLY.test(word))
+    words.length <= 2 &&
+    words.some((word) => LENGTH_ONLY.test(word)) &&
+    words.every((word) => word === "auto" || LENGTH_ONLY.test(word))
   );
+};
+
+const looseAxes = (image: string, size: string): [boolean, boolean] => {
+  const [width = "auto", height = "auto"] = wordsOf(size);
+
+  return MASK_URL.test(image)
+    ? [width === "auto", height === "auto"]
+    : [false, false];
 };
 
 const tileOf = (
@@ -901,7 +937,9 @@ const tileOf = (
     return undefined;
   }
 
-  const [alongX, alongY] = repeat;
+  const loose = looseAxes(image, size);
+  const alongX = repeat[0] || loose[0];
+  const alongY = repeat[1] || loose[1];
   const tile = {
     h: alongY ? clip.h : laid.h,
     w: alongX ? clip.w : laid.w,
@@ -945,6 +983,7 @@ const maskBounds = (
 };
 
 export {
+  fadeAxes,
   maskBounds,
   maskClears,
   maskIsInert,

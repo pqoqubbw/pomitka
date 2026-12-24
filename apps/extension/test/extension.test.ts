@@ -91,12 +91,25 @@ const COPY_OPENER = OPENER.replace(
   '<script src="/pomitka.iife.js"></script></body>'
 );
 
+const DARK_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAUAAAABQCAIAAADnUzvSAAABVklEQVR42u3TQQ0AAAwCMSTNv7qJgGdnoBnJ5YpLcVwut3cNzeUKmMvlCpjL5XqYyxWwoblcAXO5XAFzuVwPc7kCNjSXK2AulytgLlfAhuZyBczlcgXM5XI9zOUK2NBcroC5XK6AuVyuoblcARuayxUwl8v1MJcrYENzuQLmcrkC5nK5HuZyBWxoLlfAXC5XwFwu19BcroC5XK6AuVyuh7lcARuayxUwl8sVMJfL9TCXK2BDc7kC5nK5AuZyBWxoLlfAXC5XwFwu18NcroANzeUKmMvlCpjL5XqYyxWwoblcAXO5XAFzuQI2NJcrYC6XK2Aul+thLlfAhuZyBczlcgXM5XINzeUKmMvlCpjL5XqYyxWwoblcAXO5XAFzuVwPc7kCNjSXK2AulytgLpdraC5XwFwuV8BcLtfDXK6ADc3lCpjL5QqYy+V6mMsVsKG5XAFzudyB+593IaXzAYJOAAAAAElFTkSuQmCC";
+
+const BACKDROP = `<!doctype html><html lang="en"><head><title>backdrop</title>
+<style>
+  main { position: relative; isolation: isolate; font: 16px/24px Arial; }
+  .art { position: absolute; inset: 0; z-index: -1; }
+  .art { background: url("/dark.png"); }
+</style></head>
+<body><main><div class="art"></div><p style="color:#fff">light text on a picture</p><p style="color:#444">dark text on a picture</p></main></body></html>`;
+
 const PAGES = {
+  "/backdrop": BACKDROP,
   "/bare": BARE,
   "/clean": CLEAN,
   "/closed": CLOSED,
   "/copy": WITH_COPY,
   "/copy-opener": COPY_OPENER,
+  "/dark.png": DARK_PNG,
   "/framed": FRAMED,
   "/framed-bare": FRAMED_BARE,
   "/framed-svg": FRAMED_SVG,
@@ -179,6 +192,20 @@ describe("extension", () => {
           timeout: TIMEOUT_MS,
         })
         .toBe("0");
+    },
+    TIMEOUT_MS * 2
+  );
+
+  it(
+    "reads a background picture that loaded before the click",
+    async () => {
+      const tab = await harness.open("/backdrop");
+
+      await harness.click(tab);
+
+      await expect
+        .poll(async () => await harness.title(tab), { timeout: TIMEOUT_MS })
+        .toContain("1 problem, 0 to review");
     },
     TIMEOUT_MS * 2
   );

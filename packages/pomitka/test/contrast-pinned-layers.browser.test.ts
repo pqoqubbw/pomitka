@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { replayIdle } from "../src/core/replay";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
@@ -34,6 +35,34 @@ const ride = (run: Animation | undefined, time: number): void => {
     run.currentTime = time;
   }
 };
+
+const verdictsAt = async (
+  running: Engine,
+  tops: readonly number[]
+): Promise<string[]> => {
+  const seen: string[] = [];
+
+  for (const top of tops) {
+    window.scrollTo(0, top);
+    running.rescan();
+    await nextFrame();
+    await running.flushNow();
+
+    seen.push(
+      [...running.issues.values()]
+        .map(({ el, tier }) => `${el.id}:${tier}`)
+        .toSorted()
+        .join(" ")
+    );
+  }
+
+  return seen;
+};
+
+const times4 = (verdict: string): string[] =>
+  Array.from({ length: 4 }, () => verdict);
+
+const SHY = "background: rgb(20, 20, 20)";
 
 describe("pinned layers and moving cards on real sites", () => {
   let engine: Engine | null = null;
@@ -187,6 +216,117 @@ describe("pinned layers and moving cards on real sites", () => {
     }
   );
 
+  it("keeps the verdict of a fixed bar while cards that wait to fade in pass under it (givefront.com, matidor.com)", async () => {
+    document.body.innerHTML = `
+      <div style="height: 4000px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <header style="position: fixed; inset: 0 0 auto 0; z-index: 9; height: 60px">
+          <p id="plain" style="position: absolute; left: 10px; margin: 0; color: rgb(170, 170, 170)">Menu</p>
+          <p id="shaded" style="position: absolute; left: 400px; margin: 0; color: rgb(170, 170, 170)">Sign up</p>
+        </header>
+        <i style="position: absolute; top: 0; left: 380px; width: 200px; height: 100px; ${SHY}"></i>
+        <i style="position: absolute; top: 1000px; left: 0; width: 200px; height: 200px; ${SHY}"></i>
+      </div>`;
+
+    for (const card of document.querySelectorAll("i")) {
+      card.style.opacity = "0";
+    }
+
+    engine = await audit("aa", [contrast]);
+
+    await expect(verdictsAt(engine, [0, 1050, 2000, 0])).resolves.toStrictEqual(
+      times4("plain:certain shaded:review")
+    );
+  });
+
+  it("keeps the verdict a glass bar got at rest while a stage that slides away leaves it (usetwine.com)", async () => {
+    document.body.innerHTML = `
+      <div style="height: 6000px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <header style="position: fixed; inset: 0 0 auto 0; z-index: 9; height: 60px; background: rgba(255, 255, 255, 0.2)">
+          <p id="link" style="margin: 0; width: 100px; color: rgb(60, 60, 60)">Sign in</p>
+        </header>
+        <div style="height: 1500px">
+          <section style="position: sticky; top: 0; height: 400px; background: linear-gradient(90deg, rgb(255, 255, 255) 60px, rgb(20, 20, 20) 60px)"></section>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const seen = await verdictsAt(engine, [0, 700, 3000, 0]);
+
+    expect(seen).toStrictEqual(times4(seen[0] ?? ""));
+    expect(seen[0]).toMatch(/^link:/u);
+  });
+
+  it("keeps a failure while a script moves a snowflake over the text, and asks once the text itself changes (greentoe.com)", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; height: 500px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <p id="words" style="position: absolute; top: 200px; margin: 0; color: rgb(170, 170, 170)">No reviews yet</p>
+        <video id="flake" style="position: absolute; top: 0; left: 0; width: 60px; height: 60px"></video>
+      </div>`;
+
+    const running = await audit("aa", [contrast]);
+    const words = document.querySelector<HTMLElement>("#words");
+    const flake = document.querySelector<HTMLElement>("#flake");
+
+    const verdict = async (shift: number): Promise<string> => {
+      if (flake) {
+        flake.style.transform = `translateY(${shift}px)`;
+      }
+
+      running.rescan();
+      await running.flushNow();
+      await replayIdle();
+      await running.flushNow();
+
+      return [...running.issues.values()].map(({ tier }) => tier).join(" ");
+    };
+
+    engine = running;
+
+    const seen = [await verdict(0), await verdict(180)];
+
+    if (words) {
+      words.style.color = "rgb(150, 150, 150)";
+    }
+
+    expect([...seen, await verdict(181)]).toStrictEqual([
+      "certain",
+      "certain",
+      "review",
+    ]);
+  });
+
+  it("lets go of a failure once a dark video slides in behind the words", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 400px; height: 120px; overflow: hidden; background: rgb(255, 255, 255)">
+        <video id="slide" style="position: absolute; inset: 0; width: 100%; height: 100%; background: rgb(17, 17, 17); transform: translateX(100%)"></video>
+        <p style="position: absolute; z-index: 2; top: 40px; left: 20px; margin: 0; color: rgb(221, 221, 221); font: 700 16px/20px Arial">Meet the team</p>
+      </div>`;
+
+    const running = await audit("aa", [contrast]);
+
+    const verdict = async (): Promise<string> => {
+      running.rescan();
+      await running.flushNow();
+      await replayIdle();
+      await running.flushNow();
+
+      return [...running.issues.values()].map(({ tier }) => tier).join(" ");
+    };
+
+    engine = running;
+
+    const seen = [await verdict()];
+
+    document
+      .querySelector<HTMLElement>("#slide")
+      ?.style.setProperty("transform", "none");
+
+    seen.push(await verdict());
+
+    expect(seen).toStrictEqual(["certain", "review"]);
+  });
+
   it("drops the kept verdict of a button that is disabled off screen", async () => {
     document.body.innerHTML = MARQUEE;
 
@@ -211,6 +351,30 @@ describe("pinned layers and moving cards on real sites", () => {
 
     expect(seen).toStrictEqual([true, false]);
   });
+
+  it.each([
+    ["a sidebar that never reaches it", "width: 120px", "pass"],
+    [
+      "a sidebar on its column",
+      "width: 300px; margin-right: -200px; flex: none; margin-left: calc(100% - 300px)",
+      "review",
+    ],
+  ])(
+    "judges the contents list of a docs page beside %s",
+    async (_name, place, tier) => {
+      document.body.innerHTML = `
+      <div style="display: flex; justify-content: space-between; height: 2400px; background: #fff; font: 14px/20px Arial; color: #444">
+        <nav style="position: sticky; top: 40px; align-self: flex-start; ${place}; height: 400px; overflow: auto; background: #333"></nav>
+        <div style="position: sticky; top: 60px; align-self: flex-start; z-index: 21; width: 160px; height: 200px; overflow: auto"><div style="height: 100%; overflow: scroll"><h2 id="toc" style="margin: 0; font: inherit">On this page</h2></div></div>
+      </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      const seen = await verdictsAt(engine, [0, 700, 1900, 0]);
+
+      expect(seen).toStrictEqual(times4(tier === "pass" ? "" : `toc:${tier}`));
+    }
+  );
 
   it.each([
     "top: 80px; left: 0; width: 100%; height: 100%",

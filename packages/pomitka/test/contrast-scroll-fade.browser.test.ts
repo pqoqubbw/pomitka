@@ -20,6 +20,21 @@ const masked = (mask: string): string =>
 
 const TEXT = "margin: 0; height: 24px; color: rgb(100, 100, 100)";
 
+const REVIEW_WITHOUT_REPLAY = 'data-expect-webkit="contrast:review"';
+
+const card = (text: string, attributes: string): string =>
+  `<div style="position: relative; flex: none; width: 180px; height: 120px; background: rgb(255, 255, 255)">
+    <i style="position: absolute; inset: 0; background: conic-gradient(from 90deg at 80% 0, rgb(20, 20, 20) 90deg, rgb(255, 255, 255) 90deg)"></i>
+    <p ${attributes}; position: relative; width: 100px; margin: 0">${text}</p>
+  </div>`;
+
+const carousel = (mask: string, last: string): string => `
+  <div style="${BOX}; ${masked(mask)}; display: flex; overflow-x: auto">
+    ${card("First", `${REVIEW_WITHOUT_REPLAY} style="color: rgb(40, 40, 40)`)}
+    ${card("Faint", `data-expect="contrast:certain" ${REVIEW_WITHOUT_REPLAY} style="color: rgb(170, 170, 170)`)}
+    ${card("Last", `${last} style="color: rgb(40, 40, 40)`)}
+  </div>`;
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -132,6 +147,12 @@ const CASES: readonly { name: string; html: string }[] = [
         <span style="display: inline-block; width: 204px"></span><span style="color: rgb(100, 100, 100)">Tag</span><span style="display: inline-block; width: 200px"></span>
       </div>`,
     name: "a chip row faded on the right",
+  },
+  {
+    html: `
+      ${carousel(RIGHT, REVIEW_WITHOUT_REPLAY)}
+      ${carousel("linear-gradient(to right, rgb(0, 0, 0) 40px, rgba(0, 0, 0, 0.6) 60px)", 'data-expect="contrast:review"')}`,
+    name: "cards over a decoration inside a carousel that fades at its own edge",
   },
 ];
 

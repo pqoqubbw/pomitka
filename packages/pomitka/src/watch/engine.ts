@@ -1,4 +1,5 @@
 import { accessibleName } from "../core/accname";
+import { tick } from "../core/clock";
 import { veilsMoved } from "../core/cover";
 import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
@@ -24,6 +25,7 @@ import { FOREIGN } from "../core/foreign";
 import { hoverTainted } from "../core/hover";
 import { tokensOf } from "../core/ids";
 import { rechecksPending } from "../core/later";
+import { modalsMoved } from "../core/modal";
 import { ENDING_MS, leftOf, tints } from "../core/motion";
 import { NATIVE_PROMISE, indexed } from "../core/native";
 import { imagesLoading } from "../core/pixels";
@@ -54,6 +56,8 @@ import {
   encloses,
   meets,
   OUT_OF_FLOW,
+  paintOf,
+  spreadOf,
   upOf,
 } from "./painted";
 import type { Box } from "./painted";
@@ -171,9 +175,19 @@ type Painted = {
   readonly skip: ReadonlySet<Element>;
 };
 
-type Spot = { readonly from: Element; readonly boxes: readonly Box[] };
+type Spot = {
+  readonly boxes: readonly Box[];
+  readonly from: Element;
+  readonly past: Box | null;
+};
 
 type Kept = { ref: WeakRef<Change>; items: number };
+
+const LED_MS = 1000;
+
+const SCROLL_GAP_MS = 150;
+
+const SCROLL_LEAD_MS = 50;
 
 const QUIET_MS = 150;
 const MAX_WAIT_MS = 1000;
@@ -471,6 +485,13 @@ const STUB_REASON =
   "a script replaced DOM properties on this element or around it, so this could not be confirmed";
 
 const PREPARE_RETRIES = 2;
+
+const MAX_FLARED = 2000;
+
+const COLUMNS: ReadonlySet<string> = new Set(["col", "colgroup"]);
+
+const tableOf = (el: Element): Element | null =>
+  COLUMNS.has(el.localName) ? closestOf(el, "table") : null;
 
 const HOST_CHECK_MS = 1000;
 const HOST_CHECK_MAX_MS = 30_000;
@@ -811,6 +832,22 @@ const createEngine = (options: EngineOptions): Engine => {
   let lastScroll = 0;
   let lastMoved = 0;
   let lastInput = Number.NEGATIVE_INFINITY;
+  let lastPress = Number.NEGATIVE_INFINITY;
+  let lastSpot = { x: win.scrollX, y: win.scrollY };
+  let scrollStart = Number.NEGATIVE_INFINITY;
+  const restyles = new WeakMap<
+    Element,
+    { free: number; led: number; swept: number }
+  >();
+
+  const ledByScroll = (): boolean =>
+    lastPress < lastScroll && performance.now() - lastScroll < LED_MS;
+
+  const beforeScroll = (at: number): boolean =>
+    at <= scrollStart &&
+    scrollStart - at < SCROLL_LEAD_MS &&
+    !(lastPress <= at && at - lastPress < SCROLL_GAP_MS);
+
   let firstSignal = 0;
   let timer = 0;
   let resizeTimer = 0;
@@ -844,7 +881,9 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const ctx: RuleContext = {
     audits: (el) =>
-      el !== DOC.documentElement(doc) && composedContains(root, el),
+      el !== DOC.documentElement(doc) &&
+      composedContains(root, el) &&
+      !ignored(el),
     byId: (el, id) => byIdIn(el, id),
     doc,
     get hosts() {
@@ -866,6 +905,45 @@ const createEngine = (options: EngineOptions): Engine => {
       return target;
     },
     targetSize,
+    led: (els, since) => {
+      let known = false;
+
+      for (const el of els) {
+        const { free = 0, led = 0 } = restyles.get(el) ?? {};
+
+        const early = free > since && beforeScroll(free);
+
+        if (
+          free > since &&
+          !early &&
+          el !== DOC.documentElement(doc) &&
+          el !== DOC.body(doc)
+        ) {
+          return false;
+        }
+
+        known ||= led > since || early;
+      }
+
+      return known ||
+        win.scrollX !== lastSpot.x ||
+        win.scrollY !== lastSpot.y ||
+        ledByScroll()
+        ? true
+        : null;
+    },
+    swept: (els, since) => {
+      const latest = { free: since, swept: since };
+
+      for (const el of els) {
+        const { free = 0, swept = 0 } = restyles.get(el) ?? {};
+
+        latest.free = Math.max(latest.free, free);
+        latest.swept = Math.max(latest.swept, swept);
+      }
+
+      return latest.free === latest.swept ? null : latest.swept > latest.free;
+    },
     win,
     world,
   };
@@ -1335,10 +1413,23 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const shadowLoads = new AbortController();
+
+  const onShadowLoad = (event: Event): void => {
+    onLoad(event);
+  };
+
   const watchShadow = (shadow: ShadowRoot): void => {
     if (!watchedShadows.has(shadow)) {
       watchedShadows.add(shadow);
       observer.observe(shadow, OBSERVED);
+
+      for (const type of ["load", "error"]) {
+        shadow.addEventListener(type, onShadowLoad, {
+          capture: true,
+          signal: shadowLoads.signal,
+        });
+      }
     }
   };
 
@@ -1933,17 +2024,19 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const spotsOf = (painted: readonly [Element, Element | null][]): Spot[] => {
     const spots: Spot[] = [];
+    const room = { left: MAX_FLARED };
 
     for (const [el, around] of painted) {
       if (el.isConnected && (!inside(el) || ignored(el))) {
         continue;
       }
 
-      const now = el.isConnected ? boxOf(el) : null;
+      const table = tableOf(el);
+      const now = el.isConnected ? paintOf(table ?? el, room) : null;
+      const known = paintBoxes.get(el);
       const before =
-        paintBoxes.get(el) ??
-        (around !== null && inside(around) ? boxOf(around) : null);
-      const from = el.isConnected ? upOf(el) : around;
+        known ?? (around !== null && inside(around) ? boxOf(around) : null);
+      const from = el.isConnected ? (table ?? upOf(el)) : around;
 
       if (now === null) {
         paintBoxes.delete(el);
@@ -1954,7 +2047,11 @@ const createEngine = (options: EngineOptions): Engine => {
       const boxes = [now, before].filter((box) => box !== null);
 
       if (boxes.length > 0 && from !== null && inside(from)) {
-        spots.push({ boxes, from });
+        spots.push({
+          boxes,
+          from,
+          past: known === undefined && now !== null ? spreadOf(now) : null,
+        });
       }
     }
 
@@ -2029,13 +2126,33 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const flaggedIn = (
+    areas: readonly Box[],
+    skip: ReadonlySet<Element>
+  ): Element[] => {
+    const flagged = new Set<Element>();
+
+    for (const { el } of issues.values()) {
+      if (el.isConnected && !skip.has(el) && bearsText(el)) {
+        flagged.add(el);
+      }
+    }
+
+    return [...flagged].filter((node) => {
+      const box = boxOf(node);
+
+      return box !== null && meets(box, areas);
+    });
+  };
+
   const underPainted = async ({
     list,
     skip,
   }: Painted): Promise<Element[] | null> => {
     const spots = spotsOf(list);
     const areas = spots.flatMap((spot) => spot.boxes);
-    const found: Element[] = [];
+    const past = spots.flatMap((spot) => spot.past ?? []);
+    const found = past.length === 0 ? [] : flaggedIn(past, skip);
 
     for (const scope of scopesOf(spots, areas)) {
       if (skip.has(scope)) {
@@ -3423,6 +3540,12 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const recheckBehind = (): void => {
+    for (const el of modalsMoved(ctx)) {
+      markDirty(el);
+    }
+  };
+
   const pass = async (): Promise<void> => {
     if (stopped) {
       return;
@@ -3496,6 +3619,8 @@ const createEngine = (options: EngineOptions): Engine => {
     if (await finish(work, wide)) {
       await improve(work);
     }
+
+    recheckBehind();
 
     if (veilsMoved(ctx, wasFull)) {
       world.bump();
@@ -3927,11 +4052,26 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const intake = (records: readonly MutationRecord[]): void => {
+    const led = ledByScroll();
+    const cause = led ? "led" : "free";
+    const swept = led && performance.now() - lastScroll < SCROLL_GAP_MS;
+
     for (const record of records) {
       const el = elementOfNode(record.target);
 
       if (!el || !(isOwn(el) || onlyOwn(record))) {
         world.note(record);
+      }
+
+      if (el && record.type === "attributes") {
+        restyles.set(el, {
+          free: 0,
+          led: 0,
+          swept: 0,
+          ...restyles.get(el),
+          ...(swept && { swept: tick() }),
+          [cause]: tick(),
+        });
       }
     }
   };
@@ -4057,12 +4197,22 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     lastMoved = now;
+    lastSpot = { x: win.scrollX, y: win.scrollY };
 
     if (scrolled instanceof Element && now - lastInput > INPUT_MS) {
       return;
     }
 
-    lastScroll = now;
+    if (now - lastScroll > SCROLL_GAP_MS) {
+      scrollStart = now;
+    }
+
+    lastScroll = tick();
+  };
+
+  const onPress = (): void => {
+    lastPress = tick();
+    onInput();
   };
 
   const onHover = (event: Event): void => {
@@ -4108,6 +4258,7 @@ const createEngine = (options: EngineOptions): Engine => {
       markShallow(el);
     } else if (el instanceof Element && el.localName === "img" && inside(el)) {
       addDamage(el);
+      markPainter(el, null);
     }
   };
 
@@ -4145,8 +4296,8 @@ const createEngine = (options: EngineOptions): Engine => {
       ["scroll", onScroll, { capture: true, passive: true }],
       ["wheel", onInput, { capture: true, passive: true }],
       ["touchmove", onInput, { capture: true, passive: true }],
-      ["keydown", onInput, { capture: true }],
-      ["pointerdown", onInput, { capture: true }],
+      ["keydown", onPress, { capture: true }],
+      ["pointerdown", onPress, { capture: true }],
       ["transitionend", onAnimationEnd, { capture: true }],
       ["animationend", onAnimationEnd, { capture: true }],
       ["load", onLoad, { capture: true }],
@@ -4362,6 +4513,7 @@ const createEngine = (options: EngineOptions): Engine => {
     window.removeEventListener("hashchange", onState);
     window.removeEventListener("load", onWindowLoad);
     DOC.fonts(document).removeEventListener("loadingdone", onFonts);
+    shadowLoads.abort();
     scheme.removeEventListener("change", onScheme);
     wakeResting();
   };

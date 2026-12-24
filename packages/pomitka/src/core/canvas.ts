@@ -289,6 +289,22 @@ const sliceUnder = (
     : null;
 };
 
+const canvasInked = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  if (!isCanvas(node) || node.width * node.height === 0) {
+    return false;
+  }
+
+  const slice = sliceUnder(node, style, rect);
+  const under = slice === null ? null : pixelsOf(node, slice, 1, ctx);
+
+  return under !== null && inked(under);
+};
+
 const canvasBlank = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -349,4 +365,4 @@ const canvasBlank = (
   );
 };
 
-export { canvasBlank };
+export { canvasBlank, canvasInked };

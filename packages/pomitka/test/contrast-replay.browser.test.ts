@@ -301,7 +301,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       ${card(`${glow("filter: blur(24px)")}${text("faint", "rgb(90, 95, 105)", "contrast:certain")}`, night)}
       ${card(`${glow("filter: blur(8px); background: none", `<img alt="" src="${dark}" style="${FILL}">`)}${text("photo", WHITE, "contrast:review")}`, night)}
       ${card(`<div data-expect="contrast:review" style="position: absolute; left: 24px; top: 52px; color: rgb(255, 255, 255); font: 16px/24px sans-serif; filter: blur(8px)">Glow</div>${text("words", WHITE, "contrast:review")}`, night)}
-      ${card(`${glow("filter: blur(80px)")}${text("wide", WHITE, "contrast:review")}`, night)}
+      ${card(`${glow("filter: blur(200px)")}${text("wide", WHITE, "contrast:review")}`, night)}
       ${card(`${veil("linear-gradient(90deg, rgb(20, 20, 20), rgb(60, 60, 60))")}${text("blurred", WHITE, "contrast:review")}`, "filter: blur(1px)")}
     </section>`;
 

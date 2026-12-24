@@ -15,6 +15,9 @@ type Vec3 = readonly [number, number, number];
 
 type Matrix = readonly [Vec3, Vec3, Vec3];
 
+const COLOR_TOKEN: Readonly<RegExp> =
+  /(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((?:[^()]|\([^()]*\))*\)|transparent/gu;
+
 const TRANSPARENT: Rgba = { a: 0, b: 0, g: 0, r: 0 };
 const WHITE: Rgba = { a: 1, b: 1, g: 1, r: 1 };
 
@@ -993,6 +996,7 @@ const ratioText = (ratio: number): string => `${ratioDigits(ratio)}:1`;
 
 export type { ParsedColor, Rgba };
 export {
+  COLOR_TOKEN,
   PERCENT,
   TRANSPARENT,
   WHITE,
