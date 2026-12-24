@@ -133,6 +133,12 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` bounds a film of SVG noise that a pseudo-element lays over the page by the strength and the tones of the noise, so text far from the threshold gets a verdict. It also judges text on a frosted card through the ring or the sheen drawn over the card.
 - `contrast` counts an empty element with an SVG filter that draws on its own, such as `feTurbulence`, as a layer over the text. Text under it used to pass on colors nobody sees.
 - `contrast` tells a header the page restyles on scroll from a theme change by when the change happened, so a click or a key press right after a scroll no longer changes the verdict.
+- `contrast` passes text that a script holds nearly invisible and shifted, waiting for a reveal, when it is readable at full opacity. It used to report such text as a failure.
+- `contrast` reads a `border-image` that fills the box as the background of the text. White text on such a panel used to fail against the color under it.
+- `contrast` clears a gradient border cut out by a mask inside a scaled card, so the text in the card gets a verdict.
+- `contrast` asks for a look when the styles of an icon drawn through `<use>` depend on where it stands on the page, and when a filter paints an empty box.
+- `contrast` judges header text again after a theme change that happens close to a scroll. It used to take the change for the header's reaction to the scroll and keep the old answer.
+- `contrast` adds up the see-through layers over a text together with the `::after` of its own box and the opacity of its wrapper. Two veils that were each harmless could hide a failure.
 
 ## 0.0.3 (2026-12-15)
 
