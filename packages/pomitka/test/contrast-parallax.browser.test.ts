@@ -87,9 +87,17 @@ describe("a photo that a script slides behind a section", () => {
       "asks about words in the way of a small photo that a script moves by pixels",
       `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(200px)"><img alt="" src="${PHOTO}" style="display: block; width: 160px; height: 100px"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,
     ],
+    ...[
+      "translateY(calc(var(--p) * 100%))",
+      "translateY(calc(100% - 60px))",
+      "translate(0%, 100%) translate3d(0px, -100px, 0px)",
+    ].map((shift): [string, string] => [
+      `asks about words in the way of a small photo at ${shift}`,
+      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; --p: 0.3; transform: ${shift}"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 50%"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,
+    ]),
     [
-      "asks about words in the way of a small photo that a script moves by a part of its height",
-      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; --p: 0.3; transform: translateY(calc(var(--p) * 100%))"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 50%"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,
+      "passes words beside a slide parked with calc()",
+      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translate3d(0px, calc(100% + 0px), 0px)"><img alt="" src="${PHOTO}" style="display: block; width: 160px; height: 100px"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" data-expect="">Learn more</p></div>`,
     ],
     ...["translate3d(0px, 0px, 0px)", "translateX(5px)"].map(
       (shift): [string, string] => [

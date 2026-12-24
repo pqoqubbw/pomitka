@@ -9255,8 +9255,11 @@ const clippedAcross = (
       }
 
       const box = rectOf(node, ctx);
+      const scale =
+        node instanceof HTMLElement ? box.width / node.offsetWidth : 1;
 
-      slid += node.scrollLeft;
+      slid += node.scrollLeft * scale;
+
       from = Math.max(from, box.left - slid);
       to = Math.min(to, box.right - slid);
     }
@@ -9962,8 +9965,6 @@ const SHOWN = { opacityProperty: true, visibilityProperty: true } as const;
 
 const SLID_DOWN = /^matrix\([\d.]+, 0, 0, [\d.]+, 0, (?<by>-?[\d.]+)\)$/u;
 
-const PARKED = /(?:translateY\(|translate(?:3d)?\([^,()]*,)\s*-?100%\s*[,)]/u;
-
 const FLAT_SHIFT = /translateZ\(0(?:px)?\)/gu;
 
 const LOWERED = /^0px (?<by>-?[\d.]+)px$/u;
@@ -9976,6 +9977,13 @@ const slidBy = (layer: Element): number => {
 
   return Number(shift ?? 0);
 };
+
+const BY_WHOLE = /translate(?![^;]*\bvar\()[^;]*\b100%/u;
+
+const parked = (layer: Element): boolean =>
+  layer instanceof HTMLElement &&
+  BY_WHOLE.test(attrOf(layer, "style") ?? "") &&
+  Math.abs(Math.abs(slidBy(layer)) - layer.offsetHeight) <= 1;
 
 type Stage = {
   frame: Element;
@@ -10020,7 +10028,7 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
     return null;
   }
 
-  const least = PARKED.test(attrOf(layer, "style") ?? "") ? 1 : NOTABLE;
+  const least = parked(layer) ? 1 : NOTABLE;
   const pictures =
     matchesOf(layer, PICTURES) || readLayer(layer, ctx).image !== null
       ? [layer]
