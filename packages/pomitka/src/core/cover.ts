@@ -2957,8 +2957,7 @@ const portAround = (
     const s = getComputedStyle(node);
 
     if (
-      node !== root &&
-      node !== DOC.body(document) &&
+      !viewportFlow(node) &&
       (PINNED.has(s.position) ||
         !FREE_FLOW.has(s.overflowX) ||
         !FREE_FLOW.has(s.overflowY))
@@ -4448,13 +4447,19 @@ const restingHit = (
   );
 };
 
+const holdsStill = (scroller: Element): boolean =>
+  scroller === DOC.body(document) &&
+  scroller.scrollHeight <= scroller.clientHeight &&
+  scroller.scrollWidth <= scroller.clientWidth;
+
 const reachRect = (
   el: Element,
   rect: DOMRect,
   chain: readonly Element[],
   index: Index
 ): DOMRect | null => {
-  const [outer] = chain;
+  const [first, second] = chain;
+  const outer = first !== undefined && holdsStill(first) ? second : first;
 
   if (outer === undefined) {
     return rect;

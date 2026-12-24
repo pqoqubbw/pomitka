@@ -3403,4 +3403,33 @@ describe("contrast on more rows taken from real pages", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("knows that a sticky deck stands still when html and body both hide their overflow (exlyapp.com)", async () => {
+    const root = document.documentElement;
+
+    root.style.overflow = "hidden auto";
+    document.body.style.overflow = "hidden auto";
+
+    document.body.innerHTML = `
+      <div style="height: 400px; padding: 20px; background: #fff; font: 500 20px/24px Arial">
+        <p style="margin: 0; color: rgb(146, 137, 208)" data-expect="contrast:certain">courses sold</p>
+        <p style="margin: 0; color: rgb(40, 40, 60)" data-expect="">creators strong</p>
+      </div>
+      <div style="position: relative">
+        <div style="position: sticky; top: 0; z-index: 1; height: 100vh; overflow: hidden">
+          <div style="position: absolute; inset: 0; z-index: 1; transform: translate(0, 0); background: radial-gradient(#fff, #e5eeff)">Designed for a wide range</div>
+          <div style="position: absolute; inset: 0; z-index: 2; opacity: 0; transform: translateX(-300px); background: radial-gradient(#fff, #e5eeff)">Establish your brand</div>
+        </div>
+      </div>
+      <div style="height: 1500px"></div>`;
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      root.style.overflow = "";
+      document.body.style.overflow = "";
+    }
+  });
 });
