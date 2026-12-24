@@ -807,15 +807,31 @@ const shifted = (s: CSSStyleDeclaration): boolean =>
 
 const TRACK = /\b(?:transform|translate)\b/u;
 
+const queued = (track: Element, port: DOMRect): boolean => {
+  const items = [...track.children]
+    .map((item) => item.getBoundingClientRect())
+    .filter(({ height, width }) => width * height > 0);
+  const [first] = items;
+
+  return (
+    first !== undefined &&
+    items.every(
+      ({ bottom, top }) => top < first.bottom && bottom > first.top
+    ) &&
+    items.some(({ left, right }) => left >= port.right || right <= port.left)
+  );
+};
+
 const slides = (path: readonly Element[]): boolean => {
   const moved: DOMRect[] = [];
+  const waiting: Element[] = [];
 
   for (const el of path) {
     const s = getComputedStyle(el);
     const across = s.overflowX !== "visible";
     const down = s.overflowY !== "visible";
 
-    if (moved.length > 0 && (across || down)) {
+    if (moved.length + waiting.length > 0 && (across || down)) {
       const port = el.getBoundingClientRect();
 
       if (
@@ -824,14 +840,17 @@ const slides = (path: readonly Element[]): boolean => {
             (across &&
               (box.left < port.left - 1 || box.right > port.right + 1)) ||
             (down && (box.top < port.top - 1 || box.bottom > port.bottom + 1))
-        )
+        ) ||
+        (across && waiting.some((track) => queued(track, port)))
       ) {
         return true;
       }
     }
 
-    if (shifted(s) || TRACK.test(s.willChange)) {
+    if (shifted(s)) {
       moved.push(el.getBoundingClientRect());
+    } else if (TRACK.test(s.willChange)) {
+      waiting.push(el);
     }
   }
 
