@@ -1283,7 +1283,7 @@ const apart = (
   area: DOMRect | null
 ): boolean => {
   const haze = hazeOf(style.filter);
-  const box = sweptPseudo(blockOf(el, "absolute"), style);
+  const box = sweptPseudo(blockOf(el, "absolute"), style, el);
 
   return (
     area !== null &&

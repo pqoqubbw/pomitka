@@ -85,6 +85,35 @@ describe("contrast with pseudo-element fills", () => {
     document.body.innerHTML = "";
   });
 
+  it("reads text away from a tab drawn as a trapezoid", async () => {
+    document.body.innerHTML = `
+      <style>
+        .tab { position: relative; z-index: 1; display: inline-block; margin: 60px 0 0 200px; padding: 8px 24px; font: 16px/24px sans-serif; color: #333; }
+        .tab::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #000; transform: perspective(40px) rotateX(-20deg); transform-origin: bottom; }
+      </style>
+      <div style="position: relative; height: 300px; background: #fff; font: 16px/24px sans-serif">
+        <p id="far" style="margin: 0; color: #999">Far above the tab</p>
+        <button class="tab" style="border: 0; background: none">A tab with a long label</button>
+        <p id="near" style="position: absolute; left: 160px; top: 80px; margin: 0; width: 36px; color: #999">Side</p>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    await settle(engine);
+
+    const verdicts = snapshot(engine).map((line) =>
+      line.split(":", 2).join(":")
+    );
+
+    expect(verdicts).toStrictEqual([
+      "far:certain",
+      "near:review",
+      "tab:review",
+    ]);
+  });
+
   it("measures provable fills and asks about the rest", async () => {
     document.body.innerHTML = PAGE;
 

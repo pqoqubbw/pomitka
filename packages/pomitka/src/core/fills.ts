@@ -1084,7 +1084,59 @@ const tokensOf = (style: CSSStyleDeclaration, name: string): string[] => {
   return value === "" || value === "none" ? [] : value.split(" ");
 };
 
-const sweptPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
+const flatHost = (host: Element): boolean => {
+  const { perspective, transformStyle } = getComputedStyle(host);
+
+  return perspective === "none" && transformStyle !== "preserve-3d";
+};
+
+const NEAREST = 0.1;
+
+const projected = (
+  box: DOMRect,
+  style: CSSStyleDeclaration,
+  host: Element | null
+): DOMRect | null => {
+  if (
+    host === null ||
+    !MATRIX_3D.test(style.transform) ||
+    !flatHost(host) ||
+    ["translate", "rotate", "scale"].some(
+      (name) => tokensOf(style, name).length > 0
+    )
+  ) {
+    return null;
+  }
+
+  const matrix = new DOMMatrixReadOnly(style.transform);
+  const [ox = 0, oy = 0, oz = 0] = style.transformOrigin
+    .split(" ")
+    .map((part) => px(part));
+  const left = box.left + ox;
+  const top = box.top + oy;
+  const corners = [box.left - left, box.right - left].flatMap((x) =>
+    [box.top - top, box.bottom - top].map((y) =>
+      matrix.transformPoint(new DOMPoint(x, y, -oz))
+    )
+  );
+
+  if (!corners.every(({ w }) => w > NEAREST)) {
+    return null;
+  }
+
+  const xs = corners.map(({ w, x }) => left + x / w);
+  const ys = corners.map(({ w, y }) => top + y / w);
+  const x1 = Math.min(...xs);
+  const y1 = Math.min(...ys);
+
+  return new DOMRect(x1, y1, Math.max(...xs) - x1, Math.max(...ys) - y1);
+};
+
+const sweptPseudo = (
+  block: DOMRect,
+  style: CSSStyleDeclaration,
+  host: Element | null = null
+): DOMRect => {
   const box = pseudoBox(block, style);
   const shift = flattened(style.transform);
   const [sx = 1, sy = sx] = tokensOf(style, "scale").map(Number);
@@ -1093,7 +1145,9 @@ const sweptPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
   const dy = offsetIn(y, box.height);
 
   if (shift === null || ![sx, sy, dx, dy].every(Number.isFinite)) {
-    return new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2);
+    return (
+      projected(box, style, host) ?? new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2)
+    );
   }
 
   const [a, b, c, d, e, f] = shift;
@@ -1127,7 +1181,7 @@ const reachOfPseudo = (
 ): DOMRect => {
   const holder = holderOf(host, free);
   const by = scaleIn(holder);
-  const own = sweptPseudo(new DOMRect(), style);
+  const own = sweptPseudo(new DOMRect(), style, host);
   const box =
     holder instanceof HTMLElement && !upright(holder)
       ? turnedFrom(holder, linearOf(holder), own)

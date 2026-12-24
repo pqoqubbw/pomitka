@@ -197,6 +197,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A native `popover` is checked when it opens while pomitka is running. It used to be skipped until something else on the page changed.
 - `contrast` reads what is drawn under a text on a page whose `html` element has a border. Every such text used to be `review`.
 - `contrast` ignores an icon that stands beside a link in a header with a blurred `backdrop-filter`. It used to turn the link into `review`.
+- A tab drawn as a trapezoid, a pseudo-element turned with `perspective()`, no longer turns every text on the page into `review`. `contrast` measures the box it covers.
 
 ## 0.0.3 (2026-12-15)
 
