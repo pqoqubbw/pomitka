@@ -2668,20 +2668,9 @@ const outranks = (
         (index.orders.get(pin) ?? Number.POSITIVE_INFINITY) <
           (index.orders.get(own.el) ?? Number.NEGATIVE_INFINITY))));
 
-const screened = (
-  index: Index,
-  pin: Element,
-  el: Element,
-  text: DOMRect,
-  ctx: RuleContext
-): boolean => {
-  const theirs = levelOf(pin, ctx);
+const screenOf = (el: Element, text: DOMRect): Element | null | undefined => {
   const body = DOC.body(document);
   let screen: Element | null = null;
-
-  if (theirs === null || theirs.el !== pin) {
-    return false;
-  }
 
   for (let p: Element | null = el; p; p = flatParentOf(p)) {
     const s = getComputedStyle(p);
@@ -2696,11 +2685,30 @@ const screened = (
         : null;
 
     if (screen !== null && !clearPaint(s)) {
-      return false;
+      return undefined;
     }
   }
 
+  return screen;
+};
+
+const screened = (
+  index: Index,
+  pin: Element,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const theirs = levelOf(pin, ctx);
+
+  if (theirs === null || theirs.el !== pin) {
+    return false;
+  }
+
+  const screen = screenOf(el, text);
+
   return (
+    screen !== undefined &&
     (screen === null || paintsBelow(pin, screen)) &&
     outranks(
       index,
@@ -3828,6 +3836,18 @@ const passesAsLid = (
       plainPaint(painter) && ridesOnLid(painter.el, (at) => pin.el.contains(at))
   );
 
+const screenedFrom = (
+  index: Index,
+  pin: Pinned,
+  el: Element,
+  rect: DOMRect | null,
+  deep: boolean,
+  ctx: RuleContext
+): boolean =>
+  rect !== null &&
+  (pin.below || deep) &&
+  screened(index, pin.el, el, rect, ctx);
+
 const pinnedCover = (
   index: Index,
   el: Element,
@@ -3855,10 +3875,11 @@ const pinnedCover = (
   const column = rect === null ? columnOf(el, text, ctx) : null;
 
   return index.pinned.some((pin) => {
+    const deep = !pin.below && underneath(pin.el, el);
     const stays = fixed && pin.fixed && viewFixed(pin.el);
 
     if (
-      !(pin.below || pin.full || underneath(pin.el, el)) ||
+      !(pin.below || pin.full || deep) ||
       pin.el === root ||
       kin.related(pin.el) ||
       parked(pin, rest, index, seen, ctx) ||
@@ -3866,12 +3887,10 @@ const pinnedCover = (
       !(stays
         ? stillOver(pin, text, { index, seen }, ctx)
         : reaches(pin, rect, column, index, seen, ctx)) ||
-      (pin.below && rect !== null && screened(index, pin.el, el, rect, ctx))
+      screenedFrom(index, pin, el, rect, deep, ctx)
     ) {
       return false;
     }
-
-    const deep = !pin.below && underneath(pin.el, el);
 
     return (
       (!deep || harmless !== null) &&
@@ -4606,6 +4625,26 @@ const barAt = (
   };
 };
 
+const behindScreen = (
+  scroller: Element | null
+): ((node: Element, style: CSSStyleDeclaration) => boolean) => {
+  let known = false;
+  let screen: Element | null = null;
+
+  return (node, style) => {
+    if (scroller === null || style.content !== "normal") {
+      return false;
+    }
+
+    if (!known) {
+      known = true;
+      screen = screenOf(scroller, scroller.getBoundingClientRect()) ?? null;
+    }
+
+    return screen !== null && paintsBelow(node, screen);
+  };
+};
+
 const overlapped = (
   el: Element,
   rect: DOMRect,
@@ -4772,6 +4811,8 @@ const overlapped = (
 
     reach = scroller === null ? reach : sweep(reach, scroller, ctx);
 
+    const behind = behindScreen(scroller);
+
     if (
       scroller !== null &&
       hitsIsland(index, outer, inIsland(reach, outer, ctx), {
@@ -4780,7 +4821,9 @@ const overlapped = (
         glyphs,
         place: inIsland(rect, outer, ctx),
         near: inIsland(rect, outer, ctx),
-        harmless,
+        harmless: (node, style, shadow, away, spill, at) =>
+          harmless?.(node, style, shadow, away, spill, at) === true ||
+          behind(node, style),
         kin,
         seen,
         skip: scroller,

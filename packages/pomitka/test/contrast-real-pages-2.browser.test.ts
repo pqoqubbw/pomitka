@@ -38,6 +38,15 @@ const pile = (extra: string): string => `
     </div>
     <div style="height: 900px"></div>`;
 
+const overFixed = (place: string): string => `
+    <div style="position: ${place}; inset: 0"><h1 style="width: 400px; margin: 0; font: 85px/80px Arial; word-break: break-all">Build Natural Language</h1></div>
+    <div style="position: absolute; inset: 0; z-index: 400">
+      <div style="width: 300px; height: 200px; margin: 50px auto; overflow: auto; background: #fff">
+        <p style="margin: 0; padding: 60px 16px 0; font: 15px/20px Arial; color: rgb(24, 119, 242)" data-expect="contrast:certain">Cookie Policy</p>
+        <p style="margin: 0; padding: 0 16px; font: 15px/20px Arial; color: rgb(5, 5, 5)" data-expect="">We use cookies</p>
+      </div>
+    </div>`;
+
 const GLOW =
   "radial-gradient(circle, rgba(45, 115, 255, 0.18), rgba(0, 0, 0, 0) 62%)";
 
@@ -474,7 +483,7 @@ const CASES: readonly { name: string; html: string }[] = [
         <div class="ph-window">
           <div class="ph-view">
             <div style="height: 900px; padding-top: 30px">
-              <p ${FAILS} style="color: rgb(101, 103, 94)">Pineapple</p>
+              <p data-expect="contrast:certain" style="color: rgb(101, 103, 94)">Pineapple</p>
               <p style="color: rgb(64, 66, 58)">No pineapple</p>
             </div>
           </div>
@@ -554,7 +563,7 @@ const CASES: readonly { name: string; html: string }[] = [
           <div class="pb-fade">
             <div class="pb-view">
               <div style="height: 900px; padding-top: 60px">
-                <p ${FAILS} style="color: rgb(101, 103, 94)">Dec 10, 2026</p>
+                <p data-expect="contrast:certain" style="color: rgb(101, 103, 94)">Dec 10, 2026</p>
                 <p style="color: rgb(64, 66, 58)">Most teams assume headcount is the bottleneck</p>
               </div>
             </div>
@@ -3466,5 +3475,17 @@ describe("contrast on more rows taken from real pages", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges text on an opaque scroller by its own floor, whatever the page paints under it (wit.ai)", async () => {
+    for (const place of ["fixed", "absolute"]) {
+      document.body.innerHTML = overFixed(place);
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+      engine.stop();
+    }
   });
 });
