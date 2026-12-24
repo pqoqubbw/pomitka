@@ -4,6 +4,7 @@ import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { flatParentOf, isTextNode } from "./el";
 import { focusRing } from "./focus-ring";
+import { holdsAbsolute, holdsFixed } from "./holds";
 import { gradientSamples } from "./hull";
 import { BORDER_SIDES, PSEUDOS, SIDES, SCROLLING, TILING } from "./keywords";
 import {
@@ -831,21 +832,8 @@ const staysInBox = (
 
 type Free = "" | "absolute" | "fixed";
 
-const HOLDS: Readonly<RegExp> = /layout|paint|strict|content/u;
-
-const WILL_HOLD = /transform|perspective|filter/u;
-
 const holds = (free: Free, s: CSSStyleDeclaration): boolean =>
-  (free === "absolute" && s.position !== "static") ||
-  s.transform !== "none" ||
-  s.translate !== "none" ||
-  s.rotate !== "none" ||
-  s.scale !== "none" ||
-  s.perspective !== "none" ||
-  s.filter !== "none" ||
-  (s.backdropFilter ?? "none") !== "none" ||
-  HOLDS.test(s.contain) ||
-  WILL_HOLD.test(s.willChange);
+  free === "absolute" ? holdsAbsolute(s) : holdsFixed(s);
 
 const holderOf = (el: Element, free: Free): Element | null => {
   for (let node: Element | null = el; node; node = node.parentElement) {
@@ -3489,7 +3477,6 @@ export {
   fillsUnder,
   filterSpill,
   holds,
-  HOLDS,
   imageMisses,
   imagesSized,
   inertFilter,

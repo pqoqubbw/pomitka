@@ -42,6 +42,11 @@ const NESTED =
 const SYMBOL =
   '<defs><symbol id="part" viewBox="0 0 20 12"><rect width="20" height="12" fill="#111"/></symbol></defs><use href="#part" x="200" y="100" width="200" height="120"/>';
 
+const tipped = (marker: string, inside: string, defs = ""): string =>
+  `<defs${defs}><marker id="tip" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="20" markerHeight="20" ${marker}>${inside}</marker></defs><path d="M40 110H200" stroke="#e2e8f0" stroke-width="8" marker-end="url(#tip)"/>`;
+
+const TIP = '<path d="M0 0H10V10H0z" fill="#111"/>';
+
 describe("svg parts that a copy cannot draw", () => {
   let engine: Engine | null = null;
 
@@ -145,6 +150,35 @@ describe("svg parts that a copy cannot draw", () => {
       scene(
         `${TEXTURE}<rect x="150" y="60" width="40" height="40" fill="url(#fill)" style="transform-box: fill-box; transform-origin: 0 0; transform: scale(4)"/>`,
         words(170, 120, DARK)
+      ),
+    ],
+    [
+      "an arrow head in the color of its line",
+      scene(
+        tipped("", TIP.replace("#111", "context-stroke")),
+        words(230, 100, DARK)
+      ),
+    ],
+    [
+      "a faint arrow head",
+      scene(tipped('opacity=".1"', TIP), words(230, 100, DARK)),
+    ],
+    [
+      "an arrow head inside hidden definitions",
+      scene(tipped("", TIP, ' style="display: none"'), words(230, 100, DARK)),
+    ],
+    [
+      "an arrow head that uses another shape",
+      scene(
+        `${tipped("", '<use href="#dot"/>')}<defs><circle id="dot" cx="5" cy="5" r="5" fill="#111"/></defs>`,
+        words(230, 100, DARK)
+      ),
+    ],
+    [
+      "an arrow head that a custom property sets",
+      scene(
+        `<defs><path id="part" d="M40 110H200" stroke="#e2e8f0" stroke-width="8" style="marker: var(--tip)"/><marker id="tip" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="20" markerHeight="20">${TIP}</marker></defs><use href="#part" style="--tip: url(#tip)"/>`,
+        words(230, 100, DARK)
       ),
     ],
   ])("leaves text over %s to a person", async (_name, html) => {

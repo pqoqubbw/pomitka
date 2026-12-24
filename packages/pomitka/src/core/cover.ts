@@ -23,6 +23,7 @@ import {
 } from "./fills";
 import type { Free, Tones } from "./fills";
 import { FOREIGN } from "./foreign";
+import { holdsAbsolute } from "./holds";
 import { gradientHull, stopTones } from "./hull";
 import { CLIPS, PINNED, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList } from "./layers";
@@ -740,19 +741,6 @@ const clipped = (box: Box, clips: readonly Clip[]): Box => {
   return { bottom, left, right, top };
 };
 
-const anchors = (s: CSSStyleDeclaration): boolean =>
-  s.position !== "static" ||
-  s.transform !== "none" ||
-  s.translate !== "none" ||
-  s.scale !== "none" ||
-  s.rotate !== "none" ||
-  s.filter !== "none" ||
-  s.perspective !== "none" ||
-  s.willChange !== "auto" ||
-  s.contain !== "none" ||
-  s.containerType !== "normal" ||
-  (s.backdropFilter !== "" && s.backdropFilter !== "none");
-
 const clipsOf = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -766,7 +754,7 @@ const clipsOf = (
     return walk.clips;
   }
 
-  const held = anchors(s);
+  const held = holdsAbsolute(s);
   const kept = held
     ? walk.clips.map((clip) => (clip.held ? clip : { ...clip, held }))
     : walk.clips;
@@ -2864,7 +2852,18 @@ const extentOf = (ctx: RuleContext): readonly [number, number] =>
     ] as const;
   });
 
+const HOSTED = [undefined, "::before", "::after"] as const;
+
+const carriesFixed = (el: Element): boolean =>
+  [el, ...el.querySelectorAll("*")].some((node) =>
+    HOSTED.some((side) => getComputedStyle(node, side).position === "fixed")
+  );
+
 const frameAround = (pin: Pinned): Box | null => {
+  if (pin.fixed || carriesFixed(pin.el)) {
+    return null;
+  }
+
   const root = DOC.documentElement(document);
   let frame: Element | null = null;
   let free = false;
@@ -2882,7 +2881,7 @@ const frameAround = (pin: Pinned): Box | null => {
       loose = free && s.position === "static";
     }
 
-    if (PINNED.has(s.position)) {
+    if (PINNED.has(s.position) || s.filter !== "none") {
       return null;
     }
 

@@ -169,6 +169,24 @@ describe("pinned layers and moving cards on real sites", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it.each(["rgb(255, 255, 255)", "rgb(34, 34, 34)"])(
+    "sees a fixed box inside a sticky bar outside the scroll box, under %s words",
+    async (ink) => {
+      document.body.innerHTML = `
+        <div style="background: rgb(255, 255, 255)">
+          <nav style="position: relative; z-index: 1; float: left; width: 200px; height: 300px"><p data-expect="contrast:review" style="margin: 0; padding-top: 100px; color: ${ink}; font: 16px Arial">Sidebar</p></nav>
+          <main style="height: 300px; overflow: auto">
+            <header style="position: sticky; top: 0; height: 40px"><div style="position: fixed; left: 0; top: 90px; width: 150px; height: 60px; background: rgb(17, 17, 17)"></div></header>
+            <div style="height: 900px"></div>
+          </main>
+        </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("drops the kept verdict of a button that is disabled off screen", async () => {
     document.body.innerHTML = MARQUEE;
 

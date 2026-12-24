@@ -27,6 +27,9 @@ const SIDE = '<div class="side" style="position: absolute; inset: 0"></div>';
 const line = (radius: string): string =>
   `<svg aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none"><rect width="100%" height="100%" ${radius} pathLength="100" fill="none" stroke="lab(78.5 -64.9 39.7)" stroke-width="2" stroke-dasharray="12 88" style="animation: run 9s steps(100) infinite"></rect></svg>`;
 
+const OUT =
+  'data-expect="contrast:certain" data-expect-webkit="contrast:review"';
+
 describe("paint near a text", () => {
   let engine: Engine | null = null;
 
@@ -503,10 +506,35 @@ describe("paint near a text", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("sees words that run out of a box with a gradient", async () => {
+  it.each([
+    [
+      "sees words that run out of a box with a gradient",
+      `<div class="tag" ${OUT}>Some words here</div><div class="tag" style="line-height: 1; padding: 0 8px">Words</div>`,
+    ],
+    [
+      "sees words that run out of a table whose row hides overflow",
+      `<table class="tag" style="table-layout: fixed; padding: 0"><tr style="overflow: hidden"><td data-expect="contrast:review">someone@example.com</td></tr></table>`,
+    ],
+    [
+      "sees placed words that a clip around their inline link does not cut",
+      `<div class="tag" style="position: relative"><div style="overflow: hidden"><a style="transform: translateX(0)"><span data-expect="contrast:review" style="position: absolute">Some words here</span></a>&nbsp;</div></div>`,
+    ],
+  ])("%s", async (_, html) => {
     document.body.innerHTML = `
       <style>.tag { width: 60px; padding: 8px; background: linear-gradient(135deg, rgb(15, 23, 42), rgb(30, 27, 75)); color: rgb(255, 255, 255); font: 16px Arial; white-space: nowrap; }</style>
-      <div style="background: rgb(255, 255, 255)"><div class="tag" data-expect="contrast:certain" data-expect-webkit="contrast:review">Some words here</div><div class="tag" style="line-height: 1; padding: 0 8px">Words</div></div>`;
+      <div style="background: rgb(255, 255, 255)">${html}</div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads a gradient behind inline words by position", async () => {
+    document.body.innerHTML = `
+      <p style="margin: 0; background: rgb(255, 255, 255); color: rgb(255, 255, 255); font: 16px/24px Arial">
+        <span data-expect="contrast:certain" data-expect-webkit="contrast:review" style="background: linear-gradient(90deg, rgb(0, 0, 0), rgb(221, 221, 221))">Some words here</span>
+        <span style="background: linear-gradient(90deg, rgb(0, 0, 0), rgb(68, 68, 68))">Other words</span>
+      </p>`;
 
     engine = await audit("aa", [contrast]);
 

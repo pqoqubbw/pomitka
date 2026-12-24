@@ -1,7 +1,12 @@
 const HOLDING_CHANGES =
   /\b(?:transform|perspective|filter|backdrop-filter|translate|rotate|scale|contain)\b/u;
 
-const holdsFixed = (style: CSSStyleDeclaration): boolean =>
+const CONTAINED: Readonly<RegExp> = /\b(?:paint|layout|strict|content)\b/u;
+
+const holdsInline = (style: CSSStyleDeclaration): boolean =>
+  style.filter !== "none" || style.backdropFilter !== "none";
+
+const holdsBox = (style: CSSStyleDeclaration): boolean =>
   style.transform !== "none" ||
   style.translate !== "none" ||
   style.rotate !== "none" ||
@@ -10,8 +15,11 @@ const holdsFixed = (style: CSSStyleDeclaration): boolean =>
   style.filter !== "none" ||
   style.backdropFilter !== "none" ||
   HOLDING_CHANGES.test(style.willChange) ||
-  /\b(?:paint|layout|strict|content)\b/u.test(style.contain) ||
+  CONTAINED.test(style.contain) ||
   style.containerType !== "normal";
+
+const holdsFixed = (style: CSSStyleDeclaration): boolean =>
+  style.display === "inline" ? holdsInline(style) : holdsBox(style);
 
 const holdsAbsolute = (style: CSSStyleDeclaration): boolean =>
   style.position !== "static" || holdsFixed(style);
@@ -29,4 +37,4 @@ const holds = (escape: string, style: CSSStyleDeclaration): boolean => {
   return escape !== "absolute" || holdsAbsolute(style);
 };
 
-export { escapeOf, holds };
+export { CONTAINED, escapeOf, holds, holdsAbsolute, holdsFixed };

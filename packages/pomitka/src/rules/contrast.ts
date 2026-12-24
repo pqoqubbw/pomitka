@@ -4178,16 +4178,44 @@ const colorAt = (stops: readonly Stop[], t: number): Rgba => {
   return previous?.color ?? WHITE;
 };
 
+const paddingBox = (node: Element): DOMRect | null => {
+  const rect = node.getBoundingClientRect();
+  const style = getComputedStyle(node);
+
+  if (style.display !== "inline") {
+    return new DOMRect(
+      rect.left + node.clientLeft,
+      rect.top + node.clientTop,
+      node.clientWidth,
+      node.clientHeight
+    );
+  }
+
+  const left = leadingNumber(style.borderLeftWidth);
+  const top = leadingNumber(style.borderTopWidth);
+
+  return node.getClientRects().length === 1
+    ? new DOMRect(
+        rect.left + left,
+        rect.top + top,
+        rect.width - left - leadingNumber(style.borderRightWidth),
+        rect.height - top - leadingNumber(style.borderBottomWidth)
+      )
+    : null;
+};
+
 const gradientRange = (
   node: Element,
   angle: number,
   text: DOMRect
 ): [number, number] => {
-  const rect = node.getBoundingClientRect();
-  const left = rect.left + node.clientLeft;
-  const top = rect.top + node.clientTop;
-  const width = node.clientWidth;
-  const height = node.clientHeight;
+  const place = paddingBox(node);
+
+  if (place === null) {
+    return [0, 1];
+  }
+
+  const { height, left, top, width } = place;
   const radians = (angle * Math.PI) / 180;
   const dx = Math.sin(radians);
   const dy = -Math.cos(radians);
@@ -4234,9 +4262,39 @@ const onCanvas = (node: Element, ctx: RuleContext): boolean =>
 
 const LINE_SLACK = 0.25;
 
+const CUT: ReadonlySet<string> = new Set([
+  "block",
+  "flex",
+  "flow-root",
+  "grid",
+  "inline-block",
+  "inline-flex",
+  "inline-grid",
+  "list-item",
+  "table-cell",
+]);
+
+const SCROLLED = /^(?:auto|scroll)$/u;
+
+const cutBy = (rect: DOMRect, box: DOMRect, at: Element): DOMRect => {
+  const { overflowX, overflowY } = getComputedStyle(at);
+  const slidesX = SCROLLED.test(overflowX) && at.scrollWidth > at.clientWidth;
+  const slidesY = SCROLLED.test(overflowY) && at.scrollHeight > at.clientHeight;
+  const x = overflowX === "visible" ? rect : box;
+  const y = overflowY === "visible" ? rect : box;
+  const cut = clipTo(rect, new DOMRect(x.left, y.top, x.width, y.height));
+
+  return new DOMRect(
+    slidesX ? box.left : cut.left,
+    slidesY ? box.top : cut.top,
+    slidesX ? box.width : cut.width,
+    slidesY ? box.height : cut.height
+  );
+};
+
 const cutsAt = (style: CSSStyleDeclaration): boolean =>
   (style.overflowX !== "visible" || style.overflowY !== "visible") &&
-  !BOXLESS.has(style.display) &&
+  CUT.has(style.display) &&
   (style.overflowClipMargin === undefined ||
     leadingNumber(style.overflowClipMargin) === 0);
 
@@ -4255,17 +4313,7 @@ const shownIn = (
     free = freed(free, style);
 
     if (free === "" && cutsAt(style) && at !== DOC.body(document)) {
-      const box = rectOf(at, ctx);
-
-      rect = clipTo(
-        rect,
-        new DOMRect(
-          style.overflowX === "visible" ? rect.left : box.left,
-          style.overflowY === "visible" ? rect.top : box.top,
-          style.overflowX === "visible" ? rect.width : box.width,
-          style.overflowY === "visible" ? rect.height : box.height
-        )
-      );
+      rect = cutBy(rect, rectOf(at, ctx), at);
     }
 
     if (at === node) {
@@ -9825,8 +9873,6 @@ const passesWhole = (
 const DRIVEN = '[style*="translate"], [style*="matrix"]';
 
 const PICTURES = "img, video, canvas";
-
-const SCROLLED = /^(?:auto|scroll)$/u;
 
 const SLID_DOWN = /^matrix\(1, 0, 0, 1, 0, (?<by>-?[\d.]+)\)$/u;
 

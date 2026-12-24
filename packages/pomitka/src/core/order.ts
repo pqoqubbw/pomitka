@@ -2,7 +2,7 @@ import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
-import { HOLDS } from "./fills";
+import { CONTAINED } from "./holds";
 
 type Rank = {
   layer: number;
@@ -62,7 +62,7 @@ const groups = (s: CSSStyleDeclaration): boolean =>
   s.transformStyle === "preserve-3d" ||
   (s.contentVisibility ?? "visible") !== "visible" ||
   namedForTransition(s) ||
-  HOLDS.test(s.contain) ||
+  CONTAINED.test(s.contain) ||
   WILL.test(s.willChange);
 
 const stacks = (s: CSSStyleDeclaration, item: boolean): boolean =>

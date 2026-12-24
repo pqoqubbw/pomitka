@@ -2163,6 +2163,28 @@ const outlinesIn = (el: Element, sketch: Sketch): string | null => {
   return out;
 };
 
+const plainTip = (el: Element, style: CSSStyleDeclaration): boolean => {
+  if (style.opacity !== "1" || style.mixBlendMode !== "normal") {
+    return false;
+  }
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (getComputedStyle(at).display === "none") {
+      return false;
+    }
+  }
+
+  return [...el.querySelectorAll("*")].every((part) => {
+    const { fill, stroke } = getComputedStyle(part);
+
+    return (
+      SHAPES.has(tagOf(part)) &&
+      !fill.startsWith("context-") &&
+      !stroke.startsWith("context-")
+    );
+  });
+};
+
 const kitBody = (el: Element, sketch: Sketch): string | null => {
   const tag = tagOf(el);
 
@@ -2190,7 +2212,8 @@ const kitOf = (el: Element, sketch: Sketch): string | null => {
     style.filter === "none" &&
     style.clipPath === "none" &&
     !masked(style) &&
-    !offBase(style, baseOf(), "clip-rule")
+    !offBase(style, baseOf(), "clip-rule") &&
+    (tag !== "marker" || plainTip(el, style))
       ? attrsOf(el)
       : null;
   const inner = attrs === null ? null : kitBody(el, sketch);
@@ -2383,8 +2406,15 @@ const bends = (name: (typeof LINED)[number], value: string): boolean =>
       : FIXED_LINE
   ).test(value.trim());
 
-const elastic = (style: CSSStyleDeclaration): boolean =>
-  LINED.some((name) => bends(name, style.getPropertyValue(name)));
+const elastic = (
+  style: CSSStyleDeclaration,
+  names: readonly string[]
+): boolean =>
+  LINED.some((name) => {
+    const value = style.getPropertyValue(name);
+
+    return names.includes(name) && (value === "" || bends(name, value));
+  });
 
 const BENT = new WeakMap<FlatSheet, readonly FlatItem[]>();
 
@@ -2394,10 +2424,7 @@ const bentIn = (sheet: CSSStyleSheet): readonly FlatItem[] | null => {
   return flat === null
     ? null
     : derived(BENT, flat, () =>
-        flat.items.filter(
-          ({ names, style }) =>
-            LINED.some((name) => names.includes(name)) && elastic(style)
-        )
+        flat.items.filter(({ names, style }) => elastic(style, names))
       );
 };
 
@@ -2424,7 +2451,7 @@ const bentFor = (
 };
 
 const stretchy = (part: Element, ctx: RuleContext): boolean =>
-  (part instanceof SVGElement && elastic(part.style)) ||
+  (part instanceof SVGElement && elastic(part.style, [...part.style])) ||
   LINED.some((name) => bends(name, attrOf(part, name) ?? "")) ||
   (bentFor(part, ctx)?.some(({ selector }) => matchesOf(part, selector)) ??
     true);
