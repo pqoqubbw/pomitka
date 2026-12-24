@@ -140,7 +140,12 @@ type Node = {
 
 type Bound = readonly [readonly number[], readonly number[]];
 
-type Haze = { alpha: number; loading?: boolean; tones: Bound };
+type Haze = {
+  alpha: number;
+  loading?: boolean;
+  tones: Bound;
+  whole?: boolean;
+};
 
 type Facts = {
   unknown: number;
@@ -4030,16 +4035,45 @@ const grainOf = (scene: Scene, style: CSSStyleDeclaration): Haze | null => {
   };
 };
 
+const frostedTones = (
+  style: CSSStyleDeclaration,
+  coat: readonly (readonly Rgba[])[]
+): Bound => {
+  const fill = rgbaIn(style.backgroundColor);
+  const known = boundOf(coat.flat());
+
+  if (
+    fill === undefined ||
+    known === null ||
+    style.backgroundClip !== "border-box"
+  ) {
+    return ANY_TONE;
+  }
+
+  const base = [fill.r, fill.g, fill.b].map((level) => level * fill.a * BYTE);
+  const rest = (1 - fill.a) * BYTE;
+
+  return [
+    base.map((level, at) => Math.min(Math.floor(level), known[0][at] ?? 0)),
+    base.map((level, at) =>
+      Math.max(Math.ceil(level + rest), known[1][at] ?? BYTE)
+    ),
+  ];
+};
+
 const murkOf = (
   scene: Scene,
   el: Element,
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  over: boolean
 ): Haze => {
+  const frosted = backdropOf(style) !== "none";
+
   if (
     stirsIn(el).length > 0 ||
     style.content !== '""' ||
     style.filter !== "none" ||
-    backdropOf(style) !== "none" ||
+    (frosted && over) ||
     style.outlineStyle !== "none" ||
     visibleShadow(style.boxShadow)
   ) {
@@ -4047,7 +4081,7 @@ const murkOf = (
   }
 
   const alpha = Number(style.opacity);
-  const grain = grainOf(scene, style);
+  const grain = frosted ? null : grainOf(scene, style);
 
   if (grain !== null) {
     return { ...grain, alpha: alpha * grain.alpha };
@@ -4059,6 +4093,14 @@ const murkOf = (
     style.borderImageSource === "none"
       ? scene.request.coat(el, style, true)
       : null;
+
+  if (frosted) {
+    return {
+      alpha,
+      tones: coat === null ? ANY_TONE : frostedTones(style, coat),
+    };
+  }
+
   const tones = coat === null ? null : boundOf(coat.flat());
 
   return coat === null || tones === null
@@ -4067,6 +4109,35 @@ const murkOf = (
 };
 
 const SHEER = 0.25;
+
+const linedWith = (
+  { el, style: host }: Node,
+  scene: Scene,
+  style: CSSStyleDeclaration
+): boolean => {
+  if (
+    !scene.inChain.has(el) ||
+    style.position !== "absolute" ||
+    style.clipPath !== "none" ||
+    masked(style) ||
+    !slid(style)
+  ) {
+    return false;
+  }
+
+  const block = blockOf(el, "absolute");
+  const own = sweptPseudo(block, style);
+  const box = el.getBoundingClientRect();
+  const boxes = [
+    shrunk(own, cornerCut(style, own)),
+    ...(clipOf(el, host).length > 0 ? [shrunk(box, cornerCut(host, box))] : []),
+  ];
+  const slip = slipFor(scene, el);
+
+  return boxes.every((area) =>
+    within(scene.reach, flatRect(area, scene.frame, slip))
+  );
+};
 
 const hazedFore = (
   node: Node,
@@ -4082,7 +4153,14 @@ const hazedFore = (
     return null;
   }
 
-  const haze = murkOf(scene, el, style);
+  const murk = murkOf(scene, el, style, place.over);
+  const haze = {
+    ...murk,
+    whole:
+      !place.over &&
+      backdropOf(style) !== "none" &&
+      linedWith(node, scene, style),
+  };
 
   scene.capped ||= place.over;
   scene.dense ||= place.over && haze.alpha > SHEER;
@@ -4134,7 +4212,7 @@ const veilIn = (
 
   if (over && caps(scene, style, box, rect)) {
     scene.capped = true;
-    scene.dense ||= murkOf(scene, el, style).alpha > SHEER;
+    scene.dense ||= murkOf(scene, el, style, over).alpha > SHEER;
   }
 
   scene.stirs.push(...stirsIn(el));
@@ -6279,7 +6357,7 @@ const blendFree = (scene: Scene): boolean =>
 
 const hazed = (
   { el }: Node,
-  { alpha, loading = false, tones }: Haze,
+  { alpha, loading = false, tones, whole = false }: Haze,
   scene: Scene,
   facts: Facts
 ): string => {
@@ -6289,12 +6367,11 @@ const hazed = (
 
   facts.unknown += 1;
 
-  const drawn =
-    plainAround(el, scene) && blendFree(scene)
-      ? `background:var(--h${facts.hazes.length});mix-blend-mode:var(--b)`
-      : "background:var(--w)";
+  const blends = !whole && plainAround(el, scene) && blendFree(scene);
+  const tone = blends || whole ? `var(--h${facts.hazes.length})` : "var(--w)";
+  const drawn = `background:${tone}${blends ? ";mix-blend-mode:var(--b)" : ""}`;
 
-  facts.blended ||= drawn !== "background:var(--w)";
+  facts.blended ||= blends;
   facts.hazes.push(tones);
 
   return `<div style="${place};${drawn}"></div>`;

@@ -767,4 +767,74 @@ describe("contrast with pseudo-element fills", () => {
           ]),
     ]);
   });
+
+  it("keeps a turned chevron after the text out of it, and asks when it reaches back (gobble.com)", async () => {
+    const chevron =
+      'content: ""; display: inline-block; width: 7px; height: 7px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg)';
+
+    document.body.innerHTML = `
+      <style>
+        header { padding: 20px; background: rgb(157, 21, 37); }
+        a { display: inline-block; margin-right: 30px; color: #fff; font: 600 18px/23px Arial; }
+        #nudged::after { ${chevron}; position: relative; top: -2px; left: 8px; }
+        #spaced::after { ${chevron}; margin-left: 8px; }
+        #middle::after { ${chevron}; margin-left: 8px; vertical-align: middle; }
+        #tight::after { ${chevron}; }
+        #back::after { ${chevron}; position: relative; left: -8px; }
+        #high::after { ${chevron}; margin-left: 8px; vertical-align: 14px; }
+      </style>
+      <header>
+        <a id="nudged">Our plans</a>
+        <a id="spaced">Our plans</a>
+        <a id="middle">Our plans</a>
+        <a id="tight">Our plans</a>
+        <a id="back">Our plans</a>
+        <a id="high">Our plans</a>
+      </header>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "back:review:a pseudo-element paints over or under the text",
+      "high:review:a pseudo-element paints over or under the text",
+      "tight:review:a pseudo-element paints over or under the text",
+    ]);
+  });
+
+  it.runIf(REPLAYS)(
+    "bounds the glass a bar paints in ::before by its fill (remix.com)",
+    async () => {
+      document.body.innerHTML = `
+      <style>
+        nav { position: fixed; z-index: 9; left: 0; right: 0; height: 50px; ${FONT} }
+        nav::before { content: ""; position: absolute; inset: 0; z-index: 0; backdrop-filter: blur(10px) saturate(1.4); }
+        nav span { position: relative; z-index: 1; display: inline-block; padding: 16px; }
+        .thick::before { background: rgba(255, 255, 255, 0.88); }
+        .thin::before { background: rgba(255, 255, 255, 0.4); }
+        .round::before { background: rgba(255, 255, 255, 0.88); border-radius: 25px; }
+        .short::before { right: auto; width: 40px; background: rgba(255, 255, 255, 0.88); }
+      </style>
+      <nav class="thick" style="top: 0"><span id="dark" style="color: rgb(49, 59, 77)">Solutions</span><span id="pale" style="color: rgb(200, 200, 200)">Solutions</span></nav>
+      <nav class="thin" style="top: 60px"><span id="thin" style="color: rgb(49, 59, 77)">Solutions</span></nav>
+      <nav class="round" style="top: 120px"><span id="round" style="margin-left: 20px; color: rgb(49, 59, 77)">Solutions</span></nav>
+      <nav class="short" style="top: 180px"><span id="short" style="color: rgb(49, 59, 77)">Solutions</span></nav>
+      <section style="height: 300px; background: linear-gradient(90deg, #111, #eee)"></section>
+    `;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await engine.flushNow();
+
+      expect(snapshot(engine)).toStrictEqual([
+        "pale:certain:",
+        "short:review:a pseudo-element paints over or under the text",
+        "thin:review:a pseudo-element paints over or under the text",
+      ]);
+    }
+  );
 });

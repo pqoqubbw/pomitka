@@ -791,30 +791,51 @@ const ownShift = (style: CSSStyleDeclaration): Shift | null => {
 
 const FLEX = /^(?:inline-)?flex$/u;
 
+const GRID = /^(?:inline-)?grid$/u;
+
 const CAP_PART = 0.7;
+
+const X_HALF = 0.3;
 
 const LINE_ALIGNED: ReadonlySet<string> = new Set([
   "inline-block",
   "inline-flex",
 ]);
 
-const liftOver = (host: Element, style: CSSStyleDeclaration): number => {
+const raisedBy = (align: string, size: number, height: number): number => {
+  if (align === "middle") {
+    return size * X_HALF - height / 2;
+  }
+
+  return align.endsWith("px") ? px(align) : 0;
+};
+
+const RAISED = /^(?:baseline|middle|-?[\d.]+px)$/u;
+
+const liftOver = (host: Element, style: CSSStyleDeclaration): number | null => {
   const { display, fontSize, lineHeight, writingMode } = getComputedStyle(host);
   const size = leadingNumber(fontSize);
 
   if (
     !LINE_ALIGNED.has(style.display) ||
-    style.verticalAlign !== "baseline" ||
+    !RAISED.test(style.verticalAlign) ||
     FLEX.test(display) ||
+    GRID.test(display) ||
     writingMode !== "horizontal-tb" ||
     (lineHeight !== "normal" && leadingNumber(lineHeight) < size)
   ) {
-    return 0;
+    return null;
   }
 
   const [, height] = sizeOfPseudo(style);
 
-  return Math.max(0, size * CAP_PART - height - px(style.marginBottom));
+  return Math.max(
+    0,
+    size * CAP_PART -
+      height -
+      px(style.marginBottom) -
+      raisedBy(style.verticalAlign, size, height)
+  );
 };
 
 const staysInBox = (
@@ -1296,20 +1317,59 @@ const inRow = (
   hostStyle.flexWrap === "nowrap" &&
   style.order === "0";
 
-const inFlow = (
+const trailsLine = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const lift = liftOver(host, style);
+  const shift = ownShift(style);
+  const moving = style.position === "relative";
+  const x = moving ? nudge(style.left, style.right) : 0;
+  const y = moving ? nudge(style.top, style.bottom) : 0;
+
+  if (
+    lift === null ||
+    shift === null ||
+    x === null ||
+    y === null ||
+    style.position === "sticky" ||
+    style.translate !== "none" ||
+    !style.width.endsWith("px") ||
+    leadingNumber(style.marginTop) < 0 ||
+    leadingNumber(style.marginBottom) < 0
+  ) {
+    return false;
+  }
+
+  const [width, height] = sizeOfPseudo(style);
+  const box = new DOMRect(0, 0, width, height);
+  const out =
+    shift === IDENTITY ? box : moved(box, shift, style.transformOrigin);
+  const after = pseudo === "::after";
+  const near =
+    after === (style.direction !== "rtl")
+      ? leadingNumber(style.marginLeft) + out.left + x
+      : leadingNumber(style.marginRight) + width - out.right - x;
+
+  return (
+    near >= -SLACK &&
+    (after ? out.top + y >= -lift - SLACK : out.bottom + y <= height + SLACK)
+  );
+};
+
+const staysPut = (
   host: Element,
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
   gap: number | null
 ): boolean =>
-  IN_FLOW.has(style.position) &&
-  style.float === "none" &&
   staysInBox(
     style,
     pseudo,
     gap,
     gap !== null && ordered(host),
-    liftOver(host, style)
+    liftOver(host, style) ?? 0
   ) &&
   translateStays(style, pseudo, gap !== null) &&
   (gap === null ? TOWARD_TEXT[pseudo] : rowSides(host, style, pseudo)).every(
@@ -1324,7 +1384,16 @@ const inFlow = (
         (STACKS_LINES.test(getComputedStyle(host).display) &&
           risesAway(style, pseudo)))));
 
-const GRID = /^(?:inline-)?grid$/u;
+const inFlow = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number],
+  gap: number | null
+): boolean =>
+  IN_FLOW.has(style.position) &&
+  style.float === "none" &&
+  ((gap === null && trailsLine(host, style, pseudo)) ||
+    staysPut(host, style, pseudo, gap));
 
 const gridPlaced = (
   hostStyle: CSSStyleDeclaration,
