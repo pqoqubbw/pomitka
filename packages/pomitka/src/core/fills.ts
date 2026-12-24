@@ -44,6 +44,7 @@ type Mark = { box: DOMRect; layer: string };
 type Fill = {
   after: boolean;
   color: Rgba | null;
+  faint: number;
   mark: Mark | null;
   mode: Mode;
   masked: boolean;
@@ -2567,9 +2568,27 @@ const quiet = (style: CSSStyleDeclaration): boolean =>
   style.content === '""' ||
   (silent(style.content) && style.textDecorationLine === "none");
 
-const unplaced = (after: boolean, z: number | null): Fill => ({
+const FAINT = 0.3;
+
+const faintOf = (style: CSSStyleDeclaration): number => {
+  const opacity = Number(style.opacity);
+
+  return opacity <= FAINT &&
+    style.mixBlendMode === "normal" &&
+    (style.backdropFilter ?? "none") === "none" &&
+    style.animationName === "none"
+    ? opacity
+    : 1;
+};
+
+const unplaced = (
+  after: boolean,
+  z: number | null,
+  style: CSSStyleDeclaration
+): Fill => ({
   after,
   color: null,
+  faint: faintOf(style),
   mark: null,
   masked: false,
   mode: "normal",
@@ -2622,11 +2641,11 @@ const fillsOf = (
   const rect = shift === null ? null : placeOf(host, style, shift, pseudo);
 
   if (shift === null || rect === null) {
-    return [unplaced(after, z)];
+    return [unplaced(after, z, style)];
   }
 
   if (scaledPaint(host, style, rect)) {
-    return [unplaced(after, z)];
+    return [unplaced(after, z, style)];
   }
 
   const mode = modeOf(style);
@@ -2640,6 +2659,7 @@ const fillsOf = (
   const sticks = style.position === "sticky";
   const pinned = sticks || pinnedAt(host, style, rect);
   const mark = plain ? null : markIn(style, shift, rect);
+  const faint = faintOf(style);
   const patches = patchesFor(style, rect, plain || mark !== null || masked);
 
   return cut(
@@ -2658,6 +2678,7 @@ const fillsOf = (
   ).map((patch): Fill => ({
     after,
     color: patch.color,
+    faint,
     mark,
     masked,
     mode: mode ?? "normal",
@@ -2969,6 +2990,13 @@ const markShare = (mark: Mark, text: DOMRect): number | null => {
   return total === 0 ? null : covered / total;
 };
 
+const glimmers = (fill: Fill): boolean => fill.color === null && fill.faint < 1;
+
+const EXTREMES: readonly Rgba[] = [
+  { a: 1, b: 0, g: 0, r: 0 },
+  { a: 1, b: 1, g: 1, r: 1 },
+];
+
 const place = (
   painted: Painted,
   fill: Fill,
@@ -2981,6 +3009,18 @@ const place = (
     const share = slot === null ? markShare(mark, text) : null;
 
     return share !== null && share <= MARK_SHARE;
+  }
+
+  if (glimmers(fill)) {
+    painted.maybe.push(
+      ...EXTREMES.map((tone) => ({
+        above: slot === null,
+        color: { ...tone, a: fill.faint },
+        slot: slot ?? at,
+      }))
+    );
+
+    return painted.maybe.length <= MAX_MAYBE;
   }
 
   if (color === null) {
@@ -3237,6 +3277,16 @@ const partOf = (outer: DOMRect, inner: DOMRect): DOMRect | null => {
 const cleared = (fill: Fill, text: DOMRect): boolean =>
   fill.masked && fill.style !== null && maskClears(fill.style, fill.rect, text);
 
+const reaches = (
+  fill: Fill,
+  steps: readonly Step[],
+  at: number,
+  text: DOMRect
+): boolean =>
+  meets(fill.rect, text) &&
+  !scrollsAway(fill, steps, at) &&
+  !cleared(fill, text);
+
 const placedOf = (
   steps: readonly Step[],
   seen: Spot,
@@ -3259,7 +3309,7 @@ const placedOf = (
         continue;
       }
 
-      if (fill.pinned) {
+      if (fill.pinned && !glimmers(fill)) {
         if (rest === undefined) {
           rest = restBox(steps, seen);
         }
@@ -3271,11 +3321,7 @@ const placedOf = (
         } else if (pinnedMeets(fill, slot, steps, { rest, text })) {
           return null;
         }
-      } else if (
-        meets(fill.rect, text) &&
-        !scrollsAway(fill, steps, at) &&
-        !cleared(fill, text)
-      ) {
+      } else if (fill.pinned || reaches(fill, steps, at, text)) {
         out.push({ at, fill, slot });
       }
     }

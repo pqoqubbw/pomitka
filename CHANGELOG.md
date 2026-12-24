@@ -115,6 +115,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` orders the pseudo-elements of a flex or grid box against its items by `z-index`, so text raised above a dark veil is no longer reported as a failure.
 - `contrast` fails text that a script fades when it is too faint even at full opacity. It used to answer `review` for as long as the fade ran.
 - `contrast` judges text in a demo that a script fades in and out in a loop at its strongest opacity, the same way it reads a CSS animation. Text that pulses between two visible opacities still has to pass at both.
+- `contrast` bounds a faint pseudo-element it can't read, such as film grain on `body::after` at 2% opacity, by that opacity. One such layer used to turn every text on the page into `review`.
 
 ## 0.0.3 (2026-12-15)
 

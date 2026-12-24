@@ -512,4 +512,40 @@ describe("contrast with pseudo-element fills", () => {
       "under:certain:",
     ]);
   });
+
+  it("bounds a faint pseudo-element it cannot read by its opacity, and asks about text that could tip over the threshold", async () => {
+    const grain = `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
+
+    document.body.innerHTML = `
+      <style>
+        .page { position: relative; width: 300px; margin-bottom: 20px; background: #fff; ${FONT} }
+        .page::after { content: ""; position: absolute; inset: 0; z-index: 9; pointer-events: none; opacity: 0.02; background-image: ${grain}; }
+        .fixed::after { position: fixed; z-index: 9999; }
+        .strong::after { opacity: 0.4; }
+        .blend::after { mix-blend-mode: difference; }
+      </style>
+      <div class="page">
+        <span id="dark" style="color: #222">Dark text under the grain</span>
+        <span id="pale" style="color: #bbb">Pale text under the grain</span>
+        <span id="edge" style="color: #767676">Close to the line</span>
+      </div>
+      <div class="page strong"><span id="strong" style="color: #222">Under a strong layer</span></div>
+      <div class="page blend"><span id="blend" style="color: #222">Under a blended layer</span></div>
+      <div class="page fixed"><span id="screen" style="color: #222">Dark text under a fixed layer</span></div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() => snapshot(engine))
+      .toStrictEqual([
+        "blend:review:a pseudo-element paints over or under the text",
+        "edge:review:a pseudo-element paints over or under the text",
+        "pale:certain:",
+        "strong:review:a pseudo-element paints over or under the text",
+      ]);
+  });
 });
