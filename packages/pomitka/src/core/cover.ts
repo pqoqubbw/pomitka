@@ -4,7 +4,14 @@ import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { clippedAway, tagOf } from "./dom";
-import { closestOf, flatParentOf, isStubbed, matchesOf, parentOf } from "./el";
+import {
+  attrOf,
+  closestOf,
+  flatParentOf,
+  isStubbed,
+  matchesOf,
+  parentOf,
+} from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   cornerInset,
@@ -840,6 +847,17 @@ const queued = (track: Element, port: DOMRect): boolean => {
   );
 };
 
+const STILL = /^(?:0s(?:, )?)+$/u;
+
+const CENTERED =
+  /\btransform\s*:\s*(?:translate[XY]?\((?:-?50%|0(?:px|%)?)(?:\s*,\s*(?:-?50%|0(?:px|%)?))?\)\s*)+(?:;|$)/gu;
+
+const driven = (el: Element, s: CSSStyleDeclaration): boolean =>
+  TRACK.test((attrOf(el, "style") ?? "").replaceAll(CENTERED, "")) ||
+  TRACK.test(s.willChange) ||
+  (!STILL.test(s.transitionDuration) &&
+    /\b(?:all|transform|translate)\b/u.test(s.transitionProperty));
+
 const slides = (path: readonly Element[]): boolean => {
   const moved: DOMRect[] = [];
   const waiting: Element[] = [];
@@ -867,7 +885,7 @@ const slides = (path: readonly Element[]): boolean => {
       }
     }
 
-    if (shifted(s)) {
+    if (shifted(s) && driven(el, s)) {
       moved.push(el.getBoundingClientRect());
     } else if (TRACK.test(s.willChange)) {
       waiting.push(el);
@@ -3791,16 +3809,18 @@ const plainPaint = ({ shadow, spill, style }: Painter): boolean =>
 
 const STACKS: ReadonlySet<string> = new Set(["block", "flow-root"]);
 
-const pilesOn = (pin: Element, root: Element, text: DOMRect): boolean => {
+const pilesOn = (pin: Element, root: Element): boolean => {
   const parent = root.parentElement;
+  const own = getComputedStyle(root);
 
   if (
     parent === null ||
     parent !== pin.parentElement ||
     pin.assignedSlot !== null ||
     parent.shadowRoot !== null ||
-    !STACKS.has(getComputedStyle(parent).display) ||
-    !contains(boxOf(root.getBoundingClientRect()), boxOf(text))
+    own.position !== "sticky" ||
+    own.transform !== "none" ||
+    !STACKS.has(getComputedStyle(parent).display)
   ) {
     return false;
   }
@@ -3824,24 +3844,47 @@ const pilesOn = (pin: Element, root: Element, text: DOMRect): boolean => {
   return false;
 };
 
+const allOnLid = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
+  innerPainters(pin.el, index, ctx).length === 0 &&
+  paintersOf(index, pin.el, ctx).every(
+    (painter) =>
+      plainPaint(painter) && ridesOnLid(painter.el, (at) => pin.el.contains(at))
+  );
+
+const newLids = (): Map<Element, Map<Element, boolean>> => new Map();
+
 const passesAsLid = (
   pin: Pinned,
   root: Element | null,
   text: DOMRect,
   index: Index,
   ctx: RuleContext
-): boolean =>
-  root !== null &&
-  !pin.fixed &&
-  !pin.below &&
-  getComputedStyle(root).position === "sticky" &&
-  getComputedStyle(root).transform === "none" &&
-  pilesOn(pin.el, root, text) &&
-  innerPainters(pin.el, index, ctx).length === 0 &&
-  paintersOf(index, pin.el, ctx).every(
-    (painter) =>
-      plainPaint(painter) && ridesOnLid(painter.el, (at) => pin.el.contains(at))
-  );
+): boolean => {
+  if (root === null || pin.fixed || pin.below) {
+    return false;
+  }
+
+  const lids = ctx.pass("cover:lids", newLids);
+  const known = lids.get(pin.el) ?? new Map<Element, boolean>();
+  let lid = known.get(root);
+
+  lids.set(pin.el, known);
+
+  if (lid === undefined) {
+    lid = pilesOn(pin.el, root);
+
+    if (lid) {
+      const all = known.get(pin.el) ?? allOnLid(pin, index, ctx);
+
+      known.set(pin.el, all);
+      lid = all;
+    }
+
+    known.set(root, lid);
+  }
+
+  return lid && contains(boxOf(root.getBoundingClientRect()), boxOf(text));
+};
 
 const screenedFrom = (
   index: Index,
@@ -3890,7 +3933,7 @@ const pinnedCover = (
       pin.el === root ||
       kin.related(pin.el) ||
       parked(pin, rest, index, seen, ctx) ||
-      passesAsLid(pin, root, text, index, ctx) ||
+      (!deep && passesAsLid(pin, root, text, index, ctx)) ||
       !(stays
         ? stillOver(pin, text, { index, seen }, ctx)
         : reaches(pin, rect, column, index, seen, ctx)) ||

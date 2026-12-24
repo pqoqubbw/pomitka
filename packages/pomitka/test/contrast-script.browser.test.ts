@@ -133,12 +133,41 @@ describe("contrast while a script keeps changing the opacity", () => {
     );
   });
 
+  it("asks again about a step that a script dims for good", async () => {
+    document.body.innerHTML = `
+      <ul style="margin: 0; background: rgb(255, 255, 255); color: rgb(68, 68, 68); font: 16px/24px sans-serif">
+        <li id="first" style="opacity: 0.35">Step one</li>
+        <li id="second">Step two</li>
+      </ul>`;
+
+    const [first, second] = document.querySelectorAll("li");
+    const verdicts = (): string[] | null => current && reasons(current);
+    const wait = { interval: 50, timeout: SCRIPT_BUDGET_MS };
+
+    current = await audit("aa", [contrast]);
+
+    first?.style.setProperty("opacity", "1");
+    second?.style.setProperty("opacity", "0.35");
+
+    await vi.waitFor(() => {
+      expect(verdicts()).toStrictEqual([`second:review:${REVEAL}`]);
+    }, wait);
+
+    first?.style.setProperty("opacity", "0.35");
+    second?.style.setProperty("opacity", "1");
+
+    await vi.waitFor(() => {
+      expect(verdicts()).toStrictEqual([`first:review:${REVEAL}`]);
+    }, wait);
+  }, 20_000);
+
   it("asks about a scroll reveal once and keeps the answer when the text dims again (pocketworlds.com)", async () => {
     document.body.innerHTML = `
       <div id="ground" style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
         <p id="good" style="margin: 0; color: rgb(85, 85, 85)">Some words</p>
         <p id="faint" style="margin: 0; color: rgb(190, 190, 190)">Some other words</p>
-      </div>`;
+      </div>
+      <div style="height: 3000px"></div>`;
 
     const lines = [...document.querySelectorAll("p")];
 
@@ -169,6 +198,11 @@ describe("contrast while a script keeps changing the opacity", () => {
     }, wait);
 
     const seen = new Set<string>();
+
+    await new Promise((resolve) => {
+      window.addEventListener("scroll", resolve, { once: true });
+      window.scrollBy(0, 40);
+    });
 
     fadeTo("0.4");
 

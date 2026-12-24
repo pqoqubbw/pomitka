@@ -34,6 +34,7 @@ type Scope = Document | ShadowRoot;
 type Behind = {
   els: Set<Element>;
   modals: readonly Element[];
+  settled?: boolean;
   stale?: boolean;
 };
 
@@ -85,6 +86,7 @@ const modalOver = (el: Element, ctx: RuleContext): Element | null => {
   if (known === undefined) {
     BEHIND.set(ctx, { els: new Set([el]), modals });
   } else {
+    known.stale ||= known.settled === true && !known.els.has(el);
     known.els.add(el);
   }
 
@@ -125,7 +127,7 @@ const modalsMoved = (ctx: RuleContext): readonly Element[] => {
     modals.length === known.modals.length &&
     modals.every((modal, at) => modal === known.modals[at]);
 
-  BEHIND.set(ctx, { els: new Set(same ? els : []), modals });
+  BEHIND.set(ctx, { els: new Set(same ? els : []), modals, settled: same });
 
   return same ? [] : els;
 };

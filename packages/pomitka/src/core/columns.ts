@@ -50,8 +50,6 @@ const columnsIn = (table: HTMLTableElement): Fill[] =>
 
 const paints = (fill: Fill): boolean => fill === null || fill.a > 0;
 
-const OUT: ReadonlySet<string> = new Set(["absolute", "fixed"]);
-
 const SECTIONS: ReadonlySet<string> = new Set([
   "table-footer-group",
   "table-header-group",
@@ -61,12 +59,7 @@ const SECTIONS: ReadonlySet<string> = new Set([
 const plain = (row: HTMLTableRowElement): boolean =>
   getComputedStyle(row).display === "table-row" &&
   row.parentElement !== null &&
-  SECTIONS.has(getComputedStyle(row.parentElement).display) &&
-  [...row.cells].every((cell) => {
-    const { display, position } = getComputedStyle(cell);
-
-    return display === "table-cell" || display === "none" || OUT.has(position);
-  });
+  SECTIONS.has(getComputedStyle(row.parentElement).display);
 
 const unseen = (row: Element): boolean =>
   row.getClientRects().length === 0 &&
@@ -92,6 +85,68 @@ const bare = (el: Element | null): boolean => {
   );
 };
 
+const isCell = (
+  el: Element,
+  style: CSSStyleDeclaration
+): el is HTMLTableCellElement =>
+  style.display === "table-cell" && el instanceof HTMLTableCellElement;
+
+const fillRow = (
+  row: HTMLTableRowElement,
+  fills: readonly Fill[],
+  left: number[],
+  cells: Map<Element, Fill>
+): void => {
+  const clear = plain(row) && bare(row) && bare(row.parentElement);
+  let at = 0;
+  let wrapped = false;
+
+  const span = (across: number, down: number): void => {
+    for (let index = at; index < at + across; index += 1) {
+      left[index] = down === 0 ? Number.POSITIVE_INFINITY : down;
+    }
+
+    at += across;
+  };
+
+  const skip = (): void => {
+    while ((left[at] ?? 0) > 0) {
+      at += 1;
+    }
+  };
+
+  for (const cell of row.children) {
+    const style = getComputedStyle(cell);
+
+    if (style.display === "none") {
+      continue;
+    }
+
+    if (isCell(cell, style)) {
+      skip();
+
+      const fill = at < fills.length ? (fills[at] ?? null) : TRANSPARENT;
+
+      if (paints(fill)) {
+        cells.set(cell, clear && steady(style) ? fill : null);
+      }
+
+      span(cell.colSpan, cell.rowSpan);
+      wrapped = false;
+
+      continue;
+    }
+
+    cells.set(cell, null);
+
+    if (!wrapped) {
+      skip();
+      span(1, 1);
+      wrapped = true;
+    }
+  }
+};
+
 const placedIn = (
   table: HTMLTableElement,
   fills: readonly Fill[]
@@ -110,40 +165,7 @@ const placedIn = (
       section = row.parentElement;
     }
 
-    const clear = plain(row) && bare(row) && bare(section);
-    let at = 0;
-
-    for (const cell of row.cells) {
-      const style = getComputedStyle(cell);
-
-      if (style.display === "none") {
-        continue;
-      }
-
-      if (OUT.has(style.position)) {
-        cells.set(cell, null);
-
-        continue;
-      }
-
-      while ((left[at] ?? 0) > 0) {
-        at += 1;
-      }
-
-      const fill = at < fills.length ? (fills[at] ?? null) : TRANSPARENT;
-
-      if (paints(fill)) {
-        cells.set(cell, clear && steady(style) ? fill : null);
-      }
-
-      for (let index = at; index < at + cell.colSpan; index += 1) {
-        left[index] =
-          cell.rowSpan === 0 ? Number.POSITIVE_INFINITY : cell.rowSpan;
-      }
-
-      at += cell.colSpan;
-    }
-
+    fillRow(row, fills, left, cells);
     left = left.map((rows) => rows - 1);
   }
 

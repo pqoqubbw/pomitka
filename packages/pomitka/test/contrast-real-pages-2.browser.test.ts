@@ -47,6 +47,50 @@ const overFixed = (place: string): string => `
       </div>
     </div>`;
 
+const fadedRow = (color: string, side: string, padding: number): string => `
+    <div style="position: relative; width: 400px; background: #fff; font: 16px/20px Arial">
+      <div style="overflow-x: auto; display: flex; gap: 16px; padding-right: ${padding}px">
+        ${["One", "Two", "Three", "Four"].map((name) => `<p style="flex: none; width: 170px; margin: 0; color: ${color}">${name} questions</p>`).join("")}
+      </div>
+      <div style="position: absolute; ${side}: 0; top: 0; width: 64px; height: 100%; background: linear-gradient(to ${side}, transparent, #fff)"></div>
+    </div>`;
+
+const appShell = (page: string, box: string, verdict: string): string => `
+      <style>html { overflow: hidden } body { background: #fff } ${page}</style>
+      <div style="${box}"><div style="height: 400px; overflow: auto">
+        <div style="position: relative; display: grid; width: 380px; color: #fff; font: 16px/20px Arial">
+          <div style="position: absolute; inset: 0; z-index: -2; background: rgb(170, 17, 17)"></div>
+          <div style="z-index: 1"><p style="margin: 0; padding: 20px" data-expect="${verdict}">Fresh-roasted coffee</p></div>
+        </div>
+        <div style="height: 900px"></div>
+      </div></div>`;
+
+const darkColumn = (row: string): string =>
+  `<table style="margin-left: 120px; border-collapse: collapse; font: 16px/20px Arial"><colgroup><col><col style="background: #1f2937"><col></colgroup><tbody><tr>${row}</tr></tbody></table>`;
+
+const carriedStrip = (block: string): string => `
+      <style>@keyframes carry { to { transform: translateX(-50%) } }</style>
+      <div style="position: relative; overflow: hidden; width: 500px; background: #fff; font: 16px/20px Arial">
+        <div style="position: absolute; left: 0; top: 0; height: 40px; ${block}"></div>
+        <div style="position: relative; display: flex; width: max-content; animation: carry 4000s linear infinite">${'<span style="padding: 10px 60px; color: #666">Slack</span>'.repeat(8)}</div>
+      </div>`;
+
+const askedAbout = async (html: string): Promise<string[]> => {
+  document.body.innerHTML = html;
+
+  const engine = await audit("aa", [contrast]);
+  const found = [...engine.issues.values()].map(
+    ({ el, tier }) => `${el.textContent}: ${tier}`
+  );
+
+  engine.stop();
+
+  return found;
+};
+
+const tightHeading = (color: string, border: string, verdict: string): string =>
+  `<div style="width: 480px; background: #fff"><h1 style="margin: 0; font: 700 48px/48px Arial"><span style="color: ${color}" data-expect="${verdict}">Your org changed this morning. </span><span style="background: linear-gradient(96deg, rgb(108, 61, 244), rgb(220, 62, 150)); -webkit-background-clip: text; background-clip: text; color: transparent; border-bottom: ${border}">Your spreadsheet didn't.</span></h1></div>`;
+
 const GLOW =
   "radial-gradient(circle, rgba(45, 115, 255, 0.18), rgba(0, 0, 0, 0) 62%)";
 
@@ -1669,8 +1713,8 @@ const CASES: readonly { name: string; html: string }[] = [
         .cb-list li { height: 32px; padding: 0 16px; }
         .cb-fade { position: absolute; right: 0; bottom: 0; left: 0; height: 48px; pointer-events: none; background-image: linear-gradient(to top, rgb(255, 255, 255), rgba(0, 0, 0, 0)); }
       </style>
-      <nav class="cb-nav"><div class="cb-scroll"><ul class="cb-list"><li>Introduction</li><li>Accordion</li><li>Breadcrumb</li><li>Button</li><li data-expect="contrast:review">Checkbox</li><li>Code snippet</li><li>Combo box</li><li>Content switcher</li><li>Data table</li><li>Date picker</li><li>Dropdown</li><li>File uploader</li></ul></div><div class="cb-fade"></div></nav>`,
-    name: "svelte.carbondesignsystem.com side navigation links that only pass under the fade at the foot of their scroller keep their verdict, and the link that rests under the fade stays for review",
+      <nav class="cb-nav"><div class="cb-scroll"><ul class="cb-list"><li>Introduction</li><li>Accordion</li><li>Breadcrumb</li><li>Button</li><li>Checkbox</li><li>Code snippet</li><li>Combo box</li><li>Content switcher</li><li>Data table</li><li>Date picker</li><li>Dropdown</li><li>File uploader</li></ul></div><div class="cb-fade"></div></nav>`,
+    name: "svelte.carbondesignsystem.com side navigation links keep their verdict under the fade at the foot of their scroller, because each of them scrolls clear of it",
   },
   {
     html: `
@@ -3471,6 +3515,152 @@ describe("contrast on more rows taken from real pages", () => {
     document.body.innerHTML = pile(
       '<b style="position: absolute; top: -40px; left: 0; width: 200px; height: 30px; background: rgba(0, 0, 0, 0.5)"></b>'
     );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("passes a card a fade at the edge of its row covers only until the row scrolls (jointaro.com)", async () => {
+    await expect(
+      askedAbout(fadedRow("rgb(87, 87, 87)", "right", 80))
+    ).resolves.toStrictEqual([]);
+
+    await expect(
+      askedAbout(fadedRow("rgb(87, 87, 87)", "left", 0))
+    ).resolves.toStrictEqual(["One questions: review"]);
+
+    await expect(
+      askedAbout(
+        fadedRow("rgb(87, 87, 87)", "right", 80).replace(
+          "overflow-x: auto",
+          "overflow-x: hidden"
+        )
+      )
+    ).resolves.toStrictEqual(["Three questions: review"]);
+
+    await expect(
+      askedAbout(fadedRow("rgb(170, 170, 170)", "right", 80))
+    ).resolves.toContain("One questions: certain");
+  });
+
+  it("judges text in an app shell over the section color at z-index -2, unless a box in between paints over it (craftcoffee.com)", async () => {
+    const cases = [
+      appShell("", "", REPLAYS ? "" : "contrast:review"),
+      appShell("html { background: #fff }", "", "contrast:certain"),
+      appShell("", "background: #fff", "contrast:certain"),
+      appShell("", "background: rgba(255, 255, 255, 0.5)", "contrast:review"),
+    ];
+
+    for (const html of cases) {
+      document.body.innerHTML = html;
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+      engine.stop();
+    }
+  });
+
+  it("counts an out-of-flow or non-cell child of a row as one column", async () => {
+    document.body.innerHTML = [
+      darkColumn(
+        `<th style="position: absolute; left: 0; width: 110px; background: #fff">Seats</th><td style="color: #e5e7eb" data-expect="">Basic plan</td><td style="color: #666" data-expect="">Pro plan</td>`
+      ),
+      darkColumn(
+        `<th style="position: absolute; left: 0; width: 110px; background: #fff">Seats</th><td style="color: #666" data-expect="contrast:certain">Basic plan</td>`
+      ),
+      darkColumn(
+        `<td style="display: block; background: #fff">a</td><td style="display: block; background: #fff">b</td><td style="color: #666" data-expect="contrast:certain">Pro plan</td>`
+      ),
+    ].join("");
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about text over a see-through card whose wrapper drops a shadow, and judges text beside it", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; height: 200px; background: #fff; font: 16px/20px Arial">
+        <div style="position: absolute; left: 20px; top: 20px; width: 300px; height: 160px; filter: drop-shadow(0 0 10px #000)"><div style="width: 300px; height: 60px; background: rgba(0, 0, 0, 0.45)"></div></div>
+        <p style="position: absolute; left: 60px; top: 25px; margin: 0; color: #fff" data-expect="contrast:review">Over the glass card</p>
+        <p style="position: absolute; left: 60px; top: 150px; margin: 0; color: #444" data-expect="">Under the glass card</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about a sticky title that stays above the sections sliding under it", async () => {
+    document.body.innerHTML = `
+      <div>
+        <h2 style="position: sticky; top: 24px; z-index: 2; margin: 0; font: 700 18px/24px Arial; color: #333" data-expect="contrast:review">How it works</h2>
+        <section style="position: sticky; top: 0; height: 500px; background: #fff"></section>
+        <section style="position: sticky; top: 0; height: 500px; background: #101828"></section>
+      </div>
+      <div style="height: 1500px"></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges a list a stylesheet centers under a fade where it stands", async () => {
+    for (const place of ["class", "style"]) {
+      document.body.innerHTML = `
+        <style>.centered { transform: translateY(-50%) }</style>
+        <div style="position: relative; width: 300px; height: 160px; -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent)">
+          <div ${place}="${place === "class" ? "centered" : "transform: translateY(-50%)"}" id="list"><p style="margin: 0; color: #666" data-expect="">Row one</p><p style="margin: 80px 0 0; color: #666" data-expect="contrast:certain">Row two</p></div>
+        </div>`;
+
+      const list = document.querySelector<HTMLElement>("#list");
+
+      list?.style.setProperty("position", "absolute");
+      list?.style.setProperty("top", "50%");
+      list?.style.setProperty("font", "16px/20px Arial");
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+      engine.stop();
+    }
+  });
+
+  it("asks about a row that a loop carries over a dark block or under a wide veil", async () => {
+    await expect(
+      askedAbout(carriedStrip("width: 220px; background: #222"))
+    ).resolves.toContain("Slack: review");
+
+    await expect(
+      askedAbout(
+        carriedStrip(
+          "width: 225px; z-index: 2; background: rgba(255, 255, 255, 0.7)"
+        )
+      )
+    ).resolves.toContain("Slack: review");
+
+    await expect(
+      askedAbout(
+        carriedStrip(
+          "width: 160px; z-index: 2; background: linear-gradient(to right, #fff, transparent)"
+        )
+      )
+    ).resolves.toStrictEqual([]);
+  });
+
+  it("keeps a heading clear of the gradient words that follow it on tight lines (teamgather.co)", async () => {
+    document.body.innerHTML = [
+      tightHeading("rgb(29, 28, 31)", "0", ""),
+      tightHeading("rgb(170, 170, 170)", "0", "contrast:certain"),
+      tightHeading(
+        "rgb(29, 28, 31)",
+        "8px solid rgb(40, 40, 40)",
+        "contrast:review"
+      ),
+    ].join("");
 
     engine = await audit("aa", [contrast]);
 

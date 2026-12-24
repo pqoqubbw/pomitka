@@ -175,6 +175,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges text in a dialog or a panel with its own opaque background and scroll, whatever the page paints under it.
 - `contrast` reads a fixed background inside a wrapper that clips one axis or scrolls with the text, which is how Gamma builds its pages.
 - `contrast` reads a blurred glow that lies under a frosted bar.
+- `contrast` passes a card or a list row that a fade at the edge of its scroller covers only until the reader scrolls. A row that stays under the fade at the end of the scroll is still a question.
+- `contrast` judges text in a scrolling app shell over a section color at a negative `z-index`. It used to take the background of `body` for a layer above that color and could report readable text as a failure.
+- `contrast` keeps plain words apart from gradient words in the same heading. A gradient clipped to its text paints only inside its own letters.
 - `hidden-focus` keeps its one question about the page behind a dialog when the control that carried it goes away. The question moves to the next hidden control.
 
 ## 0.0.3 (2026-12-15)

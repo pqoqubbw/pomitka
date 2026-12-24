@@ -363,6 +363,12 @@ describe("pomitka", () => {
       await expect
         .poll(() => focusVerdicts(engine))
         .toStrictEqual(["go:review:1"]);
+
+      document.querySelector("#home")?.setAttribute("tabindex", "0");
+
+      await expect
+        .poll(() => focusVerdicts(engine))
+        .toStrictEqual(["home:review:2"]);
     });
   });
 

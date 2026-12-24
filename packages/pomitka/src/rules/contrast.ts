@@ -1973,19 +1973,35 @@ const behindFloor = (
     );
   });
 
+const EDGE_SHARE = 0.4;
+
+const atEdge = ({ across, port, spot }: Way, rect: DOMRect): boolean => {
+  const [low, high] = port;
+  const [from, to] = across ? [rect.left, rect.right] : [rect.top, rect.bottom];
+
+  return (
+    !intersects(rect, spot) &&
+    Math.min(to, high) - Math.max(from, low) <= (high - low) * EDGE_SHARE
+  );
+};
+
 const alongWay = <T extends { look: Layer["look"]; node: Element }>(
   step: T,
-  { spot, track }: Way
+  way: Way
 ): T =>
-  step.look === null || step.node === track || track.contains(step.node)
+  step.look === null || step.node === way.track || way.track.contains(step.node)
     ? step
     : {
         ...step,
         look: {
           ...step.look,
           fills: step.look.fills.filter(
-            (fill) =>
-              fill.pinned || fill.pulse !== null || intersects(fill.rect, spot)
+            ({ after, pinned, pulse, rect, style }) =>
+              pinned ||
+              pulse !== null ||
+              style === null ||
+              !atEdge(way, rect) ||
+              !foreAbove(step.node, { last: after, style }, way.track)
           ),
         },
       };
@@ -7816,6 +7832,37 @@ const glowCoat = (
 const keepsColor = (filter: string): boolean =>
   inertFilter(filter) || filterDrops(filter) !== null;
 
+const MAX_HELD = 400;
+
+const newHeld = (): Map<Element, Element[] | null> => new Map();
+
+const paintersIn = (shell: Element, ctx: RuleContext): Element[] | null => {
+  const shells = ctx.pass("contrast:shells", newHeld);
+  let held = shells.get(shell);
+
+  if (held === undefined) {
+    const kids = [...shell.querySelectorAll("*")];
+
+    held =
+      kids.length > MAX_HELD
+        ? null
+        : kids.filter(
+            (kid) =>
+              MEDIA_TAGS.has(tagOf(kid)) ||
+              tagOf(kid) === "svg" ||
+              paintsBox(getComputedStyle(kid))
+          );
+
+    shells.set(shell, held);
+  }
+
+  return held;
+};
+
+const holdsPaint = (shell: Element, text: DOMRect, ctx: RuleContext): boolean =>
+  paintersIn(shell, ctx)?.some((kid) => intersects(rectOf(kid, ctx), text)) ??
+  true;
+
 const emptyShell = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -7829,9 +7876,7 @@ const emptyShell = (
   parseColor(style.backgroundColor)?.rgba.a === 0 &&
   borderTones(style)?.length === 0 &&
   bareBox(node, style) &&
-  [...node.querySelectorAll("svg")].every(
-    (svg) => !intersects(rectOf(svg, ctx), text)
-  );
+  !holdsPaint(node, text, ctx);
 
 const reachOf = (
   node: Element,
@@ -8467,6 +8512,11 @@ const piecesOf = (
 ): DOMRect[] =>
   style.display === "inline" ? [...node.getClientRects()] : [rectOf(node, ctx)];
 
+const lettersOnly = (node: Element, style: CSSStyleDeclaration): boolean =>
+  textClipped(style) &&
+  node.childElementCount === 0 &&
+  SIDES.every((side) => rimOf(style, side) === 0);
+
 const clearOf = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -8474,7 +8524,9 @@ const clearOf = (
   ctx: RuleContext
 ): boolean =>
   inkOver(judge.el, judge.text) &&
-  !piecesOf(node, style, ctx).some((piece) => inkOver(judge.el, piece));
+  !(
+    lettersOnly(node, style) ? inkRects(node) : piecesOf(node, style, ctx)
+  ).some((piece) => inkOver(judge.el, piece));
 
 const boxOnly = (
   node: Element,
@@ -8675,7 +8727,14 @@ const weighs = (
 
 const OPEN = 1e6;
 
-type Way = { spot: DOMRect; track: Element };
+type Way = {
+  across: boolean;
+  port: [number, number];
+  spot: DOMRect;
+  track: Element;
+};
+
+type Berth = Omit<Way, "track">;
 
 const newWays = (): Map<Element, Way | null> => new Map();
 
@@ -8689,7 +8748,7 @@ const spotIn = (
   { ahead, behind }: Path,
   text: DOMRect,
   clips: readonly Element[]
-): DOMRect | null => {
+): Berth | null => {
   const across = Math.abs(ahead.x - behind.x) >= Math.abs(ahead.y - behind.y);
   const drop = across ? ahead.y - behind.y : ahead.x - behind.x;
   const [low, high] = portOf(
@@ -8714,13 +8773,80 @@ const spotIn = (
     return null;
   }
 
-  return across
-    ? new DOMRect(middle, text.top, piece, text.height)
-    : new DOMRect(text.left, middle, text.width, piece);
+  return {
+    across,
+    port: [low, high],
+    spot: across
+      ? new DOMRect(middle, text.top, piece, text.height)
+      : new DOMRect(text.left, middle, text.width, piece),
+  };
+};
+
+const roomIn = (el: Element, across: boolean): number => {
+  const style = getComputedStyle(el);
+
+  return SCROLLING.has(across ? style.overflowX : style.overflowY)
+    ? Math.max(
+        0,
+        across
+          ? el.scrollWidth - el.clientWidth
+          : el.scrollHeight - el.clientHeight
+      )
+    : 0;
+};
+
+const shiftsIn = (
+  scroller: Element,
+  range: number,
+  across: boolean
+): [number, number] => {
+  if (!across) {
+    return [scroller.scrollTop - range, scroller.scrollTop];
+  }
+
+  return getComputedStyle(scroller).direction === "rtl"
+    ? [scroller.scrollLeft, scroller.scrollLeft + range]
+    : [scroller.scrollLeft - range, scroller.scrollLeft];
+};
+
+const scrolledSpot = (
+  scroller: Element,
+  text: DOMRect,
+  clips: readonly Element[]
+): Berth | null => {
+  const [x, y] = [roomIn(scroller, true), roomIn(scroller, false)];
+  const across = x > EDGE;
+
+  if (across === y > EDGE) {
+    return null;
+  }
+
+  const [low, high] = portOf(clips, scroller.getBoundingClientRect(), across);
+  const at = across ? text.left : text.top;
+  const size = across ? text.width : text.height;
+  const [back, ahead] = shiftsIn(scroller, across ? x : y, across);
+  const spot = Math.min(
+    Math.max((low + high - size) / 2, at + back),
+    at + ahead
+  );
+
+  if (spot < low - EDGE || spot + size > high + EDGE) {
+    return null;
+  }
+
+  return {
+    across,
+    port: [low, high],
+    spot: across
+      ? new DOMRect(spot, text.top, text.width, text.height)
+      : new DOMRect(text.left, spot, text.width, text.height),
+  };
 };
 
 const wayFrom = (el: Element, ctx: RuleContext): Way | null => {
   const chain: Element[] = [];
+  const doc = el.ownerDocument;
+  const [html, body] = [DOC.documentElement(doc), DOC.body(doc)];
 
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
     chain.push(at);
@@ -8747,7 +8873,17 @@ const wayFrom = (el: Element, ctx: RuleContext): Way | null => {
           ? null
           : spotIn(streamOf(drift, words, root, ctx), text, clips);
 
-      return spot && { spot, track };
+      return spot && { ...spot, track };
+    }
+
+    if (track === body || track === html) {
+      return null;
+    }
+
+    if (roomIn(track, true) + roomIn(track, false) > EDGE) {
+      const spot = scrolledSpot(track, textExtent(el), chain.slice(index + 1));
+
+      return spot && { ...spot, track };
     }
   }
 
@@ -8773,7 +8909,8 @@ const leftBehind = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
     way === null ||
     way.track.contains(node) ||
     node.contains(way.track) ||
-    intersects(rectOf(node, ctx), way.spot)
+    !atEdge(way, rectOf(node, ctx)) ||
+    !paintsAbove(node, judge.el)
   ) {
     return false;
   }
@@ -12935,7 +13072,12 @@ const byWord = (
     ? { ...found, reason: WORDS_REASON, tier: "review" }
     : found;
 
-type Revealed = { color: string; found: Finding | null; look: string } | null;
+type Revealed = {
+  at: number;
+  color: string;
+  found: Finding | null;
+  look: string;
+} | null;
 
 const REVEALED = new WeakMap<RuleContext, WeakMap<Element, Revealed>>();
 
@@ -12966,14 +13108,16 @@ const standingOf = (el: Element, ctx: RuleContext): string => {
   return JSON.stringify(look);
 };
 
-const dimmed = (el: Element, ctx: RuleContext): boolean => {
+const dimmedBy = (el: Element, ctx: RuleContext): Element[] => {
+  const found: Element[] = [];
+
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
     if (readLayer(at, ctx).opacity < 1 && scripted(at, ctx)) {
-      return true;
+      found.push(at);
     }
   }
 
-  return false;
+  return found;
 };
 
 const onceShown = (
@@ -12988,7 +13132,9 @@ const onceShown = (
     if (
       known?.look === standingOf(el, ctx) &&
       (found?.reason === WORDS_REASON ||
-        known.color === getComputedStyle(el).color)
+        (known.color === getComputedStyle(el).color &&
+          (known.found !== null ||
+            ctx.led?.(dimmedBy(el, ctx), known.at) === true)))
     ) {
       return known.found;
     }
@@ -13002,9 +13148,10 @@ const onceShown = (
     (known !== undefined || found?.tier === "certain") &&
     !LAST.held &&
     found?.tier !== "review" &&
-    !dimmed(el, ctx)
+    dimmedBy(el, ctx).length === 0
   ) {
     revealed.set(el, {
+      at: performance.now(),
       color: getComputedStyle(el).color,
       found,
       look: standingOf(el, ctx),

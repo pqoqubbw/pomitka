@@ -72,7 +72,7 @@ import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams, scrubbed, stirring } from "./motion";
 import { NATIVE_PROMISE, indexed } from "./native";
 import { leadingNumber } from "./number";
-import type { Painter } from "./order";
+import type { Fore, Painter } from "./order";
 import {
   GAUGES,
   MEDIA,
@@ -3840,17 +3840,54 @@ const railed = (
   );
 };
 
+type Sink = "clear" | "hidden" | "lost";
+
+const sinkOf = (scene: Scene, el: Element, fore: Fore | null = null): Sink => {
+  if (!sinksUnder(el, scene.scope, fore)) {
+    return "clear";
+  }
+
+  const chain = scene.chain.slice(0, scene.chain.indexOf(scene.scope) + 1);
+  let bare = true;
+
+  for (const owner of chain.toReversed()) {
+    if (canvasOf(owner)) {
+      break;
+    }
+
+    if (floorOf(owner) !== null) {
+      if (sinksUnder(el, owner, fore)) {
+        return "hidden";
+      }
+
+      break;
+    }
+
+    bare &&= !paintsBox(getComputedStyle(owner));
+  }
+
+  return bare ? "clear" : "lost";
+};
+
 const gone = (
   el: Element,
   style: CSSStyleDeclaration,
   scene: Scene,
   last: boolean
-): boolean =>
-  absent(el, style, scene) ||
-  railed(el, style, scene) ||
-  (scene.open &&
-    !isolates(scene.scope) &&
-    sinksUnder(el, scene.scope, { last, style }));
+): boolean => {
+  if (absent(el, style, scene) || railed(el, style, scene)) {
+    return true;
+  }
+
+  const sink =
+    scene.open && !isolates(scene.scope)
+      ? sinkOf(scene, el, { last, style })
+      : "clear";
+
+  scene.ok &&= sink !== "lost";
+
+  return sink !== "clear";
+};
 
 const REACH = 1;
 
@@ -8235,10 +8272,17 @@ const pulsing = (
   ctx.pass("replay:animated", animatedIn).has(el) &&
   pulsesOf(style, keysIn(el.getAnimations().filter(everlasting))).length > 0;
 
+const lettersOnly = (el: Element, style: CSSStyleDeclaration): boolean =>
+  el.childElementCount === 0 &&
+  split(style.backgroundClip).every((clip) => clip.trim() === "text") &&
+  !frameFills(style) &&
+  !visibleShadow(style.boxShadow) &&
+  !bordered(style);
+
 const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
   !(framed(el) || SELF_DRAWN.has(tagOf(el))) &&
   el.namespaceURI !== SVG_NS &&
-  !paintsBox(style) &&
+  (!paintsBox(style) || lettersOnly(el, style)) &&
   !conjures(el, style) &&
   style.outlineStyle === "none" &&
   style.display !== "list-item" &&
@@ -8247,6 +8291,12 @@ const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
   !pulsing(el, style, scene.ctx) &&
   scene.ctx.shadowRootOf(el) === null &&
   !boxedPseudo(el, scene.ctx, true);
+
+const SUNK_PART: Readonly<Record<Sink, Part>> = {
+  clear: "draw",
+  hidden: "skip",
+  lost: "stop",
+};
 
 const partOf = (scene: Scene, el: Element, loose: boolean): Part => {
   if (scene.inChain.has(el)) {
@@ -8259,7 +8309,7 @@ const partOf = (scene: Scene, el: Element, loose: boolean): Part => {
       : "skip";
   }
 
-  return loose && sinksUnder(el, scene.scope) ? "skip" : "draw";
+  return loose ? SUNK_PART[sinkOf(scene, el)] : "draw";
 };
 
 const drawsIn = (node: Node, style: CSSStyleDeclaration): boolean =>
