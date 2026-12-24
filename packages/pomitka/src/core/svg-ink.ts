@@ -621,6 +621,25 @@ const crosses = (
 const unpaintedFill = (fill: string): boolean =>
   fill === "none" || parseColor(fill)?.rgba.a === 0;
 
+const TIMED = "animate, animateMotion, animateTransform, set";
+
+const timed = (el: Element): boolean =>
+  el.firstElementChild !== null && el.querySelector(TIMED) !== null;
+
+const partMisses = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  region: DOMRect
+): boolean =>
+  plain(s) &&
+  !timed(el) &&
+  misses(
+    el,
+    s,
+    s.stroke !== "none" && s.strokeWidth !== "0px" && s.strokeWidth !== "0",
+    region
+  );
+
 const staysClear = (
   chunks: readonly Chunk[],
   user: DOMRect,
@@ -882,6 +901,7 @@ const nodeInk = (el: Element, walk: Walk): boolean => {
 
   if (
     walk.region !== null &&
+    !timed(el) &&
     (misses(el, s, stroked, walk.region) ||
       traced(el, s, walk.region, walk.budget))
   ) {
@@ -958,4 +978,4 @@ const svgInk = (
 };
 
 export type { Budget, SvgInk };
-export { svgBudget, svgInk };
+export { partMisses, svgBudget, svgInk };
