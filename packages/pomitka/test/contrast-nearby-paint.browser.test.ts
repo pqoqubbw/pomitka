@@ -512,4 +512,22 @@ describe("paint near a text", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("keeps the templates of an open drawing away from distant words (turbo.build)", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 400px; height: 300px; background: rgb(255, 255, 255)">
+        <p style="margin: 0; padding: 40px 20px 0; color: rgb(68, 68, 68); font: 16px/20px Arial">Remote caching</p>
+        <svg viewBox="0 0 100 100" style="position: absolute; left: 280px; top: 180px; width: 100px; height: 100px; overflow: visible">
+          <defs>
+            <mask id="gauge"><path d="M10 10h80v80" stroke="rgb(255, 255, 255)" stroke-width="40" fill="none"></path></mask>
+            <filter id="glow"><feGaussianBlur stdDeviation="8"></feGaussianBlur></filter>
+          </defs>
+          <g mask="url(#gauge)"><path d="M20 20h60v60" stroke="rgb(200, 0, 80)" stroke-width="10" fill="none" filter="url(#glow)"></path></g>
+        </svg>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

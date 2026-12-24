@@ -4,7 +4,7 @@ import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
-import { flatParentOf, isStubbed, matchesOf, parentOf } from "./el";
+import { closestOf, flatParentOf, isStubbed, matchesOf, parentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   cornerInset,
@@ -496,6 +496,8 @@ const strokeReach = (
   );
 };
 
+const TEMPLATES = "clipPath, defs, marker, mask, pattern, symbol";
+
 const drawnBox = (el: Element): DOMRect => {
   const own = el.getBoundingClientRect();
 
@@ -515,7 +517,11 @@ const drawnBox = (el: Element): DOMRect => {
     const style = getComputedStyle(part);
     const box = part.getBoundingClientRect();
 
-    if (!DRAWN.has(tagOf(part)) || style.display === "none") {
+    if (
+      !DRAWN.has(tagOf(part)) ||
+      style.display === "none" ||
+      closestOf(part, TEMPLATES) !== null
+    ) {
       continue;
     }
 
