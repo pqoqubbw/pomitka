@@ -9826,6 +9826,90 @@ const passesWhole = (
 ): boolean =>
   sunk === "clear" && !sealed && passesEverywhere(chain, sample, ctx);
 
+const DRIVEN = '[style*="translate"], [style*="matrix"]';
+
+const PICTURES = "img, video, canvas";
+
+const SCROLLED = /^(?:auto|scroll)$/u;
+
+const SLID_DOWN = /^matrix\(1, 0, 0, 1, 0, (-?[\d.]+)\)$/u;
+
+type Stage = { frame: Element; layer: Element };
+
+const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
+  const shift = SLID_DOWN.exec(getComputedStyle(layer).transform)?.[1];
+
+  if (shift === undefined || Number(shift) === 0) {
+    return null;
+  }
+
+  let frame = parentOf(layer);
+
+  while (frame !== null && !cutsAt(readLayer(frame, ctx).style)) {
+    frame = parentOf(frame);
+  }
+
+  if (
+    frame === null ||
+    viewportFlow(frame) ||
+    SCROLLED.test(readLayer(frame, ctx).style.overflowY)
+  ) {
+    return null;
+  }
+
+  const box = rectOf(layer, ctx);
+  const port = rectOf(frame, ctx);
+  const fills =
+    box.left <= port.left + 1 &&
+    box.right >= port.right - 1 &&
+    box.height >= port.height - 1;
+  const open = box.top > port.top + 1 || box.bottom < port.bottom - 1;
+
+  return fills &&
+    open &&
+    port.height > 0 &&
+    (matchesOf(layer, PICTURES) ||
+      layer.querySelector(PICTURES) !== null ||
+      readLayer(layer, ctx).image !== null)
+    ? { frame, layer }
+    : null;
+};
+
+const stagesOf = (ctx: RuleContext): readonly Stage[] =>
+  ctx.slice("contrast:stages", () =>
+    [...document.querySelectorAll(DRIVEN)].flatMap(
+      (layer) => stageOf(layer, ctx) ?? []
+    )
+  );
+
+const besideStage = (
+  el: Element,
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean => {
+  const text = el.getBoundingClientRect();
+
+  return stagesOf(ctx).some(({ frame, layer }) => {
+    const port = rectOf(frame, ctx);
+
+    if (
+      el.contains(layer) ||
+      layer.contains(el) ||
+      text.right <= port.left ||
+      text.left >= port.right ||
+      text.bottom <= port.top ||
+      text.top >= port.bottom ||
+      contains(rectOf(layer, ctx), text)
+    ) {
+      return false;
+    }
+
+    const root = chain.findIndex((node) => node.contains(layer));
+
+    return !chain.slice(0, root).some((node) => sealsBelow(node, text, ctx));
+  });
+};
+
 const checkSample = (
   el: Element,
   sample: Sample,
@@ -9858,6 +9942,12 @@ const checkSample = (
 
   if (sunk === "hidden") {
     return null;
+  }
+
+  if (besideStage(el, chain, ctx)) {
+    LAST.scrolled = true;
+
+    return unknownReview(MEDIA_REASON, need, sample);
   }
 
   if (passesWhole(sunk, sealed, chain, sample, ctx)) {

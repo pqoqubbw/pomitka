@@ -95,6 +95,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` counts a gradient on `body` under a pseudo-element with a negative `z-index`. It used to put the gradient on top, so white text on a dark pill could fail and dark text on the same pill could pass.
 - `contrast` sees text that runs out of a box with a gradient over the page beside that box.
 - `contrast` compares text with a sticky bar inside a scroll box only where that box is, so the verdict of a fixed header no longer changes when a demo window scrolls by.
+- `contrast` asks for a look at text over a photo that a script slides behind its section while the page scrolls (parallax). It used to judge the text at the top of the page, where the photo had not reached it yet.
 
 ## 0.0.3 (2026-12-15)
 
