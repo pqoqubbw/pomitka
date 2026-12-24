@@ -1,7 +1,5 @@
-import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
-  behindModal,
   describe,
   isAriaHidden,
   isFocusable,
@@ -12,6 +10,7 @@ import {
 import { closestOf, hasAttrOf, matchesOf } from "../core/el";
 import { indexIn } from "../core/epoch";
 import { FOCUS_GUARDS } from "../core/focus-guards";
+import { acrossShadows, matchesModal, modalOver } from "../core/modal";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -48,62 +47,35 @@ const isGuard = (el: Element): boolean => {
   return empty && (Number(style.opacity) === 0 || clipsAll(style));
 };
 
-const MODAL = '[aria-modal="true" i]';
+const leaks = (el: Element): boolean =>
+  isAriaHidden(el) &&
+  isFocusable(el) &&
+  !isInert(el) &&
+  closestOf(el, HIDDEN_BY_POPUP) === null &&
+  !matchesOf(el, FOCUS_GUARDS);
 
-type Scope = Document | ShadowRoot;
-
-const elementsIn = (scope: Scope, selector: string): Element[] => [
-  ...(scope instanceof ShadowRoot
-    ? scope.querySelectorAll(selector)
-    : DOC.querySelectorAll(scope, selector)),
-];
-
-const shadowsIn = (scope: Scope, ctx: RuleContext): ShadowRoot[] =>
-  elementsIn(scope, "*").flatMap((el) => {
-    const root = ctx.isOwn(el) ? null : ctx.shadowRootOf(el);
-
-    return root === null ? [] : [root, ...shadowsIn(root, ctx)];
-  });
-
-const openModals = (ctx: RuleContext): readonly Element[] =>
-  ctx.pass("hidden-focus:modals", () =>
-    [document, ...shadowsIn(document, ctx)]
-      .flatMap((scope) => elementsIn(scope, MODAL))
-      .filter((modal) => modal.checkVisibility())
-  );
-
-const holdsIn = (modal: Element, el: Element): boolean => {
-  const root = modal.getRootNode();
-
-  return (
-    modal.contains(el) || (root instanceof ShadowRoot && root.host.contains(el))
-  );
-};
-
-const hiddenBehind = (modal: Element): readonly Element[] =>
+const hiddenBehind = (modal: Element, ctx: RuleContext): readonly Element[] =>
   indexIn("hidden-focus:behind", modal, () =>
-    [...DOC.querySelectorAll(document, FOCUSABLE)].filter(
+    acrossShadows(ctx, FOCUSABLE).filter(
       (el) =>
-        !holdsIn(modal, el) &&
-        isAriaHidden(el) &&
-        isFocusable(el) &&
-        !isInert(el) &&
-        !behindModal(el) &&
+        !ctx.isOwn(el) &&
+        ctx.audits?.(el) !== false &&
+        leaks(el) &&
+        modalOver(el, ctx) === modal &&
         isRendered(el)
     )
   );
 
 const modalFinding = (
   el: Element,
+  modal: Element,
   ctx: RuleContext
-): Finding | null | undefined => {
-  const modal = openModals(ctx).find((open) => !holdsIn(open, el));
-
-  if (modal === undefined) {
-    return undefined;
+): Finding | null => {
+  if (matchesModal(modal)) {
+    return null;
   }
 
-  const behind = hiddenBehind(modal);
+  const behind = hiddenBehind(modal, ctx);
 
   return behind[0] === el
     ? {
@@ -116,21 +88,14 @@ const modalFinding = (
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (
-    !isAriaHidden(el) ||
-    !isFocusable(el) ||
-    isInert(el) ||
-    behindModal(el) ||
-    closestOf(el, HIDDEN_BY_POPUP) !== null ||
-    matchesOf(el, FOCUS_GUARDS)
-  ) {
+  if (!leaks(el)) {
     return null;
   }
 
-  const modal = modalFinding(el, ctx);
+  const modal = modalOver(el, ctx);
 
-  if (modal !== undefined) {
-    return modal;
+  if (modal !== null) {
+    return modalFinding(el, modal, ctx);
   }
 
   if (isGuard(el)) {

@@ -25,6 +25,7 @@ import { FOREIGN } from "../core/foreign";
 import { hoverTainted } from "../core/hover";
 import { tokensOf } from "../core/ids";
 import { rechecksPending } from "../core/later";
+import { modalsMoved } from "../core/modal";
 import { ENDING_MS, leftOf, tints } from "../core/motion";
 import { NATIVE_PROMISE, indexed } from "../core/native";
 import { imagesLoading } from "../core/pixels";
@@ -873,7 +874,9 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const ctx: RuleContext = {
     audits: (el) =>
-      el !== DOC.documentElement(doc) && composedContains(root, el),
+      el !== DOC.documentElement(doc) &&
+      composedContains(root, el) &&
+      !ignored(el),
     byId: (el, id) => byIdIn(el, id),
     doc,
     get hosts() {
@@ -3528,6 +3531,12 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const recheckBehind = (): void => {
+    for (const el of modalsMoved(ctx)) {
+      markDirty(el);
+    }
+  };
+
   const pass = async (): Promise<void> => {
     if (stopped) {
       return;
@@ -3601,6 +3610,8 @@ const createEngine = (options: EngineOptions): Engine => {
     if (await finish(work, wide)) {
       await improve(work);
     }
+
+    recheckBehind();
 
     if (veilsMoved(ctx, wasFull)) {
       world.bump();
