@@ -112,6 +112,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer counts the background of a scroll box under absolutely positioned text that has left the box.
 - `contrast` looks inside a scroll area that sits in a sticky or fixed layer under a text. A dark carousel there used to be missed, so dark text passed and light text failed.
 - `contrast` follows a line that runs past its own box when it looks for what lies under the text.
+- `contrast` orders the pseudo-elements of a flex or grid box against its items by `z-index`, so text raised above a dark veil is no longer reported as a failure.
 
 ## 0.0.3 (2026-12-15)
 

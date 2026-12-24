@@ -486,4 +486,30 @@ describe("contrast with pseudo-element fills", () => {
       "shifted:review:a pseudo-element paints over or under the text",
     ]);
   });
+
+  it("orders a pseudo-element against flex and grid items by their z-index", async () => {
+    document.body.innerHTML = `
+      <style>
+        .row { display: flex; width: 300px; padding: 8px; margin-bottom: 20px; background: #222; ${FONT} }
+        .veil::before { content: ""; position: absolute; inset: 0; z-index: 1; background: rgba(0, 0, 0, 0.5); }
+        .base::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #08090a; }
+        .chip { background: rgb(191, 10, 48); color: #fff; }
+      </style>
+      <div style="position: relative"><div class="row veil"><div style="z-index: 2"><span id="raised" class="chip">Raised flex item</span></div></div></div>
+      <div style="position: relative"><div class="row veil" style="display: grid"><div style="z-index: 1"><span id="level" class="chip">Later at the same level</span></div></div></div>
+      <div style="position: relative"><div class="row veil" style="display: block"><div style="z-index: 2"><span id="block" class="chip">Not an item</span></div></div></div>
+      <div style="position: relative"><div class="row veil"><div style="z-index: 0"><span id="under" class="chip">Item under the veil</span></div></div></div>
+      <div style="position: relative; display: flex; background: #fff"><div class="base" style="position: static; z-index: 0; width: 300px; ${FONT}"><span id="based" style="color: #eee">On the fill of an item</span></div></div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "block:certain:",
+      "under:certain:",
+    ]);
+  });
 });

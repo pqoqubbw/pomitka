@@ -117,6 +117,8 @@ const stepOf = (at: Element, parent: Element | null): Step =>
 
 const isolates = (el: Element): boolean => stepOf(el, flatParentOf(el)).stacks;
 
+const levelOf = (el: Element): number => stepOf(el, flatParentOf(el)).z;
+
 const readRank = (
   node: Element,
   top: Element | null,
@@ -505,6 +507,7 @@ export {
   GAUGES,
   MEDIA,
   isolates,
+  levelOf,
   paintsAbove,
   paintsBefore,
   sinksUnder,

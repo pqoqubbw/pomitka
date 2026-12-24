@@ -20,6 +20,7 @@ import {
 import { maskBounds, maskClears } from "./mask";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
+import { isolates, levelOf } from "./order";
 import { markAlpha, sizeOf } from "./pixels";
 import {
   gapTo,
@@ -2722,41 +2723,6 @@ const markIn = (
   return layer === null ? null : { box, layer };
 };
 
-const WILL_ISOLATE =
-  /(?:^|,)\s*(?:backdrop-filter|clip-path|filter|isolation|mask|mask-image|mix-blend-mode|opacity|perspective|rotate|scale|transform|translate)\s*(?:,|$)/u;
-
-const ITEM_HOLDERS = /^(?:inline-)?(?:flex|grid)$/u;
-
-const lifts = (style: CSSStyleDeclaration, item: boolean): boolean =>
-  style.position === "fixed" ||
-  style.position === "sticky" ||
-  ((style.position !== "static" || item) && style.zIndex !== "auto") ||
-  style.transform !== "none" ||
-  style.translate !== "none" ||
-  style.scale !== "none" ||
-  style.rotate !== "none" ||
-  style.perspective !== "none";
-
-const stacks = (style: CSSStyleDeclaration, item: boolean): boolean =>
-  lifts(style, item) ||
-  style.opacity !== "1" ||
-  style.filter !== "none" ||
-  (style.backdropFilter ?? "none") !== "none" ||
-  style.isolation === "isolate" ||
-  !["none", "root"].includes(
-    (style as { viewTransitionName?: string }).viewTransitionName ?? "none"
-  ) ||
-  style.mixBlendMode !== "normal" ||
-  (style.maskImage !== "" && style.maskImage !== "none") ||
-  style.clipPath !== "none" ||
-  style.contain.includes("paint") ||
-  style.contain.includes("layout") ||
-  style.contain === "strict" ||
-  style.contain === "content";
-
-const formsContext = (style: CSSStyleDeclaration, item = false): boolean =>
-  stacks(style, item) || WILL_ISOLATE.test(style.willChange);
-
 const pseudoLook = (host: Element, style: CSSStyleDeclaration): Look => {
   const fills: Fill[] = [];
   let aside = false;
@@ -2771,7 +2737,7 @@ const pseudoLook = (host: Element, style: CSSStyleDeclaration): Look => {
     }
   }
 
-  return { aside, context: fills.length > 0 && formsContext(style), fills };
+  return { aside, context: fills.length > 0 && isolates(host), fills };
 };
 
 const covers = (outer: DOMRect, inner: DOMRect): boolean =>
@@ -2780,14 +2746,11 @@ const covers = (outer: DOMRect, inner: DOMRect): boolean =>
   outer.top <= inner.top + SLACK &&
   outer.bottom >= inner.bottom - SLACK;
 
-type Stack = { context?: boolean };
-
 type Step = {
   node: Element;
   style: CSSStyleDeclaration;
   look: Look | null;
   scroller: { rect: DOMRect; x: boolean; y: boolean } | null;
-  stack: Stack;
 };
 
 const EDGE = 2;
@@ -2815,12 +2778,6 @@ const scrollsAway = (fill: Fill, steps: readonly Step[], at: number): boolean =>
           (scroller.y && atEdge(fill.rect, scroller.rect, "y"))
     );
 
-const contextAt = ({ stack, style }: Step): boolean => {
-  stack.context ??= formsContext(style);
-
-  return stack.context;
-};
-
 const raisedAbove = (
   fill: Fill,
   steps: readonly Step[],
@@ -2835,11 +2792,11 @@ const raisedAbove = (
       return null;
     }
 
-    const { style } = step;
-    const context = contextAt(step);
+    const { node, style } = step;
+    const context = isolates(node);
 
     if (style.position !== "static" || context) {
-      const z = style.position === "static" ? 0 : (zOf(style.zIndex) ?? 0);
+      const z = levelOf(node);
 
       if (z > level || (z === level && !fill.after)) {
         return steps
@@ -2864,7 +2821,7 @@ const contextAbove = (steps: readonly Step[], at: number): number => {
   for (let index = at + 1; index < steps.length; index += 1) {
     const step = steps[index];
 
-    if (step && contextAt(step)) {
+    if (step && isolates(step.node)) {
       return index;
     }
   }
@@ -3349,14 +3306,7 @@ const groupOf = (
       return -1;
     }
 
-    if (
-      step.node === root ||
-      (index >= at &&
-        formsContext(
-          step.style,
-          ITEM_HOLDERS.test(steps[index + 1]?.style.display ?? "")
-        ))
-    ) {
+    if (step.node === root || (index >= at && isolates(step.node))) {
       return index;
     }
   }
@@ -3409,9 +3359,9 @@ const tintsHold = (
       ? painted.over.length === 0
       : (painted.under[slot]?.length ?? 0) === 0) &&
     steps.every(
-      ({ style }, index) =>
+      ({ node, style }, index) =>
         index < from ||
-        (style.opacity === "1" && (index >= floor || !formsContext(style)))
+        (style.opacity === "1" && (index >= floor || !isolates(node)))
     )
   );
 };
@@ -3464,14 +3414,12 @@ export type {
   Look,
   Maybe,
   Painted,
-  Stack,
   Tint,
   Tones,
   Torn,
   View,
 };
 export {
-  formsContext,
   COLOR_TOKEN,
   GRADIENT_LAYER,
   blendsAlone,

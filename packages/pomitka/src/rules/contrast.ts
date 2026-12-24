@@ -83,7 +83,6 @@ import {
   besideRects,
   castBands,
   castOf,
-  formsContext,
   insetRoom,
   shadowReach,
   staysAside,
@@ -99,7 +98,6 @@ import type {
   Look,
   Maybe,
   Painted,
-  Stack,
   Tint,
   Tones,
   Torn,
@@ -239,7 +237,6 @@ type Layer = {
   clips: boolean;
   scrolls: boolean;
   contents: boolean;
-  stack: Stack;
 };
 
 type Canvas = {
@@ -821,7 +818,6 @@ const layerOf = (
     look,
     opacity: opacityOf(contents, held, style),
     scrolls: scrollsAt(el, style),
-    stack: {},
     style,
     wide: parsed?.outOfGamut ?? false,
   };
@@ -1898,7 +1894,6 @@ const pseudoFills = (
       look: layer.look,
       node,
       scroller: x || y ? { rect: rectOf(node, ctx), x, y } : null,
-      stack: layer.stack,
       style: layer.style,
     };
   });
@@ -10805,7 +10800,7 @@ const bareTo = (
 };
 
 const underHost = (host: Element, style: CSSStyleDeclaration): boolean =>
-  style.zIndex.startsWith("-") && !formsContext(getComputedStyle(host));
+  style.zIndex.startsWith("-") && !isolates(host);
 
 type Slides = { x: boolean; y: boolean };
 
