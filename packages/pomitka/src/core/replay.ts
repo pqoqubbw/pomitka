@@ -27,6 +27,7 @@ import { attrOf, flatParentOf, isTextNode, matchesOf, parentOf } from "./el";
 import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import {
+  collapsed,
   besideRects,
   clearerOf,
   blockOf,
@@ -66,7 +67,7 @@ import { gradientHull, opaqueGradient } from "./hull";
 import { inkRects, inksMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, PINNED, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
-import { argsOfList, frameFills } from "./layers";
+import { argsOfList, attachedOf, frameFills } from "./layers";
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams, scrubbed, stirring } from "./motion";
@@ -1110,9 +1111,18 @@ const windowOf = (rects: readonly DOMRect[]): Box => {
   return { height: bottom - top, left, top, width: right - left };
 };
 
-const unread = (value: string): boolean =>
-  SYSTEM.test(value) ||
-  (value.match(COLOR_TOKEN) ?? []).some((token) => parseColor(token) === null);
+const ADDRESS = /url\("[^"]*"\)/gu;
+
+const unread = (value: string): boolean => {
+  const painted = value.replaceAll(ADDRESS, "");
+
+  return (
+    SYSTEM.test(painted) ||
+    (painted.match(COLOR_TOKEN) ?? []).some(
+      (token) => parseColor(token) === null
+    )
+  );
+};
 
 const vivid = (value: string): boolean =>
   (value.match(COLOR_TOKEN) ?? []).some(
@@ -1252,7 +1262,9 @@ const pulsed = (el: Element, style: CSSStyleDeclaration): boolean =>
   PSEUDOS.some((name) => pulsesIn(el, style, name).length > 0);
 
 const drawsBox = (el: Element, style: CSSStyleDeclaration): boolean =>
-  paintsBox(style) || grouped(style) || pulsed(el, style) || blinks(el, style);
+  ((paintsBox(style) || grouped(style)) && !collapsed(style)) ||
+  pulsed(el, style) ||
+  blinks(el, style);
 
 const apart = (
   el: Element,
@@ -2428,11 +2440,13 @@ const sourceOf = (el: Element, sketch: Sketch): Element | null => {
   return href.startsWith("#") ? sketch.ctx.byId(el, href.slice(1)) : null;
 };
 
+const LAYOUT_UNIT = 1 / 64;
+
 const sameSize = (attr: string, used: string): boolean =>
   used === "" ||
   used === "auto" ||
   (used.endsWith("%") === attr.endsWith("%") &&
-    leadingNumber(used) === leadingNumber(attr));
+    Math.abs(leadingNumber(used) - leadingNumber(attr)) <= LAYOUT_UNIT);
 
 const portOf = (
   el: Element,
@@ -2861,6 +2875,12 @@ const askedBy = (source: Element): readonly string[] | null => {
   return asked;
 };
 
+const INK_OF: Readonly<Record<string, readonly string[]>> = {
+  feDropShadow: ["flood-color"],
+  feFlood: ["flood-color"],
+  stop: ["stop-color"],
+};
+
 const inheritsAlike = (
   use: CSSStyleDeclaration,
   source: Element,
@@ -2880,7 +2900,7 @@ const inheritsAlike = (
       [source, ...source.querySelectorAll("*")].every((part) => {
         const style = getComputedStyle(part);
 
-        return ["fill", "stroke", "stop-color", "flood-color"].every(
+        return (INK_OF[tagOf(part)] ?? ["fill", "stroke"]).every(
           (name) => style.getPropertyValue(name) !== host.color
         );
       }))
@@ -4765,7 +4785,11 @@ const noteFilters = (facts: Facts, value: string): void => {
 };
 
 const listOf = (style: CSSStyleDeclaration, name: string): string[] =>
-  split(style.getPropertyValue(name));
+  split(
+    name === "background-attachment"
+      ? attachedOf(style)
+      : style.getPropertyValue(name)
+  );
 
 const layerAt = (
   lists: readonly (readonly string[])[],
@@ -5337,12 +5361,6 @@ const lifterOf =
       return { ...layer, image: `url("${vector}")` };
     }
 
-    if (node.fore !== null) {
-      facts.loading ||= url !== undefined && awaited(scene, url);
-
-      return null;
-    }
-
     const shown = backdropIn(el, layer, { reach, rect, style }, wakeOf(scene));
 
     if (shown === "absent") {
@@ -5366,6 +5384,7 @@ const lifterOf =
     }
 
     facts.unknown += 1;
+    facts.sheer ||= shown.open === true;
     facts.pictures.push(shown);
 
     return {
@@ -6611,6 +6630,7 @@ const floorOf = (scope: Element): string | null => {
   const style = getComputedStyle(scope);
 
   return alphaOf(style.backgroundColor) === 1 &&
+    style.visibility === "visible" &&
     style.backgroundImage === "none" &&
     style.backgroundClip !== "content-box" &&
     !style.boxShadow.includes("inset") &&
@@ -7414,6 +7434,18 @@ const oddCanvas = (
   offPalette(style) ||
   style.backgroundClip.includes("text");
 
+const canvasLifts = (
+  { rect, style }: Node,
+  scene: Scene,
+  root: CSSStyleDeclaration
+): boolean =>
+  scene.frame === null &&
+  within(scene.reach, rect) &&
+  !bordered(root) &&
+  !bordered(style) &&
+  eachIs(style.backgroundClip, "border-box") &&
+  !style.backgroundOrigin.includes("content-box");
+
 const canvasNode = (
   scene: Scene,
   facts: Facts,
@@ -7474,9 +7506,17 @@ const canvasNode = (
     return fill;
   }
 
+  const lift = canvasLifts(node, scene, root)
+    ? lifterOf(node, scene, facts)
+    : null;
+
   const look = [
-    ...layersOf(node, facts, false, ({ image }) => {
-      const url = inlined(image);
+    ...layersOf(node, facts, false, (layer) => {
+      if (lift !== null) {
+        return lift(layer);
+      }
+
+      const url = inlined(layer.image);
 
       facts.loading ||= url !== null && awaited(scene, url);
 
@@ -8279,7 +8319,11 @@ const lettersOnly = (el: Element, style: CSSStyleDeclaration): boolean =>
   !visibleShadow(style.boxShadow) &&
   !bordered(style);
 
-const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
+const inert = (
+  scene: Scene,
+  el: Element,
+  style: CSSStyleDeclaration
+): boolean =>
   !(framed(el) || SELF_DRAWN.has(tagOf(el))) &&
   el.namespaceURI !== SVG_NS &&
   (!paintsBox(style) || lettersOnly(el, style)) &&
@@ -8289,8 +8333,10 @@ const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
   backdropOf(style) === "none" &&
   !barred(el, style) &&
   !pulsing(el, style, scene.ctx) &&
-  scene.ctx.shadowRootOf(el) === null &&
-  !boxedPseudo(el, scene.ctx, true);
+  scene.ctx.shadowRootOf(el) === null;
+
+const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
+  inert(scene, el, style) && !boxedPseudo(el, scene.ctx, true);
 
 const SUNK_PART: Readonly<Record<Sink, Part>> = {
   clear: "draw",
@@ -8407,8 +8453,12 @@ const placed = (
 
   const node = attach(scene, el);
 
-  if (node === null || !(turned !== null || drawsIn(node, style))) {
+  if (node === null) {
     return false;
+  }
+
+  if (turned === null && !drawsIn(node, style)) {
+    return inert(scene, el, style);
   }
 
   if (stray) {
@@ -10793,6 +10843,7 @@ export {
   RESTLESS_MS,
   RESTLESS_TRIES,
   TOLERANCE,
+  raised,
   replayBusy,
   replayIdle,
   replayKept,

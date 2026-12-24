@@ -782,6 +782,8 @@ describe("contrast with pseudo-element fills", () => {
         #tight::after { ${chevron}; }
         #back::after { ${chevron}; position: relative; left: -8px; }
         #high::after { ${chevron}; margin-left: 8px; vertical-align: 14px; }
+        #low { width: 82px; }
+        #low::after { ${chevron}; margin-left: 8px; position: relative; top: -14px; }
       </style>
       <header>
         <a id="nudged">Our plans</a>
@@ -790,6 +792,7 @@ describe("contrast with pseudo-element fills", () => {
         <a id="tight">Our plans</a>
         <a id="back">Our plans</a>
         <a id="high">Our plans</a>
+        <a id="low">Our plans</a>
       </header>
     `;
 
@@ -800,7 +803,7 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "back:review:a pseudo-element paints over or under the text",
-      "high:review:a pseudo-element paints over or under the text",
+      "low:review:a pseudo-element paints over or under the text",
       "tight:review:a pseudo-element paints over or under the text",
     ]);
   });

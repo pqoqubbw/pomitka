@@ -1,4 +1,5 @@
 import { DOC } from "./doc";
+import { lazy } from "./lazy";
 
 type Grouping = CSSRule & { cssRules: CSSRuleList };
 
@@ -46,9 +47,17 @@ const FLATS: SheetMemo<FlatSheet> = new WeakMap();
 
 const FLAT_STEP = 8;
 
+const FONT_HOSTS =
+  /^https:\/\/(?:api\.fontshare\.com|fonts\.bunny\.net|fonts\.googleapis\.com|use\.typekit\.net)\//u;
+
+const noRules = lazy(() => new CSSStyleSheet().cssRules);
+
+const lockedRules = (sheet: CSSStyleSheet): CSSRuleList | null =>
+  FONT_HOSTS.test(sheet.href ?? "") ? noRules() : null;
+
 const sheetRules = (sheet: CSSStyleSheet): CSSRuleList | null => {
   if (LOCKED.has(sheet)) {
-    return null;
+    return lockedRules(sheet);
   }
 
   try {
@@ -58,7 +67,7 @@ const sheetRules = (sheet: CSSStyleSheet): CSSRuleList | null => {
       LOCKED.add(sheet);
     }
 
-    return null;
+    return lockedRules(sheet);
   }
 };
 

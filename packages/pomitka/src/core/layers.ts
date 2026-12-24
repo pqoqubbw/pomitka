@@ -26,6 +26,16 @@ const splitTop = (value: string, comma: boolean): string[] => {
 
 const argsOfList = (value: string): string[] => splitTop(value, true);
 
+const UNSCROLLED: ReadonlySet<string> = new Set(["clip", "visible"]);
+
+const attachedOf = (style: CSSStyleDeclaration): string => {
+  const { backgroundAttachment, overflowX, overflowY } = style;
+
+  return UNSCROLLED.has(overflowX) && UNSCROLLED.has(overflowY)
+    ? backgroundAttachment.replaceAll("local", "scroll")
+    : backgroundAttachment;
+};
+
 const wordsOf = (value: string): string[] => splitTop(value, false);
 
 const SLACK = 0.5;
@@ -314,6 +324,7 @@ export {
   GRADIENT_CALL,
   LINEAR_CALL,
   argsOfList,
+  attachedOf,
   boxIn,
   shrink,
   stopsAt,

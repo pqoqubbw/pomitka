@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 
 type Look = { ink: string; page: string; under: string; want?: string };
 
@@ -27,7 +27,30 @@ const REVIEW = 'data-expect="contrast:review"';
 const FAILS =
   'data-expect="contrast:certain" data-expect-webkit="contrast:review"';
 
+const ONLY_WEBKIT_ASKS = 'data-expect-webkit="contrast:review"';
+
+const NIGHT = "linear-gradient(150deg, #1c1c1c 16%, #0b0b0b 80%)";
+
+const DARK_CARD = "background: linear-gradient(#242424, #262626)";
+
 const SCROLL_TIMELINES = CSS.supports("animation-timeline: scroll()");
+
+const halves = (top: string, low: string): string => {
+  const canvas = document.createElement("canvas");
+  const pen = canvas.getContext("2d");
+
+  canvas.width = 40;
+  canvas.height = 80;
+
+  for (const [at, tone] of [top, low].entries()) {
+    if (pen !== null) {
+      pen.fillStyle = tone;
+      pen.fillRect(0, at * 40, 40, 40);
+    }
+  }
+
+  return `url(${canvas.toDataURL()})`;
+};
 
 const drawing = (shape: string): string =>
   `<svg viewBox="0 0 40 40" style="position: absolute; left: 0; top: 0; width: 40px; height: 40px; overflow: visible">${shape}</svg>`;
@@ -514,4 +537,146 @@ describe("layers that add up under a text", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it.each<[string, { back: string; card: string; ink: string; want?: string }]>(
+    [
+      [
+        "passes light text on a dark card that lets a dark gradient through",
+        { back: NIGHT, card: "background: #242424", ink: "#d9d9d9" },
+      ],
+      [
+        "never fails light text on a gradient card that lets a dark gradient through",
+        { back: NIGHT, card: DARK_CARD, ink: "#fff", want: ONLY_WEBKIT_ASKS },
+      ],
+      [
+        "fails light text on a dark card that lets a light gradient through",
+        {
+          back: "linear-gradient(#fff, #eee)",
+          card: DARK_CARD,
+          ink: "#d9d9d9",
+          want: FAILS,
+        },
+      ],
+      [
+        "fails dark text on a white card that lets a dark gradient through",
+        {
+          back: NIGHT,
+          card: "background: #fff",
+          ink: "#555",
+          want: 'data-expect="contrast:certain"',
+        },
+      ],
+    ]
+  )("%s", async (_name, { back, card, ink, want = "" }) => {
+    document.body.innerHTML = `
+      <div style="padding: 20px; background: ${back}">
+        <div style="padding: 16px; opacity: 0.6; ${card}">
+          <p style="margin: 0; color: ${ink}; font: 16px/24px Arial" ${want}>Read more</p>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("passes text on a dark card whose wrapper lets a dark gradient through", async () => {
+    document.body.innerHTML = `
+      <div style="padding: 20px; background: ${NIGHT}">
+        <div style="opacity: 0.6">
+          <p style="margin: 0; padding: 16px; ${DARK_CARD}; color: #fff; font: 16px/24px Arial" ${ONLY_WEBKIT_ASKS}>Read more</p>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each<[string, { back: string; card: string; ink: string; want: string }]>([
+    [
+      "fails light text on a dark card that lets a white sibling through",
+      { back: "#fff", card: "#242424", ink: "#d9d9d9", want: FAILS },
+    ],
+    [
+      "passes light text on a dark card that lets a dark sibling through",
+      {
+        back: "#111",
+        card: "#242424",
+        ink: "#fff",
+        want: ONLY_WEBKIT_ASKS,
+      },
+    ],
+  ])("%s", async (_name, { back, card, ink, want }) => {
+    document.body.innerHTML = `
+      <style>body { background: #000; }</style>
+      <div style="position: relative; isolation: isolate; padding: 20px">
+        <div style="${FULL}; z-index: -1; background: ${back}"></div>
+        <div style="position: relative; opacity: 0.6">
+          <p style="margin: 0; padding: 16px; background: ${card}; color: ${ink}; font: 16px/24px Arial" ${want}>Read more</p>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reports the painted colors of a card that lets a dark sibling through", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; isolation: isolate; padding: 20px">
+        <div style="${FULL}; z-index: -1; background: #111"></div>
+        <div style="position: relative; opacity: 0.6">
+          <p style="margin: 0; padding: 16px; background: #fff; color: #555; font: 16px/24px Arial" data-expect="contrast:certain">Read more</p>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const [issue] = engine.issues.values();
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    expect(Number(issue?.data?.ratio) > 4).toBe(REPLAYS);
+  });
+
+  it.each<[string, { ink: string; top: number; want: string }]>([
+    [
+      "passes dark text on the light half of a page picture",
+      { ink: "#222", top: 700, want: ONLY_WEBKIT_ASKS },
+    ],
+    [
+      "fails light text on the light half of a page picture",
+      { ink: "#ddd", top: 700, want: FAILS },
+    ],
+    [
+      "passes light text on the dark half of a page picture",
+      { ink: "#ddd", top: 900, want: ONLY_WEBKIT_ASKS },
+    ],
+  ])("%s", async (_name, { ink, top, want }) => {
+    document.body.innerHTML = `
+      <style>body { margin: 0 30px; padding-top: 50px; height: 1550px; background: ${halves("#fff", "#333")} 0 0 / 100% 100% no-repeat; }</style>
+      <p style="position: absolute; left: 100px; top: ${top}px; margin: 0; color: ${ink}; font: 16px/24px Arial" ${want}>Read more</p>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads text near a wrapper whose pseudo-element paints only below the text", async () => {
+    document.body.innerHTML = `
+      <style>
+        .art { position: absolute; left: 0; top: 0; width: 600px; height: 400px; }
+        .art::before { content: ""; position: absolute; inset: 140px 0 0; background: #e14; }
+      </style>
+      <div style="position: relative; width: 600px; height: 400px">
+        <div class="art"></div>
+        <div style="${FULL}; background: radial-gradient(circle at 20% 80%, #222 10px, transparent 12px)"></div>
+        <p style="position: relative; margin: 0; padding: 20px; color: #0f1b29; font: 16px/24px Arial" ${ONLY_WEBKIT_ASKS}>Read more</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

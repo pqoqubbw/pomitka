@@ -174,6 +174,14 @@ const tape = (track: string): string => `
     <div style="display: flex; width: max-content; ${track}">${["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Fox"].map((name) => `<span style="flex: none; width: 150px; padding: 10px 0; text-align: center">${name}</span>`).join("")}</div>
   </div>`;
 
+const raisedCount = (width: number, words: string): string => `
+  <style>.jobs { display: block; color: #004d4a; font: 600 17px/24px Arial } .jobs::after { content: "5"; position: relative; top: -14px; display: inline-block; width: 14px; height: 14px; padding: 4px; background: #222 }</style>
+  <div style="padding: 20px; background: #fff"><a class="jobs" style="width: ${width}px">${words}</a></div>`;
+
+const dawning = (width: string, before: string): string => `
+  <style>.night { position: relative; isolation: isolate; width: ${width}; padding: 40px 0; } .night::before { content: ""; position: absolute; inset: -20px 0; z-index: -2; background: #071a5c; opacity: 0; transition: opacity 0.9s; ${before} }</style>
+  <div style="background: #fdfdfe"><section class="night"><p style="margin: 0; color: rgba(255, 255, 255, 0.8); font: 14px/20px Arial">The patient</p></section></div>`;
+
 const askedAbout = async (html: string): Promise<string[]> => {
   document.body.innerHTML = html;
 
@@ -3944,6 +3952,72 @@ describe("contrast on more rows taken from real pages", () => {
       ]);
     }
   });
+
+  it("reads a check mark before a list item that holds a closed tooltip (sender.net)", async () => {
+    await expect(
+      askedAbout(`
+        <style>.perk { display: flex; align-items: center; gap: 8px; color: #5a5a66 } .perk::before { content: ""; flex: none; width: 16px; height: 16px; background: #222 }</style>
+        <ul style="margin: 0; padding: 0; width: 560px; background: #fff; font: 16px/25px Arial">
+          <li class="perk">Free plan <span style="position: relative; display: block; width: 20px; height: 20px"><span style="position: absolute; left: 32px; top: 0; width: 200px; visibility: hidden">2500 contacts</span></span></li>
+        </ul>`)
+    ).resolves.toStrictEqual([]);
+  });
+
+  it("reads a raised count after a word on one line, and asks when the words wrap (lise.de)", async () => {
+    await expect(
+      askedAbout(raisedCount(200, "Careers"))
+    ).resolves.toStrictEqual([]);
+
+    await expect(
+      askedAbout(raisedCount(120, "Careers in many cities"))
+    ).resolves.toStrictEqual(["Careers in many cities: review"]);
+
+    await expect(askedAbout(raisedCount(70, "Careers"))).resolves.toStrictEqual(
+      ["Careers: review"]
+    );
+  });
+
+  it("asks about light text in a section whose dark background fades in once it is reached (vinta.com.br)", async () => {
+    await expect(askedAbout(dawning("100%", ""))).resolves.toStrictEqual([
+      "The patient: review",
+    ]);
+
+    await expect(
+      askedAbout(dawning("100%", "transition: none"))
+    ).resolves.toStrictEqual(["The patient: certain"]);
+
+    await expect(askedAbout(dawning("400px", ""))).resolves.toStrictEqual([
+      "The patient: certain",
+    ]);
+
+    await expect(
+      askedAbout(dawning("100%", "background: #eee"))
+    ).resolves.toStrictEqual(["The patient: certain"]);
+  });
+
+  it.runIf(REPLAYS)(
+    "does not take a file named highlight.svg for a system color (knock.com)",
+    async () => {
+      const mark = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 325 45" id="mark.highlight"><path d="M0 5h325v30H0z" fill="#fde68a"/></svg>')}`;
+
+      await expect(
+        askedAbout(`
+        <div style="position: relative; padding: 20px; background: #fff"><div style="position: absolute; top: 20px; left: 20px; width: 112px; height: 32px; background: url(&quot;${mark}&quot;) center / 100% auto no-repeat"></div>
+          <h1 style="position: relative; margin: 0; color: #11316b; font: 500 48px/56px Arial">Together</h1></div>`)
+      ).resolves.toStrictEqual([]);
+    }
+  );
+
+  it.runIf(REPLAYS)(
+    "skips a fixed bar that has no height (netdata.cloud)",
+    async () => {
+      await expect(
+        askedAbout(`
+        <style>body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 80; background: #05080a } body { background: #05080a }</style>
+        <section style="position: relative; overflow: hidden; padding: 20px; color: #a1aea8; font: 14px/20px Arial"><svg style="position: absolute; inset: 0; width: 300px; height: 60px"><rect width="300" height="60" fill="#454" /></svg><div style="position: relative">OpenTelemetry-native</div></section>`)
+      ).resolves.toStrictEqual(["OpenTelemetry-native: certain"]);
+    }
+  );
 
   it("does not take a shift of a few pixels for a slide that lifts a mask", async () => {
     await expect(askedAbout(nudged(8))).resolves.toStrictEqual(["Two: review"]);

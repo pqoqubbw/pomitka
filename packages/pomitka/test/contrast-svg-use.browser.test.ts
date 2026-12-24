@@ -182,4 +182,21 @@ describe("contrast over a drawing that a use element takes from elsewhere", () =
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("reads a drawing on a page whose text color is the initial black (v7labs.com)", async () => {
+    document.body.innerHTML = pageOf({
+      art: SPLIT("#111", "#222"),
+      attrs: PASSES,
+      ink: "#fff",
+      name: "",
+      wrap: "color: #fff",
+    }).replace("color: rgb(17, 17, 17)", "color: rgb(0, 0, 0)");
+
+    engine = await audit("aa", [contrast]);
+    await engine.flushNow();
+    await replayIdle();
+    await engine.flushNow();
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

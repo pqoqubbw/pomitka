@@ -2,7 +2,7 @@ import { DOC } from "./doc";
 import { SIDES, WEB_PROTOCOLS, BOXES, TILING } from "./keywords";
 import { argsOfList } from "./layers";
 import { leadingNumber } from "./number";
-import { bitmapOf, copyOf, encoded, regionOf, sampled } from "./picture";
+import { bitmapOf, copyOf, encoded, regionOf, sampled, see } from "./picture";
 import type { Bounds, Box, Picture, Size, Source } from "./picture";
 import { pageCopy, soleUrl, stillAt, stillLoading } from "./pixels";
 
@@ -345,7 +345,8 @@ const seenIn = (
             top: down.origin + rows.first * down.tile,
             width: cols.count * across.tile,
           },
-          box
+          box,
+          floor === null
         );
 
   return bounds === null || bounds === "tainted" ? null : { bounds, box };
@@ -373,10 +374,8 @@ const laid = (
             ((left + x - box.left) % box.width)) *
           4;
 
-        low.set(bounds.low.subarray(from, from + 3), to);
-        high.set(bounds.high.subarray(from, from + 3), to);
-        low[to + 3] = BYTE;
-        high[to + 3] = BYTE;
+        low.set(bounds.low.subarray(from, from + 4), to);
+        high.set(bounds.high.subarray(from, from + 4), to);
       } else if (kind > 0) {
         high.fill(BYTE, to, to + 4);
         low[to + 3] = BYTE;
@@ -518,7 +517,11 @@ const pictureOf = (
   art: Art,
   region: Box,
   axes: readonly [Axis, Axis],
-  { floor, token }: { floor: string | null; token: string }
+  {
+    blended,
+    floor,
+    token,
+  }: { blended: boolean; floor: string | null; token: string }
 ): Made => {
   const bounds = boundsIn(art, region, axes, floor);
 
@@ -537,10 +540,24 @@ const pictureOf = (
     region.height
   );
 
-  return low === null || high === null
+  const open = see(bounds.low) || see(bounds.high);
+
+  return low === null || high === null || (open && blended)
     ? null
-    : { ...region, bounds, box: region, high, low, sheer: false, token };
+    : {
+        ...region,
+        bounds: open ? null : bounds,
+        box: region,
+        high,
+        low,
+        open,
+        sheer: open,
+        token,
+      };
 };
+
+const unblended = (style: CSSStyleDeclaration): boolean =>
+  argsOfList(style.backgroundBlendMode).every((mode) => mode === "normal");
 
 const floorOf = (style: CSSStyleDeclaration, layer: Layer): string | null => {
   const images = argsOfList(style.backgroundImage).filter(
@@ -550,7 +567,7 @@ const floorOf = (style: CSSStyleDeclaration, layer: Layer): string | null => {
   return OPAQUE.test(style.backgroundColor) &&
     images.at(-1) === layer.image &&
     images.indexOf(layer.image) === images.length - 1 &&
-    argsOfList(style.backgroundBlendMode).every((mode) => mode === "normal")
+    unblended(style)
     ? style.backgroundColor
     : null;
 };
@@ -651,10 +668,12 @@ const backdropIn = (
 
   const { axes, region } = placed;
   const { naturalHeight, naturalWidth } = image;
-  const floor = floorOf(style, layer);
+  const floor =
+    bitmap[0] * bitmap[1] > MAX_MOSAIC ? null : floorOf(style, layer);
   const token = [
     url,
     floor,
+    style.backgroundBlendMode,
     naturalWidth,
     naturalHeight,
     ...bitmap,
@@ -670,10 +689,7 @@ const backdropIn = (
       { image: source, tall: bitmap[1], wide: bitmap[0] },
       region,
       axes,
-      {
-        floor,
-        token,
-      }
+      { blended: !unblended(style), floor, token }
     )
   );
 };

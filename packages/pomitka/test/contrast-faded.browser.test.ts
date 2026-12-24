@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
+import { placeholderContrast } from "../src/rules/placeholder";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
 import { replayed } from "./replayed";
+import { settle } from "./settle";
 
 const RING = (fill: string): string =>
   `data:image/svg+xml,${encodeURIComponent(
@@ -388,6 +391,17 @@ const tiers = (engine: Engine): string[] =>
 const band = (top: number): string =>
   `<div style="position: absolute; left: 0; right: 0; top: ${top}px; height: 240px; background: rgb(20, 20, 20)"></div>`;
 
+const hiddenBox = (
+  back: string,
+  box: string,
+  ink: string,
+  want: string
+): string =>
+  `<div style="padding: 20px; background: ${back}"><div style="visibility: hidden; background: ${box}"><p style="visibility: visible; margin: 0; color: ${ink}; font: 16px/24px Arial" ${want}>Read more</p></div></div>`;
+
+const shown = (ink: string, want = "", more = ""): string =>
+  `<p style="visibility: visible; margin: 0; color: ${ink}; font: 16px/24px Arial" data-expect="${want}" ${more}>Read more</p>`;
+
 describe("contrast on faded, masked and pinned layers", () => {
   let current: Engine | null = null;
 
@@ -499,6 +513,362 @@ describe("contrast on faded, masked and pinned layers", () => {
       );
     }
   );
+
+  it.each<[string, { at: number; hero: string; look: string }]>([
+    ["at the top", { at: 0, hero: "", look: "" }],
+    [
+      "scrolled over a moved hero",
+      { at: 300, hero: "transform: translateY(1px)", look: "" },
+    ],
+    ["sticky", { at: 0, hero: "", look: "position: sticky" }],
+  ])(
+    "never judges a solid bar in a see-through wrapper over the page color alone, %s",
+    async (_name, { at, hero, look }) => {
+      document.body.innerHTML = `
+        <style>body { margin: 0; }</style>
+        <div style="height: 700px; margin-bottom: -700px; background: #222; ${hero}"></div>
+        <div style="opacity: 0.6; height: 2700px; position: relative">
+          <div style="position: fixed; top: 0; left: 0; width: 300px; background: #fff; ${look}">
+            <p style="margin: 0; color: #444; font: 16px/24px Arial" data-expect="contrast:review">Read more</p>
+          </div>
+        </div>`;
+
+      window.scrollTo(0, at);
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("looks past the background of a hidden box with visible text", async () => {
+    document.body.innerHTML = `
+      ${hiddenBox("#fff", "#222", "#eee", 'data-expect="contrast:certain"')}
+      ${hiddenBox("#222", "#fff", "#999", "")}
+      ${hiddenBox("#fff", "linear-gradient(#222, #222)", "#eee", 'data-expect="contrast:certain"')}
+      <div style="height: 700px; background: #222"></div>
+      <div style="position: fixed; bottom: 0; left: 0; width: 300px; visibility: hidden; background: #fff"><p style="visibility: visible; margin: 0; color: #eee; font: 16px/24px Arial" data-expect-webkit="contrast:review">Read more</p></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["body", "#eee", ""],
+    ["body", "#444", "contrast:certain"],
+    ["html", "#eee", ""],
+    ["html", "#444", "contrast:certain"],
+  ])(
+    "reads the page color of a hidden %s under %s text",
+    async (tag, ink, want) => {
+      document.body.innerHTML = `
+        <style>${tag} { visibility: hidden; background: #111; }</style>
+        <p style="visibility: visible; color: ${ink}; font: 16px/24px Arial" data-expect="${want}">Read more</p>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("counts only what a hidden box still paints", async () => {
+    document.body.innerHTML = `
+      <table><col style="background: #111"><tr><td style="visibility: hidden">${shown("#eee", "contrast:certain")}</td></tr></table>
+      <table><col style="background: #111"><tr><td style="visibility: hidden">${shown("#444")}</td></tr></table>
+      <div style="visibility: hidden; -webkit-backdrop-filter: invert(1); backdrop-filter: invert(1)">${shown("#444", "contrast:review")}</div>
+      <div style="visibility: hidden; box-shadow: inset 0 80px 0 0 #111">${shown("#eee", "contrast:certain")}${shown("#444")}</div>
+      <div style="visibility: hidden; background: color(display-p3 0 0.2 0)">${shown("#eee", "contrast:certain")}${shown("#444")}</div>
+      <div style="background: linear-gradient(#222, #333)"><div style="visibility: hidden; background: linear-gradient(#fff, #eee)">${shown("#eee")}${shown("#444", "contrast:certain")}</div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    [
+      "a dark sibling",
+      '<div style="position: absolute; inset: 0; background: #222"></div>',
+      "",
+    ],
+    [
+      "a light tile on a dark page",
+      "<style>body { background: #222; }</style>",
+      '<i style="visibility: visible; position: absolute; top: 0; left: 0; width: 20px; height: 20px; background: #fff"></i>',
+    ],
+  ])(
+    "never takes a hidden scroller for the floor over %s",
+    async (_name, under, tile) => {
+      document.body.innerHTML = `
+        <div style="position: relative">${under}
+          <div style="visibility: hidden; position: relative; overflow: auto; height: 60px; background: #fff">${tile}
+            <div style="position: relative">${shown("#444", "contrast:review")}</div>
+            <div style="height: 300px"></div>
+          </div>
+        </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("looks past a hidden box at the fixed bar under it", async () => {
+    document.body.innerHTML = `
+      <div style="position: fixed; top: 0; left: 0; width: 300px; height: 60px; background: #111"></div>
+      <div style="position: absolute; top: 10px; left: 0; z-index: 1; visibility: hidden; background: #fff"><p style="visibility: visible; margin: 0; color: #eee; font: 16px/24px Arial" data-expect-webkit="contrast:review">Read more</p></div>
+      <div style="height: 2000px"></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["opacity: 0.6", "background: #fff", "", "#666", ""],
+    ["opacity: 0.6", "background: #fff", "", "#aaa", "contrast:certain"],
+    ["filter: invert(1)", "background: #fff", "", "#666", ""],
+    ["opacity: 0.6", "background: none", "background: #fff", "#666", ""],
+    [
+      "opacity: 0.6; background: #fff",
+      "background: #111",
+      "",
+      "#444",
+      "contrast:certain",
+    ],
+    ["opacity: 0.6", "background: none", "", "#666", "contrast:review"],
+    [
+      "opacity: 0.6",
+      "background: #fff; opacity: 0.9",
+      "",
+      "#666",
+      "contrast:review",
+    ],
+  ])(
+    "keeps the effects of a wrapper (%s) off a modal dialog (%s) with a card (%s) and %s text",
+    async (wrap, box, card, ink, want) => {
+      document.body.innerHTML = `<div style="${wrap}"><dialog style="border: 0; ${box}"><div style="${card}"><p style="margin: 0; color: ${ink}; font: 16px/24px Arial" data-expect="${want}">Read more</p></div></dialog></div>`;
+
+      document.querySelector("dialog")?.showModal();
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    ["solid white", "background: #fff", "", ""],
+    ["see-through white", "background: rgba(255, 255, 255, 0.9)", "", "review"],
+    ["faded", "background: #fff; opacity: 0.95", "", "review"],
+    ["clear", "background: none", "", "review"],
+    [
+      "clear, on a solid page",
+      "background: none",
+      "background: #fff; min-height: 100vh",
+      "review",
+    ],
+  ])(
+    "keeps the opacity of a wrapper off the fields of a %s dialog",
+    async (_name, box, page, want) => {
+      const of = (rule: string): string =>
+        want === "" ? "" : `${rule}:${want}`;
+
+      document.body.innerHTML = `
+        <style>input { background: none; } input::placeholder { color: #666; opacity: 1; }</style>
+        <main style="${page}"><div style="opacity: 0.6"><dialog style="border: 0; ${box}">
+          <input placeholder="Search" style="border: 0" data-expect="${of("placeholder-contrast")}">
+          <input type="checkbox" style="appearance: none; width: 20px; height: 20px; border: 2px solid #777" data-expect="${of("non-text-contrast")}">
+        </dialog></div></main>`;
+
+      document.querySelector("dialog")?.showModal();
+
+      const engine = await audit("aa", [placeholderContrast, nonTextContrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    ["rgba(0, 0, 0, 0.8)", "background: none", "#fff", "contrast:review"],
+    ["rgba(0, 0, 0, 0.8)", "background: none", "#444", "contrast:review"],
+    [
+      "linear-gradient(#000, #222)",
+      "background: none",
+      "#fff",
+      "contrast:review",
+    ],
+    ["#000; opacity: 0.8", "background: none", "#fff", "contrast:review"],
+    ["none", "background: none", "#fff", "contrast:certain"],
+    ["rgba(0, 0, 0, 0.1)", "background: rgba(255, 255, 255, 0.95)", "#666", ""],
+    [
+      "none; box-shadow: inset 0 0 0 100vmax rgba(0, 0, 0, 0.8)",
+      "background: none",
+      "#fff",
+      "contrast:review",
+    ],
+    [
+      "none; backdrop-filter: blur(16px)",
+      "background: none",
+      "#666",
+      "contrast:review",
+    ],
+    ["#000", "background: rgba(255, 255, 255, 0.9)", "#666", "contrast:review"],
+    ["#000", "background: #fff", "#666", ""],
+    ["#000", "background: linear-gradient(#fff, #eee)", "#444", ""],
+    [
+      "#000",
+      "background: linear-gradient(#fff, #eee)",
+      "#999",
+      "contrast:certain",
+    ],
+    [
+      "#000",
+      "background: linear-gradient(#fff, rgba(255, 255, 255, 0.5))",
+      "#666",
+      "contrast:review",
+    ],
+    [
+      "none; border: 0 solid",
+      "background: rgba(255, 255, 255, 0.9)",
+      "#999",
+      "contrast:certain",
+    ],
+  ])(
+    "asks about text in a dialog when the backdrop %s shows through (%s), %s text",
+    async (back, box, ink, want) => {
+      document.body.innerHTML = `
+        <style>dialog::backdrop { background: ${back}; }</style>
+        <dialog style="border: 0; ${box}">${shown(ink, want)}<div style="background: #fff">${shown("#666")}</div></dialog>`;
+
+      document.querySelector("dialog")?.showModal();
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("keeps the verdict of text that an opaque dialog cuts or scrolls, at any scroll offset", async () => {
+    document.body.innerHTML = `
+      <style>dialog::backdrop { background: rgba(0, 0, 0, 0.8); }</style>
+      <dialog style="border: 0; width: 300px; height: 200px; overflow: auto; background: #fff">
+        <p data-expect="" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #666">a.very.long.file.name.that.does.not.fit.in.the.dialog.pdf</p>
+        <p data-expect="contrast:certain" style="color: #999">${"Every price is public. ".repeat(20)}</p>
+        <p data-expect="" style="color: #666">${"Every price is public. ".repeat(20)}</p>
+      </dialog>`;
+
+    const dialog = document.querySelector("dialog");
+
+    dialog?.showModal();
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    dialog?.scrollTo(0, 90);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["wrapper", "background: none", "opacity: 0.6"],
+    ["dialog", "background: #fff; opacity: 0.9", ""],
+  ])(
+    "asks about an opaque card in a see-through %s over a backdrop",
+    async (_name, box, wrap) => {
+      document.body.innerHTML = `
+      <style>dialog::backdrop { background: rgba(0, 0, 0, 0.8); }</style>
+      <dialog style="border: 0; ${box}"><div style="${wrap}"><div style="background: #fff; padding: 24px">${shown("#222", "contrast:review")}</div></div></dialog>`;
+
+      document.querySelector("dialog")?.showModal();
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("asks about a see-through popover over the backdrop of another dialog", async () => {
+    document.body.innerHTML = `
+      <style>dialog::backdrop { background: rgba(0, 0, 0, 0.8); } [popover] { border: 0; inset: auto 0 0 auto; }</style>
+      <dialog style="border: 0; background: #fff">${shown("#666")}</dialog>
+      <div popover="manual" style="background: rgba(0, 0, 0, 0.5)">${shown("#fff", "contrast:review")}</div>
+      <div popover="manual" style="inset: auto auto 0 0; background: #fff">${shown("#666")}</div>`;
+
+    document.querySelector("dialog")?.showModal();
+
+    for (const toast of document.querySelectorAll<HTMLElement>("[popover]")) {
+      toast.showPopover();
+    }
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["in a see-through wrapper", "opacity: 0.6", ""],
+    ["with a hidden background", "", "visibility: hidden"],
+  ])(
+    "waits for the resting place of a fixed bar %s on a scrolled page",
+    async (_name, wrap, look) => {
+      document.body.innerHTML = `<section>
+        <div style="height: 1600px; transform: translateY(40px); background: rgb(230, 230, 230)"></div>
+        <div style="${wrap}"><div style="position: fixed; left: 0; bottom: 0; width: 100%; padding: 20px; background: #fff; ${look}">${shown("#999", "contrast:review")}</div></div></section>`;
+
+      scrollTo(0, 900);
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("fails text on a solid fixed bar on a scrolled page, whatever scrolling moved under the bar", async () => {
+    document.body.innerHTML = `<section>
+      <div style="height: 1600px; transform: translateY(40px); background: rgb(230, 230, 230)"></div>
+      <div style="position: fixed; left: 0; bottom: 0; width: 100%; padding: 20px; background: #fff; font: 14px/20px sans-serif">
+        <p style="margin: 0; color: #999" data-expect="contrast:certain">This site uses cookies</p>
+        <p style="margin: 0; color: #888; opacity: 0.8" data-expect="contrast:certain">Show details</p>
+      </div></section>`;
+
+    scrollTo(0, 900);
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 
   it("judges text stuck to the bottom of the viewport where it rests", async () => {
     document.body.innerHTML = `<section>

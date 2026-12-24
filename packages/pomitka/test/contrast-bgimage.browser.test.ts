@@ -134,6 +134,22 @@ const lattice = (): string => {
 
 const VEIL = `<style>.veiled { position: relative; } .veiled > div::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(400px, rgba(250, 250, 250, 0.1), rgba(250, 250, 250, 0.3)); } .veiled p { position: relative; }</style>`;
 
+const plain = (tone: string, side = 20): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = side;
+  canvas.height = side;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = tone;
+    paint.fillRect(0, 0, side, side);
+  }
+
+  return canvas.toDataURL();
+};
+
 const veiled = (
   id: string,
   background: string,
@@ -288,7 +304,36 @@ describe("contrast over a background image the page may read", () => {
     document.body.innerHTML = `<section>${VEIL}
       ${veiled("pattern-pale", `${grid} rgb(255, 255, 255)`, "rgb(150, 150, 150)", "contrast:certain")}
       ${veiled("pattern-ink", `${grid} rgb(246, 246, 243)`, "rgb(61, 61, 56)", "contrast:review")}
-      ${veiled("pattern-over-black", `${grid}, linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0)) rgb(255, 255, 255)`, WHITE, "contrast:review")}
+      ${veiled("pattern-over-black", `${grid}, linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0)) rgb(255, 255, 255)`, WHITE, "")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads see-through layers, layers of pseudo-elements, local layers and large pictures", async () => {
+    const shade = picture(plain("rgba(0, 0, 0, 0.2)"), FULL);
+    const heavy = picture(plain("rgba(0, 0, 0, 0.5)"), FULL);
+    const pale = picture(plain("rgb(238, 238, 238)"), FULL);
+    const mid = picture(plain("rgb(119, 119, 119)"), FULL);
+    const large = picture(plain("rgba(0, 0, 0, 0.2)", 2100), FULL);
+
+    document.body.innerHTML = `<section>
+      <style>
+        .fore { position: relative; isolation: isolate; }
+        .fore > div { background: none !important; }
+        .fore::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--art); }
+      </style>
+      ${boxed("shaded", `${shade}, ${pale}`, INK, "", "")}
+      ${boxed("shaded-mid", `${heavy}, ${mid}`, "rgb(85, 85, 85)", "contrast:certain", "contrast:certain")}
+      ${boxed("large", `${large}, ${pale}`, INK, "")}
+      ${boxed("large-floor", `${large} rgb(255, 255, 255)`, INK, "")}
+      ${boxed("local", `${pale} local`, INK, "", "")}
+      ${boxed("local-mid", `${mid} local`, "rgb(85, 85, 85)", "contrast:certain", "contrast:certain")}
+      <div class="fore" style="--art: ${pale}">${boxed("fore", "none", INK, "", "")}</div>
+      <div class="fore" style="--art: ${mid}">${boxed("fore-mid", "none", "rgb(85, 85, 85)", "contrast:certain")}</div>
+      <div class="fore" style="--art: ${shade}">${boxed("fore-shade", "none", INK, "", "")}</div>
     </section>`;
 
     engine = await audit("aa", [contrast]);

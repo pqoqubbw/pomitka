@@ -182,6 +182,7 @@ import {
   paintsBetween,
   paintsOver,
   sunkBelow,
+  stacks,
 } from "../core/order";
 import type { Levels } from "../core/picture";
 import { homeOf, pinHolder, stillHome, swaysUnder } from "../core/pin-look";
@@ -205,6 +206,7 @@ import {
 import {
   TOLERANCE,
   atRest,
+  raised,
   replayOf,
   turnedRange,
   wakeAtRest,
@@ -234,6 +236,7 @@ import {
   textFrame,
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
+import { parseTransitions } from "../core/transitions";
 import { hostSet, isTrackedHost } from "../live/hosts";
 import type {
   CardCopy,
@@ -269,6 +272,8 @@ type Layer = {
   clips: boolean;
   scrolls: boolean;
   contents: boolean;
+  raised: boolean;
+  veil: number;
 };
 
 type Canvas = {
@@ -409,6 +414,11 @@ const ANGLE_UNITS: Record<string, number> = {
 };
 
 const STOP_POSITION = /^(?<value>-?[\d.]+)%$/u;
+
+const TOP_REASON =
+  "it opens above the page from inside a wrapper with an opacity or an effect";
+
+const BEHIND_REASON = "the backdrop of a dialog or popover shows through";
 
 const SEALED_REASON =
   "the text is slotted into a closed shadow root, so its background can't be read";
@@ -665,6 +675,12 @@ const flatImage = (
   return color;
 };
 
+const frosted = (backdrop: string | undefined): boolean =>
+  backdrop !== undefined &&
+  backdrop !== "" &&
+  backdrop !== "none" &&
+  blurOf(backdrop) === 0;
+
 const imageReason = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -682,12 +698,7 @@ const imageReason = (
     return FRAME_REASON;
   }
 
-  if (
-    backdrop !== undefined &&
-    backdrop !== "" &&
-    backdrop !== "none" &&
-    blurOf(backdrop) === 0
-  ) {
+  if (frosted(backdrop)) {
     return BACKDROP_REASON;
   }
 
@@ -832,6 +843,51 @@ const scrollsAt = (el: Element, style: CSSStyleDeclaration): boolean =>
 const underlaid = (own: Rgba, column: Rgba | null): Rgba =>
   column === null || column.a === 0 ? own : onto(own, column);
 
+const paintsCanvas = (el: Element, ctx: RuleContext): boolean =>
+  el === DOC.documentElement(document) ||
+  (el === DOC.body(document) && canvasOwner(ctx) === el);
+
+const unpainted = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  style.display === "contents" ||
+  (style.visibility !== "visible" && !paintsCanvas(el, ctx));
+
+const surfaceReason = (
+  el: Element,
+  bare: boolean,
+  style: CSSStyleDeclaration,
+  painting: Painting
+): string | null => {
+  if (!bare) {
+    return nativeReason(el, style) ?? imageReason(el, style, painting);
+  }
+
+  return style.display !== "contents" && frosted(painting.backdrop)
+    ? BACKDROP_REASON
+    : null;
+};
+
+const veilUnder = (el: Element): number => {
+  const style = getComputedStyle(el, "::backdrop");
+
+  if (style.display === "none" || style.opacity === "0") {
+    return 0;
+  }
+
+  return style.backgroundImage === "none" &&
+    style.filter === "none" &&
+    ["", "none", undefined].includes(style.backdropFilter) &&
+    !visibleShadow(style.boxShadow) &&
+    BORDER_SIDES.every(
+      (side) => leadingNumber(style[`border${side}Width`]) === 0
+    )
+    ? (parseColor(style.backgroundColor)?.rgba.a ?? 1) * Number(style.opacity)
+    : 1;
+};
+
 const layerOf = (
   el: Element,
   ctx: RuleContext,
@@ -841,12 +897,14 @@ const layerOf = (
   const style = given ?? getComputedStyle(el);
   const inked = el === INK.at || textClipped(style);
   const contents = style.display === "contents";
+  const bare = unpainted(el, style, ctx);
   const parsed = parseColor(style.backgroundColor);
   const look =
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
-  const flat = flatImage(el, style, contents || parsed === null || inked);
-  const own = backOf(contents || inked, flat, parsed);
-  const column = own.a < 1 ? columnFill(el, ctx) : TRANSPARENT;
+  const flat = flatImage(el, style, bare || parsed === null || inked);
+  const own = backOf(bare || inked, flat, parsed);
+  const column = own.a < 1 && !bare ? columnFill(el, ctx) : TRANSPARENT;
+  const top = el !== DOC.documentElement(document) && raised(el);
   const painting: Painting = {
     backdrop: style.backdropFilter,
     clipped: inked,
@@ -863,10 +921,8 @@ const layerOf = (
     contents,
     flow: flowOf(style.display),
     group: contents ? null : groupReason(el, style, ctx),
-    image: contents
-      ? null
-      : (nativeReason(el, style) ?? imageReason(el, style, painting)),
-    insets: contents
+    image: surfaceReason(el, bare, style, painting),
+    insets: bare
       ? NO_INSETS
       : [
           ...insetsOf(castOf(el, painting.shadow)),
@@ -876,9 +932,11 @@ const layerOf = (
         ],
     look,
     opacity: opacityOf(contents, held, style),
+    raised: top,
     scrolls: scrollsAt(el, style),
     style,
-    wide: parsed?.outOfGamut ?? false,
+    veil: top ? veilUnder(el) : 0,
+    wide: !bare && (parsed?.outOfGamut ?? false),
   };
 
   return layer;
@@ -1286,11 +1344,45 @@ const chainInto = (
   return hidden;
 };
 
+const clearLayer = ({ group, opacity }: Layer): boolean =>
+  group === null && opacity === 1;
+
+const liftOut = (chain: Element[], ctx: RuleContext): void => {
+  const top = chain.findIndex((node) => readLayer(node, ctx).raised);
+
+  if (top === -1) {
+    return;
+  }
+
+  const clear = chain.map((node) => clearLayer(readLayer(node, ctx)));
+
+  if (!clear.includes(false, top + 1)) {
+    return;
+  }
+
+  const floor = chain.findIndex((node, _, [from = node]) =>
+    solidUnder(readLayer(node, ctx), rectOf(node, ctx), rectOf(from, ctx))
+  );
+
+  if (
+    floor === -1 ||
+    floor > top ||
+    clear.slice(floor, top + 1).includes(false)
+  ) {
+    return;
+  }
+
+  const kept = chain.filter((_, at) => at <= top || clear[at] === true);
+
+  chain.splice(0, chain.length, ...kept);
+};
+
 const chainOf = (el: Element, ctx?: RuleContext): Element[] => {
   const chain: Element[] = [];
 
   if (ctx) {
     chainInto(chain, el, ctx);
+    liftOut(chain, ctx);
 
     return chain;
   }
@@ -1889,6 +1981,11 @@ const withReason = (reasons: string[] | null, reason: string): string[] => {
 
   return list;
 };
+
+const withRaised = (
+  reasons: string[] | null,
+  reason: string | null
+): string[] | null => (reason === null ? reasons : withReason(reasons, reason));
 
 const inlineReason = (
   reasons: string[] | null,
@@ -3052,7 +3149,8 @@ type Back = { at: number; reason: string };
 const solidUnder = (layer: Layer, box: DOMRect, text: DOMRect): boolean =>
   contains(box, text) &&
   !textClipped(layer.style) &&
-  (layer.bg.a >= 1 || opaqueGradient(layer.style));
+  (layer.bg.a >= 1 ||
+    (layer.style.visibility === "visible" && opaqueGradient(layer.style)));
 
 const solidOf = (
   next: { bare: boolean; box: DOMRect; text: DOMRect },
@@ -3522,6 +3620,90 @@ const noteRoot = (
   }
 };
 
+type Floored = { floor: number; opaque: boolean };
+
+const SEEN_THROUGH: Floored = { floor: -1, opaque: false };
+
+const keptBelow = (
+  kept: Floored,
+  layer: Layer,
+  at: number,
+  fades: readonly Fade[] = []
+): Floored =>
+  layer.opacity < 1 || fades.some((fade) => fade.at === at)
+    ? SEEN_THROUGH
+    : kept;
+
+const VEIL_SLACK = 2 / BYTE;
+
+const OPENED = "dialog:modal, :popover-open, :fullscreen";
+
+const veiledElsewhere = (
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean =>
+  ctx
+    .pass("contrast:veils", () =>
+      [...DOC.querySelectorAll(document, OPENED)].filter(
+        (el) =>
+          el !== DOC.documentElement(document) && veilUnder(el) > VEIL_SLACK
+      )
+    )
+    .some((el) => !chain.includes(el));
+
+const raisedReason = (
+  chain: readonly Element[],
+  current: () => DOMRect | null,
+  ctx: RuleContext
+): string | null => {
+  const layers = chain.map((node) => readLayer(node, ctx));
+  const top = layers.findIndex((layer) => layer.raised);
+
+  if (top === -1) {
+    return null;
+  }
+
+  if (layers.slice(top + 1).some((layer) => !clearLayer(layer))) {
+    return TOP_REASON;
+  }
+
+  const beside = veiledElsewhere(chain, ctx);
+  const text =
+    beside || layers.some((layer) => layer.veil > VEIL_SLACK)
+      ? current()
+      : null;
+  let left = 1;
+
+  for (const [at, node] of chain.entries()) {
+    const layer = layers[at];
+
+    if (text === null || layer === undefined) {
+      return null;
+    }
+
+    const box = rectOf(node, ctx);
+    const shown = shownIn(chain, node, text, ctx);
+
+    if (solidUnder(layer, box, shown)) {
+      left = 0;
+    } else if (contains(box, shown)) {
+      left *= 1 - layer.bg.a;
+    }
+
+    left = 1 - (1 - left) * layer.opacity;
+
+    if (left * layer.veil > VEIL_SLACK) {
+      return BEHIND_REASON;
+    }
+
+    if (at === top && beside && left > VEIL_SLACK) {
+      return BEHIND_REASON;
+    }
+  }
+
+  return null;
+};
+
 const walkWith = (
   chain: Element[],
   text: TextBox,
@@ -3623,10 +3805,15 @@ const walkWith = (
 
     sealed = seals(layer, sealed);
     free = freeOf(free, layer.style);
+
+    ({ floor, opaque } = keptBelow({ floor, opaque }, layer, at, fades));
   }
 
   return finish(
-    reasons,
+    withRaised(
+      reasons,
+      raisedReason(chain, () => boxOf(text), ctx)
+    ),
     back,
     pseudoFills(chain, { current, raw: () => boxOf(text) }, ctx, floor),
     {
@@ -4699,6 +4886,7 @@ const gradientClears = (
 
       if (
         leaves(chain, node, text, ctx) ||
+        chain.some((item) => readLayer(item, ctx).opacity !== 1) ||
         (area !== node && !contains(rectOf(area, ctx), text))
       ) {
         return null;
@@ -5829,28 +6017,24 @@ const showsBelow = (
   { at, text }: { at: number; text: DOMRect },
   ctx: RuleContext
 ): boolean => {
-  if (colors.every((color) => color.a >= 1)) {
-    return false;
-  }
-
-  let sealed = true;
+  const opaque = colors.every((color) => color.a >= 1);
+  let covered = false;
+  let sunk = false;
 
   for (const [index, item] of indexed(chain)) {
     if (index >= at) {
       const layer = readLayer(item, ctx);
 
-      if (index > at && layer.image !== null) {
+      if (index > at && layer.image !== null && !covered) {
         return true;
       }
 
-      sealed &&=
-        layer.opacity === 1 &&
-        layer.group === null &&
-        !(Number(layer.style.zIndex) < 0);
+      sunk ||= Number(layer.style.zIndex) < 0;
 
-      if (sealed && sealsBelow(item, text, ctx)) {
-        return false;
-      }
+      covered ||=
+        (index === at && opaque) || (!sunk && sealsBelow(item, text, ctx));
+
+      covered &&= layer.opacity === 1;
     }
   }
 
@@ -6492,7 +6676,7 @@ const passesEverywhere = (
   for (const node of chain) {
     const layer = readLayer(node, ctx);
 
-    if (!plainLayer(layer)) {
+    if (layer.veil > 0 || !plainLayer(layer)) {
       return false;
     }
 
@@ -10475,6 +10659,32 @@ const floorOf = (
     : { floor: null, group, inner: { floor, scope } };
 };
 
+const floorsIn = (
+  chain: readonly Element[],
+  at: number,
+  solid: (node: Element) => boolean,
+  ctx: RuleContext
+): { floor: Element | null; inner: Inner | null } => {
+  const thins = (node: Element, index: number): boolean =>
+    readLayer(node, ctx).opacity !== 1 || FADE.has(index);
+
+  const last = chain.findLastIndex(thins);
+  const first = chain.findIndex(
+    (node, index) => index >= at && thins(node, index)
+  );
+  const floor = chain[at];
+  const scope = chain[first];
+
+  if (floor === undefined || last < at || scope === undefined) {
+    return { floor: floor ?? null, inner: null };
+  }
+
+  return {
+    floor: chain.find((node, index) => index > last && solid(node)) ?? null,
+    inner: scope === floor ? null : { floor, scope },
+  };
+};
+
 const othersAt = (
   el: Element,
   sample: Sample,
@@ -10494,15 +10704,17 @@ const othersAt = (
   },
   ctx: RuleContext
 ): Harmless | null => {
-  const own = chain.findIndex((node) => {
+  const solid = (node: Element): boolean => {
     const layer = readLayer(node, ctx);
 
     return (
       layer.bg.a >= 1 && (layer.clips || contains(rectOf(node, ctx), text))
     );
-  });
+  };
+
+  const own = chain.findIndex(solid);
   const { at, group } = floorAt(chain, own, text, ctx);
-  const floor = chain[at] ?? null;
+  const { floor, inner } = floorsIn(chain, at, solid, ctx);
   const harmless = othersHold(
     {
       base,
@@ -10511,6 +10723,7 @@ const othersAt = (
       fg: sample.fg.rgba,
       floor,
       group,
+      inner,
       lid,
       need,
       text,
@@ -11412,10 +11625,12 @@ const besideStage = (
 
 const movedOutcome = (
   el: Element,
-  chain: readonly Element[],
+  chain: Element[],
   judged: { need: number; sample: Sample; sealed: boolean },
   ctx: RuleContext
 ): Finding | null | undefined => {
+  liftOut(chain, ctx);
+
   const moved = motionOutcome(el, chain, judged, ctx);
 
   if (moved !== undefined || !besideStage(el, chain, ctx)) {
@@ -12538,19 +12753,29 @@ const veiledFailure = (
   };
 };
 
+const SNUG = 1.15;
+
 const refined = (
   found: Finding,
   outcome: Outcome,
-  need: number,
+  { data, need }: { data: () => Data; need: number },
   measure: () => Finding | null
 ): Finding => {
-  if (outcome.worst >= need) {
+  const { best, loose, seen, worst } = outcome;
+
+  if (worst >= need) {
     return { ...found, reason: COVERED_REASON, tier: "review" };
   }
 
-  const exact = outcome.best < need ? measure() : null;
+  const exact = best < need ? measure() : null;
 
-  return exact?.tier === "certain" ? exact : found;
+  if (exact?.tier === "certain") {
+    return exact;
+  }
+
+  return loose || seen >= need || best < need || best > worst * SNUG
+    ? found
+    : { ...found, data: data() };
 };
 
 const nudged = ({ a, b, g, r }: Rgba, by: number): Rgba => ({
@@ -12729,8 +12954,11 @@ const replayed = (
   }
 
   if (found !== null && approximate(found)) {
-    return refined(found, outcome, need, () =>
-      outcome.loose ? null : replayFailed(el, sample, outcome, ctx)
+    return refined(
+      found,
+      outcome,
+      { data: () => paintedData(sample, outcome, need, ctx), need },
+      () => (outcome.loose ? null : replayFailed(el, sample, outcome, ctx))
     );
   }
 
@@ -13244,6 +13472,84 @@ const sleeperUnder = (
   );
 };
 
+const newDawns = (): Map<Element, Coated[]> => new Map();
+
+const FULL_BLEED = 0.98;
+
+const APPEARS: ReadonlySet<string> = new Set(["all", "opacity"]);
+
+const dawnIn = (host: Element, name: (typeof PSEUDOS)[number]): Coated[] => {
+  const style = getComputedStyle(host, name);
+  const { position } = style;
+
+  if (
+    (position !== "absolute" && position !== "fixed") ||
+    style.content === "none" ||
+    !(Number(style.zIndex) < 0) ||
+    Number(style.opacity) > ASLEEP ||
+    !parseTransitions(style).some(
+      ({ ms, property }) => ms > 0 && APPEARS.has(property)
+    )
+  ) {
+    return [];
+  }
+
+  const rgba = parseColor(style.backgroundColor)?.rgba;
+  const bg = style.backgroundImage === "none" ? (rgba ?? null) : null;
+
+  return bg?.a === 0
+    ? []
+    : [{ bg, node: host, rect: reachOfPseudo(host, position, style) }];
+};
+
+const dawnsOf = (host: Element, ctx: RuleContext): readonly Coated[] => {
+  const known = ctx.pass("contrast:dawns", newDawns);
+  const dawns =
+    known.get(host) ??
+    (rectOf(host, ctx).width >= innerWidth * FULL_BLEED
+      ? PSEUDOS.flatMap((name) => dawnIn(host, name))
+      : []);
+
+  known.set(host, dawns);
+
+  return dawns;
+};
+
+const dawnsUnder = (
+  el: Element,
+  { back, ink, need }: { back: Rgba; ink: Rgba; need: number },
+  ctx: RuleContext
+): boolean => {
+  const text = rectOf(el, ctx);
+  const { floor } = floorOf(CHAIN, text, ctx);
+  let dawns = false;
+
+  for (let at = parentOf(el); at !== null; at = parentOf(at)) {
+    dawns ||= dawnsOf(at, ctx).some(
+      ({ bg, rect }) =>
+        contains(rect, text) &&
+        (bg === null || contrastRatio(ink, onto(bg, back)) >= need)
+    );
+
+    if (dawns && stacks(getComputedStyle(at), false)) {
+      return true;
+    }
+
+    if (at === floor) {
+      return false;
+    }
+  }
+
+  return dawns;
+};
+
+const asReveal = (found: Finding): Finding => ({
+  ...found,
+  data: { ...found.data, color: String(found.data?.fg), ratio: "?" },
+  reason: REVEAL_REASON,
+  tier: "review",
+});
+
 const awakened = (
   el: Element,
   found: Finding | null,
@@ -13265,19 +13571,14 @@ const awakened = (
   const sleeper = sleeperUnder(el, { back, ink, need }, ctx);
 
   if (sleeper === null) {
-    return found;
+    return dawnsUnder(el, { back, ink, need }, ctx) ? asReveal(found) : found;
   }
 
   if (sleeper.waking) {
     recheckLater(ctx, WAKE_MS, el);
   }
 
-  return {
-    ...found,
-    data: { ...found.data, color: String(found.data?.fg), ratio: "?" },
-    reason: REVEAL_REASON,
-    tier: "review",
-  };
+  return asReveal(found);
 };
 
 const byWord = (
@@ -13636,6 +13937,8 @@ const UNKNOWN_LINES: Record<string, string> = {
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
   [SCHEME_REASON]: "The background follows the color scheme",
+  [BEHIND_REASON]: "A backdrop shows through",
+  [TOP_REASON]: "It opens above a faded wrapper",
   [SEALED_REASON]: "Its background is in a closed root",
   [SHADOW_REASON]: "The text has a shadow",
   [STROKE_REASON]: "The text has a stroke",

@@ -9,6 +9,7 @@ import { gradientSamples } from "./hull";
 import { BORDER_SIDES, PSEUDOS, SIDES, SCROLLING, TILING } from "./keywords";
 import {
   argsOfList,
+  attachedOf,
   boxIn,
   cycled,
   frameFills,
@@ -442,7 +443,7 @@ const imageMisses = (
   const positions = argsOfList(style.backgroundPosition);
   const repeats = argsOfList(style.backgroundRepeat);
   const origins = argsOfList(style.backgroundOrigin);
-  const attachments = argsOfList(style.backgroundAttachment);
+  const attachments = argsOfList(attachedOf(style));
   const layers = [...indexed(argsOfList(style.backgroundImage))].filter(
     ([, layer]) => layer !== "none"
   );
@@ -1317,6 +1318,41 @@ const inRow = (
   hostStyle.flexWrap === "nowrap" &&
   style.order === "0";
 
+const sharesOnlyLine = (
+  host: Element,
+  textOnLeft: boolean,
+  outer: number
+): boolean => {
+  const range = host.ownerDocument.createRange();
+
+  range.selectNodeContents(host);
+
+  const rects = [...range.getClientRects()].filter(
+    ({ height, width }) => height > 0 && width > 0
+  );
+  const box = host.getBoundingClientRect();
+  const wide = host instanceof HTMLElement ? host.offsetWidth : 0;
+
+  if (rects.length === 0 || wide === 0) {
+    return false;
+  }
+
+  const style = getComputedStyle(host);
+  const scale = box.width / wide;
+  const edge = textOnLeft
+    ? px(style.paddingRight) + px(style.borderRightWidth)
+    : px(style.paddingLeft) + px(style.borderLeftWidth);
+  const room = textOnLeft
+    ? box.right - Math.max(...rects.map(({ right }) => right))
+    : Math.min(...rects.map(({ left }) => left)) - box.left;
+
+  return (
+    Math.max(...rects.map(({ top }) => top)) <
+      Math.min(...rects.map(({ bottom }) => bottom)) &&
+    room / scale - edge >= outer - 1
+  );
+};
+
 const trailsLine = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -1347,14 +1383,23 @@ const trailsLine = (
   const out =
     shift === IDENTITY ? box : moved(box, shift, style.transformOrigin);
   const after = pseudo === "::after";
-  const near =
-    after === (style.direction !== "rtl")
-      ? leadingNumber(style.marginLeft) + out.left + x
-      : leadingNumber(style.marginRight) + width - out.right - x;
+  const textOnLeft = after === (style.direction !== "rtl");
+  const near = textOnLeft
+    ? leadingNumber(style.marginLeft) + out.left + x
+    : leadingNumber(style.marginRight) + width - out.right - x;
 
   return (
     near >= -SLACK &&
-    (after ? out.top + y >= -lift - SLACK : out.bottom + y <= height + SLACK)
+    ((after
+      ? out.top + y >= -lift - SLACK
+      : out.bottom + y <= height + SLACK) ||
+      sharesOnlyLine(
+        host,
+        textOnLeft,
+        width +
+          leadingNumber(style.marginLeft) +
+          leadingNumber(style.marginRight)
+      ))
   );
 };
 
@@ -1426,7 +1471,11 @@ const staysAside = (
     inRow(hostStyle, style) ? rowGap(host, hostStyle) : null
   ) &&
   !gridPlaced(hostStyle, style) &&
-  !(rowHost(hostStyle) && spillsOver(host, hostStyle));
+  !(
+    rowHost(hostStyle) &&
+    !(pseudo === "::before" && inRow(hostStyle, style) && !ordered(host)) &&
+    spillsOver(host, hostStyle)
+  );
 
 const LEVEL: ReadonlySet<string> = new Set([
   "block",
@@ -3337,6 +3386,16 @@ const generated = (style: CSSStyleDeclaration): boolean =>
   style.content !== "normal" &&
   style.display !== "none";
 
+const collapsed = (style: CSSStyleDeclaration): boolean =>
+  style.content === '""' &&
+  isFree(style.position) &&
+  style.animationName === "none" &&
+  style.width.endsWith("px") &&
+  style.height.endsWith("px") &&
+  sizeOfPseudo(style).includes(0) &&
+  !visibleShadow(style.boxShadow) &&
+  style.outlineStyle === "none";
+
 const slidesBy = (
   poses: readonly Shift[] | null,
   size: readonly [number, number]
@@ -3952,7 +4011,10 @@ const fillsOf = (
 
   const pulse = pulseOf(host, style, pseudo);
 
-  if (pulse === null && (!paintsBox(style) || dormant(host, style, pseudo))) {
+  if (
+    pulse === null &&
+    (!paintsBox(style) || collapsed(style) || dormant(host, style, pseudo))
+  ) {
     return [];
   }
 
@@ -4803,6 +4865,7 @@ export {
   FAR,
   fillsUnder,
   scrollsAway,
+  collapsed,
   filterDrops,
   filterSpill,
   holds,
