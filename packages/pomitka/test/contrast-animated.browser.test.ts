@@ -488,7 +488,7 @@ describe("contrast while an entrance animation runs", () => {
   });
 
   it("judges the text again once a script that ran past the budget goes quiet", async () => {
-    document.body.innerHTML = `<p id="blink" style="color:#777">Blinking</p>`;
+    document.body.innerHTML = `<p id="blink" style="color:#555">Blinking</p>`;
 
     const blink = document.querySelector<HTMLElement>("#blink");
     let step = 0;
@@ -519,7 +519,7 @@ describe("contrast while an entrance animation runs", () => {
 
       await vi.waitFor(
         () => {
-          expect(contrastOf()).toStrictEqual(["certain:"]);
+          expect(contrastOf()).toStrictEqual([]);
         },
         { interval: 100, timeout: 4000 }
       );

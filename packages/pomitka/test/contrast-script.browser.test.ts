@@ -23,15 +23,20 @@ describe("contrast while a script keeps changing the opacity", () => {
     document.body.replaceChildren();
   });
 
-  it.each(["1", "0.8"])(
-    "settles with a review when a script keeps flipping the opacity between 0.6 and %s",
-    async (other) => {
-      document.body.innerHTML = `<p id="blink" style="color:#777">Blinking</p>`;
+  it.each([
+    ["0.6", "1", "#555", [`review:${REVEAL}`]],
+    ["0.6", "0.8", "#555", [`review:${REVEAL}`]],
+    ["0.6", "0.8", "#777", ["certain:"]],
+    ["0", "1", "#555", []],
+  ])(
+    "settles when a script keeps flipping the opacity between %s and %s on %s",
+    async (one, other, color, verdicts) => {
+      document.body.innerHTML = `<p id="blink" style="color:${color}">Blinking</p>`;
 
       const blink = document.querySelector<HTMLElement>("#blink");
       const timer = window.setInterval(() => {
         if (blink) {
-          blink.style.opacity = blink.style.opacity === "0.6" ? other : "0.6";
+          blink.style.opacity = blink.style.opacity === one ? other : one;
         }
       }, 100);
       const instance = createPomitka();
@@ -45,7 +50,7 @@ describe("contrast while a script keeps changing the opacity", () => {
             .issues()
             .filter((issue) => issue.rule === "contrast")
             .map((issue) => `${issue.tier}:${issue.reason ?? ""}`),
-        ]).toStrictEqual([true, [`review:${REVEAL}`]]);
+        ]).toStrictEqual([true, verdicts]);
       } finally {
         window.clearInterval(timer);
         instance.destroy();
@@ -55,12 +60,12 @@ describe("contrast while a script keeps changing the opacity", () => {
   );
 
   it.each([
-    ["fails", "0.6", "rgb(119, 119, 119)"],
-    ["passes", "0.6", "rgb(89, 89, 89)"],
-    ["fails", "1", "rgb(119, 119, 119)"],
+    ["fails", "0.6", "rgb(119, 119, 119)", "certain:"],
+    ["passes", "0.6", "rgb(89, 89, 89)", `review:${REVEAL}`],
+    ["fails", "1", "rgb(119, 119, 119)", "certain:"],
   ])(
-    "reviews text a script flips away and back between checks when it %s at the opacity it ends on, starting at %s",
-    async (_, start, color) => {
+    "keeps one verdict for text a script flips away and back between checks when it %s at the opacity it ends on, starting at %s",
+    async (_, start, color, verdict) => {
       document.body.innerHTML = `
         <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
           <p id="blink" style="margin: 0; color: ${color}">Blinking</p>
@@ -96,7 +101,7 @@ describe("contrast while a script keeps changing the opacity", () => {
       try {
         await vi.waitFor(
           () => {
-            expect(reasons(engine)).toStrictEqual([`blink:review:${REVEAL}`]);
+            expect(reasons(engine)).toStrictEqual([`blink:${verdict}`]);
           },
           { interval: 50, timeout: SCRIPT_BUDGET_MS * 2 }
         );
@@ -105,7 +110,7 @@ describe("contrast while a script keeps changing the opacity", () => {
       }
 
       expect(
-        [...seen].filter((reason) => !reason.includes("review"))
+        [...seen].filter((reason) => reason !== `blink:${verdict}`)
       ).toStrictEqual([]);
     },
     20_000

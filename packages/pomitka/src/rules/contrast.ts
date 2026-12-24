@@ -184,7 +184,12 @@ import {
 } from "../core/reasons";
 import { TOLERANCE, replayOf, turnedRange } from "../core/replay";
 import type { Outcome, Spot, Witness } from "../core/replay";
-import { restyledAt, unwatchRestyle, watchRestyle } from "../core/restyle";
+import {
+  restyledAt,
+  swungIn,
+  unwatchRestyle,
+  watchRestyle,
+} from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
 import { note } from "../core/sheet";
 import { lightsByWord } from "../core/split";
@@ -514,7 +519,7 @@ const groupReason = (
   style: CSSStyleDeclaration,
   ctx: RuleContext
 ): string | null => {
-  if (Number(style.opacity) < 1 && scripted(el, ctx)) {
+  if (!HELD.has(el) && Number(style.opacity) < 1 && scripted(el, ctx)) {
     return REVEAL_REASON;
   }
 
@@ -10655,11 +10660,15 @@ const rangeOutcome = (
 type Faded = {
   at: number;
   changed: boolean;
+  high: number;
+  low: number;
   since: number | null;
   value: string;
 };
 
-type ScriptFade = "quiet" | "fading" | "restless";
+type Swing = { high: number; low: number; node: Element };
+
+type ScriptFade = "quiet" | "fading" | Swing;
 
 const FADING = new WeakMap<RuleContext, WeakMap<Element, Faded>>();
 
@@ -10695,6 +10704,21 @@ const fadingNode = (
   );
 };
 
+const swingOf = (
+  node: Element,
+  last: Faded | undefined,
+  value: string,
+  ctx: RuleContext
+): { high: number; low: number } => {
+  const known = [last?.since === null ? undefined : last, swungIn(ctx, node)];
+  const now = Number(value);
+
+  return {
+    high: Math.max(now, ...known.map((seen) => seen?.high ?? now)),
+    low: Math.min(now, ...known.map((seen) => seen?.low ?? now)),
+  };
+};
+
 const fading = (
   el: Element,
   chain: readonly Element[],
@@ -10711,11 +10735,12 @@ const fading = (
   const value = getComputedStyle(node).opacity;
   const last = faded.get(node);
   const active = last !== undefined && last.since !== null;
+  const swing = swingOf(node, last, value, ctx);
   const restyled = active ? restyledAt(ctx, node) : null;
   const now = performance.now();
 
   if (active && restyled === null) {
-    faded.set(node, { at: now, changed: true, since: now, value });
+    faded.set(node, { ...swing, at: now, changed: true, since: now, value });
     watchRestyle(ctx, node, value, driver);
     recheckLater(ctx, SCRIPT_QUIET_MS, el);
 
@@ -10730,13 +10755,13 @@ const fading = (
     const since = last?.since ?? now;
     const changed = last !== undefined;
 
-    faded.set(node, { at: now, changed, since, value });
+    faded.set(node, { ...swing, at: now, changed, since, value });
     watchRestyle(ctx, node, value, driver);
 
     if (now - since >= SCRIPT_BUDGET_MS) {
       recheckQuietly(ctx, SCRIPT_QUIET_MS, el);
 
-      return "restless";
+      return { ...swing, node };
     }
 
     recheckLater(ctx, changed ? SCRIPT_QUIET_MS : FIRST_QUIET_MS, el);
@@ -10753,7 +10778,7 @@ const fading = (
     if (last.since !== null && now - last.since >= SCRIPT_BUDGET_MS) {
       recheckQuietly(ctx, needed - quiet, el);
 
-      return "restless";
+      return { ...swing, node };
     }
 
     recheckLater(ctx, needed - quiet, el);
@@ -10891,6 +10916,27 @@ const pulsesOver = (
   );
 };
 
+const GONE = 0.05;
+
+const swingOutcome = (
+  el: Element,
+  { high, low, node }: Swing,
+  judged: { need: number; sample: Sample; sealed: boolean },
+  ctx: RuleContext
+): Finding | null => {
+  const states = [low, high]
+    .filter((opacity) => opacity > GONE)
+    .map((opacity): State => new Map([[node, opacity]]));
+  const found =
+    judged.sealed || states.length === 0
+      ? undefined
+      : rangeOutcome(el, states, judged, ctx);
+
+  return found === undefined || found?.tier === "review"
+    ? unknownReview(REVEAL_REASON, judged.need, judged.sample)
+    : found;
+};
+
 const motionOutcome = (
   el: Element,
   chain: readonly Element[],
@@ -10918,10 +10964,10 @@ const motionOutcome = (
   LAST.slides ||= bareTo(el, judged.sample, chain, motion.slides, ctx);
 
   const quiet = kind === "still" && states.length === 0;
-  const fade = quiet ? fading(el, chain, ctx) : "quiet";
+  const fade = quiet && HELD.size === 0 ? fading(el, chain, ctx) : "quiet";
 
-  if (fade === "restless") {
-    return unknownReview(REVEAL_REASON, judged.need, judged.sample);
+  if (typeof fade === "object") {
+    return swingOutcome(el, fade, judged, ctx);
   }
 
   if (kind === "settling" || fade === "fading") {
@@ -10935,6 +10981,52 @@ const motionOutcome = (
   return judged.sealed
     ? unknownReview(SEALED_REASON, judged.need, judged.sample)
     : rangeOutcome(el, states, judged, ctx);
+};
+
+const FADE_SHARES = [0, 0.5, 1];
+
+const failsFaded = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  if (found?.reason !== REVEAL_REASON) {
+    return found;
+  }
+
+  const faded: [Element, number][] = [];
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (scripted(at, ctx)) {
+      faded.push([at, Number(getComputedStyle(at).opacity)]);
+    }
+  }
+
+  if (faded.length === 0) {
+    return found;
+  }
+
+  const last = { ...LAST };
+  let full: Finding | null = null;
+
+  try {
+    for (const share of FADE_SHARES) {
+      for (const [at, opacity] of faded) {
+        HELD.set(at, opacity + (1 - opacity) * share);
+      }
+
+      full = checkWith(el, ctx);
+
+      if (full?.tier !== "certain" || LAST.tinted) {
+        return found;
+      }
+    }
+  } finally {
+    HELD.clear();
+    Object.assign(LAST, last);
+  }
+
+  return full;
 };
 
 const REPLAYABLE: ReadonlySet<string> = new Set([
@@ -11854,7 +11946,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   };
 
   try {
-    const found = replayed(el, slidden(rangedOf(checkWith(el, ctx))), ctx);
+    const read = failsFaded(el, checkWith(el, ctx), ctx);
+    const found = replayed(el, slidden(rangedOf(read)), ctx);
 
     if (!stirs()) {
       STIRRED.delete(el);

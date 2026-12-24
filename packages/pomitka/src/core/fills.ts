@@ -3408,17 +3408,7 @@ const fillsUnder = (
     : null;
 };
 
-export type {
-  Fill,
-  Free,
-  Look,
-  Maybe,
-  Painted,
-  Tint,
-  Tones,
-  Torn,
-  View,
-};
+export type { Fill, Free, Look, Maybe, Painted, Tint, Tones, Torn, View };
 export {
   COLOR_TOKEN,
   GRADIENT_LAYER,
