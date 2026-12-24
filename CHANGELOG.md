@@ -190,6 +190,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads drawings on pages that keep the default text color, drawings that repeat a shape with `<use>`, and image addresses with a CSS color word in them, such as `highlight.svg`.
 - `contrast` no longer flickers on a button with a light that runs along its border. A mask keeps the light on the border, so it never reaches the text.
 - `contrast` and the rules about covered elements treat `position: sticky` without `top`, `right`, `bottom` or `left` as a plain box, because browsers never pin it.
+- `contrast` reads drawings with an SVG `<pattern>` or a nested `<svg>`, such as a grid of lines behind a hero. Text over them used to be `review`.
 - `contrast` counts the lines of `column-rule` and `row-rule` in a grid as lines beside the text and reports the exact ratio of text on one flat color.
 - Stylesheets of font hosts such as Google Fonts, which can't be read from the page, no longer turn answers into `review`.
 

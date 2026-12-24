@@ -616,6 +616,9 @@ const BLOB =
 const DOTS =
   '<svg style="position:absolute;inset:0;width:100%;height:100%"><defs><pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.5" fill="#111"></circle></pattern></defs><rect width="100%" height="100%" fill="url(#dots)"></rect></svg>';
 
+const GRID =
+  '<svg style="position:absolute;inset:0;width:100%;height:100%;stroke:#d1d5db"><defs><pattern id="grid" width="70" height="70" x="50%" y="-1" patternUnits="userSpaceOnUse"><path d="M.5 70V.5H70" fill="none"></path></pattern></defs><svg x="50%" y="-1" style="overflow:visible" fill="#e5e7eb"><path d="M-70 0h71v71h-71Z M70 70h71v71h-71Z" stroke-width="0"></path></svg><rect width="100%" height="100%" stroke-width="0" fill="url(#grid)"></rect></svg>';
+
 const drawing = (inner: string): string =>
   `<svg viewBox="0 0 360 120" style="position:absolute;inset:0;width:100%;height:100%">${inner}</svg>`;
 
@@ -1441,6 +1444,14 @@ const BUILT: readonly {
   {
     html: over(DOTS, line("review", "Over a dot pattern", "#000")),
     name: "text over an svg pattern fill",
+  },
+  {
+    html: over(GRID, line("pass", "Over a grid of lines", "#111")),
+    name: "text over an svg grid with a nested drawing, readable",
+  },
+  {
+    html: over(GRID, line("certain", "Over a grid of lines", "#ccc")),
+    name: "text over an svg grid with a nested drawing, unreadable",
   },
   {
     html: over(GLOW, line("review", "Over a blurred glow")),
