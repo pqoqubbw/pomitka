@@ -2103,15 +2103,7 @@ const dropTones = (layer: Layer): Rgba[] | null => {
     }
   }
 
-  const end = tones[0]?.r;
-
-  return tones.every((tone) =>
-    CHANNELS.every(
-      (channel) => tone[channel] === end && (end === 0 || end === 1)
-    )
-  )
-    ? tones
-    : null;
+  return tones;
 };
 
 const seals = (layer: Layer, sealed: boolean): boolean =>
@@ -2726,10 +2718,57 @@ const maskReasons = (
 
 const DROP_SLOT = "drop:";
 
+const INK_OVER = 0.2;
+
 const spreadReason = (walked: Walked): string =>
   walked.maybe.every((item) => item.top?.startsWith(DROP_SLOT) === true)
     ? FILTER_REASON
     : PSEUDO_REASON;
+
+const endsOf = (tone: Rgba): Rgba[] =>
+  CHANNELS.every((channel) => tone[channel] === tone.r) &&
+  (tone.r === 0 || tone.r === 1)
+    ? [tone]
+    : [
+        { a: tone.a, b: 0, g: 0, r: 0 },
+        { a: tone.a, b: 1, g: 1, r: 1 },
+      ];
+
+const filled = (size: number, blur: number): number =>
+  blur === 0 ? 1 : erf((size * Math.SQRT1_2) / blur);
+
+const castCap = (
+  node: Element,
+  el: Element | undefined,
+  { bg, image, style }: Layer
+): number => {
+  const drops = filterDrops(style.filter);
+  const [drop] = drops ?? [];
+
+  if (
+    node !== el ||
+    drop === undefined ||
+    drops?.length !== 1 ||
+    node.childElementCount > 0 ||
+    bg.a > 0 ||
+    image !== null ||
+    style.borderWidth !== "0px" ||
+    style.textShadow !== "none" ||
+    style.textDecorationLine !== "none" ||
+    visibleShadow(style.boxShadow) ||
+    outlines(style) ||
+    !pseudoFree(node)
+  ) {
+    return 1;
+  }
+
+  const { height, width } = textExtent(node);
+  const edge = leadingNumber(style.fontSize) * INK_OVER;
+
+  return (
+    filled(height + edge * 2, drop.blur) * filled(width + edge * 2, drop.blur)
+  );
+};
 
 const castUnder = (
   chain: readonly Element[],
@@ -2754,9 +2793,12 @@ const castUnder = (
     return null;
   }
 
-  return tones.map((color, index) => ({
+  const node = chain[at];
+  const cap = node === undefined ? 1 : castCap(node, chain[0], layer);
+
+  return tones.flatMap(endsOf).map((color, index) => ({
     above: false,
-    color,
+    color: fadeBy(color, cap),
     slot: at + 1,
     top: `${DROP_SLOT}${at}:${index}`,
   }));

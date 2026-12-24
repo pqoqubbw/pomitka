@@ -3385,4 +3385,22 @@ describe("contrast on more rows taken from real pages", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("bounds a shadow a filter drops from the text or a box around it (cortex.io, guesty.com)", async () => {
+    document.body.innerHTML = `
+      <section style="padding: 20px; background: rgb(4, 3, 10); font: 500 36px/36px Arial; white-space: nowrap">
+        <h1 style="margin: 0; font: inherit; color: rgb(236, 234, 244); filter: drop-shadow(0 0 48px rgba(255, 255, 255, 0.6))" data-expect="">Give your engineers</h1>
+        <h2 style="margin: 0; font: inherit; color: rgb(236, 234, 244); filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.6))" data-expect="contrast:review">Give your engineers</h2>
+        <h3 style="margin: 0; font: inherit; color: rgb(60, 60, 70); filter: drop-shadow(0 0 48px rgba(255, 255, 255, 0.1))" data-expect="contrast:certain">Give your engineers</h3>
+      </section>
+      <section style="padding: 20px; background: #fff; font: 22px/30px Arial">
+        <div style="filter: drop-shadow(rgba(84, 161, 138, 0.18) 0 0 2px)"><p style="margin: 0; color: rgb(16, 16, 16)" data-expect="">1-3 listings</p></div>
+        <div style="filter: drop-shadow(rgba(84, 161, 138, 0.18) 0 0 2px)"><p style="margin: 0; color: rgb(115, 115, 115)" data-expect="contrast:review">1-3 listings</p></div>
+        <div style="filter: drop-shadow(rgba(84, 161, 138, 0.18) 0 0 2px)"><p style="margin: 0; color: rgb(190, 190, 190)" data-expect="contrast:certain">1-3 listings</p></div>
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });
