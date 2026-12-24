@@ -639,6 +639,10 @@ const PARTS = drawing(
   `<defs><symbol id="mark" viewBox="0 0 10 10"><path d="M1 5H9" stroke="#111" stroke-width="2"></path></symbol><pattern id="grain" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.5" fill="#111"></circle></pattern></defs><use href="#mark" x="20" y="30" width="60" height="60"></use><rect x="280" y="0" width="70" height="60" fill="url(#grain)"></rect><image href="${PHOTO}" x="280" y="70" width="70" height="40"></image>`
 );
 
+const ARROWS = drawing(
+  '<defs><marker id="tip" viewBox="0 0 10 10" markerWidth="5" markerHeight="5" refX="5" refY="5" orient="auto-start-reverse"><path d="M0 0L0 10L10 5z" fill="#111"></path></marker><marker id="dot" viewBox="0 0 10 10" markerWidth="70" markerHeight="70" markerUnits="userSpaceOnUse" refX="5" refY="5" style="overflow:visible"><circle cx="5" cy="5" r="5" fill="#111"></circle></marker></defs><path d="M20 30H60" fill="none" stroke="#111" stroke-width="8" marker-end="url(#tip)"></path><line x1="20" y1="100" x2="90" y2="100" stroke="#111" stroke-width="1" marker-start="url(#dot)"></line><g marker-end="url(#tip)"><path d="M230 60H330" fill="none" stroke="#bbb" stroke-width="10" style="marker-end:none"></path></g>'
+);
+
 const REUSED = drawing(
   '<defs><rect id="plate" width="360" height="120" fill="#111"></rect></defs><use href="#plate"></use>'
 );
@@ -1112,6 +1116,16 @@ const BUILT: readonly {
     name: "text over the collapsed border of a table cell on a dimmed photo",
   },
   {
+    html: `
+      <div style="position:relative;height:100%;background:linear-gradient(90deg,#fff,#f4f4f5)">
+        <table style="width:100%;height:100%;border-collapse:collapse;font:16px/20px Arial;text-align:left"><tbody>
+          <tr style="border-bottom:1px solid #111;background:rgba(244,244,245,0.6)"><th data-want="pass" style="padding:10px;font-weight:400;color:#52525b">Plan</th><td data-want="certain" style="padding:10px;border-left:4px solid #111;color:#a1a1aa">Price</td></tr>
+          <tr style="border-bottom:1px solid #111"><td data-want="pass" style="padding:10px;color:#52525b">Team</td><td data-want="certain" style="padding:10px;border-left:4px solid #111;color:#a1a1aa">Two seats</td></tr>
+        </tbody></table>
+      </div>`,
+    name: "cells of a table with collapsed borders between them",
+  },
+  {
     html: dimmed(
       `<div style="position:absolute;left:170px;top:50px;width:20px;height:20px;background:#fff;outline:200px solid #fff"></div>`,
       line("review", "Over a wide outline")
@@ -1418,6 +1432,21 @@ const BUILT: readonly {
         )
         .join("")}</div>`,
     name: "drawing with a reused symbol, a pattern and a photo beside some words and under others",
+  },
+  {
+    html: `
+      <div style="position:relative;height:100%;background:#fff">${ARROWS}${[
+        ["pass", 110, 10, "Beside the tips"],
+        ["review", 46, 20, "Tip"],
+        ["certain", 12, 88, "O"],
+        ["pass", 340, 52, "a"],
+      ]
+        .map(
+          ([want, left, top, words]) =>
+            `<p data-want="${want}" style="${TEXT}position:absolute;left:${left}px;top:${top}px;color:#333">${words}</p>`
+        )
+        .join("")}</div>`,
+    name: "lines with arrowheads and dots beside some words and under others",
   },
   {
     html: `

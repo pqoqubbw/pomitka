@@ -91,6 +91,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` keeps a failure in place while the size of the button changes, for example the dots of a carousel. It used to turn into `review` and back with every step.
 - `contrast` finds the fill that a `::before` or `::after` gives a button under `zoom` or `scale()`. White text on such a button could fail at 1:1.
 - `contrast` checks what lies between a text and a page gradient that stays in place while the page scrolls. White text on a light card used to pass when the gradient under the card was dark there.
+- `contrast` reads diagrams whose lines end in arrowheads or dots (SVG `marker`), and tables with collapsed borders. One arrow used to give `review` to every text the drawing could reach, and one bordered row did the same to its neighbors.
 
 ## 0.0.3 (2026-12-15)
 

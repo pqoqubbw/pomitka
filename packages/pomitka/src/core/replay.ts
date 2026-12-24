@@ -1327,12 +1327,32 @@ const cutIn = (style: CSSStyleDeclaration): boolean =>
     );
   });
 
+const shared = (style: CSSStyleDeclaration): boolean =>
+  style.display.startsWith("table") &&
+  style.borderCollapse === "collapse" &&
+  bordered(style);
+
+const cutFill = (style: CSSStyleDeclaration): boolean =>
+  cutIn(style) || style.backgroundClip.includes("text");
+
 const oddBox = (style: CSSStyleDeclaration): boolean =>
-  cutIn(style) ||
-  style.backgroundClip.includes("text") ||
-  (style.display.startsWith("table") &&
-    style.borderCollapse === "collapse" &&
-    bordered(style));
+  cutFill(style) || shared(style);
+
+const linedOver = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  reach: Box
+): boolean => {
+  if (!shared(style)) {
+    return false;
+  }
+
+  const width = Math.max(...SIDES.map((side) => widthOf(style, side))) + 1;
+  const { height, left, top } = rect;
+  const box = { height, left, top, width: rect.width };
+
+  return meets(grown(box, width), reach) && !within(reach, grown(box, -width));
+};
 
 const oddMask = (style: CSSStyleDeclaration): boolean => {
   const composite = maskOf(style, "mask-composite");
@@ -1791,6 +1811,8 @@ const WORDS = /^[a-z\s]*$/iu;
 
 const NAMES = /^[\w\s\-.]*$/u;
 
+const AIMS = /^(?:auto|auto-start-reverse|-?[\d.]+(?:deg)?)$/u;
+
 const GEOMETRY: readonly (readonly [string, RegExp])[] = [
   ["clipPathUnits", WORDS],
   ["cx", LENGTHS],
@@ -1804,13 +1826,19 @@ const GEOMETRY: readonly (readonly [string, RegExp])[] = [
   ["gradientUnits", WORDS],
   ["height", LENGTHS],
   ["maskContentUnits", WORDS],
+  ["markerHeight", LENGTHS],
+  ["markerUnits", WORDS],
+  ["markerWidth", LENGTHS],
   ["maskUnits", WORDS],
   ["offset", LENGTHS],
+  ["orient", AIMS],
   ["pathLength", LENGTHS],
   ["points", LENGTHS],
   ["preserveAspectRatio", WORDS],
   ["primitiveUnits", WORDS],
   ["r", LENGTHS],
+  ["refX", LENGTHS],
+  ["refY", LENGTHS],
   ["rx", LENGTHS],
   ["ry", LENGTHS],
   ["spreadMethod", WORDS],
@@ -1871,7 +1899,12 @@ const EFFECT_ATTRS: readonly (readonly [string, RegExp])[] = [
   ["y", LENGTHS],
 ];
 
-const KITS: ReadonlySet<string> = new Set(["clipPath", "filter", "mask"]);
+const KITS: ReadonlySet<string> = new Set([
+  "clipPath",
+  "filter",
+  "marker",
+  "mask",
+]);
 
 const SWITCHED = [
   "href",
@@ -1916,6 +1949,13 @@ const DRAWN = [
 ] as const;
 
 const TIPS = ["marker-start", "marker-mid", "marker-end"] as const;
+
+const TIPPED: ReadonlySet<string> = new Set([
+  "line",
+  "path",
+  "polygon",
+  "polyline",
+]);
 
 const SERVED = /^url\("#(?<id>[^"]+)"\)$/u;
 
@@ -2056,7 +2096,6 @@ const fancy = (style: CSSStyleDeclaration): boolean =>
   style.mixBlendMode !== "normal" ||
   !flatTurn(style) ||
   !(style.outlineStyle === "none" || style.outlineWidth === "0px") ||
-  TIPS.some((name) => (style.getPropertyValue(name) || "none") !== "none") ||
   offBase(style, baseOf(), "clip-rule");
 
 const effectsIn = (el: Element, sketch: Sketch): string | null => {
@@ -2130,7 +2169,7 @@ const kitBody = (el: Element, sketch: Sketch): string | null => {
     return effectsIn(el, sketch);
   }
 
-  return tag === "mask" ? shapesIn(el, sketch) : outlinesIn(el, sketch);
+  return tag === "clipPath" ? outlinesIn(el, sketch) : shapesIn(el, sketch);
 };
 
 const kitOf = (el: Element, sketch: Sketch): string | null => {
@@ -2160,7 +2199,11 @@ const kitOf = (el: Element, sketch: Sketch): string | null => {
   }
 
   const body = `${attrs}${styled(
-    carried(style, ["color-interpolation-filters", "transform"])
+    carried(style, [
+      "color-interpolation-filters",
+      ...(tag === "marker" ? ["overflow"] : []),
+      "transform",
+    ])
   )}>${inner}</${tag}>`;
   const name = `v${hashOf(body).replaceAll(":", "-")}`;
 
@@ -2198,6 +2241,11 @@ const kitsOf = (
     fitted(el, "filter", style.filter, sketch),
     fitted(el, "clip-path", style.clipPath, sketch),
     fitted(el, "mask", maskOf(style, "mask-image"), sketch),
+    ...(TIPPED.has(tagOf(el))
+      ? TIPS.map((name) =>
+          fitted(el, name, style.getPropertyValue(name), sketch)
+        )
+      : []),
   ];
 
   return parts.includes(null) ? null : parts.flatMap((part) => part ?? []);
@@ -2775,7 +2823,8 @@ const gates = (
 const selfPainted = ({ el, rect, style }: Node, scene: Scene): boolean =>
   GAUGES.has(tagOf(el)) ||
   scene.request.native(el, style) ||
-  oddBox(style) ||
+  cutFill(style) ||
+  linedOver(style, rect, scene.reach) ||
   (outlined(style, rect, scene.reach) && !focusRing(el)) ||
   marked(el, style, scene);
 
