@@ -105,6 +105,7 @@ import type {
   Veil,
   View,
 } from "../core/fills";
+import { filmed } from "../core/film";
 import { focusRing } from "../core/focus-ring";
 import { glowBeside } from "../core/glow";
 import { canClip } from "../core/holds";
@@ -6546,7 +6547,11 @@ type Laid = { clear: number; high: Rgba; low: Rgba; parts: Part[] };
 
 type Sight = { back: Rgba; ink: Rgba };
 
-type Cloak = { from: Rgba | null; views: readonly Sight[] | null };
+type Cloak = {
+  from: Rgba | null;
+  inks: readonly Rgba[] | null;
+  views: readonly Sight[] | null;
+};
 
 type Pile = {
   backs: Laid;
@@ -6689,7 +6694,8 @@ const veils = (
       frameFills(style) ||
       (!away &&
         (sheerEdges(node, style, text) ||
-          canvasInked(node, style, text, ctx))) ||
+          canvasInked(node, style, text, ctx) ||
+          filmed(node, style, text, seen < 1))) ||
       conjures(node, style) ||
       (!away && foreVeils(node, judge, ctx)))
   );
@@ -8616,21 +8622,28 @@ const holdsBeside =
     return holds;
   };
 
+const grownBy = (node: Element, { height, width }: DOMRect): number =>
+  node instanceof HTMLElement && node.offsetWidth > 0 && node.offsetHeight > 0
+    ? Math.max(1, width / node.offsetWidth, height / node.offsetHeight)
+    : 1;
+
 const insideRims = (
   node: Element,
   style: CSSStyleDeclaration,
   text: DOMRect,
   ctx: RuleContext
 ): boolean => {
-  const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map((side) =>
-    rimOf(style, side)
-  );
-  const level = uprightIn(node, ctx);
+  const level = uprightIn(node, ctx) || steadyBox(node);
   const frame = level ? null : frameOf(node);
   const box = level ? rectOf(node, ctx) : frame;
   const corners = rectCorners(text);
   const points = frame === null ? corners : intoFrame(frame, corners);
-  const [x, y] = level ? [rectOf(node, ctx).x, rectOf(node, ctx).y] : [0, 0];
+  const rect = rectOf(node, ctx);
+  const [x, y] = level ? [rect.x, rect.y] : [0, 0];
+  const grown = level ? grownBy(node, rect) : 1;
+  const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map(
+    (side) => rimOf(style, side) * grown
+  );
 
   return (
     box !== null &&
@@ -8893,6 +8906,18 @@ const standsOver = (
   );
 };
 
+const fillTones = ({ color, style }: Fill): readonly Rgba[] | null => {
+  if (color !== null) {
+    return [color];
+  }
+
+  const tones = style === null ? null : paintTones(style);
+
+  return (
+    tones?.map((tone) => fadeBy(tone, Number(style?.opacity ?? 1))) ?? null
+  );
+};
+
 const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
   if (!mayHavePseudos(node, ctx) || pseudoFree(node)) {
     return NO_FORE;
@@ -8910,14 +8935,18 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
     coat.push((tones ?? SHADES).map((tone) => fadeBy(tone, peak)));
   }
 
-  for (const { color, mode, rect } of look?.fills ?? []) {
-    if (intersects(rect, text)) {
-      if (color === null) {
+  for (const fill of look?.fills ?? []) {
+    if (intersects(fill.rect, text)) {
+      const tones = fillTones(fill);
+
+      if (tones === null) {
         return { aside: false, coat: null, swings: loops.size > 0 };
       }
 
       coat.push(
-        mode === "normal" ? [color] : SHADES.map((at) => fadeBy(at, color.a))
+        fill.mode === "normal"
+          ? tones
+          : SHADES.map((shade) => fadeBy(shade, alphaIn(tones)))
       );
     }
   }
@@ -8954,7 +8983,7 @@ const coatFor = (
     return spill === null ? null : [spill];
   }
 
-  if (!shadow && tagOf(node) === "svg" && paintsAbove(node, judge.el)) {
+  if (!shadow && tagOf(node) === "svg") {
     const ink = svgInk(node, style, judge.text, budgetOf(ctx));
 
     return ink === null || fore === null
@@ -9218,24 +9247,17 @@ const composedAs = (
   return views;
 };
 
-const viewsOver = (
-  base: Rgba,
+const inksOver = (
   fg: Rgba,
   fade: number,
   { maybe, over: overlays }: Walked
-): Sight[] => {
+): Rgba[] => {
   const unsure = maybe.filter(({ above }) => above).map(({ color }) => color);
   const ink = { ...fg, a: 1 };
 
   return [[], ...unsure.map((color) => [color]), unsure].map((extra) => ({
-    back: base,
-    ink: onto(
-      {
-        ...coveredBy(ink, [...overlays.map(({ color }) => color), ...extra]),
-        a: fade * fg.a,
-      },
-      base
-    ),
+    ...coveredBy(ink, [...overlays.map(({ color }) => color), ...extra]),
+    a: fade * fg.a,
   }));
 };
 
@@ -9254,26 +9276,29 @@ const cloakOver = (
     walked.tints.some(({ slot }) => slot === null);
 
   if (last === -1 && !covered) {
-    return { from: null, views: null };
+    return { from: null, inks: null, views: null };
   }
 
   const base = baseOf();
   const fade = fadeThrough(
     chain.slice(0, last + 1).map((node) => readLayer(node, ctx))
   );
+  const inks =
+    fade === null || walked.tints.some(({ slot }) => slot === null)
+      ? null
+      : inksOver(fg, fade, walked);
   const exact = composedAs(chain, fg, walked, ctx);
 
-  if (exact.some(({ back }) => nearly(back, base))) {
-    return { from: covered || fade === null ? null : fg, views: exact };
-  }
-
-  return {
-    from: null,
-    views:
-      fade === null || walked.tints.some(({ slot }) => slot === null)
-        ? []
-        : viewsOver(base, fg, fade, walked),
-  };
+  return exact.some(({ back }) => nearly(back, base))
+    ? { from: covered || fade === null ? null : fg, inks, views: exact }
+    : {
+        from: null,
+        inks,
+        views: (inks ?? []).map((ink) => ({
+          back: base,
+          ink: onto(ink, base),
+        })),
+      };
 };
 
 const shiftedBy = (
@@ -9307,20 +9332,32 @@ const cloakHolds = (judge: Judge, pile: Pile, ctx: RuleContext): boolean => {
 
   pile.cloak ??= cloakOver(judge, ctx);
 
-  const { from, views } = pile.cloak;
+  const { from, inks, views } = pile.cloak;
+
+  if (views === null) {
+    return true;
+  }
+
+  const thin = inks === null ? 1 : Math.max(...inks.map(({ a }) => 1 - a));
   const parts = [...pile.backs.parts, ...pile.lids.parts];
+  const inkParts = [
+    ...pile.backs.parts.map((part) => ({
+      ...part,
+      alpha: part.alpha * thin,
+    })),
+    ...pile.lids.parts,
+  ];
 
   return (
-    views === null ||
-    (views.length > 0 &&
-      views.every(
-        ({ back, ink }) =>
-          holdsAll(
-            shiftedBy(ink, parts, from),
-            shiftedBy(back, parts, from && back),
-            judge.need
-          ) === true
-      ))
+    views.length > 0 &&
+    views.every(
+      ({ back, ink }) =>
+        holdsAll(
+          shiftedBy(ink, inkParts, from),
+          shiftedBy(back, parts, from && back),
+          judge.need
+        ) === true
+    )
   );
 };
 

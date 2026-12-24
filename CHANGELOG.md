@@ -141,6 +141,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` adds up the see-through layers over a text together with the `::after` of its own box and the opacity of its wrapper. Two veils that were each harmless could hide a failure.
 - `contrast` lays the `::after` of a wrapper over text that has its own `opacity`. It used to fade the pseudo-element together with the text, so the ratio was off in both directions.
 - `contrast` sees a veil over the text that a `<canvas>`, a thick see-through border or a `border-image` paints. Such text used to pass without a look.
+- `contrast` reads the pixels of an image that lies above a text. A see-through image over the text gives `review`, where the text used to pass without a word.
+- `contrast` counts an SVG or a gradient pseudo-element under a text together with the other layers over it.
+- `contrast` no longer takes the border of a wrapper around the whole page for a layer over the text when the page uses `zoom` or a scaled wrapper.
 
 ## 0.0.3 (2026-12-15)
 

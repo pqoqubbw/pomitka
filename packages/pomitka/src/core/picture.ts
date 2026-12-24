@@ -1285,6 +1285,7 @@ export {
   pictureMark,
   picturesBusy,
   picturesIdle,
+  placedIn,
   reachOf,
   regionOf,
   sampled,

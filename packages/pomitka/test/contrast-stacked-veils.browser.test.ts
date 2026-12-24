@@ -15,6 +15,8 @@ const CARD =
 const words = (id: string): string =>
   `<p id="${id}" style="position: relative; margin: 0; padding: 20px; color: #000; font: 700 30px Arial">Words</p>`;
 
+const GRAIN = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>')}`;
+
 const DRAWN = `<svg width="300" height="80" style="position: absolute; inset: 0"><rect width="300" height="80" fill="${VEIL}"/></svg>`;
 
 const engines: Engine[] = [];
@@ -40,6 +42,12 @@ const tiersOf = async (html: string): Promise<string[]> => {
     .map(({ el, tier }) => `${el.id}:${tier}`)
     .toSorted();
 };
+
+const framed = (id: string, zoom: string, reach: string) =>
+  `<div class="grainy" style="${CARD} zoom: ${zoom}; width: 300px; background: #0a0a0a"><i style="position: absolute; inset: 0; opacity: 0.15; background: #222"></i><p id="${id}" style="position: relative; margin: 0; padding: 20px; color: #a1a1aa; font: 400 12px Arial">Words</p><i style="position: absolute; z-index: 1; inset: 0; box-sizing: border-box; mask-image: linear-gradient(transparent, #000 4px); border: solid #a1a1aa; border-width: 0 1px 0 ${reach}"></i></div>`;
+
+const pictured = (id: string, alpha: string, style = "") =>
+  `<div style="${CARD} width: 300px; background: #777"><p id="${id}" style="margin: 0; padding: 20px; color: #fff; font: 700 30px Arial">Words</p><img alt="" style="position: absolute; inset: 0; width: 300px; height: 80px; ${style}" src="data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80"><rect width="300" height="80" fill="#777" fill-opacity="${alpha}"/></svg>`)}"></div>`;
 
 describe("contrast under several layers", () => {
   afterEach(() => {
@@ -109,5 +117,29 @@ describe("contrast under several layers", () => {
       "low:certain",
       REPLAYS ? "sheet-under:certain" : "sheet-under:review",
     ]);
+  });
+
+  it("keeps the edges of a tall frame off the text inside it, also under zoom", async () => {
+    const found = await tiersOf(
+      `<style>.grainy::before { content: ""; position: absolute; z-index: 2; inset: 0; opacity: 0.03; background: url("${GRAIN}"); }</style>
+      ${framed("plain", "1", "1px")}
+      ${framed("zoomed", "0.9", "1px")}
+      ${framed("larger", "1.5", "1px")}
+      ${framed("crossed", "0.9", "30px")}`
+    );
+
+    expect(found).toStrictEqual(["crossed:review"]);
+  });
+
+  it("reads the pixels of an image that lies above the text", async () => {
+    const found = await tiersOf(
+      pictured("sheer", "0.5") +
+        pictured("empty", "0") +
+        pictured("solid", "1") +
+        pictured("faded", "1", "opacity: 0.5") +
+        pictured("gone", "0.5", "opacity: 0")
+    );
+
+    expect(found).toStrictEqual(["faded:review", "sheer:review"]);
   });
 });
