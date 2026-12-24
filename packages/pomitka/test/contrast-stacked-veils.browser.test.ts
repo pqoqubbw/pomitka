@@ -442,7 +442,9 @@ describe("contrast under several layers", () => {
   });
 
   it("checks a text again once a lazy image over it has loaded", async () => {
-    const mark = `${MARK}?lazy`;
+    const mark = `${MARK}?lazy=${crypto.randomUUID()}`;
+
+    scrollTo(0, 0);
 
     const found = await tiersOf(
       `<div style="height: 9000px"></div><div style="${CARD} background: #777"><p id="late" style="margin: 0; padding: 20px; color: #fff; font: 700 30px Arial">Words</p><img loading="lazy" alt="" src="${mark}" style="position: absolute; inset: 0; width: 300px; height: 80px; opacity: 0.5"></div>`

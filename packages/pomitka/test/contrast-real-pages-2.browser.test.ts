@@ -2397,6 +2397,8 @@ const olderLine = (tag: string, size: string): string =>
 
 const SHADER_MS = 40;
 
+const RHYTHM = [0, 1, 1, 0, 1, 0, 0];
+
 const shaderLoop = (canvas: HTMLCanvasElement): number => {
   const shades = (canvas.dataset.shades ?? "").split("|");
   const paint = canvas.getContext("2d");
@@ -2404,7 +2406,7 @@ const shaderLoop = (canvas: HTMLCanvasElement): number => {
 
   const frame = (): void => {
     if (paint !== null) {
-      paint.fillStyle = shades[step % shades.length] ?? "";
+      paint.fillStyle = shades[RHYTHM[step % RHYTHM.length] ?? 0] ?? "";
       paint.fillRect(0, 0, canvas.width, canvas.height);
     }
 
