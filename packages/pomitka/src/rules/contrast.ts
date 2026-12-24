@@ -879,7 +879,9 @@ const veilUnder = (el: Element): number => {
 
   return style.backgroundImage === "none" &&
     style.filter === "none" &&
-    !frosted(style.backdropFilter)
+    ["", "none", undefined].includes(style.backdropFilter) &&
+    !visibleShadow(style.boxShadow) &&
+    style.borderStyle === "none"
     ? (parseColor(style.backgroundColor)?.rgba.a ?? 1) * Number(style.opacity)
     : 1;
 };
@@ -3630,7 +3632,22 @@ const keptBelow = (
     ? SEEN_THROUGH
     : kept;
 
-const VEIL_SLACK = 0.012;
+const VEIL_SLACK = 2 / BYTE;
+
+const OPENED = "dialog:modal, :popover-open, :fullscreen";
+
+const veiledElsewhere = (
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean =>
+  ctx
+    .pass("contrast:veils", () =>
+      [...DOC.querySelectorAll(document, OPENED)].filter(
+        (el) =>
+          el !== DOC.documentElement(document) && veilUnder(el) > VEIL_SLACK
+      )
+    )
+    .some((el) => !chain.includes(el));
 
 const raisedReason = (
   chain: readonly Element[],
@@ -3648,9 +3665,11 @@ const raisedReason = (
     return TOP_REASON;
   }
 
-  const text = layers.some((layer) => layer.veil > VEIL_SLACK)
-    ? current()
-    : null;
+  const beside = veiledElsewhere(chain, ctx);
+  const text =
+    beside || layers.some((layer) => layer.veil > VEIL_SLACK)
+      ? current()
+      : null;
   let left = 1;
 
   for (const [at, node] of chain.entries()) {
@@ -3660,11 +3679,17 @@ const raisedReason = (
       return null;
     }
 
-    if (contains(rectOf(node, ctx), text)) {
-      left *= 1 - layer.bg.a * layer.opacity;
+    if (contains(rectOf(node, ctx), shownIn(chain, node, text, ctx))) {
+      left *= 1 - layer.bg.a;
     }
 
+    left = 1 - (1 - left) * layer.opacity;
+
     if (left * layer.veil > VEIL_SLACK) {
+      return BEHIND_REASON;
+    }
+
+    if (at === top && beside && left > VEIL_SLACK) {
       return BEHIND_REASON;
     }
   }

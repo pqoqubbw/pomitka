@@ -6,6 +6,7 @@ import { placeholderContrast } from "../src/rules/placeholder";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
 import { replayed } from "./replayed";
+import { settle } from "./settle";
 
 const RING = (fill: string): string =>
   `data:image/svg+xml,${encodeURIComponent(
@@ -716,7 +717,19 @@ describe("contrast on faded, masked and pinned layers", () => {
     ],
     ["#000; opacity: 0.8", "background: none", "#fff", "contrast:review"],
     ["none", "background: none", "#fff", "contrast:certain"],
-    ["rgba(0, 0, 0, 0.1)", "background: rgba(255, 255, 255, 0.9)", "#666", ""],
+    ["rgba(0, 0, 0, 0.1)", "background: rgba(255, 255, 255, 0.95)", "#666", ""],
+    [
+      "none; box-shadow: inset 0 0 0 100vmax rgba(0, 0, 0, 0.8)",
+      "background: none",
+      "#fff",
+      "contrast:review",
+    ],
+    [
+      "none; backdrop-filter: blur(16px)",
+      "background: none",
+      "#666",
+      "contrast:review",
+    ],
     ["#000", "background: rgba(255, 255, 255, 0.9)", "#666", "contrast:review"],
     ["#000", "background: #fff", "#666", ""],
   ])(
@@ -735,6 +748,71 @@ describe("contrast on faded, masked and pinned layers", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it("keeps the verdict of text that an opaque dialog cuts or scrolls, at any scroll offset", async () => {
+    document.body.innerHTML = `
+      <style>dialog::backdrop { background: rgba(0, 0, 0, 0.8); }</style>
+      <dialog style="border: 0; width: 300px; height: 200px; overflow: auto; background: #fff">
+        <p data-expect="" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #666">a.very.long.file.name.that.does.not.fit.in.the.dialog.pdf</p>
+        <p data-expect="contrast:certain" style="color: #999">${"Every price is public. ".repeat(20)}</p>
+        <p data-expect="" style="color: #666">${"Every price is public. ".repeat(20)}</p>
+      </dialog>`;
+
+    const dialog = document.querySelector("dialog");
+
+    dialog?.showModal();
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    dialog?.scrollTo(0, 90);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["wrapper", "background: none", "opacity: 0.6"],
+    ["dialog", "background: #fff; opacity: 0.9", ""],
+  ])(
+    "asks about an opaque card in a see-through %s over a backdrop",
+    async (_name, box, wrap) => {
+      document.body.innerHTML = `
+      <style>dialog::backdrop { background: rgba(0, 0, 0, 0.8); }</style>
+      <dialog style="border: 0; ${box}"><div style="${wrap}"><div style="background: #fff; padding: 24px">${shown("#222", "contrast:review")}</div></div></dialog>`;
+
+      document.querySelector("dialog")?.showModal();
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("asks about a see-through popover over the backdrop of another dialog", async () => {
+    document.body.innerHTML = `
+      <style>dialog::backdrop { background: rgba(0, 0, 0, 0.8); } [popover] { border: 0; inset: auto 0 0 auto; }</style>
+      <dialog style="border: 0; background: #fff">${shown("#666")}</dialog>
+      <div popover="manual" style="background: rgba(0, 0, 0, 0.5)">${shown("#fff", "contrast:review")}</div>
+      <div popover="manual" style="inset: auto auto 0 0; background: #fff">${shown("#666")}</div>`;
+
+    document.querySelector("dialog")?.showModal();
+
+    for (const toast of document.querySelectorAll<HTMLElement>("[popover]")) {
+      toast.showPopover();
+    }
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 
   it.each([
     ["in a see-through wrapper", "opacity: 0.6", ""],
