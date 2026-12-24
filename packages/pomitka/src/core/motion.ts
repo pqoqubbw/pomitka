@@ -954,6 +954,23 @@ const kindOf = ({
   return settling ? "settling" : "still";
 };
 
+const freshMap = (): Map<Element, readonly Seen[]> => new Map();
+
+const startedOn = (node: Element, ctx: RuleContext): readonly Seen[] => {
+  const known = ctx.slice("motion:started", freshMap);
+  let seen = known.get(node);
+
+  if (seen === undefined) {
+    seen = Element.prototype.getAnimations
+      .call(node)
+      .flatMap((animation) => seenOf(animation) ?? []);
+
+    known.set(node, seen);
+  }
+
+  return seen;
+};
+
 const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
   const { found, live } = ctx.pass("motion:chain", motionsOf);
   const tally: Tally = {
@@ -968,12 +985,7 @@ const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
   };
 
   for (const node of chain) {
-    const own = found.get(node);
-
-    if (own !== undefined) {
-      tallied(tally, own);
-    }
-
+    tallied(tally, found.get(node) ?? startedOn(node, ctx));
     tallied(tally, restingIn(node, live.get(node), ctx));
   }
 

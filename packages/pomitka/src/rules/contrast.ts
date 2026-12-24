@@ -189,6 +189,7 @@ import type { Outcome, Spot, Witness } from "../core/replay";
 import { restyledAt, unwatchRestyle, watchRestyle } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
 import { note } from "../core/sheet";
+import { lightsByWord } from "../core/split";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
 import { svgBudget, svgInk } from "../core/svg-ink";
@@ -333,6 +334,9 @@ const SCROLL_END_REASON =
 const SHADOW_REASON = "the text has a shadow";
 
 const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
+
+const WORDS_REASON =
+  "the text is split into words that may light up one by one as the page scrolls";
 
 const MOVING_REASON = "the text is animating, so its colors may still change";
 
@@ -11792,8 +11796,33 @@ const awakened = (
   };
 };
 
+const byWord = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null =>
+  found?.tier === "certain" && lightsByWord(el, ctx)
+    ? { ...found, reason: WORDS_REASON, tier: "review" }
+    : found;
+
+const barelyThere = (el: Element, ctx: RuleContext): boolean => {
+  let left = 1;
+  let still = true;
+
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    const { opacity } = readLayer(at, ctx);
+
+    if (opacity < 1) {
+      left *= opacity;
+      still &&= Element.prototype.getAnimations.call(at).length === 0;
+    }
+  }
+
+  return left < ASLEEP && still;
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (flatClosestOf(el, SILENT) !== null) {
+  if (flatClosestOf(el, SILENT) !== null || barelyThere(el, ctx)) {
     return null;
   }
 
@@ -11836,7 +11865,9 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       STIRRED.delete(el);
     }
 
-    return remember(el, ctx, awakened(el, calmed(el, found, ctx), ctx));
+    const seen = awakened(el, calmed(el, found, ctx), ctx);
+
+    return remember(el, ctx, byWord(el, seen, ctx));
   } finally {
     CHAIN.length = 0;
     FADES.length = 0;
@@ -11950,6 +11981,7 @@ const REVIEW_LINES: Record<string, string> = {
   [ROUNDING_REASON]: "Within rounding of the threshold",
   [SCROLL_END_REASON]: "Faded at the end of its scroll",
   [SPOT_REASON]: "Too low in part of the text",
+  [WORDS_REASON]: "Its words may light up on scroll",
   [WIDE_REASON]: "Measured after clipping to sRGB",
 };
 
