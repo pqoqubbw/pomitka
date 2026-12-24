@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPomitka } from "../src";
 import { SCRIPT_BUDGET_MS, contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, sleep } from "./helpers";
 
 const REVEAL = "a script sets its opacity, so it may still be fading in";
 
@@ -103,6 +103,65 @@ describe("contrast while a script keeps changing the opacity", () => {
       }, SCRIPT_BUDGET_MS);
     }
   );
+
+  it("asks about a scroll reveal once and keeps the answer when the text dims again (pocketworlds.com)", async () => {
+    document.body.innerHTML = `
+      <div id="ground" style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <p id="good" style="margin: 0; color: rgb(85, 85, 85)">Some words</p>
+        <p id="faint" style="margin: 0; color: rgb(190, 190, 190)">Some other words</p>
+      </div>`;
+
+    const lines = [...document.querySelectorAll("p")];
+
+    const fadeTo = (opacity: string): void => {
+      for (const line of lines) {
+        line.style.opacity = opacity;
+      }
+    };
+
+    const verdicts = (): string[] | null => current && reasons(current);
+    const wait = { interval: 50, timeout: SCRIPT_BUDGET_MS };
+
+    fadeTo("0.4");
+
+    current = await audit("aa", [contrast]);
+
+    await vi.waitFor(() => {
+      expect(verdicts()).toStrictEqual([
+        "faint:certain:",
+        `good:review:${REVEAL}`,
+      ]);
+    }, wait);
+
+    fadeTo("1");
+
+    await vi.waitFor(() => {
+      expect(verdicts()).toStrictEqual(["faint:certain:"]);
+    }, wait);
+
+    const seen = new Set<string>();
+
+    fadeTo("0.4");
+
+    const watch = window.setInterval(() => {
+      seen.add(JSON.stringify(verdicts()));
+    }, FADE_STEP_MS);
+
+    await sleep(SCRIPT_BUDGET_MS / 2);
+    window.clearInterval(watch);
+
+    expect([...seen]).toStrictEqual([JSON.stringify(["faint:certain:"])]);
+
+    const ground = document.querySelector<HTMLElement>("#ground");
+
+    if (ground) {
+      ground.style.background = "rgb(120, 120, 120)";
+    }
+
+    await vi.waitFor(() => {
+      expect(verdicts()).toContain("good:certain:");
+    }, wait);
+  }, 20_000);
 
   it("fails faint text that a transform only centers, and asks when it only scales", async () => {
     document.body.innerHTML = `

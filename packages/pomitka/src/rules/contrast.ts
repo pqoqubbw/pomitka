@@ -12793,6 +12793,85 @@ const byWord = (
     ? { ...found, reason: WORDS_REASON, tier: "review" }
     : found;
 
+type Revealed = { color: string; found: Finding | null; look: string } | null;
+
+const REVEALED = new WeakMap<RuleContext, WeakMap<Element, Revealed>>();
+
+const REVEALS: ReadonlySet<string> = new Set([REVEAL_REASON, WORDS_REASON]);
+
+const revealedOf = (ctx: RuleContext): WeakMap<Element, Revealed> => {
+  const known = REVEALED.get(ctx) ?? new WeakMap<Element, Revealed>();
+
+  REVEALED.set(ctx, known);
+
+  return known;
+};
+
+const standingOf = (el: Element, ctx: RuleContext): string => {
+  const { fontSize, fontWeight } = getComputedStyle(el);
+  const look = [ctx.target, el.textContent, fontSize, fontWeight];
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const { backgroundColor, backgroundImage } = getComputedStyle(at);
+
+    look.push(backgroundColor, backgroundImage);
+
+    if (parseColor(backgroundColor)?.rgba.a === 1) {
+      break;
+    }
+  }
+
+  return JSON.stringify(look);
+};
+
+const dimmed = (el: Element, ctx: RuleContext): boolean => {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    if (readLayer(at, ctx).opacity < 1 && scripted(at, ctx)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const onceShown = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  const revealed = revealedOf(ctx);
+  const known = revealed.get(el);
+
+  if (REVEALS.has(found?.reason ?? "")) {
+    if (
+      known?.look === standingOf(el, ctx) &&
+      (found?.reason === WORDS_REASON ||
+        known.color === getComputedStyle(el).color)
+    ) {
+      return known.found;
+    }
+
+    revealed.set(el, null);
+
+    return found;
+  }
+
+  if (
+    known !== undefined &&
+    !LAST.held &&
+    found?.tier !== "review" &&
+    !dimmed(el, ctx)
+  ) {
+    revealed.set(el, {
+      color: getComputedStyle(el).color,
+      found,
+      look: standingOf(el, ctx),
+    });
+  }
+
+  return found;
+};
+
 const barelyThere = (el: Element, ctx: RuleContext): boolean => {
   let left = 1;
   let still = true;
@@ -12945,7 +13024,11 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
     const seen = awakened(el, calmed(el, found, ctx), ctx);
 
-    return atHome(el, remember(el, ctx, byWord(el, seen, ctx)), ctx);
+    return atHome(
+      el,
+      remember(el, ctx, onceShown(el, byWord(el, seen, ctx), ctx)),
+      ctx
+    );
   } finally {
     CHAIN.length = 0;
     FADES.length = 0;
