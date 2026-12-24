@@ -146,6 +146,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer takes the border of a wrapper around the whole page for a layer over the text when the page uses `zoom` or a scaled wrapper.
 - `contrast` checks a text again when an image above it finishes loading, and reads images from other hosts that the page may copy.
 - `contrast` gives text near a pulsing ring one answer for the whole pulse and judges the strongest color the ring has where it reaches the text. It used to pass or ask depending on the frame it met. This also covers rings sized in `rem`, inside a shadow root and on `::before` or `::after`.
+- `contrast` reads background pictures in the extension that loaded before you turned it on. It used to ask about text over or near such a picture.
+- `contrast` reads pictures on pages that wrap `fetch`, as error trackers and analytics scripts do. The component used to ask there while the CLI and the extension had an answer.
 - `contrast` counts the shadow of a `::before` or `::after` that reaches the text beside it, in the same box or outside it. It used to ignore such a shadow and pass the text. A checkbox or a status dot whose shadow stays clear of the label no longer turns the label into a question.
 - `contrast` gives one answer beside a `::before` or `::after` whose shadow fades, grows or slides in an endless animation, and checks nearby text again when an element gains or loses a shadow.
 - `contrast` passes text at the faded edge of a carousel whose track waits for its script (`will-change: transform`). It used to ask until the carousel moved.

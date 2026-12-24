@@ -1,6 +1,8 @@
 import type { RuleContext } from "../types";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
+import type { Answer } from "./fetch";
+import { askFor } from "./fetch";
 import { URL_ONLY } from "./keywords";
 import { NATIVE_PROMISE } from "./native";
 import { SVG_NS, HTML_NS } from "./text";
@@ -21,8 +23,6 @@ type Drawing = {
   tones: readonly [readonly number[], readonly number[]];
   view: readonly [number, number] | null;
 };
-
-type ReadBytes = (this: Response) => Promise<ArrayBuffer>;
 
 const URL_IN = /url\("(?<url>[^"]+)"\)/gu;
 
@@ -76,24 +76,6 @@ const LATE = 3000;
 const BYTE = 255;
 
 const CLEAR: Rgba = { a: 0, b: 0, g: 0, r: 0 };
-
-const NATIVE_CODE = /\{\s*\[native code\]\s*\}\s*$/u;
-
-const isNative = (value: unknown): boolean =>
-  typeof value === "function" &&
-  NATIVE_CODE.test(Function.prototype.toString.call(value));
-
-const isReader = (value: unknown): value is ReadBytes => isNative(value);
-
-const READER: unknown =
-  typeof Response === "function"
-    ? Object.getOwnPropertyDescriptor(Response.prototype, "arrayBuffer")?.value
-    : null;
-
-const NATIVE_FETCH: typeof fetch | null =
-  typeof fetch === "function" && isNative(fetch) ? fetch : null;
-
-const NATIVE_BYTES: ReadBytes | null = isReader(READER) ? READER : null;
 
 const TONES = new Map<string, Rgba[] | null>();
 
@@ -323,6 +305,27 @@ const watchFetches = (): void => {
 const fetchedBy = (url: string): boolean =>
   FETCHED.has(url) || performance.getEntriesByName(url, "resource").length > 0;
 
+const shownBy = (img: HTMLImageElement | undefined): HTMLImageElement | null =>
+  img !== undefined && img.complete && img.naturalWidth > 0 ? img : null;
+
+const loadedCopy = async (url: string): Promise<HTMLImageElement | null> => {
+  if (
+    isOwnUrl(url) &&
+    (await sureBytes(url, AS_IMAGE).catch(() => null)) === null
+  ) {
+    return null;
+  }
+
+  const [mode = null] = modesOf(url);
+  const img = DOC.createTag(document, "img");
+
+  img.crossOrigin = mode;
+  img.src = url;
+  await img.decode().catch(() => null);
+
+  return shownBy(img);
+};
+
 const awaitCopy = async (url: string, since: number): Promise<void> => {
   const done = fetchedBy(url);
   const probes = modesOf(url).map((mode) => probeCopy(url, mode));
@@ -338,10 +341,7 @@ const awaitCopy = async (url: string, since: number): Promise<void> => {
       COPIES.clear();
     }
 
-    COPIES.set(
-      url,
-      img !== undefined && img.complete && img.naturalWidth > 0 ? img : null
-    );
+    COPIES.set(url, shownBy(img) ?? (done ? await loadedCopy(url) : null));
 
     return;
   }
@@ -401,7 +401,7 @@ const keptFor = (headers: Headers): number => {
 const lasting = (headers: Headers): boolean =>
   headers.get("last-modified") === null && keptFor(headers) >= LASTING_S;
 
-const settledBefore = (response: Response, since: number): boolean => {
+const settledBefore = (response: Answer, since: number): boolean => {
   const modified = Date.parse(response.headers.get("last-modified") ?? "");
 
   return (
@@ -418,7 +418,7 @@ const SWATCH = 32;
 
 const DRIFT = 8;
 
-const datedAt = (url: string, response: Response): boolean => {
+const datedAt = (url: string, response: Answer): boolean => {
   if (settledBefore(response, performance.timeOrigin)) {
     return true;
   }
@@ -444,21 +444,17 @@ const answered = async (
   url: string,
   accept: string,
   cache: RequestCache
-): Promise<Response | null> =>
-  NATIVE_FETCH === null
-    ? null
-    : await NATIVE_FETCH.call(globalThis, url, {
-        cache,
-        credentials: "same-origin",
-        headers: { accept },
-      });
+): Promise<Answer | null> =>
+  await askFor(url, {
+    cache,
+    credentials: "same-origin",
+    headers: { accept },
+  });
 
 const bodyOf = async (
-  response: Response | null
+  response: Answer | null
 ): Promise<Uint8Array<ArrayBuffer> | null> =>
-  response?.ok === true && NATIVE_BYTES !== null
-    ? new Uint8Array(await NATIVE_BYTES.call(response))
-    : null;
+  response?.ok === true ? await response.bytes() : null;
 
 const fetchedBytes = async (
   url: string,
@@ -611,12 +607,12 @@ const servedTwice = async (
   url: string,
   referrer: string
 ): Promise<Uint8Array<ArrayBuffer> | null> => {
-  if (NATIVE_FETCH === null || NATIVE_BYTES === null || !isPolicy(referrer)) {
+  if (!isPolicy(referrer)) {
     return null;
   }
 
-  const ask = async (cache: RequestCache): Promise<Response> =>
-    await NATIVE_FETCH.call(globalThis, url, {
+  const ask = async (cache: RequestCache): Promise<Answer | null> =>
+    await askFor(url, {
       cache,
       credentials: "same-origin",
       headers: { accept: AS_IMAGE },
@@ -627,14 +623,16 @@ const servedTwice = async (
   const fresh = await ask("no-store");
 
   if (
+    kept === null ||
+    fresh === null ||
     !settledBefore(kept, performance.timeOrigin) ||
     !settledBefore(fresh, performance.timeOrigin)
   ) {
     return null;
   }
 
-  const first = new Uint8Array(await NATIVE_BYTES.call(kept));
-  const second = new Uint8Array(await NATIVE_BYTES.call(fresh));
+  const first = await kept.bytes();
+  const second = await fresh.bytes();
 
   return sameBytes(first, second) ? first : null;
 };
