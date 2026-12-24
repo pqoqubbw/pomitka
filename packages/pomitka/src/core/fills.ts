@@ -2075,7 +2075,7 @@ const filterSpill = (filter: string): { by: number; tones: Tones } => {
     } else {
       const color = parseColor(args.match(COLOR_TOKEN)?.[0] ?? "");
 
-      by += Math.max(Math.abs(x), Math.abs(y)) + blur * 1.5;
+      by += Math.max(Math.abs(x), Math.abs(y)) + blur * 3;
 
       tones =
         tones === null || color === null || color.outOfGamut
@@ -2146,6 +2146,27 @@ const dropsOf = (shadow: string): Drop[] =>
 
       return { blur, spread, x, y };
     });
+
+const DROP_SHADOWS =
+  /drop-shadow\((?<args>(?:[^()]|\([^()]*(?:\([^()]*\)[^()]*)*\))*)\)/gu;
+
+const filterDrops = (filter: string): Drop[] | null => {
+  if (filter.replaceAll(DROP_SHADOWS, "").trim() !== "") {
+    return null;
+  }
+
+  let spread = 0;
+
+  return [...filter.matchAll(DROP_SHADOWS)].flatMap(({ groups }) =>
+    dropsOf((groups?.args ?? "").replaceAll(COLOR_TOKEN, "")).map((drop) => {
+      const cast = { ...drop, blur: drop.blur * 2, spread };
+
+      spread += Math.max(Math.abs(drop.x), Math.abs(drop.y)) + drop.blur * 3;
+
+      return cast;
+    })
+  );
+};
 
 const dropReach = (
   casts: readonly Drop[],
@@ -4712,6 +4733,7 @@ export {
   cornerInset,
   FAR,
   fillsUnder,
+  filterDrops,
   filterSpill,
   holds,
   imageMisses,

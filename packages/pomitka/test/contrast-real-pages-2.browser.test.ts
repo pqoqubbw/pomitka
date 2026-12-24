@@ -3323,4 +3323,44 @@ describe("contrast on more rows taken from real pages", () => {
       });
     }
   );
+
+  it("fades the shadow a filter drops by its distance to the text (yummysuperapp.com, cityfurnish.com)", async () => {
+    const soft = "drop-shadow(0 22px 34px rgba(5, 39, 30, 0.28))";
+    const lined = [
+      "1px 0 0 #fff",
+      "-1px 0 0 #fff",
+      "0 1px 0 #fff",
+      "0 -1px 0 #fff",
+      "0 3px 4px rgba(24, 24, 32, 0.12)",
+      "0 10px 18px rgba(24, 24, 32, 0.1)",
+    ]
+      .map((drop) => `drop-shadow(${drop})`)
+      .join(" ");
+
+    document.body.innerHTML = `
+      <main style="position: relative; height: 420px; background: #fff; font: 15px/20px Arial">
+        <div style="position: absolute; left: 0; top: 0; width: 300px; height: 200px; filter: ${soft}; background: #05271e"></div>
+        <p style="position: absolute; left: 0; top: 310px; margin: 0; color: rgb(91, 91, 102)" data-expect="">La IA escribe por ti</p>
+        <p style="position: absolute; left: 0; top: 226px; margin: 0; color: rgb(110, 110, 110)" data-expect="contrast:review">Too close to tell</p>
+        <div style="position: absolute; left: 400px; top: 0; width: 40px; height: 40px; filter: ${lined}; background: #4a36b3"></div>
+        <p style="position: absolute; left: 470px; top: 10px; margin: 0; color: rgb(18, 18, 26)" data-expect="">2 lakh+ users</p>
+      </main>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("follows a shadow a filter drops for three times its blur", async () => {
+    document.body.innerHTML = `
+      <main style="position: relative; height: 200px; background: #fff; font: 15px/20px Arial">
+        <div style="position: absolute; left: 0; top: 0; width: 300px; height: 60px; filter: drop-shadow(0 0 20px #000); background: #000"></div>
+        <p style="position: absolute; left: 0; top: 96px; margin: 0; color: rgb(118, 118, 118)" data-expect="contrast:review">Dimmed by the tail</p>
+        <p style="position: absolute; left: 0; top: 130px; margin: 0; color: rgb(118, 118, 118)" data-expect="">Past the tail</p>
+      </main>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

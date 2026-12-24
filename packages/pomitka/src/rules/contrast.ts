@@ -89,6 +89,7 @@ import {
   insetRoom,
   dropReach,
   dropsOf,
+  filterDrops,
   growthOf,
   haloSheets,
   stillPulse,
@@ -220,7 +221,7 @@ import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
 import { svgBudget, svgInk } from "../core/svg-ink";
 import type { Budget, SvgInk } from "../core/svg-ink";
-import { capitalize } from "../core/text";
+import { capitalize, SVG_NS } from "../core/text";
 import {
   cornersOf,
   frameOf,
@@ -8725,6 +8726,57 @@ const leftBehind = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
   return resting(node, judge.el);
 };
 
+const filterAround = (node: Element, el: Element): string | null => {
+  const filters: string[] = [];
+
+  for (
+    let at: Element | null = node;
+    at !== null && !at.contains(el);
+    at = flatParentOf(at)
+  ) {
+    const { filter } = getComputedStyle(at);
+
+    if (!inertFilter(filter)) {
+      filters.push(filter);
+    }
+  }
+
+  return filters.length === 1 ? (filters[0] ?? null) : null;
+};
+
+const reachingSpill = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  cast: Parameters<Harmless>[4],
+  place: { at: DOMRect | undefined; el: Element; text: DOMRect },
+  ctx: RuleContext
+): Parameters<Harmless>[4] => {
+  if (
+    !cast ||
+    cast.length === 0 ||
+    (node.namespaceURI === SVG_NS && tagOf(node) !== "svg") ||
+    outlines(style) ||
+    visibleShadow(style.boxShadow) ||
+    visibleShadow(style.textShadow) ||
+    node.scrollWidth > node.clientWidth ||
+    intersects(rectOf(node, ctx), place.text)
+  ) {
+    return cast;
+  }
+
+  const drops = filterDrops(filterAround(node, place.el) ?? "none");
+  const caps =
+    drops?.length === cast.length
+      ? capsFor(node, style, place, ctx)(drops)
+      : null;
+
+  return caps === null
+    ? cast
+    : cast
+        .map((tone, index) => fadeBy(tone, caps[index] ?? 1))
+        .filter((tone) => tone.a > 0);
+};
+
 const outOfPicture = (
   node: Element,
   judge: Judge,
@@ -8741,7 +8793,7 @@ const outOfPicture = (
 
 const holdsBeside =
   (whole: Judge, ctx: RuleContext): Harmless =>
-  (node, style, shadow, away, spill, at) => {
+  (node, style, shadow, away, cast, at) => {
     const placed = at === undefined ? whole : { ...whole, text: at };
     const judge =
       placed.inner && placed.inner.scope.contains(node)
@@ -8750,6 +8802,20 @@ const holdsBeside =
 
     if (underGroup(node, judge)) {
       return false;
+    }
+
+    const spill = shadow
+      ? cast
+      : reachingSpill(
+          node,
+          style,
+          cast,
+          { at, el: judge.el, text: judge.text },
+          ctx
+        );
+
+    if (spill?.length === 0) {
+      return true;
     }
 
     const plain = !shadow && spill === undefined;
