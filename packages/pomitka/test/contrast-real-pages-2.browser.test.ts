@@ -3505,4 +3505,26 @@ describe("contrast on more rows taken from real pages", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.runIf(REPLAYS)(
+    "reads a fixed picture behind text in a wrapper that clips sideways (alpaca.markets)",
+    async () => {
+      const lines = encodeURIComponent(
+        '<svg width="100%" height="100%" viewBox="0 0 800 900" fill="none" xmlns="http://www.w3.org/2000/svg"><line x1="50" x2="50" y2="900" stroke="#e3ddcc"/></svg>'
+      );
+
+      document.body.innerHTML = `
+        <div style="position: relative; isolation: isolate; overflow-x: clip">
+          <div style="position: fixed; inset: 0; z-index: -30; background: rgb(252, 251, 250)"></div>
+          <div style="position: fixed; inset: 0; z-index: -10; background: url(&quot;data:image/svg+xml,${lines}&quot;) 50% 0 / 800px 900px repeat-y"></div>
+          <p style="margin: 0; padding: 20px; font: 600 40px Arial; color: rgb(40, 38, 37)" data-expect="">Agent first</p>
+          <p style="margin: 0; padding: 20px; font: 16px Arial; color: rgb(130, 130, 130)" data-expect="contrast:certain">Set up in minutes</p>
+          <div style="height: 3000px"></div>
+        </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 });

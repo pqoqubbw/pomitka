@@ -4322,6 +4322,28 @@ const freeOf = (style: CSSStyleDeclaration): Free =>
 const clipsKids = (node: Node, style: CSSStyleDeclaration): boolean =>
   node.clips.length > 0 || clipOf(node.el, style).length > 0;
 
+const clipsPast = (
+  node: Node,
+  style: CSSStyleDeclaration,
+  { reach }: Scene
+): boolean =>
+  clipsKids(node, style) &&
+  !(
+    node.clips.length === 0 &&
+    fits(reach, shrunk(node.rect, cornerCut(style, node.rect)), style)
+  );
+
+const cutsKid = (
+  { veils }: Node,
+  held: boolean,
+  parent: Node,
+  style: CSSStyleDeclaration,
+  scene: Scene
+): boolean =>
+  (!held && clipsPast(parent, style, scene)) ||
+  (veils.some(({ passed }) => passed.includes(parent.el)) &&
+    clipsKids(parent, style));
+
 const heldBy = (free: Free, style: CSSStyleDeclaration): boolean =>
   free === "" || (style.display !== "contents" && holds(free, style));
 
@@ -4529,11 +4551,7 @@ const planted = (scene: Scene, el: Element): Node | null => {
     if (s.display !== "contents" && isolates(at)) {
       const parent = planted(scene, at);
 
-      if (
-        parent === null ||
-        ((!held || node.veils.some(({ passed }) => passed.includes(at))) &&
-          clipsKids(parent, s))
-      ) {
+      if (parent === null || cutsKid(node, held, parent, s, scene)) {
         scene.ok = false;
 
         return null;
