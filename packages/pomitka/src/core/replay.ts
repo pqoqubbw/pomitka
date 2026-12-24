@@ -8194,7 +8194,9 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
     const soft = band && smeared(scene, node);
     const above = band === soft && paintsAbove(node, scene.el);
 
-    const spared = above && !band && sparesText(scene, node, style);
+    const spared =
+      !band &&
+      (above ? sparesText(scene, node, style) : beside(scene, node, style));
 
     if (spared === true) {
       return true;

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
@@ -11,7 +12,7 @@ const svg = (shape: string): string =>
 
 const GRAIN = svg('<rect width="4" height="4" fill="#ddd"/>');
 
-const night = (): string => {
+const tile = (fill: string, dot: string, size: number): string => {
   const canvas = document.createElement("canvas");
   const pen = canvas.getContext("2d");
 
@@ -19,14 +20,22 @@ const night = (): string => {
   canvas.height = 8;
 
   if (pen !== null) {
-    pen.fillStyle = "#222";
+    pen.fillStyle = fill;
     pen.fillRect(0, 0, 8, 8);
-    pen.fillStyle = "#333";
-    pen.fillRect(2, 2, 4, 4);
+    pen.fillStyle = dot;
+    pen.fillRect(2, 2, size, size);
   }
 
   return `url("${canvas.toDataURL()}")`;
 };
+
+const DASHES =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath fill='%23ccd' d='M0 0h24v2H0z'/%3E%3C/svg%3E\")";
+
+const SHARP = server.browser === "chromium" ? "pass" : "review";
+
+const glassBar = (id: string, gap: string, ink: string): string =>
+  `<div class="page"><header><i style="margin-right: ${gap}"></i><a id="${id}" style="color: ${ink}">Sign in</a></header><div class="dots"></div></div>`;
 
 const PLATE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#eee"/></svg>')}`;
 
@@ -536,7 +545,7 @@ describe("contrast of text beside decoration that never reaches it", () => {
       verdicts(
         `html { border-top: 12px solid #000; }
         .row { position: relative; height: 40px; }
-        .row i { position: absolute; inset: 0; background: #222 ${night()}; opacity: 0.9; }
+        .row i { position: absolute; inset: 0; background: #222 ${tile("#222", "#333", 4)}; opacity: 0.9; }
         .row p { position: relative; margin: 0; color: #ddd; }`,
         `<div class="row" style="margin-top: -12px">${plate}<p id="near">Read more</p></div>
         <div class="row">${plate}<p id="far">Read more</p></div>`
@@ -553,5 +562,22 @@ describe("contrast of text beside decoration that never reaches it", () => {
         <div class="chart"><i style="clip-path: inset(-40px 100% -40px 0)"></i><span id="faint" style="color: #aaa">Alert</span></div>`
       )
     ).resolves.toStrictEqual({ faint: "certain", shut: "pass" });
+  });
+
+  it("ignores an icon beside a link in a glass header, not one under it", async () => {
+    await expect(
+      verdicts(
+        `.page { position: relative; height: 300px; background: #f6f8fb; }
+        .dots { position: absolute; inset: 0; background: ${DASHES}; }
+        header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; height: 60px; background: rgba(246, 248, 251, 0.82); backdrop-filter: blur(24px); }
+        header i { width: 16px; height: 16px; background: #5b6b80; mask: ${TEETH}; }
+        header a { position: relative; }`,
+        `${glassBar("beside", "8px", "#5b6b80")}${glassBar("faint", "8px", "#aaa")}${glassBar("under", "-16px", "#5b6b80")}`
+      )
+    ).resolves.toStrictEqual({
+      beside: SHARP,
+      faint: "certain",
+      under: "review",
+    });
   });
 });
