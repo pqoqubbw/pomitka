@@ -450,6 +450,7 @@ describe("paint near a text", () => {
   it("reads text over a dim gradient that a page keeps in place", async () => {
     document.body.style.cssText =
       "margin: 0; background: radial-gradient(120% 90% at 0% -5%, rgba(13, 17, 47, 0.18) 0%, rgba(0, 0, 0, 0) 62%) fixed, radial-gradient(95% 70% at 20% 38%, rgba(9, 10, 26, 0.07) 0%, rgba(0, 0, 0, 0) 62%) fixed, radial-gradient(105% 95% at 58% 58%, rgba(9, 10, 26, 0.133) 0%, rgba(0, 0, 0, 0) 68%) fixed, radial-gradient(115% 105% at 102% 104%, rgba(3, 3, 7, 0.18) 0%, rgba(0, 0, 0, 0) 70%) fixed, rgb(10, 10, 11)";
+
     document.body.innerHTML = `
       <style>.part { position: relative; isolation: isolate; height: 120px; } .part::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(38% 46% at 12% 62%, rgba(120, 90, 255, 0.12), rgba(0, 0, 0, 0)); }</style>
       <div class="part"><p style="margin: 0; padding: 20px; color: rgb(237, 237, 237); font: 14px Arial" data-expect-webkit="contrast:review">Pick a carrier</p></div>

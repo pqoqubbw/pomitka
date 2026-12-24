@@ -1,7 +1,7 @@
 import type { RuleContext } from "../types";
 import { backdropIn } from "./backdrop";
 import type { Layer } from "./backdrop";
-import { over, parseColor, toLinear } from "./color";
+import { over as laidOver, parseColor, toLinear } from "./color";
 import type { Rgba } from "./color";
 import {
   inkOver,
@@ -6257,7 +6257,7 @@ const pinnedRange = (style: CSSStyleDeclaration): Bound | null => {
 
   return hull === null
     ? null
-    : boundOf(hull.map((tone) => over(tone, base.rgba)));
+    : boundOf(hull.map((tone) => laidOver(tone, base.rgba)));
 };
 
 const flatCanvas = (tones: Bound, facts: Facts): string => {
@@ -6266,6 +6266,20 @@ const flatCanvas = (tones: Bound, facts: Facts): string => {
 
   return `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:var(--h${facts.hazes.length - 1})"></div>`;
 };
+
+const oddCanvas = (
+  root: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): boolean =>
+  grouped(root) ||
+  bordered(root) ||
+  visibleShadow(root.boxShadow) ||
+  root.contain !== "none" ||
+  style.contain !== "none" ||
+  lazy(root) ||
+  lazy(style) ||
+  offPalette(style) ||
+  style.backgroundClip.includes("text");
 
 const canvasNode = (
   scene: Scene,
@@ -6302,18 +6316,7 @@ const canvasNode = (
   const tiles = canvasTiles(scene.reach, rect, style, root);
   const range = pinnedRange(style);
 
-  if (
-    grouped(root) ||
-    bordered(root) ||
-    visibleShadow(root.boxShadow) ||
-    root.contain !== "none" ||
-    style.contain !== "none" ||
-    lazy(root) ||
-    lazy(style) ||
-    offPalette(style) ||
-    style.backgroundClip.includes("text") ||
-    (tiles === null && range === null)
-  ) {
+  if (oddCanvas(root, style) || (tiles === null && range === null)) {
     return null;
   }
 
