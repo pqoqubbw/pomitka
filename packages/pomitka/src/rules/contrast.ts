@@ -9234,6 +9234,37 @@ const othersAt = (
     : null;
 };
 
+const clippedAcross = (
+  { left, right }: DOMRect,
+  chain: readonly Element[],
+  ctx: RuleContext
+): [from: number, to: number] => {
+  let from = left;
+  let to = right;
+  let slid = 0;
+
+  for (const node of chain) {
+    const layer = readLayer(node, ctx);
+
+    if (layer.clips) {
+      if (
+        SCROLLING.has(layer.style.overflowX) &&
+        node.scrollWidth > node.clientWidth
+      ) {
+        break;
+      }
+
+      const box = rectOf(node, ctx);
+
+      slid += node.scrollLeft;
+      from = Math.max(from, box.left - slid);
+      to = Math.min(to, box.right - slid);
+    }
+  }
+
+  return [from, to];
+};
+
 const wordsBox = (
   el: Element,
   chain: readonly Element[],
@@ -9250,11 +9281,7 @@ const wordsBox = (
     return box;
   }
 
-  const clips = chain
-    .filter((node) => readLayer(node, ctx).clips)
-    .map((node) => rectOf(node, ctx));
-  const left = Math.max(text.left, ...clips.map((clip) => clip.left));
-  const right = Math.min(text.right, ...clips.map((clip) => clip.right));
+  const [left, right] = clippedAcross(text, chain, ctx);
   const from = Math.min(box.left, left);
 
   return new DOMRect(
@@ -9935,7 +9962,7 @@ const SHOWN = { opacityProperty: true, visibilityProperty: true } as const;
 
 const SLID_DOWN = /^matrix\([\d.]+, 0, 0, [\d.]+, 0, (?<by>-?[\d.]+)\)$/u;
 
-const PARKED = /translate[^;]*\b100%/u;
+const PARKED = /(?:translateY\(|translate(?:3d)?\([^,()]*,)\s*-?100%\s*[,)]/u;
 
 const FLAT_SHIFT = /translateZ\(0(?:px)?\)/gu;
 

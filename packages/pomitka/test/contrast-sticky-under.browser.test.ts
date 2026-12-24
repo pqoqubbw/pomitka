@@ -94,4 +94,29 @@ describe("text over a sticky layer of its own section", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each(["auto", "hidden"])(
+    "keeps one answer for a long line while its overflow-x: %s box scrolls",
+    async (overflow) => {
+      document.body.innerHTML = `
+        <div id="row" style="position: relative; overflow-x: ${overflow}; width: 200px; height: 60px; background: #fff">
+          <div style="position: absolute; left: 300px; top: 0; width: 200px; height: 40px; background: #222"></div>
+          <p style="position: relative; margin: 0; font: 16px Arial; white-space: nowrap; color: #333">Some words here that run far beyond the box of this one</p>
+        </div>`;
+
+      const row = document.querySelector("#row");
+      const answers = [];
+
+      for (const left of [0, 100, 250]) {
+        row?.scrollTo(left, 0);
+        engine = await audit("aa", [contrast]);
+        answers.push([...engine.issues.values()].map(({ tier }) => tier));
+        engine.stop();
+      }
+
+      expect(answers).toStrictEqual(
+        answers.map(() => (overflow === "auto" ? ["review"] : []))
+      );
+    }
+  );
 });
