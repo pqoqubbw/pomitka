@@ -150,7 +150,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads pictures on pages that wrap `fetch`, as error trackers and analytics scripts do. The component used to ask there while the CLI and the extension had an answer.
 - `contrast` counts the shadow of a `::before` or `::after` that reaches the text beside it, in the same box or outside it. It used to ignore such a shadow and pass the text. A checkbox or a status dot whose shadow stays clear of the label no longer turns the label into a question.
 - `contrast` gives one answer beside a `::before` or `::after` whose shadow fades, grows or slides in an endless animation, and checks nearby text again when an element or something inside it gains or loses a shadow. A ring that sweeps over the text between two keyframes counts too.
-- `contrast` passes text at the faded edge of a carousel whose track waits for its script (`will-change: transform`). It used to ask until the carousel moved.
+- `contrast` passes text at the faded edge of a carousel whose script has already set the start position of the track, also when that position is 0. It used to ask until the carousel moved.
 - `contrast` reads the background of a `<col>` as a layer under the cells of that column. One painted column used to turn every cell of the table into a question.
 - `contrast` no longer asks about the contents list of a docs page because of the sidebar on the other side. Two pinned columns that share no width can't meet on a page that doesn't scroll sideways.
 - `contrast` ignores a closed menu that keeps a trace of opacity, such as `0.0001`. It used to ask about every text the menu lies over.

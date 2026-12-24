@@ -148,9 +148,9 @@ lines down</p>
         .reel div { display: flex; gap: 40px; min-width: max-content; font: 14px sans-serif; color: rgb(60, 60, 60); }
         .reel p { flex: none; width: 160px; margin: 0; }
       </style>
-      <div class="reel" style="background: rgb(255, 255, 255)"><div style="will-change: transform"><p>Fraud losses fell</p><p>Manual reviews fell</p><p>Approvals went up</p></div></div>
-      <div class="reel" style="background: rgb(255, 255, 255)"><div style="display: block; will-change: transform"><div><p>Fraud losses fell</p><p>Manual reviews fell</p><p>Approvals went up</p></div></div></div>
-      <div class="reel" style="width: 420px; background: rgb(255, 255, 255)"><div style="will-change: transform"><p>Fraud losses fell</p><p>Manual reviews fell</p><p>Approvals went up</p></div></div>
+      <div class="reel" style="background: rgb(255, 255, 255)"><div style="will-change: transform"><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p><p>Approvals went up</p></div></div>
+      <div class="reel" style="background: rgb(255, 255, 255)"><div style="display: block; will-change: transform"><div><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p><p>Approvals went up</p></div></div></div>
+      <div class="reel" style="width: 420px; background: rgb(255, 255, 255)"><div style="will-change: transform"><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p><p data-expect="contrast:review">Approvals went up</p></div></div>
       <div style="width: 300px; max-height: 180px; overflow: hidden; background: rgb(255, 255, 255); mask-image: linear-gradient(rgb(0, 0, 0) 40%, rgba(0, 0, 0, 0))"><div style="will-change: transform; font: 14px/20px Arial, sans-serif; color: rgb(68, 68, 68)"><p style="margin: 0 0 12px; padding: 12px">Great product</p><p style="margin: 0 0 12px; padding: 12px">Twice as fast</p><p data-expect="contrast:certain" style="margin: 0 0 12px; padding: 12px">Support is excellent</p><p style="margin: 0 0 12px; padding: 12px">Would buy it again</p></div></div>
       <div class="reel" style="background: rgb(255, 255, 255)"><div><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p></div></div>`,
     name: "sardine.ai quotes on a track that waits for its script under the fade of a mask",

@@ -3795,6 +3795,20 @@ describe("contrast on more rows taken from real pages", () => {
     }
   });
 
+  it("asks about a list that a finished reveal left with an identity transform", async () => {
+    for (const reveal of [
+      "opacity: 1; transform: translateY(0px); transition: opacity 0.6s ease, transform 0.6s ease",
+      "transform: scale(1); transition: transform 0.3s",
+    ]) {
+      await expect(askedAbout(fadedList(reveal))).resolves.toStrictEqual([
+        "Charlie: review",
+        "Delta: review",
+        "Echo: review",
+        "Fox: review",
+      ]);
+    }
+  });
+
   it("asks about the last rows under a fade that the wrapper draws with a pseudo-element", async () => {
     await expect(askedAbout(hemmed(OLDER + NEWEST))).resolves.toStrictEqual([
       "Newest: review",
@@ -3885,7 +3899,6 @@ describe("contrast on more rows taken from real pages", () => {
       "transform: translate3d(0, 0, 0); will-change: transform",
       "transform: translateX(-0.5px); will-change: transform",
       "transform: translateX(-10px)",
-      "translate: 0px; transition: translate 0.3s",
       "transform: translate3d(16px, 0, 0); transition-property: transform",
       "transform: translateX(-140px)",
       "translate: calc(0% - 140px) 0; transition: translate 0.3s",
@@ -3897,6 +3910,17 @@ describe("contrast on more rows taken from real pages", () => {
       "Alpha: certain",
       "Delta: certain",
     ]);
+
+    for (const track of [
+      "will-change: transform",
+      "translate: 0px; transition: translate 0.3s",
+      "transform: matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1); transition: opacity 1s, transform 1s",
+    ]) {
+      await expect(askedAbout(tape(track))).resolves.toStrictEqual([
+        "Alpha: review",
+        "Delta: review",
+      ]);
+    }
   });
 
   it("does not take a shift of a few pixels for a slide that lifts a mask", async () => {

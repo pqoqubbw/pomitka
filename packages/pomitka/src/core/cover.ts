@@ -962,11 +962,11 @@ const movedBy = (el: Element, s: CSSStyleDeclaration): Moved | null => {
   const posed = eased && (inline || s.translate !== "none");
 
   const hintFor = (offset: number, sure: boolean): Slide => {
-    if (Math.abs(offset) > 1 || posed || sure) {
+    if (Math.abs(offset) > 1 || (sure && inline)) {
       return "far";
     }
 
-    return inline ? "near" : "still";
+    return inline || posed || sure ? "near" : "still";
   };
 
   return {

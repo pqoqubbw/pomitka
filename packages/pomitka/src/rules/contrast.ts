@@ -2627,6 +2627,10 @@ const slidOver = (
     return "still";
   }
 
+  if (axes === null) {
+    return SLID[x === "still" || y === "far" ? y : x];
+  }
+
   return maskIsInert(style, box, seen, {
     x: x === "far" ? FREELY : null,
     y: y === "far" ? FREELY : null,
