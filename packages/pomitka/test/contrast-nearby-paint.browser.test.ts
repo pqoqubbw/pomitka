@@ -169,4 +169,28 @@ describe("paint near a text", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it("reads text inside a line that runs around a card", async () => {
+    const line = (radius: string): string =>
+      `<svg aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none"><rect width="100%" height="100%" ${radius} pathLength="100" fill="none" stroke="lab(78.5 -64.9 39.7)" stroke-width="2" stroke-dasharray="12 88" style="animation: run 9s steps(100) infinite"></rect></svg>`;
+
+    document.body.innerHTML = `<style>@keyframes run { to { stroke-dashoffset: -100; } }</style>${[
+      `rx="16"`,
+      `rx="50%"`,
+      "",
+    ]
+      .map(
+        (radius) => `
+        <div style="position: relative; width: 320px; height: 120px; margin: 20px; background: rgb(0, 0, 0); color: rgb(255, 255, 255); font: 14px/20px Arial">
+          ${line(radius)}
+          <p style="position: absolute; left: 100px; top: 50px; margin: 0">Builds in half the time</p>
+          <p style="position: absolute; left: 100px; top: -10px; margin: 0" ${REVIEW}>Fast</p>
+        </div>`
+      )
+      .join("")}`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

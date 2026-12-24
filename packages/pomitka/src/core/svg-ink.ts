@@ -396,6 +396,43 @@ const lineData = (el: SVGGeometryElement): string => {
   return `M${x1} ${y1}L${x2} ${y2}`;
 };
 
+const cornerOf = (own: string, other: string, half: number): number => {
+  const value = own === "auto" || own === "" ? other : own;
+  const size = leadingNumber(value) || 0;
+
+  return Math.min(half, value.endsWith("%") ? (size / 50) * half : size);
+};
+
+const rectData = (el: SVGGeometryElement): string => {
+  const { height, width, x, y } = el.getBBox();
+  const { rx, ry } = getComputedStyle(el);
+  const across = cornerOf(rx, ry, width / 2);
+  const down = cornerOf(ry, rx, height / 2);
+
+  if (width === 0 || height === 0) {
+    return "";
+  }
+
+  if (across === 0 || down === 0) {
+    return `M${x} ${y}h${width}v${height}h${-width}Z`;
+  }
+
+  const arc = (dx: number, dy: number): string =>
+    `a${across} ${down} 0 0 1 ${dx} ${dy}`;
+
+  return [
+    `M${x + across} ${y}`,
+    `H${x + width - across}`,
+    arc(across, down),
+    `V${y + height - down}`,
+    arc(-across, down),
+    `H${x + across}`,
+    arc(-across, -down),
+    `V${y + down}`,
+    `${arc(across, -down)}Z`,
+  ].join("");
+};
+
 const linesOf = (
   el: SVGGeometryElement,
   step: number,
@@ -422,6 +459,8 @@ const linesOf = (
     data = pathData(el);
   } else if (tag === "line") {
     data = lineData(el);
+  } else if (tag === "rect") {
+    data = rectData(el);
   } else if (tag === "polyline" || tag === "polygon") {
     data = pointList(el, tag === "polygon");
   }
