@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
@@ -10,6 +11,33 @@ const svg = (shape: string): string =>
   `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">${shape}</svg>`)}")`;
 
 const GRAIN = svg('<rect width="4" height="4" fill="#ddd"/>');
+
+const tile = (fill: string, dot: string, size: number): string => {
+  const canvas = document.createElement("canvas");
+  const pen = canvas.getContext("2d");
+
+  canvas.width = 8;
+  canvas.height = 8;
+
+  if (pen !== null) {
+    pen.fillStyle = fill;
+    pen.fillRect(0, 0, 8, 8);
+    pen.fillStyle = dot;
+    pen.fillRect(2, 2, size, size);
+  }
+
+  return `url("${canvas.toDataURL()}")`;
+};
+
+const DASHES =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath fill='%23ccd' d='M0 0h24v2H0z'/%3E%3C/svg%3E\")";
+
+const SHARP = server.browser === "chromium" ? "pass" : "review";
+
+const glassBar = (id: string, gap: string, ink: string): string =>
+  `<div class="page"><header><i style="margin-right: ${gap}"></i><a id="${id}" style="color: ${ink}">Sign in</a></header><div class="dots"></div></div>`;
+
+const PLATE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#eee"/></svg>')}`;
 
 const TEETH = svg('<rect width="4" height="8"/>');
 
@@ -23,6 +51,12 @@ const FAILS = REPLAYS ? "certain" : "review";
 const revealed = (id: string, sheet: string): string =>
   `<div><main class="paper sheet" style="${sheet}"></main>
     <footer class="paper"><p id="${id}">Every price is public.</p></footer></div>`;
+
+const pill = (id: string, kind: string): string =>
+  `<p><a class="pill ${kind}"><u class="rim"><i class="beam"></i></u><span id="${id}">Build with agents</span></a></p>`;
+
+const stage = (id: string, pin: string, ink: string): string =>
+  `<div class="stage"><img alt="" src="${PLATE}" class="plate"><div class="pin" style="${pin}"><p id="${id}" style="color: ${ink}">Summary</p></div><div style="height: 800px"></div></div>`;
 
 const engines: Engine[] = [];
 
@@ -415,6 +449,158 @@ describe("contrast of text beside decoration that never reaches it", () => {
       dim: "certain",
       label: "pass",
       pulled: "review",
+    });
+  });
+
+  it("ignores a beam that a mask keeps on the border, wherever it runs", async () => {
+    await expect(
+      verdicts(
+        `.pill { position: relative; display: inline-flex; padding: 8px 16px; border: 1px solid #ddd; border-radius: 99px; overflow: hidden; background: #eef; }
+        .rim { position: absolute; inset: 0; border: 1px solid transparent; border-radius: inherit; mask-image: linear-gradient(transparent, transparent), linear-gradient(#000, #000); mask-clip: padding-box, border-box; -webkit-mask-composite: source-in; mask-composite: intersect; }
+        .beam { position: absolute; width: 44px; aspect-ratio: 1; background: linear-gradient(to left, #ff7ad9, #67e8f9, transparent); animation: run 2s linear infinite; }
+        .cut .rim { padding: 1px; border: 0; mask-image: linear-gradient(#000, #000), linear-gradient(#000, #000); mask-clip: content-box, border-box; -webkit-mask-composite: xor; mask-composite: exclude; }
+        .faint { color: #aaa; }
+        .thick .rim { border-width: 14px; }
+        .open .rim { -webkit-mask-composite: source-over; mask-composite: add; }
+        .slid .rim { animation: slide 2s linear infinite; }
+        .thick .beam, .open .beam, .slid .beam { width: 200px; }
+        @keyframes run { to { transform: translateX(120px); } }
+        @keyframes slide { to { transform: translateX(120px); } }`,
+        `${pill("ring", "")}${pill("cut", "cut")}${pill("faint", "faint")}${pill("thick", "thick")}${pill("open", "open")}${pill("slid", "slid")}`
+      )
+    ).resolves.toStrictEqual({
+      cut: "pass",
+      faint: "certain",
+      open: "review",
+      ring: "pass",
+      slid: "review",
+      thick: "review",
+    });
+  });
+
+  it("does not let a sticky box travel where nothing can move it", async () => {
+    await expect(
+      verdicts(
+        `.stage { position: relative; width: 600px; height: 300px; overflow: hidden; background: #222 ${svg('<rect width="4" height="8" fill="#333"/>')}; }
+        .pin { position: sticky; width: 200px; }
+        .pin p { margin: 0; padding: 10px; }
+        .plate { position: absolute; z-index: 1; left: 0; top: 160px; width: 250px; height: 60px; }
+        .beside .plate { left: 300px; top: 0; }`,
+        `${stage("loose", "", "#ddd")}${stage("faint", "", "#777")}${stage("stuck", "top: 0", "#ddd")}<div class="beside">${stage("dull", "top: 0", "#777")}</div>`
+      )
+    ).resolves.toStrictEqual({
+      dull: "certain",
+      faint: "certain",
+      loose: "pass",
+      stuck: "pass",
+    });
+  });
+
+  it("reads a label under rules that a grid keeps in their own row", async () => {
+    await expect(
+      verdicts(
+        `body { background: #fafafa; }
+        .label { display: grid; grid-template-columns: auto 1fr; gap: 20px 0; color: #737373; }
+        .label::before, .label::after { content: ""; grid-row: 1; height: 1px; background: #000; }
+        .pulled::before { height: 70px; margin-bottom: -60px; background: #737373; }
+        .tinted { position: relative; }
+        .tint { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.01); }
+        .tinted .label { position: relative; }`,
+        `<div class="label" id="ruled">Acquisition</div>
+        <div class="label" id="faint" style="color: #aaa">Acquisition</div>
+        <div class="label pulled" id="pulled">Acquisition</div>
+        <div class="tinted"><div class="tint"></div><div class="label" id="tinted">Acquisition</div></div>`
+      )
+    ).resolves.toStrictEqual({
+      faint: FAILS,
+      pulled: "review",
+      ruled: PROVEN,
+      tinted: "review",
+    });
+  });
+
+  it("gives a faint shadow of a tab indicator less doubt than a dark one", async () => {
+    await expect(
+      verdicts(
+        `.tabs { position: relative; display: inline-flex; padding: 4px; background: #eee; }
+        .tabs i { position: absolute; left: 4px; top: 4px; width: 100px; height: 36px; background: rgb(70, 122, 137); box-shadow: 0 0 transparent, 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
+        .tabs span { position: relative; width: 100px; overflow: hidden; text-overflow: ellipsis; font: 14px/36px Arial, sans-serif; text-align: center; color: #fff; }
+        .faint i { background: rgb(77, 130, 146); }
+        .dark i { box-shadow: 0 1px 2px 0 #000; }`,
+        `<div class="tabs"><i></i><span id="tab">Summary</span></div>
+        <div class="tabs faint"><i></i><span id="faint">Summary</span></div>
+        <div class="tabs dark"><i></i><span id="dark">Summary</span></div>`
+      )
+    ).resolves.toStrictEqual({
+      dark: "review",
+      faint: "certain",
+      tab: PROVEN,
+    });
+  });
+
+  it("reads text over a drawing on a page with a border, except beside the border", async () => {
+    const plate = "<i></i>";
+
+    await expect(
+      verdicts(
+        `html { border-top: 12px solid #000; }
+        .row { position: relative; height: 40px; }
+        .row i { position: absolute; inset: 0; background: #222 ${tile("#222", "#333", 4)}; opacity: 0.9; }
+        .row p { position: relative; margin: 0; color: #ddd; }`,
+        `<div class="row" style="margin-top: -12px">${plate}<p id="near">Read more</p></div>
+        <div class="row">${plate}<p id="far">Read more</p></div>`
+      )
+    ).resolves.toStrictEqual({ far: PROVEN, near: "review" });
+  });
+
+  it("ignores a chart that its clip-path has shut, with room above and below", async () => {
+    await expect(
+      verdicts(
+        `.chart { position: relative; height: 40px; }
+        .chart i { position: absolute; inset: 0; background: ${GRAIN}; }`,
+        `<div class="chart"><i style="clip-path: inset(-40px 100% -40px 0)"></i><span id="shut" style="color: #666">Alert</span></div>
+        <div class="chart"><i style="clip-path: inset(-40px 100% -40px 0)"></i><span id="faint" style="color: #aaa">Alert</span></div>`
+      )
+    ).resolves.toStrictEqual({ faint: "certain", shut: "pass" });
+  });
+
+  it("ignores an icon beside a link in a glass header, not one under it", async () => {
+    await expect(
+      verdicts(
+        `.page { position: relative; height: 300px; background: #f6f8fb; }
+        .dots { position: absolute; inset: 0; background: ${DASHES}; }
+        header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; height: 60px; background: rgba(246, 248, 251, 0.82); backdrop-filter: blur(24px); }
+        header i { width: 16px; height: 16px; background: #5b6b80; mask: ${TEETH}; }
+        header a { position: relative; }`,
+        `${glassBar("beside", "8px", "#5b6b80")}${glassBar("faint", "8px", "#aaa")}${glassBar("under", "-16px", "#5b6b80")}`
+      )
+    ).resolves.toStrictEqual({
+      beside: SHARP,
+      faint: "certain",
+      under: "review",
+    });
+  });
+
+  it("asks about a link beside a logo that paints past its own box or pulses, in a glass header", async () => {
+    const wide = "M0 0h24v24H0zM30 2h64v20H30z";
+
+    await expect(
+      verdicts(
+        `header { position: sticky; top: 0; display: flex; align-items: center; height: 60px; padding: 0 20px; background: rgba(246, 248, 251, 0.82); backdrop-filter: blur(24px); }
+        svg { display: block; }
+        .open svg { overflow: visible; }
+        .dashes { height: 200px; background: #f6f8fb ${DASHES}; }
+        .pulse { width: 16px; height: 16px; animation: pulse 60s infinite; }
+        @keyframes pulse { 50% { box-shadow: 0 0 0 80px #000; } }
+        header a + a, header b + a { margin-left: 12px; position: relative; color: #465266; }`,
+        `<header class="open"><a><svg viewBox="0 0 24 24" width="24" height="24"><path d="${wide}" fill="#345"/></svg></a><a id="open">Sign in now</a></header>
+        <header><a><svg viewBox="0 0 24 24" width="24" height="24"><path d="${wide}" fill="#345"/></svg></a><a id="shut">Sign in now</a></header>
+        <div class="dashes"><header><b class="pulse"></b><a id="pulse">Sign in now</a></header></div>`
+      )
+    ).resolves.toStrictEqual({
+      open: "review",
+      pulse: "review",
+      shut: "pass",
     });
   });
 });

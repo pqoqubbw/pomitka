@@ -2,7 +2,7 @@ import { parseColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, firstOwnHit, STYLE_OPAQUE } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
-import { PINNED } from "../core/keywords";
+import { pinsAt } from "../core/pinned";
 import { code, note } from "../core/sheet";
 import { onKeyboardFocus, settle, wait } from "../live/keyboard";
 import type {
@@ -70,7 +70,7 @@ const pinnedCover = (hit: Element, focused: Element): Element | null => {
 
     opaque ||= paints(node);
 
-    if (PINNED.has(getComputedStyle(node).position)) {
+    if (pinsAt(getComputedStyle(node))) {
       return opaque && closestOf(node, EXEMPT) === null ? node : null;
     }
   }

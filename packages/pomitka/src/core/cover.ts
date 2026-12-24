@@ -28,9 +28,9 @@ import type { Free, Tones } from "./fills";
 import { FOREIGN } from "./foreign";
 import { canClip, holdsAbsolute } from "./holds";
 import { gradientHull, stopTones } from "./hull";
-import { CLIPS, PINNED, PSEUDOS, SCROLLING } from "./keywords";
+import { CLIPS, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList, frameFills, hasFrame } from "./layers";
-import { maskIsInert } from "./mask";
+import { maskClears, maskIsInert } from "./mask";
 import { scrubbed } from "./motion";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
@@ -44,6 +44,7 @@ import {
   paintsOver,
   raisedIn,
 } from "./order";
+import { pinsAt } from "./pinned";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
 import { everlasting, keysIn, pulsesOf, shadowsOf } from "./pulse";
@@ -1751,7 +1752,7 @@ const visit = (
   const walk = walkOf(el, from, s);
   const { spill } = walk;
 
-  const pinnedHere = walk.pinned === null && PINNED.has(s.position);
+  const pinnedHere = walk.pinned === null && pinsAt(s);
   const pinned = pinnedHere ? el : walk.pinned;
 
   if (pinnedHere) {
@@ -2699,6 +2700,75 @@ const arriving = (el: Element, index: Index): boolean => {
   return false;
 };
 
+const rectOfBox = ({ bottom, left, right, top }: Box): DOMRect =>
+  new DOMRect(left, top, right - left, bottom - top);
+
+const holeOver = (
+  from: Element,
+  island: Island,
+  index: Index
+): Element | null => {
+  const moving = movingOf(index);
+  let hole: Element | null = null;
+
+  for (
+    let at: Element | null = from;
+    at && at !== island;
+    at = flatParentOf(at)
+  ) {
+    const s = getComputedStyle(at);
+
+    if (hole !== null && (s.filter !== "none" || moving.has(at))) {
+      return null;
+    }
+
+    if (
+      hole === null &&
+      s.maskImage !== "" &&
+      s.maskImage !== "none" &&
+      !moving.has(at)
+    ) {
+      hole = at;
+    }
+  }
+
+  return hole !== null && steadyBox(hole) ? hole : null;
+};
+
+const cutAway = (
+  { el, island }: Painter,
+  region: Box,
+  index: Index,
+  ctx: RuleContext
+): boolean => {
+  const hole = sliced(ctx, "cover:holes", el, () =>
+    holeOver(el, island, index)
+  );
+
+  if (hole === null) {
+    return false;
+  }
+
+  const { x, y } = sliced(ctx, "cover:origins", island, () =>
+    islandOrigin(island)
+  );
+
+  return maskClears(
+    getComputedStyle(hole),
+    hole.getBoundingClientRect(),
+    rectOfBox(shift(region, -x, -y))
+  );
+};
+
+const shows = (
+  painter: Painter,
+  region: Box,
+  index: Index,
+  query: Query
+): boolean =>
+  glyphsMeet(painter, region, query) &&
+  !cutAway(painter, region, index, query.ctx);
+
 const hitsIsland = (
   index: Index,
   island: Island,
@@ -2729,7 +2799,7 @@ const hitsIsland = (
         ) &&
         !below(painter, query) &&
         !query.kin.related(painter.el) &&
-        glyphsMeet(painter, region, query) &&
+        shows(painter, region, index, query) &&
         !(query.visual && ghostOf(painter, index, query.seen)) &&
         hitsPainter(index, painter, { done, query, region })
       ) {
@@ -3081,7 +3151,7 @@ const stillBox = (
   s: CSSStyleDeclaration,
   pinned: Element
 ): boolean =>
-  !PINNED.has(s.position) &&
+  !pinsAt(s) &&
   s.overflowX !== "clip" &&
   s.overflowY !== "clip" &&
   node.scrollHeight <= node.clientHeight &&
@@ -3094,8 +3164,7 @@ const portOf = (
   outer: Element | null
 ): Port | null => {
   if (
-    node !== outer ||
-    !scrolls(s) ||
+    scrolls(s) !== (node === outer) ||
     getComputedStyle(pinned).top.endsWith("%") ||
     (node.scrollWidth > node.clientWidth && !unstuckAcross(pinned))
   ) {
@@ -3141,9 +3210,7 @@ const portAround = (
 
     if (
       !viewportFlow(node) &&
-      (PINNED.has(s.position) ||
-        !FREE_FLOW.has(s.overflowX) ||
-        !FREE_FLOW.has(s.overflowY))
+      (pinsAt(s) || !FREE_FLOW.has(s.overflowX) || !FREE_FLOW.has(s.overflowY))
     ) {
       if (stillBox(node, s, pin.el)) {
         return "still";
@@ -3233,7 +3300,7 @@ const frameAround = (pin: Pinned): Box | null => {
       loose = free && s.position === "static";
     }
 
-    if (PINNED.has(s.position) || s.filter !== "none") {
+    if (pinsAt(s) || s.filter !== "none") {
       return null;
     }
 
@@ -3461,9 +3528,6 @@ const sharedBox = (box: Box, band: Box): Box | null => {
 
   return left < right && top < bottom ? { bottom, left, right, top } : null;
 };
-
-const rectOfBox = ({ bottom, left, right, top }: Box): DOMRect =>
-  new DOMRect(left, top, right - left, bottom - top);
 
 const meetAt = (
   pin: Pinned,

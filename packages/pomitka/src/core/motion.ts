@@ -7,6 +7,7 @@ import { PSEUDOS, REDUCE_QUERY } from "./keywords";
 import { argsOfList, cycled } from "./layers";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
+import { pinsAt } from "./pinned";
 import { mayHavePseudos } from "./pseudo";
 
 type Leave = { at: number; source: HTMLElement };
@@ -403,13 +404,11 @@ const leaveOf = (
   return { at: from + (cover * percentIn(startTime)) / 100, source };
 };
 
-const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
-
 const flowsIn = (el: Element, source: Element): boolean => {
   let node: Element | null = el;
 
   while (node !== null && node !== source) {
-    if (PINNED.has(getComputedStyle(node).position)) {
+    if (pinsAt(getComputedStyle(node))) {
       return false;
     }
 

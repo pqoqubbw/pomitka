@@ -23,8 +23,6 @@ const TABLE_ROLES: ReadonlySet<string> = new Set(["table", "grid", "treegrid"]);
 
 const SCROLLING: ReadonlySet<string> = new Set(["auto", "scroll"]);
 
-const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
-
 const CLIPS: ReadonlySet<string> = new Set(["hidden", "clip"]);
 
 const OUT_OF_FLOW: ReadonlySet<string> = new Set(["absolute", "fixed"]);
@@ -88,7 +86,6 @@ export {
   FIELD_TAGS,
   HUMAN_TEXT,
   OUT_OF_FLOW,
-  PINNED,
   PRESENTATIONAL,
   PSEUDOS,
   REDUCE_QUERY,

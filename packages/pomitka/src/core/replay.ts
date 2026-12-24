@@ -65,7 +65,7 @@ import { SOLID, inkCells, typeOf } from "./glyphs";
 import type { Type } from "./glyphs";
 import { gradientHull, opaqueGradient } from "./hull";
 import { inkRects, inksMeet } from "./ink";
-import { PSEUDOS, SIDES, SCROLLING, PINNED, GRADIENTS } from "./keywords";
+import { PSEUDOS, SIDES, SCROLLING, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
 import { argsOfList, attachedOf, frameFills } from "./layers";
 import { lazy as once } from "./lazy";
@@ -96,6 +96,7 @@ import {
   picturesIdle,
 } from "./picture";
 import type { Box, Drawn, Levels, Picture } from "./picture";
+import { pinsAt } from "./pinned";
 import {
   drawingAt,
   pause,
@@ -159,7 +160,7 @@ type Facts = {
   harsh: boolean;
   mixed: boolean;
   sheer: boolean;
-  haze: boolean;
+  haze: number;
   blur: number;
   smear: number;
   loading: boolean;
@@ -201,6 +202,7 @@ type Outcome = {
   loose: boolean;
   veiled: boolean;
   clear: readonly Element[];
+  even: boolean;
   letters: readonly Witness[];
   spot: Spot | null;
 };
@@ -603,10 +605,21 @@ const split = (value: string): string[] => {
 
 const LENGTH = /(?<size>-?[\d.]+)px/gu;
 
-const hazy = (shadow: string): boolean =>
-  split(shadow).some(
-    (layer) => Number([...layer.matchAll(LENGTH)][2]?.groups?.size ?? 0) > 0
-  );
+const SHADOW_REST = /\s(?:-?[\d.e-]+px|inset)(?=\s|$)/gu;
+
+const alphaOf = (color: string): number => parseColor(color)?.rgba.a ?? 1;
+
+const hazy = (shadow: string): number => {
+  let sum = 0;
+
+  for (const layer of split(shadow)) {
+    if (Number([...layer.matchAll(LENGTH)][2]?.groups?.size ?? 0) > 0) {
+      sum += alphaOf(layer.replaceAll(SHADOW_REST, "").trim());
+    }
+  }
+
+  return sum;
+};
 
 const haloOf = (style: CSSStyleDeclaration): number => {
   const shadows = visibleShadow(style.boxShadow)
@@ -709,8 +722,6 @@ const hemmed = (
     },
   };
 };
-
-const alphaOf = (color: string): number => parseColor(color)?.rgba.a ?? 1;
 
 const widthOf = (style: CSSStyleDeclaration, side: string): number =>
   leadingNumber(style.getPropertyValue(`border-${side}-width`)) || 0;
@@ -1032,7 +1043,7 @@ const drags = (el: Element, style: CSSStyleDeclaration): boolean =>
   raised(el) || (!portal(el) && scrolls(el, style));
 
 const drifts = (el: Element, style: CSSStyleDeclaration): boolean =>
-  PINNED.has(style.position) || drags(el, style);
+  pinsAt(style) || drags(el, style);
 
 const linesOf = (el: Element): DOMRect[] => {
   const range = DOC.createRange(document);
@@ -1655,7 +1666,7 @@ const slipOf = (chain: readonly Element[]): Point => {
       slip.x += spare(el.scrollLeft);
       slip.y += spare(el.scrollTop);
 
-      if (PINNED.has(getComputedStyle(el).position)) {
+      if (pinsAt(getComputedStyle(el))) {
         return slip;
       }
     }
@@ -2052,6 +2063,7 @@ type Sketch = {
   count: number;
   defs: string;
   servers: Map<Element, string | null>;
+  tiled: boolean;
 };
 
 const attrsOf = (
@@ -2147,6 +2159,35 @@ const stopsOf = (el: Element, sketch: Sketch): string | null => {
   return out;
 };
 
+const TILED: readonly (readonly [string, RegExp])[] = [
+  ...VIEWED,
+  ["height", LENGTHS],
+  ["patternContentUnits", WORDS],
+  ["patternTransform", TURNS],
+  ["patternUnits", WORDS],
+  ["width", LENGTHS],
+  ["x", LENGTHS],
+  ["y", LENGTHS],
+];
+
+const tileIn = (el: Element, sketch: Sketch): string | null => {
+  const { near, tiled } = sketch;
+
+  if (["href", "xlink:href"].some((name) => attrOf(el, name) !== null)) {
+    return null;
+  }
+
+  sketch.near = null;
+  sketch.tiled = true;
+
+  const body = shapesIn(el, sketch);
+
+  sketch.near = near;
+  sketch.tiled = tiled;
+
+  return body;
+};
+
 const serverOf = (el: Element, sketch: Sketch): string | null => {
   const known = sketch.servers.get(el);
 
@@ -2156,14 +2197,24 @@ const serverOf = (el: Element, sketch: Sketch): string | null => {
 
   const tag = tagOf(el);
   const style = getComputedStyle(el);
-  const attrs = GRADIENTS.has(tag) && flatTurn(style) ? attrsOf(el) : null;
-  const stops = attrs === null ? null : stopsOf(el, sketch);
+  const tiled = tag === "pattern";
+  const attrs =
+    (tiled || GRADIENTS.has(tag)) && flatTurn(style)
+      ? attrsOf(el, tiled ? TILED : GEOMETRY)
+      : null;
+
+  sketch.servers.set(el, null);
+
+  const inner = tiled ? tileIn(el, sketch) : stopsOf(el, sketch);
   let name: string | null = null;
 
-  if (attrs !== null && stops !== null) {
+  if (attrs !== null && inner !== null) {
     const body = `${attrs}${styled(
-      carried(style, ["color-interpolation", "transform"])
-    )}>${stops}</${tag}>`;
+      carried(
+        style,
+        tiled ? ["overflow", "transform"] : ["color-interpolation", "transform"]
+      )
+    )}>${inner}</${tag}>`;
 
     name = `v${hashOf(body).replaceAll(":", "-")}`;
     sketch.count += 1;
@@ -2646,6 +2697,7 @@ const blankOf = (
   sketch.count += 1;
 
   if (
+    sketch.tiled ||
     source === null ||
     source.contains(sketch.root) ||
     fancy(style) ||
@@ -2705,6 +2757,12 @@ const NESTED: readonly (readonly [string, RegExp])[] = [
   ...VIEWED,
   ["height", LENGTHS],
   ["width", LENGTHS],
+];
+
+const PLACED: readonly (readonly [string, RegExp])[] = [
+  ...NESTED,
+  ["x", LENGTHS],
+  ["y", LENGTHS],
 ];
 
 const COMPOUND = /^[\w*.#-]+$/u;
@@ -2941,6 +2999,31 @@ const untouched = (style: CSSStyleDeclaration): boolean =>
   !masked(style) &&
   style.animationName === "none";
 
+const framedIn = (
+  source: Element,
+  frame: CSSStyleDeclaration,
+  attrs: string,
+  sketch: Sketch,
+  from: Element
+): string | null => {
+  const { near, root } = sketch;
+
+  sketch.near = null;
+  sketch.root = from;
+
+  const body = shapesIn(source, sketch);
+
+  sketch.near = near;
+  sketch.root = root;
+  sketch.count += 1;
+
+  return body === null
+    ? null
+    : `<svg${attrs}${styled(
+        carried(frame, ["opacity", "overflow", "visibility"])
+      )}>${body}</svg>`;
+};
+
 const usedIn = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -2977,22 +3060,36 @@ const usedIn = (
     return null;
   }
 
-  const { near, root } = sketch;
+  const inner = framedIn(source, frame, attrs, sketch, source);
 
-  sketch.near = null;
-  sketch.root = source;
-
-  const body = shapesIn(source, sketch);
-
-  sketch.near = near;
-  sketch.root = root;
-  sketch.count += 1;
-
-  return body === null
+  return inner === null
     ? null
-    : `<g${styled(carried(style, ["opacity", "visibility"]))}><svg${attrs}${styled(
-        carried(frame, ["opacity", "overflow", "visibility"])
-      )}>${body}</svg></g>`;
+    : `<g${styled(carried(style, ["opacity", "visibility"]))}>${inner}</g>`;
+};
+
+const readsAttrs = (): boolean => "mozInnerScreenX" in window;
+
+const nestedIn = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  sketch: Sketch
+): string | null => {
+  const host = tagOf(el) === "svg" ? parentOf(el) : null;
+  const attrs = host === null ? null : attrsOf(el, PLACED);
+
+  return host === null ||
+    attrs === null ||
+    !untouched(style) ||
+    radiiOf(style).length > 0 ||
+    !sizedByAttrs(el, host, style) ||
+    !(
+      readsAttrs() ||
+      PLACES.slice(0, 2).every((name) =>
+        sameSize(attrOf(el, name) ?? "0", style.getPropertyValue(name))
+      )
+    )
+    ? null
+    : framedIn(el, style, attrs, sketch, sketch.root);
 };
 
 const aimed = (el: Element): boolean =>
@@ -3018,7 +3115,11 @@ const shapeOf = (el: Element, sketch: Sketch): string | null => {
   }
 
   if (BLANKED.has(tag)) {
-    return usedIn(el, style, sketch) ?? blankOf(el, style, sketch);
+    return (
+      nestedIn(el, style, sketch) ??
+      usedIn(el, style, sketch) ??
+      blankOf(el, style, sketch)
+    );
   }
 
   const attrs = SHAPES.has(tag) ? attrsOf(el) : null;
@@ -3086,6 +3187,7 @@ const sketched = (
     near,
     root: el,
     servers: new Map(),
+    tiled: false,
   };
   const attrs = attrsOf(el, VIEWED);
   const body = attrs === null ? null : shapesIn(el, sketch);
@@ -3714,7 +3816,7 @@ const floorIn = (chain: readonly Element[], area: DOMRect): Element | null => {
       return floor;
     }
 
-    floor = PINNED.has(style.position) || scrolls(el, style) ? null : floor;
+    floor = pinsAt(style) || scrolls(el, style) ? null : floor;
 
     if (!scrolls(el, style) && opaqueOver(el, style, area)) {
       floor = el;
@@ -3794,11 +3896,7 @@ const flatlyUnder = (scene: Scene, el: Element): DOMRect | null => {
   ) {
     const style = getComputedStyle(at);
 
-    if (
-      PINNED.has(style.position) ||
-      tilted(style) ||
-      !inertFilter(style.filter)
-    ) {
+    if (pinsAt(style) || tilted(style) || !inertFilter(style.filter)) {
       return null;
     }
   }
@@ -5429,7 +5527,7 @@ const skinOf = (node: Node, facts: Facts, scene: Scene): string[] => {
   facts.wide ||= paintsOf(style).some(vivid);
 
   if (visibleShadow(style.boxShadow)) {
-    facts.haze ||= hazy(style.boxShadow);
+    facts.haze = Math.min(facts.haze + hazy(style.boxShadow), 1);
     decl.push(`box-shadow:${style.boxShadow}`);
   }
 
@@ -7291,7 +7389,7 @@ const newFacts = (): Facts => ({
   foreign: 0,
   ground: null,
   harsh: false,
-  haze: false,
+  haze: 0,
   hazes: [],
   loading: false,
   masks: 0,
@@ -7425,7 +7523,6 @@ const oddCanvas = (
   style: CSSStyleDeclaration
 ): boolean =>
   grouped(root) ||
-  bordered(root) ||
   visibleShadow(root.boxShadow) ||
   root.contain !== "none" ||
   style.contain !== "none" ||
@@ -7433,6 +7530,29 @@ const oddCanvas = (
   lazy(style) ||
   offPalette(style) ||
   style.backgroundClip.includes("text");
+
+const offRim = (
+  scene: Scene,
+  rect: DOMRect,
+  root: CSSStyleDeclaration
+): boolean => {
+  const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map((side) =>
+    widthOf(root, side)
+  );
+
+  return (
+    scene.frame === null &&
+    within(
+      scene.reach,
+      new DOMRect(
+        rect.left + left,
+        rect.top + top,
+        rect.width - left - right,
+        rect.height - top - bottom
+      )
+    )
+  );
+};
 
 const canvasLifts = (
   { rect, style }: Node,
@@ -7481,7 +7601,11 @@ const canvasNode = (
   const tiles = canvasTiles(scene.reach, rect, style, root);
   const range = pinnedRange(style);
 
-  if (oddCanvas(root, style) || (tiles === null && range === null)) {
+  if (
+    oddCanvas(root, style) ||
+    (bordered(root) && !offRim(scene, rect, root)) ||
+    (tiles === null && range === null)
+  ) {
     return null;
   }
 
@@ -7680,6 +7804,8 @@ const beside = (
     scene.lines.length === 0 ||
     !(scene.glass?.contains(node) ?? false) ||
     SPREADING.test(style.filter) ||
+    (tagOf(node) === "svg" && style.overflowX === "visible") ||
+    node.getAnimations().length > 0 ||
     boxedPseudo(node, scene.ctx, true)
   ) {
     return false;
@@ -7690,8 +7816,13 @@ const beside = (
   return !scene.lines.some((line) => meets(line, box));
 };
 
-const steadyBy = (scene: Scene, node: Element, position: string): boolean => {
+const steadyBy = (
+  scene: Scene,
+  node: Element,
+  style: CSSStyleDeclaration
+): boolean => {
   const { chain, scope } = scene;
+  const { position } = style;
   const parent = flatParentOf(node);
   const holder =
     position === "absolute" && node instanceof HTMLElement
@@ -7706,8 +7837,8 @@ const steadyBy = (scene: Scene, node: Element, position: string): boolean => {
     chain.indexOf(parent) >= from &&
     from >= 0 &&
     from < to &&
-    !PINNED.has(position) &&
-    !PINNED.has(scoped.position) &&
+    !pinsAt(style) &&
+    !pinsAt(scoped) &&
     !raised(scope) &&
     chain.slice(from, to).every((el) => !drifts(el, getComputedStyle(el)))
   );
@@ -7739,7 +7870,7 @@ const rimOutside = (
     scene.ctx.shadowRootOf(node) !== null ||
     boxedPseudo(node, scene.ctx, true) ||
     node.getAnimations().length > 0 ||
-    !steadyBy(scene, node, style.position)
+    !steadyBy(scene, node, style)
   ) {
     return false;
   }
@@ -8007,9 +8138,7 @@ const climbed = (
 };
 
 const lastBar = (scene: Scene): Element | null => {
-  const bar = scene.chain.find((el) =>
-    PINNED.has(getComputedStyle(el).position)
-  );
+  const bar = scene.chain.find((el) => pinsAt(getComputedStyle(el)));
 
   return bar !== undefined && restsLast(scene, bar) ? bar : null;
 };
@@ -8067,7 +8196,9 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
     const soft = band && smeared(scene, node);
     const above = band === soft && paintsAbove(node, scene.el);
 
-    const spared = above && !band && sparesText(scene, node, style);
+    const spared =
+      !band &&
+      (above ? sparesText(scene, node, style) : beside(scene, node, style));
 
     if (spared === true) {
       return true;
@@ -8370,9 +8501,9 @@ const pinsWith = (scene: Scene, layer: Element): boolean => {
       return true;
     }
 
-    const { position } = getComputedStyle(at);
+    const style = getComputedStyle(at);
 
-    if (PINNED.has(position) && !(held && position === "fixed")) {
+    if (pinsAt(style) && !(held && style.position === "fixed")) {
       return false;
     }
   }
@@ -9735,7 +9866,8 @@ const rasterScale = (): number =>
   window.devicePixelRatio * (window.visualViewport?.scale ?? 1);
 
 const slackOf = (facts: Facts): number =>
-  Math.max(facts.haze ? HAZE : TOLERANCE, TOLERANCE + smearOf(facts));
+  TOLERANCE +
+  Math.max(Math.ceil(facts.haze * (HAZE - TOLERANCE)), smearOf(facts));
 
 const widen = (
   bounds: Bounds,
@@ -10018,6 +10150,40 @@ const witnessOf = ({ read }: Pass, ink: Rgba, tally: Tally): Witness => {
   };
 };
 
+const evenUnder = (plan: Plan, { back, fore }: Read): boolean => {
+  const { lines, win } = plan;
+  const first = lines[0] === undefined ? null : spanOf(lines[0], win);
+
+  if (first === null || fore !== null || plan.blank) {
+    return false;
+  }
+
+  const start = (first.y0 * win.width + first.x0) * 3;
+
+  return lines.every((line) => {
+    const { x0, x1, y0, y1 } = spanOf(line, win);
+
+    for (let y = y0; y < y1; y += 1) {
+      for (let x = x0; x < x1; x += 1) {
+        const at = (y * win.width + x) * 3;
+
+        for (const channel of CHANNELS) {
+          const tone = back.low[start + channel];
+
+          if (
+            back.low[at + channel] !== tone ||
+            back.high[at + channel] !== tone
+          ) {
+            return false;
+          }
+        }
+      }
+    }
+
+    return true;
+  });
+};
+
 const judge = (plan: Plan, read: Read): Outcome | null => {
   const { ink, win } = plan;
   const pass: Pass = {
@@ -10064,6 +10230,10 @@ const judge = (plan: Plan, read: Read): Outcome | null => {
   return {
     ...shown,
     best: plan.blank ? Number.POSITIVE_INFINITY : whole.best,
+    even:
+      pass.slack === TOLERANCE &&
+      whole.worst < plan.need &&
+      evenUnder(plan, read),
     letters: plan.blank
       ? []
       : plan.letters.map((letter) =>
@@ -10168,6 +10338,7 @@ const verdictOf = (plan: Plan, shot: Shot, cells: Pair): Outcome | null => {
     : {
         ...seen,
         best: Math.max(seen.best, other.best),
+        even: seen.even && other.even,
         letters: seen.letters.map((letter, at) => ({
           ...letter,
           best: Math.max(

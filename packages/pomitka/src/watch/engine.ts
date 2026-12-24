@@ -1419,6 +1419,10 @@ const createEngine = (options: EngineOptions): Engine => {
     onLoad(event);
   };
 
+  const onShadowToggle = (event: Event): void => {
+    onToggle(event);
+  };
+
   const watchShadow = (shadow: ShadowRoot): void => {
     if (!watchedShadows.has(shadow)) {
       watchedShadows.add(shadow);
@@ -1430,6 +1434,11 @@ const createEngine = (options: EngineOptions): Engine => {
           signal: shadowLoads.signal,
         });
       }
+
+      shadow.addEventListener("toggle", onShadowToggle, {
+        capture: true,
+        signal: shadowLoads.signal,
+      });
     }
   };
 
@@ -4240,6 +4249,25 @@ const createEngine = (options: EngineOptions): Engine => {
     markAbove(el);
   };
 
+  const onToggle = (event: Event): void => {
+    const { target: el } = event;
+
+    world.bump();
+
+    if (
+      el instanceof Element &&
+      attrOf(el, "popover") !== null &&
+      inside(el) &&
+      !ignored(el)
+    ) {
+      setTrigger("", "popover toggled");
+      addDamage(el);
+      markDirty(el);
+      markPainter(el, parentOf(el));
+      markAbove(el);
+    }
+  };
+
   const rescanFor = (verb: string): void => {
     world.bump();
     setTrigger("", verb);
@@ -4307,7 +4335,7 @@ const createEngine = (options: EngineOptions): Engine => {
       ["change", onState, { capture: true }],
       ["pointerdown", onState, { capture: true }],
       ["pointerup", onState, { capture: true }],
-      ["toggle", onState, { capture: true }],
+      ["toggle", onToggle, { capture: true }],
     ];
 
   const startLive = (): void => {

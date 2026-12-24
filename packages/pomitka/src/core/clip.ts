@@ -194,7 +194,7 @@ const clipsAway = (value: string): boolean => {
     return match ? Number(match.groups?.amount ?? 0) : Number.NaN;
   });
 
-  if (shares.length === 0 || shares.length > 4 || shares.some(Number.isNaN)) {
+  if (shares.length === 0 || shares.length > 4) {
     return false;
   }
 
