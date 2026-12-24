@@ -1289,6 +1289,7 @@ const drawnOver = (el: Element, ctx: RuleContext): boolean => {
 
 export type { Drift, Passage, Shift, Side, State };
 export {
+  calm,
   ENDING_MS,
   drawnOver,
   driftOf,

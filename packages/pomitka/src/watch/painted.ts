@@ -45,7 +45,9 @@ const boxOf = (el: Element): Box | null => {
 
 const FLARED = 200;
 
-const flaresIn = (el: Element): DOMRect[] => {
+type Room = { left: number };
+
+const flaresIn = (el: Element, room: Room): DOMRect[] => {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
   const flares: DOMRect[] = [];
 
@@ -54,15 +56,17 @@ const flaresIn = (el: Element): DOMRect[] => {
       flares.push(...flareOf(walker.currentNode));
     }
 
-    if (walker.nextNode() === null) {
+    if (room.left <= 0 || walker.nextNode() === null) {
       break;
     }
+
+    room.left -= 1;
   }
 
   return flares.filter(({ height, width }) => width * height > 0);
 };
 
-const paintOf = (el: Element): Box | null => {
+const paintOf = (el: Element, room: Room): Box | null => {
   const box = boxOf(el);
 
   if (box === null) {
@@ -72,7 +76,7 @@ const paintOf = (el: Element): Box | null => {
   const rect = el.getBoundingClientRect();
   const x = box.left - rect.left;
   const y = box.top - rect.top;
-  const flares = flaresIn(el);
+  const flares = flaresIn(el, room);
 
   return {
     bottom: Math.max(box.bottom, ...flares.map((flare) => flare.bottom + y)),

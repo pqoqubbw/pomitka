@@ -21,6 +21,7 @@ import {
 import { lazy } from "./lazy";
 import { maskBounds, maskClears } from "./mask";
 import { seatOf } from "./meter";
+import { calm } from "./motion";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
 import { isolates, ITEM, levelOf, stacks } from "./order";
@@ -3058,6 +3059,13 @@ const turnsAt = (keys: Keys, style: CSSStyleDeclaration): string =>
     .join(" ")
     .trim();
 
+const TWISTS = /(?:rotate|skew|matrix)[^(]*\([^)]*\)/gu;
+
+const UNTURNED = /^matrix\([^,]+, 0, 0, /u;
+
+const twistOf = (text: string): string =>
+  (text.match(TWISTS) ?? []).filter((part) => !UNTURNED.test(part)).join(" ");
+
 const posesOf = (
   style: CSSStyleDeclaration,
   motions: readonly (readonly Keys[])[]
@@ -3080,11 +3088,11 @@ const posesOf = (
         keys.some(({ computedOffset }) => computedOffset === 1)
       )
   );
-  const poses = turning
-    .flat()
-    .map((keys) => poseOf(turnsAt(keys, style), size));
+  const texts = turning.flat().map((keys) => turnsAt(keys, style));
+  const poses = texts.map((text) => poseOf(text, size));
+  const twists = new Set([...texts, ...(open ? [""] : [])].map(twistOf));
 
-  return poses.every((pose) => pose !== null)
+  return twists.size === 1 && poses.every((pose) => pose !== null)
     ? [...poses, ...(open ? [IDENTITY] : [])]
     : null;
 };
@@ -3320,6 +3328,16 @@ const passing = (sweep: Sweep, line: DOMRect): DOMRect[] => {
     .map((stop) => midway(sweep, stop));
 };
 
+const eased = (
+  style: CSSStyleDeclaration,
+  motions: readonly (readonly Keys[])[]
+): boolean =>
+  !moves(motions, MOVES) ||
+  [
+    ...argsOfList(style.animationTimingFunction),
+    ...motions.flat().map(({ easing }) => easing),
+  ].every((easing) => typeof easing !== "string" || calm(easing));
+
 const stagesOf = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -3328,7 +3346,7 @@ const stagesOf = (
 ): Pick<Halo, "exact" | "places" | "roams" | "sweeps"> & {
   poses: Shift[] | null;
 } => {
-  const poses = posesOf(style, motions);
+  const poses = eased(style, motions) ? posesOf(style, motions) : null;
   const travels = travelsOf(motions);
 
   if (travels.length > 0 || (poses === null && moves(motions, MOVES))) {

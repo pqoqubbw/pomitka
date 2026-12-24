@@ -31,7 +31,11 @@ const openModals = (doc: Document): Element[] =>
 
 type Scope = Document | ShadowRoot;
 
-type Behind = { els: Set<Element>; modals: readonly Element[] };
+type Behind = {
+  els: Set<Element>;
+  modals: readonly Element[];
+  stale?: boolean;
+};
 
 const BEHIND = new WeakMap<RuleContext, Behind>();
 
@@ -89,6 +93,14 @@ const modalOver = (el: Element, ctx: RuleContext): Element | null => {
   return over.find(matchesModal) ?? over[0] ?? null;
 };
 
+const closesUp = (el: Element, ctx: RuleContext): void => {
+  const known = BEHIND.get(ctx);
+
+  if (known?.els.delete(el) === true) {
+    known.stale = true;
+  }
+};
+
 const modalsMoved = (ctx: RuleContext): readonly Element[] => {
   const known = BEHIND.get(ctx);
 
@@ -105,7 +117,9 @@ const modalsMoved = (ctx: RuleContext): readonly Element[] => {
   }
 
   const modals = modalsAcross(ctx);
-  const first = els.length === known.els.size || modals.length === 0;
+  const first =
+    known.stale !== true &&
+    (els.length === known.els.size || modals.length === 0);
   const same =
     first &&
     modals.length === known.modals.length &&
@@ -119,6 +133,7 @@ const modalsMoved = (ctx: RuleContext): readonly Element[] => {
 export {
   MODAL_CANDIDATES,
   acrossShadows,
+  closesUp,
   isAriaModal,
   isModal,
   isModalShape,

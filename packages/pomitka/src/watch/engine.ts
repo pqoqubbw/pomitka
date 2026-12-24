@@ -486,6 +486,13 @@ const STUB_REASON =
 
 const PREPARE_RETRIES = 2;
 
+const MAX_FLARED = 2000;
+
+const COLUMNS: ReadonlySet<string> = new Set(["col", "colgroup"]);
+
+const tableOf = (el: Element): Element | null =>
+  COLUMNS.has(el.localName) ? closestOf(el, "table") : null;
+
 const HOST_CHECK_MS = 1000;
 const HOST_CHECK_MAX_MS = 30_000;
 
@@ -2017,17 +2024,19 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const spotsOf = (painted: readonly [Element, Element | null][]): Spot[] => {
     const spots: Spot[] = [];
+    const room = { left: MAX_FLARED };
 
     for (const [el, around] of painted) {
       if (el.isConnected && (!inside(el) || ignored(el))) {
         continue;
       }
 
-      const now = el.isConnected ? paintOf(el) : null;
+      const table = tableOf(el);
+      const now = el.isConnected ? paintOf(table ?? el, room) : null;
       const known = paintBoxes.get(el);
       const before =
         known ?? (around !== null && inside(around) ? boxOf(around) : null);
-      const from = el.isConnected ? upOf(el) : around;
+      const from = el.isConnected ? (table ?? upOf(el)) : around;
 
       if (now === null) {
         paintBoxes.delete(el);

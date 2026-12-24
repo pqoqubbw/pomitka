@@ -354,6 +354,16 @@ describe("pomitka", () => {
         .poll(() => focusVerdicts(engine))
         .toStrictEqual(["home:certain:0", "go:certain:0"]);
     });
+
+    it("moves the question to the next control when the first one leaves the tab order", async () => {
+      document.body.innerHTML = `<main aria-hidden="true">${LINKS}</main><div ${DIALOG}><button>ok</button></div>`;
+      engine = await audit("aa", CORE);
+      document.querySelector("#home")?.setAttribute("tabindex", "-1");
+
+      await expect
+        .poll(() => focusVerdicts(engine))
+        .toStrictEqual(["go:review:1"]);
+    });
   });
 
   describe("popup libraries", () => {

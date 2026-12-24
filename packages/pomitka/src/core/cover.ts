@@ -808,8 +808,21 @@ const shifted = (s: CSSStyleDeclaration): boolean =>
 
 const TRACK = /\b(?:transform|translate)\b/u;
 
+const slidesIn = (track: Element): Element[] => {
+  const items = [...track.children].filter(
+    (item) => getComputedStyle(item).display !== "none"
+  );
+  const [only] = items;
+
+  return only !== undefined && items.length === 1
+    ? slidesIn(only)
+    : items.flatMap((item) =>
+        getComputedStyle(item).display === "contents" ? slidesIn(item) : [item]
+      );
+};
+
 const queued = (track: Element, port: DOMRect): boolean => {
-  const items = [...track.children]
+  const items = slidesIn(track)
     .map((item) => item.getBoundingClientRect())
     .filter(({ height, width }) => width * height > 0);
   const [first] = items;
@@ -819,7 +832,11 @@ const queued = (track: Element, port: DOMRect): boolean => {
     items.every(
       ({ bottom, top }) => top < first.bottom && bottom > first.top
     ) &&
-    items.some(({ left, right }) => left >= port.right || right <= port.left)
+    items.length > 1 &&
+    items.some(
+      ({ left, right, width }) =>
+        right - port.right >= width / 2 || port.left - left >= width / 2
+    )
   );
 };
 

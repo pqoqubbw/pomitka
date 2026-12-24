@@ -50,6 +50,30 @@ const columnsIn = (table: HTMLTableElement): Fill[] =>
 
 const paints = (fill: Fill): boolean => fill === null || fill.a > 0;
 
+const OUT: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const SECTIONS: ReadonlySet<string> = new Set([
+  "table-footer-group",
+  "table-header-group",
+  "table-row-group",
+]);
+
+const plain = (row: HTMLTableRowElement): boolean =>
+  getComputedStyle(row).display === "table-row" &&
+  row.parentElement !== null &&
+  SECTIONS.has(getComputedStyle(row.parentElement).display) &&
+  [...row.cells].every((cell) => {
+    const { display, position } = getComputedStyle(cell);
+
+    return display === "table-cell" || display === "none" || OUT.has(position);
+  });
+
+const unseen = (row: Element): boolean =>
+  row.getClientRects().length === 0 &&
+  (getComputedStyle(row).display === "none" ||
+    (row.parentElement !== null &&
+      getComputedStyle(row.parentElement).display === "none"));
+
 const steady = ({
   filter,
   mixBlendMode,
@@ -77,15 +101,31 @@ const placedIn = (
   let section: Element | null = null;
 
   for (const row of table.rows) {
+    if (unseen(row)) {
+      continue;
+    }
+
     if (row.parentElement !== section) {
       left = [];
       section = row.parentElement;
     }
 
-    const clear = bare(row) && bare(section);
+    const clear = plain(row) && bare(row) && bare(section);
     let at = 0;
 
     for (const cell of row.cells) {
+      const style = getComputedStyle(cell);
+
+      if (style.display === "none") {
+        continue;
+      }
+
+      if (OUT.has(style.position)) {
+        cells.set(cell, null);
+
+        continue;
+      }
+
       while ((left[at] ?? 0) > 0) {
         at += 1;
       }
@@ -93,7 +133,7 @@ const placedIn = (
       const fill = at < fills.length ? (fills[at] ?? null) : TRANSPARENT;
 
       if (paints(fill)) {
-        cells.set(cell, clear && steady(getComputedStyle(cell)) ? fill : null);
+        cells.set(cell, clear && steady(style) ? fill : null);
       }
 
       for (let index = at; index < at + cell.colSpan; index += 1) {
@@ -115,10 +155,7 @@ const newTables = (): Map<Element, Map<Element, Fill>> => new Map();
 const columnFill = (cell: Element, ctx: RuleContext): Fill => {
   const table = CELLS.has(tagOf(cell)) ? closestOf(cell, "table") : null;
 
-  if (
-    !(table instanceof HTMLTableElement) ||
-    getComputedStyle(cell).display !== "table-cell"
-  ) {
+  if (!(table instanceof HTMLTableElement)) {
     return TRANSPARENT;
   }
 

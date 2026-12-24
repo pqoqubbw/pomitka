@@ -336,6 +336,13 @@ const SM_STYLE = `<style>
   .sm-ring { position: absolute; inset: -1px; border: 1px solid rgba(25, 21, 1, 0.29); border-radius: 7px; pointer-events: none; }
 </style>`;
 
+const NAMES = ["Ada", "Grace", "Alan", "Edsger", "Barbara"];
+
+const edgeNames = (): string =>
+  ["<div>", '<div aria-hidden="true">']
+    .flatMap((tag) => NAMES.map((name) => `${tag}${name}</div>`))
+    .join("");
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -632,6 +639,39 @@ const CASES: readonly { name: string; html: string }[] = [
           .join("")}
       </table>`,
     name: "a glow in the corner of a cell in a painted column",
+  },
+  {
+    html: `
+      <style>
+        .hc { border-spacing: 0; margin-bottom: 8px; background: rgb(255, 255, 255); color: rgb(55, 65, 81); font: 14px/20px sans-serif; }
+        .hc .gone { display: none; }
+        .hc .lit { color: rgb(255, 255, 255); }
+        .hc .blue { background: rgb(29, 78, 216); }
+      </style>
+      <table class="hc"><colgroup><col><col><col class="blue"></colgroup><tr><td>Seats</td><td class="gone">10</td><td>Alpha</td></tr></table>
+      <table class="hc"><colgroup><col><col><col class="blue"></colgroup><tr><td>Seats</td><td class="gone">10</td><td class="lit" data-expect="contrast:certain">Alpha</td></tr></table>
+      <table class="hc"><colgroup><col><col class="blue"></colgroup><tr><td class="gone">Seats</td><td>Alpha</td><td class="lit">Beta</td></tr></table>
+      <table class="hc"><colgroup><col><col class="gone"><col class="blue"></colgroup><tr><td>Seats</td><td class="gone">10</td><td class="lit">Alpha</td></tr></table>
+      <table class="hc"><colgroup><col><col class="blue"></colgroup><tbody style="display: block; overflow: auto; height: 40px"><tr><td>Seats</td><td data-expect="contrast:review">Alpha</td></tr></tbody></table>
+      <table class="hc"><colgroup><col><col class="blue"></colgroup><tr><td>Seats</td><td class="lit" data-expect="contrast:review" style="display: flex">Alpha</td></tr></table>`,
+    name: "pricing table that hides a cell at small widths, with a painted column",
+  },
+  {
+    html: `
+      <style>
+        @keyframes ef-run { to { transform: translateX(-50%); } }
+        .ef-port { position: relative; overflow: hidden; width: 600px; margin-bottom: 12px; background: rgb(255, 255, 255); color: rgb(58, 59, 60); font: 14px/20px sans-serif; }
+        .ef-row { display: flex; width: max-content; animation: ef-run 4000s linear infinite; }
+        .ef-row div { flex: none; width: 130px; padding: 16px 0; }
+        .ef-port > i { position: absolute; z-index: 1; inset: 0 auto 0 0; width: 100px; background: linear-gradient(90deg, rgb(255, 255, 255), rgba(255, 255, 255, 0)); }
+        .ef-port > i + i { inset: 0 0 0 auto; background: linear-gradient(270deg, rgb(255, 255, 255), rgba(255, 255, 255, 0)); }
+        .ef-pseudo::before, .ef-pseudo::after { content: ""; position: absolute; z-index: 1; inset: 0 auto 0 0; width: 100px; background: linear-gradient(90deg, rgb(255, 255, 255), rgba(255, 255, 255, 0)); }
+        .ef-pseudo::after { inset: 0 0 0 auto; background: linear-gradient(270deg, rgb(255, 255, 255), rgba(255, 255, 255, 0)); }
+      </style>
+      <div class="ef-port"><i></i><i></i><div class="ef-row">${edgeNames()}</div></div>
+      <div class="ef-port ef-pseudo"><div class="ef-row">${edgeNames()}</div></div>
+      <div class="ef-port"><i style="width: 340px"></i><i style="width: 340px"></i><div class="ef-row"><div data-expect="contrast:review">Ada</div><div data-expect="contrast:review">Grace</div><div aria-hidden="true">Ada</div><div aria-hidden="true">Grace</div></div></div>`,
+    name: "prisma.io testimonials that a loop carries under fades at both edges",
   },
   {
     html: `

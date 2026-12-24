@@ -10,7 +10,12 @@ import {
 import { closestOf, hasAttrOf, matchesOf } from "../core/el";
 import { indexIn } from "../core/epoch";
 import { FOCUS_GUARDS } from "../core/focus-guards";
-import { acrossShadows, matchesModal, modalOver } from "../core/modal";
+import {
+  acrossShadows,
+  closesUp,
+  matchesModal,
+  modalOver,
+} from "../core/modal";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -89,6 +94,8 @@ const modalFinding = (
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (!leaks(el)) {
+    closesUp(el, ctx);
+
     return null;
   }
 

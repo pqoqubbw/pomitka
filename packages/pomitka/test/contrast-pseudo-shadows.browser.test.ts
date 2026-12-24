@@ -63,6 +63,24 @@ const RIPPLE = `.ID::after { content: ""; position: absolute; inset: 0; border-r
 
 const PULSES: readonly Row[] = [
   {
+    css: `@keyframes ID { to { transform: rotate(360deg); } } .ID { position: relative; width: 20px; height: 20px; } .ID::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 -12px 0 -2px #000; ANIM }`,
+    html: BESIDE,
+    name: "spin",
+    tier: "review",
+  },
+  {
+    css: `@keyframes ID { 0% { rotate: 0deg; } 100% { rotate: 360deg; } } .ID { position: relative; width: 20px; height: 20px; } .ID::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 -12px 0 -2px #000; ANIM }`,
+    html: BESIDE,
+    name: "spin-property",
+    tier: "review",
+  },
+  {
+    css: `@keyframes ID { to { transform: scale(1.5); } } .ID { position: relative; width: 60px; height: 60px; } .ID::after { content: ""; position: absolute; inset: 0; box-shadow: 0 0 0 2px #000; ANIM animation-timing-function: cubic-bezier(0.34, 1.9, 0.64, 1); }`,
+    html: `<div class="ID"></div><div id="ID" style="margin-top: 18px">Loading</div>`,
+    name: "springs-past-its-end",
+    tier: "review",
+  },
+  {
     css: `@keyframes ID { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(5); opacity: 0; } } ${RIPPLE}`,
     html: CALL,
     name: "ripple-over",

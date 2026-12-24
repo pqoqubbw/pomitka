@@ -1972,6 +1972,23 @@ const behindFloor = (
     );
   });
 
+const alongWay = <T extends { look: Layer["look"]; node: Element }>(
+  step: T,
+  { spot, track }: Way
+): T =>
+  step.look === null || step.node === track || track.contains(step.node)
+    ? step
+    : {
+        ...step,
+        look: {
+          ...step.look,
+          fills: step.look.fills.filter(
+            (fill) =>
+              fill.pinned || fill.pulse !== null || intersects(fill.rect, spot)
+          ),
+        },
+      };
+
 const pseudoFills = (
   chain: readonly Element[],
   {
@@ -2002,6 +2019,8 @@ const pseudoFills = (
   const bare = steps.every(
     (step) => step.look === null || step.look.fills.length === 0
   );
+  const [el] = chain;
+  const way = bare || el === undefined ? null : wayOf(el, ctx);
 
   if (bare && !steps.some((step) => step.look?.aside === true)) {
     return NO_PAINT;
@@ -2043,7 +2062,7 @@ const pseudoFills = (
   return bare
     ? NO_PAINT
     : fillsUnder(
-        steps,
+        way === null ? steps : steps.map((step) => alongWay(step, way)),
         {
           raw: inner === undefined || upright(inner.node) ? raw() : null,
           text,
@@ -8588,6 +8607,138 @@ const weighs = (
   );
 };
 
+const OPEN = 1e6;
+
+type Way = { spot: DOMRect; track: Element };
+
+const newWays = (): Map<Element, Way | null> => new Map();
+
+const wordsOf = (el: Element): Text | null =>
+  [...el.childNodes].find(
+    (node): node is Text =>
+      node instanceof Text && (node.nodeValue ?? "").trim() !== ""
+  ) ?? null;
+
+const spotIn = (
+  { ahead, behind }: Path,
+  text: DOMRect,
+  clips: readonly Element[]
+): DOMRect | null => {
+  const across = Math.abs(ahead.x - behind.x) >= Math.abs(ahead.y - behind.y);
+  const drop = across ? ahead.y - behind.y : ahead.x - behind.x;
+  const [low, high] = portOf(
+    clips,
+    new DOMRect(-OPEN, -OPEN, 2 * OPEN, 2 * OPEN),
+    across
+  );
+  const at = across ? text.left : text.top;
+  const size = across ? text.width : text.height;
+  const piece =
+    size > high - low ? Math.min(text.width, text.height, high - low) : size;
+  const shifts = across ? [behind.x, ahead.x] : [behind.y, ahead.y];
+  const middle = (low + high - piece) / 2;
+
+  if (
+    Math.abs(drop) > EDGE ||
+    low === -OPEN ||
+    high === OPEN ||
+    middle < at + Math.min(...shifts) ||
+    middle > at + Math.max(...shifts) + size - piece
+  ) {
+    return null;
+  }
+
+  return across
+    ? new DOMRect(middle, text.top, piece, text.height)
+    : new DOMRect(text.left, middle, text.width, piece);
+};
+
+const wayFrom = (el: Element, ctx: RuleContext): Way | null => {
+  const chain: Element[] = [];
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    chain.push(at);
+  }
+
+  for (const [index, track] of chain.entries()) {
+    const drift = driftOf(track, ctx);
+
+    if (drift === "lost") {
+      return null;
+    }
+
+    if (roams(drift)) {
+      const clips = chain.slice(index + 1);
+      const text = textExtent(el);
+      const words = { node: wordsOf(el), rect: text, sized: true };
+      const root = clips.find((at) => {
+        const { overflowX, overflowY } = getComputedStyle(at);
+
+        return CLIPPING.has(overflowX) || CLIPPING.has(overflowY);
+      });
+      const spot =
+        root === undefined || !upright(track)
+          ? null
+          : spotIn(streamOf(drift, words, root, ctx), text, clips);
+
+      return spot && { spot, track };
+    }
+  }
+
+  return null;
+};
+
+const wayOf = (el: Element, ctx: RuleContext): Way | null => {
+  const ways = ctx.slice("contrast:ways", newWays);
+  let way = ways.get(el);
+
+  if (way === undefined) {
+    way = wayFrom(el, ctx);
+    ways.set(el, way);
+  }
+
+  return way;
+};
+
+const leftBehind = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
+  const way = wayOf(judge.el, ctx);
+
+  if (
+    way === null ||
+    way.track.contains(node) ||
+    node.contains(way.track) ||
+    intersects(rectOf(node, ctx), way.spot)
+  ) {
+    return false;
+  }
+
+  for (
+    let at: Element | null = node;
+    at !== null && !at.contains(judge.el);
+    at = flatParentOf(at)
+  ) {
+    if (PINNED.has(getComputedStyle(at).position)) {
+      return false;
+    }
+  }
+
+  return resting(node, judge.el);
+};
+
+const outOfPicture = (
+  node: Element,
+  judge: Judge,
+  {
+    away,
+    ctx,
+    plain,
+    still,
+  }: { away: boolean; ctx: RuleContext; plain: boolean; still: boolean }
+): boolean =>
+  underFloor(node, judge, plain) ||
+  behindHider(node, judge, plain, ctx) ||
+  (plain && still && !away && leftBehind(node, judge, ctx));
+
 const holdsBeside =
   (whole: Judge, ctx: RuleContext): Harmless =>
   (node, style, shadow, away, spill, at) => {
@@ -8616,10 +8767,7 @@ const holdsBeside =
       return known;
     }
 
-    if (
-      underFloor(node, judge, plain) ||
-      behindHider(node, judge, plain, ctx)
-    ) {
+    if (outOfPicture(node, judge, { away, ctx, plain, still })) {
       return true;
     }
 
