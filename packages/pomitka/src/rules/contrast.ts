@@ -31,6 +31,7 @@ import {
   mightBeCovered,
   inkOver,
   outOfReach,
+  reachStop,
   shutBox,
   projectInto,
   pseudoReach,
@@ -4270,6 +4271,16 @@ const shutFor = (el: Element, ctx: RuleContext): boolean => {
   return box !== null;
 };
 
+const heldOut = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
+  const stop = reachStop(el, text);
+
+  if (stop !== null && stop !== DOC.documentElement(document)) {
+    wakeOnOpen(ctx, stop, el);
+  }
+
+  return stop !== null;
+};
+
 const verdict = (
   sample: Measured,
   ratio: number,
@@ -4296,9 +4307,7 @@ const verdict = (
     tier: "review",
   });
 
-  if (outOfReach(sample.el, sample.textRect)) {
-    shutFor(sample.el, ctx);
-
+  if (heldOut(sample.el, sample.textRect, ctx)) {
     return null;
   }
 
@@ -11702,7 +11711,7 @@ const checkSample = (
   }
 
   if (faded.hidden) {
-    shutFor(el, ctx);
+    heldOut(el, wordsRect(el), ctx);
 
     return null;
   }
@@ -13808,7 +13817,11 @@ const atHome = (
   }
 
   const home =
-    LAST.held || found?.reason === MOVING_REASON ? null : homeOf(el, ctx);
+    LAST.held ||
+    found?.reason === MOVING_REASON ||
+    (found === null && shutBox(el) !== null)
+      ? null
+      : homeOf(el, ctx);
 
   if (home !== null) {
     homedOf(ctx).set(el, { found, home, target: ctx.target });
@@ -13822,7 +13835,13 @@ const atHome = (
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (flatClosestOf(el, SILENT) !== null || barelyThere(el, ctx)) {
+  if (flatClosestOf(el, SILENT) !== null) {
+    return null;
+  }
+
+  if (barelyThere(el, ctx)) {
+    shutFor(el, ctx);
+
     return null;
   }
 

@@ -21,14 +21,16 @@ const LETTERS = lazy(
 
 const JOINED = lazy(() => /\p{M}|\p{Cf}/u);
 
-const shownText = (text: string, transform: string): string => {
+const shownTexts = (text: string, transform: string): string[] => {
   if (transform === "lowercase") {
-    return text.toLowerCase();
+    return [text.toLowerCase()];
   }
 
-  return transform === "uppercase" || transform === "capitalize"
-    ? text.toUpperCase()
-    : text;
+  if (transform === "capitalize") {
+    return [text, text.toUpperCase()];
+  }
+
+  return [transform === "uppercase" ? text.toUpperCase() : text];
 };
 
 const inkOf = (
@@ -45,7 +47,9 @@ const inkOf = (
 
   context.font = fontOf(style);
 
-  const metrics = context.measureText(shownText(text, style.textTransform));
+  const metrics = context.measureText(
+    shownTexts(text, style.textTransform).join("")
+  );
   const box = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
   let top = Number.POSITIVE_INFINITY;
   let bottom = Number.NEGATIVE_INFINITY;
@@ -180,16 +184,15 @@ const lettersOf = (el: Element): DOMRect[] | null => {
       range.setEnd(node, at + letter.length);
 
       for (const rect of range.getClientRects()) {
-        const ink =
-          rect.width > 0
-            ? letterOf(rect, shownText(letter, style.textTransform), context)
-            : null;
+        for (const shown of rect.width > 0
+          ? shownTexts(letter, style.textTransform)
+          : []) {
+          const ink = letterOf(rect, shown, context);
 
-        if (ink === null && rect.width > 0) {
-          return null;
-        }
+          if (ink === null) {
+            return null;
+          }
 
-        if (ink !== null) {
           letters.push(ink);
         }
       }

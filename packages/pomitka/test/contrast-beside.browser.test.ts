@@ -657,14 +657,23 @@ describe("contrast of text beside decoration that never reaches it", () => {
   );
 
   it.each([
-    ["a checkbox", "#toggle:checked ~ .answer { height: auto }", "check"],
-    ["an animation", "", "animate"],
-  ])("judges text %s opens without a mutation", async (_name, css, how) => {
+    ["a checkbox", ".answer { height: 0 }", ".answer { height: auto }"],
+    [
+      "a checkbox that also fades it in",
+      ".answer { max-height: 0; opacity: 0 }",
+      ".answer { max-height: 200px; opacity: 1 }",
+    ],
+    [
+      "a read more toggle",
+      ".answer { max-height: 30px }",
+      ".answer { max-height: none }",
+    ],
+    ["an animation", ".answer { height: 0 }", ""],
+  ])("judges text %s opens without a mutation", async (_name, shut, open) => {
     document.body.innerHTML = `<style>${BASE}
-      .answer { height: 0; overflow: hidden }
-      ${css}</style>
+      .answer { overflow: hidden } ${shut} ${open && `#toggle:checked ~ ${open}`}</style>
       <input type="checkbox" id="toggle" aria-label="Open" />
-      <div class="answer"><p id="answer" style="margin: 0; height: 60px; color: #aaa">With one account you connect every service.</p></div>`;
+      <div class="answer"><p style="margin: 0; height: 30px">Can I pay every month?</p><p id="answer" style="margin: 0; height: 60px; color: #aaa">With one account you connect every service.</p></div>`;
 
     const engine = await audit("aa", [contrast]);
 
@@ -673,15 +682,15 @@ describe("contrast of text beside decoration that never reaches it", () => {
 
     const closed = verdictsOf(engine);
 
-    if (how === "check") {
-      document.querySelector<HTMLInputElement>("#toggle")?.click();
-    } else {
+    if (open === "") {
       document
         .querySelector(".answer")
-        ?.animate([{ height: "0px" }, { height: "60px" }], {
+        ?.animate([{ height: "0px" }, { height: "90px" }], {
           duration: 100,
           fill: "forwards",
         });
+    } else {
+      document.querySelector<HTMLInputElement>("#toggle")?.click();
     }
 
     await vi.waitFor(() => {
@@ -689,6 +698,29 @@ describe("contrast of text beside decoration that never reaches it", () => {
     });
 
     expect(closed.answer).toBe("pass");
+  });
+
+  it("judges a menu that opens in a sticky header while the page is scrolled", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      header { position: sticky; top: 0; z-index: 5; background: #fff }
+      .menu { height: 0; overflow: hidden }
+      #toggle:checked ~ .menu { height: auto }</style>
+      <header><input type="checkbox" id="toggle" aria-label="Open" /><div class="menu"><p id="item" style="margin: 0; color: #aaa">Pricing and plans</p></div></header>
+      <div style="height: 3000px"></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+    scrollTo(0, 500);
+    await settle(engine);
+    document.querySelector<HTMLInputElement>("#toggle")?.click();
+
+    await vi.waitFor(() => {
+      expect(verdictsOf(engine).item).toBe("certain");
+    });
+
+    scrollTo(0, 0);
   });
 
   it("asks about floated text in a body of no height that lends its overflow", async () => {
@@ -727,5 +759,14 @@ describe("contrast of text beside decoration that never reaches it", () => {
       crossed: "review",
       dark: "pass",
     });
+  });
+
+  it("asks when tails of a capitalized line hang over the next line", async () => {
+    await expect(
+      verdicts(
+        "h2 { margin: 20px; font: 700 40px/0.8 Arial, sans-serif; text-transform: capitalize; }",
+        `<h2><span id="tails" style="color: #999">typography gypsy</span><br /><span style="color: #222">bold hhhh dddd</span></h2>`
+      )
+    ).resolves.toStrictEqual({ tails: "review" });
   });
 });

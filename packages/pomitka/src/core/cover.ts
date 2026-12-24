@@ -661,9 +661,7 @@ const veilsView = (
   s: CSSStyleDeclaration,
   { full, r }: { full: boolean; r: DOMRect },
   ctx: RuleContext
-): boolean =>
-  !s.zIndex.startsWith("-") &&
-  ((full && dimsView(el, s, r, ctx)) || dimsFore(el, ctx));
+): boolean => (full && dimsView(el, s, r, ctx)) || dimsFore(el, ctx);
 
 const islandOrigin = (island: Island): { x: number; y: number } => {
   if (island === null) {
@@ -4163,13 +4161,41 @@ const screenedFrom = (
   (pin.below || deep) &&
   screened(index, pin.el, el, rect, ctx);
 
+const unscrolled = (el: Element, text: DOMRect): Box | null => {
+  let free = freeOf("", getComputedStyle(el));
+  let [x, y] = [scrollX, scrollY];
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const s = getComputedStyle(at);
+
+    if (s.position === "sticky") {
+      return null;
+    }
+
+    if (at !== el && s.display !== "contents") {
+      free = freed(free, s);
+
+      if (free === "" && !viewportFlow(at)) {
+        x += at.scrollLeft;
+        y += at.scrollTop;
+      }
+
+      free = freeOf(free, s);
+    }
+  }
+
+  return shift(boxOf(text), x, y);
+};
+
 const restUnder = (
   pin: Pinned,
+  el: Element,
   text: DOMRect,
-  { deep, root }: { deep: boolean; root: Element | null }
+  { deep, root }: { deep: boolean; root: Element | null },
+  ctx: RuleContext
 ): Box | null =>
   root === null && !deep && pin.fixed && !pin.below
-    ? shift(boxOf(text), scrollX, scrollY)
+    ? sliced(ctx, "cover:unscrolled", el, () => unscrolled(el, text))
     : null;
 
 const pinnedCover = (
@@ -4226,7 +4252,7 @@ const pinnedCover = (
         {
           ...metOn(pin, el, text, index, ctx, { stays, whole }),
           deep,
-          rest: restUnder(pin, text, { deep, root }),
+          rest: restUnder(pin, el, text, { deep, root }, ctx),
           rooted,
         },
         ctx
@@ -4303,7 +4329,7 @@ const shutBox = (el: Element): Element | null => {
   return null;
 };
 
-const outOfReach = (el: Element, text: DOMRect): boolean => {
+const reachStop = (el: Element, text: DOMRect): Element | null => {
   let rect = text;
   let free = freeOf("", getComputedStyle(el));
 
@@ -4331,7 +4357,7 @@ const outOfReach = (el: Element, text: DOMRect): boolean => {
 
     if (SCROLLING.has(s.overflowX) || SCROLLING.has(s.overflowY)) {
       if (beforeStart(node, s, rect, box)) {
-        return true;
+        return node;
       }
 
       rect = projectInto(rect, box);
@@ -4343,17 +4369,20 @@ const outOfReach = (el: Element, text: DOMRect): boolean => {
         rect.bottom <= box.top ||
         rect.top >= box.bottom)
     ) {
-      return true;
+      return node;
     }
   }
 
   const pinned = free === "fixed";
 
-  return (
-    rect.right + (pinned ? 0 : scrollX) <= 0 ||
+  return rect.right + (pinned ? 0 : scrollX) <= 0 ||
     rect.bottom + (pinned ? 0 : scrollY) <= 0
-  );
+    ? DOC.documentElement(document)
+    : null;
 };
+
+const outOfReach = (el: Element, text: DOMRect): boolean =>
+  reachStop(el, text) !== null;
 
 const pinnedRoots = (ctx: RuleContext): Element[] =>
   indexOf(ctx).pinned.map((pin) => pin.el);
@@ -4471,12 +4500,44 @@ const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
         spotlights(el, style, ctx)
     );
 
+const MAX_WORDS = 300;
+
+const wordsOn = (ctx: RuleContext): readonly Element[] =>
+  ctx.pass("cover:words", () => {
+    const found = new Set<Element>();
+    const walk = DOC.createTreeWalker(
+      document,
+      DOC.documentElement(document),
+      NodeFilter.SHOW_TEXT
+    );
+
+    for (let node = walk.nextNode(); node !== null; node = walk.nextNode()) {
+      if (node.parentElement !== null && NON_SPACE.test(node.nodeValue ?? "")) {
+        found.add(node.parentElement);
+      }
+    }
+
+    const step = Math.max(1, found.size / MAX_WORDS);
+
+    return [...found].filter(
+      (_, at) => Math.floor(at / step) !== Math.floor((at - 1) / step)
+    );
+  });
+
+const TOP_LAYER = "dialog:modal, :popover-open, :fullscreen";
+
+const dimsWords = (veil: Element, ctx: RuleContext): boolean =>
+  matchesOf(veil, TOP_LAYER) ||
+  wordsOn(ctx).some((el) => paintsAbove(veil, el) && el.checkVisibility(SHOWN));
+
 const veilsOver = (ctx: RuleContext): readonly Element[] =>
   ctx.pass("cover:veils", () => {
     const index = indexOf(ctx);
 
     return index.pinned.flatMap((pin) =>
-      pin.veil || dimsInside(pin, index, ctx) ? [pin.el] : []
+      (pin.veil || dimsInside(pin, index, ctx)) && dimsWords(pin.el, ctx)
+        ? [pin.el]
+        : []
     );
   });
 
@@ -5255,6 +5316,7 @@ export {
   mightBeHidden,
   inkOver,
   outOfReach,
+  reachStop,
   shutBox,
   pagePainters,
   pinnedRoots,

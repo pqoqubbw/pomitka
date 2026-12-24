@@ -309,6 +309,52 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it("doesn't take a background layer with a scrim for a dimmed page", async () => {
+    document.body.innerHTML = `<style>#bg{position:fixed;inset:0;z-index:0;background:#335}#bg::before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.5)}</style><div id="bg"></div><main style="position:relative;z-index:1"><p id="light" style="${TEXT}color:#fff;background:none">Latest topics</p></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).join(" ")).not.toContain(VEIL_REASON);
+  });
+
+  it("skips text under a backdrop below its own dialog", async () => {
+    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Latest topics</p><div role="dialog" style="position:relative;z-index:50"><div id="backdrop" style="position:fixed;inset:0;z-index:-1;background:rgba(0,0,0,.5)"></div><div style="position:fixed;left:300px;top:100px;width:200px;background:#fff"><p style="${TEXT}color:#222">Your cart</p></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `backdrop:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
+  it("gives text in an app shell one answer at every inner scroll position", async () => {
+    document.body.innerHTML = `<main style="height:100vh;overflow:auto;background:#fff"><div style="height:1600px"></div><p id="row" style="${TEXT}color:#999">Countries covered</p><div style="height:1600px"></div></main><div style="position:fixed;inset:0;z-index:9;display:flex;align-items:flex-end;pointer-events:none"><div style="width:480px;height:60px;background:#f8fbfc"></div></div>`;
+
+    const main = document.querySelector("main");
+    const row = document.querySelector<HTMLElement>("#row");
+    const seen: string[][] = [];
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    for (const top of [0, 1620 - innerHeight, 900]) {
+      main?.scrollTo(0, top);
+      row?.classList.toggle("moved");
+      await settle(engine);
+      seen.push(snapshot(engine));
+    }
+
+    expect(seen).toStrictEqual(
+      Array.from({ length: 3 }, () => ["row:contrast:certain:"])
+    );
+  });
+
   it("skips text under a TrustArc overlay that dims with opacity", async () => {
     document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Terms of service</p><div id="overlay" class="truste_overlay" style="position:fixed;inset:0;background:#000;opacity:.4;z-index:1002000"></div><div class="truste_cm_outerdiv" style="position:fixed;inset:0;z-index:2002000"><div class="truste_box_overlay" style="position:absolute;top:0;left:390px;width:660px;height:400px;background:#fff"><p id="choice" style="${TEXT}color:#222">Your choices regarding cookies</p></div></div>`;
 
