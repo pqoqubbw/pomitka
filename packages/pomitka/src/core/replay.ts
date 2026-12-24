@@ -8281,6 +8281,72 @@ const heldIn = (
   return held;
 };
 
+type Line = { rect: DOMRect; stroke: DOMRect };
+
+const SEEN = 0.6;
+
+const trimsAt = (chain: readonly Element[], at: number): boolean => {
+  const el = chain[at];
+
+  if (el === undefined || el.scrollLeft !== 0 || el.scrollTop !== 0) {
+    return false;
+  }
+
+  const style = getComputedStyle(el);
+  const wide = el.scrollWidth > el.clientWidth + 1;
+  const tall = el.scrollHeight > el.clientHeight + 1;
+
+  return (
+    style.overflowX === "hidden" &&
+    style.overflowY === "hidden" &&
+    (!wide || style.textOverflow !== "clip") &&
+    (!tall || !["", "none"].includes(style.webkitLineClamp)) &&
+    chain.slice(at + 1).every((node) => {
+      const own = getComputedStyle(node);
+
+      return (
+        own.transform === "none" &&
+        own.translate === "none" &&
+        own.position !== "sticky"
+      );
+    })
+  );
+};
+
+const seenPart = ({ rect, stroke }: Line, clip: Box): Line | null => {
+  const shown = inClip(stroke, clip);
+  const held = inClip(rect, clip);
+
+  return shown !== null &&
+    held !== null &&
+    shown.height >= stroke.height * SEEN &&
+    shown.width >= Math.min(stroke.width, stroke.height)
+    ? { rect: held, stroke: shown }
+    : null;
+};
+
+const seenLines = (
+  chain: readonly Element[],
+  lines: readonly Line[],
+  place: { frame: Frame | null; slip: Point }
+): readonly Line[] => {
+  let seen = lines;
+
+  for (const [at, el] of chain.entries()) {
+    const cuts = seen.some(({ rect }) => cut(el, [rect], place));
+    const clip =
+      cuts && trimsAt(chain, at)
+        ? letterClip(el, getComputedStyle(el), place)
+        : null;
+
+    if (clip !== null) {
+      seen = seen.flatMap((line) => seenPart(line, clip) ?? []);
+    }
+  }
+
+  return seen.length === 0 ? lines : seen;
+};
+
 const restOf = (
   { el, hushed, stirs }: Scene,
   frame: Draft["frame"],
@@ -8437,17 +8503,28 @@ const planned = (
     frame === null && !startsOwn(el)
       ? inkRects(el).map((rect) => flatRect(rect, frame, slip))
       : full;
-  const strokes = inks.length === full.length ? inks : full;
-  const rects = full.map((rect, index) =>
-    heldIn(chain, { rect, stroke: strokes[index] ?? rect }, { frame, slip })
-  );
+  const drawn = inks.length === full.length ? inks : full;
+  const whole = full.map((rect, index) => {
+    const stroke = drawn[index] ?? rect;
+
+    return {
+      rect: heldIn(chain, { rect, stroke }, { frame, slip }),
+      stroke,
+    };
+  });
+  const seen = seenLines(chain, whole, { frame, slip });
+  const rects = seen.map(({ rect }) => rect);
+  const strokes = seen.map(({ stroke }) => stroke);
   const win = windowOf(rects);
 
   if (rects.length === 0 || win.width > MAX_SIDE || win.height > MAX_SIDE) {
     return null;
   }
 
-  const type = frame === null && inks !== full ? typedIn(el, slip, win) : null;
+  const type =
+    frame === null && inks !== full && seen === whole
+      ? typedIn(el, slip, win)
+      : null;
 
   const read: { letters: readonly DOMRect[] | null } = { letters: null };
 

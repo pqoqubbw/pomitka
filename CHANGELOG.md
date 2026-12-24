@@ -105,6 +105,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` follows the browser on what clips a text: `overflow` on an inline element clips nothing, and a query container does not hold absolutely positioned text. Tooltips and badges in such boxes used to pass without a look.
 - `contrast` sees a sticky layer under a text of the same section, such as a photo that stays in place while the headline scrolls over it. The section's own background used to hide the layer from the check, so faint text could pass.
 - `contrast` checks many texts over one large inline SVG faster. A page with 300 texts over a drawing of 3,000 shapes takes about 0.2 seconds instead of 3.
+- `contrast` judges the visible part of a text that its box cuts off, such as a line that ends in an ellipsis or a line clamp. It used to leave such text for `review` over an uneven background.
 - `contrast` waits for a fade that starts while a check is running. It used to judge the half faded frame, so a card that fades in could fail for a second or two and then pass.
 - `contrast` gives `review` for a heading split into words or letters that light up one by one on scroll. Each dim word used to be a failure at the top of the page and pass once it was read.
 - `contrast` skips text below 5% opacity, the same way it skips text at 0. Some themes park a section at 1% opacity until it scrolls into view.
