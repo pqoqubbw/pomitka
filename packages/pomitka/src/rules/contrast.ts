@@ -143,6 +143,7 @@ import {
   frameFills,
   hasFrame,
   linearLayers,
+  paintsNoImage,
   noImage,
 } from "../core/layers";
 import { lazy } from "../core/lazy";
@@ -690,7 +691,7 @@ const imageReason = (
     return "a background color could not be parsed";
   }
 
-  if (!clipped && !flat && !noImage(style.backgroundImage)) {
+  if (!clipped && !flat && !paintsNoImage(style)) {
     return IMAGE_REASON;
   }
 
@@ -7916,7 +7917,7 @@ const allOrNothing = (color: string): boolean => {
 };
 
 const solidPaint = (style: CSSStyleDeclaration): boolean =>
-  noImage(style.backgroundImage) &&
+  paintsNoImage(style) &&
   !hasFrame(style) &&
   style.mixBlendMode === "normal" &&
   style.filter === "none" &&
@@ -11316,7 +11317,7 @@ const paintsOwnBox = (owner: Element, ctx: RuleContext): boolean => {
     (layer.bg.a > 0 ||
       layer.image !== null ||
       visibleShadow(layer.style.boxShadow) ||
-      !noImage(layer.style.backgroundImage))
+      !paintsNoImage(layer.style))
   );
 };
 
@@ -11844,7 +11845,7 @@ const clipOwner = (from: Element, ctx: RuleContext): Owner | null | "lost" => {
       layer.group !== null ||
       layer.opacity < 1 ||
       layer.insets.length > 0 ||
-      !noImage(layer.style.backgroundImage)
+      !paintsNoImage(layer.style)
     ) {
       return null;
     }

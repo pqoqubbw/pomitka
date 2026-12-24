@@ -67,7 +67,7 @@ import { gradientHull, opaqueGradient } from "./hull";
 import { inkRects, inksMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
-import { argsOfList, attachedOf, frameFills } from "./layers";
+import { argsOfList, attachedOf, frameFills, zeroSized } from "./layers";
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams, scrubbed, stirring } from "./motion";
@@ -4973,6 +4973,10 @@ const layersOf = (
   let pictured = false;
   const layers = split(image).map((value, at) => {
     const layer = layerAt(lists, value, at);
+
+    if (zeroSized(layer.size)) {
+      return { ...layer, image: "none" };
+    }
 
     if (
       value === "none" ||
