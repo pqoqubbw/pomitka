@@ -2440,11 +2440,13 @@ const sourceOf = (el: Element, sketch: Sketch): Element | null => {
   return href.startsWith("#") ? sketch.ctx.byId(el, href.slice(1)) : null;
 };
 
+const LAYOUT_UNIT = 1 / 64;
+
 const sameSize = (attr: string, used: string): boolean =>
   used === "" ||
   used === "auto" ||
   (used.endsWith("%") === attr.endsWith("%") &&
-    leadingNumber(used) === leadingNumber(attr));
+    Math.abs(leadingNumber(used) - leadingNumber(attr)) <= LAYOUT_UNIT);
 
 const portOf = (
   el: Element,

@@ -91,6 +91,18 @@ const fixture = (html: string): HTMLElement => {
   return host;
 };
 
+const lockedSheet = (href: string, read: () => void): CSSStyleSheet =>
+  Object.create(CSSStyleSheet.prototype, {
+    cssRules: {
+      get: () => {
+        read();
+
+        throw new DOMException("cross-origin", "SecurityError");
+      },
+    },
+    href: { value: href },
+  }) as CSSStyleSheet;
+
 describe("css index", () => {
   let engine: Engine | null = null;
 
@@ -447,15 +459,10 @@ describe("css index", () => {
 
   it("reads a sheet that refuses access only once", () => {
     let reads = 0;
-    const locked = Object.create(CSSStyleSheet.prototype, {
-      cssRules: {
-        get: () => {
-          reads += 1;
 
-          throw new DOMException("cross-origin", "SecurityError");
-        },
-      },
-    }) as CSSStyleSheet;
+    const locked = lockedSheet("https://example.com/a.css", () => {
+      reads += 1;
+    });
 
     expect([sheetRules(locked), sheetRules(locked)]).toStrictEqual([
       null,
@@ -463,6 +470,17 @@ describe("css index", () => {
     ]);
 
     expect(reads).toBe(1);
+  });
+
+  it("counts a locked sheet of a font host as empty", () => {
+    const fonts = lockedSheet(
+      "https://fonts.googleapis.com/css2?family=Inter",
+      () => {}
+    );
+
+    for (const rules of [sheetRules(fonts), sheetRules(fonts)]) {
+      expect(rules).toHaveLength(0);
+    }
   });
 
   it("rechecks elements when rules arrive through insertRule or adoptedStyleSheets", async () => {
