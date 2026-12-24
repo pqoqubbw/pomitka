@@ -11202,28 +11202,31 @@ const sleptIn = (node: Element, ctx: RuleContext): DOMRect => {
 
 const newSleepers = (): Map<Node, Sleeper[]> => new Map();
 
+const isRoot = (node: Node): node is Document | ShadowRoot =>
+  node.nodeType === Node.DOCUMENT_NODE ||
+  node.nodeType === Node.DOCUMENT_FRAGMENT_NODE;
+
 const sleepersIn = (root: Node, ctx: RuleContext): readonly Sleeper[] => {
   const known = ctx.pass("contrast:sleepers", newSleepers);
   let sleepers = known.get(root);
 
   if (sleepers === undefined) {
-    sleepers =
-      root instanceof Document || root instanceof ShadowRoot
-        ? [...root.querySelectorAll('[style*="opacity"]')].flatMap((node) => {
-            const opacity = Number(getComputedStyle(node).opacity);
+    sleepers = isRoot(root)
+      ? [...root.querySelectorAll('[style*="opacity"]')].flatMap((node) => {
+          const opacity = Number(getComputedStyle(node).opacity);
 
-            return opacity < 1 && scripted(node) && sleeps(node, opacity)
-              ? [
-                  {
-                    layers: lazy(() => coatedIn(node, ctx)),
-                    node,
-                    rect: sleptIn(node, ctx),
-                    waking: opacity > ASLEEP,
-                  },
-                ]
-              : [];
-          })
-        : [];
+          return opacity < 1 && scripted(node) && sleeps(node, opacity)
+            ? [
+                {
+                  layers: lazy(() => coatedIn(node, ctx)),
+                  node,
+                  rect: sleptIn(node, ctx),
+                  waking: opacity > ASLEEP,
+                },
+              ]
+            : [];
+        })
+      : [];
 
     known.set(root, sleepers);
   }
