@@ -301,4 +301,148 @@ describe("paint near a text", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("doubts text where a pseudo-element of a host can paint", async () => {
+    const shade = "background: rgb(17, 17, 17)";
+    const cases: readonly (readonly [string, string, string])[] = [
+      [
+        "moved child",
+        '<i style="display: block; height: 30px; transform: translateY(100%)"></i>',
+        `.x::after { display: block; height: 30px; ${shade} }`,
+      ],
+      [
+        "moved flex child",
+        '<i style="width: 100px; height: 60px; transform: translateX(200px)"></i>',
+        `.x { display: flex } .x::after { width: 200px; height: 60px; ${shade} }`,
+      ],
+      [
+        "child pulled up",
+        '<i style="display: block; height: 60px; margin-bottom: -60px"></i>',
+        `.x::after { display: block; height: 60px; ${shade} }`,
+      ],
+      [
+        "nested child pulled up",
+        '<i style="display: block"><b style="display: block; height: 60px; margin-bottom: -60px"></b></i>',
+        `.x::after { display: block; height: 60px; ${shade} }`,
+      ],
+      [
+        "overlapping flex children",
+        '<i style="width: 100px; height: 60px"></i><i style="width: 100px; height: 60px; margin-right: -100px"></i>',
+        `.x { display: flex } .x::after { width: 200px; height: 60px; ${shade} }`,
+      ],
+      [
+        "centered block",
+        "",
+        `.x { align-content: center } .x::before { display: block; height: 30px; ${shade} }`,
+      ],
+      [
+        "half turn",
+        '<i style="display: block; height: 30px"></i>',
+        `.x { transform: rotate(180deg) } .x::after { display: block; height: 30px; ${shade} }`,
+      ],
+      [
+        "mirror",
+        '<i style="width: 100px; height: 60px"></i>',
+        `.x { display: flex; transform: scaleX(-1) } .x::after { width: 200px; height: 60px; ${shade} }`,
+      ],
+      [
+        "top of the line",
+        '<i style="display: inline-block; width: 60px; height: 60px"></i>',
+        `.x::after { display: inline-block; vertical-align: top; width: 200px; height: 30px; ${shade} }`,
+      ],
+      [
+        "columns",
+        '<i style="display: block; height: 100px"></i>',
+        `.x { columns: 2; column-gap: 0 } .x::after { display: block; height: 20px; ${shade} }`,
+      ],
+      [
+        "float",
+        '<i style="float: left; width: 120px; height: 60px"></i>',
+        `.x::after { display: flow-root; height: 60px; ${shade} }`,
+      ],
+    ];
+
+    document.body.innerHTML = cases
+      .map(
+        ([name, kids, css], at) => `
+          <style>${css.replaceAll(".x", `.x${at}`)} .x${at}::before, .x${at}::after { content: ""; }</style>
+          <div title="${name}" style="position: relative; width: 300px; height: 60px; margin: 0 0 70px; background: rgb(255, 255, 255)">
+            <div class="x${at}" style="height: 60px">${kids}</div>
+            <p data-inks style="position: absolute; inset: 0; margin: 0; font: 60px/60px Arial; overflow: hidden; color: rgb(80, 80, 80)" ${REVIEW}>MWMWMWMWMWMW</p>
+          </div>`
+      )
+      .join("");
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("knows how a stretched or turned host places a pseudo-element", async () => {
+    document.body.innerHTML = `
+      <style>
+        @keyframes beat { from { opacity: 0.6; } to { opacity: 1; } }
+        .host { position: relative; width: 100px; height: 100px; margin: 0 0 40px; transform-origin: 0 0; background: rgb(255, 255, 255); }
+        .host::before { content: ""; position: absolute; left: 60px; top: 0; width: 40px; height: 100px; background: rgba(0, 0, 0, 0.4); animation: beat 200s infinite; }
+        .host p { position: absolute; left: 65px; top: 40px; margin: 0; color: rgb(102, 102, 102); font: 12px Arial; }
+        .flip { transform-origin: 50% 50%; }
+        .flip::before { inset: 0 0 auto; width: 100px; height: 40px; }
+        .flip p { top: 10px; left: 10px; }
+        .go { position: relative; z-index: 0; display: block; width: 100px; height: 40px; color: rgb(255, 255, 255); font: 14px/40px Arial; transform-origin: 0 0; margin: 0 0 60px; }
+        .go::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(17, 17, 17); }
+      </style>
+      <div class="host" style="transform: scale(2, 1)"><p ${REVIEW}>Wide</p></div>
+      <div class="host flip" style="transform: rotate(90deg)"><p ${REVIEW}>Wide</p></div>
+      <div style="background: rgb(255, 255, 255)"><a class="go" href="#a" style="transform: scale(1.5, 1)">Continue</a></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("waits for a slow fade before it fails the text", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 300px; height: 80px; background: rgb(255, 255, 255)">
+        <div id="tint" style="position: absolute; inset: 0; background: rgb(0, 0, 0)"></div>
+        <p style="position: relative; margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 14px Arial" ${REVIEW}>Some words here</p>
+      </div>`;
+
+    const tint = document.querySelector<HTMLElement>("#tint");
+
+    tint?.style.setProperty("opacity", "0");
+    engine = await audit("aa", [contrast]);
+
+    const steps = 45;
+    const wrong: string[] = [];
+    let step = 0;
+
+    await expect
+      .poll(
+        () => {
+          step += 1;
+          tint?.style.setProperty("opacity", String(step / 200));
+          wrong.push(...(engine === null ? [] : mismatches(engine, "aa")));
+
+          return step >= steps;
+        },
+        { interval: 100, timeout: 9000 }
+      )
+      .toBe(true);
+
+    expect(wrong).toStrictEqual([]);
+  });
+
+  it("gives one answer however a strip is scrolled", async () => {
+    document.body.innerHTML = `
+      <style>
+        @keyframes beat { from { opacity: 0.6; } to { opacity: 1; } }
+        .edge { position: relative; width: 300px; height: 60px; background: rgb(255, 255, 255); }
+        .edge::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 80px; background: rgba(0, 0, 0, 0.4); animation: beat 200s infinite; }
+      </style>
+      <div class="edge"><div id="strip" style="position: relative; overflow-x: auto; height: 60px"><p style="width: 900px; margin: 0; padding: 20px 0 0 250px; box-sizing: border-box; font: 14px Arial; color: rgb(102, 102, 102)" ${REVIEW}>Next slide</p></div></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

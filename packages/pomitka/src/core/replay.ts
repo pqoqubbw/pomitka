@@ -15,7 +15,6 @@ import { DOC } from "./doc";
 import { probeControl, tagOf } from "./dom";
 import { attrOf, flatParentOf, isTextNode, matchesOf } from "./el";
 import {
-  focused,
   COLOR_TOKEN,
   blockOf,
   holds,
@@ -36,6 +35,7 @@ import {
   visibleShadow,
 } from "./fills";
 import type { Free } from "./fills";
+import { focusRing } from "./focus-ring";
 import {
   framesBusy,
   framesIdle,
@@ -84,6 +84,7 @@ import { mayHavePseudos } from "./pseudo";
 import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
 import { SVG_NS, HTML_NS } from "./text";
+import { ownLinear } from "./tilt";
 
 type Point = { x: number; y: number };
 
@@ -2202,6 +2203,12 @@ const kitsOf = (
 
 const BLANK_PAD = 2;
 
+const BLANKED: ReadonlySet<string> = new Set(["image", "svg", "text", "use"]);
+
+const FRAMES: ReadonlySet<string> = new Set(["svg", "symbol"]);
+
+const PLAIN_SIZE = /^(?:[\d.]+(?:px)?|100%)$/u;
+
 const boxOf = (el: Element): DOMRect | null => {
   try {
     return SVGGraphicsElement.prototype.getBBox.call(el);
@@ -2210,40 +2217,152 @@ const boxOf = (el: Element): DOMRect | null => {
   }
 };
 
+const sideOf = (
+  hosts: readonly Element[],
+  name: string,
+  whole: number
+): number => {
+  const [raw = "100%"] = hosts.flatMap((el) => attrOf(el, name) ?? []);
+
+  if (!PLAIN_SIZE.test(raw)) {
+    return Number.NaN;
+  }
+
+  return raw === "100%" ? whole : leadingNumber(raw);
+};
+
+const viewSize = (el: Element): readonly [number, number] | null => {
+  const [width = 0, height = 0] = (attrOf(el, "viewBox") ?? "")
+    .trim()
+    .split(/[\s,]+/u)
+    .slice(2)
+    .map(Number);
+
+  return width > 0 && height > 0 ? [width, height] : null;
+};
+
+const portalOf = (root: Element): number => {
+  const rect = root.getBoundingClientRect();
+
+  return Math.max(...(viewSize(root) ?? [rect.width, rect.height]));
+};
+
+const longest = ([a, b, c, d]: Linear): number => {
+  const sum = a * a + b * b + c * c + d * d;
+  const area = a * d - b * c;
+
+  return Math.sqrt(
+    (sum + Math.sqrt(Math.max(0, sum * sum - 4 * area * area))) / 2
+  );
+};
+
+const widenedBy = (
+  part: Element,
+  style: CSSStyleDeclaration,
+  host: Element,
+  root: Element
+): number => {
+  const turn = ownLinear(style);
+  const own = turn === null ? Number.NaN : Math.max(1, longest(turn));
+  const view = FRAMES.has(tagOf(part)) ? viewSize(part) : null;
+
+  if (view === null) {
+    return own;
+  }
+
+  const whole = portalOf(root);
+  const hosts = [host, part];
+  const size = Math.max(
+    sideOf(hosts, "width", whole),
+    sideOf(hosts, "height", whole)
+  );
+
+  return own * Math.max(1, size / Math.min(...view));
+};
+
+const strokeReach = (style: CSSStyleDeclaration): number => {
+  if (style.stroke === "none") {
+    return 0;
+  }
+
+  const width = leadingNumber(style.strokeWidth) || 0;
+
+  return style.strokeLinejoin.startsWith("miter")
+    ? width * Math.max(1, leadingNumber(style.strokeMiterlimit) / 2)
+    : width;
+};
+
+const flatPart = (part: Element, style: CSSStyleDeclaration): boolean =>
+  !TIMED.has(tagOf(part)) &&
+  tagOf(part) !== "foreignObject" &&
+  style.filter === "none" &&
+  style.mixBlendMode === "normal" &&
+  style.animationName === "none" &&
+  TIPS.every((name) => (style.getPropertyValue(name) || "none") === "none");
+
+const sourceOf = (el: Element, sketch: Sketch): Element | null => {
+  if (tagOf(el) !== "use") {
+    return el;
+  }
+
+  const href = attrOf(el, "href") ?? attrOf(el, "xlink:href") ?? "";
+
+  return href.startsWith("#") ? sketch.ctx.byId(el, href.slice(1)) : null;
+};
+
+const blankReach = (el: Element, sketch: Sketch): number | null => {
+  const source = sourceOf(el, sketch);
+
+  if (source === null) {
+    return null;
+  }
+
+  let zoom = 1;
+  let reach = strokeReach(getComputedStyle(el));
+
+  for (const part of [source, ...source.querySelectorAll("*")]) {
+    const style = getComputedStyle(part);
+
+    if (
+      !flatPart(part, style) ||
+      (part !== el && tagOf(part) === "use") ||
+      part === sketch.root
+    ) {
+      return null;
+    }
+
+    reach = Math.max(reach, strokeReach(style));
+
+    if (part !== el || tagOf(el) === "svg") {
+      zoom *= widenedBy(part, style, part === source ? el : part, sketch.root);
+    }
+  }
+
+  return Number.isFinite(zoom * reach) ? zoom * reach + BLANK_PAD : null;
+};
+
 const blankOf = (
   el: Element,
   style: CSSStyleDeclaration,
   sketch: Sketch
 ): string | null => {
   const box = boxOf(el);
-  const kits = kitsOf(el, style, sketch);
+  const pad = blankReach(el, sketch);
 
   sketch.count += 1;
 
   if (
     box === null ||
-    kits === null ||
+    pad === null ||
     fancy(style) ||
-    el.querySelector([...TIMED].join(",")) !== null ||
     (style.transform !== "none" && style.transformOrigin !== "0px 0px")
   ) {
     return null;
   }
 
-  if (box.width === 0 || box.height === 0) {
+  if (box.width === 0 && box.height === 0) {
     return "";
   }
-
-  const strokes = [...el.querySelectorAll("*")].map(
-    (part) => getComputedStyle(part).strokeWidth
-  );
-
-  const pad =
-    Math.max(
-      ...[style.strokeWidth, ...strokes].map(
-        (width) => leadingNumber(width) || 0
-      )
-    ) + BLANK_PAD;
 
   sketch.blanks += 1;
 
@@ -2251,7 +2370,6 @@ const blankOf = (
     [
       "fill:var(--u)",
       ...carried(style, ["display", "visibility", "opacity", "transform"]),
-      ...kits,
     ]
   )}/>`;
 };
@@ -2265,7 +2383,11 @@ const shapeOf = (el: Element, sketch: Sketch): string | null => {
 
   const style = getComputedStyle(el);
 
-  if (tag === "text") {
+  if (style.display === "none") {
+    return "";
+  }
+
+  if (BLANKED.has(tag)) {
     return blankOf(el, style, sketch);
   }
 
@@ -2277,14 +2399,12 @@ const shapeOf = (el: Element, sketch: Sketch): string | null => {
 
   sketch.count += 1;
 
-  if (
-    attrs === null ||
-    kits === null ||
-    inks.includes(null) ||
-    sketch.count > MAX_SHAPES ||
-    fancy(style)
-  ) {
+  if (attrs === null || sketch.count > MAX_SHAPES || fancy(style)) {
     return null;
+  }
+
+  if (kits === null || inks.includes(null)) {
+    return blankOf(el, style, sketch);
   }
 
   let inner = "";
@@ -2597,7 +2717,7 @@ const selfPainted = ({ el, rect, style }: Node, scene: Scene): boolean =>
   GAUGES.has(tagOf(el)) ||
   scene.request.native(el, style) ||
   oddBox(style) ||
-  (outlined(style, rect, scene.reach) && !focused(el)) ||
+  (outlined(style, rect, scene.reach) && !focusRing(el)) ||
   marked(el, style, scene);
 
 const unfit = (node: Node, scene: Scene): boolean => {

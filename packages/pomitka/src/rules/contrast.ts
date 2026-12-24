@@ -31,7 +31,6 @@ import {
   projectInto,
   pseudoReach,
   slides,
-  steadyBox,
   stirAnew,
   stirs,
   sweepsClear,
@@ -76,7 +75,6 @@ import {
   outOfFlow,
   staysInItem,
   outlines,
-  focused,
   paintedBox,
   paintsBox,
   pseudoLook,
@@ -105,6 +103,7 @@ import type {
   Torn,
   View,
 } from "../core/fills";
+import { focusRing } from "../core/focus-ring";
 import { glowBeside } from "../core/glow";
 import {
   gradientHull,
@@ -197,6 +196,7 @@ import {
   frameOf,
   intoFrame,
   rectCorners,
+  steadyBox,
   textFrame,
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
@@ -7943,7 +7943,7 @@ const drawnBeside = (
       : null;
   }
 
-  if (!outlines(style) || focused(node)) {
+  if (!outlines(style) || focusRing(node)) {
     return null;
   }
 
@@ -10367,26 +10367,33 @@ const bareTo = (
 const underHost = (host: Element, style: CSSStyleDeclaration): boolean =>
   style.zIndex.startsWith("-") && !formsContext(getComputedStyle(host));
 
-const slidesPast = (el: Element, free: string, host: Element): boolean => {
-  let past = free === "fixed";
+type Slides = { x: boolean; y: boolean };
+
+const slidesPast = (el: Element, free: string, host: Element): Slides => {
+  let x = free === "fixed";
+  let y = x;
 
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
-    const { overflowY, position } = getComputedStyle(at);
+    const { overflowX, overflowY, position } = getComputedStyle(at);
 
     if (position === "fixed") {
-      return past && free !== "fixed";
+      return { x: x && free !== "fixed", y: y && free !== "fixed" };
     }
 
     if (at === host && free !== "fixed") {
-      return past;
+      break;
     }
 
-    past ||=
+    x ||=
+      position === "sticky" ||
+      (SCROLLING.has(overflowX) && at.scrollWidth > at.clientWidth);
+
+    y ||=
       position === "sticky" ||
       (SCROLLING.has(overflowY) && at.scrollHeight > at.clientHeight);
   }
 
-  return past;
+  return { x, y };
 };
 
 const meetsReach = (
@@ -10403,10 +10410,16 @@ const meetsReach = (
 
   const box = reachOfPseudo(host, free, style);
 
+  if (intersects(box, text)) {
+    return true;
+  }
+
+  const past = slidesPast(el, free, host);
+
   return (
-    box.left < text.right &&
-    box.right > text.left &&
-    (intersects(box, text) || slidesPast(el, free, host))
+    (past.x || (box.left < text.right && box.right > text.left)) &&
+    (past.y || (box.top < text.bottom && box.bottom > text.top)) &&
+    (past.x || past.y)
   );
 };
 
@@ -11146,30 +11159,32 @@ type Sleeper = {
   waking: boolean;
 };
 
-const WOKEN = new WeakMap<Element, number>();
+type Waking = { opacity: number; since: number };
+
+const WOKEN = new WeakMap<Element, Waking>();
 
 const sleeps = (node: Element, opacity: number): boolean => {
   if (opacity <= ASLEEP) {
-    WOKEN.set(node, Number.POSITIVE_INFINITY);
+    WOKEN.set(node, { opacity, since: Number.POSITIVE_INFINITY });
 
     return true;
   }
 
-  const since = WOKEN.get(node);
+  const last = WOKEN.get(node);
 
-  if (since === undefined || opacity >= 1) {
+  if (last === undefined || opacity >= 1) {
     WOKEN.delete(node);
 
     return false;
   }
 
-  if (since === Number.POSITIVE_INFINITY) {
-    WOKEN.set(node, performance.now());
+  if (last.opacity !== opacity) {
+    WOKEN.set(node, { opacity, since: performance.now() });
 
     return true;
   }
 
-  return performance.now() - since < WAKE_MS;
+  return performance.now() - last.since < WAKE_MS;
 };
 
 const coatedIn = (sleeper: Element, ctx: RuleContext): Coated[] =>

@@ -396,18 +396,23 @@ const lineData = (el: SVGGeometryElement): string => {
   return `M${x1} ${y1}L${x2} ${y2}`;
 };
 
-const cornerOf = (own: string, other: string, half: number): number => {
-  const value = own === "auto" || own === "" ? other : own;
+const radiusOf = (value: string, whole: number): number | null => {
+  if (value === "auto" || value === "") {
+    return null;
+  }
+
   const size = leadingNumber(value) || 0;
 
-  return Math.min(half, value.endsWith("%") ? (size / 50) * half : size);
+  return value.endsWith("%") ? (size / 100) * whole : size;
 };
 
 const rectData = (el: SVGGeometryElement): string => {
   const { height, width, x, y } = el.getBBox();
   const { rx, ry } = getComputedStyle(el);
-  const across = cornerOf(rx, ry, width / 2);
-  const down = cornerOf(ry, rx, height / 2);
+  const wide = radiusOf(rx, width);
+  const tall = radiusOf(ry, height);
+  const across = Math.min(width / 2, wide ?? tall ?? 0);
+  const down = Math.min(height / 2, tall ?? wide ?? 0);
 
   if (width === 0 || height === 0) {
     return "";

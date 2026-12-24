@@ -635,6 +635,10 @@ const PULSE = drawing(
   '<rect width="360" height="120" fill="#111"><animate attributeName="opacity" values="1;0;1" dur="4s" repeatCount="indefinite"></animate></rect>'
 );
 
+const PARTS = drawing(
+  `<defs><symbol id="mark" viewBox="0 0 10 10"><path d="M1 5H9" stroke="#111" stroke-width="2"></path></symbol><pattern id="grain" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.5" fill="#111"></circle></pattern></defs><use href="#mark" x="20" y="30" width="60" height="60"></use><rect x="280" y="0" width="70" height="60" fill="url(#grain)"></rect><image href="${PHOTO}" x="280" y="70" width="70" height="40"></image>`
+);
+
 const REUSED = drawing(
   '<defs><rect id="plate" width="360" height="120" fill="#111"></rect></defs><use href="#plate"></use>'
 );
@@ -1398,6 +1402,22 @@ const BUILT: readonly {
       `<p data-want="pass" style="${TEXT}position:absolute;left:24px;top:48px;color:#fff">Usage</p><p data-want="review" style="${TEXT}position:absolute;left:250px;top:46px;color:#9ca3af">Total</p>`
     ),
     name: "chart with an svg label beside one caption and under another",
+  },
+  {
+    html: `
+      <div style="position:relative;height:100%;background:#fff">${PARTS}${[
+        ["pass", 120, 10, "Between the parts"],
+        ["pass", 120, 70, "Beside a photo"],
+        ["review", 24, 44, "Struck"],
+        ["review", 290, 20, "Grain"],
+        ["review", 290, 80, "Photo"],
+      ]
+        .map(
+          ([want, left, top, words]) =>
+            `<p data-want="${want}" style="${TEXT}position:absolute;left:${left}px;top:${top}px;color:#333">${words}</p>`
+        )
+        .join("")}</div>`,
+    name: "drawing with a reused symbol, a pattern and a photo beside some words and under others",
   },
   {
     html: `

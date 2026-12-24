@@ -259,9 +259,10 @@ describe("contrast reflects the resting state", () => {
 
   it("doesn't count a focus ring that reaches the words beside a link", async () => {
     document.body.innerHTML = `
+      <style>#policy:focus { outline: 2px solid #6f33b7; outline-offset: 2px; }</style>
       <div style="width: 300px; padding: 20px; background: #111; color: #eee; font: 16px/20px Arial">
         <span id="notice">This site keeps cookies to work and to count visits. You can change your settings any day. You may close it.</span>
-        <a id="policy" href="#policy" style="display: inline-block; color: #eee; outline: 2px solid #6f33b7; outline-offset: 2px">Privacy</a>
+        <a id="policy" href="#policy" style="display: inline-block; color: #eee">Privacy</a>
       </div>`;
 
     byId("policy").focus();
@@ -272,5 +273,23 @@ describe("contrast reflects the resting state", () => {
     await settle(engine);
 
     expect(snapshot(engine)).toStrictEqual([]);
+  });
+
+  it("counts an outline that a focused link always has", async () => {
+    document.body.innerHTML = `
+      <style>#policy { outline: 2px solid #6f33b7; outline-offset: 2px; }</style>
+      <div style="width: 300px; padding: 20px; background: #111; color: #eee; font: 16px/20px Arial">
+        <span id="notice">This site keeps cookies to work and to count visits. You can change your settings any day. You may close it.</span>
+        <a id="policy" href="#policy" style="display: inline-block; color: #eee">Privacy</a>
+      </div>`;
+
+    byId("policy").focus();
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual(["notice:review"]);
   });
 });

@@ -42,6 +42,7 @@ import {
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
 import { SVG_NS } from "./text";
+import { steadyBox } from "./tilt";
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -107,7 +108,6 @@ type Index = {
 };
 
 type Saved = { index: Index; mark: Mark };
-
 const BAND = 256;
 
 const sunk = (s: CSSStyleDeclaration): boolean =>
@@ -791,26 +791,6 @@ const tilted = (s: CSSStyleDeclaration): boolean =>
   sized(s.scale) ||
   (s.zoom !== undefined && s.zoom !== "" && s.zoom !== "1") ||
   !(s.transform === "none" || SHIFT_ONLY.test(s.transform));
-
-const AXIAL = /^matrix\((?!-)[^,]+, 0, 0, (?!-)[^,]+, [^,]+, [^,]+\)$/u;
-
-const turned = (s: CSSStyleDeclaration): boolean =>
-  !(s.rotate === "none" || s.rotate === "0deg") ||
-  !(
-    s.scale === "none" || s.scale.split(" ").every((part) => Number(part) > 0)
-  ) ||
-  !(s.transform === "none" || AXIAL.test(s.transform)) ||
-  !["", "none"].includes(s.getPropertyValue("offset-path"));
-
-const steadyBox = (el: Element): boolean => {
-  for (let at: Element | null = el; at; at = flatParentOf(at)) {
-    if (turned(getComputedStyle(at))) {
-      return false;
-    }
-  }
-
-  return true;
-};
 
 const REST = "matrix(1, 0, 0, 1, 0, 0)";
 
@@ -4398,7 +4378,6 @@ export {
   pseudoReach,
   slides,
   underOthers,
-  steadyBox,
   tilted,
   upright,
   veiled,
