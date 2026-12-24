@@ -13,6 +13,7 @@ import {
   GRADIENT_CALL,
   LINEAR_CALL,
   argsOfList,
+  attachedOf,
   boxIn,
   cycled,
   positionOf,
@@ -1600,7 +1601,7 @@ const hullWith = (
     return null;
   }
 
-  const placed = argsOfList(style.backgroundAttachment).every(
+  const placed = argsOfList(attachedOf(style)).every(
     (value) => value === "scroll"
   );
   const layers = [...indexed(argsOfList(style.backgroundImage))]
@@ -1653,7 +1654,7 @@ const keptHull = (
     style.backgroundSize,
     style.backgroundPosition,
     style.backgroundRepeat,
-    style.backgroundAttachment,
+    attachedOf(style),
     style.backgroundBlendMode,
     style.backgroundClip,
     style.backgroundColor,

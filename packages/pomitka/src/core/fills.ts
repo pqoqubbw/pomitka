@@ -9,6 +9,7 @@ import { gradientSamples } from "./hull";
 import { BORDER_SIDES, PSEUDOS, SIDES, SCROLLING, TILING } from "./keywords";
 import {
   argsOfList,
+  attachedOf,
   boxIn,
   cycled,
   frameFills,
@@ -442,7 +443,7 @@ const imageMisses = (
   const positions = argsOfList(style.backgroundPosition);
   const repeats = argsOfList(style.backgroundRepeat);
   const origins = argsOfList(style.backgroundOrigin);
-  const attachments = argsOfList(style.backgroundAttachment);
+  const attachments = argsOfList(attachedOf(style));
   const layers = [...indexed(argsOfList(style.backgroundImage))].filter(
     ([, layer]) => layer !== "none"
   );

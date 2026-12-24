@@ -238,19 +238,19 @@ describe("contrast on background images", () => {
         ),
       "",
     ],
-    [
-      "an svg whose filter is drawn at screen resolution",
-      () =>
-        svgUrl(
-          `<filter id="n"><feTurbulence baseFrequency="0.9"/></filter>${WHITE_RECT}<rect width="10" height="10" filter="url(#n)" opacity="0.1"/>`
-        ),
-      "",
-    ],
     ["a gif", gifUrl, ""],
     ["an animated png", apngUrl, ""],
     ["an animated webp", animatedWebpUrl, ""],
   ])("does not read %s", async (_, url, size) => {
     expect(verdict(await check(onBody(await url(), size)))).toBe("review");
+  });
+
+  it("never fails dark text on the light grain of an svg", async () => {
+    const grain = svgUrl(
+      `<filter id="n"><feTurbulence baseFrequency="0.9"/></filter>${WHITE_RECT}<rect width="10" height="10" filter="url(#n)" opacity="0.1"/>`
+    );
+
+    expect(verdict(await check(onBody(grain)))).not.toBe("certain");
   });
 
   it("says nothing while an image loads and judges the text once it arrives", async () => {

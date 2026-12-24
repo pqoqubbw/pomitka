@@ -1294,5 +1294,6 @@ export {
   reachOf,
   regionOf,
   sampled,
+  see,
   scratch,
 };

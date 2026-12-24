@@ -67,7 +67,7 @@ import { gradientHull, opaqueGradient } from "./hull";
 import { inkRects, inksMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, PINNED, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
-import { argsOfList, frameFills } from "./layers";
+import { argsOfList, attachedOf, frameFills } from "./layers";
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams, scrubbed, stirring } from "./motion";
@@ -4785,7 +4785,11 @@ const noteFilters = (facts: Facts, value: string): void => {
 };
 
 const listOf = (style: CSSStyleDeclaration, name: string): string[] =>
-  split(style.getPropertyValue(name));
+  split(
+    name === "background-attachment"
+      ? attachedOf(style)
+      : style.getPropertyValue(name)
+  );
 
 const layerAt = (
   lists: readonly (readonly string[])[],
@@ -5357,12 +5361,6 @@ const lifterOf =
       return { ...layer, image: `url("${vector}")` };
     }
 
-    if (node.fore !== null) {
-      facts.loading ||= url !== undefined && awaited(scene, url);
-
-      return null;
-    }
-
     const shown = backdropIn(el, layer, { reach, rect, style }, wakeOf(scene));
 
     if (shown === "absent") {
@@ -5386,6 +5384,7 @@ const lifterOf =
     }
 
     facts.unknown += 1;
+    facts.sheer ||= shown.open === true;
     facts.pictures.push(shown);
 
     return {
