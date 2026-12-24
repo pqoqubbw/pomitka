@@ -1205,7 +1205,16 @@ const staysAside = (
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
 
 const ring = (rect: DOMRect, width: number): DOMRect[] =>
-  BORDER_SIDES.map((side) => stripOf(rect, side, width));
+  BORDER_SIDES.map((side) =>
+    stripOf(
+      rect,
+      side,
+      Math.min(
+        width,
+        side === "Top" || side === "Bottom" ? rect.height : rect.width
+      )
+    )
+  );
 
 const outside = (
   rect: DOMRect,
@@ -1386,7 +1395,11 @@ const capOf = (part: string, box: DOMRect, text: readonly Point[]): number => {
     return 0;
   }
 
-  return within || away > 0 ? 0.5 : 1;
+  if (away > 0) {
+    return Math.exp(-2 * (away / blur) ** 2) / 2;
+  }
+
+  return within ? 0.5 : 1;
 };
 
 const shadowReach = (
@@ -1897,8 +1910,14 @@ const looksOf = (
   };
 };
 
+const COLLAPSED = /^0(?: |$)|^\S+ 0(?: |$)/u;
+
 const unseen = (style: CSSStyleDeclaration): boolean => {
-  if (style.opacity === "0" || style.visibility === "hidden") {
+  if (
+    style.opacity === "0" ||
+    style.visibility === "hidden" ||
+    COLLAPSED.test(style.scale)
+  ) {
     return true;
   }
 

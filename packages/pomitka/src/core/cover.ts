@@ -28,6 +28,7 @@ import { gradientHull, stopTones } from "./hull";
 import { CLIPS, PINNED, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList } from "./layers";
 import { maskIsInert } from "./mask";
+import { scrubbed } from "./motion";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
@@ -604,11 +605,21 @@ const dimsView = (
   ctx: RuleContext
 ): boolean => coversView(r, ctx) && dims(el, s);
 
+const fadesOnScroll = (animation: Animation): boolean =>
+  scrubbed(animation) &&
+  animation.effect instanceof KeyframeEffect &&
+  animation.effect.getKeyframes().some((keys) => keys.opacity !== undefined);
+
 const dims = (el: Element, s: CSSStyleDeclaration): boolean => {
   const alpha =
     (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
 
-  return alpha > 0 && alpha < 1 && el.checkVisibility(SHOWN);
+  return (
+    alpha > 0 &&
+    alpha < 1 &&
+    el.checkVisibility(SHOWN) &&
+    !Element.prototype.getAnimations.call(el).some(fadesOnScroll)
+  );
 };
 
 const islandOrigin = (island: Island): { x: number; y: number } => {
@@ -3391,6 +3402,8 @@ const trackOf = (
 
   const own = pin.el.getBoundingClientRect();
   const track = block.getBoundingClientRect();
+  const { left, right } = getComputedStyle(pin.el);
+  const aside = left === "auto" && right === "auto" ? own : track;
   const boxes = [boxOf(own), ...boxesIn(pin, index, seen, ctx)];
 
   return {
@@ -3399,11 +3412,11 @@ const trackOf = (
       scrollY +
       Math.max(...boxes.map((box) => box.bottom - own.bottom)),
     left:
-      Math.min(track.left, own.left) +
+      Math.min(aside.left, own.left) +
       scrollX +
       Math.min(...boxes.map((box) => box.left - own.left)),
     right:
-      Math.max(track.right, own.right) +
+      Math.max(aside.right, own.right) +
       scrollX +
       Math.max(...boxes.map((box) => box.right - own.right)),
     top:

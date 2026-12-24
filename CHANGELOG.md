@@ -74,6 +74,11 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` sees a fixed layer inside a wrapper with `clip-path`, `isolation` or `z-index` as the background of a fixed header. It used to pass such a header over a light photo.
 - `aria-ref` no longer turns itself off when a shadow root points at an id with a colon in it, like the ids from React's `useId`.
 - `contrast` counts `background-blend-mode`, the strokes and markers an inline SVG draws outside its box, and the full range of a layer whose opacity loops or follows the scroll.
+- `contrast` counts the inner shadow of a layer beside the text (`box-shadow: inset`), such as a vignette. It used to ignore it, so dark text under a dark inner shadow passed.
+- `contrast` judges text over a `::before` or `::after` whose opacity loops or follows the scroll by its strongest moment, so the answer no longer depends on when the check ran.
+- `contrast` weighs a shadow by how far it is from the text, and each layer of a stack by its own strength, so fewer texts near soft shadows are left for `review`.
+- `contrast` judges a button over a photo in a pseudo-element it can't copy when the button's fill is strong enough to hold the answer, and ignores an underline collapsed with `scale: 0 1` until hover.
+- `contrast` compares header text with a sticky sidebar only over the width the sidebar has, and no longer treats a full-screen background that fades with the scroll as an open dialog's backdrop.
 
 ## 0.0.3 (2026-12-15)
 

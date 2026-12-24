@@ -87,6 +87,7 @@ import { SVG_NS, HTML_NS } from "./text";
 type Point = { x: number; y: number };
 
 type Veil = {
+  haze: Haze | null;
   passed: readonly Element[];
   style: CSSStyleDeclaration;
   rect: DOMRect;
@@ -3026,6 +3027,29 @@ const bareFore = (style: CSSStyleDeclaration, inChain: boolean): boolean =>
   quiet(style) ||
   (inChain && (style.position === "static" || style.position === "relative"));
 
+const ANY_TONE: Bound = [
+  [0, 0, 0],
+  [BYTE, BYTE, BYTE],
+];
+
+const murkyFore = (
+  { el, style: host }: Node,
+  style: CSSStyleDeclaration
+): boolean =>
+  host.display !== "contents" &&
+  el.namespaceURI !== SVG_NS &&
+  style.mixBlendMode === "normal";
+
+const murkOf = (el: Element, style: CSSStyleDeclaration): number =>
+  stirsIn(el).length === 0 &&
+  style.content === '""' &&
+  style.filter === "none" &&
+  backdropOf(style) === "none" &&
+  style.outlineStyle === "none" &&
+  !visibleShadow(style.boxShadow)
+    ? Number(style.opacity)
+    : 1;
+
 const veilIn = (
   node: Node,
   scene: Scene,
@@ -3049,12 +3073,22 @@ const veilIn = (
     return "none";
   }
 
-  if (!copied(node, style, scene, passed)) {
-    return null;
-  }
-
   const over =
     (inChain || !node.group) && foreAbove(el, { last, style }, scene.el);
+
+  if (!copied(node, style, scene, passed)) {
+    return over || !murkyFore(node, style)
+      ? null
+      : {
+          haze: { alpha: murkOf(el, style), tones: ANY_TONE },
+          last,
+          over,
+          passed: listed(passed),
+          rect: node.rect,
+          style,
+        };
+  }
+
   const block = blockOf(el, "absolute");
   const box = slid(style) ? sweptPseudo(block, style) : pseudoBox(block, style);
   const rect = flatRect(box, scene.frame, slipFor(scene, el));
@@ -3067,7 +3101,7 @@ const veilIn = (
 
   scene.stirs.push(...stirsIn(el));
 
-  return { last, over, passed: listed(passed), rect, style };
+  return { haze: null, last, over, passed: listed(passed), rect, style };
 };
 
 const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
@@ -3145,7 +3179,7 @@ const layerVeils = (node: Node, list: Node[]): void => {
   const { el, style } = node;
   const outer = clipOf(el, style).length > 0 ? [...node.clips, el] : node.clips;
 
-  for (const { last, over, passed, rect, style: skin } of node.veils) {
+  for (const { haze, last, over, passed, rect, style: skin } of node.veils) {
     (node.group ? node.kids : list).push({
       adrift: false,
       bare: false,
@@ -3154,7 +3188,7 @@ const layerVeils = (node: Node, list: Node[]): void => {
       el,
       fore: { last, over },
       group: true,
-      haze: null,
+      haze,
       kids: [],
       media: false,
       rect,
@@ -3232,11 +3266,6 @@ const heldToView = (scene: Scene, el: Element): boolean => {
 
   return false;
 };
-
-const ANY_TONE: Bound = [
-  [0, 0, 0],
-  [BYTE, BYTE, BYTE],
-];
 
 const cloakOf = (
   scene: Scene,

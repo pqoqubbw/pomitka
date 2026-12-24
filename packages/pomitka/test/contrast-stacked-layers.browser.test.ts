@@ -32,6 +32,20 @@ const SCROLL_TIMELINES = CSS.supports("animation-timeline: scroll()");
 const drawing = (shape: string): string =>
   `<svg viewBox="0 0 40 40" style="position: absolute; left: 0; top: 0; width: 40px; height: 40px; overflow: visible">${shape}</svg>`;
 
+const over = (under: string, ink: string, want: string): string => `
+  <style>
+    @keyframes glow { 50% { opacity: 0.4; } }
+    .veil::before { content: ""; position: absolute; inset: 0; opacity: 0.1; background: rgb(0, 0, 0); animation: glow 200s linear var(--wait) infinite; }
+  </style>
+  <div style="position: relative; isolation: isolate; width: 300px; height: 60px; background: rgb(255, 255, 255)">
+    ${under}
+    <p style="position: absolute; z-index: 1; left: 40px; top: 10px; margin: 0; color: ${ink}; font: 14px/20px Arial" ${want}>Get a quote</p>
+  </div>`;
+
+const inner = (tone: string): string => `box-shadow: inset 0 0 0 200px ${tone}`;
+
+const DARK_INK = "rgb(80, 80, 80)";
+
 describe("layers that add up under a text", () => {
   let engine: Engine | null = null;
 
@@ -326,5 +340,118 @@ describe("layers that add up under a text", () => {
     expect(
       [...engine.issues.values()].map((issue) => issue.tier)
     ).toStrictEqual(["review"]);
+  });
+
+  it.each(["scale: 0 1", "scale: 1 0", "scale: 0"])(
+    "ignores an underline collapsed with %s until hover",
+    async (scale) => {
+      document.body.innerHTML = `
+        <style>
+          .line::before { content: ""; position: absolute; left: 0; bottom: 0; width: 100%; height: 1px; background: rgb(23, 23, 23); transform-origin: left; ${scale}; transition: scale 0.3s; }
+        </style>
+        <div style="background: rgb(255, 243, 173)">
+          <a class="line" href="/fr" style="position: relative; display: inline-block; color: rgb(23, 23, 23); font: 16px/24px Arial">Francais</a>
+        </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    ["rgba(255, 255, 255, 0.88)", ""],
+    ["rgba(255, 255, 255, 0.2)", REVIEW],
+  ])(
+    "weighs a shifted photo in a pseudo-element under a button of %s",
+    async (fill, want) => {
+      document.body.innerHTML = `
+        <style>
+          .hero::before { content: ""; position: absolute; top: 0; left: 50%; width: 120%; height: 100%; transform: translateX(-50%) rotate(2deg) skewX(4deg); opacity: 0.9; background: url("${BLACK}") center / cover; }
+        </style>
+        <section class="hero" style="position: relative; isolation: isolate; overflow: hidden; width: 380px; height: 120px; background: rgb(255, 255, 255)">
+          <button type="button" style="position: relative; margin: 40px; border: 0; padding: 8px 16px; background: ${fill}; color: rgb(23, 25, 28); font: 14px/20px Arial" data-expect-webkit="contrast:review" ${want}>Book a demo</button>
+        </section>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    ["one", inner("rgba(0, 0, 0, 0.4)"), 1, DARK_INK, FAILS],
+    ["four", inner("rgba(0, 0, 0, 0.12)"), 4, DARK_INK, FAILS],
+    [
+      "a soft one",
+      "box-shadow: inset 0 0 120px 40px rgba(0, 0, 0, 0.8)",
+      1,
+      DARK_INK,
+      FAILS,
+    ],
+    [
+      "one over a fill",
+      `background: rgba(0, 0, 0, 0.2); ${inner("rgba(0, 0, 0, 0.2)")}`,
+      1,
+      DARK_INK,
+      FAILS,
+    ],
+    [
+      "a dark one under light text",
+      `background: rgba(0, 0, 0, 0.3); ${inner("rgba(0, 0, 0, 0.5)")}`,
+      1,
+      "rgb(255, 255, 255)",
+      'data-expect-webkit="contrast:review"',
+    ],
+    ["a thin one", "box-shadow: inset 0 0 0 1px rgb(0, 0, 0)", 1, DARK_INK, ""],
+  ])("counts the inner shadow of a layer: %s", async (...row) => {
+    const [, css, count, ink, want] = row;
+
+    document.body.innerHTML = over(sheets(css, count), ink, want);
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("keeps an inner shadow wider than its box inside that box", async () => {
+    document.body.innerHTML = over(
+      `<div style="position: absolute; left: 0; top: 0; width: 30px; height: 60px; ${inner("rgb(0, 0, 0)")}"></div>`,
+      DARK_INK,
+      ""
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each(["0s", "-50s", "-100s", "-170s"])(
+    "gives one answer over a pseudo-element that fades in a loop, started at %s",
+    async (wait) => {
+      document.body.innerHTML = over(
+        `<div class="veil" style="${FULL}; --wait: ${wait}"></div>`,
+        DARK_INK,
+        REVIEW
+      );
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("passes header text beside a sticky sidebar it never meets", async () => {
+    document.body.innerHTML = `
+      <header style="position: fixed; z-index: 50; top: 0; left: 0; right: 0; height: 44px">
+        <a style="position: absolute; left: 240px; top: 12px; color: rgb(34, 34, 34); font: 14px/20px Arial">Pricing page</a>
+      </header>
+      <div style="isolation: isolate; display: flex; align-items: flex-start; background: rgb(255, 255, 255)">
+        <aside style="position: sticky; top: 0; flex: none; width: 200px; height: 300px; background: rgb(17, 17, 17)"></aside>
+        <main style="flex: 1; height: 2400px; background: rgb(255, 255, 255)"></main>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });
