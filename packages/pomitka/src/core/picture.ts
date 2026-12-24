@@ -8,6 +8,7 @@ import {
   stillAt,
   stillLoading,
 } from "./pixels";
+import type { Drawing } from "./pixels";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
 
@@ -47,6 +48,7 @@ type Drawn = {
   size: string;
   position: string;
   blur: number;
+  stretch: number;
 };
 
 type Overshoot = { share: number; levels: number };
@@ -925,6 +927,37 @@ const schemeOf = ({ colorScheme }: CSSStyleDeclaration): string | null => {
   return colorScheme !== "normal" && schemesFollowed() ? own : null;
 };
 
+const LENGTH = /^(?<amount>[\d.]+)(?<unit>px|%)$/u;
+
+const stretchOf = (
+  { sides, view }: Pick<Drawing, "sides" | "view">,
+  size: string,
+  box: Pick<Box, "height" | "width">
+): number => {
+  const [wide, tall] = view ?? sides ?? [box.width, box.height];
+  const [across = "auto", down = "auto"] = size.split(" ");
+  const by = [
+    [across, box.width, wide],
+    [down, box.height, tall],
+  ] as const;
+  const set = by.flatMap(([value, room, own]) => {
+    const { amount, unit } = LENGTH.exec(value)?.groups ?? {};
+
+    return amount === undefined
+      ? []
+      : [(unit === "%" ? (Number(amount) * room) / 100 : Number(amount)) / own];
+  });
+
+  return set.length > 0
+    ? Math.max(...set)
+    : Math.max(
+        box.width / wide,
+        box.height / tall,
+        (sides?.[0] ?? 0) / wide,
+        (sides?.[1] ?? 0) / tall
+      );
+};
+
 const drawnIn = (
   url: string,
   box: Box,
@@ -961,6 +994,7 @@ const drawnIn = (
     strength: drawing.strength,
     blur: drawing.blur,
     size,
+    stretch: stretchOf(drawing, "cover", box),
   };
 };
 
@@ -1274,6 +1308,7 @@ const pictureIn = (
 
 export type { Bounds, Box, Cut, Drawn, Levels, Picture, Size, Source };
 export {
+  stretchOf,
   bitmapOf,
   copyOf,
   dropScratch,

@@ -1095,10 +1095,9 @@ const NEAREST = 0.1;
 const projected = (
   box: DOMRect,
   style: CSSStyleDeclaration,
-  host: Element | null
+  host: Element
 ): DOMRect | null => {
   if (
-    host === null ||
     !MATRIX_3D.test(style.transform) ||
     !flatHost(host) ||
     ["translate", "rotate", "scale"].some(
@@ -1135,10 +1134,13 @@ const projected = (
 const sweptPseudo = (
   block: DOMRect,
   style: CSSStyleDeclaration,
-  host: Element | null = null
+  host: Element
 ): DOMRect => {
   const box = pseudoBox(block, style);
-  const shift = flattened(style.transform);
+  const deep =
+    MATRIX_3D.test(style.transform) &&
+    getComputedStyle(host).perspective !== "none";
+  const shift = deep ? null : flattened(style.transform);
   const [sx = 1, sy = sx] = tokensOf(style, "scale").map(Number);
   const [x = "0px", y = "0px"] = tokensOf(style, "translate");
   const dx = offsetIn(x, box.width);
@@ -1174,19 +1176,31 @@ const sweptPseudo = (
   return new DOMRect(cx - reach + dx, cy - reach + dy, reach * 2, reach * 2);
 };
 
+const areaOfPseudo = (
+  host: Element,
+  free: Free,
+  style: CSSStyleDeclaration
+): { box: DOMRect; by: number } => {
+  const holder = holderOf(host, free);
+  const by = scaleIn(holder);
+  const own = sweptPseudo(new DOMRect(), style, host);
+
+  return {
+    box:
+      holder instanceof HTMLElement && !upright(holder)
+        ? turnedFrom(holder, linearOf(holder), own)
+        : scaledFrom(boxOfBlock(holder, free, by), by, own),
+    by: Math.max(by.x, by.y),
+  };
+};
+
 const reachOfPseudo = (
   host: Element,
   free: Free,
   style: CSSStyleDeclaration
 ): DOMRect => {
-  const holder = holderOf(host, free);
-  const by = scaleIn(holder);
-  const own = sweptPseudo(new DOMRect(), style, host);
-  const box =
-    holder instanceof HTMLElement && !upright(holder)
-      ? turnedFrom(holder, linearOf(holder), own)
-      : scaledFrom(boxOfBlock(holder, free, by), by, own);
-  const spill = filterSpill(style.filter).by * Math.max(by.x, by.y);
+  const { box, by } = areaOfPseudo(host, free, style);
+  const spill = filterSpill(style.filter).by * by;
 
   return new DOMRect(
     box.left - spill,
@@ -3059,7 +3073,7 @@ const clearerOf = (
   const box = scaledFrom(
     boxOfBlock(holder, "absolute", by),
     by,
-    sweptPseudo(new DOMRect(), style)
+    sweptPseudo(new DOMRect(), style, host)
   );
   const own = new DOMRect(0, 0, box.width / by.x, box.height / by.y);
 
@@ -4937,6 +4951,7 @@ export type {
   View,
 };
 export {
+  areaOfPseudo,
   blinks,
   flareOf,
   GRADIENT_LAYER,

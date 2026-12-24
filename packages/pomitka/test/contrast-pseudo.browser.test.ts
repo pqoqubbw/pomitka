@@ -114,6 +114,58 @@ describe("contrast with pseudo-element fills", () => {
     ]);
   });
 
+  it.each([
+    ["white on a trapezoid", "#fff", "perspective(40px) rotateX(-10deg)"],
+    ["gray on a trapezoid", "#555", "perspective(40px) rotateX(-10deg)"],
+    ["white on a larger box", "#fff", "scale(1.1)"],
+    ["gray on a larger box", "#555", "scale(1.1)"],
+  ])(
+    "sees the pseudo-element under %s when both are scaled",
+    async (_, ink, shape) => {
+      document.body.innerHTML = `
+      <style>
+        .shape { position: absolute; left: 20px; top: 14px; width: 120px; height: 24px; }
+        .shape::before { content: ""; position: absolute; inset: 0; background: #000; transform: ${shape}; transform-origin: bottom; }
+      </style>
+      <div style="position: absolute; width: 180px; height: 50px; background: #fff; transform: scale(2); transform-origin: 0 0">
+        <div class="shape"></div>
+        <p id="word" style="position: absolute; left: 114px; top: 20px; margin: 0; font: 8px/12px Arial; color: ${ink}">Buy</p>
+      </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+
+      await settle(engine);
+
+      expect(
+        snapshot(engine).map((line) => line.split(":", 2).join(":"))
+      ).toStrictEqual(["word:review"]);
+    }
+  );
+
+  it("asks about a pseudo-element its host draws in perspective", async () => {
+    document.body.innerHTML = `
+      <style>
+        .host { position: absolute; left: 100px; top: 60px; width: 120px; height: 40px; perspective: 60px; }
+        .host::before { content: ""; position: absolute; inset: 0; background: #000; transform: rotateX(-30deg); transform-origin: top; }
+      </style>
+      <div style="position: relative; height: 200px; background: #fff; font: 16px/20px sans-serif">
+        <div class="host"></div>
+        <p id="edge" style="position: absolute; left: 224px; top: 70px; margin: 0; color: #555">Side</p>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    await settle(engine);
+
+    expect(
+      snapshot(engine).map((line) => line.split(":", 2).join(":"))
+    ).toStrictEqual(["edge:review"]);
+  });
+
   it("measures provable fills and asks about the rest", async () => {
     document.body.innerHTML = PAGE;
 

@@ -27,6 +27,7 @@ import { attrOf, flatParentOf, isTextNode, matchesOf, parentOf } from "./el";
 import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import {
+  areaOfPseudo,
   collapsed,
   besideRects,
   clearerOf,
@@ -94,6 +95,7 @@ import {
   pictureMark,
   picturesBusy,
   picturesIdle,
+  stretchOf,
 } from "./picture";
 import type { Box, Drawn, Levels, Picture } from "./picture";
 import { pinsAt } from "./pinned";
@@ -162,6 +164,7 @@ type Facts = {
   sheer: boolean;
   haze: number;
   blur: number;
+  mist: number;
   smear: number;
   loading: boolean;
   blank: boolean;
@@ -1283,7 +1286,8 @@ const apart = (
   area: DOMRect | null
 ): boolean => {
   const haze = hazeOf(style.filter);
-  const box = sweptPseudo(blockOf(el, "absolute"), style, el);
+  const { box, by } = areaOfPseudo(el, "absolute", style);
+  const tiles = by === 1 ? maskTiles(style, box) : null;
 
   return (
     area !== null &&
@@ -1292,8 +1296,8 @@ const apart = (
     !visibleShadow(style.boxShadow) &&
     !pulsed(el, style) &&
     style.outlineStyle === "none" &&
-    (maskTiles(style, box) ?? [box]).every(
-      (part) => !meets(grown(part, haze), grown(area, APART))
+    (tiles ?? [box]).every(
+      (part) => !meets(grown(part, haze * by), grown(area, APART))
     )
   );
 };
@@ -3944,7 +3948,7 @@ const railed = (
     return false;
   }
 
-  const { left, right } = sweptPseudo(blockOf(el, "fixed"), style);
+  const { left, right } = sweptPseudo(blockOf(el, "fixed"), style, el);
   const from = left + widthOf(style, "left") + APART;
   const to = right - widthOf(style, "right") - APART;
 
@@ -4183,7 +4187,7 @@ const grainOf = (scene: Scene, style: CSSStyleDeclaration): Haze | null => {
   const drawing = drawingAt(url);
 
   return {
-    alpha: drawing?.strength ?? 1,
+    alpha: peakAt(url),
     loading: awaited(scene, url),
     tones:
       style.mixBlendMode === "normal" ? (drawing?.tones ?? ANY_TONE) : ANY_TONE,
@@ -4281,7 +4285,7 @@ const linedWith = (
   }
 
   const block = blockOf(el, "absolute");
-  const own = sweptPseudo(block, style);
+  const own = sweptPseudo(block, style, el);
   const box = el.getBoundingClientRect();
   const boxes = [
     shrunk(own, cornerCut(style, own)),
@@ -4358,7 +4362,9 @@ const veilIn = (
   }
 
   const block = blockOf(el, "absolute");
-  const box = slid(style) ? sweptPseudo(block, style) : pseudoBox(block, style);
+  const box = slid(style)
+    ? sweptPseudo(block, style, el)
+    : pseudoBox(block, style);
   const rect = flatRect(box, scene.frame, slipFor(scene, el));
 
   if (over && frostedOver(scene, el, style)) {
@@ -4926,10 +4932,16 @@ const inlined = (layer: string): string | null => {
   return url?.startsWith("data:") === true ? url : null;
 };
 
+const peakAt = (url: string): number => {
+  const drawing = drawingAt(url);
+
+  return (drawing?.blur ?? 0) > 0 ? 1 : (drawing?.strength ?? 1);
+};
+
 const strengthAt = (layer: string): number => {
   const url = inlined(layer);
 
-  return url === null ? 1 : (drawingAt(url)?.strength ?? 1);
+  return url === null ? 1 : peakAt(url);
 };
 
 const MIX = "color-mix(in srgb,var(--u) 50%,transparent)";
@@ -5333,9 +5345,14 @@ const smear = (
   { el, style }: Pick<Node, "el" | "style">,
   scene: Scene,
   facts: Facts,
-  { blur, strength }: Pick<Drawn, "blur" | "strength">
+  { blur, strength, stretch }: Pick<Drawn, "blur" | "strength" | "stretch">
 ): void => {
   if (blur > 0) {
+    facts.mist = Math.max(
+      facts.mist,
+      blur * stretch * (scene.frame?.zoom ?? 1)
+    );
+
     facts.smear = Math.max(
       facts.smear,
       strength * Number(style.opacity) * shownThrough(scene, el)
@@ -5347,11 +5364,11 @@ const drawnOf = (
   { el, rect, style }: Node,
   scene: Scene,
   facts: Facts,
-  { blur, box, data, position, size, strength }: Drawn
+  { blur, box, data, position, size, strength, stretch }: Drawn
 ): string => {
   const inside = innerOf(rect, style);
 
-  smear({ el, style }, scene, facts, { blur, strength });
+  smear({ el, style }, scene, facts, { blur, strength, stretch });
 
   return `<div style="${escaped(
     [
@@ -5467,7 +5484,11 @@ const lifterOf =
     const vector = read === undefined ? null : vectorAt(read);
 
     if (vector !== null) {
-      smear(node, scene, facts, vector);
+      smear(node, scene, facts, {
+        blur: vector.blur,
+        strength: vector.strength,
+        stretch: stretchOf(vector, layer.size, rect),
+      });
 
       return { ...layer, image: `url("${vector.data}")` };
     }
@@ -5913,7 +5934,7 @@ const plateTiles = async (
 const sweepRun = async (
   sweep: Sweep,
   plate: Plate,
-  blur: number,
+  facts: Facts,
   view: Box
 ): Promise<void> => {
   const release = holdRechecks();
@@ -5922,9 +5943,11 @@ const sweepRun = async (
   SWEEPING.count += 1;
 
   try {
-    const sharp = blur === 0 || blur * rasterScale() <= (await softLimit());
+    const limit = facts.blur > 0 ? await softLimit() : 0;
 
-    tiles = sharp ? await plateTiles(plate, view, plate.gates, null) : null;
+    tiles = crisp(facts, 1, limit)
+      ? await plateTiles(plate, view, plate.gates, null)
+      : null;
   } catch {
     tiles = null;
   }
@@ -6028,12 +6051,7 @@ const runFor = (
   all.set(slot, run);
   SWEEPS.set(node.el, all);
 
-  void sweepRun(
-    run,
-    { ...plate, body: UNKNOWN + plate.body },
-    facts.blur,
-    view
-  );
+  void sweepRun(run, { ...plate, body: UNKNOWN + plate.body }, facts, view);
 
   return run;
 };
@@ -7410,6 +7428,7 @@ const newFacts = (): Facts => ({
   pictures: [],
   sampling: false,
   sheer: false,
+  mist: 0,
   smear: 0,
   soft: false,
   spin: 0,
@@ -8054,7 +8073,7 @@ const wordsEnd = (el: Element, style: CSSStyleDeclaration): number | null => {
 
 const pseudoEnd = (el: Element, style: CSSStyleDeclaration): number | null => {
   if (style.position === "absolute") {
-    return sweptPseudo(blockOf(el, "absolute"), style).bottom;
+    return sweptPseudo(blockOf(el, "absolute"), style, el).bottom;
   }
 
   return style.position === "static" &&
@@ -10751,12 +10770,23 @@ const softLimit = async (): Promise<number> => {
   return STATE.soft;
 };
 
-const sharp = async (jobs: readonly Job[]): Promise<boolean[]> => {
-  const blurs = jobs.map((job) => stageNow(job).facts.blur);
-  const limit = blurs.some((blur) => blur > 0) ? await softLimit() : 0;
-  const scale = rasterScale();
+const MIST_LIMIT = 500;
 
-  return blurs.map((blur) => blur === 0 || blur * scale <= limit);
+const crisp = (
+  { blur, mist }: Pick<Facts, "blur" | "mist">,
+  by: number,
+  limit: number
+): boolean =>
+  mist * Math.max(rasterScale(), by) <= MIST_LIMIT &&
+  (blur === 0 || blur * rasterScale() <= limit);
+
+const sharp = async (jobs: readonly Job[]): Promise<boolean[]> => {
+  const all = jobs.map((job) => stageNow(job).facts);
+  const limit = all.some(({ blur }) => blur > 0) ? await softLimit() : 0;
+
+  return jobs.map((job, at) =>
+    crisp(all[at] ?? newFacts(), job.rough === null ? 1 : FINE, limit)
+  );
 };
 
 const batch = async (): Promise<void> => {

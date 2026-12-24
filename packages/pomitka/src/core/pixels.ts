@@ -19,6 +19,7 @@ type Drawing = {
   dark: string | null;
   data: string;
   blur: number;
+  sides: readonly [number, number] | null;
   strength: number;
   tones: readonly [readonly number[], readonly number[]];
   view: readonly [number, number] | null;
@@ -1243,6 +1244,8 @@ const drawingOf = (bytes: Uint8Array): Drawing | null => {
     ?.groups?.box?.trim()
     .split(/[\s,]+/u);
   const [wide = 0, tall = 0] = (view ?? []).slice(2).map(Number);
+  const own = SIDES_IN.exec(text)?.groups;
+  const [across, down] = [Number(own?.wide), Number(own?.tall)];
   const blur = Math.max(
     0,
     ...[...text.matchAll(DEVIATION)].flatMap((match) =>
@@ -1262,6 +1265,7 @@ const drawingOf = (bytes: Uint8Array): Drawing | null => {
         blur,
         dark: plain === text ? null : schemedAs(raw, "dark"),
         data: schemedAs(raw, "light"),
+        sides: across > 0 && down > 0 ? [across, down] : null,
         strength: 1,
         tones: ANY_SHADE,
         view: wide > 0 && tall > 0 ? [wide, tall] : null,
@@ -1397,12 +1401,7 @@ const sizedDrawing = async (
 
   const text = new TextDecoder().decode(bytes);
   const noisy = NOISE.test(text);
-  const { tall, wide } = SIDES_IN.exec(text)?.groups ?? {};
-  const sides =
-    drawing.view ??
-    (noisy && Number(wide) > 0 && Number(tall) > 0
-      ? ([Number(wide), Number(tall)] as const)
-      : null);
+  const sides = drawing.view ?? (noisy ? drawing.sides : null);
 
   if (sides === null || !(noisy || drawing.blur > 0)) {
     return drawing;
@@ -1554,9 +1553,7 @@ const stillLoading = (url: string): boolean => LOADS.has(`still ${url}`);
 const drawingAt = (url: string): Drawing | null | undefined =>
   stillAt(url) === undefined ? undefined : DRAWINGS.get(url);
 
-const vectorAt = (
-  url: string
-): Pick<Drawing, "blur" | "data" | "strength"> | null => {
+const vectorAt = (url: string): Drawing | null => {
   const drawing = drawingAt(url);
 
   return drawing === undefined || drawing === null || drawing.dark !== null

@@ -1552,6 +1552,13 @@ const BUILT: readonly {
     name: "blurred svg background five times as large as its box, dark words",
   },
   {
+    html: misted(
+      "30% 40% / 4200px no-repeat",
+      line("review", "Secure by design", "#fff")
+    ),
+    name: "blurred svg background with a blur wider than browsers draw",
+  },
+  {
     html: over(GLOW, line("review", "Over a blurred glow")),
     name: "text over an svg circle blurred by a filter",
   },

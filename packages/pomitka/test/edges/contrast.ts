@@ -32,6 +32,22 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "a background image of zero size is not painted, so the words sit on a flat 4.53:1",
   },
   {
+    expect: { "#t": "none" },
+    html: p(
+      "color:#000;background-image:linear-gradient(#000,#000),linear-gradient(#ddd,#ddd);background-size:0 100%,auto"
+    ),
+    name: "black on light gray under a black gradient of zero width",
+    why: "the black gradient waits for hover and paints nothing, so the words sit on 15.46:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "color:#999;background-image:linear-gradient(#000,#000),linear-gradient(#ddd,#ddd);background-size:0 100%,auto"
+    ),
+    name: "gray on light gray under a black gradient of zero width",
+    why: "the black gradient waits for hover and paints nothing, so the words sit on 2.1:1",
+  },
+  {
     expect: { "#t": "review" },
     html: p(
       `color:#fff;background:#d63d4d;background-image:none,${NOISE};background-size:auto,100%`
