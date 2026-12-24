@@ -4,7 +4,7 @@ import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { flatParentOf, isTextNode } from "./el";
 import { focusRing } from "./focus-ring";
-import { holdsAbsolute, holdsFixed } from "./holds";
+import { canClip, holdsAbsolute, holdsFixed } from "./holds";
 import { gradientSamples } from "./hull";
 import { BORDER_SIDES, PSEUDOS, SIDES, SCROLLING, TILING } from "./keywords";
 import {
@@ -3126,8 +3126,9 @@ const restOf = (
   );
 };
 
-const clipsFlow = (style: CSSStyleDeclaration): boolean =>
-  style.overflowX !== "visible" || style.overflowY !== "visible";
+const clipsFlow = (node: Element, style: CSSStyleDeclaration): boolean =>
+  canClip(node, style) &&
+  (style.overflowX !== "visible" || style.overflowY !== "visible");
 
 const clipBoxOf = (node: Element, style: CSSStyleDeclaration): DOMRect => {
   const box = node.getBoundingClientRect();
@@ -3180,7 +3181,7 @@ const unscrolled = (
         y += node.scrollTop;
       }
 
-      if (scroller !== null || clipsFlow(style)) {
+      if (scroller !== null || clipsFlow(node, style)) {
         shifts.push({ box: clipBoxOf(node, style), x, y });
       }
 

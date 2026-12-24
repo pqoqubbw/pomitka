@@ -23,7 +23,7 @@ import {
 } from "./fills";
 import type { Free, Tones } from "./fills";
 import { FOREIGN } from "./foreign";
-import { holdsAbsolute } from "./holds";
+import { canClip, holdsAbsolute } from "./holds";
 import { gradientHull, stopTones } from "./hull";
 import { CLIPS, PINNED, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList } from "./layers";
@@ -750,8 +750,9 @@ const clipsOf = (
   walk: Walk,
   index: Index
 ): readonly Clip[] => {
-  const x = s.overflowX !== "visible";
-  const y = s.overflowY !== "visible";
+  const able = canClip(el, s);
+  const x = able && s.overflowX !== "visible";
+  const y = able && s.overflowY !== "visible";
 
   if (!x && !y && walk.clips.every((clip) => clip.held)) {
     return walk.clips;
@@ -3600,6 +3601,11 @@ const outOfReach = (el: Element, text: DOMRect): boolean => {
     }
 
     free = freeOf(free, s);
+
+    if (!canClip(node, s)) {
+      continue;
+    }
+
     const box = node.getBoundingClientRect();
 
     if (SCROLLING.has(s.overflowX) || SCROLLING.has(s.overflowY)) {

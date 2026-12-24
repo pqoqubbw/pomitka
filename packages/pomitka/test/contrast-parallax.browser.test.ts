@@ -41,6 +41,14 @@ describe("a photo that a script slides behind a section", () => {
       section("transform: translateY(-180px)", words(DARK, REVIEW)),
     ],
     [
+      "asks when the photo is also scaled",
+      section("transform: translateY(-230px) scale(1.1)", words(WHITE, REVIEW)),
+    ],
+    [
+      "asks when the translate property moves the photo",
+      section("translate: 0 -180px", words(WHITE, REVIEW)),
+    ],
+    [
       "fails words beside a small photo that a script placed",
       section("transform: translateY(20px)", words(WHITE, FAILS), 80),
     ],

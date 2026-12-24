@@ -1,10 +1,15 @@
+import { SVG_NS } from "./text";
+
 const HOLDING_CHANGES =
   /\b(?:transform|perspective|filter|backdrop-filter|translate|rotate|scale|contain)\b/u;
 
 const CONTAINED: Readonly<RegExp> = /\b(?:paint|layout|strict|content)\b/u;
 
+const frosted = (style: CSSStyleDeclaration): boolean =>
+  !["", "none", undefined].includes(style.backdropFilter);
+
 const holdsInline = (style: CSSStyleDeclaration): boolean =>
-  style.filter !== "none" || style.backdropFilter !== "none";
+  style.filter !== "none" || frosted(style);
 
 const holdsBox = (style: CSSStyleDeclaration): boolean =>
   style.transform !== "none" ||
@@ -13,10 +18,9 @@ const holdsBox = (style: CSSStyleDeclaration): boolean =>
   style.scale !== "none" ||
   style.perspective !== "none" ||
   style.filter !== "none" ||
-  style.backdropFilter !== "none" ||
+  frosted(style) ||
   HOLDING_CHANGES.test(style.willChange) ||
-  CONTAINED.test(style.contain) ||
-  style.containerType !== "normal";
+  CONTAINED.test(style.contain);
 
 const holdsFixed = (style: CSSStyleDeclaration): boolean =>
   style.display === "inline" ? holdsInline(style) : holdsBox(style);
@@ -37,4 +41,10 @@ const holds = (escape: string, style: CSSStyleDeclaration): boolean => {
   return escape !== "absolute" || holdsAbsolute(style);
 };
 
-export { CONTAINED, escapeOf, holds, holdsAbsolute, holdsFixed };
+const UNCLIPPED =
+  /^(?:contents|inline|table-(?:row|column)(?:-group)?|table-(?:header|footer)-group)$/u;
+
+const canClip = (el: Element, style: CSSStyleDeclaration): boolean =>
+  !UNCLIPPED.test(style.display) || el.namespaceURI === SVG_NS;
+
+export { canClip, CONTAINED, escapeOf, holds, holdsAbsolute, holdsFixed };

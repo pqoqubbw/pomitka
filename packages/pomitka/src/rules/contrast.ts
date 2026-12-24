@@ -106,6 +106,7 @@ import type {
 } from "../core/fills";
 import { focusRing } from "../core/focus-ring";
 import { glowBeside } from "../core/glow";
+import { canClip } from "../core/holds";
 import {
   gradientHull,
   keptHull,
@@ -772,6 +773,14 @@ const textClipped = (style: CSSStyleDeclaration): boolean =>
     return clips.length > 0 && clips.every((clip) => clip === "text");
   });
 
+const clipsAt = (el: Element, style: CSSStyleDeclaration): boolean =>
+  canClip(el, style) &&
+  (style.overflowX !== "visible" || style.overflowY !== "visible");
+
+const scrollsAt = (el: Element, style: CSSStyleDeclaration): boolean =>
+  canClip(el, style) &&
+  (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY));
+
 const layerOf = (
   el: Element,
   ctx: RuleContext,
@@ -782,7 +791,6 @@ const layerOf = (
   const inked = el === INK.at || textClipped(style);
   const contents = style.display === "contents";
   const parsed = parseColor(style.backgroundColor);
-  const { overflowX, overflowY } = style;
   const look =
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
   const flat = flatImage(el, style, contents || parsed === null || inked);
@@ -797,10 +805,7 @@ const layerOf = (
   const layer: Layer = {
     bg: backOf(contents || inked, flat, parsed),
     blur: contents ? 0 : blurOf(painting.backdrop),
-    clips:
-      !contents &&
-      !viewportFlow(el) &&
-      (overflowX !== "visible" || overflowY !== "visible"),
+    clips: !contents && !viewportFlow(el) && clipsAt(el, style),
     contents,
     flow: flowOf(style.display),
     group: contents ? null : groupReason(el, style, ctx),
@@ -810,7 +815,7 @@ const layerOf = (
     insets: contents ? NO_INSETS : insetsOf(castOf(el, painting.shadow)),
     look,
     opacity: opacityOf(contents, held, style),
-    scrolls: SCROLLING.has(overflowX) || SCROLLING.has(overflowY),
+    scrolls: scrollsAt(el, style),
     stack: {},
     style,
     wide: parsed?.outOfGamut ?? false,
@@ -2883,7 +2888,7 @@ const paintReasons = (
   node: Element,
   layer: Layer,
   current: () => DOMRect | null,
-  chain: readonly Element[],
+  { chain, free }: { chain: readonly Element[]; free: Free },
   ctx: RuleContext
 ):
   | { reasons: string[]; bare: boolean; box: DOMRect; text: DOMRect }
@@ -2896,7 +2901,9 @@ const paintReasons = (
 
   const box = rectOf(node, ctx);
 
-  if (!layer.contents && !layer.scrolls && !intersects(box, seen)) {
+  const carried = layer.scrolls && free === "";
+
+  if (!layer.contents && !carried && !intersects(box, seen)) {
     return { bare: true, box, reasons: [], text: seen };
   }
 
@@ -2924,12 +2931,7 @@ const paintReasons = (
     reasons.push(BACKDROP_REASON);
   }
 
-  if (
-    layer.bg.a > 0 &&
-    !layer.contents &&
-    !layer.scrolls &&
-    !contains(box, seen)
-  ) {
+  if (layer.bg.a > 0 && !layer.contents && !carried && !contains(box, seen)) {
     reasons.push(COVER_REASON);
   }
 
@@ -3307,7 +3309,7 @@ const walkWith = (
     } else {
       wide ||= layer.wide;
 
-      const next = paintReasons(node, layer, current, chain, ctx);
+      const next = paintReasons(node, layer, current, { chain, free }, ctx);
 
       if (next === false) {
         return null;
@@ -9626,9 +9628,6 @@ const FREE: Held = {
   top: -Infinity,
 };
 
-const UNCLIPPING =
-  /^(?:inline|table-(?:row|column)(?:-group)?|table-(?:header|footer)-group)$/u;
-
 const viewportBox = (node: Element): boolean => {
   const html = DOC.documentElement(document);
 
@@ -9651,7 +9650,7 @@ const heldIn = (
   style: CSSStyleDeclaration,
   box: DOMRect
 ): Held => {
-  const open = viewportBox(node) || UNCLIPPING.test(style.display);
+  const open = viewportBox(node) || !canClip(node, style);
   const across = !open && style.overflowX !== "visible";
   const down = !open && style.overflowY !== "visible";
 
@@ -9874,14 +9873,25 @@ const DRIVEN = '[style*="translate"], [style*="matrix"]';
 
 const PICTURES = "img, video, canvas";
 
-const SLID_DOWN = /^matrix\(1, 0, 0, 1, 0, (?<by>-?[\d.]+)\)$/u;
+const SHOWN = { opacityProperty: true, visibilityProperty: true } as const;
+
+const SLID_DOWN = /^matrix\([\d.]+, 0, 0, [\d.]+, 0, (?<by>-?[\d.]+)\)$/u;
+
+const LOWERED = /^0px (?<by>-?[\d.]+)px$/u;
+
+const slidBy = (layer: Element): number => {
+  const { transform, translate } = getComputedStyle(layer);
+  const shift =
+    SLID_DOWN.exec(transform)?.groups?.by ??
+    (transform === "none" ? LOWERED.exec(translate)?.groups?.by : undefined);
+
+  return Number(shift ?? 0);
+};
 
 type Stage = { frame: Element; layer: Element };
 
 const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
-  const shift = SLID_DOWN.exec(getComputedStyle(layer).transform)?.groups?.by;
-
-  if (shift === undefined || Number(shift) === 0) {
+  if (slidBy(layer) === 0) {
     return null;
   }
 
@@ -9901,18 +9911,25 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
 
   const box = rectOf(layer, ctx);
   const port = rectOf(frame, ctx);
-  const fills =
-    box.left <= port.left + 1 &&
-    box.right >= port.right - 1 &&
-    box.height >= port.height - 1;
   const open = box.top > port.top + 1 || box.bottom < port.bottom - 1;
 
-  return fills &&
-    open &&
+  const fills = (part: Element): boolean => {
+    const rect = rectOf(part, ctx);
+
+    return (
+      rect.left <= port.left + 1 &&
+      rect.right >= port.right - 1 &&
+      rect.height >= port.height - 1 &&
+      part.checkVisibility(SHOWN)
+    );
+  };
+
+  return open &&
     port.height > 0 &&
+    fills(layer) &&
     (matchesOf(layer, PICTURES) ||
-      layer.querySelector(PICTURES) !== null ||
-      readLayer(layer, ctx).image !== null)
+      readLayer(layer, ctx).image !== null ||
+      [...layer.querySelectorAll(PICTURES)].some(fills))
     ? { frame, layer }
     : null;
 };
@@ -9923,6 +9940,28 @@ const stagesOf = (ctx: RuleContext): readonly Stage[] =>
       (layer) => stageOf(layer, ctx) ?? []
     )
   );
+
+const flooredOver = (
+  layer: Element,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const host = parentOf(layer);
+
+  return (
+    host !== null &&
+    [...host.children].some(
+      (item) =>
+        item !== layer &&
+        !item.contains(el) &&
+        sealsBelow(item, text, ctx) &&
+        solidStep(readLayer(item, ctx).style) &&
+        paintsBelow(layer, item) &&
+        paintsBelow(item, el)
+    )
+  );
+};
 
 const besideStage = (
   el: Element,
@@ -9941,7 +9980,8 @@ const besideStage = (
       text.left >= port.right ||
       text.bottom <= port.top ||
       text.top >= port.bottom ||
-      contains(rectOf(layer, ctx), text)
+      contains(rectOf(layer, ctx), text) ||
+      flooredOver(layer, el, text, ctx)
     ) {
       return false;
     }
