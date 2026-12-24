@@ -2094,6 +2094,8 @@ const overText = (
   return own.some((glyph) => meets(glyph, box)) && raisedIn(el, owner);
 };
 
+const COLUMNS = ":scope > colgroup, :scope > colgroup > col, :scope > col";
+
 const kinOf = (
   owners: readonly Element[],
   inner = false,
@@ -2115,6 +2117,12 @@ const kinOf = (
     }
 
     for (const [at, node] of indexed(line)) {
+      if (tagOf(node) === "table") {
+        for (const column of node.querySelectorAll(COLUMNS)) {
+          above.set(column, false);
+        }
+      }
+
       if (at <= top) {
         above.set(node, true);
       } else if (!above.has(node)) {

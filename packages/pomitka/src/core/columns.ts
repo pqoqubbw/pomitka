@@ -50,28 +50,6 @@ const columnsIn = (table: HTMLTableElement): Fill[] =>
 
 const paints = (fill: Fill): boolean => fill === null || fill.a > 0;
 
-const alike = (a: Fill, b: Fill): boolean =>
-  a !== null &&
-  b !== null &&
-  a.a === b.a &&
-  a.r === b.r &&
-  a.g === b.g &&
-  a.b === b.b;
-
-const under = (fills: readonly Fill[], from: number, span: number): Fill => {
-  const all = Array.from({ length: span }, (_, index) => {
-    const fill = fills[from + index];
-
-    return fill === undefined ? TRANSPARENT : fill;
-  });
-
-  const [first = TRANSPARENT] = all;
-
-  return all.some(paints) && !all.every((fill) => alike(fill, first))
-    ? null
-    : first;
-};
-
 const steady = ({
   filter,
   mixBlendMode,
@@ -112,7 +90,7 @@ const placedIn = (
         at += 1;
       }
 
-      const fill = under(fills, at, cell.colSpan);
+      const fill = at < fills.length ? (fills[at] ?? null) : TRANSPARENT;
 
       if (paints(fill)) {
         cells.set(cell, clear && steady(getComputedStyle(cell)) ? fill : null);

@@ -613,11 +613,25 @@ const CASES: readonly { name: string; html: string }[] = [
         <tbody>
           <tr><th>Seats</th><td>1</td><td style="color: rgb(230, 230, 230)">5</td><td>9</td></tr>
           <tr><th>Logs</th><td>1</td><td style="background: rgb(255, 255, 255)">5</td><td>9</td></tr>
-          <tr><th>Notes</th><td colspan="2" data-expect="contrast:review">Across both plans</td><td>9</td></tr>
+          <tr><th>Notes</th><td colspan="2">Across both plans</td><td>9</td></tr>
+          <tr><th>Backups</th><td>1</td><td colspan="2" data-expect="contrast:certain">On both plans</td></tr>
           <tr style="background: rgba(0, 0, 0, 0.04)"><th>Support</th><td>Mail</td><td data-expect="contrast:review">Chat</td><td>Phone</td></tr>
         </tbody>
       </table>`,
     name: "prisma.io pricing table with one painted column",
+  },
+  {
+    html: `
+      <table style="border-spacing: 0; background: rgb(255, 255, 255); color: rgb(60, 60, 60); font: 14px/20px sans-serif">
+        <colgroup><col style="width: 200px"><col style="width: 240px; background: rgb(30, 30, 40)"></colgroup>
+        ${["rgb(240, 240, 240)", "rgb(80, 80, 80)"]
+          .map(
+            (color, at) =>
+              `<tr><th>Seats</th><td style="position: relative; padding: 16px; color: ${color}"><span aria-hidden="true" style="position: absolute; inset: 0; background: radial-gradient(circle at 100% 0, rgba(128, 128, 128, 0.9) 0, rgba(128, 128, 128, 0) 30px)"></span><span ${at === 0 ? UNPLAYED : 'data-expect="contrast:certain"'} style="position: relative">Unlimited</span></td></tr>`
+          )
+          .join("")}
+      </table>`,
+    name: "a glow in the corner of a cell in a painted column",
   },
   {
     html: `

@@ -104,6 +104,11 @@ const CORE = [
   hiddenFocus,
 ];
 
+const focusVerdicts = (engine: Engine | null): string[] =>
+  [...(engine?.issues.values() ?? [])]
+    .filter(({ rule }) => rule === "hidden-focus")
+    .map(({ data, el, tier }) => `${el.id}:${tier}:${data?.count ?? 0}`);
+
 describe("pomitka", () => {
   let engine: Engine | null = null;
 
@@ -256,11 +261,6 @@ describe("pomitka", () => {
     const DIALOG = 'role="dialog" aria-modal="true" aria-label="cookies"';
     const LINKS = `<a id="home" href="#a">Home</a><button id="go">Go</button>`;
 
-    const verdicts = (): string[] =>
-      [...engine.issues.values()]
-        .filter(({ rule }) => rule === "hidden-focus")
-        .map(({ data, el, tier }) => `${el.id}:${tier}:${data?.count ?? 0}`);
-
     const cases: {
       html: string;
       name: string;
@@ -330,7 +330,7 @@ describe("pomitka", () => {
 
       engine = await audit("aa", CORE);
 
-      expect(verdicts()).toStrictEqual(want);
+      expect(focusVerdicts(engine)).toStrictEqual(want);
     });
 
     it("follows a banner that opens after the page is hidden and closes before it is shown", async () => {
@@ -338,18 +338,20 @@ describe("pomitka", () => {
 
       const banner = document.createElement("aside");
 
-      banner.attachShadow({
-        mode: "open",
-      }).innerHTML = `<div ${DIALOG}><button>ok</button></div>`;
+      const root = banner.attachShadow({ mode: "open" });
+
+      root.innerHTML = `<div ${DIALOG}><button>ok</button></div>`;
       engine = await audit("aa", CORE);
       document.body.append(banner);
 
-      await expect.poll(verdicts).toStrictEqual(["home:review:2"]);
+      await expect
+        .poll(() => focusVerdicts(engine))
+        .toStrictEqual(["home:review:2"]);
 
       banner.style.display = "none";
 
       await expect
-        .poll(verdicts)
+        .poll(() => focusVerdicts(engine))
         .toStrictEqual(["home:certain:0", "go:certain:0"]);
     });
   });

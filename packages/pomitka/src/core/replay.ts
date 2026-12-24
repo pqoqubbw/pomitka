@@ -1,7 +1,13 @@
 import type { RuleContext } from "../types";
 import { backdropIn } from "./backdrop";
 import type { Layer } from "./backdrop";
-import { COLOR_TOKEN, over as laidOver, parseColor, toLinear } from "./color";
+import {
+  COLOR_TOKEN,
+  blend,
+  over as laidOver,
+  parseColor,
+  toLinear,
+} from "./color";
 import type { Rgba } from "./color";
 import { columnFill } from "./columns";
 import { conjures } from "./conjure";
@@ -4241,10 +4247,23 @@ const clipsKids = (node: Node, style: CSSStyleDeclaration): boolean =>
 const heldBy = (free: Free, style: CSSStyleDeclaration): boolean =>
   free === "" || (style.display !== "contents" && holds(free, style));
 
+const offColumn = ({ el, style }: Node, scene: Scene): boolean => {
+  const column = columnFill(el, scene.ctx);
+
+  return (
+    column === null ||
+    (column.a > 0 &&
+      (!scene.inChain.has(el) ||
+        style.backgroundClip !== "border-box" ||
+        style.borderRadius !== "0px" ||
+        parseColor(style.backgroundColor)?.outOfGamut !== false))
+  );
+};
+
 const misfit = (node: Node, scene: Scene): boolean =>
   scene.nodes.size > MAX_NODES ||
   strange(node.el, scene.ctx) ||
-  columnFill(node.el, scene.ctx)?.a !== 0 ||
+  offColumn(node, scene) ||
   !anchored(node.el, node.style);
 
 const hazeFor = (node: Node, scene: Scene): Haze | null => {
@@ -5219,6 +5238,19 @@ const lifterOf =
     };
   };
 
+const columnUnder = ({ el, style }: Node, scene: Scene): string[] => {
+  const column = columnFill(el, scene.ctx);
+  const own = parseColor(style.backgroundColor);
+
+  if (column === null || column.a === 0 || own === null) {
+    return [];
+  }
+
+  const { a, b, g, r } = blend(own.rgba, column);
+
+  return [`background-color:color(srgb ${r} ${g} ${b} / ${a})`];
+};
+
 const skinOf = (node: Node, facts: Facts, scene: Scene): string[] => {
   const { style } = node;
   const decl = [
@@ -5229,6 +5261,7 @@ const skinOf = (node: Node, facts: Facts, scene: Scene): string[] => {
       liftable(node, scene) ? lifterOf(node, scene, facts) : null
     ),
     ...edgesOf(style, false),
+    ...columnUnder(node, scene),
     `color:${style.color}`,
     `visibility:${style.visibility === "visible" ? "visible" : "hidden"}`,
   ];
@@ -7993,6 +8026,14 @@ const veiledScope = (scene: Scene): boolean => {
   return true;
 };
 
+const stands = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  scene: Scene
+): boolean =>
+  style.display !== "contents" &&
+  (paintsBox(style) || isolates(el) || columnFill(el, scene.ctx)?.a !== 0);
+
 const linked = (scene: Scene): boolean => {
   const html = DOC.documentElement(document);
   const from = scene.chain.indexOf(scene.scope) + (scene.open ? 1 : 0);
@@ -8025,10 +8066,7 @@ const linked = (scene: Scene): boolean => {
   for (const el of scene.chain.slice(from)) {
     const style = getComputedStyle(el);
 
-    const kept =
-      el !== html &&
-      style.display !== "contents" &&
-      (paintsBox(style) || isolates(el));
+    const kept = el !== html && stands(el, style, scene);
 
     if (el.namespaceURI === SVG_NS) {
       return false;
