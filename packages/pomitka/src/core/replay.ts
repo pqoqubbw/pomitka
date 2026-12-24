@@ -8685,6 +8685,12 @@ const drifting = (el: Element, ctx: RuleContext): boolean => {
   return drift === "lost" || roams(drift);
 };
 
+const slidesAtAll = (path: readonly Element[], ctx: RuleContext): boolean => {
+  const { x, y } = slides(path, ctx);
+
+  return x !== "still" || y !== "still";
+};
+
 const slidUnderMask = (
   chain: readonly Element[],
   ctx: RuleContext
@@ -8693,7 +8699,7 @@ const slidUnderMask = (
 
   return (
     at !== -1 &&
-    (slides(chain.slice(at).toReversed()) !== "still" ||
+    (slidesAtAll(chain.slice(at).toReversed(), ctx) ||
       chain.slice(at + 1).some((el) => drifting(el, ctx)))
   );
 };

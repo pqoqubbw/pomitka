@@ -807,6 +807,33 @@ const maskRange = (
   return { hi, lo: outside ? 0 : lo };
 };
 
+const fadeAxes = (
+  style: CSSStyleDeclaration,
+  box: DOMRect
+): ReadonlySet<Axis> | null => {
+  const layers = linearLayers(style.maskImage);
+  const sizes = argsOfList(style.maskSize);
+  const axes = new Set<Axis>();
+
+  if (layers === null || !sizes.every((size) => WHOLE.has(size.trim()))) {
+    return null;
+  }
+
+  for (const inner of layers) {
+    const layer = layerOf(inner, box.width, box.height);
+
+    if (layer === null) {
+      return null;
+    }
+
+    if (layer.stops.some(({ alpha }) => alpha !== layer.stops[0]?.alpha)) {
+      axes.add(layer.axis);
+    }
+  }
+
+  return axes;
+};
+
 const maskPeak = (style: CSSStyleDeclaration): number | null => {
   const [layer, ...rest] = argsOfList(style.maskImage);
   const inner = GRADIENT_CALL.exec(layer?.trim() ?? "")?.groups?.inner;
@@ -956,6 +983,7 @@ const maskBounds = (
 };
 
 export {
+  fadeAxes,
   maskBounds,
   maskClears,
   maskIsInert,

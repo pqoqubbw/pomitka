@@ -4,14 +4,7 @@ import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { clippedAway, tagOf } from "./dom";
-import {
-  attrOf,
-  closestOf,
-  flatParentOf,
-  isStubbed,
-  matchesOf,
-  parentOf,
-} from "./el";
+import { closestOf, flatParentOf, isStubbed, matchesOf, parentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   cornerInset,
@@ -813,9 +806,7 @@ const shifted = (s: CSSStyleDeclaration): boolean =>
   s.translate !== "none" ||
   (s.transform !== REST && SHIFT_ONLY.test(planeOf(s.transform)));
 
-const TRACK = /\b(?:transform|translate)\b/u;
-
-const PLACED = /(?:^|;)\s*(?:transform|translate)\s*:/u;
+const TRACK = /(?:^|,\s*)(?:transform|translate)(?:$|,)/u;
 
 const slidesIn = (track: Element): Element[] => {
   const items = [...track.children].filter(
@@ -846,20 +837,42 @@ const inLine = (items: readonly DOMRect[], across: boolean): boolean => {
   );
 };
 
-const queued = (track: Element, port: DOMRect, across: boolean): boolean => {
-  const items = slidesIn(track)
-    .map((item) => item.getBoundingClientRect())
-    .filter(({ height, width }) => width * height > 0);
+type Line = { from: number; to: number };
 
-  return (
-    inLine(items, across) &&
-    items.some(({ bottom, height, left, right, top, width }) =>
-      across
-        ? right - port.right >= width / 2 || port.left - left >= width / 2
-        : bottom - port.bottom >= height / 2 || port.top - top >= height / 2
-    )
+type Queue = { x: Line | null; y: Line | null };
+
+const newQueues = (): Map<Element, Queue> => new Map();
+
+const lineOf = (items: readonly DOMRect[], across: boolean): Line | null => {
+  if (!inLine(items, across)) {
+    return null;
+  }
+
+  const middles = items.map(({ bottom, left, right, top }) =>
+    across ? (left + right) / 2 : (top + bottom) / 2
   );
+
+  return { from: Math.min(...middles), to: Math.max(...middles) };
 };
+
+const queueOf = (track: Element, ctx: RuleContext): Queue => {
+  const queues = ctx.slice("cover:queues", newQueues);
+  let queue = queues.get(track);
+
+  if (queue === undefined) {
+    const items = slidesIn(track)
+      .map((item) => item.getBoundingClientRect())
+      .filter(({ height, width }) => width * height > 0);
+
+    queue = { x: lineOf(items, true), y: lineOf(items, false) };
+    queues.set(track, queue);
+  }
+
+  return queue;
+};
+
+const runsOut = (line: Line | null, from: number, to: number): boolean =>
+  line !== null && (line.from <= from || line.to >= to);
 
 const STILL = /^(?:0s(?:, )?)+$/u;
 
@@ -907,29 +920,88 @@ const centered = (el: Element, s: CSSStyleDeclaration): boolean => {
   );
 };
 
-const scripted = (el: Element, s: CSSStyleDeclaration): boolean =>
-  TRACK.test(attrOf(el, "style") ?? "") || TRACK.test(s.willChange);
-
-const driven = (el: Element, s: CSSStyleDeclaration): boolean =>
-  scripted(el, s) ||
-  (!STILL.test(s.transitionDuration) && TRACK.test(s.transitionProperty));
-
 const NUDGE = 32;
 
 type Slide = "far" | "near" | "still";
 
-type Moved = { by: number; from: number; to: number };
+type Slid = { x: Slide; y: Slide };
 
-const beyond = (moved: readonly Moved[], from: number, to: number): Slide => {
-  const out = moved.filter(
-    (box) => Math.abs(box.by) > 1 && (box.from < from - 1 || box.to > to + 1)
+type Moved = {
+  box: DOMRect;
+  by: readonly [number, number];
+  el: Element;
+  hint: Slid;
+};
+
+const farther = (a: Slide, b: Slide): Slide => {
+  if (a === "far" || b === "far") {
+    return "far";
+  }
+
+  return a === "near" || b === "near" ? "near" : "still";
+};
+
+const placedInline = (el: Element): boolean =>
+  (el instanceof HTMLElement || el instanceof SVGElement) &&
+  [el.style.transform, el.style.translate].some(
+    (value) => value !== "" && value !== "none"
   );
 
-  if (out.length === 0) {
+const movedBy = (el: Element, s: CSSStyleDeclaration): Moved | null => {
+  const inline = placedInline(el);
+  const held = TRACK.test(s.willChange);
+  const eased =
+    !STILL.test(s.transitionDuration) && TRACK.test(s.transitionProperty);
+
+  if (!inline && !held && !eased) {
+    return null;
+  }
+
+  const by: [number, number] =
+    shifted(s) && !centered(el, s) ? shiftOf(el, s) : [0, 0];
+  const posed = eased && (inline || s.translate !== "none");
+
+  const hintFor = (offset: number, sure: boolean): Slide => {
+    if (Math.abs(offset) > 1 || posed || sure) {
+      return "far";
+    }
+
+    return inline ? "near" : "still";
+  };
+
+  return {
+    box: el.getBoundingClientRect(),
+    by,
+    el,
+    hint: { x: hintFor(by[0], held), y: hintFor(by[1], false) },
+  };
+};
+
+const beyond = (by: number, out: boolean): Slide => {
+  if (!out || Math.abs(by) <= 1) {
     return "still";
   }
 
-  return out.some(({ by }) => Math.abs(by) >= NUDGE) ? "far" : "near";
+  return Math.abs(by) >= NUDGE ? "far" : "near";
+};
+
+const slideIn = (
+  { box, by, el, hint }: Moved,
+  port: DOMRect,
+  across: boolean,
+  ctx: RuleContext
+): Slide => {
+  const [from, to] = across ? [port.left, port.right] : [port.top, port.bottom];
+  const [start, end] = across ? [box.left, box.right] : [box.top, box.bottom];
+  const sure = across ? hint.x : hint.y;
+
+  return farther(
+    beyond(across ? by[0] : by[1], start < from - 1 || end > to + 1),
+    sure !== "still" &&
+      runsOut(across ? queueOf(el, ctx).x : queueOf(el, ctx).y, from, to)
+      ? sure
+      : "still"
+  );
 };
 
 const cutsOf = (s: CSSStyleDeclaration): [boolean, boolean] => {
@@ -939,53 +1011,32 @@ const cutsOf = (s: CSSStyleDeclaration): [boolean, boolean] => {
   return [cut || s.overflowX !== "visible", cut || s.overflowY !== "visible"];
 };
 
-const slides = (path: readonly Element[]): Slide => {
-  const across: Moved[] = [];
-  const down: Moved[] = [];
-  const waiting: Element[] = [];
-  const rolling: Element[] = [];
-  let slide: Slide = "still";
+const slides = (path: readonly Element[], ctx: RuleContext): Slid => {
+  const moved: Moved[] = [];
+  let x: Slide = "still";
+  let y: Slide = "still";
 
   for (const el of path) {
     const s = getComputedStyle(el);
-    const port = el.getBoundingClientRect();
     const [wide, tall] = cutsOf(s);
-    const found = new Set([
-      wide ? beyond(across, port.left, port.right) : "still",
-      tall ? beyond(down, port.top, port.bottom) : "still",
-    ]);
 
-    if (
-      found.has("far") ||
-      (wide && waiting.some((track) => queued(track, port, true))) ||
-      (tall && rolling.some((track) => queued(track, port, false)))
-    ) {
-      return "far";
+    if (moved.length > 0 && (wide || tall)) {
+      const port = el.getBoundingClientRect();
+
+      for (const item of moved) {
+        x = wide ? farther(x, slideIn(item, port, true, ctx)) : x;
+        y = tall ? farther(y, slideIn(item, port, false, ctx)) : y;
+      }
     }
 
-    if (found.has("near")) {
-      slide = "near";
-    }
+    const item = movedBy(el, s);
 
-    const moves = shifted(s) && driven(el, s);
-
-    if (moves || scripted(el, s)) {
-      waiting.push(el);
-    }
-
-    if (moves || PLACED.test(attrOf(el, "style") ?? "")) {
-      rolling.push(el);
-    }
-
-    if (moves && !centered(el, s)) {
-      const [x, y] = shiftOf(el, s);
-
-      across.push({ by: x, from: port.left, to: port.right });
-      down.push({ by: y, from: port.top, to: port.bottom });
+    if (item !== null) {
+      moved.push(item);
     }
   }
 
-  return slide;
+  return { x, y };
 };
 
 const upright = (el: Element): boolean => {

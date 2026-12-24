@@ -139,6 +139,36 @@ const LONG_ROWS = [
   ],
 ] as const;
 
+const TITLES = [
+  "Alpha",
+  "Bravo",
+  "Charlie",
+  "Delta",
+  "Echo",
+  "Fox",
+  "Golf",
+  "Hotel",
+];
+
+const fadedList = (list: string): string => `
+  <div style="width: 320px; height: 240px; overflow: hidden; background: #fff; color: #595959; font: 16px/20px Arial; mask-image: linear-gradient(to bottom, #000 40%, transparent)">
+    <div style="${list}">${TITLES.map((name) => `<p style="margin: 0; padding: 10px 16px">${name}</p>`).join("")}</div>
+  </div>`;
+
+const stories = (shift: string): string => `
+  <div style="width: 500px; height: 200px; overflow: hidden; background: #fff; color: #595959; font: 16px/20px Arial; mask-image: linear-gradient(to bottom, #000 40%, transparent)">
+    <p style="margin: 0; padding: 20px 0 100px">Latest stories</p>
+    <div style="overflow: hidden"><div style="display: flex; transform: translate3d(${shift}, 0px, 0px)">${TITLES.slice(
+      0,
+      5
+    )
+      .map(
+        (name) =>
+          `<p style="flex: none; width: 240px; margin: 0; padding: 20px 0 40px">${name}</p>`
+      )
+      .join("")}</div></div>
+  </div>`;
+
 const tape = (track: string): string => `
   <div style="width: 600px; overflow: hidden; color: #595959; font: 16px/20px Arial; mask-image: linear-gradient(to right, transparent, #000 20%, #000 80%, transparent)">
     <div style="display: flex; width: max-content; ${track}">${["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Fox"].map((name) => `<span style="flex: none; width: 150px; padding: 10px 0; text-align: center">${name}</span>`).join("")}</div>
@@ -3765,7 +3795,7 @@ describe("contrast on more rows taken from real pages", () => {
     }
   });
 
-  it("asks about the last row under a fade that the wrapper draws with a pseudo-element", async () => {
+  it("asks about the last rows under a fade that the wrapper draws with a pseudo-element", async () => {
     await expect(askedAbout(hemmed(OLDER + NEWEST))).resolves.toStrictEqual([
       "Newest: review",
     ]);
@@ -3796,6 +3826,57 @@ describe("contrast on more rows taken from real pages", () => {
       }
 
       expect(counts).toStrictEqual([expected, expected, expected]);
+    }
+  });
+
+  it("keeps a mask on content nothing proves to slide past it", async () => {
+    for (const list of ["", "transform: none", "will-change: transform"]) {
+      await expect(askedAbout(fadedList(list))).resolves.toStrictEqual([
+        "Delta: certain",
+        "Echo: certain",
+        "Fox: certain",
+      ]);
+    }
+
+    await expect(
+      askedAbout(fadedList("transform: translate(0px, 0px)"))
+    ).resolves.toStrictEqual([
+      "Charlie: review",
+      "Delta: review",
+      "Echo: review",
+      "Fox: review",
+    ]);
+
+    await expect(
+      askedAbout(tape("text-transform: capitalize"))
+    ).resolves.toStrictEqual(["Alpha: certain", "Delta: certain"]);
+  });
+
+  it("asks about the last rows under a fade whose transition covers every property", async () => {
+    const rows = TITLES.map(
+      (name) => `<p style="margin: 0; padding: 10px">${name}</p>`
+    ).join("");
+
+    for (const [property, expected] of [
+      ["all", ["Golf: review", "Hotel: review"]],
+      ["opacity", []],
+    ] as const) {
+      await expect(
+        askedAbout(`
+          <style>.ab-list { position: relative; width: 400px; background: #fff; color: #595959; font: 16px/20px Arial; }
+          .ab-list::after { content: ""; position: absolute; ${FOOT}; pointer-events: none; transition: ${property} 0.3s; }</style>
+          <div class="ab-list"><div style="height: 240px; overflow-y: auto">${rows}</div></div>`)
+      ).resolves.toStrictEqual(expected);
+    }
+  });
+
+  it("keeps a fade that runs across the way the row slides", async () => {
+    for (const shift of ["0px", "-240px"]) {
+      const asked = await askedAbout(stories(shift));
+
+      expect(asked).toHaveLength(3);
+
+      expect(asked.every((line) => line.endsWith("certain"))).toBe(true);
     }
   });
 

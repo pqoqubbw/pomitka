@@ -148,6 +148,7 @@ import {
 } from "../core/layers";
 import { lazy } from "../core/lazy";
 import {
+  fadeAxes,
   maskIsInert,
   maskPeak,
   maskRange,
@@ -2027,8 +2028,9 @@ const alongWay = <T extends { look: Layer["look"]; node: Element }>(
       };
 
 const lifts = (style: CSSStyleDeclaration): boolean =>
-  /\b(?:all|opacity|visibility)\b/u.test(style.transitionProperty) &&
-  /[1-9]/u.test(style.transitionDuration);
+  /^(?:opacity|visibility)(?:, (?:opacity|visibility))*$/u.test(
+    style.transitionProperty
+  ) && /[1-9]/u.test(style.transitionDuration);
 
 const endsFaded = (
   el: Element,
@@ -2607,6 +2609,32 @@ const alongOf = (
 
 const SLID = { far: "carried", near: "lost", still: "still" } as const;
 
+const FREELY: [number, number] = [-1e6, 1e6];
+
+const slidOver = (
+  path: readonly Element[],
+  { box, seen, style }: Masked,
+  ctx: RuleContext
+): Ride => {
+  const { x, y } = slides(path, ctx);
+  const axes = fadeAxes(style, box);
+
+  if (axes?.size === 1) {
+    return SLID[axes.has("x") ? x : y];
+  }
+
+  if (x === "still" && y === "still") {
+    return "still";
+  }
+
+  return maskIsInert(style, box, seen, {
+    x: x === "far" ? FREELY : null,
+    y: y === "far" ? FREELY : null,
+  })
+    ? "carried"
+    : "lost";
+};
+
 const rideOf = (
   chain: readonly Element[],
   at: number,
@@ -2638,7 +2666,7 @@ const rideOf = (
     }
   }
 
-  return SLID[slides(chain.slice(0, at + 1))];
+  return slidOver(chain.slice(0, at + 1), masked, ctx);
 };
 
 const settles = (
