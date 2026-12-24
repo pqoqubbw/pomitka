@@ -64,6 +64,7 @@ import {
   parentOf,
 } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
+import { eraOf } from "../core/era";
 import {
   COLOR_TOKEN,
   FAR,
@@ -6878,8 +6879,17 @@ const paintMoves = (
 
 const newMoves = (): Map<Element, boolean> => new Map();
 
-const budgetOf = (ctx: RuleContext): Budget =>
-  ctx.pass("contrast:svg-budget", svgBudget);
+const budgetOf = (ctx: RuleContext): Budget => {
+  const budget = ctx.pass("contrast:svg-budget", svgBudget);
+  const era = eraOf(ctx);
+
+  if (budget.era !== era) {
+    budget.boxes.clear();
+    budget.era = era;
+  }
+
+  return budget;
+};
 
 const svgMovesIn = (
   svg: Element,
@@ -9896,9 +9906,9 @@ type Stage = {
 
 const NOTABLE = 0.25;
 
-const notable = (picture: DOMRect, port: DOMRect): boolean =>
-  picture.width >= port.width * NOTABLE &&
-  picture.height >= port.height * NOTABLE;
+const spansPort = (part: DOMRect, port: DOMRect, least: number): boolean =>
+  part.width >= port.width * least - 1 &&
+  part.height >= port.height * least - 1;
 
 const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
   if (slidBy(layer) === 0) {
@@ -9931,12 +9941,14 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
     return null;
   }
 
+  const least = box.bottom <= port.top || box.top >= port.bottom ? 1 : NOTABLE;
   const pictures =
     matchesOf(layer, PICTURES) || readLayer(layer, ctx).image !== null
       ? [layer]
       : [...layer.querySelectorAll(PICTURES)].filter(
           (part) =>
-            part.checkVisibility(SHOWN) && notable(rectOf(part, ctx), port)
+            part.checkVisibility(SHOWN) &&
+            spansPort(rectOf(part, ctx), port, least)
         );
 
   return pictures.length === 0 ? null : { frame, layer, pictures };
@@ -9949,8 +9961,8 @@ const stagesOf = (ctx: RuleContext): readonly Stage[] =>
     )
   );
 
-const unmoved = (style: CSSStyleDeclaration): boolean =>
-  style.transform === "none" && style.translate === "none";
+const drivenAway = (panel: Element): boolean =>
+  matchesOf(panel, DRIVEN) && slidBy(panel) !== 0;
 
 const passesBy = (
   picture: Element,
@@ -9978,7 +9990,7 @@ const flooredOver = (
         !item.contains(el) &&
         sealsBelow(item, text, ctx) &&
         solidStep(readLayer(item, ctx).style) &&
-        unmoved(readLayer(item, ctx).style) &&
+        !drivenAway(item) &&
         paintsBelow(layer, item) &&
         paintsBelow(item, el)
     )
@@ -10003,7 +10015,7 @@ const besideStage = (
       text.bottom <= port.top ||
       text.top >= port.bottom ||
       contains(rectOf(layer, ctx), text) ||
-      !pictures.some((picture) => passesBy(picture, text, ctx)) ||
+      !pictures.some((picture) => passesBy(picture, textExtent(el), ctx)) ||
       flooredOver(layer, el, text, ctx)
     ) {
       return false;

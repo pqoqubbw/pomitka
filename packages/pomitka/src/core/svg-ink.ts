@@ -94,7 +94,7 @@ const gradientInk = (target: Element, walk: Walk): boolean => {
     const s = getComputedStyle(stop);
     const color = parseColor(s.stopColor);
 
-    if (color === null || color.outOfGamut) {
+    if (color === null || color.outOfGamut || stop.firstElementChild !== null) {
       return false;
     }
 
@@ -335,8 +335,15 @@ const GAP = 1;
 
 const CHUNK = 32;
 
+type Drawing = {
+  height: number;
+  shapes: Map<Element, DOMRect | null> | null;
+  width: number;
+};
+
 type Budget = {
-  boxes: Map<Element, Map<Element, DOMRect | null> | null>;
+  boxes: Map<Element, Drawing>;
+  era: object | null;
   left: number;
   seen: Map<number, Map<Element, Trace | null>>;
   waits: boolean;
@@ -910,6 +917,45 @@ const knownAway = (el: Element, { spots }: Walk): boolean => {
   return spots !== null && box !== null && beyond(box, spots.region, 0);
 };
 
+const overspent = ({ seen }: Walk): boolean => {
+  seen.count += 1;
+
+  return seen.count > LIMIT;
+};
+
+const shapeInk = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  walk: Walk,
+  alpha: number
+): boolean => {
+  const stroked = s.strokeWidth !== "0px" && s.strokeWidth !== "0";
+
+  const region = timed(el) ? null : walk.region;
+
+  if (region !== null && liesAway(el, s, stroked, region, walk.spots)) {
+    return true;
+  }
+
+  if (overspent(walk)) {
+    return false;
+  }
+
+  if (region !== null && traced(el, s, region, walk.budget)) {
+    return true;
+  }
+
+  return (
+    paintInk(s.fill, { ...walk, alpha: alpha * Number(s.fillOpacity) }) &&
+    (!stroked ||
+      paintInk(s.stroke, {
+        ...walk,
+        alpha: alpha * Number(s.strokeOpacity),
+      })) &&
+    childrenInk(el, { ...walk, alpha })
+  );
+};
+
 const nodeInk = (el: Element, walk: Walk): boolean => {
   if (knownAway(el, walk)) {
     return true;
@@ -942,36 +988,14 @@ const nodeInk = (el: Element, walk: Walk): boolean => {
   }
 
   if (tag === "use") {
-    return spriteMisses(el, s, walk);
+    return !overspent(walk) && spriteMisses(el, s, walk);
   }
 
   if (!SHAPES.has(tag)) {
     return false;
   }
 
-  const stroked = s.strokeWidth !== "0px" && s.strokeWidth !== "0";
-
-  if (
-    walk.region !== null &&
-    !timed(el) &&
-    (liesAway(el, s, stroked, walk.region, walk.spots) ||
-      traced(el, s, walk.region, walk.budget))
-  ) {
-    return true;
-  }
-
-  walk.seen.count += 1;
-
-  return (
-    walk.seen.count <= LIMIT &&
-    paintInk(s.fill, { ...walk, alpha: alpha * Number(s.fillOpacity) }) &&
-    (!stroked ||
-      paintInk(s.stroke, {
-        ...walk,
-        alpha: alpha * Number(s.strokeOpacity),
-      })) &&
-    childrenInk(el, { ...walk, alpha })
-  );
+  return shapeInk(el, s, walk, alpha);
 };
 
 const childrenInk = (el: Element, walk: Walk): boolean => {
@@ -986,6 +1010,7 @@ const childrenInk = (el: Element, walk: Walk): boolean => {
 
 const svgBudget = (): Budget => ({
   boxes: new Map(),
+  era: null,
   left: PASS_POINTS,
   seen: new Map(),
   waits: false,
@@ -1003,18 +1028,23 @@ const spotsOf = (
     return null;
   }
 
+  const { height, left, top, width } = svg.getBoundingClientRect();
   let known = boxes.get(svg);
 
-  if (known === undefined) {
-    known = svg.getAnimations({ subtree: true }).length > 0 ? null : new Map();
+  if (known?.width !== width || known.height !== height) {
+    known = {
+      height,
+      shapes:
+        svg.getAnimations({ subtree: true }).length > 0 ? null : new Map(),
+      width,
+    };
+
     boxes.set(svg, known);
   }
 
-  const { left, top } = svg.getBoundingClientRect();
-
   return (
-    known && {
-      boxes: known,
+    known.shapes && {
+      boxes: known.shapes,
       region: new DOMRect(
         region.left - left,
         region.top - top,

@@ -2506,6 +2506,19 @@ const clearPaint = (s: CSSStyleDeclaration): boolean =>
   s.mixBlendMode === "normal" &&
   (s.maskImage === "" || s.maskImage === "none");
 
+const outranks = (
+  index: Index,
+  pin: Element,
+  theirs: Level,
+  own: Level | null | undefined
+): boolean =>
+  own === null ||
+  (own !== undefined &&
+    (own.z > theirs.z ||
+      (own.z === theirs.z &&
+        (index.orders.get(pin) ?? Number.POSITIVE_INFINITY) <
+          (index.orders.get(own.el) ?? Number.NEGATIVE_INFINITY))));
+
 const screened = (
   index: Index,
   pin: Element,
@@ -2538,15 +2551,14 @@ const screened = (
     }
   }
 
-  const own = screen === null ? undefined : levelOf(screen, ctx);
-
   return (
-    own === null ||
-    (own !== undefined &&
-      (own.z > theirs.z ||
-        (own.z === theirs.z &&
-          (index.orders.get(pin) ?? Number.POSITIVE_INFINITY) <
-            (index.orders.get(own.el) ?? Number.NEGATIVE_INFINITY))))
+    (screen === null || paintsBelow(pin, screen)) &&
+    outranks(
+      index,
+      pin,
+      theirs,
+      screen === null ? undefined : levelOf(screen, ctx)
+    )
   );
 };
 
@@ -3251,7 +3263,7 @@ const bare = (
 ): boolean =>
   harmless !== null &&
   harmless(pin.el, getComputedStyle(pin.el), false, false, undefined, at) &&
-  (!(deep || rooted || (pin.below && pin.fixed)) ||
+  (!(deep || rooted || pin.below) ||
     paintersOf(index, pin.el, ctx).every(
       (painter) =>
         ghostOf(painter, index, seen) ||

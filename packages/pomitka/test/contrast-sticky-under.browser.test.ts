@@ -50,6 +50,13 @@ describe("text over a sticky layer of its own section", () => {
       "passes on an opaque panel over the layer",
       scene(GRAY, 'data-expect=""', { floor: "background: #1f2c42" }),
     ],
+    [
+      "asks about a layer with a negative z-index inside an isolated section",
+      `<section style="position: relative; z-index: 0; height: 1600px; background: #1f2c42">
+        <div style="position: sticky; top: 0; z-index: -1; height: 400px">${GRAY}</div>
+        <div style="margin-top: -300px; padding: 0 80px"><p style="font: 14px Arial; color: #f8fafc" ${REVIEW}>Some words here</p></div>
+      </section>`,
+    ],
   ])("%s", async (_name, html) => {
     document.body.innerHTML = html;
     engine = await audit("aa", [contrast]);

@@ -76,6 +76,18 @@ describe("a photo that a script slides behind a section", () => {
       `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100px)"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div><div style="position: absolute; left: 0; top: 0; width: 300px; height: 60px; background: #fff; transform: translateY(5px)"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,
     ],
     [
+      "fails words that end before the way of a photo",
+      half("right: 0; width: 40%", "", "", FAILS),
+    ],
+    [
+      "passes words beside a slide that waits below its frame",
+      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100%)"><img alt="" src="${PHOTO}" style="display: block; width: 160px; height: 100px"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" data-expect="">Learn more</p></div>`,
+    ],
+    [
+      "passes words on a still panel with a layer hint above the photo",
+      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100px)"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div><div style="position: absolute; left: 0; top: 0; width: 300px; height: 60px; background: #fff; transform: translateZ(0)"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" data-expect="">Learn more</p></div>`,
+    ],
+    [
       "fails words beside a small photo that a script placed",
       section("transform: translateY(20px)", words(WHITE, FAILS), 80),
     ],

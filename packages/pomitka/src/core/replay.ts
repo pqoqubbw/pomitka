@@ -16,6 +16,7 @@ import type { FlatItem, FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { probeControl, tagOf } from "./dom";
 import { attrOf, flatParentOf, isTextNode, matchesOf } from "./el";
+import { eraOf } from "./era";
 import {
   COLOR_TOKEN,
   blockOf,
@@ -2816,21 +2817,29 @@ const partsOf = (svg: Element, ctx: RuleContext): readonly Bit[] | null => {
   return visit(svg, moved.has(svg) || moved.has(null));
 };
 
+type Dismantled = {
+  era: object;
+  height: number;
+  parts: readonly Bit[] | null;
+  width: number;
+};
+
 const nearParts = (
   svg: Element,
   region: DOMRect,
   ctx: RuleContext
 ): ReadonlySet<Element> | null => {
-  const all = ctx.pass(
-    "replay:parts",
-    () => new Map<Element, readonly Bit[] | null>()
-  );
-  let parts = all.get(svg);
+  const era = eraOf(ctx);
+  const { height, width } = svg.getBoundingClientRect();
+  const all = ctx.pass("replay:parts", () => new Map<Element, Dismantled>());
+  let known = all.get(svg);
 
-  if (parts === undefined) {
-    parts = partsOf(svg, ctx);
-    all.set(svg, parts);
+  if (known?.era !== era || known.width !== width || known.height !== height) {
+    known = { era, height, parts: partsOf(svg, ctx), width };
+    all.set(svg, known);
   }
+
+  const { parts } = known;
 
   if (parts === null) {
     return null;
