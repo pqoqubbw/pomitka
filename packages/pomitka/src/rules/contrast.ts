@@ -273,7 +273,7 @@ type Layer = {
   scrolls: boolean;
   contents: boolean;
   raised: boolean;
-  veil: Rgba | null;
+  veil: number;
 };
 
 type Canvas = {
@@ -417,6 +417,8 @@ const STOP_POSITION = /^(?<value>-?[\d.]+)%$/u;
 
 const TOP_REASON =
   "it opens above the page from inside a wrapper with an opacity or an effect";
+
+const BEHIND_REASON = "the backdrop of a dialog or popover shows through";
 
 const SEALED_REASON =
   "the text is slotted into a closed shadow root, so its background can't be read";
@@ -868,24 +870,18 @@ const surfaceReason = (
     : null;
 };
 
-const UNREAD_VEIL: Rgba = { a: Number.NaN, b: 0, g: 0, r: 0 };
+const veilUnder = (el: Element): number => {
+  const style = getComputedStyle(el, "::backdrop");
 
-const veilUnder = (el: Element): Rgba | null => {
-  const { backgroundColor, backgroundImage, display, opacity } =
-    getComputedStyle(el, "::backdrop");
-  const color = parseColor(backgroundColor);
-
-  if (display === "none" || opacity === "0") {
-    return null;
+  if (style.display === "none" || style.opacity === "0") {
+    return 0;
   }
 
-  if (backgroundImage !== "none" || color === null || color.outOfGamut) {
-    return UNREAD_VEIL;
-  }
-
-  const { a, b, g, r } = color.rgba;
-
-  return a === 0 ? null : { a: a * Number(opacity), b, g, r };
+  return style.backgroundImage === "none" &&
+    style.filter === "none" &&
+    !frosted(style.backdropFilter)
+    ? (parseColor(style.backgroundColor)?.rgba.a ?? 1) * Number(style.opacity)
+    : 1;
 };
 
 const layerOf = (
@@ -904,7 +900,7 @@ const layerOf = (
   const flat = flatImage(el, style, bare || parsed === null || inked);
   const own = backOf(bare || inked, flat, parsed);
   const column = own.a < 1 && !bare ? columnFill(el, ctx) : TRANSPARENT;
-  const top = raised(el);
+  const top = el !== DOC.documentElement(document) && raised(el);
   const painting: Painting = {
     backdrop: style.backdropFilter,
     clipped: inked,
@@ -935,7 +931,7 @@ const layerOf = (
     raised: top,
     scrolls: scrollsAt(el, style),
     style,
-    veil: top ? veilUnder(el) : null,
+    veil: top ? veilUnder(el) : 0,
     wide: !bare && (parsed?.outOfGamut ?? false),
   };
 
@@ -1981,6 +1977,11 @@ const withReason = (reasons: string[] | null, reason: string): string[] => {
 
   return list;
 };
+
+const withRaised = (
+  reasons: string[] | null,
+  reason: string | null
+): string[] | null => (reason === null ? reasons : withReason(reasons, reason));
 
 const inlineReason = (
   reasons: string[] | null,
@@ -3629,39 +3630,46 @@ const keptBelow = (
     ? SEEN_THROUGH
     : kept;
 
-const overVeil = (
-  walked: Walked | null,
+const VEIL_SLACK = 0.012;
+
+const raisedReason = (
   chain: readonly Element[],
-  floor: number,
+  current: () => DOMRect | null,
   ctx: RuleContext
-): Walked | null => {
-  const top = chain.findIndex((node) => readLayer(node, ctx).raised);
-  const node = chain[top];
+): string | null => {
+  const layers = chain.map((node) => readLayer(node, ctx));
+  const top = layers.findIndex((layer) => layer.raised);
 
-  if (walked === null || walked.hidden || node === undefined) {
-    return walked;
+  if (top === -1) {
+    return null;
   }
 
-  if (chain.slice(top + 1).some((at) => !clearLayer(readLayer(at, ctx)))) {
-    return { ...walked, reasons: [TOP_REASON, ...walked.reasons] };
+  if (layers.slice(top + 1).some((layer) => !clearLayer(layer))) {
+    return TOP_REASON;
   }
 
-  const { veil } = readLayer(node, ctx);
+  const text = layers.some((layer) => layer.veil > VEIL_SLACK)
+    ? current()
+    : null;
+  let left = 1;
 
-  if (veil === null || (floor !== -1 && floor <= top)) {
-    return walked;
+  for (const [at, node] of chain.entries()) {
+    const layer = layers[at];
+
+    if (text === null || layer === undefined) {
+      return null;
+    }
+
+    if (contains(rectOf(node, ctx), text)) {
+      left *= 1 - layer.bg.a * layer.opacity;
+    }
+
+    if (left * layer.veil > VEIL_SLACK) {
+      return BEHIND_REASON;
+    }
   }
 
-  if (Number.isNaN(veil.a)) {
-    return { ...walked, reasons: [IMAGE_REASON, ...walked.reasons] };
-  }
-
-  const fills = times(Math.max(walked.fills.length, top + 2), (at) => [
-    ...(walked.fills[at] ?? NO_COLORS),
-    ...(at === top + 1 ? [veil] : NO_COLORS),
-  ]);
-
-  return { ...walked, fills, opaque: walked.opaque || veil.a === 1 };
+  return null;
 };
 
 const walkWith = (
@@ -3769,21 +3777,19 @@ const walkWith = (
     ({ floor, opaque } = keptBelow({ floor, opaque }, layer, at, fades));
   }
 
-  return overVeil(
-    finish(
+  return finish(
+    withRaised(
       reasons,
-      back,
-      pseudoFills(chain, { current, raw: () => boxOf(text) }, ctx, floor),
-      {
-        bare,
-        insets,
-        opaque,
-        wide,
-      }
+      raisedReason(chain, () => boxOf(text), ctx)
     ),
-    chain,
-    floor,
-    ctx
+    back,
+    pseudoFills(chain, { current, raw: () => boxOf(text) }, ctx, floor),
+    {
+      bare,
+      insets,
+      opaque,
+      wide,
+    }
   );
 };
 
@@ -6638,7 +6644,7 @@ const passesEverywhere = (
   for (const node of chain) {
     const layer = readLayer(node, ctx);
 
-    if (layer.veil !== null || !plainLayer(layer)) {
+    if (layer.veil > 0 || !plainLayer(layer)) {
       return false;
     }
 
@@ -13899,6 +13905,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
   [SCHEME_REASON]: "The background follows the color scheme",
+  [BEHIND_REASON]: "A backdrop shows through",
   [TOP_REASON]: "It opens above a faded wrapper",
   [SEALED_REASON]: "Its background is in a closed root",
   [SHADOW_REASON]: "The text has a shadow",

@@ -706,18 +706,25 @@ describe("contrast on faded, masked and pinned layers", () => {
   );
 
   it.each([
-    ["rgba(0, 0, 0, 0.8)", "#fff", ""],
-    ["rgba(0, 0, 0, 0.8)", "#444", "contrast:certain"],
-    ["#000; opacity: 0.8", "#fff", ""],
-    ["#000", "#444", "contrast:certain"],
-    ["linear-gradient(#000, #222)", "#fff", "contrast:review"],
-    ["none", "#fff", "contrast:certain"],
+    ["rgba(0, 0, 0, 0.8)", "background: none", "#fff", "contrast:review"],
+    ["rgba(0, 0, 0, 0.8)", "background: none", "#444", "contrast:review"],
+    [
+      "linear-gradient(#000, #222)",
+      "background: none",
+      "#fff",
+      "contrast:review",
+    ],
+    ["#000; opacity: 0.8", "background: none", "#fff", "contrast:review"],
+    ["none", "background: none", "#fff", "contrast:certain"],
+    ["rgba(0, 0, 0, 0.1)", "background: rgba(255, 255, 255, 0.9)", "#666", ""],
+    ["#000", "background: rgba(255, 255, 255, 0.9)", "#666", "contrast:review"],
+    ["#000", "background: #fff", "#666", ""],
   ])(
-    "reads text in a clear dialog over the backdrop %s in %s",
-    async (back, ink, want) => {
+    "asks about text in a dialog when the backdrop %s shows through (%s), %s text",
+    async (back, box, ink, want) => {
       document.body.innerHTML = `
         <style>dialog::backdrop { background: ${back}; }</style>
-        <dialog style="border: 0; background: none">${shown(ink, want)}<div style="background: #fff">${shown("#666")}</div></dialog>`;
+        <dialog style="border: 0; ${box}">${shown(ink, want)}<div style="background: #fff">${shown("#666")}</div></dialog>`;
 
       document.querySelector("dialog")?.showModal();
 
