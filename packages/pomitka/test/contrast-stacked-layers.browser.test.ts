@@ -577,7 +577,7 @@ describe("layers that add up under a text", () => {
 
     engine = await audit("aa", [contrast]);
 
-    expect(mismatches(engine)).toStrictEqual([]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("passes text on a dark card whose wrapper lets a dark gradient through", async () => {
@@ -590,7 +590,7 @@ describe("layers that add up under a text", () => {
 
     engine = await audit("aa", [contrast]);
 
-    expect(mismatches(engine)).toStrictEqual([]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it.each<[string, { back: string; card: string; ink: string; want: string }]>([
@@ -619,7 +619,7 @@ describe("layers that add up under a text", () => {
 
     engine = await audit("aa", [contrast]);
 
-    expect(mismatches(engine)).toStrictEqual([]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("reports the painted colors of a card that lets a dark sibling through", async () => {
@@ -635,7 +635,7 @@ describe("layers that add up under a text", () => {
 
     const [issue] = engine.issues.values();
 
-    expect(mismatches(engine)).toStrictEqual([]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
 
     expect(Number(issue?.data?.ratio) > 4).toBe(REPLAYS);
   });
@@ -660,7 +660,7 @@ describe("layers that add up under a text", () => {
 
     engine = await audit("aa", [contrast]);
 
-    expect(mismatches(engine)).toStrictEqual([]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("reads text near a wrapper whose pseudo-element paints only below the text", async () => {
@@ -677,6 +677,6 @@ describe("layers that add up under a text", () => {
 
     engine = await audit("aa", [contrast]);
 
-    expect(mismatches(engine)).toStrictEqual([]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });
