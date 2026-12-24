@@ -75,6 +75,21 @@ const carriedStrip = (block: string): string => `
         <div style="position: relative; display: flex; width: max-content; animation: carry 4000s linear infinite">${'<span style="padding: 10px 60px; color: #666">Slack</span>'.repeat(8)}</div>
       </div>`;
 
+const chat = (style: string, rows: string): string => `
+  <div style="position: relative; width: 400px; height: 300px; background: #fff; color: #575757; font: 16px/20px Arial">
+    <div style="height: 300px; overflow-y: auto; ${style}">${rows}</div>
+    <div style="position: absolute; right: 0; bottom: 0; left: 0; height: 48px; background: linear-gradient(to top, #fff 30%, transparent)"></div>
+  </div>`;
+
+const OLDER = `<p style="margin: 0; padding: 14px 0">Older</p>`.repeat(14);
+
+const NEWEST = `<p style="margin: 0; padding: 14px 0">Newest</p>`;
+
+const CAPTIONS =
+  `<section style="height: 300px; scroll-snap-align: start; display: flex; align-items: flex-end"><p style="margin: 0; padding-bottom: 10px">Caption</p></section>`.repeat(
+    3
+  );
+
 const askedAbout = async (html: string): Promise<string[]> => {
   document.body.innerHTML = html;
 
@@ -3608,11 +3623,11 @@ describe("contrast on more rows taken from real pages", () => {
   });
 
   it("judges a list a stylesheet centers under a fade where it stands", async () => {
-    for (const place of ["class", "style"]) {
+    for (const place of ["class", "style", "eased"]) {
       document.body.innerHTML = `
-        <style>.centered { transform: translateY(-50%) }</style>
+        <style>.centered { transform: translateY(-50%) } .eased { transform: translateY(-50%); transition: all 0.2s }</style>
         <div style="position: relative; width: 300px; height: 160px; -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent)">
-          <div ${place}="${place === "class" ? "centered" : "transform: translateY(-50%)"}" id="list"><p style="margin: 0; color: #666" data-expect="">Row one</p><p style="margin: 80px 0 0; color: #666" data-expect="contrast:certain">Row two</p></div>
+          <div ${place === "style" ? `style="transform: translate3d(0, -50%, 0)"` : `class="${place === "class" ? "centered" : "eased"}"`} id="list"><p style="margin: 0; color: #666" data-expect="">Row one</p><p style="margin: 80px 0 0; color: #666" data-expect="contrast:certain">Row two</p></div>
         </div>`;
 
       const list = document.querySelector<HTMLElement>("#list");
@@ -3649,6 +3664,40 @@ describe("contrast on more rows taken from real pages", () => {
         )
       )
     ).resolves.toStrictEqual([]);
+  });
+
+  it("asks about the row that rests under a fade when no scroll takes it out", async () => {
+    const reversed = "display: flex; flex-direction: column-reverse";
+
+    for (const [style, rows, expected] of [
+      ["", OLDER + NEWEST, ["Newest: review"]],
+      ["box-sizing: border-box; padding-bottom: 60px", OLDER + NEWEST, []],
+      [reversed, NEWEST + OLDER, ["Newest: review"]],
+      ["scroll-snap-type: y mandatory", CAPTIONS, ["Caption: review"]],
+    ] as const) {
+      await expect(askedAbout(chat(style, rows))).resolves.toStrictEqual(
+        expected
+      );
+    }
+  });
+
+  it("asks about a table column under rows that start with a counter", async () => {
+    await expect(
+      askedAbout(
+        `<style>.counted tr::before { content: "1" }</style><div class="counted">${darkColumn(`<td style="color: #e5e7eb">Basic</td><td style="color: #444">Free</td>`)}</div>`
+      )
+    ).resolves.toStrictEqual(["Basic: review", "Free: review"]);
+  });
+
+  it("asks about text over a pseudo-element whose wrapper drops a shadow", async () => {
+    await expect(
+      askedAbout(`
+        <style>.pane { position: relative; width: 300px; height: 60px } .pane::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45) }</style>
+        <div style="position: relative; height: 120px; background: #fff; font: 16px/20px Arial">
+          <div style="position: absolute; left: 20px; top: 20px; filter: drop-shadow(0 0 10px rgba(0, 0, 0, 0.4))"><div class="pane"></div></div>
+          <p style="position: absolute; left: 40px; top: 40px; margin: 0; color: #fff">Label</p>
+        </div>`)
+    ).resolves.toStrictEqual(["Label: review"]);
   });
 
   it("keeps a heading clear of the gradient words that follow it on tight lines (teamgather.co)", async () => {

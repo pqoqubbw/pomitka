@@ -849,14 +849,40 @@ const queued = (track: Element, port: DOMRect): boolean => {
 
 const STILL = /^(?:0s(?:, )?)+$/u;
 
-const CENTERED =
-  /\btransform\s*:\s*(?:translate[XY]?\((?:-?50%|0(?:px|%)?)(?:\s*,\s*(?:-?50%|0(?:px|%)?))?\)\s*)+(?:;|$)/gu;
+const FREED: ReadonlySet<string> = new Set(["absolute", "fixed", "relative"]);
+
+const halfway = (by: number, size: number, start: string): boolean =>
+  Math.abs(by) <= 1 ||
+  (Math.abs(Math.abs(by) - size / 2) <= 1 && leadingNumber(start) > 0);
+
+const centered = (el: Element, s: CSSStyleDeclaration): boolean => {
+  if (!FREED.has(s.position) || !(el instanceof HTMLElement)) {
+    return false;
+  }
+
+  const { e, f } = new DOMMatrixReadOnly(s.transform);
+  const [x = "0", y = "0"] =
+    s.translate === "none" ? [] : s.translate.split(" ");
+  const [across, down] = [
+    [x, el.offsetWidth],
+    [y, el.offsetHeight],
+  ].map(([part, size]) =>
+    String(part).endsWith("%")
+      ? (leadingNumber(String(part)) * Number(size)) / 100
+      : leadingNumber(String(part))
+  );
+
+  return (
+    halfway(e + (across ?? 0), el.offsetWidth, s.left) &&
+    halfway(f + (down ?? 0), el.offsetHeight, s.top)
+  );
+};
 
 const driven = (el: Element, s: CSSStyleDeclaration): boolean =>
-  TRACK.test((attrOf(el, "style") ?? "").replaceAll(CENTERED, "")) ||
-  TRACK.test(s.willChange) ||
-  (!STILL.test(s.transitionDuration) &&
-    /\b(?:all|transform|translate)\b/u.test(s.transitionProperty));
+  !centered(el, s) &&
+  (TRACK.test(attrOf(el, "style") ?? "") ||
+    TRACK.test(s.willChange) ||
+    (!STILL.test(s.transitionDuration) && TRACK.test(s.transitionProperty)));
 
 const slides = (path: readonly Element[]): boolean => {
   const moved: DOMRect[] = [];

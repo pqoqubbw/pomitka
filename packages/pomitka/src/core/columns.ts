@@ -85,6 +85,22 @@ const bare = (el: Element | null): boolean => {
   );
 };
 
+const NO_CONTENT: ReadonlySet<string> = new Set(["none", "normal"]);
+
+const uneven = (row: Element): boolean => {
+  const lead = getComputedStyle(row, "::before");
+
+  return (
+    (!NO_CONTENT.has(lead.content) && lead.display !== "none") ||
+    [...row.childNodes].some((node) =>
+      node instanceof Element
+        ? getComputedStyle(node).display === "contents"
+        : node.nodeType === Node.TEXT_NODE &&
+          (node.nodeValue ?? "").trim() !== ""
+    )
+  );
+};
+
 const isCell = (
   el: Element,
   style: CSSStyleDeclaration
@@ -153,6 +169,7 @@ const placedIn = (
 ): Map<Element, Fill> => {
   const cells = new Map<Element, Fill>();
   let left: number[] = [];
+  let lost = false;
   let section: Element | null = null;
 
   for (const row of table.rows) {
@@ -162,7 +179,19 @@ const placedIn = (
 
     if (row.parentElement !== section) {
       left = [];
+      lost = false;
       section = row.parentElement;
+    }
+
+    if (lost || uneven(row)) {
+      for (const cell of row.cells) {
+        cells.set(cell, null);
+      }
+
+      lost ||= [...row.cells].some((cell) => cell.rowSpan !== 1);
+      left = left.map((rows) => rows - 1);
+
+      continue;
     }
 
     fillRow(row, fills, left, cells);

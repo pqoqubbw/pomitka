@@ -7836,6 +7836,14 @@ const MAX_HELD = 400;
 
 const newHeld = (): Map<Element, Element[] | null> => new Map();
 
+const drawsPseudo = (el: Element): boolean =>
+  !pseudoFree(el) &&
+  PSEUDOS.some((name) => {
+    const style = getComputedStyle(el, name);
+
+    return !NO_CONTENT.has(style.content) && paintsBox(style);
+  });
+
 const paintersIn = (shell: Element, ctx: RuleContext): Element[] | null => {
   const shells = ctx.pass("contrast:shells", newHeld);
   let held = shells.get(shell);
@@ -7844,7 +7852,7 @@ const paintersIn = (shell: Element, ctx: RuleContext): Element[] | null => {
     const kids = [...shell.querySelectorAll("*")];
 
     held =
-      kids.length > MAX_HELD
+      kids.length > MAX_HELD || kids.some(drawsPseudo)
         ? null
         : kids.filter(
             (kid) =>
@@ -8729,12 +8737,13 @@ const OPEN = 1e6;
 
 type Way = {
   across: boolean;
+  loops: boolean;
   port: [number, number];
   spot: DOMRect;
   track: Element;
 };
 
-type Berth = Omit<Way, "track">;
+type Berth = Omit<Way, "loops" | "track">;
 
 const newWays = (): Map<Element, Way | null> => new Map();
 
@@ -8809,6 +8818,19 @@ const shiftsIn = (
     : [scroller.scrollLeft - range, scroller.scrollLeft];
 };
 
+const flowsBack = (scroller: Element, across: boolean): boolean => {
+  const { display, flexDirection, scrollSnapType, writingMode } =
+    getComputedStyle(scroller);
+  const snapped = across ? /\b(?:x|inline|both)\b/u : /\b(?:y|block|both)\b/u;
+
+  return (
+    writingMode !== "horizontal-tb" ||
+    (display.includes("flex") && flexDirection.endsWith("reverse")) ||
+    (scrollSnapType.includes("mandatory") && snapped.test(scrollSnapType)) ||
+    !upright(scroller)
+  );
+};
+
 const scrolledSpot = (
   scroller: Element,
   text: DOMRect,
@@ -8817,7 +8839,7 @@ const scrolledSpot = (
   const [x, y] = [roomIn(scroller, true), roomIn(scroller, false)];
   const across = x > EDGE;
 
-  if (across === y > EDGE) {
+  if (across === y > EDGE || flowsBack(scroller, across)) {
     return null;
   }
 
@@ -8873,17 +8895,21 @@ const wayFrom = (el: Element, ctx: RuleContext): Way | null => {
           ? null
           : spotIn(streamOf(drift, words, root, ctx), text, clips);
 
-      return spot && { ...spot, track };
+      return spot && { ...spot, loops: true, track };
     }
 
-    if (track === body || track === html) {
+    if (
+      track === body ||
+      track === html ||
+      PINNED.has(getComputedStyle(track).position)
+    ) {
       return null;
     }
 
     if (roomIn(track, true) + roomIn(track, false) > EDGE) {
       const spot = scrolledSpot(track, textExtent(el), chain.slice(index + 1));
 
-      return spot && { ...spot, track };
+      return spot && { ...spot, loops: false, track };
     }
   }
 
@@ -8979,6 +9005,23 @@ const reachingSpill = (
         .filter((tone) => tone.a > 0);
 };
 
+const endsUnder = (
+  node: Element,
+  judge: Judge,
+  ctx: RuleContext
+): DOMRect | null => {
+  const way = wayOf(judge.el, ctx);
+
+  return way !== null &&
+    !way.loops &&
+    !way.track.contains(node) &&
+    !node.contains(way.track) &&
+    intersects(rectOf(node, ctx), way.spot) &&
+    paintsAbove(node, judge.el)
+    ? way.spot
+    : null;
+};
+
 const outOfPicture = (
   node: Element,
   judge: Judge,
@@ -9005,9 +9048,51 @@ const judgeFor = (
     : placed;
 };
 
-const holdsBeside =
-  (whole: Judge, ctx: RuleContext): Harmless =>
-  (node, style, shadow, away, cast, at) => {
+const heldBeside = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  { at, away, ctx, shadow, spill }: Omit<Beside, "murky">
+): boolean => {
+  const plain = !shadow && spill === undefined;
+  const still = at === undefined;
+  const known =
+    drawnBeside(node, style, judge, { ctx, shadow, spill, still }) ??
+    runApart(node, style, judge, { ctx, plain, still });
+
+  if (known !== null) {
+    return known;
+  }
+
+  if (outOfPicture(node, judge, { away, ctx, plain, still })) {
+    return true;
+  }
+
+  const tint =
+    plain && still && clearOf(node, style, judge, ctx)
+      ? "apart"
+      : underTint(node, style, judge, { ctx, plain });
+
+  if (tint !== "held" && screened(node, judge, { ctx, plain })) {
+    return true;
+  }
+
+  const held = weighs(node, style, judge, {
+    at,
+    away,
+    ctx,
+    shadow,
+    spill,
+    tint,
+  });
+
+  LAST.tinted ||= held && judge.fails && !UNTINTED.has(tint);
+
+  return held;
+};
+
+const holdsBeside = (whole: Judge, ctx: RuleContext): Harmless => {
+  const holds: Harmless = (node, style, shadow, away, cast, at) => {
     const judge = judgeFor(node, whole, at);
 
     if (underGroup(node, judge)) {
@@ -9023,7 +9108,6 @@ const holdsBeside =
           { at, el: judge.el, text: judge.text },
           ctx
         );
-
     const plain = !shadow && spill === undefined;
 
     if (
@@ -9033,45 +9117,16 @@ const holdsBeside =
       return true;
     }
 
-    const still = at === undefined;
-    const known =
-      drawnBeside(node, style, judge, {
-        ctx,
-        shadow,
-        spill,
-        still,
-      }) ?? runApart(node, style, judge, { ctx, plain, still });
+    const stop =
+      away && plain && at === undefined ? endsUnder(node, judge, ctx) : null;
 
-    if (known !== null) {
-      return known;
-    }
-
-    if (outOfPicture(node, judge, { away, ctx, plain, still })) {
-      return true;
-    }
-
-    const tint =
-      plain && still && clearOf(node, style, judge, ctx)
-        ? "apart"
-        : underTint(node, style, judge, { ctx, plain });
-
-    if (tint !== "held" && screened(node, judge, { ctx, plain })) {
-      return true;
-    }
-
-    const holds = weighs(node, style, judge, {
-      at,
-      away,
-      ctx,
-      shadow,
-      spill,
-      tint,
-    });
-
-    LAST.tinted ||= holds && judge.fails && !UNTINTED.has(tint);
-
-    return holds;
+    return stop === null
+      ? heldBeside(node, style, judge, { at, away, ctx, shadow, spill })
+      : holds(node, style, shadow, false, cast, stop);
   };
+
+  return holds;
+};
 
 const grownBy = (node: Element, { height, width }: DOMRect): number =>
   node instanceof HTMLElement && node.offsetWidth > 0 && node.offsetHeight > 0
@@ -13134,7 +13189,7 @@ const onceShown = (
       (found?.reason === WORDS_REASON ||
         (known.color === getComputedStyle(el).color &&
           (known.found !== null ||
-            ctx.led?.(dimmedBy(el, ctx), known.at) === true)))
+            ctx.swept?.(dimmedBy(el, ctx), known.at) === true)))
     ) {
       return known.found;
     }
