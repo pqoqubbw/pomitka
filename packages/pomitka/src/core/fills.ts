@@ -2927,6 +2927,17 @@ const pulsesIn = (
   pseudo: (typeof PSEUDOS)[number]
 ): Pulse[] => pulsesOf(style, motionsOf(host, style, pseudo));
 
+const moves = (
+  motions: readonly (readonly Keys[])[],
+  names: readonly string[]
+): boolean => motions.flat().some((keys) => names.some((name) => name in keys));
+
+const blinks = (host: Element, style: CSSStyleDeclaration): boolean =>
+  style.visibility !== "visible" &&
+  PSEUDOS.some((pseudo) =>
+    moves(motionsOf(host, style, pseudo), ["visibility"])
+  );
+
 const cornersIn = (rect: DOMRect): Point[] => [
   [rect.left, rect.top],
   [rect.right, rect.top],
@@ -2975,6 +2986,8 @@ const castPatches = (
       }))
     : [];
 
+type Sweep = readonly [from: DOMRect, to: DOMRect];
+
 type Halo = {
   exact: boolean;
   free: boolean;
@@ -2986,6 +2999,7 @@ type Halo = {
   pose: number;
   pulses: readonly Pulse[];
   roams: boolean;
+  sweeps: readonly Sweep[];
 };
 
 const PERCENT_MOVE = /translate(?<axis>[XY]?)\((?<args>[^()]*)\)/gu;
@@ -3035,7 +3049,9 @@ const turnsAt = (keys: Keys, style: CSSStyleDeclaration): string =>
     const value = keys[name] ?? style[name];
 
     return turnText(name, typeof value === "string" ? value : "");
-  }).join(" ");
+  })
+    .join(" ")
+    .trim();
 
 const posesOf = (
   style: CSSStyleDeclaration,
@@ -3231,11 +3247,6 @@ const slidesBy = (
 
 const FADING = ["opacity", "visibility"] as const;
 
-const moves = (
-  motions: readonly (readonly Keys[])[],
-  names: readonly string[]
-): boolean => motions.flat().some((keys) => names.some((name) => name in keys));
-
 const dormant = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -3263,12 +3274,53 @@ const castsShadow = (
     (style.visibility === "visible" && visibleShadow(style.boxShadow))) &&
   !dormant(host, style, pseudo);
 
+const EDGES = ["left", "top", "right", "bottom"] as const;
+
+const sweepsOf = (places: readonly DOMRect[]): Sweep[] =>
+  places.slice(1).flatMap((to, at): Sweep[] => {
+    const from = places[at];
+
+    return from === undefined ||
+      EDGES.every((edge) => Math.abs(from[edge] - to[edge]) < SLACK)
+      ? []
+      : [[from, to]];
+  });
+
+const midway = ([from, to]: Sweep, at: number): DOMRect => {
+  const [left, top, right, bottom] = EDGES.map(
+    (edge) => from[edge] + (to[edge] - from[edge]) * at
+  );
+
+  return new DOMRect(
+    left,
+    top,
+    (right ?? 0) - (left ?? 0),
+    (bottom ?? 0) - (top ?? 0)
+  );
+};
+
+const passing = (sweep: Sweep, line: DOMRect): DOMRect[] => {
+  const [from, to] = sweep;
+  const meetings = EDGES.flatMap((edge, at) =>
+    EDGES.filter((_, other) => other % 2 === at % 2).map(
+      (side) => (line[side] - from[edge]) / (to[edge] - from[edge])
+    )
+  )
+    .filter((at) => at > 0 && at < 1)
+    .toSorted((one, other) => one - other);
+  const stops = [0, ...meetings, 1];
+
+  return stops
+    .flatMap((stop, at) => [stop, (stop + (stops[at + 1] ?? stop)) / 2])
+    .map((stop) => midway(sweep, stop));
+};
+
 const stagesOf = (
   host: Element,
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
   motions: readonly (readonly Keys[])[]
-): Pick<Halo, "exact" | "places" | "roams"> & {
+): Pick<Halo, "exact" | "places" | "roams" | "sweeps"> & {
   poses: Shift[] | null;
 } => {
   const poses = posesOf(style, motions);
@@ -3280,6 +3332,7 @@ const stagesOf = (
       places: [roamed(host, style, travels, poses)],
       poses,
       roams: true,
+      sweeps: [],
     };
   }
 
@@ -3291,6 +3344,7 @@ const stagesOf = (
       places: placesFor(host, style, pseudo),
       poses,
       roams: false,
+      sweeps: [],
     };
   }
 
@@ -3301,6 +3355,7 @@ const stagesOf = (
     places: roams ? [boundsOf(placed)] : placed,
     poses,
     roams,
+    sweeps: roams ? [] : sweepsOf(placed),
   };
 };
 
@@ -3321,7 +3376,7 @@ const haloOf = (
     return null;
   }
 
-  const { exact, places, poses, roams } = stagesOf(
+  const { exact, places, poses, roams, sweeps } = stagesOf(
     host,
     style,
     pseudo,
@@ -3351,15 +3406,59 @@ const haloOf = (
     pose,
     pulses,
     roams,
+    sweeps,
   };
 };
 
-const haloBounds = ({ grown, places, pulses, roams }: Halo): DOMRect[] => [
-  ...(roams ? places : []),
-  ...shadowsOf(pulses).flatMap((shadow) =>
+const sharedBy = (rects: readonly DOMRect[]): DOMRect => {
+  const left = Math.max(...rects.map((rect) => rect.left));
+  const top = Math.max(...rects.map((rect) => rect.top));
+  const right = Math.min(...rects.map((rect) => rect.right));
+  const bottom = Math.min(...rects.map((rect) => rect.bottom));
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(0, right - left),
+    Math.max(0, bottom - top)
+  );
+};
+
+const framed = (outer: DOMRect, inner: DOMRect): DOMRect[] =>
+  inner.width * inner.height === 0
+    ? [outer]
+    : [
+        new DOMRect(outer.x, outer.y, outer.width, inner.top - outer.top),
+        new DOMRect(
+          outer.x,
+          inner.bottom,
+          outer.width,
+          outer.bottom - inner.bottom
+        ),
+        new DOMRect(outer.x, inner.y, inner.left - outer.left, inner.height),
+        new DOMRect(
+          inner.right,
+          inner.y,
+          outer.right - inner.right,
+          inner.height
+        ),
+      ].filter(({ height, width }) => width > 0 && height > 0);
+
+const haloBounds = ({
+  grown,
+  places,
+  pulses,
+  roams,
+  sweeps,
+}: Halo): DOMRect[] => {
+  const bands = shadowsOf(pulses).flatMap((shadow) =>
     places.flatMap((place) => shadowBands(castBy(shadow, grown), place))
-  ),
-];
+  );
+
+  return sweeps.length === 0 || bands.length === 0
+    ? [...(roams ? places : []), ...bands]
+    : framed(boundsOf([...places, ...bands]), sharedBy(places));
+};
 
 const mostOf = (reaches: readonly (readonly number[])[]): number[] =>
   (reaches[0] ?? []).map((_, layer) =>
@@ -3367,7 +3466,7 @@ const mostOf = (reaches: readonly (readonly number[])[]): number[] =>
   );
 
 const haloSheets = (
-  { exact, grown, opacity, places, plain, pulses }: Halo,
+  { exact, grown, opacity, places, plain, pulses, sweeps }: Halo,
   lines: readonly DOMRect[],
   room: ((casts: readonly Drop[]) => readonly number[]) | null = null
 ): Rgba[][] | null => {
@@ -3376,7 +3475,7 @@ const haloSheets = (
   }
 
   const pairs = lines.flatMap((line) =>
-    places
+    [...places, ...sweeps.flatMap((sweep) => passing(sweep, line))]
       .filter((place) => !(exact && covers(place, line)))
       .map((place) => [place, cornersIn(line)] as const)
   );
@@ -4581,6 +4680,7 @@ export type {
   View,
 };
 export {
+  blinks,
   flareOf,
   GRADIENT_LAYER,
   blendsAlone,

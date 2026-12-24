@@ -149,11 +149,11 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads background pictures in the extension that loaded before you turned it on. It used to ask about text over or near such a picture.
 - `contrast` reads pictures on pages that wrap `fetch`, as error trackers and analytics scripts do. The component used to ask there while the CLI and the extension had an answer.
 - `contrast` counts the shadow of a `::before` or `::after` that reaches the text beside it, in the same box or outside it. It used to ignore such a shadow and pass the text. A checkbox or a status dot whose shadow stays clear of the label no longer turns the label into a question.
-- `contrast` gives one answer beside a `::before` or `::after` whose shadow fades, grows or slides in an endless animation, and checks nearby text again when an element gains or loses a shadow.
+- `contrast` gives one answer beside a `::before` or `::after` whose shadow fades, grows or slides in an endless animation, and checks nearby text again when an element or something inside it gains or loses a shadow. A ring that sweeps over the text between two keyframes counts too.
 - `contrast` passes text at the faded edge of a carousel whose track waits for its script (`will-change: transform`). It used to ask until the carousel moved.
 - `contrast` reads the background of a `<col>` as a layer under the cells of that column. One painted column used to turn every cell of the table into a question.
 - `contrast` no longer asks about the contents list of a docs page because of the sidebar on the other side. Two pinned columns that share no width can't meet on a page that doesn't scroll sideways.
-- `hidden-focus` sees a modal dialog inside a shadow root, such as a consent banner. It used to report every link of the hidden page behind it as a certain failure, and now asks once.
+- `hidden-focus` sees a modal dialog inside a shadow root, such as a consent banner. It used to report every link of the hidden page behind it as a certain failure, and now asks once. It checks again when the dialog opens or closes, and a closed dialog that only sets `visibility` no longer counts as open.
 - `contrast` stacks the `::before` and `::after` of one element by `z-index`. It used to lay them in document order, which could report a failure on text that passes.
 - `contrast` reads how strong a noise image is when its `data:` URL has an unescaped percent sign or when it sits in the page background, so readable text over faint grain passes.
 - `contrast` computes `mix-blend-mode: soft-light`, where it used to ask.

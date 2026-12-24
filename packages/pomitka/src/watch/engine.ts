@@ -2024,9 +2024,9 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       const now = el.isConnected ? paintOf(el) : null;
+      const known = paintBoxes.get(el);
       const before =
-        paintBoxes.get(el) ??
-        (around !== null && inside(around) ? boxOf(around) : null);
+        known ?? (around !== null && inside(around) ? boxOf(around) : null);
       const from = el.isConnected ? upOf(el) : around;
 
       if (now === null) {
@@ -2041,7 +2041,7 @@ const createEngine = (options: EngineOptions): Engine => {
         spots.push({
           boxes,
           from,
-          past: before === null && now !== null ? spreadOf(now) : null,
+          past: known === undefined && now !== null ? spreadOf(now) : null,
         });
       }
     }
@@ -2123,9 +2123,9 @@ const createEngine = (options: EngineOptions): Engine => {
   ): Element[] => {
     const flagged = new Set<Element>();
 
-    for (const { node } of issues.values()) {
-      if (node?.isConnected === true && !skip.has(node) && bearsText(node)) {
-        flagged.add(node);
+    for (const { el } of issues.values()) {
+      if (el.isConnected && !skip.has(el) && bearsText(el)) {
+        flagged.add(el);
       }
     }
 

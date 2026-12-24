@@ -57,7 +57,29 @@ const INSET = `@keyframes ID { 0%, 100% { box-shadow: inset 0 0 0 0 #888; } 50% 
 
 const BEAT = "0%, 30% { opacity: 0; } 65% { opacity: 1; } 100% { opacity: 0; }";
 
+const CALL = `<div style="height: 60px"></div><div class="ID" style="position: relative; width: 60px; height: 60px; margin: 0 auto; border-radius: 50%; background: #ddd"></div><p id="ID" style="margin: 12px 0 60px; text-align: center">Calling Anna</p>`;
+
+const RIPPLE = `.ID::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 2px #7c3aed; ANIM }`;
+
 const PULSES: readonly Row[] = [
+  {
+    css: `@keyframes ID { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(5); opacity: 0; } } ${RIPPLE}`,
+    html: CALL,
+    name: "ripple-over",
+    tier: "review",
+  },
+  {
+    css: `@keyframes ID { to { transform: scale(1.3); opacity: 0; } } ${RIPPLE}`,
+    html: CALL,
+    name: "ripple-short",
+    tier: "pass",
+  },
+  {
+    css: `@keyframes ID { 0%, 49% { visibility: visible; } 50%, 100% { visibility: hidden; } } .ID { position: relative; ${DOT} } .ID::after { content: ""; position: absolute; inset: 0; box-shadow: 0 0 0 14px #000; ANIM }`,
+    html: BESIDE,
+    name: "blink",
+    tier: "review",
+  },
   {
     css: `@keyframes ID { ${BEAT} } .ID { padding: 12px 24px; background: #7c3aed; color: #fff; position: relative; width: 120px; } .ID::after { content: ""; position: absolute; inset: 0; box-shadow: 0 0 24px 4px #7c3aed; ANIM }`,
     html: `<div class="ID">Start</div><div id="ID" style="margin-top: 8px">No card required</div>`,
@@ -323,12 +345,17 @@ describe("contrast: shadows of pseudo-elements", () => {
     await expect(verdictsOf(STILL)).resolves.toStrictEqual(wanted(STILL));
   });
 
-  it.each(["", "::before"])(
+  it.each([".on", ".on::before", ".on #box", ".on #box::before"])(
     "checks the text beside a shadow that comes and goes (%s)",
-    async (pseudo) => {
-      document.body.innerHTML = `<style>.on${pseudo} { box-shadow: 0 0 0 20px #777; } #box::before { content: ""; position: absolute; inset: 0; }</style><div style="padding: 30px; background: #fff; color: #666; font: 14px/20px Arial"><div id="box" class="on" style="position: relative; width: 120px; height: 40px"></div><p style="margin: 6px 0 0">No card required</p></div>`;
+    async (selector) => {
+      document.body.innerHTML = `<style>${selector} { box-shadow: 0 0 0 20px #777; } #box::before { content: ""; position: absolute; inset: 0; }</style><div style="padding: 30px; background: #fff; color: #666; font: 14px/20px Arial"><div id="card"><div id="box" style="position: relative; width: 120px; height: 40px"></div></div><p style="margin: 6px 0 0">No card required</p></div>`;
 
-      const box = document.querySelector("#box");
+      const box = document.querySelector(
+        selector.includes("#box") ? "#card" : "#box"
+      );
+
+      box?.classList.add("on");
+
       const engine = await audit("aa", [contrast]);
 
       engines.push(engine);

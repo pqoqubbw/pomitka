@@ -28,6 +28,7 @@ import {
   inertFilter,
   outOfFlow,
   pseudoBox,
+  blinks,
   pulsesIn,
   quiet,
   shadowTones,
@@ -1240,7 +1241,7 @@ const pulsed = (el: Element, style: CSSStyleDeclaration): boolean =>
   PSEUDOS.some((name) => pulsesIn(el, style, name).length > 0);
 
 const drawsBox = (el: Element, style: CSSStyleDeclaration): boolean =>
-  paintsBox(style) || grouped(style) || pulsed(el, style);
+  paintsBox(style) || grouped(style) || pulsed(el, style) || blinks(el, style);
 
 const apart = (
   el: Element,

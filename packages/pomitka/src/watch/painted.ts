@@ -43,6 +43,25 @@ const boxOf = (el: Element): Box | null => {
   };
 };
 
+const FLARED = 200;
+
+const flaresIn = (el: Element): DOMRect[] => {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT);
+  const flares: DOMRect[] = [];
+
+  for (let at = 0; at < FLARED; at += 1) {
+    if (walker.currentNode instanceof Element) {
+      flares.push(...flareOf(walker.currentNode));
+    }
+
+    if (walker.nextNode() === null) {
+      break;
+    }
+  }
+
+  return flares.filter(({ height, width }) => width * height > 0);
+};
+
 const paintOf = (el: Element): Box | null => {
   const box = boxOf(el);
 
@@ -53,7 +72,7 @@ const paintOf = (el: Element): Box | null => {
   const rect = el.getBoundingClientRect();
   const x = box.left - rect.left;
   const y = box.top - rect.top;
-  const flares = flareOf(el).filter(({ height, width }) => width * height > 0);
+  const flares = flaresIn(el);
 
   return {
     bottom: Math.max(box.bottom, ...flares.map((flare) => flare.bottom + y)),

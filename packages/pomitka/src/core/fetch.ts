@@ -50,6 +50,8 @@ const SOURCE =
 
 const IDLE_MS = 5000;
 
+const ANSWER_MS = 15_000;
+
 const STATE: { blocked: boolean; courier: Courier | null; sent: number } = {
   blocked: false,
   courier: null,
@@ -81,11 +83,25 @@ const rest = (courier: Courier): void => {
   }, IDLE_MS);
 };
 
+const workerAt = (Hire: typeof Worker, at: string): Worker => {
+  try {
+    return new Hire(at);
+  } catch (error) {
+    URL.revokeObjectURL(at);
+
+    throw error;
+  }
+};
+
 const hired = (Hire: typeof Worker): Courier => {
   const at = URL.createObjectURL(
     new Blob([SOURCE], { type: "text/javascript" })
   );
-  const courier: Courier = { asked: new Map(), at, worker: new Hire(at) };
+  const courier: Courier = {
+    asked: new Map(),
+    at,
+    worker: workerAt(Hire, at),
+  };
 
   courier.worker.addEventListener(
     "message",
@@ -140,6 +156,13 @@ const fetchedBeside = async (
   const parcel = await new NATIVE_PROMISE<Parcel | null>((resolve) => {
     courier.asked.set(id, resolve);
     courier.worker.postMessage([id, url, init], []);
+
+    setTimeout(() => {
+      if (courier.asked.delete(id)) {
+        resolve(null);
+        rest(courier);
+      }
+    }, ANSWER_MS);
   });
 
   return parcel === null
