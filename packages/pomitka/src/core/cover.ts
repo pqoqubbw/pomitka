@@ -11,7 +11,6 @@ import {
   filterSpill,
   haloBands,
   castBands,
-  shadowFrames,
   haloed,
   holds,
   inertFilter,
@@ -44,6 +43,7 @@ import {
 } from "./order";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
+import { everlasting, pulsesOf, shadowsOf } from "./pulse";
 import { SVG_NS } from "./text";
 import { planeOf, steadyBox } from "./tilt";
 
@@ -105,6 +105,7 @@ type Index = {
   moving: Set<Element> | null;
   casting: Map<Element, readonly string[]> | null;
   roaming: Set<Element> | null;
+  roots: ShadowRoot[];
   mark: Mark | null;
   fragile: boolean;
   vw: number;
@@ -696,6 +697,10 @@ const pushChildren = (
     index.fragile = true;
   }
 
+  if (root) {
+    noteRoot(root, index);
+  }
+
   const shut = el.children.length > 0 && shutsContent(el);
 
   for (const parent of root ? [el, root] : [el]) {
@@ -866,38 +871,63 @@ const cutTo = (rect: DOMRect, clip: DOMRect | null): DOMRect => {
   );
 };
 
+const targetsIn = (animations: readonly Animation[]): Element[] =>
+  animations.flatMap((animation) => {
+    const { effect } = animation;
+    const target = effect !== null && "target" in effect ? effect.target : null;
+
+    return target instanceof Element && animation.playState !== "finished"
+      ? [target]
+      : [];
+  });
+
 const movingOf = (index: Index): Set<Element> => {
   index.moving ??= new Set(
-    DOC.getAnimations(document).flatMap((animation) => {
-      const { effect } = animation;
-      const target =
-        effect !== null && "target" in effect ? effect.target : null;
-
-      return target instanceof Element && animation.playState !== "finished"
-        ? [target]
-        : [];
-    })
+    [
+      DOC.getAnimations(document),
+      ...index.roots.map((root) => root.getAnimations()),
+    ].flatMap(targetsIn)
   );
 
   return index.moving;
 };
 
-const everlasting = ({ effect }: Animation): boolean =>
-  effect?.getComputedTiming().activeDuration === Number.POSITIVE_INFINITY;
+const castsIn = (
+  targets: Iterable<Element>
+): (readonly [Element, readonly string[]])[] =>
+  [...targets].flatMap((el) => {
+    const style = getComputedStyle(el);
+    const pulses = pulsesOf(style, el.getAnimations().filter(everlasting));
+
+    return pulses.length === 0
+      ? []
+      : [[el, shadowsOf(pulses, style.boxShadow)] as const];
+  });
 
 const castingOf = (index: Index): Map<Element, readonly string[]> => {
-  index.casting ??= new Map(
-    [...movingOf(index)].flatMap((el) => {
-      const frames = shadowFrames(
-        "none",
-        el.getAnimations().filter(everlasting)
-      );
-
-      return frames.length === 0 ? [] : [[el, frames] as const];
-    })
-  );
+  index.casting ??= new Map(castsIn(movingOf(index)));
 
   return index.casting;
+};
+
+const noteRoot = (root: ShadowRoot, index: Index): void => {
+  const targets = targetsIn(root.getAnimations());
+
+  index.roots.push(root);
+
+  for (const target of targets) {
+    index.moving?.add(target);
+  }
+
+  for (const [target, frames] of index.casting === null
+    ? []
+    : castsIn(targets)) {
+    index.casting?.set(target, frames);
+  }
+
+  if (targets.length > 0) {
+    index.roaming = null;
+  }
 };
 
 const boxesOf = (
@@ -1557,6 +1587,7 @@ const indexSteps = function* indexSteps(
     moving: null,
     casting: null,
     roaming: null,
+    roots: [],
     orders: new Map(),
     origins: new Map(),
     paints: [],
@@ -1695,9 +1726,12 @@ const paintHolds = (
   return true;
 };
 
-const animating = (): boolean =>
-  DOC.getAnimations(document).some(
-    (animation) => animation.playState === "running"
+const animating = (index: Index): boolean =>
+  [
+    DOC.getAnimations(document),
+    ...index.roots.map((root) => root.getAnimations()),
+  ].some((animations) =>
+    animations.some((animation) => animation.playState === "running")
   );
 
 const pinsHold = (index: Index): boolean =>
@@ -1738,7 +1772,7 @@ const stylesHold = (
   touched !== null &&
   index.vw === ctx.win.innerWidth &&
   index.vh === ctx.win.innerHeight &&
-  !animating() &&
+  !animating(index) &&
   [...new Set(touched)].every((el) => !el || paintKept(el, index, ctx));
 
 const holdSteps = function* holdSteps(

@@ -1,5 +1,5 @@
 import { clipRects } from "./clip";
-import { parseColor } from "./color";
+import { COLOR_TOKEN, parseColor } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { flatParentOf, isTextNode } from "./el";
@@ -21,8 +21,10 @@ import {
 import { maskBounds, maskClears } from "./mask";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
-import { isolates, levelOf } from "./order";
+import { isolates, ITEM, levelOf, stacks } from "./order";
 import { markAlpha, sizeOf } from "./pixels";
+import { everlasting, frameOf, peaksOf, pulsesOf, shadowsOf } from "./pulse";
+import type { Pulse } from "./pulse";
 import {
   gapTo,
   linearOf,
@@ -47,10 +49,12 @@ type Fill = {
   clears: ((text: DOMRect) => boolean) | null;
   color: Rgba | null;
   faint: number;
+  flows: boolean;
   mark: Mark | null;
   mode: Mode;
   masked: boolean;
   pinned: boolean;
+  pulse: ((text: DOMRect) => Rgba[][] | null) | null;
   sticks: boolean;
   rect: DOMRect;
   shade: number | null;
@@ -75,9 +79,6 @@ type Look = {
   context: boolean;
   aside: boolean;
 };
-
-const COLOR_TOKEN: Readonly<RegExp> =
-  /(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((?:[^()]|\([^()]*\))*\)|transparent/gu;
 
 const CORNER = 1 - Math.SQRT1_2;
 
@@ -1275,6 +1276,15 @@ const risesAway = (
 const STACKS_LINES =
   /^(?:block|inline|inline-block|flow-root|list-item|table-cell)$/u;
 
+const inRow = (
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): boolean =>
+  FLEX.test(hostStyle.display) &&
+  hostStyle.flexDirection === "row" &&
+  hostStyle.flexWrap === "nowrap" &&
+  style.order === "0";
+
 const inFlow = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -1333,12 +1343,7 @@ const staysAside = (
     host,
     style,
     pseudo,
-    FLEX.test(hostStyle.display) &&
-      hostStyle.flexDirection === "row" &&
-      hostStyle.flexWrap === "nowrap" &&
-      style.order === "0"
-      ? rowGap(host, hostStyle)
-      : null
+    inRow(hostStyle, style) ? rowGap(host, hostStyle) : null
   ) &&
   !gridPlaced(hostStyle, style) &&
   !(rowHost(hostStyle) && spillsOver(host, hostStyle));
@@ -1467,11 +1472,11 @@ const spanned = (
 ): DOMRect =>
   new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
 
-const keepsPlace = (style: CSSStyleDeclaration): boolean =>
+const keepsPlace = (style: CSSStyleDeclaration, casts: boolean): boolean =>
   atRest(style) &&
   style.float === "none" &&
   style.clear === "none" &&
-  !visibleShadow(style.boxShadow) &&
+  (casts || !visibleShadow(style.boxShadow)) &&
   inertFilter(style.filter) &&
   !outlines(style);
 
@@ -1648,7 +1653,8 @@ const leadsBlock = (host: Element, box: CSSStyleDeclaration): boolean =>
 const besideRects = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  casts = false
 ): DOMRect[] => {
   const outer = host.getBoundingClientRect();
   const box = getComputedStyle(host);
@@ -1656,7 +1662,7 @@ const besideRects = (
 
   if (
     !Number.isFinite(height + width) ||
-    !keepsPlace(style) ||
+    !keepsPlace(style, casts) ||
     !readsPlainly(host, box) ||
     !inOrder(host, box, style)
   ) {
@@ -1872,32 +1878,6 @@ const rimIn = (
       Math.max(...cornerInset(style, rect.width, rect.height))
     : 0;
 
-const shadowFrames = (
-  now: string,
-  animations: readonly Animation[]
-): string[] => {
-  const runs = animations.flatMap(({ effect }) => {
-    const frames =
-      effect instanceof KeyframeEffect
-        ? effect
-            .getKeyframes()
-            .map(({ boxShadow }) =>
-              typeof boxShadow === "string" ? boxShadow : null
-            )
-        : [];
-
-    return frames.some((frame) => frame !== null) ? [frames] : [];
-  });
-  const open = runs.some(
-    (frames) => frames[0] === null || frames.at(-1) === null
-  );
-
-  return [
-    ...(open ? [now] : []),
-    ...runs.flat().filter((frame) => frame !== null),
-  ];
-};
-
 const castBands = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -1911,10 +1891,9 @@ const haloBands = (
   rect: DOMRect,
   frames: readonly string[]
 ): DOMRect[] => [
-  ...(frames.length === 0
-    ? [style.boxShadow]
-    : frames.map((frame) => frame.replaceAll(COLOR_TOKEN, "rgb(0, 0, 0)"))
-  ).flatMap((shadow) => castBands(el, style, rect, shadow)),
+  ...(frames.length === 0 ? [style.boxShadow] : frames).flatMap((shadow) =>
+    castBands(el, style, rect, shadow)
+  ),
   ...outlineBands(el, style, rect),
 ];
 
@@ -2636,10 +2615,12 @@ const unplaced = (
   clears: null,
   color: null,
   faint: faintOf(style),
+  flows: false,
   mark: null,
   masked: false,
   mode: "normal",
   pinned: false,
+  pulse: null,
   rect: new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2),
   shade: null,
   sticks: true,
@@ -2700,6 +2681,310 @@ const scaledPaint = (
     strips(style, rect).length > 0) &&
   stretches(scaleIn(holderOf(host, "absolute")));
 
+const motionsOf = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number]
+): Animation[] =>
+  Element.prototype.getAnimations
+    .call(host, { subtree: true })
+    .filter(
+      ({ effect }) =>
+        effect instanceof KeyframeEffect &&
+        effect.target === host &&
+        effect.pseudoElement === pseudo
+    );
+
+const pulsesIn = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): Pulse[] =>
+  style.animationName === "none"
+    ? []
+    : pulsesOf(style, motionsOf(host, pseudo).filter(everlasting));
+
+const outerPulses = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number],
+  { plain, shift }: { plain: boolean; shift: Shift }
+): Pulse[] => {
+  const pulses =
+    plain &&
+    !stretched(shift) &&
+    style.clipPath === "none" &&
+    modeOf(style) === "normal"
+      ? pulsesIn(host, style, pseudo)
+      : [];
+
+  return pulses.some(({ inset }) => inset) ? [] : pulses;
+};
+
+const cornersIn = (rect: DOMRect): Point[] => [
+  [rect.left, rect.top],
+  [rect.right, rect.top],
+  [rect.right, rect.bottom],
+  [rect.left, rect.bottom],
+];
+
+const boundsOf = (rects: readonly DOMRect[]): DOMRect => {
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const top = Math.min(...rects.map((rect) => rect.top));
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(...rects.map((rect) => rect.right)) - left,
+    Math.max(...rects.map((rect) => rect.bottom)) - top
+  );
+};
+
+const castBox = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect => {
+  const [width, height] = sizeOfPseudo(style);
+  const [x, y] = cornerInset(style, width, height);
+  const across = (x * rect.width) / (width - x * 2);
+  const down = (y * rect.height) / (height - y * 2);
+
+  return [across, down].every(Number.isFinite)
+    ? new DOMRect(
+        rect.left - across,
+        rect.top - down,
+        rect.width + across * 2,
+        rect.height + down * 2
+      )
+    : rect;
+};
+
+const castPatches = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  plain: boolean,
+  pulses: readonly Pulse[]
+): Patch[] =>
+  pulses.length > 0
+    ? []
+    : shadowPatches(style.boxShadow, rect).map((patch) => ({
+        ...patch,
+        color: plain ? patch.color : null,
+      }));
+
+const pulsing = (
+  host: Element,
+  {
+    fills,
+    pulses,
+    rect,
+    style,
+  }: {
+    fills: Fill[];
+    pulses: readonly Pulse[];
+    rect: DOMRect;
+    style: CSSStyleDeclaration;
+  }
+): Fill[] => {
+  const [first] = fills;
+
+  if (pulses.length === 0 || first === undefined) {
+    return fills;
+  }
+
+  const bands = shadowsOf(pulses, style.boxShadow).flatMap((shadow) =>
+    shadowBands(castOf(host, shadow), rect)
+  );
+
+  return [
+    ...fills,
+    {
+      ...first,
+      color: null,
+      faint: 1,
+      pulse: (text) =>
+        covers(rect, text)
+          ? []
+          : peaksOf(pulses, (shadow) =>
+              shadowReach(castOf(host, shadow), rect, cornersIn(text))
+            ),
+      rect: boundsOf([rect, ...bands]),
+      shade: null,
+    },
+  ];
+};
+
+const boxHeight = (host: Element, style: CSSStyleDeclaration): number =>
+  host.clientHeight - px(style.paddingTop) - px(style.paddingBottom);
+
+const onOneLine = (host: Element, style: CSSStyleDeclaration): boolean =>
+  style.display === "inline"
+    ? host.getClientRects().length === 1
+    : document.compatMode === "CSS1Compat" &&
+      boxHeight(host, style) <
+        2 * (px(style.lineHeight) || px(style.fontSize)) - 1;
+
+type Room = { across: number; down: number | null };
+
+const roomBeside = (
+  host: Element,
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): Room => {
+  const after = pseudo === "::after";
+  const textOnLeft = after === (hostStyle.direction !== "rtl");
+  const across = Math.max(
+    0,
+    px(textOnLeft ? style.marginLeft : style.marginRight)
+  );
+
+  if (inRow(hostStyle, style)) {
+    return { across: across + rowGap(host, hostStyle), down: null };
+  }
+
+  if (FLEX.test(hostStyle.display) || LEVEL.has(style.display)) {
+    return {
+      across: Number.POSITIVE_INFINITY,
+      down: Math.max(0, px(after ? style.marginTop : style.marginBottom)),
+    };
+  }
+
+  return { across, down: onOneLine(host, hostStyle) ? null : 0 };
+};
+
+const wall = (
+  left: number,
+  top: number,
+  right: number,
+  bottom: number
+): Point[] => cornersIn(spanned(left, top, right, bottom));
+
+const mostOf = (reaches: readonly (readonly number[])[]): number[] =>
+  (reaches[0] ?? []).map((_, layer) =>
+    Math.max(...reaches.map((reach) => reach[layer] ?? 0))
+  );
+
+const roomCaps = (
+  shadow: string,
+  [width, height]: readonly [number, number],
+  { across, down }: Room
+): number[] => {
+  const shape = new DOMRect(0, 0, width, height);
+
+  return mostOf(
+    [
+      ...(Number.isFinite(across)
+        ? [wall(width + across, -FAR, FAR, FAR), wall(-FAR, -FAR, -across, FAR)]
+        : []),
+      ...(down === null
+        ? []
+        : [wall(-FAR, height + down, FAR, FAR), wall(-FAR, -FAR, FAR, -down)]),
+    ].map((side) => shadowReach(shadow, shape, side))
+  );
+};
+
+const stillPulse = (style: CSSStyleDeclaration): Pulse[] =>
+  visibleShadow(style.boxShadow)
+    ? [
+        {
+          frames: [frameOf(style.boxShadow, px(style.fontSize))],
+          inset: false,
+        },
+      ]
+    : [];
+
+const STILL_LAYER: ReadonlySet<string> = new Set([
+  "backgroundColor",
+  "boxShadow",
+  "composite",
+  "computedOffset",
+  "easing",
+  "offset",
+]);
+
+const flowsUnder = (
+  host: Element,
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const item = ITEM.test(hostStyle.display);
+
+  return (
+    style.position === "static" &&
+    !stacks(style, item) &&
+    (pseudo === "::before" || (!item && LEVEL.has(style.display))) &&
+    (style.animationName === "none" ||
+      motionsOf(host, pseudo).every(
+        ({ effect }) =>
+          effect instanceof KeyframeEffect &&
+          effect
+            .getKeyframes()
+            .every((keys) =>
+              Object.keys(keys).every((key) => STILL_LAYER.has(key))
+            )
+      ))
+  );
+};
+
+const asideHalo = (
+  host: Element,
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): Fill[] => {
+  const moving = pulsesIn(host, style, pseudo);
+  const pulses = moving.length > 0 ? moving : stillPulse(style);
+
+  if (pulses.length === 0) {
+    return [];
+  }
+
+  const size = sizeOfPseudo(style);
+  const room = roomBeside(host, hostStyle, style, pseudo);
+  const shadows = shadowsOf(pulses, style.boxShadow);
+  const known = size.every(Number.isFinite);
+
+  if (
+    known &&
+    shadows.every((shadow) =>
+      roomCaps(shadow, size, room).every((cap) => cap === 0)
+    )
+  ) {
+    return [];
+  }
+
+  const places = besideRects(host, pseudo, style, true);
+  const plain = modeOf(style) === "normal";
+
+  return [
+    {
+      ...unplaced(pseudo === "::after", zOf(style.zIndex), style),
+      faint: 1,
+      flows: flowsUnder(host, hostStyle, style, pseudo),
+      pulse: (text) =>
+        plain
+          ? peaksOf(pulses, (shadow) => {
+              const near = mostOf(
+                places.map((place) =>
+                  shadowReach(castOf(host, shadow), place, cornersIn(text))
+                )
+              );
+              const most = known ? roomCaps(shadow, size, room) : near;
+
+              return near.map((cap, layer) => Math.min(cap, most[layer] ?? 1));
+            })
+          : null,
+      rect: boundsOf(
+        places.flatMap((place) => [
+          place,
+          ...shadows.flatMap((shadow) =>
+            shadowBands(castOf(host, shadow), place)
+          ),
+        ])
+      ),
+      sticks: false,
+    },
+  ];
+};
+
 const fillsOf = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
@@ -2754,15 +3039,14 @@ const fillsOf = (
     !frameFills(style) && (plain || mark !== null || masked)
   );
 
-  return cut(
+  const pulses = outerPulses(host, style, pseudo, { plain, shift });
+
+  const fills = cut(
     cut(
       [
         ...patches,
         ...strips(style, rect).map((strip) => ({ color: null, rect: strip })),
-        ...shadowPatches(style.boxShadow, rect).map((patch) => ({
-          ...patch,
-          color: plain ? patch.color : null,
-        })),
+        ...castPatches(style, castBox(style, rect), plain, pulses),
       ],
       (plain || masked) && style.clipPath !== "none" ? clips : null
     ),
@@ -2772,16 +3056,20 @@ const fillsOf = (
     clears: null,
     color: patch.color,
     faint,
+    flows: false,
     mark,
     masked,
     mode: mode ?? "normal",
     pinned,
+    pulse: null,
     rect: patch.rect,
     shade: patch.shade ?? null,
     sticks,
     style: plain || masked ? style : null,
     z,
   }));
+
+  return pulsing(host, { fills, pulses, rect: castBox(style, rect), style });
 };
 
 const tilesOf = (
@@ -2846,6 +3134,10 @@ const pseudoLook = (host: Element, style: CSSStyleDeclaration): Look => {
 
     if (found === "aside") {
       aside = true;
+
+      fills.push(
+        ...asideHalo(host, style, getComputedStyle(host, pseudo), pseudo)
+      );
     } else {
       fills.push(...found);
     }
@@ -2948,6 +3240,10 @@ const slotOf = (
   steps: readonly Step[],
   { at, context }: { at: number; context: boolean }
 ): number | null => {
+  if (fill.flows) {
+    return at;
+  }
+
   if (!sunk(fill)) {
     return raisedAbove(fill, steps, at);
   }
@@ -3093,6 +3389,24 @@ const EXTREMES: readonly Rgba[] = [
   { a: 1, b: 1, g: 1, r: 1 },
 ];
 
+const pulsePlaced = (
+  painted: Painted,
+  sheets: readonly (readonly Rgba[])[] | null,
+  spot: { above: boolean; slot: number }
+): boolean => {
+  if (sheets === null) {
+    return false;
+  }
+
+  for (const color of sheets.flat()) {
+    if (color.a > 0) {
+      painted.maybe.push({ ...spot, color });
+    }
+  }
+
+  return painted.maybe.length <= MAX_MAYBE;
+};
+
 const place = (
   painted: Painted,
   fill: Fill,
@@ -3100,6 +3414,13 @@ const place = (
   { at, text, whole }: { at: number; text: DOMRect; whole: boolean }
 ): boolean => {
   const { color, mark } = fill;
+
+  if (fill.pulse !== null) {
+    return pulsePlaced(painted, fill.pulse(text), {
+      above: slot === null,
+      slot: slot ?? at,
+    });
+  }
 
   if (mark !== null) {
     const share = slot === null ? markShare(mark, text) : null;
@@ -3556,7 +3877,6 @@ const fillsUnder = (
 
 export type { Fill, Free, Look, Maybe, Painted, Tint, Tones, Torn, Veil, View };
 export {
-  COLOR_TOKEN,
   GRADIENT_LAYER,
   blendsAlone,
   blockOf,
@@ -3578,6 +3898,7 @@ export {
   clearerOf,
   pseudoBox,
   pseudoLook,
+  pulsesIn,
   quiet,
   same,
   SHADOW_SPLIT,
@@ -3587,7 +3908,6 @@ export {
   unseen,
   haloBands,
   castBands,
-  shadowFrames,
   castOf,
   insetRoom,
   besideRects,

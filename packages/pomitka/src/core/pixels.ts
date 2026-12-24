@@ -31,6 +31,8 @@ const soleUrl = (layer: string): string | undefined =>
 
 const DATA_URL = /^data:(?<head>[^,]*),(?<body>.*)$/su;
 
+const BARE_PERCENT = /%(?![\da-f]{2})/giu;
+
 const MOVING_SVG =
   /<(?:animate\w*|set|image|foreignObject|filter)\b|@keyframes|@media|@container|animation/iu;
 
@@ -578,7 +580,9 @@ const bytesOf = async (
   if (data?.body !== undefined) {
     return data.head?.endsWith(";base64") === true
       ? Uint8Array.from(atob(data.body), (char) => char.codePointAt(0) ?? 0)
-      : new TextEncoder().encode(decodeURIComponent(data.body));
+      : new TextEncoder().encode(
+          decodeURIComponent(data.body.replaceAll(BARE_PERCENT, "%25"))
+        );
   }
 
   await copied(url);

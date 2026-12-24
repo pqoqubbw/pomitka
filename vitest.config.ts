@@ -134,6 +134,19 @@ const WHITE_PNG = Buffer.from(
   "base64"
 );
 
+const GLASS_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR42mMoLy+fiYwZSBcAADkQH+G08isiAAAAAElFTkSuQmCC",
+  "base64"
+);
+
+const pngFor = (key: string): Buffer => {
+  if (key.endsWith("-glass-png")) {
+    return GLASS_PNG;
+  }
+
+  return key.endsWith("-striped-png") ? STRIPED_PNG : HELD_PNG;
+};
+
 const LASTING = "public, max-age=31536000";
 
 const DATED = "Wed, 01 Jan 2020 00:00:00 GMT";
@@ -187,7 +200,7 @@ const serveHeld = (
       response.setHeader("last-modified", DATED);
     }
 
-    response.end(key.endsWith("-striped-png") ? STRIPED_PNG : HELD_PNG);
+    response.end(pngFor(key));
   } else {
     response.end(svg);
   }

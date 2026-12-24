@@ -34,7 +34,7 @@ const RAISED = 5;
 
 const APPLE_VENDOR = "Apple";
 
-const ITEM = /^(?:inline-)?(?:flex|grid)$/u;
+const ITEM: Readonly<RegExp> = /^(?:inline-)?(?:flex|grid)$/u;
 
 const WILL =
   /transform|translate|rotate|scale|perspective|opacity|filter|mask|mix-blend-mode|clip-path|isolation|z-index|view-transition-name/u;
@@ -505,6 +505,7 @@ export {
   namedForTransition,
   CLEAR,
   GAUGES,
+  ITEM,
   MEDIA,
   isolates,
   levelOf,
@@ -515,5 +516,6 @@ export {
   paintsBetween,
   paintsOver,
   raisedIn,
+  stacks,
   sunkBelow,
 };

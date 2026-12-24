@@ -145,7 +145,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` counts an SVG or a gradient pseudo-element under a text together with the other layers over it.
 - `contrast` no longer takes the border of a wrapper around the whole page for a layer over the text when the page uses `zoom` or a scaled wrapper.
 - `contrast` checks a text again when an image above it finishes loading, and reads images from other hosts that the page may copy.
-- `contrast` gives text near a pulsing ring one answer for the whole pulse. It used to pass or ask depending on the frame it met.
+- `contrast` gives text near a pulsing ring one answer for the whole pulse and judges the strongest color the ring has where it reaches the text. It used to pass or ask depending on the frame it met. This also covers rings sized in `rem`, inside a shadow root and on `::before` or `::after`.
+- `contrast` counts the shadow of a `::before` or `::after` that reaches the text beside it. It used to ignore such a shadow and pass the text.
+- `contrast` reads how strong a noise image is when its `data:` URL has an unescaped percent sign or when it sits in the page background, so readable text over faint grain passes.
+- `contrast` computes `mix-blend-mode: soft-light`, where it used to ask.
 - `contrast` updates text in a pinned header when the page changes its theme right after a scroll. It used to keep the old answer until the next change.
 - `contrast` no longer switches between a pass and "Contrast?" while a blurred light or a breathing shadow moves near a text, or while an SVG draws in another part of its box.
 

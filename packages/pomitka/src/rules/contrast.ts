@@ -2,6 +2,7 @@ import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
 import { clipsAway } from "../core/clip";
 import {
+  COLOR_TOKEN,
   TRANSPARENT,
   WHITE,
   contrastRatio,
@@ -67,7 +68,6 @@ import {
 import { inEpoch, indexIn } from "../core/epoch";
 import { eraOf } from "../core/era";
 import {
-  COLOR_TOKEN,
   FAR,
   blendsAlone,
   fillsUnder,
@@ -83,7 +83,6 @@ import {
   pseudoLook,
   besideRects,
   castBands,
-  shadowFrames,
   castOf,
   insetRoom,
   shadowReach,
@@ -179,6 +178,7 @@ import type { Home } from "../core/pin-look";
 import { askAnew, toneSamples, whenRead } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
+import { peaksOf, pulsesOf } from "../core/pulse";
 import {
   COVERED_LINE,
   COVERED_REASON,
@@ -6467,6 +6467,10 @@ const fillTops = (
     return null;
   }
 
+  if (fill.pulse !== null) {
+    return fill.pulse(text)?.flat() ?? null;
+  }
+
   return fill.color === null
     ? gradientHull(
         getComputedStyle(node, fill.after ? "::after" : "::before"),
@@ -7630,6 +7634,12 @@ type Coat = readonly (readonly Rgba[])[];
 
 const NORMAL: Blend = (_base, top) => top;
 
+const softTop = (b: number): number =>
+  b <= 0.25 ? ((16 * b - 12) * b + 4) * b : Math.sqrt(b);
+
+const softLight: Blend = (b, s) =>
+  s <= 0.5 ? b - (1 - 2 * s) * b * (1 - b) : b + (2 * s - 1) * (softTop(b) - b);
+
 const SEPARABLE: Readonly<Record<string, Blend>> = {
   darken: Math.min,
   exclusion: (b, s) => b + s - 2 * b * s,
@@ -7639,6 +7649,7 @@ const SEPARABLE: Readonly<Record<string, Blend>> = {
   normal: NORMAL,
   overlay: (b, s) => (b <= 0.5 ? 2 * b * s : 1 - 2 * (1 - b) * (1 - s)),
   screen: (b, s) => b + s - b * s,
+  "soft-light": softLight,
 };
 
 const tonesOf = (layer: string): Rgba[] | null => {
@@ -8936,6 +8947,22 @@ const fillTones = ({ color, style }: Fill): readonly Rgba[] | null => {
   );
 };
 
+const sheetAt = (fill: Fill, text: DOMRect): readonly Rgba[] | null => {
+  if (!intersects(fill.rect, text)) {
+    return [];
+  }
+
+  if (fill.pulse !== null) {
+    return fill.pulse(text)?.flat() ?? null;
+  }
+
+  const tones = fillTones(fill);
+
+  return tones === null || fill.mode === "normal"
+    ? tones
+    : SHADES.map((shade) => fadeBy(shade, alphaIn(tones)));
+};
+
 const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
   if (!mayHavePseudos(node, ctx) || pseudoFree(node)) {
     return NO_FORE;
@@ -8954,18 +8981,14 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
   }
 
   for (const fill of look?.fills ?? []) {
-    if (intersects(fill.rect, text)) {
-      const tones = fillTones(fill);
+    const sheet = sheetAt(fill, text);
 
-      if (tones === null) {
-        return { aside: false, coat: null, swings: loops.size > 0 };
-      }
+    if (sheet === null) {
+      return { aside: false, coat: null, swings: loops.size > 0 };
+    }
 
-      coat.push(
-        fill.mode === "normal"
-          ? tones
-          : SHADES.map((shade) => fadeBy(shade, alphaIn(tones)))
-      );
+    if (sheet.length > 0) {
+      coat.push(sheet);
     }
   }
 
@@ -8996,48 +9019,18 @@ const castFrames = (
   judge: Judge,
   { at, ctx }: Pick<Beside, "at" | "ctx">
 ): Coat | null => {
-  const frames = shadowFrames(style.boxShadow, loopsOf(node, ctx));
+  const pulses = pulsesOf(style, loopsOf(node, ctx));
 
-  if (frames.length === 0) {
-    return null;
-  }
-
-  const casts: { cap: number; tones: Rgba[] }[] = [];
-
-  for (const boxShadow of frames) {
-    const tones = boxShadow === "none" ? [] : shadowTones(boxShadow);
-
-    if (tones === null || boxShadow.includes("inset")) {
-      return [SHADES];
-    }
-
-    const caps = shadowCaps(
-      node,
-      style,
-      { at, boxShadow, el: judge.el, text: judge.text },
-      ctx
-    );
-
-    for (const [index, tone] of indexed(tones)) {
-      const cast = casts[index] ?? { cap: 0, tones: [] };
-
-      cast.cap = Math.max(cast.cap, caps?.[index] ?? 1);
-      cast.tones.push(tone);
-      casts[index] = cast;
-    }
-  }
-
-  return casts.flatMap(({ cap, tones }) => {
-    const peak = Math.max(...tones.map(({ a }) => a)) * cap;
-    const seen = tones
-      .filter(({ a }) => a > 0)
-      .flatMap((tone) => [
-        { ...tone, a: 0 },
-        { ...tone, a: peak },
-      ]);
-
-    return peak > 0 ? [seen] : [];
-  });
+  return pulses.length === 0
+    ? null
+    : (peaksOf(pulses, (boxShadow) =>
+        shadowCaps(
+          node,
+          style,
+          { at, boxShadow, el: judge.el, text: judge.text },
+          ctx
+        )
+      ) ?? [SHADES]);
 };
 
 const coatFor = (

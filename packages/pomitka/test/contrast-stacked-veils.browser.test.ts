@@ -1,9 +1,25 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS } from "./helpers";
 import { settle } from "./settle";
+
+const PHASES = [1, 20, 35, 65, 90];
+
+const RIPPLE = "0 0 0 10px rgba(34, 197, 94, 0)";
+
+const live = (
+  id: string,
+  color: string,
+  phase: number,
+  { dot = "", peak = "rgba(34, 197, 94, 0.7)", ripple = RIPPLE, row = "" } = {}
+): string =>
+  `<style>
+    @keyframes ${id} { 0% { box-shadow: 0 0 0 0 ${peak}; } 70%, 100% { box-shadow: ${ripple}; } }
+    #${id}::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; animation: ${id} 1000s linear ${-phase * 10}s infinite; ${dot} }
+  </style><div style="padding: 30px; background: #fff"><span id="${id}" style="display: inline-flex; gap: 6px; align-items: center; color: ${color}; font: 14px/18px Arial; ${row}">Live</span></div>`;
 
 const VEIL = "rgba(240, 190, 60, 0.35)";
 
@@ -16,6 +32,8 @@ const words = (id: string): string =>
   `<p id="${id}" style="position: relative; margin: 0; padding: 20px; color: #000; font: 700 30px Arial">Words</p>`;
 
 const GRAIN = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>')}`;
+
+const FAINT_GRAIN = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9'/%3E%3C/filter%3E%3Crect width='100%' height='100%' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E`;
 
 const DRAWN = `<svg width="300" height="80" style="position: absolute; inset: 0"><rect width="300" height="80" fill="${VEIL}"/></svg>`;
 
@@ -33,15 +51,21 @@ const loaded = async (src: string): Promise<string> => {
   return src;
 };
 
-const fromElsewhere = async (): Promise<string> =>
+const fromElsewhere = async (path = HAZE): Promise<string> =>
   await Promise.any(
     ["localhost", "127.0.0.1", "[::1]"]
       .filter((host) => host !== location.hostname)
       .map(
         async (host) =>
-          await loaded(`${location.protocol}//${host}:${location.port}${HAZE}`)
+          await loaded(`${location.protocol}//${host}:${location.port}${path}`)
       )
   );
+
+const inked = (id: string, color: string): string =>
+  `<p id="${id}" style="margin: 0; padding: 20px; color: ${color}; font: 16px Arial">Words</p>`;
+
+const lit = (id: string, color: string): string =>
+  `<div style="${CARD} background: #808080"><i style="position: absolute; inset: 0; background: #fff; mix-blend-mode: soft-light"></i><p id="${id}" style="position: relative; margin: 0; padding: 20px; color: ${color}; font: 16px Arial">Words</p></div>`;
 
 const engines: Engine[] = [];
 
@@ -201,7 +225,11 @@ describe("contrast under several layers", () => {
   });
 
   it("reads see-through images over a text after an image from another host", async () => {
-    const mark = await fromElsewhere();
+    const path = `/__pomitka/hold/${crypto.randomUUID()}-glass-png`;
+
+    await fetch(path.replace("hold", "release"));
+
+    const mark = await fromElsewhere(path);
     const found = await tiersOf(
       `<div style="${CARD} background: #777"><p id="foreign" style="margin: 0; padding: 20px; color: #fff; font: 700 30px Arial">Words</p><img alt="" src="${mark}" style="position: absolute; inset: 0; width: 300px; height: 80px"></div>${pictured("sheer", "0.6")}${pictured("clear", "0")}`
     );
@@ -261,6 +289,109 @@ describe("contrast under several layers", () => {
     expect(new Set(verdicts.map((found) => found.join(" ")))).toStrictEqual(
       new Set(["label:review"])
     );
+  });
+
+  it("reads the strength of a noise image whose data URL leaves a percent sign unescaped", async () => {
+    const found = await tiersOf(`
+      <div style="${CARD} height: 180px; background: #fff"><i style="position: absolute; inset: 0; background-image: url(&quot;${FAINT_GRAIN}&quot;)"></i><div style="position: relative">${inked("dark-on", "#444")}${inked("mid-on", "#757575")}${inked("pale-on", "#bbb")}</div></div>
+      <div style="${CARD} height: 180px; background: #fff url(&quot;${FAINT_GRAIN}&quot;)">${inked("dark-in", "#444")}${inked("mid-in", "#757575")}${inked("pale-in", "#bbb")}</div>
+    `);
+
+    expect(found).toStrictEqual(
+      server.browser === "chromium"
+        ? [
+            "mid-in:review",
+            "mid-on:review",
+            "pale-in:certain",
+            "pale-on:certain",
+          ]
+        : ["dark", "mid", "pale"].flatMap((id) => [
+            `${id}-in:review`,
+            `${id}-on:review`,
+          ])
+    );
+  });
+
+  it("blends a soft-light layer under a text", async () => {
+    const found = await tiersOf(
+      [lit("black", "#000"), lit("white", "#fff")].join("")
+    );
+
+    expect(found).toStrictEqual(["white:certain"]);
+  });
+
+  it("judges a live dot drawn by ::before over its whole pulse, below the text in the flow and above it when positioned", async () => {
+    const verdicts: string[][] = [];
+    const lifted = {
+      dot: "position: absolute; left: 0; top: 5px;",
+      row: "position: relative; display: inline-block; padding-left: 14px;",
+    };
+    const wide = { peak: "rgba(0, 0, 0, 0.6)", ripple: "0 0 0 2rem #0000" };
+
+    for (const phase of PHASES) {
+      verdicts.push(
+        await tiersOf(
+          [
+            live("flow", "#475569", phase),
+            live("tight", "#6b7280", phase),
+            live("pale", "#aaa", phase),
+            live("wide", "#666", phase, wide),
+            live("lifted", "#6b7280", phase, lifted),
+            live("lifted-dark", "#1f2937", phase, lifted),
+            live("lifted-wide", "#666", phase, { ...lifted, ...wide }),
+          ].join("")
+        )
+      );
+    }
+
+    expect(new Set(verdicts.map((found) => found.join(" ")))).toStrictEqual(
+      new Set([
+        "lifted-wide:review lifted:review pale:certain tight:review wide:review",
+      ])
+    );
+  });
+
+  it("counts the still shadow of a ::before that reaches the text beside it", async () => {
+    const found = await tiersOf(`
+      <style>
+        .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
+        #halo::before { box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.2); }
+        #ring::before { box-shadow: 0 0 0 14px #000; }
+        #glow::before { box-shadow: 0 0 8px #22c55e; }
+      </style>
+      ${["halo", "ring", "glow"].map((id) => `<div style="padding: 30px; background: #fff"><span id="${id}" class="status" style="display: inline-flex; gap: 8px; align-items: center; color: #666; font: 14px/18px Arial">Live</span></div>`).join("")}
+    `);
+
+    expect(found).toStrictEqual(["ring:review"]);
+  });
+
+  it("gives one answer for a pulsing ring in a shadow root at every moment", async () => {
+    const verdicts: string[] = [];
+
+    for (const phase of PHASES) {
+      document.body.innerHTML = `<div id="host"></div>`;
+
+      const root = document
+        .querySelector("#host")
+        ?.attachShadow({ mode: "open" });
+
+      if (root === undefined) {
+        throw new Error("no shadow root");
+      }
+
+      root.innerHTML = `<style>@keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(0, 0, 0, 0.6); } 70%, 100% { box-shadow: 0 0 0 2rem rgba(0, 0, 0, 0); } }</style><div style="padding: 30px; background: #fff"><span style="display: inline-flex; gap: 8px; align-items: center; font: 14px/18px Arial"><i style="width: 8px; height: 8px; border-radius: 50%; background: #22c55e; animation: ring 1000s linear ${-phase * 10}s infinite"></i><b style="color: #666; font-weight: 400">Live</b></span></div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      verdicts.push(
+        [...engine.issues.values()].map(({ tier }) => tier).join(" ")
+      );
+    }
+
+    expect(new Set(verdicts)).toStrictEqual(new Set(["review"]));
   });
 
   it("checks a text again once a lazy image over it has loaded", async () => {

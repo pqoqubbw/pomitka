@@ -1,7 +1,7 @@
 import type { RuleContext } from "../types";
 import { backdropIn } from "./backdrop";
 import type { Layer } from "./backdrop";
-import { over as laidOver, parseColor, toLinear } from "./color";
+import { COLOR_TOKEN, over as laidOver, parseColor, toLinear } from "./color";
 import type { Rgba } from "./color";
 import { conjures } from "./conjure";
 import {
@@ -20,7 +20,6 @@ import { attrOf, flatParentOf, isTextNode, matchesOf, parentOf } from "./el";
 import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import {
-  COLOR_TOKEN,
   besideRects,
   clearerOf,
   blockOf,
@@ -28,6 +27,7 @@ import {
   inertFilter,
   outOfFlow,
   pseudoBox,
+  pulsesIn,
   quiet,
   shadowTones,
   castsOver,
@@ -1233,6 +1233,10 @@ const maskTiles = (
   return tiles.every((tile) => tile !== null) ? tiles : null;
 };
 
+const pulsed = (el: Element, style: CSSStyleDeclaration): boolean =>
+  style.animationName !== "none" &&
+  PSEUDOS.some((name) => pulsesIn(el, style, name).length > 0);
+
 const apart = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -1246,6 +1250,7 @@ const apart = (
     haze !== null &&
     style.position === "absolute" &&
     !visibleShadow(style.boxShadow) &&
+    !pulsed(el, style) &&
     style.outlineStyle === "none" &&
     (maskTiles(style, box) ?? [box]).every(
       (part) => !meets(grown(part, haze), grown(area, APART))
@@ -4093,7 +4098,7 @@ const veilIn = (
     return bareFore(style, inChain) ? "none" : null;
   }
 
-  if (inChain && clearOfText(scene, node, style, name)) {
+  if (inChain && !pulsed(el, style) && clearOfText(scene, node, style, name)) {
     return "none";
   }
 
@@ -4627,6 +4632,29 @@ const LAYER_LISTS = [
   "background-attachment",
 ] as const;
 
+const inlined = (layer: string): string | null => {
+  const url = soleUrl(layer);
+
+  return url?.startsWith("data:") === true ? url : null;
+};
+
+const strengthAt = (layer: string): number => {
+  const url = inlined(layer);
+
+  return url === null ? 1 : (drawingAt(url)?.strength ?? 1);
+};
+
+const MIX = "color-mix(in srgb,var(--u) 50%,transparent)";
+
+const unknownAt = (strength: number): string => {
+  const tone =
+    strength < 1 && CSS.supports("color", MIX)
+      ? MIX.replace("50", String(strength * 100))
+      : "var(--u)";
+
+  return `linear-gradient(${tone},${tone})`;
+};
+
 const layersOf = (
   node: Pick<Node, "bare" | "style">,
   facts: Facts,
@@ -4677,7 +4705,7 @@ const layersOf = (
     facts.unknown += 1;
     facts.foreign += 1;
 
-    return { ...layer, image: "linear-gradient(var(--u),var(--u))" };
+    return { ...layer, image: unknownAt(strengthAt(value)) };
   });
 
   for (const mode of split(style.backgroundBlendMode)) {
@@ -5156,6 +5184,9 @@ const lifterOf =
     }
 
     if (shown === null || typeof shown === "string" || !("token" in shown)) {
+      const data = inlined(layer.image);
+
+      facts.loading ||= data !== null && awaited(scene, data);
       facts.sampling ||= shown === "sampling";
       facts.loading ||= shown !== null && shown !== "sampling";
 
@@ -7261,7 +7292,13 @@ const canvasNode = (
   }
 
   const look = [
-    ...layersOf(node, facts, false),
+    ...layersOf(node, facts, false, ({ image }) => {
+      const url = inlined(image);
+
+      facts.loading ||= url !== null && awaited(scene, url);
+
+      return null;
+    }),
     ...SIDES.flatMap((side) => {
       const padding = root.getPropertyValue(`padding-${side}`);
       const width = widthOf(root, side);
