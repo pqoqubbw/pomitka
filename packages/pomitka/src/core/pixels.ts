@@ -55,6 +55,8 @@ const SCHEMED =
 
 const STRENGTH_SIDE = 512;
 
+const LEAST_SIDE = 64;
+
 const STRENGTH_SLACK = 0.02;
 
 const MAX_PIXELS = 4_000_000;
@@ -1293,11 +1295,14 @@ const sparseTones = (data: Uint8ClampedArray): Drawing["tones"] => {
     : ANY_SHADE;
 };
 
-const strengthOf = async (
+type Peak = { strength: number; tones: Drawing["tones"] | null };
+
+const peakOf = async (
   bytes: Uint8Array<ArrayBuffer>,
   [wide, tall]: readonly [number, number]
-): Promise<Pick<Drawing, "strength" | "tones">> => {
-  const scale = Math.min(1, STRENGTH_SIDE / Math.max(wide, tall));
+): Promise<Peak> => {
+  const side = Math.max(wide, tall);
+  const scale = Math.min(STRENGTH_SIDE, Math.max(LEAST_SIDE, side)) / side;
   const width = Math.max(1, Math.round(wide * scale));
   const height = Math.max(1, Math.round(tall * scale));
   const picture = await drawnOf(bytes, "svg");
@@ -1320,7 +1325,58 @@ const strengthOf = async (
 
   return {
     strength: Math.min(1, most / BYTE + STRENGTH_SLACK),
-    tones: sparseTones(data),
+    tones: most > FADED ? sparseTones(data) : null,
+  };
+};
+
+const AROUND = 2;
+
+const widened = (
+  text: string,
+  [wide, tall]: readonly [number, number]
+): Uint8Array<ArrayBuffer> => {
+  const [x = 0, y = 0] = (VIEW_BOX.exec(text)?.groups?.box ?? "")
+    .trim()
+    .split(/[\s,]+/u)
+    .map(Number);
+  const across = AROUND * 2 + 1;
+  const box = [
+    x - wide * AROUND,
+    y - tall * AROUND,
+    wide * across,
+    tall * across,
+  ].join(" ");
+
+  return new TextEncoder().encode(
+    text.replace(/<svg\b[^>]*>/iu, (tag) =>
+      tag
+        .replace(/\sviewBox\s*=\s*(?:"[^"]*"|'[^']*')/iu, "")
+        .replace(/^<svg/iu, `<svg viewBox="${box}"`)
+    )
+  );
+};
+
+const spanOf = (one: Peak["tones"], other: Peak["tones"]): Drawing["tones"] =>
+  one === null || other === null
+    ? (one ?? other ?? ANY_SHADE)
+    : [
+        one[0].map((level, at) => Math.min(level, other[0][at] ?? level)),
+        one[1].map((level, at) => Math.max(level, other[1][at] ?? level)),
+      ];
+
+const strengthOf = async (
+  bytes: Uint8Array<ArrayBuffer>,
+  text: string,
+  sides: readonly [number, number]
+): Promise<Pick<Drawing, "strength" | "tones">> => {
+  const [own, around] = await NATIVE_PROMISE.all([
+    peakOf(bytes, sides),
+    peakOf(widened(text, sides), sides),
+  ]);
+
+  return {
+    strength: Math.max(own.strength, around.strength),
+    tones: spanOf(own.tones, around.tones),
   };
 };
 
@@ -1350,7 +1406,7 @@ const sizedDrawing = async (
     return drawing;
   }
 
-  const { strength, tones } = await strengthOf(bytes, sides).catch(
+  const { strength, tones } = await strengthOf(bytes, text, sides).catch(
     () => UNMEASURED
   );
 

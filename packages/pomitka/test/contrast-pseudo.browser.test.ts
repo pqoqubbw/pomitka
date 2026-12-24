@@ -640,6 +640,37 @@ describe("contrast with pseudo-element fills", () => {
     }
   );
 
+  it.each([
+    [
+      "that paints strongly outside its view box",
+      "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='0.9'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)'/%3E%3Cpath d='M-400 0H0V100H-400ZM100 0H500V100H100Z' fill='%23fff' fill-opacity='.8'/%3E%3C/svg%3E",
+    ],
+    [
+      "whose noise is far finer than its view box",
+      "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='60'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='1' height='1' filter='url(%23n)'/%3E%3C/svg%3E",
+    ],
+  ])("asks about text under a film %s", async (_name, film) => {
+    document.body.innerHTML = `
+        <style>
+          .film { position: relative; isolation: isolate; width: 300px; background: #0a0b0e; ${FONT} }
+          .film::before { content: ""; position: fixed; inset: 0; z-index: 200; pointer-events: none; background: url("data:image/svg+xml,${film}") 0 0/100% 100%; }
+          .film p { margin: 0 }
+        </style>
+        <div class="film"><p id="ink" style="color: #aaa">Pale on dark</p></div>
+      `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() => snapshot(engine))
+      .toStrictEqual([
+        "ink:review:a pseudo-element paints over or under the text",
+      ]);
+  });
+
   it.each([0, 100])(
     "follows a pseudo-element that scrolls with its box, scrolled by %s px",
     async (top) => {
