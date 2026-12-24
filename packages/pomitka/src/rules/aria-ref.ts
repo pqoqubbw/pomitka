@@ -47,7 +47,7 @@ const exempt = (el: Element, name: string): boolean => {
 
 const outsideTree = (el: Element, root: Node, id: string): boolean =>
   root.nodeType === Node.DOCUMENT_FRAGMENT_NODE &&
-  el.ownerDocument.querySelector(`#${id}`) !== null;
+  el.ownerDocument.querySelector(`#${CSS.escape(id)}`) !== null;
 
 const missingOf = (
   el: Element,

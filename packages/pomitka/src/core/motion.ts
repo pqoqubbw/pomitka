@@ -1079,4 +1079,5 @@ export {
   slidIn,
   stirring,
   tints,
+  valuesOf,
 };

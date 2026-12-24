@@ -454,7 +454,7 @@ const partById = (svg: Element, id: string): Element | null => {
   const root = svg.getRootNode();
 
   return root instanceof ShadowRoot
-    ? root.querySelector(`#${id}`)
+    ? root.querySelector(`#${CSS.escape(id)}`)
     : DOC.getElementById(document, id);
 };
 

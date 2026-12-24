@@ -209,4 +209,122 @@ describe("layers that add up under a text", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  const sheets = (css: string, count: number): string =>
+    `<div style="${FULL}; ${css}"></div>`.repeat(count);
+
+  it.each([
+    ["photos", "rgb(72, 72, 72)", FADED.replace("0.05", "0.12").repeat(4)],
+    [
+      "sheets with a shadow",
+      "rgb(72, 72, 72)",
+      sheets(
+        "background: rgba(0, 0, 0, 0.12); box-shadow: 0 0 4px rgb(0, 0, 0)",
+        4
+      ),
+    ],
+    [
+      "blended wrappers",
+      "rgb(72, 72, 72)",
+      `<div style="${FULL}; mix-blend-mode: multiply">${sheets("background: rgba(0, 0, 0, 0.12)", 1)}</div>`.repeat(
+        4
+      ),
+    ],
+    [
+      "a photo and a sheet",
+      "rgb(72, 72, 72)",
+      FADED.replace("0.05", "0.22") +
+        sheets("background: rgba(0, 0, 0, 0.24)", 1),
+    ],
+    [
+      "pseudo-elements",
+      "rgb(72, 72, 72)",
+      `<div class="twice" style="${FULL}; --tone: rgba(0, 0, 0, 0.25)"></div>`,
+    ],
+  ])("never passes text that a stack of %s darkens", async (_, ink, under) => {
+    document.body.innerHTML = `
+      <style>
+        .twice::before, .twice::after { content: ""; position: absolute; inset: 0; background: var(--tone); }
+      </style>
+      <div style="position: relative; isolation: isolate; width: 380px; height: 104px; background: rgb(255, 255, 255)">
+        ${under}
+        <p style="position: absolute; z-index: 1; left: 40px; top: 30px; margin: 0; color: ${ink}; font: 14px/20px Arial">Get a quote</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map((issue) => issue.tier)
+    ).not.toStrictEqual([]);
+  });
+
+  it("does not fail text that two pseudo-elements lighten enough", async () => {
+    document.body.innerHTML = `
+      <style>
+        .twice::before, .twice::after { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, 0.2); }
+      </style>
+      <div style="position: relative; isolation: isolate; width: 380px; height: 104px; background: rgb(110, 110, 110)">
+        <div class="twice" style="${FULL}"></div>
+        <p style="position: absolute; z-index: 1; left: 40px; top: 30px; margin: 0; color: rgb(40, 40, 40); font: 14px/20px Arial" data-expect-webkit="contrast:review">Get a quote</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    [
+      "a tinted chip",
+      "color: rgb(43, 43, 43); background: rgba(0, 0, 0, 0.3)",
+      sheets("background: rgba(191, 191, 191, 0.6)", 2),
+    ],
+    [
+      "faded text",
+      "color: rgb(60, 60, 60); opacity: 0.75",
+      sheets("background: rgba(0, 0, 0, 0.06)", 4),
+    ],
+  ])("adds the sheets up below %s", async (_, look, under) => {
+    document.body.innerHTML = `
+      <div style="position: relative; isolation: isolate; width: 380px; height: 104px; background: rgb(255, 255, 255)">
+        ${under}
+        <a style="position: absolute; z-index: 1; left: 40px; top: 30px; padding: 8px; font: 14px/20px Arial; ${look}" ${FAILS}>Get a quote</a>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("passes text over glows that drift without fading", async () => {
+    document.body.innerHTML = `
+      <style>@keyframes blob { 50% { transform: translate(20px, -20px); } }</style>
+      <div style="position: relative; isolation: isolate; width: 380px; height: 104px; background: rgb(255, 255, 255)">
+        ${sheets("background: rgb(120, 80, 240); filter: blur(24px); opacity: 0.2; animation: blob 7s infinite", 1)}
+        ${sheets("background: rgb(120, 80, 240); opacity: 0.02; animation: blob 7s infinite", 1)}
+        <p style="position: absolute; z-index: 1; left: 40px; top: 30px; margin: 0; color: rgb(55, 65, 81); font: 14px/20px Arial">Get a quote</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("keeps the rule running beside an svg marker with a colon in its id", async () => {
+    const host = document.createElement("div");
+
+    host.attachShadow({ mode: "open" }).innerHTML = `
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <svg width="40" height="20" style="overflow: visible; position: absolute"><defs><marker id=":r1:" markerWidth="4" markerHeight="4"><path d="M0 0L4 2L0 4z"/></marker></defs><path d="M0 5H30" stroke="#333" marker-end="url(#:r1:)"/></svg>
+        <p style="position: relative; margin: 0; color: rgb(200, 200, 200); font: 14px/20px Arial">Get a quote</p>
+      </div>`;
+
+    document.body.replaceChildren(host);
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map((issue) => issue.tier)
+    ).toStrictEqual(["review"]);
+  });
 });

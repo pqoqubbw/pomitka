@@ -70,7 +70,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `clipped-text` ignores text that waits below its box for a reveal animation.
 - `user-select` gives the same answer for a slide at any scale.
 - Improve checks finish on pages that never stop changing, and a stylesheet that is still loading no longer hides their findings.
-- `contrast` adds up every see-through layer over or under a text before it answers. It used to check them one by one, so two layers that were each harmless could hide a failure.
+- `contrast` adds up every see-through layer over or under a text, with its shadows, photos and pseudo-elements, before it answers. It used to check them one by one, so two layers that were each harmless could hide a failure.
+- `contrast` sees a fixed layer inside a wrapper with `clip-path`, `isolation` or `z-index` as the background of a fixed header. It used to pass such a header over a light photo.
+- `aria-ref` no longer turns itself off when a shadow root points at an id with a colon in it, like the ids from React's `useId`.
 - `contrast` counts `background-blend-mode`, the strokes and markers an inline SVG draws outside its box, and the full range of a layer whose opacity loops or follows the scroll.
 
 ## 0.0.3 (2026-12-15)
