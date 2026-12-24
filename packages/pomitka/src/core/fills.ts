@@ -10,9 +10,10 @@ import {
   shapeOf,
   tokensOf,
 } from "./depth";
+import type { Landing } from "./depth";
 import { DOC } from "./doc";
 import { flatParentOf, isTextNode } from "./el";
-import { focusRing, foreRing } from "./focus-ring";
+import { focusRing } from "./focus-ring";
 import { canClip, holdsAbsolute, holdsFixed } from "./holds";
 import { gradientSamples } from "./hull";
 import { BORDER_SIDES, PSEUDOS, SIDES, SCROLLING, TILING } from "./keywords";
@@ -1166,43 +1167,101 @@ const scaleOver = (host: Element, holder: Element | null): Scale => {
   return { x: x * zoom, y: y * zoom };
 };
 
-const outlineReach = (style: CSSStyleDeclaration): number =>
-  outlines(style)
-    ? Math.max(
-        0,
-        leadingNumber(style.outlineWidth) +
-          (leadingNumber(style.outlineOffset) || 0)
-      )
-    : 0;
-
 type Area = { box: DOMRect; by: Scale; turned: boolean };
+
+type Cast = { box: DOMRect; by: Scale; unsure: boolean };
+
+const castOn = (landing: Landing): Cast => {
+  const { box, root, unsure } = landing;
+  const by = scaleIn(root);
+
+  return {
+    box: upright(root)
+      ? scaledFrom(paddingBox(root, by), by, box)
+      : turnedFrom(root, linearOf(root), box),
+    by,
+    unsure,
+  };
+};
+
+const MISPLACED = 3;
+
+const missOf = (host: HTMLElement, strict: boolean): number => {
+  const landing = landOf(
+    host,
+    {
+      box: new DOMRect(
+        host.scrollLeft - host.clientLeft,
+        host.scrollTop - host.clientTop,
+        host.offsetWidth,
+        host.offsetHeight
+      ),
+      rim: 0,
+    },
+    new DOMMatrix(),
+    { stands: upright, still: true, strict }
+  );
+
+  if (landing === null) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  const { box } = castOn(landing);
+  const seen = host.getBoundingClientRect();
+
+  return Math.max(
+    Math.abs(box.left - seen.left),
+    Math.abs(box.top - seen.top),
+    Math.abs(box.right - seen.right),
+    Math.abs(box.bottom - seen.bottom)
+  );
+};
+
+const widened = ({ height, width, x, y }: DOMRect, by: number): DOMRect =>
+  new DOMRect(x - by, y - by, width + by * 2, height + by * 2);
 
 const castArea = (
   host: Element,
   style: CSSStyleDeclaration,
-  rim: number,
-  strict = false
+  rim: number
 ): Area | null => {
-  const sheet = { box: pseudoBox(new DOMRect(), style), rim };
-  const landing = landOf(host, sheet, style, { stands: upright, strict });
-
-  if (landing === null) {
+  if (!(host instanceof HTMLElement)) {
     return null;
   }
 
-  const { box, root, unsure } = landing;
-  const by = scaleIn(root);
-  const placed = upright(root)
-    ? scaledFrom(paddingBox(root, by), by, box)
-    : turnedFrom(root, linearOf(root), box);
+  const sheet = { box: pseudoBox(new DOMRect(), style), rim };
+  const shape = shapeOf(style, sheet.box.width, sheet.box.height);
+  const casts: Cast[] = [];
 
-  const other = unsure && !strict ? castArea(host, style, rim, true) : null;
+  for (const strict of [false, true]) {
+    if (!strict || casts.length === 0 || casts.some(({ unsure }) => unsure)) {
+      const miss = missOf(host, strict);
+      const landing =
+        miss <= MISPLACED
+          ? landOf(host, sheet, shape, {
+              stands: upright,
+              still: false,
+              strict,
+            })
+          : null;
 
-  return {
-    box: other === null ? placed : boundsOf([placed, other.box]),
-    by,
-    turned: true,
-  };
+      if (landing !== null) {
+        const cast = castOn(landing);
+
+        casts.push({ ...cast, box: widened(cast.box, miss) });
+      }
+    }
+  }
+
+  const [first] = casts;
+
+  return first === undefined
+    ? null
+    : {
+        box: boundsOf(casts.map(({ box }) => box)),
+        by: first.by,
+        turned: true,
+      };
 };
 
 const areaOfPseudo = (
@@ -1214,10 +1273,7 @@ const areaOfPseudo = (
   const holder = holderOf(host, free);
 
   const deep = deepened(style, host);
-  const cast =
-    deep || (holder === host && !upright(host))
-      ? castArea(host, style, rim)
-      : null;
+  const cast = deep ? castArea(host, style, rim) : null;
 
   if (cast !== null) {
     return cast;
@@ -1254,13 +1310,7 @@ const reachOfPseudo = (
   host: Element,
   free: Free,
   style: CSSStyleDeclaration
-): DOMRect =>
-  areaOfPseudo(
-    host,
-    free,
-    style,
-    (foreRing(host) ? 0 : outlineReach(style)) + filterSpill(style.filter).by
-  ).box;
+): DOMRect => areaOfPseudo(host, free, style, filterSpill(style.filter).by).box;
 
 const zOf = (z: string): number | null => (z === "auto" ? null : Number(z));
 
@@ -1316,9 +1366,6 @@ const paintsBox = (style: CSSStyleDeclaration): boolean =>
         ?.rgba.a !== 0 &&
       style.getPropertyValue(`border-${side.toLowerCase()}-style`) !== "none"
   );
-
-const paintsFore = (host: Element, style: CSSStyleDeclaration): boolean =>
-  paintsBox(style) || (outlines(style) && !foreRing(host));
 
 const IN_FLOW: ReadonlySet<string> = new Set(["static", "relative", "sticky"]);
 
@@ -2176,8 +2223,12 @@ const outlines = (style: CSSStyleDeclaration): boolean =>
   leadingNumber(style.outlineWidth) > 0 &&
   parseColor(style.outlineColor)?.rgba.a !== 0;
 
-const ringBands = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] => {
-  if (!outlines(style)) {
+const outlineBands = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect[] => {
+  if (!outlines(style) || focusRing(el)) {
     return [];
   }
 
@@ -2197,12 +2248,6 @@ const ringBands = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] => {
     leadingNumber(style.outlineWidth)
   );
 };
-
-const outlineBands = (
-  el: Element,
-  style: CSSStyleDeclaration,
-  rect: DOMRect
-): DOMRect[] => (focusRing(el) ? [] : ringBands(style, rect));
 
 const GROWN = 0.01;
 
@@ -4119,13 +4164,7 @@ const boxFills = (
     cut(
       [
         ...patches,
-        ...[
-          ...strips(style, rect),
-          ...(foreRing(host) ? [] : ringBands(style, rect)),
-        ].map((band) => ({
-          color: null,
-          rect: band,
-        })),
+        ...strips(style, rect).map((band) => ({ color: null, rect: band })),
         ...castPatches(style, castBox(style, rect), plain, pulse),
       ],
       (plain || masked) && style.clipPath !== "none" ? clips : null
@@ -4167,9 +4206,7 @@ const fillsOf = (
 
   if (
     pulse === null &&
-    (!paintsFore(host, style) ||
-      collapsed(style) ||
-      dormant(host, style, pseudo))
+    (!paintsBox(style) || collapsed(style) || dormant(host, style, pseudo))
   ) {
     return [];
   }
@@ -5037,7 +5074,6 @@ export {
   staysInItem,
   paintedBox,
   paintsBox,
-  paintsFore,
   haloBounds,
   haloSheets,
   stillPulse,

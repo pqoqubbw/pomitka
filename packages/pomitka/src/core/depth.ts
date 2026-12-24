@@ -11,6 +11,12 @@ type Pan = readonly [number, number];
 
 type Sheet = { box: DOMRect; rim: number };
 
+type Climb = {
+  stands: (el: Element) => boolean;
+  still: boolean;
+  strict: boolean;
+};
+
 const MATRIX_3D = /^matrix3d\((?<values>[^()]+)\)$/u;
 
 const AXES: Readonly<Record<string, readonly [number, number, number]>> = {
@@ -153,6 +159,10 @@ const placeIn = (
 ): readonly [number, number] | null => {
   const holder = el.offsetParent;
 
+  if (getComputedStyle(el).position === "fixed") {
+    return null;
+  }
+
   if (holder === parent && offPage(parent)) {
     const { left, top } = parent.getBoundingClientRect();
 
@@ -168,9 +178,16 @@ const placeIn = (
     ];
   }
 
-  return parent instanceof HTMLElement && parent.offsetParent === holder
-    ? [el.offsetLeft - parent.offsetLeft, el.offsetTop - parent.offsetTop]
-    : null;
+  if (!(parent instanceof HTMLElement) || parent.offsetParent !== holder) {
+    return null;
+  }
+
+  const { x, y } = rolled(parent);
+
+  return [
+    el.offsetLeft - parent.offsetLeft - x,
+    el.offsetTop - parent.offsetTop - y,
+  ];
 };
 
 const flattenedTo = (
@@ -201,9 +218,11 @@ const flattenedTo = (
   );
 };
 
+const HELD: readonly Pan[] = [[0, 0]];
+
 const panOf = (el: Element, style: CSSStyleDeclaration): readonly Pan[] => {
   if (el === DOC.scrollingElement(document)) {
-    return [[0, 0]];
+    return HELD;
   }
 
   const wide = SCROLLING.has(style.overflowX)
@@ -219,7 +238,7 @@ const panOf = (el: Element, style: CSSStyleDeclaration): readonly Pan[] => {
         [-x, -y],
         [(style.direction === "rtl" ? -wide : wide) - x, tall - y],
       ]
-    : [[0, 0]];
+    : HELD;
 };
 
 const climbFrom = (el: Element, above: Element | null): DOMMatrix | null => {
@@ -247,11 +266,12 @@ const fallen = (
   el: HTMLElement,
   matrix: DOMMatrix,
   sheet: Sheet,
-  slack: number
+  slack: number,
+  still: boolean
 ): DOMRect | null => {
   const style = getComputedStyle(el);
   const lens = lensOf(style);
-  const boxes = panOf(el, style).map(([x, y]) => {
+  const boxes = (still ? HELD : panOf(el, style)).map(([x, y]) => {
     const box = flattenedTo(
       lens.translate(-x, -y).multiply(matrix),
       sheet,
@@ -279,8 +299,8 @@ const fallen = (
 const landOf = (
   host: Element,
   sheet: Sheet,
-  own: CSSStyleDeclaration,
-  { stands, strict }: { stands: (el: Element) => boolean; strict: boolean }
+  shape: DOMMatrix,
+  { stands, still, strict }: Climb
 ): Landing | null => {
   const { x, y } = rolled(host);
   let el = host;
@@ -290,7 +310,7 @@ const landOf = (
       host.clientLeft - x + sheet.box.left,
       host.clientTop - y + sheet.box.top
     )
-    .multiply(shapeOf(own, sheet.box.width, sheet.box.height))
+    .multiply(shape)
     .translate(-sheet.box.left, -sheet.box.top);
   let landing: Landing | null = null;
   let unsure = false;
@@ -305,7 +325,7 @@ const landOf = (
     } else {
       const box =
         el instanceof HTMLElement
-          ? fallen(el, matrix, shown, climbs > 0 ? ROUNDED : 0)
+          ? fallen(el, matrix, shown, climbs > 0 && !still ? ROUNDED : 0, still)
           : null;
 
       if (box === null || !(el instanceof HTMLElement)) {
@@ -327,7 +347,7 @@ const landOf = (
         return landing;
       }
 
-      if (panOf(el, style).length > 1) {
+      if (!still && panOf(el, style).length > 1) {
         shown = { box, rim: 0 };
         matrix = new DOMMatrix();
       } else {
@@ -350,3 +370,4 @@ const landOf = (
 };
 
 export { landOf, flattenedTo, hasDepth, inDepth, rolled, shapeOf, tokensOf };
+export type { Landing };

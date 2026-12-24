@@ -16,7 +16,7 @@ import {
   holds,
   inertFilter,
   paintedBox,
-  paintsFore,
+  paintsBox as boxPaints,
   SHADOW_SPLIT,
   pseudoHalos,
   reachOfPseudo,
@@ -238,7 +238,7 @@ const placedPseudo = (el: Element, ctx: RuleContext): boolean => {
       p.content !== "none" &&
       p.content !== "normal" &&
       p.display !== "none" &&
-      (p.position !== "static" || (paintsFore(el, p) && !unseen(p)))
+      (p.position !== "static" || (boxPaints(p) && !unseen(p)))
     );
   });
 };
@@ -371,7 +371,7 @@ const drawnPseudo = (el: Element): boolean =>
       p.content !== "normal" &&
       p.display !== "none" &&
       (p.position === "absolute" || p.position === "fixed") &&
-      paintsFore(el, p) &&
+      boxPaints(p) &&
       !unseen(p)
     );
   });

@@ -15,6 +15,9 @@ const FONT = "font: 16px/24px sans-serif;";
 
 const HOST = `position: relative; display: flex; padding: 8px 12px; background: #fff; ${FONT}`;
 
+const DEEP =
+  "transform: perspective(600px) rotateY(12deg); transform-style: preserve-3d";
+
 const LABEL = "position: relative; margin: 0;";
 
 const PAGE = `
@@ -156,16 +159,6 @@ describe("contrast with pseudo-element fills", () => {
       ["edge:review"],
     ],
     [
-      "with its outline in perspective",
-      ".host::before { outline: 20px solid #000; transform: perspective(1000px) rotateX(5deg) }",
-      ["edge:review"],
-    ],
-    [
-      "with its outline, larger than its box",
-      ".host::before { outline: 20px solid #000; transform: scale(1.01) }",
-      ["edge:review"],
-    ],
-    [
       "in a tilted card",
       ".scene { perspective: 600px } .host { transform-style: preserve-3d; transform: rotateY(20deg) } .host::before { transform: translateZ(80px) scale(1.4) }",
       ["edge:review"],
@@ -189,21 +182,6 @@ describe("contrast with pseudo-element fills", () => {
       "in a scroller with perspective",
       ".host { perspective: 60px; overflow-y: auto } .host::before { height: 200px; transform: translateZ(20px) }",
       [],
-    ],
-    [
-      "as an outline alone",
-      ".host::before { background: none; outline: 20px solid #000 }",
-      ["edge:review"],
-    ],
-    [
-      "as an outline alone, larger than its box",
-      ".host::before { background: none; outline: 20px solid #000; transform: scale(1.01) }",
-      ["edge:review"],
-    ],
-    [
-      "as an outline alone in perspective",
-      ".host::before { background: none; outline: 20px solid #000; transform: perspective(1000px) rotateX(5deg) }",
-      ["edge:review"],
     ],
     [
       "around a point behind it",
@@ -271,6 +249,37 @@ describe("contrast with pseudo-element fills", () => {
           (id) => `${id}:review`
         )
       );
+    }
+  );
+
+  it.each([
+    ["a turned host", 0, "transform: rotate(-4deg)"],
+    ["a turned host", 150, "transform: rotate(-4deg)"],
+    ["a host with depth", 0, DEEP],
+    ["a host with depth", 150, DEEP],
+  ])(
+    "finds the bar under %s in a static scroller scrolled by %i px",
+    async (_, top, shape) => {
+      document.body.innerHTML = `
+      <style>
+        #scene { height: 260px; overflow: auto; background: #fff; font: 16px/20px sans-serif; }
+        .host { position: relative; width: 300px; height: 60px; ${shape}; }
+        .host::before { content: ""; position: absolute; left: 0; top: 100%; width: 200px; height: 40px; background: #000; transform: ${shape === DEEP ? "translateZ(20px)" : "none"}; }
+        #word { position: relative; z-index: 1; margin: 10px 0 0 40px; color: #555; width: 80px; }
+      </style>
+      <div id="scene"><div style="height: 180px"></div><div class="host"></div><p id="word">Word</p><div style="height: 600px"></div></div>`;
+
+      document.querySelector("#scene")?.scrollTo(0, top);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+
+      await settle(engine);
+
+      expect(
+        snapshot(engine).map((line) => line.split(":", 2).join(":"))
+      ).toStrictEqual(["word:review"]);
     }
   );
 

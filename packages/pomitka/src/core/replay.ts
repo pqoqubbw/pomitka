@@ -51,7 +51,6 @@ import {
   GRADIENT_LAYER,
   SHADOW_SPLIT,
   visibleShadow,
-  paintsFore,
 } from "./fills";
 import type { Free } from "./fills";
 import { focusRing } from "./focus-ring";
@@ -1278,7 +1277,7 @@ const pulsed = (el: Element, style: CSSStyleDeclaration): boolean =>
   PSEUDOS.some((name) => pulsesIn(el, style, name).length > 0);
 
 const drawsBox = (el: Element, style: CSSStyleDeclaration): boolean =>
-  ((paintsFore(el, style) || grouped(style)) && !collapsed(style)) ||
+  ((paintsBox(style) || grouped(style)) && !collapsed(style)) ||
   pulsed(el, style) ||
   blinks(el, style);
 
@@ -8114,8 +8113,7 @@ const paintEnd = (el: Element, ctx: RuleContext): number | null => {
     if (
       EMPTY.has(style.content) ||
       style.display === "none" ||
-      (NO_WORDS.has(style.content) &&
-        !(paintsFore(el, style) || grouped(style)))
+      (NO_WORDS.has(style.content) && !(paintsBox(style) || grouped(style)))
     ) {
       continue;
     }
