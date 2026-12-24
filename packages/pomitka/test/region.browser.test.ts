@@ -161,6 +161,7 @@ describe("target in the changed area", () => {
       document
         .querySelector<HTMLElement>("#dot")
         ?.style.setProperty("width", `${width}px`);
+
       await passed;
     }
 

@@ -448,7 +448,10 @@ describe("inth.com", () => {
     expect(before).toStrictEqual(["certain"]);
 
     await expect
-      .poll(() => tiersOf(engine), { interval: 50, timeout: 4000 })
+      .poll(() => (engine === undefined ? [] : tiersOf(engine)), {
+        interval: 50,
+        timeout: 4000,
+      })
       .toStrictEqual(["review"]);
   });
 
