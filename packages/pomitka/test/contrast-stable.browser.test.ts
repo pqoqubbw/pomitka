@@ -269,6 +269,46 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it.each([
+    ["a banner in the corner", "inset: 0", "width: 480px; height: 60px"],
+    [
+      "a menu above the screen",
+      "inset: 0; background: #111; transform: translateY(-100%)",
+      "width: 480px; height: 60px",
+    ],
+  ])(
+    "judges text that scrolls past %s of a full-screen fixed layer",
+    async (_, layer, panel) => {
+      document.body.innerHTML = `<style>#layer { position: fixed; ${layer}; z-index: 9; display: flex; align-items: flex-end; overflow: hidden; pointer-events: none } #panel { position: relative; ${panel}; background: #f8fbfc }</style>
+        <div style="height: 3000px; background: #fff; position: relative"><p id="under" style="${TEXT}position:absolute;top:1600px;color:#999">Countries covered</p><div style="position: absolute; top: 1800px; width: 600px; overflow: hidden"><p id="boxed" style="${TEXT}color:#999">Accounting platforms</p></div></div>
+        <div id="layer"><div id="panel"><p style="${TEXT}color:#222">Your privacy matters</p></div></div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual([
+        "boxed:contrast:certain:",
+        "under:contrast:certain:",
+      ]);
+    }
+  );
+
+  it("asks about text that rests under the corner of a full-screen fixed layer", async () => {
+    document.body.innerHTML = `<div style="position: absolute; left: 0; top: 0; background: #fff"><p id="under" style="${TEXT}color:#999">Countries covered here</p></div>
+      <div style="position: fixed; inset: 0; z-index: 9; overflow: hidden; pointer-events: none"><div style="position: relative; width: 60px; height: 60px; background: #111"></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).map((line) => line.split(":")[2])).toStrictEqual([
+      "review",
+    ]);
+  });
+
   it("skips text under a TrustArc overlay that dims with opacity", async () => {
     document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Terms of service</p><div id="overlay" class="truste_overlay" style="position:fixed;inset:0;background:#000;opacity:.4;z-index:1002000"></div><div class="truste_cm_outerdiv" style="position:fixed;inset:0;z-index:2002000"><div class="truste_box_overlay" style="position:absolute;top:0;left:390px;width:660px;height:400px;background:#fff"><p id="choice" style="${TEXT}color:#222">Your choices regarding cookies</p></div></div>`;
 

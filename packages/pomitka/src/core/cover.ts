@@ -3452,8 +3452,11 @@ const reaches = (
     return false;
   }
 
-  return touches(reachIn(pin, index, seen, ctx), (box) =>
-    sweeps(box, text, pin, ctx)
+  const held = pin.fixed && viewFixed(pin.el);
+
+  return touches(
+    reachIn(pin, index, seen, ctx),
+    (box) => (!held || inView(box)) && sweeps(box, text, pin, ctx)
   );
 };
 
@@ -3701,6 +3704,7 @@ const offBand = (
 type Bared = {
   at: DOMRect | undefined;
   band: Box | null;
+  rest: Box | null;
   deep: boolean;
   rooted: boolean;
   swept: Box | null;
@@ -3745,12 +3749,18 @@ const innerPainters = (
 
 const CROWD = 200;
 
+const slipsBy = (box: Box, rest: Box | null): boolean =>
+  rest !== null &&
+  (box.right - box.left < innerWidth - SLACK ||
+    box.bottom - box.top < innerHeight - SLACK) &&
+  !meets(box, rest);
+
 const bare = (
   pin: Pinned,
   index: Index,
   seen: Seen,
   harmless: Harmless | null,
-  { at, band, deep, rooted, swept }: Bared,
+  { at, band, deep, rest, rooted, swept }: Bared,
   ctx: RuleContext
 ): boolean => {
   if (
@@ -3767,12 +3777,14 @@ const bare = (
   const shown = (painter: Painter): boolean => !ghostOf(painter, index, seen);
   const near = paintersOf(index, pin.el, ctx).filter(shown);
   const inner = innerPainters(pin.el, index, ctx).filter(shown);
+  const o = index.origins.get(pin.el) ?? { x: 0, y: 0 };
 
   return (
     (pin.fixed || near.length + inner.length <= CROWD) &&
     near.every(
       (painter) =>
         offBand(painter, pin, band, index) ||
+        slipsBy(shift(painter.box, -o.x, -o.y), rest) ||
         harmless(
           painter.el,
           painter.style,
@@ -3785,6 +3797,8 @@ const bare = (
     inner.every(
       (painter) =>
         islandOffBand(painter, band) ||
+        (painter.island !== null &&
+          slipsBy(boxOf(painter.island.getBoundingClientRect()), rest)) ||
         harmless(
           painter.el,
           painter.style,
@@ -4149,6 +4163,15 @@ const screenedFrom = (
   (pin.below || deep) &&
   screened(index, pin.el, el, rect, ctx);
 
+const restUnder = (
+  pin: Pinned,
+  text: DOMRect,
+  { deep, root }: { deep: boolean; root: Element | null }
+): Box | null =>
+  root === null && !deep && pin.fixed && !pin.below
+    ? shift(boxOf(text), scrollX, scrollY)
+    : null;
+
 const pinnedCover = (
   index: Index,
   el: Element,
@@ -4203,6 +4226,7 @@ const pinnedCover = (
         {
           ...metOn(pin, el, text, index, ctx, { stays, whole }),
           deep,
+          rest: restUnder(pin, text, { deep, root }),
           rooted,
         },
         ctx
