@@ -8318,7 +8318,11 @@ const lettersOnly = (el: Element, style: CSSStyleDeclaration): boolean =>
   !visibleShadow(style.boxShadow) &&
   !bordered(style);
 
-const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
+const inert = (
+  scene: Scene,
+  el: Element,
+  style: CSSStyleDeclaration
+): boolean =>
   !(framed(el) || SELF_DRAWN.has(tagOf(el))) &&
   el.namespaceURI !== SVG_NS &&
   (!paintsBox(style) || lettersOnly(el, style)) &&
@@ -8328,8 +8332,10 @@ const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
   backdropOf(style) === "none" &&
   !barred(el, style) &&
   !pulsing(el, style, scene.ctx) &&
-  scene.ctx.shadowRootOf(el) === null &&
-  !boxedPseudo(el, scene.ctx, true);
+  scene.ctx.shadowRootOf(el) === null;
+
+const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
+  inert(scene, el, style) && !boxedPseudo(el, scene.ctx, true);
 
 const SUNK_PART: Readonly<Record<Sink, Part>> = {
   clear: "draw",
@@ -8446,8 +8452,12 @@ const placed = (
 
   const node = attach(scene, el);
 
-  if (node === null || !(turned !== null || drawsIn(node, style))) {
+  if (node === null) {
     return false;
+  }
+
+  if (turned === null && !drawsIn(node, style)) {
+    return inert(scene, el, style);
   }
 
   if (stray) {

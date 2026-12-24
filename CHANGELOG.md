@@ -179,6 +179,13 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges text in a scrolling app shell over a section color at a negative `z-index`. It used to take the background of `body` for a layer above that color and could report readable text as a failure.
 - `contrast` keeps plain words apart from gradient words in the same heading. A gradient clipped to its text paints only inside its own letters.
 - `hidden-focus` keeps its one question about the page behind a dialog when the control that carried it goes away. The question moves to the next hidden control.
+- `contrast` judges text on a card with `opacity` below 1 over everything the card lets through. It used to put the page color under the card, so a gradient, a photo or a neighbor there could fail a readable text or hide a failure.
+- `contrast` keeps one answer for text on a solid fixed or sticky bar while the page scrolls under it, also when the text or its link is see-through.
+- `contrast` asks for a look when a section fades its background in once it is reached. It used to fail the text on the background the section has before that.
+- `contrast` reads a picture on the background of `html` or `body`, a picture painted by a `::before` or `::after`, a picture with see-through pixels, a picture over 4 megapixels and `background-attachment: local`. All of these used to be `review`.
+- `contrast` no longer asks about text because of a pseudo-element with no height, a pseudo-element that paints somewhere else on its element, a mark raised beside a one-line text, or a bullet before a list row.
+- `contrast` reads drawings on pages that keep the default text color, drawings that repeat a shape with `<use>`, and image addresses with a CSS color word in them, such as `highlight.svg`.
+- Stylesheets of font hosts such as Google Fonts, which can't be read from the page, no longer turn answers into `review`.
 
 ## 0.0.3 (2026-12-15)
 

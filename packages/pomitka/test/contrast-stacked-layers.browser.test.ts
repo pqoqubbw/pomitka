@@ -662,4 +662,21 @@ describe("layers that add up under a text", () => {
 
     expect(mismatches(engine)).toStrictEqual([]);
   });
+
+  it("reads text near a wrapper whose pseudo-element paints only below the text", async () => {
+    document.body.innerHTML = `
+      <style>
+        .art { position: absolute; left: 0; top: 0; width: 600px; height: 400px; }
+        .art::before { content: ""; position: absolute; inset: 140px 0 0; background: #e14; }
+      </style>
+      <div style="position: relative; width: 600px; height: 400px">
+        <div class="art"></div>
+        <div style="${FULL}; background: radial-gradient(circle at 20% 80%, #222 10px, transparent 12px)"></div>
+        <p style="position: relative; margin: 0; padding: 20px; color: #0f1b29; font: 16px/24px Arial" ${ONLY_WEBKIT_ASKS}>Read more</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine)).toStrictEqual([]);
+  });
 });
