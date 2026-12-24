@@ -9234,6 +9234,37 @@ const othersAt = (
     : null;
 };
 
+const wordsBox = (
+  el: Element,
+  chain: readonly Element[],
+  ctx: RuleContext
+): DOMRect => {
+  const box = rectOf(el, ctx);
+  const text =
+    el.scrollWidth > el.clientWidth + EDGE &&
+    readLayer(el, ctx).style.overflowX === "visible"
+      ? shown(el, TEXT_BOX)
+      : null;
+
+  if (text === null) {
+    return box;
+  }
+
+  const clips = chain
+    .filter((node) => readLayer(node, ctx).clips)
+    .map((node) => rectOf(node, ctx));
+  const left = Math.max(text.left, ...clips.map((clip) => clip.left));
+  const right = Math.min(text.right, ...clips.map((clip) => clip.right));
+  const from = Math.min(box.left, left);
+
+  return new DOMRect(
+    from,
+    box.top,
+    Math.max(box.right, right) - from,
+    box.height
+  );
+};
+
 const passUnder = (
   el: Element,
   sample: Sample,
@@ -9248,7 +9279,7 @@ const passUnder = (
       el,
       sample,
       chain,
-      { base, lid, need, text: rectOf(el, ctx), whole: false },
+      { base, lid, need, text: wordsBox(el, chain, ctx), whole: false },
       ctx
     ) === null ||
     iconFont(sample)

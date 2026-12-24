@@ -84,7 +84,7 @@ describe("text over a sticky layer of its own section", () => {
       `<section style="position: relative; isolation: isolate; height: 1600px; background: #fff">
         <div style="position: sticky; top: 0; z-index: -1; height: 400px; background: #222"></div>
         <div style="position: relative; margin-top: -380px; width: 80px; background: #fff; font: 16px Arial; white-space: nowrap">
-          <p style="color: #bbb" ${REVIEW}>Some words that run past the box</p>
+          <p style="color: #333" ${REVIEW}>Some words that run past the box</p>
         </div>
       </section>`,
     ],

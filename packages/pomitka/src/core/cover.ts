@@ -3239,7 +3239,6 @@ const offBand = (
 type Bared = {
   at: DOMRect | undefined;
   band: Box | null;
-  column: Span | null;
   deep: boolean;
   rooted: boolean;
   swept: Box | null;
@@ -3277,26 +3276,6 @@ const innerPainters = (
   return painters;
 };
 
-const inColumn = (
-  painters: readonly Painter[],
-  pin: Pinned,
-  column: Span | null,
-  index: Index
-): readonly Painter[] => {
-  if (column === null) {
-    return painters;
-  }
-
-  const { x } = index.origins.get(pin.el) ?? { x: 0 };
-
-  return painters.filter(
-    ({ box, shadow, spill }) =>
-      shadow ||
-      spill !== undefined ||
-      (box.right - x > column.from && box.left - x < column.to)
-  );
-};
-
 const CROWD = 200;
 
 const bare = (
@@ -3304,7 +3283,7 @@ const bare = (
   index: Index,
   seen: Seen,
   harmless: Harmless | null,
-  { at, band, column, deep, rooted, swept }: Bared,
+  { at, band, deep, rooted, swept }: Bared,
   ctx: RuleContext
 ): boolean => {
   if (
@@ -3318,14 +3297,14 @@ const bare = (
     return true;
   }
 
-  const near = inColumn(paintersOf(index, pin.el, ctx), pin, column, index);
-  const inner = innerPainters(pin.el, index, ctx);
+  const shown = (painter: Painter): boolean => !ghostOf(painter, index, seen);
+  const near = paintersOf(index, pin.el, ctx).filter(shown);
+  const inner = innerPainters(pin.el, index, ctx).filter(shown);
 
   return (
     (pin.fixed || near.length + inner.length <= CROWD) &&
     near.every(
       (painter) =>
-        ghostOf(painter, index, seen) ||
         offBand(painter, pin, band, index) ||
         harmless(
           painter.el,
@@ -3336,17 +3315,15 @@ const bare = (
           meetIn(painter, pin, { at, swept }, index)
         )
     ) &&
-    inner.every(
-      (painter) =>
-        ghostOf(painter, index, seen) ||
-        harmless(
-          painter.el,
-          painter.style,
-          painter.shadow,
-          true,
-          painter.spill,
-          at
-        )
+    inner.every((painter) =>
+      harmless(
+        painter.el,
+        painter.style,
+        painter.shadow,
+        true,
+        painter.spill,
+        at
+      )
     )
   );
 };
@@ -3483,7 +3460,6 @@ const stillOver = (
 type Met = {
   at: DOMRect | undefined;
   band: Box | null;
-  column: Span | null;
   swept: Box | null;
 };
 
@@ -3496,16 +3472,12 @@ const metOn = (
   { stays, whole }: { stays: boolean; whole: boolean }
 ): Met => {
   const band = bandOf(pin, el, text, ctx, stays);
-  const steady = !whole && steadyFor(pin, el, index, ctx);
 
   return {
     at: meetAt(pin, band, ctx),
-    band: steady ? band : null,
-    column:
-      steady && !pin.fixed && extentOf(ctx)[0] === 0
-        ? { from: text.left, to: text.right }
-        : null,
     swept: band,
+    band:
+      band === null || whole || !steadyFor(pin, el, index, ctx) ? null : band,
   };
 };
 
