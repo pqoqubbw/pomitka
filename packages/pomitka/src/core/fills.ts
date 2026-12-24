@@ -2935,9 +2935,11 @@ type Maybe = {
 
 type Tint = { color: Rgba; mode: Mode; slot: number | null };
 
+type Veil = { color: Rgba; slot: number };
+
 type Painted = {
   under: Rgba[][];
-  over: Rgba[];
+  over: Veil[];
   maybe: Maybe[];
   tints: Tint[];
 };
@@ -3116,7 +3118,7 @@ const place = (
   }
 
   if (slot === null && whole) {
-    painted.over.push(color);
+    painted.over.push({ color, slot: at });
 
     return true;
   }
@@ -3522,7 +3524,7 @@ const fillsUnder = (
     : null;
 };
 
-export type { Fill, Free, Look, Maybe, Painted, Tint, Tones, Torn, View };
+export type { Fill, Free, Look, Maybe, Painted, Tint, Tones, Torn, Veil, View };
 export {
   COLOR_TOKEN,
   GRADIENT_LAYER,

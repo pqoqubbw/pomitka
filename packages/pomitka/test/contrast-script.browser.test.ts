@@ -60,7 +60,7 @@ describe("contrast while a script keeps changing the opacity", () => {
   );
 
   it.each(["html", "script"])(
-    "passes text that waits off its place for a reveal when it reads at full strength, with the style set by %s",
+    "never fails text that waits off its place for a reveal, with the style set by %s",
     async (source) => {
       document.body.innerHTML = `
         <style>div { background: rgb(255, 255, 255); font: 16px/24px sans-serif } p { margin: 0 } section { margin-bottom: 80px }</style>
@@ -89,6 +89,7 @@ describe("contrast while a script keeps changing the opacity", () => {
           `dimmed:${dimmed}`,
           "faint:certain:",
           `half:review:${REVEAL}`,
+          ...(source === "script" ? [] : [`waits:review:${REVEAL}`]),
         ]);
       });
 
@@ -102,6 +103,24 @@ describe("contrast while a script keeps changing the opacity", () => {
       }, SCRIPT_BUDGET_MS);
     }
   );
+
+  it("fails faint text that a transform only centers, and asks when it only scales", async () => {
+    document.body.innerHTML = `
+      <style>.stage { position: relative; height: 90px; background: #fff } .stage p { margin: 0; color: #111; font: 700 60px Arial }</style>
+      <div class="stage"><p id="moved" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);opacity:.12">404</p></div>
+      <div class="stage"><p id="placed" style="position:absolute;left:50%;top:50%;translate:-50% -50%;opacity:.15">404</p></div>
+      <div class="stage"><div style="transform:scale(1.01);opacity:.2"><p id="scaled">404</p></div></div>`;
+
+    current = await audit("aa", [contrast]);
+
+    await vi.waitFor(() => {
+      expect(current && reasons(current)).toStrictEqual([
+        "moved:certain:",
+        "placed:certain:",
+        `scaled:review:${REVEAL}`,
+      ]);
+    }, SCRIPT_BUDGET_MS);
+  });
 
   it.each([
     ["fails", "0.6", "rgb(119, 119, 119)", "certain:"],

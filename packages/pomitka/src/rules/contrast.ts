@@ -1,5 +1,5 @@
 import { watchBuried } from "../core/buried";
-import { canvasBlank } from "../core/canvas";
+import { canvasBlank, canvasInked } from "../core/canvas";
 import { clipsAway } from "../core/clip";
 import {
   TRANSPARENT,
@@ -102,6 +102,7 @@ import type {
   Tint,
   Tones,
   Torn,
+  Veil,
   View,
 } from "../core/fills";
 import { focusRing } from "../core/focus-ring";
@@ -278,7 +279,7 @@ type Grain = { apart: boolean; strength: number };
 type Layers = {
   fills: Fills;
   grain?: Grain;
-  over: readonly Rgba[];
+  over: readonly Veil[];
   bare: ReadonlySet<number>;
   tints: readonly Tint[];
 };
@@ -530,20 +531,42 @@ const columnPaints = (el: Element, ctx: RuleContext): boolean => {
 
 const POSED = 0.2;
 
-const offPlace = (node: Element): boolean => {
-  if (!(attrOf(node, "style") ?? "").includes("opacity")) {
-    return false;
+const LENGTH = /(?:[1-9]|\d*\.\d*[1-9])[\d.]*(?:px|r?em|[dls]?v[hw]|cq[hw])/u;
+
+const MOVES = /^\s*(?:rotate|scale|transform|translate)\s*:/u;
+
+const RESHAPED = /(?:matrix|rotate|scale|skew)/u;
+
+const shiftOf = (node: Element): "none" | "shaped" | "shifted" => {
+  const { rotate, scale, transform, translate } = getComputedStyle(node);
+  const moved = [rotate, scale, translate].some(
+    (move) => move !== "none" && move !== ""
+  );
+
+  if (
+    !moved &&
+    (transform === "none" || new DOMMatrixReadOnly(transform).isIdentity)
+  ) {
+    return "none";
   }
 
-  const { opacity, scale, transform, translate } = getComputedStyle(node);
+  const authored = (attrOf(node, "style") ?? "")
+    .split(";")
+    .filter((line) => MOVES.test(line))
+    .join(";");
 
-  return (
-    Number(opacity) < 1 &&
-    ([scale, translate].some((move) => move !== "none" && move !== "") ||
-      (transform !== "none" && !new DOMMatrixReadOnly(transform).isIdentity)) &&
-    Element.prototype.getAnimations.call(node).length === 0
-  );
+  if (LENGTH.test(authored)) {
+    return "shifted";
+  }
+
+  return RESHAPED.test(authored) ? "shaped" : "none";
 };
+
+const offPlace = (node: Element): boolean =>
+  (attrOf(node, "style") ?? "").includes("opacity") &&
+  Number(getComputedStyle(node).opacity) < 1 &&
+  shiftOf(node) !== "none" &&
+  Element.prototype.getAnimations.call(node).length === 0;
 
 const scripted = (el: Element, ctx: RuleContext): boolean =>
   driverOf(el, ctx) !== null || offPlace(el);
@@ -1609,6 +1632,8 @@ const NO_FILLS: Fills = [];
 
 const NO_MAYBE: readonly Maybe[] = [];
 
+const NO_OVER: readonly Veil[] = [];
+
 const NO_PAINT: Painted = { maybe: [], over: [], tints: [], under: [] };
 
 const NO_COLORS: readonly Rgba[] = [];
@@ -1620,7 +1645,7 @@ const NO_TINTS: readonly Tint[] = [];
 const NO_LAYERS: Layers = {
   bare: NO_BARE,
   fills: NO_FILLS,
-  over: NO_COLORS,
+  over: NO_OVER,
   tints: NO_TINTS,
 };
 
@@ -1730,6 +1755,28 @@ const grained = ({ apart, strength }: Grain): void => {
   }
 };
 
+const lay = (mix: Mix, { a, b, g, r }: Rgba): void => {
+  const keep = 1 - a;
+
+  mix.a = a + mix.a * keep;
+  mix.b = b * a + mix.b * keep;
+  mix.g = g * a + mix.g * keep;
+  mix.r = r * a + mix.r * keep;
+};
+
+const veilWith = (
+  overlays: readonly Veil[],
+  from: number,
+  to: number
+): void => {
+  for (const { color, slot } of overlays.toReversed()) {
+    if (slot >= from && slot <= to) {
+      lay(TEXT_MIX, color);
+      lay(BACK_MIX, color);
+    }
+  }
+};
+
 const composeMixes = (
   chain: Element[],
   fg: Rgba,
@@ -1741,6 +1788,7 @@ const composeMixes = (
   bytes = false
 ): void => {
   const split = tints[0]?.slot ?? null;
+  const last = split ?? chain.length;
   let front: { back: Mix; text: Mix } | null = null;
 
   const html = DOC.documentElement(document);
@@ -1751,11 +1799,6 @@ const composeMixes = (
     mix.b = 0;
     mix.g = 0;
     mix.r = 0;
-  }
-
-  for (const color of overlays) {
-    blend(TEXT_MIX, color, false, 1);
-    blend(BACK_MIX, color, false, 1);
   }
 
   blend(TEXT_MIX, fg, false, 1);
@@ -1774,6 +1817,8 @@ const composeMixes = (
       : painted;
 
     below = flowBelow(layer, below);
+
+    veilWith(overlays, at, at < last ? at : -1);
 
     if (at === split) {
       front = { back: { ...BACK_MIX }, text: { ...TEXT_MIX } };
@@ -1801,6 +1846,8 @@ const composeMixes = (
     under(TEXT_MIX, front.text);
     under(BACK_MIX, front.back);
   }
+
+  veilWith(overlays, last, chain.length);
 
   if (grain !== undefined) {
     grained(grain);
@@ -3025,7 +3072,7 @@ const variantsOf = (walked: Walked): Walked[] => {
 
     for (const item of picked) {
       if (item.above) {
-        overlays.push(item.color);
+        overlays.push({ color: item.color, slot: item.slot });
       } else if (item.top === undefined) {
         fills[item.slot]?.push(item.color);
       } else {
@@ -3180,7 +3227,7 @@ const EMPTY_WALK: Walked = {
   hidden: false,
   maybe: NO_MAYBE,
   opaque: false,
-  over: NO_COLORS,
+  over: NO_OVER,
   reasons: [],
   tints: NO_TINTS,
   wide: false,
@@ -6497,16 +6544,13 @@ type Sheet = {
 
 type Laid = { clear: number; high: Rgba; low: Rgba; parts: Part[] };
 
-type Cloak = {
-  fade: number;
-  inks: readonly Rgba[];
-  plain: boolean;
-  veiled: boolean;
-};
+type Sight = { back: Rgba; ink: Rgba };
+
+type Cloak = { from: Rgba | null; views: readonly Sight[] | null };
 
 type Pile = {
   backs: Laid;
-  cloak?: Cloak | null;
+  cloak?: Cloak;
   fade: number;
   lids: Laid;
   seen: Map<Element, Set<Kind>>;
@@ -6592,6 +6636,23 @@ const foreVeils = (
   );
 };
 
+const THICK_EDGE = 8;
+
+const sheerEdges = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect
+): boolean =>
+  SIDES.some(
+    (side) =>
+      leadingNumber(style.getPropertyValue(`border-${side}-width`)) >=
+        THICK_EDGE &&
+      (parseColor(style.getPropertyValue(`border-${side}-color`))?.rgba.a ??
+        1) %
+        1 >
+        0
+  ) && edgesOver(node, style, text)?.length !== 0;
+
 const veils = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -6625,6 +6686,10 @@ const veils = (
     seen > 0 &&
     (fill !== 0 ||
       drawn ||
+      frameFills(style) ||
+      (!away &&
+        (sheerEdges(node, style, text) ||
+          canvasInked(node, style, text, ctx))) ||
       conjures(node, style) ||
       (!away && foreVeils(node, judge, ctx)))
   );
@@ -8889,6 +8954,20 @@ const coatFor = (
     return spill === null ? null : [spill];
   }
 
+  if (!shadow && tagOf(node) === "svg" && paintsAbove(node, judge.el)) {
+    const ink = svgInk(node, style, judge.text, budgetOf(ctx));
+
+    return ink === null || fore === null
+      ? null
+      : [
+          ink.tones.map((tone) => ({
+            ...tone,
+            a: Math.min(1, (1 - ink.keep) / Number(style.opacity)),
+          })),
+          ...fore,
+        ];
+  }
+
   if (!shadow) {
     const box = boxCoat(node, style, judge.text, ctx);
 
@@ -9111,101 +9190,137 @@ const coveredBy = (ink: Rgba, colors: readonly Rgba[]): Rgba => {
   return seen;
 };
 
-const cloakOver = (
-  { fg, text }: Judge,
-  chain: readonly Element[],
-  ctx: RuleContext
-): Cloak | null => {
-  const own = [...chain];
-  const { maybe, over: overlays, tints: blends } = walkText(own, text, ctx);
-  const last = own.findLastIndex((node) => readLayer(node, ctx).opacity !== 1);
-  const fade = fadeThrough(
-    own.slice(0, last + 1).map((node) => readLayer(node, ctx))
+const SAME_TONE = 0.004;
+
+const nearly = (one: Rgba, other: Rgba): boolean =>
+  CHANNELS.every(
+    (channel) => Math.abs(one[channel] - other[channel]) <= SAME_TONE
   );
 
-  if (fade === null || blends.some(({ slot }) => slot === null)) {
-    return null;
-  }
+const composedAs = (
+  chain: Element[],
+  fg: Rgba,
+  walked: Walked,
+  ctx: RuleContext
+): Sight[] => {
+  const text = { ...TEXT_MIX };
+  const back = { ...BACK_MIX };
+  const canvas = canvasColor(ctx);
+  const views = (layeredOf(walked) ?? []).map((variant) => {
+    const view = compose(chain, fg, canvas, ctx, variant);
 
+    return { back: view.bg, ink: view.fg };
+  });
+
+  Object.assign(TEXT_MIX, text);
+  Object.assign(BACK_MIX, back);
+
+  return views;
+};
+
+const viewsOver = (
+  base: Rgba,
+  fg: Rgba,
+  fade: number,
+  { maybe, over: overlays }: Walked
+): Sight[] => {
   const unsure = maybe.filter(({ above }) => above).map(({ color }) => color);
   const ink = { ...fg, a: 1 };
 
-  return {
-    fade: fade * fg.a,
-    inks: [[], ...unsure.map((color) => [color]), unsure].map((extra) =>
-      coveredBy(ink, [...overlays, ...extra])
+  return [[], ...unsure.map((color) => [color]), unsure].map((extra) => ({
+    back: base,
+    ink: onto(
+      {
+        ...coveredBy(ink, [...overlays.map(({ color }) => color), ...extra]),
+        a: fade * fg.a,
+      },
+      base
     ),
-    plain: fade === 1 && overlays.length === 0 && unsure.length === 0,
-    veiled: overlays.length > 0 || unsure.length > 0,
+  }));
+};
+
+const cloakOver = (
+  { base: baseOf, fg, text }: Judge,
+  ctx: RuleContext
+): Cloak => {
+  const chain = [...CHAIN];
+  const walked = walkText(chain, text, ctx);
+  const last = chain.findLastIndex(
+    (node) => readLayer(node, ctx).opacity !== 1
+  );
+  const covered =
+    walked.over.length > 0 ||
+    walked.maybe.some(({ above }) => above) ||
+    walked.tints.some(({ slot }) => slot === null);
+
+  if (last === -1 && !covered) {
+    return { from: null, views: null };
+  }
+
+  const base = baseOf();
+  const fade = fadeThrough(
+    chain.slice(0, last + 1).map((node) => readLayer(node, ctx))
+  );
+  const exact = composedAs(chain, fg, walked, ctx);
+
+  if (exact.some(({ back }) => nearly(back, base))) {
+    return { from: covered || fade === null ? null : fg, views: exact };
+  }
+
+  return {
+    from: null,
+    views:
+      fade === null || walked.tints.some(({ slot }) => slot === null)
+        ? []
+        : viewsOver(base, fg, fade, walked),
   };
 };
 
 const shiftedBy = (
-  seen: readonly Rgba[],
-  parts: readonly Part[]
+  seen: Rgba,
+  parts: readonly Part[],
+  from: Rgba | null
 ): [Rgba, Rgba] => {
-  const low = { a: 1, b: 1, g: 1, r: 1 };
-  const high = { a: 1, b: 0, g: 0, r: 0 };
+  const low = { ...seen };
+  const high = { ...seen };
 
   for (const channel of CHANNELS) {
-    let down = 0;
-    let up = 0;
+    const least = from === null ? 0 : Math.min(seen[channel], from[channel]);
+    const most = from === null ? 1 : Math.max(seen[channel], from[channel]);
 
     for (const part of parts) {
-      down += part.alpha * (1 - part.low[channel]);
-      up += part.alpha * part.high[channel];
+      low[channel] -= part.alpha * Math.max(0, most - part.low[channel]);
+      high[channel] += part.alpha * Math.max(0, part.high[channel] - least);
     }
 
-    low[channel] = Math.max(
-      0,
-      Math.min(...seen.map((color) => color[channel])) - down
-    );
-
-    high[channel] = Math.min(
-      1,
-      Math.max(...seen.map((color) => color[channel])) + up
-    );
+    low[channel] = Math.max(0, low[channel]);
+    high[channel] = Math.min(1, high[channel]);
   }
 
   return [low, high];
 };
 
-const cloakHolds = (
-  judge: Judge,
-  pile: Pile,
-  chain: readonly Element[],
-  ctx: RuleContext
-): boolean => {
+const cloakHolds = (judge: Judge, pile: Pile, ctx: RuleContext): boolean => {
   if (judge.fails) {
     return true;
   }
 
-  if (pile.cloak === undefined) {
-    pile.cloak = cloakOver(judge, chain, ctx);
-  }
+  pile.cloak ??= cloakOver(judge, ctx);
 
-  const { backs, cloak, lids } = pile;
-
-  if (
-    cloak === null ||
-    cloak.plain ||
-    (lids.parts.length === 0 && !cloak.veiled)
-  ) {
-    return cloak !== null || lids.parts.length === 0;
-  }
-
-  const base = judge.base();
-  const parts = [...backs.parts, ...lids.parts];
+  const { from, views } = pile.cloak;
+  const parts = [...pile.backs.parts, ...pile.lids.parts];
 
   return (
-    holdsAll(
-      shiftedBy(
-        cloak.inks.map((ink) => onto({ ...ink, a: cloak.fade }, base)),
-        parts
-      ),
-      shiftedBy([base], parts),
-      judge.need
-    ) === true
+    views === null ||
+    (views.length > 0 &&
+      views.every(
+        ({ back, ink }) =>
+          holdsAll(
+            shiftedBy(ink, parts, from),
+            shiftedBy(back, parts, from && back),
+            judge.need
+          ) === true
+      ))
   );
 };
 
@@ -9240,7 +9355,7 @@ const pileHolds = (
   pile.fade = Math.min(pile.fade, sheet.fade);
   mixIn(sheet.above ? pile.lids : pile.backs, sheet.parts);
 
-  if (!cloakHolds(judge, pile, CHAIN, beside.ctx)) {
+  if (!cloakHolds(judge, pile, beside.ctx)) {
     return false;
   }
 
@@ -11401,7 +11516,13 @@ const failsFaded = (
   }
 
   const last = { ...LAST };
-  const waits = faded.some(([at, opacity]) => opacity <= POSED && offPlace(at));
+  const waits = faded.some(
+    ([at, opacity]) =>
+      opacity <= POSED &&
+      offPlace(at) &&
+      shiftOf(at) === "shifted" &&
+      driverOf(at, ctx) !== null
+  );
   let full: Finding | null = null;
 
   try {
@@ -12395,6 +12516,21 @@ const homeVerdict = (el: Element, ctx: RuleContext): Homed | null => {
   return null;
 };
 
+const HOMING = new WeakMap<Element, number>();
+
+const HOMING_MS = 100;
+
+const HOMING_TRIES = 8;
+
+const homeLater = (el: Element, ctx: RuleContext): void => {
+  const tries = HOMING.get(el) ?? 0;
+
+  if (tries < HOMING_TRIES && !homedOf(ctx).has(el)) {
+    HOMING.set(el, tries + 1);
+    recheckIn(ctx, HOMING_MS, el, false);
+  }
+};
+
 const atHome = (
   el: Element,
   found: Finding | null,
@@ -12415,7 +12551,10 @@ const atHome = (
 
   if (home !== null) {
     homedOf(ctx).set(el, { found, home, target: ctx.target });
+    HOMING.delete(el);
     UPROOTED.delete(el);
+  } else if (LAST.held) {
+    homeLater(el, ctx);
   }
 
   return found;

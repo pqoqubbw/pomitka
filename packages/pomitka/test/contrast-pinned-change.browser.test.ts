@@ -483,6 +483,10 @@ const toggle = (): void => {
   header()?.classList.toggle("on", window.scrollY > 40);
 };
 
+const turn = (): void => {
+  document.documentElement.classList.toggle("pale", window.scrollY > 100);
+};
+
 describe("the cause of a change under pinned text", () => {
   let engine: Engine | null = null;
   let timer = 0;
@@ -507,6 +511,35 @@ describe("the cause of a change under pinned text", () => {
     document.body.replaceChildren();
     window.scrollTo(0, 0);
   });
+
+  it.each([
+    ["at once", ""],
+    ["over 300 ms", "html { transition: background-color 0.3s }"],
+  ])(
+    "keeps the verdict when the scroll itself turns the whole page %s",
+    async (_, css) => {
+      document.body.innerHTML = `${SWAPPED}<style>${css}</style>`;
+
+      window.addEventListener("scroll", turn);
+
+      try {
+        engine = await audit("aa", [contrast]);
+        await pause(1200);
+        await scrolledTo(300);
+        const down = await seenFor(engine, 1600);
+
+        await scrolledTo(0);
+        const up = await seenFor(engine, 600);
+
+        await scrolledTo(300);
+        const again = await seenFor(engine, 1600);
+
+        expect([...down, ...up, ...again]).toStrictEqual(["", "", ""]);
+      } finally {
+        window.removeEventListener("scroll", turn);
+      }
+    }
+  );
 
   it("judges a theme picked just before the page scrolls on", async () => {
     document.body.innerHTML = SWAPPED;

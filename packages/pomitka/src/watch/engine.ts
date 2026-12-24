@@ -821,7 +821,10 @@ const createEngine = (options: EngineOptions): Engine => {
   let lastPress = Number.NEGATIVE_INFINITY;
   let lastSpot = { x: win.scrollX, y: win.scrollY };
   let scrollStart = Number.NEGATIVE_INFINITY;
-  const restyles = new WeakMap<Element, { free: number; led: number }>();
+  const restyles = new WeakMap<
+    Element,
+    { free: number; led: number; swept: number }
+  >();
 
   const ledByScroll = (): boolean =>
     lastPress < lastScroll && performance.now() - lastScroll < LED_MS;
@@ -913,6 +916,8 @@ const createEngine = (options: EngineOptions): Engine => {
         ? true
         : null;
     },
+    swept: (els, since) =>
+      [...els].some((el) => (restyles.get(el)?.swept ?? 0) > since),
     win,
     world,
   };
@@ -3974,7 +3979,9 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const intake = (records: readonly MutationRecord[]): void => {
-    const cause = ledByScroll() ? "led" : "free";
+    const led = ledByScroll();
+    const cause = led ? "led" : "free";
+    const swept = led && performance.now() - lastScroll < SCROLL_GAP_MS;
 
     for (const record of records) {
       const el = elementOfNode(record.target);
@@ -3987,7 +3994,9 @@ const createEngine = (options: EngineOptions): Engine => {
         restyles.set(el, {
           free: 0,
           led: 0,
+          swept: 0,
           ...restyles.get(el),
+          ...(swept && { swept: tick() }),
           [cause]: tick(),
         });
       }

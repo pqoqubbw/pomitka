@@ -34,6 +34,7 @@ type Home = {
   mood: readonly Tone[];
   rest: DOMRect;
   seen: number;
+  swept: number;
   turned: number;
 };
 
@@ -416,21 +417,26 @@ const reacts = (now: Look, then: Look, ctx: RuleContext): boolean => {
   );
 };
 
-const sourcesOf = (el: Element, now: Look, then: Look): Set<Element> => {
-  const sources = new Set<Element>();
-  const changed = changedParts(now, then, PLACES).map((part) =>
-    part.el.deref()
-  );
+const withParents = (
+  starts: readonly (Element | undefined)[]
+): Set<Element> => {
+  const found = new Set<Element>();
 
-  for (const from of [el, ...changed]) {
-    for (let at = from ?? null; at !== null && !sources.has(at);) {
-      sources.add(at);
+  for (const from of starts) {
+    for (let at = from ?? null; at !== null && !found.has(at);) {
+      found.add(at);
       at = flatParentOf(at);
     }
   }
 
-  return sources;
+  return found;
 };
+
+const sourcesOf = (el: Element, now: Look, then: Look): Set<Element> =>
+  withParents([
+    el,
+    ...changedParts(now, then, PLACES).map((part) => part.el.deref()),
+  ]);
 
 const toneOf = (el: Element): string => {
   const { backgroundColor, backgroundImage, color, colorScheme } =
@@ -458,9 +464,10 @@ const moodOf = (ctx: RuleContext): readonly Tone[] =>
     ].map(({ el, root }) => ({ el: new WeakRef(el), root, tone: toneOf(el) }));
   });
 
-const moodTurned = (mood: readonly Tone[]): boolean => {
+const turnedIn = (mood: readonly Tone[]): Element[] => {
+  const turned: Element[] = [];
+  let rooted = false;
   let seen = 0;
-  let turned = 0;
 
   for (const { el, root, tone } of mood) {
     const at = el.deref();
@@ -468,16 +475,40 @@ const moodTurned = (mood: readonly Tone[]): boolean => {
     if (at?.isConnected === true) {
       const changed = toneOf(at) !== tone;
 
-      if (changed && root) {
-        return true;
+      if (changed) {
+        turned.push(at);
       }
 
+      rooted ||= changed && root;
       seen += Number(!root);
-      turned += Number(changed);
     }
   }
 
-  return turned > 1 && turned * 2 >= seen;
+  return rooted || (turned.length > 1 && turned.length * 2 >= seen)
+    ? turned
+    : [];
+};
+
+const inMood = (home: Home, ctx: RuleContext): Home | null => {
+  const turned = turnedIn(home.mood);
+  const moving = home.mood
+    .map(({ el }) => el.deref())
+    .filter((el) => el !== undefined && busy(el, ctx, "brief"));
+
+  if (turned.length + moving.length === 0) {
+    return home;
+  }
+
+  const now = performance.now();
+  const byScroll =
+    ctx.swept?.(withParents([...turned, ...moving]), home.seen) === true;
+  const swept = byScroll ? now : home.swept;
+
+  if (turned.length === 0) {
+    return { ...home, swept };
+  }
+
+  return now - swept < TRAIL_MS ? { ...home, mood: moodOf(ctx), swept } : null;
 };
 
 const homeOf = (el: Element, ctx: RuleContext): Home | null => {
@@ -493,6 +524,7 @@ const homeOf = (el: Element, ctx: RuleContext): Home | null => {
     mood: moodOf(ctx),
     rest,
     seen: tick(),
+    swept: Number.NEGATIVE_INFINITY,
     turned: Number.NEGATIVE_INFINITY,
   };
 };
@@ -511,22 +543,25 @@ const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
     look.turning === then.turning &&
     changedParts(look, then, PLACES).length === 0
   ) {
-    return home.led && moodTurned(home.mood) ? null : { ...home, seen: tick() };
+    const calm = home.led ? inMood(home, ctx) : home;
+
+    return calm && { ...calm, seen: tick() };
   }
 
   const led = ctx.led?.(sourcesOf(el, look, then), home.seen) ?? null;
   const kept = led ?? now - home.turned < TRAIL_MS;
 
-  return kept && reacts(look, then, ctx) && !moodTurned(home.mood)
-    ? {
-        led: true,
-        look,
-        mood: home.mood,
-        rest: home.rest,
-        seen: tick(),
-        turned: look.turning ? now : home.turned,
-      }
-    : null;
+  const calm = kept && reacts(look, then, ctx) ? inMood(home, ctx) : null;
+
+  return (
+    calm && {
+      ...calm,
+      led: true,
+      look,
+      seen: tick(),
+      turned: look.turning ? now : home.turned,
+    }
+  );
 };
 
 const swaysUnder = (el: Element, ctx: RuleContext): boolean => {

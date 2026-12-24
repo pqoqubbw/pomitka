@@ -273,9 +273,29 @@ const noImage = (image: string): boolean =>
 const hasFrame = (style: CSSStyleDeclaration): boolean =>
   !noImage(style.borderImageSource ?? "");
 
+const FRAME_SIDES = ["top", "right", "bottom", "left"] as const;
+
+const rimOnly = (style: CSSStyleDeclaration): boolean => {
+  const [top = "", right = top, bottom = top, left = right] =
+    style.borderImageWidth.split(" ");
+  const widths = { bottom, left, right, top };
+
+  return FRAME_SIDES.every((side) => {
+    const room =
+      leadingNumber(style.getPropertyValue(`padding-${side}`)) +
+      leadingNumber(style.getPropertyValue(`border-${side}-width`));
+    const width = widths[side];
+
+    return (
+      width === "0" || (width.endsWith("px") && leadingNumber(width) <= room)
+    );
+  });
+};
+
 const frameFills = (style: CSSStyleDeclaration): boolean =>
   hasFrame(style) &&
-  (style.borderImageSlice.includes("fill") || style.borderImageWidth !== "1");
+  (style.borderImageSlice.includes("fill") ||
+    (style.borderImageWidth !== "1" && !rimOnly(style)));
 
 const linearLayers = (image: string): string[] | null => {
   const inners = argsOfList(image).map((layer) =>
