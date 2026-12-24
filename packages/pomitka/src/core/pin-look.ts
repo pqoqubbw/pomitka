@@ -501,8 +501,12 @@ const inMood = (home: Home, ctx: RuleContext): Home | null => {
 
   const now = performance.now();
   const byScroll =
-    ctx.swept?.(withParents([...turned, ...moving]), home.seen) === true;
-  const swept = byScroll ? now : home.swept;
+    ctx.swept?.(withParents([...turned, ...moving]), home.seen) ?? null;
+  let { swept } = home;
+
+  if (byScroll !== null) {
+    swept = byScroll ? now : Number.NEGATIVE_INFINITY;
+  }
 
   if (turned.length === 0) {
     return { ...home, swept };

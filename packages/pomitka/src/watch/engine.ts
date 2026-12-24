@@ -916,8 +916,18 @@ const createEngine = (options: EngineOptions): Engine => {
         ? true
         : null;
     },
-    swept: (els, since) =>
-      [...els].some((el) => (restyles.get(el)?.swept ?? 0) > since),
+    swept: (els, since) => {
+      const latest = { free: since, swept: since };
+
+      for (const el of els) {
+        const { free = 0, swept = 0 } = restyles.get(el) ?? {};
+
+        latest.free = Math.max(latest.free, free);
+        latest.swept = Math.max(latest.swept, swept);
+      }
+
+      return latest.free === latest.swept ? null : latest.swept > latest.free;
+    },
     win,
     world,
   };
@@ -4185,6 +4195,7 @@ const createEngine = (options: EngineOptions): Engine => {
       markShallow(el);
     } else if (el instanceof Element && el.localName === "img" && inside(el)) {
       addDamage(el);
+      markPainter(el, null);
     }
   };
 

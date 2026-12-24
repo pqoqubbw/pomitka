@@ -6695,7 +6695,7 @@ const veils = (
       (!away &&
         (sheerEdges(node, style, text) ||
           canvasInked(node, style, text, ctx) ||
-          filmed(node, style, text, seen < 1))) ||
+          filmed(node, style, { el, faded: seen < 1, text }, ctx))) ||
       conjures(node, style) ||
       (!away && foreVeils(node, judge, ctx)))
   );
@@ -7280,6 +7280,10 @@ const strokedHolds = (
 
   if (ink === null || svgMovesIn(node, ink.tones.length > 0, ctx)) {
     return false;
+  }
+
+  if (ink.tones.length === 0) {
+    return true;
   }
 
   const back = baseOf();
@@ -7901,11 +7905,16 @@ const veilTones = (
   { text }: Judge,
   { away, ctx }: { away: boolean; ctx: RuleContext }
 ): Coat => {
-  if (!barePainter(node, style)) {
+  if (!barePainter(node, style, true)) {
     return [SHADES];
   }
 
   const coat = paintCoat(style);
+
+  if (style.filter !== "none") {
+    return coat ?? [SHADES];
+  }
+
   const tops = away || coat === null ? null : topsOf(node, style, text, ctx);
   const bg = parseColor(style.backgroundColor);
   const borders = borderTones(style);
@@ -8696,6 +8705,14 @@ const fadesOrMoves = ({ effect }: Animation): boolean =>
     .getKeyframes()
     .every((keys) => Object.keys(keys).every((key) => SWAYS.has(key)));
 
+const fadesOrCasts = ({ effect }: Animation): boolean =>
+  effect instanceof KeyframeEffect &&
+  effect
+    .getKeyframes()
+    .every((keys) =>
+      Object.keys(keys).every((key) => key === "boxShadow" || SWAYS.has(key))
+    );
+
 const fades = ({ effect }: Animation): boolean =>
   !(effect instanceof KeyframeEffect) ||
   effect.getKeyframes().some((keys) => keys.opacity !== undefined);
@@ -8735,13 +8752,13 @@ const showAt = (at: Element, ctx: RuleContext): Show => {
       plain:
         style.mixBlendMode === "normal" &&
         (style.filter === "none" || BLUR_ONLY.test(style.filter)) &&
-        loops.every(fadesOrMoves),
+        loops.every(fadesOrCasts),
       soft:
         style.mixBlendMode === "normal" &&
         (style.filter === "none" || SOFT_ONLY.test(style.filter)) &&
-        loops.every(fadesOrMoves),
+        loops.every(fadesOrCasts),
       swings: loops.some((loop) => fades(loop) || !fadesOrMoves(loop)),
-      tinted: !loops.every(fadesOrMoves),
+      tinted: !loops.every(fadesOrCasts),
     };
 
     known.set(at, show);
@@ -8972,6 +8989,49 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
   return { aside: near.length > 0, coat, swings: loops.size > 0 };
 };
 
+const castFrames = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  { at, ctx }: Pick<Beside, "at" | "ctx">
+): Coat | null => {
+  const casts = loopsOf(node, ctx).flatMap(({ effect }) =>
+    effect instanceof KeyframeEffect
+      ? effect
+          .getKeyframes()
+          .flatMap(({ boxShadow }) =>
+            typeof boxShadow === "string" ? [boxShadow] : []
+          )
+      : []
+  );
+
+  if (casts.length === 0) {
+    return null;
+  }
+
+  const coat: Rgba[][] = [];
+
+  for (const boxShadow of [style.boxShadow, ...casts]) {
+    const tones = boxShadow === "none" ? [] : shadowTones(boxShadow);
+    const caps = shadowCaps(
+      node,
+      style,
+      { at, boxShadow, el: judge.el, text: judge.text },
+      ctx
+    );
+
+    if (tones === null || boxShadow.includes("inset")) {
+      return [SHADES];
+    }
+
+    for (const [index, tone] of indexed(tones)) {
+      (coat[index] ??= []).push(fadeBy(tone, caps?.[index] ?? 1));
+    }
+  }
+
+  return coat;
+};
+
 const coatFor = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -9001,6 +9061,12 @@ const coatFor = (
     const box = boxCoat(node, style, judge.text, ctx);
 
     return box === null || fore === null ? null : [...box, ...fore];
+  }
+
+  const frames = castFrames(node, style, judge, { at, ctx });
+
+  if (frames !== null) {
+    return frames;
   }
 
   const { caps, tones } = shadedBy(
@@ -9301,17 +9367,19 @@ const cloakOver = (
       };
 };
 
+type ShadeSpan = readonly [low: Rgba, high: Rgba];
+
 const shiftedBy = (
-  seen: Rgba,
+  span: ShadeSpan,
   parts: readonly Part[],
   from: Rgba | null
-): [Rgba, Rgba] => {
-  const low = { ...seen };
-  const high = { ...seen };
+): ShadeSpan => {
+  const low = { ...span[0] };
+  const high = { ...span[1] };
 
   for (const channel of CHANNELS) {
-    const least = from === null ? 0 : Math.min(seen[channel], from[channel]);
-    const most = from === null ? 1 : Math.max(seen[channel], from[channel]);
+    const least = from === null ? 0 : Math.min(low[channel], from[channel]);
+    const most = from === null ? 1 : Math.max(high[channel], from[channel]);
 
     for (const part of parts) {
       low[channel] -= part.alpha * Math.max(0, most - part.low[channel]);
@@ -9320,6 +9388,23 @@ const shiftedBy = (
 
     low[channel] = Math.max(0, low[channel]);
     high[channel] = Math.min(1, high[channel]);
+  }
+
+  return [low, high];
+};
+
+const seenOver = (
+  ink: Rgba,
+  back: Rgba,
+  span: ShadeSpan,
+  share: number
+): ShadeSpan => {
+  const low = { ...ink };
+  const high = { ...ink };
+
+  for (const channel of CHANNELS) {
+    low[channel] += share * (span[0][channel] - back[channel]);
+    high[channel] += share * (span[1][channel] - back[channel]);
   }
 
   return [low, high];
@@ -9338,26 +9423,27 @@ const cloakHolds = (judge: Judge, pile: Pile, ctx: RuleContext): boolean => {
     return true;
   }
 
+  const { backs, lids } = pile;
   const thin = inks === null ? 1 : Math.max(...inks.map(({ a }) => 1 - a));
-  const parts = [...pile.backs.parts, ...pile.lids.parts];
-  const inkParts = [
-    ...pile.backs.parts.map((part) => ({
-      ...part,
-      alpha: part.alpha * thin,
-    })),
-    ...pile.lids.parts,
-  ];
 
   return (
     views.length > 0 &&
-    views.every(
-      ({ back, ink }) =>
+    views.every(({ back, ink }) => {
+      const own = from && back;
+      const bottom = shiftedBy([back, back], backs.parts, own);
+      const words =
+        inks === null
+          ? shiftedBy([ink, ink], backs.parts, from)
+          : seenOver(ink, back, bottom, thin);
+
+      return (
         holdsAll(
-          shiftedBy(ink, inkParts, from),
-          shiftedBy(back, parts, from && back),
+          [...shiftedBy(words, lids.parts, from)],
+          [...shiftedBy(bottom, lids.parts, own)],
           judge.need
         ) === true
-    )
+      );
+    })
   );
 };
 
@@ -9562,7 +9648,17 @@ const textShape = (
 const shadowCaps = (
   node: Element,
   style: CSSStyleDeclaration,
-  { at, el, text }: { at: DOMRect | undefined; el: Element; text: DOMRect },
+  {
+    at,
+    boxShadow = style.boxShadow,
+    el,
+    text,
+  }: {
+    at: DOMRect | undefined;
+    boxShadow?: string;
+    el: Element;
+    text: DOMRect;
+  },
   ctx: RuleContext
 ): number[] | null => {
   if (style.content !== "normal") {
@@ -9570,7 +9666,7 @@ const shadowCaps = (
   }
 
   const box = rectOf(node, ctx);
-  const cast = castOf(node, style.boxShadow);
+  const cast = castOf(node, boxShadow);
   const shape = textShape(at === undefined ? el : null, text, ctx);
 
   if (box.width === 0 && box.height === 0) {
@@ -9593,7 +9689,7 @@ const shadowCaps = (
   return frame === null || local === null
     ? null
     : shadowReach(
-        style.boxShadow,
+        boxShadow,
         new DOMRect(0, 0, frame.width, frame.height),
         local
       );

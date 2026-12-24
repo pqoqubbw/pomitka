@@ -1434,7 +1434,7 @@ const CASES: readonly { name: string; html: string }[] = [
         .hu-dim .hu-glow { background: rgb(3, 7, 18); }
       </style>
       <div class="hu-page">
-        <div class="hu-card"><div class="hu-glow"></div><div class="hu-menu"><div>Payment successful</div><div ${UNPLAYED} style="color: rgba(255, 255, 255, 0.6)">Products</div><kbd data-expect="contrast:certain" style="color: rgba(255, 255, 255, 0.25)">Ctrl D</kbd></div></div>
+        <div class="hu-card"><div class="hu-glow"></div><div class="hu-menu"><div>Payment successful</div><div style="color: rgba(255, 255, 255, 0.6)">Products</div><kbd data-expect="contrast:certain" style="color: rgba(255, 255, 255, 0.25)">Ctrl D</kbd></div></div>
         <div class="hu-card hu-hot"><div class="hu-glow"></div><div class="hu-menu"><div data-expect="contrast:review">Payment successful</div></div></div>
         <div class="hu-card hu-dim"><div class="hu-glow"></div><div class="hu-menu"><div data-expect="contrast:review" style="color: rgba(255, 255, 255, 0.5)">Products</div></div></div>
       </div>`,

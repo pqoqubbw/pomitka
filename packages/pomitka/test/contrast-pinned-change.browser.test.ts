@@ -541,6 +541,33 @@ describe("the cause of a change under pinned text", () => {
     }
   );
 
+  it("judges a theme picked right after the scroll turned the page", async () => {
+    document.body.innerHTML = `${SWAPPED}<style>
+      html.dim, html.dim header { background: #777 }
+      html.dim header { color: #888 }
+    </style>`;
+
+    window.addEventListener("scroll", turn);
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      const checked = engine;
+
+      await pause(1200);
+      await scrolledTo(300);
+      await pause(60);
+      press();
+      document.documentElement.classList.add("dim");
+
+      await expect
+        .poll(() => tiersIn(checked), { timeout: 5000 })
+        .toBe("certain");
+    } finally {
+      window.removeEventListener("scroll", turn);
+    }
+  });
+
   it("judges a theme picked just before the page scrolls on", async () => {
     document.body.innerHTML = SWAPPED;
     engine = await audit("aa", [contrast]);

@@ -125,10 +125,11 @@ describe("contrast under several layers", () => {
       ${framed("plain", "1", "1px")}
       ${framed("zoomed", "0.9", "1px")}
       ${framed("larger", "1.5", "1px")}
-      ${framed("crossed", "0.9", "30px")}`
+      ${framed("crossed", "0.9", "30px")}
+      ${framed("rimmed", "1.5", "24px")}`
     );
 
-    expect(found).toStrictEqual(["crossed:review"]);
+    expect(found).toStrictEqual(["crossed:review", "rimmed:review"]);
   });
 
   it("reads the pixels of an image that lies above the text", async () => {
@@ -141,5 +142,49 @@ describe("contrast under several layers", () => {
     );
 
     expect(found).toStrictEqual(["faded:review", "sheer:review"]);
+  });
+
+  it("ignores what an svg over the text draws elsewhere and bounds a blurred ray by its tones", async () => {
+    const found = await tiersOf(`
+      <div style="${CARD} background: #141415"><div style="opacity: 0.7">${words("faint").replace("#000", "#808087")}</div><svg width="300" height="80" style="position: absolute; z-index: 2; inset: 0"><path d="M200 5H290" stroke="#fff" stroke-dasharray="26 700"/></svg></div>
+      <div style="${CARD} background: #fff"><i style="position: absolute; inset: 0; mix-blend-mode: screen; filter: blur(12px); opacity: 0.8; background: linear-gradient(rgba(96, 165, 250, 0.13), transparent)"></i>${words("ray")}</div>
+    `);
+
+    expect(found).toStrictEqual(["faint:certain"]);
+  });
+
+  it("bounds a shadow that breathes beside a text by all its keyframes", async () => {
+    const found = await tiersOf(`
+      <style>
+        @keyframes breathe {
+          0%, 100% { box-shadow: -10px 14px 30px 2px rgba(30, 40, 60, 0.1), -18px 24px 60px 8px rgba(30, 40, 60, 0.05); }
+          50% { box-shadow: -12px 16px 35px 4px rgba(40, 60, 120, 0.14), -20px 26px 65px 10px rgba(40, 60, 120, 0.07); }
+        }
+      </style>
+      <div style="${CARD} width: 500px; background: #fff"><span id="near" style="position: absolute; left: 20px; top: 20px; padding: 10px; background: #3b75fa; color: #fff; font: 700 14px/20px Arial">Words</span><i style="position: absolute; left: 150px; top: 0; width: 100px; height: 80px; background: #fff; animation: breathe 6s linear infinite"></i></div>
+    `);
+
+    expect(found).toStrictEqual(["near:certain"]);
+  });
+
+  it("checks a text again once a lazy image over it has loaded", async () => {
+    const mark = new URL("../design/icons/mark.svg", import.meta.url).href;
+    const found = await tiersOf(
+      `<div style="height: 9000px"></div><div style="${CARD} background: #777"><p id="late" style="margin: 0; padding: 20px; color: #fff; font: 700 30px Arial">Words</p><img loading="lazy" alt="" src="${mark}" style="position: absolute; inset: 0; width: 300px; height: 80px; opacity: 0.5"></div>`
+    );
+
+    expect(found).toStrictEqual([]);
+
+    document.querySelector("#late")?.scrollIntoView();
+
+    await expect
+      .poll(
+        () =>
+          engines.flatMap((engine) =>
+            [...engine.issues.values()].map(({ tier }) => tier)
+          ),
+        { timeout: 5000 }
+      )
+      .toStrictEqual(["review"]);
   });
 });

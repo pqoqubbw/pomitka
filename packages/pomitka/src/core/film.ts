@@ -1,5 +1,7 @@
+import type { RuleContext } from "../types";
 import { upright } from "./cover";
-import { placedIn, scratch } from "./picture";
+import { recheckLater } from "./later";
+import { bitmapOf, copyOf, placedIn, scratch } from "./picture";
 import type { Box } from "./picture";
 
 const SIDE = 48;
@@ -14,7 +16,9 @@ const KEPT = new WeakMap<Element, Map<string, Film>>();
 
 const MAX_KEPT = 64;
 
-type Film = "clear" | "sheer" | "solid";
+type Film = "clear" | "sheer" | "solid" | "tainted";
+
+const OPAQUE_FILE = /\.jpe?g(?:[?#]|$)/iu;
 
 const sharedBy = (a: Box, b: DOMRect): Box | null => {
   const left = Math.max(a.left, b.left);
@@ -44,7 +48,11 @@ const judged = (alphas: Uint8ClampedArray): Film => {
   return drawn === 0 ? "clear" : "solid";
 };
 
-const readAt = (img: HTMLImageElement, object: Box, region: Box): Film => {
+const readAt = (
+  img: HTMLImageElement | ImageBitmap,
+  object: Box,
+  region: Box
+): Film => {
   const width = Math.min(SIDE, Math.ceil(region.width));
   const height = Math.min(SIDE, Math.ceil(region.height));
   const paint = scratch(width, height);
@@ -67,14 +75,62 @@ const readAt = (img: HTMLImageElement, object: Box, region: Box): Film => {
 
     return judged(paint.getImageData(0, 0, width, height).data);
   } catch {
-    return "sheer";
+    return "tainted";
   }
+};
+
+const copied = (
+  img: HTMLImageElement,
+  el: Element,
+  ctx: RuleContext
+): ImageBitmap | "sampling" | null => {
+  const asked = new WeakRef(ctx);
+
+  const wake = (): void => {
+    const live = asked.deref();
+
+    if (live !== undefined) {
+      recheckLater(live, 0, el);
+    }
+  };
+
+  const size = bitmapOf(img, wake);
+
+  if (size === undefined || size === null) {
+    return size === undefined ? "sampling" : null;
+  }
+
+  return copyOf(
+    { el: img, referrer: img.referrerPolicy, url: img.currentSrc },
+    size,
+    wake
+  );
+};
+
+const untainted = (
+  img: HTMLImageElement,
+  el: Element,
+  place: { object: Box; region: Box },
+  ctx: RuleContext
+): Film => {
+  if (OPAQUE_FILE.test(img.currentSrc)) {
+    return "solid";
+  }
+
+  const copy = copied(img, el, ctx);
+
+  if (copy === null || copy === "sampling") {
+    return copy === null ? "sheer" : "clear";
+  }
+
+  return readAt(copy, place.object, place.region);
 };
 
 const filmOf = (
   img: HTMLImageElement,
   style: CSSStyleDeclaration,
-  text: DOMRect
+  { el, text }: { el: Element; text: DOMRect },
+  ctx: RuleContext
 ): Film => {
   const object = placedIn(
     style,
@@ -117,14 +173,16 @@ const filmOf = (
     KEPT.set(img, kept);
   }
 
-  return film;
+  return film === "tainted"
+    ? untainted(img, el, { object, region }, ctx)
+    : film;
 };
 
 const filmed = (
   node: Element,
   style: CSSStyleDeclaration,
-  text: DOMRect,
-  faded: boolean
+  at: { el: Element; faded: boolean; text: DOMRect },
+  ctx: RuleContext
 ): boolean => {
   if (
     !(node instanceof HTMLImageElement) ||
@@ -135,9 +193,12 @@ const filmed = (
     return false;
   }
 
-  const film = filmOf(node, style, text);
+  const film = filmOf(node, style, at, ctx);
 
-  return film === "sheer" || (faded && film === "solid");
+  return (
+    film === "sheer" ||
+    (film === "solid" && (at.faded || (style.maskImage ?? "none") !== "none"))
+  );
 };
 
 export { filmed };

@@ -144,6 +144,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads the pixels of an image that lies above a text. A see-through image over the text gives `review`, where the text used to pass without a word.
 - `contrast` counts an SVG or a gradient pseudo-element under a text together with the other layers over it.
 - `contrast` no longer takes the border of a wrapper around the whole page for a layer over the text when the page uses `zoom` or a scaled wrapper.
+- `contrast` checks a text again when an image above it finishes loading, and reads images from other hosts that the page may copy.
+- `contrast` updates text in a pinned header when the page changes its theme right after a scroll. It used to keep the old answer until the next change.
+- `contrast` no longer switches between a pass and "Contrast?" while a blurred light or a breathing shadow moves near a text, or while an SVG draws in another part of its box.
 
 ## 0.0.3 (2026-12-15)
 
