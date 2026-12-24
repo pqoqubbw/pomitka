@@ -598,11 +598,26 @@ const CASES: readonly { name: string; html: string }[] = [
       <table style="border-collapse: collapse; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
         <colgroup><col><col style="background: rgb(238, 242, 255)"></colgroup>
         <tr>
-          <th data-expect="contrast:review" style="padding: 12px">Starter</th>
+          <th style="padding: 12px">Starter</th>
           <th style="padding: 12px"><div style="display: inline-block; padding: 2px 8px; border-radius: 9999px; background: rgb(17, 24, 39); color: rgb(255, 255, 255)">Most popular</div></th>
         </tr>
       </table>`,
     name: "pricing table badge on its own fill in a highlighted column",
+  },
+  {
+    html: `
+      <table style="border-spacing: 0; background: rgb(255, 255, 255); color: rgb(110, 110, 110); font: 14px/20px sans-serif">
+        <colgroup><col span="2"><col style="background: rgb(40, 40, 40)"><col></colgroup>
+        <thead><tr><th rowspan="2">Feature</th><th>Free</th><th data-expect="contrast:certain">Pro</th><th>Team</th></tr>
+        <tr><td>0</td><td data-expect="contrast:certain">10</td><td>20</td></tr></thead>
+        <tbody>
+          <tr><th>Seats</th><td>1</td><td style="color: rgb(230, 230, 230)">5</td><td>9</td></tr>
+          <tr><th>Logs</th><td>1</td><td style="background: rgb(255, 255, 255)">5</td><td>9</td></tr>
+          <tr><th>Notes</th><td colspan="2" data-expect="contrast:review">Across both plans</td><td>9</td></tr>
+          <tr style="background: rgba(0, 0, 0, 0.04)"><th>Support</th><td>Mail</td><td data-expect="contrast:review">Chat</td><td>Phone</td></tr>
+        </tbody>
+      </table>`,
+    name: "prisma.io pricing table with one painted column",
   },
   {
     html: `

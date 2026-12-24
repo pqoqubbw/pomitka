@@ -20,6 +20,7 @@ import {
   blend as onto,
 } from "../core/color";
 import type { ParsedColor, Rgba } from "../core/color";
+import { columnFill } from "../core/columns";
 import { conjures } from "../core/conjure";
 import type { Harmless } from "../core/cover";
 import {
@@ -499,8 +500,6 @@ const insetColors = (shadow: string): Inset[] | null => {
 const insetsOf = (shadow: string): readonly Inset[] =>
   paintsInset(shadow) ? (insetColors(shadow) ?? NO_INSETS) : NO_INSETS;
 
-const newColumns = (): Map<Element, boolean> => new Map();
-
 const newLayers = (): Map<Element, Layer> => new Map();
 
 const newRects = (): Map<Element, DOMRect> => new Map();
@@ -508,36 +507,6 @@ const newRects = (): Map<Element, DOMRect> => new Map();
 const newParents = (): Map<Element, Element | null> => new Map();
 
 const newSealed = (): Set<Element> => new Set();
-
-const columnPaints = (el: Element, ctx: RuleContext): boolean => {
-  if (tagOf(el) !== "td" && tagOf(el) !== "th") {
-    return false;
-  }
-
-  const table = closestOf(el, "table");
-
-  if (!table) {
-    return false;
-  }
-
-  const columns = ctx.pass("contrast:columns", newColumns);
-  const cached = columns.get(table);
-
-  if (cached !== undefined) {
-    return cached;
-  }
-
-  const painted = [...table.querySelectorAll("col, colgroup")].some((col) => {
-    const style = getComputedStyle(col);
-    const bg = parseColor(style.backgroundColor);
-
-    return style.backgroundImage !== "none" || bg === null || bg.rgba.a > 0;
-  });
-
-  columns.set(table, painted);
-
-  return painted;
-};
 
 const POSED = 0.2;
 
@@ -617,6 +586,7 @@ type Painting = {
   backdrop: string | undefined;
   clipped: boolean;
   flat: boolean;
+  lost: boolean;
   parsed: boolean;
   shadow: string;
 };
@@ -695,8 +665,7 @@ const flatImage = (
 const imageReason = (
   el: Element,
   style: CSSStyleDeclaration,
-  { backdrop, clipped, flat, parsed, shadow }: Painting,
-  ctx: RuleContext
+  { backdrop, clipped, flat, lost, parsed, shadow }: Painting
 ): string | null => {
   if (!parsed) {
     return "a background color could not be parsed";
@@ -723,9 +692,7 @@ const imageReason = (
     return "an inset shadow paints over the background";
   }
 
-  return columnPaints(el, ctx)
-    ? "a table column background paints under the cell"
-    : null;
+  return lost ? "a table column background paints under the cell" : null;
 };
 
 const APPLE_VENDOR = "Apple";
@@ -859,6 +826,9 @@ const scrollsAt = (el: Element, style: CSSStyleDeclaration): boolean =>
   canClip(el, style) &&
   (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY));
 
+const underlaid = (own: Rgba, column: Rgba | null): Rgba =>
+  column === null || column.a === 0 ? own : onto(own, column);
+
 const layerOf = (
   el: Element,
   ctx: RuleContext,
@@ -872,16 +842,19 @@ const layerOf = (
   const look =
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
   const flat = flatImage(el, style, contents || parsed === null || inked);
+  const own = backOf(contents || inked, flat, parsed);
+  const column = own.a < 1 ? columnFill(el, ctx) : TRANSPARENT;
   const painting: Painting = {
     backdrop: style.backdropFilter,
     clipped: inked,
     flat: flat !== null,
+    lost: column === null,
     parsed: parsed !== null,
     shadow: style.boxShadow,
   };
 
   const layer: Layer = {
-    bg: backOf(contents || inked, flat, parsed),
+    bg: underlaid(own, column),
     blur: contents ? 0 : blurOf(painting.backdrop),
     clips: !contents && !viewportFlow(el) && clipsAt(el, style),
     contents,
@@ -889,7 +862,7 @@ const layerOf = (
     group: contents ? null : groupReason(el, style, ctx),
     image: contents
       ? null
-      : (nativeReason(el, style) ?? imageReason(el, style, painting, ctx)),
+      : (nativeReason(el, style) ?? imageReason(el, style, painting)),
     insets: contents
       ? NO_INSETS
       : [

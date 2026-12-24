@@ -3,6 +3,7 @@ import { backdropIn } from "./backdrop";
 import type { Layer } from "./backdrop";
 import { COLOR_TOKEN, over as laidOver, parseColor, toLinear } from "./color";
 import type { Rgba } from "./color";
+import { columnFill } from "./columns";
 import { conjures } from "./conjure";
 import {
   inkOver,
@@ -4242,6 +4243,7 @@ const heldBy = (free: Free, style: CSSStyleDeclaration): boolean =>
 const misfit = (node: Node, scene: Scene): boolean =>
   scene.nodes.size > MAX_NODES ||
   strange(node.el, scene.ctx) ||
+  columnFill(node.el, scene.ctx)?.a !== 0 ||
   !anchored(node.el, node.style);
 
 const hazeFor = (node: Node, scene: Scene): Haze | null => {
