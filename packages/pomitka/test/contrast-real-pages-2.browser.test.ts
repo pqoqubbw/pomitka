@@ -3488,4 +3488,21 @@ describe("contrast on more rows taken from real pages", () => {
       engine.stop();
     }
   });
+
+  it("does not count a cookie window that drops its shadow through a wrapper as cover (striga.com)", async () => {
+    document.body.innerHTML = `
+      <p style="margin: 0; padding: 20px; font: 12px/16px Arial; color: rgb(124, 124, 124); background: #f8f8f7" data-expect="contrast:certain">Local rails in 80+ countries</p>
+      <p style="margin: 0; padding: 20px; font: 12px/16px Arial; color: rgb(60, 60, 60); background: #f8f8f7" data-expect="">Money settles in seconds</p>
+      <div style="height: 3000px"></div>
+      <div style="position: fixed; inset: 0; z-index: 9; pointer-events: none; filter: drop-shadow(rgba(0, 0, 0, 0.05) 0 4px 12px)">
+        <div style="position: fixed; right: 20px; bottom: 20px; width: 270px; height: 180px; overflow: auto; background: #fff; clip-path: inset(0 round 12px)">
+          <p style="font: 12px/16px Arial; color: #222" data-expect="">This site uses cookies</p>
+          <button style="border: 0; background: #1a1a1a; color: #fff" data-expect="">Accept</button>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

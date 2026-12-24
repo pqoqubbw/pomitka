@@ -7734,18 +7734,21 @@ const pseudoFree = (node: Element): boolean =>
     )
   );
 
+const bareBox = (node: Element, style: CSSStyleDeclaration): boolean =>
+  !MEDIA_TAGS.has(tagOf(node)) &&
+  !hasOwnText(node) &&
+  BARE_BOX.test(style.boxShadow) &&
+  (style.backdropFilter ?? "none") === "none" &&
+  (style.outlineStyle === "none" || style.outlineWidth === "0px") &&
+  pseudoFree(node);
+
 const barePainter = (
   node: Element,
   style: CSSStyleDeclaration,
   soft = false
 ): boolean =>
-  !MEDIA_TAGS.has(tagOf(node)) &&
-  !hasOwnText(node) &&
-  BARE_BOX.test(style.boxShadow) &&
-  (style.filter === "none" || (soft && BLUR_ONLY.test(style.filter))) &&
-  (style.backdropFilter ?? "none") === "none" &&
-  (style.outlineStyle === "none" || style.outlineWidth === "0px") &&
-  pseudoFree(node);
+  bareBox(node, style) &&
+  (style.filter === "none" || (soft && BLUR_ONLY.test(style.filter)));
 
 const borderTones = (style: CSSStyleDeclaration): Rgba[] | null => {
   const tones: Rgba[] = [];
@@ -7810,6 +7813,26 @@ const glowCoat = (
 ): Rgba[][] | null =>
   fore || barePainter(node, style, true) ? paintCoat(style) : null;
 
+const keepsColor = (filter: string): boolean =>
+  inertFilter(filter) || filterDrops(filter) !== null;
+
+const emptyShell = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean =>
+  style.filter !== "none" &&
+  node.namespaceURI !== SVG_NS &&
+  keepsColor(style.filter) &&
+  style.backgroundImage === "none" &&
+  parseColor(style.backgroundColor)?.rgba.a === 0 &&
+  borderTones(style)?.length === 0 &&
+  bareBox(node, style) &&
+  [...node.querySelectorAll("svg")].every(
+    (svg) => !intersects(rectOf(svg, ctx), text)
+  );
+
 const reachOf = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -7823,7 +7846,7 @@ const reachOf = (
 
     if (
       at !== node &&
-      (step.mixBlendMode !== "normal" || step.filter !== "none")
+      (step.mixBlendMode !== "normal" || !keepsColor(step.filter))
     ) {
       return null;
     }
@@ -8833,14 +8856,22 @@ const outOfPicture = (
   behindHider(node, judge, plain, ctx) ||
   (plain && still && !away && leftBehind(node, judge, ctx));
 
+const judgeFor = (
+  node: Element,
+  whole: Judge,
+  at: DOMRect | undefined
+): Judge => {
+  const placed = at === undefined ? whole : { ...whole, text: at };
+
+  return placed.inner && placed.inner.scope.contains(node)
+    ? { ...placed, buried: true, floor: placed.inner.floor }
+    : placed;
+};
+
 const holdsBeside =
   (whole: Judge, ctx: RuleContext): Harmless =>
   (node, style, shadow, away, cast, at) => {
-    const placed = at === undefined ? whole : { ...whole, text: at };
-    const judge =
-      placed.inner && placed.inner.scope.contains(node)
-        ? { ...placed, buried: true, floor: placed.inner.floor }
-        : placed;
+    const judge = judgeFor(node, whole, at);
 
     if (underGroup(node, judge)) {
       return false;
@@ -8856,11 +8887,14 @@ const holdsBeside =
           ctx
         );
 
-    if (spill?.length === 0) {
+    const plain = !shadow && spill === undefined;
+
+    if (
+      spill?.length === 0 ||
+      (plain && emptyShell(node, style, judge.text, ctx))
+    ) {
       return true;
     }
-
-    const plain = !shadow && spill === undefined;
 
     const still = at === undefined;
     const known =

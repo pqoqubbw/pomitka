@@ -3446,6 +3446,11 @@ const paintersOf = (
     ...new Set([...(index.bands.get(island)?.values() ?? [])].flat()),
   ]);
 
+const islandOffBand = ({ island }: Painter, band: Box | null): boolean =>
+  band !== null &&
+  island !== null &&
+  !meets(boxOf(island.getBoundingClientRect()), band);
+
 const newInner = (): Map<Element, readonly Painter[]> => new Map();
 
 const innerPainters = (
@@ -3508,15 +3513,17 @@ const bare = (
           meetIn(painter, pin, { at, swept }, index)
         )
     ) &&
-    inner.every((painter) =>
-      harmless(
-        painter.el,
-        painter.style,
-        painter.shadow,
-        true,
-        painter.spill,
-        at
-      )
+    inner.every(
+      (painter) =>
+        islandOffBand(painter, band) ||
+        harmless(
+          painter.el,
+          painter.style,
+          painter.shadow,
+          true,
+          painter.spill,
+          at
+        )
     )
   );
 };
