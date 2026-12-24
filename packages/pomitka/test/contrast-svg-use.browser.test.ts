@@ -52,6 +52,18 @@ const CASES: readonly Case[] = [
     wrap: "--tone: #999",
   },
   {
+    art: `<style>.sprite path { fill: #eee }</style><div class="sprite"><svg id="art" viewBox="0 0 30 8"><path d="M0 0H30V8H0Z" fill="#111"/></svg></div>`,
+    attrs: ASKS,
+    ink: "#222",
+    name: "asks when a rule paints the drawing only where it stands",
+  },
+  {
+    art: `<style>#art path { fill: #eee }</style><svg id="art" viewBox="0 0 30 8"><path d="M0 0H30V8H0Z" fill="#111"/></svg>`,
+    attrs: FAILS,
+    ink: "#fff",
+    name: "reads a rule that paints the drawing in both places",
+  },
+  {
     art: `<svg id="art" viewBox="0 0 30 8"><path d="M0 0H30V8H0Z" fill="currentColor"/></svg>`,
     attrs: ASKS,
     ink: "#fff",

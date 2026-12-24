@@ -773,11 +773,25 @@ const haloLines = (wants: readonly [string, string][]): string =>
     )
     .join("");
 
-const beneath = (fill: string, lines: string): string =>
-  `<div style="position:relative;height:100%;background:linear-gradient(90deg,#0b1020,#f0c040 60%,#c02040)"><div style="position:absolute;inset:6px;border-radius:12px;background:${fill};backdrop-filter:blur(6px) saturate(1.4)"></div><div style="position:relative;padding:14px 20px">${lines}</div></div>`;
+const beneath = (fill: string, lines: string, look = ""): string =>
+  `<div style="position:relative;height:100%;background:linear-gradient(90deg,#0b1020,#f0c040 60%,#c02040)"><div style="position:absolute;inset:6px;border-radius:12px;background:${fill};backdrop-filter:blur(6px) saturate(1.4);${look}"></div><div style="position:relative;padding:14px 20px">${lines}</div></div>`;
 
-const papered = (skin: string, lines: string): string =>
-  `<style>.paper-roll { position: relative; height: 100%; overflow: hidden; background: #1c1824 } .paper-roll::before { content: ""; position: absolute; inset: 0; ${skin} }</style><div class="paper-roll"><div style="padding:14px 20px">${lines}</div><div style="height:400px"></div></div>`;
+const lidded = (
+  name: string,
+  fill: string,
+  { side = "", top }: { side?: string; top: string },
+  lines: string
+): string =>
+  `<style>.${name} { position: relative; height: 100%; box-sizing: border-box; padding: 14px 20px; border-radius: 12px; background: ${fill}; backdrop-filter: blur(8px) } .${name}::after { content: ""; position: absolute; inset: 0; border-radius: inherit; ${side === "" ? "display: none" : side} }</style><div style="height:100%;background:linear-gradient(90deg,#d8dde6,#b9c4d8 50%,#cfd6e4)"><div class="${name}">${lines}<span style="position:absolute;inset:0;border-radius:inherit;pointer-events:none;${top}"></span></div></div>`;
+
+const papered = (name: string, skin: string, lines: string): string =>
+  `<style>.${name} { position: relative; height: 100%; overflow: hidden; background: #1c1824 } .${name}::before { content: ""; position: absolute; inset: 0; ${skin} }</style><div class="${name}"><div style="padding:14px 20px">${lines}</div><div style="height:400px"></div></div>`;
+
+const speckled = (peak: number, lines: string): string =>
+  `<style>.speck-${peak * 10} { position: relative; isolation: isolate; height: 100%; box-sizing: border-box; padding: 14px 20px; background: #0a0b0e } .speck-${peak * 10}::after { content: ""; position: absolute; inset: 0; z-index: 9; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 ${peak} 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") }</style><div class="speck-${peak * 10}">${lines.replaceAll("data-want=", 'data-want-firefox="review" data-want=')}</div>`;
+
+const mottled = (strength: number, lines: string): string =>
+  `<style>.mottle { position: relative; isolation: isolate; height: 100%; box-sizing: border-box; padding: 14px 20px; background: #fff } .mottle::after { content: ""; position: absolute; inset: 0; z-index: 9; opacity: ${strength}; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") }</style><div class="mottle">${lines.replaceAll("data-want=", 'data-want-firefox="review" data-want=')}</div>`;
 
 const SMUDGE =
   "position:absolute;left:10px;width:170px;height:36px;background:#17191d;filter:blur(8px);";
@@ -833,8 +847,57 @@ const BUILT: readonly {
     name: "words on a thin frosted panel that lies beside them",
   },
   {
+    glass: true,
+    html: beneath(
+      "rgba(10, 12, 20, 0.94)",
+      haloLines([["#bbb", "review"]]),
+      "opacity:0.6"
+    ),
+    name: "words on a faded frosted panel that lies beside them",
+  },
+  {
+    glass: true,
+    html: lidded(
+      "oracle-lidded-1",
+      "rgba(255, 255, 255, 0.7)",
+      { top: "border: 1px solid rgba(0, 0, 0, 0.1)" },
+      haloLines([
+        ["#222", "pass"],
+        ["#aaa", "certain"],
+      ])
+    ),
+    name: "words under a ring on a frosted card",
+  },
+  {
+    glass: true,
+    html: lidded(
+      "oracle-lidded-2",
+      "rgba(255, 255, 255, 0.7)",
+      {
+        top: "box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1)",
+        side: "background: linear-gradient(120deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 60%)",
+      },
+      haloLines([
+        ["#111", "pass"],
+        ["#aaa", "review"],
+      ])
+    ),
+    name: "words under a sheen on a frosted card",
+  },
+  {
+    glass: true,
+    html: lidded(
+      "oracle-lidded-3",
+      "rgba(255, 255, 255, 0.7)",
+      { top: "background: rgba(255, 255, 255, 0.75)" },
+      haloLines([["#111", "review"]])
+    ),
+    name: "words under a pale lid on a frosted card",
+  },
+  {
     html: papered(
-      "background: linear-gradient(#2a2435, #4a4060); opacity: 0.6",
+      "oracle-papered-1",
+      "background: linear-gradient(#2a2435, #4a4060); opacity: 0.2",
       haloLines([
         ["#fff", "pass"],
         ["#6a6472", "certain"],
@@ -844,6 +907,7 @@ const BUILT: readonly {
   },
   {
     html: papered(
+      "oracle-papered-2",
       "z-index: -1; background: linear-gradient(#2a2435, #4a4060)",
       haloLines([
         ["#fff", "pass"],
@@ -851,6 +915,30 @@ const BUILT: readonly {
       ])
     ),
     name: "words over a tint below the fill of its box",
+  },
+  {
+    html: speckled(
+      0.2,
+      haloLines([
+        ["#f4f4f5", "pass"],
+        ["#3a3d44", "certain"],
+      ])
+    ),
+    name: "words under a film of fine grain",
+  },
+  {
+    html: mottled(
+      0.4,
+      haloLines([
+        ["#222", "pass"],
+        ["#666", "review"],
+      ])
+    ),
+    name: "words under a film of colored noise",
+  },
+  {
+    html: speckled(1, haloLines([["#f4f4f5", "review"]])),
+    name: "words under a film of coarse grain",
   },
   {
     html: cover(0.7, `<p data-want="pass" style="${TEXT}">Cover block</p>`),

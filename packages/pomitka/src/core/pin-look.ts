@@ -5,7 +5,6 @@ import { DOC } from "./doc";
 import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
 import { PSEUDOS } from "./keywords";
-import { leadingNumber } from "./number";
 import { signed } from "./sign";
 
 type Part = {
@@ -26,7 +25,7 @@ type Look = {
   turning: boolean;
 };
 
-type Home = { look: Look; rest: DOMRect; turned: number };
+type Home = { look: Look; rest: DOMRect; seen: number; turned: number };
 
 type Moves = { all: ReadonlySet<Element>; brief: ReadonlySet<Element> };
 
@@ -344,24 +343,39 @@ const changedParts = (
 
 const NO_SWAY: Sway = { dim: false, y: 0 };
 
+const MOVE = /calc\([^()]*\)|\S+/gu;
+
+const TERM = /(?<sign>-?)\s*(?<size>[\d.]+)(?<unit>%|px)/gu;
+
+const shiftIn = (moved: string, el: Element): number => {
+  let sum = 0;
+
+  for (const { groups } of moved.matchAll(TERM)) {
+    const size = Number(groups?.size) * (groups?.sign === "-" ? -1 : 1);
+
+    sum +=
+      groups?.unit === "%"
+        ? (size * el.getBoundingClientRect().height) / 100
+        : size;
+  }
+
+  return sum;
+};
+
 const swayOf = (el: Element | null, ctx: RuleContext): Sway =>
   el === null
     ? NO_SWAY
     : passed("contrast:pin-sway", el, ctx, () => {
         const up = swayOf(flatParentOf(el), ctx);
         const { opacity, transform, translate } = getComputedStyle(el);
-        const [, moved = "0"] = translate.split(" ");
-        const shift = leadingNumber(moved) || 0;
-        const span = moved.endsWith("%")
-          ? el.getBoundingClientRect().height / 100
-          : 1;
+        const [, moved = ""] = translate.match(MOVE) ?? [];
         const { f } = new DOMMatrixReadOnly(
           transform === "none" ? "" : transform
         );
 
         return {
           dim: up.dim || Number(opacity) < 1,
-          y: up.y + shift * span + f,
+          y: up.y + shiftIn(moved, el) + f,
         };
       });
 
@@ -390,6 +404,22 @@ const reacts = (now: Look, then: Look, ctx: RuleContext): boolean => {
   );
 };
 
+const sourcesOf = (el: Element, now: Look, then: Look): Set<Element> => {
+  const sources = new Set<Element>();
+  const changed = changedParts(now, then, PLACES).map((part) =>
+    part.el.deref()
+  );
+
+  for (const from of [el, ...changed]) {
+    for (let at = from ?? null; at !== null && !sources.has(at);) {
+      sources.add(at);
+      at = flatParentOf(at);
+    }
+  }
+
+  return sources;
+};
+
 const homeOf = (el: Element, ctx: RuleContext): Home | null => {
   if (pinHolder(el) === null) {
     return null;
@@ -400,12 +430,14 @@ const homeOf = (el: Element, ctx: RuleContext): Home | null => {
   return {
     look: lookOf(el, rest, ctx),
     rest,
+    seen: performance.now(),
     turned: Number.NEGATIVE_INFINITY,
   };
 };
 
 const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
   const look = lookOf(el, home.rest, ctx);
+  const now = performance.now();
   const then = home.look;
 
   if (look.key !== then.key) {
@@ -417,14 +449,19 @@ const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
     look.turning === then.turning &&
     changedParts(look, then, PLACES).length === 0
   ) {
-    return home;
+    return { ...home, seen: now };
   }
 
-  const now = performance.now();
-  const trail = Math.min(ctx.trail?.() ?? 0, now - home.turned);
+  const led = ctx.led?.(sourcesOf(el, look, then), home.seen) ?? null;
+  const kept = led ?? now - home.turned < TRAIL_MS;
 
-  return trail < TRAIL_MS && reacts(look, then, ctx)
-    ? { look, rest: home.rest, turned: look.turning ? now : home.turned }
+  return kept && reacts(look, then, ctx)
+    ? {
+        look,
+        rest: home.rest,
+        seen: now,
+        turned: look.turning ? now : home.turned,
+      }
     : null;
 };
 

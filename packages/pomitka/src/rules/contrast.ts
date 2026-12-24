@@ -19,6 +19,7 @@ import {
   blend as onto,
 } from "../core/color";
 import type { ParsedColor, Rgba } from "../core/color";
+import { conjures } from "../core/conjure";
 import type { Harmless } from "../core/cover";
 import {
   drawnBox,
@@ -6490,6 +6491,10 @@ const touches = (
   text: DOMRect,
   ctx: RuleContext
 ): boolean => {
+  if (conjures(node, style)) {
+    return true;
+  }
+
   if (
     mayHavePseudos(node, ctx) &&
     PSEUDOS.some((pseudo) => {
@@ -6585,7 +6590,10 @@ const veils = (
   return (
     !solid &&
     seen > 0 &&
-    (fill !== 0 || drawn || (!away && foreVeils(node, judge, ctx)))
+    (fill !== 0 ||
+      drawn ||
+      conjures(node, style) ||
+      (!away && foreVeils(node, judge, ctx)))
   );
 };
 
@@ -7816,9 +7824,7 @@ const sheerHolds = (
 ): boolean => {
   const mode = SEPARABLE[style.mixBlendMode];
   const reach =
-    mode !== undefined &&
-    style.filter === "none" &&
-    (style.backdropFilter ?? "none") === "none"
+    mode !== undefined && (style.backdropFilter ?? "none") === "none"
       ? reachOf(node, style, el)
       : null;
   const base = baseOf();

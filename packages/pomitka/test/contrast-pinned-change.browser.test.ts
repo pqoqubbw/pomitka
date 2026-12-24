@@ -429,13 +429,132 @@ describe("pinned text whose surroundings change while the page is scrolled", () 
     expect(new Set(seen)).toStrictEqual(new Set(["certain"]));
   });
 
-  it("asks when a hero shifted by a percentage may cover the words at the top", async () => {
-    document.body.innerHTML = `<header style="${BAR}; z-index: 9">${words("#fff")}</header>
-      <div style="height: 600px; background: #111; translate: 0 30%"></div>${LONG}`;
+  it.each(["30%", "calc(30% + 40px)"])(
+    "asks when a hero shifted by %s may cover the words at the top",
+    async (shift) => {
+      document.body.innerHTML = `<header style="${BAR}; z-index: 9">${words("#fff")}</header>
+      <div style="height: 600px; background: #111; translate: 0 ${shift}"></div>${LONG}`;
 
-    await scrolledTo(600);
+      await scrolledTo(600);
+      engine = await audit("aa", [contrast]);
+
+      await expect(verdict(engine)).resolves.toBe("review");
+    }
+  );
+});
+
+const pause = async (ms: number): Promise<void> => {
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
+const tiersIn = (engine: Engine): string =>
+  [...engine.issues.values()].map(({ tier }) => tier).join(" ");
+
+const LOOK_MS = 40;
+
+const seenFor = async (engine: Engine, ms: number): Promise<string[]> => {
+  const seen = new Set<string>();
+
+  const watch = window.setInterval(() => {
+    seen.add(tiersIn(engine));
+  }, LOOK_MS);
+
+  await pause(ms);
+  window.clearInterval(watch);
+
+  return [...seen];
+};
+
+const SWAPPED = `<style>
+    html, header { background: #111 }
+    header { color: #fff }
+    header.on { background: #fff; color: #999 }
+    header.slow { transition: color 0.8s, background-color 0.8s }
+    html.pale, html.pale header { background: #fff }
+    html.pale header { color: #ccc }
+  </style>
+  <header style="${BAR}"><span style="font: 700 16px/20px Arial">Open an account</span></header>${LONG}`;
+
+const header = (): HTMLElement | null => document.querySelector("header");
+
+const toggle = (): void => {
+  header()?.classList.toggle("on", window.scrollY > 40);
+};
+
+describe("the cause of a change under pinned text", () => {
+  let engine: Engine | null = null;
+  let timer = 0;
+
+  const later = (): void => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(toggle, 500);
+  };
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    window.clearTimeout(timer);
+    window.removeEventListener("scroll", toggle);
+    window.removeEventListener("scroll", later);
+    document.documentElement.classList.remove("pale");
+    delete document.documentElement.dataset.note;
+    document.body.replaceChildren();
+    window.scrollTo(0, 0);
+  });
+
+  it("judges a theme picked just before the page scrolls on", async () => {
+    document.body.innerHTML = SWAPPED;
     engine = await audit("aa", [contrast]);
 
-    await expect(verdict(engine)).resolves.toBe("review");
+    const checked = engine;
+
+    await scrolledTo(200);
+    await pause(AFTER_SCROLL_MS);
+    press();
+    document.documentElement.classList.add("pale");
+    await pause(100);
+    await scrolledTo(300);
+
+    await expect
+      .poll(() => tiersIn(checked), { timeout: 5000 })
+      .toBe("certain");
+  });
+
+  it("keeps the verdict when a key or a click follows the scroll", async () => {
+    document.body.innerHTML = SWAPPED;
+    window.addEventListener("scroll", toggle);
+    engine = await audit("aa", [contrast]);
+
+    await scrolledTo(300);
+    await pause(60);
+    press();
+
+    await expect(seenFor(engine, 2500)).resolves.toStrictEqual([""]);
+  });
+
+  it("keeps the verdict of a header that answers the scroll late and slowly", async () => {
+    document.body.innerHTML = SWAPPED;
+    header()?.classList.add("slow");
+    window.addEventListener("scroll", later);
+    engine = await audit("aa", [contrast]);
+
+    await scrolledTo(300);
+
+    await expect(seenFor(engine, 3000)).resolves.toStrictEqual([""]);
+  });
+
+  it("keeps the verdict when a harmless attribute changed long before the scroll", async () => {
+    document.body.innerHTML = SWAPPED;
+    window.addEventListener("scroll", toggle);
+    engine = await audit("aa", [contrast]);
+
+    await pause(AFTER_SCROLL_MS);
+    document.documentElement.dataset.note = "seen";
+    await pause(1500);
+    await scrolledTo(300);
+
+    await expect(seenFor(engine, 2500)).resolves.toStrictEqual([""]);
   });
 });

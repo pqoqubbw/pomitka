@@ -16,6 +16,7 @@ import type { FlatItem, FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { probeControl, tagOf } from "./dom";
 import { attrOf, flatParentOf, isTextNode, matchesOf, parentOf } from "./el";
+import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import {
   COLOR_TOKEN,
@@ -84,7 +85,14 @@ import {
   picturesIdle,
 } from "./picture";
 import type { Box, Drawn, Levels, Picture } from "./picture";
-import { pause, soleUrl, stillLoading, vectorAt, whenStill } from "./pixels";
+import {
+  drawingAt,
+  pause,
+  soleUrl,
+  stillLoading,
+  vectorAt,
+  whenStill,
+} from "./pixels";
 import { mayHavePseudos } from "./pseudo";
 import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
@@ -121,7 +129,7 @@ type Node = {
 
 type Bound = readonly [readonly number[], readonly number[]];
 
-type Haze = { alpha: number; tones: Bound };
+type Haze = { alpha: number; loading?: boolean; tones: Bound };
 
 type Facts = {
   unknown: number;
@@ -246,6 +254,7 @@ type Scene = {
   clear: Set<Element>;
   floor: Element | null;
   capped: boolean;
+  dense: boolean;
   spread: boolean;
   ink: readonly DOMRect[];
   lines: readonly DOMRect[];
@@ -1414,6 +1423,7 @@ const oddGlass = (
 
   return (
     odd ||
+    (el !== scene.glass && style.opacity !== "1") ||
     style.mixBlendMode !== "normal" ||
     masked(style) ||
     style.clipPath.includes("-box")
@@ -2686,6 +2696,87 @@ const inheritsAlike = (
   );
 };
 
+const COMPOUND = /^[\w*.#-]+$/u;
+
+const PAINTING: ReadonlySet<string> = new Set([
+  ...HANDED,
+  ...DRAWN,
+  "all",
+  "clip-path",
+  "filter",
+  "mask",
+  "mask-image",
+  "overflow-x",
+  "stop-color",
+  "stop-opacity",
+]);
+
+const REACHING = new WeakMap<FlatSheet, readonly FlatItem[]>();
+
+const reachingIn = (sheet: CSSStyleSheet): readonly FlatItem[] | null => {
+  const flat = flatSheet(sheet);
+
+  return flat === null
+    ? null
+    : derived(REACHING, flat, () =>
+        flat.items.filter(
+          ({ names, selector }) =>
+            !COMPOUND.test(selector) &&
+            names.some((name) => PAINTING.has(name) || name.startsWith("--"))
+        )
+      );
+};
+
+const matchedAlone = (source: Element): boolean => {
+  const lists = sheetsFor(source).map(reachingIn);
+
+  if (lists.includes(null)) {
+    return false;
+  }
+
+  const shade = DOC.createDocumentFragment(document);
+  const twin = source.cloneNode(true);
+
+  shade.append(twin);
+
+  const parts = [source, ...source.querySelectorAll("*")];
+  const twins = [...shade.querySelectorAll("*")];
+
+  return (
+    parts.length === twins.length &&
+    lists.every((items) =>
+      (items ?? []).every(({ selector }) =>
+        parts.every((part, at) => {
+          const other = twins[at];
+
+          return (
+            other !== undefined &&
+            matchesOf(part, selector) === matchesOf(other, selector)
+          );
+        })
+      )
+    )
+  );
+};
+
+const newAlone = (): Map<Element, boolean> => new Map();
+
+const styledAlone = (source: Element): boolean => {
+  const known = indexIn(
+    "replay:alone",
+    DOC.documentElement(document),
+    newAlone
+  );
+  let alone = known.get(source);
+
+  if (alone === undefined) {
+    alone = matchedAlone(source);
+    known.set(source, alone);
+  }
+
+  return alone;
+};
+
 const sizedByAttrs = (
   source: Element,
   host: Element,
@@ -2751,7 +2842,8 @@ const usedIn = (
     source.getAnimations({ subtree: true }).length > 0 ||
     source.querySelector([...TIMED].join(",")) !== null ||
     !sizedByAttrs(source, host, frame) ||
-    !inheritsAlike(style, source, getComputedStyle(host))
+    !inheritsAlike(style, source, getComputedStyle(host)) ||
+    !styledAlone(source)
   ) {
     return null;
   }
@@ -3771,8 +3863,13 @@ const clearOfText = (
   inOtherTracks(scene, node, style) ||
   parkedClear(scene, node.el, style, name === "::after");
 
-const frostedOver = (scene: Scene, style: CSSStyleDeclaration): boolean =>
-  scene.glass !== null || backdropOf(style) !== "none";
+const frostedOver = (
+  scene: Scene,
+  el: Element,
+  style: CSSStyleDeclaration
+): boolean =>
+  (scene.glass !== null && !scene.glass.contains(el)) ||
+  backdropOf(style) !== "none";
 
 const bareFore = (style: CSSStyleDeclaration, inChain: boolean): boolean =>
   quiet(style) ||
@@ -3797,6 +3894,38 @@ const murkyFore = (
   el.namespaceURI !== SVG_NS &&
   (style.mixBlendMode === "normal" || Number(style.opacity) < 1);
 
+const awaited = (scene: Scene, url: string): boolean => {
+  const loading = drawingAt(url) === undefined && stillLoading(url);
+
+  if (loading) {
+    whenStill(url, scene.el, wakeOf(scene));
+  }
+
+  return loading;
+};
+
+const grainOf = (scene: Scene, style: CSSStyleDeclaration): Haze | null => {
+  const url = soleUrl(style.backgroundImage);
+
+  if (
+    url === undefined ||
+    bordered(style) ||
+    alphaOf(style.backgroundColor) > 0 ||
+    style.display === "list-item"
+  ) {
+    return null;
+  }
+
+  const drawing = drawingAt(url);
+
+  return {
+    alpha: drawing?.strength ?? 1,
+    loading: awaited(scene, url),
+    tones:
+      style.mixBlendMode === "normal" ? (drawing?.tones ?? ANY_TONE) : ANY_TONE,
+  };
+};
+
 const murkOf = (
   scene: Scene,
   el: Element,
@@ -3814,6 +3943,12 @@ const murkOf = (
   }
 
   const alpha = Number(style.opacity);
+  const grain = grainOf(scene, style);
+
+  if (grain !== null) {
+    return { ...grain, alpha: alpha * grain.alpha };
+  }
+
   const coat =
     style.mixBlendMode === "normal" &&
     style.display !== "list-item" &&
@@ -3825,6 +3960,30 @@ const murkOf = (
   return coat === null || tones === null
     ? { alpha, tones: ANY_TONE }
     : { alpha: alpha * coverOf(coat), tones };
+};
+
+const SHEER = 0.25;
+
+const hazedFore = (
+  node: Node,
+  scene: Scene,
+  style: CSSStyleDeclaration,
+  place: Pick<Veil, "last" | "over" | "passed">
+): Veil | null => {
+  const { el, rect } = node;
+  const lidding =
+    place.over && scene.glass !== null && !scene.glass.contains(el);
+
+  if (lidding || !murkyFore(node, style)) {
+    return null;
+  }
+
+  const haze = murkOf(scene, el, style);
+
+  scene.capped ||= place.over;
+  scene.dense ||= place.over && haze.alpha > SHEER;
+
+  return { ...place, haze, rect, style };
 };
 
 const veilIn = (
@@ -3854,27 +4013,25 @@ const veilIn = (
     (inChain || !node.group) && foreAbove(el, { last, style }, scene.el);
 
   if (!copied(node, style, scene, passed)) {
-    return over || !murkyFore(node, style)
-      ? null
-      : {
-          haze: murkOf(scene, el, style),
-          last,
-          over,
-          passed: listed(passed),
-          rect: node.rect,
-          style,
-        };
+    return hazedFore(node, scene, style, {
+      last,
+      over,
+      passed: listed(passed),
+    });
   }
 
   const block = blockOf(el, "absolute");
   const box = slid(style) ? sweptPseudo(block, style) : pseudoBox(block, style);
   const rect = flatRect(box, scene.frame, slipFor(scene, el));
 
-  if (over && frostedOver(scene, style)) {
+  if (over && frostedOver(scene, el, style)) {
     return slid(style) && hollow(style, rect, scene.lines) ? "none" : null;
   }
 
-  scene.capped ||= over && caps(scene, style, box, rect);
+  if (over && caps(scene, style, box, rect)) {
+    scene.capped = true;
+    scene.dense ||= murkOf(scene, el, style).alpha > SHEER;
+  }
 
   scene.stirs.push(...stirsIn(el));
 
@@ -4881,7 +5038,6 @@ const pollFor = (scene: Scene): void => {
 
 const liftable = (node: Node, scene: Scene): boolean =>
   scene.frame === null &&
-  node.fore === null &&
   !tilted(node.style) &&
   node.style.display !== "inline";
 
@@ -4896,6 +5052,12 @@ const lifterOf =
 
     if (vector !== null) {
       return { ...layer, image: `url("${vector}")` };
+    }
+
+    if (node.fore !== null) {
+      facts.loading ||= url !== undefined && awaited(scene, url);
+
+      return null;
     }
 
     const shown = backdropIn(el, layer, { reach, rect, style }, wakeOf(scene));
@@ -5958,10 +6120,12 @@ const blendFree = (scene: Scene): boolean =>
 
 const hazed = (
   { el }: Node,
-  { alpha, tones }: Haze,
+  { alpha, loading = false, tones }: Haze,
   scene: Scene,
   facts: Facts
 ): string => {
+  facts.loading ||= loading;
+
   const place = `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;visibility:visible;opacity:${alpha}`;
 
   facts.unknown += 1;
@@ -7245,7 +7409,8 @@ const pastGlass = (
   above: boolean,
   band: boolean
 ): boolean =>
-  scene.glass !== null && (above || (band && !scene.glass.contains(node)));
+  scene.glass !== null &&
+  (scene.glass.contains(node) ? above && band : above || band);
 
 const STACKED = /^(?:block|flow-root|flex)$/u;
 
@@ -8365,6 +8530,7 @@ const sceneOf = (
         above: new Set(),
         clear: new Set(),
         capped: false,
+        dense: false,
         glass: glass.el,
         inChain: new Set(chain),
         ink: inkRects(request.el, turner(frame)),
@@ -8707,7 +8873,7 @@ const drafted = (
     top,
     twin,
     type,
-    veiled: scene.above.size > 0 || scene.capped,
+    veiled: scene.above.size > 0 || scene.dense,
     clear: [...scene.clear],
     waits,
     win,

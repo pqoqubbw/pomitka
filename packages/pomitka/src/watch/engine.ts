@@ -175,6 +175,12 @@ type Spot = { readonly from: Element; readonly boxes: readonly Box[] };
 
 type Kept = { ref: WeakRef<Change>; items: number };
 
+const LED_MS = 1000;
+
+const SCROLL_GAP_MS = 150;
+
+const SCROLL_LEAD_MS = 50;
+
 const QUIET_MS = 150;
 const MAX_WAIT_MS = 1000;
 const MINOR_WAIT_MS = 300;
@@ -813,6 +819,17 @@ const createEngine = (options: EngineOptions): Engine => {
   let lastInput = Number.NEGATIVE_INFINITY;
   let lastPress = Number.NEGATIVE_INFINITY;
   let lastSpot = { x: win.scrollX, y: win.scrollY };
+  let scrollStart = Number.NEGATIVE_INFINITY;
+  const restyles = new WeakMap<Element, { free: number; led: number }>();
+
+  const ledByScroll = (): boolean =>
+    lastPress < lastScroll && performance.now() - lastScroll < LED_MS;
+
+  const beforeScroll = (at: number): boolean =>
+    at <= scrollStart &&
+    scrollStart - at < SCROLL_LEAD_MS &&
+    !(lastPress <= at && at - lastPress < SCROLL_GAP_MS);
+
   let firstSignal = 0;
   let timer = 0;
   let resizeTimer = 0;
@@ -868,14 +885,25 @@ const createEngine = (options: EngineOptions): Engine => {
       return target;
     },
     targetSize,
-    trail: () => {
-      if (win.scrollX !== lastSpot.x || win.scrollY !== lastSpot.y) {
-        return 0;
+    led: (els, since) => {
+      let known = false;
+
+      for (const el of els) {
+        const { free = 0, led = 0 } = restyles.get(el) ?? {};
+
+        if (free > since && !beforeScroll(free)) {
+          return false;
+        }
+
+        known ||= led > since || free > since;
       }
 
-      return lastPress >= lastScroll
-        ? Number.POSITIVE_INFINITY
-        : performance.now() - lastScroll;
+      return known ||
+        win.scrollX !== lastSpot.x ||
+        win.scrollY !== lastSpot.y ||
+        ledByScroll()
+        ? true
+        : null;
     },
     win,
     world,
@@ -3938,11 +3966,22 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const intake = (records: readonly MutationRecord[]): void => {
+    const cause = ledByScroll() ? "led" : "free";
+
     for (const record of records) {
       const el = elementOfNode(record.target);
 
       if (!el || !(isOwn(el) || onlyOwn(record))) {
         world.note(record);
+      }
+
+      if (el && record.type === "attributes") {
+        restyles.set(el, {
+          free: 0,
+          led: 0,
+          ...restyles.get(el),
+          [cause]: performance.now(),
+        });
       }
     }
   };
@@ -4077,6 +4116,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (scrolled instanceof Element && now - lastInput > INPUT_MS) {
       return;
+    }
+
+    if (now - lastScroll > SCROLL_GAP_MS) {
+      scrollStart = now;
     }
 
     lastScroll = now;

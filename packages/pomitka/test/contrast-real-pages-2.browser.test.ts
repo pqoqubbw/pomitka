@@ -1518,6 +1518,20 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <svg width="0" height="0" style="position: absolute"><filter id="rv-noise"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4" stitchTiles="stitch"/></filter><filter id="rv-goo"><feGaussianBlur in="SourceGraphic" stdDeviation="8"/><feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 18 -7"/></filter></svg>
+      <section style="position: relative; isolation: isolate; width: 440px; padding: 20px; background: rgb(255, 109, 25); color: rgb(96, 22, 22); font: 16px/24px sans-serif">
+        <span data-expect="contrast:review">Agents finish a fix in minutes</span>
+        <span style="color: rgb(20, 4, 4)">Undo is a fire drill</span>
+        <div style="position: absolute; inset: 0; z-index: 9999; mix-blend-mode: multiply; opacity: 0.035; pointer-events: none; filter: url(#rv-noise)"></div>
+      </section>
+      <section style="position: relative; width: 440px; padding: 20px; background: rgb(255, 109, 25); color: rgb(96, 22, 22); font: 16px/24px sans-serif">
+        <span>Changes nobody can see</span>
+        <div style="position: absolute; inset: 0; pointer-events: none; filter: url(#rv-goo)"></div>
+      </section>`,
+    name: "ravion.com copy under an empty layer whose SVG filter makes noise of its own stays for review near the threshold, and a filter that only bends what the layer holds changes nothing",
+  },
+  {
+    html: `
       <style>
         .cb-nav { position: relative; width: 256px; height: 160px; background: rgb(255, 255, 255); color: rgb(82, 82, 82); font: 14px/32px sans-serif; }
         .cb-scroll { height: 100%; overflow-y: auto; }

@@ -939,6 +939,11 @@ const turnedFrom = (
   );
 };
 
+const rolled = (node: Element): { x: number; y: number } =>
+  node === DOC.scrollingElement(document)
+    ? { x: 0, y: 0 }
+    : { x: node.scrollLeft, y: node.scrollTop };
+
 const paddingBox = (node: Element, by: Scale = UNSCALED): DOMRect => {
   const r = node.getBoundingClientRect();
 
@@ -956,7 +961,15 @@ const boxOfBlock = (
   by: Scale = UNSCALED
 ): DOMRect => {
   if (holder !== null) {
-    return paddingBox(holder, by);
+    const box = paddingBox(holder, by);
+    const { x, y } = rolled(holder);
+
+    return new DOMRect(
+      box.left - x * by.x,
+      box.top - y * by.y,
+      box.width,
+      box.height
+    );
   }
 
   return free === "fixed"

@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { SPOT_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS } from "./helpers";
 import { settle } from "./settle";
+
+const NESTS = server.browser === "chromium";
 
 const spotOr = (reason: string): string => (REPLAYS ? SPOT_REASON : reason);
 
@@ -69,6 +72,9 @@ const tint = (id: string, mode: string, color: string): string =>
 
 const mock = (id: string, place: string): string =>
   `<div style="position: relative; height: 100px"><div style="position: absolute; left: 20px; ${place}; transform: scale(0.9); transform-origin: 0 0; color: #fff"><span id="${id}">A label in a scaled mock-up</span></div></div>`;
+
+const filmOf = (peak: number): string =>
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 ${peak} 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
 
 describe("contrast with pseudo-element fills", () => {
   afterEach(() => {
@@ -549,7 +555,9 @@ describe("contrast with pseudo-element fills", () => {
       .toStrictEqual([
         "edge:review:a pseudo-element paints over or under the text",
         "pale:certain:",
-        "strong:review:a pseudo-element paints over or under the text",
+        ...(NESTS
+          ? []
+          : ["strong:review:a pseudo-element paints over or under the text"]),
         "twice:review:a pseudo-element paints over or under the text",
         "weak:certain:",
       ]);
@@ -575,9 +583,97 @@ describe("contrast with pseudo-element fills", () => {
       .poll(() => snapshot(engine))
       .toStrictEqual([
         "edge:review:a pseudo-element paints over or under the text",
-        "weak:certain:",
+        ...(REPLAYS
+          ? ["weak:certain:"]
+          : [
+              "ink:review:a pseudo-element paints over or under the text",
+              "weak:review:a pseudo-element paints over or under the text",
+            ]),
       ]);
   });
+
+  it.each([
+    [
+      "faint",
+      0.2,
+      [
+        "edge:review:a pseudo-element paints over or under the text",
+        "weak:certain:",
+      ],
+    ],
+    [
+      "heavy",
+      2,
+      [
+        "edge:review:a pseudo-element paints over or under the text",
+        "ink:review:a pseudo-element paints over or under the text",
+        "weak:review:a pseudo-element paints over or under the text",
+      ],
+    ],
+  ] as const)(
+    "bounds a %s film of grain that a pseudo-element fixes over the whole page",
+    async (_name, peak, want) => {
+      document.body.innerHTML = `
+        <style>
+          .film { position: relative; isolation: isolate; width: 300px; background: #0a0b0e; ${FONT} }
+          .film::before { content: ""; position: fixed; inset: 0; z-index: 200; pointer-events: none; opacity: 0.45; background-image: ${filmOf(peak)}; }
+          .film p { margin: 0 }
+        </style>
+        <div class="film"><p id="ink" style="color: #f4f4f5">Light on dark</p><p id="weak" style="color: #3a3d44">Dim on dark</p><p id="edge" style="color: #7a7d84">Close to the line</p></div>
+      `;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await engine.flushNow();
+
+      await expect
+        .poll(() => snapshot(engine))
+        .toStrictEqual(
+          NESTS
+            ? [...want]
+            : ["edge", "ink", "weak"].map(
+                (id) =>
+                  `${id}:review:a pseudo-element paints over or under the text`
+              )
+        );
+    }
+  );
+
+  it.each([0, 100])(
+    "follows a pseudo-element that scrolls with its box, scrolled by %s px",
+    async (top) => {
+      document.body.innerHTML = `
+        <style>
+          .reel { position: relative; width: 300px; height: 200px; overflow: auto; background: #fff; ${FONT} }
+          .reel::before { content: ""; position: absolute; inset: 0; background: linear-gradient(#111, #222); }
+          .reel p { position: relative; margin: 0; padding: 210px 0 600px; }
+        </style>
+        <div class="reel"><p id="dark" style="color: #111">Below the fill</p></div>
+        <div class="reel"><p id="pale" style="color: #fff">Below the fill</p></div>
+      `;
+
+      for (const reel of document.querySelectorAll(".reel")) {
+        reel.scrollTop = top;
+      }
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await engine.flushNow();
+
+      await expect
+        .poll(() => snapshot(engine))
+        .toStrictEqual(
+          REPLAYS
+            ? ["pale:certain:"]
+            : ["dark", "pale"].map(
+                (id) =>
+                  `${id}:review:a pseudo-element paints over or under the text`
+              )
+        );
+    }
+  );
 
   it("ignores a mask of small marks and a block at the edge of a section when the text stays clear of them", async () => {
     const mark = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 2 8 5 5 8 2 5z'/%3E%3C/svg%3E")`;

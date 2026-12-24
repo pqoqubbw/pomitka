@@ -130,6 +130,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges text on a frosted panel (`backdrop-filter`) that lies under it as a sibling. It counts every color the blur could show through the fill of the panel.
 - `contrast` reads a gradient that `body::before` or another pseudo-element fixes behind the whole page, and bounds a blended one by its opacity.
 - `contrast` reads the pseudo-elements of a box that scrolls, such as a paper texture over a section with `overflow: hidden`. Text in such a box used to be left to `review`.
+- `contrast` bounds a film of SVG noise that a pseudo-element lays over the page by the strength and the tones of the noise, so text far from the threshold gets a verdict. It also judges text on a frosted card through the ring or the sheen drawn over the card.
+- `contrast` counts an empty element with an SVG filter that draws on its own, such as `feTurbulence`, as a layer over the text. Text under it used to pass on colors nobody sees.
+- `contrast` tells a header the page restyles on scroll from a theme change by when the change happened, so a click or a key press right after a scroll no longer changes the verdict.
 
 ## 0.0.3 (2026-12-15)
 

@@ -98,7 +98,7 @@ type RuleContext = {
   slice: <T>(key: string, create: () => T) => T;
   rescan?: () => void;
   recheck?: (el: Element) => void;
-  trail?: () => number;
+  led?: (els: Iterable<Element>, since: number) => boolean | null;
   world?: World;
 };
 

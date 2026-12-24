@@ -18,6 +18,7 @@ type Drawing = {
   data: string;
   blur: number;
   strength: number;
+  tones: readonly [readonly number[], readonly number[]];
   view: readonly [number, number] | null;
 };
 
@@ -37,6 +38,13 @@ const STIRRING_SVG =
   /<(?:animate\w*|set|image|foreignObject|feImage|script)\b|@keyframes|@media|@container|@import|animation|blur\(|drop-shadow\(|light-dark\(|<style\b[^>]*\smedia\b/iu;
 
 const VIEW_BOX = /<svg\b[^>]*?\sviewBox\s*=\s*["'](?<box>[^"']*)["']/iu;
+
+const SIDES_IN =
+  /<svg\b(?=[^>]*?\swidth\s*=\s*["'](?<wide>[\d.]+)(?:px)?["'])[^>]*?\sheight\s*=\s*["'](?<tall>[\d.]+)(?:px)?["']/iu;
+
+const NOISE = /<feTurbulence\b/iu;
+
+const NOISE_SLACK = 1.25;
 
 const DEVIATION = /\sstdDeviation\s*=\s*["'](?<amount>[^"']*)["']/giu;
 
@@ -1218,6 +1226,11 @@ const schemedAs = (raw: string, scheme: string): string =>
     )
   )}`;
 
+const ANY_SHADE: Drawing["tones"] = [
+  [0, 0, 0],
+  [BYTE, BYTE, BYTE],
+];
+
 const drawingOf = (bytes: Uint8Array): Drawing | null => {
   const text = new TextDecoder().decode(bytes);
   const plain = text.replaceAll(SCHEMED, "");
@@ -1246,14 +1259,44 @@ const drawingOf = (bytes: Uint8Array): Drawing | null => {
         dark: plain === text ? null : schemedAs(raw, "dark"),
         data: schemedAs(raw, "light"),
         strength: 1,
+        tones: ANY_SHADE,
         view: wide > 0 && tall > 0 ? [wide, tall] : null,
       };
+};
+
+const UNMEASURED = { strength: 1, tones: ANY_SHADE };
+
+const SHADE_SLACK = 13;
+
+const FADED = 2;
+
+const sparseTones = (data: Uint8ClampedArray): Drawing["tones"] => {
+  const low = [BYTE, BYTE, BYTE];
+  const high = [0, 0, 0];
+
+  for (let at = 0; at < data.length; at += 4) {
+    if ((data[at + 3] ?? 0) > FADED) {
+      for (let channel = 0; channel < 3; channel += 1) {
+        const level = data[at + channel] ?? 0;
+
+        low[channel] = Math.min(low[channel] ?? 0, level);
+        high[channel] = Math.max(high[channel] ?? 0, level);
+      }
+    }
+  }
+
+  return low.every((level, channel) => level <= (high[channel] ?? 0))
+    ? [
+        low.map((level) => Math.max(0, level - SHADE_SLACK)),
+        high.map((level) => Math.min(BYTE, level + SHADE_SLACK)),
+      ]
+    : ANY_SHADE;
 };
 
 const strengthOf = async (
   bytes: Uint8Array<ArrayBuffer>,
   [wide, tall]: readonly [number, number]
-): Promise<number> => {
+): Promise<Pick<Drawing, "strength" | "tones">> => {
   const scale = Math.min(1, STRENGTH_SIDE / Math.max(wide, tall));
   const width = Math.max(1, Math.round(wide * scale));
   const height = Math.max(1, Math.round(tall * scale));
@@ -1263,7 +1306,7 @@ const strengthOf = async (
   });
 
   if (paint === null) {
-    return 1;
+    return UNMEASURED;
   }
 
   paint.drawImage(picture, 0, 0, width, height);
@@ -1275,7 +1318,10 @@ const strengthOf = async (
     most = Math.max(most, data[at] ?? 0);
   }
 
-  return Math.min(1, most / BYTE + STRENGTH_SLACK);
+  return {
+    strength: Math.min(1, most / BYTE + STRENGTH_SLACK),
+    tones: sparseTones(data),
+  };
 };
 
 const sizedDrawing = async (
@@ -1284,18 +1330,34 @@ const sizedDrawing = async (
   const drawing = drawingOf(bytes);
 
   if (
-    drawing?.view === null ||
     drawing === null ||
-    drawing.blur === 0 ||
     drawing.dark !== null ||
     typeof OffscreenCanvas !== "function"
   ) {
     return drawing;
   }
 
+  const text = new TextDecoder().decode(bytes);
+  const noisy = NOISE.test(text);
+  const { tall, wide } = SIDES_IN.exec(text)?.groups ?? {};
+  const sides =
+    drawing.view ??
+    (noisy && Number(wide) > 0 && Number(tall) > 0
+      ? ([Number(wide), Number(tall)] as const)
+      : null);
+
+  if (sides === null || !(noisy || drawing.blur > 0)) {
+    return drawing;
+  }
+
+  const { strength, tones } = await strengthOf(bytes, sides).catch(
+    () => UNMEASURED
+  );
+
   return {
     ...drawing,
-    strength: await strengthOf(bytes, drawing.view).catch(() => 1),
+    strength: noisy ? Math.min(1, strength * NOISE_SLACK) : strength,
+    tones,
   };
 };
 
