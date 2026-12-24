@@ -103,6 +103,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` copies only the shapes of an inline `svg` that reach the text, so a large illustration or a pattern with hundreds of shapes no longer turns the text next to it into `review`.
 - `contrast` asks about text that an animated SVG shape can travel over, also while the shape is far away from it.
 - `contrast` follows the browser on what clips a text: `overflow` on an inline element clips nothing, and a query container does not hold absolutely positioned text. Tooltips and badges in such boxes used to pass without a look.
+- `contrast` sees a sticky layer under a text of the same section, such as a photo that stays in place while the headline scrolls over it. The section's own background used to hide the layer from the check, so faint text could pass.
+- `contrast` checks many texts over one large inline SVG faster. A page with 300 texts over a drawing of 3,000 shapes takes about 0.2 seconds instead of 3.
 - `contrast` no longer counts the background of a scroll box under absolutely positioned text that has left the box.
 
 ## 0.0.3 (2026-12-15)

@@ -37,6 +37,7 @@ import {
   MEDIA,
   namedForTransition,
   paintsAbove,
+  paintsBelow,
   paintsOver,
   raisedIn,
 } from "./order";
@@ -3323,7 +3324,8 @@ const sealed = (
   el: Element,
   island: Island,
   text: DOMRect,
-  ctx: RuleContext
+  ctx: RuleContext,
+  under: Element | null = null
 ): boolean => {
   const box = inIsland(text, island, ctx);
   const near = (
@@ -3345,6 +3347,7 @@ const sealed = (
           ? stillUpTo(el, painter.el, index)
           : still(painter.el, index)) &&
         levelOf(painter.el, ctx)?.el === own.el &&
+        (under === null || paintsBelow(under, painter.el)) &&
         sealedBy(painter.el, own.el, text)
     )
   );
@@ -3544,7 +3547,7 @@ const pinnedCover = (
         },
         ctx
       ) &&
-      !(deep && sealed(index, el, island, text, ctx))
+      !(deep && sealed(index, el, island, text, ctx, pin.el))
     );
   });
 

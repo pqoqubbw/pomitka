@@ -36,6 +36,10 @@ describe("text outside the box that holds it", () => {
       `<div style="height: 100px; background: #fff"><a href="#menu" style="position: relative; overflow: hidden; color: #111" ${PASSES}>Menu<span style="position: absolute; left: 0; top: 26px; background: #eee; color: #bbb" ${FAILS}>Open the menu</span></a></div>`,
     ],
     [
+      "a tooltip inside an inline button with hidden overflow",
+      `<div style="height: 100px; background: #fff"><button type="button" style="display: inline; position: relative; overflow: hidden; border: 0; background: #fff; color: #111; font: 16px/20px Arial" ${PASSES}>Menu<span style="position: absolute; left: 0; top: 60px; color: #bbb" ${PASSES}>Open the menu</span></button></div>`,
+    ],
+    [
       "white text that leaves a white scroller for a dark page",
       `<div style="position: relative; height: 120px; background: #111"><nav style="overflow-y: auto; height: 40px; background: #fff"><div style="position: absolute; top: 50px; color: #fff" ${PASSES}>Our products</div></nav></div>`,
     ],

@@ -86,7 +86,7 @@ import { pause, soleUrl, stillLoading, vectorAt, whenStill } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
 import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
-import { partMisses } from "./svg-ink";
+import { partReach } from "./svg-ink";
 import { SVG_NS, HTML_NS } from "./text";
 import { ownLinear } from "./tilt";
 
@@ -2068,6 +2068,7 @@ const stopsOf = (el: Element, sketch: Sketch): string | null => {
 
     if (
       attrs === null ||
+      kid.firstElementChild !== null ||
       tinted(style.getPropertyValue("stop-color")) ||
       offBase(style, base, "clip-rule")
     ) {
@@ -2756,42 +2757,96 @@ const sizedByParts = (
   );
 };
 
-const nearParts = (
-  svg: Element,
-  region: DOMRect,
-  ctx: RuleContext
-): ReadonlySet<Element> | null => {
-  const near = new Set<Element>();
+type Bit = {
+  el: Element;
+  kids: readonly Bit[] | null;
+  reach: DOMRect | null;
+};
+
+const partsOf = (svg: Element, ctx: RuleContext): readonly Bit[] | null => {
+  if (svg.querySelectorAll("*").length > MAX_PARTS) {
+    return null;
+  }
+
   const moved = new Set(
     stirsOf(svg, ctx).map(({ effect }) =>
       effect instanceof KeyframeEffect ? effect.target : null
     )
   );
+  const { left, top } = svg.getBoundingClientRect();
 
-  if (svg.querySelectorAll("*").length > MAX_PARTS) {
-    return null;
-  }
+  const reachIn = (
+    part: Element,
+    style: CSSStyleDeclaration
+  ): DOMRect | null => {
+    const box = LOOSE.has(tagOf(part)) ? partReach(part, style) : null;
 
-  const visit = (host: Element, held: boolean): boolean => {
-    let kept = false;
+    return (
+      box && new DOMRect(box.left - left, box.top - top, box.width, box.height)
+    );
+  };
 
-    for (const part of host.children) {
-      const tag = tagOf(part);
-      const style = getComputedStyle(part);
+  const visit = (host: Element, held: boolean): Bit[] => {
+    const parts: Bit[] = [];
+
+    for (const el of host.children) {
+      const tag = tagOf(el);
+      const style = getComputedStyle(el);
 
       if (UNDRAWN.has(tag) || style.display === "none") {
         continue;
       }
 
-      const whole = held || moved.has(part);
+      const whole = held || moved.has(el);
 
-      const stays =
+      parts.push(
         tag === "g"
-          ? visit(part, whole || sizedByParts(part, style, ctx))
-          : whole || !LOOSE.has(tag) || !partMisses(part, style, region);
+          ? {
+              el,
+              kids: visit(el, whole || sizedByParts(el, style, ctx)),
+              reach: null,
+            }
+          : { el, kids: null, reach: whole ? null : reachIn(el, style) }
+      );
+    }
+
+    return parts;
+  };
+
+  return visit(svg, moved.has(svg) || moved.has(null));
+};
+
+const nearParts = (
+  svg: Element,
+  region: DOMRect,
+  ctx: RuleContext
+): ReadonlySet<Element> | null => {
+  const all = ctx.pass(
+    "replay:parts",
+    () => new Map<Element, readonly Bit[] | null>()
+  );
+  let parts = all.get(svg);
+
+  if (parts === undefined) {
+    parts = partsOf(svg, ctx);
+    all.set(svg, parts);
+  }
+
+  if (parts === null) {
+    return null;
+  }
+
+  const near = new Set<Element>();
+
+  const visit = (items: readonly Bit[]): boolean => {
+    let kept = false;
+
+    for (const { el, kids, reach } of items) {
+      const stays =
+        kids === null ? reach === null || meets(reach, region) : visit(kids);
 
       if (stays) {
-        near.add(part);
+        near.add(el);
         kept = true;
       }
     }
@@ -2799,7 +2854,7 @@ const nearParts = (
     return kept;
   };
 
-  visit(svg, moved.has(svg) || moved.has(null));
+  visit(parts);
 
   return near;
 };
@@ -2827,27 +2882,18 @@ const nearVector = (
     return null;
   }
 
-  const own = el.getBoundingClientRect();
-  const region = new DOMRect(
-    reach.left + own.left - rect.left,
-    reach.top + own.top - rect.top,
-    reach.width,
-    reach.height
-  );
+  const left = reach.left - rect.left;
+  const top = reach.top - rect.top;
   const seen = ctx.pass(
     "replay:near",
     () => new Map<Element, Map<string, Vector | null>>()
   );
   const known = seen.get(el) ?? new Map<string, Vector | null>();
-  const key = [
-    region.left - own.left,
-    region.top - own.top,
-    region.width,
-    region.height,
-  ].join(" ");
+  const key = [left, top, reach.width, reach.height].join(" ");
   let vector = known.get(key);
 
   if (vector === undefined) {
+    const region = new DOMRect(left, top, reach.width, reach.height);
     const near = staysPut(el) ? nearParts(el, region, ctx) : null;
 
     vector = near === null ? null : sketched(el, ctx, near);

@@ -1,3 +1,4 @@
+import { tagOf } from "./dom";
 import { SVG_NS } from "./text";
 
 const HOLDING_CHANGES =
@@ -45,6 +46,8 @@ const UNCLIPPED =
   /^(?:contents|inline|table-(?:row|column)(?:-group)?|table-(?:header|footer)-group)$/u;
 
 const canClip = (el: Element, style: CSSStyleDeclaration): boolean =>
-  !UNCLIPPED.test(style.display) || el.namespaceURI === SVG_NS;
+  !UNCLIPPED.test(style.display) ||
+  el.namespaceURI === SVG_NS ||
+  (style.display === "inline" && tagOf(el) === "button");
 
 export { canClip, CONTAINED, escapeOf, holds, holdsAbsolute, holdsFixed };

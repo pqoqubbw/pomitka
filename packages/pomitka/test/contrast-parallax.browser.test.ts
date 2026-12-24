@@ -22,6 +22,17 @@ const DARK = "rgb(17, 17, 17)";
 const REVIEW = 'data-expect="contrast:review"';
 const FAILS = 'data-expect="contrast:certain"';
 
+const PAIR = `<img alt="" src="${PHOTO}" style="position: absolute; right: 0; width: 50%; height: 100%">`;
+
+const half = (place: string, at: string, more = "", want = REVIEW): string =>
+  section(
+    "transform: translateY(-180px)",
+    `<div style="${at}">${words(WHITE, want)}</div>`
+  ).replace(
+    /<img [^>]*>/u,
+    `<img alt="" src="${PHOTO}" style="position: absolute; ${place}; height: 100%">${more}`
+  );
+
 describe("a photo that a script slides behind a section", () => {
   let engine: Engine | null = null;
 
@@ -47,6 +58,22 @@ describe("a photo that a script slides behind a section", () => {
     [
       "asks when the translate property moves the photo",
       section("translate: 0 -180px", words(WHITE, REVIEW)),
+    ],
+    [
+      "asks about words in the way of a photo that fills half the frame",
+      half("right: 0; width: 50%", "margin-left: 240px"),
+    ],
+    [
+      "asks about words in the way of one of two photos",
+      half("left: 0; width: 50%", "", PAIR),
+    ],
+    [
+      "fails words beside the way of a photo that fills half the frame",
+      half("right: 0; width: 40%", "width: 160px", "", FAILS),
+    ],
+    [
+      "asks about words on a panel that a script moves as well",
+      `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100px)"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div><div style="position: absolute; left: 0; top: 0; width: 300px; height: 60px; background: #fff; transform: translateY(5px)"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,
     ],
     [
       "fails words beside a small photo that a script placed",

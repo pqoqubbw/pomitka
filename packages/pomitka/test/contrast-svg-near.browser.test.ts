@@ -86,6 +86,13 @@ describe("a large drawing under a text", () => {
       ),
     ],
     [
+      "a gradient whose stops change color",
+      scene(
+        `<defs><linearGradient id="blink"><stop stop-color="#222"><animate attributeName="stop-color" values="#222;#fff;#222" dur="30s" repeatCount="indefinite"/></stop><stop offset="1" stop-color="#222"/></linearGradient></defs><rect x="30" y="170" width="200" height="50" fill="url(#blink)"/>`,
+        REVIEW
+      ),
+    ],
+    [
       "a dot that travels over the drawing",
       scene(
         '<circle r="4" fill="#111"><animateMotion dur="9s" repeatCount="indefinite" path="M0 0H400V200H0Z"/></circle>',

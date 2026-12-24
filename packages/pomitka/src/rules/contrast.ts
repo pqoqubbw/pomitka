@@ -9888,7 +9888,17 @@ const slidBy = (layer: Element): number => {
   return Number(shift ?? 0);
 };
 
-type Stage = { frame: Element; layer: Element };
+type Stage = {
+  frame: Element;
+  layer: Element;
+  pictures: readonly Element[];
+};
+
+const NOTABLE = 0.25;
+
+const notable = (picture: DOMRect, port: DOMRect): boolean =>
+  picture.width >= port.width * NOTABLE &&
+  picture.height >= port.height * NOTABLE;
 
 const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
   if (slidBy(layer) === 0) {
@@ -9912,26 +9922,24 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
   const box = rectOf(layer, ctx);
   const port = rectOf(frame, ctx);
   const open = box.top > port.top + 1 || box.bottom < port.bottom - 1;
+  const spans =
+    box.left <= port.left + 1 &&
+    box.right >= port.right - 1 &&
+    box.height >= port.height - 1;
 
-  const fills = (part: Element): boolean => {
-    const rect = rectOf(part, ctx);
+  if (!open || !spans || port.height <= 0 || !layer.checkVisibility(SHOWN)) {
+    return null;
+  }
 
-    return (
-      rect.left <= port.left + 1 &&
-      rect.right >= port.right - 1 &&
-      rect.height >= port.height - 1 &&
-      part.checkVisibility(SHOWN)
-    );
-  };
+  const pictures =
+    matchesOf(layer, PICTURES) || readLayer(layer, ctx).image !== null
+      ? [layer]
+      : [...layer.querySelectorAll(PICTURES)].filter(
+          (part) =>
+            part.checkVisibility(SHOWN) && notable(rectOf(part, ctx), port)
+        );
 
-  return open &&
-    port.height > 0 &&
-    fills(layer) &&
-    (matchesOf(layer, PICTURES) ||
-      readLayer(layer, ctx).image !== null ||
-      [...layer.querySelectorAll(PICTURES)].some(fills))
-    ? { frame, layer }
-    : null;
+  return pictures.length === 0 ? null : { frame, layer, pictures };
 };
 
 const stagesOf = (ctx: RuleContext): readonly Stage[] =>
@@ -9940,6 +9948,19 @@ const stagesOf = (ctx: RuleContext): readonly Stage[] =>
       (layer) => stageOf(layer, ctx) ?? []
     )
   );
+
+const unmoved = (style: CSSStyleDeclaration): boolean =>
+  style.transform === "none" && style.translate === "none";
+
+const passesBy = (
+  picture: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const { left, right } = rectOf(picture, ctx);
+
+  return left < text.right && right > text.left;
+};
 
 const flooredOver = (
   layer: Element,
@@ -9957,6 +9978,7 @@ const flooredOver = (
         !item.contains(el) &&
         sealsBelow(item, text, ctx) &&
         solidStep(readLayer(item, ctx).style) &&
+        unmoved(readLayer(item, ctx).style) &&
         paintsBelow(layer, item) &&
         paintsBelow(item, el)
     )
@@ -9970,7 +9992,7 @@ const besideStage = (
 ): boolean => {
   const text = el.getBoundingClientRect();
 
-  return stagesOf(ctx).some(({ frame, layer }) => {
+  return stagesOf(ctx).some(({ frame, layer, pictures }) => {
     const port = rectOf(frame, ctx);
 
     if (
@@ -9981,6 +10003,7 @@ const besideStage = (
       text.bottom <= port.top ||
       text.top >= port.bottom ||
       contains(rectOf(layer, ctx), text) ||
+      !pictures.some((picture) => passesBy(picture, text, ctx)) ||
       flooredOver(layer, el, text, ctx)
     ) {
       return false;
