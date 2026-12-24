@@ -3742,6 +3742,92 @@ const parked = (
   return track !== null && !meets(track, boxOf(rest.at));
 };
 
+const ridesOnLid = (
+  node: Element,
+  over: (lid: Element) => boolean
+): boolean => {
+  const box = boxOf(node.getBoundingClientRect());
+  let lid = false;
+
+  for (
+    let at: Element | null = node;
+    at !== null && over(at);
+    at = flatParentOf(at)
+  ) {
+    const s = getComputedStyle(at);
+
+    if (s.display !== "contents") {
+      lid =
+        clearPaint(s) &&
+        s.clipPath === "none" &&
+        (lid ||
+          (s.backgroundColor.startsWith("rgb(") &&
+            s.backgroundClip === "border-box" &&
+            s.display !== "inline" &&
+            contains(boxOf(at.getBoundingClientRect()), box)));
+    }
+  }
+
+  return lid;
+};
+
+const plainPaint = ({ shadow, spill, style }: Painter): boolean =>
+  !shadow && spill === undefined && style.content === "normal";
+
+const STACKS: ReadonlySet<string> = new Set(["block", "flow-root"]);
+
+const pilesOn = (pin: Element, root: Element, text: DOMRect): boolean => {
+  const parent = root.parentElement;
+
+  if (
+    parent === null ||
+    parent !== pin.parentElement ||
+    pin.assignedSlot !== null ||
+    parent.shadowRoot !== null ||
+    !STACKS.has(getComputedStyle(parent).display) ||
+    !contains(boxOf(root.getBoundingClientRect()), boxOf(text))
+  ) {
+    return false;
+  }
+
+  for (let at: Element | null = root; at !== null; at = at.nextElementSibling) {
+    const s = getComputedStyle(at);
+
+    if (
+      s.float !== "none" ||
+      leadingNumber(s.marginTop) < 0 ||
+      leadingNumber(s.marginBottom) < 0
+    ) {
+      return false;
+    }
+
+    if (at === pin) {
+      return STACKS.has(s.display) && s.transform === "none";
+    }
+  }
+
+  return false;
+};
+
+const passesAsLid = (
+  pin: Pinned,
+  root: Element | null,
+  text: DOMRect,
+  index: Index,
+  ctx: RuleContext
+): boolean =>
+  root !== null &&
+  !pin.fixed &&
+  !pin.below &&
+  getComputedStyle(root).position === "sticky" &&
+  getComputedStyle(root).transform === "none" &&
+  pilesOn(pin.el, root, text) &&
+  innerPainters(pin.el, index, ctx).length === 0 &&
+  paintersOf(index, pin.el, ctx).every(
+    (painter) =>
+      plainPaint(painter) && ridesOnLid(painter.el, (at) => pin.el.contains(at))
+  );
+
 const pinnedCover = (
   index: Index,
   el: Element,
@@ -3776,6 +3862,7 @@ const pinnedCover = (
       pin.el === root ||
       kin.related(pin.el) ||
       parked(pin, rest, index, seen, ctx) ||
+      passesAsLid(pin, root, text, index, ctx) ||
       !(stays
         ? stillOver(pin, text, { index, seen }, ctx)
         : reaches(pin, rect, column, index, seen, ctx)) ||

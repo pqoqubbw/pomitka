@@ -21,6 +21,23 @@ const wall = (move: string, color: string, expects: string): string => `
     </div>
   </section>`;
 
+const pile = (extra: string): string => `
+    <div>
+      <div style="position: sticky; top: calc(100vh - 1200px)">
+        <div style="height: 1200px; background: #fff; font: 15px/20px Arial">
+          <div style="height: 500px"></div>
+          <p style="margin: 0; color: rgb(125, 125, 125)" data-expect="contrast:${extra === "" ? "certain" : "review"}">What is Nowports</p>
+          <p style="margin: 0; color: rgb(60, 60, 60)" data-expect="">Digital freight forwarder</p>
+        </div>
+      </div>
+      <div style="position: sticky; top: 0">
+        <div style="height: 1200px; background: #fff; font: 40px/50px Arial">${extra}
+          <p style="margin: 0; padding: 40px; color: #112" data-expect="">Importing</p>
+        </div>
+      </div>
+    </div>
+    <div style="height: 900px"></div>`;
+
 const GLOW =
   "radial-gradient(circle, rgba(45, 115, 255, 0.18), rgba(0, 0, 0, 0) 62%)";
 
@@ -3431,5 +3448,23 @@ describe("contrast on more rows taken from real pages", () => {
       root.style.overflow = "";
       document.body.style.overflow = "";
     }
+  });
+
+  it("judges text in a sticky section that an opaque section covers whole later (nowports.com)", async () => {
+    document.body.innerHTML = pile("");
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    engine.stop();
+
+    document.body.innerHTML = pile(
+      '<b style="position: absolute; top: -40px; left: 0; width: 200px; height: 30px; background: rgba(0, 0, 0, 0.5)"></b>'
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });
