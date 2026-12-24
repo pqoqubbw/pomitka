@@ -34,6 +34,7 @@ describe("paint near a text", () => {
     engine?.stop();
     engine = null;
     document.body.innerHTML = "";
+    document.body.removeAttribute("style");
     window.scrollTo(0, 0);
   });
 
@@ -440,6 +441,20 @@ describe("paint near a text", () => {
         .edge::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 80px; background: rgba(0, 0, 0, 0.4); animation: beat 200s infinite; }
       </style>
       <div class="edge"><div id="strip" style="position: relative; overflow-x: auto; height: 60px"><p style="width: 900px; margin: 0; padding: 20px 0 0 250px; box-sizing: border-box; font: 14px Arial; color: rgb(102, 102, 102)" ${REVIEW}>Next slide</p></div></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads text over a dim gradient that a page keeps in place", async () => {
+    document.body.style.cssText =
+      "margin: 0; background: radial-gradient(120% 90% at 0% -5%, rgba(13, 17, 47, 0.18) 0%, rgba(0, 0, 0, 0) 62%) fixed, radial-gradient(95% 70% at 20% 38%, rgba(9, 10, 26, 0.07) 0%, rgba(0, 0, 0, 0) 62%) fixed, radial-gradient(105% 95% at 58% 58%, rgba(9, 10, 26, 0.133) 0%, rgba(0, 0, 0, 0) 68%) fixed, radial-gradient(115% 105% at 102% 104%, rgba(3, 3, 7, 0.18) 0%, rgba(0, 0, 0, 0) 70%) fixed, rgb(10, 10, 11)";
+    document.body.innerHTML = `
+      <style>.part { position: relative; isolation: isolate; height: 120px; } .part::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(38% 46% at 12% 62%, rgba(120, 90, 255, 0.12), rgba(0, 0, 0, 0)); }</style>
+      <div class="part"><p style="margin: 0; padding: 20px; color: rgb(237, 237, 237); font: 14px Arial" data-expect-webkit="contrast:review">Pick a carrier</p></div>
+      <div class="part"><p style="margin: 0; padding: 20px; color: rgb(60, 60, 60); font: 14px Arial" data-expect="contrast:certain" data-expect-webkit="contrast:review">Lost</p></div>
+      <div style="height: 3000px"></div>`;
 
     engine = await audit("aa", [contrast]);
 

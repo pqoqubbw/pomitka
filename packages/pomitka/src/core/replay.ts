@@ -1,7 +1,7 @@
 import type { RuleContext } from "../types";
 import { backdropIn } from "./backdrop";
 import type { Layer } from "./backdrop";
-import { parseColor, toLinear } from "./color";
+import { over, parseColor, toLinear } from "./color";
 import type { Rgba } from "./color";
 import {
   inkOver,
@@ -47,6 +47,7 @@ import {
 import type { Snap, Tiles } from "./frames";
 import { SOLID, inkCells, typeOf } from "./glyphs";
 import type { Type } from "./glyphs";
+import { gradientHull } from "./hull";
 import { inkRects, inksMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, PINNED, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
@@ -6234,6 +6235,38 @@ const canvasTiles = (
       );
 };
 
+const pinnedRange = (style: CSSStyleDeclaration): Bound | null => {
+  const base = parseColor(style.backgroundColor);
+  const attached = argsOfList(style.backgroundAttachment);
+
+  if (
+    base === null ||
+    base.outOfGamut ||
+    base.rgba.a < 1 ||
+    !attached.includes("fixed") ||
+    attached.includes("local") ||
+    vivid(style.backgroundImage) ||
+    !argsOfList(style.backgroundImage).every(
+      (image) => image === "none" || PURE_GRADIENT.test(image)
+    )
+  ) {
+    return null;
+  }
+
+  const hull = gradientHull(style, null, new DOMRect());
+
+  return hull === null
+    ? null
+    : boundOf(hull.map((tone) => over(tone, base.rgba)));
+};
+
+const flatCanvas = (tones: Bound, facts: Facts): string => {
+  facts.unknown += 1;
+  facts.hazes.push(tones);
+
+  return `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:var(--h${facts.hazes.length - 1})"></div>`;
+};
+
 const canvasNode = (
   scene: Scene,
   facts: Facts,
@@ -6267,6 +6300,7 @@ const canvasNode = (
     veils: [],
   };
   const tiles = canvasTiles(scene.reach, rect, style, root);
+  const range = pinnedRange(style);
 
   if (
     grouped(root) ||
@@ -6278,7 +6312,7 @@ const canvasNode = (
     lazy(style) ||
     offPalette(style) ||
     style.backgroundClip.includes("text") ||
-    tiles === null
+    (tiles === null && range === null)
   ) {
     return null;
   }
@@ -6291,6 +6325,10 @@ const canvasNode = (
 
   facts.wide ||= vivid(style.backgroundColor) || vivid(style.backgroundImage);
   facts.sheer = sheerCanvas(style);
+
+  if (range !== null) {
+    return flatCanvas(range, facts);
+  }
 
   const fill = `<div style="${escaped(
     `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:${style.backgroundColor}`
@@ -6315,7 +6353,7 @@ const canvasNode = (
 
   return (
     fill +
-    tiles
+    (tiles ?? [])
       .map((tile) => tagged([...placedAt(tile, origin), ...look], ""))
       .join("")
   );

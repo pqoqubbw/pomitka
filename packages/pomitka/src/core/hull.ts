@@ -1524,6 +1524,71 @@ const opaqueGradient = (style: CSSStyleDeclaration): boolean =>
     );
   });
 
+const piledUp = (layers: readonly Rgba[][]): Rgba[] | null => {
+  const [first = null, ...rest] = layers;
+  let hull = first;
+
+  for (const layer of rest) {
+    hull = hull === null ? null : stackWithin(hull, layer);
+  }
+
+  return hull;
+};
+
+const INKS = ["r", "g", "b"] as const;
+
+const OPAQUE_CORNERS = 8;
+
+const rangeOver = (
+  layers: readonly Rgba[][],
+  base: number,
+  ink: (typeof INKS)[number]
+): readonly [number, number] => {
+  let low = base;
+  let high = base;
+
+  for (const layer of layers.toReversed()) {
+    let least = 1;
+    let most = 0;
+
+    for (const { a, [ink]: tone } of layer) {
+      least = Math.min(least, tone * a + low * (1 - a));
+      most = Math.max(most, tone * a + high * (1 - a));
+    }
+
+    low = least;
+    high = most;
+  }
+
+  return [low, high];
+};
+
+const overBase = (
+  layers: readonly Rgba[][],
+  style: CSSStyleDeclaration
+): Rgba[] | null => {
+  const base = parseColor(style.backgroundColor);
+
+  if (
+    base === null ||
+    base.outOfGamut ||
+    base.rgba.a < 1 ||
+    style.backgroundClip.includes("text")
+  ) {
+    return null;
+  }
+
+  const ranges = INKS.map((ink) => rangeOver(layers, base.rgba[ink], ink));
+
+  return Array.from({ length: OPAQUE_CORNERS }, (_, mask) => {
+    const [r = 0, g = 0, b = 0] = ranges.map(([low, high], bit) =>
+      Math.floor(mask / 2 ** bit) % 2 === 0 ? low : high
+    );
+
+    return { a: 1, b, g, r };
+  });
+};
+
 const hullWith = (
   style: CSSStyleDeclaration,
   { box, text }: { box: DOMRect | null; text: DOMRect },
@@ -1556,18 +1621,11 @@ const hullWith = (
           );
     });
 
-  const [first = null, ...rest] = layers;
-  let hull = first;
+  const known = layers.filter((layer) => layer !== null);
 
-  for (const layer of rest) {
-    hull = hull === null || layer === null ? null : stackWithin(hull, layer);
-
-    if (hull === null) {
-      return null;
-    }
-  }
-
-  return hull;
+  return known.length < layers.length || known.length === 0
+    ? null
+    : (piledUp(known) ?? (bounded ? overBase(known, style) : null));
 };
 
 const gradientHull = (

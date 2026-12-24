@@ -85,6 +85,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer applies the opacity loop of a `::before` or `::after` to the text next to it. A pulsing dot or glow used to make readable text fail.
 - `contrast` passes text inside a card that an SVG rectangle outlines, such as a light that runs around the border. It used to treat the whole inside of the rectangle as drawn.
 - `contrast` ignores the focus ring of a link or button next to the text, so its answer stays the same while focus moves.
+- `contrast` reads a drawing part by part. An icon reused with `use`, a photo or a pattern inside an SVG gives `review` only to the text it can reach, not to every text over the drawing.
+- `contrast` reads a page background made of gradients that stay in place while the page scrolls (`background-attachment: fixed`) by the range of its colors.
+- `contrast` knows where a pseudo-element paints when its host is stretched or turned, and asks for a look when a neighbor's pseudo-element may land on the text.
 - `target` keeps a failure in place while the size of the button changes, for example the dots of a carousel. It used to turn into `review` and back with every step.
 - `contrast` finds the fill that a `::before` or `::after` gives a button under `zoom` or `scale()`. White text on such a button could fail at 1:1.
 
