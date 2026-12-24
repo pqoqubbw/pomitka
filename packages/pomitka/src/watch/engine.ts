@@ -1,4 +1,5 @@
 import { accessibleName } from "../core/accname";
+import { tick } from "../core/clock";
 import { veilsMoved } from "../core/cover";
 import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
@@ -3980,7 +3981,7 @@ const createEngine = (options: EngineOptions): Engine => {
           free: 0,
           led: 0,
           ...restyles.get(el),
-          [cause]: performance.now(),
+          [cause]: tick(),
         });
       }
     }

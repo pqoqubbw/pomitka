@@ -524,8 +524,25 @@ const columnPaints = (el: Element, ctx: RuleContext): boolean => {
   return painted;
 };
 
+const POSED = 0.2;
+
+const offPlace = (node: Element): boolean => {
+  if (!(attrOf(node, "style") ?? "").includes("opacity")) {
+    return false;
+  }
+
+  const { opacity, scale, transform, translate } = getComputedStyle(node);
+
+  return (
+    Number(opacity) < 1 &&
+    ([scale, translate].some((move) => move !== "none" && move !== "") ||
+      (transform !== "none" && !new DOMMatrixReadOnly(transform).isIdentity)) &&
+    Element.prototype.getAnimations.call(node).length === 0
+  );
+};
+
 const scripted = (el: Element, ctx: RuleContext): boolean =>
-  driverOf(el, ctx) !== null;
+  driverOf(el, ctx) !== null || offPlace(el);
 
 const groupReason = (
   el: Element,
@@ -11246,9 +11263,20 @@ const failsFaded = (
   }
 
   const last = { ...LAST };
+  const waits = faded.some(([at, opacity]) => opacity <= POSED && offPlace(at));
   let full: Finding | null = null;
 
   try {
+    if (waits) {
+      for (const [at] of faded) {
+        HELD.set(at, 1);
+      }
+
+      if (checkWith(el, ctx) === null && !LAST.held) {
+        return null;
+      }
+    }
+
     for (const share of FADE_SHARES) {
       for (const [at, opacity] of faded) {
         HELD.set(at, opacity + (1 - opacity) * share);

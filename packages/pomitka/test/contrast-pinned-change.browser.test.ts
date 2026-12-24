@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { replayIdle } from "../src/core/replay";
 import { contrast } from "../src/rules/contrast";
@@ -529,6 +529,26 @@ describe("the cause of a change under pinned text", () => {
 
     await scrolledTo(300);
     await pause(60);
+    press();
+
+    await expect(seenFor(engine, 2500)).resolves.toStrictEqual([""]);
+  });
+
+  it("keeps the verdict when the clock is too coarse to part the check from the scroll", async () => {
+    const clock = vi
+      .spyOn(performance, "now")
+      .mockReturnValue(Number(document.timeline.currentTime));
+
+    try {
+      document.body.innerHTML = SWAPPED;
+      window.addEventListener("scroll", toggle);
+      engine = await audit("aa", [contrast]);
+      await engine.flushNow();
+      await scrolledTo(300);
+    } finally {
+      clock.mockRestore();
+    }
+
     press();
 
     await expect(seenFor(engine, 2500)).resolves.toStrictEqual([""]);

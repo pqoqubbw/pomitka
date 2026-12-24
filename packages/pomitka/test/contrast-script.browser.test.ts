@@ -59,6 +59,50 @@ describe("contrast while a script keeps changing the opacity", () => {
     20_000
   );
 
+  it.each(["html", "script"])(
+    "passes text that waits off its place for a reveal when it reads at full strength, with the style set by %s",
+    async (source) => {
+      document.body.innerHTML = `
+        <style>div { background: rgb(255, 255, 255); font: 16px/24px sans-serif } p { margin: 0 } section { margin-bottom: 80px }</style>
+        <div>
+          <section style="opacity:0.12;transform:translateY(46px)"><p id="waits">Waits for its turn</p><p id="faint" style="color: rgb(190, 190, 190)">Faint in the end too</p></section>
+          <section style="opacity:0.12"><p id="dimmed">Dimmed in place</p></section>
+          <section style="opacity:0.4;transform:translateY(46px)"><p id="half">Half way there</p></section>
+        </div>`;
+
+      if (source === "script") {
+        for (const section of document.querySelectorAll("section")) {
+          const { opacity } = section.style;
+
+          section.style.opacity = "";
+          section.style.opacity = opacity;
+        }
+      }
+
+      current = await audit("aa", [contrast]);
+      await current.flushNow();
+
+      const dimmed = source === "script" ? `review:${REVEAL}` : "certain:";
+
+      await vi.waitFor(() => {
+        expect(current && reasons(current)).toStrictEqual([
+          `dimmed:${dimmed}`,
+          "faint:certain:",
+          `half:review:${REVEAL}`,
+        ]);
+      });
+
+      for (const section of document.querySelectorAll("section")) {
+        section.style.opacity = "1";
+        section.style.transform = "none";
+      }
+
+      await vi.waitFor(() => {
+        expect(current && reasons(current)).toStrictEqual(["faint:certain:"]);
+      }, SCRIPT_BUDGET_MS);
+    }
+  );
+
   it.each([
     ["fails", "0.6", "rgb(119, 119, 119)", "certain:"],
     ["passes", "0.6", "rgb(89, 89, 89)", `review:${REVEAL}`],

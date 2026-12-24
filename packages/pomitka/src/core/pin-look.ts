@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { tick } from "./clock";
 import { layersAt, pagePainters } from "./cover";
 import type { Layer } from "./cover";
 import { DOC } from "./doc";
@@ -430,7 +431,7 @@ const homeOf = (el: Element, ctx: RuleContext): Home | null => {
   return {
     look: lookOf(el, rest, ctx),
     rest,
-    seen: performance.now(),
+    seen: tick(),
     turned: Number.NEGATIVE_INFINITY,
   };
 };
@@ -449,7 +450,7 @@ const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
     look.turning === then.turning &&
     changedParts(look, then, PLACES).length === 0
   ) {
-    return { ...home, seen: now };
+    return { ...home, seen: tick() };
   }
 
   const led = ctx.led?.(sourcesOf(el, look, then), home.seen) ?? null;
@@ -459,7 +460,7 @@ const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
     ? {
         look,
         rest: home.rest,
-        seen: now,
+        seen: tick(),
         turned: look.turning ? now : home.turned,
       }
     : null;
