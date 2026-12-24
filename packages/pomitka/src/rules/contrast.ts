@@ -11450,7 +11450,7 @@ type Standing = {
   paused: boolean;
   resumed: boolean;
   since: number | null;
-  state: "open" | "passed" | "unsure";
+  state: "failed" | "open" | "passed" | "unsure";
   waited: number;
 };
 
@@ -11519,6 +11519,14 @@ const recheckAfter = (
 
 const isDrawn = ({ drawing }: Passage): boolean => drawing;
 
+const stateOf = (found: Finding | null): Standing["state"] => {
+  if (found === null) {
+    return "passed";
+  }
+
+  return found.tier === "certain" ? "failed" : "unsure";
+};
+
 const settled = (
   el: Element,
   found: Finding | null,
@@ -11536,7 +11544,7 @@ const settled = (
     paused: false,
     resumed: false,
     since: null,
-    state: found === null ? "passed" : "unsure",
+    state: stateOf(found),
     waited: before.waited + now - (before.since ?? now),
   });
 
@@ -11571,10 +11579,30 @@ const holdOf = (
     return since + FIRST_WAIT_MS;
   }
 
+  if (state === "failed") {
+    return since + SWAP_WAIT_MS;
+  }
+
   return Math.min(
     since + PLAY_WAIT_MS,
     Math.max(crossed, drawnOver(el, ctx) ? since : crossed) + SWAP_WAIT_MS
   );
+};
+
+const stillFails = (
+  el: Element,
+  { data }: Finding,
+  ctx: RuleContext
+): Finding | null => {
+  const kept = keptOf(ctx).get(el);
+  const found = kept?.target === ctx.target ? kept.found : null;
+
+  return found?.tier === "certain" &&
+    data?.fg !== undefined &&
+    data.fg === found.data?.fg &&
+    data.bg === found.data.bg
+    ? found
+    : null;
 };
 
 type Waiting = Standing & { since: number };
@@ -11609,7 +11637,11 @@ const outwaited = (
   const before = judgedOf(ctx).get(el) ?? UNJUDGED;
   const living = passages.filter(({ lives }) => lives);
   const standing = waitingFrom(before, living, now);
-  const left = holdOf(el, living, standing, ctx) - now;
+  const fails = standing.state === "failed" ? stillFails(el, found, ctx) : null;
+  const left =
+    standing.state === "failed" && fails === null
+      ? 0
+      : holdOf(el, living, standing, ctx) - now;
 
   before.cancel?.();
 
@@ -11639,7 +11671,7 @@ const outwaited = (
 
   LAST.held = true;
 
-  return null;
+  return fails;
 };
 
 const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {

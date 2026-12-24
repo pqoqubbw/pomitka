@@ -121,6 +121,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer waits over and over for a text a script fades in when the page is so busy that one check takes longer than 5 seconds. Such a text was missing from the report.
 - `contrast` keeps the answer a text in a fixed or sticky layer got at the top of the page while the page scrolls under it, as long as the layer itself looks the same. A card that waits to fade in, a photo or a pinned section passing under a header no longer changes the answer for the header.
 - `contrast` judges cards in a carousel that fades at its own edges with the fade left out when the text can scroll clear of it. It used to ask about every card with a decoration under the text.
+- `contrast` keeps a failure in place for up to 3 seconds while something moves over the text, if the color of the text and its background stay the same. A falling snowflake or a sliding card no longer turns the failure into "Contrast?" and back.
 
 ## 0.0.3 (2026-12-15)
 

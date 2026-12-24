@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { replayIdle } from "../src/core/replay";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
@@ -254,6 +255,45 @@ describe("pinned layers and moving cards on real sites", () => {
 
     expect(seen).toStrictEqual(times4(seen[0] ?? ""));
     expect(seen[0]).toMatch(/^link:/u);
+  });
+
+  it("keeps a failure while a script moves a snowflake over the text, and asks once the text itself changes (greentoe.com)", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; height: 500px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <p id="words" style="position: absolute; top: 200px; margin: 0; color: rgb(170, 170, 170)">No reviews yet</p>
+        <video id="flake" style="position: absolute; top: 0; left: 0; width: 60px; height: 60px"></video>
+      </div>`;
+
+    const running = await audit("aa", [contrast]);
+    const words = document.querySelector<HTMLElement>("#words");
+    const flake = document.querySelector<HTMLElement>("#flake");
+
+    const verdict = async (shift: number): Promise<string> => {
+      if (flake) {
+        flake.style.transform = `translateY(${shift}px)`;
+      }
+
+      running.rescan();
+      await running.flushNow();
+      await replayIdle();
+      await running.flushNow();
+
+      return [...running.issues.values()].map(({ tier }) => tier).join(" ");
+    };
+
+    engine = running;
+
+    const seen = [await verdict(0), await verdict(180)];
+
+    if (words) {
+      words.style.color = "rgb(150, 150, 150)";
+    }
+
+    expect([...seen, await verdict(181)]).toStrictEqual([
+      "certain",
+      "certain",
+      "review",
+    ]);
   });
 
   it("drops the kept verdict of a button that is disabled off screen", async () => {
