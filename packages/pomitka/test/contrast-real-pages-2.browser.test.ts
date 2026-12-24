@@ -3527,4 +3527,33 @@ describe("contrast on more rows taken from real pages", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it.runIf(REPLAYS)(
+    "reads a fixed fill inside a clipped wrapper that scrolls with the text (hypermile.ai)",
+    async () => {
+      const root = document.documentElement;
+
+      root.style.overflow = "hidden auto";
+      document.body.style.overflow = "hidden";
+
+      document.body.innerHTML = `
+        <div style="position: relative">
+          <div style="position: absolute; inset: 0; clip-path: inset(0)"><div style="position: fixed; inset: 0; background: rgb(62, 48, 113)"></div></div>
+          <div style="position: relative; padding: 40px 20px">
+            <p style="margin: 0; font: 700 39px Arial; color: #fff" data-expect="">State of the art</p>
+            <p style="margin: 0; font: 16px Arial; color: rgb(110, 110, 140)" data-expect="contrast:certain">Fuel saved per truck</p>
+          </div>
+          <div style="height: 3000px"></div>
+        </div>`;
+
+      try {
+        engine = await audit("aa", [contrast]);
+
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      } finally {
+        root.style.overflow = "";
+        document.body.style.overflow = "";
+      }
+    }
+  );
 });

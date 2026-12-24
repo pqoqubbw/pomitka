@@ -4323,15 +4323,23 @@ const clipsKids = (node: Node, style: CSSStyleDeclaration): boolean =>
   node.clips.length > 0 || clipOf(node.el, style).length > 0;
 
 const clipsPast = (
-  node: Node,
+  { clips: outer, el, rect }: Node,
   style: CSSStyleDeclaration,
-  { reach }: Scene
-): boolean =>
-  clipsKids(node, style) &&
-  !(
-    node.clips.length === 0 &&
-    fits(reach, shrunk(node.rect, cornerCut(style, node.rect)), style)
+  scene: Scene
+): boolean => {
+  const past = (own: CSSStyleDeclaration, box: DOMRect): boolean =>
+    !fits(scene.reach, shrunk(box, cornerCut(own, box)), own);
+
+  return (
+    (clipOf(el, style).length > 0 && past(style, rect)) ||
+    outer.some((at) =>
+      past(
+        getComputedStyle(at),
+        flatRect(at.getBoundingClientRect(), scene.frame, slipFor(scene, at))
+      )
+    )
   );
+};
 
 const cutsKid = (
   { veils }: Node,
@@ -8281,11 +8289,22 @@ const restsIn = (scene: Scene, layer: Element): boolean =>
   scene.pin !== null && !scene.above.has(layer) && pinsWith(scene, layer);
 
 const setAdrift = (scene: Scene, el: Element): void => {
+  const path: Element[] = [];
+  let loosest = -1;
+
   for (
     let at: Element | null = el;
     at && !scene.inChain.has(at);
     at = flatParentOf(at)
   ) {
+    if (drifts(at, getComputedStyle(at))) {
+      loosest = path.length;
+    }
+
+    path.push(at);
+  }
+
+  for (const at of loosest < 0 ? path : path.slice(0, loosest + 1)) {
     const node = scene.nodes.get(at);
 
     if (node !== undefined) {
