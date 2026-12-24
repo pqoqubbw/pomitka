@@ -2063,6 +2063,18 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="bn-hero"><div class="bn-art pale"><div class="bn-fog" style="background: rgb(17, 17, 20)"><p data-expect="contrast:review" class="bn-line">Inside the fog</p></div></div></div>`,
     name: "bolt.new hero: a fog under an image mask is bounded by the scene without it and with it whole, and two masked layers, a blend mode or text inside the fog keep the text for review",
   },
+  {
+    html: `
+      <div style="position: relative; background: rgb(255, 255, 255); font: 14px/20px sans-serif; color: rgb(90, 90, 90)">
+        <p>How to build a product team</p>
+        <span style="position: absolute; top: 0; left: 0; width: 300px; height: 60px; opacity: 0.0001; pointer-events: none"><span style="display: block; height: 60px; background: rgb(60, 60, 60); backdrop-filter: blur(7px)"></span></span>
+      </div>
+      <div style="position: relative; background: rgb(255, 255, 255); font: 14px/20px sans-serif; color: rgb(90, 90, 90)">
+        <p data-expect="contrast:review">How to build a product team</p>
+        <span style="position: absolute; top: 0; left: 0; width: 300px; height: 60px; opacity: 0.4; pointer-events: none"><span style="display: block; height: 60px; background: rgb(60, 60, 60); backdrop-filter: blur(7px)"></span></span>
+      </div>`,
+    name: "mixpanel.com closed menu that keeps a trace of opacity over the page",
+  },
 ];
 
 const DOCTOR_FILL =

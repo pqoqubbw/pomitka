@@ -21,6 +21,7 @@ import {
   pseudoHalos,
   reachOfPseudo,
   unseen,
+  vanishes,
   visibleShadow,
 } from "./fills";
 import type { Free, Tones } from "./fills";
@@ -318,7 +319,7 @@ const paints = (
 ): boolean => ownText(el) || paintsBox(el, s, ctx);
 
 const isGhost = (s: CSSStyleDeclaration): boolean =>
-  s.opacity === "0" ||
+  vanishes(s) ||
   s.visibility !== "visible" ||
   clipsAway(s.clipPath) ||
   clippedAway(s);
@@ -565,7 +566,7 @@ const fadesOnScroll = (animation: Animation): boolean =>
   animation.effect.getKeyframes().some((keys) => keys.opacity !== undefined);
 
 const risesOnScroll = (el: Element, s: CSSStyleDeclaration): boolean =>
-  s.opacity === "0" &&
+  vanishes(s) &&
   s.visibility === "visible" &&
   Element.prototype.getAnimations.call(el).some(fadesOnScroll);
 
@@ -576,7 +577,7 @@ const showsPaint = (
 ): boolean => {
   const rises = risesOnScroll(el, s);
 
-  if (s.opacity === "0" && !rises) {
+  if (vanishes(s) && !rises) {
     return false;
   }
 
@@ -1322,7 +1323,7 @@ const fadedOf = (el: Element | null, index: Index, seen: Seen): boolean => {
     const s = getComputedStyle(el);
 
     faded =
-      ((s.opacity === "0" || clipsAway(s.clipPath) || clippedAway(s)) &&
+      ((vanishes(s) || clipsAway(s.clipPath) || clippedAway(s)) &&
         still(el, index)) ||
       fadedOf(parentOf(el), index, seen);
 

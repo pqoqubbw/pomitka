@@ -153,6 +153,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` passes text at the faded edge of a carousel whose track waits for its script (`will-change: transform`). It used to ask until the carousel moved.
 - `contrast` reads the background of a `<col>` as a layer under the cells of that column. One painted column used to turn every cell of the table into a question.
 - `contrast` no longer asks about the contents list of a docs page because of the sidebar on the other side. Two pinned columns that share no width can't meet on a page that doesn't scroll sideways.
+- `contrast` ignores a closed menu that keeps a trace of opacity, such as `0.0001`. It used to ask about every text the menu lies over.
 - `hidden-focus` sees a modal dialog inside a shadow root, such as a consent banner. It used to report every link of the hidden page behind it as a certain failure, and now asks once. It checks again when the dialog opens or closes, and a closed dialog that only sets `visibility` no longer counts as open.
 - `contrast` stacks the `::before` and `::after` of one element by `z-index`. It used to lay them in document order, which could report a failure on text that passes.
 - `contrast` reads how strong a noise image is when its `data:` URL has an unescaped percent sign or when it sits in the page background, so readable text over faint grain passes.

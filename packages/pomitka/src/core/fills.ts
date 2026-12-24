@@ -2694,9 +2694,14 @@ const looksOf = (
 
 const COLLAPSED = /^0(?: |$)|^\S+ 0(?: |$)/u;
 
+const TRACE = 1 / 512;
+
+const vanishes = ({ opacity }: CSSStyleDeclaration): boolean =>
+  Number(opacity) < TRACE;
+
 const unseen = (style: CSSStyleDeclaration): boolean => {
   if (
-    style.opacity === "0" ||
+    vanishes(style) ||
     style.visibility === "hidden" ||
     COLLAPSED.test(style.scale)
   ) {
@@ -4715,6 +4720,7 @@ export {
   sweptPseudo,
   tornOf,
   unseen,
+  vanishes,
   haloBands,
   castBands,
   castOf,
