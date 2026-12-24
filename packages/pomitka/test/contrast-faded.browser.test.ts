@@ -500,6 +500,22 @@ describe("contrast on faded, masked and pinned layers", () => {
     }
   );
 
+  it("fails text on a solid fixed bar on a scrolled page, whatever scrolling moved under the bar", async () => {
+    document.body.innerHTML = `<section>
+      <div style="height: 1600px; transform: translateY(40px); background: rgb(230, 230, 230)"></div>
+      <div style="position: fixed; left: 0; bottom: 0; width: 100%; padding: 20px; background: #fff; font: 14px/20px sans-serif">
+        <p style="margin: 0; color: #999" data-expect="contrast:certain">This site uses cookies</p>
+      </div></section>`;
+
+    scrollTo(0, 900);
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("judges text stuck to the bottom of the viewport where it rests", async () => {
     document.body.innerHTML = `<section>
       <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px sans-serif">

@@ -1,11 +1,13 @@
 import type { RuleContext } from "../types";
 import { tick } from "./clock";
+import { parseColor } from "./color";
 import { layersAt, pagePainters } from "./cover";
 import type { Layer } from "./cover";
 import { DOC } from "./doc";
 import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
 import { PSEUDOS } from "./keywords";
+import { paintsAbove } from "./order";
 import { signed } from "./sign";
 
 type Part = {
@@ -568,11 +570,44 @@ const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
   );
 };
 
+const shielded = (el: Element, text: DOMRect): boolean => {
+  let solid = false;
+  let clear = true;
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    const box = at.getBoundingClientRect();
+
+    clear &&= style.opacity === "1" && style.maskImage === "none";
+
+    solid ||=
+      parseColor(style.backgroundColor)?.rgba.a === 1 &&
+      style.clipPath === "none" &&
+      style.backgroundClip === "border-box" &&
+      box.left <= text.left &&
+      box.top <= text.top &&
+      box.right >= text.right &&
+      box.bottom >= text.bottom;
+
+    if (PINS.has(style.position)) {
+      return solid && clear;
+    }
+  }
+
+  return false;
+};
+
 const swaysUnder = (el: Element, ctx: RuleContext): boolean => {
   const text = el.getBoundingClientRect();
+  const shut = shielded(el, text);
 
   return pagePainters(ctx).some(({ box, el: painter }) => {
-    if (box.left >= text.right || box.right <= text.left) {
+    if (
+      box.left >= text.right ||
+      box.right <= text.left ||
+      (shut && !paintsAbove(painter, el))
+    ) {
       return false;
     }
 
