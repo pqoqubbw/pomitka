@@ -3524,6 +3524,20 @@ const noteRoot = (
   }
 };
 
+type Floored = { floor: number; opaque: boolean };
+
+const SEEN_THROUGH: Floored = { floor: -1, opaque: false };
+
+const keptBelow = (
+  kept: Floored,
+  layer: Layer,
+  at: number,
+  fades: readonly Fade[] = []
+): Floored =>
+  layer.opacity < 1 || fades.some((fade) => fade.at === at)
+    ? SEEN_THROUGH
+    : kept;
+
 const walkWith = (
   chain: Element[],
   text: TextBox,
@@ -3625,6 +3639,8 @@ const walkWith = (
 
     sealed = seals(layer, sealed);
     free = freeOf(free, layer.style);
+
+    ({ floor, opaque } = keptBelow({ floor, opaque }, layer, at, fades));
   }
 
   return finish(
@@ -4701,6 +4717,7 @@ const gradientClears = (
 
       if (
         leaves(chain, node, text, ctx) ||
+        chain.some((item) => readLayer(item, ctx).opacity !== 1) ||
         (area !== node && !contains(rectOf(area, ctx), text))
       ) {
         return null;
@@ -5831,28 +5848,24 @@ const showsBelow = (
   { at, text }: { at: number; text: DOMRect },
   ctx: RuleContext
 ): boolean => {
-  if (colors.every((color) => color.a >= 1)) {
-    return false;
-  }
-
-  let sealed = true;
+  const opaque = colors.every((color) => color.a >= 1);
+  let covered = false;
+  let sunk = false;
 
   for (const [index, item] of indexed(chain)) {
     if (index >= at) {
       const layer = readLayer(item, ctx);
 
-      if (index > at && layer.image !== null) {
+      if (index > at && layer.image !== null && !covered) {
         return true;
       }
 
-      sealed &&=
-        layer.opacity === 1 &&
-        layer.group === null &&
-        !(Number(layer.style.zIndex) < 0);
+      sunk ||= Number(layer.style.zIndex) < 0;
 
-      if (sealed && sealsBelow(item, text, ctx)) {
-        return false;
-      }
+      covered ||=
+        (index === at && opaque) || (!sunk && sealsBelow(item, text, ctx));
+
+      covered &&= layer.opacity === 1;
     }
   }
 
@@ -10477,6 +10490,32 @@ const floorOf = (
     : { floor: null, group, inner: { floor, scope } };
 };
 
+const floorsIn = (
+  chain: readonly Element[],
+  at: number,
+  solid: (node: Element) => boolean,
+  ctx: RuleContext
+): { floor: Element | null; inner: Inner | null } => {
+  const thins = (node: Element, index: number): boolean =>
+    readLayer(node, ctx).opacity !== 1 || FADE.has(index);
+
+  const last = chain.findLastIndex(thins);
+  const first = chain.findIndex(
+    (node, index) => index >= at && thins(node, index)
+  );
+  const floor = chain[at];
+  const scope = chain[first];
+
+  if (floor === undefined || last < at || scope === undefined) {
+    return { floor: floor ?? null, inner: null };
+  }
+
+  return {
+    floor: chain.find((node, index) => index > last && solid(node)) ?? null,
+    inner: scope === floor ? null : { floor, scope },
+  };
+};
+
 const othersAt = (
   el: Element,
   sample: Sample,
@@ -10496,15 +10535,17 @@ const othersAt = (
   },
   ctx: RuleContext
 ): Harmless | null => {
-  const own = chain.findIndex((node) => {
+  const solid = (node: Element): boolean => {
     const layer = readLayer(node, ctx);
 
     return (
       layer.bg.a >= 1 && (layer.clips || contains(rectOf(node, ctx), text))
     );
-  });
+  };
+
+  const own = chain.findIndex(solid);
   const { at, group } = floorAt(chain, own, text, ctx);
-  const floor = chain[at] ?? null;
+  const { floor, inner } = floorsIn(chain, at, solid, ctx);
   const harmless = othersHold(
     {
       base,
@@ -10513,6 +10554,7 @@ const othersAt = (
       fg: sample.fg.rgba,
       floor,
       group,
+      inner,
       lid,
       need,
       text,
@@ -12540,19 +12582,29 @@ const veiledFailure = (
   };
 };
 
+const SNUG = 1.15;
+
 const refined = (
   found: Finding,
   outcome: Outcome,
-  need: number,
+  { data, need }: { data: () => Data; need: number },
   measure: () => Finding | null
 ): Finding => {
-  if (outcome.worst >= need) {
+  const { best, loose, seen, worst } = outcome;
+
+  if (worst >= need) {
     return { ...found, reason: COVERED_REASON, tier: "review" };
   }
 
-  const exact = outcome.best < need ? measure() : null;
+  const exact = best < need ? measure() : null;
 
-  return exact?.tier === "certain" ? exact : found;
+  if (exact?.tier === "certain") {
+    return exact;
+  }
+
+  return loose || seen >= need || best < need || best > worst * SNUG
+    ? found
+    : { ...found, data: data() };
 };
 
 const nudged = ({ a, b, g, r }: Rgba, by: number): Rgba => ({
@@ -12731,8 +12783,11 @@ const replayed = (
   }
 
   if (found !== null && approximate(found)) {
-    return refined(found, outcome, need, () =>
-      outcome.loose ? null : replayFailed(el, sample, outcome, ctx)
+    return refined(
+      found,
+      outcome,
+      { data: () => paintedData(sample, outcome, need, ctx), need },
+      () => (outcome.loose ? null : replayFailed(el, sample, outcome, ctx))
     );
   }
 

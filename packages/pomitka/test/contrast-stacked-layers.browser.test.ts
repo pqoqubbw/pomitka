@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 
 type Look = { ink: string; page: string; under: string; want?: string };
 
@@ -26,6 +26,12 @@ const REVIEW = 'data-expect="contrast:review"';
 
 const FAILS =
   'data-expect="contrast:certain" data-expect-webkit="contrast:review"';
+
+const ONLY_WEBKIT_ASKS = 'data-expect-webkit="contrast:review"';
+
+const NIGHT = "linear-gradient(150deg, #1c1c1c 16%, #0b0b0b 80%)";
+
+const DARK_CARD = "background: linear-gradient(#242424, #262626)";
 
 const SCROLL_TIMELINES = CSS.supports("animation-timeline: scroll()");
 
@@ -514,4 +520,106 @@ describe("layers that add up under a text", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it.each<[string, { back: string; card: string; ink: string; want?: string }]>(
+    [
+      [
+        "passes light text on a dark card that lets a dark gradient through",
+        { back: NIGHT, card: "background: #242424", ink: "#d9d9d9" },
+      ],
+      [
+        "never fails light text on a gradient card that lets a dark gradient through",
+        { back: NIGHT, card: DARK_CARD, ink: "#fff", want: ONLY_WEBKIT_ASKS },
+      ],
+      [
+        "fails light text on a dark card that lets a light gradient through",
+        {
+          back: "linear-gradient(#fff, #eee)",
+          card: DARK_CARD,
+          ink: "#d9d9d9",
+          want: FAILS,
+        },
+      ],
+      [
+        "fails dark text on a white card that lets a dark gradient through",
+        {
+          back: NIGHT,
+          card: "background: #fff",
+          ink: "#555",
+          want: 'data-expect="contrast:certain"',
+        },
+      ],
+    ]
+  )("%s", async (_name, { back, card, ink, want = "" }) => {
+    document.body.innerHTML = `
+      <div style="padding: 20px; background: ${back}">
+        <div style="padding: 16px; opacity: 0.6; ${card}">
+          <p style="margin: 0; color: ${ink}; font: 16px/24px Arial" ${want}>Read more</p>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine)).toStrictEqual([]);
+  });
+
+  it("passes text on a dark card whose wrapper lets a dark gradient through", async () => {
+    document.body.innerHTML = `
+      <div style="padding: 20px; background: ${NIGHT}">
+        <div style="opacity: 0.6">
+          <p style="margin: 0; padding: 16px; ${DARK_CARD}; color: #fff; font: 16px/24px Arial" ${ONLY_WEBKIT_ASKS}>Read more</p>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine)).toStrictEqual([]);
+  });
+
+  it.each<[string, { back: string; card: string; ink: string; want: string }]>([
+    [
+      "fails light text on a dark card that lets a white sibling through",
+      { back: "#fff", card: "#242424", ink: "#d9d9d9", want: FAILS },
+    ],
+    [
+      "passes light text on a dark card that lets a dark sibling through",
+      {
+        back: "#111",
+        card: "#242424",
+        ink: "#fff",
+        want: ONLY_WEBKIT_ASKS,
+      },
+    ],
+  ])("%s", async (_name, { back, card, ink, want }) => {
+    document.body.innerHTML = `
+      <style>body { background: #000; }</style>
+      <div style="position: relative; isolation: isolate; padding: 20px">
+        <div style="${FULL}; z-index: -1; background: ${back}"></div>
+        <div style="position: relative; opacity: 0.6">
+          <p style="margin: 0; padding: 16px; background: ${card}; color: ${ink}; font: 16px/24px Arial" ${want}>Read more</p>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine)).toStrictEqual([]);
+  });
+
+  it("reports the painted colors of a card that lets a dark sibling through", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; isolation: isolate; padding: 20px">
+        <div style="${FULL}; z-index: -1; background: #111"></div>
+        <div style="position: relative; opacity: 0.6">
+          <p style="margin: 0; padding: 16px; background: #fff; color: #555; font: 16px/24px Arial" data-expect="contrast:certain">Read more</p>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const [issue] = engine.issues.values();
+
+    expect(mismatches(engine)).toStrictEqual([]);
+
+    expect(Number(issue?.data?.ratio) > 4).toBe(REPLAYS);
+  });
 });
