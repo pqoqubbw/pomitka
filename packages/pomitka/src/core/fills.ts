@@ -4802,6 +4802,7 @@ export {
   cornerInset,
   FAR,
   fillsUnder,
+  scrollsAway,
   filterDrops,
   filterSpill,
   holds,

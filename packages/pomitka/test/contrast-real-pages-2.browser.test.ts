@@ -90,6 +90,15 @@ const CAPTIONS =
     3
   );
 
+const hemmed = (rows: string): string => `
+  <style>.hem { position: relative; width: 400px; background: #fff; color: #575757; font: 16px/20px Arial } .hem::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 48px; background: linear-gradient(to top, #fff 30%, transparent) }</style>
+  <div class="hem"><div style="height: 300px; overflow-y: auto">${rows}</div></div>`;
+
+const nudged = (shift: number): string => `
+  <div style="width: 300px; height: 100px; background: #fff; color: #555; font: 16px/20px Arial; mask-image: linear-gradient(#000 40%, transparent)">
+    <div style="transform: translateY(${shift}px); transition: transform 0.2s"><p style="margin: 0">One</p><p style="margin: 46px 0 0">Two</p><div style="height: 60px"></div></div>
+  </div>`;
+
 const askedAbout = async (html: string): Promise<string[]> => {
   document.body.innerHTML = html;
 
@@ -3681,6 +3690,52 @@ describe("contrast on more rows taken from real pages", () => {
     }
   });
 
+  it("gives text in nested scrollers under a fade one answer, whatever is scrolled", async () => {
+    const list = `<div style="height: 200px">Intro</div><div style="height: 120px; overflow-y: auto">${OLDER}${NEWEST}</div>`;
+    const code = `<div style="height: 256px">Intro</div><pre style="margin: 0; overflow-x: auto; font: inherit"><code>${"npm install ".repeat(12)}</code></pre>`;
+    const more = `<div style="height: 200px"></div>`;
+
+    for (const [rows, expected] of [
+      [list + more, 0],
+      [list, 1],
+      [code + more, 0],
+      [code, 1],
+    ] as const) {
+      const counts: number[] = [];
+
+      for (const top of [0, 60, 9999]) {
+        document.body.innerHTML = chat("", rows);
+
+        document
+          .querySelector("[style*='height: 300px; overflow']")
+          ?.scrollTo(0, top);
+
+        const run = await audit("aa", [contrast]);
+
+        counts.push(run.issues.size);
+        run.stop();
+      }
+
+      expect(counts).toStrictEqual([expected, expected, expected]);
+    }
+  });
+
+  it("asks about the last row under a fade that the wrapper draws with a pseudo-element", async () => {
+    await expect(askedAbout(hemmed(OLDER + NEWEST))).resolves.toStrictEqual([
+      "Newest: review",
+    ]);
+
+    await expect(
+      askedAbout(hemmed(`${OLDER}${NEWEST}<div style="height: 60px"></div>`))
+    ).resolves.toStrictEqual([]);
+  });
+
+  it("does not take a shift of a few pixels for a slide that lifts a mask", async () => {
+    await expect(askedAbout(nudged(8))).resolves.toStrictEqual(["Two: review"]);
+
+    await expect(askedAbout(nudged(-60))).resolves.toStrictEqual([]);
+  });
+
   it("asks about a table column under rows that start with a counter", async () => {
     await expect(
       askedAbout(
@@ -3690,14 +3745,19 @@ describe("contrast on more rows taken from real pages", () => {
   });
 
   it("asks about text over a pseudo-element whose wrapper drops a shadow", async () => {
-    await expect(
-      askedAbout(`
-        <style>.pane { position: relative; width: 300px; height: 60px } .pane::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45) }</style>
+    for (const paint of [
+      'content: ""; background: rgba(0, 0, 0, 0.45)',
+      "content: linear-gradient(#555, #555)",
+    ]) {
+      await expect(
+        askedAbout(`
+        <style>.pane { position: relative; width: 300px; height: 60px } .pane::before { ${paint}; position: absolute; inset: 0 }</style>
         <div style="position: relative; height: 120px; background: #fff; font: 16px/20px Arial">
           <div style="position: absolute; left: 20px; top: 20px; filter: drop-shadow(0 0 10px rgba(0, 0, 0, 0.4))"><div class="pane"></div></div>
           <p style="position: absolute; left: 40px; top: 40px; margin: 0; color: #fff">Label</p>
         </div>`)
-    ).resolves.toStrictEqual(["Label: review"]);
+      ).resolves.toStrictEqual(["Label: review"]);
+    }
   });
 
   it("keeps a heading clear of the gradient words that follow it on tight lines (teamgather.co)", async () => {

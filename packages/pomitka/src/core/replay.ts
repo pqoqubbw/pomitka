@@ -8693,7 +8693,7 @@ const slidUnderMask = (
 
   return (
     at !== -1 &&
-    (slides(chain.slice(at).toReversed()) ||
+    (slides(chain.slice(at).toReversed()) !== "still" ||
       chain.slice(at + 1).some((el) => drifting(el, ctx)))
   );
 };

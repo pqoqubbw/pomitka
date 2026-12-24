@@ -855,26 +855,39 @@ const halfway = (by: number, size: number, start: string): boolean =>
   Math.abs(by) <= 1 ||
   (Math.abs(Math.abs(by) - size / 2) <= 1 && leadingNumber(start) > 0);
 
+const lengthOf = (part: string, size: number): number => {
+  if (part.startsWith("calc")) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  return part.endsWith("%")
+    ? (leadingNumber(part) * size) / 100
+    : leadingNumber(part);
+};
+
+const shiftOf = (el: Element, s: CSSStyleDeclaration): [number, number] => {
+  const { e, f } = new DOMMatrixReadOnly(s.transform);
+  const { height, width } = el.getBoundingClientRect();
+  const [wide, tall] =
+    el instanceof HTMLElement
+      ? [el.offsetWidth, el.offsetHeight]
+      : [width, height];
+  const [x = "0", y = "0"] =
+    s.translate === "none" ? [] : s.translate.split(" ");
+
+  return [e + lengthOf(x, wide), f + lengthOf(y, tall)];
+};
+
 const centered = (el: Element, s: CSSStyleDeclaration): boolean => {
   if (!FREED.has(s.position) || !(el instanceof HTMLElement)) {
     return false;
   }
 
-  const { e, f } = new DOMMatrixReadOnly(s.transform);
-  const [x = "0", y = "0"] =
-    s.translate === "none" ? [] : s.translate.split(" ");
-  const [across, down] = [
-    [x, el.offsetWidth],
-    [y, el.offsetHeight],
-  ].map(([part, size]) =>
-    String(part).endsWith("%")
-      ? (leadingNumber(String(part)) * Number(size)) / 100
-      : leadingNumber(String(part))
-  );
+  const [across, down] = shiftOf(el, s);
 
   return (
-    halfway(e + (across ?? 0), el.offsetWidth, s.left) &&
-    halfway(f + (down ?? 0), el.offsetHeight, s.top)
+    halfway(across, el.offsetWidth, s.left) &&
+    halfway(down, el.offsetHeight, s.top)
   );
 };
 
@@ -884,41 +897,67 @@ const driven = (el: Element, s: CSSStyleDeclaration): boolean =>
     TRACK.test(s.willChange) ||
     (!STILL.test(s.transitionDuration) && TRACK.test(s.transitionProperty)));
 
-const slides = (path: readonly Element[]): boolean => {
-  const moved: DOMRect[] = [];
+const NUDGE = 32;
+
+type Slide = "far" | "near" | "still";
+
+type Moved = { by: number; from: number; to: number };
+
+const beyond = (moved: readonly Moved[], from: number, to: number): Slide => {
+  const out = moved.filter(
+    (box) => Math.abs(box.by) > 1 && (box.from < from - 1 || box.to > to + 1)
+  );
+
+  if (out.length === 0) {
+    return "still";
+  }
+
+  return out.some(({ by }) => Math.abs(by) >= NUDGE) ? "far" : "near";
+};
+
+const slides = (path: readonly Element[]): Slide => {
+  const across: Moved[] = [];
+  const down: Moved[] = [];
   const waiting: Element[] = [];
+  let slide: Slide = "still";
 
   for (const el of path) {
     const s = getComputedStyle(el);
     const cut =
       s.maskImage !== "" && s.maskImage !== "none" && s.maskClip !== "no-clip";
-    const across = cut || s.overflowX !== "visible";
-    const down = cut || s.overflowY !== "visible";
+    const port = el.getBoundingClientRect();
+    const found = new Set([
+      cut || s.overflowX !== "visible"
+        ? beyond(across, port.left, port.right)
+        : "still",
+      cut || s.overflowY !== "visible"
+        ? beyond(down, port.top, port.bottom)
+        : "still",
+    ]);
 
-    if (moved.length + waiting.length > 0 && (across || down)) {
-      const port = el.getBoundingClientRect();
+    if (
+      found.has("far") ||
+      ((cut || s.overflowX !== "visible") &&
+        waiting.some((track) => queued(track, port)))
+    ) {
+      return "far";
+    }
 
-      if (
-        moved.some(
-          (box) =>
-            (across &&
-              (box.left < port.left - 1 || box.right > port.right + 1)) ||
-            (down && (box.top < port.top - 1 || box.bottom > port.bottom + 1))
-        ) ||
-        (across && waiting.some((track) => queued(track, port)))
-      ) {
-        return true;
-      }
+    if (found.has("near")) {
+      slide = "near";
     }
 
     if (shifted(s) && driven(el, s)) {
-      moved.push(el.getBoundingClientRect());
+      const [x, y] = shiftOf(el, s);
+
+      across.push({ by: x, from: port.left, to: port.right });
+      down.push({ by: y, from: port.top, to: port.bottom });
     } else if (TRACK.test(s.willChange)) {
       waiting.push(el);
     }
   }
 
-  return false;
+  return slide;
 };
 
 const upright = (el: Element): boolean => {
