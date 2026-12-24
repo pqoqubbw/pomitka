@@ -3795,6 +3795,26 @@ describe("contrast on more rows taken from real pages", () => {
     }
   });
 
+  it("asks about a slid row under a fade that no slide can clear", async () => {
+    for (const mask of [
+      "mask: linear-gradient(#000, #000) top / 100% calc(100% - 80px) no-repeat, linear-gradient(#000, transparent) bottom / 100% 80px no-repeat",
+      "mask-image: radial-gradient(ellipse at top, #000 40%, transparent 72%)",
+      "mask-image: linear-gradient(170deg, #000 50%, transparent 85%)",
+    ]) {
+      for (const shift of ["0px", "-150px"]) {
+        const asked = await askedAbout(`
+          <div style="width: 600px; height: 240px; overflow: hidden; background: #fff; color: #595959; font: 16px/20px Arial; ${mask}">
+            <div style="height: 180px"></div>
+            <div style="overflow: hidden"><div style="display: flex; width: max-content; will-change: transform; transform: translate3d(${shift}, 0px, 0px)">${TITLES.map((name) => `<span style="flex: none; width: 150px; padding: 10px 0; text-align: center">${name}</span>`).join("")}</div></div>
+          </div>`);
+
+        expect(asked).toHaveLength(4);
+
+        expect(asked.every((line) => line.endsWith("review"))).toBe(true);
+      }
+    }
+  });
+
   it("asks about a list that a finished reveal left with an identity transform", async () => {
     for (const reveal of [
       "opacity: 1; transform: translateY(0px); transition: opacity 0.6s ease, transform 0.6s ease",
