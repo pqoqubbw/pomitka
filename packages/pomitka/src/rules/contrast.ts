@@ -6497,8 +6497,16 @@ type Sheet = {
 
 type Laid = { clear: number; high: Rgba; low: Rgba; parts: Part[] };
 
+type Cloak = {
+  fade: number;
+  inks: readonly Rgba[];
+  plain: boolean;
+  veiled: boolean;
+};
+
 type Pile = {
   backs: Laid;
+  cloak?: Cloak | null;
   fade: number;
   lids: Laid;
   seen: Map<Element, Set<Kind>>;
@@ -9093,6 +9101,114 @@ const heldBy = (
   );
 };
 
+const coveredBy = (ink: Rgba, colors: readonly Rgba[]): Rgba => {
+  let seen = ink;
+
+  for (const color of colors.toReversed()) {
+    seen = onto(color, seen);
+  }
+
+  return seen;
+};
+
+const cloakOver = (
+  { fg, text }: Judge,
+  chain: readonly Element[],
+  ctx: RuleContext
+): Cloak | null => {
+  const own = [...chain];
+  const { maybe, over: overlays, tints: blends } = walkText(own, text, ctx);
+  const last = own.findLastIndex((node) => readLayer(node, ctx).opacity !== 1);
+  const fade = fadeThrough(
+    own.slice(0, last + 1).map((node) => readLayer(node, ctx))
+  );
+
+  if (fade === null || blends.some(({ slot }) => slot === null)) {
+    return null;
+  }
+
+  const unsure = maybe.filter(({ above }) => above).map(({ color }) => color);
+  const ink = { ...fg, a: 1 };
+
+  return {
+    fade: fade * fg.a,
+    inks: [[], ...unsure.map((color) => [color]), unsure].map((extra) =>
+      coveredBy(ink, [...overlays, ...extra])
+    ),
+    plain: fade === 1 && overlays.length === 0 && unsure.length === 0,
+    veiled: overlays.length > 0 || unsure.length > 0,
+  };
+};
+
+const shiftedBy = (
+  seen: readonly Rgba[],
+  parts: readonly Part[]
+): [Rgba, Rgba] => {
+  const low = { a: 1, b: 1, g: 1, r: 1 };
+  const high = { a: 1, b: 0, g: 0, r: 0 };
+
+  for (const channel of CHANNELS) {
+    let down = 0;
+    let up = 0;
+
+    for (const part of parts) {
+      down += part.alpha * (1 - part.low[channel]);
+      up += part.alpha * part.high[channel];
+    }
+
+    low[channel] = Math.max(
+      0,
+      Math.min(...seen.map((color) => color[channel])) - down
+    );
+
+    high[channel] = Math.min(
+      1,
+      Math.max(...seen.map((color) => color[channel])) + up
+    );
+  }
+
+  return [low, high];
+};
+
+const cloakHolds = (
+  judge: Judge,
+  pile: Pile,
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean => {
+  if (judge.fails) {
+    return true;
+  }
+
+  if (pile.cloak === undefined) {
+    pile.cloak = cloakOver(judge, chain, ctx);
+  }
+
+  const { backs, cloak, lids } = pile;
+
+  if (
+    cloak === null ||
+    cloak.plain ||
+    (lids.parts.length === 0 && !cloak.veiled)
+  ) {
+    return cloak !== null || lids.parts.length === 0;
+  }
+
+  const base = judge.base();
+  const parts = [...backs.parts, ...lids.parts];
+
+  return (
+    holdsAll(
+      shiftedBy(
+        cloak.inks.map((ink) => onto({ ...ink, a: cloak.fade }, base)),
+        parts
+      ),
+      shiftedBy([base], parts),
+      judge.need
+    ) === true
+  );
+};
+
 const pileHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -9123,6 +9239,10 @@ const pileHolds = (
   pile.sheets += 1;
   pile.fade = Math.min(pile.fade, sheet.fade);
   mixIn(sheet.above ? pile.lids : pile.backs, sheet.parts);
+
+  if (!cloakHolds(judge, pile, CHAIN, beside.ctx)) {
+    return false;
+  }
 
   if (pile.sheets === 1 && !sheet.swings && !sheet.several) {
     return true;
