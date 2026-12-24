@@ -2575,7 +2575,6 @@ const faintOf = (style: CSSStyleDeclaration): number => {
   const opacity = Number(style.opacity);
 
   return opacity <= FAINT &&
-    style.mixBlendMode === "normal" &&
     (style.backdropFilter ?? "none") === "none" &&
     style.animationName === "none"
     ? opacity
