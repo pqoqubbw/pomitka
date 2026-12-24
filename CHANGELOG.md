@@ -188,6 +188,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a picture on the background of `html` or `body`, a picture painted by a `::before` or `::after`, a picture with see-through pixels, a picture over 4 megapixels and `background-attachment: local`. All of these used to be `review`.
 - `contrast` no longer asks about text because of a pseudo-element with no height, a pseudo-element that paints somewhere else on its element, a mark raised beside a one-line text, or a bullet before a list row.
 - `contrast` reads drawings on pages that keep the default text color, drawings that repeat a shape with `<use>`, and image addresses with a CSS color word in them, such as `highlight.svg`.
+- `contrast` no longer flickers on a button with a light that runs along its border. A mask keeps the light on the border, so it never reaches the text.
+- `contrast` and the rules about covered elements treat `position: sticky` without `top`, `right`, `bottom` or `left` as a plain box, because browsers never pin it.
+- `contrast` counts the lines of `column-rule` and `row-rule` in a grid as lines beside the text and reports the exact ratio of text on one flat color.
 - Stylesheets of font hosts such as Google Fonts, which can't be read from the page, no longer turn answers into `review`.
 
 ## 0.0.3 (2026-12-15)

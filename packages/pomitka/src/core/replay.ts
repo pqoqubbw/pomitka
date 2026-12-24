@@ -2054,6 +2054,7 @@ type Sketch = {
   count: number;
   defs: string;
   servers: Map<Element, string | null>;
+  tiled: boolean;
 };
 
 const attrsOf = (
@@ -2149,6 +2150,35 @@ const stopsOf = (el: Element, sketch: Sketch): string | null => {
   return out;
 };
 
+const TILED: readonly (readonly [string, RegExp])[] = [
+  ...VIEWED,
+  ["height", LENGTHS],
+  ["patternContentUnits", WORDS],
+  ["patternTransform", TURNS],
+  ["patternUnits", WORDS],
+  ["width", LENGTHS],
+  ["x", LENGTHS],
+  ["y", LENGTHS],
+];
+
+const tileIn = (el: Element, sketch: Sketch): string | null => {
+  const { near, tiled } = sketch;
+
+  if (["href", "xlink:href"].some((name) => attrOf(el, name) !== null)) {
+    return null;
+  }
+
+  sketch.near = null;
+  sketch.tiled = true;
+
+  const body = shapesIn(el, sketch);
+
+  sketch.near = near;
+  sketch.tiled = tiled;
+
+  return body;
+};
+
 const serverOf = (el: Element, sketch: Sketch): string | null => {
   const known = sketch.servers.get(el);
 
@@ -2158,14 +2188,24 @@ const serverOf = (el: Element, sketch: Sketch): string | null => {
 
   const tag = tagOf(el);
   const style = getComputedStyle(el);
-  const attrs = GRADIENTS.has(tag) && flatTurn(style) ? attrsOf(el) : null;
-  const stops = attrs === null ? null : stopsOf(el, sketch);
+  const tiled = tag === "pattern";
+  const attrs =
+    (tiled || GRADIENTS.has(tag)) && flatTurn(style)
+      ? attrsOf(el, tiled ? TILED : GEOMETRY)
+      : null;
+
+  sketch.servers.set(el, null);
+
+  const inner = tiled ? tileIn(el, sketch) : stopsOf(el, sketch);
   let name: string | null = null;
 
-  if (attrs !== null && stops !== null) {
+  if (attrs !== null && inner !== null) {
     const body = `${attrs}${styled(
-      carried(style, ["color-interpolation", "transform"])
-    )}>${stops}</${tag}>`;
+      carried(
+        style,
+        tiled ? ["overflow", "transform"] : ["color-interpolation", "transform"]
+      )
+    )}>${inner}</${tag}>`;
 
     name = `v${hashOf(body).replaceAll(":", "-")}`;
     sketch.count += 1;
@@ -2648,6 +2688,7 @@ const blankOf = (
   sketch.count += 1;
 
   if (
+    sketch.tiled ||
     source === null ||
     source.contains(sketch.root) ||
     fancy(style) ||
@@ -2707,6 +2748,12 @@ const NESTED: readonly (readonly [string, RegExp])[] = [
   ...VIEWED,
   ["height", LENGTHS],
   ["width", LENGTHS],
+];
+
+const PLACED: readonly (readonly [string, RegExp])[] = [
+  ...NESTED,
+  ["x", LENGTHS],
+  ["y", LENGTHS],
 ];
 
 const COMPOUND = /^[\w*.#-]+$/u;
@@ -2943,6 +2990,31 @@ const untouched = (style: CSSStyleDeclaration): boolean =>
   !masked(style) &&
   style.animationName === "none";
 
+const framedIn = (
+  source: Element,
+  frame: CSSStyleDeclaration,
+  attrs: string,
+  sketch: Sketch,
+  from: Element
+): string | null => {
+  const { near, root } = sketch;
+
+  sketch.near = null;
+  sketch.root = from;
+
+  const body = shapesIn(source, sketch);
+
+  sketch.near = near;
+  sketch.root = root;
+  sketch.count += 1;
+
+  return body === null
+    ? null
+    : `<svg${attrs}${styled(
+        carried(frame, ["opacity", "overflow", "visibility"])
+      )}>${body}</svg>`;
+};
+
 const usedIn = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -2979,22 +3051,36 @@ const usedIn = (
     return null;
   }
 
-  const { near, root } = sketch;
+  const inner = framedIn(source, frame, attrs, sketch, source);
 
-  sketch.near = null;
-  sketch.root = source;
-
-  const body = shapesIn(source, sketch);
-
-  sketch.near = near;
-  sketch.root = root;
-  sketch.count += 1;
-
-  return body === null
+  return inner === null
     ? null
-    : `<g${styled(carried(style, ["opacity", "visibility"]))}><svg${attrs}${styled(
-        carried(frame, ["opacity", "overflow", "visibility"])
-      )}>${body}</svg></g>`;
+    : `<g${styled(carried(style, ["opacity", "visibility"]))}>${inner}</g>`;
+};
+
+const readsAttrs = (): boolean => "mozInnerScreenX" in window;
+
+const nestedIn = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  sketch: Sketch
+): string | null => {
+  const host = tagOf(el) === "svg" ? parentOf(el) : null;
+  const attrs = host === null ? null : attrsOf(el, PLACED);
+
+  return host === null ||
+    attrs === null ||
+    !untouched(style) ||
+    radiiOf(style).length > 0 ||
+    !sizedByAttrs(el, host, style) ||
+    !(
+      readsAttrs() ||
+      PLACES.slice(0, 2).every((name) =>
+        sameSize(attrOf(el, name) ?? "0", style.getPropertyValue(name))
+      )
+    )
+    ? null
+    : framedIn(el, style, attrs, sketch, sketch.root);
 };
 
 const aimed = (el: Element): boolean =>
@@ -3020,7 +3106,11 @@ const shapeOf = (el: Element, sketch: Sketch): string | null => {
   }
 
   if (BLANKED.has(tag)) {
-    return usedIn(el, style, sketch) ?? blankOf(el, style, sketch);
+    return (
+      nestedIn(el, style, sketch) ??
+      usedIn(el, style, sketch) ??
+      blankOf(el, style, sketch)
+    );
   }
 
   const attrs = SHAPES.has(tag) ? attrsOf(el) : null;
@@ -3088,6 +3178,7 @@ const sketched = (
     near,
     root: el,
     servers: new Map(),
+    tiled: false,
   };
   const attrs = attrsOf(el, VIEWED);
   const body = attrs === null ? null : shapesIn(el, sketch);

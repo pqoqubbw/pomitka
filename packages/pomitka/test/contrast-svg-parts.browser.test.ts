@@ -17,7 +17,7 @@ const VIEW = "0 0 400 240";
 const LARGE = "0 0 4000 2400";
 
 const TEXTURE =
-  '<defs><pattern id="fill" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#111"/></pattern></defs>';
+  '<defs><pattern id="fill" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#111"/><switch/></pattern></defs>';
 
 const line = (attrs: string): string =>
   `<defs><path id="part" fill="none" ${attrs}/></defs>`;
@@ -37,7 +37,7 @@ const scene = (parts: string, text: string, view = VIEW): string => `
   </div>`;
 
 const NESTED =
-  '<svg x="200" y="100" width="200" height="120" viewBox="0 0 20 12"><rect width="20" height="12" fill="#111"/></svg>';
+  '<svg x="200" y="100" width="200" height="120" viewBox="0 0 20 12"><rect width="20" height="12" fill="#111" style="scale: 1"/></svg>';
 
 const SYMBOL =
   '<defs><symbol id="part" viewBox="0 0 20 12"><rect width="20" height="12" fill="#111"/></symbol></defs><use href="#part" x="200" y="100" width="200" height="120"/>';
@@ -64,7 +64,7 @@ describe("svg parts that a copy cannot draw", () => {
     [
       "a nested drawing that starts away from the corner",
       scene(
-        '<svg x="60" y="20"><rect width="320" height="200" fill="#1e293b"/></svg>',
+        '<svg x="60" y="20"><rect width="320" height="200" fill="#1e293b"/><switch/></svg>',
         words(240, 195, LIGHT),
         ""
       ),
@@ -72,14 +72,14 @@ describe("svg parts that a copy cannot draw", () => {
     [
       "a nested drawing placed in percent",
       scene(
-        '<svg x="50%" y="50%"><rect width="200" height="120" fill="#111"/></svg>',
+        '<svg x="50%" y="50%"><rect width="200" height="120" fill="#111"/><switch/></svg>',
         words(230, 150, DARK)
       ),
     ],
     [
       "a nested drawing that shows what leaves it",
       scene(
-        '<svg x="50%" y="50%" width="10" height="10" style="overflow: visible"><rect width="200" height="120" fill="#111"/></svg>',
+        '<svg x="50%" y="50%" width="10" height="10" style="overflow: visible"><rect width="200" height="120" fill="#111"/><switch/></svg>',
         words(230, 150, DARK)
       ),
     ],
@@ -183,6 +183,114 @@ describe("svg parts that a copy cannot draw", () => {
     ],
   ])("leaves text over %s to a person", async (_name, html) => {
     document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});
+
+const FAILS =
+  'data-expect="contrast:certain" data-expect-webkit="contrast:review"';
+
+const CLEARS = 'data-expect="" data-expect-webkit="contrast:review"';
+
+const BLOCK = '<rect width="200" height="120" fill="#111"/>';
+
+const tile = (attrs: string, inside: string): string =>
+  `<defs><pattern id="tile" ${attrs}>${inside}</pattern></defs><rect width="100%" height="100%" fill="url(#tile)"/>`;
+
+const TILE = 'width="400" height="240" patternUnits="userSpaceOnUse"';
+
+const INSIDE = words(230, 150, DARK, FAILS);
+
+const NESTS = INSIDE + words(20, 20, DARK, "");
+
+const TILES = INSIDE + words(20, 20, DARK, CLEARS);
+
+const INKY = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="#111"/></svg>')}`;
+
+describe("svg parts that a copy draws", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  it.each([
+    [
+      "a nested drawing placed in percent",
+      `<svg x="50%" y="50%">${BLOCK}</svg>`,
+    ],
+    [
+      "a nested drawing that shows what leaves it",
+      `<svg x="50%" y="50%" width="10" height="10" style="overflow: visible">${BLOCK}</svg>`,
+    ],
+    [
+      "a nested drawing with its own scale",
+      '<svg x="200" y="100" width="200" height="120" viewBox="0 0 20 12"><rect width="20" height="12" fill="#111"/></svg>',
+    ],
+    [
+      "a nested drawing inside a nested drawing",
+      `<svg x="100"><svg x="100" y="100">${BLOCK}</svg></svg>`,
+    ],
+    [
+      "a pattern with a dark corner",
+      tile(TILE, `<path d="M200 100H400V240H200Z" fill="#111"/>`),
+    ],
+    [
+      "a pattern that starts elsewhere",
+      tile(
+        `x="50%" y="100" ${TILE}`,
+        `<path d="M0 0H200V140H0Z" fill="#111"/>`
+      ),
+    ],
+    [
+      "a pattern with a transform",
+      tile(`${TILE} patternTransform="translate(200 100)"`, BLOCK),
+    ],
+    [
+      "a pattern with its own scale",
+      tile(
+        `${TILE} viewBox="0 0 40 24"`,
+        `<path d="M20 10H40V24H20Z" fill="#111"/>`
+      ),
+    ],
+    [
+      "a pattern sized by its shape",
+      tile(
+        'width="1" height="1"',
+        `<path d="M200 100H400V240H200Z" fill="#111"/>`
+      ),
+    ],
+  ])("judges text over %s where it paints", async (_name, parts) => {
+    document.body.innerHTML = scene(
+      parts,
+      parts.includes("<pattern") ? TILES : NESTS,
+      ""
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    [
+      "a pattern that takes its shapes from another",
+      `${tile('href="#other"', "")}<defs><pattern id="other" ${TILE}>${BLOCK}</pattern></defs>`,
+    ],
+    [
+      "a pattern filled with itself",
+      tile(TILE, '<rect width="400" height="240" fill="url(#tile)"/>'),
+    ],
+    [
+      "a pattern with a photo",
+      tile(TILE, `<image width="400" height="240" href="${INKY}"/>`),
+    ],
+  ])("leaves text over %s to a person", async (_name, parts) => {
+    document.body.innerHTML = scene(parts, words(230, 150, DARK), "");
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
