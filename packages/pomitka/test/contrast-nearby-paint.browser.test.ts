@@ -24,6 +24,9 @@ const ringed = (box: string): string =>
 
 const SIDE = '<div class="side" style="position: absolute; inset: 0"></div>';
 
+const line = (radius: string): string =>
+  `<svg aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none"><rect width="100%" height="100%" ${radius} pathLength="100" fill="none" stroke="lab(78.5 -64.9 39.7)" stroke-width="2" stroke-dasharray="12 88" style="animation: run 9s steps(100) infinite"></rect></svg>`;
+
 describe("paint near a text", () => {
   let engine: Engine | null = null;
 
@@ -171,9 +174,6 @@ describe("paint near a text", () => {
   );
 
   it("reads text inside a line that runs around a card", async () => {
-    const line = (radius: string): string =>
-      `<svg aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none"><rect width="100%" height="100%" ${radius} pathLength="100" fill="none" stroke="lab(78.5 -64.9 39.7)" stroke-width="2" stroke-dasharray="12 88" style="animation: run 9s steps(100) infinite"></rect></svg>`;
-
     document.body.innerHTML = `<style>@keyframes run { to { stroke-dashoffset: -100; } }</style>${[
       `rx="16"`,
       `rx="50%"`,
@@ -188,6 +188,114 @@ describe("paint near a text", () => {
         </div>`
       )
       .join("")}`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([0, 1500])(
+    "gives one answer over a pulsing fixed backdrop, from %ipx",
+    async (top) => {
+      document.body.innerHTML = `
+        <style>
+          @keyframes breathe { 50% { opacity: 0.3; } }
+          .pg { position: relative; background: rgb(255, 255, 255); color: rgb(102, 102, 102); font: 14px Arial; }
+          .pg::before { content: ""; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.3); animation: breathe 400s infinite; }
+        </style>
+        <div class="pg"><p style="margin: 0" ${REVIEW}>First words</p><div style="height: 1600px"></div><p style="margin: 0" ${REVIEW}>Last words</p><div style="height: 1600px"></div></div>`;
+
+      window.scrollTo(0, top);
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("reviews text that a blurred or scaled pulsing glow reaches", async () => {
+    document.body.innerHTML = `
+      <style>
+        @keyframes glow { from { opacity: 0.6; } to { opacity: 1; } }
+        .lit { position: relative; width: 340px; height: 60px; margin: 0 0 120px; background: rgb(255, 255, 255); font: 14px Arial; }
+        .lit::before { content: ""; position: absolute; animation: glow 200s infinite; background: rgb(0, 0, 0); }
+        .soft::before { left: 120px; top: 0; width: 200px; height: 60px; filter: blur(40px); }
+        .big { width: 160px; transform-origin: 0 0; }
+        .big::before { left: 60px; top: 0; width: 100px; height: 60px; background: rgba(0, 0, 0, 0.4); }
+        .lit p { position: absolute; margin: 0; left: 10px; top: 20px; color: rgb(112, 112, 112); }
+        .big p { left: 110px; color: rgb(102, 102, 102); }
+      </style>
+      <div class="lit soft"><p ${REVIEW}>Beside a glow</p></div>
+      <div class="lit big" style="zoom: 2"><p ${REVIEW}>Wide</p></div>
+      <div class="lit big" style="transform: scale(2)"><p ${REVIEW}>Wide</p></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("knows where a block or a flex row puts its pseudo-element", async () => {
+    document.body.innerHTML = `
+      <style>
+        .row, .plan { position: relative; width: 360px; margin: 0 0 20px; padding: 10px; background: rgb(255, 255, 255); font: 14px/20px Arial; }
+        .row a { display: flex; gap: 8px; align-items: center; color: rgb(17, 17, 17); }
+        .row a::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: rgb(34, 197, 94); }
+        .row.inline a { display: block; }
+        .row.inline a::before { display: inline-block; margin-right: 8px; }
+        .plan h3 { margin: 0; color: rgb(17, 17, 17); font: 16px/24px Arial; }
+        .plan h3::after { content: ""; display: block; width: 40px; height: 3px; background: rgb(34, 197, 94); }
+        .tag { position: absolute; right: 10px; top: 10px; color: rgb(102, 102, 102); }
+        .bar h3::after { width: auto; height: 1px; margin-top: 12px; background: rgb(17, 17, 17); }
+      </style>
+      <div class="row"><a href="#a">Deploy finished</a><span class="tag">2 min ago</span></div>
+      <div class="row inline"><a href="#b">Deploy finished</a><span class="tag">2 min ago</span></div>
+      <div class="plan"><h3>Team</h3><span class="tag">Popular</span></div>
+      <div class="plan bar"><h3>Edit project</h3><button class="tag" type="button" style="border: 0; padding: 0; background: none; font: 14px/20px Arial">Close</button></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads a button that a pseudo-element fills under a zoom", async () => {
+    document.body.innerHTML = [
+      "zoom: 1.5",
+      "transform: scale(1.5); transform-origin: 0 0",
+    ]
+      .map(
+        (grown) => `
+          <div style="${grown}; width: 240px; margin-bottom: 40px; background: rgb(255, 255, 255)">
+            <a class="filled" href="#go">Continue</a>
+          </div>`
+      )
+      .join(
+        '<style>.filled { position: relative; z-index: 0; display: block; width: 220px; padding: 8px; box-sizing: border-box; text-align: right; color: rgb(255, 255, 255); font: 14px/20px Arial; } .filled::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(17, 17, 17); }</style>'
+      );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("fails text over a layer that a script holds at part opacity", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 300px; height: 80px; background: rgb(255, 255, 255)">
+        <div id="tint" style="position: absolute; inset: 0; background: rgb(0, 0, 0)"></div>
+        <p style="position: relative; margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 14px Arial" data-expect="contrast:certain">Some words here</p>
+      </div>
+      <div style="position: relative; width: 300px; height: 60px; background: rgb(255, 255, 255)">
+        <span id="pill" style="position: absolute; left: 0; top: 0; width: 90px; height: 40px; background: rgb(17, 17, 17)"></span>
+        <button type="button" style="position: relative; width: 90px; height: 40px; border: 0; background: none; color: rgb(190, 190, 190); font: 14px Arial" data-expect="contrast:certain">Members</button>
+      </div>`;
+
+    for (const [id, opacity] of [
+      ["tint", "0.4"],
+      ["pill", "0"],
+    ] as const) {
+      const layer = document.querySelector<HTMLElement>(`#${id}`);
+
+      layer?.style.setProperty("opacity", opacity);
+    }
 
     engine = await audit("aa", [contrast]);
 

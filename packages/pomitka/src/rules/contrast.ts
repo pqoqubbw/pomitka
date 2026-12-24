@@ -80,14 +80,14 @@ import {
   paintedBox,
   paintsBox,
   pseudoLook,
-  blockOf,
+  besideRects,
   castBands,
   castOf,
   formsContext,
   insetRoom,
   shadowReach,
   staysAside,
-  sweptPseudo,
+  reachOfPseudo,
   shadowTones,
   tornOf,
   visibleShadow,
@@ -8343,6 +8343,19 @@ const showsBeside = (style: CSSStyleDeclaration): boolean =>
   style.visibility === "visible" &&
   paintsBox(style);
 
+const standsOver = (
+  node: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  text: DOMRect
+): boolean => {
+  const style = getComputedStyle(node, pseudo);
+
+  return (
+    showsBeside(style) &&
+    besideRects(node, pseudo, style).some((rect) => intersects(rect, text))
+  );
+};
+
 const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
   if (!mayHavePseudos(node, ctx) || pseudoFree(node)) {
     return NO_FORE;
@@ -8372,25 +8385,25 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
     }
   }
 
-  const aside = look?.aside === true && intersects(rectOf(node, ctx), text);
+  const near =
+    look?.aside === true && intersects(rectOf(node, ctx), text)
+      ? PSEUDOS.filter(
+          (pseudo) => !loops.has(pseudo) && standsOver(node, pseudo, text)
+        )
+      : [];
 
-  if (aside) {
-    for (const pseudo of PSEUDOS) {
-      const style = getComputedStyle(node, pseudo);
+  for (const pseudo of near) {
+    const style = getComputedStyle(node, pseudo);
+    const tones = paintTones(style);
 
-      if (!loops.has(pseudo) && showsBeside(style)) {
-        const tones = paintTones(style);
-
-        if (tones === null || style.mixBlendMode !== "normal") {
-          return { aside: false, coat: null, swings: loops.size > 0 };
-        }
-
-        coat.push(tones.map((tone) => fadeBy(tone, Number(style.opacity))));
-      }
+    if (tones === null || style.mixBlendMode !== "normal") {
+      return { aside: false, coat: null, swings: loops.size > 0 };
     }
+
+    coat.push(tones.map((tone) => fadeBy(tone, Number(style.opacity))));
   }
 
-  return { aside, coat, swings: loops.size > 0 };
+  return { aside: near.length > 0, coat, swings: loops.size > 0 };
 };
 
 const coatFor = (
@@ -10354,6 +10367,49 @@ const bareTo = (
 const underHost = (host: Element, style: CSSStyleDeclaration): boolean =>
   style.zIndex.startsWith("-") && !formsContext(getComputedStyle(host));
 
+const slidesPast = (el: Element, free: string, host: Element): boolean => {
+  let past = free === "fixed";
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const { overflowY, position } = getComputedStyle(at);
+
+    if (position === "fixed") {
+      return past && free !== "fixed";
+    }
+
+    if (at === host && free !== "fixed") {
+      return past;
+    }
+
+    past ||=
+      position === "sticky" ||
+      (SCROLLING.has(overflowY) && at.scrollHeight > at.clientHeight);
+  }
+
+  return past;
+};
+
+const meetsReach = (
+  el: Element,
+  host: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect
+): boolean => {
+  const free = style.position;
+
+  if (free !== "absolute" && free !== "fixed") {
+    return true;
+  }
+
+  const box = reachOfPseudo(host, free, style);
+
+  return (
+    box.left < text.right &&
+    box.right > text.left &&
+    (intersects(box, text) || slidesPast(el, free, host))
+  );
+};
+
 const pulsesOver = (
   el: Element,
   { first }: Sample,
@@ -10369,12 +10425,10 @@ const pulsesOver = (
   }
 
   const text = first === null ? el.getBoundingClientRect() : textRectOf(first);
-  const free = style.position;
 
   if (
-    free === "absolute" || free === "fixed"
-      ? !intersects(sweptPseudo(blockOf(host, free), style), text)
-      : staysAside(host, getComputedStyle(host), style, side)
+    !meetsReach(el, host, style, text) ||
+    staysAside(host, getComputedStyle(host), style, side)
   ) {
     return false;
   }
@@ -11077,19 +11131,98 @@ const PRESSABLE =
 
 const MAX_SLEEPERS = 200;
 
-const newSleepers = (): Map<Node, Element[]> => new Map();
+const ASLEEP = 0.05;
 
-const sleepersIn = (root: Node, ctx: RuleContext): readonly Element[] => {
+const HIGHLIGHT = 8;
+
+const WAKE_MS = 3000;
+
+type Coated = { bg: Rgba | null; node: Element; rect: DOMRect };
+
+type Sleeper = {
+  layers: () => readonly Coated[];
+  node: Element;
+  rect: DOMRect;
+  waking: boolean;
+};
+
+const WOKEN = new WeakMap<Element, number>();
+
+const sleeps = (node: Element, opacity: number): boolean => {
+  if (opacity <= ASLEEP) {
+    WOKEN.set(node, Number.POSITIVE_INFINITY);
+
+    return true;
+  }
+
+  const since = WOKEN.get(node);
+
+  if (since === undefined || opacity >= 1) {
+    WOKEN.delete(node);
+
+    return false;
+  }
+
+  if (since === Number.POSITIVE_INFINITY) {
+    WOKEN.set(node, performance.now());
+
+    return true;
+  }
+
+  return performance.now() - since < WAKE_MS;
+};
+
+const coatedIn = (sleeper: Element, ctx: RuleContext): Coated[] =>
+  [
+    sleeper,
+    ...[...sleeper.querySelectorAll("*")].slice(0, MAX_SLEEPERS),
+  ].flatMap((node) => {
+    const style = getComputedStyle(node);
+    const bg = parseColor(style.backgroundColor)?.rgba;
+    const known =
+      !MEDIA_TAGS.has(tagOf(node)) &&
+      style.backgroundImage === "none" &&
+      bg !== undefined;
+
+    return known && bg.a === 0
+      ? []
+      : [{ bg: known ? bg : null, node, rect: rectOf(node, ctx) }];
+  });
+
+const sleptIn = (node: Element, ctx: RuleContext): DOMRect => {
+  const box = rectOf(node, ctx);
+
+  return new DOMRect(
+    box.left,
+    box.top,
+    Math.max(box.width, node.scrollWidth),
+    Math.max(box.height, node.scrollHeight)
+  );
+};
+
+const newSleepers = (): Map<Node, Sleeper[]> => new Map();
+
+const sleepersIn = (root: Node, ctx: RuleContext): readonly Sleeper[] => {
   const known = ctx.pass("contrast:sleepers", newSleepers);
   let sleepers = known.get(root);
 
   if (sleepers === undefined) {
     sleepers =
       root instanceof Document || root instanceof ShadowRoot
-        ? [...root.querySelectorAll('[style*="opacity"]')].filter(
-            (node) =>
-              Number(getComputedStyle(node).opacity) < 1 && scripted(node)
-          )
+        ? [...root.querySelectorAll('[style*="opacity"]')].flatMap((node) => {
+            const opacity = Number(getComputedStyle(node).opacity);
+
+            return opacity < 1 && scripted(node) && sleeps(node, opacity)
+              ? [
+                  {
+                    layers: lazy(() => coatedIn(node, ctx)),
+                    node,
+                    rect: sleptIn(node, ctx),
+                    waking: opacity > ASLEEP,
+                  },
+                ]
+              : [];
+          })
         : [];
 
     known.set(root, sleepers);
@@ -11098,45 +11231,74 @@ const sleepersIn = (root: Node, ctx: RuleContext): readonly Element[] => {
   return sleepers;
 };
 
+const lightsUp = (control: Element | null, rect: DOMRect): boolean => {
+  if (control === null) {
+    return false;
+  }
+
+  const box = control.getBoundingClientRect();
+
+  return contains(
+    new DOMRect(
+      box.left - HIGHLIGHT,
+      box.top - HIGHLIGHT,
+      box.width + HIGHLIGHT * 2,
+      box.height + HIGHLIGHT * 2
+    ),
+    rect
+  );
+};
+
 const wakesUnder = (
-  node: Element,
+  { bg, node, rect }: Coated,
   el: Element,
   {
     back,
+    control,
     floor,
     ink,
     need,
     text,
   }: {
     back: Rgba;
+    control: Element | null;
     floor: Element | null;
     ink: Rgba;
     need: number;
     text: DOMRect;
-  },
+  }
+): boolean =>
+  contains(rect, text) &&
+  !lightsUp(control, rect) &&
+  (bg === null || contrastRatio(ink, onto(bg, back)) >= need) &&
+  !paintsAbove(node, el) &&
+  paintsBetween(node, el, floor);
+
+const sleeperUnder = (
+  el: Element,
+  colors: { back: Rgba; ink: Rgba; need: number },
   ctx: RuleContext
-): boolean => {
-  if (!contains(rectOf(node, ctx), text)) {
-    return false;
+): Sleeper | null => {
+  const sleepers = sleepersIn(el.getRootNode(), ctx);
+
+  if (sleepers.length === 0) {
+    return null;
   }
 
-  const style = getComputedStyle(node);
-  const bg = parseColor(style.backgroundColor)?.rgba;
-  const known =
-    !MEDIA_TAGS.has(tagOf(node)) &&
-    style.backgroundImage === "none" &&
-    bg !== undefined;
-
-  if (known && bg.a === 0) {
-    return false;
-  }
-
-  const seen = known ? onto(bg, back) : null;
+  const text = rectOf(el, ctx);
+  const { floor } = floorOf(CHAIN, text, ctx);
+  const control = closestOf(el, PRESSABLE);
 
   return (
-    (seen === null || contrastRatio(ink, seen) >= need) &&
-    !paintsAbove(node, el) &&
-    paintsBetween(node, el, floor)
+    sleepers.find(
+      ({ layers, node, rect }) =>
+        !node.contains(el) &&
+        control?.contains(node) !== true &&
+        intersects(rect, text) &&
+        layers().some((layer) =>
+          wakesUnder(layer, el, { ...colors, control, floor, text })
+        )
+    ) ?? null
   );
 };
 
@@ -11158,35 +11320,22 @@ const awakened = (
     return found;
   }
 
-  const sleepers = sleepersIn(el.getRootNode(), ctx);
+  const sleeper = sleeperUnder(el, { back, ink, need }, ctx);
 
-  if (sleepers.length === 0) {
+  if (sleeper === null) {
     return found;
   }
 
-  const text = rectOf(el, ctx);
-  const { floor } = floorOf(CHAIN, text, ctx);
-  const control = closestOf(el, PRESSABLE);
-  const wakes = sleepers.some(
-    (sleeper) =>
-      !sleeper.contains(el) &&
-      control?.contains(sleeper) !== true &&
-      [
-        sleeper,
-        ...[...sleeper.querySelectorAll("*")].slice(0, MAX_SLEEPERS),
-      ].some((node) =>
-        wakesUnder(node, el, { back, floor, ink, need, text }, ctx)
-      )
-  );
+  if (sleeper.waking) {
+    recheckLater(ctx, WAKE_MS, el);
+  }
 
-  return wakes
-    ? {
-        ...found,
-        data: { ...found.data, color: String(found.data?.fg), ratio: "?" },
-        reason: REVEAL_REASON,
-        tier: "review",
-      }
-    : found;
+  return {
+    ...found,
+    data: { ...found.data, color: String(found.data?.fg), ratio: "?" },
+    reason: REVEAL_REASON,
+    tier: "review",
+  };
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {

@@ -2,7 +2,7 @@ import { clipRects } from "./clip";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
-import { flatParentOf, matchesOf } from "./el";
+import { flatParentOf, isTextNode, matchesOf } from "./el";
 import { gradientSamples } from "./hull";
 import { BORDER_SIDES, PSEUDOS, SIDES, SCROLLING, TILING } from "./keywords";
 import {
@@ -850,20 +850,50 @@ const holderOf = (el: Element, free: Free): Element | null => {
   return null;
 };
 
-const paddingBox = (node: Element): DOMRect => {
+const paddingBox = (node: Element, by = 1): DOMRect => {
   const r = node.getBoundingClientRect();
 
   return new DOMRect(
-    r.left + node.clientLeft,
-    r.top + node.clientTop,
-    node.clientWidth,
-    node.clientHeight
+    r.left + node.clientLeft * by,
+    r.top + node.clientTop * by,
+    node.clientWidth * by,
+    node.clientHeight * by
   );
 };
 
-const boxOfBlock = (holder: Element | null, free: Free): DOMRect => {
+const EVEN = 0.01;
+
+const slackOf = (size: number): number => EVEN + 1 / Math.max(1, size);
+
+const scaleIn = (el: Element | null): number => {
+  if (!(el instanceof HTMLElement)) {
+    return 1;
+  }
+
+  const { offsetHeight, offsetWidth } = el;
+  const { height, width } = el.getBoundingClientRect();
+  const wide = offsetWidth >= offsetHeight;
+  const by = wide ? width / offsetWidth : height / offsetHeight;
+  const other = wide ? height / offsetHeight : width / offsetWidth;
+
+  return Math.abs(by - 1) > slackOf(Math.max(offsetWidth, offsetHeight)) &&
+    Math.abs(by - other) <=
+      slackOf(Math.min(offsetWidth, offsetHeight)) * Math.max(1, by)
+    ? by
+    : 1;
+};
+
+const scaledFrom = (origin: DOMRect, by: number, box: DOMRect): DOMRect =>
+  new DOMRect(
+    origin.left + box.x * by,
+    origin.top + box.y * by,
+    box.width * by,
+    box.height * by
+  );
+
+const boxOfBlock = (holder: Element | null, free: Free, by = 1): DOMRect => {
   if (holder !== null) {
-    return paddingBox(holder);
+    return paddingBox(holder, by);
   }
 
   return free === "fixed"
@@ -976,6 +1006,28 @@ const sweptPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
   );
 
   return new DOMRect(cx - reach + dx, cy - reach + dy, reach * 2, reach * 2);
+};
+
+const reachOfPseudo = (
+  host: Element,
+  free: Free,
+  style: CSSStyleDeclaration
+): DOMRect => {
+  const holder = holderOf(host, free);
+  const by = scaleIn(holder);
+  const box = scaledFrom(
+    boxOfBlock(holder, free, by),
+    by,
+    sweptPseudo(new DOMRect(), style)
+  );
+  const spill = filterSpill(style.filter).by * by;
+
+  return new DOMRect(
+    box.left - spill,
+    box.top - spill,
+    box.width + spill * 2,
+    box.height + spill * 2
+  );
 };
 
 const zOf = (z: string): number | null => (z === "auto" ? null : Number(z));
@@ -1211,6 +1263,199 @@ const staysAside = (
   ) &&
   !gridPlaced(hostStyle, style) &&
   !(rowHost(hostStyle) && spillsOver(host, hostStyle));
+
+const LEVEL: ReadonlySet<string> = new Set([
+  "block",
+  "flex",
+  "flow-root",
+  "grid",
+  "table",
+]);
+
+const kidBoxes = (kid: Node): DOMRect[] => {
+  if (kid instanceof Element) {
+    const style = getComputedStyle(kid);
+
+    return style.display === "none" ||
+      style.display === "contents" ||
+      style.float !== "none" ||
+      style.position === "absolute" ||
+      style.position === "fixed"
+      ? []
+      : [...kid.getClientRects()];
+  }
+
+  if (!isTextNode(kid) || (kid.nodeValue ?? "").trim() === "") {
+    return [];
+  }
+
+  const range = DOC.createRange(document);
+
+  range.selectNodeContents(kid);
+
+  return [...range.getClientRects()];
+};
+
+const nextKid = (host: Element, last: boolean): DOMRect[] => {
+  for (
+    let kid = last ? host.lastChild : host.firstChild;
+    kid;
+    kid = last ? kid.previousSibling : kid.nextSibling
+  ) {
+    const boxes = kidBoxes(kid);
+
+    if (boxes.length > 0) {
+      return boxes;
+    }
+  }
+
+  return [];
+};
+
+const spanned = (
+  left: number,
+  top: number,
+  right: number,
+  bottom: number
+): DOMRect =>
+  new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
+
+const keepsPlace = (style: CSSStyleDeclaration): boolean =>
+  (style.position === "static" ||
+    [style.top, style.right, style.bottom, style.left].every(
+      (side) => side === "auto" || px(side) === 0
+    )) &&
+  MOVES.every((name) => style.getPropertyValue(name) === "none") &&
+  !visibleShadow(style.boxShadow) &&
+  inertFilter(style.filter) &&
+  !outlines(style);
+
+const inOneRow = (host: Element, box: CSSStyleDeclaration): boolean =>
+  box.flexWrap === "nowrap" && !ordered(host) && !spillsOver(host, box);
+
+const inOrder = (
+  host: Element,
+  box: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): boolean =>
+  FLEX.test(box.display)
+    ? (box.flexDirection === "row" || box.flexDirection === "column") &&
+      style.order === "0" &&
+      inOneRow(host, box)
+    : box.display !== "inline" && STACKS_LINES.test(box.display);
+
+const readsPlainly = (host: Element, box: CSSStyleDeclaration): boolean =>
+  box.writingMode === "horizontal-tb" &&
+  box.direction === "ltr" &&
+  !scrollsNow(host, box) &&
+  scaleIn(host) === 1;
+
+type Around = {
+  box: CSSStyleDeclaration;
+  kids: readonly DOMRect[];
+  last: boolean;
+  outer: DOMRect;
+  style: CSSStyleDeclaration;
+};
+
+const alongRow = ({ kids, last, outer }: Around): DOMRect =>
+  last
+    ? spanned(
+        Math.max(...kids.map((kid) => kid.right)),
+        outer.top,
+        outer.right,
+        outer.bottom
+      )
+    : spanned(
+        outer.left,
+        outer.top,
+        Math.min(...kids.map((kid) => kid.left)),
+        outer.bottom
+      );
+
+const atTop = ({ box, outer, style }: Around, height: number): DOMRect =>
+  spanned(
+    outer.left,
+    outer.top,
+    outer.right,
+    outer.top +
+      px(box.borderTopWidth) +
+      px(box.paddingTop) +
+      Math.max(0, px(style.marginTop)) +
+      height
+  );
+
+const inColumn = (
+  { box, last, outer, style }: Around,
+  near: DOMRect,
+  width: number
+): DOMRect => {
+  const [top, bottom] = last
+    ? [near.bottom, outer.bottom]
+    : [outer.top, near.top];
+  const from =
+    outer.left +
+    px(box.borderLeftWidth) +
+    px(box.paddingLeft) +
+    px(style.marginLeft);
+
+  return !FLEX.test(box.display) &&
+    style.width.endsWith("px") &&
+    Number.isFinite(from + width)
+    ? spanned(from, top, from + width, bottom)
+    : spanned(outer.left, top, outer.right, bottom);
+};
+
+const onLine = (
+  { last, outer }: Around,
+  near: DOMRect,
+  height: number
+): DOMRect[] =>
+  last
+    ? [
+        spanned(outer.left, near.bottom, outer.right, outer.bottom),
+        spanned(near.right, near.top - height, outer.right, outer.bottom),
+      ]
+    : [
+        spanned(outer.left, outer.top, outer.right, near.top),
+        spanned(outer.left, outer.top, near.left, near.bottom + height),
+      ];
+
+const besideRects = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration
+): DOMRect[] => {
+  const outer = host.getBoundingClientRect();
+  const box = getComputedStyle(host);
+  const [width, height] = sizeOfPseudo(style);
+
+  if (
+    !Number.isFinite(height) ||
+    !keepsPlace(style) ||
+    !readsPlainly(host, box) ||
+    !inOrder(host, box, style)
+  ) {
+    return [outer];
+  }
+
+  const flex = FLEX.test(box.display);
+  const last = pseudo === "::after";
+  const kids = nextKid(host, last);
+  const near = kids.at(last ? -1 : 0);
+  const around: Around = { box, kids, last, outer, style };
+  const level = flex || LEVEL.has(style.display);
+
+  if (near === undefined) {
+    return level && !flex && !last ? [atTop(around, height)] : [outer];
+  }
+
+  if (flex && box.flexDirection === "row") {
+    return [alongRow(around)];
+  }
+
+  return level ? [inColumn(around, near, width)] : onLine(around, near, height);
+};
 
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
 
@@ -1960,6 +2205,16 @@ const placeOf = (
 
   const free = style.position;
   const holder = holderOf(host, free);
+  const by = scaleIn(holder);
+
+  if (by !== 1 && readable(holder, style, shift)) {
+    return scaledFrom(
+      boxOfBlock(holder, free, by),
+      by,
+      moved(rectOfPseudo(new DOMRect(), style), shift, style.transformOrigin)
+    );
+  }
+
   const placed = rectOfPseudo(boxOfBlock(holder, free), style);
 
   if (free === "fixed" && holder === null && fillsScreen(placed)) {
@@ -2106,6 +2361,18 @@ const unplaced = (after: boolean, z: number | null): Fill => ({
   z,
 });
 
+const scaledPaint = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): boolean =>
+  style.position === "absolute" &&
+  (style.backgroundImage !== "none" ||
+    style.clipPath !== "none" ||
+    visibleShadow(style.boxShadow) ||
+    strips(style, rect).length > 0) &&
+  scaleIn(holderOf(host, "absolute")) !== 1;
+
 const fillsOf = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
@@ -2135,6 +2402,10 @@ const fillsOf = (
   const rect = shift === null ? null : placeOf(host, style, shift, pseudo);
 
   if (shift === null || rect === null) {
+    return [unplaced(after, z)];
+  }
+
+  if (scaledPaint(host, style, rect)) {
     return [unplaced(after, z)];
   }
 
@@ -3014,6 +3285,8 @@ export {
   castBands,
   castOf,
   insetRoom,
+  besideRects,
+  reachOfPseudo,
   haloed,
   outlines,
   focused,

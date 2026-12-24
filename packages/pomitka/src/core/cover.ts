@@ -8,7 +8,6 @@ import { flatParentOf, isStubbed, matchesOf, parentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   cornerInset,
-  blockOf,
   filterSpill,
   haloBands,
   castBands,
@@ -18,7 +17,7 @@ import {
   paintedBox,
   paintsBox as boxPaints,
   SHADOW_SPLIT,
-  sweptPseudo,
+  reachOfPseudo,
   unseen,
   visibleShadow,
 } from "./fills";
@@ -373,17 +372,7 @@ const pseudoReach = (el: Element): DOMRect[] =>
       return [];
     }
 
-    const box = sweptPseudo(blockOf(el, free), p);
-    const { by } = filterSpill(p.filter);
-
-    return [
-      new DOMRect(
-        box.left - by,
-        box.top - by,
-        box.width + by * 2,
-        box.height + by * 2
-      ),
-    ];
+    return [reachOfPseudo(el, free, p)];
   });
 
 const reachClips = (
