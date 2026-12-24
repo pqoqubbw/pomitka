@@ -4001,8 +4001,8 @@ describe("contrast on more rows taken from real pages", () => {
       await expect(
         askedAbout(`
         <style>body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 80; background: #05080a } body { background: #05080a }</style>
-        <section style="position: relative; overflow: hidden; padding: 20px; color: #a1aea8; font: 14px/20px Arial"><svg style="position: absolute; inset: 0; width: 300px; height: 60px"><rect width="300" height="60" fill="#232" /></svg><div style="position: relative">OpenTelemetry-native</div></section>`)
-      ).resolves.toStrictEqual([]);
+        <section style="position: relative; overflow: hidden; padding: 20px; color: #a1aea8; font: 14px/20px Arial"><svg style="position: absolute; inset: 0; width: 300px; height: 60px"><rect width="300" height="60" fill="#454" /></svg><div style="position: relative">OpenTelemetry-native</div></section>`)
+      ).resolves.toStrictEqual(["OpenTelemetry-native: certain"]);
     }
   );
 
