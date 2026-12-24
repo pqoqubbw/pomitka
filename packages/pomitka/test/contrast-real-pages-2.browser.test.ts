@@ -3996,6 +3996,19 @@ describe("contrast on more rows taken from real pages", () => {
   });
 
   it.runIf(REPLAYS)(
+    "does not take a file named highlight.svg for a system color (knock.com)",
+    async () => {
+      const mark = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 325 45"><path d="M0 5h325v30H0z" fill="#fde68a"/></svg>')}`;
+
+      await expect(
+        askedAbout(`
+        <div style="position: relative; padding: 20px; background: #fff"><div style="position: absolute; top: 20px; left: 20px; width: 112px; height: 32px; background: url(&quot;${mark}#highlight&quot;) center / 100% auto no-repeat"></div>
+          <h1 style="position: relative; margin: 0; color: #11316b; font: 500 48px/56px Arial">Together</h1></div>`)
+      ).resolves.toStrictEqual([]);
+    }
+  );
+
+  it.runIf(REPLAYS)(
     "skips a fixed bar that has no height (netdata.cloud)",
     async () => {
       await expect(

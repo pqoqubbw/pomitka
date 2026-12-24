@@ -1111,9 +1111,18 @@ const windowOf = (rects: readonly DOMRect[]): Box => {
   return { height: bottom - top, left, top, width: right - left };
 };
 
-const unread = (value: string): boolean =>
-  SYSTEM.test(value) ||
-  (value.match(COLOR_TOKEN) ?? []).some((token) => parseColor(token) === null);
+const ADDRESS = /url\("[^"]*"\)/gu;
+
+const unread = (value: string): boolean => {
+  const painted = value.replaceAll(ADDRESS, "");
+
+  return (
+    SYSTEM.test(painted) ||
+    (painted.match(COLOR_TOKEN) ?? []).some(
+      (token) => parseColor(token) === null
+    )
+  );
+};
 
 const vivid = (value: string): boolean =>
   (value.match(COLOR_TOKEN) ?? []).some(
@@ -2864,6 +2873,12 @@ const askedBy = (source: Element): readonly string[] | null => {
   return asked;
 };
 
+const INK_OF: Readonly<Record<string, readonly string[]>> = {
+  feDropShadow: ["flood-color"],
+  feFlood: ["flood-color"],
+  stop: ["stop-color"],
+};
+
 const inheritsAlike = (
   use: CSSStyleDeclaration,
   source: Element,
@@ -2883,7 +2898,7 @@ const inheritsAlike = (
       [source, ...source.querySelectorAll("*")].every((part) => {
         const style = getComputedStyle(part);
 
-        return ["fill", "stroke", "stop-color", "flood-color"].every(
+        return (INK_OF[tagOf(part)] ?? ["fill", "stroke"]).every(
           (name) => style.getPropertyValue(name) !== host.color
         );
       }))
