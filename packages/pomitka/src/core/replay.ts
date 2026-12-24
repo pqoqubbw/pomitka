@@ -2690,11 +2690,35 @@ const PAINTING: ReadonlySet<string> = new Set([
 type Reaching = {
   asks: readonly string[];
   local: boolean;
+  names: readonly string[];
   placed: boolean;
   selector: string;
 };
 
 const REACHING = new WeakMap<FlatSheet, readonly Reaching[]>();
+
+const DESCENDING = /^[\w\s>*.#-]+$/u;
+
+const NAMED = /[.#][\w-]+/gu;
+
+const namesHeld = (source: Element): Set<string> => {
+  const held = new Set<string>();
+  const parts = [...source.querySelectorAll("*")];
+
+  for (let at: Element | null = source; at !== null; at = flatParentOf(at)) {
+    parts.push(at);
+  }
+
+  for (const part of parts) {
+    held.add(`#${attrOf(part, "id") ?? ""}`.toLowerCase());
+
+    for (const name of part.classList) {
+      held.add(`.${name}`.toLowerCase());
+    }
+  }
+
+  return held;
+};
 
 const variablesIn = (text: string): string[] =>
   [...text.matchAll(VARIABLE)].flatMap(({ groups }) => groups?.name ?? []);
@@ -2735,6 +2759,9 @@ const reachingIn = (sheet: CSSStyleSheet): readonly Reaching[] | null => {
           const item = {
             asks: variablesIn(text),
             local: !COMPOUND.test(selector),
+            names: DESCENDING.test(selector)
+              ? (selector.toLowerCase().match(NAMED) ?? [])
+              : [],
             placed: !everywhere(scope) || CONTAINER_UNIT.test(text),
             selector,
           };
@@ -2746,19 +2773,16 @@ const reachingIn = (sheet: CSSStyleSheet): readonly Reaching[] | null => {
       );
 };
 
-const chosen = (root: Element, selector: string): number[] => {
-  const parts = [root, ...root.querySelectorAll("*")];
-
-  return matchesOf(root, selector) || root.querySelector(selector) !== null
-    ? parts.flatMap((part, at) => (matchesOf(part, selector) ? at : []))
-    : [];
-};
+const chosen = (parts: readonly Element[], selector: string): string =>
+  parts.map((part) => Number(matchesOf(part, selector))).join("");
 
 const askedOf = (source: Element): readonly string[] | null => {
   const lists = sheetsFor(source).map(reachingIn);
   const shade = DOC.createDocumentFragment(document);
   const twin = source.cloneNode(true);
+  const parts = [source, ...source.querySelectorAll("*")];
   const asked = new Set(variablesIn(source.outerHTML));
+  const held = namesHeld(source);
 
   if (!(twin instanceof Element)) {
     return null;
@@ -2766,22 +2790,28 @@ const askedOf = (source: Element): readonly string[] | null => {
 
   shade.append(twin);
 
+  const twins = [twin, ...twin.querySelectorAll("*")];
+
   for (const items of lists) {
     if (items === null) {
       return null;
     }
 
-    for (const { asks, local, placed, selector } of items) {
-      const here = chosen(source, selector);
+    for (const { asks, local, names, placed, selector } of items) {
+      if (!names.every((name) => held.has(name))) {
+        continue;
+      }
+
+      const here = chosen(parts, selector);
 
       if (
-        (placed && here.length > 0) ||
-        (local && here.join(",") !== chosen(twin, selector).join(","))
+        (placed && here.includes("1")) ||
+        (local && here !== chosen(twins, selector))
       ) {
         return null;
       }
 
-      if (here.length > 0) {
+      if (here.includes("1")) {
         for (const name of asks) {
           asked.add(name);
         }
