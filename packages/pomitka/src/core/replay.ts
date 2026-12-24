@@ -5329,22 +5329,29 @@ const contentOf = (
   return `${picture.sheer ? "" : UNDERLAY}<div style="position:absolute;left:${picture.box.left + scene.reach.left - inside.x}px;top:${picture.box.top + scene.reach.top - inside.y}px;width:${picture.box.width}px;height:${picture.box.height}px;overflow:hidden"><div style="position:absolute;left:${picture.left - picture.box.left}px;top:${picture.top - picture.box.top}px;width:${picture.width}px;height:${picture.height}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div></div>`;
 };
 
-const drawnOf = (
-  { el, rect, style }: Node,
+const smear = (
+  { el, style }: Pick<Node, "el" | "style">,
   scene: Scene,
   facts: Facts,
-  { box, data, position, sigma, size, strength }: Drawn
-): string => {
-  const inside = innerOf(rect, style);
-
-  if (sigma > 0) {
-    facts.blur = Math.max(facts.blur, sigma);
-
+  { blur, strength }: Pick<Drawn, "blur" | "strength">
+): void => {
+  if (blur > 0) {
     facts.smear = Math.max(
       facts.smear,
       strength * Number(style.opacity) * shownThrough(scene, el)
     );
   }
+};
+
+const drawnOf = (
+  { el, rect, style }: Node,
+  scene: Scene,
+  facts: Facts,
+  { blur, box, data, position, size, strength }: Drawn
+): string => {
+  const inside = innerOf(rect, style);
+
+  smear({ el, style }, scene, facts, { blur, strength });
 
   return `<div style="${escaped(
     [
@@ -5456,11 +5463,13 @@ const lifterOf =
     const { el, rect, style } = node;
     const reach = scene.raw ? viewOf() : scene.reach;
     const url = soleUrl(layer.image);
-    const vector =
-      url === undefined || layer.attachment !== "scroll" ? null : vectorAt(url);
+    const read = layer.attachment === "scroll" ? url : undefined;
+    const vector = read === undefined ? null : vectorAt(read);
 
     if (vector !== null) {
-      return { ...layer, image: `url("${vector}")` };
+      smear(node, scene, facts, vector);
+
+      return { ...layer, image: `url("${vector.data}")` };
     }
 
     const shown = backdropIn(el, layer, { reach, rect, style }, wakeOf(scene));

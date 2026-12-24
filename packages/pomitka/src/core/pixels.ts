@@ -1554,15 +1554,14 @@ const stillLoading = (url: string): boolean => LOADS.has(`still ${url}`);
 const drawingAt = (url: string): Drawing | null | undefined =>
   stillAt(url) === undefined ? undefined : DRAWINGS.get(url);
 
-const vectorAt = (url: string): string | null => {
+const vectorAt = (
+  url: string
+): Pick<Drawing, "blur" | "data" | "strength"> | null => {
   const drawing = drawingAt(url);
 
-  return drawing === undefined ||
-    drawing === null ||
-    drawing.dark !== null ||
-    drawing.blur > 0
+  return drawing === undefined || drawing === null || drawing.dark !== null
     ? null
-    : drawing.data;
+    : drawing;
 };
 
 export type { Drawing, Grid };

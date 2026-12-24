@@ -46,7 +46,7 @@ type Drawn = {
   data: string;
   size: string;
   position: string;
-  sigma: number;
+  blur: number;
 };
 
 type Overshoot = { share: number; levels: number };
@@ -943,8 +943,7 @@ const drawnIn = (
     size === undefined ||
     !(view === "" || view === "none") ||
     !PLACE.test(style.objectPosition) ||
-    (drawing.view === null && style.objectFit !== "fill") ||
-    (drawing.blur > 0 && style.objectFit === "cover")
+    (drawing.view === null && style.objectFit !== "fill")
   ) {
     return null;
   }
@@ -955,14 +954,12 @@ const drawnIn = (
     return null;
   }
 
-  const [wide, tall] = drawing.view ?? [box.width, box.height];
-
   return {
     box,
     data: scheme === "dark" ? (drawing.dark ?? drawing.data) : drawing.data,
     position: style.objectPosition,
     strength: drawing.strength,
-    sigma: drawing.blur * Math.max(box.width / wide, box.height / tall),
+    blur: drawing.blur,
     size,
   };
 };

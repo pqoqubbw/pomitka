@@ -662,6 +662,13 @@ const ended = (want: string, label: string): string =>
 const line = (want: string, label: string, color = "#fff"): string =>
   `<p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;color:${color}">${label}</p>`;
 
+const MIST = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="700" height="500" viewBox="0 0 700 500" fill="none"><g opacity="0.5" filter="url(#f)"><ellipse cx="150" cy="200" rx="200" ry="150" fill="#8c60cd"/></g><g opacity="0.5" filter="url(#g)"><ellipse cx="500" cy="300" rx="180" ry="150" fill="#7214ff"/></g><defs><filter id="f" x="-500" y="-500" width="1700" height="1500" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="120"/></filter><filter id="g" x="-500" y="-500" width="1700" height="1500" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="60"/></filter></defs></svg>'
+).replaceAll("'", "%27")}`;
+
+const misted = (place: string, text: string): string =>
+  `<div style="height:100%;background:#09090b url(&quot;${MIST}&quot;) ${place}">${text.replace("<p ", `<p ${SVG_UNDRAWN} `)}</div>`;
+
 const spunArt = (look: string, body: string): string =>
   `<div style="position:absolute;inset:0;overflow:hidden"><svg viewBox="0 0 100 200" style="position:absolute;left:50px;top:-40px;width:100px;height:200px;${look}">${body}</svg></div>`;
 
@@ -1510,6 +1517,39 @@ const BUILT: readonly {
       line("pass", "Inside a ring", "#fff")
     ),
     name: "drawing turned by 30 degrees and grown, light words",
+  },
+  {
+    html: misted(
+      "50% 50% / 100% 100% no-repeat",
+      line("pass", "Secure by design", "#fff")
+    ),
+    name: "blurred svg background stretched, white words",
+  },
+  {
+    html: misted(
+      "50% 50% / 100% 100% no-repeat",
+      line("certain", "Secure by design", "#444")
+    ),
+    name: "blurred svg background stretched, dark words",
+  },
+  {
+    html: misted("50% 50% / cover", line("pass", "Secure by design", "#fff")),
+    name: "blurred svg background that covers its box, white words",
+  },
+  {
+    html: misted("0% 0% / cover", line("certain", "Secure by design", "#555")),
+    name: "blurred svg background that covers its box, dark words",
+  },
+  {
+    html: misted("100% 0% no-repeat", line("pass", "Secure by design", "#ddd")),
+    name: "blurred svg background at its own size, light words",
+  },
+  {
+    html: misted(
+      "30% 40% / 500% no-repeat",
+      line("certain", "Secure by design", "#444")
+    ),
+    name: "blurred svg background five times as large as its box, dark words",
   },
   {
     html: over(GLOW, line("review", "Over a blurred glow")),
