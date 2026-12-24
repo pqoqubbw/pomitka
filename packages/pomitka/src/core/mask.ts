@@ -834,7 +834,7 @@ const maskPeak = (style: CSSStyleDeclaration): number | null => {
   return peak;
 };
 
-const MASK_URL = /^url\((?:"[^"]*"|'[^']*'|[^()'"]*)\)$/u;
+const MASK_URL = /^url\((?:"[^"#]*"|'[^'#]*'|[^()'"#]*)\)$/u;
 
 const LENGTH_ONLY = /^-?[\d.]+(?:px|%)$/u;
 
@@ -856,9 +856,18 @@ const sizedLayer = (image: string, size: string): boolean => {
 
   return (
     MASK_URL.test(image) &&
-    words.length === 2 &&
-    words.every((word) => LENGTH_ONLY.test(word))
+    words.length <= 2 &&
+    words.some((word) => LENGTH_ONLY.test(word)) &&
+    words.every((word) => word === "auto" || LENGTH_ONLY.test(word))
   );
+};
+
+const looseAxes = (image: string, size: string): [boolean, boolean] => {
+  const [width = "auto", height = "auto"] = wordsOf(size);
+
+  return MASK_URL.test(image)
+    ? [width === "auto", height === "auto"]
+    : [false, false];
 };
 
 const tileOf = (
@@ -901,7 +910,9 @@ const tileOf = (
     return undefined;
   }
 
-  const [alongX, alongY] = repeat;
+  const loose = looseAxes(image, size);
+  const alongX = repeat[0] || loose[0];
+  const alongY = repeat[1] || loose[1];
   const tile = {
     h: alongY ? clip.h : laid.h,
     w: alongX ? clip.w : laid.w,

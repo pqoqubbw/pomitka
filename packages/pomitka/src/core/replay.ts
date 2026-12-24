@@ -19,6 +19,7 @@ import { attrOf, flatParentOf, isTextNode, matchesOf } from "./el";
 import { eraOf } from "./era";
 import {
   COLOR_TOKEN,
+  besideRects,
   blockOf,
   holds,
   inertFilter,
@@ -3582,6 +3583,27 @@ const inOtherTracks = (
   );
 };
 
+const pastText = (
+  scene: Scene,
+  { el, style: host }: Node,
+  style: CSSStyleDeclaration,
+  name: (typeof PSEUDOS)[number]
+): boolean =>
+  scene.glass === null &&
+  scene.pin === null &&
+  style.filter === "none" &&
+  backdropOf(style) === "none" &&
+  staysAside(el, host, style, name) &&
+  !scene.chain.some(
+    (node) => !portal(node) && scrolls(node, getComputedStyle(node))
+  ) &&
+  !scene.chain
+    .slice(scene.chain.indexOf(el) + 1)
+    .some((below) => drifts(below, getComputedStyle(below))) &&
+  besideRects(el, name, style).every((rect) =>
+    linesOf(scene.el).every((line) => !meets(grown(rect, REACH), line))
+  );
+
 const clearOfText = (
   scene: Scene,
   node: Node,
@@ -3589,6 +3611,7 @@ const clearOfText = (
   name: (typeof PSEUDOS)[number]
 ): boolean =>
   besideText(scene, node, style, name) ||
+  pastText(scene, node, style, name) ||
   inOtherTracks(scene, node, style) ||
   parkedClear(scene, node.el, style, name === "::after");
 

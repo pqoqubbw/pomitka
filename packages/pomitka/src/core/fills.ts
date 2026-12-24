@@ -1624,6 +1624,11 @@ const onLine = (around: Around): DOMRect[] => {
   ];
 };
 
+const leadsBlock = (host: Element, box: CSSStyleDeclaration): boolean =>
+  !FLEX.test(box.display) &&
+  host.localName !== "button" &&
+  (box.display !== "list-item" || box.listStylePosition === "outside");
+
 const besideRects = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
@@ -1644,21 +1649,17 @@ const besideRects = (
 
   const flex = FLEX.test(box.display);
   const last = pseudo === "::after";
-  const near = nextKid(host, box, last);
-  const level = flex || LEVEL.has(style.display);
   const around = { box, height, last, outer, style, width };
 
-  if (near === null) {
-    return [outer];
+  if (leadsBlock(host, box) && !last && style.display === "block") {
+    return [atTop(around)];
   }
 
-  if (near === "none") {
-    return !flex &&
-      !last &&
-      style.display === "block" &&
-      host.localName !== "button"
-      ? [atTop(around)]
-      : [outer];
+  const near = nextKid(host, box, last);
+  const level = flex || LEVEL.has(style.display);
+
+  if (near === null || near === "none") {
+    return [outer];
   }
 
   if (flex && box.flexDirection === "row") {

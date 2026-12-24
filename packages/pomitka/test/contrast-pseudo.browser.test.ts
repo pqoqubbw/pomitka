@@ -67,6 +67,9 @@ const snapshot = (engine: Engine): string[] =>
 const tint = (id: string, mode: string, color: string): string =>
   `#${id}::before { content: ""; position: absolute; inset: 0; border-radius: 9px; mix-blend-mode: ${mode}; background: ${color}; }`;
 
+const mock = (id: string, place: string): string =>
+  `<div style="position: relative; height: 100px"><div style="position: absolute; left: 20px; ${place}; transform: scale(0.9); transform-origin: 0 0; color: #fff"><span id="${id}">A label in a scaled mock-up</span></div></div>`;
+
 describe("contrast with pseudo-element fills", () => {
   afterEach(() => {
     for (const engine of engines.splice(0)) {
@@ -547,5 +550,35 @@ describe("contrast with pseudo-element fills", () => {
         "pale:certain:",
         "strong:review:a pseudo-element paints over or under the text",
       ]);
+  });
+
+  it("ignores a mask of small marks and a block at the edge of a section when the text stays clear of them", async () => {
+    const mark = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 2 8 5 5 8 2 5z'/%3E%3C/svg%3E")`;
+    const marks = ["0 0", "100% 0", "0 100%", "100% 100%"]
+      .map((at) => `${mark} ${at} / 10px auto no-repeat`)
+      .join(", ");
+
+    document.body.innerHTML = `
+      <style>
+        .framed { position: relative; width: 300px; height: 100px; margin: 20px; background: #fff; ${FONT} }
+        .framed::after { content: ""; position: absolute; inset: -5px; background: #c7c8ce; mask: ${marks}; }
+        .sheet { width: 400px; margin: 20px; background: #000; ${FONT} }
+        .sheet::before, .sheet::after { content: ""; display: block; height: 36px; background: #f9f9f9; }
+        .sheet::before { border-radius: 0 0 36px 36px; }
+      </style>
+      <div class="framed"><p style="margin: 30px 40px"><span id="inside" style="color: #222">Between the marks</span></p><span id="over" style="position: absolute; left: 0; top: 40px; color: #222">Over a mark</span></div>
+      <div class="sheet"><p style="margin: -20px 0 0; height: 20px"></p>${mock("clear", "top: 20px")}</div>
+      <div class="sheet">${mock("meets", "top: -30px")}</div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "meets:review:a pseudo-element paints over or under the text",
+      "over:review:a pseudo-element paints over or under the text",
+    ]);
   });
 });

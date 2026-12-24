@@ -1913,6 +1913,7 @@ const pseudoFills = (
 
   const text = current();
   const inner = steps.find((step) => step.scroller !== null);
+  const still = inner === undefined;
 
   if (text === null) {
     return undefined;
@@ -1930,7 +1931,14 @@ const pseudoFills = (
           steps.slice(0, at).every((below) => solidStep(below.style)) &&
           behindFloor(step.node, floor < at ? steps[floor] : undefined)
         ) &&
-        intersects(rectOf(step.node, ctx), text)
+        intersects(rectOf(step.node, ctx), text) &&
+        !(
+          still &&
+          !steps
+            .slice(0, at)
+            .some((below) => PINNED.has(below.style.position)) &&
+          !PSEUDOS.some((pseudo) => standsOver(step.node, pseudo, text))
+        )
     )
   ) {
     return null;
