@@ -492,4 +492,23 @@ describe("contrast of text beside decoration that never reaches it", () => {
       tinted: "review",
     });
   });
+
+  it("gives a faint shadow of a tab indicator less doubt than a dark one", async () => {
+    await expect(
+      verdicts(
+        `.tabs { position: relative; display: inline-flex; padding: 4px; background: #eee; }
+        .tabs i { position: absolute; left: 4px; top: 4px; width: 100px; height: 36px; background: rgb(70, 122, 137); box-shadow: 0 0 transparent, 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
+        .tabs span { position: relative; width: 100px; overflow: hidden; text-overflow: ellipsis; font: 14px/36px Arial, sans-serif; text-align: center; color: #fff; }
+        .faint i { background: rgb(77, 130, 146); }
+        .dark i { box-shadow: 0 1px 2px 0 #000; }`,
+        `<div class="tabs"><i></i><span id="tab">Summary</span></div>
+        <div class="tabs faint"><i></i><span id="faint">Summary</span></div>
+        <div class="tabs dark"><i></i><span id="dark">Summary</span></div>`
+      )
+    ).resolves.toStrictEqual({
+      dark: "review",
+      faint: FAILS,
+      tab: PROVEN,
+    });
+  });
 });

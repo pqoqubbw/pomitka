@@ -160,7 +160,7 @@ type Facts = {
   harsh: boolean;
   mixed: boolean;
   sheer: boolean;
-  haze: boolean;
+  haze: number;
   blur: number;
   smear: number;
   loading: boolean;
@@ -605,10 +605,21 @@ const split = (value: string): string[] => {
 
 const LENGTH = /(?<size>-?[\d.]+)px/gu;
 
-const hazy = (shadow: string): boolean =>
-  split(shadow).some(
-    (layer) => Number([...layer.matchAll(LENGTH)][2]?.groups?.size ?? 0) > 0
-  );
+const SHADOW_REST = /\s(?:-?[\d.e-]+px|inset)(?=\s|$)/gu;
+
+const alphaOf = (color: string): number => parseColor(color)?.rgba.a ?? 1;
+
+const hazy = (shadow: string): number => {
+  let sum = 0;
+
+  for (const layer of split(shadow)) {
+    if (Number([...layer.matchAll(LENGTH)][2]?.groups?.size ?? 0) > 0) {
+      sum += alphaOf(layer.replaceAll(SHADOW_REST, "").trim());
+    }
+  }
+
+  return sum;
+};
 
 const haloOf = (style: CSSStyleDeclaration): number => {
   const shadows = visibleShadow(style.boxShadow)
@@ -711,8 +722,6 @@ const hemmed = (
     },
   };
 };
-
-const alphaOf = (color: string): number => parseColor(color)?.rgba.a ?? 1;
 
 const widthOf = (style: CSSStyleDeclaration, side: string): number =>
   leadingNumber(style.getPropertyValue(`border-${side}-width`)) || 0;
@@ -5518,7 +5527,7 @@ const skinOf = (node: Node, facts: Facts, scene: Scene): string[] => {
   facts.wide ||= paintsOf(style).some(vivid);
 
   if (visibleShadow(style.boxShadow)) {
-    facts.haze ||= hazy(style.boxShadow);
+    facts.haze = Math.min(facts.haze + hazy(style.boxShadow), 1);
     decl.push(`box-shadow:${style.boxShadow}`);
   }
 
@@ -7380,7 +7389,7 @@ const newFacts = (): Facts => ({
   foreign: 0,
   ground: null,
   harsh: false,
-  haze: false,
+  haze: 0,
   hazes: [],
   loading: false,
   masks: 0,
@@ -9827,7 +9836,8 @@ const rasterScale = (): number =>
   window.devicePixelRatio * (window.visualViewport?.scale ?? 1);
 
 const slackOf = (facts: Facts): number =>
-  Math.max(facts.haze ? HAZE : TOLERANCE, TOLERANCE + smearOf(facts));
+  TOLERANCE +
+  Math.max(Math.ceil(facts.haze * (HAZE - TOLERANCE)), smearOf(facts));
 
 const widen = (
   bounds: Bounds,

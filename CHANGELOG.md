@@ -193,6 +193,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads drawings with an SVG `<pattern>` or a nested `<svg>`, such as a grid of lines behind a hero. Text over them used to be `review`.
 - `contrast` counts the lines of `column-rule` and `row-rule` in a grid as lines beside the text and reports the exact ratio of text on one flat color.
 - Stylesheets of font hosts such as Google Fonts, which can't be read from the page, no longer turn answers into `review`.
+- `contrast` allows for less drift under a faint box shadow than under a dark one, so a label on a tab indicator with a light shadow gets a plain answer when its ratio is close to the threshold.
 
 ## 0.0.3 (2026-12-15)
 
