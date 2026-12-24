@@ -174,6 +174,10 @@ const tape = (track: string): string => `
     <div style="display: flex; width: max-content; ${track}">${["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Fox"].map((name) => `<span style="flex: none; width: 150px; padding: 10px 0; text-align: center">${name}</span>`).join("")}</div>
   </div>`;
 
+const raisedCount = (width: number, words: string): string => `
+  <style>.jobs { display: block; color: #004d4a; font: 600 17px/24px Arial } .jobs::after { content: "5"; position: relative; top: -14px; display: inline-block; width: 14px; height: 14px; padding: 4px; background: #222 }</style>
+  <div style="padding: 20px; background: #fff"><a class="jobs" style="width: ${width}px">${words}</a></div>`;
+
 const askedAbout = async (html: string): Promise<string[]> => {
   document.body.innerHTML = html;
 
@@ -3943,6 +3947,30 @@ describe("contrast on more rows taken from real pages", () => {
         "Delta: review",
       ]);
     }
+  });
+
+  it("reads a check mark before a list item that holds a closed tooltip (sender.net)", async () => {
+    await expect(
+      askedAbout(`
+        <style>.perk { display: flex; align-items: center; gap: 8px; color: #5a5a66 } .perk::before { content: ""; flex: none; width: 16px; height: 16px; background: #222 }</style>
+        <ul style="margin: 0; padding: 0; width: 560px; background: #fff; font: 16px/25px Arial">
+          <li class="perk">Free plan <span style="position: relative; display: block; width: 20px; height: 20px"><span style="position: absolute; left: 32px; top: 0; width: 200px; visibility: hidden">2500 contacts</span></span></li>
+        </ul>`)
+    ).resolves.toStrictEqual([]);
+  });
+
+  it("reads a raised count after a word on one line, and asks when the words wrap (lise.de)", async () => {
+    await expect(
+      askedAbout(raisedCount(200, "Careers"))
+    ).resolves.toStrictEqual([]);
+
+    await expect(
+      askedAbout(raisedCount(120, "Careers in many cities"))
+    ).resolves.toStrictEqual(["Careers in many cities: review"]);
+
+    await expect(askedAbout(raisedCount(70, "Careers"))).resolves.toStrictEqual(
+      ["Careers: review"]
+    );
   });
 
   it("does not take a shift of a few pixels for a slide that lifts a mask", async () => {
