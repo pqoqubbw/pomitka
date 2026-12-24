@@ -3079,7 +3079,7 @@ const travelOf = (
   const x = { ahead: 0, behind: 0 };
   const y = { ahead: 0, behind: 0 };
 
-  for (const el of chain.slice(from + 1)) {
+  for (const el of chain.slice(from)) {
     const style = getComputedStyle(el);
 
     if (portal(el)) {
@@ -8064,6 +8064,16 @@ const lostAbove = (
       chain.indexOf(owner) < start && paintsBox(getComputedStyle(owner))
   );
 
+const fades = (chain: readonly Element[], at: number, el: Element): boolean => {
+  const node = chain[at];
+
+  return (
+    node !== undefined &&
+    grouped(getComputedStyle(node)) &&
+    !inertFade(chain, at, linesOf(el))
+  );
+};
+
 const sceneOf = (
   request: Request,
   ctx: RuleContext,
@@ -8087,7 +8097,8 @@ const sceneOf = (
 
   if (
     glass === null ||
-    (open && (grouped(held) || boxedPseudo(scope, ctx, false))) ||
+    (open &&
+      (fades(chain, from, request.el) || boxedPseudo(scope, ctx, false))) ||
     chain.slice(start).some((at) => cut(at, rects, { frame, slip })) ||
     lostAbove(request.el, chain, from, pin === null ? start : 0, ctx)
   ) {
@@ -10007,6 +10018,8 @@ const replayIdle = async (): Promise<void> => {
 
 export type { Outcome, Spot, Witness };
 export {
+  atRest,
+  wakeAtRest,
   RESTLESS_HOLD,
   RESTLESS_MS,
   RESTLESS_TRIES,

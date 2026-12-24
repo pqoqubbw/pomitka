@@ -35,6 +35,34 @@ const ride = (run: Animation | undefined, time: number): void => {
   }
 };
 
+const verdictsAt = async (
+  running: Engine,
+  tops: readonly number[]
+): Promise<string[]> => {
+  const seen: string[] = [];
+
+  for (const top of tops) {
+    window.scrollTo(0, top);
+    running.rescan();
+    await nextFrame();
+    await running.flushNow();
+
+    seen.push(
+      [...running.issues.values()]
+        .map(({ el, tier }) => `${el.id}:${tier}`)
+        .toSorted()
+        .join(" ")
+    );
+  }
+
+  return seen;
+};
+
+const times4 = (verdict: string): string[] =>
+  Array.from({ length: 4 }, () => verdict);
+
+const SHY = "background: rgb(20, 20, 20)";
+
 describe("pinned layers and moving cards on real sites", () => {
   let engine: Engine | null = null;
 
@@ -186,6 +214,47 @@ describe("pinned layers and moving cards on real sites", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it("keeps the verdict of a fixed bar while cards that wait to fade in pass under it (givefront.com, matidor.com)", async () => {
+    document.body.innerHTML = `
+      <div style="height: 4000px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <header style="position: fixed; inset: 0 0 auto 0; z-index: 9; height: 60px">
+          <p id="plain" style="position: absolute; left: 10px; margin: 0; color: rgb(170, 170, 170)">Menu</p>
+          <p id="shaded" style="position: absolute; left: 400px; margin: 0; color: rgb(170, 170, 170)">Sign up</p>
+        </header>
+        <i style="position: absolute; top: 0; left: 380px; width: 200px; height: 100px; ${SHY}"></i>
+        <i style="position: absolute; top: 1000px; left: 0; width: 200px; height: 200px; ${SHY}"></i>
+      </div>`;
+
+    for (const card of document.querySelectorAll("i")) {
+      card.style.opacity = "0";
+    }
+
+    engine = await audit("aa", [contrast]);
+
+    await expect(verdictsAt(engine, [0, 1050, 2000, 0])).resolves.toStrictEqual(
+      times4("plain:certain shaded:review")
+    );
+  });
+
+  it("keeps the verdict a glass bar got at rest while a stage that slides away leaves it (usetwine.com)", async () => {
+    document.body.innerHTML = `
+      <div style="height: 6000px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <header style="position: fixed; inset: 0 0 auto 0; z-index: 9; height: 60px; background: rgba(255, 255, 255, 0.2)">
+          <p id="link" style="margin: 0; width: 100px; color: rgb(60, 60, 60)">Sign in</p>
+        </header>
+        <div style="height: 1500px">
+          <section style="position: sticky; top: 0; height: 400px; background: linear-gradient(90deg, rgb(255, 255, 255) 60px, rgb(20, 20, 20) 60px)"></section>
+        </div>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const seen = await verdictsAt(engine, [0, 700, 3000, 0]);
+
+    expect(seen).toStrictEqual(times4(seen[0] ?? ""));
+    expect(seen[0]).toMatch(/^link:/u);
+  });
 
   it("drops the kept verdict of a button that is disabled off screen", async () => {
     document.body.innerHTML = MARQUEE;

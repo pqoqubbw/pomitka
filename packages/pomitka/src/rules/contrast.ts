@@ -168,6 +168,7 @@ import {
   sunkBelow,
 } from "../core/order";
 import type { Levels } from "../core/picture";
+import { pinLook } from "../core/pin-look";
 import { askAnew, toneSamples, whenRead } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
@@ -182,7 +183,13 @@ import {
   VEIL_REASON,
   WIDE_REASON,
 } from "../core/reasons";
-import { TOLERANCE, replayOf, turnedRange } from "../core/replay";
+import {
+  TOLERANCE,
+  atRest,
+  replayOf,
+  turnedRange,
+  wakeAtRest,
+} from "../core/replay";
 import type { Outcome, Spot, Witness } from "../core/replay";
 import {
   restyledAt,
@@ -11415,7 +11422,7 @@ const replayed = (
   if (outcome.worst >= need) {
     LAST.painted = true;
 
-    return null;
+    return outcome.loose ? keptOr(el, null, ctx) : null;
   }
 
   if (outcome.best >= need) {
@@ -11917,6 +11924,46 @@ const barelyThere = (el: Element, ctx: RuleContext): boolean => {
   return left < ASLEEP && still;
 };
 
+type Homed = { found: Finding | null; look: string; target: string };
+
+const HOMED = new WeakMap<RuleContext, WeakMap<Element, Homed>>();
+
+const homedOf = (ctx: RuleContext): WeakMap<Element, Homed> => {
+  const known = HOMED.get(ctx) ?? new WeakMap<Element, Homed>();
+
+  HOMED.set(ctx, known);
+
+  return known;
+};
+
+const homeVerdict = (
+  el: Element,
+  look: string,
+  ctx: RuleContext
+): Homed | null => {
+  const homed = homedOf(ctx).get(el);
+
+  return homed?.look === look && homed.target === ctx.target ? homed : null;
+};
+
+const atHome = (
+  el: Element,
+  look: string | null,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  if (
+    look !== null &&
+    atRest() &&
+    !LAST.held &&
+    found?.reason !== MOVING_REASON
+  ) {
+    homedOf(ctx).set(el, { found, look, target: ctx.target });
+  }
+
+  return found;
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (flatClosestOf(el, SILENT) !== null || barelyThere(el, ctx)) {
     return null;
@@ -11929,6 +11976,15 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       rule: RULE_ID,
       tier: "review",
     };
+  }
+
+  const look = pinLook(el);
+  const homed = look === null || atRest() ? null : homeVerdict(el, look, ctx);
+
+  if (homed !== null) {
+    wakeAtRest(el, ctx);
+
+    return homed.found;
   }
 
   LAST.held = false;
@@ -11964,7 +12020,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
     const seen = awakened(el, calmed(el, found, ctx), ctx);
 
-    return remember(el, ctx, byWord(el, seen, ctx));
+    return atHome(el, look, remember(el, ctx, byWord(el, seen, ctx)), ctx);
   } finally {
     CHAIN.length = 0;
     FADES.length = 0;
