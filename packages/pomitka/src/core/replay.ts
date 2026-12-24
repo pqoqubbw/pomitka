@@ -66,7 +66,7 @@ import type { Snap, Tiles } from "./frames";
 import { SOLID, inkCells, typeOf } from "./glyphs";
 import type { Type } from "./glyphs";
 import { gradientHull, opaqueGradient } from "./hull";
-import { inkRects, inksMeet } from "./ink";
+import { inkRects, inksMeet, lettersMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
 import { argsOfList, attachedOf, frameFills, zeroSized } from "./layers";
@@ -8204,7 +8204,13 @@ const sparesText = (
   const bar = lastBar(scene);
 
   if (bar === null || bar.contains(node) || barTop(bar) === null) {
-    return (still && !inkUnder(scene, node)) || beside(scene, node, style);
+    if (still && !inkUnder(scene, node)) {
+      scene.clear.add(node);
+
+      return true;
+    }
+
+    return beside(scene, node, style);
   }
 
   return scrollsOff(scene, bar, node) || (still ? null : false);
@@ -8450,7 +8456,7 @@ const inkUnder = (scene: Scene, el: Element): boolean => {
     ? inksMeet(
         inkRects(el),
         scene.ink.map((rect) => seenFrom(scene, el, rect))
-      )
+      ) && lettersMeet(el, scene.el, (rect) => seenFrom(scene, el, rect))
     : !leveled(el, scene.frame) || inksMeet(inkRects(el, flat), scene.ink);
 };
 

@@ -61,6 +61,9 @@ const ring = (id: string, ink: string, width: number): string =>
 const stage = (id: string, pin: string, ink: string): string =>
   `<div class="stage"><img alt="" src="${PLATE}" class="plate"><div class="pin" style="${pin}"><p id="${id}" style="color: ${ink}">Summary</p></div><div style="height: 800px"></div></div>`;
 
+const title = (id: string, height: number, ink: string): string =>
+  `<h3 style="line-height: ${height}px"><span id="${id}" style="color: ${ink}">Case study:</span> <strong>Getting CJ.com ad network reports</strong></h3>`;
+
 const engines: Engine[] = [];
 
 const verdictsOf = (engine: Engine): Record<string, string> =>
@@ -710,5 +713,19 @@ describe("contrast of text beside decoration that never reaches it", () => {
         `<div class="wrap" style="padding-left: 0"><span style="display: inline-block; width: 150px">Lead</span><a href="#a">Read the whole long story about it</a><p class="far" id="far">Next</p></div>`
       )
     ).resolves.toMatchObject({ far: "pass" });
+  });
+
+  it("judges a label whose next line stands close below it, and asks when the letters of the two lines overlap (wrapapi.com)", async () => {
+    await expect(
+      verdicts(
+        `h3 { margin: 0 0 20px; width: 240px; font-size: 18px; font-weight: 400; }
+        strong { font-weight: 400; }`,
+        `${title("close", 18, "#999")}${title("dark", 18, "#444")}${title("crossed", 9, "#999")}`
+      )
+    ).resolves.toStrictEqual({
+      close: FAILS,
+      crossed: "review",
+      dark: "pass",
+    });
   });
 });
