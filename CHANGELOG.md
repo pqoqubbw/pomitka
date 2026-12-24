@@ -204,6 +204,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` measures a transformed pseudo-element at its painted size when a wrapper is scaled or zoomed. It used to look smaller than it is, so text on top of it could get a wrong verdict.
 - `contrast` asks about text over an SVG blur that is wider than browsers can draw, about 500 device pixels.
 - `contrast` finds where a pseudo-element of a flip card, a tilted card or a CSS cube is painted, through `perspective` and `preserve-3d` on any ancestor. A pseudo-element moved with `translate-z` used to be measured as if it were flat.
+- `contrast` keeps its canvas samples when more than 64 texts stand over one fixed `<canvas>`. The texts used to push each other's samples out, so their answers kept changing.
+- `contrast` no longer asks about the text of a closed accordion because of what stands below it.
+- A cookie banner that dims the page with a `::before`, such as iubenda's, counts as one finding, like any other dimmed page. Every text behind it used to be `review`.
 
 ## 0.0.3 (2026-12-15)
 

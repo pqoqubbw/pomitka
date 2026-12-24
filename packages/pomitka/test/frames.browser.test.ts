@@ -36,7 +36,7 @@ describe("frames of a canvas", () => {
             swept: true,
           },
           text,
-          () => undefined
+          () => {}
         );
 
         return found === null || found === "sampling" ? found : "seen";

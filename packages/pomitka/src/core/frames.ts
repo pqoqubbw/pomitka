@@ -1019,9 +1019,9 @@ const idle = (watch: Watch, now: number): boolean =>
   (now - watch.asked > TRAIL_MS ||
     [...watch.wakes.keys()].every((text) => !text.isConnected));
 
-const roomFor = (watches: Map<string, Watch>, flat: boolean): boolean => {
-  const same = [...watches].filter(([, watch]) => watch.flat === flat);
-  const most = flat ? MAX_FLAT : MAX_WATCHES;
+const roomFor = (watches: Map<string, Watch>, even: boolean): boolean => {
+  const same = [...watches].filter(([, watch]) => watch.flat === even);
+  const most = even ? MAX_FLAT : MAX_WATCHES;
 
   if (same.length < most) {
     return true;
@@ -1041,7 +1041,7 @@ const roomFor = (watches: Map<string, Watch>, flat: boolean): boolean => {
 const watchOf = (
   { watches }: Held,
   token: string,
-  flat: boolean,
+  even: boolean,
   make: () => Watch
 ): Watch | null => {
   const known = watches.get(token);
@@ -1050,7 +1050,7 @@ const watchOf = (
     return known;
   }
 
-  if (!roomFor(watches, flat)) {
+  if (!roomFor(watches, even)) {
     return null;
   }
 

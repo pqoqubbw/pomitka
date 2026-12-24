@@ -31,6 +31,7 @@ import {
   mightBeCovered,
   inkOver,
   outOfReach,
+  shutAway,
   projectInto,
   pseudoReach,
   slides,
@@ -13849,6 +13850,11 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   try {
     const read = failsFaded(el, checkWith(el, ctx), ctx);
+
+    if (read?.tier === "review" && shutAway(el)) {
+      return null;
+    }
+
     const found = replayed(el, slidden(rangedOf(read)), ctx);
 
     if (!stirs()) {

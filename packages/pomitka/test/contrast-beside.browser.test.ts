@@ -621,4 +621,35 @@ describe("contrast of text beside decoration that never reaches it", () => {
       thick: "review",
     });
   });
+
+  it.each(["height: 0; overflow: hidden", "height: 0; overflow: clip"])(
+    "asks about the answer of an accordion (%s) only once it is open",
+    async (shut) => {
+      document.body.innerHTML = `<style>${BASE}
+        .answer { ${shut} }
+        .open { height: auto }
+        svg { display: block; position: relative }</style>
+        <div class="answer"><p id="answer" style="margin: 0; height: 60px">With one account you connect every service.</p></div>
+        <svg width="300" height="200"><path d="M0 0h300v200z" fill="#12151d"/></svg>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      await replayed(engine);
+
+      const closed = verdictsOf(engine);
+      const art = document.querySelector("svg");
+
+      document.querySelector(".answer")?.classList.add("open");
+      art?.style.setProperty("margin-top", "-60px");
+      await settle(engine);
+      await replayed(engine);
+
+      expect([closed, verdictsOf(engine)]).toStrictEqual([
+        { answer: "pass" },
+        { answer: "review" },
+      ]);
+    }
+  );
 });

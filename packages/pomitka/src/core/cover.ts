@@ -623,17 +623,41 @@ const dimsView = (
   ctx: RuleContext
 ): boolean => coversView(r, ctx) && dims(el, s);
 
-const dims = (el: Element, s: CSSStyleDeclaration): boolean => {
+const sheer = (s: CSSStyleDeclaration): boolean => {
   const alpha =
     (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
 
-  return (
-    alpha > 0 &&
-    alpha < 1 &&
-    el.checkVisibility(SHOWN) &&
-    !Element.prototype.getAnimations.call(el).some(fadesOnScroll)
-  );
+  return alpha > 0 && alpha < 1;
 };
+
+const dims = (el: Element, s: CSSStyleDeclaration): boolean =>
+  sheer(s) &&
+  el.checkVisibility(SHOWN) &&
+  !Element.prototype.getAnimations.call(el).some(fadesOnScroll);
+
+const dimsFore = (host: Element, ctx: RuleContext): boolean =>
+  mayHavePseudos(host, ctx) &&
+  host.checkVisibility(SHOWN) &&
+  PSEUDOS.some((name) => {
+    const s = getComputedStyle(host, name);
+
+    return (
+      s.content !== "none" &&
+      s.content !== "normal" &&
+      s.display !== "none" &&
+      !vanishes(s) &&
+      (s.position === "absolute" || s.position === "fixed") &&
+      sheer(s) &&
+      coversView(reachOfPseudo(host, s.position, s), ctx)
+    );
+  });
+
+const veilsView = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  { full, r }: { full: boolean; r: DOMRect },
+  ctx: RuleContext
+): boolean => (full && dimsView(el, s, r, ctx)) || dimsFore(el, ctx);
 
 const islandOrigin = (island: Island): { x: number; y: number } => {
   if (island === null) {
@@ -1774,7 +1798,7 @@ const visit = (
       el,
       fixed,
       full,
-      veil: full && fixed && dimsView(el, s, r, ctx),
+      veil: big && fixed && veilsView(el, s, { full, r }, ctx),
     });
   } else if (s.display !== "contents") {
     addPaint(el, s, walk, index, order, ctx);
@@ -4216,6 +4240,38 @@ const beforeStart = (
   (!flipsDown(s) && rect.bottom + node.scrollTop <= box.top) ||
   (!flipsAcross(s) && rect.right + node.scrollLeft <= box.left);
 
+const NO_MARGIN: ReadonlySet<string> = new Set(["", "0px"]);
+
+const shutAway = (el: Element): boolean => {
+  let free = freeOf("", getComputedStyle(el));
+
+  for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
+    const s = getComputedStyle(node);
+
+    if (s.display === "contents") {
+      continue;
+    }
+
+    free = freed(free, s);
+
+    if (
+      free === "" &&
+      node instanceof HTMLElement &&
+      NO_MARGIN.has(s.getPropertyValue("overflow-clip-margin")) &&
+      (node.clientHeight === 0 || node.clientWidth === 0) &&
+      canClip(node, s) &&
+      CLIPS.has(s.overflowX) &&
+      CLIPS.has(s.overflowY)
+    ) {
+      return true;
+    }
+
+    free = freeOf(free, s);
+  }
+
+  return false;
+};
+
 const outOfReach = (el: Element, text: DOMRect): boolean => {
   let rect = text;
   let free = freeOf("", getComputedStyle(el));
@@ -5168,6 +5224,7 @@ export {
   mightBeHidden,
   inkOver,
   outOfReach,
+  shutAway,
   pagePainters,
   pinnedRoots,
   sweepsClear,
