@@ -118,6 +118,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` bounds a faint pseudo-element it can't read, such as film grain on `body::after` at 2% opacity, by that opacity. One such layer used to turn every text on the page into `review`.
 - `contrast` works out where a block `::before` or `::after` stands and passes over it when the text stays clear of it, also for text inside a scaled mock-up. It also reads mask tiles sized on one axis, such as `10px auto`, so corner marks no longer count as a layer over the whole card.
 - `contrast` reads `transform: perspective(1200px)`, which Framer sets on sections, as no transform when nothing in it leaves the plane. Every text in such a section used to be `review`.
+- `contrast` no longer waits over and over for a text a script fades in when the page is so busy that one check takes longer than 5 seconds. Such a text was missing from the report.
 
 ## 0.0.3 (2026-12-15)
 

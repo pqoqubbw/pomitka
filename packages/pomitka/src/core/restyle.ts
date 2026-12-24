@@ -9,7 +9,7 @@ type Watch = {
   value: string;
 };
 
-const LEASE_MS = 5000;
+const LEASE_MS = 30_000;
 
 const OPTIONS: MutationObserverInit = {
   attributeFilter: ["class", "style"],
