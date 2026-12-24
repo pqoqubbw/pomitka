@@ -26,7 +26,16 @@ type Look = {
   turning: boolean;
 };
 
-type Home = { look: Look; rest: DOMRect; seen: number; turned: number };
+type Tone = { el: WeakRef<Element>; root: boolean; tone: string };
+
+type Home = {
+  led: boolean;
+  look: Look;
+  mood: readonly Tone[];
+  rest: DOMRect;
+  seen: number;
+  turned: number;
+};
 
 type Moves = { all: ReadonlySet<Element>; brief: ReadonlySet<Element> };
 
@@ -35,6 +44,8 @@ type Sway = { dim: boolean; y: number };
 const PINS: ReadonlySet<string> = new Set(["fixed", "sticky"]);
 
 const TRAIL_MS = 1000;
+
+const WITNESSES = 12;
 
 const FAINT_STEP = 0.01;
 
@@ -421,6 +432,54 @@ const sourcesOf = (el: Element, now: Look, then: Look): Set<Element> => {
   return sources;
 };
 
+const toneOf = (el: Element): string => {
+  const { backgroundColor, backgroundImage, color, colorScheme } =
+    getComputedStyle(el);
+
+  return [backgroundColor, backgroundImage, color, colorScheme].join("|");
+};
+
+const moodOf = (ctx: RuleContext): readonly Tone[] =>
+  ctx.pass("contrast:pin-mood", () => {
+    const roots = new Set<Element>(
+      [DOC.documentElement(document), DOC.body(document)].filter(
+        (root): root is HTMLElement => root !== null
+      )
+    );
+    const painted = new Set(
+      pagePainters(ctx)
+        .map(({ el }) => el)
+        .filter((el) => !roots.has(el))
+    );
+
+    return [
+      ...[...roots].map((el) => ({ el, root: true })),
+      ...[...painted].slice(0, WITNESSES).map((el) => ({ el, root: false })),
+    ].map(({ el, root }) => ({ el: new WeakRef(el), root, tone: toneOf(el) }));
+  });
+
+const moodTurned = (mood: readonly Tone[]): boolean => {
+  let seen = 0;
+  let turned = 0;
+
+  for (const { el, root, tone } of mood) {
+    const at = el.deref();
+
+    if (at?.isConnected === true) {
+      const changed = toneOf(at) !== tone;
+
+      if (changed && root) {
+        return true;
+      }
+
+      seen += Number(!root);
+      turned += Number(changed);
+    }
+  }
+
+  return turned > 1 && turned * 2 >= seen;
+};
+
 const homeOf = (el: Element, ctx: RuleContext): Home | null => {
   if (pinHolder(el) === null) {
     return null;
@@ -429,7 +488,9 @@ const homeOf = (el: Element, ctx: RuleContext): Home | null => {
   const rest = el.getBoundingClientRect();
 
   return {
+    led: false,
     look: lookOf(el, rest, ctx),
+    mood: moodOf(ctx),
     rest,
     seen: tick(),
     turned: Number.NEGATIVE_INFINITY,
@@ -450,15 +511,17 @@ const stillHome = (el: Element, home: Home, ctx: RuleContext): Home | null => {
     look.turning === then.turning &&
     changedParts(look, then, PLACES).length === 0
   ) {
-    return { ...home, seen: tick() };
+    return home.led && moodTurned(home.mood) ? null : { ...home, seen: tick() };
   }
 
   const led = ctx.led?.(sourcesOf(el, look, then), home.seen) ?? null;
   const kept = led ?? now - home.turned < TRAIL_MS;
 
-  return kept && reacts(look, then, ctx)
+  return kept && reacts(look, then, ctx) && !moodTurned(home.mood)
     ? {
+        led: true,
         look,
+        mood: home.mood,
         rest: home.rest,
         seen: tick(),
         turned: look.turning ? now : home.turned,

@@ -827,9 +827,7 @@ const createEngine = (options: EngineOptions): Engine => {
     lastPress < lastScroll && performance.now() - lastScroll < LED_MS;
 
   const beforeScroll = (at: number): boolean =>
-    at <= scrollStart &&
-    scrollStart - at < SCROLL_LEAD_MS &&
-    !(lastPress <= at && at - lastPress < SCROLL_GAP_MS);
+    at <= scrollStart && scrollStart - at < SCROLL_LEAD_MS;
 
   let firstSignal = 0;
   let timer = 0;
@@ -892,11 +890,18 @@ const createEngine = (options: EngineOptions): Engine => {
       for (const el of els) {
         const { free = 0, led = 0 } = restyles.get(el) ?? {};
 
-        if (free > since && !beforeScroll(free)) {
+        const early = free > since && beforeScroll(free);
+
+        if (
+          free > since &&
+          !early &&
+          el !== DOC.documentElement(doc) &&
+          el !== DOC.body(doc)
+        ) {
           return false;
         }
 
-        known ||= led > since || free > since;
+        known ||= led > since || early;
       }
 
       return known ||
@@ -4099,11 +4104,6 @@ const createEngine = (options: EngineOptions): Engine => {
     lastInput = performance.now();
   };
 
-  const onPress = (): void => {
-    lastPress = performance.now();
-    onInput();
-  };
-
   const onScroll = (event: Event): void => {
     const now = performance.now();
     const scrolled = event.target;
@@ -4124,6 +4124,11 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     lastScroll = now;
+  };
+
+  const onPress = (): void => {
+    lastPress = performance.now();
+    onInput();
   };
 
   const onHover = (event: Event): void => {

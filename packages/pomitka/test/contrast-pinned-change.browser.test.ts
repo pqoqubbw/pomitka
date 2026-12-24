@@ -487,16 +487,20 @@ describe("the cause of a change under pinned text", () => {
   let engine: Engine | null = null;
   let timer = 0;
 
-  const later = (): void => {
+  const answer = (ms: number) => (): void => {
     window.clearTimeout(timer);
-    timer = window.setTimeout(toggle, 500);
+    timer = window.setTimeout(toggle, ms);
   };
+
+  const soon = answer(200);
+  const later = answer(500);
 
   afterEach(() => {
     engine?.stop();
     engine = null;
     window.clearTimeout(timer);
     window.removeEventListener("scroll", toggle);
+    window.removeEventListener("scroll", soon);
     window.removeEventListener("scroll", later);
     document.documentElement.classList.remove("pale");
     delete document.documentElement.dataset.note;
@@ -552,6 +556,82 @@ describe("the cause of a change under pinned text", () => {
     press();
 
     await expect(seenFor(engine, 2500)).resolves.toStrictEqual([""]);
+  });
+
+  it.each([
+    [
+      "a script sets on the root",
+      SWAPPED,
+      () => {
+        document.documentElement.classList.add("pale");
+      },
+    ],
+    [
+      "a new stylesheet brings",
+      SWAPPED,
+      () => {
+        document.body.append(
+          Object.assign(document.createElement("style"), {
+            textContent:
+              "html, header { background: #fff !important } header { color: #ccc !important }",
+          })
+        );
+      },
+    ],
+    [
+      "only the sections of the page take",
+      `${SWAPPED}<style>
+        html, html.pale { background: none }
+        main { position: absolute; top: 0; width: 200px }
+        section { height: 300px; background: #111 }
+        html.pale section { background: #fff }
+      </style><main><section></section><section></section><section></section></main>`,
+      () => {
+        document.documentElement.classList.add("pale");
+      },
+    ],
+  ])("judges a theme that %s soon after a scroll", async (_, page, change) => {
+    document.body.innerHTML = page;
+    engine = await audit("aa", [contrast]);
+
+    const checked = engine;
+
+    await scrolledTo(200);
+    await pause(300);
+    change();
+
+    await expect
+      .poll(() => tiersIn(checked), { timeout: 5000 })
+      .toBe("certain");
+
+    await pause(1500);
+    await scrolledTo(260);
+
+    await expect(seenFor(checked, 1500)).resolves.toStrictEqual(["certain"]);
+  });
+
+  it("keeps the verdict of a header that answers late after a press while the root keeps changing", async () => {
+    document.body.innerHTML = SWAPPED;
+
+    let count = 0;
+
+    const beat = window.setInterval(() => {
+      count += 1;
+      document.documentElement.dataset.note = String(count);
+    }, 100);
+
+    window.addEventListener("scroll", soon);
+
+    try {
+      engine = await audit("aa", [contrast]);
+      press();
+      document.documentElement.dataset.note = "pressed";
+      await scrolledTo(300);
+
+      await expect(seenFor(engine, 3000)).resolves.toStrictEqual([""]);
+    } finally {
+      window.clearInterval(beat);
+    }
   });
 
   it("keeps the verdict of a header that answers the scroll late and slowly", async () => {
