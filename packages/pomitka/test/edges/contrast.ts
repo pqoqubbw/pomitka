@@ -902,6 +902,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the picture ends under the text, and its last pixels are empty",
   },
   {
+    expect: { "#t": "none" },
+    html: `<style>body{margin:0;background:#fff}.menu{position:relative;z-index:13;padding:16px}.menu a{position:relative;color:#111;font:16px/24px Arial,sans-serif}.bar{position:sticky;top:0;z-index:12;height:80px}.bar div{height:100%;background:#412496}.rest{height:3000px}</style><nav class="menu"><a id="t" href="#support">Support</a></nav><header class="bar"><div></div></header><main class="rest"></main>`,
+    name: "wasabisys.com menu above a sticky header that paints below it",
+    why: "the header never moves above its own place in the page, so it can't get under the menu",
+  },
+  {
     expect: { "#t": "review" },
     html: `<h2 style="position:relative;margin:20px;width:700px;font:700 64px/30px Arial;color:#0c0d0e"><span id="t" style="position:relative;z-index:1;background:#e3f2fd;color:#2ab3fd;padding:0 10px">Manage people</span><br><span style="position:relative;z-index:1;background:#e3f2fd;color:#2ab3fd;padding:0 10px"><span style="color:#0c0d0e">without extra tools</span></span></h2>`,
     name: "highlighted heading half under the next line",

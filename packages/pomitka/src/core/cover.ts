@@ -3301,6 +3301,12 @@ const stacksItems = (s: CSSStyleDeclaration): boolean =>
     s.flexDirection === "column" &&
     s.flexWrap === "nowrap");
 
+const UNMOVED: ReadonlySet<string> = new Set(["0px", "auto"]);
+
+const holdsPlace = (s: CSSStyleDeclaration): boolean =>
+  s.position === "static" ||
+  (s.position === "relative" && UNMOVED.has(s.top) && UNMOVED.has(s.bottom));
+
 const flowFloor = (el: Element, block: Element): number | null => {
   const around = getComputedStyle(block);
 
@@ -3326,7 +3332,7 @@ const flowFloor = (el: Element, block: Element): number | null => {
       continue;
     }
 
-    return s.position === "static" &&
+    return holdsPlace(s) &&
       (flex ? s.order === order : s.float === "none") &&
       s.display !== "contents" &&
       MOVED.every((name) => s[name] === "none") &&

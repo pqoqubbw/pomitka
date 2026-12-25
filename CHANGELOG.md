@@ -255,7 +255,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` considers that a looping pseudo-element inside a box with `opacity` or a filter can fade out. It used to judge the text as if the pseudo-element were always there.
 - `contrast` no longer fails a headline cut to one line by `-webkit-line-clamp` when a sliver of its hidden second line shows. It used to report a ratio of 0.
 - `contrast` reads the edge of a see-through CSS background picture, so a list whose bullets are drawn by a wide sprite is no longer left to `review`.
-- `contrast` finds where a sticky block rests inside a flex column, so a sidebar title is no longer compared with the block above it.
+- `contrast` finds where a sticky block rests inside a flex column or below a `position: relative` neighbor, so a sidebar title or a menu above a sticky header is no longer compared with a block it never meets.
 - `contrast` reads a neighbor under a glass panel only when it knows all the neighbor paints. Generated words, a pseudo-element in the flow of the neighbor, and a looping fill or shadow give `review` there. Some of them used to give a false `certain`.
 - `contrast` reads background images set with `image-set()` when every option is for the same screen density and has a type each browser can draw. Options with the type `image/svg+xml` stay at `review`, because browsers disagree about them.
 - `contrast` no longer asks about text that small particles fly past, such as falling snow or shooting stars in an endless loop. The question used to come and go when a page paused its particles off screen. A particle that is large, slow, or slows down over the text still leaves it at `review`.
