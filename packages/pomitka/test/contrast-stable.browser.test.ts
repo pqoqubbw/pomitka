@@ -1187,6 +1187,10 @@ const PULLED: readonly (readonly [string, string])[] = [
     `<style>#bar::before { content: ""; display: block; height: 60px; margin-top: -60px }</style>${NAV}${BAR("")}`,
   ],
   [
+    "a child inside its own shadow root",
+    `${NAV}<x-pulled-bar id="bar" style="display: block; position: sticky; top: 0; z-index: 12; min-height: 80px; background: rgb(65, 36, 150)"></x-pulled-bar><main style="height: 3000px"></main>`,
+  ],
+  [
     "a child without height",
     `${NAV}${BAR('<div style="height: 0"><div style="height: 40px; margin-top: -40px"></div></div>')}`,
   ],
@@ -1195,10 +1199,61 @@ const PULLED: readonly (readonly [string, string])[] = [
 describe("a sticky bar pulled over the text above it", () => {
   afterEach(cleanUp);
 
+  it("stays quick over a deep chain of empty blocks", async () => {
+    const depth = 40;
+
+    document.body.innerHTML = `${NAV}${BAR("<div>".repeat(depth) + "</div>".repeat(depth))}`;
+
+    const from = performance.now();
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    expect(performance.now() - from).toBeLessThan(3000);
+  });
+
+  it("gives one verdict for text in a scroller inside another one", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; z-index: 13; width: 500px; height: 300px; overflow: auto">
+        <div id="inner" style="height: 100%; overflow-y: auto; font: 16px/24px sans-serif">
+          <div style="height: 150px"></div>
+          <p style="margin: 0; color: rgb(17, 17, 17)">Weekly report</p>
+          <div style="height: 900px"></div>
+        </div>
+      </div>
+      <div style="position: fixed; left: 0; top: 0; z-index: 5; width: 500px; height: 60px; background: rgb(65, 36, 150)"></div>`;
+
+    const inner = document.querySelector("#inner");
+    const runs: string[] = [];
+
+    for (const y of [0, 60, 130]) {
+      inner?.scrollTo(0, y);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      runs.push(snapshot(engine).join("\n"));
+      engine.stop();
+      engines.pop();
+    }
+
+    expect(runs[0]).toContain("review");
+    expect(new Set(runs).size).toBe(1);
+  });
+
   it.each(PULLED)(
     "gives one verdict from any start scroll with %s",
     async (_, html) => {
       document.body.innerHTML = html;
+
+      const shadow = document
+        .querySelector("x-pulled-bar")
+        ?.attachShadow({ mode: "open" });
+
+      if (shadow !== undefined) {
+        shadow.innerHTML =
+          '<div style="height: 60px; margin-top: -60px"></div>';
+      }
 
       const runs: string[] = [];
 

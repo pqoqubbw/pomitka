@@ -225,7 +225,8 @@ const overlapOf = (a: DOMRect, b: DOMRect): number =>
 
 const SAID = /"[^"]*[\p{L}\p{N}][^"]*"|attr\(|counters?\(/u;
 
-const DRAWN_CONTENT = /(?:url|image-set)\([^)]*\)/gu;
+const DRAWN_CONTENT =
+  /(?:url|image-set)\([^)]*\)|\s\/\s*(?:"[^"]*"|attr\([^)]*\))\s*$/gu;
 
 const addsWords = (el: Element): boolean =>
   ["::before", "::after"].some((side) => {

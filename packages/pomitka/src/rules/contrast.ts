@@ -15422,15 +15422,15 @@ const LAZY_FILL_NAMES = [
   "data-bg-image",
   "data-bg-src",
   "data-bgset",
-  "data-image",
-  "data-image-src",
-  "data-img",
   "data-lazy-background",
-  "data-lazy-src",
-  "data-src",
 ];
 
-const LAZY_FILLS = `:is(${LAZY_FILL_NAMES.map((name) => `[${name}]`).join(",")}):not(audio, embed, iframe, img, script, source, video)`;
+const LAZY_SOURCE_NAMES = ["data-image-src", "data-lazy-src", "data-src"];
+
+const anyOf = (names: readonly string[]): string =>
+  names.map((name) => `[${name}]`).join(",");
+
+const LAZY_FILLS = `:is(${anyOf(LAZY_FILL_NAMES)}, [class*="lazy"]:is(${anyOf(LAZY_SOURCE_NAMES)})):not(audio, embed, iframe, img, script, source, video)`;
 
 const PICTURE_URL =
   /^\s*(?:url\(|data:image\/|https?:|\/)|\.(?:avif|gif|jpe?g|png|svg|webp)\b/iu;
@@ -15450,7 +15450,9 @@ const unloaded = (img: HTMLImageElement): boolean =>
     namesSource(img));
 
 const namesFill = (el: Element): boolean =>
-  LAZY_FILL_NAMES.some((name) => PICTURE_URL.test(attrOf(el, name) ?? ""));
+  [...LAZY_FILL_NAMES, ...LAZY_SOURCE_NAMES].some((name) =>
+    PICTURE_URL.test(attrOf(el, name) ?? "")
+  );
 
 const unfilled = (el: Element): boolean => {
   if (!namesFill(el)) {
@@ -15513,8 +15515,6 @@ const FAINT = 0.4;
 
 const NEARLY_GONE = 0.2;
 
-const OPACITY_NAMES: ReadonlySet<string> = new Set(["all", "opacity"]);
-
 const SETS_UP_FADE = /animation|delay|duration|transition/u;
 
 const fadesIn = (el: Element): boolean => {
@@ -15528,8 +15528,7 @@ const fadesIn = (el: Element): boolean => {
     Element.prototype.getAnimations.call(el).length > 0 ||
     argsOfList(transitionProperty).some(
       (name, at) =>
-        OPACITY_NAMES.has(name.trim()) &&
-        cycled(spans, at, "0s").trim() !== "0s"
+        name.trim() === "opacity" && cycled(spans, at, "0s").trim() !== "0s"
     )
   );
 };
@@ -15565,7 +15564,14 @@ const passesUnfaded = (
     const { bg, style: around } = readLayer(at, ctx);
 
     if (around.backgroundImage !== "none") {
-      return true;
+      return (
+        ink === undefined ||
+        (paintCoat(around) ?? [SHADES])
+          .flat()
+          .some(
+            (tone) => tone.a < 1 || contrastRatio(onto(ink, tone), tone) >= need
+          )
+      );
     }
 
     if (bg.a === 1) {
@@ -15591,9 +15597,13 @@ const faintly = (
 
 const OVER_HALF = 0.5;
 
-const redrawn = (el: Element, ctx: RuleContext): boolean => {
+const inkMet = (box: DOMRect, ink: readonly DOMRect[]): number =>
+  ink.reduce((sum, line) => sum + overlapOf(line, box), 0);
+
+const redrawn = (el: Element): boolean => {
   const words = (el.textContent ?? "").trim();
-  const text = rectOf(el, ctx);
+  const ink = inkRects(el);
+  const size = ink.reduce((sum, { height, width }) => sum + width * height, 0);
 
   return PSEUDOS.some((side) => {
     const style = getComputedStyle(el, side);
@@ -15607,18 +15617,16 @@ const redrawn = (el: Element, ctx: RuleContext): boolean => {
       !zIndex.startsWith("-") &&
       content.length > 2 &&
       content.slice(1, -1).trim() === words &&
-      overlapOf(sweptPseudo(blockOf(el, position), style, el), text) >
-        text.width * text.height * OVER_HALF
+      style.clipPath === "none" &&
+      parseColor(style.webkitTextFillColor || style.color)?.rgba.a !== 0 &&
+      inkMet(sweptPseudo(blockOf(el, position), style, el), ink) >
+        size * OVER_HALF
     );
   });
 };
 
-const underItsTwin = (
-  el: Element,
-  found: Finding | null,
-  ctx: RuleContext
-): Finding | null =>
-  found?.tier === "certain" && redrawn(el, ctx)
+const underItsTwin = (el: Element, found: Finding | null): Finding | null =>
+  found?.tier === "certain" && redrawn(el)
     ? asReveal(found, PSEUDO_REASON)
     : found;
 
@@ -15895,7 +15903,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     }
 
     const awake = awakened(el, calmed(el, found, ctx), ctx);
-    const loaded = awaitsPicture(el, underItsTwin(el, awake, ctx), ctx);
+    const loaded = awaitsPicture(el, underItsTwin(el, awake), ctx);
     const seen = faintly(el, loaded, ctx);
     const kept = remember(el, ctx, onceShown(el, byWord(el, seen, ctx), ctx));
 

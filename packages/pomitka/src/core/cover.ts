@@ -3330,8 +3330,24 @@ const pseudoPulls = (el: Element): boolean =>
     return s.content !== "none" && s.display !== "none" && pulled(s);
   });
 
+const MAX_EMPTY = 100;
+
+const pullsInside = (el: Element): boolean => {
+  const inner = el.querySelectorAll("*");
+
+  return (
+    inner.length > MAX_EMPTY ||
+    [el, ...inner].some(
+      (at) =>
+        at.localName.includes("-") ||
+        pseudoPulls(at) ||
+        pulled(getComputedStyle(at))
+    )
+  );
+};
+
 const pullsBack = (el: Element, last: boolean): boolean => {
-  if (pseudoPulls(el)) {
+  if (el.localName.includes("-") || pseudoPulls(el)) {
     return true;
   }
 
@@ -3356,7 +3372,7 @@ const pullsBack = (el: Element, last: boolean): boolean => {
         return flows && pullsBack(kid, last);
       }
 
-      if (flows && (pullsBack(kid, true) || pullsBack(kid, false))) {
+      if (flows && pullsInside(kid)) {
         return true;
       }
     }
@@ -5799,14 +5815,6 @@ const holdsStill = (scroller: Element): boolean =>
   scroller.scrollHeight <= scroller.clientHeight &&
   scroller.scrollWidth <= scroller.clientWidth;
 
-const rangeIn = (scroller: Element, rect: DOMRect): DOMRect => {
-  const box = scroller.getBoundingClientRect();
-  const across = scroller.scrollWidth > scroller.clientWidth ? box : rect;
-  const down = scroller.scrollHeight > scroller.clientHeight ? box : rect;
-
-  return new DOMRect(across.left, down.top, across.width, down.height);
-};
-
 const reachRect = (
   el: Element,
   rect: DOMRect,
@@ -5839,7 +5847,7 @@ const reachRect = (
   }
 
   return freed(free, getComputedStyle(outer)) === ""
-    ? rangeIn(outer, rect)
+    ? outer.getBoundingClientRect()
     : null;
 };
 
