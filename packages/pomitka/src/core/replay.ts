@@ -4961,14 +4961,28 @@ const overhangs = (
 
   const whole = el.getBoundingClientRect();
   const box = filledBox(el, style, whole);
+
+  if (box === whole) {
+    return false;
+  }
+
   const reach = Math.max(0, ...blursOf(glass)) * BLUR_REACH;
+  const near = {
+    bottom: box.bottom < whole.bottom - EDGE,
+    left: box.left > whole.left + EDGE,
+    right: box.right < whole.right - EDGE,
+    top: box.top > whole.top + EDGE,
+  };
 
   return (
-    box !== whole &&
-    (lines.length === 0 ||
-      lines.some(
-        (line) => line.top - reach < box.top || line.bottom + reach > box.bottom
-      ))
+    lines.length === 0 ||
+    lines.some(
+      (line) =>
+        (near.top && line.top - reach < box.top) ||
+        (near.bottom && line.bottom + reach > box.bottom) ||
+        (near.left && line.left - reach < box.left) ||
+        (near.right && line.right + reach > box.right)
+    )
   );
 };
 

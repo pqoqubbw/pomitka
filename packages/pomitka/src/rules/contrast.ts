@@ -3577,7 +3577,12 @@ const paintReasons = (
     reasons.push(BACKDROP_REASON);
   }
 
-  if (layer.bg.a > 0 && !layer.contents && !carried && !contains(box, seen)) {
+  if (
+    (layer.bg.a > 0 || (box !== whole && layer.image !== null)) &&
+    !layer.contents &&
+    !carried &&
+    !contains(box, seen)
+  ) {
     reasons.push(COVER_REASON);
   }
 

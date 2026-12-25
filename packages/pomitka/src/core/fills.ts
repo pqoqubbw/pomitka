@@ -663,7 +663,7 @@ const withoutCaptions = (
   const [grid, ...rest] = table.getClientRects();
 
   if (grid !== undefined && rest.length > 0) {
-    return grid;
+    return inGecko() ? grid : rect;
   }
 
   if (!(table instanceof HTMLElement) || upended(table)) {
@@ -722,7 +722,11 @@ const belowLegend = (
 ): DOMRect => {
   const legend = legendOf(fieldset);
 
-  if (legend === undefined || upended(fieldset)) {
+  if (
+    legend === undefined ||
+    fieldset.getClientRects().length > 1 ||
+    upended(fieldset)
+  ) {
     return rect;
   }
 
