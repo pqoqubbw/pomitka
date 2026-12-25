@@ -4937,11 +4937,41 @@ const refuses = (node: Node, scene: Scene): boolean => {
   return true;
 };
 
+const overhangs = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  { lines }: Scene
+): boolean => {
+  const glass = backdropOf(style);
+
+  if (glass === "none") {
+    return false;
+  }
+
+  const whole = el.getBoundingClientRect();
+  const box = filledBox(el, style, whole);
+  const reach = Math.max(0, ...blursOf(glass)) * BLUR_REACH;
+
+  return (
+    box !== whole &&
+    (lines.length === 0 ||
+      lines.some(
+        (line) => line.top - reach < box.top || line.bottom + reach > box.bottom
+      ))
+  );
+};
+
 const notched = (
   el: Element,
   style: CSSStyleDeclaration,
-  { inChain }: Scene
+  scene: Scene
 ): boolean => {
+  const { inChain } = scene;
+
+  if (overhangs(el, style, scene)) {
+    return true;
+  }
+
   if (
     tagOf(el) !== "fieldset" ||
     !inChain.has(el) ||
