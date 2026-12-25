@@ -6977,6 +6977,35 @@ const noted = (facts: Facts): (() => void) => {
 
 const SPREADS = /(?:blur|shadow)\(/u;
 
+const staysInside = (el: Element, style: CSSStyleDeclaration): boolean =>
+  el.namespaceURI !== SVG_NS &&
+  !tilted(style) &&
+  !SPREADS.test(style.filter) &&
+  !visibleShadow(style.boxShadow) &&
+  style.outlineStyle === "none" &&
+  style.borderImageSource === "none";
+
+const flooredIn = (el: Element, scene: Scene): boolean => {
+  let held = false;
+
+  for (const at of scene.chain.slice(scene.chain.indexOf(el)).toReversed()) {
+    const style = getComputedStyle(at);
+
+    const solid =
+      alphaOf(style.backgroundColor) === 1 &&
+      style.backgroundClip !== "text" &&
+      style.visibility === "visible" &&
+      within(
+        scene.area,
+        flatRect(at.getBoundingClientRect(), scene.frame, slipFor(scene, at))
+      );
+
+    held = (held || solid) && (at === el || !toned(style));
+  }
+
+  return held;
+};
+
 const veiledWhole = (
   node: Node,
   origin: Point,
@@ -6984,7 +7013,7 @@ const veiledWhole = (
   scene: Scene,
   facts: Facts
 ): string => {
-  const { fore, kids, rect, style } = node;
+  const { el, fore, kids, rect, style } = node;
   const haze = hazed(
     node,
     { alpha: Number(style.opacity), tones },
@@ -6992,10 +7021,7 @@ const veiledWhole = (
     facts
   );
 
-  return fore === null &&
-    kids.length === 0 &&
-    !tilted(style) &&
-    !SPREADS.test(style.filter)
+  return fore === null && kids.length === 0 && staysInside(el, style)
     ? tagged([...placedAt(rect, origin), "overflow:hidden"], haze)
     : haze;
 };
@@ -7125,7 +7151,7 @@ const emit = (
   }
 
   if (fore === null && scene.inChain.has(el)) {
-    facts.harsh ||= alphaOf(style.backgroundColor) < 1;
+    facts.harsh ||= !flooredIn(el, scene);
 
     return drawn;
   }

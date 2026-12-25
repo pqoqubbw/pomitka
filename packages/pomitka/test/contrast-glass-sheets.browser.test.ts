@@ -251,6 +251,15 @@ const ASKED: [name: string, html: string, css?: string][] = [
     ),
   ],
   [
+    "a card whose pseudo-element drops a shadow under the glass",
+    beside(
+      LIFT,
+      generated(
+        `${LAID}; background: #64748b; filter: drop-shadow(0 40px 8px #000)`
+      )
+    ),
+  ],
+  [
     "a card whose shadow pulses under the glass",
     beside(`${LIFT}; animation: glow 60s infinite`),
   ],

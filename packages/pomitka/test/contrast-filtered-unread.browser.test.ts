@@ -31,6 +31,16 @@ const over = (
 const FADING =
   '<style>@keyframes gone { 50% { opacity: 0 } } .logo::after { content: ""; position: absolute; inset: -20px; background: rgb(230, 252, 5); animation: gone 60s infinite -30s }</style>';
 
+const framed = (style: string): string =>
+  `<iframe title="Logo" srcdoc="<html></html>" style="border: 0; ${style}"></iframe>`;
+
+const shadowed = (shadow: string): string =>
+  `${framed(`display: block; width: 276px; height: 60px; filter: brightness(0.9); box-shadow: 0 40px 0 0 ${shadow}`)}${text("#fff")}`;
+
+const COVERING = framed(
+  "position: absolute; inset: 0; width: 276px; height: 80px"
+);
+
 const CASES: [name: string, html: string, painted: string[]][] = [
   [
     "white text on a dark page over a logo turned white",
@@ -67,6 +77,32 @@ const CASES: [name: string, html: string, painted: string[]][] = [
     page(
       "#fff",
       `<div style="position: relative; filter: brightness(0.2)"><div style="position: absolute; inset: 0">${FRAME}</div>${text("#fff")}</div>`
+    ),
+    ["review"],
+  ],
+  [
+    "white text on the dark shadow of a darkened frame",
+    page("#fff", shadowed("#111")),
+    ["review"],
+  ],
+  [
+    "white text on the white shadow of a darkened frame",
+    page("#111", shadowed("#fff")),
+    ["review"],
+  ],
+  [
+    "dark text on a solid card over a dimmed frame",
+    page(
+      "#fff",
+      `<div style="position: relative; filter: brightness(0.95)">${COVERING}<div style="position: relative; padding: 20px; background: #fff">${text("#222")}</div></div>`
+    ),
+    [],
+  ],
+  [
+    "white text below the fill of a darkened wrapper",
+    page(
+      "#fff",
+      `<div style="position: relative; height: 10px; background: #fff; filter: brightness(0.2)">${COVERING}<div style="position: absolute; top: 30px">${text("#fff")}</div></div>`
     ),
     ["review"],
   ],

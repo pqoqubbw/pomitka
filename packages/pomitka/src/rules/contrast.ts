@@ -5637,7 +5637,13 @@ const pseudosKnown = (node: Element, ctx: RuleContext): boolean =>
     PSEUDOS.every((pseudo) => {
       const style = getComputedStyle(node, pseudo);
 
-      return NO_CONTENT.has(style.content) || wordless(style);
+      return (
+        NO_CONTENT.has(style.content) ||
+        (wordless(style) &&
+          (BLUR_ONLY.test(style.filter) || inertFilter(style.filter)) &&
+          (style.outlineStyle === "none" ||
+            leadingNumber(style.outlineWidth) === 0))
+      );
     }) &&
     !Element.prototype.getAnimations
       .call(node, { subtree: true })
@@ -5657,6 +5663,7 @@ const flatShape = (
   plainPaint(node, style) &&
   (style.filter === "none" || smears(node, style, ctx)) &&
   (style.outlineStyle === "none" || leadingNumber(style.outlineWidth) === 0) &&
+  style.borderImageSource === "none" &&
   pseudosKnown(node, ctx);
 
 const fillCoats = (
