@@ -1,8 +1,10 @@
 import { DOC } from "./doc";
 import { isTextNode } from "./el";
 import { visibleShadow } from "./fills";
+import { boxIn } from "./layers";
 import { lazy } from "./lazy";
 import { contextOf, fontOf } from "./meter";
+import { leadingNumber } from "./number";
 
 const SLACK = 1;
 
@@ -221,11 +223,106 @@ const overlapOf = (a: DOMRect, b: DOMRect): number =>
   Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
   Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
+const SAID = /"[^"]*[\p{L}\p{N}][^"]*"|attr\(|counters?\(/u;
+
+const addsWords = (el: Element): boolean =>
+  ["::before", "::after"].some((side) =>
+    SAID.test(getComputedStyle(el, side).content)
+  );
+
+const CENTERED: ReadonlySet<string> = new Set(["button", "reset", "submit"]);
+
+const slackBefore = (
+  el: Element,
+  { direction, textAlign }: CSSStyleDeclaration,
+  room: number
+): number => {
+  if (
+    textAlign === "center" ||
+    (el instanceof HTMLInputElement &&
+      CENTERED.has(el.type) &&
+      textAlign === "start")
+  ) {
+    return room / 2;
+  }
+
+  return textAlign === "right" ||
+    textAlign === (direction === "rtl" ? "start" : "end")
+    ? room
+    : 0;
+};
+
+const fieldInk = (el: Element, words: string): DOMRect[] => {
+  const doc = el.ownerDocument;
+  const context = contextOf(doc);
+  const style = getComputedStyle(el);
+  const box = boxIn(el.getBoundingClientRect(), style, "content-box");
+
+  if (
+    context === null ||
+    words.trim() === "" ||
+    !plain(style) ||
+    el.scrollLeft !== 0
+  ) {
+    return [];
+  }
+
+  context.font = fontOf(style);
+
+  const metrics = context.measureText(
+    shownTexts(words, style.textTransform).join("")
+  );
+  const spaced = (leadingNumber(style.letterSpacing) || 0) * words.length;
+  const width = Math.min(box.width, Math.max(0, metrics.width + spaced));
+  const height = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
+  const line = new DOMRect(
+    box.left + slackBefore(el, style, box.width - width),
+    box.top + (box.height - height) / 2,
+    width,
+    height
+  );
+
+  return [inkOf([line], words, style, doc) ?? line];
+};
+
+const cutTo = (rect: DOMRect, port: Port): DOMRect => {
+  const left = Math.max(rect.left, port.left);
+  const top = Math.max(rect.top, port.top);
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(0, Math.min(rect.right, port.right) - left),
+    Math.max(0, Math.min(rect.bottom, port.bottom) - top)
+  );
+};
+
+type Port = { bottom: number; left: number; right: number; top: number };
+
+const LETTER_SHOWN = 0.5;
+
+const mostlyIn = (rect: DOMRect, port: Port): boolean => {
+  const cut = cutTo(rect, port);
+
+  return (
+    cut.width >= rect.width * LETTER_SHOWN &&
+    cut.height >= rect.height * LETTER_SHOWN
+  );
+};
+
 const inkUnder = (
   el: Element,
-  covers: readonly DOMRect[]
+  covers: readonly DOMRect[],
+  { field, port }: { field: string | null; port: Port }
 ): "bare" | "cut" | "gone" => {
-  const lines = inkRects(el);
+  const whole = field === null ? inkRects(el) : fieldInk(el, field);
+  const lines = whole
+    .map((line) => cutTo(line, port))
+    .filter((line) => line.width > 0 && line.height > 0);
+
+  if (lines.length === 0) {
+    return "cut";
+  }
 
   if (
     lines.every((line) =>
@@ -234,10 +331,13 @@ const inkUnder = (
       )
     )
   ) {
-    return "gone";
+    return addsWords(el) ? "cut" : "gone";
   }
 
-  const units = lettersOf(el) ?? lines;
+  const units =
+    (field === null ? lettersOf(el) : null)
+      ?.filter((letter) => mostlyIn(letter, port))
+      .map((letter) => cutTo(letter, port)) ?? lines;
   const bare = units.filter((unit) => {
     let hidden = 0;
 

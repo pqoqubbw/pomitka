@@ -3307,15 +3307,62 @@ const holdsPlace = (s: CSSStyleDeclaration): boolean =>
   s.position === "static" ||
   (s.position === "relative" && UNMOVED.has(s.top) && UNMOVED.has(s.bottom));
 
-const flowFloor = (el: Element, block: Element): number | null => {
-  const around = getComputedStyle(block);
+const BLOCK_LEVEL: ReadonlySet<string> = new Set([
+  ...FLOWS,
+  "flex",
+  "grid",
+  "table",
+]);
 
-  if (parentOf(el) !== block || !stacksItems(around)) {
-    return null;
+const inBlocks = (s: CSSStyleDeclaration): boolean =>
+  BLOCK_LEVEL.has(s.display) && s.float === "none";
+
+const unshifted = (s: CSSStyleDeclaration): boolean =>
+  MOVED.every((name) => s[name] === "none");
+
+const pullsBack = (el: Element, last: boolean): boolean => {
+  const kids = [...el.children];
+
+  for (const kid of last ? kids.toReversed() : kids) {
+    const s = getComputedStyle(kid);
+
+    if (
+      s.display === "contents" ||
+      leadingNumber(s.marginTop) < 0 ||
+      leadingNumber(s.marginBottom) < 0
+    ) {
+      return true;
+    }
+
+    if (
+      s.display !== "none" &&
+      s.position !== "absolute" &&
+      s.position !== "fixed" &&
+      s.float === "none" &&
+      kid.getBoundingClientRect().height > 0
+    ) {
+      return FLOWS.has(s.display) && pullsBack(kid, last);
+    }
   }
 
+  return false;
+};
+
+const flowFloor = (el: Element, block: Element): number | null => {
+  const around = getComputedStyle(block);
+  const own = getComputedStyle(el);
+  const { order } = own;
   const flex = FLEXES.has(around.display);
-  const { order } = getComputedStyle(el);
+
+  if (
+    parentOf(el) !== block ||
+    !stacksItems(around) ||
+    around.writingMode !== "horizontal-tb" ||
+    !unshifted(own) ||
+    !(flex || (inBlocks(own) && !pullsBack(el, false)))
+  ) {
+    return null;
+  }
 
   for (
     let prev = el.previousElementSibling;
@@ -3333,9 +3380,9 @@ const flowFloor = (el: Element, block: Element): number | null => {
     }
 
     return holdsPlace(s) &&
-      (flex ? s.order === order : s.float === "none") &&
+      (flex ? s.order === order : inBlocks(s) && !pullsBack(prev, true)) &&
       s.display !== "contents" &&
-      MOVED.every((name) => s[name] === "none") &&
+      unshifted(s) &&
       leadingNumber(s.marginBottom) >= 0
       ? prev.getBoundingClientRect().bottom
       : null;

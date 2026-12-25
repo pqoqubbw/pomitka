@@ -281,6 +281,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a background in the old `-webkit-gradient()` syntax, which some older build tools still emit. It used to ask.
 - `contrast` no longer fails text that lies under an opaque box of its own size, and asks "Contrast?" when such a box hides most of its letters. When a box or the next highlighted line covers only the edge of a faint text, the text now fails for certain.
 - `contrast` replays text inside a table wrapper that clips its content (`display: table` with `overflow: hidden`), where it used to answer `review`.
+- `contrast` asks "Contrast?" for failing text over a photo or a background image that loads on scroll and isn't there yet (`data-src`, `data-bg` and similar attributes). It used to compare the text with the page color until the picture arrived.
+- `contrast` asks "Contrast?" for text in a block whose opacity is below 0.4 when the text passes at full opacity, because such a block usually waits for its scroll animation.
+- `contrast` asks "Contrast?" for text that a pseudo-element draws again on top, such as `content: attr(data-text)`.
+- `contrast` reports the painted colors and ratio of faint see-through text over an absolutely positioned background. The verdict was right, but the numbers came from the page color.
 
 ## 0.0.3 (2026-12-15)
 

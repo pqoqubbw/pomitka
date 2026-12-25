@@ -1126,6 +1126,51 @@ describe("text in a transparent sticky layer", () => {
   });
 });
 
+const RESTING = `<p id="t" style="margin: 0; font: 16px/24px sans-serif; color: rgb(221, 221, 221)">Trending now</p>`;
+
+const LIFTED: readonly (readonly [string, string])[] = [
+  [
+    "its own transform",
+    `<div style="display: flex; flex-direction: column; height: 3000px"><div style="height: 60px; background: rgb(34, 34, 34)"></div><div style="position: sticky; top: 0; transform: translateY(-30px)">${RESTING}</div></div>`,
+  ],
+  [
+    "a negative margin inside the block above it",
+    `<div style="height: 3000px"><div style="position: relative"><div style="height: 60px; background: rgb(34, 34, 34); margin-bottom: -40px"></div></div><div style="position: sticky; top: 0">${RESTING}</div></div>`,
+  ],
+  [
+    "a negative margin of its first child",
+    `<div style="height: 3000px"><div style="height: 60px; background: rgb(34, 34, 34); position: relative"></div><div style="position: sticky; top: 0"><div style="margin-top: -40px">${RESTING}</div></div></div>`,
+  ],
+  [
+    "a place on the same line",
+    `<div style="height: 3000px"><div style="position: absolute; left: 0; top: 0; width: 600px; height: 60px; background: rgb(34, 34, 34)"></div><span style="position: relative; display: inline-block; height: 1500px; width: 100px; vertical-align: top"></span><span style="position: sticky; top: 0; display: inline-block; vertical-align: top; width: 200px">${RESTING}</span></div>`,
+  ],
+  [
+    "a column that stacks sideways",
+    `<div style="position: relative; height: 3000px"><div style="position: absolute; left: 0; top: 0; width: 600px; height: 60px; background: rgb(34, 34, 34)"></div><div style="writing-mode: vertical-rl; display: flex; flex-direction: column; height: 2500px; width: 600px"><div style="width: 100px; height: 1500px"></div><div style="position: sticky; top: 0; height: 40px; width: 200px; align-self: flex-start"><div style="writing-mode: horizontal-tb">${RESTING}</div></div></div></div>`,
+  ],
+];
+
+describe("a sticky block that rests above the end of the block before it", () => {
+  afterEach(cleanUp);
+
+  it.each(LIFTED)("never fails after scrolling with %s", async (_, html) => {
+    document.body.innerHTML = html;
+
+    for (const y of [900, 0]) {
+      scrollTo(0, y);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      expect(snapshot(engine).join("\n")).not.toContain("certain");
+      engine.stop();
+      engines.pop();
+    }
+  });
+});
+
 const bannerPage = (gap: number): string => `
   <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
     <div style="position: fixed; left: 0; right: 0; top: ${innerHeight - 40}px; z-index: 200; height: 24px; background: linear-gradient(45deg, rgb(34, 139, 230), rgb(34, 184, 207))"><div><span id="banner" style="color: rgb(255, 255, 255)">Version 10 alpha is now available!</span></div></div>

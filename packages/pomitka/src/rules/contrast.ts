@@ -408,6 +408,9 @@ const SHADOW_REASON = "the text has a shadow";
 
 const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
 
+const FAINT_REASON =
+  "the block it sits in is almost faded out, so it may still be fading in";
+
 const WORDS_REASON =
   "the text is split into words that may light up one by one as the page scrolls";
 
@@ -6487,12 +6490,70 @@ const overOf = ({ backs, floor, text }: Mixes): Over => {
   return { backs: [sorted[0] ?? WHITE, sorted.at(-1) ?? WHITE], floor, text };
 };
 
-const uncut = (el: Element, found: Finding | null): Finding | null => {
+const fieldWords = (el: Element): string | null => {
+  if (el instanceof HTMLTextAreaElement) {
+    return "";
+  }
+
+  return el instanceof HTMLInputElement ? fieldValue(el) : null;
+};
+
+const windowOf = (chain: readonly Element[], ctx: RuleContext): Edges => {
+  let free: Free = "";
+  let slidesX = false;
+  let slidesY = false;
+  let { bottom, left, right, top } = {
+    bottom: Number.POSITIVE_INFINITY,
+    left: Number.NEGATIVE_INFINITY,
+    right: Number.POSITIVE_INFINITY,
+    top: Number.NEGATIVE_INFINITY,
+  };
+
+  for (const at of chain) {
+    const { style } = readLayer(at, ctx);
+
+    free = freed(free, style);
+
+    if (free === "" && cutsAt(style) && at !== DOC.body(document)) {
+      const box = rectOf(at, ctx);
+
+      slidesX ||=
+        SCROLLED.test(style.overflowX) && at.scrollWidth > at.clientWidth;
+
+      slidesY ||=
+        SCROLLED.test(style.overflowY) && at.scrollHeight > at.clientHeight;
+
+      if (style.overflowX !== "visible" && !slidesX) {
+        left = Math.max(left, box.left);
+        right = Math.min(right, box.right);
+      }
+
+      if (style.overflowY !== "visible" && !slidesY) {
+        top = Math.max(top, box.top);
+        bottom = Math.min(bottom, box.bottom);
+      }
+    }
+
+    free = freeOf(free, style);
+  }
+
+  return { bottom, left, right, top };
+};
+
+const uncut = (
+  el: Element,
+  found: Finding | null,
+  chain: readonly Element[],
+  ctx: RuleContext
+): Finding | null => {
   if (found?.tier !== "certain" || HIDDEN.over.length === 0) {
     return found;
   }
 
-  const ink = inkUnder(el, HIDDEN.over);
+  const ink = inkUnder(el, HIDDEN.over, {
+    field: fieldWords(el),
+    port: windowOf(chain, ctx),
+  });
 
   if (ink === "gone") {
     return null;
@@ -6568,7 +6629,7 @@ const failsOverAny = (
     )
   );
 
-  return HIDDEN.by ? null : uncut(el, found);
+  return HIDDEN.by ? null : uncut(el, found, CHAIN, ctx);
 };
 
 const mixesOver = (
@@ -8900,8 +8961,11 @@ const allOrNothing = (color: string): boolean => {
   return alpha === 0 || alpha === 1;
 };
 
+const opaquePaint = ({ bg, style }: Layer): boolean =>
+  (bg.a === 1 || opaqueGradient(style)) &&
+  (paintsNoImage(style) || !style.backgroundClip.includes(","));
+
 const solidPaint = (style: CSSStyleDeclaration): boolean =>
-  paintsNoImage(style) &&
   !hasFrame(style) &&
   style.mixBlendMode === "normal" &&
   style.filter === "none" &&
@@ -8936,7 +9000,7 @@ const screensOver = (
   const box = paintedBox(fillOf(node, ctx), layer.style);
 
   if (
-    layer.bg.a < 1 ||
+    !opaquePaint(layer) ||
     layer.style.visibility !== "visible" ||
     box === null ||
     !plainScreen(node, judge.el) ||
@@ -12489,7 +12553,7 @@ const failed = (
     )
   );
 
-  return HIDDEN.by ? null : uncut(el, found);
+  return HIDDEN.by ? null : uncut(el, found, chain, ctx);
 };
 
 const FADE_STEPS = 16;
@@ -14258,6 +14322,8 @@ const veiledFailure = (
 
 const SNUG = 1.15;
 
+const ROUNDED = 0.01;
+
 const refined = (
   found: Finding,
   outcome: Outcome,
@@ -14276,7 +14342,10 @@ const refined = (
     return exact;
   }
 
-  return loose || seen >= need || best < need || best > worst * SNUG
+  const stated = Number(found.data?.ratio);
+  const near = stated >= worst - ROUNDED && stated <= best + ROUNDED;
+
+  return loose || seen >= need || (near && (best < need || best > worst * SNUG))
     ? found
     : { ...found, data: data() };
 };
@@ -15169,6 +15238,15 @@ const lightsUp = (control: Element | null, rect: DOMRect): boolean => {
   );
 };
 
+const underText = (
+  node: Element,
+  el: Element,
+  floor: Element | null
+): boolean =>
+  !(floor !== null && sunkUnder(node, floor)) &&
+  !paintsAbove(node, el) &&
+  paintsBetween(node, el, floor);
+
 const wakesUnder = (
   { bg, node, rect }: Coated,
   el: Element,
@@ -15193,8 +15271,7 @@ const wakesUnder = (
     : contains(rect, text)) &&
   !lightsUp(control, rect) &&
   (bg === null || contrastRatio(ink, onto(bg, back)) >= need) &&
-  !paintsAbove(node, el) &&
-  paintsBetween(node, el, floor);
+  underText(node, el, floor);
 
 const sleeperUnder = (
   el: Element,
@@ -15295,10 +15372,10 @@ const dawnsUnder = (
   return dawns;
 };
 
-const asReveal = (found: Finding): Finding => ({
+const asReveal = (found: Finding, reason = REVEAL_REASON): Finding => ({
   ...found,
   data: { ...found.data, color: String(found.data?.fg), ratio: "?" },
-  reason: REVEAL_REASON,
+  reason,
   tier: "review",
 });
 
@@ -15332,6 +15409,145 @@ const awakened = (
 
   return asReveal(found);
 };
+
+const LAZY_SOURCE = /^data-.*(?:lazy|original|src)/u;
+
+const LAZY_FILLS =
+  "[data-bg], [data-bg-src], [data-background], [data-background-image], [data-lazy-background]";
+
+const STAND_IN = 2;
+
+const namesSource = (el: Element): boolean =>
+  el
+    .getAttributeNames()
+    .some((name) => LAZY_SOURCE.test(name) && attrOf(el, name)?.trim() !== "");
+
+const unloaded = (img: HTMLImageElement): boolean =>
+  !img.complete ||
+  ((img.currentSrc === "" ||
+    img.currentSrc.startsWith("data:") ||
+    Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
+    namesSource(img));
+
+const unfilled = (el: Element): boolean => {
+  const { backgroundImage } = getComputedStyle(el);
+
+  return backgroundImage === "none" || backgroundImage.includes('url("data:');
+};
+
+const newUnloaded = (): Map<Node, Element[]> => new Map();
+
+const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
+  const known = ctx.pass("contrast:unloaded", newUnloaded);
+  let pending = known.get(root);
+
+  if (pending === undefined) {
+    pending = isRoot(root)
+      ? [
+          ...[...root.querySelectorAll("img")].filter(unloaded),
+          ...[...root.querySelectorAll(LAZY_FILLS)].filter(unfilled),
+        ]
+      : [];
+
+    known.set(root, pending);
+  }
+
+  return pending;
+};
+
+const awaitsPicture = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  const pending =
+    found?.tier === "certain" ? unloadedIn(el.getRootNode(), ctx) : [];
+
+  if (found === null || pending.length === 0) {
+    return found;
+  }
+
+  const text = rectOf(el, ctx);
+  const { floor } = floorOf(CHAIN, text, ctx);
+
+  return pending.some(
+    (node) =>
+      contains(rectOf(node, ctx), text) &&
+      getComputedStyle(node).visibility === "visible" &&
+      (node.contains(el)
+        ? floor === null || floor.contains(node)
+        : underText(node, el, floor))
+  )
+    ? { ...found, reason: MEDIA_REASON, tier: "review" }
+    : found;
+};
+
+const FAINT = 0.4;
+
+const wordsIn = (el: Element): number =>
+  (el.textContent ?? "").replaceAll(/\s+/gu, "").length;
+
+const inFaintBlock = (el: Element, ctx: RuleContext): boolean => {
+  for (let at = parentOf(el); at !== null; at = parentOf(at)) {
+    if (readLayer(at, ctx).opacity < FAINT) {
+      return closestOf(at, PRESSABLE) === null && wordsIn(at) > wordsIn(el);
+    }
+  }
+
+  return false;
+};
+
+const passesUnfaded = (
+  el: Element,
+  need: number,
+  ctx: RuleContext
+): boolean => {
+  const style = getComputedStyle(el);
+  const ink = parseColor(style.webkitTextFillColor || style.color)?.rgba;
+
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    const { bg } = readLayer(at, ctx);
+
+    if (bg.a === 1) {
+      return ink !== undefined && contrastRatio(onto(ink, bg), bg) >= need;
+    }
+  }
+
+  const { color } = canvasColor(ctx);
+
+  return ink !== undefined && contrastRatio(onto(ink, color), color) >= need;
+};
+
+const faintly = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null =>
+  found?.tier === "certain" &&
+  inFaintBlock(el, ctx) &&
+  passesUnfaded(el, Number(found.data?.need), ctx)
+    ? asReveal(found, FAINT_REASON)
+    : found;
+
+const redrawn = (el: Element): boolean => {
+  const words = (el.textContent ?? "").trim();
+
+  return PSEUDOS.some((side) => {
+    const { content, display, position } = getComputedStyle(el, side);
+
+    return (
+      position === "absolute" &&
+      display !== "none" &&
+      content.length > 2 &&
+      content.slice(1, -1).trim() === words
+    );
+  });
+};
+
+const underItsTwin = (el: Element, found: Finding | null): Finding | null =>
+  found?.tier === "certain" && redrawn(el)
+    ? asReveal(found, PSEUDO_REASON)
+    : found;
 
 const byWord = (
   el: Element,
@@ -15605,7 +15821,9 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       STIRRED.delete(el);
     }
 
-    const seen = awakened(el, calmed(el, found, ctx), ctx);
+    const awake = awakened(el, calmed(el, found, ctx), ctx);
+    const loaded = awaitsPicture(el, underItsTwin(el, awake), ctx);
+    const seen = faintly(el, loaded, ctx);
     const kept = remember(el, ctx, onceShown(el, byWord(el, seen, ctx), ctx));
 
     return atHome(
@@ -15718,6 +15936,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [NATIVE_REASON]: "Safari draws this control natively",
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
+  [FAINT_REASON]: "Its block is almost faded out",
   [SCHEME_REASON]: "The background follows the color scheme",
   [BEHIND_REASON]: "A backdrop shows through",
   [TOP_REASON]: "It opens above a faded wrapper",
