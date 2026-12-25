@@ -974,6 +974,18 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the photo in the style attribute shows once the class is gone",
   },
   {
+    expect: { "#t": "review" },
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}</style><div style="background:#fff"><section class="e-con" data-settings='{"background_background":"classic"}' style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
+    name: "Elementor section whose settings name a background that a script adds later",
+    why: "the section has no fill yet, but its settings say it gets one",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}</style><section class="e-con" data-settings='{"background_background":"classic"}' style="padding:40px;background-color:#fff"><h2 id="t" style="margin:0;font:30px Arial;color:#ccc">Merge every channel</h2></section>`,
+    name: "Elementor section whose background is a plain color",
+    why: "the color is already painted, so nothing is missing",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}</style><div style="background:#fff"><section class="e-con" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#ccc">Merge every channel</h2></section></div>`,
     name: "Elementor section with no photo of its own",

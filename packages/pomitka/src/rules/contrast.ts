@@ -50,7 +50,7 @@ import {
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
-import { holdsPictures, pictureHeld } from "../core/deferred";
+import { pictureHeld, switchesPictures } from "../core/deferred";
 import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
@@ -15499,15 +15499,24 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
   return pending;
 };
 
+const BLANK_RATIO = 2;
+
 const heldAround = (
   el: Element,
   floor: Element | null,
+  blank: boolean,
   ctx: RuleContext
 ): Element[] => {
   const held: Element[] = [];
 
   for (let at: Element | null = el; at !== null; at = parentOf(at)) {
-    held.push(...[at, ...at.children].filter((node) => pictureHeld(node, ctx)));
+    held.push(
+      ...[at, ...at.children].filter((node) => {
+        const state = pictureHeld(node, ctx);
+
+        return state === "yes" || (blank && state === "maybe");
+      })
+    );
 
     if (at === floor) {
       return held;
@@ -15526,7 +15535,7 @@ const awaitsPicture = (
     return found;
   }
 
-  const switched = holdsPictures(el, ctx);
+  const switched = switchesPictures(el, ctx);
   const images = unloadedIn(el.getRootNode(), ctx);
 
   if (!switched && images.length === 0) {
@@ -15536,7 +15545,10 @@ const awaitsPicture = (
   const text = lettersBox(el, ctx);
   const { floor } = floorOf(CHAIN, text, ctx);
   const pending = switched
-    ? [...images, ...heldAround(el, floor, ctx)]
+    ? [
+        ...images,
+        ...heldAround(el, floor, Number(found.data?.ratio) < BLANK_RATIO, ctx),
+      ]
     : images;
 
   return pending.some(

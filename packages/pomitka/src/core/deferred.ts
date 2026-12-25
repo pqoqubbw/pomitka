@@ -1,74 +1,120 @@
 import type { RuleContext } from "../types";
-import { rulesMatching, safeMatches } from "./css-index";
+import { safeMatches } from "./css-index";
 import { derived, flatSheet, sheetsFor } from "./css-rules";
-import type { FlatSheet } from "./css-rules";
+import type { FlatItem, FlatSheet } from "./css-rules";
+import { attrOf } from "./el";
+
+const FILL = "background-image";
 
 const LAZY_NAME = /lazy/iu;
 
-const SWITCHES = new WeakMap<FlatSheet, readonly string[]>();
-
-const switchesIn = (sheet: CSSStyleSheet): readonly string[] => {
-  const flat = flatSheet(sheet);
-
-  return flat === null
-    ? []
-    : derived(SWITCHES, flat, () =>
-        flat.items
-          .filter(
-            ({ names, selector, style }) =>
-              names.includes("background-image") &&
-              LAZY_NAME.test(selector) &&
-              style.getPropertyValue("background-image") === "none" &&
-              style.getPropertyPriority("background-image") === "important"
-          )
-          .map(({ selector }) => selector)
-      );
-};
-
-const newSwitches = (): Map<Node, readonly string[]> => new Map();
-
-const switchesFor = (el: Element, ctx: RuleContext): readonly string[] => {
-  const known = ctx.pass("deferred:switches", newSwitches);
-  const root = el.getRootNode();
-  let switches = known.get(root);
-
-  if (switches === undefined) {
-    switches = sheetsFor(el).flatMap(switchesIn);
-    known.set(root, switches);
-  }
-
-  return switches;
-};
-
-const holdsPictures = (el: Element, ctx: RuleContext): boolean =>
-  switchesFor(el, ctx).length > 0;
-
-const switchedOff = (el: Element, ctx: RuleContext): boolean =>
-  switchesFor(el, ctx).some((selector) => safeMatches(el, selector) === true) &&
-  getComputedStyle(el).backgroundImage === "none";
-
 const PICTURE = /url\(|gradient\(|image-set\(/u;
 
-const PICTURED: ReadonlyMap<string, RegExp> = new Map([
-  ["background-image", PICTURE],
-]);
+const FILL_SETTING = "background_background";
 
-const namesPicture = (el: Element, ctx: RuleContext): boolean =>
-  (el instanceof HTMLElement && PICTURE.test(el.style.backgroundImage)) ||
-  rulesMatching(el, PICTURED, ctx)?.length !== 0;
+type Fills = {
+  blind: boolean;
+  pictures: readonly string[];
+  switches: readonly string[];
+};
 
-const newHeld = (): Map<Element, boolean> => new Map();
+const FILLS = new WeakMap<FlatSheet, Fills>();
 
-const pictureHeld = (el: Element, ctx: RuleContext): boolean => {
-  const known = ctx.pass("deferred:held", newHeld);
-  let held = known.get(el);
+const NO_FILLS: Fills = { blind: true, pictures: [], switches: [] };
 
-  if (held === undefined) {
-    held = switchedOff(el, ctx) && namesPicture(el, ctx);
-    known.set(el, held);
+const selectorsOf = (items: readonly FlatItem[]): string[] => [
+  ...new Set(items.map(({ selector }) => selector)),
+];
+
+const fillsIn = (sheet: CSSStyleSheet): Fills => {
+  const flat = flatSheet(sheet);
+
+  if (flat === null) {
+    return NO_FILLS;
   }
+
+  return derived(FILLS, flat, () => {
+    const items = flat.items.filter(({ names }) => names.includes(FILL));
+
+    return {
+      blind: flat.unreadable,
+      pictures: selectorsOf(
+        items.filter(({ style }) => PICTURE.test(style.getPropertyValue(FILL)))
+      ),
+      switches: selectorsOf(
+        items.filter(
+          ({ selector, style }) =>
+            LAZY_NAME.test(selector) &&
+            style.getPropertyValue(FILL) === "none" &&
+            style.getPropertyPriority(FILL) === "important"
+        )
+      ),
+    };
+  });
+};
+
+const newFills = (): Map<Node, Fills> => new Map();
+
+const fillsFor = (el: Element, ctx: RuleContext): Fills => {
+  const known = ctx.pass("deferred:fills", newFills);
+  const root = el.getRootNode();
+  let fills = known.get(root);
+
+  if (fills === undefined) {
+    const sheets = sheetsFor(el).map(fillsIn);
+
+    fills = {
+      blind: sheets.some(({ blind }) => blind),
+      pictures: sheets.flatMap(({ pictures }) => pictures),
+      switches: sheets.flatMap(({ switches }) => switches),
+    };
+
+    known.set(root, fills);
+  }
+
+  return fills;
+};
+
+const switchesPictures = (el: Element, ctx: RuleContext): boolean =>
+  fillsFor(el, ctx).switches.length > 0;
+
+const matchesAny = (el: Element, selectors: readonly string[]): boolean =>
+  selectors.some((selector) => safeMatches(el, selector) === true);
+
+const namesPicture = (el: Element, pictures: readonly string[]): boolean =>
+  (el instanceof HTMLElement && PICTURE.test(el.style.backgroundImage)) ||
+  (attrOf(el, "data-settings")?.includes(FILL_SETTING) === true &&
+    getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)") ||
+  matchesAny(el, pictures);
+
+type Held = "maybe" | "no" | "yes";
+
+const heldNow = (el: Element, ctx: RuleContext): Held => {
+  const { blind, pictures, switches } = fillsFor(el, ctx);
+
+  if (
+    !matchesAny(el, switches) ||
+    getComputedStyle(el).backgroundImage !== "none"
+  ) {
+    return "no";
+  }
+
+  if (namesPicture(el, pictures)) {
+    return "yes";
+  }
+
+  return blind ? "maybe" : "no";
+};
+
+const newHeld = (): Map<Element, Held> => new Map();
+
+const pictureHeld = (el: Element, ctx: RuleContext): Held => {
+  const known = ctx.pass("deferred:held", newHeld);
+  const held = known.get(el) ?? heldNow(el, ctx);
+
+  known.set(el, held);
 
   return held;
 };
 
-export { holdsPictures, pictureHeld };
+export { pictureHeld, switchesPictures };
