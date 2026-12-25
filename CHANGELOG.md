@@ -4,6 +4,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 
 ## Unreleased
 
+- `contrast` asks about text under 20% opacity that passes at full opacity, such as a line that a script shows as you scroll to it, instead of failing it. Links and buttons that faint still fail.
 - Confirm fixes in Settings copies `npx pomitka verify`, which runs. It used to copy a URL that `verify` refuses.
 - The level picked in Settings inside the Chrome extension is saved and updates the toolbar tooltip, like a pick from the right-click menu.
 - `import "pomitka"` no longer throws where `process` is undefined, such as a browser module loaded without a bundler.

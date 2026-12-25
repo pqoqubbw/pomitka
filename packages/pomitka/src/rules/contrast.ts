@@ -411,8 +411,7 @@ const SHADOW_REASON = "the text has a shadow";
 
 const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
 
-const FAINT_REASON =
-  "the block it sits in is almost faded out, so it may still be fading in";
+const FAINT_REASON = "it is almost faded out, so it may still be fading in";
 
 const WORDS_REASON =
   "the text is split into words that may light up one by one as the page scrolls";
@@ -15551,13 +15550,12 @@ const wordsIn = (el: Element): number =>
   (el.textContent ?? "").replaceAll(/\s+/gu, "").length;
 
 const faintBlockOf = (el: Element, ctx: RuleContext): Element | null => {
-  for (let at = parentOf(el); at !== null; at = parentOf(at)) {
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
     const { opacity } = readLayer(at, ctx);
 
     if (opacity < FAINT) {
       return closestOf(at, PRESSABLE) === null &&
-        wordsIn(at) > wordsIn(el) &&
-        (opacity < NEARLY_GONE || fadesIn(at))
+        (opacity < NEARLY_GONE || (wordsIn(at) > wordsIn(el) && fadesIn(at)))
         ? at
         : null;
     }
@@ -15575,7 +15573,7 @@ const passesUnfaded = (
 
   try {
     for (
-      let at = parentOf(el);
+      let at: Element | null = el;
       at !== null && block.contains(at);
       at = parentOf(at)
     ) {
@@ -16054,7 +16052,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [NATIVE_REASON]: "Safari draws this control natively",
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
-  [FAINT_REASON]: "Its block is almost faded out",
+  [FAINT_REASON]: "It is almost faded out",
   [SCHEME_REASON]: "The background follows the color scheme",
   [BEHIND_REASON]: "A backdrop shows through",
   [TOP_REASON]: "It opens above a faded wrapper",

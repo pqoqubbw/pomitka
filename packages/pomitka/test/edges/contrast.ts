@@ -277,10 +277,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "at 1/10000 the text moves no pixel by even half a level, so nothing is painted to judge",
   },
   {
-    expect: { "#t": "certain" },
+    expect: { "#t": "review" },
     html: `<div style="background:#fff"><div style="opacity:0.05"><p id="t" style="${BASE}color:#000">Faded to a trace</p></div></div>`,
-    name: "text faded to 5% still paints and fails",
-    why: "5% black over white is a visible gray far below 4.5:1, so the vanishing test must not swallow it",
+    name: "text faded to 5% still paints and is asked about",
+    why: "5% black over white is a visible gray far below 4.5:1, so the vanishing test must not swallow it, and it passes in full",
   },
   {
     expect: { "#t": "none" },
@@ -978,6 +978,24 @@ const CONTRAST: readonly EdgeCase[] = [
     html: `<div style="background:#fff;padding:20px"><p id="t" style="margin:0;font:16px/24px Arial;color:#111;opacity:.3">Classroom ready plans</p></div>`,
     name: "paragraph faded on its own",
     why: "the fade sits on the text itself, not on a block around it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="background:#fff;padding:20px"><p id="t" style="margin:0;font:600 20px/30px Arial;color:#080a28;opacity:.18">Cheaper. Faster. Simpler.</p></div>`,
+    name: "whitechain.io line waiting for its scroll reveal",
+    why: "text this faint is not meant to be read yet, and it passes once shown in full",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:20px"><p id="t" style="margin:0;font:600 16px/30px Arial;color:#bbb;opacity:.18">Cheaper. Faster. Simpler.</p></div>`,
+    name: "faint line that fails in full too",
+    why: "the text fails with or without its opacity",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:20px"><a id="t" href="#a" style="font:16px/30px Arial;color:#111;opacity:.18">See pricing</a></div>`,
+    name: "link faded on its own",
+    why: "a link can be used at any opacity",
   },
   {
     expect: { "#t": "review" },
