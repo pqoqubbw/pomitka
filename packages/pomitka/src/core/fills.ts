@@ -149,13 +149,17 @@ const paintedBox = (
 const radiusOf = (value: string, size: number): number =>
   value.endsWith("%") ? (leadingNumber(value) / 100) * size : px(value);
 
-const roundOf = (
+type Corner = readonly [rx: number, ry: number];
+
+const SHARP: Corner = [0, 0];
+
+const cornersOf = (
   style: CSSStyleDeclaration,
   width: number,
   height: number
-): [number, number] => {
+): readonly Corner[] => {
   if (style.borderRadius === "0px") {
-    return [0, 0];
+    return [];
   }
 
   const corners = [
@@ -163,12 +167,12 @@ const roundOf = (
     style.borderTopRightRadius,
     style.borderBottomRightRadius,
     style.borderBottomLeftRadius,
-  ].map((value) => {
+  ].map((value): Corner => {
     const [rx = "0px", ry = rx] = value.trim().split(/\s+/u);
 
-    return [radiusOf(rx, width), radiusOf(ry, height)] as const;
+    return [radiusOf(rx, width), radiusOf(ry, height)];
   });
-  const [tl = [0, 0], tr = [0, 0], br = [0, 0], bl = [0, 0]] = corners;
+  const [tl = SHARP, tr = SHARP, br = SHARP, bl = SHARP] = corners;
   const fit = Math.min(
     1,
     ...[
@@ -178,10 +182,48 @@ const roundOf = (
       [height, tr[1] + br[1]],
     ].map(([room = 0, sum = 0]) => (sum > 0 ? room / sum : 1))
   );
-  const rx = Math.max(...corners.map(([value]) => value)) * fit;
-  const ry = Math.max(...corners.map(([, value]) => value)) * fit;
+
+  return corners.map(([rx, ry]): Corner => [rx * fit, ry * fit]);
+};
+
+const roundOf = (
+  style: CSSStyleDeclaration,
+  width: number,
+  height: number
+): [number, number] => {
+  const corners = cornersOf(style, width, height);
+  const rx = Math.max(0, ...corners.map(([value]) => value));
+  const ry = Math.max(0, ...corners.map(([, value]) => value));
 
   return [Math.min(rx, width / 2), Math.min(ry, height / 2)];
+};
+
+const insideCorners = (
+  rect: DOMRect,
+  style: CSSStyleDeclaration,
+  area: DOMRect,
+  zoom: number
+): boolean => {
+  const near = [
+    [area.left - rect.left, area.top - rect.top],
+    [rect.right - area.right, area.top - rect.top],
+    [rect.right - area.right, rect.bottom - area.bottom],
+    [area.left - rect.left, rect.bottom - area.bottom],
+  ];
+
+  return cornersOf(style, rect.width / zoom, rect.height / zoom).every(
+    ([rx, ry], index) => {
+      const [x = 0, y = 0] = near[index] ?? [];
+      const across = rx * zoom;
+      const down = ry * zoom;
+
+      return (
+        x >= across ||
+        y >= down ||
+        Math.hypot((across - x) / across, (down - y) / down) <= 1
+      );
+    }
+  );
 };
 
 const cornerInset = (
@@ -549,6 +591,74 @@ const patchesOf = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
 };
 
 const px = (value: string): number => leadingNumber(value);
+
+const TABLES: ReadonlySet<string> = new Set(["inline-table", "table"]);
+
+const OUT_OF_LINE: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const withoutCaptions = (table: Element, rect: DOMRect): DOMRect => {
+  let { bottom, top } = rect;
+
+  for (const kid of table.children) {
+    const style = getComputedStyle(kid);
+
+    if (style.display === "table-caption") {
+      const caption = kid.getBoundingClientRect();
+
+      if (style.captionSide === "bottom") {
+        bottom = Math.min(bottom, caption.top);
+      } else {
+        top = Math.max(top, caption.bottom);
+      }
+    }
+  }
+
+  return new DOMRect(rect.left, top, rect.width, Math.max(0, bottom - top));
+};
+
+const legendOf = (fieldset: Element): Element | undefined =>
+  [...fieldset.children].find((kid) => {
+    const { display, float, position } = getComputedStyle(kid);
+
+    return (
+      kid.localName === "legend" &&
+      display !== "none" &&
+      float === "none" &&
+      !OUT_OF_LINE.has(position)
+    );
+  });
+
+const belowLegend = (
+  fieldset: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect => {
+  const legend = legendOf(fieldset);
+  const shift =
+    legend === undefined
+      ? 0
+      : (legend.getBoundingClientRect().height - px(style.borderTopWidth)) / 2;
+
+  return shift > 0
+    ? new DOMRect(rect.left, rect.top + shift, rect.width, rect.height - shift)
+    : rect;
+};
+
+const filledBox = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect => {
+  if (style.writingMode !== "horizontal-tb") {
+    return rect;
+  }
+
+  if (TABLES.has(style.display)) {
+    return withoutCaptions(el, rect);
+  }
+
+  return el.localName === "fieldset" ? belowLegend(el, style, rect) : rect;
+};
 
 const MATRIX = /^matrix\((?<values>[^()]+)\)$/u;
 
@@ -5322,6 +5432,9 @@ export type {
   View,
 };
 export {
+  filledBox,
+  insideCorners,
+  legendOf,
   boundsOf,
   stretches,
   zoomOf,

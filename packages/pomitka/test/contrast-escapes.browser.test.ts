@@ -79,6 +79,34 @@ describe("text outside the box that holds it", () => {
       "an opaque panel between a moved photo and the text",
       `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100px); ${PHOTO}"></div><div style="position: absolute; left: 0; top: 0; width: 200px; height: 60px; background: #fff"></div><p style="position: absolute; left: 10px; top: 10px; margin: 0; font: 16px Arial; color: #bbb" ${FAILS}>Some words here</p></div>`,
     ],
+    [
+      "a white caption above a dark table on a white page",
+      `<main style="background: #fff"><table style="width: 200px; background: #111"><caption style="color: #fff" ${FAILS}>Plans</caption><tbody><tr><td style="color: #fff" ${PASSES}>Free</td></tr></tbody></table></main>`,
+    ],
+    [
+      "a white caption above a white table on a dark page",
+      `<main style="background: #111"><table style="width: 200px; background: #fff"><caption style="color: #fff" ${PASSES}>Plans</caption><tbody><tr><td style="color: #bbb" ${FAILS}>Free</td></tr></tbody></table></main>`,
+    ],
+    [
+      "a white caption below a dark table on a white page",
+      `<main style="background: #fff"><table style="width: 200px; background: #111; caption-side: bottom"><caption style="color: #fff" ${FAILS}>Plans</caption><tbody><tr><td style="color: #fff" ${PASSES}>Free</td></tr></tbody></table></main>`,
+    ],
+    [
+      "a caption that fails, with a faint sheet over the page",
+      `<main style="position: relative; background: #fff"><table style="width: 200px; background: #111"><caption style="color: #fff" ${FAILS}>Plans</caption><tbody><tr><td style="height: 20px"></td></tr></tbody></table><i style="position: absolute; inset: 0; background: rgba(128, 128, 128, 0.02)"></i></main>`,
+    ],
+    [
+      "a legend that stands across the top edge of its fieldset",
+      `<main style="background: #fff"><fieldset style="width: 200px; border: 1px solid #111; background: #111"><legend style="color: #fff" data-expect="contrast:review">Plan</legend><p style="margin: 0; color: #fff" ${PASSES}>Free</p></fieldset></main>`,
+    ],
+    [
+      "a dark legend across the edge of a pale fieldset",
+      `<main style="background: #fff"><fieldset style="width: 200px; background: #f5f5f5"><legend style="color: #222" ${PASSES}>Plan</legend><p style="margin: 0; color: #bbb" ${FAILS}>Free</p></fieldset></main>`,
+    ],
+    [
+      "a floated legend inside a dark fieldset",
+      `<main style="background: #fff"><fieldset style="width: 200px; border: 0; background: #111"><legend style="float: left; color: #fff" ${PASSES}>Plan</legend></fieldset></main>`,
+    ],
   ])("%s", async (_name, html) => {
     document.body.innerHTML = html;
     engine = await audit("aa", [contrast]);

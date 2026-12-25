@@ -74,6 +74,7 @@ import { inEpoch, indexIn } from "../core/epoch";
 import { eraOf } from "../core/era";
 import {
   boundsOf as boxAround,
+  filledBox,
   flareOf,
   lensed,
   lensKeeps,
@@ -1069,6 +1070,23 @@ const rectOf = (el: Element, ctx: RuleContext): DOMRect => {
   rects.set(el, rect);
 
   return rect;
+};
+
+const newFills = (): Map<Element, DOMRect> => new Map();
+
+const fillOf = (el: Element, ctx: RuleContext): DOMRect => {
+  const boxes = ctx.slice("contrast:fills", newFills);
+  const cached = boxes.get(el);
+
+  if (cached) {
+    return cached;
+  }
+
+  const box = filledBox(el, readLayer(el, ctx).style, rectOf(el, ctx));
+
+  boxes.set(el, box);
+
+  return box;
 };
 
 const newUpright = (): Map<Element, boolean> => new Map();
@@ -3049,12 +3067,18 @@ const INK_OVER = 0.2;
 
 const ECHO_SLOT = "echo:";
 
+const HALF_SLOT = "half:";
+
 const allIn = (maybe: readonly Maybe[], slot: string): boolean =>
   maybe.every((item) => item.top?.startsWith(slot) === true);
 
 const spreadReason = ({ maybe }: Walked): string => {
   if (allIn(maybe, DROP_SLOT)) {
     return FILTER_REASON;
+  }
+
+  if (allIn(maybe, HALF_SLOT)) {
+    return COVER_REASON;
   }
 
   return allIn(maybe, ECHO_SLOT) ? BACKDROP_REASON : PSEUDO_REASON;
@@ -3391,6 +3415,17 @@ const tornIn = (
       .some((item) => outOfFlow(readLayer(item, ctx).style))
   );
 
+const crossesFill = (
+  layer: Layer,
+  { box, seen, whole }: { box: DOMRect; seen: DOMRect; whole: DOMRect }
+): boolean =>
+  box !== whole &&
+  layer.image === null &&
+  layer.blur === 0 &&
+  intersects(box, seen) &&
+  contains(whole, seen) &&
+  !contains(box, seen);
+
 const paintReasons = (
   node: Element,
   layer: Layer,
@@ -3398,7 +3433,13 @@ const paintReasons = (
   { chain, free }: { chain: readonly Element[]; free: Free },
   ctx: RuleContext
 ):
-  | { reasons: string[]; bare: boolean; box: DOMRect; text: DOMRect }
+  | {
+      reasons: string[];
+      bare: boolean;
+      box: DOMRect;
+      half?: boolean;
+      text: DOMRect;
+    }
   | false => {
   const seen = current();
 
@@ -3406,12 +3447,14 @@ const paintReasons = (
     return false;
   }
 
-  const box = rectOf(node, ctx);
+  const whole = rectOf(node, ctx);
+  const box = fillOf(node, ctx);
 
   const carried = layer.scrolls && free === "";
+  const crossed = crossesFill(layer, { box, seen, whole });
 
-  if (!layer.contents && !carried && !intersects(box, seen)) {
-    return { bare: true, box, reasons: [], text: seen };
+  if (crossed || (!layer.contents && !carried && !intersects(box, seen))) {
+    return { bare: true, box, half: crossed, reasons: [], text: seen };
   }
 
   const reasons =
@@ -3672,13 +3715,28 @@ const finish = (
 type Records = { back: Back[]; bare: Set<number>; insets: Maybe[] };
 
 const record = (
-  next: { reasons: string[]; bare: boolean; box: DOMRect; text: DOMRect },
+  next: {
+    reasons: string[];
+    bare: boolean;
+    box: DOMRect;
+    half?: boolean;
+    text: DOMRect;
+  },
   { layer, node }: { layer: Layer; node: Element },
   at: number,
   { back, bare, insets }: Records
 ): void => {
   if (next.bare) {
     bare.add(at);
+
+    if (next.half === true && layer.bg.a > 0) {
+      insets.push({
+        above: false,
+        color: layer.bg,
+        slot: at,
+        top: `${HALF_SLOT}${at}`,
+      });
+    }
 
     return;
   }
@@ -5850,7 +5908,7 @@ const lidded = (
 ): readonly Rgba[] => {
   const at = rest.findIndex((item) => {
     const layer = readLayer(item, ctx);
-    const painted = paintedBox(rectOf(item, ctx), layer.style);
+    const painted = paintedBox(fillOf(item, ctx), layer.style);
 
     return (
       layer.bg.a > 0 &&
@@ -6689,7 +6747,7 @@ const sealsBelow = (
   ctx: RuleContext
 ): boolean => {
   const layer = readLayer(node, ctx);
-  const painted = paintedBox(rectOf(node, ctx), layer.style);
+  const painted = paintedBox(fillOf(node, ctx), layer.style);
 
   return (
     layer.bg.a >= 1 &&
@@ -8605,7 +8663,7 @@ const hides = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
     return false;
   }
 
-  const box = paintedBox(rectOf(node, ctx), layer.style);
+  const box = paintedBox(fillOf(node, ctx), layer.style);
 
   return (
     layer.style.visibility === "visible" &&
@@ -8655,7 +8713,7 @@ const hidesAlways = (
 ): boolean => {
   const { text } = judge;
   const spill = text.height * GLYPH_SPILL;
-  const box = paintedBox(rectOf(node, ctx), readLayer(node, ctx).style);
+  const box = paintedBox(fillOf(node, ctx), readLayer(node, ctx).style);
 
   return (
     box !== null &&
@@ -8712,7 +8770,7 @@ const screensOver = (
   ctx: RuleContext
 ): boolean => {
   const layer = readLayer(node, ctx);
-  const box = paintedBox(rectOf(node, ctx), layer.style);
+  const box = paintedBox(fillOf(node, ctx), layer.style);
 
   return (
     layer.bg.a >= 1 &&
@@ -10383,7 +10441,7 @@ const groundTone = (
   judge: Judge,
   ctx: RuleContext
 ): Rgba | null => {
-  const box = paintedBox(rectOf(node, ctx), style);
+  const box = paintedBox(fillOf(node, ctx), style);
   const fill = flatFill(node, style);
 
   return fill?.a === 1 &&
@@ -11775,7 +11833,7 @@ const floorOf = (
   const own = chain.findIndex((node) => {
     const layer = readLayer(node, ctx);
     const paint = paintOf(layer, below);
-    const painted = paintedBox(rectOf(node, ctx), layer.style);
+    const painted = paintedBox(fillOf(node, ctx), layer.style);
 
     below = flowBelow(layer, below);
 

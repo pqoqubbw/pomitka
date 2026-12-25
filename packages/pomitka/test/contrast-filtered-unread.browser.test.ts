@@ -41,8 +41,8 @@ const COVERING = framed(
   "position: absolute; inset: 0; width: 276px; height: 80px"
 );
 
-const dimmed = (floor: string): string =>
-  `<div style="position: relative; width: 390px; height: 290px; filter: brightness(0.2)">${framed("position: absolute; left: 0; top: 0; width: 390px; height: 290px")}${floor}</div>`;
+const dimmed = (floor: string, level = 0.2): string =>
+  `<div style="position: relative; width: 390px; height: 290px; filter: brightness(${level})">${framed("position: absolute; left: 0; top: 0; width: 390px; height: 290px")}${floor}</div>`;
 
 const small = (left: number, top: number): string =>
   `<p style="position: absolute; left: ${left}px; top: ${top}px; margin: 0; font-size: 12px; line-height: 14px; color: #fff">3</p>`;
@@ -63,6 +63,10 @@ const FLOORS: [name: string, floor: string][] = [
   [
     "a fill its wrapper cuts off",
     `<div style="overflow: clip; height: 4px"><div style="width: 200px; height: 80px; background: #111">${small(4, 30)}</div></div>`,
+  ],
+  [
+    "a box with one very large corner",
+    `<div style="position: relative; width: 200px; height: 200px; border-radius: 200px 0 0 0; background: #111">${small(34, 34)}</div>`,
   ],
   [
     "table rows with a gap between them",
@@ -144,6 +148,17 @@ const CASES: [name: string, html: string, painted: string[]][] = [
     page("#fff", dimmed(floor)),
     ["review"],
   ]),
+  [
+    "white text on a small dark pill over a dimmed frame",
+    page(
+      "#fff",
+      dimmed(
+        '<span style="position: relative; display: inline-block; margin: 20px; padding: 2px 10px; border-radius: 999px; background: #111; font: 12px/16px Arial, sans-serif; color: #fff">New</span>',
+        0.9
+      )
+    ),
+    [],
+  ],
   [
     "white text left of a dark card in a scaled frame",
     page(

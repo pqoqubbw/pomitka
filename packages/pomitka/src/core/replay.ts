@@ -51,6 +51,9 @@ import {
   GRADIENT_LAYER,
   SHADOW_SPLIT,
   visibleShadow,
+  filledBox,
+  insideCorners,
+  legendOf,
 } from "./fills";
 import type { Free } from "./fills";
 import { focusRing } from "./focus-ring";
@@ -3865,12 +3868,18 @@ const shrunk = (rect: DOMRect, by: number): DOMRect =>
     rect.height - by * 2
   );
 
+const zoomIn = (el: Element, rect: DOMRect): number => {
+  const wide = el instanceof HTMLElement ? el.offsetWidth : 0;
+
+  return wide === 0 ? 1 : rect.width / wide;
+};
+
 const opaqueOver = (
   el: Element,
   style: CSSStyleDeclaration,
   area: DOMRect
 ): boolean => {
-  const rect = el.getBoundingClientRect();
+  const rect = filledBox(el, style, el.getBoundingClientRect());
 
   return (
     style.visibility === "visible" &&
@@ -3880,7 +3889,8 @@ const opaqueOver = (
     split(style.backgroundClip).every((box) => box.trim() === "border-box") &&
     !torn(el, style) &&
     !canvasOf(el) &&
-    within(area, shrunk(rect, cornerCut(style, rect)))
+    within(area, rect) &&
+    insideCorners(rect, style, area, zoomIn(el, rect))
   );
 };
 
@@ -4920,14 +4930,29 @@ const refuses = (node: Node, scene: Scene): boolean => {
   return true;
 };
 
-const planted = (scene: Scene, el: Element): Node | null => {
-  const known = scene.nodes.get(el);
-
-  if (known !== undefined) {
-    return scene.placed.has(el) ? known : null;
+const notched = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  { inChain }: Scene
+): boolean => {
+  if (
+    tagOf(el) !== "fieldset" ||
+    !inChain.has(el) ||
+    widthOf(style, "top") === 0
+  ) {
+    return false;
   }
 
-  const style = getComputedStyle(el);
+  const legend = legendOf(el);
+
+  return legend !== undefined && inChain.has(legend);
+};
+
+const sprouted = (
+  scene: Scene,
+  el: Element,
+  style: CSSStyleDeclaration
+): Node | null => {
   const node: Node = {
     adrift: false,
     bare: false,
@@ -4939,7 +4964,11 @@ const planted = (scene: Scene, el: Element): Node | null => {
     kids: [],
     media: framed(el),
     pinned: scene.sweep !== null && heldToView(scene, el),
-    rect: flatRect(el.getBoundingClientRect(), scene.frame, slipFor(scene, el)),
+    rect: flatRect(
+      filledBox(el, style, el.getBoundingClientRect()),
+      scene.frame,
+      slipFor(scene, el)
+    ),
     style,
     veils: [],
   };
@@ -4947,13 +4976,30 @@ const planted = (scene: Scene, el: Element): Node | null => {
 
   scene.nodes.set(el, node);
 
-  if (veils === null || refuses(node, scene)) {
-    scene.ok = false;
-
+  if (veils === null || notched(el, style, scene) || refuses(node, scene)) {
     return null;
   }
 
   node.veils = veils;
+
+  return node;
+};
+
+const planted = (scene: Scene, el: Element): Node | null => {
+  const known = scene.nodes.get(el);
+
+  if (known !== undefined) {
+    return scene.placed.has(el) ? known : null;
+  }
+
+  const style = getComputedStyle(el);
+  const node = sprouted(scene, el, style);
+
+  if (node === null) {
+    scene.ok = false;
+
+    return null;
+  }
 
   let list = scene.top;
   let free = freeOf(style);
@@ -6985,10 +7031,7 @@ const staysInside = (el: Element, style: CSSStyleDeclaration): boolean =>
   style.outlineStyle === "none" &&
   style.borderImageSource === "none";
 
-const PARTLY_FILLED = /^(?:inline-)?table(?!-cell)/u;
-
-const fillsBox = (el: Element, style: CSSStyleDeclaration): boolean =>
-  !PARTLY_FILLED.test(style.display) && tagOf(el) !== "fieldset";
+const PARTLY_FILLED = /^table-(?!ca|ce)/u;
 
 const cutsOff = (
   el: Element,
@@ -7002,7 +7045,12 @@ const cutsOff = (
   const rect = el.getBoundingClientRect();
   const edge = Math.max(...SIDES.map((side) => widthOf(style, side)));
 
-  return !within(area, shrunk(rect, Math.max(edge, cornerCut(style, rect))));
+  const zoom = zoomIn(el, rect);
+
+  return !(
+    within(area, shrunk(rect, edge * zoom)) &&
+    insideCorners(rect, style, area, zoom)
+  );
 };
 
 const flooredIn = (el: Element, { area, chain, frame }: Scene): boolean => {
@@ -7017,7 +7065,7 @@ const flooredIn = (el: Element, { area, chain, frame }: Scene): boolean => {
 
     held =
       ((held && !cutsOff(at, style, area)) ||
-        (fillsBox(at, style) && opaqueOver(at, style, area))) &&
+        (!PARTLY_FILLED.test(style.display) && opaqueOver(at, style, area))) &&
       (at === el || !toned(style));
   }
 

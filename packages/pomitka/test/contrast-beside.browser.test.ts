@@ -11,6 +11,9 @@ import { settle } from "./settle";
 const svg = (shape: string): string =>
   `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">${shape}</svg>`)}")`;
 
+const cardNear = (id: string, left: number, inside: string): string =>
+  `<main><p id="${id}">Text beside it</p><div class="card" style="left: ${left}px"><div><i>x</i>${inside}</div></div></main>`;
+
 const GRAIN = svg('<rect width="4" height="4" fill="#ddd"/>');
 
 const tile = (fill: string, dot: string, size: number): string => {
@@ -1594,9 +1597,6 @@ describe("contrast of text beside decoration that never reaches it", () => {
   });
 
   it("a dropped shadow counts by how far it reaches from everything the box paints (edia.app)", async () => {
-    const card = (id: string, left: number, inside: string): string =>
-      `<main><p id="${id}">Text beside it</p><div class="card" style="left: ${left}px"><div><i>x</i>${inside}</div></div></main>`;
-
     await expect(
       verdicts(
         `main { position: relative; width: 700px; height: 120px; background: #fff; }
@@ -1608,11 +1608,11 @@ describe("contrast of text beside decoration that never reaches it", () => {
         .card b { position: absolute; left: -40px; top: 0; width: 60px; height: 90px; background: #eee; }
         .card b.casts { left: 0; box-shadow: -40px 0 0 #000; }`,
         [
-          card("clear", 170, ""),
-          card("faint", 170, ""),
-          card("near", 114, ""),
-          card("child", 130, "<b></b>"),
-          card("shadow", 130, '<b class="casts"></b>'),
+          cardNear("clear", 170, ""),
+          cardNear("faint", 170, ""),
+          cardNear("near", 114, ""),
+          cardNear("child", 130, "<b></b>"),
+          cardNear("shadow", 130, '<b class="casts"></b>'),
         ].join("")
       )
     ).resolves.toStrictEqual({
