@@ -499,6 +499,18 @@ describe("inth.com", () => {
     expect(during).toStrictEqual(["long", "paused"]);
   });
 
+  it("reads a gradient in the first WebKit syntax (httpstatus.io)", async () => {
+    document.body.innerHTML = `
+      <section style="padding: 20px; background: rgb(249, 251, 252) -webkit-gradient(linear, left top, left bottom, from(rgba(0, 153, 255, 0.1)), to(rgba(0, 0, 0, 0))); font: 16px/24px Arial">
+        <p style="color: #21252e" data-expect="" data-expect-webkit="contrast:review">Essential guide</p>
+        <p style="color: #aaa" data-expect="contrast:certain" data-expect-webkit="contrast:review">Essential guide</p>
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("checks words on a page that lists an icon font as a fallback", async () => {
     document.body.innerHTML = `
       <main style="background: #fff; padding: 20px; font: 16px/24px Arial, 'Material Symbols Rounded', 'Material Icons', sans-serif">
