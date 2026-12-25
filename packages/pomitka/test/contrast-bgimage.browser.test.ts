@@ -73,6 +73,8 @@ const SEAMED = striped(24, 80, 18);
 
 const EDGED = painted(24, 80, (x) => (x === 23 ? 240 : 20));
 
+const CAPPED = painted(640, 640, (_x, y) => (y < 580 ? 0 : 250));
+
 const SMALL_LIGHT = noise(215, 250, [40, 20]);
 
 const big = (): string => {
@@ -212,6 +214,18 @@ describe("contrast over a background image the page may read", () => {
       ${boxed("far", `${picture(SMALL_LIGHT, "no-repeat right 4px bottom 4px / 40px 20px")}, ${picture(STRIPED, FULL)}`, WHITE, "")}
       ${boxed("under", `${picture(LIGHT, "no-repeat 8px 20px / 200px 40px")}, ${picture(STRIPED, FULL)}`, WHITE, "contrast:certain", "contrast:certain")}
       ${boxed("contained", picture(striped(640, 160, 36), "center / contain no-repeat"), WHITE, "", "")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("mixes the edge of a photo with the fill under it (starttest.com)", async () => {
+    document.body.innerHTML = `<section>
+      ${boxed("ends", `${picture(CAPPED, "no-repeat -580px 100%")} rgb(255, 255, 255)`, INK, "")}
+      ${boxed("starts", `${picture(CAPPED, "no-repeat 56.5px 100%")} rgb(255, 255, 255)`, INK, "")}
+      ${boxed("lined", `${picture(EDGED, "no-repeat 60px 0")} rgb(0, 0, 0)`, WHITE, "contrast:review")}
     </section>`;
 
     engine = await audit("aa", [contrast]);

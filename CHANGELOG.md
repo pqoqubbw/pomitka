@@ -262,6 +262,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer counts the background of a table under its `<caption>`, which stands outside the filled box. A light caption above a white table on a dark page was a false `certain`, and a white caption above a dark table on a white page passed. A caption that sticks while the table scrolls, or that is moved onto the rows, is judged on what lies under it. A `<legend>` that stands across the top edge of a filled fieldset, in one color or a gradient, is judged on both sides of that edge, line by line when it wraps. A `backdrop-filter` on the table or the fieldset still counts under the caption and the legend, because browsers apply it to the whole box.
 - `contrast` ignores an animated layer that paints nothing, and reads a glow whose animation only changes its rounded corners, so text near them keeps one verdict while the page scrolls.
 - `contrast` checks the page while a closed drawer with a backdrop waits beside the screen. It took the drawer for an open dialog that dims the page and stayed silent about every text. A section pinned with GSAP or ScrollMagic is no longer taken for a dialog either.
+- `contrast` reads the edge of a background picture that ends under the text when the fill below it is known. It used to take the edge for any color between black and white and ask.
+- `contrast` reads an opaque box with a `drop-shadow()` filter behind a text, such as a full-width menu bar, instead of asking about it.
 - `contrast` in Safari reports faint text on an opaque fixed banner as a failure even when page text scrolls behind the banner. It used to ask.
 
 ## 0.0.3 (2026-12-15)
