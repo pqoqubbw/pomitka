@@ -235,7 +235,11 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a fill of one color drawn by a border image, the usual way to stretch a footer or a band to the full width of the window. It used to answer `review` for every text on it.
 - `contrast` reads GIF images that have a single frame, such as the empty 1×1 GIF that holds the place of a lazy picture. Text over them used to be `review`.
 - `contrast` ignores a text shadow with no offset and no blur under opaque letters, such as `text-shadow: 0 0 0 #000`, because the letters cover it. That text used to be `review`. It still is when the letters fail and the shadow could bring their edges up to the threshold, since the shadow shows at the edges of small letters.
-- `contrast` handles a blurred glass layer (`backdrop-filter`) inside another see-through one. Chrome paints the tint of the outer layer twice there, and the checker counted it once, so white text at 3.9:1 could pass. When the answer depends on the second tint, it is `review` now.
+- `contrast` handles a blurred glass layer (`backdrop-filter`) inside another see-through one. Chrome paints the tint of the outer layer twice there, and the checker counted it once, so white text at 3.9:1 could pass. When the answer depends on the extra tint, it is `review` now. The same goes for a tint drawn with a gradient, and for two glass layers side by side in one group.
+- `contrast` counts the opacity of a wrapper around a glass panel. It used to judge the text as if the wrapper were solid, so faded text could pass.
+- `contrast` sees a layer with a negative `z-index` through the see-through background of the box around it. Text there could get a wrong ratio and a false `certain`.
+- `contrast` knows that an entrance animation with `animation-fill-mode: both` keeps its box a stacking context after it ends, which changes what paints over what.
+- `contrast` no longer loses an inset shadow under the text when a `drop-shadow` or a glass layer adds tones of its own.
 - `contrast` no longer goes silent over photos and other uneven backgrounds on pages that load Prototype 1.7, which replaces `Array.from` and `Array.prototype.entries`.
 
 ## 0.0.3 (2026-12-15)
