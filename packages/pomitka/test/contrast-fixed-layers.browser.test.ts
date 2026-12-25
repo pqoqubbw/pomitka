@@ -591,6 +591,59 @@ describe("contrast over what a fixed wrapper under the page holds", () => {
   });
 });
 
+const BACKDROP = `
+  body { margin: 0; background: rgb(11, 13, 18); font: 16px/24px sans-serif }
+  body::before, body::after { content: ""; position: fixed; inset: 0; z-index: -1 }
+  p { width: 300px; margin: 16px }`;
+
+const SKY = `${BACKDROP}
+  body::before { background: radial-gradient(600px 300px at 80% -10%, rgba(255, 255, 255, 0.055), transparent 60%), radial-gradient(1px 1px at 10% 12%, rgba(255, 255, 255, 0.3), transparent) }
+  body::after { background: linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px) 0 0/56px 56px; mask-image: radial-gradient(at 50% 0, rgb(0, 0, 0), transparent 75%) }`;
+
+const SHORE = `${BACKDROP}
+  body::before { background: linear-gradient(rgb(11, 13, 18) 120px, rgb(204, 204, 204) 120px) }
+  .bar { position: fixed; right: 0; left: 0; height: 56px; background: rgba(255, 255, 255, 0.05) }`;
+
+const ASKED = 'data-expect-webkit="contrast:review"';
+
+const lineIn = (color: string, want: string): string =>
+  `<p ${want} style="color: ${color}">Every request is logged</p>`;
+
+const FAILS = 'data-expect="contrast:certain"';
+
+describe("contrast over a page background a fixed pseudo-element draws", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    scrollTo(0, 0);
+    reset();
+  });
+
+  it.each([
+    [
+      "localops.co text over a glow, a star and a masked grid",
+      `<style>${SKY}</style>${lineIn("rgb(221, 221, 221)", ASKED)}${lineIn("rgb(68, 68, 68)", FAILS)}<div style="height: 3000px"></div>${lineIn("rgb(221, 221, 221)", ASKED)}${lineIn("rgb(68, 68, 68)", FAILS)}`,
+    ],
+    [
+      "bars over the part of a two-tone background they rest on",
+      `<style>${SHORE}</style><div class="bar" style="top: 0">${lineIn("rgb(238, 238, 238)", ASKED)}</div><div class="bar" style="bottom: 0">${lineIn("rgb(238, 238, 238)", `data-expect="contrast:${REPLAYS ? "certain" : "review"}"`)}</div><div style="height: 200px"></div>${lineIn("rgb(255, 255, 255)", 'data-expect="contrast:review"')}<div style="height: 3000px"></div>`,
+    ],
+  ])("%s", async (_name, html) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    scrollTo(0, 700.5);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});
+
 describe("contrast under an overlay canvas", () => {
   let engine: Engine | null = null;
 

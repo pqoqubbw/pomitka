@@ -119,12 +119,14 @@ import { ownLinear, planeOf } from "./tilt";
 type Point = { x: number; y: number };
 
 type Veil = {
+  fixed: boolean;
   haze: Haze | null;
   passed: readonly Element[];
   style: CSSStyleDeclaration;
   rect: DOMRect;
   last: boolean;
   over: boolean;
+  backup: Haze | null;
 };
 
 type Node = {
@@ -141,6 +143,7 @@ type Node = {
   fore: { last: boolean; over: boolean } | null;
   veils: Veil[];
   haze: Haze | null;
+  backup?: Haze | null;
 };
 
 type Bound = readonly [readonly number[], readonly number[]];
@@ -1287,6 +1290,11 @@ const apart = (
   area: DOMRect | null
 ): boolean => {
   const haze = hazeOf(style.filter);
+
+  if (style.position === "fixed") {
+    return false;
+  }
+
   const { box, by, turned } = areaOfPseudo(el, "absolute", style);
   const grows = Math.max(by.x, by.y);
   const tiles =
@@ -3741,21 +3749,15 @@ const frostIn = (style: CSSStyleDeclaration): number | null => {
     : null;
 };
 
-const copied = (
-  { el, group, style: host }: Node,
+const repeatable = (
+  { el, style: host }: Node,
   style: CSSStyleDeclaration,
-  scene: Scene,
-  passed: readonly Element[] | null
+  scene: Scene
 ): boolean =>
   host.display !== "contents" &&
-  freed(group, passed) &&
   scene.frame === null &&
   style.content === '""' &&
-  style.position === "absolute" &&
-  inOneBox(el, host) &&
   el.namespaceURI !== SVG_NS &&
-  (slid(style) ||
-    foreTilt(style, pseudoBox(blockOf(el, "absolute"), style)) !== null) &&
   (style.getPropertyValue("zoom") || "1") === "1" &&
   MARGINS.every((name) => style.getPropertyValue(name) === "0px") &&
   !offBase(style, baseOf(), "") &&
@@ -3765,6 +3767,38 @@ const copied = (
   frostIn(style) !== null &&
   style.outlineStyle === "none" &&
   !CONTAINED.test(style.contain);
+
+const copied = (
+  node: Node,
+  style: CSSStyleDeclaration,
+  scene: Scene,
+  passed: readonly Element[] | null
+): boolean =>
+  freed(node.group, passed) &&
+  style.position === "absolute" &&
+  inOneBox(node.el, node.style) &&
+  (slid(style) ||
+    foreTilt(style, pseudoBox(blockOf(node.el, "absolute"), style)) !== null) &&
+  repeatable(node, style, scene);
+
+const rests = ({ pin }: Scene): boolean =>
+  pin !== null && getComputedStyle(pin).position === "fixed" && viewFixed(pin);
+
+const papered = (
+  node: Node,
+  style: CSSStyleDeclaration,
+  scene: Scene
+): boolean =>
+  style.position === "fixed" &&
+  (scene.sweep !== null || rests(scene)) &&
+  !node.pinned &&
+  !node.group &&
+  !holds("fixed", node.style) &&
+  viewFixed(node.el) &&
+  slid(style) &&
+  style.mixBlendMode === "normal" &&
+  backdropOf(style) === "none" &&
+  repeatable(node, style, scene);
 
 const CORNER_INSET = 1 - Math.SQRT1_2;
 
@@ -4331,7 +4365,45 @@ const hazedFore = (
   scene.capped ||= place.over;
   scene.dense ||= place.over && haze.alpha > SHEER;
 
-  return { ...place, haze, rect, style };
+  return { ...place, fixed: false, haze, rect, backup: null, style };
+};
+
+const everyParent = (el: Element): Element[] => {
+  const all: Element[] = [];
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    all.push(at);
+  }
+
+  return all;
+};
+
+const paperOf = (
+  node: Node,
+  scene: Scene,
+  style: CSSStyleDeclaration,
+  place: Pick<Veil, "last" | "over">
+): Veil | null => {
+  const { el } = node;
+
+  if (place.over || !papered(node, style, scene)) {
+    return null;
+  }
+
+  const { box } = areaOfPseudo(el, "fixed", style);
+  const fixed = scene.sweep !== null;
+
+  scene.stirs.push(...stirsIn(el));
+
+  return {
+    ...place,
+    backup: fixed ? murkOf(scene, el, style, place.over) : null,
+    fixed,
+    haze: null,
+    passed: everyParent(el),
+    rect: fixed ? box : flatRect(box, null, scene.slip),
+    style,
+  };
 };
 
 const veilIn = (
@@ -4360,6 +4432,12 @@ const veilIn = (
   const over =
     (inChain || !node.group) && foreAbove(el, { last, style }, scene.el);
 
+  const paper = paperOf(node, scene, style, { last, over });
+
+  if (paper !== null) {
+    return paper;
+  }
+
   if (!copied(node, style, scene, passed)) {
     return hazedFore(node, scene, style, {
       last,
@@ -4385,7 +4463,16 @@ const veilIn = (
 
   scene.stirs.push(...stirsIn(el));
 
-  return { haze: null, last, over, passed: listed(passed), rect, style };
+  return {
+    fixed: false,
+    haze: null,
+    last,
+    over,
+    passed: listed(passed),
+    rect,
+    backup: null,
+    style,
+  };
 };
 
 const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
@@ -4463,11 +4550,13 @@ const layerVeils = (node: Node, list: Node[]): void => {
   const { el, style } = node;
   const outer = clipOf(el, style).length > 0 ? [...node.clips, el] : node.clips;
 
-  for (const { haze, last, over, passed, rect, style: skin } of node.veils) {
+  for (const veil of node.veils) {
+    const { fixed, haze, last, over, passed, rect, backup, style: skin } = veil;
+
     (node.group ? node.kids : list).push({
       adrift: false,
       bare: false,
-      pinned: node.pinned,
+      pinned: node.pinned || fixed,
       clips: node.group ? [] : outer.filter((at) => !passed.includes(at)),
       el,
       fore: { last, over },
@@ -4476,6 +4565,7 @@ const layerVeils = (node: Node, list: Node[]): void => {
       kids: [],
       media: false,
       rect,
+      backup,
       style: skin,
       veils: [],
     });
@@ -6165,7 +6255,7 @@ const sweptBox = (
   scene.raw = true;
   scene.lit = floor === null ? null : node.el;
 
-  const slip = slipFor(scene, node.el);
+  const slip = node.backup ? { x: 0, y: 0 } : slipFor(scene, node.el);
   const body = emit(
     node,
     { x: onGrid(slip.x), y: onGrid(slip.y) },
@@ -6621,6 +6711,10 @@ const apartFrom = (
 
     if (cloak !== null && cloak.at === node.el) {
       return hazed(node, cloak.haze, scene, facts);
+    }
+
+    if (loose && node.backup) {
+      return hazed(node, node.backup, scene, facts);
     }
 
     facts.unknown += 1;

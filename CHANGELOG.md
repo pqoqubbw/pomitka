@@ -199,6 +199,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` ignores an icon that stands beside a link in a header with a blurred `backdrop-filter`. It used to turn the link into `review`.
 - `contrast` reads an inline SVG that is turned, mirrored or scaled, such as a progress ring with a number inside. The number used to be `review`.
 - `contrast` reads a CSS background made of an SVG file with blurred shapes, the soft color spots many landing pages have. Text over one used to be `review`. Firefox still asks, because it does not draw such a file inside the copy.
+- `contrast` reads a page background drawn by a fixed `::before` or `::after`, such as stars, a grid or a soft glow behind the whole page. Text over one used to be `review` everywhere on the page.
 - `contrast` skips background images of zero size, which browsers don't paint. A daisyUI button with its noise turned off now gets its exact ratio.
 - A tab drawn as a trapezoid, a pseudo-element turned with `perspective()`, no longer turns every text on the page into `review`. `contrast` measures the box it covers.
 - `contrast` measures a transformed pseudo-element at its painted size when a wrapper is scaled or zoomed. It used to look smaller than it is, so text on top of it could get a wrong verdict.
