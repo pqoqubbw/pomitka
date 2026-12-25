@@ -590,6 +590,49 @@ describe("contrast while an entrance animation runs", () => {
     ).toStrictEqual([]);
   });
 
+  it.each<[string, Keyframe[], KeyframeAnimationOptions, string]>([
+    [
+      "a cover fades away",
+      [{ opacity: 1 }, { opacity: 0 }],
+      { duration: 80, fill: "forwards" },
+      "cover",
+    ],
+    [
+      "its color changes",
+      [{ color: "rgb(17, 17, 17)" }, { color: "rgb(170, 170, 170)" }],
+      { duration: 80, fill: "forwards" },
+      "text",
+    ],
+    [
+      "its color changes for good on a loop",
+      [{ color: "rgb(170, 170, 170)" }, { color: "rgb(170, 170, 170)" }],
+      { duration: 400, iterations: Number.POSITIVE_INFINITY },
+      "text",
+    ],
+  ])(
+    "checks text again when a script animation starts on a quiet page and %s",
+    async (_, frames, timing, id) => {
+      const covered = id === "cover";
+
+      document.body.innerHTML = `
+        <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+          <p id="text" style="margin: 0; color: ${covered ? "rgb(170, 170, 170)" : "rgb(17, 17, 17)"}">Latest topics</p>
+          ${covered ? '<div id="cover" style="position: absolute; inset: -20px; background: rgb(255, 255, 255)"></div>' : ""}
+        </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+      expect(reasons(engine)).toStrictEqual([]);
+
+      document.querySelector(`#${id}`)?.animate(frames, timing);
+
+      await expect
+        .poll(() => reasons(engine), { timeout: 5000 })
+        .toHaveLength(1);
+    }
+  );
+
   it("reviews text a script leaves half faded once the style goes quiet", async () => {
     document.body.innerHTML = `
       <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">

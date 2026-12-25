@@ -415,6 +415,9 @@ const repaints = (animation: Animation): boolean =>
       Object.keys(frame).some((key) => PAINTED.test(key) || tints(key))
     );
 
+const byScript = (animation: Animation): boolean =>
+  !(animation instanceof CSSAnimation || animation instanceof CSSTransition);
+
 const targetOf = (animation: Animation): Element | null =>
   animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
 
@@ -494,6 +497,7 @@ const tableOf = (el: Element): Element | null =>
   COLUMNS.has(el.localName) ? closestOf(el, "table") : null;
 
 const HOST_CHECK_MS = 1000;
+const NOTICE_MS = 1000;
 const HOST_CHECK_MAX_MS = 30_000;
 
 const OBSERVED = {
@@ -775,6 +779,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const waitingHosts = new Map<string, Set<Element>>();
   let hostTimer = 0;
   let hostDelay = HOST_CHECK_MS;
+  let animationTimer = 0;
   const store = createStore();
   const issues = store.view;
   const renderedBefore = new WeakSet<Element>();
@@ -1265,20 +1270,24 @@ const createEngine = (options: EngineOptions): Engine => {
 
     unhook(animation);
 
-    const animated = targetOf(animation);
-
     settling += 1;
 
     window.setTimeout(() => {
       settling -= 1;
 
       if (!stopped) {
-        world.bump();
-        markDirty(animated);
-        markAbove(animated);
-        markPainter(animated, animated && parentOf(animated));
+        repainted(animation);
       }
     }, STALL_MS);
+  };
+
+  const repainted = (animation: Animation): void => {
+    const animated = targetOf(animation);
+
+    world.bump();
+    markDirty(animated);
+    markAbove(animated);
+    markPainter(animated, animated && parentOf(animated));
   };
 
   const dropEnding = (): void => {
@@ -1318,6 +1327,35 @@ const createEngine = (options: EngineOptions): Engine => {
       animation.addEventListener("cancel", done, { once: true });
       watchStall(animation);
     }
+  };
+
+  const noticeAnimations = (): void => {
+    if (stopped) {
+      return;
+    }
+
+    animationTimer = window.setTimeout(noticeAnimations, NOTICE_MS);
+
+    if (DOC.visibilityState(document) === "hidden") {
+      return;
+    }
+
+    for (const animation of DOC.getAnimations(document)) {
+      if (
+        !hooked.has(animation) &&
+        byScript(animation) &&
+        animation.timeline === DOC.timeline(document) &&
+        (animation.playState === "finished" ||
+          !Number.isFinite(leftOf(animation))) &&
+        repaints(animation) &&
+        nearText(animation)
+      ) {
+        hooked.add(animation);
+        repainted(animation);
+      }
+    }
+
+    trackEnds();
   };
 
   const endingSoon = (): boolean => {
@@ -4508,6 +4546,7 @@ const createEngine = (options: EngineOptions): Engine => {
     window.addEventListener("hashchange", onState);
     DOC.fonts(document).addEventListener("loadingdone", onFonts);
     scheme.addEventListener("change", onScheme);
+    animationTimer = window.setTimeout(noticeAnimations, NOTICE_MS);
     full = true;
     schedule();
   };
@@ -4526,6 +4565,7 @@ const createEngine = (options: EngineOptions): Engine => {
     layers.clear();
     queued = [];
     window.clearTimeout(hostTimer);
+    window.clearTimeout(animationTimer);
     bareHosts.clear();
     waitingHosts.clear();
     cvFallback.disconnect();
