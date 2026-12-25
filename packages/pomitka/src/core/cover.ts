@@ -4583,6 +4583,41 @@ const stopIn = (
   moved: scroller.scrollTop,
 });
 
+const cutAcross = (html: Element): boolean => {
+  const { overflowX, overflowY } = getComputedStyle(html);
+  const body: Element | null = DOC.body(document);
+  const lent = overflowX === "visible" && overflowY === "visible";
+
+  return CLIPS.has(
+    lent && body !== null && viewportFlow(body)
+      ? getComputedStyle(body).overflowX
+      : overflowX
+  );
+};
+
+const carried = (el: Element): boolean => {
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    if (
+      Element.prototype.getAnimations
+        .call(node)
+        .some((at) => at.playState !== "finished" || scrubbed(at))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const pastEnd = (rect: DOMRect, fixed: boolean): boolean => {
+  const html = DOC.documentElement(document);
+
+  return (
+    rect.left + (fixed ? 0 : scrollX) >= html.clientWidth &&
+    (fixed || (getComputedStyle(html).direction === "ltr" && cutAcross(html)))
+  );
+};
+
 const offPage = (
   rect: DOMRect,
   fixed: boolean,
@@ -4651,7 +4686,9 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
     }
   }
 
-  return offPage(rect, free === "fixed", sticky)
+  const fixed = free === "fixed";
+
+  return offPage(rect, fixed, sticky) || (pastEnd(rect, fixed) && !carried(el))
     ? DOC.documentElement(document)
     : null;
 };

@@ -40,6 +40,8 @@ const glassBar = (id: string, gap: string, ink: string): string =>
 
 const PLATE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#eee"/></svg>')}`;
 
+const SPLIT = svg('<rect width="1" height="8"/>');
+
 const TEETH = svg('<rect width="4" height="8"/>');
 
 const BASE = `body { margin: 0; background: #fff; font: 16px/24px Arial, sans-serif; color: #12151d; }
@@ -1126,6 +1128,80 @@ describe("contrast of text beside decoration that never reaches it", () => {
     await settle(engine);
 
     expect(verdictsOf(engine).row).toBe("pass");
+  });
+
+  it.each([
+    [
+      "an absolute drawer",
+      "body { overflow-x: hidden }",
+      "position: absolute; top: 0; right: -300px",
+    ],
+    [
+      "a fixed drawer",
+      "",
+      "position: fixed; top: 0; right: 0; transform: translateX(100%)",
+    ],
+  ])(
+    "judges %s past the right edge only while it is open",
+    async (_, page, css) => {
+      document.body.innerHTML = `<style>${BASE} body { margin: 0 } ${page}
+      #drawer { width: 300px; background: #fff; ${css} }
+      #drawer.open { right: 0; transform: none }
+      #row { margin: 0; color: #aaa }</style>
+      <div id="drawer"><p id="row">Pricing and plans</p></div>
+      <main style="height: 3000px"></main>`;
+
+      const engine = await audit("aa", [contrast]);
+      const seen: unknown[] = [];
+
+      engines.push(engine);
+
+      for (const open of [false, true, false]) {
+        document.querySelector("#drawer")?.classList.toggle("open", open);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+        seen.push(verdictsOf(engine).row);
+      }
+
+      expect(seen).toStrictEqual(["pass", "certain", "pass"]);
+    }
+  );
+
+  it.each([
+    ["the page can scroll to it", "", "left: 100vw"],
+    [
+      "an animation carries it in",
+      "body { overflow-x: hidden } @keyframes ride { to { transform: translateX(-200vw) } }",
+      "left: 100vw; animation: ride 60s linear infinite",
+    ],
+  ])("judges text past the right edge when %s", async (_, page, css) => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 } ${page}
+      #slide { position: absolute; top: 0; width: 300px; background: #fff; ${css} }
+      #row { margin: 0; color: #aaa }</style>
+      <div id="slide"><p id="row">Pricing and plans</p></div>
+      <main style="height: 3000px"></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).row).toBe("certain");
+  });
+
+  it.runIf(REPLAYS)("reads an empty image as no image", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      main { padding: 40px 40px 40px 50%; background: #fff ${SPLIT} 0 0 / 100% 100% }
+      header { background-image: url("") }
+      #row { margin: 0; color: #aaa }</style>
+      <main><header><p id="row">Log in</p></header></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).row).toBe("certain");
   });
 
   it("judges text in a contained body that scrolls itself", async () => {
