@@ -238,7 +238,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` handles a blurred glass layer (`backdrop-filter`) inside another see-through one. Chrome paints the tint of the outer layer twice there, and the checker counted it once, so white text at 3.9:1 could pass. When the answer depends on the extra tint, it is `review` now. The same goes for a tint drawn with a gradient, and for two glass layers side by side in one group.
 - `contrast` counts the opacity of a wrapper around a glass panel. It used to judge the text as if the wrapper were solid, so faded text could pass.
 - `contrast` sees a layer with a negative `z-index` through the see-through background of the box around it. Text there could get a wrong ratio and a false `certain`.
-- `contrast` knows that an entrance animation with `animation-fill-mode: both` keeps its box a stacking context after it ends, which changes what paints over what.
+- `contrast` counts empty glass sheets between a text and a tinted panel, as progressive blurs use them. Each sheet makes Chrome paint the tint once more.
+- `contrast` knows that an entrance animation of `opacity`, `transform` or `filter` with `animation-fill-mode: both` keeps its box a stacking context after it ends, which changes what paints over what. It follows each browser here, reads animations inside shadow roots, and no longer treats a transform on an inline box as if it applied.
+- `contrast` no longer takes the background of an inline link for the floor of a block inside it. The browser doesn't paint that background, and a layer beside the text could be missed.
 - `contrast` no longer loses an inset shadow under the text when a `drop-shadow` or a glass layer adds tones of its own.
 - `contrast` no longer goes silent over photos and other uneven backgrounds on pages that load Prototype 1.7, which replaces `Array.from` and `Array.prototype.entries`.
 

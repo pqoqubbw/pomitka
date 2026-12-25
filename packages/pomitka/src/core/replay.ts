@@ -63,7 +63,7 @@ import {
   tilesOf,
 } from "./frames";
 import type { Snap, Tiles } from "./frames";
-import { rootsBackdrop, underRoot } from "./glass";
+import { rootsBackdrop, sheeted, underRoot } from "./glass";
 import { SOLID, inkCells, typeOf } from "./glyphs";
 import type { Type } from "./glyphs";
 import { gradientHull, opaqueGradient } from "./hull";
@@ -3803,7 +3803,7 @@ const repeatable = (
   !oddShape(style, unscaled(scene)) &&
   !offPalette(style) &&
   frostIn(style) !== null &&
-  (frostIn(style) === 0 || underRoot(el, el) === null) &&
+  (frostIn(style) === 0 || underRoot(el) === null) &&
   style.outlineStyle === "none" &&
   !CONTAINED.test(style.contain);
 
@@ -4332,7 +4332,7 @@ const murkOf = (
     !onlyMoves(stirs) ||
     style.content !== '""' ||
     style.filter !== "none" ||
-    (frosted && (over || underRoot(el, el) !== null)) ||
+    (frosted && (over || underRoot(el) !== null)) ||
     style.outlineStyle !== "none" ||
     visibleShadow(style.boxShadow)
   ) {
@@ -9444,7 +9444,8 @@ const sceneOf = (
     glass === null ||
     (open && fades(chain, from, request.el)) ||
     chain.slice(start).some((at) => cut(at, rects, { frame, slip })) ||
-    lostAbove(request.el, chain, from, pin === null ? start : 0, ctx)
+    lostAbove(request.el, chain, from, pin === null ? start : 0, ctx) ||
+    sheeted(request.el, chain.slice(from), rects, ctx)
   ) {
     return null;
   }

@@ -68,15 +68,22 @@ const groups = (s: CSSStyleDeclaration): boolean =>
   CONTAINED.test(s.contain) ||
   WILL.test(s.willChange);
 
-const stacks = (s: CSSStyleDeclaration, item: boolean): boolean =>
+const turned = (s: CSSStyleDeclaration): boolean =>
+  s.transform !== "none" ||
+  s.translate !== "none" ||
+  s.scale !== "none" ||
+  s.rotate !== "none";
+
+const stacks = (
+  s: CSSStyleDeclaration,
+  item: boolean,
+  inline = false
+): boolean =>
   s.position === "fixed" ||
   s.position === "sticky" ||
   ((s.position !== "static" || item) && s.zIndex !== "auto") ||
   s.opacity !== "1" ||
-  s.transform !== "none" ||
-  s.translate !== "none" ||
-  s.scale !== "none" ||
-  s.rotate !== "none" ||
+  (!inline && turned(s)) ||
   s.filter !== "none" ||
   (s.backdropFilter ?? "none") !== "none" ||
   s.isolation === "isolate" ||
@@ -85,10 +92,31 @@ const stacks = (s: CSSStyleDeclaration, item: boolean): boolean =>
   s.clipPath !== "none" ||
   groups(s);
 
-const STACKED_KEYS =
-  /^(?:backdropFilter|clipPath|filter|isolation|mask|mixBlendMode|offset(?!$)|opacity$|perspective|rotate|scale|transform$|translate|webkitMask)/u;
+const PAINTED_KEYS: ReadonlySet<string> = new Set([
+  "backdropFilter",
+  "filter",
+  "opacity",
+]);
 
-const layered = (el: Element): boolean => animates(el, STACKED_KEYS);
+const STACKED_KEYS: ReadonlySet<string> = new Set([
+  ...PAINTED_KEYS,
+  "rotate",
+  "scale",
+  "transform",
+  "translate",
+]);
+
+const CLIPPED_KEYS: ReadonlySet<string> = new Set(["clipPath"]);
+
+const inGecko = (): boolean => CSS.supports("-moz-appearance", "none");
+
+const flowsInline = (el: Element): boolean =>
+  !MEDIA.has(tagOf(el)) && getComputedStyle(el).display === "inline";
+
+const layered = (el: Element): boolean =>
+  flowsInline(el)
+    ? animates(el, PAINTED_KEYS) && inGecko()
+    : animates(el, STACKED_KEYS) || (animates(el, CLIPPED_KEYS) && !inGecko());
 
 const zOf = (s: CSSStyleDeclaration): number =>
   s.zIndex === "auto" ? 0 : Math.trunc(Number(s.zIndex)) || 0;
@@ -106,12 +134,16 @@ const own = (node: Element, s: CSSStyleDeclaration, text: boolean): number =>
     ? INLINE
     : BLOCK;
 
-const stepFrom = (s: CSSStyleDeclaration, item: boolean): Step => ({
+const stepFrom = (
+  s: CSSStyleDeclaration,
+  item: boolean,
+  inline = false
+): Step => ({
   floats: s.float !== "none",
   flow: item || s.display.startsWith("inline-") || s.float !== "none",
   order: item && !OUT.has(s.position) ? Math.trunc(Number(s.order)) || 0 : 0,
   placed: s.position !== "static",
-  stacks: stacks(s, item),
+  stacks: stacks(s, item, inline),
   z: s.position !== "static" || item ? zOf(s) : 0,
 });
 
@@ -119,7 +151,8 @@ const stepOf = (at: Element, parent: Element | null): Step =>
   indexIn("order:steps", at, () => {
     const step = stepFrom(
       getComputedStyle(at),
-      parent !== null && ITEM.test(getComputedStyle(parent).display)
+      parent !== null && ITEM.test(getComputedStyle(parent).display),
+      flowsInline(at)
     );
 
     return step.stacks || !layered(at) ? step : { ...step, stacks: true };
@@ -370,7 +403,7 @@ const overFloor = (painter: Element, floor: Element | null): boolean => {
 
   return (
     rank.layer !== SUNK ||
-    stacks(getComputedStyle(floor), false) ||
+    stacks(getComputedStyle(floor), false, flowsInline(floor)) ||
     layered(floor)
   );
 };

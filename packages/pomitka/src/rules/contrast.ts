@@ -122,7 +122,17 @@ import type {
 } from "../core/fills";
 import { filmed } from "../core/film";
 import { focusRing } from "../core/focus-ring";
-import { glassy, rootAbove, rootsBackdrop, underRoot } from "../core/glass";
+import {
+  depthOf,
+  glassesIn,
+  glassy,
+  meets,
+  pseudoGlass,
+  rootAbove,
+  rootsBackdrop,
+  sheetsUnder,
+  underRoot,
+} from "../core/glass";
 import { glowBeside } from "../core/glow";
 import { canClip } from "../core/holds";
 import {
@@ -3775,23 +3785,18 @@ const raisedReason = (
   return null;
 };
 
-const pseudoGlass = (el: Element): boolean =>
-  !pseudoFree(el) &&
-  PSEUDOS.some((name) => {
-    const style = getComputedStyle(el, name);
-
-    return !NO_CONTENT.has(style.content) && glassy(style);
-  });
-
-const washOf = ({ style }: Layer): Rgba[] | null => {
+const washOf = ({ insets, style }: Layer): Rgba[] | null => {
   const stops = argsOfList(style.backgroundImage).map((layer) =>
     layer === "none" ? [] : stopTones(layer)
   );
 
   return stops.includes(null) ||
-    (style.boxShadow.includes("inset") && visibleShadow(style.boxShadow))
+    (paintsInset(style.boxShadow) && insetColors(style.boxShadow) === null)
     ? null
-    : stops.flatMap((tones) => tones ?? []);
+    : [
+        ...stops.flatMap((tones) => tones ?? []),
+        ...insets.map(({ color }) => color),
+      ];
 };
 
 type Echo = { root: Element; tones: Rgba[] | null };
@@ -3799,7 +3804,11 @@ type Echo = { root: Element; tones: Rgba[] | null };
 const echoOf = (
   chain: readonly Element[],
   { from, own }: { from: number; own: boolean },
-  { bare, painted }: { bare: ReadonlySet<number>; painted: Painted },
+  {
+    bare,
+    box,
+    painted,
+  }: { bare: ReadonlySet<number>; box: DOMRect; painted: Painted },
   ctx: RuleContext
 ): Echo | null => {
   let echo = TRANSPARENT;
@@ -3820,7 +3829,10 @@ const echoOf = (
 
     tones = tones === null || wash === null ? null : [...tones, ...wash];
 
-    if (echo.a === 1) {
+    if (
+      (fills ?? NO_COLORS).some(({ a }) => a === 1) ||
+      (!layer.contents && solidUnder(layer, rectOf(node, ctx), box))
+    ) {
       return null;
     }
 
@@ -3838,22 +3850,57 @@ const echoOf = (
 
 const GLASS_REACH = 24;
 
-const glassesIn = (root: Element, ctx: RuleContext): Element[] => {
-  const known = ctx.pass(
-    "contrast:glasses",
-    () => new Map<Element, Element[]>()
-  );
-  let found = known.get(root);
+const glassTones = (el: Element): Rgba[] | null => {
+  const tones: Rgba[] = [];
 
-  if (found === undefined) {
-    found = [...root.querySelectorAll("*")].filter(
-      (el) => glassy(getComputedStyle(el)) || pseudoGlass(el)
-    );
+  for (const pseudo of [null, ...PSEUDOS]) {
+    const style = getComputedStyle(el, pseudo);
 
-    known.set(root, found);
+    if (pseudo === null || !NO_CONTENT.has(style.content)) {
+      const fill = parseColor(style.backgroundColor);
+
+      if (
+        fill === null ||
+        fill.outOfGamut ||
+        (pseudo !== null && style.content !== '""') ||
+        (glassy(style) && blurOf(style.backdropFilter) === 0) ||
+        style.backgroundImage !== "none" ||
+        paintsInset(style.boxShadow)
+      ) {
+        return null;
+      }
+
+      if (fill.rgba.a > 0) {
+        tones.push(fill.rgba);
+      }
+    }
   }
 
-  return found;
+  return tones;
+};
+
+const repeated = (color: Rgba, count: number): Rgba => ({
+  ...color,
+  a: 1 - (1 - color.a) ** count,
+});
+
+const toneKey = ({ a, b, g, r }: Rgba): string => `${r},${g},${b},${a}`;
+
+const repeatsOf = (
+  tones: readonly Rgba[] | null,
+  sheets: readonly Element[],
+  count: number
+): readonly Rgba[] => {
+  const all = [tones, ...sheets.map(glassTones)];
+  const known = [
+    ...new Map(
+      all.flatMap((list) => list ?? []).map((tone) => [toneKey(tone), tone])
+    ).values(),
+  ];
+
+  return all.includes(null) || known.length > MAX_SAMPLED
+    ? SHADES
+    : known.map((color) => repeated(color, count));
 };
 
 const glassBeside = (
@@ -3861,57 +3908,106 @@ const glassBeside = (
   root: Element,
   box: DOMRect,
   ctx: RuleContext
-): boolean =>
-  (node !== root && pseudoGlass(root)) ||
-  glassesIn(root, ctx).some((el) => {
-    if (node.contains(el)) {
-      return false;
-    }
+): Element[] => {
+  const reach = Math.max(
+    GLASS_REACH,
+    blurOf(getComputedStyle(node).backdropFilter) * 3
+  );
 
-    const { bottom, left, right, top } = el.getBoundingClientRect();
+  return glassesIn(root, ctx).filter(
+    (el) =>
+      !node.contains(el) && meets(el, box, reach) && !paintsAbove(el, node)
+  );
+};
 
-    return (
-      right > left &&
-      bottom > top &&
-      left - GLASS_REACH < box.right &&
-      right + GLASS_REACH > box.left &&
-      top - GLASS_REACH < box.bottom &&
-      bottom + GLASS_REACH > box.top
+type Known = {
+  bare: ReadonlySet<number>;
+  current: () => DOMRect | null;
+  painted: Painted | null | undefined;
+};
+
+const paintless = ({ bg, image, insets, look }: Layer): boolean =>
+  bg.a === 0 && image === null && insets.length === 0 && look === null;
+
+const sheetEchoes = (
+  chain: readonly Element[],
+  { bare, current, painted }: Known,
+  ctx: RuleContext
+): Maybe[] => {
+  const [el] = chain;
+
+  if (el === undefined || !painted) {
+    return [];
+  }
+
+  return chain.flatMap((root) => {
+    const { contents, style } = readLayer(root, ctx);
+    const box = !contents && rootsBackdrop(style, root) ? current() : null;
+    const sheets = box === null ? [] : sheetsUnder(el, root, box, ctx);
+    const slots = new Set(
+      sheets.map((sheet) => chain.findIndex((node) => node.contains(sheet)))
     );
+
+    return [...slots].flatMap((slot) => {
+      const echo =
+        box === null || slot === -1
+          ? null
+          : echoOf(
+              chain,
+              { from: slot, own: false },
+              { bare, box, painted },
+              ctx
+            );
+
+      const lifted = chain
+        .slice(0, slot)
+        .every(
+          (node) =>
+            paintless(readLayer(node, ctx)) ||
+            sheets.every((sheet) => paintsAbove(node, sheet))
+        );
+
+      if (echo === null || (lifted && echo.tones?.length === 0)) {
+        return [];
+      }
+
+      return (
+        lifted
+          ? repeatsOf(echo.tones, sheets, 2 ** depthOf(sheets) - 1)
+          : SHADES
+      ).map((color, index) => ({
+        above: false,
+        color,
+        slot,
+        top: `${ECHO_SLOT}sheet:${slot}:${index}`,
+      }));
+    });
   });
+};
 
 const echoesOf = (
   chain: readonly Element[],
-  {
-    bare,
-    current,
-    painted,
-  }: {
-    bare: ReadonlySet<number>;
-    current: () => DOMRect | null;
-    painted: Painted | null | undefined;
-  },
+  { bare, current, painted }: Known,
   ctx: RuleContext
 ): Maybe[] => {
   const echoes: Maybe[] = [];
 
   const add = (node: Element, from: number, own: boolean): void => {
-    const echo = painted
-      ? echoOf(chain, { from, own }, { bare, painted }, ctx)
-      : null;
-    const box = echo === null ? null : current();
+    const box = painted ? current() : null;
+    const echo =
+      painted && box !== null
+        ? echoOf(chain, { from, own }, { bare, box, painted }, ctx)
+        : null;
 
-    if (echo === null || echo.tones?.length === 0) {
+    if (echo === null || box === null || echo.tones?.length === 0) {
       return;
     }
 
+    const beside = glassBeside(node, echo.root, box, ctx);
     const known =
-      box !== null &&
-      echo.tones !== null &&
-      echo.tones.length <= MAX_SAMPLED &&
-      !glassBeside(node, echo.root, box, ctx)
-        ? echo.tones
-        : SHADES;
+      node !== echo.root && pseudoGlass(echo.root)
+        ? SHADES
+        : repeatsOf(echo.tones, beside, 2 ** depthOf(beside));
 
     for (const [index, color] of indexed(known)) {
       echoes.push({
@@ -3937,6 +4033,16 @@ const echoesOf = (
 
   return echoes;
 };
+
+const allEchoes = (
+  chain: readonly Element[],
+  text: TextBox,
+  known: Known,
+  ctx: RuleContext
+): Maybe[] => [
+  ...echoesOf(chain, known, ctx),
+  ...(text === SAMPLED ? [] : sheetEchoes(chain, known, ctx)),
+];
 
 const walkWith = (
   chain: Element[],
@@ -4059,7 +4165,10 @@ const walkWith = (
     painted,
     {
       bare,
-      insets: [...insets, ...echoesOf(chain, { bare, current, painted }, ctx)],
+      insets: [
+        ...insets,
+        ...allEchoes(chain, text, { bare, current, painted }, ctx),
+      ],
       opaque,
       wide,
     }
@@ -5568,6 +5677,9 @@ const lidded = (
   const inner = rest.slice(0, at + 1);
   const walked =
     lid === undefined ||
+    inner
+      .slice(0, -1)
+      .some((item) => rootsBackdrop(readLayer(item, ctx).style, item)) ||
     rest.slice(at).some((item) => {
       const layer = readLayer(item, ctx);
 
@@ -5613,7 +5725,11 @@ const lidded = (
 };
 
 const repeatedIn = (
-  rest: readonly Element[],
+  {
+    box,
+    glass,
+    rest,
+  }: { box: DOMRect; glass: Element; rest: readonly Element[] },
   { bare, fills, maybe, over: veils }: Walked,
   painters: readonly (readonly Rgba[])[],
   ctx: RuleContext
@@ -5636,16 +5752,25 @@ const repeatedIn = (
   }
 
   const washes = inside.map(washOf);
+  const root = rest[end];
 
-  return washes.includes(null) || rest.slice(0, end + 1).some(pseudoGlass)
-    ? SHADES
-    : [
-        ...inside.map(({ bg }) => bg),
-        ...washes.flatMap((wash) => wash ?? []),
-        ...fills.slice(0, end + 1).flat(),
-        ...[...maybe, ...veils].map(({ color }) => color),
-        ...painters.flat(),
-      ].filter((color) => color.a > 0);
+  if (washes.includes(null) || root === undefined || pseudoGlass(root)) {
+    return SHADES;
+  }
+
+  const beside = glassBeside(glass, root, box, ctx);
+
+  return repeatsOf(
+    [
+      ...inside.map(({ bg }) => bg),
+      ...washes.flatMap((wash) => wash ?? []),
+      ...fills.slice(0, end + 1).flat(),
+      ...[...maybe, ...veils].map(({ color }) => color),
+      ...painters.flat(),
+    ].filter((color) => color.a > 0),
+    beside,
+    2 ** depthOf(beside)
+  );
 };
 
 const shadesIn = (
@@ -5660,7 +5785,6 @@ const shadesIn = (
   SAMPLED.rect = box;
 
   const walked = walkWith(rest, SAMPLED, ctx);
-  const root = rootAbove(rest[0] ?? null);
   const painters: Rgba[][] = [];
 
   if (
@@ -5674,13 +5798,9 @@ const shadesIn = (
       box,
       ctx,
       (painter, style) => {
-        const twice =
-          root?.contains(painter) === true &&
-          (glassy(style) || pseudoGlass(painter));
-        const own =
-          !twice && plainUp(painter, node)
-            ? fillColors(painter, style, box, ctx)
-            : null;
+        const own = plainUp(painter, node)
+          ? fillColors(painter, style, box, ctx)
+          : null;
 
         painters.push(own ?? []);
 
@@ -5691,7 +5811,7 @@ const shadesIn = (
       true
     )
   ) {
-    return root === null ? lidded(node, rest, { box, fg }, ctx) : SHADES;
+    return lidded(node, rest, { box, fg }, ctx);
   }
 
   const bases = variantsOf(walked).map((variant) => {
@@ -5706,7 +5826,9 @@ const shadesIn = (
 
   return spanned(
     [upper(lo, floor), lower(hi, roof)],
-    repeatedIn(rest, walked, painters, ctx).map((color) => [color])
+    repeatedIn({ box, glass: node, rest }, walked, painters, ctx).map(
+      (color) => [color]
+    )
   );
 };
 
@@ -6511,11 +6633,27 @@ const boundable = (
   const reason = textReason(sample.from, sample.style, sample.fg.rgba.a, ctx);
 
   return (
-    walked.maybe.length === 0 &&
+    allIn(walked.maybe, ECHO_SLOT) &&
     walked.reasons.every((item) => item === IMAGE_REASON) &&
     (reason === null || reason === SHADOW_REASON) &&
     (walked.opaque || !canvas.unknown)
   );
+};
+
+type Bound = "passes" | Fills | null;
+
+const kindOfBound = (bound: Bound): string | null =>
+  bound === null || bound === "passes" ? bound : "fails";
+
+const everyVariant = (
+  walked: Walked,
+  judge: (variant: Walked) => Bound
+): Bound => {
+  const [first = null, ...rest] = (layeredOf(walked) ?? []).map(judge);
+
+  return rest.every((bound) => kindOfBound(bound) === kindOfBound(first))
+    ? first
+    : null;
 };
 
 const hullBound = (
@@ -6550,14 +6688,16 @@ const hullBound = (
     return null;
   }
 
-  const judged = hullJudged(combos, shadow, {
-    canvas,
-    chain,
-    ctx,
-    need,
-    sample,
-    walked,
-  });
+  const judged = everyVariant(walked, (variant) =>
+    hullJudged(combos, shadow, {
+      canvas,
+      chain,
+      ctx,
+      need,
+      sample,
+      walked: variant,
+    })
+  );
 
   return judged === "passes" &&
     sealsHull(combos, chain.slice(hulls[0]?.at ?? 0), ctx)
@@ -9102,7 +9242,7 @@ const ringed = (
   const rect = rectOf(node, ctx);
   const inner = leadingNumber(style.outlineOffset) || 0;
   const outer = inner + leadingNumber(style.outlineWidth);
-  const meets = (by: number): boolean =>
+  const nears = (by: number): boolean =>
     text.left < rect.right + by &&
     text.right > rect.left - by &&
     text.top < rect.bottom + by &&
@@ -9114,7 +9254,7 @@ const ringed = (
     text.top >= rect.top - inner &&
     text.bottom <= rect.bottom + inner;
 
-  return meets(outer) && !within;
+  return nears(outer) && !within;
 };
 
 const rimOf = (style: CSSStyleDeclaration, side: string): number =>
@@ -9744,14 +9884,31 @@ const echoesUnder = (node: Element, el: Element): boolean => {
   return false;
 };
 
+const sheetOver = (
+  node: Element,
+  { el, text }: Judge,
+  ctx: RuleContext
+): boolean => {
+  const root = rootAbove(node);
+
+  return (
+    root !== null &&
+    sheetsUnder(el, root, text, ctx).some(
+      (sheet) => sheet !== node && paintsAbove(sheet, node)
+    )
+  );
+};
+
 const paintsTwice = (
   node: Element,
   style: CSSStyleDeclaration,
-  el: Element
+  judge: Judge,
+  ctx: RuleContext
 ): boolean =>
-  (glassy(style) && underRoot(flatParentOf(node), node) !== null) ||
-  (pseudoGlass(node) && underRoot(node, node) !== null) ||
-  ((flatFill(node, style)?.a ?? 0) < 1 && echoesUnder(node, el));
+  (glassy(style) && underRoot(flatParentOf(node)) !== null) ||
+  (pseudoGlass(node) && underRoot(node) !== null) ||
+  ((flatFill(node, style)?.a ?? 0) < 1 &&
+    (echoesUnder(node, judge.el) || sheetOver(node, judge, ctx)));
 
 const heldBeside = (
   node: Element,
@@ -9786,7 +9943,7 @@ const heldBeside = (
     plain &&
     tint !== "apart" &&
     tint !== "held" &&
-    paintsTwice(node, style, judge.el)
+    paintsTwice(node, style, judge, ctx)
   ) {
     return false;
   }
@@ -11020,12 +11177,17 @@ const floorOf = (
   text: DOMRect,
   ctx: RuleContext
 ): { floor: Element | null; group: Element | null; inner: Inner | null } => {
+  let below: Flow = "none";
+
   const own = chain.findIndex((node) => {
     const layer = readLayer(node, ctx);
-
+    const paint = paintOf(layer, below);
     const painted = paintedBox(rectOf(node, ctx), layer.style);
 
+    below = flowBelow(layer, below);
+
     return (
+      paint === "yes" &&
       (layer.bg.a >= 1 ||
         (new Set(argsOfList(layer.style.backgroundClip)).size === 1 &&
           !textClipped(layer.style) &&

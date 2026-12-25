@@ -130,6 +130,110 @@ const cases: { name: string; html: string }[] = [
   },
 ];
 
+const SKY = "linear-gradient(135deg, #0f172a, #1e1b4b)";
+
+const PALE = "background: rgba(255, 255, 255, 0.06)";
+
+const badge = (page: string, box: string): string =>
+  `<main style="background: ${page}; padding: 30px; height: 200px"><div style="${box}; padding: 20px"><span style="display: inline-block; background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(4px); padding: 2px 8px; color: #fff; font: 14px/20px Arial">Badge</span></div></main>`;
+
+const pills = (page: string): string =>
+  `<main style="background: ${page}; padding: 30px; height: 200px"><div style="${PALE}; ${OUTER}; padding: 20px">${`<span style="display: inline-block; background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(4px); padding: 2px 8px; color: #fff; font: 14px/20px Arial">Pill</span> `.repeat(3)}</div></main>`;
+
+const tiles = `<main style="background: #0f172a; padding: 30px"><div style="${PALE}; ${OUTER}">${`<div style="${PALE}; ${OUTER}; display: inline-block; width: 60px; margin: 2px; padding: 4px; color: #fff; font: 14px/20px Arial">Tile</div>`.repeat(24)}</div></main>`;
+
+const COMMON: [string, string][] = [
+  ["a wall of glass tiles inside a glass panel", tiles],
+  ["a row of pills on a flat page", pills("#0f172a")],
+  ["a row of pills on a gradient page", pills(SKY)],
+  ["a tinted card on a gradient page", badge(SKY, `${PALE}; ${OUTER}`)],
+  [
+    "a card that faded in on a gradient page",
+    badge(SKY, `${PALE}; animation: shown 1ms both`),
+  ],
+  [
+    "a solid gradient card that faded in",
+    badge("#fff", `background: ${SKY}; animation: shown 1ms both`),
+  ],
+  [
+    "a faint solid gradient card",
+    badge("#fff", `background: ${SKY}; opacity: 0.99`),
+  ],
+  [
+    "a card with a light edge",
+    badge(
+      "#0f172a",
+      `${PALE}; ${OUTER}; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1)`
+    ),
+  ],
+  [
+    "a card with a see-through gradient",
+    badge(
+      "#0f172a",
+      `background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04)); ${OUTER}`
+    ),
+  ],
+];
+
+const BLUE = "#2f5a9c";
+
+const HAZE = "background: rgba(255, 255, 255, 0.12)";
+
+const sheeted = (
+  { box, color = "#fff", page }: { box: string; color?: string; page: string },
+  count: number,
+  want: string
+): string =>
+  `<section style="background: ${page}; padding: 20px"><div style="position: relative; ${box}; padding: 16px">${`<div style="${SHEET}; ${INNER}"></div>`.repeat(count)}<p ${want} style="position: relative; margin: 0; font: 14px/20px Arial; color: ${color}">Text on it</p></div></section>`;
+
+const SHEETED: [string, string][] = [
+  ["one sheet", sheeted({ box: `${HAZE}; ${OUTER}`, page: BLUE }, 1, ASKS)],
+  ["four sheets", sheeted({ box: `${HAZE}; ${OUTER}`, page: BLUE }, 4, ASKS)],
+  [
+    "a sheet in a faint box",
+    sheeted({ box: `${HAZE}; opacity: 0.99`, page: BLUE }, 1, ASKS),
+  ],
+  [
+    "three sheets that darken a pale page",
+    sheeted(
+      {
+        box: `background: rgba(15, 23, 42, 0.3); ${OUTER}`,
+        color: "#d4d4d4",
+        page: "#8fcbcd",
+      },
+      3,
+      ASKS
+    ),
+  ],
+  [
+    "sheets over a tint that only helps",
+    sheeted(
+      { box: `background: rgba(0, 0, 0, 0.4); ${OUTER}`, page: "#101010" },
+      4,
+      ""
+    ),
+  ],
+  [
+    "sheets in a box without a group",
+    sheeted({ box: HAZE, page: "#101010" }, 4, ""),
+  ],
+  [
+    "a sheet over a tinted box that holds the text",
+    `<section style="background: ${BLUE}; padding: 20px"><div style="position: relative; opacity: 0.99"><div style="${HAZE}; padding: 16px"><p ${ASKS} style="position: relative; z-index: 1; margin: 0; font: 14px/20px Arial; color: #fff">Text on it</p></div><div style="${SHEET}; ${INNER}"></div></div></section>`,
+  ],
+  [
+    "a glass layer that a solid box holds only in the tree",
+    `<section style="background: ${BLUE}; padding: 20px"><div style="position: relative; height: 120px; ${HAZE}; ${OUTER}"><div style="background: ${BLUE}; height: 30px"><div style="position: absolute; top: 60px; left: 0; right: 0; height: 40px; background: rgba(255, 255, 255, 0.01); ${INNER}"></div></div><p ${ASKS} style="position: absolute; top: 70px; left: 10px; margin: 0; font: 14px/20px Arial; color: #fff">Text on it</p></div></section>`,
+  ],
+  ["sheets with no tint", sheeted({ box: OUTER, page: BLUE }, 4, "")],
+  [
+    "a tint that sits beside the text under a sheet",
+    `<section style="background: ${BLUE}; padding: 20px"><div style="position: relative; ${OUTER}; padding: 16px"><div style="${SHEET}; ${HAZE}"></div><div style="${SHEET}; ${INNER}"></div><p ${ASKS} style="position: relative; margin: 0; font: 14px/20px Arial; color: #fff">Text on it</p></div></section>`,
+  ],
+];
+
+const SHOWN = "@keyframes shown { from { opacity: 0 } to { opacity: 1 } }";
+
 const STACKED = [
   {
     page: "rgb(143, 203, 205)",
@@ -152,13 +256,48 @@ describe("contrast on glass inside glass", () => {
   });
 
   it.each(cases)("$name", async ({ html }) => {
-    document.body.innerHTML = `<style>.lens::before { content: ""; position: absolute; inset: 0; z-index: -1; ${FILL}; ${INNER} } @keyframes shown { from { opacity: 0 } to { opacity: 1 } } @keyframes held { from { opacity: 1 } to { opacity: 1 } }</style><section style="background: rgb(38, 79, 139)">${html}</section>`;
+    document.body.innerHTML = `<style>.lens::before { content: ""; position: absolute; inset: 0; z-index: -1; ${FILL}; ${INNER} } ${SHOWN} @keyframes held { from { opacity: 1 } to { opacity: 1 } }</style><section style="background: rgb(38, 79, 139)">${html}</section>`;
 
     engine = await audit("aa", [contrast]);
     await settle(engine);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([...COMMON, ...SHEETED])("judges text on %s", async (_name, html) => {
+    document.body.innerHTML = `<style>${SHOWN}</style>${html}`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each(["opacity: 0.99", "animation: shown 1ms both"])(
+    "asks about glass in a shadow root whose group comes from %s",
+    async (group) => {
+      const host = document.createElement("div");
+
+      document.body.replaceChildren(host);
+
+      host.attachShadow({
+        mode: "open",
+      }).innerHTML = `<style>${SHOWN}</style>${sheeted({ box: `${HAZE}; ${group}`, page: BLUE }, 1, "")}`;
+
+      await Promise.all(
+        (host.shadowRoot?.getAnimations() ?? []).map(
+          async (run) => await run.finished
+        )
+      );
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect([...engine.issues.values()].map(({ tier }) => tier)).toStrictEqual(
+        ["review"]
+      );
+    }
+  );
 
   it("asks when two glass layers in one group repeat the tint", async () => {
     const panes = STACKED.flatMap(({ page, text, tint }) =>
