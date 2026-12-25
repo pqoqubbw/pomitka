@@ -115,6 +115,8 @@ import {
   tornOf,
   visibleShadow,
   same,
+  blockOf,
+  sweptPseudo,
 } from "../core/fills";
 import type {
   Fill,
@@ -153,7 +155,7 @@ import {
   stopTones,
 } from "../core/hull";
 import { setInIcons } from "../core/icon-font";
-import { inkOf, inkRects, inkUnder } from "../core/ink";
+import { inkOf, inkRects, inkUnder, overlapOf } from "../core/ink";
 import {
   BORDER_SIDES,
   HUMAN_TEXT,
@@ -167,6 +169,7 @@ import { recheckIn, recheckLater, recheckQuietly } from "../core/later";
 import {
   GRADIENT_CALL,
   argsOfList,
+  cycled,
   boxIn,
   frameFills,
   hasFrame,
@@ -15412,8 +15415,25 @@ const awakened = (
 
 const LAZY_SOURCE = /^data-.*(?:lazy|original|src)/u;
 
-const LAZY_FILLS =
-  "[data-bg], [data-bg-src], [data-background], [data-background-image], [data-lazy-background]";
+const LAZY_FILL_NAMES = [
+  "data-background",
+  "data-background-image",
+  "data-bg",
+  "data-bg-image",
+  "data-bg-src",
+  "data-bgset",
+  "data-image",
+  "data-image-src",
+  "data-img",
+  "data-lazy-background",
+  "data-lazy-src",
+  "data-src",
+];
+
+const LAZY_FILLS = `:is(${LAZY_FILL_NAMES.map((name) => `[${name}]`).join(",")}):not(audio, embed, iframe, img, script, source, video)`;
+
+const PICTURE_URL =
+  /^\s*(?:url\(|data:image\/|https?:|\/)|\.(?:avif|gif|jpe?g|png|svg|webp)\b/iu;
 
 const STAND_IN = 2;
 
@@ -15429,7 +15449,14 @@ const unloaded = (img: HTMLImageElement): boolean =>
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
     namesSource(img));
 
+const namesFill = (el: Element): boolean =>
+  LAZY_FILL_NAMES.some((name) => PICTURE_URL.test(attrOf(el, name) ?? ""));
+
 const unfilled = (el: Element): boolean => {
+  if (!namesFill(el)) {
+    return false;
+  }
+
   const { backgroundImage } = getComputedStyle(el);
 
   return backgroundImage === "none" || backgroundImage.includes('url("data:');
@@ -15484,13 +15511,42 @@ const awaitsPicture = (
 
 const FAINT = 0.4;
 
+const NEARLY_GONE = 0.2;
+
+const OPACITY_NAMES: ReadonlySet<string> = new Set(["all", "opacity"]);
+
+const SETS_UP_FADE = /animation|delay|duration|transition/u;
+
+const fadesIn = (el: Element): boolean => {
+  const { transitionDuration, transitionProperty, willChange } =
+    getComputedStyle(el);
+  const spans = argsOfList(transitionDuration);
+
+  return (
+    willChange.includes("opacity") ||
+    SETS_UP_FADE.test(attrOf(el, "style") ?? "") ||
+    Element.prototype.getAnimations.call(el).length > 0 ||
+    argsOfList(transitionProperty).some(
+      (name, at) =>
+        OPACITY_NAMES.has(name.trim()) &&
+        cycled(spans, at, "0s").trim() !== "0s"
+    )
+  );
+};
+
 const wordsIn = (el: Element): number =>
   (el.textContent ?? "").replaceAll(/\s+/gu, "").length;
 
 const inFaintBlock = (el: Element, ctx: RuleContext): boolean => {
   for (let at = parentOf(el); at !== null; at = parentOf(at)) {
-    if (readLayer(at, ctx).opacity < FAINT) {
-      return closestOf(at, PRESSABLE) === null && wordsIn(at) > wordsIn(el);
+    const { opacity } = readLayer(at, ctx);
+
+    if (opacity < FAINT) {
+      return (
+        closestOf(at, PRESSABLE) === null &&
+        wordsIn(at) > wordsIn(el) &&
+        (opacity < NEARLY_GONE || fadesIn(at))
+      );
     }
   }
 
@@ -15506,7 +15562,11 @@ const passesUnfaded = (
   const ink = parseColor(style.webkitTextFillColor || style.color)?.rgba;
 
   for (let at: Element | null = el; at !== null; at = parentOf(at)) {
-    const { bg } = readLayer(at, ctx);
+    const { bg, style: around } = readLayer(at, ctx);
+
+    if (around.backgroundImage !== "none") {
+      return true;
+    }
 
     if (bg.a === 1) {
       return ink !== undefined && contrastRatio(onto(ink, bg), bg) >= need;
@@ -15529,23 +15589,36 @@ const faintly = (
     ? asReveal(found, FAINT_REASON)
     : found;
 
-const redrawn = (el: Element): boolean => {
+const OVER_HALF = 0.5;
+
+const redrawn = (el: Element, ctx: RuleContext): boolean => {
   const words = (el.textContent ?? "").trim();
+  const text = rectOf(el, ctx);
 
   return PSEUDOS.some((side) => {
-    const { content, display, position } = getComputedStyle(el, side);
+    const style = getComputedStyle(el, side);
+    const { content, display, opacity, position, visibility, zIndex } = style;
 
     return (
       position === "absolute" &&
       display !== "none" &&
+      visibility === "visible" &&
+      Number(opacity) > ASLEEP &&
+      !zIndex.startsWith("-") &&
       content.length > 2 &&
-      content.slice(1, -1).trim() === words
+      content.slice(1, -1).trim() === words &&
+      overlapOf(sweptPseudo(blockOf(el, position), style, el), text) >
+        text.width * text.height * OVER_HALF
     );
   });
 };
 
-const underItsTwin = (el: Element, found: Finding | null): Finding | null =>
-  found?.tier === "certain" && redrawn(el)
+const underItsTwin = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null =>
+  found?.tier === "certain" && redrawn(el, ctx)
     ? asReveal(found, PSEUDO_REASON)
     : found;
 
@@ -15822,7 +15895,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     }
 
     const awake = awakened(el, calmed(el, found, ctx), ctx);
-    const loaded = awaitsPicture(el, underItsTwin(el, awake), ctx);
+    const loaded = awaitsPicture(el, underItsTwin(el, awake, ctx), ctx);
     const seen = faintly(el, loaded, ctx);
     const kept = remember(el, ctx, onceShown(el, byWord(el, seen, ctx), ctx));
 

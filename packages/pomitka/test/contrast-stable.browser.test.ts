@@ -1171,6 +1171,55 @@ describe("a sticky block that rests above the end of the block before it", () =>
   });
 });
 
+const NAV =
+  '<nav style="position: relative; z-index: 13; padding: 16px 16px 0; background: transparent; font: 16px/24px sans-serif"><a id="link" style="color: rgb(17, 17, 17)">Support</a></nav>';
+
+const BAR = (inside: string): string =>
+  `<header id="bar" style="position: sticky; top: 0; z-index: 12; min-height: 80px; background: rgb(65, 36, 150)">${inside}</header><main style="height: 3000px"></main>`;
+
+const PULLED: readonly (readonly [string, string])[] = [
+  [
+    "a pseudo-element at the end of the block above it",
+    `<style>nav::after { content: ""; display: block; margin-bottom: -40px }</style>${NAV}${BAR("")}`,
+  ],
+  [
+    "a pseudo-element at its own start",
+    `<style>#bar::before { content: ""; display: block; height: 60px; margin-top: -60px }</style>${NAV}${BAR("")}`,
+  ],
+  [
+    "a child without height",
+    `${NAV}${BAR('<div style="height: 0"><div style="height: 40px; margin-top: -40px"></div></div>')}`,
+  ],
+];
+
+describe("a sticky bar pulled over the text above it", () => {
+  afterEach(cleanUp);
+
+  it.each(PULLED)(
+    "gives one verdict from any start scroll with %s",
+    async (_, html) => {
+      document.body.innerHTML = html;
+
+      const runs: string[] = [];
+
+      for (const y of [90, 0]) {
+        scrollTo(0, y);
+
+        const engine = await audit("aa", [contrast]);
+
+        engines.push(engine);
+        await settle(engine);
+        runs.push(snapshot(engine).join("\n"));
+        engine.stop();
+        engines.pop();
+      }
+
+      expect(runs[0]).toContain("review");
+      expect(runs[1]).toBe(runs[0]);
+    }
+  );
+});
+
 const bannerPage = (gap: number): string => `
   <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
     <div style="position: fixed; left: 0; right: 0; top: ${innerHeight - 40}px; z-index: 200; height: 24px; background: linear-gradient(45deg, rgb(34, 139, 230), rgb(34, 184, 207))"><div><span id="banner" style="color: rgb(255, 255, 255)">Version 10 alpha is now available!</span></div></div>

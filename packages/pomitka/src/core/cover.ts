@@ -3320,17 +3320,27 @@ const inBlocks = (s: CSSStyleDeclaration): boolean =>
 const unshifted = (s: CSSStyleDeclaration): boolean =>
   MOVED.every((name) => s[name] === "none");
 
+const pulled = (s: CSSStyleDeclaration): boolean =>
+  leadingNumber(s.marginTop) < 0 || leadingNumber(s.marginBottom) < 0;
+
+const pseudoPulls = (el: Element): boolean =>
+  PSEUDOS.some((side) => {
+    const s = getComputedStyle(el, side);
+
+    return s.content !== "none" && s.display !== "none" && pulled(s);
+  });
+
 const pullsBack = (el: Element, last: boolean): boolean => {
+  if (pseudoPulls(el)) {
+    return true;
+  }
+
   const kids = [...el.children];
 
   for (const kid of last ? kids.toReversed() : kids) {
     const s = getComputedStyle(kid);
 
-    if (
-      s.display === "contents" ||
-      leadingNumber(s.marginTop) < 0 ||
-      leadingNumber(s.marginBottom) < 0
-    ) {
+    if (s.display === "contents" || pulled(s)) {
       return true;
     }
 
@@ -3338,10 +3348,17 @@ const pullsBack = (el: Element, last: boolean): boolean => {
       s.display !== "none" &&
       s.position !== "absolute" &&
       s.position !== "fixed" &&
-      s.float === "none" &&
-      kid.getBoundingClientRect().height > 0
+      s.float === "none"
     ) {
-      return FLOWS.has(s.display) && pullsBack(kid, last);
+      const flows = FLOWS.has(s.display);
+
+      if (kid.getBoundingClientRect().height > 0) {
+        return flows && pullsBack(kid, last);
+      }
+
+      if (flows && (pullsBack(kid, true) || pullsBack(kid, false))) {
+        return true;
+      }
     }
   }
 
@@ -5782,6 +5799,14 @@ const holdsStill = (scroller: Element): boolean =>
   scroller.scrollHeight <= scroller.clientHeight &&
   scroller.scrollWidth <= scroller.clientWidth;
 
+const rangeIn = (scroller: Element, rect: DOMRect): DOMRect => {
+  const box = scroller.getBoundingClientRect();
+  const across = scroller.scrollWidth > scroller.clientWidth ? box : rect;
+  const down = scroller.scrollHeight > scroller.clientHeight ? box : rect;
+
+  return new DOMRect(across.left, down.top, across.width, down.height);
+};
+
 const reachRect = (
   el: Element,
   rect: DOMRect,
@@ -5814,7 +5839,7 @@ const reachRect = (
   }
 
   return freed(free, getComputedStyle(outer)) === ""
-    ? outer.getBoundingClientRect()
+    ? rangeIn(outer, rect)
     : null;
 };
 

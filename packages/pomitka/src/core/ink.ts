@@ -225,10 +225,17 @@ const overlapOf = (a: DOMRect, b: DOMRect): number =>
 
 const SAID = /"[^"]*[\p{L}\p{N}][^"]*"|attr\(|counters?\(/u;
 
+const DRAWN_CONTENT = /(?:url|image-set)\([^)]*\)/gu;
+
 const addsWords = (el: Element): boolean =>
-  ["::before", "::after"].some((side) =>
-    SAID.test(getComputedStyle(el, side).content)
-  );
+  ["::before", "::after"].some((side) => {
+    const { content, visibility } = getComputedStyle(el, side);
+
+    return (
+      visibility === "visible" &&
+      SAID.test(content.replaceAll(DRAWN_CONTENT, ""))
+    );
+  });
 
 const CENTERED: ReadonlySet<string> = new Set(["button", "reset", "submit"]);
 
@@ -262,6 +269,7 @@ const fieldInk = (el: Element, words: string): DOMRect[] => {
     context === null ||
     words.trim() === "" ||
     !plain(style) ||
+    style.textIndent.includes("%") ||
     el.scrollLeft !== 0
   ) {
     return [];
@@ -273,10 +281,14 @@ const fieldInk = (el: Element, words: string): DOMRect[] => {
     shownTexts(words, style.textTransform).join("")
   );
   const spaced = (leadingNumber(style.letterSpacing) || 0) * words.length;
+  const indent = leadingNumber(style.textIndent) || 0;
   const width = Math.min(box.width, Math.max(0, metrics.width + spaced));
+  const room = Math.max(0, box.width - width - indent);
   const height = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
   const line = new DOMRect(
-    box.left + slackBefore(el, style, box.width - width),
+    box.left +
+      (style.direction === "rtl" ? 0 : indent) +
+      slackBefore(el, style, room),
     box.top + (box.height - height) / 2,
     width,
     height
@@ -351,4 +363,4 @@ const inkUnder = (
   return bare.length > 0 && bare.length * 2 >= units.length ? "bare" : "cut";
 };
 
-export { inkOf, inkRects, inksMeet, inkUnder, lettersMeet };
+export { inkOf, inkRects, inksMeet, inkUnder, lettersMeet, overlapOf };
