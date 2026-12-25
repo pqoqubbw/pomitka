@@ -4,14 +4,14 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 
 ## Unreleased
 
-- `contrast` no longer asks about text below a sticky strip that a section draws with `::before`. The strip counts where it rests, not where it can stick.
+- `contrast` reads the full range of an image in a layer that is fixed to the screen. A small tile that repeats, such as a noise texture, used to count as see-through, so unreadable text over it passed.
+- `contrast` no longer asks about text below a sticky strip that a section draws with `::before`. The strip counts where it rests when it lies above everything else in the section.
 - `contrast` judges text in a sticky menu over a background fixed to the screen by every part of the background the text can meet, where it used to answer `review`.
 - `contrast` reports the ratio of a block that fades in at full opacity, not at the 8% it starts from.
 - `contrast` judges text in an entrance animation that the page paused halfway by its color now and at the end of the animation. Pages that pause such blocks off screen used to fail text that passes once it is shown.
 - `contrast` skips the hidden parts of an SVG with `overflow: visible` when it works out how far the drawing reaches. A line inside a `display: none` group used to stretch the drawing to the corner of the screen, so text far above it became `review`, and that changed with scrolling.
 - `contrast` no longer counts the panels inside a closed off-canvas menu as cover when the menu cuts them off. Such a menu used to turn text all over the page into `review`.
 - `contrast` skips a label that starts past the edge of the screen in a fixed button, such as "Back to top" text that slides in on hover.
-- `contrast` judges a header over a sticky first screen by what lies under the header, not by every box of that screen. A dark card lower on the screen used to turn each header link into `review`.
 - `contrast` asks about text under 20% opacity that passes at full opacity, such as a line that a script shows as you scroll to it, instead of failing it. Links, buttons and form fields that are that faint themselves still fail.
 - `contrast` no longer fails text in a `content-visibility: auto` section that the browser has not laid out yet. It judges the text on the section's own background, even when the placeholder box is shorter than the content, and asks when that background is not certain. White links in such a footer used to fail at 1:1 until the footer scrolled into view.
 - `contrast` asks about text over a photo that the page switches off until its section comes near, as Elementor and many lazy loaders do, instead of failing it on the empty background.

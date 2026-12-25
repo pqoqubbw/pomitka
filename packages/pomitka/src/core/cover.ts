@@ -4046,7 +4046,6 @@ type Bared = {
   deep: boolean;
   rooted: boolean;
   swept: Box | null;
-  strip: Box | null;
 };
 
 const paintersOf = (
@@ -4094,29 +4093,17 @@ const slipsBy = (box: Box, rest: Box | null): boolean =>
     box.bottom - box.top < innerHeight - SLACK) &&
   !meets(box, rest);
 
-const passesBy = (
-  box: Box,
-  { rest, strip }: Pick<Bared, "rest" | "strip">
-): boolean => slipsBy(box, rest) || (strip !== null && !meets(box, strip));
-
 const bare = (
   pin: Pinned,
   index: Index,
   seen: Seen,
   harmless: Harmless | null,
-  bared: Bared,
+  { at, band, deep, rest, rooted, swept }: Bared,
   ctx: RuleContext
 ): boolean => {
-  const { at, band, deep, rooted, strip, swept } = bared;
-  const missed =
-    strip !== null && !meets(boxOf(pin.el.getBoundingClientRect()), strip);
-
   if (
     harmless === null ||
-    !(
-      missed ||
-      harmless(pin.el, getComputedStyle(pin.el), false, false, undefined, at)
-    )
+    !harmless(pin.el, getComputedStyle(pin.el), false, false, undefined, at)
   ) {
     return false;
   }
@@ -4135,7 +4122,7 @@ const bare = (
     near.every(
       (painter) =>
         offBand(painter, pin, band, index) ||
-        passesBy(shift(painter.box, -o.x, -o.y), bared) ||
+        slipsBy(shift(painter.box, -o.x, -o.y), rest) ||
         harmless(
           painter.el,
           painter.style,
@@ -4149,7 +4136,7 @@ const bare = (
       (painter) =>
         islandOffBand(painter, band) ||
         (painter.island !== null &&
-          passesBy(boxOf(painter.island.getBoundingClientRect()), bared)) ||
+          slipsBy(boxOf(painter.island.getBoundingClientRect()), rest)) ||
         harmless(
           painter.el,
           painter.style,
@@ -4514,14 +4501,6 @@ const screenedFrom = (
   (pin.below || deep) &&
   screened(index, pin.el, el, rect, ctx);
 
-type Held = {
-  deep: boolean;
-  fixed: boolean;
-  index: Index;
-  rest: Rest | null;
-  root: Element | null;
-};
-
 const unscrolled = (el: Element, text: DOMRect): Box | null => {
   let free = freeOf("", getComputedStyle(el));
   let [x, y] = [scrollX, scrollY];
@@ -4553,64 +4532,11 @@ const unscrolled = (el: Element, text: DOMRect): Box | null => {
   return shift(boxOf(held ? el.getBoundingClientRect() : text), x, y);
 };
 
-const homeOnPage = (
-  root: Element | null,
-  fixed: boolean,
-  rest: Rest | null,
-  text: DOMRect
-): Box | null => {
-  if (rest !== null) {
-    return boxOf(rest.at);
-  }
-
-  return fixed && root !== null ? boxOf(text) : null;
-};
-
-const stripOver = (
-  pin: Pinned,
-  el: Element,
-  text: DOMRect,
-  { fixed, index, rest, root }: Held,
-  ctx: RuleContext
-): Box | null => {
-  if (
-    pin.fixed ||
-    getComputedStyle(pin.el).bottom !== "auto" ||
-    innerScroller(pin.el, DOC.documentElement(document)) !== null
-  ) {
-    return null;
-  }
-
-  const now = pin.el.getBoundingClientRect();
-  const home = restRect(index, pin.el, now, null);
-
-  if (home === null) {
-    return null;
-  }
-
-  const drift = now.top - home.top;
-
-  if (root !== null) {
-    const held = homeOnPage(root, fixed, rest, text);
-
-    return held === null ? null : shift(held, -scrollX, drift - scrollY);
-  }
-
-  const page = sliced(ctx, "cover:unscrolled", el, () => unscrolled(el, text));
-
-  return page === null || innerScroller(el, pin.el) !== null
-    ? null
-    : {
-        ...shift(page, -scrollX, drift - scrollY),
-        top: Number.NEGATIVE_INFINITY,
-      };
-};
-
 const restUnder = (
   pin: Pinned,
   el: Element,
   text: DOMRect,
-  { deep, root }: Held,
+  { deep, root }: { deep: boolean; root: Element | null },
   ctx: RuleContext
 ): Box | null =>
   root === null && !deep && pin.fixed && !pin.below
@@ -4646,7 +4572,6 @@ const pinnedCover = (
   return index.pinned.some((pin) => {
     const deep = !pin.below && underneath(pin.el, el);
     const stays = fixed && pin.fixed && viewFixed(pin.el);
-    const held = { deep, fixed, index, rest, root };
 
     if (
       !(pin.below || pin.full || deep) ||
@@ -4672,9 +4597,8 @@ const pinnedCover = (
         {
           ...metOn(pin, el, text, index, ctx, { stays, whole }),
           deep,
-          rest: restUnder(pin, el, text, held, ctx),
+          rest: restUnder(pin, el, text, { deep, root }, ctx),
           rooted,
-          strip: stripOver(pin, el, text, held, ctx),
         },
         ctx
       ) &&

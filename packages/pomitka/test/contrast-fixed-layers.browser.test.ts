@@ -515,6 +515,65 @@ const photo = (): string => {
   return `<img alt="" src="${canvas.toDataURL("image/png")}" style="display: block; width: 100%; height: 100%">`;
 };
 
+const stripes = (dark: number, light: number, wide: number): string => {
+  const sheet = document.createElement("canvas");
+  const pen = sheet.getContext("2d");
+
+  sheet.width = wide;
+  sheet.height = wide / 2;
+
+  if (pen !== null) {
+    pen.fillStyle = `rgb(${dark}, ${dark}, ${dark})`;
+    pen.fillRect(0, 0, wide, wide);
+    pen.fillStyle = `rgb(${light}, ${light}, ${light})`;
+
+    for (let left = 0; left < wide; left += 8) {
+      pen.fillRect(left, 0, 4, wide);
+    }
+  }
+
+  return `url(${sheet.toDataURL("image/png")})`;
+};
+
+describe("contrast over an opaque image in a fixed layer", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    reset();
+  });
+
+  it.for([
+    { dark: 0, light: 255, size: "auto", want: "review", wide: 8 },
+    {
+      dark: 90,
+      light: 140,
+      size: "cover",
+      want: REPLAYS ? "certain" : "review",
+      wide: 400,
+    },
+  ])(
+    "judges text over stripes from $dark to $light at size $size by every tone they have",
+    async ({ dark, light, size, want, wide }) => {
+      const type = `data-expect="contrast:${want}" style="color: rgb(95, 95, 95); font: 16px/24px sans-serif"`;
+
+      document.body.innerHTML = `
+        <main style="position: relative; height: 2000px; background: rgb(250, 250, 250)">
+          <div style="position: fixed; inset: -20px; background: ${stripes(dark, light, wide)} 0 0 / ${size}"></div>
+          <div style="position: relative; margin-left: 300px"><a ${type}>Reports are ready</a></div>
+          <header style="position: sticky; top: 0; z-index: 3; width: 200px"><a ${type}>Changelog</a></header>
+        </main>`;
+
+      engine = await audit("aa", [contrast]);
+
+      await replayed(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+});
+
 describe("contrast over what a fixed wrapper under the page holds", () => {
   let engine: Engine | null = null;
 

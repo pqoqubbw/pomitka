@@ -179,21 +179,7 @@ describe("text over a sticky layer of its own section", () => {
     scrollTo(0, 0);
   });
 
-  const PASSES = 'data-expect=""';
-
   it.each([
-    [
-      "passes a header that scrolls away over an empty strip (blockrun.ai)",
-      `${bar("position: relative", PASSES)}${stage("top: 200px; height: 200px")}`,
-    ],
-    [
-      "passes a sticky header over an empty strip",
-      `${bar("position: sticky; top: 0", PASSES)}${stage("top: 200px; height: 200px")}`,
-    ],
-    [
-      "passes a fixed header over an empty strip",
-      `${bar("position: fixed; top: 0; left: 0; right: 0", PASSES)}<div style="height: 60px"></div>${stage("top: 200px; height: 200px")}`,
-    ],
     [
       "asks about a header that scrolls away over a box",
       `${bar("position: relative", REVIEW)}${stage("top: 0; height: 50px")}`,
@@ -203,11 +189,20 @@ describe("text over a sticky layer of its own section", () => {
       `${bar("position: sticky; top: 0", REVIEW)}${stage("top: 0; height: 50px")}`,
     ],
     [
-      "asks about text that scrolls up over a box",
-      `<div style="position: relative; height: 1600px">
-        <div style="position: sticky; top: 0; height: 500px; background: #fff"><div style="position: absolute; inset: 50px 0 auto; height: 60px; background: #777"></div></div>
-        <p style="position: absolute; top: 300px; margin: 0; font: 14px/20px Arial; color: #333" ${REVIEW}>Pricing</p>
-      </div><div style="height: 1500px"></div>`,
+      "asks about a fixed label that a box in a padded section reaches",
+      `${bar("position: fixed; top: 250px; left: 40px", REVIEW)}<section style="padding: 96px 0; height: 1800px; background: #fff"><div style="position: sticky; top: 0; height: 500px; background: #fff"><div style="position: absolute; top: 24px; left: 24px; width: 320px; height: 200px; background: #777"></div></div></section><div style="height: 2500px"></div>`,
+    ],
+    [
+      "asks about text that scrolls up over a sticky strip drawn below it",
+      `<style>.under::before { content: ""; display: block; position: sticky; top: 0; height: 80px; background: #777 }</style>
+      <section class="under" style="height: 2000px; background: #fff"><div style="position: relative; height: 1000px"><p style="position: absolute; top: 200px; margin: 0; font: 16px/24px Arial; color: #333" ${REVIEW}>Pricing</p></div></section>
+      <div style="height: 1500px"></div>`,
+    ],
+    [
+      "asks about text raised above a sticky strip with a z-index",
+      `<style>.raised::before { content: ""; display: block; position: sticky; top: 0; z-index: 2; height: 80px; background: #777 }</style>
+      <section class="raised" style="height: 2000px; background: #fff"><div style="position: relative; z-index: 3; height: 1000px"><p style="position: absolute; top: 200px; margin: 0; font: 16px/24px Arial; color: #333" ${REVIEW}>Pricing</p></div></section>
+      <div style="height: 1500px"></div>`,
     ],
   ])("%s at every scroll position", async (_, html) => {
     document.body.innerHTML = html;
