@@ -629,7 +629,7 @@ const fillsView = (r: DOMRect, ctx: RuleContext): boolean =>
   r.width >= ctx.win.innerWidth - SLACK &&
   r.height >= ctx.win.innerHeight - SLACK;
 
-const coversView = (r: DOMRect, ctx: RuleContext): boolean =>
+const coversView = (r: Box, ctx: RuleContext): boolean =>
   r.left <= SLACK &&
   r.top <= SLACK &&
   r.right >= ctx.win.innerWidth - SLACK &&
@@ -4896,18 +4896,21 @@ const spotlights = (
   });
 };
 
-const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
-  pin.fixed &&
-  [...(index.bands.get(pin.el)?.values() ?? [])]
+const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean => {
+  if (!pin.fixed) {
+    return false;
+  }
+
+  const { x, y } = islandOrigin(pin.el);
+
+  return [...(index.bands.get(pin.el)?.values() ?? [])]
     .flat()
     .some(
       ({ box, el, style }) =>
-        (pin.full &&
-          box.right - box.left >= ctx.win.innerWidth - SLACK &&
-          box.bottom - box.top >= ctx.win.innerHeight - SLACK &&
-          dims(el, style)) ||
+        (pin.full && coversView(shift(box, -x, -y), ctx) && dims(el, style)) ||
         spotlights(el, style, ctx)
     );
+};
 
 const MAX_CROWDS = 1000;
 
@@ -5049,12 +5052,32 @@ const dimsWords = (veil: Element, ctx: RuleContext): boolean => {
   return stillDims(veil);
 };
 
+const keepsRoom = (pin: Element): boolean => {
+  const spacer = pin.parentElement;
+
+  if (spacer === null || spacer.childElementCount > 1 || ownText(spacer)) {
+    return false;
+  }
+
+  const { position } = getComputedStyle(spacer);
+  const room = spacer.getBoundingClientRect();
+  const box = pin.getBoundingClientRect();
+
+  return (
+    (position === "static" || position === "relative") &&
+    room.width >= box.width - SLACK &&
+    room.height >= box.height - SLACK
+  );
+};
+
 const veilsOver = (ctx: RuleContext): readonly Element[] =>
   ctx.pass("cover:veils", () => {
     const index = indexOf(ctx);
 
     return index.pinned.flatMap((pin) =>
-      (pin.veil || dimsInside(pin, index, ctx)) && dimsWords(pin.el, ctx)
+      (pin.veil || dimsInside(pin, index, ctx)) &&
+      !keepsRoom(pin.el) &&
+      dimsWords(pin.el, ctx)
         ? [pin.el]
         : []
     );
