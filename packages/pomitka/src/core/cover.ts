@@ -37,7 +37,7 @@ import {
 import type { Free, Tones } from "./fills";
 import { passing } from "./flakes";
 import { FOREIGN } from "./foreign";
-import { frosted, canClip, holdsAbsolute } from "./holds";
+import { frosted, canClip, holdsAbsolute, holdsFixed } from "./holds";
 import { gradientHull, stopTones } from "./hull";
 import { CLIPS, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList, frameFills, hasFrame } from "./layers";
@@ -3218,10 +3218,37 @@ const flungFrom = (el: Element, ctx: RuleContext): DOMRect[] =>
 const framesOwn = (el: Element, s: CSSStyleDeclaration): boolean =>
   FRAMES.has(s.overflowX) && FRAMES.has(s.overflowY) && canClip(el, s);
 
-const framedBy = (rect: DOMRect, boxes: readonly Box[]): Box[] => {
-  const frame = boxOf(rect);
+const leaves = ({ el, style }: Painter, pin: Element): boolean => {
+  if (style.position === "fixed") {
+    return true;
+  }
 
-  return boxes.every((box) => contains(frame, box)) ? [...boxes] : [frame];
+  for (let at: Element | null = el; at && at !== pin; at = flatParentOf(at)) {
+    if (getComputedStyle(at).position === "fixed") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+type Held = { box: Box; painter: Painter };
+
+const framedBy = (
+  pin: Element,
+  s: CSSStyleDeclaration,
+  rect: DOMRect,
+  held: readonly Held[]
+): Box[] => {
+  const frame = boxOf(rect);
+  const past = held.filter(({ box }) => !contains(frame, box));
+  const free = holdsFixed(s)
+    ? []
+    : past.filter(({ painter }) => leaves(painter, pin));
+
+  return past.length === free.length
+    ? held.map(({ box }) => box)
+    : [frame, ...free.map(({ box }) => box)];
 };
 
 const boxesIn = (
@@ -3257,9 +3284,14 @@ const boxesIn = (
         (!ghostOf(painter, index, seen) ||
           movers.some((target) => target.contains(painter.el)))
     )
-    .map((painter) => shift(painter.box, -o.x, -o.y));
+    .map((painter) => ({ box: shift(painter.box, -o.x, -o.y), painter }));
 
-  return [...own, ...(framesOwn(pin.el, s) ? framedBy(rect, held) : held)];
+  return [
+    ...own,
+    ...(framesOwn(pin.el, s)
+      ? framedBy(pin.el, s, rect, held)
+      : held.map(({ box }) => box)),
+  ];
 };
 
 const reachIn = (

@@ -872,6 +872,18 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the panel lies over the heading",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div style="background:#fff;padding:20px;height:3000px"><p id="t" style="margin:0;width:200px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div><div style="position:fixed;top:0;left:-100vw;width:100vw;height:100vh;overflow:auto;background:#fff"><button aria-label="Menu" style="position:fixed;left:0;top:0;width:250px;height:80px;background:#222;border:0"></button></div>`,
+    name: "text under the fixed button of a closed menu",
+    why: "the overflow of the menu does not cut a fixed child",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:20px;height:3000px"><p id="t" style="margin:0;width:200px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div><div style="position:fixed;top:0;left:0;width:100vw;height:100vh;transform:translateX(-100%);overflow:auto;background:#fff"><button aria-label="Menu" style="position:fixed;left:100vw;top:0;width:250px;height:80px;background:#222;border:0"></button></div>`,
+    name: "text beside the fixed button of a closed menu that moved away by transform",
+    why: "a transformed menu holds its fixed child, so the overflow cuts it",
+  },
+  {
     expect: { "#t": "safe" },
     html: `<div style="position:relative;background:#fff"><p id="t" style="${BASE}color:#999">covered</p><div style="position:absolute;inset:0;background:#000"></div></div>`,
     name: "text covered by an opaque element",
