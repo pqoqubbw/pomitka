@@ -1221,6 +1221,42 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
+    html: `<section style="background:#2563eb"><div style="opacity:.1"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;background:rgba(255,255,255,.2);color:#fff">New</p></div></section>`,
+    name: "white label on a light pill before its reveal",
+    why: "the pill always covers the darker blue, so the label gets 3.62",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<section style="background:#111"><div style="background:rgba(255,255,255,.95)"><div style="opacity:.1"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#aaa">See pricing</p></div></div></section>`,
+    name: "gray text on a nearly white card before its reveal",
+    why: "the card always covers the dark page",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<section style="background:linear-gradient(#ddd,#ccc)"><div style="opacity:.1"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#767676">See pricing</p></div></section>`,
+    name: "gray text on a gray gradient before its reveal",
+    why: "nobody sees the white page through the gradient",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;isolation:isolate;background:#fff"><div style="position:absolute;inset:0;background:#999"></div><div style="position:relative;opacity:.1;background:rgba(0,0,0,.5)"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fff">See pricing</p></div></div>`,
+    name: "white text in a tinted card over a gray sibling before its reveal",
+    why: "the tint over the gray layer gets dark enough",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<section style="background:#000"><div style="position:relative;isolation:isolate"><div style="position:absolute;inset:0;background:#fff"></div><div style="position:relative;opacity:.1"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#999">See pricing</p></div></div></section>`,
+    name: "gray text over a white sibling before its reveal",
+    why: "the layer between the text and the black section leaves the verdict open until the block shows",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff"><div class="lazy" data-src="//www.youtube.com/embed/abc?w=560"><p id="t" style="font:16px/24px Arial;margin:0;color:#999">Loading video</p></div></div>`,
+    name: "lazy box that loads a player",
+    why: "the address names a player, not a picture",
+  },
+  {
+    expect: { "#t": "certain" },
     html: `<div style="background:#fff;padding:20px"><div style="opacity:.35;transition:background-color .2s;color:#111;font:16px/24px Arial"><span id="t">Archived plan</span> <b aria-hidden="true">Old</b></div></div>`,
     name: "dim block with an inline transition on its fill",
     why: "the transition does not touch the opacity",

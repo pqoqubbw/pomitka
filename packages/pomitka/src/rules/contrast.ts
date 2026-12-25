@@ -15438,8 +15438,8 @@ const PICTURE_FILE = /\.(?:avif|gif|jpe?g|png|svg|webp)\b/iu;
 
 const PICTURE_URL = /^\s*(?:url\(|data:image\/|https?:|\/)/iu;
 
-const SIZED_FILE =
-  /^\s*(?:https?:)?\/\/[^?]*\?(?:.*&)?(?:crop|fit|fm|h|height|w|width)=/iu;
+const PICTURE_HOST =
+  /^\s*(?:https?:)?\/\/(?:[^/?]*\.)?(?:images?|imgix|imgs?|photos?)\b[^/?]*\/|\?(?:.*&)?(?:crop|fit|fm)=/iu;
 
 const STAND_IN = 2;
 
@@ -15461,7 +15461,9 @@ const namesFill = (el: Element): boolean =>
     PICTURE_FILE.test(attrOf(el, name) ?? "")
   ) ||
   (el.matches(LAZY_BOX) &&
-    LAZY_SOURCE_NAMES.some((name) => SIZED_FILE.test(attrOf(el, name) ?? "")));
+    LAZY_SOURCE_NAMES.some((name) =>
+      PICTURE_HOST.test(attrOf(el, name) ?? "")
+    ));
 
 const unfilled = (el: Element): boolean => {
   if (!namesFill(el)) {
@@ -15561,101 +15563,27 @@ const faintBlockOf = (el: Element, ctx: RuleContext): Element | null => {
   return null;
 };
 
-const HEX_BYTES = /^#(?<r>[\da-f]{2})(?<g>[\da-f]{2})(?<b>[\da-f]{2})$/iu;
-
-const rgbaOf = (css: string): Rgba | null => {
-  const bytes = HEX_BYTES.exec(css)?.groups;
-
-  return (
-    parseColor(
-      bytes === undefined
-        ? css
-        : `rgb(${[bytes.r, bytes.g, bytes.b].map((byte) => Number.parseInt(byte ?? "0", 16)).join(" ")})`
-    )?.rgba ?? null
-  );
-};
-
-const darkAndLight = (tones: readonly Rgba[]): Rgba[] => {
-  const sorted = tones.toSorted((a, b) => luminance(a) - luminance(b));
-
-  return [...sorted.slice(0, 1), ...sorted.slice(-1)];
-};
-
-const coatedBy = (coat: readonly Rgba[], backs: readonly Rgba[]): Rgba[] =>
-  darkAndLight([
-    ...backs,
-    ...coat.flatMap((tone) => backs.map((back) => onto(tone, back))),
-  ]);
-
-const coatedAll = (
-  coats: readonly (readonly Rgba[])[],
-  floor: readonly Rgba[]
-): readonly Rgba[] => {
-  let backs = floor;
-
-  for (const coat of coats.toReversed()) {
-    backs = coatedBy(coat, backs);
-  }
-
-  return backs;
-};
-
-const spans = (backs: readonly Rgba[], tone: Rgba): boolean => {
-  const levels = backs.map(luminance);
-  const level = luminance(tone);
-
-  return (
-    level > Math.min(...levels) - SAME_TONE &&
-    level < Math.max(...levels) + SAME_TONE
-  );
-};
-
 const passesUnfaded = (
   el: Element,
   block: Element,
-  { data }: Finding,
   ctx: RuleContext
 ): boolean => {
-  const style = getComputedStyle(el);
-  const ink = parseColor(style.webkitTextFillColor || style.color)?.rgba;
-  const painted = rgbaOf(String(data?.bg ?? ""));
-  const outer: Rgba[][] = [];
-  const inner: Rgba[][] = [];
-  let base = canvasColor(ctx).color;
-  let inside = true;
+  const last = { ...LAST };
 
-  if (ink === undefined || ink.a <= ASLEEP) {
-    return true;
-  }
-
-  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
-    const { bg, style: around } = readLayer(at, ctx);
-    const pictured = around.backgroundImage !== "none";
-    const coat = pictured ? paintCoat(around) : [[bg]];
-
-    if (coat === null) {
-      return true;
+  try {
+    for (
+      let at = parentOf(el);
+      at !== null && block.contains(at);
+      at = parentOf(at)
+    ) {
+      HELD.set(at, 1);
     }
 
-    (inside ? inner : outer).push(coat.flat());
-
-    if (bg.a === 1 || (pictured && opaqueGradient(around))) {
-      base = bg.a === 1 ? bg : base;
-
-      break;
-    }
-
-    inside &&= at !== block;
+    return checkWith(el, ctx)?.tier !== "certain";
+  } finally {
+    HELD.clear();
+    Object.assign(LAST, last);
   }
-
-  const backs = coatedAll(inner, coatedAll(outer, [base]));
-
-  return [
-    ...backs,
-    ...(inside || painted === null || spans(backs, painted)
-      ? []
-      : coatedAll(inner, [painted])),
-  ].some((back) => contrastRatio(onto(ink, back), back) >= Number(data?.need));
 };
 
 const faintly = (
@@ -15665,9 +15593,7 @@ const faintly = (
 ): Finding | null => {
   const block = found?.tier === "certain" ? faintBlockOf(el, ctx) : null;
 
-  return found !== null &&
-    block !== null &&
-    passesUnfaded(el, block, found, ctx)
+  return found !== null && block !== null && passesUnfaded(el, block, ctx)
     ? asReveal(found, FAINT_REASON)
     : found;
 };
@@ -16165,10 +16091,17 @@ const shortValue = (css: string): string => {
     : `${wide.space} ${(wide.channels ?? "").trim().split(/\s+/u).map(channelText).join(" ")}`;
 };
 
-const lumaOf = (css: string): number => {
-  const color = rgbaOf(css);
+const HEX_BYTES = /^#(?<r>[\da-f]{2})(?<g>[\da-f]{2})(?<b>[\da-f]{2})$/iu;
 
-  return color === null ? 0 : luminance(color);
+const lumaOf = (css: string): number => {
+  const bytes = HEX_BYTES.exec(css)?.groups;
+  const parsed = parseColor(
+    bytes === undefined
+      ? css
+      : `rgb(${[bytes.r, bytes.g, bytes.b].map((byte) => Number.parseInt(byte ?? "0", 16)).join(" ")})`
+  );
+
+  return parsed ? luminance(parsed.rgba) : 0;
 };
 
 const reviewLine = (issue: Issue): string | null =>
