@@ -14405,6 +14405,28 @@ const castUnseen = (
   need: number
 ): boolean => visibleShadow(castBy(sample.style)) && worst < need;
 
+const ownFailure = (
+  el: Element,
+  sample: Sample,
+  found: Finding | null,
+  outcome: Outcome,
+  ctx: RuleContext
+): Finding | null => {
+  if (
+    found === null ||
+    outcome.waits ||
+    outcome.loose ||
+    !failsBare(found, needOf(sample, ctx)) ||
+    !onOwnFill(el, sample, outcome, ctx)
+  ) {
+    return null;
+  }
+
+  const { reason: _reason, ...bare } = found;
+
+  return { ...bare, tier: "certain" };
+};
+
 const replayed = (
   el: Element,
   found: Finding | null,
@@ -14450,7 +14472,10 @@ const replayed = (
   const need = needOf(sample, ctx);
 
   if (castUnseen(sample, outcome, need)) {
-    return waitsWith(el, found, outcome, ctx);
+    return (
+      ownFailure(el, sample, found, outcome, ctx) ??
+      waitsWith(el, found, outcome, ctx)
+    );
   }
 
   if (found !== null && approximate(found)) {

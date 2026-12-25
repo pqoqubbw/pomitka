@@ -39,7 +39,22 @@ const SUNKEN = [40, 44, 48, 52, 56]
 const raised = (fill: string, ink: string, shadow: string): string =>
   `<button type="button" style="width:155px;height:40px;padding:0;border:0;border-radius:999px;background:${fill};box-shadow:${shadow};font:14px/20px sans-serif;color:${ink}"><span id="t">Copy the command</span></button>`;
 
+const layeredButton = (top: string, shadow: string): string =>
+  `<a href="#start" style="position:relative;display:inline-block;overflow:hidden;box-sizing:border-box;width:95px;height:34px;padding:9px 0;border-radius:6px;background:#8ac539;color:#fff;font:600 12px/15px sans-serif;text-align:center;text-decoration:none;text-shadow:${shadow}"><div style="position:absolute;inset:0;border-radius:2px;background:#2a282f"></div><div style="position:absolute;inset:0;border-radius:2px;background:${top}"></div><div style="position:relative"><span id="t">Get started</span></div></a>`;
+
 const CONTRAST: readonly EdgeCase[] = [
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: layeredButton("#8ac539", "rgb(0 0 0 / 0.2) 0 0 1px"),
+    name: "brandwatch.com button with a hover layer hidden under its fill",
+    why: "white on #8ac539 is 2.07:1, and 3.19:1 where the shadow is darkest; the dark layer never shows",
+  },
+  {
+    expect: { "#t": "review" },
+    html: layeredButton("rgb(138 197 57 / 0.75)", "rgb(0 0 0 / 0.2) 0 0 1px"),
+    name: "button whose dark layer shows through its fill",
+    why: "the painted fill is near 3.1:1 and the shadow lifts it to about 4.7:1, so the 3.19:1 measured on #8ac539 proves nothing",
+  },
   {
     expect: { "#t": "certain" },
     html: raised("#ff5200", "#fff", RAISED),
