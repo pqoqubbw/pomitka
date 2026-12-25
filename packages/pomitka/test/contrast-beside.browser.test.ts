@@ -884,6 +884,24 @@ describe("contrast of text beside decoration that never reaches it", () => {
       500,
     ],
     [
+      "mid-page on a page that cuts its width",
+      "body { overflow-x: hidden }",
+      "",
+      500,
+    ],
+    [
+      "mid-page on a page with a fixed scroll bar",
+      "html { overflow-y: scroll }",
+      "",
+      500,
+    ],
+    [
+      "mid-page in a grid",
+      "body { display: grid; grid-template-rows: auto 1fr }",
+      "",
+      500,
+    ],
+    [
       "mid-page as a shifted link",
       "#skip { top: -20px; transform: translateY(-100%) }",
       "",
@@ -963,13 +981,28 @@ describe("contrast of text beside decoration that never reaches it", () => {
   );
 
   it.each([
-    ["transform", "transform: translateY(-100%)"],
-    ["translate", "translate: 0 -100%"],
-    ["top", "top: -60px"],
+    ["transform", "transform: translateY(-100%)", ""],
+    ["translate", "translate: 0 -100%", ""],
+    ["top", "top: -60px", ""],
+    [
+      "transform in a grid",
+      "transform: translateY(-100%)",
+      "display: grid; grid-template-rows: auto 1fr",
+    ],
+    [
+      "top in a grid",
+      "top: -60px",
+      "display: grid; grid-template-rows: auto 1fr",
+    ],
+    [
+      "transform on a page that cuts its width",
+      "transform: translateY(-100%)",
+      "overflow-x: hidden",
+    ],
   ])(
     "keeps the verdicts of a sticky header that hides by its %s",
-    async (_, hidden) => {
-      document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+    async (_, hidden, page) => {
+      document.body.innerHTML = `<style>${BASE} body { margin: 0; ${page} }
       header { position: sticky; top: 0; height: 60px; background: #fff }
       header.hide { ${hidden} }
       #skip { position: absolute; top: -40px; color: #aaa; background: #fff }
@@ -1022,6 +1055,19 @@ describe("contrast of text beside decoration that never reaches it", () => {
       '<div style="position: sticky; top: 0; height: 30px"></div>',
       "top: -40px",
       "",
+    ],
+    [
+      "a sticky header under a relative banner",
+      '<div style="position: relative; height: 40px"></div>',
+      "top: -40px",
+      "",
+    ],
+    ["a sticky header after bare words", "Sale", "top: -40px", ""],
+    [
+      "a sticky header in a grid",
+      "",
+      "top: -40px",
+      "body { display: grid; grid-template-rows: auto 1fr }",
     ],
     [
       "a stacked card",

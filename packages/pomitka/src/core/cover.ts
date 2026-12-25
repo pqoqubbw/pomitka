@@ -4316,14 +4316,12 @@ const flowsDown = (s: CSSStyleDeclaration): boolean =>
     s.flexDirection === "column" &&
     ["flex-start", "normal", "start"].includes(s.justifyContent));
 
-const bareBefore = (el: Element, block: Element): boolean => {
-  const fore = getComputedStyle(block, "::before");
-
-  if (!["none", "normal"].includes(fore.content) && !outOfFlow(fore)) {
-    return false;
-  }
-
-  for (let at = el.previousSibling; at; at = at.previousSibling) {
+const bareFrom = (el: Element, prev: Element | null): boolean => {
+  for (
+    let at = el.previousSibling;
+    at && at !== prev;
+    at = at.previousSibling
+  ) {
     if (at instanceof Text && at.data.trim() !== "") {
       return false;
     }
@@ -4342,8 +4340,10 @@ const firstTop = (
 ): number | null => {
   const inset =
     leadingNumber(held.borderTopWidth) + leadingNumber(held.paddingTop);
+  const fore = getComputedStyle(block, "::before");
 
-  return lead > 0 && inset === 0 && held.display !== "flex"
+  return (lead > 0 && inset === 0 && held.display !== "flex") ||
+    !(["none", "normal"].includes(fore.content) || outOfFlow(fore))
     ? null
     : block.getBoundingClientRect().top -
         (viewportFlow(block) ? 0 : block.scrollTop) +
@@ -4352,7 +4352,10 @@ const firstTop = (
 };
 
 const plainlyPlaced = (s: CSSStyleDeclaration): boolean =>
-  (s.position === "static" || s.position === "sticky") &&
+  (s.position === "static" ||
+    s.position === "sticky" ||
+    (s.position === "relative" &&
+      [s.bottom, s.top].every((at) => at === "auto" || at === "0px"))) &&
   s.float === "none" &&
   s.display !== "contents" &&
   s.order === PLAIN_ORDER &&
@@ -4368,8 +4371,7 @@ const homeTop = (el: Element, left = MAX_STACK): number | null => {
     left === 0 ||
     own.float !== "none" ||
     own.order !== PLAIN_ORDER ||
-    !(lead >= 0) ||
-    !bareBefore(el, block)
+    !(lead >= 0)
   ) {
     return null;
   }
@@ -4384,6 +4386,10 @@ const homeTop = (el: Element, left = MAX_STACK): number | null => {
 
   while (prev !== null && outOfFlow(getComputedStyle(prev))) {
     prev = prev.previousElementSibling;
+  }
+
+  if (!bareFrom(el, prev)) {
+    return null;
   }
 
   if (prev === null) {
@@ -4442,10 +4448,12 @@ const aboveStop = (
   const { top } = sticky.getBoundingClientRect();
   const stop = line + leadingNumber(s.top);
   const home = homeTop(sticky);
+  const hangs = (start: number): boolean =>
+    Math.max(start, stop) + rect.bottom - top <= edge;
 
   return home === null
-    ? rect.bottom <= edge && Math.abs(top - liftOf(sticky, s) - stop) < 1
-    : Math.max(home + moved, stop) + rect.bottom - top <= edge;
+    ? hangs(edge) && Math.abs(top - liftOf(sticky, s) - stop) < 1
+    : hangs(home + moved);
 };
 
 const stopIn = (
@@ -4497,7 +4505,7 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
 
     const pins = s.position === "sticky";
 
-    if (!canClip(node, s)) {
+    if (!canClip(node, s) || viewportFlow(node)) {
       sticky = pins ? node : sticky;
       continue;
     }
