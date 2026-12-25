@@ -55,7 +55,17 @@ const slotted = (shadow: string, light: string, host = ""): string =>
     `<div is-host style="${host}"><template shadowrootmode="open">${shadow}</template>${light}</div>`
   );
 
+const overlay = (tint: string, color: string): string =>
+  group(
+    FADED,
+    `<div style="position: absolute; inset: 0; background: ${tint}"></div>${group(`background: rgba(255, 255, 255, 0.05); ${GLASS}`, text(color))}`
+  );
+
 const ASKED: [name: string, html: string, css?: string][] = [
+  [
+    "a tint that a glass card above it paints twice",
+    page(NAVY, overlay("rgba(255, 255, 255, 0.18)", "#fff")),
+  ],
   [
     "two dark sheets in a group that faded in",
     page(PALE, group(FADED, `${sheets(DARK, DARK)}${text("#dcdcdc")}`)),
@@ -170,6 +180,26 @@ const ASKED: [name: string, html: string, css?: string][] = [
     page("#94a3b8", group(GLASS, `${sheets(THIN, THIN)}${text("#111")}`)),
   ],
   [
+    "a dark sheet and an inset shadow that only save the text together",
+    page(
+      "#fff",
+      group(
+        `${GLASS}; background: rgba(0, 0, 0, 0.2); box-shadow: inset 0 0 40px 40px rgba(0, 0, 0, 0.2)`,
+        `${sheets("background: rgba(0, 0, 0, 0.25)")}${text("#fff")}`
+      )
+    ),
+  ],
+  [
+    "a dark sheet in a group that has only an inset shadow",
+    page(
+      "#fff",
+      group(
+        "will-change: opacity; box-shadow: inset 0 0 0 99px rgba(0, 0, 0, 0.25)",
+        `${sheets("background: rgba(0, 0, 0, 0.25)")}${text("#fff")}`
+      )
+    ),
+  ],
+  [
     "a plain tint in a glass link in a glass bar",
     page(
       NAVY,
@@ -212,6 +242,30 @@ const QUIET: [name: string, html: string][] = [
         `<span style="display: inline-block; margin-right: 8px; padding: 4px 10px; background: rgba(255, 255, 255, 0.1); ${GLASS}; color: #fff; font: 13px/20px Arial">Chip</span>`.repeat(
           3
         )
+      )
+    ),
+  ],
+  [
+    "a faint tint under a glass card in one group",
+    page(NAVY, overlay("rgba(255, 255, 255, 0.08)", "#fff")),
+  ],
+  [
+    "a gradient under a glass card in one group",
+    page(
+      "#0b1020",
+      overlay(
+        "linear-gradient(90deg, rgba(99, 102, 241, 0.2), rgba(236, 72, 153, 0.2))",
+        "#fff"
+      )
+    ),
+  ],
+  [
+    "a tint under a blur sheet without a tint",
+    page(
+      "#0f172a",
+      group(
+        FADED,
+        `<div style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.06)"></div>${sheets("")}${text("#fff")}`
       )
     ),
   ],
@@ -269,6 +323,15 @@ describe("contrast on sheets of glass in one group", () => {
     await settle(engine);
 
     expect(tiers(engine)).toStrictEqual(REPLAYS ? [] : ["review"]);
+  });
+
+  it("fails text that no number of layers of the tint can save", async () => {
+    show(page("#fff", overlay("rgba(255, 255, 255, 0.08)", "#ccc")));
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(tiers(engine)).toStrictEqual(["certain"]);
   });
 
   it("adds up glass sheets that lie outside any group", async () => {
