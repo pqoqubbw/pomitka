@@ -47,8 +47,8 @@ const matched = (file: string, list: readonly Equivalent[]): string[] =>
     .filter((mutation) => equivalentOf(mutation, list) !== undefined)
     .map((mutation) => `${mutation.kind} ${mutation.line}`);
 
-const sourceOf = (entry: Equivalent): string =>
-  readFileSync(path.join(RULES, `${entry.file}.ts`), "utf-8");
+const sourceOf = (file: string): string =>
+  readFileSync(path.join(RULES, `${file}.ts`), "utf-8");
 
 describe("equivalent mutants", () => {
   it("matches a mutant by rule file, kind and full source text", () => {
@@ -82,11 +82,16 @@ describe("equivalent mutants", () => {
   });
 
   it("lists only mutants a real run still plans, each exactly once", () => {
+    const planned = new Map(
+      [...new Set(EQUIVALENT.map(({ file }) => file))].map((file) => [
+        file,
+        mutationsOf(`src/rules/${file}.ts`, sourceOf(file)),
+      ])
+    );
     const counts = EQUIVALENT.map((entry) => {
-      const found = mutationsOf(
-        `src/rules/${entry.file}.ts`,
-        sourceOf(entry)
-      ).filter((mutation) => equivalentOf(mutation, [entry]) !== undefined);
+      const found = (planned.get(entry.file) ?? []).filter(
+        (mutation) => equivalentOf(mutation, [entry]) !== undefined
+      );
 
       return `${entry.file} ${entry.kind} ${entry.source}: ${found.length}`;
     });
