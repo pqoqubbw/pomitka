@@ -9411,16 +9411,11 @@ const endsUnder = (
 const outOfPicture = (
   node: Element,
   judge: Judge,
-  {
-    away,
-    ctx,
-    plain,
-    still,
-  }: { away: boolean; ctx: RuleContext; plain: boolean; still: boolean }
+  { ctx, plain, still }: { ctx: RuleContext; plain: boolean; still: boolean }
 ): boolean =>
   underFloor(node, judge, plain) ||
   behindHider(node, judge, plain, ctx) ||
-  (plain && still && !away && leftBehind(node, judge, ctx));
+  (plain && still && leftBehind(node, judge, ctx));
 
 const judgeFor = (
   node: Element,
@@ -9450,7 +9445,7 @@ const heldBeside = (
     return known;
   }
 
-  if (outOfPicture(node, judge, { away, ctx, plain, still })) {
+  if (outOfPicture(node, judge, { ctx, plain, still })) {
     return true;
   }
 

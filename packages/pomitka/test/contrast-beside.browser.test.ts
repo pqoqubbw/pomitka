@@ -1220,6 +1220,38 @@ describe("contrast of text beside decoration that never reaches it", () => {
     expect(verdictsOf(engine).row).toBe("certain");
   });
 
+  it("keeps one verdict for prices that scroll under an arrow button (decrypt.co)", async () => {
+    const price = (id: string): string =>
+      `<li><a id="${id}">$1,568.40</a></li>`;
+
+    document.body.innerHTML = `<style>${BASE}
+      #list { position: relative; width: 600px; margin: 20px; background: #fff; font: 16px/24px Arial }
+      ul { display: flex; overflow-x: auto; margin: 0; padding: 0; list-style: none }
+      li { flex: none; width: 200px }
+      a { display: block; padding: 10px 40px; background: #fff; color: #555 }
+      button { position: absolute; z-index: 2; top: 8px; left: -10px; width: 28px; height: 28px; padding: 0; border: 1px solid #000; background: #fff; opacity: 0.35 }
+      #last { padding: 10px 0 10px 120px }</style>
+      <div id="list"><ul>${["one", "two", "three", "four", "last"].map(price).join("")}</ul>
+      <button aria-label="Back"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" stroke="#000" fill="none"/></svg></button></div>`;
+
+    const list = document.querySelector("ul");
+    const engine = await audit("aa", [contrast]);
+    const seen: unknown[] = [];
+
+    engines.push(engine);
+
+    for (const x of [0, 180, 230, 400, 0]) {
+      list?.scrollTo(x, 0);
+      // eslint-disable-next-line no-await-in-loop
+      await settle(engine);
+      seen.push(new Set(Object.values(verdictsOf(engine))));
+    }
+
+    expect(seen).toStrictEqual(
+      Array.from({ length: 5 }, () => new Set(["pass"]))
+    );
+  });
+
   it.runIf(REPLAYS)("reads an empty image as no image", async () => {
     document.body.innerHTML = `<style>${BASE}
       main { padding: 40px 40px 40px 55%; background: #fff ${SPLIT} 0 0 / 100% 100% }
