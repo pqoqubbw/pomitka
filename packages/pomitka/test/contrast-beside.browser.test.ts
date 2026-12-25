@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "vitest/browser";
 
+import { OPEN_MS } from "../src/core/opening";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, REPLAYS } from "./helpers";
+import { audit, REPLAYS, sleep } from "./helpers";
 import { replayed } from "./replayed";
 import { settle } from "./settle";
 
@@ -700,27 +701,99 @@ describe("contrast of text beside decoration that never reaches it", () => {
     expect(closed.answer).toBe("pass");
   });
 
-  it("judges a menu that opens in a sticky header while the page is scrolled", async () => {
-    document.body.innerHTML = `<style>${BASE}
-      header { position: sticky; top: 0; z-index: 5; background: #fff }
-      .menu { height: 0; overflow: hidden }
-      #toggle:checked ~ .menu { height: auto }</style>
+  it.each([
+    [
+      "opens",
+      "header { position: sticky } .menu { height: 0; overflow: hidden } #toggle:checked ~ .menu { height: auto }",
+    ],
+    [
+      "grows",
+      "header { position: sticky; height: 30px; overflow: hidden } header:has(#toggle:checked) { height: 200px } .menu { padding-top: 20px }",
+    ],
+    [
+      "grows in a fixed bar",
+      "header { position: fixed; height: 30px; overflow: hidden } header:has(#toggle:checked) { height: 200px } .menu { padding-top: 20px }",
+    ],
+  ])(
+    "judges a menu that %s in a header while the page is scrolled",
+    async (_name, css) => {
+      document.body.innerHTML = `<style>${BASE}
+      header { top: 0; z-index: 5; background: #fff } #toggle { display: block; margin: 0; height: 24px } ${css}</style>
       <header><input type="checkbox" id="toggle" aria-label="Open" /><div class="menu"><p id="item" style="margin: 0; color: #aaa">Pricing and plans</p></div></header>
       <div style="height: 3000px"></div>`;
 
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      scrollTo(0, 500);
+      await settle(engine);
+      document.querySelector<HTMLInputElement>("#toggle")?.click();
+
+      await vi.waitFor(() => {
+        expect(verdictsOf(engine).item).toBe("certain");
+      });
+
+      scrollTo(0, 0);
+    }
+  );
+
+  it("follows a menu every time it opens and closes", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      .menu { height: 0; overflow: hidden }
+      #toggle:checked ~ .menu { height: auto }</style>
+      <input type="checkbox" id="toggle" aria-label="Open" /><div class="menu"><p id="item" style="margin: 0; color: #aaa">Pricing and plans</p></div>`;
+
     const engine = await audit("aa", [contrast]);
+    const toggle = document.querySelector<HTMLInputElement>("#toggle");
 
     engines.push(engine);
     await settle(engine);
-    scrollTo(0, 500);
-    await settle(engine);
-    document.querySelector<HTMLInputElement>("#toggle")?.click();
 
-    await vi.waitFor(() => {
-      expect(verdictsOf(engine).item).toBe("certain");
-    });
+    for (let turn = 0; turn < 4; turn += 1) {
+      for (const verdict of ["certain", "pass"]) {
+        toggle?.click();
 
-    scrollTo(0, 0);
+        await vi.waitFor(() => {
+          expect(verdictsOf(engine).item).toBe(verdict);
+        });
+      }
+    }
+  });
+
+  it("holds one answer for a line that types itself in a loop", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      #typed { margin: 0; overflow: hidden; white-space: nowrap; color: #999 }</style>
+      <p id="typed"><span id="words">Type and ship</span></p>`;
+
+    const typing = document.querySelector("#typed")?.animate(
+      [
+        { offset: 0, width: "0px" },
+        { offset: 0.2, width: "0px" },
+        { offset: 0.4, width: "200px" },
+        { offset: 1, width: "200px" },
+      ],
+      { duration: 8000, iterations: Number.POSITIVE_INFINITY }
+    );
+
+    typing?.pause();
+
+    const engine = await audit("aa", [contrast]);
+    const seen: unknown[] = [];
+
+    engines.push(engine);
+
+    for (const at of [0, 5000, 8000, 13_000]) {
+      if (typing) {
+        typing.currentTime = at;
+      }
+
+      await sleep(OPEN_MS * 2);
+      await settle(engine);
+      seen.push(verdictsOf(engine).words);
+    }
+
+    expect(new Set(seen).size).toBe(1);
   });
 
   it("asks about floated text in a body of no height that lends its overflow", async () => {

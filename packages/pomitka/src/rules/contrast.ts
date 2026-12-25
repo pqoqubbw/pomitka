@@ -13819,7 +13819,8 @@ const atHome = (
   const home =
     LAST.held ||
     found?.reason === MOVING_REASON ||
-    (found === null && shutBox(el) !== null)
+    (found === null &&
+      (shutBox(el) !== null || reachStop(el, wordsRect(el)) !== null))
       ? null
       : homeOf(el, ctx);
 

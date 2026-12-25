@@ -1,8 +1,9 @@
 import type { RuleContext } from "../types";
+import { flatParentOf } from "./el";
 import { recheckQuietly } from "./later";
+import { everlasting } from "./pulse";
 
 type Watched = {
-  opened: number[];
   room: number;
   shut: boolean | null;
   texts: Set<WeakRef<Element>>;
@@ -12,15 +13,15 @@ type Openings = {
   boxes: WeakMap<Element, Watched>;
   holders: WeakMap<Element, Element>;
   observer: ResizeObserver;
+  refs: WeakMap<Element, WeakRef<Element>>;
 };
 
 const OPEN_MS = 100;
 
-const MAX_OPENINGS = 3;
-
-const OPENINGS_MS = 15_000;
-
 const ROOM = 64;
+
+const SIZES =
+  /width|height|(?:block|inline)size|padding|margin|inset|flex|grid|gap|zoom|fontsize|^(?:top|right|bottom|left)$/iu;
 
 const OPENINGS = new WeakMap<RuleContext, Openings>();
 
@@ -34,19 +35,25 @@ const prune = (watched: Watched): void => {
   watched.room = Math.max(ROOM, watched.texts.size * 2);
 };
 
-const restless = (watched: Watched, shut: boolean): boolean => {
-  if (shut || watched.shut !== true) {
-    return false;
+const loops = (box: Element): boolean => {
+  for (let node: Element | null = box; node; node = flatParentOf(node)) {
+    const resized = Element.prototype.getAnimations
+      .call(node)
+      .some(
+        (animation) =>
+          everlasting(animation) &&
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect
+            .getKeyframes()
+            .some((keys) => Object.keys(keys).some((name) => SIZES.test(name)))
+      );
+
+    if (resized) {
+      return true;
+    }
   }
 
-  const now = performance.now();
-
-  watched.opened = [
-    ...watched.opened.filter((at) => now - at < OPENINGS_MS),
-    now,
-  ];
-
-  return watched.opened.length >= MAX_OPENINGS;
+  return false;
 };
 
 const wake = (
@@ -64,7 +71,6 @@ const wake = (
 
   const shut = box.clientHeight === 0 || box.clientWidth === 0;
   const first = watched.shut === null;
-  const done = restless(watched, shut);
 
   watched.shut = shut;
 
@@ -74,20 +80,19 @@ const wake = (
 
   prune(watched);
 
+  if (watched.texts.size === 0 || loops(box)) {
+    observer.unobserve(box);
+    boxes.delete(box);
+
+    return;
+  }
+
   for (const ref of watched.texts) {
     const text = ref.deref();
 
     if (text !== undefined && holders.get(text) === box) {
       recheckQuietly(ctx, OPEN_MS, text);
     }
-  }
-
-  if (done || watched.texts.size === 0) {
-    observer.unobserve(box);
-  }
-
-  if (watched.texts.size === 0) {
-    boxes.delete(box);
   }
 };
 
@@ -118,6 +123,7 @@ const openingsOf = (ctx: RuleContext): Openings => {
     boxes: new WeakMap(),
     holders: new WeakMap(),
     observer,
+    refs: new WeakMap(),
   };
 
   OPENINGS.set(ctx, made);
@@ -126,7 +132,7 @@ const openingsOf = (ctx: RuleContext): Openings => {
 };
 
 const wakeOnOpen = (ctx: RuleContext, box: Element, text: Element): void => {
-  const { boxes, holders, observer } = openingsOf(ctx);
+  const { boxes, holders, observer, refs } = openingsOf(ctx);
 
   if (holders.get(text) === box && boxes.has(box)) {
     return;
@@ -134,7 +140,6 @@ const wakeOnOpen = (ctx: RuleContext, box: Element, text: Element): void => {
 
   const known = boxes.get(box);
   const watched = known ?? {
-    opened: [],
     room: ROOM,
     shut: null,
     texts: new Set(),
@@ -144,7 +149,10 @@ const wakeOnOpen = (ctx: RuleContext, box: Element, text: Element): void => {
     prune(watched);
   }
 
-  watched.texts.add(new WeakRef(text));
+  const ref = refs.get(text) ?? new WeakRef(text);
+
+  refs.set(text, ref);
+  watched.texts.add(ref);
   holders.set(text, box);
 
   if (known === undefined) {
@@ -153,4 +161,4 @@ const wakeOnOpen = (ctx: RuleContext, box: Element, text: Element): void => {
   }
 };
 
-export { wakeOnOpen };
+export { OPEN_MS, wakeOnOpen };

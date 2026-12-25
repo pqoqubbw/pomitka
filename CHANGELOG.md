@@ -208,6 +208,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer asks about the text of a closed accordion because of what stands below it.
 - `contrast` judges text in a closed or shortened box again when `:hover`, a checkbox or a script animation opens it, in fixed and sticky headers too.
 - `contrast` reports a full-screen layer as dimming the page only when it paints above some text. A tinted background layer behind the content no longer counts.
+- `contrast` gives a code block that scrolls inside itself one answer at every scroll position when a fixed layer covers part of the page.
 - `contrast` places a pseudo-element of a link that wraps over several lines from the first line, as browsers do. Its box used to land over other text.
 - A cookie banner that dims the page with a `::before`, such as iubenda's, counts as one finding, like any other dimmed page. Every text behind it used to be `review`.
 - `contrast` compares letters, not line boxes, when two lines of text stand close together. A two-color heading with a tight `line-height` used to be `review`.

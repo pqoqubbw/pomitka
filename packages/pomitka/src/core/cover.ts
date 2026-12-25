@@ -3,7 +3,7 @@ import { clipRects, clipsAway, insetRect } from "./clip";
 import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
-import { clippedAway, tagOf } from "./dom";
+import { clippedAway, tagOf, visuallyHidden } from "./dom";
 import { closestOf, flatParentOf, isStubbed, matchesOf, parentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
@@ -2253,40 +2253,6 @@ const prepareCover = function* prepareCover(
   };
 };
 
-const VEILS = new WeakMap<RuleContext, readonly Element[]>();
-
-const veilsOf = (index: Index): Element[] =>
-  index.pinned.flatMap((pin) => (pin.full ? [pin.el] : []));
-
-const stillVeils = (el: Element, ctx: RuleContext): boolean =>
-  el.isConnected &&
-  el.checkVisibility(SHOWN) &&
-  fillsView(el.getBoundingClientRect(), ctx);
-
-const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
-  const { index } = boxOfPass(ctx);
-  const before = VEILS.get(ctx) ?? [];
-
-  if (index === null) {
-    const gone = before.some((el) => !stillVeils(el, ctx));
-
-    if (gone) {
-      VEILS.set(ctx, []);
-    }
-
-    return gone;
-  }
-
-  const now = veilsOf(index);
-
-  VEILS.set(ctx, now);
-
-  return (
-    !settled &&
-    (now.length !== before.length || now.some((el, at) => el !== before[at]))
-  );
-};
-
 const overText = (
   el: Element,
   owner: Element,
@@ -4184,7 +4150,12 @@ const unscrolled = (el: Element, text: DOMRect): Box | null => {
     }
   }
 
-  return shift(boxOf(text), x, y);
+  const held =
+    scrolls(getComputedStyle(el)) &&
+    !viewportFlow(el) &&
+    (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth);
+
+  return shift(boxOf(held ? el.getBoundingClientRect() : text), x, y);
 };
 
 const restUnder = (
@@ -4500,35 +4471,76 @@ const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
         spotlights(el, style, ctx)
     );
 
-const MAX_WORDS = 300;
+const MAX_CROWDS = 1000;
 
-const wordsOn = (ctx: RuleContext): readonly Element[] =>
-  ctx.pass("cover:words", () => {
-    const found = new Set<Element>();
-    const walk = DOC.createTreeWalker(
-      document,
-      DOC.documentElement(document),
-      NodeFilter.SHOW_TEXT
+const standOf = (el: Element | null): string => {
+  if (el === null) {
+    return "";
+  }
+
+  const { position, zIndex } = getComputedStyle(el);
+
+  return `${position} ${zIndex}`;
+};
+
+const crowdsOn = (ctx: RuleContext): readonly (readonly Element[])[] =>
+  ctx.pass("cover:crowds", () => {
+    const index = indexOf(ctx);
+    const stands = new Map<Element | null, string>();
+    const crowds = new Map<Element | null, Map<string, Element[]>>();
+    const texts = [...index.paints, ...index.pinned].flatMap(({ el }) =>
+      ownText(el) ? [el] : []
     );
 
-    for (let node = walk.nextNode(); node !== null; node = walk.nextNode()) {
-      if (node.parentElement !== null && NON_SPACE.test(node.nodeValue ?? "")) {
-        found.add(node.parentElement);
+    for (const el of texts) {
+      const parent = flatParentOf(el);
+      const stand = stands.get(parent) ?? standOf(parent);
+      const above = parent && flatParentOf(parent);
+      const near = crowds.get(above) ?? new Map<string, Element[]>();
+      const key = `${standOf(el)} ${stand}`;
+
+      stands.set(parent, stand);
+      crowds.set(above, near);
+
+      const crowd = near.get(key);
+
+      if (crowd) {
+        crowd.push(el);
+      } else {
+        near.set(key, [el]);
       }
     }
 
-    const step = Math.max(1, found.size / MAX_WORDS);
+    const all = [...crowds.values()].flatMap((near) => [...near.values()]);
+    const step = Math.max(1, all.length / MAX_CROWDS);
 
-    return [...found].filter(
+    return all.filter(
       (_, at) => Math.floor(at / step) !== Math.floor((at - 1) / step)
     );
   });
 
 const TOP_LAYER = "dialog:modal, :popover-open, :fullscreen";
 
+const onView = (el: Element): boolean => {
+  const rect = el.getBoundingClientRect();
+
+  return (
+    rect.width > 1 &&
+    rect.height > 1 &&
+    el.checkVisibility(SHOWN) &&
+    !visuallyHidden(el) &&
+    !outOfReach(el, rect)
+  );
+};
+
 const dimsWords = (veil: Element, ctx: RuleContext): boolean =>
   matchesOf(veil, TOP_LAYER) ||
-  wordsOn(ctx).some((el) => paintsAbove(veil, el) && el.checkVisibility(SHOWN));
+  crowdsOn(ctx).some(
+    (crowd) =>
+      [crowd[0], crowd.at(-1)].some(
+        (el) => el !== undefined && paintsAbove(veil, el)
+      ) && crowd.some((el) => paintsAbove(veil, el) && onView(el))
+  );
 
 const veilsOver = (ctx: RuleContext): readonly Element[] =>
   ctx.pass("cover:veils", () => {
@@ -4540,6 +4552,46 @@ const veilsOver = (ctx: RuleContext): readonly Element[] =>
         : []
     );
   });
+
+type Veils = { dim: readonly Element[]; full: readonly Element[] };
+
+const VEILS = new WeakMap<RuleContext, Veils>();
+
+const NO_VEILS: Veils = { dim: [], full: [] };
+
+const alike = (one: readonly Element[], other: readonly Element[]): boolean =>
+  one.length === other.length && one.every((el, at) => el === other[at]);
+
+const veilsOf = (index: Index): Element[] =>
+  index.pinned.flatMap((pin) => (pin.full ? [pin.el] : []));
+
+const stillVeils = (el: Element, ctx: RuleContext): boolean =>
+  el.isConnected &&
+  el.checkVisibility(SHOWN) &&
+  fillsView(el.getBoundingClientRect(), ctx);
+
+const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
+  const { index } = boxOfPass(ctx);
+  const before = VEILS.get(ctx) ?? NO_VEILS;
+
+  if (index === null) {
+    const gone = before.full.some((el) => !stillVeils(el, ctx));
+
+    if (gone) {
+      VEILS.set(ctx, NO_VEILS);
+    }
+
+    return gone;
+  }
+
+  const now = { dim: veilsOver(ctx), full: veilsOf(index) };
+
+  VEILS.set(ctx, now);
+
+  return (
+    !settled && !(alike(now.full, before.full) && alike(now.dim, before.dim))
+  );
+};
 
 const isVeil = (el: Element, ctx: RuleContext): boolean =>
   veilsOver(ctx).includes(el);
