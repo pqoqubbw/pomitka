@@ -27,6 +27,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf, isTextNode, matchesOf, parentOf } from "../core/el";
 import { inertFilter, wordless, visibleShadow } from "../core/fills";
+import { setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { paintsAbove, paintsBefore, paintsBetween } from "../core/order";
@@ -145,9 +146,6 @@ const PRIVATE_FIRST = 0xe0_00;
 
 const PRIVATE_LAST = 0xf8_ff;
 
-const ICON_FONT =
-  /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon|bootstrap-icons|lucide|tabler/iu;
-
 const QUOTED = /^"(?<text>.*)"$/u;
 
 const PLAIN_BORDERS = new Set(["solid", "dashed", "dotted", "double"]);
@@ -245,7 +243,7 @@ const pseudoText = (el: Element, pseudo: "::before" | "::after"): string => {
 };
 
 const iconFontText = (el: Element, text: string): boolean =>
-  privateUse(text) || ICON_FONT.test(getComputedStyle(el).fontFamily);
+  privateUse(text) || setInIcons(getComputedStyle(el));
 
 const directText = (el: Element): string => {
   let text = "";

@@ -499,6 +499,19 @@ describe("inth.com", () => {
     expect(during).toStrictEqual(["long", "paused"]);
   });
 
+  it("checks words on a page that lists an icon font as a fallback", async () => {
+    document.body.innerHTML = `
+      <main style="background: #fff; padding: 20px; font: 16px/24px Arial, 'Material Symbols Rounded', 'Material Icons', sans-serif">
+        <p style="color: #999" data-expect="contrast:certain">Opening hours</p>
+        <p style="color: #111" data-expect="">Opening hours</p>
+        <span style="color: #999; font-family: 'Material Icons', sans-serif" data-expect="">close</span>
+      </main>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("judges solid text whose clipped background is empty (thestorygraph.com)", async () => {
     document.body.innerHTML = `
       <main style="background: rgb(20, 145, 155); padding: 20px">

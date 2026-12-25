@@ -152,6 +152,7 @@ import {
   opaqueGradient,
   stopTones,
 } from "../core/hull";
+import { setInIcons } from "../core/icon-font";
 import { inkOf, inkRects } from "../core/ink";
 import {
   BORDER_SIDES,
@@ -472,8 +473,6 @@ const VALUE_TYPES = new Set([
 const PRIVATE_FIRST = 0xe0_00;
 const PRIVATE_LAST = 0xf8_ff;
 const PRIVATE_USE = /^[-\s]*$/u;
-const ICON_FONT =
-  /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon/iu;
 const SHADOW_LENGTH: Readonly<RegExp> = /-?[\d.]+px/gu;
 const SHADOW_SPLIT: Readonly<RegExp> = /,(?![^(]*\))/u;
 
@@ -5152,8 +5151,7 @@ const shapeOf = (
   weight: weightOf(sample.style),
 });
 
-const iconFont = (sample: Sample): boolean =>
-  ICON_FONT.test(sample.style.fontFamily);
+const iconFont = (sample: Sample): boolean => setInIcons(sample.style);
 
 const outcomeOf = (
   spread: Spread,
