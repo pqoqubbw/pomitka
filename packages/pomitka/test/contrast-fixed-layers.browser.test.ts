@@ -611,6 +611,14 @@ const lineIn = (color: string, want: string): string =>
 
 const FAILS = 'data-expect="contrast:certain"';
 
+const UNSURE = 'data-expect="contrast:review"';
+
+const sideMenu = (tones: string, light: string, dark: string): string => `
+  <div style="position: fixed; inset: 0; z-index: -9999; background: linear-gradient(${tones})"></div>
+  <aside style="position: relative; z-index: 50; padding-top: 100px; height: 2000px">
+    <nav style="position: sticky; top: 0; font: 16px/24px sans-serif">${lineIn("rgb(241, 245, 249)", light)}${lineIn("rgb(51, 65, 85)", dark)}</nav>
+  </aside>`;
+
 describe("contrast over a page background a fixed pseudo-element draws", () => {
   let engine: Engine | null = null;
 
@@ -625,6 +633,14 @@ describe("contrast over a page background a fixed pseudo-element draws", () => {
     [
       "localops.co text over a glow, a star and a masked grid",
       `<style>${SKY}</style>${lineIn("rgb(221, 221, 221)", ASKED)}${lineIn("rgb(68, 68, 68)", FAILS)}<div style="height: 3000px"></div>${lineIn("rgb(221, 221, 221)", ASKED)}${lineIn("rgb(68, 68, 68)", FAILS)}`,
+    ],
+    [
+      "chrome-stats.com a sticky menu over a background fixed to the screen",
+      sideMenu("rgb(15, 23, 42), rgb(30, 41, 59)", ASKED, `${FAILS} ${ASKED}`),
+    ],
+    [
+      "a sticky menu over a fixed background that turns light near the top",
+      sideMenu("rgb(235, 235, 235) 40px, rgb(15, 23, 42) 60px", UNSURE, UNSURE),
     ],
     [
       "bars over the part of a two-tone background they rest on",

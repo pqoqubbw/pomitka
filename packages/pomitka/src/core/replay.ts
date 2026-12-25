@@ -9780,7 +9780,9 @@ const sceneOf = (
     frame === null ? originOf({ pin, rise, slip }) : null
   );
   const frosted = glass.sigma > 0;
-  const loose = [pin, frame].every((anchor) => anchor === null) && from === 0;
+  const loose =
+    frame === null &&
+    (pin === null ? from === 0 : getComputedStyle(pin).position === "sticky");
   const area = pageRect(reach, frame, slip);
 
   return reach.width * reach.height > MAX_AREA

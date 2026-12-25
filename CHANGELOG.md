@@ -4,6 +4,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 
 ## Unreleased
 
+- `contrast` judges text in a sticky menu over a background fixed to the screen by every part of the background the text can meet, where it used to answer `review`.
 - `contrast` reports the ratio of a block that fades in at full opacity, not at the 8% it starts from.
 - `contrast` judges text in an entrance animation that the page paused halfway by its color now and at the end of the animation. Pages that pause such blocks off screen used to fail text that passes once it is shown.
 - `contrast` skips the hidden parts of an SVG with `overflow: visible` when it works out how far the drawing reaches. A line inside a `display: none` group used to stretch the drawing to the corner of the screen, so text far above it became `review`, and that changed with scrolling.
