@@ -475,6 +475,22 @@ describe("contrast decided without the viewport", () => {
     );
   });
 
+  it("skips raised text under a modal dialog that dims the page (bugbug.io)", async () => {
+    document.body.innerHTML = `<dialog id="consent" style="position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none"><div style="position:fixed;left:300px;top:100px;width:200px;z-index:2;background:#fff"><p id="faint" style="${TEXT}color:#aaa">Cookies</p></div><div style="position:fixed;inset:0;z-index:1;background:#000;opacity:.75"></div></dialog><section style="background:url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7)"><p id="raised" style="${TEXT}position:relative;color:#999;background:none">Trusted by teams</p></section>`;
+
+    document.querySelector("dialog")?.showModal();
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `consent:contrast:review:${VEIL_REASON}`,
+      "faint:contrast:certain:",
+    ]);
+  });
+
   it("skips text under a backdrop below its own dialog", async () => {
     document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Latest topics</p><div role="dialog" style="position:relative;z-index:50"><div id="backdrop" style="position:fixed;inset:0;z-index:-1;background:rgba(0,0,0,.5)"></div><div style="position:fixed;left:300px;top:100px;width:200px;background:#fff"><p style="${TEXT}color:#222">Your cart</p></div></div>`;
 
@@ -1072,6 +1088,156 @@ describe("text beside a layer that is still arriving", () => {
 
 describe("pages seen without an element registry", () => {
   afterEach(cleanUp);
+
+  it.each([
+    ["clears", "", []],
+    ["stays", "blur(12px)", ["menu:contrast:review"]],
+  ])(
+    "waits while a script moves a blurred card under a clear header until the blur %s (parentsquare.com)",
+    async (_, last, want) => {
+      document.body.innerHTML = `
+        <header id="bar" style="position: fixed; inset: 0 0 auto; height: 40px; z-index: 9"><a id="menu" style="color: #222; font: 16px/24px Arial">Sign in</a></header>
+        <section style="position: relative; height: 900px; background: #fff"><div id="card" style="position: absolute; left: 0; top: 34px; width: 200px; height: 80px"><span style="position: absolute; left: 0; top: 10px; background: #fcd; font: 16px/24px Arial">Sign up free</span></div></section>
+        <div style="height: 2000px"></div>`;
+
+      const engine = await audit("aa", [contrast]);
+      const card = document.querySelector<HTMLElement>("#card");
+      const bar = document.querySelector<HTMLElement>("#bar");
+      const seen = new Set<string>();
+      const look = (): string[] =>
+        snapshot(engine)
+          .filter((row) => row.startsWith("menu:"))
+          .map((row) => row.split(":").slice(0, 3).join(":"));
+
+      engines.push(engine);
+      await settle(engine);
+
+      if (card === null || bar === null) {
+        throw new Error("the page lost its card");
+      }
+
+      for (let step = 90; step > 0; step -= 1) {
+        card.style.filter = `blur(${12 + step / 30}px)`;
+        card.style.opacity = "0.6";
+
+        if (step === 60) {
+          bar.style.letterSpacing = "0.1px";
+        }
+
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((resolve) => {
+          requestAnimationFrame(resolve);
+        });
+
+        for (const row of look()) {
+          seen.add(row);
+        }
+      }
+
+      card.style.filter = last;
+      card.style.opacity = "";
+      await settle(engine);
+
+      expect([...seen]).toStrictEqual([]);
+      expect(look()).toStrictEqual(want);
+    }
+  );
+
+  it("keeps a section that GSAP pins inside its spacer (parentsquare.com)", async () => {
+    document.body.innerHTML = `
+      <div style="background: #fff; font: 16px/24px Arial">
+        <div class="pin-spacer" style="position: relative; height: 300px; padding-bottom: 1200px"><section style="position: fixed; left: 0; top: 0; width: 100%; height: 300px; background: #123"></section></div>
+        <p id="below" style="position: relative; margin: 0; color: #aaa">Our story</p>
+        <p id="next" style="position: relative; margin: 0; color: #222">Learn more</p>
+        <div style="height: 2000px"></div>
+      </div>
+      <p id="apart" style="position: absolute; top: 700px; margin: 0; color: #222; font: 16px/24px Arial">Beside</p>`;
+
+    scrollTo(0, 600);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(
+      snapshot(engine).map((row) => row.split(":").slice(0, 3).join(":"))
+    ).toStrictEqual(["apart:contrast:review", "below:contrast:certain"]);
+  });
+
+  it.each([
+    ["#0a0b0e", 0],
+    ["#999", 1],
+  ])(
+    "keeps the verdict of a digit in %s that rolls under a mask in a web component (decrypt.co)",
+    async (ink, count) => {
+      document.body.innerHTML = `<style>@property --roll { syntax: "<number>"; inherits: true; initial-value: 0; }</style><div style="border-image: linear-gradient(#fff, #fff) 30"><div id="price"></div></div>`;
+
+      const shadow = document
+        .querySelector("#price")
+        ?.attachShadow({ mode: "open" });
+
+      if (!shadow) {
+        throw new Error("no shadow root");
+      }
+
+      shadow.innerHTML = `
+      <style>
+        #flow { display: inline-block; padding: 2px 8px; background: #fff; color: ${ink}; font: 17px/1 Arial; mask-image: linear-gradient(to right, transparent 0, #000 8px, #000 calc(100% - 8px), transparent), linear-gradient(transparent 0, #000 4px, #000 calc(100% - 4px), transparent), radial-gradient(at bottom right, #000 0, transparent 71%); mask-size: 100% calc(100% - 8px), calc(100% - 16px) 100%, 8px 4px; mask-position: center, center, top left; mask-repeat: no-repeat; }
+        #digit { display: inline-block; }
+        #face { display: inline-block; padding: 2px 0; transform: translateY(calc(var(--roll) * -100%)); }
+      </style>
+      <div id="flow"><span id="digit"><span id="face">7</span></span></div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      const seen = new Set(snapshot(engine));
+      const digit = shadow.querySelector("#digit");
+
+      digit?.animate([{ "--roll": "-1" }, { "--roll": "0" }], 900);
+      digit?.setAttribute("class", "rolls");
+
+      while (shadow.getAnimations().length > 0) {
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((resolve) => {
+          requestAnimationFrame(resolve);
+        });
+
+        for (const row of snapshot(engine)) {
+          seen.add(row);
+        }
+      }
+
+      await settle(engine);
+
+      expect(snapshot(engine)).toHaveLength(count);
+      expect([...seen]).toStrictEqual(snapshot(engine));
+    }
+  );
+
+  it("counts a section that GSAP pins without spacing over the text below", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; z-index: 0; background: #fff; font: 16px/24px Arial">
+        <div class="pin-spacer" style="position: relative; height: 300px"><section style="position: fixed; left: 0; top: 0; width: 100%; height: 300px; background: #123"></section></div>
+        <p id="dark" style="position: relative; margin: 0; color: #222">Our story</p>
+        <p id="light" style="position: relative; margin: 0; color: #aaa">Learn more</p>
+        <div style="height: 2000px"></div>
+      </div>`;
+
+    scrollTo(0, 200);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(
+      snapshot(engine).map((row) => row.split(":").slice(0, 3).join(":"))
+    ).toStrictEqual(["dark:contrast:review", "light:contrast:review"]);
+  });
 
   it("gives the same contrast issues from any start scroll on a page with a custom tag", async () => {
     document.body.innerHTML = NEXT_PAGE;

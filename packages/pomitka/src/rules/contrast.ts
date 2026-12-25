@@ -36,6 +36,7 @@ import {
   projectInto,
   pseudoReach,
   slides,
+  quietIn,
   stirAnew,
   stirs,
   sweepsClear,
@@ -93,6 +94,7 @@ import {
   dropReach,
   dropsOf,
   filterDrops,
+  filterSpill,
   growthOf,
   haloSheets,
   stillPulse,
@@ -6831,7 +6833,7 @@ const fillTops = (
   return fill.color === null
     ? gradientHull(
         getComputedStyle(node, fill.after ? "::after" : "::before"),
-        placed ? fill.rect : null,
+        placed && fill.rect.width < FAR ? fill.rect : null,
         text
       )
     : [fill.color];
@@ -7702,6 +7704,19 @@ const drawnHolds = (
   return drawn !== null && drawn !== judge.fails;
 };
 
+const foreHazes = (node: Element, text: DOMRect): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const style = getComputedStyle(node, pseudo);
+    const { position } = style;
+
+    return (
+      filterSpill(style.filter).by > 0 &&
+      (position === "absolute" || position === "fixed") &&
+      paintTones(style)?.length !== 0 &&
+      intersects(reachOfPseudo(node, position, style), text)
+    );
+  });
+
 const fillHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -7713,6 +7728,10 @@ const fillHolds = (
 
   if (!fails && offFill(node, judge, { away, ctx })) {
     return aboveHolds(node, style, judge, { away, ctx });
+  }
+
+  if (mayHavePseudos(node, ctx) && foreHazes(node, text)) {
+    return false;
   }
 
   if (!murky && drawnHolds(node, style, judge, { away, ctx })) {
@@ -8828,7 +8847,11 @@ const clearOf = (
   inkOver(judge.el, judge.text) &&
   !(
     lettersOnly(node, style) ? inkRects(node) : piecesOf(node, style, ctx)
-  ).some((piece) => inkOver(judge.el, piece));
+  ).some((piece) => inkOver(judge.el, piece)) &&
+  !(
+    drawsPseudo(node) &&
+    pseudoReach(node).some((rect) => inkOver(judge.el, rect))
+  );
 
 const boxOnly = (
   node: Element,
@@ -9388,16 +9411,11 @@ const endsUnder = (
 const outOfPicture = (
   node: Element,
   judge: Judge,
-  {
-    away,
-    ctx,
-    plain,
-    still,
-  }: { away: boolean; ctx: RuleContext; plain: boolean; still: boolean }
+  { ctx, plain, still }: { ctx: RuleContext; plain: boolean; still: boolean }
 ): boolean =>
   underFloor(node, judge, plain) ||
   behindHider(node, judge, plain, ctx) ||
-  (plain && still && !away && leftBehind(node, judge, ctx));
+  (plain && still && leftBehind(node, judge, ctx));
 
 const judgeFor = (
   node: Element,
@@ -9427,7 +9445,7 @@ const heldBeside = (
     return known;
   }
 
-  if (outOfPicture(node, judge, { away, ctx, plain, still })) {
+  if (outOfPicture(node, judge, { ctx, plain, still })) {
     return true;
   }
 
@@ -9819,6 +9837,10 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
   const { look } = readLayer(node, ctx);
   const coat: (readonly Rgba[])[] = [];
   const loops = foreLoops(node, ctx);
+
+  if (foreHazes(node, text)) {
+    return { aside: false, coat: null, swings: loops.size > 0 };
+  }
 
   for (const [name, animations] of loops) {
     const style = getComputedStyle(node, name);
@@ -10552,6 +10574,33 @@ const capsFor = (
 
   return (drops) => dropReach(drops, flat, local);
 };
+
+const castBeside =
+  (el: Element, ctx: RuleContext) =>
+  (
+    node: Element,
+    style: CSSStyleDeclaration,
+    text: DOMRect
+  ): Rgba[][] | null => {
+    const { tones } = filterSpill(style.filter);
+    const drops = filterDrops(style.filter);
+
+    const capsOf: CapsOf =
+      node.childElementCount > 0 && tagOf(node) !== "svg"
+        ? (all) => all.map(() => 1)
+        : capsFor(node, style, { at: undefined, el, text }, ctx);
+
+    const caps =
+      tones === null || drops === null || drops.length !== tones.length
+        ? null
+        : capsOf(drops);
+
+    return caps === null || tones === null
+      ? null
+      : tones
+          .map((tone, index) => [fadeBy(tone, caps[index] ?? 1)])
+          .filter(([tone]) => tone !== undefined && tone.a > 0);
+  };
 
 type Inner = { floor: Element; scope: Element };
 
@@ -12980,6 +13029,7 @@ const replayed = (
   const outcome = replayOf(
     {
       canvas: canvas.unknown || canvas.dark ? null : canvas.color,
+      cast: castBeside(el, ctx),
       coat: glowCoat,
       el,
       ink: sample.fg.rgba,
@@ -13191,9 +13241,19 @@ const holdOf = (
   );
 };
 
+const sameFailure = (
+  data: Finding["data"],
+  { data: next, reason }: Finding,
+  runs: boolean
+): boolean =>
+  reason === MASK_REASON && runs
+    ? next?.color !== undefined && next.color === data?.fg
+    : next?.fg !== undefined && next.fg === data?.fg && next.bg === data.bg;
+
 const stillFails = (
   el: Element,
-  { data }: Finding,
+  next: Finding,
+  runs: boolean,
   ctx: RuleContext
 ): Finding | null => {
   const kept = keptOf(ctx).get(el);
@@ -13201,9 +13261,7 @@ const stillFails = (
 
   return found?.tier === "certain" &&
     !UPROOTED.has(el) &&
-    data?.fg !== undefined &&
-    data.fg === found.data?.fg &&
-    data.bg === found.data.bg &&
+    sameFailure(found.data, next, runs) &&
     !paintedUnder(el, ctx)
     ? found
     : null;
@@ -13241,7 +13299,15 @@ const outwaited = (
   const before = judgedOf(ctx).get(el) ?? UNJUDGED;
   const living = passages.filter(({ lives }) => lives);
   const standing = waitingFrom(before, living, now);
-  const fails = standing.state === "failed" ? stillFails(el, found, ctx) : null;
+  const fails =
+    standing.state === "failed"
+      ? stillFails(
+          el,
+          found,
+          living.some((passage) => passage.runs),
+          ctx
+        )
+      : null;
   const left =
     standing.state === "failed" && fails === null
       ? 0
@@ -13278,6 +13344,29 @@ const outwaited = (
   return fails;
 };
 
+const passing = (el: Element, ctx: RuleContext): boolean => {
+  if (stirs()) {
+    return !late(el, ctx, STIRRED);
+  }
+
+  const quiet = quietIn();
+  const now = performance.now();
+  const since = STIRRED.get(el) ?? now;
+
+  if (
+    quiet === 0 ||
+    judgedOf(ctx).get(el)?.state !== "passed" ||
+    now - since > ARRIVE_MS
+  ) {
+    return false;
+  }
+
+  STIRRED.set(el, since);
+  recheckLater(ctx, quiet, el);
+
+  return true;
+};
+
 const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
   const { waits, wake } = budgetOf(ctx);
 
@@ -13289,7 +13378,7 @@ const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
     return true;
   }
 
-  return stirs() && COVERING.has(found.reason ?? "") && !late(el, ctx, STIRRED);
+  return COVERING.has(found.reason ?? "") && passing(el, ctx);
 };
 
 const calmed = (
@@ -13902,7 +13991,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
     const found = replayed(el, slidden(rangedOf(read)), ctx);
 
-    if (!stirs()) {
+    if (!stirs() && quietIn() === 0) {
       STIRRED.delete(el);
     }
 

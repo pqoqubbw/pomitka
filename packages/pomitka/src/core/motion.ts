@@ -9,6 +9,7 @@ import { indexed } from "./native";
 import { leadingNumber } from "./number";
 import { pinsAt } from "./pinned";
 import { mayHavePseudos } from "./pseudo";
+import { scopeOf } from "./scope";
 
 type Leave = { at: number; source: HTMLElement };
 
@@ -1217,11 +1218,15 @@ const stageOf = (el: Element): Element => {
   return stage;
 };
 
-const passagesOf = (): Passage[] => {
+const passagesOf = (root: Node): Passage[] => {
   const stages = new Map<Element, Omit<Passage, "box" | "drawing">>();
   const clock = DOC.timeline(document);
+  const animations =
+    root instanceof ShadowRoot
+      ? root.getAnimations()
+      : DOC.getAnimations(document);
 
-  for (const animation of DOC.getAnimations(document)) {
+  for (const animation of animations) {
     const { effect, playState, timeline } = animation;
     const left = leftOf(animation);
 
@@ -1262,7 +1267,17 @@ const touches = (box: DOMRect, own: DOMRect): boolean =>
   box.bottom >= own.top;
 
 const passagesOver = (el: Element, ctx: RuleContext): Passage[] => {
-  const passages = ctx.pass("motion:passages", passagesOf);
+  const known = ctx.pass("motion:passages", () => new Map<Node, Passage[]>());
+  const passages: Passage[] = [];
+
+  for (let at: Element | null = el; at !== null;) {
+    const root = scopeOf(at);
+    const found = known.get(root) ?? passagesOf(root);
+
+    known.set(root, found);
+    passages.push(...found);
+    at = root instanceof ShadowRoot ? root.host : null;
+  }
 
   if (passages.length === 0) {
     return passages;

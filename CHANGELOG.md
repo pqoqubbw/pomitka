@@ -199,6 +199,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` ignores an icon that stands beside a link in a header with a blurred `backdrop-filter`. It used to turn the link into `review`.
 - `contrast` reads an inline SVG that is turned, mirrored or scaled, such as a progress ring with a number inside. The number used to be `review`.
 - `contrast` reads a CSS background made of an SVG file with blurred shapes, the soft color spots many landing pages have. Text over one used to be `review`. Firefox still asks, because it does not draw such a file inside the copy.
+- `contrast` reads a page background drawn by a fixed `::before` or `::after`, such as stars, a grid or a soft glow behind the whole page. Text over one used to be `review` everywhere on the page.
 - `contrast` skips background images of zero size, which browsers don't paint. A daisyUI button with its noise turned off now gets its exact ratio.
 - A tab drawn as a trapezoid, a pseudo-element turned with `perspective()`, no longer turns every text on the page into `review`. `contrast` measures the box it covers.
 - `contrast` measures a transformed pseudo-element at its painted size when a wrapper is scaled or zoomed. It used to look smaller than it is, so text on top of it could get a wrong verdict.
@@ -208,8 +209,23 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer asks about the text of a closed accordion because of what stands below it.
 - `contrast` judges text in a closed or shortened box again when a checkbox, a class or a script animation opens it, in fixed and sticky headers too.
 - `contrast` judges text in a sticky box by where the box sits before any scrolling. A link kept above a sticky header, such as a hidden "Skip to content", is skipped even when the check starts mid-page or the header hides on scroll. A row that a sticky header scrolls away is still reported.
+- Text in a closed drawer past the right edge is skipped, as it always was past the left edge, when the page can't scroll there. It is checked when the drawer opens. It used to be a `certain` finding on a text nobody could see.
+- `contrast` keeps its answers while a dialog locks a scrolled page. Text on screen used to drop out of the list until the page was unlocked.
+- `contrast` reads `background-image: url("")` as no image inside a copied scene. Text over one used to be `review`.
 - `contrast` reports a full-screen layer as dimming the page only when it paints above some text. A tinted background layer behind the content no longer counts.
 - `contrast` gives a code block that scrolls inside itself one answer at every scroll position when a fixed layer covers part of the page.
+- `contrast` counts the page under a modal `<dialog>` that dims it, such as Cookiebot's, as one finding. Positioned text on that page used to be `review` on its own.
+- `contrast` ignores `order` on absolutely positioned children of a flex or grid container, as browsers do when they paint. A hero background with `order: 1` used to count as cover over the text it lies under.
+- `contrast` keeps a `position: sticky` photo inside the box that cuts it off, even while a parallax moves it. Text in the section or the footer below, common on Wix sites, used to be `review`.
+- `contrast` keeps the answer of text that passed while a script moves, fades or blurs a layer over it, and asks 0.2 seconds after the layer stops, or after 3 seconds. A question about a blur that is gone no longer stays.
+- `contrast` keeps a section pinned by GSAP ScrollTrigger inside its `pin-spacer`, so text further down no longer turns into `review` while the section is pinned.
+- `contrast` bounds the `drop-shadow()` of a logo, an image or a card of words beside the text by its color and strength, and a `::before` or `::after` glow that drifts forever by the colors of its gradient. Both used to make nearby text `review`.
+- `contrast` counts the blurred edge of a `::before` or `::after` that glows past its own box. Text in such a halo used to pass on the ratio of the page behind it, or to fail while the halo made it readable.
+- `contrast` reads a gradient on a fixed `::before` or `::after` that fills the screen over the part each text can meet. Light text at its dark end used to be a `certain` failure against the middle color.
+- `contrast` copies pseudo-elements that are placed with margins, such as `margin: auto` centering, instead of answering `review`.
+- `contrast` sees animations inside web components, so digits that roll under a mask, as in NumberFlow, keep their answer. They used to turn into `review` on every change of the number.
+- `contrast` ignores a see-through arrow button that a text only passes under while its list scrolls. Every price in a ticker with arrows at its ends used to be `review`.
+- `contrast` judges links in a sticky blurred bar when lines at the edges of the page run over it, or when a wrapper with `overflow: clip` holds the bar.
 - `contrast` places a pseudo-element of a link that wraps over several lines from the first line, as browsers do. Its box used to land over other text.
 - A cookie banner that dims the page with a `::before`, such as iubenda's, counts as one finding, like any other dimmed page. Every text behind it used to be `review`.
 - `contrast` compares letters, not line boxes, when two lines of text stand close together. A two-color heading with a tight `line-height` used to be `review`.

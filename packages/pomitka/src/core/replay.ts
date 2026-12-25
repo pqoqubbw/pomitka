@@ -69,7 +69,13 @@ import { gradientHull, opaqueGradient } from "./hull";
 import { inkRects, inksMeet, lettersMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
-import { argsOfList, attachedOf, frameFills, zeroSized } from "./layers";
+import {
+  argsOfList,
+  attachedOf,
+  frameFills,
+  noImage,
+  zeroSized,
+} from "./layers";
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams, scrubbed, stirring } from "./motion";
@@ -119,12 +125,14 @@ import { ownLinear, planeOf } from "./tilt";
 type Point = { x: number; y: number };
 
 type Veil = {
+  fixed: boolean;
   haze: Haze | null;
   passed: readonly Element[];
   style: CSSStyleDeclaration;
   rect: DOMRect;
   last: boolean;
   over: boolean;
+  backup: Haze | null;
 };
 
 type Node = {
@@ -141,12 +149,14 @@ type Node = {
   fore: { last: boolean; over: boolean } | null;
   veils: Veil[];
   haze: Haze | null;
+  backup?: Haze | null;
 };
 
 type Bound = readonly [readonly number[], readonly number[]];
 
 type Haze = {
   alpha: number;
+  near?: boolean;
   loading?: boolean;
   tones: Bound;
   whole?: boolean;
@@ -179,6 +189,11 @@ type Facts = {
 };
 
 type Request = {
+  cast: (
+    el: Element,
+    style: CSSStyleDeclaration,
+    text: DOMRect
+  ) => Rgba[][] | null;
   el: Element;
   ink: Rgba;
   need: number;
@@ -286,6 +301,8 @@ type Scene = {
   hushed: Animation[];
   cloaks: Map<Element, Haze>;
   placed: Set<Element>;
+  direct: Set<Element>;
+  soft: Set<Element>;
   ok: boolean;
   sweep: Box | null;
   raw: boolean;
@@ -1287,6 +1304,11 @@ const apart = (
   area: DOMRect | null
 ): boolean => {
   const haze = hazeOf(style.filter);
+
+  if (style.position === "fixed") {
+    return false;
+  }
+
   const { box, by, turned } = areaOfPseudo(el, "absolute", style);
   const grows = Math.max(by.x, by.y);
   const tiles =
@@ -3678,6 +3700,8 @@ const unfit = (node: Node, scene: Scene): boolean => {
   );
 };
 
+const OFFSET = /^-?[\d.]+px$/u;
+
 const MARGINS = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
 
 const passedBy = (host: Element): Element[] | null => {
@@ -3741,23 +3765,17 @@ const frostIn = (style: CSSStyleDeclaration): number | null => {
     : null;
 };
 
-const copied = (
-  { el, group, style: host }: Node,
+const repeatable = (
+  { el, style: host }: Node,
   style: CSSStyleDeclaration,
-  scene: Scene,
-  passed: readonly Element[] | null
+  scene: Scene
 ): boolean =>
   host.display !== "contents" &&
-  freed(group, passed) &&
   scene.frame === null &&
   style.content === '""' &&
-  style.position === "absolute" &&
-  inOneBox(el, host) &&
   el.namespaceURI !== SVG_NS &&
-  (slid(style) ||
-    foreTilt(style, pseudoBox(blockOf(el, "absolute"), style)) !== null) &&
   (style.getPropertyValue("zoom") || "1") === "1" &&
-  MARGINS.every((name) => style.getPropertyValue(name) === "0px") &&
+  MARGINS.every((name) => OFFSET.test(style.getPropertyValue(name))) &&
   !offBase(style, baseOf(), "") &&
   !oddBox(style) &&
   !oddShape(style, unscaled(scene)) &&
@@ -3765,6 +3783,38 @@ const copied = (
   frostIn(style) !== null &&
   style.outlineStyle === "none" &&
   !CONTAINED.test(style.contain);
+
+const copied = (
+  node: Node,
+  style: CSSStyleDeclaration,
+  scene: Scene,
+  passed: readonly Element[] | null
+): boolean =>
+  freed(node.group, passed) &&
+  style.position === "absolute" &&
+  inOneBox(node.el, node.style) &&
+  (slid(style) ||
+    foreTilt(style, pseudoBox(blockOf(node.el, "absolute"), style)) !== null) &&
+  repeatable(node, style, scene);
+
+const rests = ({ pin }: Scene): boolean =>
+  pin !== null && getComputedStyle(pin).position === "fixed" && viewFixed(pin);
+
+const papered = (
+  node: Node,
+  style: CSSStyleDeclaration,
+  scene: Scene
+): boolean =>
+  style.position === "fixed" &&
+  (scene.sweep !== null || rests(scene)) &&
+  !node.pinned &&
+  !node.group &&
+  !holds("fixed", node.style) &&
+  viewFixed(node.el) &&
+  slid(style) &&
+  style.mixBlendMode === "normal" &&
+  backdropOf(style) === "none" &&
+  repeatable(node, style, scene);
 
 const CORNER_INSET = 1 - Math.SQRT1_2;
 
@@ -4225,6 +4275,27 @@ const frostedTones = (
   ];
 };
 
+const MOVES: ReadonlySet<string> = new Set([
+  "composite",
+  "computedOffset",
+  "easing",
+  "offset",
+  "opacity",
+  "rotate",
+  "scale",
+  "transform",
+  "translate",
+]);
+
+const onlyMoves = (animations: readonly Animation[]): boolean =>
+  animations.every(
+    ({ effect }) =>
+      effect instanceof KeyframeEffect &&
+      effect
+        .getKeyframes()
+        .every((keys) => Object.keys(keys).every((key) => MOVES.has(key)))
+  );
+
 const murkOf = (
   scene: Scene,
   el: Element,
@@ -4232,9 +4303,10 @@ const murkOf = (
   over: boolean
 ): Haze => {
   const frosted = backdropOf(style) !== "none";
+  const stirs = stirsIn(el);
 
   if (
-    stirsIn(el).length > 0 ||
+    !onlyMoves(stirs) ||
     style.content !== '""' ||
     style.filter !== "none" ||
     (frosted && over) ||
@@ -4244,7 +4316,7 @@ const murkOf = (
     return { alpha: 1, tones: ANY_TONE };
   }
 
-  const alpha = Number(style.opacity);
+  const alpha = stirs.length > 0 ? 1 : Number(style.opacity);
   const grain = frosted ? null : grainOf(scene, style);
 
   if (grain !== null) {
@@ -4331,7 +4403,64 @@ const hazedFore = (
   scene.capped ||= place.over;
   scene.dense ||= place.over && haze.alpha > SHEER;
 
-  return { ...place, haze, rect, style };
+  return { ...place, fixed: false, haze, rect, backup: null, style };
+};
+
+const everyParent = (el: Element): Element[] => {
+  const all: Element[] = [];
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    all.push(at);
+  }
+
+  return all;
+};
+
+const paperOf = (
+  node: Node,
+  scene: Scene,
+  style: CSSStyleDeclaration,
+  place: Pick<Veil, "last" | "over">
+): Veil | null => {
+  const { el } = node;
+
+  if (place.over || !papered(node, style, scene)) {
+    return null;
+  }
+
+  const { box } = areaOfPseudo(el, "fixed", style);
+  const fixed = scene.sweep !== null;
+
+  scene.stirs.push(...stirsIn(el));
+
+  return {
+    ...place,
+    backup: fixed ? murkOf(scene, el, style, place.over) : null,
+    fixed,
+    haze: null,
+    passed: everyParent(el),
+    rect: fixed ? box : flatRect(box, null, scene.slip),
+    style,
+  };
+};
+
+const copyable = (
+  node: Node,
+  scene: Scene,
+  style: CSSStyleDeclaration,
+  { name, passed }: { name: string; passed: Element[] | null }
+): boolean => {
+  const stirs = stirsIn(node.el).filter(
+    (stir) =>
+      everlasting(stir) &&
+      stir.effect instanceof KeyframeEffect &&
+      stir.effect.pseudoElement === name
+  );
+
+  return (
+    (stirs.length === 0 || !onlyMoves(stirs)) &&
+    copied(node, style, scene, passed)
+  );
 };
 
 const veilIn = (
@@ -4360,7 +4489,13 @@ const veilIn = (
   const over =
     (inChain || !node.group) && foreAbove(el, { last, style }, scene.el);
 
-  if (!copied(node, style, scene, passed)) {
+  const paper = paperOf(node, scene, style, { last, over });
+
+  if (paper !== null) {
+    return paper;
+  }
+
+  if (!copyable(node, scene, style, { name, passed })) {
     return hazedFore(node, scene, style, {
       last,
       over,
@@ -4385,7 +4520,16 @@ const veilIn = (
 
   scene.stirs.push(...stirsIn(el));
 
-  return { haze: null, last, over, passed: listed(passed), rect, style };
+  return {
+    fixed: false,
+    haze: null,
+    last,
+    over,
+    passed: listed(passed),
+    rect,
+    backup: null,
+    style,
+  };
 };
 
 const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
@@ -4463,11 +4607,13 @@ const layerVeils = (node: Node, list: Node[]): void => {
   const { el, style } = node;
   const outer = clipOf(el, style).length > 0 ? [...node.clips, el] : node.clips;
 
-  for (const { haze, last, over, passed, rect, style: skin } of node.veils) {
+  for (const veil of node.veils) {
+    const { fixed, haze, last, over, passed, rect, backup, style: skin } = veil;
+
     (node.group ? node.kids : list).push({
       adrift: false,
       bare: false,
-      pinned: node.pinned,
+      pinned: node.pinned || fixed,
       clips: node.group ? [] : outer.filter((at) => !passed.includes(at)),
       el,
       fore: { last, over },
@@ -4476,6 +4622,7 @@ const layerVeils = (node: Node, list: Node[]): void => {
       kids: [],
       media: false,
       rect,
+      backup,
       style: skin,
       veils: [],
     });
@@ -4574,6 +4721,78 @@ const hazeFor = (node: Node, scene: Scene): Haze | null => {
   };
 };
 
+const CASTERS: ReadonlySet<string> = new Set(["canvas", "img", "svg", "video"]);
+const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
+
+const enfolds = (outer: Element, inner: Element): boolean => {
+  let at: Element | null = inner;
+
+  while (at !== null && at !== outer) {
+    at = flatParentOf(at);
+  }
+
+  return at !== null;
+};
+
+const casterOf = (scene: Scene, node: Element): Element | null => {
+  let found: Element | null = null;
+
+  for (
+    let at: Element | null = node;
+    at !== null && !enfolds(at, scene.el);
+    at = flatParentOf(at)
+  ) {
+    const { filter } = getComputedStyle(at);
+
+    if (!inertFilter(filter)) {
+      if (found !== null || !DROPS_ONLY.test(filter)) {
+        return null;
+      }
+
+      found = at;
+    }
+  }
+
+  return found;
+};
+
+const paintsMore = (scene: Scene, el: Element): boolean =>
+  [...scene.direct].some((at) => enfolds(el, at)) ||
+  [...scene.soft].some(
+    (at) => at !== el && enfolds(el, at) && casterOf(scene, at) !== el
+  );
+
+const glowFor = (node: Node, scene: Scene): Haze | null => {
+  const { el, style } = node;
+
+  if (
+    !(CASTERS.has(tagOf(el)) || DROPS_ONLY.test(style.filter)) ||
+    inertFilter(style.filter) ||
+    scene.frame !== null ||
+    [scene.glass, scene.pin].some((at) => at !== null && !at.contains(el)) ||
+    node.pinned ||
+    scene.inChain.has(el) ||
+    style.mixBlendMode !== "normal" ||
+    (style.overflowX === "visible" && tagOf(el) === "svg") ||
+    stirsOf(el, scene.ctx).length > 0 ||
+    meets(node.rect, scene.area) ||
+    paintsMore(scene, el)
+  ) {
+    return null;
+  }
+
+  const coat = scene.request.cast(el, style, scene.area);
+  const tones = coat === null ? null : boundOf(coat.flat());
+
+  return coat === null || tones === null
+    ? null
+    : {
+        alpha: Number(style.opacity) * coverOf(coat),
+        near: true,
+        tones: coat.length === 0 ? ANY_TONE : tones,
+      };
+};
+
 const heldToView = (scene: Scene, el: Element): boolean => {
   for (
     let at: Element | null = el;
@@ -4654,7 +4873,7 @@ const admitted = (node: Node, scene: Scene): boolean => {
     return true;
   }
 
-  node.haze = hazeFor(node, scene);
+  node.haze = hazeFor(node, scene) ?? glowFor(node, scene);
 
   (node.haze === null ? scene.stirs : scene.hushed).push(...stirs);
 
@@ -4993,7 +5212,7 @@ const layersOf = (
   const layers = split(image).map((value, at) => {
     const layer = layerAt(lists, value, at);
 
-    if (zeroSized(layer.size)) {
+    if (noImage(value) || zeroSized(layer.size)) {
       return { ...layer, image: "none" };
     }
 
@@ -6165,7 +6384,7 @@ const sweptBox = (
   scene.raw = true;
   scene.lit = floor === null ? null : node.el;
 
-  const slip = slipFor(scene, node.el);
+  const slip = node.backup ? { x: 0, y: 0 } : slipFor(scene, node.el);
   const body = emit(
     node,
     { x: onGrid(slip.x), y: onGrid(slip.y) },
@@ -6605,7 +6824,7 @@ const apartFrom = (
     return "";
   }
 
-  if (node.haze !== null) {
+  if (node.haze !== null && !(node.haze.near === true && node.adrift)) {
     return hazed(node, node.haze, scene, facts);
   }
 
@@ -6621,6 +6840,10 @@ const apartFrom = (
 
     if (cloak !== null && cloak.at === node.el) {
       return hazed(node, cloak.haze, scene, facts);
+    }
+
+    if (loose && node.backup) {
+      return hazed(node, node.backup, scene, facts);
     }
 
     facts.unknown += 1;
@@ -6939,28 +7162,8 @@ type Ground = { body: string; bound: Bound | null };
 const plainPaint = (paint: string): boolean =>
   paint === "none" || (parseColor(paint) !== null && !tinted(paint));
 
-const MOVES: ReadonlySet<string> = new Set([
-  "composite",
-  "computedOffset",
-  "easing",
-  "offset",
-  "opacity",
-  "rotate",
-  "scale",
-  "transform",
-  "translate",
-]);
-
 const movesOnly = (el: Element, subtree: boolean): boolean =>
-  el
-    .getAnimations({ subtree })
-    .every(
-      ({ effect }) =>
-        effect instanceof KeyframeEffect &&
-        effect
-          .getKeyframes()
-          .every((keys) => Object.keys(keys).every((key) => MOVES.has(key)))
-    );
+  onlyMoves(el.getAnimations({ subtree }));
 
 const vectorTones = (svg: Element): string[] | null => {
   const tones: string[] = [];
@@ -8216,8 +8419,103 @@ const sparesText = (
   return scrollsOff(scene, bar, node) || (still ? null : false);
 };
 
+const COLUMN = 1e6;
+
+const slidesAcross = (el: Element): boolean => {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    if (
+      Element.prototype.getAnimations.call(at).some(scrubbed) ||
+      (at.scrollWidth > at.clientWidth &&
+        (at === DOC.documentElement(document) ||
+          SCROLLING.has(getComputedStyle(at).overflowX)))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const railsBeside = (
+  scene: Scene,
+  node: Element,
+  style: CSSStyleDeclaration
+): boolean => {
+  const left = Math.min(...scene.lines.map((line) => line.left));
+  const right = Math.max(...scene.lines.map((line) => line.right));
+
+  return (
+    scene.lines.length > 0 &&
+    scene.frame === null &&
+    inert(scene, node, style) &&
+    !NON_SPACE.test(node.textContent ?? "") &&
+    node.getAnimations({ subtree: true }).length === 0 &&
+    !boxedPseudo(
+      node,
+      scene.ctx,
+      true,
+      new DOMRect(left, -COLUMN, right - left, COLUMN * 2)
+    ) &&
+    !slidesAcross(node) &&
+    !slidesAcross(scene.el)
+  );
+};
+
+const sparedIn = (
+  scene: Scene,
+  node: Element,
+  style: CSSStyleDeclaration,
+  above: boolean
+): boolean | null => {
+  if (!above) {
+    return beside(scene, node, style);
+  }
+
+  const spared = sparesText(scene, node, style);
+
+  if (
+    spared === false &&
+    (rimOutside(scene, node, style) || railsBeside(scene, node, style))
+  ) {
+    scene.clear.add(node);
+
+    return true;
+  }
+
+  return spared;
+};
+
+const wordyCaster = (scene: Scene, node: Element): Element | null => {
+  const caster = scene.glass === null ? casterOf(scene, node) : null;
+
+  if (caster === null || smeared(scene, caster)) {
+    return null;
+  }
+
+  if (paintsAbove(caster, scene.el)) {
+    scene.above.add(layerOf(caster));
+  }
+
+  return caster;
+};
+
+const crowded = (
+  casters: ReadonlySet<Element>,
+  found: ReadonlyMap<Element, boolean>
+): boolean =>
+  [...casters].some((caster) =>
+    [...found.keys()].some((node) => node !== caster && enfolds(caster, node))
+  );
+
+const softCaster = (scene: Scene, node: Element): Element | null => {
+  scene.soft.add(node);
+
+  return wordyCaster(scene, node);
+};
+
 const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
   const found = new Map<Element, boolean>();
+  const casters = new Set<Element>();
   const { spread } = scene;
   let blocked = false;
 
@@ -8230,20 +8528,26 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
   ): boolean => {
     const band = spill !== undefined;
 
-    if (buried(scene, layerOf(node))) {
+    if (
+      buried(scene, layerOf(node)) ||
+      (band && spill !== null && !castsOver(node, scene.el))
+    ) {
       return true;
     }
 
-    if (band && spill !== null && !castsOver(node, scene.el)) {
+    const caster = band ? softCaster(scene, node) : null;
+
+    if (caster !== null) {
+      casters.add(caster);
+      found.set(caster, (found.get(caster) ?? true) && away);
+
       return true;
     }
 
     const soft = band && smeared(scene, node);
     const above = band === soft && paintsAbove(node, scene.el);
 
-    const spared =
-      !band &&
-      (above ? sparesText(scene, node, style) : beside(scene, node, style));
+    const spared = !band && sparedIn(scene, node, style, above);
 
     if (spared === true) {
       return true;
@@ -8255,10 +8559,8 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
       return false;
     }
 
-    if (above && !band && rimOutside(scene, node, style)) {
-      scene.clear.add(node);
-
-      return true;
+    if (!band) {
+      scene.direct.add(node);
     }
 
     if (band !== soft || pastGlass(scene, node, above, band)) {
@@ -8284,7 +8586,7 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
     return null;
   }
 
-  return found;
+  return crowded(casters, found) ? null : found;
 };
 
 const twinned = (scene: Scene, ink: Rgba): boolean =>
@@ -8446,7 +8748,13 @@ const linked = (scene: Scene): boolean => {
 type Part = "draw" | "skip" | "stop";
 
 const inkUnder = (scene: Scene, el: Element): boolean => {
-  if (scene.spread && !(scene.glass?.contains(el) ?? false)) {
+  const { textShadow } = getComputedStyle(el);
+
+  if (
+    scene.spread &&
+    !(scene.glass?.contains(el) ?? false) &&
+    !(paintsAbove(el, scene.el) && !visibleShadow(textShadow))
+  ) {
     return inkOver(el, seenFrom(scene, el, scene.area));
   }
 
@@ -8623,7 +8931,7 @@ const placed = (
     return stray && turned === null && passesBy(scene, el);
   }
 
-  if (turned === null && idle(scene, el, style)) {
+  if (turned === null && inertFilter(style.filter) && idle(scene, el, style)) {
     return true;
   }
 
@@ -8873,6 +9181,20 @@ const seesThrough = (
     bottom === "auto" &&
     chain.every((at) => floorOf(at) === null));
 
+const cutsPin = (
+  at: Element,
+  s: CSSStyleDeclaration,
+  pin: Element,
+  { position }: CSSStyleDeclaration
+): boolean =>
+  isolates(at) &&
+  clipOf(at, s).length > 0 &&
+  !(
+    position === "sticky" &&
+    radiiOf(s).length === 0 &&
+    within(pin.getBoundingClientRect(), paddingOf(at, s))
+  );
+
 const pinOf = (
   chain: readonly Element[],
   frame: Frame | null
@@ -8896,7 +9218,7 @@ const pinOf = (
     !chain.slice(1, from).every((at) => {
       const s = getComputedStyle(at);
 
-      return !drifts(at, s) && !(isolates(at) && clipOf(at, s).length > 0);
+      return !drifts(at, s) && !cutsPin(at, s, el, style);
     })
   ) {
     return null;
@@ -9143,6 +9465,8 @@ const sceneOf = (
         stirs: [],
         hushed: [],
         cloaks: new Map(),
+        direct: new Set(),
+        soft: new Set(),
         placed: new Set(),
         sweep: sweepOf(reach, slip, loose),
         top: [],

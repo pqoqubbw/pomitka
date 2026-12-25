@@ -679,4 +679,107 @@ describe("layers that add up under a text", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each<[string, string, string]>([
+    ["flex", "#eee", ONLY_WEBKIT_ASKS],
+    ["flex", "#444", FAILS],
+    ["grid", "#eee", ONLY_WEBKIT_ASKS],
+    ["grid", "#444", FAILS],
+  ])(
+    "paints an absolute hero background with an order under later text in %s (att.com, %s)",
+    async (display, ink, want) => {
+      document.body.innerHTML = `
+      <div style="position: relative; display: ${display}; width: 380px; height: 104px; background: #fff">
+        <div style="${FULL}; order: 1; background: #222"></div>
+        <div style="position: relative"><p style="margin: 0; padding: 20px; color: ${ink}; font: 16px/24px Arial" ${want}>Read more</p></div>
+      </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each<[string, string, string, string]>([
+    [
+      "centered with auto margins",
+      "inset: 0; margin: auto; width: 300px; height: 80px",
+      "#eee",
+      ONLY_WEBKIT_ASKS,
+    ],
+    [
+      "centered with negative margins",
+      "left: 50%; top: 50%; width: 300px; height: 80px; margin: -40px 0 0 -150px",
+      "#555",
+      FAILS,
+    ],
+    [
+      "moved off the text by its margin",
+      "inset: 0; margin-top: 130px",
+      "#555",
+      "",
+    ],
+  ])("places a pseudo-element %s", async (_name, place, ink, want) => {
+    document.body.innerHTML = `
+      <style>
+        .box { position: relative; isolation: isolate; width: 500px; height: 160px; background: #fff; }
+        .box::before { content: ""; position: absolute; z-index: -1; ${place}; background: linear-gradient(#222, #333); }
+      </style>
+      <div class="box"><p style="margin: 0; padding: 68px 180px; color: ${ink}; font: 16px/24px Arial" ${want}>Read more</p></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each<[string, string, string, string]>([
+    [
+      "asks about",
+      "left: 0; width: 4px; animation: beam 6s linear infinite alternate",
+      "#666",
+      REVIEW,
+    ],
+    ["passes", "left: 0; width: 1px", "#666", ONLY_WEBKIT_ASKS],
+    ["fails", "left: 0; width: 1px", "#888", 'data-expect="contrast:certain"'],
+    ["asks about", "left: 120px; width: 4px", "#666", REVIEW],
+  ])(
+    "%s a link in a sticky glass bar under page rails at %s (stateofpixel.com)",
+    async (_name, rail, ink, want) => {
+      document.body.innerHTML = `
+      <style>
+        body { margin: 0; }
+        .page { position: relative; isolation: isolate; overflow: clip; height: 1500px; background: #fafafa; }
+        .bar { position: sticky; top: 0; z-index: 40; height: 64px; background: rgba(250, 250, 250, 0.8); backdrop-filter: blur(8px); }
+        @keyframes beam { to { transform: translateX(400px); } }
+        .rails { position: absolute; inset: 0; z-index: 45; pointer-events: none; }
+        .rails::before { content: ""; position: absolute; top: 0; bottom: 0; ${rail}; background: #000; }
+      </style>
+      <div class="page"><div class="rails"></div><div class="bar"><a style="position: absolute; left: 100px; top: 20px; color: ${ink}; font: 14px/20px Arial" ${want}>Pricing</a></div></div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each<[string, string, string]>([
+    ["passes", "none", ONLY_WEBKIT_ASKS],
+    ["asks about", "-14px 0 3px #000, -16px 0 3px #000", REVIEW],
+  ])(
+    "%s a link in a glass bar beside a label above it with a shadow of %s",
+    async (_name, shadow, want) => {
+      document.body.innerHTML = `
+      <style>
+        body { margin: 0; }
+        .page { position: relative; isolation: isolate; height: 1500px; background: linear-gradient(90deg, #fff, #eee); }
+        .bar { position: sticky; top: 0; z-index: 40; height: 64px; background: rgba(250, 250, 250, 0.8); backdrop-filter: blur(8px); }
+        .label { position: absolute; z-index: 60; left: 152px; top: 20px; font: 900 14px/20px Arial; text-shadow: ${shadow}; }
+      </style>
+      <div class="page"><div class="label" ${shadow === "none" ? "" : REVIEW}>Beta label</div><div class="bar"><a style="position: absolute; left: 100px; top: 20px; color: #666; font: 14px/20px Arial" ${want}>Pricing</a></div></div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 });

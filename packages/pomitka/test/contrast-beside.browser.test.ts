@@ -38,7 +38,20 @@ const SHARP = server.browser === "chromium" ? "pass" : "review";
 const glassBar = (id: string, gap: string, ink: string): string =>
   `<div class="page"><header><i style="margin-right: ${gap}"></i><a id="${id}" style="color: ${ink}">Sign in</a></header><div class="dots"></div></div>`;
 
+const priceItem = (id: string): string =>
+  `<li><a id="${id}">$1,568.40</a></li>`;
+
 const PLATE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#eee"/></svg>')}`;
+
+const SPLIT = ((): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 80;
+  canvas.height = 8;
+  canvas.getContext("2d")?.fillRect(0, 0, 40, 8);
+
+  return `url(${canvas.toDataURL()})`;
+})();
 
 const TEETH = svg('<rect width="4" height="8"/>');
 
@@ -1126,6 +1139,194 @@ describe("contrast of text beside decoration that never reaches it", () => {
     await settle(engine);
 
     expect(verdictsOf(engine).row).toBe("pass");
+  });
+
+  it.each([
+    [
+      "an absolute drawer",
+      "body { overflow-x: hidden }",
+      "position: absolute; top: 0; right: -300px",
+    ],
+    [
+      "a fixed drawer",
+      "",
+      "position: fixed; top: 0; right: 0; transform: translateX(100%)",
+    ],
+  ])(
+    "judges %s past the right edge only while it is open",
+    async (_, page, css) => {
+      document.body.innerHTML = `<style>${BASE} body { margin: 0 } ${page}
+      #drawer { width: 300px; background: #fff; ${css} }
+      #drawer.open { right: 0; transform: none }
+      #row { margin: 0; color: #aaa }</style>
+      <div id="drawer"><p id="row">Pricing and plans</p></div>
+      <main style="height: 3000px"></main>`;
+
+      const engine = await audit("aa", [contrast]);
+      const seen: unknown[] = [];
+
+      engines.push(engine);
+
+      for (const open of [false, true, false]) {
+        document.querySelector("#drawer")?.classList.toggle("open", open);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+        seen.push(verdictsOf(engine).row);
+      }
+
+      expect(seen).toStrictEqual(["pass", "certain", "pass"]);
+    }
+  );
+
+  it.each([
+    ["the page can scroll to it", "", "left: 100vw"],
+    [
+      "an animation carries it in",
+      "body { overflow-x: hidden } @keyframes ride { to { transform: translateX(-200vw) } }",
+      "left: 100vw; animation: ride 60s linear infinite",
+    ],
+  ])("judges text past the right edge when %s", async (_, page, css) => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 } ${page}
+      #slide { position: absolute; top: 0; width: 300px; background: #fff; ${css} }
+      #row { margin: 0; color: #aaa }</style>
+      <div id="slide"><p id="row">Pricing and plans</p></div>
+      <main style="height: 3000px"></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).row).toBe("certain");
+  });
+
+  it.each([
+    ["the panels of a track that scrolling moves", "", ""],
+    [
+      "an absolute panel in a track that a script moved",
+      "transform: translateX(0)",
+      "position: absolute; left: 100vw; top: 0",
+    ],
+    [
+      "absolute text in the panels of a track at rest",
+      "",
+      "position: relative; height: 200px",
+    ],
+  ])("judges %s before they come in", async (_, track, panel) => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0; overflow-x: clip }
+      #track { display: flex; width: max-content; background: #fff; ${track} }
+      section { flex: none; width: 100vw; ${panel} }
+      #row { margin: 0; color: #aaa }
+      section[style] ~ section > #row { ${track === "" && panel !== "" ? "position: absolute; left: 40px" : ""} }</style>
+      <div id="track"><section style="position: static">First</section><section><p id="row">Pricing and plans</p></section></div>
+      <main style="height: 3000px"></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).row).toBe("certain");
+  });
+
+  it("keeps one verdict for prices that scroll under an arrow button (decrypt.co)", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      #list { position: relative; width: 600px; margin: 20px; background: #fff; font: 16px/24px Arial }
+      ul { display: flex; overflow-x: auto; margin: 0; padding: 0; list-style: none }
+      li { flex: none; width: 200px }
+      a { display: block; padding: 10px 40px; background: #fff; color: #555 }
+      button { position: absolute; z-index: 2; top: 8px; left: -10px; width: 28px; height: 28px; padding: 0; border: 1px solid #000; background: #fff; opacity: 0.35 }
+      #last { padding: 10px 0 10px 120px }</style>
+      <div id="list"><ul>${["one", "two", "three", "four", "last"].map(priceItem).join("")}</ul>
+      <button aria-label="Back"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" stroke="#000" fill="none"/></svg></button></div>`;
+
+    const list = document.querySelector("ul");
+    const engine = await audit("aa", [contrast]);
+    const seen: unknown[] = [];
+
+    engines.push(engine);
+
+    for (const x of [0, 180, 230, 400, 0]) {
+      list?.scrollTo(x, 0);
+      // eslint-disable-next-line no-await-in-loop
+      await settle(engine);
+      seen.push(new Set(Object.values(verdictsOf(engine))));
+    }
+
+    expect(seen).toStrictEqual(
+      Array.from({ length: 5 }, () => new Set(["pass"]))
+    );
+  });
+
+  it.runIf(REPLAYS)("reads an empty image as no image", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      main { padding: 40px 40px 40px 55%; background: #fff ${SPLIT} 0 0 / 100% 100% }
+      header { background-image: url("") }
+      #row { margin: 0; color: #aaa }</style>
+      <main><header><p id="row">Log in</p></header></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).row).toBe("certain");
+  });
+
+  it.each([
+    ["body", "body.locked { overflow: hidden }"],
+    ["root", "html:has(body.locked) { overflow: hidden }"],
+    [
+      "body moved up",
+      "body.locked { position: fixed; top: -1300px; width: 100%; overflow: hidden }",
+    ],
+  ])(
+    "keeps the verdict of text on screen while a dialog locks the %s",
+    async (_, css) => {
+      document.body.innerHTML = `<style>${BASE} html, body { height: 100%; margin: 0 } ${css}
+      #row { margin: 0; color: #aaa }</style>
+      <div style="height: 1500px"></div><p id="row">Pricing and plans</p>
+      <main style="height: 3000px"></main>`;
+
+      scrollTo(0, 1300);
+
+      const engine = await audit("aa", [contrast]);
+      const seen: unknown[] = [];
+
+      engines.push(engine);
+
+      for (const locked of [false, true]) {
+        document.body.classList.toggle("locked", locked);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+        seen.push(verdictsOf(engine).row);
+      }
+
+      document.body.className = "";
+      scrollTo(0, 0);
+
+      expect(seen).toStrictEqual(["certain", "certain"]);
+    }
+  );
+
+  it("judges a label above a sticky bar that follows an empty box", async () => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      header { position: sticky; top: 0; height: 48px; background: #fff }
+      #row { position: absolute; bottom: 100%; margin: 0; color: #aaa }</style>
+      <div style="height: 300px"></div><div></div>
+      <header><p id="row">Pricing and plans</p></header>
+      <main style="height: 3000px"></main>`;
+
+    scrollTo(0, 600);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).row).toBe("certain");
+
+    scrollTo(0, 0);
   });
 
   it("judges text in a contained body that scrolls itself", async () => {

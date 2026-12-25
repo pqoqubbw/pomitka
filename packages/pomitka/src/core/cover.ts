@@ -4,7 +4,15 @@ import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { clippedAway, tagOf, visuallyHidden } from "./dom";
-import { closestOf, flatParentOf, isStubbed, matchesOf, parentOf } from "./el";
+import {
+  attrOf,
+  closestOf,
+  flatClosestOf,
+  flatParentOf,
+  isStubbed,
+  matchesOf,
+  parentOf,
+} from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   areaOfPseudo,
@@ -2682,7 +2690,43 @@ const hitsPainter = (
   );
 };
 
-const STIR = { on: false };
+const STIR = { on: false, quiet: 0 };
+
+const DRIVES =
+  /(?:^|[;\s])(?:clip-path|filter|opacity|rotate|scale|transform|translate)\s*:/u;
+
+const QUIET_MS = 200;
+
+const DRIVEN = new WeakMap<Element, { at: number; css: string }>();
+
+const unquiet = (el: Element): number => {
+  const css = attrOf(el, "style") ?? "";
+
+  if (!DRIVES.test(css)) {
+    return 0;
+  }
+
+  const now = performance.now();
+  const known = DRIVEN.get(el);
+
+  if (known === undefined || known.css !== css) {
+    DRIVEN.set(el, { at: now, css });
+
+    return QUIET_MS;
+  }
+
+  return Math.max(0, QUIET_MS - (now - known.at));
+};
+
+const drivenFor = (el: Element): number => {
+  let left = 0;
+
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    left = Math.max(left, unquiet(node));
+  }
+
+  return left;
+};
 
 const SOON_MS = 3000;
 
@@ -2814,6 +2858,7 @@ const hitsIsland = (
         hitsPainter(index, painter, { done, query, region })
       ) {
         STIR.on ||= arriving(painter.el, index);
+        STIR.quiet = Math.max(STIR.quiet, drivenFor(painter.el));
 
         return true;
       }
@@ -3288,15 +3333,27 @@ const carriesFixed = (el: Element): boolean =>
     HOSTED.some((side) => getComputedStyle(node, side).position === "fixed")
   );
 
-const frameAround = (pin: Pinned): Box | null => {
-  if (pin.fixed || carriesFixed(pin.el)) {
+const cutsOff = (el: Element, s: CSSStyleDeclaration): boolean => {
+  const margin = s.getPropertyValue("overflow-clip-margin");
+
+  return (
+    (scrolls(s) || (CLIPS.has(s.overflowX) && CLIPS.has(s.overflowY))) &&
+    s.display !== "inline" &&
+    s.display !== "contents" &&
+    (margin === "" || margin === "0px") &&
+    !viewportFlow(el)
+  );
+};
+
+const frameAround = (pin: Pinned, index: Index): Box | null => {
+  if (pin.fixed) {
     return null;
   }
 
   const root = DOC.documentElement(document);
+  const moving = movingOf(index);
   let frame: Element | null = null;
   let free = false;
-  let loose = false;
 
   for (
     let at = flatParentOf(pin.el);
@@ -3304,20 +3361,24 @@ const frameAround = (pin: Pinned): Box | null => {
     at = flatParentOf(at)
   ) {
     const s = getComputedStyle(at);
-
-    if (scrolls(s) && !viewportFlow(at)) {
-      frame = at;
-      loose = free && s.position === "static";
-    }
+    const loose: boolean = free && s.position === "static";
 
     if (pinsAt(s) || s.filter !== "none") {
       return null;
     }
 
-    free = s.position === "absolute" || (free && s.position === "static");
+    if (moving.has(at) || (scrolls(s) && !viewportFlow(at))) {
+      frame = null;
+    }
+
+    if (!moving.has(at) && !loose && cutsOff(at, s)) {
+      frame = at;
+    }
+
+    free = s.position === "absolute" || loose;
   }
 
-  return frame === null || loose
+  return frame === null || carriesFixed(pin.el)
     ? null
     : shift(boxOf(frame.getBoundingClientRect()), scrollX, scrollY);
 };
@@ -3327,11 +3388,42 @@ const framed = (pin: Pinned, ctx: RuleContext): Box | null => {
   let frame = frames.get(pin.el);
 
   if (frame === undefined) {
-    frame = frameAround(pin);
+    frame = frameAround(pin, indexOf(ctx));
     frames.set(pin.el, frame);
   }
 
   return frame;
+};
+
+const PIN_SPACER = "pin-spacer";
+
+const padded = (s: CSSStyleDeclaration): boolean =>
+  leadingNumber(s.paddingTop) > 0 || leadingNumber(s.paddingBottom) > 0;
+
+const laneOf = (el: Element, box: Box): Box | null => {
+  const spacer = parentOf(el);
+
+  if (
+    spacer === null ||
+    !spacer.classList.contains(PIN_SPACER) ||
+    !padded(getComputedStyle(spacer))
+  ) {
+    return null;
+  }
+
+  const own = el.getBoundingClientRect();
+  const lane = spacer.getBoundingClientRect();
+
+  return shift(
+    {
+      bottom: lane.bottom + Math.max(0, box.bottom - own.bottom),
+      left: Math.min(lane.left, box.left),
+      right: Math.max(lane.right, box.right),
+      top: lane.top - Math.max(0, own.top - box.top),
+    },
+    scrollX,
+    scrollY
+  );
 };
 
 const sweeps = (
@@ -3344,6 +3436,12 @@ const sweeps = (
 
   if (box.left >= text.right || box.right + x <= text.left) {
     return false;
+  }
+
+  const lane = pin.fixed ? laneOf(pin.el, box) : null;
+
+  if (lane !== null) {
+    return meets(lane, text);
   }
 
   if (pin.fixed && viewFixed(pin.el)) {
@@ -3361,15 +3459,18 @@ const sweeps = (
     ranges.set(pin.el, range);
   }
 
-  if (range === null) {
-    const frame = framed(pin, ctx);
-
-    return frame === null || meets(frame, text);
-  }
-
   const view = shift(text, -scrollX, -scrollY);
 
-  return box.top + range.up < view.bottom && box.bottom + range.down > view.top;
+  if (
+    range !== null &&
+    (box.top + range.up >= view.bottom || box.bottom + range.down <= view.top)
+  ) {
+    return false;
+  }
+
+  const frame = framed(pin, ctx);
+
+  return frame === null || meets(frame, text);
 };
 
 const inView = (box: Box): boolean =>
@@ -3662,9 +3763,12 @@ const steadyFor = (
 
 const stirAnew = (): void => {
   STIR.on = false;
+  STIR.quiet = 0;
 };
 
 const stirs = (): boolean => STIR.on;
+
+const quietIn = (): number => STIR.quiet;
 
 const offBand = (
   painter: Painter,
@@ -4372,8 +4476,11 @@ const plainlyPlaced = (s: CSSStyleDeclaration): boolean =>
   s.order === PLAIN_ORDER &&
   MOVED.every((name) => s[name] === "none");
 
-const collapses = ({ height }: DOMRect, held: CSSStyleDeclaration): boolean =>
-  height === 0 && held.display !== "flex";
+const collapses = (
+  { height }: DOMRect,
+  held: CSSStyleDeclaration,
+  gap: number
+): boolean => height === 0 && gap > 0 && held.display !== "flex";
 
 const homeTop = (el: Element, left = MAX_STACK): number | null => {
   const block = parentOf(el);
@@ -4419,7 +4526,7 @@ const homeTop = (el: Element, left = MAX_STACK): number | null => {
     top === null ||
     !(tail >= 0) ||
     !plainlyPlaced(s) ||
-    collapses(box, held)
+    collapses(box, held, Math.max(tail, lead))
   ) {
     return null;
   }
@@ -4486,6 +4593,65 @@ const stopIn = (
   moved: scroller.scrollTop,
 });
 
+const cutAcross = (html: Element): boolean => {
+  const { overflowX, overflowY } = getComputedStyle(html);
+  const body: Element | null = DOC.body(document);
+  const lent = overflowX === "visible" && overflowY === "visible";
+
+  return CLIPS.has(
+    lent && body !== null && viewportFlow(body)
+      ? getComputedStyle(body).overflowX
+      : overflowX
+  );
+};
+
+const carried = (el: Element): boolean => {
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    if (
+      Element.prototype.getAnimations
+        .call(node)
+        .some((at) => at.playState !== "finished" || scrubbed(at))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const shelved = (el: Element, end: number): boolean => {
+  let found = false;
+
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    const s = getComputedStyle(node);
+    const moves =
+      s.transform !== "none" ||
+      s.translate !== "none" ||
+      /\b(?:transform|translate)\b/u.test(s.willChange);
+
+    if (s.display !== "contents" && node.getBoundingClientRect().left >= end) {
+      found = moves || s.position === "absolute" || s.position === "fixed";
+    } else if (found && moves) {
+      return false;
+    }
+  }
+
+  return found;
+};
+
+const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
+  const html = DOC.documentElement(document);
+  const end = html.clientWidth - (fixed ? 0 : scrollX);
+
+  return (
+    rect.left >= end &&
+    (fixed ||
+      (getComputedStyle(html).direction === "ltr" && cutAcross(html))) &&
+    shelved(el, end) &&
+    !carried(el)
+  );
+};
+
 const offPage = (
   rect: DOMRect,
   fixed: boolean,
@@ -4503,6 +4669,20 @@ const missesBox = (rect: DOMRect, box: DOMRect): boolean =>
   rect.left >= box.right ||
   rect.bottom <= box.top ||
   rect.top >= box.bottom;
+
+const onScreen = (rect: DOMRect): boolean => {
+  const { clientHeight, clientWidth } = DOC.documentElement(document);
+
+  return !missesBox(rect, new DOMRect(0, 0, clientWidth, clientHeight));
+};
+
+const cutBy = (
+  node: Element,
+  s: CSSStyleDeclaration,
+  rect: DOMRect,
+  box: DOMRect
+): boolean =>
+  shut(s) && missesBox(rect, box) && !(viewportFlow(node) && onScreen(rect));
 
 const reachStop = (el: Element, text: DOMRect): Element | null => {
   let rect = text;
@@ -4549,12 +4729,14 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
 
     sticky = pins ? node : sticky;
 
-    if (shut(s) && missesBox(rect, box)) {
+    if (cutBy(node, s, rect, box)) {
       return node;
     }
   }
 
-  return offPage(rect, free === "fixed", sticky)
+  const fixed = free === "fixed";
+
+  return offPage(rect, fixed, sticky) || pastEnd(el, rect, fixed)
     ? DOC.documentElement(document)
     : null;
 };
@@ -4872,8 +5054,19 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
 const isVeil = (el: Element, ctx: RuleContext): boolean =>
   veilsOver(ctx).includes(el);
 
-const veiled = (el: Element, ctx: RuleContext): boolean =>
-  veilsOver(ctx).some((veil) => paintsAbove(veil, el));
+const veiled = (el: Element, ctx: RuleContext): boolean => {
+  const veils = veilsOver(ctx);
+
+  if (veils.length === 0) {
+    return false;
+  }
+
+  const lifted = flatClosestOf(el, TOP_LAYER) !== null;
+
+  return veils.some(
+    (veil) => (!lifted && matchesOf(veil, TOP_LAYER)) || paintsAbove(veil, el)
+  );
+};
 
 const startsFlex = (s: CSSStyleDeclaration): boolean =>
   (s.display === "flex" || s.display === "inline-flex") &&
@@ -5605,6 +5798,12 @@ const mightBeCovered = (
     false
   );
 
+const stirredBy = (el: Element, met: boolean, ctx: RuleContext): boolean => {
+  STIR.on ||= met && arriving(el, indexOf(ctx));
+
+  return met;
+};
+
 const underOthers = (
   el: Element,
   rect: DOMRect,
@@ -5615,10 +5814,29 @@ const underOthers = (
   spread = false,
   whole = false
 ): boolean =>
-  overlapped(el, rect, ctx, [], false, harmless, rooted, inner, spread, whole);
+  stirredBy(
+    el,
+    overlapped(
+      el,
+      rect,
+      ctx,
+      [],
+      false,
+      harmless,
+      rooted,
+      inner,
+      spread,
+      whole
+    ),
+    ctx
+  );
 
 const textCovered = (el: Element, rect: DOMRect, ctx: RuleContext): boolean =>
-  overlapped(el, rect, ctx, [], false, null, true, true, false, false);
+  stirredBy(
+    el,
+    overlapped(el, rect, ctx, [], false, null, true, true, false, false),
+    ctx
+  );
 
 const mightBeHidden = (
   el: Element,
@@ -5632,6 +5850,7 @@ export type { Harmless, Layer };
 export {
   sealsUp,
   stirAnew,
+  quietIn,
   stirs,
   coverHolds,
   drawnBox,
