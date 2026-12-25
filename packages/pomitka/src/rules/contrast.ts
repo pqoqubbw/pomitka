@@ -14428,10 +14428,15 @@ const COVERING: ReadonlySet<string> = new Set([
   MEDIA_REASON,
 ]);
 
-const late = (el: Element, ctx: RuleContext, starts = ARRIVING): boolean => {
+const late = (
+  el: Element,
+  ctx: RuleContext,
+  starts = ARRIVING,
+  span = ARRIVE_MS
+): boolean => {
   const now = performance.now();
   const since = starts.get(el) ?? now;
-  const left = ARRIVE_MS - (now - since);
+  const left = span - (now - since);
 
   starts.set(el, since);
 
@@ -15052,6 +15057,28 @@ const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
     : gleams(el, found, ctx);
 };
 
+const DOUBT_MS = 1500;
+
+const DOUBTED = new WeakMap<Element, number>();
+
+const SETTLED_WORDS = new WeakMap<Element, string | null>();
+
+const doubted = (
+  el: Element,
+  found: Finding,
+  ctx: RuleContext
+): Finding | null | undefined => {
+  const state = judgedOf(ctx).get(el)?.state;
+  const kept =
+    state === "failed" ? stillFails(el, found, false, ctx) : undefined;
+
+  return (state === "passed" || kept) &&
+    SETTLED_WORDS.get(el) === el.textContent &&
+    !late(el, ctx, DOUBTED, DOUBT_MS)
+    ? (kept ?? null)
+    : undefined;
+};
+
 const calmed = (
   el: Element,
   found: Finding | null,
@@ -15070,12 +15097,24 @@ const calmed = (
   }
 
   if (found?.tier !== "review") {
+    DOUBTED.delete(el);
+    SETTLED_WORDS.set(el, el.textContent);
     GLEAMED.delete(el);
     unwatched(el, ctx);
   }
 
-  if (found?.tier === "review" && unready(el, found, ctx)) {
-    return keptOr(el, null, ctx);
+  if (found?.tier === "review") {
+    if (unready(el, found, ctx)) {
+      return keptOr(el, null, ctx);
+    }
+
+    const before = doubted(el, found, ctx);
+
+    if (before !== undefined) {
+      LAST.held = true;
+
+      return before;
+    }
   }
 
   return found?.tier === "review" && REPLAYABLE.has(found.reason ?? "")
@@ -16299,6 +16338,7 @@ export {
   value,
   verdict,
   ARRIVE_MS,
+  DOUBT_MS,
   PSEUDO_REASON,
   variantsOf,
   walkChain,

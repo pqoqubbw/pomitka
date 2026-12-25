@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { start } from "../src";
 import { OPEN_MS } from "../src/core/opening";
 import { COVERED_REASON, VEIL_REASON } from "../src/core/reasons";
-import { ARRIVE_MS, contrast } from "../src/rules/contrast";
+import { ARRIVE_MS, DOUBT_MS, contrast } from "../src/rules/contrast";
 import { labelFor } from "../src/rules/label-for";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS, sleep } from "./helpers";
@@ -1406,6 +1406,50 @@ describe("pages seen without an element registry", () => {
 
     expect(snapshot(engine)).toHaveLength(1);
   });
+
+  it.each([
+    ["passes", "rgb(17, 17, 17)", ""],
+    ["fails", "rgb(170, 170, 170)", "certain"],
+  ])(
+    "asks about a text that %s only once a new cover has stayed over it",
+    async (_, color, tier) => {
+      document.body.innerHTML = `
+        <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px Arial">
+          <p id="word" style="margin: 0; color: ${color}">Latest topics</p>
+          <div id="cover" style="display: none; position: absolute; left: 0; top: 0; width: 200px; height: 24px; transform: perspective(300px) rotateY(30deg); filter: hue-rotate(20deg); background: rgba(120, 120, 120, 0.6)"></div>
+        </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      const tiers = (): string =>
+        [...engine.issues.values()].map((issue) => issue.tier).join(",");
+      const seen = new Set<string>();
+      const stop = engine.subscribe(() => {
+        seen.add(tiers());
+      });
+      const cover = document.querySelector<HTMLElement>("#cover");
+
+      if (cover === null) {
+        throw new Error("no cover");
+      }
+
+      expect(tiers()).toBe(tier);
+
+      cover.style.display = "block";
+      await sleep(DOUBT_MS / 2);
+      cover.style.display = "none";
+      await sleep(DOUBT_MS);
+      stop();
+
+      expect([...seen].filter((row) => row !== tier)).toStrictEqual([]);
+
+      cover.style.display = "block";
+      await expect.poll(tiers, { timeout: 5000 }).toBe("review");
+    }
+  );
 
   it("reviews a word that a moving layer never reaches", async () => {
     document.body.innerHTML = drifting("inset: 0 0 auto auto");
