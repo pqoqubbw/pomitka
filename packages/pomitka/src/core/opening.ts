@@ -1,7 +1,7 @@
-import type { RuleContext } from "../types";
+import type { Finding, RuleContext } from "../types";
 import { flatParentOf } from "./el";
 import { recheckQuietly } from "./later";
-import { everlasting } from "./pulse";
+import { animatesForever } from "./pulse";
 
 type Watched = {
   room: number;
@@ -14,14 +14,16 @@ type Openings = {
   holders: WeakMap<Element, Element>;
   observer: ResizeObserver;
   refs: WeakMap<Element, WeakRef<Element>>;
+  seen: WeakMap<Element, Finding | null>;
 };
 
 const OPEN_MS = 100;
 
 const ROOM = 64;
 
-const SIZES =
-  /width|height|(?:block|inline)size|padding|margin|inset|flex|grid|gap|zoom|fontsize|^(?:top|right|bottom|left)$/iu;
+const WIDE = /^(?:max)?(?:width|inlinesize)$|^gridtemplatecolumns$/iu;
+
+const TALL = /^(?:max)?(?:height|blocksize)$|^gridtemplaterows$/iu;
 
 const OPENINGS = new WeakMap<RuleContext, Openings>();
 
@@ -36,29 +38,23 @@ const prune = (watched: Watched): void => {
 };
 
 const loops = (box: Element): boolean => {
-  for (let node: Element | null = box; node; node = flatParentOf(node)) {
-    const resized = Element.prototype.getAnimations
-      .call(node)
-      .some(
-        (animation) =>
-          everlasting(animation) &&
-          animation.effect instanceof KeyframeEffect &&
-          animation.effect
-            .getKeyframes()
-            .some((keys) => Object.keys(keys).some((name) => SIZES.test(name)))
-      );
+  const holder = flatParentOf(box);
 
-    if (resized) {
-      return true;
-    }
-  }
-
-  return false;
+  return [WIDE, TALL].some(
+    (sizes) =>
+      animatesForever(box, sizes) ||
+      (holder !== null &&
+        getComputedStyle(holder).display.endsWith("grid") &&
+        animatesForever(holder, sizes))
+  );
 };
+
+const shuts = (box: Element): boolean =>
+  box.clientHeight === 0 || box.clientWidth === 0;
 
 const wake = (
   ctx: RuleContext,
-  { boxes, holders, observer }: Openings,
+  { boxes, holders, observer, seen }: Openings,
   box: Element
 ): void => {
   const watched = boxes.get(box);
@@ -69,18 +65,18 @@ const wake = (
     return;
   }
 
-  const shut = box.clientHeight === 0 || box.clientWidth === 0;
-  const first = watched.shut === null;
+  const shut = shuts(box);
+  const before = watched.shut;
 
   watched.shut = shut;
 
-  if (first && shut) {
+  if (shut && (before === null || loops(box))) {
     return;
   }
 
   prune(watched);
 
-  if (watched.texts.size === 0 || loops(box)) {
+  if (watched.texts.size === 0) {
     observer.unobserve(box);
     boxes.delete(box);
 
@@ -90,7 +86,11 @@ const wake = (
   for (const ref of watched.texts) {
     const text = ref.deref();
 
-    if (text !== undefined && holders.get(text) === box) {
+    if (
+      text !== undefined &&
+      holders.get(text) === box &&
+      !(before === false && seen.has(text) && loops(box))
+    ) {
       recheckQuietly(ctx, OPEN_MS, text);
     }
   }
@@ -124,6 +124,7 @@ const openingsOf = (ctx: RuleContext): Openings => {
     holders: new WeakMap(),
     observer,
     refs: new WeakMap(),
+    seen: new WeakMap(),
   };
 
   OPENINGS.set(ctx, made);
@@ -161,4 +162,26 @@ const wakeOnOpen = (ctx: RuleContext, box: Element, text: Element): void => {
   }
 };
 
-export { OPEN_MS, wakeOnOpen };
+const throughLoop = (
+  ctx: RuleContext,
+  text: Element,
+  found: Finding | null,
+  away: () => boolean
+): Finding | null => {
+  const openings = OPENINGS.get(ctx);
+  const box = openings?.holders.get(text);
+
+  if (openings === undefined || box === undefined || !loops(box)) {
+    return found;
+  }
+
+  if (found === null && away()) {
+    return openings.seen.get(text) ?? null;
+  }
+
+  openings.seen.set(text, found);
+
+  return found;
+};
+
+export { OPEN_MS, throughLoop, wakeOnOpen };

@@ -793,8 +793,108 @@ describe("contrast of text beside decoration that never reaches it", () => {
       seen.push(verdictsOf(engine).words);
     }
 
-    expect(new Set(seen).size).toBe(1);
+    expect(seen).toStrictEqual(["pass", "certain", "certain", "certain"]);
   });
+
+  it("keeps the answer when a line that types itself changes its words at no width", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      #typed { margin: 0; overflow: hidden; white-space: nowrap; color: #999 }</style>
+      <p id="typed"><span id="words">Type and ship</span></p>`;
+
+    const typing = document
+      .querySelector("#typed")
+      ?.animate([{ width: "0px" }, { width: "200px" }], {
+        duration: 8000,
+        iterations: Number.POSITIVE_INFINITY,
+      });
+
+    typing?.pause();
+
+    const engine = await audit("aa", [contrast]);
+    const words = document.querySelector("#words");
+    const seen: unknown[] = [];
+
+    engines.push(engine);
+
+    for (const [at, text] of [
+      [6000, "Type and ship"],
+      [8000, "Type and rest"],
+      [14_000, "Type and rest"],
+      [16_000, "Type and test"],
+    ] as const) {
+      if (typing && words) {
+        typing.currentTime = at;
+        words.textContent = text;
+      }
+
+      await sleep(OPEN_MS * 2);
+      await settle(engine);
+      seen.push(verdictsOf(engine).words);
+    }
+
+    expect(seen).toStrictEqual(["certain", "certain", "certain", "certain"]);
+  });
+
+  it.each(["bottom", "outlineWidth", "marginBottom"])(
+    "follows a menu in a widget whose %s moves forever",
+    async (name) => {
+      document.body.innerHTML = `<style>${BASE}
+      #widget { position: fixed; right: 20px; bottom: 20px; width: 260px; background: #fff }
+      .menu { height: 0; overflow: hidden } #toggle:checked ~ .menu { height: auto }</style>
+      <div id="widget"><input type="checkbox" id="toggle" aria-label="Open" /><div class="menu"><p id="item" style="margin: 0; color: #aaa">Pricing and plans</p></div></div>`;
+
+      document
+        .querySelector("#widget")
+        ?.animate([{ [name]: "20px" }, { [name]: "26px" }], {
+          direction: "alternate",
+          duration: 2000,
+          iterations: Number.POSITIVE_INFINITY,
+        });
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      for (const verdict of ["certain", "pass", "certain"]) {
+        document.querySelector<HTMLInputElement>("#toggle")?.click();
+
+        await vi.waitFor(() => {
+          expect(verdictsOf(engine).item).toBe(verdict);
+        });
+      }
+    }
+  );
+
+  it.each([
+    ["top: -40px", "", 0],
+    ["top: 0; transform: translateY(-100%)", "", 0],
+    ["top: -40px", "", 500],
+    ["top: -100px", "Free shipping", 500],
+  ])(
+    "skips a link kept above a sticky header with %s after %j from scroll %d",
+    async (place, bar, start) => {
+      document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      header { position: sticky; top: 0; height: 60px; z-index: 5; background: #fff }</style>
+      ${bar === "" ? "" : `<div style="height: 40px">${bar}</div>`}
+      <header><a id="skip" href="#main" style="position: absolute; left: 8px; color: #aaa; background: #fff; ${place}">Skip to content</a></header>
+      <main id="main" style="height: 3000px"></main>`;
+
+      scrollTo(0, start);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      scrollTo(0, 500);
+      document.querySelector("header")?.classList.add("scrolled");
+      await settle(engine);
+
+      expect(verdictsOf(engine).skip).toBe("pass");
+
+      scrollTo(0, 0);
+    }
+  );
 
   it("asks about floated text in a body of no height that lends its overflow", async () => {
     await expect(

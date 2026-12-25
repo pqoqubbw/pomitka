@@ -401,6 +401,80 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it("finds the dimmed text behind a dialog with thousands of table rows", async () => {
+    const rows = Array.from(
+      { length: 2500 },
+      (_, at) => `<tr><td><span>Row ${at}</span></td></tr>`
+    ).join("");
+
+    document.body.innerHTML = `<div role="dialog" style="position:fixed;z-index:10;top:100px;left:300px;width:200px;height:200px;overflow:auto;background:#fff"><table style="${TEXT}color:#222"><tbody>${rows}</tbody></table></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div><p style="${TEXT}color:#999">Latest topics</p><p style="${TEXT}color:#999">Older topics</p>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `veil:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
+  it("finds a veil over the middle of a page whose ends are raised above it", async () => {
+    document.body.innerHTML = `<main><section style="transform:translateX(1px)"><p style="${TEXT}color:#222">First</p></section><section><p id="mid" style="${TEXT}color:#999">Latest topics</p></section><section style="transform:translateX(1px)"><p style="${TEXT}color:#222">Last</p></section></main>`;
+
+    document
+      .querySelector("main")
+      ?.insertAdjacentHTML(
+        "beforebegin",
+        `<div id="veil" style="position:fixed;inset:0;background:rgba(0,0,0,.5)"></div>`
+      );
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `veil:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
+  it("keeps a veil while the only text under it fades forever", async () => {
+    document.body.innerHTML = `<p id="only" style="${TEXT}color:#999">Latest topics</p><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div>`;
+
+    const fade = document
+      .querySelector("#only")
+      ?.animate([{ opacity: 1 }, { opacity: 0 }, { opacity: 0 }], {
+        duration: 2000,
+        iterations: Number.POSITIVE_INFINITY,
+      });
+
+    fade?.pause();
+
+    const engine = await audit("aa", [contrast]);
+    const seen: string[][] = [];
+
+    engines.push(engine);
+
+    for (const [at, name] of [
+      [500, "half"],
+      [1500, "gone"],
+      [2000, "back"],
+    ] as const) {
+      if (fade) {
+        fade.currentTime = at;
+      }
+
+      document.body.className = name;
+      await settle(engine);
+      seen.push(snapshot(engine));
+    }
+
+    expect(seen).toStrictEqual(
+      Array.from({ length: 3 }, () => [`veil:contrast:review:${VEIL_REASON}`])
+    );
+  });
+
   it("skips text under a backdrop below its own dialog", async () => {
     document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Latest topics</p><div role="dialog" style="position:relative;z-index:50"><div id="backdrop" style="position:fixed;inset:0;z-index:-1;background:rgba(0,0,0,.5)"></div><div style="position:fixed;left:300px;top:100px;width:200px;background:#fff"><p style="${TEXT}color:#222">Your cart</p></div></div>`;
 

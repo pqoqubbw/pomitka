@@ -173,7 +173,7 @@ import {
 import type { Passage, Shift, Side, State } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
-import { wakeOnOpen } from "../core/opening";
+import { throughLoop, wakeOnOpen } from "../core/opening";
 import {
   appleEngine,
   CLEAR,
@@ -13801,6 +13801,16 @@ const homeLater = (el: Element, ctx: RuleContext): void => {
   }
 };
 
+const heldShut = (el: Element): boolean => {
+  if (shutBox(el) !== null) {
+    return true;
+  }
+
+  const stop = reachStop(el, wordsRect(el));
+
+  return stop !== null && stop !== DOC.documentElement(document);
+};
+
 const atHome = (
   el: Element,
   found: Finding | null,
@@ -13819,8 +13829,7 @@ const atHome = (
   const home =
     LAST.held ||
     found?.reason === MOVING_REASON ||
-    (found === null &&
-      (shutBox(el) !== null || reachStop(el, wordsRect(el)) !== null))
+    (found === null && heldShut(el))
       ? null
       : homeOf(el, ctx);
 
@@ -13901,10 +13910,11 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     }
 
     const seen = awakened(el, calmed(el, found, ctx), ctx);
+    const kept = remember(el, ctx, onceShown(el, byWord(el, seen, ctx), ctx));
 
     return atHome(
       el,
-      remember(el, ctx, onceShown(el, byWord(el, seen, ctx), ctx)),
+      throughLoop(ctx, el, kept, () => heldShut(el)),
       ctx
     );
   } finally {

@@ -158,6 +158,12 @@ const keysIn = (animations: readonly Animation[]): Keys[][] =>
     effect instanceof KeyframeEffect ? effect.getKeyframes() : []
   );
 
+const animatesForever = (node: Element, names: RegExp): boolean =>
+  keysIn(Element.prototype.getAnimations.call(node).filter(everlasting)).some(
+    (frames) =>
+      frames.some((keys) => Object.keys(keys).some((name) => names.test(name)))
+  );
+
 const camel = (name: string): string =>
   name.replaceAll(/-(?<letter>[a-z])/gu, (_, letter: string) =>
     letter.toUpperCase()
@@ -361,6 +367,7 @@ const peaksOf = (pulses: readonly Pulse[], capsOf: Caps): Rgba[][] | null => {
 
 export type { Drop, Keys, Pulse, Rim };
 export {
+  animatesForever,
   everlasting,
   frameOf,
   keysIn,

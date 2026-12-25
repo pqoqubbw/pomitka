@@ -38,6 +38,7 @@ import { erf, leadingNumber } from "./number";
 import {
   CLEAR,
   GAUGES,
+  isolates,
   MEDIA,
   namedForTransition,
   paintsAbove,
@@ -48,7 +49,13 @@ import {
 import { pinsAt } from "./pinned";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
-import { everlasting, keysIn, pulsesOf, shadowsOf } from "./pulse";
+import {
+  animatesForever,
+  everlasting,
+  keysIn,
+  pulsesOf,
+  shadowsOf,
+} from "./pulse";
 import { SVG_NS } from "./text";
 import { planeOf, steadyBox } from "./tilt";
 
@@ -4300,8 +4307,23 @@ const shutBox = (el: Element): Element | null => {
   return null;
 };
 
+const stuckBy = (node: Element, s: CSSStyleDeclaration): number => {
+  const block = parentOf(node);
+  const rest = s.top === "auto" || block === null ? null : restOf(node);
+
+  if (block === null || rest === null) {
+    return 0;
+  }
+
+  const floor = flowFloor(node, block) ?? block.getBoundingClientRect().top;
+  const start = Math.max(floor + scrollY + rest, leadingNumber(s.top));
+
+  return Math.max(0, node.getBoundingClientRect().top + scrollY - start);
+};
+
 const reachStop = (el: Element, text: DOMRect): Element | null => {
   let rect = text;
+  let stuck = 0;
   let free = freeOf("", getComputedStyle(el));
 
   for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
@@ -4320,6 +4342,10 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
 
     free = freeOf(free, s);
 
+    if (s.position === "sticky") {
+      stuck = stuckBy(node, s);
+    }
+
     if (!canClip(node, s)) {
       continue;
     }
@@ -4332,6 +4358,7 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
       }
 
       rect = projectInto(rect, box);
+      stuck = 0;
     } else if (
       CLIPS.has(s.overflowX) &&
       CLIPS.has(s.overflowY) &&
@@ -4347,7 +4374,7 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
   const pinned = free === "fixed";
 
   return rect.right + (pinned ? 0 : scrollX) <= 0 ||
-    rect.bottom + (pinned ? 0 : scrollY) <= 0
+    rect.bottom + (pinned ? 0 : scrollY - stuck) <= 0
     ? DOC.documentElement(document)
     : null;
 };
@@ -4473,6 +4500,8 @@ const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
 
 const MAX_CROWDS = 1000;
 
+const MAX_LIFTS = 8;
+
 const standOf = (el: Element | null): string => {
   if (el === null) {
     return "";
@@ -4480,46 +4509,86 @@ const standOf = (el: Element | null): string => {
 
   const { position, zIndex } = getComputedStyle(el);
 
-  return `${position} ${zIndex}`;
+  return `${position} ${zIndex} ${isolates(el)}`;
+};
+
+type Crowd = { above: Element | null; els: Element[]; key: string };
+
+const joined = (crowds: readonly Crowd[]): Crowd[] => {
+  const found = new Map<Element | null, Map<string, Crowd>>();
+
+  for (const { above, els, key } of crowds) {
+    const near = found.get(above) ?? new Map<string, Crowd>();
+    const crowd = near.get(key) ?? { above, els: [], key };
+
+    for (const el of els) {
+      crowd.els.push(el);
+    }
+
+    near.set(key, crowd);
+    found.set(above, near);
+  }
+
+  return [...found.values()].flatMap((near) => [...near.values()]);
 };
 
 const crowdsOn = (ctx: RuleContext): readonly (readonly Element[])[] =>
   ctx.pass("cover:crowds", () => {
     const index = indexOf(ctx);
     const stands = new Map<Element | null, string>();
-    const crowds = new Map<Element | null, Map<string, Element[]>>();
-    const texts = [...index.paints, ...index.pinned].flatMap(({ el }) =>
-      ownText(el) ? [el] : []
+
+    const raised = (el: Element | null): string => {
+      const stand = stands.get(el) ?? standOf(el);
+
+      stands.set(el, stand);
+
+      return stand;
+    };
+
+    let crowds = joined(
+      [...index.paints, ...index.pinned].flatMap(({ el }) => {
+        const parent = flatParentOf(el);
+
+        return ownText(el)
+          ? [
+              {
+                above: parent && flatParentOf(parent),
+                els: [el],
+                key: `${standOf(el)}/${raised(parent)}`,
+              },
+            ]
+          : [];
+      })
     );
 
-    for (const el of texts) {
-      const parent = flatParentOf(el);
-      const stand = stands.get(parent) ?? standOf(parent);
-      const above = parent && flatParentOf(parent);
-      const near = crowds.get(above) ?? new Map<string, Element[]>();
-      const key = `${standOf(el)} ${stand}`;
-
-      stands.set(parent, stand);
-      crowds.set(above, near);
-
-      const crowd = near.get(key);
-
-      if (crowd) {
-        crowd.push(el);
-      } else {
-        near.set(key, [el]);
-      }
+    for (let at = 0; at < MAX_LIFTS && crowds.length > MAX_CROWDS; at += 1) {
+      crowds = joined(
+        crowds.map(({ above, els, key }) => ({
+          above: above && flatParentOf(above),
+          els,
+          key: `${key}/${raised(above)}`,
+        }))
+      );
     }
 
-    const all = [...crowds.values()].flatMap((near) => [...near.values()]);
-    const step = Math.max(1, all.length / MAX_CROWDS);
+    const step = Math.max(1, crowds.length / MAX_CROWDS);
 
-    return all.filter(
-      (_, at) => Math.floor(at / step) !== Math.floor((at - 1) / step)
-    );
+    return crowds
+      .filter((_, at) => Math.floor(at / step) !== Math.floor((at - 1) / step))
+      .map(({ els }) => els);
   });
 
 const TOP_LAYER = "dialog:modal, :popover-open, :fullscreen";
+
+const fadesForever = (el: Element): boolean => {
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    if (animatesForever(node, /^opacity$/u)) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const onView = (el: Element): boolean => {
   const rect = el.getBoundingClientRect();
@@ -4533,14 +4602,41 @@ const onView = (el: Element): boolean => {
   );
 };
 
-const dimsWords = (veil: Element, ctx: RuleContext): boolean =>
-  matchesOf(veil, TOP_LAYER) ||
-  crowdsOn(ctx).some(
-    (crowd) =>
-      [crowd[0], crowd.at(-1)].some(
-        (el) => el !== undefined && paintsAbove(veil, el)
-      ) && crowd.some((el) => paintsAbove(veil, el) && onView(el))
+const DIMMED = new WeakMap<Element, WeakRef<Element>>();
+
+const stillDims = (veil: Element): boolean => {
+  const text = DIMMED.get(veil)?.deref();
+
+  return (
+    text?.isConnected === true &&
+    text.checkVisibility({ visibilityProperty: true }) &&
+    fadesForever(text) &&
+    paintsAbove(veil, text)
   );
+};
+
+const dimsWords = (veil: Element, ctx: RuleContext): boolean => {
+  if (matchesOf(veil, TOP_LAYER)) {
+    return true;
+  }
+
+  for (const crowd of crowdsOn(ctx)) {
+    const reached = [crowd[0], crowd.at(-1)].some(
+      (el) => el !== undefined && paintsAbove(veil, el)
+    );
+    const text = reached
+      ? crowd.find((el) => paintsAbove(veil, el) && onView(el))
+      : undefined;
+
+    if (text !== undefined) {
+      DIMMED.set(veil, new WeakRef(text));
+
+      return true;
+    }
+  }
+
+  return stillDims(veil);
+};
 
 const veilsOver = (ctx: RuleContext): readonly Element[] =>
   ctx.pass("cover:veils", () => {
