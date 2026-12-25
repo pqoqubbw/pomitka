@@ -74,6 +74,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "#666 is 5.74:1 on white and fails where the shadows add up",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div id="t" style="display:flex;align-items:center;justify-content:center;width:100px;height:100px;border-radius:50%;background:#0a66c2;color:#fff;font:14px/14px Arial;box-shadow:inset 36px 36px 0 0 rgb(255 255 255/.9),${Array.from({ length: 6 }, () => "inset 0 0 0 1px #fff1").join(",")}">OK</div>`,
+    name: "round button whose diagonal inset shadow reaches the label",
+    why: "the shadow moves along the diagonal, so on a circle it reaches farther than its x or y offset",
+  },
+  {
     expect: { "#t": "none" },
     html: p(
       `color:#fff;background:#d63d4d;background-image:none,${NOISE};background-size:auto,0%`

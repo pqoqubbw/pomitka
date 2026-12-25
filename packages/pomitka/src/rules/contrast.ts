@@ -535,7 +535,7 @@ const insetColors = (shadow: string): Inset[] | null => {
       if (parsed.rgba.a > 0) {
         colors.push({
           color: parsed.rgba,
-          reach: Math.max(x, y) + blur + spread,
+          reach: Math.hypot(x, y) + blur + spread,
         });
       }
     }

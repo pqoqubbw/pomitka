@@ -242,6 +242,39 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it.each([
+    [
+      "a menu closed with clip-path over a gradient",
+      "clip-path:circle(0 at 100% 0);background:linear-gradient(rgb(0 0 20/.95),rgb(20 0 60/.9))",
+    ],
+    [
+      "a menu closed with clip-path over a flat color",
+      "clip-path:inset(0 0 99% 0);background:rgb(0 0 20/.9)",
+    ],
+    [
+      "a gradient that fills only the content box",
+      "padding:50vh 50vw;background:linear-gradient(rgb(0 0 20/.6),rgb(20 0 60/.6)) content-box",
+    ],
+    [
+      "a gradient moved off the page",
+      "background:linear-gradient(rgb(0 0 20/.6),rgb(20 0 60/.6)) no-repeat 0 9999px",
+    ],
+    [
+      "a soft light film",
+      "pointer-events:none;opacity:.3;mix-blend-mode:soft-light;background:linear-gradient(45deg,#f0f,#0ff)",
+    ],
+  ])("keeps the verdict of the page under %s", async (_, layer) => {
+    document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Latest topics</p><div id="layer" style="position:fixed;box-sizing:border-box;inset:0;z-index:9;${layer}"></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).join(" ")).toContain("faint:contrast:");
+    expect(snapshot(engine).join(" ")).not.toContain(VEIL_REASON);
+  });
+
   it("skips text under an iubenda banner that dims the page with a pseudo-element and judges it once the banner goes", async () => {
     document.body.innerHTML = `<style>#banner{position:fixed;inset:0;display:flex;align-items:flex-end;overflow:hidden;pointer-events:none;z-index:99999998}#banner::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5)}</style><p id="dimmed" style="${TEXT}color:#999">The new Payments API</p><p id="fine" style="${TEXT}color:#333">Read the docs</p><div id="banner"><div style="position:relative;z-index:2;width:100%;padding:20px;background:#fff"><p id="title" style="${TEXT}color:#222">Your privacy matters</p></div></div>`;
 
@@ -424,6 +457,10 @@ describe("contrast decided without the viewport", () => {
     [
       "sits inside the pinned layer",
       '<div id="dialog" role="presentation" style="position:fixed;inset:0;z-index:9"><div style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div><div role="dialog" aria-modal="true"></div></div>',
+    ],
+    [
+      "has no box of its own",
+      '<div id="dialog" style="position:fixed;inset:0;z-index:9"><div style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div><div role="dialog" aria-modal="true" style="display:contents"><div style="position:absolute;left:300px;top:200px;width:300px;height:80px;background:#fff"></div></div></div>',
     ],
   ])(
     "keeps the page dimmed when a dialog alone in a tall wrapper %s",

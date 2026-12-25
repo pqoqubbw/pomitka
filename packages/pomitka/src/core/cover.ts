@@ -646,11 +646,21 @@ const FAINT = 0.1;
 
 const SHADE = 0.3;
 
+const SPREAD: readonly (readonly [keyof CSSStyleDeclaration, string])[] = [
+  ["backgroundClip", "border-box"],
+  ["backgroundOrigin", "padding-box"],
+  ["backgroundPosition", "0% 0%"],
+  ["backgroundRepeat", "repeat"],
+  ["backgroundSize", "auto"],
+  ["maskImage", "none"],
+];
+
+const PARTIAL = new Set(["content-box", "text"]);
+
 const shadesAll = (s: CSSStyleDeclaration): boolean => {
   if (
     !s.backgroundImage.includes("-gradient(") ||
-    s.backgroundSize !== "auto" ||
-    s.maskImage !== "none"
+    SPREAD.some(([key, whole]) => s[key] !== whole)
   ) {
     return false;
   }
@@ -668,6 +678,14 @@ const shadesAll = (s: CSSStyleDeclaration): boolean => {
 };
 
 const sheer = (s: CSSStyleDeclaration): boolean => {
+  if (
+    s.clipPath !== "none" ||
+    s.mixBlendMode !== "normal" ||
+    PARTIAL.has(s.backgroundClip)
+  ) {
+    return false;
+  }
+
   const alpha =
     (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
 
@@ -690,7 +708,6 @@ const dimsFore = (host: Element, ctx: RuleContext): boolean =>
       s.content !== "normal" &&
       s.display !== "none" &&
       !unseen(s) &&
-      s.clipPath === "none" &&
       (s.position === "absolute" || s.position === "fixed") &&
       sheer(s) &&
       coversView(areaOfPseudo(host, s.position, s).box, ctx)
@@ -5124,6 +5141,13 @@ const dimsWords = (veil: Element, ctx: RuleContext): boolean => {
   return stillDims(veil);
 };
 
+const opens = (dialog: Element): boolean =>
+  dialog.getClientRects().length > 0 ||
+  (getComputedStyle(dialog).display === "contents" &&
+    [...dialog.querySelectorAll("*")].some(
+      (inner) => inner.getClientRects().length > 0
+    ));
+
 const keepsRoom = (pin: Element): boolean => {
   const spacer = pin.parentElement;
 
@@ -5132,9 +5156,7 @@ const keepsRoom = (pin: Element): boolean => {
     spacer.childElementCount > 1 ||
     ownText(spacer) ||
     flatClosestOf(pin, DIALOGS) !== null ||
-    [...pin.querySelectorAll(DIALOGS)].some(
-      (dialog) => dialog.getClientRects().length > 0
-    )
+    [...pin.querySelectorAll(DIALOGS)].some(opens)
   ) {
     return false;
   }
