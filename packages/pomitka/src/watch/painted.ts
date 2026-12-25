@@ -1,5 +1,5 @@
 import { parentOf } from "../core/el";
-import { flareOf } from "../core/fills";
+import { filterSpill, flareOf } from "../core/fills";
 
 type Box = {
   readonly left: number;
@@ -77,12 +77,14 @@ const paintOf = (el: Element, room: Room): Box | null => {
   const x = box.left - rect.left;
   const y = box.top - rect.top;
   const flares = flaresIn(el, room);
+  const { by } = filterSpill(getComputedStyle(el).filter);
 
   return {
-    bottom: Math.max(box.bottom, ...flares.map((flare) => flare.bottom + y)),
-    left: Math.min(box.left, ...flares.map((flare) => flare.left + x)),
-    right: Math.max(box.right, ...flares.map((flare) => flare.right + x)),
-    top: Math.min(box.top, ...flares.map((flare) => flare.top + y)),
+    bottom:
+      Math.max(box.bottom, ...flares.map((flare) => flare.bottom + y)) + by,
+    left: Math.min(box.left, ...flares.map((flare) => flare.left + x)) - by,
+    right: Math.max(box.right, ...flares.map((flare) => flare.right + x)) + by,
+    top: Math.min(box.top, ...flares.map((flare) => flare.top + y)) - by,
   };
 };
 

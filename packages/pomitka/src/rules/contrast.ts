@@ -36,6 +36,7 @@ import {
   projectInto,
   pseudoReach,
   slides,
+  quietIn,
   stirAnew,
   stirs,
   sweepsClear,
@@ -13307,6 +13308,29 @@ const outwaited = (
   return fails;
 };
 
+const passing = (el: Element, ctx: RuleContext): boolean => {
+  if (stirs()) {
+    return !late(el, ctx, STIRRED);
+  }
+
+  const quiet = quietIn();
+  const now = performance.now();
+  const since = STIRRED.get(el) ?? now;
+
+  if (
+    quiet === 0 ||
+    judgedOf(ctx).get(el)?.state !== "passed" ||
+    now - since > ARRIVE_MS
+  ) {
+    return false;
+  }
+
+  STIRRED.set(el, since);
+  recheckLater(ctx, quiet, el);
+
+  return true;
+};
+
 const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
   const { waits, wake } = budgetOf(ctx);
 
@@ -13318,7 +13342,7 @@ const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
     return true;
   }
 
-  return stirs() && COVERING.has(found.reason ?? "") && !late(el, ctx, STIRRED);
+  return COVERING.has(found.reason ?? "") && passing(el, ctx);
 };
 
 const calmed = (
@@ -13931,7 +13955,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
     const found = replayed(el, slidden(rangedOf(read)), ctx);
 
-    if (!stirs()) {
+    if (!stirs() && quietIn() === 0) {
       STIRRED.delete(el);
     }
 

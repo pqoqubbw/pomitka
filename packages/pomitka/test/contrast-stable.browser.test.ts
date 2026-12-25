@@ -1089,6 +1089,82 @@ describe("text beside a layer that is still arriving", () => {
 describe("pages seen without an element registry", () => {
   afterEach(cleanUp);
 
+  it.each([
+    ["clears", "", []],
+    ["stays", "blur(12px)", ["menu:contrast:review"]],
+  ])(
+    "waits while a script moves a blurred card under a clear header until the blur %s (parentsquare.com)",
+    async (_, last, want) => {
+      document.body.innerHTML = `
+        <header id="bar" style="position: fixed; inset: 0 0 auto; height: 40px; z-index: 9"><a id="menu" style="color: #222; font: 16px/24px Arial">Sign in</a></header>
+        <section style="position: relative; height: 900px; background: #fff"><div id="card" style="position: absolute; left: 0; top: 34px; width: 200px; height: 80px"><span style="position: absolute; left: 0; top: 10px; background: #fcd; font: 16px/24px Arial">Sign up free</span></div></section>
+        <div style="height: 2000px"></div>`;
+
+      const engine = await audit("aa", [contrast]);
+      const card = document.querySelector<HTMLElement>("#card");
+      const bar = document.querySelector<HTMLElement>("#bar");
+      const seen = new Set<string>();
+      const look = (): string[] =>
+        snapshot(engine)
+          .filter((row) => row.startsWith("menu:"))
+          .map((row) => row.split(":").slice(0, 3).join(":"));
+
+      engines.push(engine);
+      await settle(engine);
+
+      if (card === null || bar === null) {
+        throw new Error("the page lost its card");
+      }
+
+      for (let step = 90; step > 0; step -= 1) {
+        card.style.filter = `blur(${12 + step / 30}px)`;
+        card.style.opacity = "0.6";
+
+        if (step === 60) {
+          bar.style.letterSpacing = "0.1px";
+        }
+
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((resolve) => {
+          requestAnimationFrame(resolve);
+        });
+
+        for (const row of look()) {
+          seen.add(row);
+        }
+      }
+
+      card.style.filter = last;
+      card.style.opacity = "";
+      await settle(engine);
+
+      expect([...seen]).toStrictEqual([]);
+      expect(look()).toStrictEqual(want);
+    }
+  );
+
+  it("keeps a section that GSAP pins inside its spacer (parentsquare.com)", async () => {
+    document.body.innerHTML = `
+      <div style="background: #fff; font: 16px/24px Arial">
+        <div class="pin-spacer" style="position: relative; height: 1500px"><section style="position: fixed; left: 0; top: 0; width: 100%; height: 300px; background: #123"></section></div>
+        <p id="below" style="position: relative; margin: 0; color: #aaa">Our story</p>
+        <p id="next" style="position: relative; margin: 0; color: #222">Learn more</p>
+        <div style="height: 2000px"></div>
+      </div>
+      <p id="apart" style="position: absolute; top: 700px; margin: 0; color: #222; font: 16px/24px Arial">Beside</p>`;
+
+    scrollTo(0, 600);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(
+      snapshot(engine).map((row) => row.split(":").slice(0, 3).join(":"))
+    ).toStrictEqual(["apart:contrast:review", "below:contrast:certain"]);
+  });
+
   it("gives the same contrast issues from any start scroll on a page with a custom tag", async () => {
     document.body.innerHTML = NEXT_PAGE;
 

@@ -5,6 +5,7 @@ import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { clippedAway, tagOf, visuallyHidden } from "./dom";
 import {
+  attrOf,
   closestOf,
   flatClosestOf,
   flatParentOf,
@@ -2689,7 +2690,43 @@ const hitsPainter = (
   );
 };
 
-const STIR = { on: false };
+const STIR = { on: false, quiet: 0 };
+
+const DRIVES =
+  /(?:^|[;\s])(?:clip-path|filter|opacity|rotate|scale|transform|translate)\s*:/u;
+
+const QUIET_MS = 200;
+
+const DRIVEN = new WeakMap<Element, { at: number; css: string }>();
+
+const unquiet = (el: Element): number => {
+  const css = attrOf(el, "style") ?? "";
+
+  if (!DRIVES.test(css)) {
+    return 0;
+  }
+
+  const now = performance.now();
+  const known = DRIVEN.get(el);
+
+  if (known === undefined || known.css !== css) {
+    DRIVEN.set(el, { at: now, css });
+
+    return QUIET_MS;
+  }
+
+  return Math.max(0, QUIET_MS - (now - known.at));
+};
+
+const drivenFor = (el: Element): number => {
+  let left = 0;
+
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    left = Math.max(left, unquiet(node));
+  }
+
+  return left;
+};
 
 const SOON_MS = 3000;
 
@@ -2821,6 +2858,7 @@ const hitsIsland = (
         hitsPainter(index, painter, { done, query, region })
       ) {
         STIR.on ||= arriving(painter.el, index);
+        STIR.quiet = Math.max(STIR.quiet, drivenFor(painter.el));
 
         return true;
       }
@@ -3357,6 +3395,30 @@ const framed = (pin: Pinned, ctx: RuleContext): Box | null => {
   return frame;
 };
 
+const PIN_SPACER = "pin-spacer";
+
+const laneOf = (el: Element, box: Box): Box | null => {
+  const spacer = parentOf(el);
+
+  if (spacer === null || !spacer.classList.contains(PIN_SPACER)) {
+    return null;
+  }
+
+  const own = el.getBoundingClientRect();
+  const lane = spacer.getBoundingClientRect();
+
+  return shift(
+    {
+      bottom: lane.bottom + Math.max(0, box.bottom - own.bottom),
+      left: Math.min(lane.left, box.left),
+      right: Math.max(lane.right, box.right),
+      top: lane.top - Math.max(0, own.top - box.top),
+    },
+    scrollX,
+    scrollY
+  );
+};
+
 const sweeps = (
   box: Box,
   text: Box,
@@ -3367,6 +3429,12 @@ const sweeps = (
 
   if (box.left >= text.right || box.right + x <= text.left) {
     return false;
+  }
+
+  const lane = pin.fixed ? laneOf(pin.el, box) : null;
+
+  if (lane !== null) {
+    return meets(lane, text);
   }
 
   if (pin.fixed && viewFixed(pin.el)) {
@@ -3688,9 +3756,12 @@ const steadyFor = (
 
 const stirAnew = (): void => {
   STIR.on = false;
+  STIR.quiet = 0;
 };
 
 const stirs = (): boolean => STIR.on;
+
+const quietIn = (): number => STIR.quiet;
 
 const offBand = (
   painter: Painter,
@@ -5642,6 +5713,12 @@ const mightBeCovered = (
     false
   );
 
+const stirredBy = (el: Element, met: boolean, ctx: RuleContext): boolean => {
+  STIR.on ||= met && arriving(el, indexOf(ctx));
+
+  return met;
+};
+
 const underOthers = (
   el: Element,
   rect: DOMRect,
@@ -5652,10 +5729,29 @@ const underOthers = (
   spread = false,
   whole = false
 ): boolean =>
-  overlapped(el, rect, ctx, [], false, harmless, rooted, inner, spread, whole);
+  stirredBy(
+    el,
+    overlapped(
+      el,
+      rect,
+      ctx,
+      [],
+      false,
+      harmless,
+      rooted,
+      inner,
+      spread,
+      whole
+    ),
+    ctx
+  );
 
 const textCovered = (el: Element, rect: DOMRect, ctx: RuleContext): boolean =>
-  overlapped(el, rect, ctx, [], false, null, true, true, false, false);
+  stirredBy(
+    el,
+    overlapped(el, rect, ctx, [], false, null, true, true, false, false),
+    ctx
+  );
 
 const mightBeHidden = (
   el: Element,
@@ -5669,6 +5765,7 @@ export type { Harmless, Layer };
 export {
   sealsUp,
   stirAnew,
+  quietIn,
   stirs,
   coverHolds,
   drawnBox,
