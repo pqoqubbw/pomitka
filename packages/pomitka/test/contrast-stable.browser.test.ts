@@ -1416,7 +1416,7 @@ describe("pages seen without an element registry", () => {
       document.body.innerHTML = `
         <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px Arial">
           <p id="word" style="margin: 0; color: ${color}">Latest topics</p>
-          <div id="cover" style="display: none; position: absolute; left: 0; top: 0; width: 200px; height: 24px; transform: perspective(300px) rotateY(30deg); filter: hue-rotate(20deg); background: rgba(120, 120, 120, 0.6)"></div>
+          <div id="cover" style="display: none; position: absolute; left: -100px; top: -20px; width: 400px; height: 64px; transform: perspective(300px) rotateY(30deg); filter: hue-rotate(20deg); background: rgba(120, 120, 120, 0.6)"></div>
         </div>`;
 
       const engine = await audit("aa", [contrast]);
