@@ -13445,11 +13445,15 @@ const gleams = (el: Element, found: Finding, ctx: RuleContext): boolean => {
     return false;
   }
 
-  if (passed ? late(el, ctx, GLEAMED) : late(host, ctx, GREETED)) {
+  if (
+    passed
+      ? late(el, ctx, GLEAMED)
+      : late(host.parentElement ?? host, ctx, GREETED)
+  ) {
     return false;
   }
 
-  recheckLater(ctx, GLEAM_MS, el);
+  recheckQuietly(ctx, GLEAM_MS, el);
 
   return true;
 };

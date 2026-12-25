@@ -1321,17 +1321,16 @@ describe("pages seen without an element registry", () => {
   );
 
   it.each([
-    ["a word that is replaced", true],
-    ["a counter that changes in place", false],
-  ])("reviews %s under a moving layer", async (_, replaced) => {
+    ["a word that is replaced", "word"],
+    ["a slide that is replaced", "slide"],
+    ["a counter that changes in place", "text"],
+  ])("reviews %s under a moving layer", async (_, part) => {
     document.body.innerHTML = drifting("inset: 0");
 
     const engine = await audit("aa", [contrast]);
 
     engines.push(engine);
     await settle(engine);
-
-    const hero = document.querySelector("#hero");
 
     for (
       let left = Math.ceil(ARRIVE_MS / (OPEN_MS * 7)) + 1;
@@ -1340,9 +1339,12 @@ describe("pages seen without an element registry", () => {
     ) {
       const text = `Shipping software for ${left} more teams`;
       const word = document.querySelector("#word");
+      const hero = document.querySelector("#hero");
 
-      if (replaced && hero !== null) {
+      if (part === "word" && hero !== null) {
         hero.innerHTML = `<b id="word">${text}</b>`;
+      } else if (part === "slide" && hero !== null) {
+        hero.outerHTML = `<div id="hero"><b id="word">${text}</b></div>`;
       } else if (word !== null) {
         word.textContent = text;
       }
@@ -1353,6 +1355,52 @@ describe("pages seen without an element registry", () => {
 
     expect(snapshot(engine)).toHaveLength(1);
   });
+
+  it.each([
+    ["passed before", true],
+    ["has no verdict yet", false],
+  ])(
+    "says nothing about a still button that %s once the sheen has gone",
+    async (_, known) => {
+      document.body.innerHTML = `
+      <style>
+        @keyframes sheen { from { left: -100%; } to { left: 100%; } }
+        #button { position: relative; isolation: isolate; overflow: hidden; display: inline-block; padding: 5px 14px; background: #111; color: #fff; font: 13px/18px Arial; }
+        #button::before { content: ""; position: absolute; top: 0; bottom: 0; left: -100%; width: 100%; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.9) 50%, transparent 62%); animation: sheen ${ARRIVE_MS}ms linear infinite; }
+      </style>
+      <a id="button">Chat with us</a>`;
+
+      const [sheen] = document.getAnimations();
+
+      if (sheen === undefined) {
+        throw new Error("no sheen");
+      }
+
+      sheen.currentTime = known ? 0 : ARRIVE_MS / 2;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+
+      if (known) {
+        await engine.flushNow();
+        sheen.currentTime = ARRIVE_MS / 2;
+        document.querySelector("#button")?.toggleAttribute("data-seen");
+      }
+
+      const seen = new Set<string>();
+      const stop = engine.subscribe(() => {
+        for (const row of snapshot(engine)) {
+          seen.add(row);
+        }
+      });
+
+      await sleep(ARRIVE_MS + OPEN_MS * 5);
+      stop();
+
+      expect([...seen]).toStrictEqual([]);
+    }
+  );
 
   it("reviews a word that a moving layer never reaches", async () => {
     document.body.innerHTML = drifting("inset: 0 0 auto auto");
