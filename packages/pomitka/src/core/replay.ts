@@ -3803,7 +3803,7 @@ const repeatable = (
   !oddShape(style, unscaled(scene)) &&
   !offPalette(style) &&
   frostIn(style) !== null &&
-  (frostIn(style) === 0 || underRoot(el) === null) &&
+  (frostIn(style) === 0 || underRoot(el, el) === null) &&
   style.outlineStyle === "none" &&
   !CONTAINED.test(style.contain);
 
@@ -4332,7 +4332,7 @@ const murkOf = (
     !onlyMoves(stirs) ||
     style.content !== '""' ||
     style.filter !== "none" ||
-    (frosted && (over || underRoot(el) !== null)) ||
+    (frosted && (over || underRoot(el, el) !== null)) ||
     style.outlineStyle !== "none" ||
     visibleShadow(style.boxShadow)
   ) {
@@ -7578,7 +7578,7 @@ const groundOf = (scene: Scene): Ground | null => {
 
     if (
       frost === null ||
-      ((dig.glass === null ? grouped(style) : rootsBackdrop(style)) &&
+      ((dig.glass === null ? grouped(style) : rootsBackdrop(style, el)) &&
         !glassy &&
         !inertFade(scene.chain, at, linesOf(scene.el))) ||
       (el !== scope && boxedPseudo(el, ctx, true))
@@ -8058,8 +8058,8 @@ const glassIn = (
       found === null &&
       (at === 0
         ? toned(style) ||
-          (rootsBackdrop(style) && alphaOf(style.backgroundColor) !== 1)
-        : rootsBackdrop(style));
+          (rootsBackdrop(style, el) && alphaOf(style.backgroundColor) !== 1)
+        : rootsBackdrop(style, el));
   }
 
   return { el: found, sigma };

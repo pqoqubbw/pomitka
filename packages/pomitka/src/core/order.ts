@@ -1,3 +1,4 @@
+import { animates } from "./animated";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
@@ -84,6 +85,11 @@ const stacks = (s: CSSStyleDeclaration, item: boolean): boolean =>
   s.clipPath !== "none" ||
   groups(s);
 
+const STACKED_KEYS =
+  /^(?:backdropFilter|clipPath|filter|isolation|mask|mixBlendMode|offset(?!$)|opacity$|perspective|rotate|scale|transform$|translate|webkitMask)/u;
+
+const layered = (el: Element): boolean => animates(el, STACKED_KEYS);
+
 const zOf = (s: CSSStyleDeclaration): number =>
   s.zIndex === "auto" ? 0 : Math.trunc(Number(s.zIndex)) || 0;
 
@@ -110,12 +116,14 @@ const stepFrom = (s: CSSStyleDeclaration, item: boolean): Step => ({
 });
 
 const stepOf = (at: Element, parent: Element | null): Step =>
-  indexIn("order:steps", at, () =>
-    stepFrom(
+  indexIn("order:steps", at, () => {
+    const step = stepFrom(
       getComputedStyle(at),
       parent !== null && ITEM.test(getComputedStyle(parent).display)
-    )
-  );
+    );
+
+    return step.stacks || !layered(at) ? step : { ...step, stacks: true };
+  });
 
 const isolates = (el: Element): boolean => stepOf(el, flatParentOf(el)).stacks;
 
@@ -360,7 +368,11 @@ const overFloor = (painter: Element, floor: Element | null): boolean => {
 
   const rank = rankOf(painter, floor, false);
 
-  return rank.layer !== SUNK || stacks(getComputedStyle(floor), false);
+  return (
+    rank.layer !== SUNK ||
+    stacks(getComputedStyle(floor), false) ||
+    layered(floor)
+  );
 };
 
 const paintsBetween = (

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
+import { settle } from "./settle";
 
 type Look = { ink: string; page: string; under: string; want?: string };
 
@@ -778,6 +779,26 @@ describe("layers that add up under a text", () => {
       <div class="page"><div class="label" ${shadow === "none" ? "" : REVIEW}>Beta label</div><div class="bar"><a style="position: absolute; left: 100px; top: 20px; color: #666; font: 14px/20px Arial" ${want}>Pricing</a></div></div>`;
 
       engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each<[string, string, string]>([
+    ["over", "both", ""],
+    ["under", "none", "contrast:certain"],
+  ])(
+    "counts a sunk sheet %s the background of a box whose entrance animation fills %s",
+    async (_name, fill, want) => {
+      document.body.innerHTML = `
+      <style>@keyframes enter { from { opacity: 0 } }</style>
+      <div style="isolation: isolate"><div style="position: relative; background: #ddd; animation: enter 1ms ${fill}">
+        <div style="position: absolute; inset: 0; z-index: -1; background: #111"></div>
+        <p style="position: relative; margin: 0; padding: 12px; font: 16px/20px Arial; color: #fff" ${want === "" ? "" : `data-expect="${want}"`}>Text on the sheet</p>
+      </div></div>`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
