@@ -25,11 +25,14 @@ const lines = (id: string, color: string): string =>
       `<p id="${id}${index}" style="color: ${color}">Links in the footer ${index}</p>`
   ).join("");
 
-const every = (id: string, tier: string): string[] =>
-  Array.from({ length: 12 }, (_, index) => `${id}${index}:${tier}`);
+const rows = (tier: string, from = 0, to = 12): string[] =>
+  Array.from({ length: to - from }, (_, index) => `a${from + index}:${tier}`);
 
+const BELOW = 100_000;
 const NAVY = "background: rgb(0, 16, 47)";
 const WHITE = "rgb(255, 255, 255)";
+const DARK = "rgb(34, 34, 34)";
+const DIM = "rgb(51, 68, 85)";
 
 describe("contrast in a section the browser has not laid out yet", () => {
   let engine: Engine | null = null;
@@ -46,49 +49,88 @@ describe("contrast in a section the browser has not laid out yet", () => {
       ({ el, tier }) => `${el.id}:${tier}`
     );
 
-  it.each<[string, string, string[]]>([
+  const scrolledTo = async (top: number): Promise<string[]> => {
+    if (engine === null) {
+      throw new Error("no engine");
+    }
+
+    for (let turn = 0; turn < 2; turn += 1) {
+      scrollTo(0, top);
+      // eslint-disable-next-line no-await-in-loop
+      await twoFrames();
+    }
+
+    await settle(engine);
+
+    return tiers();
+  };
+
+  it.each<[string, string, string[], string[]]>([
     [
       "passes light links on the footer's own fill (cynet.com)",
       `<footer style="${LAZY} ${NAVY}">${lines("a", WHITE)}</footer>`,
       [],
+      [],
     ],
     [
-      "fails dark links on the footer's own fill",
-      `<footer style="${LAZY} ${NAVY}">${lines("a", "rgb(51, 68, 85)")}</footer>`,
-      every("a", "certain"),
+      "passes light links on a fill inside the footer",
+      `<footer style="${LAZY}"><div style="${NAVY}">${lines("a", WHITE)}</div></footer>`,
+      [],
+      [],
     ],
     [
-      "passes light links on the fill of a wrapper",
+      "asks about dark links on the footer's own fill, then fails them",
+      `<footer style="${LAZY} ${NAVY}">${lines("a", DIM)}</footer>`,
+      [...rows("certain", 0, 2), ...rows("review", 2)],
+      rows("certain"),
+    ],
+    [
+      "asks about light links on the fill of a wrapper, then passes them",
       `<div style="${NAVY}"><footer style="${LAZY}">${lines("a", WHITE)}</footer></div>`,
+      rows("review", 2),
       [],
     ],
     [
       "judges each of three sections that follow each other on its own fill",
       `<section style="${LAZY} ${NAVY}">${lines("a", WHITE)}</section>
-       <section style="${LAZY} background: rgb(255, 255, 255)">${lines("b", "rgb(34, 34, 34)")}</section>
+       <section style="${LAZY} background: rgb(255, 255, 255)">${lines("b", DARK)}</section>
        <section style="${LAZY} ${NAVY}">${lines("c", WHITE)}</section>`,
+      [],
       [],
     ],
     [
       "passes dark links above a dark footer",
-      `<section style="${LAZY}">${lines("a", "rgb(34, 34, 34)")}</section>
+      `<section style="${LAZY}">${lines("a", DARK)}</section>
        <footer style="${NAVY}; color: rgb(255, 255, 255)"><p id="end">All rights reserved</p></footer>`,
       [],
+      [],
     ],
-  ])("%s, before and after it scrolls into view", async (_, html, rows) => {
+    [
+      "passes dark links in cards that stretch with the section",
+      `<section style="${LAZY} display: flex; ${NAVY}"><div style="background: rgb(255, 255, 255)">${lines("a", DARK)}</div></section>`,
+      [],
+      [],
+    ],
+    [
+      "passes dark links that leave a wrapper of fixed height",
+      `<div style="height: 60px; ${NAVY}"><section style="${LAZY} padding-top: 60px">${lines("a", DARK)}</section></div>`,
+      [],
+      [],
+    ],
+    [
+      "keeps no early verdict for text in a sticky box",
+      `<section style="${LAZY} ${NAVY}"><div style="position: sticky; top: 0">${lines("a", DIM)}</div></section>`,
+      [...rows("certain", 0, 2), ...rows("review", 2)],
+      rows("certain"),
+    ],
+  ])("%s", async (_, html, before, after) => {
     document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>${html}`;
     engine = await audit("aa", [contrast]);
     await settle(engine);
 
-    const before = tiers();
+    const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
 
-    scrollTo(0, document.documentElement.scrollHeight);
-    await twoFrames();
-    scrollTo(0, document.documentElement.scrollHeight);
-    await twoFrames();
-    await settle(engine);
-
-    expect([before, tiers()]).toStrictEqual([rows, rows]);
+    expect(seen).toStrictEqual([before, after, after]);
   });
 
   it("asks about light text over a layer that grows with the section", async () => {

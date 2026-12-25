@@ -256,7 +256,7 @@ import {
 } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
 import { note } from "../core/sheet";
-import { outgrown, stretched } from "../core/skipped";
+import { boxHolds, outgrown, stretched } from "../core/skipped";
 import { lightsByWord } from "../core/split";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
@@ -411,6 +411,9 @@ const SCROLL_END_REASON =
 const SHADOW_REASON = "the text has a shadow";
 
 const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
+
+const LAZY_REASON =
+  "the browser has not laid out its section yet, so its background may change";
 
 const FAINT_REASON =
   "the block it sits in is almost faded out, so it may still be fading in";
@@ -1078,10 +1081,6 @@ const readLayer = (
 const newSteady = (): Map<Element, boolean> => new Map();
 
 const steady = (node: Element, ctx: RuleContext): boolean => {
-  if (GROWN.over.has(node)) {
-    return false;
-  }
-
   const seen = ctx.pass("contrast:steady", newSteady);
   let known = seen.get(node);
 
@@ -1108,25 +1107,22 @@ const rectOf = (el: Element, ctx: RuleContext): DOMRect => {
   return rect;
 };
 
-const GROWN: { over: Set<Element>; rect: DOMRect | null } = {
-  over: new Set(),
+const GROWN: { rect: DOMRect | null; section: Element | null } = {
   rect: null,
+  section: null,
 };
 
 const grownBox = (el: Element, box: DOMRect): DOMRect => {
-  if (GROWN.rect === null || !GROWN.over.has(el)) {
-    return box;
-  }
+  const { rect, section } = GROWN;
 
-  const left = Math.min(box.left, GROWN.rect.left);
-  const top = Math.min(box.top, GROWN.rect.top);
-
-  return new DOMRect(
-    left,
-    top,
-    Math.max(box.right, GROWN.rect.right) - left,
-    Math.max(box.bottom, GROWN.rect.bottom) - top
-  );
+  return rect === null || section !== el
+    ? box
+    : new DOMRect(
+        box.left,
+        box.top,
+        Math.max(box.right, rect.right) - box.left,
+        Math.max(box.bottom, rect.bottom) - box.top
+      );
 };
 
 const newFills = (): Map<Element, DOMRect> => new Map();
@@ -15995,29 +15991,56 @@ const layeredIn = (section: Element, ctx: RuleContext): boolean => {
   return layered;
 };
 
+const ownFloor = (
+  el: Element,
+  rect: DOMRect,
+  section: Element,
+  ctx: RuleContext
+): boolean => {
+  let hasFloor = false;
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (at === section) {
+      return (
+        (hasFloor || readLayer(at, ctx).bg.a >= 1) && !layeredIn(section, ctx)
+      );
+    }
+
+    if (!boxHolds(rectOf(at, ctx), rect)) {
+      return false;
+    }
+
+    hasFloor ||= readLayer(at, ctx).bg.a >= 1;
+  }
+
+  return false;
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  const rect = rectOf(el, ctx);
-  const section = outgrown(el, rect);
+  const section = outgrown(el, () => rectOf(el, ctx));
 
   if (section === null) {
     return checkNow(el, ctx);
   }
 
-  for (let node: Element | null = section; node; node = flatParentOf(node)) {
-    GROWN.over.add(node);
-  }
+  const rect = rectOf(el, ctx);
 
-  GROWN.rect = rect;
+  if (ownFloor(el, rect, section, ctx)) {
+    GROWN.rect = rect;
+    GROWN.section = section;
+  }
 
   try {
     const found = checkNow(el, ctx);
 
-    return found?.tier === "certain" && layeredIn(section, ctx)
-      ? { ...found, reason: COVER_REASON, tier: "review" }
+    homedOf(ctx).delete(el);
+
+    return found?.tier === "certain"
+      ? { ...found, reason: LAZY_REASON, tier: "review" }
       : found;
   } finally {
-    GROWN.over.clear();
     GROWN.rect = null;
+    GROWN.section = null;
   }
 };
 
@@ -16112,6 +16135,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [NATIVE_REASON]: "Safari draws this control natively",
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
+  [LAZY_REASON]: "Its section is not laid out yet",
   [FAINT_REASON]: "Its block is almost faded out",
   [SCHEME_REASON]: "The background follows the color scheme",
   [BEHIND_REASON]: "A backdrop shows through",

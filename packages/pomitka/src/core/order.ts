@@ -603,6 +603,7 @@ const foreAbove = (host: Element, fore: Fore, text: Element): boolean => {
 export type { Fore, Painter };
 
 export {
+  precedes,
   appleEngine,
   beforeEither,
   buriedUnder,

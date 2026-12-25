@@ -2,13 +2,16 @@ import { flatParentOf } from "./el";
 
 const PAINTED = { contentVisibilityAuto: true } as CheckVisibilityOptions;
 
-const holds = (box: DOMRect, rect: DOMRect): boolean =>
+const boxHolds = (box: DOMRect, rect: DOMRect): boolean =>
   rect.left >= box.left - 1 &&
   rect.right <= box.right + 1 &&
   rect.top >= box.top - 1 &&
   rect.bottom <= box.bottom + 1;
 
-const outgrown = (el: Element, rect: DOMRect): Element | null => {
+const outgrown = (
+  el: Element,
+  rectNow: () => DOMRect = () => el.getBoundingClientRect()
+): Element | null => {
   if (
     typeof el.checkVisibility !== "function" ||
     el.checkVisibility(PAINTED) ||
@@ -17,12 +20,17 @@ const outgrown = (el: Element, rect: DOMRect): Element | null => {
     return null;
   }
 
+  const rect = rectNow();
+
   for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
-    if (
-      getComputedStyle(node).contentVisibility === "auto" &&
-      !holds(node.getBoundingClientRect(), rect)
-    ) {
-      return node;
+    if (getComputedStyle(node).contentVisibility !== "auto") {
+      continue;
+    }
+
+    const box = node.getBoundingClientRect();
+
+    if (!boxHolds(box, rect)) {
+      return rect.top >= box.top - 1 && rect.left >= box.left - 1 ? node : null;
     }
   }
 
@@ -63,4 +71,4 @@ const stretched = (lazy: Element): boolean => {
   );
 };
 
-export { outgrown, stretched };
+export { boxHolds, outgrown, stretched };

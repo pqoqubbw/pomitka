@@ -55,6 +55,7 @@ import {
   paintsBelow,
   paintsOver,
   raisedIn,
+  precedes,
 } from "./order";
 import { pinsAt } from "./pinned";
 import { noteImages } from "./pixels";
@@ -5954,22 +5955,39 @@ const inClips = (el: Element, rect: DOMRect, index: Index): DOMRect => {
   return seen;
 };
 
+const flowsAfter = (node: Element, section: Element): boolean => {
+  if (section.contains(node) || !precedes(section, node)) {
+    return false;
+  }
+
+  for (
+    let at: Element | null = node;
+    at !== null && !at.contains(section);
+    at = flatParentOf(at)
+  ) {
+    const { position } = getComputedStyle(at);
+
+    if (position !== "static" && position !== "relative") {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const pastLazy = (
   el: Element,
   rect: DOMRect,
   harmless: Harmless | null
 ): Harmless | null => {
-  const lazy = outgrown(el, rect);
+  const section = outgrown(el, () => rect);
 
-  if (lazy === null) {
+  if (section === null) {
     return harmless;
   }
 
-  const box = boxOf(lazy.getBoundingClientRect());
-
   return (node, style, shadow, away, spill, at) =>
-    (!lazy.contains(node) &&
-      !meets(boxOf(node.getBoundingClientRect()), box)) ||
+    flowsAfter(node, section) ||
     harmless?.(node, style, shadow, away, spill, at) === true;
 };
 
