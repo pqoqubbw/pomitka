@@ -14,6 +14,9 @@ const bar = (page: string, sheets: string, color: string): string =>
 
 const HEADER = "saturate(180%) blur(20px)";
 
+const pseudo = (page: string, filter: string, color: string): string =>
+  `<style>.lens::before { content: ""; position: absolute; inset: 0; z-index: -1; backdrop-filter: ${filter} }</style><main style="position: relative; z-index: 0; background: ${page}; padding: 20px"><header class="lens" style="position: relative; padding: 20px"><p style="margin: 0; font: 14px/20px Arial; color: ${color}">Text on it</p></header></main>`;
+
 const strip = (blur: number): string =>
   `<main style="position: relative; padding: 40px; background: #fff"><div style="position: absolute; inset: 40px 0 auto; height: 20px; background: #666"></div>${sheet(`blur(${blur}px)`)}<p style="position: relative; margin: 0; font: 14px/20px Arial; color: #333">Text on the strip</p></main>`;
 
@@ -25,6 +28,14 @@ const PAINTS = [
 ];
 
 const ASKED: [name: string, html: string][] = [
+  [
+    "a pseudo-element that darkens the page behind it",
+    pseudo("#fff", "brightness(0.3)", "#444"),
+  ],
+  [
+    "a pseudo-element that saturates a blue page behind it",
+    pseudo("#1d6ff2", HEADER, "#fff"),
+  ],
   [
     "glass that darkens a pale page",
     bar("#cbd5e1", sheet("blur(8px) brightness(0.3)"), "#dcdcdc"),
@@ -74,6 +85,10 @@ const ASKED: [name: string, html: string][] = [
 ];
 
 const QUIET: [name: string, html: string][] = [
+  [
+    "a pseudo-element that only blurs the page behind it",
+    pseudo("#fff", "blur(20px)", "#444"),
+  ],
   [
     "a white header",
     bar("#fff", sheet(HEADER, "rgba(255, 255, 255, 0.7)"), "#555"),

@@ -35,7 +35,7 @@ import { seatOf } from "./meter";
 import { calm } from "./motion";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
-import { isolates, ITEM, levelOf, stacks, holdsSunk } from "./order";
+import { inGecko, isolates, ITEM, levelOf, stacks, holdsSunk } from "./order";
 import { markAlpha, sizeOf } from "./pixels";
 import {
   everlasting,
@@ -596,24 +596,111 @@ const TABLES: ReadonlySet<string> = new Set(["inline-table", "table"]);
 
 const OUT_OF_LINE: ReadonlySet<string> = new Set(["absolute", "fixed"]);
 
-const withoutCaptions = (table: Element, rect: DOMRect): DOMRect => {
-  let { bottom, top } = rect;
+const upended = (el: Element): boolean => {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const { rotate, scale, transform } = getComputedStyle(at);
+    const shift = flattened(transform);
 
-  for (const kid of table.children) {
-    const style = getComputedStyle(kid);
-
-    if (style.display === "table-caption") {
-      const caption = kid.getBoundingClientRect();
-
-      if (style.captionSide === "bottom") {
-        bottom = Math.min(bottom, caption.top);
-      } else {
-        top = Math.max(top, caption.bottom);
-      }
+    if (
+      rotate !== "none" ||
+      scale.includes("-") ||
+      shift === null ||
+      turned(shift) ||
+      shift[0] < 0 ||
+      shift[3] < 0
+    ) {
+      return true;
     }
   }
 
-  return new DOMRect(rect.left, top, rect.width, Math.max(0, bottom - top));
+  return false;
+};
+
+const captionsIn = (table: Element): CSSStyleDeclaration[] =>
+  [...table.children].flatMap((kid) => {
+    const style = getComputedStyle(kid);
+
+    if (style.display === "contents") {
+      return captionsIn(kid);
+    }
+
+    return style.display === "table-caption" ? [style] : [];
+  });
+
+const BLOCK_EDGES = [
+  "border-block-start-width",
+  "border-block-end-width",
+  "padding-block-start",
+  "padding-block-end",
+] as const;
+
+const blockSizeOf = (style: CSSStyleDeclaration): number => {
+  let size = px(style.blockSize);
+
+  if (style.boxSizing !== "border-box") {
+    for (const edge of BLOCK_EDGES) {
+      size += px(style.getPropertyValue(edge));
+    }
+  }
+
+  return size;
+};
+
+const grownTo = (shown: number, laid: number): number =>
+  Math.abs(shown - laid) < 1 || laid === 0 ? 1 : shown / laid;
+
+const withoutCaptions = (
+  table: Element,
+  { writingMode }: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect => {
+  const captions = captionsIn(table);
+
+  if (captions.length === 0) {
+    return rect;
+  }
+
+  const [grid, ...rest] = table.getClientRects();
+
+  if (grid !== undefined && rest.length > 0) {
+    return grid;
+  }
+
+  if (!(table instanceof HTMLElement) || upended(table)) {
+    return rect;
+  }
+
+  const taken = { bottom: 0, top: 0 };
+
+  for (const style of captions) {
+    taken[style.captionSide === "bottom" ? "bottom" : "top"] +=
+      blockSizeOf(style) +
+      px(style.marginBlockStart) +
+      px(style.marginBlockEnd);
+  }
+
+  const lying = writingMode !== "horizontal-tb";
+  const grown = lying
+    ? grownTo(rect.width, table.offsetWidth)
+    : grownTo(rect.height, table.offsetHeight);
+  const start = Math.max(0, taken.top) * grown;
+  const end = Math.max(0, taken.bottom) * grown;
+
+  if (!lying) {
+    return new DOMRect(
+      rect.left,
+      rect.top + start,
+      rect.width,
+      Math.max(0, rect.height - start - end)
+    );
+  }
+
+  return new DOMRect(
+    rect.left + (writingMode.endsWith("-lr") ? start : end),
+    rect.top,
+    Math.max(0, rect.width - start - end),
+    rect.height
+  );
 };
 
 const legendOf = (fieldset: Element): Element | undefined =>
@@ -634,10 +721,20 @@ const belowLegend = (
   rect: DOMRect
 ): DOMRect => {
   const legend = legendOf(fieldset);
+
+  if (legend === undefined || upended(fieldset)) {
+    return rect;
+  }
+
+  const look = getComputedStyle(legend);
+  const drop = inGecko() ? px(look.marginTop) : 0;
+  const grown =
+    fieldset instanceof HTMLElement
+      ? grownTo(rect.height, fieldset.offsetHeight)
+      : 1;
   const shift =
-    legend === undefined
-      ? 0
-      : (legend.getBoundingClientRect().height - px(style.borderTopWidth)) / 2;
+    (drop + Math.max(0, blockSizeOf(look) - px(style.borderTopWidth)) / 2) *
+    grown;
 
   return shift > 0
     ? new DOMRect(rect.left, rect.top + shift, rect.width, rect.height - shift)
@@ -649,15 +746,13 @@ const filledBox = (
   style: CSSStyleDeclaration,
   rect: DOMRect
 ): DOMRect => {
-  if (style.writingMode !== "horizontal-tb") {
-    return rect;
-  }
-
   if (TABLES.has(style.display)) {
-    return withoutCaptions(el, rect);
+    return withoutCaptions(el, style, rect);
   }
 
-  return el.localName === "fieldset" ? belowLegend(el, style, rect) : rect;
+  return el.localName === "fieldset" && style.writingMode === "horizontal-tb"
+    ? belowLegend(el, style, rect)
+    : rect;
 };
 
 const MATRIX = /^matrix\((?<values>[^()]+)\)$/u;
@@ -4509,6 +4604,9 @@ const pulseOf = (
   return halo?.moving === true ? halo : null;
 };
 
+const recolors = ({ backdropFilter }: CSSStyleDeclaration): boolean =>
+  !(onlyBlurs(backdropFilter) || inertFilter(backdropFilter));
+
 const boxFills = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -4536,6 +4634,7 @@ const boxFills = (
     cut(
       [
         ...patches,
+        ...(recolors(style) ? [{ color: null, rect }] : []),
         ...strips(style, rect).map((band) => ({ color: null, rect: band })),
         ...castPatches(style, castBox(style, rect), plain, pulse),
       ],
@@ -5432,6 +5531,7 @@ export type {
   View,
 };
 export {
+  TABLES,
   filledBox,
   insideCorners,
   legendOf,

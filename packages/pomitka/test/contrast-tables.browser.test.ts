@@ -1,0 +1,145 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const FAILS = 'data-expect="contrast:certain"';
+
+const PASSES = 'data-expect=""';
+
+const SHADED =
+  'data-expect="contrast:certain" data-expect-webkit="contrast:review"';
+
+const LIGHT = "color: #ddd";
+
+const table = (caption: string, expected: string, own = ""): string =>
+  `<table style="width: 200px; background: #fff; ${own}"><caption style="${LIGHT}; ${caption}" ${expected}>Orders</caption><tbody><tr><td style="color: #444; padding: 10px" ${PASSES}>First row</td></tr></tbody></table>`;
+
+const dark = (inside: string): string =>
+  `<main style="background: #111; padding: 20px; font: 16px/20px Arial">${inside}</main>`;
+
+const layered = (inside: string): string =>
+  `<main style="position: relative; background: #fff; padding: 20px; font: 16px/20px Arial"><div style="position: absolute; inset: 0; background: #0f172a"></div><div style="position: relative">${inside}</div></main>`;
+
+describe("text beside the fill of a table or a fieldset", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  it.each([
+    ["a caption above its table", dark(table("", PASSES))],
+    [
+      "a caption with margins of its own",
+      dark(table("margin: 6px 0 14px; padding: 4px", PASSES)),
+    ],
+    [
+      "a caption pulled into its table",
+      dark(table("margin-bottom: -20px", FAILS)),
+    ],
+    [
+      "a caption lowered into its table",
+      dark(table("position: relative; top: 20px", FAILS)),
+    ],
+    [
+      "a caption moved into its table",
+      dark(table("transform: translateY(20px)", FAILS)),
+    ],
+    [
+      "a caption below, pulled up into its table",
+      dark(table("caption-side: bottom; margin-top: -20px", FAILS)),
+    ],
+    [
+      "a caption in a wrapper without a box",
+      dark(
+        `<div style="display: table; background: #fff"><div style="display: contents"><div style="display: table-caption; ${LIGHT}" ${PASSES}>Orders</div></div><div style="display: table-cell; color: #444" ${PASSES}>First row</div></div>`
+      ),
+    ],
+    [
+      "a caption beside a table that is written downwards",
+      dark(table("", PASSES, "writing-mode: vertical-rl")),
+    ],
+    [
+      "a caption under a scaled wrapper",
+      dark(
+        `<div style="transform: scale(1.5); transform-origin: 0 0; height: 90px">${table("", PASSES)}</div>`
+      ),
+    ],
+    [
+      "a caption on a wide shadow of its table",
+      dark(table("", SHADED, "box-shadow: 0 0 0 40px #fff")),
+    ],
+    [
+      "a caption clear of a small shadow of its table",
+      dark(table("padding-bottom: 12px", PASSES, "box-shadow: 0 1px 3px #fff")),
+    ],
+    [
+      "a dark caption over a dark layer",
+      layered(
+        `<table style="background: #1e293b"><caption style="color: #1e293b" ${SHADED}>Quarterly results</caption><tbody><tr><td style="color: #fff" ${PASSES}>Revenue</td></tr></tbody></table>`
+      ),
+    ],
+    [
+      "a dark caption of a light table over a dark layer",
+      layered(
+        `<table style="background: #fff"><caption style="color: #1e293b" ${SHADED}>Quarterly results</caption><tbody><tr><td style="color: #222" ${PASSES}>Revenue</td></tr></tbody></table>`
+      ),
+    ],
+    [
+      "a dark legend of a light fieldset over a dark layer",
+      layered(
+        `<fieldset style="border: 0; background: #fff; width: 300px"><legend style="color: #1e293b; height: 44px" ${SHADED}>Plan</legend><p style="margin: 0; color: #222" ${PASSES}>Free</p></fieldset>`
+      ),
+    ],
+    [
+      "a gray caption of a light table over a see-through layer",
+      `<main style="position: relative; background: #aa9cf1; font: 16px/20px Arial"><div style="position: absolute; inset: 0; background: rgba(22, 101, 52, 0.5)"></div><div style="position: relative"><table style="background: #fff"><caption style="color: #3c3c3c" ${SHADED}>Quarterly results</caption><tbody><tr><td style="color: #222" ${PASSES}>Revenue</td></tr></tbody></table></div></main>`,
+    ],
+    [
+      "a legend drawn larger than its place",
+      dark(
+        `<fieldset style="border: 0; background: #fff; width: 300px"><legend style="${LIGHT}; height: 60px; transform: scale(0.5)" ${PASSES}>Plan</legend><p style="margin: 0; color: #222" ${PASSES}>Free</p></fieldset>`
+      ),
+    ],
+  ])("%s", async (_name, html) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("keeps the rows quiet while a caption sticks above them", async () => {
+    const rows = Array.from(
+      { length: 40 },
+      (_, index) =>
+        `<tr><td style="padding: 10px; color: #444" ${PASSES}>Row ${index}</td></tr>`
+    ).join("");
+
+    document.body.innerHTML = `<div id="box" style="height: 200px; overflow-y: auto; background: #111; font: 16px/20px Arial"><table style="width: 300px; background: #fff"><caption style="position: sticky; top: 0; ${LIGHT}">Orders</caption><tbody>${rows}</tbody></table></div>`;
+    engine = await audit("aa", [contrast]);
+
+    const found: string[][] = [];
+
+    for (const top of [0, 600, 0]) {
+      document.querySelector("#box")?.scrollTo(0, top);
+
+      for (const cell of document.querySelectorAll("td")) {
+        cell.style.color = top === 0 ? "#444" : "#454545";
+      }
+
+      await engine.flushNow();
+
+      found.push(
+        [...engine.issues.values()]
+          .filter(({ el }) => el.localName === "td")
+          .map(({ tier }) => tier)
+      );
+    }
+
+    expect(found).toStrictEqual([[], [], []]);
+  });
+});

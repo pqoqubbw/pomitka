@@ -5,13 +5,16 @@ import { dropsOf, filterSpill } from "./fills";
 import { HUMAN_TEXT, PSEUDOS, REDUCE_QUERY } from "./keywords";
 import { shiftOf } from "./motion";
 import type { Shift } from "./motion";
+import { times } from "./native";
 import { leadingNumber } from "./number";
 import { everlasting } from "./pulse";
 import { SVG_NS } from "./text";
 
 type Size = { long: number; short: number };
 
-type Stop = { at: number; shift: Shift };
+type Stop = { at: number; easing: string; shift: Shift };
+
+type Curve = readonly number[];
 
 const MAX_SIDE = 16;
 
@@ -20,6 +23,8 @@ const MAX_SHARE = 0.2;
 const MAX_LOOP_MS = 60_000;
 
 const MAX_PARTS = 8;
+
+const SAMPLES = 100;
 
 const PATHS = ["transform", "translate"] as const;
 
@@ -82,7 +87,7 @@ const stopsOf = (el: HTMLElement, effect: KeyframeEffect): Stop[] | null => {
         return null;
       }
 
-      stops.push({ at: frame.computedOffset, shift });
+      stops.push({ at: frame.computedOffset, easing: frame.easing, shift });
     }
   }
 
@@ -158,22 +163,80 @@ const sizeOf = (el: HTMLElement): Size | null => {
     : null;
 };
 
-const shareOf = (stops: readonly Stop[], size: number): number => {
-  let share = 0;
-  let [before] = stops;
+const curveOf = (easing: string): Curve => {
+  const effect = new KeyframeEffect(null, null, {
+    duration: SAMPLES,
+    easing,
+    fill: "both",
+  });
+  const probe = new Animation(effect, null);
 
-  for (const stop of stops) {
-    const { at, shift } = stop;
-    const length = Math.hypot(
-      shift.x - (before?.shift.x ?? 0),
-      shift.y - (before?.shift.y ?? 0)
-    );
+  return times(SAMPLES + 1, (tick) => {
+    probe.currentTime = tick;
 
-    share += (at - (before?.at ?? 0)) * Math.min(1, size / Math.max(length, 1));
-    before = stop;
-  }
+    return effect.getComputedTiming().progress ?? 0;
+  });
+};
 
-  return share;
+const along = (curve: Curve, share: number): number => {
+  const at = Math.min(1, Math.max(0, share)) * SAMPLES;
+  const from = curve[Math.floor(at)] ?? 0;
+  const to = curve[Math.ceil(at)] ?? from;
+
+  return from + (to - from) * (at % 1);
+};
+
+const NOWHERE: Stop = { at: 0, easing: "linear", shift: { x: 0, y: 0 } };
+
+const spotAt = (
+  stops: readonly Stop[],
+  at: number,
+  curves: (easing: string) => Curve
+): Shift => {
+  const next = Math.max(
+    1,
+    stops.findIndex((stop) => stop.at >= at)
+  );
+  const from = stops[next - 1] ?? NOWHERE;
+  const to = stops[next] ?? from;
+  const share = along(
+    curves(from.easing),
+    (at - from.at) / Math.max(to.at - from.at, 1 / SAMPLES ** 2)
+  );
+
+  return {
+    x: from.shift.x + (to.shift.x - from.shift.x) * share,
+    y: from.shift.y + (to.shift.y - from.shift.y) * share,
+  };
+};
+
+const shareOf = (
+  stops: readonly Stop[],
+  pace: string,
+  size: number
+): number => {
+  const known = new Map<string, Curve>();
+
+  const curves = (easing: string): Curve => {
+    const curve = known.get(easing) ?? curveOf(easing);
+
+    known.set(easing, curve);
+
+    return curve;
+  };
+
+  const spots = curves(pace).map((at) => spotAt(stops, at, curves));
+
+  return (
+    Math.max(
+      ...spots.map(
+        (spot) =>
+          spots.filter(
+            ({ x, y }) => Math.hypot(x - spot.x, y - spot.y) <= size / 2
+          ).length
+      )
+    ) / spots.length
+  );
 };
 
 const loops = (animation: Animation): boolean => {
@@ -215,7 +278,8 @@ const drifts = (el: HTMLElement, animations: readonly Animation[]): boolean => {
     stops !== null &&
     size !== null &&
     size.short <= MAX_SIDE &&
-    shareOf(stops, size.long) <= MAX_SHARE
+    shareOf(stops, only.effect.getTiming().easing ?? "linear", size.long) <=
+      MAX_SHARE
   );
 };
 

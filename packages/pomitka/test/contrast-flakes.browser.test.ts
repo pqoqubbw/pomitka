@@ -16,6 +16,7 @@ const KEYFRAMES = `
   @keyframes fly { from { transform: rotate(40deg) translateX(-300px) } to { transform: rotate(40deg) translateX(300px) scale(0.4) } }
   @keyframes bob { from { transform: translateY(244px) } to { transform: translateY(256px) } }
   @keyframes land { 10%, 90% { transform: translateY(250px) } to { transform: translateY(500px) } }
+  @keyframes rest { to { transform: translateY(250px) } }
   @keyframes swell { to { transform: translateY(500px) scale(9) } }
 `;
 
@@ -34,6 +35,10 @@ const PASSING: readonly [string, string][] = [
     `${DOT}; box-shadow: 0 0 6px #fff; animation: ${FALL}`,
   ],
   [
+    "a snowflake falls slower at both ends",
+    `${DOT}; animation: fall 20s ease-in-out -10s infinite`,
+  ],
+  [
     "a shooting star crosses",
     `${STAR}; top: 250px; animation: fly 6s linear -3s infinite`,
   ],
@@ -49,6 +54,16 @@ const STAYING: readonly [string, string, string][] = [
   [
     "a dot stops on the way",
     `${DOT}; animation: land 20s linear -10s infinite`,
+    "",
+  ],
+  [
+    "a dot slows down and rests",
+    `${DOT}; animation: rest 4s cubic-bezier(0.16, 1, 0.3, 1) -3s infinite`,
+    "",
+  ],
+  [
+    "a dot rests between two leaps",
+    `${DOT}; animation: fall 20s linear(0, 0.5 5%, 0.5 95%, 1) -10s infinite`,
     "",
   ],
   [

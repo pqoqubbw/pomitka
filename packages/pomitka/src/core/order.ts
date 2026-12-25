@@ -609,6 +609,7 @@ export {
   canvasOf,
   foreAbove,
   holdsSunk,
+  inGecko,
   namedForTransition,
   CLEAR,
   GAUGES,

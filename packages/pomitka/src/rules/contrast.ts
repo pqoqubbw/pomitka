@@ -75,6 +75,7 @@ import { eraOf } from "../core/era";
 import {
   boundsOf as boxAround,
   filledBox,
+  TABLES,
   flareOf,
   lensed,
   lensKeeps,
@@ -305,6 +306,7 @@ type Layer = {
   contents: boolean;
   raised: boolean;
   veil: number;
+  notched: boolean;
 };
 
 type Canvas = {
@@ -946,6 +948,9 @@ const surfaceReason = (
     : null;
 };
 
+const mayNotch = (el: Element, style: CSSStyleDeclaration): boolean =>
+  tagOf(el) === "fieldset" || TABLES.has(style.display);
+
 const veilUnder = (el: Element): number => {
   const style = getComputedStyle(el, "::backdrop");
 
@@ -1010,6 +1015,7 @@ const layerOf = (
           ),
         ],
     look,
+    notched: mayNotch(el, style),
     opacity: opacityOf(contents, held, style),
     raised: top,
     scrolls: scrollsAt(el, style),
@@ -1457,7 +1463,7 @@ const liftOut = (chain: Element[], ctx: RuleContext): void => {
   }
 
   const floor = chain.findIndex((node, _, [from = node]) =>
-    solidUnder(readLayer(node, ctx), rectOf(node, ctx), rectOf(from, ctx))
+    solidUnder(readLayer(node, ctx), fillOf(node, ctx), rectOf(from, ctx))
   );
 
   if (
@@ -2439,7 +2445,7 @@ const shadowedOnly = (
   (sealed ||
     (layer.bg.a >= 1 &&
       layer.image === null &&
-      contains(rectOf(node, ctx), text)));
+      contains(fillOf(node, ctx), text)));
 
 type Scrollers = { x: Element | null; y: Element | null };
 
@@ -3252,7 +3258,7 @@ const screensBlur = (
     if (
       layer.bg.a >= 1 &&
       layer.image === null &&
-      contains(rectOf(at, ctx), box)
+      contains(fillOf(at, ctx), box)
     ) {
       return true;
     }
@@ -3426,6 +3432,37 @@ const crossesFill = (
   contains(whole, seen) &&
   !contains(box, seen);
 
+const castsPast = (
+  node: Element,
+  { style }: Layer,
+  { box, seen, whole }: { box: DOMRect; seen: DOMRect; whole: DOMRect }
+): boolean =>
+  box !== whole &&
+  !contains(box, seen) &&
+  visibleShadow(style.boxShadow) &&
+  dropReach(
+    dropsOf(style.boxShadow),
+    box,
+    rectCorners(seen),
+    growthOf(node)
+  ).some((cap) => cap > 0);
+
+const halfTones = (
+  node: Element,
+  layer: Layer,
+  crossed: boolean,
+  boxes: { box: DOMRect; seen: DOMRect; whole: DOMRect }
+): readonly Rgba[] => {
+  const casts = castsPast(node, layer, boxes)
+    ? shadowTones(layer.style.boxShadow)
+    : [];
+
+  return [
+    ...(crossed ? [layer.bg, ...layer.insets.map(({ color }) => color)] : []),
+    ...(casts ?? [BLACK, WHITE]),
+  ];
+};
+
 const paintReasons = (
   node: Element,
   layer: Layer,
@@ -3437,7 +3474,7 @@ const paintReasons = (
       reasons: string[];
       bare: boolean;
       box: DOMRect;
-      half?: boolean;
+      half?: readonly Rgba[];
       text: DOMRect;
     }
   | false => {
@@ -3454,7 +3491,13 @@ const paintReasons = (
   const crossed = crossesFill(layer, { box, seen, whole });
 
   if (crossed || (!layer.contents && !carried && !intersects(box, seen))) {
-    return { bare: true, box, half: crossed, reasons: [], text: seen };
+    return {
+      bare: true,
+      box,
+      half: halfTones(node, layer, crossed, { box, seen, whole }),
+      reasons: [],
+      text: seen,
+    };
   }
 
   const reasons =
@@ -3719,7 +3762,7 @@ const record = (
     reasons: string[];
     bare: boolean;
     box: DOMRect;
-    half?: boolean;
+    half?: readonly Rgba[];
     text: DOMRect;
   },
   { layer, node }: { layer: Layer; node: Element },
@@ -3729,14 +3772,16 @@ const record = (
   if (next.bare) {
     bare.add(at);
 
-    if (next.half === true && layer.bg.a > 0) {
-      insets.push({
-        above: false,
-        color: layer.bg,
-        slot: at,
-        top: `${HALF_SLOT}${at}`,
-      });
-    }
+    insets.push(
+      ...(next.half ?? NO_COLORS)
+        .filter((color) => color.a > 0)
+        .map((color) => ({
+          above: false,
+          color,
+          slot: at,
+          top: `${HALF_SLOT}${at}`,
+        }))
+    );
 
     return;
   }
@@ -3944,7 +3989,7 @@ const echoOf = (
 
     if (
       (fills ?? NO_COLORS).some(({ a }) => a === 1) ||
-      (!layer.contents && solidUnder(layer, rectOf(node, ctx), box))
+      (!layer.contents && solidUnder(layer, fillOf(node, ctx), box))
     ) {
       return null;
     }
@@ -7439,6 +7484,16 @@ const needOf = (sample: Sample, ctx: RuleContext): number => {
     : threshold.normal;
 };
 
+const leavesFill = (
+  node: Element,
+  from: Element,
+  ctx: RuleContext
+): boolean => {
+  const fill = fillOf(node, ctx);
+
+  return fill !== rectOf(node, ctx) && !contains(fill, rectOf(from, ctx));
+};
+
 const passesEverywhere = (
   chain: readonly Element[],
   sample: Sample,
@@ -7466,7 +7521,11 @@ const passesEverywhere = (
   for (const node of chain) {
     const layer = readLayer(node, ctx);
 
-    if (layer.veil > 0 || !plainLayer(layer)) {
+    if (
+      layer.veil > 0 ||
+      !plainLayer(layer) ||
+      (layer.notched && leavesFill(node, sample.from, ctx))
+    ) {
       return false;
     }
 
@@ -8028,7 +8087,7 @@ const veilsOver = (
         layer.image !== null ||
         layer.insets.length > 0 ||
         layer.wide ||
-        (layer.bg.a > 0 && !contains(rectOf(at, ctx), text)) ||
+        (layer.bg.a > 0 && !contains(fillOf(at, ctx), text)) ||
         !BACKDROP_PLAIN.has(
           layer.style.backdropFilter.replace(BLUR_ONLY, "blur")
         )
@@ -8660,7 +8719,7 @@ const hides = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
     text.height + spill * 2
   );
 
-  if (layer.bg.a < 1 || !holdsWhole(rectOf(node, ctx), room)) {
+  if (layer.bg.a < 1 || !holdsWhole(fillOf(node, ctx), room)) {
     return false;
   }
 
@@ -10415,7 +10474,7 @@ const evenUnder = (
     away ||
     node === judge.el ||
     paintsAbove(node, lens) ||
-    (!shadow && contains(rectOf(node, ctx), box));
+    (!shadow && contains(fillOf(node, ctx), box));
 
   return !mightBeCovered(lens, box, ctx, [], harmless, true);
 };
@@ -11921,7 +11980,9 @@ const othersAt = (
     const layer = readLayer(node, ctx);
 
     return (
-      layer.bg.a >= 1 && (layer.clips || contains(rectOf(node, ctx), text))
+      layer.bg.a >= 1 &&
+      ((layer.clips && fillOf(node, ctx) === rectOf(node, ctx)) ||
+        contains(fillOf(node, ctx), text))
     );
   };
 
@@ -12636,7 +12697,7 @@ const hidesSunk = (
   ctx: RuleContext
 ): boolean => {
   const { bg, style } = readLayer(owner, ctx);
-  const rect = rectOf(owner, ctx);
+  const rect = fillOf(owner, ctx);
   const extent = textExtent(from);
 
   return (
