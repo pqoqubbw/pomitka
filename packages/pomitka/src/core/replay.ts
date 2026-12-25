@@ -9743,6 +9743,19 @@ const fades = (chain: readonly Element[], at: number, el: Element): boolean => {
   );
 };
 
+const ridesScroll = (
+  { frame, pin }: Pick<Draft, "frame" | "pin">,
+  from: number
+): boolean => {
+  if (frame !== null) {
+    return false;
+  }
+
+  return pin === null
+    ? from === 0
+    : getComputedStyle(pin).position === "sticky";
+};
+
 const sceneOf = (
   request: Request,
   ctx: RuleContext,
@@ -9780,9 +9793,7 @@ const sceneOf = (
     frame === null ? originOf({ pin, rise, slip }) : null
   );
   const frosted = glass.sigma > 0;
-  const loose =
-    frame === null &&
-    (pin === null ? from === 0 : getComputedStyle(pin).position === "sticky");
+  const loose = ridesScroll({ frame, pin }, from);
   const area = pageRect(reach, frame, slip);
 
   return reach.width * reach.height > MAX_AREA
