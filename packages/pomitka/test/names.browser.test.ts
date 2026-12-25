@@ -158,6 +158,7 @@ describe("names rules", () => {
     expect(engine.issues.size).toBe(0);
 
     await fetch("/__pomitka/release/name-stuck");
+
     await expect
       .poll(async () => {
         await engine?.flushNow();
