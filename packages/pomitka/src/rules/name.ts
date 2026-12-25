@@ -19,6 +19,7 @@ import {
   isInert,
   isInvisible,
   isRendered,
+  STYLE_VISIBLE,
 } from "../core/dom";
 import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
 import { FIELD_TAGS } from "../core/keywords";
@@ -305,6 +306,27 @@ const imageMapCheck = (img: Element): Finding[] | null => {
   return findings.length === 0 ? null : findings;
 };
 
+const DEFERRED = /^data-.*src/u;
+
+const arriving = (img: HTMLImageElement): boolean =>
+  !img.complete ||
+  (img.naturalWidth === 0 &&
+    !filled(img, "src") &&
+    !filled(img, "srcset") &&
+    img.getAttributeNames().some((name) => DEFERRED.test(name)));
+
+const picturePending = (el: Element): boolean =>
+  NAME_FROM_CONTENT.has(roleOf(el)) &&
+  [...el.querySelectorAll("img[alt]")].some(
+    (img) =>
+      img instanceof HTMLImageElement &&
+      arriving(img) &&
+      filled(img, "alt") &&
+      img.checkVisibility() &&
+      !img.checkVisibility(STYLE_VISIBLE) &&
+      !isAriaHidden(img)
+  );
+
 const asked = (role: string, reason: string): Finding => ({
   data: { role },
   reason,
@@ -379,6 +401,10 @@ const check = (el: Element): Finding | Finding[] | null => {
 
   if (isInvisible(el)) {
     return OPTIONAL_ROLES.has(role) ? null : asked(role, INVISIBLE_REASON);
+  }
+
+  if (picturePending(el)) {
+    return null;
   }
 
   const reason = doubtOf(el, role, named);

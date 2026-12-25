@@ -107,6 +107,9 @@ const IMAGE_BUTTONS = `
   <input id="ib-e" type="image" src="${GIF}" value="v" />
 `;
 
+const card = (key: string, rest = ""): string =>
+  `<div role="button" tabindex="0" style="width: 80px; height: 80px"><img src="/__pomitka/hold/${key}" alt="Mega Sic Bo" style="visibility: hidden" ${rest}><span style="display: none">Mega Sic Bo</span></div>`;
+
 describe("names rules", () => {
   let engine: Engine | null = null;
 
@@ -126,6 +129,43 @@ describe("names rules", () => {
     document.body.innerHTML = IMAGES;
     engine = await audit("aa", RULES);
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("waits for the hidden image that names a card before it reports the card (girocerto.io)", async () => {
+    document.body.innerHTML = `
+      ${card("name-card", `onload="this.style.visibility = 'visible'"`)}
+      <div role="button" tabindex="0" style="width: 80px; height: 80px"><img data-src="/a.webp" alt="Blackjack" style="visibility: hidden"></div>
+      <div role="button" tabindex="0" data-expect="name:certain" style="width: 80px; height: 80px"><img alt="Baccarat" style="visibility: hidden"></div>
+      <div role="button" tabindex="0" data-expect="name:certain" style="width: 80px; height: 80px"><img src="${GIF}" alt="Roulette" style="visibility: hidden"></div>`;
+
+    engine = await audit("aa", RULES);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    await fetch("/__pomitka/release/name-card");
+
+    const picture = document.querySelector("img");
+
+    await expect.poll(() => picture?.complete).toBe(true);
+    await engine.flushNow();
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    document.body.innerHTML = card("name-stuck").replace(
+      "<div ",
+      '<div data-expect="name:certain" '
+    );
+
+    await engine.flushNow();
+    expect(engine.issues.size).toBe(0);
+
+    await fetch("/__pomitka/release/name-stuck");
+
+    await expect
+      .poll(async () => {
+        await engine?.flushNow();
+
+        return engine && mismatches(engine, "aa");
+      })
+      .toStrictEqual([]);
   });
 
   it("checks nested interactive elements", async () => {
