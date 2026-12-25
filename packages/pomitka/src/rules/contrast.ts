@@ -9805,7 +9805,6 @@ const underGroup = (node: Element, judge: Judge): boolean =>
   !paintsAbove(node, judge.el);
 
 const underFloor = (node: Element, judge: Judge, plain: boolean): boolean =>
-  !judge.fails &&
   judge.floor !== null &&
   !(plain && tagOf(node) === "svg") &&
   sunkUnder(node, judge.floor) &&

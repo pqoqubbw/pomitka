@@ -4309,6 +4309,11 @@ const frostedTones = (
 };
 
 const MOVES: ReadonlySet<string> = new Set([
+  "borderBottomLeftRadius",
+  "borderBottomRightRadius",
+  "borderRadius",
+  "borderTopLeftRadius",
+  "borderTopRightRadius",
   "composite",
   "computedOffset",
   "easing",
@@ -4882,6 +4887,13 @@ const cloakOf = (
   return found;
 };
 
+const ghostly = ({ el, style }: Node, scene: Scene): boolean =>
+  !scene.inChain.has(el) &&
+  el.childElementCount === 0 &&
+  !ownWords(el) &&
+  idle(scene, el, style) &&
+  movesOnly(el, false);
+
 const admitted = (node: Node, scene: Scene): boolean => {
   const cloak = scene.cloaks.get(node.el);
 
@@ -4903,6 +4915,12 @@ const admitted = (node: Node, scene: Scene): boolean => {
   const odd = unfit(node, scene);
 
   if (!odd && stirs.length === 0) {
+    return true;
+  }
+
+  if (!odd && ghostly(node, scene)) {
+    scene.hushed.push(...stirs);
+
     return true;
   }
 
