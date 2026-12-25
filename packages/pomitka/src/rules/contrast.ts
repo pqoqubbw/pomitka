@@ -9957,8 +9957,22 @@ const floored = (node: Element, judge: Judge): boolean =>
   sunkUnder(node, judge.floor) &&
   !paintsAbove(node, judge.el);
 
+const pinnedOver = (floor: Element | null, node: Element): boolean => {
+  for (let at = floor; at !== null && !at.contains(node); at = parentOf(at)) {
+    const { position } = getComputedStyle(at);
+
+    if (position === "fixed" || position === "sticky") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const underFloor = (node: Element, judge: Judge, plain: boolean): boolean =>
-  !(plain && tagOf(node) === "svg") && floored(node, judge);
+  !(plain && tagOf(node) === "svg") &&
+  floored(node, judge) &&
+  (!judge.fails || pinnedOver(judge.floor, node));
 
 const behindHider = (
   node: Element,
