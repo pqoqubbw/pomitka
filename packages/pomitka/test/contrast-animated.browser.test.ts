@@ -633,7 +633,7 @@ describe("contrast while an entrance animation runs", () => {
     }
   );
 
-  it.each<[string, (animation: Animation) => void]>([
+  it.each<[string, (animation: Animation, el: Element) => void]>([
     [
       "cancels",
       (animation) => {
@@ -646,6 +646,33 @@ describe("contrast while an entrance animation runs", () => {
         animation.reverse();
       },
     ],
+    [
+      "slowly reverses",
+      (animation) => {
+        animation.playbackRate = -0.05;
+        animation.play();
+      },
+    ],
+    [
+      "rewinds",
+      (animation) => {
+        animation.pause();
+        animation.currentTime = 0;
+      },
+    ],
+    [
+      "replaces",
+      (_, el) => {
+        const back = el.animate(
+          [{ color: "rgb(170, 170, 170)" }, { color: "rgb(17, 17, 17)" }],
+          { duration: 80, fill: "forwards" }
+        );
+
+        back.addEventListener("finish", () => {
+          back.cancel();
+        });
+      },
+    ],
   ])(
     "drops a failure once the page %s the animation behind it",
     async (_, undo) => {
@@ -656,20 +683,19 @@ describe("contrast while an entrance animation runs", () => {
 
       current = engine;
 
-      const animation = document
-        .querySelector("#text")
-        ?.animate(
-          [{ color: "rgb(17, 17, 17)" }, { color: "rgb(170, 170, 170)" }],
-          { duration: 80, fill: "forwards" }
-        );
+      const el = document.querySelector("#text");
+      const animation = el?.animate(
+        [{ color: "rgb(17, 17, 17)" }, { color: "rgb(170, 170, 170)" }],
+        { duration: 80, fill: "forwards" }
+      );
 
-      if (animation === undefined) {
+      if (el === null || animation === undefined) {
         throw new Error("no animation");
       }
 
       await expect.poll(() => engine.issues.size, { timeout: 5000 }).toBe(1);
 
-      undo(animation);
+      undo(animation, el);
 
       await expect.poll(() => engine.issues.size, { timeout: 5000 }).toBe(0);
     }

@@ -15077,7 +15077,7 @@ const doubtsOf = (ctx: RuleContext): Doubts => {
   return known;
 };
 
-const mayHoldOpen = (doubts: Doubts, now: number): boolean => {
+const mayHold = (doubts: Doubts, now: number): boolean => {
   if (now - doubts.last > DOUBT_MS * 2) {
     doubts.from = now;
   }
@@ -15123,11 +15123,11 @@ const doubted = (el: Element, found: Finding, ctx: RuleContext): boolean => {
 
   const left = doubt.since + DOUBT_MS - now;
 
-  if (left <= 0) {
+  if (left <= 0 || !mayHold(doubts, now)) {
     return false;
   }
 
-  doubt.cancel = recheckIn(ctx, left, el, mayHoldOpen(doubts, now));
+  doubt.cancel = recheckIn(ctx, left, el, true);
 
   return true;
 };

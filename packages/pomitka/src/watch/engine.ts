@@ -421,12 +421,63 @@ const byScript = (animation: Animation): boolean =>
 const targetOf = (animation: Animation): Element | null =>
   animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
 
+const REPAINTS = new WeakMap<Animation, { id: number; paints: boolean }>();
+
+const POSES = { count: 0 };
+
+const MOVES = "moves";
+
+const poseOf = (animation: Animation): string | null => {
+  let known = REPAINTS.get(animation);
+
+  if (known === undefined) {
+    POSES.count += 1;
+
+    known = {
+      id: POSES.count,
+      paints: byScript(animation) && repaints(animation),
+    };
+
+    REPAINTS.set(animation, known);
+  }
+
+  if (!known.paints) {
+    return null;
+  }
+
+  if (animation.playState === "running") {
+    return Number.isFinite(leftOf(animation)) ? MOVES : `${known.id}`;
+  }
+
+  return `${known.id}:${String(animation.currentTime)}`;
+};
+
+const posesOf = (doc: Document): Map<Element, string> => {
+  const poses = new Map<Element, string>();
+
+  for (const animation of DOC.getAnimations(doc)) {
+    const el = targetOf(animation);
+
+    if (el === null || animation.timeline !== DOC.timeline(doc)) {
+      continue;
+    }
+
+    const pose = poseOf(animation);
+
+    if (pose === MOVES) {
+      poses.set(el, MOVES);
+    } else if (pose !== null && poses.get(el) !== MOVES) {
+      poses.set(el, `${poses.get(el) ?? ""} ${pose}`);
+    }
+  }
+
+  return poses;
+};
+
 const COVER_MIN_WIDTH = 40;
 const COVER_MIN_HEIGHT = 16;
 
-const nearText = (animation: Animation): boolean => {
-  const el = targetOf(animation);
-
+const nearText = (el: Element | null): boolean => {
   if (
     el === null ||
     !el.isConnected ||
@@ -499,7 +550,9 @@ const tableOf = (el: Element): Element | null =>
 const HOST_CHECK_MS = 1000;
 const NOTICE_MS = 1000;
 
-const NOTICE_STEPS = 5;
+const NOTICE_STEPS = 3;
+
+const NOTICE_HEAVY = 200;
 
 const NOTICE_CALM_MS = 60_000;
 const HOST_CHECK_MAX_MS = 30_000;
@@ -1267,69 +1320,6 @@ const createEngine = (options: EngineOptions): Engine => {
     );
   };
 
-  const noticed = new WeakSet<Animation>();
-  const followed = new WeakSet<Animation>();
-  const notices = new WeakMap<Element, { at: number; times: number }>();
-  const noticing = new AbortController();
-
-  const mayNotice = (animated: Element | null): boolean => {
-    if (animated === null) {
-      return true;
-    }
-
-    const now = performance.now();
-    const before = notices.get(animated);
-    const times = before === undefined ? 0 : before.times;
-
-    if (before !== undefined && now - before.at < NOTICE_MS * 2 ** times) {
-      return false;
-    }
-
-    notices.set(animated, {
-      at: now,
-      times:
-        before === undefined || now - before.at > NOTICE_CALM_MS
-          ? 0
-          : Math.min(times + 1, NOTICE_STEPS),
-    });
-
-    return true;
-  };
-
-  const follow = (animation: Animation): void => {
-    noticed.add(animation);
-
-    if (followed.has(animation)) {
-      return;
-    }
-
-    followed.add(animation);
-
-    const { signal } = noticing;
-
-    animation.addEventListener(
-      "cancel",
-      () => {
-        repainted(animation);
-      },
-      { signal }
-    );
-
-    animation.addEventListener(
-      "finish",
-      () => {
-        const rests = animation.effect?.getComputedTiming().progress === null;
-
-        if (mayNotice(targetOf(animation)) || rests) {
-          repainted(animation);
-        } else {
-          noticed.delete(animation);
-        }
-      },
-      { signal }
-    );
-  };
-
   const ended = (animation: Animation): void => {
     if (!ending.has(animation)) {
       return;
@@ -1337,24 +1327,18 @@ const createEngine = (options: EngineOptions): Engine => {
 
     unhook(animation);
 
-    if (byScript(animation) && animation.playState === "finished") {
-      follow(animation);
-    }
-
     settling += 1;
 
     window.setTimeout(() => {
       settling -= 1;
 
       if (!stopped) {
-        repainted(animation);
+        repainted(targetOf(animation));
       }
     }, STALL_MS);
   };
 
-  const repainted = (animation: Animation): void => {
-    const animated = targetOf(animation);
-
+  const repainted = (animated: Element | null): void => {
     world.bump();
     markDirty(animated);
     markAbove(animated);
@@ -1383,7 +1367,7 @@ const createEngine = (options: EngineOptions): Engine => {
         continue;
       }
 
-      if (!nearText(animation)) {
+      if (!nearText(targetOf(animation))) {
         continue;
       }
 
@@ -1400,13 +1384,29 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const notice = (animation: Animation): void => {
-    if (!nearText(animation)) {
-      noticed.add(animation);
-    } else if (mayNotice(targetOf(animation))) {
-      follow(animation);
-      repainted(animation);
+  let posed = new Map<Element, string>();
+  const waits = new WeakMap<Element, { at: number; times: number }>();
+
+  const mayWait = (el: Element): boolean => {
+    if (el.getElementsByTagName("*").length < NOTICE_HEAVY) {
+      return false;
     }
+
+    const now = performance.now();
+    const before = waits.get(el) ?? { at: Number.NEGATIVE_INFINITY, times: 0 };
+    const gap = now - before.at;
+
+    if (gap < NOTICE_MS * 2 ** before.times) {
+      return true;
+    }
+
+    waits.set(el, {
+      at: now,
+      times:
+        gap > NOTICE_CALM_MS ? 1 : Math.min(before.times + 1, NOTICE_STEPS),
+    });
+
+    return false;
   };
 
   const noticeAnimations = (): void => {
@@ -1420,20 +1420,26 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    for (const animation of DOC.getAnimations(document)) {
-      if (
-        !noticed.has(animation) &&
-        byScript(animation) &&
-        animation.timeline === DOC.timeline(document) &&
-        (animation.playState === "finished" ||
-          !Number.isFinite(leftOf(animation))) &&
-        repaints(animation)
-      ) {
-        notice(animation);
+    const now = posesOf(document);
+
+    for (const el of new Set([...posed.keys(), ...now.keys()])) {
+      const before = posed.get(el);
+      const pose = now.get(el);
+
+      if (before === pose || pose === MOVES || !nearText(el)) {
+        continue;
+      }
+
+      if (!mayWait(el)) {
+        repainted(el);
+      } else if (before === undefined) {
+        now.delete(el);
+      } else {
+        now.set(el, before);
       }
     }
 
-    trackEnds();
+    posed = now;
   };
 
   const endingSoon = (): boolean => {
@@ -4624,6 +4630,7 @@ const createEngine = (options: EngineOptions): Engine => {
     window.addEventListener("hashchange", onState);
     DOC.fonts(document).addEventListener("loadingdone", onFonts);
     scheme.addEventListener("change", onScheme);
+    posed = posesOf(document);
     animationTimer = window.setTimeout(noticeAnimations, NOTICE_MS);
     full = true;
     schedule();
@@ -4644,7 +4651,7 @@ const createEngine = (options: EngineOptions): Engine => {
     queued = [];
     window.clearTimeout(hostTimer);
     window.clearTimeout(animationTimer);
-    noticing.abort();
+    posed.clear();
     bareHosts.clear();
     waitingHosts.clear();
     cvFallback.disconnect();
