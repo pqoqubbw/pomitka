@@ -9894,6 +9894,13 @@ const inClip = (rect: DOMRect, clip: Box): DOMRect | null => {
     : null;
 };
 
+const LETTER_SHOWN = 0.5;
+
+const mostlyShown = (shown: DOMRect | null, letter: DOMRect): boolean =>
+  shown !== null &&
+  shown.width >= letter.width * LETTER_SHOWN &&
+  shown.height >= letter.height * LETTER_SHOWN;
+
 const lettersIn = (
   scene: Scene,
   letters: () => readonly DOMRect[],
@@ -9944,7 +9951,11 @@ const lettersIn = (
       rect = rect === null ? null : inClip(rect, clip);
     }
 
-    if (rect !== null) {
+    if (
+      rect !== null &&
+      mostlyShown(rect, letter) &&
+      mostlyShown(inClip(rect, win), letter)
+    ) {
       out.push(paddedIn(rect, pad, win));
     }
   }

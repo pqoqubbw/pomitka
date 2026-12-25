@@ -891,6 +891,12 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: `<style>.lead{position:relative;padding:10px;background:#fff}.lead b{position:absolute;inset:0;background:linear-gradient(90deg,#fff 76px,#666 76px,#666 80px,#fff 80px)}.lead a{position:relative;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;width:246px;color:#444;font:15.2px/1.1 Arial,sans-serif}</style><div class="lead"><b></b><a id="t" href="#story">The quick brown foxes extraordinarilyunbreakable</a></div>`,
+    name: "newspim.com clamped headline whose hidden second line is longer than the first",
+    why: "the sliver of the hidden line is not a letter, so nothing fails at 0:1",
+  },
+  {
+    expect: { "#t": "review" },
     html: `<h2 style="position:relative;margin:20px;width:700px;font:700 64px/30px Arial;color:#0c0d0e"><span id="t" style="position:relative;z-index:1;background:#e3f2fd;color:#2ab3fd;padding:0 10px">Manage people</span><br><span style="position:relative;z-index:1;background:#e3f2fd;color:#2ab3fd;padding:0 10px"><span style="color:#0c0d0e">without extra tools</span></span></h2>`,
     name: "highlighted heading half under the next line",
     why: "the next line hides the lower half of every letter",
