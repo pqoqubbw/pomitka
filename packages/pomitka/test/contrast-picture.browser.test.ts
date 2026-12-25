@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { LATE } from "../src/core/pixels";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
@@ -8,7 +9,7 @@ const SEAM = 1;
 
 const TIMINGS = 250;
 
-const LISTED_WAIT = { interval: 50, timeout: 3000 };
+const LISTED_WAIT = { interval: 50, timeout: LATE * 3 };
 
 const ROWS = 8;
 
