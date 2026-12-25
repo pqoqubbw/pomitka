@@ -13252,7 +13252,9 @@ const sameFailure = (
   runs: boolean
 ): boolean =>
   reason === MASK_REASON && runs
-    ? next?.color !== undefined && next.color === data?.fg
+    ? next?.color !== undefined &&
+      next.color === data?.fg &&
+      next.need === data.need
     : next?.fg !== undefined && next.fg === data?.fg && next.bg === data.bg;
 
 const stillFails = (
