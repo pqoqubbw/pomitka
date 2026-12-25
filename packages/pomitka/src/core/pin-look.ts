@@ -43,7 +43,7 @@ type Home = {
 
 type Moves = { all: ReadonlySet<Element>; brief: ReadonlySet<Element> };
 
-type Sway = { dim: boolean; y: number };
+type Sway = { dim: boolean; led: boolean; y: number };
 
 const TRAIL_MS = 1000;
 
@@ -355,7 +355,13 @@ const changedParts = (
   return changed;
 };
 
-const NO_SWAY: Sway = { dim: false, y: 0 };
+const NO_SWAY: Sway = { dim: false, led: false, y: 0 };
+
+const INLINE_OPACITY = /(?:^|[;\s])opacity\s*:/u;
+
+const ledFade = (el: Element): boolean =>
+  INLINE_OPACITY.test(el.getAttribute("style") ?? "") ||
+  Element.prototype.getAnimations.call(el).length > 0;
 
 const MOVE = /calc\([^()]*\)|\S+/gu;
 
@@ -387,8 +393,11 @@ const swayOf = (el: Element | null, ctx: RuleContext): Sway =>
           transform === "none" ? "" : transform
         );
 
+        const dim = Number(opacity) < 1;
+
         return {
-          dim: up.dim || Number(opacity) < 1,
+          dim: up.dim || dim,
+          led: up.led || (dim && ledFade(el)),
           y: up.y + shiftIn(moved, el) + f,
         };
       });
@@ -609,10 +618,10 @@ const swaysUnder = (el: Element, ctx: RuleContext): boolean => {
       return false;
     }
 
-    const { dim, y } = swayOf(painter, ctx);
+    const { dim, led, y } = swayOf(painter, ctx);
 
     return (
-      (dim || Math.abs(y) >= 1) &&
+      ((shut ? led : dim) || Math.abs(y) >= 1) &&
       Math.min(box.top, box.top - y) < text.bottom &&
       Math.max(box.bottom, box.bottom - y) > text.top
     );

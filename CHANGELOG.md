@@ -270,6 +270,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads an opaque box with a `drop-shadow()` filter behind a text, such as a full-width menu bar, instead of asking about it. The box has to move with the text.
 - `contrast` in Safari reports faint text on an opaque fixed banner as a failure even when page text scrolls behind the banner. It used to ask.
 - `empty-heading` and `name` ask instead of failing when the text is there but hidden with `visibility: hidden`. Scroll animations hide words this way until they enter the screen, and the card used to say that the heading has no text. An icon button with a hidden tooltip still fails.
+- `contrast` keeps the verdict of a header while the page is scrolled when the backdrop of a closed menu shares its `z-index`. The hidden backdrop used to turn it into `review` until the page scrolled back to the top.
 - `contrast` checks the words on a page whose `font-family` lists an icon font, such as Material Icons, as a fallback. It took every text for an icon and said nothing. Only the first font in the list counts now.
 - `contrast` reads a background in the old `-webkit-gradient()` syntax, which some older build tools still emit. It used to ask.
 
