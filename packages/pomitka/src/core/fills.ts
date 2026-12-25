@@ -2198,8 +2198,20 @@ const spanned = (
 ): DOMRect =>
   new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
 
-const keepsPlace = (style: CSSStyleDeclaration, casts: boolean): boolean =>
-  atRest(style) &&
+const sticksLater = (host: Element, style: CSSStyleDeclaration): boolean =>
+  style.position === "sticky" &&
+  stuck(style) &&
+  host.getBoundingClientRect().top + scrollY >= px(style.top) &&
+  MOVES.every((name) => style.getPropertyValue(name) === "none") &&
+  px(style.marginTop) >= 0 &&
+  ridesPage(host);
+
+const keepsPlace = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  casts: boolean
+): boolean =>
+  (atRest(style) || sticksLater(host, style)) &&
   style.float === "none" &&
   style.clear === "none" &&
   (casts || !visibleShadow(style.boxShadow)) &&
@@ -2565,7 +2577,7 @@ const besideRects = (
 
   if (
     !Number.isFinite(height + width) ||
-    !keepsPlace(style, casts) ||
+    !keepsPlace(host, style, casts) ||
     !readsPlainly(host, box) ||
     !(box.display === "inline" || inOrder(host, box, style))
   ) {

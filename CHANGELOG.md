@@ -4,6 +4,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 
 ## Unreleased
 
+- `contrast` no longer asks about text below a sticky strip that a section draws with `::before`. The strip counts where it rests, not where it can stick.
 - `contrast` judges text in a sticky menu over a background fixed to the screen by every part of the background the text can meet, where it used to answer `review`.
 - `contrast` reports the ratio of a block that fades in at full opacity, not at the 8% it starts from.
 - `contrast` judges text in an entrance animation that the page paused halfway by its color now and at the end of the animation. Pages that pause such blocks off screen used to fail text that passes once it is shown.

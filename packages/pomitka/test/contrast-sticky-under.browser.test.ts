@@ -151,6 +151,34 @@ describe("text over a sticky layer of its own section", () => {
     expect(answers).toStrictEqual([0, 0, 0]);
   });
 
+  it("ignores the sticky strip a section starts with once the text sits below it (palette.dev)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .strip { padding: 40px 24px; background: #000; font: 16px/24px Arial }
+        .strip::before { content: ""; display: block; position: sticky; top: 0; z-index: 45; width: 100vw; height: 80px; margin-left: -24px; background: #000 }
+        .strip p { margin: 0 }
+      </style>
+      <div style="height: 80px"></div>
+      <section class="strip">
+        <div style="position: relative; height: 1200px">
+          <div style="position: absolute; top: 40px"><p style="color: #fafafa" data-expect="">Lifted out of the flow</p><p style="color: #555" data-expect="contrast:certain">Too dark</p></div>
+          <div style="position: absolute; top: -60px"><p style="color: #fafafa" ${REVIEW}>Under the strip</p></div>
+        </div>
+      </section>
+      <div style="height: 1500px"></div>`;
+
+    for (const top of [0, 240.5, 0]) {
+      scrollTo(0, top);
+      engine?.stop();
+      // eslint-disable-next-line no-await-in-loop
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine), `scroll ${top}`).toStrictEqual([]);
+    }
+
+    scrollTo(0, 0);
+  });
+
   const PASSES = 'data-expect=""';
 
   it.each([
