@@ -30,6 +30,9 @@ const over = (image: string, attrs: string, style: string): string =>
     <p ${attrs} style="position: relative; margin: 0; padding: 20px; font: 16px/24px sans-serif; ${style}">Track your expenses</p>
   </div>`;
 
+const tierOf = (engine: Engine): string | undefined =>
+  [...engine.issues.values()].find((issue) => issue.rule === "contrast")?.tier;
+
 const ASKS_WEBKIT = 'data-expect-webkit="contrast:review"';
 
 const ASKS = 'data-expect="contrast:review"';
@@ -140,6 +143,13 @@ const cases = (): { name: string; html: string }[] => [
     name: "asks about failing text whose hidden shadow has more contrast",
   },
   {
+    html: `<p data-expect="contrast:certain" style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #bbb; text-shadow: #aaa 0 0 0">All episodes</p>
+      <p data-expect="contrast:certain" style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #aaa; text-shadow: rgba(0, 0, 0, 0.05) 0 0 0">All episodes</p>
+      <p data-expect="contrast:certain" style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #333; opacity: 0.4; text-shadow: currentColor 0 0 0">All episodes</p>
+      <p ${ASKS} style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #f00; text-shadow: #009a00 0 0 0">All episodes</p>`,
+    name: "weighs the colors the letters and a hidden shadow can mix to",
+  },
+  {
     html: `<p ${ASKS} style="margin: 0; padding: 8px; font: 700 24px/32px sans-serif; background: #fff; color: #000; paint-order: stroke; -webkit-text-stroke: 4px rgba(255, 255, 255, 0.5); text-shadow: #000 0 0 0">All episodes</p>`,
     name: "keeps a shadow that a see-through outline widens",
   },
@@ -167,5 +177,36 @@ describe("contrast of text with a shadow", () => {
     await engine.flushNow();
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads the hidden shadow a component sets around its slot", async () => {
+    document.body.innerHTML =
+      "<div data-expect='contrast:review'>All episodes</div>";
+
+    document
+      .querySelector("div")
+      ?.attachShadow({ mode: "open" })
+      .setHTMLUnsafe(
+        '<p style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #777; text-shadow: #000 0 0 0"><slot></slot></p>'
+      );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("drops a failure at once when a hidden shadow appears", async () => {
+    document.body.innerHTML =
+      '<p style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #777">All episodes</p>';
+
+    engine = await audit("aa", [contrast]);
+
+    expect(tierOf(engine)).toBe("certain");
+
+    document.querySelector("p")?.style.setProperty("text-shadow", "#000 0 0 0");
+    await Promise.resolve();
+    await engine.flushNow();
+
+    expect(tierOf(engine)).toBe("review");
   });
 });

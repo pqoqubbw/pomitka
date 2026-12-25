@@ -1,3 +1,4 @@
+import { indexed } from "./native";
 import { leadingNumber } from "./number";
 
 type Rgba = { r: number; g: number; b: number; a: number };
@@ -971,7 +972,7 @@ const piled = (coat: readonly (readonly Rgba[])[]): Rgba[] => {
   return coat.flatMap((tones, index) => {
     let rest = 0;
 
-    for (const [at, peak] of peaks.entries()) {
+    for (const [at, peak] of indexed(peaks)) {
       rest += at === index ? 0 : peak * (1 - rest);
     }
 

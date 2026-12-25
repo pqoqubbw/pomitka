@@ -21,7 +21,7 @@ import {
   stopsAt,
   wordsOf,
 } from "./layers";
-import { indexed } from "./native";
+import { times, indexed } from "./native";
 import { leadingNumber } from "./number";
 import { gridOf, toneSamples, windowTone } from "./pixels";
 import type { Grid } from "./pixels";
@@ -288,10 +288,7 @@ const strayOf = (
 
   const near = segment.chords.map((knots) => knotsIn(knots, [t0, t1]));
   const probes = [
-    ...Array.from(
-      { length: PROBES + 2 },
-      (_, k) => t0 + ((t1 - t0) * k) / (PROBES + 1)
-    ),
+    ...times(PROBES + 2, (k) => t0 + ((t1 - t0) * k) / (PROBES + 1)),
     ...near.flatMap((knots) =>
       knots.map((knot) => knot.t).filter((t) => t > t0 && t < t1)
     ),
@@ -601,9 +598,7 @@ const firefoxTicks = (start: number, end: number): number[][] => {
   const low = Math.max(0, start);
   const high = Math.min(1, end);
   const clipped = low !== start || high !== end;
-  const evenly = counts(start, end).map((n) =>
-    Array.from({ length: n + 1 }, (_, k) => k / n)
-  );
+  const evenly = counts(start, end).map((n) => times(n + 1, (k) => k / n));
 
   if (!clipped || !(end > start) || !(high > low)) {
     return evenly;
@@ -615,7 +610,7 @@ const firefoxTicks = (start: number, end: number): number[][] => {
   return [
     ...evenly,
     ...counts(low, high).map((n) =>
-      Array.from({ length: n + 1 }, (_, k) => lift + (scale * k) / n)
+      times(n + 1, (k) => lift + (scale * k) / n)
     ),
   ];
 };
@@ -640,10 +635,7 @@ const segmentOf = (
 
   if (!head.curved) {
     const faithful = from.a === to.a || flat;
-    const ticks =
-      steps >= 2
-        ? Array.from({ length: steps + 1 }, (_, k) => k / steps)
-        : [0, 1];
+    const ticks = steps >= 2 ? times(steps + 1, (k) => k / steps) : [0, 1];
 
     return {
       blend,
@@ -1332,7 +1324,7 @@ const cubicRange = ([y0 = 0, y1 = 0, y2 = 0, y3 = 0]: readonly number[]): [
 const chordBox = (from: Rgba, to: Rgba): Rgba[] => {
   const [l0, a0, b0] = toOklabOf(from);
   const [l1, a1, b1] = toOklabOf(to);
-  const samples = Array.from({ length: CUBIC_STEPS + 1 }, (_, step) => {
+  const samples = times(CUBIC_STEPS + 1, (step) => {
     const t = step / CUBIC_STEPS;
 
     return oklabToLinear([lerp(l0, l1, t), lerp(a0, a1, t), lerp(b0, b1, t)]);
@@ -1477,7 +1469,7 @@ const cornersOf = (tones: readonly Rgba[]): Rgba[] => {
   const high = [0, 0, 0, 0];
 
   for (const { a, b, g, r } of tones) {
-    for (const [at, value] of [r * a, g * a, b * a, a].entries()) {
+    for (const [at, value] of indexed([r * a, g * a, b * a, a])) {
       low[at] = Math.min(low[at] ?? 1, value);
       high[at] = Math.max(high[at] ?? 0, value);
     }
@@ -1489,7 +1481,7 @@ const cornersOf = (tones: readonly Rgba[]): Rgba[] => {
 
   return [
     ...new Map(
-      Array.from({ length: CORNERS }, (_, mask) => {
+      times(CORNERS, (mask) => {
         const color = cornerOf(low, high, mask);
 
         return [keyOf(color), color] as const;
@@ -1582,7 +1574,7 @@ const overBase = (
 
   const ranges = INKS.map((ink) => rangeOver(layers, base.rgba[ink], ink));
 
-  return Array.from({ length: OPAQUE_CORNERS }, (_, mask) => {
+  return times(OPAQUE_CORNERS, (mask) => {
     const [r = 0, g = 0, b = 0] = ranges.map(([low, high], bit) =>
       Math.floor(mask / 2 ** bit) % 2 === 0 ? low : high
     );

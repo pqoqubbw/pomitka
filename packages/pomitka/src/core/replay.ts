@@ -63,6 +63,7 @@ import {
   tilesOf,
 } from "./frames";
 import type { Snap, Tiles } from "./frames";
+import { rootsBackdrop, underRoot } from "./glass";
 import { SOLID, inkCells, typeOf } from "./glyphs";
 import type { Type } from "./glyphs";
 import { gradientHull, opaqueGradient } from "./hull";
@@ -79,7 +80,7 @@ import {
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams, scrubbed, stirring } from "./motion";
-import { NATIVE_PROMISE, indexed } from "./native";
+import { times, NATIVE_PROMISE, indexed } from "./native";
 import { leadingNumber } from "./number";
 import type { Fore, Painter } from "./order";
 import {
@@ -3802,6 +3803,7 @@ const repeatable = (
   !oddShape(style, unscaled(scene)) &&
   !offPalette(style) &&
   frostIn(style) !== null &&
+  (frostIn(style) === 0 || underRoot(el) === null) &&
   style.outlineStyle === "none" &&
   !CONTAINED.test(style.contain);
 
@@ -4330,7 +4332,7 @@ const murkOf = (
     !onlyMoves(stirs) ||
     style.content !== '""' ||
     style.filter !== "none" ||
-    (frosted && over) ||
+    (frosted && (over || underRoot(el) !== null)) ||
     style.outlineStyle !== "none" ||
     visibleShadow(style.boxShadow)
   ) {
@@ -6067,7 +6069,7 @@ const sweepShot = async (
     return shot;
   }
 
-  for (const [at, cell] of cells.entries()) {
+  for (const [at, cell] of indexed(cells)) {
     const into = at === 0 ? snap.black : snap.white;
 
     for (let row = 0; row < win.height; row += 1) {
@@ -7286,7 +7288,7 @@ const boundOf = (tones: readonly (string | Rgba)[]): Bound | null => {
       return null;
     }
 
-    for (const [channel, level] of [rgba.r, rgba.g, rgba.b].entries()) {
+    for (const [channel, level] of indexed([rgba.r, rgba.g, rgba.b])) {
       low[channel] = Math.min(low[channel] ?? BYTE, Math.floor(level * BYTE));
       high[channel] = Math.max(high[channel] ?? 0, Math.ceil(level * BYTE));
     }
@@ -7576,7 +7578,7 @@ const groundOf = (scene: Scene): Ground | null => {
 
     if (
       frost === null ||
-      (grouped(style) &&
+      ((dig.glass === null ? grouped(style) : rootsBackdrop(style)) &&
         !glassy &&
         !inertFade(scene.chain, at, linesOf(scene.el))) ||
       (el !== scope && boxedPseudo(el, ctx, true))
@@ -7737,9 +7739,9 @@ const canvasTiles = (
 
   return cols * rows > MAX_TILES
     ? null
-    : Array.from(
-        { length: cols * rows },
-        (_, at) =>
+    : times(
+        cols * rows,
+        (at) =>
           new DOMRect(
             left + (col + (at % cols)) * width,
             top + (row + Math.floor(at / cols)) * height,
@@ -8037,7 +8039,7 @@ const glassIn = (
   let sigma = 0;
   let rooted = false;
 
-  for (const [at, el] of chain.slice(from).entries()) {
+  for (const [at, el] of indexed(chain.slice(from))) {
     const style = getComputedStyle(el);
     const backdrop = backdropOf(style);
 
@@ -8052,7 +8054,12 @@ const glassIn = (
       sigma = Number(blurs[0]?.groups?.radius ?? 0);
     }
 
-    rooted ||= found === null && (at === 0 ? toned(style) : grouped(style));
+    rooted ||=
+      found === null &&
+      (at === 0
+        ? toned(style) ||
+          (rootsBackdrop(style) && alphaOf(style.backgroundColor) !== 1)
+        : rootsBackdrop(style));
   }
 
   return { el: found, sigma };
@@ -8729,7 +8736,7 @@ const linked = (scene: Scene): boolean => {
     return false;
   }
 
-  for (const [at, el] of scene.chain.entries()) {
+  for (const [at, el] of indexed(scene.chain)) {
     scene.stirs.push(...stirsOf(el, scene.ctx));
 
     if (strange(el, scene.ctx)) {
@@ -9706,7 +9713,7 @@ const seenLines = (
 ): readonly Line[] => {
   let seen = lines;
 
-  for (const [at, el] of chain.entries()) {
+  for (const [at, el] of indexed(chain)) {
     const cuts = seen.some(({ rect }) => cut(el, [rect], place));
     const clip =
       cuts && trimsAt(chain, at)
@@ -10864,7 +10871,7 @@ const closest = (
   const own = ownTone(ink);
   const found: Close = { at: 0, seen: 0, worst: Number.POSITIVE_INFINITY };
 
-  for (const [at, depth] of cells.entries()) {
+  for (const [at, depth] of indexed(cells)) {
     if (depth > 0) {
       const [dark, light] = reachOver(
         back,
@@ -11159,7 +11166,7 @@ const batch = async (): Promise<void> => {
   const pairs = all.pairs.filter((_, at) => kept[at] === true);
   let shot: Shot | "skewed" | null = null;
 
-  for (const [at, job] of all.jobs.entries()) {
+  for (const [at, job] of indexed(all.jobs)) {
     if (kept[at] !== true) {
       finish(job, null);
     }

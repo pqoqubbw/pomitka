@@ -1,6 +1,6 @@
 import { DOC } from "./doc";
 import { holdRechecks } from "./later";
-import { NATIVE_PROMISE } from "./native";
+import { indexed, NATIVE_PROMISE } from "./native";
 import {
   encoded,
   framed,
@@ -539,7 +539,7 @@ const shotOf = (
 
     whole = bands.length === 1 ? snap : null;
 
-    for (const [at, watch] of watches.entries()) {
+    for (const [at, watch] of indexed(watches)) {
       const part = cut(watch.span, band);
       const print = prints[at];
 
@@ -860,7 +860,7 @@ const shoot = (canvas: HTMLCanvasElement, watches: readonly Watch[]): void => {
   const sure = prints.some((print) => print.inked) || drawnAnywhere(canvas);
   const now = performance.now();
 
-  for (const [at, watch] of watches.entries()) {
+  for (const [at, watch] of indexed(watches)) {
     const print = prints[at];
 
     if (watch.state === "done") {
@@ -984,7 +984,7 @@ const recheck = (canvas: HTMLCanvasElement, held: Held): void => {
     return;
   }
 
-  for (const [at, watch] of done.entries()) {
+  for (const [at, watch] of indexed(done)) {
     const print = prints[at];
 
     if (print !== undefined && stale(watch, print)) {

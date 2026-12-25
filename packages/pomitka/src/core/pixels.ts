@@ -110,9 +110,9 @@ const READERS = new Set<WeakRef<RuleContext>>();
 const KNOWN = new WeakSet<RuleContext>();
 
 const textOf = (bytes: Uint8Array, from: number, to: number): string =>
-  Array.from(bytes.subarray(from, to), (byte) =>
-    String.fromCodePoint(byte)
-  ).join("");
+  [...bytes.subarray(from, to)]
+    .map((byte) => String.fromCodePoint(byte))
+    .join("");
 
 const wordAt = (bytes: Uint8Array, at: number): number =>
   at + 4 <= bytes.length

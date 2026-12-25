@@ -12,7 +12,7 @@ import {
   wordsOf,
 } from "./layers";
 import type { Region } from "./layers";
-import { indexed } from "./native";
+import { times, indexed } from "./native";
 import { leadingNumber } from "./number";
 
 type Stop = { alpha: number; at: number | null };
@@ -458,7 +458,7 @@ const joined = (
 ): boolean => {
   const composites = argsOfList(style.maskComposite);
 
-  return Array.from({ length: layers - 1 }, (_, index) =>
+  return times(layers - 1, (index) =>
     cycled(composites, index, "add").trim()
   ).every((mode) => modes.has(mode));
 };

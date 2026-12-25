@@ -1,6 +1,7 @@
 import { DOC } from "./doc";
 import { SIDES, WEB_PROTOCOLS, BOXES, TILING } from "./keywords";
 import { argsOfList } from "./layers";
+import { times } from "./native";
 import { leadingNumber } from "./number";
 import { bitmapOf, copyOf, encoded, regionOf, sampled, see } from "./picture";
 import type { Bounds, Box, Picture, Size, Source } from "./picture";
@@ -394,10 +395,8 @@ const boundsIn = (
 ): Bounds | "absent" | null => {
   const { height, left, top, width } = region;
   const [across, down] = axes;
-  const xs = Array.from({ length: width }, (_, at) =>
-    kindOf(left + at, across)
-  );
-  const ys = Array.from({ length: height }, (_, at) => kindOf(top + at, down));
+  const xs = times(width, (at) => kindOf(left + at, across));
+  const ys = times(height, (at) => kindOf(top + at, down));
 
   if (xs.every((kind) => kind === 0) || ys.every((kind) => kind === 0)) {
     return "absent";

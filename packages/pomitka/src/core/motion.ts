@@ -5,7 +5,7 @@ import { DOC } from "./doc";
 import { parentOf } from "./el";
 import { PSEUDOS, REDUCE_QUERY } from "./keywords";
 import { argsOfList, cycled } from "./layers";
-import { indexed } from "./native";
+import { times, indexed } from "./native";
 import { leadingNumber } from "./number";
 import { pinsAt } from "./pinned";
 import { mayHavePseudos } from "./pseudo";
@@ -212,10 +212,7 @@ const valuesOf = (
 const spread = (values: readonly number[]): number[] => {
   const low = Math.min(...values);
   const high = Math.max(...values);
-  const steps = Array.from(
-    { length: STEPS + 1 },
-    (_, step) => low + ((high - low) * step) / STEPS
-  );
+  const steps = times(STEPS + 1, (step) => low + ((high - low) * step) / STEPS);
 
   return [...new Set([...values, ...steps])]
     .filter((value) => value > 0)

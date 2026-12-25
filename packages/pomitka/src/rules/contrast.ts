@@ -122,6 +122,7 @@ import type {
 } from "../core/fills";
 import { filmed } from "../core/film";
 import { focusRing } from "../core/focus-ring";
+import { glassy, rootAbove, rootsBackdrop, underRoot } from "../core/glass";
 import { glowBeside } from "../core/glow";
 import { canClip } from "../core/holds";
 import {
@@ -2800,7 +2801,7 @@ const rideOf = (
   text: TextBox,
   ctx: RuleContext
 ): Ride => {
-  for (const [index, node] of chain.slice(0, at).entries()) {
+  for (const [index, node] of indexed(chain.slice(0, at))) {
     const drift = driftOf(node, ctx);
 
     if (drift === "lost" || (roams(drift) && !upright(node))) {
@@ -2980,10 +2981,18 @@ const DROP_SLOT = "drop:";
 
 const INK_OVER = 0.2;
 
-const spreadReason = (walked: Walked): string =>
-  walked.maybe.every((item) => item.top?.startsWith(DROP_SLOT) === true)
-    ? FILTER_REASON
-    : PSEUDO_REASON;
+const ECHO_SLOT = "echo:";
+
+const allIn = (maybe: readonly Maybe[], slot: string): boolean =>
+  maybe.every((item) => item.top?.startsWith(slot) === true);
+
+const spreadReason = ({ maybe }: Walked): string => {
+  if (allIn(maybe, DROP_SLOT)) {
+    return FILTER_REASON;
+  }
+
+  return allIn(maybe, ECHO_SLOT) ? BACKDROP_REASON : PSEUDO_REASON;
+};
 
 const endsOf = (tone: Rgba): Rgba[] =>
   CHANNELS.every((channel) => tone[channel] === tone.r) &&
@@ -3735,7 +3744,7 @@ const raisedReason = (
       : null;
   let left = 1;
 
-  for (const [at, node] of chain.entries()) {
+  for (const [at, node] of indexed(chain)) {
     const layer = layers[at];
 
     if (text === null || layer === undefined) {
@@ -3763,6 +3772,75 @@ const raisedReason = (
   }
 
   return null;
+};
+
+const pseudoGlass = (el: Element): boolean =>
+  !pseudoFree(el) &&
+  PSEUDOS.some((name) => {
+    const style = getComputedStyle(el, name);
+
+    return !NO_CONTENT.has(style.content) && glassy(style);
+  });
+
+const echoOf = (
+  chain: readonly Element[],
+  { from, own }: { from: number; own: boolean },
+  painted: Painted,
+  ctx: RuleContext
+): Rgba | null => {
+  let echo = TRANSPARENT;
+
+  for (const [index, node] of indexed(chain.slice(from))) {
+    const layer = readLayer(node, ctx);
+    const fills = own && index === 0 ? null : painted.under[from + index];
+
+    for (const fill of fills ?? NO_COLORS) {
+      echo = onto(echo, fill);
+    }
+
+    echo = onto(echo, layer.bg);
+
+    if (!layer.contents && rootsBackdrop(layer.style)) {
+      return echo;
+    }
+  }
+
+  return null;
+};
+
+const echoesOf = (
+  chain: readonly Element[],
+  painted: Painted | null | undefined,
+  ctx: RuleContext
+): Maybe[] => {
+  const echoes: Maybe[] = [];
+
+  const add = (from: number, own: boolean): void => {
+    const color = painted ? echoOf(chain, { from, own }, painted, ctx) : null;
+
+    if (color !== null && color.a > 0 && color.a < 1) {
+      echoes.push({
+        above: false,
+        color,
+        slot: from,
+        ...(own ? {} : { top: `${ECHO_SLOT}${from}` }),
+      });
+    }
+  };
+
+  for (const [at, node] of indexed(chain)) {
+    const { contents, look, style } = readLayer(node, ctx);
+
+    if (look !== null && pseudoGlass(node)) {
+      add(at, true);
+    }
+
+    if (!contents && glassy(style)) {
+      add(at + 1, false);
+    }
+  }
+
+  return echoes;
 };
 
 const walkWith = (
@@ -3870,16 +3948,23 @@ const walkWith = (
     ({ floor, opaque } = keptBelow({ floor, opaque }, layer, at, fades));
   }
 
+  const painted = pseudoFills(
+    chain,
+    { current, raw: () => boxOf(text) },
+    ctx,
+    floor
+  );
+
   return finish(
     withRaised(
       reasons,
       raisedReason(chain, () => boxOf(text), ctx)
     ),
     back,
-    pseudoFills(chain, { current, raw: () => boxOf(text) }, ctx, floor),
+    painted,
     {
       bare,
-      insets,
+      insets: [...insets, ...echoesOf(chain, painted, ctx)],
       opaque,
       wide,
     }
@@ -5432,6 +5517,29 @@ const lidded = (
   return spanned(bases, []);
 };
 
+const repeatedIn = (
+  rest: readonly Element[],
+  { bare, fills, maybe, over: veils }: Walked,
+  painters: readonly (readonly Rgba[])[],
+  ctx: RuleContext
+): Rgba[] => {
+  const layers = rest.map((node) => readLayer(node, ctx));
+  const end = layers.findIndex(
+    ({ contents, style }) => !contents && rootsBackdrop(style)
+  );
+  const inside = layers.slice(0, end + 1);
+
+  return end === -1 ||
+    inside.some(({ bg }, index) => bg.a >= 1 && !bare.has(index))
+    ? []
+    : [
+        ...inside.map(({ bg }) => bg),
+        ...fills.slice(0, end + 1).flat(),
+        ...[...maybe, ...veils].map(({ color }) => color),
+        ...painters.flat(),
+      ].filter((color) => color.a > 0);
+};
+
 const shadesIn = (
   { at, node }: { at: number; node: Element },
   box: DOMRect,
@@ -5470,7 +5578,9 @@ const shadesIn = (
       true
     )
   ) {
-    return lidded(node, rest, { box, fg }, ctx);
+    return rootAbove(rest[0] ?? null) === null
+      ? lidded(node, rest, { box, fg }, ctx)
+      : SHADES;
   }
 
   const bases = variantsOf(walked).map((variant) => {
@@ -5483,7 +5593,10 @@ const shadesIn = (
     painters.length > MAX_SAMPLED ? SHADES : spanned(bases, painters);
   const [floor = lo, roof = hi] = lidded(node, rest, { box, fg }, ctx);
 
-  return [upper(lo, floor), lower(hi, roof)];
+  return spanned(
+    [upper(lo, floor), lower(hi, roof)],
+    repeatedIn(rest, walked, painters, ctx).map((color) => [color])
+  );
 };
 
 const rimmed = (shades: readonly Rgba[], weight: number): readonly Rgba[] => {
@@ -9297,7 +9410,7 @@ const berthsFrom = (el: Element, ctx: RuleContext): Berthed[] => {
   const line = leadingNumber(getComputedStyle(el).fontSize) * LINE;
   let text: DOMRect | null = null;
 
-  for (const [index, track] of chain.entries()) {
+  for (const [index, track] of indexed(chain)) {
     const drift = driftOf(track, ctx);
     const clips = chain.slice(index + 1);
 
@@ -9491,6 +9604,32 @@ const judgeFor = (
     : placed;
 };
 
+const echoesUnder = (node: Element, el: Element): boolean => {
+  for (
+    let at: Element | null = el;
+    at !== null && !at.contains(node);
+    at = flatParentOf(at)
+  ) {
+    if (
+      glassy(getComputedStyle(at)) &&
+      (rootAbove(flatParentOf(at))?.contains(node) ?? false)
+    ) {
+      return !paintsAbove(node, el);
+    }
+  }
+
+  return false;
+};
+
+const paintsTwice = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  el: Element
+): boolean =>
+  (glassy(style) && underRoot(flatParentOf(node)) !== null) ||
+  (pseudoGlass(node) && underRoot(node) !== null) ||
+  ((flatFill(node, style)?.a ?? 0) < 1 && echoesUnder(node, el));
+
 const heldBeside = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -9518,6 +9657,15 @@ const heldBeside = (
 
   if (tint !== "held" && screened(node, judge, { ctx, plain })) {
     return true;
+  }
+
+  if (
+    plain &&
+    tint !== "apart" &&
+    tint !== "held" &&
+    paintsTwice(node, style, judge.el)
+  ) {
+    return false;
   }
 
   const held = weighs(node, style, judge, {
@@ -10460,7 +10608,7 @@ const steadyTo = (from: Element, a: Element, b: Element): boolean => {
 const RANGED: { back: Rgba | null; ratio: number } = { back: null, ratio: 0 };
 
 const noteRange = (inks: readonly Rgba[], backs: readonly Rgba[]): void => {
-  for (const [at, back] of backs.entries()) {
+  for (const [at, back] of indexed(backs)) {
     const ratio = contrastRatio(inks[at] ?? back, back);
 
     if (RANGED.back === null || ratio > RANGED.ratio) {
@@ -10503,7 +10651,7 @@ const rangeHolds = (
   ].map(([black = [], white = []]) => {
     const back = { ...base };
 
-    for (const [at, channel] of CHANNELS.entries()) {
+    for (const [at, channel] of indexed(CHANNELS)) {
       const floor = base[channel];
       const seen =
         ((black[at] ?? 0) * (1 - floor) + (white[at] ?? BYTE) * floor) / BYTE;
@@ -13157,38 +13305,65 @@ const replayed = (
     : replayFailed(el, sample, outcome, ctx);
 };
 
-const shadowTone = (part: string): Rgba | null => {
-  const color = parseColor(part.match(COLOR_TOKEN)?.[0] ?? "");
+const sunkTones = (textShadow: string, back: Rgba): Rgba[] | null => {
+  const tones: Rgba[] = [];
+  let shade = back;
 
-  return color === null || color.outOfGamut ? null : color.rgba;
+  for (const part of textShadow.split(SHADOW_SPLIT).toReversed()) {
+    if (SUNK_SHADOW.test(part)) {
+      const color = parseColor(part.match(COLOR_TOKEN)?.[0] ?? "");
+
+      if (color === null || color.outOfGamut) {
+        return null;
+      }
+
+      shade = onto(color.rgba, shade);
+      tones.push(shade);
+    }
+  }
+
+  return tones;
 };
 
-const edgesChecked = (el: Element, found: Finding | null): Finding | null => {
+const edgesChecked = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
   if (found?.tier !== "certain") {
     return found;
   }
 
-  const { textShadow } = styleOf(el);
+  const style = sampleOf(el, ctx)?.style ?? styleOf(el);
 
-  if (!SUNK_SHADOW.test(textShadow)) {
+  if (castBy(style) === style.textShadow) {
     return found;
   }
 
   const back = parseColor(String(found.data?.bg))?.rgba;
-  const helps = textShadow
-    .split(SHADOW_SPLIT)
-    .filter((part) => SUNK_SHADOW.test(part))
-    .map(shadowTone)
-    .some(
-      (tone) =>
-        back === undefined ||
-        tone === null ||
-        (tone.a > 0 &&
-          Math.floor(contrastRatio({ ...tone, a: 1 }, back) * CENTS) / CENTS >
-            Number(found.data?.ratio))
-    );
+  const ink = parseColor(style.webkitTextFillColor || style.color);
+  const tones =
+    back === undefined || ink === null || ink.outOfGamut
+      ? null
+      : sunkTones(style.textShadow, back);
 
-  return helps ? { ...found, reason: SHADOW_REASON, tier: "review" } : found;
+  if (back !== undefined && ink !== null && tones !== null) {
+    const faded = toCss(ink.rgba) !== found.data?.fg;
+    const own = contrastRatio(ink.rgba, back);
+    const helps = tones
+      .flatMap((tone) => [lower(ink.rgba, tone), upper(ink.rgba, tone)])
+      .map((edge) => contrastRatio(edge, back))
+      .some(
+        (ratio) =>
+          ratio > own && (faded || ratio >= Number(found.data?.need ?? 0))
+      );
+
+    if (!helps) {
+      return found;
+    }
+  }
+
+  return { ...found, reason: SHADOW_REASON, tier: "review" };
 };
 
 const FIRST_WAIT_MS = 8000;
@@ -13351,7 +13526,8 @@ const sameFailure = (
     ? next?.color !== undefined &&
       next.color === data?.fg &&
       next.need === data.need
-    : next?.fg !== undefined &&
+    : reason !== SHADOW_REASON &&
+      next?.fg !== undefined &&
       next.fg === data?.fg &&
       next.bg === data.bg &&
       (next.need ?? data.need) === data.need;
@@ -14170,7 +14346,11 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       return null;
     }
 
-    const found = edgesChecked(el, replayed(el, slidden(rangedOf(read)), ctx));
+    const found = edgesChecked(
+      el,
+      replayed(el, slidden(rangedOf(read)), ctx),
+      ctx
+    );
 
     if (!stirs() && quietIn() === 0) {
       STIRRED.delete(el);
