@@ -10563,10 +10563,16 @@ const castBeside =
   ): Rgba[][] | null => {
     const { tones } = filterSpill(style.filter);
     const drops = filterDrops(style.filter);
+
+    const capsOf: CapsOf =
+      node.childElementCount > 0 && tagOf(node) !== "svg"
+        ? (all) => all.map(() => 1)
+        : capsFor(node, style, { at: undefined, el, text }, ctx);
+
     const caps =
       tones === null || drops === null || drops.length !== tones.length
         ? null
-        : capsFor(node, style, { at: undefined, el, text }, ctx)(drops);
+        : capsOf(drops);
 
     return caps === null || tones === null
       ? null

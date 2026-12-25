@@ -180,4 +180,60 @@ describe.runIf(REPLAYS)("wide glows under see-through buttons", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it.each<
+    [string, { card?: string; ink: string; shadow: string; tier?: string }]
+  >([
+    [
+      "passes",
+      {
+        ink: "rgb(38, 38, 43)",
+        shadow: "0 4px 14px rgba(153, 153, 153, 0.25)",
+      },
+    ],
+    [
+      "reviews faint ink for",
+      {
+        ink: "rgb(170, 170, 170)",
+        shadow: "0 4px 14px rgba(153, 153, 153, 0.25)",
+        tier: "review",
+      },
+    ],
+    [
+      "reviews",
+      {
+        ink: "rgb(82, 82, 91)",
+        shadow: "0 0 30px rgb(0, 0, 0)",
+        tier: "review",
+      },
+    ],
+    [
+      "reviews a word pulled out of the card",
+      {
+        card: "margin-top: -36px",
+        ink: "rgb(82, 82, 91)",
+        shadow: "0 4px 14px rgba(153, 153, 153, 0.25)",
+        tier: "review",
+      },
+    ],
+  ])(
+    "%s a heading over a photo beside a card of words with a drop-shadow (premio.io)",
+    async (_, { card = "", ink, shadow, tier }) => {
+      const photo =
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mP4+/c/VsQwtCQAVZ6+QQD5sAcAAAAASUVORK5CYII=";
+
+      document.body.innerHTML = `
+      <div style="position: relative; width: 700px; height: 300px; background: rgb(255, 255, 255); font: 16px/24px Arial">
+        <img alt="" src="${photo}" style="position: absolute; left: 0; top: 0; width: 700px; height: 120px">
+        <section style="position: relative; padding: 20px">
+          <h2 style="margin: 0; color: ${ink}; font: 16px/24px Arial"${tier === undefined ? "" : ` data-expect="contrast:${tier}"`}>Our plugins</h2>
+          <div style="width: 200px; padding: 8px; background: rgb(255, 255, 255); filter: drop-shadow(${shadow})"><p style="margin: 0; background: rgb(255, 255, 255); ${card}">Forms and popups</p></div>
+        </section>
+      </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 });

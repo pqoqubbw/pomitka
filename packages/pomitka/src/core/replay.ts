@@ -4712,12 +4712,13 @@ const hazeFor = (node: Node, scene: Scene): Haze | null => {
 };
 
 const CASTERS: ReadonlySet<string> = new Set(["canvas", "img", "svg", "video"]);
+const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
 
 const glowFor = (node: Node, scene: Scene): Haze | null => {
   const { el, style } = node;
 
   if (
-    !CASTERS.has(tagOf(el)) ||
+    !(CASTERS.has(tagOf(el)) || DROPS_ONLY.test(style.filter)) ||
     inertFilter(style.filter) ||
     scene.frame !== null ||
     [scene.glass, scene.pin].some((at) => at !== null && !at.contains(el)) ||
@@ -8075,6 +8076,28 @@ const rimOutside = (
 const smeared = (scene: Scene, node: Element): boolean =>
   unscaled(scene) && !NON_SPACE.test(node.textContent ?? "");
 
+const casterOf = (scene: Scene, node: Element): Element | null => {
+  let found: Element | null = null;
+
+  for (
+    let at: Element | null = node;
+    at !== null && !at.contains(scene.el);
+    at = flatParentOf(at)
+  ) {
+    const { filter } = getComputedStyle(at);
+
+    if (!inertFilter(filter)) {
+      if (found !== null || !DROPS_ONLY.test(filter)) {
+        return null;
+      }
+
+      found = at;
+    }
+  }
+
+  return found;
+};
+
 const pastGlass = (
   scene: Scene,
   node: Element,
@@ -8369,8 +8392,52 @@ const sparesText = (
   return scrollsOff(scene, bar, node) || (still ? null : false);
 };
 
+const sparedIn = (
+  scene: Scene,
+  node: Element,
+  style: CSSStyleDeclaration,
+  above: boolean
+): boolean | null => {
+  if (!above) {
+    return beside(scene, node, style);
+  }
+
+  const spared = sparesText(scene, node, style);
+
+  if (spared === false && rimOutside(scene, node, style)) {
+    scene.clear.add(node);
+
+    return true;
+  }
+
+  return spared;
+};
+
+const wordyCaster = (scene: Scene, node: Element): Element | null => {
+  const caster = scene.glass === null ? casterOf(scene, node) : null;
+
+  if (caster === null || smeared(scene, caster)) {
+    return null;
+  }
+
+  if (paintsAbove(caster, scene.el)) {
+    scene.above.add(layerOf(caster));
+  }
+
+  return caster;
+};
+
+const crowded = (
+  casters: ReadonlySet<Element>,
+  found: ReadonlyMap<Element, boolean>
+): boolean =>
+  [...casters].some((caster) =>
+    [...found.keys()].some((node) => node !== caster && caster.contains(node))
+  );
+
 const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
   const found = new Map<Element, boolean>();
+  const casters = new Set<Element>();
   const { spread } = scene;
   let blocked = false;
 
@@ -8383,20 +8450,26 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
   ): boolean => {
     const band = spill !== undefined;
 
-    if (buried(scene, layerOf(node))) {
+    if (
+      buried(scene, layerOf(node)) ||
+      (band && spill !== null && !castsOver(node, scene.el))
+    ) {
       return true;
     }
 
-    if (band && spill !== null && !castsOver(node, scene.el)) {
+    const caster = band ? wordyCaster(scene, node) : null;
+
+    if (caster !== null) {
+      casters.add(caster);
+      found.set(caster, (found.get(caster) ?? true) && away);
+
       return true;
     }
 
     const soft = band && smeared(scene, node);
     const above = band === soft && paintsAbove(node, scene.el);
 
-    const spared =
-      !band &&
-      (above ? sparesText(scene, node, style) : beside(scene, node, style));
+    const spared = !band && sparedIn(scene, node, style, above);
 
     if (spared === true) {
       return true;
@@ -8406,12 +8479,6 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
       blocked = true;
 
       return false;
-    }
-
-    if (above && !band && rimOutside(scene, node, style)) {
-      scene.clear.add(node);
-
-      return true;
     }
 
     if (band !== soft || pastGlass(scene, node, above, band)) {
@@ -8437,7 +8504,7 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
     return null;
   }
 
-  return found;
+  return crowded(casters, found) ? null : found;
 };
 
 const twinned = (scene: Scene, ink: Rgba): boolean =>
