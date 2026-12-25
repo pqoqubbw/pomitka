@@ -4,6 +4,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 
 ## Unreleased
 
+- `contrast` skips the hidden parts of an SVG with `overflow: visible` when it works out how far the drawing reaches. A line inside a `display: none` group used to stretch the drawing to the corner of the screen, so text far above it became `review`, and that changed with scrolling.
 - `contrast` no longer counts the panels inside a closed off-canvas menu as cover when the menu cuts them off. Such a menu used to turn text all over the page into `review`.
 - `contrast` skips a label that starts past the edge of the screen in a fixed button, such as "Back to top" text that slides in on hover.
 - `contrast` judges a header over a sticky first screen by what lies under the header, not by every box of that screen. A dark card lower on the screen used to turn each header link into `review`.

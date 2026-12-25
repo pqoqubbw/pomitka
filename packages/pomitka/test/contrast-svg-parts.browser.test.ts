@@ -295,4 +295,29 @@ describe("svg parts that a copy draws", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("keeps text clear of an open drawing whose hidden parts have no box (mallory.ai)", async () => {
+    document.body.innerHTML = `
+      <div style="background: #fff">
+        <h2 style="margin: 0; padding: 40px; font: 24px/32px Arial; color: #333" data-expect="">Threat management</h2>
+        <div style="height: 900px"></div>
+        <svg viewBox="0 0 400 240" style="display: block; width: 400px; overflow: visible">
+          <defs><filter id="lift"><feDropShadow dy="4" stdDeviation="4"/></filter></defs>
+          <g style="display: none"><path d="M20 20V200" stroke="#5c97ff" stroke-width="2"/></g>
+          <rect x="100" y="60" width="138" height="80" rx="9" fill="#111" filter="url(#lift)"/>
+        </svg>
+        <div style="height: 1500px"></div>
+      </div>`;
+
+    for (const top of [0, 640.5, 1400, 0]) {
+      scrollTo(0, top);
+      engine?.stop();
+      // eslint-disable-next-line no-await-in-loop
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa"), `scroll ${top}`).toStrictEqual([]);
+    }
+
+    scrollTo(0, 0);
+  });
 });

@@ -537,6 +537,20 @@ const strokeReach = (
 
 const TEMPLATES = "clipPath, defs, marker, mask, pattern, symbol";
 
+const withheld = (part: Element, svg: Element, box: DOMRect): boolean => {
+  if (box.width > 0 || box.height > 0) {
+    return false;
+  }
+
+  for (let at: Element | null = part; at && at !== svg; at = at.parentElement) {
+    if (getComputedStyle(at).display === "none") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const drawnBox = (el: Element): DOMRect => {
   const own = el.getBoundingClientRect();
 
@@ -553,18 +567,17 @@ const drawnBox = (el: Element): DOMRect => {
   let { bottom, left, right, top } = own;
 
   for (const part of el.querySelectorAll("*")) {
-    const style = getComputedStyle(part);
     const box = part.getBoundingClientRect();
 
     if (
       !DRAWN.has(tagOf(part)) ||
-      style.display === "none" ||
+      withheld(part, el, box) ||
       closestOf(part, TEMPLATES) !== null
     ) {
       continue;
     }
 
-    const pad = strokeReach(el, part, style);
+    const pad = strokeReach(el, part, getComputedStyle(part));
 
     if (pad > 1 || !staysIn(box, own)) {
       left = Math.min(left, box.left - pad);
