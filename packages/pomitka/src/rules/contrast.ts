@@ -215,6 +215,7 @@ import {
   atRest,
   raised,
   replayOf,
+  stirred,
   turnedRange,
   wakeAtRest,
 } from "../core/replay";
@@ -12913,6 +12914,10 @@ const READING = new WeakMap<Element, number>();
 
 const STIRRED = new WeakMap<Element, number>();
 
+const GLEAMED = new WeakMap<Element, number>();
+
+const GLEAM_MS = 200;
+
 const COVERING: ReadonlySet<string> = new Set([
   COVER_REASON,
   COVERED_REASON,
@@ -13367,6 +13372,26 @@ const passing = (el: Element, ctx: RuleContext): boolean => {
   return true;
 };
 
+const gleams = (el: Element, found: Finding, ctx: RuleContext): boolean => {
+  const swept =
+    (found.reason === IMAGE_REASON || found.reason === PSEUDO_REASON) &&
+    CHAIN.some((node) => mayHavePseudos(node, ctx) && stirred(node, ctx));
+
+  if (!swept) {
+    GLEAMED.delete(el);
+
+    return false;
+  }
+
+  if (late(el, ctx, GLEAMED)) {
+    return false;
+  }
+
+  recheckLater(ctx, GLEAM_MS, el);
+
+  return true;
+};
+
 const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
   const { waits, wake } = budgetOf(ctx);
 
@@ -13378,7 +13403,9 @@ const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
     return true;
   }
 
-  return COVERING.has(found.reason ?? "") && passing(el, ctx);
+  return COVERING.has(found.reason ?? "")
+    ? passing(el, ctx)
+    : gleams(el, found, ctx);
 };
 
 const calmed = (
@@ -13392,6 +13419,10 @@ const calmed = (
     if (passage.lives) {
       recheckAfter(passage, el, ctx);
     }
+  }
+
+  if (found?.tier !== "review") {
+    GLEAMED.delete(el);
   }
 
   if (LAST.held) {

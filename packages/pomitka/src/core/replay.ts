@@ -11404,5 +11404,6 @@ export {
   replayIdle,
   replayKept,
   replayOf,
+  stirred,
   turnedRange,
 };

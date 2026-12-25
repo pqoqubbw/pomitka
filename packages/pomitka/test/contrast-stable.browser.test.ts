@@ -1218,6 +1218,49 @@ describe("pages seen without an element registry", () => {
     }
   );
 
+  it.each([
+    ["#1b1c55, #331133", 0],
+    ["#7b5cf5, #ff3964", 1],
+  ])(
+    "keeps the verdict of a button on %s while a sheen runs over it (gupshup.io)",
+    async (fill, count) => {
+      document.body.innerHTML = `
+      <style>
+        @keyframes sheen { 0%, 40% { transform: translateX(-130%); } 50%, 90% { transform: none; } 100% { transform: translateX(130%); } }
+        #button { position: relative; isolation: isolate; overflow: hidden; display: inline-block; padding: 5px 14px; background: rgba(255, 255, 255, 0.14); color: #fff; font: 13px/18px Arial; }
+        #button::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.5) 50%, transparent 62%); animation: sheen 2s linear infinite; }
+      </style>
+      <section style="padding: 6px 300px; background: linear-gradient(90deg, ${fill})"><a id="button"><p style="margin: 0">Chat with us</p></a></section>`;
+
+      const engine = await audit("aa", [contrast]);
+      const button = document.querySelector<HTMLElement>("#button");
+      const seen = new Set<string>();
+
+      engines.push(engine);
+      await settle(engine);
+
+      const rest = snapshot(engine);
+      const [sheen] = document.getAnimations();
+      const until = Number(sheen?.currentTime) + 4000;
+
+      while (Number(sheen?.currentTime) < until) {
+        button?.toggleAttribute("data-seen");
+
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((resolve) => {
+          requestAnimationFrame(resolve);
+        });
+
+        for (const row of snapshot(engine)) {
+          seen.add(row);
+        }
+      }
+
+      expect(rest).toHaveLength(count);
+      expect([...seen]).toStrictEqual(rest);
+    }
+  );
+
   it("counts a section that GSAP pins without spacing over the text below", async () => {
     document.body.innerHTML = `
       <div style="position: relative; z-index: 0; background: #fff; font: 16px/24px Arial">
