@@ -100,4 +100,34 @@ describe("text over a border image", () => {
       [...texts].map(() => "review")
     );
   });
+
+  it.each([
+    [
+      "body",
+      `<style>html, body { height: 100%; } body { margin: 0; background: #fff; ${FILL}; }</style><div style="height: 150vh"></div><p class="dark">Dark below the fold</p><p class="light">Light below the fold</p>`,
+    ],
+    [
+      "the legend of a fieldset",
+      `<div style="background: #fff"><fieldset style="border: 0; ${FILL}"><legend><p class="dark">Dark</p></legend></fieldset><fieldset style="border: 0; ${FILL}"><legend><p class="light">Light</p></legend></fieldset></div>`,
+    ],
+  ])("never judges text by the border image of %s", async (_, html) => {
+    document.body.innerHTML = `<style>p { margin: 0; font: 16px/24px sans-serif; } .dark { color: #222; } .light { color: #fff; }</style>${html}`;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect([...engine.issues.values()].map(({ tier }) => tier)).toStrictEqual([
+      "review",
+      "review",
+    ]);
+  });
+
+  it("judges text on its gradient inside a border image that only draws a rim", async () => {
+    document.body.innerHTML = `<style>p { margin: 0; padding: 8px; font: 16px/24px sans-serif; background: linear-gradient(#222, #333); border-image: linear-gradient(red, blue) 1 / 2px; }</style><p id="light" style="color: #fff">Light</p><p id="faint" style="color: #444">Faint</p>`;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].map(({ el, tier }) => `${el.id}:${tier}`)
+    ).toStrictEqual(["faint:certain"]);
+  });
 });

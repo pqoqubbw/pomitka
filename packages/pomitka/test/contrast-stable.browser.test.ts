@@ -1219,79 +1219,98 @@ describe("pages seen without an element registry", () => {
     }
   );
 
-  it.each([
-    ["#1b1c55, #331133", 0],
-    ["#7b5cf5, #ff3964", 1],
-  ])(
-    "keeps the verdict of a button on %s while a sheen runs over it (gupshup.io)",
-    async (fill, count) => {
-      document.body.innerHTML = `
+  it("keeps a button that passed while a sheen runs over it (gupshup.io)", async () => {
+    document.body.innerHTML = `
       <style>
         @keyframes sheen { 0%, 40% { transform: translateX(-130%); } 50%, 90% { transform: none; } 100% { transform: translateX(130%); } }
         #button { position: relative; isolation: isolate; overflow: hidden; display: inline-block; padding: 5px 14px; background: rgba(255, 255, 255, 0.14); color: #fff; font: 13px/18px Arial; }
         #button::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.5) 50%, transparent 62%); animation: sheen 2s linear infinite; }
       </style>
-      <section style="padding: 6px 300px; background: linear-gradient(90deg, ${fill})"><a id="button"><p style="margin: 0">Chat with us</p></a></section>`;
-
-      const engine = await audit("aa", [contrast]);
-      const button = document.querySelector<HTMLElement>("#button");
-      const seen = new Set<string>();
-
-      engines.push(engine);
-      await settle(engine);
-
-      const rest = snapshot(engine);
-      const [sheen] = document.getAnimations();
-      const until = Number(sheen?.currentTime) + 4000;
-
-      while (Number(sheen?.currentTime) < until) {
-        button?.toggleAttribute("data-seen");
-
-        // eslint-disable-next-line no-await-in-loop
-        await new Promise((resolve) => {
-          requestAnimationFrame(resolve);
-        });
-
-        for (const row of snapshot(engine)) {
-          seen.add(row);
-        }
-      }
-
-      expect(rest).toHaveLength(count);
-      expect([...seen]).toStrictEqual(rest);
-    }
-  );
-
-  it("drops the failure of a button that changes its colors under a sheen", async () => {
-    document.body.innerHTML = `
-      <style>
-        @keyframes sheen { from { left: -100%; } to { left: 100%; } }
-        #button { position: relative; overflow: hidden; display: inline-block; padding: 5px 14px; background: #ccc; color: #999; font: 13px/18px Arial; }
-        #button.on { background: #222; color: #fff; }
-        #button::before { content: ""; position: absolute; top: 0; bottom: 0; left: -100%; width: 100%; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.5) 50%, transparent 62%); animation: sheen 60s linear infinite; }
-      </style>
-      <a id="button">Chat with us</a>`;
+      <section style="padding: 6px 300px; background: linear-gradient(90deg, #1b1c55, #331133)"><a id="button"><p style="margin: 0">Chat with us</p></a></section>`;
 
     const engine = await audit("aa", [contrast]);
+    const button = document.querySelector<HTMLElement>("#button");
+    const seen = new Set<string>();
 
     engines.push(engine);
     await settle(engine);
 
-    const before = snapshot(engine);
+    const rest = snapshot(engine);
     const [sheen] = document.getAnimations();
+    const until = Number(sheen?.currentTime) + 4000;
 
-    if (sheen === undefined) {
-      throw new Error("no sheen");
+    while (Number(sheen?.currentTime) < until) {
+      button?.toggleAttribute("data-seen");
+
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => {
+        requestAnimationFrame(resolve);
+      });
+
+      for (const row of snapshot(engine)) {
+        seen.add(row);
+      }
     }
 
-    sheen.currentTime = 30_000;
-    document.querySelector("#button")?.classList.add("on");
-    await sleep(OPEN_MS * 2);
-    await engine.flushNow();
-
-    expect(before).toHaveLength(1);
-    expect(snapshot(engine).join("")).not.toContain("certain");
+    expect(rest).toHaveLength(0);
+    expect([...seen]).toStrictEqual(rest);
   });
+
+  it.each([
+    ["its fill", "#button.on { background: #222; color: #fff; }"],
+    [
+      "the layer under it",
+      "#button.on { color: #fff; } .on i { background: #222; }",
+    ],
+    ["its text fill", "#button.on { -webkit-text-fill-color: #000; }"],
+  ])(
+    "drops the failure of a button that changes %s under a sheen",
+    async (_, css) => {
+      document.body.innerHTML = `
+      <style>
+        @keyframes sheen { from { left: -100%; } to { left: 100%; } }
+        #button { position: relative; isolation: isolate; overflow: hidden; display: inline-block; padding: 5px 14px; background: #ccc; color: #999; font: 13px/18px Arial; }
+        i { position: absolute; inset: 0; z-index: -1; background: #ccc; }
+        ${css}
+        #button::before { content: ""; position: absolute; top: 0; bottom: 0; left: -100%; width: 100%; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.5) 50%, transparent 62%); animation: sheen 60s linear infinite; }
+      </style>
+      <a id="button"><i></i>Chat with us</a>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      const before = snapshot(engine);
+      const [sheen] = document.getAnimations();
+
+      if (sheen === undefined) {
+        throw new Error("no sheen");
+      }
+
+      sheen.currentTime = 30_000;
+      document.querySelector("#button")?.classList.add("on");
+      await sleep(OPEN_MS * 2);
+
+      const seen = new Set<string>();
+
+      for (let turn = 0; turn < 10; turn += 1) {
+        document.querySelector("#button")?.toggleAttribute("data-seen");
+        // eslint-disable-next-line no-await-in-loop
+        await sleep(OPEN_MS / 2);
+        // eslint-disable-next-line no-await-in-loop
+        await engine.flushNow();
+
+        for (const { tier } of engine.issues.values()) {
+          seen.add(tier);
+        }
+      }
+
+      expect(before).toHaveLength(1);
+      expect(before.join("")).toContain("certain");
+      expect([...seen]).not.toContain("certain");
+    }
+  );
 
   it("counts a section that GSAP pins without spacing over the text below", async () => {
     document.body.innerHTML = `

@@ -694,11 +694,20 @@ const RIM_SCALE = /^(?:0px|[\d.]+)$/u;
 
 const WHOLE_FILL = /^(?:0%? )*0%? fill$/u;
 
-const flatFrame = (style: CSSStyleDeclaration, skip: boolean): Rgba | null =>
+const PLAIN_BOX = /^(?:flow-root|(?:inline-)?(?:block|flex|grid))$/u;
+
+const UNFRAMED: ReadonlySet<string> = new Set(["body", "fieldset", "html"]);
+
+const flatFrame = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  skip: boolean
+): Rgba | null =>
   !skip &&
   frameFills(style) &&
   paintsNoImage(style) &&
-  !style.display.includes("table") &&
+  PLAIN_BOX.test(style.display) &&
+  !UNFRAMED.has(tagOf(el)) &&
   !paintsInset(style.boxShadow) &&
   WHOLE_FILL.test(style.borderImageSlice) &&
   BORDER_SIDES.every(
@@ -720,12 +729,18 @@ const imageReason = (
     return "a background color could not be parsed";
   }
 
-  if (!framed && frameFills(style)) {
+  const covered = !framed && frameFills(style);
+
+  if (covered && style.borderImageSlice.includes("fill")) {
     return FRAME_REASON;
   }
 
   if (!clipped && !flat && !paintsNoImage(style)) {
     return IMAGE_REASON;
+  }
+
+  if (covered) {
+    return FRAME_REASON;
   }
 
   if (frosted(backdrop)) {
@@ -933,7 +948,7 @@ const layerOf = (
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
   const plain = bare || inked;
   const flat = flatImage(el, style, plain || parsed === null);
-  const frame = flatFrame(style, plain);
+  const frame = flatFrame(el, style, plain);
   const own = framedBy(frame, backOf(plain, flat, parsed));
   const column = own.a < 1 && !bare ? columnFill(el, ctx) : TRANSPARENT;
   const top = el !== DOC.documentElement(document) && raised(el);
@@ -13405,6 +13420,7 @@ const passing = (el: Element, ctx: RuleContext): boolean => {
 const gleams = (el: Element, found: Finding, ctx: RuleContext): boolean => {
   const swept =
     (found.reason === IMAGE_REASON || found.reason === PSEUDO_REASON) &&
+    judgedOf(ctx).get(el)?.state !== "failed" &&
     CHAIN.some((node) => mayHavePseudos(node, ctx) && glidesOver(node, ctx));
 
   if (!swept) {
@@ -13438,31 +13454,6 @@ const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
     : gleams(el, found, ctx);
 };
 
-const FAILED_AS = new WeakMap<Element, string>();
-
-const lookNow = (el: Element, ctx: RuleContext): string => {
-  const { color, fontSize, fontWeight } = getComputedStyle(el);
-
-  return [
-    color,
-    fontSize,
-    fontWeight,
-    ...CHAIN.map((node) => {
-      const { opacity, style } = readLayer(node, ctx);
-
-      return `${style.backgroundColor} ${style.backgroundImage} ${opacity}`;
-    }),
-  ].join("|");
-};
-
-const keptAlike = (el: Element, ctx: RuleContext): Finding | null => {
-  const kept = keptOr(el, null, ctx);
-
-  return kept?.tier === "certain" && FAILED_AS.get(el) !== lookNow(el, ctx)
-    ? null
-    : kept;
-};
-
 const calmed = (
   el: Element,
   found: Finding | null,
@@ -13484,12 +13475,8 @@ const calmed = (
     return found;
   }
 
-  if (found?.tier === "certain") {
-    FAILED_AS.set(el, lookNow(el, ctx));
-  }
-
   if (found?.tier === "review" && unready(el, found, ctx)) {
-    return GLEAMED.has(el) ? keptAlike(el, ctx) : keptOr(el, null, ctx);
+    return keptOr(el, null, ctx);
   }
 
   return found?.tier === "review" && REPLAYABLE.has(found.reason ?? "")

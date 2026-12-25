@@ -1249,6 +1249,21 @@ describe("contrast of text beside decoration that never reaches it", () => {
     expect(verdictsOf(engine).button).toBe("pass");
   });
 
+  it("passes the label beside a hidden checkbox that draws its box with ::before", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      label { position: relative; display: block; width: 300px; padding-left: 28px; background: #fff; color: #222; font: 14px/20px Arial }
+      input { position: absolute; left: 0; top: 0; width: 100%; height: 20px; margin: 0; visibility: hidden }
+      input::before { content: ""; position: absolute; left: 0; top: 2px; width: 16px; height: 16px; visibility: visible; background: #155dfc }</style>
+      <label><input type="checkbox"><span id="label">Send me updates</span></label>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).label).toBe("pass");
+  });
+
   it("counts a pseudo-element that shows over the text while its host is hidden and pulses", async () => {
     document.body.innerHTML = `<style>${BASE}
       @keyframes pulse { 50% { opacity: 0.5 } }

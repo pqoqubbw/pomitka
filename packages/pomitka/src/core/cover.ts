@@ -1568,6 +1568,13 @@ const togglesSight = (el: Element): boolean =>
         effect.getKeyframes().some((frame) => "visibility" in frame)
     );
 
+const showsPseudo = (el: Element): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const { content, visibility } = getComputedStyle(el, pseudo);
+
+    return visibility === "visible" && !["none", "normal"].includes(content);
+  });
+
 const staysHidden = (el: Element, index: Index): boolean => {
   if (still(el, index)) {
     return true;
@@ -1579,21 +1586,12 @@ const staysHidden = (el: Element, index: Index): boolean => {
     }
   }
 
-  return true;
+  return !showsPseudo(el);
 };
-
-const showsPseudo = (el: Element): boolean =>
-  PSEUDOS.some((pseudo) => {
-    const { content, visibility } = getComputedStyle(el, pseudo);
-
-    return visibility === "visible" && !["none", "normal"].includes(content);
-  });
 
 const ghostOf = (painter: Painter, index: Index, seen: Seen): boolean =>
   fadedOf(painter.el, index, seen) ||
-  (painter.style.visibility !== "visible" &&
-    staysHidden(painter.el, index) &&
-    !showsPseudo(painter.el));
+  (painter.style.visibility !== "visible" && staysHidden(painter.el, index));
 
 const escaped = (walk: Walk, s: CSSStyleDeclaration): Walk => {
   if (s.position === "fixed") {
