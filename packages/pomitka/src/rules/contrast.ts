@@ -50,6 +50,7 @@ import {
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
+import { holdsPictures, pictureHeld } from "../core/deferred";
 import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
@@ -15498,20 +15499,45 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
   return pending;
 };
 
+const heldAround = (
+  el: Element,
+  floor: Element | null,
+  ctx: RuleContext
+): Element[] => {
+  const held: Element[] = [];
+
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    held.push(...[at, ...at.children].filter((node) => pictureHeld(node, ctx)));
+
+    if (at === floor) {
+      return held;
+    }
+  }
+
+  return held;
+};
+
 const awaitsPicture = (
   el: Element,
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
-  const pending =
-    found?.tier === "certain" ? unloadedIn(el.getRootNode(), ctx) : [];
+  if (found?.tier !== "certain") {
+    return found;
+  }
 
-  if (found === null || pending.length === 0) {
+  const switched = holdsPictures(el, ctx);
+  const images = unloadedIn(el.getRootNode(), ctx);
+
+  if (!switched && images.length === 0) {
     return found;
   }
 
   const text = lettersBox(el, ctx);
   const { floor } = floorOf(CHAIN, text, ctx);
+  const pending = switched
+    ? [...images, ...heldAround(el, floor, ctx)]
+    : images;
 
   return pending.some(
     (node) =>

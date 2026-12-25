@@ -957,6 +957,42 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.hero{background-image:url(/a.jpg)}</style><div style="background:#fff"><section class="e-con hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
+    name: "Elementor section whose photo waits for the scroll (cyberbiz.co)",
+    why: "the page switches the photo off until the section comes near, so the background is not the final one",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.photo{background-image:url(/a.jpg)}</style><div style="background:#fff"><section class="e-con" style="position:relative;padding:40px"><div class="photo" style="position:absolute;inset:0"></div><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
+    name: "Elementor slide with its photo in a sibling layer",
+    why: "the photo under the text is switched off for now",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>.lazyload{background-image:none!important}</style><div style="background:#fff"><section class="lazyload" style="padding:40px;background-image:url(/a.jpg)"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
+    name: "inline photo switched off by a lazyload class",
+    why: "the photo in the style attribute shows once the class is gone",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}</style><div style="background:#fff"><section class="e-con" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#ccc">Merge every channel</h2></section></div>`,
+    name: "Elementor section with no photo of its own",
+    why: "nothing is waiting to load under the text",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.hero{background-image:url(/a.jpg)}</style><section class="e-con hero" style="padding:40px"><div style="background:#fff;padding:20px"><h2 id="t" style="margin:0;font:30px Arial;color:#ccc">Merge every channel</h2></div></section>`,
+    name: "white card inside an Elementor section whose photo waits",
+    why: "the card hides the photo in any case",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.plain{background-image:none!important}.hero{background-image:url(/a.jpg)}</style><div style="background:#fff"><section class="hero plain" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#ccc">Merge every channel</h2></section></div>`,
+    name: "photo removed for good by a later rule",
+    why: "nothing brings the photo back",
+  },
+  {
+    expect: { "#t": "review" },
     html: `<div data-bg="/a.jpg" style="width:600px;height:200px;background:#fbf3e0"><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fff">Essay title</h2></div>`,
     name: "heading in a box whose background image loads on scroll",
     why: "data-bg names a picture the box does not show yet",
