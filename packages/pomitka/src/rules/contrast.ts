@@ -10339,6 +10339,54 @@ const throughGlass = (
     : judge;
 };
 
+const groundTone = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  ctx: RuleContext
+): Rgba | null => {
+  const box = paintedBox(rectOf(node, ctx), style);
+  const fill = flatFill(node, style);
+
+  return fill?.a === 1 &&
+    box !== null &&
+    solidStep(style) &&
+    !RADII.some((side) => style[side].includes("%")) &&
+    insideRound(box, style, judge.text) &&
+    !paintsAbove(node, judge.el) &&
+    holdsCover(node, judge.text) &&
+    CHAIN.every(
+      (item) => paintless(readLayer(item, ctx)) || paintsAbove(node, item)
+    ) &&
+    tintsOver(node, judge, ctx).length === 0
+    ? fill
+    : null;
+};
+
+const noteGround = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  {
+    ctx,
+    plain,
+    still,
+    tint,
+  }: { ctx: RuleContext; plain: boolean; still: boolean; tint: Tinted }
+): true => {
+  if (judge.fails && tint !== "apart") {
+    const tone = plain && still ? groundTone(node, style, judge, ctx) : null;
+
+    if (tone === null) {
+      LAST.strays.add(node);
+    } else if (LAST.ground === null || paintsAbove(node, LAST.ground.node)) {
+      LAST.ground = { node, tone };
+    }
+  }
+
+  return true;
+};
+
 const heldBeside = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -10393,7 +10441,7 @@ const heldBeside = (
 
   LAST.tinted ||= held && judge.fails && !UNTINTED.has(tint);
 
-  return held;
+  return held && noteGround(node, style, judge, { ctx, plain, still, tint });
 };
 
 const holdsBeside = (whole: Judge, ctx: RuleContext): Harmless => {
@@ -13047,13 +13095,28 @@ type Kept = {
   target: string;
 };
 
-const LAST = {
+type Seat = { node: Element; tone: Rgba };
+
+const LAST: {
+  ground: Seat | null;
+  held: boolean;
+  painted: boolean;
+  plain: boolean;
+  scrolled: boolean;
+  seen: WeakMap<RuleContext, WeakMap<Element, Kept>>;
+  shaded: boolean;
+  slides: boolean;
+  strays: Set<Element>;
+  tinted: boolean;
+} = {
+  ground: null,
   held: false,
   painted: false,
   plain: false,
   scrolled: false,
   seen: new WeakMap<RuleContext, WeakMap<Element, Kept>>(),
   slides: false,
+  strays: new Set(),
   tinted: false,
   shaded: false,
 };
@@ -13613,6 +13676,52 @@ const slidden = (found: Finding | null): Finding | null =>
   LAST.slides && found !== null && undecided(found)
     ? { ...found, reason: MOVING_REASON }
     : found;
+
+const grounded = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  const { ground, strays } = LAST;
+  const sample = sampleOf(el, ctx);
+
+  if (
+    found?.tier !== "certain" ||
+    ground === null ||
+    sample === null ||
+    sample.fg.rgba.a < 1 ||
+    !unfaded(ctx) ||
+    [...strays].some((node) => !paintsAbove(ground.node, node))
+  ) {
+    return found;
+  }
+
+  const ink = sample.fg.rgba;
+  const need = needOf(sample, ctx);
+  const cast = visibleShadow(castBy(sample.style));
+  const shade = cast ? oneShadow(sample, ctx)?.shade : null;
+  const ratio =
+    shade === null || shade === undefined
+      ? contrastRatio(ink, ground.tone)
+      : shadedBest(ink, ground.tone, shade);
+
+  if (
+    shade === undefined ||
+    ratio >= need ||
+    (shade !== null && rimsGlyphs(ground.tone, shade, need))
+  ) {
+    return unknownReview(cast ? SHADOW_REASON : COVER_REASON, need, sample);
+  }
+
+  return {
+    ...found,
+    data: {
+      ...found.data,
+      bg: toCss(ground.tone),
+      ratio: Math.floor(ratio * CENTS) / CENTS,
+    },
+  };
+};
 
 const castDecides = (sample: Sample, ctx: RuleContext): boolean =>
   visibleShadow(castBy(sample.style)) &&
@@ -15057,6 +15166,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   LAST.shaded = false;
   LAST.slides = false;
   LAST.tinted = false;
+  LAST.ground = null;
+  LAST.strays = new Set();
   RANGED.back = null;
 
   const budget = budgetOf(ctx);
@@ -15083,7 +15194,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
     const found = edgesChecked(
       el,
-      replayed(el, slidden(rangedOf(read)), ctx),
+      replayed(el, slidden(grounded(el, rangedOf(read), ctx)), ctx),
       ctx
     );
 
