@@ -67,7 +67,7 @@ import {
   pulsesOf,
   shadowsOf,
 } from "./pulse";
-import { outgrown } from "./skipped";
+import { outgrown, skippedIn } from "./skipped";
 import { SVG_NS } from "./text";
 import { planeOf, steadyBox } from "./tilt";
 
@@ -5980,21 +5980,32 @@ const flowsAfter = (node: Element, section: Element): boolean => {
   return true;
 };
 
+const spillsBefore = (node: Element, section: Element): boolean => {
+  const own = skippedIn(node);
+
+  return (
+    own !== null &&
+    !own.contains(section) &&
+    flowsAfter(section, own) &&
+    node.getBoundingClientRect().bottom >
+      section.getBoundingClientRect().top + 1
+  );
+};
+
 const pastLazy = (
   el: Element,
   rect: DOMRect,
   harmless: Harmless | null
 ): Harmless | null => {
-  const lazy = outgrown(el, () => rect);
+  const section = outgrown(el, () => rect)?.section ?? skippedIn(el);
 
-  if (lazy === null) {
+  if (section === null) {
     return harmless;
   }
 
-  const { section } = lazy;
-
   return (node, style, shadow, away, spill, at) =>
     flowsAfter(node, section) ||
+    spillsBefore(node, section) ||
     harmless?.(node, style, shadow, away, spill, at) === true;
 };
 

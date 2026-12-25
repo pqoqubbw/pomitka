@@ -153,6 +153,36 @@ describe("contrast in a section the browser has not laid out yet", () => {
       [...rows("certain", 0, 2), ...rows("review", 2)],
       rows("certain"),
     ],
+    [
+      "asks about dim links in three clear sections of a dark page, then fails them",
+      `<main style="${NAVY}">${["a", "b", "c"].map((id) => `<section style="${LAZY}">${lines(id, DIM)}</section>`).join("")}</main>`,
+      ["a", "b", "c"].flatMap((id) =>
+        [...rows("certain", 0, 2), ...rows("review", 2)].map((row) =>
+          row.replace("a", id)
+        )
+      ),
+      ["a", "b", "c"].flatMap((id) =>
+        rows("certain").map((row) => row.replace("a", id))
+      ),
+    ],
+    [
+      "asks about dim links on the dark gradient of the section, then fails them",
+      `<section style="${LAZY} background: linear-gradient(rgb(17, 17, 17), rgb(34, 34, 34))">${lines("a", DIM)}</section>`,
+      rows("review"),
+      rows("certain"),
+    ],
+    [
+      "never fails light links on a gradient that still has to stretch",
+      `<section style="${LAZY} contain-intrinsic-size: auto 500px; background: linear-gradient(rgb(17, 17, 17), rgb(255, 255, 255))">${lines("a", WHITE)}<div style="height: 900px"></div></section>`,
+      rows("review", 5),
+      [],
+    ],
+    [
+      "fails a pale heading with a tight line once it is laid out",
+      `<h1 id="a0" style="content-visibility: auto; font: 700 56px/1.1 Arial; color: rgb(170, 170, 170)">Heading of a page</h1>`,
+      rows("review", 0, 1),
+      rows("certain", 0, 1),
+    ],
   ])("%s", async (_, html, before, after) => {
     document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>${html}`;
     engine = await audit("aa", [contrast]);

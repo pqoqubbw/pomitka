@@ -1,4 +1,5 @@
 import { flatParentOf } from "./el";
+import { leadingNumber } from "./number";
 
 const PAINTED = { contentVisibilityAuto: true } as CheckVisibilityOptions;
 
@@ -59,13 +60,61 @@ const lazyBox = (el: Element): DOMRect | null =>
     ? el.getBoundingClientRect()
     : null;
 
+const leadingOf = (el: Element, rect: DOMRect): number => {
+  const { fontSize, lineHeight } = getComputedStyle(el);
+  const line = leadingNumber(lineHeight);
+
+  return Number.isNaN(line)
+    ? 0
+    : Math.min(rect.height, 2 * leadingNumber(fontSize)) - line;
+};
+
 const outgrownSelf = (section: Element, el: Element): Outgrown | null => {
   const box = lazyBox(section);
   const rect = box === null ? null : wordsBox(el);
 
-  return box === null || rect === null || boxHolds(box, rect)
-    ? null
-    : { rect, section };
+  if (box === null || rect === null) {
+    return null;
+  }
+
+  const spill = Math.max(0, leadingOf(el, rect));
+
+  const room = new DOMRect(
+    box.left,
+    box.top - spill,
+    box.width,
+    box.height + 2 * spill
+  );
+
+  return boxHolds(room, rect) ? null : { rect, section };
+};
+
+const skippedIn = (el: Element): Element | null => {
+  if (typeof el.checkVisibility !== "function") {
+    return null;
+  }
+
+  const boxed = el.checkVisibility() ? el : boxedOf(el);
+
+  if (!boxed.checkVisibility() || boxed.checkVisibility(PAINTED)) {
+    return null;
+  }
+
+  for (let node = flatParentOf(boxed); node; node = flatParentOf(node)) {
+    if (lazyBox(node) !== null) {
+      return node;
+    }
+  }
+
+  return null;
+};
+
+const spills = (section: Element): boolean => {
+  const { bottom } = section.getBoundingClientRect();
+
+  return [...section.children].some(
+    (child) => child.getBoundingClientRect().bottom > bottom + 1
+  );
 };
 
 const outgrown = (
@@ -133,4 +182,4 @@ const stretched = (lazy: Element): boolean => {
   );
 };
 
-export { boxHolds, boxless, outgrown, stretched };
+export { boxHolds, boxless, outgrown, skippedIn, spills, stretched };

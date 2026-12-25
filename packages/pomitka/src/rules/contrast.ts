@@ -256,7 +256,14 @@ import {
 } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
 import { note } from "../core/sheet";
-import { boxHolds, boxless, outgrown, stretched } from "../core/skipped";
+import {
+  boxHolds,
+  boxless,
+  outgrown,
+  skippedIn,
+  spills,
+  stretched,
+} from "../core/skipped";
 import { lightsByWord } from "../core/split";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
@@ -15893,6 +15900,12 @@ const atHome = (
   return found;
 };
 
+const unlaidOf = (found: Finding): Finding => ({
+  ...found,
+  reason: LAZY_REASON,
+  tier: "review",
+});
+
 const LAZY_TEXT: { now: Grown | null } = { now: null };
 
 const failsGrown = (el: Element, ctx: RuleContext): Finding | null => {
@@ -15907,7 +15920,7 @@ const failsGrown = (el: Element, ctx: RuleContext): Finding | null => {
 
     const found = checkWith(el, ctx);
 
-    return found?.tier === "certain" ? found : null;
+    return found === null ? null : unlaidOf(found);
   } finally {
     GROWN.now = null;
     Object.assign(LAST, last);
@@ -16049,11 +16062,53 @@ const ownFloor = (
   return false;
 };
 
+const spilling = (section: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("contrast:spilling", newLayered);
+  const spilled = known.get(section) ?? spills(section);
+
+  known.set(section, spilled);
+
+  return spilled;
+};
+
+const onPicture = (el: Element, ctx: RuleContext): boolean => {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    const layer = readLayer(at, ctx);
+
+    if (layer.image !== null) {
+      return true;
+    }
+
+    if (layer.bg.a >= 1) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+const unlaidFill = (el: Element, ctx: RuleContext): boolean => {
+  const section = skippedIn(el);
+
+  return (
+    section !== null &&
+    spilling(section, ctx) &&
+    (onPicture(el, ctx) || layeredIn(section, ctx))
+  );
+};
+
+const asked = (found: Finding | null): Finding | null =>
+  found?.tier === "certain" ? unlaidOf(found) : found;
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const unlaid = outgrown(el, () => rectOf(el, ctx));
 
   if (unlaid === null) {
-    return checkNow(el, ctx);
+    const found = checkNow(el, ctx);
+
+    return found?.tier === "certain" && unlaidFill(el, ctx)
+      ? asked(found)
+      : found;
   }
 
   const { rect, section } = unlaid;
@@ -16069,9 +16124,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
     homedOf(ctx).delete(el);
 
-    return found?.tier === "certain"
-      ? { ...found, reason: LAZY_REASON, tier: "review" }
-      : found;
+    return asked(found);
   } finally {
     GROWN.now = null;
     LAZY_TEXT.now = null;
