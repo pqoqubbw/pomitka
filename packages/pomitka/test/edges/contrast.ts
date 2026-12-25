@@ -1185,6 +1185,42 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
+    html: `<div style="background:#fff"><div style="background:rgba(0,0,0,.35)"><div style="opacity:.1"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fff">See pricing</p></div></div></div>`,
+    name: "white text on one light tint before its reveal",
+    why: "the tint alone never gets dark enough",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff"><div style="opacity:.39;transition:opacity .3s;background:rgba(0,0,0,.5)"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fff">See pricing</p></div></div>`,
+    name: "white text in a dim block with its own tint",
+    why: "the tint of the block gives 3.95 at full strength",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<section class="lazy" data-src="https://example.com/fragments/news.html" style="background:#fff"><p id="t" style="font:16px/24px Arial;margin:0;color:#999">Loading news</p></section>`,
+    name: "lazy section that loads a fragment from a full address",
+    why: "the address names a page fragment, not a picture",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff"><button id="t" class="lazy-more" data-src="https://example.com/api/posts?page=2" style="border:0;background:none;font:16px/24px Arial;color:#999">Load more</button></div>`,
+    name: "button that loads more posts",
+    why: "the address names data, not a picture",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>#t{position:relative;display:inline-block;font:16px/24px Arial;color:#999}#t::before{content:"Our work";position:absolute;inset:0;color:#0a58ca;-webkit-mask:linear-gradient(#000,#000) no-repeat 0 0/0% 100%;mask:linear-gradient(#000,#000) no-repeat 0 0/0% 100%}</style><nav style="background:#fff"><a id="t" href="#a">Our work</a></nav>`,
+    name: "link with a masked copy that wipes in on hover",
+    why: "the mask has no width until hover",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>#t{position:relative;display:inline-block;font:16px/24px Arial;color:#999}#t::before{content:"Our work";position:absolute;inset:0;color:#0a58ca;filter:opacity(0)}</style><nav style="background:#fff"><a id="t" href="#a">Our work</a></nav>`,
+    name: "link with a copy hidden by a filter",
+    why: "the filter hides the whole copy",
+  },
+  {
+    expect: { "#t": "certain" },
     html: `<div style="background:#fff;padding:20px"><div style="opacity:.35;transition:background-color .2s;color:#111;font:16px/24px Arial"><span id="t">Archived plan</span> <b aria-hidden="true">Old</b></div></div>`,
     name: "dim block with an inline transition on its fill",
     why: "the transition does not touch the opacity",

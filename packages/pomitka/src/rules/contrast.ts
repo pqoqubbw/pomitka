@@ -15438,7 +15438,8 @@ const PICTURE_FILE = /\.(?:avif|gif|jpe?g|png|svg|webp)\b/iu;
 
 const PICTURE_URL = /^\s*(?:url\(|data:image\/|https?:|\/)/iu;
 
-const REMOTE_FILE = /^\s*https?:/iu;
+const SIZED_FILE =
+  /^\s*(?:https?:)?\/\/[^?]*\?(?:.*&)?(?:crop|fit|fm|h|height|w|width)=/iu;
 
 const STAND_IN = 2;
 
@@ -15460,7 +15461,7 @@ const namesFill = (el: Element): boolean =>
     PICTURE_FILE.test(attrOf(el, name) ?? "")
   ) ||
   (el.matches(LAZY_BOX) &&
-    LAZY_SOURCE_NAMES.some((name) => REMOTE_FILE.test(attrOf(el, name) ?? "")));
+    LAZY_SOURCE_NAMES.some((name) => SIZED_FILE.test(attrOf(el, name) ?? "")));
 
 const unfilled = (el: Element): boolean => {
   if (!namesFill(el)) {
@@ -15586,6 +15587,29 @@ const coatedBy = (coat: readonly Rgba[], backs: readonly Rgba[]): Rgba[] =>
     ...coat.flatMap((tone) => backs.map((back) => onto(tone, back))),
   ]);
 
+const coatedAll = (
+  coats: readonly (readonly Rgba[])[],
+  floor: readonly Rgba[]
+): readonly Rgba[] => {
+  let backs = floor;
+
+  for (const coat of coats.toReversed()) {
+    backs = coatedBy(coat, backs);
+  }
+
+  return backs;
+};
+
+const spans = (backs: readonly Rgba[], tone: Rgba): boolean => {
+  const levels = backs.map(luminance);
+  const level = luminance(tone);
+
+  return (
+    level > Math.min(...levels) - SAME_TONE &&
+    level < Math.max(...levels) + SAME_TONE
+  );
+};
+
 const passesUnfaded = (
   el: Element,
   block: Element,
@@ -15595,8 +15619,9 @@ const passesUnfaded = (
   const style = getComputedStyle(el);
   const ink = parseColor(style.webkitTextFillColor || style.color)?.rgba;
   const painted = rgbaOf(String(data?.bg ?? ""));
-  const coats: Rgba[][] = [];
-  const floors = [canvasColor(ctx).color];
+  const outer: Rgba[][] = [];
+  const inner: Rgba[][] = [];
+  let base = canvasColor(ctx).color;
   let inside = true;
 
   if (ink === undefined || ink.a <= ASLEEP) {
@@ -15612,10 +15637,10 @@ const passesUnfaded = (
       return true;
     }
 
-    coats.push(coat.flat());
+    (inside ? inner : outer).push(coat.flat());
 
     if (bg.a === 1 || (pictured && opaqueGradient(around))) {
-      floors[0] = bg.a === 1 ? bg : canvasColor(ctx).color;
+      base = bg.a === 1 ? bg : base;
 
       break;
     }
@@ -15623,19 +15648,14 @@ const passesUnfaded = (
     inside &&= at !== block;
   }
 
-  if (!inside && painted !== null) {
-    floors.push(painted);
-  }
+  const backs = coatedAll(inner, coatedAll(outer, [base]));
 
-  let backs: readonly Rgba[] = floors;
-
-  for (const coat of coats.toReversed()) {
-    backs = coatedBy(coat, backs);
-  }
-
-  return backs.some(
-    (back) => contrastRatio(onto(ink, back), back) >= Number(data?.need)
-  );
+  return [
+    ...backs,
+    ...(inside || painted === null || spans(backs, painted)
+      ? []
+      : coatedAll(inner, [painted])),
+  ].some((back) => contrastRatio(onto(ink, back), back) >= Number(data?.need));
 };
 
 const faintly = (
@@ -15659,7 +15679,9 @@ const inkMet = (box: DOMRect, ink: readonly DOMRect[]): number =>
 
 const OPEN_CLIP = /^(?:none|inset\([^1-9)]*(?:round.*)?\))$/u;
 
-const CORNERS = ["0 0", "100% 0", "100% 100%", "0 100%"];
+const CORNER_COUNT = 4;
+
+const CORNERS = "0 0,100% 0,100% 100%,0 100%";
 
 const clipsNothing = (clip: string): boolean => {
   const points = /^polygon\((?<points>[^()]*)\)$/u.exec(clip)?.groups?.points;
@@ -15672,9 +15694,10 @@ const clipsNothing = (clip: string): boolean => {
     .split(",")
     .map((point) => point.trim().replaceAll(/\b0(?:px|%)/gu, "0"));
 
-  return (
-    corners.length === CORNERS.length &&
-    CORNERS.every((at) => corners.includes(at))
+  return [corners, corners.toReversed()].some(
+    (turn) =>
+      turn.length === CORNER_COUNT &&
+      `${CORNERS},${CORNERS}`.includes(turn.join(","))
   );
 };
 
@@ -15684,6 +15707,8 @@ const shows = (style: CSSStyleDeclaration): boolean =>
   Number(style.opacity) > ASLEEP &&
   !style.getPropertyValue("clip").startsWith("rect") &&
   clipsNothing(style.clipPath) &&
+  !style.filter.includes("opacity(") &&
+  unmasked(style) &&
   (parseColor(style.webkitTextFillColor || style.color)?.rgba.a ?? 1) > ASLEEP;
 
 const redrawn = (el: Element): boolean => {
