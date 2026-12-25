@@ -9927,12 +9927,13 @@ const underGroup = (node: Element, judge: Judge): boolean =>
   judge.group.contains(node) &&
   !paintsAbove(node, judge.el);
 
-const underFloor = (node: Element, judge: Judge, plain: boolean): boolean =>
-  !judge.fails &&
+const floored = (node: Element, judge: Judge): boolean =>
   judge.floor !== null &&
-  !(plain && tagOf(node) === "svg") &&
   sunkUnder(node, judge.floor) &&
   !paintsAbove(node, judge.el);
+
+const underFloor = (node: Element, judge: Judge, plain: boolean): boolean =>
+  !judge.fails && !(plain && tagOf(node) === "svg") && floored(node, judge);
 
 const behindHider = (
   node: Element,
@@ -10698,6 +10699,7 @@ const holdsBeside = (whole: Judge, ctx: RuleContext): Harmless => {
     ) {
       return (
         away ||
+        floored(node, judge) ||
         (!glassTwice(node, style, judge) && evenUnder(node, style, judge, ctx))
       );
     }

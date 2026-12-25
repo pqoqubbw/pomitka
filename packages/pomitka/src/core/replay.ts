@@ -94,6 +94,7 @@ import {
   buriedUnder,
   canvasOf,
   foreAbove,
+  inGecko,
   isolates,
   paintsAbove,
   paintsBefore,
@@ -3592,7 +3593,7 @@ const spun = ({ el, media, rect, style }: Node, scene: Scene): boolean => {
 
 const torn = (el: Element, style: CSSStyleDeclaration): boolean =>
   el.getClientRects().length !== 1 &&
-  !TABLES.has(style.display) &&
+  !(TABLES.has(style.display) && inGecko()) &&
   (paintsBox(style) ||
     clips(style) ||
     masked(style) ||
