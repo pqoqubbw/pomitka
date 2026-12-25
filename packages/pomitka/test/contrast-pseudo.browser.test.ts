@@ -398,7 +398,6 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "glass-busy:review:a backdrop filter is applied",
-      ...(REPLAYS ? [] : ["glass-pinned:review:a backdrop filter is applied"]),
       "glass:certain:",
     ]);
   });

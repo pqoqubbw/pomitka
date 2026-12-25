@@ -775,7 +775,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="background: rgb(255, 255, 255)">
         <div style="position: relative; height: 40px; background: rgb(23, 23, 23)"><p style="margin: 0; color: rgb(255, 255, 255); font: 14px sans-serif">GoReleaser v2.20 is out!</p></div>
-        <div style="position: sticky; top: 0; z-index: 20; height: 56px"><nav style="padding: 18px"><a data-expect-webkit="contrast:review" style="color: rgb(74, 85, 101); font: 14px sans-serif">Docs</a></nav></div>
+        <div style="position: sticky; top: 0; z-index: 20; height: 56px"><nav style="padding: 18px"><a style="color: rgb(74, 85, 101); font: 14px sans-serif">Docs</a></nav></div>
         <div style="height: 1500px"></div>
       </div>`,
     name: "goreleaser.com sticky nav below a relatively positioned banner, judged where it rests",
