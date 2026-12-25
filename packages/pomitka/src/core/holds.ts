@@ -51,4 +51,12 @@ const canClip = (el: Element, style: CSSStyleDeclaration): boolean =>
   el.namespaceURI === SVG_NS ||
   (style.display === "inline" && tagOf(el) === "button");
 
-export { canClip, CONTAINED, escapeOf, holds, holdsAbsolute, holdsFixed };
+export {
+  frosted,
+  canClip,
+  CONTAINED,
+  escapeOf,
+  holds,
+  holdsAbsolute,
+  holdsFixed,
+};

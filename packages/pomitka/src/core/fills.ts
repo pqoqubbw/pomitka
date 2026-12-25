@@ -691,11 +691,205 @@ const inertFilter = (filter: string): boolean => {
   return false;
 };
 
+type Matrix = readonly (readonly number[])[];
+
+const LUMA: Matrix = [
+  [0.213, 0.715, 0.072],
+  [0.213, 0.715, 0.072],
+  [0.213, 0.715, 0.072],
+];
+
+const SAME: Matrix = [
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+];
+
+const SWING: Matrix = [
+  [-0.213, -0.715, 0.928],
+  [0.143, 0.14, -0.283],
+  [-0.787, 0.715, 0.072],
+];
+
+const SEPIA: Matrix = [
+  [0.393, 0.769, 0.189],
+  [0.349, 0.686, 0.168],
+  [0.272, 0.534, 0.131],
+];
+
+const blendOf = (parts: readonly (readonly [Matrix, number])[]): Matrix =>
+  SAME.map((row, y) =>
+    row.map((_, x) =>
+      parts.reduce((sum, [matrix, by]) => sum + (matrix[y]?.[x] ?? 0) * by, 0)
+    )
+  );
+
+const turnedBy = (angle: number): Matrix =>
+  blendOf([
+    [LUMA, 1 - Math.cos(angle)],
+    [SAME, Math.cos(angle)],
+    [SWING, Math.sin(angle)],
+  ]);
+
+type LensStep = { matrix: Matrix; plus: number };
+
+const lensStep = (name: string, args: string): LensStep | null => {
+  const match = IDENTITY_ARG.exec(args.trim())?.groups;
+
+  if (match === undefined) {
+    return null;
+  }
+
+  const amount = Number(match.amount) / (match.unit === "%" ? 100 : 1);
+  const part = Math.min(1, amount);
+
+  switch (name) {
+    case "blur": {
+      return { matrix: SAME, plus: 0 };
+    }
+
+    case "brightness": {
+      return { matrix: blendOf([[SAME, amount]]), plus: 0 };
+    }
+
+    case "contrast": {
+      return { matrix: blendOf([[SAME, amount]]), plus: (1 - amount) / 2 };
+    }
+
+    case "grayscale": {
+      return {
+        matrix: blendOf([
+          [LUMA, part],
+          [SAME, 1 - part],
+        ]),
+        plus: 0,
+      };
+    }
+
+    case "hue-rotate": {
+      const turn = TURN[match.unit ?? ""];
+
+      return match.unit === "rad" || turn !== undefined
+        ? {
+            matrix: turnedBy(
+              turn === undefined ? amount : (amount / turn) * Math.PI * 2
+            ),
+            plus: 0,
+          }
+        : null;
+    }
+
+    case "invert": {
+      return { matrix: blendOf([[SAME, 1 - 2 * part]]), plus: part };
+    }
+
+    case "saturate": {
+      return {
+        matrix: blendOf([
+          [LUMA, 1 - amount],
+          [SAME, amount],
+        ]),
+        plus: 0,
+      };
+    }
+
+    case "sepia": {
+      return {
+        matrix: blendOf([
+          [SEPIA, part],
+          [SAME, 1 - part],
+        ]),
+        plus: 0,
+      };
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
+
+const LENS_SLACK = 0.5 / 255;
+
+const lensSteps = (filter: string): LensStep[] | null => {
+  const steps: LensStep[] = [];
+  let end = 0;
+
+  FILTER_STEP.lastIndex = 0;
+
+  for (
+    let step = FILTER_STEP.exec(filter);
+    step !== null;
+    step = FILTER_STEP.exec(filter)
+  ) {
+    const read = lensStep(step.groups?.name ?? "", step.groups?.args ?? "");
+
+    if (read === null) {
+      return null;
+    }
+
+    steps.push(read);
+    end = FILTER_STEP.lastIndex;
+  }
+
+  return end === filter.length ? steps : null;
+};
+
+const levelsOf = ({ b, g, r }: Rgba): readonly number[] => [r, g, b];
+
+const bentBy = (
+  { matrix, plus }: LensStep,
+  levels: readonly number[]
+): number[] =>
+  matrix.map((row) =>
+    row.reduce((sum, by, at) => sum + by * (levels[at] ?? 0), plus)
+  );
+
+const clampedTo = (levels: readonly number[]): number[] =>
+  levels.map((level) => Math.min(1, Math.max(0, level)));
+
+const alike = (one: readonly number[], other: readonly number[]): boolean =>
+  one.every((level, at) => Math.abs(level - (other[at] ?? 0)) <= LENS_SLACK);
+
+const lensKeeps = (filter: string, tones: readonly Rgba[]): boolean => {
+  const steps = lensSteps(filter);
+
+  return (
+    steps !== null &&
+    tones.every((tone) =>
+      steps.every((step) => alike(bentBy(step, levelsOf(tone)), levelsOf(tone)))
+    )
+  );
+};
+
+const lensed = (filter: string, tone: Rgba): Rgba | null => {
+  const steps = lensSteps(filter);
+
+  if (steps === null) {
+    return null;
+  }
+
+  let cut = levelsOf(tone);
+  let free = cut;
+
+  for (const step of steps) {
+    cut = clampedTo(bentBy(step, cut));
+    free = bentBy(step, free);
+  }
+
+  const [r = 0, g = 0, b = 0] = cut;
+
+  return alike(cut, clampedTo(free)) ? { a: tone.a, b, g, r } : null;
+};
+
 const BLURS_ONLY = /^(?:none|(?:blur\([\d.e-]+px\) ?)+)$/u;
+
+const onlyBlurs = (backdrop: string | undefined): boolean =>
+  backdrop === undefined || backdrop === "" || BLURS_ONLY.test(backdrop);
 
 const plainEffects = (style: CSSStyleDeclaration): boolean =>
   style.filter === "none" &&
-  BLURS_ONLY.test(style.backdropFilter ?? "none") &&
+  onlyBlurs(style.backdropFilter) &&
   (style.maskImage === "" || style.maskImage === "none");
 
 const sizeOfPseudo = (style: CSSStyleDeclaration): [number, number] => {
@@ -5097,6 +5291,9 @@ export {
   imageMisses,
   imagesSized,
   inertFilter,
+  lensed,
+  lensKeeps,
+  onlyBlurs,
   outOfFlow,
   griddedBox,
   parkedBox,

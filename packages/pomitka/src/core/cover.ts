@@ -35,7 +35,7 @@ import {
 } from "./fills";
 import type { Free, Tones } from "./fills";
 import { FOREIGN } from "./foreign";
-import { canClip, holdsAbsolute } from "./holds";
+import { frosted, canClip, holdsAbsolute } from "./holds";
 import { gradientHull, stopTones } from "./hull";
 import { CLIPS, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList, frameFills, hasFrame } from "./layers";
@@ -321,6 +321,7 @@ const paintsBox = (
     (media && !blank) ||
     GAUGES.has(tagOf(el)) ||
     !CLEAR.has(s.backgroundColor) ||
+    frosted(s) ||
     s.backgroundImage !== "none" ||
     frameFills(s) ||
     (!inertFilter(s.filter) && !(blank && !s.filter.includes("url("))) ||

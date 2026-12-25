@@ -73,6 +73,9 @@ import {
 import { inEpoch, indexIn } from "../core/epoch";
 import { eraOf } from "../core/era";
 import {
+  lensed,
+  lensKeeps,
+  onlyBlurs,
   FAR,
   blendsAlone,
   fillsUnder,
@@ -618,6 +621,14 @@ const blurOf = (backdrop: string | undefined): number => {
 
   return radius === undefined ? 0 : Number(radius);
 };
+
+const BLUR_STEP = /blur\((?<radius>[\d.e-]+)px\)/gu;
+
+const reachBlur = (backdrop: string | undefined): number =>
+  [...(backdrop ?? "").matchAll(BLUR_STEP)].reduce(
+    (sum, { groups }) => sum + Number(groups?.radius),
+    0
+  );
 
 type Painting = {
   backdrop: string | undefined;
@@ -6856,6 +6867,29 @@ const everyVariant = (
     : null;
 };
 
+const grayLens = (
+  chain: readonly Element[],
+  at: number,
+  filter: string,
+  ctx: RuleContext
+): boolean =>
+  lensKeeps(filter, [
+    ...SHADES,
+    ...chain.slice(at + 1).map((node) => readLayer(node, ctx).bg),
+  ]) &&
+  chain.slice(at + 1).every((node) => readLayer(node, ctx).image === null);
+
+const lensesClear = (chain: readonly Element[], ctx: RuleContext): boolean =>
+  chain.every((node, at) => {
+    const { contents, style } = readLayer(node, ctx);
+
+    return (
+      contents ||
+      onlyBlurs(style.backdropFilter) ||
+      grayLens(chain, at, style.backdropFilter, ctx)
+    );
+  });
+
 const hullBound = (
   el: Element,
   chain: Element[],
@@ -6873,6 +6907,7 @@ const hullBound = (
 
   if (
     combos === null ||
+    !lensesClear(chain, ctx) ||
     (shaded && !unfaded(ctx)) ||
     !boundable(sample, { canvas, walked }, ctx)
   ) {
@@ -7562,11 +7597,15 @@ type Cloak = {
   views: readonly Sight[] | null;
 };
 
+type PaneTones = () => readonly Rgba[] | null;
+
 type Pile = {
   backs: Laid;
   cloak?: Cloak;
   fade: number;
+  lenses: Map<Element, string>;
   lids: Laid;
+  panes: Map<Element, Map<Kind, PaneTones>>;
   seen: Map<Element, Set<Kind>>;
   sheets: number;
 };
@@ -8703,13 +8742,15 @@ const pseudoFree = (node: Element): boolean =>
     )
   );
 
-const bareBox = (node: Element, style: CSSStyleDeclaration): boolean =>
+const cleanBox = (node: Element, style: CSSStyleDeclaration): boolean =>
   !MEDIA_TAGS.has(tagOf(node)) &&
   !hasOwnText(node) &&
   BARE_BOX.test(style.boxShadow) &&
-  (style.backdropFilter ?? "none") === "none" &&
   (style.outlineStyle === "none" || style.outlineWidth === "0px") &&
   pseudoFree(node);
+
+const bareBox = (node: Element, style: CSSStyleDeclaration): boolean =>
+  !glassy(style) && cleanBox(node, style);
 
 const barePainter = (
   node: Element,
@@ -8827,20 +8868,27 @@ const holdsPaint = (shell: Element, text: DOMRect, ctx: RuleContext): boolean =>
   paintersIn(shell, ctx)?.some((kid) => intersects(rectOf(kid, ctx), text)) ??
   true;
 
+const emptyBox = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean =>
+  node.namespaceURI !== SVG_NS &&
+  keepsColor(style.filter) &&
+  style.backgroundImage === "none" &&
+  parseColor(style.backgroundColor)?.rgba.a === 0 &&
+  borderTones(style)?.length === 0 &&
+  cleanBox(node, style) &&
+  !holdsPaint(node, text, ctx);
+
 const emptyShell = (
   node: Element,
   style: CSSStyleDeclaration,
   text: DOMRect,
   ctx: RuleContext
 ): boolean =>
-  style.filter !== "none" &&
-  node.namespaceURI !== SVG_NS &&
-  keepsColor(style.filter) &&
-  style.backgroundImage === "none" &&
-  parseColor(style.backgroundColor)?.rgba.a === 0 &&
-  borderTones(style)?.length === 0 &&
-  bareBox(node, style) &&
-  !holdsPaint(node, text, ctx);
+  style.filter !== "none" && !glassy(style) && emptyBox(node, style, text, ctx);
 
 const reachOf = (
   node: Element,
@@ -10142,33 +10190,188 @@ const lapsOf = (
     : 1;
 };
 
-const heldBeside = (
+const besideLens = (
+  lens: Element,
+  judge: Judge,
+  ctx: RuleContext
+): readonly Rgba[] | null => {
+  const above = paintsAbove(lens, judge.el);
+  const laid = above ? [] : tintsOver(lens, judge, ctx);
+  const others = [...(judge.pile?.panes ?? [])].flatMap(([node, kinds]) =>
+    node === lens ? [] : [...kinds.values()].map((pane) => pane())
+  );
+
+  return others.includes(null)
+    ? null
+    : [
+        ...(above ? [judge.fg] : []),
+        ...laid.map(({ bg }) => bg),
+        ...others.flatMap((tones) => tones ?? []),
+      ];
+};
+
+const viewsOf = (judge: Judge, ctx: RuleContext): readonly Rgba[] =>
+  (cloakOver(judge, ctx).views ?? []).flatMap(({ back, ink }) => [back, ink]);
+
+const lensesKeep = (judge: Judge, ctx: RuleContext): boolean =>
+  judge.base().a >= 1 &&
+  [...(judge.pile?.lenses ?? [])].every(([lens, filter]) => {
+    const tones = besideLens(lens, judge, ctx);
+
+    return (
+      tones !== null &&
+      lensKeeps(filter, [judge.base(), ...tones, ...viewsOf(judge, ctx)])
+    );
+  });
+
+const relitBy = (
+  node: Element,
+  { backdropFilter }: CSSStyleDeclaration,
+  judge: Judge,
+  ctx: RuleContext
+): Judge | null => {
+  const { fails, pile } = judge;
+  const base = judge.base();
+
+  if (
+    pile?.lenses.size !== 1 ||
+    !pile.lenses.has(node) ||
+    base.a < 1 ||
+    besideLens(node, judge, ctx)?.length !== 0 ||
+    viewsOf(judge, ctx).length > 0
+  ) {
+    return null;
+  }
+
+  const bent = lensed(backdropFilter, base);
+
+  if (bent === null || (fails && !nearly(bent, base))) {
+    return null;
+  }
+
+  return { ...judge, base: () => bent };
+};
+
+const underLenses = (
   node: Element,
   style: CSSStyleDeclaration,
   judge: Judge,
+  { tint, ...beside }: Omit<Beside, "murky"> & { tint: Tinted }
+): Judge | null => {
+  const { ctx } = beside;
+  const placed = { ...judge, pile: judge.pile ?? newPile() };
+  const { lenses, panes } = placed.pile;
+  const kind = kindOf({ ...beside, murky: false });
+
+  if (kind === "box" && tint !== "held" && !onlyBlurs(style.backdropFilter)) {
+    lenses.set(node, style.backdropFilter);
+  }
+
+  const kinds = panes.get(node) ?? new Map<Kind, PaneTones>();
+
+  kinds.set(kind, () =>
+    tint === "apart" || tint === "held"
+      ? null
+      : (coatFor(
+          node,
+          style,
+          judge,
+          beside,
+          kind === "box" ? foreOf(node, judge.text, ctx).coat : NO_FORE.coat
+        )?.flat() ?? null)
+  );
+
+  panes.set(node, kinds);
+
+  return lenses.size === 0 || lensesKeep(placed, ctx)
+    ? judge
+    : relitBy(node, style, placed, ctx);
+};
+
+const evenUnder = (
+  lens: Element,
+  { backdropFilter }: CSSStyleDeclaration,
+  judge: Judge,
+  ctx: RuleContext
+): boolean => {
+  const blur = reachBlur(backdropFilter);
+
+  if (blur === 0 || paintsAbove(lens, judge.el)) {
+    return true;
+  }
+
+  const box = blurBox(lens, blur, judge.text, { ctx, rim: 0 });
+
+  for (
+    let at: Element | null = flatParentOf(lens);
+    at !== null && !contains(rectOf(at, ctx), box);
+    at = flatParentOf(at)
+  ) {
+    const { bg, contents, image } = readLayer(at, ctx);
+
+    if (!contents && (bg.a > 0 || image !== null)) {
+      return false;
+    }
+  }
+
+  const harmless: Harmless = (node, _style, shadow, away) =>
+    away ||
+    node === judge.el ||
+    paintsAbove(node, lens) ||
+    (!shadow && contains(rectOf(node, ctx), box));
+
+  return !mightBeCovered(lens, box, ctx, [], harmless, true);
+};
+
+const throughGlass = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  given: Judge,
+  beside: Omit<Beside, "murky"> & { tint: Tinted }
+): Judge | null => {
+  const { away, ctx, shadow, spill, tint } = beside;
+  const plain = !shadow && spill === undefined && tint !== "held";
+  const judge = away ? given : underLenses(node, style, given, beside);
+
+  return judge === null ||
+    (plain && !away && !evenUnder(node, style, judge, ctx))
+    ? null
+    : judge;
+};
+
+const heldBeside = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  given: Judge,
   { at, away, ctx, shadow, spill }: Omit<Beside, "murky">
 ): boolean => {
   const plain = !shadow && spill === undefined;
   const still = at === undefined;
   const known =
-    drawnBeside(node, style, judge, { ctx, shadow, spill, still }) ??
-    runApart(node, style, judge, { ctx, plain, still });
+    drawnBeside(node, style, given, { ctx, shadow, spill, still }) ??
+    runApart(node, style, given, { ctx, plain, still });
 
   if (known !== null) {
     return known;
   }
 
-  if (outOfPicture(node, judge, { ctx, plain, still })) {
+  if (outOfPicture(node, given, { ctx, plain, still })) {
     return true;
   }
 
-  const tint =
-    plain && still && clearOf(node, style, judge, ctx)
-      ? "apart"
-      : underTint(node, style, judge, { ctx, plain });
+  const clear = plain && still && clearOf(node, style, given, ctx);
+  const tint = clear ? "apart" : underTint(node, style, given, { ctx, plain });
 
-  if (tint !== "held" && screened(node, judge, { ctx, plain })) {
+  if (tint !== "held" && screened(node, given, { ctx, plain })) {
     return true;
+  }
+
+  const judge = clear
+    ? given
+    : throughGlass(node, style, given, { at, away, ctx, shadow, spill, tint });
+
+  if (judge === null) {
+    return false;
   }
 
   const counts = tint !== "apart" && tint !== "held";
@@ -10217,6 +10420,18 @@ const holdsBeside = (whole: Judge, ctx: RuleContext): Harmless => {
       (plain && emptyShell(node, style, judge.text, ctx))
     ) {
       return true;
+    }
+
+    if (
+      plain &&
+      glassy(style) &&
+      onlyBlurs(style.backdropFilter) &&
+      emptyBox(node, style, judge.text, ctx)
+    ) {
+      return (
+        away ||
+        (!glassTwice(node, style, judge) && evenUnder(node, style, judge, ctx))
+      );
     }
 
     const stop =
@@ -10800,7 +11015,9 @@ const newLaid = (): Laid => ({
 const newPile = (): Pile => ({
   backs: newLaid(),
   fade: 1,
+  lenses: new Map(),
   lids: newLaid(),
+  panes: new Map(),
   seen: new Map(),
   sheets: 0,
 });
