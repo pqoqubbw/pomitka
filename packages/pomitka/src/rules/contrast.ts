@@ -12954,9 +12954,9 @@ const READING = new WeakMap<Element, number>();
 
 const STIRRED = new WeakMap<Element, number>();
 
-const GLEAMED = new WeakMap<Element, number>();
+const GLEAMED = new WeakMap<Node, number>();
 
-const GREETED = new WeakMap<Element, number>();
+const GREETED = new WeakMap<Node, number>();
 
 const GLEAM_MS = 200;
 
@@ -13433,11 +13433,40 @@ const sheenOver = (
       )
     : undefined;
 
+const GLEAMS = new WeakMap<RuleContext, WeakMap<Element, () => void>>();
+
+const gleamsOf = (ctx: RuleContext): WeakMap<Element, () => void> => {
+  let known = GLEAMS.get(ctx);
+
+  if (known === undefined) {
+    known = new WeakMap();
+    GLEAMS.set(ctx, known);
+  }
+
+  return known;
+};
+
+const unwatched = (el: Element, ctx: RuleContext): void => {
+  gleamsOf(ctx).get(el)?.();
+  gleamsOf(ctx).delete(el);
+};
+
+const outlasted = (starts: WeakMap<Node, number>, at: Node): boolean => {
+  const now = performance.now();
+  const since = starts.get(at) ?? now;
+
+  starts.set(at, since);
+
+  return now - since >= ARRIVE_MS;
+};
+
 const gleams = (el: Element, found: Finding, ctx: RuleContext): boolean => {
   const state = judgedOf(ctx).get(el)?.state ?? "open";
   const passed = state === "passed";
   const host =
     passed || state === "open" ? sheenOver(el, found, ctx) : undefined;
+
+  unwatched(el, ctx);
 
   if (host === undefined) {
     GLEAMED.delete(el);
@@ -13447,13 +13476,13 @@ const gleams = (el: Element, found: Finding, ctx: RuleContext): boolean => {
 
   if (
     passed
-      ? late(el, ctx, GLEAMED)
-      : late(host.parentElement ?? host, ctx, GREETED)
+      ? outlasted(GLEAMED, el)
+      : outlasted(GREETED, host.parentNode ?? host)
   ) {
     return false;
   }
 
-  recheckQuietly(ctx, GLEAM_MS, el);
+  gleamsOf(ctx).set(el, recheckIn(ctx, GLEAM_MS, el, true));
 
   return true;
 };
@@ -13493,6 +13522,7 @@ const calmed = (
 
   if (found?.tier !== "review") {
     GLEAMED.delete(el);
+    unwatched(el, ctx);
   }
 
   if (found?.tier === "review" && unready(el, found, ctx)) {

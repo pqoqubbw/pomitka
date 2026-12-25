@@ -1368,7 +1368,7 @@ describe("pages seen without an element registry", () => {
         #button { position: relative; isolation: isolate; overflow: hidden; display: inline-block; padding: 5px 14px; background: #111; color: #fff; font: 13px/18px Arial; }
         #button::before { content: ""; position: absolute; top: 0; bottom: 0; left: -100%; width: 100%; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.9) 50%, transparent 62%); animation: sheen ${ARRIVE_MS}ms linear infinite; }
       </style>
-      <a id="button">Chat with us</a>`;
+      <main><a id="button">Chat with us</a></main>`;
 
       const [sheen] = document.getAnimations();
 
@@ -1398,9 +1398,43 @@ describe("pages seen without an element registry", () => {
       await sleep(ARRIVE_MS + OPEN_MS * 5);
       stop();
 
-      expect([...seen]).toStrictEqual([]);
+      expect([...seen, ...snapshot(engine)]).toStrictEqual([]);
+      expect(engine.loading()).toBe(false);
     }
   );
+
+  it("reviews a slide that is replaced in a shadow root under a moving layer", async () => {
+    document.body.innerHTML = `<div id="host"></div>`;
+
+    const root = document
+      .querySelector("#host")
+      ?.attachShadow({ mode: "open" });
+
+    if (root === undefined) {
+      throw new Error("no shadow root");
+    }
+
+    root.innerHTML = drifting("inset: 0");
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    for (let left = Math.ceil(ARRIVE_MS / (OPEN_MS * 7)) + 1; left > 0;) {
+      left -= 1;
+
+      root.innerHTML = drifting("inset: 0").replace(
+        "Fast",
+        `Shipping software for ${left} more teams`
+      );
+
+      // eslint-disable-next-line no-await-in-loop
+      await sleep(OPEN_MS * 7);
+    }
+
+    expect(snapshot(engine)).toHaveLength(1);
+  });
 
   it("reviews a word that a moving layer never reaches", async () => {
     document.body.innerHTML = drifting("inset: 0 0 auto auto");
