@@ -14428,15 +14428,10 @@ const COVERING: ReadonlySet<string> = new Set([
   MEDIA_REASON,
 ]);
 
-const late = (
-  el: Element,
-  ctx: RuleContext,
-  starts = ARRIVING,
-  span = ARRIVE_MS
-): boolean => {
+const late = (el: Element, ctx: RuleContext, starts = ARRIVING): boolean => {
   const now = performance.now();
   const since = starts.get(el) ?? now;
-  const left = span - (now - since);
+  const left = ARRIVE_MS - (now - since);
 
   starts.set(el, since);
 
@@ -15059,24 +15054,82 @@ const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
 
 const DOUBT_MS = 1500;
 
-const DOUBTED = new WeakMap<Element, number>();
+const DOUBT_BUDGET_MS = 4000;
 
-const SETTLED_WORDS = new WeakMap<Element, string | null>();
+type Doubt = {
+  cancel: (() => void) | null;
+  since: number | null;
+  words: string | null;
+};
 
-const doubted = (
+type Doubts = { from: number; last: number; texts: WeakMap<Element, Doubt> };
+
+const DOUBTS = new WeakMap<RuleContext, Doubts>();
+
+const doubtsOf = (ctx: RuleContext): Doubts => {
+  let known = DOUBTS.get(ctx);
+
+  if (known === undefined) {
+    known = { from: 0, last: Number.NEGATIVE_INFINITY, texts: new WeakMap() };
+    DOUBTS.set(ctx, known);
+  }
+
+  return known;
+};
+
+const mayHoldOpen = (doubts: Doubts, now: number): boolean => {
+  if (now - doubts.last > DOUBT_MS * 2) {
+    doubts.from = now;
+  }
+
+  doubts.last = now;
+
+  return now - doubts.from < DOUBT_BUDGET_MS;
+};
+
+const undoubted = (
   el: Element,
-  found: Finding,
+  found: Finding | null,
   ctx: RuleContext
-): Finding | null | undefined => {
-  const state = judgedOf(ctx).get(el)?.state;
-  const kept =
-    state === "failed" ? stillFails(el, found, false, ctx) : undefined;
+): void => {
+  const { texts } = doubtsOf(ctx);
 
-  return (state === "passed" || kept) &&
-    SETTLED_WORDS.get(el) === el.textContent &&
-    !late(el, ctx, DOUBTED, DOUBT_MS)
-    ? (kept ?? null)
-    : undefined;
+  texts.get(el)?.cancel?.();
+
+  if (found === null) {
+    texts.set(el, { cancel: null, since: null, words: el.textContent });
+  } else {
+    texts.delete(el);
+  }
+};
+
+const doubted = (el: Element, found: Finding, ctx: RuleContext): boolean => {
+  const doubts = doubtsOf(ctx);
+  const doubt = doubts.texts.get(el);
+
+  if (
+    doubt?.words !== el.textContent ||
+    judgedOf(ctx).get(el)?.state !== "passed" ||
+    (found.reason !== COVER_REASON && found.reason !== COVERED_REASON)
+  ) {
+    return false;
+  }
+
+  const now = performance.now();
+
+  doubt.since ??= now;
+  doubt.cancel?.();
+  doubt.cancel = null;
+
+  const left = doubt.since + DOUBT_MS - now;
+
+  if (left <= 0) {
+    return false;
+  }
+
+  doubt.cancel = recheckIn(ctx, left, el, mayHoldOpen(doubts, now));
+
+  return true;
 };
 
 const calmed = (
@@ -15097,8 +15150,7 @@ const calmed = (
   }
 
   if (found?.tier !== "review") {
-    DOUBTED.delete(el);
-    SETTLED_WORDS.set(el, el.textContent);
+    undoubted(el, found, ctx);
     GLEAMED.delete(el);
     unwatched(el, ctx);
   }
@@ -15108,12 +15160,10 @@ const calmed = (
       return keptOr(el, null, ctx);
     }
 
-    const before = doubted(el, found, ctx);
-
-    if (before !== undefined) {
+    if (doubted(el, found, ctx)) {
       LAST.held = true;
 
-      return before;
+      return null;
     }
   }
 

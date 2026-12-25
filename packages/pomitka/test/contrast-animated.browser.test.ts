@@ -633,6 +633,73 @@ describe("contrast while an entrance animation runs", () => {
     }
   );
 
+  it.each<[string, (animation: Animation) => void]>([
+    [
+      "cancels",
+      (animation) => {
+        animation.cancel();
+      },
+    ],
+    [
+      "reverses",
+      (animation) => {
+        animation.reverse();
+      },
+    ],
+  ])(
+    "drops a failure once the page %s the animation behind it",
+    async (_, undo) => {
+      document.body.innerHTML =
+        '<p id="text" style="margin: 0; background: rgb(255, 255, 255); color: rgb(17, 17, 17); font: 16px/24px sans-serif">Latest topics</p>';
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      const animation = document
+        .querySelector("#text")
+        ?.animate(
+          [{ color: "rgb(17, 17, 17)" }, { color: "rgb(170, 170, 170)" }],
+          { duration: 80, fill: "forwards" }
+        );
+
+      if (animation === undefined) {
+        throw new Error("no animation");
+      }
+
+      await expect.poll(() => engine.issues.size, { timeout: 5000 }).toBe(1);
+
+      undo(animation);
+
+      await expect.poll(() => engine.issues.size, { timeout: 5000 }).toBe(0);
+    }
+  );
+
+  it("notices an endless script animation that starts with an unrelated change", async () => {
+    document.body.innerHTML = `
+      <p id="text" style="margin: 0; background: rgb(255, 255, 255); color: rgb(17, 17, 17); font: 16px/24px sans-serif">Latest topics</p>
+      <p id="other" style="margin: 0; background: rgb(255, 255, 255); color: rgb(17, 17, 17); font: 16px/24px sans-serif">First</p>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    const other = document.querySelector("#other");
+
+    document
+      .querySelector("#text")
+      ?.animate(
+        [{ color: "rgb(170, 170, 170)" }, { color: "rgb(170, 170, 170)" }],
+        { duration: 400, iterations: Number.POSITIVE_INFINITY }
+      );
+
+    if (other !== null) {
+      other.textContent = "Second";
+    }
+
+    await expect.poll(() => engine.issues.size, { timeout: 5000 }).toBe(1);
+  });
+
   it("reviews text a script leaves half faded once the style goes quiet", async () => {
     document.body.innerHTML = `
       <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">

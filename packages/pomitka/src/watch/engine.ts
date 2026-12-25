@@ -498,6 +498,10 @@ const tableOf = (el: Element): Element | null =>
 
 const HOST_CHECK_MS = 1000;
 const NOTICE_MS = 1000;
+
+const NOTICE_STEPS = 5;
+
+const NOTICE_CALM_MS = 60_000;
 const HOST_CHECK_MAX_MS = 30_000;
 
 const OBSERVED = {
@@ -1263,12 +1267,79 @@ const createEngine = (options: EngineOptions): Engine => {
     );
   };
 
+  const noticed = new WeakSet<Animation>();
+  const followed = new WeakSet<Animation>();
+  const notices = new WeakMap<Element, { at: number; times: number }>();
+  const noticing = new AbortController();
+
+  const mayNotice = (animated: Element | null): boolean => {
+    if (animated === null) {
+      return true;
+    }
+
+    const now = performance.now();
+    const before = notices.get(animated);
+    const times = before === undefined ? 0 : before.times;
+
+    if (before !== undefined && now - before.at < NOTICE_MS * 2 ** times) {
+      return false;
+    }
+
+    notices.set(animated, {
+      at: now,
+      times:
+        before === undefined || now - before.at > NOTICE_CALM_MS
+          ? 0
+          : Math.min(times + 1, NOTICE_STEPS),
+    });
+
+    return true;
+  };
+
+  const follow = (animation: Animation): void => {
+    noticed.add(animation);
+
+    if (followed.has(animation)) {
+      return;
+    }
+
+    followed.add(animation);
+
+    const { signal } = noticing;
+
+    animation.addEventListener(
+      "cancel",
+      () => {
+        repainted(animation);
+      },
+      { signal }
+    );
+
+    animation.addEventListener(
+      "finish",
+      () => {
+        const rests = animation.effect?.getComputedTiming().progress === null;
+
+        if (mayNotice(targetOf(animation)) || rests) {
+          repainted(animation);
+        } else {
+          noticed.delete(animation);
+        }
+      },
+      { signal }
+    );
+  };
+
   const ended = (animation: Animation): void => {
     if (!ending.has(animation)) {
       return;
     }
 
     unhook(animation);
+
+    if (byScript(animation) && animation.playState === "finished") {
+      follow(animation);
+    }
 
     settling += 1;
 
@@ -1329,6 +1400,15 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const notice = (animation: Animation): void => {
+    if (!nearText(animation)) {
+      noticed.add(animation);
+    } else if (mayNotice(targetOf(animation))) {
+      follow(animation);
+      repainted(animation);
+    }
+  };
+
   const noticeAnimations = (): void => {
     if (stopped) {
       return;
@@ -1342,16 +1422,14 @@ const createEngine = (options: EngineOptions): Engine => {
 
     for (const animation of DOC.getAnimations(document)) {
       if (
-        !hooked.has(animation) &&
+        !noticed.has(animation) &&
         byScript(animation) &&
         animation.timeline === DOC.timeline(document) &&
         (animation.playState === "finished" ||
           !Number.isFinite(leftOf(animation))) &&
-        repaints(animation) &&
-        nearText(animation)
+        repaints(animation)
       ) {
-        hooked.add(animation);
-        repainted(animation);
+        notice(animation);
       }
     }
 
@@ -4566,6 +4644,7 @@ const createEngine = (options: EngineOptions): Engine => {
     queued = [];
     window.clearTimeout(hostTimer);
     window.clearTimeout(animationTimer);
+    noticing.abort();
     bareHosts.clear();
     waitingHosts.clear();
     cvFallback.disconnect();

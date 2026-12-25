@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { start } from "../src";
+import { rechecksPending } from "../src/core/later";
 import { OPEN_MS } from "../src/core/opening";
 import { COVERED_REASON, VEIL_REASON } from "../src/core/reasons";
 import { ARRIVE_MS, DOUBT_MS, contrast } from "../src/rules/contrast";
@@ -95,6 +96,12 @@ const snapshot = (engine: Engine): string[] =>
         `${issue.el.id}:${issue.rule}:${issue.tier}:${issue.reason ?? ""}`
     )
     .toSorted();
+
+const underCover = (color: string): string => `
+  <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px Arial">
+    <p id="word" style="margin: 0; color: ${color}">Latest topics</p>
+    <div id="cover" style="display: none; position: absolute; left: -100px; top: -20px; width: 400px; height: 64px; transform: perspective(300px) rotateY(30deg); filter: hue-rotate(20deg); background: rgba(120, 120, 120, 0.6)"></div>
+  </div>`;
 
 describe("contrast decided without the viewport", () => {
   afterEach(cleanUp);
@@ -1407,49 +1414,79 @@ describe("pages seen without an element registry", () => {
     expect(snapshot(engine)).toHaveLength(1);
   });
 
-  it.each([
-    ["passes", "rgb(17, 17, 17)", ""],
-    ["fails", "rgb(170, 170, 170)", "certain"],
-  ])(
-    "asks about a text that %s only once a new cover has stayed over it",
-    async (_, color, tier) => {
-      document.body.innerHTML = `
-        <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px Arial">
-          <p id="word" style="margin: 0; color: ${color}">Latest topics</p>
-          <div id="cover" style="display: none; position: absolute; left: -100px; top: -20px; width: 400px; height: 64px; transform: perspective(300px) rotateY(30deg); filter: hue-rotate(20deg); background: rgba(120, 120, 120, 0.6)"></div>
-        </div>`;
+  it("asks about a text that passes only once a new cover has stayed over it", async () => {
+    document.body.innerHTML = underCover("rgb(17, 17, 17)");
 
-      const engine = await audit("aa", [contrast]);
+    const engine = await audit("aa", [contrast]);
 
-      engines.push(engine);
-      await settle(engine);
+    engines.push(engine);
+    await settle(engine);
 
-      const tiers = (): string =>
-        [...engine.issues.values()].map((issue) => issue.tier).join(",");
-      const seen = new Set<string>();
-      const stop = engine.subscribe(() => {
-        seen.add(tiers());
-      });
-      const cover = document.querySelector<HTMLElement>("#cover");
+    const tiers = (): string[] =>
+      [...engine.issues.values()].map((issue) => issue.tier);
+    const seen: string[] = [];
+    const stop = engine.subscribe(() => {
+      seen.push(...tiers());
+    });
+    const cover = document.querySelector<HTMLElement>("#cover");
 
-      if (cover === null) {
-        throw new Error("no cover");
-      }
-
-      expect(tiers()).toBe(tier);
-
-      cover.style.display = "block";
-      await sleep(DOUBT_MS / 2);
-      cover.style.display = "none";
-      await sleep(DOUBT_MS);
-      stop();
-
-      expect([...seen].filter((row) => row !== tier)).toStrictEqual([]);
-
-      cover.style.display = "block";
-      await expect.poll(tiers, { timeout: 5000 }).toBe("review");
+    if (cover === null) {
+      throw new Error("no cover");
     }
-  );
+
+    cover.style.display = "block";
+    await sleep(DOUBT_MS / 2);
+    cover.style.display = "none";
+    await sleep(DOUBT_MS);
+    stop();
+
+    expect(seen).toStrictEqual([]);
+
+    cover.style.display = "block";
+    await expect.poll(tiers, { timeout: 5000 }).toStrictEqual(["review"]);
+  });
+
+  it("settles on a page where a cover keeps moving from text to text", async () => {
+    document.body.innerHTML = [0, 1, 2, 3]
+      .map(() => underCover("rgb(17, 17, 17)"))
+      .join("");
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const covers = [...document.querySelectorAll<HTMLElement>("#cover")];
+    let calm = 0;
+    let turn = 0;
+
+    const timer = window.setInterval(() => {
+      turn += 1;
+
+      for (const [at, cover] of covers.entries()) {
+        cover.style.display = at === turn % covers.length ? "block" : "none";
+      }
+    }, DOUBT_MS / 1.5);
+
+    try {
+      await expect.poll(() => rechecksPending(), { timeout: 5000 }).toBe(true);
+
+      await expect
+        .poll(
+          () => {
+            calm = rechecksPending() ? 0 : calm + 1;
+
+            return calm;
+          },
+          { interval: 100, timeout: 9000 }
+        )
+        .toBeGreaterThan(9);
+    } finally {
+      window.clearInterval(timer);
+    }
+
+    expect(snapshot(engine)).toStrictEqual([]);
+  });
 
   it("reviews a word that a moving layer never reaches", async () => {
     document.body.innerHTML = drifting("inset: 0 0 auto auto");
