@@ -4,6 +4,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 
 ## Unreleased
 
+- `contrast` judges a header over a sticky first screen by what lies under the header, not by every box of that screen. A dark card lower on the screen used to turn each header link into `review`.
 - `contrast` asks about text under 20% opacity that passes at full opacity, such as a line that a script shows as you scroll to it, instead of failing it. Links, buttons and form fields that faint still fail.
 - `contrast` no longer fails text in a `content-visibility: auto` section that the browser has not laid out yet. It judges the text on the section's own background, even when the placeholder box is shorter than the content, and asks when that background is not certain. White links in such a footer used to fail at 1:1 until the footer scrolled into view.
 - `contrast` asks about text over a photo that the page switches off until its section comes near, as Elementor and many lazy loaders do, instead of failing it on the empty background.

@@ -23,6 +23,17 @@ const GRAY = '<div style="height: 100%; background: #999"></div>';
 const DRAWN =
   '<svg viewBox="0 0 64 64" preserveAspectRatio="xMidYMid slice" style="display: block; width: 100%; height: 100%"><rect width="64" height="64" fill="#999"/></svg>';
 
+const stage = (box: string): string =>
+  `<div style="position: relative; height: 1600px; margin-top: -60px">
+    <div style="position: sticky; top: 0; height: 500px; background: #fff">
+      <div style="position: absolute; left: 0; right: 0; ${box}; background: #777"></div>
+    </div>
+  </div>
+  <div style="height: 1500px"></div>`;
+
+const bar = (style: string, expects: string): string =>
+  `<header style="${style}; z-index: 5; height: 60px"><p style="margin: 0; padding: 20px; font: 14px/20px Arial; color: #333" ${expects}>Pricing</p></header>`;
+
 describe("text over a sticky layer of its own section", () => {
   let engine: Engine | null = null;
 
@@ -138,5 +149,50 @@ describe("text over a sticky layer of its own section", () => {
     }
 
     expect(answers).toStrictEqual([0, 0, 0]);
+  });
+
+  const PASSES = 'data-expect=""';
+
+  it.each([
+    [
+      "passes a header that scrolls away over an empty strip (blockrun.ai)",
+      `${bar("position: relative", PASSES)}${stage("top: 200px; height: 200px")}`,
+    ],
+    [
+      "passes a sticky header over an empty strip",
+      `${bar("position: sticky; top: 0", PASSES)}${stage("top: 200px; height: 200px")}`,
+    ],
+    [
+      "passes a fixed header over an empty strip",
+      `${bar("position: fixed; top: 0; left: 0; right: 0", PASSES)}<div style="height: 60px"></div>${stage("top: 200px; height: 200px")}`,
+    ],
+    [
+      "asks about a header that scrolls away over a box",
+      `${bar("position: relative", REVIEW)}${stage("top: 0; height: 50px")}`,
+    ],
+    [
+      "asks about a sticky header over a box",
+      `${bar("position: sticky; top: 0", REVIEW)}${stage("top: 0; height: 50px")}`,
+    ],
+    [
+      "asks about text that scrolls up over a box",
+      `<div style="position: relative; height: 1600px">
+        <div style="position: sticky; top: 0; height: 500px; background: #fff"><div style="position: absolute; inset: 50px 0 auto; height: 60px; background: #777"></div></div>
+        <p style="position: absolute; top: 300px; margin: 0; font: 14px/20px Arial; color: #333" ${REVIEW}>Pricing</p>
+      </div><div style="height: 1500px"></div>`,
+    ],
+  ])("%s at every scroll position", async (_, html) => {
+    document.body.innerHTML = html;
+
+    for (const top of [0, 220.5, 900, 0]) {
+      scrollTo(0, top);
+      engine?.stop();
+      // eslint-disable-next-line no-await-in-loop
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine), `scroll ${top}`).toStrictEqual([]);
+    }
+
+    scrollTo(0, 0);
   });
 });
