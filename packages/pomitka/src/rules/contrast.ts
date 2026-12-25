@@ -5620,6 +5620,15 @@ const CONTROLS: ReadonlySet<string> = new Set([
   "textarea",
 ]);
 
+const smears = (
+  node: Element,
+  { filter }: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  BLUR_ONLY.test(filter) &&
+  node.childElementCount === 0 &&
+  readLayer(node, ctx).look === null;
+
 const fillCoats = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -5627,15 +5636,16 @@ const fillCoats = (
   ctx: RuleContext
 ): Choice[] | null => {
   const bg = parseColor(style.backgroundColor);
+  const smeared = style.filter !== "none";
   const tops =
     plainPaint(node, style) &&
-    style.filter === "none" &&
+    (!smeared || smears(node, style, ctx)) &&
     !visibleShadow(style.boxShadow) &&
     (style.outlineStyle === "none" ||
       leadingNumber(style.outlineWidth) === 0) &&
     !CONTROLS.has(tagOf(node)) &&
     !hasOwnText(node)
-      ? topCoats(node, style, box, ctx)
+      ? topCoats(node, style, smeared ? rectOf(node, ctx) : box, ctx)
       : null;
   const borders = SIDES.filter(
     (side) => leadingNumber(style.getPropertyValue(`border-${side}-width`)) > 0
@@ -5653,7 +5663,7 @@ const fillCoats = (
   return [
     [bg.rgba],
     ...tops,
-    ...borders.flatMap((color) => (color ? [[color.rgba]] : [])),
+    borders.flatMap((color) => (color ? [color.rgba] : [])),
   ]
     .map((coat) =>
       coat
@@ -5688,27 +5698,30 @@ const lower = corner(Math.min);
 
 const upper = corner(Math.max);
 
-const MAX_SAMPLED = 8;
-
 type Choice = readonly Rgba[];
 
+const CHANNELS = ["r", "g", "b"] as const;
+
 const spanned = (bases: readonly Rgba[], coats: readonly Choice[]): Rgba[] => {
-  let lo = WHITE;
-  let hi: Rgba = { a: 1, b: 0, g: 0, r: 0 };
+  const lo = { ...WHITE };
+  const hi: Rgba = { a: 1, b: 0, g: 0, r: 0 };
 
-  for (const base of bases) {
-    lo = lower(lo, base);
-    hi = upper(hi, base);
-  }
+  for (const channel of CHANNELS) {
+    const spans = coats.map((coat) => ({
+      a: Math.max(...coat.map((tone) => tone.a)),
+      high: Math.max(...coat.map((tone) => tone[channel])),
+      low: Math.min(...coat.map((tone) => tone[channel])),
+    }));
 
-  for (const _ of coats) {
-    for (const coat of coats) {
-      const [floor, roof] = [lo, hi];
+    lo[channel] = Math.min(...bases.map((base) => base[channel]));
+    hi[channel] = Math.max(...bases.map((base) => base[channel]));
 
-      for (const color of coat) {
-        lo = lower(lo, onto(color, floor));
-        hi = upper(hi, onto(color, roof));
-      }
+    for (const { a, low } of spans.toSorted((x, y) => y.low - x.low)) {
+      lo[channel] += Math.min(0, low - lo[channel]) * a;
+    }
+
+    for (const { a, high } of spans.toSorted((x, y) => x.high - y.high)) {
+      hi[channel] += Math.max(0, high - hi[channel]) * a;
     }
   }
 
@@ -5890,8 +5903,7 @@ const shadesIn = (
     return { ...BACK_MIX };
   });
 
-  const [lo = WHITE, hi = WHITE] =
-    coats.length > MAX_SAMPLED ? SHADES : spanned(bases, coats);
+  const [lo = WHITE, hi = WHITE] = spanned(bases, coats);
   const [floor = lo, roof = hi] = lidded(node, rest, { box, fg }, ctx);
 
   return spanned(
@@ -8005,8 +8017,6 @@ const aboveHolds = (
         judge.el.contains(node) &&
         veilHolds(node, style, judge));
 
-const CHANNELS = ["r", "g", "b"] as const;
-
 const inkRange = (color: Rgba, ink: SvgInk): Rgba[] => {
   const reach = 1 - ink.keep;
   const low = { ...color };
@@ -10001,13 +10011,13 @@ const lapsOf = (
   node: Element,
   style: CSSStyleDeclaration,
   judge: Judge,
-  ctx: RuleContext
+  { ctx, plain }: { ctx: RuleContext; plain: boolean }
 ): number | null => {
-  if (glassy(style) || pseudoGlass(node)) {
+  if (plain && (glassy(style) || pseudoGlass(node))) {
     return glassTwice(node, style, judge) ? null : 1;
   }
 
-  return (flatFill(node, style)?.a ?? 0) < 1
+  return !plain || (flatFill(node, style)?.a ?? 0) < 1
     ? 2 ** glassesPast(node, judge, ctx)
     : 1;
 };
@@ -10041,8 +10051,8 @@ const heldBeside = (
     return true;
   }
 
-  const counts = plain && tint !== "apart" && tint !== "held";
-  const laps = counts ? lapsOf(node, style, judge, ctx) : 1;
+  const counts = tint !== "apart" && tint !== "held";
+  const laps = counts ? lapsOf(node, style, judge, { ctx, plain }) : 1;
 
   if (laps === null) {
     return false;

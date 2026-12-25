@@ -61,10 +61,24 @@ const overlay = (tint: string, color: string): string =>
     `<div style="position: absolute; inset: 0; background: ${tint}"></div>${group(`background: rgba(255, 255, 255, 0.05); ${GLASS}`, text(color))}`
   );
 
+const shaded = (shadow: string, color: string): string =>
+  group(
+    FADED,
+    `<div style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 40px 40px ${shadow}"></div>${sheets("")}${text(color)}`
+  );
+
 const ASKED: [name: string, html: string, css?: string][] = [
   [
     "a tint that a glass card above it paints twice",
     page(NAVY, overlay("rgba(255, 255, 255, 0.18)", "#fff")),
+  ],
+  [
+    "an inset shadow that a sheet repeats until the text passes",
+    page("#475569", shaded("rgba(255, 255, 255, 0.15)", "#262626")),
+  ],
+  [
+    "an inset shadow that a sheet repeats until the text fails",
+    page(NAVY, shaded("rgba(255, 255, 255, 0.12)", "#fff")),
   ],
   [
     "two dark sheets in a group that faded in",
@@ -257,6 +271,23 @@ const QUIET: [name: string, html: string][] = [
         "linear-gradient(90deg, rgba(99, 102, 241, 0.2), rgba(236, 72, 153, 0.2))",
         "#fff"
       )
+    ),
+  ],
+  [
+    "a layer with borders under a glass card in one group",
+    page(
+      "#0f172a",
+      overlay(
+        "rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1)",
+        "#fff"
+      )
+    ),
+  ],
+  [
+    "a blurred shape under a glass card in one group",
+    page(
+      "#0b1020",
+      overlay("rgba(99, 102, 241, 0.2); filter: blur(64px)", "#fff")
     ),
   ],
   [
