@@ -22,7 +22,42 @@ const FIELD =
 
 const NOISE = `url(&quot;data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><filter id="n"><feTurbulence baseFrequency="0.8"/></filter><rect width="8" height="8" filter="url(#n)"/></svg>')}&quot;)`;
 
+const RAISED = [
+  "rgb(255 185 135 / 0.12) 0 -1px 3px inset",
+  "rgb(255 185 135 / 0.24) 0 -0.5px 0.5px inset",
+  "rgb(255 140 60 / 0.4) 0 -0.25px 0.25px inset",
+  "rgb(255 185 135 / 0.12) 0 4px 8px inset",
+  "rgb(255 185 135 / 0.24) 0 1px 3px inset",
+  "rgb(255 185 135 / 0.32) 0 0.5px 0.5px inset",
+  "rgb(246 144 50) 0 0.25px 0.25px inset",
+].join(",");
+
+const SUNKEN = [40, 44, 48, 52, 56]
+  .map((blur) => `rgb(0 0 0 / 0.1) 0 0 ${blur}px inset`)
+  .join(",");
+
+const raised = (fill: string, ink: string, shadow: string): string =>
+  `<button type="button" style="width:155px;height:40px;padding:0;border:0;border-radius:999px;background:${fill};box-shadow:${shadow};font:14px/20px sans-serif;color:${ink}"><span id="t">Copy the command</span></button>`;
+
 const CONTRAST: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "certain" },
+    html: raised("#ff5200", "#fff", RAISED),
+    name: "trycloudflare.com button raised by seven thin inset shadows",
+    why: "white on #ff5200 is 3.25:1, and only one of the seven shadows reaches the label",
+  },
+  {
+    expect: { "#t": "none" },
+    html: raised("#ff5200", "#111", RAISED),
+    name: "dark label on a button raised by seven thin inset shadows",
+    why: "#111 on #ff5200 is 5.8:1, and the pale shadows only lighten the fill",
+  },
+  {
+    expect: { "#t": "review" },
+    html: raised("#fff", "#666", SUNKEN),
+    name: "button with five inset shadows that all reach the label",
+    why: "#666 is 5.74:1 on white and fails where the shadows add up",
+  },
   {
     expect: { "#t": "none" },
     html: p(

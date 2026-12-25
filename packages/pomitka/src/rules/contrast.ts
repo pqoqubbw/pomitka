@@ -511,6 +511,8 @@ const paintsInset = (shadow: string): boolean => {
 
 const MAX_INSETS = 4;
 
+const INSET_REASON = "an inset shadow paints over the background";
+
 const NO_INSETS: readonly Inset[] = [];
 
 type Inset = { color: Rgba; reach: number };
@@ -539,7 +541,7 @@ const insetColors = (shadow: string): Inset[] | null => {
     }
   }
 
-  return colors.length > MAX_INSETS ? null : colors;
+  return colors;
 };
 
 const insetsOf = (shadow: string): readonly Inset[] =>
@@ -780,7 +782,7 @@ const imageReason = (
   }
 
   if (paintsInset(shadow) && insetColors(shadow) === null) {
-    return "an inset shadow paints over the background";
+    return INSET_REASON;
   }
 
   return lost ? "a table column background paints under the cell" : null;
@@ -3860,11 +3862,15 @@ const record = (
       ? 0
       : insetRoom(node, layer.style, next.box, next.text);
 
-  for (const inset of layer.insets) {
-    if (inset.reach > room) {
-      insets.push({ above: false, color: inset.color, slot: at });
-    }
+  const near = layer.insets.filter(({ reach }) => reach > room);
+
+  if (near.length > MAX_INSETS) {
+    back.push({ at, reason: INSET_REASON });
+
+    return;
   }
+
+  insets.push(...near.map(({ color }) => ({ above: false, color, slot: at })));
 };
 
 const pinnedAway = (
@@ -4014,6 +4020,7 @@ const washOf = ({ insets, style }: Layer): Rgba[] | null => {
   );
 
   return stops.includes(null) ||
+    insets.length > MAX_INSETS ||
     (paintsInset(style.boxShadow) && insetColors(style.boxShadow) === null)
     ? null
     : [
@@ -9400,15 +9407,17 @@ const insetsAt = (
 
   const colors = insetColors(castOf(node, style.boxShadow));
 
-  if (!uprightIn(node, ctx) || node.getClientRects().length !== 1) {
-    return colors === null ? [[...SHADES]] : colors.map(({ color }) => [color]);
+  if (colors === null) {
+    return [[...SHADES]];
   }
 
-  const room = insetRoom(node, style, box, text);
+  const loose = !uprightIn(node, ctx) || node.getClientRects().length !== 1;
+  const room = loose ? 0 : insetRoom(node, style, box, text);
+  const near = colors.filter(({ reach }) => loose || reach > room);
 
-  return colors === null
+  return near.length > MAX_INSETS
     ? [[...SHADES]]
-    : colors.filter(({ reach }) => reach > room).map(({ color }) => [color]);
+    : near.map(({ color }) => [color]);
 };
 
 const tintsOver = (node: Element, judge: Judge, ctx: RuleContext): Layer[] => {
