@@ -24,6 +24,17 @@ const table = (caption: string, expected: string, own = ""): string =>
 const dark = (inside: string): string =>
   `<main style="background: #111; padding: 20px; font: 16px/20px Arial">${inside}</main>`;
 
+const ROWS = Array.from(
+  { length: 6 },
+  (_, index) => `<tr><td ${PASSES}>Row ${index}</td></tr>`
+).join("");
+
+const LABELS = Array.from(
+  { length: 12 },
+  (_, index) =>
+    `<label style="display: block" ${PASSES}>Option ${index}</label>`
+).join("");
+
 const blue = (inside: string): string =>
   `<main style="background: #0284c7; padding: 20px; font: 16px/20px Arial">${inside}</main>`;
 
@@ -130,6 +141,24 @@ describe("text beside the fill of a table or a fieldset", () => {
       blue(
         `<table style="backdrop-filter: blur(12px)"><caption style="color: #0f172a" ${FAILS}>Orders</caption><tbody><tr><td>&nbsp;</td></tr></tbody></table>`
       ),
+    ],
+    [
+      "the last row in the glass of a table with a caption above",
+      blue(
+        `<table style="${GLASS}"><caption>&nbsp;</caption><tbody><tr><td style="height: 100px">&nbsp;</td></tr><tr><td style="color: #0f172a" data-expect-webkit="contrast:review">Total</td></tr></tbody></table>`
+      ),
+    ],
+    [
+      "a table with a caption split by columns",
+      `<main style="background: #fff; columns: 2; width: 460px; font: 16px/20px Arial"><table style="width: 200px; background: #0f172a; color: #fff"><caption>&nbsp;</caption><tbody>${ROWS}</tbody></table></main>`,
+    ],
+    [
+      "a fieldset with a legend split by columns",
+      `<main style="background: #fff; columns: 2; width: 460px; font: 16px/20px Arial"><fieldset style="border: 0; margin: 0; padding: 0; background: #0f172a; color: #fff"><legend style="height: 44px">&nbsp;</legend>${LABELS}</fieldset></main>`,
+    ],
+    [
+      "a legend across the edge of a gradient",
+      `<main style="background: #fff; padding: 20px; font: 16px/20px Arial"><fieldset style="border: 0; background: linear-gradient(#1e293b, #0f172a)"><legend style="color: #fff" ${ASKS}>Delivery</legend>&nbsp;</fieldset></main>`,
     ],
     [
       "a legend whose last line stands on the fill",
