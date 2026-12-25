@@ -1347,6 +1347,13 @@ const CASES: readonly Case[] = [
     title: "Empty heading",
   },
   {
+    html: '<h2><span style="visibility:hidden">Pricing</span></h2>',
+    line: "Its text is hidden for now",
+    rule: emptyHeading,
+    sheet: ["// check that the text shows up"],
+    title: "Empty heading",
+  },
+  {
     html: "<button>faint</button>",
     line: "Ring contrast is 1.36:1, needs 3:1",
     made: {

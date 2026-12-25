@@ -1,7 +1,14 @@
 import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
-import { describe, isAriaHidden, isInert, tagOf } from "../core/dom";
+import {
+  describe,
+  hidesWords,
+  isAriaHidden,
+  isInert,
+  tagOf,
+} from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
+import { HIDDEN_WORDS_LINE, HIDDEN_WORDS_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -41,6 +48,10 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
+  if (hidesWords(el)) {
+    return { reason: HIDDEN_WORDS_REASON, rule: RULE_ID, tier: "review" };
+  }
+
   return unsure || hasCustomElement(el)
     ? {
         reason: "the text may come from shadow dom or generated content",
@@ -57,6 +68,13 @@ const card = (issue: Issue): CardCopy => {
   const remove = /^h[1-6]$/u.test(tag) ? tag : "it";
   const labelledby = attrOf(issue.el, "aria-labelledby");
   const label = attrOf(issue.el, "aria-label");
+
+  if (issue.reason === HIDDEN_WORDS_REASON) {
+    return {
+      line: HIDDEN_WORDS_LINE,
+      sheet: [note("check that the text shows up")],
+    };
+  }
 
   if (issue.tier === "review") {
     return {

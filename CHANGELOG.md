@@ -269,6 +269,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads the edge of a background picture that ends under the text when the fill below it is known. It used to take the edge for any color between black and white and ask.
 - `contrast` reads an opaque box with a `drop-shadow()` filter behind a text, such as a full-width menu bar, instead of asking about it.
 - `contrast` in Safari reports faint text on an opaque fixed banner as a failure even when page text scrolls behind the banner. It used to ask.
+- `empty-heading` and `name` ask instead of failing when the text is there but hidden with `visibility: hidden`. Scroll animations hide words this way until they enter the screen, and the card used to say that the heading has no text.
 
 ## 0.0.3 (2026-12-15)
 

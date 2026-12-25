@@ -24,10 +24,17 @@ const FALLBACK_REASON =
 
 const UNSURE_REASON = "the name may come from shadow dom or generated content";
 
+const HIDDEN_WORDS_REASON =
+  "its text is hidden with visibility for now, and a script may show it later";
+
+const HIDDEN_WORDS_LINE = "Its text is hidden for now";
+
 export {
   COVERED_LINE,
   COVERED_REASON,
   FALLBACK_REASON,
+  HIDDEN_WORDS_LINE,
+  HIDDEN_WORDS_REASON,
   MEDIA_REASON,
   OVERLAP_REASON,
   ROUNDING_REASON,
