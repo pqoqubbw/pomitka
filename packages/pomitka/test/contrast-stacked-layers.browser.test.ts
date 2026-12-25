@@ -890,6 +890,36 @@ describe("layers that add up under a text", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it.each<[string, string, string, string, string[]]>([
+    [
+      "white text on a dark mark",
+      "transform: translateY(0)",
+      "#fff",
+      "#1e3a8a",
+      ["certain"],
+    ],
+    [
+      "dark text on a dark mark",
+      "transform: translateY(0)",
+      "#111",
+      "#334155",
+      [],
+    ],
+    ["gray text on a yellow mark", "scale: 1.02", "#6b7280", "#fde047", []],
+  ])(
+    "keeps the mark inside a positioned inline box with a transform under %s",
+    async (_name, style, color, mark, hidden) => {
+      document.body.innerHTML = `<main style="background: #fff"><h2 style="margin: 0; padding: 20px; font: 16px/20px Arial; color: #111">Build it <span style="position: relative; ${style}; color: ${color}"><span style="position: absolute; inset: 0; z-index: -1; background: ${mark}"></span>faster today</span></h2></main>`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect([...engine.issues.values()].map(({ tier }) => tier)).toStrictEqual(
+        GECKO ? hidden : ["review"]
+      );
+    }
+  );
+
   it("sees an entrance animation that runs inside a shadow root", async () => {
     const host = document.createElement("div");
 

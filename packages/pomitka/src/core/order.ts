@@ -74,6 +74,8 @@ const turned = (s: CSSStyleDeclaration): boolean =>
   s.scale !== "none" ||
   s.rotate !== "none";
 
+const inGecko = (): boolean => CSS.supports("-moz-appearance", "none");
+
 const stacks = (
   s: CSSStyleDeclaration,
   item: boolean,
@@ -83,7 +85,7 @@ const stacks = (
   s.position === "sticky" ||
   ((s.position !== "static" || item) && s.zIndex !== "auto") ||
   s.opacity !== "1" ||
-  (!inline && turned(s)) ||
+  (turned(s) && !(inline && (s.position === "static" || inGecko()))) ||
   s.filter !== "none" ||
   (s.backdropFilter ?? "none") !== "none" ||
   s.isolation === "isolate" ||
@@ -117,8 +119,6 @@ const appleEngine = (): boolean => {
   return ENGINE.apple;
 };
 
-const inGecko = (): boolean => CSS.supports("-moz-appearance", "none");
-
 const flowsInline = (el: Element): boolean =>
   !MEDIA.has(tagOf(el)) && getComputedStyle(el).display === "inline";
 
@@ -139,6 +139,20 @@ const boxKeys = (): ReadonlySet<string> =>
 
 const layered = (el: Element): boolean =>
   animates(el, flowsInline(el) ? lineKeys(el) : boxKeys());
+
+const TURNS = ["rotate", "scale", "translate"] as const;
+
+const turnedUnseen = (el: Element): boolean => {
+  if (!appleEngine() || !flowsInline(el)) {
+    return false;
+  }
+
+  const styles = el.computedStyleMap?.();
+
+  return TURNS.some(
+    (name) => (styles?.get(name)?.toString() ?? "none") !== "none"
+  );
+};
 
 const zOf = (s: CSSStyleDeclaration): number =>
   s.zIndex === "auto" ? 0 : Math.trunc(Number(s.zIndex)) || 0;
@@ -177,7 +191,9 @@ const stepOf = (at: Element, parent: Element | null): Step =>
       flowsInline(at)
     );
 
-    return step.stacks || !layered(at) ? step : { ...step, stacks: true };
+    return step.stacks || !(layered(at) || (step.placed && turnedUnseen(at)))
+      ? step
+      : { ...step, stacks: true };
   });
 
 const isolates = (el: Element): boolean => stepOf(el, flatParentOf(el)).stacks;

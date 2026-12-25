@@ -139,9 +139,6 @@ const groupIn = (root: Element, ctx: RuleContext): Group => {
   return found;
 };
 
-const glassesIn = (root: Element, ctx: RuleContext): Element[] =>
-  groupIn(root, ctx).glasses;
-
 const sheetBox = (el: Element, ctx: RuleContext): DOMRect => {
   const boxes = ctx.slice("glass:boxes", () => new Map<Element, DOMRect>());
   let box = boxes.get(el);
@@ -154,17 +151,85 @@ const sheetBox = (el: Element, ctx: RuleContext): DOMRect => {
   return box;
 };
 
-const meets = (
-  { bottom, left, right, top }: DOMRect,
-  box: DOMRect,
-  reach: number
-): boolean =>
+const meets = ({ bottom, left, right, top }: DOMRect, box: DOMRect): boolean =>
   right > left &&
   bottom > top &&
-  left - reach < box.right &&
-  right + reach > box.left &&
-  top - reach < box.bottom &&
-  bottom + reach > box.top;
+  left < box.right &&
+  right > box.left &&
+  top < box.bottom &&
+  bottom > box.top;
+
+type Bands = { rows: Map<number, Element[]>; tall: Element[] };
+
+const FEW = 24;
+
+const ROW = 128;
+
+const MAX_ROWS = 16;
+
+const bandsOf = (els: readonly Element[], ctx: RuleContext): Bands => {
+  const bands: Bands = { rows: new Map(), tall: [] };
+
+  for (const el of els) {
+    const { bottom, top } = sheetBox(el, ctx);
+    const first = Math.floor(top / ROW);
+    const last = Math.floor(bottom / ROW);
+
+    if (last - first > MAX_ROWS) {
+      bands.tall.push(el);
+      continue;
+    }
+
+    for (let row = first; row <= last; row += 1) {
+      const held = bands.rows.get(row);
+
+      if (held === undefined) {
+        bands.rows.set(row, [el]);
+      } else {
+        held.push(el);
+      }
+    }
+  }
+
+  return bands;
+};
+
+const within = (
+  els: readonly Element[],
+  box: DOMRect,
+  ctx: RuleContext
+): readonly Element[] => {
+  if (els.length <= FEW) {
+    return els.filter((el) => meets(sheetBox(el, ctx), box));
+  }
+
+  const known = ctx.slice(
+    "glass:bands",
+    () => new Map<readonly Element[], Bands>()
+  );
+  const bands = known.get(els) ?? bandsOf(els, ctx);
+  const found = new Set(bands.tall);
+
+  known.set(els, bands);
+
+  for (
+    let row = Math.floor(box.top / ROW);
+    row <= Math.floor(box.bottom / ROW);
+    row += 1
+  ) {
+    for (const el of bands.rows.get(row) ?? []) {
+      found.add(el);
+    }
+  }
+
+  return [...found].filter((el) => meets(sheetBox(el, ctx), box));
+};
+
+const glassesOver = (
+  root: Element,
+  box: DOMRect,
+  ctx: RuleContext
+): readonly Element[] => within(groupIn(root, ctx).glasses, box, ctx);
 
 const holdsFlat = (outer: Element, inner: Element): boolean => {
   for (let at: Element | null = inner; at !== null; at = flatParentOf(at)) {
@@ -182,11 +247,8 @@ const sheetsUnder = (
   box: DOMRect,
   ctx: RuleContext
 ): Element[] =>
-  glassesIn(root, ctx).filter(
-    (sheet) =>
-      meets(sheetBox(sheet, ctx), box, 0) &&
-      !holdsFlat(sheet, el) &&
-      !paintsAbove(sheet, el)
+  glassesOver(root, box, ctx).filter(
+    (sheet) => !holdsFlat(sheet, el) && !paintsAbove(sheet, el)
   );
 
 const depthOf = (sheets: readonly Element[], ctx: RuleContext): number =>
@@ -194,9 +256,8 @@ const depthOf = (sheets: readonly Element[], ctx: RuleContext): number =>
     0,
     ...sheets.map(
       (at) =>
-        sheets.filter((sheet) =>
-          meets(sheetBox(sheet, ctx), sheetBox(at, ctx), 0)
-        ).length
+        sheets.filter((sheet) => meets(sheetBox(sheet, ctx), sheetBox(at, ctx)))
+          .length
     )
   );
 
@@ -209,10 +270,9 @@ const echoing = (
   sheets.length > 0 &&
   (depthOf(sheets, ctx) > 1 ||
     paintsSome(root) ||
-    groupIn(root, ctx).painted.some(
+    within(groupIn(root, ctx).painted, box, ctx).some(
       (el) =>
         !sheets.includes(el) &&
-        meets(sheetBox(el, ctx), box, 0) &&
         sheets.some((sheet) => !holdsFlat(sheet, el) && !paintsAbove(el, sheet))
     ));
 
@@ -233,11 +293,10 @@ const sheeted = (
 export {
   sheetBox,
   depthOf,
-  glassesIn,
+  glassesOver,
   glassy,
   groupAbove,
   holdsFlat,
-  meets,
   pseudoGlass,
   rootAbove,
   rootsBackdrop,

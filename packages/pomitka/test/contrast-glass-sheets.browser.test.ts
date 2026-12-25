@@ -19,6 +19,8 @@ const PALE = "#cbd5e1";
 
 const HAZE = "background: rgba(255, 255, 255, 0.12)";
 
+const THIN = "background: rgba(0, 0, 0, 0.12)";
+
 const DARK = "background: rgba(15, 23, 42, 0.3)";
 
 const FAINT = "background: rgba(15, 23, 42, 0.2)";
@@ -155,6 +157,25 @@ const ASKED: [name: string, html: string, css?: string][] = [
       `<div style="padding: 24px; ${HAZE}; backdrop-filter: blur(12px)"><a href="/start" style="position: relative; z-index: 0; display: inline-flex; padding: 10px 20px; color: #fff; font: 14px/20px Arial"><span style="${SHEET}; z-index: -1"></span>Get started</a></div>`
     ),
   ],
+  [
+    "two light sheets in an untinted glass group",
+    page(NAVY, group(GLASS, `${sheets(HAZE, HAZE)}${text("#fff")}`)),
+  ],
+  [
+    "two hazy sheets in a group that faded in",
+    page(NAVY, group(FADED, `${sheets(HAZE, HAZE)}${text("#fff")}`)),
+  ],
+  [
+    "two thin dark sheets in a glass group",
+    page("#94a3b8", group(GLASS, `${sheets(THIN, THIN)}${text("#111")}`)),
+  ],
+  [
+    "a plain tint in a glass link in a glass bar",
+    page(
+      NAVY,
+      `<nav style="padding: 12px; ${HAZE}; ${GLASS}"><a style="position: relative; display: inline-block; padding: 8px; background: rgba(255, 255, 255, 0.06); ${GLASS}"><span style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.08)"></span>${text("#fff")}</a></nav>`
+    ),
+  ],
 ];
 
 const chips = (blur: number): string =>
@@ -178,6 +199,22 @@ const QUIET: [name: string, html: string][] = [
   ],
   ["a row of chips with a small blur", chips(4)],
   ["a row of chips with a wide blur", chips(12)],
+  [
+    "one light sheet in an untinted glass group",
+    page(NAVY, group(GLASS, `${sheets(HAZE)}${text("#fff")}`)),
+  ],
+  [
+    "glass chips next to each other in a tinted glass panel",
+    page(
+      "#172554",
+      group(
+        `background: rgba(255, 255, 255, 0.1); ${GLASS}`,
+        `<span style="display: inline-block; margin-right: 8px; padding: 4px 10px; background: rgba(255, 255, 255, 0.1); ${GLASS}; color: #fff; font: 13px/20px Arial">Chip</span>`.repeat(
+          3
+        )
+      )
+    ),
+  ],
   ["sheets nobody sees", page("#0f172a", HIDDEN)],
 ];
 
@@ -260,5 +297,16 @@ describe("contrast on sheets of glass in one group", () => {
     await settle(engine);
 
     expect(tiers(engine)).not.toStrictEqual([]);
+  });
+
+  it("adds the inset shadow of the box to the tint beside the text", async () => {
+    show(
+      `<div style="position: relative; padding: 8px; box-shadow: inset 0 0 0 999px rgba(0, 0, 0, 0.06)"><div style="position: absolute; inset: 0; background: rgba(59, 130, 246, 0.12)"></div>${text("#6b6b6b")}</div>`
+    );
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(tiers(engine)).toStrictEqual([REPLAYS ? "certain" : "review"]);
   });
 });

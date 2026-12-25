@@ -124,16 +124,14 @@ import { filmed } from "../core/film";
 import { focusRing } from "../core/focus-ring";
 import {
   depthOf,
-  glassesIn,
+  glassesOver,
   glassy,
   groupAbove,
   holdsFlat,
-  meets,
   pseudoGlass,
   rootAbove,
   rootsBackdrop,
   sheeted,
-  sheetBox,
   sheetsUnder,
   underRoot,
 } from "../core/glass";
@@ -3853,8 +3851,6 @@ const echoOf = (
   return null;
 };
 
-const GLASS_REACH = 24;
-
 const glassTones = (el: Element): Rgba[] | null => {
   const tones: Rgba[] = [];
 
@@ -3893,7 +3889,7 @@ const toneKey = ({ a, b, g, r }: Rgba): string => `${r},${g},${b},${a}`;
 
 const MAX_ECHOES = 6;
 
-type Repeats = { count: number; sheets: readonly Element[] };
+type Repeats = { count: number; laps: number; sheets: readonly Element[] };
 
 const distinct = (tones: readonly Rgba[]): Rgba[] => [
   ...new Map(tones.map((tone) => [toneKey(tone), tone])).values(),
@@ -3901,12 +3897,14 @@ const distinct = (tones: readonly Rgba[]): Rgba[] => [
 
 const repeatsOf = (
   tones: readonly Rgba[] | null,
-  { count, sheets }: Repeats
+  { count, laps, sheets }: Repeats
 ): readonly Rgba[] => {
-  const laps = Math.max(1, count / 2);
-  const own = sheets.map(
-    (el) => glassTones(el)?.map((tone) => repeated(tone, laps)) ?? null
-  );
+  const own =
+    laps === 0
+      ? []
+      : sheets.map(
+          (el) => glassTones(el)?.map((tone) => repeated(tone, laps)) ?? null
+        );
 
   if (tones === null || own.includes(null)) {
     return SHADES;
@@ -3920,32 +3918,19 @@ const repeatsOf = (
   return known.length > MAX_ECHOES ? SHADES : known;
 };
 
-const glassBlur = (el: Element): number =>
-  Math.max(
-    ...[null, ...PSEUDOS].map((pseudo) => {
-      const style = getComputedStyle(el, pseudo);
-
-      return glassy(style)
-        ? blurOf(style.backdropFilter) || GLASS_REACH / 3
-        : 0;
-    })
-  );
-
 const glassBeside = (
   node: Element,
   root: Element,
   box: DOMRect,
   ctx: RuleContext
 ): Repeats => {
-  const reach = glassBlur(node) * 3;
-  const sheets = glassesIn(root, ctx).filter(
-    (el) =>
-      meets(sheetBox(el, ctx), box, reach) &&
-      !holdsFlat(node, el) &&
-      !paintsAbove(el, node)
+  const sheets = glassesOver(root, box, ctx).filter(
+    (el) => !holdsFlat(node, el) && !paintsAbove(el, node)
   );
 
-  return { count: 2 ** depthOf(sheets, ctx), sheets };
+  const count = 2 ** depthOf(sheets, ctx);
+
+  return { count, laps: count / 2, sheets };
 };
 
 type Known = {
@@ -4007,6 +3992,7 @@ const sheetEchoes = (
         lifted
           ? repeatsOf(echo.tones, {
               count: 2 ** depth - 1,
+              laps: 2 ** (depth - 1) - 1,
               sheets,
             })
           : SHADES
@@ -10774,7 +10760,7 @@ const cloakOver = (
     walked.maybe.some(({ above }) => above) ||
     walked.tints.some(({ slot }) => slot === null);
 
-  if (last === -1 && !covered) {
+  if (last === -1 && !covered && walked.maybe.length === 0) {
     return { from: null, inks: null, views: null };
   }
 
