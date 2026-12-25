@@ -644,11 +644,34 @@ const dimsView = (
 
 const FAINT = 0.1;
 
+const SHADE = 0.3;
+
+const shadesAll = (s: CSSStyleDeclaration): boolean => {
+  if (
+    !s.backgroundImage.includes("-gradient(") ||
+    s.backgroundSize !== "auto" ||
+    s.maskImage !== "none"
+  ) {
+    return false;
+  }
+
+  const stops = stopTones(s.backgroundImage) ?? [];
+  const alphas = stops.map(({ a }) => a * Number(s.opacity));
+  const base = parseColor(s.backgroundColor)?.rgba.a ?? 1;
+
+  return (
+    alphas.length > 0 &&
+    Math.min(...alphas) >= SHADE &&
+    Math.max(...alphas) < 1 &&
+    base * Number(s.opacity) < 1
+  );
+};
+
 const sheer = (s: CSSStyleDeclaration): boolean => {
   const alpha =
     (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
 
-  return alpha >= FAINT && alpha < 1;
+  return (alpha >= FAINT && alpha < 1) || shadesAll(s);
 };
 
 const dims = (el: Element, s: CSSStyleDeclaration): boolean =>

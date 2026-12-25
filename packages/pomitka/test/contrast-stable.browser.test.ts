@@ -219,6 +219,29 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it("skips text under an Axeptio banner that dims the page with a gradient (gladia.io)", async () => {
+    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Speech to text for every team</p><div id="axeptio" style="position:relative;z-index:9999"></div>`;
+
+    const shadow = document
+      .querySelector("#axeptio")
+      ?.attachShadow({ mode: "open" });
+
+    if (!shadow) {
+      throw new Error("no shadow root");
+    }
+
+    shadow.innerHTML = `<style>.overlay{position:fixed;inset:0;z-index:20}.overlay::before{content:"";position:absolute;inset:0;opacity:.6;background:radial-gradient(50vh, rgb(87, 61, 61), rgb(74, 12, 12))}</style><div class="overlay" id="overlay"><div style="position:absolute;left:100px;top:100px;width:300px;height:200px;background:#080000"></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `overlay:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
   it("skips text under an iubenda banner that dims the page with a pseudo-element and judges it once the banner goes", async () => {
     document.body.innerHTML = `<style>#banner{position:fixed;inset:0;display:flex;align-items:flex-end;overflow:hidden;pointer-events:none;z-index:99999998}#banner::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5)}</style><p id="dimmed" style="${TEXT}color:#999">The new Payments API</p><p id="fine" style="${TEXT}color:#333">Read the docs</p><div id="banner"><div style="position:relative;z-index:2;width:100%;padding:20px;background:#fff"><p id="title" style="${TEXT}color:#222">Your privacy matters</p></div></div>`;
 
@@ -252,6 +275,10 @@ describe("contrast decided without the viewport", () => {
       "inset: auto 0 0 auto; width: 200px; height: 200px; filter: blur(600px); background: rgba(0,0,0,.5)",
     ],
     ["a faint tint", "background: rgba(0,0,0,.03)"],
+    [
+      "a glow that fades out",
+      "background: radial-gradient(rgba(80,40,200,.4), rgba(80,40,200,0))",
+    ],
   ])("doesn't take %s for a dimmed page", async (_name, style) => {
     document.body.innerHTML = `<style>#shell{position:fixed;inset:0;pointer-events:none;z-index:9}#shell::before{content:"";position:fixed;inset:0;${style}}</style><p id="faint" style="${TEXT}color:#999">Latest topics</p><div id="shell"></div>`;
 
