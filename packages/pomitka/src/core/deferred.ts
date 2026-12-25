@@ -1,7 +1,8 @@
 import type { RuleContext } from "../types";
-import { safeMatches } from "./css-index";
+import { readableRules, safeMatches } from "./css-index";
+import type { Matched } from "./css-index";
 import { derived, flatSheet, sheetsFor } from "./css-rules";
-import type { FlatItem, FlatSheet } from "./css-rules";
+import type { FlatSheet } from "./css-rules";
 import { attrOf } from "./el";
 
 const FILL = "background-image";
@@ -10,96 +11,89 @@ const LAZY_NAME = /lazy/iu;
 
 const PICTURE = /url\(|gradient\(|image-set\(/u;
 
-const FILL_SETTING = "background_background";
+const SWITCHES: ReadonlyMap<string, RegExp> = new Map([[FILL, /^none$/u]]);
 
-type Fills = {
-  blind: boolean;
-  pictures: readonly string[];
-  switches: readonly string[];
-};
+const PICTURES: ReadonlyMap<string, RegExp> = new Map([
+  [FILL, /^$|url\(|gradient\(|image-set\(|var\(/u],
+]);
 
-const FILLS = new WeakMap<FlatSheet, Fills>();
+const FILL_SETTING = /"background_background"\s*:\s*"[^"]/u;
 
-const NO_FILLS: Fills = { blind: true, pictures: [], switches: [] };
+const VARIABLE = /var\(\s*(?<name>--[^\s,)]+)/gu;
 
-const selectorsOf = (items: readonly FlatItem[]): string[] => [
-  ...new Set(items.map(({ selector }) => selector)),
-];
+const isSwitch = (style: CSSStyleDeclaration, selector: string): boolean =>
+  LAZY_NAME.test(selector) &&
+  style.getPropertyValue(FILL) === "none" &&
+  style.getPropertyPriority(FILL) === "important";
 
-const fillsIn = (sheet: CSSStyleSheet): Fills => {
+const SWITCHING = new WeakMap<FlatSheet, boolean>();
+
+const switchesIn = (sheet: CSSStyleSheet): boolean => {
   const flat = flatSheet(sheet);
 
-  if (flat === null) {
-    return NO_FILLS;
-  }
-
-  return derived(FILLS, flat, () => {
-    const items = flat.items.filter(({ names }) => names.includes(FILL));
-
-    return {
-      blind: flat.unreadable,
-      pictures: selectorsOf(
-        items.filter(({ style }) => PICTURE.test(style.getPropertyValue(FILL)))
-      ),
-      switches: selectorsOf(
-        items.filter(
-          ({ selector, style }) =>
-            LAZY_NAME.test(selector) &&
-            style.getPropertyValue(FILL) === "none" &&
-            style.getPropertyPriority(FILL) === "important"
-        )
-      ),
-    };
-  });
+  return (
+    flat !== null &&
+    derived(SWITCHING, flat, () =>
+      flat.items.some(
+        ({ names, selector, style }) =>
+          names.includes(FILL) && isSwitch(style, selector)
+      )
+    )
+  );
 };
 
-const newFills = (): Map<Node, Fills> => new Map();
+const newRoots = (): Map<Node, boolean> => new Map();
 
-const fillsFor = (el: Element, ctx: RuleContext): Fills => {
-  const known = ctx.pass("deferred:fills", newFills);
+const switchesPictures = (el: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("deferred:switches", newRoots);
   const root = el.getRootNode();
-  let fills = known.get(root);
+  const switched = known.get(root) ?? sheetsFor(el).some(switchesIn);
 
-  if (fills === undefined) {
-    const sheets = sheetsFor(el).map(fillsIn);
+  known.set(root, switched);
 
-    fills = {
-      blind: sheets.some(({ blind }) => blind),
-      pictures: sheets.flatMap(({ pictures }) => pictures),
-      switches: sheets.flatMap(({ switches }) => switches),
-    };
-
-    known.set(root, fills);
-  }
-
-  return fills;
+  return switched;
 };
 
-const switchesPictures = (el: Element, ctx: RuleContext): boolean =>
-  fillsFor(el, ctx).switches.length > 0;
+const selectorOf = ({ style }: Matched): string =>
+  style.parentRule instanceof CSSStyleRule ? style.parentRule.selectorText : "";
 
-const matchesAny = (el: Element, selectors: readonly string[]): boolean =>
-  selectors.some((selector) => safeMatches(el, selector) === true);
+const applies = (el: Element, rule: Matched): boolean =>
+  rule.exact || safeMatches(el, selectorOf(rule)) === true;
 
-const namesPicture = (el: Element, pictures: readonly string[]): boolean =>
-  (el instanceof HTMLElement && PICTURE.test(el.style.backgroundImage)) ||
-  (attrOf(el, "data-settings")?.includes(FILL_SETTING) === true &&
-    getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)") ||
-  matchesAny(el, pictures);
+const holdsPicture = (el: Element, style: CSSStyleDeclaration): boolean => {
+  const value =
+    style.getPropertyValue(FILL) || style.getPropertyValue("background");
+
+  return (
+    PICTURE.test(value) ||
+    [...value.matchAll(VARIABLE)].some(({ groups }) =>
+      PICTURE.test(getComputedStyle(el).getPropertyValue(groups?.name ?? ""))
+    )
+  );
+};
+
+const settingsNameFill = (el: Element): boolean =>
+  FILL_SETTING.test(attrOf(el, "data-settings") ?? "") &&
+  getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)";
 
 type Held = "maybe" | "no" | "yes";
 
 const heldNow = (el: Element, ctx: RuleContext): Held => {
-  const { blind, pictures, switches } = fillsFor(el, ctx);
+  const switched = readableRules(el, SWITCHES, ctx).found.some(
+    (rule) => isSwitch(rule.style, selectorOf(rule)) && applies(el, rule)
+  );
 
-  if (
-    !matchesAny(el, switches) ||
-    getComputedStyle(el).backgroundImage !== "none"
-  ) {
+  if (!switched || getComputedStyle(el).backgroundImage !== "none") {
     return "no";
   }
 
-  if (namesPicture(el, pictures)) {
+  const { blind, found } = readableRules(el, PICTURES, ctx);
+
+  if (
+    (el instanceof HTMLElement && holdsPicture(el, el.style)) ||
+    settingsNameFill(el) ||
+    found.some((rule) => holdsPicture(el, rule.style) && applies(el, rule))
+  ) {
     return "yes";
   }
 
@@ -117,4 +111,17 @@ const pictureHeld = (el: Element, ctx: RuleContext): Held => {
   return held;
 };
 
-export { pictureHeld, switchesPictures };
+const newInside = (): Map<Element, Element[]> => new Map();
+
+const heldInside = (parent: Element, ctx: RuleContext): Element[] => {
+  const known = ctx.pass("deferred:inside", newInside);
+  const inside =
+    known.get(parent) ??
+    [...parent.children].filter((child) => pictureHeld(child, ctx) !== "no");
+
+  known.set(parent, inside);
+
+  return inside;
+};
+
+export { heldInside, pictureHeld, switchesPictures };

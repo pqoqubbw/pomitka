@@ -1005,6 +1005,36 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.e-con{--photo:url(/a.jpg)}.hero{background:var(--photo) center/cover}</style><div style="background:#fff"><section class="e-con hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
+    name: "Elementor section whose photo comes from a variable",
+    why: "the variable still holds the photo while the page switches it off",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}@media print{.hero{background-image:url(/a.jpg)}}</style><div style="background:#fff"><section class="e-con hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#ccc">Merge every channel</h2></section></div>`,
+    name: "Elementor section whose photo is for print only",
+    why: "the photo never shows on a screen",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.hero:hover{background-image:url(/a.jpg)}</style><div style="background:#fff"><section class="e-con hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#ccc">Merge every channel</h2></section></div>`,
+    name: "Elementor section whose photo shows on hover",
+    why: "the section has no photo at rest",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.hero{background-image:url(/a.jpg)}</style><div style="background:#fff"><section class="e-con hero" style="padding:40px;opacity:.99"><div style="background:#fff;padding:20px"><h2 id="t" style="margin:0;font:30px Arial;color:#ccc">Merge every channel</h2></div></section></div>`,
+    name: "white card in an Elementor section at 99% opacity",
+    why: "the card hides the photo, and one percent changes nothing",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}</style><div style="background:#fff"><section class="e-con" data-settings='{"background_background":""}' style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#ccc">Merge every channel</h2></section></div>`,
+    name: "Elementor section with an empty background setting",
+    why: "the setting names no background",
+  },
+  {
+    expect: { "#t": "review" },
     html: `<div data-bg="/a.jpg" style="width:600px;height:200px;background:#fbf3e0"><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fff">Essay title</h2></div>`,
     name: "heading in a box whose background image loads on scroll",
     why: "data-bg names a picture the box does not show yet",

@@ -50,7 +50,7 @@ import {
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
-import { pictureHeld, switchesPictures } from "../core/deferred";
+import { heldInside, pictureHeld, switchesPictures } from "../core/deferred";
 import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
@@ -15511,7 +15511,7 @@ const heldAround = (
 
   for (let at: Element | null = el; at !== null; at = parentOf(at)) {
     held.push(
-      ...[at, ...at.children].filter((node) => {
+      ...[at, ...heldInside(at, ctx)].filter((node) => {
         const state = pictureHeld(node, ctx);
 
         return state === "yes" || (blank && state === "maybe");
@@ -15524,6 +15524,28 @@ const heldAround = (
   }
 
   return held;
+};
+
+const NEARLY_OPAQUE = 0.98;
+
+const cardUnder = (text: DOMRect, ctx: RuleContext): Element | null => {
+  const { floor } = floorOf(CHAIN, text, ctx);
+
+  if (floor !== null) {
+    return floor;
+  }
+
+  const remains = CHAIN.reduce(
+    (product, node) => product * readLayer(node, ctx).opacity,
+    1
+  );
+
+  return remains < NEARLY_OPAQUE
+    ? null
+    : (CHAIN.find(
+        (node) =>
+          readLayer(node, ctx).bg.a >= 1 && contains(fillOf(node, ctx), text)
+      ) ?? null);
 };
 
 const awaitsPicture = (
@@ -15543,7 +15565,7 @@ const awaitsPicture = (
   }
 
   const text = lettersBox(el, ctx);
-  const { floor } = floorOf(CHAIN, text, ctx);
+  const floor = cardUnder(text, ctx);
   const pending = switched
     ? [
         ...images,
