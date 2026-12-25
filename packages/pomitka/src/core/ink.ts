@@ -213,4 +213,42 @@ const lettersMeet = (
   return one === null || other === null || inksMeet(one, other.map(moved));
 };
 
-export { inkOf, inkRects, inksMeet, lettersMeet };
+const BARE_PART = 0.75;
+
+const EDGE = 0.01;
+
+const overlapOf = (a: DOMRect, b: DOMRect): number =>
+  Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+  Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+
+const inkUnder = (
+  el: Element,
+  covers: readonly DOMRect[]
+): "bare" | "cut" | "gone" => {
+  const lines = inkRects(el);
+
+  if (
+    lines.every((line) =>
+      covers.some(
+        (cover) => overlapOf(line, cover) >= line.width * line.height - EDGE
+      )
+    )
+  ) {
+    return "gone";
+  }
+
+  const units = lettersOf(el) ?? lines;
+  const bare = units.filter((unit) => {
+    let hidden = 0;
+
+    for (const cover of covers) {
+      hidden += overlapOf(unit, cover);
+    }
+
+    return hidden <= unit.width * unit.height * (1 - BARE_PART);
+  });
+
+  return bare.length > 0 && bare.length * 2 >= units.length ? "bare" : "cut";
+};
+
+export { inkOf, inkRects, inksMeet, inkUnder, lettersMeet };

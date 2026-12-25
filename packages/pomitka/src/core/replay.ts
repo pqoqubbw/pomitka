@@ -214,7 +214,13 @@ type Request = {
   ) => Rgba[][] | null;
 };
 
-type Witness = { best: number; seen: number; back: Rgba; ink: Rgba };
+type Witness = {
+  best: number;
+  seen: number;
+  back: Rgba;
+  ink: Rgba;
+  bare: boolean;
+};
 
 type Spot = { seen: number; back: Rgba; ink: Rgba };
 
@@ -1096,6 +1102,8 @@ const LETTER = once(() => /[\p{L}\p{N}]/u);
 const MAX_LETTERS = 400;
 
 const LETTER_PAD = 0.25;
+
+const BARE_ROWS = 0.75;
 
 const lettersOf = (el: Element): DOMRect[] | null => {
   const range = DOC.createRange(document);
@@ -9876,9 +9884,14 @@ const inClip = (rect: DOMRect, clip: Box): DOMRect | null => {
 const lettersIn = (
   scene: Scene,
   letters: () => readonly DOMRect[],
-  win: Box
+  { twin, win }: { twin: boolean; win: Box }
 ): Box[] => {
-  if (scene.open || scene.pin !== null || scene.frame !== null) {
+  if (
+    (twin && scene.above.size === 0) ||
+    scene.open ||
+    scene.pin !== null ||
+    scene.frame !== null
+  ) {
     return [];
   }
 
@@ -9902,10 +9915,13 @@ const lettersIn = (
     }
   }
 
-  const pad = Math.max(
-    1,
-    (leadingNumber(getComputedStyle(scene.el).fontSize) || 0) * LETTER_PAD
-  );
+  const pad =
+    scene.above.size > 0
+      ? 0
+      : Math.max(
+          1,
+          (leadingNumber(getComputedStyle(scene.el).fontSize) || 0) * LETTER_PAD
+        );
   const out: Box[] = [];
 
   for (const letter of letters()) {
@@ -10085,7 +10101,7 @@ const drafted = (
 
   const { below, top } = stages;
   const twin = twinned(scene, ink);
-  const shown = twin ? [] : lettersIn(scene, letters, win);
+  const shown = lettersIn(scene, letters, { twin, win });
   const waits = either(stages, "loading");
   const blank = either(stages, "blank");
   const sampling = either(stages, "sampling");
@@ -10756,6 +10772,7 @@ const traceless = (best: number, seen: number, twin: boolean): boolean =>
   best === 0 || (twin && seen === 1);
 
 type Tally = {
+  bare: number;
   worst: number;
   best: number;
   seen: number;
@@ -10777,6 +10794,7 @@ const tallyOf = (
 ): Tally => {
   const { back, fore } = read;
   const tally: Tally = {
+    bare: 0,
     best: 0,
     lighter: true,
     seen: 0,
@@ -10793,6 +10811,8 @@ const tallyOf = (
   }
 
   for (let y = span.y0; y < span.y1; y += 1) {
+    let least = Number.POSITIVE_INFINITY;
+
     for (let x = span.x0; x < span.x1; x += 1) {
       const cell = ((y - span.y0) * (span.x1 - span.x0) + x - span.x0) * 3;
       const backLow = lumaAt(BACK_NEAR.low, cell);
@@ -10806,6 +10826,8 @@ const tallyOf = (
       } else if (backLow > inkHigh) {
         near = ratioOf(backLow, inkHigh);
       }
+
+      least = Math.min(least, near);
 
       const at = (y * win.width + x) * 3;
       const over = ratioOf(
@@ -10833,17 +10855,25 @@ const tallyOf = (
         tally.lighter = over >= under;
       }
     }
+
+    tally.bare += least > 1 ? 1 : 0;
   }
 
   return tally;
 };
 
-const witnessOf = ({ read }: Pass, ink: Rgba, tally: Tally): Witness => {
+const witnessOf = (
+  { read }: Pass,
+  ink: Rgba,
+  tally: Tally,
+  rows = 0
+): Witness => {
   const { back, fore } = read;
   const strokes = tally.lighter ? fore?.high : fore?.low;
 
   return {
     back: colorAt(tally.lighter ? back.low : back.high, tally.spot),
+    bare: rows > 0 && tally.bare >= rows * BARE_ROWS,
     best: tally.best,
     ink:
       strokes === undefined ? { ...ink, a: 1 } : colorAt(strokes, tally.spot),
@@ -10898,6 +10928,7 @@ const judge = (plan: Plan, read: Read): Outcome | null => {
     win,
   };
   const whole: Tally = {
+    bare: 0,
     best: 0,
     lighter: true,
     seen: 0,
@@ -10937,9 +10968,11 @@ const judge = (plan: Plan, read: Read): Outcome | null => {
       evenUnder(plan, read),
     letters: plan.blank
       ? []
-      : plan.letters.map((letter) =>
-          witnessOf(pass, ink, tallyOf(pass, spanOf(letter, win)))
-        ),
+      : plan.letters.map((letter) => {
+          const span = spanOf(letter, win);
+
+          return witnessOf(pass, ink, tallyOf(pass, span), span.y1 - span.y0);
+        }),
     loose: false,
     spot: null,
     veiled: plan.veiled,
@@ -11042,6 +11075,7 @@ const verdictOf = (plan: Plan, shot: Shot, cells: Pair): Outcome | null => {
         even: seen.even && other.even,
         letters: seen.letters.map((letter, at) => ({
           ...letter,
+          bare: letter.bare && other.letters[at]?.bare === true,
           best: Math.max(
             letter.best,
             other.letters[at]?.best ?? Number.POSITIVE_INFINITY

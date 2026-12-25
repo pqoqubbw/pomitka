@@ -854,6 +854,42 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "covered text is not visible",
   },
   {
+    expect: { "#t": "safe" },
+    html: `<div style="position:relative;width:300px;background:#fff"><p id="t" style="margin:0;font:16px/24px sans-serif;color:#999">Latest topics</p><div style="position:absolute;inset:0;background:#fff"></div></div>`,
+    name: "text under an opaque box of its own size",
+    why: "covered text is not visible, however tight the cover is",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:300px;background:#fff"><p id="t" style="margin:0;font:16px/24px sans-serif;color:#999">Latest topics</p><div style="position:absolute;inset:8px 0;background:#fff"></div></div>`,
+    name: "text of which an opaque box leaves thin strips",
+    why: "no letter is whole, so nobody can tell what the strips are",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:300px;background:#fff"><p id="t" style="margin:0;font:16px/24px sans-serif;color:#999">Latest topics</p><div style="position:absolute;inset:0 0 0 30px;background:#fff"></div></div>`,
+    name: "text with most letters under an opaque box",
+    why: "only the first letters are visible",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="position:relative;width:300px;background:#fff"><p id="t" style="margin:0;font:16px/24px sans-serif;color:#999">Latest topics</p><div style="position:absolute;inset:0 0 0 80px;background:#fff"></div></div>`,
+    name: "text with its last letters under an opaque box",
+    why: "most letters are visible at 2.85:1",
+  },
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: `<h2 style="position:relative;margin:20px;width:700px;font:700 64px/60px Arial;color:#0c0d0e"><span id="t" style="position:relative;z-index:1;background:#e3f2fd;color:#2ab3fd;padding:0 10px">Manage people</span><br><span style="position:relative;z-index:1;background:#e3f2fd;color:#2ab3fd;padding:0 10px"><span style="color:#0c0d0e">without extra tools</span></span></h2>`,
+    name: "potok.io highlighted heading whose next line overlaps its descenders",
+    why: "every letter is visible from the top to below the baseline, at 2.05:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<h2 style="position:relative;margin:20px;width:700px;font:700 64px/30px Arial;color:#0c0d0e"><span id="t" style="position:relative;z-index:1;background:#e3f2fd;color:#2ab3fd;padding:0 10px">Manage people</span><br><span style="position:relative;z-index:1;background:#e3f2fd;color:#2ab3fd;padding:0 10px"><span style="color:#0c0d0e">without extra tools</span></span></h2>`,
+    name: "highlighted heading half under the next line",
+    why: "the next line hides the lower half of every letter",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<div style="background:#000"><p id="t" style="${BASE}color:#222">near black on black</p></div>`,
     name: "near black on black",

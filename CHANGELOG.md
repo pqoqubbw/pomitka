@@ -276,6 +276,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` fails text with a soft shadow on a button that keeps a second, hidden layer under its fill. It used to stay `review` although the text failed on the painted color, shadow included.
 - `contrast` checks the words on a page whose `font-family` lists an icon font, such as Material Icons, as a fallback. It took every text for an icon and said nothing. Only the first font in the list counts now.
 - `contrast` reads a background in the old `-webkit-gradient()` syntax, which some older build tools still emit. It used to ask.
+- `contrast` no longer fails text that lies under an opaque box of its own size, and asks "Contrast?" when such a box hides most of its letters. When a box or the next highlighted line covers only the edge of a faint text, the text now fails for certain.
 
 ## 0.0.3 (2026-12-15)
 

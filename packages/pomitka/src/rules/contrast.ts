@@ -153,7 +153,7 @@ import {
   stopTones,
 } from "../core/hull";
 import { setInIcons } from "../core/icon-font";
-import { inkOf, inkRects } from "../core/ink";
+import { inkOf, inkRects, inkUnder } from "../core/ink";
 import {
   BORDER_SIDES,
   HUMAN_TEXT,
@@ -6487,6 +6487,22 @@ const overOf = ({ backs, floor, text }: Mixes): Over => {
   return { backs: [sorted[0] ?? WHITE, sorted.at(-1) ?? WHITE], floor, text };
 };
 
+const uncut = (el: Element, found: Finding | null): Finding | null => {
+  if (found?.tier !== "certain" || HIDDEN.over.length === 0) {
+    return found;
+  }
+
+  const ink = inkUnder(el, HIDDEN.over);
+
+  if (ink === "gone") {
+    return null;
+  }
+
+  return ink === "bare"
+    ? found
+    : { ...found, reason: COVERED_REASON, tier: "review" };
+};
+
 const failsOverAny = (
   el: Element,
   sample: Sample,
@@ -6513,6 +6529,7 @@ const failsOverAny = (
   const [ink, back] = pair;
 
   HIDDEN.by = false;
+  HIDDEN.over = [];
 
   const found = verdict(
     {
@@ -6551,7 +6568,7 @@ const failsOverAny = (
     )
   );
 
-  return HIDDEN.by ? null : found;
+  return HIDDEN.by ? null : uncut(el, found);
 };
 
 const mixesOver = (
@@ -8757,7 +8774,7 @@ const spillHolds = (node: Element, judge: Judge, tones: Tones): boolean => {
   return fails ? holds === false : holds === true;
 };
 
-const HIDDEN = { by: false };
+const HIDDEN: { by: boolean; over: DOMRect[] } = { by: false, over: [] };
 
 const GLYPH_SPILL = 0.25;
 
@@ -8918,16 +8935,24 @@ const screensOver = (
   const layer = readLayer(node, ctx);
   const box = paintedBox(fillOf(node, ctx), layer.style);
 
-  return (
-    layer.bg.a >= 1 &&
-    layer.style.visibility === "visible" &&
-    box !== null &&
-    plainScreen(node, judge.el) &&
-    solidPaint(layer.style) &&
-    uprightIn(node, ctx) &&
-    paintsOver(node, judge.el) &&
-    keepsPaint(node, judge, box, ctx)
-  );
+  if (
+    layer.bg.a < 1 ||
+    layer.style.visibility !== "visible" ||
+    box === null ||
+    !plainScreen(node, judge.el) ||
+    !solidPaint(layer.style) ||
+    !uprightIn(node, ctx) ||
+    !paintsOver(node, judge.el) ||
+    !keepsPaint(node, judge, box, ctx)
+  ) {
+    return false;
+  }
+
+  if (sweptOver(judge.el, node, box, judge.text)) {
+    HIDDEN.over.push(box);
+  }
+
+  return true;
 };
 
 type Blend = (b: number, s: number) => number;
@@ -12431,6 +12456,7 @@ const failed = (
   }
 
   HIDDEN.by = false;
+  HIDDEN.over = [];
 
   const found = verdict(
     {
@@ -12463,7 +12489,7 @@ const failed = (
     )
   );
 
-  return HIDDEN.by ? null : found;
+  return HIDDEN.by ? null : uncut(el, found);
 };
 
 const FADE_STEPS = 16;
@@ -14199,6 +14225,12 @@ const failsBare = (found: Finding | null, need: number): boolean =>
   typeof found.data?.ratio === "number" &&
   found.data.ratio < need;
 
+const mostlyBare = ({ letters }: Outcome): boolean => {
+  const bare = letters.filter((letter) => letter.bare).length;
+
+  return bare > 0 && bare * 2 >= letters.length;
+};
+
 const veiledFailure = (
   sample: Sample,
   found: Finding | null,
@@ -14207,7 +14239,11 @@ const veiledFailure = (
 ): Finding | null => {
   const need = needOf(sample, ctx);
 
-  if (found === null || !failsBare(found, need) || outcome.worst <= 1) {
+  if (
+    found === null ||
+    !failsBare(found, need) ||
+    (outcome.worst <= 1 && !mostlyBare(outcome))
+  ) {
     return found;
   }
 
