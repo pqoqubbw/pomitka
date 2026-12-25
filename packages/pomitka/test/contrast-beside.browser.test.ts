@@ -1229,6 +1229,26 @@ describe("contrast of text beside decoration that never reaches it", () => {
     expect(verdictsOf(engine).row).toBe("certain");
   });
 
+  it("passes a button over the hidden skeleton it replaced, which still pulses (polygon.io)", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      @keyframes pulse { 50% { opacity: 0.5 } }
+      #cell { display: grid; width: 300px; font: 14px/20px Arial }
+      #cell > div { grid-area: 1 / 1 }
+      span { display: inline-block; padding: 8px 12px; border-radius: 6px; background: #eee; animation: pulse 2s infinite }
+      #button { display: inline-block; margin: 0; padding: 8px 12px; background: #155dfc; color: #fff }</style>
+      <div id="cell"><div style="visibility: hidden"><span>Create account</span></div><div><p id="button">Create account</p></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+    await sleep(OPEN_MS * 2);
+    document.querySelector("#button")?.setAttribute("class", "ready");
+    await settle(engine);
+
+    expect(verdictsOf(engine).button).toBe("pass");
+  });
+
   it("keeps one verdict for prices that scroll under an arrow button (decrypt.co)", async () => {
     document.body.innerHTML = `<style>${BASE}
       #list { position: relative; width: 600px; margin: 20px; background: #fff; font: 16px/24px Arial }
