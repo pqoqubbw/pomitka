@@ -20,7 +20,10 @@ const CASES: [name: string, html: string, tiers: string[]][] = [
   ["on the last dot", bar(40, { dots: DOTS }), ["review"]],
   [
     "on the last dot of a plain box",
-    bar(40, { dots: `${DOTS}; display: block`, host: "display: block" }),
+    bar(40, {
+      dots: `${DOTS}; display: block; height: 24px`,
+      host: "display: block",
+    }),
     ["review"],
   ],
   ["on the first dot", bar(10), ["review"]],
