@@ -252,6 +252,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` counts an image, a frame or a video it can't read under a color filter as something that may be see-through. A foreign logo with `filter: brightness(0) invert(1)` next to white text could give a false `certain` at 1:1, and a darkened one on a white page could hide text that fails.
 - `contrast` considers that a looping pseudo-element inside a box with `opacity` or a filter can fade out. It used to judge the text as if the pseudo-element were always there.
 - `contrast` reads a neighbor under a glass panel only when it knows all the neighbor paints. Generated words, a pseudo-element in the flow of the neighbor, and a looping fill or shadow give `review` there. Some of them used to give a false `certain`.
+- `contrast` reads background images set with `image-set()` when every option is for the same screen density and has a type each browser can draw.
+- `contrast` no longer asks about text that small particles fly past, such as falling snow or shooting stars in an endless loop. The question used to come and go when a page paused its particles off screen. A particle that is large, slow, or stops over the text still leaves it at `review`.
 
 ## 0.0.3 (2026-12-15)
 

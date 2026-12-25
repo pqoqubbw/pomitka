@@ -4,6 +4,7 @@ import { DOC } from "./doc";
 import type { Answer } from "./fetch";
 import { askFor } from "./fetch";
 import { URL_ONLY } from "./keywords";
+import { argsOfList } from "./layers";
 import { NATIVE_PROMISE } from "./native";
 import { filterGrowth } from "./svg-growth";
 import { SVG_NS, HTML_NS } from "./text";
@@ -26,10 +27,40 @@ type Drawing = {
   view: readonly [number, number] | null;
 };
 
-const URL_IN = /url\("(?<url>[^"]+)"\)/gu;
+const SET = /^(?:-webkit-)?image-set\((?<options>.*)\)$/su;
+
+const PLAIN_OPTION =
+  /^(?<image>url\("[^"]+"\)) 1(?:dppx|x)(?: type\("(?<type>[^"]*)"\))?$/u;
+
+const KNOWN_TYPES: ReadonlySet<string> = new Set([
+  "image/avif",
+  "image/gif",
+  "image/jpeg",
+  "image/png",
+  "image/svg+xml",
+  "image/webp",
+]);
+
+const chosenIn = (layer: string): string => {
+  const options = SET.exec(layer)?.groups?.options;
+
+  if (options === undefined) {
+    return layer;
+  }
+
+  const read = argsOfList(options).map(
+    (option) => PLAIN_OPTION.exec(option)?.groups
+  );
+  const known = read.every(
+    (option) =>
+      option !== undefined && KNOWN_TYPES.has(option.type ?? "image/png")
+  );
+
+  return (known ? read[0]?.image : undefined) ?? "";
+};
 
 const soleUrl = (layer: string): string | undefined =>
-  URL_ONLY.exec(layer)?.groups?.url;
+  URL_ONLY.exec(chosenIn(layer))?.groups?.url;
 
 const DATA_URL = /^data:(?<head>[^,]*),(?<body>.*)$/su;
 
@@ -1018,8 +1049,8 @@ const start = (url: string): void => {
 };
 
 const noteImages = (value: string): void => {
-  for (const match of value.matchAll(URL_IN)) {
-    const url = match.groups?.url;
+  for (const layer of argsOfList(value)) {
+    const url = soleUrl(layer);
 
     if (url !== undefined) {
       start(url);

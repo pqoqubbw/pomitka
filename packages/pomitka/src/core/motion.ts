@@ -1309,6 +1309,7 @@ export {
   passagesOver,
   roams,
   scrubbed,
+  shiftOf,
   slidIn,
   stirring,
   tints,

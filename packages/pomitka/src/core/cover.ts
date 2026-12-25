@@ -34,6 +34,7 @@ import {
   visibleShadow,
 } from "./fills";
 import type { Free, Tones } from "./fills";
+import { passing } from "./flakes";
 import { FOREIGN } from "./foreign";
 import { frosted, canClip, holdsAbsolute } from "./holds";
 import { gradientHull, stopTones } from "./hull";
@@ -1804,18 +1805,29 @@ const heldIn = (
     ? { ...walk, clips: clipsOf(el, s, walk, index) }
     : walk;
 
+const leftOut = (el: Element, ctx: RuleContext): boolean =>
+  ctx.isOwn(el) ||
+  isStubbed(el) ||
+  tagOf(el).startsWith("pomitka") ||
+  matchesOf(el, FOREIGN);
+
+const skipsFlake = (el: Element, index: Index, ctx: RuleContext): boolean => {
+  const passes = passing(el, ctx);
+
+  for (const part of passes ? el.querySelectorAll("*") : []) {
+    index.orders.set(part, index.orders.size);
+  }
+
+  return passes;
+};
+
 const visit = (
   el: Element,
   from: Walk,
   index: Index,
   ctx: RuleContext
 ): Walk | null => {
-  if (
-    ctx.isOwn(el) ||
-    isStubbed(el) ||
-    tagOf(el).startsWith("pomitka") ||
-    matchesOf(el, FOREIGN)
-  ) {
+  if (leftOut(el, ctx)) {
     return null;
   }
 
@@ -1832,6 +1844,10 @@ const visit = (
   const order = index.orders.size;
 
   index.orders.set(el, order);
+
+  if (skipsFlake(el, index, ctx)) {
+    return null;
+  }
 
   const walk = walkOf(el, from, s);
   const { spill } = walk;
