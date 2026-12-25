@@ -553,4 +553,21 @@ describe("inth.com", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("does not count a transparent outline as paint (gdevelop.io)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .watch { position: relative; margin: 0; padding: 0; border: 0; background: none; outline: 2px solid transparent; outline-offset: 2px; font: 16px/20px Arial; }
+        .watch::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: #fff; }
+      </style>
+      <section style="padding: 20px; background: linear-gradient(120deg, #111, #333), #111">
+        <button class="watch" style="color: #fff" ${STYLED}>See how it works</button>
+        <button class="watch" style="color: #555" ${FAILS} ${STYLED}>See the price</button>
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

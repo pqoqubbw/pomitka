@@ -259,6 +259,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` treats a `::before` or `::after` whose `content` is only spaces like an empty one. Older themes write `content: " "` for a color overlay, and text over it used to be `review` when a picture was near.
 - `contrast` reads text with `background-clip: text` as plain text when the element has no background to clip. It used to be `review`.
 - `contrast` compares a link that wraps to a second line with a button on the same line by its letters. The box around both lines covered the button, and failing text was `review`.
+- `contrast` ignores an outline in a transparent color. Tailwind's `outline-none` sets one, and it kept the checker from rendering the layers behind the text, so the answer was `review`.
 - `contrast` works out where a lone `::before` stands in a flex row. A title in a window bar with three dots at the left used to be `review`, even when the dots were far from it.
 - `contrast` ignores a text shadow of up to 0.5 px on both sides in the color of the letters, which pages use to make a tab look bolder. It adds no other color. Text with it over a tinted bar used to be `review`.
 - `contrast` weighs a `drop-shadow()` by how far it reaches from the box that casts it and from everything inside that box. Text beside a card with such a shadow used to be `review` even when the shadow stopped short of it.

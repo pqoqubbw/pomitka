@@ -5860,8 +5860,7 @@ const pseudosKnown = (node: Element, ctx: RuleContext): boolean =>
         NO_CONTENT.has(style.content) ||
         (wordless(style) &&
           (BLUR_ONLY.test(style.filter) || inertFilter(style.filter)) &&
-          (style.outlineStyle === "none" ||
-            leadingNumber(style.outlineWidth) === 0))
+          !outlines(style))
       );
     }) &&
     !Element.prototype.getAnimations
@@ -5881,7 +5880,7 @@ const flatShape = (
 ): boolean =>
   plainPaint(node, style) &&
   (style.filter === "none" || smears(node, style, ctx)) &&
-  (style.outlineStyle === "none" || leadingNumber(style.outlineWidth) === 0) &&
+  !outlines(style) &&
   style.borderImageSource === "none" &&
   pseudosKnown(node, ctx);
 
@@ -8868,7 +8867,7 @@ const solidPaint = (style: CSSStyleDeclaration): boolean =>
   style.mixBlendMode === "normal" &&
   style.filter === "none" &&
   style.backdropFilter === "none" &&
-  (style.outlineStyle === "none" || allOrNothing(style.outlineColor)) &&
+  (!outlines(style) || allOrNothing(style.outlineColor)) &&
   BORDER_SIDES.every(
     (side) =>
       style.getPropertyValue(`border-${side.toLowerCase()}-style`) === "none" ||
@@ -8969,7 +8968,7 @@ const cleanBox = (node: Element, style: CSSStyleDeclaration): boolean =>
   !MEDIA_TAGS.has(tagOf(node)) &&
   !hasOwnText(node) &&
   BARE_BOX.test(style.boxShadow) &&
-  (style.outlineStyle === "none" || style.outlineWidth === "0px") &&
+  !outlines(style) &&
   pseudoFree(node);
 
 const bareBox = (node: Element, style: CSSStyleDeclaration): boolean =>
@@ -9787,7 +9786,7 @@ const boxOnly = (
   style: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean =>
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   style.filter === "none" &&
   !(
     mayHavePseudos(node, ctx) &&

@@ -54,6 +54,7 @@ import {
   filledBox,
   insideCorners,
   legendOf,
+  outlines,
   TABLES,
 } from "./fills";
 import type { Free } from "./fills";
@@ -658,11 +659,10 @@ const haloOf = (style: CSSStyleDeclaration): number => {
         return Math.max(Math.abs(x), Math.abs(y)) + blur * 2 + Math.abs(spread);
       })
     : [];
-  const outline =
-    style.outlineStyle === "none"
-      ? 0
-      : (leadingNumber(style.outlineWidth) || 0) +
-        Math.abs(leadingNumber(style.outlineOffset) || 0);
+  const outline = outlines(style)
+    ? leadingNumber(style.outlineWidth) +
+      Math.abs(leadingNumber(style.outlineOffset) || 0)
+    : 0;
 
   return Math.max(outline, ...shadows);
 };
@@ -1199,7 +1199,7 @@ const outlined = (
 ): boolean => {
   const width = leadingNumber(style.outlineWidth) || 0;
 
-  if (style.outlineStyle === "none" || width === 0) {
+  if (!outlines(style)) {
     return false;
   }
 
@@ -1329,7 +1329,7 @@ const apart = (
     style.position === "absolute" &&
     !visibleShadow(style.boxShadow) &&
     !pulsed(el, style) &&
-    style.outlineStyle === "none" &&
+    !outlines(style) &&
     (tiles ?? [reach]).every((part) => !meets(part, grown(area, APART)))
   );
 };
@@ -2311,7 +2311,7 @@ const fancy = (style: CSSStyleDeclaration): boolean =>
   tinted(style.color) ||
   style.mixBlendMode !== "normal" ||
   !flatTurn(style) ||
-  !(style.outlineStyle === "none" || style.outlineWidth === "0px") ||
+  outlines(style) ||
   offBase(style, baseOf(), "clip-rule");
 
 const effectsIn = (el: Element, sketch: Sketch): string | null => {
@@ -3822,7 +3822,7 @@ const repeatable = (
   !offPalette(style) &&
   frostIn(style) !== null &&
   (frostIn(style) === 0 || underRoot(el) === null) &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   !CONTAINED.test(style.contain);
 
 const copied = (
@@ -4039,7 +4039,7 @@ const railed = (
     !slid(style) ||
     alphaOf(style.backgroundColor) > 0 ||
     style.backgroundImage !== "none" ||
-    style.outlineStyle !== "none" ||
+    outlines(style) ||
     visibleShadow(style.boxShadow) ||
     grouped(style) ||
     widthOf(style, "top") > 0 ||
@@ -4128,7 +4128,7 @@ const parkedClear = (
     scene.pin === null &&
     !visibleShadow(style.boxShadow) &&
     style.filter === "none" &&
-    style.outlineStyle === "none" &&
+    !outlines(style) &&
     foreAbove(el, { last, style }, scene.el) &&
     !scene.chain
       .slice(scene.chain.indexOf(el) + 1)
@@ -4160,7 +4160,7 @@ const besideText = (
   scene.glass === null &&
   !visibleShadow(style.boxShadow) &&
   style.filter === "none" &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   backdropOf(style) === "none" &&
   staysAside(el, host, style, name) &&
   (!scene.chain
@@ -4191,7 +4191,7 @@ const inOtherTracks = (
     scene.glass === null &&
     !visibleShadow(style.boxShadow) &&
     style.filter === "none" &&
-    style.outlineStyle === "none" &&
+    !outlines(style) &&
     backdropOf(style) === "none"
       ? griddedBox(el, style)
       : null;
@@ -4363,7 +4363,7 @@ const murkOf = (
     !quiet(style) ||
     style.filter !== "none" ||
     (frosted && (over || underRoot(el) !== null)) ||
-    style.outlineStyle !== "none" ||
+    outlines(style) ||
     visibleShadow(style.boxShadow)
   ) {
     return { alpha: 1, tones: ANY_TONE };
@@ -6601,7 +6601,7 @@ const bareLayer = (style: CSSStyleDeclaration): boolean =>
   !paintsBox(style) &&
   !grouped(style) &&
   !tilted(style) &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   style.display !== "contents" &&
   style.display !== "inline" &&
   radiiOf(style).length === 0;
@@ -7094,7 +7094,7 @@ const staysInside = (el: Element, style: CSSStyleDeclaration): boolean =>
   !tilted(style) &&
   !SPREADS.test(style.filter) &&
   !visibleShadow(style.boxShadow) &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   style.borderImageSource === "none";
 
 const PARTLY_FILLED = /^table-(?!ca|ce)/u;
@@ -7467,7 +7467,7 @@ const flatFill = (style: CSSStyleDeclaration): boolean =>
   style.backgroundImage === "none" &&
   ["border-box", "padding-box"].includes(style.backgroundClip) &&
   !style.boxShadow.includes("inset") &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   !tinted(style.backgroundColor) &&
   !shaped(style);
 
@@ -7526,7 +7526,7 @@ const boxTones = (
     shadows === null ||
     style.boxShadow.includes("inset") ||
     style.backgroundImage !== "none" ||
-    style.outlineStyle !== "none" ||
+    outlines(style) ||
     style.filter !== "none" ||
     masked(style) ||
     backdropOf(style) !== "none" ||
@@ -8409,7 +8409,7 @@ const bareRim = (style: CSSStyleDeclaration): boolean =>
   alphaOf(style.backgroundColor) === 0 &&
   style.backgroundImage === "none" &&
   !visibleShadow(style.boxShadow) &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   bordered(style) &&
   !grouped(style) &&
   slid(style);
@@ -8575,7 +8575,7 @@ const spillBelow = (style: CSSStyleDeclaration): number | null => {
 
   return haze === null ||
     !inwardShadow(style) ||
-    style.outlineStyle !== "none" ||
+    outlines(style) ||
     style.borderImageSource !== "none" ||
     !["", "none"].includes(style.getPropertyValue(REFLECT))
     ? null
@@ -9131,7 +9131,7 @@ const inert = (
   el.namespaceURI !== SVG_NS &&
   (!paintsBox(style) || lettersOnly(el, style)) &&
   !conjures(el, style) &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   style.display !== "list-item" &&
   backdropOf(style) === "none" &&
   !barred(el, style) &&

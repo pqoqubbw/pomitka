@@ -4058,7 +4058,7 @@ const collapsed = (style: CSSStyleDeclaration): boolean =>
   style.height.endsWith("px") &&
   sizeOfPseudo(style).includes(0) &&
   !visibleShadow(style.boxShadow) &&
-  style.outlineStyle === "none";
+  !outlines(style);
 
 const slidesBy = (
   poses: readonly Shift[] | null,
