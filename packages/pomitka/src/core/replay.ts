@@ -1494,15 +1494,18 @@ const oddMask = (style: CSSStyleDeclaration): boolean => {
 const blursOf = (filter: string): number[] =>
   [...filter.matchAll(BLUR)].map((match) => Number(match.groups?.radius ?? 0));
 
+const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
+
 const oddShape = (
   style: CSSStyleDeclaration,
   soft = false,
-  gate = false
+  gate = false,
+  drops = false
 ): boolean =>
   !(style.clipPath === "none" || SHAPE.test(style.clipPath)) ||
   style.clipPath.includes("url(") ||
   (oddMask(style) && !gate) ||
-  (!inertFilter(style.filter) &&
+  (!(drops || inertFilter(style.filter)) &&
     filtersOf(style.filter).some(
       (name) => !(TONAL.has(name) || (soft && name === "blur"))
     )) ||
@@ -3708,6 +3711,14 @@ const selfPainted = ({ el, rect, style }: Node, scene: Scene): boolean =>
   (outlined(style, rect, scene.reach) && !focusRing(el)) ||
   marked(el, style, scene);
 
+const dropsBelow = ({ rect, style }: Node, scene: Scene): boolean =>
+  DROPS_ONLY.test(style.filter) &&
+  alphaOf(style.backgroundColor) === 1 &&
+  style.backgroundClip === "border-box" &&
+  style.visibility === "visible" &&
+  within(scene.reach, rect) &&
+  roundHolds(style, rect, scene.reach);
+
 const unfit = (node: Node, scene: Scene): boolean => {
   const { el, style } = node;
 
@@ -3719,7 +3730,8 @@ const unfit = (node: Node, scene: Scene): boolean => {
     oddShape(
       style,
       unscaled(scene) && !scene.inChain.has(el),
-      gates(el, style, scene) || idleMask(el, style, scene)
+      gates(el, style, scene) || idleMask(el, style, scene),
+      dropsBelow(node, scene)
     ) ||
     oddGlass(el, style, scene) ||
     offPalette(style) ||
@@ -4762,7 +4774,6 @@ const hazeFor = (node: Node, scene: Scene): Haze | null => {
 };
 
 const CASTERS: ReadonlySet<string> = new Set(["canvas", "img", "svg", "video"]);
-const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
 
 const enfolds = (outer: Element, inner: Element): boolean => {
   let at: Element | null = inner;
