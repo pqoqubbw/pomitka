@@ -5640,7 +5640,6 @@ const fillCoats = (
   const tops =
     plainPaint(node, style) &&
     (!smeared || smears(node, style, ctx)) &&
-    !visibleShadow(style.boxShadow) &&
     (style.outlineStyle === "none" ||
       leadingNumber(style.outlineWidth) === 0) &&
     !CONTROLS.has(tagOf(node)) &&
@@ -5671,6 +5670,25 @@ const fillCoats = (
         .map((color) => fadeBy(color, Number(style.opacity)))
     )
     .filter((coat) => coat.length > 0);
+};
+
+const shadowCoats = (style: CSSStyleDeclaration): Choice[] | null => {
+  const coats: Choice[] = [];
+
+  for (const part of style.boxShadow.split(SHADOW_SPLIT)) {
+    const [token, ...more] = part.match(COLOR_TOKEN) ?? [];
+    const color = token === undefined ? null : parseColor(token);
+
+    if (color === null || color.outOfGamut || more.length > 0) {
+      return null;
+    }
+
+    if (color.rgba.a > 0) {
+      coats.push([fadeBy(color.rgba, Number(style.opacity))]);
+    }
+  }
+
+  return coats;
 };
 
 const plainUp = (node: Element, host: Element): boolean => {
@@ -5856,6 +5874,27 @@ const repeatedIn = (
       ];
 };
 
+const readable = (
+  walked: Walked | null,
+  { unknown }: Canvas
+): walked is Walked =>
+  walked !== null &&
+  !walked.hidden &&
+  walked.reasons.length === 0 &&
+  (walked.opaque || !unknown);
+
+const basesOf = (
+  chain: Element[],
+  walked: Walked,
+  { canvas, fg }: { canvas: Canvas; fg: Rgba },
+  ctx: RuleContext
+): Rgba[] =>
+  variantsOf(walked).map((variant) => {
+    composeMixes(chain, fg, canvas, ctx, variant);
+
+    return { ...BACK_MIX };
+  });
+
 const shadesIn = (
   { at, node }: { at: number; node: Element },
   box: DOMRect,
@@ -5871,23 +5910,20 @@ const shadesIn = (
   const coats: Choice[] = [];
 
   if (
-    walked === null ||
-    walked.hidden ||
-    walked.reasons.length > 0 ||
-    (!walked.opaque && canvas.unknown) ||
+    !readable(walked, canvas) ||
     sweptUnder(node, box, ctx) ||
     underOthers(
       node,
       box,
       ctx,
-      (painter, style) => {
-        const own = plainUp(painter, node)
-          ? fillCoats(painter, style, box, ctx)
-          : null;
+      (painter, style, shadow) => {
+        const own = shadow
+          ? shadowCoats(style)
+          : fillCoats(painter, style, box, ctx);
 
         coats.push(...(own ?? []));
 
-        return own !== null;
+        return own !== null && plainUp(painter, node);
       },
       false,
       false,
@@ -5897,11 +5933,24 @@ const shadesIn = (
     return lidded(node, rest, { box, fg }, ctx);
   }
 
-  const bases = variantsOf(walked).map((variant) => {
-    composeMixes(rest, fg, canvas, ctx, variant);
+  const bases = basesOf(rest, walked, { canvas, fg }, ctx);
+  const faded = rest.findLastIndex((item) => readLayer(item, ctx).opacity < 1);
 
-    return { ...BACK_MIX };
-  });
+  for (const [index, item] of indexed(rest.slice(0, faded + 1))) {
+    const { bg, opacity } = readLayer(item, ctx);
+    const outer = opacity < 1 ? rest.slice(index + 1) : [];
+    const beyond = outer.length > 0 ? walkWith(outer, SAMPLED, ctx) : null;
+
+    if (opacity < 1 && !readable(beyond, canvas)) {
+      return lidded(node, rest, { box, fg }, ctx);
+    }
+
+    coats.push([bg]);
+
+    if (beyond !== null) {
+      bases.push(...basesOf(outer, beyond, { canvas, fg }, ctx));
+    }
+  }
 
   const [lo = WHITE, hi = WHITE] = spanned(bases, coats);
   const [floor = lo, roof = hi] = lidded(node, rest, { box, fg }, ctx);
@@ -6053,12 +6102,34 @@ type Mixes = {
   plain: boolean;
 };
 
-const fadesAbove = (at: number, ctx: RuleContext): boolean =>
-  CHAIN.slice(at + 1).some((node) => {
+const opacityAbove = (at: number, ctx: RuleContext): number | null => {
+  let left = 1;
+
+  for (const node of CHAIN.slice(at + 1)) {
     const { group, opacity } = readLayer(node, ctx);
 
-    return opacity < 1 || group !== null;
-  });
+    if (group !== null) {
+      return null;
+    }
+
+    left *= opacity;
+  }
+
+  return left;
+};
+
+const fadedOver = (
+  { backs, texts }: { backs: Rgba[]; texts: Rgba[] },
+  shades: readonly Rgba[],
+  opacity: number
+): { backs: Rgba[]; texts: Rgba[] } => ({
+  backs: backs.flatMap((back) =>
+    shades.map((shade) => mixRgba(shade, back, opacity))
+  ),
+  texts: texts.flatMap((text) =>
+    shades.map((shade) => mixRgba(shade, text, opacity))
+  ),
+});
 
 const mixesUnder = (
   el: Element,
@@ -6075,7 +6146,9 @@ const mixesUnder = (
   const at = overAt(walked, text, ctx);
   const floor = CHAIN[at];
 
-  if (floor === undefined || fadesAbove(at, ctx)) {
+  const opacity = opacityAbove(at, ctx);
+
+  if (floor === undefined || opacity === null) {
     return null;
   }
 
@@ -6103,18 +6176,20 @@ const mixesUnder = (
   const shades = hasBackdrop(floor, ctx)
     ? sampledBy(at, sample.fg.rgba, text, ctx)
     : SHADES;
-  const { backs, texts } = mixesOver(
+  const mixes = mixesOver(
     top,
     sample.fg.rgba,
     inner,
     { colors, image, shades },
     ctx
   );
+  const { backs, texts } =
+    opacity < 1 ? fadedOver(mixes, shades, opacity) : mixes;
 
   return {
     backs,
     floor,
-    plain: images.length === 0 && hasBackdrop(floor, ctx),
+    plain: images.length === 0 && hasBackdrop(floor, ctx) && opacity === 1,
     text,
     texts,
   };

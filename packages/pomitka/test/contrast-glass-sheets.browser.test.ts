@@ -73,6 +73,16 @@ const ASKED: [name: string, html: string, css?: string][] = [
     page(NAVY, overlay("rgba(255, 255, 255, 0.18)", "#fff")),
   ],
   [
+    "a wrapper with opacity that fades text on glass into the page",
+    page(
+      "#fff",
+      group(
+        "opacity: 0.3",
+        `<div style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.05)"></div>${group(`background: rgba(17, 24, 39, 0.9); ${GLASS}`, text("#fff"))}`
+      )
+    ),
+  ],
+  [
     "an inset shadow that a sheet repeats until the text passes",
     page("#475569", shaded("rgba(255, 255, 255, 0.15)", "#262626")),
   ],
@@ -222,6 +232,12 @@ const ASKED: [name: string, html: string, css?: string][] = [
   ],
 ];
 
+const cards = (): string => {
+  const card = `<div style="margin-bottom: 16px; padding: 24px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.37); ${GLASS}">${text("#fff")}</div>`;
+
+  return page("#0f172a", group(FADED, card + card));
+};
+
 const chips = (blur: number): string =>
   page(
     "#312e81",
@@ -297,6 +313,17 @@ const QUIET: [name: string, html: string][] = [
       group(
         FADED,
         `<div style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.06)"></div>${sheets("")}${text("#fff")}`
+      )
+    ),
+  ],
+  ["glass cards with shadows in a section that faded in", cards()],
+  [
+    "a glass card over a tint in a wrapper with opacity",
+    page(
+      "#0b1020",
+      group(
+        "opacity: 0.95",
+        `<div style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.05)"></div>${group(`background: rgba(17, 24, 39, 0.6); ${GLASS}`, text("#fff"))}`
       )
     ),
   ],
