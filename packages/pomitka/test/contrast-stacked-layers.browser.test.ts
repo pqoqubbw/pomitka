@@ -785,8 +785,8 @@ describe("layers that add up under a text", () => {
   );
 
   it.each<[string, string, string]>([
-    ["over", "both", ""],
-    ["under", "none", "contrast:certain"],
+    ["over", "both", ONLY_WEBKIT_ASKS],
+    ["under", "none", 'data-expect="contrast:certain"'],
   ])(
     "counts a sunk sheet %s the background of a box whose entrance animation fills %s",
     async (_name, fill, want) => {
@@ -794,7 +794,7 @@ describe("layers that add up under a text", () => {
       <style>@keyframes enter { from { opacity: 0 } }</style>
       <div style="isolation: isolate"><div style="position: relative; background: #ddd; animation: enter 1ms ${fill}">
         <div style="position: absolute; inset: 0; z-index: -1; background: #111"></div>
-        <p style="position: relative; margin: 0; padding: 12px; font: 16px/20px Arial; color: #fff" ${want === "" ? "" : `data-expect="${want}"`}>Text on the sheet</p>
+        <p style="position: relative; margin: 0; padding: 12px; font: 16px/20px Arial; color: #fff" ${want}>Text on the sheet</p>
       </div></div>`;
 
       engine = await audit("aa", [contrast]);
