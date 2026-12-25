@@ -260,6 +260,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` ignores a text shadow of up to 0.5 px on both sides in the color of the letters, which pages use to make a tab look bolder. It adds no other color. Text with it over a tinted bar used to be `review`.
 - `contrast` weighs a `drop-shadow()` by how far it reaches from the box that casts it and from everything inside that box. Text beside a card with such a shadow used to be `review` even when the shadow stopped short of it.
 - `contrast` no longer counts the background of a table under its `<caption>`, which stands outside the filled box. A light caption above a white table on a dark page was a false `certain`, and a white caption above a dark table on a white page passed. A caption that sticks while the table scrolls, or that is moved onto the rows, is judged on what lies under it. A `<legend>` that stands across the top edge of a filled fieldset is judged on both sides of that edge.
+- `contrast` ignores an animated layer that paints nothing, and reads a glow whose animation only changes its rounded corners, so text near them keeps one verdict while the page scrolls.
+- `contrast` in Safari reports faint text on an opaque fixed banner as a failure even when page text scrolls behind the banner. It used to ask.
 
 ## 0.0.3 (2026-12-15)
 

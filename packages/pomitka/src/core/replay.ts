@@ -4889,13 +4889,6 @@ const cloakOf = (
   return found;
 };
 
-const ghostly = ({ el, style }: Node, scene: Scene): boolean =>
-  !scene.inChain.has(el) &&
-  el.childElementCount === 0 &&
-  !ownWords(el) &&
-  idle(scene, el, style) &&
-  movesOnly(el, false);
-
 const admitted = (node: Node, scene: Scene): boolean => {
   const cloak = scene.cloaks.get(node.el);
 
@@ -4917,12 +4910,6 @@ const admitted = (node: Node, scene: Scene): boolean => {
   const odd = unfit(node, scene);
 
   if (!odd && stirs.length === 0) {
-    return true;
-  }
-
-  if (!odd && ghostly(node, scene)) {
-    scene.hushed.push(...stirs);
-
     return true;
   }
 
@@ -9118,6 +9105,12 @@ const partOf = (scene: Scene, el: Element, loose: boolean): Part => {
   return loose ? SUNK_PART[sinkOf(scene, el)] : "draw";
 };
 
+const vacant = (el: Element, { filter }: CSSStyleDeclaration): boolean =>
+  !filter.includes("url(") &&
+  el.childElementCount === 0 &&
+  !ownWords(el) &&
+  movesOnly(el, false);
+
 const drawsIn = (node: Node, style: CSSStyleDeclaration): boolean =>
   node.haze !== null || node.media || paintsBox(style) || node.veils.length > 0;
 
@@ -9207,7 +9200,11 @@ const placed = (
     return stray && turned === null && passesBy(scene, el);
   }
 
-  if (turned === null && inertFilter(style.filter) && idle(scene, el, style)) {
+  if (
+    turned === null &&
+    (inertFilter(style.filter) || vacant(el, style)) &&
+    idle(scene, el, style)
+  ) {
     return true;
   }
 

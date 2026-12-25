@@ -4,18 +4,28 @@ import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { REPLAYS, audit, mismatches } from "./helpers";
 
-type Look = { glow: string; ink: string; page?: string; tier?: string };
+type Look = {
+  glow: string;
+  ink: string;
+  page?: string;
+  tier?: string;
+  under?: string;
+};
 
-const pill = ({ glow, ink, page = "", tier }: Look): string => `
-  <style>@keyframes drift { to { transform: translate(-60px, 30px) scale(1.1); } }</style>
+const pill = ({ glow, ink, page = "", tier, under = "" }: Look): string => `
+  <style>@keyframes morph { 50% { border-radius: 60% 40% 30% 70%; } } @keyframes drift { to { transform: translate(-60px, 30px) scale(1.1); } }</style>
   <div style="position: relative; width: 700px; height: 300px; ${page}">
     <div style="position: absolute; z-index: 0; inset: 0; overflow: hidden">
       <div style="position: absolute; left: 60px; top: 20px; width: 500px; height: 200px; ${glow}"></div>
+      ${under}
     </div>
     <a style="position: absolute; left: 150px; top: 100px; padding: 8px 16px; border-radius: 99px; background: rgba(128, 128, 128, 0.06); color: ${ink}; font: 14px/20px Arial"${tier === undefined ? "" : ` data-expect="contrast:${tier}"`}>Get a quote</a>
   </div>`;
 
 const DARK = "background: rgb(6, 6, 14)";
+
+const FAINT =
+  '<div style="position: absolute; left: 0; top: 0; width: 500px; height: 260px; border-radius: 50%; background: rgba(241, 74, 22, 0.05); filter: blur(80px)"></div>';
 
 const LIGHT = "background: rgb(255, 255, 255)";
 
@@ -50,6 +60,23 @@ describe.runIf(REPLAYS)("wide glows under see-through buttons", () => {
       {
         glow: "background: rgba(220, 90, 60, 0.06); filter: blur(100px); animation: drift 6s ease-in-out infinite alternate",
         ink: "rgb(80, 95, 115)",
+        page: LIGHT,
+      },
+    ],
+    [
+      "passes text over a faint glow beside an animated layer that paints nothing (poper.ai)",
+      {
+        glow: "filter: blur(120px); animation: morph 8s infinite, drift 1s infinite alternate",
+        ink: "rgb(75, 85, 99)",
+        page: LIGHT,
+        under: FAINT,
+      },
+    ],
+    [
+      "passes text over a faint glow that changes its shape (poper.ai)",
+      {
+        glow: "background: rgba(241, 74, 22, 0.05); filter: blur(120px); animation: morph 8s infinite",
+        ink: "rgb(75, 85, 99)",
         page: LIGHT,
       },
     ],

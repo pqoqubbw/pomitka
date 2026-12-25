@@ -842,15 +842,11 @@ const bannerPage = (gap: number): string => `
 describe("text in a fixed banner over page text", () => {
   afterEach(cleanUp);
 
-  it.each([
-    {
-      gap: 52,
-      want: REPLAYS ? "banner:contrast:certain" : "banner:contrast:review",
-    },
-    { gap: 400, want: "banner:contrast:certain" },
-  ])(
-    "gives $want from any start scroll with page text $gap px before the fold",
-    async ({ gap, want }) => {
+  it.each([52, 400])(
+    "fails from any start scroll with page text %i px before the fold",
+    async (gap) => {
+      const want = "banner:contrast:certain";
+
       document.body.innerHTML = bannerPage(gap);
 
       const runs: string[][] = [];
