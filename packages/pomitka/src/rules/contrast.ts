@@ -517,7 +517,17 @@ const NO_INSETS: readonly Inset[] = [];
 
 type Inset = { color: Rgba; reach: number };
 
-const insetColors = (shadow: string): Inset[] | null => {
+const CURVES = [
+  "borderTopLeftRadius",
+  "borderTopRightRadius",
+  "borderBottomRightRadius",
+  "borderBottomLeftRadius",
+] as const;
+
+const curved = (style: CSSStyleDeclaration): boolean =>
+  CURVES.some((corner) => leadingNumber(style[corner]) > 0);
+
+const insetColors = (shadow: string, bent = false): Inset[] | null => {
   const colors: Inset[] = [];
 
   for (const part of shadow.split(SHADOW_SPLIT)) {
@@ -535,7 +545,7 @@ const insetColors = (shadow: string): Inset[] | null => {
       if (parsed.rgba.a > 0) {
         colors.push({
           color: parsed.rgba,
-          reach: Math.hypot(x, y) + blur + spread,
+          reach: (bent ? Math.hypot(x, y) : Math.max(x, y)) + blur + spread,
         });
       }
     }
@@ -544,8 +554,8 @@ const insetColors = (shadow: string): Inset[] | null => {
   return colors;
 };
 
-const insetsOf = (shadow: string): readonly Inset[] =>
-  paintsInset(shadow) ? (insetColors(shadow) ?? NO_INSETS) : NO_INSETS;
+const insetsOf = (shadow: string, bent: boolean): readonly Inset[] =>
+  paintsInset(shadow) ? (insetColors(shadow, bent) ?? NO_INSETS) : NO_INSETS;
 
 const newLayers = (): Map<Element, Layer> => new Map();
 
@@ -1018,7 +1028,7 @@ const layerOf = (
     insets: bare
       ? NO_INSETS
       : [
-          ...insetsOf(castOf(el, painting.shadow)),
+          ...insetsOf(castOf(el, painting.shadow), curved(style)),
           ...pulsesOf(style, keysIn(loopsOf(el, ctx))).flatMap(
             ({ rims }) => rims
           ),
@@ -9405,7 +9415,7 @@ const insetsAt = (
     return [];
   }
 
-  const colors = insetColors(castOf(node, style.boxShadow));
+  const colors = insetColors(castOf(node, style.boxShadow), curved(style));
 
   if (colors === null) {
     return [[...SHADES]];

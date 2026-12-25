@@ -268,6 +268,22 @@ describe("contrast decided without the viewport", () => {
         "clip-path:polygon(0 0,100% 0,100% 100%,0 100%);background:rgb(0 0 0/.5)",
       ],
       [
+        "a hole cut by path()",
+        "clip-path:path(evenodd,'M0 0H9000V9000H0Z M20 20H60V60H20Z');background:rgb(0 0 0/.5)",
+      ],
+      [
+        "an inset that names its box",
+        "clip-path:inset(0) padding-box;background:rgb(0 0 0/.5)",
+      ],
+      [
+        "a circle without a radius",
+        "clip-path:circle(farthest-side at 100% 0);background:rgb(0 0 0/.5)",
+      ],
+      [
+        "an outline drawn twice",
+        "clip-path:polygon(nonzero,0 0,100% 0,100% 100%,0 100%,0 0,100% 0,100% 100%,0 100%);background:rgb(0 0 0/.5)",
+      ],
+      [
         "a gradient that doesn't repeat",
         "background:linear-gradient(rgb(0 0 20/.6),rgb(20 0 60/.6)) center no-repeat",
       ],

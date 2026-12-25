@@ -235,6 +235,11 @@ const roundTest = (
   box: DOMRect
 ): ((point: Point) => boolean) | null => {
   const { at, kind, radii } = ROUND.exec(value)?.groups ?? {};
+
+  if (kind === undefined) {
+    return null;
+  }
+
   const [x = "50%", y = "50%"] = at?.match(TOKEN) ?? [];
   const sizes = radii?.match(TOKEN) ?? [];
   const middle = {
@@ -243,10 +248,13 @@ const roundTest = (
   };
   const across =
     kind === "circle"
-      ? lengthOf(sizes[0] ?? "", Math.hypot(box.width, box.height) / Math.SQRT2)
-      : lengthOf(sizes[0] ?? "", box.width);
+      ? lengthOf(
+          sizes[0] ?? "?",
+          Math.hypot(box.width, box.height) / Math.SQRT2
+        )
+      : lengthOf(sizes[0] ?? "?", box.width);
   const down =
-    kind === "circle" ? across : lengthOf(sizes[1] ?? "", box.height);
+    kind === "circle" ? across : lengthOf(sizes[1] ?? "?", box.height);
 
   if (Number.isNaN(middle.x + middle.y + across + down)) {
     return null;
@@ -257,8 +265,13 @@ const roundTest = (
     RIM;
 };
 
-const holdsPoint = (points: readonly Point[], { x, y }: Point): boolean => {
-  let inside = false;
+const holdsPoint = (
+  points: readonly Point[],
+  { x, y }: Point,
+  evenodd: boolean
+): boolean => {
+  let turns = 0;
+  let crossings = 0;
 
   for (const [index, from] of indexed(points)) {
     const to = points[(index + 1) % points.length] ?? from;
@@ -267,11 +280,12 @@ const holdsPoint = (points: readonly Point[], { x, y }: Point): boolean => {
       from.y > y !== to.y > y &&
       x < ((to.x - from.x) * (y - from.y)) / (to.y - from.y) + from.x
     ) {
-      inside = !inside;
+      crossings += 1;
+      turns += to.y > from.y ? 1 : -1;
     }
   }
 
-  return inside;
+  return evenodd ? crossings % 2 === 1 : turns !== 0;
 };
 
 const clipTest = (
@@ -298,7 +312,11 @@ const clipTest = (
     ({ x, y }) => ({ x: x + box.left, y: y + box.top })
   );
 
-  return points === undefined ? null : (point) => holdsPoint(points, point);
+  const evenodd = RULE.exec(inner)?.groups?.rule === "evenodd";
+
+  return points === undefined
+    ? null
+    : (point) => holdsPoint(points, point, evenodd);
 };
 
 const clipShare = (clip: string, box: DOMRect, view: DOMRect): number => {

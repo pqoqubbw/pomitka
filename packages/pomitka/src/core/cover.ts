@@ -5191,8 +5191,8 @@ const showsBox = (el: Element): boolean =>
 
 const opens = (dialog: Element): boolean =>
   (dialog.getClientRects().length > 0 && dialog.checkVisibility(SHOWN)) ||
-  (getComputedStyle(dialog).display === "contents" &&
-    (ownText(dialog) || [...dialog.querySelectorAll("*")].some(showsBox)));
+  (getComputedStyle(dialog).display === "contents" && ownText(dialog)) ||
+  [...dialog.querySelectorAll("*")].some(showsBox);
 
 const keepsRoom = (pin: Element): boolean => {
   const spacer = pin.parentElement;

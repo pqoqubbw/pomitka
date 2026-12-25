@@ -74,6 +74,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "#666 is 5.74:1 on white and fails where the shadows add up",
   },
   {
+    expect: { "#t": "certain" },
+    html: `<div id="t" style="padding:16px;color:#666;background:#e0e0e0;font:16px/24px Arial;box-shadow:inset 5px 5px 10px #bebebe,inset -5px -5px 10px #fff">Volume</div>`,
+    name: "square neumorphic panel whose inset shadows stop short of the text",
+    why: "#666 on #e0e0e0 is 4.35:1, and a straight edge moves by the larger offset only",
+  },
+  {
     expect: { "#t": "review" },
     html: `<div id="t" style="display:flex;align-items:center;justify-content:center;width:100px;height:100px;border-radius:50%;background:#0a66c2;color:#fff;font:14px/14px Arial;box-shadow:inset 36px 36px 0 0 rgb(255 255 255/.9),${Array.from({ length: 6 }, () => "inset 0 0 0 1px #fff1").join(",")}">OK</div>`,
     name: "round button whose diagonal inset shadow reaches the label",
