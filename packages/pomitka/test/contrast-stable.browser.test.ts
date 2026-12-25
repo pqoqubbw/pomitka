@@ -383,8 +383,34 @@ describe("contrast decided without the viewport", () => {
     }
   );
 
-  it("keeps the page dimmed by a dialog that is alone in a tall wrapper", async () => {
-    document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Page text</p><main style="min-height:200vh"><div id="dialog" role="dialog" aria-modal="true" style="position:fixed;inset:0;background:rgba(0,0,0,.5)"></div></main>`;
+  it.each([
+    [
+      "is the pinned layer",
+      '<div id="dialog" role="dialog" aria-modal="true" style="position:fixed;inset:0;background:rgba(0,0,0,.5)"></div>',
+    ],
+    [
+      "sits inside the pinned layer",
+      '<div id="dialog" role="presentation" style="position:fixed;inset:0;z-index:9"><div style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div><div role="dialog" aria-modal="true"></div></div>',
+    ],
+  ])(
+    "keeps the page dimmed when a dialog alone in a tall wrapper %s",
+    async (_, modal) => {
+      document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Page text</p><main style="min-height:200vh">${modal}</main>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual([
+        `dialog:contrast:review:${VEIL_REASON}`,
+      ]);
+    }
+  );
+
+  it("keeps the page dimmed by a dialog that hides its overflow and was scrolled by focus", async () => {
+    document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Page text</p><div id="dialog" style="position:fixed;inset:0;overflow:hidden"><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"></div><div style="height:3000px"></div></div>`;
+    document.querySelector("#dialog")?.scrollTo(0, 60);
 
     const engine = await audit("aa", [contrast]);
 

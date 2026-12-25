@@ -4896,8 +4896,22 @@ const spotlights = (
   });
 };
 
-const slideOf = (size: number, inner: number, overflow: string): number =>
-  overflow === "auto" || overflow === "scroll" ? Math.max(0, size - inner) : 0;
+type Scrolled = {
+  at: number;
+  inner: number;
+  overflow: string;
+  size: number;
+};
+
+const slideOf = ({
+  at,
+  inner,
+  overflow,
+  size,
+}: Scrolled): readonly [number, number] =>
+  overflow === "auto" || overflow === "scroll"
+    ? [0, Math.max(0, size - inner)]
+    : [at, at];
 
 const meetsSpan = (
   [start, end]: readonly [number, number],
@@ -4911,16 +4925,27 @@ const fillsAnywhere = (box: Box, pin: Element, ctx: RuleContext): boolean => {
   const { left, top } = pin.getBoundingClientRect();
   const x = left + pin.clientLeft;
   const y = top + pin.clientTop;
-  const across = slideOf(pin.scrollWidth, pin.clientWidth, overflowX);
-  const down = slideOf(pin.scrollHeight, pin.clientHeight, overflowY);
+  const across = slideOf({
+    at: Math.abs(pin.scrollLeft),
+    inner: pin.clientWidth,
+    overflow: overflowX,
+    size: pin.scrollWidth,
+  });
+  const down = slideOf({
+    at: pin.scrollTop,
+    inner: pin.clientHeight,
+    overflow: overflowY,
+    size: pin.scrollHeight,
+  });
+
+  const wide = [box.left + x, box.right + x] as const;
+  const tall = [box.top + y, box.bottom + y] as const;
+  const { innerHeight, innerWidth } = ctx.win;
 
   return (
-    meetsSpan(
-      [box.left + x, box.right + x],
-      [-across, across],
-      ctx.win.innerWidth
-    ) &&
-    meetsSpan([box.top + y, box.bottom + y], [0, down], ctx.win.innerHeight)
+    (meetsSpan(wide, across, innerWidth) ||
+      meetsSpan(wide, [-across[1], -across[0]], innerWidth)) &&
+    meetsSpan(tall, down, innerHeight)
   );
 };
 
@@ -5083,7 +5108,8 @@ const keepsRoom = (pin: Element): boolean => {
     spacer === null ||
     spacer.childElementCount > 1 ||
     ownText(spacer) ||
-    matchesOf(pin, DIALOGS)
+    flatClosestOf(pin, DIALOGS) !== null ||
+    pin.querySelector(DIALOGS) !== null
   ) {
     return false;
   }

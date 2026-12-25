@@ -124,6 +124,12 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
       why: "the text is there, and whether a script shows it can't be known",
     },
     {
+      expect: { "#a": "certain" },
+      html: '<button id="a" style="position:relative;width:30px;height:30px"><svg viewBox="0 0 9 9" width="16" height="16"><path d="M0 0h9v9z"/></svg><span style="position:absolute;top:100%;visibility:hidden">Copy link</span></button>',
+      name: "icon button with a hidden tooltip inside",
+      why: "ACT 97a4e1: the tooltip shows only on hover, so the button has no name at rest",
+    },
+    {
       expect: { "#a": "certain", "#b": "certain" },
       html: '<a id="a" href="/x" style="display:inline-block;width:20px;height:20px"><span style="display:none">Read more</span></a><button id="b"><span aria-hidden="true" style="visibility:hidden">x</span></button>',
       name: "link and button with only undisplayed or aria-hidden text",

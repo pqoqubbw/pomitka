@@ -29,7 +29,7 @@ import {
   HIDDEN_WORDS_REASON,
   UNSURE_REASON,
 } from "../core/reasons";
-import { code } from "../core/sheet";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "name";
@@ -395,7 +395,6 @@ const headline = (issue: Issue): string =>
 
 const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
   [INVISIBLE_REASON, "Invisible, may cover a visible control"],
-  [HIDDEN_WORDS_REASON, HIDDEN_WORDS_LINE],
   [UNSURE_REASON, "Its name may come from shadow DOM"],
   [TOOLTIP_REASON, "Tooltip text often arrives on open"],
   [STATUS_REASON, "Often described by nearby text"],
@@ -479,6 +478,13 @@ const fix = (issue: Issue): Fix => {
 };
 
 const card = (issue: Issue): CardCopy => {
+  if (issue.reason === HIDDEN_WORDS_REASON) {
+    return {
+      line: HIDDEN_WORDS_LINE,
+      sheet: [note("check that the text shows up")],
+    };
+  }
+
   if (issue.tier === "review") {
     return {
       line: reviewLine(issue),

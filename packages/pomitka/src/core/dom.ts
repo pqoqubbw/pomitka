@@ -100,6 +100,18 @@ const isRendered = (el: Element): boolean => {
 const isInvisible = (el: Element): boolean =>
   !el.checkVisibility(OPAQUE_OPTIONS);
 
+const liftedIn = (holder: Element, el: Element): boolean => {
+  for (let at: Element | null = holder; at && at !== el; at = parentOf(at)) {
+    const { position } = getComputedStyle(at);
+
+    if (position === "absolute" || position === "fixed") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const hidesWords = (el: Element): boolean => {
   const walker = DOC.createTreeWalker(document, el, NodeFilter.SHOW_TEXT);
 
@@ -111,7 +123,8 @@ const hidesWords = (el: Element): boolean => {
       NON_SPACE.test(node.textContent ?? "") &&
       holder.checkVisibility() &&
       !holder.checkVisibility(STYLE_VISIBLE) &&
-      !isAriaHidden(holder)
+      !isAriaHidden(holder) &&
+      !liftedIn(holder, el)
     ) {
       return true;
     }
