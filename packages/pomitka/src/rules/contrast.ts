@@ -15276,6 +15276,9 @@ const wakesUnder = (
   (bg === null || contrastRatio(ink, onto(bg, back)) >= need) &&
   underText(node, el, floor);
 
+const lettersBox = (el: Element, ctx: RuleContext): DOMRect =>
+  shown(el, TEXT_BOX) ?? rectOf(el, ctx);
+
 const sleeperUnder = (
   el: Element,
   colors: { back: Rgba; ink: Rgba; need: number },
@@ -15287,7 +15290,7 @@ const sleeperUnder = (
     return null;
   }
 
-  const text = rectOf(el, ctx);
+  const text = lettersBox(el, ctx);
   const { floor } = floorOf(CHAIN, text, ctx);
   const control = closestOf(el, PRESSABLE);
 
@@ -15352,7 +15355,7 @@ const dawnsUnder = (
   { back, ink, need }: { back: Rgba; ink: Rgba; need: number },
   ctx: RuleContext
 ): boolean => {
-  const text = rectOf(el, ctx);
+  const text = lettersBox(el, ctx);
   const { floor } = floorOf(CHAIN, text, ctx);
   let dawns = false;
 
@@ -15439,7 +15442,7 @@ const PICTURE_FILE = /\.(?:avif|gif|jpe?g|png|svg|webp)\b/iu;
 const PICTURE_URL = /^\s*(?:url\(|data:image\/|https?:|\/)/iu;
 
 const PICTURE_HOST =
-  /^\s*(?:https?:)?\/\/(?:[^/?]*\.)?(?:images?|imgix|imgs?|photos?)\b[^/?]*\/|\?(?:.*&)?(?:crop|fit|fm)=/iu;
+  /^\s*(?:https?:)?\/\/(?:[^/?]*\.)?(?:images?|imgix|imgs?|photos?)\b[^/?]*\/|^\s*(?:https?:)?\/\/[^?]*\?(?:.*&)?(?:crop|fit|fm)=/iu;
 
 const STAND_IN = 2;
 
@@ -15507,7 +15510,7 @@ const awaitsPicture = (
     return found;
   }
 
-  const text = rectOf(el, ctx);
+  const text = lettersBox(el, ctx);
   const { floor } = floorOf(CHAIN, text, ctx);
 
   return pending.some(

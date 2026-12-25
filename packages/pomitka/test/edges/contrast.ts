@@ -1257,6 +1257,24 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
+    html: `<div style="position:relative;width:148px;height:207px;background:#fff"><img alt="" data-src="/book.jpg" width="148" height="207" style="display:block"><div id="t" style="position:absolute;top:0;right:0;padding:2px 6px;border-radius:0 0 0 4px;background:#3ea8ff;color:#fff;font:700 10px/15px Arial">Free</div></div>`,
+    name: "zenn.dev price badge with a rounded corner over a cover that has not loaded",
+    why: "the letters sit on the badge's own fill, the cover never shows behind them",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:148px;height:207px;background:#fff"><img alt="" data-src="/book.jpg" width="148" height="207" style="display:block"><div id="t" style="position:absolute;top:0;right:0;padding:2px 6px;border-radius:0 0 0 4px;color:#fff;font:700 10px/15px Arial">Free</div></div>`,
+    name: "price without a fill over a cover that has not loaded",
+    why: "the cover will sit right behind the letters",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div class="lazy" data-src="/widgets/chat?fm=1" style="background:#fff"><p id="t" style="margin:0;font:16px/24px Arial;color:#999">Loading chat</p></div>`,
+    name: "lazy box that loads a widget from the same site",
+    why: "a path without a picture extension names a fragment",
+  },
+  {
+    expect: { "#t": "certain" },
     html: `<div style="background:#fff;padding:20px"><div style="opacity:.35;transition:background-color .2s;color:#111;font:16px/24px Arial"><span id="t">Archived plan</span> <b aria-hidden="true">Old</b></div></div>`,
     name: "dim block with an inline transition on its fill",
     why: "the transition does not touch the opacity",
