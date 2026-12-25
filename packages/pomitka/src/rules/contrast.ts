@@ -31,6 +31,8 @@ import {
   mightBeCovered,
   inkOver,
   outOfReach,
+  reachStop,
+  shutBox,
   projectInto,
   pseudoReach,
   slides,
@@ -97,6 +99,7 @@ import {
   pseudoHalos,
   staysAside,
   reachOfPseudo,
+  zoomOf,
   shadowTones,
   tornOf,
   visibleShadow,
@@ -143,6 +146,7 @@ import {
   frameFills,
   hasFrame,
   linearLayers,
+  paintsNoImage,
   noImage,
 } from "../core/layers";
 import { lazy } from "../core/lazy";
@@ -169,6 +173,7 @@ import {
 import type { Passage, Shift, Side, State } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
+import { throughLoop, wakeOnOpen } from "../core/opening";
 import {
   appleEngine,
   CLEAR,
@@ -690,7 +695,7 @@ const imageReason = (
     return "a background color could not be parsed";
   }
 
-  if (!clipped && !flat && !noImage(style.backgroundImage)) {
+  if (!clipped && !flat && !paintsNoImage(style)) {
     return IMAGE_REASON;
   }
 
@@ -1421,12 +1426,6 @@ const MEDIA_TAGS = new Set([
   "foreignObject",
   "foreignobject",
 ]);
-
-const zoomOf = (el: Element): number => {
-  const zoom = (el as Element & { currentCSSZoom?: number }).currentCSSZoom;
-
-  return typeof zoom === "number" && zoom > 0 ? zoom : 1;
-};
 
 const isLarge = (size: number, weight: number): boolean =>
   size >= LARGE_SIZE || (size >= BOLD_SIZE && weight >= BOLD_WEIGHT);
@@ -4262,6 +4261,30 @@ const coverReason = (
   return media && !covered ? MEDIA_REASON : COVERED_REASON;
 };
 
+const shutFor = (el: Element, ctx: RuleContext): boolean => {
+  const box = shutBox(el);
+
+  if (box !== null) {
+    wakeOnOpen(ctx, box, el);
+  }
+
+  return box !== null;
+};
+
+const heldOut = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
+  const stop = reachStop(el, text);
+
+  if (stop === DOC.documentElement(document)) {
+    if (!atRest()) {
+      wakeAtRest(el, ctx);
+    }
+  } else if (stop !== null) {
+    wakeOnOpen(ctx, stop, el);
+  }
+
+  return stop !== null;
+};
+
 const verdict = (
   sample: Measured,
   ratio: number,
@@ -4288,7 +4311,7 @@ const verdict = (
     tier: "review",
   });
 
-  if (outOfReach(sample.el, sample.textRect)) {
+  if (heldOut(sample.el, sample.textRect, ctx)) {
     return null;
   }
 
@@ -7916,7 +7939,7 @@ const allOrNothing = (color: string): boolean => {
 };
 
 const solidPaint = (style: CSSStyleDeclaration): boolean =>
-  noImage(style.backgroundImage) &&
+  paintsNoImage(style) &&
   !hasFrame(style) &&
   style.mixBlendMode === "normal" &&
   style.filter === "none" &&
@@ -11316,7 +11339,7 @@ const paintsOwnBox = (owner: Element, ctx: RuleContext): boolean => {
     (layer.bg.a > 0 ||
       layer.image !== null ||
       visibleShadow(layer.style.boxShadow) ||
-      !noImage(layer.style.backgroundImage))
+      !paintsNoImage(layer.style))
   );
 };
 
@@ -11687,7 +11710,13 @@ const checkSample = (
 
   const faded = walkWith(chain, text, ctx, FADES);
 
-  if (faded === null || faded.hidden) {
+  if (faded === null) {
+    return null;
+  }
+
+  if (faded.hidden) {
+    heldOut(el, wordsRect(el), ctx);
+
     return null;
   }
 
@@ -11844,7 +11873,7 @@ const clipOwner = (from: Element, ctx: RuleContext): Owner | null | "lost" => {
       layer.group !== null ||
       layer.opacity < 1 ||
       layer.insets.length > 0 ||
-      !noImage(layer.style.backgroundImage)
+      !paintsNoImage(layer.style)
     ) {
       return null;
     }
@@ -13776,6 +13805,9 @@ const homeLater = (el: Element, ctx: RuleContext): void => {
   }
 };
 
+const cutShort = (el: Element): boolean =>
+  shutBox(el) !== null || reachStop(el, wordsRect(el)) !== null;
+
 const atHome = (
   el: Element,
   found: Finding | null,
@@ -13792,7 +13824,11 @@ const atHome = (
   }
 
   const home =
-    LAST.held || found?.reason === MOVING_REASON ? null : homeOf(el, ctx);
+    LAST.held ||
+    found?.reason === MOVING_REASON ||
+    (found === null && cutShort(el))
+      ? null
+      : homeOf(el, ctx);
 
   if (home !== null) {
     homedOf(ctx).set(el, { found, home, target: ctx.target });
@@ -13806,7 +13842,13 @@ const atHome = (
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (flatClosestOf(el, SILENT) !== null || barelyThere(el, ctx)) {
+  if (flatClosestOf(el, SILENT) !== null) {
+    return null;
+  }
+
+  if (barelyThere(el, ctx)) {
+    shutFor(el, ctx);
+
     return null;
   }
 
@@ -13853,6 +13895,11 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   try {
     const read = failsFaded(el, checkWith(el, ctx), ctx);
+
+    if (read?.tier === "review" && shutFor(el, ctx)) {
+      return null;
+    }
+
     const found = replayed(el, slidden(rangedOf(read)), ctx);
 
     if (!stirs()) {
@@ -13860,10 +13907,16 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     }
 
     const seen = awakened(el, calmed(el, found, ctx), ctx);
+    const kept = remember(el, ctx, onceShown(el, byWord(el, seen, ctx), ctx));
 
     return atHome(
       el,
-      remember(el, ctx, onceShown(el, byWord(el, seen, ctx), ctx)),
+      throughLoop(
+        ctx,
+        el,
+        kept,
+        (box) => shutBox(box) === null && cutShort(el)
+      ),
       ctx
     );
   } finally {

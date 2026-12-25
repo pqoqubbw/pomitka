@@ -20,7 +20,41 @@ const CARD = `<div style="position:absolute;inset:4px;background:#fff;outline:1p
 const FIELD =
   "position:absolute;left:0;top:10px;width:300px;height:40px;box-sizing:border-box;border:1px solid #ccc;border-radius:6px;background:#fff";
 
+const NOISE = `url(&quot;data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><filter id="n"><feTurbulence baseFrequency="0.8"/></filter><rect width="8" height="8" filter="url(#n)"/></svg>')}&quot;)`;
+
 const CONTRAST: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "none" },
+    html: p(
+      `color:#fff;background:#d63d4d;background-image:none,${NOISE};background-size:auto,0%`
+    ),
+    name: "white on red with a noise image of zero size",
+    why: "a background image of zero size is not painted, so the words sit on a flat 4.53:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p(
+      "color:#000;background-image:linear-gradient(#000,#000),linear-gradient(#ddd,#ddd);background-size:0 100%,auto"
+    ),
+    name: "black on light gray under a black gradient of zero width",
+    why: "the black gradient waits for hover and paints nothing, so the words sit on 15.46:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "color:#999;background-image:linear-gradient(#000,#000),linear-gradient(#ddd,#ddd);background-size:0 100%,auto"
+    ),
+    name: "gray on light gray under a black gradient of zero width",
+    why: "the black gradient waits for hover and paints nothing, so the words sit on 2.1:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: p(
+      `color:#fff;background:#d63d4d;background-image:none,${NOISE};background-size:auto,100%`
+    ),
+    name: "white on red under a noise image",
+    why: "the noise darkens and lightens the red around 4.53:1",
+  },
   {
     expect: { "#t": REPLAYS ? "none" : "review" },
     html: p(

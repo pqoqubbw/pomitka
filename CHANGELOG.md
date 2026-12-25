@@ -197,6 +197,23 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A native `popover` is checked when it opens while pomitka is running. It used to be skipped until something else on the page changed.
 - `contrast` reads what is drawn under a text on a page whose `html` element has a border. Every such text used to be `review`.
 - `contrast` ignores an icon that stands beside a link in a header with a blurred `backdrop-filter`. It used to turn the link into `review`.
+- `contrast` reads an inline SVG that is turned, mirrored or scaled, such as a progress ring with a number inside. The number used to be `review`.
+- `contrast` reads a CSS background made of an SVG file with blurred shapes, the soft color spots many landing pages have. Text over one used to be `review`. Firefox still asks, because it does not draw such a file inside the copy.
+- `contrast` skips background images of zero size, which browsers don't paint. A daisyUI button with its noise turned off now gets its exact ratio.
+- A tab drawn as a trapezoid, a pseudo-element turned with `perspective()`, no longer turns every text on the page into `review`. `contrast` measures the box it covers.
+- `contrast` measures a transformed pseudo-element at its painted size when a wrapper is scaled or zoomed. It used to look smaller than it is, so text on top of it could get a wrong verdict.
+- `contrast` asks about text over an SVG blur that is wider than browsers can draw, about 500 device pixels.
+- `contrast` finds where a pseudo-element of a flip card, a tilted card or a CSS cube is painted, through `perspective` and `preserve-3d` on any ancestor. A pseudo-element moved with `translate-z` used to be measured as if it were flat.
+- `contrast` keeps its canvas samples when more than 64 texts stand over one fixed `<canvas>`. The texts used to push each other's samples out, so their answers kept changing.
+- `contrast` no longer asks about the text of a closed accordion because of what stands below it.
+- `contrast` judges text in a closed or shortened box again when a checkbox, a class or a script animation opens it, in fixed and sticky headers too.
+- `contrast` judges text in a sticky box by where the box sits before any scrolling. A link kept above a sticky header, such as a hidden "Skip to content", is skipped even when the check starts mid-page or the header hides on scroll. A row that a sticky header scrolls away is still reported.
+- `contrast` reports a full-screen layer as dimming the page only when it paints above some text. A tinted background layer behind the content no longer counts.
+- `contrast` gives a code block that scrolls inside itself one answer at every scroll position when a fixed layer covers part of the page.
+- `contrast` places a pseudo-element of a link that wraps over several lines from the first line, as browsers do. Its box used to land over other text.
+- A cookie banner that dims the page with a `::before`, such as iubenda's, counts as one finding, like any other dimmed page. Every text behind it used to be `review`.
+- `contrast` compares letters, not line boxes, when two lines of text stand close together. A two-color heading with a tight `line-height` used to be `review`.
+- A failing text no longer turns into `review` because a cookie banner or a toast sits in a full-screen fixed layer elsewhere on the page, or because a full-screen menu waits outside the screen.
 
 ## 0.0.3 (2026-12-15)
 

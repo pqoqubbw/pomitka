@@ -1,6 +1,16 @@
 import { clipRects } from "./clip";
 import { COLOR_TOKEN, parseColor } from "./color";
 import type { Rgba } from "./color";
+import {
+  flattenedTo,
+  hasDepth,
+  inDepth,
+  landOf,
+  rolled,
+  shapeOf,
+  tokensOf,
+} from "./depth";
+import type { Landing } from "./depth";
 import { DOC } from "./doc";
 import { flatParentOf, isTextNode } from "./el";
 import { focusRing } from "./focus-ring";
@@ -975,11 +985,6 @@ const turnedFrom = (
   );
 };
 
-const rolled = (node: Element): { x: number; y: number } =>
-  node === DOC.scrollingElement(document)
-    ? { x: 0, y: 0 }
-    : { x: node.scrollLeft, y: node.scrollTop };
-
 const paddingBox = (node: Element, by: Scale = UNSCALED): DOMRect => {
   const r = node.getBoundingClientRect();
 
@@ -999,9 +1004,12 @@ const boxOfBlock = (
   if (holder !== null) {
     const box = paddingBox(holder, by);
     const { x, y } = rolled(holder);
+    const [first, second] = holder.getClientRects();
+    const left =
+      first === undefined || second === undefined ? box.left : first.left;
 
     return new DOMRect(
-      box.left - x * by.x,
+      left - x * by.x,
       box.top - y * by.y,
       box.width,
       box.height
@@ -1078,38 +1086,67 @@ const flattened = (transform: string): Shift | null => {
     : null;
 };
 
-const tokensOf = (style: CSSStyleDeclaration, name: string): string[] => {
-  const value = style.getPropertyValue(name);
+const projected = (
+  box: DOMRect,
+  style: CSSStyleDeclaration,
+  rim: number
+): DOMRect | null =>
+  flattenedTo(
+    new DOMMatrix()
+      .translate(box.left, box.top)
+      .multiply(shapeOf(style, box.width, box.height))
+      .translate(-box.left, -box.top),
+    { box, rim },
+    0
+  );
 
-  return value === "" || value === "none" ? [] : value.split(" ");
-};
+const deepened = (style: CSSStyleDeclaration, host: Element): boolean =>
+  hasDepth(style) && inDepth(host);
 
-const sweptPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
+const anywhere = (): DOMRect => new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2);
+
+const sweptPseudo = (
+  block: DOMRect,
+  style: CSSStyleDeclaration,
+  host: Element,
+  rim = 0
+): DOMRect => {
+  if (deepened(style, host)) {
+    return anywhere();
+  }
+
   const box = pseudoBox(block, style);
-  const shift = flattened(style.transform);
+  const shift = MATRIX_3D.test(style.transform)
+    ? null
+    : shiftOf(style.transform);
   const [sx = 1, sy = sx] = tokensOf(style, "scale").map(Number);
   const [x = "0px", y = "0px"] = tokensOf(style, "translate");
   const dx = offsetIn(x, box.width);
   const dy = offsetIn(y, box.height);
 
   if (shift === null || ![sx, sy, dx, dy].every(Number.isFinite)) {
-    return new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2);
+    return projected(box, style, rim) ?? anywhere();
   }
 
   const [a, b, c, d, e, f] = shift;
+  const [ox = 0, oy = 0] = style.transformOrigin
+    .split(" ")
+    .map((part) => px(part));
   const out = moved(
-    box,
+    new DOMRect(
+      box.left - rim,
+      box.top - rim,
+      box.width + rim * 2,
+      box.height + rim * 2
+    ),
     [a * sx, b * sy, c * sx, d * sy, e * sx, f * sy],
-    style.transformOrigin
+    `${ox + rim}px ${oy + rim}px`
   );
 
   if (tokensOf(style, "rotate").every((turn) => turn === "0deg")) {
     return new DOMRect(out.x + dx, out.y + dy, out.width, out.height);
   }
 
-  const [ox = 0, oy = 0] = style.transformOrigin
-    .split(" ")
-    .map((part) => px(part));
   const cx = box.left + ox;
   const cy = box.top + oy;
   const reach = Math.hypot(
@@ -1120,27 +1157,177 @@ const sweptPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
   return new DOMRect(cx - reach + dx, cy - reach + dy, reach * 2, reach * 2);
 };
 
+const zoomOf = (el: Element | null): number => {
+  const zoom = el?.currentCSSZoom;
+
+  return typeof zoom === "number" && zoom > 0 ? zoom : 1;
+};
+
+const scaleOver = (host: Element, holder: Element | null): Scale => {
+  const { x, y } = scaleIn(holder);
+  const zoom = zoomOf(host) / zoomOf(holder);
+
+  return { x: x * zoom, y: y * zoom };
+};
+
+type Area = { box: DOMRect; by: Scale; turned: boolean };
+
+type Cast = { box: DOMRect; by: Scale; unsure: boolean };
+
+const castOn = (landing: Landing): Cast => {
+  const { box, root, unsure } = landing;
+  const by = scaleIn(root);
+
+  return {
+    box: upright(root)
+      ? scaledFrom(paddingBox(root, by), by, box)
+      : turnedFrom(root, linearOf(root), box),
+    by,
+    unsure,
+  };
+};
+
+const MISPLACED = 3;
+
+const missOf = (host: HTMLElement, strict: boolean): number => {
+  const landing = landOf(
+    host,
+    {
+      box: new DOMRect(
+        host.scrollLeft - host.clientLeft,
+        host.scrollTop - host.clientTop,
+        host.offsetWidth,
+        host.offsetHeight
+      ),
+      rim: 0,
+    },
+    new DOMMatrix(),
+    { stands: upright, still: true, strict }
+  );
+
+  if (landing === null) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  const { box } = castOn(landing);
+  const seen = host.getBoundingClientRect();
+
+  return Math.max(
+    Math.abs(box.left - seen.left),
+    Math.abs(box.top - seen.top),
+    Math.abs(box.right - seen.right),
+    Math.abs(box.bottom - seen.bottom)
+  );
+};
+
+const widened = ({ height, width, x, y }: DOMRect, by: number): DOMRect =>
+  new DOMRect(x - by, y - by, width + by * 2, height + by * 2);
+
+const castArea = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  rim: number
+): Area | null => {
+  if (!(host instanceof HTMLElement) || host.getClientRects().length > 1) {
+    return null;
+  }
+
+  const sheet = { box: pseudoBox(new DOMRect(), style), rim };
+  const shape = shapeOf(style, sheet.box.width, sheet.box.height);
+  const casts: Cast[] = [];
+
+  for (const strict of [false, true]) {
+    if (!strict || casts.length === 0 || casts.some(({ unsure }) => unsure)) {
+      const miss = missOf(host, strict);
+      const landing =
+        miss <= MISPLACED
+          ? landOf(host, sheet, shape, {
+              stands: upright,
+              still: false,
+              strict,
+            })
+          : null;
+
+      if (landing !== null) {
+        const cast = castOn(landing);
+
+        casts.push({ ...cast, box: widened(cast.box, miss) });
+      }
+    }
+  }
+
+  const [first] = casts;
+
+  return first === undefined
+    ? null
+    : {
+        box: boundsOf(casts.map(({ box }) => box)),
+        by: first.by,
+        turned: true,
+      };
+};
+
+const scattered = (holder: Element | null): boolean => {
+  if (holder === null || holder.getClientRects().length < 2) {
+    return false;
+  }
+
+  const { direction, display, writingMode } = getComputedStyle(holder);
+
+  return (
+    display !== "inline" ||
+    direction !== "ltr" ||
+    writingMode !== "horizontal-tb"
+  );
+};
+
+const areaOfPseudo = (
+  host: Element,
+  free: Free,
+  style: CSSStyleDeclaration,
+  rim = 0
+): Area => {
+  const holder = holderOf(host, free);
+
+  const deep = deepened(style, host);
+  const cast = deep ? castArea(host, style, rim) : null;
+
+  if (cast !== null) {
+    return cast;
+  }
+
+  if (deep || scattered(holder)) {
+    return { box: anywhere(), by: UNSCALED, turned: true };
+  }
+
+  const by = scaleOver(host, holder);
+  const own = sweptPseudo(new DOMRect(), style, host, rim);
+  const spun = holder instanceof HTMLElement && !upright(holder);
+  const zoom = zoomOf(host) / zoomOf(holder);
+
+  return {
+    box: spun
+      ? turnedFrom(
+          holder,
+          linearOf(holder),
+          new DOMRect(
+            own.x * zoom,
+            own.y * zoom,
+            own.width * zoom,
+            own.height * zoom
+          )
+        )
+      : scaledFrom(boxOfBlock(holder, free, scaleIn(holder)), by, own),
+    by,
+    turned: spun,
+  };
+};
+
 const reachOfPseudo = (
   host: Element,
   free: Free,
   style: CSSStyleDeclaration
-): DOMRect => {
-  const holder = holderOf(host, free);
-  const by = scaleIn(holder);
-  const own = sweptPseudo(new DOMRect(), style);
-  const box =
-    holder instanceof HTMLElement && !upright(holder)
-      ? turnedFrom(holder, linearOf(holder), own)
-      : scaledFrom(boxOfBlock(holder, free, by), by, own);
-  const spill = filterSpill(style.filter).by * Math.max(by.x, by.y);
-
-  return new DOMRect(
-    box.left - spill,
-    box.top - spill,
-    box.width + spill * 2,
-    box.height + spill * 2
-  );
-};
+): DOMRect => areaOfPseudo(host, free, style, filterSpill(style.filter).by).box;
 
 const zOf = (z: string): number | null => (z === "auto" ? null : Number(z));
 
@@ -2766,7 +2953,7 @@ const liftedBox = (
   free: "absolute" | "fixed"
 ): DOMRect | null => {
   const holder = holderOf(host, free);
-  const by = scaleIn(holder);
+  const by = scaleOver(host, holder);
 
   if (holder !== null && !upright(holder)) {
     return null;
@@ -2774,7 +2961,7 @@ const liftedBox = (
 
   if (stretches(by) && readable(holder, style, shift)) {
     return scaledFrom(
-      boxOfBlock(holder, free, by),
+      boxOfBlock(holder, free, scaleIn(holder)),
       by,
       moved(rectOfPseudo(new DOMRect(), style), shift, style.transformOrigin)
     );
@@ -3001,12 +3188,7 @@ const clearerOf = (
     return null;
   }
 
-  const by = scaleIn(holder);
-  const box = scaledFrom(
-    boxOfBlock(holder, "absolute", by),
-    by,
-    sweptPseudo(new DOMRect(), style)
-  );
+  const { box, by } = areaOfPseudo(host, "absolute", style);
   const own = new DOMRect(0, 0, box.width / by.x, box.height / by.y);
 
   return (text) =>
@@ -3032,7 +3214,7 @@ const scaledPaint = (
     style.clipPath !== "none" ||
     visibleShadow(style.boxShadow) ||
     strips(style, rect).length > 0) &&
-  stretches(scaleIn(holderOf(host, "absolute")));
+  stretches(scaleOver(host, holderOf(host, "absolute")));
 
 type Fakes = Map<Element, Animation[]>;
 
@@ -3340,9 +3522,9 @@ const roamed = (
 ): DOMRect => {
   const free = style.position;
   const holder = isFree(free) ? holderOf(host, free) : host;
-  const by = scaleIn(holder);
+  const by = scaleOver(host, holder);
   const block = isFree(free)
-    ? boxOfBlock(holder, free, by)
+    ? boxOfBlock(holder, free, scaleIn(holder))
     : host.getBoundingClientRect();
   const [width, height] = sizeOfPseudo(style);
   const wide = block.width / by.x;
@@ -3999,7 +4181,7 @@ const boxFills = (
     cut(
       [
         ...patches,
-        ...strips(style, rect).map((strip) => ({ color: null, rect: strip })),
+        ...strips(style, rect).map((band) => ({ color: null, rect: band })),
         ...castPatches(style, castBox(style, rect), plain, pulse),
       ],
       (plain || masked) && style.clipPath !== "none" ? clips : null
@@ -4883,6 +5065,9 @@ export type {
   View,
 };
 export {
+  stretches,
+  zoomOf,
+  areaOfPseudo,
   blinks,
   flareOf,
   GRADIENT_LAYER,

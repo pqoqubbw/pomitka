@@ -662,6 +662,26 @@ const ended = (want: string, label: string): string =>
 const line = (want: string, label: string, color = "#fff"): string =>
   `<p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;color:${color}">${label}</p>`;
 
+const MIST = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="700" height="500" viewBox="0 0 700 500" fill="none"><g opacity="0.5" filter="url(#f)"><ellipse cx="150" cy="200" rx="200" ry="150" fill="#8c60cd"/></g><g opacity="0.5" filter="url(#g)"><ellipse cx="500" cy="300" rx="180" ry="150" fill="#7214ff"/></g><defs><filter id="f" x="-500" y="-500" width="1700" height="1500" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="120"/></filter><filter id="g" x="-500" y="-500" width="1700" height="1500" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="60"/></filter></defs></svg>'
+).replaceAll("'", "%27")}`;
+
+const SWOLLEN = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900"><defs><filter id="f" x="-720" y="-450" width="1800" height="1125" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="80"/></filter></defs><g transform="scale(4)"><g filter="url(#f)"><ellipse cx="180" cy="112" rx="120" ry="100"/></g></g></svg>'
+)}`;
+
+const misted = (place: string, text: string): string =>
+  `<div style="height:100%;background:#09090b url(&quot;${MIST}&quot;) ${place}">${text.replace("<p ", `<p ${SVG_UNDRAWN} `)}</div>`;
+
+const spunArt = (look: string, body: string): string =>
+  `<div style="position:absolute;inset:0;overflow:hidden"><svg viewBox="0 0 100 200" style="position:absolute;left:50px;top:-40px;width:100px;height:200px;${look}">${body}</svg></div>`;
+
+const TWO_TONE =
+  '<rect width="100" height="200" fill="#111"></rect><rect width="100" height="150" fill="#fff"></rect>';
+
+const RINGS =
+  '<rect x="-100" y="-100" width="300" height="400" fill="#111"></rect><circle cx="50" cy="100" r="40" fill="none" stroke="#2b2b2b" stroke-width="12" stroke-dasharray="90 400"></circle>';
+
 const FADES =
   "linear-gradient(in oklab, rgb(8, 9, 10), rgba(8, 9, 10, 0) 37.5%), linear-gradient(to top in oklab, rgb(8, 9, 10), rgba(8, 9, 10, 0) 37.5%), linear-gradient(to right in oklab, rgb(8, 9, 10), rgba(8, 9, 10, 0) 56.25%), linear-gradient(to left in oklab, rgb(8, 9, 10), rgba(8, 9, 10, 0) 28.75%)";
 
@@ -1452,6 +1472,99 @@ const BUILT: readonly {
   {
     html: over(GRID, line("certain", "Over a grid of lines", "#ccc")),
     name: "text over an svg grid with a nested drawing, unreadable",
+  },
+  {
+    html: over(
+      spunArt("rotate:-90deg", TWO_TONE),
+      line("pass", "A white part", "#333")
+    ),
+    name: "drawing turned a quarter, dark words on its white part",
+  },
+  {
+    html: over(
+      spunArt("transform:rotate(-90deg)", TWO_TONE),
+      line("certain", "A white part", "#eee")
+    ),
+    name: "drawing turned a quarter, white words on its white part",
+  },
+  {
+    html: over(
+      spunArt("transform:rotate(90deg)", TWO_TONE),
+      line("certain", "A white part", "#333")
+    ),
+    name: "drawing turned the other way, dark words that start on its dark part",
+  },
+  {
+    html: over(
+      spunArt("transform:scaleX(-1) rotate(-90deg)", TWO_TONE),
+      line("certain", "A white part", "#333")
+    ),
+    name: "drawing turned and mirrored, dark words that start on its dark part",
+  },
+  {
+    html: over(
+      spunArt("transform:rotate(-47deg) scale(1.6)", RINGS),
+      line("pass", "Inside a ring", "#fff")
+    ),
+    name: "drawing turned by 47 degrees with a ring, light words",
+  },
+  {
+    html: over(
+      spunArt("transform:rotate(-47deg) scale(1.6)", RINGS),
+      line("certain", "Inside a ring", "#444")
+    ),
+    name: "drawing turned by 47 degrees with a ring, dark words",
+  },
+  {
+    html: over(
+      spunArt("transform:rotate(30deg) scale(1.6)", RINGS),
+      line("pass", "Inside a ring", "#fff")
+    ),
+    name: "drawing turned by 30 degrees and grown, light words",
+  },
+  {
+    html: misted(
+      "50% 50% / 100% 100% no-repeat",
+      line("pass", "Secure by design", "#fff")
+    ),
+    name: "blurred svg background stretched, white words",
+  },
+  {
+    html: misted(
+      "50% 50% / 100% 100% no-repeat",
+      line("certain", "Secure by design", "#444")
+    ),
+    name: "blurred svg background stretched, dark words",
+  },
+  {
+    html: misted("50% 50% / cover", line("pass", "Secure by design", "#fff")),
+    name: "blurred svg background that covers its box, white words",
+  },
+  {
+    html: misted("0% 0% / cover", line("certain", "Secure by design", "#555")),
+    name: "blurred svg background that covers its box, dark words",
+  },
+  {
+    html: misted("100% 0% no-repeat", line("pass", "Secure by design", "#ddd")),
+    name: "blurred svg background at its own size, light words",
+  },
+  {
+    html: misted(
+      "30% 40% / 500% no-repeat",
+      line("certain", "Secure by design", "#444")
+    ),
+    name: "blurred svg background five times as large as its box, dark words",
+  },
+  {
+    html: misted(
+      "30% 40% / 4200px no-repeat",
+      line("review", "Secure by design", "#fff")
+    ),
+    name: "blurred svg background with a blur wider than browsers draw",
+  },
+  {
+    html: `<div style="height:100%;background:#fff url(&quot;${SWOLLEN}&quot;) 50% 50% / 1440px 900px">${line("certain", "Secure by design", "#ccc").replace("<p ", `<p ${SVG_UNDRAWN} `)}</div>`,
+    name: "blurred svg background whose own transform makes the blur wider",
   },
   {
     html: over(GLOW, line("review", "Over a blurred glow")),

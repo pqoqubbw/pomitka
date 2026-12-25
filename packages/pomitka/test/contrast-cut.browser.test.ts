@@ -80,7 +80,7 @@ describe("text cut by its box over an uneven background", () => {
     ],
     [
       "a closed box that shows no line",
-      scene("overflow: hidden; height: 0", "rgb(51, 51, 51)", REVIEW),
+      scene("overflow: hidden; height: 0", "rgb(51, 51, 51)", ""),
     ],
   ])("%s", async (_name, html) => {
     document.body.innerHTML = html;

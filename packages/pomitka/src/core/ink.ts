@@ -1,6 +1,7 @@
 import { DOC } from "./doc";
 import { isTextNode } from "./el";
 import { visibleShadow } from "./fills";
+import { lazy } from "./lazy";
 import { contextOf, fontOf } from "./meter";
 
 const SLACK = 1;
@@ -9,14 +10,27 @@ const FIT = 1;
 
 const NON_SPACE = /\S/u;
 
-const shownText = (text: string, transform: string): string => {
+const FRINGE = 0.5;
+
+const MAX_LETTERS = 400;
+
+const LETTERS = lazy(
+  () =>
+    /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}\p{P}\p{S}\s]+$/u
+);
+
+const JOINED = lazy(() => /\p{M}|\p{Cf}/u);
+
+const shownTexts = (text: string, transform: string): string[] => {
   if (transform === "lowercase") {
-    return text.toLowerCase();
+    return [text.toLowerCase()];
   }
 
-  return transform === "uppercase" || transform === "capitalize"
-    ? text.toUpperCase()
-    : text;
+  if (transform === "capitalize") {
+    return [text, text.toUpperCase()];
+  }
+
+  return [transform === "uppercase" ? text.toUpperCase() : text];
 };
 
 const inkOf = (
@@ -33,7 +47,9 @@ const inkOf = (
 
   context.font = fontOf(style);
 
-  const metrics = context.measureText(shownText(text, style.textTransform));
+  const metrics = context.measureText(
+    shownTexts(text, style.textTransform).join("")
+  );
   const box = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
   let top = Number.POSITIVE_INFINITY;
   let bottom = Number.NEGATIVE_INFINITY;
@@ -113,4 +129,88 @@ const inksMeet = (a: readonly DOMRect[], b: readonly DOMRect[]): boolean =>
     )
   );
 
-export { inkOf, inkRects, inksMeet };
+const letterOf = (
+  { height, left, top }: DOMRect,
+  letter: string,
+  context: CanvasRenderingContext2D
+): DOMRect | null => {
+  const metrics = context.measureText(letter);
+  const up = metrics.fontBoundingBoxAscent;
+
+  if (Math.abs(height - up - metrics.fontBoundingBoxDescent) > FIT) {
+    return null;
+  }
+
+  const from = left - metrics.actualBoundingBoxLeft - FRINGE;
+  const over = top + up - metrics.actualBoundingBoxAscent - FRINGE;
+
+  return new DOMRect(
+    from,
+    over,
+    left + metrics.actualBoundingBoxRight + FRINGE - from,
+    top + up + metrics.actualBoundingBoxDescent + FRINGE - over
+  );
+};
+
+const lettersOf = (el: Element): DOMRect[] | null => {
+  const doc = el.ownerDocument;
+  const context = contextOf(doc);
+  const style = getComputedStyle(el);
+  const texts = [...el.childNodes].filter(isTextNode);
+  const words = texts.map((node) => node.nodeValue ?? "").join("");
+
+  if (
+    context === null ||
+    !plain(style) ||
+    words.length > MAX_LETTERS ||
+    !LETTERS().test(words) ||
+    JOINED().test(words)
+  ) {
+    return null;
+  }
+
+  context.font = fontOf(style);
+
+  const range = DOC.createRange(doc);
+  const letters: DOMRect[] = [];
+
+  for (const node of texts) {
+    const text = node.nodeValue ?? "";
+
+    for (const [at, letter] of [...text.matchAll(/\S/gu)].map(
+      (found) => [found.index, found[0]] as const
+    )) {
+      range.setStart(node, at);
+      range.setEnd(node, at + letter.length);
+
+      for (const rect of range.getClientRects()) {
+        for (const shown of rect.width > 0
+          ? shownTexts(letter, style.textTransform)
+          : []) {
+          const ink = letterOf(rect, shown, context);
+
+          if (ink === null) {
+            return null;
+          }
+
+          letters.push(ink);
+        }
+      }
+    }
+  }
+
+  return letters;
+};
+
+const lettersMeet = (
+  a: Element,
+  b: Element,
+  moved: (rect: DOMRect) => DOMRect
+): boolean => {
+  const one = lettersOf(a);
+  const other = one === null ? null : lettersOf(b);
+
+  return one === null || other === null || inksMeet(one, other.map(moved));
+};
+
+export { inkOf, inkRects, inksMeet, lettersMeet };

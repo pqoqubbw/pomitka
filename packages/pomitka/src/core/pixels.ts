@@ -5,6 +5,7 @@ import type { Answer } from "./fetch";
 import { askFor } from "./fetch";
 import { URL_ONLY } from "./keywords";
 import { NATIVE_PROMISE } from "./native";
+import { filterGrowth } from "./svg-growth";
 import { SVG_NS, HTML_NS } from "./text";
 
 type Box = { low: number[]; high: number[]; alphas: number[] };
@@ -19,6 +20,7 @@ type Drawing = {
   dark: string | null;
   data: string;
   blur: number;
+  sides: readonly [number, number] | null;
   strength: number;
   tones: readonly [readonly number[], readonly number[]];
   view: readonly [number, number] | null;
@@ -1235,14 +1237,7 @@ const ANY_SHADE: Drawing["tones"] = [
   [BYTE, BYTE, BYTE],
 ];
 
-const drawingOf = (bytes: Uint8Array): Drawing | null => {
-  const text = new TextDecoder().decode(bytes);
-  const plain = text.replaceAll(SCHEMED, "");
-  const raw = bytes.length > MAX_DRAWING ? "" : textOf(bytes, 0, bytes.length);
-  const view = VIEW_BOX.exec(text)
-    ?.groups?.box?.trim()
-    .split(/[\s,]+/u);
-  const [wide = 0, tall = 0] = (view ?? []).slice(2).map(Number);
+const blurIn = (text: string): number => {
   const blur = Math.max(
     0,
     ...[...text.matchAll(DEVIATION)].flatMap((match) =>
@@ -1253,6 +1248,21 @@ const drawingOf = (bytes: Uint8Array): Drawing | null => {
     )
   );
 
+  return blur > 0 ? blur * filterGrowth(text) : blur;
+};
+
+const drawingOf = (bytes: Uint8Array): Drawing | null => {
+  const text = new TextDecoder().decode(bytes);
+  const plain = text.replaceAll(SCHEMED, "");
+  const raw = bytes.length > MAX_DRAWING ? "" : textOf(bytes, 0, bytes.length);
+  const view = VIEW_BOX.exec(text)
+    ?.groups?.box?.trim()
+    .split(/[\s,]+/u);
+  const [wide = 0, tall = 0] = (view ?? []).slice(2).map(Number);
+  const own = SIDES_IN.exec(text)?.groups;
+  const [across, down] = [Number(own?.wide), Number(own?.tall)];
+  const blur = blurIn(text);
+
   return bytes.length > MAX_DRAWING ||
     !text.includes("<svg") ||
     STIRRING_SVG.test(plain) ||
@@ -1262,6 +1272,7 @@ const drawingOf = (bytes: Uint8Array): Drawing | null => {
         blur,
         dark: plain === text ? null : schemedAs(raw, "dark"),
         data: schemedAs(raw, "light"),
+        sides: across > 0 && down > 0 ? [across, down] : null,
         strength: 1,
         tones: ANY_SHADE,
         view: wide > 0 && tall > 0 ? [wide, tall] : null,
@@ -1397,12 +1408,7 @@ const sizedDrawing = async (
 
   const text = new TextDecoder().decode(bytes);
   const noisy = NOISE.test(text);
-  const { tall, wide } = SIDES_IN.exec(text)?.groups ?? {};
-  const sides =
-    drawing.view ??
-    (noisy && Number(wide) > 0 && Number(tall) > 0
-      ? ([Number(wide), Number(tall)] as const)
-      : null);
+  const sides = drawing.view ?? (noisy ? drawing.sides : null);
 
   if (sides === null || !(noisy || drawing.blur > 0)) {
     return drawing;
@@ -1554,15 +1560,12 @@ const stillLoading = (url: string): boolean => LOADS.has(`still ${url}`);
 const drawingAt = (url: string): Drawing | null | undefined =>
   stillAt(url) === undefined ? undefined : DRAWINGS.get(url);
 
-const vectorAt = (url: string): string | null => {
+const vectorAt = (url: string): Drawing | null => {
   const drawing = drawingAt(url);
 
-  return drawing === undefined ||
-    drawing === null ||
-    drawing.dark !== null ||
-    drawing.blur > 0
+  return drawing === undefined || drawing === null || drawing.dark !== null
     ? null
-    : drawing.data;
+    : drawing;
 };
 
 export type { Drawing, Grid };

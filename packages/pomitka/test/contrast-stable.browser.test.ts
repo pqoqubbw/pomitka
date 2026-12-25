@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { start } from "../src";
 import { COVERED_REASON, VEIL_REASON } from "../src/core/reasons";
@@ -208,6 +208,306 @@ describe("contrast decided without the viewport", () => {
       [`filter:contrast:review:${VEIL_REASON}`],
       ["dimmed:contrast:certain:"],
     ]);
+  });
+
+  it("skips text under an iubenda banner that dims the page with a pseudo-element and judges it once the banner goes", async () => {
+    document.body.innerHTML = `<style>#banner{position:fixed;inset:0;display:flex;align-items:flex-end;overflow:hidden;pointer-events:none;z-index:99999998}#banner::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5)}</style><p id="dimmed" style="${TEXT}color:#999">The new Payments API</p><p id="fine" style="${TEXT}color:#333">Read the docs</p><div id="banner"><div style="position:relative;z-index:2;width:100%;padding:20px;background:#fff"><p id="title" style="${TEXT}color:#222">Your privacy matters</p></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const open = snapshot(engine);
+
+    document.querySelector("#banner")?.remove();
+    await settle(engine);
+
+    expect([open, snapshot(engine)]).toStrictEqual([
+      [`banner:contrast:review:${VEIL_REASON}`],
+      ["dimmed:contrast:certain:"],
+    ]);
+  });
+
+  it.each([
+    [
+      "a hidden pseudo-element",
+      "visibility: hidden; background: rgba(0,0,0,.5)",
+    ],
+    [
+      "a clipped away pseudo-element",
+      "clip-path: inset(100%); background: rgba(0,0,0,.5)",
+    ],
+    [
+      "a blurred glow in a corner",
+      "inset: auto 0 0 auto; width: 200px; height: 200px; filter: blur(600px); background: rgba(0,0,0,.5)",
+    ],
+    ["a faint tint", "background: rgba(0,0,0,.03)"],
+  ])("doesn't take %s for a dimmed page", async (_name, style) => {
+    document.body.innerHTML = `<style>#shell{position:fixed;inset:0;pointer-events:none;z-index:9}#shell::before{content:"";position:fixed;inset:0;${style}}</style><p id="faint" style="${TEXT}color:#999">Latest topics</p><div id="shell"></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).map((row) => row.split(":")[0])).toStrictEqual([
+      "faint",
+    ]);
+  });
+
+  it("doesn't take a tinted layer below the page for a dimmed page", async () => {
+    document.body.innerHTML = `<div id="back" style="position:fixed;inset:0;z-index:-1;background:rgba(0,0,80,.2)"></div><p id="faint" style="${TEXT}color:#999">Latest topics</p>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).map((row) => row.split(":")[0])).toStrictEqual([
+      "faint",
+    ]);
+  });
+
+  it.each([
+    ["a banner in the corner", "inset: 0", "width: 480px; height: 60px"],
+    [
+      "a menu above the screen",
+      "inset: 0; background: #111; transform: translateY(-100%)",
+      "width: 480px; height: 60px",
+    ],
+  ])(
+    "judges text that scrolls past %s of a full-screen fixed layer",
+    async (_, layer, panel) => {
+      document.body.innerHTML = `<style>#layer { position: fixed; ${layer}; z-index: 9; display: flex; align-items: flex-end; overflow: hidden; pointer-events: none } #panel { position: relative; ${panel}; background: #f8fbfc }</style>
+        <div style="height: 3000px; background: #fff; position: relative"><p id="under" style="${TEXT}position:absolute;top:1600px;color:#999">Countries covered</p><div style="position: absolute; top: 1800px; width: 600px; overflow: hidden"><p id="boxed" style="${TEXT}color:#999">Accounting platforms</p></div></div>
+        <div id="layer"><div id="panel"><p style="${TEXT}color:#222">Your privacy matters</p></div></div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual([
+        "boxed:contrast:certain:",
+        "under:contrast:certain:",
+      ]);
+    }
+  );
+
+  it("asks about text that rests under the corner of a full-screen fixed layer", async () => {
+    document.body.innerHTML = `<div style="position: absolute; left: 0; top: 0; background: #fff"><p id="under" style="${TEXT}color:#999">Countries covered here</p></div>
+      <div style="position: fixed; inset: 0; z-index: 9; overflow: hidden; pointer-events: none"><div style="position: relative; width: 60px; height: 60px; background: #111"></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).map((line) => line.split(":")[2])).toStrictEqual([
+      "review",
+    ]);
+  });
+
+  it("doesn't take a background layer with a scrim for a dimmed page", async () => {
+    document.body.innerHTML = `<style>#bg{position:fixed;inset:0;z-index:0;background:#335}#bg::before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.5)}</style><a href="#light" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">Skip to content</a><div id="bg"></div><main style="position:relative;z-index:1"><p id="light" style="${TEXT}color:#fff;background:none">Latest topics</p></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).join(" ")).not.toContain(VEIL_REASON);
+  });
+
+  it("gives a code block one answer at every place of its own scroll", async () => {
+    document.body.innerHTML = `<pre id="code" style="margin:0;height:200px;overflow:auto;background:#fff;color:#999;font:16px/24px monospace">${"npm install\n".repeat(40)}</pre><div style="position:fixed;inset:0;z-index:9;display:flex;align-items:flex-end;pointer-events:none"><div style="width:480px;height:60px;background:#f8fbfc"></div></div>`;
+
+    const code = document.querySelector("#code");
+    const seen: string[][] = [];
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    for (const top of [0, 300, 760]) {
+      code?.scrollTo(0, top);
+      code?.classList.toggle("moved");
+      await settle(engine);
+      seen.push(snapshot(engine));
+    }
+
+    expect(seen).toStrictEqual(
+      Array.from({ length: 3 }, () => ["code:contrast:certain:"])
+    );
+  });
+
+  it("asks about a loading veil once text appears under it", async () => {
+    document.body.innerHTML = `<div id="app" style="display:none"><p id="dimmed" style="${TEXT}color:#999">Latest topics</p></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(255,255,255,.7)"></div><p style="${TEXT}position:fixed;top:200px;z-index:10;color:#222">Loading</p>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const app = document.querySelector<HTMLElement>("#app");
+
+    if (app) {
+      app.style.display = "block";
+    }
+
+    await vi.waitFor(() => {
+      expect(snapshot(engine)).toStrictEqual([
+        `veil:contrast:review:${VEIL_REASON}`,
+      ]);
+    });
+  });
+
+  it("asks once about a veil over text in a shadow root", async () => {
+    document.body.innerHTML = `<div id="host"></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div>`;
+
+    const root = document
+      .querySelector("#host")
+      ?.attachShadow({ mode: "open" });
+
+    if (root) {
+      root.innerHTML = `<p style="${TEXT}color:#999">Latest topics</p><p style="${TEXT}color:#999">Older topics</p>`;
+    }
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `veil:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
+  it("finds the dimmed text behind a dialog with a long table", async () => {
+    const rows = Array.from(
+      { length: 1500 },
+      (_, at) => `<li><span>Row ${at}</span></li>`
+    ).join("\n");
+
+    document.body.innerHTML = `<div role="dialog" style="position:fixed;z-index:10;top:100px;left:300px;width:200px;height:200px;overflow:auto;background:#fff"><ul style="${TEXT}color:#222">${rows}</ul></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div><p style="${TEXT}color:#999">Latest topics</p>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `veil:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
+  it("finds the dimmed text behind a dialog with thousands of table rows", async () => {
+    const rows = Array.from(
+      { length: 2500 },
+      (_, at) => `<tr><td><span>Row ${at}</span></td></tr>`
+    ).join("");
+
+    document.body.innerHTML = `<div role="dialog" style="position:fixed;z-index:10;top:100px;left:300px;width:200px;height:200px;overflow:auto;background:#fff"><table style="${TEXT}color:#222"><tbody>${rows}</tbody></table></div><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div><p style="${TEXT}color:#999">Latest topics</p><p style="${TEXT}color:#999">Older topics</p>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `veil:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
+  it("finds a veil over the middle of a page whose ends are raised above it", async () => {
+    document.body.innerHTML = `<main><section style="transform:translateX(1px)"><p style="${TEXT}color:#222">First</p></section><section><p id="mid" style="${TEXT}color:#999">Latest topics</p></section><section style="transform:translateX(1px)"><p style="${TEXT}color:#222">Last</p></section></main>`;
+
+    document
+      .querySelector("main")
+      ?.insertAdjacentHTML(
+        "beforebegin",
+        `<div id="veil" style="position:fixed;inset:0;background:rgba(0,0,0,.5)"></div>`
+      );
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `veil:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
+  it("keeps a veil while the only text under it fades forever", async () => {
+    document.body.innerHTML = `<p id="only" style="${TEXT}color:#999">Latest topics</p><div id="veil" style="position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.5)"></div>`;
+
+    const fade = document
+      .querySelector("#only")
+      ?.animate([{ opacity: 1 }, { opacity: 0 }, { opacity: 0 }], {
+        duration: 2000,
+        iterations: Number.POSITIVE_INFINITY,
+      });
+
+    fade?.pause();
+
+    const engine = await audit("aa", [contrast]);
+    const seen: string[][] = [];
+
+    engines.push(engine);
+
+    for (const [at, name] of [
+      [500, "half"],
+      [1500, "gone"],
+      [2000, "back"],
+    ] as const) {
+      if (fade) {
+        fade.currentTime = at;
+      }
+
+      document.body.className = name;
+      await settle(engine);
+      seen.push(snapshot(engine));
+    }
+
+    expect(seen).toStrictEqual(
+      Array.from({ length: 3 }, () => [`veil:contrast:review:${VEIL_REASON}`])
+    );
+  });
+
+  it("skips text under a backdrop below its own dialog", async () => {
+    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Latest topics</p><div role="dialog" style="position:relative;z-index:50"><div id="backdrop" style="position:fixed;inset:0;z-index:-1;background:rgba(0,0,0,.5)"></div><div style="position:fixed;left:300px;top:100px;width:200px;background:#fff"><p style="${TEXT}color:#222">Your cart</p></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `backdrop:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
+  it("gives text in an app shell one answer at every inner scroll position", async () => {
+    document.body.innerHTML = `<main style="height:100vh;overflow:auto;background:#fff"><div style="height:1600px"></div><p id="row" style="${TEXT}color:#999">Countries covered</p><div style="height:1600px"></div></main><div style="position:fixed;inset:0;z-index:9;display:flex;align-items:flex-end;pointer-events:none"><div style="width:480px;height:60px;background:#f8fbfc"></div></div>`;
+
+    const main = document.querySelector("main");
+    const row = document.querySelector<HTMLElement>("#row");
+    const seen: string[][] = [];
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    for (const top of [0, 1620 - innerHeight, 900]) {
+      main?.scrollTo(0, top);
+      row?.classList.toggle("moved");
+      await settle(engine);
+      seen.push(snapshot(engine));
+    }
+
+    expect(seen).toStrictEqual(
+      Array.from({ length: 3 }, () => ["row:contrast:certain:"])
+    );
   });
 
   it("skips text under a TrustArc overlay that dims with opacity", async () => {

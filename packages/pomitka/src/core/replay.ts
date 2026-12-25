@@ -27,6 +27,8 @@ import { attrOf, flatParentOf, isTextNode, matchesOf, parentOf } from "./el";
 import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import {
+  areaOfPseudo,
+  stretches,
   collapsed,
   besideRects,
   clearerOf,
@@ -64,10 +66,10 @@ import type { Snap, Tiles } from "./frames";
 import { SOLID, inkCells, typeOf } from "./glyphs";
 import type { Type } from "./glyphs";
 import { gradientHull, opaqueGradient } from "./hull";
-import { inkRects, inksMeet } from "./ink";
+import { inkRects, inksMeet, lettersMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
-import { argsOfList, attachedOf, frameFills } from "./layers";
+import { argsOfList, attachedOf, frameFills, zeroSized } from "./layers";
 import { lazy as once } from "./lazy";
 import { maskClears, maskIsInert } from "./mask";
 import { driftOf, roams, scrubbed, stirring } from "./motion";
@@ -94,6 +96,7 @@ import {
   pictureMark,
   picturesBusy,
   picturesIdle,
+  stretchOf,
 } from "./picture";
 import type { Box, Drawn, Levels, Picture } from "./picture";
 import { pinsAt } from "./pinned";
@@ -162,6 +165,7 @@ type Facts = {
   sheer: boolean;
   haze: number;
   blur: number;
+  mist: number;
   smear: number;
   loading: boolean;
   blank: boolean;
@@ -1283,7 +1287,13 @@ const apart = (
   area: DOMRect | null
 ): boolean => {
   const haze = hazeOf(style.filter);
-  const box = sweptPseudo(blockOf(el, "absolute"), style);
+  const { box, by, turned } = areaOfPseudo(el, "absolute", style);
+  const grows = Math.max(by.x, by.y);
+  const tiles =
+    turned || stretches(by)
+      ? null
+      : maskTiles(style, box)?.map((part) => grown(part, (haze ?? 0) * grows));
+  const reach = areaOfPseudo(el, "absolute", style, haze ?? 0).box;
 
   return (
     area !== null &&
@@ -1292,9 +1302,7 @@ const apart = (
     !visibleShadow(style.boxShadow) &&
     !pulsed(el, style) &&
     style.outlineStyle === "none" &&
-    (maskTiles(style, box) ?? [box]).every(
-      (part) => !meets(grown(part, haze), grown(area, APART))
-    )
+    (tiles ?? [reach]).every((part) => !meets(part, grown(area, APART)))
   );
 };
 
@@ -3413,7 +3421,7 @@ const vectorOf = (node: Node, scene: Scene): Vector | null => {
     seen.set(el, vector);
   }
 
-  return vector ?? nearVector(node, scene);
+  return vector ?? (tilted(style) ? null : nearVector(node, scene));
 };
 
 type Tilt = { box: DOMRect; css: string[]; stretch: number };
@@ -3522,8 +3530,8 @@ const spun = ({ el, media, rect, style }: Node, scene: Scene): boolean => {
   return (
     scene.frame === null &&
     !scene.inChain.has(el) &&
-    (!media || tagOf(el) === "img") &&
-    el.namespaceURI !== SVG_NS &&
+    (!media || ["img", "svg"].includes(tagOf(el))) &&
+    (el.namespaceURI !== SVG_NS || tagOf(el) === "svg") &&
     backdropOf(style) === "none" &&
     (style.zoom === undefined || style.zoom === "" || style.zoom === "1") &&
     (up === null || leveled(up, null)) &&
@@ -3944,15 +3952,16 @@ const railed = (
     return false;
   }
 
-  const { left, right } = sweptPseudo(blockOf(el, "fixed"), style);
-  const from = left + widthOf(style, "left") + APART;
-  const to = right - widthOf(style, "right") - APART;
+  const { box, by, turned } = areaOfPseudo(el, "fixed", style);
+  const { left, right } = box;
+  const from = left + widthOf(style, "left") * by.x + APART;
+  const to = right - widthOf(style, "right") * by.x - APART;
 
   const start = scene.area.left + scrollX;
   const end = scene.area.right + scrollX;
 
   return (
-    (start >= from && end <= to) ||
+    (!turned && start >= from && end <= to) ||
     end <= left - APART ||
     start >= right + APART
   );
@@ -4183,7 +4192,7 @@ const grainOf = (scene: Scene, style: CSSStyleDeclaration): Haze | null => {
   const drawing = drawingAt(url);
 
   return {
-    alpha: drawing?.strength ?? 1,
+    alpha: peakAt(url),
     loading: awaited(scene, url),
     tones:
       style.mixBlendMode === "normal" ? (drawing?.tones ?? ANY_TONE) : ANY_TONE,
@@ -4280,17 +4289,19 @@ const linedWith = (
     return false;
   }
 
-  const block = blockOf(el, "absolute");
-  const own = sweptPseudo(block, style);
+  const { box: own, by, turned } = areaOfPseudo(el, "absolute", style);
   const box = el.getBoundingClientRect();
   const boxes = [
-    shrunk(own, cornerCut(style, own)),
+    shrunk(own, cornerCut(style, own) * Math.max(1, by.x, by.y)),
     ...(clipOf(el, host).length > 0 ? [shrunk(box, cornerCut(host, box))] : []),
   ];
   const slip = slipFor(scene, el);
 
-  return boxes.every((area) =>
-    within(scene.reach, flatRect(area, scene.frame, slip))
+  return (
+    !turned &&
+    boxes.every((area) =>
+      within(scene.reach, flatRect(area, scene.frame, slip))
+    )
   );
 };
 
@@ -4358,7 +4369,9 @@ const veilIn = (
   }
 
   const block = blockOf(el, "absolute");
-  const box = slid(style) ? sweptPseudo(block, style) : pseudoBox(block, style);
+  const box = slid(style)
+    ? sweptPseudo(block, style, el)
+    : pseudoBox(block, style);
   const rect = flatRect(box, scene.frame, slipFor(scene, el));
 
   if (over && frostedOver(scene, el, style)) {
@@ -4926,10 +4939,16 @@ const inlined = (layer: string): string | null => {
   return url?.startsWith("data:") === true ? url : null;
 };
 
+const peakAt = (url: string): number => {
+  const drawing = drawingAt(url);
+
+  return (drawing?.blur ?? 0) > 0 ? 1 : (drawing?.strength ?? 1);
+};
+
 const strengthAt = (layer: string): number => {
   const url = inlined(layer);
 
-  return url === null ? 1 : (drawingAt(url)?.strength ?? 1);
+  return url === null ? 1 : peakAt(url);
 };
 
 const MIX = "color-mix(in srgb,var(--u) 50%,transparent)";
@@ -4973,6 +4992,10 @@ const layersOf = (
   let pictured = false;
   const layers = split(image).map((value, at) => {
     const layer = layerAt(lists, value, at);
+
+    if (zeroSized(layer.size)) {
+      return { ...layer, image: "none" };
+    }
 
     if (
       value === "none" ||
@@ -5306,7 +5329,7 @@ const contentOf = (
     facts.unknown += vector.blanks;
     facts.foreign += vector.blanks;
 
-    return drawing(vector, rect, style);
+    return drawing(vector, tiltIn(node, scene)?.box ?? rect, style);
   }
 
   facts.unknown += 1;
@@ -5325,22 +5348,34 @@ const contentOf = (
   return `${picture.sheer ? "" : UNDERLAY}<div style="position:absolute;left:${picture.box.left + scene.reach.left - inside.x}px;top:${picture.box.top + scene.reach.top - inside.y}px;width:${picture.box.width}px;height:${picture.box.height}px;overflow:hidden"><div style="position:absolute;left:${picture.left - picture.box.left}px;top:${picture.top - picture.box.top}px;width:${picture.width}px;height:${picture.height}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div></div>`;
 };
 
-const drawnOf = (
-  { el, rect, style }: Node,
+const smear = (
+  { el, style }: Pick<Node, "el" | "style">,
   scene: Scene,
   facts: Facts,
-  { box, data, position, sigma, size, strength }: Drawn
-): string => {
-  const inside = innerOf(rect, style);
-
-  if (sigma > 0) {
-    facts.blur = Math.max(facts.blur, sigma);
+  { blur, strength, stretch }: Pick<Drawn, "blur" | "strength" | "stretch">
+): void => {
+  if (blur > 0) {
+    facts.mist = Math.max(
+      facts.mist,
+      blur * stretch * (scene.frame?.zoom ?? 1)
+    );
 
     facts.smear = Math.max(
       facts.smear,
       strength * Number(style.opacity) * shownThrough(scene, el)
     );
   }
+};
+
+const drawnOf = (
+  { el, rect, style }: Node,
+  scene: Scene,
+  facts: Facts,
+  { blur, box, data, position, size, strength, stretch }: Drawn
+): string => {
+  const inside = innerOf(rect, style);
+
+  smear({ el, style }, scene, facts, { blur, strength, stretch });
 
   return `<div style="${escaped(
     [
@@ -5452,11 +5487,17 @@ const lifterOf =
     const { el, rect, style } = node;
     const reach = scene.raw ? viewOf() : scene.reach;
     const url = soleUrl(layer.image);
-    const vector =
-      url === undefined || layer.attachment !== "scroll" ? null : vectorAt(url);
+    const read = layer.attachment === "scroll" ? url : undefined;
+    const vector = read === undefined ? null : vectorAt(read);
 
     if (vector !== null) {
-      return { ...layer, image: `url("${vector}")` };
+      smear(node, scene, facts, {
+        blur: vector.blur,
+        strength: vector.strength,
+        stretch: stretchOf(vector, layer.size, rect),
+      });
+
+      return { ...layer, image: `url("${vector.data}")` };
     }
 
     const shown = backdropIn(el, layer, { reach, rect, style }, wakeOf(scene));
@@ -5900,7 +5941,7 @@ const plateTiles = async (
 const sweepRun = async (
   sweep: Sweep,
   plate: Plate,
-  blur: number,
+  facts: Facts,
   view: Box
 ): Promise<void> => {
   const release = holdRechecks();
@@ -5909,9 +5950,11 @@ const sweepRun = async (
   SWEEPING.count += 1;
 
   try {
-    const sharp = blur === 0 || blur * rasterScale() <= (await softLimit());
+    const limit = facts.blur > 0 ? await softLimit() : 0;
 
-    tiles = sharp ? await plateTiles(plate, view, plate.gates, null) : null;
+    tiles = crisp(facts, 1, limit)
+      ? await plateTiles(plate, view, plate.gates, null)
+      : null;
   } catch {
     tiles = null;
   }
@@ -6015,12 +6058,7 @@ const runFor = (
   all.set(slot, run);
   SWEEPS.set(node.el, all);
 
-  void sweepRun(
-    run,
-    { ...plate, body: UNKNOWN + plate.body },
-    facts.blur,
-    view
-  );
+  void sweepRun(run, { ...plate, body: UNKNOWN + plate.body }, facts, view);
 
   return run;
 };
@@ -7397,6 +7435,7 @@ const newFacts = (): Facts => ({
   pictures: [],
   sampling: false,
   sheer: false,
+  mist: 0,
   smear: 0,
   soft: false,
   spin: 0,
@@ -8041,7 +8080,7 @@ const wordsEnd = (el: Element, style: CSSStyleDeclaration): number | null => {
 
 const pseudoEnd = (el: Element, style: CSSStyleDeclaration): number | null => {
   if (style.position === "absolute") {
-    return sweptPseudo(blockOf(el, "absolute"), style).bottom;
+    return areaOfPseudo(el, "absolute", style).box.bottom;
   }
 
   return style.position === "static" &&
@@ -8165,7 +8204,13 @@ const sparesText = (
   const bar = lastBar(scene);
 
   if (bar === null || bar.contains(node) || barTop(bar) === null) {
-    return (still && !inkUnder(scene, node)) || beside(scene, node, style);
+    if (still && !inkUnder(scene, node)) {
+      scene.clear.add(node);
+
+      return true;
+    }
+
+    return beside(scene, node, style);
   }
 
   return scrollsOff(scene, bar, node) || (still ? null : false);
@@ -8411,7 +8456,7 @@ const inkUnder = (scene: Scene, el: Element): boolean => {
     ? inksMeet(
         inkRects(el),
         scene.ink.map((rect) => seenFrom(scene, el, rect))
-      )
+      ) && lettersMeet(el, scene.el, (rect) => seenFrom(scene, el, rect))
     : !leveled(el, scene.frame) || inksMeet(inkRects(el, flat), scene.ink);
 };
 
@@ -10575,6 +10620,11 @@ const nearer = (job: Job, rough: Outcome, shot: Shot, pair: Pair): Outcome => {
   const near = closest(plan, shown, cells);
   const mapped =
     wide === null ? Number.POSITIVE_INFINITY : closest(plan, wide, cells).worst;
+  const worst = Math.min(near.worst, mapped);
+
+  if (worst > rough.best) {
+    return rough;
+  }
 
   return {
     ...rough,
@@ -10582,7 +10632,7 @@ const nearer = (job: Job, rough: Outcome, shot: Shot, pair: Pair): Outcome => {
       near.seen < plan.need
         ? null
         : spotAt(plan, shown, near.at, cells[near.at] ?? 0),
-    worst: Math.max(rough.worst, Math.min(near.worst, mapped)),
+    worst: Math.max(rough.worst, worst),
   };
 };
 
@@ -10738,12 +10788,23 @@ const softLimit = async (): Promise<number> => {
   return STATE.soft;
 };
 
-const sharp = async (jobs: readonly Job[]): Promise<boolean[]> => {
-  const blurs = jobs.map((job) => stageNow(job).facts.blur);
-  const limit = blurs.some((blur) => blur > 0) ? await softLimit() : 0;
-  const scale = rasterScale();
+const MIST_LIMIT = 500;
 
-  return blurs.map((blur) => blur === 0 || blur * scale <= limit);
+const crisp = (
+  { blur, mist }: Pick<Facts, "blur" | "mist">,
+  by: number,
+  limit: number
+): boolean =>
+  mist * Math.max(rasterScale(), by) <= MIST_LIMIT &&
+  (blur === 0 || blur * rasterScale() <= limit);
+
+const sharp = async (jobs: readonly Job[]): Promise<boolean[]> => {
+  const all = jobs.map((job) => stageNow(job).facts);
+  const limit = all.some(({ blur }) => blur > 0) ? await softLimit() : 0;
+
+  return jobs.map((job, at) =>
+    crisp(all[at] ?? newFacts(), job.rough === null ? 1 : FINE, limit)
+  );
 };
 
 const batch = async (): Promise<void> => {

@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "vitest/browser";
 
+import { OPEN_MS } from "../src/core/opening";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, REPLAYS } from "./helpers";
+import { audit, REPLAYS, sleep } from "./helpers";
 import { replayed } from "./replayed";
 import { settle } from "./settle";
 
@@ -55,8 +56,14 @@ const revealed = (id: string, sheet: string): string =>
 const pill = (id: string, kind: string): string =>
   `<p><a class="pill ${kind}"><u class="rim"><i class="beam"></i></u><span id="${id}">Build with agents</span></a></p>`;
 
+const ring = (id: string, ink: string, width: number): string =>
+  `<div class="ring"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" stroke="#e5e5e5" stroke-width="${width}"/><circle cx="32" cy="32" r="28" stroke="#000" stroke-width="${width}" stroke-dasharray="60 200"/></svg><span id="${id}" style="color: ${ink}">58%</span></div>`;
+
 const stage = (id: string, pin: string, ink: string): string =>
   `<div class="stage"><img alt="" src="${PLATE}" class="plate"><div class="pin" style="${pin}"><p id="${id}" style="color: ${ink}">Summary</p></div><div style="height: 800px"></div></div>`;
+
+const title = (id: string, height: number, ink: string): string =>
+  `<h3 style="line-height: ${height}px"><span id="${id}" style="color: ${ink}">Case study:</span> <strong>Getting CJ.com ad network reports</strong></h3>`;
 
 const engines: Engine[] = [];
 
@@ -602,5 +609,720 @@ describe("contrast of text beside decoration that never reaches it", () => {
       pulse: "review",
       shut: "pass",
     });
+  });
+
+  it("reads a number inside a progress ring turned to start at the top", async () => {
+    await expect(
+      verdicts(
+        `.ring { position: relative; width: 64px; height: 64px; margin: 10px; }
+        svg { display: block; width: 100%; height: 100%; fill: none; transform: rotate(-90deg); }
+        span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; }`,
+        `${ring("dark", "#333", 6)}${ring("faint", "#aaa", 6)}${ring("thick", "#333", 40)}`
+      )
+    ).resolves.toStrictEqual({
+      dark: PROVEN,
+      faint: FAILS,
+      thick: "review",
+    });
+  });
+
+  it.each(["height: 0; overflow: hidden", "height: 0; overflow: clip"])(
+    "asks about the answer of an accordion (%s) only once it is open",
+    async (shut) => {
+      document.body.innerHTML = `<style>${BASE}
+        .answer { ${shut} }
+        .open { height: auto }
+        svg { display: block; position: relative }</style>
+        <div class="answer"><p id="answer" style="margin: 0; height: 60px">With one account you connect every service.</p></div>
+        <svg width="300" height="200"><path d="M0 0h300v200z" fill="#12151d"/></svg>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      await replayed(engine);
+
+      const closed = verdictsOf(engine);
+      const art = document.querySelector("svg");
+
+      document.querySelector(".answer")?.classList.add("open");
+      art?.style.setProperty("margin-top", "-60px");
+      await settle(engine);
+      await replayed(engine);
+
+      expect([closed, verdictsOf(engine)]).toStrictEqual([
+        { answer: "pass" },
+        { answer: "review" },
+      ]);
+    }
+  );
+
+  it.each([
+    ["a checkbox", ".answer { height: 0 }", ".answer { height: auto }"],
+    [
+      "a checkbox that also fades it in",
+      ".answer { max-height: 0; opacity: 0 }",
+      ".answer { max-height: 200px; opacity: 1 }",
+    ],
+    [
+      "a read more toggle",
+      ".answer { max-height: 30px }",
+      ".answer { max-height: none }",
+    ],
+    ["an animation", ".answer { height: 0 }", ""],
+  ])("judges text %s opens without a mutation", async (_name, shut, open) => {
+    document.body.innerHTML = `<style>${BASE}
+      .answer { overflow: hidden } ${shut} ${open && `#toggle:checked ~ ${open}`}</style>
+      <input type="checkbox" id="toggle" aria-label="Open" />
+      <div class="answer"><p style="margin: 0; height: 30px">Can I pay every month?</p><p id="answer" style="margin: 0; height: 60px; color: #aaa">With one account you connect every service.</p></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const closed = verdictsOf(engine);
+
+    if (open === "") {
+      document
+        .querySelector(".answer")
+        ?.animate([{ height: "0px" }, { height: "90px" }], {
+          duration: 100,
+          fill: "forwards",
+        });
+    } else {
+      document.querySelector<HTMLInputElement>("#toggle")?.click();
+    }
+
+    await vi.waitFor(() => {
+      expect(verdictsOf(engine).answer).toBe("certain");
+    });
+
+    expect(closed.answer).toBe("pass");
+  });
+
+  it.each([
+    [
+      "opens",
+      "header { position: sticky } .menu { height: 0; overflow: hidden } #toggle:checked ~ .menu { height: auto }",
+    ],
+    [
+      "grows",
+      "header { position: sticky; height: 30px; overflow: hidden } header:has(#toggle:checked) { height: 200px } .menu { padding-top: 20px }",
+    ],
+    [
+      "grows in a fixed bar",
+      "header { position: fixed; height: 30px; overflow: hidden } header:has(#toggle:checked) { height: 200px } .menu { padding-top: 20px }",
+    ],
+  ])(
+    "judges a menu that %s in a header while the page is scrolled",
+    async (_name, css) => {
+      document.body.innerHTML = `<style>${BASE}
+      header { top: 0; z-index: 5; background: #fff } #toggle { display: block; margin: 0; height: 24px } ${css}</style>
+      <header><input type="checkbox" id="toggle" aria-label="Open" /><div class="menu"><p id="item" style="margin: 0; color: #aaa">Pricing and plans</p></div></header>
+      <div style="height: 3000px"></div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      scrollTo(0, 500);
+      await settle(engine);
+      document.querySelector<HTMLInputElement>("#toggle")?.click();
+
+      await vi.waitFor(() => {
+        expect(verdictsOf(engine).item).toBe("certain");
+      });
+
+      scrollTo(0, 0);
+    }
+  );
+
+  it("follows a menu every time it opens and closes", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      .menu { height: 0; overflow: hidden }
+      #toggle:checked ~ .menu { height: auto }</style>
+      <input type="checkbox" id="toggle" aria-label="Open" /><div class="menu"><p id="item" style="margin: 0; color: #aaa">Pricing and plans</p></div>`;
+
+    const engine = await audit("aa", [contrast]);
+    const toggle = document.querySelector<HTMLInputElement>("#toggle");
+
+    engines.push(engine);
+    await settle(engine);
+
+    for (let turn = 0; turn < 4; turn += 1) {
+      for (const verdict of ["certain", "pass"]) {
+        toggle?.click();
+
+        await vi.waitFor(() => {
+          expect(verdictsOf(engine).item).toBe(verdict);
+        });
+      }
+    }
+  });
+
+  it("holds one answer for a line that types itself in a loop", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      #typed { margin: 0; overflow: hidden; white-space: nowrap; color: #999 }</style>
+      <p id="typed"><span id="words">Type and ship</span></p>`;
+
+    const typing = document.querySelector("#typed")?.animate(
+      [
+        { offset: 0, width: "0px" },
+        { offset: 0.2, width: "0px" },
+        { offset: 0.4, width: "200px" },
+        { offset: 1, width: "200px" },
+      ],
+      { duration: 8000, iterations: Number.POSITIVE_INFINITY }
+    );
+
+    typing?.pause();
+
+    const engine = await audit("aa", [contrast]);
+    const seen: unknown[] = [];
+
+    engines.push(engine);
+
+    for (const at of [0, 5000, 8000, 13_000]) {
+      if (typing) {
+        typing.currentTime = at;
+      }
+
+      await sleep(OPEN_MS * 2);
+      await settle(engine);
+      seen.push(verdictsOf(engine).words);
+    }
+
+    expect(seen).toStrictEqual(["pass", "certain", "certain", "certain"]);
+  });
+
+  it("keeps the answer when a line that types itself changes its words at no width", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      #typed { margin: 0; overflow: hidden; white-space: nowrap; color: #999 }</style>
+      <p id="typed"><span id="words">Type and ship</span></p>`;
+
+    const typing = document
+      .querySelector("#typed")
+      ?.animate([{ width: "0px" }, { width: "200px" }], {
+        duration: 8000,
+        iterations: Number.POSITIVE_INFINITY,
+      });
+
+    typing?.pause();
+
+    const engine = await audit("aa", [contrast]);
+    const words = document.querySelector("#words");
+    const seen: unknown[] = [];
+
+    engines.push(engine);
+
+    for (const [at, text] of [
+      [6000, "Type and ship"],
+      [8000, "Type and rest"],
+      [14_000, "Type and rest"],
+      [16_000, "Type and test"],
+    ] as const) {
+      if (typing && words) {
+        typing.currentTime = at;
+        words.textContent = text;
+      }
+
+      await sleep(OPEN_MS * 2);
+      await settle(engine);
+      seen.push(verdictsOf(engine).words);
+    }
+
+    expect(seen).toStrictEqual(["certain", "certain", "certain", "certain"]);
+  });
+
+  it.each(["bottom", "outlineWidth", "marginBottom"])(
+    "follows a menu in a widget whose %s moves forever",
+    async (name) => {
+      document.body.innerHTML = `<style>${BASE}
+      #widget { position: fixed; right: 20px; bottom: 20px; width: 260px; background: #fff }
+      .menu { height: 0; overflow: hidden } #toggle:checked ~ .menu { height: auto }</style>
+      <div id="widget"><input type="checkbox" id="toggle" aria-label="Open" /><div class="menu"><p id="item" style="margin: 0; color: #aaa">Pricing and plans</p></div></div>`;
+
+      document
+        .querySelector("#widget")
+        ?.animate([{ [name]: "20px" }, { [name]: "26px" }], {
+          direction: "alternate",
+          duration: 2000,
+          iterations: Number.POSITIVE_INFINITY,
+        });
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      for (const verdict of ["certain", "pass", "certain"]) {
+        document.querySelector<HTMLInputElement>("#toggle")?.click();
+
+        await vi.waitFor(() => {
+          expect(verdictsOf(engine).item).toBe(verdict);
+        });
+      }
+    }
+  );
+
+  it.each([
+    ["at the top", "", "", 0],
+    ["mid-page", "", "", 500],
+    ["mid-page after a bar", ".bar { position: relative }", "Offer", 500],
+    [
+      "mid-page in a column",
+      "body { display: flex; flex-direction: column }",
+      "Offer",
+      500,
+    ],
+    ["mid-page in a grid", "body { display: grid }", "Offer", 500],
+    [
+      "mid-page under a gap",
+      "header { top: 16px; margin: 16px } #skip { top: -60px }",
+      "",
+      500,
+    ],
+    [
+      "mid-page on a page that cuts its width",
+      "body { overflow-x: hidden }",
+      "",
+      500,
+    ],
+    [
+      "mid-page on a page with a fixed scroll bar",
+      "html { overflow-y: scroll }",
+      "",
+      500,
+    ],
+    [
+      "mid-page in a grid",
+      "body { display: grid; grid-template-rows: auto 1fr }",
+      "",
+      500,
+    ],
+    [
+      "mid-page as a shifted link",
+      "#skip { top: -20px; transform: translateY(-100%) }",
+      "",
+      500,
+    ],
+  ])(
+    "skips a link kept above a sticky header when the check starts %s",
+    async (_, css, bar, start) => {
+      document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      header { position: sticky; top: 0; height: 60px; z-index: 5; background: #fff }
+      #skip { position: absolute; top: -40px; left: 8px; color: #aaa; background: #fff } ${css}</style>
+      ${bar === "" ? "" : `<div class="bar" style="height: 10px; font-size: 8px">${bar}</div>`}
+      <header><a id="skip" href="#main">Skip to content</a></header>
+      <main id="main" style="height: 3000px"></main>`;
+
+      scrollTo(0, start);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      scrollTo(0, 500);
+      document.querySelector("header")?.classList.add("scrolled");
+      await settle(engine);
+
+      expect(verdictsOf(engine).skip).toBe("pass");
+
+      scrollTo(0, 0);
+    }
+  );
+
+  it("skips a link kept above a sticky header in an app shell", async () => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      #shell { height: 300px; overflow: auto }
+      header { position: sticky; top: 0; height: 60px; z-index: 5; background: #fff }
+      #skip { position: absolute; top: -40px; left: 8px; color: #aaa; background: #fff }</style>
+      <div id="shell"><header><a id="skip" href="#main">Skip to content</a></header>
+      <main id="main" style="height: 3000px"></main></div>`;
+
+    document.querySelector("#shell")?.scrollTo(0, 500);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).skip).toBe("pass");
+  });
+
+  it.each([
+    ["at its top", 0],
+    ["scrolled", 200],
+  ])(
+    "judges links in a sticky sidebar that scrolls itself and starts %s",
+    async (_, start) => {
+      document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      #side { position: sticky; top: 0; height: 200px; overflow-y: auto; background: #fff }
+      #side a { display: block; height: 60px; color: #aaa }</style>
+      <div style="display: flex"><aside id="side"><a id="first" href="#a">Install</a>${'<a href="#b">Guide</a>'.repeat(9)}</aside>
+      <main style="height: 3000px"></main></div>`;
+
+      document.querySelector("#side")?.scrollTo(0, start);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(verdictsOf(engine).first).toBe("certain");
+
+      document.querySelector("#side")?.scrollTo(0, 200);
+      document.querySelector("#first")?.classList.add("seen");
+      await settle(engine);
+
+      expect(verdictsOf(engine).first).toBe("certain");
+    }
+  );
+
+  it.each([
+    ["transform", "transform: translateY(-100%)", ""],
+    ["translate", "translate: 0 -100%", ""],
+    ["top", "top: -60px", ""],
+    [
+      "transform in a grid",
+      "transform: translateY(-100%)",
+      "display: grid; grid-template-rows: auto 1fr",
+    ],
+    [
+      "top in a grid",
+      "top: -60px",
+      "display: grid; grid-template-rows: auto 1fr",
+    ],
+    [
+      "transform on a page that cuts its width",
+      "transform: translateY(-100%)",
+      "overflow-x: hidden",
+    ],
+  ])(
+    "keeps the verdicts of a sticky header that hides by its %s",
+    async (_, hidden, page) => {
+      document.body.innerHTML = `<style>${BASE} body { margin: 0; ${page} }
+      header { position: sticky; top: 0; height: 60px; background: #fff }
+      header.hide { ${hidden} }
+      #skip { position: absolute; top: -40px; color: #aaa; background: #fff }
+      #nav { color: #aaa }</style>
+      <header><a id="skip" href="#main">Skip to content</a><a id="nav" href="#shop">Shop</a></header>
+      <main id="main" style="height: 3000px"></main>`;
+
+      scrollTo(0, 500);
+
+      const engine = await audit("aa", [contrast]);
+      const seen: unknown[] = [];
+
+      engines.push(engine);
+
+      for (const hide of [false, true, false]) {
+        document.querySelector("header")?.classList.toggle("hide", hide);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+
+        const { nav, skip } = verdictsOf(engine);
+
+        seen.push([nav, skip]);
+      }
+
+      expect(seen).toStrictEqual([
+        ["certain", "pass"],
+        ["certain", "pass"],
+        ["certain", "pass"],
+      ]);
+
+      scrollTo(0, 0);
+    }
+  );
+
+  it.each([
+    [
+      "a sticky header under a banner",
+      '<div style="height: 200px"></div>',
+      "top: -40px",
+      "",
+    ],
+    [
+      "a sticky header in a column",
+      "",
+      "top: -40px",
+      "body { display: flex; flex-direction: column; gap: 8px }",
+    ],
+    [
+      "a sticky header under another one",
+      '<div style="position: sticky; top: 0; height: 30px"></div>',
+      "top: -40px",
+      "",
+    ],
+    [
+      "a sticky header under a relative banner",
+      '<div style="position: relative; height: 40px"></div>',
+      "top: -40px",
+      "",
+    ],
+    ["a sticky header after bare words", "Sale", "top: -40px", ""],
+    [
+      "a sticky header in a grid",
+      "",
+      "top: -40px",
+      "body { display: grid; grid-template-rows: auto 1fr }",
+    ],
+    [
+      "a stacked card",
+      '<section style="height: 500px">Plans</section>',
+      "top: -400px; height: 600px",
+      "",
+    ],
+  ])(
+    "judges the row %s scrolls away when the check starts mid-page",
+    async (_, before, css, page) => {
+      document.body.innerHTML = `<style>${BASE} body { margin: 0 } ${page}
+      #bar { position: sticky; background: #fff; ${css} }
+      #row { height: 40px; margin: 0; color: #aaa }</style>
+      ${before}<div id="bar"><p id="row">Free shipping</p><nav>Shop</nav></div>
+      <main style="height: 3000px"></main>`;
+
+      scrollTo(0, 900);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(verdictsOf(engine).row).toBe("certain");
+
+      scrollTo(0, 0);
+    }
+  );
+
+  it.each([
+    [
+      "hidden overflow",
+      "body { overflow: hidden }",
+      "position: absolute; top: 0; right: -300px; width: 300px",
+    ],
+    [
+      "clipped overflow",
+      "body { overflow: clip }",
+      "position: absolute; top: 0; right: 0; width: 300px; transform: translateX(100%)",
+    ],
+    [
+      "one screen of height",
+      "html { height: 100%; overflow: hidden } body { height: 100vh }",
+      "position: absolute; top: 100%; width: 300px",
+    ],
+  ])("skips a closed drawer beside a page with %s", async (_, page, css) => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0; position: relative } ${page}
+      #drawer { background: #fff; ${css} }
+      #row { margin: 0; color: #aaa }</style>
+      <div id="drawer"><p id="row">Pricing and plans</p></div>
+      <main style="height: 3000px"></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).row).toBe("pass");
+  });
+
+  it("judges text in a contained body that scrolls itself", async () => {
+    document.body.innerHTML = `<style>${BASE} html { height: 100% }
+      body { margin: 0; height: 100%; overflow: auto; container-type: inline-size }
+      #row { margin: 0; color: #aaa }</style>
+      <p id="row">Pricing and plans</p><main style="height: 3000px"></main>`;
+
+    document.body.scrollTo(0, 500);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).row).toBe("certain");
+  });
+
+  it("skips a link kept above a sticky header after an empty box", async () => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      header { position: sticky; top: 16px; margin: 16px auto 0; height: 48px; background: #fff }
+      #skip { position: absolute; top: -44px; color: #aaa; background: #fff }</style>
+      <div id="toasts"></div>
+      <header><a id="skip" href="#main">Skip to content</a></header>
+      <main id="main" style="height: 3000px"></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    scrollTo(0, 500);
+    document.querySelector("header")?.classList.add("scrolled");
+    await settle(engine);
+
+    expect(verdictsOf(engine).skip).toBe("pass");
+
+    scrollTo(0, 0);
+  });
+
+  it("tells a hidden link from a row that scrolls away in a padded app shell", async () => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      #shell { height: 300px; padding: 24px; overflow: auto }
+      header { position: sticky; top: -40px; background: #fff }
+      #row { height: 40px; margin: 0; color: #aaa }
+      #skip { position: absolute; top: -60px; color: #aaa; background: #fff }</style>
+      <div id="shell"><header><a id="skip" href="#main">Skip to content</a><p id="row">Free shipping</p>Shop</header>
+      <main id="main" style="height: 3000px"></main></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    document.querySelector("#shell")?.scrollTo(0, 500);
+    document.querySelector("header")?.classList.add("scrolled");
+    await settle(engine);
+
+    const { row, skip } = verdictsOf(engine);
+
+    expect([row, skip]).toStrictEqual(["certain", "pass"]);
+  });
+
+  it("judges a label above a sticky bar that starts below the top of the page", async () => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      body::before { content: ""; display: block; height: 32px }
+      #bar { position: sticky; top: 0; height: 40px; background: #fff }
+      #label { position: absolute; top: -24px; margin: 0; color: #aaa; background: #fff }</style>
+      <div id="bar"><p id="label">Pricing and plans</p>Nav</div>
+      <main style="height: 3000px"></main>`;
+
+    scrollTo(0, 500);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+    scrollTo(0, 0);
+
+    await vi.waitFor(() => {
+      expect(verdictsOf(engine).label).toBe("certain");
+    });
+
+    scrollTo(0, 500);
+    document.querySelector("#bar")?.classList.add("scrolled");
+    await settle(engine);
+
+    expect(verdictsOf(engine).label).toBe("certain");
+
+    scrollTo(0, 0);
+  });
+
+  it.each([
+    [
+      "a header",
+      "#panel { position: fixed; top: 0; left: 0; right: 0; height: 60px; transform: translateY(-100%) }",
+    ],
+    [
+      "a drawer with a sticky title",
+      "#panel { position: fixed; top: 0; bottom: 0; left: 0; width: 300px; transform: translateX(-100%) } #title { position: sticky; top: 0 }",
+    ],
+  ])("judges the text of %s that slides in mid-page", async (_, css) => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      #panel { background: #fff } ${css} #panel.open { transform: none }</style>
+      <div id="panel"><div id="title"><a id="link" href="#main" style="color: #aaa">Pricing and plans</a></div></div>
+      <main id="main" style="height: 3000px"></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+    scrollTo(0, 600);
+    document.querySelector("#panel")?.classList.add("open");
+
+    await vi.waitFor(() => {
+      expect(verdictsOf(engine).link).toBe("certain");
+    });
+
+    scrollTo(0, 0);
+  });
+
+  it("drops the finding of a closed menu whose width pulses", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      @keyframes pulse { from { width: 260px } to { width: 268px } }
+      .menu { height: 0; overflow: hidden; animation: pulse 2s infinite alternate }
+      #toggle:checked ~ .menu { height: auto }</style>
+      <input type="checkbox" id="toggle" aria-label="Open" /><div class="menu"><p id="item" style="margin: 0; color: #aaa">Pricing and plans</p></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    for (const verdict of ["certain", "pass"]) {
+      document.querySelector<HTMLInputElement>("#toggle")?.click();
+
+      await vi.waitFor(() => {
+        expect(verdictsOf(engine).item).toBe(verdict);
+      });
+    }
+  });
+
+  it("judges a line that types itself without a pause", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      @keyframes typing { from { width: 0 } to { width: 200px } }
+      #typed { margin: 0; overflow: hidden; white-space: nowrap; color: #999; animation: typing 2s linear infinite }</style>
+      <p id="typed"><span id="words">Type and ship</span></p>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    await vi.waitFor(() => {
+      expect(verdictsOf(engine).words).toBe("certain");
+    });
+  });
+
+  it("asks about floated text in a body of no height that lends its overflow", async () => {
+    await expect(
+      verdicts(
+        `body { height: 0; min-height: 0; margin: 0; overflow: hidden }
+        .card { float: left; width: 500px }
+        svg { position: absolute; left: 0; top: 0 }`,
+        `<div class="card"><p id="story" style="margin: 0; height: 60px; color: #555">With one account you connect every service.</p></div>
+        <svg width="600" height="200"><path d="M0 0h600v200z" fill="#12151d"/></svg>`
+      )
+    ).resolves.toStrictEqual({ story: "review" });
+  });
+
+  it("finds the box of a pseudo-element in a link that wraps", async () => {
+    await expect(
+      verdicts(
+        `.wrap { position: relative; width: 240px; font: 16px/24px sans-serif }
+        .wrap a { position: relative; color: #333 }
+        .wrap a::before { content: ""; position: absolute; top: 100%; left: 0; width: 200px; height: 30px; background: #333 }
+        .far { position: absolute; left: 0; top: 48px; margin: 0; width: 60px; overflow: hidden; color: #333 }`,
+        `<div class="wrap" style="padding-left: 0"><span style="display: inline-block; width: 150px">Lead</span><a href="#a">Read the whole long story about it</a><p class="far" id="far">Next</p></div>`
+      )
+    ).resolves.toMatchObject({ far: "pass" });
+  });
+
+  it("judges a label whose next line stands close below it, and asks when the letters of the two lines overlap (wrapapi.com)", async () => {
+    await expect(
+      verdicts(
+        `h3 { margin: 0 0 20px; width: 240px; font-size: 18px; font-weight: 400; }
+        strong { font-weight: 400; }`,
+        `${title("close", 18, "#999")}${title("dark", 18, "#444")}${title("crossed", 9, "#999")}`
+      )
+    ).resolves.toStrictEqual({
+      close: FAILS,
+      crossed: "review",
+      dark: "pass",
+    });
+  });
+
+  it("asks when tails of a capitalized line hang over the next line", async () => {
+    await expect(
+      verdicts(
+        "h2 { margin: 20px; font: 700 40px/0.8 Arial, sans-serif; text-transform: capitalize; }",
+        `<h2><span id="tails" style="color: #999">typography gypsy</span><br /><span style="color: #222">bold hhhh dddd</span></h2>`
+      )
+    ).resolves.toStrictEqual({ tails: "review" });
   });
 });

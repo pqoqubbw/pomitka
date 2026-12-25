@@ -10,6 +10,7 @@ import {
 import type { ParsedColor, Rgba } from "./color";
 import { ANGLE } from "./keywords";
 import {
+  zeroSized,
   GRADIENT_CALL,
   LINEAR_CALL,
   argsOfList,
@@ -1605,7 +1606,11 @@ const hullWith = (
     (value) => value === "scroll"
   );
   const layers = [...indexed(argsOfList(style.backgroundImage))]
-    .filter(([, layer]) => layer !== "none")
+    .filter(
+      ([index, layer]) =>
+        layer !== "none" &&
+        !zeroSized(cycled(argsOfList(style.backgroundSize), index, "auto"))
+    )
     .map(([index, layer]) => {
       const full = sizedFull(style, index) && unmoved(style, index);
 

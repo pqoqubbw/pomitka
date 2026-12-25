@@ -15,6 +15,9 @@ const FONT = "font: 16px/24px sans-serif;";
 
 const HOST = `position: relative; display: flex; padding: 8px 12px; background: #fff; ${FONT}`;
 
+const DEEP =
+  "transform: perspective(600px) rotateY(12deg); transform-style: preserve-3d";
+
 const LABEL = "position: relative; margin: 0;";
 
 const PAGE = `
@@ -83,6 +86,225 @@ describe("contrast with pseudo-element fills", () => {
     }
 
     document.body.innerHTML = "";
+  });
+
+  it("reads text away from a tab drawn as a trapezoid", async () => {
+    document.body.innerHTML = `
+      <style>
+        .tab { position: relative; z-index: 1; display: inline-block; margin: 60px 0 0 200px; padding: 8px 24px; font: 16px/24px sans-serif; color: #333; }
+        .tab::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #000; transform: perspective(40px) rotateX(-20deg); transform-origin: bottom; }
+      </style>
+      <div style="position: relative; height: 300px; background: #fff; font: 16px/24px sans-serif">
+        <p id="far" style="margin: 0; color: #999">Far above the tab</p>
+        <button class="tab" style="border: 0; background: none">A tab with a long label</button>
+        <p id="near" style="position: absolute; left: 160px; top: 80px; margin: 0; width: 36px; color: #999">Side</p>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    await settle(engine);
+
+    const verdicts = snapshot(engine).map((line) =>
+      line.split(":", 2).join(":")
+    );
+
+    expect(verdicts).toStrictEqual([
+      "far:certain",
+      "near:review",
+      "tab:review",
+    ]);
+  });
+
+  it.each([
+    ["white on a trapezoid", "#fff", "perspective(40px) rotateX(-10deg)"],
+    ["gray on a trapezoid", "#555", "perspective(40px) rotateX(-10deg)"],
+    ["white on a larger box", "#fff", "scale(1.1)"],
+    ["gray on a larger box", "#555", "scale(1.1)"],
+  ])(
+    "sees the pseudo-element under %s when both are scaled",
+    async (_, ink, shape) => {
+      document.body.innerHTML = `
+      <style>
+        .shape { position: absolute; left: 20px; top: 14px; width: 120px; height: 24px; }
+        .shape::before { content: ""; position: absolute; inset: 0; background: #000; transform: ${shape}; transform-origin: bottom; }
+      </style>
+      <div style="position: absolute; width: 180px; height: 50px; background: #fff; transform: scale(2); transform-origin: 0 0">
+        <div class="shape"></div>
+        <p id="word" style="position: absolute; left: 114px; top: 20px; margin: 0; font: 8px/12px Arial; color: ${ink}">Buy</p>
+      </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+
+      await settle(engine);
+
+      expect(
+        snapshot(engine).map((line) => line.split(":", 2).join(":"))
+      ).toStrictEqual(["word:review"]);
+    }
+  );
+
+  it.each([
+    [
+      "in its host's perspective",
+      ".host { perspective: 60px } .host::before { transform: rotateX(30deg); transform-origin: top }",
+      ["edge:review"],
+    ],
+    [
+      "in the perspective around a host with depth",
+      ".scene { perspective: 300px } .host { transform-style: preserve-3d } .host::before { transform: translateZ(80px) }",
+      ["edge:review"],
+    ],
+    [
+      "in a tilted card",
+      ".scene { perspective: 600px } .host { transform-style: preserve-3d; transform: rotateY(20deg) } .host::before { transform: translateZ(80px) scale(1.4) }",
+      ["edge:review"],
+    ],
+    [
+      "in a tilted card, moved by its translate property",
+      ".scene { perspective: 300px } .host { transform-style: preserve-3d } .host::before { translate: 0 0 80px }",
+      ["edge:review"],
+    ],
+    [
+      "in front of a host with perspective",
+      ".host { perspective: 300px } .host::before { translate: 0 0 80px }",
+      ["edge:review"],
+    ],
+    [
+      "on the back of a card",
+      ".scene { perspective: 1000px } .host { transform-style: preserve-3d; transform: rotateY(180deg) } .host::before { transform: rotateY(180deg) translateZ(1px) }",
+      [],
+    ],
+    [
+      "in a scroller with perspective",
+      ".host { perspective: 60px; overflow-y: auto } .host::before { height: 200px; transform: translateZ(20px) }",
+      [],
+    ],
+    [
+      "around a point behind it",
+      ".host::before { transform: rotateX(60deg); transform-origin: 50% 50% 200px } .host { left: 210px; top: -100px }",
+      ["edge:review"],
+    ],
+    [
+      "turned around",
+      ".host { perspective: 1000px } .host::before { transform: rotateY(180deg) }",
+      [],
+    ],
+    [
+      "in a zoomed page part",
+      ".scene { zoom: 1.25 } .host { position: static } .host::before { left: 100px; top: 60px; width: 120px; height: 40px; transform: scale(1.01) }",
+      ["edge:review"],
+    ],
+  ])("measures a pseudo-element drawn %s", async (_, css, wants) => {
+    document.body.innerHTML = `
+      <style>
+        .scene { height: 100px; }
+        .host { position: absolute; left: 100px; top: 60px; width: 120px; height: 40px; }
+        .host::before { content: ""; position: absolute; inset: 0; background: #000; }
+        ${css}
+      </style>
+      <div style="position: relative; height: 400px; background: #fff; font: 16px/20px sans-serif">
+        <div class="scene"><div class="host"></div></div>
+        <p id="edge" style="position: absolute; left: 224px; top: 70px; margin: 0; color: #555">Side</p>
+        <p id="far" style="position: absolute; left: 20px; top: 360px; margin: 0; color: #555">Far below</p>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    await settle(engine);
+
+    expect(
+      snapshot(engine).map((line) => line.split(":", 2).join(":"))
+    ).toStrictEqual(wants);
+  });
+
+  it.each([0, 300])(
+    "answers the same in a scroller with perspective scrolled by %i px",
+    async (top) => {
+      document.body.innerHTML = `
+      <style>
+        #scene { position: relative; height: 200px; background: #fff; perspective: 100px; overflow-y: auto; font: 16px/20px sans-serif; }
+        #scene::before { content: ""; position: absolute; left: 0; top: 0; width: 200px; height: 20px; background: #000; transform: translateZ(-100px); }
+        #scene p { position: relative; margin: 0 0 80px; width: 40px; left: calc(50% - 100px); color: #555; }
+      </style>
+      <div id="scene">${["a", "b", "c", "d", "e", "f"].map((id) => `<p id="${id}">Line</p>`).join("")}</div>`;
+
+      document.querySelector("#scene")?.scrollTo(0, top);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+
+      await settle(engine);
+
+      expect(
+        snapshot(engine).map((line) => line.split(":", 2).join(":"))
+      ).toStrictEqual(
+        (REPLAYS ? ["b", "c"] : ["a", "b", "c", "d", "e", "f"]).map(
+          (id) => `${id}:review`
+        )
+      );
+    }
+  );
+
+  it.each([
+    ["a turned host", 0, "transform: rotate(-4deg)"],
+    ["a turned host", 150, "transform: rotate(-4deg)"],
+    ["a host with depth", 0, DEEP],
+    ["a host with depth", 150, DEEP],
+  ])(
+    "finds the bar under %s in a static scroller scrolled by %i px",
+    async (_, top, shape) => {
+      document.body.innerHTML = `
+      <style>
+        #scene { height: 260px; overflow: auto; background: #fff; font: 16px/20px sans-serif; }
+        .host { position: relative; width: 300px; height: 60px; ${shape}; }
+        .host::before { content: ""; position: absolute; left: 0; top: 100%; width: 200px; height: 40px; background: #000; transform: ${shape === DEEP ? "translateZ(20px)" : "none"}; }
+        #word { position: relative; z-index: 1; margin: 10px 0 0 40px; color: #555; width: 80px; }
+      </style>
+      <div id="scene"><div style="height: 180px"></div><div class="host"></div><p id="word">Word</p><div style="height: 600px"></div></div>`;
+
+      document.querySelector("#scene")?.scrollTo(0, top);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+
+      await settle(engine);
+
+      expect(
+        snapshot(engine).map((line) => line.split(":", 2).join(":"))
+      ).toStrictEqual(["word:review"]);
+    }
+  );
+
+  it("sees where the glass of a shrunk header ends", async () => {
+    document.body.innerHTML = `
+      <style>
+        .bar { position: absolute; left: 0; top: 0; width: 400px; height: 60px; }
+        .bar::before { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(8px); }
+        .bar p { position: absolute; left: 20px; top: 50px; margin: 0; color: #555; font: 16px/20px sans-serif; }
+      </style>
+      <div style="position: relative; height: 200px; background: #000">
+        <div style="position: absolute; transform: scale(0.8); transform-origin: 0 0">
+          <div class="bar"><p id="edge">Half on the glass</p></div>
+        </div>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    await settle(engine);
+
+    expect(
+      snapshot(engine).map((line) => line.split(":", 2).join(":"))
+    ).not.toStrictEqual([]);
   });
 
   it("measures provable fills and asks about the rest", async () => {

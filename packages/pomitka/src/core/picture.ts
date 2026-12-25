@@ -8,6 +8,7 @@ import {
   stillAt,
   stillLoading,
 } from "./pixels";
+import type { Drawing } from "./pixels";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
 
@@ -46,7 +47,8 @@ type Drawn = {
   data: string;
   size: string;
   position: string;
-  sigma: number;
+  blur: number;
+  stretch: number;
 };
 
 type Overshoot = { share: number; levels: number };
@@ -925,6 +927,37 @@ const schemeOf = ({ colorScheme }: CSSStyleDeclaration): string | null => {
   return colorScheme !== "normal" && schemesFollowed() ? own : null;
 };
 
+const LENGTH = /^(?<amount>[\d.]+)(?<unit>px|%)$/u;
+
+const stretchOf = (
+  { sides, view }: Pick<Drawing, "sides" | "view">,
+  size: string,
+  box: Pick<Box, "height" | "width">
+): number => {
+  const [wide, tall] = view ?? sides ?? [box.width, box.height];
+  const [x = "auto", y = "auto"] = size.split(" ");
+  const by = [
+    [x, box.width, wide],
+    [y, box.height, tall],
+  ] as const;
+  const set = by.flatMap(([value, room, own]) => {
+    const { amount, unit } = LENGTH.exec(value)?.groups ?? {};
+
+    return amount === undefined
+      ? []
+      : [(unit === "%" ? (Number(amount) * room) / 100 : Number(amount)) / own];
+  });
+
+  return set.length > 0
+    ? Math.max(...set)
+    : Math.max(
+        box.width / wide,
+        box.height / tall,
+        (sides?.[0] ?? 0) / wide,
+        (sides?.[1] ?? 0) / tall
+      );
+};
+
 const drawnIn = (
   url: string,
   box: Box,
@@ -943,8 +976,7 @@ const drawnIn = (
     size === undefined ||
     !(view === "" || view === "none") ||
     !PLACE.test(style.objectPosition) ||
-    (drawing.view === null && style.objectFit !== "fill") ||
-    (drawing.blur > 0 && style.objectFit === "cover")
+    (drawing.view === null && style.objectFit !== "fill")
   ) {
     return null;
   }
@@ -955,15 +987,14 @@ const drawnIn = (
     return null;
   }
 
-  const [wide, tall] = drawing.view ?? [box.width, box.height];
-
   return {
     box,
     data: scheme === "dark" ? (drawing.dark ?? drawing.data) : drawing.data,
     position: style.objectPosition,
     strength: drawing.strength,
-    sigma: drawing.blur * Math.max(box.width / wide, box.height / tall),
+    blur: drawing.blur,
     size,
+    stretch: stretchOf(drawing, "cover", box),
   };
 };
 
@@ -1277,6 +1308,7 @@ const pictureIn = (
 
 export type { Bounds, Box, Cut, Drawn, Levels, Picture, Size, Source };
 export {
+  stretchOf,
   bitmapOf,
   copyOf,
   dropScratch,

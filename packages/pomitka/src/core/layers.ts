@@ -280,6 +280,19 @@ const CLEAR_STOPS = "transparent, transparent";
 const noImage = (image: string): boolean =>
   image === "none" || argsOfList(image).every((layer) => layer === NO_URL);
 
+const ZERO_SIZE: ReadonlySet<string> = new Set(["0", "0%", "0px"]);
+
+const zeroSized = (size: string): boolean =>
+  wordsOf(size).some((word) => ZERO_SIZE.has(word));
+
+const paintsNoImage = (style: CSSStyleDeclaration): boolean => {
+  const sizes = argsOfList(style.backgroundSize);
+
+  return argsOfList(style.backgroundImage).every(
+    (layer, index) => noImage(layer) || zeroSized(cycled(sizes, index, "auto"))
+  );
+};
+
 const hasFrame = (style: CSSStyleDeclaration): boolean =>
   !noImage(style.borderImageSource ?? "");
 
@@ -332,8 +345,10 @@ export {
   linearLayers,
   frameFills,
   hasFrame,
+  paintsNoImage,
   noImage,
   positionOf,
   regionOf,
   wordsOf,
+  zeroSized,
 };

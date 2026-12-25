@@ -56,6 +56,7 @@ type Watch = {
   samples: number;
   since: number;
   grew: number;
+  asked: number;
   born: number;
   seen: number;
   checked: number;
@@ -66,7 +67,11 @@ type Watch = {
   release: (() => void) | null;
 };
 
-type Held = { watches: Map<string, Watch>; checked: number };
+type Held = {
+  asks: WeakMap<Element, number>;
+  checked: number;
+  watches: Map<string, Watch>;
+};
 
 const BYTE = 255;
 
@@ -109,6 +114,10 @@ const MAX_TRIES = 3;
 const MIN_SAMPLES = 3;
 
 const MAX_WATCHES = 64;
+
+const MAX_FLAT = 1024;
+
+const LEFT_MS = 1000;
 
 const MAX_SNAP = 4_194_304;
 
@@ -1004,33 +1013,57 @@ const heldOf = (canvas: HTMLCanvasElement): Held => {
   let held = HELD.get(canvas);
 
   if (held === undefined) {
-    held = { checked: 0, watches: new Map() };
+    held = { asks: new WeakMap(), checked: 0, watches: new Map() };
     HELD.set(canvas, held);
   }
 
   return held;
 };
 
+const idle = (
+  { asked, state, wakes }: Watch,
+  asks: WeakMap<Element, number>,
+  now: number
+): boolean =>
+  state !== "sampling" &&
+  (now - asked > TRAIL_MS ||
+    [...wakes.keys()].every(
+      (text) => !text.isConnected || (asks.get(text) ?? 0) - asked > LEFT_MS
+    ));
+
+const roomFor = ({ asks, watches }: Held, even: boolean): boolean => {
+  const same = [...watches].filter(([, watch]) => watch.flat === even);
+  const most = even ? MAX_FLAT : MAX_WATCHES;
+
+  if (same.length < most) {
+    return true;
+  }
+
+  const now = performance.now();
+  const gone = same.filter(([, watch]) => idle(watch, asks, now));
+
+  for (const [token, watch] of gone) {
+    watches.delete(token);
+    TRAILING.delete(watch);
+  }
+
+  return same.length - gone.length < most;
+};
+
 const watchOf = (
-  { watches }: Held,
+  held: Held,
   token: string,
+  even: boolean,
   make: () => Watch
 ): Watch | null => {
+  const { watches } = held;
   const known = watches.get(token);
 
   if (known !== undefined) {
     return known;
   }
 
-  if (watches.size >= MAX_WATCHES) {
-    for (const [key, watch] of watches) {
-      if (watch.state !== "sampling") {
-        watches.delete(key);
-      }
-    }
-  }
-
-  if (watches.size >= MAX_WATCHES) {
+  if (!roomFor(held, even)) {
     return null;
   }
 
@@ -1085,7 +1118,8 @@ const framesIn = (
     swept,
     even,
   ].join("|");
-  const watch = watchOf(held, token, () => ({
+  const watch = watchOf(held, token, swept || even, () => ({
+    asked: 0,
     born: 0,
     box: inner,
     canvas,
@@ -1121,6 +1155,8 @@ const framesIn = (
     retry(watch);
   }
 
+  watch.asked = performance.now();
+  held.asks.set(text, watch.asked);
   watch.wakes.set(text, wake);
 
   if (watch.state === "sampling") {
@@ -1165,6 +1201,7 @@ export {
   framesBusy,
   framesIdle,
   framesIn,
+  LEFT_MS,
   MAX_SNAP,
   pooled,
   shadesIn,
