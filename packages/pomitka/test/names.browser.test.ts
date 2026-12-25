@@ -158,9 +158,13 @@ describe("names rules", () => {
     expect(engine.issues.size).toBe(0);
 
     await fetch("/__pomitka/release/name-stuck");
-    await expect.poll(() => document.querySelector("img")?.complete).toBe(true);
-    await engine.flushNow();
-    expect(mismatches(engine, "aa")).toStrictEqual([]);
+    await expect
+      .poll(async () => {
+        await engine?.flushNow();
+
+        return engine && mismatches(engine, "aa");
+      })
+      .toStrictEqual([]);
   });
 
   it("checks nested interactive elements", async () => {
