@@ -4469,8 +4469,11 @@ const plainlyPlaced = (s: CSSStyleDeclaration): boolean =>
   s.order === PLAIN_ORDER &&
   MOVED.every((name) => s[name] === "none");
 
-const collapses = ({ height }: DOMRect, held: CSSStyleDeclaration): boolean =>
-  height === 0 && held.display !== "flex";
+const collapses = (
+  { height }: DOMRect,
+  held: CSSStyleDeclaration,
+  gap: number
+): boolean => height === 0 && gap > 0 && held.display !== "flex";
 
 const homeTop = (el: Element, left = MAX_STACK): number | null => {
   const block = parentOf(el);
@@ -4516,7 +4519,7 @@ const homeTop = (el: Element, left = MAX_STACK): number | null => {
     top === null ||
     !(tail >= 0) ||
     !plainlyPlaced(s) ||
-    collapses(box, held)
+    collapses(box, held, Math.max(tail, lead))
   ) {
     return null;
   }
@@ -4636,6 +4639,20 @@ const missesBox = (rect: DOMRect, box: DOMRect): boolean =>
   rect.bottom <= box.top ||
   rect.top >= box.bottom;
 
+const onScreen = (rect: DOMRect): boolean => {
+  const { clientHeight, clientWidth } = DOC.documentElement(document);
+
+  return !missesBox(rect, new DOMRect(0, 0, clientWidth, clientHeight));
+};
+
+const cutBy = (
+  node: Element,
+  s: CSSStyleDeclaration,
+  rect: DOMRect,
+  box: DOMRect
+): boolean =>
+  shut(s) && missesBox(rect, box) && !(viewportFlow(node) && onScreen(rect));
+
 const reachStop = (el: Element, text: DOMRect): Element | null => {
   let rect = text;
   let sticky: Element | null = null;
@@ -4681,7 +4698,7 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
 
     sticky = pins ? node : sticky;
 
-    if (shut(s) && missesBox(rect, box)) {
+    if (cutBy(node, s, rect, box)) {
       return node;
     }
   }

@@ -210,6 +210,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges text in a closed or shortened box again when a checkbox, a class or a script animation opens it, in fixed and sticky headers too.
 - `contrast` judges text in a sticky box by where the box sits before any scrolling. A link kept above a sticky header, such as a hidden "Skip to content", is skipped even when the check starts mid-page or the header hides on scroll. A row that a sticky header scrolls away is still reported.
 - Text in a closed drawer past the right edge is skipped, as it always was past the left edge, when the page can't scroll there. It is checked when the drawer opens. It used to be a `certain` finding on a text nobody could see.
+- `contrast` keeps its answers while a dialog locks a scrolled page. Text on screen used to drop out of the list until the page was unlocked.
 - `contrast` reads `background-image: url("")` as no image inside a copied scene. Text over one used to be `review`.
 - `contrast` reports a full-screen layer as dimming the page only when it paints above some text. A tinted background layer behind the content no longer counts.
 - `contrast` gives a code block that scrolls inside itself one answer at every scroll position when a fixed layer covers part of the page.

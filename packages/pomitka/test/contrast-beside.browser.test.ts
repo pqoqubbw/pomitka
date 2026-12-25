@@ -1204,6 +1204,62 @@ describe("contrast of text beside decoration that never reaches it", () => {
     expect(verdictsOf(engine).row).toBe("certain");
   });
 
+  it.each([
+    ["body", "body.locked { overflow: hidden }"],
+    ["root", "html:has(body.locked) { overflow: hidden }"],
+    [
+      "body moved up",
+      "body.locked { position: fixed; top: -1300px; width: 100%; overflow: hidden }",
+    ],
+  ])(
+    "keeps the verdict of text on screen while a dialog locks the %s",
+    async (_, css) => {
+      document.body.innerHTML = `<style>${BASE} html, body { height: 100%; margin: 0 } ${css}
+      #row { margin: 0; color: #aaa }</style>
+      <div style="height: 1500px"></div><p id="row">Pricing and plans</p>
+      <main style="height: 3000px"></main>`;
+
+      scrollTo(0, 1300);
+
+      const engine = await audit("aa", [contrast]);
+      const seen: unknown[] = [];
+
+      engines.push(engine);
+
+      for (const locked of [false, true]) {
+        document.body.classList.toggle("locked", locked);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+        seen.push(verdictsOf(engine).row);
+      }
+
+      document.body.className = "";
+      scrollTo(0, 0);
+
+      expect(seen).toStrictEqual(["certain", "certain"]);
+    }
+  );
+
+  it("judges a label above a sticky bar that follows an empty box", async () => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      header { position: sticky; top: 0; height: 48px; background: #fff }
+      #row { position: absolute; bottom: 100%; margin: 0; color: #aaa }</style>
+      <div style="height: 300px"></div><div></div>
+      <header><p id="row">Pricing and plans</p></header>
+      <main style="height: 3000px"></main>`;
+
+    scrollTo(0, 600);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).row).toBe("certain");
+
+    scrollTo(0, 0);
+  });
+
   it("judges text in a contained body that scrolls itself", async () => {
     document.body.innerHTML = `<style>${BASE} html { height: 100% }
       body { margin: 0; height: 100%; overflow: auto; container-type: inline-size }
