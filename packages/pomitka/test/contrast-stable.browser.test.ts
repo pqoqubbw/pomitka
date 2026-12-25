@@ -1196,19 +1196,33 @@ const PULLED: readonly (readonly [string, string])[] = [
   ],
 ];
 
+const readsAt = async (depth: number): Promise<number> => {
+  const chain = `${"<div>".repeat(depth)}<div id="deepest"></div>${"</div>".repeat(depth)}`;
+
+  document.body.innerHTML = `${NAV}${BAR(chain)}`;
+
+  const reads = vi.spyOn(globalThis, "getComputedStyle");
+  const engine = await audit("aa", [contrast]);
+
+  engines.push(engine);
+  await settle(engine);
+
+  const count = reads.mock.calls.filter(([el]) => el.id === "deepest").length;
+
+  reads.mockRestore();
+  cleanUp();
+
+  return count;
+};
+
 describe("a sticky bar pulled over the text above it", () => {
   afterEach(cleanUp);
 
-  it("stays quick over a deep chain of empty blocks", async () => {
-    const depth = 40;
+  it("reads a deep chain of empty blocks as often as a short one", async () => {
+    const short = await readsAt(4);
 
-    document.body.innerHTML = `${NAV}${BAR("<div>".repeat(depth) + "</div>".repeat(depth))}`;
-
-    const from = performance.now();
-    const engine = await audit("aa", [contrast]);
-
-    engines.push(engine);
-    expect(performance.now() - from).toBeLessThan(3000);
+    expect(short).not.toBe(0);
+    await expect(readsAt(10)).resolves.toBe(short);
   });
 
   it("gives one verdict for text in a scroller inside another one", async () => {
