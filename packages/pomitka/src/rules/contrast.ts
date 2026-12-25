@@ -607,6 +607,7 @@ type Painting = {
   backdrop: string | undefined;
   clipped: boolean;
   flat: boolean;
+  framed: boolean;
   lost: boolean;
   parsed: boolean;
   shadow: string;
@@ -689,10 +690,28 @@ const frosted = (backdrop: string | undefined): boolean =>
   backdrop !== "none" &&
   blurOf(backdrop) === 0;
 
+const RIM_SCALE = /^(?:0px|[\d.]+)$/u;
+
+const WHOLE_FILL = /^(?:0%? )*0%? fill$/u;
+
+const flatFrame = (style: CSSStyleDeclaration, skip: boolean): Rgba | null =>
+  !skip &&
+  frameFills(style) &&
+  WHOLE_FILL.test(style.borderImageSlice) &&
+  BORDER_SIDES.every(
+    (side) => leadingNumber(style[`border${side}Width`]) === 0
+  ) &&
+  style.borderImageWidth.split(" ").every((width) => RIM_SCALE.test(width))
+    ? flatGradient(style.borderImageSource)
+    : null;
+
+const framedBy = (frame: Rgba | null, back: Rgba): Rgba =>
+  frame === null ? back : onto(frame, back);
+
 const imageReason = (
   el: Element,
   style: CSSStyleDeclaration,
-  { backdrop, clipped, flat, lost, parsed, shadow }: Painting
+  { backdrop, clipped, flat, framed, lost, parsed, shadow }: Painting
 ): string | null => {
   if (!parsed) {
     return "a background color could not be parsed";
@@ -702,7 +721,7 @@ const imageReason = (
     return IMAGE_REASON;
   }
 
-  if (frameFills(style)) {
+  if (!framed && frameFills(style)) {
     return FRAME_REASON;
   }
 
@@ -909,14 +928,17 @@ const layerOf = (
   const parsed = parseColor(style.backgroundColor);
   const look =
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
-  const flat = flatImage(el, style, bare || parsed === null || inked);
-  const own = backOf(bare || inked, flat, parsed);
+  const plain = bare || inked;
+  const flat = flatImage(el, style, plain || parsed === null);
+  const frame = flatFrame(style, plain);
+  const own = framedBy(frame, backOf(plain, flat, parsed));
   const column = own.a < 1 && !bare ? columnFill(el, ctx) : TRANSPARENT;
   const top = el !== DOC.documentElement(document) && raised(el);
   const painting: Painting = {
     backdrop: style.backdropFilter,
     clipped: inked,
     flat: flat !== null,
+    framed: frame !== null,
     lost: column === null,
     parsed: parsed !== null,
     shadow: style.boxShadow,

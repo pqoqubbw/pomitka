@@ -232,6 +232,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A cookie banner that dims the page with a `::before`, such as iubenda's, counts as one finding, like any other dimmed page. Every text behind it used to be `review`.
 - `contrast` compares letters, not line boxes, when two lines of text stand close together. A two-color heading with a tight `line-height` used to be `review`.
 - A failing text no longer turns into `review` because a cookie banner or a toast sits in a full-screen fixed layer elsewhere on the page, or because a full-screen menu waits outside the screen.
+- `contrast` reads a fill of one color drawn by a border image, the usual way to stretch a footer or a band to the full width of the window. It used to answer `review` for every text on it.
 
 ## 0.0.3 (2026-12-15)
 
