@@ -35,7 +35,7 @@ import { seatOf } from "./meter";
 import { calm } from "./motion";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
-import { isolates, ITEM, levelOf, stacks } from "./order";
+import { isolates, ITEM, levelOf, stacks, holdsSunk } from "./order";
 import { markAlpha, sizeOf } from "./pixels";
 import {
   everlasting,
@@ -4421,7 +4421,15 @@ const slotOf = (
     return raisedAbove(fill, steps, at);
   }
 
-  return context ? at : contextAbove(steps, at);
+  if (!context) {
+    return contextAbove(steps, at);
+  }
+
+  const host = steps[at];
+
+  return host === undefined || holdsSunk(host.node)
+    ? at
+    : Math.min(at + 1, steps.length - 1);
 };
 
 type Maybe = {

@@ -832,6 +832,56 @@ describe("layers that add up under a text", () => {
     }
   );
 
+  it.each<[string, string, string]>([
+    ["isolation", "isolation: isolate; z-index: 0", "both"],
+    ["an opacity animation", "animation: enter 1ms both", "both"],
+    ["a transform animation", "animation: grow 1ms both", "placed"],
+    ["a clip-path animation", "animation: cut 1ms both", "placed"],
+  ])(
+    "paints an inline box with %s over its sheet and the sheet over the parent",
+    async (_name, group, stacks) => {
+      const lifts = stacks === "both" || !GECKO;
+      const line = (own: string, id: string): string =>
+        `<section style="isolation: isolate; padding: 20px"><div style="background: #fff; padding: 10px"><span id="${id}" style="position: relative; font: 16px/20px Arial; color: #fff; ${group}; ${own}"><span style="position: absolute; inset: -6px; z-index: -1; background: #111"></span>Text here</span></div></section>`;
+
+      document.body.innerHTML = `<style>@keyframes enter { from { opacity: 0 } } @keyframes grow { from { transform: scale(0) } } @keyframes cut { from { clip-path: inset(9px) } }</style>${line("", "clear")}${line("background: #eee", "own")}`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const found = new Map(
+        [...engine.issues.values()].map(({ el, tier }) => [el.id, tier])
+      );
+
+      expect(found.get("clear") === "certain").toBe(!lifts);
+      expect(found.get("own") === "certain").toBe(!GECKO || !lifts);
+    }
+  );
+
+  it("paints an inline box over a pseudo-element that sinks inside it", async () => {
+    document.body.innerHTML = `<style>.tag { position: relative; isolation: isolate; z-index: 0; font: 16px/20px Arial; color: #fff } .tag::before { content: ""; position: absolute; inset: -6px; z-index: -1; background: #111 }</style><section style="padding: 20px"><div style="background: #fff; padding: 10px"><span class="tag" id="clear">Text here</span></div><div style="background: #fff; padding: 10px"><span class="tag" id="own" style="background: #eee">Text here</span></div></section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].map(({ el, tier }) => `${el.id}: ${tier}`)
+    ).toStrictEqual(GECKO ? [] : ["own: certain"]);
+  });
+
+  it("knows that an inline box covers text that sinks inside it", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: #fff"><span style="position: relative; z-index: 0; background: #eee; font: 16px/20px Arial; color: #111">A longer line of text<span id="sunk" style="position: absolute; left: 4px; top: 0; z-index: -1; color: #ddd">Below</span></span></section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const tiers = [...engine.issues.values()]
+      .filter(({ el }) => el.id === "sunk")
+      .map(({ tier }) => tier);
+
+    expect(tiers.includes("certain")).toBe(GECKO);
+  });
+
   it("does not let a transform on an inline box lift the sheet under it", async () => {
     document.body.innerHTML = `<div style="isolation: isolate; padding: 20px"><span style="position: relative; background: #ddd; font: 16px/20px Arial; color: #fff; transform: translateX(1px)"><span style="position: absolute; inset: -6px; z-index: -1; background: #111"></span><b data-expect="contrast:certain">Text on the sheet</b></span></div>`;
 

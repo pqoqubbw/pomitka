@@ -4969,7 +4969,11 @@ const planted = (scene: Scene, el: Element): Node | null => {
     if (s.display !== "contents" && isolates(at)) {
       const parent = planted(scene, at);
 
-      if (parent === null || cutsKid(node, held, parent, s, scene)) {
+      if (
+        parent === null ||
+        (paintsBox(s) && sinksUnder(el, at)) ||
+        cutsKid(node, held, parent, s, scene)
+      ) {
         scene.ok = false;
 
         return null;

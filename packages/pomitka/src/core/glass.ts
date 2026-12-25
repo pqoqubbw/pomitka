@@ -1,9 +1,10 @@
 import type { RuleContext } from "../types";
 import { animates } from "./animated";
 import { parseColor } from "./color";
+import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
 import { PSEUDOS } from "./keywords";
-import { paintsAbove } from "./order";
+import { MEDIA, paintsAbove } from "./order";
 
 const glassy = (style: CSSStyleDeclaration): boolean =>
   !["", "none", undefined].includes(style.backdropFilter);
@@ -36,25 +37,16 @@ const rootsBackdrop = (style: CSSStyleDeclaration, el: Element): boolean =>
   animates(el, GROUPED_KEYS);
 
 const underRoot = (from: Element | null): Element | null => {
-  let tinted = false;
-
   for (let at = from; at !== null; at = flatParentOf(at)) {
     const style = getComputedStyle(at);
 
     if (style.display !== "contents") {
-      const alpha = parseColor(style.backgroundColor)?.rgba.a ?? 0;
-
-      if (alpha === 1) {
+      if (parseColor(style.backgroundColor)?.rgba.a === 1) {
         return null;
       }
 
-      tinted ||=
-        alpha > 0 ||
-        style.backgroundImage !== "none" ||
-        style.boxShadow.includes("inset");
-
       if (rootsBackdrop(style, at)) {
-        return tinted ? at : null;
+        return at;
       }
     }
   }
@@ -102,19 +94,44 @@ const flatWithin = (root: Element): Element[] => {
 const groupAbove = (sheet: Element): Element | null =>
   rootAbove(glassy(getComputedStyle(sheet)) ? flatParentOf(sheet) : sheet);
 
-const glassesIn = (root: Element, ctx: RuleContext): Element[] => {
-  const known = ctx.pass(
-    "contrast:glasses",
-    () => new Map<Element, Element[]>()
-  );
+const shows = ({ opacity, visibility }: CSSStyleDeclaration): boolean =>
+  opacity !== "0" && visibility === "visible";
+
+type Group = { glasses: Element[]; painted: Element[] };
+
+const paintsFill = (style: CSSStyleDeclaration): boolean =>
+  parseColor(style.backgroundColor)?.rgba.a !== 0 ||
+  style.backgroundImage !== "none" ||
+  style.boxShadow.includes("inset");
+
+const paintsSome = (el: Element): boolean =>
+  MEDIA.has(tagOf(el)) ||
+  paintsFill(getComputedStyle(el)) ||
+  PSEUDOS.some((name) => {
+    const style = getComputedStyle(el, name);
+
+    return (
+      style.content !== "none" &&
+      style.content !== "normal" &&
+      paintsFill(style)
+    );
+  });
+
+const groupIn = (root: Element, ctx: RuleContext): Group => {
+  const known = ctx.pass("contrast:glasses", () => new Map<Element, Group>());
   let found = known.get(root);
 
   if (found === undefined) {
-    found = flatWithin(root).filter(
-      (el) =>
-        (glassy(getComputedStyle(el)) || pseudoGlass(el)) &&
-        groupAbove(el) === root
-    );
+    const shown = flatWithin(root).filter((el) => shows(getComputedStyle(el)));
+
+    found = {
+      glasses: shown.filter(
+        (el) =>
+          (glassy(getComputedStyle(el)) || pseudoGlass(el)) &&
+          groupAbove(el) === root
+      ),
+      painted: shown.filter(paintsSome),
+    };
 
     known.set(root, found);
   }
@@ -122,17 +139,41 @@ const glassesIn = (root: Element, ctx: RuleContext): Element[] => {
   return found;
 };
 
-const meets = (el: Element, box: DOMRect, reach: number): boolean => {
-  const { bottom, left, right, top } = el.getBoundingClientRect();
+const glassesIn = (root: Element, ctx: RuleContext): Element[] =>
+  groupIn(root, ctx).glasses;
 
-  return (
-    right > left &&
-    bottom > top &&
-    left - reach < box.right &&
-    right + reach > box.left &&
-    top - reach < box.bottom &&
-    bottom + reach > box.top
-  );
+const sheetBox = (el: Element, ctx: RuleContext): DOMRect => {
+  const boxes = ctx.slice("glass:boxes", () => new Map<Element, DOMRect>());
+  let box = boxes.get(el);
+
+  if (box === undefined) {
+    box = el.getBoundingClientRect();
+    boxes.set(el, box);
+  }
+
+  return box;
+};
+
+const meets = (
+  { bottom, left, right, top }: DOMRect,
+  box: DOMRect,
+  reach: number
+): boolean =>
+  right > left &&
+  bottom > top &&
+  left - reach < box.right &&
+  right + reach > box.left &&
+  top - reach < box.bottom &&
+  bottom + reach > box.top;
+
+const holdsFlat = (outer: Element, inner: Element): boolean => {
+  for (let at: Element | null = inner; at !== null; at = flatParentOf(at)) {
+    if (at === outer) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 const sheetsUnder = (
@@ -143,20 +184,37 @@ const sheetsUnder = (
 ): Element[] =>
   glassesIn(root, ctx).filter(
     (sheet) =>
-      !sheet.contains(el) &&
-      !el.contains(sheet) &&
-      meets(sheet, box, 0) &&
+      meets(sheetBox(sheet, ctx), box, 0) &&
+      !holdsFlat(sheet, el) &&
       !paintsAbove(sheet, el)
   );
 
-const depthOf = (sheets: readonly Element[]): number => {
-  const boxes = sheets.map((sheet) => sheet.getBoundingClientRect());
-
-  return Math.max(
+const depthOf = (sheets: readonly Element[], ctx: RuleContext): number =>
+  Math.max(
     0,
-    ...boxes.map((box) => sheets.filter((sheet) => meets(sheet, box, 0)).length)
+    ...sheets.map(
+      (at) =>
+        sheets.filter((sheet) =>
+          meets(sheetBox(sheet, ctx), sheetBox(at, ctx), 0)
+        ).length
+    )
   );
-};
+
+const echoing = (
+  root: Element,
+  sheets: readonly Element[],
+  box: DOMRect,
+  ctx: RuleContext
+): boolean =>
+  sheets.length > 0 &&
+  (depthOf(sheets, ctx) > 1 ||
+    paintsSome(root) ||
+    groupIn(root, ctx).painted.some(
+      (el) =>
+        !sheets.includes(el) &&
+        meets(sheetBox(el, ctx), box, 0) &&
+        sheets.some((sheet) => !holdsFlat(sheet, el) && !paintsAbove(el, sheet))
+    ));
 
 const sheeted = (
   el: Element,
@@ -167,13 +225,18 @@ const sheeted = (
   chain.some(
     (root) =>
       rootsBackdrop(getComputedStyle(root), root) &&
-      rects.some((rect) => sheetsUnder(el, root, rect, ctx).length > 0)
+      rects.some((rect) =>
+        echoing(root, sheetsUnder(el, root, rect, ctx), rect, ctx)
+      )
   );
 
 export {
+  sheetBox,
   depthOf,
   glassesIn,
   glassy,
+  groupAbove,
+  holdsFlat,
   meets,
   pseudoGlass,
   rootAbove,
