@@ -224,4 +224,98 @@ const insetRect = (value: string, box: DOMRect): DOMRect | null => {
   return shrink(box, [top, right, bottom, left]);
 };
 
-export { clipRects, clipsAway, insetRect };
+const ROUND = /^(?<kind>circle|ellipse)\((?<radii>.*?)(?:\bat (?<at>.*))?\)$/u;
+
+const GRID = [0.1, 0.3, 0.5, 0.7, 0.9];
+
+const RIM = 1.001;
+
+const roundTest = (
+  value: string,
+  box: DOMRect
+): ((point: Point) => boolean) | null => {
+  const { at, kind, radii } = ROUND.exec(value)?.groups ?? {};
+  const [x = "50%", y = "50%"] = at?.match(TOKEN) ?? [];
+  const sizes = radii?.match(TOKEN) ?? [];
+  const middle = {
+    x: box.left + lengthOf(x, box.width),
+    y: box.top + lengthOf(y, box.height),
+  };
+  const across =
+    kind === "circle"
+      ? lengthOf(sizes[0] ?? "", Math.hypot(box.width, box.height) / Math.SQRT2)
+      : lengthOf(sizes[0] ?? "", box.width);
+  const down =
+    kind === "circle" ? across : lengthOf(sizes[1] ?? "", box.height);
+
+  if (Number.isNaN(middle.x + middle.y + across + down)) {
+    return null;
+  }
+
+  return (point) =>
+    Math.hypot((point.x - middle.x) / across, (point.y - middle.y) / down) <=
+    RIM;
+};
+
+const holdsPoint = (points: readonly Point[], { x, y }: Point): boolean => {
+  let inside = false;
+
+  for (const [index, from] of indexed(points)) {
+    const to = points[(index + 1) % points.length] ?? from;
+
+    if (
+      from.y > y !== to.y > y &&
+      x < ((to.x - from.x) * (y - from.y)) / (to.y - from.y) + from.x
+    ) {
+      inside = !inside;
+    }
+  }
+
+  return inside;
+};
+
+const clipTest = (
+  value: string,
+  box: DOMRect
+): ((point: Point) => boolean) | null => {
+  const inset = insetRect(value, box);
+
+  if (inset !== null) {
+    return ({ x, y }) =>
+      x >= inset.left &&
+      x <= inset.right &&
+      y >= inset.top &&
+      y <= inset.bottom;
+  }
+
+  const inner = POLYGON.exec(value)?.groups?.inner;
+
+  if (inner === undefined) {
+    return roundTest(value, box);
+  }
+
+  const points = pointsOf(inner.replace(RULE, ""), box.width, box.height)?.map(
+    ({ x, y }) => ({ x: x + box.left, y: y + box.top })
+  );
+
+  return points === undefined ? null : (point) => holdsPoint(points, point);
+};
+
+const clipShare = (clip: string, box: DOMRect, view: DOMRect): number => {
+  const holds = clip === "none" ? null : clipTest(clip.trim(), box);
+
+  if (holds === null) {
+    return 1;
+  }
+
+  const points = GRID.flatMap((x) =>
+    GRID.map((y) => ({
+      x: view.left + view.width * x,
+      y: view.top + view.height * y,
+    }))
+  );
+
+  return points.filter(holds).length / points.length;
+};
+
+export { clipRects, clipShare, clipsAway, insetRect };

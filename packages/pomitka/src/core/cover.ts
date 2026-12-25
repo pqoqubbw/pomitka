@@ -1,5 +1,5 @@
 import type { Mark, RuleContext } from "../types";
-import { clipRects, clipsAway, insetRect } from "./clip";
+import { clipRects, clipShare, clipsAway, insetRect } from "./clip";
 import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
@@ -640,27 +640,40 @@ const dimsView = (
   s: CSSStyleDeclaration,
   r: DOMRect,
   ctx: RuleContext
-): boolean => coversView(r, ctx) && dims(el, s);
+): boolean =>
+  coversView(r, ctx) &&
+  s.mixBlendMode === "normal" &&
+  dims(el, s) &&
+  !cutUpTo(el, el, ctx);
 
 const FAINT = 0.1;
 
 const SHADE = 0.3;
 
-const SPREAD: readonly (readonly [keyof CSSStyleDeclaration, string])[] = [
-  ["backgroundClip", "border-box"],
-  ["backgroundOrigin", "padding-box"],
-  ["backgroundPosition", "0% 0%"],
-  ["backgroundRepeat", "repeat"],
-  ["backgroundSize", "auto"],
-  ["maskImage", "none"],
-];
+const WHOLE = new Set(["100%", "100% 100%", "auto", "cover"]);
 
-const PARTIAL = new Set(["content-box", "text"]);
+const SHIFTED = /(?:^|[\s(])-?(?:0?\.0*[1-9]|[1-9])[\d.]*px/u;
+
+const hasPadding = (s: CSSStyleDeclaration): boolean =>
+  [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].some(
+    (side) => leadingNumber(side) > 0
+  );
+
+const fillsBox = (s: CSSStyleDeclaration): boolean =>
+  s.backgroundClip !== "text" &&
+  (s.backgroundClip !== "content-box" || !hasPadding(s));
+
+const paintsWhole = (s: CSSStyleDeclaration): boolean =>
+  s.backgroundRepeat === "repeat" ||
+  (WHOLE.has(s.backgroundSize) &&
+    !SHIFTED.test(s.backgroundPosition) &&
+    (s.backgroundOrigin !== "content-box" || !hasPadding(s)));
 
 const shadesAll = (s: CSSStyleDeclaration): boolean => {
   if (
     !s.backgroundImage.includes("-gradient(") ||
-    SPREAD.some(([key, whole]) => s[key] !== whole)
+    !paintsWhole(s) ||
+    s.maskImage !== "none"
   ) {
     return false;
   }
@@ -678,11 +691,7 @@ const shadesAll = (s: CSSStyleDeclaration): boolean => {
 };
 
 const sheer = (s: CSSStyleDeclaration): boolean => {
-  if (
-    s.clipPath !== "none" ||
-    s.mixBlendMode !== "normal" ||
-    PARTIAL.has(s.backgroundClip)
-  ) {
+  if (!fillsBox(s)) {
     return false;
   }
 
@@ -690,6 +699,36 @@ const sheer = (s: CSSStyleDeclaration): boolean => {
     (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
 
   return (alpha >= FAINT && alpha < 1) || shadesAll(s);
+};
+
+const MOST = 0.4;
+
+const cutShort = (
+  clip: string,
+  box: DOMRect,
+  { innerHeight, innerWidth }: Window
+): boolean =>
+  clipShare(clip, box, box) < 1 &&
+  clipShare(clip, box, new DOMRect(0, 0, innerWidth, innerHeight)) < MOST;
+
+const cutUpTo = (el: Element, top: Element, ctx: RuleContext): boolean => {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    if (
+      cutShort(
+        getComputedStyle(at).clipPath,
+        at.getBoundingClientRect(),
+        ctx.win
+      )
+    ) {
+      return true;
+    }
+
+    if (at === top) {
+      return false;
+    }
+  }
+
+  return false;
 };
 
 const dims = (el: Element, s: CSSStyleDeclaration): boolean =>
@@ -700,6 +739,7 @@ const dims = (el: Element, s: CSSStyleDeclaration): boolean =>
 const dimsFore = (host: Element, ctx: RuleContext): boolean =>
   mayHavePseudos(host, ctx) &&
   host.checkVisibility(SHOWN) &&
+  !cutUpTo(host, host, ctx) &&
   PSEUDOS.some((name) => {
     const s = getComputedStyle(host, name);
 
@@ -710,7 +750,8 @@ const dimsFore = (host: Element, ctx: RuleContext): boolean =>
       !unseen(s) &&
       (s.position === "absolute" || s.position === "fixed") &&
       sheer(s) &&
-      coversView(areaOfPseudo(host, s.position, s).box, ctx)
+      coversView(areaOfPseudo(host, s.position, s).box, ctx) &&
+      !cutShort(s.clipPath, areaOfPseudo(host, s.position, s).box, ctx.win)
     );
   });
 
@@ -4995,7 +5036,10 @@ const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
     .flat()
     .some(
       ({ box, el, style }) =>
-        (pin.full && fillsAnywhere(box, pin.el, ctx) && dims(el, style)) ||
+        (pin.full &&
+          fillsAnywhere(box, pin.el, ctx) &&
+          dims(el, style) &&
+          !cutUpTo(el, pin.el, ctx)) ||
         spotlights(el, style, ctx)
     );
 
@@ -5141,12 +5185,14 @@ const dimsWords = (veil: Element, ctx: RuleContext): boolean => {
   return stillDims(veil);
 };
 
+const showsBox = (el: Element): boolean =>
+  el.checkVisibility(SHOWN) &&
+  [...el.getClientRects()].some(({ height, width }) => height > 0 && width > 0);
+
 const opens = (dialog: Element): boolean =>
-  dialog.getClientRects().length > 0 ||
+  (dialog.getClientRects().length > 0 && dialog.checkVisibility(SHOWN)) ||
   (getComputedStyle(dialog).display === "contents" &&
-    [...dialog.querySelectorAll("*")].some(
-      (inner) => inner.getClientRects().length > 0
-    ));
+    (ownText(dialog) || [...dialog.querySelectorAll("*")].some(showsBox)));
 
 const keepsRoom = (pin: Element): boolean => {
   const spacer = pin.parentElement;

@@ -242,29 +242,96 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
-  it.each([
+  describe.each([
     [
-      "a menu closed with clip-path over a gradient",
-      "clip-path:circle(0 at 100% 0);background:linear-gradient(rgb(0 0 20/.95),rgb(20 0 60/.9))",
+      "the pinned layer",
+      (style: string) =>
+        `<div id="layer" style="position:fixed;inset:0;z-index:9;${style}"></div>`,
     ],
     [
-      "a menu closed with clip-path over a flat color",
-      "clip-path:inset(0 0 99% 0);background:rgb(0 0 20/.9)",
+      "a child of the pinned layer",
+      (style: string) =>
+        `<div id="layer" style="position:fixed;inset:0;z-index:9"><div style="position:absolute;inset:0;${style}"></div><div role="dialog" aria-modal="true" style="position:absolute;left:350px;top:200px;background:#fff">Delete?</div></div>`,
     ],
-    [
-      "a gradient that fills only the content box",
-      "padding:50vh 50vw;background:linear-gradient(rgb(0 0 20/.6),rgb(20 0 60/.6)) content-box",
-    ],
-    [
-      "a gradient moved off the page",
-      "background:linear-gradient(rgb(0 0 20/.6),rgb(20 0 60/.6)) no-repeat 0 9999px",
-    ],
-    [
-      "a soft light film",
-      "pointer-events:none;opacity:.3;mix-blend-mode:soft-light;background:linear-gradient(45deg,#f0f,#0ff)",
-    ],
-  ])("keeps the verdict of the page under %s", async (_, layer) => {
-    document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Latest topics</p><div id="layer" style="position:fixed;box-sizing:border-box;inset:0;z-index:9;${layer}"></div>`;
+  ])("with a tint on %s", (_, layer) => {
+    it.each([
+      [
+        "an inset clip-path of zero",
+        "clip-path:inset(0);background:rgb(0 0 0/.5)",
+      ],
+      [
+        "a circle that has opened",
+        "clip-path:circle(150% at 100% 0);background:rgb(0 0 0/.5)",
+      ],
+      [
+        "a polygon around the whole box",
+        "clip-path:polygon(0 0,100% 0,100% 100%,0 100%);background:rgb(0 0 0/.5)",
+      ],
+      [
+        "a gradient that doesn't repeat",
+        "background:linear-gradient(rgb(0 0 20/.6),rgb(20 0 60/.6)) center no-repeat",
+      ],
+      [
+        "a gradient sized to the box",
+        "background:linear-gradient(rgb(0 0 20/.6),rgb(20 0 60/.6)) 0 0/100% 100%",
+      ],
+      ["a content box without padding", "background:rgb(0 0 0/.5) content-box"],
+    ])("keeps the page dimmed with %s", async (__, style) => {
+      document.body.innerHTML = `<p id="faint" style="${TEXT}color:#737373">Latest topics</p>${layer(style)}`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual([
+        `layer:contrast:review:${VEIL_REASON}`,
+      ]);
+    });
+
+    it.each([
+      [
+        "a closed circle",
+        "clip-path:circle(0 at 100% 0);background:rgb(0 0 0/.5)",
+      ],
+      [
+        "a circle in one corner",
+        "clip-path:circle(40px at 100% 0);background:rgb(0 0 0/.5)",
+      ],
+      [
+        "an inset that leaves a strip",
+        "clip-path:inset(0 0 99% 0);background:rgb(0 0 0/.5)",
+      ],
+      [
+        "a gradient moved off the page",
+        "background:linear-gradient(rgb(0 0 20/.6),rgb(20 0 60/.6)) no-repeat 0 9999px",
+      ],
+    ])("judges the page with %s", async (__, style) => {
+      document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Latest topics</p>${layer(style)}`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine).join(" ")).toContain("faint:contrast:");
+      expect(snapshot(engine).join(" ")).not.toContain(VEIL_REASON);
+    });
+  });
+
+  it("judges the page under a closed menu whose tint is a child of the clipped layer", async () => {
+    document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Latest topics</p><div style="position:fixed;inset:0;z-index:9;clip-path:circle(0 at 100% 0)"><div style="position:absolute;inset:0;background:rgb(0 0 20/.9)"></div><nav><a href="#home">Home page</a></nav></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual(["faint:contrast:certain:"]);
+  });
+
+  it("keeps the verdict of the page under a soft light film", async () => {
+    document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Latest topics</p><div style="position:fixed;inset:0;z-index:9;pointer-events:none;opacity:.3;mix-blend-mode:soft-light;background:linear-gradient(45deg,#f0f,#0ff)"></div>`;
 
     const engine = await audit("aa", [contrast]);
 
@@ -414,6 +481,14 @@ describe("contrast decided without the viewport", () => {
   it.each([
     ["nothing", ""],
     ["a closed dialog", '<div role="dialog" style="display:none">Film</div>'],
+    [
+      "a dialog without a box whose content is hidden",
+      '<div role="dialog" style="display:contents"><div style="visibility:hidden;width:200px;height:60px">Film</div></div>',
+    ],
+    [
+      "a hidden dialog",
+      '<div role="dialog" style="visibility:hidden;width:200px;height:60px">Film</div>',
+    ],
   ])(
     "doesn't take a section with %s in it, pinned while the page scrolls, for a dimmed page (withjoy.com)",
     async (_, inside) => {
