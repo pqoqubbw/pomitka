@@ -351,16 +351,22 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
-  it("doesn't take a section pinned while the page scrolls for a dimmed page (withjoy.com)", async () => {
-    document.body.innerHTML = `<div style="position:relative;height:300vh"><section style="position:fixed;inset:0;z-index:1"><div style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div></section></div><p id="faint" style="${TEXT}color:#999">What couples say</p>`;
+  it.each([
+    ["nothing", ""],
+    ["a closed dialog", '<div role="dialog" style="display:none">Film</div>'],
+  ])(
+    "doesn't take a section with %s in it, pinned while the page scrolls, for a dimmed page (withjoy.com)",
+    async (_, inside) => {
+      document.body.innerHTML = `<div style="position:relative;height:300vh"><section style="position:fixed;inset:0;z-index:1"><div style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div>${inside}</section></div><p id="faint" style="${TEXT}color:#999">What couples say</p>`;
 
-    const engine = await audit("aa", [contrast]);
+      const engine = await audit("aa", [contrast]);
 
-    engines.push(engine);
-    await settle(engine);
+      engines.push(engine);
+      await settle(engine);
 
-    expect(snapshot(engine).join(" ")).not.toContain(VEIL_REASON);
-  });
+      expect(snapshot(engine).join(" ")).not.toContain(VEIL_REASON);
+    }
+  );
 
   it.each([
     ["absolute", 0],

@@ -242,8 +242,8 @@ const pseudoText = (el: Element, pseudo: "::before" | "::after"): string => {
   return QUOTED.exec(content)?.groups?.text ?? "";
 };
 
-const iconFontText = (el: Element, text: string): boolean =>
-  privateUse(text) || setInIcons(getComputedStyle(el));
+const iconFontText = (el: Element, text: string, pseudo?: string): boolean =>
+  privateUse(text) || setInIcons(getComputedStyle(el, pseudo));
 
 const directText = (el: Element): string => {
   let text = "";
@@ -265,7 +265,7 @@ const pseudoGraphic = (el: Element): Graphic | "text" | null => {
       continue;
     }
 
-    if (iconFontText(el, text)) {
+    if (iconFontText(el, text, pseudo)) {
       return { el, pseudo };
     }
 

@@ -5109,7 +5109,9 @@ const keepsRoom = (pin: Element): boolean => {
     spacer.childElementCount > 1 ||
     ownText(spacer) ||
     flatClosestOf(pin, DIALOGS) !== null ||
-    pin.querySelector(DIALOGS) !== null
+    [...pin.querySelectorAll(DIALOGS)].some(
+      (dialog) => dialog.getClientRects().length > 0
+    )
   ) {
     return false;
   }

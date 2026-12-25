@@ -922,6 +922,12 @@ const ICONS: readonly EdgeCase[] = [
     why: "an icon font ligature is an icon, not text",
   },
   {
+    expect: { "#t": "certain" },
+    html: `<style>.lig::before{content:"close";font:16px "Material Icons"}</style>${iconButton("color:#bbb", '<i class="lig" aria-hidden="true"></i>')}`,
+    name: "material icons ligature in a pseudo-element",
+    why: "the icon font is set on the pseudo-element, not on its host: #bbb, 1.92:1",
+  },
+  {
     expect: { "#t": "none" },
     html: page(
       `<a href="/" id="t" aria-label="Acme home" style="${ICON_BUTTON}color:#eee">${SOLID}</a>`
