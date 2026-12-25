@@ -2702,13 +2702,16 @@ const filterDrops = (filter: string): Drop[] | null => {
     return null;
   }
 
+  let blur = 0;
   let spread = 0;
 
   return [...filter.matchAll(DROP_SHADOWS)].flatMap(({ groups }) =>
     dropsOf((groups?.args ?? "").replaceAll(COLOR_TOKEN, "")).map((drop) => {
-      const cast = { ...drop, blur: drop.blur * 2, spread };
+      blur = Math.hypot(blur, drop.blur);
 
-      spread += Math.max(Math.abs(drop.x), Math.abs(drop.y)) + drop.blur * 3;
+      const cast = { ...drop, blur: blur * 2, spread };
+
+      spread += Math.max(Math.abs(drop.x), Math.abs(drop.y));
 
       return cast;
     })
@@ -5319,6 +5322,7 @@ export type {
   View,
 };
 export {
+  boundsOf,
   stretches,
   zoomOf,
   areaOfPseudo,

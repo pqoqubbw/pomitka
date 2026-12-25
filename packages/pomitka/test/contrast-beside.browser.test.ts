@@ -1592,4 +1592,35 @@ describe("contrast of text beside decoration that never reaches it", () => {
       )
     ).resolves.toStrictEqual({ tails: "review" });
   });
+
+  it("a dropped shadow counts by how far it reaches from everything the box paints (edia.app)", async () => {
+    const card = (id: string, left: number, inside: string): string =>
+      `<main><p id="${id}">Text beside it</p><div class="card" style="left: ${left}px"><div><i>x</i>${inside}</div></div></main>`;
+
+    await expect(
+      verdicts(
+        `main { position: relative; width: 700px; height: 120px; background: #fff; }
+        main p { position: absolute; left: 10px; top: 40px; margin: 0; font: 16px/20px Arial, sans-serif; color: #666; }
+        #faint { color: #999; }
+        .card { position: absolute; top: 10px; width: 200px; height: 100px; filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.6)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4)); }
+        .card div { position: relative; width: 100%; height: 100%; background: #eee; }
+        .card i { position: absolute; left: 50%; font: 12px Arial, sans-serif; }
+        .card b { position: absolute; left: -40px; top: 0; width: 60px; height: 90px; background: #eee; }
+        .card b.casts { left: 0; box-shadow: -40px 0 0 #000; }`,
+        [
+          card("clear", 170, ""),
+          card("faint", 170, ""),
+          card("near", 114, ""),
+          card("child", 130, "<b></b>"),
+          card("shadow", 130, '<b class="casts"></b>'),
+        ].join("")
+      )
+    ).resolves.toStrictEqual({
+      child: "review",
+      clear: "pass",
+      faint: "certain",
+      near: "review",
+      shadow: "review",
+    });
+  });
 });

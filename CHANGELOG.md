@@ -258,6 +258,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer asks about text that small particles fly past, such as falling snow or shooting stars in an endless loop. The question used to come and go when a page paused its particles off screen. A particle that is large, slow, or stops over the text still leaves it at `review`.
 - `contrast` works out where a lone `::before` stands in a flex row. A title in a window bar with three dots at the left used to be `review`, even when the dots were far from it.
 - `contrast` ignores a text shadow of up to 0.5 px on both sides in the color of the letters, which pages use to make a tab look bolder. It adds no other color. Text with it over a tinted bar used to be `review`.
+- `contrast` weighs a `drop-shadow()` by how far it reaches from the box that casts it and from everything inside that box. Text beside a card with such a shadow used to be `review` even when the shadow stopped short of it.
 
 ## 0.0.3 (2026-12-15)
 

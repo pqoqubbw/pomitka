@@ -73,6 +73,8 @@ import {
 import { inEpoch, indexIn } from "../core/epoch";
 import { eraOf } from "../core/era";
 import {
+  boundsOf as boxAround,
+  flareOf,
   lensed,
   lensKeeps,
   onlyBlurs,
@@ -10136,9 +10138,7 @@ const reachingSpill = (
 
   return caps === null
     ? cast
-    : cast
-        .map((tone, index) => fadeBy(tone, caps[index] ?? 1))
-        .filter((tone) => tone.a > 0);
+    : castFaded(cast, caps).filter((tone) => tone.a > 0);
 };
 
 const endsUnder = (
@@ -11600,6 +11600,64 @@ const capsFor = (
   return (drops) => dropReach(drops, flat, local);
 };
 
+const MAX_CASTERS = 200;
+
+const spreadOut = (kid: Element): boolean => {
+  const style = getComputedStyle(kid);
+
+  return (
+    kid.localName.includes("-") ||
+    visibleShadow(style.textShadow) ||
+    !inertFilter(style.filter) ||
+    style.borderImageSource !== "none" ||
+    (tagOf(kid) === "svg" && style.overflowX === "visible")
+  );
+};
+
+const casterBox = (node: Element, ctx: RuleContext): DOMRect | null => {
+  const kids = [...node.querySelectorAll("*")];
+
+  if (kids.length > MAX_CASTERS || kids.some(spreadOut)) {
+    return null;
+  }
+
+  const range = DOC.createRange(document);
+
+  range.selectNodeContents(node);
+
+  return boxAround([
+    rectOf(node, ctx),
+    range.getBoundingClientRect(),
+    ...[node, ...kids].flatMap((kid) => [
+      ...flareOf(kid),
+      ...(mayHavePseudos(kid, ctx) ? pseudoReach(kid) : []),
+    ]),
+  ]);
+};
+
+const capsOfAll = (node: Element, text: DOMRect, ctx: RuleContext): CapsOf => {
+  const box = casterBox(node, ctx);
+
+  return box === null || intersects(box, text)
+    ? (drops) => drops.map(() => 1)
+    : (drops) => dropReach(drops, box, rectCorners(text), growthOf(node));
+};
+
+const castFaded = (
+  tones: readonly Rgba[],
+  caps: readonly (number | undefined)[]
+): Rgba[] => {
+  let grown = 1;
+
+  return tones.map((tone, index) => {
+    const cast = fadeBy(tone, Math.min(1, (caps[index] ?? 1) * grown));
+
+    grown *= 1 + tone.a;
+
+    return cast;
+  });
+};
+
 const castBeside =
   (el: Element, ctx: RuleContext) =>
   (
@@ -11612,7 +11670,7 @@ const castBeside =
 
     const capsOf: CapsOf =
       node.childElementCount > 0 && tagOf(node) !== "svg"
-        ? (all) => all.map(() => 1)
+        ? capsOfAll(node, text, ctx)
         : capsFor(node, style, { at: undefined, el, text }, ctx);
 
     const caps =
@@ -11622,9 +11680,9 @@ const castBeside =
 
     return caps === null || tones === null
       ? null
-      : tones
-          .map((tone, index) => [fadeBy(tone, caps[index] ?? 1)])
-          .filter(([tone]) => tone !== undefined && tone.a > 0);
+      : castFaded(tones, caps)
+          .filter((tone) => tone.a > 0)
+          .map((tone) => [tone]);
   };
 
 type Inner = { floor: Element; scope: Element };
