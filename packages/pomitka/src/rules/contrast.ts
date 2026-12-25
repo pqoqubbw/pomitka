@@ -15555,6 +15555,7 @@ const faintBlockOf = (el: Element, ctx: RuleContext): Element | null => {
 
     if (opacity < FAINT) {
       return closestOf(at, PRESSABLE) === null &&
+        motionIn([at], ctx).states.length === 0 &&
         (opacity < NEARLY_GONE || (wordsIn(at) > wordsIn(el) && fadesIn(at)))
         ? at
         : null;

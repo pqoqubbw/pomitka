@@ -7,6 +7,8 @@ import { audit, sleep } from "./helpers";
 
 const REVEAL = "a script sets its opacity, so it may still be fading in";
 
+const FAINT = "it is almost faded out, so it may still be fading in";
+
 const FADE_STEP_MS = 100;
 
 const reasons = (engine: Engine): string[] =>
@@ -82,7 +84,8 @@ describe("contrast while a script keeps changing the opacity", () => {
       current = await audit("aa", [contrast]);
       await current.flushNow();
 
-      const dimmed = source === "script" ? `review:${REVEAL}` : "certain:";
+      const dimmed =
+        source === "script" ? `review:${REVEAL}` : `review:${FAINT}`;
 
       await vi.waitFor(() => {
         expect(current && reasons(current)).toStrictEqual([
@@ -226,7 +229,7 @@ describe("contrast while a script keeps changing the opacity", () => {
     }, wait);
   }, 20_000);
 
-  it("fails faint text that a transform only centers, and asks when it only scales", async () => {
+  it("asks about faint text that a transform centers or scales", async () => {
     document.body.innerHTML = `
       <style>.stage { position: relative; height: 90px; background: #fff } .stage p { margin: 0; color: #111; font: 700 60px Arial }</style>
       <div class="stage"><p id="moved" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);opacity:.12">404</p></div>
@@ -237,8 +240,8 @@ describe("contrast while a script keeps changing the opacity", () => {
 
     await vi.waitFor(() => {
       expect(current && reasons(current)).toStrictEqual([
-        "moved:certain:",
-        "placed:certain:",
+        `moved:review:${FAINT}`,
+        `placed:review:${FAINT}`,
         `scaled:review:${REVEAL}`,
       ]);
     }, SCRIPT_BUDGET_MS);
