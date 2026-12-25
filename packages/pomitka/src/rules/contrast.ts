@@ -13157,6 +13157,40 @@ const replayed = (
     : replayFailed(el, sample, outcome, ctx);
 };
 
+const shadowTone = (part: string): Rgba | null => {
+  const color = parseColor(part.match(COLOR_TOKEN)?.[0] ?? "");
+
+  return color === null || color.outOfGamut ? null : color.rgba;
+};
+
+const edgesChecked = (el: Element, found: Finding | null): Finding | null => {
+  if (found?.tier !== "certain") {
+    return found;
+  }
+
+  const { textShadow } = styleOf(el);
+
+  if (!SUNK_SHADOW.test(textShadow)) {
+    return found;
+  }
+
+  const back = parseColor(String(found.data?.bg))?.rgba;
+  const helps = textShadow
+    .split(SHADOW_SPLIT)
+    .filter((part) => SUNK_SHADOW.test(part))
+    .map(shadowTone)
+    .some(
+      (tone) =>
+        back === undefined ||
+        tone === null ||
+        (tone.a > 0 &&
+          Math.floor(contrastRatio({ ...tone, a: 1 }, back) * CENTS) / CENTS >
+            Number(found.data?.ratio))
+    );
+
+  return helps ? { ...found, reason: SHADOW_REASON, tier: "review" } : found;
+};
+
 const FIRST_WAIT_MS = 8000;
 
 const PLAY_WAIT_MS = 12_000;
@@ -14136,7 +14170,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       return null;
     }
 
-    const found = replayed(el, slidden(rangedOf(read)), ctx);
+    const found = edgesChecked(el, replayed(el, slidden(rangedOf(read)), ctx));
 
     if (!stirs() && quietIn() === 0) {
       STIRRED.delete(el);
@@ -14270,6 +14304,7 @@ const REVIEW_LINES: Record<string, string> = {
   [OVERLAP_REASON]: "Another element overlaps it",
   [ROUNDING_REASON]: "Within rounding of the threshold",
   [SCROLL_END_REASON]: "Faded at the end of its scroll",
+  [SHADOW_REASON]: "Its shadow shows at the letter edges",
   [SPOT_REASON]: "Too low in part of the text",
   [WORDS_REASON]: "Its words may light up on scroll",
   [WIDE_REASON]: "Measured after clipping to sRGB",

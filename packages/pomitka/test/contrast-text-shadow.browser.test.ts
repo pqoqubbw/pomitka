@@ -132,6 +132,17 @@ const cases = (): { name: string; html: string }[] => [
       <p ${ASKS} style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #000; text-shadow: #000 1px 0 0">All episodes</p>`,
     name: "keeps a shadow that shows through or beside the letters",
   },
+  {
+    html: `<p ${ASKS} style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #777; text-shadow: #000 0 0 0, #fff 0 0 0">All episodes</p>
+      <p ${ASKS} style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #333; color: #888; text-shadow: #fff 0 0 0">All episodes</p>
+      <p data-expect="contrast:certain" style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #777; text-shadow: #aaa 0 0 0">All episodes</p>
+      <p data-expect="contrast:certain" style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #777; text-shadow: rgba(0, 0, 0, 0) 0 0 0">All episodes</p>`,
+    name: "asks about failing text whose hidden shadow has more contrast",
+  },
+  {
+    html: `<p ${ASKS} style="margin: 0; padding: 8px; font: 700 24px/32px sans-serif; background: #fff; color: #000; paint-order: stroke; -webkit-text-stroke: 4px rgba(255, 255, 255, 0.5); text-shadow: #000 0 0 0">All episodes</p>`,
+    name: "keeps a shadow that a see-through outline widens",
+  },
 ];
 
 describe("contrast of text with a shadow", () => {

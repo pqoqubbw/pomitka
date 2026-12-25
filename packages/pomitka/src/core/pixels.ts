@@ -171,7 +171,7 @@ const stillGif = (bytes: Uint8Array): boolean => {
     }
   }
 
-  return frames === 1;
+  return frames === 1 && bytes[at] === GIF_END;
 };
 
 const stillWebp = (bytes: Uint8Array): boolean =>
