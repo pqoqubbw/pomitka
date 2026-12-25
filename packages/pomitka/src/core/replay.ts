@@ -6932,15 +6932,18 @@ const apartFrom = (
   return null;
 };
 
-const hasHaze = (node: Node): boolean =>
-  node.haze !== null || node.kids.some(hasHaze);
-
-const groupOfNode = (node: Node, scene: Scene, facts: Facts): string[] =>
+const groupOfNode = (
+  node: Node,
+  scene: Scene,
+  facts: Facts,
+  hazes: number
+): string[] =>
   node.group
     ? groupDecl(node.style, facts, {
         idle: node.fore === null && idleMask(node.el, node.style, scene),
         lit: node.el === scene.lit,
-        open: facts.blended && !grouped(node.style) && hasHaze(node),
+        open:
+          facts.blended && !grouped(node.style) && facts.hazes.length > hazes,
       })
     : [];
 
@@ -7101,6 +7104,7 @@ const drawnWhole = (
 ): string => {
   const { el, rect, style } = node;
   const known = facts.unknown - facts.even;
+  const hazes = facts.hazes.length;
   let at = origin;
   let open = "";
   let close = "";
@@ -7173,7 +7177,7 @@ const drawnWhole = (
     tilt === null
       ? placedAt(rect, at)
       : [...placedAt(tilt.box, at), ...tilt.css];
-  const group = groupOfNode(node, scene, facts);
+  const group = groupOfNode(node, scene, facts, hazes);
 
   smudge(node, facts, scene, { known, stretch: tilt?.stretch ?? 1 });
 

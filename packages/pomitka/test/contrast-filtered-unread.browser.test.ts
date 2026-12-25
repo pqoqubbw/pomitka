@@ -117,6 +117,16 @@ const CASES: [name: string, html: string, painted: string[]][] = [
     ),
     ["review"],
   ],
+  ...["isolation: isolate", "will-change: opacity"].map(
+    (group): [string, string, string[]] => [
+      `dark text over a darkened frame in a wrapper with ${group}`,
+      page(
+        "#94a3b8",
+        `<div style="position: relative; padding: 8px; ${group}">${framed("position: absolute; inset: 0; width: 100%; height: 100%; filter: brightness(0.4)")}${text("#141414")}</div>`
+      ),
+      ["review"],
+    ]
+  ),
   [
     "white text on the dark shadow of a darkened frame",
     page("#fff", shadowed("#111")),
