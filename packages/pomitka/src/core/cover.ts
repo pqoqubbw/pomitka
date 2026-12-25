@@ -4307,36 +4307,166 @@ const shutBox = (el: Element): Element | null => {
   return null;
 };
 
-const stuckAt = (el: Element, s: CSSStyleDeclaration, top: number): boolean =>
-  s.position === "sticky" &&
-  s.top !== "auto" &&
-  Math.abs(el.getBoundingClientRect().top - top - leadingNumber(s.top)) < 1;
+const outOfFlow = (s: CSSStyleDeclaration): boolean =>
+  s.display === "none" || s.position === "absolute" || s.position === "fixed";
 
-const stuckIn = (
-  sticky: Element | null,
-  scroller: Element,
-  box: DOMRect
-): boolean =>
-  sticky !== null &&
-  stuckAt(
-    sticky,
-    getComputedStyle(sticky),
-    box.top + leadingNumber(getComputedStyle(scroller).borderTopWidth)
+const flowsDown = (s: CSSStyleDeclaration): boolean =>
+  FLOWS.has(s.display) ||
+  (s.display === "flex" &&
+    s.flexDirection === "column" &&
+    ["flex-start", "normal", "start"].includes(s.justifyContent));
+
+const bareBefore = (el: Element, block: Element): boolean => {
+  const fore = getComputedStyle(block, "::before");
+
+  if (!["none", "normal"].includes(fore.content) && !outOfFlow(fore)) {
+    return false;
+  }
+
+  for (let at = el.previousSibling; at; at = at.previousSibling) {
+    if (at instanceof Text && at.data.trim() !== "") {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const PLAIN_ORDER = "0";
+const MAX_STACK = 20;
+
+const firstTop = (
+  block: Element,
+  held: CSSStyleDeclaration,
+  lead: number
+): number | null => {
+  const inset =
+    leadingNumber(held.borderTopWidth) + leadingNumber(held.paddingTop);
+
+  return lead > 0 && inset === 0 && held.display !== "flex"
+    ? null
+    : block.getBoundingClientRect().top -
+        (viewportFlow(block) ? 0 : block.scrollTop) +
+        inset +
+        lead;
+};
+
+const plainlyPlaced = (s: CSSStyleDeclaration): boolean =>
+  (s.position === "static" || s.position === "sticky") &&
+  s.float === "none" &&
+  s.display !== "contents" &&
+  s.order === PLAIN_ORDER &&
+  MOVED.every((name) => s[name] === "none");
+
+const homeTop = (el: Element, left = MAX_STACK): number | null => {
+  const block = parentOf(el);
+  const own = getComputedStyle(el);
+  const lead = leadingNumber(own.marginTop);
+
+  if (
+    block === null ||
+    left === 0 ||
+    own.float !== "none" ||
+    own.order !== PLAIN_ORDER ||
+    !(lead >= 0) ||
+    !bareBefore(el, block)
+  ) {
+    return null;
+  }
+
+  const held = getComputedStyle(block);
+
+  if (!flowsDown(held) || held.writingMode !== "horizontal-tb") {
+    return null;
+  }
+
+  let prev = el.previousElementSibling;
+
+  while (prev !== null && outOfFlow(getComputedStyle(prev))) {
+    prev = prev.previousElementSibling;
+  }
+
+  if (prev === null) {
+    return firstTop(block, held, lead);
+  }
+
+  const s = getComputedStyle(prev);
+  const box = prev.getBoundingClientRect();
+  const top = s.position === "sticky" ? homeTop(prev, left - 1) : box.top;
+  const tail = leadingNumber(s.marginBottom);
+
+  if (top === null || !(tail >= 0) || !plainlyPlaced(s)) {
+    return null;
+  }
+
+  return (
+    top +
+    box.height +
+    (held.display === "flex"
+      ? tail + lead + (leadingNumber(held.rowGap) || 0)
+      : Math.max(tail, lead))
   );
+};
+
+const PER_CENT = 0.01;
+
+const liftOf = (el: Element, s: CSSStyleDeclaration): number => {
+  const [, y = "0px"] = s.translate.split(" ");
+  const by = leadingNumber(y) || 0;
+
+  return (
+    (s.transform === "none" ? 0 : new DOMMatrix(s.transform).f) +
+    (y.endsWith("%") ? by * PER_CENT * el.getBoundingClientRect().height : by)
+  );
+};
+
+type Stop = { edge: number; line: number; moved: number };
+
+const PAGE_STOP = { edge: 0, line: 0 };
+
+const aboveStop = (
+  sticky: Element | null,
+  rect: DOMRect,
+  { edge, line, moved }: Stop
+): boolean => {
+  if (sticky === null || moved === 0) {
+    return false;
+  }
+
+  const s = getComputedStyle(sticky);
+
+  if (s.top === "auto") {
+    return false;
+  }
+
+  const { top } = sticky.getBoundingClientRect();
+  const stop = line + leadingNumber(s.top);
+  const home = homeTop(sticky);
+
+  return home === null
+    ? rect.bottom <= edge && Math.abs(top - liftOf(sticky, s) - stop) < 1
+    : Math.max(home + moved, stop) + rect.bottom - top <= edge;
+};
+
+const stopIn = (
+  scroller: Element,
+  s: CSSStyleDeclaration,
+  { top }: DOMRect
+): Stop => ({
+  edge: top,
+  line:
+    top + leadingNumber(s.borderTopWidth) + (leadingNumber(s.paddingTop) || 0),
+  moved: scroller.scrollTop,
+});
 
 const offPage = (
   rect: DOMRect,
   fixed: boolean,
   sticky: Element | null
-): boolean => {
-  const held =
-    fixed || (sticky !== null && stuckAt(sticky, getComputedStyle(sticky), 0));
-
-  return (
-    rect.right + (fixed ? 0 : scrollX) <= 0 ||
-    rect.bottom + (held ? 0 : scrollY) <= 0
-  );
-};
+): boolean =>
+  rect.right + (fixed ? 0 : scrollX) <= 0 ||
+  rect.bottom + (fixed ? 0 : scrollY) <= 0 ||
+  (!fixed && aboveStop(sticky, rect, { ...PAGE_STOP, moved: scrollY }));
 
 const missesBox = (rect: DOMRect, box: DOMRect): boolean =>
   rect.right <= box.left ||
@@ -4365,11 +4495,10 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
 
     free = freeOf(free, s);
 
-    if (s.position === "sticky") {
-      sticky = node;
-    }
+    const pins = s.position === "sticky";
 
     if (!canClip(node, s)) {
+      sticky = pins ? node : sticky;
       continue;
     }
 
@@ -4378,14 +4507,19 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
     if (SCROLLING.has(s.overflowX) || SCROLLING.has(s.overflowY)) {
       if (
         beforeStart(node, s, rect, box) ||
-        (rect.bottom <= box.top && stuckIn(sticky, node, box))
+        (!flipsDown(s) && aboveStop(sticky, rect, stopIn(node, s, box)))
       ) {
         return node;
       }
 
       rect = projectInto(rect, box);
-      sticky = null;
-    } else if (
+      sticky = pins ? node : null;
+      continue;
+    }
+
+    sticky = pins ? node : sticky;
+
+    if (
       CLIPS.has(s.overflowX) &&
       CLIPS.has(s.overflowY) &&
       missesBox(rect, box)

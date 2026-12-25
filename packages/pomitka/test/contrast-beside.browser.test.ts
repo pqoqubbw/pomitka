@@ -933,6 +933,145 @@ describe("contrast of text beside decoration that never reaches it", () => {
     expect(verdictsOf(engine).skip).toBe("pass");
   });
 
+  it.each([
+    ["at its top", 0],
+    ["scrolled", 200],
+  ])(
+    "judges links in a sticky sidebar that scrolls itself and starts %s",
+    async (_, start) => {
+      document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      #side { position: sticky; top: 0; height: 200px; overflow-y: auto; background: #fff }
+      #side a { display: block; height: 60px; color: #aaa }</style>
+      <div style="display: flex"><aside id="side"><a id="first" href="#a">Install</a>${'<a href="#b">Guide</a>'.repeat(9)}</aside>
+      <main style="height: 3000px"></main></div>`;
+
+      document.querySelector("#side")?.scrollTo(0, start);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(verdictsOf(engine).first).toBe("certain");
+
+      document.querySelector("#side")?.scrollTo(0, 200);
+      document.querySelector("#first")?.classList.add("seen");
+      await settle(engine);
+
+      expect(verdictsOf(engine).first).toBe("certain");
+    }
+  );
+
+  it.each([
+    ["transform", "transform: translateY(-100%)"],
+    ["translate", "translate: 0 -100%"],
+    ["top", "top: -60px"],
+  ])(
+    "keeps the verdicts of a sticky header that hides by its %s",
+    async (_, hidden) => {
+      document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      header { position: sticky; top: 0; height: 60px; background: #fff }
+      header.hide { ${hidden} }
+      #skip { position: absolute; top: -40px; color: #aaa; background: #fff }
+      #nav { color: #aaa }</style>
+      <header><a id="skip" href="#main">Skip to content</a><a id="nav" href="#shop">Shop</a></header>
+      <main id="main" style="height: 3000px"></main>`;
+
+      scrollTo(0, 500);
+
+      const engine = await audit("aa", [contrast]);
+      const seen: unknown[] = [];
+
+      engines.push(engine);
+
+      for (const hide of [false, true, false]) {
+        document.querySelector("header")?.classList.toggle("hide", hide);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+
+        const { nav, skip } = verdictsOf(engine);
+
+        seen.push([nav, skip]);
+      }
+
+      expect(seen).toStrictEqual([
+        ["certain", "pass"],
+        ["certain", "pass"],
+        ["certain", "pass"],
+      ]);
+
+      scrollTo(0, 0);
+    }
+  );
+
+  it.each([
+    [
+      "a sticky header under a banner",
+      '<div style="height: 200px"></div>',
+      "top: -40px",
+      "",
+    ],
+    [
+      "a sticky header in a column",
+      "",
+      "top: -40px",
+      "body { display: flex; flex-direction: column; gap: 8px }",
+    ],
+    [
+      "a sticky header under another one",
+      '<div style="position: sticky; top: 0; height: 30px"></div>',
+      "top: -40px",
+      "",
+    ],
+    [
+      "a stacked card",
+      '<section style="height: 500px">Plans</section>',
+      "top: -400px; height: 600px",
+      "",
+    ],
+  ])(
+    "judges the row %s scrolls away when the check starts mid-page",
+    async (_, before, css, page) => {
+      document.body.innerHTML = `<style>${BASE} body { margin: 0 } ${page}
+      #bar { position: sticky; background: #fff; ${css} }
+      #row { height: 40px; margin: 0; color: #aaa }</style>
+      ${before}<div id="bar"><p id="row">Free shipping</p><nav>Shop</nav></div>
+      <main style="height: 3000px"></main>`;
+
+      scrollTo(0, 900);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(verdictsOf(engine).row).toBe("certain");
+
+      scrollTo(0, 0);
+    }
+  );
+
+  it("tells a hidden link from a row that scrolls away in a padded app shell", async () => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      #shell { height: 300px; padding: 24px; overflow: auto }
+      header { position: sticky; top: -40px; background: #fff }
+      #row { height: 40px; margin: 0; color: #aaa }
+      #skip { position: absolute; top: -60px; color: #aaa; background: #fff }</style>
+      <div id="shell"><header><a id="skip" href="#main">Skip to content</a><p id="row">Free shipping</p>Shop</header>
+      <main id="main" style="height: 3000px"></main></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    document.querySelector("#shell")?.scrollTo(0, 500);
+    document.querySelector("header")?.classList.add("scrolled");
+    await settle(engine);
+
+    const { row, skip } = verdictsOf(engine);
+
+    expect([row, skip]).toStrictEqual(["certain", "pass"]);
+  });
+
   it("judges a label above a sticky bar that starts below the top of the page", async () => {
     document.body.innerHTML = `<style>${BASE} body { margin: 0 }
       body::before { content: ""; display: block; height: 32px }
