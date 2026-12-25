@@ -67,6 +67,19 @@ const shaded = (shadow: string, color: string): string =>
     `<div style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 40px 40px ${shadow}"></div>${sheets("")}${text(color)}`
   );
 
+const SAMPLE = `<div style="padding: 8px; background: rgba(255, 255, 255, 0.02); backdrop-filter: blur(12px)">${text("#cbd5e1")}</div>`;
+
+const beside = (card: string, css = ""): string =>
+  `<style>.card { position: relative; box-sizing: border-box; height: 60px; margin-bottom: 8px; background: #64748b } @keyframes glow { 50% { box-shadow: 0 20px 40px 30px rgba(0, 0, 0, 0.6) } } @keyframes dim { 50% { background: #000 } } ${css}</style>${page("#64748b", `<section><div class="card" style="${card}"></div>${SAMPLE}</section>`)}`;
+
+const LIFT = "box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05)";
+
+const OVER = `${LIFT}; margin-bottom: -40px`;
+
+const generated = (rules: string): string => `.card::after { ${rules} }`;
+
+const LAID = 'content: ""; position: absolute; inset: 0';
+
 const ASKED: [name: string, html: string, css?: string][] = [
   [
     "a tint that a glass card above it paints twice",
@@ -229,6 +242,48 @@ const ASKED: [name: string, html: string, css?: string][] = [
       NAVY,
       `<nav style="padding: 12px; ${HAZE}; ${GLASS}"><a style="position: relative; display: inline-block; padding: 8px; background: rgba(255, 255, 255, 0.06); ${GLASS}"><span style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.08)"></span>${text("#fff")}</a></nav>`
     ),
+  ],
+  [
+    "a card whose pseudo-element casts a shadow under the glass",
+    beside(
+      LIFT,
+      generated(`${LAID}; box-shadow: 0 25px 50px rgba(0, 0, 0, 0.6)`)
+    ),
+  ],
+  [
+    "a card whose shadow pulses under the glass",
+    beside(`${LIFT}; animation: glow 60s infinite`),
+  ],
+  [
+    "a card whose fill pulses under the glass",
+    beside(`${OVER}; animation: dim 60s infinite`),
+  ],
+  [
+    "a card whose pseudo-element pulses under the glass",
+    beside(
+      OVER,
+      generated(`${LAID}; background: #64748b; animation: dim 60s infinite`)
+    ),
+  ],
+  [
+    "a card with a block of generated content under the glass",
+    beside(
+      OVER,
+      generated('content: ""; display: block; height: 60px; background: #000')
+    ),
+  ],
+  [
+    "a card with generated words under the glass",
+    beside(
+      OVER,
+      generated(
+        'content: "\\2588\\2588\\2588\\2588"; position: absolute; inset: 0; font: 60px/60px Arial; color: #000'
+      )
+    ),
+  ],
+  [
+    "a fading pseudo-element in a neighbor with opacity",
+    `<style>@keyframes gone { 50% { opacity: 0 } } .card::after { ${LAID}; background: rgba(255, 255, 255, 0.9); animation: gone 60s infinite -30s }</style>${page(NAVY, `<div style="position: relative"><div class="card" style="position: absolute; inset: 0; opacity: 0.9"></div>${text("#fff")}</div>`)}`,
   ],
 ];
 

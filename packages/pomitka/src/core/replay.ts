@@ -6793,8 +6793,12 @@ const sweptIn = (
   return `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div>`;
 };
 
-const plainAround = (el: Element, scene: Scene): boolean => {
-  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
+const plainAround = ({ el, fore }: Node, scene: Scene): boolean => {
+  for (
+    let at = fore === null ? flatParentOf(el) : el;
+    at;
+    at = flatParentOf(at)
+  ) {
     const node = scene.nodes.get(at);
 
     if (
@@ -6820,7 +6824,7 @@ const blendFree = (scene: Scene): boolean =>
   );
 
 const hazed = (
-  { el }: Node,
+  node: Node,
   { alpha, loading = false, tones, whole = false }: Haze,
   scene: Scene,
   facts: Facts
@@ -6831,7 +6835,7 @@ const hazed = (
 
   facts.unknown += 1;
 
-  const blends = !whole && plainAround(el, scene) && blendFree(scene);
+  const blends = !whole && plainAround(node, scene) && blendFree(scene);
   const tone = blends || whole ? `var(--h${facts.hazes.length})` : "var(--w)";
   const drawn = `background:${tone}${blends ? ";mix-blend-mode:var(--b)" : ""}`;
 
@@ -6904,7 +6908,99 @@ const underFrost = ({ fore, style }: Node, facts: Facts): string => {
   return UNKNOWN;
 };
 
-const emit = (
+const LEVELS: Readonly<
+  Record<string, (level: number, amount: number) => number>
+> = {
+  brightness: (level, amount) => level * amount,
+  contrast: (level, amount) => (level - 0.5) * amount + 0.5,
+  invert: (level, amount) => level + Math.min(amount, 1) * (1 - 2 * level),
+};
+
+const KEEPS_RANGE: ReadonlySet<string> = new Set([
+  "blur",
+  "grayscale",
+  "opacity",
+]);
+
+const isWhole = ([low = 0, high = 1]: readonly number[]): boolean =>
+  low <= 0 && high >= 1;
+
+const squeezedBy = (filter: string): Bound | null => {
+  let ends = [0, 1];
+  let loose = false;
+
+  for (const match of filter.matchAll(FILTER)) {
+    const { amount = "", name = "" } = match.groups ?? {};
+    const parsed = leadingNumber(amount);
+    const size = Number.isFinite(parsed)
+      ? parsed * (amount.includes("%") ? PERCENT : 1)
+      : 1;
+    const level = LEVELS[name];
+
+    if (level !== undefined) {
+      ends = ends
+        .map((end) => Math.min(1, Math.max(0, level(end, size))))
+        .toSorted((one, other) => one - other);
+    } else if (!KEEPS_RANGE.has(name) && (name === "sepia" || !isWhole(ends))) {
+      loose = true;
+      ends = [0, 1];
+    }
+  }
+
+  const [low = 0, high = BYTE] = ends.map((end) => Math.round(end * BYTE));
+
+  return isWhole(ends) && !loose
+    ? null
+    : [
+        [low, low, low],
+        [high, high, high],
+      ];
+};
+
+const blindIn = ({ pictures, unknown }: Facts): number =>
+  unknown - pictures.length;
+
+const noted = (facts: Facts): (() => void) => {
+  const before = { ...facts };
+  const hazes = facts.hazes.length;
+  const pictures = facts.pictures.length;
+
+  return () => {
+    const { blank, loading, sampling } = facts;
+
+    facts.hazes.length = hazes;
+    facts.pictures.length = pictures;
+
+    Object.assign(facts, before, { blank, loading, sampling });
+  };
+};
+
+const SPREADS = /(?:blur|shadow)\(/u;
+
+const veiledWhole = (
+  node: Node,
+  origin: Point,
+  tones: Bound,
+  scene: Scene,
+  facts: Facts
+): string => {
+  const { fore, kids, rect, style } = node;
+  const haze = hazed(
+    node,
+    { alpha: Number(style.opacity), tones },
+    scene,
+    facts
+  );
+
+  return fore === null &&
+    kids.length === 0 &&
+    !tilted(style) &&
+    !SPREADS.test(style.filter)
+    ? tagged([...placedAt(rect, origin), "overflow:hidden"], haze)
+    : haze;
+};
+
+const drawnWhole = (
   node: Node,
   origin: Point,
   scene: Scene,
@@ -6912,12 +7008,6 @@ const emit = (
   holder: Node | null
 ): string => {
   const { el, rect, style } = node;
-  const early = apartFrom(node, scene, facts, holder);
-
-  if (early !== null) {
-    return early;
-  }
-
   const known = facts.unknown - facts.even;
   let at = origin;
   let open = "";
@@ -7005,6 +7095,44 @@ const emit = (
   );
 
   return `${open}${tagged([...place, ...group], frostOf(style, facts, el === scene.glass) + paint)}${close}`;
+};
+
+const emit = (
+  node: Node,
+  origin: Point,
+  scene: Scene,
+  facts: Facts,
+  holder: Node | null
+): string => {
+  const { el, fore, style } = node;
+  const early = apartFrom(node, scene, facts, holder);
+
+  if (early !== null) {
+    return early;
+  }
+
+  if (style.filter === "none") {
+    return drawnWhole(node, origin, scene, facts, holder);
+  }
+
+  const blind = blindIn(facts);
+  const forget = noted(facts);
+  const drawn = drawnWhole(node, origin, scene, facts, holder);
+  const tones = blindIn(facts) > blind ? squeezedBy(style.filter) : null;
+
+  if (tones === null) {
+    return drawn;
+  }
+
+  if (fore === null && scene.inChain.has(el)) {
+    facts.harsh ||= alphaOf(style.backgroundColor) < 1;
+
+    return drawn;
+  }
+
+  forget();
+
+  return veiledWhole(node, origin, tones, scene, facts);
 };
 
 const sheetOf = (color: string): string =>

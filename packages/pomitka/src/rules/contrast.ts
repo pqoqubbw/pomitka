@@ -99,6 +99,7 @@ import {
   haloSheets,
   stillPulse,
   pseudoHalos,
+  quiet as wordless,
   staysAside,
   reachOfPseudo,
   zoomOf,
@@ -5629,6 +5630,35 @@ const smears = (
   node.childElementCount === 0 &&
   readLayer(node, ctx).look === null;
 
+const pseudosKnown = (node: Element, ctx: RuleContext): boolean =>
+  !mayHavePseudos(node, ctx) ||
+  pseudoFree(node) ||
+  (readLayer(node, ctx).look?.aside !== true &&
+    PSEUDOS.every((pseudo) => {
+      const style = getComputedStyle(node, pseudo);
+
+      return NO_CONTENT.has(style.content) || wordless(style);
+    }) &&
+    !Element.prototype.getAnimations
+      .call(node, { subtree: true })
+      .some(
+        (animation) =>
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect.target === node &&
+          animation.effect.pseudoElement !== null &&
+          stirring(animation)
+      ));
+
+const flatShape = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  plainPaint(node, style) &&
+  (style.filter === "none" || smears(node, style, ctx)) &&
+  (style.outlineStyle === "none" || leadingNumber(style.outlineWidth) === 0) &&
+  pseudosKnown(node, ctx);
+
 const fillCoats = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -5638,10 +5668,7 @@ const fillCoats = (
   const bg = parseColor(style.backgroundColor);
   const smeared = style.filter !== "none";
   const tops =
-    plainPaint(node, style) &&
-    (!smeared || smears(node, style, ctx)) &&
-    (style.outlineStyle === "none" ||
-      leadingNumber(style.outlineWidth) === 0) &&
+    flatShape(node, style, ctx) &&
     !CONTROLS.has(tagOf(node)) &&
     !hasOwnText(node)
       ? topCoats(node, style, smeared ? rectOf(node, ctx) : box, ctx)
@@ -5672,7 +5699,18 @@ const fillCoats = (
     .filter((coat) => coat.length > 0);
 };
 
-const shadowCoats = (style: CSSStyleDeclaration): Choice[] | null => {
+const shadowCoats = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): Choice[] | null => {
+  if (
+    !flatShape(node, style, ctx) ||
+    (mayHavePseudos(node, ctx) && pseudoHalos(node).length > 0)
+  ) {
+    return null;
+  }
+
   const coats: Choice[] = [];
 
   for (const part of style.boxShadow.split(SHADOW_SPLIT)) {
@@ -5918,12 +5956,12 @@ const shadesIn = (
       ctx,
       (painter, style, shadow) => {
         const own = shadow
-          ? shadowCoats(style)
+          ? shadowCoats(painter, style, ctx)
           : fillCoats(painter, style, box, ctx);
 
         coats.push(...(own ?? []));
 
-        return own !== null && plainUp(painter, node);
+        return own !== null && plainUp(painter, node) && resting(painter, node);
       },
       false,
       false,
