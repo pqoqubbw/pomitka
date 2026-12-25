@@ -50,6 +50,7 @@ import {
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
+import { heldInside, pictureHeld, switchesPictures } from "../core/deferred";
 import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
@@ -15529,20 +15530,79 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
   return pending;
 };
 
+const BLANK_RATIO = 2;
+
+const heldAround = (
+  el: Element,
+  floor: Element | null,
+  blank: boolean,
+  ctx: RuleContext
+): Element[] => {
+  const held: Element[] = [];
+
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    held.push(
+      ...[at, ...heldInside(at, ctx)].filter((node) => {
+        const state = pictureHeld(node, ctx);
+
+        return state === "yes" || (blank && state === "maybe");
+      })
+    );
+
+    if (at === floor) {
+      return held;
+    }
+  }
+
+  return held;
+};
+
+const NEARLY_OPAQUE = 0.98;
+
+const cardUnder = (text: DOMRect, ctx: RuleContext): Element | null => {
+  const { floor } = floorOf(CHAIN, text, ctx);
+
+  if (floor !== null) {
+    return floor;
+  }
+
+  const remains = CHAIN.reduce(
+    (product, node) => product * readLayer(node, ctx).opacity,
+    1
+  );
+
+  return remains < NEARLY_OPAQUE
+    ? null
+    : (CHAIN.find(
+        (node) =>
+          readLayer(node, ctx).bg.a >= 1 && contains(fillOf(node, ctx), text)
+      ) ?? null);
+};
+
 const awaitsPicture = (
   el: Element,
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
-  const pending =
-    found?.tier === "certain" ? unloadedIn(el.getRootNode(), ctx) : [];
+  if (found?.tier !== "certain") {
+    return found;
+  }
 
-  if (found === null || pending.length === 0) {
+  const switched = switchesPictures(el, ctx);
+  const images = unloadedIn(el.getRootNode(), ctx);
+
+  if (!switched && images.length === 0) {
     return found;
   }
 
   const text = lettersBox(el, ctx);
-  const { floor } = floorOf(CHAIN, text, ctx);
+  const floor = cardUnder(text, ctx);
+  const pending = switched
+    ? [
+        ...images,
+        ...heldAround(el, floor, Number(found.data?.ratio) < BLANK_RATIO, ctx),
+      ]
+    : images;
 
   return pending.some(
     (node) =>

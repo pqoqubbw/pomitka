@@ -1510,12 +1510,13 @@ const SUBJECTS = new WeakMap<
   WeakMap<FlatSheet, ReadonlyMap<string, readonly Subject[]>>
 >();
 
-const rulesMatching = (
+const rulesFound = (
   el: Element,
   names: ReadonlyMap<string, RegExp>,
   ctx: RuleContext,
-  as: Element = el
-): Matched[] | null => {
+  as: Element,
+  whole: boolean
+): { blind: boolean; found: Matched[] } => {
   let memo = SUBJECTS.get(names);
 
   if (!memo) {
@@ -1525,12 +1526,19 @@ const rulesMatching = (
 
   const keys = keysOf(as);
   const found: Matched[] = [];
+  let blind = false;
 
   for (const sheet of cssIndexOf(el, ctx).sheets) {
     const flat = flatSheet(sheet);
 
-    if (flat === null || flat.unreadable) {
-      return null;
+    blind ||= flat === null || flat.unreadable;
+
+    if (blind && whole) {
+      return { blind, found };
+    }
+
+    if (flat === null) {
+      continue;
     }
 
     const subjects = derived(memo, flat, () => subjectsOf(flat, names));
@@ -1554,8 +1562,26 @@ const rulesMatching = (
     }
   }
 
-  return found;
+  return { blind, found };
 };
+
+const rulesMatching = (
+  el: Element,
+  names: ReadonlyMap<string, RegExp>,
+  ctx: RuleContext,
+  as: Element = el
+): Matched[] | null => {
+  const { blind, found } = rulesFound(el, names, ctx, as, true);
+
+  return blind ? null : found;
+};
+
+const readableRules = (
+  el: Element,
+  names: ReadonlyMap<string, RegExp>,
+  ctx: RuleContext
+): { blind: boolean; found: Matched[] } =>
+  rulesFound(el, names, ctx, el, false);
 
 const sizesOf = (sheets: readonly StyleSheet[]): number[] =>
   sheets.map((sheet) =>
@@ -1595,6 +1621,7 @@ export {
   documentIndexOf,
   keyframesIn,
   matchingIn,
+  readableRules,
   rulesMatching,
   prepareCss,
   safeMatches,
