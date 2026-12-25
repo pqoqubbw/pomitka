@@ -39,7 +39,7 @@ import {
   pseudoBox,
   blinks,
   pulsesIn,
-  quiet,
+  wordless,
   shadowTones,
   castsOver,
   griddedBox,
@@ -1407,7 +1407,7 @@ const boxedPseudo = (
       !ghost(el, style) &&
       !apart(el, style, area) &&
       (drawsBox(el, style) ||
-        (!quiet(style) &&
+        (!wordless(style) &&
           (inked ||
             (style.position !== "static" && style.position !== "relative"))))
     ) {
@@ -1499,9 +1499,11 @@ const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
 
 const oddShape = (
   style: CSSStyleDeclaration,
-  soft = false,
-  gate = false,
-  drops = false
+  {
+    drops = false,
+    gate = false,
+    soft = false,
+  }: { drops?: boolean; gate?: boolean; soft?: boolean }
 ): boolean =>
   !(style.clipPath === "none" || SHAPE.test(style.clipPath)) ||
   style.clipPath.includes("url(") ||
@@ -3712,13 +3714,14 @@ const selfPainted = ({ el, rect, style }: Node, scene: Scene): boolean =>
   (outlined(style, rect, scene.reach) && !focusRing(el)) ||
   marked(el, style, scene);
 
-const dropsBelow = ({ rect, style }: Node, scene: Scene): boolean =>
+const dropsBelow = ({ el, rect, style }: Node, scene: Scene): boolean =>
   DROPS_ONLY.test(style.filter) &&
   alphaOf(style.backgroundColor) === 1 &&
   style.backgroundClip === "border-box" &&
   style.visibility === "visible" &&
   within(scene.reach, rect) &&
-  roundHolds(style, rect, scene.reach);
+  roundHolds(style, rect, scene.reach) &&
+  pinsWith(scene, el);
 
 const unfit = (node: Node, scene: Scene): boolean => {
   const { el, style } = node;
@@ -3728,12 +3731,11 @@ const unfit = (node: Node, scene: Scene): boolean => {
     selfPainted(node, scene) ||
     !(leveled(el, scene.frame) || spun(node, scene)) ||
     style.translate.split(" ").length > 2 ||
-    oddShape(
-      style,
-      unscaled(scene) && !scene.inChain.has(el),
-      gates(el, style, scene) || idleMask(el, style, scene),
-      dropsBelow(node, scene)
-    ) ||
+    oddShape(style, {
+      drops: dropsBelow(node, scene),
+      gate: gates(el, style, scene) || idleMask(el, style, scene),
+      soft: unscaled(scene) && !scene.inChain.has(el),
+    }) ||
     oddGlass(el, style, scene) ||
     offPalette(style) ||
     torn(el, style)
@@ -3812,13 +3814,13 @@ const repeatable = (
 ): boolean =>
   host.display !== "contents" &&
   scene.frame === null &&
-  quiet(style) &&
+  wordless(style) &&
   el.namespaceURI !== SVG_NS &&
   (style.getPropertyValue("zoom") || "1") === "1" &&
   MARGINS.every((name) => OFFSET.test(style.getPropertyValue(name))) &&
   !offBase(style, baseOf(), "") &&
   !oddBox(style) &&
-  !oddShape(style, unscaled(scene)) &&
+  !oddShape(style, { soft: unscaled(scene) }) &&
   !offPalette(style) &&
   frostIn(style) !== null &&
   (frostIn(style) === 0 || underRoot(el) === null) &&
@@ -4243,7 +4245,7 @@ const frostedOver = (
   backdropOf(style) !== "none";
 
 const bareFore = (style: CSSStyleDeclaration, inChain: boolean): boolean =>
-  quiet(style) ||
+  wordless(style) ||
   (inChain && (style.position === "static" || style.position === "relative"));
 
 const ANY_TONE: Bound = [
@@ -4360,7 +4362,7 @@ const murkOf = (
 
   if (
     !onlyMoves(stirs) ||
-    !quiet(style) ||
+    !wordless(style) ||
     style.filter !== "none" ||
     (frosted && (over || underRoot(el) !== null)) ||
     outlines(style) ||

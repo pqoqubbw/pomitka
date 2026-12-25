@@ -107,7 +107,7 @@ import {
   stillPulse,
   haloBounds,
   pseudoHalos,
-  quiet as wordless,
+  wordless,
   staysAside,
   reachOfPseudo,
   zoomOf,
@@ -903,8 +903,15 @@ const opacityOf = (
 
 const TEXT_CLIPS = ["background-clip", "-webkit-background-clip"];
 
+const inkFills = (style: CSSStyleDeclaration): boolean =>
+  (parseColor(style.webkitTextFillColor || style.color)?.rgba.a ?? 0) > 0;
+
 const textClipped = (style: CSSStyleDeclaration): boolean =>
-  !(CLEAR.has(style.backgroundColor) && paintsNoImage(style)) &&
+  !(
+    CLEAR.has(style.backgroundColor) &&
+    paintsNoImage(style) &&
+    inkFills(style)
+  ) &&
   TEXT_CLIPS.some((name) => {
     const clips = argsOfList(style.getPropertyValue(name));
 

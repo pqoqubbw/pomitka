@@ -629,7 +629,7 @@ const fillsView = (r: DOMRect, ctx: RuleContext): boolean =>
   r.width >= ctx.win.innerWidth - SLACK &&
   r.height >= ctx.win.innerHeight - SLACK;
 
-const coversView = (r: Box, ctx: RuleContext): boolean =>
+const coversView = (r: DOMRect, ctx: RuleContext): boolean =>
   r.left <= SLACK &&
   r.top <= SLACK &&
   r.right >= ctx.win.innerWidth - SLACK &&
@@ -4896,21 +4896,43 @@ const spotlights = (
   });
 };
 
-const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean => {
-  if (!pin.fixed) {
-    return false;
-  }
+const slideOf = (size: number, inner: number, overflow: string): number =>
+  overflow === "auto" || overflow === "scroll" ? Math.max(0, size - inner) : 0;
 
-  const { x, y } = islandOrigin(pin.el);
+const meetsSpan = (
+  [start, end]: readonly [number, number],
+  [low, high]: readonly [number, number],
+  span: number
+): boolean =>
+  Math.max(low, start - SLACK) <= Math.min(high, end - span + SLACK);
 
-  return [...(index.bands.get(pin.el)?.values() ?? [])]
+const fillsAnywhere = (box: Box, pin: Element, ctx: RuleContext): boolean => {
+  const { overflowX, overflowY } = getComputedStyle(pin);
+  const { left, top } = pin.getBoundingClientRect();
+  const x = left + pin.clientLeft;
+  const y = top + pin.clientTop;
+  const across = slideOf(pin.scrollWidth, pin.clientWidth, overflowX);
+  const down = slideOf(pin.scrollHeight, pin.clientHeight, overflowY);
+
+  return (
+    meetsSpan(
+      [box.left + x, box.right + x],
+      [-across, across],
+      ctx.win.innerWidth
+    ) &&
+    meetsSpan([box.top + y, box.bottom + y], [0, down], ctx.win.innerHeight)
+  );
+};
+
+const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
+  pin.fixed &&
+  [...(index.bands.get(pin.el)?.values() ?? [])]
     .flat()
     .some(
       ({ box, el, style }) =>
-        (pin.full && coversView(shift(box, -x, -y), ctx) && dims(el, style)) ||
+        (pin.full && fillsAnywhere(box, pin.el, ctx) && dims(el, style)) ||
         spotlights(el, style, ctx)
     );
-};
 
 const MAX_CROWDS = 1000;
 
@@ -4994,6 +5016,8 @@ const crowdsOn = (ctx: RuleContext): readonly (readonly Element[])[] =>
 
 const TOP_LAYER = "dialog:modal, :popover-open, :fullscreen";
 
+const DIALOGS = `${TOP_LAYER}, dialog, [role~="dialog" i], [role~="alertdialog" i], [aria-modal="true" i]`;
+
 const fadesForever = (el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
     if (animatesForever(node, /^opacity$/u)) {
@@ -5055,7 +5079,12 @@ const dimsWords = (veil: Element, ctx: RuleContext): boolean => {
 const keepsRoom = (pin: Element): boolean => {
   const spacer = pin.parentElement;
 
-  if (spacer === null || spacer.childElementCount > 1 || ownText(spacer)) {
+  if (
+    spacer === null ||
+    spacer.childElementCount > 1 ||
+    ownText(spacer) ||
+    matchesOf(pin, DIALOGS)
+  ) {
     return false;
   }
 
@@ -5066,7 +5095,7 @@ const keepsRoom = (pin: Element): boolean => {
   return (
     (position === "static" || position === "relative") &&
     room.width >= box.width - SLACK &&
-    room.height >= box.height - SLACK
+    room.height > box.height + SLACK
   );
 };
 

@@ -504,6 +504,8 @@ describe("inth.com", () => {
       <main style="background: rgb(20, 145, 155); padding: 20px">
         <h1 style="margin: 0; font: 700 60px Arial"><span style="display: block; -webkit-background-clip: text; background-clip: text; color: #fff" data-expect="">StoryGraph</span></h1>
         <p style="font: 16px/24px Arial"><span style="-webkit-background-clip: text; background-clip: text; color: #fff" data-expect="contrast:certain">Track your reading</span></p>
+        <h2 style="font: 700 32px Arial; background-image: var(--brand); -webkit-background-clip: text; background-clip: text; color: transparent" data-expect="contrast:review">Invisible title</h2>
+        <h2 style="font: 700 32px Arial; -webkit-background-clip: text; background-clip: text; color: #fff; -webkit-text-fill-color: transparent" data-expect="contrast:review">Invisible fill</h2>
       </main>`;
 
     engine = await audit("aa", [contrast]);

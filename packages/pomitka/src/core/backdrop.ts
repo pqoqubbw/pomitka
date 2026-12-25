@@ -55,6 +55,8 @@ const SEEN = 2;
 
 const MAX_MOSAIC = 4_000_000;
 
+const MAX_FRINGED = MAX_MOSAIC * 2;
+
 const MAX_IMAGES = 256;
 
 const MAX_KEPT = 8;
@@ -280,7 +282,7 @@ const mosaicOf = (
     return { image, tall, wide };
   }
 
-  if (wide * tall > MAX_MOSAIC * 2) {
+  if (wide * tall > MAX_FRINGED) {
     return null;
   }
 
