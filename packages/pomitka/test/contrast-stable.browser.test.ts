@@ -1448,7 +1448,10 @@ describe("pages seen without an element registry", () => {
 
   it("settles on a page where a cover keeps moving from text to text", async () => {
     document.body.innerHTML = [0, 1, 2, 3]
-      .map(() => underCover("rgb(17, 17, 17)"))
+      .map(
+        () =>
+          `<div style="padding: 60px 0">${underCover("rgb(17, 17, 17)")}</div>`
+      )
       .join("");
 
     const engine = await audit("aa", [contrast]);
