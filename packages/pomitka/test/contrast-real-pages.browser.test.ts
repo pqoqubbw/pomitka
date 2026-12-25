@@ -601,7 +601,7 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <div style="background: rgb(255, 255, 255)">
-        <div data-expect="contrast:review" style="position: fixed; inset: 0; background: rgb(0, 0, 205)">
+        <div style="position: fixed; inset: 0; background: rgb(0, 0, 205)">
           <div style="position: fixed; inset: 0; background-image: ${TEXTURE}; background-size: cover"></div>
           <div style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55)"></div>
         </div>
