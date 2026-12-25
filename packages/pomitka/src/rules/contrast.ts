@@ -9798,17 +9798,38 @@ const boxOnly = (
     })
   );
 
+const RUNS = /^inline(?:-|$)/u;
+
 const inRun = (style: CSSStyleDeclaration): boolean =>
   style.display === "inline" && style.position === "static";
+
+const onLine = (style: CSSStyleDeclaration): boolean =>
+  RUNS.test(style.display) &&
+  style.position === "static" &&
+  style.float === "none" &&
+  !lifted(style);
+
+const lineHost = (from: Element | null): Element | null => {
+  let at = from;
+
+  while (at !== null && inRun(getComputedStyle(at))) {
+    at = at.parentElement;
+  }
+
+  return at;
+};
 
 const sameLines = (
   node: Element,
   style: CSSStyleDeclaration,
   el: Element
-): boolean =>
-  inRun(style) &&
-  node.parentElement === el.parentElement &&
-  inRun(getComputedStyle(el));
+): boolean => {
+  const lines = onLine(style) ? lineHost(node.parentElement) : null;
+
+  return (
+    lines !== null && inRun(getComputedStyle(el)) && lines === lineHost(el)
+  );
+};
 
 const runApart = (
   node: Element,

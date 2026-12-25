@@ -538,4 +538,19 @@ describe("inth.com", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("does not weigh a button that a wrapped link flows around (ledman.tech)", async () => {
+    document.body.innerHTML = `
+      <div style="width: 260px; padding: 10px; background: #eee; font: 14px/20px Arial; color: #333">This site uses cookies
+        <button style="border: 1px solid #ccc; background: linear-gradient(#fff, #f4f4f4 30%, #eee 99%, #ccc 99%)">OK</button>
+        <a href="#terms" style="color: rgb(43, 115, 183)" ${FAILS}>More information about cookies</a>
+        <span><button style="border: 0; background: #fff">No</button></span>
+        <a href="#terms"><i style="color: rgb(43, 115, 183)" ${FAILS}>Read the whole policy here</i></a>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });
