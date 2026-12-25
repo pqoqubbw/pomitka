@@ -22,7 +22,69 @@ const FIELD =
 
 const NOISE = `url(&quot;data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><filter id="n"><feTurbulence baseFrequency="0.8"/></filter><rect width="8" height="8" filter="url(#n)"/></svg>')}&quot;)`;
 
+const RAISED = [
+  "rgb(255 185 135 / 0.12) 0 -1px 3px inset",
+  "rgb(255 185 135 / 0.24) 0 -0.5px 0.5px inset",
+  "rgb(255 140 60 / 0.4) 0 -0.25px 0.25px inset",
+  "rgb(255 185 135 / 0.12) 0 4px 8px inset",
+  "rgb(255 185 135 / 0.24) 0 1px 3px inset",
+  "rgb(255 185 135 / 0.32) 0 0.5px 0.5px inset",
+  "rgb(246 144 50) 0 0.25px 0.25px inset",
+].join(",");
+
+const SUNKEN = [40, 44, 48, 52, 56]
+  .map((blur) => `rgb(0 0 0 / 0.1) 0 0 ${blur}px inset`)
+  .join(",");
+
+const raised = (fill: string, ink: string, shadow: string): string =>
+  `<button type="button" style="width:155px;height:40px;padding:0;border:0;border-radius:999px;background:${fill};box-shadow:${shadow};font:14px/20px sans-serif;color:${ink}"><span id="t">Copy the command</span></button>`;
+
+const layeredButton = (top: string, shadow: string): string =>
+  `<a href="#start" style="position:relative;display:inline-block;overflow:hidden;box-sizing:border-box;width:95px;height:34px;padding:9px 0;border-radius:6px;background:#8ac539;color:#fff;font:600 12px/15px sans-serif;text-align:center;text-decoration:none;text-shadow:${shadow}"><div style="position:absolute;inset:0;border-radius:2px;background:#2a282f"></div><div style="position:absolute;inset:0;border-radius:2px;background:${top}"></div><div style="position:relative"><span id="t">Get started</span></div></a>`;
+
 const CONTRAST: readonly EdgeCase[] = [
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: layeredButton("#8ac539", "rgb(0 0 0 / 0.2) 0 0 1px"),
+    name: "brandwatch.com button with a hover layer hidden under its fill",
+    why: "white on #8ac539 is 2.07:1, and 3.19:1 where the shadow is darkest; the dark layer never shows",
+  },
+  {
+    expect: { "#t": "review" },
+    html: layeredButton("rgb(138 197 57 / 0.75)", "rgb(0 0 0 / 0.2) 0 0 1px"),
+    name: "button whose dark layer shows through its fill",
+    why: "the painted fill is near 3.1:1 and the shadow lifts it to about 4.7:1, so the 3.19:1 measured on #8ac539 proves nothing",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: raised("#ff5200", "#fff", RAISED),
+    name: "trycloudflare.com button raised by seven thin inset shadows",
+    why: "white on #ff5200 is 3.25:1, and only one of the seven shadows reaches the label",
+  },
+  {
+    expect: { "#t": "none" },
+    html: raised("#ff5200", "#111", RAISED),
+    name: "dark label on a button raised by seven thin inset shadows",
+    why: "#111 on #ff5200 is 5.8:1, and the pale shadows only lighten the fill",
+  },
+  {
+    expect: { "#t": "review" },
+    html: raised("#fff", "#666", SUNKEN),
+    name: "button with five inset shadows that all reach the label",
+    why: "#666 is 5.74:1 on white and fails where the shadows add up",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div id="t" style="padding:16px;color:#666;background:#e0e0e0;font:16px/24px Arial;box-shadow:inset 5px 5px 10px #bebebe,inset -5px -5px 10px #fff">Volume</div>`,
+    name: "square neumorphic panel whose inset shadows stop short of the text",
+    why: "#666 on #e0e0e0 is 4.35:1, and a straight edge moves by the larger offset only",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div id="t" style="display:flex;align-items:center;justify-content:center;width:100px;height:100px;border-radius:50%;background:#0a66c2;color:#fff;font:14px/14px Arial;box-shadow:inset 36px 36px 0 0 rgb(255 255 255/.9),${Array.from({ length: 6 }, () => "inset 0 0 0 1px #fff1").join(",")}">OK</div>`,
+    name: "round button whose diagonal inset shadow reaches the label",
+    why: "the shadow moves along the diagonal, so on a circle it reaches farther than its x or y offset",
+  },
   {
     expect: { "#t": "none" },
     html: p(

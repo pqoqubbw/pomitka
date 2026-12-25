@@ -412,6 +412,28 @@ describe("contrast on faded, masked and pinned layers", () => {
     scrollTo(0, 0);
   });
 
+  it.each([
+    ["the backdrop of a closed menu (agilityportal.io)", "certain", ""],
+    ["a curtain a script fades out", "review", "opacity: 0"],
+  ])(
+    "reads a scrolled opaque header under %s as %s",
+    async (_, tier, inline) => {
+      document.body.innerHTML = `<style>.shade { position: absolute; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.5); opacity: 0; visibility: hidden }</style>
+      <div style="position: relative; height: 4000px; background: #fff; font: 16px/20px Arial">
+        <header style="position: fixed; inset: 0 0 auto; z-index: 50; height: 70px; background: #0f1831"><a style="position: absolute; left: 40px; top: 10px; padding: 12px; background: #2ba84a; color: #fff" data-expect="contrast:${tier}">See demo</a></header>
+        <div class="shade" style="${inline}"></div>
+      </div>`;
+
+      scrollTo(0, 2000);
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+      await engine.flushNow();
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("keeps a fixed header's verdict when scrolling restyles it", async () => {
     document.body.innerHTML = `<section>
       <div style="background: rgb(19, 18, 17); font: 14px/20px sans-serif">
