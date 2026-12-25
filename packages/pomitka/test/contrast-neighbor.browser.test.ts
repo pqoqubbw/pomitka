@@ -33,6 +33,11 @@ const MEASURED: readonly [string, string, string, number][] = [
   ],
 ];
 
+const dialog = (color: string): string => `
+  <main style="background: #fff; padding: 20px; font: 16px/20px Arial"><p>Page text here</p></main>
+  <div style="position: fixed; inset: 0; backdrop-filter: blur(8px)"></div>
+  <div style="position: fixed; left: 90px; top: 90px; width: 300px; background: #fff; padding: 20px; font: 16px/20px Arial"><p style="margin: 0; color: ${color}">Leave this page?</p></div>`;
+
 describe("contrast on a box that is not an ancestor of the text", () => {
   let engine: Engine | null = null;
 
@@ -58,6 +63,18 @@ describe("contrast on a box that is not an ancestor of the text", () => {
       expect(issue).toMatchObject({ data: { bg, ratio }, tier: "certain" });
     }
   );
+
+  it("fails pale text of a dialog over a blurred page", async () => {
+    const issue = await issueOf(dialog("#bbb"));
+
+    expect(issue).toMatchObject({ data: { ratio: 1.91 }, tier: "certain" });
+  });
+
+  it("passes dark text of a dialog over a blurred page", async () => {
+    const issue = await issueOf(dialog("#222"));
+
+    expect(issue).toBeUndefined();
+  });
 
   it("asks when the shadow of the text could be enough on that box", async () => {
     const issue = await issueOf(page(box("#e84c3c"), CAST));

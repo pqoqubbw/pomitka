@@ -35,6 +35,17 @@ const LABELS = Array.from(
     `<label style="display: block" ${PASSES}>Option ${index}</label>`
 ).join("");
 
+const SPLIT = Array.from(
+  { length: 10 },
+  (_, index) => `<tr><td style="padding: 6px">Row ${index}</td></tr>`
+).join("");
+
+const splitIn = (firefox: string): string =>
+  `${ASKS} data-expect-firefox="${firefox}"`;
+
+const beside = (color: string, expected: string): string =>
+  `<main style="background: #fff; columns: 2; width: 460px; font: 16px/20px Arial"><p style="color: ${color}" ${expected}>Some intro paragraph</p><p style="color: ${color}" ${expected}>Another paragraph</p><table style="width: 200px; background: #0f172a; color: #fff"><tbody>${SPLIT}</tbody></table><p style="color: ${color}" ${expected}>A note after the table</p></main>`;
+
 const blue = (inside: string): string =>
   `<main style="background: #0284c7; padding: 20px; font: 16px/20px Arial">${inside}</main>`;
 
@@ -151,6 +162,11 @@ describe("text beside the fill of a table or a fieldset", () => {
     [
       "a table with a caption split by columns",
       `<main style="background: #fff; columns: 2; width: 460px; font: 16px/20px Arial"><table style="width: 200px; background: #0f172a; color: #fff"><caption>&nbsp;</caption><tbody>${ROWS}</tbody></table></main>`,
+    ],
+    ["dark text beside a table split by columns", beside("#000", splitIn(""))],
+    [
+      "pale text beside a table split by columns",
+      beside("#ccc", splitIn("contrast:certain")),
     ],
     [
       "a fieldset with a legend split by columns",
