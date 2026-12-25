@@ -914,6 +914,16 @@ const spills = (el: Element, style: CSSStyleDeclaration): boolean =>
   (style.overflowX === "visible" || style.overflowY === "visible") &&
   !(tagOf(el) === "svg" && (snug(el) || (wideOpen(style) && unfiltered(el))));
 
+const CUTS = new Set(["clip", "hidden"]);
+
+const clipsTable = (el: Element, style: CSSStyleDeclaration): boolean =>
+  style.display === "table" &&
+  CUTS.has(style.overflowX) &&
+  CUTS.has(style.overflowY) &&
+  [...el.children].every(
+    (child) => getComputedStyle(child).display !== "table-caption"
+  );
+
 const oddClip = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -929,7 +939,10 @@ const oddClip = (
 
   const margin = style.getPropertyValue("overflow-clip-margin");
 
-  return (margin !== "" && margin !== "0px") || !CLIPPABLE.test(style.display);
+  return (
+    (margin !== "" && margin !== "0px") ||
+    !(CLIPPABLE.test(style.display) || clipsTable(el, style))
+  );
 };
 
 const BASES = new WeakMap<Document, Base>();

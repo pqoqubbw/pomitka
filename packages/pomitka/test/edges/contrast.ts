@@ -878,6 +878,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "most letters are visible at 2.85:1",
   },
   {
+    expect: { "#t": REPLAYS ? "none" : "review" },
+    html: `<div style="display:table;table-layout:fixed;overflow:hidden;width:600px"><div style="position:relative;height:120px"><div style="position:absolute;inset:-20px;background:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect width='100' height='100'/%3E%3C/svg%3E&quot;)"></div><p id="t" style="position:relative;margin:0;padding:20px;font:16px/24px Arial;color:#777">Podcasts for everyone</p></div></div>`,
+    name: "podcastguru.io text over a picture inside a table wrapper that clips",
+    why: "#777 is 4.69:1 on the black picture",
+  },
+  {
     expect: { "#t": REPLAYS ? "certain" : "review" },
     html: `<h2 style="position:relative;margin:20px;width:700px;font:700 64px/60px Arial;color:#0c0d0e"><span id="t" style="position:relative;z-index:1;background:#e3f2fd;color:#2ab3fd;padding:0 10px">Manage people</span><br><span style="position:relative;z-index:1;background:#e3f2fd;color:#2ab3fd;padding:0 10px"><span style="color:#0c0d0e">without extra tools</span></span></h2>`,
     name: "potok.io highlighted heading whose next line overlaps its descenders",
