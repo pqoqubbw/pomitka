@@ -3197,8 +3197,19 @@ const roomAround = (pin: Pinned): Box => {
 
 type Spread = { boxes: Box[]; loose: Box | null };
 
+const FRAMES: ReadonlySet<string> = new Set(["auto", "hidden", "scroll"]);
+
 const flungFrom = (el: Element, ctx: RuleContext): DOMRect[] =>
   mayHavePseudos(el, ctx) && drawnPseudo(el) ? pseudoReach(el) : [];
+
+const framesOwn = (el: Element, s: CSSStyleDeclaration): boolean =>
+  FRAMES.has(s.overflowX) && FRAMES.has(s.overflowY) && canClip(el, s);
+
+const framedBy = (rect: DOMRect, boxes: readonly Box[]): Box[] => {
+  const frame = boxOf(rect);
+
+  return boxes.every((box) => contains(frame, box)) ? [...boxes] : [frame];
+};
 
 const boxesIn = (
   pin: Pinned,
@@ -3226,17 +3237,16 @@ const boxesIn = (
     pin.el.contains(target)
   );
 
-  return [
-    ...own,
-    ...[...inner]
-      .filter(
-        (painter) =>
-          !empty(painter.box) &&
-          (!ghostOf(painter, index, seen) ||
-            movers.some((target) => target.contains(painter.el)))
-      )
-      .map((painter) => shift(painter.box, -o.x, -o.y)),
-  ];
+  const held = [...inner]
+    .filter(
+      (painter) =>
+        !empty(painter.box) &&
+        (!ghostOf(painter, index, seen) ||
+          movers.some((target) => target.contains(painter.el)))
+    )
+    .map((painter) => shift(painter.box, -o.x, -o.y));
+
+  return [...own, ...(framesOwn(pin.el, s) ? framedBy(rect, held) : held)];
 };
 
 const reachIn = (
@@ -4952,7 +4962,7 @@ const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
     rect.left >= end &&
     (fixed ||
       (getComputedStyle(html).direction === "ltr" && cutAcross(html))) &&
-    shelved(el, end) &&
+    (shelved(el, end) || (fixed && el.getBoundingClientRect().left < end)) &&
     !carried(el)
   );
 };

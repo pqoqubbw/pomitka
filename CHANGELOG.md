@@ -4,6 +4,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 
 ## Unreleased
 
+- `contrast` no longer counts the panels inside a closed off-canvas menu as cover when the menu cuts them off. Such a menu used to turn text all over the page into `review`.
+- `contrast` skips a label that starts past the edge of the screen in a fixed button, such as "Back to top" text that slides in on hover.
 - `contrast` judges a header over a sticky first screen by what lies under the header, not by every box of that screen. A dark card lower on the screen used to turn each header link into `review`.
 - `contrast` asks about text under 20% opacity that passes at full opacity, such as a line that a script shows as you scroll to it, instead of failing it. Links, buttons and form fields that faint still fail.
 - `contrast` asks about text under 20% opacity that passes at full opacity, such as a line that a script shows as you scroll to it, instead of failing it. Links, buttons and form fields that are that faint themselves still fail.
