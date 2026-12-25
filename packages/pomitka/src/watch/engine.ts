@@ -4286,6 +4286,7 @@ const createEngine = (options: EngineOptions): Engine => {
       markShallow(el);
     } else if (el instanceof Element && el.localName === "img" && inside(el)) {
       addDamage(el);
+      markNameOwners(el);
       markPainter(el, null);
     }
   };
