@@ -2068,7 +2068,12 @@ const contentIn = (box: CSSStyleDeclaration, outer: DOMRect): Content => ({
   top: outer.top + px(box.borderTopWidth) + px(box.paddingTop),
 });
 
-const seatInRow = ({ box, height, outer, style }: Around): number | null => {
+const seatInRow = ({
+  box,
+  height,
+  outer,
+  style,
+}: Omit<Around, "near">): number | null => {
   const { bottom, top } = contentIn(box, outer);
   const above = px(style.marginTop);
   const spare = bottom - top - height - above - px(style.marginBottom);
@@ -2285,6 +2290,60 @@ const leadsBlock = (host: Element, box: CSSStyleDeclaration): boolean =>
   host.localName !== "button" &&
   (box.display !== "list-item" || box.listStylePosition === "outside");
 
+const FROM_LEFT: ReadonlySet<string> = new Set([
+  "flex-start",
+  "left",
+  "normal",
+  "start",
+  "stretch",
+]);
+
+const aloneInRow = (around: Omit<Around, "near">): DOMRect | null => {
+  const { box, height, outer, style, width } = around;
+  const from = contentIn(box, outer).left + px(style.marginLeft);
+
+  if (
+    box.flexDirection !== "row" ||
+    !FROM_LEFT.has(box.justifyContent) ||
+    !Number.isFinite(from + leadingNumber(style.marginRight))
+  ) {
+    return null;
+  }
+
+  const seat = seatInRow(around);
+  const spill = Math.max(0, height - outer.height);
+
+  return seat === null
+    ? spanned(from, outer.top - spill, from + width, outer.bottom + spill)
+    : spanned(
+        from,
+        seat - SEAT_SLACK,
+        from + width,
+        seat + height + SEAT_SLACK
+      );
+};
+
+const besideKid = (host: Element, around: Around): DOMRect[] => {
+  const { box, outer, style } = around;
+  const flex = FLEX.test(box.display);
+
+  if (flex && box.flexDirection === "row") {
+    return [alongRow(host, around)];
+  }
+
+  if (flex || LEVEL.has(style.display)) {
+    return [box.display === "inline" ? outer : inColumn(around)];
+  }
+
+  const place = byWords(around);
+
+  if (place !== null) {
+    return [place];
+  }
+
+  return box.display === "inline" ? [outer] : onLine(around);
+};
+
 const besideRects = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
@@ -2304,7 +2363,6 @@ const besideRects = (
     return [outer];
   }
 
-  const flex = FLEX.test(box.display);
   const last = pseudo === "::after";
   const around = {
     box,
@@ -2321,27 +2379,17 @@ const besideRects = (
   }
 
   const near = nextKid(host, box, last);
-  const level = flex || LEVEL.has(style.display);
 
-  if (near === null || near === "none" || (level && box.display === "inline")) {
-    return [outer];
+  if (near !== null && near !== "none") {
+    return besideKid(host, { ...around, near });
   }
 
-  if (flex && box.flexDirection === "row") {
-    return [alongRow(host, { ...around, near })];
-  }
+  const alone =
+    near === "none" && !last && FLEX.test(box.display)
+      ? aloneInRow(around)
+      : null;
 
-  if (level) {
-    return [inColumn({ ...around, near })];
-  }
-
-  const place = byWords({ ...around, near });
-
-  if (place !== null) {
-    return [place];
-  }
-
-  return box.display === "inline" ? [outer] : onLine({ ...around, near });
+  return [alone ?? outer];
 };
 
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;

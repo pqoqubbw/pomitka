@@ -256,6 +256,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a neighbor under a glass panel only when it knows all the neighbor paints. Generated words, a pseudo-element in the flow of the neighbor, and a looping fill or shadow give `review` there. Some of them used to give a false `certain`.
 - `contrast` reads background images set with `image-set()` when every option is for the same screen density and has a type each browser can draw.
 - `contrast` no longer asks about text that small particles fly past, such as falling snow or shooting stars in an endless loop. The question used to come and go when a page paused its particles off screen. A particle that is large, slow, or stops over the text still leaves it at `review`.
+- `contrast` works out where a lone `::before` stands in a flex row. A title in a window bar with three dots at the left used to be `review`, even when the dots were far from it.
+- `contrast` ignores a text shadow of up to 0.5 px on both sides in the color of the letters, which pages use to make a tab look bolder. It adds no other color. Text with it over a tinted bar used to be `review`.
 
 ## 0.0.3 (2026-12-15)
 

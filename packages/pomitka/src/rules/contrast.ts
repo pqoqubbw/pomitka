@@ -101,6 +101,7 @@ import {
   growthOf,
   haloSheets,
   stillPulse,
+  haloBounds,
   pseudoHalos,
   quiet as wordless,
   staysAside,
@@ -1632,21 +1633,55 @@ const linePseudoColors = (el: Element, style: CSSStyleDeclaration): boolean => {
 
 const SUNK_SHADOW = /(?:^|\s)0px 0px 0px(?:[\s,]|$)/u;
 
+const THICKENS = /^(?<x>-?(?:0?\.\d+|0))px (?<y>-?(?:0?\.\d+|0))px 0px$/u;
+
+const THICKEN_REACH = 0.5;
+
+const thickens = (parts: readonly string[], ink: Rgba): Set<string> => {
+  const found = new Set<string>();
+  let across = 0;
+  let down = 0;
+
+  for (const part of parts) {
+    const color = parseColor(part.match(COLOR_TOKEN)?.[0] ?? "");
+    const { x = "", y = "" } =
+      THICKENS.exec(part.replaceAll(COLOR_TOKEN, "").trim())?.groups ?? {};
+
+    if (
+      color !== null &&
+      !color.outOfGamut &&
+      toCss(color.rgba) === toCss(ink) &&
+      Math.max(Math.abs(Number(x)), Math.abs(Number(y))) <= THICKEN_REACH &&
+      x !== ""
+    ) {
+      across += Number(x);
+      down += Number(y);
+      found.add(part);
+    }
+  }
+
+  return Math.hypot(across, down) < THICKEN_REACH / 10 ? found : new Set();
+};
+
 const castBy = (style: CSSStyleDeclaration): string => {
   const { textShadow } = style;
 
-  if (
-    !SUNK_SHADOW.test(textShadow) ||
-    stroked(style) ||
-    parseColor(style.webkitTextFillColor || style.color)?.rgba.a !== 1
-  ) {
+  if (textShadow === "none" || stroked(style)) {
     return textShadow;
   }
 
+  const ink = parseColor(style.webkitTextFillColor || style.color);
+
+  if (ink === null || ink.outOfGamut || ink.rgba.a !== 1) {
+    return textShadow;
+  }
+
+  const parts = textShadow.split(SHADOW_SPLIT);
+  const bold = thickens(parts, ink.rgba);
+
   return (
-    textShadow
-      .split(SHADOW_SPLIT)
-      .filter((part) => !SUNK_SHADOW.test(part))
+    parts
+      .filter((part) => !SUNK_SHADOW.test(part) && !bold.has(part))
       .join(",") || "none"
   );
 };
@@ -2304,7 +2339,10 @@ const pseudoFills = (
         !(
           still &&
           !steps.slice(0, at).some((below) => pinsAt(below.style)) &&
-          !PSEUDOS.some((pseudo) => standsOver(step.node, pseudo, text))
+          !PSEUDOS.some((pseudo) => standsOver(step.node, pseudo, text)) &&
+          !pseudoHalos(step.node).some((halo) =>
+            haloBounds(halo).some((rect) => intersects(rect, text))
+          )
         )
     )
   ) {
@@ -10781,7 +10819,9 @@ const standsOver = (
 
   return (
     showsBeside(style) &&
-    besideRects(node, pseudo, style).some((rect) => intersects(rect, text))
+    besideRects(node, pseudo, style, true).some((rect) =>
+      intersects(rect, text)
+    )
   );
 };
 
