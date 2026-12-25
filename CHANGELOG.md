@@ -224,12 +224,15 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a gradient on a fixed `::before` or `::after` that fills the screen over the part each text can meet. Light text at its dark end used to be a `certain` failure against the middle color.
 - `contrast` copies pseudo-elements that are placed with margins, such as `margin: auto` centering, instead of answering `review`.
 - `contrast` sees animations inside web components, so digits that roll under a mask, as in NumberFlow, keep their answer. They used to turn into `review` on every change of the number.
+- `contrast` says nothing new about a button that passed while a looping sheen in its `::before` or `::after` crosses the text. It used to turn into `review` whenever the page changed at that moment. A text that has no verdict yet waits for the sheen to pass, for at most 3 seconds.
+- `contrast` ignores a layer with `visibility: hidden` while it pulses or spins, unless the animation changes `visibility`. A loading skeleton left under the button that replaced it used to make the button `review`.
 - `contrast` ignores a see-through arrow button that a text only passes under while its list scrolls. Every price in a ticker with arrows at its ends used to be `review`.
 - `contrast` judges links in a sticky blurred bar when lines at the edges of the page run over it, or when a wrapper with `overflow: clip` holds the bar.
 - `contrast` places a pseudo-element of a link that wraps over several lines from the first line, as browsers do. Its box used to land over other text.
 - A cookie banner that dims the page with a `::before`, such as iubenda's, counts as one finding, like any other dimmed page. Every text behind it used to be `review`.
 - `contrast` compares letters, not line boxes, when two lines of text stand close together. A two-color heading with a tight `line-height` used to be `review`.
 - A failing text no longer turns into `review` because a cookie banner or a toast sits in a full-screen fixed layer elsewhere on the page, or because a full-screen menu waits outside the screen.
+- `contrast` reads a fill of one color drawn by a border image, the usual way to stretch a footer or a band to the full width of the window. It used to answer `review` for every text on it.
 
 ## 0.0.3 (2026-12-15)
 

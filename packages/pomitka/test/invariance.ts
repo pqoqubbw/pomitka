@@ -66,6 +66,9 @@ const TESTER_CSS =
 
 const BASE_MS = 30_000;
 
+const LOCAL_IMAGE =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Crect width='480' height='480' fill='white'/%3E%3C/svg%3E";
+
 const within = async <T>(
   work: Promise<T>,
   ms: number,
@@ -100,6 +103,10 @@ const loaded = async (fixture: Fixture): Promise<Fixture> => {
 
   for (const script of doc.querySelectorAll("script")) {
     script.remove();
+  }
+
+  for (const img of doc.querySelectorAll('img[src^="http"]')) {
+    img.setAttribute("src", LOCAL_IMAGE);
   }
 
   const styles = [...doc.head.querySelectorAll("style")]

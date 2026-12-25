@@ -215,6 +215,7 @@ import {
   atRest,
   raised,
   replayOf,
+  glidesOver,
   turnedRange,
   wakeAtRest,
 } from "../core/replay";
@@ -606,6 +607,7 @@ type Painting = {
   backdrop: string | undefined;
   clipped: boolean;
   flat: boolean;
+  framed: boolean;
   lost: boolean;
   parsed: boolean;
   shadow: string;
@@ -688,20 +690,56 @@ const frosted = (backdrop: string | undefined): boolean =>
   backdrop !== "none" &&
   blurOf(backdrop) === 0;
 
+const RIM_SCALE = /^(?:0px|[\d.]+)$/u;
+
+const WHOLE_FILL = /^(?:0%? )*0%? fill$/u;
+
+const PLAIN_BOX = /^(?:flow-root|(?:inline-)?(?:block|flex|grid))$/u;
+
+const UNFRAMED: ReadonlySet<string> = new Set(["body", "fieldset", "html"]);
+
+const flatFrame = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  skip: boolean
+): Rgba | null =>
+  !skip &&
+  frameFills(style) &&
+  paintsNoImage(style) &&
+  PLAIN_BOX.test(style.display) &&
+  !UNFRAMED.has(tagOf(el)) &&
+  !paintsInset(style.boxShadow) &&
+  WHOLE_FILL.test(style.borderImageSlice) &&
+  BORDER_SIDES.every(
+    (side) => leadingNumber(style[`border${side}Width`]) === 0
+  ) &&
+  style.borderImageWidth.split(" ").every((width) => RIM_SCALE.test(width))
+    ? flatGradient(style.borderImageSource)
+    : null;
+
+const framedBy = (frame: Rgba | null, back: Rgba): Rgba =>
+  frame === null ? back : onto(frame, back);
+
 const imageReason = (
   el: Element,
   style: CSSStyleDeclaration,
-  { backdrop, clipped, flat, lost, parsed, shadow }: Painting
+  { backdrop, clipped, flat, framed, lost, parsed, shadow }: Painting
 ): string | null => {
   if (!parsed) {
     return "a background color could not be parsed";
+  }
+
+  const covered = !framed && frameFills(style);
+
+  if (covered && style.borderImageSlice.includes("fill")) {
+    return FRAME_REASON;
   }
 
   if (!clipped && !flat && !paintsNoImage(style)) {
     return IMAGE_REASON;
   }
 
-  if (frameFills(style)) {
+  if (covered) {
     return FRAME_REASON;
   }
 
@@ -908,14 +946,17 @@ const layerOf = (
   const parsed = parseColor(style.backgroundColor);
   const look =
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
-  const flat = flatImage(el, style, bare || parsed === null || inked);
-  const own = backOf(bare || inked, flat, parsed);
+  const plain = bare || inked;
+  const flat = flatImage(el, style, plain || parsed === null);
+  const frame = flatFrame(el, style, plain);
+  const own = framedBy(frame, backOf(plain, flat, parsed));
   const column = own.a < 1 && !bare ? columnFill(el, ctx) : TRANSPARENT;
   const top = el !== DOC.documentElement(document) && raised(el);
   const painting: Painting = {
     backdrop: style.backdropFilter,
     clipped: inked,
     flat: flat !== null,
+    framed: frame !== null,
     lost: column === null,
     parsed: parsed !== null,
     shadow: style.boxShadow,
@@ -12913,6 +12954,12 @@ const READING = new WeakMap<Element, number>();
 
 const STIRRED = new WeakMap<Element, number>();
 
+const GLEAMED = new WeakMap<Node, number>();
+
+const GREETED = new WeakMap<Node, number>();
+
+const GLEAM_MS = 200;
+
 const COVERING: ReadonlySet<string> = new Set([
   COVER_REASON,
   COVERED_REASON,
@@ -13247,8 +13294,13 @@ const sameFailure = (
   runs: boolean
 ): boolean =>
   reason === MASK_REASON && runs
-    ? next?.color !== undefined && next.color === data?.fg
-    : next?.fg !== undefined && next.fg === data?.fg && next.bg === data.bg;
+    ? next?.color !== undefined &&
+      next.color === data?.fg &&
+      next.need === data.need
+    : next?.fg !== undefined &&
+      next.fg === data?.fg &&
+      next.bg === data.bg &&
+      (next.need ?? data.need) === data.need;
 
 const stillFails = (
   el: Element,
@@ -13367,6 +13419,74 @@ const passing = (el: Element, ctx: RuleContext): boolean => {
   return true;
 };
 
+const sheenOver = (
+  el: Element,
+  found: Finding,
+  ctx: RuleContext
+): Element | undefined =>
+  found.reason === IMAGE_REASON || found.reason === PSEUDO_REASON
+    ? CHAIN.find(
+        (node) =>
+          mayHavePseudos(node, ctx) &&
+          glidesOver(node, ctx) &&
+          pseudoReach(node).some((rect) => inkOver(el, rect))
+      )
+    : undefined;
+
+const GLEAMS = new WeakMap<RuleContext, WeakMap<Element, () => void>>();
+
+const gleamsOf = (ctx: RuleContext): WeakMap<Element, () => void> => {
+  let known = GLEAMS.get(ctx);
+
+  if (known === undefined) {
+    known = new WeakMap();
+    GLEAMS.set(ctx, known);
+  }
+
+  return known;
+};
+
+const unwatched = (el: Element, ctx: RuleContext): void => {
+  gleamsOf(ctx).get(el)?.();
+  gleamsOf(ctx).delete(el);
+};
+
+const outlasted = (starts: WeakMap<Node, number>, at: Node): boolean => {
+  const now = performance.now();
+  const since = starts.get(at) ?? now;
+
+  starts.set(at, since);
+
+  return now - since >= ARRIVE_MS;
+};
+
+const gleams = (el: Element, found: Finding, ctx: RuleContext): boolean => {
+  const state = judgedOf(ctx).get(el)?.state ?? "open";
+  const passed = state === "passed";
+  const host =
+    passed || state === "open" ? sheenOver(el, found, ctx) : undefined;
+
+  unwatched(el, ctx);
+
+  if (host === undefined) {
+    GLEAMED.delete(el);
+
+    return false;
+  }
+
+  if (
+    passed
+      ? outlasted(GLEAMED, el)
+      : outlasted(GREETED, host.parentNode ?? host)
+  ) {
+    return false;
+  }
+
+  gleamsOf(ctx).set(el, recheckIn(ctx, GLEAM_MS, el, true));
+
+  return true;
+};
+
 const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
   const { waits, wake } = budgetOf(ctx);
 
@@ -13378,7 +13498,9 @@ const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
     return true;
   }
 
-  return COVERING.has(found.reason ?? "") && passing(el, ctx);
+  return COVERING.has(found.reason ?? "")
+    ? passing(el, ctx)
+    : gleams(el, found, ctx);
 };
 
 const calmed = (
@@ -13396,6 +13518,11 @@ const calmed = (
 
   if (LAST.held) {
     return found;
+  }
+
+  if (found?.tier !== "review") {
+    GLEAMED.delete(el);
+    unwatched(el, ctx);
   }
 
   if (found?.tier === "review" && unready(el, found, ctx)) {
@@ -14350,6 +14477,7 @@ export {
   unknownCard,
   value,
   verdict,
+  ARRIVE_MS,
   PSEUDO_REASON,
   variantsOf,
   walkChain,
