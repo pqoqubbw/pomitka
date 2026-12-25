@@ -867,17 +867,36 @@ describe("contrast of text beside decoration that never reaches it", () => {
   );
 
   it.each([
-    ["top: -40px", "", 0],
-    ["top: 0; transform: translateY(-100%)", "", 0],
-    ["top: -40px", "", 500],
-    ["top: -100px", "Free shipping", 500],
+    ["at the top", "", "", 0],
+    ["mid-page", "", "", 500],
+    ["mid-page after a bar", ".bar { position: relative }", "Offer", 500],
+    [
+      "mid-page in a column",
+      "body { display: flex; flex-direction: column }",
+      "Offer",
+      500,
+    ],
+    ["mid-page in a grid", "body { display: grid }", "Offer", 500],
+    [
+      "mid-page under a gap",
+      "header { top: 16px; margin: 16px } #skip { top: -60px }",
+      "",
+      500,
+    ],
+    [
+      "mid-page as a shifted link",
+      "#skip { top: -20px; transform: translateY(-100%) }",
+      "",
+      500,
+    ],
   ])(
-    "skips a link kept above a sticky header with %s after %j from scroll %d",
-    async (place, bar, start) => {
+    "skips a link kept above a sticky header when the check starts %s",
+    async (_, css, bar, start) => {
       document.body.innerHTML = `<style>${BASE} body { margin: 0 }
-      header { position: sticky; top: 0; height: 60px; z-index: 5; background: #fff }</style>
-      ${bar === "" ? "" : `<div style="height: 40px">${bar}</div>`}
-      <header><a id="skip" href="#main" style="position: absolute; left: 8px; color: #aaa; background: #fff; ${place}">Skip to content</a></header>
+      header { position: sticky; top: 0; height: 60px; z-index: 5; background: #fff }
+      #skip { position: absolute; top: -40px; left: 8px; color: #aaa; background: #fff } ${css}</style>
+      ${bar === "" ? "" : `<div class="bar" style="height: 10px; font-size: 8px">${bar}</div>`}
+      <header><a id="skip" href="#main">Skip to content</a></header>
       <main id="main" style="height: 3000px"></main>`;
 
       scrollTo(0, start);
@@ -895,6 +914,118 @@ describe("contrast of text beside decoration that never reaches it", () => {
       scrollTo(0, 0);
     }
   );
+
+  it("skips a link kept above a sticky header in an app shell", async () => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      #shell { height: 300px; overflow: auto }
+      header { position: sticky; top: 0; height: 60px; z-index: 5; background: #fff }
+      #skip { position: absolute; top: -40px; left: 8px; color: #aaa; background: #fff }</style>
+      <div id="shell"><header><a id="skip" href="#main">Skip to content</a></header>
+      <main id="main" style="height: 3000px"></main></div>`;
+
+    document.querySelector("#shell")?.scrollTo(0, 500);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).skip).toBe("pass");
+  });
+
+  it("judges a label above a sticky bar that starts below the top of the page", async () => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      body::before { content: ""; display: block; height: 32px }
+      #bar { position: sticky; top: 0; height: 40px; background: #fff }
+      #label { position: absolute; top: -24px; margin: 0; color: #aaa; background: #fff }</style>
+      <div id="bar"><p id="label">Pricing and plans</p>Nav</div>
+      <main style="height: 3000px"></main>`;
+
+    scrollTo(0, 500);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+    scrollTo(0, 0);
+
+    await vi.waitFor(() => {
+      expect(verdictsOf(engine).label).toBe("certain");
+    });
+
+    scrollTo(0, 500);
+    document.querySelector("#bar")?.classList.add("scrolled");
+    await settle(engine);
+
+    expect(verdictsOf(engine).label).toBe("certain");
+
+    scrollTo(0, 0);
+  });
+
+  it.each([
+    [
+      "a header",
+      "#panel { position: fixed; top: 0; left: 0; right: 0; height: 60px; transform: translateY(-100%) }",
+    ],
+    [
+      "a drawer with a sticky title",
+      "#panel { position: fixed; top: 0; bottom: 0; left: 0; width: 300px; transform: translateX(-100%) } #title { position: sticky; top: 0 }",
+    ],
+  ])("judges the text of %s that slides in mid-page", async (_, css) => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      #panel { background: #fff } ${css} #panel.open { transform: none }</style>
+      <div id="panel"><div id="title"><a id="link" href="#main" style="color: #aaa">Pricing and plans</a></div></div>
+      <main id="main" style="height: 3000px"></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+    scrollTo(0, 600);
+    document.querySelector("#panel")?.classList.add("open");
+
+    await vi.waitFor(() => {
+      expect(verdictsOf(engine).link).toBe("certain");
+    });
+
+    scrollTo(0, 0);
+  });
+
+  it("drops the finding of a closed menu whose width pulses", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      @keyframes pulse { from { width: 260px } to { width: 268px } }
+      .menu { height: 0; overflow: hidden; animation: pulse 2s infinite alternate }
+      #toggle:checked ~ .menu { height: auto }</style>
+      <input type="checkbox" id="toggle" aria-label="Open" /><div class="menu"><p id="item" style="margin: 0; color: #aaa">Pricing and plans</p></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    for (const verdict of ["certain", "pass"]) {
+      document.querySelector<HTMLInputElement>("#toggle")?.click();
+
+      await vi.waitFor(() => {
+        expect(verdictsOf(engine).item).toBe(verdict);
+      });
+    }
+  });
+
+  it("judges a line that types itself without a pause", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      @keyframes typing { from { width: 0 } to { width: 200px } }
+      #typed { margin: 0; overflow: hidden; white-space: nowrap; color: #999; animation: typing 2s linear infinite }</style>
+      <p id="typed"><span id="words">Type and ship</span></p>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    await vi.waitFor(() => {
+      expect(verdictsOf(engine).words).toBe("certain");
+    });
+  });
 
   it("asks about floated text in a body of no height that lends its overflow", async () => {
     await expect(

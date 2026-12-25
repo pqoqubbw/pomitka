@@ -4274,7 +4274,11 @@ const shutFor = (el: Element, ctx: RuleContext): boolean => {
 const heldOut = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
   const stop = reachStop(el, text);
 
-  if (stop !== null && stop !== DOC.documentElement(document)) {
+  if (stop === DOC.documentElement(document)) {
+    if (!atRest()) {
+      wakeAtRest(el, ctx);
+    }
+  } else if (stop !== null) {
     wakeOnOpen(ctx, stop, el);
   }
 
@@ -13801,15 +13805,8 @@ const homeLater = (el: Element, ctx: RuleContext): void => {
   }
 };
 
-const heldShut = (el: Element): boolean => {
-  if (shutBox(el) !== null) {
-    return true;
-  }
-
-  const stop = reachStop(el, wordsRect(el));
-
-  return stop !== null && stop !== DOC.documentElement(document);
-};
+const cutShort = (el: Element): boolean =>
+  shutBox(el) !== null || reachStop(el, wordsRect(el)) !== null;
 
 const atHome = (
   el: Element,
@@ -13829,7 +13826,7 @@ const atHome = (
   const home =
     LAST.held ||
     found?.reason === MOVING_REASON ||
-    (found === null && heldShut(el))
+    (found === null && cutShort(el))
       ? null
       : homeOf(el, ctx);
 
@@ -13914,7 +13911,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
     return atHome(
       el,
-      throughLoop(ctx, el, kept, () => heldShut(el)),
+      throughLoop(
+        ctx,
+        el,
+        kept,
+        (box) => shutBox(box) === null && cutShort(el)
+      ),
       ctx
     );
   } finally {

@@ -1,6 +1,6 @@
 import type { Finding, RuleContext } from "../types";
 import { flatParentOf } from "./el";
-import { recheckQuietly } from "./later";
+import { recheckIn, recheckQuietly } from "./later";
 import { animatesForever } from "./pulse";
 
 type Watched = {
@@ -9,12 +9,15 @@ type Watched = {
   texts: Set<WeakRef<Element>>;
 };
 
+type Seen = { color: string; found: Finding | null };
+
 type Openings = {
   boxes: WeakMap<Element, Watched>;
   holders: WeakMap<Element, Element>;
   observer: ResizeObserver;
   refs: WeakMap<Element, WeakRef<Element>>;
-  seen: WeakMap<Element, Finding | null>;
+  seen: WeakMap<Element, Seen>;
+  waiting: WeakSet<Element>;
 };
 
 const OPEN_MS = 100;
@@ -37,24 +40,29 @@ const prune = (watched: Watched): void => {
   watched.room = Math.max(ROOM, watched.texts.size * 2);
 };
 
-const loops = (box: Element): boolean => {
+const loopsOver = (box: Element, sizes: RegExp): boolean => {
   const holder = flatParentOf(box);
 
-  return [WIDE, TALL].some(
-    (sizes) =>
-      animatesForever(box, sizes) ||
-      (holder !== null &&
-        getComputedStyle(holder).display.endsWith("grid") &&
-        animatesForever(holder, sizes))
+  return (
+    animatesForever(box, sizes) ||
+    (holder !== null &&
+      getComputedStyle(holder).display.endsWith("grid") &&
+      animatesForever(holder, sizes))
   );
 };
 
 const shuts = (box: Element): boolean =>
   box.clientHeight === 0 || box.clientWidth === 0;
 
+const loops = (box: Element): boolean =>
+  shuts(box)
+    ? (box.clientWidth > 0 || loopsOver(box, WIDE)) &&
+      (box.clientHeight > 0 || loopsOver(box, TALL))
+    : loopsOver(box, WIDE) || loopsOver(box, TALL);
+
 const wake = (
   ctx: RuleContext,
-  { boxes, holders, observer, seen }: Openings,
+  { boxes, holders, observer, seen, waiting }: Openings,
   box: Element
 ): void => {
   const watched = boxes.get(box);
@@ -70,7 +78,7 @@ const wake = (
 
   watched.shut = shut;
 
-  if (shut && (before === null || loops(box))) {
+  if (shut && (before !== false || loops(box))) {
     return;
   }
 
@@ -83,15 +91,20 @@ const wake = (
     return;
   }
 
+  const looped = loops(box);
+
   for (const ref of watched.texts) {
     const text = ref.deref();
 
-    if (
-      text !== undefined &&
-      holders.get(text) === box &&
-      !(before === false && seen.has(text) && loops(box))
-    ) {
+    if (text === undefined || holders.get(text) !== box) {
+      continue;
+    }
+
+    if (!looped) {
       recheckQuietly(ctx, OPEN_MS, text);
+    } else if (!(waiting.has(text) || (before === false && seen.has(text)))) {
+      waiting.add(text);
+      recheckIn(ctx, OPEN_MS, text, false);
     }
   }
 };
@@ -125,6 +138,7 @@ const openingsOf = (ctx: RuleContext): Openings => {
     observer,
     refs: new WeakMap(),
     seen: new WeakMap(),
+    waiting: new WeakSet<Element>(),
   };
 
   OPENINGS.set(ctx, made);
@@ -166,20 +180,30 @@ const throughLoop = (
   ctx: RuleContext,
   text: Element,
   found: Finding | null,
-  away: () => boolean
+  away: (box: Element) => boolean
 ): Finding | null => {
   const openings = OPENINGS.get(ctx);
   const box = openings?.holders.get(text);
 
-  if (openings === undefined || box === undefined || !loops(box)) {
+  if (openings === undefined || box === undefined) {
     return found;
   }
 
-  if (found === null && away()) {
-    return openings.seen.get(text) ?? null;
+  openings.waiting.delete(text);
+
+  if (!loops(box)) {
+    return found;
   }
 
-  openings.seen.set(text, found);
+  const { color } = getComputedStyle(text);
+
+  if (found === null && away(box)) {
+    const seen = openings.seen.get(text);
+
+    return seen?.color === color ? seen.found : null;
+  }
+
+  openings.seen.set(text, { color, found });
 
   return found;
 };

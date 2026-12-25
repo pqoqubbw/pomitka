@@ -4307,23 +4307,46 @@ const shutBox = (el: Element): Element | null => {
   return null;
 };
 
-const stuckBy = (node: Element, s: CSSStyleDeclaration): number => {
-  const block = parentOf(node);
-  const rest = s.top === "auto" || block === null ? null : restOf(node);
+const stuckAt = (el: Element, s: CSSStyleDeclaration, top: number): boolean =>
+  s.position === "sticky" &&
+  s.top !== "auto" &&
+  Math.abs(el.getBoundingClientRect().top - top - leadingNumber(s.top)) < 1;
 
-  if (block === null || rest === null) {
-    return 0;
-  }
+const stuckIn = (
+  sticky: Element | null,
+  scroller: Element,
+  box: DOMRect
+): boolean =>
+  sticky !== null &&
+  stuckAt(
+    sticky,
+    getComputedStyle(sticky),
+    box.top + leadingNumber(getComputedStyle(scroller).borderTopWidth)
+  );
 
-  const floor = flowFloor(node, block) ?? block.getBoundingClientRect().top;
-  const start = Math.max(floor + scrollY + rest, leadingNumber(s.top));
+const offPage = (
+  rect: DOMRect,
+  fixed: boolean,
+  sticky: Element | null
+): boolean => {
+  const held =
+    fixed || (sticky !== null && stuckAt(sticky, getComputedStyle(sticky), 0));
 
-  return Math.max(0, node.getBoundingClientRect().top + scrollY - start);
+  return (
+    rect.right + (fixed ? 0 : scrollX) <= 0 ||
+    rect.bottom + (held ? 0 : scrollY) <= 0
+  );
 };
+
+const missesBox = (rect: DOMRect, box: DOMRect): boolean =>
+  rect.right <= box.left ||
+  rect.left >= box.right ||
+  rect.bottom <= box.top ||
+  rect.top >= box.bottom;
 
 const reachStop = (el: Element, text: DOMRect): Element | null => {
   let rect = text;
-  let stuck = 0;
+  let sticky: Element | null = null;
   let free = freeOf("", getComputedStyle(el));
 
   for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
@@ -4343,7 +4366,7 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
     free = freeOf(free, s);
 
     if (s.position === "sticky") {
-      stuck = stuckBy(node, s);
+      sticky = node;
     }
 
     if (!canClip(node, s)) {
@@ -4353,28 +4376,25 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
     const box = node.getBoundingClientRect();
 
     if (SCROLLING.has(s.overflowX) || SCROLLING.has(s.overflowY)) {
-      if (beforeStart(node, s, rect, box)) {
+      if (
+        beforeStart(node, s, rect, box) ||
+        (rect.bottom <= box.top && stuckIn(sticky, node, box))
+      ) {
         return node;
       }
 
       rect = projectInto(rect, box);
-      stuck = 0;
+      sticky = null;
     } else if (
       CLIPS.has(s.overflowX) &&
       CLIPS.has(s.overflowY) &&
-      (rect.right <= box.left ||
-        rect.left >= box.right ||
-        rect.bottom <= box.top ||
-        rect.top >= box.bottom)
+      missesBox(rect, box)
     ) {
       return node;
     }
   }
 
-  const pinned = free === "fixed";
-
-  return rect.right + (pinned ? 0 : scrollX) <= 0 ||
-    rect.bottom + (pinned ? 0 : scrollY - stuck) <= 0
+  return offPage(rect, free === "fixed", sticky)
     ? DOC.documentElement(document)
     : null;
 };
