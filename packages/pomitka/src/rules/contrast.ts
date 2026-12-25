@@ -15732,21 +15732,12 @@ const wordsIn = (el: Element): number =>
 
 const USABLE = `${PRESSABLE}, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [tabindex="0"], [role="menuitem"], [role="option"], [role="tab"]`;
 
-const inControl = (el: Element, block: Element): boolean => {
-  const control = closestOf(el, USABLE);
-
-  return (
-    control !== null &&
-    (control.contains(block) || wordsIn(control) === wordsIn(block))
-  );
-};
-
 const isFaintBlock = (at: Element, el: Element, ctx: RuleContext): boolean => {
   const { opacity } = readLayer(at, ctx);
 
   return (
     opacity < FAINT &&
-    !inControl(el, at) &&
+    closestOf(at, USABLE) === null &&
     motionIn([at], ctx).states.length === 0 &&
     (opacity < NEARLY_GONE || (wordsIn(at) > wordsIn(el) && fadesIn(at)))
   );

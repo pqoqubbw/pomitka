@@ -1076,10 +1076,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "a link can be used at any opacity",
   },
   {
-    expect: { "#t": "certain" },
+    expect: { "#t": "review" },
     html: `<div style="background:#fff;padding:20px"><div style="opacity:.18"><a id="t" href="#a" style="font:16px/30px Arial;color:#111">See pricing</a></div></div>`,
     name: "link that is all its faded wrapper holds",
-    why: "fading the wrapper of a link is the same as fading the link",
+    why: "a wrapper with one button in it may still be fading in, like the compact header of ilpost.it",
   },
   {
     expect: { "#t": "certain" },
