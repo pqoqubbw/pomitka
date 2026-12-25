@@ -3,6 +3,7 @@ import type { Rgba } from "./color";
 import { flatSheet, sheetsFor } from "./css-rules";
 import { DOC } from "./doc";
 import { argsOfList, wordsOf } from "./layers";
+import { times, indexed } from "./native";
 import { leadingNumber } from "./number";
 
 type Drop = { blur: number; spread: number; x: number; y: number };
@@ -184,7 +185,7 @@ const framesNamed = (host: Element, name: string): Keys[] => {
             (computedOffset): Record<string, unknown> => ({
               computedOffset,
               ...Object.fromEntries(
-                Array.from(frame.style, (prop) => [
+                [...frame.style].map((prop) => [
                   camel(prop),
                   frame.style.getPropertyValue(prop),
                 ])
@@ -322,7 +323,7 @@ const peaksOf = (pulses: readonly Pulse[], capsOf: Caps): Rgba[][] | null => {
   const sheets: { peak: number; tones: Rgba[] }[] = [];
 
   for (const { frames } of pulses) {
-    for (const [at, to] of frames.entries()) {
+    for (const [at, to] of indexed(frames)) {
       const from = frames[Math.max(0, at - 1)];
 
       if (to === null || from === null || from === undefined) {
@@ -333,12 +334,12 @@ const peaksOf = (pulses: readonly Pulse[], capsOf: Caps): Rgba[][] | null => {
         continue;
       }
 
-      const layers = Array.from(
-        { length: Math.max(from.length, to.length) },
-        (_, layer) => [from[layer] ?? NO_SHADE, to[layer] ?? NO_SHADE] as const
+      const layers = times(
+        Math.max(from.length, to.length),
+        (layer) => [from[layer] ?? NO_SHADE, to[layer] ?? NO_SHADE] as const
       );
 
-      for (const [layer, peak] of strengths(layers, capsOf).entries()) {
+      for (const [layer, peak] of indexed(strengths(layers, capsOf))) {
         const sheet = sheets[layer] ?? { peak: 0, tones: [] };
         const [one = NO_SHADE, other = NO_SHADE] = layers[layer] ?? [];
 

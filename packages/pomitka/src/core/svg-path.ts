@@ -1,3 +1,5 @@
+import { indexed } from "./native";
+
 type Flat = { lines: number[][]; points: number; limit: number };
 
 const NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/uy;
@@ -119,7 +121,7 @@ const curve = (
     let x = 0;
     let y = 0;
 
-    for (const [index, weight] of weights.entries()) {
+    for (const [index, weight] of indexed(weights)) {
       x += weight * (controls[index * 2] ?? 0);
       y += weight * (controls[index * 2 + 1] ?? 0);
     }

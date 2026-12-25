@@ -1,3 +1,4 @@
+import { animates } from "./animated";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
@@ -67,15 +68,24 @@ const groups = (s: CSSStyleDeclaration): boolean =>
   CONTAINED.test(s.contain) ||
   WILL.test(s.willChange);
 
-const stacks = (s: CSSStyleDeclaration, item: boolean): boolean =>
+const turned = (s: CSSStyleDeclaration): boolean =>
+  s.transform !== "none" ||
+  s.translate !== "none" ||
+  s.scale !== "none" ||
+  s.rotate !== "none";
+
+const inGecko = (): boolean => CSS.supports("-moz-appearance", "none");
+
+const stacks = (
+  s: CSSStyleDeclaration,
+  item: boolean,
+  inline = false
+): boolean =>
   s.position === "fixed" ||
   s.position === "sticky" ||
   ((s.position !== "static" || item) && s.zIndex !== "auto") ||
   s.opacity !== "1" ||
-  s.transform !== "none" ||
-  s.translate !== "none" ||
-  s.scale !== "none" ||
-  s.rotate !== "none" ||
+  (turned(s) && !(inline && (s.position === "static" || inGecko()))) ||
   s.filter !== "none" ||
   (s.backdropFilter ?? "none") !== "none" ||
   s.isolation === "isolate" ||
@@ -83,6 +93,66 @@ const stacks = (s: CSSStyleDeclaration, item: boolean): boolean =>
   (s.maskImage !== "" && s.maskImage !== "none") ||
   s.clipPath !== "none" ||
   groups(s);
+
+const PAINTED_KEYS: ReadonlySet<string> = new Set([
+  "backdropFilter",
+  "filter",
+  "opacity",
+]);
+
+const STACKED_KEYS: ReadonlySet<string> = new Set([
+  ...PAINTED_KEYS,
+  "rotate",
+  "scale",
+  "transform",
+  "translate",
+]);
+
+const LIFTED_KEYS: ReadonlySet<string> = new Set([...STACKED_KEYS, "clipPath"]);
+
+const ENGINE: { apple: boolean | null } = { apple: null };
+
+const appleEngine = (): boolean => {
+  ENGINE.apple ??=
+    globalThis.navigator?.vendor?.startsWith(APPLE_VENDOR) ?? false;
+
+  return ENGINE.apple;
+};
+
+const flowsInline = (el: Element): boolean =>
+  !MEDIA.has(tagOf(el)) && getComputedStyle(el).display === "inline";
+
+const FILTER_KEYS: ReadonlySet<string> = new Set(["backdropFilter", "filter"]);
+
+const lineKeys = (el: Element): ReadonlySet<string> => {
+  if (inGecko()) {
+    return PAINTED_KEYS;
+  }
+
+  return appleEngine() && getComputedStyle(el).position === "static"
+    ? FILTER_KEYS
+    : LIFTED_KEYS;
+};
+
+const boxKeys = (): ReadonlySet<string> =>
+  inGecko() ? STACKED_KEYS : LIFTED_KEYS;
+
+const layered = (el: Element): boolean =>
+  animates(el, flowsInline(el) ? lineKeys(el) : boxKeys());
+
+const TURNS = ["rotate", "scale", "translate"] as const;
+
+const turnedUnseen = (el: Element): boolean => {
+  if (!appleEngine() || !flowsInline(el)) {
+    return false;
+  }
+
+  const styles = el.computedStyleMap?.();
+
+  return TURNS.some(
+    (name) => (styles?.get(name)?.toString() ?? "none") !== "none"
+  );
+};
 
 const zOf = (s: CSSStyleDeclaration): number =>
   s.zIndex === "auto" ? 0 : Math.trunc(Number(s.zIndex)) || 0;
@@ -100,24 +170,36 @@ const own = (node: Element, s: CSSStyleDeclaration, text: boolean): number =>
     ? INLINE
     : BLOCK;
 
-const stepFrom = (s: CSSStyleDeclaration, item: boolean): Step => ({
+const stepFrom = (
+  s: CSSStyleDeclaration,
+  item: boolean,
+  inline = false
+): Step => ({
   floats: s.float !== "none",
   flow: item || s.display.startsWith("inline-") || s.float !== "none",
   order: item && !OUT.has(s.position) ? Math.trunc(Number(s.order)) || 0 : 0,
   placed: s.position !== "static",
-  stacks: stacks(s, item),
+  stacks: stacks(s, item, inline),
   z: s.position !== "static" || item ? zOf(s) : 0,
 });
 
 const stepOf = (at: Element, parent: Element | null): Step =>
-  indexIn("order:steps", at, () =>
-    stepFrom(
+  indexIn("order:steps", at, () => {
+    const step = stepFrom(
       getComputedStyle(at),
-      parent !== null && ITEM.test(getComputedStyle(parent).display)
-    )
-  );
+      parent !== null && ITEM.test(getComputedStyle(parent).display),
+      flowsInline(at)
+    );
+
+    return step.stacks || !(layered(at) || (step.placed && turnedUnseen(at)))
+      ? step
+      : { ...step, stacks: true };
+  });
 
 const isolates = (el: Element): boolean => stepOf(el, flatParentOf(el)).stacks;
+
+const holdsSunk = (el: Element): boolean =>
+  isolates(el) && (inGecko() || !flowsInline(el));
 
 const levelOf = (el: Element): number => stepOf(el, flatParentOf(el)).z;
 
@@ -284,18 +366,42 @@ const commonOf = (a: Element, b: Element): Element | null => {
   return top;
 };
 
-const precedes = (a: Element, b: Element): boolean =>
-  Math.floor(a.compareDocumentPosition(b) / Node.DOCUMENT_POSITION_FOLLOWING) %
-    2 ===
-  1;
+const follows = (at: number, bit: number): boolean =>
+  Math.floor(at / bit) % 2 === 1;
 
-const ENGINE: { apple: boolean | null } = { apple: null };
+const branchesOf = (a: Element, b: Element): [Element, Element] => {
+  const top = commonOf(a, b);
 
-const appleEngine = (): boolean => {
-  ENGINE.apple ??=
-    globalThis.navigator?.vendor?.startsWith(APPLE_VENDOR) ?? false;
+  const under = (from: Element): Element => {
+    let at = from;
 
-  return ENGINE.apple;
+    for (
+      let parent = flatParentOf(at);
+      parent !== null && parent !== top;
+      parent = flatParentOf(at)
+    ) {
+      at = parent;
+    }
+
+    return at;
+  };
+
+  return [under(a), under(b)];
+};
+
+const precedes = (a: Element, b: Element): boolean => {
+  const at = a.compareDocumentPosition(b);
+
+  if (!follows(at, Node.DOCUMENT_POSITION_DISCONNECTED)) {
+    return follows(at, Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+
+  const [from, to] = branchesOf(a, b);
+
+  return follows(
+    from.compareDocumentPosition(to),
+    Node.DOCUMENT_POSITION_FOLLOWING
+  );
 };
 
 const stacked = (layer: number): boolean => layer === SUNK || layer >= PLACED;
@@ -358,9 +464,7 @@ const overFloor = (painter: Element, floor: Element | null): boolean => {
     return true;
   }
 
-  const rank = rankOf(painter, floor, false);
-
-  return rank.layer !== SUNK || stacks(getComputedStyle(floor), false);
+  return rankOf(painter, floor, false).layer !== SUNK || holdsSunk(floor);
 };
 
 const paintsBetween = (
@@ -443,7 +547,7 @@ const sunkBelow = (
       sunk &&
       parent !== null &&
       !canvasOf(parent) &&
-      !isolates(parent) &&
+      !holdsSunk(parent) &&
       paints(parent)
     ) {
       return true;
@@ -462,7 +566,7 @@ const raisedIn = (painter: Element, owner: Element): boolean =>
 
 const sinks = (painter: Painter, owner: Element): boolean =>
   rankOf(painter.el, owner, false, painter.fore).layer === SUNK &&
-  !isolates(owner);
+  !holdsSunk(owner);
 
 const beforeEither = (a: Painter, b: Painter): boolean => {
   const top = a.el === b.el ? a.el : commonOf(a.el, b.el);
@@ -504,6 +608,7 @@ export {
   buriedUnder,
   canvasOf,
   foreAbove,
+  holdsSunk,
   namedForTransition,
   CLEAR,
   GAUGES,

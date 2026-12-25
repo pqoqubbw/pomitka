@@ -696,7 +696,14 @@ const CASES: readonly Case[] = [
     title: "Text contrast 2.15:1, needs 4.5:1",
   },
   {
-    html: '<div style="background:url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7) #fff"><p id="a" style="color:#fff;font-size:14px">Hero title</p></div>',
+    html: '<p id="a" style="color:#777;background:#fff;font-size:14px;text-shadow:#000 0 0 0">Badge</p>',
+    line: "Its shadow shows at the letter edges",
+    rule: contrast,
+    sheet: ["− [#777777] #777777 4.47:1", "+ [#767676] #767676 4.54:1"],
+    title: "Text contrast 4.47:1, needs 4.5:1",
+  },
+  {
+    html: '<div style="background:url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7) #fff"><p id="a" style="color:#fff;font-size:14px">Hero title</p></div>',
     line: "Text sits on an image or gradient",
     rule: contrast,
     sheet: ["− [#ffffff] #ffffff", "// check the weakest spot by eye"],

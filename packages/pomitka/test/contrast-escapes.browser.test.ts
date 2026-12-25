@@ -9,7 +9,7 @@ const FAILS = 'data-expect="contrast:certain"';
 const PASSES = 'data-expect=""';
 
 const PHOTO =
-  "background-image: url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7)";
+  "background-image: url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7)";
 
 const slide = (inside: string, own = ""): string => `
   <div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff">
@@ -72,7 +72,7 @@ describe("text outside the box that holds it", () => {
     [
       "a moved slide with a small icon",
       slide(
-        '<img alt="" width="16" height="16" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">'
+        '<img alt="" width="16" height="16" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7">'
       ),
     ],
     [

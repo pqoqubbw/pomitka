@@ -331,7 +331,7 @@ const CONTRAST: readonly EdgeCase[] = [
   {
     expect: { "#t": "safe" },
     html: p(
-      "color:#fff;background:#3b82f6 url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7) repeat"
+      "color:#fff;background:#3b82f6 url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7) repeat"
     ),
     name: "text over a background image",
     why: "the real background is unknown without pixels; review",

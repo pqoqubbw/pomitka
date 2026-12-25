@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
+import { settle } from "./settle";
 
 type Look = { ink: string; page: string; under: string; want?: string };
 
@@ -32,6 +33,8 @@ const ONLY_WEBKIT_ASKS = 'data-expect-webkit="contrast:review"';
 const NIGHT = "linear-gradient(150deg, #1c1c1c 16%, #0b0b0b 80%)";
 
 const DARK_CARD = "background: linear-gradient(#242424, #262626)";
+
+const GECKO = CSS.supports("-moz-appearance", "none");
 
 const SCROLL_TIMELINES = CSS.supports("animation-timeline: scroll()");
 
@@ -782,4 +785,176 @@ describe("layers that add up under a text", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it.each<[string, string, string]>([
+    ["over", "both", ONLY_WEBKIT_ASKS],
+    ["under", "none", 'data-expect="contrast:certain"'],
+  ])(
+    "counts a sunk sheet %s the background of a box whose entrance animation fills %s",
+    async (_name, fill, want) => {
+      document.body.innerHTML = `
+      <style>@keyframes enter { from { opacity: 0 } }</style>
+      <div style="isolation: isolate"><div style="position: relative; background: #ddd; animation: enter 1ms ${fill}">
+        <div style="position: absolute; inset: 0; z-index: -1; background: #111"></div>
+        <p style="position: relative; margin: 0; padding: 12px; font: 16px/20px Arial; color: #fff" ${want}>Text on the sheet</p>
+      </div></div>`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each<[string, string, string, boolean]>([
+    ["a block after mask-position", "block", "mask-position: 5px 5px", false],
+    [
+      "a block after perspective-origin",
+      "block",
+      "perspective-origin: 0 0",
+      false,
+    ],
+    ["a block after clip-path", "block", "clip-path: inset(9px)", !GECKO],
+    ["a block after scale", "block", "scale: 2", true],
+    ["an inline box after transform", "inline", "transform: scale(0)", false],
+    ["an inline box after opacity", "inline", "opacity: 0", GECKO],
+  ])(
+    "knows whether %s keeps its sheet above its background",
+    async (_name, display, from, lifts) => {
+      document.body.innerHTML = `
+      <style>@keyframes enter { from { ${from} } }</style>
+      <div style="isolation: isolate; padding: 20px"><span style="display: ${display}; position: relative; background: #ddd; font: 16px/20px Arial; color: #fff; animation: enter 1ms both"><span style="position: absolute; inset: -6px; z-index: -1; background: #111"></span><b ${lifts ? ONLY_WEBKIT_ASKS : 'data-expect="contrast:certain"'}>Text on the sheet</b></span></div>`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each<[string, string, string]>([
+    ["isolation", "isolation: isolate; z-index: 0", "both"],
+    ["an opacity animation", "animation: enter 1ms both", "both"],
+    ["a transform animation", "animation: grow 1ms both", "placed"],
+    ["a clip-path animation", "animation: cut 1ms both", "placed"],
+  ])(
+    "paints an inline box with %s over its sheet and the sheet over the parent",
+    async (_name, group, stacks) => {
+      const lifts = stacks === "both" || !GECKO;
+      const line = (own: string, id: string): string =>
+        `<section style="isolation: isolate; padding: 20px"><div style="background: #fff; padding: 10px"><span id="${id}" style="position: relative; font: 16px/20px Arial; color: #fff; ${group}; ${own}"><span style="position: absolute; inset: -6px; z-index: -1; background: #111"></span>Text here</span></div></section>`;
+
+      document.body.innerHTML = `<style>@keyframes enter { from { opacity: 0 } } @keyframes grow { from { transform: scale(0) } } @keyframes cut { from { clip-path: inset(9px) } }</style>${line("", "clear")}${line("background: #eee", "own")}`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const found = new Map(
+        [...engine.issues.values()].map(({ el, tier }) => [el.id, tier])
+      );
+
+      expect(found.get("clear") === "certain").toBe(!lifts);
+      expect(found.get("own") === "certain").toBe(!GECKO || !lifts);
+    }
+  );
+
+  it("paints an inline box over a pseudo-element that sinks inside it", async () => {
+    document.body.innerHTML = `<style>.tag { position: relative; isolation: isolate; z-index: 0; font: 16px/20px Arial; color: #fff } .tag::before { content: ""; position: absolute; inset: -6px; z-index: -1; background: #111 }</style><section style="padding: 20px"><div style="background: #fff; padding: 10px"><span class="tag" id="clear">Text here</span></div><div style="background: #fff; padding: 10px"><span class="tag" id="own" style="background: #eee">Text here</span></div></section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].map(({ el, tier }) => `${el.id}: ${tier}`)
+    ).toStrictEqual(GECKO ? [] : ["own: certain"]);
+  });
+
+  it("knows that an inline box covers text that sinks inside it", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: #fff"><span style="position: relative; z-index: 0; background: #eee; font: 16px/20px Arial; color: #111">A longer line of text<span id="sunk" style="position: absolute; left: 4px; top: 0; z-index: -1; color: #ddd">Below</span></span></section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const tiers = [...engine.issues.values()]
+      .filter(({ el }) => el.id === "sunk")
+      .map(({ tier }) => tier);
+
+    expect(tiers.includes("certain")).toBe(GECKO);
+  });
+
+  it("does not let a transform on an inline box lift the sheet under it", async () => {
+    document.body.innerHTML = `<div style="isolation: isolate; padding: 20px"><span style="position: relative; background: #ddd; font: 16px/20px Arial; color: #fff; transform: translateX(1px)"><span style="position: absolute; inset: -6px; z-index: -1; background: #111"></span><b data-expect="contrast:certain">Text on the sheet</b></span></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each<[string, string, string, string, string[]]>([
+    [
+      "white text on a dark mark",
+      "transform: translateY(0)",
+      "#fff",
+      "#1e3a8a",
+      ["certain"],
+    ],
+    [
+      "dark text on a dark mark",
+      "transform: translateY(0)",
+      "#111",
+      "#334155",
+      [],
+    ],
+    ["gray text on a yellow mark", "scale: 1.02", "#6b7280", "#fde047", []],
+  ])(
+    "keeps the mark inside a positioned inline box with a transform under %s",
+    async (_name, style, color, mark, hidden) => {
+      document.body.innerHTML = `<main style="background: #fff"><h2 style="margin: 0; padding: 20px; font: 16px/20px Arial; color: #111">Build it <span style="position: relative; ${style}; color: ${color}"><span style="position: absolute; inset: 0; z-index: -1; background: ${mark}"></span>faster today</span></h2></main>`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect([...engine.issues.values()].map(({ tier }) => tier)).toStrictEqual(
+        GECKO ? hidden : ["review"]
+      );
+    }
+  );
+
+  it("sees an entrance animation that runs inside a shadow root", async () => {
+    const host = document.createElement("div");
+
+    document.body.replaceChildren(host);
+
+    host.attachShadow({ mode: "open" }).innerHTML = `
+      <style>@keyframes enter { from { opacity: 0 } }</style>
+      <div style="isolation: isolate"><div style="position: relative; background: #ddd; animation: enter 1ms both">
+        <div style="position: absolute; inset: 0; z-index: -1; background: #111"></div>
+        <p style="position: relative; margin: 0; padding: 12px; font: 16px/20px Arial; color: #222">Text on the sheet</p>
+      </div></div>`;
+
+    await Promise.all(
+      (host.shadowRoot?.getAnimations() ?? []).map(
+        async (run) => await run.finished
+      )
+    );
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect([...engine.issues.values()].map(({ tier }) => tier)).toStrictEqual([
+      "review",
+    ]);
+  });
+
+  it("keeps a layer beside the text when a colored inline box wraps its block", async () => {
+    document.body.innerHTML = `<section style="background: rgb(74, 238, 98)"><div style="position: relative; background: rgba(133, 20, 41, 0.5)">
+      <div style="position: absolute; inset: -4px; background: linear-gradient(135deg, rgba(26, 242, 91, 0.38), rgba(155, 174, 22, 0.38))"></div>
+      <a style="position: relative; background: rgb(200, 10, 177)"><p data-expect="contrast:review" style="margin: 0; font: 16px/20px Arial; color: rgb(20, 20, 20)">Text in a block</p></a>
+    </div></section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

@@ -485,7 +485,7 @@ describe("contrast decided without the viewport", () => {
   });
 
   it("skips raised text under a modal dialog that dims the page (bugbug.io)", async () => {
-    document.body.innerHTML = `<dialog id="consent" style="position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none"><div style="position:fixed;left:300px;top:100px;width:200px;z-index:2;background:#fff"><p id="faint" style="${TEXT}color:#aaa">Cookies</p></div><div style="position:fixed;inset:0;z-index:1;background:#000;opacity:.75"></div></dialog><section style="background:url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7)"><p id="raised" style="${TEXT}position:relative;color:#999;background:none">Trusted by teams</p></section>`;
+    document.body.innerHTML = `<dialog id="consent" style="position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none"><div style="position:fixed;left:300px;top:100px;width:200px;z-index:2;background:#fff"><p id="faint" style="${TEXT}color:#aaa">Cookies</p></div><div style="position:fixed;inset:0;z-index:1;background:#000;opacity:.75"></div></dialog><section style="background:url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7)"><p id="raised" style="${TEXT}position:relative;color:#999;background:none">Trusted by teams</p></section>`;
 
     document.querySelector("dialog")?.showModal();
 

@@ -63,6 +63,17 @@ const placed = (
 ): string =>
   `<p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: ${left}px; top: 38px; margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: rgb(255, 255, 255)">${words}</p>`;
 
+const EMPTY_GIF =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+const MOVING_GIF =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7";
+
+const CUT_GIF = EMPTY_GIF.replace(/7$/u, "=");
+
+const waiting = (src: string, color: string, want: string): string =>
+  `<div style="position: relative; width: 400px; height: 60px; background: #fff"><img alt="" src="${src}" style="position: absolute; inset: 0; width: 100%; height: 100%"><p data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: 12px; top: 18px; margin: 0; font: 16px/24px sans-serif; color: ${color}">Text over a placeholder</p></div>`;
+
 const line = (id: string, top: number, color: string, want: string): string =>
   `<p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: 12px; top: ${top}px; margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: ${color}">Text over a stretched picture</p>`;
 
@@ -114,6 +125,25 @@ describe("contrast over a picture the browser stretches", () => {
       ${dense("on-light", 30, "contrast:certain")}
       ${dense("on-dark", 130, "")}
     </section>`;
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads the empty GIF that holds the place of a lazy picture, and leaves a moving or cut one for review (backtrace.io)", async () => {
+    document.body.innerHTML = [
+      waiting(EMPTY_GIF, "#222", ""),
+      waiting(EMPTY_GIF, "#aaa", "contrast:certain"),
+      waiting(MOVING_GIF, "#222", "contrast:review"),
+      waiting(CUT_GIF, "#222", "contrast:review"),
+    ].join("");
 
     await Promise.all(
       [...document.querySelectorAll("img")].map(async (img) => {

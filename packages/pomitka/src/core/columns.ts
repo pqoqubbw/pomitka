@@ -3,6 +3,7 @@ import { TRANSPARENT, blend, parseColor } from "./color";
 import type { Rgba } from "./color";
 import { tagOf } from "./dom";
 import { closestOf } from "./el";
+import { times } from "./native";
 
 type Fill = Rgba | null;
 
@@ -21,10 +22,7 @@ const fillOf = (el: Element, under: Fill): Fill => {
 };
 
 const repeated = (col: Element, fill: Fill): Fill[] =>
-  Array.from(
-    { length: col instanceof HTMLTableColElement ? col.span : 1 },
-    () => fill
-  );
+  times(col instanceof HTMLTableColElement ? col.span : 1, () => fill);
 
 const columnsIn = (table: HTMLTableElement): Fill[] =>
   [...table.children].flatMap((child) => {
