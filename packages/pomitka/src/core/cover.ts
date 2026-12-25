@@ -3295,15 +3295,27 @@ const carriesFixed = (el: Element): boolean =>
     HOSTED.some((side) => getComputedStyle(node, side).position === "fixed")
   );
 
-const frameAround = (pin: Pinned): Box | null => {
-  if (pin.fixed || carriesFixed(pin.el)) {
+const cutsOff = (el: Element, s: CSSStyleDeclaration): boolean => {
+  const margin = s.getPropertyValue("overflow-clip-margin");
+
+  return (
+    (scrolls(s) || (CLIPS.has(s.overflowX) && CLIPS.has(s.overflowY))) &&
+    s.display !== "inline" &&
+    s.display !== "contents" &&
+    (margin === "" || margin === "0px") &&
+    !viewportFlow(el)
+  );
+};
+
+const frameAround = (pin: Pinned, index: Index): Box | null => {
+  if (pin.fixed) {
     return null;
   }
 
   const root = DOC.documentElement(document);
+  const moving = movingOf(index);
   let frame: Element | null = null;
   let free = false;
-  let loose = false;
 
   for (
     let at = flatParentOf(pin.el);
@@ -3311,20 +3323,24 @@ const frameAround = (pin: Pinned): Box | null => {
     at = flatParentOf(at)
   ) {
     const s = getComputedStyle(at);
-
-    if (scrolls(s) && !viewportFlow(at)) {
-      frame = at;
-      loose = free && s.position === "static";
-    }
+    const loose: boolean = free && s.position === "static";
 
     if (pinsAt(s) || s.filter !== "none") {
       return null;
     }
 
-    free = s.position === "absolute" || (free && s.position === "static");
+    if (moving.has(at) || (scrolls(s) && !viewportFlow(at))) {
+      frame = null;
+    }
+
+    if (!moving.has(at) && !loose && cutsOff(at, s)) {
+      frame = at;
+    }
+
+    free = s.position === "absolute" || loose;
   }
 
-  return frame === null || loose
+  return frame === null || carriesFixed(pin.el)
     ? null
     : shift(boxOf(frame.getBoundingClientRect()), scrollX, scrollY);
 };
@@ -3334,7 +3350,7 @@ const framed = (pin: Pinned, ctx: RuleContext): Box | null => {
   let frame = frames.get(pin.el);
 
   if (frame === undefined) {
-    frame = frameAround(pin);
+    frame = frameAround(pin, indexOf(ctx));
     frames.set(pin.el, frame);
   }
 
@@ -3368,15 +3384,18 @@ const sweeps = (
     ranges.set(pin.el, range);
   }
 
-  if (range === null) {
-    const frame = framed(pin, ctx);
-
-    return frame === null || meets(frame, text);
-  }
-
   const view = shift(text, -scrollX, -scrollY);
 
-  return box.top + range.up < view.bottom && box.bottom + range.down > view.top;
+  if (
+    range !== null &&
+    (box.top + range.up >= view.bottom || box.bottom + range.down <= view.top)
+  ) {
+    return false;
+  }
+
+  const frame = framed(pin, ctx);
+
+  return frame === null || meets(frame, text);
 };
 
 const inView = (box: Box): boolean =>

@@ -33,6 +33,21 @@ const half = (place: string, at: string, more = "", want = REVIEW): string =>
     `<img alt="" src="${PHOTO}" style="position: absolute; ${place}; height: 100%">${more}`
   );
 
+const pinnedPhoto = (frame: string, layer: string, want: string): string => `
+  <style>@keyframes ride { from { transform: translateY(100px) } to { transform: translateY(-100px) } }</style>
+  <div style="position: relative; width: 400px; background: rgb(246, 244, 240)">
+    <div style="position: relative; height: 200px">
+      <div style="${frame}">
+        <div style="height: 900px; margin-top: -300px; overflow: clip; animation: ride 9s linear infinite alternate; ${layer}">
+          <div style="position: sticky; top: 0; height: 300px"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div>
+        </div>
+      </div>
+    </div>
+    <p style="position: relative; margin: 0; padding: 60px 20px; color: rgb(117, 117, 117); font: 16px/20px Arial" ${want}>Advertisers</p>
+  </div>`;
+
+const FRAME = "position: absolute; inset: 0; overflow: clip";
+
 describe("a photo that a script slides behind a section", () => {
   let engine: Engine | null = null;
 
@@ -113,6 +128,26 @@ describe("a photo that a script slides behind a section", () => {
     [
       "fails words beside a small photo that a script placed",
       section("transform: translateY(20px)", words(WHITE, FAILS), 80),
+    ],
+    [
+      "fails words below a section that cuts off its pinned photo (moneyearner.io)",
+      pinnedPhoto(FRAME, "", FAILS),
+    ],
+    [
+      "asks about words below a section that lets its pinned photo out",
+      pinnedPhoto("position: absolute; inset: 0", "", REVIEW),
+    ],
+    [
+      "asks about words below a frame that a pinned photo escapes",
+      pinnedPhoto(
+        "height: 200px; overflow: clip",
+        "position: absolute; left: 0; top: 0; width: 100%",
+        REVIEW
+      ),
+    ],
+    [
+      "asks about words below a frame that moves with its pinned photo",
+      pinnedPhoto(`${FRAME}; animation: ride 9s linear infinite`, "", REVIEW),
     ],
     [
       "fails words on a card above the photo",
