@@ -3293,10 +3293,23 @@ const FREE_FLOW: ReadonlySet<string> = new Set(["visible", "clip"]);
 
 const FLOWS: ReadonlySet<string> = new Set(["block", "flow-root", "list-item"]);
 
+const FLEXES: ReadonlySet<string> = new Set(["flex", "inline-flex"]);
+
+const stacksItems = (s: CSSStyleDeclaration): boolean =>
+  FLOWS.has(s.display) ||
+  (FLEXES.has(s.display) &&
+    s.flexDirection === "column" &&
+    s.flexWrap === "nowrap");
+
 const flowFloor = (el: Element, block: Element): number | null => {
-  if (parentOf(el) !== block || !FLOWS.has(getComputedStyle(block).display)) {
+  const around = getComputedStyle(block);
+
+  if (parentOf(el) !== block || !stacksItems(around)) {
     return null;
   }
+
+  const flex = FLEXES.has(around.display);
+  const { order } = getComputedStyle(el);
 
   for (
     let prev = el.previousElementSibling;
@@ -3314,7 +3327,7 @@ const flowFloor = (el: Element, block: Element): number | null => {
     }
 
     return s.position === "static" &&
-      s.float === "none" &&
+      (flex ? s.order === order : s.float === "none") &&
       s.display !== "contents" &&
       MOVED.every((name) => s[name] === "none") &&
       leadingNumber(s.marginBottom) >= 0
@@ -4494,8 +4507,6 @@ const freeOf = (free: Free, s: CSSStyleDeclaration): Free => {
   return s.position === "absolute" && free === "" ? "absolute" : free;
 };
 
-const FLEXES: ReadonlySet<string> = new Set(["flex", "inline-flex"]);
-
 const flexFlips = (s: CSSStyleDeclaration, reverse: string): boolean =>
   FLEXES.has(s.display) &&
   (s.flexDirection === reverse || s.flexWrap === "wrap-reverse");
@@ -5319,7 +5330,7 @@ const restOf = (el: Element): number | null => {
       continue;
     }
 
-    return flowFloor(el, block) === null
+    return !FLOWS.has(b.display) || flowFloor(el, block) === null
       ? null
       : lift + leadingNumber(p.marginBottom);
   }

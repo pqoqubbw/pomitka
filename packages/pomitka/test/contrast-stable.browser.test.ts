@@ -1100,6 +1100,30 @@ describe("text in a transparent sticky layer", () => {
 
     expect(runs).toStrictEqual([[], [], [], []]);
   });
+
+  it("takes the place of a sticky block in a flex column from the block above it", async () => {
+    document.body.innerHTML = `
+      <aside style="display: flex; flex-direction: column; gap: 20px; height: 3000px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div style="position: static; height: 90px"><b style="display: block; height: 60px; background: rgb(60, 60, 60)"></b></div>
+        <div style="position: sticky; top: 30px"><p id="t" style="margin: 0; color: rgb(80, 80, 80)">Trending now</p></div>
+      </aside>`;
+
+    const runs: string[][] = [];
+
+    for (const y of [0, 900, 0]) {
+      scrollTo(0, y);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      runs.push(snapshot(engine).map((line) => line.split(":", 3).join(":")));
+      engine.stop();
+      engines.pop();
+    }
+
+    expect(runs).toStrictEqual([[], [], []]);
+  });
 });
 
 const bannerPage = (gap: number): string => `
