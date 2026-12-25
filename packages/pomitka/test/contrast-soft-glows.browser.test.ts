@@ -313,6 +313,27 @@ describe.runIf(REPLAYS)("wide glows under see-through buttons", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("reviews text in a shadow that a web component casts inside a glowing box", async () => {
+    document.body.innerHTML = `
+      <div style="padding-top: 30px; background: #fff; font: 16px/24px Arial">
+        <div style="width: 500px; height: 80px; filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.1))"><div id="card"></div></div>
+        <p style="position: relative; margin: 0 0 40px 20px; color: #5f5f5f" data-expect="contrast:review">Read more</p>
+      </div>`;
+
+    const shadow = document
+      .querySelector("#card")
+      ?.attachShadow({ mode: "open" });
+
+    if (shadow) {
+      shadow.innerHTML =
+        '<div style="height: 80px; background: #fff; box-shadow: 0 12px 24px rgb(0 0 0 / 0.8)"></div>';
+    }
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });
 
 describe("pseudo-elements that glow or fill the screen", () => {

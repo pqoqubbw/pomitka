@@ -13241,9 +13241,19 @@ const holdOf = (
   );
 };
 
+const sameFailure = (
+  data: Finding["data"],
+  { data: next, reason }: Finding,
+  runs: boolean
+): boolean =>
+  reason === MASK_REASON && runs
+    ? next?.color !== undefined && next.color === data?.fg
+    : next?.fg !== undefined && next.fg === data?.fg && next.bg === data.bg;
+
 const stillFails = (
   el: Element,
-  { data }: Finding,
+  next: Finding,
+  runs: boolean,
   ctx: RuleContext
 ): Finding | null => {
   const kept = keptOf(ctx).get(el);
@@ -13251,9 +13261,7 @@ const stillFails = (
 
   return found?.tier === "certain" &&
     !UPROOTED.has(el) &&
-    data?.fg !== undefined &&
-    data.fg === found.data?.fg &&
-    data.bg === found.data.bg &&
+    sameFailure(found.data, next, runs) &&
     !paintedUnder(el, ctx)
     ? found
     : null;
@@ -13291,7 +13299,15 @@ const outwaited = (
   const before = judgedOf(ctx).get(el) ?? UNJUDGED;
   const living = passages.filter(({ lives }) => lives);
   const standing = waitingFrom(before, living, now);
-  const fails = standing.state === "failed" ? stillFails(el, found, ctx) : null;
+  const fails =
+    standing.state === "failed"
+      ? stillFails(
+          el,
+          found,
+          living.some((passage) => passage.runs),
+          ctx
+        )
+      : null;
   const left =
     standing.state === "failed" && fails === null
       ? 0

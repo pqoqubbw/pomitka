@@ -4724,12 +4724,22 @@ const hazeFor = (node: Node, scene: Scene): Haze | null => {
 const CASTERS: ReadonlySet<string> = new Set(["canvas", "img", "svg", "video"]);
 const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
 
+const enfolds = (outer: Element, inner: Element): boolean => {
+  let at: Element | null = inner;
+
+  while (at !== null && at !== outer) {
+    at = flatParentOf(at);
+  }
+
+  return at !== null;
+};
+
 const casterOf = (scene: Scene, node: Element): Element | null => {
   let found: Element | null = null;
 
   for (
     let at: Element | null = node;
-    at !== null && !at.contains(scene.el);
+    at !== null && !enfolds(at, scene.el);
     at = flatParentOf(at)
   ) {
     const { filter } = getComputedStyle(at);
@@ -4747,9 +4757,9 @@ const casterOf = (scene: Scene, node: Element): Element | null => {
 };
 
 const paintsMore = (scene: Scene, el: Element): boolean =>
-  [...scene.direct].some((at) => el.contains(at)) ||
+  [...scene.direct].some((at) => enfolds(el, at)) ||
   [...scene.soft].some(
-    (at) => at !== el && el.contains(at) && casterOf(scene, at) !== el
+    (at) => at !== el && enfolds(el, at) && casterOf(scene, at) !== el
   );
 
 const glowFor = (node: Node, scene: Scene): Haze | null => {
@@ -8414,9 +8424,10 @@ const COLUMN = 1e6;
 const slidesAcross = (el: Element): boolean => {
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
     if (
-      at.scrollWidth > at.clientWidth &&
-      (at === DOC.documentElement(document) ||
-        SCROLLING.has(getComputedStyle(at).overflowX))
+      Element.prototype.getAnimations.call(at).some(scrubbed) ||
+      (at.scrollWidth > at.clientWidth &&
+        (at === DOC.documentElement(document) ||
+          SCROLLING.has(getComputedStyle(at).overflowX)))
     ) {
       return true;
     }
@@ -8493,7 +8504,7 @@ const crowded = (
   found: ReadonlyMap<Element, boolean>
 ): boolean =>
   [...casters].some((caster) =>
-    [...found.keys()].some((node) => node !== caster && caster.contains(node))
+    [...found.keys()].some((node) => node !== caster && enfolds(caster, node))
   );
 
 const softCaster = (scene: Scene, node: Element): Element | null => {
