@@ -247,7 +247,8 @@ describe("contrast over a background image the page may read", () => {
       ${boxed("undated", picture(undated, FULL), WHITE, "contrast:review")}
       ${boxed("fixed", picture(STRIPED, `${FULL} fixed`), WHITE, "contrast:review")}
       ${boxed("set", `image-set(&quot;${STRIPED}&quot; 1x) ${FULL}`, WHITE, "")}
-      ${boxed("typed", `image-set(&quot;${STRIPED}&quot; 1x type(&quot;image/svg+xml&quot;), &quot;/none.png&quot; 1x type(&quot;image/png&quot;)) ${FULL}`, WHITE, "")}
+      ${boxed("vector", `image-set(&quot;${STRIPED}&quot; 1x type(&quot;image/svg+xml&quot;)) ${FULL}`, WHITE, "contrast:review")}
+      ${boxed("typed", `image-set(&quot;${STRIPED}&quot; 1x type(&quot;image/webp&quot;), &quot;/none.png&quot; 1x type(&quot;image/png&quot;)) ${FULL}`, WHITE, "")}
       ${boxed("dense", `image-set(&quot;${STRIPED}&quot; 1x, &quot;${STRIPED}&quot; 2x) ${FULL}`, WHITE, "contrast:review")}
       ${boxed("untold", `image-set(&quot;${STRIPED}&quot; 1x type(&quot;image/jxl&quot;), &quot;${STRIPED}&quot; 1x) ${FULL}`, WHITE, "contrast:review")}
     </section>`;

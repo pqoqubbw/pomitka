@@ -54,6 +54,7 @@ import {
   filledBox,
   insideCorners,
   legendOf,
+  TABLES,
 } from "./fills";
 import type { Free } from "./fills";
 import { focusRing } from "./focus-ring";
@@ -3591,6 +3592,7 @@ const spun = ({ el, media, rect, style }: Node, scene: Scene): boolean => {
 
 const torn = (el: Element, style: CSSStyleDeclaration): boolean =>
   el.getClientRects().length !== 1 &&
+  !TABLES.has(style.display) &&
   (paintsBox(style) ||
     clips(style) ||
     masked(style) ||

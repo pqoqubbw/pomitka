@@ -37,7 +37,6 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set([
   "image/gif",
   "image/jpeg",
   "image/png",
-  "image/svg+xml",
   "image/webp",
 ]);
 

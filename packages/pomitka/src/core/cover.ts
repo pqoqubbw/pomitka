@@ -25,6 +25,7 @@ import {
   holds,
   inertFilter,
   paintedBox,
+  filledBox,
   paintsBox as boxPaints,
   SHADOW_SPLIT,
   pseudoHalos,
@@ -3945,7 +3946,7 @@ const bare = (
 
 const opaqueOver = (painter: Element, text: DOMRect): boolean => {
   const s = getComputedStyle(painter);
-  const rect = painter.getBoundingClientRect();
+  const rect = filledBox(painter, s, painter.getBoundingClientRect());
 
   const [x, y] = cornerInset(s, rect.width, rect.height);
 
