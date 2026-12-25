@@ -32,6 +32,8 @@ const INLINE = 3;
 const PLACED = 4;
 const RAISED = 5;
 
+const OUT: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
 const APPLE_VENDOR = "Apple";
 
 const ITEM: Readonly<RegExp> = /^(?:inline-)?(?:flex|grid)$/u;
@@ -101,7 +103,7 @@ const own = (node: Element, s: CSSStyleDeclaration, text: boolean): number =>
 const stepFrom = (s: CSSStyleDeclaration, item: boolean): Step => ({
   floats: s.float !== "none",
   flow: item || s.display.startsWith("inline-") || s.float !== "none",
-  order: item ? Math.trunc(Number(s.order)) || 0 : 0,
+  order: item && !OUT.has(s.position) ? Math.trunc(Number(s.order)) || 0 : 0,
   placed: s.position !== "static",
   stacks: stacks(s, item),
   z: s.position !== "static" || item ? zOf(s) : 0,

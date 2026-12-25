@@ -679,4 +679,24 @@ describe("layers that add up under a text", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each<[string, string, string]>([
+    ["flex", "#eee", ONLY_WEBKIT_ASKS],
+    ["flex", "#444", FAILS],
+    ["grid", "#eee", ONLY_WEBKIT_ASKS],
+    ["grid", "#444", FAILS],
+  ])(
+    "paints an absolute hero background with an order under later text in %s (att.com, %s)",
+    async (display, ink, want) => {
+      document.body.innerHTML = `
+      <div style="position: relative; display: ${display}; width: 380px; height: 104px; background: #fff">
+        <div style="${FULL}; order: 1; background: #222"></div>
+        <div style="position: relative"><p style="margin: 0; padding: 20px; color: ${ink}; font: 16px/24px Arial" ${want}>Read more</p></div>
+      </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 });

@@ -212,6 +212,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reports a full-screen layer as dimming the page only when it paints above some text. A tinted background layer behind the content no longer counts.
 - `contrast` gives a code block that scrolls inside itself one answer at every scroll position when a fixed layer covers part of the page.
 - `contrast` counts the page under a modal `<dialog>` that dims it, such as Cookiebot's, as one finding. Positioned text on that page used to be `review` on its own.
+- `contrast` ignores `order` on absolutely positioned children of a flex or grid container, as browsers do when they paint. A hero background with `order: 1` used to count as cover over the text it lies under.
 - `contrast` bounds the `drop-shadow()` of a logo or an image beside the text by its color and strength at that distance, and a `::before` or `::after` glow that drifts forever by the colors of its gradient. Both used to make nearby text `review`.
 - `contrast` places a pseudo-element of a link that wraps over several lines from the first line, as browsers do. Its box used to land over other text.
 - A cookie banner that dims the page with a `::before`, such as iubenda's, counts as one finding, like any other dimmed page. Every text behind it used to be `review`.
