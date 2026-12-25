@@ -1,6 +1,7 @@
 import { accessibleName } from "../core/accname";
 import {
   FIELD_INPUTS,
+  NAME_FROM_CONTENT,
   NEEDS_NAME,
   PRESENTATIONAL_ROLES,
   TAG_ROLES,
@@ -12,6 +13,7 @@ import {
   describe,
   hasOwnText,
   hasTabIndex,
+  hidesWords,
   isAriaHidden,
   isFirstSummary,
   isInert,
@@ -22,7 +24,11 @@ import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
 import { FIELD_TAGS } from "../core/keywords";
 import { indexed } from "../core/native";
 import { inPresentationalChildren } from "../core/presentational";
-import { UNSURE_REASON } from "../core/reasons";
+import {
+  HIDDEN_WORDS_LINE,
+  HIDDEN_WORDS_REASON,
+  UNSURE_REASON,
+} from "../core/reasons";
 import { code } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -319,6 +325,10 @@ const doubtOf = (
     return UNSURE_REASON;
   }
 
+  if (NAME_FROM_CONTENT.has(roleOf(el)) && hidesWords(el)) {
+    return HIDDEN_WORDS_REASON;
+  }
+
   if (titledInside(el)) {
     return TITLE_REASON;
   }
@@ -385,6 +395,7 @@ const headline = (issue: Issue): string =>
 
 const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
   [INVISIBLE_REASON, "Invisible, may cover a visible control"],
+  [HIDDEN_WORDS_REASON, HIDDEN_WORDS_LINE],
   [UNSURE_REASON, "Its name may come from shadow DOM"],
   [TOOLTIP_REASON, "Tooltip text often arrives on open"],
   [STATUS_REASON, "Often described by nearby text"],

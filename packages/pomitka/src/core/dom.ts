@@ -100,6 +100,26 @@ const isRendered = (el: Element): boolean => {
 const isInvisible = (el: Element): boolean =>
   !el.checkVisibility(OPAQUE_OPTIONS);
 
+const hidesWords = (el: Element): boolean => {
+  const walker = DOC.createTreeWalker(document, el, NodeFilter.SHOW_TEXT);
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const holder = node.parentElement;
+
+    if (
+      holder !== null &&
+      NON_SPACE.test(node.textContent ?? "") &&
+      holder.checkVisibility() &&
+      !holder.checkVisibility(STYLE_VISIBLE) &&
+      !isAriaHidden(holder)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const isInvisibleWith = (
   el: Element,
   held: ReadonlyMap<Element, number>
@@ -312,6 +332,7 @@ export {
   formAssociated,
   hasOwnText,
   hasTabIndex,
+  hidesWords,
   isAriaHidden,
   isContents,
   isDisabled,
