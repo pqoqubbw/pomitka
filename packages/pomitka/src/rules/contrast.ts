@@ -12956,6 +12956,8 @@ const STIRRED = new WeakMap<Element, number>();
 
 const GLEAMED = new WeakMap<Element, number>();
 
+const GREETED = new WeakMap<Element, number>();
+
 const GLEAM_MS = 200;
 
 const COVERING: ReadonlySet<string> = new Set([
@@ -13417,19 +13419,33 @@ const passing = (el: Element, ctx: RuleContext): boolean => {
   return true;
 };
 
-const gleams = (el: Element, found: Finding, ctx: RuleContext): boolean => {
-  const swept =
-    (found.reason === IMAGE_REASON || found.reason === PSEUDO_REASON) &&
-    judgedOf(ctx).get(el)?.state !== "failed" &&
-    CHAIN.some((node) => mayHavePseudos(node, ctx) && glidesOver(node, ctx));
+const sheenOver = (
+  el: Element,
+  found: Finding,
+  ctx: RuleContext
+): Element | undefined =>
+  found.reason === IMAGE_REASON || found.reason === PSEUDO_REASON
+    ? CHAIN.find(
+        (node) =>
+          mayHavePseudos(node, ctx) &&
+          glidesOver(node, ctx) &&
+          pseudoReach(node).some((rect) => inkOver(el, rect))
+      )
+    : undefined;
 
-  if (!swept) {
+const gleams = (el: Element, found: Finding, ctx: RuleContext): boolean => {
+  const state = judgedOf(ctx).get(el)?.state ?? "open";
+  const passed = state === "passed";
+  const host =
+    passed || state === "open" ? sheenOver(el, found, ctx) : undefined;
+
+  if (host === undefined) {
     GLEAMED.delete(el);
 
     return false;
   }
 
-  if (late(el, ctx, GLEAMED)) {
+  if (passed ? late(el, ctx, GLEAMED) : late(host, ctx, GREETED)) {
     return false;
   }
 
@@ -13467,12 +13483,12 @@ const calmed = (
     }
   }
 
-  if (found?.tier !== "review") {
-    GLEAMED.delete(el);
-  }
-
   if (LAST.held) {
     return found;
+  }
+
+  if (found?.tier !== "review") {
+    GLEAMED.delete(el);
   }
 
   if (found?.tier === "review" && unready(el, found, ctx)) {
@@ -14427,6 +14443,7 @@ export {
   unknownCard,
   value,
   verdict,
+  ARRIVE_MS,
   PSEUDO_REASON,
   variantsOf,
   walkChain,

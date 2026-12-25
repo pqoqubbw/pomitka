@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { start } from "../src";
 import { OPEN_MS } from "../src/core/opening";
 import { COVERED_REASON, VEIL_REASON } from "../src/core/reasons";
-import { contrast } from "../src/rules/contrast";
+import { ARRIVE_MS, contrast } from "../src/rules/contrast";
 import { labelFor } from "../src/rules/label-for";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS, sleep } from "./helpers";
@@ -79,6 +79,14 @@ const cleanUp = (): void => {
   document.body.innerHTML = "";
   scrollTo(0, 0);
 };
+
+const drifting = (place: string): string => `
+  <style>
+    @keyframes drift { from { transform: none; } to { transform: translateX(8px); } }
+    #hero { position: relative; isolation: isolate; width: 700px; padding: 100px 20px; background: linear-gradient(90deg, #111, #fff); color: #fff; font: 32px/40px Arial; }
+    #hero::before { content: ""; position: absolute; ${place}; min-width: 40px; min-height: 40px; z-index: -1; background: radial-gradient(rgba(255, 255, 255, 0.5), transparent); animation: drift 2s linear infinite alternate; }
+  </style>
+  <div id="hero"><b id="word">Fast</b></div>`;
 
 const snapshot = (engine: Engine): string[] =>
   [...engine.issues.values()]
@@ -1311,6 +1319,61 @@ describe("pages seen without an element registry", () => {
       expect([...seen]).not.toContain("certain");
     }
   );
+
+  it.each([
+    ["a word that is replaced", true],
+    ["a counter that changes in place", false],
+  ])("reviews %s under a moving layer", async (_, replaced) => {
+    document.body.innerHTML = drifting("inset: 0");
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const hero = document.querySelector("#hero");
+
+    for (
+      let left = Math.ceil(ARRIVE_MS / (OPEN_MS * 7)) + 1;
+      left > 0;
+      left -= 1
+    ) {
+      const text = `Shipping software for ${left} more teams`;
+      const word = document.querySelector("#word");
+
+      if (replaced && hero !== null) {
+        hero.innerHTML = `<b id="word">${text}</b>`;
+      } else if (word !== null) {
+        word.textContent = text;
+      }
+
+      // eslint-disable-next-line no-await-in-loop
+      await sleep(OPEN_MS * 7);
+    }
+
+    expect(snapshot(engine)).toHaveLength(1);
+  });
+
+  it("reviews a word that a moving layer never reaches", async () => {
+    document.body.innerHTML = drifting("inset: 0 0 auto auto");
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const word = document.querySelector("#word");
+
+    if (word === null) {
+      throw new Error("no word");
+    }
+
+    word.textContent = "Shipping software for all of your teams";
+    await sleep(OPEN_MS * 10);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toHaveLength(1);
+  });
 
   it("counts a section that GSAP pins without spacing over the text below", async () => {
     document.body.innerHTML = `
