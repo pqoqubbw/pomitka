@@ -43,6 +43,11 @@ const MIDDLE = [60, 170] as const;
 
 const LIGHT = [215, 250] as const;
 
+const onTint = (attrs: string, color: string, shadow: string): string =>
+  `<div style="position: relative; background: #202024"><div style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.03)"></div><div style="position: relative; z-index: 1"><a ${attrs} style="position: relative; font: 500 14px/50px Arial; color: ${color}; text-shadow: ${shadow}">Home page</a></div></div>`;
+
+const PALE = "rgb(225, 225, 229)";
+
 const cases = (): { name: string; html: string }[] => [
   {
     html: over(
@@ -152,6 +157,17 @@ const cases = (): { name: string; html: string }[] => [
   {
     html: `<p ${ASKS} style="margin: 0; padding: 8px; font: 700 24px/32px sans-serif; background: #fff; color: #000; paint-order: stroke; -webkit-text-stroke: 4px rgba(255, 255, 255, 0.5); text-shadow: #000 0 0 0">All episodes</p>`,
     name: "keeps a shadow that a see-through outline widens",
+  },
+  {
+    html: `${onTint("", PALE, `-0.2px 0 0 ${PALE}, 0.2px 0 0 ${PALE}`)}
+      ${onTint("", PALE, "-0.2px 0 0 currentColor, 0.2px 0 0 currentColor")}
+      ${onTint('data-expect="contrast:certain"', "#555", "-0.2px 0 0 #555, 0.2px 0 0 #555")}`,
+    name: "ignores a hair of shadow that makes the letters bolder (Mintlify docs)",
+  },
+  {
+    html: `${onTint(ASKS, PALE, `-3px 0 0 ${PALE}, 3px 0 0 ${PALE}`)}
+      ${onTint(ASKS, PALE, `-0.2px 0 0 ${PALE}, 0.2px 0 0 ${PALE}, 0 1px 2px #fff`)}`,
+    name: "keeps echoes of the letters and a glow next to them",
   },
 ];
 

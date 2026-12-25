@@ -51,6 +51,10 @@ import {
   GRADIENT_LAYER,
   SHADOW_SPLIT,
   visibleShadow,
+  filledBox,
+  insideCorners,
+  legendOf,
+  TABLES,
 } from "./fills";
 import type { Free } from "./fills";
 import { focusRing } from "./focus-ring";
@@ -90,6 +94,7 @@ import {
   buriedUnder,
   canvasOf,
   foreAbove,
+  inGecko,
   isolates,
   paintsAbove,
   paintsBefore,
@@ -3588,6 +3593,7 @@ const spun = ({ el, media, rect, style }: Node, scene: Scene): boolean => {
 
 const torn = (el: Element, style: CSSStyleDeclaration): boolean =>
   el.getClientRects().length !== 1 &&
+  !(TABLES.has(style.display) && inGecko()) &&
   (paintsBox(style) ||
     clips(style) ||
     masked(style) ||
@@ -3865,12 +3871,18 @@ const shrunk = (rect: DOMRect, by: number): DOMRect =>
     rect.height - by * 2
   );
 
+const zoomIn = (el: Element, rect: DOMRect): number => {
+  const wide = el instanceof HTMLElement ? el.offsetWidth : 0;
+
+  return wide === 0 ? 1 : rect.width / wide;
+};
+
 const opaqueOver = (
   el: Element,
   style: CSSStyleDeclaration,
   area: DOMRect
 ): boolean => {
-  const rect = el.getBoundingClientRect();
+  const rect = filledBox(el, style, el.getBoundingClientRect());
 
   return (
     style.visibility === "visible" &&
@@ -3880,7 +3892,8 @@ const opaqueOver = (
     split(style.backgroundClip).every((box) => box.trim() === "border-box") &&
     !torn(el, style) &&
     !canvasOf(el) &&
-    within(area, shrunk(rect, cornerCut(style, rect)))
+    within(area, rect) &&
+    insideCorners(rect, style, area, zoomIn(el, rect))
   );
 };
 
@@ -4920,14 +4933,73 @@ const refuses = (node: Node, scene: Scene): boolean => {
   return true;
 };
 
-const planted = (scene: Scene, el: Element): Node | null => {
-  const known = scene.nodes.get(el);
+const overhangs = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  { lines }: Scene
+): boolean => {
+  const glass = backdropOf(style);
 
-  if (known !== undefined) {
-    return scene.placed.has(el) ? known : null;
+  if (glass === "none") {
+    return false;
   }
 
-  const style = getComputedStyle(el);
+  const whole = el.getBoundingClientRect();
+  const box = filledBox(el, style, whole);
+
+  if (box === whole) {
+    return false;
+  }
+
+  const reach = Math.max(0, ...blursOf(glass)) * BLUR_REACH;
+  const near = {
+    bottom: box.bottom < whole.bottom - EDGE,
+    left: box.left > whole.left + EDGE,
+    right: box.right < whole.right - EDGE,
+    top: box.top > whole.top + EDGE,
+  };
+
+  return (
+    lines.length === 0 ||
+    lines.some(
+      (line) =>
+        (near.top && line.top - reach < box.top) ||
+        (near.bottom && line.bottom + reach > box.bottom) ||
+        (near.left && line.left - reach < box.left) ||
+        (near.right && line.right + reach > box.right)
+    )
+  );
+};
+
+const notched = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  scene: Scene
+): boolean => {
+  const { inChain } = scene;
+
+  if (overhangs(el, style, scene)) {
+    return true;
+  }
+
+  if (
+    tagOf(el) !== "fieldset" ||
+    !inChain.has(el) ||
+    widthOf(style, "top") === 0
+  ) {
+    return false;
+  }
+
+  const legend = legendOf(el);
+
+  return legend !== undefined && inChain.has(legend);
+};
+
+const sprouted = (
+  scene: Scene,
+  el: Element,
+  style: CSSStyleDeclaration
+): Node | null => {
   const node: Node = {
     adrift: false,
     bare: false,
@@ -4939,7 +5011,11 @@ const planted = (scene: Scene, el: Element): Node | null => {
     kids: [],
     media: framed(el),
     pinned: scene.sweep !== null && heldToView(scene, el),
-    rect: flatRect(el.getBoundingClientRect(), scene.frame, slipFor(scene, el)),
+    rect: flatRect(
+      filledBox(el, style, el.getBoundingClientRect()),
+      scene.frame,
+      slipFor(scene, el)
+    ),
     style,
     veils: [],
   };
@@ -4947,13 +5023,30 @@ const planted = (scene: Scene, el: Element): Node | null => {
 
   scene.nodes.set(el, node);
 
-  if (veils === null || refuses(node, scene)) {
-    scene.ok = false;
-
+  if (veils === null || notched(el, style, scene) || refuses(node, scene)) {
     return null;
   }
 
   node.veils = veils;
+
+  return node;
+};
+
+const planted = (scene: Scene, el: Element): Node | null => {
+  const known = scene.nodes.get(el);
+
+  if (known !== undefined) {
+    return scene.placed.has(el) ? known : null;
+  }
+
+  const style = getComputedStyle(el);
+  const node = sprouted(scene, el, style);
+
+  if (node === null) {
+    scene.ok = false;
+
+    return null;
+  }
 
   let list = scene.top;
   let free = freeOf(style);
@@ -6886,15 +6979,18 @@ const apartFrom = (
   return null;
 };
 
-const hasHaze = (node: Node): boolean =>
-  node.haze !== null || node.kids.some(hasHaze);
-
-const groupOfNode = (node: Node, scene: Scene, facts: Facts): string[] =>
+const groupOfNode = (
+  node: Node,
+  scene: Scene,
+  facts: Facts,
+  hazes: number
+): string[] =>
   node.group
     ? groupDecl(node.style, facts, {
         idle: node.fore === null && idleMask(node.el, node.style, scene),
         lit: node.el === scene.lit,
-        open: facts.blended && !grouped(node.style) && hasHaze(node),
+        open:
+          facts.blended && !grouped(node.style) && facts.hazes.length > hazes,
       })
     : [];
 
@@ -6985,10 +7081,7 @@ const staysInside = (el: Element, style: CSSStyleDeclaration): boolean =>
   style.outlineStyle === "none" &&
   style.borderImageSource === "none";
 
-const PARTLY_FILLED = /^(?:inline-)?table(?!-cell)/u;
-
-const fillsBox = (el: Element, style: CSSStyleDeclaration): boolean =>
-  !PARTLY_FILLED.test(style.display) && tagOf(el) !== "fieldset";
+const PARTLY_FILLED = /^table-(?!ca|ce)/u;
 
 const cutsOff = (
   el: Element,
@@ -7002,7 +7095,12 @@ const cutsOff = (
   const rect = el.getBoundingClientRect();
   const edge = Math.max(...SIDES.map((side) => widthOf(style, side)));
 
-  return !within(area, shrunk(rect, Math.max(edge, cornerCut(style, rect))));
+  const zoom = zoomIn(el, rect);
+
+  return !(
+    within(area, shrunk(rect, edge * zoom)) &&
+    insideCorners(rect, style, area, zoom)
+  );
 };
 
 const flooredIn = (el: Element, { area, chain, frame }: Scene): boolean => {
@@ -7017,7 +7115,7 @@ const flooredIn = (el: Element, { area, chain, frame }: Scene): boolean => {
 
     held =
       ((held && !cutsOff(at, style, area)) ||
-        (fillsBox(at, style) && opaqueOver(at, style, area))) &&
+        (!PARTLY_FILLED.test(style.display) && opaqueOver(at, style, area))) &&
       (at === el || !toned(style));
   }
 
@@ -7053,6 +7151,7 @@ const drawnWhole = (
 ): string => {
   const { el, rect, style } = node;
   const known = facts.unknown - facts.even;
+  const hazes = facts.hazes.length;
   let at = origin;
   let open = "";
   let close = "";
@@ -7125,7 +7224,7 @@ const drawnWhole = (
     tilt === null
       ? placedAt(rect, at)
       : [...placedAt(tilt.box, at), ...tilt.css];
-  const group = groupOfNode(node, scene, facts);
+  const group = groupOfNode(node, scene, facts, hazes);
 
   smudge(node, facts, scene, { known, stretch: tilt?.stretch ?? 1 });
 

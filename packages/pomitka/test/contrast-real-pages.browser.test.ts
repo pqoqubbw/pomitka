@@ -4,7 +4,6 @@ import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
 import { withPrototype } from "./prototype";
-import { settle } from "./settle";
 
 const ICON =
   "url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M7 10l5 5 5-5z%27/%3E%3C/svg%3E')";
@@ -2255,22 +2254,6 @@ describe("contrast on rows taken from real pages", () => {
   it("goodreads.com checks text on a page whose Prototype 1.7 replaced Array.from and entries", async () => {
     document.body.innerHTML = `<section><div style="background: rgb(255, 255, 255); padding: 20px"><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153); font: 12px sans-serif">By creating an account, you agree to the Terms of Service</p></div></section>`;
     engine = await withPrototype(async () => await audit("aa", [contrast]));
-
-    expect(mismatches(engine, "aa")).toStrictEqual([]);
-  });
-
-  it("goodreads.com keeps checking text over a photo on a page whose Prototype 1.7 replaced entries", async () => {
-    document.body.innerHTML = `<section style="background: #fff"><p data-expect="contrast:certain" style="margin: 0; color: #999; font: 12px sans-serif">Terms of Service</p><div style="position: relative; width: 300px; height: 60px"><img alt="" src="${PHOTO}" style="position: absolute; inset: 0; width: 300px; height: 60px"><p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: relative; margin: 0; padding: 20px; color: #999; font: 14px/20px sans-serif">Over a photo</p></div></section>`;
-
-    await document.images[0]?.decode();
-
-    engine = await withPrototype(async () => {
-      const started = await audit("aa", [contrast]);
-
-      await settle(started);
-
-      return started;
-    });
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });

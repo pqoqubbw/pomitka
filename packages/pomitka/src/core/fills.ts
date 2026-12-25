@@ -35,7 +35,7 @@ import { seatOf } from "./meter";
 import { calm } from "./motion";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
-import { isolates, ITEM, levelOf, stacks, holdsSunk } from "./order";
+import { inGecko, isolates, ITEM, levelOf, stacks, holdsSunk } from "./order";
 import { markAlpha, sizeOf } from "./pixels";
 import {
   everlasting,
@@ -149,13 +149,17 @@ const paintedBox = (
 const radiusOf = (value: string, size: number): number =>
   value.endsWith("%") ? (leadingNumber(value) / 100) * size : px(value);
 
-const roundOf = (
+type Corner = readonly [rx: number, ry: number];
+
+const SHARP: Corner = [0, 0];
+
+const cornersOf = (
   style: CSSStyleDeclaration,
   width: number,
   height: number
-): [number, number] => {
+): readonly Corner[] => {
   if (style.borderRadius === "0px") {
-    return [0, 0];
+    return [];
   }
 
   const corners = [
@@ -163,12 +167,12 @@ const roundOf = (
     style.borderTopRightRadius,
     style.borderBottomRightRadius,
     style.borderBottomLeftRadius,
-  ].map((value) => {
+  ].map((value): Corner => {
     const [rx = "0px", ry = rx] = value.trim().split(/\s+/u);
 
-    return [radiusOf(rx, width), radiusOf(ry, height)] as const;
+    return [radiusOf(rx, width), radiusOf(ry, height)];
   });
-  const [tl = [0, 0], tr = [0, 0], br = [0, 0], bl = [0, 0]] = corners;
+  const [tl = SHARP, tr = SHARP, br = SHARP, bl = SHARP] = corners;
   const fit = Math.min(
     1,
     ...[
@@ -178,10 +182,48 @@ const roundOf = (
       [height, tr[1] + br[1]],
     ].map(([room = 0, sum = 0]) => (sum > 0 ? room / sum : 1))
   );
-  const rx = Math.max(...corners.map(([value]) => value)) * fit;
-  const ry = Math.max(...corners.map(([, value]) => value)) * fit;
+
+  return corners.map(([rx, ry]): Corner => [rx * fit, ry * fit]);
+};
+
+const roundOf = (
+  style: CSSStyleDeclaration,
+  width: number,
+  height: number
+): [number, number] => {
+  const corners = cornersOf(style, width, height);
+  const rx = Math.max(0, ...corners.map(([value]) => value));
+  const ry = Math.max(0, ...corners.map(([, value]) => value));
 
   return [Math.min(rx, width / 2), Math.min(ry, height / 2)];
+};
+
+const insideCorners = (
+  rect: DOMRect,
+  style: CSSStyleDeclaration,
+  area: DOMRect,
+  zoom: number
+): boolean => {
+  const near = [
+    [area.left - rect.left, area.top - rect.top],
+    [rect.right - area.right, area.top - rect.top],
+    [rect.right - area.right, rect.bottom - area.bottom],
+    [area.left - rect.left, rect.bottom - area.bottom],
+  ];
+
+  return cornersOf(style, rect.width / zoom, rect.height / zoom).every(
+    ([rx, ry], index) => {
+      const [x = 0, y = 0] = near[index] ?? [];
+      const across = rx * zoom;
+      const down = ry * zoom;
+
+      return (
+        x >= across ||
+        y >= down ||
+        Math.hypot((across - x) / across, (down - y) / down) <= 1
+      );
+    }
+  );
 };
 
 const cornerInset = (
@@ -550,6 +592,173 @@ const patchesOf = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
 
 const px = (value: string): number => leadingNumber(value);
 
+const TABLES: ReadonlySet<string> = new Set(["inline-table", "table"]);
+
+const OUT_OF_LINE: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const upended = (el: Element): boolean => {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const { rotate, scale, transform } = getComputedStyle(at);
+    const shift = flattened(transform);
+
+    if (
+      rotate !== "none" ||
+      scale.includes("-") ||
+      shift === null ||
+      turned(shift) ||
+      shift[0] < 0 ||
+      shift[3] < 0
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const captionsIn = (table: Element): CSSStyleDeclaration[] =>
+  [...table.children].flatMap((kid) => {
+    const style = getComputedStyle(kid);
+
+    if (style.display === "contents") {
+      return captionsIn(kid);
+    }
+
+    return style.display === "table-caption" ? [style] : [];
+  });
+
+const BLOCK_EDGES = [
+  "border-block-start-width",
+  "border-block-end-width",
+  "padding-block-start",
+  "padding-block-end",
+] as const;
+
+const blockSizeOf = (style: CSSStyleDeclaration): number => {
+  let size = px(style.blockSize);
+
+  if (style.boxSizing !== "border-box") {
+    for (const edge of BLOCK_EDGES) {
+      size += px(style.getPropertyValue(edge));
+    }
+  }
+
+  return size;
+};
+
+const grownTo = (shown: number, laid: number): number =>
+  Math.abs(shown - laid) < 1 || laid === 0 ? 1 : shown / laid;
+
+const withoutCaptions = (
+  table: Element,
+  { writingMode }: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect => {
+  const captions = captionsIn(table);
+
+  if (captions.length === 0) {
+    return rect;
+  }
+
+  const [grid, ...rest] = table.getClientRects();
+
+  if (grid !== undefined && rest.length > 0) {
+    return inGecko() ? grid : rect;
+  }
+
+  if (!(table instanceof HTMLElement) || upended(table)) {
+    return rect;
+  }
+
+  const taken = { bottom: 0, top: 0 };
+
+  for (const style of captions) {
+    taken[style.captionSide === "bottom" ? "bottom" : "top"] +=
+      blockSizeOf(style) +
+      px(style.marginBlockStart) +
+      px(style.marginBlockEnd);
+  }
+
+  const lying = writingMode !== "horizontal-tb";
+  const grown = lying
+    ? grownTo(rect.width, table.offsetWidth)
+    : grownTo(rect.height, table.offsetHeight);
+  const start = Math.max(0, taken.top) * grown;
+  const end = Math.max(0, taken.bottom) * grown;
+
+  if (!lying) {
+    return new DOMRect(
+      rect.left,
+      rect.top + start,
+      rect.width,
+      Math.max(0, rect.height - start - end)
+    );
+  }
+
+  return new DOMRect(
+    rect.left + (writingMode.endsWith("-lr") ? start : end),
+    rect.top,
+    Math.max(0, rect.width - start - end),
+    rect.height
+  );
+};
+
+const legendOf = (fieldset: Element): Element | undefined =>
+  [...fieldset.children].find((kid) => {
+    const { display, float, position } = getComputedStyle(kid);
+
+    return (
+      kid.localName === "legend" &&
+      display !== "none" &&
+      float === "none" &&
+      !OUT_OF_LINE.has(position)
+    );
+  });
+
+const belowLegend = (
+  fieldset: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect => {
+  const legend = legendOf(fieldset);
+
+  if (
+    legend === undefined ||
+    fieldset.getClientRects().length > 1 ||
+    upended(fieldset)
+  ) {
+    return rect;
+  }
+
+  const look = getComputedStyle(legend);
+  const drop = inGecko() ? px(look.marginTop) : 0;
+  const grown =
+    fieldset instanceof HTMLElement
+      ? grownTo(rect.height, fieldset.offsetHeight)
+      : 1;
+  const shift =
+    (drop + Math.max(0, blockSizeOf(look) - px(style.borderTopWidth)) / 2) *
+    grown;
+
+  return shift > 0
+    ? new DOMRect(rect.left, rect.top + shift, rect.width, rect.height - shift)
+    : rect;
+};
+
+const filledBox = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect => {
+  if (TABLES.has(style.display)) {
+    return withoutCaptions(el, style, rect);
+  }
+
+  return el.localName === "fieldset" && style.writingMode === "horizontal-tb"
+    ? belowLegend(el, style, rect)
+    : rect;
+};
+
 const MATRIX = /^matrix\((?<values>[^()]+)\)$/u;
 
 type Shift = readonly [number, number, number, number, number, number];
@@ -691,11 +900,205 @@ const inertFilter = (filter: string): boolean => {
   return false;
 };
 
+type Matrix = readonly (readonly number[])[];
+
+const LUMA: Matrix = [
+  [0.213, 0.715, 0.072],
+  [0.213, 0.715, 0.072],
+  [0.213, 0.715, 0.072],
+];
+
+const SAME: Matrix = [
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+];
+
+const SWING: Matrix = [
+  [-0.213, -0.715, 0.928],
+  [0.143, 0.14, -0.283],
+  [-0.787, 0.715, 0.072],
+];
+
+const SEPIA: Matrix = [
+  [0.393, 0.769, 0.189],
+  [0.349, 0.686, 0.168],
+  [0.272, 0.534, 0.131],
+];
+
+const blendOf = (parts: readonly (readonly [Matrix, number])[]): Matrix =>
+  SAME.map((row, y) =>
+    row.map((_, x) =>
+      parts.reduce((sum, [matrix, by]) => sum + (matrix[y]?.[x] ?? 0) * by, 0)
+    )
+  );
+
+const turnedBy = (angle: number): Matrix =>
+  blendOf([
+    [LUMA, 1 - Math.cos(angle)],
+    [SAME, Math.cos(angle)],
+    [SWING, Math.sin(angle)],
+  ]);
+
+type LensStep = { matrix: Matrix; plus: number };
+
+const lensStep = (name: string, args: string): LensStep | null => {
+  const match = IDENTITY_ARG.exec(args.trim())?.groups;
+
+  if (match === undefined) {
+    return null;
+  }
+
+  const amount = Number(match.amount) / (match.unit === "%" ? 100 : 1);
+  const part = Math.min(1, amount);
+
+  switch (name) {
+    case "blur": {
+      return { matrix: SAME, plus: 0 };
+    }
+
+    case "brightness": {
+      return { matrix: blendOf([[SAME, amount]]), plus: 0 };
+    }
+
+    case "contrast": {
+      return { matrix: blendOf([[SAME, amount]]), plus: (1 - amount) / 2 };
+    }
+
+    case "grayscale": {
+      return {
+        matrix: blendOf([
+          [LUMA, part],
+          [SAME, 1 - part],
+        ]),
+        plus: 0,
+      };
+    }
+
+    case "hue-rotate": {
+      const turn = TURN[match.unit ?? ""];
+
+      return match.unit === "rad" || turn !== undefined
+        ? {
+            matrix: turnedBy(
+              turn === undefined ? amount : (amount / turn) * Math.PI * 2
+            ),
+            plus: 0,
+          }
+        : null;
+    }
+
+    case "invert": {
+      return { matrix: blendOf([[SAME, 1 - 2 * part]]), plus: part };
+    }
+
+    case "saturate": {
+      return {
+        matrix: blendOf([
+          [LUMA, 1 - amount],
+          [SAME, amount],
+        ]),
+        plus: 0,
+      };
+    }
+
+    case "sepia": {
+      return {
+        matrix: blendOf([
+          [SEPIA, part],
+          [SAME, 1 - part],
+        ]),
+        plus: 0,
+      };
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
+
+const LENS_SLACK = 0.5 / 255;
+
+const lensSteps = (filter: string): LensStep[] | null => {
+  const steps: LensStep[] = [];
+  let end = 0;
+
+  FILTER_STEP.lastIndex = 0;
+
+  for (
+    let step = FILTER_STEP.exec(filter);
+    step !== null;
+    step = FILTER_STEP.exec(filter)
+  ) {
+    const read = lensStep(step.groups?.name ?? "", step.groups?.args ?? "");
+
+    if (read === null) {
+      return null;
+    }
+
+    steps.push(read);
+    end = FILTER_STEP.lastIndex;
+  }
+
+  return end === filter.length ? steps : null;
+};
+
+const levelsOf = ({ b, g, r }: Rgba): readonly number[] => [r, g, b];
+
+const bentBy = (
+  { matrix, plus }: LensStep,
+  levels: readonly number[]
+): number[] =>
+  matrix.map((row) =>
+    row.reduce((sum, by, at) => sum + by * (levels[at] ?? 0), plus)
+  );
+
+const clampedTo = (levels: readonly number[]): number[] =>
+  levels.map((level) => Math.min(1, Math.max(0, level)));
+
+const alike = (one: readonly number[], other: readonly number[]): boolean =>
+  one.every((level, at) => Math.abs(level - (other[at] ?? 0)) <= LENS_SLACK);
+
+const lensKeeps = (filter: string, tones: readonly Rgba[]): boolean => {
+  const steps = lensSteps(filter);
+
+  return (
+    steps !== null &&
+    tones.every((tone) =>
+      steps.every((step) => alike(bentBy(step, levelsOf(tone)), levelsOf(tone)))
+    )
+  );
+};
+
+const lensed = (filter: string, tone: Rgba): Rgba | null => {
+  const steps = lensSteps(filter);
+
+  if (steps === null) {
+    return null;
+  }
+
+  let cut = levelsOf(tone);
+  let free = cut;
+
+  for (const step of steps) {
+    cut = clampedTo(bentBy(step, cut));
+    free = bentBy(step, free);
+  }
+
+  const [r = 0, g = 0, b = 0] = cut;
+
+  return alike(cut, clampedTo(free)) ? { a: tone.a, b, g, r } : null;
+};
+
 const BLURS_ONLY = /^(?:none|(?:blur\([\d.e-]+px\) ?)+)$/u;
+
+const onlyBlurs = (backdrop: string | undefined): boolean =>
+  backdrop === undefined || backdrop === "" || BLURS_ONLY.test(backdrop);
 
 const plainEffects = (style: CSSStyleDeclaration): boolean =>
   style.filter === "none" &&
-  BLURS_ONLY.test(style.backdropFilter ?? "none") &&
+  onlyBlurs(style.backdropFilter) &&
   (style.maskImage === "" || style.maskImage === "none");
 
 const sizeOfPseudo = (style: CSSStyleDeclaration): [number, number] => {
@@ -1874,7 +2277,12 @@ const contentIn = (box: CSSStyleDeclaration, outer: DOMRect): Content => ({
   top: outer.top + px(box.borderTopWidth) + px(box.paddingTop),
 });
 
-const seatInRow = ({ box, height, outer, style }: Around): number | null => {
+const seatInRow = ({
+  box,
+  height,
+  outer,
+  style,
+}: Omit<Around, "near">): number | null => {
   const { bottom, top } = contentIn(box, outer);
   const above = px(style.marginTop);
   const spare = bottom - top - height - above - px(style.marginBottom);
@@ -2091,6 +2499,60 @@ const leadsBlock = (host: Element, box: CSSStyleDeclaration): boolean =>
   host.localName !== "button" &&
   (box.display !== "list-item" || box.listStylePosition === "outside");
 
+const FROM_LEFT: ReadonlySet<string> = new Set([
+  "flex-start",
+  "left",
+  "normal",
+  "start",
+  "stretch",
+]);
+
+const aloneInRow = (around: Omit<Around, "near">): DOMRect | null => {
+  const { box, height, outer, style, width } = around;
+  const from = contentIn(box, outer).left + px(style.marginLeft);
+
+  if (
+    box.flexDirection !== "row" ||
+    !FROM_LEFT.has(box.justifyContent) ||
+    !Number.isFinite(from + leadingNumber(style.marginRight))
+  ) {
+    return null;
+  }
+
+  const seat = seatInRow(around);
+  const spill = Math.max(0, height - outer.height);
+
+  return seat === null
+    ? spanned(from, outer.top - spill, from + width, outer.bottom + spill)
+    : spanned(
+        from,
+        seat - SEAT_SLACK,
+        from + width,
+        seat + height + SEAT_SLACK
+      );
+};
+
+const besideKid = (host: Element, around: Around): DOMRect[] => {
+  const { box, outer, style } = around;
+  const flex = FLEX.test(box.display);
+
+  if (flex && box.flexDirection === "row") {
+    return [alongRow(host, around)];
+  }
+
+  if (flex || LEVEL.has(style.display)) {
+    return [box.display === "inline" ? outer : inColumn(around)];
+  }
+
+  const place = byWords(around);
+
+  if (place !== null) {
+    return [place];
+  }
+
+  return box.display === "inline" ? [outer] : onLine(around);
+};
+
 const besideRects = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
@@ -2110,7 +2572,6 @@ const besideRects = (
     return [outer];
   }
 
-  const flex = FLEX.test(box.display);
   const last = pseudo === "::after";
   const around = {
     box,
@@ -2127,27 +2588,17 @@ const besideRects = (
   }
 
   const near = nextKid(host, box, last);
-  const level = flex || LEVEL.has(style.display);
 
-  if (near === null || near === "none" || (level && box.display === "inline")) {
-    return [outer];
+  if (near !== null && near !== "none") {
+    return besideKid(host, { ...around, near });
   }
 
-  if (flex && box.flexDirection === "row") {
-    return [alongRow(host, { ...around, near })];
-  }
+  const alone =
+    near === "none" && !last && FLEX.test(box.display)
+      ? aloneInRow(around)
+      : null;
 
-  if (level) {
-    return [inColumn({ ...around, near })];
-  }
-
-  const place = byWords({ ...around, near });
-
-  if (place !== null) {
-    return [place];
-  }
-
-  return box.display === "inline" ? [outer] : onLine({ ...around, near });
+  return [alone ?? outer];
 };
 
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
@@ -2460,13 +2911,16 @@ const filterDrops = (filter: string): Drop[] | null => {
     return null;
   }
 
+  let blur = 0;
   let spread = 0;
 
   return [...filter.matchAll(DROP_SHADOWS)].flatMap(({ groups }) =>
     dropsOf((groups?.args ?? "").replaceAll(COLOR_TOKEN, "")).map((drop) => {
-      const cast = { ...drop, blur: drop.blur * 2, spread };
+      blur = Math.hypot(blur, drop.blur);
 
-      spread += Math.max(Math.abs(drop.x), Math.abs(drop.y)) + drop.blur * 3;
+      const cast = { ...drop, blur: blur * 2, spread };
+
+      spread += Math.max(Math.abs(drop.x), Math.abs(drop.y));
 
       return cast;
     })
@@ -4154,6 +4608,9 @@ const pulseOf = (
   return halo?.moving === true ? halo : null;
 };
 
+const recolors = ({ backdropFilter }: CSSStyleDeclaration): boolean =>
+  !(onlyBlurs(backdropFilter) || inertFilter(backdropFilter));
+
 const boxFills = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -4181,6 +4638,7 @@ const boxFills = (
     cut(
       [
         ...patches,
+        ...(recolors(style) ? [{ color: null, rect }] : []),
         ...strips(style, rect).map((band) => ({ color: null, rect: band })),
         ...castPatches(style, castBox(style, rect), plain, pulse),
       ],
@@ -5077,6 +5535,11 @@ export type {
   View,
 };
 export {
+  TABLES,
+  filledBox,
+  insideCorners,
+  legendOf,
+  boundsOf,
   stretches,
   zoomOf,
   areaOfPseudo,
@@ -5097,6 +5560,9 @@ export {
   imageMisses,
   imagesSized,
   inertFilter,
+  lensed,
+  lensKeeps,
+  onlyBlurs,
   outOfFlow,
   griddedBox,
   parkedBox,

@@ -231,7 +231,7 @@ describe("contrast over a background image the page may read", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("reads a same-origin photo from the page's own copy and a dated photo from another origin through a copy loaded with CORS, and leaves text for review over an undated one, a fixed photo and an image set", async () => {
+  it("reads a same-origin photo from the page's own copy and a dated photo from another origin through a copy loaded with CORS, and leaves text for review over an undated one, a fixed photo and an image set with several densities or an unknown type", async () => {
     const key = `bg-${crypto.randomUUID()}-striped-png`;
 
     await fetch(`/__pomitka/release/${key}`);
@@ -246,7 +246,11 @@ describe("contrast over a background image the page may read", () => {
       ${boxed("foreign", picture(foreign, FULL), WHITE, "")}
       ${boxed("undated", picture(undated, FULL), WHITE, "contrast:review")}
       ${boxed("fixed", picture(STRIPED, `${FULL} fixed`), WHITE, "contrast:review")}
-      ${boxed("set", `image-set(&quot;${STRIPED}&quot; 1x) ${FULL}`, WHITE, "contrast:review")}
+      ${boxed("set", `image-set(&quot;${STRIPED}&quot; 1x) ${FULL}`, WHITE, "")}
+      ${boxed("vector", `image-set(&quot;${STRIPED}&quot; 1x type(&quot;image/svg+xml&quot;)) ${FULL}`, WHITE, "contrast:review")}
+      ${boxed("typed", `image-set(&quot;${STRIPED}&quot; 1x type(&quot;image/webp&quot;), &quot;/none.png&quot; 1x type(&quot;image/png&quot;)) ${FULL}`, WHITE, "")}
+      ${boxed("dense", `image-set(&quot;${STRIPED}&quot; 1x, &quot;${STRIPED}&quot; 2x) ${FULL}`, WHITE, "contrast:review")}
+      ${boxed("untold", `image-set(&quot;${STRIPED}&quot; 1x type(&quot;image/jxl&quot;), &quot;${STRIPED}&quot; 1x) ${FULL}`, WHITE, "contrast:review")}
     </section>`;
 
     await expect

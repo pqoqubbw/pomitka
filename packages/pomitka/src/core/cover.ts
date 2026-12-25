@@ -25,6 +25,7 @@ import {
   holds,
   inertFilter,
   paintedBox,
+  filledBox,
   paintsBox as boxPaints,
   SHADOW_SPLIT,
   pseudoHalos,
@@ -34,8 +35,9 @@ import {
   visibleShadow,
 } from "./fills";
 import type { Free, Tones } from "./fills";
+import { passing } from "./flakes";
 import { FOREIGN } from "./foreign";
-import { canClip, holdsAbsolute } from "./holds";
+import { frosted, canClip, holdsAbsolute } from "./holds";
 import { gradientHull, stopTones } from "./hull";
 import { CLIPS, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList, frameFills, hasFrame } from "./layers";
@@ -321,6 +323,7 @@ const paintsBox = (
     (media && !blank) ||
     GAUGES.has(tagOf(el)) ||
     !CLEAR.has(s.backgroundColor) ||
+    frosted(s) ||
     s.backgroundImage !== "none" ||
     frameFills(s) ||
     (!inertFilter(s.filter) && !(blank && !s.filter.includes("url("))) ||
@@ -1803,18 +1806,29 @@ const heldIn = (
     ? { ...walk, clips: clipsOf(el, s, walk, index) }
     : walk;
 
+const leftOut = (el: Element, ctx: RuleContext): boolean =>
+  ctx.isOwn(el) ||
+  isStubbed(el) ||
+  tagOf(el).startsWith("pomitka") ||
+  matchesOf(el, FOREIGN);
+
+const skipsFlake = (el: Element, index: Index, ctx: RuleContext): boolean => {
+  const passes = passing(el, ctx);
+
+  for (const part of passes ? el.querySelectorAll("*") : []) {
+    index.orders.set(part, index.orders.size);
+  }
+
+  return passes;
+};
+
 const visit = (
   el: Element,
   from: Walk,
   index: Index,
   ctx: RuleContext
 ): Walk | null => {
-  if (
-    ctx.isOwn(el) ||
-    isStubbed(el) ||
-    tagOf(el).startsWith("pomitka") ||
-    matchesOf(el, FOREIGN)
-  ) {
+  if (leftOut(el, ctx)) {
     return null;
   }
 
@@ -1831,6 +1845,10 @@ const visit = (
   const order = index.orders.size;
 
   index.orders.set(el, order);
+
+  if (skipsFlake(el, index, ctx)) {
+    return null;
+  }
 
   const walk = walkOf(el, from, s);
   const { spill } = walk;
@@ -3928,7 +3946,7 @@ const bare = (
 
 const opaqueOver = (painter: Element, text: DOMRect): boolean => {
   const s = getComputedStyle(painter);
-  const rect = painter.getBoundingClientRect();
+  const rect = filledBox(painter, s, painter.getBoundingClientRect());
 
   const [x, y] = cornerInset(s, rect.width, rect.height);
 
@@ -5616,9 +5634,60 @@ const behindScreen = (
   };
 };
 
+const shownBy = (
+  { left, right, top, bottom }: DOMRect,
+  node: Element,
+  { overflowX, overflowY }: CSSStyleDeclaration
+): DOMRect | null => {
+  const box = node.getBoundingClientRect();
+  const [x0, x1] =
+    overflowX === "visible"
+      ? [left, right]
+      : [Math.max(left, box.left), Math.min(right, box.right)];
+  const [y0, y1] =
+    overflowY === "visible"
+      ? [top, bottom]
+      : [Math.max(top, box.top), Math.min(bottom, box.bottom)];
+
+  return x1 > x0 && y1 > y0 ? new DOMRect(x0, y0, x1 - x0, y1 - y0) : null;
+};
+
+const UNCUT = /^(?:inline$|ruby|table(?!-cell|-caption))/u;
+
+const inClips = (el: Element, rect: DOMRect, index: Index): DOMRect => {
+  let free = freeOf("", getComputedStyle(el));
+  let seen = rect;
+
+  for (
+    let node = flatParentOf(el);
+    node && !index.islands.has(node) && !viewportFlow(node);
+    node = flatParentOf(node)
+  ) {
+    const s = getComputedStyle(node);
+
+    if (s.display !== "contents") {
+      free = freed(free, s);
+
+      if (free === "" && s.overflowX === "hidden" && !UNCUT.test(s.display)) {
+        const shown = shownBy(seen, node, s);
+
+        if (shown === null) {
+          return rect;
+        }
+
+        seen = shown;
+      }
+
+      free = freeOf(free, s);
+    }
+  }
+
+  return seen;
+};
+
 const overlapped = (
   el: Element,
-  rect: DOMRect,
+  full: DOMRect,
   ctx: RuleContext,
   allowed: readonly Element[],
   onTop: boolean,
@@ -5631,6 +5700,7 @@ const overlapped = (
   const self = kinOf([el], inner, spread);
   const kin = kinWith(el, allowed, self);
   const index = indexOf(ctx);
+  const rect = inClips(el, full, index);
   const root = pinnedRootOf(self, index);
   const chain = chainOf(el, self, index);
   const seen = ctx.pass("cover:seen", () => new Map<Element, boolean>());

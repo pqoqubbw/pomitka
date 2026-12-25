@@ -2274,7 +2274,8 @@ const CASES: readonly { name: string; html: string }[] = [
       </style>
       <div class="dz-window"><div class="dz-card"><h2>Design system</h2><p class="faint" data-expect="contrast:certain">Semantic colors</p></div></div>
       <div class="dz-window"><div class="dz-card lifted"><h2>Design system</h2><p class="faint" data-expect="contrast:certain">Semantic colors</p></div></div>
-      <div class="dz-window"><div class="dz-card lifted sheer"><p class="faint" data-expect="contrast:review">Semantic colors</p></div></div>`,
+      <div class="dz-window"><div class="dz-card lifted sheer"><p class="faint" data-expect="contrast:certain">Semantic colors</p></div></div>
+      <div class="dz-window"><div class="dz-card lifted sheer" style="transform: translateY(-58px)"><p class="faint" data-expect="contrast:review">Semantic colors</p></div></div>`,
     name: "daisyui.com mockup window: an identity transform on the card keeps its text in the flow beside the window dots",
   },
   {

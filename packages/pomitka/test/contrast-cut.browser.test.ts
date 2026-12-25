@@ -2,90 +2,78 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit } from "./helpers";
+import { settle } from "./settle";
 
-const REVIEW = 'data-expect="contrast:review"';
+const LINES =
+  "Shares of the company rose after the report was published late on Tuesday evening";
 
-const FAILS =
-  'data-expect="contrast:certain" data-expect-webkit="contrast:review"';
-
-const PASSES = 'data-expect="" data-expect-webkit="contrast:review"';
-
-const LONG =
-  "Runner files define the compute and the tools that each of your agents can use";
-
-const LINE = "overflow: hidden; white-space: nowrap; text-overflow: ellipsis";
-
-const CLAMP =
-  "display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden";
-
-const scene = (
-  text: string,
-  color: string,
-  expects: string,
-  inner = "",
-  beside = ""
+const page = (
+  after: string,
+  { clip = "", text = "" }: { clip?: string; text?: string }
 ): string => `
-  <div style="position: relative; width: 700px; height: 120px; background: rgb(255, 255, 255)">
-    <div style="position: absolute; left: 0; top: 0; width: 90px; height: 120px; background: linear-gradient(90deg, rgb(90, 90, 90), rgb(255, 255, 255) 12px); filter: grayscale(1)"></div>
-    ${beside}
-    <div style="position: absolute; left: 20px; top: 20px; width: 200px; font: 16px/20px Arial; color: ${color}; ${text}">
-      <span style="${inner}" ${expects}>${LONG}</span>
+  <div style="position: relative; width: 175px; background: #f8f8f8">
+    <div style="overflow: hidden; height: 40px; font: 15px/20px Arial; ${clip}">
+      <span style="${text}">${LINES}</span>
     </div>
+    ${after}
   </div>`;
 
-const DARK =
-  '<div style="position: absolute; left: 240px; top: 0; width: 460px; height: 120px; background: rgb(20, 20, 20)"></div>';
+const block = (extra: string): string =>
+  `<div style="height: 60px; background: #101010; ${extra}"></div>`;
 
-describe("text cut by its box over an uneven background", () => {
+const APART: readonly [string, string][] = [
+  ["text", '<p style="margin: 0; color: #333">By our staff</p>'],
+  ["a dark block", block("")],
+];
+
+const MET: readonly [string, string][] = [
+  [
+    "a block under the lines on screen",
+    page(
+      `<div style="position: absolute; inset: 0">${block("height: 20px")}</div>`,
+      { clip: "position: relative; z-index: 1", text: "color: #444" }
+    ),
+  ],
+  [
+    "a block under an inline box, which cuts nothing",
+    page(block("margin-top: -40px"), {
+      clip: "display: inline",
+      text: "position: relative; color: #444",
+    }),
+  ],
+  [
+    "a block under lines that escape the box",
+    page(block(""), {
+      text: "position: absolute; left: 0; top: 0; color: #444",
+    }),
+  ],
+];
+
+describe("contrast of text that a box cuts off", () => {
   let engine: Engine | null = null;
+
+  const tiers = async (html: string): Promise<string[]> => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    return [...engine.issues.values()].map(({ tier }) => tier);
+  };
 
   afterEach(() => {
     engine?.stop();
     engine = null;
-    document.body.innerHTML = "";
+    document.body.replaceChildren();
   });
 
-  it.each([
-    ["one line with an ellipsis", scene(LINE, "rgb(51, 51, 51)", PASSES)],
-    ["a faint line with an ellipsis", scene(LINE, "rgb(170, 170, 170)", FAILS)],
-    ["a line clamp", scene(CLAMP, "rgb(51, 51, 51)", PASSES)],
-    ["a faint line clamp", scene(CLAMP, "rgb(170, 170, 170)", FAILS)],
-    [
-      "a dark box past the end of the shown part",
-      scene(LINE, "rgb(51, 51, 51)", PASSES, "", DARK),
-    ],
-    [
-      "a line that a person can scroll over a dark box",
-      scene(
-        "overflow: auto; white-space: nowrap",
-        "rgb(51, 51, 51)",
-        REVIEW,
-        "",
-        DARK
-      ),
-    ],
-    [
-      "a track that a script slides inside its box",
-      scene(
-        LINE,
-        "rgb(51, 51, 51)",
-        REVIEW,
-        "display: inline-block; transform: translateX(-10px)"
-      ),
-    ],
-    [
-      "a box that hides the rest of a line without a mark",
-      scene("overflow: hidden; white-space: nowrap", "rgb(51, 51, 51)", REVIEW),
-    ],
-    [
-      "a closed box that shows no line",
-      scene("overflow: hidden; height: 0", "rgb(51, 51, 51)", ""),
-    ],
-  ])("%s", async (_name, html) => {
-    document.body.innerHTML = html;
-    engine = await audit("aa", [contrast]);
+  it.each(APART)("ignores %s below the box", async (_name, after) => {
+    await expect(
+      tiers(page(after, { text: "color: #7f7d7d" }))
+    ).resolves.toStrictEqual(["certain"]);
+  });
 
-    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  it.each(MET)("counts %s", async (_name, html) => {
+    await expect(tiers(html)).resolves.not.toStrictEqual([]);
   });
 });
