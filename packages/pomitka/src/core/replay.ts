@@ -1359,6 +1359,27 @@ const stirred = (el: Element, ctx: RuleContext): boolean => {
   return moving;
 };
 
+const CARRIERS: ReadonlySet<string> = new Set([
+  "backgroundPositionX",
+  "backgroundPositionY",
+  "bottom",
+  "left",
+  "right",
+  "top",
+  "transform",
+  "translate",
+]);
+
+const glidesOver = (el: Element, ctx: RuleContext): boolean =>
+  stirred(el, ctx) &&
+  stirsIn(el).some(
+    ({ effect }) =>
+      effect instanceof KeyframeEffect &&
+      effect
+        .getKeyframes()
+        .some((frame) => Object.keys(frame).some((name) => CARRIERS.has(name)))
+  );
+
 const boxedPseudo = (
   el: Element,
   ctx: RuleContext,
@@ -11404,6 +11425,6 @@ export {
   replayIdle,
   replayKept,
   replayOf,
-  stirred,
+  glidesOver,
   turnedRange,
 };

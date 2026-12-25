@@ -215,7 +215,7 @@ import {
   atRest,
   raised,
   replayOf,
-  stirred,
+  glidesOver,
   turnedRange,
   wakeAtRest,
 } from "../core/replay";
@@ -13399,7 +13399,7 @@ const passing = (el: Element, ctx: RuleContext): boolean => {
 const gleams = (el: Element, found: Finding, ctx: RuleContext): boolean => {
   const swept =
     (found.reason === IMAGE_REASON || found.reason === PSEUDO_REASON) &&
-    CHAIN.some((node) => mayHavePseudos(node, ctx) && stirred(node, ctx));
+    CHAIN.some((node) => mayHavePseudos(node, ctx) && glidesOver(node, ctx));
 
   if (!swept) {
     GLEAMED.delete(el);
