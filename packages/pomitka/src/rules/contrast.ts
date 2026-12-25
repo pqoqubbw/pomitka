@@ -50,6 +50,7 @@ import {
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
+import { heldInside, pictureHeld, switchesPictures } from "../core/deferred";
 import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
@@ -256,6 +257,14 @@ import {
 } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
 import { note } from "../core/sheet";
+import {
+  boxHolds,
+  boxless,
+  mayResize,
+  outgrown,
+  skippedIn,
+  stretched,
+} from "../core/skipped";
 import { lightsByWord } from "../core/split";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
@@ -411,8 +420,10 @@ const SHADOW_REASON = "the text has a shadow";
 
 const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
 
-const FAINT_REASON =
-  "the block it sits in is almost faded out, so it may still be fading in";
+const LAZY_REASON =
+  "the browser has not laid out its section yet, so its background may change";
+
+const FAINT_REASON = "it is almost faded out, so it may still be fading in";
 
 const WORDS_REASON =
   "the text is split into words that may light up one by one as the page scrolls";
@@ -1103,21 +1114,42 @@ const rectOf = (el: Element, ctx: RuleContext): DOMRect => {
   return rect;
 };
 
+type Grown = { rect: DOMRect; section: Element | null; text: Element };
+
+const GROWN: { now: Grown | null } = { now: null };
+
+const growsIn = ({ section, text }: Grown, el: Element): boolean =>
+  section === null ? el.contains(text) : section === el;
+
+const grownBox = (el: Element, box: DOMRect): DOMRect => {
+  const { now } = GROWN;
+
+  if (now === null || !growsIn(now, el)) {
+    return box;
+  }
+
+  const { rect } = now;
+  const left = Math.min(box.left, rect.left);
+  const top = Math.min(box.top, rect.top);
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(box.right, rect.right) - left,
+    Math.max(box.bottom, rect.bottom) - top
+  );
+};
+
 const newFills = (): Map<Element, DOMRect> => new Map();
 
 const fillOf = (el: Element, ctx: RuleContext): DOMRect => {
   const boxes = ctx.slice("contrast:fills", newFills);
-  const cached = boxes.get(el);
-
-  if (cached) {
-    return cached;
-  }
-
-  const box = filledBox(el, readLayer(el, ctx).style, rectOf(el, ctx));
+  const box =
+    boxes.get(el) ?? filledBox(el, readLayer(el, ctx).style, rectOf(el, ctx));
 
   boxes.set(el, box);
 
-  return box;
+  return grownBox(el, box);
 };
 
 const newUpright = (): Map<Element, boolean> => new Map();
@@ -15587,20 +15619,79 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
   return pending;
 };
 
+const BLANK_RATIO = 2;
+
+const heldAround = (
+  el: Element,
+  floor: Element | null,
+  blank: boolean,
+  ctx: RuleContext
+): Element[] => {
+  const held: Element[] = [];
+
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    held.push(
+      ...[at, ...heldInside(at, ctx)].filter((node) => {
+        const state = pictureHeld(node, ctx);
+
+        return state === "yes" || (blank && state === "maybe");
+      })
+    );
+
+    if (at === floor) {
+      return held;
+    }
+  }
+
+  return held;
+};
+
+const NEARLY_OPAQUE = 0.98;
+
+const cardUnder = (text: DOMRect, ctx: RuleContext): Element | null => {
+  const { floor } = floorOf(CHAIN, text, ctx);
+
+  if (floor !== null) {
+    return floor;
+  }
+
+  const remains = CHAIN.reduce(
+    (product, node) => product * readLayer(node, ctx).opacity,
+    1
+  );
+
+  return remains < NEARLY_OPAQUE
+    ? null
+    : (CHAIN.find(
+        (node) =>
+          readLayer(node, ctx).bg.a >= 1 && contains(fillOf(node, ctx), text)
+      ) ?? null);
+};
+
 const awaitsPicture = (
   el: Element,
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
-  const pending =
-    found?.tier === "certain" ? unloadedIn(el.getRootNode(), ctx) : [];
+  if (found?.tier !== "certain") {
+    return found;
+  }
 
-  if (found === null || pending.length === 0) {
+  const switched = switchesPictures(el, ctx);
+  const images = unloadedIn(el.getRootNode(), ctx);
+
+  if (!switched && images.length === 0) {
     return found;
   }
 
   const text = lettersBox(el, ctx);
-  const { floor } = floorOf(CHAIN, text, ctx);
+  const floor = cardUnder(text, ctx);
+  const pending = switched
+    ? [
+        ...images,
+        ...heldAround(el, floor, Number(found.data?.ratio) < BLANK_RATIO, ctx),
+      ]
+    : images;
 
   return pending.some(
     (node) =>
@@ -15639,36 +15730,63 @@ const fadesIn = (el: Element): boolean => {
 const wordsIn = (el: Element): number =>
   (el.textContent ?? "").replaceAll(/\s+/gu, "").length;
 
-const faintBlockOf = (el: Element, ctx: RuleContext): Element | null => {
-  for (let at = parentOf(el); at !== null; at = parentOf(at)) {
-    const { opacity } = readLayer(at, ctx);
+const USABLE = [
+  PRESSABLE,
+  "input",
+  "textarea",
+  "select",
+  '[contenteditable]:not([contenteditable="false"])',
+  '[tabindex="0"]',
+  ...[
+    "checkbox",
+    "gridcell",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "option",
+    "radio",
+    "slider",
+    "switch",
+    "tab",
+    "treeitem",
+  ].map((role) => `[role="${role}"]`),
+].join(", ");
 
-    if (opacity < FAINT) {
-      return closestOf(at, PRESSABLE) === null &&
-        wordsIn(at) > wordsIn(el) &&
-        (opacity < NEARLY_GONE || fadesIn(at))
-        ? at
-        : null;
-    }
+const isFaintBlock = (at: Element, el: Element, ctx: RuleContext): boolean => {
+  const { opacity } = readLayer(at, ctx);
+
+  return (
+    opacity < FAINT &&
+    closestOf(at, USABLE) === null &&
+    motionIn([at], ctx).states.length === 0 &&
+    (opacity < NEARLY_GONE || (wordsIn(at) > wordsIn(el) && fadesIn(at)))
+  );
+};
+
+type DimStep = { at: Element; block: boolean };
+
+const dimSteps = (el: Element, ctx: RuleContext): DimStep[] => {
+  const dims: DimStep[] = [];
+
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    dims.push({ at, block: isFaintBlock(at, el, ctx) });
   }
 
-  return null;
+  return dims.slice(0, dims.findLastIndex(({ block }) => block) + 1);
 };
 
 const passesUnfaded = (
   el: Element,
-  block: Element,
+  dims: readonly DimStep[],
   ctx: RuleContext
 ): boolean => {
   const last = { ...LAST };
 
   try {
-    for (
-      let at = parentOf(el);
-      at !== null && block.contains(at);
-      at = parentOf(at)
-    ) {
-      HELD.set(at, 1);
+    for (const { at, block } of dims) {
+      if (block || (readLayer(at, ctx).opacity >= FAINT && fadesIn(at))) {
+        HELD.set(at, 1);
+      }
     }
 
     return checkWith(el, ctx)?.tier !== "certain";
@@ -15683,9 +15801,9 @@ const faintly = (
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
-  const block = found?.tier === "certain" ? faintBlockOf(el, ctx) : null;
+  const dims = found?.tier === "certain" ? dimSteps(el, ctx) : [];
 
-  return found !== null && block !== null && passesUnfaded(el, block, ctx)
+  return found !== null && dims.length > 0 && passesUnfaded(el, dims, ctx)
     ? asReveal(found, FAINT_REASON)
     : found;
 };
@@ -15957,7 +16075,34 @@ const atHome = (
   return found;
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const unlaidOf = (found: Finding): Finding => ({
+  ...found,
+  reason: LAZY_REASON,
+  tier: "review",
+});
+
+const LAZY_TEXT: { now: Grown | null } = { now: null };
+
+const failsGrown = (el: Element, ctx: RuleContext): Finding | null => {
+  if (LAZY_TEXT.now === null) {
+    return null;
+  }
+
+  const last = { ...LAST };
+
+  try {
+    GROWN.now = LAZY_TEXT.now;
+
+    const found = checkWith(el, ctx);
+
+    return found === null ? null : unlaidOf(found);
+  } finally {
+    GROWN.now = null;
+    Object.assign(LAST, last);
+  }
+};
+
+const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
   if (flatClosestOf(el, SILENT) !== null) {
     return null;
   }
@@ -16030,7 +16175,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
     const awake = awakened(el, calmed(el, found, ctx), ctx);
     const loaded = awaitsPicture(el, underItsTwin(el, awake), ctx);
-    const seen = faintly(el, loaded, ctx);
+    const seen = faintly(el, loaded, ctx) ?? failsGrown(el, ctx);
     const kept = remember(el, ctx, onceShown(el, byWord(el, seen, ctx), ctx));
 
     return atHome(
@@ -16049,6 +16194,115 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     FADE.clear();
     TEXT_BOX.node = null;
     TEXT_BOX.rect = null;
+  }
+};
+
+const newLayered = (): Map<Element, boolean> => new Map();
+
+const layeredIn = (section: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("contrast:lazy", newLayered);
+  const layered = known.get(section) ?? stretched(section);
+
+  known.set(section, layered);
+
+  return layered;
+};
+
+const ownFloor = (
+  el: Element,
+  rect: DOMRect,
+  section: Element,
+  ctx: RuleContext
+): boolean => {
+  let hasFloor = false;
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (at === section) {
+      return (
+        (hasFloor || readLayer(at, ctx).bg.a >= 1) && !layeredIn(section, ctx)
+      );
+    }
+
+    if (boxless(at)) {
+      continue;
+    }
+
+    if (!boxHolds(rectOf(at, ctx), rect)) {
+      return false;
+    }
+
+    hasFloor ||= readLayer(at, ctx).bg.a >= 1;
+  }
+
+  return false;
+};
+
+const resizes = (section: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("contrast:resizes", newLayered);
+  const resized = known.get(section) ?? mayResize(section);
+
+  known.set(section, resized);
+
+  return resized;
+};
+
+const onPicture = (el: Element, ctx: RuleContext): boolean => {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    const layer = readLayer(at, ctx);
+
+    if (layer.image !== null) {
+      return true;
+    }
+
+    if (layer.bg.a >= 1) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+const unlaidFill = (el: Element, ctx: RuleContext): boolean => {
+  const section = skippedIn(el);
+
+  return (
+    section !== null &&
+    resizes(section, ctx) &&
+    (onPicture(el, ctx) || layeredIn(section, ctx))
+  );
+};
+
+const asked = (found: Finding | null): Finding | null =>
+  found?.tier === "certain" ? unlaidOf(found) : found;
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const unlaid = outgrown(el, () => rectOf(el, ctx));
+
+  if (unlaid === null) {
+    const found = checkNow(el, ctx);
+
+    return found?.tier === "certain" && unlaidFill(el, ctx)
+      ? asked(found)
+      : found;
+  }
+
+  const { rect, section } = unlaid;
+
+  try {
+    if (ownFloor(el, rect, section, ctx)) {
+      GROWN.now = { rect, section, text: el };
+    } else {
+      LAZY_TEXT.now = { rect, section: null, text: el };
+    }
+
+    const found = checkNow(el, ctx);
+
+    homedOf(ctx).delete(el);
+
+    return asked(found);
+  } finally {
+    GROWN.now = null;
+    LAZY_TEXT.now = null;
   }
 };
 
@@ -16143,7 +16397,8 @@ const UNKNOWN_LINES: Record<string, string> = {
   [NATIVE_REASON]: "Safari draws this control natively",
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
-  [FAINT_REASON]: "Its block is almost faded out",
+  [LAZY_REASON]: "Its section is not laid out yet",
+  [FAINT_REASON]: "It is almost faded out",
   [SCHEME_REASON]: "The background follows the color scheme",
   [BEHIND_REASON]: "A backdrop shows through",
   [TOP_REASON]: "It opens above a faded wrapper",

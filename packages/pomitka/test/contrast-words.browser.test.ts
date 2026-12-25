@@ -142,7 +142,7 @@ describe("text split into words", () => {
     [
       "text at eight percent opacity",
       page(
-        `<div style="opacity: 0.08"><h2 ${FAILS}>World's most comfortable socks</h2></div>`
+        `<div style="opacity: 0.08"><h2 data-expect="contrast:review">World's most comfortable socks</h2></div>`
       ),
     ],
   ])("%s", async (_name, html) => {

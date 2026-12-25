@@ -55,6 +55,7 @@ import {
   paintsBelow,
   paintsOver,
   raisedIn,
+  precedes,
 } from "./order";
 import { pinsAt } from "./pinned";
 import { noteImages } from "./pixels";
@@ -66,6 +67,7 @@ import {
   pulsesOf,
   shadowsOf,
 } from "./pulse";
+import { outgrown, skippedIn } from "./skipped";
 import { SVG_NS } from "./text";
 import { planeOf, steadyBox } from "./tilt";
 
@@ -5953,18 +5955,73 @@ const inClips = (el: Element, rect: DOMRect, index: Index): DOMRect => {
   return seen;
 };
 
+const flowsAfter = (node: Element, section: Element): boolean => {
+  if (
+    section.contains(node) ||
+    !precedes(section, node) ||
+    node.getBoundingClientRect().top <
+      section.getBoundingClientRect().bottom - 1
+  ) {
+    return false;
+  }
+
+  for (
+    let at: Element | null = node;
+    at !== null && !at.contains(section);
+    at = flatParentOf(at)
+  ) {
+    const { position } = getComputedStyle(at);
+
+    if (position !== "static" && position !== "relative") {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const spillsBefore = (node: Element, section: Element): boolean => {
+  const own = skippedIn(node);
+
+  return (
+    own !== null &&
+    !own.contains(section) &&
+    flowsAfter(section, own) &&
+    node.getBoundingClientRect().bottom >
+      section.getBoundingClientRect().top + 1
+  );
+};
+
+const pastLazy = (
+  el: Element,
+  rect: DOMRect,
+  harmless: Harmless | null
+): Harmless | null => {
+  const section = outgrown(el, () => rect)?.section ?? skippedIn(el);
+
+  if (section === null) {
+    return harmless;
+  }
+
+  return (node, style, shadow, away, spill, at) =>
+    flowsAfter(node, section) ||
+    spillsBefore(node, section) ||
+    harmless?.(node, style, shadow, away, spill, at) === true;
+};
+
 const overlapped = (
   el: Element,
   full: DOMRect,
   ctx: RuleContext,
   allowed: readonly Element[],
   onTop: boolean,
-  harmless: Harmless | null,
+  given: Harmless | null,
   rooted: boolean,
   inner: boolean,
   spread: boolean,
   whole: boolean
 ): boolean => {
+  const harmless = pastLazy(el, full, given);
   const self = kinOf([el], inner, spread);
   const kin = kinWith(el, allowed, self);
   const index = indexOf(ctx);
