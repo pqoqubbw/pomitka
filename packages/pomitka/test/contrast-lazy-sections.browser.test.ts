@@ -91,6 +91,36 @@ describe("contrast in a section the browser has not laid out yet", () => {
       [],
     ],
     [
+      "asks about dim links on the fill of a wrapper, then fails them",
+      `<div style="${NAVY}"><footer style="${LAZY}">${lines("a", DIM)}</footer></div>`,
+      [...rows("certain", 0, 2), ...rows("review", 2)],
+      rows("certain"),
+    ],
+    [
+      "passes light links centered in a footer that is taller than its placeholder",
+      `<footer style="${LAZY} ${NAVY}; display: flex; align-items: center"><div>${lines("a", WHITE)}</div></footer>`,
+      [],
+      [],
+    ],
+    [
+      "passes light links at the end of a footer that is taller than its placeholder",
+      `<footer style="${LAZY} ${NAVY}; display: flex; align-items: flex-end"><div>${lines("a", WHITE)}</div></footer>`,
+      [],
+      [],
+    ],
+    [
+      "passes light text on the fill of its own lazy box",
+      `<p id="a0" style="content-visibility: auto; ${NAVY}; color: ${WHITE}">One line of text</p>`,
+      [],
+      [],
+    ],
+    [
+      "passes light headings that have no box of their own (doughguy.co)",
+      `<footer style="${LAZY} ${NAVY}">${lines("a", WHITE).replaceAll("<p", "<div><b").replaceAll("</p>", "</b></div>").replaceAll('style="', 'style="display: contents; ')}</footer>`,
+      [],
+      [],
+    ],
+    [
       "judges each of three sections that follow each other on its own fill",
       `<section style="${LAZY} ${NAVY}">${lines("a", WHITE)}</section>
        <section style="${LAZY} background: rgb(255, 255, 255)">${lines("b", DARK)}</section>
@@ -112,9 +142,9 @@ describe("contrast in a section the browser has not laid out yet", () => {
       [],
     ],
     [
-      "passes dark links that leave a wrapper of fixed height",
+      "asks about dark links that leave a dark wrapper of fixed height, then passes them",
       `<div style="height: 60px; ${NAVY}"><section style="${LAZY} padding-top: 60px">${lines("a", DARK)}</section></div>`,
-      [],
+      rows("review", 2),
       [],
     ],
     [

@@ -8,29 +8,91 @@ const boxHolds = (box: DOMRect, rect: DOMRect): boolean =>
   rect.top >= box.top - 1 &&
   rect.bottom <= box.bottom + 1;
 
+type Outgrown = { rect: DOMRect; section: Element };
+
+const wordsBox = (el: Element): DOMRect => {
+  const boxes = [...el.childNodes]
+    .filter((node) => node.nodeType === Node.TEXT_NODE)
+    .map((node) => {
+      const range = document.createRange();
+
+      range.selectNodeContents(node);
+
+      return range.getBoundingClientRect();
+    })
+    .filter(({ width }) => width > 0);
+
+  if (boxes.length === 0) {
+    return el.getBoundingClientRect();
+  }
+
+  const left = Math.min(...boxes.map((box) => box.left));
+  const top = Math.min(...boxes.map((box) => box.top));
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(...boxes.map((box) => box.right)) - left,
+    Math.max(...boxes.map((box) => box.bottom)) - top
+  );
+};
+
+const boxless = (el: Element): boolean =>
+  getComputedStyle(el).display === "contents";
+
+const boxedOf = (el: Element): Element => {
+  let at = el;
+
+  for (
+    let above = flatParentOf(at);
+    above !== null && boxless(at);
+    above = flatParentOf(at)
+  ) {
+    at = above;
+  }
+
+  return at;
+};
+
+const lazyBox = (el: Element): DOMRect | null =>
+  getComputedStyle(el).contentVisibility === "auto"
+    ? el.getBoundingClientRect()
+    : null;
+
+const outgrownSelf = (section: Element, el: Element): Outgrown | null => {
+  const box = lazyBox(section);
+  const rect = box === null ? null : wordsBox(el);
+
+  return box === null || rect === null || boxHolds(box, rect)
+    ? null
+    : { rect, section };
+};
+
 const outgrown = (
   el: Element,
   rectNow: () => DOMRect = () => el.getBoundingClientRect()
-): Element | null => {
-  if (
-    typeof el.checkVisibility !== "function" ||
-    el.checkVisibility(PAINTED) ||
-    !el.checkVisibility()
-  ) {
+): Outgrown | null => {
+  if (typeof el.checkVisibility !== "function") {
     return null;
   }
 
-  const rect = rectNow();
+  const boxed = el.checkVisibility() ? el : boxedOf(el);
 
-  for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
-    if (getComputedStyle(node).contentVisibility !== "auto") {
-      continue;
-    }
+  if (!boxed.checkVisibility()) {
+    return null;
+  }
 
-    const box = node.getBoundingClientRect();
+  if (boxed.checkVisibility(PAINTED)) {
+    return outgrownSelf(boxed, el);
+  }
 
-    if (!boxHolds(box, rect)) {
-      return rect.top >= box.top - 1 && rect.left >= box.left - 1 ? node : null;
+  const rect = boxed === el ? rectNow() : wordsBox(el);
+
+  for (let node = flatParentOf(boxed); node; node = flatParentOf(node)) {
+    const box = lazyBox(node);
+
+    if (box !== null && !boxHolds(box, rect)) {
+      return { rect, section: node };
     }
   }
 
@@ -71,4 +133,4 @@ const stretched = (lazy: Element): boolean => {
   );
 };
 
-export { boxHolds, outgrown, stretched };
+export { boxHolds, boxless, outgrown, stretched };

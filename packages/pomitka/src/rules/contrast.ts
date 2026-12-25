@@ -256,7 +256,7 @@ import {
 } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
 import { note } from "../core/sheet";
-import { boxHolds, outgrown, stretched } from "../core/skipped";
+import { boxHolds, boxless, outgrown, stretched } from "../core/skipped";
 import { lightsByWord } from "../core/split";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
@@ -1107,22 +1107,30 @@ const rectOf = (el: Element, ctx: RuleContext): DOMRect => {
   return rect;
 };
 
-const GROWN: { rect: DOMRect | null; section: Element | null } = {
-  rect: null,
-  section: null,
-};
+type Grown = { rect: DOMRect; section: Element | null; text: Element };
+
+const GROWN: { now: Grown | null } = { now: null };
+
+const growsIn = ({ section, text }: Grown, el: Element): boolean =>
+  section === null ? el.contains(text) : section === el;
 
 const grownBox = (el: Element, box: DOMRect): DOMRect => {
-  const { rect, section } = GROWN;
+  const { now } = GROWN;
 
-  return rect === null || section !== el
-    ? box
-    : new DOMRect(
-        box.left,
-        box.top,
-        Math.max(box.right, rect.right) - box.left,
-        Math.max(box.bottom, rect.bottom) - box.top
-      );
+  if (now === null || !growsIn(now, el)) {
+    return box;
+  }
+
+  const { rect } = now;
+  const left = Math.min(box.left, rect.left);
+  const top = Math.min(box.top, rect.top);
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(box.right, rect.right) - left,
+    Math.max(box.bottom, rect.bottom) - top
+  );
 };
 
 const newFills = (): Map<Element, DOMRect> => new Map();
@@ -15885,6 +15893,27 @@ const atHome = (
   return found;
 };
 
+const LAZY_TEXT: { now: Grown | null } = { now: null };
+
+const failsGrown = (el: Element, ctx: RuleContext): Finding | null => {
+  if (LAZY_TEXT.now === null) {
+    return null;
+  }
+
+  const last = { ...LAST };
+
+  try {
+    GROWN.now = LAZY_TEXT.now;
+
+    const found = checkWith(el, ctx);
+
+    return found?.tier === "certain" ? found : null;
+  } finally {
+    GROWN.now = null;
+    Object.assign(LAST, last);
+  }
+};
+
 const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
   if (flatClosestOf(el, SILENT) !== null) {
     return null;
@@ -15958,7 +15987,7 @@ const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
 
     const awake = awakened(el, calmed(el, found, ctx), ctx);
     const loaded = awaitsPicture(el, underItsTwin(el, awake), ctx);
-    const seen = faintly(el, loaded, ctx);
+    const seen = faintly(el, loaded, ctx) ?? failsGrown(el, ctx);
     const kept = remember(el, ctx, onceShown(el, byWord(el, seen, ctx), ctx));
 
     return atHome(
@@ -16006,6 +16035,10 @@ const ownFloor = (
       );
     }
 
+    if (boxless(at)) {
+      continue;
+    }
+
     if (!boxHolds(rectOf(at, ctx), rect)) {
       return false;
     }
@@ -16017,20 +16050,21 @@ const ownFloor = (
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  const section = outgrown(el, () => rectOf(el, ctx));
+  const unlaid = outgrown(el, () => rectOf(el, ctx));
 
-  if (section === null) {
+  if (unlaid === null) {
     return checkNow(el, ctx);
   }
 
-  const rect = rectOf(el, ctx);
-
-  if (ownFloor(el, rect, section, ctx)) {
-    GROWN.rect = rect;
-    GROWN.section = section;
-  }
+  const { rect, section } = unlaid;
 
   try {
+    if (ownFloor(el, rect, section, ctx)) {
+      GROWN.now = { rect, section, text: el };
+    } else {
+      LAZY_TEXT.now = { rect, section: null, text: el };
+    }
+
     const found = checkNow(el, ctx);
 
     homedOf(ctx).delete(el);
@@ -16039,8 +16073,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       ? { ...found, reason: LAZY_REASON, tier: "review" }
       : found;
   } finally {
-    GROWN.rect = null;
-    GROWN.section = null;
+    GROWN.now = null;
+    LAZY_TEXT.now = null;
   }
 };
 

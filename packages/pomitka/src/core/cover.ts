@@ -5956,7 +5956,12 @@ const inClips = (el: Element, rect: DOMRect, index: Index): DOMRect => {
 };
 
 const flowsAfter = (node: Element, section: Element): boolean => {
-  if (section.contains(node) || !precedes(section, node)) {
+  if (
+    section.contains(node) ||
+    !precedes(section, node) ||
+    node.getBoundingClientRect().top <
+      section.getBoundingClientRect().bottom - 1
+  ) {
     return false;
   }
 
@@ -5980,11 +5985,13 @@ const pastLazy = (
   rect: DOMRect,
   harmless: Harmless | null
 ): Harmless | null => {
-  const section = outgrown(el, () => rect);
+  const lazy = outgrown(el, () => rect);
 
-  if (section === null) {
+  if (lazy === null) {
     return harmless;
   }
+
+  const { section } = lazy;
 
   return (node, style, shadow, away, spill, at) =>
     flowsAfter(node, section) ||
