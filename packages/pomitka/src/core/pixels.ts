@@ -135,6 +135,45 @@ const stillPng = (bytes: Uint8Array): boolean => {
   return false;
 };
 
+const GIF_TABLE = 0x80;
+
+const GIF_EXTRA = 0x21;
+
+const GIF_FRAME = 0x2c;
+
+const GIF_END = 0x3b;
+
+const paletteOf = (flags: number): number =>
+  Math.floor(flags / GIF_TABLE) % 2 === 1 ? 3 * 2 ** ((flags % 8) + 1) : 0;
+
+const pastBlocks = (bytes: Uint8Array, from: number): number => {
+  let at = from;
+
+  while ((bytes[at] ?? 0) > 0) {
+    at += (bytes[at] ?? 0) + 1;
+  }
+
+  return at + 1;
+};
+
+const stillGif = (bytes: Uint8Array): boolean => {
+  let at = 13 + paletteOf(bytes[10] ?? 0);
+  let frames = 0;
+
+  while (at < bytes.length && bytes[at] !== GIF_END) {
+    if (bytes[at] === GIF_EXTRA) {
+      at = pastBlocks(bytes, at + 2);
+    } else if (bytes[at] === GIF_FRAME) {
+      frames += 1;
+      at = pastBlocks(bytes, at + 11 + paletteOf(bytes[at + 9] ?? 0));
+    } else {
+      return false;
+    }
+  }
+
+  return frames === 1;
+};
+
 const stillWebp = (bytes: Uint8Array): boolean =>
   textOf(bytes, 12, 16) !== "VP8X" ||
   Math.floor((bytes[20] ?? 0) / 2) % 2 === 0;
@@ -230,6 +269,10 @@ const kindOf = (bytes: Uint8Array): "raster" | "svg" | null => {
 
   if (bytes[0] === BYTE && bytes[1] === 0xd8) {
     return "raster";
+  }
+
+  if (textOf(bytes, 0, 4) === "GIF8") {
+    return stillGif(bytes) ? "raster" : null;
   }
 
   if (textOf(bytes, 0, 4) === "RIFF" && textOf(bytes, 8, 12) === "WEBP") {

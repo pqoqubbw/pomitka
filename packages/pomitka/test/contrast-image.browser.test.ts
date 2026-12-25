@@ -82,49 +82,8 @@ const animatedWebpUrl = (): string => {
   return blobUrl([bytes], "image/webp");
 };
 
-const gifUrl = (): string =>
-  blobUrl(
-    [
-      Uint8Array.of(
-        71,
-        73,
-        70,
-        56,
-        57,
-        97,
-        1,
-        0,
-        1,
-        0,
-        128,
-        0,
-        0,
-        255,
-        255,
-        255,
-        0,
-        0,
-        0,
-        44,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        1,
-        0,
-        0,
-        2,
-        2,
-        68,
-        1,
-        0,
-        59
-      ),
-    ],
-    "image/gif"
-  );
+const MOVING_GIF =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7";
 
 const verdict = (engine: Engine): string => {
   const el = document.querySelector("[data-probe]");
@@ -238,7 +197,7 @@ describe("contrast on background images", () => {
         ),
       "",
     ],
-    ["a gif", gifUrl, ""],
+    ["a gif with two frames", () => MOVING_GIF, ""],
     ["an animated png", apngUrl, ""],
     ["an animated webp", animatedWebpUrl, ""],
   ])("does not read %s", async (_, url, size) => {

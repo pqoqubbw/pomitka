@@ -24,7 +24,7 @@ const NOISE =
   "url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAGElEQVR42mNgYGD4//9/Q0ODg4MDA3EcAByIFPWz814pAAAAAElFTkSuQmCC')";
 
 const ARROW =
-  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7";
 
 const tinted = (fill: string): string => {
   const canvas = document.createElement("canvas");
