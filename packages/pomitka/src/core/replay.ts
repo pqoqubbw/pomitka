@@ -6985,22 +6985,40 @@ const staysInside = (el: Element, style: CSSStyleDeclaration): boolean =>
   style.outlineStyle === "none" &&
   style.borderImageSource === "none";
 
-const flooredIn = (el: Element, scene: Scene): boolean => {
+const PARTLY_FILLED = /^(?:inline-)?table(?!-cell)/u;
+
+const fillsBox = (el: Element, style: CSSStyleDeclaration): boolean =>
+  !PARTLY_FILLED.test(style.display) && tagOf(el) !== "fieldset";
+
+const cutsOff = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  area: DOMRect
+): boolean => {
+  if (!clips(style)) {
+    return false;
+  }
+
+  const rect = el.getBoundingClientRect();
+  const edge = Math.max(...SIDES.map((side) => widthOf(style, side)));
+
+  return !within(area, shrunk(rect, Math.max(edge, cornerCut(style, rect))));
+};
+
+const flooredIn = (el: Element, { area, chain, frame }: Scene): boolean => {
+  if (frame !== null && frame.turn !== 0) {
+    return false;
+  }
+
   let held = false;
 
-  for (const at of scene.chain.slice(scene.chain.indexOf(el)).toReversed()) {
+  for (const at of chain.slice(chain.indexOf(el)).toReversed()) {
     const style = getComputedStyle(at);
 
-    const solid =
-      alphaOf(style.backgroundColor) === 1 &&
-      style.backgroundClip !== "text" &&
-      style.visibility === "visible" &&
-      within(
-        scene.area,
-        flatRect(at.getBoundingClientRect(), scene.frame, slipFor(scene, at))
-      );
-
-    held = (held || solid) && (at === el || !toned(style));
+    held =
+      ((held && !cutsOff(at, style, area)) ||
+        (fillsBox(at, style) && opaqueOver(at, style, area))) &&
+      (at === el || !toned(style));
   }
 
   return held;
