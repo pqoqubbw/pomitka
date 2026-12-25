@@ -39,7 +39,7 @@ import {
   pseudoBox,
   blinks,
   pulsesIn,
-  quiet,
+  wordless,
   shadowTones,
   castsOver,
   griddedBox,
@@ -54,6 +54,7 @@ import {
   filledBox,
   insideCorners,
   legendOf,
+  outlines,
   TABLES,
 } from "./fills";
 import type { Free } from "./fills";
@@ -658,11 +659,10 @@ const haloOf = (style: CSSStyleDeclaration): number => {
         return Math.max(Math.abs(x), Math.abs(y)) + blur * 2 + Math.abs(spread);
       })
     : [];
-  const outline =
-    style.outlineStyle === "none"
-      ? 0
-      : (leadingNumber(style.outlineWidth) || 0) +
-        Math.abs(leadingNumber(style.outlineOffset) || 0);
+  const outline = outlines(style)
+    ? leadingNumber(style.outlineWidth) +
+      Math.abs(leadingNumber(style.outlineOffset) || 0)
+    : 0;
 
   return Math.max(outline, ...shadows);
 };
@@ -1199,7 +1199,7 @@ const outlined = (
 ): boolean => {
   const width = leadingNumber(style.outlineWidth) || 0;
 
-  if (style.outlineStyle === "none" || width === 0) {
+  if (!outlines(style)) {
     return false;
   }
 
@@ -1329,7 +1329,7 @@ const apart = (
     style.position === "absolute" &&
     !visibleShadow(style.boxShadow) &&
     !pulsed(el, style) &&
-    style.outlineStyle === "none" &&
+    !outlines(style) &&
     (tiles ?? [reach]).every((part) => !meets(part, grown(area, APART)))
   );
 };
@@ -1407,7 +1407,7 @@ const boxedPseudo = (
       !ghost(el, style) &&
       !apart(el, style, area) &&
       (drawsBox(el, style) ||
-        (!quiet(style) &&
+        (!wordless(style) &&
           (inked ||
             (style.position !== "static" && style.position !== "relative"))))
     ) {
@@ -1495,15 +1495,20 @@ const oddMask = (style: CSSStyleDeclaration): boolean => {
 const blursOf = (filter: string): number[] =>
   [...filter.matchAll(BLUR)].map((match) => Number(match.groups?.radius ?? 0));
 
+const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
+
 const oddShape = (
   style: CSSStyleDeclaration,
-  soft = false,
-  gate = false
+  {
+    drops = false,
+    gate = false,
+    soft = false,
+  }: { drops?: boolean; gate?: boolean; soft?: boolean }
 ): boolean =>
   !(style.clipPath === "none" || SHAPE.test(style.clipPath)) ||
   style.clipPath.includes("url(") ||
   (oddMask(style) && !gate) ||
-  (!inertFilter(style.filter) &&
+  (!(drops || inertFilter(style.filter)) &&
     filtersOf(style.filter).some(
       (name) => !(TONAL.has(name) || (soft && name === "blur"))
     )) ||
@@ -2308,7 +2313,7 @@ const fancy = (style: CSSStyleDeclaration): boolean =>
   tinted(style.color) ||
   style.mixBlendMode !== "normal" ||
   !flatTurn(style) ||
-  !(style.outlineStyle === "none" || style.outlineWidth === "0px") ||
+  outlines(style) ||
   offBase(style, baseOf(), "clip-rule");
 
 const effectsIn = (el: Element, sketch: Sketch): string | null => {
@@ -3709,6 +3714,15 @@ const selfPainted = ({ el, rect, style }: Node, scene: Scene): boolean =>
   (outlined(style, rect, scene.reach) && !focusRing(el)) ||
   marked(el, style, scene);
 
+const dropsBelow = ({ el, rect, style }: Node, scene: Scene): boolean =>
+  DROPS_ONLY.test(style.filter) &&
+  alphaOf(style.backgroundColor) === 1 &&
+  style.backgroundClip === "border-box" &&
+  style.visibility === "visible" &&
+  within(scene.reach, rect) &&
+  roundHolds(style, rect, scene.reach) &&
+  pinsWith(scene, el);
+
 const unfit = (node: Node, scene: Scene): boolean => {
   const { el, style } = node;
 
@@ -3717,11 +3731,11 @@ const unfit = (node: Node, scene: Scene): boolean => {
     selfPainted(node, scene) ||
     !(leveled(el, scene.frame) || spun(node, scene)) ||
     style.translate.split(" ").length > 2 ||
-    oddShape(
-      style,
-      unscaled(scene) && !scene.inChain.has(el),
-      gates(el, style, scene) || idleMask(el, style, scene)
-    ) ||
+    oddShape(style, {
+      drops: dropsBelow(node, scene),
+      gate: gates(el, style, scene) || idleMask(el, style, scene),
+      soft: unscaled(scene) && !scene.inChain.has(el),
+    }) ||
     oddGlass(el, style, scene) ||
     offPalette(style) ||
     torn(el, style)
@@ -3800,17 +3814,17 @@ const repeatable = (
 ): boolean =>
   host.display !== "contents" &&
   scene.frame === null &&
-  style.content === '""' &&
+  wordless(style) &&
   el.namespaceURI !== SVG_NS &&
   (style.getPropertyValue("zoom") || "1") === "1" &&
   MARGINS.every((name) => OFFSET.test(style.getPropertyValue(name))) &&
   !offBase(style, baseOf(), "") &&
   !oddBox(style) &&
-  !oddShape(style, unscaled(scene)) &&
+  !oddShape(style, { soft: unscaled(scene) }) &&
   !offPalette(style) &&
   frostIn(style) !== null &&
   (frostIn(style) === 0 || underRoot(el) === null) &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   !CONTAINED.test(style.contain);
 
 const copied = (
@@ -4027,7 +4041,7 @@ const railed = (
     !slid(style) ||
     alphaOf(style.backgroundColor) > 0 ||
     style.backgroundImage !== "none" ||
-    style.outlineStyle !== "none" ||
+    outlines(style) ||
     visibleShadow(style.boxShadow) ||
     grouped(style) ||
     widthOf(style, "top") > 0 ||
@@ -4116,7 +4130,7 @@ const parkedClear = (
     scene.pin === null &&
     !visibleShadow(style.boxShadow) &&
     style.filter === "none" &&
-    style.outlineStyle === "none" &&
+    !outlines(style) &&
     foreAbove(el, { last, style }, scene.el) &&
     !scene.chain
       .slice(scene.chain.indexOf(el) + 1)
@@ -4148,7 +4162,7 @@ const besideText = (
   scene.glass === null &&
   !visibleShadow(style.boxShadow) &&
   style.filter === "none" &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   backdropOf(style) === "none" &&
   staysAside(el, host, style, name) &&
   (!scene.chain
@@ -4179,7 +4193,7 @@ const inOtherTracks = (
     scene.glass === null &&
     !visibleShadow(style.boxShadow) &&
     style.filter === "none" &&
-    style.outlineStyle === "none" &&
+    !outlines(style) &&
     backdropOf(style) === "none"
       ? griddedBox(el, style)
       : null;
@@ -4231,7 +4245,7 @@ const frostedOver = (
   backdropOf(style) !== "none";
 
 const bareFore = (style: CSSStyleDeclaration, inChain: boolean): boolean =>
-  quiet(style) ||
+  wordless(style) ||
   (inChain && (style.position === "static" || style.position === "relative"));
 
 const ANY_TONE: Bound = [
@@ -4312,6 +4326,11 @@ const frostedTones = (
 };
 
 const MOVES: ReadonlySet<string> = new Set([
+  "borderBottomLeftRadius",
+  "borderBottomRightRadius",
+  "borderRadius",
+  "borderTopLeftRadius",
+  "borderTopRightRadius",
   "composite",
   "computedOffset",
   "easing",
@@ -4343,10 +4362,10 @@ const murkOf = (
 
   if (
     !onlyMoves(stirs) ||
-    style.content !== '""' ||
+    !wordless(style) ||
     style.filter !== "none" ||
     (frosted && (over || underRoot(el) !== null)) ||
-    style.outlineStyle !== "none" ||
+    outlines(style) ||
     visibleShadow(style.boxShadow)
   ) {
     return { alpha: 1, tones: ANY_TONE };
@@ -4758,7 +4777,6 @@ const hazeFor = (node: Node, scene: Scene): Haze | null => {
 };
 
 const CASTERS: ReadonlySet<string> = new Set(["canvas", "img", "svg", "video"]);
-const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
 
 const enfolds = (outer: Element, inner: Element): boolean => {
   let at: Element | null = inner;
@@ -6585,7 +6603,7 @@ const bareLayer = (style: CSSStyleDeclaration): boolean =>
   !paintsBox(style) &&
   !grouped(style) &&
   !tilted(style) &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   style.display !== "contents" &&
   style.display !== "inline" &&
   radiiOf(style).length === 0;
@@ -7078,7 +7096,7 @@ const staysInside = (el: Element, style: CSSStyleDeclaration): boolean =>
   !tilted(style) &&
   !SPREADS.test(style.filter) &&
   !visibleShadow(style.boxShadow) &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   style.borderImageSource === "none";
 
 const PARTLY_FILLED = /^table-(?!ca|ce)/u;
@@ -7451,7 +7469,7 @@ const flatFill = (style: CSSStyleDeclaration): boolean =>
   style.backgroundImage === "none" &&
   ["border-box", "padding-box"].includes(style.backgroundClip) &&
   !style.boxShadow.includes("inset") &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   !tinted(style.backgroundColor) &&
   !shaped(style);
 
@@ -7510,7 +7528,7 @@ const boxTones = (
     shadows === null ||
     style.boxShadow.includes("inset") ||
     style.backgroundImage !== "none" ||
-    style.outlineStyle !== "none" ||
+    outlines(style) ||
     style.filter !== "none" ||
     masked(style) ||
     backdropOf(style) !== "none" ||
@@ -8393,7 +8411,7 @@ const bareRim = (style: CSSStyleDeclaration): boolean =>
   alphaOf(style.backgroundColor) === 0 &&
   style.backgroundImage === "none" &&
   !visibleShadow(style.boxShadow) &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   bordered(style) &&
   !grouped(style) &&
   slid(style);
@@ -8559,7 +8577,7 @@ const spillBelow = (style: CSSStyleDeclaration): number | null => {
 
   return haze === null ||
     !inwardShadow(style) ||
-    style.outlineStyle !== "none" ||
+    outlines(style) ||
     style.borderImageSource !== "none" ||
     !["", "none"].includes(style.getPropertyValue(REFLECT))
     ? null
@@ -9115,7 +9133,7 @@ const inert = (
   el.namespaceURI !== SVG_NS &&
   (!paintsBox(style) || lettersOnly(el, style)) &&
   !conjures(el, style) &&
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   style.display !== "list-item" &&
   backdropOf(style) === "none" &&
   !barred(el, style) &&
@@ -9144,6 +9162,12 @@ const partOf = (scene: Scene, el: Element, loose: boolean): Part => {
 
   return loose ? SUNK_PART[sinkOf(scene, el)] : "draw";
 };
+
+const vacant = (el: Element, { filter }: CSSStyleDeclaration): boolean =>
+  !filter.includes("url(") &&
+  el.childElementCount === 0 &&
+  !ownWords(el) &&
+  movesOnly(el, false);
 
 const drawsIn = (node: Node, style: CSSStyleDeclaration): boolean =>
   node.haze !== null || node.media || paintsBox(style) || node.veils.length > 0;
@@ -9234,7 +9258,11 @@ const placed = (
     return stray && turned === null && passesBy(scene, el);
   }
 
-  if (turned === null && inertFilter(style.filter) && idle(scene, el, style)) {
+  if (
+    turned === null &&
+    (inertFilter(style.filter) || vacant(el, style)) &&
+    idle(scene, el, style)
+  ) {
     return true;
   }
 

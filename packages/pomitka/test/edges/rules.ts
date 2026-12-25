@@ -97,6 +97,18 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
       name: "heading with a link under content-visibility auto",
       why: "CSS Containment 2: skipped content stays available to assistive tech",
     },
+    {
+      expect: { "#a": "review" },
+      html: '<h2 id="a"><span style="display:inline-block;opacity:0;visibility:hidden">What</span> <span style="display:inline-block;opacity:0;visibility:hidden">we do</span></h2>',
+      name: "heading whose words wait for a scroll animation",
+      why: "the heading has text, and whether a script shows it can't be known",
+    },
+    {
+      expect: { "#a": "certain", "#b": "certain" },
+      html: '<h2 id="a"><span style="display:none">Old title</span></h2><h2 id="b"><span aria-hidden="true" style="visibility:hidden">x</span></h2>',
+      name: "headings with only undisplayed or aria-hidden text",
+      why: "WAI-ARIA 1.2: nothing in the heading is exposed",
+    },
   ],
   name: [
     {
@@ -104,6 +116,24 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
       html: '<div id="l">Pass2</div><label for="x" aria-labelledby="l"></label><input id="x">',
       name: "label named by aria-labelledby",
       why: "HTML-AAM: the input takes the label's accessible name",
+    },
+    {
+      expect: { "#a": "review", "#b": "review" },
+      html: '<a id="a" href="/x"><span style="visibility:hidden">Read more</span></a><button id="b" style="width:90px;height:30px"><span style="opacity:0;visibility:hidden">Send</span></button>',
+      name: "link and button whose words are hidden with visibility",
+      why: "the text is there, and whether a script shows it can't be known",
+    },
+    {
+      expect: { "#a": "certain" },
+      html: '<button id="a" style="position:relative;width:30px;height:30px"><svg viewBox="0 0 9 9" width="16" height="16"><path d="M0 0h9v9z"/></svg><span style="position:absolute;top:100%;visibility:hidden">Copy link</span></button>',
+      name: "icon button with a hidden tooltip inside",
+      why: "ACT 97a4e1: the tooltip shows only on hover, so the button has no name at rest",
+    },
+    {
+      expect: { "#a": "certain", "#b": "certain" },
+      html: '<a id="a" href="/x" style="display:inline-block;width:20px;height:20px"><span style="display:none">Read more</span></a><button id="b"><span aria-hidden="true" style="visibility:hidden">x</span></button>',
+      name: "link and button with only undisplayed or aria-hidden text",
+      why: "ACT c487ae and 97a4e1: nothing inside gives them a name",
     },
   ],
   target: [

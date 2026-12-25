@@ -363,6 +363,24 @@ describe("layers that add up under a text", () => {
     }
   );
 
+  it.each([
+    ["rgb(17, 17, 17)", ""],
+    ["rgb(153, 153, 153)", "contrast:certain"],
+  ])(
+    "reads an opaque bar with a drop shadow under %s text (contentmarketinginstitute.com)",
+    async (ink, want) => {
+      document.body.innerHTML = `
+        <div style="position: relative; width: 380px; height: 52px; background: rgb(30, 41, 59)">
+          <div style="position: absolute; inset: 0; background: rgb(255, 255, 255); filter: drop-shadow(rgba(0, 0, 0, 0.12) 0 3px 3px)"></div>
+          <p style="position: relative; margin: 0; padding: 16px; color: ${ink}; font: 16px/20px Arial" data-expect="${want}" data-expect-webkit="contrast:review">Resources</p>
+        </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("passes text over glows that drift without fading", async () => {
     document.body.innerHTML = `
       <style>@keyframes blob { 50% { transform: translate(20px, -20px); } }</style>

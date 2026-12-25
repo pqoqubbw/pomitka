@@ -3584,7 +3584,7 @@ const staysInItem = (
   );
 };
 
-const quiet = (style: CSSStyleDeclaration): boolean =>
+const wordless = (style: CSSStyleDeclaration): boolean =>
   style.content === '""' ||
   (silent(style.content) && style.textDecorationLine === "none");
 
@@ -4051,14 +4051,14 @@ const generated = (style: CSSStyleDeclaration): boolean =>
   style.display !== "none";
 
 const collapsed = (style: CSSStyleDeclaration): boolean =>
-  style.content === '""' &&
+  wordless(style) &&
   isFree(style.position) &&
   style.animationName === "none" &&
   style.width.endsWith("px") &&
   style.height.endsWith("px") &&
   sizeOfPseudo(style).includes(0) &&
   !visibleShadow(style.boxShadow) &&
-  style.outlineStyle === "none";
+  !outlines(style);
 
 const slidesBy = (
   poses: readonly Shift[] | null,
@@ -5577,7 +5577,7 @@ export {
   pseudoBox,
   pseudoLook,
   pulsesIn,
-  quiet,
+  wordless,
   same,
   SHADOW_SPLIT,
   staysAside,

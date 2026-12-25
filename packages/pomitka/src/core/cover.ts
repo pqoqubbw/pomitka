@@ -4896,16 +4896,66 @@ const spotlights = (
   });
 };
 
+type Scrolled = {
+  at: number;
+  inner: number;
+  overflow: string;
+  size: number;
+};
+
+const slideOf = ({
+  at,
+  inner,
+  overflow,
+  size,
+}: Scrolled): readonly [number, number] =>
+  overflow === "auto" || overflow === "scroll"
+    ? [0, Math.max(0, size - inner)]
+    : [at, at];
+
+const meetsSpan = (
+  [start, end]: readonly [number, number],
+  [low, high]: readonly [number, number],
+  span: number
+): boolean =>
+  Math.max(low, start - SLACK) <= Math.min(high, end - span + SLACK);
+
+const fillsAnywhere = (box: Box, pin: Element, ctx: RuleContext): boolean => {
+  const { overflowX, overflowY } = getComputedStyle(pin);
+  const { left, top } = pin.getBoundingClientRect();
+  const x = left + pin.clientLeft;
+  const y = top + pin.clientTop;
+  const across = slideOf({
+    at: Math.abs(pin.scrollLeft),
+    inner: pin.clientWidth,
+    overflow: overflowX,
+    size: pin.scrollWidth,
+  });
+  const down = slideOf({
+    at: pin.scrollTop,
+    inner: pin.clientHeight,
+    overflow: overflowY,
+    size: pin.scrollHeight,
+  });
+
+  const wide = [box.left + x, box.right + x] as const;
+  const tall = [box.top + y, box.bottom + y] as const;
+  const { innerHeight, innerWidth } = ctx.win;
+
+  return (
+    (meetsSpan(wide, across, innerWidth) ||
+      meetsSpan(wide, [-across[1], -across[0]], innerWidth)) &&
+    meetsSpan(tall, down, innerHeight)
+  );
+};
+
 const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
   pin.fixed &&
   [...(index.bands.get(pin.el)?.values() ?? [])]
     .flat()
     .some(
       ({ box, el, style }) =>
-        (pin.full &&
-          box.right - box.left >= ctx.win.innerWidth - SLACK &&
-          box.bottom - box.top >= ctx.win.innerHeight - SLACK &&
-          dims(el, style)) ||
+        (pin.full && fillsAnywhere(box, pin.el, ctx) && dims(el, style)) ||
         spotlights(el, style, ctx)
     );
 
@@ -4991,6 +5041,8 @@ const crowdsOn = (ctx: RuleContext): readonly (readonly Element[])[] =>
 
 const TOP_LAYER = "dialog:modal, :popover-open, :fullscreen";
 
+const DIALOGS = `${TOP_LAYER}, dialog, [role~="dialog" i], [role~="alertdialog" i], [aria-modal="true" i]`;
+
 const fadesForever = (el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
     if (animatesForever(node, /^opacity$/u)) {
@@ -5049,12 +5101,38 @@ const dimsWords = (veil: Element, ctx: RuleContext): boolean => {
   return stillDims(veil);
 };
 
+const keepsRoom = (pin: Element): boolean => {
+  const spacer = pin.parentElement;
+
+  if (
+    spacer === null ||
+    spacer.childElementCount > 1 ||
+    ownText(spacer) ||
+    flatClosestOf(pin, DIALOGS) !== null ||
+    pin.querySelector(DIALOGS) !== null
+  ) {
+    return false;
+  }
+
+  const { position } = getComputedStyle(spacer);
+  const room = spacer.getBoundingClientRect();
+  const box = pin.getBoundingClientRect();
+
+  return (
+    (position === "static" || position === "relative") &&
+    room.width >= box.width - SLACK &&
+    room.height > box.height + SLACK
+  );
+};
+
 const veilsOver = (ctx: RuleContext): readonly Element[] =>
   ctx.pass("cover:veils", () => {
     const index = indexOf(ctx);
 
     return index.pinned.flatMap((pin) =>
-      (pin.veil || dimsInside(pin, index, ctx)) && dimsWords(pin.el, ctx)
+      (pin.veil || dimsInside(pin, index, ctx)) &&
+      !keepsRoom(pin.el) &&
+      dimsWords(pin.el, ctx)
         ? [pin.el]
         : []
     );

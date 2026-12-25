@@ -107,7 +107,7 @@ import {
   stillPulse,
   haloBounds,
   pseudoHalos,
-  quiet as wordless,
+  wordless,
   staysAside,
   reachOfPseudo,
   zoomOf,
@@ -152,6 +152,7 @@ import {
   opaqueGradient,
   stopTones,
 } from "../core/hull";
+import { setInIcons } from "../core/icon-font";
 import { inkOf, inkRects } from "../core/ink";
 import {
   BORDER_SIDES,
@@ -472,8 +473,6 @@ const VALUE_TYPES = new Set([
 const PRIVATE_FIRST = 0xe0_00;
 const PRIVATE_LAST = 0xf8_ff;
 const PRIVATE_USE = /^[-\s]*$/u;
-const ICON_FONT =
-  /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon/iu;
 const SHADOW_LENGTH: Readonly<RegExp> = /-?[\d.]+px/gu;
 const SHADOW_SPLIT: Readonly<RegExp> = /,(?![^(]*\))/u;
 
@@ -903,7 +902,15 @@ const opacityOf = (
 
 const TEXT_CLIPS = ["background-clip", "-webkit-background-clip"];
 
+const inkFills = (style: CSSStyleDeclaration): boolean =>
+  (parseColor(style.webkitTextFillColor || style.color)?.rgba.a ?? 0) > 0;
+
 const textClipped = (style: CSSStyleDeclaration): boolean =>
+  !(
+    CLEAR.has(style.backgroundColor) &&
+    paintsNoImage(style) &&
+    inkFills(style)
+  ) &&
   TEXT_CLIPS.some((name) => {
     const clips = argsOfList(style.getPropertyValue(name));
 
@@ -4076,7 +4083,7 @@ const glassTones = (el: Element): Rgba[] | null => {
       if (
         fill === null ||
         fill.outOfGamut ||
-        (pseudo !== null && style.content !== '""') ||
+        (pseudo !== null && !wordless(style)) ||
         (glassy(style) && blurOf(style.backdropFilter) === 0) ||
         style.backgroundImage !== "none" ||
         paintsInset(style.boxShadow)
@@ -5144,8 +5151,7 @@ const shapeOf = (
   weight: weightOf(sample.style),
 });
 
-const iconFont = (sample: Sample): boolean =>
-  ICON_FONT.test(sample.style.fontFamily);
+const iconFont = (sample: Sample): boolean => setInIcons(sample.style);
 
 const outcomeOf = (
   spread: Spread,
@@ -5859,8 +5865,7 @@ const pseudosKnown = (node: Element, ctx: RuleContext): boolean =>
         NO_CONTENT.has(style.content) ||
         (wordless(style) &&
           (BLUR_ONLY.test(style.filter) || inertFilter(style.filter)) &&
-          (style.outlineStyle === "none" ||
-            leadingNumber(style.outlineWidth) === 0))
+          !outlines(style))
       );
     }) &&
     !Element.prototype.getAnimations
@@ -5880,7 +5885,7 @@ const flatShape = (
 ): boolean =>
   plainPaint(node, style) &&
   (style.filter === "none" || smears(node, style, ctx)) &&
-  (style.outlineStyle === "none" || leadingNumber(style.outlineWidth) === 0) &&
+  !outlines(style) &&
   style.borderImageSource === "none" &&
   pseudosKnown(node, ctx);
 
@@ -8867,7 +8872,7 @@ const solidPaint = (style: CSSStyleDeclaration): boolean =>
   style.mixBlendMode === "normal" &&
   style.filter === "none" &&
   style.backdropFilter === "none" &&
-  (style.outlineStyle === "none" || allOrNothing(style.outlineColor)) &&
+  (!outlines(style) || allOrNothing(style.outlineColor)) &&
   BORDER_SIDES.every(
     (side) =>
       style.getPropertyValue(`border-${side.toLowerCase()}-style`) === "none" ||
@@ -8968,7 +8973,7 @@ const cleanBox = (node: Element, style: CSSStyleDeclaration): boolean =>
   !MEDIA_TAGS.has(tagOf(node)) &&
   !hasOwnText(node) &&
   BARE_BOX.test(style.boxShadow) &&
-  (style.outlineStyle === "none" || style.outlineWidth === "0px") &&
+  !outlines(style) &&
   pseudoFree(node);
 
 const bareBox = (node: Element, style: CSSStyleDeclaration): boolean =>
@@ -9058,8 +9063,7 @@ const drawsPseudo = (el: Element): boolean =>
     const style = getComputedStyle(el, name);
 
     return (
-      !NO_CONTENT.has(style.content) &&
-      (style.content !== '""' || paintsBox(style))
+      !NO_CONTENT.has(style.content) && (!wordless(style) || paintsBox(style))
     );
   });
 
@@ -9787,7 +9791,7 @@ const boxOnly = (
   style: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean =>
-  style.outlineStyle === "none" &&
+  !outlines(style) &&
   style.filter === "none" &&
   !(
     mayHavePseudos(node, ctx) &&
@@ -9798,17 +9802,38 @@ const boxOnly = (
     })
   );
 
+const RUNS = /^inline(?:-|$)/u;
+
 const inRun = (style: CSSStyleDeclaration): boolean =>
   style.display === "inline" && style.position === "static";
+
+const onLine = (style: CSSStyleDeclaration): boolean =>
+  RUNS.test(style.display) &&
+  style.position === "static" &&
+  style.float === "none" &&
+  !lifted(style);
+
+const lineHost = (from: Element | null): Element | null => {
+  let at = from;
+
+  while (at !== null && inRun(getComputedStyle(at))) {
+    at = at.parentElement;
+  }
+
+  return at;
+};
 
 const sameLines = (
   node: Element,
   style: CSSStyleDeclaration,
   el: Element
-): boolean =>
-  inRun(style) &&
-  node.parentElement === el.parentElement &&
-  inRun(getComputedStyle(el));
+): boolean => {
+  const lines = onLine(style) ? lineHost(node.parentElement) : null;
+
+  return (
+    lines !== null && inRun(getComputedStyle(el)) && lines === lineHost(el)
+  );
+};
 
 const runApart = (
   node: Element,
@@ -9932,8 +9957,22 @@ const floored = (node: Element, judge: Judge): boolean =>
   sunkUnder(node, judge.floor) &&
   !paintsAbove(node, judge.el);
 
+const pinnedOver = (floor: Element | null, node: Element): boolean => {
+  for (let at = floor; at !== null && !at.contains(node); at = parentOf(at)) {
+    const { position } = getComputedStyle(at);
+
+    if (position === "fixed" || position === "sticky") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const underFloor = (node: Element, judge: Judge, plain: boolean): boolean =>
-  !judge.fails && !(plain && tagOf(node) === "svg") && floored(node, judge);
+  !(plain && tagOf(node) === "svg") &&
+  floored(node, judge) &&
+  (!judge.fails || pinnedOver(judge.floor, node));
 
 const behindHider = (
   node: Element,

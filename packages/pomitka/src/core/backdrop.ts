@@ -47,11 +47,15 @@ const BYTE = 255;
 
 const MARGIN = 1;
 
+const FRINGE = 4;
+
 const GRAIN = 1e-6;
 
 const SEEN = 2;
 
 const MAX_MOSAIC = 4_000_000;
+
+const MAX_FRINGED = MAX_MOSAIC * 2;
 
 const MAX_IMAGES = 256;
 
@@ -216,12 +220,17 @@ const kindOf = (pixel: number, axis: Axis): number => {
   return pixel + 1 + MARGIN <= axis.origin || pixel - MARGIN >= end ? 0 : 1;
 };
 
-const seenSpan = (from: number, count: number, axis: Axis): Span | null => {
+const seenSpan = (
+  from: number,
+  count: number,
+  axis: Axis,
+  least: number
+): Span | null => {
   let first = -1;
   let last = -1;
 
   for (let at = 0; at < count; at += 1) {
-    if (kindOf(from + at, axis) === SEEN) {
+    if (kindOf(from + at, axis) >= least) {
       first = first === -1 ? at : first;
       last = at;
     }
@@ -256,20 +265,24 @@ const steady = (
   );
 };
 
+const fringeOf = (axis: Axis, size: number, floor: string | null): number =>
+  axis.repeat || floor === null ? 0 : Math.ceil((FRINGE * size) / axis.tile);
+
 const mosaicOf = (
   art: Art,
   [across, down]: readonly [number, number],
+  [padX, padY]: readonly [number, number],
   floor: string | null
 ): Source | null => {
   const { image } = art;
-  const wide = art.wide * across;
-  const tall = art.tall * down;
+  const wide = art.wide * across + padX * 2;
+  const tall = art.tall * down + padY * 2;
 
   if (across === 1 && down === 1 && floor === null) {
     return { image, tall, wide };
   }
 
-  if (wide * tall > MAX_MOSAIC) {
+  if (wide * tall > MAX_FRINGED) {
     return null;
   }
 
@@ -293,8 +306,8 @@ const mosaicOf = (
     for (let row = 0; row < down; row += 1) {
       paint.drawImage(
         image,
-        col * art.wide,
-        row * art.tall,
+        padX + col * art.wide,
+        padY + row * art.tall,
         art.wide,
         art.tall
       );
@@ -325,10 +338,14 @@ const seenIn = (
   const spanY = periodOf(spans[1], down);
   const cols = tilesOver(spanX, across);
   const rows = tilesOver(spanY, down);
+  const padX = fringeOf(across, art.wide, floor);
+  const padY = fringeOf(down, art.tall, floor);
   const source =
     steady(cols, across) && steady(rows, down)
-      ? mosaicOf(art, [cols.count, rows.count], floor)
+      ? mosaicOf(art, [cols.count, rows.count], [padX, padY], floor)
       : null;
+  const wide = across.tile / art.wide;
+  const tall = down.tile / art.tall;
   const box = {
     height: spanY.to - spanY.from,
     left: spanX.from,
@@ -341,10 +358,10 @@ const seenIn = (
       : sampled(
           source,
           {
-            height: rows.count * down.tile,
-            left: across.origin + cols.first * across.tile,
-            top: down.origin + rows.first * down.tile,
-            width: cols.count * across.tile,
+            height: rows.count * down.tile + padY * 2 * tall,
+            left: across.origin + cols.first * across.tile - padX * wide,
+            top: down.origin + rows.first * down.tile - padY * tall,
+            width: cols.count * across.tile + padX * 2 * wide,
           },
           box,
           floor === null
@@ -356,7 +373,8 @@ const seenIn = (
 const laid = (
   region: Box,
   kinds: readonly [readonly number[], readonly number[]],
-  seen: Seen | null
+  seen: Seen | null,
+  least: number
 ): Bounds => {
   const { height, left, top, width } = region;
   const [xs, ys] = kinds;
@@ -368,7 +386,7 @@ const laid = (
       const kind = Math.min(xs[x] ?? 0, ys[y] ?? 0);
       const to = (y * width + x) * 4;
 
-      if (kind === SEEN && seen !== null) {
+      if (kind >= least && seen !== null) {
         const { bounds, box } = seen;
         const from =
           (((top + y - box.top) % box.height) * box.width +
@@ -402,8 +420,9 @@ const boundsIn = (
     return "absent";
   }
 
-  const spanX = seenSpan(left, width, across);
-  const spanY = seenSpan(top, height, down);
+  const least = floor === null ? SEEN : 1;
+  const spanX = seenSpan(left, width, across, least);
+  const spanY = seenSpan(top, height, down, least);
   const seen =
     spanX === null || spanY === null
       ? null
@@ -413,7 +432,7 @@ const boundsIn = (
     return null;
   }
 
-  return laid(region, [xs, ys], seen);
+  return laid(region, [xs, ys], seen, least);
 };
 
 const schemeOf = (url: string): string => {

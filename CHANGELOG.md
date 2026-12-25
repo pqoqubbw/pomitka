@@ -256,10 +256,21 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a neighbor under a glass panel only when it knows all the neighbor paints. Generated words, a pseudo-element in the flow of the neighbor, and a looping fill or shadow give `review` there. Some of them used to give a false `certain`.
 - `contrast` reads background images set with `image-set()` when every option is for the same screen density and has a type each browser can draw. Options with the type `image/svg+xml` stay at `review`, because browsers disagree about them.
 - `contrast` no longer asks about text that small particles fly past, such as falling snow or shooting stars in an endless loop. The question used to come and go when a page paused its particles off screen. A particle that is large, slow, or slows down over the text still leaves it at `review`.
+- `contrast` treats a `::before` or `::after` whose `content` is only spaces like an empty one. Older themes write `content: " "` for a color overlay, and text over it used to be `review` when a picture was near.
+- `contrast` reads text with `background-clip: text` as plain text when the element has no background to clip. It used to be `review`.
+- `contrast` compares a link that wraps to a second line with a button on the same line by its letters. The box around both lines covered the button, and failing text was `review`.
+- `contrast` ignores an outline in a transparent color. Tailwind's `outline-none` sets one, and it kept the checker from rendering the layers behind the text, so the answer was `review`.
 - `contrast` works out where a lone `::before` stands in a flex row. A title in a window bar with three dots at the left used to be `review`, even when the dots were far from it.
 - `contrast` ignores a text shadow of up to 0.5 px on both sides in the color of the letters, which pages use to make a tab look bolder. It adds no other color. Text with it over a tinted bar used to be `review`.
 - `contrast` weighs a `drop-shadow()` by how far it reaches from the box that casts it and from everything inside that box. Text beside a card with such a shadow used to be `review` even when the shadow stopped short of it.
 - `contrast` no longer counts the background of a table under its `<caption>`, which stands outside the filled box. A light caption above a white table on a dark page was a false `certain`, and a white caption above a dark table on a white page passed. A caption that sticks while the table scrolls, or that is moved onto the rows, is judged on what lies under it. A `<legend>` that stands across the top edge of a filled fieldset, in one color or a gradient, is judged on both sides of that edge, line by line when it wraps. A `backdrop-filter` on the table or the fieldset still counts under the caption and the legend, because browsers apply it to the whole box.
+- `contrast` ignores an animated layer that paints nothing, and reads a glow whose animation only changes its rounded corners, so text near them keeps one verdict while the page scrolls.
+- `contrast` checks the page while a closed drawer with a backdrop waits beside the screen. It took the drawer for an open dialog that dims the page and stayed silent about every text. A section pinned with GSAP or ScrollMagic is no longer taken for a dialog either.
+- `contrast` reads the edge of a background picture that ends under the text when the fill below it is known. It used to take the edge for any color between black and white and ask.
+- `contrast` reads an opaque box with a `drop-shadow()` filter behind a text, such as a full-width menu bar, instead of asking about it. The box has to move with the text.
+- `contrast` in Safari reports faint text on an opaque fixed banner as a failure even when page text scrolls behind the banner. It used to ask.
+- `empty-heading` and `name` ask instead of failing when the text is there but hidden with `visibility: hidden`. Scroll animations hide words this way until they enter the screen, and the card used to say that the heading has no text. An icon button with a hidden tooltip still fails.
+- `contrast` checks the words on a page whose `font-family` lists an icon font, such as Material Icons, as a fallback. It took every text for an icon and said nothing. Only the first font in the list counts now.
 
 ## 0.0.3 (2026-12-15)
 

@@ -1,6 +1,7 @@
 import { accessibleName } from "../core/accname";
 import {
   FIELD_INPUTS,
+  NAME_FROM_CONTENT,
   NEEDS_NAME,
   PRESENTATIONAL_ROLES,
   TAG_ROLES,
@@ -12,6 +13,7 @@ import {
   describe,
   hasOwnText,
   hasTabIndex,
+  hidesWords,
   isAriaHidden,
   isFirstSummary,
   isInert,
@@ -22,8 +24,12 @@ import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
 import { FIELD_TAGS } from "../core/keywords";
 import { indexed } from "../core/native";
 import { inPresentationalChildren } from "../core/presentational";
-import { UNSURE_REASON } from "../core/reasons";
-import { code } from "../core/sheet";
+import {
+  HIDDEN_WORDS_LINE,
+  HIDDEN_WORDS_REASON,
+  UNSURE_REASON,
+} from "../core/reasons";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "name";
@@ -319,6 +325,10 @@ const doubtOf = (
     return UNSURE_REASON;
   }
 
+  if (NAME_FROM_CONTENT.has(roleOf(el)) && hidesWords(el)) {
+    return HIDDEN_WORDS_REASON;
+  }
+
   if (titledInside(el)) {
     return TITLE_REASON;
   }
@@ -468,6 +478,13 @@ const fix = (issue: Issue): Fix => {
 };
 
 const card = (issue: Issue): CardCopy => {
+  if (issue.reason === HIDDEN_WORDS_REASON) {
+    return {
+      line: HIDDEN_WORDS_LINE,
+      sheet: [note("check that the text shows up")],
+    };
+  }
+
   if (issue.tier === "review") {
     return {
       line: reviewLine(issue),

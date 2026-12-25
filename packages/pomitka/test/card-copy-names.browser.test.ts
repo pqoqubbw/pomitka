@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { UNSURE_REASON } from "../src/core/reasons";
+import { HIDDEN_WORDS_REASON, UNSURE_REASON } from "../src/core/reasons";
 import { altText } from "../src/rules/alt-text";
 import { frameNames } from "../src/rules/frame-names";
 import { mediaAlternative } from "../src/rules/media-alternative";
@@ -91,6 +91,19 @@ const CASES: readonly Case[] = [
     line: "Its label is outside its shadow root",
     rule: name,
     sheet: ['+ aria-label="…"'],
+    title: "No accessible name",
+  },
+  {
+    at: "button",
+    html: '<button><span style="visibility:hidden">Send</span></button>',
+    line: "Its text is hidden for now",
+    made: {
+      data: { role: "button" },
+      reason: HIDDEN_WORDS_REASON,
+      tier: "review",
+    },
+    rule: name,
+    sheet: ["// check that the text shows up"],
     title: "No accessible name",
   },
   {

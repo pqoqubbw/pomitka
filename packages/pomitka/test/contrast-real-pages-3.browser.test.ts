@@ -6,6 +6,7 @@ import { loadFonts } from "../src/ui/fonts";
 import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
+import { settle } from "./settle";
 
 const FAILS = 'data-expect="contrast:certain"';
 
@@ -496,5 +497,101 @@ describe("inth.com", () => {
     );
 
     expect(during).toStrictEqual(["long", "paused"]);
+  });
+
+  it("checks words on a page that lists an icon font as a fallback", async () => {
+    document.body.innerHTML = `
+      <main style="background: #fff; padding: 20px; font: 16px/24px Arial, 'Material Symbols Rounded', 'Material Icons', sans-serif">
+        <p style="color: #999" data-expect="contrast:certain">Opening hours</p>
+        <p style="color: #111" data-expect="">Opening hours</p>
+        <span style="color: #999; font-family: 'Material Icons', sans-serif" data-expect="">close</span>
+      </main>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges solid text whose clipped background is empty (thestorygraph.com)", async () => {
+    document.body.innerHTML = `
+      <main style="background: rgb(20, 145, 155); padding: 20px">
+        <h1 style="margin: 0; font: 700 60px Arial"><span style="display: block; -webkit-background-clip: text; background-clip: text; color: #fff" data-expect="">StoryGraph</span></h1>
+        <p style="font: 16px/24px Arial"><span style="-webkit-background-clip: text; background-clip: text; color: #fff" data-expect="contrast:certain">Track your reading</span></p>
+        <h2 style="font: 700 32px Arial; background-image: var(--brand); -webkit-background-clip: text; background-clip: text; color: transparent" data-expect="contrast:review">Invisible title</h2>
+        <h2 style="font: 700 32px Arial; -webkit-background-clip: text; background-clip: text; color: #fff; -webkit-text-fill-color: transparent" data-expect="contrast:review">Invisible fill</h2>
+      </main>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("copies an overlay whose content is a single space (kauz.ai)", async () => {
+    const canvas = document.createElement("canvas");
+    const pen = canvas.getContext("2d");
+
+    canvas.width = 200;
+    canvas.height = 40;
+
+    if (pen !== null) {
+      pen.fillStyle = "#fff";
+      pen.fillRect(0, 34, 200, 6);
+    }
+
+    document.body.innerHTML = `
+      <style>
+        .night { position: relative; z-index: 5; width: 400px; height: 120px; background: rgb(4, 0, 52); }
+        .night::before { content: " "; position: absolute; inset: 0; z-index: 1; background: linear-gradient(0deg, transparent, rgb(4, 0, 52)); }
+      </style>
+      <section class="night">
+        <div style="position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 80px"><img src="${canvas.toDataURL()}" alt="" style="display: block; width: 400px; height: 80px"></div>
+        <div style="position: relative; z-index: 3; padding: 50px 20px 0; font: 16px/20px Arial"><span style="color: #fff" ${STYLED}>Book a free call</span></div>
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("does not weigh a button that a wrapped link flows around (ledman.tech)", async () => {
+    document.body.innerHTML = `
+      <div style="width: 260px; padding: 10px; background: #eee; font: 14px/20px Arial; color: #333">This site uses cookies
+        <button style="border: 1px solid #ccc; background: linear-gradient(#fff, #f4f4f4 30%, #eee 99%, #ccc 99%)">OK</button>
+        <a href="#terms" style="color: rgb(43, 115, 183)" ${FAILS}>More information about cookies</a>
+        <span><button style="border: 0; background: #fff">No</button></span>
+        <a href="#terms"><i style="color: rgb(43, 115, 183)" ${FAILS}>Read the whole policy here</i></a>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("does not count a transparent outline as paint (gdevelop.io)", async () => {
+    const canvas = document.createElement("canvas");
+    const pen = canvas.getContext("2d");
+
+    canvas.width = 40;
+    canvas.height = 40;
+
+    pen?.fillRect(0, 0, 40, 40);
+
+    document.body.innerHTML = `
+      <style>
+        .watch { position: relative; margin: 0; padding: 0; border: 0; background: none; outline: 2px solid transparent; outline-offset: 2px; font: 16px/20px Arial; }
+        .bar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: #fff; }
+      </style>
+      <section style="position: relative; padding: 20px; background: #fff">
+        <img alt="" src="${canvas.toDataURL()}" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%">
+        <button class="watch bar" style="color: #fff" ${STYLED}>See how it works</button>
+        <button class="watch" style="color: #555" ${FAILS} ${STYLED}>See the price</button>
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });

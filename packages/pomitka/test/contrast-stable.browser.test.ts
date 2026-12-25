@@ -329,6 +329,117 @@ describe("contrast decided without the viewport", () => {
     expect(snapshot(engine).join(" ")).not.toContain(VEIL_REASON);
   });
 
+  it("checks the page while a closed drawer waits beside the screen (myshell.ai)", async () => {
+    document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Portrait maker</p><div id="drawer" style="position:fixed;top:0;bottom:0;left:-100vw;width:100vw;z-index:90"><div style="position:absolute;inset:0;background:rgba(250,249,248,.5)"></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const closed = snapshot(engine);
+
+    document
+      .querySelector<HTMLElement>("#drawer")
+      ?.style.setProperty("left", "0");
+
+    await settle(engine);
+
+    expect([closed, snapshot(engine)]).toStrictEqual([
+      ["faint:contrast:certain:"],
+      [`drawer:contrast:review:${VEIL_REASON}`],
+    ]);
+  });
+
+  it("doesn't take a section pinned while the page scrolls for a dimmed page (withjoy.com)", async () => {
+    document.body.innerHTML = `<div style="position:relative;height:300vh"><section style="position:fixed;inset:0;z-index:1"><div style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div></section></div><p id="faint" style="${TEXT}color:#999">What couples say</p>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).join(" ")).not.toContain(VEIL_REASON);
+  });
+
+  it.each([
+    ["absolute", 0],
+    ["absolute", 200],
+    ["fixed", 200],
+  ])(
+    "keeps the page dimmed by an %s backdrop in a dialog scrolled to %i",
+    async (position, top) => {
+      document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Page text</p><div id="dialog" style="position:fixed;inset:0;overflow-y:auto"><div style="position:${position};inset:0;background:rgba(0,0,0,.5)"></div><div style="position:relative;margin:80px auto;width:300px;height:3000px;background:#fff"></div></div>`;
+      document.querySelector("#dialog")?.scrollTo(0, top);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual([
+        `dialog:contrast:review:${VEIL_REASON}`,
+      ]);
+    }
+  );
+
+  it.each([
+    [
+      "is the pinned layer",
+      '<div id="dialog" role="dialog" aria-modal="true" style="position:fixed;inset:0;background:rgba(0,0,0,.5)"></div>',
+    ],
+    [
+      "sits inside the pinned layer",
+      '<div id="dialog" role="presentation" style="position:fixed;inset:0;z-index:9"><div style="position:absolute;inset:0;background:rgba(0,0,0,.5)"></div><div role="dialog" aria-modal="true"></div></div>',
+    ],
+  ])(
+    "keeps the page dimmed when a dialog alone in a tall wrapper %s",
+    async (_, modal) => {
+      document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Page text</p><main style="min-height:200vh">${modal}</main>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual([
+        `dialog:contrast:review:${VEIL_REASON}`,
+      ]);
+    }
+  );
+
+  it("keeps the page dimmed by a dialog that hides its overflow and was scrolled by focus", async () => {
+    document.body.innerHTML = `<p id="faint" style="${TEXT}color:#999">Page text</p><div id="dialog" style="position:fixed;inset:0;overflow:hidden"><div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"></div><div style="height:3000px"></div></div>`;
+    document.querySelector("#dialog")?.scrollTo(0, 60);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `dialog:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
+  it.each([0, 170])(
+    "asks about text that crosses a fixed card with a drop shadow at scroll %i",
+    async (top) => {
+      document.body.innerHTML = `<div style="position:fixed;inset:12px;border-radius:16px;background:#fff;filter:drop-shadow(0 3px 3px rgba(0,0,0,.4));z-index:-1"></div><div style="padding:140px 40px 3000px"><p id="faint" style="${TEXT}color:#999;background:none">Body text</p></div>`;
+      scrollTo(0, top);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      scrollTo(0, 0);
+
+      expect(snapshot(engine).map((line) => line.split(":")[2])).toStrictEqual([
+        "review",
+      ]);
+    }
+  );
+
   it("gives a code block one answer at every place of its own scroll", async () => {
     document.body.innerHTML = `<pre id="code" style="margin:0;height:200px;overflow:auto;background:#fff;color:#999;font:16px/24px monospace">${"npm install\n".repeat(40)}</pre><div style="position:fixed;inset:0;z-index:9;display:flex;align-items:flex-end;pointer-events:none"><div style="width:480px;height:60px;background:#f8fbfc"></div></div>`;
 
@@ -842,15 +953,11 @@ const bannerPage = (gap: number): string => `
 describe("text in a fixed banner over page text", () => {
   afterEach(cleanUp);
 
-  it.each([
-    {
-      gap: 52,
-      want: REPLAYS ? "banner:contrast:certain" : "banner:contrast:review",
-    },
-    { gap: 400, want: "banner:contrast:certain" },
-  ])(
-    "gives $want from any start scroll with page text $gap px before the fold",
-    async ({ gap, want }) => {
+  it.each([52, 400])(
+    "fails from any start scroll with page text %i px before the fold",
+    async (gap) => {
+      const want = "banner:contrast:certain";
+
       document.body.innerHTML = bannerPage(gap);
 
       const runs: string[][] = [];
