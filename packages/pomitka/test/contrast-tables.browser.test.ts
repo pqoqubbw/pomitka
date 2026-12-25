@@ -11,6 +11,11 @@ const PASSES = 'data-expect=""';
 const SHADED =
   'data-expect="contrast:certain" data-expect-webkit="contrast:review"';
 
+const ASKS = 'data-expect="contrast:review"';
+
+const GLASS =
+  "background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(12px) saturate(180%)";
+
 const LIGHT = "color: #ddd";
 
 const table = (caption: string, expected: string, own = ""): string =>
@@ -18,6 +23,9 @@ const table = (caption: string, expected: string, own = ""): string =>
 
 const dark = (inside: string): string =>
   `<main style="background: #111; padding: 20px; font: 16px/20px Arial">${inside}</main>`;
+
+const blue = (inside: string): string =>
+  `<main style="background: #0284c7; padding: 20px; font: 16px/20px Arial">${inside}</main>`;
 
 const layered = (inside: string): string =>
   `<main style="position: relative; background: #fff; padding: 20px; font: 16px/20px Arial"><div style="position: absolute; inset: 0; background: #0f172a"></div><div style="position: relative">${inside}</div></main>`;
@@ -104,6 +112,28 @@ describe("text beside the fill of a table or a fieldset", () => {
       dark(
         `<fieldset style="border: 0; background: #fff; width: 300px"><legend style="${LIGHT}; height: 60px; transform: scale(0.5)" ${PASSES}>Plan</legend><p style="margin: 0; color: #222" ${PASSES}>Free</p></fieldset>`
       ),
+    ],
+    [
+      "a caption in the glass of its table",
+      blue(
+        `<table style="${GLASS}"><caption style="color: #0f172a" ${ASKS}>Orders</caption><tbody><tr><td>&nbsp;</td></tr></tbody></table>`
+      ),
+    ],
+    [
+      "a legend in the glass of its fieldset",
+      blue(
+        `<fieldset style="border: 0; ${GLASS}"><legend style="height: 44px; color: #fff" ${ASKS}>Plan</legend>&nbsp;</fieldset>`
+      ),
+    ],
+    [
+      "a caption in glass that only blurs a flat color",
+      blue(
+        `<table style="backdrop-filter: blur(12px)"><caption style="color: #0f172a" ${FAILS}>Orders</caption><tbody><tr><td>&nbsp;</td></tr></tbody></table>`
+      ),
+    ],
+    [
+      "a legend whose last line stands on the fill",
+      `<main style="background: #fff; padding: 20px; font: 16px/20px Arial"><fieldset style="width: 300px; border: 0; background: #1e293b"><legend style="color: #0f172a" ${ASKS}>How would you like <b>to receive</b> the updates about your order and delivery?</legend>&nbsp;</fieldset></main>`,
     ],
   ])("%s", async (_name, html) => {
     document.body.innerHTML = html;

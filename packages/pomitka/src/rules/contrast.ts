@@ -3463,11 +3463,74 @@ const halfTones = (
   ];
 };
 
+const covering = (rects: readonly DOMRect[]): DOMRect => {
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const top = Math.min(...rects.map((rect) => rect.top));
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(...rects.map((rect) => rect.right)) - left,
+    Math.max(...rects.map((rect) => rect.bottom)) - top
+  );
+};
+
+const wholeText = ({ node }: TextBox, seen: DOMRect): DOMRect => {
+  const rest = [...(node?.parentNode?.childNodes ?? [])].filter(
+    (kid): kid is Text =>
+      kid !== node && kid.nodeType === 3 && NON_SPACE.test(kid.nodeValue ?? "")
+  );
+
+  return covering([
+    seen,
+    ...rest
+      .map((kid) => textRectOf(kid))
+      .filter((rect) => rect.width > EDGE && rect.height > EDGE),
+  ]);
+};
+
+const glassOver = (
+  node: Element,
+  layer: Layer,
+  { box, seen, whole }: { box: DOMRect; seen: DOMRect; whole: DOMRect },
+  ctx: RuleContext
+): string[] =>
+  box !== whole &&
+  !layer.contents &&
+  intersects(whole, seen) &&
+  (frosted(layer.style.backdropFilter) ||
+    (layer.blur > 0 && blursOther(node, layer.blur, seen, ctx)))
+    ? [BACKDROP_REASON]
+    : [];
+
+const skipsText = (
+  node: Element,
+  layer: Layer,
+  { box, seen }: { box: DOMRect; seen: DOMRect },
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean =>
+  layer.image === IMAGE_REASON &&
+  !travels(chain, node, ctx) &&
+  imageMisses(
+    layer.style,
+    box,
+    seen,
+    layer.style.backgroundAttachment.includes("fixed")
+      ? viewOf(chain, node, seen, ctx)
+      : null,
+    tornIn(node, layer, chain, ctx)
+  );
+
 const paintReasons = (
   node: Element,
   layer: Layer,
   current: () => DOMRect | null,
-  { chain, free }: { chain: readonly Element[]; free: Free },
+  {
+    chain,
+    free,
+    text,
+  }: { chain: readonly Element[]; free: Free; text: TextBox },
   ctx: RuleContext
 ):
   | {
@@ -3478,14 +3541,15 @@ const paintReasons = (
       text: DOMRect;
     }
   | false => {
-  const seen = current();
+  const shown = current();
 
-  if (seen === null) {
+  if (shown === null) {
     return false;
   }
 
   const whole = rectOf(node, ctx);
   const box = fillOf(node, ctx);
+  const seen = box === whole ? shown : wholeText(text, shown);
 
   const carried = layer.scrolls && free === "";
   const crossed = crossesFill(layer, { box, seen, whole });
@@ -3495,24 +3559,13 @@ const paintReasons = (
       bare: true,
       box,
       half: halfTones(node, layer, crossed, { box, seen, whole }),
-      reasons: [],
+      reasons: glassOver(node, layer, { box, seen, whole }, ctx),
       text: seen,
     };
   }
 
   const reasons =
-    layer.image === null ||
-    (layer.image === IMAGE_REASON &&
-      !travels(chain, node, ctx) &&
-      imageMisses(
-        layer.style,
-        box,
-        seen,
-        layer.style.backgroundAttachment.includes("fixed")
-          ? viewOf(chain, node, seen, ctx)
-          : null,
-        tornIn(node, layer, chain, ctx)
-      ))
+    layer.image === null || skipsText(node, layer, { box, seen }, chain, ctx)
       ? []
       : [layer.image];
 
@@ -3769,6 +3822,10 @@ const record = (
   at: number,
   { back, bare, insets }: Records
 ): void => {
+  for (const reason of next.reasons) {
+    back.push({ at, reason });
+  }
+
   if (next.bare) {
     bare.add(at);
 
@@ -3784,10 +3841,6 @@ const record = (
     );
 
     return;
-  }
-
-  for (const reason of next.reasons) {
-    back.push({ at, reason });
   }
 
   const room =
@@ -4337,7 +4390,13 @@ const walkWith = (
     } else {
       wide ||= layer.wide;
 
-      const next = paintReasons(node, layer, current, { chain, free }, ctx);
+      const next = paintReasons(
+        node,
+        layer,
+        current,
+        { chain, free, text },
+        ctx
+      );
 
       if (next === false) {
         return null;
