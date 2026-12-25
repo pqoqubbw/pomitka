@@ -697,6 +697,9 @@ const WHOLE_FILL = /^(?:0%? )*0%? fill$/u;
 const flatFrame = (style: CSSStyleDeclaration, skip: boolean): Rgba | null =>
   !skip &&
   frameFills(style) &&
+  paintsNoImage(style) &&
+  !style.display.includes("table") &&
+  !paintsInset(style.boxShadow) &&
   WHOLE_FILL.test(style.borderImageSlice) &&
   BORDER_SIDES.every(
     (side) => leadingNumber(style[`border${side}Width`]) === 0
@@ -717,12 +720,12 @@ const imageReason = (
     return "a background color could not be parsed";
   }
 
-  if (!clipped && !flat && !paintsNoImage(style)) {
-    return IMAGE_REASON;
-  }
-
   if (!framed && frameFills(style)) {
     return FRAME_REASON;
+  }
+
+  if (!clipped && !flat && !paintsNoImage(style)) {
+    return IMAGE_REASON;
   }
 
   if (frosted(backdrop)) {
@@ -13277,7 +13280,10 @@ const sameFailure = (
     ? next?.color !== undefined &&
       next.color === data?.fg &&
       next.need === data.need
-    : next?.fg !== undefined && next.fg === data?.fg && next.bg === data.bg;
+    : next?.fg !== undefined &&
+      next.fg === data?.fg &&
+      next.bg === data.bg &&
+      (next.need ?? data.need) === data.need;
 
 const stillFails = (
   el: Element,
@@ -13432,6 +13438,31 @@ const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
     : gleams(el, found, ctx);
 };
 
+const FAILED_AS = new WeakMap<Element, string>();
+
+const lookNow = (el: Element, ctx: RuleContext): string => {
+  const { color, fontSize, fontWeight } = getComputedStyle(el);
+
+  return [
+    color,
+    fontSize,
+    fontWeight,
+    ...CHAIN.map((node) => {
+      const { opacity, style } = readLayer(node, ctx);
+
+      return `${style.backgroundColor} ${style.backgroundImage} ${opacity}`;
+    }),
+  ].join("|");
+};
+
+const keptAlike = (el: Element, ctx: RuleContext): Finding | null => {
+  const kept = keptOr(el, null, ctx);
+
+  return kept?.tier === "certain" && FAILED_AS.get(el) !== lookNow(el, ctx)
+    ? null
+    : kept;
+};
+
 const calmed = (
   el: Element,
   found: Finding | null,
@@ -13453,8 +13484,12 @@ const calmed = (
     return found;
   }
 
+  if (found?.tier === "certain") {
+    FAILED_AS.set(el, lookNow(el, ctx));
+  }
+
   if (found?.tier === "review" && unready(el, found, ctx)) {
-    return keptOr(el, null, ctx);
+    return GLEAMED.has(el) ? keptAlike(el, ctx) : keptOr(el, null, ctx);
   }
 
   return found?.tier === "review" && REPLAYABLE.has(found.reason ?? "")

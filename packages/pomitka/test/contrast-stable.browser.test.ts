@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { start } from "../src";
+import { OPEN_MS } from "../src/core/opening";
 import { COVERED_REASON, VEIL_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import { labelFor } from "../src/rules/label-for";
 import type { Engine } from "../src/watch/engine";
-import { audit, REPLAYS } from "./helpers";
+import { audit, REPLAYS, sleep } from "./helpers";
 import { settle } from "./settle";
 
 const TEXT = "margin:0;font:16px/24px sans-serif;background:#fff;";
@@ -1260,6 +1261,37 @@ describe("pages seen without an element registry", () => {
       expect([...seen]).toStrictEqual(rest);
     }
   );
+
+  it("drops the failure of a button that changes its colors under a sheen", async () => {
+    document.body.innerHTML = `
+      <style>
+        @keyframes sheen { from { left: -100%; } to { left: 100%; } }
+        #button { position: relative; overflow: hidden; display: inline-block; padding: 5px 14px; background: #ccc; color: #999; font: 13px/18px Arial; }
+        #button.on { background: #222; color: #fff; }
+        #button::before { content: ""; position: absolute; top: 0; bottom: 0; left: -100%; width: 100%; background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.5) 50%, transparent 62%); animation: sheen 60s linear infinite; }
+      </style>
+      <a id="button">Chat with us</a>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const before = snapshot(engine);
+    const [sheen] = document.getAnimations();
+
+    if (sheen === undefined) {
+      throw new Error("no sheen");
+    }
+
+    sheen.currentTime = 30_000;
+    document.querySelector("#button")?.classList.add("on");
+    await sleep(OPEN_MS * 2);
+    await engine.flushNow();
+
+    expect(before).toHaveLength(1);
+    expect(snapshot(engine).join("")).not.toContain("certain");
+  });
 
   it("counts a section that GSAP pins without spacing over the text below", async () => {
     document.body.innerHTML = `

@@ -1560,10 +1560,11 @@ const fadedOf = (el: Element | null, index: Index, seen: Seen): boolean => {
 
 const togglesSight = (el: Element): boolean =>
   Element.prototype.getAnimations
-    .call(el)
+    .call(el, { subtree: true })
     .some(
       ({ effect }) =>
         effect instanceof KeyframeEffect &&
+        effect.target === el &&
         effect.getKeyframes().some((frame) => "visibility" in frame)
     );
 
@@ -1581,9 +1582,18 @@ const staysHidden = (el: Element, index: Index): boolean => {
   return true;
 };
 
+const showsPseudo = (el: Element): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const { content, visibility } = getComputedStyle(el, pseudo);
+
+    return visibility === "visible" && !["none", "normal"].includes(content);
+  });
+
 const ghostOf = (painter: Painter, index: Index, seen: Seen): boolean =>
   fadedOf(painter.el, index, seen) ||
-  (painter.style.visibility !== "visible" && staysHidden(painter.el, index));
+  (painter.style.visibility !== "visible" &&
+    staysHidden(painter.el, index) &&
+    !showsPseudo(painter.el));
 
 const escaped = (walk: Walk, s: CSSStyleDeclaration): Walk => {
   if (s.position === "fixed") {

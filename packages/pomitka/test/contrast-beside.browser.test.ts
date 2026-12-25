@@ -1249,6 +1249,37 @@ describe("contrast of text beside decoration that never reaches it", () => {
     expect(verdictsOf(engine).button).toBe("pass");
   });
 
+  it("counts a pseudo-element that shows over the text while its host is hidden and pulses", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      @keyframes pulse { 50% { opacity: 0.5 } }
+      @keyframes show { from { visibility: visible } to { visibility: visible } }
+      .box { position: relative; width: 300px; margin: 20px; font: 14px/20px Arial }
+      .box p { margin: 0; padding: 8px 12px; background: #155dfc; color: #fff }
+      i { position: absolute; inset: 0; visibility: hidden }
+      i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#fff, #155dfc) }
+      #still { animation: pulse 2s infinite }
+      #still::after { visibility: visible }
+      #moves::after { animation: show 2s infinite }</style>
+      <div class="box"><p id="under">Create account</p><i id="still"></i></div>
+      <div class="box"><p id="below">Create account</p><i id="moves"></i></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+    await sleep(OPEN_MS * 2);
+
+    for (const text of document.querySelectorAll("p")) {
+      text.setAttribute("class", "ready");
+    }
+
+    await settle(engine);
+
+    const { below, under } = verdictsOf(engine);
+
+    expect([below, under]).toStrictEqual(["review", "review"]);
+  });
+
   it("keeps one verdict for prices that scroll under an arrow button (decrypt.co)", async () => {
     document.body.innerHTML = `<style>${BASE}
       #list { position: relative; width: 600px; margin: 20px; background: #fff; font: 16px/24px Arial }

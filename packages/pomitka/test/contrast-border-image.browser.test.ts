@@ -34,6 +34,28 @@ const PAGE = `
     <p class="over" id="over" style="z-index: 0; color: #fff">Over a plate drawn by CSS</p>
   </div>`;
 
+const FILL = "border-image: linear-gradient(#222, #222) fill 0 / 0 / 0";
+
+const TABLES = `
+  <style>
+    .sheet { background: #fff; font: 16px/24px sans-serif; }
+    .sheet td { padding: 0; }
+    .dark { color: #222; }
+    .light { color: #fff; }
+  </style>
+  <div class="sheet">
+    <table style="border-collapse: collapse"><tr style="${FILL}"><td class="dark">Row</td><td class="light">Row</td></tr></table>
+    <table style="border-collapse: collapse"><tr><td class="dark" style="${FILL}">Cell</td><td class="light" style="${FILL}">Cell</td></tr></table>
+    <table><tr style="${FILL}"><td class="dark">Apart</td><td class="light">Apart</td></tr></table>
+    <table style="border-collapse: collapse; ${FILL}"><tr><td class="dark">Table</td><td class="light">Table</td></tr></table>
+  </div>`;
+
+const STACKED = `
+  <div style="background: #fff; font: 16px/24px sans-serif">
+    <p id="ramp" style="color: #fff; background: linear-gradient(#fff, #eee); ${FILL}">Over a gradient</p>
+    <p id="inset" style="color: #222; box-shadow: inset 0 0 0 200px #ddd; ${FILL}">Over an inset shadow</p>
+  </div>`;
+
 describe("text over a border image", () => {
   let engine: Engine | null = null;
 
@@ -61,5 +83,21 @@ describe("text over a border image", () => {
       "rim-faint:certain:",
       "under:review:measured on its own background, but another element might cover it",
     ]);
+  });
+
+  it.each([
+    ["on table parts, where browsers may not draw it", TABLES],
+    ["over a gradient or an inset shadow", STACKED],
+  ])("never fails text on a fill %s", async (_, html) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const found = [...engine.issues.values()];
+    const texts = document.querySelectorAll("p, td");
+
+    expect(found.map(({ tier }) => tier)).toStrictEqual(
+      [...texts].map(() => "review")
+    );
   });
 });
