@@ -15775,11 +15775,11 @@ const dimSteps = (el: Element, ctx: RuleContext): DimStep[] => {
   return dims.slice(0, dims.findLastIndex(({ block }) => block) + 1);
 };
 
-const passesUnfaded = (
+const unfadedFinding = (
   el: Element,
   dims: readonly DimStep[],
   ctx: RuleContext
-): boolean => {
+): Finding | null => {
   const last = { ...LAST };
 
   try {
@@ -15789,7 +15789,7 @@ const passesUnfaded = (
       }
     }
 
-    return checkWith(el, ctx)?.tier !== "certain";
+    return checkWith(el, ctx);
   } finally {
     HELD.clear();
     Object.assign(LAST, last);
@@ -15803,9 +15803,17 @@ const faintly = (
 ): Finding | null => {
   const dims = found?.tier === "certain" ? dimSteps(el, ctx) : [];
 
-  return found !== null && dims.length > 0 && passesUnfaded(el, dims, ctx)
-    ? asReveal(found, FAINT_REASON)
-    : found;
+  if (found === null || dims.length === 0) {
+    return found;
+  }
+
+  const full = unfadedFinding(el, dims, ctx);
+
+  if (full?.tier !== "certain") {
+    return asReveal(found, FAINT_REASON);
+  }
+
+  return dims.some(({ at, block }) => block && fadesIn(at)) ? full : found;
 };
 
 const OVER_HALF = 0.5;
