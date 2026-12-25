@@ -15549,36 +15549,52 @@ const fadesIn = (el: Element): boolean => {
 const wordsIn = (el: Element): number =>
   (el.textContent ?? "").replaceAll(/\s+/gu, "").length;
 
-const faintBlockOf = (el: Element, ctx: RuleContext): Element | null => {
-  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
-    const { opacity } = readLayer(at, ctx);
+const USABLE = `${PRESSABLE}, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [tabindex="0"], [role="menuitem"], [role="option"], [role="tab"]`;
 
-    if (opacity < FAINT) {
-      return closestOf(at, PRESSABLE) === null &&
-        motionIn([at], ctx).states.length === 0 &&
-        (opacity < NEARLY_GONE || (wordsIn(at) > wordsIn(el) && fadesIn(at)))
-        ? at
-        : null;
-    }
+const inControl = (el: Element, block: Element): boolean => {
+  const control = closestOf(el, USABLE);
+
+  return (
+    control !== null &&
+    (control.contains(block) || wordsIn(control) === wordsIn(block))
+  );
+};
+
+const isFaintBlock = (at: Element, el: Element, ctx: RuleContext): boolean => {
+  const { opacity } = readLayer(at, ctx);
+
+  return (
+    opacity < FAINT &&
+    !inControl(el, at) &&
+    motionIn([at], ctx).states.length === 0 &&
+    (opacity < NEARLY_GONE || (wordsIn(at) > wordsIn(el) && fadesIn(at)))
+  );
+};
+
+type DimStep = { at: Element; block: boolean };
+
+const dimSteps = (el: Element, ctx: RuleContext): DimStep[] => {
+  const dims: DimStep[] = [];
+
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    dims.push({ at, block: isFaintBlock(at, el, ctx) });
   }
 
-  return null;
+  return dims.slice(0, dims.findLastIndex(({ block }) => block) + 1);
 };
 
 const passesUnfaded = (
   el: Element,
-  block: Element,
+  dims: readonly DimStep[],
   ctx: RuleContext
 ): boolean => {
   const last = { ...LAST };
 
   try {
-    for (
-      let at: Element | null = el;
-      at !== null && block.contains(at);
-      at = parentOf(at)
-    ) {
-      HELD.set(at, 1);
+    for (const { at, block } of dims) {
+      if (block || readLayer(at, ctx).opacity >= FAINT) {
+        HELD.set(at, 1);
+      }
     }
 
     return checkWith(el, ctx)?.tier !== "certain";
@@ -15593,9 +15609,9 @@ const faintly = (
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
-  const block = found?.tier === "certain" ? faintBlockOf(el, ctx) : null;
+  const dims = found?.tier === "certain" ? dimSteps(el, ctx) : [];
 
-  return found !== null && block !== null && passesUnfaded(el, block, ctx)
+  return found !== null && dims.length > 0 && passesUnfaded(el, dims, ctx)
     ? asReveal(found, FAINT_REASON)
     : found;
 };

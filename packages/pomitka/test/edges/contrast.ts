@@ -998,6 +998,30 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "a link can be used at any opacity",
   },
   {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:20px"><div style="opacity:.18"><a id="t" href="#a" style="font:16px/30px Arial;color:#111">See pricing</a></div></div>`,
+    name: "link that is all its faded wrapper holds",
+    why: "fading the wrapper of a link is the same as fading the link",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:20px"><input id="t" value="Your name" style="font:16px/24px Arial;color:#111;background:#fff;border:0;opacity:.18"></div>`,
+    name: "input faded on its own",
+    why: "a field can be used at any opacity",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:20px"><div id="t" role="tab" tabindex="0" style="font:16px/24px Arial;color:#111;opacity:.18">Monthly</div></div>`,
+    name: "tab faded on its own",
+    why: "a tab can be used at any opacity",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="background:#000;padding:20px"><div style="opacity:.15"><h2 id="t" style="margin:0;font:700 32px/40px Arial;color:#fff;opacity:.38">Hello there</h2><p style="margin:0;font:700 32px/40px Arial;color:#fff">More words here</p></div></div>`,
+    name: "dimmed heading in a block waiting for its scroll reveal",
+    why: "the heading passes at its own opacity once the block is shown",
+  },
+  {
     expect: { "#t": "review" },
     html: `<style>#t{position:relative;display:inline-block;color:#fffdf5;-webkit-text-stroke:12px #fffdf5}#t::before{content:"Bubble Tea";position:absolute;left:0;top:0;-webkit-text-stroke:0;color:#6b50ff}</style><h3 style="margin:0;padding:20px;background:#fffdf5;font:700 56px Arial"><span id="t">Bubble Tea</span></h3>`,
     name: "charm.sh heading drawn again by its pseudo-element",
