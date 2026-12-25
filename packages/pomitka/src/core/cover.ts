@@ -66,6 +66,7 @@ import {
   pulsesOf,
   shadowsOf,
 } from "./pulse";
+import { outgrown } from "./skipped";
 import { SVG_NS } from "./text";
 import { planeOf, steadyBox } from "./tilt";
 
@@ -5953,18 +5954,38 @@ const inClips = (el: Element, rect: DOMRect, index: Index): DOMRect => {
   return seen;
 };
 
+const pastLazy = (
+  el: Element,
+  rect: DOMRect,
+  harmless: Harmless | null
+): Harmless | null => {
+  const lazy = outgrown(el, rect);
+
+  if (lazy === null) {
+    return harmless;
+  }
+
+  const box = boxOf(lazy.getBoundingClientRect());
+
+  return (node, style, shadow, away, spill, at) =>
+    (!lazy.contains(node) &&
+      !meets(boxOf(node.getBoundingClientRect()), box)) ||
+    harmless?.(node, style, shadow, away, spill, at) === true;
+};
+
 const overlapped = (
   el: Element,
   full: DOMRect,
   ctx: RuleContext,
   allowed: readonly Element[],
   onTop: boolean,
-  harmless: Harmless | null,
+  given: Harmless | null,
   rooted: boolean,
   inner: boolean,
   spread: boolean,
   whole: boolean
 ): boolean => {
+  const harmless = pastLazy(el, full, given);
   const self = kinOf([el], inner, spread);
   const kin = kinWith(el, allowed, self);
   const index = indexOf(ctx);

@@ -256,6 +256,7 @@ import {
 } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
 import { note } from "../core/sheet";
+import { outgrown, stretched } from "../core/skipped";
 import { lightsByWord } from "../core/split";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
@@ -1077,6 +1078,10 @@ const readLayer = (
 const newSteady = (): Map<Element, boolean> => new Map();
 
 const steady = (node: Element, ctx: RuleContext): boolean => {
+  if (GROWN.over.has(node)) {
+    return false;
+  }
+
   const seen = ctx.pass("contrast:steady", newSteady);
   let known = seen.get(node);
 
@@ -1103,21 +1108,37 @@ const rectOf = (el: Element, ctx: RuleContext): DOMRect => {
   return rect;
 };
 
+const GROWN: { over: Set<Element>; rect: DOMRect | null } = {
+  over: new Set(),
+  rect: null,
+};
+
+const grownBox = (el: Element, box: DOMRect): DOMRect => {
+  if (GROWN.rect === null || !GROWN.over.has(el)) {
+    return box;
+  }
+
+  const left = Math.min(box.left, GROWN.rect.left);
+  const top = Math.min(box.top, GROWN.rect.top);
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(box.right, GROWN.rect.right) - left,
+    Math.max(box.bottom, GROWN.rect.bottom) - top
+  );
+};
+
 const newFills = (): Map<Element, DOMRect> => new Map();
 
 const fillOf = (el: Element, ctx: RuleContext): DOMRect => {
   const boxes = ctx.slice("contrast:fills", newFills);
-  const cached = boxes.get(el);
-
-  if (cached) {
-    return cached;
-  }
-
-  const box = filledBox(el, readLayer(el, ctx).style, rectOf(el, ctx));
+  const box =
+    boxes.get(el) ?? filledBox(el, readLayer(el, ctx).style, rectOf(el, ctx));
 
   boxes.set(el, box);
 
-  return box;
+  return grownBox(el, box);
 };
 
 const newUpright = (): Map<Element, boolean> => new Map();
@@ -15868,7 +15889,7 @@ const atHome = (
   return found;
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
   if (flatClosestOf(el, SILENT) !== null) {
     return null;
   }
@@ -15960,6 +15981,43 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     FADE.clear();
     TEXT_BOX.node = null;
     TEXT_BOX.rect = null;
+  }
+};
+
+const newLayered = (): Map<Element, boolean> => new Map();
+
+const layeredIn = (section: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("contrast:lazy", newLayered);
+  const layered = known.get(section) ?? stretched(section);
+
+  known.set(section, layered);
+
+  return layered;
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const rect = rectOf(el, ctx);
+  const section = outgrown(el, rect);
+
+  if (section === null) {
+    return checkNow(el, ctx);
+  }
+
+  for (let node: Element | null = section; node; node = flatParentOf(node)) {
+    GROWN.over.add(node);
+  }
+
+  GROWN.rect = rect;
+
+  try {
+    const found = checkNow(el, ctx);
+
+    return found?.tier === "certain" && layeredIn(section, ctx)
+      ? { ...found, reason: COVER_REASON, tier: "review" }
+      : found;
+  } finally {
+    GROWN.over.clear();
+    GROWN.rect = null;
   }
 };
 
