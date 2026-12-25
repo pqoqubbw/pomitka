@@ -722,6 +722,14 @@ const kindAt = (at: number, from: number, size: number): number => {
   return at + 1 + RIM <= from || at - RIM >= from + size ? 0 : 1;
 };
 
+const rimAt = ({ high, low }: Bounds, at: number): void => {
+  const light = Math.max(high[at] ?? 0, high[at + 1] ?? 0, high[at + 2] ?? 0);
+
+  low.fill(0, at, at + 3);
+  high[at + 3] = Math.ceil((light * (high[at + 3] ?? 0)) / BYTE);
+  high.fill(BYTE, at, at + 3);
+};
+
 const edged = (
   source: Source,
   object: Box,
@@ -749,15 +757,7 @@ const edged = (
         low.fill(0, at, at + 4);
         high.fill(0, at, at + 4);
       } else if (kind === 1) {
-        const light = Math.max(
-          high[at] ?? 0,
-          high[at + 1] ?? 0,
-          high[at + 2] ?? 0
-        );
-
-        low.fill(0, at, at + 3);
-        high[at + 3] = Math.ceil((light * (high[at + 3] ?? 0)) / BYTE);
-        high.fill(BYTE, at, at + 3);
+        rimAt(bounds, at);
       }
     }
   }
@@ -1325,6 +1325,7 @@ export {
   placedIn,
   reachOf,
   regionOf,
+  rimAt,
   sampled,
   see,
   scratch,

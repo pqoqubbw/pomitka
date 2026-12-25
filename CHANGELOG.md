@@ -253,6 +253,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer goes silent over photos and other uneven backgrounds on pages that load Prototype 1.7, which replaces `Array.from` and `Array.prototype.entries`.
 - `contrast` counts an image, a frame or a video it can't read under a color filter as something that may be see-through. A foreign logo with `filter: brightness(0) invert(1)` next to white text could give a false `certain` at 1:1, and a darkened one on a white page could hide text that fails.
 - `contrast` considers that a looping pseudo-element inside a box with `opacity` or a filter can fade out. It used to judge the text as if the pseudo-element were always there.
+- `contrast` no longer fails a headline cut to one line by `-webkit-line-clamp` when a sliver of its hidden second line shows. It used to report a ratio of 0.
+- `contrast` reads the edge of a see-through CSS background picture, so a list whose bullets are drawn by a wide sprite is no longer left to `review`.
+- `contrast` finds where a sticky block rests inside a flex column or below a `position: relative` neighbor, so a sidebar title or a menu above a sticky header is no longer compared with a block it never meets.
 - `contrast` reads a neighbor under a glass panel only when it knows all the neighbor paints. Generated words, a pseudo-element in the flow of the neighbor, and a looping fill or shadow give `review` there. Some of them used to give a false `certain`.
 - `contrast` reads background images set with `image-set()` when every option is for the same screen density and has a type each browser can draw. Options with the type `image/svg+xml` stay at `review`, because browsers disagree about them.
 - `contrast` no longer asks about text that small particles fly past, such as falling snow or shooting stars in an endless loop. The question used to come and go when a page paused its particles off screen. A particle that is large, slow, or slows down over the text still leaves it at `review`.
@@ -276,6 +279,12 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` fails text with a soft shadow on a button that keeps a second, hidden layer under its fill. It used to stay `review` although the text failed on the painted color, shadow included.
 - `contrast` checks the words on a page whose `font-family` lists an icon font, such as Material Icons, as a fallback. It took every text for an icon and said nothing. Only the first font in the list counts now.
 - `contrast` reads a background in the old `-webkit-gradient()` syntax, which some older build tools still emit. It used to ask.
+- `contrast` no longer fails text that lies under an opaque box of its own size, and asks "Contrast?" when such a box hides most of its letters. When a box or the next highlighted line covers only the edge of a faint text, the text now fails for certain.
+- `contrast` replays text inside a table wrapper that clips its content (`display: table` with `overflow: hidden`), where it used to answer `review`.
+- `contrast` asks "Contrast?" for failing text over a photo or a background image that loads on scroll and isn't there yet (`data-src`, `data-bg` and similar attributes). It used to compare the text with the page color until the picture arrived.
+- `contrast` asks "Contrast?" for text in a block whose opacity is below 0.4 when the text passes at full opacity, because such a block usually waits for its scroll animation.
+- `contrast` asks "Contrast?" for text that a pseudo-element draws again on top, such as `content: attr(data-text)`.
+- `contrast` reports the painted colors and ratio of faint see-through text over an absolutely positioned background. The verdict was right, but the numbers came from the page color.
 
 ## 0.0.3 (2026-12-15)
 

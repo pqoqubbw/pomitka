@@ -3293,8 +3293,107 @@ const FREE_FLOW: ReadonlySet<string> = new Set(["visible", "clip"]);
 
 const FLOWS: ReadonlySet<string> = new Set(["block", "flow-root", "list-item"]);
 
+const FLEXES: ReadonlySet<string> = new Set(["flex", "inline-flex"]);
+
+const stacksItems = (s: CSSStyleDeclaration): boolean =>
+  FLOWS.has(s.display) ||
+  (FLEXES.has(s.display) &&
+    s.flexDirection === "column" &&
+    s.flexWrap === "nowrap");
+
+const UNMOVED: ReadonlySet<string> = new Set(["0px", "auto"]);
+
+const holdsPlace = (s: CSSStyleDeclaration): boolean =>
+  s.position === "static" ||
+  (s.position === "relative" && UNMOVED.has(s.top) && UNMOVED.has(s.bottom));
+
+const BLOCK_LEVEL: ReadonlySet<string> = new Set([
+  ...FLOWS,
+  "flex",
+  "grid",
+  "table",
+]);
+
+const inBlocks = (s: CSSStyleDeclaration): boolean =>
+  BLOCK_LEVEL.has(s.display) && s.float === "none";
+
+const unshifted = (s: CSSStyleDeclaration): boolean =>
+  MOVED.every((name) => s[name] === "none");
+
+const pulled = (s: CSSStyleDeclaration): boolean =>
+  leadingNumber(s.marginTop) < 0 || leadingNumber(s.marginBottom) < 0;
+
+const pseudoPulls = (el: Element): boolean =>
+  PSEUDOS.some((side) => {
+    const s = getComputedStyle(el, side);
+
+    return s.content !== "none" && s.display !== "none" && pulled(s);
+  });
+
+const MAX_EMPTY = 100;
+
+const hidesKids = (el: Element): boolean =>
+  el.shadowRoot !== null || el.localName.includes("-");
+
+const pullsInside = (el: Element): boolean => {
+  const inner = el.querySelectorAll("*");
+
+  return (
+    inner.length > MAX_EMPTY ||
+    [el, ...inner].some(
+      (at) => hidesKids(at) || pseudoPulls(at) || pulled(getComputedStyle(at))
+    )
+  );
+};
+
+const pullsBack = (el: Element, last: boolean): boolean => {
+  if (hidesKids(el) || pseudoPulls(el)) {
+    return true;
+  }
+
+  const kids = [...el.children];
+
+  for (const kid of last ? kids.toReversed() : kids) {
+    const s = getComputedStyle(kid);
+
+    if (s.display === "contents" || pulled(s)) {
+      return true;
+    }
+
+    if (
+      s.display !== "none" &&
+      s.position !== "absolute" &&
+      s.position !== "fixed" &&
+      s.float === "none"
+    ) {
+      const flows = FLOWS.has(s.display);
+
+      if (kid.getBoundingClientRect().height > 0) {
+        return flows && pullsBack(kid, last);
+      }
+
+      if (flows && pullsInside(kid)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+};
+
 const flowFloor = (el: Element, block: Element): number | null => {
-  if (parentOf(el) !== block || !FLOWS.has(getComputedStyle(block).display)) {
+  const around = getComputedStyle(block);
+  const own = getComputedStyle(el);
+  const { order } = own;
+  const flex = FLEXES.has(around.display);
+
+  if (
+    parentOf(el) !== block ||
+    !stacksItems(around) ||
+    around.writingMode !== "horizontal-tb" ||
+    !unshifted(own) ||
+    !(flex || (inBlocks(own) && !pullsBack(el, false)))
+  ) {
     return null;
   }
 
@@ -3313,10 +3412,10 @@ const flowFloor = (el: Element, block: Element): number | null => {
       continue;
     }
 
-    return s.position === "static" &&
-      s.float === "none" &&
+    return holdsPlace(s) &&
+      (flex ? s.order === order : inBlocks(s) && !pullsBack(prev, true)) &&
       s.display !== "contents" &&
-      MOVED.every((name) => s[name] === "none") &&
+      unshifted(s) &&
       leadingNumber(s.marginBottom) >= 0
       ? prev.getBoundingClientRect().bottom
       : null;
@@ -4494,8 +4593,6 @@ const freeOf = (free: Free, s: CSSStyleDeclaration): Free => {
   return s.position === "absolute" && free === "" ? "absolute" : free;
 };
 
-const FLEXES: ReadonlySet<string> = new Set(["flex", "inline-flex"]);
-
 const flexFlips = (s: CSSStyleDeclaration, reverse: string): boolean =>
   FLEXES.has(s.display) &&
   (s.flexDirection === reverse || s.flexWrap === "wrap-reverse");
@@ -5319,7 +5416,7 @@ const restOf = (el: Element): number | null => {
       continue;
     }
 
-    return flowFloor(el, block) === null
+    return !FLOWS.has(b.display) || flowFloor(el, block) === null
       ? null
       : lift + leadingNumber(p.marginBottom);
   }

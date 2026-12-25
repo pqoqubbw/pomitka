@@ -3,7 +3,15 @@ import { SIDES, WEB_PROTOCOLS, BOXES, TILING } from "./keywords";
 import { argsOfList } from "./layers";
 import { times } from "./native";
 import { leadingNumber } from "./number";
-import { bitmapOf, copyOf, encoded, regionOf, sampled, see } from "./picture";
+import {
+  bitmapOf,
+  copyOf,
+  encoded,
+  regionOf,
+  rimAt,
+  sampled,
+  see,
+} from "./picture";
 import type { Bounds, Box, Picture, Size, Source } from "./picture";
 import { pageCopy, soleUrl, stillAt, stillLoading } from "./pixels";
 
@@ -220,17 +228,12 @@ const kindOf = (pixel: number, axis: Axis): number => {
   return pixel + 1 + MARGIN <= axis.origin || pixel - MARGIN >= end ? 0 : 1;
 };
 
-const seenSpan = (
-  from: number,
-  count: number,
-  axis: Axis,
-  least: number
-): Span | null => {
+const seenSpan = (from: number, count: number, axis: Axis): Span | null => {
   let first = -1;
   let last = -1;
 
   for (let at = 0; at < count; at += 1) {
-    if (kindOf(from + at, axis) >= least) {
+    if (kindOf(from + at, axis) > 0) {
       first = first === -1 ? at : first;
       last = at;
     }
@@ -374,27 +377,32 @@ const laid = (
   region: Box,
   kinds: readonly [readonly number[], readonly number[]],
   seen: Seen | null,
-  least: number
+  open: boolean
 ): Bounds => {
   const { height, left, top, width } = region;
   const [xs, ys] = kinds;
   const low = new Uint8ClampedArray(width * height * 4);
   const high = new Uint8ClampedArray(width * height * 4);
+  const bounds = { high, low };
 
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const kind = Math.min(xs[x] ?? 0, ys[y] ?? 0);
       const to = (y * width + x) * 4;
 
-      if (kind >= least && seen !== null) {
-        const { bounds, box } = seen;
+      if (kind > 0 && seen !== null) {
+        const { box } = seen;
         const from =
           (((top + y - box.top) % box.height) * box.width +
             ((left + x - box.left) % box.width)) *
           4;
 
-        low.set(bounds.low.subarray(from, from + 4), to);
-        high.set(bounds.high.subarray(from, from + 4), to);
+        low.set(seen.bounds.low.subarray(from, from + 4), to);
+        high.set(seen.bounds.high.subarray(from, from + 4), to);
+
+        if (open && kind < SEEN) {
+          rimAt(bounds, to);
+        }
       } else if (kind > 0) {
         high.fill(BYTE, to, to + 4);
         low[to + 3] = BYTE;
@@ -402,7 +410,7 @@ const laid = (
     }
   }
 
-  return { high, low };
+  return bounds;
 };
 
 const boundsIn = (
@@ -420,9 +428,8 @@ const boundsIn = (
     return "absent";
   }
 
-  const least = floor === null ? SEEN : 1;
-  const spanX = seenSpan(left, width, across, least);
-  const spanY = seenSpan(top, height, down, least);
+  const spanX = seenSpan(left, width, across);
+  const spanY = seenSpan(top, height, down);
   const seen =
     spanX === null || spanY === null
       ? null
@@ -432,7 +439,7 @@ const boundsIn = (
     return null;
   }
 
-  return laid(region, [xs, ys], seen, least);
+  return laid(region, [xs, ys], seen, floor === null);
 };
 
 const schemeOf = (url: string): string => {

@@ -103,15 +103,15 @@ const removeSection = async (
 
   bad.dataset.probe = "";
 
-  await expect.poll(() => flagged(instance)).toBe(true);
+  await expect.poll(() => flagged(instance), RELEASE).toBe(true);
 
   if (fixFirst) {
     recolor("#000");
-    await expect.poll(() => flagged(instance)).toBe(false);
+    await expect.poll(() => flagged(instance), RELEASE).toBe(false);
   }
 
   document.querySelector("section")?.remove();
-  await expect.poll(() => instance.issues().length).toBe(0);
+  await expect.poll(() => instance.issues().length, RELEASE).toBe(0);
   await instance.settled();
 
   expect(
