@@ -220,6 +220,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` keeps the answer of text that passed while a script moves, fades or blurs a layer over it, and asks 0.2 seconds after the layer stops, or after 3 seconds. A question about a blur that is gone no longer stays.
 - `contrast` keeps a section pinned by GSAP ScrollTrigger inside its `pin-spacer`, so text further down no longer turns into `review` while the section is pinned.
 - `contrast` bounds the `drop-shadow()` of a logo, an image or a card of words beside the text by its color and strength, and a `::before` or `::after` glow that drifts forever by the colors of its gradient. Both used to make nearby text `review`.
+- `contrast` counts the blurred edge of a `::before` or `::after` that glows past its own box. Text in such a halo used to pass on the ratio of the page behind it, or to fail while the halo made it readable.
+- `contrast` reads a gradient on a fixed `::before` or `::after` that fills the screen over the part each text can meet. Light text at its dark end used to be a `certain` failure against the middle color.
+- `contrast` copies pseudo-elements that are placed with margins, such as `margin: auto` centering, instead of answering `review`.
+- `contrast` judges links in a sticky blurred bar when lines at the edges of the page run over it, or when a wrapper with `overflow: clip` holds the bar.
 - `contrast` places a pseudo-element of a link that wraps over several lines from the first line, as browsers do. Its box used to land over other text.
 - A cookie banner that dims the page with a `::before`, such as iubenda's, counts as one finding, like any other dimmed page. Every text behind it used to be `review`.
 - `contrast` compares letters, not line boxes, when two lines of text stand close together. A two-color heading with a tight `line-height` used to be `review`.

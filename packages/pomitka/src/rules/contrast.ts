@@ -6833,7 +6833,7 @@ const fillTops = (
   return fill.color === null
     ? gradientHull(
         getComputedStyle(node, fill.after ? "::after" : "::before"),
-        placed ? fill.rect : null,
+        placed && fill.rect.width < FAR ? fill.rect : null,
         text
       )
     : [fill.color];
@@ -7704,6 +7704,19 @@ const drawnHolds = (
   return drawn !== null && drawn !== judge.fails;
 };
 
+const foreHazes = (node: Element, text: DOMRect): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const style = getComputedStyle(node, pseudo);
+    const { position } = style;
+
+    return (
+      filterSpill(style.filter).by > 0 &&
+      (position === "absolute" || position === "fixed") &&
+      paintTones(style)?.length !== 0 &&
+      intersects(reachOfPseudo(node, position, style), text)
+    );
+  });
+
 const fillHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -7715,6 +7728,10 @@ const fillHolds = (
 
   if (!fails && offFill(node, judge, { away, ctx })) {
     return aboveHolds(node, style, judge, { away, ctx });
+  }
+
+  if (mayHavePseudos(node, ctx) && foreHazes(node, text)) {
+    return false;
   }
 
   if (!murky && drawnHolds(node, style, judge, { away, ctx })) {
@@ -8830,7 +8847,11 @@ const clearOf = (
   inkOver(judge.el, judge.text) &&
   !(
     lettersOnly(node, style) ? inkRects(node) : piecesOf(node, style, ctx)
-  ).some((piece) => inkOver(judge.el, piece));
+  ).some((piece) => inkOver(judge.el, piece)) &&
+  !(
+    drawsPseudo(node) &&
+    pseudoReach(node).some((rect) => inkOver(judge.el, rect))
+  );
 
 const boxOnly = (
   node: Element,
@@ -9821,6 +9842,10 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
   const { look } = readLayer(node, ctx);
   const coat: (readonly Rgba[])[] = [];
   const loops = foreLoops(node, ctx);
+
+  if (foreHazes(node, text)) {
+    return { aside: false, coat: null, swings: loops.size > 0 };
+  }
 
   for (const [name, animations] of loops) {
     const style = getComputedStyle(node, name);

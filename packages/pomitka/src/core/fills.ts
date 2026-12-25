@@ -4480,7 +4480,11 @@ const hullPlaced = (
     fill.mode === "normal" &&
     fill.style !== null &&
     fill.style.backgroundImage !== "none"
-      ? gradientSamples(fill.style, fill.rect, text)
+      ? gradientSamples(
+          fill.style,
+          fill.rect.width < FAR ? fill.rect : null,
+          text
+        )
       : null;
 
   if (hull === null) {

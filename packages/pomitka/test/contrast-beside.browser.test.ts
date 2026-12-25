@@ -40,7 +40,15 @@ const glassBar = (id: string, gap: string, ink: string): string =>
 
 const PLATE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#eee"/></svg>')}`;
 
-const SPLIT = svg('<rect width="1" height="8"/>');
+const SPLIT = ((): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 80;
+  canvas.height = 8;
+  canvas.getContext("2d")?.fillRect(0, 0, 40, 8);
+
+  return `url(${canvas.toDataURL()})`;
+})();
 
 const TEETH = svg('<rect width="4" height="8"/>');
 
@@ -1189,9 +1197,32 @@ describe("contrast of text beside decoration that never reaches it", () => {
     expect(verdictsOf(engine).row).toBe("certain");
   });
 
+  it.each([
+    ["the panels of a track that scrolling moves", "", ""],
+    [
+      "an absolute panel in a track that a script moved",
+      "transform: translateX(0)",
+      "position: absolute; left: 100vw; top: 0",
+    ],
+  ])("judges %s before they come in", async (_, track, panel) => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0; overflow-x: clip }
+      #track { display: flex; width: max-content; background: #fff; ${track} }
+      section { flex: none; width: 100vw; ${panel} }
+      #row { margin: 0; color: #aaa }</style>
+      <div id="track"><section style="position: static">First</section><section><p id="row">Pricing and plans</p></section></div>
+      <main style="height: 3000px"></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).row).toBe("certain");
+  });
+
   it.runIf(REPLAYS)("reads an empty image as no image", async () => {
     document.body.innerHTML = `<style>${BASE}
-      main { padding: 40px 40px 40px 50%; background: #fff ${SPLIT} 0 0 / 100% 100% }
+      main { padding: 40px 40px 40px 55%; background: #fff ${SPLIT} 0 0 / 100% 100% }
       header { background-image: url("") }
       #row { margin: 0; color: #aaa }</style>
       <main><header><p id="row">Log in</p></header></main>`;

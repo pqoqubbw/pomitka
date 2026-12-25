@@ -236,4 +236,130 @@ describe.runIf(REPLAYS)("wide glows under see-through buttons", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it.each<[string, string, string, string]>([
+    [
+      "the wave of a hero",
+      "background: #222",
+      "left: 0; right: 0; top: 100%; height: 60px; background: #222",
+      "#fff",
+    ],
+    [
+      "the wave of a hero in dark ink",
+      "background: #222",
+      "left: 0; right: 0; top: 100%; height: 60px; background: #222; clip-path: ellipse(60% 100% at 50% 0)",
+      "#333",
+    ],
+    [
+      "the own shadow of a card",
+      "background: #fff; box-shadow: 0 0 20px 8px rgba(0, 0, 0, 0.9)",
+      "display: none",
+      "#555",
+    ],
+    [
+      "the blurred halo of a button",
+      "background: #fff",
+      "inset: 0; z-index: -1; background: #000; filter: blur(20px)",
+      "#555",
+    ],
+  ])(
+    "reviews text on %s that also casts a drop-shadow",
+    async (_, box, pseudo, ink) => {
+      document.body.innerHTML = `
+      <style>
+        #box { position: relative; width: 500px; height: 80px; ${box}; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.1)); }
+        #box::after { content: ""; position: absolute; ${pseudo}; }
+      </style>
+      <div style="padding-top: 30px; background: linear-gradient(90deg, #fff, #eee); font: 16px/24px Arial">
+        <div id="box"></div>
+        <p style="position: relative; margin: 6px 0 40px 20px; color: ${ink}" data-expect="contrast:review">Read more</p>
+      </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("reviews text in the glow of a heading made only of words", async () => {
+    document.body.innerHTML = `
+      <div style="padding: 20px 100px 40px; background: linear-gradient(90deg, #fff, #eee)">
+        <p style="margin: 0; color: #646464; font: 16px/20px Arial" data-expect="contrast:review">Rated 5 of 5</p>
+        <h1 style="margin: 0; font: 700 40px/40px Arial; filter: drop-shadow(0 0 8px #000) drop-shadow(0 0 16px #000)" data-expect="contrast:review">Self-host your apps</h1>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});
+
+describe("pseudo-elements that glow or fill the screen", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  it.each<[string, { halo?: string; ink: string; page: string; want: string }]>(
+    [
+      [
+        "asks about text that a halo fades",
+        { ink: "#666", page: "#fff", want: 'data-expect="contrast:review"' },
+      ],
+      [
+        "never fails light text that a dark halo helps",
+        {
+          halo: "z-index: -1; filter: blur(100px)",
+          ink: "#fff",
+          page: "#949494",
+          want: 'data-expect="contrast:review"',
+        },
+      ],
+      [
+        "fails text that no halo reaches",
+        {
+          halo: "filter: blur(4px)",
+          ink: "#fff",
+          page: "#999",
+          want: 'data-expect="contrast:certain"',
+        },
+      ],
+    ]
+  )("%s", async (_, { halo = "", ink, page, want }) => {
+    document.body.innerHTML = `
+      <style>
+        #box { position: relative; width: 500px; height: 160px; }
+        #box::before { content: ""; position: absolute; inset: 0 0 12px; background: #000; filter: blur(30px); ${halo}; }
+      </style>
+      <div style="position: relative; isolation: isolate; padding-bottom: 80px; background: ${page}; font: 16px/24px Arial">
+        <div id="box"></div>
+        <p style="margin: 2px 0 0 100px; color: ${ink}" ${want}>Read more</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["passes light text at its dark end", "#fff", ""],
+    [
+      "fails dim text at its dark end",
+      "#444",
+      'data-expect="contrast:certain"',
+    ],
+  ])("%s of a gradient behind the whole page", async (_, ink, want) => {
+    document.body.innerHTML = `
+      <style>
+        #page::before { content: ""; position: fixed; inset: 0; z-index: -1; background: linear-gradient(#111, #eee); }
+      </style>
+      <div id="page"><p style="margin: 0; padding: 10px; color: ${ink}; font: 16px/24px Arial" ${want} data-expect-webkit="contrast:review">Text at the top</p></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

@@ -1146,7 +1146,7 @@ describe("pages seen without an element registry", () => {
   it("keeps a section that GSAP pins inside its spacer (parentsquare.com)", async () => {
     document.body.innerHTML = `
       <div style="background: #fff; font: 16px/24px Arial">
-        <div class="pin-spacer" style="position: relative; height: 1500px"><section style="position: fixed; left: 0; top: 0; width: 100%; height: 300px; background: #123"></section></div>
+        <div class="pin-spacer" style="position: relative; height: 300px; padding-bottom: 1200px"><section style="position: fixed; left: 0; top: 0; width: 100%; height: 300px; background: #123"></section></div>
         <p id="below" style="position: relative; margin: 0; color: #aaa">Our story</p>
         <p id="next" style="position: relative; margin: 0; color: #222">Learn more</p>
         <div style="height: 2000px"></div>
@@ -1163,6 +1163,27 @@ describe("pages seen without an element registry", () => {
     expect(
       snapshot(engine).map((row) => row.split(":").slice(0, 3).join(":"))
     ).toStrictEqual(["apart:contrast:review", "below:contrast:certain"]);
+  });
+
+  it("counts a section that GSAP pins without spacing over the text below", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; z-index: 0; background: #fff; font: 16px/24px Arial">
+        <div class="pin-spacer" style="position: relative; height: 300px"><section style="position: fixed; left: 0; top: 0; width: 100%; height: 300px; background: #123"></section></div>
+        <p id="dark" style="position: relative; margin: 0; color: #222">Our story</p>
+        <p id="light" style="position: relative; margin: 0; color: #aaa">Learn more</p>
+        <div style="height: 2000px"></div>
+      </div>`;
+
+    scrollTo(0, 200);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(
+      snapshot(engine).map((row) => row.split(":").slice(0, 3).join(":"))
+    ).toStrictEqual(["dark:contrast:review", "light:contrast:review"]);
   });
 
   it("gives the same contrast issues from any start scroll on a page with a custom tag", async () => {

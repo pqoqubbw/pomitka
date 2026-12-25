@@ -301,6 +301,7 @@ type Scene = {
   hushed: Animation[];
   cloaks: Map<Element, Haze>;
   placed: Set<Element>;
+  direct: Set<Element>;
   ok: boolean;
   sweep: Box | null;
   raw: boolean;
@@ -3698,6 +3699,8 @@ const unfit = (node: Node, scene: Scene): boolean => {
   );
 };
 
+const OFFSET = /^-?[\d.]+px$/u;
+
 const MARGINS = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
 
 const passedBy = (host: Element): Element[] | null => {
@@ -3771,7 +3774,7 @@ const repeatable = (
   style.content === '""' &&
   el.namespaceURI !== SVG_NS &&
   (style.getPropertyValue("zoom") || "1") === "1" &&
-  MARGINS.every((name) => style.getPropertyValue(name) === "0px") &&
+  MARGINS.every((name) => OFFSET.test(style.getPropertyValue(name))) &&
   !offBase(style, baseOf(), "") &&
   !oddBox(style) &&
   !oddShape(style, unscaled(scene)) &&
@@ -4733,7 +4736,8 @@ const glowFor = (node: Node, scene: Scene): Haze | null => {
     style.mixBlendMode !== "normal" ||
     (style.overflowX === "visible" && tagOf(el) === "svg") ||
     stirsOf(el, scene.ctx).length > 0 ||
-    meets(node.rect, scene.area)
+    meets(node.rect, scene.area) ||
+    [...scene.direct].some((at) => el.contains(at))
   ) {
     return null;
   }
@@ -8398,6 +8402,47 @@ const sparesText = (
   return scrollsOff(scene, bar, node) || (still ? null : false);
 };
 
+const COLUMN = 1e6;
+
+const slidesAcross = (el: Element): boolean => {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    if (
+      at.scrollWidth > at.clientWidth &&
+      (at === DOC.documentElement(document) ||
+        SCROLLING.has(getComputedStyle(at).overflowX))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const railsBeside = (
+  scene: Scene,
+  node: Element,
+  style: CSSStyleDeclaration
+): boolean => {
+  const left = Math.min(...scene.lines.map((line) => line.left));
+  const right = Math.max(...scene.lines.map((line) => line.right));
+
+  return (
+    scene.lines.length > 0 &&
+    scene.frame === null &&
+    inert(scene, node, style) &&
+    !NON_SPACE.test(node.textContent ?? "") &&
+    node.getAnimations().length === 0 &&
+    !boxedPseudo(
+      node,
+      scene.ctx,
+      true,
+      new DOMRect(left, -COLUMN, right - left, COLUMN * 2)
+    ) &&
+    !slidesAcross(node) &&
+    !slidesAcross(scene.el)
+  );
+};
+
 const sparedIn = (
   scene: Scene,
   node: Element,
@@ -8410,7 +8455,10 @@ const sparedIn = (
 
   const spared = sparesText(scene, node, style);
 
-  if (spared === false && rimOutside(scene, node, style)) {
+  if (
+    spared === false &&
+    (rimOutside(scene, node, style) || railsBeside(scene, node, style))
+  ) {
     scene.clear.add(node);
 
     return true;
@@ -8485,6 +8533,10 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
       blocked = true;
 
       return false;
+    }
+
+    if (!band) {
+      scene.direct.add(node);
     }
 
     if (band !== soft || pastGlass(scene, node, above, band)) {
@@ -8672,7 +8724,11 @@ const linked = (scene: Scene): boolean => {
 type Part = "draw" | "skip" | "stop";
 
 const inkUnder = (scene: Scene, el: Element): boolean => {
-  if (scene.spread && !(scene.glass?.contains(el) ?? false)) {
+  if (
+    scene.spread &&
+    !(scene.glass?.contains(el) ?? false) &&
+    !paintsAbove(el, scene.el)
+  ) {
     return inkOver(el, seenFrom(scene, el, scene.area));
   }
 
@@ -8849,7 +8905,7 @@ const placed = (
     return stray && turned === null && passesBy(scene, el);
   }
 
-  if (turned === null && idle(scene, el, style)) {
+  if (turned === null && inertFilter(style.filter) && idle(scene, el, style)) {
     return true;
   }
 
@@ -9099,6 +9155,20 @@ const seesThrough = (
     bottom === "auto" &&
     chain.every((at) => floorOf(at) === null));
 
+const cutsPin = (
+  at: Element,
+  s: CSSStyleDeclaration,
+  pin: Element,
+  { position }: CSSStyleDeclaration
+): boolean =>
+  isolates(at) &&
+  clipOf(at, s).length > 0 &&
+  !(
+    position === "sticky" &&
+    radiiOf(s).length === 0 &&
+    within(pin.getBoundingClientRect(), paddingOf(at, s))
+  );
+
 const pinOf = (
   chain: readonly Element[],
   frame: Frame | null
@@ -9122,7 +9192,7 @@ const pinOf = (
     !chain.slice(1, from).every((at) => {
       const s = getComputedStyle(at);
 
-      return !drifts(at, s) && !(isolates(at) && clipOf(at, s).length > 0);
+      return !drifts(at, s) && !cutsPin(at, s, el, style);
     })
   ) {
     return null;
@@ -9369,6 +9439,7 @@ const sceneOf = (
         stirs: [],
         hushed: [],
         cloaks: new Map(),
+        direct: new Set(),
         placed: new Set(),
         sweep: sweepOf(reach, slip, loose),
         top: [],

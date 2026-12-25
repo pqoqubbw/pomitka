@@ -3397,10 +3397,19 @@ const framed = (pin: Pinned, ctx: RuleContext): Box | null => {
 
 const PIN_SPACER = "pin-spacer";
 
+const padded = (s: CSSStyleDeclaration): boolean =>
+  [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].some(
+    (side) => leadingNumber(side) > 0
+  );
+
 const laneOf = (el: Element, box: Box): Box | null => {
   const spacer = parentOf(el);
 
-  if (spacer === null || !spacer.classList.contains(PIN_SPACER)) {
+  if (
+    spacer === null ||
+    !spacer.classList.contains(PIN_SPACER) ||
+    !padded(getComputedStyle(spacer))
+  ) {
     return null;
   }
 
@@ -4612,12 +4621,39 @@ const carried = (el: Element): boolean => {
   return false;
 };
 
-const pastEnd = (rect: DOMRect, fixed: boolean): boolean => {
+const shelved = (el: Element, end: number): boolean => {
+  let found = false;
+
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    const s = getComputedStyle(node);
+    const moves =
+      s.transform !== "none" ||
+      s.translate !== "none" ||
+      /\b(?:transform|translate)\b/u.test(s.willChange);
+
+    if (
+      (moves || s.position === "absolute" || s.position === "fixed") &&
+      node.getBoundingClientRect().left >= end
+    ) {
+      found = true;
+    } else if (found && moves) {
+      return false;
+    }
+  }
+
+  return found;
+};
+
+const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
   const html = DOC.documentElement(document);
+  const end = html.clientWidth - (fixed ? 0 : scrollX);
 
   return (
-    rect.left + (fixed ? 0 : scrollX) >= html.clientWidth &&
-    (fixed || (getComputedStyle(html).direction === "ltr" && cutAcross(html)))
+    rect.left >= end &&
+    (fixed ||
+      (getComputedStyle(html).direction === "ltr" && cutAcross(html))) &&
+    shelved(el, end) &&
+    !carried(el)
   );
 };
 
@@ -4705,7 +4741,7 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
 
   const fixed = free === "fixed";
 
-  return offPage(rect, fixed, sticky) || (pastEnd(rect, fixed) && !carried(el))
+  return offPage(rect, fixed, sticky) || pastEnd(el, rect, fixed)
     ? DOC.documentElement(document)
     : null;
 };
