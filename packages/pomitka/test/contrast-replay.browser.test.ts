@@ -1230,11 +1230,15 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
         "position: absolute; left: 0; top: 0; width: 400px; height: 200px; background: rgb(51, 51, 51)"
       );
 
-    engine.rescan();
-    await engine.flushNow();
-    await replayed(engine);
+    const run = engine;
 
-    expect([light, tiers(engine)]).toStrictEqual([[], ["grounded:review"]]);
+    run.rescan();
+
+    await expect
+      .poll(() => tiers(run), { timeout: 5000 })
+      .toStrictEqual(["grounded:review"]);
+
+    expect(light).toStrictEqual([]);
   });
 
   it("keeps the verdict of a sticky glass header from where it rests while the page is scrolled", async () => {

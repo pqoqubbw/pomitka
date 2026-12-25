@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { contrast } from "../src/rules/contrast";
+import { DOUBT_MS, contrast } from "../src/rules/contrast";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS } from "./helpers";
@@ -29,6 +29,12 @@ const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}`)
     .toSorted();
+
+const awaits = async (engine: Engine, expected: string[]): Promise<void> => {
+  await expect
+    .poll(() => tiers(engine), { timeout: DOUBT_MS * 3 })
+    .toStrictEqual(expected);
+};
 
 const tile = (): HTMLElement => {
   const el = document.querySelector<HTMLElement>("#tile");
@@ -117,12 +123,9 @@ describe("contrast when something under the text changes", () => {
 
     change();
     await engine.flushNow();
-    await replayed(engine);
+    await awaits(engine, [`near:${SETTLED_TIER}`]);
 
-    expect([before, tiers(engine)]).toStrictEqual([
-      [],
-      [`near:${SETTLED_TIER}`],
-    ]);
+    expect(before).toStrictEqual([]);
   });
 
   it("rechecks the text after the tile under it is removed", async () => {
@@ -158,9 +161,9 @@ describe("contrast when something under the text changes", () => {
     engine = await audit("aa", [contrast]);
     await ended;
     await engine.flushNow();
-    await replayed(engine);
+    await awaits(engine, [`near:${SETTLED_TIER}`]);
 
-    expect(tiers(engine)).toStrictEqual([`near:${SETTLED_TIER}`]);
+    expect(engine.issues.size).toBe(1);
   });
 
   it("rechecks pinned text over a slide that changes elsewhere in the page", async () => {
@@ -178,12 +181,9 @@ describe("contrast when something under the text changes", () => {
       ?.style.setProperty("background", "#000");
 
     await engine.flushNow();
-    await replayed(engine);
+    await awaits(engine, [`pinned:${SETTLED_TIER}`]);
 
-    expect([before, tiers(engine)]).toStrictEqual([
-      [],
-      [`pinned:${SETTLED_TIER}`],
-    ]);
+    expect(before).toStrictEqual([]);
   });
 
   it("leaves the text alone when a box far from it changes", async () => {

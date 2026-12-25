@@ -15052,6 +15052,86 @@ const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
     : gleams(el, found, ctx);
 };
 
+const DOUBT_MS = 1500;
+
+const DOUBT_BUDGET_MS = 4000;
+
+type Doubt = {
+  cancel: (() => void) | null;
+  since: number | null;
+  words: string | null;
+};
+
+type Doubts = { from: number; last: number; texts: WeakMap<Element, Doubt> };
+
+const DOUBTS = new WeakMap<RuleContext, Doubts>();
+
+const doubtsOf = (ctx: RuleContext): Doubts => {
+  let known = DOUBTS.get(ctx);
+
+  if (known === undefined) {
+    known = { from: 0, last: Number.NEGATIVE_INFINITY, texts: new WeakMap() };
+    DOUBTS.set(ctx, known);
+  }
+
+  return known;
+};
+
+const mayHold = (doubts: Doubts, now: number): boolean => {
+  if (now - doubts.last > DOUBT_MS * 2) {
+    doubts.from = now;
+  }
+
+  doubts.last = now;
+
+  return now - doubts.from < DOUBT_BUDGET_MS;
+};
+
+const undoubted = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): void => {
+  const { texts } = doubtsOf(ctx);
+
+  texts.get(el)?.cancel?.();
+
+  if (found === null) {
+    texts.set(el, { cancel: null, since: null, words: el.textContent });
+  } else {
+    texts.delete(el);
+  }
+};
+
+const doubted = (el: Element, found: Finding, ctx: RuleContext): boolean => {
+  const doubts = doubtsOf(ctx);
+  const doubt = doubts.texts.get(el);
+
+  if (
+    doubt?.words !== el.textContent ||
+    judgedOf(ctx).get(el)?.state !== "passed" ||
+    (found.reason !== COVER_REASON && found.reason !== COVERED_REASON)
+  ) {
+    return false;
+  }
+
+  const now = performance.now();
+
+  doubt.since ??= now;
+  doubt.cancel?.();
+  doubt.cancel = null;
+
+  const left = doubt.since + DOUBT_MS - now;
+
+  if (left <= 0 || !mayHold(doubts, now)) {
+    return false;
+  }
+
+  doubt.cancel = recheckIn(ctx, left, el, true);
+
+  return true;
+};
+
 const calmed = (
   el: Element,
   found: Finding | null,
@@ -15070,12 +15150,21 @@ const calmed = (
   }
 
   if (found?.tier !== "review") {
+    undoubted(el, found, ctx);
     GLEAMED.delete(el);
     unwatched(el, ctx);
   }
 
-  if (found?.tier === "review" && unready(el, found, ctx)) {
-    return keptOr(el, null, ctx);
+  if (found?.tier === "review") {
+    if (unready(el, found, ctx)) {
+      return keptOr(el, null, ctx);
+    }
+
+    if (doubted(el, found, ctx)) {
+      LAST.held = true;
+
+      return null;
+    }
   }
 
   return found?.tier === "review" && REPLAYABLE.has(found.reason ?? "")
@@ -16299,6 +16388,7 @@ export {
   value,
   verdict,
   ARRIVE_MS,
+  DOUBT_MS,
   PSEUDO_REASON,
   variantsOf,
   walkChain,

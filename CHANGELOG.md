@@ -285,6 +285,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks "Contrast?" for text in a block whose opacity is below 0.4 when the text passes at full opacity, because such a block usually waits for its scroll animation.
 - `contrast` asks "Contrast?" for text that a pseudo-element draws again on top, such as `content: attr(data-text)`.
 - `contrast` reports the painted colors and ratio of faint see-through text over an absolutely positioned background. The verdict was right, but the numbers came from the page color.
+- `contrast` asks "Contrast?" about a text that passed only when the element that might cover it stays for 1.5 seconds, so a header that slides in no longer flashes a chip.
 
 ## 0.0.3 (2026-12-15)
 
