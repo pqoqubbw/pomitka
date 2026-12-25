@@ -178,6 +178,18 @@ describe("contrast in a section the browser has not laid out yet", () => {
       [],
     ],
     [
+      "never fails light text on a gradient that still has to shrink",
+      `<section style="${LAZY} contain-intrinsic-size: auto 800px; padding: 48px; background: linear-gradient(rgb(224, 231, 255), rgb(30, 27, 75))"><div style="height: 200px"></div><p id="a0" style="color: ${WHITE}">No credit card needed</p></section>`,
+      rows("review", 0, 1),
+      [],
+    ],
+    [
+      "fails a pale title that its own lazy row cuts off, once it is laid out",
+      `<p id="a0" style="content-visibility: auto; width: 200px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 16px/24px Arial; color: rgb(170, 170, 170)">A very long conversation title that never fits</p>`,
+      [],
+      rows("certain", 0, 1),
+    ],
+    [
       "fails a pale heading with a tight line once it is laid out",
       `<h1 id="a0" style="content-visibility: auto; font: 700 56px/1.1 Arial; color: rgb(170, 170, 170)">Heading of a page</h1>`,
       rows("review", 0, 1),

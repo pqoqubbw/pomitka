@@ -60,33 +60,33 @@ const lazyBox = (el: Element): DOMRect | null =>
     ? el.getBoundingClientRect()
     : null;
 
-const leadingOf = (el: Element, rect: DOMRect): number => {
-  const { fontSize, lineHeight } = getComputedStyle(el);
-  const line = leadingNumber(lineHeight);
+const FALLBACK = /(?<size>[\d.]+)px/u;
 
-  return Number.isNaN(line)
-    ? 0
-    : Math.min(rect.height, 2 * leadingNumber(fontSize)) - line;
+const lengthOf = (value: string): number => leadingNumber(value) || 0;
+
+const isPlaceholder = (section: Element): boolean => {
+  const style = getComputedStyle(section);
+  const room =
+    section.clientHeight -
+    lengthOf(style.paddingTop) -
+    lengthOf(style.paddingBottom);
+  const size = FALLBACK.exec(style.containIntrinsicHeight ?? "")?.groups?.size;
+
+  return Math.abs(room - Number(size ?? 0)) <= 1;
 };
 
 const outgrownSelf = (section: Element, el: Element): Outgrown | null => {
   const box = lazyBox(section);
-  const rect = box === null ? null : wordsBox(el);
 
-  if (box === null || rect === null) {
+  if (box === null || !isPlaceholder(section)) {
     return null;
   }
 
-  const spill = Math.max(0, leadingOf(el, rect));
+  const rect = wordsBox(el);
 
-  const room = new DOMRect(
-    box.left,
-    box.top - spill,
-    box.width,
-    box.height + 2 * spill
-  );
-
-  return boxHolds(room, rect) ? null : { rect, section };
+  return rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1
+    ? null
+    : { rect, section };
 };
 
 const skippedIn = (el: Element): Element | null => {
@@ -109,11 +109,14 @@ const skippedIn = (el: Element): Element | null => {
   return null;
 };
 
-const spills = (section: Element): boolean => {
+const mayResize = (section: Element): boolean => {
   const { bottom } = section.getBoundingClientRect();
 
-  return [...section.children].some(
-    (child) => child.getBoundingClientRect().bottom > bottom + 1
+  return (
+    isPlaceholder(section) ||
+    [...section.children].some(
+      (child) => child.getBoundingClientRect().bottom > bottom + 1
+    )
   );
 };
 
@@ -182,4 +185,4 @@ const stretched = (lazy: Element): boolean => {
   );
 };
 
-export { boxHolds, boxless, outgrown, skippedIn, spills, stretched };
+export { boxHolds, boxless, mayResize, outgrown, skippedIn, stretched };

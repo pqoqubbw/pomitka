@@ -1124,6 +1124,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the heading passes at its own opacity once the block is shown",
   },
   {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:20px"><div style="opacity:.1"><p id="t" style="margin:0;font:16px/24px Arial;color:#111;opacity:.5">Eyebrow</p><p style="margin:0;font:16px/24px Arial;color:#111">More words here</p></div></div>`,
+    name: "half-clear line in a block waiting for its scroll reveal",
+    why: "the line stays at half strength once the block is shown, and fails there",
+  },
+  {
     expect: { "#t": "review" },
     html: `<style>#t{position:relative;display:inline-block;color:#fffdf5;-webkit-text-stroke:12px #fffdf5}#t::before{content:"Bubble Tea";position:absolute;left:0;top:0;-webkit-text-stroke:0;color:#6b50ff}</style><h3 style="margin:0;padding:20px;background:#fffdf5;font:700 56px Arial"><span id="t">Bubble Tea</span></h3>`,
     name: "charm.sh heading drawn again by its pseudo-element",

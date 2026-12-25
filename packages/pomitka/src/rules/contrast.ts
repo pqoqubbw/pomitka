@@ -260,9 +260,9 @@ import { note } from "../core/sheet";
 import {
   boxHolds,
   boxless,
+  mayResize,
   outgrown,
   skippedIn,
-  spills,
   stretched,
 } from "../core/skipped";
 import { lightsByWord } from "../core/split";
@@ -15730,7 +15730,27 @@ const fadesIn = (el: Element): boolean => {
 const wordsIn = (el: Element): number =>
   (el.textContent ?? "").replaceAll(/\s+/gu, "").length;
 
-const USABLE = `${PRESSABLE}, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [tabindex="0"], [role="menuitem"], [role="option"], [role="tab"]`;
+const USABLE = [
+  PRESSABLE,
+  "input",
+  "textarea",
+  "select",
+  '[contenteditable]:not([contenteditable="false"])',
+  '[tabindex="0"]',
+  ...[
+    "checkbox",
+    "gridcell",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "option",
+    "radio",
+    "slider",
+    "switch",
+    "tab",
+    "treeitem",
+  ].map((role) => `[role="${role}"]`),
+].join(", ");
 
 const isFaintBlock = (at: Element, el: Element, ctx: RuleContext): boolean => {
   const { opacity } = readLayer(at, ctx);
@@ -15764,7 +15784,7 @@ const passesUnfaded = (
 
   try {
     for (const { at, block } of dims) {
-      if (block || readLayer(at, ctx).opacity >= FAINT) {
+      if (block || (readLayer(at, ctx).opacity >= FAINT && fadesIn(at))) {
         HELD.set(at, 1);
       }
     }
@@ -16217,13 +16237,13 @@ const ownFloor = (
   return false;
 };
 
-const spilling = (section: Element, ctx: RuleContext): boolean => {
-  const known = ctx.pass("contrast:spilling", newLayered);
-  const spilled = known.get(section) ?? spills(section);
+const resizes = (section: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("contrast:resizes", newLayered);
+  const resized = known.get(section) ?? mayResize(section);
 
-  known.set(section, spilled);
+  known.set(section, resized);
 
-  return spilled;
+  return resized;
 };
 
 const onPicture = (el: Element, ctx: RuleContext): boolean => {
@@ -16247,7 +16267,7 @@ const unlaidFill = (el: Element, ctx: RuleContext): boolean => {
 
   return (
     section !== null &&
-    spilling(section, ctx) &&
+    resizes(section, ctx) &&
     (onPicture(el, ctx) || layeredIn(section, ctx))
   );
 };
