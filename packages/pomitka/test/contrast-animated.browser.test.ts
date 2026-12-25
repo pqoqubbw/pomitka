@@ -1084,4 +1084,42 @@ describe("contrast while an entrance animation runs", () => {
       expect(new Set(seen.map(String)).size).toBe(1);
     }
   );
+
+  it.each([
+    [
+      "asks about text that passes at the end",
+      "rgb(95, 97, 103)",
+      40,
+      `review:${RANGE}`,
+    ],
+    [
+      "fails text that is too light at the end too",
+      "rgb(150, 150, 150)",
+      40,
+      "certain:",
+    ],
+    ["passes text that is dark enough already", "rgb(0, 0, 0)", 80, null],
+    ["fails text whose clock never started", "rgb(95, 97, 103)", 0, "certain:"],
+  ])(
+    "judges an entrance stopped halfway by where it stands and where it ends (kinoa.io): %s",
+    async (_, color, percent, expected) => {
+      document.body.innerHTML = `
+        <style>@keyframes rise { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }</style>
+        <div style="background: #fff; font: 16px/24px sans-serif">
+          <div id="card" style="animation: rise 1s linear ${percent === 0 ? "-0.4s " : ""}both paused"><p id="line" style="margin: 0; color: ${color}">We had the users</p></div>
+        </div>`;
+
+      const [entrance] = document.querySelector("#card")?.getAnimations() ?? [];
+
+      if (entrance && percent > 0) {
+        entrance.currentTime = percent * 10;
+      }
+
+      current = await audit("aa", [contrast]);
+
+      expect(reasons(current)).toStrictEqual(
+        expected === null ? [] : [`line:${expected}`]
+      );
+    }
+  );
 });
