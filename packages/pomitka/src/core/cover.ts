@@ -4,7 +4,14 @@ import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { clippedAway, tagOf, visuallyHidden } from "./dom";
-import { closestOf, flatParentOf, isStubbed, matchesOf, parentOf } from "./el";
+import {
+  closestOf,
+  flatClosestOf,
+  flatParentOf,
+  isStubbed,
+  matchesOf,
+  parentOf,
+} from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   areaOfPseudo,
@@ -4872,8 +4879,19 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
 const isVeil = (el: Element, ctx: RuleContext): boolean =>
   veilsOver(ctx).includes(el);
 
-const veiled = (el: Element, ctx: RuleContext): boolean =>
-  veilsOver(ctx).some((veil) => paintsAbove(veil, el));
+const veiled = (el: Element, ctx: RuleContext): boolean => {
+  const veils = veilsOver(ctx);
+
+  if (veils.length === 0) {
+    return false;
+  }
+
+  const lifted = flatClosestOf(el, TOP_LAYER) !== null;
+
+  return veils.some(
+    (veil) => (!lifted && matchesOf(veil, TOP_LAYER)) || paintsAbove(veil, el)
+  );
+};
 
 const startsFlex = (s: CSSStyleDeclaration): boolean =>
   (s.display === "flex" || s.display === "inline-flex") &&
