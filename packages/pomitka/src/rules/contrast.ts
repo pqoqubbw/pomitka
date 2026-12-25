@@ -5784,6 +5784,7 @@ const fillCoats = (
   const bg = parseColor(style.backgroundColor);
   const smeared = style.filter !== "none";
   const tops =
+    onlyBlurs(style.backdropFilter) &&
     flatShape(node, style, ctx) &&
     !CONTROLS.has(tagOf(node)) &&
     !hasOwnText(node)

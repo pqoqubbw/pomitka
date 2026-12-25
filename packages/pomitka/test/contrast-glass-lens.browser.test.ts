@@ -67,6 +67,10 @@ const ASKED: [name: string, html: string][] = [
     "a gradient on glass that inverts a tinted page",
     `<main style="background: #aaa; padding: 20px"><section style="padding: 4px; backdrop-filter: invert(1) blur(12px); background: linear-gradient(90deg, rgba(246, 87, 166, 0.5), rgba(117, 67, 118, 0.2))"><p style="margin: 0; font: 16px/20px Arial; color: #fff">Text on it</p></section></main>`,
   ],
+  [
+    "a card of glass over a sheet that darkens the page",
+    `<main style="background: #04a3d2; padding: 20px"><div style="position: relative; padding: 8px">${sheet("blur(12px) brightness(0.5)")}<div style="position: relative; padding: 8px; backdrop-filter: blur(12px); background: rgba(91, 118, 174, 0.1)"><p style="margin: 0; font: 16px/20px Arial; color: #141414">Text on it</p></div></div></main>`,
+  ],
 ];
 
 const QUIET: [name: string, html: string][] = [
