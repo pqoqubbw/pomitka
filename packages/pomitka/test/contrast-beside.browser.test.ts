@@ -1097,6 +1097,73 @@ describe("contrast of text beside decoration that never reaches it", () => {
     }
   );
 
+  it.each([
+    [
+      "hidden overflow",
+      "body { overflow: hidden }",
+      "position: absolute; top: 0; right: -300px; width: 300px",
+    ],
+    [
+      "clipped overflow",
+      "body { overflow: clip }",
+      "position: absolute; top: 0; right: 0; width: 300px; transform: translateX(100%)",
+    ],
+    [
+      "one screen of height",
+      "html { height: 100%; overflow: hidden } body { height: 100vh }",
+      "position: absolute; top: 100%; width: 300px",
+    ],
+  ])("skips a closed drawer beside a page with %s", async (_, page, css) => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0; position: relative } ${page}
+      #drawer { background: #fff; ${css} }
+      #row { margin: 0; color: #aaa }</style>
+      <div id="drawer"><p id="row">Pricing and plans</p></div>
+      <main style="height: 3000px"></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).row).toBe("pass");
+  });
+
+  it("judges text in a contained body that scrolls itself", async () => {
+    document.body.innerHTML = `<style>${BASE} html { height: 100% }
+      body { margin: 0; height: 100%; overflow: auto; container-type: inline-size }
+      #row { margin: 0; color: #aaa }</style>
+      <p id="row">Pricing and plans</p><main style="height: 3000px"></main>`;
+
+    document.body.scrollTo(0, 500);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(verdictsOf(engine).row).toBe("certain");
+  });
+
+  it("skips a link kept above a sticky header after an empty box", async () => {
+    document.body.innerHTML = `<style>${BASE} body { margin: 0 }
+      header { position: sticky; top: 16px; margin: 16px auto 0; height: 48px; background: #fff }
+      #skip { position: absolute; top: -44px; color: #aaa; background: #fff }</style>
+      <div id="toasts"></div>
+      <header><a id="skip" href="#main">Skip to content</a></header>
+      <main id="main" style="height: 3000px"></main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    scrollTo(0, 500);
+    document.querySelector("header")?.classList.add("scrolled");
+    await settle(engine);
+
+    expect(verdictsOf(engine).skip).toBe("pass");
+
+    scrollTo(0, 0);
+  });
+
   it("tells a hidden link from a row that scrolls away in a padded app shell", async () => {
     document.body.innerHTML = `<style>${BASE} body { margin: 0 }
       #shell { height: 300px; padding: 24px; overflow: auto }

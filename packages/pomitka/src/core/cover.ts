@@ -1580,6 +1580,10 @@ const islandWalk = (
     ? { clips: [], island: el, pinned, spill: { ...spill, clips: [] } }
     : { clips: [], island: el, pinned };
 
+const contained = (s: CSSStyleDeclaration): boolean =>
+  !["", "none"].includes(s.contain) ||
+  s.getPropertyValue("container-type").includes("size");
+
 const viewportFlow = (el: Element): boolean => {
   const tag = tagOf(el);
 
@@ -1599,7 +1603,12 @@ const viewportFlow = (el: Element): boolean => {
 
   const root = getComputedStyle(html);
 
-  return root.overflowX === "visible" && root.overflowY === "visible";
+  return (
+    root.overflowX === "visible" &&
+    root.overflowY === "visible" &&
+    !contained(root) &&
+    !contained(getComputedStyle(el))
+  );
 };
 
 const REFERENCE = /^(?:border|padding|content|margin)-box$/u;
@@ -4346,7 +4355,9 @@ const firstTop = (
     !(["none", "normal"].includes(fore.content) || outOfFlow(fore))
     ? null
     : block.getBoundingClientRect().top -
-        (viewportFlow(block) ? 0 : block.scrollTop) +
+        (viewportFlow(block) || block === DOC.scrollingElement(document)
+          ? 0
+          : block.scrollTop) +
         inset +
         lead;
 };
@@ -4360,6 +4371,9 @@ const plainlyPlaced = (s: CSSStyleDeclaration): boolean =>
   s.display !== "contents" &&
   s.order === PLAIN_ORDER &&
   MOVED.every((name) => s[name] === "none");
+
+const collapses = ({ height }: DOMRect, held: CSSStyleDeclaration): boolean =>
+  height === 0 && held.display !== "flex";
 
 const homeTop = (el: Element, left = MAX_STACK): number | null => {
   const block = parentOf(el);
@@ -4401,7 +4415,12 @@ const homeTop = (el: Element, left = MAX_STACK): number | null => {
   const top = s.position === "sticky" ? homeTop(prev, left - 1) : box.top;
   const tail = leadingNumber(s.marginBottom);
 
-  if (top === null || !(tail >= 0) || !plainlyPlaced(s)) {
+  if (
+    top === null ||
+    !(tail >= 0) ||
+    !plainlyPlaced(s) ||
+    collapses(box, held)
+  ) {
     return null;
   }
 
@@ -4476,6 +4495,9 @@ const offPage = (
   rect.bottom + (fixed ? 0 : scrollY) <= 0 ||
   (!fixed && aboveStop(sticky, rect, { ...PAGE_STOP, moved: scrollY }));
 
+const shut = (s: CSSStyleDeclaration): boolean =>
+  CLIPS.has(s.overflowX) && CLIPS.has(s.overflowY);
+
 const missesBox = (rect: DOMRect, box: DOMRect): boolean =>
   rect.right <= box.left ||
   rect.left >= box.right ||
@@ -4505,7 +4527,7 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
 
     const pins = s.position === "sticky";
 
-    if (!canClip(node, s) || viewportFlow(node)) {
+    if (!canClip(node, s) || (viewportFlow(node) && !shut(s))) {
       sticky = pins ? node : sticky;
       continue;
     }
@@ -4527,11 +4549,7 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
 
     sticky = pins ? node : sticky;
 
-    if (
-      CLIPS.has(s.overflowX) &&
-      CLIPS.has(s.overflowY) &&
-      missesBox(rect, box)
-    ) {
+    if (shut(s) && missesBox(rect, box)) {
       return node;
     }
   }
