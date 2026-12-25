@@ -265,15 +265,24 @@ describe("a page that never settles", () => {
         scope: "page",
         steps: function* steps() {
           const before = track?.firstElementChild?.getBoundingClientRect().left;
+          let heard = true;
 
           if (track && scrolls > 0) {
             scrolls -= 1;
+            heard = false;
+            track.addEventListener(
+              "scroll",
+              () => {
+                heard = true;
+              },
+              { once: true }
+            );
             track.scrollLeft += 120;
           }
 
           const from = performance.now();
 
-          while (performance.now() - from < FRAME_GAP_MS) {
+          while (!heard || performance.now() - from < FRAME_GAP_MS) {
             yield Number.MAX_SAFE_INTEGER;
           }
 
