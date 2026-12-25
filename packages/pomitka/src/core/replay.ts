@@ -150,6 +150,7 @@ type Bound = readonly [readonly number[], readonly number[]];
 
 type Haze = {
   alpha: number;
+  near?: boolean;
   loading?: boolean;
   tones: Bound;
   whole?: boolean;
@@ -182,6 +183,11 @@ type Facts = {
 };
 
 type Request = {
+  cast: (
+    el: Element,
+    style: CSSStyleDeclaration,
+    text: DOMRect
+  ) => Rgba[][] | null;
   el: Element;
   ink: Rgba;
   need: number;
@@ -4259,6 +4265,27 @@ const frostedTones = (
   ];
 };
 
+const MOVES: ReadonlySet<string> = new Set([
+  "composite",
+  "computedOffset",
+  "easing",
+  "offset",
+  "opacity",
+  "rotate",
+  "scale",
+  "transform",
+  "translate",
+]);
+
+const onlyMoves = (animations: readonly Animation[]): boolean =>
+  animations.every(
+    ({ effect }) =>
+      effect instanceof KeyframeEffect &&
+      effect
+        .getKeyframes()
+        .every((keys) => Object.keys(keys).every((key) => MOVES.has(key)))
+  );
+
 const murkOf = (
   scene: Scene,
   el: Element,
@@ -4266,9 +4293,10 @@ const murkOf = (
   over: boolean
 ): Haze => {
   const frosted = backdropOf(style) !== "none";
+  const stirs = stirsIn(el);
 
   if (
-    stirsIn(el).length > 0 ||
+    !onlyMoves(stirs) ||
     style.content !== '""' ||
     style.filter !== "none" ||
     (frosted && over) ||
@@ -4278,7 +4306,7 @@ const murkOf = (
     return { alpha: 1, tones: ANY_TONE };
   }
 
-  const alpha = Number(style.opacity);
+  const alpha = stirs.length > 0 ? 1 : Number(style.opacity);
   const grain = frosted ? null : grainOf(scene, style);
 
   if (grain !== null) {
@@ -4406,6 +4434,25 @@ const paperOf = (
   };
 };
 
+const copyable = (
+  node: Node,
+  scene: Scene,
+  style: CSSStyleDeclaration,
+  { name, passed }: { name: string; passed: Element[] | null }
+): boolean => {
+  const stirs = stirsIn(node.el).filter(
+    (stir) =>
+      everlasting(stir) &&
+      stir.effect instanceof KeyframeEffect &&
+      stir.effect.pseudoElement === name
+  );
+
+  return (
+    (stirs.length === 0 || !onlyMoves(stirs)) &&
+    copied(node, style, scene, passed)
+  );
+};
+
 const veilIn = (
   node: Node,
   scene: Scene,
@@ -4438,7 +4485,7 @@ const veilIn = (
     return paper;
   }
 
-  if (!copied(node, style, scene, passed)) {
+  if (!copyable(node, scene, style, { name, passed })) {
     return hazedFore(node, scene, style, {
       last,
       over,
@@ -4664,6 +4711,38 @@ const hazeFor = (node: Node, scene: Scene): Haze | null => {
   };
 };
 
+const CASTERS: ReadonlySet<string> = new Set(["canvas", "img", "svg", "video"]);
+
+const glowFor = (node: Node, scene: Scene): Haze | null => {
+  const { el, style } = node;
+
+  if (
+    !CASTERS.has(tagOf(el)) ||
+    inertFilter(style.filter) ||
+    scene.frame !== null ||
+    [scene.glass, scene.pin].some((at) => at !== null && !at.contains(el)) ||
+    node.pinned ||
+    scene.inChain.has(el) ||
+    style.mixBlendMode !== "normal" ||
+    (style.overflowX === "visible" && tagOf(el) === "svg") ||
+    stirsOf(el, scene.ctx).length > 0 ||
+    meets(node.rect, scene.area)
+  ) {
+    return null;
+  }
+
+  const coat = scene.request.cast(el, style, scene.area);
+  const tones = coat === null ? null : boundOf(coat.flat());
+
+  return coat === null || tones === null
+    ? null
+    : {
+        alpha: Number(style.opacity) * coverOf(coat),
+        near: true,
+        tones: coat.length === 0 ? ANY_TONE : tones,
+      };
+};
+
 const heldToView = (scene: Scene, el: Element): boolean => {
   for (
     let at: Element | null = el;
@@ -4744,7 +4823,7 @@ const admitted = (node: Node, scene: Scene): boolean => {
     return true;
   }
 
-  node.haze = hazeFor(node, scene);
+  node.haze = hazeFor(node, scene) ?? glowFor(node, scene);
 
   (node.haze === null ? scene.stirs : scene.hushed).push(...stirs);
 
@@ -6695,7 +6774,7 @@ const apartFrom = (
     return "";
   }
 
-  if (node.haze !== null) {
+  if (node.haze !== null && !(node.haze.near === true && node.adrift)) {
     return hazed(node, node.haze, scene, facts);
   }
 
@@ -7033,28 +7112,8 @@ type Ground = { body: string; bound: Bound | null };
 const plainPaint = (paint: string): boolean =>
   paint === "none" || (parseColor(paint) !== null && !tinted(paint));
 
-const MOVES: ReadonlySet<string> = new Set([
-  "composite",
-  "computedOffset",
-  "easing",
-  "offset",
-  "opacity",
-  "rotate",
-  "scale",
-  "transform",
-  "translate",
-]);
-
 const movesOnly = (el: Element, subtree: boolean): boolean =>
-  el
-    .getAnimations({ subtree })
-    .every(
-      ({ effect }) =>
-        effect instanceof KeyframeEffect &&
-        effect
-          .getKeyframes()
-          .every((keys) => Object.keys(keys).every((key) => MOVES.has(key)))
-    );
+  onlyMoves(el.getAnimations({ subtree }));
 
 const vectorTones = (svg: Element): string[] | null => {
   const tones: string[] = [];

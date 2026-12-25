@@ -93,6 +93,7 @@ import {
   dropReach,
   dropsOf,
   filterDrops,
+  filterSpill,
   growthOf,
   haloSheets,
   stillPulse,
@@ -10553,6 +10554,27 @@ const capsFor = (
   return (drops) => dropReach(drops, flat, local);
 };
 
+const castBeside =
+  (el: Element, ctx: RuleContext) =>
+  (
+    node: Element,
+    style: CSSStyleDeclaration,
+    text: DOMRect
+  ): Rgba[][] | null => {
+    const { tones } = filterSpill(style.filter);
+    const drops = filterDrops(style.filter);
+    const caps =
+      tones === null || drops === null || drops.length !== tones.length
+        ? null
+        : capsFor(node, style, { at: undefined, el, text }, ctx)(drops);
+
+    return caps === null || tones === null
+      ? null
+      : tones
+          .map((tone, index) => [fadeBy(tone, caps[index] ?? 1)])
+          .filter(([tone]) => tone !== undefined && tone.a > 0);
+  };
+
 type Inner = { floor: Element; scope: Element };
 
 const NO_FLOOR = { floor: null, group: null, inner: null };
@@ -12980,6 +13002,7 @@ const replayed = (
   const outcome = replayOf(
     {
       canvas: canvas.unknown || canvas.dark ? null : canvas.color,
+      cast: castBeside(el, ctx),
       coat: glowCoat,
       el,
       ink: sample.fg.rgba,

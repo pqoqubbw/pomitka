@@ -131,4 +131,53 @@ describe.runIf(REPLAYS)("wide glows under see-through buttons", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([
+    ["passes", "0.22", "rgb(68, 68, 68)", undefined],
+    ["fails", "0.22", "rgb(160, 160, 160)", "certain"],
+    ["reviews", "0.95", "rgb(68, 68, 68)", "review"],
+  ])(
+    "%s text over a pseudo-element glow of %s that drifts beside a soft one (layercall.com)",
+    async (_, alpha, ink, tier) => {
+      document.body.innerHTML = `
+      <style>
+        @keyframes drift { to { transform: scale(1.1) translate(20px, 10px); } }
+        #aura { position: absolute; inset: 0; overflow: hidden; }
+        #aura::before { content: ""; position: absolute; inset: -60px; background: radial-gradient(40% 44% at 50% 16%, rgba(79, 140, 255, ${alpha}), transparent 70%); animation: drift 14s ease-in-out infinite alternate; }
+      </style>
+      <div style="position: relative; width: 700px; height: 300px; background: rgb(255, 255, 255)">
+        <div id="aura"></div>
+        <div style="position: absolute; left: 100px; top: -90px; width: 500px; height: 192px; border-radius: 50%; background: rgba(16, 185, 129, 0.06); filter: blur(80px)"></div>
+        <a style="position: absolute; z-index: 1; left: 200px; top: 60px; padding: 8px 16px; border-radius: 99px; background: rgba(128, 128, 128, 0.06); color: ${ink}; font: 16px/24px Arial"${tier === undefined ? "" : ` data-expect="contrast:${tier}"`}>Never miss a call</a>
+      </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    ["passes", "0 0 12px rgba(0, 229, 153, 0.35)", "rgb(161, 161, 170)"],
+    ["fails", "0 0 12px rgba(0, 229, 153, 0.35)", "rgb(70, 70, 78)", "certain"],
+    ["reviews", "0 0 30px rgb(255, 255, 255)", "rgb(161, 161, 170)", "review"],
+  ])(
+    "%s text below a logo with a drop-shadow of %s (backforms.com)",
+    async (_, shadow, ink, tier?: string) => {
+      const logo = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#47f"/></svg>')}`;
+
+      document.body.innerHTML = `
+      <footer style="position: relative; width: 700px; height: 300px; background: linear-gradient(rgb(9, 9, 11), rgb(3, 3, 4))">
+        <div style="position: absolute; left: 100px; top: -90px; width: 500px; height: 192px; border-radius: 50%; background: oklab(0.696 -0.162114 0.0511766 / 0.06); filter: blur(80px)"></div>
+        <div style="padding: 80px 0 0 80px">
+          <img alt="" src="${logo}" style="display: block; width: 32px; height: 32px; filter: drop-shadow(${shadow})">
+          <p style="margin: 16px 0 0; width: 384px; color: ${ink}; font: 14px/23px Arial"${tier === undefined ? "" : ` data-expect="contrast:${tier}"`}>High-throughput form backend for developers</p>
+        </div>
+      </footer>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 });
