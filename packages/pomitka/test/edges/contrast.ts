@@ -896,6 +896,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the sliver of the hidden line is not a letter, so nothing fails at 0:1",
   },
   {
+    expect: { "#t": REPLAYS ? "none" : "review" },
+    html: `<ul style="margin:0;padding:10px;list-style:none;background:#fff"><li style="padding-left:14px;background:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAAMCAYAAAA+ht7fAAAAJklEQVR42mNgGAWjYBQMaeDi4vIfGY96eNTDox4eBaNgFIwCugEAmxYcsZGVvKcAAAAASUVORK5CYII=) no-repeat 0 4px"><a id="t" href="#story" style="color:#444;text-decoration:none;font:15px/21px Arial,sans-serif">Students meet in front of the hall</a></li></ul>`,
+    name: "newspim.com list bullet drawn by a wide see-through background picture",
+    why: "the picture ends under the text, and its last pixels are empty",
+  },
+  {
     expect: { "#t": "review" },
     html: `<h2 style="position:relative;margin:20px;width:700px;font:700 64px/30px Arial;color:#0c0d0e"><span id="t" style="position:relative;z-index:1;background:#e3f2fd;color:#2ab3fd;padding:0 10px">Manage people</span><br><span style="position:relative;z-index:1;background:#e3f2fd;color:#2ab3fd;padding:0 10px"><span style="color:#0c0d0e">without extra tools</span></span></h2>`,
     name: "highlighted heading half under the next line",
