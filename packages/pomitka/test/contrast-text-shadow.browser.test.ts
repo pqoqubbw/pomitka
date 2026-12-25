@@ -120,6 +120,18 @@ const cases = (): { name: string; html: string }[] => [
     </div>`,
     name: "reads see-through text and its shadow over a flat fill",
   },
+  {
+    html: `<p  style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #000; text-shadow: #000 0 0 0, #fff 0 0 0">All episodes</p>
+      <p  style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #3f3f3f; color: #fff; text-shadow: #000 0 0 0, #fff 0 0 0">All episodes</p>
+      <p  style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #000; text-shadow: #000 0 0 0, #fff 0 0 13px">All episodes</p>
+      <p data-expect="contrast:certain" style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #999; text-shadow: #999 0 0 0">All episodes</p>`,
+    name: "ignores a shadow that lies under the letters (turkishtv.co)",
+  },
+  {
+    html: `<p ${ASKS} style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: rgba(0, 0, 0, 0.9); text-shadow: #fff 0 0 0, #000 0 0 0">All episodes</p>
+      <p ${ASKS} style="margin: 0; padding: 8px; font: 13px/20px sans-serif; background: #fff; color: #000; text-shadow: #000 1px 0 0">All episodes</p>`,
+    name: "keeps a shadow that shows through or beside the letters",
+  },
 ];
 
 describe("contrast of text with a shadow", () => {

@@ -234,6 +234,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A failing text no longer turns into `review` because a cookie banner or a toast sits in a full-screen fixed layer elsewhere on the page, or because a full-screen menu waits outside the screen.
 - `contrast` reads a fill of one color drawn by a border image, the usual way to stretch a footer or a band to the full width of the window. It used to answer `review` for every text on it.
 - `contrast` reads GIF images that have a single frame, such as the empty 1×1 GIF that holds the place of a lazy picture. Text over them used to be `review`.
+- `contrast` ignores a text shadow with no offset and no blur under opaque letters, such as `text-shadow: 0 0 0 #000`, because the letters cover it. That text used to be `review`.
 
 ## 0.0.3 (2026-12-15)
 

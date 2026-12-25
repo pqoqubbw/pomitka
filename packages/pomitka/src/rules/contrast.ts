@@ -1603,12 +1603,33 @@ const linePseudoColors = (el: Element, style: CSSStyleDeclaration): boolean => {
   );
 };
 
+const SUNK_SHADOW = /(?:^|\s)0px 0px 0px(?:[\s,]|$)/u;
+
+const castBy = (style: CSSStyleDeclaration): string => {
+  const { textShadow } = style;
+
+  if (
+    !SUNK_SHADOW.test(textShadow) ||
+    stroked(style) ||
+    parseColor(style.webkitTextFillColor || style.color)?.rgba.a !== 1
+  ) {
+    return textShadow;
+  }
+
+  return (
+    textShadow
+      .split(SHADOW_SPLIT)
+      .filter((part) => !SUNK_SHADOW.test(part))
+      .join(",") || "none"
+  );
+};
+
 const SHADOW_SPILL = 2;
 
 const UNTURNED = ["transform", "rotate", "scale"] as const;
 
 const clipsShadows = (el: Element, style: CSSStyleDeclaration): boolean => {
-  const shadows = shadowsOf(style.textShadow);
+  const shadows = shadowsOf(castBy(style));
   const rects = textRects(el);
 
   if (shadows === null || rects.length === 0) {
@@ -1697,8 +1718,8 @@ const textReason = (
   }
 
   if (
-    (style.textShadow !== "none" &&
-      (shadowsOf(style.textShadow)?.some((shadow) => shadow.color.a > 0) ??
+    (castBy(style) !== "none" &&
+      (shadowsOf(castBy(style))?.some((shadow) => shadow.color.a > 0) ??
         true) &&
       !shadowsClipped(el, style, ctx)) ||
     haloStroke(style)
@@ -5165,9 +5186,9 @@ const oneShadow = (
   }
 
   const cast =
-    style.textShadow === "none" || shadowsClipped(sample.from, style, ctx)
+    castBy(style) === "none" || shadowsClipped(sample.from, style, ctx)
       ? []
-      : shadowsOf(style.textShadow);
+      : shadowsOf(castBy(style));
   const halo = strokeHalo(style);
   const shadows =
     cast === null || halo === null
@@ -6406,9 +6427,9 @@ const lightens = (fg: Rgba, tone: Rgba): boolean =>
   luminance(inkedOver(fg, tone)) > luminance(tone);
 
 const castsOf = (sample: Sample): Rgba[] | null =>
-  sample.style.textShadow === "none"
+  castBy(sample.style) === "none"
     ? []
-    : (shadowsOf(sample.style.textShadow)
+    : (shadowsOf(castBy(sample.style))
         ?.filter(({ color }) => color.a > 0)
         .map(({ color }) => ({ ...color, a: 1 })) ?? null);
 
@@ -11037,7 +11058,7 @@ const blendedOutcome = (
   }
 
   const plain =
-    !visibleShadow(sample.style.textShadow) && !stroked(sample.style)
+    !visibleShadow(castBy(sample.style)) && !stroked(sample.style)
       ? { coats: [], thin: false }
       : (oneShadow(sample, ctx)?.shade ?? null);
 
@@ -11913,9 +11934,8 @@ const INK_KEY = 10_000;
 type Inks = { at: Element; colors: Rgba[] };
 
 const shadowless = (style: CSSStyleDeclaration): boolean =>
-  style.textShadow === "none" ||
-  (shadowsOf(style.textShadow)?.every((shadow) => shadow.color.a === 0) ??
-    false);
+  castBy(style) === "none" ||
+  (shadowsOf(castBy(style))?.every((shadow) => shadow.color.a === 0) ?? false);
 
 const stillPaint = (node: Element, style: CSSStyleDeclaration): boolean =>
   style.animationName === "none" && (node.getAnimations?.().length ?? 0) === 0;
@@ -12712,7 +12732,7 @@ const slidden = (found: Finding | null): Finding | null =>
     : found;
 
 const castDecides = (sample: Sample, ctx: RuleContext): boolean =>
-  visibleShadow(sample.style.textShadow) &&
+  visibleShadow(castBy(sample.style)) &&
   (LAST.shaded || !castHoldsAnywhere(sample, needOf(sample, ctx), ctx));
 
 const replayable = (
@@ -13059,7 +13079,7 @@ const castUnseen = (
   sample: Sample,
   { worst }: Outcome,
   need: number
-): boolean => visibleShadow(sample.style.textShadow) && worst < need;
+): boolean => visibleShadow(castBy(sample.style)) && worst < need;
 
 const replayed = (
   el: Element,

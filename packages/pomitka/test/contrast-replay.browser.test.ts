@@ -136,7 +136,7 @@ const painted = (draw: (paint: CanvasRenderingContext2D) => void): string => {
 };
 
 const GIF =
-  "data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=";
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7";
 
 const shown = (src: string, style: string, id: string, color: string): string =>
   `<div style="position: relative; width: 300px; height: 100px; margin-bottom: 8px; background: rgb(255, 255, 255)"><img alt="" src="${src}" style="${FILL}; object-fit: cover; ${style}"><p id="${id}" style="position: absolute; left: 160px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: ${color}">Mid</p></div>`;

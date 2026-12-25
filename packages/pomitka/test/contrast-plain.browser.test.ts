@@ -5,7 +5,7 @@ import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
 
 const PIXEL =
-  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7";
 
 const STRIPES =
   "repeating-linear-gradient(115deg, rgb(68, 170, 255) 0px, rgb(68, 170, 255) 50px, rgba(0, 0, 0, 0) 110px, rgba(0, 0, 0, 0) 150px)";
