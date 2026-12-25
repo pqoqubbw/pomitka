@@ -155,7 +155,7 @@ import {
   stopTones,
 } from "../core/hull";
 import { setInIcons } from "../core/icon-font";
-import { inkOf, inkRects, inkUnder, overlapOf } from "../core/ink";
+import { inkOf, inkRects, inkUnder, overlapOf, saidIn } from "../core/ink";
 import {
   BORDER_SIDES,
   HUMAN_TEXT,
@@ -15430,10 +15430,13 @@ const LAZY_SOURCE_NAMES = ["data-image-src", "data-lazy-src", "data-src"];
 const anyOf = (names: readonly string[]): string =>
   names.map((name) => `[${name}]`).join(",");
 
-const LAZY_FILLS = `:is(${anyOf(LAZY_FILL_NAMES)}, [class*="lazy"]:is(${anyOf(LAZY_SOURCE_NAMES)})):not(audio, embed, iframe, img, script, source, video)`;
+const LAZY_BOX = '[class*="lazy" i], [uk-img], [data-uk-img], [data-parallax]';
 
-const PICTURE_URL =
-  /^\s*(?:url\(|data:image\/|https?:|\/)|\.(?:avif|gif|jpe?g|png|svg|webp)\b/iu;
+const LAZY_FILLS = `:is(${anyOf(LAZY_FILL_NAMES)}, :is(${LAZY_BOX}):is(${anyOf(LAZY_SOURCE_NAMES)})):not(audio, embed, iframe, img, script, source, video)`;
+
+const PICTURE_FILE = /\.(?:avif|gif|jpe?g|png|svg|webp)\b/iu;
+
+const PICTURE_URL = /^\s*(?:url\(|data:image\/|https?:|\/)/iu;
 
 const STAND_IN = 2;
 
@@ -15450,8 +15453,9 @@ const unloaded = (img: HTMLImageElement): boolean =>
     namesSource(img));
 
 const namesFill = (el: Element): boolean =>
+  LAZY_FILL_NAMES.some((name) => PICTURE_URL.test(attrOf(el, name) ?? "")) ||
   [...LAZY_FILL_NAMES, ...LAZY_SOURCE_NAMES].some((name) =>
-    PICTURE_URL.test(attrOf(el, name) ?? "")
+    PICTURE_FILE.test(attrOf(el, name) ?? "")
   );
 
 const unfilled = (el: Element): boolean => {
@@ -15515,7 +15519,7 @@ const FAINT = 0.4;
 
 const NEARLY_GONE = 0.2;
 
-const SETS_UP_FADE = /animation|delay|duration|transition/u;
+const SETS_UP_FADE = /(?:^|;)\s*(?:animation|--[\w-]*(?:delay|duration))/u;
 
 const fadesIn = (el: Element): boolean => {
   const { transitionDuration, transitionProperty, willChange } =
@@ -15559,29 +15563,34 @@ const passesUnfaded = (
 ): boolean => {
   const style = getComputedStyle(el);
   const ink = parseColor(style.webkitTextFillColor || style.color)?.rgba;
+  const tones: Rgba[] = [];
+  let base = canvasColor(ctx).color;
+
+  if (ink === undefined) {
+    return true;
+  }
 
   for (let at: Element | null = el; at !== null; at = parentOf(at)) {
     const { bg, style: around } = readLayer(at, ctx);
+    const pictured = around.backgroundImage !== "none";
+    const coat = pictured ? paintCoat(around) : [[bg]];
 
-    if (around.backgroundImage !== "none") {
-      return (
-        ink === undefined ||
-        (paintCoat(around) ?? [SHADES])
-          .flat()
-          .some(
-            (tone) => tone.a < 1 || contrastRatio(onto(ink, tone), tone) >= need
-          )
-      );
+    if (coat === null) {
+      return true;
     }
 
-    if (bg.a === 1) {
-      return ink !== undefined && contrastRatio(onto(ink, bg), bg) >= need;
+    tones.push(...coat.flat());
+
+    if (bg.a === 1 || (pictured && opaqueGradient(around))) {
+      base = bg.a === 1 ? bg : base;
+
+      break;
     }
   }
 
-  const { color } = canvasColor(ctx);
-
-  return ink !== undefined && contrastRatio(onto(ink, color), color) >= need;
+  return [base, ...tones.map((tone) => onto(tone, base))].some(
+    (back) => contrastRatio(onto(ink, back), back) >= need
+  );
 };
 
 const faintly = (
@@ -15600,6 +15609,16 @@ const OVER_HALF = 0.5;
 const inkMet = (box: DOMRect, ink: readonly DOMRect[]): number =>
   ink.reduce((sum, line) => sum + overlapOf(line, box), 0);
 
+const SLICED = /inset\([^)]*[1-9]/u;
+
+const shows = (style: CSSStyleDeclaration): boolean =>
+  style.display !== "none" &&
+  style.visibility === "visible" &&
+  Number(style.opacity) > ASLEEP &&
+  !style.getPropertyValue("clip").startsWith("rect") &&
+  !SLICED.test(style.clipPath) &&
+  (parseColor(style.webkitTextFillColor || style.color)?.rgba.a ?? 1) > ASLEEP;
+
 const redrawn = (el: Element): boolean => {
   const words = (el.textContent ?? "").trim();
   const ink = inkRects(el);
@@ -15607,18 +15626,15 @@ const redrawn = (el: Element): boolean => {
 
   return PSEUDOS.some((side) => {
     const style = getComputedStyle(el, side);
-    const { content, display, opacity, position, visibility, zIndex } = style;
+    const { content, position, zIndex } = style;
+    const said = saidIn(content);
 
     return (
       position === "absolute" &&
-      display !== "none" &&
-      visibility === "visible" &&
-      Number(opacity) > ASLEEP &&
+      shows(style) &&
       !zIndex.startsWith("-") &&
-      content.length > 2 &&
-      content.slice(1, -1).trim() === words &&
-      style.clipPath === "none" &&
-      parseColor(style.webkitTextFillColor || style.color)?.rgba.a !== 0 &&
+      said.length > 2 &&
+      said.slice(1, -1).trim() === words &&
       inkMet(sweptPseudo(blockOf(el, position), style, el), ink) >
         size * OVER_HALF
     );

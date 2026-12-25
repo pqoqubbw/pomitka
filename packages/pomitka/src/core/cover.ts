@@ -3332,22 +3332,22 @@ const pseudoPulls = (el: Element): boolean =>
 
 const MAX_EMPTY = 100;
 
+const hidesKids = (el: Element): boolean =>
+  el.shadowRoot !== null || el.localName.includes("-");
+
 const pullsInside = (el: Element): boolean => {
   const inner = el.querySelectorAll("*");
 
   return (
     inner.length > MAX_EMPTY ||
     [el, ...inner].some(
-      (at) =>
-        at.localName.includes("-") ||
-        pseudoPulls(at) ||
-        pulled(getComputedStyle(at))
+      (at) => hidesKids(at) || pseudoPulls(at) || pulled(getComputedStyle(at))
     )
   );
 };
 
 const pullsBack = (el: Element, last: boolean): boolean => {
-  if (el.localName.includes("-") || pseudoPulls(el)) {
+  if (hidesKids(el) || pseudoPulls(el)) {
     return true;
   }
 

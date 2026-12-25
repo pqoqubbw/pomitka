@@ -228,14 +228,14 @@ const SAID = /"[^"]*[\p{L}\p{N}][^"]*"|attr\(|counters?\(/u;
 const DRAWN_CONTENT =
   /(?:url|image-set)\([^)]*\)|\s\/\s*(?:"[^"]*"|attr\([^)]*\))\s*$/gu;
 
+const saidIn = (content: string): string =>
+  content.replaceAll(DRAWN_CONTENT, "").trim();
+
 const addsWords = (el: Element): boolean =>
   ["::before", "::after"].some((side) => {
     const { content, visibility } = getComputedStyle(el, side);
 
-    return (
-      visibility === "visible" &&
-      SAID.test(content.replaceAll(DRAWN_CONTENT, ""))
-    );
+    return visibility === "visible" && SAID.test(saidIn(content));
   });
 
 const CENTERED: ReadonlySet<string> = new Set(["button", "reset", "submit"]);
@@ -364,4 +364,4 @@ const inkUnder = (
   return bare.length > 0 && bare.length * 2 >= units.length ? "bare" : "cut";
 };
 
-export { inkOf, inkRects, inksMeet, inkUnder, lettersMeet, overlapOf };
+export { inkOf, inkRects, inksMeet, inkUnder, lettersMeet, overlapOf, saidIn };

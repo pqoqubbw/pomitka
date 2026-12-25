@@ -1188,7 +1188,7 @@ const PULLED: readonly (readonly [string, string])[] = [
   ],
   [
     "a child inside its own shadow root",
-    `${NAV}<x-pulled-bar id="bar" style="display: block; position: sticky; top: 0; z-index: 12; min-height: 80px; background: rgb(65, 36, 150)"></x-pulled-bar><main style="height: 3000px"></main>`,
+    `${NAV}${BAR("").replace("<header", "<header data-shadow")}`,
   ],
   [
     "a child without height",
@@ -1247,7 +1247,7 @@ describe("a sticky bar pulled over the text above it", () => {
       document.body.innerHTML = html;
 
       const shadow = document
-        .querySelector("x-pulled-bar")
+        .querySelector("[data-shadow]")
         ?.attachShadow({ mode: "open" });
 
       if (shadow !== undefined) {
