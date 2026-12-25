@@ -6,7 +6,7 @@ import type { Fixture } from "./invariance";
 import { CERTAIN_RULES, FIXTURES } from "./invariance-fixtures";
 import { writeReport } from "./report";
 
-const SLICES = 3;
+const SLICES = 4;
 
 const EDGE_SLICES = 4;
 
