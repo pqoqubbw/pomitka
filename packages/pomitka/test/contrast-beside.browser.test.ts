@@ -38,6 +38,9 @@ const SHARP = server.browser === "chromium" ? "pass" : "review";
 const glassBar = (id: string, gap: string, ink: string): string =>
   `<div class="page"><header><i style="margin-right: ${gap}"></i><a id="${id}" style="color: ${ink}">Sign in</a></header><div class="dots"></div></div>`;
 
+const priceItem = (id: string): string =>
+  `<li><a id="${id}">$1,568.40</a></li>`;
+
 const PLATE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#eee"/></svg>')}`;
 
 const SPLIT = ((): string => {
@@ -1204,11 +1207,17 @@ describe("contrast of text beside decoration that never reaches it", () => {
       "transform: translateX(0)",
       "position: absolute; left: 100vw; top: 0",
     ],
+    [
+      "absolute text in the panels of a track at rest",
+      "",
+      "position: relative; height: 200px",
+    ],
   ])("judges %s before they come in", async (_, track, panel) => {
     document.body.innerHTML = `<style>${BASE} body { margin: 0; overflow-x: clip }
       #track { display: flex; width: max-content; background: #fff; ${track} }
       section { flex: none; width: 100vw; ${panel} }
-      #row { margin: 0; color: #aaa }</style>
+      #row { margin: 0; color: #aaa }
+      section[style] ~ section > #row { ${track === "" && panel !== "" ? "position: absolute; left: 40px" : ""} }</style>
       <div id="track"><section style="position: static">First</section><section><p id="row">Pricing and plans</p></section></div>
       <main style="height: 3000px"></main>`;
 
@@ -1221,9 +1230,6 @@ describe("contrast of text beside decoration that never reaches it", () => {
   });
 
   it("keeps one verdict for prices that scroll under an arrow button (decrypt.co)", async () => {
-    const price = (id: string): string =>
-      `<li><a id="${id}">$1,568.40</a></li>`;
-
     document.body.innerHTML = `<style>${BASE}
       #list { position: relative; width: 600px; margin: 20px; background: #fff; font: 16px/24px Arial }
       ul { display: flex; overflow-x: auto; margin: 0; padding: 0; list-style: none }
@@ -1231,7 +1237,7 @@ describe("contrast of text beside decoration that never reaches it", () => {
       a { display: block; padding: 10px 40px; background: #fff; color: #555 }
       button { position: absolute; z-index: 2; top: 8px; left: -10px; width: 28px; height: 28px; padding: 0; border: 1px solid #000; background: #fff; opacity: 0.35 }
       #last { padding: 10px 0 10px 120px }</style>
-      <div id="list"><ul>${["one", "two", "three", "four", "last"].map(price).join("")}</ul>
+      <div id="list"><ul>${["one", "two", "three", "four", "last"].map(priceItem).join("")}</ul>
       <button aria-label="Back"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" stroke="#000" fill="none"/></svg></button></div>`;
 
     const list = document.querySelector("ul");

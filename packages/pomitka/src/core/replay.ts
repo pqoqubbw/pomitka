@@ -302,6 +302,7 @@ type Scene = {
   cloaks: Map<Element, Haze>;
   placed: Set<Element>;
   direct: Set<Element>;
+  soft: Set<Element>;
   ok: boolean;
   sweep: Box | null;
   raw: boolean;
@@ -4723,6 +4724,34 @@ const hazeFor = (node: Node, scene: Scene): Haze | null => {
 const CASTERS: ReadonlySet<string> = new Set(["canvas", "img", "svg", "video"]);
 const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
 
+const casterOf = (scene: Scene, node: Element): Element | null => {
+  let found: Element | null = null;
+
+  for (
+    let at: Element | null = node;
+    at !== null && !at.contains(scene.el);
+    at = flatParentOf(at)
+  ) {
+    const { filter } = getComputedStyle(at);
+
+    if (!inertFilter(filter)) {
+      if (found !== null || !DROPS_ONLY.test(filter)) {
+        return null;
+      }
+
+      found = at;
+    }
+  }
+
+  return found;
+};
+
+const paintsMore = (scene: Scene, el: Element): boolean =>
+  [...scene.direct].some((at) => el.contains(at)) ||
+  [...scene.soft].some(
+    (at) => at !== el && el.contains(at) && casterOf(scene, at) !== el
+  );
+
 const glowFor = (node: Node, scene: Scene): Haze | null => {
   const { el, style } = node;
 
@@ -4737,7 +4766,7 @@ const glowFor = (node: Node, scene: Scene): Haze | null => {
     (style.overflowX === "visible" && tagOf(el) === "svg") ||
     stirsOf(el, scene.ctx).length > 0 ||
     meets(node.rect, scene.area) ||
-    [...scene.direct].some((at) => el.contains(at))
+    paintsMore(scene, el)
   ) {
     return null;
   }
@@ -8086,28 +8115,6 @@ const rimOutside = (
 const smeared = (scene: Scene, node: Element): boolean =>
   unscaled(scene) && !NON_SPACE.test(node.textContent ?? "");
 
-const casterOf = (scene: Scene, node: Element): Element | null => {
-  let found: Element | null = null;
-
-  for (
-    let at: Element | null = node;
-    at !== null && !at.contains(scene.el);
-    at = flatParentOf(at)
-  ) {
-    const { filter } = getComputedStyle(at);
-
-    if (!inertFilter(filter)) {
-      if (found !== null || !DROPS_ONLY.test(filter)) {
-        return null;
-      }
-
-      found = at;
-    }
-  }
-
-  return found;
-};
-
 const pastGlass = (
   scene: Scene,
   node: Element,
@@ -8431,7 +8438,7 @@ const railsBeside = (
     scene.frame === null &&
     inert(scene, node, style) &&
     !NON_SPACE.test(node.textContent ?? "") &&
-    node.getAnimations().length === 0 &&
+    node.getAnimations({ subtree: true }).length === 0 &&
     !boxedPseudo(
       node,
       scene.ctx,
@@ -8489,6 +8496,12 @@ const crowded = (
     [...found.keys()].some((node) => node !== caster && caster.contains(node))
   );
 
+const softCaster = (scene: Scene, node: Element): Element | null => {
+  scene.soft.add(node);
+
+  return wordyCaster(scene, node);
+};
+
 const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
   const found = new Map<Element, boolean>();
   const casters = new Set<Element>();
@@ -8511,7 +8524,7 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
       return true;
     }
 
-    const caster = band ? wordyCaster(scene, node) : null;
+    const caster = band ? softCaster(scene, node) : null;
 
     if (caster !== null) {
       casters.add(caster);
@@ -8724,10 +8737,12 @@ const linked = (scene: Scene): boolean => {
 type Part = "draw" | "skip" | "stop";
 
 const inkUnder = (scene: Scene, el: Element): boolean => {
+  const { textShadow } = getComputedStyle(el);
+
   if (
     scene.spread &&
     !(scene.glass?.contains(el) ?? false) &&
-    !paintsAbove(el, scene.el)
+    !(paintsAbove(el, scene.el) && !visibleShadow(textShadow))
   ) {
     return inkOver(el, seenFrom(scene, el, scene.area));
   }
@@ -9440,6 +9455,7 @@ const sceneOf = (
         hushed: [],
         cloaks: new Map(),
         direct: new Set(),
+        soft: new Set(),
         placed: new Set(),
         sweep: sweepOf(reach, slip, loose),
         top: [],

@@ -1165,6 +1165,52 @@ describe("pages seen without an element registry", () => {
     ).toStrictEqual(["apart:contrast:review", "below:contrast:certain"]);
   });
 
+  it("keeps the verdict of a digit that rolls under a mask in a web component (decrypt.co)", async () => {
+    document.body.innerHTML = `<style>@property --roll { syntax: "<number>"; inherits: true; initial-value: 0; }</style><div style="border-image: linear-gradient(#fff, #fff) 30"><div id="price"></div></div>`;
+
+    const shadow = document
+      .querySelector("#price")
+      ?.attachShadow({ mode: "open" });
+
+    if (!shadow) {
+      throw new Error("no shadow root");
+    }
+
+    shadow.innerHTML = `
+      <style>
+        #flow { display: inline-block; padding: 2px 8px; background: #fff; color: #0a0b0e; font: 17px/1 Arial; mask-image: linear-gradient(to right, transparent 0, #000 8px, #000 calc(100% - 8px), transparent), linear-gradient(transparent 0, #000 4px, #000 calc(100% - 4px), transparent), radial-gradient(at bottom right, #000 0, transparent 71%); mask-size: 100% calc(100% - 8px), calc(100% - 16px) 100%, 8px 4px; mask-position: center, center, top left; mask-repeat: no-repeat; }
+        #digit { display: inline-block; }
+        #face { display: inline-block; padding: 2px 0; transform: translateY(calc(var(--roll) * -100%)); }
+      </style>
+      <div id="flow"><span id="digit"><span id="face">7</span></span></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const seen = new Set(snapshot(engine));
+    const digit = shadow.querySelector("#digit");
+
+    digit?.animate([{ "--roll": "-1" }, { "--roll": "0" }], 900);
+    digit?.setAttribute("class", "rolls");
+
+    while (shadow.getAnimations().length > 0) {
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => {
+        requestAnimationFrame(resolve);
+      });
+
+      for (const row of snapshot(engine)) {
+        seen.add(row);
+      }
+    }
+
+    await settle(engine);
+
+    expect([...seen, ...snapshot(engine)]).toStrictEqual([]);
+  });
+
   it("counts a section that GSAP pins without spacing over the text below", async () => {
     document.body.innerHTML = `
       <div style="position: relative; z-index: 0; background: #fff; font: 16px/24px Arial">

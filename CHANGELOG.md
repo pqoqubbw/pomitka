@@ -223,6 +223,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` counts the blurred edge of a `::before` or `::after` that glows past its own box. Text in such a halo used to pass on the ratio of the page behind it, or to fail while the halo made it readable.
 - `contrast` reads a gradient on a fixed `::before` or `::after` that fills the screen over the part each text can meet. Light text at its dark end used to be a `certain` failure against the middle color.
 - `contrast` copies pseudo-elements that are placed with margins, such as `margin: auto` centering, instead of answering `review`.
+- `contrast` sees animations inside web components, so digits that roll under a mask, as in NumberFlow, keep their answer. They used to turn into `review` on every change of the number.
 - `contrast` ignores a see-through arrow button that a text only passes under while its list scrolls. Every price in a ticker with arrows at its ends used to be `review`.
 - `contrast` judges links in a sticky blurred bar when lines at the edges of the page run over it, or when a wrapper with `overflow: clip` holds the bar.
 - `contrast` places a pseudo-element of a link that wraps over several lines from the first line, as browsers do. Its box used to land over other text.

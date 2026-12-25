@@ -3398,9 +3398,7 @@ const framed = (pin: Pinned, ctx: RuleContext): Box | null => {
 const PIN_SPACER = "pin-spacer";
 
 const padded = (s: CSSStyleDeclaration): boolean =>
-  [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].some(
-    (side) => leadingNumber(side) > 0
-  );
+  leadingNumber(s.paddingTop) > 0 || leadingNumber(s.paddingBottom) > 0;
 
 const laneOf = (el: Element, box: Box): Box | null => {
   const spacer = parentOf(el);
@@ -4631,11 +4629,8 @@ const shelved = (el: Element, end: number): boolean => {
       s.translate !== "none" ||
       /\b(?:transform|translate)\b/u.test(s.willChange);
 
-    if (
-      (moves || s.position === "absolute" || s.position === "fixed") &&
-      node.getBoundingClientRect().left >= end
-    ) {
-      found = true;
+    if (s.display !== "contents" && node.getBoundingClientRect().left >= end) {
+      found = moves || s.position === "absolute" || s.position === "fixed";
     } else if (found && moves) {
       return false;
     }

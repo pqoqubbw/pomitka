@@ -281,6 +281,27 @@ describe.runIf(REPLAYS)("wide glows under see-through buttons", () => {
     }
   );
 
+  it.each([
+    [
+      "a darker shadow",
+      "background: #fff; filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.6))",
+    ],
+    ["a blurred box", "background: #000; filter: blur(20px)"],
+  ])(
+    "reviews text beside %s inside a card with a faint drop-shadow",
+    async (_, inner) => {
+      document.body.innerHTML = `
+      <div style="padding-top: 30px; background: #fff; font: 16px/24px Arial">
+        <div style="width: 500px; height: 80px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.1))"><div style="height: 80px; ${inner}"></div></div>
+        <p style="position: relative; margin: 6px 0 40px 20px; color: #555" data-expect="contrast:review">Read more</p>
+      </div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("reviews text in the glow of a heading made only of words", async () => {
     document.body.innerHTML = `
       <div style="padding: 20px 100px 40px; background: linear-gradient(90deg, #fff, #eee)">

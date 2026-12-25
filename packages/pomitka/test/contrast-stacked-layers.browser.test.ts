@@ -733,6 +733,12 @@ describe("layers that add up under a text", () => {
   });
 
   it.each<[string, string, string, string]>([
+    [
+      "asks about",
+      "left: 0; width: 4px; animation: beam 6s linear infinite alternate",
+      "#666",
+      REVIEW,
+    ],
     ["passes", "left: 0; width: 1px", "#666", ONLY_WEBKIT_ASKS],
     ["fails", "left: 0; width: 1px", "#888", 'data-expect="contrast:certain"'],
     ["asks about", "left: 120px; width: 4px", "#666", REVIEW],
@@ -744,10 +750,32 @@ describe("layers that add up under a text", () => {
         body { margin: 0; }
         .page { position: relative; isolation: isolate; overflow: clip; height: 1500px; background: #fafafa; }
         .bar { position: sticky; top: 0; z-index: 40; height: 64px; background: rgba(250, 250, 250, 0.8); backdrop-filter: blur(8px); }
+        @keyframes beam { to { transform: translateX(400px); } }
         .rails { position: absolute; inset: 0; z-index: 45; pointer-events: none; }
         .rails::before { content: ""; position: absolute; top: 0; bottom: 0; ${rail}; background: #000; }
       </style>
       <div class="page"><div class="rails"></div><div class="bar"><a style="position: absolute; left: 100px; top: 20px; color: ${ink}; font: 14px/20px Arial" ${want}>Pricing</a></div></div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each<[string, string, string]>([
+    ["passes", "none", ONLY_WEBKIT_ASKS],
+    ["asks about", "-14px 0 3px #000, -16px 0 3px #000", REVIEW],
+  ])(
+    "%s a link in a glass bar beside a label above it with a shadow of %s",
+    async (_name, shadow, want) => {
+      document.body.innerHTML = `
+      <style>
+        body { margin: 0; }
+        .page { position: relative; isolation: isolate; height: 1500px; background: linear-gradient(90deg, #fff, #eee); }
+        .bar { position: sticky; top: 0; z-index: 40; height: 64px; background: rgba(250, 250, 250, 0.8); backdrop-filter: blur(8px); }
+        .label { position: absolute; z-index: 60; left: 152px; top: 20px; font: 900 14px/20px Arial; text-shadow: ${shadow}; }
+      </style>
+      <div class="page"><div class="label" ${shadow === "none" ? "" : REVIEW}>Beta label</div><div class="bar"><a style="position: absolute; left: 100px; top: 20px; color: #666; font: 14px/20px Arial" ${want}>Pricing</a></div></div>`;
 
       engine = await audit("aa", [contrast]);
 
