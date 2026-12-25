@@ -4051,7 +4051,7 @@ const generated = (style: CSSStyleDeclaration): boolean =>
   style.display !== "none";
 
 const collapsed = (style: CSSStyleDeclaration): boolean =>
-  style.content === '""' &&
+  quiet(style) &&
   isFree(style.position) &&
   style.animationName === "none" &&
   style.width.endsWith("px") &&

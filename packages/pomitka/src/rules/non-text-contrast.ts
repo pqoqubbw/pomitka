@@ -26,7 +26,7 @@ import {
   visuallyHidden,
 } from "../core/dom";
 import { attrOf, closestOf, isTextNode, matchesOf, parentOf } from "../core/el";
-import { inertFilter, visibleShadow } from "../core/fills";
+import { inertFilter, quiet, visibleShadow } from "../core/fills";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { paintsAbove, paintsBefore, paintsBetween } from "../core/order";
@@ -787,8 +787,7 @@ const pseudoLook = (
 
     addPart(parts, drawn, style, surface);
 
-    parts.sure &&=
-      style.content === '""' && (under === null || sitsInside(el, style));
+    parts.sure &&= quiet(style) && (under === null || sitsInside(el, style));
 
     if (drawn.cues.length > 0) {
       painted += 1;

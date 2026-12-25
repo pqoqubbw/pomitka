@@ -3812,7 +3812,7 @@ const repeatable = (
 ): boolean =>
   host.display !== "contents" &&
   scene.frame === null &&
-  style.content === '""' &&
+  quiet(style) &&
   el.namespaceURI !== SVG_NS &&
   (style.getPropertyValue("zoom") || "1") === "1" &&
   MARGINS.every((name) => OFFSET.test(style.getPropertyValue(name))) &&
@@ -4360,7 +4360,7 @@ const murkOf = (
 
   if (
     !onlyMoves(stirs) ||
-    style.content !== '""' ||
+    !quiet(style) ||
     style.filter !== "none" ||
     (frosted && (over || underRoot(el) !== null)) ||
     style.outlineStyle !== "none" ||

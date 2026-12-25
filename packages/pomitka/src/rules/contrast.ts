@@ -904,6 +904,7 @@ const opacityOf = (
 const TEXT_CLIPS = ["background-clip", "-webkit-background-clip"];
 
 const textClipped = (style: CSSStyleDeclaration): boolean =>
+  !(CLEAR.has(style.backgroundColor) && paintsNoImage(style)) &&
   TEXT_CLIPS.some((name) => {
     const clips = argsOfList(style.getPropertyValue(name));
 
@@ -4076,7 +4077,7 @@ const glassTones = (el: Element): Rgba[] | null => {
       if (
         fill === null ||
         fill.outOfGamut ||
-        (pseudo !== null && style.content !== '""') ||
+        (pseudo !== null && !wordless(style)) ||
         (glassy(style) && blurOf(style.backdropFilter) === 0) ||
         style.backgroundImage !== "none" ||
         paintsInset(style.boxShadow)
@@ -9058,8 +9059,7 @@ const drawsPseudo = (el: Element): boolean =>
     const style = getComputedStyle(el, name);
 
     return (
-      !NO_CONTENT.has(style.content) &&
-      (style.content !== '""' || paintsBox(style))
+      !NO_CONTENT.has(style.content) && (!wordless(style) || paintsBox(style))
     );
   });
 

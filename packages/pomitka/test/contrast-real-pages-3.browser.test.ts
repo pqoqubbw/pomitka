@@ -6,6 +6,7 @@ import { loadFonts } from "../src/ui/fonts";
 import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
+import { settle } from "./settle";
 
 const FAILS = 'data-expect="contrast:certain"';
 
@@ -496,5 +497,45 @@ describe("inth.com", () => {
     );
 
     expect(during).toStrictEqual(["long", "paused"]);
+  });
+
+  it("judges solid text whose clipped background is empty (thestorygraph.com)", async () => {
+    document.body.innerHTML = `
+      <main style="background: rgb(20, 145, 155); padding: 20px">
+        <h1 style="margin: 0; font: 700 60px Arial"><span style="display: block; -webkit-background-clip: text; background-clip: text; color: #fff" data-expect="">StoryGraph</span></h1>
+        <p style="font: 16px/24px Arial"><span style="-webkit-background-clip: text; background-clip: text; color: #fff" data-expect="contrast:certain">Track your reading</span></p>
+      </main>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("copies an overlay whose content is a single space (kauz.ai)", async () => {
+    const canvas = document.createElement("canvas");
+    const pen = canvas.getContext("2d");
+
+    canvas.width = 200;
+    canvas.height = 40;
+
+    if (pen !== null) {
+      pen.fillStyle = "#fff";
+      pen.fillRect(0, 34, 200, 6);
+    }
+
+    document.body.innerHTML = `
+      <style>
+        .night { position: relative; z-index: 5; width: 400px; height: 120px; background: rgb(4, 0, 52); }
+        .night::before { content: " "; position: absolute; inset: 0; z-index: 1; background: linear-gradient(0deg, transparent, rgb(4, 0, 52)); }
+      </style>
+      <section class="night">
+        <div style="position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 80px"><img src="${canvas.toDataURL()}" alt="" style="display: block; width: 400px; height: 80px"></div>
+        <div style="position: relative; z-index: 3; padding: 50px 20px 0; font: 16px/20px Arial"><span style="color: #fff" ${STYLED}>Book a free call</span></div>
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });
