@@ -5236,6 +5236,7 @@ type Maybe = {
   slot: number;
   color: Rgba;
   above: boolean;
+  front?: Rgba | null;
   grain?: true;
   top?: string;
 };
@@ -5277,6 +5278,16 @@ const alphaEnds = (colors: readonly Rgba[]): Rgba[] => {
   );
 };
 
+const frontOf = (
+  painted: Painted,
+  { above, slot }: { above: boolean; slot: number }
+): Rgba | null =>
+  (above ? painted.over.at(-1)?.color : painted.under[slot]?.at(-1)) ?? null;
+
+const guess = (painted: Painted, item: Maybe): void => {
+  painted.maybe.push({ ...item, front: frontOf(painted, item) });
+};
+
 const hullPlaced = (
   painted: Painted,
   fill: Fill,
@@ -5299,6 +5310,8 @@ const hullPlaced = (
     return false;
   }
 
+  const front = frontOf(painted, { above, slot });
+
   for (const color of alphaEnds(
     fill.masked
       ? [...hull, ...hull.map((item) => ({ ...item, a: item.a / 2 }))]
@@ -5307,10 +5320,13 @@ const hullPlaced = (
     if (
       !painted.maybe.some(
         (item) =>
-          item.slot === slot && item.above === above && same(item.color, color)
+          item.slot === slot &&
+          item.above === above &&
+          item.front === front &&
+          same(item.color, color)
       )
     ) {
-      painted.maybe.push({ above, color, slot });
+      guess(painted, { above, color, slot });
     }
   }
 
@@ -5385,9 +5401,36 @@ const pulsePlaced = (
 
   for (const color of sheets.flat()) {
     if (color.a > 0) {
-      painted.maybe.push({ ...spot, color });
+      guess(painted, { ...spot, color });
     }
   }
+
+  return painted.maybe.length <= MAX_MAYBE;
+};
+
+const plainPlaced = (
+  painted: Painted,
+  color: Rgba,
+  slot: number | null,
+  { at, whole }: { at: number; whole: boolean }
+): boolean => {
+  if (slot !== null && whole) {
+    painted.under[slot]?.push(color);
+
+    return true;
+  }
+
+  if (slot === null && color.a >= 1) {
+    return false;
+  }
+
+  if (slot === null && whole) {
+    painted.over.push({ color, slot: at });
+
+    return true;
+  }
+
+  guess(painted, { above: slot === null, color, slot: slot ?? at });
 
   return painted.maybe.length <= MAX_MAYBE;
 };
@@ -5414,14 +5457,14 @@ const place = (
   }
 
   if (glimmers(fill)) {
-    painted.maybe.push(
-      ...EXTREMES.map((tone) => ({
+    for (const tone of EXTREMES) {
+      guess(painted, {
         above: slot === null,
         color: { ...tone, a: fill.faint },
-        grain: true as const,
+        grain: true,
         slot: slot ?? at,
-      }))
-    );
+      });
+    }
 
     return painted.maybe.length <= MAX_MAYBE;
   }
@@ -5443,25 +5486,7 @@ const place = (
     });
   }
 
-  if (slot !== null && whole) {
-    painted.under[slot]?.push(color);
-
-    return true;
-  }
-
-  if (slot === null && color.a >= 1) {
-    return false;
-  }
-
-  if (slot === null && whole) {
-    painted.over.push({ color, slot: at });
-
-    return true;
-  }
-
-  painted.maybe.push({ above: slot === null, color, slot: slot ?? at });
-
-  return painted.maybe.length <= MAX_MAYBE;
+  return plainPlaced(painted, color, slot, { at, whole });
 };
 
 type Placed = {

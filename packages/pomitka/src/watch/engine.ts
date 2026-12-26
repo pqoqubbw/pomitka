@@ -28,6 +28,7 @@ import { rechecksPending } from "../core/later";
 import { modalsMoved } from "../core/modal";
 import { ENDING_MS, leftOf, tints } from "../core/motion";
 import { NATIVE_PROMISE, indexed } from "../core/native";
+import { picturesOn } from "../core/pictured";
 import { imagesLoading } from "../core/pixels";
 import { OVERLAP_REASON } from "../core/reasons";
 import { createSlicer, nextFrame } from "../core/schedule";
@@ -320,6 +321,8 @@ const MOVE_UNSURE: ReadonlySet<string> = new Set([
 ]);
 
 const NO_MOVES: ReadonlySet<Node> = new Set();
+
+const NO_URLS: readonly string[] = [];
 
 const orderSheet = (sheet: CSSStyleSheet): boolean => {
   try {
@@ -789,6 +792,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const touchedIds = new Set<string>();
   const damage = new Set<Element>();
   const painters = new Map<Element, Element | null>();
+  const arrived = new Set<string>();
   const paintBoxes = new WeakMap<Element, Box>();
   const layers = new Set<Element>();
   const moved = new Set<Element>();
@@ -896,8 +900,14 @@ const createEngine = (options: EngineOptions): Engine => {
       world.shift();
       markDirty(el);
     },
-    rescan: () => {
-      rescanFor("image read");
+    rescan: (picture) => {
+      if (picture === undefined) {
+        rescanFor("image read");
+      } else {
+        arrived.add(picture);
+        setTrigger("", "image read");
+        schedule();
+      }
     },
     shadowRootOf: (el) => shadowOf(el),
     slice: memoIn(sliceMemo),
@@ -2852,6 +2862,7 @@ const createEngine = (options: EngineOptions): Engine => {
     touchedIds.size > 0 ||
     damage.size > 0 ||
     painters.size > 0 ||
+    arrived.size > 0 ||
     moved.size > 0 ||
     pageStale ||
     removedRoots.length > 0 ||
@@ -3213,6 +3224,10 @@ const createEngine = (options: EngineOptions): Engine => {
     trackEnds();
 
     try {
+      if (arrived.size > 0 && !stopped) {
+        await findPictured();
+      }
+
       await pass();
     } catch (error) {
       fail("pomitka: a pass failed", error);
@@ -3553,6 +3568,67 @@ const createEngine = (options: EngineOptions): Engine => {
     for (const el of modalsMoved(ctx)) {
       markDirty(el);
     }
+  };
+
+  const markPictured = (el: Element): void => {
+    if (el === root || el.contains(root)) {
+      restyle = true;
+      geometry = true;
+
+      return;
+    }
+
+    addDamage(el);
+    markDirty(el);
+    markPainter(el, null);
+    markAbove(el);
+  };
+
+  const findPictured = async (): Promise<void> => {
+    const urls = [...arrived];
+    const left = new Set(urls);
+
+    running = true;
+    arrived.clear();
+    world.bump();
+    passMemo.clear();
+
+    const page = DOC.documentElement(document);
+    const above = parentOf(root);
+
+    full ||=
+      above !== null &&
+      (above !== page || picturesOn(above, urls, ctx).length > 0);
+
+    if (full) {
+      return;
+    }
+
+    slicer.restart();
+
+    for (const el of elementsOf([root], [], false, null)) {
+      const seen = full ? NO_URLS : picturesOn(el, urls, ctx);
+
+      if (seen.length > 0) {
+        markPictured(el);
+      }
+
+      for (const url of seen) {
+        left.delete(url);
+      }
+
+      if (due()) {
+        await pauseWork();
+
+        if (stopped) {
+          return;
+        }
+      }
+    }
+
+    full ||= left.size > 0;
+    passMemo.clear();
+    sliceMemo.clear();
   };
 
   const pass = async (): Promise<void> => {
@@ -4528,6 +4604,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     observer.disconnect();
     painters.clear();
+    arrived.clear();
     layers.clear();
     queued = [];
     window.clearTimeout(hostTimer);

@@ -61,7 +61,7 @@ import {
 } from "./order";
 import { pinsAt } from "./pinned";
 import { noteImages } from "./pixels";
-import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
+import { mayHavePseudos, mayPicturePseudos, mayPlacePseudos } from "./pseudo";
 import {
   animatesForever,
   everlasting,
@@ -1918,6 +1918,36 @@ const skipsFlake = (el: Element, index: Index, ctx: RuleContext): boolean => {
   return passes;
 };
 
+const NOTED = new WeakSet<Element>();
+
+const notePictures = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  ctx: RuleContext
+): void => {
+  if (s.backgroundImage.includes("url(")) {
+    noteImages(s.backgroundImage);
+  }
+
+  if (NOTED.has(el) || !mayPicturePseudos(el, ctx)) {
+    return;
+  }
+
+  NOTED.add(el);
+
+  for (const pseudo of PSEUDOS) {
+    const { backgroundImage, content } = getComputedStyle(el, pseudo);
+
+    if (
+      backgroundImage.includes("url(") &&
+      content !== "none" &&
+      content !== "normal"
+    ) {
+      noteImages(backgroundImage);
+    }
+  }
+};
+
 const visit = (
   el: Element,
   from: Walk,
@@ -1934,9 +1964,7 @@ const visit = (
     return null;
   }
 
-  if (s.backgroundImage.includes("url(")) {
-    noteImages(s.backgroundImage);
-  }
+  notePictures(el, s, ctx);
 
   const order = index.orders.size;
 
@@ -4857,18 +4885,24 @@ const pinnedCover = (
   const column = rect === null ? columnOf(el, text, ctx) : null;
 
   return index.pinned.some((pin) => {
-    const deep = !pin.below && underneath(pin.el, el);
     const stays = fixed && pin.fixed && viewFixed(pin.el);
 
     if (
-      !(pin.below || pin.full || deep) ||
       pin.el === root ||
-      kin.related(pin.el) ||
-      parked(pin, rest, index, seen, ctx) ||
-      (!deep && passesAsLid(pin, root, text, index, ctx)) ||
       !(stays
         ? stillOver(pin, text, { index, seen }, ctx)
         : reaches(pin, rect, column, index, seen, ctx)) ||
+      parked(pin, rest, index, seen, ctx) ||
+      kin.related(pin.el)
+    ) {
+      return false;
+    }
+
+    const deep = !pin.below && underneath(pin.el, el);
+
+    if (
+      !(pin.below || pin.full || deep) ||
+      (!deep && passesAsLid(pin, root, text, index, ctx)) ||
       screenedFrom(index, pin, el, rect, deep, ctx) ||
       pennedApart(pin, el, root, index)
     ) {
@@ -4929,36 +4963,32 @@ const beforeStart = (
 
 const NO_MARGIN: ReadonlySet<string> = new Set(["", "0px"]);
 
-const shutBox = (el: Element): Element | null => {
-  let free = freeOf("", getComputedStyle(el));
+const shutFrom = (node: Element | null, free: Free): Element | null =>
+  node === null
+    ? null
+    : sliceIn(`cover:shut:${free}`, node, () => {
+        const s = getComputedStyle(node);
 
-  for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
-    const s = getComputedStyle(node);
+        if (s.display === "contents") {
+          return shutFrom(flatParentOf(node), free);
+        }
 
-    if (s.display === "contents") {
-      continue;
-    }
+        const held = freed(free, s);
 
-    free = freed(free, s);
+        return held === "" &&
+          node instanceof HTMLElement &&
+          canClip(node, s) &&
+          CLIPS.has(s.overflowX) &&
+          CLIPS.has(s.overflowY) &&
+          !viewportFlow(node) &&
+          NO_MARGIN.has(s.getPropertyValue("overflow-clip-margin")) &&
+          (node.clientHeight === 0 || node.clientWidth === 0)
+          ? node
+          : shutFrom(flatParentOf(node), freeOf(held, s));
+      });
 
-    if (
-      free === "" &&
-      node instanceof HTMLElement &&
-      !viewportFlow(node) &&
-      NO_MARGIN.has(s.getPropertyValue("overflow-clip-margin")) &&
-      (node.clientHeight === 0 || node.clientWidth === 0) &&
-      canClip(node, s) &&
-      CLIPS.has(s.overflowX) &&
-      CLIPS.has(s.overflowY)
-    ) {
-      return node;
-    }
-
-    free = freeOf(free, s);
-  }
-
-  return null;
-};
+const shutBox = (el: Element): Element | null =>
+  shutFrom(flatParentOf(el), freeOf("", getComputedStyle(el)));
 
 const outOfFlow = (s: CSSStyleDeclaration): boolean =>
   s.display === "none" || s.position === "absolute" || s.position === "fixed";
@@ -5222,31 +5252,48 @@ const cutBy = (
 ): boolean =>
   shut(s) && missesBox(rect, box) && !(viewportFlow(node) && onScreen(rect));
 
+type Halt = {
+  clips: boolean;
+  next: Halt | null;
+  node: Element;
+  pins: boolean;
+  s: CSSStyleDeclaration;
+};
+
+type Halts = { first: Halt | null; free: Free };
+
+const haltsFrom = (node: Element | null, free: Free): Halts =>
+  node === null
+    ? { first: null, free }
+    : sliceIn(`cover:halts:${free}`, node, () => {
+        const s = getComputedStyle(node);
+        const up = flatParentOf(node);
+
+        if (s.display === "contents") {
+          return haltsFrom(up, free);
+        }
+
+        const held = freed(free, s);
+        const above = haltsFrom(up, freeOf(held, s));
+        const pins = s.position === "sticky";
+        const clips = canClip(node, s) && (!viewportFlow(node) || shut(s));
+
+        return held === "" && (clips || pins)
+          ? { ...above, first: { clips, next: above.first, node, pins, s } }
+          : above;
+      });
+
 const reachStop = (el: Element, text: DOMRect): Element | null => {
+  const halts = haltsFrom(flatParentOf(el), freeOf("", getComputedStyle(el)));
+
   let rect = text;
   let sticky: Element | null = null;
-  let free = freeOf("", getComputedStyle(el));
 
-  for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
-    const s = getComputedStyle(node);
+  for (let halt = halts.first; halt !== null; halt = halt.next) {
+    const { clips, node, pins, s } = halt;
 
-    if (s.display === "contents") {
-      continue;
-    }
-
-    free = freed(free, s);
-
-    if (free !== "") {
-      free = freeOf(free, s);
-      continue;
-    }
-
-    free = freeOf(free, s);
-
-    const pins = s.position === "sticky";
-
-    if (!canClip(node, s) || (viewportFlow(node) && !shut(s))) {
-      sticky = pins ? node : sticky;
+    if (!clips) {
+      sticky = node;
       continue;
     }
 
@@ -5272,7 +5319,7 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
     }
   }
 
-  const fixed = free === "fixed";
+  const fixed = halts.free === "fixed";
 
   return offPage(rect, fixed, sticky) || pastEnd(el, rect, fixed)
     ? DOC.documentElement(document)
@@ -5319,6 +5366,25 @@ const paintersMeeting = (
   }));
 };
 
+type Harbor = { box: Box; el: Element; pinned: boolean };
+
+const newHarbors = (): Map<Index, Harbor[]> => new Map();
+
+const harborsOf = (index: Index, ctx: RuleContext): Harbor[] => {
+  const known = ctx.slice("cover:harbors", newHarbors);
+  const harbors =
+    known.get(index) ??
+    [...index.islands].map((el) => ({
+      box: boxOf(el.getBoundingClientRect()),
+      el,
+      pinned: pinsOver(el, index),
+    }));
+
+  known.set(index, harbors);
+
+  return harbors;
+};
+
 const layersAt = (
   el: Element,
   rest: DOMRect,
@@ -5334,10 +5400,8 @@ const layersAt = (
   );
   const layers = paintersMeeting(index, null, passed, ctx);
 
-  for (const island of index.islands) {
-    const pinned = pinsOver(island, index);
+  for (const { box, el: island, pinned } of harborsOf(index, ctx)) {
     const region = pinned ? now : passed;
-    const box = boxOf(island.getBoundingClientRect());
 
     if (meets(box, boxOf(region))) {
       if (pinned) {

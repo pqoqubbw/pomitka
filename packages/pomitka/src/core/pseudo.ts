@@ -282,6 +282,12 @@ const places = (style: CSSStyleDeclaration): boolean =>
   FREE.test(style.getPropertyValue("position")) ||
   style.getPropertyValue("all") !== "";
 
+const PICTURE = /url\(|image-set\(|inherit|var\(|env\(/u;
+
+const pictures = (style: CSSStyleDeclaration): boolean =>
+  PICTURE.test(style.getPropertyValue("background")) ||
+  PICTURE.test(style.getPropertyValue("background-image"));
+
 const hostsIn = (
   doc: Document,
   test: (style: CSSStyleDeclaration) => boolean
@@ -390,4 +396,7 @@ const mayHavePseudos = (el: Element, ctx: RuleContext): boolean =>
 const mayPlacePseudos = (el: Element, ctx: RuleContext): boolean =>
   hostedBy(el, ctx, "pseudo:placed", places) && mayHavePseudos(el, ctx);
 
-export { mayHavePseudos, mayPlacePseudos };
+const mayPicturePseudos = (el: Element, ctx: RuleContext): boolean =>
+  hostedBy(el, ctx, "pseudo:pictured", pictures) && mayHavePseudos(el, ctx);
+
+export { mayHavePseudos, mayPicturePseudos, mayPlacePseudos };
