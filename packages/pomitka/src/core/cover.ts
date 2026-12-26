@@ -4068,6 +4068,24 @@ const stirs = (): boolean => STIR.on;
 
 const quietIn = (): number => STIR.quiet;
 
+const opensBehind = (ctx: RuleContext): boolean =>
+  ctx.pass("cover:opens", () =>
+    indexOf(ctx).pinned.some(({ below: under, el, fixed }) => {
+      const rect = el.getBoundingClientRect();
+
+      if (!under || !fixed || !fillsView(rect, ctx)) {
+        return false;
+      }
+
+      const s = getComputedStyle(el);
+
+      return (
+        (clipsAway(s.clipPath) || clipShare(s.clipPath, rect, rect) === 0) &&
+        paintsBox(el, s, ctx)
+      );
+    })
+  );
+
 const offBand = (
   painter: Painter,
   pin: Pinned,
@@ -6352,6 +6370,7 @@ export {
   layersAt,
   mightBeCovered,
   mightBeHidden,
+  opensBehind,
   inkOver,
   outOfReach,
   reachStop,
