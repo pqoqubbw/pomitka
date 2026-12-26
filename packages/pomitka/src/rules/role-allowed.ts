@@ -321,19 +321,6 @@ const parentListed = (el: Element): boolean => {
     : role === "list" || role === "directory";
 };
 
-const firstWith = (
-  parts: NodeListOf<Element>,
-  role: string
-): Element | null => {
-  for (const part of parts) {
-    if (declaredRole(part) === role) {
-      return part;
-    }
-  }
-
-  return null;
-};
-
 const firstWidget = (el: Element, tag: string, table: Element): boolean => {
   const role = declaredRole(el);
 
@@ -341,7 +328,7 @@ const firstWidget = (el: Element, tag: string, table: Element): boolean => {
     role !== null &&
     WIDGET_ROLES.has(role) &&
     table.querySelector("th") !== null &&
-    firstWith(table.querySelectorAll(`${tag}[role]`), role) === el
+    table.querySelector(`${tag}[role~="${role}" i]`) === el
   );
 };
 

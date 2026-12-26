@@ -26,8 +26,17 @@ const LABEL_IN_NAME: EdgeCase[] = [
   ),
   edge(
     "hidden submit values, which nobody reads",
-    '<input id="a" type="submit" value="Submit" aria-label="Search" style="text-indent:-9999px"><input id="b" type="submit" value="Submit" aria-label="Search" style="font-size:0"><input id="c" type="submit" value="Submit" aria-label="Search" style="color:transparent"><input id="d" type="submit" value="Submit" aria-label="Search" style="position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden">',
-    { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
+    '<input id="a" type="submit" value="Submit" aria-label="Search" style="text-indent:-9999px"><input id="b" type="submit" value="Submit" aria-label="Search" style="font-size:0"><input id="c" type="submit" value="Submit" aria-label="Search" style="color:transparent"><input id="d" type="submit" value="Submit" aria-label="Search" style="position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden"><input id="e" type="submit" value="Submit" aria-label="Search" style="position:absolute;left:-9999px"><input id="f" type="submit" value="Submit" aria-label="Search" style="box-sizing:border-box;padding:40px 0 0;width:40px;height:40px;overflow:hidden;border:0"><input id="g" type="submit" value="Submit" aria-label="Search" style="padding:0 0 0 40px;box-sizing:border-box;width:40px;height:40px;overflow:hidden;border:0"><input id="h" type="submit" value="Submit" aria-label="Search" style="width:40px;height:40px;line-height:200px;overflow:hidden;border:0">',
+    {
+      "#a": "none",
+      "#b": "none",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+      "#f": "none",
+      "#g": "none",
+      "#h": "none",
+    },
     "WCAG 2.5.3 is about words people see"
   ),
   edge(
@@ -44,9 +53,23 @@ const LABEL_IN_NAME: EdgeCase[] = [
   ),
   edge(
     "the same words in another spelling",
-    '<a id="a" href="#t" aria-label="Terms &amp; Conditions">Terms and Conditions</a><button id="b" aria-label="Çıkış">ÇIKIŞ</button><button id="c" aria-label="Fenster schließen">Schliessen</button><button id="d" aria-label="Cœur ouvert">Coeur</button><a id="e" href="#u" aria-label="Terms, Conditions">Terms and Conditions</a>',
-    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "certain" },
+    '<a id="a" href="#t" aria-label="Terms &amp; Conditions">Terms and Conditions</a><button id="b" aria-label="Çıkış">ÇIKIŞ</button><button id="c" aria-label="Fenster schließen">Schliessen</button><button id="d" aria-label="Cœur ouvert">Coeur</button><a id="e" href="#u" aria-label="Terms, Conditions">Terms and Conditions</a><a id="f" href="#v" aria-label="Ueber uns">Über uns</a><a id="g" href="#w" aria-label="Disney+ home">Disney Plus</a>',
+    {
+      "#a": "none",
+      "#b": "none",
+      "#c": "none",
+      "#d": "none",
+      "#e": "certain",
+      "#f": "none",
+      "#g": "none",
+    },
     "an ampersand reads as and, and these letters have two spellings"
+  ),
+  edge(
+    "button in a card with rounded corners cut by clip-path",
+    '<div style="clip-path:inset(0 round 12px)"><button id="a" aria-label="Open the form">Contact sales</button></div><div style="clip-path:inset(50%)"><button id="b" aria-label="Open the form">Contact sales</button></div>',
+    { "#a": "certain", "#b": "none" },
+    "the first shape hides nothing, the second hides everything"
   ),
   edge(
     "words cut short with a dot (w3.org)",
@@ -62,8 +85,8 @@ const LABEL_IN_NAME: EdgeCase[] = [
   ),
   edge(
     "short word a style sheet sets in capitals",
-    '<button id="a" style="text-transform:uppercase" aria-label="Change language">en</button><button id="b" style="text-transform:uppercase" aria-label="Purchase">Buy now</button>',
-    { "#a": "none", "#b": "certain" },
+    '<button id="a" style="text-transform:uppercase" aria-label="Change language">en</button><button id="b" style="text-transform:uppercase" aria-label="Purchase">Buy now</button><button id="c" aria-label="Change language"><span style="text-transform:uppercase">en</span></button>',
+    { "#a": "none", "#b": "certain", "#c": "none" },
     "it looks like an abbreviation, as EN does"
   ),
   edge(

@@ -45,6 +45,7 @@ type Recurse = (
 ) => void;
 
 type Collect = {
+  caps: boolean;
   font: string;
   pieces: Piece[];
   root: Element;
@@ -123,10 +124,16 @@ const TWIN_LETTERS: ReadonlyMap<string, string> = new Map([
 
 const TWIN = /[ıßœæøđł]/gu;
 
+const DIGRAPH = /(?<vowel>[aou])e/gu;
+
+const WHOLE = /^inset\((?:0(?:px)?\s*)+(?:round [^)]*)?\)$/u;
+
+const LINE_ROOM = 1.5;
+
 const AMPERSAND = /[&+]/u;
 
 const CONJUNCTIONS: ReadonlySet<string> = new Set(
-  "and e en et i og och und ve y и та".split(" ")
+  "and e en et i ja og och plus und ve y и και та".split(" ")
 );
 
 const PSEUDO_TEXT = /[\p{L}\p{N}]/u;
@@ -170,7 +177,10 @@ const transparent = (color: string): boolean =>
 const clipped = (style: CSSStyleDeclaration, el: Element): boolean => {
   const clip = style.getPropertyValue("clip");
 
-  if ((clip !== "" && clip !== "auto") || style.clipPath !== "none") {
+  if (
+    (clip !== "" && clip !== "auto") ||
+    (style.clipPath !== "none" && !WHOLE.test(style.clipPath))
+  ) {
     return true;
   }
 
@@ -199,6 +209,11 @@ const veiled = (el: Element): boolean => {
 
   return false;
 };
+
+const offPage = (rects: readonly DOMRect[], win: Window): boolean =>
+  rects.every(
+    (rect) => rect.right + win.scrollX <= 0 || rect.bottom + win.scrollY <= 0
+  );
 
 const CLIP_SLACK = 1;
 
@@ -247,11 +262,7 @@ const partlyClipped = (node: Text, root: Element): boolean => {
 const textVisible = (node: Text): boolean => {
   const parent = parentOf(node);
 
-  if (parent === null || isInvisible(parent)) {
-    return false;
-  }
-
-  if (inkless(getComputedStyle(parent))) {
+  if (parent === null || inkless(getComputedStyle(parent))) {
     return false;
   }
 
@@ -264,15 +275,7 @@ const textVisible = (node: Text): boolean => {
   );
   const win = DOC.defaultView(node.ownerDocument) ?? window;
 
-  if (
-    rects.every(
-      (rect) => rect.right + win.scrollX <= 0 || rect.bottom + win.scrollY <= 0
-    )
-  ) {
-    return false;
-  }
-
-  return !veiled(parent);
+  return !(offPage(rects, win) || veiled(parent));
 };
 
 const sameLook = (
@@ -375,6 +378,7 @@ const collect = (
   for (const node of el.childNodes) {
     if (isTextNode(node)) {
       if (textVisible(node)) {
+        state.caps ||= style.textTransform === "uppercase";
         state.pieces.push({ plain, text: node.textContent ?? "" });
         state.unsure ||= partlyClipped(node, state.root);
       }
@@ -457,16 +461,39 @@ const showsState = (el: Element, role: string): boolean =>
   hasAttrOf(el, "aria-expanded") ||
   hasAttrOf(el, "aria-haspopup");
 
-const shortCaps = (
-  words: readonly Word[],
-  style: CSSStyleDeclaration
-): boolean =>
-  style.textTransform === "uppercase" &&
-  words.length === 1 &&
-  (words[0]?.raw.length ?? 0) <= SHORT_CAPS;
+const shortCaps = (words: readonly Word[], { caps }: Collect): boolean =>
+  caps && words.length === 1 && (words[0]?.raw.length ?? 0) <= SHORT_CAPS;
+
+const roomy = (el: Element, style: CSSStyleDeclaration): boolean => {
+  const size = leadingNumber(style.fontSize);
+  const wide =
+    el.clientWidth -
+    leadingNumber(style.paddingLeft) -
+    leadingNumber(style.paddingRight);
+  const tall =
+    el.clientHeight -
+    leadingNumber(style.paddingTop) -
+    leadingNumber(style.paddingBottom);
+  const line =
+    style.lineHeight === "normal" ? 0 : leadingNumber(style.lineHeight);
+
+  return wide >= size && tall >= size && line <= el.clientHeight * LINE_ROOM;
+};
 
 const valueShown = (el: Element, style: CSSStyleDeclaration): boolean =>
-  !inkless(style) && leadingNumber(style.textIndent) === 0 && !veiled(el);
+  !inkless(style) &&
+  leadingNumber(style.textIndent) === 0 &&
+  roomy(el, style) &&
+  !offPage(
+    [el.getBoundingClientRect()],
+    DOC.defaultView(el.ownerDocument) ?? window
+  ) &&
+  !veiled(el);
+
+const folded = (word: string): string => word.replaceAll(DIGRAPH, "$<vowel>");
+
+const spelled = (word: string, named: readonly string[]): boolean =>
+  named.some((part) => folded(part) === folded(word));
 
 const shortens = (short: string, long: string): boolean => {
   let at = 0;
@@ -489,7 +516,7 @@ const missingFrom = (
 ): Word[] =>
   words.filter(
     ({ dotted, word }) =>
-      !named.includes(word) &&
+      !spelled(word, named) &&
       !(dotted && named.some((part) => shortens(word, part))) &&
       !(CONJUNCTIONS.has(word) && AMPERSAND.test(name))
   );
@@ -514,6 +541,7 @@ const check = (el: Element): Finding | null => {
 
   const style = getComputedStyle(el);
   const state: Collect = {
+    caps: style.textTransform === "uppercase",
     font: style.fontFamily,
     pieces: [],
     root: el,
@@ -533,7 +561,7 @@ const check = (el: Element): Finding | null => {
     state.unsure ||
     words.length === 0 ||
     closeGlyph(words) ||
-    shortCaps(words, style)
+    shortCaps(words, state)
   ) {
     return null;
   }
