@@ -134,7 +134,7 @@ describe("names rules", () => {
   it("waits for the hidden image that names a card before it reports the card (girocerto.io)", async () => {
     document.body.innerHTML = `
       ${card("name-card", `onload="this.style.visibility = 'visible'"`)}
-      <div role="button" tabindex="0" style="width: 80px; height: 80px"><img data-src="/a.webp" alt="Blackjack" style="visibility: hidden"></div>
+      <div role="button" tabindex="0" data-expect="name:review" style="width: 80px; height: 80px"><img data-src="/a.webp" alt="Blackjack" style="visibility: hidden"></div>
       <div role="button" tabindex="0" data-expect="name:certain" style="width: 80px; height: 80px"><img alt="Baccarat" style="visibility: hidden"></div>
       <div role="button" tabindex="0" data-expect="name:certain" style="width: 80px; height: 80px"><img src="${GIF}" alt="Roulette" style="visibility: hidden"></div>`;
 

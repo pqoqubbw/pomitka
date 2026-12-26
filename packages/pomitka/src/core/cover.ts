@@ -3218,13 +3218,27 @@ const flungFrom = (el: Element, ctx: RuleContext): DOMRect[] =>
 const framesOwn = (el: Element, s: CSSStyleDeclaration): boolean =>
   FRAMES.has(s.overflowX) && FRAMES.has(s.overflowY) && canClip(el, s);
 
-const leaves = ({ el, style }: Painter, pin: Element): boolean => {
-  if (style.position === "fixed") {
+const RAISED = "dialog:modal, :popover-open, :fullscreen";
+
+const leaves = (
+  { el }: Painter,
+  pin: Element,
+  s: CSSStyleDeclaration
+): boolean => {
+  const fixes = !holdsFixed(s);
+
+  if (
+    fixes &&
+    PSEUDOS.some((side) => getComputedStyle(el, side).position === "fixed")
+  ) {
     return true;
   }
 
   for (let at: Element | null = el; at && at !== pin; at = flatParentOf(at)) {
-    if (getComputedStyle(at).position === "fixed") {
+    if (
+      (fixes && getComputedStyle(at).position === "fixed") ||
+      matchesOf(at, RAISED)
+    ) {
       return true;
     }
   }
@@ -3242,9 +3256,7 @@ const framedBy = (
 ): Box[] => {
   const frame = boxOf(rect);
   const past = held.filter(({ box }) => !contains(frame, box));
-  const free = holdsFixed(s)
-    ? []
-    : past.filter(({ painter }) => leaves(painter, pin));
+  const free = past.filter(({ painter }) => leaves(painter, pin, s));
 
   return past.length === free.length
     ? held.map(({ box }) => box)
@@ -5277,9 +5289,7 @@ const crowdsOn = (ctx: RuleContext): readonly (readonly Element[])[] =>
       .map(({ els }) => els);
   });
 
-const TOP_LAYER = "dialog:modal, :popover-open, :fullscreen";
-
-const DIALOGS = `${TOP_LAYER}, dialog, [role~="dialog" i], [role~="alertdialog" i], [aria-modal="true" i]`;
+const DIALOGS = `${RAISED}, dialog, [role~="dialog" i], [role~="alertdialog" i], [aria-modal="true" i]`;
 
 const fadesForever = (el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
@@ -5317,7 +5327,7 @@ const stillDims = (veil: Element): boolean => {
 };
 
 const dimsWords = (veil: Element, ctx: RuleContext): boolean => {
-  if (matchesOf(veil, TOP_LAYER)) {
+  if (matchesOf(veil, RAISED)) {
     return true;
   }
 
@@ -5435,10 +5445,10 @@ const veiled = (el: Element, ctx: RuleContext): boolean => {
     return false;
   }
 
-  const lifted = flatClosestOf(el, TOP_LAYER) !== null;
+  const lifted = flatClosestOf(el, RAISED) !== null;
 
   return veils.some(
-    (veil) => (!lifted && matchesOf(veil, TOP_LAYER)) || paintsAbove(veil, el)
+    (veil) => (!lifted && matchesOf(veil, RAISED)) || paintsAbove(veil, el)
   );
 };
 

@@ -878,6 +878,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the overflow of the menu does not cut a fixed child",
   },
   {
+    expect: { "#t": "review" },
+    html: `<style>.tab{display:block}.tab::before{content:"";position:fixed;left:0;top:0;width:250px;height:80px;background:#222}</style><div style="background:#fff;padding:20px;height:3000px"><p id="t" style="margin:0;width:200px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div><nav style="position:fixed;top:0;left:-100vw;width:100vw;height:100vh;overflow:auto;background:#fff"><label class="tab">Menu</label></nav>`,
+    name: "text under a fixed pseudo-element in a closed menu",
+    why: "the overflow of the menu does not cut a fixed pseudo-element",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<div style="background:#fff;padding:20px;height:3000px"><p id="t" style="margin:0;width:200px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div><div style="position:fixed;top:0;left:0;width:100vw;height:100vh;transform:translateX(-100%);overflow:auto;background:#fff"><button aria-label="Menu" style="position:fixed;left:100vw;top:0;width:250px;height:80px;background:#222;border:0"></button></div>`,
     name: "text beside the fixed button of a closed menu that moved away by transform",
