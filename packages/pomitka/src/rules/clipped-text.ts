@@ -1,4 +1,3 @@
-import { roleOf } from "../core/aria";
 import { DOC } from "../core/doc";
 import {
   describe,
@@ -11,10 +10,6 @@ import { closestOf, isDocumentNode, parentOf } from "../core/el";
 import { CLIPS } from "../core/keywords";
 import { driftOf, roams } from "../core/motion";
 import { leadingNumber } from "../core/number";
-import {
-  inPresentationalChildren,
-  PRESENTATIONAL_CHILDREN,
-} from "../core/presentational";
 import { code, note } from "../core/sheet";
 import { listOf, transitionsOf } from "../core/transitions";
 import type {
@@ -65,6 +60,10 @@ const GROWS: ReadonlySet<string> = new Set([
 ]);
 
 const MOVES: ReadonlySet<string> = new Set(["transform", "translate"]);
+
+const TURNS: ReadonlySet<string> = new Set([...MOVES, "rotate", "scale"]);
+
+const PICTURE = '[role~="img" i], [role~="image" i]';
 
 const LETTERS = /\p{L}/gu;
 
@@ -150,7 +149,8 @@ const carried = (
     drift === "lost" ||
     roams(drift) ||
     listOf(style.willChange).some((name) => MOVES.has(name)) ||
-    listOf(style.transitionProperty).every((name) => MOVES.has(name))
+    (listOf(style.transitionProperty).some((name) => MOVES.has(name)) &&
+      listOf(style.transitionProperty).every((name) => TURNS.has(name)))
   );
 };
 
@@ -350,8 +350,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     letters(text) < MIN_LETTERS ||
     isAriaHidden(el) ||
-    PRESENTATIONAL_CHILDREN.has(roleOf(el)) ||
-    inPresentationalChildren(el) ||
+    closestOf(el, PICTURE) !== null ||
     !isRendered(el) ||
     reachable(el, style, ctx)
   ) {

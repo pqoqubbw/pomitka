@@ -1366,6 +1366,12 @@ const ROLE_ALLOWED: readonly EdgeCase[] = [
     why: "ARIA in HTML: a figure with a figcaption takes figure or doc-example, and RGAA asks for group",
   },
   {
+    expect: { "#a": "none" },
+    html: '<figure id="a" role="region" aria-label="x"><img alt="" src="data:,"><figcaption>Sales</figcaption><span>x</span></figure>',
+    name: "figure with a figcaption between other children",
+    why: "ARIA in HTML limits a figure with a valid figcaption, and one in the middle is not valid",
+  },
+  {
     expect: {
       "#a": "none",
       "#b": "none",

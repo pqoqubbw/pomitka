@@ -116,7 +116,7 @@ const LABELS = `
     <button aria-labelledby="profile-label" data-expect="label-in-name:certain">Edit</button>
     <span id="profile-label">Profile settings</span>
     <div role="tab" tabindex="0" aria-label="Settings" data-expect="label-in-name:certain">Profile</div>
-    <div role="switch" aria-checked="false" tabindex="0" aria-label="Dark mode" data-expect="label-in-name:certain">Night theme</div>
+    <div role="switch" aria-checked="false" tabindex="0" aria-label="Dark mode">Night theme</div>
     <a href="#more" aria-label="Open the report" data-expect="label-in-name:certain">Read <span>more</span></a>
 
     <button id="self" aria-labelledby="self file">Delete</button>

@@ -321,6 +321,19 @@ const parentListed = (el: Element): boolean => {
     : role === "list" || role === "directory";
 };
 
+const firstWith = (
+  parts: NodeListOf<Element>,
+  role: string
+): Element | null => {
+  for (const part of parts) {
+    if (declaredRole(part) === role) {
+      return part;
+    }
+  }
+
+  return null;
+};
+
 const firstWidget = (el: Element, tag: string, table: Element): boolean => {
   const role = declaredRole(el);
 
@@ -328,9 +341,7 @@ const firstWidget = (el: Element, tag: string, table: Element): boolean => {
     role !== null &&
     WIDGET_ROLES.has(role) &&
     table.querySelector("th") !== null &&
-    [...table.querySelectorAll(`${tag}[role]`)].find(
-      (other) => declaredRole(other) === role
-    ) === el
+    firstWith(table.querySelectorAll(`${tag}[role]`), role) === el
   );
 };
 
@@ -361,7 +372,9 @@ const cellRow = (el: Element, tag: string): string | null => {
 };
 
 const captioned = (el: Element): boolean =>
-  [...el.children].some((child) => tagOf(child) === "figcaption");
+  [el.firstElementChild, el.lastElementChild].some(
+    (child) => child !== null && tagOf(child) === "figcaption"
+  );
 
 const inPlainList = (el: Element): boolean => {
   const parent = parentOf(el);

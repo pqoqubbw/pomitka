@@ -291,6 +291,18 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
     why: "a script moves the text through the box",
   },
   {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="${FIXED}"><div style="transition-property:transform, translate, scale, rotate">${LONG}</div></div>`,
+    name: "track with transition-transform from Tailwind 4",
+    why: "the class lists every property that moves a box",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<div role="radio" aria-checked="false" tabindex="0"><div id="a" style="${FIXED}">${LONG}</div></div>`,
+    name: "cut text in a radio card",
+    why: "people read the text of a choice, and choosing it shows nothing more",
+  },
+  {
     expect: { "#a": "none", "#b": "none" },
     html: `<div id="a" style="${FIXED}"><p style="opacity:0">${LONG}</p></div><div id="b" role="img" aria-label="Map of offices" style="${FIXED}">${LONG}</div>`,
     name: "text nobody reads as text",

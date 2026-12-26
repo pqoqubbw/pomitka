@@ -35,7 +35,7 @@ const RULE_ID = "label-in-name";
 
 type Piece = { text: string; plain: boolean };
 
-type Word = { raw: string; word: string; plain: boolean };
+type Word = { dotted: boolean; plain: boolean; raw: string; word: string };
 
 type Recurse = (
   el: Element,
@@ -111,6 +111,24 @@ const SPACED_SCRIPTS = lazy((): readonly RegExp[] => [
   /^\p{Script=Ethiopic}{2,}$/u,
 ]);
 
+const TWIN_LETTERS: ReadonlyMap<string, string> = new Map([
+  ["ı", "i"],
+  ["ß", "ss"],
+  ["œ", "oe"],
+  ["æ", "ae"],
+  ["ø", "o"],
+  ["đ", "d"],
+  ["ł", "l"],
+]);
+
+const TWIN = /[ıßœæøđł]/gu;
+
+const AMPERSAND = /[&+]/u;
+
+const CONJUNCTIONS: ReadonlySet<string> = new Set(
+  "and e en et i og och und ve y и та".split(" ")
+);
+
 const PSEUDO_TEXT = /[\p{L}\p{N}]/u;
 
 const CLOSE_GLYPH = /^[xX]$/u;
@@ -118,6 +136,8 @@ const CLOSE_GLYPH = /^[xX]$/u;
 const MAX_WORDS = 6;
 
 const ABBREVIATION = 4;
+
+const SHORT_CAPS = 3;
 
 const CLIP_SIZE = 1;
 
@@ -128,7 +148,8 @@ const clean = (text: string): string =>
     .replaceAll(INVISIBLE_CHARS, "")
     .normalize("NFKD")
     .replaceAll(MARKS, "")
-    .toLowerCase();
+    .toLowerCase()
+    .replaceAll(TWIN, (letter) => TWIN_LETTERS.get(letter) ?? letter);
 
 const tokens = (text: string): string[] =>
   clean(text).split(SEPARATOR).filter(Boolean);
@@ -153,9 +174,30 @@ const clipped = (style: CSSStyleDeclaration, el: Element): boolean => {
     return true;
   }
 
+  if (style.overflow === "visible") {
+    return false;
+  }
+
   const rect = el.getBoundingClientRect();
 
   return rect.width <= CLIP_SIZE || rect.height <= CLIP_SIZE;
+};
+
+const inkless = (style: CSSStyleDeclaration): boolean =>
+  leadingNumber(style.fontSize) === 0 ||
+  transparent(style.color) ||
+  transparent(style.getPropertyValue("-webkit-text-fill-color"));
+
+const veiled = (el: Element): boolean => {
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (leadingNumber(style.opacity) === 0 || clipped(style, at)) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 const CLIP_SLACK = 1;
@@ -202,16 +244,14 @@ const partlyClipped = (node: Text, root: Element): boolean => {
   return false;
 };
 
-const textVisible = (node: Text, root: Element): boolean => {
+const textVisible = (node: Text): boolean => {
   const parent = parentOf(node);
 
   if (parent === null || isInvisible(parent)) {
     return false;
   }
 
-  const style = getComputedStyle(parent);
-
-  if (leadingNumber(style.fontSize) === 0 || transparent(style.color)) {
+  if (inkless(getComputedStyle(parent))) {
     return false;
   }
 
@@ -232,19 +272,7 @@ const textVisible = (node: Text, root: Element): boolean => {
     return false;
   }
 
-  for (
-    let el: Element | null = parent;
-    el !== null && el !== parentOf(root);
-    el = parentOf(el)
-  ) {
-    const shown = getComputedStyle(el);
-
-    if (leadingNumber(shown.opacity) === 0 || clipped(shown, el)) {
-      return false;
-    }
-  }
-
-  return true;
+  return !veiled(parent);
 };
 
 const sameLook = (
@@ -309,15 +337,18 @@ const collectChild = (
 
   state.unsure ||= style.fontFamily !== state.font;
 
-  const block = !INLINE.has(style.display);
+  const apart =
+    !INLINE.has(style.display) ||
+    leadingNumber(style.marginLeft) !== 0 ||
+    leadingNumber(style.marginRight) !== 0;
 
-  if (block) {
+  if (apart) {
     state.pieces.push({ plain, text: " " });
   }
 
   recurse(child, plain && sameLook(style, parentStyle), style, state);
 
-  if (block) {
+  if (apart) {
     state.pieces.push({ plain, text: " " });
   }
 
@@ -343,7 +374,7 @@ const collect = (
 
   for (const node of el.childNodes) {
     if (isTextNode(node)) {
-      if (textVisible(node, state.root)) {
+      if (textVisible(node)) {
         state.pieces.push({ plain, text: node.textContent ?? "" });
         state.unsure ||= partlyClipped(node, state.root);
       }
@@ -366,9 +397,11 @@ const wordsOf = (pieces: readonly Piece[]): Word[] => {
 
   return [...text.matchAll(RAW_WORD)].flatMap((match) => {
     const { 0: raw, index: start } = match;
-    const plain = mask.slice(start, start + raw.length).every(Boolean);
+    const end = start + raw.length;
+    const plain = mask.slice(start, end).every(Boolean);
+    const dotted = text[end] === ".";
 
-    return tokens(raw).map((word) => ({ plain, raw, word }));
+    return tokens(raw).map((word) => ({ dotted, plain, raw, word }));
   });
 };
 
@@ -418,6 +451,49 @@ const isLabel = (
 const closeGlyph = (words: readonly Word[]): boolean =>
   words.length === 1 && CLOSE_GLYPH.test(words[0]?.raw ?? "");
 
+const showsState = (el: Element, role: string): boolean =>
+  role === "switch" ||
+  hasAttrOf(el, "aria-pressed") ||
+  hasAttrOf(el, "aria-expanded") ||
+  hasAttrOf(el, "aria-haspopup");
+
+const shortCaps = (
+  words: readonly Word[],
+  style: CSSStyleDeclaration
+): boolean =>
+  style.textTransform === "uppercase" &&
+  words.length === 1 &&
+  (words[0]?.raw.length ?? 0) <= SHORT_CAPS;
+
+const valueShown = (el: Element, style: CSSStyleDeclaration): boolean =>
+  !inkless(style) && leadingNumber(style.textIndent) === 0 && !veiled(el);
+
+const shortens = (short: string, long: string): boolean => {
+  let at = 0;
+
+  for (const letter of long) {
+    if (letter === short[at]) {
+      at += 1;
+    } else if (at === 0) {
+      return false;
+    }
+  }
+
+  return at === short.length;
+};
+
+const missingFrom = (
+  words: readonly Word[],
+  name: string,
+  named: readonly string[]
+): Word[] =>
+  words.filter(
+    ({ dotted, word }) =>
+      !named.includes(word) &&
+      !(dotted && named.some((part) => shortens(word, part))) &&
+      !(CONJUNCTIONS.has(word) && AMPERSAND.test(name))
+  );
+
 const filled = (el: Element, attribute: string): boolean =>
   (attrOf(el, attribute)?.trim() ?? "") !== "";
 
@@ -426,6 +502,7 @@ const check = (el: Element): Finding | null => {
 
   if (
     !ROLES.has(role) ||
+    showsState(el, role) ||
     !(filled(el, "aria-label") || filled(el, "aria-labelledby")) ||
     isAriaHidden(el) ||
     isInert(el) ||
@@ -444,6 +521,7 @@ const check = (el: Element): Finding | null => {
   };
 
   if (el instanceof HTMLInputElement && VALUE_BUTTONS.has(el.type)) {
+    state.unsure ||= !valueShown(el, style);
     state.pieces.push({ plain: true, text: el.value });
   } else {
     collect(el, true, style, state);
@@ -451,14 +529,19 @@ const check = (el: Element): Finding | null => {
 
   const words = wordsOf(state.pieces);
 
-  if (state.unsure || words.length === 0 || closeGlyph(words)) {
+  if (
+    state.unsure ||
+    words.length === 0 ||
+    closeGlyph(words) ||
+    shortCaps(words, style)
+  ) {
     return null;
   }
 
   const { name, unsure } = accessibleName(el);
   const named = tokens(name);
   const visible = words.map((word) => word.word);
-  const missing = words.filter((word) => !named.includes(word.word));
+  const missing = missingFrom(words, name, named);
 
   if (
     unsure ||

@@ -25,6 +25,48 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "WCAG 2.5.3: the visible value is the label and the name does not contain it"
   ),
   edge(
+    "hidden submit values, which nobody reads",
+    '<input id="a" type="submit" value="Submit" aria-label="Search" style="text-indent:-9999px"><input id="b" type="submit" value="Submit" aria-label="Search" style="font-size:0"><input id="c" type="submit" value="Submit" aria-label="Search" style="color:transparent"><input id="d" type="submit" value="Submit" aria-label="Search" style="position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden">',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
+    "WCAG 2.5.3 is about words people see"
+  ),
+  edge(
+    "links in a one pixel box, in a wrapper with no height and off the page",
+    '<div style="position:absolute;width:1px;height:1px;overflow:hidden"><a id="a" href="#m" aria-label="Main">Skip ahead</a></div><div style="height:0"><a id="b" href="#n" aria-label="Main" style="position:absolute">Skip ahead</a></div><a id="c" href="#o" aria-label="Main" style="position:absolute;left:-9999px">Skip ahead</a>',
+    { "#a": "none", "#b": "certain", "#c": "none" },
+    "the first is hidden, the wrapper of the second does not clip, the third stands off the page"
+  ),
+  edge(
+    "controls that show their current value or state",
+    '<button id="a" aria-haspopup="listbox" aria-label="Select language">English</button><button id="b" aria-expanded="false" aria-label="Sort by">Newest first</button><button id="c" aria-pressed="true" aria-label="Email news">Enabled</button><button id="d" role="switch" aria-checked="true" aria-label="Email news">Enabled</button>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
+    "the words are the value, not a label that identifies the control"
+  ),
+  edge(
+    "the same words in another spelling",
+    '<a id="a" href="#t" aria-label="Terms &amp; Conditions">Terms and Conditions</a><button id="b" aria-label="Çıkış">ÇIKIŞ</button><button id="c" aria-label="Fenster schließen">Schliessen</button><button id="d" aria-label="Cœur ouvert">Coeur</button><a id="e" href="#u" aria-label="Terms, Conditions">Terms and Conditions</a>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "certain" },
+    "an ampersand reads as and, and these letters have two spellings"
+  ),
+  edge(
+    "words cut short with a dot (w3.org)",
+    '<a id="a" href="#t" aria-label="Assistive Technology">Asst. Tech.</a><a id="b" href="#u" aria-label="Contact sales">Asst. Tech.</a><a id="c" href="#v" aria-label="Open the article">Read more.</a>',
+    { "#a": "none", "#b": "certain", "#c": "certain" },
+    "the first shortens the words of its name"
+  ),
+  edge(
+    "words set apart by a margin instead of a space",
+    '<button id="a" aria-label="Sort by newest first">Sort<span style="margin-left:8px">newest</span></button><button id="b" aria-label="Sort by newest first"><span style="margin-right:8px">Sort</span>newest</button>',
+    { "#a": "none", "#b": "none" },
+    "both words are in the name"
+  ),
+  edge(
+    "short word a style sheet sets in capitals",
+    '<button id="a" style="text-transform:uppercase" aria-label="Change language">en</button><button id="b" style="text-transform:uppercase" aria-label="Purchase">Buy now</button>',
+    { "#a": "none", "#b": "certain" },
+    "it looks like an abbreviation, as EN does"
+  ),
+  edge(
     "reset value replaced by aria-label",
     '<input id="a" type="reset" value="Clear form" aria-label="Erase">',
     { "#a": "certain" },

@@ -1405,11 +1405,27 @@ const clamped = (style: CSSStyleDeclaration): boolean =>
   style.webkitLineClamp !== "" &&
   style.webkitLineClamp !== "none";
 
-type Clip = { pad: number | null; x: boolean; y: boolean; stop: boolean };
+const ELLIPSIS_FLOWS = new Set([
+  "block",
+  "flow-root",
+  "inline-block",
+  "list-item",
+  "table-caption",
+  "table-cell",
+]);
+
+type Clip = {
+  boxed: boolean;
+  pad: number | null;
+  x: boolean;
+  y: boolean;
+  stop: boolean;
+};
 
 const padOf = (style: CSSStyleDeclaration): number | null =>
   style.textOverflow === "ellipsis" &&
   style.overflowX !== "visible" &&
+  ELLIPSIS_FLOWS.has(style.display) &&
   style.direction === "ltr" &&
   style.writingMode === "horizontal-tb"
     ? leadingNumber(style.paddingRight) + leadingNumber(style.borderRightWidth)
@@ -1420,7 +1436,8 @@ const readClip = (at: Element): Clip => {
   const boxed = !BOXLESS.has(style.display);
 
   return {
-    pad: boxed ? padOf(style) : null,
+    boxed,
+    pad: padOf(style),
     stop: style.position === "absolute" || style.position === "fixed",
     x: boxed && clipped(style, style.overflowX),
     y: boxed && (clipped(style, style.overflowY) || clamped(style)),
@@ -1433,13 +1450,17 @@ const clipOf = (at: Element): Clip =>
 const visibleOf = (rect: DOMRect, from: Element): DOMRect => {
   const doc = from.ownerDocument;
   let { left, top, right, bottom } = rect;
+  let holder = true;
 
   for (
     let at: Element | null = from;
     at && at !== DOC.body(doc) && at !== DOC.documentElement(doc);
     at = parentOf(at)
   ) {
-    const { pad, stop, x, y } = clipOf(at);
+    const { boxed, pad: own, stop, x, y } = clipOf(at);
+    const pad = holder ? own : null;
+
+    holder &&= !boxed;
 
     if (x || y || pad !== null) {
       const box = at.getBoundingClientRect();
