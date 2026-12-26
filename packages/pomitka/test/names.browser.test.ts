@@ -132,8 +132,11 @@ describe("names rules", () => {
   });
 
   it("waits for the hidden image that names a card before it reports the card (girocerto.io)", async () => {
+    const shown = `name-card-${crypto.randomUUID()}`;
+    const stuck = `name-stuck-${crypto.randomUUID()}`;
+
     document.body.innerHTML = `
-      ${card("name-card", `onload="this.style.visibility = 'visible'"`)}
+      ${card(shown, `onload="this.style.visibility = 'visible'"`)}
       <div role="button" tabindex="0" data-expect="name:review" style="width: 80px; height: 80px"><img data-src="/a.webp" alt="Blackjack" style="visibility: hidden"></div>
       <div role="button" tabindex="0" data-expect="name:certain" style="width: 80px; height: 80px"><img alt="Baccarat" style="visibility: hidden"></div>
       <div role="button" tabindex="0" data-expect="name:certain" style="width: 80px; height: 80px"><img src="${GIF}" alt="Roulette" style="visibility: hidden"></div>`;
@@ -141,7 +144,7 @@ describe("names rules", () => {
     engine = await audit("aa", RULES);
     expect(mismatches(engine, "aa")).toStrictEqual([]);
 
-    await fetch("/__pomitka/release/name-card");
+    await fetch(`/__pomitka/release/${shown}`);
 
     const picture = document.querySelector("img");
 
@@ -149,7 +152,7 @@ describe("names rules", () => {
     await engine.flushNow();
     expect(mismatches(engine, "aa")).toStrictEqual([]);
 
-    document.body.innerHTML = card("name-stuck").replace(
+    document.body.innerHTML = card(stuck).replace(
       "<div ",
       '<div data-expect="name:certain" '
     );
@@ -157,7 +160,7 @@ describe("names rules", () => {
     await engine.flushNow();
     expect(engine.issues.size).toBe(0);
 
-    await fetch("/__pomitka/release/name-stuck");
+    await fetch(`/__pomitka/release/${stuck}`);
 
     await expect
       .poll(async () => {
