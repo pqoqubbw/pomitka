@@ -2,6 +2,10 @@
 
 Every release of pomitka, newest first. The npm package and the Chrome extension share one version. The `/release` skill adds each entry, and the GitHub release copies it. The extension zip of each version is under GitHub releases as `extension-v*`. The site shows the same list at https://pomitka.com/docs/changelog.
 
+## Unreleased
+
+- pomitka no longer makes a page scroll sideways. Rings in a carousel or a tab strip at the edge of the page used to widen it, for example by 42 px on tailwindcss.com. Its layers are now cut at the page's own size.
+
 ## 0.0.4 (2026-12-26)
 
 - `contrast` was tried on more than a thousand real sites, and most of this release fixes what they showed: false `certain` findings and needless "Contrast?" questions. On 18 well-known pages it now asks 153 times where 0.0.3 asked 255 times.

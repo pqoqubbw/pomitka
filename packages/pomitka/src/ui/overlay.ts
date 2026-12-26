@@ -251,6 +251,7 @@ type Host = {
   shadow: ShadowRoot;
   untrack: () => void;
   users: number;
+  flows: boolean;
 };
 
 type Dock = { el: Element; node: HTMLElement; side: Side | null };
@@ -1055,9 +1056,7 @@ const floorOf = (plan: Plan) => {
 };
 
 const unclipped = (css: string): string =>
-  css
-    .replace(/overflow:\s*hidden;?/u, "overflow: visible;")
-    .replace(/clip-path:[^;]*;?/u, "");
+  css.replaceAll(/overflow[^;]*;?/gu, "").replace(/clip-path:[^;]*;?/u, "");
 
 const maxOf = (layer: Layer): Extent => {
   const s = required(layer.source);
@@ -1106,18 +1105,15 @@ const applyKeyframes = (layer: Layer, max: Extent) => {
   setScrollKeyframes(layer.freeAnimations, max);
 };
 
-const documentHeight = () => {
+const bodyEnd = () => {
   const body = DOC.body(document);
   const margin = leadingNumber(getComputedStyle(body).marginBottom) || 0;
 
-  return Math.max(
-    innerHeight,
-    body.scrollHeight,
-    (DOC.scrollingElement(document) ?? DOC.documentElement(document))
-      .scrollHeight,
-    Math.ceil(body.getBoundingClientRect().bottom + scrollY + margin)
-  );
+  return Math.ceil(body.getBoundingClientRect().bottom + scrollY + margin);
 };
+
+const pageRoot = (): Element =>
+  DOC.scrollingElement(document) ?? DOC.documentElement(document);
 
 const topOf = (el: Element): Element | null => {
   for (let node: Element | null = el; node; node = upOf(node)) {
@@ -1989,6 +1985,110 @@ const createOverlay = (
     { rootMargin: "100% 0px 100% 0px" }
   );
 
+  const pageBand = () => {
+    const total = docHeight;
+    const ratio = deviceRatio();
+    const view = pageView();
+    const height = Math.min(
+      total,
+      view.height * BAND,
+      Math.max(
+        view.height * BAND_MIN,
+        budget() / (Math.max(1, innerWidth) * ratio * ratio)
+      )
+    );
+    const top = Math.round(
+      Math.min(
+        Math.max(0, total - height),
+        Math.max(0, view.top - (height - view.height) / 2)
+      )
+    );
+
+    return { height, top };
+  };
+
+  const held = { bottom: 0, wide: false, width: 0 };
+
+  const holdPage = (host: Host, width: string, height: string) => {
+    const { style } = host.el;
+
+    if (style.width !== width) {
+      style.setProperty("width", width, "important");
+    }
+
+    if (style.height !== height) {
+      style.setProperty("height", height, "important");
+    }
+  };
+
+  const fitHost = (host: Host) => {
+    const box = host.el.getBoundingClientRect();
+    const top = Math.max(0, box.top + scrollY);
+    const left = Math.max(0, box.left + scrollX);
+
+    holdPage(
+      host,
+      held.wide ? `${Math.max(0, held.width - left)}px` : "100%",
+      `${Math.max(0, held.bottom - top)}px`
+    );
+  };
+
+  const attachHost = (host: Host) => {
+    if (host.el.isConnected) {
+      return;
+    }
+
+    DOC.documentElement(document).append(host.el);
+
+    if (host.flows) {
+      fitHost(host);
+    }
+  };
+
+  const fitPage = () => {
+    const root = pageRoot();
+    const end = bodyEnd();
+    const own = [...hosts.values()].filter(
+      (host) => host.flows && host.el.isConnected
+    );
+
+    if (
+      held.wide ||
+      (root.scrollHeight > Math.max(root.clientHeight, end) &&
+        root.scrollHeight <= held.bottom + 1)
+    ) {
+      for (const host of own) {
+        holdPage(host, "100%", "0px");
+      }
+    }
+
+    const { clientWidth, scrollHeight, scrollWidth } = root;
+
+    docHeight = Math.max(
+      innerHeight,
+      DOC.body(document).scrollHeight,
+      scrollHeight,
+      end
+    );
+
+    const near = pageBand();
+    let bottom = near.top + near.height;
+
+    for (const layer of layers.values()) {
+      if (isPageKind(layer.kind) && layer.mounted) {
+        bottom = Math.max(bottom, layer.bandTop + layer.bandHeight);
+      }
+    }
+
+    held.bottom = Math.min(scrollHeight - 1, bottom);
+    held.width = scrollWidth - 1;
+    held.wide = scrollWidth > clientWidth;
+
+    for (const host of own) {
+      fitHost(host);
+    }
+  };
+
   const hostFor = (fixed: boolean, z: number) => {
     const key = `${fixed ? "f" : "a"}:${z}`;
     let host = hosts.get(key);
@@ -2004,7 +2104,7 @@ const createOverlay = (
       el.style.cssText = sealed(
         fixed
           ? `display:block;position:fixed;inset:0;width:100vw;height:100vh;margin:0;padding:0;border:0;pointer-events:none;z-index:${z};contain:strict;`
-          : `display:block;position:absolute;left:0;top:0;width:0;height:0;margin:0;padding:0;border:0;overflow:visible;pointer-events:none;z-index:${z};`
+          : `display:block;position:absolute;left:0;top:0;width:100%;height:0;margin:0;padding:0;border:0;overflow:clip;pointer-events:none;z-index:${z};`
       );
 
       const inner = div(
@@ -2017,6 +2117,7 @@ const createOverlay = (
 
       host = {
         el,
+        flows: !fixed,
         inner,
         key,
         shadow: own,
@@ -2199,10 +2300,7 @@ const createOverlay = (
       mount(layer.parent);
       container = layer.parent.content;
     } else if (layer.host) {
-      if (!layer.host.el.isConnected) {
-        DOC.documentElement(document).append(layer.host.el);
-      }
-
+      attachHost(layer.host);
       container = layer.host.inner;
     } else {
       container = topRoot;
@@ -2720,25 +2818,7 @@ const createOverlay = (
 
   const bandFor = (layer: Layer) => {
     if (isPageKind(layer.kind)) {
-      const total = docHeight;
-      const ratio = deviceRatio();
-      const view = pageView();
-      const height = Math.min(
-        total,
-        view.height * BAND,
-        Math.max(
-          view.height * BAND_MIN,
-          budget() / (Math.max(1, innerWidth) * ratio * ratio)
-        )
-      );
-      const top = Math.round(
-        Math.min(
-          Math.max(0, total - height),
-          Math.max(0, view.top - (height - view.height) / 2)
-        )
-      );
-
-      return { height, top };
+      return pageBand();
     }
 
     if (layer.kind === "scroller" && layer.source) {
@@ -2836,7 +2916,7 @@ const createOverlay = (
       const left = r.left + s.clientLeft - o.x;
       const top = r.top + s.clientTop - o.y;
       const cut = open
-        ? `clip-path:inset(${-OPEN_REACH}px 0px);`
+        ? `overflow-x:clip;overflow-y:visible;clip-path:inset(${-OPEN_REACH}px 0px);`
         : "overflow:hidden;";
 
       clip = `position:absolute;left:${left}px;top:${top}px;width:${s.clientWidth}px;height:${s.clientHeight}px;${cut}`;
@@ -3529,8 +3609,8 @@ const createOverlay = (
 
   const reattachHosts = () => {
     for (const host of hosts.values()) {
-      if (host.users > 0 && !host.el.isConnected) {
-        DOC.documentElement(document).append(host.el);
+      if (host.users > 0) {
+        attachHost(host);
       }
     }
   };
@@ -3982,7 +4062,7 @@ const createOverlay = (
 
     origins.clear();
     pageAt = { x: -scrollX, y: -scrollY };
-    docHeight = documentHeight();
+    fitPage();
 
     const light = startProbe(start);
 
@@ -4420,6 +4500,7 @@ const createOverlay = (
   };
 
   const onLayout = () => {
+    fitPage();
     pinsVersion = -1;
     invalidateAll();
     bump();
