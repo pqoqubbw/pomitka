@@ -1,5 +1,6 @@
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
+import { freshPaint } from "./scratch";
 
 type Rgba = { r: number; g: number; b: number; a: number };
 
@@ -114,6 +115,9 @@ const REC2020_ALPHA = 1.09929682680944;
 const REC2020_BETA = 0.018053968510807;
 const REC2020_SLOPE = 4.5;
 const REC2020_GAMMA = 1 / 0.45;
+const REC2020_PURE_GAMMA = 2.4;
+const REC2020_PROBE = "color(rec2020 0.5 0.5 0.5)";
+const REC2020_PROBE_SPLIT = 130;
 const CONTRAST_FLARE = 0.05;
 const DEGREES = 180;
 const FULL_TURN = 360;
@@ -173,8 +177,31 @@ const prophotoToLinear = (channel: number): number =>
     ? channel / PROPHOTO_SLOPE
     : signedPower(channel, PROPHOTO_GAMMA);
 
+const REC2020: { pure: boolean | null } = { pure: null };
+
+const paintsPureRec2020 = (): boolean => {
+  const paint = typeof document === "undefined" ? null : freshPaint();
+
+  if (paint === null) {
+    return false;
+  }
+
+  paint.fillStyle = REC2020_PROBE;
+  paint.fillRect(0, 0, 1, 1);
+
+  const [red = 0] = paint.getImageData(0, 0, 1, 1).data;
+
+  return red > 0 && red < REC2020_PROBE_SPLIT;
+};
+
 const rec2020ToLinear = (channel: number): number => {
   const abs = Math.abs(channel);
+
+  REC2020.pure ??= paintsPureRec2020();
+
+  if (REC2020.pure) {
+    return signedPower(channel, REC2020_PURE_GAMMA);
+  }
 
   if (abs < REC2020_BETA * REC2020_SLOPE) {
     return channel / REC2020_SLOPE;
