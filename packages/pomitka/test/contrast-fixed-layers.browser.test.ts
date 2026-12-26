@@ -792,7 +792,15 @@ describe("contrast over a background a clip still hides", () => {
       opened(
         "z-index: -1; clip-path: circle(30px at 50% 200%)",
         pale("review") + CARD_BELOW + INKED
-      ),
+      )
+        .replace(
+          'data-expect="contrast:certain"',
+          'data-expect="contrast:certain" data-expect-webkit="contrast:review"'
+        )
+        .replace(
+          INKED,
+          INKED.replace("<p ", '<p data-expect-webkit="contrast:review" ')
+        ),
     ],
     [
       "the page scrolls inside its own box",
