@@ -167,6 +167,7 @@ import {
   inkUnder,
   overlapOf,
   pickedBox,
+  valueShows,
   saidIn,
 } from "../core/ink";
 import {
@@ -5403,7 +5404,7 @@ const chosenIn = (el: HTMLSelectElement): string =>
     ? ""
     : (el.selectedOptions[0]?.label ?? "");
 
-const fieldValue = (el: Element): string => {
+const valueOf = (el: Element): string => {
   if (el instanceof HTMLSelectElement) {
     return chosenIn(el);
   }
@@ -5412,6 +5413,12 @@ const fieldValue = (el: Element): string => {
     el instanceof HTMLTextAreaElement
     ? el.value
     : "";
+};
+
+const fieldValue = (el: Element): string => {
+  const value = valueOf(el);
+
+  return value.trim() === "" || !valueShows(el) ? "" : value;
 };
 
 const ownBox = (el: Element): DOMRect =>
@@ -16087,9 +16094,15 @@ const PICTURE_HOST =
 const STAND_IN = 2;
 
 const namesSource = (el: Element): boolean =>
-  el
-    .getAttributeNames()
-    .some((name) => LAZY_SOURCE.test(name) && attrOf(el, name)?.trim() !== "");
+  el.getAttributeNames().some((name) => {
+    if (!name.startsWith("data-")) {
+      return false;
+    }
+
+    const value = attrOf(el, name)?.trim() ?? "";
+
+    return LAZY_SOURCE.test(name) ? value !== "" : PICTURE_FILE.test(value);
+  });
 
 const unloaded = (img: HTMLImageElement): boolean =>
   !img.complete ||
@@ -16187,10 +16200,17 @@ const cardUnder = (text: DOMRect, ctx: RuleContext): Element | null => {
       ) ?? null);
 };
 
+const drawnAsWords = (node: Element): boolean =>
+  node instanceof HTMLImageElement &&
+  node.complete &&
+  node.naturalWidth === 0 &&
+  (attrOf(node, "alt")?.trim() ?? "") !== "";
+
 const unsized = (node: Element, text: DOMRect, ctx: RuleContext): boolean =>
   node instanceof HTMLImageElement &&
-  rectOf(node, ctx).height < text.height &&
-  getComputedStyle(node).aspectRatio === "auto" &&
+  (drawnAsWords(node) ||
+    (rectOf(node, ctx).height < text.height &&
+      getComputedStyle(node).aspectRatio === "auto")) &&
   getComputedStyle(node).visibility === "visible";
 
 const spillsFrom = (
@@ -16246,9 +16266,15 @@ const hungOverPicture = (
     if (free === "absolute" && freed(free, style) === "") {
       const host = at;
 
+      const spills = spillsFrom(host, text, ctx);
+
       if (
-        spillsFrom(host, text, ctx) &&
-        waiting.some((node) => host.contains(node) && !node.contains(el))
+        waiting.some(
+          (node) =>
+            (spills || drawnAsWords(node)) &&
+            host.contains(node) &&
+            !node.contains(el)
+        )
       ) {
         return true;
       }
@@ -16268,6 +16294,12 @@ const hungOverPicture = (
   }
 
   return false;
+};
+
+const standsFor = (node: Element, el: Element): Element => {
+  const parent = drawnAsWords(node) ? flatParentOf(node) : null;
+
+  return parent === null || parent.contains(el) ? node : parent;
 };
 
 const awaitsPicture = (
@@ -16297,7 +16329,7 @@ const awaitsPicture = (
 
   return pending.some(
     (node) =>
-      contains(rectOf(node, ctx), text) &&
+      contains(rectOf(standsFor(node, el), ctx), text) &&
       getComputedStyle(node).visibility === "visible" &&
       (node.contains(el)
         ? floor === null || floor.contains(node)

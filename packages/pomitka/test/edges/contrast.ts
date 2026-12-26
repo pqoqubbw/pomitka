@@ -1868,6 +1868,33 @@ const MEDIA: readonly EdgeCase[] = [
     why: "the icon meets the words only in the narrow one",
   },
   {
+    expect: {
+      "#a": "none",
+      "#b": "none",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+      "#f": "none",
+      "#g": "none",
+      "#h": "certain",
+    },
+    html: `<style>.p{appearance:none;box-sizing:border-box;display:block;margin:8px;width:44px;height:44px;padding:0;border:1px solid #ccc;background:#fff;color:#999;font:14px Arial}</style><select id="a" class="p" style="text-indent:-9999px"><option>English</option></select><select id="b" class="p" style="text-indent:100%;overflow:hidden"><option>English</option></select><select id="c" class="p" style="text-indent:100px"><option>English</option></select><select id="d" class="p" style="padding-left:42px"><option>English</option></select><select id="e" class="p" style="padding-top:42px"><option>English</option></select><select id="f" class="p" style="height:30px;line-height:200px"><option>English</option></select><input id="g" class="p" value="English" style="text-indent:-9999px"><select id="h" class="p" style="width:120px;text-indent:1px"><option>English</option></select>`,
+    name: "language picker that shows only an icon",
+    why: "the words are pushed out of the box, so nobody sees them",
+  },
+  {
+    expect: {
+      "#a": "review",
+      "#b": "review",
+      "#c": "review",
+      "#d": "certain",
+      "#e": "certain",
+    },
+    html: `<style>.c{position:relative;width:480px;font:20px Arial;color:#fff}.t{position:absolute;left:20px;top:100px;margin:0}</style><div class="c"><p id="a" class="t">A new era</p><div><img loading="lazy" src="data:text/html,x" data-media-pc="/a.jpg" alt="The system" style="width:100%"></div></div><div style="height:200px"></div><div class="c" style="height:300px"><p id="b" class="t">A new era</p><img data-src="/a.jpg" alt="The system" style="width:480px;height:300px"></div><div class="c" style="height:300px"><div style="position:absolute;inset:0"><img data-src="/a.jpg" alt="The system" style="width:100%;height:100%"></div><p id="c" class="t">A new era</p></div><div class="c"><img data-src="/a.jpg" alt="The system" style="width:480px;height:300px"><p id="d" style="color:#ccc">A new era</p></div><div class="c" style="height:300px"><img data-src="/a.jpg" alt="The system" style="width:480px;height:300px"><p id="e" class="t" style="top:0;background:#fff;color:#ccc">Sale</p></div>`,
+    name: "hyundai.com title over a photo that a script loads on scroll",
+    why: "until then the browser draws the alt text in a small box, and the photo will reach under the title",
+  },
+  {
     expect: { "#t": "certain", "#u": "none" },
     html: `<style>.field{position:relative;width:209px;height:40px;margin:8px;background:#f9f9f9}.field::after{content:"";position:absolute;inset:0;border-bottom:1px solid rgba(0,0,0,.1);pointer-events:none}.field select{appearance:none;border:0;background:none;width:197px;height:40px;padding:0 12px;font:14px Arial}</style><div class="field"><select id="t" style="color:#999"><option>Company size</option></select></div><div class="field"><select id="u" style="color:#333"><option>Company size</option></select></div>`,
     name: "getmaxim.ai select under a hairline of its wrapper",

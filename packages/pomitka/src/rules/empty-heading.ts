@@ -25,11 +25,12 @@ const VISIBLE_TEXT = /\S/u;
 const ownText = (el: Element): boolean =>
   !el.hasAttribute("aria-label") &&
   !el.hasAttribute("aria-labelledby") &&
-  [...el.childNodes].some(
-    (node) =>
-      node.nodeType === Node.TEXT_NODE &&
-      VISIBLE_TEXT.test(node.textContent ?? "")
-  );
+  [...el.childNodes].some((node) => {
+    const text =
+      node.nodeType === Node.TEXT_NODE ? (node.textContent ?? "").trim() : "";
+
+    return VISIBLE_TEXT.test(text) && !GLYPHS.test(text);
+  });
 
 const hasCustomElement = (el: Element): boolean =>
   [...el.querySelectorAll("*")].some((node) => node.localName.includes("-"));

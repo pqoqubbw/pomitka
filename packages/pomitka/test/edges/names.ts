@@ -109,6 +109,18 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "words alone in the control are its label, a second text or a badge may not be"
   ),
   edge(
+    "status words over a product picture",
+    '<a id="a" href="/p" aria-label="Nike Air Max" style="display:block;position:relative;width:200px;height:200px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="200" height="200"><span style="position:absolute;top:8px;left:8px">Limited</span></a><a id="b" href="/q" aria-label="Nike Air Max" style="display:flex;width:200px;height:200px;background-image:linear-gradient(#ddd,#eee)"><span>Sold out</span></a><button id="c" aria-label="Notifications" style="display:inline-flex"><svg aria-hidden="true" width="16" height="16"></svg><span>Fresh</span></button><a id="d" href="/r" aria-label="Nike Air Max" style="display:block;position:relative;width:200px;height:200px"><span style="position:absolute;top:8px;left:8px">Limited</span></a>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
+    "the picture is what names the control for people who see it"
+  ),
+  edge(
+    "initials and sizes in a box of their own",
+    '<a id="a" href="/u" aria-label="John Smith" style="display:inline-flex"><span>Js</span></a><button id="b" aria-label="Large" style="display:inline-flex"><span>Lg</span></button><a id="c" href="/f" aria-label="Flights between Los Angeles and San Francisco">LAX to SFO</a>',
+    { "#a": "none", "#b": "none", "#c": "none" },
+    "they stand for words of the name"
+  ),
+  edge(
     "reset value replaced by aria-label",
     '<input id="a" type="reset" value="Clear form" aria-label="Erase">',
     { "#a": "certain" },

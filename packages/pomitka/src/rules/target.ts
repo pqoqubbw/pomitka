@@ -1105,8 +1105,17 @@ const PRESSED = [
   ),
 ].join(", ");
 
+const TOGGLES = [
+  'input[type="checkbox" i]',
+  'input[type="radio" i]',
+  ...["checkbox", "menuitemcheckbox", "menuitemradio", "radio", "switch"].map(
+    (role) => `[role="${role}" i]`
+  ),
+].join(", ");
+
 const around = (t: Entry, other: Entry): boolean =>
   other.el.contains(t.el) &&
+  !matchesOf(t.el, TOGGLES) &&
   Math.max(other.w - t.w, other.h - t.h) >= AA_SIZE * 2 &&
   matchesOf(other.el, PRESSED) &&
   !sameDestination(t, other);
@@ -1345,7 +1354,7 @@ const inlineText = (el: Element, blocks: Map<Element, Prose>): Words => {
 
   const block = blockOf(item);
 
-  if (!block) {
+  if (!block || (closestOf(block, TARGETS) && !matchesOf(el, LINKS))) {
     return NO_WORDS;
   }
 
@@ -2152,6 +2161,9 @@ const indexer = (
     return built;
   };
 
+const unsettled = (t: Entry, finding: Finding | null): boolean =>
+  under(t, AAA_SIZE) && (finding === null || finding.reason === AROUND.text);
+
 const judge = function* judge(
   t: Entry,
   grid: Grid,
@@ -2219,7 +2231,7 @@ const judge = function* judge(
     }
   }
 
-  if (finding === null && aaa && under(t, AAA_SIZE)) {
+  if (aaa && unsettled(t, finding)) {
     if (!live(t)) {
       yield DECIDE_WEIGHT * (reading.hits - hits);
 
@@ -2230,9 +2242,10 @@ const judge = function* judge(
 
     const equivalents = yield* indexFor(AAA_SIZE);
 
-    finding = yield* withCover(ctx, () =>
-      decide(t, equivalents, null, AAA_SPEC, reading.blocks, live, alone, ctx)
-    );
+    finding =
+      (yield* withCover(ctx, () =>
+        decide(t, equivalents, null, AAA_SPEC, reading.blocks, live, alone, ctx)
+      )) ?? finding;
   }
 
   if (finding === null && preset > own && under(t, preset)) {

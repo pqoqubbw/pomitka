@@ -298,6 +298,32 @@ const fieldInk = (el: Element, words: string): DOMRect[] => {
   return [inkOf([line], words, style, doc) ?? line];
 };
 
+const VALUE_LINE = 1.5;
+
+const valueShows = (el: Element): boolean => {
+  const style = getComputedStyle(el);
+  const size = leadingNumber(style.fontSize);
+  const half = size / 2;
+  const wide =
+    el.clientWidth -
+    leadingNumber(style.paddingLeft) -
+    leadingNumber(style.paddingRight);
+  const tall =
+    el.clientHeight -
+    leadingNumber(style.paddingTop) -
+    leadingNumber(style.paddingBottom);
+  const shift = leadingNumber(style.textIndent) || 0;
+  const indent = style.textIndent.includes("%") ? (shift * wide) / 100 : shift;
+
+  return (
+    wide >= half &&
+    tall >= half &&
+    indent > -half &&
+    indent <= wide - half &&
+    (leadingNumber(style.lineHeight) || 0) <= el.clientHeight * VALUE_LINE
+  );
+};
+
 const BEFORE_END: ReadonlySet<string> = new Set([
   "auto",
   "center",
@@ -434,5 +460,6 @@ export {
   lettersMeet,
   overlapOf,
   pickedBox,
+  valueShows,
   saidIn,
 };

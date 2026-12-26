@@ -1,7 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import type { Answer, Issue, Rule } from "../types";
-import { hash, idOf } from "./json";
+import { hash, idOf, newSteps } from "./json";
 import { markupOf } from "./markup";
 
 type StoredAnswer = { rule: string; value: Answer; hash: string };
@@ -199,7 +199,7 @@ const createAnswers = (
       return true;
     }
 
-    const steps = new Map<Element, string>();
+    const steps = newSteps();
     const issue = issues.find(
       (candidate) =>
         answerable(candidate, value) &&

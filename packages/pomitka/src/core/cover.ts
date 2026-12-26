@@ -2733,7 +2733,11 @@ type Query = {
 };
 
 const below = (painter: Painter, query: Query): boolean =>
-  painter.order < query.after && (painter.plain ??= plainOf(painter.style));
+  painter.order < query.after &&
+  ((painter.plain ??= plainOf(painter.style)) ||
+    (query.self !== undefined &&
+      !painter.fore &&
+      !paintsAbove(painter.el, query.self.el)));
 
 const movedOff = (
   { box, el, fore, island, shadow, spill }: Painter,
@@ -3101,13 +3105,16 @@ const glidesUnder = (
   );
 };
 
+const letsThrough = ({ style }: Painter): boolean =>
+  style.pointerEvents === "none";
+
 const passedBy = (
   painter: Painter,
   region: Box,
   index: Index,
   query: Query
 ): boolean =>
-  (query.visual && ghostOf(painter, index, query.seen)) ||
+  (query.visual ? ghostOf(painter, index, query.seen) : letsThrough(painter)) ||
   glidesUnder(painter, region, query);
 
 const hitsIsland = (
@@ -4858,6 +4865,20 @@ const pennedApart = (
   );
 };
 
+const passesTaps = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
+  getComputedStyle(pin.el).pointerEvents === "none" &&
+  paintersOf(index, pin.el, ctx).every(letsThrough) &&
+  innerPainters(pin.el, index, ctx).every(letsThrough);
+
+const weighs = (
+  pin: Pinned,
+  deep: boolean,
+  taps: boolean,
+  index: Index,
+  ctx: RuleContext
+): boolean =>
+  (pin.below || pin.full || deep) && !(taps && passesTaps(pin, index, ctx));
+
 const pinnedCover = (
   index: Index,
   el: Element,
@@ -4872,12 +4893,14 @@ const pinnedCover = (
     fixed,
     island,
     rest,
+    taps,
     text,
     whole,
   }: {
     fixed: boolean;
     island: Island;
     rest: Rest | null;
+    taps: boolean;
     text: DOMRect;
     whole: boolean;
   }
@@ -4901,7 +4924,7 @@ const pinnedCover = (
     const deep = !pin.below && underneath(pin.el, el);
 
     if (
-      !(pin.below || pin.full || deep) ||
+      !weighs(pin, deep, taps, index, ctx) ||
       (!deep && passesAsLid(pin, root, text, index, ctx)) ||
       screenedFrom(index, pin, el, rect, deep, ctx) ||
       pennedApart(pin, el, root, index)
@@ -6432,6 +6455,7 @@ const overlapped = (
         rest: fixed
           ? { at: rect, stuck: rect }
           : barAt(index, root, rect, chain),
+        taps: onTop,
         text: rect,
         whole,
       }

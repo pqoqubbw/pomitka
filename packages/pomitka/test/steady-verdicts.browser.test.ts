@@ -294,6 +294,51 @@ describe("findings that follow the page without a rescan", () => {
     );
   });
 
+  it("checks a form again after a reset", async () => {
+    const engine = await started(
+      `<style>select{appearance:none;background:#fff;color:#111}select:has(option[value=""]:checked),label:has(:checked){color:#bbb}label{background:#fff;color:#111}</style><form><select id="pick" aria-label="Country"><option value="">Country</option><option value="ua" selected>Ukraine</option></select><p><label id="news"><input type="checkbox" id="tick">News</label></p><button type="reset" id="undo">Undo</button></form>`,
+      [contrast]
+    );
+    const before = found(engine);
+
+    await userEvent.selectOptions(byId("pick"), "");
+    byId("tick").click();
+    await settle(engine);
+
+    const changed = found(engine);
+
+    byId("undo").click();
+
+    await expect.poll(() => found(engine)).toStrictEqual([]);
+
+    expect([before, changed]).toStrictEqual([
+      [],
+      ["news:contrast:certain", "pick:contrast:certain"],
+    ]);
+  });
+
+  it("checks a select in a shadow root when someone picks an option", async () => {
+    const engine = await started(`<div id="host"></div>`, [contrast]);
+    const shadow = byId("host").attachShadow({ mode: "open" });
+
+    shadow.innerHTML = `<style>select{appearance:none;background:#fff;color:#111}select:has(option[value=""]:checked){color:#bbb}</style><select id="pick" aria-label="Country"><option value="">Country</option><option value="ua">Ukraine</option></select>`;
+    byId("host").toggleAttribute("data-ready");
+
+    await expect
+      .poll(() => found(engine))
+      .toStrictEqual(["pick:contrast:review"]);
+
+    const select = shadow.querySelector("select");
+
+    if (select === null) {
+      throw new Error("no select");
+    }
+
+    await userEvent.selectOptions(select, "ua");
+
+    await expect.poll(() => found(engine)).toStrictEqual([]);
+  });
+
   it("checks a panel that css opens when a radio is ticked", async () => {
     const engine = await started(
       `<style>.panel{display:none;color:#bbb;background:#fff}#one:checked~#first,#two:checked~#second{display:block}label:has(:checked){color:#bbb}label{background:#fff;color:#111}</style><input type="radio" name="tab" id="one" aria-label="One" checked><input type="radio" name="tab" id="two" aria-label="Two"><p class="panel" id="first" style="color:#111">First</p><p class="panel" id="second">Second</p><p><label id="weekly"><span><input type="radio" name="plan" checked></span>Weekly</label></p><p><label id="daily"><span><input type="radio" name="plan" id="day"></span>Daily</label></p>`,

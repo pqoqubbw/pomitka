@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
-import { parentOf } from "../core/el";
+import { attrOf, parentOf } from "../core/el";
 import { indexed } from "../core/native";
 import { truncate } from "../core/text";
 import { criterionOf } from "../core/wcag";
@@ -83,26 +83,45 @@ const roll = (text: string, multiplier: number): string => {
 const hash = (text: string): string =>
   `${roll(text, FIRST_BASE)}${roll(text, SECOND_BASE)}`;
 
-type Steps = Map<Element, string>;
-
-const onlyOne = (el: Element, selector: string): boolean => {
-  const root = el.getRootNode();
-  const found =
-    root instanceof ShadowRoot
-      ? root.querySelectorAll(selector)
-      : DOC.querySelectorAll(document, selector);
-
-  return found.length === 1;
+type Steps = {
+  at: Map<Element, string>;
+  ids: Map<Node, Map<string, number>>;
 };
 
-const anchorOf = (el: Element): string | null => {
+const newSteps = (): Steps => ({ at: new Map(), ids: new Map() });
+
+const testIdsIn = (root: Node, { ids }: Steps): Map<string, number> => {
+  const known = ids.get(root);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const counts = new Map<string, number>();
+  const found =
+    root instanceof ShadowRoot
+      ? root.querySelectorAll("[data-testid]")
+      : DOC.querySelectorAll(document, "[data-testid]");
+
+  for (const el of found) {
+    const testId = attrOf(el, "data-testid") ?? "";
+
+    counts.set(testId, (counts.get(testId) ?? 0) + 1);
+  }
+
+  ids.set(root, counts);
+
+  return counts;
+};
+
+const anchorOf = (el: Element, steps: Steps): string | null => {
   const testId = el instanceof HTMLElement ? el.dataset.testid : undefined;
 
   if (testId !== undefined && testId !== "") {
-    const anchor = `[data-testid="${CSS.escape(testId)}"]`;
+    const count = testIdsIn(el.getRootNode(), steps).get(testId);
 
-    if (onlyOne(el, anchor)) {
-      return anchor;
+    if (count === 1) {
+      return `[data-testid="${CSS.escape(testId)}"]`;
     }
   }
 
@@ -112,7 +131,7 @@ const anchorOf = (el: Element): string | null => {
     : null;
 };
 
-const indexChildren = (parent: Element, steps: Steps): void => {
+const indexChildren = (parent: Element, { at }: Steps): void => {
   const groups = new Map<string, Element[]>();
 
   for (const child of parent.children) {
@@ -124,7 +143,7 @@ const indexChildren = (parent: Element, steps: Steps): void => {
 
   for (const [tag, same] of groups) {
     for (const [index, child] of indexed(same)) {
-      steps.set(
+      at.set(
         child,
         same.length === 1 ? tag : `${tag}:nth-of-type(${index + 1})`
       );
@@ -139,18 +158,18 @@ const stepOf = (el: Element, steps: Steps): string => {
     return el.localName;
   }
 
-  if (!steps.has(el)) {
+  if (!steps.at.has(el)) {
     indexChildren(parent, steps);
   }
 
-  return steps.get(el) ?? el.localName;
+  return steps.at.get(el) ?? el.localName;
 };
 
-const selectorOf = (el: Element, steps: Steps = new Map()): string => {
+const selectorOf = (el: Element, steps: Steps = newSteps()): string => {
   const path: string[] = [];
 
   for (let node: Element | null = el; node; node = parentOf(node)) {
-    const anchor = anchorOf(node);
+    const anchor = anchorOf(node, steps);
 
     if (anchor !== null) {
       path.unshift(anchor);
@@ -174,7 +193,7 @@ const idFrom = (
   selector: string
 ): string => hash(`${rule}|${attribute ?? ""}|${selector}`);
 
-const idOf = (issue: Issue, steps: Steps = new Map()): string =>
+const idOf = (issue: Issue, steps: Steps = newSteps()): string =>
   idFrom(issue.rule, issue.data?.attribute, selectorOf(issue.el, steps));
 
 const rectOf = (el: Element): IssueJson["rect"] => {
@@ -245,7 +264,7 @@ const issuesJson = (
   ruleOf: (id: string) => Rule | undefined,
   chainOf: (el: Element) => string[]
 ): IssueJson[] => {
-  const steps: Steps = new Map();
+  const steps = newSteps();
 
   return issues.flatMap((issue) => {
     const rule = ruleOf(issue.rule);
@@ -305,4 +324,4 @@ const reportOf = (
 };
 
 export type { IssueJson, Report };
-export { countsOf, hash, idOf, issuesJson, reportOf };
+export { countsOf, hash, idOf, issuesJson, newSteps, reportOf };

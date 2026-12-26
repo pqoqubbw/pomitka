@@ -150,6 +150,8 @@ const ABBREVIATION = 4;
 
 const SHORT_CAPS = 3;
 
+const NO_CONTENT: ReadonlySet<string> = new Set(["none", "normal", '""']);
+
 const CLIP_SIZE = 1;
 
 const SHOWN = 40;
@@ -282,6 +284,8 @@ const textVisible = (node: Text): boolean => {
   return !(offPage(rects, win) || veiled(parent));
 };
 
+const OUT_OF_FLOW: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
 const fitOf = (
   style: CSSStyleDeclaration,
   parent: CSSStyleDeclaration
@@ -301,7 +305,7 @@ const fitOf = (
     style.fontWeight === parent.fontWeight &&
     style.fontStyle === parent.fontStyle;
 
-  if (!same) {
+  if (!same || OUT_OF_FLOW.has(style.position)) {
     return APART;
   }
 
@@ -456,10 +460,30 @@ const sameScript = (
   );
 };
 
-const floorOf = (pieces: readonly Piece[]): number =>
-  pieces.filter((piece) => PSEUDO_TEXT.test(piece.text)).length === 1
+const drawsNothing = (el: Element): boolean =>
+  !matchesOf(el, `${IMAGES}, canvas, video`) &&
+  getComputedStyle(el).backgroundImage === "none" &&
+  NO_CONTENT.has(getComputedStyle(el, "::before").content) &&
+  NO_CONTENT.has(getComputedStyle(el, "::after").content);
+
+const floorOf = (el: Element, pieces: readonly Piece[]): number => {
+  const texts = pieces.filter((piece) => PSEUDO_TEXT.test(piece.text));
+
+  return texts.length === 1 &&
+    (texts[0]?.text.trim().length ?? 0) > SHORT_CAPS &&
+    [el, ...el.querySelectorAll("*")].every(drawsNothing)
     ? BOXED
     : PLAIN;
+};
+
+const saysWords = (missing: readonly Word[]): boolean => {
+  const spelledOut = missing.filter((word) => !isAbbreviation(word.raw));
+
+  return (
+    spelledOut.length === missing.length ||
+    spelledOut.some((word) => word.raw.length > SHORT_CAPS)
+  );
+};
 
 const isLabel = (
   words: readonly Word[],
@@ -470,7 +494,7 @@ const isLabel = (
   words.length <= MAX_WORDS &&
   (words.every((word) => LETTERS().test(word.word)) ||
     sameScript(words, named, missing)) &&
-  missing.some((word) => !isAbbreviation(word.raw)) &&
+  saysWords(missing) &&
   missing.every((word) => word.fit >= floor);
 
 const closeGlyph = (words: readonly Word[]): boolean =>
@@ -596,7 +620,7 @@ const check = (el: Element): Finding | null => {
     unsure ||
     missing.length === 0 ||
     named.join("").includes(visible.join("")) ||
-    !isLabel(words, missing, named, floorOf(state.pieces))
+    !isLabel(words, missing, named, floorOf(el, state.pieces))
   ) {
     return null;
   }

@@ -753,6 +753,10 @@ const unconfirmed = (issue: Issue, result: false | string): Issue | null =>
 
 const TICKED: ReadonlySet<string> = new Set(["checkbox", "radio"]);
 
+const TICKABLE = [...TICKED]
+  .map((type) => `input[type="${type}" i]`)
+  .join(", ");
+
 const matesOf = (el: HTMLInputElement): readonly Element[] => {
   const root = el.getRootNode();
 
@@ -1445,6 +1449,14 @@ const createEngine = (options: EngineOptions): Engine => {
     onLoad(event);
   };
 
+  const onShadowChange = (event: Event): void => {
+    onChange(event);
+  };
+
+  const onShadowReset = (event: Event): void => {
+    onReset(event);
+  };
+
   const onShadowToggle = (event: Event): void => {
     onToggle(event);
   };
@@ -1461,10 +1473,16 @@ const createEngine = (options: EngineOptions): Engine => {
         });
       }
 
-      shadow.addEventListener("toggle", onShadowToggle, {
-        capture: true,
-        signal: shadowLoads.signal,
-      });
+      for (const [type, handler] of [
+        ["toggle", onShadowToggle],
+        ["change", onShadowChange],
+        ["reset", onShadowReset],
+      ] as const) {
+        shadow.addEventListener(type, handler, {
+          capture: true,
+          signal: shadowLoads.signal,
+        });
+      }
     }
   };
 
@@ -4417,6 +4435,33 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const onReset = (event: Event): void => {
+    const form = eventTarget(event);
+
+    world.bump();
+
+    if (form === null) {
+      return;
+    }
+
+    window.setTimeout(() => {
+      if (stopped || !form.isConnected) {
+        return;
+      }
+
+      world.bump();
+      setTrigger("", "form reset");
+
+      for (const select of form.querySelectorAll("select")) {
+        markDirty(select);
+      }
+
+      for (const input of form.querySelectorAll(TICKABLE)) {
+        markDirty(parentOf(closestOf(input, "label") ?? input));
+      }
+    }, 0);
+  };
+
   const onFonts = (): void => {
     rescanFor("fonts loaded");
   };
@@ -4447,6 +4492,7 @@ const createEngine = (options: EngineOptions): Engine => {
       [CV_EVENT, onContentShown, { capture: true }],
       ["input", onState, { capture: true }],
       ["change", onChange, { capture: true }],
+      ["reset", onReset, { capture: true }],
       ["pointerdown", onState, { capture: true }],
       ["pointerup", onState, { capture: true }],
       ["toggle", onToggle, { capture: true }],

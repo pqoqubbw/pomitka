@@ -26,6 +26,12 @@ const EMPTY_HEADING: readonly EdgeCase[] = [
     why: "the name is one private use character, which screen readers can't read",
   },
   {
+    expect: { "#a": "review", "#b": "none" },
+    html: '<h3 id="a">\uE001</h3><h3 id="b">\uE001 Tables</h3>',
+    name: "heading that writes the icon font character itself",
+    why: "the name is one private use character",
+  },
+  {
     expect: { "#a": "certain" },
     html: '<h3 id="a"><span aria-hidden="true">Title</span></h3>',
     name: "heading text hidden from assistive tech",
@@ -178,6 +184,37 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
       html: '<div role="link" tabindex="0" style="width:300px;font:14px/21px sans-serif"><p style="margin:0">Use ready-made widgets that handle <a id="a" href="/auth">authentication</a> and <a id="b" href="/assets">asset selection</a>, so people never leave the app.</p></div>',
       name: "frontify.dev links in a sentence of a card that is a link too",
       why: "2.5.8 inline exception: the target is in a sentence, whatever the sentence sits in",
+    },
+    {
+      expect: { "#a": "certain", "#b": "certain", "#c": "review" },
+      html: '<style>.d{display:block;width:8px;height:8px;margin:0 0 8px;padding:0;border:0;background:#777}.o{position:fixed;inset:0;z-index:9;opacity:0;background:rgba(0,0,0,.1);pointer-events:none}</style><button id="a" class="d" aria-label="Slide 1"></button><button id="b" class="d" aria-label="Slide 2"></button><div class="o"></div><div style="position:relative;width:100px;height:40px;margin-top:40px"><button id="c" class="d" aria-label="Slide 3" style="position:absolute;top:0;left:0"></button><button class="d" aria-label="Slide 4" style="position:absolute;top:12px;left:0;height:24px;width:24px"></button><div style="position:absolute;inset:0;background:rgba(0,0,0,.1)"></div></div>',
+      name: "airwallex.com slide dots under a closed backdrop that lets taps through",
+      why: "a layer with pointer-events none takes no part of the target away",
+    },
+    {
+      expect: { "#a": "certain", "#b": "certain", "#c": "review" },
+      html: '<style>.w{position:relative;width:300px;height:60px;margin-bottom:20px}.w>i{position:absolute;inset:0;background:#def}.r{position:absolute;bottom:4px;left:20px;display:flex;gap:8px}.d{position:relative;width:8px;height:8px;padding:0;border:0;background:#777}</style><div class="w"><i></i><i style="opacity:.5"></i><div class="r"><button id="a" class="d" aria-label="Slide 1"></button><button id="b" class="d" aria-label="Slide 2"></button></div></div><div class="w"><i style="z-index:1;opacity:.5"></i><div class="r"><button id="c" class="d" aria-label="Slide 3"></button><button class="d" aria-label="Slide 4"></button></div></div>',
+      name: "airwallex.com slide dots over the pictures of the carousel",
+      why: "a positioned layer earlier in the page paints under the dots, unless its z-index lifts it",
+    },
+    {
+      expect: { "#a": "certain", "#b": "certain" },
+      html: '<div role="tablist"><div role="tab" tabindex="0" style="width:300px;height:36px;font:14px/20px sans-serif">notes.md <button id="a" aria-label="Pin" style="width:14px;height:14px;padding:0;border:0"></button><button id="b" aria-label="Close" style="width:14px;height:14px;padding:0;border:0"></button></div></div>',
+      name: "icon buttons after the label of an editor tab",
+      why: "the label belongs to the tab, it is no sentence around the buttons",
+    },
+    {
+      expect: { "#a": "certain" },
+      html: '<div role="button" tabindex="0" style="position:relative;width:360px;height:100px"><button id="a" aria-label="Save" style="position:absolute;top:40px;left:40px;width:18px;height:18px;padding:0;border:0"></button></div>',
+      level: "aaa",
+      name: "small button inside a larger one at AAA",
+      why: "2.5.5 asks for 44 px and has no spacing exception",
+    },
+    {
+      expect: { "#a": "none" },
+      html: '<div role="menu"><div role="menuitem" tabindex="0" style="width:240px;height:36px">Dark mode <span id="a" role="switch" aria-checked="false" aria-label="Dark mode" style="display:inline-block;width:32px;height:18px"></span></div></div>',
+      name: "switch inside the menu item it belongs to",
+      why: "the item and the switch do the same thing",
     },
     {
       expect: {
