@@ -9,6 +9,17 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer asks about text in an opaque sticky bar because a sticky sidebar passes under the bar. 0.0.4 did.
 - `contrast` finds unreadable text on a `::before` or `::after` that has a picture over a fill. It used to compare the text with the fill, which the picture hides, and reported nothing.
 - The first check of a page uses 20% to 33% less CPU than in 0.0.4 on MDN, Base UI, Wikipedia and Supabase, and about the same on react.dev. When a background picture loads late, only the texts near it are checked again, not the whole page.
+- New check `label-in-name` (WCAG 2.5.3) finds a button or link whose accessible name leaves out the words people see on it, such as "Shop now" named "Last minute gifting". It reports only what it can prove and never asks.
+- `contrast` no longer fails a testimonial wall or a ticker that waits on pause at the faded edge of its box, when the copies in it stand a little off the length of the loop. pulumi.com showed it.
+- `contrast` judges text in a table with scroll shadows, in a header cell with an ellipsis next to a column divider, and in a mockup scaled by a transform that has a thin ring on top. The Ant Design table page went from 337 questions to 6.
+- `contrast` checks every card of a ticker or a testimonial wall that moves by itself. Each one gets its answer when it reaches the middle of the box. Until now only the cards in view during the first check were read.
+- `contrast` says so when an inner shadow of a button is what it can't read. It used to blame a pseudo-element.
+- `clipped-text` stays quiet when the rest of the text can be seen: in a ticker or a slider that carries the text through its box, in a box that opens on click or animates its height, and in a picture made of text with `role="img"`.
+- `target` finds a small target next to one that sits in a clipped box, such as the 14 by 10 px vote arrows on Hacker News. It used to stay silent.
+- `link-in-text` compares links with see-through text colors, such as `rgba(33, 37, 41, .75)` in Bootstrap, when it knows the background.
+- `aria-prohibited` fails `aria-label` on `legend`, `figcaption`, `abbr`, `kbd`, `cite`, `mark` and `var`, as ARIA in HTML asks.
+- `aria-allowed` fails `aria-expanded`, `aria-level`, `aria-posinset` and `aria-setsize` on a row outside a treegrid.
+- `role-allowed` knows the roles that `dl`, `audio`, `video`, `object`, `search`, `area` and a `figure` with a caption can take, and accepts the book roles such as `doc-chapter` on `section`. It asks once per table when a row, a cell or a header has a role such as `button` or `checkbox`, because the role takes that part out of the table.
 
 ## 0.0.4 (2026-12-26)
 

@@ -241,7 +241,7 @@ describe("act rules test cases", () => {
       }
     ).toStrictEqual(
       NARROWED || {
-        ran: 863 - INSTANT_REFRESH.size * Number(ABORTS),
+        ran: 899 - INSTANT_REFRESH.size * Number(ABORTS),
         skipped: {
           "needs interaction": 19,
           "no body": 8,

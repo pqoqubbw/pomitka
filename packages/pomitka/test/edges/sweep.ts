@@ -93,6 +93,18 @@ const ACT_5C01EA =
   "ACT 5c01ea: 'assessing the value of the attribute is out of scope', so a false value still counts, but its failed examples (aria-sort=\"\" on button, aria-orientation on audio) have no false value";
 
 const ARIA_ALLOWED: EdgeCase[] = [
+  {
+    expect: {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "none",
+      "#d": "none",
+      "#e": "review",
+    },
+    html: '<table><tr id="a" aria-expanded="true"><td>x</td></tr></table><div role="grid" aria-label="g"><div role="row" id="b" aria-level="1" aria-selected="true"><div role="gridcell">x</div></div></div><div role="treegrid" aria-label="t"><div role="row" id="c" aria-expanded="true" aria-level="1"><div role="gridcell">x</div></div></div><table role="grid" aria-label="u"><tr id="d" aria-selected="true" aria-rowindex="2"><td>x</td></tr></table><table><tr id="e" aria-expanded="false"><td>x</td></tr></table>',
+    name: "row states outside a treegrid",
+    why: "WAI-ARIA 1.2 row: authors MUST NOT set aria-expanded, aria-posinset, aria-setsize and aria-level on a row of a table or grid",
+  },
   edge(
     "sweep rakuten: aria-pressed false on a link",
     '<a id="a" href="/item" aria-pressed="false">Add to favourites</a>',

@@ -57,6 +57,7 @@ import { inputZoomIos } from "./input-zoom-ios";
 import { invalidMessage } from "./invalid-message";
 import { justifiedText } from "./justified-text";
 import { labelFor } from "./label-for";
+import { labelInName } from "./label-in-name";
 import { lang } from "./lang";
 import { langScript } from "./lang-script";
 import { langValid } from "./lang-valid";
@@ -123,6 +124,7 @@ const CLI_RULES: readonly Rule[] = [
   frameNames,
   imageAlt,
   altText,
+  labelInName,
   autocomplete,
   autocompleteMissing,
   pasteBlocked,

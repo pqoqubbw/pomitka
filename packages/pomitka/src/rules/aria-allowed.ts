@@ -6,7 +6,7 @@ import {
   roleOf,
 } from "../core/aria";
 import { describe, isAriaHidden, isRendered, tagOf } from "../core/dom";
-import { attrOf, hasAttrOf } from "../core/el";
+import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { FIELD_TAGS, PRESENTATIONAL, VOWEL } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
@@ -39,6 +39,41 @@ const FALLBACK_ROLES = /\S\s+\S/u;
 
 const NATIVE_REASON =
   "aria in html allows some extra attributes on native form fields";
+
+const TREE_ROW_ATTRS: ReadonlySet<string> = new Set([
+  "aria-expanded",
+  "aria-level",
+  "aria-posinset",
+  "aria-setsize",
+]);
+
+const FLAT_ROW_ATTRS: ReadonlySet<string> = new Set(
+  [...(ROLE_ATTRS.get("row") ?? [])].filter((name) => !TREE_ROW_ATTRS.has(name))
+);
+
+const FLAT_TABLES: ReadonlySet<string> = new Set(["grid", "table"]);
+
+const inFlatTable = (el: Element): boolean => {
+  for (let node = parentOf(el); node; node = parentOf(node)) {
+    const role = roleOf(node);
+
+    if (role === "treegrid") {
+      return false;
+    }
+
+    if (FLAT_TABLES.has(role)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const allowedOn = (
+  el: Element,
+  role: string
+): ReadonlySet<string> | undefined =>
+  role === "row" && inFlatTable(el) ? FLAT_ROW_ATTRS : ROLE_ATTRS.get(role);
 
 const roleFor = (el: Element): string | null => {
   const explicit = explicitRole(el);
@@ -103,7 +138,7 @@ const check = (el: Element): Finding | null => {
   }
 
   const role = roleFor(el);
-  const allowed = role === null ? undefined : ROLE_ATTRS.get(role);
+  const allowed = role === null ? undefined : allowedOn(el, role);
 
   if (role === null || allowed === undefined) {
     return null;

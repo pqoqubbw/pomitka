@@ -3,6 +3,7 @@ import { page } from "vitest/browser";
 
 import { iframeTabindex } from "../src/rules/iframe-tabindex";
 import { imageAlt } from "../src/rules/image-alt";
+import { labelInName } from "../src/rules/label-in-name";
 import { linkInText } from "../src/rules/link-in-text";
 import { name } from "../src/rules/name";
 import { orientationLock } from "../src/rules/orientation-lock";
@@ -99,6 +100,64 @@ const DIALOGS = `
   </section>
 `;
 
+const LABELS = `
+  <style>
+    .pseudo::before { content: "Begin "; }
+    .icon-glyph { font-family: "Material Symbols Outlined", monospace; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .badge { background: #eee; padding: 0 4px; border-radius: 4px; }
+  </style>
+  <section>
+    <button aria-label="Close dialog" data-expect="label-in-name:certain">Cancel</button>
+    <a href="#home" aria-label="Accueil" data-expect="label-in-name:certain">Home</a>
+    <button aria-label="Envoyer" data-expect="label-in-name:certain">Submit</button>
+    <a href="#f" aria-label="Follow" style="display:inline-block;overflow:hidden;width:60px;height:20px;white-space:nowrap">Follow Following</a>
+    <button aria-label="Save" style="overflow:hidden;height:20px;line-height:20px">Save<br>Saving</button>
+    <button aria-labelledby="profile-label" data-expect="label-in-name:certain">Edit</button>
+    <span id="profile-label">Profile settings</span>
+    <div role="tab" tabindex="0" aria-label="Settings" data-expect="label-in-name:certain">Profile</div>
+    <div role="switch" aria-checked="false" tabindex="0" aria-label="Dark mode" data-expect="label-in-name:certain">Night theme</div>
+    <a href="#more" aria-label="Open the report" data-expect="label-in-name:certain">Read <span>more</span></a>
+
+    <button id="self" aria-labelledby="self file">Delete</button>
+    <span id="file">file.txt</span>
+    <button aria-label="Close"><span class="icon-glyph">close</span></button>
+    <button aria-label="Dismiss"><span class="icon-glyph">close</span></button>
+    <button aria-label="Inbox">Inbox <span>3</span></button>
+    <button aria-label="Docs">Docs <span class="badge">New</span></button>
+    <a href="#post" aria-label="Read: Title"><h3>Title</h3><p>Excerpt words here</p></a>
+    <button aria-label="Next page">Next<span class="sr-only"> page</span></button>
+    <button aria-label="Next">Next<span class="sr-only"> page</span></button>
+    <button aria-label="Don't save">Don’t save</button>
+    <button aria-label="Sign in">Sign<br />in</button>
+    <button aria-label="Download">Down&shy;load</button>
+    <button aria-label="Download">Down&#8203;load</button>
+    <button aria-label="保存する">保存</button>
+    <button aria-label="Save draft now">Draft save</button>
+    <button aria-label="Send the message">Send message</button>
+    <button aria-label="Close">x</button>
+    <button aria-label="Close">×</button>
+    <button aria-label="Frequently asked questions">FAQ</button>
+    <button aria-label="Go" class="pseudo">Start</button>
+    <button aria-label="Run">Go <code>now</code></button>
+    <button aria-label="Save">Save <span aria-hidden="true">now</span></button>
+    <button aria-label="Search"><span aria-hidden="true">Find</span></button>
+    <button aria-label="Find" style="font-family: 'Material Icons', monospace">search</button>
+    <button aria-label="Close dialog" style="font-family: ui-sans-serif, system-ui, 'Segoe UI Symbol'" data-expect="label-in-name:certain"><span>Cancel</span></button>
+    <button aria-label="Submit the order">Submit</button>
+    <button aria-label="Cafe menu">Café menu</button>
+    <button aria-label="Close">CLOSE</button>
+    <button>Cancel</button>
+    <div role="gridcell" aria-label="Row one">Other</div>
+    <button aria-label="Save"><span style="font-size: 0">Hidden</span>Save</button>
+    <button aria-label="Save"><span style="color: transparent">Hidden</span>Save</button>
+    <a href="#logo" aria-label="Home" style="display: inline-block; width: 80px; overflow: hidden; text-indent: -9999px">Logo text</a>
+    <button aria-label="Archive" style="opacity: 0">Delete</button>
+    <button aria-label="Save" aria-hidden="true" tabindex="-1">Store</button>
+    <button aria-label="Learn more (opens a new tab)">Learn more (new tab)</button>
+  </section>
+`;
+
 const LINKS = `
   <style>
     .links p, .links div { color: #333; font: 16px/1.5 Arial, sans-serif; }
@@ -148,6 +207,10 @@ const LINKS = `
     <p><span style="display: inline-flex; padding: 0 6px; background: #eee">Beta</span> <a href="#40">release notes</a></p>
     <p>Read <a href="#41" style="border-left: 3px solid; padding-left: 4px">the docs</a> today.</p>
     <p>Read <a href="#42" style="border-right: 3px solid; padding-right: 4px">the docs</a> today.</p>
+    <div style="background: #fff"><p style="color: rgb(33 37 41 / 0.75)">Designed by <a href="#43" style="color: #0d6efd" data-expect="link-in-text:certain">the team</a> with help.</p></div>
+    <div style="background: #fff"><p style="color: #999">Designed by <a href="#46" style="color: transparent">the team</a> with help.</p></div>
+    <div style="background: #fff"><p style="color: rgb(0 0 0 / 0.9)">Designed by <a href="#44" style="color: rgb(0 90 255 / 0.6)">the team</a> with help.</p></div>
+    <div style="background: #fff; position: relative"><img src="${PNG}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%"><p style="position: relative; color: rgb(33 37 41 / 0.75)">Designed by <a href="#45" style="color: #0d6efd">the team</a> with help.</p></div>
   </section>
 `;
 
@@ -263,6 +326,12 @@ describe("names, labels, links, frames and orientation", () => {
     document.body.replaceChildren();
     document.documentElement.removeAttribute("style");
     await page.viewport(PORTRAIT.width, PORTRAIT.height);
+  });
+
+  it("checks that the name contains the visible label", async () => {
+    document.body.innerHTML = LABELS;
+    engine = await audit("aa", [labelInName]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("checks image map areas through their image", async () => {

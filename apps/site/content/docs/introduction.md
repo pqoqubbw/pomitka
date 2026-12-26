@@ -43,7 +43,7 @@ pomitka never reports a certain finding it isn't sure of. Anything it can't prov
 
 ## What it checks
 
-135 checks: 109 WCAG checks in seven groups and 26 improve checks in eight. By default it checks WCAG 2.2 A and AA. Pick AAA to add 4 AAA-only checks and the AAA criteria of other checks: contrast must reach `7:1`, or `4.5:1` for large text, and targets must be 44 by 44 px. The full list is in [All 135 checks](/docs/checks).
+136 checks: 110 WCAG checks in seven groups and 26 improve checks in eight. By default it checks WCAG 2.2 A and AA. Pick AAA to add 4 AAA-only checks and the AAA criteria of other checks: contrast must reach `7:1`, or `4.5:1` for large text, and targets must be 44 by 44 px. The full list is in [All 136 checks](/docs/checks).
 
 26 checks watch real input, such as pressing Tab through a form. They never send fake input, so their findings appear once you do it yourself, and they don't run in `check`.
 

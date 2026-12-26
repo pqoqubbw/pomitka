@@ -1,3 +1,4 @@
+import { roleOf } from "../core/aria";
 import { DOC } from "../core/doc";
 import {
   describe,
@@ -8,9 +9,23 @@ import {
 } from "../core/dom";
 import { closestOf, isDocumentNode, parentOf } from "../core/el";
 import { CLIPS } from "../core/keywords";
+import { driftOf, roams } from "../core/motion";
 import { leadingNumber } from "../core/number";
+import {
+  inPresentationalChildren,
+  PRESENTATIONAL_CHILDREN,
+} from "../core/presentational";
 import { code, note } from "../core/sheet";
-import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { listOf, transitionsOf } from "../core/transitions";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 type Kind = "ellipsis" | "clamp" | "cut";
 
@@ -36,6 +51,20 @@ const REACHABLE =
 
 const TOGGLES =
   'button, summary, a[href], [aria-expanded], [role~="button" i], [role~="link" i]';
+
+const GROWS: ReadonlySet<string> = new Set([
+  "block-size",
+  "grid-template-rows",
+  "height",
+  "inline-size",
+  "max-block-size",
+  "max-height",
+  "max-inline-size",
+  "max-width",
+  "width",
+]);
+
+const MOVES: ReadonlySet<string> = new Set(["transform", "translate"]);
 
 const LETTERS = /\p{L}/gu;
 
@@ -110,11 +139,33 @@ const slideOf = (value: string, size: number): number =>
     ? (leadingNumber(value) / 100) * size
     : leadingNumber(value);
 
-const ownShift = (node: Element): Shift | null => {
-  const { transform, translate } = getComputedStyle(node);
+const carried = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean => {
+  const drift = driftOf(node, ctx);
+
+  return (
+    drift === "lost" ||
+    roams(drift) ||
+    listOf(style.willChange).some((name) => MOVES.has(name)) ||
+    listOf(style.transitionProperty).every((name) => MOVES.has(name))
+  );
+};
+
+const ownShift = (node: Element, ctx: RuleContext): Shift | null => {
+  const style = getComputedStyle(node);
+  const { transform, translate } = style;
   const slid = SLID.exec(transform)?.groups;
 
-  if (transform !== "none" && slid === undefined) {
+  if (
+    (transform !== "none" && slid === undefined) ||
+    style.scale !== "none" ||
+    style.rotate !== "none" ||
+    leadingNumber(style.opacity) === 0 ||
+    carried(node, style, ctx)
+  ) {
     return null;
   }
 
@@ -131,7 +182,8 @@ const ownShift = (node: Element): Shift | null => {
 const shiftIn = (
   node: Element | null,
   el: Element,
-  known: Map<Element, Shift | null>
+  known: Map<Element, Shift | null>,
+  ctx: RuleContext
 ): Shift | null => {
   if (node === null || node === el) {
     return STILL;
@@ -143,8 +195,8 @@ const shiftIn = (
     return before;
   }
 
-  const outer = shiftIn(node.parentElement, el, known);
-  const own = outer === null ? null : ownShift(node);
+  const outer = shiftIn(node.parentElement, el, known, ctx);
+  const own = outer === null ? null : ownShift(node, ctx);
   const shift =
     outer === null || own === null
       ? null
@@ -155,7 +207,7 @@ const shiftIn = (
   return shift;
 };
 
-const extentOf = (el: Element): Extent => {
+const extentOf = (el: Element, ctx: RuleContext): Extent => {
   const shifts = new Map<Element, Shift | null>();
   const range = DOC.createRange(el.ownerDocument);
   const walker = DOC.createTreeWalker(
@@ -172,7 +224,7 @@ const extentOf = (el: Element): Extent => {
     node = walker.nextNode()
   ) {
     const shift = NON_SPACE.test(node.nodeValue ?? "")
-      ? shiftIn(node.parentElement, el, shifts)
+      ? shiftIn(node.parentElement, el, shifts, ctx)
       : null;
 
     if (shift !== null) {
@@ -189,7 +241,11 @@ const extentOf = (el: Element): Extent => {
   return extent;
 };
 
-const kindOf = (el: Element, style: CSSStyleDeclaration): Kind | null => {
+const kindOf = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): Kind | null => {
   if (
     style.textOverflow === "ellipsis" &&
     el.scrollWidth > el.clientWidth + 1
@@ -202,7 +258,7 @@ const kindOf = (el: Element, style: CSSStyleDeclaration): Kind | null => {
   }
 
   const outer = el.getBoundingClientRect();
-  const extent = extentOf(el);
+  const extent = extentOf(el, ctx);
   const line = leadingNumber(style.fontSize) * LINE_PART;
   const below = extent.bottom - (outer.top + el.clientTop + el.clientHeight);
   const beside = extent.right - (outer.left + el.clientLeft + el.clientWidth);
@@ -247,8 +303,19 @@ const expander = (el: Element): boolean => {
   return owner === el && control !== null && isRendered(control);
 };
 
-const reachable = (el: Element): boolean => {
+const grows = (el: Element, ctx: RuleContext): boolean =>
+  transitionsOf(el, ctx).some(
+    ({ ms, property }) => ms > 0 && GROWS.has(property)
+  );
+
+const reachable = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean => {
   if (
+    style.cursor === "pointer" ||
+    grows(el, ctx) ||
     closestOf(el, REACHABLE) !== null ||
     el.querySelector(REACHABLE) !== null ||
     expander(el)
@@ -261,7 +328,7 @@ const reachable = (el: Element): boolean => {
   return around !== null && around.querySelector(TOGGLES) !== null;
 };
 
-const check = (el: Element): Finding | null => {
+const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (SKIPPED.has(el.localName) || !(el instanceof HTMLElement)) {
     return null;
   }
@@ -283,13 +350,15 @@ const check = (el: Element): Finding | null => {
   if (
     letters(text) < MIN_LETTERS ||
     isAriaHidden(el) ||
+    PRESENTATIONAL_CHILDREN.has(roleOf(el)) ||
+    inPresentationalChildren(el) ||
     !isRendered(el) ||
-    reachable(el)
+    reachable(el, style, ctx)
   ) {
     return null;
   }
 
-  const kind = kindOf(el, style);
+  const kind = kindOf(el, style, ctx);
 
   return kind === null
     ? null

@@ -6,7 +6,10 @@
   },
   "aria-allowed-role": { "rules": ["role-allowed"], "level": "aa" },
   "aria-command-name": { "rules": ["name"], "level": "aa" },
-  "aria-conditional-attr": { "rules": ["aria-prohibited"], "level": "aa" },
+  "aria-conditional-attr": {
+    "rules": ["aria-allowed", "aria-prohibited"],
+    "level": "aa"
+  },
   "aria-deprecated-role": {
     "rules": ["role", "deprecated-aria"],
     "level": "aa"
@@ -43,6 +46,7 @@
   "input-button-name": { "rules": ["name"], "level": "aa" },
   "input-image-alt": { "rules": ["image-alt", "name"], "level": "aa" },
   "label": { "rules": ["name", "placeholder-label"], "level": "aa" },
+  "label-content-name-mismatch": { "rules": ["label-in-name"], "level": "aa" },
   "label-title-only": { "rules": ["placeholder-label"], "level": "aa" },
   "link-in-text-block": { "rules": ["link-in-text"], "level": "aa" },
   "link-name": { "rules": ["name"], "level": "aa" },

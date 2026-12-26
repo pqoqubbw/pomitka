@@ -30,6 +30,7 @@
   "80f0bf": { "rules": ["autoplay-audio"], "level": "aa" },
   "bc659a": { "rules": ["meta-refresh"], "level": "aa" },
   "bisz58": { "rules": ["meta-refresh"], "level": "aaa" },
+  "2ee8b8": { "rules": ["label-in-name"], "level": "aa" },
   "2779a5": { "rules": ["title"], "level": "aa" },
   "b5c3f8": { "rules": ["lang"], "level": "aa" },
   "bf051a": { "rules": ["lang"], "level": "aa" },

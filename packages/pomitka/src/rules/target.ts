@@ -897,27 +897,33 @@ const boxesOf = (t: Entry): readonly Box[] => t.lines ?? [t];
 const centersOf = (t: Entry): Spot[] =>
   boxesOf(t).map((box) => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 }));
 
-const reachOf = (t: Entry, other: Entry): number => {
-  const boxes = boxesOf(other);
-  const circles = under(other, AA_SIZE) ? centersOf(other) : [];
-  const centers = centersOf(t);
-  const near = centers.some((center) =>
+const nearBox = (centers: readonly Spot[], boxes: readonly Box[]): boolean =>
+  centers.some((center) =>
     boxes.some((box) => distanceToBox(center.x, center.y, box) < AA_SIZE / 2)
   );
 
-  if (
-    !near &&
-    !centers.some((center) =>
-      circles.some(
-        (circle) =>
-          Math.hypot(circle.x - center.x, circle.y - center.y) < AA_SIZE
-      )
+const touches = (
+  centers: readonly Spot[],
+  boxes: readonly Box[],
+  circles: readonly Spot[]
+): boolean =>
+  nearBox(centers, boxes) ||
+  centers.some((center) =>
+    circles.some(
+      (circle) => Math.hypot(circle.x - center.x, circle.y - center.y) < AA_SIZE
     )
-  ) {
+  );
+
+const reachOf = (t: Entry, other: Entry): number => {
+  const boxes = boxesOf(other);
+  const centers = centersOf(t);
+  const circles = under(other, AA_SIZE) ? centersOf(other) : [];
+
+  if (!touches(centers, boxes, circles)) {
     return 0;
   }
 
-  return t.lines || (!near && other.lines) ? LOOSE : FIRM;
+  return t.lines || (other.lines && !nearBox(centers, boxes)) ? LOOSE : FIRM;
 };
 
 const LINKS = 'a[href], [role="link" i]';
@@ -1004,29 +1010,30 @@ const SEEN_TOGETHER = 0;
 const NEVER_TOGETHER = 1;
 const MAYBE_TOGETHER = 2;
 
-const togetherAt = (t: Entry, other: Entry, spot: Spot): number => {
+const cutBy = (box: Box, { ox, oy, x, y }: Clip): Box[] => {
+  const left = Math.max(box.x, x === null ? box.x : x.lo + ox);
+  const top = Math.max(box.y, y === null ? box.y : y.lo + oy);
+  const right = Math.min(box.x + box.w, x === null ? Infinity : x.hi + ox);
+  const bottom = Math.min(box.y + box.h, y === null ? Infinity : y.hi + oy);
+
+  return right > left && bottom > top
+    ? [{ h: bottom - top, w: right - left, x: left, y: top }]
+    : [];
+};
+
+const seenThrough = (clips: readonly Clip[], { x, y }: Spot): boolean =>
+  clips.every(
+    (clip) => within(clip.x, x, clip.ox) && within(clip.y, y, clip.oy)
+  );
+
+const clipsBeside = (t: Entry, other: Entry): Clip[] => {
   const shared = new Set(clipsOf(other));
-  const own = new Set(clipsOf(t));
-  let moves = false;
 
-  for (const node of [
-    ...clipsOf(t).filter((el) => !shared.has(el)),
-    ...clipsOf(other).filter((el) => !own.has(el)),
-  ]) {
-    const clip = clipOf(node, t.reading);
+  return clipsOf(t).flatMap((node) => {
+    const clip = shared.has(node) ? null : clipOf(node, t.reading);
 
-    if (clip) {
-      if (!(
-        within(clip.x, spot.x, clip.ox) && within(clip.y, spot.y, clip.oy)
-      )) {
-        return NEVER_TOGETHER;
-      }
-
-      moves ||= clip.x?.moves === true || clip.y?.moves === true;
-    }
-  }
-
-  return moves ? MAYBE_TOGETHER : SEEN_TOGETHER;
+    return clip ? [clip] : [];
+  });
 };
 
 const hitOf = (t: Entry, other: Entry): Spot => {
@@ -1047,6 +1054,37 @@ const hitOf = (t: Entry, other: Entry): Spot => {
   const y = Math.min(Math.max(center.y, box.y), box.y + box.h);
 
   return { x: (center.x + x) / 2, y: (center.y + y) / 2 };
+};
+
+const togetherAt = (t: Entry, other: Entry): number => {
+  const own = clipsBeside(t, other);
+  const theirs = clipsBeside(other, t);
+
+  if (
+    [...own, ...theirs].some(
+      ({ x, y }) => x?.moves === true || y?.moves === true
+    )
+  ) {
+    return seenThrough([...own, ...theirs], hitOf(t, other))
+      ? MAYBE_TOGETHER
+      : NEVER_TOGETHER;
+  }
+
+  let boxes = [...boxesOf(other)];
+
+  for (const clip of theirs) {
+    boxes = boxes.flatMap((box) => cutBy(box, clip));
+  }
+
+  return touches(
+    centersOf(t).filter((center) => seenThrough(own, center)),
+    boxes,
+    under(other, AA_SIZE)
+      ? centersOf(other).filter((center) => seenThrough(theirs, center))
+      : []
+  )
+    ? SEEN_TOGETHER
+    : NEVER_TOGETHER;
 };
 
 const unrelated = (t: Entry, other: Entry): boolean =>
@@ -1079,9 +1117,7 @@ const conflictOf = (
 
       seen.add(other);
 
-      const together = live(other)
-        ? togetherAt(t, other, hitOf(t, other))
-        : NEVER_TOGETHER;
+      const together = live(other) ? togetherAt(t, other) : NEVER_TOGETHER;
 
       if (together !== NEVER_TOGETHER) {
         const reason = softOf(t, other, reach);

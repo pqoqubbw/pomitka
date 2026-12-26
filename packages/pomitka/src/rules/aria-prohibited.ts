@@ -12,7 +12,7 @@ import {
   roleOf,
 } from "../core/aria";
 import { isAriaHidden } from "../core/dom";
-import { attrOf, parentOf } from "../core/el";
+import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { PRESENTATIONAL, VOWEL } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import { HTML_NS } from "../core/text";
@@ -34,7 +34,11 @@ const PHRASE_ROLES: ReadonlyMap<string, string> = new Map([
 
 const LANDMARK_TAGS = new Set(["header", "footer", "section"]);
 
-const DRAFT_TAGS: ReadonlySet<string> = new Set(["dfn", "dt", "mark", "time"]);
+const DRAFT_TAGS: ReadonlySet<string> = new Set(["dfn", "dt", "time"]);
+
+const UNNAMED_TAGS: ReadonlySet<string> = new Set(
+  "abbr cite figcaption kbd legend mark rp rt var".split(" ")
+);
 
 const filled = (el: Element, attribute: string): boolean =>
   (attrOf(el, attribute)?.trim() ?? "") !== "";
@@ -126,9 +130,26 @@ const unnamedLandmark = (el: Element): boolean => {
   return role !== null && NAMED_ROLES.has(role) && declaredRole(el) !== role;
 };
 
+const unnamedTag = (el: Element): boolean =>
+  el.namespaceURI === HTML_NS &&
+  (UNNAMED_TAGS.has(el.localName) ||
+    (el.localName === "area" && !hasAttrOf(el, "href"))) &&
+  explicitRole(el) === null;
+
 const labelFinding = (el: Element): Finding | null => {
   if (!filled(el, "aria-label") && !filled(el, "aria-labelledby")) {
     return null;
+  }
+
+  const attribute = filled(el, "aria-label") ? "aria-label" : "aria-labelledby";
+
+  if (unnamedTag(el)) {
+    return {
+      data: { attribute, tag: el.localName },
+      rule: RULE_ID,
+      source: "ARIA in HTML",
+      tier: "certain",
+    };
   }
 
   const role = effectiveRole(el);
@@ -137,10 +158,7 @@ const labelFinding = (el: Element): Finding | null => {
     return null;
   }
 
-  const data = {
-    attribute: filled(el, "aria-label") ? "aria-label" : "aria-labelledby",
-    role,
-  };
+  const data = { attribute, role };
 
   if (NAME_PROHIBITED_DRAFT.has(role)) {
     return {
@@ -236,12 +254,20 @@ const NOUNS: ReadonlyMap<string, string> = new Map([
 ]);
 
 const headline = (issue: Issue): string =>
-  `${issue.data?.attribute ?? "aria-label"} ignored here`;
+  `${issue.data?.attribute ?? "aria-label"} ${issue.data?.tag === undefined ? "ignored" : "not allowed"} here`;
 
 const card = (issue: Issue): CardCopy => {
   const attribute = String(issue.data?.attribute ?? "aria-label");
   const role = String(issue.data?.role);
   const tag = issue.el.localName;
+
+  if (issue.data?.tag !== undefined) {
+    return {
+      line: `${VOWEL.test(tag) ? "An" : "A"} ${tag} takes its words from its text`,
+      sheet: [code("", attribute), note("put the words in the text")],
+    };
+  }
+
   const noun = NOUNS.get(attribute) ?? "name";
   const line =
     role === "generic"
@@ -254,8 +280,11 @@ const card = (issue: Issue): CardCopy => {
   };
 };
 
-const fix = (): Fix => ({
-  text: "move the label to a control, or give the element a role",
+const fix = (issue: Issue): Fix => ({
+  text:
+    issue.data?.tag === undefined
+      ? "move the label to a control, or give the element a role"
+      : `drop ${issue.data?.attribute} and put the words in the text of the ${issue.data?.tag}`,
 });
 
 const ariaProhibited: Rule = {
