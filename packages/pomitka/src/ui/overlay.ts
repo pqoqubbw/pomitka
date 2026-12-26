@@ -6,7 +6,7 @@ import { SCROLLING, CLIPS } from "../core/keywords";
 import { indexed, microtask } from "../core/native";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
-import { areasOf, modeOf, shownFor, unionOf } from "./area";
+import { areasOf, modeOf, shownFor, textOnly, unionOf } from "./area";
 import type { Mode } from "./area";
 import { TIER_RANK } from "./category";
 import {
@@ -171,6 +171,7 @@ type Entry = {
   mark: number;
   cuts: readonly Cut[];
   mode: Mode;
+  lookAt: number;
   parts: readonly Box[];
 };
 
@@ -1932,6 +1933,7 @@ const createOverlay = (
   let hovered = new Set<Element>();
   let pointed: Element | null = null;
   let epoch = 1;
+  let lookStamp = 1;
   let layerStamp = 1;
   let layerFloor = 0;
   let mark = 0;
@@ -2408,6 +2410,21 @@ const createOverlay = (
     return { parts: [], rect: new DOMRect(e.x + o.x, e.y + o.y, 0, 0) };
   };
 
+  const relook = (e: Entry) => {
+    e.lookAt = lookStamp;
+    e.mode = modeOf(e.el, e.group.issues);
+  };
+
+  const round = (e: Entry, { parts, rect }: Area) => {
+    const r = parts[0] ?? rect;
+
+    e.radius = Math.min(
+      leadingNumber(getComputedStyle(shownFor(e.el)).borderTopLeftRadius) || 0,
+      r.width / 2,
+      r.height / 2
+    );
+  };
+
   const measure = (e: Entry) => {
     e.epoch = epoch;
 
@@ -2425,7 +2442,21 @@ const createOverlay = (
       e.cuts = state === "hidden" ? [] : cutsOf(shownFor(e.el));
     }
 
+    const { mode } = e;
+
+    if (
+      state === null &&
+      e.lookAt !== lookStamp &&
+      (e.lookAt === 0 || textOnly(e.group.issues))
+    ) {
+      relook(e);
+    }
+
     const area = state === "hidden" ? null : areaOf(e.el, e.mode, e.cuts);
+
+    if (area !== null && mode !== e.mode) {
+      round(e, area);
+    }
 
     settle(e, e.layer, area ?? zeroArea(e, e.layer));
   };
@@ -2446,21 +2477,14 @@ const createOverlay = (
     e.cuts = state === null ? cutsOf(shownFor(e.el)) : [];
 
     if (state === null) {
-      e.mode = modeOf(e.el, e.group.issues);
+      relook(e);
     }
 
     const seen = state === null ? areaOf(e.el, e.mode, e.cuts) : null;
     const area = seen ?? zeroArea(e, layer);
 
     if (seen !== null) {
-      const r = seen.parts[0] ?? seen.rect;
-
-      e.radius = Math.min(
-        leadingNumber(getComputedStyle(shownFor(e.el)).borderTopLeftRadius) ||
-          0,
-        r.width / 2,
-        r.height / 2
-      );
+      round(e, seen);
     }
 
     settle(e, layer, area);
@@ -4152,16 +4176,15 @@ const createOverlay = (
         owner.dirty = true;
       }
 
-      e.group = group;
-
-      const mode =
-        other && e.el.isConnected ? modeOf(e.el, group.issues) : e.mode;
-
-      if (mode !== e.mode) {
-        e.mode = mode;
+      if (
+        other ||
+        (e.group.issues !== group.issues && textOnly(group.issues))
+      ) {
         e.epoch = 0;
-        measure(e);
+        e.lookAt = 0;
       }
+
+      e.group = group;
 
       return;
     }
@@ -4178,6 +4201,7 @@ const createOverlay = (
       layerAt: 0,
       mark: 0,
       mode: "box",
+      lookAt: 0,
       parts: NO_PARTS,
       radius: 0,
       slot: all.length,
@@ -4475,6 +4499,8 @@ const createOverlay = (
       return;
     }
 
+    lookStamp += 1;
+
     if (event.type === "toggle" && target instanceof Element) {
       invalidateUnder(target);
     }
@@ -4522,6 +4548,18 @@ const createOverlay = (
     request();
   };
 
+  const ringsText = (text: Node): boolean => {
+    for (let at = text.parentElement; at !== null; at = at.parentElement) {
+      const mode = entries.get(at)?.mode;
+
+      if (mode !== undefined && mode !== "box") {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
   const isOwnTarget = (target: Node) =>
     target === panelHost || panelHost.contains(target) || isOwnNode(target);
 
@@ -4533,6 +4571,15 @@ const createOverlay = (
       const { target } = record;
 
       if (isOwnTarget(target)) {
+        continue;
+      }
+
+      if (record.type === "characterData") {
+        if (ringsText(target)) {
+          relevant = true;
+          scopes.push(target.parentNode);
+        }
+
         continue;
       }
 
@@ -4556,6 +4603,7 @@ const createOverlay = (
 
     if (relevant) {
       version += 1;
+      lookStamp += 1;
       probe(scopes);
     }
   });
@@ -4563,6 +4611,7 @@ const createOverlay = (
   mutation.observe(DOC.documentElement(document), {
     attributeFilter: ["class", "style", "hidden", "open", "popover"],
     attributes: true,
+    characterData: true,
     childList: true,
     subtree: true,
   });

@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { paintsBox } from "../core/fills";
+import { SCROLLING } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { standInOf } from "../core/stand-in";
 import type { Issue } from "../types";
@@ -14,11 +15,31 @@ const WORDS = /\S/u;
 
 const SLACK = 1;
 
+const DRAWN = 64;
+
+const CHOICES: ReadonlySet<string> = new Set(["checkbox", "radio"]);
+
 const holdsWords = (node: ChildNode): node is Text =>
   node instanceof Text && WORDS.test(node.data);
 
-const shownFor = (el: Element): Element =>
-  el instanceof HTMLInputElement ? (standInOf(el) ?? el) : el;
+const drawnBox = (el: Element): boolean => {
+  const { height, width } = el.getBoundingClientRect();
+
+  return width <= DRAWN && height <= DRAWN && !WORDS.test(el.textContent ?? "");
+};
+
+const shownFor = (el: Element): Element => {
+  if (!(el instanceof HTMLInputElement) || !CHOICES.has(el.type)) {
+    return el;
+  }
+
+  const visual = standInOf(el);
+
+  return visual !== null && drawnBox(visual) ? visual : el;
+};
+
+const textOnly = (issues: readonly Issue[]): boolean =>
+  issues.length > 0 && issues.every((issue) => TEXT_RULES.has(issue.rule));
 
 const boxless = (el: Element, style: CSSStyleDeclaration): boolean =>
   !paintsBox(style) &&
@@ -45,8 +66,9 @@ const modeOf = (el: Element, issues: readonly Issue[]): Mode => {
     return "lines";
   }
 
-  return issues.length > 0 &&
-    issues.every((issue) => TEXT_RULES.has(issue.rule)) &&
+  return textOnly(issues) &&
+    !SCROLLING.has(style.overflowX) &&
+    !SCROLLING.has(style.overflowY) &&
     [...el.childNodes].some(holdsWords) &&
     boxless(el, style)
     ? "text"
@@ -151,4 +173,4 @@ const areasOf = (target: Element, mode: Mode): DOMRect[] => {
 };
 
 export type { Mode };
-export { areasOf, modeOf, shownFor, unionOf };
+export { areasOf, modeOf, shownFor, textOnly, unionOf };

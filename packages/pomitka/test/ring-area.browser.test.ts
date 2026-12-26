@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { nextFrame } from "../src/live/keyboard";
 import type { Issue } from "../src/types";
 import { areasOf, modeOf } from "../src/ui/area";
 import { createOverlay } from "../src/ui/overlay";
-import type { Overlay } from "../src/ui/overlay";
+import type { Overlay, Shown } from "../src/ui/overlay";
 import { until } from "./ui-kit";
 
 const CONTRAST = [{ rule: "contrast" }] as unknown as Issue[];
@@ -37,6 +38,42 @@ const STYLE = `<style>
   .wrap { position: absolute; left: 40px; top: 100px; width: 200px; margin: 0; }
 </style>`;
 
+const shownOf = (el: Element, issues: Issue[], text = "2.30:1"): Shown => ({
+  active: false,
+  chips: [{ group: "names", hollow: false, key: null, text, tier: "certain" }],
+  el,
+  issues,
+  tier: "certain",
+});
+
+const mount = (): Overlay => {
+  const host = document.createElement("pomitka-root");
+
+  document.documentElement.append(host);
+
+  const overlay = createOverlay(host.attachShadow({ mode: "open" }));
+
+  live.push({ host, overlay });
+
+  return overlay;
+};
+
+const ringsWords = (overlay: Overlay, el: Element): boolean => {
+  const box = el.getBoundingClientRect();
+
+  return (
+    overlay.pick(box.left + 8, box.top + 35) === el &&
+    overlay.pick(box.left + 200, box.top + 35) === null
+  );
+};
+
+const calm = async (frames = 40): Promise<void> => {
+  if (frames > 0) {
+    await nextFrame();
+    await calm(frames - 1);
+  }
+};
+
 describe("the area a ring goes around", () => {
   afterEach(() => {
     for (const { host, overlay } of live.splice(0)) {
@@ -45,6 +82,7 @@ describe("the area a ring goes around", () => {
     }
 
     document.body.innerHTML = "";
+    scrollTo(0, 0);
   });
 
   it("text findings ring the words, and a box that is painted or judged as a box keeps its size", () => {
@@ -89,6 +127,114 @@ describe("the area a ring goes around", () => {
     expect(sizes(byId("own"), MIXED)).toStrictEqual(["16x16"]);
   });
 
+  it("a hidden input that toggles something larger keeps its own ring, and so does a scroller", () => {
+    const hidden =
+      "position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0";
+
+    document.body.innerHTML = `${STYLE}
+      <div><input type="checkbox" id="menu" style="${hidden}"><div style="width: 300px; height: 400px"></div></div>
+      <div><input type="radio" id="words" style="${hidden}"><span>Pack</span></div>
+      <div><input type="file" id="file" style="${hidden}"><span style="display: block; width: 20px; height: 20px"></span></div>
+      <div id="scroller" style="width: 300px; height: 90px; overflow: auto">Intro<div style="height: 900px"></div></div>`;
+
+    expect(
+      ["menu", "words", "file", "scroller"].map((id) =>
+        sizes(byId(id), CONTRAST)
+      )
+    ).toStrictEqual([["1x1"], ["1x1"], ["1x1"], ["300x90"]]);
+  });
+
+  it.each<{
+    change: (el: HTMLElement, overlay: Overlay) => void;
+    name: string;
+    wide: boolean;
+  }>([
+    {
+      change: (el) => {
+        if (el.firstChild instanceof Text) {
+          el.firstChild.data = "Words that are much longer now";
+        }
+      },
+      name: "a new text",
+      wide: false,
+    },
+    {
+      change: (el) => {
+        el.classList.add("on");
+      },
+      name: "a background that fades in",
+      wide: true,
+    },
+    {
+      change: (el, overlay) => {
+        el.dataset.state = "on";
+        overlay.applyShown([shownOf(el, [...CONTRAST])], []);
+      },
+      name: "a background set by a data attribute",
+      wide: true,
+    },
+    {
+      change: (el, overlay) => {
+        overlay.applyShown([shownOf(el, MIXED, "Name")], []);
+      },
+      name: "another kind of finding",
+      wide: true,
+    },
+  ])("a ring around words follows $name", async ({ change, wide }) => {
+    document.body.innerHTML = `${STYLE}
+      <style>
+        .pad.on { background-color: #eee; transition: background-color 0.1s; }
+        .pad[data-state="on"] { background-color: #eee; }
+      </style>
+      <div class="pad" id="words">Go</div>`;
+
+    const el = byId("words");
+    const overlay = mount();
+
+    overlay.setShown([shownOf(el, CONTRAST)]);
+
+    await expect(until(() => ringsWords(overlay, el))).resolves.toBe(true);
+
+    await calm();
+    change(el, overlay);
+
+    await expect(
+      until(() => {
+        const box = el.getBoundingClientRect();
+
+        return wide
+          ? overlay.pick(box.right - 4, box.bottom - 4) === el
+          : overlay.pick(box.left + 150, box.top + 35) === el;
+      })
+    ).resolves.toBe(true);
+  });
+
+  it("a finding that changes after a scroll is rung where the element is", async () => {
+    document.body.innerHTML = `${STYLE}
+      <div class="pad" id="kind" style="margin-top: 140px">Go</div>
+      <div style="height: 3000px"></div>`;
+
+    const el = byId("kind");
+    const overlay = mount();
+
+    overlay.setShown([shownOf(el, CONTRAST)]);
+
+    await expect(until(() => ringsWords(overlay, el))).resolves.toBe(true);
+
+    await calm();
+    scrollTo(0, 60);
+    await calm(3);
+    overlay.applyShown([shownOf(el, MIXED, "Name")], []);
+    await calm();
+
+    const box = el.getBoundingClientRect();
+
+    expect([
+      overlay.pick(box.left + 200, box.top - 30),
+      overlay.pick(box.right - 4, box.bottom - 4),
+    ]).toStrictEqual([null, el]);
+  });
+
   it("a wrapped link is rung and picked line by line", async () => {
     document.body.innerHTML = `${STYLE}<p class="wrap">Most of the text <a href="#a" id="link">climate<br>models</a> and more words.</p>`;
 
@@ -97,31 +243,9 @@ describe("the area a ring goes around", () => {
 
     expect(rows).toHaveLength(2);
 
-    const host = document.createElement("pomitka-root");
+    const overlay = mount();
 
-    document.documentElement.append(host);
-
-    const overlay = createOverlay(host.attachShadow({ mode: "open" }));
-
-    live.push({ host, overlay });
-
-    overlay.setShown([
-      {
-        active: false,
-        chips: [
-          {
-            group: "names",
-            hollow: false,
-            key: null,
-            text: "Name",
-            tier: "certain",
-          },
-        ],
-        el: link,
-        issues: MIXED,
-        tier: "certain",
-      },
-    ]);
+    overlay.setShown([shownOf(link, MIXED)]);
 
     const middles = rows.map(
       (row) => [row.left + row.width / 2, row.top + row.height / 2] as const
