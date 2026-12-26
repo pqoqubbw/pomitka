@@ -20,6 +20,12 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `aria-prohibited` fails `aria-label` on `legend`, `figcaption`, `abbr`, `kbd`, `cite`, `mark` and `var`, as ARIA in HTML asks.
 - `aria-allowed` fails `aria-expanded`, `aria-level`, `aria-posinset` and `aria-setsize` on a row outside a treegrid.
 - `role-allowed` knows the roles that `dl`, `audio`, `video`, `object`, `search`, `area` and a `figure` with a caption can take, and accepts the book roles such as `doc-chapter` on `section`. It asks once per table when a row, a cell or a header has a role such as `button` or `checkbox`, because the role takes that part out of the table.
+- `contrast` reads the text of a closed `<select>`, such as a gray "Choose a country" on a light field. It used to skip selects.
+- pomitka checks again when someone picks an option or ticks a radio or a checkbox. Tabs, accordions and themes that CSS switches with `:checked` change nothing in the DOM, so their content stayed unchecked.
+- `contrast` holds its answer while the page scrolls by half pixels or grows far below the text. On long pages some findings used to change between `certain` and `review`.
+- Selectors in reports start from a `data-testid` only when it is unique on the page. A repeated one used to point at the wrong element and give two findings the same id.
+- `target` no longer fails a link in a sentence when the whole card around it is a link too. It asks about a small target that sits inside a larger one, where a near miss presses the larger one.
+- `empty-heading` asks about a heading that holds only an icon font character.
 
 ## 0.0.4 (2026-12-26)
 

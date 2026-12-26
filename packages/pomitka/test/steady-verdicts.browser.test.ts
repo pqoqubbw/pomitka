@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { BLANK_MS } from "../src/core/placeholder";
 import { clippedText } from "../src/rules/clipped-text";
@@ -274,4 +275,48 @@ describe("findings that follow the page without a rescan", () => {
       });
     }
   );
+
+  it("follows the choice in a select that styles its placeholder option", async () => {
+    const engine = await started(
+      `<style>#pick{appearance:none;border:1px solid #ddd;padding:8px;font:14px Arial;color:#111;background:#fff}#pick:has(option[value=""]:checked){color:#aaa}</style><select id="pick"><option value="">Country</option><option value="ua">Ukraine</option></select>`,
+      [contrast]
+    );
+
+    const choose = async (value: string): Promise<string[]> => {
+      await userEvent.selectOptions(byId("pick"), value);
+      await settle(engine);
+
+      return found(engine);
+    };
+
+    expect([found(engine), await choose("ua"), await choose("")]).toStrictEqual(
+      [["pick:contrast:certain"], [], ["pick:contrast:certain"]]
+    );
+  });
+
+  it("checks a panel that css opens when a radio is ticked", async () => {
+    const engine = await started(
+      `<style>.panel{display:none;color:#bbb;background:#fff}#one:checked~#first,#two:checked~#second{display:block}label:has(:checked){color:#bbb}label{background:#fff;color:#111}</style><input type="radio" name="tab" id="one" aria-label="One" checked><input type="radio" name="tab" id="two" aria-label="Two"><p class="panel" id="first" style="color:#111">First</p><p class="panel" id="second">Second</p><p><label id="weekly"><span><input type="radio" name="plan" checked></span>Weekly</label></p><p><label id="daily"><span><input type="radio" name="plan" id="day"></span>Daily</label></p>`,
+      [contrast]
+    );
+
+    const tick = async (id: string): Promise<string[]> => {
+      byId(id).click();
+      await settle(engine);
+
+      return found(engine);
+    };
+
+    expect([
+      found(engine),
+      await tick("two"),
+      await tick("day"),
+      await tick("one"),
+    ]).toStrictEqual([
+      ["weekly:contrast:certain"],
+      ["second:contrast:certain", "weekly:contrast:certain"],
+      ["daily:contrast:certain", "second:contrast:certain"],
+      ["daily:contrast:certain"],
+    ]);
+  });
 });

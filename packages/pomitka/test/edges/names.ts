@@ -90,6 +90,25 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "it looks like an abbreviation, as EN does"
   ),
   edge(
+    "label with an abbreviation and other words the name lacks",
+    '<button id="a" aria-label="Poll Widget">SEBI reforms</button><a id="b" href="/s" aria-label="Learn more about the offer">SHOP NOW today</a><button id="c" aria-label="Frequently asked questions page">FAQ page</button><button id="d" aria-label="New York Times">NY Times</button>',
+    { "#a": "certain", "#b": "certain", "#c": "none", "#d": "none" },
+    "cnbctv18.com: the name may spell an abbreviation out, but it has to hold the other words"
+  ),
+  edge(
+    "button that lays out its only words in a box (logi.com)",
+    '<a id="a" href="/p" aria-label="Learn about the offer" style="display:inline-flex"><span>Shop now</span></a><button id="b" aria-label="Purchase"><span style="display:block;padding:0 8px">Buy now</span></button><a id="c" href="/q" aria-label="Shop now: keyboards" style="display:inline-flex"><span>Shop now</span></a><a id="d" href="/r" aria-label="Inbox" style="display:inline-flex"><span>Inbox</span><span>unread</span></a><button id="e" aria-label="Inbox" style="display:inline-flex"><span style="background:#b00">unread</span></button><button id="f" aria-label="Inbox" style="display:inline-flex"><span style="font-size:9px">unread</span></button>',
+    {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+      "#f": "none",
+    },
+    "words alone in the control are its label, a second text or a badge may not be"
+  ),
+  edge(
     "reset value replaced by aria-label",
     '<input id="a" type="reset" value="Clear form" aria-label="Erase">',
     { "#a": "certain" },

@@ -14,8 +14,8 @@ const live: Instance[] = [];
 const FIXTURE = `
   <main id="app">
     <ul>
-      <li><div role="buton">x</div></li>
-      <li><div role="buton">y</div></li>
+      <li data-testid="row"><div role="buton">x</div></li>
+      <li data-testid="row"><div role="buton">y</div></li>
     </ul>
     <p style="color: rgb(170 170 170)">faint text on white</p>
     <input aria-labell="x" value="secret" />

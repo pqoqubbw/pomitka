@@ -1905,6 +1905,15 @@ const hashOf = (text: string): string => {
   return `${a}:${b}:${text.length}`;
 };
 
+const NOISY = /-?\d+\.\d{7,}(?:e[+-]?\d+)?/gu;
+
+const DECIMALS = 6;
+
+const steadied = (text: string): string =>
+  text.replaceAll(NOISY, (value) =>
+    String(Number(Number(value).toFixed(DECIMALS)))
+  );
+
 const MAX_SHAPES = 192;
 
 const MAX_MARKUP = 98_304;
@@ -7185,6 +7194,36 @@ const veiledWhole = (
     : haze;
 };
 
+const SHEET_PAD = MAX_BLUR * BLUR_REACH;
+
+const plainSheet = ({ fore, group, kids, media, style }: Node): boolean =>
+  fore === null &&
+  !group &&
+  !media &&
+  kids.length === 0 &&
+  style.backgroundImage === "none" &&
+  style.backgroundClip === "border-box" &&
+  !bordered(style) &&
+  !visibleShadow(style.boxShadow) &&
+  radiiOf(style).length === 0;
+
+const sheetNear = (node: Node, { raw, reach }: Scene): DOMRect => {
+  const { rect } = node;
+
+  if (raw || !plainSheet(node)) {
+    return rect;
+  }
+
+  const left = Math.max(rect.left, reach.left - SHEET_PAD);
+  const top = Math.max(rect.top, reach.top - SHEET_PAD);
+  const right = Math.min(rect.right, reach.left + reach.width + SHEET_PAD);
+  const bottom = Math.min(rect.bottom, reach.top + reach.height + SHEET_PAD);
+
+  return right > left && bottom > top
+    ? new DOMRect(left, top, right - left, bottom - top)
+    : rect;
+};
+
 const drawnWhole = (
   node: Node,
   origin: Point,
@@ -7265,7 +7304,7 @@ const drawnWhole = (
   const tilt = tiltIn(node, scene);
   const place =
     tilt === null
-      ? placedAt(rect, at)
+      ? placedAt(turned === undefined ? sheetNear(node, scene) : rect, at)
       : [...placedAt(tilt.box, at), ...tilt.css];
   const group = groupOfNode(node, scene, facts, hazes);
 
@@ -10179,14 +10218,16 @@ const drafted = (
     blank,
     ink,
     key: hashOf(
-      `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${need}|${JSON.stringify(type)}|${JSON.stringify(below?.facts.ground ?? null)}|${JSON.stringify(top.facts.ground)}|${[
-        ...(below?.facts.pictures ?? []),
-        ...top.facts.pictures,
-      ]
-        .map((picture) => picture.token)
-        .join(
-          ";"
-        )}|${JSON.stringify([below?.facts.hazes ?? [], top.facts.hazes])}`
+      steadied(
+        `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${need}|${JSON.stringify(type)}|${JSON.stringify(below?.facts.ground ?? null)}|${JSON.stringify(top.facts.ground)}|${[
+          ...(below?.facts.pictures ?? []),
+          ...top.facts.pictures,
+        ]
+          .map((picture) => picture.token)
+          .join(
+            ";"
+          )}|${JSON.stringify([below?.facts.hazes ?? [], top.facts.hazes])}`
+      )
     ),
     glyphs,
     letters: shown,

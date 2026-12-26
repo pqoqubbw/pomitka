@@ -1850,6 +1850,42 @@ const MEDIA: readonly EdgeCase[] = [
     why: "looks disabled",
   },
   {
+    expect: { "#t": "certain", "#u": "none", "#v": "none" },
+    html: `<select id="t" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#999;background:#f9f9f9;padding:8px"><option>Select a reason</option><option>Other</option></select><select id="u" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#333;background:#f9f9f9;padding:8px"><option>Select a reason</option><option>Other</option></select><select id="v" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#111;background:#fff"><option style="color:#ccc">Gray option</option></select>`,
+    name: "select text, which the browser draws from the select's own color",
+    why: "2.7:1, 12:1, and the color of an option does not show in a closed select",
+  },
+  {
+    expect: { "#t": "certain", "#u": "none", "#v": "none" },
+    html: `<select id="t" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#999;padding:8px 32px 8px 8px;background:#fff url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M2 5l6 6 6-6' stroke='black' fill='none'/%3E%3C/svg%3E&quot;) no-repeat right 8px center"><option>Country</option><option>Other</option></select><select id="u" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#333;padding:8px 32px 8px 8px;background:#fff url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M2 5l6 6 6-6' stroke='black' fill='none'/%3E%3C/svg%3E&quot;) no-repeat right 8px center"><option>Country</option><option>Other</option></select><select id="v" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#333;padding:8px 32px 8px 8px;background:#fff url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M2 5l6 6 6-6' stroke='black' fill='none'/%3E%3C/svg%3E&quot;) no-repeat right 8px center;width:240px;padding:8px;text-align-last:center"><option>Country</option><option>Other</option></select>`,
+    name: "select with a chevron picture clear of its text",
+    why: "the picture ends to the right of the words, so only the white fill is under them",
+  },
+  {
+    expect: { "#t": "certain", "#u": "none", "#v": "review" },
+    html: `<div style="position:relative;width:240px"><select id="t" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#999;background:#fff;padding:8px;width:100%;box-sizing:border-box"><option>Country</option><option>Other</option></select><svg width="16" height="16" style="position:absolute;right:8px;top:9px;pointer-events:none"><path d="M2 5l6 6 6-6" stroke="#000" fill="none"/></svg></div><div style="position:relative;width:240px"><select id="u" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#333;background:#fff;padding:8px;width:100%;box-sizing:border-box"><option>Country</option><option>Other</option></select><svg width="16" height="16" style="position:absolute;right:8px;top:9px;pointer-events:none"><path d="M2 5l6 6 6-6" stroke="#000" fill="none"/></svg></div><div style="position:relative;width:110px"><select id="v" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#333;background:#fff;padding:8px;width:100%;box-sizing:border-box"><option>Longer than the room it has</option><option>Other</option></select><svg width="16" height="16" style="position:absolute;right:8px;top:9px;pointer-events:none"><path d="M2 5l6 6 6-6" stroke="#000" fill="none"/></svg></div>`,
+    name: "select with a chevron icon laid over its end",
+    why: "the icon meets the words only in the narrow one",
+  },
+  {
+    expect: { "#t": "certain", "#u": "none" },
+    html: `<style>.field{position:relative;width:209px;height:40px;margin:8px;background:#f9f9f9}.field::after{content:"";position:absolute;inset:0;border-bottom:1px solid rgba(0,0,0,.1);pointer-events:none}.field select{appearance:none;border:0;background:none;width:197px;height:40px;padding:0 12px;font:14px Arial}</style><div class="field"><select id="t" style="color:#999"><option>Company size</option></select></div><div class="field"><select id="u" style="color:#333"><option>Company size</option></select></div>`,
+    name: "getmaxim.ai select under a hairline of its wrapper",
+    why: "the line runs along the bottom edge, clear of the words in the middle",
+  },
+  {
+    expect: {
+      "#t": "none",
+      "#u": "none",
+      "#v": "none",
+      "#w": "none",
+      "#x": "none",
+    },
+    html: `<select id="t" disabled style="color:#999;background:#fff"><option>Off</option></select><select id="u" multiple style="color:#999;background:#fff"><option>One</option></select><select id="v" style="color:#999;background:#fff"><option></option><option>One</option></select><div style="position:relative;width:200px">Country<select id="w" style="position:absolute;inset:0;opacity:0;color:#999"><option>Country</option></select></div><select id="x" style="color:transparent;background:#fff"><option>One</option></select>`,
+    name: "selects without visible text of their own",
+    why: "disabled, a list box, an empty choice, an invisible overlay and transparent text",
+  },
+  {
     expect: { "#t": "certain" },
     html: '<div data-disabled="false" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">Option</span></div>',
     name: "data-disabled false",

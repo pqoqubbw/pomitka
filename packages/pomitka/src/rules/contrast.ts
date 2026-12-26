@@ -161,7 +161,14 @@ import {
   stopTones,
 } from "../core/hull";
 import { setInIcons } from "../core/icon-font";
-import { inkOf, inkRects, inkUnder, overlapOf, saidIn } from "../core/ink";
+import {
+  inkOf,
+  inkRects,
+  inkUnder,
+  overlapOf,
+  pickedBox,
+  saidIn,
+} from "../core/ink";
 import {
   BORDER_SIDES,
   HUMAN_TEXT,
@@ -393,7 +400,6 @@ const SKIP_TEXT = new Set([
   "title",
   "option",
   "optgroup",
-  "select",
   "svg",
 ]);
 
@@ -5392,11 +5398,26 @@ const privateUse = (text: string): boolean => {
   );
 };
 
-const fieldValue = (el: Element): string =>
-  (el instanceof HTMLInputElement && VALUE_TYPES.has(el.type)) ||
-  el instanceof HTMLTextAreaElement
+const chosenIn = (el: HTMLSelectElement): string =>
+  el.multiple || el.size > 1 || styleOf(el).appearance.includes("base")
+    ? ""
+    : (el.selectedOptions[0]?.label ?? "");
+
+const fieldValue = (el: Element): string => {
+  if (el instanceof HTMLSelectElement) {
+    return chosenIn(el);
+  }
+
+  return (el instanceof HTMLInputElement && VALUE_TYPES.has(el.type)) ||
+    el instanceof HTMLTextAreaElement
     ? el.value
     : "";
+};
+
+const ownBox = (el: Element): DOMRect =>
+  el instanceof HTMLSelectElement
+    ? pickedBox(el, chosenIn(el))
+    : el.getBoundingClientRect();
 
 const ONE_CHARACTER = /^.$/su;
 
@@ -6846,7 +6867,9 @@ const fieldWords = (el: Element): string | null => {
     return "";
   }
 
-  return el instanceof HTMLInputElement ? fieldValue(el) : null;
+  return el instanceof HTMLInputElement || el instanceof HTMLSelectElement
+    ? fieldValue(el)
+    : null;
 };
 
 const windowOf = (chain: readonly Element[], ctx: RuleContext): Edges => {
@@ -13674,7 +13697,7 @@ const checkSample = (
   const chain = CHAIN;
 
   text.node = sample.first;
-  text.rect = sample.first === null ? el.getBoundingClientRect() : null;
+  text.rect = sample.first === null ? ownBox(el) : null;
   chain.length = 0;
 
   const sealed = chainInto(chain, sample.from, ctx) || sample.sealed;
@@ -13960,10 +13983,7 @@ const inksOf = (
     return null;
   }
 
-  const text =
-    sample.first === null
-      ? el.getBoundingClientRect()
-      : textRectOf(sample.first);
+  const text = sample.first === null ? ownBox(el) : textRectOf(sample.first);
   const placed =
     owner.at.getClientRects().length === 1 &&
     steady(owner.at, ctx) &&
@@ -14377,7 +14397,7 @@ const bareTo = (
     return false;
   }
 
-  const text = first === null ? el.getBoundingClientRect() : textRectOf(first);
+  const text = first === null ? ownBox(el) : textRectOf(first);
   const { floor } = floorOf(chain, text, ctx);
   const depth = floor === null ? chain.length : chain.indexOf(floor);
 
@@ -14457,7 +14477,7 @@ const pulsesOver = (
     return false;
   }
 
-  const text = first === null ? el.getBoundingClientRect() : textRectOf(first);
+  const text = first === null ? ownBox(el) : textRectOf(first);
 
   if (
     !meetsReach(el, host, style, text) ||

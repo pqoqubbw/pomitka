@@ -20,6 +20,12 @@ const EMPTY_HEADING: readonly EdgeCase[] = [
     why: "ACT ffd0e9",
   },
   {
+    expect: { "#a": "review", "#b": "none" },
+    html: '<style>.fa-table::before{content:"\\f0ce"}</style><h3 id="a"><i class="fa-table"></i></h3><h3 id="b"><i class="fa-table"></i> Tables</h3>',
+    name: "typora.io heading with only an icon font character",
+    why: "the name is one private use character, which screen readers can't read",
+  },
+  {
     expect: { "#a": "certain" },
     html: '<h3 id="a"><span aria-hidden="true">Title</span></h3>',
     name: "heading text hidden from assistive tech",
@@ -166,6 +172,24 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
       html: '<div><button id="t" aria-label="remove" style="display:block;width:10px;height:10px;padding:0;margin:0;border:0;background:#000"></button><button aria-label="add" style="display:block;width:10px;height:10px;padding:0;margin:0;border:0;background:#000"></button></div>',
       name: "tiny button beside another tiny button",
       why: "no large sibling to stand in for it, and the spacing circles intersect",
+    },
+    {
+      expect: { "#a": "none", "#b": "none" },
+      html: '<div role="link" tabindex="0" style="width:300px;font:14px/21px sans-serif"><p style="margin:0">Use ready-made widgets that handle <a id="a" href="/auth">authentication</a> and <a id="b" href="/assets">asset selection</a>, so people never leave the app.</p></div>',
+      name: "frontify.dev links in a sentence of a card that is a link too",
+      why: "2.5.8 inline exception: the target is in a sentence, whatever the sentence sits in",
+    },
+    {
+      expect: {
+        "#a": "review",
+        "#b": "review",
+        "#c": "none",
+        "#d": "none",
+        "#e": "none",
+      },
+      html: '<a href="/comments" style="display:inline-block;margin-bottom:40px"><button id="e" aria-label="Comments" style="width:24px;height:20px;padding:0;border:0;background:#eee"></button> 12</a><div role="link" tabindex="0" style="width:290px;height:160px"><p>Static sprite</p><a id="a" href="/tool" style="display:block;width:178px;height:19px">Sprite generator</a></div><a href="/video" style="display:block;position:relative;width:300px;height:200px;margin-top:40px"><button id="b" aria-label="Save" style="position:absolute;top:40px;left:40px;width:16px;height:16px;padding:0;border:0;background:#eee"></button><button id="c" aria-label="Share" style="position:absolute;top:40px;left:120px;width:24px;height:24px;padding:0;border:0;background:#eee"></button></a><div tabindex="0" role="region" aria-label="Table" style="overflow:auto;width:200px;height:100px;margin-top:40px"><a id="d" href="/row" style="display:block;width:178px;height:19px">Row</a><div style="height:300px"></div></div>',
+      name: "ludo.ai small targets inside a card that is a target",
+      why: "W3C Understanding 2.5.8 figure 9: the circle meets the large target, unless both do the same thing; a scroll region is not a target, and a link that wraps a button closely is one control with it",
     },
   ],
 };

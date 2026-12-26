@@ -1280,6 +1280,39 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect([replayBusy(), tiers(engine)]).toStrictEqual([false, []]);
   });
 
+  it("does not render again while the page scrolls by half pixels or grows far below the text", async () => {
+    document.body.innerHTML = `<section>
+      <style>body { background: rgb(255, 255, 255) }</style>
+      <div style="height: 1217px"></div>
+      <a id="demo" style="display: inline-block; padding: 14px 25px; background-image: linear-gradient(96deg, rgba(0, 102, 255, 0.68) 6%, rgb(0, 102, 255) 80%); color: rgb(255, 255, 255); font: 13.7px/1.3 sans-serif">Book a demo</a>
+      <div id="tail" style="height: 6000px"></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const first = tiers(engine);
+    const busy: boolean[] = [];
+
+    for (const [at, top] of [312.5, 701.5, 1893.5, 4001.5].entries()) {
+      const tail = document.querySelector<HTMLElement>("#tail");
+
+      if (tail !== null) {
+        tail.style.height = `${6003 + at * 7}px`;
+      }
+
+      scrollTo(0, top);
+      engine.rescan();
+      // eslint-disable-next-line no-await-in-loop
+      await engine.flushNow();
+      busy.push(replayBusy());
+    }
+
+    expect({ after: tiers(engine), busy }).toStrictEqual({
+      after: first,
+      busy: [false, false, false, false],
+    });
+  });
+
   it.each([
     { css: "", name: "the page", scroller: "html" },
     {

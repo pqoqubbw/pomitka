@@ -751,6 +751,22 @@ const unconfirmed = (issue: Issue, result: false | string): Issue | null =>
         tier: "review",
       };
 
+const TICKED: ReadonlySet<string> = new Set(["checkbox", "radio"]);
+
+const matesOf = (el: HTMLInputElement): readonly Element[] => {
+  const root = el.getRootNode();
+
+  return el.type === "radio" &&
+    el.name !== "" &&
+    (root instanceof Document || root instanceof ShadowRoot)
+    ? [
+        ...root.querySelectorAll(
+          `input[type="radio" i][name="${CSS.escape(el.name)}"]`
+        ),
+      ]
+    : [el];
+};
+
 const createEngine = (options: EngineOptions): Engine => {
   const { ignore, isOwn } = options;
   let { root } = options;
@@ -4384,6 +4400,23 @@ const createEngine = (options: EngineOptions): Engine => {
     world.bump();
   };
 
+  const onChange = (event: Event): void => {
+    const el = eventTarget(event);
+
+    world.bump();
+
+    if (el instanceof HTMLSelectElement) {
+      setTrigger("", "option chosen");
+      markDirty(el);
+    } else if (el instanceof HTMLInputElement && TICKED.has(el.type)) {
+      setTrigger("", "option chosen");
+
+      for (const input of matesOf(el)) {
+        markDirty(parentOf(closestOf(input, "label") ?? input));
+      }
+    }
+  };
+
   const onFonts = (): void => {
     rescanFor("fonts loaded");
   };
@@ -4413,7 +4446,7 @@ const createEngine = (options: EngineOptions): Engine => {
       ["error", onLoad, { capture: true }],
       [CV_EVENT, onContentShown, { capture: true }],
       ["input", onState, { capture: true }],
-      ["change", onState, { capture: true }],
+      ["change", onChange, { capture: true }],
       ["pointerdown", onState, { capture: true }],
       ["pointerup", onState, { capture: true }],
       ["toggle", onToggle, { capture: true }],

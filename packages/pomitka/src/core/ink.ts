@@ -298,6 +298,68 @@ const fieldInk = (el: Element, words: string): DOMRect[] => {
   return [inkOf([line], words, style, doc) ?? line];
 };
 
+const BEFORE_END: ReadonlySet<string> = new Set([
+  "auto",
+  "center",
+  "left",
+  "start",
+]);
+
+const PICKED_INSET = 8;
+
+const PICKED_SLACK = 1.1;
+
+const PICKED_LINE = 1.4;
+
+const startsPlainly = (style: CSSStyleDeclaration): boolean =>
+  plain(style) &&
+  style.direction === "ltr" &&
+  leadingNumber(style.textIndent) === 0 &&
+  BEFORE_END.has(style.textAlign) &&
+  BEFORE_END.has(style.getPropertyValue("text-align-last") || "auto");
+
+const pickedBox = (el: HTMLSelectElement, words: string): DOMRect => {
+  const whole = el.getBoundingClientRect();
+  const context = contextOf(el.ownerDocument);
+  const style = getComputedStyle(el);
+  const box = boxIn(whole, style, "content-box");
+  const zoomed = el.offsetWidth === 0 ? 1 : whole.width / el.offsetWidth;
+
+  if (
+    box.width <= SLACK ||
+    box.height <= SLACK ||
+    (leadingNumber(style.lineHeight) || 0) * zoomed > box.height + SLACK
+  ) {
+    return whole;
+  }
+
+  if (context === null || !startsPlainly(style)) {
+    return box;
+  }
+
+  context.font = fontOf(style);
+
+  const {
+    fontBoundingBoxAscent: up,
+    fontBoundingBoxDescent: down,
+    width,
+  } = context.measureText(shownTexts(words, style.textTransform).join(""));
+  const spaced = (leadingNumber(style.letterSpacing) || 0) * words.length;
+  const reach =
+    (Math.max(0, width + spaced) * PICKED_SLACK + PICKED_INSET) * zoomed;
+  const middle =
+    style.textAlign === "center" ||
+    style.getPropertyValue("text-align-last") === "center";
+  const tall = Math.min(box.height, (up + down) * PICKED_LINE * zoomed);
+
+  return new DOMRect(
+    box.left,
+    box.top + (box.height - tall) / 2,
+    Math.min(box.width, middle ? (box.width + reach) / 2 : reach),
+    tall
+  );
+};
+
 const cutTo = (rect: DOMRect, port: Port): DOMRect => {
   const left = Math.max(rect.left, port.left);
   const top = Math.max(rect.top, port.top);
@@ -364,4 +426,13 @@ const inkUnder = (
   return bare.length > 0 && bare.length * 2 >= units.length ? "bare" : "cut";
 };
 
-export { inkOf, inkRects, inksMeet, inkUnder, lettersMeet, overlapOf, saidIn };
+export {
+  inkOf,
+  inkRects,
+  inksMeet,
+  inkUnder,
+  lettersMeet,
+  overlapOf,
+  pickedBox,
+  saidIn,
+};

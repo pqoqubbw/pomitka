@@ -83,11 +83,27 @@ const roll = (text: string, multiplier: number): string => {
 const hash = (text: string): string =>
   `${roll(text, FIRST_BASE)}${roll(text, SECOND_BASE)}`;
 
+type Steps = Map<Element, string>;
+
+const onlyOne = (el: Element, selector: string): boolean => {
+  const root = el.getRootNode();
+  const found =
+    root instanceof ShadowRoot
+      ? root.querySelectorAll(selector)
+      : DOC.querySelectorAll(document, selector);
+
+  return found.length === 1;
+};
+
 const anchorOf = (el: Element): string | null => {
   const testId = el instanceof HTMLElement ? el.dataset.testid : undefined;
 
   if (testId !== undefined && testId !== "") {
-    return `[data-testid="${CSS.escape(testId)}"]`;
+    const anchor = `[data-testid="${CSS.escape(testId)}"]`;
+
+    if (onlyOne(el, anchor)) {
+      return anchor;
+    }
   }
 
   return STABLE_ID.test(el.id) &&
@@ -95,8 +111,6 @@ const anchorOf = (el: Element): string | null => {
     ? `#${CSS.escape(el.id)}`
     : null;
 };
-
-type Steps = Map<Element, string>;
 
 const indexChildren = (parent: Element, steps: Steps): void => {
   const groups = new Map<string, Element[]>();

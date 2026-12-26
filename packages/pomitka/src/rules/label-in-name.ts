@@ -33,13 +33,17 @@ import type {
 
 const RULE_ID = "label-in-name";
 
-type Piece = { text: string; plain: boolean };
+const PLAIN = 2;
+const BOXED = 1;
+const APART = 0;
 
-type Word = { dotted: boolean; plain: boolean; raw: string; word: string };
+type Piece = { fit: number; text: string };
+
+type Word = { dotted: boolean; fit: number; raw: string; word: string };
 
 type Recurse = (
   el: Element,
-  plain: boolean,
+  fit: number,
   style: CSSStyleDeclaration,
   state: Collect
 ) => void;
@@ -278,28 +282,39 @@ const textVisible = (node: Text): boolean => {
   return !(offPage(rects, win) || veiled(parent));
 };
 
-const sameLook = (
+const fitOf = (
   style: CSSStyleDeclaration,
   parent: CSSStyleDeclaration
-): boolean =>
-  INLINE.has(style.display) &&
-  transparent(style.backgroundColor) &&
-  style.backgroundImage === "none" &&
-  style.boxShadow === "none" &&
-  [
-    style.borderTopWidth,
-    style.borderRightWidth,
-    style.borderBottomWidth,
-    style.borderLeftWidth,
-    style.paddingTop,
-    style.paddingRight,
-    style.paddingBottom,
-    style.paddingLeft,
-  ].every((value) => leadingNumber(value) === 0) &&
-  style.color === parent.color &&
-  style.fontSize === parent.fontSize &&
-  style.fontWeight === parent.fontWeight &&
-  style.fontStyle === parent.fontStyle;
+): number => {
+  const same =
+    transparent(style.backgroundColor) &&
+    style.backgroundImage === "none" &&
+    style.boxShadow === "none" &&
+    [
+      style.borderTopWidth,
+      style.borderRightWidth,
+      style.borderBottomWidth,
+      style.borderLeftWidth,
+    ].every((value) => leadingNumber(value) === 0) &&
+    style.color === parent.color &&
+    style.fontSize === parent.fontSize &&
+    style.fontWeight === parent.fontWeight &&
+    style.fontStyle === parent.fontStyle;
+
+  if (!same) {
+    return APART;
+  }
+
+  return INLINE.has(style.display) &&
+    [
+      style.paddingTop,
+      style.paddingRight,
+      style.paddingBottom,
+      style.paddingLeft,
+    ].every((value) => leadingNumber(value) === 0)
+    ? PLAIN
+    : BOXED;
+};
 
 const isImage = (el: Element): boolean =>
   matchesOf(el, IMAGES) &&
@@ -308,13 +323,13 @@ const isImage = (el: Element): boolean =>
 
 const collectChild = (
   child: Element,
-  plain: boolean,
+  fit: number,
   parentStyle: CSSStyleDeclaration,
   state: Collect,
   recurse: Recurse
 ): void => {
   if (child.localName === "br") {
-    state.pieces.push({ plain, text: " " });
+    state.pieces.push({ fit, text: " " });
 
     return;
   }
@@ -346,13 +361,13 @@ const collectChild = (
     leadingNumber(style.marginRight) !== 0;
 
   if (apart) {
-    state.pieces.push({ plain, text: " " });
+    state.pieces.push({ fit, text: " " });
   }
 
-  recurse(child, plain && sameLook(style, parentStyle), style, state);
+  recurse(child, Math.min(fit, fitOf(style, parentStyle)), style, state);
 
   if (apart) {
-    state.pieces.push({ plain, text: " " });
+    state.pieces.push({ fit, text: " " });
   }
 
   if (
@@ -365,7 +380,7 @@ const collectChild = (
 
 const collect = (
   el: Element,
-  plain: boolean,
+  fit: number,
   style: CSSStyleDeclaration,
   state: Collect
 ): void => {
@@ -379,22 +394,22 @@ const collect = (
     if (isTextNode(node)) {
       if (textVisible(node)) {
         state.caps ||= style.textTransform === "uppercase";
-        state.pieces.push({ plain, text: node.textContent ?? "" });
+        state.pieces.push({ fit, text: node.textContent ?? "" });
         state.unsure ||= partlyClipped(node, state.root);
       }
     } else if (isElementNode(node)) {
-      collectChild(node, plain, style, state, collect);
+      collectChild(node, fit, style, state, collect);
     }
   }
 };
 
 const wordsOf = (pieces: readonly Piece[]): Word[] => {
   let text = "";
-  const mask: boolean[] = [];
+  const mask: number[] = [];
 
   for (const piece of pieces) {
     text += piece.text;
-    mask.push(...Array.from({ length: piece.text.length }, () => piece.plain));
+    mask.push(...Array.from({ length: piece.text.length }, () => piece.fit));
   }
 
   text = text.replaceAll(PARENTHESES, (match) => " ".repeat(match.length));
@@ -402,10 +417,10 @@ const wordsOf = (pieces: readonly Piece[]): Word[] => {
   return [...text.matchAll(RAW_WORD)].flatMap((match) => {
     const { 0: raw, index: start } = match;
     const end = start + raw.length;
-    const plain = mask.slice(start, end).every(Boolean);
+    const fit = Math.min(...mask.slice(start, end));
     const dotted = text[end] === ".";
 
-    return tokens(raw).map((word) => ({ dotted, plain, raw, word }));
+    return tokens(raw).map((word) => ({ dotted, fit, raw, word }));
   });
 };
 
@@ -441,16 +456,22 @@ const sameScript = (
   );
 };
 
+const floorOf = (pieces: readonly Piece[]): number =>
+  pieces.filter((piece) => PSEUDO_TEXT.test(piece.text)).length === 1
+    ? BOXED
+    : PLAIN;
+
 const isLabel = (
   words: readonly Word[],
   missing: readonly Word[],
-  named: readonly string[]
+  named: readonly string[],
+  floor: number
 ): boolean =>
   words.length <= MAX_WORDS &&
   (words.every((word) => LETTERS().test(word.word)) ||
     sameScript(words, named, missing)) &&
-  !words.some((word) => isAbbreviation(word.raw)) &&
-  missing.every((word) => word.plain);
+  missing.some((word) => !isAbbreviation(word.raw)) &&
+  missing.every((word) => word.fit >= floor);
 
 const closeGlyph = (words: readonly Word[]): boolean =>
   words.length === 1 && CLOSE_GLYPH.test(words[0]?.raw ?? "");
@@ -550,9 +571,9 @@ const check = (el: Element): Finding | null => {
 
   if (el instanceof HTMLInputElement && VALUE_BUTTONS.has(el.type)) {
     state.unsure ||= !valueShown(el, style);
-    state.pieces.push({ plain: true, text: el.value });
+    state.pieces.push({ fit: PLAIN, text: el.value });
   } else {
-    collect(el, true, style, state);
+    collect(el, PLAIN, style, state);
   }
 
   const words = wordsOf(state.pieces);
@@ -575,7 +596,7 @@ const check = (el: Element): Finding | null => {
     unsure ||
     missing.length === 0 ||
     named.join("").includes(visible.join("")) ||
-    !isLabel(words, missing, named)
+    !isLabel(words, missing, named, floorOf(state.pieces))
   ) {
     return null;
   }
