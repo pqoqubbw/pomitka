@@ -2,7 +2,16 @@ import { leadingNumber } from "./number";
 
 type Region = { x: number; y: number; w: number; h: number };
 
+const PARENS = /[()]/u;
+
+const whole = (parts: readonly string[]): string[] =>
+  parts.map((item) => item.trim()).filter((item) => item !== "");
+
 const splitTop = (value: string, comma: boolean): string[] => {
+  if (!PARENS.test(value) || (comma && !value.includes(","))) {
+    return whole(value.split(comma ? "," : /\s+/u));
+  }
+
   const parts: string[] = [];
   let depth = 0;
   let part = "";
@@ -21,7 +30,7 @@ const splitTop = (value: string, comma: boolean): string[] => {
 
   parts.push(part);
 
-  return parts.map((item) => item.trim()).filter((item) => item !== "");
+  return whole(parts);
 };
 
 const argsOfList = (value: string): string[] => splitTop(value, true);
@@ -245,6 +254,10 @@ const boxIn = (
   style: CSSStyleDeclaration,
   box: string
 ): DOMRect => {
+  if (box !== "content-box" && box !== "padding-box") {
+    return rect;
+  }
+
   const borders = [
     style.borderTopWidth,
     style.borderRightWidth,
@@ -265,7 +278,7 @@ const boxIn = (
     );
   }
 
-  return box === "padding-box" ? shrink(rect, borders) : rect;
+  return shrink(rect, borders);
 };
 
 const LINEAR_CALL: Readonly<RegExp> = /^linear-gradient\((?<inner>.*)\)$/su;
@@ -286,9 +299,15 @@ const zeroSized = (size: string): boolean =>
   wordsOf(size).some((word) => ZERO_SIZE.has(word));
 
 const paintsNoImage = (style: CSSStyleDeclaration): boolean => {
+  const { backgroundImage } = style;
+
+  if (backgroundImage === "none") {
+    return true;
+  }
+
   const sizes = argsOfList(style.backgroundSize);
 
-  return argsOfList(style.backgroundImage).every(
+  return argsOfList(backgroundImage).every(
     (layer, index) => noImage(layer) || zeroSized(cycled(sizes, index, "auto"))
   );
 };

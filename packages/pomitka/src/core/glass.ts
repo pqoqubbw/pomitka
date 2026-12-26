@@ -3,6 +3,7 @@ import { animates } from "./animated";
 import { parseColor } from "./color";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
+import { sliceIn } from "./epoch";
 import { PSEUDOS } from "./keywords";
 import { MEDIA, paintsAbove } from "./order";
 
@@ -24,17 +25,22 @@ const RARE_ROOTS = [
 ] as const;
 
 const rootsBackdrop = (style: CSSStyleDeclaration, el: Element): boolean =>
-  style.opacity !== "1" ||
-  style.filter !== "none" ||
-  glassy(style) ||
-  style.mixBlendMode !== "normal" ||
-  !["", "none"].includes(style.maskImage) ||
-  style.clipPath !== "none" ||
-  BACKDROP_ROOTS.test(style.willChange) ||
-  RARE_ROOTS.some(
-    (name) => !["", "none", "root"].includes(style.getPropertyValue(name))
-  ) ||
-  animates(el, GROUPED_KEYS);
+  sliceIn(
+    "glass:roots",
+    el,
+    () =>
+      style.opacity !== "1" ||
+      style.filter !== "none" ||
+      glassy(style) ||
+      style.mixBlendMode !== "normal" ||
+      !["", "none"].includes(style.maskImage) ||
+      style.clipPath !== "none" ||
+      BACKDROP_ROOTS.test(style.willChange) ||
+      RARE_ROOTS.some(
+        (name) => !["", "none", "root"].includes(style.getPropertyValue(name))
+      ) ||
+      animates(el, GROUPED_KEYS)
+  );
 
 const underRoot = (from: Element | null): Element | null => {
   for (let at = from; at !== null; at = flatParentOf(at)) {
@@ -54,24 +60,25 @@ const underRoot = (from: Element | null): Element | null => {
   return null;
 };
 
-const rootAbove = (from: Element | null): Element | null => {
-  for (let at = from; at !== null; at = flatParentOf(at)) {
-    if (rootsBackdrop(getComputedStyle(at), at)) {
-      return at;
-    }
-  }
-
-  return null;
-};
+const rootAbove = (from: Element | null): Element | null =>
+  from === null
+    ? null
+    : sliceIn("glass:root-above", from, () =>
+        rootsBackdrop(getComputedStyle(from), from)
+          ? from
+          : rootAbove(flatParentOf(from))
+      );
 
 const pseudoGlass = (el: Element): boolean =>
-  PSEUDOS.some((name) => {
-    const style = getComputedStyle(el, name);
+  sliceIn("glass:pseudo", el, () =>
+    PSEUDOS.some((name) => {
+      const style = getComputedStyle(el, name);
 
-    return (
-      style.content !== "none" && style.content !== "normal" && glassy(style)
-    );
-  });
+      return (
+        style.content !== "none" && style.content !== "normal" && glassy(style)
+      );
+    })
+  );
 
 const flatWithin = (root: Element): Element[] => {
   const found: Element[] = [];

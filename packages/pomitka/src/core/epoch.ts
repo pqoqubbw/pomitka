@@ -1,5 +1,12 @@
-const state: { holds: number; store: Map<string, unknown> | null } = {
+import { microtask } from "./native";
+
+const state: {
+  holds: number;
+  slice: Map<string, Map<object, unknown>>;
+  store: Map<string, unknown> | null;
+} = {
   holds: 0,
+  slice: new Map(),
   store: null,
 };
 
@@ -17,6 +24,8 @@ const releaseEpoch = (): void => {
 };
 
 const dropEpoch = (): void => {
+  state.slice.clear();
+
   if (state.store) {
     state.store = new Map();
   }
@@ -57,4 +66,40 @@ const indexIn = <V>(key: string, owner: object, build: () => V): V => {
   return value;
 };
 
-export { dropEpoch, epochMemo, holdEpoch, inEpoch, indexIn, releaseEpoch };
+const sliceIn = <V>(key: string, owner: object, build: () => V): V => {
+  if (!inEpoch()) {
+    return build();
+  }
+
+  if (state.slice.size === 0) {
+    microtask(() => {
+      state.slice.clear();
+    });
+  }
+
+  const map = state.slice.get(key) ?? new Map<object, unknown>();
+
+  state.slice.set(key, map);
+
+  const known = map.get(owner);
+
+  if (known !== undefined) {
+    return known as V;
+  }
+
+  const value = build();
+
+  map.set(owner, value);
+
+  return value;
+};
+
+export {
+  dropEpoch,
+  epochMemo,
+  holdEpoch,
+  inEpoch,
+  indexIn,
+  releaseEpoch,
+  sliceIn,
+};

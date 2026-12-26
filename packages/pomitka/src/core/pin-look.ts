@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { playingOn } from "./animated";
 import { tick } from "./clock";
 import { parseColor } from "./color";
 import { layersAt, pagePainters, sealsUp } from "./cover";
@@ -6,6 +7,7 @@ import type { Layer } from "./cover";
 import { DOC } from "./doc";
 import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
+import { eraOf } from "./era";
 import { PSEUDOS } from "./keywords";
 import { paintsAbove } from "./order";
 import { pinsAt } from "./pinned";
@@ -100,13 +102,13 @@ const passed = <V>(
 
 const pinHolder = (el: Element): Element | null =>
   indexIn("contrast:pin-holder", el, () => {
-    for (let at: Element | null = el; at; at = flatParentOf(at)) {
-      if (pinsAt(getComputedStyle(at))) {
-        return at;
-      }
+    const above = flatParentOf(el);
+
+    if (pinsAt(getComputedStyle(el))) {
+      return el;
     }
 
-    return null;
+    return above === null ? null : pinHolder(above);
   });
 
 const coatOf = (style: CSSStyleDeclaration): string[] => [
@@ -361,7 +363,7 @@ const INLINE_OPACITY = /(?:^|[;\s])opacity\s*:/u;
 
 const ledFade = (el: Element): boolean =>
   INLINE_OPACITY.test(el.getAttribute("style") ?? "") ||
-  Element.prototype.getAnimations.call(el).length > 0;
+  playingOn(el).length > 0;
 
 const MOVE = /calc\([^()]*\)|\S+/gu;
 
@@ -605,6 +607,54 @@ const shielded = (el: Element, text: DOMRect): boolean => {
   return false;
 };
 
+type Rested = { era: object; stances: WeakMap<Element, string> };
+
+const RESTED = new WeakMap<RuleContext, Rested>();
+
+const PLAIN_STANCE = "1 none none";
+
+const stanceOf = (el: Element): string => {
+  const { opacity, transform, translate } = getComputedStyle(el);
+
+  return `${opacity} ${transform} ${translate}`;
+};
+
+const restNow = (ctx: RuleContext): void => {
+  const era = eraOf(ctx);
+
+  if (RESTED.get(ctx)?.era === era) {
+    return;
+  }
+
+  const stances = new WeakMap<Element, string>();
+
+  for (const el of withParents(pagePainters(ctx).map((layer) => layer.el))) {
+    const stance = stanceOf(el);
+
+    if (stance !== PLAIN_STANCE) {
+      stances.set(el, stance);
+    }
+  }
+
+  RESTED.set(ctx, { era, stances });
+};
+
+const INLINE_SHIFT = /(?:^|[;\s])(?:transform|translate)\s*:/u;
+
+const driven = (el: Element): boolean =>
+  ledFade(el) || INLINE_SHIFT.test(el.getAttribute("style") ?? "");
+
+const asAtRest = (el: Element, ctx: RuleContext): boolean => {
+  const stances = RESTED.get(ctx)?.stances;
+
+  return (
+    stances !== undefined &&
+    [...withParents([el])].every(
+      (at) => stanceOf(at) === (stances.get(at) ?? PLAIN_STANCE) && !driven(at)
+    )
+  );
+};
+
 const swaysUnder = (el: Element, ctx: RuleContext): boolean => {
   const text = el.getBoundingClientRect();
   const shut = shielded(el, text);
@@ -623,10 +673,11 @@ const swaysUnder = (el: Element, ctx: RuleContext): boolean => {
     return (
       ((shut ? led : dim) || Math.abs(y) >= 1) &&
       Math.min(box.top, box.top - y) < text.bottom &&
-      Math.max(box.bottom, box.bottom - y) > text.top
+      Math.max(box.bottom, box.bottom - y) > text.top &&
+      !asAtRest(painter, ctx)
     );
   });
 };
 
 export type { Home };
-export { homeOf, pinHolder, stillHome, swaysUnder };
+export { homeOf, pinHolder, restNow, stillHome, swaysUnder };

@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { playingOn } from "./animated";
 import { cssIndexOf, keyframesIn } from "./css-index";
 import type { Keyframes } from "./css-index";
 import { DOC } from "./doc";
@@ -629,7 +630,7 @@ const pausedOn = (animation: Animation): Seen | null => {
   return fadesOnly(keys) ? haltedOf(effect.target, effect) : { kind: "moving" };
 };
 
-const playingOn = (animation: Animation): Seen | null => {
+const seenPlaying = (animation: Animation): Seen | null => {
   const { effect, playState, timeline } = animation;
   const scrolled = timeline !== null && timeline !== DOC.timeline(document);
 
@@ -702,7 +703,7 @@ const playingOn = (animation: Animation): Seen | null => {
 const seenOf = (animation: Animation): Seen | null =>
   animation.playState === "paused" && !scrubbed(animation)
     ? pausedOn(animation)
-    : playingOn(animation);
+    : seenPlaying(animation);
 
 type Loop = { from: string; jumps: boolean; to: string };
 
@@ -1203,9 +1204,7 @@ const startedOn = (node: Element, ctx: RuleContext): readonly Seen[] => {
   let seen = known.get(node);
 
   if (seen === undefined) {
-    seen = Element.prototype.getAnimations
-      .call(node)
-      .flatMap((animation) => seenOf(animation) ?? []);
+    seen = playingOn(node).flatMap((animation) => seenOf(animation) ?? []);
 
     known.set(node, seen);
   }

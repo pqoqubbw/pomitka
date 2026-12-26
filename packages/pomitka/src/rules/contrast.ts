@@ -1,3 +1,4 @@
+import { playingOn } from "../core/animated";
 import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
 import { clipsAway } from "../core/clip";
@@ -72,7 +73,7 @@ import {
   matchesOf,
   parentOf,
 } from "../core/el";
-import { inEpoch, indexIn } from "../core/epoch";
+import { epochMemo, inEpoch, indexIn } from "../core/epoch";
 import { eraOf } from "../core/era";
 import {
   boundsOf as boxAround,
@@ -99,6 +100,7 @@ import {
   besideRects,
   castBands,
   castOf,
+  stripOf,
   insetRoom,
   dropReach,
   dropsOf,
@@ -221,7 +223,13 @@ import {
   holdsSunk,
 } from "../core/order";
 import type { Levels } from "../core/picture";
-import { homeOf, pinHolder, stillHome, swaysUnder } from "../core/pin-look";
+import {
+  homeOf,
+  pinHolder,
+  restNow,
+  stillHome,
+  swaysUnder,
+} from "../core/pin-look";
 import type { Home } from "../core/pin-look";
 import { pinsAt } from "../core/pinned";
 import { askAnew, toneSamples, whenRead } from "../core/pixels";
@@ -304,6 +312,12 @@ type Flow = "inline" | "atomic" | "block" | "none";
 
 type Paint = "yes" | "no" | "maybe";
 
+type Edge = {
+  side: (typeof BORDER_SIDES)[number];
+  tones: readonly Rgba[];
+  width: number;
+};
+
 type Layer = {
   bg: Rgba;
   flow: Flow;
@@ -319,6 +333,7 @@ type Layer = {
   scrolls: boolean;
   contents: boolean;
   raised: boolean;
+  rims: readonly Edge[];
   veil: number;
   notched: boolean;
 };
@@ -405,6 +420,8 @@ const STROKE_REASON = "the text has a stroke";
 const IMAGE_REASON = "the background is an image or gradient";
 
 const FRAME_REASON = "a border image paints under the text";
+
+const RIM_REASON = "a border paints under the text";
 
 const COVER_REASON = "a background does not fully cover the text";
 
@@ -620,7 +637,7 @@ const offPlace = (node: Element): boolean =>
   (attrOf(node, "style") ?? "").includes("opacity") &&
   Number(getComputedStyle(node).opacity) < 1 &&
   shiftOf(node) !== "none" &&
-  Element.prototype.getAnimations.call(node).length === 0;
+  playingOn(node).length === 0;
 
 const scripted = (el: Element, ctx: RuleContext): boolean =>
   driverOf(el, ctx) !== null || offPlace(el);
@@ -935,17 +952,16 @@ const TEXT_CLIPS = ["background-clip", "-webkit-background-clip"];
 const inkFills = (style: CSSStyleDeclaration): boolean =>
   (parseColor(style.webkitTextFillColor || style.color)?.rgba.a ?? 0) > 0;
 
+const clipsToText = (value: string): boolean =>
+  value.includes("text") && argsOfList(value).every((clip) => clip === "text");
+
 const textClipped = (style: CSSStyleDeclaration): boolean =>
+  TEXT_CLIPS.some((name) => clipsToText(style.getPropertyValue(name))) &&
   !(
     CLEAR.has(style.backgroundColor) &&
     paintsNoImage(style) &&
     inkFills(style)
-  ) &&
-  TEXT_CLIPS.some((name) => {
-    const clips = argsOfList(style.getPropertyValue(name));
-
-    return clips.length > 0 && clips.every((clip) => clip === "text");
-  });
+  );
 
 const clipsAt = (el: Element, style: CSSStyleDeclaration): boolean =>
   canClip(el, style) &&
@@ -1006,6 +1022,67 @@ const veilUnder = (el: Element): number => {
     : 1;
 };
 
+const NO_RIMS: readonly Edge[] = [];
+
+const TABLE_LINES = /^table-(?!cell|caption)/u;
+
+const FLAT_EDGE = /^(?:solid|dashed|dotted|double)$/u;
+
+const edgeTones = (line: string, color: string): readonly Rgba[] => {
+  const parsed = parseColor(color);
+
+  if (parsed === null || parsed.outOfGamut) {
+    return [BLACK, WHITE];
+  }
+
+  if (parsed.rgba.a === 0) {
+    return NO_COLORS;
+  }
+
+  return FLAT_EDGE.test(line)
+    ? [parsed.rgba]
+    : [parsed.rgba, { ...BLACK, a: parsed.rgba.a }];
+};
+
+const paintsNoRim = (style: CSSStyleDeclaration): boolean =>
+  style.display === "contents" ||
+  (TABLE_LINES.test(style.display) && style.borderCollapse !== "collapse") ||
+  BORDER_SIDES.every((side) => style[`border${side}Width`] === "0px") ||
+  frameFills(style);
+
+const rimTones = (
+  style: CSSStyleDeclaration,
+  side: (typeof BORDER_SIDES)[number]
+): readonly Rgba[] => {
+  const tones = edgeTones(
+    style[`border${side}Style`],
+    style[`border${side}Color`]
+  );
+  const sheer = tones.length === 0 || tones.some(({ a }) => a < 1);
+
+  return style.borderImageSource !== "none" ||
+    (sheer && style.backgroundClip !== "border-box")
+    ? [BLACK, WHITE]
+    : tones;
+};
+
+const rimsOf = (style: CSSStyleDeclaration): readonly Edge[] => {
+  if (paintsNoRim(style)) {
+    return NO_RIMS;
+  }
+
+  const shared =
+    style.borderCollapse === "collapse" && style.display.startsWith("table-")
+      ? 2
+      : 1;
+
+  return BORDER_SIDES.map((side) => ({
+    side,
+    tones: rimTones(style, side),
+    width: leadingNumber(style[`border${side}Width`]) / shared,
+  })).filter(({ tones, width }) => width > 0 && tones.length > 0);
+};
+
 const layerOf = (
   el: Element,
   ctx: RuleContext,
@@ -1046,7 +1123,9 @@ const layerOf = (
     insets: bare
       ? NO_INSETS
       : [
-          ...insetsOf(castOf(el, painting.shadow), curved(style)),
+          ...(painting.shadow.includes("inset")
+            ? insetsOf(castOf(el, painting.shadow), curved(style))
+            : NO_INSETS),
           ...pulsesOf(style, keysIn(loopsOf(el, ctx))).flatMap(
             ({ rims }) => rims
           ),
@@ -1055,6 +1134,7 @@ const layerOf = (
     notched: mayNotch(el, style),
     opacity: opacityOf(contents, held, style),
     raised: top,
+    rims: rimsOf(style),
     scrolls: scrollsAt(el, style),
     style,
     veil: top ? veilUnder(el) : 0,
@@ -3133,6 +3213,8 @@ const ECHO_SLOT = "echo:";
 
 const HALF_SLOT = "half:";
 
+const RIM_SLOT = "rim:";
+
 const allIn = (maybe: readonly Maybe[], slot: string): boolean =>
   maybe.every((item) => item.top?.startsWith(slot) === true);
 
@@ -3143,6 +3225,10 @@ const spreadReason = ({ maybe }: Walked): string => {
 
   if (allIn(maybe, HALF_SLOT)) {
     return COVER_REASON;
+  }
+
+  if (allIn(maybe, RIM_SLOT)) {
+    return RIM_REASON;
   }
 
   return allIn(maybe, ECHO_SLOT) ? BACKDROP_REASON : PSEUDO_REASON;
@@ -3922,6 +4008,122 @@ const record = (
   insets.push(...near.map(({ color }) => ({ above: false, color, slot: at })));
 };
 
+const UPRIGHT_SIDES: ReadonlySet<string> = new Set(["Bottom", "Top"]);
+
+const RIM_TOUCH = 0.5;
+
+const RIM_SHARE = 0.15;
+
+const runsOnto = (strip: DOMRect, other: DOMRect, by = RIM_TOUCH): boolean =>
+  Math.min(strip.right, other.right) - Math.max(strip.left, other.left) > by &&
+  Math.min(strip.bottom, other.bottom) - Math.max(strip.top, other.top) > by;
+
+const inkOnto = (strip: DOMRect, ink: DOMRect, size: number): boolean =>
+  runsOnto(
+    strip,
+    ink,
+    Math.max(RIM_TOUCH, Math.min(ink.height, size) * RIM_SHARE)
+  );
+
+const heldFixed = (from: Element, ctx: RuleContext): boolean => {
+  for (let node: Element | null = from; node; node = parentOf(node)) {
+    if (readLayer(node, ctx).style.position === "fixed") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const portPast = (
+  port: DOMRect | null,
+  { layer, node }: { layer: Layer; node: Element },
+  free: Free,
+  ctx: RuleContext
+): DOMRect | null =>
+  port ?? (layer.scrolls && free === "" ? rectOf(node, ctx) : null);
+
+const stripsOf = (
+  { layer, node }: { layer: Layer; node: Element },
+  ctx: RuleContext
+): { strip: DOMRect; edge: Edge }[] => {
+  const box = rectOf(node, ctx);
+  const grown = grownBy(node, box);
+
+  return layer.rims.map((edge) => ({
+    edge,
+    strip: stripOf(box, edge.side, edge.width * grown),
+  }));
+};
+
+const atStart = (strip: DOMRect, fixed: boolean): DOMRect =>
+  fixed
+    ? new DOMRect(
+        strip.x + scrollX,
+        strip.y + scrollY,
+        strip.width,
+        strip.height
+      )
+    : strip;
+
+const rimsUnder = (
+  { layer, node }: { layer: Layer; node: Element },
+  at: number,
+  {
+    current,
+    free,
+    opaque,
+    paint,
+    port,
+    text,
+  }: {
+    current: () => DOMRect | null;
+    free: Free;
+    opaque: boolean;
+    paint: Paint;
+    port: DOMRect | null;
+    text: TextBox;
+  },
+  ctx: RuleContext
+): Maybe[] => {
+  const words = text.node?.parentElement ?? null;
+  const seen =
+    opaque || paint !== "yes" || layer.rims.length === 0 || words === null
+      ? null
+      : current();
+
+  if (seen === null || words === null) {
+    return [];
+  }
+
+  const cuts = layer.clips && free === "";
+  const fixed = free === "fixed" && !heldFixed(node, ctx);
+  const size = leadingNumber(readLayer(words, ctx).style.fontSize);
+  const ink = lazy(() => inkRects(words));
+
+  return stripsOf({ layer, node }, ctx).flatMap(
+    ({ edge: { side, tones }, strip: drawn }) => {
+      const strip = atStart(drawn, fixed);
+      const kept =
+        cuts &&
+        (UPRIGHT_SIDES.has(side)
+          ? layer.style.overflowY
+          : layer.style.overflowX) !== "visible";
+
+      return !kept &&
+        runsOnto(strip, port ?? seen) &&
+        (port !== null || ink().some((rect) => inkOnto(strip, rect, size)))
+        ? tones.map((color) => ({
+            above: false,
+            color,
+            slot: at,
+            top: `${RIM_SLOT}${side}${at}`,
+          }))
+        : [];
+    }
+  );
+};
+
 const pinnedAway = (
   node: Element,
   layer: Layer,
@@ -4400,6 +4602,7 @@ const walkWith = (
   const insets: Maybe[] = [];
   const scrollers: Scrollers = { x: null, y: null };
   let free: Free = "";
+  let port: DOMRect | null = null;
   let sealed = false;
   let still = false;
 
@@ -4449,6 +4652,15 @@ const walkWith = (
       ({ rect } = step);
     }
 
+    insets.push(
+      ...rimsUnder(
+        { layer, node },
+        at,
+        { current, free, opaque, paint, port, text },
+        ctx
+      )
+    );
+
     if (paint !== "yes") {
       for (const reason of inlineReason(null, layer, paint, opaque) ?? []) {
         back.push({ at, reason });
@@ -4480,6 +4692,7 @@ const walkWith = (
     }
 
     sealed = seals(layer, sealed);
+    port = portPast(port, { layer, node }, free, ctx);
     free = freeOf(free, layer.style);
 
     ({ floor, opaque } = keptBelow({ floor, opaque }, layer, at, fades));
@@ -4527,7 +4740,7 @@ const walkChain = (
   const walked = walkText(chain, textRect, ctx);
 
   return walked.maybe.length > 0
-    ? { ...walked, reasons: [...walked.reasons, PSEUDO_REASON] }
+    ? { ...walked, reasons: [...walked.reasons, spreadReason(walked)] }
     : walked;
 };
 
@@ -7694,6 +7907,35 @@ const leavesFill = (
   return fill !== rectOf(node, ctx) && !contains(fill, rectOf(from, ctx));
 };
 
+const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
+
+const crossesRim = (
+  chain: readonly Element[],
+  { fg, from }: Sample,
+  need: number,
+  ctx: RuleContext
+): boolean => {
+  const words = lazy(() => textRects(from));
+  let loose = false;
+
+  return chain.some((node) => {
+    const layer = readLayer(node, ctx);
+    const slid = loose;
+
+    loose ||= layer.scrolls || PINNED.has(layer.style.position);
+
+    return (
+      layer.rims.some(({ tones }) =>
+        tones.some((tone) => tone.a < 1 || contrastRatio(fg.rgba, tone) < need)
+      ) &&
+      (slid ||
+        stripsOf({ layer, node }, ctx).some(({ strip }) =>
+          words().some((rect) => runsOnto(strip, rect))
+        ))
+    );
+  });
+};
+
 const passesEverywhere = (
   chain: readonly Element[],
   sample: Sample,
@@ -7734,7 +7976,10 @@ const passesEverywhere = (
     }
   }
 
-  return backs.every((back) => contrastRatio(fg.rgba, back) >= need);
+  return (
+    backs.every((back) => contrastRatio(fg.rgba, back) >= need) &&
+    !crossesRim(chain, sample, need, ctx)
+  );
 };
 
 const earlyWith = (
@@ -8665,7 +8910,7 @@ const svgMoves = (svg: Element, inked: boolean): boolean => {
   }
 
   for (let at = parentOf(svg); at !== null; at = parentOf(at)) {
-    if (paintMoves(Element.prototype.getAnimations.call(at), inked)) {
+    if (paintMoves(playingOn(at), inked)) {
       return true;
     }
   }
@@ -9440,7 +9685,7 @@ const resting = (node: Element, el: Element): boolean => {
     at !== null && !at.contains(el);
     at = flatParentOf(at)
   ) {
-    if (Element.prototype.getAnimations.call(at).some(stirring)) {
+    if (playingOn(at).some(stirring)) {
       return false;
     }
   }
@@ -10946,7 +11191,7 @@ const loopsOf = (el: Element, ctx: RuleContext): readonly Animation[] => {
   let loops = known.get(el);
 
   if (loops === undefined) {
-    loops = Element.prototype.getAnimations.call(el).filter(endless);
+    loops = playingOn(el).filter(endless);
 
     known.set(el, loops);
   }
@@ -12142,18 +12387,24 @@ const floorOf = (
   const own = chain.findIndex((node) => {
     const layer = readLayer(node, ctx);
     const paint = paintOf(layer, below);
-    const painted = paintedBox(fillOf(node, ctx), layer.style);
 
     below = flowBelow(layer, below);
 
+    if (
+      paint !== "yes" ||
+      layer.style.clipPath !== "none" ||
+      layer.style.visibility !== "visible"
+    ) {
+      return false;
+    }
+
+    const painted = paintedBox(fillOf(node, ctx), layer.style);
+
     return (
-      paint === "yes" &&
       (layer.bg.a >= 1 ||
         (new Set(argsOfList(layer.style.backgroundClip)).size === 1 &&
           !textClipped(layer.style) &&
           opaqueGradient(layer.style))) &&
-      layer.style.clipPath === "none" &&
-      layer.style.visibility === "visible" &&
       painted !== null &&
       contains(painted, text)
     );
@@ -13075,9 +13326,13 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
   return pictures.length === 0 ? null : { frame, layer, pictures };
 };
 
+const drivenLayers = (): readonly Element[] => [
+  ...document.querySelectorAll(DRIVEN),
+];
+
 const stagesOf = (ctx: RuleContext): readonly Stage[] =>
   ctx.slice("contrast:stages", () =>
-    [...document.querySelectorAll(DRIVEN)].flatMap(
+    epochMemo("contrast:driven", drivenLayers).flatMap(
       (layer) => stageOf(layer, ctx) ?? []
     )
   );
@@ -14112,6 +14367,7 @@ const failsFaded = (
 
 const REPLAYABLE: ReadonlySet<string> = new Set([
   FRAME_REASON,
+  RIM_REASON,
   IMAGE_REASON,
   BACKDROP_REASON,
   BLEND_REASON,
@@ -15669,6 +15925,89 @@ const cardUnder = (text: DOMRect, ctx: RuleContext): Element | null => {
       ) ?? null);
 };
 
+const unsized = (node: Element, text: DOMRect, ctx: RuleContext): boolean =>
+  node instanceof HTMLImageElement &&
+  rectOf(node, ctx).height < text.height &&
+  getComputedStyle(node).aspectRatio === "auto" &&
+  getComputedStyle(node).visibility === "visible";
+
+const spillsFrom = (
+  host: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const box = rectOf(host, ctx);
+
+  return (
+    box.left < text.right &&
+    box.right > text.left &&
+    (text.top < box.top - 1 || text.bottom > box.bottom + 1)
+  );
+};
+
+const sharesCell = (
+  el: Element,
+  { gridArea }: CSSStyleDeclaration,
+  waiting: readonly Element[]
+): boolean =>
+  !gridArea.startsWith("auto") &&
+  waiting.some((node) => {
+    const grid = flatParentOf(el);
+    const cell =
+      grid !== null && getComputedStyle(grid).display.endsWith("grid")
+        ? [...grid.children].find((kid) => kid.contains(node))
+        : undefined;
+
+    return (
+      cell !== undefined &&
+      cell !== el &&
+      getComputedStyle(cell).gridArea === gridArea
+    );
+  });
+
+const hungOverPicture = (
+  el: Element,
+  text: DOMRect,
+  { floor, images }: { floor: Element | null; images: readonly Element[] },
+  ctx: RuleContext
+): boolean => {
+  const waiting = images.filter((node) => unsized(node, text, ctx));
+  let free: ReturnType<typeof freeOf> = "";
+
+  if (waiting.length === 0) {
+    return false;
+  }
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (free === "absolute" && freed(free, style) === "") {
+      const host = at;
+
+      if (
+        spillsFrom(host, text, ctx) &&
+        waiting.some((node) => host.contains(node) && !node.contains(el))
+      ) {
+        return true;
+      }
+
+      free = "";
+    }
+
+    if (sharesCell(at, style, waiting)) {
+      return true;
+    }
+
+    if (at === floor) {
+      return false;
+    }
+
+    free = freeOf(free, style);
+  }
+
+  return false;
+};
+
 const awaitsPicture = (
   el: Element,
   found: Finding | null,
@@ -15701,7 +16040,7 @@ const awaitsPicture = (
       (node.contains(el)
         ? floor === null || floor.contains(node)
         : underText(node, el, floor))
-  )
+  ) || hungOverPicture(el, text, { floor, images }, ctx)
     ? { ...found, reason: MEDIA_REASON, tier: "review" }
     : found;
 };
@@ -15720,7 +16059,7 @@ const fadesIn = (el: Element): boolean => {
   return (
     willChange.includes("opacity") ||
     SETS_UP_FADE.test(attrOf(el, "style") ?? "") ||
-    Element.prototype.getAnimations.call(el).length > 0 ||
+    playingOn(el).length > 0 ||
     argsOfList(transitionProperty).some(
       (name, at) =>
         name.trim() === "opacity" && cycled(spans, at, "0s").trim() !== "0s"
@@ -15990,7 +16329,7 @@ const barelyThere = (el: Element, ctx: RuleContext): boolean => {
 
     if (opacity < 1) {
       left *= opacity;
-      still &&= Element.prototype.getAnimations.call(at).length === 0;
+      still &&= playingOn(at).length === 0;
     }
   }
 
@@ -16056,11 +16395,17 @@ const atHome = (
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
+  const rests = atRest();
+
+  if (rests) {
+    restNow(ctx);
+  }
+
   if (pinHolder(el) === null) {
     return found;
   }
 
-  if (!atRest()) {
+  if (!rests) {
     return found?.tier === "certain" && swaysUnder(el, ctx)
       ? { ...found, reason: COVERED_REASON, tier: "review" }
       : found;
@@ -16425,6 +16770,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [COVERED_REASON]: COVERED_LINE,
   [FIRST_LINE_REASON]: "A ::first-line rule changes the color",
   [FRAME_REASON]: "Text sits on a border image",
+  [RIM_REASON]: "Text sits on a border",
   [IMAGE_REASON]: "Text sits on an image or gradient",
   [INLINE_REASON]: "An inline background may not reach",
   [MASK_REASON]: "A mask fades the text",

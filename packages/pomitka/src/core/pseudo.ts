@@ -4,7 +4,7 @@ import type { FlatSheet, Scope } from "./css-rules";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { attrOf, matchesOf, slotOf } from "./el";
-import { inEpoch, indexIn } from "./epoch";
+import { indexIn } from "./epoch";
 
 type Candidate = {
   style: CSSStyleDeclaration;
@@ -246,6 +246,27 @@ const keyOf = (host: string, quirks: boolean): string => {
   return key;
 };
 
+const KEYED = new WeakMap<Candidate, readonly (readonly [string, string])[]>();
+
+const keyedOf = (
+  candidate: Candidate,
+  quirks: boolean
+): readonly (readonly [string, string])[] => {
+  const known = KEYED.get(candidate);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const keyed = hostsOf(candidate.selector).map(
+    (host) => [keyOf(host, quirks), host] as const
+  );
+
+  KEYED.set(candidate, keyed);
+
+  return keyed;
+};
+
 const generates = (style: CSSStyleDeclaration): boolean => {
   const animation = style.getPropertyValue("animation-name").trim();
 
@@ -288,10 +309,11 @@ const hostsIn = (
         return ALL;
       }
 
-      for (const { media, selector, style } of candidates) {
+      for (const candidate of candidates) {
+        const { media, style } = candidate;
+
         if (test(style) && applies(media)) {
-          for (const host of hostsOf(selector)) {
-            const key = keyOf(host, quirks);
+          for (const [key, host] of keyedOf(candidate, quirks)) {
             const list = lists.get(key) ?? new Set();
 
             lists.set(key, list.add(host));
@@ -345,32 +367,21 @@ const hostedBy = (
   name: string,
   test: (style: CSSStyleDeclaration) => boolean
 ): boolean => {
-  if (
-    el.getRootNode() !== document ||
-    slotOf(el) !== null ||
-    tagOf(el).includes("-") ||
-    ctx.shadowRootOf(el) !== null
-  ) {
-    return true;
-  }
-
   const hosts = ctx.pass(name, () => hostsIn(document, test));
 
-  if (hosts === ALL) {
-    return true;
-  }
-
-  const memo = inEpoch()
-    ? indexIn(name, hosts, () => new Map<Element, boolean>())
-    : null;
-  let found = memo?.get(el);
-
-  if (found === undefined) {
-    found = keysOf(el, hosts).some((key) => matchIn(el, key, hosts));
-    memo?.set(el, found);
-  }
-
-  return found;
+  return (
+    hosts === ALL ||
+    indexIn(
+      name,
+      el,
+      () =>
+        el.getRootNode() !== document ||
+        slotOf(el) !== null ||
+        tagOf(el).includes("-") ||
+        ctx.shadowRootOf(el) !== null ||
+        keysOf(el, hosts).some((key) => matchIn(el, key, hosts))
+    )
+  );
 };
 
 const mayHavePseudos = (el: Element, ctx: RuleContext): boolean =>

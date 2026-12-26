@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { dropEpoch } from "../src/core/epoch";
 import { contrast } from "../src/rules/contrast";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
@@ -18,6 +19,7 @@ const revealing: Rule = {
   check: (el, ctx) => {
     if (el.id === "go") {
       document.querySelector(".card")?.classList.add("in");
+      dropEpoch();
     }
 
     return contrast.check?.(el, ctx) ?? null;

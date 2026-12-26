@@ -1,3 +1,4 @@
+import { playingOn } from "./animated";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { flatSheet, sheetsFor } from "./css-rules";
@@ -160,9 +161,8 @@ const keysIn = (animations: readonly Animation[]): Keys[][] =>
   );
 
 const animatesForever = (node: Element, names: RegExp): boolean =>
-  keysIn(Element.prototype.getAnimations.call(node).filter(everlasting)).some(
-    (frames) =>
-      frames.some((keys) => Object.keys(keys).some((name) => names.test(name)))
+  keysIn(playingOn(node).filter(everlasting)).some((frames) =>
+    frames.some((keys) => Object.keys(keys).some((name) => names.test(name)))
   );
 
 const camel = (name: string): string =>

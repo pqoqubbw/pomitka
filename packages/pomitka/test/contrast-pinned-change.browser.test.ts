@@ -483,6 +483,10 @@ const toggle = (): void => {
   header()?.classList.toggle("on", window.scrollY > 40);
 };
 
+const stick = (): void => {
+  header()?.classList.toggle("stuck", window.scrollY > 0);
+};
+
 const turn = (): void => {
   document.documentElement.classList.toggle("pale", window.scrollY > 100);
 };
@@ -716,5 +720,72 @@ describe("the cause of a change under pinned text", () => {
     await scrolledTo(300);
 
     await expect(seenFor(engine, 2500)).resolves.toStrictEqual([""]);
+  });
+
+  it("asks about a header that sticks on scroll over a banner the page moves through its stylesheet", async () => {
+    document.body.innerHTML = `<style>
+        header { position: absolute; inset: 0 0 auto 0; z-index: 10 }
+        header.stuck { position: fixed }
+        .banner { height: 600px; background: #111; transform: translateY(0px) }
+      </style>
+      <header>${words("#999")}</header>
+      <div class="banner"></div>
+      <div style="background: #fff">${LONG}</div>`;
+
+    const rule = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .find(
+        (item): item is CSSStyleRule =>
+          item instanceof CSSStyleRule && item.selectorText === ".banner"
+      );
+
+    const lag = (): void => {
+      stick();
+
+      rule?.style.setProperty(
+        "transform",
+        `translateY(${-window.scrollY * 0.4}px)`
+      );
+    };
+
+    window.addEventListener("scroll", lag);
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      expect(tiersIn(engine)).toBe(REPLAYS ? "" : "review");
+
+      await scrolledTo(500);
+
+      await expect(seenFor(engine, 1500)).resolves.not.toContain("certain");
+    } finally {
+      window.removeEventListener("scroll", lag);
+    }
+  });
+
+  it("keeps the failure of a button in a header that sticks on scroll while a tucked panel over it stays where it is (innovativelearninghub.com)", async () => {
+    document.body.innerHTML = `<style>
+        header { position: absolute; inset: 0 0 auto 0; z-index: 10 }
+        header.stuck { position: fixed }
+        aside { position: absolute; inset: 0 0 auto 0; height: 34px; background: #222; z-index: 11; transform: translateY(-34px) }
+        a { display: inline-block; padding: 6px 20px; background: #fec20b }
+      </style>
+      <aside></aside>
+      <header><a>${words("#fff")}</a></header>
+      <div style="background: #fff">${LONG}</div>`;
+
+    window.addEventListener("scroll", stick);
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      expect(tiersIn(engine)).toBe("certain");
+
+      await scrolledTo(300);
+
+      await expect(seenFor(engine, 1500)).resolves.toStrictEqual(["certain"]);
+    } finally {
+      window.removeEventListener("scroll", stick);
+    }
   });
 });

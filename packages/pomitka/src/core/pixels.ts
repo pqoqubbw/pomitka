@@ -805,6 +805,66 @@ const note = (
   }
 };
 
+const ENDS = new Uint8ClampedArray(8).fill(BYTE);
+
+const readRun = (
+  data: Uint8ClampedArray,
+  { cell, from, to }: { cell: number; from: number; to: number },
+  { soft, solid }: { soft: Box; solid: Box },
+  cells: Uint8Array | null
+): boolean => {
+  let clear = false;
+  let opaque = false;
+  let r = BYTE;
+  let g = BYTE;
+  let b = BYTE;
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+
+  for (let at = from; at < to; at += 4) {
+    const alpha = data[at + 3] ?? 0;
+
+    if (alpha === BYTE) {
+      const x = data[at] ?? 0;
+      const y = data[at + 1] ?? 0;
+      const z = data[at + 2] ?? 0;
+
+      opaque = true;
+      r = Math.min(r, x);
+      g = Math.min(g, y);
+      b = Math.min(b, z);
+      red = Math.max(red, x);
+      green = Math.max(green, y);
+      blue = Math.max(blue, z);
+    } else {
+      clear ||= alpha === 0;
+
+      if (alpha > 0) {
+        widen(soft, data, at);
+      }
+
+      if (cells !== null) {
+        note(cells, cell, data, at);
+      }
+    }
+  }
+
+  if (opaque) {
+    ENDS.set([r, g, b, BYTE, red, green, blue, BYTE]);
+
+    for (const at of [0, 4]) {
+      widen(solid, ENDS, at);
+
+      if (cells !== null) {
+        note(cells, cell, ENDS, at);
+      }
+    }
+  }
+
+  return clear;
+};
+
 const scan = async (
   picture: ImageBitmap,
   svg: boolean,
@@ -823,8 +883,8 @@ const scan = async (
     return null;
   }
 
-  const solid = newBox();
-  const soft = newBox();
+  const sums = { soft: newBox(), solid: newBox() };
+  const { soft, solid } = sums;
   const cols = Math.ceil(width / CELL);
   const cells =
     url === null
@@ -841,26 +901,15 @@ const scan = async (
 
     const { data } = paint.getImageData(0, 0, width, count);
 
-    for (let at = 0; at < data.length; at += 4) {
-      const alpha = data[at + 3] ?? 0;
+    for (let y = 0; y < count; y += 1) {
+      const base = Math.floor((top + y) / CELL) * cols;
 
-      if (alpha === 0) {
-        clear = true;
-      } else {
-        widen(alpha === BYTE ? solid : soft, data, at);
-      }
+      for (let col = 0; col < cols; col += 1) {
+        const from = (y * width + col * CELL) * 4;
+        const to = Math.min(from + CELL * 4, (y + 1) * width * 4);
 
-      if (cells !== null) {
-        const pixel = at / 4;
-        const x = pixel % width;
-        const y = top + Math.floor(pixel / width);
-
-        note(
-          cells,
-          Math.floor(y / CELL) * cols + Math.floor(x / CELL),
-          data,
-          at
-        );
+        clear =
+          readRun(data, { cell: base + col, from, to }, sums, cells) || clear;
       }
     }
 
