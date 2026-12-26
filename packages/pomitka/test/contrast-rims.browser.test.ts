@@ -8,13 +8,19 @@ import { settle } from "./settle";
 
 const engines: Engine[] = [];
 
-const verdictOf = async (css: string, html: string): Promise<string> => {
+const verdictOf = async (
+  css: string,
+  html: string,
+  before?: () => void
+): Promise<string> => {
   document.body.innerHTML = `<style>
     .bar { font: 16px/24px Arial; background: #fff; }
     .bar > div { height: 40px; }
     .bar nav { height: 40px; }
     .bar p { margin: 0; padding: 0 20px; }
     ${css}</style><div class="bar">${html}</div>`;
+
+  before?.();
 
   const engine = await audit("aa", [contrast]);
 
@@ -178,32 +184,44 @@ describe("text over the border of its container", () => {
   );
 
   it("never fails fixed words over a border in a fixed layer on a scrolled page", async () => {
-    document.documentElement.scrollTop = 0;
+    await expect(
+      verdictOf(
+        ".layer { background: #fff; inset: 0; position: fixed; } .layer div { border-top: 40px solid #222; height: 200px; margin: 0 20px; } #text { color: #fff; left: 40px; position: fixed; top: 8px; } .bar .tall { height: 4000px; }",
+        '<div class="tall"></div><div class="layer"><div><span id="text">Close</span></div></div>',
+        () => {
+          scrollTo(0, 500);
+        }
+      )
+    ).resolves.toBe("review");
 
-    const verdict = verdictOf(
-      ".layer { background: #fff; inset: 0; position: fixed; } .layer div { border-top: 40px solid #222; height: 200px; margin: 0 20px; } #text { color: #fff; left: 40px; position: fixed; top: 8px; } .tall { height: 4000px; }",
-      '<div class="tall"></div><div class="layer"><div><span id="text">Close</span></div></div>'
-    );
+    expect(scrollY).toBe(500);
 
-    scrollTo(0, 500);
-
-    await expect(verdict).resolves.not.toBe("certain");
     scrollTo(0, 0);
   });
 
   it.each([0, 60])(
     "asks about words that a scroller carries over a border below it (offset %s)",
     async (offset) => {
-      const verdict = verdictOf(
-        ".card { border-bottom: 40px solid #000; height: 60px; } .port { height: 100px; overflow: auto; } .port div { height: 72px; } .port i { display: block; height: 300px; } #text { color: #333; }",
-        '<section class="card"><div class="port"><div></div><p id="text">Traffic and weather</p><i></i></div></section>'
-      );
-
-      document.querySelector(".port")?.scrollTo(0, offset);
-
-      await expect(verdict).resolves.toBe("review");
+      await expect(
+        verdictOf(
+          ".card { border-bottom: 40px solid #000; height: 60px; } .port { height: 100px; overflow: auto; } .port div { height: 72px; } .port i { display: block; height: 300px; } #text { color: #333; }",
+          '<section class="card"><div class="port"><div></div><p id="text">Traffic and weather</p><i></i></div></section>',
+          () => {
+            document.querySelector(".port")?.scrollTo(0, offset);
+          }
+        )
+      ).resolves.toBe("review");
     }
   );
+
+  it("ignores the border of a table row that the browser does not paint", async () => {
+    await expect(
+      verdictOf(
+        "table { background: #fff; border-spacing: 0; } tr { border-bottom: 12px solid #333; } td { color: #333; padding: 0; }",
+        '<table><tr><td id="text">Traffic and weather</td></tr><tr><td>b</td></tr></table>'
+      )
+    ).resolves.toBe("pass");
+  });
 
   it.each([
     [
@@ -223,12 +241,21 @@ describe("text over the border of its container", () => {
     ).resolves.not.toBe("certain");
   });
 
-  it("never fails a tooltip that leaves the scroller it is written in", async () => {
-    await expect(
-      verdictOf(
-        ".card { height: 24px; position: relative; } .dark { background: #000; height: 30px; left: 0; position: absolute; right: 0; top: 24px; } .port { height: 24px; overflow: auto; } .port i { display: block; height: 90px; } #text { color: #fff; left: 4px; position: absolute; top: 26px; }",
-        '<section class="card"><b class="dark"></b><div class="port"><span id="text">Copy the link</span><i></i></div></section>'
-      )
-    ).resolves.toBe("review");
-  });
+  it.each([
+    [
+      "a dark panel",
+      ".dark { background: #000; height: 30px; left: 0; position: absolute; right: 0; top: 24px; }",
+    ],
+    ["the border of its card", ".card { border-bottom: 30px solid #000; }"],
+  ])(
+    "never fails a tooltip that leaves the scroller it is written in and lies on %s",
+    async (_name, css) => {
+      await expect(
+        verdictOf(
+          `.card { background: #fff; height: 24px; position: relative; } .port { height: 24px; overflow: auto; } .port i { display: block; height: 90px; } #text { color: #fff; left: 4px; position: absolute; top: 26px; } ${css}`,
+          '<section class="card"><b class="dark"></b><div class="port"><span id="text">Copy the link</span><i></i></div></section>'
+        )
+      ).resolves.toBe("review");
+    }
+  );
 });
