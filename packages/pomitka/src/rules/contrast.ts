@@ -29,6 +29,7 @@ import {
   freeOf,
   isVeil,
   mightBeCovered,
+  opensBehind,
   inkOver,
   outOfReach,
   reachStop,
@@ -16280,6 +16281,27 @@ const unlaidFill = (el: Element, ctx: RuleContext): boolean => {
   );
 };
 
+const restsBelow = (el: Element, ctx: RuleContext): boolean => {
+  let top = rectOf(el, ctx).top + ctx.win.scrollY;
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (onCanvas(at, ctx)) {
+      break;
+    }
+
+    if (readLayer(at, ctx).bg.a >= 1) {
+      return false;
+    }
+
+    top += at.scrollTop;
+  }
+
+  return top >= ctx.win.innerHeight;
+};
+
+const meetsLater = (el: Element, ctx: RuleContext): boolean =>
+  opensBehind(ctx) && pinHolder(el) === null && restsBelow(el, ctx);
+
 const asked = (found: Finding | null): Finding | null =>
   found?.tier === "certain" ? unlaidOf(found) : found;
 
@@ -16289,8 +16311,16 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (unlaid === null) {
     const found = checkNow(el, ctx);
 
-    return found?.tier === "certain" && unlaidFill(el, ctx)
-      ? asked(found)
+    if (found?.tier !== "certain") {
+      return found;
+    }
+
+    if (unlaidFill(el, ctx)) {
+      return asked(found);
+    }
+
+    return meetsLater(el, ctx)
+      ? { ...found, reason: COVERED_REASON, tier: "review" }
       : found;
   }
 

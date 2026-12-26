@@ -757,3 +757,74 @@ describe("contrast under an overlay canvas", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });
+
+const pale = (expected: string, css = ""): string =>
+  `<p data-expect="contrast:${expected}" style="margin: 20px; font: 16px/24px Arial; color: rgb(249, 249, 249); ${css}">Creative approach</p>`;
+
+const opened = (layer: string, below: string): string =>
+  `<style>body { background: #fff }</style><div style="${layer}; position: fixed; inset: 0; background: rgb(47, 57, 211)"></div>
+  ${pale("certain")}<div style="height: 2000px"></div>${below}<div style="height: 2000px"></div>`;
+
+const CARD_BELOW = `<div style="padding: 10px; background: #fff">${pale("certain")}</div>`;
+
+const INKED =
+  '<p style="margin: 20px; font: 16px/24px Arial; color: rgb(20, 20, 20)">Trusted by teams</p>';
+
+describe("contrast over a background a clip still hides", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    reset();
+  });
+
+  it.each([
+    [
+      "amxrtb.com a blue layer behind the page opens from a circle on scroll",
+      opened(
+        "z-index: -1; clip-path: circle(0px)",
+        pale("review") + CARD_BELOW + INKED
+      ),
+    ],
+    [
+      "amxrtb.com the circle waits below the window",
+      opened(
+        "z-index: -1; clip-path: circle(30px at 50% 200%)",
+        pale("review") + CARD_BELOW + INKED
+      )
+        .replace(
+          'data-expect="contrast:certain"',
+          'data-expect="contrast:certain" data-expect-webkit="contrast:review"'
+        )
+        .replace(
+          INKED,
+          INKED.replace("<p ", '<p data-expect-webkit="contrast:review" ')
+        ),
+    ],
+    [
+      "the page scrolls inside its own box",
+      `<style>body { background: #fff }</style><div style="position: fixed; inset: 0; z-index: -1; clip-path: circle(0px); background: rgb(47, 57, 211)"></div><div data-shell style="height: 100vh; overflow: auto">${pale("certain")}<div style="height: 2000px"></div>${pale("review")}<div style="height: 2000px"></div></div>`,
+    ],
+    [
+      "a closed panel above the page is no background",
+      opened("z-index: 5; clip-path: circle(0px)", pale("certain")),
+    ],
+    [
+      "the backdrop of a closed dialog is no background",
+      opened("z-index: -1; visibility: hidden", pale("certain")),
+    ],
+  ])("%s", async (_name, html) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    scrollTo(0, 1600.5);
+    document.querySelector("[data-shell]")?.scrollTo(0, 1600.5);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});
