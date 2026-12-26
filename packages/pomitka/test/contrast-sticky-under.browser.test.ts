@@ -23,6 +23,17 @@ const GRAY = '<div style="height: 100%; background: #999"></div>';
 const DRAWN =
   '<svg viewBox="0 0 64 64" preserveAspectRatio="xMidYMid slice" style="display: block; width: 100%; height: 100%"><rect width="64" height="64" fill="#999"/></svg>';
 
+const stage = (box: string): string =>
+  `<div style="position: relative; height: 1600px; margin-top: -60px">
+    <div style="position: sticky; top: 0; height: 500px; background: #fff">
+      <div style="position: absolute; left: 0; right: 0; ${box}; background: #777"></div>
+    </div>
+  </div>
+  <div style="height: 1500px"></div>`;
+
+const bar = (style: string, expects: string): string =>
+  `<header style="${style}; z-index: 5; height: 60px"><p style="margin: 0; padding: 20px; font: 14px/20px Arial; color: #333" ${expects}>Pricing</p></header>`;
+
 describe("text over a sticky layer of its own section", () => {
   let engine: Engine | null = null;
 
@@ -138,5 +149,73 @@ describe("text over a sticky layer of its own section", () => {
     }
 
     expect(answers).toStrictEqual([0, 0, 0]);
+  });
+
+  it("ignores the sticky strip a section starts with once the text sits below it (palette.dev)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .strip { padding: 40px 24px; background: #000; font: 16px/24px Arial }
+        .strip::before { content: ""; display: block; position: sticky; top: 0; z-index: 45; width: 100vw; height: 80px; margin-left: -24px; background: #000 }
+        .strip p { margin: 0 }
+      </style>
+      <div style="height: 80px"></div>
+      <section class="strip">
+        <div style="position: relative; height: 1200px">
+          <div style="position: absolute; top: 40px"><p style="color: #fafafa" data-expect="">Lifted out of the flow</p><p style="color: #555" data-expect="contrast:certain">Too dark</p></div>
+          <div style="position: absolute; top: -60px"><p style="color: #fafafa" ${REVIEW}>Under the strip</p></div>
+        </div>
+      </section>
+      <div style="height: 1500px"></div>`;
+
+    for (const top of [0, 240.5, 0]) {
+      scrollTo(0, top);
+      engine?.stop();
+      // eslint-disable-next-line no-await-in-loop
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa"), `scroll ${top}`).toStrictEqual([]);
+    }
+
+    scrollTo(0, 0);
+  });
+
+  it.each([
+    [
+      "asks about a header that scrolls away over a box",
+      `${bar("position: relative", REVIEW)}${stage("top: 0; height: 50px")}`,
+    ],
+    [
+      "asks about a sticky header over a box",
+      `${bar("position: sticky; top: 0", REVIEW)}${stage("top: 0; height: 50px")}`,
+    ],
+    [
+      "asks about a fixed label that a box in a padded section reaches",
+      `${bar("position: fixed; top: 250px; left: 40px", REVIEW)}<section style="padding: 96px 0; height: 1800px; background: #fff"><div style="position: sticky; top: 0; height: 500px; background: #fff"><div style="position: absolute; top: 24px; left: 24px; width: 320px; height: 200px; background: #777"></div></div></section><div style="height: 2500px"></div>`,
+    ],
+    [
+      "asks about text that scrolls up over a sticky strip drawn below it",
+      `<style>.under::before { content: ""; display: block; position: sticky; top: 0; height: 80px; background: #777 }</style>
+      <section class="under" style="height: 2000px; background: #fff"><div style="position: relative; height: 1000px"><p style="position: absolute; top: 200px; margin: 0; font: 16px/24px Arial; color: #333" ${REVIEW}>Pricing</p></div></section>
+      <div style="height: 1500px"></div>`,
+    ],
+    [
+      "asks about text raised above a sticky strip with a z-index",
+      `<style>.raised::before { content: ""; display: block; position: sticky; top: 0; z-index: 2; height: 80px; background: #777 }</style>
+      <section class="raised" style="height: 2000px; background: #fff"><div style="position: relative; z-index: 3; height: 1000px"><p style="position: absolute; top: 200px; margin: 0; font: 16px/24px Arial; color: #333" ${REVIEW}>Pricing</p></div></section>
+      <div style="height: 1500px"></div>`,
+    ],
+  ])("%s at every scroll position", async (_, html) => {
+    document.body.innerHTML = html;
+
+    for (const top of [0, 220.5, 900, 0]) {
+      scrollTo(0, top);
+      engine?.stop();
+      // eslint-disable-next-line no-await-in-loop
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa"), `scroll ${top}`).toStrictEqual([]);
+    }
+
+    scrollTo(0, 0);
   });
 });

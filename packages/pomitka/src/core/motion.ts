@@ -578,7 +578,58 @@ const stirring = (animation: Animation): boolean => {
   );
 };
 
-const seenOf = (animation: Animation): Seen | null => {
+const begun = ({ currentTime, effect }: Animation): boolean =>
+  typeof currentTime === "number" &&
+  currentTime > Math.max(0, effect?.getTiming().delay ?? 0) &&
+  !matchMedia(REDUCE_QUERY).matches;
+
+const haltedOf = (target: Element, effect: KeyframeEffect): Seen | null => {
+  const { direction, progress } = effect.getComputedTiming();
+  const values = valuesOf(effect);
+  const now = Number(getComputedStyle(target).opacity);
+  const end = values?.at(-1);
+
+  if (typeof progress !== "number" || progress >= 1) {
+    return null;
+  }
+
+  if (end === undefined || direction !== "normal") {
+    return { kind: "moving" };
+  }
+
+  return now === end
+    ? null
+    : {
+        kind: "range",
+        range: { el: target, leave: null, scrolled: true, values: [now, end] },
+      };
+};
+
+const pausedOn = (animation: Animation): Seen | null => {
+  const { effect } = animation;
+
+  if (
+    !(effect instanceof KeyframeEffect) ||
+    effect.target === null ||
+    effect.pseudoElement !== null ||
+    effect.getTiming().iterations === Number.POSITIVE_INFINITY ||
+    !begun(animation)
+  ) {
+    return null;
+  }
+
+  const keys = ownKeys(
+    new Set(effect.getKeyframes().flatMap((frame) => Object.keys(frame)))
+  );
+
+  if (!keys.includes("opacity")) {
+    return null;
+  }
+
+  return fadesOnly(keys) ? haltedOf(effect.target, effect) : { kind: "moving" };
+};
+
+const playingOn = (animation: Animation): Seen | null => {
   const { effect, playState, timeline } = animation;
   const scrolled = timeline !== null && timeline !== DOC.timeline(document);
 
@@ -647,6 +698,11 @@ const seenOf = (animation: Animation): Seen | null => {
 
   return revealOf(animation, { effect, target: effect.target, values });
 };
+
+const seenOf = (animation: Animation): Seen | null =>
+  animation.playState === "paused" && !scrubbed(animation)
+    ? pausedOn(animation)
+    : playingOn(animation);
 
 type Loop = { from: string; jumps: boolean; to: string };
 

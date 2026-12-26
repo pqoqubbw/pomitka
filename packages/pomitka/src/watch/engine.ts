@@ -3,7 +3,7 @@ import { tick } from "../core/clock";
 import { veilsMoved } from "../core/cover";
 import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
-import { isRendered, styleOf, tagOf, textOf } from "../core/dom";
+import { isRendered, STYLE_VISIBLE, styleOf, tagOf, textOf } from "../core/dom";
 import {
   attrOf,
   closestOf,
@@ -4286,6 +4286,11 @@ const createEngine = (options: EngineOptions): Engine => {
       markShallow(el);
     } else if (el instanceof Element && el.localName === "img" && inside(el)) {
       addDamage(el);
+
+      if (hasAttrOf(el, "alt") && !el.checkVisibility(STYLE_VISIBLE)) {
+        markNameOwners(el);
+      }
+
       markPainter(el, null);
     }
   };

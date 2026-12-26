@@ -37,7 +37,7 @@ import {
 import type { Free, Tones } from "./fills";
 import { passing } from "./flakes";
 import { FOREIGN } from "./foreign";
-import { frosted, canClip, holdsAbsolute } from "./holds";
+import { frosted, canClip, holdsAbsolute, holdsFixed } from "./holds";
 import { gradientHull, stopTones } from "./hull";
 import { CLIPS, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList, frameFills, hasFrame } from "./layers";
@@ -537,6 +537,20 @@ const strokeReach = (
 
 const TEMPLATES = "clipPath, defs, marker, mask, pattern, symbol";
 
+const withheld = (part: Element, svg: Element, box: DOMRect): boolean => {
+  if (box.width > 0 || box.height > 0) {
+    return false;
+  }
+
+  for (let at: Element | null = part; at && at !== svg; at = at.parentElement) {
+    if (getComputedStyle(at).display === "none") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const drawnBox = (el: Element): DOMRect => {
   const own = el.getBoundingClientRect();
 
@@ -553,18 +567,17 @@ const drawnBox = (el: Element): DOMRect => {
   let { bottom, left, right, top } = own;
 
   for (const part of el.querySelectorAll("*")) {
-    const style = getComputedStyle(part);
     const box = part.getBoundingClientRect();
 
     if (
       !DRAWN.has(tagOf(part)) ||
-      style.display === "none" ||
+      withheld(part, el, box) ||
       closestOf(part, TEMPLATES) !== null
     ) {
       continue;
     }
 
-    const pad = strokeReach(el, part, style);
+    const pad = strokeReach(el, part, getComputedStyle(part));
 
     if (pad > 1 || !staysIn(box, own)) {
       left = Math.min(left, box.left - pad);
@@ -3197,8 +3210,58 @@ const roomAround = (pin: Pinned): Box => {
 
 type Spread = { boxes: Box[]; loose: Box | null };
 
+const FRAMES: ReadonlySet<string> = new Set(["auto", "hidden", "scroll"]);
+
 const flungFrom = (el: Element, ctx: RuleContext): DOMRect[] =>
   mayHavePseudos(el, ctx) && drawnPseudo(el) ? pseudoReach(el) : [];
+
+const framesOwn = (el: Element, s: CSSStyleDeclaration): boolean =>
+  FRAMES.has(s.overflowX) && FRAMES.has(s.overflowY) && canClip(el, s);
+
+const RAISED = "dialog:modal, :popover-open, :fullscreen";
+
+const leaves = (
+  { el }: Painter,
+  pin: Element,
+  s: CSSStyleDeclaration
+): boolean => {
+  const fixes = !holdsFixed(s);
+
+  if (
+    fixes &&
+    PSEUDOS.some((side) => getComputedStyle(el, side).position === "fixed")
+  ) {
+    return true;
+  }
+
+  for (let at: Element | null = el; at && at !== pin; at = flatParentOf(at)) {
+    if (
+      (fixes && getComputedStyle(at).position === "fixed") ||
+      matchesOf(at, RAISED)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+type Held = { box: Box; painter: Painter };
+
+const framedBy = (
+  pin: Element,
+  s: CSSStyleDeclaration,
+  rect: DOMRect,
+  held: readonly Held[]
+): Box[] => {
+  const frame = boxOf(rect);
+  const past = held.filter(({ box }) => !contains(frame, box));
+  const free = past.filter(({ painter }) => leaves(painter, pin, s));
+
+  return past.length === free.length
+    ? held.map(({ box }) => box)
+    : [frame, ...free.map(({ box }) => box)];
+};
 
 const boxesIn = (
   pin: Pinned,
@@ -3226,16 +3289,20 @@ const boxesIn = (
     pin.el.contains(target)
   );
 
+  const held = [...inner]
+    .filter(
+      (painter) =>
+        !empty(painter.box) &&
+        (!ghostOf(painter, index, seen) ||
+          movers.some((target) => target.contains(painter.el)))
+    )
+    .map((painter) => ({ box: shift(painter.box, -o.x, -o.y), painter }));
+
   return [
     ...own,
-    ...[...inner]
-      .filter(
-        (painter) =>
-          !empty(painter.box) &&
-          (!ghostOf(painter, index, seen) ||
-            movers.some((target) => target.contains(painter.el)))
-      )
-      .map((painter) => shift(painter.box, -o.x, -o.y)),
+    ...(framesOwn(pin.el, s)
+      ? framedBy(pin.el, s, rect, held)
+      : held.map(({ box }) => box)),
   ];
 };
 
@@ -4876,7 +4943,7 @@ const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
     rect.left >= end &&
     (fixed ||
       (getComputedStyle(html).direction === "ltr" && cutAcross(html))) &&
-    shelved(el, end) &&
+    (shelved(el, end) || (fixed && el.getBoundingClientRect().left < end)) &&
     !carried(el)
   );
 };
@@ -5222,9 +5289,7 @@ const crowdsOn = (ctx: RuleContext): readonly (readonly Element[])[] =>
       .map(({ els }) => els);
   });
 
-const TOP_LAYER = "dialog:modal, :popover-open, :fullscreen";
-
-const DIALOGS = `${TOP_LAYER}, dialog, [role~="dialog" i], [role~="alertdialog" i], [aria-modal="true" i]`;
+const DIALOGS = `${RAISED}, dialog, [role~="dialog" i], [role~="alertdialog" i], [aria-modal="true" i]`;
 
 const fadesForever = (el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
@@ -5262,7 +5327,7 @@ const stillDims = (veil: Element): boolean => {
 };
 
 const dimsWords = (veil: Element, ctx: RuleContext): boolean => {
-  if (matchesOf(veil, TOP_LAYER)) {
+  if (matchesOf(veil, RAISED)) {
     return true;
   }
 
@@ -5380,10 +5445,10 @@ const veiled = (el: Element, ctx: RuleContext): boolean => {
     return false;
   }
 
-  const lifted = flatClosestOf(el, TOP_LAYER) !== null;
+  const lifted = flatClosestOf(el, RAISED) !== null;
 
   return veils.some(
-    (veil) => (!lifted && matchesOf(veil, TOP_LAYER)) || paintsAbove(veil, el)
+    (veil) => (!lifted && matchesOf(veil, RAISED)) || paintsAbove(veil, el)
   );
 };
 

@@ -19,6 +19,7 @@ import {
   isInert,
   isInvisible,
   isRendered,
+  STYLE_VISIBLE,
 } from "../core/dom";
 import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
 import { FIELD_TAGS } from "../core/keywords";
@@ -97,6 +98,9 @@ const GLYPH_REASON =
 const GLYPHS: Readonly<RegExp> = /^[\p{Co}\s]+$/u;
 
 const LINE_MAX = 40;
+
+const UNLOADED_REASON =
+  "its name is the alt of a hidden image that has not loaded yet";
 
 const STATUS_REASON = "status indicators are often described by nearby text";
 
@@ -312,6 +316,37 @@ const asked = (role: string, reason: string): Finding => ({
   tier: "review",
 });
 
+const DEFERRED = /^data-.*src/u;
+
+const arriving = (img: HTMLImageElement): boolean =>
+  !img.complete ||
+  (img.naturalWidth === 0 &&
+    !filled(img, "src") &&
+    !filled(img, "srcset") &&
+    img.getAttributeNames().some((name) => DEFERRED.test(name)));
+
+const naming = (img: Element): img is HTMLImageElement =>
+  img instanceof HTMLImageElement &&
+  filled(img, "alt") &&
+  img.checkVisibility() &&
+  !img.checkVisibility(STYLE_VISIBLE) &&
+  !isAriaHidden(img) &&
+  arriving(img);
+
+const pictureIn = (el: Element): Finding | "loading" | null => {
+  const pending = NAME_FROM_CONTENT.has(roleOf(el))
+    ? [...el.querySelectorAll("img[alt]")].filter(naming)
+    : [];
+
+  if (pending.length === 0) {
+    return null;
+  }
+
+  return pending.some((img) => !img.complete && img.loading !== "lazy")
+    ? "loading"
+    : asked(roleOf(el), UNLOADED_REASON);
+};
+
 const doubtOf = (
   el: Element,
   role: string,
@@ -338,6 +373,24 @@ const doubtOf = (
   }
 
   return STATUS_ROLES.has(role) ? STATUS_REASON : null;
+};
+
+const unnamed = (
+  el: Element,
+  role: string,
+  named: ReturnType<typeof accessibleName>
+): Finding | null => {
+  const picture = pictureIn(el);
+
+  if (picture !== null) {
+    return picture === "loading" ? null : picture;
+  }
+
+  const reason = doubtOf(el, role, named);
+
+  return reason === null
+    ? { data: { role }, rule: RULE_ID, tier: "certain" }
+    : asked(role, reason);
 };
 
 const check = (el: Element): Finding | Finding[] | null => {
@@ -381,11 +434,7 @@ const check = (el: Element): Finding | Finding[] | null => {
     return OPTIONAL_ROLES.has(role) ? null : asked(role, INVISIBLE_REASON);
   }
 
-  const reason = doubtOf(el, role, named);
-
-  return reason === null
-    ? { data: { role }, rule: RULE_ID, tier: "certain" }
-    : asked(role, reason);
+  return unnamed(el, role, named);
 };
 
 const headline = (issue: Issue): string =>
@@ -398,6 +447,7 @@ const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
   [UNSURE_REASON, "Its name may come from shadow DOM"],
   [TOOLTIP_REASON, "Tooltip text often arrives on open"],
   [STATUS_REASON, "Often described by nearby text"],
+  [UNLOADED_REASON, "Named by an image that hasn't loaded"],
   [TITLE_REASON, "Its icon has a title that some browsers skip"],
   [GLYPH_REASON, "An icon font character isn't a word"],
   [CROSS_ROOT_REASON, "Its label is outside its shadow root"],

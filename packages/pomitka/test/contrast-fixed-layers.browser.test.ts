@@ -515,6 +515,65 @@ const photo = (): string => {
   return `<img alt="" src="${canvas.toDataURL("image/png")}" style="display: block; width: 100%; height: 100%">`;
 };
 
+const stripes = (dark: number, light: number, wide: number): string => {
+  const sheet = document.createElement("canvas");
+  const pen = sheet.getContext("2d");
+
+  sheet.width = wide;
+  sheet.height = wide / 2;
+
+  if (pen !== null) {
+    pen.fillStyle = `rgb(${dark}, ${dark}, ${dark})`;
+    pen.fillRect(0, 0, wide, wide);
+    pen.fillStyle = `rgb(${light}, ${light}, ${light})`;
+
+    for (let left = 0; left < wide; left += 8) {
+      pen.fillRect(left, 0, 4, wide);
+    }
+  }
+
+  return `url(${sheet.toDataURL("image/png")})`;
+};
+
+describe("contrast over an opaque image in a fixed layer", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    reset();
+  });
+
+  it.for([
+    { dark: 0, light: 255, size: "auto", want: "review", wide: 8 },
+    {
+      dark: 90,
+      light: 140,
+      size: "cover",
+      want: REPLAYS ? "certain" : "review",
+      wide: 400,
+    },
+  ])(
+    "judges text over stripes from $dark to $light at size $size by every tone they have",
+    async ({ dark, light, size, want, wide }) => {
+      const type = `data-expect="contrast:${want}" style="color: rgb(95, 95, 95); font: 16px/24px sans-serif"`;
+
+      document.body.innerHTML = `
+        <main style="position: relative; height: 2000px; background: rgb(250, 250, 250)">
+          <div style="position: fixed; inset: -20px; background: ${stripes(dark, light, wide)} 0 0 / ${size}"></div>
+          <div style="position: relative; margin-left: 300px"><a ${type}>Reports are ready</a></div>
+          <header style="position: sticky; top: 0; z-index: 3; width: 200px"><a ${type}>Changelog</a></header>
+        </main>`;
+
+      engine = await audit("aa", [contrast]);
+
+      await replayed(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+});
+
 describe("contrast over what a fixed wrapper under the page holds", () => {
   let engine: Engine | null = null;
 
@@ -611,6 +670,14 @@ const lineIn = (color: string, want: string): string =>
 
 const FAILS = 'data-expect="contrast:certain"';
 
+const UNSURE = 'data-expect="contrast:review"';
+
+const sideMenu = (tones: string, light: string, dark: string): string => `
+  <div style="position: fixed; inset: 0; z-index: -9999; background: linear-gradient(${tones})"></div>
+  <aside style="position: relative; z-index: 50; padding-top: 100px; height: 2000px">
+    <nav style="position: sticky; top: 0; font: 16px/24px sans-serif">${lineIn("rgb(241, 245, 249)", light)}${lineIn("rgb(51, 65, 85)", dark)}</nav>
+  </aside>`;
+
 describe("contrast over a page background a fixed pseudo-element draws", () => {
   let engine: Engine | null = null;
 
@@ -625,6 +692,14 @@ describe("contrast over a page background a fixed pseudo-element draws", () => {
     [
       "localops.co text over a glow, a star and a masked grid",
       `<style>${SKY}</style>${lineIn("rgb(221, 221, 221)", ASKED)}${lineIn("rgb(68, 68, 68)", FAILS)}<div style="height: 3000px"></div>${lineIn("rgb(221, 221, 221)", ASKED)}${lineIn("rgb(68, 68, 68)", FAILS)}`,
+    ],
+    [
+      "chrome-stats.com a sticky menu over a background fixed to the screen",
+      sideMenu("rgb(15, 23, 42), rgb(30, 41, 59)", ASKED, `${FAILS} ${ASKED}`),
+    ],
+    [
+      "a sticky menu over a fixed background that turns light near the top",
+      sideMenu("rgb(235, 235, 235) 40px, rgb(15, 23, 42) 60px", UNSURE, UNSURE),
     ],
     [
       "bars over the part of a two-tone background they rest on",

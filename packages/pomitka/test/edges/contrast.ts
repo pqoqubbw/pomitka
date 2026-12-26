@@ -848,6 +848,48 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "offscreen text is not visible; ACT 24afc2 inapplicable 4 pattern",
   },
   {
+    expect: { "#t": "none" },
+    html: `<div id="t" style="position:fixed;top:300px;right:-80px;box-sizing:border-box;width:120px;padding-left:42px;font:13px/36px Arial;white-space:nowrap;color:#fff;background:#fff">Back to top</div>`,
+    name: "label that starts past the right edge of the screen (acethinker.ai)",
+    why: "only the icon end of the button shows, and no scroll brings the words in",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div id="t" style="position:fixed;top:300px;right:-80px;box-sizing:border-box;width:120px;padding-left:2px;font:13px/36px Arial;white-space:nowrap;color:#bbb;background:#fff">Back to top</div>`,
+    name: "label that the right edge of the screen cuts",
+    why: "its first letters are on screen",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:20px"><h2 id="t" style="margin:0;font:16px/24px Arial;color:#bbb">Pricing</h2></div><div style="position:fixed;top:0;left:-100vw;width:100vw;height:100vh;overflow:auto;background:#fff"><div style="position:absolute;top:0;left:100vw;width:100vw;height:100vh;background:#fff"><p style="font:16px/24px Arial;color:#222">Products</p></div></div>`,
+    name: "heading beside a closed menu that waits past the left edge (ezlynx.com)",
+    why: "the menu cuts its second level, so nothing of it is on screen",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="background:#fff;padding:20px"><h2 id="t" style="margin:0;font:16px/24px Arial;color:#bbb">Pricing</h2></div><div style="position:fixed;top:0;left:-100vw;width:100vw;height:100vh;overflow:visible;background:#fff"><div style="position:absolute;top:0;left:100vw;width:100vw;height:100vh;background:#fff"><p style="font:16px/24px Arial;color:#222">Products</p></div></div>`,
+    name: "heading under the second level of a menu that does not cut it",
+    why: "the panel lies over the heading",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="background:#fff;padding:20px;height:3000px"><p id="t" style="margin:0;width:200px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div><div style="position:fixed;top:0;left:-100vw;width:100vw;height:100vh;overflow:auto;background:#fff"><button aria-label="Menu" style="position:fixed;left:0;top:0;width:250px;height:80px;background:#222;border:0"></button></div>`,
+    name: "text under the fixed button of a closed menu",
+    why: "the overflow of the menu does not cut a fixed child",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>.tab{display:block}.tab::before{content:"";position:fixed;left:0;top:0;width:250px;height:80px;background:#222}</style><div style="background:#fff;padding:20px;height:3000px"><p id="t" style="margin:0;width:200px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div><nav style="position:fixed;top:0;left:-100vw;width:100vw;height:100vh;overflow:auto;background:#fff"><label class="tab">Menu</label></nav>`,
+    name: "text under a fixed pseudo-element in a closed menu",
+    why: "the overflow of the menu does not cut a fixed pseudo-element",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:20px;height:3000px"><p id="t" style="margin:0;width:200px;font:16px/24px Arial;color:#bbb">Reports are ready</p></div><div style="position:fixed;top:0;left:0;width:100vw;height:100vh;transform:translateX(-100%);overflow:auto;background:#fff"><button aria-label="Menu" style="position:fixed;left:100vw;top:0;width:250px;height:80px;background:#222;border:0"></button></div>`,
+    name: "text beside the fixed button of a closed menu that moved away by transform",
+    why: "a transformed menu holds its fixed child, so the overflow cuts it",
+  },
+  {
     expect: { "#t": "safe" },
     html: `<div style="position:relative;background:#fff"><p id="t" style="${BASE}color:#999">covered</p><div style="position:absolute;inset:0;background:#000"></div></div>`,
     name: "text covered by an opaque element",

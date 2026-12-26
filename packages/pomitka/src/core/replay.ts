@@ -6142,14 +6142,28 @@ type Sweep = {
 
 type Tone = readonly [number, number, number];
 
+const GATES: readonly string[] = [";--k:0", ";--k:1"];
+
+type Look = "high" | "low";
+
+type Turn = { gate: string; look: Look };
+
 type Plate = {
   body: string;
   pictures: readonly Picture[];
   floor: Tone | null;
-  gates: readonly string[];
+  passes: readonly Turn[];
 };
 
-const GATES: readonly string[] = [";--k:0", ";--k:1"];
+const passesFor = ({ masks, pictures }: Facts): Turn[] => {
+  const looks: readonly Look[] = pictures.some(({ high, low }) => high !== low)
+    ? ["low", "high"]
+    : ["low"];
+
+  return (masks > 0 ? GATES : [""]).flatMap((gate) =>
+    looks.map((look) => ({ gate, look }))
+  );
+};
 
 const SWEEPS = new WeakMap<Element, Map<string, Sweep>>();
 
@@ -6172,7 +6186,7 @@ const sweepShot = async (
   plate: Plate,
   view: Box,
   snap: Snap,
-  gate: string,
+  pass: Turn,
   top = 0
 ): Promise<Snap | "skewed" | null> => {
   const { body, pictures } = plate;
@@ -6195,7 +6209,7 @@ const sweepShot = async (
   const cells = ["#000", "#fff"].map((fill) => ({
     body: `<div style="position:absolute;left:0;top:${-top}px;width:${view.width}px;height:${view.height}px">${body}</div>`,
     mapped: false,
-    vars: `--u:${fill};--w:${fill}${pictures.map((picture, n) => `;--p${n}:url('${fill === "#000" ? picture.low : picture.high}')`).join("")}${gate}`,
+    vars: `--u:${fill};--w:${fill}${pictures.map((picture, n) => `;--p${n}:url('${picture[pass.look]}')`).join("")}${pass.gate}`,
     win,
     y: 0,
   }));
@@ -6219,7 +6233,7 @@ const sweepShot = async (
   }
 
   return top + rows < view.height
-    ? await sweepShot(plate, view, snap, gate, top + rows)
+    ? await sweepShot(plate, view, snap, pass, top + rows)
     : snap;
 };
 
@@ -6269,10 +6283,10 @@ const floored = (tiles: Tiles, tone: Tone | null): Tiles => {
   };
 };
 
-const gateTiles = async (
+const passTiles = async (
   plate: Plate,
   view: Box,
-  gate: string
+  pass: Turn
 ): Promise<Tiles | null> => {
   const size = view.width * view.height * 4;
   const snap = await sweepShot(
@@ -6283,7 +6297,7 @@ const gateTiles = async (
       span: { x0: 0, x1: view.width, y0: 0, y1: view.height },
       white: new Uint8ClampedArray(size),
     },
-    gate
+    pass
   );
 
   STATE.broken ||= snap === "skewed";
@@ -6296,16 +6310,16 @@ const gateTiles = async (
 const plateTiles = async (
   plate: Plate,
   view: Box,
-  pending: readonly string[],
+  pending: readonly Turn[],
   pool: Tiles | null
 ): Promise<Tiles | null> => {
-  const [gate, ...rest] = pending;
+  const [pass, ...rest] = pending;
 
-  if (gate === undefined) {
+  if (pass === undefined) {
     return pool;
   }
 
-  const tiles = await gateTiles(plate, view, gate);
+  const tiles = await passTiles(plate, view, pass);
 
   if (tiles === null) {
     return null;
@@ -6331,7 +6345,7 @@ const sweepRun = async (
     const limit = facts.blur > 0 ? await softLimit() : 0;
 
     tiles = crisp(facts, 1, limit)
-      ? await plateTiles(plate, view, plate.gates, null)
+      ? await plateTiles(plate, view, plate.passes, null)
       : null;
   } catch {
     tiles = null;
@@ -6573,7 +6587,7 @@ const sweptBox = (
     {
       body,
       floor,
-      gates: facts.masks > 0 ? GATES : [""],
+      passes: passesFor(facts),
       pictures: facts.pictures,
     },
     facts
@@ -9743,6 +9757,19 @@ const fades = (chain: readonly Element[], at: number, el: Element): boolean => {
   );
 };
 
+const ridesScroll = (
+  { frame, pin }: Pick<Draft, "frame" | "pin">,
+  from: number
+): boolean => {
+  if (frame !== null) {
+    return false;
+  }
+
+  return pin === null
+    ? from === 0
+    : getComputedStyle(pin).position === "sticky";
+};
+
 const sceneOf = (
   request: Request,
   ctx: RuleContext,
@@ -9780,7 +9807,7 @@ const sceneOf = (
     frame === null ? originOf({ pin, rise, slip }) : null
   );
   const frosted = glass.sigma > 0;
-  const loose = [pin, frame].every((anchor) => anchor === null) && from === 0;
+  const loose = ridesScroll({ frame, pin }, from);
   const area = pageRect(reach, frame, slip);
 
   return reach.width * reach.height > MAX_AREA

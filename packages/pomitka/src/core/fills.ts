@@ -12,7 +12,8 @@ import {
 } from "./depth";
 import type { Landing } from "./depth";
 import { DOC } from "./doc";
-import { flatParentOf, isTextNode } from "./el";
+import { flatParentOf, isTextNode, matchesOf } from "./el";
+import { indexIn } from "./epoch";
 import { focusRing } from "./focus-ring";
 import { canClip, holdsAbsolute, holdsFixed } from "./holds";
 import { gradientSamples } from "./hull";
@@ -2198,8 +2199,50 @@ const spanned = (
 ): DOMRect =>
   new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
 
-const keepsPlace = (style: CSSStyleDeclaration, casts: boolean): boolean =>
-  atRest(style) &&
+const levelIn = (style: CSSStyleDeclaration): number =>
+  style.zIndex === "auto" ? 0 : leadingNumber(style.zIndex);
+
+const TYPED = "input, select, textarea";
+
+const saysWords = (el: Element): boolean =>
+  (el.textContent ?? "").trim() !== "" ||
+  matchesOf(el, TYPED) ||
+  el.querySelector(TYPED) !== null;
+
+const highestIn = (host: Element): number =>
+  indexIn("fills:highest", host, () => {
+    let highest = 0;
+
+    for (const el of host.querySelectorAll("*")) {
+      if (el.shadowRoot !== null) {
+        return Number.POSITIVE_INFINITY;
+      }
+
+      const level = levelIn(getComputedStyle(el));
+
+      if (level > highest && saysWords(el)) {
+        highest = level;
+      }
+    }
+
+    return highest;
+  });
+
+const sticksLater = (host: Element, style: CSSStyleDeclaration): boolean =>
+  style.position === "sticky" &&
+  levelIn(style) > highestIn(host) &&
+  stuck(style) &&
+  host.getBoundingClientRect().top + scrollY >= px(style.top) &&
+  MOVES.every((name) => style.getPropertyValue(name) === "none") &&
+  px(style.marginTop) >= 0 &&
+  ridesPage(host);
+
+const keepsPlace = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  casts: boolean
+): boolean =>
+  (atRest(style) || sticksLater(host, style)) &&
   style.float === "none" &&
   style.clear === "none" &&
   (casts || !visibleShadow(style.boxShadow)) &&
@@ -2565,7 +2608,7 @@ const besideRects = (
 
   if (
     !Number.isFinite(height + width) ||
-    !keepsPlace(style, casts) ||
+    !keepsPlace(host, style, casts) ||
     !readsPlainly(host, box) ||
     !(box.display === "inline" || inOrder(host, box, style))
   ) {

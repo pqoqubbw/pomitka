@@ -247,6 +247,25 @@ describe("contrast while a script keeps changing the opacity", () => {
     }, SCRIPT_BUDGET_MS);
   });
 
+  it("reports the ratio a faint block ends on when it fades in (starburst.io)", async () => {
+    document.body.innerHTML = `
+      <style>section { background: #fff; font: 11px/16px Arial } p { margin: 0; color: rgb(150, 150, 150) }</style>
+      <section style="opacity: 0.08; transition: opacity 0.5s"><p id="fades">Icehouse LakeOps</p></section>
+      <section style="opacity: 0.08"><p id="stays">Icehouse Ingest</p></section>`;
+
+    current = await audit("aa", [contrast]);
+    await current.flushNow();
+
+    const ratios = [...current.issues.values()].map(
+      ({ data, el, tier }) => `${el.id} ${tier} ${data?.ratio}`
+    );
+
+    expect(ratios.toSorted()).toStrictEqual([
+      "fades certain 2.95",
+      "stays certain 1.07",
+    ]);
+  });
+
   it.each([
     ["fails", "0.6", "rgb(119, 119, 119)", "certain:"],
     ["passes", "0.6", "rgb(89, 89, 89)", `review:${REVEAL}`],
