@@ -8,7 +8,7 @@ import { writeReport } from "./report";
 
 const SLICES = 4;
 
-const EDGE_SLICES = 4;
+const EDGE_SLICES = 6;
 
 const checkSlice = (
   name: string,
