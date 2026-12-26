@@ -30,7 +30,14 @@ const ALL: readonly Suites[] = [
   SWEEP,
 ];
 
-const RESTLESS: Readonly<Record<string, string>> = {};
+type Skip = Required<Pick<Fixture, "skip" | "why">>;
+
+const SKIPS: Readonly<Record<string, Skip>> = {
+  "non-text non-text-contrast: dark color-scheme with no background set": {
+    skip: ["shadow"],
+    why: ":root matches nothing inside a shadow root, so the page there stays light",
+  },
+};
 
 const EDGE_FIXTURES: readonly Fixture[] = ALL.flatMap((suites) =>
   Object.entries(suites).flatMap(([suite, table]) =>
@@ -39,16 +46,13 @@ const EDGE_FIXTURES: readonly Fixture[] = ALL.flatMap((suites) =>
         .filter((edge) => edge.setup === undefined)
         .map((edge) => {
           const name = `${suite} ${rule}: ${edge.name}`;
-          const restless = RESTLESS[name];
 
           return {
             html: edge.html,
             ...(edge.level === undefined ? {} : { level: edge.level }),
             name,
             rules: [rule],
-            ...(restless === undefined
-              ? {}
-              : { skip: ["scroll" as const], why: restless }),
+            ...SKIPS[name],
           };
         })
     )
