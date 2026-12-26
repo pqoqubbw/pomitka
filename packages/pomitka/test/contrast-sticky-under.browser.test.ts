@@ -173,7 +173,7 @@ describe("text over a sticky layer of its own section", () => {
       // eslint-disable-next-line no-await-in-loop
       engine = await audit("aa", [contrast]);
 
-      expect(mismatches(engine), `scroll ${top}`).toStrictEqual([]);
+      expect(mismatches(engine, "aa"), `scroll ${top}`).toStrictEqual([]);
     }
 
     scrollTo(0, 0);
@@ -213,7 +213,7 @@ describe("text over a sticky layer of its own section", () => {
       // eslint-disable-next-line no-await-in-loop
       engine = await audit("aa", [contrast]);
 
-      expect(mismatches(engine), `scroll ${top}`).toStrictEqual([]);
+      expect(mismatches(engine, "aa"), `scroll ${top}`).toStrictEqual([]);
     }
 
     scrollTo(0, 0);
