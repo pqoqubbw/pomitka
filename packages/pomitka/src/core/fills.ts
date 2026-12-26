@@ -18,6 +18,7 @@ import { indexIn } from "./epoch";
 import { focusRing } from "./focus-ring";
 import { canClip, holdsAbsolute, holdsFixed } from "./holds";
 import { gradientSamples } from "./hull";
+import { isInitial } from "./initial";
 import { BORDER_SIDES, PSEUDOS, SIDES, SCROLLING, TILING } from "./keywords";
 import {
   argsOfList,
@@ -2131,6 +2132,76 @@ const overlapsLines = (style: CSSStyleDeclaration, rect: DOMRect): boolean =>
 const farthest = (rects: readonly DOMRect[]): number =>
   Math.max(...rects.map((rect) => rect.right));
 
+const SEATED =
+  /^(?:-webkit-(?:border-(?:horizontal|vertical|image)|box-(?:align|decoration|direction|flex|lines|ordinal|orient|pack)|cursor|font|hyphen|line-break|locale|mask|nbsp|rtl|ruby|tap|text-(?:decor|fill|orient|security|stroke|zoom)|user|writing)|-moz-(?:box|orient|osx|text)|-apple|accent|anchor-|align-(?:items|self)|alignment|animation|app-|appearance|aspect|back|baseline-shift|block-size|border-(?!shape)|bottom$|box-|break-|buffered|caption|caret|clip|color|column-(?:fill|gap|rule)|contain-intrinsic|container-name|corner|counter|cursor|direction$|display|dynamic|empty|field|fill|filter|fit|flex|float$|flood|font|forced|frame|glyph|grid|height|hyphen|image|ime|inline-size|inset|interact|interest|interpolate|isolation|justify-(?:content|self)|left$|letter|lighting|line-(?:break|height)|link|list|margin-(?!trim)|marker|mask|math|max-|min-|mix|object|offset-(?!path)|opacity|order$|orphans|outline|overflow|overlay|overscroll|padding|page$|paint|perspective-origin|pointer|position$|position-(?:try|vis)|print|quotes|reading|resize|right$|row|ruby|rule|scroll-|scrollbar-(?:color|width)|shape-(?:image|margin|rendering)|speak|stop|stroke|tab|text-(?:align$|anchor|autospace|combine|decoration|emphasis|justify|orientation|overflow|rendering|shadow|size|spacing|transform|underline|wrap-mode)|timeline|top$|touch|transform-|transition|trigger|user|vector|vertical|view-|visibility|widows|width|will|window|word-break|wrap|writing|z-index|(?:cx|cy|d|r|rx|ry|x|y)$)/u;
+
+const ELSEWHERE = ["clear", "column-span", "content", "unicode-bidi"] as const;
+
+const IN_LINES = [
+  "hanging-punctuation",
+  "text-align-last",
+  "text-indent",
+  "text-wrap-style",
+  "white-space-collapse",
+  "word-spacing",
+] as const;
+
+const PSEUDO_SPARE: ReadonlySet<string> = new Set([
+  ...IN_LINES,
+  "content",
+  "justify-items",
+  "unicode-bidi",
+]);
+
+const MOVED_SPARE: ReadonlySet<string> = new Set([
+  ...PSEUDO_SPARE,
+  "perspective",
+  "rotate",
+  "scale",
+  "transform",
+  "translate",
+]);
+
+const LINE_SPARE: ReadonlySet<string> = new Set(ELSEWHERE);
+
+const HOST_SPARE: ReadonlySet<string> = new Set([...ELSEWHERE, ...IN_LINES]);
+
+const ROW_SPARE: ReadonlySet<string> = new Set([
+  ...HOST_SPARE,
+  "align-content",
+  "justify-items",
+]);
+
+const NEAR_SPARE: ReadonlySet<string> = new Set([
+  ...ROW_SPARE,
+  "column-count",
+  "column-width",
+]);
+
+const ONE_WAY: ReadonlySet<string> = new Set(["isolate", "normal"]);
+
+const seatsKnown = (
+  style: CSSStyleDeclaration,
+  spare: ReadonlySet<string>
+): boolean => ONE_WAY.has(style.unicodeBidi) && isInitial(style, SEATED, spare);
+
+const unzoomed = (el: Element): boolean =>
+  indexIn("fills:unzoomed", el, () => {
+    const parent = flatParentOf(el);
+    const { zoom } = getComputedStyle(el);
+
+    return (
+      (zoom === "" || zoom === "1") && (parent === null || unzoomed(parent))
+    );
+  });
+
+const keepsStill = (
+  kid: Element,
+  style: CSSStyleDeclaration,
+  last: boolean
+): boolean =>
+  atRest(style) && seatsKnown(style, NEAR_SPARE) && holdsMargins(kid, last);
+
 const nearOf = (
   kid: Node,
   box: CSSStyleDeclaration,
@@ -2151,10 +2222,7 @@ const nearOf = (
     const rects = [...kid.getClientRects()];
     const rect = rects.at(last ? -1 : 0);
 
-    return rect !== undefined &&
-      rect.height > 0 &&
-      atRest(style) &&
-      holdsMargins(kid, last)
+    return rect !== undefined && rect.height > 0 && keepsStill(kid, style, last)
       ? {
           aside: [
             px(last ? style.marginRight : style.marginLeft),
@@ -2296,6 +2364,7 @@ const keepsPlace = (
 ): boolean =>
   (offAnchor(style) !== null || sticksLater(host, style)) &&
   staysPainted(host, pseudo, style) &&
+  seatsKnown(style, PSEUDO_SPARE) &&
   style.float === "none" &&
   style.clear === "none" &&
   (casts || !visibleShadow(style.boxShadow)) &&
@@ -2305,25 +2374,8 @@ const keepsPlace = (
 const inOneRow = (host: Element, box: CSSStyleDeclaration): boolean =>
   box.flexWrap === "nowrap" && !ordered(host) && !spillsOver(host, box);
 
-const FROM_TOP: ReadonlySet<string> = new Set([
-  "",
-  "baseline",
-  "flex-start",
-  "normal",
-  "start",
-]);
-
-const oneColumn = (box: CSSStyleDeclaration): boolean =>
-  box.columnCount === "auto" &&
-  box.columnWidth === "auto" &&
-  FROM_TOP.has(box.alignContent);
-
 const joinsFlow = (style: CSSStyleDeclaration): boolean =>
-  style.display === "block" &&
-  style.overflowX === "visible" &&
-  style.contain === "none" &&
-  style.columnCount === "auto" &&
-  style.columnWidth === "auto";
+  style.display === "block" && style.overflowX === "visible";
 
 const inOrder = (
   host: Element,
@@ -2337,7 +2389,6 @@ const inOrder = (
       inOneRow(host, box)
     : STACKS.test(box.display) &&
       px(box.textIndent) === 0 &&
-      oneColumn(box) &&
       !box.textAlign.startsWith("-") &&
       (!LEVEL.has(style.display) || joinsFlow(style));
 
@@ -2355,6 +2406,8 @@ const readsPlainly = (host: Element, box: CSSStyleDeclaration): boolean =>
   !REORDERED.has(host.localName) &&
   box.writingMode === "horizontal-tb" &&
   box.direction === "ltr" &&
+  seatsKnown(box, FLEX.test(box.display) ? ROW_SPARE : HOST_SPARE) &&
+  unzoomed(host) &&
   unbroken(host, box) &&
   !scrollsNow(host, box) &&
   upright(host) &&
@@ -2518,6 +2571,13 @@ const roomOf = ({
     down,
 ];
 
+const outgrows = ({ height, near, outer, style }: Around): boolean =>
+  near.rect.bottom +
+    px(style.marginTop) +
+    height +
+    Math.min(0, px(style.marginBottom)) >
+  outer.bottom + SEAT_SLACK;
+
 const inColumn = (around: Around): DOMRect => {
   const { last, near, outer, style } = around;
   const [, room] = roomOf(around);
@@ -2553,10 +2613,26 @@ const endsIn = (
     rect.bottom,
 ];
 
-const leavesLine = (
-  { box, centered, last, near: { rect }, outer, width }: Around,
+const overflowsLine = (
+  { box, last, near: { rect }, outer, style, width }: Around,
   left: number
 ): boolean => {
+  const room =
+    contentIn(box, outer).right - left - width - px(style.marginRight);
+
+  return (
+    last && (room < -WITHIN || (room > WITHIN && room < rect.height * SPACE))
+  );
+};
+
+const leavesLine = (around: Around, left: number): boolean => {
+  const {
+    box,
+    centered,
+    last,
+    near: { rect },
+    outer,
+  } = around;
   const line = (px(box.lineHeight) || rect.height) * LINE_SHARE;
   const [above, below] = endsIn(box, outer, rect);
   const start = outer.left + px(box.borderLeftWidth) + px(box.paddingLeft);
@@ -2564,19 +2640,25 @@ const leavesLine = (
     (last ? below : above) >= line &&
     !(centered && Math.abs(above - below) < line / 2);
 
-  return (
-    wraps ||
-    left < start - WITHIN ||
-    (last && left + width > contentIn(box, outer).right + WITHIN)
-  );
+  return wraps || left < start - WITHIN || overflowsLine(around, left);
 };
+
+const onBaseline = (font: CSSStyleDeclaration): boolean =>
+  font.verticalAlign === "baseline" && font.direction === "ltr";
+
+const packed = (box: CSSStyleDeclaration): boolean =>
+  box.textAlign !== "justify" && isInitial(box, SEATED, LINE_SPARE);
 
 const byWords = (around: Around): DOMRect | null => {
   const {
     box,
     height,
     last,
-    near: { font, rect },
+    near: {
+      aside: [across],
+      font,
+      rect,
+    },
     style,
     width,
   } = around;
@@ -2584,11 +2666,13 @@ const byWords = (around: Around): DOMRect | null => {
   const lift = verticalAlign === "baseline" ? 0 : px(verticalAlign);
   const middle = verticalAlign === "middle";
   const left = last
-    ? rect.right + px(style.marginLeft)
-    : rect.left - px(style.marginRight) - width;
+    ? rect.right + across + px(style.marginLeft)
+    : rect.left - across - px(style.marginRight) - width;
 
   if (
     font === null ||
+    !(font === box || onBaseline(font)) ||
+    !packed(box) ||
     (middle && font.fontSize !== box.fontSize) ||
     style.display !== "inline-block" ||
     style.content !== '""' ||
@@ -2701,7 +2785,9 @@ const besideKid = (host: Element, around: Around): DOMRect[] | null => {
   }
 
   if (flex || LEVEL.has(style.display)) {
-    return box.display === "inline" ? null : [inColumn(around)];
+    return box.display === "inline" || (around.last && outgrows(around))
+      ? null
+      : [inColumn(around)];
   }
 
   const place = byWords(around);
@@ -3482,7 +3568,9 @@ const floatRect = (
     !style.height.endsWith("px") ||
     !FLOAT_HOSTS.has(block.display) ||
     (block.display === "list-item" && block.listStylePosition !== "outside") ||
-    !oneColumn(block) ||
+    !seatsKnown(style, MOVED_SPARE) ||
+    !seatsKnown(block, HOST_SPARE) ||
+    !unzoomed(host) ||
     !unbroken(host, block) ||
     block.writingMode !== "horizontal-tb" ||
     scrollsNow(host, block)
@@ -3528,7 +3616,9 @@ const leadRect = (
     block.writingMode !== "horizontal-tb" ||
     block.direction !== "ltr" ||
     !LEADS.has(block.textAlign) ||
-    px(block.textIndent) !== 0 ||
+    !seatsKnown(style, MOVED_SPARE) ||
+    !seatsKnown(block, LINE_SPARE) ||
+    !unzoomed(host) ||
     scrollsNow(host, block)
   ) {
     return null;

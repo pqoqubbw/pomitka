@@ -3997,15 +3997,15 @@ const rimsUnder = (
   ctx: RuleContext
 ): Maybe[] => {
   const cuts = layer.clips && free === "";
-  const seen = layer.rims.length === 0 ? null : current();
+  const words = text.node?.parentElement ?? null;
+  const seen = layer.rims.length === 0 || words === null ? null : current();
 
-  if (seen === null) {
+  if (seen === null || words === null) {
     return [];
   }
 
   const box = rectOf(node, ctx);
   const grown = grownBy(node, box);
-  const words = text.node?.parentElement ?? null;
 
   return layer.rims.flatMap(({ side, tones, width }) => {
     const strip = stripOf(box, side, width * grown);
@@ -4015,9 +4015,7 @@ const rimsUnder = (
         ? layer.style.overflowY
         : layer.style.overflowX) !== "visible";
 
-    return !kept &&
-      intersects(strip, seen) &&
-      (words === null || inkOver(words, strip))
+    return !kept && intersects(strip, seen) && inkOver(words, strip)
       ? tones.map((color) => ({
           above: false,
           color,

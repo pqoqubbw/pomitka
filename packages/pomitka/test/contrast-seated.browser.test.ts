@@ -200,6 +200,49 @@ describe("contrast near a pseudo-element placed in the flow of its host", () => 
     ).resolves.toStrictEqual({ lowered: "review", under: "review" });
   });
 
+  it("a property that moves the pseudo-element in a way the checker does not work out leaves the text to a person", async () => {
+    const strip =
+      "content: ''; width: 80px; height: 24px; background: linear-gradient(90deg, #000 50%, #111 50%);";
+    const above = `${strip} display: block; margin-bottom: -24px;`;
+    const line = `${strip} display: inline-block; vertical-align: -6px; position: relative;`;
+
+    await expect(
+      verdicts(
+        `span { color: #fff; }
+        .spaced { width: 500px; }
+        .spaced::after { ${line} left: -180px; }
+        .spaced span { margin-right: 100px; }
+        .low { width: 400px; }
+        .low::after { ${line} left: -90px; width: 60px; height: 12px; vertical-align: baseline; }
+        .low i { vertical-align: -14px; }
+        .items { width: 300px; justify-items: center; text-align: center; }
+        .items::before { ${above} }
+        .zoomed::before { ${above} width: 160px; zoom: 2; }
+        .side { float: left; width: 180px; height: 60px; }
+        .beside::before { ${above} width: 160px; align-content: center; }
+        .wrapped { width: 200px; height: 24px; }
+        .wrapped::after { ${line} top: -24px; width: 20px; height: 20px; margin-right: 100px; }
+        .floating { width: 300px; }
+        .floating::before { ${above} float: right; zoom: 2; }`,
+        `<div class="spaced"><span id="spaced">Hi there</span></div>
+        <div class="low"><span id="low">Some words</span><i>2</i></div>
+        <div class="items"><span id="items">there and</span></div>
+        <div class="zoomed"><br><span id="zoomed">there and here again</span></div>
+        <div><div class="side"></div><div class="beside"><span id="beside">there and here again</span></div></div>
+        <div class="wrapped" style="clear: both"><span id="wrapped" style="color: #333">there and here</span></div>
+        <div class="floating"><span id="floating" style="color: #333">there and here again</span></div>`
+      )
+    ).resolves.toStrictEqual({
+      beside: "review",
+      floating: "review",
+      items: "review",
+      low: "review",
+      spaced: "review",
+      wrapped: "review",
+      zoomed: "review",
+    });
+  });
+
   it("a fixed gradient behind an isolated page is judged over the band the text can cross", async () => {
     const css = `body { position: relative; isolation: isolate; overflow-x: clip; }
       main { background: none; height: 1600px; }

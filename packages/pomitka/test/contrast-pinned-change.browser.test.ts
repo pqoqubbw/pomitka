@@ -753,7 +753,7 @@ describe("the cause of a change under pinned text", () => {
     try {
       engine = await audit("aa", [contrast]);
 
-      expect(tiersIn(engine)).toBe("");
+      expect(tiersIn(engine)).toBe(REPLAYS ? "" : "review");
 
       await scrolledTo(500);
 

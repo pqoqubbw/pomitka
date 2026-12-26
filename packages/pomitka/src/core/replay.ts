@@ -74,6 +74,7 @@ import { rootsBackdrop, sheeted, underRoot } from "./glass";
 import { SOLID, inkCells, typeOf } from "./glyphs";
 import type { Type } from "./glyphs";
 import { gradientHull, opaqueGradient } from "./hull";
+import { initialOf } from "./initial";
 import { inkRects, inksMeet, lettersMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, GRADIENTS } from "./keywords";
 import { holdRechecks } from "./later";
@@ -852,7 +853,11 @@ const clipOf = (el: Element, style: CSSStyleDeclaration): string[] => {
   ];
 };
 
-type Base = { names: string[]; values: string[]; media: string };
+type Base = {
+  names: readonly string[];
+  values: readonly string[];
+  media: string;
+};
 
 const BOUNDED: ReadonlySet<string> = new Set([
   "circle",
@@ -953,38 +958,17 @@ const baseOf = (): Base => {
   let base = BASES.get(document);
 
   if (base === undefined) {
-    base = probeControl(
-      document,
-      "div",
-      (probe) => {
-        probe.style.setProperty("all", "initial");
-      },
-      (probe) => {
-        const style = getComputedStyle(probe);
-        const names: string[] = [];
-
-        for (let at = 0; at < style.length; at += 1) {
-          const name = style.item(at);
-
-          if (!SETTLED.test(name)) {
-            names.push(name);
-          }
-        }
-
-        return {
-          media: probeControl(
-            document,
-            "img",
-            (media) => {
-              media.setAttribute("alt", "");
-            },
-            (media) => getComputedStyle(media).overflowX
-          ),
-          names,
-          values: names.map((name) => style.getPropertyValue(name)),
-        };
-      }
-    );
+    base = {
+      media: probeControl(
+        document,
+        "img",
+        (media) => {
+          media.setAttribute("alt", "");
+        },
+        (media) => getComputedStyle(media).overflowX
+      ),
+      ...initialOf(SETTLED),
+    };
 
     BASES.set(document, base);
   }
