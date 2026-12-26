@@ -74,7 +74,7 @@ import {
   matchesOf,
   parentOf,
 } from "../core/el";
-import { epochMemo, inEpoch, indexIn } from "../core/epoch";
+import { epochMemo, inEpoch, indexIn, sliceIn } from "../core/epoch";
 import { eraOf } from "../core/era";
 import {
   boundsOf as boxAround,
@@ -16451,18 +16451,32 @@ const onceShown = (
   return found;
 };
 
-const barelyThere = (el: Element, ctx: RuleContext): boolean => {
-  let left = 1;
-  let still = true;
+type Faint = { left: number; still: boolean };
 
-  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
-    const { opacity } = readLayer(at, ctx);
+const UNFADED: Faint = { left: 1, still: true };
 
-    if (opacity < 1) {
-      left *= opacity;
-      still &&= playingOn(at).length === 0;
-    }
-  }
+const faintFrom = (el: Element | null): Faint =>
+  el === null
+    ? UNFADED
+    : sliceIn("contrast:faint", el, () => {
+        const above = faintFrom(parentOf(el));
+        const style = getComputedStyle(el);
+        const opacity = opacityOf(
+          style.display === "contents",
+          undefined,
+          style
+        );
+
+        return opacity < 1
+          ? {
+              left: above.left * opacity,
+              still: above.still && playingOn(el).length === 0,
+            }
+          : above;
+      });
+
+const barelyThere = (el: Element): boolean => {
+  const { left, still } = faintFrom(el);
 
   return left < ASLEEP && still;
 };
@@ -16592,7 +16606,7 @@ const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  if (barelyThere(el, ctx)) {
+  if (barelyThere(el)) {
     shutFor(el, ctx);
 
     return null;

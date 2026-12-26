@@ -970,14 +970,14 @@ const measure = async (url: string): Promise<Rgba[] | null> => {
   }
 };
 
-const rescanReaders = (): void => {
+const rescanReaders = (url: string): void => {
   for (const reader of READERS) {
     const ctx = reader.deref();
 
     if (ctx === undefined) {
       READERS.delete(reader);
     } else {
-      ctx.rescan?.();
+      ctx.rescan?.(url);
     }
   }
 };
@@ -996,7 +996,7 @@ const settle = (url: string, tone: Rgba[] | null, sized: boolean): void => {
   }
 
   if (MISSED.delete(url) && !late && (tone !== null || sized)) {
-    rescanReaders();
+    rescanReaders(url);
   }
 };
 
@@ -1219,6 +1219,7 @@ const loadMark = async (
 
 const settleMark = async (
   key: string,
+  url: string,
   load: Promise<Uint8Array | null>
 ): Promise<void> => {
   const alphas = await load.catch(() => null);
@@ -1228,7 +1229,7 @@ const settleMark = async (
   MARKS.set(key, alphas);
 
   if (MISSED.delete(key) && since + LATE > performance.now()) {
-    rescanReaders();
+    rescanReaders(url);
   }
 };
 
@@ -1251,7 +1252,7 @@ const markAlpha = (
 
   if (!LOADS.has(key) && MARKS.size < MAX_TONES) {
     const since = performance.now();
-    const done = settleMark(key, loadMark(url, width, height));
+    const done = settleMark(key, url, loadMark(url, width, height));
 
     MISSED.add(key);
     LOADS.set(key, { done, since });
@@ -1675,7 +1676,7 @@ const loadStill = async (url: string, key: string): Promise<void> => {
   wakeStill(url);
 
   if (MISSED.delete(key) && since + LATE > performance.now()) {
-    rescanReaders();
+    rescanReaders(url);
   }
 };
 
