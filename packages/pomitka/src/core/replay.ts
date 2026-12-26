@@ -9341,7 +9341,7 @@ const again = (el: Element, ctx: RuleContext): void => {
     if (ctx.recheck === undefined) {
       ctx.rescan?.();
     } else {
-      ctx.recheck(el, true);
+      ctx.recheck(el);
     }
   }
 };

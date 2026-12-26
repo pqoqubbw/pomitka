@@ -2224,10 +2224,14 @@ const holdSteps = function* holdSteps(
     return false;
   }
 
+  index.moving = null;
+  index.casting = null;
+  index.roaming = null;
+
   let origins = new Map<Island, { x: number; y: number }>();
   let checked = 0;
 
-  for (const paint of touched.length === 0 ? [] : index.paints) {
+  for (const paint of index.paints) {
     if (!paintHolds(paint, index, origins)) {
       return false;
     }

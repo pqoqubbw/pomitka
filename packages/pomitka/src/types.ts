@@ -97,7 +97,7 @@ type RuleContext = {
   pass: <T>(key: string, create: () => T) => T;
   slice: <T>(key: string, create: () => T) => T;
   rescan?: () => void;
-  recheck?: (el: Element, still?: boolean) => void;
+  recheck?: (el: Element) => void;
   led?: (els: Iterable<Element>, since: number) => boolean | null;
   swept?: (els: Iterable<Element>, since: number) => boolean | null;
   world?: World;
