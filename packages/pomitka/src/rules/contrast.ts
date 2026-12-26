@@ -1024,7 +1024,7 @@ const veilUnder = (el: Element): number => {
 
 const NO_RIMS: readonly Edge[] = [];
 
-const TABLE_BOX = /^(?:inline-)?table(?:-cell)?$/u;
+const TABLE_LINES = /^table-(?!cell|caption)/u;
 
 const FLAT_EDGE = /^(?:solid|dashed|dotted|double)$/u;
 
@@ -1044,26 +1044,44 @@ const edgeTones = (line: string, color: string): readonly Rgba[] => {
     : [parsed.rgba, { ...BLACK, a: parsed.rgba.a }];
 };
 
-const rimsOf = (style: CSSStyleDeclaration): readonly Edge[] =>
+const paintsNoRim = (style: CSSStyleDeclaration): boolean =>
   style.display === "contents" ||
-  (style.borderTopWidth === "0px" &&
-    style.borderRightWidth === "0px" &&
-    style.borderBottomWidth === "0px" &&
-    style.borderLeftWidth === "0px") ||
-  frameFills(style)
-    ? NO_RIMS
-    : BORDER_SIDES.map((side) => ({
-        side,
-        tones: edgeTones(
-          style[`border${side}Style`],
-          style[`border${side}Color`]
-        ),
-        width:
-          leadingNumber(style[`border${side}Width`]) /
-          (style.borderCollapse === "collapse" && TABLE_BOX.test(style.display)
-            ? 2
-            : 1),
-      })).filter(({ tones, width }) => width > 0 && tones.length > 0);
+  (TABLE_LINES.test(style.display) && style.borderCollapse !== "collapse") ||
+  BORDER_SIDES.every((side) => style[`border${side}Width`] === "0px") ||
+  frameFills(style);
+
+const rimTones = (
+  style: CSSStyleDeclaration,
+  side: (typeof BORDER_SIDES)[number]
+): readonly Rgba[] => {
+  const tones = edgeTones(
+    style[`border${side}Style`],
+    style[`border${side}Color`]
+  );
+  const sheer = tones.length === 0 || tones.some(({ a }) => a < 1);
+
+  return style.borderImageSource !== "none" ||
+    (sheer && style.backgroundClip !== "border-box")
+    ? [BLACK, WHITE]
+    : tones;
+};
+
+const rimsOf = (style: CSSStyleDeclaration): readonly Edge[] => {
+  if (paintsNoRim(style)) {
+    return NO_RIMS;
+  }
+
+  const shared =
+    style.borderCollapse === "collapse" && style.display.startsWith("table-")
+      ? 2
+      : 1;
+
+  return BORDER_SIDES.map((side) => ({
+    side,
+    tones: rimTones(style, side),
+    width: leadingNumber(style[`border${side}Width`]) / shared,
+  })).filter(({ tones, width }) => width > 0 && tones.length > 0);
+};
 
 const layerOf = (
   el: Element,
@@ -4000,8 +4018,22 @@ const runsOnto = (strip: DOMRect, other: DOMRect, by = RIM_TOUCH): boolean =>
   Math.min(strip.right, other.right) - Math.max(strip.left, other.left) > by &&
   Math.min(strip.bottom, other.bottom) - Math.max(strip.top, other.top) > by;
 
-const inkOnto = (strip: DOMRect, ink: DOMRect): boolean =>
-  runsOnto(strip, ink, Math.max(RIM_TOUCH, ink.height * RIM_SHARE));
+const inkOnto = (strip: DOMRect, ink: DOMRect, size: number): boolean =>
+  runsOnto(
+    strip,
+    ink,
+    Math.max(RIM_TOUCH, Math.min(ink.height, size) * RIM_SHARE)
+  );
+
+const heldFixed = (from: Element, ctx: RuleContext): boolean => {
+  for (let node: Element | null = from; node; node = parentOf(node)) {
+    if (readLayer(node, ctx).style.position === "fixed") {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const portPast = (
   port: DOMRect | null,
@@ -4065,7 +4097,8 @@ const rimsUnder = (
   }
 
   const cuts = layer.clips && free === "";
-  const fixed = free === "fixed" && layer.style.position !== "fixed";
+  const fixed = free === "fixed" && !heldFixed(node, ctx);
+  const size = leadingNumber(readLayer(words, ctx).style.fontSize);
   const ink = lazy(() => inkRects(words));
 
   return stripsOf({ layer, node }, ctx).flatMap(
@@ -4079,7 +4112,7 @@ const rimsUnder = (
 
       return !kept &&
         runsOnto(strip, port ?? seen) &&
-        (port !== null || ink().some((rect) => inkOnto(strip, rect)))
+        (port !== null || ink().some((rect) => inkOnto(strip, rect, size)))
         ? tones.map((color) => ({
             above: false,
             color,
@@ -7874,6 +7907,8 @@ const leavesFill = (
   return fill !== rectOf(node, ctx) && !contains(fill, rectOf(from, ctx));
 };
 
+const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
+
 const crossesRim = (
   chain: readonly Element[],
   { fg, from }: Sample,
@@ -7881,17 +7916,22 @@ const crossesRim = (
   ctx: RuleContext
 ): boolean => {
   const words = lazy(() => textRects(from));
+  let loose = false;
 
   return chain.some((node) => {
     const layer = readLayer(node, ctx);
+    const slid = loose;
+
+    loose ||= layer.scrolls || PINNED.has(layer.style.position);
 
     return (
       layer.rims.some(({ tones }) =>
         tones.some((tone) => tone.a < 1 || contrastRatio(fg.rgba, tone) < need)
       ) &&
-      stripsOf({ layer, node }, ctx).some(({ strip }) =>
-        words().some((rect) => runsOnto(strip, rect))
-      )
+      (slid ||
+        stripsOf({ layer, node }, ctx).some(({ strip }) =>
+          words().some((rect) => runsOnto(strip, rect))
+        ))
     );
   });
 };

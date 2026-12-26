@@ -8349,6 +8349,28 @@ const scopeOf = (chain: readonly Element[]): number => {
   return 0;
 };
 
+const leavesPort = (chain: readonly Element[], port: number): boolean => {
+  let free: Free = "";
+
+  for (const [at, el] of [...indexed(chain)].toReversed()) {
+    if (at < port) {
+      break;
+    }
+
+    const style = getComputedStyle(el);
+
+    if (heldBy(free, style)) {
+      free = "";
+    }
+
+    if (at > port) {
+      free ||= freeOf(style);
+    }
+  }
+
+  return free !== "";
+};
+
 const glassIn = (
   chain: readonly Element[],
   from: number
@@ -9783,7 +9805,7 @@ const sceneOf = (
 
   if (
     glass === null ||
-    (open && fades(chain, from, request.el)) ||
+    (open && (fades(chain, from, request.el) || leavesPort(chain, from))) ||
     chain.slice(start).some((at) => cut(at, rects, { frame, slip })) ||
     lostAbove(request.el, chain, from, pin === null ? start : 0, ctx) ||
     sheeted(request.el, chain.slice(from), rects, ctx)

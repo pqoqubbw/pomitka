@@ -5925,6 +5925,34 @@ const holdsStill = (scroller: Element): boolean =>
   scroller.scrollHeight <= scroller.clientHeight &&
   scroller.scrollWidth <= scroller.clientWidth;
 
+const ridesIn = (el: Element, port: Element): boolean => {
+  let free = freeOf("", getComputedStyle(el));
+
+  for (
+    let node = flatParentOf(el);
+    node && node !== port;
+    node = flatParentOf(node)
+  ) {
+    const s = getComputedStyle(node);
+
+    if (s.display !== "contents") {
+      free = freeOf(freed(free, s), s);
+    }
+  }
+
+  return freed(free, getComputedStyle(port)) === "";
+};
+
+const carriedBy = (
+  scroller: Element | null,
+  el: Element,
+  reach: DOMRect,
+  ctx: RuleContext
+): DOMRect =>
+  scroller === null || !ridesIn(el, scroller)
+    ? reach
+    : sweep(reach, scroller, ctx);
+
 const reachRect = (
   el: Element,
   rect: DOMRect,
@@ -5942,23 +5970,7 @@ const reachRect = (
     return null;
   }
 
-  let free = freeOf("", getComputedStyle(el));
-
-  for (
-    let node = flatParentOf(el);
-    node && node !== outer;
-    node = flatParentOf(node)
-  ) {
-    const s = getComputedStyle(node);
-
-    if (s.display !== "contents") {
-      free = freeOf(freed(free, s), s);
-    }
-  }
-
-  return freed(free, getComputedStyle(outer)) === ""
-    ? outer.getBoundingClientRect()
-    : null;
+  return ridesIn(el, outer) ? outer.getBoundingClientRect() : null;
 };
 
 const barAt = (
@@ -6283,7 +6295,7 @@ const overlapped = (
       );
     }
 
-    reach = scroller === null ? reach : sweep(reach, scroller, ctx);
+    reach = carriedBy(scroller, el, reach, ctx);
 
     const behind = behindScreen(scroller);
 

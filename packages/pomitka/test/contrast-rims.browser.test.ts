@@ -161,4 +161,74 @@ describe("text over the border of its container", () => {
       )
     ).resolves.toBe("review");
   });
+
+  it.each([
+    "writing-mode: vertical-rl",
+    "transform: rotate(180deg); writing-mode: vertical-rl",
+  ])(
+    "never fails a long upright label on the thick border it sits on (%s)",
+    async (css) => {
+      await expect(
+        verdictOf(
+          `.card { border-left: 32px solid #b00; min-height: 240px; position: relative; } #text { color: #fff; left: -28px; position: absolute; top: 10px; ${css}; }`,
+          '<section class="card"><span id="text">Featured article of the week</span></section>'
+        )
+      ).resolves.not.toBe("certain");
+    }
+  );
+
+  it("never fails fixed words over a border in a fixed layer on a scrolled page", async () => {
+    document.documentElement.scrollTop = 0;
+
+    const verdict = verdictOf(
+      ".layer { background: #fff; inset: 0; position: fixed; } .layer div { border-top: 40px solid #222; height: 200px; margin: 0 20px; } #text { color: #fff; left: 40px; position: fixed; top: 8px; } .tall { height: 4000px; }",
+      '<div class="tall"></div><div class="layer"><div><span id="text">Close</span></div></div>'
+    );
+
+    scrollTo(0, 500);
+
+    await expect(verdict).resolves.not.toBe("certain");
+    scrollTo(0, 0);
+  });
+
+  it.each([0, 60])(
+    "asks about words that a scroller carries over a border below it (offset %s)",
+    async (offset) => {
+      const verdict = verdictOf(
+        ".card { border-bottom: 40px solid #000; height: 60px; } .port { height: 100px; overflow: auto; } .port div { height: 72px; } .port i { display: block; height: 300px; } #text { color: #333; }",
+        '<section class="card"><div class="port"><div></div><p id="text">Traffic and weather</p><i></i></div></section>'
+      );
+
+      document.querySelector(".port")?.scrollTo(0, offset);
+
+      await expect(verdict).resolves.toBe("review");
+    }
+  );
+
+  it.each([
+    [
+      "a see-through border over a dark page",
+      "border-top: 40px solid rgb(255 255 255 / 10%); background-clip: padding-box;",
+    ],
+    [
+      "a border drawn by an image",
+      "border-top: 40px solid transparent; border-image: linear-gradient(#000, #111) 40;",
+    ],
+  ])("never fails light words on %s", async (_name, css) => {
+    await expect(
+      verdictOf(
+        `.bar { background: #222; } .card { background: #fff; ${css} height: 80px; } #text { color: #fff; margin-top: -32px; }`,
+        '<section class="card"><p id="text">Traffic and weather</p></section>'
+      )
+    ).resolves.not.toBe("certain");
+  });
+
+  it("never fails a tooltip that leaves the scroller it is written in", async () => {
+    await expect(
+      verdictOf(
+        ".card { height: 24px; position: relative; } .dark { background: #000; height: 30px; left: 0; position: absolute; right: 0; top: 24px; } .port { height: 24px; overflow: auto; } .port i { display: block; height: 90px; } #text { color: #fff; left: 4px; position: absolute; top: 26px; }",
+        '<section class="card"><b class="dark"></b><div class="port"><span id="text">Copy the link</span><i></i></div></section>'
+      )
+    ).resolves.toBe("review");
+  });
 });
