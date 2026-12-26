@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createPomitka } from "../src";
 import { contrast } from "../src/rules/contrast";
@@ -118,6 +118,10 @@ const until = async (engine: Engine, want: string): Promise<string> => {
 
 describe("contrast on background images", () => {
   let engines: Engine[] = [];
+
+  beforeAll(() => {
+    performance.clearResourceTimings();
+  });
 
   afterEach(async () => {
     for (const engine of engines) {

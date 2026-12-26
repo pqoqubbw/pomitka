@@ -355,7 +355,9 @@ const probeCopy = (url: string, mode: CorsMode): HTMLImageElement => {
 
 const FETCHED = new Set<string>();
 
-const WATCH: { on: boolean } = { on: false };
+const FULL_LOG = 250;
+
+const WATCH: { full: boolean; on: boolean } = { full: false, on: false };
 
 const watchFetches = (): void => {
   if (WATCH.on || typeof PerformanceObserver !== "function") {
@@ -363,6 +365,7 @@ const watchFetches = (): void => {
   }
 
   WATCH.on = true;
+  WATCH.full = performance.getEntriesByType("resource").length >= FULL_LOG;
 
   try {
     new PerformanceObserver((list) => {
@@ -410,7 +413,7 @@ const awaitCopy = async (url: string, since: number): Promise<void> => {
   const done = fetchedBy(url);
   const late = since + LATE < performance.now();
 
-  if (stallsEarlyCopies() && !done && !late) {
+  if (stallsEarlyCopies() && WATCH.on && !WATCH.full && !done && !late) {
     await new NATIVE_PROMISE<void>((resolve) => {
       setTimeout(resolve, COPY_POLL);
     });
