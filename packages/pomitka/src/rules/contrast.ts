@@ -1,3 +1,4 @@
+import { playingOn } from "../core/animated";
 import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
 import { clipsAway } from "../core/clip";
@@ -72,7 +73,7 @@ import {
   matchesOf,
   parentOf,
 } from "../core/el";
-import { inEpoch, indexIn } from "../core/epoch";
+import { epochMemo, inEpoch, indexIn } from "../core/epoch";
 import { eraOf } from "../core/era";
 import {
   boundsOf as boxAround,
@@ -626,7 +627,7 @@ const offPlace = (node: Element): boolean =>
   (attrOf(node, "style") ?? "").includes("opacity") &&
   Number(getComputedStyle(node).opacity) < 1 &&
   shiftOf(node) !== "none" &&
-  Element.prototype.getAnimations.call(node).length === 0;
+  playingOn(node).length === 0;
 
 const scripted = (el: Element, ctx: RuleContext): boolean =>
   driverOf(el, ctx) !== null || offPlace(el);
@@ -941,17 +942,16 @@ const TEXT_CLIPS = ["background-clip", "-webkit-background-clip"];
 const inkFills = (style: CSSStyleDeclaration): boolean =>
   (parseColor(style.webkitTextFillColor || style.color)?.rgba.a ?? 0) > 0;
 
+const clipsToText = (value: string): boolean =>
+  value.includes("text") && argsOfList(value).every((clip) => clip === "text");
+
 const textClipped = (style: CSSStyleDeclaration): boolean =>
+  TEXT_CLIPS.some((name) => clipsToText(style.getPropertyValue(name))) &&
   !(
     CLEAR.has(style.backgroundColor) &&
     paintsNoImage(style) &&
     inkFills(style)
-  ) &&
-  TEXT_CLIPS.some((name) => {
-    const clips = argsOfList(style.getPropertyValue(name));
-
-    return clips.length > 0 && clips.every((clip) => clip === "text");
-  });
+  );
 
 const clipsAt = (el: Element, style: CSSStyleDeclaration): boolean =>
   canClip(el, style) &&
@@ -1052,7 +1052,9 @@ const layerOf = (
     insets: bare
       ? NO_INSETS
       : [
-          ...insetsOf(castOf(el, painting.shadow), curved(style)),
+          ...(painting.shadow.includes("inset")
+            ? insetsOf(castOf(el, painting.shadow), curved(style))
+            : NO_INSETS),
           ...pulsesOf(style, keysIn(loopsOf(el, ctx))).flatMap(
             ({ rims }) => rims
           ),
@@ -8671,7 +8673,7 @@ const svgMoves = (svg: Element, inked: boolean): boolean => {
   }
 
   for (let at = parentOf(svg); at !== null; at = parentOf(at)) {
-    if (paintMoves(Element.prototype.getAnimations.call(at), inked)) {
+    if (paintMoves(playingOn(at), inked)) {
       return true;
     }
   }
@@ -9446,7 +9448,7 @@ const resting = (node: Element, el: Element): boolean => {
     at !== null && !at.contains(el);
     at = flatParentOf(at)
   ) {
-    if (Element.prototype.getAnimations.call(at).some(stirring)) {
+    if (playingOn(at).some(stirring)) {
       return false;
     }
   }
@@ -10952,7 +10954,7 @@ const loopsOf = (el: Element, ctx: RuleContext): readonly Animation[] => {
   let loops = known.get(el);
 
   if (loops === undefined) {
-    loops = Element.prototype.getAnimations.call(el).filter(endless);
+    loops = playingOn(el).filter(endless);
 
     known.set(el, loops);
   }
@@ -12148,18 +12150,24 @@ const floorOf = (
   const own = chain.findIndex((node) => {
     const layer = readLayer(node, ctx);
     const paint = paintOf(layer, below);
-    const painted = paintedBox(fillOf(node, ctx), layer.style);
 
     below = flowBelow(layer, below);
 
+    if (
+      paint !== "yes" ||
+      layer.style.clipPath !== "none" ||
+      layer.style.visibility !== "visible"
+    ) {
+      return false;
+    }
+
+    const painted = paintedBox(fillOf(node, ctx), layer.style);
+
     return (
-      paint === "yes" &&
       (layer.bg.a >= 1 ||
         (new Set(argsOfList(layer.style.backgroundClip)).size === 1 &&
           !textClipped(layer.style) &&
           opaqueGradient(layer.style))) &&
-      layer.style.clipPath === "none" &&
-      layer.style.visibility === "visible" &&
       painted !== null &&
       contains(painted, text)
     );
@@ -13081,9 +13089,13 @@ const stageOf = (layer: Element, ctx: RuleContext): Stage | null => {
   return pictures.length === 0 ? null : { frame, layer, pictures };
 };
 
+const drivenLayers = (): readonly Element[] => [
+  ...document.querySelectorAll(DRIVEN),
+];
+
 const stagesOf = (ctx: RuleContext): readonly Stage[] =>
   ctx.slice("contrast:stages", () =>
-    [...document.querySelectorAll(DRIVEN)].flatMap(
+    epochMemo("contrast:driven", drivenLayers).flatMap(
       (layer) => stageOf(layer, ctx) ?? []
     )
   );
@@ -15809,7 +15821,7 @@ const fadesIn = (el: Element): boolean => {
   return (
     willChange.includes("opacity") ||
     SETS_UP_FADE.test(attrOf(el, "style") ?? "") ||
-    Element.prototype.getAnimations.call(el).length > 0 ||
+    playingOn(el).length > 0 ||
     argsOfList(transitionProperty).some(
       (name, at) =>
         name.trim() === "opacity" && cycled(spans, at, "0s").trim() !== "0s"
@@ -16079,7 +16091,7 @@ const barelyThere = (el: Element, ctx: RuleContext): boolean => {
 
     if (opacity < 1) {
       left *= opacity;
-      still &&= Element.prototype.getAnimations.call(at).length === 0;
+      still &&= playingOn(at).length === 0;
     }
   }
 

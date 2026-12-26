@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { playingOn } from "./animated";
 import { backdropIn } from "./backdrop";
 import type { Layer } from "./backdrop";
 import {
@@ -4666,16 +4667,19 @@ const anchored = (el: Element, style: CSSStyleDeclaration): boolean => {
   return true;
 };
 
+const stirringIn = (el: Element): readonly Animation[] =>
+  el.namespaceURI === SVG_NS
+    ? Element.prototype.getAnimations.call(el, { subtree: true })
+    : playingOn(el);
+
 const stirsOf = (el: Element, ctx: RuleContext): Animation[] => {
   const seen = ctx.pass("replay:stirs", () => new Map<Element, Animation[]>());
   let stirs = seen.get(el);
 
   if (stirs === undefined) {
-    stirs = Element.prototype.getAnimations
-      .call(el, { subtree: el.namespaceURI === SVG_NS })
-      .filter(
-        ({ playState }) => playState !== "finished" && playState !== "idle"
-      );
+    stirs = stirringIn(el).filter(
+      ({ playState }) => playState !== "finished" && playState !== "idle"
+    );
 
     seen.set(el, stirs);
   }
@@ -4943,9 +4947,7 @@ const admitted = (node: Node, scene: Scene): boolean => {
 
   const stirs = scene.inChain.has(node.el)
     ? stirsOf(node.el, scene.ctx)
-    : Element.prototype.getAnimations
-        .call(node.el, { subtree: node.el.namespaceURI === SVG_NS })
-        .filter(stirring);
+    : stirringIn(node.el).filter(stirring);
   const odd = unfit(node, scene);
 
   if (!odd && stirs.length === 0) {
@@ -7518,7 +7520,7 @@ const plainPaint = (paint: string): boolean =>
   paint === "none" || (parseColor(paint) !== null && !tinted(paint));
 
 const movesOnly = (el: Element, subtree: boolean): boolean =>
-  onlyMoves(el.getAnimations({ subtree }));
+  onlyMoves(subtree ? el.getAnimations({ subtree }) : playingOn(el));
 
 const vectorTones = (svg: Element): string[] | null => {
   const tones: string[] = [];
@@ -8784,7 +8786,7 @@ const COLUMN = 1e6;
 const slidesAcross = (el: Element): boolean => {
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
     if (
-      Element.prototype.getAnimations.call(at).some(scrubbed) ||
+      playingOn(at).some(scrubbed) ||
       (at.scrollWidth > at.clientWidth &&
         (at === DOC.documentElement(document) ||
           SCROLLING.has(getComputedStyle(at).overflowX)))
@@ -10204,27 +10206,27 @@ const OWN_LETTERS = [
   "text-transform",
 ];
 
-const startsOwn = (el: Element): boolean => {
-  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
-    const style = getComputedStyle(at);
+const setsLetters = (el: Element): boolean => {
+  const style = getComputedStyle(el);
 
-    for (const part of ["::first-letter", "::first-line"]) {
-      const first = getComputedStyle(at, part);
+  return ["::first-letter", "::first-line"].some((part) => {
+    const first = getComputedStyle(el, part);
 
-      if (
-        !["baseline", style.verticalAlign].includes(first.verticalAlign) ||
-        OWN_LETTERS.some(
-          (name) =>
-            first.getPropertyValue(name) !== style.getPropertyValue(name)
-        )
-      ) {
-        return true;
-      }
-    }
-  }
-
-  return false;
+    return (
+      !["baseline", style.verticalAlign].includes(first.verticalAlign) ||
+      OWN_LETTERS.some(
+        (name) => first.getPropertyValue(name) !== style.getPropertyValue(name)
+      )
+    );
+  });
 };
+
+const startsOwn = (el: Element): boolean =>
+  indexIn("replay:own-letters", el, () => {
+    const above = flatParentOf(el);
+
+    return setsLetters(el) || (above !== null && startsOwn(above));
+  });
 
 const typedIn = (el: Element, slip: Point, win: Box): Type | null => {
   const type = typeOf(el);
@@ -10593,6 +10595,21 @@ const raster = async (
   return calibrated(shot) ? shot : "skewed";
 };
 
+const takeIn = (
+  low: Uint8ClampedArray,
+  high: Uint8ClampedArray,
+  at: number,
+  data: Uint8ClampedArray,
+  from: number
+): void => {
+  for (let channel = 0; channel < 3; channel += 1) {
+    const level = data[from + channel] ?? 0;
+
+    low[at + channel] = Math.min(low[at + channel] ?? 0, level);
+    high[at + channel] = Math.max(high[at + channel] ?? 0, level);
+  }
+};
+
 const boundsOf = (shot: Shot, cells: readonly Cell[]): Bounds | null => {
   const [first] = cells;
 
@@ -10601,38 +10618,34 @@ const boundsOf = (shot: Shot, cells: readonly Cell[]): Bounds | null => {
   }
 
   const { data } = shot;
+  const pixels = new Uint32Array(data.buffer, data.byteOffset, data.length / 4);
   const { height, width } = first.win;
   const low = new Uint8ClampedArray(width * height * 3);
-  const high = new Uint8ClampedArray(width * height * 3);
 
-  for (const [index, cell] of indexed(cells)) {
+  for (let y = 0; y < height; y += 1) {
+    let from = (first.y + y) * shot.width * 4;
+    let to = y * width * 3;
+
+    for (let x = 0; x < width; x += 1) {
+      low[to] = data[from] ?? 0;
+      low[to + 1] = data[from + 1] ?? 0;
+      low[to + 2] = data[from + 2] ?? 0;
+      to += 3;
+      from += 4;
+    }
+  }
+
+  const high = new Uint8ClampedArray(low);
+
+  for (const cell of cells.slice(1)) {
     for (let y = 0; y < height; y += 1) {
-      let from = (cell.y + y) * shot.width * 4;
-      let to = y * width * 3;
+      const row = (cell.y + y) * shot.width;
+      const known = (first.y + y) * shot.width;
 
       for (let x = 0; x < width; x += 1) {
-        const r = data[from] ?? 0;
-        const g = data[from + 1] ?? 0;
-        const b = data[from + 2] ?? 0;
-
-        if (index === 0) {
-          low[to] = r;
-          low[to + 1] = g;
-          low[to + 2] = b;
-          high[to] = r;
-          high[to + 1] = g;
-          high[to + 2] = b;
-        } else {
-          low[to] = Math.min(low[to] ?? 0, r);
-          low[to + 1] = Math.min(low[to + 1] ?? 0, g);
-          low[to + 2] = Math.min(low[to + 2] ?? 0, b);
-          high[to] = Math.max(high[to] ?? 0, r);
-          high[to + 1] = Math.max(high[to + 1] ?? 0, g);
-          high[to + 2] = Math.max(high[to + 2] ?? 0, b);
+        if (pixels[row + x] !== pixels[known + x]) {
+          takeIn(low, high, (y * width + x) * 3, data, (row + x) * 4);
         }
-
-        to += 3;
-        from += 4;
       }
     }
   }
@@ -10732,7 +10745,7 @@ const across = (
   levels: Uint8ClampedArray,
   { span, win }: { span: Span; win: Box },
   row: Float64Array,
-  pick: (a: number, b: number) => number
+  sign: number
 ): void => {
   const stride = (span.x1 - span.x0) * 3;
   let to = 0;
@@ -10741,49 +10754,34 @@ const across = (
     const from = (y * win.width + span.x0) * 3;
 
     for (let at = 0; at < stride; at += 1) {
-      let level = levels[from + at] ?? 0;
+      const own = (levels[from + at] ?? 0) * sign;
+      const left = at < 3 ? own : (levels[from + at - 3] ?? 0) * sign;
+      const right = at + 3 < stride ? (levels[from + at + 3] ?? 0) * sign : own;
 
-      if (at >= 3) {
-        level = pick(level, levels[from + at - 3] ?? 0);
-      }
-
-      if (at + 3 < stride) {
-        level = pick(level, levels[from + at + 3] ?? 0);
-      }
-
-      row[to] = level;
+      row[to] = Math.max(own, left, right);
       to += 1;
     }
   }
 };
 
 const down = (
-  row: Float64Array,
+  { row }: Near,
   span: Span,
   out: Float64Array,
-  pick: (a: number, b: number) => number
+  { sign, slack }: { sign: number; slack: number }
 ): void => {
   const stride = (span.x1 - span.x0) * 3;
   const length = stride * (span.y1 - span.y0);
 
   for (let at = 0; at < length; at += 1) {
-    let level = row[at] ?? 0;
+    const own = row[at] ?? 0;
+    const above = at < stride ? own : (row[at - stride] ?? 0);
+    const below = at + stride < length ? (row[at + stride] ?? 0) : own;
+    const most = Math.max(own, above, below) + slack;
 
-    if (at >= stride) {
-      level = pick(level, row[at - stride] ?? 0);
-    }
-
-    if (at + stride < length) {
-      level = pick(level, row[at + stride] ?? 0);
-    }
-
-    out[at] = level;
+    out[at] = Math.max(0, Math.min(most * sign, BYTE));
   }
 };
-
-const lesser = (a: number, b: number): number => (a < b ? a : b);
-
-const greater = (a: number, b: number): number => (a > b ? a : b);
 
 const spanEven = (
   levels: Uint8ClampedArray,
@@ -10811,24 +10809,18 @@ const spanEven = (
 };
 
 const spread = (
-  bounds: Bounds,
+  { high, low }: Bounds,
   frame: { span: Span; win: Box },
   slack: number,
   near: Near
 ): void => {
   const { span } = frame;
-  const length = (span.x1 - span.x0) * (span.y1 - span.y0) * 3;
 
-  sized(near, length);
-  across(bounds.low, frame, near.row, lesser);
-  down(near.row, span, near.low, lesser);
-  across(bounds.high, frame, near.row, greater);
-  down(near.row, span, near.high, greater);
-
-  for (let at = 0; at < length; at += 1) {
-    near.low[at] = Math.max((near.low[at] ?? 0) - slack, 0);
-    near.high[at] = Math.min((near.high[at] ?? 0) + slack, BYTE);
-  }
+  sized(near, (span.x1 - span.x0) * (span.y1 - span.y0) * 3);
+  across(low, frame, near.row, -1);
+  down(near, span, near.low, { sign: -1, slack });
+  across(high, frame, near.row, 1);
+  down(near, span, near.high, { sign: 1, slack });
 };
 
 const lumaAt = (levels: ArrayLike<number>, at: number): number =>
@@ -10920,6 +10912,19 @@ const evenTally = (
   };
 };
 
+const repeats = ({ high, low }: Bounds | Near, at: number): boolean =>
+  low[at] === low[at - 3] &&
+  low[at + 1] === low[at - 2] &&
+  low[at + 2] === low[at - 1] &&
+  high[at] === high[at - 3] &&
+  high[at + 1] === high[at - 2] &&
+  high[at + 2] === high[at - 1];
+
+const sameBeside = ({ back, fore }: Read, cell: number, at: number): boolean =>
+  repeats(BACK_NEAR, cell) &&
+  repeats(back, at) &&
+  (fore === null || (repeats(FORE_NEAR, cell) && repeats(fore, at)));
+
 const tallyOf = (pass: Pass, span: Span, inked: Span = span): Tally => {
   const { read, slack, solid, win } = pass;
   const { back, fore } = read;
@@ -10950,6 +10955,12 @@ const tallyOf = (pass: Pass, span: Span, inked: Span = span): Tally => {
 
     for (let x = span.x0; x < span.x1; x += 1) {
       const cell = ((y - span.y0) * (span.x1 - span.x0) + x - span.x0) * 3;
+      const at = (y * win.width + x) * 3;
+
+      if (x > span.x0 && sameBeside(read, cell, at)) {
+        continue;
+      }
+
       const backLow = lumaAt(BACK_NEAR.low, cell);
       const backHigh = lumaAt(BACK_NEAR.high, cell);
       const inkLow = fore === null ? solid : lumaAt(FORE_NEAR.low, cell);
@@ -10964,7 +10975,6 @@ const tallyOf = (pass: Pass, span: Span, inked: Span = span): Tally => {
 
       least = Math.min(least, near);
 
-      const at = (y * win.width + x) * 3;
       const over = ratioOf(
         fore === null ? solid : lumaAt(fore.high, at),
         lumaAt(back.low, at)

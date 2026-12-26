@@ -1,4 +1,5 @@
 import type { Mark, RuleContext } from "../types";
+import { playingOn } from "./animated";
 import { clipRects, clipShare, clipsAway, insetRect } from "./clip";
 import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
@@ -13,7 +14,7 @@ import {
   matchesOf,
   parentOf,
 } from "./el";
-import { epochMemo, indexIn, inEpoch } from "./epoch";
+import { epochMemo, indexIn, inEpoch, sliceIn } from "./epoch";
 import {
   areaOfPseudo,
   cornerInset,
@@ -603,7 +604,7 @@ const fadesOnScroll = (animation: Animation): boolean =>
 const risesOnScroll = (el: Element, s: CSSStyleDeclaration): boolean =>
   vanishes(s) &&
   s.visibility === "visible" &&
-  Element.prototype.getAnimations.call(el).some(fadesOnScroll);
+  playingOn(el).some(fadesOnScroll);
 
 const showsPaint = (
   el: Element,
@@ -747,9 +748,7 @@ const cutUpTo = (el: Element, top: Element, ctx: RuleContext): boolean => {
 };
 
 const dims = (el: Element, s: CSSStyleDeclaration): boolean =>
-  sheer(s) &&
-  el.checkVisibility(SHOWN) &&
-  !Element.prototype.getAnimations.call(el).some(fadesOnScroll);
+  sheer(s) && el.checkVisibility(SHOWN) && !playingOn(el).some(fadesOnScroll);
 
 const dimsFore = (host: Element, ctx: RuleContext): boolean =>
   mayHavePseudos(host, ctx) &&
@@ -4319,28 +4318,35 @@ const sealed = (
   );
 };
 
-const viewFixed = (el: Element): boolean => {
-  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
-    const s = getComputedStyle(at);
+const trapsFixed = ({
+  backdropFilter,
+  contain,
+  containerType,
+  filter,
+  perspective,
+  rotate,
+  scale,
+  transform,
+  translate,
+  willChange,
+}: CSSStyleDeclaration): boolean =>
+  transform !== "none" ||
+  translate !== "none" ||
+  scale !== "none" ||
+  rotate !== "none" ||
+  perspective !== "none" ||
+  filter !== "none" ||
+  (backdropFilter !== "" && backdropFilter !== "none") ||
+  contain !== "none" ||
+  containerType !== "normal" ||
+  willChange !== "auto";
 
-    if (
-      s.transform !== "none" ||
-      s.translate !== "none" ||
-      s.scale !== "none" ||
-      s.rotate !== "none" ||
-      s.perspective !== "none" ||
-      s.filter !== "none" ||
-      (s.backdropFilter !== "" && s.backdropFilter !== "none") ||
-      s.contain !== "none" ||
-      s.containerType !== "normal" ||
-      s.willChange !== "auto"
-    ) {
-      return false;
-    }
-  }
+const viewFixed = (el: Element): boolean =>
+  sliceIn("cover:view-fixed", el, () => {
+    const at = flatParentOf(el);
 
-  return true;
-};
+    return at === null || (!trapsFixed(getComputedStyle(at)) && viewFixed(at));
+  });
 
 const fixedRoot = (
   root: Element | null,
@@ -4943,9 +4949,7 @@ const cutAcross = (html: Element): boolean => {
 const carried = (el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
     if (
-      Element.prototype.getAnimations
-        .call(node)
-        .some((at) => at.playState !== "finished" || scrubbed(at))
+      playingOn(node).some((at) => at.playState !== "finished" || scrubbed(at))
     ) {
       return true;
     }

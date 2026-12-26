@@ -51,12 +51,6 @@ const nextSiblingOf = (node: Node): Element | null =>
 const previousSiblingOf = (node: Node): Element | null =>
   readElement(node, "previousElementSibling");
 
-const parentOf = (node: Node): Element | null => {
-  const value: unknown = getterOf(Node.prototype, "parentElement")?.call(node);
-
-  return value instanceof Element ? value : null;
-};
-
 const closestOf = (el: Element, selector: string): Element | null =>
   Element.prototype.closest.call(el, selector);
 
@@ -115,6 +109,10 @@ const hostAbove = (el: Element): Element | null => {
     : null;
 };
 
+const parentOf = (node: Node): Element | null =>
+  (flatGetters().parentElement?.call(node) as Element | null | undefined) ??
+  null;
+
 const upOf = (el: Element): Element | null => parentOf(el) ?? hostAbove(el);
 
 const isTextNode = (node: Node): node is Text =>
@@ -124,13 +122,10 @@ const isElementNode = (node: Node): node is Element =>
   node.nodeType === Node.ELEMENT_NODE;
 
 const flatParentOf = (el: Element): Element | null => {
-  const getters = flatGetters();
+  const { assignedSlot, parentElement } = flatGetters();
+  const above = assignedSlot?.call(el) ?? parentElement?.call(el);
 
-  return (
-    asElement(getters.assignedSlot?.call(el)) ??
-    asElement(getters.parentElement?.call(el)) ??
-    hostAbove(el)
-  );
+  return (above as Element | null | undefined) ?? hostAbove(el);
 };
 
 const walkFlat = (el: Element, selector: string): Element | null => {

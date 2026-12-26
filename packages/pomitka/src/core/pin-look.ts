@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { playingOn } from "./animated";
 import { tick } from "./clock";
 import { parseColor } from "./color";
 import { layersAt, pagePainters, sealsUp } from "./cover";
@@ -101,13 +102,13 @@ const passed = <V>(
 
 const pinHolder = (el: Element): Element | null =>
   indexIn("contrast:pin-holder", el, () => {
-    for (let at: Element | null = el; at; at = flatParentOf(at)) {
-      if (pinsAt(getComputedStyle(at))) {
-        return at;
-      }
+    const above = flatParentOf(el);
+
+    if (pinsAt(getComputedStyle(el))) {
+      return el;
     }
 
-    return null;
+    return above === null ? null : pinHolder(above);
   });
 
 const coatOf = (style: CSSStyleDeclaration): string[] => [
@@ -362,7 +363,7 @@ const INLINE_OPACITY = /(?:^|[;\s])opacity\s*:/u;
 
 const ledFade = (el: Element): boolean =>
   INLINE_OPACITY.test(el.getAttribute("style") ?? "") ||
-  Element.prototype.getAnimations.call(el).length > 0;
+  playingOn(el).length > 0;
 
 const MOVE = /calc\([^()]*\)|\S+/gu;
 

@@ -1,8 +1,10 @@
 import type { RuleContext } from "../types";
+import { playingOn } from "./animated";
 import { derived, flatSheet, sheetsFor } from "./css-rules";
 import type { FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { attrOf, flatParentOf, matchesOf } from "./el";
+import { indexIn } from "./epoch";
 
 type Dimmer = {
   names: readonly string[];
@@ -61,14 +63,22 @@ const dimmersFor = (el: Element, ctx: RuleContext): readonly Dimmer[] => {
   return dimmers;
 };
 
-const inlineOf = (el: Element): CSSStyleDeclaration | null => {
+const readInline = (el: Element): CSSStyleDeclaration | null => {
+  const written = attrOf(el, "style");
+
+  if (written === null) {
+    return null;
+  }
+
   const inline = (el as Element & Partial<ElementCSSInlineStyle>).style;
 
-  return inline !== undefined &&
-    attrOf(el, "style")?.trim() === inline.cssText.trim()
+  return inline !== undefined && written.trim() === inline.cssText.trim()
     ? inline
     : null;
 };
+
+const inlineOf = (el: Element): CSSStyleDeclaration | null =>
+  indexIn("driven:inline", el, () => readInline(el));
 
 type Held = ReadonlyMap<string, Element>;
 
@@ -115,7 +125,7 @@ const agrees = (el: Element, { names, sole }: Dimmer): boolean => {
     !sole ||
     Number.isNaN(asked) ||
     Math.abs(Math.min(1, Math.max(0, asked)) - Number(style.opacity)) < CLOSE ||
-    Element.prototype.getAnimations.call(el).length > 0
+    playingOn(el).length > 0
   );
 };
 
