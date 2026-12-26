@@ -61,6 +61,8 @@ const MAX_COLORS = 1200;
 
 const KEY_SCALE = 10_000;
 
+const KEY_STEP = KEY_SCALE + 1;
+
 const CORNERS = 16;
 
 const LEGACY = /^(?:rgba?\(|transparent)/u;
@@ -1439,20 +1441,32 @@ const stopTones = (layer: string): Rgba[] | null => {
   return head === null ? null : listed(head.stops, head);
 };
 
-const keyOf = ({ a, b, g, r }: Rgba): string =>
-  `${Math.round(r * KEY_SCALE)},${Math.round(g * KEY_SCALE)},${Math.round(b * KEY_SCALE)},${Math.round(a * KEY_SCALE)}`;
+const inKey = (level: number): boolean => level >= 0 && level <= KEY_SCALE;
 
-const stack = (top: readonly Rgba[], bottom: readonly Rgba[]): Rgba[] => [
-  ...new Map(
-    top.flatMap((upper) =>
-      bottom.map((lower) => {
-        const color = over(upper, lower);
+const keyOf = (color: Rgba): number | string => {
+  const r = Math.round(color.r * KEY_SCALE);
+  const g = Math.round(color.g * KEY_SCALE);
+  const b = Math.round(color.b * KEY_SCALE);
+  const a = Math.round(color.a * KEY_SCALE);
 
-        return [keyOf(color), color] as const;
-      })
-    )
-  ).values(),
-];
+  return inKey(r) && inKey(g) && inKey(b) && inKey(a)
+    ? (((a - KEY_SCALE / 2) * KEY_STEP + r) * KEY_STEP + g) * KEY_STEP + b
+    : `${r},${g},${b},${a}`;
+};
+
+const stack = (top: readonly Rgba[], bottom: readonly Rgba[]): Rgba[] => {
+  const found = new Map<number | string, Rgba>();
+
+  for (const upper of top) {
+    for (const lower of bottom) {
+      const color = over(upper, lower);
+
+      found.set(keyOf(color), color);
+    }
+  }
+
+  return [...found.values()];
+};
 
 const cornerOf = (low: number[], high: number[], mask: number): Rgba => {
   const pick = (bit: number): number =>

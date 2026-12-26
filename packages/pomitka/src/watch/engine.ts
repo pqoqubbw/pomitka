@@ -892,8 +892,11 @@ const createEngine = (options: EngineOptions): Engine => {
     isOwn: (el) => isOwn(el),
     pass: memoIn(passMemo),
     passthrough,
-    recheck: (el) => {
-      world.bump();
+    recheck: (el, still = false) => {
+      if (!still) {
+        world.shift();
+      }
+
       markDirty(el);
     },
     rescan: () => {

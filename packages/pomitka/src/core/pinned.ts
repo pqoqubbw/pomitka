@@ -1,12 +1,12 @@
-const pinsAt = ({
-  bottom,
-  left,
-  position,
-  right,
-  top,
-}: CSSStyleDeclaration): boolean =>
-  position === "fixed" ||
-  (position === "sticky" &&
-    [bottom, left, right, top].some((inset) => inset !== "auto"));
+const INSETS = ["top", "bottom", "left", "right"] as const;
+
+const pinsAt = (style: CSSStyleDeclaration): boolean => {
+  const { position } = style;
+
+  return (
+    position === "fixed" ||
+    (position === "sticky" && INSETS.some((inset) => style[inset] !== "auto"))
+  );
+};
 
 export { pinsAt };

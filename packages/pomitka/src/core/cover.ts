@@ -13,7 +13,7 @@ import {
   matchesOf,
   parentOf,
 } from "./el";
-import { epochMemo, inEpoch } from "./epoch";
+import { epochMemo, indexIn, inEpoch } from "./epoch";
 import {
   areaOfPseudo,
   cornerInset,
@@ -2902,11 +2902,28 @@ const arriving = (el: Element, index: Index): boolean => {
 const rectOfBox = ({ bottom, left, right, top }: Box): DOMRect =>
   new DOMRect(left, top, right - left, bottom - top);
 
+const nearestMask = (el: Element): { at: Element } | null =>
+  indexIn("cover:mask", el, () => {
+    const { maskImage } = getComputedStyle(el);
+
+    if (maskImage !== "" && maskImage !== "none") {
+      return { at: el };
+    }
+
+    const above = flatParentOf(el);
+
+    return above === null ? null : nearestMask(above);
+  });
+
 const holeOver = (
   from: Element,
   island: Island,
   index: Index
 ): Element | null => {
+  if (nearestMask(from) === null) {
+    return null;
+  }
+
   const moving = movingOf(index);
   let hole: Element | null = null;
 

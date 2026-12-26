@@ -9341,7 +9341,7 @@ const again = (el: Element, ctx: RuleContext): void => {
     if (ctx.recheck === undefined) {
       ctx.rescan?.();
     } else {
-      ctx.recheck(el);
+      ctx.recheck(el, true);
     }
   }
 };
@@ -10596,30 +10596,38 @@ const boundsOf = (shot: Shot, cells: readonly Cell[]): Bounds | null => {
     return null;
   }
 
+  const { data } = shot;
   const { height, width } = first.win;
-  const low = new Uint8ClampedArray(width * height * 3).fill(BYTE);
+  const low = new Uint8ClampedArray(width * height * 3);
   const high = new Uint8ClampedArray(width * height * 3);
 
-  for (const cell of cells) {
+  for (const [index, cell] of indexed(cells)) {
     for (let y = 0; y < height; y += 1) {
       let from = (cell.y + y) * shot.width * 4;
       let to = y * width * 3;
 
       for (let x = 0; x < width; x += 1) {
-        for (let channel = 0; channel < 3; channel += 1) {
-          const value = shot.data[from + channel] ?? 0;
+        const r = data[from] ?? 0;
+        const g = data[from + 1] ?? 0;
+        const b = data[from + 2] ?? 0;
 
-          if (value < (low[to] ?? 0)) {
-            low[to] = value;
-          }
-
-          if (value > (high[to] ?? 0)) {
-            high[to] = value;
-          }
-
-          to += 1;
+        if (index === 0) {
+          low[to] = r;
+          low[to + 1] = g;
+          low[to + 2] = b;
+          high[to] = r;
+          high[to + 1] = g;
+          high[to + 2] = b;
+        } else {
+          low[to] = Math.min(low[to] ?? 0, r);
+          low[to + 1] = Math.min(low[to + 1] ?? 0, g);
+          low[to + 2] = Math.min(low[to + 2] ?? 0, b);
+          high[to] = Math.max(high[to] ?? 0, r);
+          high[to + 1] = Math.max(high[to + 1] ?? 0, g);
+          high[to + 2] = Math.max(high[to + 2] ?? 0, b);
         }
 
+        to += 3;
         from += 4;
       }
     }
@@ -10720,34 +10728,27 @@ const across = (
   levels: Uint8ClampedArray,
   { span, win }: { span: Span; win: Box },
   row: Float64Array,
-  sign: number
+  pick: (a: number, b: number) => number
 ): void => {
-  const width = span.x1 - span.x0;
+  const stride = (span.x1 - span.x0) * 3;
+  let to = 0;
 
   for (let y = span.y0; y < span.y1; y += 1) {
-    const base = (y - span.y0) * width;
+    const from = (y * win.width + span.x0) * 3;
 
-    for (let x = span.x0; x < span.x1; x += 1) {
-      const from = (y * win.width + x) * 3;
-      const to = (base + x - span.x0) * 3;
+    for (let at = 0; at < stride; at += 1) {
+      let level = levels[from + at] ?? 0;
 
-      for (let channel = 0; channel < 3; channel += 1) {
-        let level = levels[from + channel] ?? 0;
-
-        if (x > span.x0) {
-          level =
-            sign *
-            Math.min(sign * level, sign * (levels[from - 3 + channel] ?? 0));
-        }
-
-        if (x < span.x1 - 1) {
-          level =
-            sign *
-            Math.min(sign * level, sign * (levels[from + 3 + channel] ?? 0));
-        }
-
-        row[to + channel] = level;
+      if (at >= 3) {
+        level = pick(level, levels[from + at - 3] ?? 0);
       }
+
+      if (at + 3 < stride) {
+        level = pick(level, levels[from + at + 3] ?? 0);
+      }
+
+      row[to] = level;
+      to += 1;
     }
   }
 };
@@ -10756,7 +10757,7 @@ const down = (
   row: Float64Array,
   span: Span,
   out: Float64Array,
-  sign: number
+  pick: (a: number, b: number) => number
 ): void => {
   const stride = (span.x1 - span.x0) * 3;
   const length = stride * (span.y1 - span.y0);
@@ -10765,15 +10766,44 @@ const down = (
     let level = row[at] ?? 0;
 
     if (at >= stride) {
-      level = sign * Math.min(sign * level, sign * (row[at - stride] ?? 0));
+      level = pick(level, row[at - stride] ?? 0);
     }
 
     if (at + stride < length) {
-      level = sign * Math.min(sign * level, sign * (row[at + stride] ?? 0));
+      level = pick(level, row[at + stride] ?? 0);
     }
 
     out[at] = level;
   }
+};
+
+const lesser = (a: number, b: number): number => (a < b ? a : b);
+
+const greater = (a: number, b: number): number => (a > b ? a : b);
+
+const spanEven = (
+  levels: Uint8ClampedArray,
+  { x0, x1, y0, y1 }: Span,
+  { width }: Box
+): boolean => {
+  const start = (y0 * width + x0) * 3;
+
+  for (let y = y0; y < y1; y += 1) {
+    const from = (y * width + x0) * 3;
+    const to = from + (x1 - x0) * 3;
+
+    for (let at = from; at < to; at += 3) {
+      if (
+        levels[at] !== levels[start] ||
+        levels[at + 1] !== levels[start + 1] ||
+        levels[at + 2] !== levels[start + 2]
+      ) {
+        return false;
+      }
+    }
+  }
+
+  return x1 > x0 && y1 > y0;
 };
 
 const spread = (
@@ -10786,10 +10816,10 @@ const spread = (
   const length = (span.x1 - span.x0) * (span.y1 - span.y0) * 3;
 
   sized(near, length);
-  across(bounds.low, frame, near.row, 1);
-  down(near.row, span, near.low, 1);
-  across(bounds.high, frame, near.row, -1);
-  down(near.row, span, near.high, -1);
+  across(bounds.low, frame, near.row, lesser);
+  down(near.row, span, near.low, lesser);
+  across(bounds.high, frame, near.row, greater);
+  down(near.row, span, near.high, greater);
 
   for (let at = 0; at < length; at += 1) {
     near.low[at] = Math.max((near.low[at] ?? 0) - slack, 0);
@@ -10838,11 +10868,56 @@ type Pass = {
   solid: number;
 };
 
-const tallyOf = (
+const toneAt = (levels: Uint8ClampedArray, at: number): Tone => [
+  levels[at] ?? 0,
+  levels[at + 1] ?? 0,
+  levels[at + 2] ?? 0,
+];
+
+const evenTally = (
   { read, slack, solid, win }: Pass,
   span: Span,
-  inked: Span = span
-): Tally => {
+  rows: Span
+): Tally | null => {
+  const { back, fore } = read;
+
+  if (
+    fore !== null ||
+    !spanEven(back.low, span, win) ||
+    !spanEven(back.high, span, win)
+  ) {
+    return null;
+  }
+
+  const at = (span.y0 * win.width + span.x0) * 3;
+  const backLow = eased(toneAt(back.low, at), -slack);
+  const backHigh = eased(toneAt(back.high, at), slack);
+  const over = ratioOf(solid, lumaAt(back.low, at));
+  const under = ratioOf(lumaAt(back.high, at), solid);
+  const seen = Math.max(over, under);
+  let near = 1;
+
+  if (solid > backHigh) {
+    near = ratioOf(solid, backHigh);
+  } else if (backLow > solid) {
+    near = ratioOf(backLow, solid);
+  }
+
+  return {
+    bare: near > 1 ? span.y1 - span.y0 : 0,
+    best: Math.max(0, ratioOf(solid, backLow), ratioOf(backHigh, solid)),
+    lighter: over >= under,
+    seen,
+    spot: at,
+    worst:
+      Math.min(span.y1, rows.y1) > Math.max(span.y0, rows.y0)
+        ? near
+        : Number.POSITIVE_INFINITY,
+  };
+};
+
+const tallyOf = (pass: Pass, span: Span, inked: Span = span): Tally => {
+  const { read, slack, solid, win } = pass;
   const { back, fore } = read;
   const tally: Tally = {
     bare: 0,
@@ -10854,6 +10929,11 @@ const tallyOf = (
   };
 
   const rows = inked.y1 > inked.y0 ? inked : span;
+  const even = evenTally(pass, span, rows);
+
+  if (even !== null) {
+    return even;
+  }
 
   spread(back, { span, win }, slack, BACK_NEAR);
 
@@ -11178,34 +11258,44 @@ const closer = (job: Job, outcome: Outcome | null): Job | null => {
   return plan === null ? null : { ...job, plan, rough: outcome };
 };
 
+const LEAST: [number, number, number] = [BYTE, BYTE, BYTE];
+
+const MOST: [number, number, number] = [0, 0, 0];
+
 const reachOver = (
   { high, low }: Bounds,
   at: number,
-  steps: readonly number[],
+  steps: Int32Array,
   allowed: Uint8Array | null
-): readonly [Tone, Tone] => {
-  const least: [number, number, number] = [BYTE, BYTE, BYTE];
-  const most: [number, number, number] = [0, 0, 0];
+): void => {
+  let r = BYTE;
+  let g = BYTE;
+  let b = BYTE;
+  let red = 0;
+  let green = 0;
+  let blue = 0;
 
   for (const step of steps) {
     const cell = at + step;
 
     if (allowed === null || (allowed[cell] ?? 0) > 0) {
-      for (const channel of CHANNELS) {
-        least[channel] = Math.min(
-          least[channel],
-          low[cell * 3 + channel] ?? least[channel]
-        );
+      const from = cell * 3;
 
-        most[channel] = Math.max(
-          most[channel],
-          high[cell * 3 + channel] ?? most[channel]
-        );
-      }
+      r = Math.min(r, low[from] ?? r);
+      g = Math.min(g, low[from + 1] ?? g);
+      b = Math.min(b, low[from + 2] ?? b);
+      red = Math.max(red, high[from] ?? red);
+      green = Math.max(green, high[from + 1] ?? green);
+      blue = Math.max(blue, high[from + 2] ?? blue);
     }
   }
 
-  return [least, most];
+  LEAST[0] = r;
+  LEAST[1] = g;
+  LEAST[2] = b;
+  MOST[0] = red;
+  MOST[1] = green;
+  MOST[2] = blue;
 };
 
 const eased = ([r, g, b]: Tone, by: number): number =>
@@ -11241,8 +11331,8 @@ const ownTone = ({ b, g, r }: Rgba): Tone => [
   Math.round(b * BYTE),
 ];
 
-const stepsOf = (points: readonly Point[], width: number): number[] =>
-  points.map(({ x, y }) => y * width + x);
+const stepsOf = (points: readonly Point[], width: number): Int32Array =>
+  Int32Array.from(points, ({ x, y }) => y * width + x);
 
 const nearSlack = (facts: Facts): number =>
   Number.isInteger(rasterScale()) && rasterScale() <= FINE
@@ -11259,43 +11349,61 @@ const closest = (
   const around = stepsOf(BESIDE, width);
   const own = ownTone(ink);
   const found: Close = { at: 0, seen: 0, worst: Number.POSITIVE_INFINITY };
+  const [r, g, b] = own;
+  const ownLuma = eased(own, 0);
 
-  for (const [at, depth] of indexed(cells)) {
-    if (depth > 0) {
-      const [dark, light] = reachOver(
-        back,
-        at,
-        depth === SOLID ? ring : around,
-        null
-      );
-      const [from, to] =
-        fore === null ? [own, own] : reachOver(fore, at, around, cells);
-      const known = own.every(
-        (level, channel) => from[channel] === level && to[channel] === level
-      );
-      const loose = known ? 0 : slack;
-      const inkLow = eased(from, -loose);
-      const inkHigh = eased(to, loose);
-      const backLow = eased(dark, -slack);
-      const backHigh = eased(light, slack);
-      let ratio = 1;
+  for (let at = 0; at < cells.length; at += 1) {
+    const depth = cells[at] ?? 0;
 
-      found.seen = Math.max(
-        found.seen,
-        ratioOf(eased(to, 0), eased(dark, 0)),
-        ratioOf(eased(light, 0), eased(from, 0))
-      );
+    if (depth === 0) {
+      continue;
+    }
 
-      if (inkLow > backHigh) {
-        ratio = ratioOf(inkLow, backHigh);
-      } else if (backLow > inkHigh) {
-        ratio = ratioOf(backLow, inkHigh);
+    let inkFrom = ownLuma;
+    let inkTo = ownLuma;
+    let inkLow = ownLuma;
+    let inkHigh = ownLuma;
+
+    if (fore !== null) {
+      reachOver(fore, at, around, cells);
+
+      const known =
+        LEAST[0] === r &&
+        LEAST[1] === g &&
+        LEAST[2] === b &&
+        MOST[0] === r &&
+        MOST[1] === g &&
+        MOST[2] === b;
+
+      if (!known) {
+        inkFrom = eased(LEAST, 0);
+        inkTo = eased(MOST, 0);
+        inkLow = eased(LEAST, -slack);
+        inkHigh = eased(MOST, slack);
       }
+    }
 
-      if (ratio < found.worst) {
-        found.at = at;
-        found.worst = ratio;
-      }
+    reachOver(back, at, depth === SOLID ? ring : around, null);
+
+    const backLow = eased(LEAST, -slack);
+    const backHigh = eased(MOST, slack);
+    let ratio = 1;
+
+    found.seen = Math.max(
+      found.seen,
+      ratioOf(inkTo, eased(LEAST, 0)),
+      ratioOf(eased(MOST, 0), inkFrom)
+    );
+
+    if (inkLow > backHigh) {
+      ratio = ratioOf(inkLow, backHigh);
+    } else if (backLow > inkHigh) {
+      ratio = ratioOf(backLow, inkHigh);
+    }
+
+    if (ratio < found.worst) {
+      found.at = at;
+      found.worst = ratio;
     }
   }
 

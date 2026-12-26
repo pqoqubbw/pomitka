@@ -164,7 +164,7 @@ const encoded = (
     canvas.width = width;
     canvas.height = height;
 
-    const paint = canvas.getContext("2d");
+    const paint = canvas.getContext("2d", { willReadFrequently: true });
 
     if (paint === null) {
       return null;
@@ -369,47 +369,55 @@ type Spans = { low: Int32Array; high: Int32Array; first: number };
 
 const QUEUE: { at: Int32Array } = { at: new Int32Array(256) };
 
+const LEVELS: { at: Int32Array } = { at: new Int32Array(256) };
+
 const queueOf = (size: number): Int32Array => {
   if (QUEUE.at.length < size) {
     QUEUE.at = new Int32Array(size * 2);
+    LEVELS.at = new Int32Array(size * 2);
   }
 
   return QUEUE.at;
 };
 
 const slide = (from: Lane, to: Lane, spans: Spans, sign: number): void => {
-  const { base, data, step } = from;
-  const count = spans.low.length;
-  const queue = queueOf((spans.high[count - 1] ?? 0) - spans.first + 1);
+  const { data, step } = from;
+  const { first, high, low } = spans;
+  const { data: out, step: stride } = to;
+  const count = low.length;
+  const size = (high[count - 1] ?? 0) - first + 1;
+  const queue = queueOf(size);
+  const levels = LEVELS.at;
   let head = 0;
   let tail = 0;
   let next = 0;
+  let read = from.base;
+  let write = to.base;
 
   for (let at = 0; at < count; at += 1) {
-    const end = (spans.high[at] ?? 0) - spans.first;
+    const end = (high[at] ?? 0) - first;
 
     for (; next <= end; next += 1) {
-      const value = (data[base + next * step] ?? 0) * sign;
+      const value = (data[read] ?? 0) * sign;
 
-      while (
-        tail > head &&
-        (data[base + (queue[tail - 1] ?? 0) * step] ?? 0) * sign >= value
-      ) {
+      while (tail > head && (levels[tail - 1] ?? 0) >= value) {
         tail -= 1;
       }
 
       queue[tail] = next;
+      levels[tail] = value;
       tail += 1;
+      read += step;
     }
 
-    const start = (spans.low[at] ?? 0) - spans.first;
+    const start = (low[at] ?? 0) - first;
 
     while ((queue[head] ?? 0) < start) {
       head += 1;
     }
 
-    to.data[to.base + at * to.step] =
-      data[base + (queue[head] ?? 0) * step] ?? 0;
+    out[write] = (levels[head] ?? 0) * sign;
+    write += stride;
   }
 };
 
@@ -451,10 +459,28 @@ const solid = (data: Uint8ClampedArray): boolean => {
   return true;
 };
 
+const mirrored = ({ high, low }: Bounds, from: number, to: number): void => {
+  for (let at = from; at < to; at += STRIDE) {
+    low[at + 3] = BYTE;
+    high[at + 3] = BYTE;
+
+    for (let channel = at; channel < at + 3; channel += 1) {
+      low[channel + 4] = low[channel] ?? 0;
+      high[channel + 4] = high[channel] ?? 0;
+    }
+  }
+};
+
 const foldedRows = (
   bounds: Bounds,
   spans: Spans,
-  band: { data: Uint8ClampedArray; start: number; count: number; cols: number }
+  band: {
+    cols: number;
+    count: number;
+    data: Uint8ClampedArray;
+    start: number;
+    whole: boolean;
+  }
 ): void => {
   const width = spans.low.length;
   const row = {
@@ -467,7 +493,11 @@ const foldedRows = (
 
     foldRow(band.data, at * band.cols * 4, band.cols, row);
 
-    for (let channel = 0; channel < STRIDE - 1; channel += 1) {
+    for (
+      let channel = 0;
+      channel < (band.whole ? 3 : STRIDE - 1);
+      channel += 1
+    ) {
       slide(
         { base: channel, data: row.low, step: STRIDE },
         { base: base + channel, data: bounds.low, step: STRIDE },
@@ -482,15 +512,21 @@ const foldedRows = (
         -1
       );
     }
+
+    if (band.whole) {
+      mirrored(bounds, base, base + width * STRIDE);
+    }
   }
 };
+
+type Lines = Bounds & { whole: boolean };
 
 const across = (
   source: Source,
   xs: { low: Int32Array; high: Int32Array },
   rows: { from: number; count: number },
   sheer: boolean
-): Bounds | "tainted" | null => {
+): Lines | "tainted" | null => {
   const width = xs.low.length;
   const first = xs.low[0] ?? 0;
   const cols = { count: (xs.high[width - 1] ?? 0) - first + 1, from: first };
@@ -503,6 +539,7 @@ const across = (
 
   const band = Math.max(1, Math.floor(MAX_SCRATCH / cols.count));
   const spans = { first, high: xs.high, low: xs.low };
+  let every = true;
 
   for (let start = 0; start < rows.count; start += band) {
     const count = Math.min(band, rows.count - start);
@@ -512,19 +549,24 @@ const across = (
       return data;
     }
 
-    if (!sheer && !solid(data)) {
+    const whole = solid(data);
+
+    if (!sheer && !whole) {
       return null;
     }
+
+    every &&= whole;
 
     foldedRows({ high, low }, spans, {
       cols: cols.count,
       count,
       data,
       start,
+      whole,
     });
   }
 
-  return { high, low };
+  return { high, low, whole: every };
 };
 
 const ENDS = new Float64Array(STRIDE * 2);
@@ -622,7 +664,7 @@ const unmixed = (
 };
 
 const downward = (
-  lines: Bounds,
+  lines: Lines,
   ys: { low: Int32Array; high: Int32Array },
   { height, width }: Box,
   { levels, share }: Overshoot
@@ -634,7 +676,13 @@ const downward = (
   const spans = { first: ys.low[0] ?? 0, high: ys.high, low: ys.low };
   const step = width * STRIDE;
 
+  const kept = lines.whole ? 3 : STRIDE - 1;
+
   for (let at = 0; at < step; at += 1) {
+    if (at % STRIDE >= kept) {
+      continue;
+    }
+
     slide(
       { base: at, data: lines.low, step },
       { base: at, data: least, step },
@@ -650,8 +698,12 @@ const downward = (
     );
   }
 
+  if (lines.whole) {
+    mirrored({ high: most, low: least }, 0, least.length);
+  }
+
   for (let at = 0; at < width * height; at += 1) {
-    for (let channel = 0; channel < STRIDE; channel += 1) {
+    for (let channel = 0; channel < STRIDE - 1; channel += 1) {
       const down = least[at * STRIDE + channel] ?? 0;
       const up = most[at * STRIDE + channel] ?? 0;
       const spread = up > down ? (up - down) * share + levels : 0;

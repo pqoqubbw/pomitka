@@ -1,5 +1,6 @@
 import { DOC } from "./doc";
 import { lazy } from "./lazy";
+import { microtask } from "./native";
 
 type Grouping = CSSRule & { cssRules: CSSRuleList };
 
@@ -173,8 +174,21 @@ const selectorsMention = (rule: CSSRule, pattern: RegExp): boolean => {
 };
 
 const sameRules = (list: CSSRuleList, known: readonly CSSRule[]): boolean =>
-  list.length === known.length &&
   known.every((rule, index) => list[index] === rule);
+
+const CURRENT: { sheets: WeakSet<CSSStyleSheet> | null } = { sheets: null };
+
+const currentSheets = (): WeakSet<CSSStyleSheet> => {
+  if (CURRENT.sheets === null) {
+    CURRENT.sheets = new WeakSet();
+
+    microtask(() => {
+      CURRENT.sheets = null;
+    });
+  }
+
+  return CURRENT.sheets;
+};
 
 const namesOf = (
   style: CSSStyleDeclaration,
@@ -306,8 +320,15 @@ const flatSheetSteps = function* flatSheetSteps(
   }
 
   const known = FLATS.get(sheet);
+  const seen = currentSheets();
 
-  if (known !== undefined && sameRules(rules, known.rules)) {
+  if (
+    known !== undefined &&
+    rules.length === known.rules.length &&
+    (seen.has(sheet) || sameRules(rules, known.rules))
+  ) {
+    seen.add(sheet);
+
     return known.value;
   }
 
