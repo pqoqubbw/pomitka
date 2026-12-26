@@ -5812,6 +5812,7 @@ export {
   legendOf,
   boundsOf,
   stretches,
+  stripOf,
   zoomOf,
   areaOfPseudo,
   blinks,

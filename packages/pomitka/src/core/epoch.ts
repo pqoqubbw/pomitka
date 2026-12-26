@@ -24,6 +24,8 @@ const releaseEpoch = (): void => {
 };
 
 const dropEpoch = (): void => {
+  state.slice.clear();
+
   if (state.store) {
     state.store = new Map();
   }

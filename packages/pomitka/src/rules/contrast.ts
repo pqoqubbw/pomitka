@@ -100,6 +100,7 @@ import {
   besideRects,
   castBands,
   castOf,
+  stripOf,
   insetRoom,
   dropReach,
   dropsOf,
@@ -311,6 +312,12 @@ type Flow = "inline" | "atomic" | "block" | "none";
 
 type Paint = "yes" | "no" | "maybe";
 
+type Edge = {
+  side: (typeof BORDER_SIDES)[number];
+  tones: readonly Rgba[];
+  width: number;
+};
+
 type Layer = {
   bg: Rgba;
   flow: Flow;
@@ -326,6 +333,7 @@ type Layer = {
   scrolls: boolean;
   contents: boolean;
   raised: boolean;
+  rims: readonly Edge[];
   veil: number;
   notched: boolean;
 };
@@ -412,6 +420,8 @@ const STROKE_REASON = "the text has a stroke";
 const IMAGE_REASON = "the background is an image or gradient";
 
 const FRAME_REASON = "a border image paints under the text";
+
+const RIM_REASON = "a border paints under the text";
 
 const COVER_REASON = "a background does not fully cover the text";
 
@@ -1012,6 +1022,43 @@ const veilUnder = (el: Element): number => {
     : 1;
 };
 
+const NO_RIMS: readonly Edge[] = [];
+
+const FLAT_EDGE = /^(?:solid|dashed|dotted|double)$/u;
+
+const edgeTones = (line: string, color: string): readonly Rgba[] => {
+  const parsed = parseColor(color);
+
+  if (parsed === null || parsed.outOfGamut) {
+    return [BLACK, WHITE];
+  }
+
+  if (parsed.rgba.a === 0) {
+    return NO_COLORS;
+  }
+
+  return FLAT_EDGE.test(line)
+    ? [parsed.rgba]
+    : [parsed.rgba, { ...BLACK, a: parsed.rgba.a }];
+};
+
+const rimsOf = (style: CSSStyleDeclaration): readonly Edge[] =>
+  style.display === "contents" ||
+  (style.borderTopWidth === "0px" &&
+    style.borderRightWidth === "0px" &&
+    style.borderBottomWidth === "0px" &&
+    style.borderLeftWidth === "0px") ||
+  frameFills(style)
+    ? NO_RIMS
+    : BORDER_SIDES.map((side) => ({
+        side,
+        tones: edgeTones(
+          style[`border${side}Style`],
+          style[`border${side}Color`]
+        ),
+        width: leadingNumber(style[`border${side}Width`]),
+      })).filter(({ tones, width }) => width > 0 && tones.length > 0);
+
 const layerOf = (
   el: Element,
   ctx: RuleContext,
@@ -1063,6 +1110,7 @@ const layerOf = (
     notched: mayNotch(el, style),
     opacity: opacityOf(contents, held, style),
     raised: top,
+    rims: rimsOf(style),
     scrolls: scrollsAt(el, style),
     style,
     veil: top ? veilUnder(el) : 0,
@@ -3141,6 +3189,8 @@ const ECHO_SLOT = "echo:";
 
 const HALF_SLOT = "half:";
 
+const RIM_SLOT = "rim:";
+
 const allIn = (maybe: readonly Maybe[], slot: string): boolean =>
   maybe.every((item) => item.top?.startsWith(slot) === true);
 
@@ -3151,6 +3201,10 @@ const spreadReason = ({ maybe }: Walked): string => {
 
   if (allIn(maybe, HALF_SLOT)) {
     return COVER_REASON;
+  }
+
+  if (allIn(maybe, RIM_SLOT)) {
+    return RIM_REASON;
   }
 
   return allIn(maybe, ECHO_SLOT) ? BACKDROP_REASON : PSEUDO_REASON;
@@ -3930,6 +3984,50 @@ const record = (
   insets.push(...near.map(({ color }) => ({ above: false, color, slot: at })));
 };
 
+const UPRIGHT_SIDES: ReadonlySet<string> = new Set(["Bottom", "Top"]);
+
+const rimsUnder = (
+  { layer, node }: { layer: Layer; node: Element },
+  at: number,
+  {
+    current,
+    free,
+    text,
+  }: { current: () => DOMRect | null; free: Free; text: TextBox },
+  ctx: RuleContext
+): Maybe[] => {
+  const cuts = layer.clips && free === "";
+  const seen = layer.rims.length === 0 ? null : current();
+
+  if (seen === null) {
+    return [];
+  }
+
+  const box = rectOf(node, ctx);
+  const grown = grownBy(node, box);
+  const words = text.node?.parentElement ?? null;
+
+  return layer.rims.flatMap(({ side, tones, width }) => {
+    const strip = stripOf(box, side, width * grown);
+    const kept =
+      cuts &&
+      (UPRIGHT_SIDES.has(side)
+        ? layer.style.overflowY
+        : layer.style.overflowX) !== "visible";
+
+    return !kept &&
+      intersects(strip, seen) &&
+      (words === null || inkOver(words, strip))
+      ? tones.map((color) => ({
+          above: false,
+          color,
+          slot: at,
+          top: `${RIM_SLOT}${side}${at}`,
+        }))
+      : [];
+  });
+};
+
 const pinnedAway = (
   node: Element,
   layer: Layer,
@@ -4480,6 +4578,10 @@ const walkWith = (
 
       record(next, { layer, node }, at, { back, bare, insets });
 
+      insets.push(
+        ...rimsUnder({ layer, node }, at, { current, free, text }, ctx)
+      );
+
       const solid = solidOf(next, layer);
 
       opaque ||= solid.opaque;
@@ -4535,7 +4637,7 @@ const walkChain = (
   const walked = walkText(chain, textRect, ctx);
 
   return walked.maybe.length > 0
-    ? { ...walked, reasons: [...walked.reasons, PSEUDO_REASON] }
+    ? { ...walked, reasons: [...walked.reasons, spreadReason(walked)] }
     : walked;
 };
 
@@ -14130,6 +14232,7 @@ const failsFaded = (
 
 const REPLAYABLE: ReadonlySet<string> = new Set([
   FRAME_REASON,
+  RIM_REASON,
   IMAGE_REASON,
   BACKDROP_REASON,
   BLEND_REASON,
@@ -16532,6 +16635,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [COVERED_REASON]: COVERED_LINE,
   [FIRST_LINE_REASON]: "A ::first-line rule changes the color",
   [FRAME_REASON]: "Text sits on a border image",
+  [RIM_REASON]: "Text sits on a border",
   [IMAGE_REASON]: "Text sits on an image or gradient",
   [INLINE_REASON]: "An inline background may not reach",
   [MASK_REASON]: "A mask fades the text",
