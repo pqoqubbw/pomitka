@@ -21,30 +21,30 @@
     "lint:package": "pnpm --filter pomitka lint:package"
   },
   "devDependencies": {
-    "@stylistic/eslint-plugin": "6.0.1",
-    "@types/node": "^22.20.7",
+    "@stylistic/eslint-plugin": "6.1.0",
+    "@types/node": "^22.20.8",
     "@types/pngjs": "^6.0.5",
     "@vitest/browser-playwright": "5.1.2",
-    "oxfmt": "0.81.0",
-    "oxlint": "1.96.0",
-    "oxlint-tsgolint": "7.0.2009",
-    "playwright": "1.65.2",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "playwright": "1.66.1",
     "pngjs": "7.0.0",
-    "rolldown": "1.4.0",
+    "rolldown": "1.5.1",
     "typescript": "catalog:",
     "ultracite": "8.3.2",
-    "vite": "8.4.1",
+    "vite": "8.4.4",
     "vitest": "catalog:"
   },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "10.34.9",
+      "version": "10.34.10",
       "onFail": "error"
     }
   },
   "engines": {
     "node": "^22.22.2 || >=24.15.0"
   },
-  "packageManager": "pnpm@10.34.9"
+  "packageManager": "pnpm@10.34.10"
 }

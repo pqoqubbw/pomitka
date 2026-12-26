@@ -1,5 +1,4 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { server } from "vitest/browser";
 
 import { imgNoSize } from "../src/rules/img-no-size";
 import type { Engine } from "../src/watch/engine";
@@ -57,7 +56,7 @@ const fixture = (): string => {
 
 const RULES = [imgNoSize];
 
-const TYPED_OM = server.browser !== "firefox";
+const TYPED_OM = "computedStyleMap" in Element.prototype;
 
 describe("img-no-size", () => {
   let engine: Engine | null = null;

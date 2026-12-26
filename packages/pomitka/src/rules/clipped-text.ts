@@ -41,6 +41,8 @@ const LETTERS = /\p{L}/gu;
 
 const NON_SPACE = /\S/u;
 
+const LAST_WORD = /\S+\s*$/u;
+
 const MIN_LETTERS = 3;
 
 const SLACK = 2;
@@ -56,6 +58,43 @@ const letters = (text: string): number => text.match(LETTERS)?.length ?? 0;
 const clampOf = (style: CSSStyleDeclaration): string =>
   style.getPropertyValue("-webkit-line-clamp") ||
   style.getPropertyValue("line-clamp");
+
+const dropsLines = (el: Element, style: CSSStyleDeclaration): boolean => {
+  const clamp = style.getPropertyValue("line-clamp");
+
+  if (clamp === "" || clamp === "none") {
+    return false;
+  }
+
+  const walker = DOC.createTreeWalker(
+    el.ownerDocument,
+    el,
+    NodeFilter.SHOW_TEXT
+  );
+  let last: Node | null = null;
+
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (
+      NON_SPACE.test(node.nodeValue ?? "") &&
+      node.parentElement !== null &&
+      isRendered(node.parentElement)
+    ) {
+      last = node;
+    }
+  }
+
+  if (last === null) {
+    return false;
+  }
+
+  const range = DOC.createRange(el.ownerDocument);
+  const text = last.nodeValue ?? "";
+
+  range.setStart(last, text.search(LAST_WORD));
+  range.setEnd(last, text.length);
+
+  return range.getBoundingClientRect().width === 0;
+};
 
 const clips = (style: CSSStyleDeclaration): boolean =>
   CLIPS.has(style.overflowX) || CLIPS.has(style.overflowY);
@@ -158,6 +197,10 @@ const kindOf = (el: Element, style: CSSStyleDeclaration): Kind | null => {
     return "ellipsis";
   }
 
+  if (dropsLines(el, style)) {
+    return "clamp";
+  }
+
   const outer = el.getBoundingClientRect();
   const extent = extentOf(el);
   const line = leadingNumber(style.fontSize) * LINE_PART;
@@ -228,7 +271,8 @@ const check = (el: Element): Finding | null => {
   if (
     !clips(style) ||
     (el.scrollWidth <= el.clientWidth + 1 &&
-      el.scrollHeight <= el.clientHeight + 1) ||
+      el.scrollHeight <= el.clientHeight + 1 &&
+      !dropsLines(el, style)) ||
     tiny(el, style)
   ) {
     return null;

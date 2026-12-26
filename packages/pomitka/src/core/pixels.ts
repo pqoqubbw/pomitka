@@ -13,6 +13,8 @@ type Box = { low: number[]; high: number[]; alphas: number[] };
 
 type Grid = { width: number; height: number; cols: number; cells: Uint8Array };
 
+type CorsMode = HTMLImageElement["crossOrigin"];
+
 type Window = { x0: number; x1: number; y0: number; y1: number };
 
 type Load = { since: number; done: Promise<void> };
@@ -329,8 +331,8 @@ const WEB_URL = /^https?:/iu;
 
 const COPY_POLL = 100;
 
-const modesOf = (url: string): (string | null)[] => {
-  const modes = new Set<string | null>();
+const modesOf = (url: string): CorsMode[] => {
+  const modes = new Set<CorsMode>();
 
   for (const img of document.images) {
     if (img.currentSrc === url) {
@@ -341,7 +343,7 @@ const modesOf = (url: string): (string | null)[] => {
   return modes.size === 0 ? [null] : [...modes];
 };
 
-const probeCopy = (url: string, mode: string | null): HTMLImageElement => {
+const probeCopy = (url: string, mode: CorsMode): HTMLImageElement => {
   const img = DOC.createTag(document, "img");
 
   img.loading = "lazy";
@@ -401,17 +403,27 @@ const loadedCopy = async (url: string): Promise<HTMLImageElement | null> => {
   return shownBy(img);
 };
 
+const stallsEarlyCopies = (): boolean =>
+  "webkitConvertPointFromNodeToPage" in window;
+
 const awaitCopy = async (url: string, since: number): Promise<void> => {
   const done = fetchedBy(url);
+  const late = since + LATE < performance.now();
+
+  if (stallsEarlyCopies() && !done && !late) {
+    await new NATIVE_PROMISE<void>((resolve) => {
+      setTimeout(resolve, COPY_POLL);
+    });
+
+    await awaitCopy(url, since);
+
+    return;
+  }
+
   const probes = modesOf(url).map((mode) => probeCopy(url, mode));
   const img = probes.find((probe) => probe.complete) ?? probes[0];
 
-  if (
-    img === undefined ||
-    img.complete ||
-    done ||
-    since + LATE < performance.now()
-  ) {
+  if (img === undefined || img.complete || done || late) {
     if (COPIES.size >= MAX_TONES) {
       COPIES.clear();
     }

@@ -105,6 +105,7 @@ const IMAGE_BUTTONS = `
   <input id="ib-c" type="image" src="${GIF}" alt="Go" />
   <input id="ib-d" type="image" src="${GIF}" title="Tip" value="v" />
   <input id="ib-e" type="image" src="${GIF}" value="v" />
+  <input id="ib-f" type="image" src="${GIF}" />
 `;
 
 const card = (key: string, rest = ""): string =>
@@ -198,10 +199,8 @@ describe("names rules", () => {
   it("names image buttons from labels, alt and title", () => {
     document.body.innerHTML = IMAGE_BUTTONS;
 
-    expect(nameOf("ib-a")).toBe("Search");
-    expect(nameOf("ib-b")).toBe("Find");
-    expect(nameOf("ib-c")).toBe("Go");
-    expect(nameOf("ib-d")).toBe("Tip");
-    expect(nameOf("ib-e")).toBe("");
+    expect(
+      ["ib-a", "ib-b", "ib-c", "ib-d", "ib-e", "ib-f"].map(nameOf)
+    ).toStrictEqual(["Search", "Find", "Go", "Tip", "", ""]);
   });
 });

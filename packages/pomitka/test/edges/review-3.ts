@@ -237,6 +237,12 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
     why: "lines after the second are hidden",
   },
   {
+    expect: { "#a": "none" },
+    html: `<p id="a" style="${CLAMP}">Short title<span hidden>${LONG}</span></p>`,
+    name: "line clamp with room to spare",
+    why: "the text fits and the span is not shown at all",
+  },
+  {
     expect: { "#a": "review" },
     html: `<div id="a" style="${FIXED}">${LONG}</div>`,
     name: "fixed height",

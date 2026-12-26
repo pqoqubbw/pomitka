@@ -223,11 +223,18 @@ const transformed = (text: string, transform: string): string => {
   return text;
 };
 
+const drawsImage = (el: Element): boolean =>
+  tagOf(el) === "img" || (isInputLike(el) && el.type === "image");
+
 const pseudoText = (
   el: Element,
   pseudo: "::before" | "::after",
   state: NameState
 ): string => {
+  if (drawsImage(el)) {
+    return "";
+  }
+
   const style = getComputedStyle(el, pseudo);
   const { content } = style;
 

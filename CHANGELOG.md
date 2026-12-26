@@ -4,6 +4,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 
 ## Unreleased
 
+- `name` still fails an image button without `alt` in Firefox 162. That version reports a default label as generated content, which the checker took for a name.
+- `clipped-text` finds text cut by the standard `line-clamp` property, in browsers that leave the hidden lines out of the layout.
 - `contrast` works out where a `::before` or `::after` sits when it is shifted by `top` or `left`, pulled by a negative margin, floated or reordered with `order`. Text beside such a marker, banner or dotted leader used to be `review` on every line of the page.
 - `contrast` counts the border of a container that the text runs onto. Light text on the thick dark border of a light header used to fail, and white text on a white border of a dark box used to pass. Borders of `body`, `html` and collapsed tables count too.
 - `contrast` compares a tooltip or a menu that leaves the scrolling box it is written in with what really lies under it. White text on such a dark panel used to fail against the page background.
