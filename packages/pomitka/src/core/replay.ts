@@ -43,6 +43,7 @@ import {
   shadowTones,
   castsOver,
   griddedBox,
+  seatRects,
   parkedBox,
   staysInItem,
   staysAside,
@@ -3872,7 +3873,7 @@ const papered = (
   style.position === "fixed" &&
   (scene.sweep !== null || rests(scene)) &&
   !node.pinned &&
-  !node.group &&
+  !(node.group && clipsKids(node, node.style)) &&
   !holds("fixed", node.style) &&
   viewFixed(node.el) &&
   slid(style) &&
@@ -4207,7 +4208,8 @@ const caps = (
 const inOtherTracks = (
   scene: Scene,
   { el }: Node,
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  name: (typeof PSEUDOS)[number]
 ): boolean => {
   const box =
     scene.frame === null &&
@@ -4216,7 +4218,7 @@ const inOtherTracks = (
     style.filter === "none" &&
     !outlines(style) &&
     backdropOf(style) === "none"
-      ? griddedBox(el, style)
+      ? griddedBox(el, style, name)
       : null;
 
   return (
@@ -4235,16 +4237,18 @@ const pastText = (
   scene.pin === null &&
   style.filter === "none" &&
   backdropOf(style) === "none" &&
-  staysAside(el, host, style, name) &&
   !scene.chain.some(
     (node) => !portal(node) && scrolls(node, getComputedStyle(node))
   ) &&
   !scene.chain
     .slice(scene.chain.indexOf(el) + 1)
     .some((below) => drifts(below, getComputedStyle(below))) &&
-  besideRects(el, name, style).every((rect) =>
+  (staysAside(el, host, style, name)
+    ? besideRects(el, name, style)
+    : seatRects(el, name, style)
+  )?.every((rect) =>
     linesOf(scene.el).every((line) => !meets(grown(rect, REACH), line))
-  );
+  ) === true;
 
 const clearOfText = (
   scene: Scene,
@@ -4254,7 +4258,7 @@ const clearOfText = (
 ): boolean =>
   besideText(scene, node, style, name) ||
   pastText(scene, node, style, name) ||
-  inOtherTracks(scene, node, style) ||
+  inOtherTracks(scene, node, style, name) ||
   parkedClear(scene, node.el, style, name === "::after");
 
 const frostedOver = (

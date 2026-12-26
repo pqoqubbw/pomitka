@@ -605,6 +605,29 @@ const shielded = (el: Element, text: DOMRect): boolean => {
   return false;
 };
 
+const RESTED = new WeakMap<RuleContext, number>();
+
+const restNow = (ctx: RuleContext): void => {
+  RESTED.set(ctx, tick());
+};
+
+const INLINE_SHIFT = /(?:^|[;\s])(?:transform|translate)\s*:/u;
+
+const driven = (el: Element): boolean =>
+  ledFade(el) || INLINE_SHIFT.test(el.getAttribute("style") ?? "");
+
+const asAtRest = (el: Element, ctx: RuleContext): boolean => {
+  const since = RESTED.get(ctx);
+
+  if (since === undefined) {
+    return false;
+  }
+
+  const line = withParents([el]);
+
+  return ctx.restyled?.(line, since) === false && ![...line].some(driven);
+};
+
 const swaysUnder = (el: Element, ctx: RuleContext): boolean => {
   const text = el.getBoundingClientRect();
   const shut = shielded(el, text);
@@ -623,10 +646,11 @@ const swaysUnder = (el: Element, ctx: RuleContext): boolean => {
     return (
       ((shut ? led : dim) || Math.abs(y) >= 1) &&
       Math.min(box.top, box.top - y) < text.bottom &&
-      Math.max(box.bottom, box.bottom - y) > text.top
+      Math.max(box.bottom, box.bottom - y) > text.top &&
+      !asAtRest(painter, ctx)
     );
   });
 };
 
 export type { Home };
-export { homeOf, pinHolder, stillHome, swaysUnder };
+export { homeOf, pinHolder, restNow, stillHome, swaysUnder };

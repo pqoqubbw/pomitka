@@ -1848,6 +1848,9 @@ const ordered = (host: Element): boolean => {
   return false;
 };
 
+const mixedRow = (host: Element, style: CSSStyleDeclaration): boolean =>
+  style.order !== "0" || ordered(host);
+
 const rowSides = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -1856,7 +1859,7 @@ const rowSides = (
   const textOnLeft = (pseudo === "::after") === (style.direction !== "rtl");
   const far = textOnLeft ? "marginRight" : "marginLeft";
 
-  return leadingNumber(style[far]) >= 0 || ordered(host)
+  return leadingNumber(style[far]) >= 0 || mixedRow(host, style)
     ? ROW_SIDES
     : [textOnLeft ? "marginLeft" : "marginRight"];
 };
@@ -1900,14 +1903,10 @@ const risesAway = (
 const STACKS_LINES =
   /^(?:block|inline|inline-block|flow-root|list-item|table-cell)$/u;
 
-const inRow = (
-  hostStyle: CSSStyleDeclaration,
-  style: CSSStyleDeclaration
-): boolean =>
+const inRow = (hostStyle: CSSStyleDeclaration): boolean =>
   FLEX.test(hostStyle.display) &&
   hostStyle.flexDirection === "row" &&
-  hostStyle.flexWrap === "nowrap" &&
-  style.order === "0";
+  hostStyle.flexWrap === "nowrap";
 
 const sharesOnlyLine = (
   host: Element,
@@ -2004,7 +2003,7 @@ const staysPut = (
     style,
     pseudo,
     gap,
-    gap !== null && ordered(host),
+    gap !== null && mixedRow(host, style),
     liftOver(host, style) ?? 0
   ) &&
   translateStays(style, pseudo, gap !== null) &&
@@ -2059,12 +2058,12 @@ const staysAside = (
     host,
     style,
     pseudo,
-    inRow(hostStyle, style) ? rowGap(host, hostStyle) : null
+    inRow(hostStyle) ? rowGap(host, hostStyle) : null
   ) &&
   !gridPlaced(hostStyle, style) &&
   !(
     rowHost(hostStyle) &&
-    !(pseudo === "::before" && inRow(hostStyle, style) && !ordered(host)) &&
+    !(pseudo === "::before" && inRow(hostStyle) && !mixedRow(host, style)) &&
     spillsOver(host, hostStyle)
   );
 
@@ -2117,6 +2116,7 @@ const holdsMargins = (kid: Element, last: boolean): boolean => {
 };
 
 type Near = {
+  aside: readonly [across: number, down: number];
   font: CSSStyleDeclaration | null;
   rect: DOMRect;
   tight: boolean;
@@ -2149,6 +2149,10 @@ const nearOf = (
       atRest(style) &&
       holdsMargins(kid, last)
       ? {
+          aside: [
+            px(last ? style.marginRight : style.marginLeft),
+            px(last ? style.marginBottom : style.marginTop),
+          ],
           rect,
           tight: style.display === "inline" && overlapsLines(style, rect),
           font: style.display === "inline" ? style : null,
@@ -2168,7 +2172,12 @@ const nearOf = (
 
   return rect === undefined
     ? null
-    : { rect, tight: overlapsLines(box, rect), font: box };
+    : {
+        aside: [0, 0],
+        font: box,
+        rect,
+        tight: overlapsLines(box, rect),
+      };
 };
 
 const nextKid = (
@@ -2237,12 +2246,32 @@ const sticksLater = (host: Element, style: CSSStyleDeclaration): boolean =>
   px(style.marginTop) >= 0 &&
   ridesPage(host);
 
+type Offset = { x: number; y: number };
+
+const offAnchor = (style: CSSStyleDeclaration): Offset | null => {
+  if (
+    !ANCHORED.has(style.position) ||
+    !MOVES.every((name) => style.getPropertyValue(name) === "none")
+  ) {
+    return null;
+  }
+
+  if (style.position === "static") {
+    return { x: 0, y: 0 };
+  }
+
+  const x = nudge(style.left, style.right);
+  const y = nudge(style.top, style.bottom);
+
+  return x === null || y === null ? null : { x, y };
+};
+
 const keepsPlace = (
   host: Element,
   style: CSSStyleDeclaration,
   casts: boolean
 ): boolean =>
-  (atRest(style) || sticksLater(host, style)) &&
+  (offAnchor(style) !== null || sticksLater(host, style)) &&
   style.float === "none" &&
   style.clear === "none" &&
   (casts || !visibleShadow(style.boxShadow)) &&
@@ -2260,6 +2289,11 @@ const FROM_TOP: ReadonlySet<string> = new Set([
   "start",
 ]);
 
+const oneColumn = (box: CSSStyleDeclaration): boolean =>
+  box.columnCount === "auto" &&
+  box.columnWidth === "auto" &&
+  FROM_TOP.has(box.alignContent);
+
 const inOrder = (
   host: Element,
   box: CSSStyleDeclaration,
@@ -2269,14 +2303,11 @@ const inOrder = (
     ? (box.flexDirection === "row" || box.flexDirection === "column") &&
       style.order === "0" &&
       inOneRow(host, box)
-    : STACKS.test(box.display) &&
-      box.columnCount === "auto" &&
-      box.columnWidth === "auto" &&
-      px(box.textIndent) === 0 &&
-      FROM_TOP.has(box.alignContent);
+    : STACKS.test(box.display) && px(box.textIndent) === 0 && oneColumn(box);
 
 const readsPlainly = (host: Element, box: CSSStyleDeclaration): boolean =>
   host instanceof HTMLElement &&
+  !(px(box.lineHeight) < px(box.fontSize) / 2) &&
   !REORDERED.has(host.localName) &&
   box.writingMode === "horizontal-tb" &&
   box.direction === "ltr" &&
@@ -2347,7 +2378,10 @@ const alongRow = (host: Element, around: Around): DOMRect => {
     box,
     height,
     last,
-    near: { rect },
+    near: {
+      aside: [across],
+      rect,
+    },
     outer,
     style,
     width,
@@ -2363,12 +2397,12 @@ const alongRow = (host: Element, around: Around): DOMRect => {
   if (last) {
     const from = rect.right + gap + px(style.marginLeft);
 
-    return spanned(from, top, Math.max(right, from + width), bottom);
+    return spanned(from, top, Math.max(right, from + across + width), bottom);
   }
 
   const to = rect.left - gap - px(style.marginRight);
 
-  return spanned(Math.min(left, to - width), top, to, bottom);
+  return spanned(Math.min(left, to - across - width), top, to, bottom);
 };
 
 const fromLeft = (
@@ -2376,11 +2410,12 @@ const fromLeft = (
   top: number,
   bottom: number
 ): DOMRect => {
-  const from =
-    outer.left +
-    px(box.borderLeftWidth) +
-    px(box.paddingLeft) +
-    px(style.marginLeft);
+  const { left, right } = contentIn(box, outer);
+  const from = left + px(style.marginLeft);
+  const spill = Math.max(
+    0,
+    width + px(style.marginLeft) + px(style.marginRight) - (right - left)
+  );
 
   return style.display === "block" &&
     !FLEX.test(box.display) &&
@@ -2388,25 +2423,24 @@ const fromLeft = (
     style.width.endsWith("px") &&
     Number.isFinite(from + width)
     ? spanned(from, top, from + width, bottom)
-    : spanned(
-        outer.left,
-        top,
-        Math.max(outer.right, outer.left + width),
-        bottom
-      );
+    : spanned(outer.left - spill, top, outer.right + spill, bottom);
 };
+
+const seatedLeft = (style: CSSStyleDeclaration, width: number): boolean =>
+  (style.justifySelf === "auto" || style.justifySelf === "normal") &&
+  style.width.endsWith("px") &&
+  Number.isFinite(width + leadingNumber(style.marginLeft));
 
 const atTop = (around: Omit<Around, "near">): DOMRect => {
   const { box, height, outer, style } = around;
+  const top = outer.top + px(box.borderTopWidth) + px(box.paddingTop);
+  const seat = top + px(style.marginTop);
+  const held = top > outer.top;
 
   return fromLeft(
     around,
-    outer.top,
-    outer.top +
-      px(box.borderTopWidth) +
-      px(box.paddingTop) +
-      px(style.marginTop) +
-      height
+    held ? seat : Math.min(outer.top, seat),
+    (held ? seat : Math.max(top, seat)) + height
   );
 };
 
@@ -2420,20 +2454,33 @@ const edgeOfLine = ({ last, near: { rect, tight } }: Around): number => {
 
 const roomOf = ({
   height,
+  near: {
+    aside: [across, down],
+  },
   style,
   width,
 }: Around): readonly [number, number] => [
-  width + px(style.marginLeft) + px(style.marginRight),
-  height + px(style.marginTop) + px(style.marginBottom),
+  width + px(style.marginLeft) + px(style.marginRight) + across,
+  height +
+    Math.max(0, px(style.marginTop)) +
+    Math.max(0, px(style.marginBottom)) +
+    down,
 ];
 
 const inColumn = (around: Around): DOMRect => {
-  const { last, near, outer } = around;
+  const { last, near, outer, style } = around;
   const [, room] = roomOf(around);
   const edge = edgeOfLine(around);
 
   return last
-    ? fromLeft(around, edge, Math.max(outer.bottom, near.rect.bottom + room))
+    ? fromLeft(
+        around,
+        edge + Math.min(0, px(style.marginTop)),
+        Math.max(
+          outer.bottom - Math.min(0, px(style.marginBottom)),
+          near.rect.bottom + room
+        )
+      )
     : fromLeft(around, Math.min(outer.top, near.rect.top - room), edge);
 };
 
@@ -2455,35 +2502,46 @@ const endsIn = (
     rect.bottom,
 ];
 
-const byWords = ({
-  box,
-  centered,
-  height,
-  last,
-  near: { font, rect },
-  outer,
-  style,
-  width,
-}: Around): DOMRect | null => {
-  const lift = style.verticalAlign === "baseline" ? 0 : px(style.verticalAlign);
-  const middle = style.verticalAlign === "middle";
+const leavesLine = (
+  { box, centered, last, near: { rect }, outer, width }: Around,
+  left: number
+): boolean => {
   const line = (px(box.lineHeight) || rect.height) * LINE_SHARE;
   const [above, below] = endsIn(box, outer, rect);
-  const left = last
-    ? rect.right + px(style.marginLeft)
-    : rect.left - px(style.marginRight) - width;
   const start = outer.left + px(box.borderLeftWidth) + px(box.paddingLeft);
   const wraps =
     (last ? below : above) >= line &&
     !(centered && Math.abs(above - below) < line / 2);
 
+  return (
+    wraps ||
+    left < start - WITHIN ||
+    (last && left + width > contentIn(box, outer).right + WITHIN)
+  );
+};
+
+const byWords = (around: Around): DOMRect | null => {
+  const {
+    box,
+    height,
+    last,
+    near: { font, rect },
+    style,
+    width,
+  } = around;
+  const lift = style.verticalAlign === "baseline" ? 0 : px(style.verticalAlign);
+  const middle = style.verticalAlign === "middle";
+  const left = last
+    ? rect.right + px(style.marginLeft)
+    : rect.left - px(style.marginRight) - width;
+
   if (
     font === null ||
+    (middle && font.fontSize !== box.fontSize) ||
     style.display !== "inline-block" ||
     document.compatMode !== "CSS1Compat" ||
     !(middle || Number.isFinite(lift)) ||
-    wraps ||
-    left < start - WITHIN
+    leavesLine(around, left)
   ) {
     return null;
   }
@@ -2509,6 +2567,7 @@ const byWords = ({
 
 const onLine = (around: Around): DOMRect[] => {
   const {
+    box,
     last,
     near: { rect },
     outer,
@@ -2517,9 +2576,10 @@ const onLine = (around: Around): DOMRect[] => {
   const [across, down] = roomOf(around);
   const rise = style.display === "inline" ? px(style.fontSize) : 0;
   const edge = edgeOfLine(around);
+  const far = Math.max(outer.right, contentIn(box, outer).left + across);
 
   if (last) {
-    const right = Math.max(outer.right, rect.right + across);
+    const right = Math.max(far, rect.right + across);
     const bottom = Math.max(outer.bottom, rect.bottom + down) + rise;
 
     return [
@@ -2532,13 +2592,13 @@ const onLine = (around: Around): DOMRect[] => {
   const top = Math.min(outer.top, rect.top - down) - rise;
 
   return [
-    spanned(left, top, outer.right, edge + rise),
+    spanned(left, top, far, edge + rise),
     spanned(left, top, rect.left, outer.bottom + rise),
   ];
 };
 
 const leadsBlock = (host: Element, box: CSSStyleDeclaration): boolean =>
-  !FLEX.test(box.display) &&
+  STACKS.test(box.display) &&
   host.localName !== "button" &&
   (box.display !== "list-item" || box.listStylePosition === "outside");
 
@@ -2575,8 +2635,8 @@ const aloneInRow = (around: Omit<Around, "near">): DOMRect | null => {
       );
 };
 
-const besideKid = (host: Element, around: Around): DOMRect[] => {
-  const { box, outer, style } = around;
+const besideKid = (host: Element, around: Around): DOMRect[] | null => {
+  const { box, style } = around;
   const flex = FLEX.test(box.display);
 
   if (flex && box.flexDirection === "row") {
@@ -2584,7 +2644,7 @@ const besideKid = (host: Element, around: Around): DOMRect[] => {
   }
 
   if (flex || LEVEL.has(style.display)) {
-    return [box.display === "inline" ? outer : inColumn(around)];
+    return box.display === "inline" ? null : [inColumn(around)];
   }
 
   const place = byWords(around);
@@ -2593,15 +2653,39 @@ const besideKid = (host: Element, around: Around): DOMRect[] => {
     return [place];
   }
 
-  return box.display === "inline" ? [outer] : onLine(around);
+  return box.display === "inline" ? null : onLine(around);
 };
 
-const besideRects = (
+const movedBy = (rect: DOMRect, { x, y }: Offset): DOMRect =>
+  x === 0 && y === 0
+    ? rect
+    : new DOMRect(rect.x + x, rect.y + y, rect.width, rect.height);
+
+const besideNext = (
+  host: Element,
+  around: Omit<Around, "near">
+): DOMRect[] | null => {
+  const { box, last } = around;
+  const near = nextKid(host, box, last);
+
+  if (near !== null && near !== "none") {
+    return besideKid(host, { ...around, near });
+  }
+
+  const alone =
+    near === "none" && !last && FLEX.test(box.display)
+      ? aloneInRow(around)
+      : null;
+
+  return alone === null ? null : [alone];
+};
+
+const seatsOf = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
   style: CSSStyleDeclaration,
-  casts = false
-): DOMRect[] => {
+  casts: boolean
+): DOMRect[] | null => {
   const outer = host.getBoundingClientRect();
   const box = getComputedStyle(host);
   const [width, height] = sizeOfPseudo(style);
@@ -2612,7 +2696,7 @@ const besideRects = (
     !readsPlainly(host, box) ||
     !(box.display === "inline" || inOrder(host, box, style))
   ) {
-    return [outer];
+    return null;
   }
 
   const last = pseudo === "::after";
@@ -2627,21 +2711,50 @@ const besideRects = (
   };
 
   if (leadsBlock(host, box) && !last && style.display === "block") {
-    return [atTop(around)];
-  }
-
-  const near = nextKid(host, box, last);
-
-  if (near !== null && near !== "none") {
-    return besideKid(host, { ...around, near });
-  }
-
-  const alone =
-    near === "none" && !last && FLEX.test(box.display)
-      ? aloneInRow(around)
+    return pushesOut(style) || seatedLeft(style, width)
+      ? [atTop(around)]
       : null;
+  }
 
-  return [alone ?? outer];
+  const pulled = last && STACKS.test(box.display) && seatedLeft(style, width);
+
+  return pushesOut(style) || (pulled && style.display === "block")
+    ? besideNext(host, around)
+    : null;
+};
+
+const seatRects = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration,
+  casts = false
+): DOMRect[] | null => {
+  const seats = seatsOf(host, pseudo, style, casts);
+  const by = offAnchor(style);
+
+  return by === null
+    ? seats
+    : (seats?.map((seat) => movedBy(seat, by)) ?? null);
+};
+
+const besideRects = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration,
+  casts = false
+): DOMRect[] =>
+  seatRects(host, pseudo, style, casts) ?? [host.getBoundingClientRect()];
+
+const seatClears = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration
+): Fill["clears"] => {
+  const seats = seatRects(host, pseudo, style);
+
+  return seats === null
+    ? null
+    : (text) => !seats.some((seat) => meets(seat, text));
 };
 
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
@@ -3261,9 +3374,42 @@ const FLOAT_HOSTS: ReadonlySet<string> = new Set([
   "block",
   "flow-root",
   "inline-block",
+  "list-item",
 ]);
 
 const CLIPS_FLOW: ReadonlySet<string> = new Set(["hidden", "auto", "scroll"]);
+
+const LINES_UP: ReadonlySet<string> = new Set(["block", "list-item"]);
+
+const ownsFloats = (block: CSSStyleDeclaration): boolean =>
+  !LINES_UP.has(block.display) ||
+  CLIPS_FLOW.has(block.overflowX) ||
+  CLIPS_FLOW.has(block.overflowY) ||
+  block.float !== "none" ||
+  block.position === "absolute" ||
+  block.position === "fixed";
+
+const startsLine = (
+  host: Element,
+  block: CSSStyleDeclaration,
+  rect: DOMRect,
+  style: CSSStyleDeclaration
+): boolean => {
+  if (style.float !== "left" || block.direction !== "ltr") {
+    return false;
+  }
+
+  const near = nextKid(host, block, false);
+
+  return (
+    near !== null &&
+    near !== "none" &&
+    near.font !== null &&
+    near.rect.top < rect.bottom &&
+    near.rect.bottom > rect.top &&
+    Math.abs(near.rect.left - rect.right - px(style.marginRight)) < 1
+  );
+};
 
 const floatRect = (
   host: Element,
@@ -3278,16 +3424,10 @@ const floatRect = (
     !style.width.endsWith("px") ||
     !style.height.endsWith("px") ||
     !FLOAT_HOSTS.has(block.display) ||
+    (block.display === "list-item" && block.listStylePosition !== "outside") ||
+    !oneColumn(block) ||
     block.writingMode !== "horizontal-tb" ||
-    scrollsNow(host, block) ||
-    !(
-      block.display !== "block" ||
-      CLIPS_FLOW.has(block.overflowX) ||
-      CLIPS_FLOW.has(block.overflowY) ||
-      block.float !== "none" ||
-      block.position === "absolute" ||
-      block.position === "fixed"
-    )
+    scrollsNow(host, block)
   ) {
     return null;
   }
@@ -3298,12 +3438,16 @@ const floatRect = (
   const left = x + px(block.paddingLeft) + px(style.marginLeft);
   const right = x + box.width - px(block.paddingRight) - px(style.marginRight);
 
-  return new DOMRect(
+  const rect = new DOMRect(
     style.float === "left" ? left : right - width,
     box.top - host.scrollTop + px(block.paddingTop) + px(style.marginTop),
     width,
     height
   );
+
+  return ownsFloats(block) || startsLine(host, block, rect, style)
+    ? rect
+    : null;
 };
 
 const LEADS: ReadonlySet<string> = new Set(["start", "left", "justify"]);
@@ -3321,6 +3465,7 @@ const leadRect = (
     style.display !== "inline-block" ||
     !style.width.endsWith("px") ||
     !style.height.endsWith("px") ||
+    block.display === "list-item" ||
     !FLOAT_HOSTS.has(block.display) ||
     block.writingMode !== "horizontal-tb" ||
     block.direction !== "ltr" ||
@@ -3428,19 +3573,20 @@ const parkedBox = (
 
 const griddedBox = (
   host: Element,
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
 ): DOMRect | null => {
   const shift = placedShift(style);
-  const area =
-    shift === null ||
-    style.position !== "static" ||
-    !gridPlaced(getComputedStyle(host), style)
-      ? null
-      : gridRect(host, style, true);
 
-  return shift === null || area === null
-    ? null
-    : moved(area, shift, style.transformOrigin);
+  if (shift === null || style.position !== "static") {
+    return null;
+  }
+
+  const area = gridPlaced(getComputedStyle(host), style)
+    ? gridRect(host, style, true)
+    : floatRect(host, style, pseudo);
+
+  return area === null ? null : moved(area, shift, style.transformOrigin);
 };
 
 const liftedBox = (
@@ -4738,7 +4884,7 @@ const fillsOf = (
   const rect = shift === null ? null : placeOf(host, style, shift, pseudo);
 
   if (shift === null || rect === null) {
-    return [base];
+    return [{ ...base, clears: seatClears(host, pseudo, style) }];
   }
 
   return scaledPaint(host, style, rect)
@@ -5608,6 +5754,7 @@ export {
   onlyBlurs,
   outOfFlow,
   griddedBox,
+  seatRects,
   parkedBox,
   staysInItem,
   paintedBox,

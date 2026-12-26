@@ -4,6 +4,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 
 ## Unreleased
 
+- `contrast` works out where a `::before` or `::after` sits when it is shifted by `top` or `left`, pulled by a negative margin, floated or reordered with `order`. Text beside such a marker, banner or dotted leader used to be `review` on every line of the page.
+- `contrast` reads a fixed gradient behind a page whose `body` is isolated.
+- `contrast` asks about a caption over a lazy image that has not loaded yet and still has no height. White text there used to fail against the page background, which nobody sees once the image is in.
+- `contrast` keeps its verdict on a header that becomes fixed on scroll when a panel above it holds a constant `transform`. The verdict used to change to "Contrast?" on scroll and back at the top.
 - `contrast` uses less CPU on pages where it has to draw what lies under a text. A finished drawing no longer makes the checker measure every layer of the page again, and pixels are compared faster.
 - `contrast` notices when the page moves without a change in the DOM, such as a style rule edited by a script or a video that gets its size, before it uses what it measured earlier. A new check at that moment could compare text with the wrong layers.
 - Rings follow what you see. A contrast ring goes around the words instead of an empty wide box, a link that wraps gets a ring that follows each line, and a hidden checkbox is ringed around the box drawn in its place. A click picks the element only inside that shape.

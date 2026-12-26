@@ -899,6 +899,17 @@ const createEngine = (options: EngineOptions): Engine => {
     rescan: () => {
       rescanFor("image read");
     },
+    restyled: (els, since) => {
+      for (const el of els) {
+        const { free = 0, led = 0 } = restyles.get(el) ?? {};
+
+        if (Math.max(free, led) > since) {
+          return true;
+        }
+      }
+
+      return false;
+    },
     shadowRootOf: (el) => shadowOf(el),
     slice: memoIn(sliceMemo),
     get target() {

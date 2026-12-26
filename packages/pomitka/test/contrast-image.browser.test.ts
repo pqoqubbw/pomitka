@@ -256,6 +256,43 @@ describe("contrast on background images", () => {
     }
   });
 
+  it("asks about a caption that hangs out of a box its picture has not opened yet (untuckit.com)", async () => {
+    const key = `image-caption-${crypto.randomUUID()}`;
+    const words =
+      'style="position: absolute; bottom: 0; margin: 0; color: #fff';
+
+    document.body.innerHTML = `<style>figure { position: relative; margin: 100px 0; font: 700 20px/30px Arial }</style>
+      <main style="background: #fbfbfb; padding: 1px 0">
+        <figure><img alt="" style="display: block; width: 300px" src="/__pomitka/hold/${key}"><div style="position: absolute; inset: 0"><p id="caption" ${words}">Spring sale</p></div></figure>
+        <figure><img alt="" style="display: block; width: 300px" src="data:image/svg+xml,${encodeURIComponent(WHITE_SVG)}"><p id="loaded" ${words}; bottom: -40px">Spring sale</p></figure>
+        <figure><img alt="" style="display: block; width: 300px" src="/__pomitka/hold/${key}-2"><p id="below" style="margin: 0; color: #fff">Spring sale</p></figure>
+        <div style="position: relative"><p id="apart" ${words}">Spring sale</p></div>
+      </main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    try {
+      const tiers = [...engine.issues.values()].map(
+        ({ el, tier }) => `${el.id}:${tier}`
+      );
+
+      expect(tiers.toSorted()).toStrictEqual([
+        "apart:certain",
+        "below:certain",
+        "caption:review",
+        "loaded:certain",
+      ]);
+    } finally {
+      await Promise.all(
+        ["", "-2"].map(async (end) => {
+          await fetch(`/__pomitka/release/${key}${end}`);
+        })
+      );
+    }
+  });
+
   it("settles once a slow image the check waits for has arrived", async () => {
     const key = `image-settle-${crypto.randomUUID()}`;
 

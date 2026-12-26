@@ -221,7 +221,13 @@ import {
   holdsSunk,
 } from "../core/order";
 import type { Levels } from "../core/picture";
-import { homeOf, pinHolder, stillHome, swaysUnder } from "../core/pin-look";
+import {
+  homeOf,
+  pinHolder,
+  restNow,
+  stillHome,
+  swaysUnder,
+} from "../core/pin-look";
 import type { Home } from "../core/pin-look";
 import { pinsAt } from "../core/pinned";
 import { askAnew, toneSamples, whenRead } from "../core/pixels";
@@ -15669,6 +15675,66 @@ const cardUnder = (text: DOMRect, ctx: RuleContext): Element | null => {
       ) ?? null);
 };
 
+const unsized = (node: Element, text: DOMRect, ctx: RuleContext): boolean =>
+  node instanceof HTMLImageElement &&
+  !node.complete &&
+  rectOf(node, ctx).height < text.height &&
+  getComputedStyle(node).aspectRatio === "auto" &&
+  getComputedStyle(node).visibility === "visible";
+
+const spillsFrom = (
+  host: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const box = rectOf(host, ctx);
+
+  return (
+    box.left < text.right &&
+    box.right > text.left &&
+    (text.top < box.top - 1 || text.bottom > box.bottom + 1)
+  );
+};
+
+const hungOverPicture = (
+  el: Element,
+  text: DOMRect,
+  { floor, images }: { floor: Element | null; images: readonly Element[] },
+  ctx: RuleContext
+): boolean => {
+  const waiting = images.filter((node) => unsized(node, text, ctx));
+  let free: ReturnType<typeof freeOf> = "";
+
+  if (waiting.length === 0) {
+    return false;
+  }
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (free === "absolute" && freed(free, style) === "") {
+      const host = at;
+
+      if (
+        spillsFrom(host, text, ctx) &&
+        waiting.some((node) => host.contains(node) && !node.contains(el))
+      ) {
+        return true;
+      }
+
+      free = "";
+    }
+
+    if (at === floor) {
+      return false;
+    }
+
+    free = freeOf(free, style);
+  }
+
+  return false;
+};
+
 const awaitsPicture = (
   el: Element,
   found: Finding | null,
@@ -15701,7 +15767,7 @@ const awaitsPicture = (
       (node.contains(el)
         ? floor === null || floor.contains(node)
         : underText(node, el, floor))
-  )
+  ) || hungOverPicture(el, text, { floor, images }, ctx)
     ? { ...found, reason: MEDIA_REASON, tier: "review" }
     : found;
 };
@@ -16056,11 +16122,17 @@ const atHome = (
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
+  const rests = atRest();
+
+  if (rests) {
+    restNow(ctx);
+  }
+
   if (pinHolder(el) === null) {
     return found;
   }
 
-  if (!atRest()) {
+  if (!rests) {
     return found?.tier === "certain" && swaysUnder(el, ctx)
       ? { ...found, reason: COVERED_REASON, tier: "review" }
       : found;
