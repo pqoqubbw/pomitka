@@ -24,7 +24,12 @@ type Shot = {
   scroll: number;
 };
 
-type Result = { name: string; pixels: number; issues: boolean };
+type Result = {
+  name: string;
+  pixels: number;
+  issues: boolean;
+  stretch: string;
+};
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PLAYGROUND = path.join(ROOT, "apps/playground");
@@ -64,7 +69,30 @@ const issuesOf = async (page: Page): Promise<string> => {
   return `${list.join("\n")}\n`;
 };
 
-const capture = async (page: Page, shot: Shot): Promise<[Buffer, string]> => {
+const stretchOf = async (page: Page): Promise<string> =>
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    const own = [
+      ...document.querySelectorAll<HTMLElement>(
+        "pomitka-root, pomitka-page, pomitka-fixed"
+      ),
+    ];
+    const sizeOf = (): string => `${root.scrollWidth}x${root.scrollHeight}`;
+    const seen = sizeOf();
+
+    for (const el of own) {
+      el.style.setProperty("display", "none", "important");
+    }
+
+    const alone = sizeOf();
+
+    return seen === alone ? "" : `${alone} became ${seen}`;
+  });
+
+const capture = async (
+  page: Page,
+  shot: Shot
+): Promise<[Buffer, string, string]> => {
   await page.goto(`http://localhost:${PORT}/${shot.query}`);
   await page.waitForFunction(() => (globalThis as Lens).pomitka !== undefined);
   await settle(page);
@@ -77,7 +105,7 @@ const capture = async (page: Page, shot: Shot): Promise<[Buffer, string]> => {
 
   await page.waitForTimeout(QUIET_MS);
 
-  return [await page.screenshot(), await issuesOf(page)];
+  return [await page.screenshot(), await issuesOf(page), await stretchOf(page)];
 };
 
 const differing = (a: Buffer, b: Buffer): number => {
@@ -104,7 +132,11 @@ const differing = (a: Buffer, b: Buffer): number => {
   return count;
 };
 
-const compare = (shot: Shot, png: Buffer, issues: string): Result => {
+const compare = (
+  shot: Shot,
+  png: Buffer,
+  issues: string
+): Omit<Result, "stretch"> => {
   const pngPath = path.join(GOLDEN, `${shot.name}.png`);
   const txtPath = path.join(GOLDEN, `${shot.name}.txt`);
 
@@ -155,9 +187,9 @@ const main = async (): Promise<number> => {
         localStorage.setItem("pomitka:theme", "light");
       });
 
-      const [png, issues] = await capture(page, shot);
+      const [png, issues, stretch] = await capture(page, shot);
 
-      results.push(compare(shot, png, issues));
+      results.push({ ...compare(shot, png, issues), stretch });
       await page.close();
     }
   } finally {
@@ -167,11 +199,13 @@ const main = async (): Promise<number> => {
 
   for (const result of results) {
     console.log(
-      `${result.name}: ${result.pixels} px differ, issues ${result.issues ? "same" : "DIFFER"}`
+      `${result.name}: ${result.pixels} px differ, issues ${result.issues ? "same" : "DIFFER"}, page size ${result.stretch === "" ? "same" : `DIFFERS, ${result.stretch}`}`
     );
   }
 
-  return results.every((result) => result.pixels === 0 && result.issues)
+  return results.every(
+    (result) => result.pixels === 0 && result.issues && result.stretch === ""
+  )
     ? 0
     : 1;
 };
