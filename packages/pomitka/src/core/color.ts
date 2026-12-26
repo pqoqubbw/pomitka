@@ -1015,6 +1015,19 @@ const tonesIn = (color: ParsedColor): Rgba[] =>
     ? [color.rgba, color.mapped, color.wide]
     : [color.rgba];
 
+const endsOf = (tone: Rgba): Rgba[] => {
+  const levels = new Set(
+    [tone.r, tone.g, tone.b].map((channel) => Math.round(channel * BYTE))
+  );
+
+  return levels.size === 1 && (levels.has(0) || levels.has(BYTE))
+    ? [tone]
+    : [
+        { a: tone.a, b: 0, g: 0, r: 0 },
+        { a: tone.a, b: 1, g: 1, r: 1 },
+      ];
+};
+
 const ratioDigits = (ratio: number): string =>
   (Math.floor(ratio * RATIO_CENTS + RATIO_SLACK) / RATIO_CENTS).toFixed(
     RATIO_DIGITS
@@ -1031,6 +1044,7 @@ export {
   blend,
   contrastRatio,
   deltaE2000,
+  endsOf,
   fromOklch,
   hexOf,
   holdsAll,
