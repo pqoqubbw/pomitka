@@ -1024,6 +1024,8 @@ const veilUnder = (el: Element): number => {
 
 const NO_RIMS: readonly Edge[] = [];
 
+const TABLE_BOX = /^(?:inline-)?table(?:-cell)?$/u;
+
 const FLAT_EDGE = /^(?:solid|dashed|dotted|double)$/u;
 
 const edgeTones = (line: string, color: string): readonly Rgba[] => {
@@ -1056,7 +1058,11 @@ const rimsOf = (style: CSSStyleDeclaration): readonly Edge[] =>
           style[`border${side}Style`],
           style[`border${side}Color`]
         ),
-        width: leadingNumber(style[`border${side}Width`]),
+        width:
+          leadingNumber(style[`border${side}Width`]) /
+          (style.borderCollapse === "collapse" && TABLE_BOX.test(style.display)
+            ? 2
+            : 1),
       })).filter(({ tones, width }) => width > 0 && tones.length > 0);
 
 const layerOf = (
@@ -3986,44 +3992,103 @@ const record = (
 
 const UPRIGHT_SIDES: ReadonlySet<string> = new Set(["Bottom", "Top"]);
 
+const RIM_TOUCH = 0.5;
+
+const RIM_SHARE = 0.15;
+
+const runsOnto = (strip: DOMRect, other: DOMRect, by = RIM_TOUCH): boolean =>
+  Math.min(strip.right, other.right) - Math.max(strip.left, other.left) > by &&
+  Math.min(strip.bottom, other.bottom) - Math.max(strip.top, other.top) > by;
+
+const inkOnto = (strip: DOMRect, ink: DOMRect): boolean =>
+  runsOnto(strip, ink, Math.max(RIM_TOUCH, ink.height * RIM_SHARE));
+
+const portPast = (
+  port: DOMRect | null,
+  { layer, node }: { layer: Layer; node: Element },
+  free: Free,
+  ctx: RuleContext
+): DOMRect | null =>
+  port ?? (layer.scrolls && free === "" ? rectOf(node, ctx) : null);
+
+const stripsOf = (
+  { layer, node }: { layer: Layer; node: Element },
+  ctx: RuleContext
+): { strip: DOMRect; edge: Edge }[] => {
+  const box = rectOf(node, ctx);
+  const grown = grownBy(node, box);
+
+  return layer.rims.map((edge) => ({
+    edge,
+    strip: stripOf(box, edge.side, edge.width * grown),
+  }));
+};
+
+const atStart = (strip: DOMRect, fixed: boolean): DOMRect =>
+  fixed
+    ? new DOMRect(
+        strip.x + scrollX,
+        strip.y + scrollY,
+        strip.width,
+        strip.height
+      )
+    : strip;
+
 const rimsUnder = (
   { layer, node }: { layer: Layer; node: Element },
   at: number,
   {
     current,
     free,
+    opaque,
+    paint,
+    port,
     text,
-  }: { current: () => DOMRect | null; free: Free; text: TextBox },
+  }: {
+    current: () => DOMRect | null;
+    free: Free;
+    opaque: boolean;
+    paint: Paint;
+    port: DOMRect | null;
+    text: TextBox;
+  },
   ctx: RuleContext
 ): Maybe[] => {
-  const cuts = layer.clips && free === "";
   const words = text.node?.parentElement ?? null;
-  const seen = layer.rims.length === 0 || words === null ? null : current();
+  const seen =
+    opaque || paint !== "yes" || layer.rims.length === 0 || words === null
+      ? null
+      : current();
 
   if (seen === null || words === null) {
     return [];
   }
 
-  const box = rectOf(node, ctx);
-  const grown = grownBy(node, box);
+  const cuts = layer.clips && free === "";
+  const fixed = free === "fixed" && layer.style.position !== "fixed";
+  const ink = lazy(() => inkRects(words));
 
-  return layer.rims.flatMap(({ side, tones, width }) => {
-    const strip = stripOf(box, side, width * grown);
-    const kept =
-      cuts &&
-      (UPRIGHT_SIDES.has(side)
-        ? layer.style.overflowY
-        : layer.style.overflowX) !== "visible";
+  return stripsOf({ layer, node }, ctx).flatMap(
+    ({ edge: { side, tones }, strip: drawn }) => {
+      const strip = atStart(drawn, fixed);
+      const kept =
+        cuts &&
+        (UPRIGHT_SIDES.has(side)
+          ? layer.style.overflowY
+          : layer.style.overflowX) !== "visible";
 
-    return !kept && intersects(strip, seen) && inkOver(words, strip)
-      ? tones.map((color) => ({
-          above: false,
-          color,
-          slot: at,
-          top: `${RIM_SLOT}${side}${at}`,
-        }))
-      : [];
-  });
+      return !kept &&
+        runsOnto(strip, port ?? seen) &&
+        (port !== null || ink().some((rect) => inkOnto(strip, rect)))
+        ? tones.map((color) => ({
+            above: false,
+            color,
+            slot: at,
+            top: `${RIM_SLOT}${side}${at}`,
+          }))
+        : [];
+    }
+  );
 };
 
 const pinnedAway = (
@@ -4504,6 +4569,7 @@ const walkWith = (
   const insets: Maybe[] = [];
   const scrollers: Scrollers = { x: null, y: null };
   let free: Free = "";
+  let port: DOMRect | null = null;
   let sealed = false;
   let still = false;
 
@@ -4553,6 +4619,15 @@ const walkWith = (
       ({ rect } = step);
     }
 
+    insets.push(
+      ...rimsUnder(
+        { layer, node },
+        at,
+        { current, free, opaque, paint, port, text },
+        ctx
+      )
+    );
+
     if (paint !== "yes") {
       for (const reason of inlineReason(null, layer, paint, opaque) ?? []) {
         back.push({ at, reason });
@@ -4576,10 +4651,6 @@ const walkWith = (
 
       record(next, { layer, node }, at, { back, bare, insets });
 
-      insets.push(
-        ...rimsUnder({ layer, node }, at, { current, free, text }, ctx)
-      );
-
       const solid = solidOf(next, layer);
 
       opaque ||= solid.opaque;
@@ -4588,6 +4659,7 @@ const walkWith = (
     }
 
     sealed = seals(layer, sealed);
+    port = portPast(port, { layer, node }, free, ctx);
     free = freeOf(free, layer.style);
 
     ({ floor, opaque } = keptBelow({ floor, opaque }, layer, at, fades));
@@ -7802,6 +7874,28 @@ const leavesFill = (
   return fill !== rectOf(node, ctx) && !contains(fill, rectOf(from, ctx));
 };
 
+const crossesRim = (
+  chain: readonly Element[],
+  { fg, from }: Sample,
+  need: number,
+  ctx: RuleContext
+): boolean => {
+  const words = lazy(() => textRects(from));
+
+  return chain.some((node) => {
+    const layer = readLayer(node, ctx);
+
+    return (
+      layer.rims.some(({ tones }) =>
+        tones.some((tone) => tone.a < 1 || contrastRatio(fg.rgba, tone) < need)
+      ) &&
+      stripsOf({ layer, node }, ctx).some(({ strip }) =>
+        words().some((rect) => runsOnto(strip, rect))
+      )
+    );
+  });
+};
+
 const passesEverywhere = (
   chain: readonly Element[],
   sample: Sample,
@@ -7842,7 +7936,10 @@ const passesEverywhere = (
     }
   }
 
-  return backs.every((back) => contrastRatio(fg.rgba, back) >= need);
+  return (
+    backs.every((back) => contrastRatio(fg.rgba, back) >= need) &&
+    !crossesRim(chain, sample, need, ctx)
+  );
 };
 
 const earlyWith = (

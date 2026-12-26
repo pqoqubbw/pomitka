@@ -2030,6 +2030,7 @@ const inFlow = (
 ): boolean =>
   IN_FLOW.has(style.position) &&
   style.float === "none" &&
+  (style.offsetPath ?? "none") === "none" &&
   ((gap === null && trailsLine(host, style, pseudo)) ||
     staysPut(host, style, pseudo, gap));
 
@@ -3596,6 +3597,8 @@ const floatRect = (
     : null;
 };
 
+const HALF_EM = 0.5;
+
 const LEADS: ReadonlySet<string> = new Set(["start", "left", "justify"]);
 
 const leadRect = (
@@ -3626,13 +3629,20 @@ const leadRect = (
 
   const box = paddingBox(host);
   const [width, height] = sizeOfPseudo(style);
+  const start = box.left - host.scrollLeft + px(block.paddingLeft);
+  const left = start + px(style.marginLeft);
+  const near = nextKid(host, block, false);
+  const late =
+    near === null || near === "none"
+      ? Number.NaN
+      : near.rect.left - near.aside[0] - (left + width + px(style.marginRight));
+
+  if (!(late > -WITHIN && late < px(block.fontSize) * HALF_EM)) {
+    return null;
+  }
+
   const spun = moved(
-    new DOMRect(
-      box.left - host.scrollLeft + px(block.paddingLeft) + px(style.marginLeft),
-      box.top,
-      width,
-      height
-    ),
+    new DOMRect(left, box.top, width + Math.max(0, late), height),
     shift,
     style.transformOrigin
   );
