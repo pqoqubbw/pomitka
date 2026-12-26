@@ -5368,12 +5368,22 @@ const paintersMeeting = (
 
 type Harbor = { box: Box; el: Element; pinned: boolean };
 
-const harborsOf = (index: Index): Harbor[] =>
-  [...index.islands].map((el) => ({
-    box: boxOf(el.getBoundingClientRect()),
-    el,
-    pinned: pinsOver(el, index),
-  }));
+const newHarbors = (): Map<Index, Harbor[]> => new Map();
+
+const harborsOf = (index: Index, ctx: RuleContext): Harbor[] => {
+  const known = ctx.slice("cover:harbors", newHarbors);
+  const harbors =
+    known.get(index) ??
+    [...index.islands].map((el) => ({
+      box: boxOf(el.getBoundingClientRect()),
+      el,
+      pinned: pinsOver(el, index),
+    }));
+
+  known.set(index, harbors);
+
+  return harbors;
+};
 
 const layersAt = (
   el: Element,
@@ -5390,9 +5400,7 @@ const layersAt = (
   );
   const layers = paintersMeeting(index, null, passed, ctx);
 
-  for (const { box, el: island, pinned } of ctx.slice("cover:harbors", () =>
-    harborsOf(index)
-  )) {
+  for (const { box, el: island, pinned } of harborsOf(index, ctx)) {
     const region = pinned ? now : passed;
 
     if (meets(box, boxOf(region))) {

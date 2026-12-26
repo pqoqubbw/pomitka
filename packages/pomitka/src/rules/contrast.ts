@@ -3727,26 +3727,64 @@ const paintReasons = (
 
 type Spread = "base" | "fails" | "passes" | "mixed";
 
+type Guess = Pick<Maybe, "color" | "front">;
+
+const placeIn = (
+  list: readonly Rgba[],
+  front: Guess["front"]
+): number | null => {
+  if (front === null) {
+    return 0;
+  }
+
+  const at = front === undefined ? -1 : list.indexOf(front);
+
+  return at === -1 ? null : at + 1;
+};
+
+const seated = (list: readonly Rgba[], picked: readonly Guess[]): Rgba[] => {
+  const out = [...list];
+  const loose = picked.filter((item) => placeIn(list, item.front) === null);
+
+  for (const item of picked.toReversed()) {
+    const at = placeIn(out, item.front);
+
+    if (at !== null) {
+      out.splice(at, 0, item.color);
+    }
+  }
+
+  return [...out, ...loose.map(({ color }) => color)];
+};
+
 const variantsOf = (walked: Walked): Walked[] => {
   const apply = (picked: readonly Maybe[]): Walked => {
     const size = Math.max(
       walked.fills.length,
       ...picked.map((item) => item.slot + 1)
     );
-    const fills = times(size, (index) => [
-      ...(walked.fills[index] ?? NO_COLORS),
-    ]);
-    const overlays = [...walked.over];
+    const fills = times(size, (index) => {
+      const here = picked.filter((item) => !item.above && item.slot === index);
 
-    for (const item of picked) {
-      if (item.above) {
-        overlays.push({ color: item.color, slot: item.slot });
-      } else if (item.top === undefined) {
-        fills[item.slot]?.push(item.color);
-      } else {
-        fills[item.slot]?.unshift(item.color);
-      }
-    }
+      return [
+        ...here
+          .filter((item) => item.top !== undefined)
+          .map(({ color }) => color)
+          .toReversed(),
+        ...seated(
+          walked.fills[index] ?? NO_COLORS,
+          here.filter((item) => item.top === undefined)
+        ),
+      ];
+    });
+    const tops = picked.filter((item) => item.above);
+    const slots = new Map(
+      [...walked.over, ...tops].map(({ color, slot }) => [color, slot])
+    );
+    const overlays = seated(
+      walked.over.map(({ color }) => color),
+      tops
+    ).map((color) => ({ color, slot: slots.get(color) ?? 0 }));
 
     return { ...walked, fills, over: overlays };
   };

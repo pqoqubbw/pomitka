@@ -4,11 +4,13 @@ import { attrOf } from "./el";
 import { mayHavePseudos } from "./pseudo";
 
 const PAINTS = [
-  "backgroundImage",
-  "borderImageSource",
+  "background-image",
+  "border-image-source",
   "content",
-  "listStyleImage",
-  "maskImage",
+  "list-style-image",
+  "mask-image",
+  "-webkit-mask-image",
+  "-webkit-mask-box-image-source",
 ] as const;
 
 const SIDES = ["::before", "::after"] as const;
@@ -17,8 +19,8 @@ const styledWith = (
   style: CSSStyleDeclaration,
   urls: readonly string[]
 ): string[] => {
-  const values = PAINTS.map((name) => style[name]).filter((value) =>
-    value.includes("url(")
+  const values = PAINTS.map((name) => style.getPropertyValue(name)).filter(
+    (value) => value.includes("url(")
   );
 
   return values.length === 0

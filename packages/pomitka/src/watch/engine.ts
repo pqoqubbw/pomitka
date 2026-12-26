@@ -3580,7 +3580,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     addDamage(el);
     markDirty(el);
-    markPainter(el, parentOf(el));
+    markPainter(el, null);
     markAbove(el);
   };
 
@@ -3591,16 +3591,20 @@ const createEngine = (options: EngineOptions): Engine => {
     running = true;
     arrived.clear();
     world.bump();
+    passMemo.clear();
+
+    const page = DOC.documentElement(document);
+    const above = parentOf(root);
+
+    full ||=
+      above !== null &&
+      (above !== page || picturesOn(above, urls, ctx).length > 0);
 
     if (full) {
       return;
     }
 
     slicer.restart();
-
-    for (let up = parentOf(root); up !== null; up = parentOf(up)) {
-      full ||= picturesOn(up, urls, ctx).length > 0;
-    }
 
     for (const el of elementsOf([root], [], false, null)) {
       const seen = full ? NO_URLS : picturesOn(el, urls, ctx);

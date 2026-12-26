@@ -7,6 +7,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - pomitka no longer makes a page scroll sideways. Rings in a carousel or a tab strip at the edge of the page used to widen it, for example by 42 px on tailwindcss.com. Its layers are now cut at the page's own size.
 - `contrast` asks fewer needless questions: 4 instead of 22 on tailwindcss.com, and 1 instead of 7 on an MDN reference page. It now judges a dot pattern or a gradient together with a thin ring drawn over it, puts a highlight behind a word under that word, and leaves out a border that stays clear of the letters.
 - `contrast` no longer asks about text in an opaque sticky bar because a sticky sidebar passes under the bar. 0.0.4 did.
+- `contrast` finds unreadable text on a `::before` or `::after` that has a picture over a fill. It used to compare the text with the fill, which the picture hides, and reported nothing.
+- The first check of a page uses 20% to 33% less CPU than in 0.0.4 on MDN, Base UI, Wikipedia and Supabase, and about the same on react.dev. When a background picture loads late, only the texts near it are checked again, not the whole page.
 
 ## 0.0.4 (2026-12-26)
 

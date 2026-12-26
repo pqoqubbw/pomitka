@@ -134,6 +134,14 @@ const lattice = (): string => {
   return canvas.toDataURL("image/png");
 };
 
+const laid = (
+  id: string,
+  art: string,
+  color: string,
+  wants: [string, string?]
+): string =>
+  `<div class="laid" style="--art: ${art}">${boxed(id, "none", color, ...wants)}</div>`;
+
 const VEIL = `<style>.veiled { position: relative; } .veiled > div::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(400px, rgba(250, 250, 250, 0.1), rgba(250, 250, 250, 0.3)); } .veiled p { position: relative; }</style>`;
 
 const plain = (tone: string, side = 20): string => {
@@ -360,6 +368,34 @@ describe("contrast over a background image the page may read", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("puts the layers of a pseudo-element in paint order, so a picture hides the fill under it and a fill hides the picture under it", async () => {
+    const dark = picture(plain("rgb(20, 20, 20)"), FULL);
+    const fill = "linear-gradient(rgb(250, 250, 250), rgb(250, 250, 250))";
+    const shade = "linear-gradient(rgb(20, 20, 20), rgb(26, 26, 26))";
+    const fails: [string, string?] = ["contrast:certain"];
+
+    document.body.innerHTML = `<section>
+      <style>
+        .laid { position: relative; isolation: isolate; width: 320px; }
+        .laid > div { background: none !important; }
+        .laid::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--art); }
+        .capped::after { content: ""; position: absolute; inset: 0 0 0 0; z-index: -1; background: linear-gradient(rgb(20, 20, 20), rgb(20, 20, 20)) 0 0 / 200px 80px no-repeat; }
+      </style>
+      ${laid("over-fill", `${dark} rgb(250, 250, 250)`, INK, fails)}
+      ${laid("over-fill-white", `${dark} rgb(250, 250, 250)`, WHITE, [""])}
+      ${laid("over-half", `${dark} rgba(250, 250, 250, 0.5)`, INK, fails)}
+      ${laid("under-fill", `${fill}, ${dark}`, INK, ["", ""])}
+      ${laid("under-fill-white", `${fill}, ${dark}`, WHITE, ["contrast:certain", "contrast:certain"])}
+      ${laid("shade-over-fill", `${shade} rgb(250, 250, 250)`, INK, fails)}
+      ${laid("shade-over-fill-white", `${shade} rgb(250, 250, 250)`, WHITE, [""])}
+      ${laid("capped", "rgb(250, 250, 250)", INK, ["contrast:certain", "contrast:certain"]).replace('class="laid', 'class="laid capped')}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("reports nothing for text over a background photo that has not arrived yet, and judges the text by the photo once it is there", async () => {
     const key = `bg-${crypto.randomUUID()}-striped-png`;
 
@@ -383,5 +419,60 @@ describe("contrast over a background image the page may read", () => {
       .toStrictEqual([REPLAYS ? "held:certain" : "held:review"]);
 
     expect(before).toStrictEqual([]);
+  });
+
+  it("rechecks only the texts a late background photo can paint under, whichever box or pseudo-element shows it", async () => {
+    const key = `bg-${crypto.randomUUID()}-striped-png`;
+    const art = picture(`/__pomitka/hold/${key}`, FULL);
+    const checked: string[] = [];
+    const apart = Array.from(
+      { length: 6 },
+      (_, at) =>
+        `<p id="apart-${at}" style="margin: 0 0 40px; color: ${INK}">Apart</p>`
+    ).join("");
+
+    document.body.innerHTML = `<section>
+      <style>
+        #host { position: relative; isolation: isolate; }
+        #host > div { background: none !important; }
+        #host::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--art); }
+      </style>
+      ${boxed("held", `${art} rgb(250, 250, 250)`, INK, "")}
+      <div id="host" style="--art: ${art} rgb(250, 250, 250)">${boxed("fore", "none", INK, "")}</div>
+      ${apart}
+    </section>`;
+
+    engine = await audit("aa", [
+      {
+        ...contrast,
+        check: (el, ctx) => {
+          checked.push(el.id);
+
+          return contrast.check?.(el, ctx) ?? null;
+        },
+      },
+    ]);
+
+    const run = engine;
+    const before = tiers(run);
+
+    checked.length = 0;
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return tiers(run).toSorted();
+      })
+      .toStrictEqual(
+        REPLAYS
+          ? ["fore:certain", "held:certain"]
+          : ["fore:review", "held:review"]
+      );
+
+    expect(before).toStrictEqual([]);
+    expect(checked.filter((id) => id.startsWith("apart"))).toStrictEqual([]);
   });
 });
