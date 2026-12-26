@@ -141,23 +141,25 @@ describe("contrast on patterns reduced from real pages", () => {
     ).resolves.toStrictEqual([]);
   });
 
-  it("does not count a sticky filter box that a sidebar list scrolls under (developer.mozilla.org)", async () => {
-    document.body.innerHTML = listed("position: sticky; top: 0", PASSES);
-    document.querySelector("aside")?.scrollTo(0, 18);
-    engine = await audit("aa", [contrast]);
-    await settle(engine);
+  it.each([
+    ["stays above the list", "position: sticky; top: 0", 18, PASSES],
+    [
+      "is pulled over the first row",
+      "position: sticky; top: 0; margin-bottom: -20px",
+      0,
+      UNSURE,
+    ],
+    ["sticks lower than it rests", "position: sticky; top: 16px", 0, UNSURE],
+    ["does not stick", "position: relative; margin-bottom: -20px", 18, UNSURE],
+  ])(
+    "judges a list row by where the filter box above it rests, which %s (developer.mozilla.org)",
+    async (_name, cover, scroll, verdict) => {
+      document.body.innerHTML = listed(cover, verdict);
+      document.querySelector("aside")?.scrollTo(0, scroll);
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
 
-    expect(mismatches(engine, "aa")).toStrictEqual([]);
-    engine.stop();
-
-    document.body.innerHTML = listed(
-      "position: relative; margin-bottom: -20px",
-      UNSURE
-    );
-
-    engine = await audit("aa", [contrast]);
-    await settle(engine);
-
-    expect(mismatches(engine, "aa")).toStrictEqual([]);
-  });
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 });

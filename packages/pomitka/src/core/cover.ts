@@ -3011,28 +3011,76 @@ const barWithin = (el: Element, port: Element): Element | null => {
   return bar;
 };
 
+const restsClear = (
+  bar: Element,
+  painter: Element,
+  port: Element,
+  text: Box
+): boolean => {
+  const s = getComputedStyle(bar);
+  const home = homeTop(bar);
+
+  if (home === null || s.top === "auto") {
+    return false;
+  }
+
+  const { edge, line, moved } = stopIn(
+    port,
+    getComputedStyle(port),
+    port.getBoundingClientRect()
+  );
+  const start =
+    Math.max(home + moved, line + leadingNumber(s.top)) +
+    liftOf(bar, s) -
+    edge -
+    port.clientTop;
+
+  const { top } = bar.getBoundingClientRect();
+  const box = painter.getBoundingClientRect();
+
+  return (
+    start + box.bottom - top <= text.top + SLACK ||
+    start + box.top - top >= text.bottom - SLACK
+  );
+};
+
 const glidesUnder = (
-  { el, island }: Painter,
+  { el, fore, island, shadow, spill }: Painter,
+  region: Box,
   { kin, self }: Query
 ): boolean => {
   if (
     self === undefined ||
     island === null ||
+    shadow ||
+    spill !== undefined ||
+    fore ||
     island !== self.island ||
     viewportFlow(island) ||
-    island.scrollHeight <= island.clientHeight
+    island.scrollHeight <= island.clientHeight ||
+    !ridesIn(self.el, island)
   ) {
     return false;
   }
 
   const bar = barWithin(el, island);
 
-  return bar !== null && !kin.above.has(bar) && paintsAbove(bar, self.el);
+  return (
+    bar !== null &&
+    !kin.above.has(bar) &&
+    paintsAbove(bar, self.el) &&
+    restsClear(bar, el, island, region)
+  );
 };
 
-const passedBy = (painter: Painter, index: Index, query: Query): boolean =>
+const passedBy = (
+  painter: Painter,
+  region: Box,
+  index: Index,
+  query: Query
+): boolean =>
   (query.visual && ghostOf(painter, index, query.seen)) ||
-  glidesUnder(painter, query);
+  glidesUnder(painter, region, query);
 
 const hitsIsland = (
   index: Index,
@@ -3065,7 +3113,7 @@ const hitsIsland = (
         !below(painter, query) &&
         !query.kin.related(painter.el) &&
         shows(painter, region, index, query) &&
-        !passedBy(painter, index, query) &&
+        !passedBy(painter, region, index, query) &&
         hitsPainter(index, painter, { done, query, region })
       ) {
         STIR.on ||= arriving(painter.el, index);
