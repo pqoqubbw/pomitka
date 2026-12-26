@@ -78,6 +78,7 @@ import { justifiedText } from "./justified-text";
 import { keyActivation } from "./key-activation";
 import { keyboardTrap } from "./keyboard-trap";
 import { labelFor } from "./label-for";
+import { labelInName } from "./label-in-name";
 import { lang } from "./lang";
 import { langScript } from "./lang-script";
 import { langValid } from "./lang-valid";
@@ -149,6 +150,7 @@ const RULES: readonly Rule[] = [
   frameNames,
   imageAlt,
   altText,
+  labelInName,
   autocomplete,
   autocompleteMissing,
   pasteBlocked,

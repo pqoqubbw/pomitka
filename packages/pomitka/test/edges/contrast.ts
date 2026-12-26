@@ -68,10 +68,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "#111 on #ff5200 is 5.8:1, and the pale shadows only lighten the fill",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": REPLAYS ? "certain" : "review" },
     html: raised("#fff", "#666", SUNKEN),
     name: "button with five inset shadows that all reach the label",
-    why: "#666 is 5.74:1 on white and fails where the shadows add up",
+    why: "#666 is 5.74:1 on white, and the shadows add up to about #cfcfcf behind the label, 3.7:1",
   },
   {
     expect: { "#t": "certain" },

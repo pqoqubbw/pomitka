@@ -11,6 +11,230 @@ const edge = (
 const SR_ONLY =
   "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";
 
+const LABEL_IN_NAME: EdgeCase[] = [
+  edge(
+    "name joins the visible words",
+    '<button id="a" aria-label="Login">Log in</button>',
+    { "#a": "none" },
+    "Login and Log in are the same word spelled two ways, speech input may still match"
+  ),
+  edge(
+    "submit value replaced by aria-label",
+    '<input id="a" type="submit" value="Submit order" aria-label="Send">',
+    { "#a": "certain" },
+    "WCAG 2.5.3: the visible value is the label and the name does not contain it"
+  ),
+  edge(
+    "hidden submit values, which nobody reads",
+    '<input id="a" type="submit" value="Submit" aria-label="Search" style="text-indent:-9999px"><input id="b" type="submit" value="Submit" aria-label="Search" style="font-size:0"><input id="c" type="submit" value="Submit" aria-label="Search" style="color:transparent"><input id="d" type="submit" value="Submit" aria-label="Search" style="position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden"><input id="e" type="submit" value="Submit" aria-label="Search" style="position:absolute;left:-9999px"><input id="f" type="submit" value="Submit" aria-label="Search" style="box-sizing:border-box;padding:40px 0 0;width:40px;height:40px;overflow:hidden;border:0"><input id="g" type="submit" value="Submit" aria-label="Search" style="padding:0 0 0 40px;box-sizing:border-box;width:40px;height:40px;overflow:hidden;border:0"><input id="h" type="submit" value="Submit" aria-label="Search" style="width:40px;height:40px;line-height:200px;overflow:hidden;border:0">',
+    {
+      "#a": "none",
+      "#b": "none",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+      "#f": "none",
+      "#g": "none",
+      "#h": "none",
+    },
+    "WCAG 2.5.3 is about words people see"
+  ),
+  edge(
+    "links in a one pixel box, in a wrapper with no height and off the page",
+    '<div style="position:absolute;width:1px;height:1px;overflow:hidden"><a id="a" href="#m" aria-label="Main">Skip ahead</a></div><div style="height:0"><a id="b" href="#n" aria-label="Main" style="position:absolute">Skip ahead</a></div><a id="c" href="#o" aria-label="Main" style="position:absolute;left:-9999px">Skip ahead</a>',
+    { "#a": "none", "#b": "certain", "#c": "none" },
+    "the first is hidden, the wrapper of the second does not clip, the third stands off the page"
+  ),
+  edge(
+    "controls that show their current value or state",
+    '<button id="a" aria-haspopup="listbox" aria-label="Select language">English</button><button id="b" aria-expanded="false" aria-label="Sort by">Newest first</button><button id="c" aria-pressed="true" aria-label="Email news">Enabled</button><button id="d" role="switch" aria-checked="true" aria-label="Email news">Enabled</button>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
+    "the words are the value, not a label that identifies the control"
+  ),
+  edge(
+    "the same words in another spelling",
+    '<a id="a" href="#t" aria-label="Terms &amp; Conditions">Terms and Conditions</a><button id="b" aria-label="Çıkış">ÇIKIŞ</button><button id="c" aria-label="Fenster schließen">Schliessen</button><button id="d" aria-label="Cœur ouvert">Coeur</button><a id="e" href="#u" aria-label="Terms, Conditions">Terms and Conditions</a><a id="f" href="#v" aria-label="Ueber uns">Über uns</a><a id="g" href="#w" aria-label="Disney+ home">Disney Plus</a>',
+    {
+      "#a": "none",
+      "#b": "none",
+      "#c": "none",
+      "#d": "none",
+      "#e": "certain",
+      "#f": "none",
+      "#g": "none",
+    },
+    "an ampersand reads as and, and these letters have two spellings"
+  ),
+  edge(
+    "button in a card with rounded corners cut by clip-path",
+    '<div style="clip-path:inset(0 round 12px)"><button id="a" aria-label="Open the form">Contact sales</button></div><div style="clip-path:inset(50%)"><button id="b" aria-label="Open the form">Contact sales</button></div>',
+    { "#a": "certain", "#b": "none" },
+    "the first shape hides nothing, the second hides everything"
+  ),
+  edge(
+    "words cut short with a dot (w3.org)",
+    '<a id="a" href="#t" aria-label="Assistive Technology">Asst. Tech.</a><a id="b" href="#u" aria-label="Contact sales">Asst. Tech.</a><a id="c" href="#v" aria-label="Open the article">Read more.</a>',
+    { "#a": "none", "#b": "certain", "#c": "certain" },
+    "the first shortens the words of its name"
+  ),
+  edge(
+    "words set apart by a margin instead of a space",
+    '<button id="a" aria-label="Sort by newest first">Sort<span style="margin-left:8px">newest</span></button><button id="b" aria-label="Sort by newest first"><span style="margin-right:8px">Sort</span>newest</button>',
+    { "#a": "none", "#b": "none" },
+    "both words are in the name"
+  ),
+  edge(
+    "short word a style sheet sets in capitals",
+    '<button id="a" style="text-transform:uppercase" aria-label="Change language">en</button><button id="b" style="text-transform:uppercase" aria-label="Purchase">Buy now</button><button id="c" aria-label="Change language"><span style="text-transform:uppercase">en</span></button>',
+    { "#a": "none", "#b": "certain", "#c": "none" },
+    "it looks like an abbreviation, as EN does"
+  ),
+  edge(
+    "reset value replaced by aria-label",
+    '<input id="a" type="reset" value="Clear form" aria-label="Erase">',
+    { "#a": "certain" },
+    "WCAG 2.5.3: the visible value is the label and the name does not contain it"
+  ),
+  edge(
+    "aria-label replaces visible text",
+    '<button id="a" aria-label="Shut">Close</button>',
+    { "#a": "certain" },
+    "ACT 2ee8b8 failed example 1"
+  ),
+  edge(
+    "link aria-label drops visible words",
+    '<a id="a" href="/p" aria-label="Pricing details">Learn more</a>',
+    { "#a": "certain" },
+    "ACT 2ee8b8: visible text not contained in name"
+  ),
+  edge(
+    "aria-labelledby text differs",
+    '<button id="a" aria-labelledby="t">Buy</button><span id="t">Purchase</span>',
+    { "#a": "certain" },
+    "ACT 2ee8b8 failed example with labelledby"
+  ),
+  edge(
+    "role checkbox with mismatched label",
+    '<div id="a" role="checkbox" aria-checked="false" tabindex="0" aria-label="Accept terms">Subscribe</div>',
+    { "#a": "certain" },
+    "ACT 2ee8b8 applies to checkbox (name from content widget)"
+  ),
+  edge(
+    "visible text marked aria-hidden is still visible",
+    '<button id="a" aria-label="Search"><span aria-hidden="true">Find</span></button>',
+    { "#a": "none" },
+    "WCAG 2.5.3 understanding: hidden text may be an icon ligature, so the rule stays quiet"
+  ),
+  edge(
+    "aria-label extends the visible text",
+    '<button id="a" aria-label="Close dialog">Close</button>',
+    { "#a": "none" },
+    "ACT 2ee8b8 passed example"
+  ),
+  edge(
+    "case and punctuation differences",
+    '<button id="a" aria-label="next page">Next…</button>',
+    { "#a": "none" },
+    "ACT 2ee8b8: case-insensitive, punctuation ignored"
+  ),
+  edge(
+    "icon button with aria-label and hidden svg",
+    '<button id="a" aria-label="Settings"><svg aria-hidden="true" width="16" height="16"></svg></button>',
+    { "#a": "none" },
+    "no visible text, inapplicable"
+  ),
+  edge(
+    "sr-only text in content",
+    `<button id="a" aria-label="Toggle theme"><svg aria-hidden="true" width="16" height="16"></svg><span style="${SR_ONLY}">Switch</span></button>`,
+    { "#a": "none" },
+    "sr-only text is not visible, so no visible label"
+  ),
+  edge(
+    "display:none piece of content",
+    '<button id="a" aria-label="Save"><span>Save</span><span style="display:none">Draft</span></button>',
+    { "#a": "none" },
+    "hidden text is not visible inner text"
+  ),
+  edge(
+    "symbol-only content",
+    '<button id="a" aria-label="Close">×</button>',
+    { "#a": "none" },
+    "ACT 2ee8b8 note: non-text symbols are not words"
+  ),
+  edge(
+    "new tab hint after visible text",
+    '<a id="a" href="https://x.test" aria-label="GitHub (opens in new tab)">GitHub</a>',
+    { "#a": "none" },
+    "name contains visible label"
+  ),
+  edge(
+    "Radix tab with matching aria-label",
+    '<div role="tablist"><button id="a" type="button" role="tab" aria-selected="true" data-state="active" aria-label="Account settings">Account</button></div>',
+    { "#a": "none" },
+    "contains visible label"
+  ),
+  edge(
+    "hidden control",
+    '<div hidden><button id="a" aria-label="Shut">Close</button></div><div aria-hidden="true"><button id="b" tabindex="-1" aria-label="Shut">Close</button></div>',
+    { "#a": "none", "#b": "none" },
+    "ACT 2ee8b8 applies to elements in accessibility tree"
+  ),
+  edge(
+    "non widget role with aria-label",
+    '<div id="a" role="region" aria-label="Sidebar">Menu</div>',
+    { "#a": "none" },
+    "ACT 2ee8b8 applies only to widget roles supporting name from content"
+  ),
+  edge(
+    "words reordered",
+    '<button id="a" aria-label="cart add to">Add to cart</button>',
+    { "#a": "none" },
+    "order mismatch: speech still recognises in many tools; rule defers"
+  ),
+  edge(
+    "hyphen split word",
+    '<button id="a" aria-label="email us">E-mail us</button>',
+    { "#a": "none" },
+    "ACT 2ee8b8 is fuzzy about punctuation inside words"
+  ),
+  edge(
+    "digits in visible text",
+    '<a id="a" href="?p=2" aria-label="Go to page two">2</a>',
+    { "#a": "none" },
+    "WCAG 2.5.3 understanding: numerals spoken differently, not definite"
+  ),
+  edge(
+    "aria-label on input with visible label element",
+    '<label for="a">Subscribe</label><input id="a" type="checkbox" aria-label="Opt in">',
+    { "#a": "none" },
+    "ACT 2ee8b8 uses visible inner text only; label element case is out of scope"
+  ),
+  edge(
+    "MUI icon button",
+    '<button id="a" aria-label="open drawer" class="MuiIconButton-root"><svg class="MuiSvgIcon-root" focusable="false" aria-hidden="true" data-testid="MenuIcon" width="24" height="24"></svg></button>',
+    { "#a": "none" },
+    "no visible text"
+  ),
+  edge(
+    "microsoft.com card link whose name says another thing than the button text",
+    '<a id="a" href="/surface" aria-label="Discover Surface Laptop"><span>Shop now</span></a><a id="b" href="/surface" aria-label="Shop now for Surface Laptop"><span>Shop now</span></a>',
+    { "#a": "certain", "#b": "none" },
+    "WCAG 2.5.3: the words on the control are not in its name"
+  ),
+  edge(
+    "text faded out until hover",
+    '<a id="a" href="/p" aria-label="Blue mug"><span style="opacity:0">Quick view</span></a>',
+    { "#a": "none" },
+    "text at opacity 0 is not a visible label"
+  ),
+  edge(
+    "counter, card and glyph parts that may not be the label",
+    '<button id="a" aria-label="Inbox">Inbox <b>unread</b></button><a id="b" href="/p" aria-label="Read: Title"><h3>Title</h3><p>Excerpt words here</p></a><button id="c" aria-label="Frequently asked questions">FAQ</button>',
+    { "#a": "none", "#b": "none", "#c": "none" },
+    "a person has to tell the label from the rest, so the rule stays quiet"
+  ),
+];
+
 const NAME: EdgeCase[] = [
   edge(
     "twilio.com tab whose svg has a title and role=presentation",
@@ -632,6 +856,32 @@ const ARIA_PROHIBITED: EdgeCase[] = [
     '<p id="a" aria-label="Intro">x</p>',
     { "#a": "certain" },
     "ARIA 1.2 paragraph: name prohibited"
+  ),
+  edge(
+    "tags that ARIA in HTML lets nobody name",
+    '<fieldset><legend id="b" aria-label="Pick a plan">Plan</legend><input type="radio" aria-label="Pro"></fieldset><figure><figcaption id="c" aria-label="Chart">Sales</figcaption></figure><kbd id="d" aria-label="Command K">⌘K</kbd><abbr id="e" aria-label="For example">e.g.</abbr><var id="g" aria-label="x">x</var><cite id="h" aria-label="x">x</cite><mark id="i" aria-label="match">x</mark>',
+    {
+      "#b": "certain",
+      "#c": "certain",
+      "#d": "certain",
+      "#e": "certain",
+      "#g": "certain",
+      "#h": "certain",
+      "#i": "certain",
+    },
+    "ARIA in HTML: Naming Prohibited on abbr, cite, figcaption, kbd, legend, mark and var"
+  ),
+  edge(
+    "label with aria-label, which the name of its field reads",
+    '<label id="a" for="f" aria-label="Email address">Email</label><input id="f" type="email">',
+    { "#a": "none" },
+    "ARIA in HTML prohibits a name on label only when it is exposed as generic, and HTML-AAM maps it to its own role"
+  ),
+  edge(
+    "the same tags with a role that takes a name, or inside a button",
+    '<kbd id="a" role="img" aria-label="Command K">⌘K</kbd><figure><figcaption id="b" role="group" aria-label="Chart">Sales</figcaption></figure><button>Search <kbd id="c" aria-label="Command K">⌘K</kbd></button><time id="d" aria-label="Friday">2026-11-20</time><dfn id="e" aria-label="x">x</dfn>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "none" },
+    "a role replaces the native semantics, and ARIA 1.2 allows a name on time and definition"
   ),
   edge(
     "icon i with aria-label",
@@ -2370,6 +2620,7 @@ const SUITES = {
     "headers-without-data": [...HEADER_DATA, ...HEADER_EXTRA],
     "hidden-focus": HIDDEN_FOCUS,
     "image-alt": IMAGE_ALT,
+    "label-in-name": LABEL_IN_NAME,
     "invalid-without-message": INVALID_MESSAGE,
     list: LIST,
     name: NAME,

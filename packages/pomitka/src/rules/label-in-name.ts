@@ -1,0 +1,683 @@
+import { accessibleName } from "../core/accname";
+import { roleOf } from "../core/aria";
+import { parseColor } from "../core/color";
+import { DOC } from "../core/doc";
+import {
+  describe,
+  isAriaHidden,
+  isInert,
+  isInvisible,
+  tagOf,
+} from "../core/dom";
+import {
+  attrOf,
+  hasAttrOf,
+  matchesOf,
+  parentOf,
+  isElementNode,
+  isTextNode,
+} from "../core/el";
+import { lazy } from "../core/lazy";
+import { leadingNumber } from "../core/number";
+import { inPresentationalChildren } from "../core/presentational";
+import { code, note } from "../core/sheet";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
+
+const RULE_ID = "label-in-name";
+
+type Piece = { text: string; plain: boolean };
+
+type Word = { dotted: boolean; plain: boolean; raw: string; word: string };
+
+type Recurse = (
+  el: Element,
+  plain: boolean,
+  style: CSSStyleDeclaration,
+  state: Collect
+) => void;
+
+type Collect = {
+  caps: boolean;
+  font: string;
+  pieces: Piece[];
+  root: Element;
+  unsure: boolean;
+};
+
+const ROLES: ReadonlySet<string> = new Set(
+  "button link menuitem menuitemcheckbox menuitemradio tab switch checkbox radio".split(
+    " "
+  )
+);
+
+const VALUE_BUTTONS: ReadonlySet<string> = new Set([
+  "button",
+  "reset",
+  "submit",
+]);
+
+const STRUCTURE =
+  'h1, h2, h3, h4, h5, h6, p, ul, ol, li, dl, table, kbd, input, select, textarea, video, canvas, [role="heading"], [role="paragraph"], [role="list"]';
+
+const IMAGES = 'img, svg, picture, [role="img"]';
+
+const INLINE: ReadonlySet<string> = new Set(["inline", "contents"]);
+
+const ICON_FONT = /icon|symbol|glyph|awesome|icomoon/iu;
+
+const FAMILY_SPLIT = /,/u;
+
+const QUOTES = /^["']|["']$/gu;
+
+const isIconFont = (family: string): boolean =>
+  ICON_FONT.test(
+    (family.split(FAMILY_SPLIT)[0] ?? "").trim().replaceAll(QUOTES, "")
+  );
+
+const INVISIBLE_CHARS = /[­​-‍⁠﻿]/gu;
+
+const MARKS = /\p{M}/gu;
+
+const RAW_WORD = /[\p{L}\p{N}\p{M}­​-‍⁠﻿]+/gu;
+
+const SEPARATOR = /[^\p{L}\p{N}]+/u;
+
+const PARENTHESES = /\([^)]*\)/gu;
+
+const LETTERS = lazy(
+  () => /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]{2,}$/u
+);
+
+const SPACED_SCRIPTS = lazy((): readonly RegExp[] => [
+  /^\p{Script=Hebrew}{2,}$/u,
+  /^\p{Script=Arabic}{2,}$/u,
+  /^\p{Script=Armenian}{2,}$/u,
+  /^\p{Script=Georgian}{2,}$/u,
+  /^\p{Script=Devanagari}{2,}$/u,
+  /^\p{Script=Bengali}{2,}$/u,
+  /^\p{Script=Gujarati}{2,}$/u,
+  /^\p{Script=Gurmukhi}{2,}$/u,
+  /^\p{Script=Tamil}{2,}$/u,
+  /^\p{Script=Telugu}{2,}$/u,
+  /^\p{Script=Kannada}{2,}$/u,
+  /^\p{Script=Malayalam}{2,}$/u,
+  /^\p{Script=Ethiopic}{2,}$/u,
+]);
+
+const TWIN_LETTERS: ReadonlyMap<string, string> = new Map([
+  ["ı", "i"],
+  ["ß", "ss"],
+  ["œ", "oe"],
+  ["æ", "ae"],
+  ["ø", "o"],
+  ["đ", "d"],
+  ["ł", "l"],
+]);
+
+const TWIN = /[ıßœæøđł]/gu;
+
+const DIGRAPH = /(?<vowel>[aou])e/gu;
+
+const WHOLE = /^inset\((?:0(?:px)?\s*)+(?:round [^)]*)?\)$/u;
+
+const LINE_ROOM = 1.5;
+
+const AMPERSAND = /[&+]/u;
+
+const CONJUNCTIONS: ReadonlySet<string> = new Set(
+  "and e en et i ja og och plus und ve y и και та".split(" ")
+);
+
+const PSEUDO_TEXT = /[\p{L}\p{N}]/u;
+
+const CLOSE_GLYPH = /^[xX]$/u;
+
+const MAX_WORDS = 6;
+
+const ABBREVIATION = 4;
+
+const SHORT_CAPS = 3;
+
+const CLIP_SIZE = 1;
+
+const SHOWN = 40;
+
+const clean = (text: string): string =>
+  text
+    .replaceAll(INVISIBLE_CHARS, "")
+    .normalize("NFKD")
+    .replaceAll(MARKS, "")
+    .toLowerCase()
+    .replaceAll(TWIN, (letter) => TWIN_LETTERS.get(letter) ?? letter);
+
+const tokens = (text: string): string[] =>
+  clean(text).split(SEPARATOR).filter(Boolean);
+
+const pseudoContent = (el: Element, pseudo: string): string => {
+  const { content } = getComputedStyle(el, pseudo);
+
+  return content === "none" || content === "normal" ? "" : content;
+};
+
+const hasPseudoText = (el: Element): boolean =>
+  PSEUDO_TEXT.test(pseudoContent(el, "::before")) ||
+  PSEUDO_TEXT.test(pseudoContent(el, "::after"));
+
+const transparent = (color: string): boolean =>
+  (parseColor(color)?.rgba.a ?? 1) === 0;
+
+const clipped = (style: CSSStyleDeclaration, el: Element): boolean => {
+  const clip = style.getPropertyValue("clip");
+
+  if (
+    (clip !== "" && clip !== "auto") ||
+    (style.clipPath !== "none" && !WHOLE.test(style.clipPath))
+  ) {
+    return true;
+  }
+
+  if (style.overflow === "visible") {
+    return false;
+  }
+
+  const rect = el.getBoundingClientRect();
+
+  return rect.width <= CLIP_SIZE || rect.height <= CLIP_SIZE;
+};
+
+const inkless = (style: CSSStyleDeclaration): boolean =>
+  leadingNumber(style.fontSize) === 0 ||
+  transparent(style.color) ||
+  transparent(style.getPropertyValue("-webkit-text-fill-color"));
+
+const veiled = (el: Element): boolean => {
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (leadingNumber(style.opacity) === 0 || clipped(style, at)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const offPage = (rects: readonly DOMRect[], win: Window): boolean =>
+  rects.every(
+    (rect) => rect.right + win.scrollX <= 0 || rect.bottom + win.scrollY <= 0
+  );
+
+const CLIP_SLACK = 1;
+
+const insideBox = (rect: DOMRect, box: Element): boolean => {
+  const outer = box.getBoundingClientRect();
+  const left = outer.left + box.clientLeft;
+  const top = outer.top + box.clientTop;
+  const right = left + box.clientWidth;
+  const bottom = top + box.clientHeight;
+
+  return (
+    rect.left >= left - CLIP_SLACK &&
+    rect.top >= top - CLIP_SLACK &&
+    rect.right <= right + CLIP_SLACK &&
+    rect.bottom <= bottom + CLIP_SLACK
+  );
+};
+
+const partlyClipped = (node: Text, root: Element): boolean => {
+  const range = DOC.createRange(node.ownerDocument);
+
+  range.selectNodeContents(node);
+
+  const rects = [...range.getClientRects()].filter(
+    (rect) => rect.width > 0 && rect.height > 0
+  );
+
+  for (
+    let el: Element | null = parentOf(node);
+    el !== null && el !== parentOf(root);
+    el = parentOf(el)
+  ) {
+    const style = getComputedStyle(el);
+
+    if (
+      (style.overflowX !== "visible" || style.overflowY !== "visible") &&
+      rects.some((rect) => !insideBox(rect, el))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const textVisible = (node: Text): boolean => {
+  const parent = parentOf(node);
+
+  if (parent === null || inkless(getComputedStyle(parent))) {
+    return false;
+  }
+
+  const range = DOC.createRange(node.ownerDocument);
+
+  range.selectNodeContents(node);
+
+  const rects = [...range.getClientRects()].filter(
+    (rect) => rect.width > 0 && rect.height > 0
+  );
+  const win = DOC.defaultView(node.ownerDocument) ?? window;
+
+  return !(offPage(rects, win) || veiled(parent));
+};
+
+const sameLook = (
+  style: CSSStyleDeclaration,
+  parent: CSSStyleDeclaration
+): boolean =>
+  INLINE.has(style.display) &&
+  transparent(style.backgroundColor) &&
+  style.backgroundImage === "none" &&
+  style.boxShadow === "none" &&
+  [
+    style.borderTopWidth,
+    style.borderRightWidth,
+    style.borderBottomWidth,
+    style.borderLeftWidth,
+    style.paddingTop,
+    style.paddingRight,
+    style.paddingBottom,
+    style.paddingLeft,
+  ].every((value) => leadingNumber(value) === 0) &&
+  style.color === parent.color &&
+  style.fontSize === parent.fontSize &&
+  style.fontWeight === parent.fontWeight &&
+  style.fontStyle === parent.fontStyle;
+
+const isImage = (el: Element): boolean =>
+  matchesOf(el, IMAGES) &&
+  attrOf(el, "aria-hidden") !== "true" &&
+  !(el.localName === "img" && attrOf(el, "alt") === "");
+
+const collectChild = (
+  child: Element,
+  plain: boolean,
+  parentStyle: CSSStyleDeclaration,
+  state: Collect,
+  recurse: Recurse
+): void => {
+  if (child.localName === "br") {
+    state.pieces.push({ plain, text: " " });
+
+    return;
+  }
+
+  if (isInvisible(child)) {
+    return;
+  }
+
+  const hidden = attrOf(child, "aria-hidden")?.trim().toLowerCase() === "true";
+  const before = state.pieces.length;
+
+  if (matchesOf(child, STRUCTURE) || isImage(child)) {
+    state.unsure = true;
+  }
+
+  const style = getComputedStyle(child);
+
+  if (isIconFont(style.fontFamily)) {
+    state.unsure ||= !hidden;
+
+    return;
+  }
+
+  state.unsure ||= style.fontFamily !== state.font;
+
+  const apart =
+    !INLINE.has(style.display) ||
+    leadingNumber(style.marginLeft) !== 0 ||
+    leadingNumber(style.marginRight) !== 0;
+
+  if (apart) {
+    state.pieces.push({ plain, text: " " });
+  }
+
+  recurse(child, plain && sameLook(style, parentStyle), style, state);
+
+  if (apart) {
+    state.pieces.push({ plain, text: " " });
+  }
+
+  if (
+    hidden &&
+    state.pieces.slice(before).some((piece) => PSEUDO_TEXT.test(piece.text))
+  ) {
+    state.unsure = true;
+  }
+};
+
+const collect = (
+  el: Element,
+  plain: boolean,
+  style: CSSStyleDeclaration,
+  state: Collect
+): void => {
+  state.unsure ||=
+    el.shadowRoot !== null ||
+    el.localName === "slot" ||
+    tagOf(el).includes("-") ||
+    hasPseudoText(el);
+
+  for (const node of el.childNodes) {
+    if (isTextNode(node)) {
+      if (textVisible(node)) {
+        state.caps ||= style.textTransform === "uppercase";
+        state.pieces.push({ plain, text: node.textContent ?? "" });
+        state.unsure ||= partlyClipped(node, state.root);
+      }
+    } else if (isElementNode(node)) {
+      collectChild(node, plain, style, state, collect);
+    }
+  }
+};
+
+const wordsOf = (pieces: readonly Piece[]): Word[] => {
+  let text = "";
+  const mask: boolean[] = [];
+
+  for (const piece of pieces) {
+    text += piece.text;
+    mask.push(...Array.from({ length: piece.text.length }, () => piece.plain));
+  }
+
+  text = text.replaceAll(PARENTHESES, (match) => " ".repeat(match.length));
+
+  return [...text.matchAll(RAW_WORD)].flatMap((match) => {
+    const { 0: raw, index: start } = match;
+    const end = start + raw.length;
+    const plain = mask.slice(start, end).every(Boolean);
+    const dotted = text[end] === ".";
+
+    return tokens(raw).map((word) => ({ dotted, plain, raw, word }));
+  });
+};
+
+const isAbbreviation = (raw: string): boolean =>
+  raw.length <= ABBREVIATION &&
+  raw === raw.toUpperCase() &&
+  raw !== raw.toLowerCase();
+
+const PREFIX_MAX = 2;
+
+const prefixed = (one: string, other: string): boolean => {
+  const [short, long] = one.length < other.length ? [one, other] : [other, one];
+
+  return long.endsWith(short) && long.length - short.length <= PREFIX_MAX;
+};
+
+const scriptOf = (word: string): number =>
+  SPACED_SCRIPTS().findIndex((script) => script.test(word));
+
+const sameScript = (
+  words: readonly Word[],
+  named: readonly string[],
+  missing: readonly Word[]
+): boolean => {
+  const scripts = new Set(words.map((word) => scriptOf(word.word)));
+  const [script = -1] = scripts;
+
+  return (
+    scripts.size === 1 &&
+    script !== -1 &&
+    named.some((word) => scriptOf(word) === script) &&
+    missing.some((word) => !named.some((part) => prefixed(word.word, part)))
+  );
+};
+
+const isLabel = (
+  words: readonly Word[],
+  missing: readonly Word[],
+  named: readonly string[]
+): boolean =>
+  words.length <= MAX_WORDS &&
+  (words.every((word) => LETTERS().test(word.word)) ||
+    sameScript(words, named, missing)) &&
+  !words.some((word) => isAbbreviation(word.raw)) &&
+  missing.every((word) => word.plain);
+
+const closeGlyph = (words: readonly Word[]): boolean =>
+  words.length === 1 && CLOSE_GLYPH.test(words[0]?.raw ?? "");
+
+const showsState = (el: Element, role: string): boolean =>
+  role === "switch" ||
+  hasAttrOf(el, "aria-pressed") ||
+  hasAttrOf(el, "aria-expanded") ||
+  hasAttrOf(el, "aria-haspopup");
+
+const shortCaps = (words: readonly Word[], { caps }: Collect): boolean =>
+  caps && words.length === 1 && (words[0]?.raw.length ?? 0) <= SHORT_CAPS;
+
+const roomy = (el: Element, style: CSSStyleDeclaration): boolean => {
+  const size = leadingNumber(style.fontSize);
+  const wide =
+    el.clientWidth -
+    leadingNumber(style.paddingLeft) -
+    leadingNumber(style.paddingRight);
+  const tall =
+    el.clientHeight -
+    leadingNumber(style.paddingTop) -
+    leadingNumber(style.paddingBottom);
+  const line =
+    style.lineHeight === "normal" ? 0 : leadingNumber(style.lineHeight);
+
+  return wide >= size && tall >= size && line <= el.clientHeight * LINE_ROOM;
+};
+
+const valueShown = (el: Element, style: CSSStyleDeclaration): boolean =>
+  !inkless(style) &&
+  leadingNumber(style.textIndent) === 0 &&
+  roomy(el, style) &&
+  !offPage(
+    [el.getBoundingClientRect()],
+    DOC.defaultView(el.ownerDocument) ?? window
+  ) &&
+  !veiled(el);
+
+const folded = (word: string): string => word.replaceAll(DIGRAPH, "$<vowel>");
+
+const spelled = (word: string, named: readonly string[]): boolean =>
+  named.some((part) => folded(part) === folded(word));
+
+const shortens = (short: string, long: string): boolean => {
+  let at = 0;
+
+  for (const letter of long) {
+    if (letter === short[at]) {
+      at += 1;
+    } else if (at === 0) {
+      return false;
+    }
+  }
+
+  return at === short.length;
+};
+
+const missingFrom = (
+  words: readonly Word[],
+  name: string,
+  named: readonly string[]
+): Word[] =>
+  words.filter(
+    ({ dotted, word }) =>
+      !spelled(word, named) &&
+      !(dotted && named.some((part) => shortens(word, part))) &&
+      !(CONJUNCTIONS.has(word) && AMPERSAND.test(name))
+  );
+
+const filled = (el: Element, attribute: string): boolean =>
+  (attrOf(el, attribute)?.trim() ?? "") !== "";
+
+const check = (el: Element): Finding | null => {
+  const role = roleOf(el);
+
+  if (
+    !ROLES.has(role) ||
+    showsState(el, role) ||
+    !(filled(el, "aria-label") || filled(el, "aria-labelledby")) ||
+    isAriaHidden(el) ||
+    isInert(el) ||
+    isInvisible(el) ||
+    inPresentationalChildren(el)
+  ) {
+    return null;
+  }
+
+  const style = getComputedStyle(el);
+  const state: Collect = {
+    caps: style.textTransform === "uppercase",
+    font: style.fontFamily,
+    pieces: [],
+    root: el,
+    unsure: isIconFont(style.fontFamily),
+  };
+
+  if (el instanceof HTMLInputElement && VALUE_BUTTONS.has(el.type)) {
+    state.unsure ||= !valueShown(el, style);
+    state.pieces.push({ plain: true, text: el.value });
+  } else {
+    collect(el, true, style, state);
+  }
+
+  const words = wordsOf(state.pieces);
+
+  if (
+    state.unsure ||
+    words.length === 0 ||
+    closeGlyph(words) ||
+    shortCaps(words, state)
+  ) {
+    return null;
+  }
+
+  const { name, unsure } = accessibleName(el);
+  const named = tokens(name);
+  const visible = words.map((word) => word.word);
+  const missing = missingFrom(words, name, named);
+
+  if (
+    unsure ||
+    missing.length === 0 ||
+    named.join("").includes(visible.join("")) ||
+    !isLabel(words, missing, named)
+  ) {
+    return null;
+  }
+
+  return {
+    data: {
+      missing: missing.map((word) => word.raw).join(" "),
+      name: name.slice(0, SHOWN),
+      role,
+      visible: state.pieces
+        .map((piece) => piece.text)
+        .join("")
+        .replaceAll(/\s+/gu, " ")
+        .trim()
+        .slice(0, SHOWN),
+    },
+    rule: RULE_ID,
+    tier: "certain",
+  };
+};
+
+const VALUE_MAX = 20;
+
+const clip = (text: string): string =>
+  text.length > VALUE_MAX ? `${text.slice(0, VALUE_MAX - 1)}…` : text;
+
+const headline = (): string => "accessible name lacks the visible label";
+
+const card = (issue: Issue): CardCopy => {
+  const visible = clip(String(issue.data?.visible ?? ""));
+  const label = attrOf(issue.el, "aria-label");
+
+  if (hasAttrOf(issue.el, "aria-labelledby")) {
+    return {
+      line: "The text it points to lacks the label",
+      sheet: [note(`start that text with “${visible}”`)],
+    };
+  }
+
+  const sheet: SheetRow[] = [];
+
+  if (label !== null) {
+    sheet.push(code("-", `aria-label="${clip(label.trim())}"`));
+  }
+
+  sheet.push(code("+", `aria-label="${visible}"`));
+
+  if (label !== null) {
+    sheet.push(note("or drop aria-label"));
+  }
+
+  return { line: "Renamed to the words people see", sheet };
+};
+
+const value = (): string => "label mismatch";
+
+const fix = (issue: Issue): Fix => {
+  const visible = String(issue.data?.visible ?? "");
+
+  if (hasAttrOf(issue.el, "aria-labelledby")) {
+    return {
+      text: `make the referenced text include "${visible}", ideally at the start`,
+    };
+  }
+
+  return {
+    code: `aria-label="${visible}"`,
+    text: "start the accessible name with the visible label, or drop aria-label",
+  };
+};
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["visible", String(issue.data?.visible)],
+    ["name", String(issue.data?.name)],
+    ["missing", String(issue.data?.missing)],
+    ["where", describe(issue.el)],
+  ],
+});
+
+const labelInName: Rule = {
+  card,
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "names",
+    gate: { attrs: ["aria-label", "aria-labelledby"] },
+    help: "speech users say what they see. the accessible name must contain the visible label, best at the start.",
+    id: RULE_ID,
+    label: "label in name",
+    level: "a",
+    local: true,
+    source: "WCAG 2.2",
+    tier: "certain",
+    title: "accessible name does not contain the visible label",
+    wcag: "2.5.3",
+  },
+  scope: "element",
+  value,
+};
+
+export { labelInName };

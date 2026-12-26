@@ -47,6 +47,12 @@ const OUTSIDE_CORE = /^(?:doc|graphics)-/u;
 const BUTTON_ROLES =
   "button checkbox combobox gridcell link menuitem menuitemcheckbox menuitemradio option radio separator slider switch tab treeitem";
 
+const WIDGET_ROLES: ReadonlySet<string> = new Set(
+  BUTTON_ROLES.split(" ").filter(
+    (role) => role !== "gridcell" && role !== "separator"
+  )
+);
+
 const LIST_ROLES =
   "list directory group listbox menu menubar none presentation radiogroup tablist toolbar tree";
 
@@ -64,6 +70,7 @@ const ROW_SPECS: Record<string, RowSpec> = {
       "link button checkbox menuitem menuitemcheckbox menuitemradio option radio switch tab treeitem doc-backlink doc-biblioref doc-glossref doc-noteref",
     stable: true,
   },
+  "area-href": { allowed: "link", stable: true },
   article: {
     allowed: "article application document feed main none presentation region",
     stable: true,
@@ -73,11 +80,14 @@ const ROW_SPECS: Record<string, RowSpec> = {
       "complementary feed none note presentation region search doc-dedication doc-example doc-footnote doc-glossary doc-pullquote doc-tip",
     stable: true,
   },
+  audio: { allowed: "application", stable: true },
   button: { allowed: BUTTON_ROLES, stable: true },
   caption: { allowed: "caption", stable: true },
   dd: { allowed: "", legacy: "definition", stable: true },
   details: { allowed: "group", stable: true },
   dialog: { allowed: "dialog alertdialog", stable: true },
+  "div-dl": { allowed: "none presentation", stable: true },
+  dl: { allowed: "group list none presentation", stable: true },
   dt: { allowed: "listitem term", stable: true },
   embed: {
     allowed: "application document img image none presentation",
@@ -85,6 +95,7 @@ const ROW_SPECS: Record<string, RowSpec> = {
   },
   fieldset: { allowed: "group none presentation radiogroup", stable: true },
   figcaption: { allowed: "group none presentation", stable: true },
+  "figure-captioned": { allowed: "figure doc-example", stable: true },
   footer: {
     allowed: "contentinfo generic group none presentation doc-footnote",
     stable: false,
@@ -151,27 +162,37 @@ const ROW_SPECS: Record<string, RowSpec> = {
       "navigation menu menubar none presentation tablist doc-index doc-pagelist doc-toc",
     stable: true,
   },
+  object: { allowed: "application document img image", stable: true },
   optgroup: { allowed: "group", stable: true },
   option: { allowed: "option", stable: true },
   picture: { allowed: "", stable: true },
   progress: { allowed: "progressbar", stable: true },
+  search: {
+    allowed: "form group none presentation region search",
+    stable: true,
+  },
   section: {
     allowed:
-      "region generic alert alertdialog application banner complementary contentinfo dialog document feed group log main marquee navigation none note presentation search status tabpanel",
+      "region generic alert alertdialog application banner complementary contentinfo dialog document feed group log main marquee navigation none note presentation search status tabpanel " +
+      "doc-abstract doc-acknowledgments doc-afterword doc-appendix doc-bibliography doc-chapter doc-colophon doc-conclusion doc-credit doc-credits doc-dedication doc-endnotes doc-epigraph doc-epilogue doc-errata doc-example doc-foreword doc-glossary doc-index doc-introduction doc-notice doc-pagelist doc-part doc-preface doc-prologue doc-pullquote doc-qna doc-toc",
     stable: false,
   },
   "select-dropdown": { allowed: "combobox menu", stable: true },
   "select-listbox": { allowed: "listbox", stable: true },
   summary: { allowed: "", stable: false },
   "td-grid": { allowed: "gridcell", stable: false },
+  "td-plain": { allowed: "cell", stable: false },
   "td-table": { allowed: "cell", stable: false },
   textarea: { allowed: "textbox", stable: true },
   "th-grid": {
     allowed: "columnheader gridcell rowheader",
     stable: false,
   },
+  "th-plain": { allowed: "cell columnheader rowheader", stable: false },
   "th-table": { allowed: "cell columnheader rowheader", stable: false },
   tr: { allowed: "row", stable: false },
+  "tr-plain": { allowed: "row", stable: false },
+  video: { allowed: "application", stable: true },
 };
 
 const toSet = (roles: string | undefined): ReadonlySet<string> =>
@@ -189,7 +210,7 @@ const ROWS: ReadonlyMap<string, Row> = new Map(
 );
 
 const SIMPLE_ROWS: ReadonlySet<string> = new Set(
-  "article aside button caption dd details dialog dt embed fieldset figcaption footer form header hr iframe legend main math meter nav picture progress section textarea".split(
+  "article aside audio button caption dd details dialog dl dt embed fieldset figcaption footer form header hr iframe legend main math meter nav object picture progress search section textarea video".split(
     " "
   )
 );
@@ -199,6 +220,12 @@ const REVIEW_TEXT_INPUT =
 
 const REVIEW_DRIFT =
   "the allowed roles for this element changed between versions of aria in html";
+
+const REVIEW_CAPTIONED =
+  "rgaa asks for group on a figure with a caption, aria in html does not allow it";
+
+const REVIEW_PLAIN_TABLE =
+  "the role takes this part out of the table, and aria in html rules it out only when the table has a role";
 
 const REVIEW_LEGACY =
   "the 2021 aria in html allowed this role here, the current version does not";
@@ -294,11 +321,31 @@ const parentListed = (el: Element): boolean => {
     : role === "list" || role === "directory";
 };
 
+const firstWidget = (el: Element, tag: string, table: Element): boolean => {
+  const role = declaredRole(el);
+
+  return (
+    role !== null &&
+    WIDGET_ROLES.has(role) &&
+    table.querySelector("th") !== null &&
+    table.querySelector(`${tag}[role~="${role}" i]`) === el
+  );
+};
+
 const cellRow = (el: Element, tag: string): string | null => {
   const table = closestOf(el, "table");
-  const role = table === null ? null : declaredRole(table);
 
-  if (role === null || !TABLE_ROLES.has(role)) {
+  if (table === null) {
+    return null;
+  }
+
+  const role = declaredRole(table);
+
+  if (role === null) {
+    return firstWidget(el, tag, table) ? `${tag}-plain` : null;
+  }
+
+  if (!TABLE_ROLES.has(role)) {
     return null;
   }
 
@@ -309,6 +356,19 @@ const cellRow = (el: Element, tag: string): string | null => {
   const kind = role === "table" ? "table" : "grid";
 
   return `${tag}-${kind}`;
+};
+
+const captioned = (el: Element): boolean =>
+  [el.firstElementChild, el.lastElementChild].some(
+    (child) => child !== null && tagOf(child) === "figcaption"
+  );
+
+const inPlainList = (el: Element): boolean => {
+  const parent = parentOf(el);
+
+  return (
+    parent !== null && tagOf(parent) === "dl" && declaredRole(parent) === null
+  );
 };
 
 const inOptionList = (el: Element): boolean => {
@@ -325,6 +385,9 @@ const inOptionList = (el: Element): boolean => {
 
 const CONTEXT_ROWS: Record<string, (el: Element) => string | null> = {
   a: (el) => (hasAttrOf(el, "href") ? "a-href" : null),
+  area: (el) => (hasAttrOf(el, "href") ? "area-href" : null),
+  div: (el) => (inPlainList(el) ? "div-dl" : null),
+  figure: (el) => (captioned(el) ? "figure-captioned" : null),
   img: imgRow,
   input: inputRow,
   label: (el) => (isLabel(el) && el.control !== null ? "label" : null),
@@ -374,6 +437,14 @@ const reasonFor = (
 
   if (PRESENTATIONAL_ROLES.has(role)) {
     return REVIEW_PRESENTATIONAL;
+  }
+
+  if (key.endsWith("-plain")) {
+    return REVIEW_PLAIN_TABLE;
+  }
+
+  if (key === "figure-captioned" && role === "group") {
+    return REVIEW_CAPTIONED;
   }
 
   if (tokens.length > 1) {

@@ -507,7 +507,7 @@ describe("contrast with pseudo-element fills", () => {
     await engine.flushNow();
 
     expect(snapshot(engine)).toStrictEqual([
-      `key-glow:review:${spotOr("a pseudo-element paints over or under the text")}`,
+      `key-glow:review:${spotOr("an inset shadow paints over the background")}`,
     ]);
   });
 

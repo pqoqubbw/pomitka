@@ -1944,6 +1944,19 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        @keyframes pw-rise { from { transform: none; } to { transform: translateY(-50%); } }
+        .pw-wall { overflow: hidden; width: 280px; height: 240px; margin-bottom: 12px; background: rgb(255, 255, 255); color: rgb(24, 20, 28); font: 500 16px/24px sans-serif; mask-image: linear-gradient(rgb(0, 0, 0) 80%, rgba(0, 0, 0, 0) 100%), linear-gradient(to top, rgb(0, 0, 0) 80%, rgba(0, 0, 0, 0) 100%); mask-composite: intersect; }
+        .pw-track { display: flex; flex-direction: column; animation: pw-rise 90s linear infinite paused; }
+        .pw-track p { flex: none; height: 126px; margin: 0; padding: 0 16px; box-sizing: border-box; }
+        .pw-track p:last-child { margin-bottom: var(--rest); }
+      </style>
+      <div class="pw-wall"><div class="pw-track" style="--rest: 44px"><p>Armin</p><p>Dana</p><p>Joe</p><p>Armin</p><p>Dana</p><p>Joe</p></div></div>
+      <div class="pw-wall"><div class="pw-track" style="--rest: 260px"><p data-expect="contrast:certain">Armin</p><p>Dana</p><p>Joe</p><p>Armin</p><p>Dana</p><p>Joe</p></div></div>`,
+    name: "pulumi.com testimonial wall that waits on pause until it is in view is judged by the copy that rides through the clear part, even when the copy stands 22 px off the length of the loop, and a copy far off that length does not count",
+  },
+  {
+    html: `
+      <style>
         body { background: rgb(14, 15, 17); }
         .nf-band { width: 440px; background-image: linear-gradient(rgb(14, 15, 17) 80%, rgba(14, 15, 17, 0.9)); font: 14px/28px sans-serif; }
         .nf-links { position: relative; padding: 12px 24px 16px; background: linear-gradient(270deg, rgba(22, 140, 255, 0), rgba(22, 140, 255, 0.75) 28%, rgba(64, 248, 174, 0)) 50% 0 / 100% 2px no-repeat; }
@@ -2428,6 +2441,11 @@ const shaderLoop = (canvas: HTMLCanvasElement): number => {
 
   return window.setInterval(frame, SHADER_MS);
 };
+
+const ringed = (ring: string, color: string, expects: string): string => `
+  <div class="${ring}" style="position: relative; height: 60px; padding: 20px; background: #fff">
+    <p style="margin: 0; font: 14px/20px Arial; color: ${color}" data-expect="${expects}">Scheduling activity</p>
+  </div>`;
 
 describe("contrast on more rows taken from real pages", () => {
   let engine: Engine | null = null;
@@ -4147,4 +4165,59 @@ describe("contrast on more rows taken from real pages", () => {
       }
     }
   );
+
+  it("judges a table past the scroll shadows its shell pins to its edges (ant.design)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .shell { overflow: auto }
+        .shell::before, .shell::after { content: ""; position: fixed; z-index: 1; top: 0; bottom: 0; width: 6px }
+        .shell::before { left: 0 }
+        .shell::after { right: 0; background: linear-gradient(270deg, rgba(0, 0, 0, 0.1), transparent) }
+        .shell td { padding: 16px; font: 14px/20px Arial; color: rgba(0, 0, 0, 0.88) }
+      </style>
+      <div style="transform: translate(0, 0); width: 500px; background: #fff"><div class="shell"><table style="width: 900px"><tr>
+        <td data-expect="">bordered</td>
+        <td style="color: rgb(150, 150, 150)" data-expect="contrast:certain">boolean</td>
+        <td data-expect="">false</td>
+      </tr></table></div></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges a truncated header by the part before its column divider (ant.design)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .cut { position: relative; padding: 16px; font: 600 14px/20px Arial; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+        .cut::before { content: ""; position: absolute; top: 50%; right: 0; width: 1px; height: 22px; background: #f0f0f0; transform: translateY(-50%) }
+      </style>
+      <table style="table-layout: fixed; width: 300px; background: #fafafa"><tr>
+        <th class="cut" style="color: rgba(0, 0, 0, 0.88)" data-expect="">Long column long column</th>
+        <th class="cut" style="color: rgb(150, 150, 150)" data-expect="contrast:certain">Long column long column</th>
+      </tr></table>
+      <div style="display: flex; position: relative; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 124px; height: 36px; padding: 0 64px 0 12px; font: 500 14px/36px Arial; color: #fff; background: linear-gradient(90deg, #1d4ed8 0 150px, #fff 150px)" data-expect="contrast:certain">Annual report draft for review</div>
+      <div style="position: relative; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 124px; height: 36px; padding: 0 64px 0 12px; font: 500 14px/36px Arial; color: #fff; background: linear-gradient(90deg, #1d4ed8 0 150px, #fff 150px)"><div data-expect="contrast:certain">Annual report draft for review</div></div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads a border ring in a mockup scaled by a transform (sully.ai)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .thin::after, .thick::after { content: ""; position: absolute; inset: 0; box-sizing: border-box; border: 1px solid #e4e7e5; pointer-events: none }
+        .thick::after { border-width: 24px; border-color: #777 }
+      </style>
+      <div style="width: 500px; transform: scale(1.12); transform-origin: 0 0">
+        ${ringed("thin", "#5b666a", "")}
+        ${ringed("thin", "rgb(150, 150, 150)", "contrast:certain")}
+        ${ringed("thick", "#5b666a", "contrast:review")}
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

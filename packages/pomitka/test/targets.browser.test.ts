@@ -390,6 +390,21 @@ describe("targets", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("fails a news.ycombinator.com vote arrow beside a title whose cell clips it, and passes one whose neighbor is cut off before it comes near", async () => {
+    document.body.innerHTML = `
+      <table cellspacing="0" cellpadding="0"><tr>
+        <td><a href="#vote" aria-label="upvote" style="display: block; width: 14px; height: 10px; background: #999" data-expect="target:certain"></a></td>
+        <td style="overflow: hidden"><a href="#story" style="display: block; height: 30px; font: 13px/30px Verdana">Frontier AI arrives on laptops</a></td>
+      </tr></table>
+      <div style="display: flex; margin-top: 40px">
+        <a href="#next" aria-label="next" style="width: 14px; height: 10px; background: #999"></a>
+        <div style="overflow: hidden; width: 200px; height: 40px; margin-left: 12px"><a href="#cut" style="display: block; height: 30px; margin-left: -10px">Frontier AI arrives on laptops</a></div>
+      </div>`;
+
+    engine = await audit("aa", [target]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("rechecks a clipped slider that a script scrolled to its next slide on a rescan", async () => {
     document.body.innerHTML = `
       <div id="viewport" style="display: flex; width: 200px; margin: 8px; overflow: hidden">${slideOf("one")}${slideOf("two")}</div>

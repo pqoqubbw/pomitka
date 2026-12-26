@@ -74,6 +74,7 @@ import {
   matchesOf,
   parentOf,
 } from "../core/el";
+import { wakeInMiddle } from "../core/entering";
 import { epochMemo, inEpoch, indexIn, sliceIn } from "../core/epoch";
 import { eraOf } from "../core/era";
 import {
@@ -1404,13 +1405,39 @@ const clamped = (style: CSSStyleDeclaration): boolean =>
   style.webkitLineClamp !== "" &&
   style.webkitLineClamp !== "none";
 
-type Clip = { x: boolean; y: boolean; stop: boolean };
+const ELLIPSIS_FLOWS = new Set([
+  "block",
+  "flow-root",
+  "inline-block",
+  "list-item",
+  "table-caption",
+  "table-cell",
+]);
+
+type Clip = {
+  boxed: boolean;
+  pad: number | null;
+  x: boolean;
+  y: boolean;
+  stop: boolean;
+};
+
+const padOf = (style: CSSStyleDeclaration): number | null =>
+  style.textOverflow === "ellipsis" &&
+  style.overflowX !== "visible" &&
+  ELLIPSIS_FLOWS.has(style.display) &&
+  style.direction === "ltr" &&
+  style.writingMode === "horizontal-tb"
+    ? leadingNumber(style.paddingRight) + leadingNumber(style.borderRightWidth)
+    : null;
 
 const readClip = (at: Element): Clip => {
   const style = getComputedStyle(at);
   const boxed = !BOXLESS.has(style.display);
 
   return {
+    boxed,
+    pad: padOf(style),
     stop: style.position === "absolute" || style.position === "fixed",
     x: boxed && clipped(style, style.overflowX),
     y: boxed && (clipped(style, style.overflowY) || clamped(style)),
@@ -1423,16 +1450,24 @@ const clipOf = (at: Element): Clip =>
 const visibleOf = (rect: DOMRect, from: Element): DOMRect => {
   const doc = from.ownerDocument;
   let { left, top, right, bottom } = rect;
+  let holder = true;
 
   for (
     let at: Element | null = from;
     at && at !== DOC.body(doc) && at !== DOC.documentElement(doc);
     at = parentOf(at)
   ) {
-    const { stop, x, y } = clipOf(at);
+    const { boxed, pad: own, stop, x, y } = clipOf(at);
+    const pad = holder ? own : null;
 
-    if (x || y) {
+    holder &&= !boxed;
+
+    if (x || y || pad !== null) {
       const box = at.getBoundingClientRect();
+
+      if (pad !== null) {
+        right = Math.min(right, box.right - pad);
+      }
 
       if (x) {
         left = Math.max(left, box.left);
@@ -2840,6 +2875,8 @@ const TWIN_GAP = 1.5;
 
 const TWIN_TURNS = 4;
 
+const TWIN_SLACK = 0.1;
+
 const newTwins = (): Map<Element, Twins> => new Map();
 
 const twinsIn = (root: Element, ctx: RuleContext): Twins => {
@@ -2874,8 +2911,11 @@ const copiesAlong = (
   step: Shift
 ): number => {
   const across = Math.abs(step.x) >= Math.abs(step.y);
-  const wide = across ? Math.min(own.width, Math.abs(step.x)) / 2 : TWIN_GAP;
-  const tall = across ? TWIN_GAP : Math.min(own.height, Math.abs(step.y)) / 2;
+  const length = Math.abs(across ? step.x : step.y);
+  const size = across ? own.width : own.height;
+  const reach = Math.max(Math.min(size, length) / 2, length * TWIN_SLACK);
+  const wide = across ? reach : TWIN_GAP;
+  const tall = across ? TWIN_GAP : reach;
   const rects = [...twins.values()];
   let at = own;
 
@@ -3220,6 +3260,10 @@ const allIn = (maybe: readonly Maybe[], slot: string): boolean =>
   maybe.every((item) => item.top?.startsWith(slot) === true);
 
 const spreadReason = ({ maybe }: Walked): string => {
+  if (maybe.length > 0 && maybe.every((item) => item.inset === true)) {
+    return INSET_REASON;
+  }
+
   if (allIn(maybe, DROP_SLOT)) {
     return FILTER_REASON;
   }
@@ -4035,7 +4079,14 @@ const record = (
     return;
   }
 
-  insets.push(...near.map(({ color }) => ({ above: false, color, slot: at })));
+  insets.push(
+    ...near.map(({ color }) => ({
+      above: false,
+      color,
+      inset: true as const,
+      slot: at,
+    }))
+  );
 };
 
 const UPRIGHT_SIDES: ReadonlySet<string> = new Set(["Bottom", "Top"]);
@@ -5203,6 +5254,26 @@ const shutFor = (el: Element, ctx: RuleContext): boolean => {
   return box !== null;
 };
 
+const wakeOnRide = (ctx: RuleContext, port: Element, el: Element): void => {
+  for (
+    let at: Element | null = el;
+    at !== null && at !== port;
+    at = flatParentOf(at)
+  ) {
+    const drift = driftOf(at, ctx);
+
+    if (roams(drift)) {
+      const { ahead, behind } = drift;
+      const across = Math.abs(ahead.x - behind.x);
+      const down = Math.abs(ahead.y - behind.y);
+
+      wakeInMiddle(ctx, port, el, across >= down ? "x" : "y");
+
+      return;
+    }
+  }
+};
+
 const heldOut = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
   const stop = reachStop(el, text);
 
@@ -5212,6 +5283,7 @@ const heldOut = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
     }
   } else if (stop !== null) {
     wakeOnOpen(ctx, stop, el);
+    wakeOnRide(ctx, stop, el);
   }
 
   return stop !== null;
@@ -14538,6 +14610,7 @@ const REPLAYABLE: ReadonlySet<string> = new Set([
   FRAME_REASON,
   RIM_REASON,
   IMAGE_REASON,
+  INSET_REASON,
   BACKDROP_REASON,
   BLEND_REASON,
   FILTER_REASON,
@@ -16955,6 +17028,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [FRAME_REASON]: "Text sits on a border image",
   [RIM_REASON]: "Text sits on a border",
   [IMAGE_REASON]: "Text sits on an image or gradient",
+  [INSET_REASON]: "An inner shadow reaches the text",
   [INLINE_REASON]: "An inline background may not reach",
   [MASK_REASON]: "A mask fades the text",
   [MEDIA_REASON]: "Text sits on an image",

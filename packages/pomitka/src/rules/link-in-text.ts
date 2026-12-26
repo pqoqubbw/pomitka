@@ -1,4 +1,5 @@
 import {
+  blend,
   contrastRatio,
   deltaE2000,
   parseColor,
@@ -6,6 +7,7 @@ import {
   toHex,
 } from "../core/color";
 import type { Rgba } from "../core/color";
+import { mightBeCovered } from "../core/cover";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, styleOf } from "../core/dom";
 import { matchesOf, parentOf, isTextNode } from "../core/el";
@@ -65,12 +67,23 @@ const LINE_SLACK = 1;
 
 const SAME_COLOR_DELTA = 2;
 
+const translucent = (...styles: readonly CSSStyleDeclaration[]): boolean =>
+  styles.some((style) => parseColor(style.color)?.rgba.a !== 1);
+
 const LINK_DISPLAYS = new Set(["inline", "inline-block"]);
 
-const opaque = (value: string): Rgba | null => {
+const paintedOn = (value: string, backdrop: Rgba | null): Rgba | null => {
   const color = parseColor(value)?.rgba;
 
-  return color !== undefined && color.a === 1 ? color : null;
+  if (color === undefined || color.a === 0) {
+    return null;
+  }
+
+  if (color.a === 1) {
+    return color;
+  }
+
+  return backdrop === null ? null : blend(color, backdrop);
 };
 
 const visibleColor = (value: string): boolean =>
@@ -241,7 +254,7 @@ const linkColor = (
     }
   }
 
-  return opaque(color);
+  return paintedOn(color, backdrop);
 };
 
 const decoratedHere = (node: Element): true | undefined =>
@@ -400,6 +413,11 @@ const besideText = (
   return false;
 };
 
+const alike = (link: Rgba | null, text: Rgba): boolean =>
+  link !== null &&
+  contrastRatio(link, text) < MIN_CONTRAST &&
+  deltaE2000(link, text) >= MIN_DELTA_E;
+
 const scan = (el: Element, ctx: RuleContext): Finding | null => {
   if (!matchesOf(el, LINK) || !HUMAN_TEXT.test(el.textContent ?? "")) {
     return null;
@@ -423,19 +441,12 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
 
   const { block, wrappers } = container;
   const text = getComputedStyle(block);
-  const candidate = opaque(style.color);
-  const around = opaque(text.color);
+  const backdrop = backdropOf(block, ctx);
+  const around = paintedOn(text.color, backdrop);
 
-  if (
-    candidate === null ||
-    around === null ||
-    contrastRatio(candidate, around) >= MIN_CONTRAST ||
-    deltaE2000(candidate, around) < MIN_DELTA_E
-  ) {
+  if (around === null || !alike(paintedOn(style.color, backdrop), around)) {
     return null;
   }
-
-  const backdrop = backdropOf(block, ctx);
 
   if (
     text.display.includes("flex") ||
@@ -450,7 +461,9 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
         !paintedPlainly(wrapperStyle)
       );
     }) ||
-    !besideText(el, block, text, ctx)
+    !besideText(el, block, text, ctx) ||
+    (translucent(style, text) &&
+      mightBeCovered(block, block.getBoundingClientRect(), ctx))
   ) {
     return null;
   }

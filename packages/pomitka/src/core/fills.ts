@@ -1756,7 +1756,13 @@ const stripOf = (
     : new DOMRect(rect.right - width, rect.top, width, rect.height);
 };
 
-const strips = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] =>
+const LEVEL_SIDES: ReadonlySet<string> = new Set(["Top", "Bottom"]);
+
+const strips = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  by: Scale = UNSCALED
+): DOMRect[] =>
   BORDER_SIDES.flatMap((side) => {
     const width = px(
       style.getPropertyValue(`border-${side.toLowerCase()}-width`)
@@ -1770,7 +1776,7 @@ const strips = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] =>
       line !== "none" &&
       line !== "hidden" &&
       color?.rgba.a !== 0
-      ? [stripOf(rect, side, width)]
+      ? [stripOf(rect, side, width * (LEVEL_SIDES.has(side) ? by.y : by.x))]
       : [];
   });
 
@@ -3300,7 +3306,7 @@ const readable = (
   style: CSSStyleDeclaration,
   shift: Shift
 ): boolean =>
-  style.position === "absolute" &&
+  (style.position === "absolute" || holder !== null) &&
   (holder === null || !scrollsNow(holder, getComputedStyle(holder))) &&
   !(
     stretched(shift) &&
@@ -4000,17 +4006,20 @@ const clearerOf = (
     );
 };
 
+const pseudoScale = (host: Element, { position }: CSSStyleDeclaration): Scale =>
+  isFree(position) ? scaleOver(host, holderOf(host, position)) : UNSCALED;
+
 const scaledPaint = (
-  host: Element,
   style: CSSStyleDeclaration,
-  rect: DOMRect
+  rect: DOMRect,
+  by: Scale
 ): boolean =>
-  style.position === "absolute" &&
+  stretches(by) &&
   (style.backgroundImage !== "none" ||
     style.clipPath !== "none" ||
     visibleShadow(style.boxShadow) ||
-    strips(style, rect).length > 0) &&
-  stretches(scaleOver(host, holderOf(host, "absolute")));
+    (strips(style, rect).length > 0 &&
+      parseColor(style.backgroundColor)?.rgba.a !== 0));
 
 type Fakes = Map<Element, Animation[]>;
 
@@ -4957,7 +4966,12 @@ const boxFills = (
   host: Element,
   style: CSSStyleDeclaration,
   base: Fill,
-  { pulse, rect, shift }: { pulse: Halo | null; rect: DOMRect; shift: Shift }
+  {
+    by,
+    pulse,
+    rect,
+    shift,
+  }: { by: Scale; pulse: Halo | null; rect: DOMRect; shift: Shift }
 ): Fill[] => {
   const mode = modeOf(style);
   const clips = clipRects(style.clipPath, rect);
@@ -4981,7 +4995,7 @@ const boxFills = (
       [
         ...patches,
         ...(recolors(style) ? [{ color: null, rect }] : []),
-        ...strips(style, rect).map((band) => ({ color: null, rect: band })),
+        ...strips(style, rect, by).map((band) => ({ color: null, rect: band })),
         ...castPatches(style, castBox(style, rect), plain, pulse),
       ],
       (plain || masked) && style.clipPath !== "none" ? clips : null
@@ -5040,9 +5054,11 @@ const fillsOf = (
     return [{ ...base, clears: seatClears(host, pseudo, style) }];
   }
 
-  return scaledPaint(host, style, rect)
+  const by = pseudoScale(host, style);
+
+  return scaledPaint(style, rect, by)
     ? [{ ...base, clears: clearerOf(host, style) }]
-    : boxFills(host, style, base, { pulse, rect, shift });
+    : boxFills(host, style, base, { by, pulse, rect, shift });
 };
 
 const tilesOf = (
@@ -5238,6 +5254,7 @@ type Maybe = {
   above: boolean;
   front?: Rgba | null;
   grain?: true;
+  inset?: true;
   top?: string;
 };
 

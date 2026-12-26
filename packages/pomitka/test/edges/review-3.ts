@@ -274,6 +274,42 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "none" },
+    html: `<div id="a" style="${FIXED};cursor:pointer">${LONG}</div>`,
+    name: "clickable box",
+    why: "a click on the box can show the rest",
+  },
+  {
+    expect: { "#a": "none", "#b": "review" },
+    html: `<div id="a" style="${FIXED};transition:height 0.2s">${LONG}</div><div id="b" style="${FIXED};transition:opacity 0.2s">${LONG}</div>`,
+    name: "box that animates its height",
+    why: "the box is made to grow, a fade says nothing about its size",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "review" },
+    html: `<div id="a" style="${FIXED}"><div style="transition-property:transform">${LONG}</div></div><div id="b" style="${FIXED}"><div style="will-change:transform">${LONG}</div></div><div id="c" style="${FIXED}"><div style="transition:color 0.2s">${LONG}</div></div>`,
+    name: "track of a slider",
+    why: "a script moves the text through the box",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="${FIXED}"><div style="transition-property:transform, translate, scale, rotate">${LONG}</div></div>`,
+    name: "track with transition-transform from Tailwind 4",
+    why: "the class lists every property that moves a box",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<div role="radio" aria-checked="false" tabindex="0"><div id="a" style="${FIXED}">${LONG}</div></div>`,
+    name: "cut text in a radio card",
+    why: "people read the text of a choice, and choosing it shows nothing more",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<div id="a" style="${FIXED}"><p style="opacity:0">${LONG}</p></div><div id="b" role="img" aria-label="Map of offices" style="${FIXED}">${LONG}</div>`,
+    name: "text nobody reads as text",
+    why: "it is see-through, or part of a picture with its own name",
+  },
+  {
+    expect: { "#a": "none" },
     html: `<p id="a" style="${ELLIPSIS};width:400px">Short title</p>`,
     name: "fits",
     why: "nothing is cut",

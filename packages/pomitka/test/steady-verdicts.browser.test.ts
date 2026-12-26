@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { BLANK_MS } from "../src/core/placeholder";
 import { clippedText } from "../src/rules/clipped-text";
+import { contrast } from "../src/rules/contrast";
 import { name } from "../src/rules/name";
 import { nonTextContrast } from "../src/rules/non-text-contrast";
 import { placeholderLabel } from "../src/rules/placeholder-label";
@@ -56,6 +57,9 @@ const paused = (el: Element, frames: Keyframe[]): Animation => {
   return animation;
 };
 
+const card = (id: string, color: string): string =>
+  `<p id="${id}" style="flex:none;width:100px;height:60px;margin:0 0 40px;font:16px/20px sans-serif;color:${color}">A quote</p>`;
+
 describe("findings that follow the page without a rescan", () => {
   afterEach(() => {
     for (const engine of engines.splice(0)) {
@@ -90,6 +94,62 @@ describe("findings that follow the page without a rescan", () => {
 
     expect(found(engine)).toStrictEqual([]);
   });
+
+  it("asks about text a loop does not carry through the box", async () => {
+    const lines = "one two three four five six seven eight nine ten ".repeat(4);
+    const box = (id: string, frames: string): string =>
+      `<style>@keyframes ${id} { ${frames} }</style><div id="${id}" style="overflow:hidden;height:20px;width:200px;font:16px/20px sans-serif"><div style="animation:${id} 9s linear infinite">${lines}</div></div>`;
+    const engine = await started(
+      box("ticker", "to { transform: translateY(-50%) }") +
+        box("pulse", "50% { transform: scale(1) }"),
+      [clippedText]
+    );
+
+    expect(found(engine)).toStrictEqual(["pulse:clipped-text:review"]);
+  });
+
+  it.each([
+    ["column", "translateY(-600px)"],
+    ["row", "translateX(-600px)"],
+  ])(
+    "judges text once a loop in a %s carries it into view (oximy.com)",
+    async (direction, end) => {
+      const engine = await started(
+        `<div style="overflow:hidden;width:300px;height:300px;background:#fff"><div id="track" style="display:flex;flex-direction:${direction}">${card("near", "#aaa")}${card("dark", "#111").repeat(4)}${card("far", "#aaa")}${card("fine", "#111")}</div></div>`,
+        []
+      );
+
+      engine.stop();
+
+      const loop = paused(byId("track"), [
+        { transform: "none" },
+        { transform: end },
+      ]);
+
+      loop.currentTime = 0;
+
+      const watched = await audit("aa", [contrast]);
+
+      engines.push(watched);
+      await settle(watched);
+
+      const before = found(watched);
+
+      loop.currentTime = 650;
+
+      await expect
+        .poll(() => found(watched))
+        .toStrictEqual(["far:contrast:certain", "near:contrast:certain"]);
+
+      loop.currentTime = 0;
+      await settle(watched);
+
+      expect({ after: found(watched), before }).toStrictEqual({
+        after: ["far:contrast:certain", "near:contrast:certain"],
+        before: ["near:contrast:certain"],
+      });
+    }
+  );
 
   it.each(["scale(0.02)", "scale(0)", "none"])(
     "gives the same user-select answer for a slide under %s",

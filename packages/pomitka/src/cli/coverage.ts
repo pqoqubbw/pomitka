@@ -37,6 +37,7 @@ const CLI_META: readonly (readonly [string, string, Level])[] = [
   ["same-frame-names", "4.1.2", "a"],
   ["image-alt", "1.1.1", "a"],
   ["alt-text", "1.1.1", "a"],
+  ["label-in-name", "2.5.3", "a"],
   ["autocomplete", "1.3.5", "aa"],
   ["autocomplete-missing", "1.3.5", "aa"],
   ["paste-blocked", "3.3.8", "aa"],

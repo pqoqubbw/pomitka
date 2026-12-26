@@ -167,10 +167,10 @@ const ARIA_PROHIBITED: readonly EdgeCase[] = [
     why: "a global aria attribute keeps the heading role, which allows a name",
   },
   {
-    expect: { "#a": "none" },
+    expect: { "#a": "certain" },
     html: '<p>Results for <mark id="a" aria-label="search term">pomitka</mark></p>',
     name: "aria-label on a search highlight mark",
-    why: "the ARIA 1.3 draft gives mark its own role, so prohibited names on it are not certain",
+    why: "ARIA in HTML prohibits naming mark, and the ARIA 1.3 draft prohibits it on the mark role too",
   },
   {
     expect: { "#a": "none" },
