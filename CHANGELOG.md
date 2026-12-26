@@ -4,6 +4,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 
 ## Unreleased
 
+- `contrast` asks about failing text below the first screen when a layer fixed behind the page is still hidden by a `clip-path` that opens on scroll. White text over such a blue layer used to fail as white on white.
 - `contrast` reads the full range of an image in a layer that is fixed to the screen. A small tile that repeats, such as a noise texture, used to count as see-through, so unreadable text over it passed.
 - `contrast` no longer asks about text below a sticky strip that a section draws with `::before`. The strip counts where it rests when it lies above everything else in the section.
 - `contrast` judges text in a sticky menu over a background fixed to the screen by every part of the background the text can meet, where it used to answer `review`.

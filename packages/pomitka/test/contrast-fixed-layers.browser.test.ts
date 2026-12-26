@@ -795,6 +795,10 @@ describe("contrast over a background a clip still hides", () => {
       ),
     ],
     [
+      "the page scrolls inside its own box",
+      `<style>body { background: #fff }</style><div style="position: fixed; inset: 0; z-index: -1; clip-path: circle(0px); background: rgb(47, 57, 211)"></div><div data-shell style="height: 100vh; overflow: auto">${pale("certain")}<div style="height: 2000px"></div>${pale("review")}<div style="height: 2000px"></div></div>`,
+    ],
+    [
       "a closed panel above the page is no background",
       opened("z-index: 5; clip-path: circle(0px)", pale("certain")),
     ],
@@ -810,6 +814,7 @@ describe("contrast over a background a clip still hides", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
 
     scrollTo(0, 1600.5);
+    document.querySelector("[data-shell]")?.scrollTo(0, 1600.5);
     await replayed(engine);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
