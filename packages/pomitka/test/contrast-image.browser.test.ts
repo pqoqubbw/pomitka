@@ -266,6 +266,9 @@ describe("contrast on background images", () => {
         <figure><img alt="" style="display: block; width: 300px" src="/__pomitka/hold/${key}"><div style="position: absolute; inset: 0"><p id="caption" ${words}">Spring sale</p></div></figure>
         <figure><img alt="" style="display: block; width: 300px" src="data:image/svg+xml,${encodeURIComponent(WHITE_SVG)}"><p id="loaded" ${words}; bottom: -40px">Spring sale</p></figure>
         <figure><img alt="" style="display: block; width: 300px" src="/__pomitka/hold/${key}-2"><p id="below" style="margin: 0; color: #fff">Spring sale</p></figure>
+        <figure><img alt="" style="display: block; width: 300px" data-src="/photo.jpg"><div style="position: absolute; inset: 0"><p id="lazy" ${words}">Spring sale</p></div></figure>
+        <figure style="display: grid"><img alt="" style="grid-area: 1 / 1; width: 300px" src="/__pomitka/hold/${key}-3"><p id="stacked" style="grid-area: 1 / 1; margin: 0; color: #fff">Spring sale</p></figure>
+        <figure style="display: grid"><img alt="" style="grid-area: 1 / 1; width: 300px" src="/__pomitka/hold/${key}-4"><p id="next" style="grid-area: 2 / 1; margin: 0; color: #fff">Spring sale</p></figure>
         <div style="position: relative"><p id="apart" ${words}">Spring sale</p></div>
       </main>`;
 
@@ -282,11 +285,14 @@ describe("contrast on background images", () => {
         "apart:certain",
         "below:certain",
         "caption:review",
+        "lazy:review",
         "loaded:certain",
+        "next:certain",
+        "stacked:review",
       ]);
     } finally {
       await Promise.all(
-        ["", "-2"].map(async (end) => {
+        ["", "-2", "-3", "-4"].map(async (end) => {
           await fetch(`/__pomitka/release/${key}${end}`);
         })
       );

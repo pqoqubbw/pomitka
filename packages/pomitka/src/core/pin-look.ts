@@ -6,6 +6,7 @@ import type { Layer } from "./cover";
 import { DOC } from "./doc";
 import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
+import { eraOf } from "./era";
 import { PSEUDOS } from "./keywords";
 import { paintsAbove } from "./order";
 import { pinsAt } from "./pinned";
@@ -605,10 +606,36 @@ const shielded = (el: Element, text: DOMRect): boolean => {
   return false;
 };
 
-const RESTED = new WeakMap<RuleContext, number>();
+type Rested = { era: object; stances: WeakMap<Element, string> };
+
+const RESTED = new WeakMap<RuleContext, Rested>();
+
+const PLAIN_STANCE = "1 none none";
+
+const stanceOf = (el: Element): string => {
+  const { opacity, transform, translate } = getComputedStyle(el);
+
+  return `${opacity} ${transform} ${translate}`;
+};
 
 const restNow = (ctx: RuleContext): void => {
-  RESTED.set(ctx, tick());
+  const era = eraOf(ctx);
+
+  if (RESTED.get(ctx)?.era === era) {
+    return;
+  }
+
+  const stances = new WeakMap<Element, string>();
+
+  for (const el of withParents(pagePainters(ctx).map((layer) => layer.el))) {
+    const stance = stanceOf(el);
+
+    if (stance !== PLAIN_STANCE) {
+      stances.set(el, stance);
+    }
+  }
+
+  RESTED.set(ctx, { era, stances });
 };
 
 const INLINE_SHIFT = /(?:^|[;\s])(?:transform|translate)\s*:/u;
@@ -617,15 +644,14 @@ const driven = (el: Element): boolean =>
   ledFade(el) || INLINE_SHIFT.test(el.getAttribute("style") ?? "");
 
 const asAtRest = (el: Element, ctx: RuleContext): boolean => {
-  const since = RESTED.get(ctx);
+  const stances = RESTED.get(ctx)?.stances;
 
-  if (since === undefined) {
-    return false;
-  }
-
-  const line = withParents([el]);
-
-  return ctx.restyled?.(line, since) === false && ![...line].some(driven);
+  return (
+    stances !== undefined &&
+    [...withParents([el])].every(
+      (at) => stanceOf(at) === (stances.get(at) ?? PLAIN_STANCE) && !driven(at)
+    )
+  );
 };
 
 const swaysUnder = (el: Element, ctx: RuleContext): boolean => {

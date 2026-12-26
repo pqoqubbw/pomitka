@@ -15677,7 +15677,6 @@ const cardUnder = (text: DOMRect, ctx: RuleContext): Element | null => {
 
 const unsized = (node: Element, text: DOMRect, ctx: RuleContext): boolean =>
   node instanceof HTMLImageElement &&
-  !node.complete &&
   rectOf(node, ctx).height < text.height &&
   getComputedStyle(node).aspectRatio === "auto" &&
   getComputedStyle(node).visibility === "visible";
@@ -15695,6 +15694,26 @@ const spillsFrom = (
     (text.top < box.top - 1 || text.bottom > box.bottom + 1)
   );
 };
+
+const sharesCell = (
+  el: Element,
+  { gridArea }: CSSStyleDeclaration,
+  waiting: readonly Element[]
+): boolean =>
+  !gridArea.startsWith("auto") &&
+  waiting.some((node) => {
+    const grid = flatParentOf(el);
+    const cell =
+      grid !== null && getComputedStyle(grid).display.endsWith("grid")
+        ? [...grid.children].find((kid) => kid.contains(node))
+        : undefined;
+
+    return (
+      cell !== undefined &&
+      cell !== el &&
+      getComputedStyle(cell).gridArea === gridArea
+    );
+  });
 
 const hungOverPicture = (
   el: Element,
@@ -15723,6 +15742,10 @@ const hungOverPicture = (
       }
 
       free = "";
+    }
+
+    if (sharesCell(at, style, waiting)) {
+      return true;
     }
 
     if (at === floor) {

@@ -99,7 +99,6 @@ type RuleContext = {
   rescan?: () => void;
   recheck?: (el: Element) => void;
   led?: (els: Iterable<Element>, since: number) => boolean | null;
-  restyled?: (els: Iterable<Element>, since: number) => boolean;
   swept?: (els: Iterable<Element>, since: number) => boolean | null;
   world?: World;
 };

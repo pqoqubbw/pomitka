@@ -134,6 +134,72 @@ describe("contrast near a pseudo-element placed in the flow of its host", () => 
     });
   });
 
+  it("a block pseudo-element moved by legacy centering, a column break or a float beside it is not taken for its usual place", async () => {
+    const strip =
+      "content: ''; display: block; width: 160px; height: 24px; background: linear-gradient(90deg, #000 50%, #222 50%);";
+
+    await expect(
+      verdicts(
+        `.after::after { ${strip} margin-top: -24px; }
+        .before::before { ${strip} margin-bottom: -24px; }
+        .clipped::before { width: 100px; overflow: hidden; }
+        .columns { columns: 2; width: 600px; column-gap: 20px; column-fill: auto; height: 168px; }
+        .float { float: left; width: 100px; height: 90px; }`,
+        `<div class="after" style="width: 400px" align="center"><p id="centered">Hello there</p></div>
+        <table width="400"><tr><td align="center"><div class="after"><p id="cell">Hello there</p></div></td></tr></table>
+        <div class="columns"><p style="height: 72px">x</p><div class="before"><p id="split">Hello there</p><p style="height: 140px">rest</p></div></div>
+        <div style="width: 400px"><div class="float"></div><div class="before clipped"><p id="floated">Hello there</p></div></div>`
+      )
+    ).resolves.toStrictEqual({
+      cell: "review",
+      centered: "review",
+      floated: "review",
+      split: "review",
+    });
+  });
+
+  it("text that can move inside the host, or a pseudo-element that is animated, is never cleared by where they stand now", async () => {
+    const strip =
+      "content: ''; display: block; position: relative; height: 24px; margin-bottom: -24px; background: linear-gradient(90deg, #000 50%, #222 50%);";
+
+    await expect(
+      verdicts(
+        `.host { width: 300px; }
+        .host::before { ${strip} top: 60px; width: 200px; }
+        .inner { height: 120px; overflow: auto; }
+        .stuck { position: sticky; top: 0; }
+        .carried { animation: carry 30s linear infinite alternate; }
+        .slider { width: 500px; }
+        .slider::before { ${strip} width: 60px; animation: slide 30s linear infinite alternate; }
+        @keyframes carry { to { transform: translateY(60px); } }
+        @keyframes slide { from { left: 0; } to { left: 200px; } }`,
+        `<div class="host"><div class="inner"><p style="height: 100px"></p><p id="scrolled">Hello there</p><p style="height: 400px"></p></div></div>
+        <div class="host"><p id="stuck" class="stuck">Hello there</p><p style="height: 300px"></p></div>
+        <div class="host"><p id="carried" class="carried">Hello there</p><p style="height: 100px"></p></div>
+        <div class="host"><p id="still">Hello there</p><p style="height: 100px"></p></div>
+        <div class="slider"><p style="padding-left: 200px"><span id="passed">Hello there</span></p></div>`
+      )
+    ).resolves.toStrictEqual({
+      carried: "review",
+      passed: "review",
+      scrolled: "review",
+      still: "pass",
+      stuck: "review",
+    });
+  });
+
+  it("an inline-block pseudo-element with words of its own hangs from their baseline, not from its bottom edge", async () => {
+    await expect(
+      verdicts(
+        `div { width: 400px; }
+        .words::before, .low::before { content: "x"; display: inline-block; position: relative; top: 10px; width: 80px; height: 40px; font-size: 10px; line-height: 10px; background: linear-gradient(90deg, #000 50%, #222 50%); }
+        .low::before { content: ""; top: 8px; height: 24px; vertical-align: -80%; }`,
+        `<div class="words">Hello<br><span id="under">there and here again</span></div>
+        <div class="low">Hello<br><span id="lowered">there and here again</span></div>`
+      )
+    ).resolves.toStrictEqual({ lowered: "review", under: "review" });
+  });
+
   it("a fixed gradient behind an isolated page is judged over the band the text can cross", async () => {
     const css = `body { position: relative; isolation: isolate; overflow-x: clip; }
       main { background: none; height: 1600px; }

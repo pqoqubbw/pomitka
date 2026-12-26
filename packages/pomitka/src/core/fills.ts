@@ -1,3 +1,4 @@
+import { animates } from "./animated";
 import { clipRects } from "./clip";
 import { COLOR_TOKEN, parseColor } from "./color";
 import type { Rgba } from "./color";
@@ -37,6 +38,7 @@ import { calm } from "./motion";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
 import { inGecko, isolates, ITEM, levelOf, stacks, holdsSunk } from "./order";
+import { pinsAt } from "./pinned";
 import { markAlpha, sizeOf } from "./pixels";
 import {
   everlasting,
@@ -2117,6 +2119,7 @@ const holdsMargins = (kid: Element, last: boolean): boolean => {
 
 type Near = {
   aside: readonly [across: number, down: number];
+  far: number;
   font: CSSStyleDeclaration | null;
   rect: DOMRect;
   tight: boolean;
@@ -2124,6 +2127,9 @@ type Near = {
 
 const overlapsLines = (style: CSSStyleDeclaration, rect: DOMRect): boolean =>
   style.lineHeight !== "normal" && px(style.lineHeight) < rect.height;
+
+const farthest = (rects: readonly DOMRect[]): number =>
+  Math.max(...rects.map((rect) => rect.right));
 
 const nearOf = (
   kid: Node,
@@ -2142,7 +2148,8 @@ const nearOf = (
       return "none";
     }
 
-    const rect = [...kid.getClientRects()].at(last ? -1 : 0);
+    const rects = [...kid.getClientRects()];
+    const rect = rects.at(last ? -1 : 0);
 
     return rect !== undefined &&
       rect.height > 0 &&
@@ -2153,6 +2160,7 @@ const nearOf = (
             px(last ? style.marginRight : style.marginLeft),
             px(last ? style.marginBottom : style.marginTop),
           ],
+          far: farthest(rects),
           rect,
           tight: style.display === "inline" && overlapsLines(style, rect),
           font: style.display === "inline" ? style : null,
@@ -2168,12 +2176,14 @@ const nearOf = (
 
   range.selectNodeContents(kid);
 
-  const rect = [...range.getClientRects()].at(last ? -1 : 0);
+  const rects = [...range.getClientRects()];
+  const rect = rects.at(last ? -1 : 0);
 
   return rect === undefined
     ? null
     : {
         aside: [0, 0],
+        far: farthest(rects),
         font: box,
         rect,
         tight: overlapsLines(box, rect),
@@ -2266,12 +2276,26 @@ const offAnchor = (style: CSSStyleDeclaration): Offset | null => {
   return x === null || y === null ? null : { x, y };
 };
 
+const IN_PLACE =
+  /^(?:background\w*|border\w*Color|boxShadow|color|composite|computedOffset|easing|filter|offset|opacity|visibility)$/u;
+
+const staysPainted = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration
+): boolean =>
+  motionsOf(host, style, pseudo, false)
+    .flat()
+    .every((keys) => Object.keys(keys).every((name) => IN_PLACE.test(name)));
+
 const keepsPlace = (
   host: Element,
+  pseudo: (typeof PSEUDOS)[number],
   style: CSSStyleDeclaration,
   casts: boolean
 ): boolean =>
   (offAnchor(style) !== null || sticksLater(host, style)) &&
+  staysPainted(host, pseudo, style) &&
   style.float === "none" &&
   style.clear === "none" &&
   (casts || !visibleShadow(style.boxShadow)) &&
@@ -2294,6 +2318,13 @@ const oneColumn = (box: CSSStyleDeclaration): boolean =>
   box.columnWidth === "auto" &&
   FROM_TOP.has(box.alignContent);
 
+const joinsFlow = (style: CSSStyleDeclaration): boolean =>
+  style.display === "block" &&
+  style.overflowX === "visible" &&
+  style.contain === "none" &&
+  style.columnCount === "auto" &&
+  style.columnWidth === "auto";
+
 const inOrder = (
   host: Element,
   box: CSSStyleDeclaration,
@@ -2302,8 +2333,21 @@ const inOrder = (
   FLEX.test(box.display)
     ? (box.flexDirection === "row" || box.flexDirection === "column") &&
       style.order === "0" &&
+      px(box.textIndent) === 0 &&
       inOneRow(host, box)
-    : STACKS.test(box.display) && px(box.textIndent) === 0 && oneColumn(box);
+    : STACKS.test(box.display) &&
+      px(box.textIndent) === 0 &&
+      oneColumn(box) &&
+      !box.textAlign.startsWith("-") &&
+      (!LEVEL.has(style.display) || joinsFlow(style));
+
+const unbroken = (host: Element, box: CSSStyleDeclaration): boolean => {
+  const rects = [...host.getClientRects()];
+
+  return box.display === "inline"
+    ? rects.every((rect, at) => rect.top >= (rects[at - 1]?.top ?? rect.top))
+    : rects.length === 1;
+};
 
 const readsPlainly = (host: Element, box: CSSStyleDeclaration): boolean =>
   host instanceof HTMLElement &&
@@ -2311,6 +2355,7 @@ const readsPlainly = (host: Element, box: CSSStyleDeclaration): boolean =>
   !REORDERED.has(host.localName) &&
   box.writingMode === "horizontal-tb" &&
   box.direction === "ltr" &&
+  unbroken(host, box) &&
   !scrollsNow(host, box) &&
   upright(host) &&
   !stretches(scaleIn(host));
@@ -2380,6 +2425,7 @@ const alongRow = (host: Element, around: Around): DOMRect => {
     last,
     near: {
       aside: [across],
+      far,
       rect,
     },
     outer,
@@ -2397,7 +2443,12 @@ const alongRow = (host: Element, around: Around): DOMRect => {
   if (last) {
     const from = rect.right + gap + px(style.marginLeft);
 
-    return spanned(from, top, Math.max(right, from + across + width), bottom);
+    return spanned(
+      from,
+      top,
+      Math.max(right, from + far - rect.right + across + width),
+      bottom
+    );
   }
 
   const to = rect.left - gap - px(style.marginRight);
@@ -2529,8 +2580,9 @@ const byWords = (around: Around): DOMRect | null => {
     style,
     width,
   } = around;
-  const lift = style.verticalAlign === "baseline" ? 0 : px(style.verticalAlign);
-  const middle = style.verticalAlign === "middle";
+  const { verticalAlign } = style;
+  const lift = verticalAlign === "baseline" ? 0 : px(verticalAlign);
+  const middle = verticalAlign === "middle";
   const left = last
     ? rect.right + px(style.marginLeft)
     : rect.left - px(style.marginRight) - width;
@@ -2539,6 +2591,8 @@ const byWords = (around: Around): DOMRect | null => {
     font === null ||
     (middle && font.fontSize !== box.fontSize) ||
     style.display !== "inline-block" ||
+    style.content !== '""' ||
+    verticalAlign.endsWith("%") ||
     document.compatMode !== "CSS1Compat" ||
     !(middle || Number.isFinite(lift)) ||
     leavesLine(around, left)
@@ -2597,10 +2651,13 @@ const onLine = (around: Around): DOMRect[] => {
   ];
 };
 
+const unmarked = (box: CSSStyleDeclaration): boolean =>
+  box.listStyleType === "none" && box.listStyleImage === "none";
+
 const leadsBlock = (host: Element, box: CSSStyleDeclaration): boolean =>
   STACKS.test(box.display) &&
   host.localName !== "button" &&
-  (box.display !== "list-item" || box.listStylePosition === "outside");
+  (box.display !== "list-item" || unmarked(box));
 
 const FROM_LEFT: ReadonlySet<string> = new Set([
   "flex-start",
@@ -2692,7 +2749,7 @@ const seatsOf = (
 
   if (
     !Number.isFinite(height + width) ||
-    !keepsPlace(host, style, casts) ||
+    !keepsPlace(host, pseudo, style, casts) ||
     !readsPlainly(host, box) ||
     !(box.display === "inline" || inOrder(host, box, style))
   ) {
@@ -3426,6 +3483,7 @@ const floatRect = (
     !FLOAT_HOSTS.has(block.display) ||
     (block.display === "list-item" && block.listStylePosition !== "outside") ||
     !oneColumn(block) ||
+    !unbroken(host, block) ||
     block.writingMode !== "horizontal-tb" ||
     scrollsNow(host, block)
   ) {
@@ -5524,8 +5582,32 @@ const partOf = (outer: DOMRect, inner: DOMRect): DOMRect | null => {
     : null;
 };
 
-const cleared = (fill: Fill, text: DOMRect): boolean =>
-  fill.clears?.(text) === true ||
+const MOVED: ReadonlySet<string> = new Set([
+  "bottom",
+  "left",
+  "right",
+  "rotate",
+  "scale",
+  "top",
+  "transform",
+  "translate",
+]);
+
+const ridesHost = (steps: readonly Step[], at: number): boolean =>
+  steps
+    .slice(0, at)
+    .every(
+      ({ node, scroller, style }) =>
+        scroller === null && !pinsAt(style) && !animates(node, MOVED)
+    );
+
+const cleared = (
+  fill: Fill,
+  steps: readonly Step[],
+  at: number,
+  text: DOMRect
+): boolean =>
+  (fill.clears?.(text) === true && ridesHost(steps, at)) ||
   (fill.masked &&
     fill.style !== null &&
     maskClears(fill.style, fill.rect, text));
@@ -5538,7 +5620,7 @@ const reaches = (
 ): boolean =>
   meets(fill.rect, text) &&
   !scrollsAway(fill, steps, at) &&
-  !cleared(fill, text);
+  !cleared(fill, steps, at, text);
 
 const topFirst = (fills: readonly Fill[]): Fill[] =>
   fills.toSorted((a, b) => (a.z ?? 0) - (b.z ?? 0)).toReversed();
