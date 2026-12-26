@@ -16035,16 +16035,16 @@ const homeVerdict = (el: Element, ctx: RuleContext): Homed | null => {
 
 const HOMING = new WeakMap<Element, number>();
 
-const HOMING_MS = 100;
+const HOMING_MS = 250;
 
-const HOMING_TRIES = 8;
+const HOMING_TRIES = 3;
 
 const homeLater = (el: Element, ctx: RuleContext): void => {
   const tries = HOMING.get(el) ?? 0;
 
   if (tries < HOMING_TRIES && !homedOf(ctx).has(el)) {
     HOMING.set(el, tries + 1);
-    recheckIn(ctx, HOMING_MS, el, false);
+    recheckIn(ctx, HOMING_MS * 2 ** tries, el, false);
   }
 };
 

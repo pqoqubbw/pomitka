@@ -101,6 +101,27 @@ describe("cover index kept across passes", () => {
     observer.disconnect();
   });
 
+  it("notices a style rule that moves an element under a cover without a mutation", () => {
+    document.body.innerHTML = `<style>.gap { height: 10px }</style>
+      <div class="gap"></div>
+      <div style="width: 200px; height: 40px; background: black"></div>
+      <span id="victim" style="position: absolute; left: 0; top: 300px">victim</span>`;
+
+    const { ctx, observer, pass } = setup();
+
+    expect(covered(ctx, "#victim")).toBe(false);
+
+    const rule = document.body.querySelector("style")?.sheet?.cssRules.item(0);
+
+    if (rule instanceof CSSStyleRule) {
+      rule.style.height = "290px";
+    }
+
+    pass();
+    expect(covered(ctx, "#victim")).toBe(true);
+    observer.disconnect();
+  });
+
   it("notices text that appears in an element that did not paint", () => {
     document.body.innerHTML = `
       <div style="position: relative; width: 200px; font: 16px/20px sans-serif">

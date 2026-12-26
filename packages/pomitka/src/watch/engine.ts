@@ -893,7 +893,7 @@ const createEngine = (options: EngineOptions): Engine => {
     pass: memoIn(passMemo),
     passthrough,
     recheck: (el) => {
-      world.bump();
+      world.shift();
       markDirty(el);
     },
     rescan: () => {
