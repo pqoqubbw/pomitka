@@ -42,7 +42,7 @@ const PANES = `
   </style>`;
 
 const tinted = (padding: string, verdict: string): string => `
-  <a href="#plus" style="position: relative; display: inline-block; padding: ${padding}; color: #075985; font: 14px/24px Arial" ${verdict}><span style="position: absolute; inset: 0; border: 4px dashed rgba(125, 211, 252, 0.9); background: rgba(56, 189, 248, 0.1)"></span>Plus</a>`;
+  <a href="#plus" style="position: relative; display: inline-block; padding: ${padding}; color: lab(35.164 -9.577 -34.407); font: 14px/24px Arial" ${verdict}><span style="position: absolute; inset: 0; border: 1px dashed oklab(0.828 -0.0709 -0.0854 / 0.6); background: oklab(0.746 -0.097 -0.1272 / 0.1)"></span>Plus</a>`;
 
 const crumbs = (fill: string, verdict: string): string => `
   <header style="position: sticky; top: 0; z-index: 100; background: ${fill}; font: 16px/20px Arial">
@@ -79,27 +79,27 @@ describe("contrast on patterns reduced from real pages", () => {
   };
 
   it("judges text cut by a panel whose tinted ring crosses the letters (tailwindcss.com)", async () => {
-    expect(
-      await wrong(`${RINGED}
+    await expect(
+      wrong(`${RINGED}
         <div class="panel"><p style="color: #111" ${PASSES}>Browse properties</p></div>
         <div class="panel"><p style="color: #999" ${FAILS}>Browse properties</p></div>
         <div class="panel bold"><p style="color: #111" ${UNSURE}>Browse properties</p></div>`)
-    ).toStrictEqual([]);
+    ).resolves.toStrictEqual([]);
   });
 
   it("judges a dot pattern and a ring over it together (tailwindcss.com)", async () => {
-    expect(
-      await wrong(`${RINGED}
+    await expect(
+      wrong(`${RINGED}
         <div class="panel" style="${DOTS}"><p style="color: #111" ${PASSES}>sky blue</p></div>
         <div class="panel" style="${DOTS}"><p style="color: #bbb" ${FAILS}>sky blue</p></div>
         <div class="panel" style="${DOTS}"><p style="color: #747474" ${UNSURE}>sky blue</p></div>
         <div class="panel bold" style="${DOTS}"><p style="color: #111" ${UNSURE}>sky blue</p></div>`)
-    ).toStrictEqual([]);
+    ).resolves.toStrictEqual([]);
   });
 
   it("puts the mark behind a word under the next one when both are cut by a ringed panel (tailwindcss.com)", async () => {
-    expect(
-      await wrong(`${RINGED}
+    await expect(
+      wrong(`${RINGED}
         <style>
           .line { display: block; isolation: isolate; }
           .word { position: relative; margin-left: 280px; color: #7dd3fc; }
@@ -107,31 +107,38 @@ describe("contrast on patterns reduced from real pages", () => {
         </style>
         ${marked("rgb(34, 48, 58)", PASSES, PASSES)}
         ${marked("rgb(230, 240, 250)", FAILS, UNSURE)}`)
-    ).toStrictEqual([]);
+    ).resolves.toStrictEqual([]);
   });
 
   it("keeps sticky glass bars in separate clipped panes apart (tailwindcss.com)", async () => {
-    expect(
-      await wrong(`${PANES}
-        <div class="panes">${bar("index.html", PASSES)}${bar("build.css", PASSES)}</div>
-        <div style="height: 2000px"></div>`)
-    ).toStrictEqual([]);
+    await expect(
+      wrong(`${PANES}
+        <div style="overflow-x: hidden">
+          <div class="panes"><div style="flex: 1">${bar("index.html", PASSES)}${bar("Terminal", PASSES)}</div><div style="flex: 1">${bar("build.css", PASSES)}</div></div>
+          <div style="height: 2000px"></div>
+        </div>`)
+    ).resolves.toStrictEqual([]);
   });
 
   it("leaves out the border of a tint that stays clear of the words (tailwindcss.com)", async () => {
-    expect(
-      await wrong(`
-        <div style="padding: 10px; background: #fff">${tinted("6px 12px", PASSES)}</div>
-        <div style="padding: 10px; background: #fff">${tinted("0", UNSURE)}</div>`)
-    ).toStrictEqual([]);
+    await expect(
+      wrong(`
+        <div style="overflow-x: hidden">
+          <div style="position: fixed; inset: 0 0 auto; z-index: 10"><div style="padding: 10px; background: #fff">${tinted("6px 12px", PASSES)}</div></div>
+          <div style="height: 100px"></div>
+          <div style="padding: 10px; background: #fff">${tinted("0", UNSURE)}</div>
+          <div style="height: 2000px"></div>
+        </div>`)
+    ).resolves.toStrictEqual([]);
   });
 
   it("holds a breadcrumb bar over a long sticky sidebar by its opaque fill (developer.mozilla.org)", async () => {
-    expect(await wrong(crumbs("#f7f7f8", PASSES))).toStrictEqual([]);
+    await expect(wrong(crumbs("#f7f7f8", PASSES))).resolves.toStrictEqual([]);
     engine?.stop();
-    expect(
-      await wrong(crumbs("rgba(247, 247, 248, 0.3)", UNSURE))
-    ).toStrictEqual([]);
+
+    await expect(
+      wrong(crumbs("rgba(247, 247, 248, 0.3)", UNSURE))
+    ).resolves.toStrictEqual([]);
   });
 
   it("does not count a sticky filter box that a sidebar list scrolls under (developer.mozilla.org)", async () => {
@@ -147,6 +154,7 @@ describe("contrast on patterns reduced from real pages", () => {
       "position: relative; margin-bottom: -20px",
       UNSURE
     );
+
     engine = await audit("aa", [contrast]);
     await settle(engine);
 

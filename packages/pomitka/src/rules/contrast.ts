@@ -7449,6 +7449,9 @@ const lensesClear = (chain: readonly Element[], ctx: RuleContext): boolean =>
     );
   });
 
+const lonelyShade = (sample: Sample, ctx: RuleContext): Shade | null =>
+  sample.fg.rgba.a >= 1 ? (oneShadow(sample, ctx)?.shade ?? null) : null;
+
 const hullBound = (
   el: Element,
   chain: Element[],
@@ -7473,17 +7476,14 @@ const hullBound = (
     return null;
   }
 
-  const shadow =
-    shaded && sample.fg.rgba.a >= 1
-      ? (oneShadow(sample, ctx)?.shade ?? null)
-      : null;
+  const shadow = shaded ? lonelyShade(sample, ctx) : null;
 
   if (hulls === null || (shaded && shadow === null)) {
     return null;
   }
 
   const judge = (variants: readonly Walked[]): Bound =>
-    variants.length * combos.length > MAX_COMBOS
+    variants.length === 0 || variants.length * combos.length > MAX_COMBOS
       ? null
       : hullJudged(combos, shadow, {
           canvas,
@@ -11708,25 +11708,14 @@ const laidBy = (coat: Coat | null, show: Show, solid: boolean): Rgba[][] =>
 const clearIn = ({ plain, soft }: Show, solid: boolean): boolean =>
   solid ? soft : plain;
 
-const sheetOf = (
+const sheetFrom = (
   node: Element,
   style: CSSStyleDeclaration,
   judge: Judge,
-  beside: Beside
+  beside: Beside,
+  { above, laid }: { above: boolean; laid: readonly Layer[] }
 ): Sheet | null => {
   const { ctx, laps = 1, spill } = beside;
-  const raised = paintsAbove(node, judge.el);
-  const sunk =
-    raised &&
-    kindOf(beside) === "box" &&
-    mayHavePseudos(node, ctx) &&
-    sinksFore(node, style, judge, ctx);
-  const above = raised && !sunk;
-
-  if (!sunk && outOfSight(node, judge, above, spill)) {
-    return null;
-  }
-
   const show = showOf(node, judge.el, ctx);
   const fore =
     kindOf(beside) === "box" ? foreOf(node, judge.text, ctx) : NO_FORE;
@@ -11744,7 +11733,6 @@ const sheetOf = (
     return null;
   }
 
-  const laid = raised ? [] : tintsOver(node, judge, ctx);
   const fade = fadeThrough(laid);
   const known = coat !== null && clearIn(show, solid) && fade !== null;
 
@@ -11762,6 +11750,30 @@ const sheetOf = (
       hasSeveral(node, style, beside, beside.shadow ? coat : fore.coat),
     swings: ((show.swings || fore.swings) && !solid) || laps > 1,
   };
+};
+
+const sheetOf = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  beside: Beside
+): Sheet | null => {
+  const { ctx, spill } = beside;
+  const atop = paintsAbove(node, judge.el);
+  const sunk =
+    atop &&
+    kindOf(beside) === "box" &&
+    mayHavePseudos(node, ctx) &&
+    sinksFore(node, style, judge, ctx);
+
+  if (!sunk && outOfSight(node, judge, atop, spill)) {
+    return null;
+  }
+
+  return sheetFrom(node, style, judge, beside, {
+    above: atop && !sunk,
+    laid: atop ? [] : tintsOver(node, judge, ctx),
+  });
 };
 
 const newLaid = (): Laid => ({
@@ -11914,10 +11926,10 @@ const coversOver = ({ maybe, over: overlays }: Walked): Rgba[] =>
   );
 
 const coverStrength = (
-  { maybe, tints }: Walked,
+  { maybe, tints: laid }: Walked,
   covers: readonly Rgba[]
 ): number =>
-  tints.some(({ slot }) => slot === null) ||
+  laid.some(({ slot }) => slot === null) ||
   maybe.some(({ above, grain }) => above && grain === true)
     ? 1
     : 1 - covers.reduce((left, { a }) => left * (1 - a), 1);
@@ -11996,6 +12008,7 @@ const pulledBy = (
 
       part.low[channel] +=
         slack * Math.min(0, Math.min(...tones, 1) - low[channel]);
+
       part.high[channel] +=
         slack * Math.max(0, Math.max(...tones, 0) - high[channel]);
     }

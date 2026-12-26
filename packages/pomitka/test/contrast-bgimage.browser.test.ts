@@ -156,9 +156,10 @@ const veiled = (
   id: string,
   background: string,
   color: string,
-  want: string
+  want: string,
+  webkit = want
 ): string =>
-  `<div class="veiled" style="margin-bottom: 8px"><div style="width: 880px; height: 120px; background: ${background}"><p id="${id}" ${expected(want)} style="margin: 0; padding: 30px 16px 66px; font: 16px/24px sans-serif; white-space: nowrap; color: ${color}">Text under a glow that runs across many tiles of a pattern which is mostly see-through</p></div></div>`;
+  `<div class="veiled" style="margin-bottom: 8px"><div style="width: 880px; height: 120px; background: ${background}"><p id="${id}" ${expected(want, webkit)} style="margin: 0; padding: 30px 16px 66px; font: 16px/24px sans-serif; white-space: nowrap; color: ${color}">Text under a glow that runs across many tiles of a pattern which is mostly see-through</p></div></div>`;
 
 const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()].map((issue) => `${issue.el.id}:${issue.tier}`);
@@ -321,8 +322,8 @@ describe("contrast over a background image the page may read", () => {
 
     document.body.innerHTML = `<section>${VEIL}
       ${veiled("pattern-pale", `${grid} rgb(255, 255, 255)`, "rgb(150, 150, 150)", "contrast:certain")}
-      ${veiled("pattern-ink", `${grid} rgb(246, 246, 243)`, "rgb(61, 61, 56)", "contrast:review")}
-      ${veiled("pattern-over-black", `${grid}, linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0)) rgb(255, 255, 255)`, WHITE, "")}
+      ${veiled("pattern-ink", `${grid} rgb(246, 246, 243)`, "rgb(61, 61, 56)", "")}
+      ${veiled("pattern-over-black", `${grid}, linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0)) rgb(255, 255, 255)`, WHITE, "", UNPLAYED)}
     </section>`;
 
     engine = await audit("aa", [contrast]);

@@ -3011,7 +3011,10 @@ const barWithin = (el: Element, port: Element): Element | null => {
   return bar;
 };
 
-const glidesUnder = ({ el, island }: Painter, { kin, self }: Query): boolean => {
+const glidesUnder = (
+  { el, island }: Painter,
+  { kin, self }: Query
+): boolean => {
   if (
     self === undefined ||
     island === null ||
@@ -3026,6 +3029,10 @@ const glidesUnder = ({ el, island }: Painter, { kin, self }: Query): boolean => 
 
   return bar !== null && !kin.above.has(bar) && paintsAbove(bar, self.el);
 };
+
+const passedBy = (painter: Painter, index: Index, query: Query): boolean =>
+  (query.visual && ghostOf(painter, index, query.seen)) ||
+  glidesUnder(painter, query);
 
 const hitsIsland = (
   index: Index,
@@ -3058,8 +3065,7 @@ const hitsIsland = (
         !below(painter, query) &&
         !query.kin.related(painter.el) &&
         shows(painter, region, index, query) &&
-        !(query.visual && ghostOf(painter, index, query.seen)) &&
-        !glidesUnder(painter, query) &&
+        !passedBy(painter, index, query) &&
         hitsPainter(index, painter, { done, query, region })
       ) {
         STIR.on ||= arriving(painter.el, index);

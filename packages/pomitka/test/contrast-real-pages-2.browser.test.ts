@@ -333,7 +333,9 @@ const teamCard = (picture: string, lines: string): string =>
 
 const UNPLAYED = 'data-expect-webkit="contrast:review"';
 
-const FAILS = `data-expect="contrast:certain" ${UNPLAYED}`;
+const SEEN_FAILS = 'data-expect="contrast:certain"';
+
+const FAILS = `${SEEN_FAILS} ${UNPLAYED}`;
 
 const SVG_UNDRAWN = 'data-expect-firefox="contrast:review"';
 
@@ -613,8 +615,8 @@ const CASES: readonly { name: string; html: string }[] = [
         <div class="lf-grid">
           <article class="lf-article">
             <div class="lf-prose">
-              <a ${UNPLAYED} href="#" style="color: rgb(64, 64, 57)">Models</a>
-              <span ${FAILS} style="color: rgb(170, 170, 165)">Updated last week</span>
+              <a href="#" style="color: rgb(64, 64, 57)">Models</a>
+              <span ${SEEN_FAILS} style="color: rgb(170, 170, 165)">Updated last week</span>
             </div>
           </article>
         </div>
@@ -764,9 +766,9 @@ const CASES: readonly { name: string; html: string }[] = [
         .rd-card.dark .rd-inset { border-color: rgb(14, 16, 17); background-color: rgba(12, 13, 14, 0.66); }
         .rd-card.dark pre { color: rgb(225, 228, 232); }
       </style>
-      ${diffCard({ code: '<span>&lt;</span><span style="color: rgb(111, 66, 193)">className</span>', want: FAILS, ink: "color(display-p3 0 0 0 / 0.4)", theme: "light" })}
-      ${diffCard({ code: "<span>&lt;</span>", want: UNPLAYED, ink: "color(display-p3 0 0 0 / 0.75)", theme: "light" })}
-      ${diffCard({ code: `<span>&lt;</span><span style="color: rgb(133, 232, 157)">section</span>`, want: UNPLAYED, ink: "rgba(255, 255, 255, 0.53)", theme: "dark" })}`,
+      ${diffCard({ code: '<span>&lt;</span><span style="color: rgb(111, 66, 193)">className</span>', want: SEEN_FAILS, ink: "color(display-p3 0 0 0 / 0.4)", theme: "light" })}
+      ${diffCard({ code: "<span>&lt;</span>", want: "", ink: "color(display-p3 0 0 0 / 0.75)", theme: "light" })}
+      ${diffCard({ code: `<span>&lt;</span><span style="color: rgb(133, 232, 157)">section</span>`, want: "", ink: "rgba(255, 255, 255, 0.53)", theme: "dark" })}`,
     name: "react.doctor diff row: a highlight in a color outside srgb painted by an earlier sibling under the line number and the code is judged through the replay",
   },
   {
