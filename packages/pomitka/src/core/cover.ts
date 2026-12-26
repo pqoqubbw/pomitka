@@ -48,6 +48,7 @@ import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
   CLEAR,
+  commonOf,
   GAUGES,
   isolates,
   MEDIA,
@@ -2988,6 +2989,99 @@ const shows = (
   glyphsMeet(painter, region, query) &&
   !cutAway(painter, region, index, query.ctx);
 
+const barWithin = (el: Element, port: Element): Element | null => {
+  let bar: Element | null = null;
+
+  for (
+    let at: Element | null = el;
+    at !== null && at !== port;
+    at = flatParentOf(at)
+  ) {
+    const s = getComputedStyle(at);
+
+    if (
+      s.position === "sticky" &&
+      !s.zIndex.startsWith("-") &&
+      (s.top !== "auto" || s.bottom !== "auto")
+    ) {
+      bar = at;
+    }
+  }
+
+  return bar;
+};
+
+const restsClear = (
+  bar: Element,
+  painter: Element,
+  port: Element,
+  text: Box
+): boolean => {
+  const s = getComputedStyle(bar);
+  const home = homeTop(bar);
+
+  if (home === null || s.top === "auto") {
+    return false;
+  }
+
+  const { edge, line, moved } = stopIn(
+    port,
+    getComputedStyle(port),
+    port.getBoundingClientRect()
+  );
+  const start =
+    Math.max(home + moved, line + leadingNumber(s.top)) +
+    liftOf(bar, s) -
+    edge -
+    port.clientTop;
+
+  const { top } = bar.getBoundingClientRect();
+  const box = painter.getBoundingClientRect();
+
+  return (
+    start + box.bottom - top <= text.top + SLACK ||
+    start + box.top - top >= text.bottom - SLACK
+  );
+};
+
+const glidesUnder = (
+  { el, fore, island, shadow, spill }: Painter,
+  region: Box,
+  { kin, self }: Query
+): boolean => {
+  if (
+    self === undefined ||
+    island === null ||
+    shadow ||
+    spill !== undefined ||
+    fore ||
+    island !== self.island ||
+    viewportFlow(island) ||
+    island.scrollHeight <= island.clientHeight ||
+    !ridesIn(self.el, island)
+  ) {
+    return false;
+  }
+
+  const bar = barWithin(el, island);
+
+  return (
+    bar !== null &&
+    !kin.above.has(bar) &&
+    paintsAbove(bar, self.el) &&
+    restsClear(bar, el, island, region)
+  );
+};
+
+const passedBy = (
+  painter: Painter,
+  region: Box,
+  index: Index,
+  query: Query
+): boolean =>
+  (query.visual && ghostOf(painter, index, query.seen)) ||
+  glidesUnder(painter, region, query);
+
 const hitsIsland = (
   index: Index,
   island: Island,
@@ -3019,7 +3113,7 @@ const hitsIsland = (
         !below(painter, query) &&
         !query.kin.related(painter.el) &&
         shows(painter, region, index, query) &&
-        !(query.visual && ghostOf(painter, index, query.seen)) &&
+        !passedBy(painter, region, index, query) &&
         hitsPainter(index, painter, { done, query, region })
       ) {
         STIR.on ||= arriving(painter.el, index);
@@ -4284,13 +4378,13 @@ const sealedBy = (painter: Element, top: Element, text: DOMRect): boolean => {
   return false;
 };
 
-const sealed = (
+const sealedIn = (
   index: Index,
   el: Element,
   island: Island,
   text: DOMRect,
   ctx: RuleContext,
-  under: Element | null = null
+  under: Element | null
 ): boolean => {
   const box = inIsland(text, island, ctx);
   const near = (
@@ -4315,6 +4409,54 @@ const sealed = (
         (under === null || paintsBelow(under, painter.el)) &&
         sealedBy(painter.el, own.el, text)
     )
+  );
+};
+
+const islandAround = (el: Element, index: Index): Island => {
+  let at = flatParentOf(el);
+
+  while (at !== null && !index.islands.has(at)) {
+    at = flatParentOf(at);
+  }
+
+  return at;
+};
+
+const sealed = (
+  index: Index,
+  el: Element,
+  island: Island,
+  text: DOMRect,
+  ctx: RuleContext,
+  under: Element | null = null
+): boolean => {
+  if (sealedIn(index, el, island, text, ctx, under)) {
+    return true;
+  }
+
+  if (island === null || !ridesIn(el, island)) {
+    return false;
+  }
+
+  if (index.pinned.some((pin) => pin.el === island)) {
+    const own = levelOf(el, ctx);
+
+    return (
+      own !== null &&
+      island !== el &&
+      levelOf(island, ctx)?.el === own.el &&
+      (under === null || paintsBelow(under, island)) &&
+      sealedBy(island, own.el, text)
+    );
+  }
+
+  return sealed(
+    index,
+    el,
+    islandAround(island, index),
+    island.getBoundingClientRect(),
+    ctx,
+    under
   );
 };
 
@@ -4632,6 +4774,62 @@ const restUnder = (
     ? sliced(ctx, "cover:unscrolled", el, () => unscrolled(el, text))
     : null;
 
+const penOf = (from: Element, top: Element, index: Index): Element | null => {
+  const moving = movingOf(index);
+  const { position } = getComputedStyle(from);
+  let pen: Element | null = null;
+  let free = position === "absolute";
+
+  if (position === "fixed") {
+    return null;
+  }
+
+  for (let at = flatParentOf(from); at && at !== top; at = flatParentOf(at)) {
+    const s = getComputedStyle(at);
+    const loose: boolean = free && s.position === "static";
+
+    if (pinsAt(s) || s.filter !== "none") {
+      return null;
+    }
+
+    if (moving.has(at) || (scrolls(s) && !viewportFlow(at))) {
+      pen = null;
+    }
+
+    if (!moving.has(at) && !loose && cutsOff(at, s)) {
+      pen = at;
+    }
+
+    free = s.position === "absolute" || loose;
+  }
+
+  return free ? null : pen;
+};
+
+const pennedApart = (
+  pin: Pinned,
+  el: Element,
+  root: Element | null,
+  index: Index
+): boolean => {
+  const from = root ?? el;
+  const top = pin.fixed ? null : commonOf(pin.el, from);
+
+  if (top === null) {
+    return false;
+  }
+
+  const own = penOf(from, top, index);
+  const other = own === null ? null : penOf(pin.el, top, index);
+
+  return (
+    own !== null &&
+    other !== null &&
+    !crossed(own.getBoundingClientRect(), other.getBoundingClientRect()) &&
+    !carriesFixed(pin.el)
+  );
+};
+
 const pinnedCover = (
   index: Index,
   el: Element,
@@ -4671,7 +4869,8 @@ const pinnedCover = (
       !(stays
         ? stillOver(pin, text, { index, seen }, ctx)
         : reaches(pin, rect, column, index, seen, ctx)) ||
-      screenedFrom(index, pin, el, rect, deep, ctx)
+      screenedFrom(index, pin, el, rect, deep, ctx) ||
+      pennedApart(pin, el, root, index)
     ) {
       return false;
     }

@@ -1,6 +1,6 @@
 import { animates } from "./animated";
 import { clipRects } from "./clip";
-import { COLOR_TOKEN, parseColor } from "./color";
+import { COLOR_TOKEN, endsOf, parseColor } from "./color";
 import type { Rgba } from "./color";
 import {
   flattenedTo,
@@ -2938,17 +2938,11 @@ const outside = (
   ].filter((band) => band.width > 0 && band.height > 0);
 };
 
-const shadowColor = (part: string): Rgba | null => {
+const insetEnds = (part: string): (Rgba | null)[] => {
   const tokens = part.match(COLOR_TOKEN) ?? [];
   const parsed = tokens.length === 1 ? parseColor(tokens[0] ?? "") : null;
 
-  if (parsed === null || parsed.outOfGamut) {
-    return null;
-  }
-
-  const { b, g, r } = parsed.rgba;
-
-  return r === g && g === b && (r === 0 || r === 1) ? parsed.rgba : null;
+  return parsed === null || parsed.outOfGamut ? [null] : endsOf(parsed.rgba);
 };
 
 const shadowPatches = (shadow: string, rect: DOMRect, rim = 0): Patch[] =>
@@ -2966,14 +2960,15 @@ const shadowPatches = (shadow: string, rect: DOMRect, rim = 0): Patch[] =>
         if (part.includes("inset")) {
           const width =
             Math.abs(spread) + blur + Math.max(Math.abs(x), Math.abs(y));
-          const color = shadowColor(part);
 
           return width > 0
-            ? ring(rect, width + rim).map((band) => ({
-                color,
-                rect: band,
-                shade,
-              }))
+            ? insetEnds(part).flatMap((color, end) =>
+                ring(rect, width + rim).map((band) => ({
+                  color,
+                  rect: band,
+                  shade: shade * 2 + end,
+                }))
+              )
             : [];
         }
 

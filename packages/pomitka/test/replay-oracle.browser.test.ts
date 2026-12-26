@@ -908,7 +908,7 @@ const BUILT: readonly {
       },
       haloLines([
         ["#111", "pass"],
-        ["#aaa", "review"],
+        ["#aaa", "certain"],
       ])
     ),
     name: "words under a sheen on a frosted card",

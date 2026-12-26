@@ -471,8 +471,8 @@ describe("paint near a text", () => {
 
     document.body.innerHTML = `
       <style>.part { position: relative; isolation: isolate; height: 120px; } .part::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(38% 46% at 12% 62%, rgba(120, 90, 255, 0.12), rgba(0, 0, 0, 0)); }</style>
-      <div class="part"><p style="margin: 0; padding: 20px; color: rgb(237, 237, 237); font: 14px Arial" data-expect-webkit="contrast:review">Pick a carrier</p></div>
-      <div class="part"><p style="margin: 0; padding: 20px; color: rgb(60, 60, 60); font: 14px Arial" data-expect="contrast:certain" data-expect-webkit="contrast:review">Lost</p></div>
+      <div class="part"><p style="margin: 0; padding: 20px; color: rgb(237, 237, 237); font: 14px Arial">Pick a carrier</p></div>
+      <div class="part"><p style="margin: 0; padding: 20px; color: rgb(60, 60, 60); font: 14px Arial" data-expect="contrast:certain">Lost</p></div>
       <div style="height: 3000px"></div>`;
 
     engine = await audit("aa", [contrast]);

@@ -608,6 +608,7 @@ export {
   beforeEither,
   buriedUnder,
   canvasOf,
+  commonOf,
   foreAbove,
   holdsSunk,
   inGecko,
