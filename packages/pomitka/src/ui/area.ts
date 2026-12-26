@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import { paintsBox } from "../core/fills";
 import { leadingNumber } from "../core/number";
 import { standInOf } from "../core/stand-in";
@@ -101,7 +102,7 @@ const alike = (a: DOMRect, b: DOMRect): boolean =>
   Math.abs(a.bottom - b.bottom) <= SLACK;
 
 const textBox = (el: Element): DOMRect | null => {
-  const range = document.createRange();
+  const range = DOC.createRange(document);
   const rects: DOMRect[] = [];
 
   for (const node of el.childNodes) {
