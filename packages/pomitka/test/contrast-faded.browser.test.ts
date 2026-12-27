@@ -729,6 +729,28 @@ describe("contrast on faded, masked and pinned layers", () => {
   );
 
   it.each([
+    ["openelab.io, waits at 1% to be scrolled to", "0.01", "#555", ""],
+    ["a dark placeholder at 10%", "0.1", "#555", "review"],
+    ["a light placeholder at 10%", "0.1", "#999", "certain"],
+    ["a dark placeholder dimmed to half", "0.5", "#555", "certain"],
+  ])(
+    "judges the placeholder of a field in a faint section: %s",
+    async (_name, opacity, color, want) => {
+      document.body.innerHTML = `
+        <style>input::placeholder { color: ${color}; opacity: 1; }</style>
+        <section style="padding: 20px; background: #fff"><div style="opacity: ${opacity}">
+          <input placeholder="Enter email" style="border: 0; background: #fff" data-expect="${want === "" ? "" : `placeholder-contrast:${want}`}">
+        </div></section>`;
+
+      const engine = await audit("aa", [placeholderContrast]);
+
+      current = engine;
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
     ["rgba(0, 0, 0, 0.8)", "background: none", "#fff", "contrast:review"],
     ["rgba(0, 0, 0, 0.8)", "background: none", "#444", "contrast:review"],
     [

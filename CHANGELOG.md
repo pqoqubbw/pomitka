@@ -96,6 +96,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` no longer asks about small links under the backdrop of a closed dialog that is hidden with `visibility: hidden`. Such a layer paints nothing and catches no click. basketball-reference.com went from 304 questions to 187 failures and 46 questions.
 - `target` finds small links that stand too close in cells with `overflow: hidden` when the text runs a few pixels past the cell. It used to stay silent there. It no longer fails two links whose centers are 23.98 px apart, because layout rounding alone can make that difference.
 - `contrast` no longer says "within rounding of the threshold" about text that is far above it. A heading at 12:1 over a soft shape on billo.app got that reason.
+- `placeholder-contrast` stays quiet about a field in a section that waits at 1% opacity until it scrolls into view, and asks while a section is almost faded out. The newsletter field on openelab.io failed at 1:1.
 
 ## 0.0.4 (2026-12-26)
 

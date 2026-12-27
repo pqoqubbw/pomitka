@@ -16217,7 +16217,7 @@ const dawnsUnder = (
   return dawns;
 };
 
-const asReveal = (found: Finding, reason = REVEAL_REASON): Finding => ({
+const asReveal = (found: Finding, reason: string = REVEAL_REASON): Finding => ({
   ...found,
   data: { ...found.data, color: String(found.data?.fg), ratio: "?" },
   reason,
@@ -18353,6 +18353,7 @@ export {
   FAINT_REASON,
   INACTIVE_CLASS,
   PAGE_TAGS,
+  asReveal,
   barelyThere,
   throughFaint,
   reviewLine,
