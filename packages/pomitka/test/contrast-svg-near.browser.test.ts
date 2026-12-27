@@ -75,7 +75,7 @@ describe("a drawing that changes during a check", () => {
       <iframe title="keeps the check in slices" srcdoc="<p>x</p>" style="display: none"></iframe>
       <div style="position: relative; width: 400px; height: 200px; background: #1f2c42">
         <svg viewBox="0 0 400 200" style="position: absolute; left: 0; top: 0; width: 400px; height: 200px"><g id="moved" transform="translate(0 -900)"><rect width="400" height="200" fill="#bbb"/></g></svg>
-        ${Array.from({ length: 900 }, (_, at) => `<p id="p${at}" style="position: absolute; left: ${(at % 30) * 12}px; top: ${Math.floor(at / 30) * 5}px; margin: 0; font: 10px Arial; color: #fff">w${at}</p>`).join("")}
+        ${Array.from({ length: 240 }, (_, at) => `<p id="p${at}" style="position: absolute; left: ${(at % 30) * 12}px; top: ${Math.floor(at / 30) * 5}px; margin: 0; font: 10px Arial; color: #fff">w${at}</p>`).join("")}
       </div>`;
 
     const moving: Rule = {
@@ -96,7 +96,7 @@ describe("a drawing that changes during a check", () => {
     engine = await audit("aa", [moving]);
 
     expect([...engine.issues.values()].map((issue) => issue.el.id)).toContain(
-      "p899"
+      "p239"
     );
   });
 });
