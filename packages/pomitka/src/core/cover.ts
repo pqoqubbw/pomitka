@@ -835,7 +835,9 @@ const glazesOf = (host: Element, ctx: RuleContext): Glaze[] => {
   const by =
     fores.length > 0 && strengthOf(host) >= SHADE ? speakerFor(host) : null;
 
-  return by === null ? [] : fores.map((fore) => ({ by, el: host, fore }));
+  return by === null || ctx.audits?.(by) === false
+    ? []
+    : fores.map((fore) => ({ by, el: host, fore }));
 };
 
 const veilsView = (
@@ -2354,43 +2356,121 @@ const outOfPlace = (el: Element, ctx: RuleContext): boolean => {
   return false;
 };
 
-const ALONE_ROOM = 4;
+const ALONE_ROOM = 8;
 
-const pathBetween = (from: Box, { x, y }: { x: number; y: number }): Box => ({
-  bottom: Math.max(from.bottom, y + from.bottom - from.top) + ALONE_ROOM,
-  left: Math.min(from.left, x) - ALONE_ROOM,
-  right: Math.max(from.right, x + from.right - from.left) + ALONE_ROOM,
-  top: Math.min(from.top, y) - ALONE_ROOM,
+const grownBy = (box: Box, by: number): Box => ({
+  bottom: box.bottom + by,
+  left: box.left - by,
+  right: box.right + by,
+  top: box.top - by,
 });
 
-const slidAlone = (el: Element, ctx: RuleContext): boolean => {
-  const { index } = boxOfPass(ctx);
-  const paint = index && paintsOf(index).get(el);
+const MAX_ROAMERS = 50;
 
-  if (!index || !paint || paint.island !== null) {
-    return false;
+const inFlat = (outer: Element, el: Element): boolean => {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (at === outer) {
+      return true;
+    }
   }
 
-  const path = pathBetween(
-    inIsland(el.getBoundingClientRect(), null, ctx),
-    paint.at
+  return false;
+};
+
+const roamersApart = (index: Index): readonly Element[] | null => {
+  const roamers = [...roamingOf(index)];
+  const loose = [
+    ...roamers,
+    ...index.pinned.map(({ el }) => el),
+    ...index.roots.map(({ host }) => host),
+  ];
+  const plain =
+    roamers.length <= MAX_ROAMERS &&
+    [...movingOf(index)].every((el) => playingOn(el).length > 0) &&
+    !roamers.some((roamer) =>
+      loose.some((el) => el !== roamer && inFlat(roamer, el))
+    );
+
+  return plain ? roamers : null;
+};
+
+type Rider = { boxes: Box[]; el: Element };
+
+const ridersOf = (roamer: Element, index: Index): readonly Rider[] =>
+  index.paints
+    .filter(({ el }) => roamer.contains(el))
+    .map(({ at, el, painters }) => {
+      const { left, top } = roamer.getBoundingClientRect();
+      const own = shift(boxOf(el.getBoundingClientRect()), -left, -top);
+
+      return {
+        boxes: [
+          own,
+          ...painters.map(({ box }) =>
+            shift(box, own.left - at.x, own.top - at.y)
+          ),
+        ],
+        el,
+      };
+    });
+
+type Track = { riders: readonly Rider[]; roamer: Element };
+
+const tracksOf = (index: Index, ctx: RuleContext): readonly Track[] | null =>
+  ctx.pass(
+    "cover:tracks-apart",
+    () =>
+      roamersApart(index)?.map((roamer) => ({
+        riders: ridersOf(roamer, index),
+        roamer,
+      })) ?? null
   );
-  const onScreen = shift(path, -scrollX, -scrollY);
+
+const harmlessNear = (el: Element, other: Element, box: Box, room: Box) =>
+  !crossed(box, room) ||
+  el.contains(other) ||
+  (other.contains(el) && contains(box, room));
+
+const aloneAmong = (el: Element, { riders, roamer }: Track): boolean => {
+  const { left, top } = roamer.getBoundingClientRect();
+  const room = grownBy(
+    shift(boxOf(el.getBoundingClientRect()), -left, -top),
+    ALONE_ROOM
+  );
+
+  return riders.every((rider) =>
+    rider.boxes.every((box) => harmlessNear(el, rider.el, box, room))
+  );
+};
+
+const aloneIn = (el: Element, index: Index, ctx: RuleContext): boolean => {
+  const rect = el.getBoundingClientRect();
+  const onScreen = grownBy(boxOf(rect), ALONE_ROOM);
 
   if (index.pinned.some(({ box }) => crossed(box, onScreen))) {
     return false;
   }
 
-  const from = Math.floor(path.top / BAND);
-  const near = times(Math.floor(path.bottom / BAND) - from + 1, (at) =>
+  const { x, y } = sliced(ctx, "cover:origins", null, () => islandOrigin(null));
+  const room = shift(onScreen, x, y);
+  const from = Math.floor(room.top / BAND);
+  const near = times(Math.floor(room.bottom / BAND) - from + 1, (at) =>
     index.bands.get(null)?.get(from + at)
   ).flatMap((band) => band ?? []);
 
-  return near.every(
-    (painter) =>
-      !crossed(painter.box, path) ||
-      el.contains(painter.el) ||
-      (painter.el.contains(el) && contains(painter.box, path))
+  return near.every((painter) =>
+    harmlessNear(el, painter.el, painter.box, room)
+  );
+};
+
+const slidAlone = (el: Element, ctx: RuleContext): boolean => {
+  const { index } = boxOfPass(ctx);
+
+  return (
+    index !== null &&
+    paintsOf(index).get(el)?.island === null &&
+    aloneIn(el, index, ctx) &&
+    (tracksOf(index, ctx)?.every((track) => aloneAmong(el, track)) ?? false)
   );
 };
 
@@ -6061,7 +6141,7 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
   }
 
   const now = {
-    dim: veilsOver(ctx).map(({ by }) => by),
+    dim: veilsOver(ctx).flatMap(({ by, el }) => [by, el]),
     full: veilsOf(index),
   };
 

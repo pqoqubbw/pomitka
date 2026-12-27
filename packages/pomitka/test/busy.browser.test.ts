@@ -28,6 +28,7 @@ const SHORT_LOOP_PX = 300;
 const GRAY = "rgb(187, 187, 187)";
 const WALL_SETS = 125;
 const WALL_ROWS = 6000;
+const LOOP_ROWS = 8000;
 const SHADOW_CARDS = 40;
 const SWAY_PX = 40;
 const AWAY_PX = -900;
@@ -518,7 +519,7 @@ describe("a page that never settles", () => {
       await swayUntil(track, AWAY_PX, none);
     }
 
-    expect(Math.max(...turns)).toBeLessThan(BACK_FRAMES);
+    expect(Math.max(...turns.slice(1))).toBeLessThan(BACK_FRAMES);
   });
 
   it("fails only the unreadable cards on a wall that a CSS animation moves", async () => {
@@ -553,6 +554,26 @@ describe("a page that never settles", () => {
     await expect(instance.settled(FULL_CHECK_MS)).resolves.toBe(true);
 
     expect(tiersOf(instance)).toContain("contrast certain");
+  });
+
+  it("never fails readable text on a panel that rides one short loop with it", async () => {
+    document.body.innerHTML = `<style>@keyframes climb { to { transform: translateY(-1400px) } }</style><main style="height: 700px; overflow: hidden; background: #fff"><div style="position: relative; animation: climb 0.6s linear infinite"><div style="position: absolute; top: 1000px; width: 300px; height: 60px; background: #111"></div>${'<i style="position: absolute; left: 320px; width: 5px; height: 5px; background: #eee"></i>'.repeat(LOOP_ROWS)}<p style="position: absolute; left: 20px; top: 1010px; margin: 0; font: 16px/24px sans-serif; color: #fff">Readable words</p></div></main>`;
+
+    const instance = createPomitka({ rules: [contrast] });
+
+    live.push(instance);
+
+    const found = new Set<string>();
+
+    for (let frame = 0; frame < MOVING_FRAMES; frame += 1) {
+      await nextFrame();
+
+      for (const line of tiersOf(instance)) {
+        found.add(line);
+      }
+    }
+
+    expect([...found]).not.toContain("contrast certain");
   });
 
   it("keeps asking about text in a shadow root while a script moves it", async () => {

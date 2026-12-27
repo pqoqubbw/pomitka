@@ -1102,6 +1102,11 @@ describe("contrast decided without the viewport", () => {
       html: `<style>#wash::before{WASH}</style><i id="wash" style="opacity:.01"></i>`,
       told: ["gray"],
     },
+    {
+      host: "a box that is ignored",
+      html: `<style>#wash::before{WASH}</style><i id="wash" data-pomitka-ignore></i>`,
+      told: ["gray"],
+    },
   ])(
     "never drops the text that a pseudo-element of $host dims",
     async ({ html, told }) => {

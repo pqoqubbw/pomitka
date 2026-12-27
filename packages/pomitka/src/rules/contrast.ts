@@ -16831,12 +16831,9 @@ const dimSteps = (el: Element, ctx: RuleContext): DimStep[] => {
   return dims.slice(0, dims.findLastIndex(({ block }) => block) + 1);
 };
 
-const faintIn = (el: Element, ctx: RuleContext): boolean =>
-  dimSteps(el, ctx).length > 0;
-
-const unfadedFinding = (
-  el: Element,
+const heldUp = (
   dims: readonly DimStep[],
+  again: () => Finding | null,
   ctx: RuleContext
 ): Finding | null => {
   const last = { ...LAST };
@@ -16848,16 +16845,20 @@ const unfadedFinding = (
       }
     }
 
-    return checkWith(el, ctx);
+    return again();
   } finally {
     HELD.clear();
     Object.assign(LAST, last);
   }
 };
 
-const faintly = (
+const throughFaint = (
   el: Element,
   found: Finding | null,
+  {
+    again,
+    ask,
+  }: { again: () => Finding | null; ask: (found: Finding) => Finding },
   ctx: RuleContext
 ): Finding | null => {
   const dims = found?.tier === "certain" ? dimSteps(el, ctx) : [];
@@ -16866,14 +16867,29 @@ const faintly = (
     return found;
   }
 
-  const full = unfadedFinding(el, dims, ctx);
+  const full = heldUp(dims, again, ctx);
 
   if (full?.tier !== "certain") {
-    return asReveal(found, FAINT_REASON);
+    return ask(found);
   }
 
   return dims.some(({ at, block }) => block && fadesIn(at)) ? full : found;
 };
+
+const faintly = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null =>
+  throughFaint(
+    el,
+    found,
+    {
+      again: () => checkWith(el, ctx),
+      ask: (seen) => asReveal(seen, FAINT_REASON),
+    },
+    ctx
+  );
 
 const OVER_HALF = 0.5;
 
@@ -18324,7 +18340,7 @@ export {
   INACTIVE_CLASS,
   PAGE_TAGS,
   barelyThere,
-  faintIn,
+  throughFaint,
   reviewLine,
   suggestionOf,
   svgMisses,

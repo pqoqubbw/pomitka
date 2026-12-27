@@ -69,7 +69,7 @@ import {
   INACTIVE_CLASS,
   PAGE_TAGS,
   barelyThere,
-  faintIn,
+  throughFaint,
   svgMisses,
   IMAGE_REASON,
   walkChain,
@@ -3167,18 +3167,32 @@ const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
   return iconOnly(el, ctx);
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
-  const around = el instanceof HTMLInputElement ? parentOf(el) : el;
+const drawnFor = (el: Element): Element =>
+  el instanceof HTMLInputElement &&
+  (isInvisible(el) || getComputedStyle(el).appearance !== "none")
+    ? (standInOf(el) ?? el)
+    : el;
 
-  if (skipped(el, ctx) || (around !== null && barelyThere(around))) {
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const found = skipped(el, ctx) ? null : findingFor(el, ctx);
+
+  if (found === null) {
     return null;
   }
 
-  const found = findingFor(el, ctx);
+  const drawn = drawnFor(el);
 
-  return found?.tier === "certain" && around !== null && faintIn(around, ctx)
-    ? review(FAINT_REASON, found.data ?? {})
-    : found;
+  return barelyThere(drawn)
+    ? null
+    : throughFaint(
+        drawn,
+        found,
+        {
+          again: () => findingFor(el, ctx),
+          ask: ({ data = {} }) => review(FAINT_REASON, data),
+        },
+        ctx
+      );
 };
 
 const PARTS: Record<string, string> = {

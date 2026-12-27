@@ -1873,6 +1873,22 @@ const FACES: EdgeCase[] = [
   {
     expect: { "#t": "certain" },
     html: page(
+      `<div style="opacity:.1"><a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}color:#ddd">${SOLID}</a></div>`
+    ),
+    name: "a faint icon in a section at 10% opacity",
+    why: "the icon is 1.4:1 once the section shows too",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<label style="display:flex"><span style="position:absolute;opacity:0"><input type="checkbox" id="t"></span><span style="width:18px;height:18px;border:1px solid #ddd"></span><span>Remember me</span></label>`
+    ),
+    name: "a faint box beside a checkbox whose wrapper is invisible",
+    why: "the person sees the box, not the wrapper",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
       `<a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}color:#232121;opacity:.3">${SOLID}</a>`
     ),
     name: "a dark icon on a link that is dimmed to 30%",
