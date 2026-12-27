@@ -2177,7 +2177,7 @@ const sameBackUnder =
   (el: Element, back: Rgba, rect: DOMRect, ctx: RuleContext): Harmless =>
   (node, style, shadow, away, spill) => {
     if (tagOf(node) === "svg") {
-      return !shadow && !away && svgMisses(node, style, rect, ctx);
+      return !shadow && !away && svgMisses(node, el, rect, ctx);
     }
 
     const bg = parseColor(style.backgroundColor);

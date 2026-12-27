@@ -45,6 +45,7 @@ type Word = {
   alone: boolean;
   dotted: boolean;
   fit: number;
+  joined: boolean;
   raw: string;
   word: string;
 };
@@ -173,9 +174,15 @@ const ARROWS_AFTER = new RegExp(`(?:\\s+${ARROW})+\\s*$`, "u");
 
 const ARROW_ATTACHED = /[=-]*>+\s*$/u;
 
+const CLITIC = 2;
+
+const APOSTROPHE = /\p{L}['’]$/u;
+
 const CLOSE_GLYPH = /^[xX]$/u;
 
 const MAX_WORDS = 6;
+
+const MAX_LINE = 20;
 
 const ABBREVIATION = 4;
 
@@ -274,6 +281,35 @@ const insideBox = (rect: DOMRect, box: Element): boolean => {
   );
 };
 
+const clips = (style: CSSStyleDeclaration): boolean =>
+  style.overflowX !== "visible" || style.overflowY !== "visible";
+
+const CUT: ReadonlySet<string> = new Set(["clip", "hidden"]);
+
+const cuts = (style: CSSStyleDeclaration): boolean =>
+  CUT.has(style.overflowX) || CUT.has(style.overflowY);
+
+const cutBelow = (rects: readonly DOMRect[], box: Element): boolean => {
+  if (!CUT.has(getComputedStyle(box).overflowY)) {
+    return false;
+  }
+
+  const top = box.getBoundingClientRect().top + box.clientTop;
+  const bottom = top + box.clientHeight;
+  const middles = rects.map((rect) => (rect.top + rect.bottom) / 2);
+
+  return (
+    middles.some((at) => at > top && at < bottom) &&
+    middles.some((at) => at < top || at > bottom)
+  );
+};
+
+const SCROLLS: ReadonlySet<string> = new Set(["auto", "scroll"]);
+
+const scrollsDown = (el: Element): boolean =>
+  SCROLLS.has(getComputedStyle(el).overflowY) &&
+  el.scrollHeight > el.clientHeight;
+
 const partlyClipped = (node: Text, root: Element): boolean => {
   const range = DOC.createRange(node.ownerDocument);
 
@@ -283,16 +319,34 @@ const partlyClipped = (node: Text, root: Element): boolean => {
     (rect) => rect.width > 0 && rect.height > 0
   );
 
+  let outside = false;
+
   for (
     let el: Element | null = parentOf(node);
-    el !== null && el !== parentOf(root);
+    el !== null;
     el = parentOf(el)
   ) {
+    if (outside) {
+      if (rects.length > 1 && cutBelow(rects, el)) {
+        return true;
+      }
+
+      if (scrollsDown(el)) {
+        return false;
+      }
+
+      continue;
+    }
+
     const style = getComputedStyle(el);
+
+    const above = el !== root && el.contains(root);
+
+    outside = (above || el === root) && !INLINE.has(style.display);
 
     if (
       style.display !== "inline" &&
-      (style.overflowX !== "visible" || style.overflowY !== "visible") &&
+      (above ? cuts(style) : clips(style)) &&
       rects.some((rect) => !insideBox(rect, el))
     ) {
       return true;
@@ -335,21 +389,22 @@ const fitOf = (
 ): number => {
   const size = leadingNumber(style.fontSize);
   const around = leadingNumber(parent.fontSize);
-  const same =
+  const bare =
     transparent(style.backgroundColor) &&
     style.backgroundImage === "none" &&
     style.boxShadow === "none" &&
-    borderless(style) &&
+    borderless(style);
+  const same =
     style.color === parent.color &&
-    size >= around &&
     style.fontWeight === parent.fontWeight &&
     style.fontStyle === parent.fontStyle;
 
-  if (!same || OUT_OF_FLOW.has(style.position)) {
+  if (!bare || size < around || OUT_OF_FLOW.has(style.position)) {
     return APART;
   }
 
-  return size === around &&
+  return same &&
+    size === around &&
     INLINE.has(style.display) &&
     [
       style.paddingTop,
@@ -478,7 +533,17 @@ const wordsOf = (pieces: readonly Piece[]): Word[] => {
     const alone =
       SPACE.test(text[start - 1] ?? "") && SPACE.test(text[end] ?? "");
 
-    return tokens(raw).map((word) => ({ alone, dotted, fit, raw, word }));
+    const joined =
+      raw.length <= CLITIC && APOSTROPHE.test(text.slice(start - 2, start));
+
+    return tokens(raw).map((word) => ({
+      alone,
+      dotted,
+      fit,
+      joined,
+      raw,
+      word,
+    }));
   });
 };
 
@@ -532,6 +597,12 @@ const unmasked = (style: CSSStyleDeclaration): boolean =>
   style.backgroundImage === "none" &&
   (style.maskImage === "" || style.maskImage === "none");
 
+const paintsNoBox = (style: CSSStyleDeclaration): boolean =>
+  transparent(style.backgroundColor) &&
+  style.boxShadow === "none" &&
+  unmasked(style) &&
+  borderless(style);
+
 const drawsNoPseudo = (el: Element, pseudo: string): boolean => {
   const style = getComputedStyle(el, pseudo);
   const content = pseudoContent(el, pseudo);
@@ -539,13 +610,17 @@ const drawsNoPseudo = (el: Element, pseudo: string): boolean => {
   return (
     content === "" ||
     leadingNumber(style.opacity) === 0 ||
-    (content === '""' &&
-      transparent(style.backgroundColor) &&
-      style.boxShadow === "none" &&
-      unmasked(style) &&
-      borderless(style))
+    (content === '""' && paintsNoBox(style))
   );
 };
+
+const onlySigns = (el: Element): boolean =>
+  el.localName === "span" &&
+  el.children.length === 0 &&
+  !PSEUDO_TEXT.test(el.textContent ?? "") &&
+  paintsNoBox(getComputedStyle(el)) &&
+  drawsNoPseudo(el, "::before") &&
+  drawsNoPseudo(el, "::after");
 
 const holdsOnly = (at: Element, text: Text): boolean =>
   unmasked(getComputedStyle(at)) &&
@@ -554,7 +629,7 @@ const holdsOnly = (at: Element, text: Text): boolean =>
   [...at.children].every((kid) =>
     kid.contains(text)
       ? holdsOnly(kid, text)
-      : getComputedStyle(kid).display === "none"
+      : getComputedStyle(kid).display === "none" || onlySigns(kid)
   );
 
 const snug = (el: Element, text: Text): boolean => {
@@ -612,15 +687,33 @@ const isArticle = (words: readonly Word[], at: number): boolean => {
   );
 };
 
+const roomFor = (el: Element, pieces: readonly Piece[]): number => {
+  const said = pieces.filter((piece) => PSEUDO_TEXT.test(piece.text));
+
+  return said.length === 1 &&
+    said[0]?.node?.parentElement === el &&
+    getComputedStyle(el).display === "inline"
+    ? MAX_LINE
+    : MAX_WORDS;
+};
+
+const tooLong = (
+  words: readonly Word[],
+  missing: readonly Word[],
+  room: number
+): boolean =>
+  words.length > room ||
+  (words.length > MAX_WORDS && missing.length * 2 < words.length);
+
 const isLabel = (
   words: readonly Word[],
   missing: readonly Word[],
   named: readonly string[],
   floor: number
 ): boolean =>
-  words.length <= MAX_WORDS &&
   (words.every(
-    ({ word }, at) => LETTERS().test(word) || isArticle(words, at)
+    ({ joined, word }, at) =>
+      joined || LETTERS().test(word) || isArticle(words, at)
   ) ||
     sameScript(words, named, missing)) &&
   saysWords(missing) &&
@@ -687,9 +780,11 @@ const missingFrom = (
   named: readonly string[]
 ): Word[] =>
   words.filter(
-    ({ dotted, word }, at) =>
+    ({ dotted, joined, word }, at) =>
+      !joined &&
       !isArticle(words, at) &&
       !spelled(word, named) &&
+      words[at + 1]?.joined !== true &&
       !(dotted && named.some((part) => shortens(word, part))) &&
       !(CONJUNCTIONS.has(word) && AMPERSAND.test(name))
   );
@@ -743,6 +838,7 @@ const check = (el: Element): Finding | null => {
     unsure ||
     missing.length === 0 ||
     named.join("").includes(visible.join("")) ||
+    tooLong(words, missing, roomFor(el, state.pieces)) ||
     !isLabel(words, missing, named, floorOf(el, state.pieces, name))
   ) {
     return null;

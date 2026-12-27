@@ -57,6 +57,8 @@ const WORD_START = /(?<lead>^|[^\p{L}\p{N}\p{M}'’])(?<letter>\p{L})/gu;
 
 const SHOWN_ONLY: CheckVisibilityOptions = { contentVisibilityAuto: true };
 
+const PLAYERS: ReadonlySet<string> = new Set(["audio", "video"]);
+
 const EMBEDDED_CONTROLS = new Set([
   "textbox",
   "searchbox",
@@ -258,7 +260,7 @@ const selectedOptions = (el: Element): string =>
 
 const controlValue = (el: Element, role: string) => {
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    return el.value;
+    return hasText(el.value) ? el.value : placeholderOf(el);
   }
 
   if (el instanceof HTMLSelectElement) {
@@ -543,6 +545,10 @@ const contentName = (
   inLabelledby: boolean,
   ownText: boolean
 ): string => {
+  if (PLAYERS.has(tagOf(el))) {
+    return "";
+  }
+
   let text = ownText ? pseudoText(el, "::before", state) : "";
   let transform: string | null = null;
 

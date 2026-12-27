@@ -97,6 +97,9 @@ const TITLE_REASON =
 
 const LINE_MAX = 40;
 
+const BLANK_REASON =
+  "its content is a blank space, so browsers read the title only as a description";
+
 const UNLOADED_REASON =
   "its name is the alt of a hidden image that has not loaded yet";
 
@@ -363,6 +366,10 @@ const doubtOf = (
     return HIDDEN_WORDS_REASON;
   }
 
+  if (NAME_FROM_CONTENT.has(roleOf(el)) && filled(el, "title")) {
+    return BLANK_REASON;
+  }
+
   if (titledInside(el)) {
     return TITLE_REASON;
   }
@@ -446,6 +453,7 @@ const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
   [UNSURE_REASON, "Its name may come from shadow DOM"],
   [TOOLTIP_REASON, "Tooltip text often arrives on open"],
   [STATUS_REASON, "Often described by nearby text"],
+  [BLANK_REASON, "Named by a blank space, not its title"],
   [UNLOADED_REASON, "Named by an image that hasn't loaded"],
   [TITLE_REASON, "Its icon has a title that some browsers skip"],
   [GLYPH_REASON, GLYPH_LINE],

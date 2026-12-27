@@ -296,6 +296,7 @@ import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
 import { svgBudget, svgInk } from "../core/svg-ink";
 import type { Budget, SvgInk } from "../core/svg-ink";
+import { movedReach, partsStir } from "../core/svg-moves";
 import { capitalize, SVG_NS } from "../core/text";
 import {
   cornersOf,
@@ -8986,52 +8987,6 @@ const svgHolds = (
   );
 };
 
-const PAINTED = new Set([
-  "color",
-  "d",
-  "fill",
-  "fillOpacity",
-  "filter",
-  "opacity",
-  "rotate",
-  "scale",
-  "stroke",
-  "strokeDasharray",
-  "strokeDashoffset",
-  "strokeOpacity",
-  "strokeWidth",
-  "transform",
-  "translate",
-  "visibility",
-]);
-
-const SMIL = "animate, animateColor, animateMotion, animateTransform, set";
-
-const DASHES: ReadonlySet<string> = new Set([
-  "strokeDasharray",
-  "strokeDashoffset",
-]);
-
-const paintMoves = (
-  animations: readonly Animation[],
-  inked: boolean
-): boolean =>
-  animations.some(
-    ({ effect, playState }) =>
-      playState !== "finished" &&
-      playState !== "idle" &&
-      (!(effect instanceof KeyframeEffect) ||
-        effect
-          .getKeyframes()
-          .some((frame) =>
-            Object.keys(frame).some(
-              (key) => PAINTED.has(key) && (inked || !DASHES.has(key))
-            )
-          ))
-  );
-
-const newMoves = (): Map<Element, boolean> => new Map();
-
 const budgetOf = (ctx: RuleContext): Budget => {
   const budget = ctx.pass("contrast:svg-budget", svgBudget);
   const era = eraOf(ctx);
@@ -9044,58 +8999,25 @@ const budgetOf = (ctx: RuleContext): Budget => {
   return budget;
 };
 
-const svgMovesIn = (
-  svg: Element,
-  inked: boolean,
-  ctx: RuleContext
-): boolean => {
-  const known = ctx.pass(
-    inked ? "contrast:svg-moves" : "contrast:svg-moves-clear",
-    newMoves
-  );
-  let moves = known.get(svg);
-
-  if (moves === undefined) {
-    moves = svgMoves(svg, inked);
-    known.set(svg, moves);
-  }
-
-  return moves;
-};
-
-const svgMoves = (svg: Element, inked: boolean): boolean => {
-  if (svg.querySelector(SMIL) !== null) {
-    return true;
-  }
-
-  if (
-    paintMoves(
-      Element.prototype.getAnimations.call(svg, { subtree: true }),
-      inked
-    )
-  ) {
-    return true;
-  }
-
-  for (let at = parentOf(svg); at !== null; at = parentOf(at)) {
-    if (paintMoves(playingOn(at), inked)) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
 const strokedHolds = (
   node: Element,
   style: CSSStyleDeclaration,
-  { base: baseOf, fails, fg, need }: Judge,
+  { base: baseOf, el, fails, fg, need }: Judge,
   region: DOMRect | null,
   ctx: RuleContext
 ): boolean => {
-  const ink = svgInk(node, style, region, budgetOf(ctx));
+  const reach = region && movedReach(node, el, region);
 
-  if (ink === null || svgMovesIn(node, ink.tones.length > 0, ctx)) {
+  if (region !== null && reach === null) {
+    return false;
+  }
+
+  const ink = svgInk(node, style, reach, budgetOf(ctx));
+
+  if (
+    ink === null ||
+    partsStir(node, reach, { ctx, inked: ink.tones.length > 0 })
+  ) {
     return false;
   }
 
@@ -9115,12 +9037,19 @@ const strokedHolds = (
 
 const svgMisses = (
   node: Element,
-  style: CSSStyleDeclaration,
+  el: Element,
   rect: DOMRect,
   ctx: RuleContext
-): boolean =>
-  svgInk(node, style, rect, budgetOf(ctx))?.tones.length === 0 &&
-  !svgMovesIn(node, false, ctx);
+): boolean => {
+  const reach = movedReach(node, el, rect);
+
+  return (
+    reach !== null &&
+    svgInk(node, getComputedStyle(node), reach, budgetOf(ctx))?.tones.length ===
+      0 &&
+    !partsStir(node, reach, { ctx, inked: false })
+  );
+};
 
 const offFill = (
   node: Element,
@@ -9140,13 +9069,54 @@ const offFill = (
   );
 };
 
+const shadowReach = (svg: Element, el: Element, text: DOMRect): DOMRect => {
+  let by = 0;
+
+  for (
+    let at = parentOf(svg);
+    at !== null && !at.contains(el);
+    at = parentOf(at)
+  ) {
+    by += filterSpill(getComputedStyle(at).filter).by;
+  }
+
+  return by === 0
+    ? text
+    : new DOMRect(
+        text.left - by,
+        text.top - by,
+        text.width + by * 2,
+        text.height + by * 2
+      );
+};
+
+const steadyIn = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  { ctx, region }: { ctx: RuleContext; region: DOMRect }
+): boolean => {
+  const reach = movedReach(node, judge.el, region);
+
+  if (reach === null || partsStir(node, reach, { ctx, inked: true })) {
+    return false;
+  }
+
+  const held =
+    reach === region
+      ? !judge.fails
+      : svgHolds(node, style, judge, reach, budgetOf(ctx));
+
+  return held !== null && held !== judge.fails;
+};
+
 const drawnHolds = (
   node: Element,
   style: CSSStyleDeclaration,
   judge: Judge,
   { away, ctx }: { away: boolean; ctx: RuleContext }
 ): boolean => {
-  const region = away ? null : judge.text;
+  const region = away ? null : shadowReach(node, judge.el, judge.text);
 
   if (paintsAbove(node, judge.el)) {
     return strokedHolds(node, style, judge, region, ctx);
@@ -9154,7 +9124,21 @@ const drawnHolds = (
 
   const drawn = svgHolds(node, style, judge, region, budgetOf(ctx));
 
-  return drawn !== null && drawn !== judge.fails;
+  if (drawn === null || drawn === judge.fails) {
+    return false;
+  }
+
+  if (
+    region === null ||
+    steadyIn(node, style, judge, { ctx, region }) ||
+    svgMisses(node, judge.el, region, ctx)
+  ) {
+    return true;
+  }
+
+  const anywhere = svgHolds(node, style, judge, null, budgetOf(ctx));
+
+  return anywhere !== null && anywhere !== judge.fails;
 };
 
 const foreHazes = (node: Element, text: DOMRect): boolean =>
@@ -10229,6 +10213,24 @@ const shadedBy = (
   };
 };
 
+const lineMisses = (
+  node: Element,
+  { el, text }: Judge,
+  ctx: RuleContext
+): boolean => {
+  if (!(node instanceof SVGGeometryElement)) {
+    return false;
+  }
+
+  let svg: SVGElement = node;
+
+  while (svg.ownerSVGElement !== null) {
+    svg = svg.ownerSVGElement;
+  }
+
+  return svgMisses(svg, el, shadowReach(svg, el, text), ctx);
+};
+
 const besideHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -10259,6 +10261,10 @@ const besideHolds = (
 
   if (beside !== null) {
     return beside;
+  }
+
+  if (!(away || shadow) && lineMisses(node, judge, ctx)) {
+    return true;
   }
 
   if (spill !== undefined) {
@@ -11310,6 +11316,18 @@ const holdsBeside = (whole: Judge, ctx: RuleContext): Harmless => {
 
   return holds;
 };
+
+const noted =
+  (holds: Harmless): Harmless =>
+  (node, ...rest) => {
+    const held = holds(node, ...rest);
+
+    if (!held) {
+      LAST.blocker = node;
+    }
+
+    return held;
+  };
 
 const grownBy = (node: Element, { height, width }: DOMRect): number =>
   node instanceof HTMLElement && node.offsetWidth > 0 && node.offsetHeight > 0
@@ -12392,7 +12410,7 @@ const rangeHolds = (
 const SWEPT_MEDIA: ReadonlySet<string> = new Set([...PHOTOS, "canvas"]);
 
 const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
-  const beside = holdsBeside({ ...whole, pile: newPile() }, ctx);
+  const beside = noted(holdsBeside({ ...whole, pile: newPile() }, ctx));
 
   return (node, style, shadow, away, spill, at) => {
     const rect = at ?? whole.text;
@@ -14109,6 +14127,7 @@ type Kept = {
 type Seat = { node: Element; tone: Rgba };
 
 const LAST: {
+  blocker: Element | null;
   ground: Seat | null;
   held: boolean;
   painted: boolean;
@@ -14121,6 +14140,7 @@ const LAST: {
   strays: Set<Element>;
   tinted: boolean;
 } = {
+  blocker: null,
   ground: null,
   held: false,
   painted: false,
@@ -17097,30 +17117,32 @@ const resizes = (section: Element, ctx: RuleContext): boolean => {
   return resized;
 };
 
-const pictureOf = (el: Element, ctx: RuleContext): Element | null => {
+const picturesOf = (el: Element, ctx: RuleContext): Element[] => {
+  const pictures: Element[] = [];
+
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     const layer = readLayer(at, ctx);
 
     if (layer.image !== null) {
-      return at;
+      pictures.push(at);
     }
 
     if (layer.bg.a >= 1) {
-      return null;
+      break;
     }
   }
 
-  return null;
+  return pictures;
 };
 
-const unlaidFill = (el: Element, ctx: RuleContext): boolean => {
+const unlaidFill = (el: Element, ctx: RuleContext): Element | null => {
   const section = skippedIn(el);
 
-  return (
-    section !== null &&
+  return section !== null &&
     resizes(section, ctx) &&
-    (pictureOf(el, ctx) !== null || layeredIn(section, ctx))
-  );
+    (picturesOf(el, ctx).length > 0 || layeredIn(section, ctx))
+    ? section
+    : null;
 };
 
 const unlaidIn = (ctx: RuleContext): readonly Element[] =>
@@ -17128,14 +17150,201 @@ const unlaidIn = (ctx: RuleContext): readonly Element[] =>
     lazyBoxes(ctx).filter((section) => resizes(section, ctx))
   );
 
-const stretchedBy = (el: Element, ctx: RuleContext): readonly Element[] => {
-  const picture = pictureOf(el, ctx);
+const ROWS: ReadonlySet<string> = new Set([
+  "flex",
+  "grid",
+  "inline-flex",
+  "inline-grid",
+]);
 
-  return picture === null
-    ? []
-    : unlaidIn(ctx).filter(
-        (section) => picture.contains(section) && !section.contains(el)
-      );
+const paddingOf = (style: CSSStyleDeclaration, side: string): number =>
+  leadingNumber(style.getPropertyValue(`padding-${side}`)) || 0;
+
+const MAX_INSET = 32;
+
+const PINNED_SIDES = new Set(["absolute", "fixed", "sticky"]);
+
+const gapOf = (box: Element, side: "bottom" | "top"): number => {
+  const style = getComputedStyle(box);
+  const margin = leadingNumber(style.getPropertyValue(`margin-${side}`)) || 0;
+  const inset = PINNED_SIDES.has(style.position)
+    ? leadingNumber(style[side]) || 0
+    : 0;
+
+  return Math.min(MAX_INSET, Math.max(0, margin + inset));
+};
+
+const fillsUp = (box: Element, parent: Element): boolean => {
+  const style = getComputedStyle(parent);
+  const inner = box.getBoundingClientRect();
+  const outer = parent.getBoundingClientRect();
+
+  return (
+    ROWS.has(style.display) ||
+    (inner.height > 0 &&
+      inner.top <=
+        outer.top + paddingOf(style, "top") + gapOf(box, "top") + 2 &&
+      inner.bottom >=
+        outer.bottom - paddingOf(style, "bottom") - gapOf(box, "bottom") - 2)
+  );
+};
+
+const branchOf = (parent: Element, inner: Element): Element => {
+  let at = inner;
+
+  for (
+    let above = flatParentOf(at);
+    above !== null && above !== parent;
+    above = flatParentOf(at)
+  ) {
+    at = above;
+  }
+
+  return at;
+};
+
+const abreast = (box: Element, parent: Element, section: Element): boolean => {
+  const own = box.getBoundingClientRect();
+  const other = branchOf(parent, section).getBoundingClientRect();
+
+  return (
+    own.height > 0 &&
+    own.top <= other.top + gapOf(box, "top") + 1 &&
+    own.bottom >= other.bottom - gapOf(box, "bottom") - 1 &&
+    (other.height > 1 || fillsUp(box, parent))
+  );
+};
+
+const growsWith = (box: Element, section: Element): boolean => {
+  let at = box;
+
+  for (
+    let parent = flatParentOf(at);
+    parent !== null;
+    parent = flatParentOf(at)
+  ) {
+    if (holdsFlat(parent, section)) {
+      return abreast(at, parent, section);
+    }
+
+    if (!fillsUp(at, parent)) {
+      return false;
+    }
+
+    at = parent;
+  }
+
+  return false;
+};
+
+const tallAs = (style: CSSStyleDeclaration, height: number): boolean =>
+  leadingNumber(style.height) >= height - 1;
+
+const laysPseudo = (box: Element, rect: DOMRect): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const style = getComputedStyle(box, pseudo);
+
+    return (
+      !NO_CONTENT.has(style.content) &&
+      OUT_OF_FLOW.has(style.position) &&
+      leadingNumber(style.opacity) !== 0 &&
+      tallAs(style, rect.height) &&
+      (style.backgroundImage !== "none" ||
+        ((parseColor(style.backgroundColor)?.rgba.a ?? 1) > 0 &&
+          !tallAs(style, box.clientHeight)))
+    );
+  });
+
+const layersOver = (el: Element, ctx: RuleContext): Element[] => {
+  const rect = rectOf(el, ctx);
+  const hosts: Element[] = [];
+  let onFloor = false;
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (
+      !(style.maskImage === "" || style.maskImage === "none") ||
+      (!onFloor && laysPseudo(at, rect))
+    ) {
+      hosts.push(at);
+    }
+
+    onFloor ||= readLayer(at, ctx).bg.a >= 1;
+  }
+
+  return hosts;
+};
+
+const sharedWith = (el: Element, node: Element): Element | null => {
+  let at: Element | null = el;
+
+  while (at !== null && !holdsFlat(at, node)) {
+    at = flatParentOf(at);
+  }
+
+  return at;
+};
+
+const spans = (inner: DOMRect, outer: DOMRect): boolean =>
+  inner.top <= outer.top + 1 && inner.bottom >= outer.bottom - 1;
+
+const steadyUnder = (
+  node: Element,
+  shared: Element,
+  ctx: RuleContext
+): boolean => {
+  const layer = readLayer(node, ctx);
+  const box = node.getBoundingClientRect();
+
+  return (
+    layer.image === null &&
+    !PSEUDOS.some(
+      (pseudo) => !NO_CONTENT.has(getComputedStyle(node, pseudo).content)
+    ) &&
+    spans(
+      box,
+      getComputedStyle(node).position === "fixed"
+        ? new DOMRect(0, 0, window.innerWidth, window.innerHeight)
+        : shared.getBoundingClientRect()
+    )
+  );
+};
+
+type Later = { beside: boolean; sections: readonly Element[] };
+
+const NOT_LATER: Later = { beside: false, sections: [] };
+
+const movedBy = (el: Element, ctx: RuleContext): Later => {
+  const unlaid = unlaidIn(ctx).filter((section) => !holdsFlat(section, el));
+
+  if (unlaid.length === 0) {
+    return NOT_LATER;
+  }
+
+  const { blocker, ground, strays } = LAST;
+  const painters = new Set(
+    [...strays, blocker, ground?.node ?? null].filter((node) => node !== null)
+  );
+  const beside = layersOver(el, ctx);
+
+  for (const node of painters) {
+    const shared = sharedWith(el, node);
+
+    if (shared !== null && !steadyUnder(node, shared, ctx)) {
+      beside.push(shared);
+    }
+  }
+
+  const movesIn = (boxes: readonly Element[]): Element[] =>
+    unlaid.filter((section) =>
+      boxes.some((box) => holdsFlat(box, section) || growsWith(box, section))
+    );
+
+  return {
+    beside: movesIn(beside).length > 0,
+    sections: movesIn([...beside, ...picturesOf(el, ctx)]),
+  };
 };
 
 const failsAnywhere = (el: Element, ctx: RuleContext): boolean => {
@@ -17274,23 +17483,34 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
   const unlaid = outgrown(el, () => rectOf(el, ctx));
 
   if (unlaid === null) {
+    LAST.blocker = null;
+    LAST.ground = null;
+    LAST.strays = new Set();
+
     const found = checkNow(el, ctx);
 
     if (found?.tier !== "certain") {
       return found;
     }
 
-    const later = stretchedBy(el, ctx);
+    const later = movedBy(el, ctx);
 
-    if (later.length > 0 && !failsAnywhere(el, ctx)) {
-      for (const section of later) {
+    if (
+      later.sections.length > 0 &&
+      (later.beside || !failsAnywhere(el, ctx))
+    ) {
+      for (const section of later.sections) {
         wakeOnShown(section, el, ctx);
       }
 
       return asked(found);
     }
 
-    if (unlaidFill(el, ctx)) {
+    const holder = unlaidFill(el, ctx);
+
+    if (holder !== null) {
+      wakeOnShown(holder, el, ctx);
+
       return asked(found);
     }
 

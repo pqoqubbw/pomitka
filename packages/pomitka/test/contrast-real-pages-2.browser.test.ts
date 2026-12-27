@@ -906,7 +906,7 @@ const CASES: readonly { name: string; html: string }[] = [
         <li style="position: relative; width: 614px">
           <button type="button" style="all: unset; position: relative; display: block; width: 100%; overflow: hidden; padding: 20px 24px; box-sizing: border-box; border-radius: 22px; background: rgb(255, 255, 255)">
             <span data-expect="contrast:review" style="display: block; color: rgb(36, 36, 36)">Stop chasing a time over email</span>
-            <span data-expect="contrast:review" style="display: block; color: rgb(170, 170, 170); font-size: 16px; line-height: 22px">Four people, three time zones</span>
+            <span data-expect="contrast:certain" style="display: block; color: rgb(170, 170, 170); font-size: 16px; line-height: 22px">Four people, three time zones</span>
           </button>
           <span aria-hidden="true" style="pointer-events: none; position: absolute; inset: 0; z-index: 1">
             <svg aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible">
@@ -915,7 +915,7 @@ const CASES: readonly { name: string; html: string }[] = [
           </span>
         </li>
       </ol>`,
-    name: "cal.com story rows under a ring that blinks through visibility",
+    name: "cal.com story rows under a ring that blinks through visibility, whose half reaches only the longer row",
   },
   {
     html: `

@@ -1,7 +1,7 @@
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { tagOf } from "./dom";
-import { inertFilter, visibleShadow } from "./fills";
+import { filterSpill, inertFilter, visibleShadow } from "./fills";
 import { byIdIn, rootOf } from "./ids";
 import type { IdRoot } from "./ids";
 import { GRADIENTS } from "./keywords";
@@ -66,8 +66,12 @@ type Walk = {
 
 type Spots = { boxes: Map<Element, DOMRect | null>; region: DOMRect };
 
+const SOFT_ONLY = /^(?:(?:blur|drop-shadow)\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
+
 const plain = (s: CSSStyleDeclaration): boolean =>
-  inertFilter(s.filter) &&
+  inertFilter(s.filter) && unmixed(s);
+
+const unmixed = (s: CSSStyleDeclaration): boolean =>
   s.mixBlendMode === "normal" &&
   MARKERS.every((marker) => s[marker] === "none" || s[marker] === "");
 
@@ -961,6 +965,35 @@ const shapeInk = (
   );
 };
 
+const softMisses = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  { budget, region }: Walk
+): boolean => {
+  const screen = el instanceof SVGGeometryElement ? el.getScreenCTM() : null;
+
+  if (
+    region === null ||
+    screen === null ||
+    !SOFT_ONLY.test(s.filter) ||
+    !unmixed(s) ||
+    timed(el)
+  ) {
+    return false;
+  }
+
+  const by = filterSpill(s.filter).by * Math.max(1, singular(screen)[0]);
+  const near = new DOMRect(
+    region.left - by,
+    region.top - by,
+    region.width + by * 2,
+    region.height + by * 2
+  );
+  const stroked = s.strokeWidth !== "0px" && s.strokeWidth !== "0";
+
+  return liesAway(el, s, stroked, near, null) || traced(el, s, near, budget);
+};
+
 const nodeInk = (el: Element, walk: Walk): boolean => {
   if (knownAway(el, walk)) {
     return true;
@@ -983,7 +1016,7 @@ const nodeInk = (el: Element, walk: Walk): boolean => {
   }
 
   if (!plain(s)) {
-    return false;
+    return !overspent(walk) && softMisses(el, s, walk);
   }
 
   const alpha = walk.alpha * Number(s.opacity);

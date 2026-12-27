@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, REPLAYS } from "./helpers";
 import { settle } from "./settle";
 
 const twoFrames = async (): Promise<void> => {
@@ -254,4 +254,220 @@ describe("contrast in a section the browser has not laid out yet", () => {
       expect(seen).toStrictEqual([first, last, last]);
     }
   );
+
+  const FADE =
+    "background: linear-gradient(rgb(248, 250, 252) 60%, rgb(11, 16, 32) 85%)";
+  const WORDS = `<p id="t" style="position: relative; margin: 0; height: 200px; color: ${WHITE}">Onboarding meeting</p>`;
+  const TALL = `<section style="${LAZY}"><div style="height: 1800px"></div></section>`;
+
+  it.each([
+    [
+      "with a sheer gradient of its own",
+      `<div style="${FADE}">${TALL}<footer style="background: linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0))">${WORDS}</footer></div>`,
+    ],
+    [
+      "on a layer behind both",
+      `<div style="position: relative"><div style="position: absolute; inset: 0; ${FADE}"></div>${TALL}${WORDS}</div>`,
+    ],
+    [
+      "on a pseudo-element behind both",
+      `<style>.w { position: relative } .w::before { content: ""; position: absolute; inset: 0; ${FADE} }</style><div class="w">${TALL}${WORDS}</div>`,
+    ],
+    [
+      "in one box with content that hangs in an element without a box, as in Astro islands",
+      `<div style="${FADE}"><section style="${LAZY}"><div style="display: contents"><div style="height: 1800px"></div></div></section>${WORDS}</div>`,
+    ],
+    [
+      "in a sidebar as tall as the column of the section",
+      `<div style="display: flex"><aside style="width: 300px; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside><main style="flex: 1">${TALL}</main></div>`,
+    ],
+    [
+      "in a sidebar set in from the edges",
+      `<div style="display: flex"><aside style="margin: 8px; width: 300px; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside><main style="flex: 1">${TALL}</main></div>`,
+    ],
+    [
+      "in a sidebar one box deeper",
+      `<div style="display: flex"><div style="display: flex"><aside style="width: 300px; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside></div><main style="flex: 1">${TALL}</main></div>`,
+    ],
+    [
+      "in a sidebar as tall as its grid cell",
+      `<div style="display: grid; grid-template-columns: 300px 1fr"><div><aside style="height: 100%; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside></div><main>${TALL}</main></div>`,
+    ],
+    [
+      "in a panel pinned to both ends of the page",
+      `<div style="position: relative"><aside style="position: absolute; top: 0; bottom: 0; width: 300px; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside><main style="margin-left: 300px">${TALL}<div style="height: 200px"></div></main></div>`,
+    ],
+    [
+      "in a table cell beside it",
+      `<table style="width: 100%; border-collapse: collapse"><tr><td style="width: 300px; padding: 0; vertical-align: bottom; ${FADE}">${WORDS}</td><td style="padding: 0">${TALL}</td></tr></table>`,
+    ],
+    [
+      "on a layer in a sidebar",
+      `<div style="display: flex"><aside style="width: 300px; position: relative; display: flex; align-items: flex-end"><div style="position: absolute; inset: 0; ${FADE}"></div>${WORDS}</aside><main style="flex: 1">${TALL}</main></div>`,
+    ],
+  ])(
+    "asks about light words beside a section, then passes them: %s",
+    async (name, page) => {
+      document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>${page}`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const after = REPLAYS || name.startsWith("in ") ? [] : ["t:review"];
+      const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+      expect(seen).toStrictEqual([["t:review"], after, after]);
+    }
+  );
+
+  it.each([
+    ["in a flex row", "display: flex", "", "200px 900px"],
+    ["in a flex row, without a width yet", "display: flex", "", "0 900px"],
+    ["in a float", "", "float: left", "200px 900px"],
+    ["that fits its content", "", "", "200px 900px; width: fit-content"],
+    [
+      "in a column that lines up its items at the start",
+      "display: flex; flex-direction: column; align-items: flex-start",
+      "",
+      "200px 900px",
+    ],
+  ])(
+    "asks about light words past the side of a dark section that can widen, then passes them: %s",
+    async (_, outer, inner, size) => {
+      document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+        <div style="${outer}"><div style="${inner}"><section style="content-visibility: auto; contain-intrinsic-size: ${size}; ${NAVY}">
+          <p id="t" style="margin: 0; padding-left: 250px; white-space: nowrap; color: ${WHITE}">Words that sit here</p>
+          <div style="width: 700px; height: 600px"></div>
+        </section></div></div>`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+      expect(seen).toStrictEqual([["t:review"], [], []]);
+    }
+  );
+
+  it("fails light words past the side of a dark section that fills its column", async () => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+      <div style="display: flex; flex-direction: column; max-width: 240px"><section style="content-visibility: auto; contain-intrinsic-size: 200px 900px; ${NAVY}">
+        <p id="t" style="margin: 0; padding-left: 250px; white-space: nowrap; color: ${WHITE}">Words that sit here</p>
+      </section></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(tiers()).toStrictEqual(["t:certain"]);
+  });
+
+  it("asks about light words beside a section in a shadow root, then passes them", async () => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+      <div style="${FADE}"><div></div>${WORDS}</div>`;
+
+    document
+      .querySelector("div > div:empty")
+      ?.attachShadow({ mode: "open" })
+      .append(document.createRange().createContextualFragment(TALL));
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+    expect(seen).toStrictEqual([["t:review"], [], []]);
+  });
+
+  it.each([
+    [
+      "a short bar over the section",
+      `<style>.w { position: relative } .w::before { content: ""; position: absolute; top: 0; width: 60px; height: 3px; background: rgb(11, 16, 32) }</style><div class="w">${TALL}${WORDS}</div>`,
+    ],
+    [
+      "a white layer behind both",
+      `<div style="position: relative"><div style="position: absolute; inset: 0; background: rgb(250, 250, 250)"></div>${TALL}${WORDS}</div>`,
+    ],
+    [
+      "a white layer fixed to the window",
+      `<div style="position: fixed; inset: 0; background: rgb(250, 250, 250)"></div>${TALL}${WORDS}`,
+    ],
+  ])("fails light words at once with %s", async (_, page) => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>${page}`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+    expect(seen).toStrictEqual([["t:certain"], ["t:certain"], ["t:certain"]]);
+  });
+
+  it("fails light words above a section on screen that a decoration hangs out of", async () => {
+    document.body.innerHTML = `<div style="position: relative; background: linear-gradient(rgb(255, 255, 255), rgb(241, 245, 249))">${WORDS}
+      <section style="position: relative; content-visibility: auto; contain-intrinsic-size: auto 600px"><div style="height: 600px"></div><div style="position: absolute; bottom: -120px; width: 300px; height: 300px"></div></section></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(tiers()).toStrictEqual(["t:certain"]);
+  });
+
+  it.each([
+    [
+      "that starts with a style element, as on pulsetto.tech",
+      `<style></style><div style="position: relative; height: 700px; ${NAVY}"><div style="position: absolute; inset: 0"></div><p id="t" style="position: relative; margin: 0; color: ${DIM}">What changes for you</p></div>`,
+    ],
+    [
+      "with a slide past its side, as on airbus.com",
+      `<div style="position: relative; overflow-x: auto; height: 700px; background: ${WHITE}"><p id="t" style="position: absolute; left: 110%; margin: 0; width: 200px; color: rgb(170, 170, 170)">What changes for you</p></div>`,
+    ],
+  ])(
+    "keeps failing words in a section %s, once it scrolls away",
+    async (_name, html) => {
+      document.body.innerHTML = `<section style="content-visibility: auto; contain-intrinsic-size: auto 900px">${html}</section><div style="height: 9000px"></div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      await expect(scrolledTo(1)).resolves.toStrictEqual(["t:certain"]);
+
+      await scrolledTo(8000);
+      document.querySelector("#t")?.append(" and more");
+
+      await expect(scrolledTo(8000)).resolves.toStrictEqual(["t:certain"]);
+      await expect(scrolledTo(0)).resolves.toStrictEqual(["t:certain"]);
+    }
+  );
+
+  it("asks again when a section it has seen grows out of view", async () => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+      <div style="${FADE}"><section style="content-visibility: auto; contain-intrinsic-size: auto 40px"><div id="feed" style="min-height: 300px"></div></section>${WORDS}<div style="height: 60px"></div></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+    await scrolledTo(BELOW);
+    await scrolledTo(0);
+
+    document
+      .querySelector("#feed")
+      ?.insertAdjacentHTML("beforeend", '<div style="height: 1800px"></div>');
+
+    await settle(engine);
+
+    const seen = [tiers(), await scrolledTo(BELOW)];
+
+    expect(seen).toStrictEqual([["t:review"], []]);
+  });
+
+  it("fails light words once a section turns out as tall as its placeholder", async () => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+      <div style="background: linear-gradient(rgb(255, 255, 255) 90%, rgb(0, 0, 0) 99%)">
+        <section style="content-visibility: auto; contain-intrinsic-size: auto 1800px"><div style="height: 1800px"></div></section>${WORDS}<div style="height: 20px"></div></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+    expect(seen).toStrictEqual([["t:review"], ["t:certain"], ["t:certain"]]);
+  });
 });
