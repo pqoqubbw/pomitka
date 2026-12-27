@@ -292,5 +292,11 @@
     "kind": "guard",
     "source": "if (index.names.size === 0) { return false; }",
     "reason": "A lookup in an empty map of names finds nothing, so the function returns false either way. The guard only saves computing the name."
+  },
+  {
+    "file": "target",
+    "kind": "guard",
+    "source": "if (row === null) { return false; }",
+    "reason": "besideText gets its item from rowOf, which returns an element only when it has a parent, so the row is never null."
   }
 ]

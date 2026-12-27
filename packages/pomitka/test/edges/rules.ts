@@ -212,6 +212,12 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
     },
     {
       expect: { "#a": "certain", "#b": "certain" },
+      html: '<div style="display:flex;flex-direction:column;gap:4px;width:200px;font:12px/12px sans-serif">Company<a id="a" href="/about">About</a><a id="b" href="/press">Press</a></div>',
+      name: "footer links stacked under a word in a flex column",
+      why: "the word is on a line of its own, so the links are in no sentence",
+    },
+    {
+      expect: { "#a": "certain", "#b": "certain" },
       html: '<div role="tablist"><div role="tab" tabindex="0" style="width:300px;height:36px;font:14px/20px sans-serif">notes.md <button id="a" aria-label="Pin" style="width:14px;height:14px;padding:0;border:0"></button><button id="b" aria-label="Close" style="width:14px;height:14px;padding:0;border:0"></button></div></div>',
       name: "icon buttons after the label of an editor tab",
       why: "the label belongs to the tab, it is no sentence around the buttons",

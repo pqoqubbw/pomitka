@@ -1488,7 +1488,7 @@ const besideText = (t: Entry, item: Element): boolean => {
   let budget = ROW_LIMIT;
   let length = 0;
 
-  if (!row) {
+  if (row === null) {
     return false;
   }
 
