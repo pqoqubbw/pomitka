@@ -33,6 +33,12 @@ const bar = (label: string, verdict = ""): string => `
     <div style="height: 300px"></div>
   </div>`;
 
+const overBox = (box: string, color: string, verdict: string): string => `
+  <div style="position: relative; height: 200px; margin: 10px">
+    <div style="position: absolute; left: -10px; top: -10px; width: 400px; height: 260px${box}</div>
+    <p style="position: absolute; left: 20px; top: 20px; margin: 0; color: ${color}" ${verdict}>Onboarding meeting</p>
+  </div>`;
+
 const PANES = `
   <style>
     .panes { position: relative; display: flex; gap: 4px; padding: 4px; background: #030712; }
@@ -291,5 +297,22 @@ describe("contrast on patterns reduced from real pages", () => {
       "certain",
       REPLAYS ? 1.03 : 1,
     ]);
+  });
+
+  it("huly.io light words over an empty box that gets its video on scroll", async () => {
+    document.body.innerHTML = `<section style="background: rgb(246, 246, 246); font: 18px/24px Arial">
+      ${overBox('">', "#fff", UNSURE)}
+      ${overBox('">', "rgb(170, 170, 170)", FAILS)}
+      ${overBox('; height: 10px">', "#fff", FAILS)}
+      ${overBox('; background: rgb(250, 250, 250)">', "#fff", FAILS)}
+      ${overBox('"><b></b>', "#fff", FAILS)}
+      ${overBox('; position: relative">', "#fff", FAILS)}
+      ${overBox('">', "#fff; background: rgb(246, 246, 246)", FAILS)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });

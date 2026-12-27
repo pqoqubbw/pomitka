@@ -455,6 +455,9 @@ const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
 const LAZY_REASON =
   "the browser has not laid out its section yet, so its background may change";
 
+const SLOT_REASON =
+  "the text can hardly be seen over an empty box, so a picture may still load there";
+
 const FAINT_REASON = "it is almost faded out, so it may still be fading in";
 
 const WORDS_REASON =
@@ -17034,6 +17037,8 @@ const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
   }
 };
 
+const SLOTS: ReadonlySet<string> = new Set(["div", "figure", "span"]);
+
 const newLayered = (): Map<Element, boolean> => new Map();
 
 const layeredIn = (section: Element, ctx: RuleContext): boolean => {
@@ -17130,6 +17135,50 @@ const restsBelow = (el: Element, ctx: RuleContext): boolean => {
 const meetsLater = (el: Element, ctx: RuleContext): boolean =>
   opensBehind(ctx) && pinHolder(el) === null && restsBelow(el, ctx);
 
+const isSlot = (node: Element, rect: DOMRect, ctx: RuleContext): boolean => {
+  if (node.childNodes.length > 0 || !SLOTS.has(node.localName)) {
+    return false;
+  }
+
+  const style = styleOf(node);
+  const { bg, image } = readLayer(node, ctx);
+
+  return (
+    style.position === "absolute" &&
+    bg.a === 0 &&
+    image === null &&
+    boxHolds(rectOf(node, ctx), rect)
+  );
+};
+
+const overSlot = (el: Element, ctx: RuleContext): boolean => {
+  const rect = rectOf(el, ctx);
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (readLayer(at, ctx).bg.a >= 1) {
+      return false;
+    }
+
+    for (
+      let node = at.previousElementSibling;
+      node !== null;
+      node = node.previousElementSibling
+    ) {
+      if (isSlot(node, rect, ctx)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+};
+
+const mayGetPicture = (
+  el: Element,
+  found: Finding,
+  ctx: RuleContext
+): boolean => Number(found.data?.ratio) < BLANK_RATIO && overSlot(el, ctx);
+
 const asked = (found: Finding | null): Finding | null =>
   found?.tier === "certain" ? unlaidOf(found) : found;
 
@@ -17145,6 +17194,10 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
 
     if (unlaidFill(el, ctx)) {
       return asked(found);
+    }
+
+    if (mayGetPicture(el, found, ctx)) {
+      return { ...found, reason: SLOT_REASON, tier: "review" };
     }
 
     return meetsLater(el, ctx)
@@ -17286,6 +17339,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
   [LAZY_REASON]: "Its section is not laid out yet",
+  [SLOT_REASON]: "A picture may still load under it",
   [FAINT_REASON]: "It is almost faded out",
   [SCHEME_REASON]: "The background follows the color scheme",
   [BEHIND_REASON]: "A backdrop shows through",
