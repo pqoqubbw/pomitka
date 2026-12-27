@@ -63,6 +63,9 @@ import {
   chainOf,
   compose,
   hullLayers,
+  DISABLED_CLASS,
+  DISABLED_MARK,
+  INACTIVE_CLASS,
   svgMisses,
   IMAGE_REASON,
   walkChain,
@@ -102,7 +105,12 @@ type Content =
   | { kind: "graphic"; graphic: Graphic }
   | { kind: "empty" };
 
-type Target = { el: Element; allowed: readonly Element[] };
+type Target = {
+  el: Element;
+  allowed: readonly Element[];
+  owner: Element;
+  visual: Element;
+};
 
 const RULE_ID = "non-text-contrast";
 
@@ -194,6 +202,7 @@ const REASONS = {
   children: "something inside the control also paints",
   colors: "the icon uses more than one color",
   context: "the icon color comes from context paint",
+  disabled: "the control looks disabled, and inactive components are exempt",
   drawn: "nothing on the control itself draws it, a neighbor may",
   filter: "a filter changes the icon color",
   hairline: "the edge is thinner than a pixel",
@@ -2185,6 +2194,36 @@ const sameBackUnder =
     );
   };
 
+const SPACES = /\s+/u;
+
+const TOGGLE =
+  'input[type="checkbox" i], input[type="radio" i], [role="checkbox" i], [role="radio" i], [role="switch" i], [role="tab" i], [aria-checked], [aria-expanded], [aria-pressed], [aria-selected]';
+
+const marksDisabled = (node: Element, toggles: boolean): boolean =>
+  matchesOf(node, DISABLED_MARK) ||
+  (attrOf(node, "class") ?? "")
+    .split(SPACES)
+    .some(
+      (token) =>
+        DISABLED_CLASS.test(token) && !(toggles && INACTIVE_CLASS.test(token))
+    );
+
+const looksDisabled = (el: Element, toggles: boolean): boolean => {
+  let node: Element | null = el;
+
+  while (node !== null) {
+    if (marksDisabled(node, toggles)) {
+      return true;
+    }
+
+    const parent: Element | null = parentOf(node);
+
+    node = parent?.childElementCount === 1 ? parent : null;
+  }
+
+  return false;
+};
+
 const decide = (
   target: Target,
   rect: DOMRect,
@@ -2201,6 +2240,13 @@ const decide = (
 
   if (outOfReach(target.el, rect)) {
     return null;
+  }
+
+  const { owner, visual } = target;
+  const toggles = matchesOf(owner, TOGGLE);
+
+  if (looksDisabled(owner, toggles) || looksDisabled(visual, toggles)) {
+    return review(REASONS.disabled, data);
   }
 
   if (reason !== undefined) {
@@ -2493,7 +2539,7 @@ const iconFinding = (
   }
 
   return decide(
-    { allowed: [control, owner], el: graphic.el },
+    { allowed: [control, owner], el: graphic.el, owner, visual: control },
     rect,
     { back: colors.bg, data, ratio, reasons },
     ctx
@@ -2810,7 +2856,7 @@ const choiceFinding = (
   const allowed = owner === visual ? [visual] : [visual, owner];
 
   return decide(
-    { allowed, el: visual },
+    { allowed, el: visual, owner, visual },
     rect,
     { back: scene.outside, data, ratio, reasons },
     ctx
@@ -3157,6 +3203,7 @@ const LINES: Record<string, string> = {
   [REASONS.children]: "Something inside it also paints",
   [REASONS.colors]: "It uses more than one color",
   [REASONS.context]: "Its color comes from context paint",
+  [REASONS.disabled]: "Looks disabled, which is exempt",
   [REASONS.drawn]: "A neighbor may draw its edge",
   [REASONS.filter]: "A filter changes its color",
   [REASONS.hairline]: "Its edge is thinner than a pixel",

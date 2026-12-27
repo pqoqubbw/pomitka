@@ -1,4 +1,4 @@
-import { parentOf } from "../core/el";
+import { matchesOf, parentOf } from "../core/el";
 import { filterSpill, flareOf } from "../core/fills";
 
 type Box = {
@@ -13,6 +13,13 @@ const NON_SPACE = /\S/u;
 const EDGE_SLACK = 1;
 
 const FIELDS: ReadonlySet<string> = new Set(["input", "select", "textarea"]);
+
+const PRESSABLE = 'a[href], button, [role="button" i], [role="link" i]';
+
+const STATEFUL =
+  '[aria-pressed], [role="checkbox" i], [role="radio" i], [role="switch" i], [role="slider" i], [role="tab" i]';
+
+const ICONS = "svg, img, i";
 
 const OUT_OF_FLOW: ReadonlySet<string> = new Set([
   "absolute",
@@ -124,8 +131,30 @@ const upOf = (el: Element): Element | null => {
   return top instanceof ShadowRoot ? top.host : null;
 };
 
-const bearsText = (el: Element): boolean => {
-  if (FIELDS.has(el.localName)) {
+const inkBox = (el: Element): Box | null => {
+  const box = boxOf(el);
+
+  if (box !== null || !matchesOf(el, PRESSABLE)) {
+    return box;
+  }
+
+  for (const icon of el.querySelectorAll(ICONS)) {
+    const inner = boxOf(icon);
+
+    if (inner !== null) {
+      return inner;
+    }
+  }
+
+  return null;
+};
+
+const bearsInk = (el: Element): boolean => {
+  if (
+    FIELDS.has(el.localName) ||
+    matchesOf(el, STATEFUL) ||
+    matchesOf(el, PRESSABLE)
+  ) {
     return true;
   }
 
@@ -143,9 +172,10 @@ const bearsText = (el: Element): boolean => {
 
 export type { Box };
 export {
-  bearsText,
+  bearsInk,
   boxOf,
   encloses,
+  inkBox,
   meets,
   OUT_OF_FLOW,
   paintOf,

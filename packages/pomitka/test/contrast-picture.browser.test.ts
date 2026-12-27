@@ -137,10 +137,10 @@ describe("contrast over a picture the browser stretches", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("reads the empty GIF that holds the place of a lazy picture, and leaves a moving or cut one for review (backtrace.io)", async () => {
+  it("passes text over the empty GIF that holds the place of a lazy picture, never fails it for certain, and leaves a moving or cut GIF for review (backtrace.io)", async () => {
     document.body.innerHTML = [
       waiting(EMPTY_GIF, "#222", ""),
-      waiting(EMPTY_GIF, "#aaa", "contrast:certain"),
+      waiting(EMPTY_GIF, "#aaa", "contrast:review"),
       waiting(MOVING_GIF, "#222", "contrast:review"),
       waiting(CUT_GIF, "#222", "contrast:review"),
     ].join("");

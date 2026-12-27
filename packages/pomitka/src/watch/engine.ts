@@ -53,9 +53,10 @@ import type {
 import { createDispatch } from "./dispatch";
 import type { Dispatch } from "./dispatch";
 import {
-  bearsText,
+  bearsInk,
   boxOf,
   encloses,
+  inkBox,
   meets,
   OUT_OF_FLOW,
   paintOf,
@@ -211,6 +212,8 @@ const BATCH_MS = 250;
 const SMALL_STORE = 2000;
 const IGNORE_ATTR = "data-pomitka-ignore";
 const SWEEP_MS = 60_000;
+
+const LOAD_WAIT_MS = 10_000;
 const TRIGGER_TEXT = 24;
 const FIRST_PRIORITY = 5;
 const CATCH_UP_MS = 1000;
@@ -892,6 +895,8 @@ const createEngine = (options: EngineOptions): Engine => {
   let lastFull = 0;
   let changedSinceFull = false;
   let sweepTimer = 0;
+  let loadTimer = 0;
+  let loadStuck = false;
   let pageStale = false;
   let waitingStale = false;
   let syncing = false;
@@ -2187,13 +2192,13 @@ const createEngine = (options: EngineOptions): Engine => {
     const flagged = new Set<Element>();
 
     for (const { el } of issues.values()) {
-      if (el.isConnected && !skip.has(el) && bearsText(el)) {
+      if (el.isConnected && !skip.has(el) && bearsInk(el)) {
         flagged.add(el);
       }
     }
 
     return [...flagged].filter((node) => {
-      const box = boxOf(node);
+      const box = inkBox(node);
 
       return box !== null && meets(box, areas);
     });
@@ -2214,7 +2219,7 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       for (const el of [scope, ...nodesOf(scope, skip)]) {
-        const box = bearsText(el) ? boxOf(el) : null;
+        const box = bearsInk(el) ? inkBox(el) : null;
 
         if (box !== null && meets(box, areas)) {
           found.push(el);
@@ -2822,18 +2827,35 @@ const createEngine = (options: EngineOptions): Engine => {
     Math.min(staleLast + CATCH_UP_MS, staleSince + CATCH_UP_MAX_MS);
 
   const onWindowLoad = (): void => {
+    window.clearTimeout(loadTimer);
+    loadTimer = 0;
     documentDirty = true;
     schedule();
   };
 
-  const checkDocument = (draft: Draft, improve: boolean): void => {
-    if (!whole()) {
-      return;
+  const onLoadWait = (): void => {
+    loadStuck = DOC.readyState(document) !== "loading";
+    onWindowLoad();
+  };
+
+  const stillLoading = (): boolean => {
+    if (DOC.readyState(document) === "complete") {
+      return false;
     }
 
-    if (DOC.readyState(document) !== "complete") {
-      window.addEventListener("load", onWindowLoad, { once: true });
+    window.addEventListener("load", onWindowLoad, { once: true });
 
+    if (loadStuck) {
+      return false;
+    }
+
+    loadTimer ||= window.setTimeout(onLoadWait, LOAD_WAIT_MS);
+
+    return true;
+  };
+
+  const checkDocument = (draft: Draft, improve: boolean): void => {
+    if (!whole() || stillLoading()) {
       return;
     }
 
@@ -4692,6 +4714,7 @@ const createEngine = (options: EngineOptions): Engine => {
     waitingHosts.clear();
     cvFallback.disconnect();
     window.clearTimeout(sweepTimer);
+    window.clearTimeout(loadTimer);
     window.clearTimeout(timer);
     window.clearTimeout(resizeTimer);
 
@@ -4883,4 +4906,4 @@ const createEngine = (options: EngineOptions): Engine => {
 };
 
 export type { Engine };
-export { createEngine, MINOR_WAIT_MS, QUIET_MS };
+export { createEngine, LOAD_WAIT_MS, MINOR_WAIT_MS, QUIET_MS };

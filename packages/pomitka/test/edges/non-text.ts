@@ -126,6 +126,30 @@ const BOXES: readonly EdgeCase[] = [
     why: "the border is the only edge, 1.61:1 < 3:1, Understanding 1.4.11 checkbox example",
   },
   {
+    expect: { "#t": "certain" },
+    html: box("border:2px dashed #ccc;background:#fff"),
+    name: "custom checkbox with a #ccc border, dashed",
+    why: "the border is the only edge, 1.61:1 < 3:1, Understanding 1.4.11 checkbox example",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: box(
+      "border:1px solid #ccc;background:#fff",
+      'role="checkbox" aria-checked="false" tabindex="0" class="box--inactive"'
+    ),
+    name: "unchecked checkbox with an inactive class",
+    why: "the class says it is off, not that it is disabled",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: box(
+      "border:1px solid #ccc;border-radius:50%;background:#fff",
+      'role="radio" aria-checked="false" tabindex="-1" class="radio--inactive"'
+    ),
+    name: "unchecked radio with an inactive class and a roving tabindex",
+    why: "the arrow keys reach it, so it works",
+  },
+  {
     expect: { "#t": "none" },
     html: box("border:1px solid #767676;background:#fff"),
     name: "checkbox border at 4.54:1",
@@ -847,6 +871,30 @@ const ICONS: readonly EdgeCase[] = [
     ),
     name: "aria-disabled icon link",
     why: "inactive",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<button type="button" id="t" class="arrow is-disabled" aria-label="Previous" style="${ICON_BUTTON}color:#d4d4d8">${STROKE}</button>`
+    ),
+    name: "code27.co carousel arrow with an is-disabled class",
+    why: "it looks inactive at the first slide, but nothing in the markup says so",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<ul><li class="page-item disabled"><a href="#p" id="t" aria-label="Previous" style="${ICON_BUTTON}color:#d4d4d8">${STROKE}</a></li></ul>`
+    ),
+    name: "Bootstrap pagination arrow in a disabled item",
+    why: "the class sits on the item that holds only this link",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<form class="autocomplete-disabled"><p>Search the shop</p><button type="button" id="t" aria-label="Search" style="${ICON_BUTTON}color:#d4d4d8">${STROKE}</button></form>`
+    ),
+    name: "icon button in a form with autocomplete-disabled",
+    why: "the class is about the form, not about the button",
   },
   {
     expect: { "#t": "review" },

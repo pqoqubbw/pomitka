@@ -321,7 +321,8 @@ const arriving = (img: HTMLImageElement): boolean =>
   (img.naturalWidth === 0 &&
     !filled(img, "src") &&
     !filled(img, "srcset") &&
-    img.getAttributeNames().some((name) => DEFERRED.test(name)));
+    (img.loading === "lazy" ||
+      img.getAttributeNames().some((name) => DEFERRED.test(name))));
 
 const naming = (img: Element): img is HTMLImageElement =>
   img instanceof HTMLImageElement &&

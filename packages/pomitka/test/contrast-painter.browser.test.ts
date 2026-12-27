@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { DOUBT_MS, contrast } from "../src/rules/contrast";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS } from "./helpers";
@@ -127,6 +128,64 @@ describe("contrast when something under the text changes", () => {
 
     expect(before).toStrictEqual([]);
   });
+
+  it("rechecks a link whose only content is an icon out of the flow", async () => {
+    document.body.innerHTML = SCENE.replace(
+      "Hello there words</p>",
+      '</p><a id="icon" href="#close" aria-label="Close" style="position: absolute; left: 20px; top: 20px; z-index: 1"><svg width="24" height="24" viewBox="0 0 24 24" style="position: absolute; left: 0; top: 0"><circle cx="12" cy="12" r="12" fill="#fff"></circle></svg></a>'
+    );
+
+    engine = await audit("aa", [nonTextContrast]);
+
+    const before = tiers(engine);
+
+    tile().classList.add("dark");
+    await engine.flushNow();
+
+    const after = tiers(engine);
+
+    expect([before, after]).toStrictEqual([["icon:certain"], ["icon:review"]]);
+  });
+
+  it("rechecks a button whose icon comes from a font and whose words are hidden", async () => {
+    document.body.innerHTML = SCENE.replace(
+      "Hello there words</p>",
+      '</p><button id="icon" style="position: absolute; left: 20px; top: 20px; z-index: 1; border: 0; padding: 0; background: none; color: #fff; font: 24px sans-serif"><span>&#xe5cd;</span><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Close</span></button>'
+    );
+
+    engine = await audit("aa", [nonTextContrast]);
+
+    const before = tiers(engine);
+
+    tile().classList.add("dark");
+    await engine.flushNow();
+
+    const after = tiers(engine);
+
+    expect([before, after]).toStrictEqual([["icon:certain"], ["icon:review"]]);
+  });
+
+  it.each(CHANGES)(
+    "rechecks a white icon button after %s (birdie.so)",
+    async (_name, change) => {
+      document.body.innerHTML = SCENE.replace(
+        "Hello there words</p>",
+        '</p><button id="icon" aria-label="Close" style="position: absolute; left: 20px; top: 20px; z-index: 1; border: 0; padding: 0; background: none"><svg width="24" height="24" viewBox="0 0 24 24" style="display: block"><circle cx="12" cy="12" r="12" fill="#fff"></circle></svg></button>'
+      );
+
+      engine = await audit("aa", [nonTextContrast]);
+
+      const before = tiers(engine);
+
+      change();
+      await engine.flushNow();
+
+      expect([before, tiers(engine)]).toStrictEqual([
+        ["icon:certain"],
+        ["icon:review"],
+      ]);
+    }
+  );
 
   it("rechecks the text after the tile under it is removed", async () => {
     document.body.innerHTML = SCENE;

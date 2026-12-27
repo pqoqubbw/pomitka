@@ -1442,6 +1442,18 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the cover will sit right behind the letters",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;height:200px;background:#fdf3f0"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="position:absolute;inset:0;width:100%;height:100%"><h2 id="t" style="position:relative;margin:0;font:700 36px/40px Arial;color:#fff">The community for developers</h2></div>`,
+    name: "backtrace.io heading over a picture that is still a stretched one-pixel gif",
+    why: "a script puts the real picture there once it comes near the screen",
+  },
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: `<div style="position:relative;height:200px;background:#fdf3f0"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="position:absolute;left:20px;top:20px;width:1px;height:1px"><h2 id="t" style="position:relative;margin:0;font:700 36px/40px Arial;color:#fff">The community for developers</h2></div>`,
+    name: "heading over a one-pixel tracking gif",
+    why: "nothing stretches the pixel, so it stands in for no picture; WebKit has no replay and cannot read the image under the letters",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<div class="lazy" data-src="/widgets/chat?fm=1" style="background:#fff"><p id="t" style="margin:0;font:16px/24px Arial;color:#999">Loading chat</p></div>`,
     name: "lazy box that loads a widget from the same site",
@@ -1830,6 +1842,24 @@ const MEDIA: readonly EdgeCase[] = [
     html: '<form><input id="t" type="submit" value="Search" style="color:#fff;background:#dadde3;border:0;font:16px sans-serif;padding:4px 8px"></form>',
     name: "submit button value text",
     why: "the value is rendered text, 1.36:1",
+  },
+  {
+    expect: { "#r": "certain", "#s": "certain", "#t": "none" },
+    html: '<style>input{color:#fff;background:#0098ff;border:0;font:600 16px sans-serif;padding:4px 8px}</style><form><input id="s" type="submit"><input id="r" type="reset"><input id="t" type="submit" value=""></form>',
+    name: "endpointdev.com submit button without a value",
+    why: "the browser writes Submit and Reset itself, 3:1, and an empty value draws no text",
+  },
+  {
+    expect: {
+      "#a": "none",
+      "#b": "none",
+      "#c": "none",
+      "#d": "certain",
+      "#e": "certain",
+    },
+    html: '<style>input{color:#fff;background:#0098ff;border:0;font:600 16px sans-serif;width:120px}</style><form><input id="a" type="submit" style="box-sizing:content-box;height:0;padding:32px 0 0;overflow:hidden"><input id="b" type="submit" value="Search" style="height:32px;padding:40px 0 0"><input id="c" type="submit" style="height:32px;padding:0;line-height:100px"><input id="d" type="submit" style="height:32px;padding:8px 0;line-height:32px"><input id="e" type="submit" style="height:20px;padding:10px 0"></form>',
+    name: "submit button with its label pushed out of the box",
+    why: "a, b and c draw no part of the label, d draws all of it and e cuts only its lower half",
   },
   {
     expect: { "#t": "none" },

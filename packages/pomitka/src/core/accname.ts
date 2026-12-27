@@ -353,31 +353,16 @@ const labelsName = (el: Element, state: NameState): string => {
     .join(" ");
 };
 
-const buttonName = (
-  el: HTMLInputElement,
-  type: string,
-  state: NameState
-): string => {
-  const labeled = asciiTrim(labelsName(el, state));
+const DEFAULT_TEXT: ReadonlyMap<string, string> = new Map([
+  ["reset", "Reset"],
+  ["submit", "Submit"],
+]);
 
-  if (labeled) {
-    return labeled;
-  }
+const buttonText = (el: HTMLInputElement): string =>
+  hasAttrOf(el, "value") ? el.value : (DEFAULT_TEXT.get(el.type) ?? "");
 
-  if (hasAttrOf(el, "value")) {
-    return el.value;
-  }
-
-  if (type === "submit") {
-    return "Submit";
-  }
-
-  if (type === "reset") {
-    return "Reset";
-  }
-
-  return "";
-};
+const buttonName = (el: HTMLInputElement, state: NameState): string =>
+  asciiTrim(labelsName(el, state)) || buttonText(el);
 
 const inputName = (el: Element, state: NameState): string => {
   if (!isInputLike(el)) {
@@ -387,7 +372,7 @@ const inputName = (el: Element, state: NameState): string => {
   const { type } = el;
 
   if (type === "button" || type === "submit" || type === "reset") {
-    return buttonName(el, type, state);
+    return buttonName(el, state);
   }
 
   if (type === "image") {
@@ -802,4 +787,4 @@ const accessibleName = (el: Element): NameResult => {
   return result;
 };
 
-export { accessibleName, inTreeOrder, labelsOf };
+export { accessibleName, buttonText, inTreeOrder, labelsOf };

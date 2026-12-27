@@ -1,3 +1,4 @@
+import { buttonText } from "../core/accname";
 import { playingOn } from "../core/animated";
 import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
@@ -5411,10 +5412,11 @@ const valueOf = (el: Element): string => {
     return chosenIn(el);
   }
 
-  return (el instanceof HTMLInputElement && VALUE_TYPES.has(el.type)) ||
-    el instanceof HTMLTextAreaElement
-    ? el.value
-    : "";
+  if (el instanceof HTMLInputElement) {
+    return VALUE_TYPES.has(el.type) ? buttonText(el) || el.value : "";
+  }
+
+  return el instanceof HTMLTextAreaElement ? el.value : "";
 };
 
 const fieldValue = (el: Element): string => {
@@ -7235,9 +7237,9 @@ const shadowFails = (
   return best < need ? best : null;
 };
 
-const DISABLED_CLASS = /(?:^|[-_])(?:disabled|inactive)$/iu;
+const DISABLED_CLASS: Readonly<RegExp> = /(?:^|[-_])(?:disabled|inactive)$/iu;
 
-const INACTIVE_CLASS = /inactive$/iu;
+const INACTIVE_CLASS: Readonly<RegExp> = /inactive$/iu;
 
 const STATED =
   '[aria-expanded="false"], [aria-selected="false"], [aria-pressed="false"]';
@@ -16106,8 +16108,14 @@ const namesSource = (el: Element): boolean =>
     return LAZY_SOURCE.test(name) ? value !== "" : PICTURE_FILE.test(value);
   });
 
+const standsIn = (img: HTMLImageElement): boolean =>
+  img.currentSrc.startsWith("data:") &&
+  Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN &&
+  Math.min(img.offsetWidth, img.offsetHeight) > STAND_IN;
+
 const unloaded = (img: HTMLImageElement): boolean =>
   !img.complete ||
+  standsIn(img) ||
   ((img.currentSrc === "" ||
     img.currentSrc.startsWith("data:") ||
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
@@ -17467,6 +17475,9 @@ export {
   hullLayers,
   headlineOf,
   isLarge,
+  DISABLED_CLASS,
+  DISABLED_MARK,
+  INACTIVE_CLASS,
   reviewLine,
   suggestionOf,
   svgMisses,
