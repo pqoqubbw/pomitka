@@ -21,6 +21,33 @@ const FILL_SETTING = /"background_background"\s*:\s*"[^"]/u;
 
 const VARIABLE = /var\(\s*(?<name>--[^\s,)]+)/gu;
 
+const LAYER_WORDS =
+  /\b(?:border-box|bottom|center|contain|content-box|cover|fixed|left|no-repeat|padding-box|repeat|repeat-x|repeat-y|right|round|scroll|space|top)\b/u;
+
+const LONE_VARIABLE = /(?:^|,)\s*var\(\s*(?<name>--[^\s,)]+)\s*\)/gu;
+
+const layersIn = (style: CSSStyleDeclaration): string => {
+  const image = style.getPropertyValue(FILL);
+  const layers = image === "" ? style.getPropertyValue("background") : image;
+
+  return image !== "" || LAYER_WORDS.test(layers.replaceAll(VARIABLE, ""))
+    ? layers
+    : "";
+};
+
+const variablesIn = (style: CSSStyleDeclaration): string[] =>
+  [...layersIn(style).matchAll(LONE_VARIABLE)].map(
+    ({ groups }) => groups?.name ?? ""
+  );
+
+const missesPicture = (el: Element, style: CSSStyleDeclaration): boolean => {
+  const own = getComputedStyle(el);
+
+  return variablesIn(style).some(
+    (name) => own.getPropertyValue(name).trim() === ""
+  );
+};
+
 const isSwitch = (style: CSSStyleDeclaration, selector: string): boolean =>
   LAZY_NAME.test(selector) &&
   style.getPropertyValue(FILL) === "none" &&
@@ -36,7 +63,8 @@ const switchesIn = (sheet: CSSStyleSheet): boolean => {
     derived(SWITCHING, flat, () =>
       flat.items.some(
         ({ names, selector, style }) =>
-          names.includes(FILL) && isSwitch(style, selector)
+          names.includes(FILL) &&
+          (isSwitch(style, selector) || variablesIn(style).length > 0)
       )
     )
   );
@@ -79,15 +107,25 @@ const settingsNameFill = (el: Element): boolean =>
 type Held = "maybe" | "no" | "yes";
 
 const heldNow = (el: Element, ctx: RuleContext): Held => {
-  const switched = readableRules(el, SWITCHES, ctx).found.some(
-    (rule) => isSwitch(rule.style, selectorOf(rule)) && applies(el, rule)
-  );
-
-  if (!switched || getComputedStyle(el).backgroundImage !== "none") {
+  if (getComputedStyle(el).backgroundImage !== "none") {
     return "no";
   }
 
   const { blind, found } = readableRules(el, PICTURES, ctx);
+
+  if (
+    found.some((rule) => missesPicture(el, rule.style) && applies(el, rule))
+  ) {
+    return "yes";
+  }
+
+  const switched = readableRules(el, SWITCHES, ctx).found.some(
+    (rule) => isSwitch(rule.style, selectorOf(rule)) && applies(el, rule)
+  );
+
+  if (!switched) {
+    return "no";
+  }
 
   if (
     (el instanceof HTMLElement && holdsPicture(el, el.style)) ||

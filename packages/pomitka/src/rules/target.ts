@@ -32,6 +32,7 @@ import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import { code, note } from "../core/sheet";
+import { mayResize, skippedIn } from "../core/skipped";
 import type {
   CardCopy,
   Data,
@@ -420,9 +421,16 @@ const linearOf = (node: Element): Linear | null => {
   return Math.abs(total.b) < FLAT && Math.abs(total.c) < FLAT ? total : null;
 };
 
-const cutOf = (lo: number, hi: number, moves: boolean): Axis => ({
-  ahead: 0,
-  back: 0,
+const STAYS = [0, 0] as const;
+
+const cutOf = (
+  lo: number,
+  hi: number,
+  moves: boolean,
+  [back, ahead]: readonly [number, number] = STAYS
+): Axis => ({
+  ahead,
+  back,
   hi,
   lo,
   moves,
@@ -502,10 +510,6 @@ const axisOf = (
   const lo = Math.min(...ends);
   const hi = Math.max(...ends);
 
-  if (cuts) {
-    return cutOf(lo, hi, moves);
-  }
-
   const range = Math.max(0, span.full - span.size);
   const [first, last] = flippedOf(style, axis, span.scroll)
     ? [-range, 0]
@@ -515,9 +519,16 @@ const axisOf = (
     -scale * (last - span.scroll),
   ];
 
+  const back = Math.min(...shifts);
+  const ahead = Math.max(...shifts);
+
+  if (cuts) {
+    return cutOf(lo, hi, moves, moves ? [back, ahead] : STAYS);
+  }
+
   return {
-    ahead: Math.max(...shifts),
-    back: Math.min(...shifts),
+    ahead,
+    back,
     hi,
     lo,
     moves,
@@ -777,6 +788,16 @@ const linesOf = (el: Element, sx: number, sy: number): Box[] | undefined => {
   return lines.length > 1 ? lines : undefined;
 };
 
+const mayGrow = (el: Element, sw: number, sh: number): boolean =>
+  (sw < AA_SIZE || sh < AA_SIZE) &&
+  [...el.querySelectorAll("img")].some(
+    (img) =>
+      !img.complete &&
+      img.checkVisibility() &&
+      ((sw < AA_SIZE && img.offsetWidth === 0) ||
+        (sh < AA_SIZE && img.offsetHeight === 0))
+  );
+
 const readEntry = (
   el: Element,
   reading: Reading,
@@ -796,6 +817,12 @@ const readEntry = (
   const { left, top } = rect;
   const { sx, sy } = reading;
   const lines = linesOf(el, sx, sy);
+  const sh = lines ? Math.max(...lines.map((line) => line.h)) : height;
+  const sw = lines ? lines.reduce((sum, line) => sum + line.w, 0) : width;
+
+  if (mayGrow(el, sw, sh)) {
+    return null;
+  }
 
   return {
     alive: undefined,
@@ -806,8 +833,8 @@ const readEntry = (
     lines,
     reading,
     rect,
-    sh: lines ? Math.max(...lines.map((line) => line.h)) : height,
-    sw: lines ? lines.reduce((sum, line) => sum + line.w, 0) : width,
+    sh,
+    sw,
     sx,
     sy,
     w: width,
@@ -965,20 +992,27 @@ const centersOf = (t: Entry): Spot[] =>
 
 const nearBox = (centers: readonly Spot[], boxes: readonly Box[]): boolean =>
   centers.some((center) =>
-    boxes.some((box) => distanceToBox(center.x, center.y, box) < AA_SIZE / 2)
+    boxes.some(
+      (box) => distanceToBox(center.x, center.y, box) < AA_SIZE / 2 - ROUND
+    )
+  );
+
+const nearCircle = (
+  centers: readonly Spot[],
+  circles: readonly Spot[]
+): boolean =>
+  centers.some((center) =>
+    circles.some(
+      (circle) =>
+        Math.hypot(circle.x - center.x, circle.y - center.y) < AA_SIZE - ROUND
+    )
   );
 
 const touches = (
   centers: readonly Spot[],
   boxes: readonly Box[],
   circles: readonly Spot[]
-): boolean =>
-  nearBox(centers, boxes) ||
-  centers.some((center) =>
-    circles.some(
-      (circle) => Math.hypot(circle.x - center.x, circle.y - center.y) < AA_SIZE
-    )
-  );
+): boolean => nearBox(centers, boxes) || nearCircle(centers, circles);
 
 const reachOf = (t: Entry, other: Entry): number => {
   const boxes = boxesOf(other);
@@ -1116,33 +1150,76 @@ const hitOf = (t: Entry, other: Entry): Spot => {
   return { x: (center.x + x) / 2, y: (center.y + y) / 2 };
 };
 
+const STILL: Spot = { x: 0, y: 0 };
+
+const shiftsOf = ([clip]: readonly Clip[]): Spot[] => {
+  const xs = [clip?.x?.back ?? 0, clip?.x?.ahead ?? 0];
+  const ys = [clip?.y?.back ?? 0, clip?.y?.ahead ?? 0];
+
+  return xs.flatMap((x) => ys.map((y) => ({ x, y })));
+};
+
+const movedBy = <T extends Spot>(spots: readonly T[], { x, y }: Spot): T[] =>
+  spots.map((spot) => ({ ...spot, x: spot.x + x, y: spot.y + y }));
+
+type Pair = {
+  t: Entry;
+  other: Entry;
+  own: readonly Clip[];
+  theirs: readonly Clip[];
+};
+
+const boxesMeet = (pair: Pair, a: Spot, b: Spot): boolean => {
+  let boxes = movedBy(boxesOf(pair.other), b);
+
+  for (const clip of pair.theirs) {
+    boxes = boxes.flatMap((box) => cutBy(box, clip));
+  }
+
+  return nearBox(
+    movedBy(centersOf(pair.t), a).filter((at) => seenThrough(pair.own, at)),
+    boxes
+  );
+};
+
+const circlesMeet = (pair: Pair, a: Spot, b: Spot): boolean =>
+  under(pair.other, AA_SIZE) &&
+  nearCircle(
+    movedBy(centersOf(pair.t), a).filter((at) => seenThrough(pair.own, at)),
+    movedBy(centersOf(pair.other), b).filter((at) =>
+      seenThrough(pair.theirs, at)
+    )
+  );
+
+const alwaysMeet = (pair: Pair): boolean =>
+  pair.own.length <= 1 &&
+  pair.theirs.length <= 1 &&
+  [boxesMeet, circlesMeet].some((meet) =>
+    shiftsOf(pair.own).every((a) =>
+      shiftsOf(pair.theirs).every((b) => meet(pair, a, b))
+    )
+  );
+
 const togetherAt = (t: Entry, other: Entry): number => {
   const own = clipsBeside(t, other);
   const theirs = clipsBeside(other, t);
+  const pair = { other, own, t, theirs };
 
   if (
     [...own, ...theirs].some(
       ({ x, y }) => x?.moves === true || y?.moves === true
     )
   ) {
+    if (alwaysMeet(pair)) {
+      return SEEN_TOGETHER;
+    }
+
     return seenThrough([...own, ...theirs], hitOf(t, other))
       ? MAYBE_TOGETHER
       : NEVER_TOGETHER;
   }
 
-  let boxes = [...boxesOf(other)];
-
-  for (const clip of theirs) {
-    boxes = boxes.flatMap((box) => cutBy(box, clip));
-  }
-
-  return touches(
-    centersOf(t).filter((center) => seenThrough(own, center)),
-    boxes,
-    under(other, AA_SIZE)
-      ? centersOf(other).filter((center) => seenThrough(theirs, center))
-      : []
-  )
+  return boxesMeet(pair, STILL, STILL) || circlesMeet(pair, STILL, STILL)
     ? SEEN_TOGETHER
     : NEVER_TOGETHER;
 };
@@ -1180,6 +1257,15 @@ const unrelated = (t: Entry, other: Entry): boolean =>
   (other.el.contains(t.el) && !around(t, other)) ||
   t.el.contains(other.el);
 
+const unlaid = (t: Entry, other: Entry): boolean => {
+  const section = skippedIn(t.el);
+
+  return section !== null && !section.contains(other.el) && mayResize(section);
+};
+
+const adrift = (t: Entry, other: Entry): boolean =>
+  unlaid(t, other) || unlaid(other, t);
+
 const conflictOf = (
   t: Entry,
   grid: Grid,
@@ -1204,7 +1290,10 @@ const conflictOf = (
 
       seen.add(other);
 
-      const together = live(other) ? togetherAt(t, other) : NEVER_TOGETHER;
+      const together =
+        live(other) && !adrift(t, other)
+          ? togetherAt(t, other)
+          : NEVER_TOGETHER;
 
       if (together !== NEVER_TOGETHER) {
         const reason = softOf(t, other, reach);

@@ -299,7 +299,7 @@ import {
   skippedIn,
   stretched,
 } from "../core/skipped";
-import { lightsByWord } from "../core/split";
+import { leadsSentence, leavesSentence, lightsByWord } from "../core/split";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
 import { svgBudget, svgInk } from "../core/svg-ink";
@@ -17842,6 +17842,26 @@ const sureOf = (found: Finding | null): Sure => {
   return found !== null || LAST.passed || LAST.painted ? "sure" : "gone";
 };
 
+const ONCE: ReadonlySet<string> = new Set([
+  FAINT_REASON,
+  REVEAL_REASON,
+  WORDS_REASON,
+]);
+
+const oncePerSentence = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  if (ONCE.has(found?.reason ?? "")) {
+    return leadsSentence(el, ctx) ? found : null;
+  }
+
+  leavesSentence(el, ctx);
+
+  return found;
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const at = performance.now();
 
@@ -17851,7 +17871,11 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const found = checkLaid(el, ctx);
 
-  return offstage(el, found, ctx, { at, sure: sureOf(found) });
+  return oncePerSentence(
+    el,
+    offstage(el, found, ctx, { at, sure: sureOf(found) }),
+    ctx
+  );
 };
 
 const measured = (issue: Issue): boolean =>

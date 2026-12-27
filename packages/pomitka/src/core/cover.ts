@@ -1690,9 +1690,11 @@ const staysHidden = (el: Element, index: Index): boolean => {
   return !showsPseudo(el);
 };
 
+const tucked = ({ el, style }: Painter, index: Index): boolean =>
+  style.visibility !== "visible" && staysHidden(el, index);
+
 const ghostOf = (painter: Painter, index: Index, seen: Seen): boolean =>
-  fadedOf(painter.el, index, seen) ||
-  (painter.style.visibility !== "visible" && staysHidden(painter.el, index));
+  fadedOf(painter.el, index, seen) || tucked(painter, index);
 
 const escaped = (walk: Walk, s: CSSStyleDeclaration): Walk => {
   if (s.position === "fixed") {
@@ -3113,8 +3115,8 @@ const glidesUnder = (
   );
 };
 
-const letsThrough = ({ style }: Painter): boolean =>
-  style.pointerEvents === "none";
+const letsThrough = (painter: Painter, index: Index): boolean =>
+  painter.style.pointerEvents === "none" || tucked(painter, index);
 
 const passedBy = (
   painter: Painter,
@@ -3122,8 +3124,9 @@ const passedBy = (
   index: Index,
   query: Query
 ): boolean =>
-  (query.visual ? ghostOf(painter, index, query.seen) : letsThrough(painter)) ||
-  glidesUnder(painter, region, query);
+  (query.visual
+    ? ghostOf(painter, index, query.seen)
+    : letsThrough(painter, index)) || glidesUnder(painter, region, query);
 
 const hitsIsland = (
   index: Index,
@@ -4918,9 +4921,13 @@ const takesTap = (el: Element): boolean => {
   }
 
   const { height, width } = el.getBoundingClientRect();
+  const { pointerEvents, visibility } = getComputedStyle(el);
 
   return (
-    width > 0 && height > 0 && getComputedStyle(el).pointerEvents !== "none"
+    width > 0 &&
+    height > 0 &&
+    pointerEvents !== "none" &&
+    visibility === "visible"
   );
 };
 
@@ -4943,9 +4950,10 @@ const takesTaps = (pin: Element, ctx: RuleContext): boolean => {
 };
 
 const passesTaps = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
-  paintersOf(index, pin.el, ctx).every(letsThrough) &&
-  innerPainters(pin.el, index, ctx).every(letsThrough) &&
-  !takesTaps(pin.el, ctx);
+  [
+    ...paintersOf(index, pin.el, ctx),
+    ...innerPainters(pin.el, index, ctx),
+  ].every((painter) => letsThrough(painter, index)) && !takesTaps(pin.el, ctx);
 
 const weighs = (
   pin: Pinned,

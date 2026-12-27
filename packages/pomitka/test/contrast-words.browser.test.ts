@@ -6,6 +6,8 @@ import { audit, mismatches } from "./helpers";
 
 const REVIEW = 'data-expect="contrast:review"';
 
+const QUIET = 'data-expect=""';
+
 const FAILS = 'data-expect="contrast:certain"';
 
 const words = (
@@ -15,7 +17,8 @@ const words = (
   text
     .split(" ")
     .map(
-      (word) => `<${tag} style="${style}" ${attrs} ${expects}>${word}</${tag}>`
+      (word, at) =>
+        `<${tag} style="${style}" ${attrs} ${at > 0 && expects === REVIEW ? QUIET : expects}>${word}</${tag}>`
     )
     .join(" ");
 
@@ -56,12 +59,12 @@ describe("text split into words", () => {
       page(
         `<p>${["We", "build", "agents"]
           .map(
-            (word) =>
+            (word, row) =>
               `<span>${word
                 .split("")
                 .map(
-                  (letter) =>
-                    `<span style="opacity:0.2;transition:opacity 0.3s" ${REVIEW}>${letter}</span>`
+                  (letter, at) =>
+                    `<span style="opacity:0.2;transition:opacity 0.3s" ${row + at > 0 ? QUIET : REVIEW}>${letter}</span>`
                 )
                 .join("")}</span>`
           )
@@ -73,8 +76,8 @@ describe("text split into words", () => {
       page(
         `<div style="display:flex;gap:0.3em">${["Our", "agents", "work"]
           .map(
-            (word) =>
-              `<span style="display:inline-block;position:relative"><span style="color:#ccc" ${REVIEW}>${word}</span><span style="position:absolute;top:0;left:0;color:#111;opacity:0">${word}</span></span>`
+            (word, at) =>
+              `<span style="display:inline-block;position:relative"><span style="color:#ccc" ${at > 0 ? QUIET : REVIEW}>${word}</span><span style="position:absolute;top:0;left:0;color:#111;opacity:0">${word}</span></span>`
           )
           .join("")}</div>`
       ),
@@ -90,10 +93,10 @@ describe("text split into words", () => {
       page(
         `<p>${"We do it"
           .split("")
-          .map((letter) =>
+          .map((letter, at) =>
             letter === " "
               ? "<span> </span>"
-              : `<span style="opacity:0.2" ${REVIEW}>${letter}</span>`
+              : `<span style="opacity:0.2" ${at > 0 ? QUIET : REVIEW}>${letter}</span>`
           )
           .join("")}</p>`
       ),
@@ -150,5 +153,40 @@ describe("text split into words", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks once about a sentence and moves the question on as its words light up (indigo.ai)", async () => {
+    document.body.innerHTML = page(
+      `<div>${words("Una piattaforma progettata per aziende", { attrs: 'class="word"', style: "display:inline-block;opacity:0.18", tag: "div" })}</div>
+       <div>${words("Impara dalle interazioni", { style: "display:inline-block;opacity:0.18", tag: "div" })}</div>`
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    const asked = (): string[] =>
+      [...(engine?.issues.values() ?? [])].map(
+        ({ el, tier }) => `${el.textContent}:${tier}`
+      );
+
+    expect(asked().toSorted()).toStrictEqual(["Impara:review", "Una:review"]);
+
+    const lit = [...document.querySelectorAll<HTMLElement>(".word")];
+
+    for (const [at, next] of [
+      [0, "piattaforma"],
+      [1, "progettata"],
+    ] as const) {
+      lit[at]?.style.setProperty("opacity", "1");
+
+      await expect
+        .poll(() => asked().toSorted())
+        .toStrictEqual(["Impara:review", `${next}:review`]);
+    }
+
+    lit[2]?.remove();
+
+    await expect
+      .poll(() => asked().toSorted())
+      .toStrictEqual(["Impara:review", "per:review"]);
   });
 });

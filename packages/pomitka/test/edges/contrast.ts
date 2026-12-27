@@ -1017,6 +1017,30 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: `<style>.hero{background-image:var(--wpr-bg-1)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    name: "WP Rocket section whose photo waits in a variable (serveravatar.com)",
+    why: "background-image names a variable the page has not set yet, and only a picture can go there",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>.hero{background:var(--wpr-bg-1) no-repeat center/cover}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    name: "WP Rocket section whose photo waits in the background shorthand",
+    why: "the words beside the variable place a picture",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.hero{background:var(--brand)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    name: "section whose background color names a variable nobody sets",
+    why: "the variable may hold a color, and the page shows none",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>:root{--photo:none}.hero{background-image:var(--photo)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    name: "section whose photo variable says none",
+    why: "the variable is set, so no picture is on its way",
+  },
+  {
+    expect: { "#t": "review" },
     html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.hero{background-image:url(/a.jpg)}</style><div style="background:#fff"><section class="e-con hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
     name: "Elementor section whose photo waits for the scroll (cyberbiz.co)",
     why: "the page switches the photo off until the section comes near, so the background is not the final one",

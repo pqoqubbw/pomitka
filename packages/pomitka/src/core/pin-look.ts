@@ -5,9 +5,11 @@ import { parseColor } from "./color";
 import { layersAt, pagePainters, sealsUp } from "./cover";
 import type { Layer } from "./cover";
 import { DOC } from "./doc";
+import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
 import { eraOf } from "./era";
+import { canClip, escapeOf, holds } from "./holds";
 import { PSEUDOS } from "./keywords";
 import { paintsAbove } from "./order";
 import { pinsAt } from "./pinned";
@@ -655,6 +657,61 @@ const asAtRest = (el: Element, ctx: RuleContext): boolean => {
   );
 };
 
+type Band = { bottom: number; top: number };
+
+const shiftOf = (el: Element, ctx: RuleContext): number =>
+  swayOf(el, ctx).y - swayOf(flatParentOf(el), ctx).y;
+
+const cutTo = (band: Band, el: Element): Band => {
+  const { bottom, top } = el.getBoundingClientRect();
+
+  return {
+    bottom: Math.min(band.bottom, bottom),
+    top: Math.max(band.top, top),
+  };
+};
+
+const ROOTS: ReadonlySet<string> = new Set(["body", "html"]);
+
+const cutsY = (el: Element, style: CSSStyleDeclaration): boolean =>
+  !ROOTS.has(tagOf(el)) &&
+  style.overflowY !== "visible" &&
+  canClip(el, style) &&
+  (style.overflowClipMargin ?? "0px").startsWith("0px");
+
+const swayBand = (
+  painter: Element,
+  box: Band,
+  ctx: RuleContext
+): Band | null => {
+  let band: Band = { bottom: box.bottom, top: box.top };
+  let escape = "";
+
+  for (let at: Element | null = painter; at !== null; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+    const held = holds(escape, style);
+
+    if (at !== painter && held && cutsY(at, style)) {
+      band = cutTo(band, at);
+    }
+
+    if (band.top >= band.bottom) {
+      return null;
+    }
+
+    const y = shiftOf(at, ctx);
+
+    band = {
+      bottom: Math.max(band.bottom, band.bottom - y),
+      top: Math.min(band.top, band.top - y),
+    };
+
+    escape = held ? escapeOf(style) : escape;
+  }
+
+  return band;
+};
+
 const swaysUnder = (el: Element, ctx: RuleContext): boolean => {
   const text = el.getBoundingClientRect();
   const shut = shielded(el, text);
@@ -670,10 +727,16 @@ const swaysUnder = (el: Element, ctx: RuleContext): boolean => {
 
     const { dim, led, y } = swayOf(painter, ctx);
 
+    if (!(shut ? led : dim) && Math.abs(y) < 1) {
+      return false;
+    }
+
+    const band = swayBand(painter, box, ctx);
+
     return (
-      ((shut ? led : dim) || Math.abs(y) >= 1) &&
-      Math.min(box.top, box.top - y) < text.bottom &&
-      Math.max(box.bottom, box.bottom - y) > text.top &&
+      band !== null &&
+      band.top < text.bottom &&
+      band.bottom > text.top &&
       !asAtRest(painter, ctx)
     );
   });

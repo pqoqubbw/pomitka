@@ -19,6 +19,11 @@ const ROW = "display:flex;gap:2px;margin:40px 8px";
 const pair = (style: string, tag = "button"): string =>
   `<div style="${ROW}"><${tag} id="a" style="${style}"></${tag}><${tag} id="b" style="${style}"></${tag}></div>`;
 
+const CELL = "width:60px;height:20px;overflow:hidden;white-space:nowrap";
+
+const linkIn = (id: string, width: number): string =>
+  `<a id="${id}" href="#${id}" aria-label="${id}" style="display:inline-block;vertical-align:top;width:${width}px;height:16px"></a>`;
+
 const LANG_STATES: readonly LangState[] = [
   {
     outcome: "review",
@@ -1301,6 +1306,48 @@ const TARGET: readonly EdgeCase[] = [
     html: `<div style="display:none">${pair(SMALL)}</div>`,
     name: "hidden buttons",
     why: "not rendered",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: `${pair(SMALL)}<div style="position:absolute;visibility:hidden;inset:0;z-index:9;background:rgba(0,0,0,.6)"></div>`,
+    name: "buttons under the hidden backdrop of a closed dialog (basketball-reference.com)",
+    why: "a layer with visibility: hidden paints nothing and catches no click",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: `${pair(SMALL)}<div style="position:fixed;visibility:hidden;inset:0;z-index:9;background:rgba(0,0,0,.6)"></div>`,
+    name: "buttons under a hidden fixed backdrop",
+    why: "the same for a layer fixed to the viewport",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: `${pair(SMALL)}<div style="position:absolute;visibility:hidden;inset:0;z-index:9;background:rgba(0,0,0,.6)"><p style="visibility:visible;margin:0;height:100%;background:#fff">Menu</p></div>`,
+    name: "buttons under a visible panel in a hidden layer",
+    why: "the panel shows itself again and takes the clicks",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: `${pair(SMALL)}<div style="position:absolute;opacity:0;inset:0;z-index:9;background:rgba(0,0,0,.6)"></div>`,
+    name: "buttons under a see-through layer",
+    why: "a layer with opacity: 0 still takes the clicks",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: `<div style="${CELL}">${linkIn("a", 64)}</div><div style="${CELL}">${linkIn("b", 64)}</div>`,
+    name: "links that overflow their table cells by a few pixels (basketball-reference.com)",
+    why: "they stay too close wherever a script scrolls the cells",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<div style="display:flex"><div style="${CELL}"><span style="display:inline-block;width:44px"></span>${linkIn("a", 16)}<span style="display:inline-block;width:300px"></span></div><div style="${CELL}">${linkIn("b", 16)}</div></div>`,
+    name: "a link in a box a script can scroll away from its neighbor",
+    why: "the link leaves the box when the script scrolls it, so nothing is proven",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<div style="position:relative;height:60px"><a id="a" href="#a" aria-label="a" style="position:absolute;left:0;top:0;width:16px;height:16px"></a><a id="b" href="#b" aria-label="b" style="position:absolute;left:0;top:23.984375px;width:16px;height:16px"></a></div>`,
+    name: "links whose centers stand 23.98 px apart",
+    why: "the last hundredths of a pixel come from rounding in the layout",
   },
   {
     expect: { "#a": "none", "#b": "none" },

@@ -78,6 +78,13 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer takes a whole page for disabled because of a class on `<html>` or `<body>`. The Google and Adobe font loaders put `wf-montserrat-n4-inactive` there when a font does not load, and failures turned into questions, as on customerlabs.co.
 - `contrast` asks about text over an image whose loader keeps the address in `lazy-src` or another attribute without `data-`. On archiproducts.com white headings were reported as 1.06:1 until the photo behind them came.
 - `contrast` judges text over a sticky layer along the whole way the layer travels. On interval.com the answer for the header changed with the scroll offset, because the page draws a canvas in such a layer.
+- `contrast` asks once about a sentence whose words or letters light up one by one on scroll. indigo.ai wraps each word in its own element, and one sentence got 39 questions. The question stays on the first word that has not lit up yet.
+- `target` no longer measures a link against one in a `content-visibility: auto` section that the browser has not laid out yet. On tomorrow.io the footer lay over a picture until the page was scrolled, and the "Blog" link was reported as too small.
+- `target` waits for the lazy image in a link before it calls the link too small. On versiti.org the app store badges had no width until they loaded.
+- `contrast` asks about text on a section whose photo comes from a CSS variable the page has not set yet, which is how WP Rocket loads backgrounds late. On serveravatar.com white headings were reported as 1:1.
+- `contrast` keeps its answer for sticky text when a looping wall of cards slides inside its own clipped box elsewhere on the page. On onepage.io a failure turned into a question on scroll.
+- `target` no longer asks about small links under the backdrop of a closed dialog that is hidden with `visibility: hidden`. Such a layer paints nothing and catches no click. basketball-reference.com went from 304 questions to 187 failures and 46 questions.
+- `target` finds small links that stand too close in cells with `overflow: hidden` when the text runs a few pixels past the cell. It used to stay silent there. It no longer fails two links whose centers are 23.98 px apart, because layout rounding alone can make that difference.
 
 ## 0.0.4 (2026-12-26)
 

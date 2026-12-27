@@ -117,6 +117,9 @@ const SCROLLED_ROWS: [string, string][] = [
 const slideOf = (slide: string): string =>
   `<div id="${slide}" style="flex: none; width: 200px; display: flex; gap: 2px">${'<button style="width: 16px; height: 16px; border: 0; background: #ddd"></button>'.repeat(2)}</div>`;
 
+const badge = (color: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="24"><rect width="80" height="24" fill="${color}"/></svg>`)}`;
+
 describe("targets", () => {
   let engine: Engine | null = null;
 
@@ -627,5 +630,64 @@ describe("targets", () => {
     engine = await audit("aa", [target]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("never measures a footer link against a section whose real height the browser has not laid out (tomorrow.io)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .lazy { content-visibility: auto; contain-intrinsic-size: auto 160px; }
+        .lazy a { display: block; width: 28px; height: 16px; }
+      </style>
+      <div style="height: 6000px"></div>
+      <section class="lazy"><a href="#picture" aria-label="picture" style="width: 600px; height: 460px"></a></section>
+      <footer class="lazy"><a href="#blog" aria-label="blog"></a></footer>
+      <section class="lazy" style="padding-top: 24px"><a data-expect="target:certain" href="#one" aria-label="one"></a><a data-expect="target:certain" href="#two" aria-label="two"></a></section>`;
+
+    engine = await audit("aa", [target]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    scrollTo(0, document.documentElement.scrollHeight);
+    await engine.flushNow();
+    engine.rescan();
+    await engine.flushNow();
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+    scrollTo(0, 0);
+  });
+
+  it("waits for the lazy badge in a link before it calls the link too small (versiti.org)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .row { display: flex; }
+        .row a { padding: 0 4px; }
+        .row img { display: block; height: 24px; }
+      </style>
+      <div style="height: 9000px"></div>
+      <div class="row" id="badges">
+        <a href="#apple"><img alt="" loading="lazy" src="${badge("red")}"></a>
+        <a href="#google"><img alt="" loading="lazy" src="${badge("blue")}"></a>
+      </div>
+      <div class="row" style="margin-top: 60px">
+        <a data-expect="target:certain" href="#one"><img alt="" loading="lazy" width="10" height="24" style="width: 10px" src="${badge("lime")}"></a>
+        <a data-expect="target:certain" href="#two"><img alt="" loading="lazy" width="10" height="24" style="width: 10px" src="${badge("navy")}"></a>
+      </div>`;
+
+    engine = await audit("aa", [target]);
+
+    const pictures = [...document.querySelectorAll("img")];
+
+    expect({
+      loaded: pictures.map((img) => img.complete),
+      wrong: mismatches(engine, "aa"),
+    }).toStrictEqual({ loaded: pictures.map(() => false), wrong: [] });
+
+    document.querySelector("#badges")?.scrollIntoView();
+
+    await expect.poll(() => pictures.every((img) => img.complete)).toBeTruthy();
+
+    await engine.flushNow();
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+    scrollTo(0, 0);
   });
 });
