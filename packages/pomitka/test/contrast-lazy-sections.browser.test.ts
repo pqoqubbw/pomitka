@@ -172,6 +172,12 @@ describe("contrast in a section the browser has not laid out yet", () => {
       rows("certain"),
     ],
     [
+      "asks about a gray heading over a dark layer beside the section, then fails it (doughguy.co)",
+      `<div style="position: relative"><div style="position: absolute; inset: 0; ${NAVY}"></div><section style="${LAZY} position: relative"><p id="a0" style="color: rgb(119, 119, 119)">Site</p></section></div>`,
+      rows("review", 0, 1),
+      rows("certain", 0, 1),
+    ],
+    [
       "never fails light links on a gradient that still has to stretch",
       `<section style="${LAZY} contain-intrinsic-size: auto 500px; background: linear-gradient(rgb(17, 17, 17), rgb(255, 255, 255))">${lines("a", WHITE)}<div style="height: 900px"></div></section>`,
       rows("review", 5),
