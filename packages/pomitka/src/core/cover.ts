@@ -112,6 +112,7 @@ type Holds = Readonly<Record<Hold, readonly Clip[]>>;
 
 type Paint = {
   el: Element;
+  at: { x: number; y: number };
   clips: readonly Clip[];
   spill: Spill | undefined;
   reach: Holds;
@@ -136,6 +137,7 @@ type Index = {
   kinds: Map<Element, boolean>;
   moving: Set<Element> | null;
   casting: Map<Element, readonly string[]> | null;
+  held: Map<Element, Paint> | null;
   roaming: Set<Element> | null;
   roots: ShadowRoot[];
   mark: Mark | null;
@@ -1511,6 +1513,16 @@ const castsOut = (
   castingOf(index).has(el) ||
   (mayHavePseudos(el, ctx) && pseudoHalos(el).length > 0);
 
+const cornerIn = (
+  el: Element,
+  island: Island,
+  index: Index
+): { x: number; y: number } => {
+  const { left, top } = placed(el.getBoundingClientRect(), island, index);
+
+  return { x: left, y: top };
+};
+
 const addPaint = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -1571,6 +1583,7 @@ const addPaint = (
   index.kinds.set(el, whole);
 
   index.paints.push({
+    at: cornerIn(el, walk.island, index),
     clips: walk.clips,
     el,
     hosts,
@@ -1677,10 +1690,6 @@ const showsPseudo = (el: Element): boolean =>
   });
 
 const staysHidden = (el: Element, index: Index): boolean => {
-  if (showsPseudo(el)) {
-    return false;
-  }
-
   if (still(el, index)) {
     return true;
   }
@@ -1691,7 +1700,7 @@ const staysHidden = (el: Element, index: Index): boolean => {
     }
   }
 
-  return true;
+  return !showsPseudo(el);
 };
 
 const tucked = ({ el, style }: Painter, index: Index): boolean =>
@@ -2040,6 +2049,7 @@ const visit = (
     addPainter(index, painter);
 
     index.paints.push({
+      at: cornerIn(el, walk.island, index),
       clips: walk.clips,
       el,
       hosts: false,
@@ -2072,6 +2082,7 @@ const indexSteps = function* indexSteps(
     mark: ctx.world?.mark() ?? null,
     moving: null,
     casting: null,
+    held: null,
     roaming: null,
     roots: [],
     orders: new Map(),
@@ -2104,28 +2115,12 @@ const indexSteps = function* indexSteps(
 type Built = {
   index: Index | null;
   defer: boolean;
-  grown: number;
 };
 
 const UNBUILT = new Error("pomitka: cover index not built");
 
-const grownOf = (ctx: RuleContext): number => ctx.world?.grown() ?? 0;
-
-const boxOfPass = (ctx: RuleContext): Built => {
-  const grown = grownOf(ctx);
-  const box = ctx.pass("cover:index", (): Built => ({
-    defer: false,
-    grown,
-    index: null,
-  }));
-
-  if (box.grown !== grown) {
-    box.grown = grown;
-    box.index = null;
-  }
-
-  return box;
-};
+const boxOfPass = (ctx: RuleContext): Built =>
+  ctx.pass("cover:index", (): Built => ({ defer: false, index: null }));
 
 const originsHold = (index: Index): boolean => {
   for (const [island, origin] of index.origins) {
@@ -2219,6 +2214,40 @@ const paintHolds = (
     if (!box || !painter || !same(painter.box, box)) {
       return false;
     }
+  }
+
+  return true;
+};
+
+const paintsOf = (index: Index): Map<Element, Paint> => {
+  index.held ??= new Map(index.paints.map((paint) => [paint.el, paint]));
+
+  return index.held;
+};
+
+const strayed = ({ at, el, island }: Paint): boolean => {
+  const { left, top } = el.getBoundingClientRect();
+  const { x, y } = islandOrigin(island);
+
+  return Math.abs(left + x - at.x) > SLACK || Math.abs(top + y - at.y) > SLACK;
+};
+
+const standsStill = (el: Element, ctx: RuleContext): boolean => {
+  const { index } = boxOfPass(ctx);
+
+  if (index === null) {
+    return true;
+  }
+
+  const held = paintsOf(index);
+  let paint = held.get(el);
+
+  while (paint !== undefined) {
+    if (paint.el.isConnected && strayed(paint)) {
+      return !still(paint.el, index);
+    }
+
+    paint = paint.island === null ? undefined : held.get(paint.island);
   }
 
   return true;
@@ -2404,17 +2433,12 @@ const coverHolds = function* coverHolds(
   }
 
   const mark = {};
-  const grown = grownOf(ctx);
 
   epochMemo("cover:hold", () => mark);
 
   const known = yield* keptSliced(ctx);
 
-  if (
-    known === null ||
-    grownOf(ctx) !== grown ||
-    epochMemo("cover:hold", () => null) !== mark
-  ) {
+  if (known === null || epochMemo("cover:hold", () => null) !== mark) {
     return null;
   }
 
@@ -2428,7 +2452,6 @@ const buildSliced = function* buildSliced(
   box: Built
 ): Generator<undefined, void, undefined> {
   const mark = {};
-  const grown = grownOf(ctx);
 
   epochMemo("cover:build", () => mark);
 
@@ -2437,7 +2460,6 @@ const buildSliced = function* buildSliced(
 
   if (
     box.index === null &&
-    grownOf(ctx) === grown &&
     epochMemo("cover:build", () => null) === mark &&
     originsHold(index)
   ) {
@@ -2480,12 +2502,11 @@ const prepareCover = function* prepareCover(
   ctx: RuleContext
 ): Generator<undefined, () => void, undefined> {
   const box = boxOfPass(ctx);
-  const grown = grownOf(ctx);
   const known = box.index ?? (yield* keptSliced(ctx));
   const index = known ?? (yield* indexSteps(ctx));
 
   return () => {
-    if (box.index === null && grownOf(ctx) === grown) {
+    if (box.index === null) {
       box.index = index;
 
       if (known === null) {
@@ -3147,7 +3168,8 @@ const glidesUnder = (
 };
 
 const letsThrough = (painter: Painter, index: Index): boolean =>
-  painter.style.pointerEvents === "none" || tucked(painter, index);
+  painter.style.pointerEvents === "none" ||
+  (tucked(painter, index) && !showsPseudo(painter.el));
 
 const passedBy = (
   painter: Painter,
@@ -6221,22 +6243,19 @@ const homeRect = (el: Element, ctx: RuleContext): DOMRect => {
   const rect = el.getBoundingClientRect();
   const index = indexOf(ctx);
   const self = kinOf([el]);
-  const home = restOfRoot(
-    index,
-    el,
-    pinnedRootOf(self, index),
-    rect,
-    chainOf(el, self, index)
-  );
+  const root = pinnedRootOf(self, index);
+  const home = restOfRoot(index, el, root, rect, chainOf(el, self, index));
 
-  return home === null
-    ? rect
-    : new DOMRect(
-        home.rest.left + scrollX,
-        home.rest.top + scrollY,
-        rect.width,
-        rect.height
-      );
+  const { left, top } = home?.rest ?? rect;
+
+  if (
+    home === null &&
+    index.pinned.some((pin) => pin.fixed && pin.el === root)
+  ) {
+    return rect;
+  }
+
+  return new DOMRect(left + scrollX, top + scrollY, rect.width, rect.height);
 };
 
 type Resting = {
@@ -6848,6 +6867,7 @@ export {
   shutBox,
   pagePainters,
   pinnedRoots,
+  standsStill,
   sweepsClear,
   prepareCover,
   textCovered,

@@ -61,6 +61,8 @@ const heightOf = (style: string, height: string): void => {
 
 const FILLERS = 600;
 
+const GROWTHS = 12;
+
 const CHECKED_IN_SLICES = "<iframe hidden></iframe>";
 
 const onDark = (id: string): string =>
@@ -93,6 +95,37 @@ const waiting = (src: string, color: string, want: string): string =>
 
 const line = (id: string, top: number, color: string, want: string): string =>
   `<p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: 12px; top: ${top}px; margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: ${color}">Text over a stretched picture</p>`;
+
+const LATE_BOX = '<div class="late"></div>';
+
+const GROW = '<i class="grow">.</i>';
+
+const WORDS = "<p>Plain words between the cards</p>".repeat(FILLERS);
+
+const PINNED = `<div style="position: relative; height: 1000px; background: #fff"><div style="position: sticky; top: 0; height: 100px; background: #222"></div><p data-expect="contrast:review" style="position: absolute; left: 12px; top: 20px; margin: 0; font: 16px/24px sans-serif; color: #fff">White words on a sticky bar</p></div><div style="height: 2000px"></div>`;
+
+const GROWING: readonly (readonly [string, string, number])[] = [
+  [
+    "the page grows",
+    `${LATE_BOX}${onDark("first")}${GROW}${WORDS}${onDark("last")}`,
+    100,
+  ],
+  [
+    "a scroller around the page grows",
+    `<main style="height: 100vh; overflow: auto">${LATE_BOX}${onDark("first")}${GROW}${WORDS}${onDark("last")}</main>`,
+    100,
+  ],
+  [
+    "the page grows twelve times",
+    `${LATE_BOX}${onDark("first")}${`${GROW}${WORDS}${onDark("next")}`.repeat(GROWTHS)}`,
+    GROWTHS * 100,
+  ],
+  [
+    "the page grows above a sticky bar",
+    `${LATE_BOX}${onDark("first")}${GROW}${WORDS}${PINNED}`,
+    100,
+  ],
+];
 
 describe("contrast over a picture the browser stretches", () => {
   let engine: Engine | null = null;
@@ -227,44 +260,46 @@ describe("contrast over a picture the browser stretches", () => {
       .toStrictEqual(["review"]);
   });
 
-  it("looks at the layers again when the page grows in the middle of a check (synthesia.io)", async () => {
-    document.body.innerHTML = `
-      <style id="late">.late { height: 0 }</style>
-      <div class="late"></div>
-      ${onDark("before")}
-      <i id="grow">.</i>
-      ${"<p>Plain words between the cards</p>".repeat(FILLERS)}
-      ${onDark("after")}
-      ${CHECKED_IN_SLICES}`;
+  it.each(GROWING)(
+    "looks at the layers again when %s in the middle of a check (synthesia.io)",
+    async (_name, page, height) => {
+      document.body.innerHTML = `
+        <style id="late">.late { height: 0 }</style>
+        ${page}
+        ${CHECKED_IN_SLICES}`;
 
-    const grower: Rule = {
-      check: (el) => {
-        if (el.id === "grow") {
-          heightOf("#late", "500px");
-        }
+      let grown = 0;
 
-        return null;
-      },
-      meta: {
-        family: "text",
-        help: "grows the page",
-        id: "test-grower",
-        label: "Grower",
-        level: "aa",
-        source: "WCAG 2.2",
-        tier: "certain",
-        title: "Grower",
-        wcag: "1.1.1",
-      },
-      scope: "element",
-    };
+      const grower: Rule = {
+        check: (el) => {
+          if (el.className === "grow") {
+            grown += 100;
+            heightOf("#late", `${grown}px`);
+          }
 
-    engine = await audit("aa", [contrast, grower]);
+          return null;
+        },
+        meta: {
+          family: "text",
+          help: "grows the page",
+          id: "test-grower",
+          label: "Grower",
+          level: "aa",
+          source: "WCAG 2.2",
+          tier: "certain",
+          title: "Grower",
+          wcag: "1.1.1",
+        },
+        scope: "element",
+      };
 
-    expect(document.querySelector<HTMLElement>(".late")?.offsetHeight).toBe(
-      500
-    );
+      engine = await audit("aa", [contrast, grower]);
 
-    expect(mismatches(engine, "aa")).toStrictEqual([]);
-  });
+      expect(document.querySelector<HTMLElement>(".late")?.offsetHeight).toBe(
+        height
+      );
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 });

@@ -1,6 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { tick } from "../core/clock";
-import { veilsMoved } from "../core/cover";
+import { standsStill, veilsMoved } from "../core/cover";
 import { uncrossed } from "../core/crossed";
 import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
@@ -204,7 +204,8 @@ const STALL_MS = 100;
 const ENDING_BUDGET_MS = 5000;
 const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
-const GROWTHS = 4;
+const RELAYS = 8;
+const RELAY_TRIES = 3;
 const CONFIRM_WEIGHT = 32;
 const TIMELINE_CAP = 120;
 const DEFAULT_TARGET_SIZE = 24;
@@ -457,12 +458,6 @@ const repaints = (animation: Animation): boolean =>
 
 const targetOf = (animation: Animation): Element | null =>
   animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
-
-const pageShape = (): string => {
-  const { scrollHeight, scrollWidth } = DOC.documentElement(document);
-
-  return `${scrollWidth} ${scrollHeight}`;
-};
 
 const COVER_MIN_WIDTH = 40;
 const COVER_MIN_HEIGHT = 16;
@@ -922,8 +917,8 @@ const createEngine = (options: EngineOptions): Engine => {
   let resizeTimer = 0;
   let changeId = 1;
   let mutations = 0;
-  let shape = "";
-  let growths = 0;
+  let relays = 0;
+  const strays = new WeakMap<Element, number>();
   let removals = 0;
   let restyledAll = Number.NEGATIVE_INFINITY;
   let lastWidth = win.innerWidth;
@@ -1791,27 +1786,49 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const relaid = (): void => {
-    mutations += 1;
     dropEpoch();
-    world.grow();
+    world.shift();
+    prepared.clear();
+    sliceMemo.clear();
+
+    for (const key of passMemo.keys()) {
+      if (!key.startsWith("css-index")) {
+        passMemo.delete(key);
+      }
+    }
   };
 
-  const noteGrowth = (): void => {
-    const now = pageShape();
+  const putOff = (el: Element): boolean => {
+    if (standsStill(el, ctx)) {
+      strays.delete(el);
 
-    if (now !== shape && growths < GROWTHS) {
-      growths += 1;
-      relaid();
+      return false;
     }
 
-    shape = now;
+    const tries = strays.get(el) ?? 0;
+
+    strays.set(el, tries + 1);
+
+    if (tries >= RELAY_TRIES) {
+      return false;
+    }
+
+    if (relays < RELAYS) {
+      relays += 1;
+      relaid();
+
+      return false;
+    }
+
+    markDirty(el);
+
+    return true;
   };
 
   const pauseWork = async (): Promise<void> => {
     await slicer.pause();
     await waitForScroll();
     sliceMemo.clear();
-    noteGrowth();
   };
 
   const confirmWith = (rule: Rule, el: Element): boolean | string => {
@@ -2143,11 +2160,13 @@ const createEngine = (options: EngineOptions): Engine => {
     work: PassWork
   ): Promise<boolean> => {
     for (const el of elements) {
+      const later = !work.done.has(el) && putOff(el);
+
       if (unprepared(work) && !(await readyFor(el, work))) {
         return false;
       }
 
-      if (!work.done.has(el)) {
+      if (!later && !work.done.has(el)) {
         checkOne(el, work, walkRestyle);
       }
 
@@ -2654,6 +2673,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const checkViewport = async (work: PassWork): Promise<boolean> => {
     for (const el of nearViewport(root)) {
+      if (el && !work.done.has(el) && putOff(el)) {
+        work.done.add(el);
+      }
+
       if (el && unprepared(work) && !(await readyFor(el, work))) {
         return false;
       }
@@ -3815,8 +3838,7 @@ const createEngine = (options: EngineOptions): Engine => {
     running = true;
     stats.checking = true;
     options.onCheck?.();
-    shape = pageShape();
-    growths = 0;
+    relays = 0;
     passMemo.clear();
     prepared.clear();
     retried.clear();

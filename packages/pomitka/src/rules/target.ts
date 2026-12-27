@@ -2583,7 +2583,11 @@ const memoFor = (root: Element, ctx: RuleContext): State | null => {
 };
 
 const stays = (t: Entry, memo: Memo, scrolled: boolean): boolean | null => {
-  if (!t.el.isConnected || laidSince(t)) {
+  if (!t.el.isConnected) {
+    return null;
+  }
+
+  if (laidSince(t)) {
     return null;
   }
 
