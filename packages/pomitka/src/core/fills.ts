@@ -2074,44 +2074,17 @@ const staysPut = (
         (STACKS_LINES.test(getComputedStyle(host).display) &&
           risesAway(style, pseudo)))));
 
-const PLAIN = /url\("(?:[^"\\]|\\.)*"\)|""/gu;
-
-const SPEAKS = /"|counter|quote/u;
-
-const floatsAside = (host: Element, style: CSSStyleDeclaration): boolean => {
-  const { display, fontSize, lineHeight, textIndent } = getComputedStyle(host);
-
-  return (
-    style.float !== "none" &&
-    style.position === "static" &&
-    unmoved(ownShift(style)) &&
-    style.translate === "none" &&
-    (style.offsetPath ?? "none") === "none" &&
-    style.shapeOutside === "none" &&
-    !SPEAKS.test(style.content.split(" / ")[0]?.replaceAll(PLAIN, "") ?? "") &&
-    STACKS_LINES.test(display) &&
-    FLOW_SIDES.every(
-      (side) =>
-        side === (style.float === "left" ? "marginLeft" : "marginRight") ||
-        px(style[side]) >= 0
-    ) &&
-    leadingNumber(textIndent) >= 0 &&
-    !(leadingNumber(lineHeight) < leadingNumber(fontSize))
-  );
-};
-
 const inFlow = (
   host: Element,
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
   gap: number | null
 ): boolean =>
-  floatsAside(host, style) ||
-  (IN_FLOW.has(style.position) &&
-    style.float === "none" &&
-    (style.offsetPath ?? "none") === "none" &&
-    ((gap === null && trailsLine(host, style, pseudo)) ||
-      staysPut(host, style, pseudo, gap)));
+  IN_FLOW.has(style.position) &&
+  style.float === "none" &&
+  (style.offsetPath ?? "none") === "none" &&
+  ((gap === null && trailsLine(host, style, pseudo)) ||
+    staysPut(host, style, pseudo, gap));
 
 const boxStyleOf = (
   host: Element,
@@ -2213,6 +2186,7 @@ type Near = {
   far: number;
   font: CSSStyleDeclaration | null;
   rect: DOMRect;
+  stacks: boolean;
   tight: boolean;
 };
 
@@ -2320,6 +2294,7 @@ const nearOf = (
           ],
           far: farthest(rects),
           rect,
+          stacks: LEVEL.has(style.display) || style.display === "list-item",
           tight: style.display === "inline" && overlapsLines(style, rect),
           font: style.display === "inline" ? style : null,
         }
@@ -2344,6 +2319,7 @@ const nearOf = (
         far: farthest(rects),
         font: box,
         rect,
+        stacks: false,
         tight: overlapsLines(box, rect),
       };
 };
@@ -2446,7 +2422,7 @@ const staysPainted = (
     .flat()
     .every((keys) => Object.keys(keys).every((name) => IN_PLACE.test(name)));
 
-const keepsPlace = (
+const settled = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
   style: CSSStyleDeclaration,
@@ -2455,11 +2431,17 @@ const keepsPlace = (
   (offAnchor(style) !== null || sticksLater(host, style)) &&
   staysPainted(host, pseudo, style) &&
   seatsKnown(style, PSEUDO_SPARE) &&
-  style.float === "none" &&
   style.clear === "none" &&
   (casts || !visibleShadow(style.boxShadow)) &&
   inertFilter(style.filter) &&
   !outlines(style);
+
+const keepsPlace = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration,
+  casts: boolean
+): boolean => style.float === "none" && settled(host, pseudo, style, casts);
 
 const inOneRow = (host: Element, box: CSSStyleDeclaration): boolean =>
   box.flexWrap === "nowrap" && !ordered(host) && !spillsOver(host, box);
@@ -2956,13 +2938,34 @@ const seatsOf = (
     : null;
 };
 
+const floatSeats = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration,
+  casts: boolean
+): DOMRect[] | null => {
+  if (!settled(host, pseudo, style, casts)) {
+    return null;
+  }
+
+  const rect =
+    pseudo === "::after"
+      ? trailingFloat(host, style)
+      : floatRect(host, style, pseudo);
+
+  return rect === null ? null : [rect];
+};
+
 const seatRects = (
   host: Element,
   pseudo: (typeof PSEUDOS)[number],
   style: CSSStyleDeclaration,
   casts = false
 ): DOMRect[] | null => {
-  const seats = seatsOf(host, pseudo, style, casts);
+  const seats =
+    style.float === "none"
+      ? seatsOf(host, pseudo, style, casts)
+      : floatSeats(host, pseudo, style, casts);
   const by = offAnchor(style);
 
   return by === null
@@ -3634,6 +3637,20 @@ const CLIPS_FLOW: ReadonlySet<string> = new Set(["hidden", "auto", "scroll"]);
 
 const LINES_UP: ReadonlySet<string> = new Set(["block", "list-item"]);
 
+const THROUGH: ReadonlySet<string> = new Set(["contents", "inline"]);
+
+const MAX_BEFORE = 200;
+
+const floatsAt = (
+  el: Element,
+  names: readonly (typeof PSEUDOS)[number][]
+): boolean =>
+  names.some((name) => {
+    const { content, float } = getComputedStyle(el, name);
+
+    return float !== "none" && content !== "none" && content !== "normal";
+  });
+
 const ownsFloats = (block: CSSStyleDeclaration): boolean =>
   !LINES_UP.has(block.display) ||
   CLIPS_FLOW.has(block.overflowX) ||
@@ -3641,6 +3658,63 @@ const ownsFloats = (block: CSSStyleDeclaration): boolean =>
   block.float !== "none" ||
   block.position === "absolute" ||
   block.position === "fixed";
+
+const floatsIn = (el: Element, budget: { left: number }): boolean => {
+  const style = getComputedStyle(el);
+
+  budget.left -= 1;
+
+  if (budget.left < 0) {
+    return true;
+  }
+
+  if (
+    style.display === "none" ||
+    style.position === "absolute" ||
+    style.position === "fixed"
+  ) {
+    return false;
+  }
+
+  return (
+    style.float !== "none" ||
+    ((!ownsFloats(style) || THROUGH.has(style.display)) &&
+      (floatsAt(el, PSEUDOS) ||
+        [...el.children].some((kid) => floatsIn(kid, budget))))
+  );
+};
+
+const undisturbed = (host: Element): boolean => {
+  const budget = { left: MAX_BEFORE };
+
+  for (
+    let above = flatParentOf(host), at: Element = host;
+    above !== null;
+    at = above, above = flatParentOf(above)
+  ) {
+    const style = getComputedStyle(above);
+
+    if (THROUGH.has(style.display) || floatsAt(above, ["::before"])) {
+      return false;
+    }
+
+    for (
+      let kid = at.previousElementSibling;
+      kid !== null;
+      kid = kid.previousElementSibling
+    ) {
+      if (floatsIn(kid, budget)) {
+        return false;
+      }
+    }
+
+    if (ownsFloats(style)) {
+      return true;
+    }
+  }
+
+  return true;
+};
 
 const startsLine = (
   host: Element,
@@ -3664,6 +3738,73 @@ const startsLine = (
   );
 };
 
+const floatsPlainly = (
+  host: Element,
+  block: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): boolean =>
+  (style.float === "left" || style.float === "right") &&
+  style.width.endsWith("px") &&
+  style.height.endsWith("px") &&
+  FLOAT_HOSTS.has(block.display) &&
+  (block.display !== "list-item" || block.listStylePosition === "outside") &&
+  seatsKnown(style, MOVED_SPARE) &&
+  seatsKnown(block, HOST_SPARE) &&
+  unzoomed(host) &&
+  unbroken(host, block) &&
+  block.writingMode === "horizontal-tb" &&
+  !scrollsNow(host, block);
+
+const floatAtTop = (
+  host: Element,
+  block: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): DOMRect => {
+  const box = paddingBox(host);
+  const [width, height] = sizeOfPseudo(style);
+  const x = box.left - host.scrollLeft;
+  const left = x + px(block.paddingLeft) + px(style.marginLeft);
+  const right = x + box.width - px(block.paddingRight) - px(style.marginRight);
+
+  return new DOMRect(
+    style.float === "left" ? left : right - width,
+    box.top - host.scrollTop + px(block.paddingTop) + px(style.marginTop),
+    width,
+    height
+  );
+};
+
+const trailingFloat = (
+  host: Element,
+  style: CSSStyleDeclaration
+): DOMRect | null => {
+  const block = getComputedStyle(host);
+  const near = floatsPlainly(host, block, style)
+    ? nextKid(host, block, true)
+    : null;
+
+  if (
+    near === null ||
+    near === "none" ||
+    !(ownsFloats(block) || undisturbed(host)) ||
+    floatsAt(host, ["::before"]) ||
+    [...host.children].some((kid) => floatsIn(kid, { left: MAX_BEFORE }))
+  ) {
+    return null;
+  }
+
+  const { height, left, width } = floatAtTop(host, block, style);
+  const lead = Math.max(0, (px(block.lineHeight) - near.rect.height) / 2) || 0;
+  const from = near.stacks
+    ? near.rect.bottom + Math.min(0, near.aside[1])
+    : near.rect.top - lead;
+  const top = from + Math.min(0, px(style.marginTop));
+  const bottom =
+    near.rect.bottom + lead + near.aside[1] + px(style.marginTop) + height;
+
+  return new DOMRect(left, top, width, Math.max(height, bottom - top));
+};
+
 const floatRect = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -3671,37 +3812,15 @@ const floatRect = (
 ): DOMRect | null => {
   const block = getComputedStyle(host);
 
-  if (
-    pseudo !== "::before" ||
-    (style.float !== "left" && style.float !== "right") ||
-    !style.width.endsWith("px") ||
-    !style.height.endsWith("px") ||
-    !FLOAT_HOSTS.has(block.display) ||
-    (block.display === "list-item" && block.listStylePosition !== "outside") ||
-    !seatsKnown(style, MOVED_SPARE) ||
-    !seatsKnown(block, HOST_SPARE) ||
-    !unzoomed(host) ||
-    !unbroken(host, block) ||
-    block.writingMode !== "horizontal-tb" ||
-    scrollsNow(host, block)
-  ) {
+  if (pseudo !== "::before" || !floatsPlainly(host, block, style)) {
     return null;
   }
 
-  const box = paddingBox(host);
-  const [width, height] = sizeOfPseudo(style);
-  const x = box.left - host.scrollLeft;
-  const left = x + px(block.paddingLeft) + px(style.marginLeft);
-  const right = x + box.width - px(block.paddingRight) - px(style.marginRight);
+  const rect = floatAtTop(host, block, style);
 
-  const rect = new DOMRect(
-    style.float === "left" ? left : right - width,
-    box.top - host.scrollTop + px(block.paddingTop) + px(style.marginTop),
-    width,
-    height
-  );
-
-  return ownsFloats(block) || startsLine(host, block, rect, style)
+  return ownsFloats(block) ||
+    startsLine(host, block, rect, style) ||
+    undisturbed(host)
     ? rect
     : null;
 };

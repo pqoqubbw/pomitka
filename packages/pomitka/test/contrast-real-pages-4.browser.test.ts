@@ -357,6 +357,26 @@ describe("contrast on patterns reduced from real pages", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("iverify.io light words over a canvas that has drawn only a corner so far", async () => {
+    const started =
+      '<canvas width="600" height="120" style="position: absolute; inset: 0; width: 100%; height: 100%"></canvas>';
+
+    document.body.innerHTML = `<section style="font: 600 18px/24px Arial">
+      ${card(started, "#fff", UNSURE)}
+      ${card(`<div style="position: absolute; inset: 0">${started}</div>`, "#fff", UNSURE)}
+      ${card(started, "rgb(170, 170, 170)", FAILS)}
+    </section>`;
+
+    for (const canvas of document.querySelectorAll("canvas")) {
+      canvas.getContext("2d")?.fillRect(580, 100, 20, 20);
+    }
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("iverify.io light words over an empty layer that gets its canvas on scroll", async () => {
     const layer = '<div style="position: absolute; inset: 0"></div>';
 

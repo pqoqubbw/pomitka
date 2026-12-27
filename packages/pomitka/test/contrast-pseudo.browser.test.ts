@@ -1094,7 +1094,7 @@ describe("contrast with pseudo-element fills", () => {
   it("keeps the verdict of text beside a floated pseudo-element, and asks when the two can meet", async () => {
     document.body.innerHTML = `
       <style>
-        section { margin-bottom: 8px; padding: 0 40px; width: 240px; background: #fff; ${FONT} }
+        section { display: flow-root; margin-bottom: 8px; padding: 0 40px; width: 240px; background: #fff; ${FONT} }
         section p { margin: 0; color: #aebccc; }
         section p.dark { color: #333; }
         .pic::before, .tail::after { content: ${picture(24, 24)}; float: left; margin-right: 8px; }
@@ -1109,7 +1109,8 @@ describe("contrast with pseudo-element fills", () => {
       </style>
       <section class="pic"><p id="pic">Read our guide</p><p id="pic-dark" class="dark">Read our guide</p></section>
       <section class="tail"><p id="tail">Read our guide</p></section>
-      <section class="right"><p id="right">Read our guide</p></section>
+      <section><div class="right"><p id="right">Read our guide</p></div></section>
+      <section><p class="pic dark" style="line-height: 48px">Read our guide</p><p id="second" class="pic">Read our guide</p></section>
       <section class="hung"><p id="hung">Read our guide</p><p id="hung-dark" class="dark">Read our guide</p></section>
       <section class="fill"><p id="fill">Read our guide</p><p id="fill-dark" class="dark">Read our guide</p></section>
       <section class="toward"><p id="toward" class="dark">Read our guide</p></section>
@@ -1138,9 +1139,55 @@ describe("contrast with pseudo-element fills", () => {
         "low:review",
         "pic:certain",
         "right:certain",
+        "second:certain",
         "shape:review",
         "tail:certain",
         "toward:review",
+      ]);
+  });
+
+  it("reads a float where it stands, and asks when an earlier float may have pushed it", async () => {
+    document.body.innerHTML = `
+      <style>
+        section { display: flow-root; position: relative; margin-bottom: 8px; width: 240px; background: #fff; ${FONT} }
+        section p { margin: 0; color: #333; }
+        section .light { color: #fff; }
+        .badge { position: absolute; left: 0; top: 0; }
+        .step::before { content: ""; float: left; width: 48px; height: 48px; background: #1d4ed8; }
+        .drawn::before { content: ${picture(48, 48)}; float: left; }
+        .right::before { content: ""; float: right; width: 60px; height: 60px; background: #102030; }
+        .start::before { content: ""; float: inline-start; width: 60px; height: 60px; margin-right: -60px; background: #102030; }
+        .left::before { content: ""; float: left; width: 60px; height: 60px; background: #102030; }
+        .after::after { content: ""; float: right; width: 60px; height: 20px; margin-top: -20px; background: #102030; }
+        .tall { float: left; width: 200px; height: 60px; background: #fff; }
+      </style>
+      <section class="step"><p id="step" class="badge light">1</p><p id="title">Create</p></section>
+      <section><div class="drawn" style="position: relative"><p id="drawn" class="badge light">1</p></div></section>
+      <section class="right"><div style="width: 160px"><p id="over" style="white-space: nowrap">customer.support@example.com</p></div></section>
+      <section class="left"><p id="indent" style="text-indent: -60px">Read</p></section>
+      <section class="start"><p id="start">Read our guide</p></section>
+      <section class="after"><p id="after" style="text-align: right">Read our guide</p></section>
+      <section><div class="tall"></div><div class="left"><p id="pushed">Read our guide</p></div></section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() =>
+        [...engine.issues.values()]
+          .map((issue) => `${issue.el.id}:${issue.tier}`)
+          .toSorted()
+      )
+      .toStrictEqual([
+        "after:review",
+        "drawn:review",
+        "indent:review",
+        "over:review",
+        "pushed:review",
+        "start:review",
       ]);
   });
 

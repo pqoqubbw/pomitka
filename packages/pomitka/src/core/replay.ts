@@ -1416,6 +1416,7 @@ const boxedPseudo = (
       !ghost(el, style) &&
       !apart(el, style, area) &&
       (drawsBox(el, style) ||
+        drawsContent(style) ||
         (!wordless(style) &&
           (inked ||
             (style.position !== "static" && style.position !== "relative"))))

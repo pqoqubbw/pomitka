@@ -54,6 +54,7 @@ import {
   viewportFlow,
   lazyBoxes,
 } from "../core/cover";
+import { crossedBy, openedNow } from "../core/crossed";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
 import { heldInside, pictureHeld, switchesPictures } from "../core/deferred";
@@ -67,7 +68,6 @@ import {
   probeControl,
   clippedAway,
   hasOwnText,
-  TOP_LAYER,
 } from "../core/dom";
 import { driverOf } from "../core/driven";
 import {
@@ -4324,13 +4324,6 @@ const keptBelow = (
 
 const VEIL_SLACK = 2 / BYTE;
 
-const openedNow = (ctx: RuleContext): readonly Element[] =>
-  ctx.pass("contrast:opened", () =>
-    [...DOC.querySelectorAll(document, TOP_LAYER)].filter(
-      (el) => el !== DOC.documentElement(document)
-    )
-  );
-
 const veiledElsewhere = (
   chain: readonly Element[],
   ctx: RuleContext
@@ -4341,31 +4334,8 @@ const veiledElsewhere = (
     )
     .some((el) => !chain.includes(el));
 
-const drawnBoxes = (root: Element): readonly DOMRect[] =>
-  [root, ...root.querySelectorAll("*")].flatMap((node) => {
-    const drawn =
-      hasOwnText(node) ||
-      MEDIA.has(tagOf(node)) ||
-      paintsBox(getComputedStyle(node)) ||
-      PSEUDOS.some(
-        (pseudo) => !NO_CONTENT.has(getComputedStyle(node, pseudo).content)
-      );
-
-    return drawn ? [node.getBoundingClientRect()] : [];
-  });
-
-const newDrawn = (): Map<Element, readonly DOMRect[]> => new Map();
-
-const drawnBy = (root: Element, ctx: RuleContext): readonly DOMRect[] => {
-  const known = ctx.slice("contrast:drawn", newDrawn);
-  const boxes = known.get(root) ?? drawnBoxes(root);
-
-  known.set(root, boxes);
-
-  return boxes;
-};
-
 const crossesOpened = (
+  el: Element,
   chain: readonly Element[],
   current: () => DOMRect | null,
   ctx: RuleContext
@@ -4391,14 +4361,7 @@ const crossesOpened = (
       )
     );
 
-  return (
-    !solid &&
-    openedNow(ctx).some(
-      (other) =>
-        !(other.contains(own) || own.contains(other)) &&
-        drawnBy(other, ctx).some((box) => intersects(box, text))
-    )
-  );
+  return !solid && crossedBy(el, own, text, ctx);
 };
 
 const raisedReason = (
@@ -13803,7 +13766,7 @@ const movedOutcome = (
   judged: { need: number; sample: Sample; sealed: boolean },
   ctx: RuleContext
 ): Finding | null | undefined => {
-  if (crossesOpened(chain, () => boxOf(TEXT_BOX), ctx)) {
+  if (crossesOpened(el, chain, () => boxOf(TEXT_BOX), ctx)) {
     return shown(el, TEXT_BOX) === null
       ? null
       : unknownReview(CROSSED_REASON, judged.need, judged.sample);
@@ -17178,7 +17141,7 @@ const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
   }
 };
 
-const SLOTS: ReadonlySet<string> = new Set(["div", "figure", "span"]);
+const SLOTS: ReadonlySet<string> = new Set(["canvas", "div", "figure", "span"]);
 
 const newLayered = (): Map<Element, boolean> => new Map();
 
@@ -17494,7 +17457,7 @@ const meetsLater = (el: Element, ctx: RuleContext): boolean =>
   opensBehind(ctx) && pinHolder(el) === null && restsBelow(el, ctx);
 
 const drawsNothing = (node: Element): boolean =>
-  !MEDIA.has(tagOf(node)) &&
+  (tagOf(node) === "canvas" || !MEDIA.has(tagOf(node))) &&
   !paintsBox(getComputedStyle(node)) &&
   PSEUDOS.every((pseudo) =>
     NO_CONTENT.has(getComputedStyle(node, pseudo).content)
@@ -17624,6 +17587,18 @@ const bareTone = (
 
 const UNSEEN_RATIO = 1.25;
 
+const FAINT_RATIO = 1.1;
+
+const drewUnder = (slot: Element, found: Finding, tone: Rgba): boolean => {
+  const seen = parseColor(String(found.data?.bg ?? ""))?.rgba;
+
+  return (
+    (tagOf(slot) === "canvas" || slot.querySelector("canvas") !== null) &&
+    seen !== undefined &&
+    contrastRatio(seen, tone) >= FAINT_RATIO
+  );
+};
+
 const mayGetPicture = (
   el: Element,
   found: Finding,
@@ -17640,7 +17615,10 @@ const mayGetPicture = (
       return false;
     }
 
-    if (getComputedStyle(slot).aspectRatio !== "auto") {
+    if (
+      tagOf(slot) !== "canvas" &&
+      getComputedStyle(slot).aspectRatio !== "auto"
+    ) {
       return dim;
     }
 
@@ -17649,7 +17627,8 @@ const mayGetPicture = (
     return (
       ink !== undefined &&
       tone !== null &&
-      contrastRatio(ink, tone) < UNSEEN_RATIO
+      contrastRatio(ink, tone) < UNSEEN_RATIO &&
+      !drewUnder(slot, found, tone)
     );
   };
 

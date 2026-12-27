@@ -846,6 +846,123 @@ describe("contrast decided without the viewport", () => {
     }
   );
 
+  it.each([
+    [
+      "is closed",
+      (el: HTMLElement): void => {
+        el.hidePopover();
+      },
+    ],
+    [
+      "is removed",
+      (el: HTMLElement): void => {
+        el.remove();
+      },
+    ],
+    [
+      "moves away",
+      (el: HTMLElement): void => {
+        el.style.marginTop = "300px";
+      },
+    ],
+  ])(
+    "gives the verdict back once the popover that shared the spot %s",
+    async (_, part) => {
+      const sheet =
+        "position:fixed;inset:0;margin:40px;width:200px;height:100px;padding:0;border:0";
+
+      document.body.innerHTML = `<div><div popover="manual" style="${sheet};background:none"><p id="fail" style="${TEXT}background:none;color:#999">Allow</p></div><div popover="manual" id="dark" style="${sheet};background:#024"></div></div>`;
+
+      const popovers = [...document.querySelectorAll<HTMLElement>("[popover]")];
+      const shown = popovers.map(
+        async (el) =>
+          await new Promise((resolve) => {
+            el.addEventListener("toggle", resolve, { once: true });
+          })
+      );
+
+      for (const el of popovers) {
+        el.showPopover();
+      }
+
+      await Promise.all(shown);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual([
+        `fail:contrast:review:${CROSSED_REASON}`,
+      ]);
+
+      const dark = document.querySelector<HTMLElement>("#dark");
+
+      if (dark === null) {
+        throw new Error("no popover");
+      }
+
+      part(dark);
+
+      await expect
+        .poll(() => snapshot(engine))
+        .toStrictEqual(["fail:contrast:certain:"]);
+    }
+  );
+
+  it.each([
+    ["nothing", "", false],
+    ["a faded out panel", `<div style="opacity:0"><p>Saved</p></div>`, false],
+    ["a hidden panel", `<div style="visibility:hidden">Saved</div>`, false],
+    [
+      "a shown part of a hidden panel",
+      `<div style="visibility:hidden"><p style="visibility:visible">Saved</p></div>`,
+      true,
+    ],
+    [
+      "rows a clip cuts off",
+      `<div style="overflow:clip;height:0"><div style="height:90px;background:#024"></div></div>`,
+      false,
+    ],
+    [
+      "a box that a clip does not hold",
+      `<div style="overflow:clip;height:0"><div style="position:absolute;inset:0;background:#024"></div></div>`,
+      true,
+    ],
+    [
+      "a list scrolled past its rows",
+      `<div class="list" style="overflow:auto;height:90px"><p>Saved</p><div style="height:900px"></div></div>`,
+      true,
+    ],
+  ])(
+    "asks about words that share a spot with another open popover only when it draws there: %s",
+    async (_, inner, asks) => {
+      const sheet =
+        "position:fixed;inset:0;margin:40px;width:200px;height:100px;padding:0;border:0;background:none";
+
+      document.body.innerHTML = `<div popover="manual" style="${sheet}"><p id="fail" style="${TEXT}background:none;color:#999">Allow</p></div><div popover="manual" style="${sheet}">${inner}</div>`;
+
+      for (const el of document.querySelectorAll<HTMLElement>("[popover]")) {
+        el.showPopover();
+      }
+
+      document.querySelector(".list")?.scrollTo(0, 900);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(
+        snapshot(engine).filter((row) => row.startsWith("fail:"))
+      ).toStrictEqual([
+        asks
+          ? `fail:contrast:review:${CROSSED_REASON}`
+          : "fail:contrast:certain:",
+      ]);
+    }
+  );
+
   it("reads no gradient on a page that lost its height to a fixed body", async () => {
     document.body.innerHTML = `<p id="gray" style="${TEXT}background:none;color:#666">Latest topics</p><p id="white" style="${TEXT}background:none;color:#fff">Pricing</p>`;
 
@@ -889,7 +1006,9 @@ describe("contrast decided without the viewport", () => {
       await settle(engine);
 
       expect(snapshot(engine)).toStrictEqual([
-        "offer:contrast:certain:",
+        REPLAYS
+          ? "offer:contrast:certain:"
+          : `offer:contrast:review:${COVERED_REASON}`,
         `popup:contrast:review:${VEIL_REASON}`,
       ]);
     } finally {
