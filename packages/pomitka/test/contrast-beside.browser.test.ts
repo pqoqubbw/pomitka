@@ -1455,6 +1455,31 @@ describe("contrast of text beside decoration that never reaches it", () => {
     expect([row, skip]).toStrictEqual(["certain", "pass"]);
   });
 
+  it("passes a see-through skip link parked above a frosted bar at every scroll position (hypersolutions.co)", async () => {
+    document.body.innerHTML = `<style>${BASE}
+      #skip { position: fixed; top: 10px; left: 10px; translate: 0 -200%; z-index: 1000; padding: 10px }
+      nav { position: fixed; inset: 0 0 auto; z-index: 100 }
+      nav div { height: 60px; backdrop-filter: blur(8px) }
+      section { height: 700px; background: #eee }</style>
+      <a id="skip" href="#main">Skip to content</a><nav><div>Bar</div></nav>
+      <main id="main">${"<section>Words</section>".repeat(4)}</main>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    const seen: (string | undefined)[] = [];
+
+    for (const top of [0, 500, 1000, 0]) {
+      scrollTo(0, top);
+      document.querySelector("#skip")?.classList.toggle("scrolled");
+      await settle(engine);
+      seen.push(verdictsOf(engine).skip);
+    }
+
+    expect(seen).toStrictEqual(["pass", "pass", "pass", "pass"]);
+  });
+
   it("judges a label above a sticky bar that starts below the top of the page", async () => {
     document.body.innerHTML = `<style>${BASE} body { margin: 0 }
       body::before { content: ""; display: block; height: 32px }

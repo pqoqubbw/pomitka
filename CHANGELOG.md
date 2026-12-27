@@ -23,6 +23,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads the text of a closed `<select>`, such as a gray "Choose a country" on a light field. It used to skip selects.
 - pomitka checks again when someone picks an option or ticks a radio or a checkbox. Tabs, accordions and themes that CSS switches with `:checked` change nothing in the DOM, so their content stayed unchecked. A form reset is checked too.
 - `contrast` holds its answer while the page scrolls by half pixels or grows far below the text. On long pages some findings used to change between `certain` and `review`.
+- `contrast` no longer asks about a skip link that waits above the screen when the page scrolls under a frosted header, as on hypersolutions.co. It compares a fixed link with a fixed header where both rest.
 - `contrast` asks about text over a photo that a script loads on scroll. Until it loads, the browser draws the alt text in a small box, and white titles on hyundai.com were reported as 1:1.
 - Selectors in reports start from a `data-testid` only when it is unique on the page. A repeated one used to point at the wrong element and give two findings the same id.
 - `target` no longer fails a link in a sentence when the whole card around it is a link too. It asks about a small target that sits inside a larger one, where a near miss presses the larger one.
