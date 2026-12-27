@@ -238,6 +238,11 @@ describe("contrast over a picture the browser stretches", () => {
     document.body.innerHTML = [
       promised(blank, 'data-src="/watch.jpg"', "contrast:review"),
       promised(blank, `data-src="${blank}"`, "contrast:certain"),
+      promised(
+        blank,
+        `data-src="/slide-${blank.split("/").at(-1)}"`,
+        "contrast:review"
+      ),
       promised(blank, "", "contrast:review"),
       promised(photo, 'data-src="/watch_{width}x.jpg"', "contrast:certain"),
     ].join("");

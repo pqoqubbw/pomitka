@@ -203,6 +203,7 @@ import {
 import { lazy } from "../core/lazy";
 import {
   fadeAxes,
+  maskHides,
   maskIsInert,
   maskPeak,
   maskRange,
@@ -2798,6 +2799,16 @@ const sweptRect = (
   );
 };
 
+const spanOver = (
+  [from, to]: [number, number],
+  seen: DOMRect,
+  words: DOMRect,
+  axis: "x" | "y"
+): [number, number] =>
+  axis === "x"
+    ? [from + words.left - seen.left, to + words.right - seen.right]
+    : [from + words.top - seen.top, to + words.bottom - seen.bottom];
+
 const restRect = (
   seen: DOMRect,
   box: DOMRect,
@@ -2821,7 +2832,13 @@ const clearsInPort = (
     y: y === null ? null : y.port,
   });
 
-type Fade = { at: number; end: () => boolean; hi: number; lo: number };
+type Fade = {
+  at: number;
+  end: () => boolean;
+  hi: number;
+  blanks: (words: DOMRect) => boolean;
+  lo: number;
+};
 
 const FADES: Fade[] = [];
 
@@ -3277,6 +3294,15 @@ const maskReasons = (
   fades?.push({
     at,
     end: () => clearsInPort(layer, box, seen, { x, y }),
+    blanks: (words) =>
+      maskHides(
+        layer.style,
+        box,
+        sweptRect(words, box, {
+          x: x && { ...x, span: spanOver(x.span, seen, words, "x") },
+          y: y && { ...y, span: spanOver(y.span, seen, words, "y") },
+        })
+      ),
     ...range,
   });
 
@@ -13235,6 +13261,21 @@ const atScrollEnd = (
     ? { ...found, reason: SCROLL_END_REASON, tier: "review" }
     : found;
 
+const inkBox = (el: Element): DOMRect => {
+  const rects = inkRects(el);
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const top = Math.min(...rects.map((rect) => rect.top));
+
+  return rects.length === 0
+    ? el.getBoundingClientRect()
+    : new DOMRect(
+        left,
+        top,
+        Math.max(...rects.map((rect) => rect.right)) - left,
+        Math.max(...rects.map((rect) => rect.bottom)) - top
+      );
+};
+
 const fadedOutcome = (
   el: Element,
   { canvas, ctx, need, sample, walked }: Judged,
@@ -13242,8 +13283,12 @@ const fadedOutcome = (
 ): Finding | null | undefined => {
   const [fade] = FADES;
 
-  if (FADES.some(({ hi }) => hi <= 0)) {
+  if (FADES.some(({ blanks, hi }) => hi <= 0 && blanks(inkBox(el)))) {
     return null;
+  }
+
+  if (FADES.some(({ hi }) => hi <= 0)) {
+    return unknownReview(MASK_REASON, need, sample);
   }
 
   if (
@@ -14900,22 +14945,13 @@ const spotted = (
 
 const wordsRect = (el: Element): DOMRect => {
   const box = el.getBoundingClientRect();
-  const rects = inkRects(el);
-
-  if (rects.length === 0) {
-    return box;
-  }
-
-  const left = Math.min(...rects.map((rect) => rect.left));
-  const right = Math.max(...rects.map((rect) => rect.right));
-  const top = Math.min(...rects.map((rect) => rect.top));
-  const bottom = Math.max(...rects.map((rect) => rect.bottom));
-  const from = Math.max(top, box.top);
-  const to = Math.min(bottom, box.bottom);
+  const words = inkBox(el);
+  const from = Math.max(words.top, box.top);
+  const to = Math.min(words.bottom, box.bottom);
 
   return to > from
-    ? new DOMRect(left, from, right - left, to - from)
-    : new DOMRect(left, top, right - left, bottom - top);
+    ? new DOMRect(words.left, from, words.width, to - from)
+    : words;
 };
 
 const replayFailed = (
@@ -16264,6 +16300,9 @@ const PROMISED_NAMES = [
 const fileOf = (url: string): string =>
   url.split(/[?#]/u)[0]?.split("/").at(-1) ?? "";
 
+const namesFile = (value: string, file: string): boolean =>
+  value.split(/[\s,]+/u).some((url) => fileOf(url) === file);
+
 const promisedBy = (img: HTMLImageElement): string[] => {
   const picture = img.parentElement;
   const sources =
@@ -16278,7 +16317,7 @@ const promisedBy = (img: HTMLImageElement): string[] => {
   );
 };
 
-const holdsPlace = (img: HTMLImageElement): boolean => {
+const namesOther = (img: HTMLImageElement): boolean => {
   const promised = promisedBy(img);
 
   if (promised.length === 0) {
@@ -16287,17 +16326,12 @@ const holdsPlace = (img: HTMLImageElement): boolean => {
 
   const file = fileOf(img.currentSrc);
 
-  return (
-    file !== "" &&
-    !promised.some((value) => value.includes(file)) &&
-    evenPicture(img)
-  );
+  return file !== "" && !promised.some((value) => namesFile(value, file));
 };
 
 const unloaded = (img: HTMLImageElement): boolean =>
   !img.complete ||
   standsIn(img) ||
-  holdsPlace(img) ||
   ((img.currentSrc === "" ||
     img.currentSrc.startsWith("data:") ||
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
@@ -16341,6 +16375,27 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
   }
 
   return pending;
+};
+
+const placeholdersIn = (
+  root: Node,
+  ctx: RuleContext
+): readonly HTMLImageElement[] => {
+  const known = ctx.pass(
+    "contrast:placeholders",
+    (): Map<Node, HTMLImageElement[]> => new Map()
+  );
+  let named = known.get(root);
+
+  if (named === undefined) {
+    named = isRoot(root)
+      ? [...root.querySelectorAll("img")].filter(namesOther)
+      : [];
+
+    known.set(root, named);
+  }
+
+  return named;
 };
 
 const BLANK_RATIO = 2;
@@ -16643,9 +16698,11 @@ const awaitsPicture = (
   }
 
   const switched = switchesPictures(el, ctx);
-  const images = unloadedIn(el.getRootNode(), ctx);
+  const root = el.getRootNode();
+  const images = unloadedIn(root, ctx);
+  const blanks = placeholdersIn(root, ctx);
 
-  if (!switched && images.length === 0) {
+  if (!switched && images.length === 0 && blanks.length === 0) {
     return found;
   }
 
@@ -16658,16 +16715,17 @@ const awaitsPicture = (
       ]
     : images;
 
+  const lies = (node: Element): boolean =>
+    reaches(node, el, text, ctx) &&
+    (getComputedStyle(node).visibility === "visible" || hidTillLoad(node)) &&
+    (node.contains(el)
+      ? floor === null || floor.contains(node)
+      : underText(node, el, floor));
+
   const awaited =
-    pending.find(
-      (node) =>
-        reaches(node, el, text, ctx) &&
-        (getComputedStyle(node).visibility === "visible" ||
-          hidTillLoad(node)) &&
-        (node.contains(el)
-          ? floor === null || floor.contains(node)
-          : underText(node, el, floor))
-    ) ?? hungOverPicture(el, text, { floor, images }, ctx);
+    pending.find(lies) ??
+    blanks.find((img) => lies(img) && evenPicture(img)) ??
+    hungOverPicture(el, text, { floor, images }, ctx);
 
   if (awaited === null) {
     return found;

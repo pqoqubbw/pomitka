@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { mightBeCovered, standsStill } from "../src/core/cover";
+import { mightBeCovered, prepareCover, standsStill } from "../src/core/cover";
 import { target } from "../src/rules/target";
 import type { RuleContext } from "../src/types";
 import { createWorld } from "../src/watch/world";
@@ -15,6 +15,8 @@ const OBSERVED = {
 } as const;
 
 const ELEMENTS_A_SLICE = 32;
+
+const HALFWAY = 16;
 
 const FIXTURE = `
   <div style="width: 200px; font: 16px/20px sans-serif">
@@ -86,6 +88,24 @@ const stands = (ctx: RuleContext, selector: string): boolean => {
   }
 
   return standsStill(el, ctx);
+};
+
+const drain = (
+  steps: ReturnType<typeof prepareCover>,
+  between?: (at: number) => void
+): number => {
+  let step = steps.next();
+  let at = 0;
+
+  while (step.done !== true) {
+    at += 1;
+    between?.(at);
+    step = steps.next();
+  }
+
+  step.value();
+
+  return at;
 };
 
 const SHELL = `
@@ -241,6 +261,28 @@ describe("cover index kept across passes", () => {
     pass();
     expect(world.touched(mark)).toBeNull();
     expect(covered(ctx, "#grow")).toBe(true);
+    observer.disconnect();
+  });
+
+  it("never keeps an index that a scroll reached halfway", () => {
+    document.body.innerHTML = `<main style="position: relative; height: 200px; overflow: auto"><div style="height: 400px"></div><p id="words" style="margin: 0; font: 16px/20px sans-serif">words</p>${'<i style="display: block; height: 1px; background: red"></i>'.repeat(ELEMENTS_A_SLICE)}<div style="position: absolute; left: 0; top: 390px; width: 200px; height: 40px; background: black"></div></main>`;
+
+    const main = document.querySelector("main");
+    const still = setup();
+    const size = drain(prepareCover(still.ctx));
+
+    still.observer.disconnect();
+
+    const { ctx, observer } = setup();
+
+    drain(prepareCover(ctx), (at) => {
+      if (main && at === size - HALFWAY) {
+        main.scrollTop = 100;
+      }
+    });
+
+    expect(main?.scrollTop).toBe(100);
+    expect(covered(ctx, "#words")).toBe(true);
     observer.disconnect();
   });
 });

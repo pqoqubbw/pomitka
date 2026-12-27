@@ -15,6 +15,10 @@ const FRAME_GAP_MS = 100;
 const SLOW_RULE_MS = 250;
 const HELD_CHECK = 5;
 const RENDER_MS = 80;
+const MOVING_CARDS = 400;
+const MOVING_FRAMES = 240;
+const STEP_PX = 45;
+const LOOP_PX = 3000;
 
 const live: Instance[] = [];
 
@@ -285,6 +289,37 @@ describe("a page that never settles", () => {
     } finally {
       window.clearInterval(ticker);
     }
+  });
+
+  it("never fails text on cards that a script moves in every frame", async () => {
+    const card = `<div style="position: relative; flex: none; width: 100px; height: 40px"><i style="position: absolute; inset: 0; background: #111"></i><p style="position: relative; margin: 0; font: 16px/24px sans-serif; color: #fff">Card</p></div>`;
+
+    document.body.innerHTML = `<main style="overflow: hidden; background: #fff"><div id="track" style="display: flex; flex-wrap: wrap; gap: 120px; width: 1280px">${card.repeat(MOVING_CARDS)}</div></main>`;
+
+    const track = document.querySelector<HTMLElement>("#track");
+    const instance = createPomitka({ rules: [contrast] });
+
+    live.push(instance);
+
+    const failed = new Set<string>();
+
+    for (let frame = 0; frame < MOVING_FRAMES; frame += 1) {
+      if (track) {
+        track.style.transform = `translateX(${-((frame * STEP_PX) % LOOP_PX)}px)`;
+      }
+
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          resolve();
+        });
+      });
+
+      for (const issue of instance.issues()) {
+        failed.add(`${issue.rule} ${issue.tier}`);
+      }
+    }
+
+    expect([...failed]).not.toContain("contrast certain");
   });
 
   it("never measures from a place the page had before it scrolled", async () => {

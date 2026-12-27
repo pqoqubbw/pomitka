@@ -2546,7 +2546,7 @@ const prepareCover = function* prepareCover(
   const index = known ?? (yield* indexSteps(ctx));
 
   return () => {
-    if (box.index === null) {
+    if (box.index === null && originsHold(index)) {
       box.index = index;
 
       if (known === null) {

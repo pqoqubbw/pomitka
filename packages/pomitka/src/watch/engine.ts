@@ -926,6 +926,8 @@ const createEngine = (options: EngineOptions): Engine => {
   let relays = 0;
   let relaysFrom = 0;
   const strays = new WeakMap<Element, number>();
+  const drifters = new Set<Element>();
+  let drifterTimer = 0;
   let removals = 0;
   let restyledAll = Number.NEGATIVE_INFINITY;
   let lastWidth = win.innerWidth;
@@ -1809,6 +1811,20 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const waitForRest = (el: Element): void => {
+    drifters.add(el);
+
+    drifterTimer ||= window.setTimeout(() => {
+      drifterTimer = 0;
+
+      for (const drifter of drifters) {
+        markDirty(drifter);
+      }
+
+      drifters.clear();
+    }, RELAY_MS);
+  };
+
   const seatFor = (el: Element, work: PassWork): Seat => {
     if (work.done.has(el)) {
       return "go";
@@ -1821,14 +1837,9 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     const tries = strays.get(el) ?? 0;
+    const now = performance.now();
 
     strays.set(el, tries + 1);
-
-    if (tries >= RELAY_TRIES * 2) {
-      return "go";
-    }
-
-    const now = performance.now();
 
     if (now - relaysFrom > RELAY_MS) {
       relaysFrom = now;
@@ -1839,10 +1850,14 @@ const createEngine = (options: EngineOptions): Engine => {
       relays += 1;
       relaid();
 
-      return "retry";
+      return tries >= RELAY_TRIES * 2 ? "go" : "retry";
     }
 
-    markDirty(el);
+    if (tries >= RELAY_TRIES * 2) {
+      waitForRest(el);
+    } else {
+      markDirty(el);
+    }
 
     return "later";
   };
@@ -4916,6 +4931,8 @@ const createEngine = (options: EngineOptions): Engine => {
     films.stop();
     window.clearTimeout(sweepTimer);
     window.clearTimeout(loadTimer);
+    window.clearTimeout(drifterTimer);
+    drifters.clear();
     window.clearTimeout(timer);
     window.clearTimeout(resizeTimer);
 

@@ -1522,6 +1522,24 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the mask shows the whole quote",
   },
   {
+    expect: { "#t": "none" },
+    html: `<div style="padding:20px;background:linear-gradient(#fff,#f4f4f4)"><p id="t" style="margin:0;font:32px/20px Arial;color:#ddd;-webkit-mask:linear-gradient(#000 0%,#000 30%,transparent 33%,transparent) repeat 0 100%/100% 300%;mask:linear-gradient(#000 0%,#000 30%,transparent 33%,transparent) repeat 0 100%/100% 300%">Taller than its line</p></div>`,
+    name: "hidden letters that are taller than the masked box",
+    why: "a mask also cuts what stands outside its box",
+  },
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: `<div style="padding:20px;background:linear-gradient(#fff,#f4f4f4)"><p id="t" style="margin:0;font:16px/24px Arial;color:#ddd;-webkit-mask:linear-gradient(transparent 50%,#000 50%);mask:linear-gradient(transparent 50%,#000 50%)">First line hidden<br>Second line shown</p></div>`,
+    name: "two lines of which a mask hides the first",
+    why: "the second line is on screen, so the text cannot be left out",
+  },
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: `<div style="background:linear-gradient(#fff,#f4f4f4)"><div style="height:200px;-webkit-mask:linear-gradient(#000 80%,transparent) 0 60px;mask:linear-gradient(#000 80%,transparent) 0 60px"><p id="t" style="margin:0;font:16px/24px Arial;color:#ddd">Shown by the tile above</p></div></div>`,
+    name: "text above the first tile of a repeating mask",
+    why: "the tile before it shows the text",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<div class="lazy" data-src="/widgets/chat?fm=1" style="background:#fff"><p id="t" style="margin:0;font:16px/24px Arial;color:#999">Loading chat</p></div>`,
     name: "lazy box that loads a widget from the same site",
