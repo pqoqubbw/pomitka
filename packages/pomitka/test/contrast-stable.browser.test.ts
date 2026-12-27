@@ -772,6 +772,28 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it.each([
+    ["a modal dialog that paints over the page", "dialog", ["deny:certain"]],
+    ["a pinned box that a raised tile can cover", "aside", ["deny:review"]],
+  ])(
+    "judges a filled button over tiles the page moves on scroll in %s (databank.com)",
+    async (_name, tag, expected) => {
+      document.body.innerHTML = `<main style="height:4000px;padding-top:40px"><div style="position:relative;z-index:3;height:1800px;background:#024;transform:translateY(75px)"></div></main><${tag} style="position:fixed;inset:0;margin:auto;width:400px;height:300px;padding:0;border:0;background:#fff"><button id="deny" style="border:0;font:16px/24px sans-serif;background:#999;color:#fff">Deny</button></${tag}>`;
+
+      scrollTo(0, 300);
+      document.querySelector("dialog")?.showModal();
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(
+        [...engine.issues.values()].map(({ el, tier }) => `${el.id}:${tier}`)
+      ).toStrictEqual(expected);
+    }
+  );
+
   it("skips text under a backdrop below its own dialog", async () => {
     document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Latest topics</p><div role="dialog" style="position:relative;z-index:50"><div id="backdrop" style="position:fixed;inset:0;z-index:-1;background:rgba(0,0,0,.5)"></div><div style="position:fixed;left:300px;top:100px;width:200px;background:#fff"><p style="${TEXT}color:#222">Your cart</p></div></div>`;
 

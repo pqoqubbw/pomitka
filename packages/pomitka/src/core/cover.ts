@@ -4,7 +4,7 @@ import { clipRects, clipShare, clipsAway, insetRect } from "./clip";
 import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
-import { clippedAway, tagOf, visuallyHidden } from "./dom";
+import { RAISED, clippedAway, tagOf, visuallyHidden } from "./dom";
 import {
   attrOf,
   closestOf,
@@ -3373,8 +3373,6 @@ const flungFrom = (el: Element, ctx: RuleContext): DOMRect[] =>
 
 const framesOwn = (el: Element, s: CSSStyleDeclaration): boolean =>
   FRAMES.has(s.overflowX) && FRAMES.has(s.overflowY) && canClip(el, s);
-
-const RAISED = "dialog:modal, :popover-open, :fullscreen";
 
 const leaves = (
   { el }: Painter,

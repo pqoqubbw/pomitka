@@ -68,6 +68,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer asks about a sticky header whose soft shadow lies under its white fill, as on stand-prive.com. The question came and went with the scroll.
 - `contrast` asks about text over a picture that `content: url()` or a gradient in `content` puts into a `::before` or `::after`, also when the picture arrives late. It used to compare the text with the color behind the picture. It also reads the `::before` and `::after` of a wrapper with `display: contents`.
 - `contrast` asks instead of failing when light words lie on a light page over an empty layer that covers the whole block. On iverify.io a script puts a dark canvas into such a layer on scroll, and white headings were reported as 1.04:1 to 2.24:1.
+- `contrast` judges a filled button or text in a modal dialog the same way at every scroll position. A page that moves its own blocks on scroll, such as databank.com, turned a failing "Deny" button in the cookie dialog into a question, although the dialog always paints over the page.
 
 ## 0.0.4 (2026-12-26)
 

@@ -356,6 +356,7 @@ const probeControl = <T>(
 export {
   FOCUSABLE,
   OPAQUE_OPTIONS,
+  RAISED,
   STYLE_OPAQUE,
   STYLE_VISIBLE,
   VISIBILITY_OPTIONS,
