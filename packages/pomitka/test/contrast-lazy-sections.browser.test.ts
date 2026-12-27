@@ -274,6 +274,10 @@ describe("contrast in a section the browser has not laid out yet", () => {
       `<style>.w { position: relative } .w::before { content: ""; position: absolute; inset: 0; ${FADE} }</style><div class="w">${TALL}${WORDS}</div>`,
     ],
     [
+      "in one box with content that hangs in an element without a box, as in Astro islands",
+      `<div style="${FADE}"><section style="${LAZY}"><div style="display: contents"><div style="height: 1800px"></div></div></section>${WORDS}</div>`,
+    ],
+    [
       "in a sidebar as tall as the column of the section",
       `<div style="display: flex"><aside style="width: 300px; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside><main style="flex: 1">${TALL}</main></div>`,
     ],
@@ -315,6 +319,47 @@ describe("contrast in a section the browser has not laid out yet", () => {
       expect(seen).toStrictEqual([["t:review"], after, after]);
     }
   );
+
+  it.each([
+    ["in a flex row", "display: flex", "", "200px 900px"],
+    ["in a flex row, without a width yet", "display: flex", "", "0 900px"],
+    ["in a float", "", "float: left", "200px 900px"],
+    ["that fits its content", "", "", "200px 900px; width: fit-content"],
+    [
+      "in a column that lines up its items at the start",
+      "display: flex; flex-direction: column; align-items: flex-start",
+      "",
+      "200px 900px",
+    ],
+  ])(
+    "asks about light words past the side of a dark section that can widen, then passes them: %s",
+    async (_, outer, inner, size) => {
+      document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+        <div style="${outer}"><div style="${inner}"><section style="content-visibility: auto; contain-intrinsic-size: ${size}; ${NAVY}">
+          <p id="t" style="margin: 0; padding-left: 250px; white-space: nowrap; color: ${WHITE}">Words that sit here</p>
+          <div style="width: 700px; height: 600px"></div>
+        </section></div></div>`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+      expect(seen).toStrictEqual([["t:review"], [], []]);
+    }
+  );
+
+  it("fails light words past the side of a dark section that fills its column", async () => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+      <div style="display: flex; flex-direction: column; max-width: 240px"><section style="content-visibility: auto; contain-intrinsic-size: 200px 900px; ${NAVY}">
+        <p id="t" style="margin: 0; padding-left: 250px; white-space: nowrap; color: ${WHITE}">Words that sit here</p>
+      </section></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(tiers()).toStrictEqual(["t:certain"]);
+  });
 
   it("asks about light words beside a section in a shadow root, then passes them", async () => {
     document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>

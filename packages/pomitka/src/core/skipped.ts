@@ -3,25 +3,73 @@ import { leadingNumber } from "./number";
 
 const PAINTED = { contentVisibilityAuto: true } as CheckVisibilityOptions;
 
+const boxless = (el: Element): boolean =>
+  getComputedStyle(el).display === "contents";
+
 const boxHolds = (box: DOMRect, rect: DOMRect): boolean =>
   rect.left >= box.left - 1 &&
   rect.right <= box.right + 1 &&
   rect.top >= box.top - 1 &&
   rect.bottom <= box.bottom + 1;
 
+const lengthOf = (value: string): number => leadingNumber(value) || 0;
+
 const FLOWS: ReadonlySet<string> = new Set(["block", "flow-root"]);
 
-const takesWidth = (section: Element): boolean => {
-  const above = flatParentOf(section);
-  const { display, float, position } = getComputedStyle(section);
+const STRETCHES: ReadonlySet<string> = new Set(["auto", "normal", "stretch"]);
+
+const stacks = (above: CSSStyleDeclaration): boolean =>
+  FLOWS.has(above.display) ||
+  (above.display === "flex" &&
+    above.flexDirection.startsWith("column") &&
+    above.flexWrap === "nowrap");
+
+const roomIn = (el: Element, style: CSSStyleDeclaration): number =>
+  el.clientWidth - lengthOf(style.paddingLeft) - lengthOf(style.paddingRight);
+
+const fills = (el: Element, above: Element): boolean => {
+  const style = getComputedStyle(el);
+  const outer = getComputedStyle(above);
+  const { width } = style;
+  const across =
+    el instanceof HTMLElement
+      ? el.offsetWidth +
+        lengthOf(style.marginLeft) +
+        lengthOf(style.marginRight)
+      : 0;
 
   return (
-    above !== null &&
-    FLOWS.has(getComputedStyle(above).display) &&
-    !display.startsWith("inline") &&
-    float === "none" &&
-    (position === "static" || position === "relative")
+    stacks(outer) &&
+    !style.display.startsWith("inline") &&
+    style.display !== "table" &&
+    style.float === "none" &&
+    (style.position === "static" || style.position === "relative") &&
+    (FLOWS.has(outer.display) ||
+      STRETCHES.has(
+        style.alignSelf === "auto" ? outer.alignItems : style.alignSelf
+      )) &&
+    (Math.abs(across - roomIn(above, outer)) <= 1 || width === style.maxWidth)
   );
+};
+
+const takesWidth = (section: Element): boolean => {
+  let el = section;
+
+  for (
+    let above = flatParentOf(el);
+    above !== null;
+    above = flatParentOf(above)
+  ) {
+    if (!boxless(above)) {
+      if (!fills(el, above)) {
+        return false;
+      }
+
+      el = above;
+    }
+  }
+
+  return true;
 };
 
 const stays = (section: Element, box: DOMRect, rect: DOMRect): boolean =>
@@ -59,9 +107,6 @@ const wordsBox = (el: Element): DOMRect => {
   );
 };
 
-const boxless = (el: Element): boolean =>
-  getComputedStyle(el).display === "contents";
-
 const boxedOf = (el: Element): Element => {
   let at = el;
 
@@ -82,8 +127,6 @@ const lazyBox = (el: Element): DOMRect | null =>
     : null;
 
 const FALLBACK = /(?<size>[\d.]+)px/u;
-
-const lengthOf = (value: string): number => leadingNumber(value) || 0;
 
 const isPlaceholder = (section: Element): boolean => {
   const style = getComputedStyle(section);
@@ -132,8 +175,11 @@ const skippedIn = (el: Element): Element | null => {
 
 const LAID = new WeakMap<Element, number>();
 
+const kidsOf = (section: Element): Element[] =>
+  [...section.children].flatMap((kid) => (boxless(kid) ? kidsOf(kid) : [kid]));
+
 const shownKid = (section: Element): Element | undefined =>
-  [...section.children].find((child) => child.checkVisibility());
+  kidsOf(section).find((child) => child.checkVisibility());
 
 const isLaid = (section: Element): boolean => {
   const kid = shownKid(section);
@@ -154,7 +200,7 @@ const overflows = (section: Element): boolean => {
   const boxes =
     section.children.length === 0
       ? [wordsBox(section)]
-      : [...section.children]
+      : kidsOf(section)
           .filter((child) => child.getClientRects().length > 0)
           .map((child) => child.getBoundingClientRect());
 
@@ -182,7 +228,8 @@ const outgrown = (
     return outgrownSelf(boxed, el);
   }
 
-  const rect = boxed === el ? rectNow() : wordsBox(el);
+  const own = rectNow();
+  const rect = boxed === el && own.width > 0 ? own : wordsBox(el);
 
   for (let node = flatParentOf(boxed); node; node = flatParentOf(node)) {
     const box = lazyBox(node);

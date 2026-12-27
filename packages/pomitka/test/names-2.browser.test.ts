@@ -162,6 +162,15 @@ const LINKS = `
   <style>
     .links p, .links div { color: #333; font: 16px/1.5 Arial, sans-serif; }
     .links a { color: #555; text-decoration: none; }
+    .night { position: relative; }
+    .night::before { content: ""; position: absolute; inset: 0; background: #102030; }
+    .stack { display: grid; }
+    .stack::before { content: ""; background: #102030; }
+    .stack::before, .stack > * { grid-area: 1 / 1; }
+    .slides { position: relative; overflow: hidden; }
+    .under { position: absolute; inset: 0; background: #102030; }
+    .barred { position: relative; padding-left: 20px; }
+    .barred::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: #36c; }
     .links .after { position: relative; }
     .links .after::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: currentColor; }
   </style>
@@ -200,6 +209,23 @@ const LINKS = `
     <p style="color: rgb(0 0 0 / 0.6)">Read <a href="#53" style="color: #c9252e">the docs</a> today.</p>
     <div style="background: #fff"><div style="background: rgb(245 247 249 / 0.6)"><p style="color: rgb(36 36 36 / 0.7)">Read <a href="#54" style="color: #9333ea" data-expect="link-in-text:certain">the docs</a> today.</p></div></div>
     <div style="background: linear-gradient(#fff, #eee)"><p style="color: rgb(0 0 0 / 0.6)">Read <a href="#55" style="color: #c9252e">the docs</a> today.</p></div>
+    <section style="position: relative; background: #fff"><div style="position: absolute; inset: 0; background: #102030"></div><p style="position: relative; color: #aebccc">Read <a href="#57" style="color: #fff; border-bottom: 1px solid #fff">the docs</a> today.</p></section>
+    <section class="night" style="background: #fff"><p style="position: relative; color: #aebccc">Read <a href="#58" style="color: #fff; border-bottom: 1px solid #fff">the docs</a> today.</p></section>
+    <section style="background: #fff"><p style="color: #aebccc">Read <a href="#59" style="color: #fff; border-bottom: 1px solid #fff" data-expect="link-in-text:certain">the docs</a> today.</p></section>
+    <div style="filter: invert(1)"><p>Read <a href="#60">the docs</a> today.</p></div>
+    <section class="stack" style="background: #fff"><p style="position: relative; color: #aebccc">Read <a href="#61" style="color: #fff; border-bottom: 1px solid #fff">the docs</a> today.</p></section>
+    <section style="background: #fff; box-shadow: inset 0 0 0 900px #102030"><p style="color: #aebccc">Read <a href="#62" style="color: #fff; border-bottom: 1px solid #fff">the docs</a> today.</p></section>
+    <section class="barred" style="background: #fff"><p style="color: rgb(36 36 36 / 0.7)">Read <a href="#63" style="color: #9333ea">the docs</a> today.</p></section>
+    <section class="slides" style="background: #fff"><div class="under"></div><div style="margin-left: 100%; width: 100%"><p style="position: relative; color: #aebccc">Read <a href="#64" style="color: #fff; border-bottom: 1px solid #fff">the docs</a> today.</p></div></section>
+    <section class="slides" style="background: #fff"><div class="under"></div><div style="transform: translateY(120px)"><p style="position: relative; color: #aebccc">Read <a href="#69" style="color: #fff; border-bottom: 1px solid #fff">the docs</a> today.</p></div></section>
+    <section class="slides" style="background: #fff"><div class="under"></div><div style="translate: 0 120px"><p style="position: relative; color: #aebccc">Read <a href="#70" style="color: #fff; border-bottom: 1px solid #fff">the docs</a> today.</p></div></section>
+    <section class="slides" style="background: #fff"><div class="under"></div><div style="transform: translateY(0)"><p style="position: relative; color: #aebccc">Read <a href="#71" style="color: #fff; border-bottom: 1px solid #fff">the docs</a> today.</p></div></section>
+    <section style="background: #fff; overflow: hidden"><p style="color: #aebccc">Read <a href="#72" style="color: #fff; border-bottom: 1px solid #fff" data-expect="link-in-text:certain">the docs</a> today.</p></section>
+    <section style="background: #fff; height: 60px; overflow: hidden"><div style="height: 60px; overflow-y: auto"><div style="height: 90px"></div><p style="color: #aebccc">Read <a href="#73" style="color: #fff; border-bottom: 1px solid #fff" data-expect="link-in-text:certain">the docs</a> today.</p></div></section>
+    <div style="background: #fff; filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.2)) drop-shadow(0 1px 1px #000)"><p>Read <a href="#65" data-expect="link-in-text:certain">the docs</a> today.</p></div>
+    <div style="filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.2))"><p>Read <a href="#66">the docs</a> today.</p></div>
+    <div style="filter: brightness(1)"><p>Read <a href="#67" data-expect="link-in-text:certain">the docs</a> today.</p></div>
+    <section style="background: #fff; box-shadow: inset 0 0 0 1px #102030, 0 10px 15px -3px #102030"><p style="color: rgb(36 36 36 / 0.7)">Read <a href="#68" style="color: #9333ea" data-expect="link-in-text:certain">the docs</a> today.</p></section>
     <p>Read <a href="#56">the docs <span style="display: contents">→</span></a> today.</p>
     <p>Pick <a href="#48" data-expect="link-in-text:certain">from → to</a> today.</p>
     <p>Lisez <a href="#49" data-expect="link-in-text:certain">« Le Monde »</a> ce matin.</p>
@@ -411,6 +437,43 @@ describe("names, labels, links, frames and orientation", () => {
   it("checks links told apart by color alone", async () => {
     document.body.innerHTML = LINKS;
     engine = await audit("aa", [linkInText]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    [
+      "a dark layer lies under",
+      "background: #102030",
+      "color: #aebccc",
+      "color: #fff; border-bottom: 1px solid #fff",
+    ],
+    [
+      "a filter recolors",
+      "background: #000; filter: invert(1)",
+      "color: #999",
+      "color: #fff",
+    ],
+    [
+      "a line runs under",
+      "text-decoration: underline",
+      "color: #333",
+      "color: #555",
+    ],
+  ])("skips a link in a slot that %s", async (_, shell, text, link) => {
+    document.body.innerHTML = `<div class="host"><p style="${text}">Read <a href="#1" style="text-decoration: none; ${link}">the docs</a> today.</p></div>`;
+
+    document
+      .querySelector(".host")
+      ?.attachShadow({ mode: "open" })
+      .append(
+        document
+          .createRange()
+          .createContextualFragment(`<div style="${shell}"><slot></slot></div>`)
+      );
+
+    document.body.style.background = "#fff";
+    engine = await audit("aa", [linkInText]);
+    document.body.style.background = "";
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 

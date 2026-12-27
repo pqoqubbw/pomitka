@@ -156,4 +156,36 @@ describe.concurrent("pomitka cli", () => {
     },
     TIMEOUT_MS
   );
+
+  it(
+    "compares a link with see-through text on the page's own canvas only while that is white",
+    async ({ onTestFinished }) => {
+      const link =
+        '<p style="font-size:16px;color:rgb(0 0 0 / 0.7)">Read <a href="/docs" style="color:#c9252e;text-decoration:none">the docs</a> today.</p>';
+      const served = await site(page(link), onTestFinished);
+      const cwd = scratch("pomitka-canvas-");
+
+      const linksIn = async (html: string): Promise<string[]> => {
+        served.html = html;
+
+        const checked = await runCli(["check", "--json", served.url], cwd);
+        const doc = JSON.parse(checked.stdout) as {
+          reports: { issues: { rule: string; tier: string }[] }[];
+        };
+
+        return doc.reports
+          .flatMap(({ issues }) => issues)
+          .filter(({ rule }) => rule === "link-in-text")
+          .map(({ tier }) => tier);
+      };
+
+      const light = await linksIn(page(link));
+      const dark = await linksIn(
+        page(`<meta name="color-scheme" content="dark">${link}`)
+      );
+
+      expect({ dark, light }).toStrictEqual({ dark: [], light: ["certain"] });
+    },
+    TIMEOUT_MS
+  );
 });

@@ -50,6 +50,18 @@ const SHAPING: ReadonlySet<string> = new Set([
   "strokeWidth",
 ]);
 
+const OUTLINES: ReadonlySet<string> = new Set([
+  "cx",
+  "cy",
+  "height",
+  "r",
+  "rx",
+  "ry",
+  "width",
+  "x",
+  "y",
+]);
+
 const ORDER = ["translate", "rotate", "scale", "transform"] as const;
 
 const MOVES: ReadonlySet<string> = new Set(ORDER);
@@ -57,6 +69,7 @@ const MOVES: ReadonlySet<string> = new Set(ORDER);
 const PAINTED: ReadonlySet<string> = new Set([
   ...DASHES,
   ...MOVES,
+  ...OUTLINES,
   ...SHAPING,
   ...TONES,
 ]);
@@ -123,9 +136,23 @@ const sizesIn = (call: string): number[] =>
     [...(groups?.args ?? "").matchAll(AMOUNTS)].map(([by]) => Number(by))
   );
 
-const overshoot = (easing: string): number | null => {
+const stopsOf = (easing: string): number[] =>
+  easing
+    .slice(easing.indexOf("(") + 1, -1)
+    .split(",")
+    .flatMap((stop) =>
+      stop
+        .trim()
+        .split(" ")
+        .filter((part) => !part.endsWith("%"))
+        .map(Number)
+    );
+
+const overshoot = (easing: string): number => {
   if (easing.startsWith("linear(")) {
-    return null;
+    const stops = stopsOf(easing);
+
+    return Math.max(0, -Math.min(...stops), Math.max(...stops) - 1);
   }
 
   const [, y1 = 0, , y2 = 1] = (CURVE.exec(easing)?.groups?.points ?? "")
@@ -138,14 +165,14 @@ const overshoot = (easing: string): number | null => {
 const overshootOn = (
   el: Element,
   frames: readonly ComputedKeyframe[]
-): number | null => {
-  const over = [
-    ...frames.map(({ easing }) => easing),
-    ...playingOn(el).map(({ effect }) => effect?.getTiming().easing ?? ""),
-  ].map(overshoot);
-
-  return over.every((by) => by !== null) ? Math.max(0, ...over) : null;
-};
+): number =>
+  Math.max(
+    0,
+    ...[
+      ...frames.map(({ easing }) => easing),
+      ...playingOn(el).map(({ effect }) => effect?.getTiming().easing ?? ""),
+    ].map(overshoot)
+  );
 
 const spanOf = (values: readonly number[], over: number): [number, number] => {
   const low = Math.min(...values);
@@ -165,6 +192,15 @@ const steadyBeside = (
       style.getPropertyValue(key) === "none"
   );
 
+const orbits = (
+  frames: readonly ComputedKeyframe[],
+  keys: readonly string[]
+): boolean =>
+  (keys.includes("rotate") || keys.includes("scale")) &&
+  frames.some((frame) =>
+    callsOf("transform", frame.transform).includes("translate")
+  );
+
 const moveOf = (
   frames: readonly ComputedKeyframe[],
   el: Element,
@@ -176,7 +212,12 @@ const moveOf = (
   const over = overshootOn(el, frames);
   const fixed = shiftOf(callsOf("translate", style.translate), el, box);
 
-  if (over === null || fixed === null || !steadyBeside(style, keys)) {
+  if (
+    !Number.isFinite(over) ||
+    fixed === null ||
+    !steadyBeside(style, keys) ||
+    orbits(frames, keys)
+  ) {
     return null;
   }
 
@@ -321,20 +362,17 @@ const sweptShape = (
         }),
         matrix
       ),
-      spillOf(el) * Math.max(1, Math.abs(move.sizes.max))
+      strokeOf(el) *
+        scaleIn(matrix) *
+        Math.max(1, Math.abs(move.sizes.min), Math.abs(move.sizes.max))
     )
   );
 };
 
-const scaleOf = (el: SVGGraphicsElement): number => {
-  const matrix = el.getScreenCTM();
+const scaleIn = ({ a, b, c, d }: DOMMatrix): number =>
+  Math.max(Math.hypot(a, b), Math.hypot(c, d));
 
-  return matrix === null
-    ? 1
-    : Math.max(Math.hypot(matrix.a, matrix.b), Math.hypot(matrix.c, matrix.d));
-};
-
-const spillOf = (el: SVGGraphicsElement): number => {
+const strokeOf = (el: SVGGraphicsElement): number => {
   let by = 0;
 
   for (const part of [el, ...el.querySelectorAll("*")]) {
@@ -344,8 +382,11 @@ const spillOf = (el: SVGGraphicsElement): number => {
     by = Math.max(by, line + filterSpill(style.filter).by);
   }
 
-  return by * scaleOf(el);
+  return by;
 };
+
+const spillOf = (el: SVGGraphicsElement): number =>
+  strokeOf(el) * scaleIn(el.getScreenCTM() ?? new DOMMatrix());
 
 const grown = (box: DOMRect, by: number): DOMRect =>
   new DOMRect(
@@ -390,7 +431,7 @@ const partsOn = (el: Element, carried: boolean): Part[] => {
   if (
     carried ||
     !(el instanceof SVGGraphicsElement) ||
-    keys.some((key) => SHAPING.has(key))
+    keys.some((key) => SHAPING.has(key) || OUTLINES.has(key))
   ) {
     return [ANYWHERE];
   }
@@ -465,7 +506,27 @@ const partsStir = (
   );
 };
 
+const flips = (el: Element): boolean => {
+  const { rotate, scale, transform } = getComputedStyle(el);
+  const { a, b, c, d } = new DOMMatrix(transform === "none" ? "" : transform);
+
+  return (
+    rotate !== "none" ||
+    scale.includes("-") ||
+    a < 0 ||
+    d < 0 ||
+    b !== 0 ||
+    c !== 0
+  );
+};
+
 const zoomAbove = (at: Element): number | null => {
+  for (let above = parentOf(at); above !== null; above = parentOf(above)) {
+    if (flips(above)) {
+      return null;
+    }
+  }
+
   for (let above = parentOf(at); above !== null; above = parentOf(above)) {
     if (
       above instanceof HTMLElement &&

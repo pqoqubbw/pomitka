@@ -8,7 +8,7 @@ import {
   WHITE,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { mightBeCovered } from "../core/cover";
+import { mightBeCovered, paintedPseudos } from "../core/cover";
 import { DOC } from "../core/doc";
 import {
   cutAway,
@@ -17,8 +17,14 @@ import {
   styleOf,
   visuallyHidden,
 } from "../core/dom";
-import { attrOf, matchesOf, parentOf, isTextNode } from "../core/el";
-import { visibleShadow } from "../core/fills";
+import {
+  attrOf,
+  flatParentOf,
+  isTextNode,
+  matchesOf,
+  parentOf,
+} from "../core/el";
+import { inertFilter, SHADOW_SPLIT, visibleShadow } from "../core/fills";
 import { BORDER_SIDES, HUMAN_TEXT } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
@@ -43,6 +49,8 @@ const SCHEME = 'meta[name="color-scheme" i]';
 const SKIPPED = "link-in-text:skipped";
 
 const DECORATED = "link-in-text:decorated";
+
+const TINTED = "link-in-text:tinted";
 
 const PLAIN = "link-in-text:plain";
 
@@ -133,7 +141,7 @@ const upward = <T>(
   const line: Element[] = [];
   let result = end;
 
-  for (let node = from; node; node = parentOf(node)) {
+  for (let node = from; node; node = flatParentOf(node)) {
     const known = memo.get(node);
 
     if (known !== undefined) {
@@ -174,6 +182,22 @@ const plainCanvas = (): Rgba | null => {
     : null;
 };
 
+const LENGTHS = /-?[\d.]+(?=px)/gu;
+
+const MAX_RING = 4;
+
+const shadesInside = (shadow: string): boolean =>
+  shadow
+    .split(SHADOW_SPLIT)
+    .some(
+      (part) =>
+        part.includes("inset") &&
+        visibleShadow(part) &&
+        (part.match(LENGTHS) ?? []).some(
+          (length) => Math.abs(Number(length)) > MAX_RING
+        )
+    );
+
 const backdropAt = (
   node: Element | null,
   memo: Map<Element, Rgba | null>
@@ -192,8 +216,13 @@ const backdropAt = (
   const color = parseColor(style.backgroundColor)?.rgba;
   let found: Rgba | null = null;
 
-  if (style.backgroundImage === "none" && color !== undefined) {
-    const under = color.a === 1 ? color : backdropAt(parentOf(node), memo);
+  if (
+    style.backgroundImage === "none" &&
+    color !== undefined &&
+    !shadesInside(style.boxShadow) &&
+    paintedPseudos(node).length === 0
+  ) {
+    const under = color.a === 1 ? color : backdropAt(flatParentOf(node), memo);
 
     found = under && (color.a === 0 ? under : blend(color, under));
   }
@@ -208,6 +237,46 @@ const backdropOf = (el: Element, ctx: RuleContext): Rgba | null =>
     el,
     ctx.pass(BACKDROPS, () => new Map<Element, Rgba | null>())
   );
+
+const UNMOVED: ReadonlySet<string> = new Set([
+  "none",
+  "matrix(1, 0, 0, 1, 0, 0)",
+]);
+
+const CUTS: ReadonlySet<string> = new Set(["hidden", "clip"]);
+
+const SCROLLS: ReadonlySet<string> = new Set(["auto", "scroll"]);
+
+const atRest = (block: Element): boolean => {
+  const rect = block.getBoundingClientRect();
+  let across = true;
+  let down = true;
+
+  for (let at: Element | null = block; at; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+    const box = at.getBoundingClientRect();
+
+    if (!UNMOVED.has(style.transform) || style.translate !== "none") {
+      return false;
+    }
+
+    across &&= !SCROLLS.has(style.overflowX);
+    down &&= !SCROLLS.has(style.overflowY);
+
+    if (
+      (across &&
+        CUTS.has(style.overflowX) &&
+        (rect.left < box.left - 1 || rect.right > box.right + 1)) ||
+      (down &&
+        CUTS.has(style.overflowY) &&
+        (rect.top < box.top - 1 || rect.bottom > box.bottom + 1))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
 
 const skippedPlace = (node: Element): true | undefined =>
   matchesOf(node, SKIPPED_PLACES) ? true : undefined;
@@ -267,6 +336,15 @@ const hasCue = (
   hasPseudo(el, "::after") ||
   fontDiffers(style, text);
 
+const blendsIn = (
+  el: Element,
+  wrappers: readonly Element[],
+  text: CSSStyleDeclaration
+): boolean =>
+  [...wrappers, el, ...el.querySelectorAll("*")].some((node) =>
+    hasCue(node, getComputedStyle(node), text, null)
+  );
+
 const paintedPlainly = (style: CSSStyleDeclaration): boolean =>
   style.opacity === "1" &&
   style.filter === "none" &&
@@ -302,8 +380,30 @@ const decoratedHere = (node: Element): true | undefined =>
 const decoratedAbove = (el: Element, ctx: RuleContext): boolean =>
   upward(
     ctx.pass(DECORATED, () => new Map<Element, boolean>()),
-    parentOf(el),
+    flatParentOf(el),
     decoratedHere,
+    false
+  );
+
+const DROPS = /^(?:\s*drop-shadow\((?:[^()]|\([^()]*\))*\))+$/u;
+
+const onlyDrops = ({ backgroundColor, filter }: CSSStyleDeclaration): boolean =>
+  DROPS.test(filter) && parseColor(backgroundColor)?.rgba.a === 1;
+
+const tintedHere = (node: Element): true | undefined => {
+  const style = getComputedStyle(node);
+
+  return style.mixBlendMode === "normal" &&
+    (inertFilter(style.filter) || onlyDrops(style))
+    ? undefined
+    : true;
+};
+
+const tintedAbove = (el: Element, ctx: RuleContext): boolean =>
+  upward(
+    ctx.pass(TINTED, () => new Map<Element, boolean>()),
+    flatParentOf(el),
+    tintedHere,
     false
   );
 
@@ -496,6 +596,16 @@ const arrowed = (el: Element): boolean => {
   return ARROW.test(shown) && !BRACKETED.test(shown);
 };
 
+const plainBlock = (
+  block: Element,
+  text: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  !text.display.includes("flex") &&
+  !text.display.includes("grid") &&
+  paintedPlainly(text) &&
+  !tintedAbove(block, ctx);
+
 const scan = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     !matchesOf(el, LINK) ||
@@ -531,9 +641,7 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (
-    text.display.includes("flex") ||
-    text.display.includes("grid") ||
-    !paintedPlainly(text) ||
+    !plainBlock(block, text, ctx) ||
     decoratedAbove(el, ctx) ||
     wrappers.some((wrapper) => {
       const wrapperStyle = getComputedStyle(wrapper);
@@ -544,8 +652,9 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
       );
     }) ||
     !besideText(el, block, text, ctx) ||
-    (translucent(style, text) &&
-      mightBeCovered(block, block.getBoundingClientRect(), ctx))
+    ((translucent(style, text) || blendsIn(el, wrappers, text)) &&
+      (!atRest(block) ||
+        mightBeCovered(block, block.getBoundingClientRect(), ctx)))
   ) {
     return null;
   }
