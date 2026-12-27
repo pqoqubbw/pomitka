@@ -23,6 +23,14 @@ const MOVING_BUTTONS = 300;
 const ROWS = 2000;
 const FULL_CHECK_MS = 10_000;
 const LOOP_PX = 3000;
+const GRAY_CARDS = 120;
+const SHORT_LOOP_PX = 300;
+const EASED_ROWS = 20;
+const EASED_CARDS = 24;
+const EASE_FRAMES = 54;
+const WHEEL_FRAMES = 42;
+const WHEEL_PX = 300;
+const WHEEL_TURNS = 7;
 
 const live: Instance[] = [];
 
@@ -176,6 +184,47 @@ const keepMoving = (track: Element | null): (() => void) => {
   return () => {
     cancelAnimationFrame(frame);
   };
+};
+
+const cardOf = (color: string, cover: string): string =>
+  `<div style="position: relative; flex: none; width: 100px; height: 40px">${cover}<p style="position: relative; margin: 0; font: 16px/24px sans-serif; color: ${color}">Card</p></div>`;
+
+const DARK = '<i style="position: absolute; inset: 0; background: #111"></i>';
+
+const nextFrame = async (): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
+};
+
+const easeRows = async (rows: HTMLElement[]): Promise<void> => {
+  let from = 0;
+  let to = 0;
+  let step = EASE_FRAMES;
+
+  const shift = (): number =>
+    from + (to - from) * (1 - (1 - Math.min(1, step / EASE_FRAMES)) ** 3);
+
+  for (let turn = 0; turn < WHEEL_TURNS + 2; turn += 1) {
+    if (turn < WHEEL_TURNS) {
+      window.scrollTo(0, turn % 2 === 0 ? WHEEL_PX : 0);
+      from = shift();
+      to = turn % 2 === 0 ? -WHEEL_PX : 0;
+      step = 0;
+    }
+
+    for (let frame = 0; frame < WHEEL_FRAMES; frame += 1) {
+      step += 1;
+
+      for (const row of rows) {
+        row.style.transform = `translateX(${shift()}px)`;
+      }
+
+      await nextFrame();
+    }
+  }
 };
 
 const tiersOf = (instance: Instance): string[] =>
@@ -377,6 +426,51 @@ describe("a page that never settles", () => {
     } finally {
       stop();
     }
+  });
+
+  it("shows every real failure as soon as moving cards come to a stop", async () => {
+    document.body.innerHTML = `<main style="overflow: hidden; background: #fff"><div id="track" style="display: flex; flex-wrap: wrap; gap: 20px; width: 340px">${cardOf("#bbb", "").repeat(GRAY_CARDS)}</div>${'<div style="background: #fafafa">row</div>'.repeat(ROWS)}</main>`;
+
+    const track = document.querySelector<HTMLElement>("#track");
+    const instance = createPomitka({ rules: [contrast] });
+
+    live.push(instance);
+
+    for (let frame = 1; frame <= MOVING_FRAMES; frame += 1) {
+      if (track) {
+        track.style.transform = `translateX(${-(frame * SLOW_STEP_PX) % SHORT_LOOP_PX}px)`;
+      }
+
+      await nextFrame();
+    }
+
+    await expect(instance.settled(SETTLE_WITHIN_MS)).resolves.toBe(true);
+
+    expect(tiersOf(instance)).toStrictEqual(
+      Array.from({ length: GRAY_CARDS }, () => "contrast certain")
+    );
+  });
+
+  it("leaves no false failure on rows that ease to a stop after the page scrolls", async () => {
+    document.body.innerHTML = `<main style="overflow: hidden; background: #fff; padding-bottom: 3000px">${`<div class="row" style="display: flex; gap: 20px; margin: 20px 0">${cardOf("#fff", DARK).repeat(EASED_CARDS)}</div>`.repeat(EASED_ROWS)}</main>`;
+
+    const instance = createPomitka({ rules: [contrast] });
+
+    live.push(instance);
+    await instance.settled(SETTLE_WITHIN_MS);
+
+    const failed = new Set<string>();
+
+    instance.subscribe(() => {
+      for (const tier of tiersOf(instance)) {
+        failed.add(tier);
+      }
+    });
+
+    await easeRows([...document.querySelectorAll<HTMLElement>(".row")]);
+    await instance.settled(SETTLE_WITHIN_MS);
+
+    expect([...failed, ...tiersOf(instance)]).not.toContain("contrast certain");
   });
 
   it("never measures from a place the page had before it scrolled", async () => {

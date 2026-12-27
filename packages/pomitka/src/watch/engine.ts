@@ -35,6 +35,7 @@ import { imagesLoading } from "../core/pixels";
 import { CHANGED_REASON, OVERLAP_REASON } from "../core/reasons";
 import { createSlicer, nextFrame } from "../core/schedule";
 import { truncate } from "../core/text";
+import { undoable } from "../core/undo";
 import { LEVEL_RANK, NEW_IN_22, NOT_IN_21_REASON } from "../core/wcag";
 import type { WcagVersion } from "../core/wcag";
 import { isTrackedHost } from "../live/hosts";
@@ -125,6 +126,8 @@ type Later = {
   visited: Element[];
 };
 
+type Doubt = { el: Element; keys: string[]; rule: Rule };
+
 type PassWork = {
   announced: boolean;
   improve: boolean;
@@ -152,6 +155,8 @@ type PassWork = {
   started: number;
   styleRules: Rule[];
   pending: Set<Prepare>;
+  doubts: Doubt[];
+  riders: Doubt[];
 };
 
 type Prepare = NonNullable<Rule["prepare"]>;
@@ -208,7 +213,8 @@ const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
 const RELAYS = 4;
 const RELAY_TRIES = 3;
-const PROOFS = 16;
+const PROOF_ROOM_MS = 240;
+const PROOF_MS = 24;
 const RELAY_MS = 4000;
 const CONFIRM_WEIGHT = 32;
 const TIMELINE_CAP = 120;
@@ -926,11 +932,12 @@ const createEngine = (options: EngineOptions): Engine => {
   let relays = 0;
   let relaysFrom = 0;
   let relayRoom = RELAYS;
-  let proofs = 0;
+  let proofMs = 0;
   let strayedAt = Number.NEGATIVE_INFINITY;
   const strays = new WeakMap<Element, { at: number; tries: number }>();
-  let freshIndex = false;
+  const proven = new WeakMap<Element, number>();
   const drifters = new Set<Element>();
+  const owed = new Set<Element>();
   let drifterTimer = 0;
   let removals = 0;
   let restyledAll = Number.NEGATIVE_INFINITY;
@@ -1815,8 +1822,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const noteStray = (): void => {
-    const now = performance.now();
+  const openWindow = (now: number): void => {
     const calm = now - strayedAt > RELAY_MS;
 
     if (calm) {
@@ -1828,10 +1834,8 @@ const createEngine = (options: EngineOptions): Engine => {
     if (calm || now - relaysFrom > RELAY_MS) {
       relaysFrom = now;
       relays = 0;
-      proofs = 0;
+      proofMs = 0;
     }
-
-    strayedAt = now;
   };
 
   const wakeDrifters = (): void => {
@@ -1843,6 +1847,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     drifters.clear();
+    owed.clear();
   };
 
   const waitForRest = (el: Element): void => {
@@ -1869,8 +1874,11 @@ const createEngine = (options: EngineOptions): Engine => {
 
     const tries = stray?.tries ?? 0;
 
-    noteStray();
-    strays.set(el, { at: strayedAt, tries: tries + 1 });
+    const now = performance.now();
+
+    openWindow(now);
+    strayedAt = now;
+    strays.set(el, { at: now, tries: tries + 1 });
 
     if (tries < RELAY_TRIES && relays < relayRoom) {
       relays += 1;
@@ -1912,11 +1920,14 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const confirmAll = async (
-    draft: Draft,
-    confirmations: Confirmation[]
-  ): Promise<boolean> => {
+  const confirmAll = async (work: PassWork): Promise<boolean> => {
+    const { confirmations, draft } = work;
+
     await waitForScroll();
+
+    if (!(await proveAll(work))) {
+      return false;
+    }
 
     if (
       confirmations.length > 0 &&
@@ -2104,57 +2115,146 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const proven = (rule: Rule, el: Element): Finding[] => {
+  const heldBy = (rule: Rule, el: Element): Issue[] =>
+    [...(store.keysOf(el) ?? [])]
+      .map((key) => store.get(key))
+      .filter(
+        (issue): issue is Issue =>
+          issue?.rule === rule.meta.id && issue.tier === "certain"
+      );
+
+  const movesUnproven = (el: Element): boolean =>
+    performance.now() - (proven.get(el) ?? Number.NEGATIVE_INFINITY) <
+      RELAY_MS && !standsStill(el, ctx);
+
+  const runLoose = (rule: Rule, el: Element, work: PassWork): Finding[] => {
     const reads = coverReads();
-    const undo = rule.recall?.(el, ctx);
-    const found = toList(runChecked(rule, el));
+    const { undo, value } = undoable(() => toList(runChecked(rule, el)));
+
+    if (coverReads() === reads) {
+      return value;
+    }
+
+    const known = heldBy(rule, el);
+    const fails = value.filter(({ tier }) => tier === "certain");
+
+    const keys = [
+      ...known.map(({ key }) => key),
+      ...value.map((finding) => keyOf(el, shadowSafe(rule, el, finding))),
+    ];
+
+    if (fails.length === 0 && known.length === 0) {
+      return value;
+    }
 
     if (
-      coverReads() === reads ||
-      !found.some(({ tier }) => tier === "certain") ||
-      (freshIndex && standsStill(el, ctx))
+      fails.length === known.length &&
+      fails.every((finding) =>
+        sureOf(keyOf(el, shadowSafe(rule, el, finding)), finding)
+      )
     ) {
-      return found;
+      work.riders.push({ el, keys, rule });
+
+      return value;
     }
 
-    const known = found.flatMap((finding): Finding[] => {
-      if (finding.tier !== "certain") {
-        return [finding];
+    undo();
+
+    if (movesUnproven(el)) {
+      waitForRest(el);
+    } else {
+      work.doubts.push({ el, keys, rule });
+      work.order.set(el, visits);
+    }
+
+    for (const issue of known) {
+      work.draft.set(issue.key, issue);
+    }
+
+    return known.length > 0
+      ? []
+      : value.filter(({ tier }) => tier !== "certain");
+  };
+
+  const proveOne = ({ el, keys, rule }: Doubt, work: PassWork): void => {
+    if (!el.isConnected) {
+      return;
+    }
+
+    for (const key of keys) {
+      work.draft.set(key, null);
+    }
+
+    proven.set(el, performance.now());
+
+    for (const finding of toList(runChecked(rule, el))) {
+      place(el, rule, finding, work.draft, work.confirmations);
+    }
+  };
+
+  const proveBatch = (queue: Doubt[], work: PassWork): void => {
+    const first = queue.shift();
+
+    if (first) {
+      proveOne(first, work);
+    }
+
+    const from = performance.now();
+
+    while (queue.length > 0 && performance.now() - from < PROOF_MS) {
+      const next = queue.shift();
+
+      if (next) {
+        proveOne(next, work);
+      }
+    }
+  };
+
+  const proveAll = async (work: PassWork): Promise<boolean> => {
+    const { doubts, riders } = work;
+
+    work.doubts = [];
+    work.riders = [];
+
+    if (doubts.length === 0) {
+      return true;
+    }
+
+    const queue = [...doubts, ...riders];
+    let fresh: { epoch: number; since: number } | null = null;
+
+    while (queue.length > riders.length) {
+      openWindow(performance.now());
+
+      if (fresh === null || reshapedSince(fresh.epoch, fresh.since)) {
+        if (proofMs >= PROOF_ROOM_MS) {
+          break;
+        }
+
+        relaid();
+        fresh = { epoch: mutations, since: performance.now() };
       }
 
-      const before = store.get(keyOf(el, shadowSafe(rule, el, finding)));
+      const from = performance.now();
 
-      if (before?.tier !== "certain") {
-        return [];
+      proveBatch(queue, work);
+      proofMs += performance.now() - from;
+
+      if (queue.length > riders.length) {
+        await pauseWork();
+
+        if (stopped) {
+          return false;
+        }
       }
-
-      return [before.data ? { ...finding, data: before.data } : finding];
-    });
-
-    if (
-      known.length === found.length &&
-      known.every(({ data }, at) => sameData(data, found[at]?.data))
-    ) {
-      return found;
     }
 
-    undo?.();
-
-    if (proofs < PROOFS) {
-      proofs += 1;
-      relaid();
-      freshIndex = true;
-
-      microtask(() => {
-        freshIndex = false;
-      });
-
-      return toList(runChecked(rule, el));
+    for (const { el } of queue.slice(0, -riders.length || undefined)) {
+      owed.add(el);
+      waitForRest(el);
     }
 
-    waitForRest(el);
-
-    return known;
+    return true;
   };
 
   const runAll = (
@@ -2168,7 +2268,9 @@ const createEngine = (options: EngineOptions): Engine => {
         continue;
       }
 
-      const found = loose ? proven(rule, el) : toList(runChecked(rule, el));
+      const found = loose
+        ? runLoose(rule, el, work)
+        : toList(runChecked(rule, el));
 
       for (const finding of found) {
         place(el, rule, finding, work.draft, work.confirmations);
@@ -3388,7 +3490,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const commitBatch = async (work: PassWork): Promise<boolean> => {
-    if (!(await confirmAll(work.draft, work.confirmations))) {
+    if (!(await confirmAll(work))) {
       return false;
     }
 
@@ -3646,6 +3748,8 @@ const createEngine = (options: EngineOptions): Engine => {
       batch: wide,
       checked: 0,
       confirmations: [],
+      doubts: [],
+      riders: [],
       done: new Set(),
       draft: new Map(),
       elementPlan: createDispatch(rules),
@@ -3736,7 +3840,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const finish = async (work: PassWork, wide: boolean): Promise<boolean> => {
     await runWhole(work.draft, work.later, false, work.confirmations);
 
-    if (stopped || !(await confirmAll(work.draft, work.confirmations))) {
+    if (stopped || !(await confirmAll(work))) {
       return false;
     }
 
@@ -3864,11 +3968,7 @@ const createEngine = (options: EngineOptions): Engine => {
       carry = restOf(job, reached);
     }
 
-    if (
-      stopped ||
-      !(await confirmAll(work.draft, work.confirmations)) ||
-      stopped
-    ) {
+    if (stopped || !(await confirmAll(work)) || stopped) {
       return;
     }
 
@@ -4027,7 +4127,7 @@ const createEngine = (options: EngineOptions): Engine => {
       (wide && !(await checkViewport(work))) ||
       !(await checkWithArea(elements, painted, wide, work)) ||
       !(await checkShifted(work)) ||
-      !(await confirmAll(work.draft, work.confirmations))
+      !(await confirmAll(work))
     ) {
       return;
     }
@@ -5007,6 +5107,7 @@ const createEngine = (options: EngineOptions): Engine => {
     window.clearTimeout(loadTimer);
     window.clearTimeout(drifterTimer);
     drifters.clear();
+    owed.clear();
     window.clearTimeout(timer);
     window.clearTimeout(resizeTimer);
 
@@ -5185,7 +5286,7 @@ const createEngine = (options: EngineOptions): Engine => {
       endingSoon() ||
       stillEnding() ||
       carry !== null ||
-      drifters.size > 0 ||
+      owed.size > 0 ||
       holding(),
     refresh,
     rescan,

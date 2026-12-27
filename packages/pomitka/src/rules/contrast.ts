@@ -318,6 +318,7 @@ import {
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
 import { parseTransitions } from "../core/transitions";
+import { dropFrom, keepIn } from "../core/undo";
 import { zoomOf } from "../core/zoom";
 import { hostSet, isTrackedHost } from "../live/hosts";
 import type {
@@ -14330,16 +14331,16 @@ const remember = (
 
   if (LAST.held || TRANSIENT.has(found?.reason ?? "")) {
     if (found !== null && !kept.has(el)) {
-      kept.set(el, { found, target: ctx.target });
+      keepIn(kept, el, { found, target: ctx.target });
     }
 
     return found;
   }
 
   if (found === null && !LAST.painted) {
-    kept.delete(el);
+    dropFrom(kept, el);
   } else {
-    kept.set(el, {
+    keepIn(kept, el, {
       found,
       ride: found?.tier === "certain" ? rideAlong(el, ctx) : null,
       target: ctx.target,
@@ -14347,19 +14348,6 @@ const remember = (
   }
 
   return found;
-};
-
-const recall = (el: Element, ctx: RuleContext): (() => void) => {
-  const kept = keptOf(ctx);
-  const before = kept.get(el);
-
-  return () => {
-    if (before === undefined) {
-      kept.delete(el);
-    } else {
-      kept.set(el, before);
-    }
-  };
 };
 
 const rangeOutcome = (
@@ -17027,7 +17015,7 @@ const onceShown = (
       return known.found;
     }
 
-    revealed.set(el, null);
+    keepIn(revealed, el, null);
 
     return found;
   }
@@ -17038,7 +17026,7 @@ const onceShown = (
     found?.tier !== "review" &&
     dimmedBy(el, ctx).length === 0
   ) {
-    revealed.set(el, {
+    keepIn(revealed, el, {
       at: performance.now(),
       color: getComputedStyle(el).color,
       found,
@@ -17109,7 +17097,7 @@ const homeVerdict = (el: Element, ctx: RuleContext): Homed | null => {
     return homed;
   }
 
-  homedOf(ctx).delete(el);
+  dropFrom(homedOf(ctx), el);
   UPROOTED.add(el);
 
   return null;
@@ -17162,7 +17150,7 @@ const atHome = (
       : homeOf(el, ctx);
 
   if (home !== null) {
-    homedOf(ctx).set(el, { found, home, target: ctx.target });
+    keepIn(homedOf(ctx), el, { found, home, target: ctx.target });
     HOMING.delete(el);
     UPROOTED.delete(el);
   } else if (LAST.held) {
@@ -17938,7 +17926,7 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
 
     const found = checkNow(el, ctx);
 
-    homedOf(ctx).delete(el);
+    dropFrom(homedOf(ctx), el);
 
     return asked(found);
   } finally {
@@ -18304,7 +18292,6 @@ const contrast: Rule = {
     wcag: "1.4.3",
   },
   prepare: prepareCssAndCover,
-  recall,
   scope: "element",
   value,
 };
