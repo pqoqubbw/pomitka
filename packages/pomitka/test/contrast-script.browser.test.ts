@@ -247,6 +247,23 @@ describe("contrast while a script keeps changing the opacity", () => {
     }, SCRIPT_BUDGET_MS);
   });
 
+  it("asks about slides a focusable carousel has not shown yet, but keeps failing a faint control (hyperice.es)", async () => {
+    document.body.innerHTML = `
+      <style>p { margin: 0; font: 18px/22px Arial; color: #0d0d0d } .faint { opacity: 0.1; background: #f7f5f5 }</style>
+      <div role="group" tabindex="0" style="display: flex; overflow: auto hidden"><div class="faint" style="flex: none; width: 150vw"><p id="slide">Venom 2 Back</p></div></div>
+      <div tabindex="0"><div class="faint"><p id="control">Add to cart</p></div></div>
+      <div tabindex="0"><div style="overflow: auto" tabindex="0"><div class="faint"><p id="nested">Add to cart</p></div></div></div>`;
+
+    current = await audit("aa", [contrast]);
+    await current.flushNow();
+
+    expect(reasons(current)).toStrictEqual([
+      "control:certain:",
+      "nested:certain:",
+      `slide:review:${FAINT}`,
+    ]);
+  });
+
   it("reports the ratio a faint block ends on when it fades in (starburst.io)", async () => {
     document.body.innerHTML = `
       <style>section { background: #fff; font: 11px/16px Arial } p { margin: 0; color: rgb(150, 150, 150) }</style>

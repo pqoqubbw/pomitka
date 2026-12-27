@@ -130,6 +130,24 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "words alone in the control are its label, a second text or a badge may not be"
   ),
   edge(
+    "nic.design button with its words and an arrow icon",
+    '<a id="a" href="/p" aria-label="Visit Airbnb.design" style="display:inline-flex;gap:8px"><span>Visit Site</span><svg aria-hidden="true" width="16" height="16"></svg></a><a id="b" href="/p" aria-label="Visit Airbnb.design" style="display:inline-flex"><div style="display:flex;padding:8px"><span>Visit Site</span><svg aria-hidden="true" width="16" height="16"></svg></div></a><button id="c" aria-label="Visit site: Airbnb.design" style="display:inline-flex;gap:8px"><span>Visit Site</span><svg aria-hidden="true" width="16" height="16"></svg></button><button id="d" aria-label="Visit Airbnb.design" style="display:inline-flex;gap:8px"><span>Visit Site</span><span><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="16" height="16"></span></button>',
+    { "#a": "certain", "#b": "certain", "#c": "none", "#d": "certain" },
+    "words that open like the name are its label, whatever icon stands beside them"
+  ),
+  edge(
+    "words beside an icon that may be a status or a value",
+    '<button id="a" aria-label="Notifications" style="display:inline-flex;gap:8px"><svg aria-hidden="true" width="16" height="16"></svg><span>Fresh</span></button><button id="b" aria-label="Notifications, new" style="display:inline-flex;gap:8px"><svg aria-hidden="true" width="16" height="16"></svg><span>New messages</span></button><button id="c" aria-label="Choose date range" style="display:inline-flex;gap:8px"><svg aria-hidden="true" width="16" height="16"></svg><span>Last seven days</span></button><button id="d" aria-label="Shopping cart" style="display:inline-flex;gap:8px"><svg aria-hidden="true" width="16" height="16"></svg><span>Three items inside</span></button><button id="e" aria-label="New notifications" style="display:inline-flex;gap:8px"><svg aria-hidden="true" width="16" height="16"></svg><span>New messages</span></button>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "none" },
+    "the icon can be what the name describes"
+  ),
+  edge(
+    "a badge in a card with a picture",
+    '<a id="a" href="/p" aria-label="Nike Air Max 90" style="display:block;width:200px"><div><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="200" height="200" style="display:block"><span>Only two left</span></div></a><a id="b" href="/p" aria-label="Nike Air Max 90" style="display:block;width:200px"><div><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="200" height="200" style="display:block"><span>Nike Air Max 90</span><span>Only two left</span></div></a>',
+    { "#a": "none", "#b": "none" },
+    "the text can be a badge on the card, and the picture carries the label"
+  ),
+  edge(
     "status words over a product picture",
     '<a id="a" href="/p" aria-label="Nike Air Max" style="display:block;position:relative;width:200px;height:200px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="200" height="200"><span style="position:absolute;top:8px;left:8px">Limited</span></a><a id="b" href="/q" aria-label="Nike Air Max" style="display:flex;width:200px;height:200px;background-image:linear-gradient(#ddd,#eee)"><span>Sold out</span></a><button id="c" aria-label="Notifications" style="display:inline-flex"><svg aria-hidden="true" width="16" height="16"></svg><span>Fresh</span></button><a id="d" href="/r" aria-label="Nike Air Max" style="display:block;position:relative;width:200px;height:200px"><span style="position:absolute;top:8px;left:8px">Limited</span></a>',
     { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },

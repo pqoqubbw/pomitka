@@ -1,6 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { tick } from "../core/clock";
 import { veilsMoved } from "../core/cover";
+import { uncrossed } from "../core/crossed";
 import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
 import { isRendered, STYLE_VISIBLE, styleOf, tagOf, textOf } from "../core/dom";
@@ -3692,7 +3693,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const recheckBehind = (): void => {
-    for (const el of modalsMoved(ctx)) {
+    for (const el of [...modalsMoved(ctx), ...uncrossed(ctx)]) {
       markDirty(el);
     }
   };

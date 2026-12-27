@@ -44,8 +44,12 @@ import {
   shadowTones,
   castsOver,
   griddedBox,
+  flowsBeside,
+  pullsBack,
   seatRects,
   parkedBox,
+  arriving,
+  drawsContent,
   staysInItem,
   staysAside,
   sweptPseudo,
@@ -238,6 +242,7 @@ type Outcome = {
   veiled: boolean;
   clear: readonly Element[];
   even: boolean;
+  guessed: boolean;
   letters: readonly Witness[];
   spot: Spot | null;
 };
@@ -1414,6 +1419,7 @@ const boxedPseudo = (
       !ghost(el, style) &&
       !apart(el, style, area) &&
       (drawsBox(el, style) ||
+        drawsContent(style) ||
         (!wordless(style) &&
           (inked ||
             (style.position !== "static" && style.position !== "relative"))))
@@ -4181,9 +4187,11 @@ const besideText = (
   !outlines(style) &&
   backdropOf(style) === "none" &&
   staysAside(el, host, style, name) &&
-  (!scene.chain
-    .slice(scene.chain.indexOf(el) + 1)
-    .some((below) => outOfFlow(getComputedStyle(below), host)) ||
+  (!scene.chain.slice(scene.chain.indexOf(el) + 1).some((below) => {
+    const own = getComputedStyle(below);
+
+    return outOfFlow(own, host) || pullsBack(own, host);
+  }) ||
     staysInItem(
       scene.chain[scene.chain.indexOf(el) + 1],
       el,
@@ -4244,6 +4252,54 @@ const pastText = (
     linesOf(scene.el).every((line) => !meets(grown(rect, REACH), line))
   ) === true;
 
+const LINE_BOXES: ReadonlySet<string> = new Set([
+  "block",
+  "contents",
+  "inline",
+  "list-item",
+]);
+
+const OVERHANG = 0.25;
+
+const wrapsPast = (
+  scene: Scene,
+  { el, style: host }: Node,
+  style: CSSStyleDeclaration,
+  name: (typeof PSEUDOS)[number]
+): boolean => {
+  const text = getComputedStyle(scene.el);
+  const over = leadingNumber(text.fontSize) * OVERHANG;
+  const lines = linesOf(scene.el);
+
+  return (
+    scene.frame === null &&
+    scene.glass === null &&
+    !visibleShadow(style.boxShadow) &&
+    style.filter === "none" &&
+    !outlines(style) &&
+    backdropOf(style) === "none" &&
+    text.direction === "ltr" &&
+    !(leadingNumber(text.lineHeight) < leadingNumber(text.fontSize)) &&
+    (style.float !== "right" || text.whiteSpace === host.whiteSpace) &&
+    flowsBeside(el, host, style, name) &&
+    scene.chain.slice(scene.chain.indexOf(el) + 1).every((below) => {
+      const own = getComputedStyle(below);
+      const { bottom, left, right } = below.getBoundingClientRect();
+
+      return (
+        !outOfFlow(own) &&
+        !pullsBack(own, host) &&
+        (name === "::before" ||
+          lines.every((line) => line.bottom <= bottom + over)) &&
+        (LINE_BOXES.has(own.display) ||
+          lines.every(
+            (line) => line.left >= left - 1 && line.right <= right + 1
+          ))
+      );
+    })
+  );
+};
+
 const clearOfText = (
   scene: Scene,
   node: Node,
@@ -4251,6 +4307,7 @@ const clearOfText = (
   name: (typeof PSEUDOS)[number]
 ): boolean =>
   besideText(scene, node, style, name) ||
+  wrapsPast(scene, node, style, name) ||
   pastText(scene, node, style, name) ||
   inOtherTracks(scene, node, style, name) ||
   parkedClear(scene, node.el, style, name === "::after");
@@ -4544,6 +4601,19 @@ const copyable = (
   );
 };
 
+const boxlessFore = (
+  node: Node,
+  scene: Scene,
+  style: CSSStyleDeclaration,
+  name: (typeof PSEUDOS)[number]
+): boolean => {
+  const inChain = scene.inChain.has(node.el);
+
+  return drawsContent(style)
+    ? arriving(style) || (inChain && clearOfText(scene, node, style, name))
+    : bareFore(style, inChain);
+};
+
 const veilIn = (
   node: Node,
   scene: Scene,
@@ -4560,7 +4630,7 @@ const veilIn = (
   }
 
   if (!drawsBox(el, style)) {
-    return bareFore(style, inChain) ? "none" : null;
+    return boxlessFore(node, scene, style, name) ? "none" : null;
   }
 
   if (inChain && !pulsed(el, style) && clearOfText(scene, node, style, name)) {
@@ -11314,6 +11384,8 @@ const witnessOf = (
   };
 };
 
+const GUESS_SPREAD = 32;
+
 const evenUnder = (plan: Plan, { back, fore }: Read): boolean => {
   const { lines, win } = plan;
   const first = lines[0] === undefined ? null : spanOf(lines[0], win);
@@ -11347,6 +11419,14 @@ const evenUnder = (plan: Plan, { back, fore }: Read): boolean => {
     return true;
   });
 };
+
+const guessedAt = ({ top }: Plan, { back }: Read, at: number): boolean =>
+  top.facts.unknown > top.facts.pictures.length &&
+  CHANNELS.some(
+    (channel) =>
+      (back.high[at + channel] ?? 0) - (back.low[at + channel] ?? 0) >
+      GUESS_SPREAD
+  );
 
 const judge = (plan: Plan, read: Read): Outcome | null => {
   const { ink, win } = plan;
@@ -11399,6 +11479,7 @@ const judge = (plan: Plan, read: Read): Outcome | null => {
       pass.slack === TOLERANCE &&
       whole.worst < plan.need &&
       evenUnder(plan, read),
+    guessed: guessedAt(plan, read, whole.spot),
     letters: plan.blank
       ? []
       : plan.letters.map((letter) => {

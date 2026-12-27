@@ -1,7 +1,7 @@
 import { animates } from "./animated";
 import { DOC } from "./doc";
-import { tagOf } from "./dom";
-import { flatParentOf } from "./el";
+import { TOP_LAYER, tagOf } from "./dom";
+import { flatParentOf, matchesOf } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { CONTAINED } from "./holds";
 
@@ -24,6 +24,7 @@ type Step = {
   floats: boolean;
   z: number;
   order: number;
+  top: boolean;
 };
 
 const SUNK = 0;
@@ -32,6 +33,7 @@ const FLOAT = 2;
 const INLINE = 3;
 const PLACED = 4;
 const RAISED = 5;
+const TOPMOST = 6;
 
 const OUT: ReadonlySet<string> = new Set(["absolute", "fixed"]);
 
@@ -180,6 +182,7 @@ const stepFrom = (
   order: item && !OUT.has(s.position) ? Math.trunc(Number(s.order)) || 0 : 0,
   placed: s.position !== "static",
   stacks: stacks(s, item, inline),
+  top: false,
   z: s.position !== "static" || item ? zOf(s) : 0,
 });
 
@@ -190,6 +193,10 @@ const stepOf = (at: Element, parent: Element | null): Step =>
       parent !== null && ITEM.test(getComputedStyle(parent).display),
       flowsInline(at)
     );
+
+    if (OUT.has(getComputedStyle(at).position) && matchesOf(at, TOP_LAYER)) {
+      return { ...step, stacks: true, top: true };
+    }
 
     return step.stacks || !(layered(at) || (step.placed && turnedUnseen(at)))
       ? step
@@ -246,8 +253,13 @@ const readRank = (
 
   for (let at: Element | null = node; at && at !== top;) {
     const parent = flatParentOf(at);
+    const step = stepOf(at, parent);
 
-    take(at, stepOf(at, parent), false);
+    if (step.top) {
+      return { last: null, layer: TOPMOST, node: at, order: 0, z: 0 };
+    }
+
+    take(at, step, false);
     at = parent;
   }
 

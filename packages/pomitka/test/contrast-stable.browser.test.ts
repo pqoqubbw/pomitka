@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { start } from "../src";
 import { OPEN_MS } from "../src/core/opening";
-import { COVERED_REASON, VEIL_REASON } from "../src/core/reasons";
+import {
+  COVERED_REASON,
+  CROSSED_REASON,
+  VEIL_REASON,
+} from "../src/core/reasons";
 import { ARRIVE_MS, contrast } from "../src/rules/contrast";
 import { labelFor } from "../src/rules/label-for";
 import type { Engine } from "../src/watch/engine";
@@ -770,6 +774,294 @@ describe("contrast decided without the viewport", () => {
       `consent:contrast:review:${VEIL_REASON}`,
       "faint:contrast:certain:",
     ]);
+  });
+
+  it.each([
+    ["a modal dialog that paints over the page", "dialog", ["deny:certain"]],
+    ["a pinned box that a raised tile can cover", "aside", ["deny:review"]],
+  ])(
+    "judges a filled button over tiles the page moves on scroll in %s (databank.com)",
+    async (_name, tag, expected) => {
+      document.body.innerHTML = `<main style="height:4000px;padding-top:40px"><div style="position:relative;z-index:3;height:1800px;background:#024;transform:translateY(75px)"></div></main><${tag} style="position:fixed;inset:0;margin:auto;width:400px;height:300px;padding:0;border:0;background:#fff"><button id="deny" style="border:0;font:16px/24px sans-serif;background:#999;color:#fff">Deny</button></${tag}>`;
+
+      scrollTo(0, 300);
+      document.querySelector("dialog")?.showModal();
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(
+        [...engine.issues.values()].map(({ el, tier }) => `${el.id}:${tier}`)
+      ).toStrictEqual(expected);
+    }
+  );
+
+  it("asks about words in a popover without a fill over a tile with a z-index", async () => {
+    document.body.innerHTML = `<div style="position:relative;z-index:3;height:400px;background:#024"></div><div popover style="position:fixed;inset:0;margin:40px;width:200px;height:100px;padding:0;border:0;background:none"><p id="words" style="${TEXT}background:none;color:#345">Deny</p></div>`;
+    document.querySelector<HTMLElement>("[popover]")?.showPopover();
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `words:contrast:review:${COVERED_REASON}`,
+    ]);
+  });
+
+  it.each([
+    ["dark", "light"],
+    ["light", "dark"],
+  ])(
+    "asks about words in a popover without a fill over another open popover, opened %s first",
+    async (...order) => {
+      const sheet =
+        "position:fixed;inset:0;margin:40px;width:200px;height:100px;padding:0;border:0";
+
+      document.body.innerHTML = `<div popover="manual" id="light" style="${sheet};background:none"><p id="pass" style="${TEXT}background:none;color:#345">Deny</p><p id="fail" style="${TEXT}background:none;color:#999">Allow</p><p id="own" style="${TEXT}color:#999">Later</p></div><div popover="manual" id="dark" style="${sheet};background:#024"></div><div popover="manual" id="host" style="${sheet};width:auto;height:auto;background:none"></div>`;
+
+      for (const id of [...order, "host"]) {
+        document.querySelector<HTMLElement>(`#${id}`)?.showPopover();
+      }
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual([
+        `fail:contrast:review:${CROSSED_REASON}`,
+        "own:contrast:certain:",
+        `pass:contrast:review:${CROSSED_REASON}`,
+      ]);
+
+      document.querySelector<HTMLElement>("#dark")?.hidePopover();
+
+      await expect
+        .poll(() => snapshot(engine))
+        .toStrictEqual(["fail:contrast:certain:", "own:contrast:certain:"]);
+    }
+  );
+
+  it.each([
+    [
+      "is closed",
+      (el: HTMLElement): void => {
+        el.hidePopover();
+      },
+    ],
+    [
+      "is removed",
+      (el: HTMLElement): void => {
+        el.remove();
+      },
+    ],
+    [
+      "moves away",
+      (el: HTMLElement): void => {
+        el.style.marginTop = "300px";
+      },
+    ],
+  ])(
+    "gives the verdict back once the popover that shared the spot %s",
+    async (_, part) => {
+      const sheet =
+        "position:fixed;inset:0;margin:40px;width:200px;height:100px;padding:0;border:0";
+
+      document.body.innerHTML = `<div><div popover="manual" style="${sheet};background:none"><p id="fail" style="${TEXT}background:none;color:#999">Allow</p></div><div popover="manual" id="dark" style="${sheet};background:#024"></div></div>`;
+
+      const popovers = [...document.querySelectorAll<HTMLElement>("[popover]")];
+      const shown = popovers.map(
+        async (el) =>
+          await new Promise((resolve) => {
+            el.addEventListener("toggle", resolve, { once: true });
+          })
+      );
+
+      for (const el of popovers) {
+        el.showPopover();
+      }
+
+      await Promise.all(shown);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual([
+        `fail:contrast:review:${CROSSED_REASON}`,
+      ]);
+
+      const dark = document.querySelector<HTMLElement>("#dark");
+
+      if (dark === null) {
+        throw new Error("no popover");
+      }
+
+      part(dark);
+
+      await expect
+        .poll(() => snapshot(engine))
+        .toStrictEqual(["fail:contrast:certain:"]);
+    }
+  );
+
+  it.each([
+    ["nothing", "", false],
+    ["a faded out panel", `<div style="opacity:0"><p>Saved</p></div>`, false],
+    ["a hidden panel", `<div style="visibility:hidden">Saved</div>`, false],
+    [
+      "a clearfix",
+      `<style>.clear::after{content:"";display:table}</style><div class="clear" style="height:90px"></div>`,
+      false,
+    ],
+    [
+      "a shown part of a hidden panel",
+      `<div style="visibility:hidden"><p style="visibility:visible">Saved</p></div>`,
+      true,
+    ],
+    [
+      "rows a clip cuts off",
+      `<div style="overflow:clip;height:0"><div style="height:90px;background:#024"></div></div>`,
+      false,
+    ],
+    [
+      "a box that a clip does not hold",
+      `<div style="overflow:clip;height:0"><div style="position:absolute;inset:0;background:#024"></div></div>`,
+      true,
+    ],
+    [
+      "a list scrolled past its rows",
+      `<div class="list" style="overflow:auto;height:90px"><p>Saved</p><div style="height:900px"></div></div>`,
+      true,
+    ],
+  ])(
+    "asks about words that share a spot with another open popover only when it draws there: %s",
+    async (_, inner, asks) => {
+      const sheet =
+        "position:fixed;inset:0;margin:40px;width:200px;height:100px;padding:0;border:0;background:none";
+
+      document.body.innerHTML = `<div popover="manual" style="${sheet}"><p id="fail" style="${TEXT}background:none;color:#999">Allow</p></div><div popover="manual" style="${sheet}">${inner}</div>`;
+
+      for (const el of document.querySelectorAll<HTMLElement>("[popover]")) {
+        el.showPopover();
+      }
+
+      document.querySelector(".list")?.scrollTo(0, 900);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(
+        snapshot(engine).filter((row) => row.startsWith("fail:"))
+      ).toStrictEqual([
+        asks
+          ? `fail:contrast:review:${CROSSED_REASON}`
+          : "fail:contrast:certain:",
+      ]);
+    }
+  );
+
+  it("compares a scrolled option with another open popover by the list it is cut to", async () => {
+    const sheet =
+      "position:fixed;inset:0;width:200px;height:60px;padding:0;border:0;background:none";
+
+    document.body.innerHTML = `<div popover="manual" style="${sheet};margin:0"><div class="list" style="height:60px;overflow:auto"><p id="fail" style="${TEXT}background:none;color:#999">Allow</p><div style="height:400px"></div></div></div><div popover="manual" style="${sheet};margin:160px 0 0">Saved</div>`;
+
+    for (const el of document.querySelectorAll<HTMLElement>("[popover]")) {
+      el.showPopover();
+    }
+
+    const list = document.querySelector<HTMLElement>(".list");
+    const text = document.querySelector<HTMLElement>("#fail");
+
+    if (list === null || text === null) {
+      throw new Error("no list");
+    }
+
+    const rows: string[][] = [];
+
+    for (const pad of [0, 160]) {
+      text.style.marginTop = `${pad}px`;
+
+      // eslint-disable-next-line no-await-in-loop
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      // eslint-disable-next-line no-await-in-loop
+      await settle(engine);
+      rows.push(snapshot(engine).filter((row) => row.startsWith("fail:")));
+    }
+
+    expect(rows).toStrictEqual([
+      ["fail:contrast:certain:"],
+      ["fail:contrast:certain:"],
+    ]);
+  });
+
+  it("reads no gradient on a page that lost its height to a fixed body", async () => {
+    document.body.innerHTML = `<p id="gray" style="${TEXT}background:none;color:#666">Latest topics</p><p id="white" style="${TEXT}background:none;color:#fff">Pricing</p>`;
+
+    const lock = "position:fixed;inset:0;margin:0;background:";
+    const fill = "linear-gradient(#222,#333)";
+    const rows: string[][] = [];
+
+    try {
+      for (const css of [
+        fill,
+        `${fill} 0 0/cover`,
+        `${fill} fixed`,
+        `${fill} 0 0/50px 50px`,
+      ]) {
+        document.body.style.cssText = lock + css;
+
+        // eslint-disable-next-line no-await-in-loop
+        const engine = await audit("aa", [contrast]);
+
+        engines.push(engine);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+        rows.push(snapshot(engine));
+      }
+    } finally {
+      document.body.removeAttribute("style");
+    }
+
+    expect(rows).toStrictEqual([
+      ["white:contrast:certain:"],
+      ["white:contrast:certain:"],
+      ["gray:contrast:certain:"],
+      ["gray:contrast:certain:"],
+    ]);
+  });
+
+  it("asks once about a popup that dims a page whose body is fixed to stop scrolling (chatplace.io)", async () => {
+    document.body.innerHTML = `<header style="position:fixed;left:0;top:0;width:100%"><p id="nav" style="${TEXT}color:#999">Pricing</p></header><p id="text" style="${TEXT}margin-top:60px;color:#999">Latest topics</p><div id="popup" style="position:fixed;inset:0;z-index:9"><div style="position:absolute;inset:0;background:rgba(13,13,13,.6);backdrop-filter:blur(4px)"></div><p id="offer" style="${TEXT}position:relative;width:200px;color:#999">A month as a gift</p></div>`;
+
+    document.body.style.cssText =
+      "position:fixed;inset:0;width:100%;height:100%;overflow:visible";
+
+    try {
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual([
+        REPLAYS
+          ? "offer:contrast:certain:"
+          : `offer:contrast:review:${COVERED_REASON}`,
+        `popup:contrast:review:${VEIL_REASON}`,
+      ]);
+    } finally {
+      document.body.removeAttribute("style");
+    }
   });
 
   it("skips text under a backdrop below its own dialog", async () => {

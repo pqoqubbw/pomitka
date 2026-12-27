@@ -240,7 +240,7 @@ const clippedAway = (style: CSSStyleDeclaration): boolean =>
     style.position !== "relative" &&
     shut(style.getPropertyValue("clip")));
 
-const RAISED = "dialog:modal, :popover-open, :fullscreen";
+const TOP_LAYER = "dialog:modal, :popover-open, :fullscreen";
 
 const cutAway = (el: Element): boolean => {
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
@@ -248,7 +248,7 @@ const cutAway = (el: Element): boolean => {
       return true;
     }
 
-    if (matchesOf(at, RAISED)) {
+    if (matchesOf(at, TOP_LAYER)) {
       return false;
     }
   }
@@ -356,6 +356,7 @@ const probeControl = <T>(
 export {
   FOCUSABLE,
   OPAQUE_OPTIONS,
+  TOP_LAYER,
   STYLE_OPAQUE,
   STYLE_VISIBLE,
   VISIBILITY_OPTIONS,

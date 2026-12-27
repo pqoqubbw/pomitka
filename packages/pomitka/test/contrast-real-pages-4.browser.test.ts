@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
 import type { Engine } from "../src/watch/engine";
 import { REPLAYS, audit, mismatches } from "./helpers";
 import { settle } from "./settle";
@@ -38,6 +39,15 @@ const overBox = (box: string, color: string, verdict: string): string => `
     <div style="position: absolute; left: -10px; top: -10px; width: 400px; aspect-ratio: 1.6${box}</div>
     <p style="position: absolute; left: 20px; top: 20px; margin: 0; color: ${color}" ${verdict}>Onboarding meeting</p>
   </div>`;
+
+const card = (layers: string, color: string, verdict: string): string =>
+  `<div style="position: relative; height: 120px; margin: 10px; background: #f6f6f6">${layers}<p style="position: relative; margin: 0; padding: 20px; color: ${color}" ${verdict}>Stop defending mobile</p></div>`;
+
+const spread = (background: string): string =>
+  `<span style="position: absolute; inset: 0; background: ${background}"></span>`;
+
+const hero = (layers: string, own = "", words = ""): string =>
+  `<div style="position: relative; margin: 10px; ${own}">${layers}<p style="position: relative; margin: 0; padding: 20px; color: #fff; ${words}" ${FAILS}>Get started</p></div>`;
 
 const PANES = `
   <style>
@@ -325,5 +335,162 @@ describe("contrast on patterns reduced from real pages", () => {
     await settle(engine);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("keeps failing white words over an empty layer when a fill lies under them", async () => {
+    const layer = '<span style="position: absolute; inset: 0"></span>';
+
+    document.body.innerHTML = `<style>.painted::before { content: ""; position: absolute; inset: 0; background: #f59e0b; }</style><section style="font: 600 18px/24px Arial">
+      ${hero(layer, "background: linear-gradient(to right, #3b82f6, #0ea5e9)")}
+      ${hero(`${spread("#f59e0b")}${layer}`)}
+      ${hero(`${layer}${spread("linear-gradient(#f59e0b, #f5a50b)")}`)}
+      ${hero(layer, "", "background: linear-gradient(90deg, #f5b90b, #f5b00b)")}
+      ${hero(layer, "background: #f59e0b")}
+      ${hero(layer, "background: #fff linear-gradient(to right, #3b82f6, #0ea5e9)")}
+      ${hero(layer, "background: rgba(0, 0, 0, 0.4)")}
+      ${hero(layer, "background: #fff; box-shadow: inset 0 0 0 99px #f59e0b")}
+      <div class="painted" style="position: relative; background: #fff">${hero(layer)}</div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("iverify.io light words over a canvas that has drawn only a corner so far", async () => {
+    const started =
+      '<canvas width="600" height="120" style="position: absolute; inset: 0; width: 100%; height: 100%"></canvas>';
+
+    document.body.innerHTML = `<section style="font: 600 18px/24px Arial">
+      ${card(started, "#fff", UNSURE)}
+      ${card(`<div style="position: absolute; inset: 0">${started}</div>`, "#fff", UNSURE)}
+      ${card(started, "rgb(170, 170, 170)", FAILS)}
+    </section>`;
+
+    for (const canvas of document.querySelectorAll("canvas")) {
+      canvas.getContext("2d")?.fillRect(580, 100, 20, 20);
+    }
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("iverify.io light words over an empty layer that gets its canvas on scroll", async () => {
+    const layer = '<div style="position: absolute; inset: 0"></div>';
+
+    document.body.innerHTML = `<section style="font: 600 18px/24px Arial">
+      ${card('<div id="layer" style="position: absolute; inset: 0; z-index: 0"><div><div style="position: absolute; inset: 0"></div></div></div>', "#fff", `id="words" ${UNSURE}`)}
+      ${card(`${layer}<div style="position: absolute; inset: 0; background: rgba(22, 22, 26, 0.4)"></div>`, "#fff", UNSURE)}
+      ${card(layer, "#fff", UNSURE).replace("background:", "box-shadow: inset 0 0 0 1px #ddd; background:")}
+      ${card(layer, "rgb(170, 170, 170)", FAILS)}
+      ${card('<div style="position: absolute; left: 0; top: 0; width: 60px; height: 60px"></div>', "#fff", FAILS)}
+      ${card("", "#fff", FAILS)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    const canvas = document.createElement("canvas");
+    const paint = canvas.getContext("2d");
+
+    canvas.style.cssText = "display: block; width: 100%; height: 100%";
+    paint?.fillRect(0, 0, canvas.width, canvas.height);
+    document.querySelector("#layer")?.replaceChildren(canvas);
+    await engine.flushNow();
+
+    const certain = [...engine.issues.values()].filter(
+      ({ el, tier }) => el.id === "words" && tier === "certain"
+    );
+
+    expect(certain).toStrictEqual([]);
+
+    await settle(engine);
+
+    const left = [...engine.issues.values()].some(
+      ({ el }) => el.id === "words"
+    );
+
+    expect(left).toBe(!REPLAYS);
+  });
+
+  it("customerlabs.co keeps a failure when the font loader calls a font inactive on the page", async () => {
+    const root = document.documentElement;
+
+    document.body.innerHTML = `
+      <p id="words" style="margin: 0; background: #ef6210; color: #fff">Book a demo</p>
+      <div class="cta-inactive"><p id="off" style="margin: 0; background: #ef6210; color: #fff">Book a demo</p></div>
+      <button id="icon" aria-label="Close" style="border: 0; background: #fff"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M4 4h16v16H4z" fill="#ccc"/></svg></button>`;
+
+    try {
+      root.className = "wf-lato-n4-active wf-montserrat-n4-inactive wf-active";
+      engine = await audit("aa", [contrast, nonTextContrast]);
+      await settle(engine);
+
+      expect(
+        Object.fromEntries(
+          [...engine.issues.values()].map(({ el, tier }) => [el.id, tier])
+        )
+      ).toStrictEqual({ icon: "certain", off: "review", words: "certain" });
+    } finally {
+      root.removeAttribute("class");
+    }
+  });
+
+  it("interval.com header asks about a pinned canvas at any scroll offset", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; height: 4000px; background: #dadcec">
+        <canvas id="scene" style="position: sticky; top: 0; display: block; width: 100%; height: 300px"></canvas>
+        <header style="position: absolute; left: 0; top: 0; padding: 20px"><p id="words" style="margin: 0; color: #777">Request a demo</p></header>
+      </div>`;
+
+    const canvas = document.querySelector<HTMLCanvasElement>("#scene");
+    const paint = canvas?.getContext("2d");
+
+    if (paint) {
+      const { height, width } = paint.canvas;
+      const wash = paint.createLinearGradient(0, 0, 0, height);
+
+      wash.addColorStop(0, "#fff");
+      wash.addColorStop(1, "#222");
+      paint.fillStyle = wash;
+      paint.fillRect(0, 0, width, height);
+    }
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const tiers = (): string[] =>
+      [...(engine?.issues.values() ?? [])].map(({ tier }) => tier);
+    const first = tiers();
+
+    scrollTo({ behavior: "instant", top: 2000 });
+    document.querySelector("#words")?.setAttribute("class", "seen");
+    await settle(engine);
+
+    expect([first, tiers()]).toStrictEqual([["review"], ["review"]]);
+
+    scrollTo({ behavior: "instant", top: 0 });
+  });
+
+  it("ipinfo.io shows the page colors of a failure when a wide glow under the text can only be bounded", async () => {
+    document.body.innerHTML = `
+      <section style="position: relative; overflow: clip; width: 1440px; height: 700px; background: #fff">
+        <div style="position: absolute; left: 999px; top: 216px; width: 648px; height: 540px; opacity: 0.8"><div style="width: 820px; height: 820px; border-radius: 50%; background: linear-gradient(rgb(179, 224, 247), rgba(208, 240, 190, 0.8)); filter: blur(250px)"></div></div>
+        <h2 style="position: relative; z-index: 10; margin: 0; padding: 40px 199px; color: rgb(0, 149, 229); font: 600 18px/28px Arial" ${FAILS}>Unrivaled data quality</h2>
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    expect(
+      [...engine.issues.values()].map(({ data }) => [data?.bg, data?.ratio])
+    ).toStrictEqual([["rgb(255 255 255)", 3.26]]);
   });
 });

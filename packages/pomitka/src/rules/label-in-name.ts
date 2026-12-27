@@ -87,6 +87,9 @@ const DECORATIVE =
 
 const ICONS = 'svg:not([role]), svg[role="img" i], picture, img:not([alt])';
 
+const BLANK_IMAGES =
+  'svg[role="none" i], svg[role="presentation" i], img[alt=""]';
+
 const WRITTEN = "title, text, foreignObject, img[alt]:not([alt=''])";
 
 const INLINE: ReadonlySet<string> = new Set(["inline", "contents"]);
@@ -181,6 +184,8 @@ const APOSTROPHE = /\p{L}['’]$/u;
 const CLOSE_GLYPH = /^[xX]$/u;
 
 const MAX_WORDS = 6;
+
+const TELLING = 4;
 
 const MAX_LINE = 20;
 
@@ -622,14 +627,34 @@ const onlySigns = (el: Element): boolean =>
   drawsNoPseudo(el, "::before") &&
   drawsNoPseudo(el, "::after");
 
-const holdsOnly = (at: Element, text: Text): boolean =>
+const onlyIcons = (el: Element): boolean =>
+  isIcon(el) ||
+  (matchesOf(el, BLANK_IMAGES) &&
+    iconSized(el) &&
+    el.querySelector(WRITTEN) === null) ||
+  (el.children.length > 0 &&
+    !PSEUDO_TEXT.test(el.textContent ?? "") &&
+    paintsNoBox(getComputedStyle(el)) &&
+    drawsNoPseudo(el, "::before") &&
+    drawsNoPseudo(el, "::after") &&
+    [...el.children].every(onlyIcons));
+
+const opensAlike = (words: string, name: string): boolean => {
+  const [first = ""] = tokens(words);
+
+  return first.length >= TELLING && tokens(name)[0] === first;
+};
+
+const holdsOnly = (at: Element, text: Text, iconed: boolean): boolean =>
   unmasked(getComputedStyle(at)) &&
   drawsNoPseudo(at, "::before") &&
   drawsNoPseudo(at, "::after") &&
   [...at.children].every((kid) =>
     kid.contains(text)
-      ? holdsOnly(kid, text)
-      : getComputedStyle(kid).display === "none" || onlySigns(kid)
+      ? holdsOnly(kid, text, iconed)
+      : getComputedStyle(kid).display === "none" ||
+        onlySigns(kid) ||
+        (iconed && onlyIcons(kid))
   );
 
 const snug = (el: Element, text: Text): boolean => {
@@ -661,7 +686,7 @@ const floorOf = (
     words.length > SHORT_CAPS &&
     !shortens(clean(words), clean(name)) &&
     snug(el, node) &&
-    holdsOnly(el, node)
+    holdsOnly(el, node, opensAlike(words, name))
     ? BOXED
     : PLAIN;
 };

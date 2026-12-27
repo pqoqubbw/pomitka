@@ -79,6 +79,9 @@ const mock = (id: string, place: string): string =>
 const filmOf = (peak: number): string =>
   `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 ${peak} 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
 
+const picture = (width: number, height: number): string =>
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${height}'%3E%3Crect width='${width}' height='${height}' fill='%23102030'/%3E%3C/svg%3E")`;
+
 describe("contrast with pseudo-element fills", () => {
   afterEach(() => {
     for (const engine of engines.splice(0)) {
@@ -1026,6 +1029,367 @@ describe("contrast with pseudo-element fills", () => {
       "back:review:a pseudo-element paints over or under the text",
       "low:review:a pseudo-element paints over or under the text",
       "tight:review:a pseudo-element paints over or under the text",
+    ]);
+  });
+
+  it("asks about text over a picture in content, and keeps the verdict beside one", async () => {
+    document.body.innerHTML = `
+      <style>
+        section { position: relative; background: #fff; ${FONT} }
+        section p { margin: 0; color: #aebccc; }
+        .under p { position: relative; }
+        .url::before { content: ${picture(900, 60)}; position: absolute; left: 0; top: 0; }
+        .dense::before { content: image-set(${picture(900, 60)} 1x, ${picture(900, 60)} 2x); position: absolute; left: 0; top: 0; }
+        .pulled::before { content: ${picture(900, 60)}; display: block; margin-bottom: -66px; }
+        .named::before { content: ${picture(900, 60)} / "Waves"; position: absolute; left: 0; top: 0; }
+        .drawn::before { content: linear-gradient(#102030, #102030); position: absolute; left: 0; top: 0; width: 400px; height: 60px; }
+        .stacked { display: grid; }
+        .stacked::before { content: ${picture(900, 60)}; grid-area: 1 / 1; }
+        .stacked p { grid-area: 1 / 1; }
+        .words::before { content: "url(a.png)"; position: absolute; left: 0; top: 40px; }
+        .words { padding-bottom: 60px; }
+        .row { display: flex; gap: 8px; }
+        .row::before { content: ${picture(16, 16)}; }
+        .far p { padding-left: 40px; }
+        .far::before { content: ${picture(16, 16)}; position: absolute; left: 0; top: 0; }
+        #inline::before { content: ${picture(16, 16)}; margin-right: 6px; }
+      </style>
+      <section class="under url"><p id="url">Read our guide</p></section>
+      <section class="under dense"><p id="dense">Read our guide</p></section>
+      <section class="under pulled"><p id="pulled">Read our guide</p></section>
+      <section class="under named"><p id="named">Read our guide</p></section>
+      <section class="under drawn"><p id="drawn">Read our guide</p></section>
+      <section class="under stacked"><p id="stacked">Read our guide</p></section>
+      <section class="words"><p id="words">Read our guide</p></section>
+      <section class="row"><p id="row">Read our guide</p></section>
+      <section class="under far"><p id="far">Read our guide</p></section>
+      <section><p id="inline">Read our guide</p></section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() =>
+        [...engine.issues.values()]
+          .map((issue) => `${issue.el.id}:${issue.tier}`)
+          .toSorted()
+      )
+      .toStrictEqual([
+        "dense:review",
+        "drawn:review",
+        "far:certain",
+        "inline:certain",
+        "named:review",
+        "pulled:review",
+        "row:certain",
+        "stacked:review",
+        "url:review",
+        "words:certain",
+      ]);
+  });
+
+  it("keeps the verdict of text beside a floated pseudo-element, and asks when the two can meet", async () => {
+    document.body.innerHTML = `
+      <style>
+        section { display: flow-root; margin-bottom: 8px; padding: 0 40px; width: 240px; background: #fff; ${FONT} }
+        section p { margin: 0; color: #aebccc; }
+        section p.dark { color: #333; }
+        .pic::before, .tail::after { content: ${picture(24, 24)}; float: left; margin-right: 8px; }
+        .right::before { content: ${picture(24, 24)}; float: right; }
+        .hung::before { content: ${picture(24, 24)}; float: left; margin-left: -30px; }
+        .fill::before { content: ""; width: 24px; height: 24px; background: #102030; float: left; margin-left: -30px; }
+        .toward::before { content: ""; width: 60px; height: 60px; background: #102030; float: left; margin-right: -60px; }
+        .low::before { content: ""; width: 60px; height: 60px; background: #102030; float: left; margin-bottom: -60px; }
+        .shape::before { content: ""; width: 60px; height: 60px; background: #102030; float: left; shape-outside: circle(5px); }
+        .lifted::before { content: ${picture(240, 60)}; display: block; }
+        .lifted p { position: relative; margin-top: -50px; }
+      </style>
+      <section class="pic"><p id="pic">Read our guide</p><p id="pic-dark" class="dark">Read our guide</p></section>
+      <section class="tail"><p id="tail">Read our guide</p></section>
+      <section><div class="right"><p id="right">Read our guide</p></div></section>
+      <section><p class="pic dark" style="line-height: 48px">Read our guide</p><p id="second" class="pic">Read our guide</p></section>
+      <section class="hung"><p id="hung">Read our guide</p><p id="hung-dark" class="dark">Read our guide</p></section>
+      <section class="fill"><p id="fill">Read our guide</p><p id="fill-dark" class="dark">Read our guide</p></section>
+      <section class="toward"><p id="toward" class="dark">Read our guide</p></section>
+      <section class="low"><p id="low" class="dark">Read our guide</p></section>
+      <section class="shape"><p id="shape" class="dark">Read our guide</p></section>
+      <section class="lifted"><p id="lifted">Read our guide</p></section>
+      <section class="lifted"><p id="lifted-dark" class="dark">Read our guide</p></section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() =>
+        [...engine.issues.values()]
+          .map((issue) => `${issue.el.id}:${issue.tier}`)
+          .toSorted()
+      )
+      .toStrictEqual([
+        "fill:certain",
+        "hung:certain",
+        "lifted-dark:review",
+        "lifted:review",
+        "low:review",
+        "pic:certain",
+        "right:certain",
+        "second:certain",
+        "shape:review",
+        "tail:certain",
+        "toward:review",
+      ]);
+  });
+
+  it("reads a float where it stands, and asks when an earlier float may have pushed it", async () => {
+    document.body.innerHTML = `
+      <style>
+        section { display: flow-root; position: relative; margin-bottom: 8px; width: 240px; background: #fff; ${FONT} }
+        section p { margin: 0; color: #333; }
+        section .light { color: #fff; }
+        .badge { position: absolute; left: 0; top: 0; }
+        .step::before { content: ""; float: left; width: 48px; height: 48px; background: #1d4ed8; }
+        .drawn::before { content: ${picture(48, 48)}; float: left; }
+        .right::before { content: ""; float: right; width: 60px; height: 60px; background: #102030; }
+        .start::before { content: ""; float: inline-start; width: 60px; height: 60px; margin-right: -60px; background: #102030; }
+        .left::before { content: ""; float: left; width: 60px; height: 60px; background: #102030; }
+        .after::after { content: ""; float: right; width: 60px; height: 20px; margin-top: -20px; background: #102030; }
+        .tall { float: left; width: 200px; height: 60px; background: #fff; }
+      </style>
+      <section class="step"><p id="step" class="badge light">1</p><p id="title">Create</p></section>
+      <section><div class="drawn" style="position: relative"><p id="drawn" class="badge light">1</p></div></section>
+      <section class="right"><div style="width: 160px"><p id="over" style="white-space: nowrap">customer.support@example.com</p></div></section>
+      <section class="left"><p id="indent" style="text-indent: -60px">Read</p></section>
+      <section class="start"><p id="start">Read our guide</p></section>
+      <section class="after"><p id="after" style="text-align: right">Read our guide</p></section>
+      <section><div class="tall"></div><div class="right"><p id="pushed">Read our guide</p></div></section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() =>
+        [...engine.issues.values()]
+          .map((issue) => `${issue.el.id}:${issue.tier}`)
+          .toSorted()
+      )
+      .toStrictEqual([
+        "after:review",
+        "drawn:review",
+        "indent:review",
+        "over:review",
+        "pushed:review",
+        "start:review",
+      ]);
+  });
+
+  it("keeps the verdict beside an icon in content that is nudged or floats in a list", async () => {
+    document.body.innerHTML = `
+      <style>
+        main { width: 360px; background: #fff; ${FONT} }
+        main p, main ul { margin: 0; padding: 0; list-style: none; color: #999; }
+        .down::before { content: ${picture(16, 16)}; position: relative; top: 3px; margin-right: 6px; }
+        .back::before { content: ${picture(16, 16)}; position: relative; left: -2px; margin-right: 6px; }
+        .up::after { content: ${picture(16, 16)}; position: relative; top: -1px; margin-left: 4px; }
+        .turned::after { content: ${picture(16, 16)}; display: inline-block; transform: rotate(180deg); }
+        .icons li::before { content: ${picture(16, 16)}; float: left; margin: 4px 8px 0 0; }
+        .boxes li::before { content: ""; float: left; width: 16px; height: 30px; margin-right: 8px; background: #102030; }
+        .ends li::after { content: ${picture(16, 16)}; float: right; margin-top: 4px; }
+        .far::before { content: ${picture(16, 16)}; position: relative; left: 40px; }
+        .hung li { padding-left: 24px; text-indent: -24px; }
+        .hung li::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 16px; background: #102030; }
+        .margin li::before { content: ${picture(16, 16)}; position: relative; left: -24px; margin-right: -16px; }
+        .cell::before { content: ${picture(16, 16)}; position: relative; top: 3px; }
+        .band::after { content: ""; float: left; width: 100%; height: 24px; background: #102030; }
+        .spun::before { content: ""; float: left; width: 24px; height: 24px; margin-right: 4px; background: #102030; animation: turn 9s linear infinite; }
+        .round::before { content: ""; float: left; width: 16px; height: 16px; margin: 4px; background: #102030; animation: turn 9s linear infinite; }
+        .slid::before { translate: 10px 0; }
+        .wide::before { scale: 1.8; }
+        .lifted::after { content: ${picture(10, 10)}; position: relative; top: -5px; margin-left: 4px; }
+        @keyframes turn { to { transform: rotate(360deg); } }
+        .fallen::before { content: ${picture(16, 16)}; position: relative; top: 24px; }
+      </style>
+      <main>
+        <p class="down" id="down">Read our guide</p>
+        <p style="color: #333">Read <a style="color: #999" class="back" id="back">our</a> guide</p>
+        <p style="color: #333">Read <a style="color: #999" class="up" id="up">our</a> guide</p>
+        <p class="turned" id="turned">Read our guide</p>
+        <ul class="icons"><li id="icon-1">Read</li><li><a id="icon-2">Read</a></li><li><p id="icon-3">Read</p></li></ul>
+        <ul class="boxes"><li id="box-1">Read</li><li id="box-2">Read</li><li id="box-3">Read</li></ul>
+        <ul class="ends"><li id="end-1">Read</li><li id="end-2">Read</li></ul>
+        <ul class="icons"><li><p id="pulled" style="text-indent: -40px">Read</p></li></ul>
+        <ul class="hung"><li><a id="hung">Read our guide</a></li></ul>
+        <ul class="margin" style="padding-left: 24px"><li id="margin">Read</li></ul>
+        <table><tbody><tr><td class="cell" id="cell" style="color: #999">Read</td></tr></tbody></table>
+        <div class="band" style="width: 60px"><p id="band" style="height: 24px">Read our guide</p></div>
+        <div class="spun"><p id="spun">Read</p></div>
+        <div class="round"><p id="round">Read</p></div>
+        <div class="round slid"><p id="slid">Read</p></div>
+        <div class="round wide"><p id="wide">Read</p></div>
+        <p style="font-size: 16px; line-height: 24px; color: #333">Read <a style="color: #999" class="lifted" id="lifted">our</a> guide</p>
+        <p class="far" id="far">Read our guide</p>
+        <p class="fallen" id="fallen">Read our guide</p>
+      </main>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+    const tiers = (): Record<string, string> =>
+      Object.fromEntries(
+        [...engine.issues.values()].map(({ el, tier }) => [el.id, tier])
+      );
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect.poll(tiers).toMatchObject({
+      band: "review",
+      fallen: "review",
+      far: "review",
+      pulled: "review",
+      slid: "review",
+      spun: "review",
+      wide: "review",
+    });
+
+    const { band, fallen, far, pulled, slid, spun, wide, ...kept } = tiers();
+
+    expect(kept).toStrictEqual({
+      back: "certain",
+      "box-1": REPLAYS ? "certain" : "review",
+      "box-2": REPLAYS ? "certain" : "review",
+      "box-3": REPLAYS ? "certain" : "review",
+      cell: "certain",
+      down: "certain",
+      "end-1": "certain",
+      "end-2": "certain",
+      hung: "certain",
+      "icon-1": "certain",
+      "icon-2": "certain",
+      "icon-3": "certain",
+      lifted: "certain",
+      margin: "certain",
+      round: REPLAYS ? "certain" : "review",
+      turned: "certain",
+      up: "certain",
+    });
+  });
+
+  it("asks where a float after the text ends up when its host does not say", async () => {
+    document.body.innerHTML = `
+      <style>
+        section { display: flow-root; position: relative; margin-bottom: 8px; width: 240px; background: #fff; ${FONT} }
+        section p { margin: 0; color: #fff; }
+        .end { position: absolute; right: 4px; }
+        .tail::after { content: ""; float: right; width: 60px; height: 28px; background: #102030; }
+        .lead::before { content: ""; float: right; width: 60px; height: 28px; background: #102030; }
+      </style>
+      <section><div class="tail"><div><div style="margin-bottom: 30px">Hi</div></div><p class="end" id="margin" style="top: 56px">New</p></div></section>
+      <section><div class="tail"><img alt="" style="width: 50px; height: 60px; vertical-align: top"></div><p class="end" id="tall" style="top: 2px">New</p></section>
+      <section><fieldset class="lead" style="border: 0; margin: 0; padding: 0"><legend style="width: 40px; height: 24px"></legend></fieldset><p class="end" id="legend" style="top: 26px">New</p></section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() =>
+        [...engine.issues.values()]
+          .map((issue) => `${issue.el.id}:${issue.tier}`)
+          .toSorted()
+      )
+      .toStrictEqual(["legend:review", "margin:review", "tall:review"]);
+  });
+
+  it("never fails text for certain while a picture in content of an ancestor loads", async () => {
+    const key = `content-${crypto.randomUUID()}`;
+    const held = `url("/__pomitka/hold/${key}")`;
+
+    document.body.innerHTML = `
+      <style>
+        section { position: relative; background: #fff; ${FONT} }
+        section p { position: relative; margin: 0; color: #aebccc; }
+        section p.dark { color: #333; }
+        section::before { content: ${held}; position: absolute; left: 0; top: 0; }
+        .dense::before { content: image-set(${picture(16, 16)} 0.5x, ${held} 1x); }
+        .beside { padding-left: 60px; }
+      </style>
+      <section><p id="under">Read our guide</p></section>
+      <section class="dense"><p id="dense">Read our guide</p></section>
+      <section class="beside"><p id="beside">Read our guide</p></section>
+      <section><p id="dark" class="dark">Read our guide</p></section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+    const tiers = (): string[] =>
+      [...engine.issues.values()]
+        .map((issue) => `${issue.el.id}:${issue.tier}`)
+        .toSorted();
+
+    const ready = new Image();
+
+    ready.src = picture(16, 16).slice('url("'.length, -'")'.length);
+    engines.push(engine);
+    await ready.decode();
+    await engine.flushNow();
+    expect(tiers()).toStrictEqual([]);
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    await expect
+      .poll(tiers)
+      .toStrictEqual([
+        "beside:certain",
+        "dark:review",
+        "dense:review",
+        "under:review",
+      ]);
+  });
+
+  it("reads the pseudo-element of a wrapper with display: contents", async () => {
+    document.body.innerHTML = `
+      <style>
+        section { position: relative; margin-bottom: 8px; background: #fff; ${FONT} }
+        section div { display: contents; }
+        section p { position: relative; margin: 0; }
+        section div::before { content: ""; position: absolute; }
+        .dark div::before { inset: 0; background: #102030; }
+        .pale div::before { inset: 0; background: #fafafa; }
+        .bar div::before { left: -10px; top: 0; bottom: 0; width: 4px; background: #102030; }
+        .line div::before { position: static; display: block; height: 4px; background: #102030; }
+        .cell { display: grid; }
+        .cell p { grid-area: 1 / 1; }
+        .cell div::before { position: static; grid-area: 1 / 1; background: #102030; }
+      </style>
+      <section class="dark"><div><p id="light-on-dark" style="color: #aebccc">Read our guide</p></div></section>
+      <section class="dark"><div><p id="dark-on-dark" style="color: #333">Read our guide</p></div></section>
+      <section class="pale"><div><p id="dark-on-pale" style="color: #333">Read our guide</p></div></section>
+      <section class="pale"><div><p id="light-on-pale" style="color: #aebccc">Read our guide</p></div></section>
+      <section class="bar"><div><p id="bar" style="color: #aebccc">Read our guide</p></div></section>
+      <section class="line"><div><p id="line" style="color: #aebccc">Read our guide</p></div></section>
+      <section class="cell"><div><p id="light-in-cell" style="color: #aebccc">Read our guide</p></div></section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "bar:certain:",
+      "dark-on-dark:certain:",
+      "light-in-cell:review:a pseudo-element paints over or under the text",
+      "light-on-pale:certain:",
+      "line:certain:",
     ]);
   });
 
