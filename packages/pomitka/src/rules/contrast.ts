@@ -14085,6 +14085,7 @@ const TRANSIENT: ReadonlySet<string> = new Set([MOVING_REASON, REVEAL_REASON]);
 type Kept = {
   found: Finding | null;
   ride?: string | null;
+  said?: { color: string; text: string | null } | null;
   target: string;
 };
 
@@ -14167,6 +14168,11 @@ const carriedOff = (el: Element, ctx: RuleContext): Finding | null => {
     : null;
 };
 
+const saidBy = (el: Element): NonNullable<Kept["said"]> => ({
+  color: getComputedStyle(el).color,
+  text: el.textContent,
+});
+
 const remember = (
   el: Element,
   ctx: RuleContext,
@@ -14193,6 +14199,7 @@ const remember = (
     kept.set(el, {
       found,
       ride: found?.tier === "certain" ? rideAlong(el, ctx) : null,
+      said: found?.tier === "certain" ? saidBy(el) : null,
       target: ctx.target,
     });
   }
@@ -14381,6 +14388,19 @@ const keptOr = (
   return kept?.target === ctx.target ? kept.found : found;
 };
 
+const keptInFade = (el: Element, ctx: RuleContext): Finding | null => {
+  const kept = keptOr(el, null, ctx);
+  const before = keptOf(ctx).get(el)?.said;
+
+  if (kept === null || !before) {
+    return kept;
+  }
+
+  const now = saidBy(el);
+
+  return now.color !== before.color && now.text !== before.text ? null : kept;
+};
+
 const UPROOTED = new WeakSet<Element>();
 
 const looseOr = (
@@ -14546,7 +14566,7 @@ const motionOutcome = (
   if (kind === "early") {
     recheckLater(ctx, EARLY_WAIT_MS, el);
 
-    return keptOr(el, null, ctx);
+    return keptInFade(el, ctx);
   }
 
   LAST.scrolled ||= motion.scrolled;
@@ -14560,7 +14580,7 @@ const motionOutcome = (
   }
 
   if (kind === "settling" || fade === "fading") {
-    return keptOr(el, null, ctx);
+    return keptInFade(el, ctx);
   }
 
   if (quiet || HELD.size > 0) {

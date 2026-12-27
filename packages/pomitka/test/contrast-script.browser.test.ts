@@ -136,6 +136,50 @@ describe("contrast while a script keeps changing the opacity", () => {
     );
   });
 
+  it.each([
+    { color: "rgb(51, 51, 51)", left: [], words: "The meeting is at noon" },
+    {
+      color: "rgb(190, 190, 190)",
+      left: ["line:certain:"],
+      words: "The meeting is at noon",
+    },
+    {
+      color: "rgb(51, 51, 51)",
+      left: ["line:certain:"],
+      words: "Type a message",
+    },
+  ])(
+    "drops a failure while the line fades in only when other words took its place in another color (openwhispr.com) ($color, $words)",
+    async ({ color, left, words }) => {
+      document.body.innerHTML = `
+        <style>
+          @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+          .fade-in { animation: fade-in 2s both; }
+        </style>
+        <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+          <p id="line" style="margin: 0; color: rgb(190, 190, 190)">Type a message</p>
+        </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(reasons(engine)).toStrictEqual(["line:certain:"]);
+
+      const line = document.querySelector<HTMLElement>("#line");
+
+      if (line) {
+        line.className = "fade-in";
+        line.style.color = color;
+        line.textContent = words;
+      }
+
+      await engine.flushNow();
+
+      expect(reasons(engine)).toStrictEqual(left);
+    }
+  );
+
   it("asks again about a step that a script dims for good", async () => {
     document.body.innerHTML = `
       <ul style="margin: 0; background: rgb(255, 255, 255); color: rgb(68, 68, 68); font: 16px/24px sans-serif">
