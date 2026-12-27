@@ -15146,8 +15146,8 @@ const replayed = (
     return found;
   }
 
-  if (outcome === "asleep") {
-    return keptOr(el, beforeLayout(found), ctx);
+  if (outcome === "asleep" || outcome === "unrested") {
+    return keptOr(el, outcome === "asleep" ? beforeLayout(found) : found, ctx);
   }
 
   if (outcome === "pending") {

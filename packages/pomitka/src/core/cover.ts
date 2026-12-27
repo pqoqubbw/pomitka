@@ -5843,11 +5843,7 @@ const restOf = (el: Element): number | null => {
   ) {
     const p = getComputedStyle(prev);
 
-    if (
-      p.display === "none" ||
-      p.position === "absolute" ||
-      p.position === "fixed"
-    ) {
+    if (takesNoRoom(prev, p)) {
       continue;
     }
 

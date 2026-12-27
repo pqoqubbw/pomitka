@@ -409,6 +409,26 @@ describe("findings that follow the page without a rescan", () => {
     );
   });
 
+  it("keeps a failure in a sticky bar whose painting cannot be read, at any scroll position", async () => {
+    document.body.innerHTML = `<div style="height:4000px;background:#fff"><header style="position:sticky;top:0;height:60px"><div style="position:absolute;inset:0;background:navy;-webkit-box-reflect:below 0px"></div><p id="tagline" style="position:relative;margin:0;padding:20px;color:rgb(119,119,119)">Free shipping today</p></header></div>`;
+
+    const seen: string[][] = [];
+
+    for (const y of [1500, 0]) {
+      scrollTo(0, y);
+      // eslint-disable-next-line no-await-in-loop
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      seen.push(found(engine));
+    }
+
+    expect(seen).toStrictEqual([
+      ["tagline:contrast:certain"],
+      ["tagline:contrast:certain"],
+    ]);
+  });
+
   it("checks a panel that css opens when a radio is ticked", async () => {
     const engine = await started(
       `<style>.panel{display:none;color:#bbb;background:#fff}#one:checked~#first,#two:checked~#second{display:block}label:has(:checked){color:#bbb}label{background:#fff;color:#111}</style><input type="radio" name="tab" id="one" aria-label="One" checked><input type="radio" name="tab" id="two" aria-label="Two"><p class="panel" id="first" style="color:#111">First</p><p class="panel" id="second">Second</p><p><label id="weekly"><span><input type="radio" name="plan" checked></span>Weekly</label></p><p><label id="daily"><span><input type="radio" name="plan" id="day"></span>Daily</label></p>`,

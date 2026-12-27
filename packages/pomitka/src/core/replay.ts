@@ -10294,10 +10294,9 @@ const typedIn = (el: Element, slip: Point, win: Box): Type | null => {
       };
 };
 
-const planned = (
-  request: Request,
-  ctx: RuleContext
-): Plan | "soon" | "asleep" | null => {
+type Unready = "soon" | "asleep" | "unrested";
+
+const planned = (request: Request, ctx: RuleContext): Plan | Unready | null => {
   const { el } = request;
   const chain = chainOf(el);
   const frame = frameOf(chain);
@@ -10358,7 +10357,7 @@ const planned = (
     wakeAtRest(el, ctx);
 
     return anywhere === null || anywhere === "soon"
-      ? "asleep"
+      ? "unrested"
       : { ...anywhere, rested: false };
   }
 
@@ -10383,16 +10382,13 @@ const planned = (
   );
 };
 
-const planOf = (
-  request: Request,
-  ctx: RuleContext
-): Plan | "soon" | "asleep" | null => {
+const planOf = (request: Request, ctx: RuleContext): Plan | Unready | null => {
   DOZE.by = null;
 
   const plan = planned(request, ctx);
   const { by } = DOZE;
 
-  if (plan !== null || by === null) {
+  if ((plan !== null && plan !== "unrested") || by === null) {
     return plan;
   }
 
@@ -11910,7 +11906,7 @@ const swung = (done: Done | undefined): Outcome | null =>
 const replayOf = (
   request: Request,
   ctx: RuleContext
-): Outcome | "pending" | "asleep" | null => {
+): Outcome | "pending" | "asleep" | "unrested" | null => {
   if (STATE.broken) {
     return null;
   }
@@ -11918,7 +11914,7 @@ const replayOf = (
   const { el } = request;
   const plan = planOf(request, ctx);
 
-  if (plan === null || plan === "asleep") {
+  if (plan === null || plan === "asleep" || plan === "unrested") {
     return plan;
   }
 
