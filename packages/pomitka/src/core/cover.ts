@@ -47,6 +47,7 @@ import { scrubbed } from "./motion";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
+  foreAbove,
   CLEAR,
   commonOf,
   GAUGES,
@@ -59,6 +60,7 @@ import {
   raisedIn,
   precedes,
 } from "./order";
+import type { Fore } from "./order";
 import { pinsAt } from "./pinned";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPicturePseudos, mayPlacePseudos } from "./pseudo";
@@ -108,6 +110,8 @@ type Pinned = {
   veil: boolean;
 };
 
+type Glaze = { el: Element; fore: Fore | null };
+
 type Hold = "around" | "free" | "inside";
 
 type Holds = Readonly<Record<Hold, readonly Clip[]>>;
@@ -131,6 +135,7 @@ type Index = {
   bands: Map<Island, Map<number, Painter[]>>;
   clips: Map<Element, { box: Box; island: Island }>;
   pinned: Pinned[];
+  glazes: Glaze[];
   islands: Set<Element>;
   orders: Map<Element, number>;
   origins: Map<Island, { x: number; y: number }>;
@@ -757,24 +762,40 @@ const cutUpTo = (el: Element, top: Element, ctx: RuleContext): boolean => {
 const dims = (el: Element, s: CSSStyleDeclaration): boolean =>
   sheer(s) && el.checkVisibility(SHOWN) && !playingOn(el).some(fadesOnScroll);
 
+const dimsAs = (
+  host: Element,
+  s: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  s.content !== "none" &&
+  s.content !== "normal" &&
+  s.display !== "none" &&
+  !unseen(s) &&
+  (s.position === "absolute" || s.position === "fixed") &&
+  sheer(s) &&
+  coversView(areaOfPseudo(host, s.position, s).box, ctx) &&
+  !cutShort(s.clipPath, areaOfPseudo(host, s.position, s).box, ctx.win);
+
 const dimsFore = (host: Element, ctx: RuleContext): boolean =>
   mayHavePseudos(host, ctx) &&
   host.checkVisibility(SHOWN) &&
   !cutUpTo(host, host, ctx) &&
-  PSEUDOS.some((name) => {
-    const s = getComputedStyle(host, name);
+  PSEUDOS.some((name) => dimsAs(host, getComputedStyle(host, name), ctx));
 
-    return (
-      s.content !== "none" &&
-      s.content !== "normal" &&
-      s.display !== "none" &&
-      !unseen(s) &&
-      (s.position === "absolute" || s.position === "fixed") &&
-      sheer(s) &&
-      coversView(areaOfPseudo(host, s.position, s).box, ctx) &&
-      !cutShort(s.clipPath, areaOfPseudo(host, s.position, s).box, ctx.win)
-    );
-  });
+const blocksClicks = (s: CSSStyleDeclaration): boolean =>
+  s.position === "fixed" &&
+  s.pointerEvents !== "none" &&
+  s.mixBlendMode === "normal";
+
+const glazesOf = (host: Element, ctx: RuleContext): Glaze[] =>
+  mayPlacePseudos(host, ctx) && host.checkVisibility(SHOWN)
+    ? PSEUDOS.map((name) => ({
+        last: name === "::after",
+        style: getComputedStyle(host, name),
+      }))
+        .filter(({ style }) => blocksClicks(style) && dimsAs(host, style, ctx))
+        .map((fore) => ({ el: host, fore }))
+    : [];
 
 const veilsView = (
   el: Element,
@@ -2031,6 +2052,10 @@ const visit = (
     addPaint(el, s, walk, index, order, ctx);
   }
 
+  if (!pinnedHere) {
+    index.glazes.push(...glazesOf(el, ctx));
+  }
+
   const inner = !pinnedHere && scrolls(s) && !viewportFlow(el);
 
   if (inner) {
@@ -2093,6 +2118,7 @@ const indexSteps = function* indexSteps(
     origins: new Map(),
     paints: [],
     pinned: [],
+    glazes: [],
     vh: ctx.win.innerHeight,
     vw: ctx.win.innerWidth,
   };
@@ -5832,32 +5858,35 @@ const onView = (el: Element): boolean => {
 
 const DIMMED = new WeakMap<Element, WeakRef<Element>>();
 
-const stillDims = (veil: Element): boolean => {
-  const text = DIMMED.get(veil)?.deref();
+const glazed = ({ el, fore }: Glaze, text: Element): boolean =>
+  fore === null ? paintsAbove(el, text) : foreAbove(el, fore, text);
+
+const stillDims = (veil: Glaze): boolean => {
+  const text = DIMMED.get(veil.el)?.deref();
 
   return (
     text?.isConnected === true &&
     text.checkVisibility({ visibilityProperty: true }) &&
     fadesForever(text) &&
-    paintsAbove(veil, text)
+    glazed(veil, text)
   );
 };
 
-const dimsWords = (veil: Element, ctx: RuleContext): boolean => {
-  if (matchesOf(veil, TOP_LAYER)) {
+const dimsWords = (veil: Glaze, ctx: RuleContext): boolean => {
+  if (matchesOf(veil.el, TOP_LAYER)) {
     return true;
   }
 
   for (const crowd of crowdsOn(ctx)) {
     const reached = [crowd[0], crowd.at(-1)].some(
-      (el) => el !== undefined && paintsAbove(veil, el)
+      (el) => el !== undefined && glazed(veil, el)
     );
     const text = reached
-      ? crowd.find((el) => paintsAbove(veil, el) && onView(el))
+      ? crowd.find((el) => glazed(veil, el) && onView(el))
       : undefined;
 
     if (text !== undefined) {
-      DIMMED.set(veil, new WeakRef(text));
+      DIMMED.set(veil.el, new WeakRef(text));
 
       return true;
     }
@@ -5899,17 +5928,17 @@ const keepsRoom = (pin: Element): boolean => {
   );
 };
 
-const veilsOver = (ctx: RuleContext): readonly Element[] =>
+const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
   ctx.pass("cover:veils", () => {
     const index = indexOf(ctx);
 
-    return index.pinned.flatMap((pin) =>
-      (pin.veil || dimsInside(pin, index, ctx)) &&
-      !keepsRoom(pin.el) &&
-      dimsWords(pin.el, ctx)
-        ? [pin.el]
-        : []
-    );
+    const pins = index.pinned
+      .filter(
+        (pin) => (pin.veil || dimsInside(pin, index, ctx)) && !keepsRoom(pin.el)
+      )
+      .map(({ el }): Glaze => ({ el, fore: null }));
+
+    return [...pins, ...index.glazes].filter((veil) => dimsWords(veil, ctx));
   });
 
 type Veils = { dim: readonly Element[]; full: readonly Element[] };
@@ -5943,7 +5972,10 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
     return gone;
   }
 
-  const now = { dim: veilsOver(ctx), full: veilsOf(index) };
+  const now = {
+    dim: veilsOver(ctx).map(({ el }) => el),
+    full: veilsOf(index),
+  };
 
   VEILS.set(ctx, now);
 
@@ -5953,7 +5985,7 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
 };
 
 const isVeil = (el: Element, ctx: RuleContext): boolean =>
-  veilsOver(ctx).includes(el);
+  veilsOver(ctx).some((veil) => veil.el === el);
 
 const veiled = (el: Element, ctx: RuleContext): boolean => {
   const veils = veilsOver(ctx);
@@ -5965,7 +5997,7 @@ const veiled = (el: Element, ctx: RuleContext): boolean => {
   const lifted = flatClosestOf(el, TOP_LAYER) !== null;
 
   return veils.some(
-    (veil) => (!lifted && matchesOf(veil, TOP_LAYER)) || paintsAbove(veil, el)
+    (veil) => (!lifted && matchesOf(veil.el, TOP_LAYER)) || glazed(veil, el)
   );
 };
 

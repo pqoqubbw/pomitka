@@ -1064,6 +1064,41 @@ describe("contrast decided without the viewport", () => {
     }
   });
 
+  it("asks once about a page that a pseudo-element dims behind a cookie bar (intentiq.com)", async () => {
+    document.body.innerHTML = `<style>.waits::after{content:"";position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.67)}</style><div id="page" class="waits"><main><p id="text" style="${TEXT}color:#282832;background:#e0f2fc">Backed by patents</p><p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p></main><aside style="position:fixed;left:16px;bottom:16px;z-index:9900;width:300px;background:#202020"><p id="bar" style="${TEXT}color:#555;background:none">We use cookies</p></aside></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      "bar:contrast:certain:",
+      `page:contrast:review:${VEIL_REASON}`,
+    ]);
+
+    document.querySelector("#page")?.classList.remove("waits");
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      "bar:contrast:certain:",
+      "gray:contrast:certain:",
+    ]);
+  });
+
+  it("keeps checking text under a tint that lets clicks through", async () => {
+    document.body.innerHTML = `<style>.tint::after{content:"";position:fixed;inset:0;z-index:999;pointer-events:none;background:rgba(0,0,0,.2)}</style><div class="tint"><p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).map((line) => line.split(":")[0])).toStrictEqual([
+      "gray",
+    ]);
+  });
+
   it("skips text under a backdrop below its own dialog", async () => {
     document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Latest topics</p><div role="dialog" style="position:relative;z-index:50"><div id="backdrop" style="position:fixed;inset:0;z-index:-1;background:rgba(0,0,0,.5)"></div><div style="position:fixed;left:300px;top:100px;width:200px;background:#fff"><p style="${TEXT}color:#222">Your cart</p></div></div>`;
 
