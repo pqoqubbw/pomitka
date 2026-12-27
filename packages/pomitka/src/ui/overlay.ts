@@ -2571,10 +2571,11 @@ const createOverlay = (
   const round = (e: Entry, { parts, rect }: Area) => {
     const r = parts[0] ?? rect;
     const shown = shownFor(e.el);
+    const { borderTopLeftRadius: corner } = getComputedStyle(shown);
+    const unit = corner.includes("%") ? r.width / 100 : zoomOf(shown);
 
     e.radius = Math.min(
-      (leadingNumber(getComputedStyle(shown).borderTopLeftRadius) || 0) *
-        zoomOf(shown),
+      (leadingNumber(corner) || 0) * unit,
       r.width / 2,
       r.height / 2
     );

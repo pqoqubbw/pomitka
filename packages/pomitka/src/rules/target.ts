@@ -299,8 +299,10 @@ type Reading = {
   blocks: Map<Element, Prose>;
   frames: Map<Element, Element | null>;
   clips: Map<Element, Clip | null>;
-  width: number;
+  floor: number | null;
   height: number;
+  view: { height: number; width: number };
+  width: number;
   sx: number;
   sy: number;
 };
@@ -655,7 +657,42 @@ const eligible = (el: Element, ctx: RuleContext): boolean =>
     isInvisible(el)
   );
 
+const looseBox = (el: Element): Element | null => {
+  const root = DOC.documentElement(document);
+  let box: Element | null = null;
+  let escape = "";
+
+  for (
+    let node: Element | null = el;
+    node && node !== root;
+    node = flatParentOf(node)
+  ) {
+    const style = getComputedStyle(node);
+
+    if (holds(escape, style)) {
+      escape = escapeOf(style);
+      box = escape === "absolute" ? node : null;
+    }
+  }
+
+  return box;
+};
+
+const parkedBelow = (el: Element, rect: Edges, reading: Reading): boolean => {
+  if (reading.floor === null || rect.top + scrollY < reading.floor) {
+    return false;
+  }
+
+  const box = looseBox(el);
+
+  return (
+    box !== null &&
+    box.getBoundingClientRect().top + scrollY >= reading.floor - ROUND
+  );
+};
+
 const outside = (
+  el: Element,
   rect: Edges,
   frame: Element | null,
   reading: Reading
@@ -664,8 +701,8 @@ const outside = (
     return (
       rect.right <= 0 ||
       rect.bottom <= 0 ||
-      rect.left >= innerWidth ||
-      rect.top >= innerHeight
+      rect.left >= reading.view.width ||
+      rect.top >= reading.view.height
     );
   }
 
@@ -673,7 +710,8 @@ const outside = (
     rect.right + scrollX <= 0 ||
     rect.bottom + scrollY <= 0 ||
     rect.left + scrollX >= reading.width ||
-    rect.top + scrollY >= reading.height
+    rect.top + scrollY >= reading.height ||
+    parkedBelow(el, rect, reading)
   );
 };
 
@@ -685,7 +723,7 @@ const unreachable = (
 ): boolean => {
   const reach = reachedAt(el, rect, reading);
 
-  return reach === null || outside(reach, frame, reading);
+  return reach === null || outside(el, reach, frame, reading);
 };
 
 const holdsBlock = (el: Element): boolean => {
@@ -2308,17 +2346,24 @@ const newReading = (): Reading => {
   const { overflowX, overflowY } = viewportStyle();
   const end = (DOC.body(document) ?? root).getBoundingClientRect().bottom;
 
+  const view = {
+    height: Math.min(innerHeight, root.clientHeight || innerHeight),
+    width: Math.min(innerWidth, root.clientWidth || innerWidth),
+  };
+
   return {
     blocks: new Map(),
     clips: new Map(),
+    floor: CLIPPING.has(overflowY)
+      ? Math.max(view.height, end + scrollY)
+      : null,
     frames: new Map(),
-    height: CLIPPING.has(overflowY)
-      ? Math.max(innerHeight, end + scrollY)
-      : root.scrollHeight,
+    height: root.scrollHeight,
     hits: 0,
     sx: scrollX,
     sy: scrollY,
-    width: CLIPPING.has(overflowX) ? innerWidth : root.scrollWidth,
+    view,
+    width: CLIPPING.has(overflowX) ? view.width : root.scrollWidth,
   };
 };
 

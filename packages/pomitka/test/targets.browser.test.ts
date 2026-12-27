@@ -318,6 +318,26 @@ describe("targets", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("keeps judging links far down a page while its root is locked", async () => {
+    const root = document.documentElement;
+
+    document.body.innerHTML = `
+      <div style="position: absolute; top: 0; left: 0">
+        <div style="height: 3000px"></div>
+        ${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ')}
+      </div>
+    `;
+
+    root.style.overflow = "hidden";
+    engine = await audit("aa", [target]);
+
+    const found = mismatches(engine, "aa");
+
+    root.style.overflow = "";
+
+    expect(found).toStrictEqual([]);
+  });
+
   it("skips links slotted into a closed box of a shadow root", async () => {
     document.body.innerHTML = `<div id="host">${DRAWER_LINKS}</div>`;
 

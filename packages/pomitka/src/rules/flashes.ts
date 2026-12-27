@@ -28,8 +28,9 @@ type Frame = {
   offset: number;
   opacity: number;
   bg: Rgba | null;
+  dim: number;
+  ink: number;
   visible: boolean;
-  proxy: number;
 };
 
 type Sample = { t: number; v: number; color: Rgba | null };
@@ -44,10 +45,12 @@ type Pace = { delay: number; duration: number; easing: string };
 
 type Shift = {
   at: number;
-  from: Frame;
-  to: Frame;
-  timing: Pace;
+  end: number;
   exact: boolean;
+  from: Frame;
+  last: Frame;
+  open: boolean;
+  pace: Pace;
   property: string;
 };
 
@@ -111,13 +114,10 @@ const EXACT_PROPERTIES = new Set([
   "visibility",
 ]);
 
-const FRAME_MS = 1000 / 60;
-
 const RECHECK_EVENTS = [
   "animationstart",
   "animationcancel",
   "animationend",
-  "transitioncancel",
   "transitionend",
 ];
 
@@ -209,21 +209,21 @@ const framesOf = (
     const alpha = Number(opacity[index] ?? style.opacity);
     const visible = (visibility[index] ?? style.visibility) !== "hidden";
     const text = colorOf(color[index]) ?? baseColor;
-    const proxy =
-      (visible ? 1 : 0) *
-      (Number.isFinite(alpha) ? alpha : 1) *
-      filterProxy(typeof filter[index] === "string" ? filter[index] : "none") *
-      (color[index] === undefined || !text ? 1 : luminance(text));
+    const dimmed = filter[index];
 
     return {
       bg: colorOf(bg[index]) ?? colorOf(short[index]) ?? baseBg,
+      dim: filterProxy(typeof dimmed === "string" ? dimmed : "none"),
+      ink: color[index] === undefined || !text ? 1 : luminance(text),
       offset: frame.computedOffset,
       opacity: Number.isFinite(alpha) ? alpha : 1,
-      proxy,
       visible,
     };
   });
 };
+
+const proxyOf = ({ dim, ink, opacity, visible }: Frame): number =>
+  visible ? opacity * dim * ink : 0;
 
 const backdropOf = (el: Element): Rgba | null => {
   let below: Rgba = { a: 0, b: 0, g: 0, r: 0 };
@@ -446,7 +446,7 @@ const analyse = (
     return {
       color,
       offset: frame.offset,
-      v: color ? luminance(color) : frame.proxy,
+      v: color ? luminance(color) : proxyOf(frame),
     };
   });
   const samples = unroll(
@@ -466,65 +466,148 @@ const analyse = (
   };
 };
 
-const lengthOf = ({ delay, duration }: Pace): number => delay + duration;
+const progressOf = (() => {
+  let probe: { animation: Animation; effect: KeyframeEffect } | null = null;
 
-const cutAfter = (
-  shift: Shift,
-  shifts: readonly Shift[],
-  from: number
-): number | null => {
-  for (let at = from; at < shifts.length; at += 1) {
-    const next = shifts[at];
+  return (pace: Pace, elapsed: number): number => {
+    if (probe === null) {
+      const effect = new KeyframeEffect(null, null, { fill: "both" });
 
-    if (next?.property === shift.property) {
-      const after = next.at - shift.at;
-
-      return after < lengthOf(shift.timing) ? after : null;
+      probe = { animation: new Animation(effect, null), effect };
     }
-  }
 
-  return null;
-};
+    probe.effect.updateTiming(pace);
+    probe.animation.currentTime = pace.delay + elapsed;
 
-const progressAt = (timing: Pace, elapsed: number): number => {
-  const effect = new KeyframeEffect(null, null, { ...timing, fill: "both" });
-
-  new Animation(effect, null).currentTime = elapsed;
-
-  return Math.min(Math.max(effect.getComputedTiming().progress ?? 0, 0), 1);
-};
+    return Math.min(
+      Math.max(probe.effect.getComputedTiming().progress ?? 0, 0),
+      1
+    );
+  };
+})();
 
 const mixed = (from: number, to: number, share: number): number =>
   from + (to - from) * share;
 
-const between = ({ from, to }: Shift, share: number): Frame => {
-  const under = from.bg ?? { a: 0, b: 0, g: 0, r: 0 };
-  const above = to.bg ?? { a: 0, b: 0, g: 0, r: 0 };
-  const a = premultiply(under);
-  const b = premultiply(above);
+const CLEAR: Rgba = { a: 0, b: 0, g: 0, r: 0 };
 
-  return {
-    bg: unpremultiply({
-      a: mixed(a.a, b.a, share),
-      b: mixed(a.b, b.b, share),
-      g: mixed(a.g, b.g, share),
-      r: mixed(a.r, b.r, share),
-    }),
-    offset: share,
-    opacity: mixed(from.opacity, to.opacity, share),
-    proxy: mixed(from.proxy, to.proxy, share),
-    visible: from.visible || (share > 0 && to.visible),
-  };
+const mixedColor = (
+  from: Rgba | null,
+  to: Rgba | null,
+  share: number
+): Rgba => {
+  const a = premultiply(from ?? CLEAR);
+  const b = premultiply(to ?? CLEAR);
+
+  return unpremultiply({
+    a: mixed(a.a, b.a, share),
+    b: mixed(a.b, b.b, share),
+    g: mixed(a.g, b.g, share),
+    r: mixed(a.r, b.r, share),
+  });
 };
 
-const reachedBy = (shift: Shift, cut: number | null): Frame => {
-  if (cut === null) {
-    return shift.to;
+const between = (from: Frame, to: Frame, share: number): Frame => {
+  if (share <= 0) {
+    return from;
   }
 
-  const painted = Math.max(0, cut - FRAME_MS);
+  return share >= 1
+    ? to
+    : {
+        bg: mixedColor(from.bg, to.bg, share),
+        dim: mixed(from.dim, to.dim, share),
+        ink: mixed(from.ink, to.ink, share),
+        offset: share,
+        opacity: mixed(from.opacity, to.opacity, share),
+        visible: from.visible || to.visible,
+      };
+};
 
-  return between(shift, progressAt(shift.timing, painted));
+const PART: Record<string, keyof Frame> = {
+  background: "bg",
+  "background-color": "bg",
+  color: "ink",
+  filter: "dim",
+  opacity: "opacity",
+  visibility: "visible",
+};
+
+const lookAt = (shift: Shift, time: number): Frame => {
+  const start = Math.min(shift.at + Math.max(shift.pace.delay, 0), shift.end);
+
+  if (time >= shift.end) {
+    return shift.last;
+  }
+
+  return time <= start
+    ? shift.from
+    : between(shift.from, shift.last, (time - start) / (shift.end - start));
+};
+
+type Track = { next: number; part: keyof Frame; shifts: Shift[] };
+
+const tracksOf = (shifts: readonly Shift[]): Track[] => {
+  const tracks = new Map<keyof Frame, Track>();
+
+  for (const shift of shifts) {
+    const part = PART[shift.property];
+    const track = part && tracks.get(part);
+
+    if (track) {
+      track.shifts.push(shift);
+    } else if (part) {
+      tracks.set(part, { next: 1, part, shifts: [shift] });
+    }
+  }
+
+  return [...tracks.values()];
+};
+
+const looksOf = (
+  shifts: readonly Shift[],
+  now: number
+): { frame: Frame; t: number }[] => {
+  const base = shifts.at(-1)?.from;
+
+  if (!base) {
+    return [];
+  }
+
+  const tracks = tracksOf(shifts);
+  const times = new Set(
+    shifts.flatMap(({ at, end }) => (end > now ? [at] : [at, end]))
+  );
+
+  const frameAt = (t: number): Frame => {
+    const frame = { ...base };
+
+    for (const { next, part, shifts: track } of tracks) {
+      const shift = track[next - 1];
+
+      if (shift) {
+        Object.assign(frame, { [part]: lookAt(shift, t)[part] });
+      }
+    }
+
+    return frame;
+  };
+
+  return [...times]
+    .toSorted((a, b) => a - b)
+    .flatMap((t) => {
+      const before = { frame: frameAt(t), t };
+      let jumps = false;
+
+      for (const track of tracks) {
+        while ((track.shifts[track.next]?.at ?? Infinity) <= t) {
+          track.next += 1;
+          jumps = true;
+        }
+      }
+
+      return jumps ? [before, { frame: frameAt(t), t }] : [before];
+    });
 };
 
 const clipBox = (el: Element, win: Window): DOMRect | null => {
@@ -715,21 +798,10 @@ const watch = (ctx: LiveContext): (() => void) => {
       style.filter === "none" &&
       list.every((shift) => shift.exact) &&
       list.some((shift) => (shift.from.bg?.a ?? 0) > 0);
-    const samples = list.flatMap((shift, place) => {
-      const cut = cutAfter(shift, list, place + 1);
-      const ms = cut ?? lengthOf(shift.timing);
-      const frames = [shift.from, reachedBy(shift, cut)];
+    const samples = looksOf(list, now).map(({ frame, t }) => {
+      const color = exact && backdrop !== null ? paint(frame, backdrop) : null;
 
-      return frames.map((frame, index) => {
-        const color =
-          exact && backdrop !== null ? paint(frame, backdrop) : null;
-
-        return {
-          color,
-          t: shift.at + index * ms,
-          v: color ? luminance(color) : frame.proxy,
-        };
-      });
+      return { color, t, v: color ? luminance(color) : proxyOf(frame) };
     });
     const swings = swingsOf(samples).filter(
       (swing) => !exact || swing.low < DARK
@@ -769,7 +841,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       }
     }
 
-    const now = performance.now();
+    const now = clock();
 
     for (const el of shifts.keys()) {
       const flash = found.has(el) ? null : shiftFlash(el, now);
@@ -819,14 +891,39 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
   });
 
-  const onShift = ctx.guard((event: TransitionEvent): void => {
-    const { target } = event;
+  const clock = (): number =>
+    Number(ctx.doc.timeline.currentTime ?? performance.now());
 
-    if (
-      !(target instanceof Element) ||
-      !LUMA_PROPERTIES.has(event.propertyName) ||
-      ctx.isOwn(target)
-    ) {
+  const lumaTarget = ({ propertyName, target }: TransitionEvent) =>
+    target instanceof Element &&
+    LUMA_PROPERTIES.has(propertyName) &&
+    !ctx.isOwn(target)
+      ? target
+      : null;
+
+  const onCut = ctx.guard((event: TransitionEvent): void => {
+    const target = lumaTarget(event);
+    const shift = target
+      ? shifts
+          .get(target)
+          ?.findLast(({ property }) => property === event.propertyName)
+      : undefined;
+
+    if (shift?.open === true) {
+      const share = progressOf(shift.pace, event.elapsedTime * WINDOW_MS);
+
+      shift.end = Math.max(shift.at, clock());
+      shift.last = between(shift.from, shift.last, share);
+      shift.open = false;
+    }
+
+    later();
+  });
+
+  const onShift = ctx.guard((event: TransitionEvent): void => {
+    const target = lumaTarget(event);
+
+    if (target === null) {
       return;
     }
 
@@ -845,22 +942,23 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     const style = getComputedStyle(target);
     const frames = framesOf(effect.getKeyframes(), style);
-    const timing = effect.getTiming();
+    const { delay = 0, duration, easing = "linear" } = effect.getTiming();
+    const pace = { delay, duration: Number(duration) || 0, easing };
     const [from, to] = frames;
     const list = shifts.get(target) ?? [];
 
     if (from && to) {
+      const at = clock();
+
       list.push({
-        at: performance.now(),
+        at,
+        end: at + pace.delay + pace.duration,
         exact: EXACT_PROPERTIES.has(event.propertyName),
         from,
+        last: to,
+        open: true,
+        pace,
         property: event.propertyName,
-        timing: {
-          delay: timing.delay ?? 0,
-          duration: Number(timing.duration) || 0,
-          easing: timing.easing ?? "linear",
-        },
-        to,
       });
 
       shifts.set(target, list);
@@ -884,6 +982,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   }
 
   DOC.addEventListener(ctx.doc, "transitionrun", onShift, { capture: true });
+  DOC.addEventListener(ctx.doc, "transitioncancel", onCut, { capture: true });
 
   DOC.addEventListener(ctx.doc, "pointerdown", onInput, {
     capture: true,
@@ -907,6 +1006,10 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
 
     DOC.removeEventListener(ctx.doc, "transitionrun", onShift, {
+      capture: true,
+    });
+
+    DOC.removeEventListener(ctx.doc, "transitioncancel", onCut, {
       capture: true,
     });
 

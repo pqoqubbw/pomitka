@@ -419,6 +419,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "a text halo can provide the contrast; not a definite failure",
   },
   {
+    expect: { "#t": "safe" },
+    html: `<div style="background:#fff url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22%3E%3Crect width=%2240%22 height=%2240%22 fill=%22%23111%22/%3E%3C/svg%3E')">${p("color:#bbb;text-shadow:0 1px 0 rgba(255,255,255,.4)")}</div>`,
+    name: "gray text with a shadow over a dark picture on a white fill",
+    why: "the picture hides the white fill, so the text has about 9.8:1 and the fill's 1.9:1 proves nothing",
+  },
+  {
     expect: { "#t": "review" },
     html: p(
       "color:#fff;background:linear-gradient(#141414,#3c3c3c);text-shadow:0 0 4px #000,0 0 4px #fff"

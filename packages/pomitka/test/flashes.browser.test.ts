@@ -36,6 +36,30 @@ const findings = (engine: Engine): string[] =>
     )
     .toSorted();
 
+const seenWhile = async (
+  current: Engine,
+  every: number,
+  act: (el: HTMLElement, step: number) => Promise<void> | void
+): Promise<string[]> => {
+  const seen = new Set<string>();
+  const el = document.querySelector<HTMLElement>("#a");
+
+  if (!el) {
+    throw new Error("missing #a");
+  }
+
+  for (let step = 1; step * every <= WINDOW_MS * 2; step += 1) {
+    await act(el, step);
+    await wait(every);
+
+    for (const finding of findings(current)) {
+      seen.add(finding);
+    }
+  }
+
+  return [...seen];
+};
+
 describe("live flash check", () => {
   let engine: Engine | null = null;
   let style: HTMLStyleElement | null = null;
@@ -214,48 +238,55 @@ describe("live flash check", () => {
 
   it("flags a fade a script restarts from full strength before it ends", async () => {
     const current = await run('<div id="a" class="big"></div>');
-    const timer = setInterval(() => {
-      const el = document.querySelector<HTMLElement>("#a");
 
-      if (el) {
-        el.style.transition = "none";
-        el.style.opacity = "1";
-        el.getBoundingClientRect();
-        el.style.transition = "opacity 300ms ease-out";
-        el.style.opacity = "0";
-      }
-    }, 150);
+    const seen = await seenWhile(current, 150, (el) => {
+      el.style.transition = "none";
+      el.style.opacity = "1";
+      el.getBoundingClientRect();
+      el.style.transition = "opacity 300ms ease-out";
+      el.style.opacity = "0";
+    });
 
-    try {
-      await expect
-        .poll(() => findings(current), POLL)
-        .toStrictEqual(["a:certain:2.3.1:general"]);
-    } finally {
-      clearInterval(timer);
-    }
+    expect(seen).toStrictEqual(["a:certain:2.3.1:general"]);
+  });
+
+  it("accepts a fade that a script stops at its start and then leaves alone", async () => {
+    const current = await run('<div id="a" class="big"></div>');
+
+    const seen = await seenWhile(current, 160, async (el) => {
+      el.style.transition = "opacity 300ms linear";
+      el.style.opacity = "0";
+      await wait(WINDOW_MS / REVEAL_STEPS);
+      el.style.transition = "none";
+      el.style.opacity = "1";
+    });
+
+    expect(seen).toStrictEqual([]);
+  });
+
+  it("counts an overlay that fades and hides at once as one change", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="transition: opacity 200ms, visibility 200ms"></div>'
+    );
+
+    const seen = await seenWhile(current, 240, (el, step) => {
+      el.style.opacity = String(step % 2);
+      el.style.visibility = step % 2 === 0 ? "hidden" : "visible";
+    });
+
+    expect(seen).toStrictEqual([]);
   });
 
   it("accepts a delayed fade that a script always cancels before it starts", async () => {
     const current = await run(
       '<div id="a" class="big" style="transition: opacity 50ms 200ms"></div>'
     );
-    const seen = new Set<string>();
 
-    for (let step = 1; step <= REVEAL_STEPS / 2; step += 1) {
-      const el = document.querySelector<HTMLElement>("#a");
+    const seen = await seenWhile(current, 100, (el, step) => {
+      el.style.opacity = String(step % 2);
+    });
 
-      if (el) {
-        el.style.opacity = String(step % 2);
-      }
-
-      await wait(WINDOW_MS / (REVEAL_STEPS / 4));
-
-      for (const finding of findings(current)) {
-        seen.add(finding);
-      }
-    }
-
-    expect([...seen]).toStrictEqual([]);
+    expect(seen).toStrictEqual([]);
   });
 
   it("keeps watching after a transition is canceled before its events", async () => {
