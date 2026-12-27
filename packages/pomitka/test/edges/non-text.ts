@@ -126,6 +126,12 @@ const BOXES: readonly EdgeCase[] = [
     why: "the border is the only edge, 1.61:1 < 3:1, Understanding 1.4.11 checkbox example",
   },
   {
+    expect: { "#t": "certain" },
+    html: box("border:2px dashed #ccc;background:#fff"),
+    name: "custom checkbox with a #ccc border, dashed",
+    why: "the border is the only edge, 1.61:1 < 3:1, Understanding 1.4.11 checkbox example",
+  },
+  {
     expect: { "#t": "none" },
     html: box("border:1px solid #767676;background:#fff"),
     name: "checkbox border at 4.54:1",
