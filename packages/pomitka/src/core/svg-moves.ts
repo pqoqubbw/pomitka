@@ -7,9 +7,15 @@ import { leadingNumber } from "./number";
 
 type Size = { height: number; width: number };
 
-type Stay = Size & { centered: boolean; kx: number; ky: number };
+type Point = { x: number; y: number };
 
-type Move = { grows: number; turns: boolean; xs: number[]; ys: number[] };
+type Move = Size & {
+  now: Point;
+  origin: Point;
+  shifts: DOMRect;
+  sizes: { max: number; min: number };
+  turns: boolean;
+};
 
 type Part = { box: DOMRect | null; dashed: boolean };
 
@@ -44,12 +50,9 @@ const SHAPING: ReadonlySet<string> = new Set([
   "strokeWidth",
 ]);
 
-const MOVES: ReadonlySet<string> = new Set([
-  "rotate",
-  "scale",
-  "transform",
-  "translate",
-]);
+const ORDER = ["translate", "rotate", "scale", "transform"] as const;
+
+const MOVES: ReadonlySet<string> = new Set(ORDER);
 
 const PAINTED: ReadonlySet<string> = new Set([
   ...DASHES,
@@ -67,6 +70,10 @@ const REFUSED = /skew|perspective|rotate(?:3d|X|Y)|scale(?:3d|Z)|path|url/u;
 const AMOUNTS = /-?[\d.]+/gu;
 
 const ORBITS = /rotate.*translate|scale.*translate/u;
+
+const CURVE = /cubic-bezier\((?<points>[^()]*)\)/u;
+
+const ZOOM_SLACK = 0.02;
 
 const EDGE = 1;
 
@@ -111,38 +118,76 @@ const callsOf = (key: string, value: unknown): string => {
     : `${key}(${value.trim().replaceAll(/\s+/gu, ",")})`;
 };
 
-const grownBy = (call: string): number =>
-  Math.max(
-    1,
-    ...[...call.matchAll(GROWS)].flatMap(({ groups }) =>
-      [...(groups?.args ?? "").matchAll(AMOUNTS)].map(([by]) =>
-        Math.abs(Number(by))
-      )
-    )
+const sizesIn = (call: string): number[] =>
+  [...call.matchAll(GROWS)].flatMap(({ groups }) =>
+    [...(groups?.args ?? "").matchAll(AMOUNTS)].map(([by]) => Number(by))
+  );
+
+const overshoot = (easing: string): number | null => {
+  if (easing.startsWith("linear(")) {
+    return null;
+  }
+
+  const [, y1 = 0, , y2 = 1] = (CURVE.exec(easing)?.groups?.points ?? "")
+    .split(",")
+    .map((point) => (point === "" ? undefined : Number(point)));
+
+  return Math.max(0, -y1, -y2, y1 - 1, y2 - 1);
+};
+
+const overshootOn = (
+  el: Element,
+  frames: readonly ComputedKeyframe[]
+): number | null => {
+  const over = [
+    ...frames.map(({ easing }) => easing),
+    ...playingOn(el).map(({ effect }) => effect?.getTiming().easing ?? ""),
+  ].map(overshoot);
+
+  return over.every((by) => by !== null) ? Math.max(0, ...over) : null;
+};
+
+const spanOf = (values: readonly number[], over: number): [number, number] => {
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+
+  return [low - (high - low) * over, high + (high - low) * over];
+};
+
+const steadyBeside = (
+  style: CSSStyleDeclaration,
+  keys: readonly string[]
+): boolean =>
+  ORDER.every(
+    (key) =>
+      key === "translate" ||
+      keys.includes(key) ||
+      style.getPropertyValue(key) === "none"
   );
 
 const moveOf = (
   frames: readonly ComputedKeyframe[],
   el: Element,
-  { height, width }: Size
+  size: Size
 ): Move | null => {
   const style = getComputedStyle(el);
-  const box = new DOMRect(0, 0, width, height);
-  const { e, f } = new DOMMatrix(
-    style.transform === "none" ? "" : style.transform
-  );
-  const slid = shiftOf(callsOf("translate", style.translate), el, box);
-  const move: Move = { grows: 1, turns: false, xs: [0], ys: [0] };
+  const keys = keysIn(frames);
+  const box = new DOMRect(0, 0, size.width, size.height);
+  const over = overshootOn(el, frames);
+  const fixed = shiftOf(callsOf("translate", style.translate), el, box);
 
-  if (slid === null) {
+  if (over === null || fixed === null || !steadyBeside(style, keys)) {
     return null;
   }
 
+  const resting = keys.includes("translate") ? { x: 0, y: 0 } : fixed;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const sizes = [1];
+  let turns = false;
+
   for (const frame of frames) {
-    const calls = Object.entries(frame)
-      .filter(([key]) => MOVES.has(key))
-      .map(([key, value]) => callsOf(key, value))
-      .join(" ");
+    const calls = ORDER.map((key) => callsOf(key, frame[key])).join(" ");
     const shift = shiftOf(
       calls.replaceAll(TURNS, "").replaceAll(GROWS, "").trim(),
       el,
@@ -153,60 +198,132 @@ const moveOf = (
       return null;
     }
 
-    move.grows = Math.max(move.grows, grownBy(calls));
-    move.turns ||= calls.search(TURNS) !== -1;
-    move.xs.push(shift.x - e - slid.x);
-    move.ys.push(shift.y - f - slid.y);
+    sizes.push(...sizesIn(calls));
+    turns ||= calls.search(TURNS) !== -1;
+    xs.push(shift.x + resting.x);
+    ys.push(shift.y + resting.y);
   }
 
-  return move.turns && [...move.xs, ...move.ys].some((by) => !near(by, 0))
+  if (![0, 1].every((at) => frames.some((f) => f.computedOffset === at))) {
+    xs.push(resting.x);
+    ys.push(resting.y);
+  }
+
+  const { e, f } = new DOMMatrix(
+    style.transform === "none" ? "" : style.transform
+  );
+  const now = { x: e + fixed.x, y: f + fixed.y };
+  const [left, right] = spanOf(xs, over);
+  const [top, bottom] = spanOf(ys, over);
+  const [min, max] = spanOf(sizes, over);
+  const [x = 0, y = 0] = style.transformOrigin.split(" ").map(leadingNumber);
+
+  return now.x < left - EDGE ||
+    now.x > right + EDGE ||
+    now.y < top - EDGE ||
+    now.y > bottom + EDGE
     ? null
-    : move;
+    : {
+        ...size,
+        now,
+        origin: { x, y },
+        shifts: new DOMRect(left, top, right - left, bottom - top),
+        sizes: { max, min },
+        turns,
+      };
 };
 
-const originOf = (style: CSSStyleDeclaration): readonly number[] =>
-  style.transformOrigin.split(" ").map(leadingNumber);
+const boxOf = (xs: readonly number[], ys: readonly number[]): DOMRect => {
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
 
-const boxStay = (el: Element): Stay => {
-  const style = getComputedStyle(el);
-  const outer = el instanceof HTMLElement;
-  const width = outer ? el.offsetWidth : leadingNumber(style.width);
-  const height = outer ? el.offsetHeight : leadingNumber(style.height);
-  const [x = 0, y = 0] = originOf(style);
-
-  return {
-    centered: near(x, width / 2) && near(y, height / 2),
-    height,
-    kx: 1,
-    ky: 1,
-    width,
-  };
+  return new DOMRect(left, top, Math.max(...xs) - left, Math.max(...ys) - top);
 };
 
-const shapeStay = (el: SVGGraphicsElement): Stay | null => {
+const spread = (
+  from: DOMRect,
+  { shifts, sizes, turns }: Move,
+  origin: Point
+): DOMRect => {
+  const sides = [from.left - origin.x, from.right - origin.x];
+  const ends = [from.top - origin.y, from.bottom - origin.y];
+  const radius =
+    Math.hypot(...[sides, ends].map((by) => Math.max(...by.map(Math.abs)))) *
+    Math.max(Math.abs(sizes.min), Math.abs(sizes.max));
+  const xs = turns
+    ? [-radius, radius]
+    : sides.flatMap((by) => [by * sizes.min, by * sizes.max]);
+  const ys = turns
+    ? [-radius, radius]
+    : ends.flatMap((by) => [by * sizes.min, by * sizes.max]);
+
+  return boxOf(
+    xs.flatMap((by) => [
+      origin.x + by + shifts.left,
+      origin.x + by + shifts.right,
+    ]),
+    ys.flatMap((by) => [
+      origin.y + by + shifts.top,
+      origin.y + by + shifts.bottom,
+    ])
+  );
+};
+
+const onScreen = (box: DOMRect, matrix: DOMMatrix): DOMRect => {
+  const corners = [
+    [box.left, box.top],
+    [box.right, box.top],
+    [box.left, box.bottom],
+    [box.right, box.bottom],
+  ].map(([x, y]) => new DOMPoint(x, y).matrixTransform(matrix));
+
+  return boxOf(
+    corners.map(({ x }) => x),
+    corners.map(({ y }) => y)
+  );
+};
+
+const viewOf = (svg: SVGSVGElement | null): Size => {
+  const view = svg?.viewBox.baseVal ?? null;
+
+  return view !== null && view.width > 0
+    ? { height: view.height, width: view.width }
+    : { height: svg?.clientHeight ?? 0, width: svg?.clientWidth ?? 0 };
+};
+
+const FILL_BOXES: ReadonlySet<string> = new Set(["content-box", "fill-box"]);
+
+const sweptShape = (
+  el: SVGGraphicsElement,
+  frames: readonly ComputedKeyframe[]
+): DOMRect | null => {
   const parent = parentOf(el);
   const matrix =
     parent instanceof SVGGraphicsElement ? parent.getScreenCTM() : null;
+  const { transformBox } = getComputedStyle(el);
+  const own = FILL_BOXES.has(transformBox);
 
-  if (matrix === null || !near(matrix.b, 0) || !near(matrix.c, 0)) {
+  if (matrix === null || !(own || transformBox === "view-box")) {
     return null;
   }
 
-  const style = getComputedStyle(el);
   const { height, width, x, y } = el.getBBox();
-  const [left = 0, top = 0] = originOf(style);
-  const view = el.ownerSVGElement?.viewBox.baseVal ?? null;
-  const own = style.transformBox === "fill-box";
-  const from = own ? { x, y } : { x: view?.x ?? 0, y: view?.y ?? 0 };
+  const box = new DOMRect(x, y, width, height);
+  const move = moveOf(frames, el, own ? box : viewOf(el.ownerSVGElement));
 
-  return {
-    centered:
-      near(from.x + left, x + width / 2) && near(from.y + top, y + height / 2),
-    height,
-    kx: matrix.a,
-    ky: matrix.d,
-    width,
-  };
+  return (
+    move &&
+    grown(
+      onScreen(
+        spread(box, move, {
+          x: move.origin.x + (own ? box.x : 0),
+          y: move.origin.y + (own ? box.y : 0),
+        }),
+        matrix
+      ),
+      spillOf(el) * Math.max(1, Math.abs(move.sizes.max))
+    )
+  );
 };
 
 const scaleOf = (el: SVGGraphicsElement): number => {
@@ -228,41 +345,6 @@ const spillOf = (el: SVGGraphicsElement): number => {
   }
 
   return by * scaleOf(el);
-};
-
-const sweptBox = (
-  el: Element,
-  frames: readonly ComputedKeyframe[],
-  stay: Stay | null
-): DOMRect | null => {
-  const move = stay && moveOf(frames, el, stay);
-
-  if (
-    stay === null ||
-    move === null ||
-    ((move.turns || move.grows > 1) && !stay.centered)
-  ) {
-    return null;
-  }
-
-  const rect = el.getBoundingClientRect();
-  const wide = stay.width * Math.abs(stay.kx) * move.grows;
-  const tall = stay.height * Math.abs(stay.ky) * move.grows;
-  const across = move.turns ? Math.hypot(wide, tall) : wide;
-  const down = move.turns ? across : tall;
-  const x = rect.left + rect.width / 2;
-  const y = rect.top + rect.height / 2;
-  const xs = move.xs.map((by) => x + by * stay.kx);
-  const ys = move.ys.map((by) => y + by * stay.ky);
-  const left = Math.min(...xs) - across / 2;
-  const top = Math.min(...ys) - down / 2;
-
-  return new DOMRect(
-    left,
-    top,
-    Math.max(...xs) + across / 2 - left,
-    Math.max(...ys) + down / 2 - top
-  );
 };
 
 const grown = (box: DOMRect, by: number): DOMRect =>
@@ -314,9 +396,7 @@ const partsOn = (el: Element, carried: boolean): Part[] => {
   }
 
   if (keys.some((key) => MOVES.has(key))) {
-    const box = sweptBox(el, frames, shapeStay(el));
-
-    return [{ box: box && grown(box, spillOf(el)), dashed: false }];
+    return [{ box: sweptShape(el, frames), dashed: false }];
   }
 
   return [{ box: grownRect(el), dashed: keys.every((key) => !TONES.has(key)) }];
@@ -385,19 +465,74 @@ const partsStir = (
   );
 };
 
-const stretchedBy = (region: DOMRect, { xs, ys }: Move): DOMRect =>
+const zoomAbove = (at: Element): number | null => {
+  for (let above = parentOf(at); above !== null; above = parentOf(above)) {
+    if (
+      above instanceof HTMLElement &&
+      above.offsetWidth > 0 &&
+      above.offsetHeight > 0
+    ) {
+      const { height, width } = above.getBoundingClientRect();
+      const across = width / above.offsetWidth;
+      const down = height / above.offsetHeight;
+
+      if (Math.abs(across - down) > ZOOM_SLACK) {
+        return null;
+      }
+
+      return Math.abs(across - 1) <= ZOOM_SLACK ? 1 : across;
+    }
+  }
+
+  return 1;
+};
+
+const stretchedBy = (
+  region: DOMRect,
+  { now, shifts }: Move,
+  zoom: number
+): DOMRect =>
   new DOMRect(
-    region.left - Math.max(...xs),
-    region.top - Math.max(...ys),
-    region.width + Math.max(...xs) - Math.min(...xs),
-    region.height + Math.max(...ys) - Math.min(...ys)
+    region.left - (shifts.right - now.x) * zoom,
+    region.top - (shifts.bottom - now.y) * zoom,
+    region.width + shifts.width * zoom,
+    region.height + shifts.height * zoom
   );
 
-const reachOn = (
-  at: Element,
-  svg: Element,
-  region: DOMRect
-): DOMRect | null => {
+const outerSize = (at: Element): Size => {
+  const style = getComputedStyle(at);
+
+  return at instanceof HTMLElement
+    ? { height: at.offsetHeight, width: at.offsetWidth }
+    : {
+        height: leadingNumber(style.height),
+        width: leadingNumber(style.width),
+      };
+};
+
+const sweptOuter = (at: Element, move: Move, zoom: number): DOMRect | null => {
+  const { height, origin, width } = move;
+
+  if (!near(origin.x, width / 2) || !near(origin.y, height / 2)) {
+    return null;
+  }
+
+  const rect = at.getBoundingClientRect();
+  const box = spread(new DOMRect(0, 0, width, height), move, origin);
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+
+  return new DOMRect(
+    x + (box.left - move.now.x - origin.x) * zoom,
+    y + (box.top - move.now.y - origin.y) * zoom,
+    box.width * zoom,
+    box.height * zoom
+  );
+};
+
+type Reach = { boxes: DOMRect[]; moved: boolean; region: DOMRect };
+
+const reachOn = (at: Element, svg: Element, reach: Reach): Reach | null => {
   const frames = framesOn(at);
   const keys = frames && keysIn(frames);
 
@@ -412,28 +547,32 @@ const reachOn = (
   }
 
   if (!keys.some((key) => MOVES.has(key))) {
-    return region;
+    return reach;
   }
 
-  const stay = boxStay(at);
-  const move = moveOf(frames, at, stay);
+  const zoom = zoomAbove(at);
+  const move = moveOf(frames, at, outerSize(at));
 
-  if (move === null) {
+  if (move === null || zoom === null) {
     return null;
   }
 
-  if (!move.turns && move.grows === 1) {
-    return stretchedBy(region, move);
+  if (!move.turns && move.sizes.max === 1 && move.sizes.min === 1) {
+    return {
+      ...reach,
+      moved: true,
+      region: stretchedBy(reach.region, move, zoom),
+    };
   }
 
-  const box = sweptBox(at, frames, stay);
+  const box = sweptOuter(at, move, zoom);
 
-  return box !== null &&
-    getComputedStyle(svg).overflow !== "visible" &&
-    within(svg.getBoundingClientRect(), at.getBoundingClientRect()) &&
-    !meets(box, region)
-    ? region
-    : null;
+  return box === null ||
+    reach.moved ||
+    getComputedStyle(svg).overflow === "visible" ||
+    !within(svg.getBoundingClientRect(), at.getBoundingClientRect())
+    ? null
+    : { ...reach, boxes: [...reach.boxes, box], moved: true };
 };
 
 const movedReach = (
@@ -441,7 +580,7 @@ const movedReach = (
   el: Element,
   region: DOMRect
 ): DOMRect | null => {
-  let reach: DOMRect | null = region;
+  let reach: Reach | null = { boxes: [], moved: false, region };
 
   for (
     let at: Element | null = svg;
@@ -451,7 +590,11 @@ const movedReach = (
     reach = reachOn(at, svg, reach);
   }
 
-  return reach;
+  const seen = reach?.region ?? null;
+
+  return seen !== null && reach?.boxes.some((box) => meets(box, seen)) === false
+    ? seen
+    : null;
 };
 
 export { movedReach, partsStir };

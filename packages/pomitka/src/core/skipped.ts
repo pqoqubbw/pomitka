@@ -9,6 +9,27 @@ const boxHolds = (box: DOMRect, rect: DOMRect): boolean =>
   rect.top >= box.top - 1 &&
   rect.bottom <= box.bottom + 1;
 
+const FLOWS: ReadonlySet<string> = new Set(["block", "flow-root"]);
+
+const takesWidth = (section: Element): boolean => {
+  const above = flatParentOf(section);
+  const { display, float, position } = getComputedStyle(section);
+
+  return (
+    above !== null &&
+    FLOWS.has(getComputedStyle(above).display) &&
+    !display.startsWith("inline") &&
+    float === "none" &&
+    (position === "static" || position === "relative")
+  );
+};
+
+const stays = (section: Element, box: DOMRect, rect: DOMRect): boolean =>
+  boxHolds(box, rect) ||
+  (rect.top >= box.top - 1 &&
+    rect.bottom <= box.bottom + 1 &&
+    takesWidth(section));
+
 type Outgrown = { rect: DOMRect; section: Element };
 
 const wordsBox = (el: Element): DOMRect => {
@@ -133,7 +154,9 @@ const overflows = (section: Element): boolean => {
   const boxes =
     section.children.length === 0
       ? [wordsBox(section)]
-      : [...section.children].map((child) => child.getBoundingClientRect());
+      : [...section.children]
+          .filter((child) => child.getClientRects().length > 0)
+          .map((child) => child.getBoundingClientRect());
 
   return boxes.some((box) => box.bottom > bottom + 1);
 };
@@ -164,7 +187,7 @@ const outgrown = (
   for (let node = flatParentOf(boxed); node; node = flatParentOf(node)) {
     const box = lazyBox(node);
 
-    if (box !== null && !boxHolds(box, rect)) {
+    if (box !== null && !stays(node, box, rect)) {
       return { rect, section: node };
     }
   }

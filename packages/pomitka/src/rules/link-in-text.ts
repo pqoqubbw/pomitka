@@ -5,6 +5,7 @@ import {
   parseColor,
   ratioText,
   toHex,
+  WHITE,
 } from "../core/color";
 import type { Rgba } from "../core/color";
 import { mightBeCovered } from "../core/cover";
@@ -16,7 +17,7 @@ import {
   styleOf,
   visuallyHidden,
 } from "../core/dom";
-import { matchesOf, parentOf, isTextNode } from "../core/el";
+import { attrOf, matchesOf, parentOf, isTextNode } from "../core/el";
 import { visibleShadow } from "../core/fills";
 import { BORDER_SIDES, HUMAN_TEXT } from "../core/keywords";
 import { leadingNumber } from "../core/number";
@@ -36,6 +37,8 @@ const RULE_ID = "link-in-text";
 const LINK = "a[href]";
 
 const BACKDROPS = "link-in-text:backdrops";
+
+const SCHEME = 'meta[name="color-scheme" i]';
 
 const SKIPPED = "link-in-text:skipped";
 
@@ -157,27 +160,53 @@ const upward = <T>(
   return result;
 };
 
-const backdropHere = (node: Element): Rgba | null | undefined => {
+const DARK = /dark/iu;
+
+const plainCanvas = (): Rgba | null => {
+  const html = DOC.documentElement(document);
+  const schemes = [...DOC.querySelectorAll(document, SCHEME)].map((meta) =>
+    attrOf(meta, "content")
+  );
+
+  return window.top === window &&
+    !DARK.test(`${getComputedStyle(html).colorScheme} ${schemes.join(" ")}`)
+    ? WHITE
+    : null;
+};
+
+const backdropAt = (
+  node: Element | null,
+  memo: Map<Element, Rgba | null>
+): Rgba | null => {
+  if (node === null) {
+    return plainCanvas();
+  }
+
+  const known = memo.get(node);
+
+  if (known !== undefined) {
+    return known;
+  }
+
   const style = getComputedStyle(node);
   const color = parseColor(style.backgroundColor)?.rgba;
+  let found: Rgba | null = null;
 
-  if (style.backgroundImage !== "none" || color === undefined) {
-    return null;
+  if (style.backgroundImage === "none" && color !== undefined) {
+    const under = color.a === 1 ? color : backdropAt(parentOf(node), memo);
+
+    found = under && (color.a === 0 ? under : blend(color, under));
   }
 
-  if (color.a === 1) {
-    return color;
-  }
+  memo.set(node, found);
 
-  return color.a > 0 ? null : undefined;
+  return found;
 };
 
 const backdropOf = (el: Element, ctx: RuleContext): Rgba | null =>
-  upward(
-    ctx.pass(BACKDROPS, () => new Map<Element, Rgba | null>()),
+  backdropAt(
     el,
-    backdropHere,
-    null
+    ctx.pass(BACKDROPS, () => new Map<Element, Rgba | null>())
   );
 
 const skippedPlace = (node: Element): true | undefined =>
@@ -434,14 +463,19 @@ const seenIn = (el: Element): string => {
     el,
     NodeFilter.SHOW_TEXT
   );
+  const range = DOC.createRange(el.ownerDocument);
   let text = "";
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = parentOf(node);
 
+    range.selectNodeContents(node);
+
     if (
-      isTextNode(node) &&
-      parent?.checkVisibility({ visibilityProperty: true }) === true &&
+      isText(node) &&
+      parent !== null &&
+      range.getClientRects().length > 0 &&
+      getComputedStyle(parent).visibility === "visible" &&
       !cutAway(parent) &&
       !visuallyHidden(parent)
     ) {

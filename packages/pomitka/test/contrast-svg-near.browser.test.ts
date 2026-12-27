@@ -34,6 +34,9 @@ const FRAMES = `<style>
   @keyframes bob { 50% { transform: translateY(20px) } }
   @keyframes spin { to { transform: rotate(360deg) } }
   @keyframes fade { 50% { opacity: 0.4 } }
+  @keyframes slide { 50% { transform: translateX(150px) } }
+  @keyframes share { 50% { transform: translateY(50%) } }
+  @keyframes rise { 50% { transform: translateY(80px) } }
   @keyframes ping { 75%, 100% { transform: scale(6); opacity: 0 } }
 </style>`;
 
@@ -157,8 +160,18 @@ describe("a large drawing under a text", () => {
       ),
     ],
     [
-      "a mark that turns around the corner of the drawing",
-      animated(mark("animation: spin 9s infinite"), REVIEW),
+      "a mark that turns around the corner of the drawing, too close to it to reach the text",
+      animated(mark("animation: spin 9s infinite"), 'data-expect=""'),
+    ],
+    [
+      "a mark that turns around the corner of the drawing onto the text",
+      animated(
+        mark(
+          "animation: spin 9s infinite",
+          'x="200" y="60" width="40" height="8"'
+        ),
+        REVIEW
+      ),
     ],
     [
       "a small mark that grows and fades away from the text",
@@ -179,6 +192,43 @@ describe("a large drawing under a text", () => {
         ),
         REVIEW
       ),
+    ],
+    [
+      "a mark that slides down inside a turned group",
+      animated(
+        `<g transform="rotate(90 80 60)">${mark("animation: slide 6s infinite")}</g>`,
+        REVIEW
+      ),
+    ],
+    [
+      "a mark that moves by half of the drawing",
+      animated(mark("animation: share 6s infinite"), REVIEW),
+    ],
+    [
+      "a mark that moves by half of itself",
+      animated(
+        mark("animation: share 6s infinite; transform-box: fill-box"),
+        'data-expect=""'
+      ),
+    ],
+    [
+      "a mark that bobs while its own scale makes it reach the text",
+      animated(mark(`scale: 8; animation: bob 6s infinite; ${MIDDLE}`), REVIEW),
+    ],
+    [
+      "a mark that swings past its last frame onto the text",
+      animated(
+        mark("animation: rise 6s cubic-bezier(0.34, 1.56, 0.64, 1) infinite"),
+        REVIEW
+      ),
+    ],
+    [
+      "a mark that stops short of the text",
+      animated(mark("animation: rise 6s infinite"), 'data-expect=""'),
+    ],
+    [
+      "a half-size mockup whose drawing drops less on screen",
+      `${FRAMES}<div style="transform: scale(0.5); transform-origin: 0 0">${scene("", 'data-expect=""', "animation: rise 6s infinite").replace(DOTS, mark(""))}</div>`,
     ],
     [
       "a drawing whose box bobs, with shapes that stay clear",

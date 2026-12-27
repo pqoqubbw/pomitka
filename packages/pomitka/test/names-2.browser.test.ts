@@ -197,6 +197,10 @@ const LINKS = `
     <p>Check out <a href="#47">our full range of services →</a></p>
     <p>Read <a href="#51" data-expect="link-in-text:certain">the docs<span style="display: none"> →</span></a> today.</p>
     <p>Read <a href="#52" data-expect="link-in-text:certain">the docs<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)"> »</span></a> today.</p>
+    <p style="color: rgb(0 0 0 / 0.6)">Read <a href="#53" style="color: #c9252e">the docs</a> today.</p>
+    <div style="background: #fff"><div style="background: rgb(245 247 249 / 0.6)"><p style="color: rgb(36 36 36 / 0.7)">Read <a href="#54" style="color: #9333ea" data-expect="link-in-text:certain">the docs</a> today.</p></div></div>
+    <div style="background: linear-gradient(#fff, #eee)"><p style="color: rgb(0 0 0 / 0.6)">Read <a href="#55" style="color: #c9252e">the docs</a> today.</p></div>
+    <p>Read <a href="#56">the docs <span style="display: contents">→</span></a> today.</p>
     <p>Pick <a href="#48" data-expect="link-in-text:certain">from → to</a> today.</p>
     <p>Lisez <a href="#49" data-expect="link-in-text:certain">« Le Monde »</a> ce matin.</p>
     <p>Pass <a href="#50" data-expect="link-in-text:certain">Array&lt;string&gt;</a> here.</p>

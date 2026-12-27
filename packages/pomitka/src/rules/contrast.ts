@@ -17135,14 +17135,14 @@ const picturesOf = (el: Element, ctx: RuleContext): Element[] => {
   return pictures;
 };
 
-const unlaidFill = (el: Element, ctx: RuleContext): boolean => {
+const unlaidFill = (el: Element, ctx: RuleContext): Element | null => {
   const section = skippedIn(el);
 
-  return (
-    section !== null &&
+  return section !== null &&
     resizes(section, ctx) &&
     (picturesOf(el, ctx).length > 0 || layeredIn(section, ctx))
-  );
+    ? section
+    : null;
 };
 
 const unlaidIn = (ctx: RuleContext): readonly Element[] =>
@@ -17506,7 +17506,11 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
       return asked(found);
     }
 
-    if (unlaidFill(el, ctx)) {
+    const holder = unlaidFill(el, ctx);
+
+    if (holder !== null) {
+      wakeOnShown(holder, el, ctx);
+
       return asked(found);
     }
 

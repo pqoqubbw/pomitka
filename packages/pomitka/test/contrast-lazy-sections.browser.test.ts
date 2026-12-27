@@ -367,6 +367,32 @@ describe("contrast in a section the browser has not laid out yet", () => {
     expect(tiers()).toStrictEqual(["t:certain"]);
   });
 
+  it.each([
+    [
+      "that starts with a style element, as on pulsetto.tech",
+      `<style></style><div style="position: relative; height: 700px; ${NAVY}"><div style="position: absolute; inset: 0"></div><p id="t" style="position: relative; margin: 0; color: ${DIM}">What changes for you</p></div>`,
+    ],
+    [
+      "with a slide past its side, as on airbus.com",
+      `<div style="position: relative; overflow-x: auto; height: 700px; background: ${WHITE}"><p id="t" style="position: absolute; left: 110%; margin: 0; width: 200px; color: rgb(170, 170, 170)">What changes for you</p></div>`,
+    ],
+  ])(
+    "keeps failing words in a section %s, once it scrolls away",
+    async (_name, html) => {
+      document.body.innerHTML = `<section style="content-visibility: auto; contain-intrinsic-size: auto 900px">${html}</section><div style="height: 9000px"></div>`;
+
+      engine = await audit("aa", [contrast]);
+
+      await expect(scrolledTo(1)).resolves.toStrictEqual(["t:certain"]);
+
+      await scrolledTo(8000);
+      document.querySelector("#t")?.append(" and more");
+
+      await expect(scrolledTo(8000)).resolves.toStrictEqual(["t:certain"]);
+      await expect(scrolledTo(0)).resolves.toStrictEqual(["t:certain"]);
+    }
+  );
+
   it("asks again when a section it has seen grows out of view", async () => {
     document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
       <div style="${FADE}"><section style="content-visibility: auto; contain-intrinsic-size: auto 40px"><div id="feed" style="min-height: 300px"></div></section>${WORDS}<div style="height: 60px"></div></div>`;
