@@ -109,8 +109,24 @@ const skippedIn = (el: Element): Element | null => {
   return null;
 };
 
+const LAID = new WeakMap<Element, number>();
+
+const isLaid = (section: Element): boolean => {
+  const kid = [...section.children].find((child) => child.checkVisibility());
+
+  if (kid?.checkVisibility(PAINTED) === true) {
+    LAID.set(section, section.clientHeight);
+  }
+
+  return LAID.get(section) === section.clientHeight;
+};
+
 const mayResize = (section: Element): boolean => {
   const { bottom } = section.getBoundingClientRect();
+
+  if (isLaid(section)) {
+    return false;
+  }
 
   return (
     isPlaceholder(section) ||

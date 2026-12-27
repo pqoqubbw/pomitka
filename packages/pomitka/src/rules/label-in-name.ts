@@ -177,6 +177,8 @@ const CLOSE_GLYPH = /^[xX]$/u;
 
 const MAX_WORDS = 6;
 
+const MAX_LINE = 20;
+
 const ABBREVIATION = 4;
 
 const SHORT_CAPS = 3;
@@ -612,13 +614,22 @@ const isArticle = (words: readonly Word[], at: number): boolean => {
   );
 };
 
+const roomFor = (el: Element, pieces: readonly Piece[]): number => {
+  const said = pieces.filter((piece) => PSEUDO_TEXT.test(piece.text));
+
+  return said.length === 1 &&
+    said[0]?.node?.parentElement === el &&
+    getComputedStyle(el).display === "inline"
+    ? MAX_LINE
+    : MAX_WORDS;
+};
+
 const isLabel = (
   words: readonly Word[],
   missing: readonly Word[],
   named: readonly string[],
   floor: number
 ): boolean =>
-  words.length <= MAX_WORDS &&
   (words.every(
     ({ word }, at) => LETTERS().test(word) || isArticle(words, at)
   ) ||
@@ -743,6 +754,7 @@ const check = (el: Element): Finding | null => {
     unsure ||
     missing.length === 0 ||
     named.join("").includes(visible.join("")) ||
+    words.length > roomFor(el, state.pieces) ||
     !isLabel(words, missing, named, floorOf(el, state.pieces, name))
   ) {
     return null;

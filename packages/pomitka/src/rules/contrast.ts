@@ -11311,6 +11311,18 @@ const holdsBeside = (whole: Judge, ctx: RuleContext): Harmless => {
   return holds;
 };
 
+const noted =
+  (holds: Harmless): Harmless =>
+  (node, ...rest) => {
+    const held = holds(node, ...rest);
+
+    if (!held) {
+      LAST.blocker = node;
+    }
+
+    return held;
+  };
+
 const grownBy = (node: Element, { height, width }: DOMRect): number =>
   node instanceof HTMLElement && node.offsetWidth > 0 && node.offsetHeight > 0
     ? Math.max(1, width / node.offsetWidth, height / node.offsetHeight)
@@ -12392,7 +12404,7 @@ const rangeHolds = (
 const SWEPT_MEDIA: ReadonlySet<string> = new Set([...PHOTOS, "canvas"]);
 
 const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
-  const beside = holdsBeside({ ...whole, pile: newPile() }, ctx);
+  const beside = noted(holdsBeside({ ...whole, pile: newPile() }, ctx));
 
   return (node, style, shadow, away, spill, at) => {
     const rect = at ?? whole.text;
@@ -14109,6 +14121,7 @@ type Kept = {
 type Seat = { node: Element; tone: Rgba };
 
 const LAST: {
+  blocker: Element | null;
   ground: Seat | null;
   held: boolean;
   painted: boolean;
@@ -14121,6 +14134,7 @@ const LAST: {
   strays: Set<Element>;
   tinted: boolean;
 } = {
+  blocker: null,
   ground: null,
   held: false,
   painted: false,
@@ -17097,20 +17111,22 @@ const resizes = (section: Element, ctx: RuleContext): boolean => {
   return resized;
 };
 
-const pictureOf = (el: Element, ctx: RuleContext): Element | null => {
+const picturesOf = (el: Element, ctx: RuleContext): Element[] => {
+  const pictures: Element[] = [];
+
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     const layer = readLayer(at, ctx);
 
     if (layer.image !== null) {
-      return at;
+      pictures.push(at);
     }
 
     if (layer.bg.a >= 1) {
-      return null;
+      break;
     }
   }
 
-  return null;
+  return pictures;
 };
 
 const unlaidFill = (el: Element, ctx: RuleContext): boolean => {
@@ -17119,7 +17135,7 @@ const unlaidFill = (el: Element, ctx: RuleContext): boolean => {
   return (
     section !== null &&
     resizes(section, ctx) &&
-    (pictureOf(el, ctx) !== null || layeredIn(section, ctx))
+    (picturesOf(el, ctx).length > 0 || layeredIn(section, ctx))
   );
 };
 
@@ -17128,14 +17144,85 @@ const unlaidIn = (ctx: RuleContext): readonly Element[] =>
     lazyBoxes(ctx).filter((section) => resizes(section, ctx))
   );
 
-const stretchedBy = (el: Element, ctx: RuleContext): readonly Element[] => {
-  const picture = pictureOf(el, ctx);
+const ROWS: ReadonlySet<string> = new Set([
+  "flex",
+  "grid",
+  "inline-flex",
+  "inline-grid",
+]);
 
-  return picture === null
-    ? []
-    : unlaidIn(ctx).filter(
-        (section) => picture.contains(section) && !section.contains(el)
-      );
+const stretchRoot = (box: Element): Element => {
+  const parent = flatParentOf(box);
+
+  return parent !== null && ROWS.has(getComputedStyle(parent).display)
+    ? parent
+    : box;
+};
+
+const laysPseudo = (box: Element): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const style = getComputedStyle(box, pseudo);
+
+    return (
+      !NO_CONTENT.has(style.content) &&
+      OUT_OF_FLOW.has(style.position) &&
+      (style.backgroundImage !== "none" ||
+        (parseColor(style.backgroundColor)?.rgba.a ?? 1) > 0)
+    );
+  });
+
+const pseudosOver = (el: Element, ctx: RuleContext): Element[] => {
+  const hosts: Element[] = [];
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (laysPseudo(at)) {
+      hosts.push(at);
+    }
+
+    if (readLayer(at, ctx).bg.a >= 1) {
+      break;
+    }
+  }
+
+  return hosts;
+};
+
+const sharedWith = (el: Element, node: Element): Element | null => {
+  let at: Element | null = el;
+
+  while (at !== null && !holdsFlat(at, node)) {
+    at = flatParentOf(at);
+  }
+
+  return at;
+};
+
+type Later = { beside: boolean; sections: readonly Element[] };
+
+const NOT_LATER: Later = { beside: false, sections: [] };
+
+const movedBy = (el: Element, ctx: RuleContext): Later => {
+  const unlaid = unlaidIn(ctx).filter((section) => !holdsFlat(section, el));
+
+  if (unlaid.length === 0) {
+    return NOT_LATER;
+  }
+
+  const { blocker, ground, strays } = LAST;
+  const beside = [
+    ...[...strays, blocker, ground?.node ?? null].map((node) =>
+      node === null ? null : sharedWith(el, node)
+    ),
+    ...pseudosOver(el, ctx),
+  ].filter((box) => box !== null);
+  const around = picturesOf(el, ctx).map(stretchRoot);
+  const movesIn = (boxes: readonly Element[]): Element[] =>
+    unlaid.filter((section) => boxes.some((box) => holdsFlat(box, section)));
+
+  return {
+    beside: movesIn(beside).length > 0,
+    sections: movesIn([...beside, ...around]),
+  };
 };
 
 const failsAnywhere = (el: Element, ctx: RuleContext): boolean => {
@@ -17274,16 +17361,23 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
   const unlaid = outgrown(el, () => rectOf(el, ctx));
 
   if (unlaid === null) {
+    LAST.blocker = null;
+    LAST.ground = null;
+    LAST.strays = new Set();
+
     const found = checkNow(el, ctx);
 
     if (found?.tier !== "certain") {
       return found;
     }
 
-    const later = stretchedBy(el, ctx);
+    const later = movedBy(el, ctx);
 
-    if (later.length > 0 && !failsAnywhere(el, ctx)) {
-      for (const section of later) {
+    if (
+      later.sections.length > 0 &&
+      (later.beside || !failsAnywhere(el, ctx))
+    ) {
+      for (const section of later.sections) {
         wakeOnShown(section, el, ctx);
       }
 

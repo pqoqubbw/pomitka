@@ -166,6 +166,12 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "the browser writes the line break as an escape, which is no letter"
   ),
   edge(
+    "applitools.com link that is a whole sentence",
+    '<p><a id="a" href="/p" aria-label="More information about your privacy">Please read our cookie policy for a more detailed description.</a> <a id="b" href="/p" aria-label="Privacy: please read our cookie policy for a more detailed description">Please read our cookie policy for a more detailed description.</a> <a id="c" href="/p" aria-label="More information about your privacy" style="display:block">Please read our cookie policy for a more detailed description.</a> <a id="d" href="/p" aria-label="More information about your privacy"><span>Please read our cookie policy</span> <span>for a more detailed description.</span></a></p>',
+    { "#a": "certain", "#b": "none", "#c": "none", "#d": "none" },
+    "a link in a line of text is named by all of its words, a block may be a teaser"
+  ),
+  edge(
     "cohere.ai button that sets its only words in larger type",
     '<style>.b{display:flex;width:fit-content;font-size:16px;padding:12px 24px}.b span{font-size:18px}.b::before{content:"";position:absolute;inset:0;background:linear-gradient(#ddd,#eee);opacity:0}.p{position:relative}.p::before{opacity:1;z-index:-1}</style><a id="a" class="b" href="/n" aria-label="Learn more about North Code"><span>Explore now</span></a><a id="b" class="b" href="/n" aria-label="North Code: explore now"><span>Explore now</span></a><a id="c" class="b" href="/n" aria-label="North Code"><span style="font-size:10px">Explore now</span></a><a id="d" class="b" href="/n" aria-label="North Code"><svg width="16" height="16"></svg><span>Explore now</span></a><a id="e" class="b p" href="/n" aria-label="North Code"><span>Explore now</span></a>',
     {

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, REPLAYS } from "./helpers";
 import { settle } from "./settle";
 
 const twoFrames = async (): Promise<void> => {
@@ -254,4 +254,72 @@ describe("contrast in a section the browser has not laid out yet", () => {
       expect(seen).toStrictEqual([first, last, last]);
     }
   );
+
+  const FADE =
+    "background: linear-gradient(rgb(248, 250, 252) 60%, rgb(11, 16, 32) 85%)";
+  const WORDS = `<p id="t" style="position: relative; margin: 0; height: 200px; color: ${WHITE}">Onboarding meeting</p>`;
+  const TALL = `<section style="${LAZY}"><div style="height: 1800px"></div></section>`;
+
+  it.each([
+    [
+      "with a sheer gradient of its own",
+      `<div style="${FADE}">${TALL}<footer style="background: linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0))">${WORDS}</footer></div>`,
+    ],
+    [
+      "on a layer behind both",
+      `<div style="position: relative"><div style="position: absolute; inset: 0; ${FADE}"></div>${TALL}${WORDS}</div>`,
+    ],
+    [
+      "on a pseudo-element behind both",
+      `<style>.w { position: relative } .w::before { content: ""; position: absolute; inset: 0; ${FADE} }</style><div class="w">${TALL}${WORDS}</div>`,
+    ],
+    [
+      "in a sidebar as tall as the column of the section",
+      `<div style="display: flex"><aside style="width: 300px; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside><main style="flex: 1">${TALL}</main></div>`,
+    ],
+  ])(
+    "asks about light words beside a section, then passes them: %s",
+    async (name, page) => {
+      document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>${page}`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const after =
+        REPLAYS || name.startsWith("in a sidebar") ? [] : ["t:review"];
+      const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+      expect(seen).toStrictEqual([["t:review"], after, after]);
+    }
+  );
+
+  it("asks about light words beside a section in a shadow root, then passes them", async () => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+      <div style="${FADE}"><div></div>${WORDS}</div>`;
+
+    document
+      .querySelector("div > div:empty")
+      ?.attachShadow({ mode: "open" })
+      .append(document.createRange().createContextualFragment(TALL));
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+    expect(seen).toStrictEqual([["t:review"], [], []]);
+  });
+
+  it("fails light words once a section turns out as tall as its placeholder", async () => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+      <div style="background: linear-gradient(rgb(255, 255, 255) 90%, rgb(0, 0, 0) 99%)">
+        <section style="content-visibility: auto; contain-intrinsic-size: auto 1800px"><div style="height: 1800px"></div></section>${WORDS}<div style="height: 20px"></div></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+    expect(seen).toStrictEqual([["t:review"], ["t:certain"], ["t:certain"]]);
+  });
 });
