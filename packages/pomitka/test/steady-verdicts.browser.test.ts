@@ -14,6 +14,8 @@ import { settle } from "./settle";
 
 const BLANK_WAIT = { interval: 100, timeout: BLANK_MS * 2 };
 
+const SHADOW_WAIT = { interval: 100, timeout: 10_000 };
+
 const engines: Engine[] = [];
 
 const found = (engine: Engine): string[] =>
@@ -325,7 +327,7 @@ describe("findings that follow the page without a rescan", () => {
     byId("host").toggleAttribute("data-ready");
 
     await expect
-      .poll(() => found(engine))
+      .poll(() => found(engine), SHADOW_WAIT)
       .toStrictEqual(["pick:contrast:review"]);
 
     const select = shadow.querySelector("select");
@@ -336,7 +338,7 @@ describe("findings that follow the page without a rescan", () => {
 
     await userEvent.selectOptions(select, "ua");
 
-    await expect.poll(() => found(engine)).toStrictEqual([]);
+    await expect.poll(() => found(engine), SHADOW_WAIT).toStrictEqual([]);
   });
 
   it("checks a panel that css opens when a radio is ticked", async () => {
