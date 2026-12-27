@@ -15113,8 +15113,18 @@ const unlaidOf = (found: Finding): Finding => ({
   tier: "review",
 });
 
-const beforeLayout = (found: Finding | null): Finding | null =>
-  found !== null && approximate(found) ? unlaidOf(found) : found;
+const untilReady = (
+  found: Finding | null,
+  outcome: "asleep" | "pending" | "unrested"
+): Finding | null => {
+  const rough = found !== null && approximate(found);
+
+  if (outcome === "pending") {
+    return rough ? found : null;
+  }
+
+  return rough && outcome === "asleep" ? unlaidOf(found) : found;
+};
 
 const replayed = (
   el: Element,
@@ -15146,12 +15156,8 @@ const replayed = (
     return found;
   }
 
-  if (outcome === "asleep" || outcome === "unrested") {
-    return keptOr(el, outcome === "asleep" ? beforeLayout(found) : found, ctx);
-  }
-
-  if (outcome === "pending") {
-    return keptOr(el, found !== null && approximate(found) ? found : null, ctx);
+  if (typeof outcome === "string") {
+    return keptOr(el, untilReady(found, outcome), ctx);
   }
 
   if (!outcome.waits) {
