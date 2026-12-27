@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { server } from "vitest/browser";
 
 import { placeholderContrast } from "../src/rules/placeholder";
@@ -316,6 +316,31 @@ describe("targets", () => {
     engine = await audit("aa", [target]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["skips", "past a scrollbar", 15, ""],
+    ["judges", "in the part a wide phone page adds", 40, "target:certain"],
+  ])("%s fixed links %s", async (_verb, _place, gap, expected) => {
+    vi.stubGlobal("visualViewport", {
+      height: innerHeight,
+      scale: 1,
+      width: innerWidth - gap,
+    });
+
+    document.body.innerHTML = `
+      <nav style="position: fixed; top: 0; left: calc(100% - ${gap}px)">
+        ${DRAWER_LINKS.replaceAll("<a ", `<a data-expect="${expected}" `)}
+      </nav>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const found = mismatches(engine, "aa");
+
+    vi.unstubAllGlobals();
+
+    expect(found).toStrictEqual([]);
   });
 
   it("keeps judging links far down a page while its root is locked", async () => {

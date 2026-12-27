@@ -52,6 +52,7 @@ type Shift = {
   open: boolean;
   pace: Pace;
   property: string;
+  seen: Frame;
 };
 
 const RULE_ID = "flashes";
@@ -220,6 +221,19 @@ const framesOf = (
       visible,
     };
   });
+};
+
+const seenIn = (style: CSSStyleDeclaration): Frame => {
+  const ink = colorOf(style.color);
+
+  return {
+    bg: colorOf(style.backgroundColor),
+    dim: filterProxy(style.filter),
+    ink: ink ? luminance(ink) : 1,
+    offset: 0,
+    opacity: Number(style.opacity),
+    visible: style.visibility !== "hidden",
+  };
 };
 
 const proxyOf = ({ dim, ink, opacity, visible }: Frame): number =>
@@ -547,6 +561,8 @@ const lookAt = (shift: Shift, time: number): Frame => {
 
 type Track = { next: number; part: keyof Frame; shifts: Shift[] };
 
+const FAINT_PARTS: ReadonlySet<keyof Frame> = new Set(["dim", "ink"]);
+
 const tracksOf = (shifts: readonly Shift[]): Track[] => {
   const tracks = new Map<keyof Frame, Track>();
 
@@ -564,50 +580,72 @@ const tracksOf = (shifts: readonly Shift[]): Track[] => {
   return [...tracks.values()];
 };
 
+const stillAt = (snap: Shift, tracks: readonly Track[]): Frame => {
+  const frame = { ...snap.seen };
+
+  for (const part of FAINT_PARTS) {
+    if (!tracks.some((track) => track.part === part)) {
+      Object.assign(frame, { [part]: 1 });
+    }
+  }
+
+  return frame;
+};
+
+const frameAt = (t: number, snap: Shift, tracks: readonly Track[]): Frame => {
+  const frame = stillAt(snap, tracks);
+
+  for (const { next, part, shifts } of tracks) {
+    const shift = shifts[next - 1];
+
+    if (shift && (t <= shift.end || snap.at < shift.end)) {
+      Object.assign(frame, { [part]: lookAt(shift, t)[part] });
+    }
+  }
+
+  return frame;
+};
+
 const looksOf = (
   shifts: readonly Shift[],
   now: number
 ): { frame: Frame; t: number }[] => {
-  const base = shifts.at(-1)?.from;
+  let [snap] = shifts;
+  let next = 1;
 
-  if (!base) {
+  if (!snap) {
     return [];
   }
 
+  const looks: { frame: Frame; t: number }[] = [];
   const tracks = tracksOf(shifts);
   const times = new Set(
     shifts.flatMap(({ at, end }) => (end > now ? [at] : [at, end]))
   );
 
-  const frameAt = (t: number): Frame => {
-    const frame = { ...base };
+  for (const t of [...times].toSorted((a, b) => a - b)) {
+    looks.push({ frame: frameAt(t, snap, tracks), t });
 
-    for (const { next, part, shifts: track } of tracks) {
-      const shift = track[next - 1];
+    const before = next;
 
-      if (shift) {
-        Object.assign(frame, { [part]: lookAt(shift, t)[part] });
-      }
+    for (let shift = shifts[next]; shift && shift.at <= t;) {
+      snap = shift;
+      next += 1;
+      shift = shifts[next];
     }
 
-    return frame;
-  };
-
-  return [...times]
-    .toSorted((a, b) => a - b)
-    .flatMap((t) => {
-      const before = { frame: frameAt(t), t };
-      let jumps = false;
-
+    if (next > before) {
       for (const track of tracks) {
         while ((track.shifts[track.next]?.at ?? Infinity) <= t) {
           track.next += 1;
-          jumps = true;
         }
       }
 
-      return jumps ? [before, { frame: frameAt(t), t }] : [before];
-    });
+      looks.push({ frame: frameAt(t, snap, tracks), t });
+    }
+  }
+
+  return looks;
 };
 
 const clipBox = (el: Element, win: Window): DOMRect | null => {
@@ -892,10 +930,15 @@ const watch = (ctx: LiveContext): (() => void) => {
   });
 
   const clock = (): number =>
-    Number(ctx.doc.timeline.currentTime ?? performance.now());
+    Number(DOC.timeline(ctx.doc).currentTime ?? performance.now());
 
-  const lumaTarget = ({ propertyName, target }: TransitionEvent) =>
+  const lumaTarget = ({
+    propertyName,
+    pseudoElement,
+    target,
+  }: TransitionEvent) =>
     target instanceof Element &&
+    pseudoElement === "" &&
     LUMA_PROPERTIES.has(propertyName) &&
     !ctx.isOwn(target)
       ? target
@@ -959,6 +1002,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         open: true,
         pace,
         property: event.propertyName,
+        seen: seenIn(style),
       });
 
       shifts.set(target, list);

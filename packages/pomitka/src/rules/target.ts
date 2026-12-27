@@ -191,6 +191,8 @@ const AAA_SIZE = 44;
 const CELL = 48;
 const WALK_BATCH = 32;
 const ROUND = 0.05;
+
+const SCROLLBAR = 20;
 const BAND = 0.5;
 const TEXT_MIN = 2;
 const PROSE_LIMIT = 1500;
@@ -2341,15 +2343,28 @@ const viewportStyle = (): CSSStyleDeclaration => {
     : style;
 };
 
+const seenSide = (inner: number, seen: number, scale: number): number => {
+  const whole = seen * Math.max(scale, 1);
+
+  return inner - whole > SCROLLBAR ? inner : Math.min(inner, whole);
+};
+
+const viewSize = (): Reading["view"] => {
+  const visual = globalThis.visualViewport;
+
+  return visual
+    ? {
+        height: seenSide(innerHeight, visual.height, visual.scale),
+        width: seenSide(innerWidth, visual.width, visual.scale),
+      }
+    : { height: innerHeight, width: innerWidth };
+};
+
 const newReading = (): Reading => {
   const root = DOC.documentElement(document);
   const { overflowX, overflowY } = viewportStyle();
   const end = (DOC.body(document) ?? root).getBoundingClientRect().bottom;
-
-  const view = {
-    height: Math.min(innerHeight, root.clientHeight || innerHeight),
-    width: Math.min(innerWidth, root.clientWidth || innerWidth),
-  };
+  const view = viewSize();
 
   return {
     blocks: new Map(),
