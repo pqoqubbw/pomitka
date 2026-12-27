@@ -517,6 +517,56 @@ describe("overlay at scale", () => {
     }).toStrictEqual({ first: false, last: true });
   });
 
+  it("keeps the chip on a sticky card that nothing makes stick (webull.com)", async () => {
+    const { body, documentElement: root } = document;
+    const [stage] = boxes(
+      1,
+      () => "position:static;width:300px;height:3000px;"
+    );
+    const card = document.createElement("div");
+
+    card.style.cssText =
+      "position:sticky;top:225px;margin-top:400px;width:200px;height:60px;";
+
+    required(stage).append(card);
+    root.style.overflow = "hidden auto";
+    body.style.overflow = "hidden";
+
+    const overlay = mountOverlay();
+
+    overlay.setShown([groupOf(card)]);
+    await frames(4);
+
+    const layers = [
+      ...document.querySelectorAll("pomitka-fixed, pomitka-page"),
+    ].flatMap((host) => [
+      ...(host.shadowRoot?.querySelectorAll("canvas") ?? []),
+    ]);
+    const gaps = (): number[] =>
+      layers.map(
+        (layer) =>
+          layer.getBoundingClientRect().y - card.getBoundingClientRect().y
+      );
+    const before = gaps();
+
+    root.scrollTop = 300;
+    await frames(4);
+
+    const moved = root.scrollTop;
+    const after = gaps();
+
+    root.style.overflow = "";
+    body.style.overflow = "";
+    root.scrollTop = 0;
+
+    expect({ drawn: before.length > 0, moved }).toStrictEqual({
+      drawn: true,
+      moved: 300,
+    });
+
+    expect(after).toStrictEqual(before);
+  });
+
   it("keeps the page as wide as it was", async () => {
     const edge = document.createElement("aside");
 

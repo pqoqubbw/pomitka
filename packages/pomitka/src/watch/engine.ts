@@ -7,6 +7,7 @@ import { isRendered, STYLE_VISIBLE, styleOf, tagOf, textOf } from "../core/dom";
 import {
   attrOf,
   closestOf,
+  controlsOf,
   hasAttrOf,
   hasClobberedForm,
   firstChildOf,
@@ -751,6 +752,26 @@ const unconfirmed = (issue: Issue, result: false | string): Issue | null =>
         tier: "review",
       };
 
+const TICKED: ReadonlySet<string> = new Set(["checkbox", "radio"]);
+
+const TICKABLE = [...TICKED]
+  .map((type) => `input[type="${type}" i]`)
+  .join(", ");
+
+const matesOf = (el: HTMLInputElement): readonly Element[] => {
+  const root = el.getRootNode();
+
+  return el.type === "radio" &&
+    el.name !== "" &&
+    (root instanceof Document || root instanceof ShadowRoot)
+    ? [
+        ...root.querySelectorAll(
+          `input[type="radio" i][name="${CSS.escape(el.name)}"]`
+        ),
+      ]
+    : [el];
+};
+
 const createEngine = (options: EngineOptions): Engine => {
   const { ignore, isOwn } = options;
   let { root } = options;
@@ -1429,6 +1450,14 @@ const createEngine = (options: EngineOptions): Engine => {
     onLoad(event);
   };
 
+  const onShadowChange = (event: Event): void => {
+    onChange(event);
+  };
+
+  const onShadowReset = (event: Event): void => {
+    onReset(event);
+  };
+
   const onShadowToggle = (event: Event): void => {
     onToggle(event);
   };
@@ -1445,10 +1474,16 @@ const createEngine = (options: EngineOptions): Engine => {
         });
       }
 
-      shadow.addEventListener("toggle", onShadowToggle, {
-        capture: true,
-        signal: shadowLoads.signal,
-      });
+      for (const [type, handler] of [
+        ["toggle", onShadowToggle],
+        ["change", onShadowChange],
+        ["reset", onShadowReset],
+      ] as const) {
+        shadow.addEventListener(type, handler, {
+          capture: true,
+          signal: shadowLoads.signal,
+        });
+      }
     }
   };
 
@@ -4384,6 +4419,50 @@ const createEngine = (options: EngineOptions): Engine => {
     world.bump();
   };
 
+  const onChange = (event: Event): void => {
+    const el = eventTarget(event);
+
+    world.bump();
+
+    if (el instanceof HTMLSelectElement) {
+      setTrigger("", "option chosen");
+      markDirty(el);
+    } else if (el instanceof HTMLInputElement && TICKED.has(el.type)) {
+      setTrigger("", "option chosen");
+
+      for (const input of matesOf(el)) {
+        markDirty(parentOf(closestOf(input, "label") ?? input));
+      }
+    }
+  };
+
+  const onReset = (event: Event): void => {
+    const form = eventTarget(event);
+
+    world.bump();
+
+    if (form === null) {
+      return;
+    }
+
+    window.setTimeout(() => {
+      if (stopped) {
+        return;
+      }
+
+      world.bump();
+      setTrigger("", "form reset");
+
+      for (const control of controlsOf(form)) {
+        if (control instanceof HTMLSelectElement) {
+          markDirty(control);
+        } else if (matchesOf(control, TICKABLE)) {
+          markDirty(parentOf(closestOf(control, "label") ?? control));
+        }
+      }
+    }, 0);
+  };
+
   const onFonts = (): void => {
     rescanFor("fonts loaded");
   };
@@ -4413,7 +4492,8 @@ const createEngine = (options: EngineOptions): Engine => {
       ["error", onLoad, { capture: true }],
       [CV_EVENT, onContentShown, { capture: true }],
       ["input", onState, { capture: true }],
-      ["change", onState, { capture: true }],
+      ["change", onChange, { capture: true }],
+      ["reset", onReset, { capture: true }],
       ["pointerdown", onState, { capture: true }],
       ["pointerup", onState, { capture: true }],
       ["toggle", onToggle, { capture: true }],

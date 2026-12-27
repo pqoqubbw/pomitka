@@ -242,23 +242,29 @@ const shadowsMember = (el: Element): boolean =>
 const isStubbed = (el: Element): boolean =>
   !(el instanceof HTMLFormElement) && shadowsMember(el);
 
+const controlsOf = (form: Element): readonly Element[] => {
+  if (!(form instanceof HTMLFormElement)) {
+    return [];
+  }
+
+  const controls: unknown = Object.getOwnPropertyDescriptor(
+    HTMLFormElement.prototype,
+    "elements"
+  )?.get?.call(form);
+
+  return controls instanceof HTMLFormControlsCollection ? [...controls] : [];
+};
+
 const isClobbered = (el: Element): boolean => {
   if (!(el instanceof HTMLFormElement)) {
     return false;
   }
 
-  return indexIn("el:clobbered", el, () => {
-    const controls: unknown = Object.getOwnPropertyDescriptor(
-      HTMLFormElement.prototype,
-      "elements"
-    )?.get?.call(el);
-    const list =
-      controls instanceof HTMLFormControlsCollection ? [...controls] : [];
-
-    return list.some((control) =>
+  return indexIn("el:clobbered", el, () =>
+    controlsOf(el).some((control) =>
       nameOfControl(control).some((key) => READ_MEMBERS.has(key))
-    );
-  });
+    )
+  );
 };
 
 const insideClobbered = (el: Element): boolean => {
@@ -296,6 +302,7 @@ export {
   closestUp,
   hasClobberedForm,
   closestOf,
+  controlsOf,
   hasAttrOf,
   insideClobbered,
   firstChildOf,

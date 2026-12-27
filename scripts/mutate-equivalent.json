@@ -286,5 +286,11 @@
     "kind": "flip",
     "source": "return { ...found, reason: COVERED_REASON, tier: \"review\" };",
     "reason": "refined runs only on a certain that the style path already proved over every color a sibling can paint, and the replay's worst ratio is a lower bound widened by its tolerance, so it stays below the threshold whenever that proof holds. The branch is a safety net for a wrong style proof; no input that the style path judges correctly reaches it, and the probes on contrast tests, the replay oracle, edge suites and ten targeted layouts never did."
+  },
+  {
+    "file": "target",
+    "kind": "guard",
+    "source": "if (index.names.size === 0) { return false; }",
+    "reason": "A lookup in an empty map of names finds nothing, so the function returns false either way. The guard only saves computing the name."
   }
 ]

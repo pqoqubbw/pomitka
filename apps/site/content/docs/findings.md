@@ -82,7 +82,7 @@ for (const finding of pomitka.json()) {
 :::fields
 - `selector` `string`
 
-  A CSS selector for the element. It starts at the element or the nearest ancestor with a `data-testid` or a unique `id`, so adding one keeps the selector and the `id` stable when the page around it changes.
+  A CSS selector for the element. It starts at the element or the nearest ancestor with a unique `data-testid` or `id`, so adding one keeps the selector and the `id` stable when the page around it changes.
 
 - `element` `string`
 

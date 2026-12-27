@@ -90,6 +90,61 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "it looks like an abbreviation, as EN does"
   ),
   edge(
+    "label with an abbreviation and other words the name lacks",
+    '<button id="a" aria-label="Poll Widget">SEBI reforms</button><a id="b" href="/s" aria-label="Learn more about the offer">SHOP NOW today</a><button id="c" aria-label="Frequently asked questions page">FAQ page</button><button id="d" aria-label="New York Times">NY Times</button>',
+    { "#a": "certain", "#b": "certain", "#c": "none", "#d": "none" },
+    "cnbctv18.com: the name may spell an abbreviation out, but it has to hold the other words"
+  ),
+  edge(
+    "button that lays out its only words in a box (logi.com)",
+    '<a id="a" href="/p" aria-label="Learn about the offer" style="display:inline-flex"><span>Shop now</span></a><button id="b" aria-label="Purchase"><span style="display:block;padding:0 8px">Buy now</span></button><a id="c" href="/q" aria-label="Shop now: keyboards" style="display:inline-flex"><span>Shop now</span></a><a id="d" href="/r" aria-label="Inbox" style="display:inline-flex"><span>Inbox</span><span>unread</span></a><button id="e" aria-label="Inbox" style="display:inline-flex"><span style="background:#b00">unread</span></button><button id="f" aria-label="Inbox" style="display:inline-flex"><span style="font-size:9px">unread</span></button>',
+    {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+      "#f": "none",
+    },
+    "words alone in the control are its label, a second text or a badge may not be"
+  ),
+  edge(
+    "status words over a product picture",
+    '<a id="a" href="/p" aria-label="Nike Air Max" style="display:block;position:relative;width:200px;height:200px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="200" height="200"><span style="position:absolute;top:8px;left:8px">Limited</span></a><a id="b" href="/q" aria-label="Nike Air Max" style="display:flex;width:200px;height:200px;background-image:linear-gradient(#ddd,#eee)"><span>Sold out</span></a><button id="c" aria-label="Notifications" style="display:inline-flex"><svg aria-hidden="true" width="16" height="16"></svg><span>Fresh</span></button><a id="d" href="/r" aria-label="Nike Air Max" style="display:block;position:relative;width:200px;height:200px"><span style="position:absolute;top:8px;left:8px">Limited</span></a>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
+    "the picture is what names the control for people who see it"
+  ),
+  edge(
+    "text the control draws in no color",
+    '<button id="a" aria-label="Purchase" style="color:transparent">Buy now</button><button id="b" aria-label="Purchase" style="-webkit-text-fill-color:transparent">Buy now</button><button id="c" aria-label="Purchase" style="font-size:0">Buy now</button><button id="d" aria-label="Purchase">Buy now</button>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "certain" },
+    "nobody sees the words, so nobody says them"
+  ),
+  edge(
+    "accolade.com link named after what its icon hints at",
+    '<a id="a" href="/login" target="_blank" aria-label="Opens in a new tab"><svg width="13" height="13" role="presentation"></svg> Member Login</a><a id="b" href="/login" aria-label="Member Login, opens in a new tab"><svg width="13" height="13" role="presentation"></svg> Member Login</a><a id="c" href="/login" aria-label="Opens in a new tab"><svg width="13" height="13"></svg> Member Login</a>',
+    { "#a": "certain", "#b": "none", "#c": "none" },
+    "an icon marked as decoration says nothing, one without a mark may be part of the label"
+  ),
+  edge(
+    "state words beside an icon that css draws",
+    '<style>.i{width:16px;height:16px}.k::after{content:"";width:6px;height:6px;border:1px solid}</style><button id="a" aria-label="Notifications" style="display:inline-flex"><span class="i" style="background-color:currentColor;mask:linear-gradient(#000,#000)"></span><span>Fresh</span></button><button id="b" aria-label="Server status" style="display:flex"><i style="width:8px;height:8px;background:#0a0"></i><span>Online</span></button><button id="c" aria-label="Notifications" style="display:inline-flex"><i style="width:0;height:0;border:8px solid transparent;border-left-color:#000"></i><span>Paused</span></button><button id="d" class="k" aria-label="Notifications" style="display:inline-flex"><span>Paused</span></button><button id="e" aria-label="Purchase" style="display:inline-flex"><span>Buy now</span><i class="i" hidden></i></button>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "certain" },
+    "the icon may be what names the control, so only a lone text is its label"
+  ),
+  edge(
+    "link stretched over a photo that lies beside it",
+    '<div style="position:relative;width:200px;height:200px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="200" height="200"><a id="a" href="/p" aria-label="Nike Air Max" style="position:absolute;inset:0;display:flex"><span>Limited</span></a></div><div style="background:linear-gradient(#ddd,#eee)"><a id="b" href="/q" aria-label="Nike Air Max" style="display:flex;width:200px;height:200px"><span>Limited</span></a></div><div style="position:relative;width:120px;height:60px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="120" height="60"><a id="c" href="/r" aria-label="Nike Air Max" style="position:absolute;inset:0;display:flex"><span>Limited</span></a></div>',
+    { "#a": "none", "#b": "none", "#c": "none" },
+    "the words are a badge on the card, and the photo is outside the link"
+  ),
+  edge(
+    "initials and sizes in a box of their own",
+    '<a id="d" href="/u" aria-label="John Smith" style="display:inline-flex"><span>JoSm</span></a><a id="e" href="/f" aria-label="Flights between Los Angeles and San Francisco">From LAX to SFO</a><a id="a" href="/u" aria-label="John Smith" style="display:inline-flex"><span>Js</span></a><button id="b" aria-label="Large" style="display:inline-flex"><span>Lg</span></button><a id="c" href="/f" aria-label="Flights between Los Angeles and San Francisco">LAX to SFO</a>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "none" },
+    "they stand for words of the name"
+  ),
+  edge(
     "reset value replaced by aria-label",
     '<input id="a" type="reset" value="Clear form" aria-label="Erase">',
     { "#a": "certain" },

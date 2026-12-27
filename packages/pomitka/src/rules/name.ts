@@ -26,6 +26,9 @@ import { FIELD_TAGS } from "../core/keywords";
 import { indexed } from "../core/native";
 import { inPresentationalChildren } from "../core/presentational";
 import {
+  GLYPH_LINE,
+  GLYPH_REASON,
+  GLYPHS,
   HIDDEN_WORDS_LINE,
   HIDDEN_WORDS_REASON,
   UNSURE_REASON,
@@ -91,11 +94,6 @@ const TOOLTIP_REASON = "tooltip text often arrives when it opens";
 
 const TITLE_REASON =
   "an svg inside has a title but a presentational role, and browsers disagree on whether the title still names it";
-
-const GLYPH_REASON =
-  "its name is only a character of an icon font, which screen readers can't read";
-
-const GLYPHS: Readonly<RegExp> = /^[\p{Co}\s]+$/u;
 
 const LINE_MAX = 40;
 
@@ -449,7 +447,7 @@ const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
   [STATUS_REASON, "Often described by nearby text"],
   [UNLOADED_REASON, "Named by an image that hasn't loaded"],
   [TITLE_REASON, "Its icon has a title that some browsers skip"],
-  [GLYPH_REASON, "An icon font character isn't a word"],
+  [GLYPH_REASON, GLYPH_LINE],
   [CROSS_ROOT_REASON, "Its label is outside its shadow root"],
 ]);
 

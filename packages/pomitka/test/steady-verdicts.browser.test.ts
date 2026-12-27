@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { BLANK_MS } from "../src/core/placeholder";
 import { clippedText } from "../src/rules/clipped-text";
@@ -12,6 +13,8 @@ import { audit } from "./helpers";
 import { settle } from "./settle";
 
 const BLANK_WAIT = { interval: 100, timeout: BLANK_MS * 2 };
+
+const SHADOW_WAIT = { interval: 100, timeout: 10_000 };
 
 const engines: Engine[] = [];
 
@@ -274,4 +277,134 @@ describe("findings that follow the page without a rescan", () => {
       });
     }
   );
+
+  it("follows the choice in a select that styles its placeholder option", async () => {
+    const engine = await started(
+      `<style>#pick{appearance:none;border:1px solid #ddd;padding:8px;font:14px Arial;color:#111;background:#fff}#pick:has(option[value=""]:checked){color:#aaa}</style><select id="pick"><option value="">Country</option><option value="ua">Ukraine</option></select>`,
+      [contrast]
+    );
+
+    const choose = async (value: string): Promise<string[]> => {
+      await userEvent.selectOptions(byId("pick"), value);
+      await settle(engine);
+
+      return found(engine);
+    };
+
+    expect([found(engine), await choose("ua"), await choose("")]).toStrictEqual(
+      [["pick:contrast:certain"], [], ["pick:contrast:certain"]]
+    );
+  });
+
+  it("checks a form again after a reset", async () => {
+    const engine = await started(
+      `<style>select{appearance:none;background:#fff;color:#111}select:has(option[value=""]:checked),label:has(:checked){color:#bbb}label{background:#fff;color:#111}</style><form><select id="pick" aria-label="Country"><option value="">Country</option><option value="ua" selected>Ukraine</option></select><p><label id="news"><input type="checkbox" id="tick">News</label></p><button type="reset" id="undo">Undo</button></form>`,
+      [contrast]
+    );
+    const before = found(engine);
+
+    await userEvent.selectOptions(byId("pick"), "");
+    byId("tick").click();
+    await settle(engine);
+
+    const changed = found(engine);
+
+    byId("undo").click();
+
+    await expect.poll(() => found(engine)).toStrictEqual([]);
+
+    expect([before, changed]).toStrictEqual([
+      [],
+      ["news:contrast:certain", "pick:contrast:certain"],
+    ]);
+  });
+
+  it("checks a control again that belongs to the form from outside", async () => {
+    const engine = await started(
+      `<style>select{appearance:none;background:#fff;color:#111}select:has(option[value=""]:checked){color:#bbb}</style><form id="f"><input name="querySelectorAll" type="hidden"><button type="reset" id="undo">Undo</button></form><select id="pick" form="f" aria-label="Country"><option value="">Country</option><option value="ua" selected>Ukraine</option></select>`,
+      [contrast]
+    );
+
+    await userEvent.selectOptions(byId("pick"), "");
+    await settle(engine);
+
+    const changed = found(engine);
+
+    byId("undo").click();
+
+    await expect.poll(() => found(engine)).toStrictEqual([]);
+
+    expect(changed).toStrictEqual(["pick:contrast:certain"]);
+  });
+
+  it("decides on text below a photo once the photo has loaded", async () => {
+    const engine = await started(
+      `<div style="position:relative;width:300px;height:420px;background:#fff"><img id="photo" data-src="/a.jpg" alt="Shoe" style="width:100%"><span id="price" style="position:absolute;right:8px;bottom:8px;color:#bbb">$120</span></div>`,
+      [contrast]
+    );
+    const before = found(engine);
+    const canvas = new OffscreenCanvas(30, 30);
+
+    canvas.getContext("2d")?.fillRect(0, 0, 30, 30);
+
+    const url = URL.createObjectURL(await canvas.convertToBlob());
+
+    byId("photo").setAttribute("src", url);
+
+    await expect
+      .poll(() => found(engine), SHADOW_WAIT)
+      .toStrictEqual(["price:contrast:certain"]);
+
+    URL.revokeObjectURL(url);
+
+    expect(before).toStrictEqual(["price:contrast:review"]);
+  });
+
+  it("checks a select in a shadow root when someone picks an option", async () => {
+    const engine = await started(`<div id="host"></div>`, [contrast]);
+    const shadow = byId("host").attachShadow({ mode: "open" });
+
+    shadow.innerHTML = `<style>select{appearance:none;background:#fff;color:#111}select:has(option[value=""]:checked){color:#bbb}</style><select id="pick" aria-label="Country"><option value="">Country</option><option value="ua">Ukraine</option></select>`;
+    byId("host").toggleAttribute("data-ready");
+
+    await expect
+      .poll(() => found(engine), SHADOW_WAIT)
+      .toStrictEqual(["pick:contrast:review"]);
+
+    const select = shadow.querySelector("select");
+
+    if (select === null) {
+      throw new Error("no select");
+    }
+
+    await userEvent.selectOptions(select, "ua");
+
+    await expect.poll(() => found(engine), SHADOW_WAIT).toStrictEqual([]);
+  });
+
+  it("checks a panel that css opens when a radio is ticked", async () => {
+    const engine = await started(
+      `<style>.panel{display:none;color:#bbb;background:#fff}#one:checked~#first,#two:checked~#second{display:block}label:has(:checked){color:#bbb}label{background:#fff;color:#111}</style><input type="radio" name="tab" id="one" aria-label="One" checked><input type="radio" name="tab" id="two" aria-label="Two"><p class="panel" id="first" style="color:#111">First</p><p class="panel" id="second">Second</p><p><label id="weekly"><span><input type="radio" name="plan" checked></span>Weekly</label></p><p><label id="daily"><span><input type="radio" name="plan" id="day"></span>Daily</label></p>`,
+      [contrast]
+    );
+
+    const tick = async (id: string): Promise<string[]> => {
+      byId(id).click();
+      await settle(engine);
+
+      return found(engine);
+    };
+
+    expect([
+      found(engine),
+      await tick("two"),
+      await tick("day"),
+      await tick("one"),
+    ]).toStrictEqual([
+      ["weekly:contrast:certain"],
+      ["second:contrast:certain", "weekly:contrast:certain"],
+      ["daily:contrast:certain", "second:contrast:certain"],
+      ["daily:contrast:certain"],
+    ]);
+  });
 });

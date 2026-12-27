@@ -29,10 +29,20 @@ const HIDDEN_WORDS_REASON =
 
 const HIDDEN_WORDS_LINE = "Its text is hidden for now";
 
+const GLYPH_REASON =
+  "its name is only a character of an icon font, which screen readers can't read";
+
+const GLYPH_LINE = "An icon font character isn't a word";
+
+const GLYPHS: Readonly<RegExp> = /^[\p{Co}\s]+$/u;
+
 export {
   COVERED_LINE,
   COVERED_REASON,
   FALLBACK_REASON,
+  GLYPH_LINE,
+  GLYPH_REASON,
+  GLYPHS,
   HIDDEN_WORDS_LINE,
   HIDDEN_WORDS_REASON,
   MEDIA_REASON,

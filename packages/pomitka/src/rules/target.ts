@@ -207,6 +207,11 @@ const STATES = new WeakMap<RuleContext, State>();
 const FIRM = 1;
 const LOOSE = 2;
 
+const AROUND: Reason = {
+  rank: 0,
+  text: "it sits inside a larger target, so a near miss can press that one instead",
+};
+
 const SAME_PLACE: Reason = {
   rank: 1,
   text: "the target next to it goes to the same place, so the two may count as one",
@@ -975,6 +980,10 @@ const sameDestination = (t: Entry, other: Entry): boolean => {
 };
 
 const softOf = (t: Entry, other: Entry, reach: number): Soft => {
+  if (other.el.contains(t.el)) {
+    return AROUND;
+  }
+
   if (fragments(t, other)) {
     return RUN;
   }
@@ -1087,10 +1096,37 @@ const togetherAt = (t: Entry, other: Entry): number => {
     : NEVER_TOGETHER;
 };
 
+const PRESSED = [
+  "a[href]",
+  "button",
+  "summary",
+  ...["button", "link", "menuitem", "option", "tab"].map(
+    (role) => `[role="${role}" i]`
+  ),
+].join(", ");
+
+const TOGGLES = [
+  'input[type="checkbox" i]',
+  'input[type="radio" i]',
+  ...["checkbox", "menuitemcheckbox", "menuitemradio", "radio", "switch"].map(
+    (role) => `[role="${role}" i]`
+  ),
+].join(", ");
+
+const GOES = 'a[href], [role="link" i], [role="tab" i]';
+
+const around = (t: Entry, other: Entry): boolean =>
+  other.el.contains(t.el) &&
+  (!matchesOf(t.el, TOGGLES) || matchesOf(other.el, GOES)) &&
+  Math.max(other.w - t.w, other.h - t.h) >= AA_SIZE * 2 &&
+  matchesOf(other.el, PRESSED) &&
+  !sameDestination(t, other) &&
+  getComputedStyle(t.el).pointerEvents !== "none";
+
 const unrelated = (t: Entry, other: Entry): boolean =>
   !other.el.isConnected ||
   frameIn(other) !== frameIn(t) ||
-  other.el.contains(t.el) ||
+  (other.el.contains(t.el) && !around(t, other)) ||
   t.el.contains(other.el);
 
 const conflictOf = (
@@ -1321,7 +1357,7 @@ const inlineText = (el: Element, blocks: Map<Element, Prose>): Words => {
 
   const block = blockOf(item);
 
-  if (!block || closestOf(block, TARGETS)) {
+  if (!block || (closestOf(block, TARGETS) && !matchesOf(el, LINKS))) {
     return NO_WORDS;
   }
 
@@ -2072,6 +2108,10 @@ const decide = (
     return null;
   }
 
+  if (conflict?.reason === AROUND) {
+    return review(AROUND.text);
+  }
+
   const reason = reviewReason(t, index, limit, aaa, live, ctx);
 
   if (reason !== null) {
@@ -2124,6 +2164,9 @@ const indexer = (
     return built;
   };
 
+const unsettled = (t: Entry, finding: Finding | null): boolean =>
+  under(t, AAA_SIZE) && (finding === null || finding.reason === AROUND.text);
+
 const judge = function* judge(
   t: Entry,
   grid: Grid,
@@ -2136,8 +2179,16 @@ const judge = function* judge(
   const live = liveIn();
   const own = aaa ? AAA_SIZE : AA_SIZE;
   const preset = Math.max(ctx.targetSize ?? AA_SIZE, own);
-  const alone: Live = (other) =>
-    preset === AA_SIZE && conflictOf(other, grid, live, ctx) === null;
+
+  const alone: Live = (other) => {
+    if (preset !== AA_SIZE) {
+      return false;
+    }
+
+    const hit = conflictOf(other, grid, live, ctx);
+
+    return hit === null || hit.reason === AROUND;
+  };
 
   if (!under(t, preset)) {
     return null;
@@ -2183,7 +2234,7 @@ const judge = function* judge(
     }
   }
 
-  if (finding === null && aaa && under(t, AAA_SIZE)) {
+  if (aaa && unsettled(t, finding)) {
     if (!live(t)) {
       yield DECIDE_WEIGHT * (reading.hits - hits);
 
@@ -2194,9 +2245,10 @@ const judge = function* judge(
 
     const equivalents = yield* indexFor(AAA_SIZE);
 
-    finding = yield* withCover(ctx, () =>
-      decide(t, equivalents, null, AAA_SPEC, reading.blocks, live, alone, ctx)
-    );
+    finding =
+      (yield* withCover(ctx, () =>
+        decide(t, equivalents, null, AAA_SPEC, reading.blocks, live, alone, ctx)
+      )) ?? finding;
   }
 
   if (finding === null && preset > own && under(t, preset)) {

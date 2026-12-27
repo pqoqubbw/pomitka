@@ -20,6 +20,16 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `aria-prohibited` fails `aria-label` on `legend`, `figcaption`, `abbr`, `kbd`, `cite`, `mark` and `var`, as ARIA in HTML asks.
 - `aria-allowed` fails `aria-expanded`, `aria-level`, `aria-posinset` and `aria-setsize` on a row outside a treegrid.
 - `role-allowed` knows the roles that `dl`, `audio`, `video`, `object`, `search`, `area` and a `figure` with a caption can take, and accepts the book roles such as `doc-chapter` on `section`. It asks once per table when a row, a cell or a header has a role such as `button` or `checkbox`, because the role takes that part out of the table.
+- `contrast` reads the text of a closed `<select>`, such as a gray "Choose a country" on a light field. It used to skip selects.
+- pomitka checks again when someone picks an option or ticks a radio or a checkbox. Tabs, accordions and themes that CSS switches with `:checked` change nothing in the DOM, so their content stayed unchecked. A form reset is checked too.
+- `contrast` holds its answer while the page scrolls by half pixels or grows far below the text. On long pages some findings used to change between `certain` and `review`.
+- `contrast` asks about text over a photo that a script loads on scroll. Until it loads, the browser draws the alt text in a small box, and white titles on hyundai.com were reported as 1:1.
+- Selectors in reports start from a `data-testid` only when it is unique on the page. A repeated one used to point at the wrong element and give two findings the same id.
+- `target` no longer fails a link in a sentence when the whole card around it is a link too. It asks about a small target that sits inside a larger one, where a near miss presses the larger one.
+- `target` is certain about small carousel dots that sit on top of a picture or under a closed backdrop with `pointer-events: none`. It used to ask whether something covers them.
+- `empty-heading` asks about a heading that holds only an icon font character.
+- `label-in-name` reads a label that sits next to an icon marked `role="presentation"`, and a label that is the only thing in a flex or block box. A link "Member Login" named "Opens in a new tab" used to pass.
+- Rings stay on a card with `position: sticky` that never sticks because `html` and `body` both hide their overflow. They used to slide off the card and disappear while the page scrolled.
 
 ## 0.0.4 (2026-12-26)
 

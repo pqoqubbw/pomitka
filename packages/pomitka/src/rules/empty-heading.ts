@@ -8,7 +8,13 @@ import {
   tagOf,
 } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
-import { HIDDEN_WORDS_LINE, HIDDEN_WORDS_REASON } from "../core/reasons";
+import {
+  GLYPH_LINE,
+  GLYPH_REASON,
+  GLYPHS,
+  HIDDEN_WORDS_LINE,
+  HIDDEN_WORDS_REASON,
+} from "../core/reasons";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -19,11 +25,12 @@ const VISIBLE_TEXT = /\S/u;
 const ownText = (el: Element): boolean =>
   !el.hasAttribute("aria-label") &&
   !el.hasAttribute("aria-labelledby") &&
-  [...el.childNodes].some(
-    (node) =>
-      node.nodeType === Node.TEXT_NODE &&
-      VISIBLE_TEXT.test(node.textContent ?? "")
-  );
+  [...el.childNodes].some((node) => {
+    const text =
+      node.nodeType === Node.TEXT_NODE ? (node.textContent ?? "").trim() : "";
+
+    return VISIBLE_TEXT.test(text) && !GLYPHS.test(text);
+  });
 
 const hasCustomElement = (el: Element): boolean =>
   [...el.querySelectorAll("*")].some((node) => node.localName.includes("-"));
@@ -45,7 +52,9 @@ const check = (el: Element): Finding | null => {
   const { name, unsure } = accessibleName(el);
 
   if (name !== "") {
-    return null;
+    return GLYPHS.test(name)
+      ? { reason: GLYPH_REASON, rule: RULE_ID, tier: "review" }
+      : null;
   }
 
   if (hidesWords(el)) {
@@ -61,7 +70,10 @@ const check = (el: Element): Finding | null => {
     : { rule: RULE_ID, tier: "certain" };
 };
 
-const headline = (): string => "empty heading";
+const headline = (issue: Issue): string =>
+  issue.reason === GLYPH_REASON
+    ? "heading with only an icon font character"
+    : "empty heading";
 
 const card = (issue: Issue): CardCopy => {
   const tag = tagOf(issue.el);
@@ -73,6 +85,13 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: HIDDEN_WORDS_LINE,
       sheet: [note("check that the text shows up")],
+    };
+  }
+
+  if (issue.reason === GLYPH_REASON) {
+    return {
+      line: GLYPH_LINE,
+      sheet: [note(`add text or remove ${remove}`)],
     };
   }
 
