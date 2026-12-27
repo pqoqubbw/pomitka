@@ -87,6 +87,9 @@ const DECORATIVE =
 
 const ICONS = 'svg:not([role]), svg[role="img" i], picture, img:not([alt])';
 
+const BLANK_IMAGES =
+  'svg[role="none" i], svg[role="presentation" i], img[alt=""]';
+
 const WRITTEN = "title, text, foreignObject, img[alt]:not([alt=''])";
 
 const INLINE: ReadonlySet<string> = new Set(["inline", "contents"]);
@@ -181,6 +184,8 @@ const APOSTROPHE = /\p{L}['’]$/u;
 const CLOSE_GLYPH = /^[xX]$/u;
 
 const MAX_WORDS = 6;
+
+const TELLING = 3;
 
 const MAX_LINE = 20;
 
@@ -622,15 +627,61 @@ const onlySigns = (el: Element): boolean =>
   drawsNoPseudo(el, "::before") &&
   drawsNoPseudo(el, "::after");
 
-const holdsOnly = (at: Element, text: Text): boolean =>
+const onlyIcons = (el: Element): boolean =>
+  isIcon(el) ||
+  (matchesOf(el, BLANK_IMAGES) &&
+    iconSized(el) &&
+    el.querySelector(WRITTEN) === null) ||
+  (el.children.length > 0 &&
+    !PSEUDO_TEXT.test(el.textContent ?? "") &&
+    paintsNoBox(getComputedStyle(el)) &&
+    drawsNoPseudo(el, "::before") &&
+    drawsNoPseudo(el, "::after") &&
+    [...el.children].every(onlyIcons));
+
+const boxless = (el: Element): boolean =>
+  getComputedStyle(el).display === "none";
+
+const holdsOnly = (at: Element, text: Text, iconed: boolean): boolean =>
   unmasked(getComputedStyle(at)) &&
   drawsNoPseudo(at, "::before") &&
   drawsNoPseudo(at, "::after") &&
   [...at.children].every((kid) =>
     kid.contains(text)
-      ? holdsOnly(kid, text)
-      : getComputedStyle(kid).display === "none" || onlySigns(kid)
+      ? holdsOnly(kid, text, iconed)
+      : boxless(kid) || onlySigns(kid) || (iconed && onlyIcons(kid))
   );
+
+const shellOf = (el: Element): Element => {
+  let shell = el;
+
+  for (;;) {
+    const kids = [...shell.children].filter((kid) => !boxless(kid));
+    const [kid] = kids;
+    const written = [...shell.childNodes].some(
+      (node) => isTextNode(node) && node.data.trim() !== ""
+    );
+
+    if (
+      kid === undefined ||
+      kids.length > 1 ||
+      written ||
+      !(kid instanceof HTMLElement) ||
+      kid.shadowRoot !== null ||
+      !paintsNoBox(getComputedStyle(shell)) ||
+      !drawsNoPseudo(shell, "::before") ||
+      !drawsNoPseudo(shell, "::after") ||
+      OUT_OF_FLOW.has(getComputedStyle(kid).position) ||
+      isInvisible(kid) ||
+      hasAttrOf(kid, "aria-hidden") ||
+      matchesOf(kid, STRUCTURE)
+    ) {
+      return shell;
+    }
+
+    shell = kid;
+  }
+};
 
 const snug = (el: Element, text: Text): boolean => {
   if (OUT_OF_FLOW.has(getComputedStyle(el).position)) {
@@ -650,7 +701,8 @@ const snug = (el: Element, text: Text): boolean => {
 const floorOf = (
   el: Element,
   pieces: readonly Piece[],
-  name: string
+  name: string,
+  telling: boolean
 ): number => {
   const said = pieces.filter((piece) => PSEUDO_TEXT.test(piece.text));
   const node = said[0]?.node;
@@ -661,7 +713,7 @@ const floorOf = (
     words.length > SHORT_CAPS &&
     !shortens(clean(words), clean(name)) &&
     snug(el, node) &&
-    holdsOnly(el, node)
+    holdsOnly(el, node, telling)
     ? BOXED
     : PLAIN;
 };
@@ -792,6 +844,51 @@ const missingFrom = (
 const filled = (el: Element, attribute: string): boolean =>
   (attrOf(el, attribute)?.trim() ?? "") !== "";
 
+const gather = (el: Element, shell: Element): Collect => {
+  const style = getComputedStyle(shell);
+  const state: Collect = {
+    caps: style.textTransform === "uppercase",
+    font: style.fontFamily,
+    pieces: [],
+    root: el,
+    unsure: isIconFont(style.fontFamily),
+  };
+
+  if (el instanceof HTMLInputElement && VALUE_BUTTONS.has(el.type)) {
+    state.unsure ||= !valueShown(el, style);
+    state.pieces.push({ fit: PLAIN, text: el.value });
+  } else {
+    collect(shell, PLAIN, style, state);
+  }
+
+  return state;
+};
+
+type Read = {
+  missing: Word[];
+  state: Collect;
+  telling: boolean;
+  words: Word[];
+};
+
+const readIn = (
+  el: Element,
+  shell: Element,
+  name: string,
+  named: readonly string[]
+): Read => {
+  const state = gather(el, shell);
+  const words = wordsOf(state.pieces);
+  const missing = missingFrom(words, name, named);
+
+  return {
+    missing,
+    state,
+    telling: words.length >= TELLING || missing.length < words.length,
+    words,
+  };
+};
+
 const check = (el: Element): Finding | null => {
   const role = roleOf(el);
 
@@ -807,39 +904,26 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const style = getComputedStyle(el);
-  const state: Collect = {
-    caps: style.textTransform === "uppercase",
-    font: style.fontFamily,
-    pieces: [],
-    root: el,
-    unsure: isIconFont(style.fontFamily),
-  };
-
-  if (el instanceof HTMLInputElement && VALUE_BUTTONS.has(el.type)) {
-    state.unsure ||= !valueShown(el, style);
-    state.pieces.push({ fit: PLAIN, text: el.value });
-  } else {
-    collect(el, PLAIN, style, state);
-  }
-
-  const words = wordsOf(state.pieces);
-
-  if (state.unsure || words.length === 0 || unspoken(words, state)) {
-    return null;
-  }
-
   const { name, unsure } = accessibleName(el);
   const named = tokens(name);
-  const visible = words.map((word) => word.word);
-  const missing = missingFrom(words, name, named);
+  const shell = shellOf(el);
+  let read = readIn(el, shell, name, named);
+
+  if (shell !== el && !read.telling) {
+    read = readIn(el, el, name, named);
+  }
+
+  const { missing, state, telling, words } = read;
 
   if (
     unsure ||
+    state.unsure ||
+    words.length === 0 ||
+    unspoken(words, state) ||
     missing.length === 0 ||
-    named.join("").includes(visible.join("")) ||
+    named.join("").includes(words.map(({ word }) => word).join("")) ||
     tooLong(words, missing, roomFor(el, state.pieces)) ||
-    !isLabel(words, missing, named, floorOf(el, state.pieces, name))
+    !isLabel(words, missing, named, floorOf(el, state.pieces, name, telling))
   ) {
     return null;
   }

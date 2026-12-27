@@ -130,6 +130,18 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "words alone in the control are its label, a second text or a badge may not be"
   ),
   edge(
+    "nic.design button with its words and an arrow icon",
+    '<a id="a" href="/p" aria-label="Visit Airbnb.design" style="display:inline-flex;gap:8px"><span>Visit Site</span><svg aria-hidden="true" width="16" height="16"></svg></a><a id="b" href="/p" aria-label="Visit Airbnb.design" style="display:inline-flex"><div style="display:flex;padding:8px"><span>Visit Site</span><svg aria-hidden="true" width="16" height="16"></svg></div></a><button id="c" aria-label="Purchase" style="display:inline-flex"><svg aria-hidden="true" width="16" height="16"></svg><span>Read more now</span></button><button id="d" aria-label="Visit site: Airbnb.design" style="display:inline-flex"><span>Visit Site</span><svg aria-hidden="true" width="16" height="16"></svg></button>',
+    { "#a": "certain", "#b": "certain", "#c": "certain", "#d": "none" },
+    "words that the name shares, or three of them, are a label and no badge on the icon"
+  ),
+  edge(
+    "one or two words beside an icon that may be a status",
+    '<button id="a" aria-label="Notifications"><div style="display:flex"><svg aria-hidden="true" width="16" height="16"></svg><span>Fresh</span></div></button><button id="b" aria-label="Watch the video"><div style="display:flex"><svg aria-hidden="true" width="16" height="16"></svg><span>On air</span></div></button><button id="c" aria-label="Watch the video" style="display:inline-flex"><div style="display:flex;background:#b00"><svg aria-hidden="true" width="16" height="16"></svg><span>Watch us live now</span></div></button>',
+    { "#a": "none", "#b": "none", "#c": "none" },
+    "the icon can be what the name describes, and a filled box can be a badge"
+  ),
+  edge(
     "status words over a product picture",
     '<a id="a" href="/p" aria-label="Nike Air Max" style="display:block;position:relative;width:200px;height:200px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="200" height="200"><span style="position:absolute;top:8px;left:8px">Limited</span></a><a id="b" href="/q" aria-label="Nike Air Max" style="display:flex;width:200px;height:200px;background-image:linear-gradient(#ddd,#eee)"><span>Sold out</span></a><button id="c" aria-label="Notifications" style="display:inline-flex"><svg aria-hidden="true" width="16" height="16"></svg><span>Fresh</span></button><a id="d" href="/r" aria-label="Nike Air Max" style="display:block;position:relative;width:200px;height:200px"><span style="position:absolute;top:8px;left:8px">Limited</span></a>',
     { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
