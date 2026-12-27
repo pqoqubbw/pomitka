@@ -16106,8 +16106,14 @@ const namesSource = (el: Element): boolean =>
     return LAZY_SOURCE.test(name) ? value !== "" : PICTURE_FILE.test(value);
   });
 
+const standsIn = (img: HTMLImageElement): boolean =>
+  img.currentSrc.startsWith("data:") &&
+  Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN &&
+  Math.min(img.offsetWidth, img.offsetHeight) > STAND_IN;
+
 const unloaded = (img: HTMLImageElement): boolean =>
   !img.complete ||
+  standsIn(img) ||
   ((img.currentSrc === "" ||
     img.currentSrc.startsWith("data:") ||
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&

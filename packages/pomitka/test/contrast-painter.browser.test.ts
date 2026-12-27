@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { DOUBT_MS, contrast } from "../src/rules/contrast";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS } from "./helpers";
@@ -127,6 +128,28 @@ describe("contrast when something under the text changes", () => {
 
     expect(before).toStrictEqual([]);
   });
+
+  it.each(CHANGES)(
+    "rechecks a white icon button after %s (birdie.so)",
+    async (_name, change) => {
+      document.body.innerHTML = SCENE.replace(
+        "Hello there words</p>",
+        '</p><button id="icon" aria-label="Close" style="position: absolute; left: 20px; top: 20px; z-index: 1; border: 0; padding: 0; background: none"><svg width="24" height="24" viewBox="0 0 24 24" style="display: block"><circle cx="12" cy="12" r="12" fill="#fff"></circle></svg></button>'
+      );
+
+      engine = await audit("aa", [nonTextContrast]);
+
+      const before = tiers(engine);
+
+      change();
+      await engine.flushNow();
+
+      expect([before, tiers(engine)]).toStrictEqual([
+        ["icon:certain"],
+        ["icon:review"],
+      ]);
+    }
+  );
 
   it("rechecks the text after the tile under it is removed", async () => {
     document.body.innerHTML = SCENE;

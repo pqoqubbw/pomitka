@@ -53,7 +53,7 @@ import type {
 import { createDispatch } from "./dispatch";
 import type { Dispatch } from "./dispatch";
 import {
-  bearsText,
+  bearsInk,
   boxOf,
   encloses,
   meets,
@@ -2187,7 +2187,7 @@ const createEngine = (options: EngineOptions): Engine => {
     const flagged = new Set<Element>();
 
     for (const { el } of issues.values()) {
-      if (el.isConnected && !skip.has(el) && bearsText(el)) {
+      if (el.isConnected && !skip.has(el) && bearsInk(el)) {
         flagged.add(el);
       }
     }
@@ -2214,7 +2214,7 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       for (const el of [scope, ...nodesOf(scope, skip)]) {
-        const box = bearsText(el) ? boxOf(el) : null;
+        const box = bearsInk(el) ? boxOf(el) : null;
 
         if (box !== null && meets(box, areas)) {
           found.push(el);

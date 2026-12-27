@@ -1442,6 +1442,18 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the cover will sit right behind the letters",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;height:200px;background:#fdf3f0"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="position:absolute;inset:0;width:100%;height:100%"><h2 id="t" style="position:relative;margin:0;font:700 36px/40px Arial;color:#fff">The community for developers</h2></div>`,
+    name: "backtrace.io heading over a picture that is still a stretched one-pixel gif",
+    why: "a script puts the real picture there once it comes near the screen",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="position:relative;height:200px;background:#fdf3f0"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="position:absolute;left:20px;top:20px;width:1px;height:1px"><h2 id="t" style="position:relative;margin:0;font:700 36px/40px Arial;color:#fff">The community for developers</h2></div>`,
+    name: "heading over a one-pixel tracking gif",
+    why: "nothing stretches the pixel, so it stands in for no picture",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<div class="lazy" data-src="/widgets/chat?fm=1" style="background:#fff"><p id="t" style="margin:0;font:16px/24px Arial;color:#999">Loading chat</p></div>`,
     name: "lazy box that loads a widget from the same site",

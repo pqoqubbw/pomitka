@@ -1,4 +1,4 @@
-import { parentOf } from "../core/el";
+import { matchesOf, parentOf } from "../core/el";
 import { filterSpill, flareOf } from "../core/fills";
 
 type Box = {
@@ -13,6 +13,9 @@ const NON_SPACE = /\S/u;
 const EDGE_SLACK = 1;
 
 const FIELDS: ReadonlySet<string> = new Set(["input", "select", "textarea"]);
+
+const CONTROLS =
+  'a[href], button, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="slider"], [role="tab"]';
 
 const OUT_OF_FLOW: ReadonlySet<string> = new Set([
   "absolute",
@@ -124,8 +127,8 @@ const upOf = (el: Element): Element | null => {
   return top instanceof ShadowRoot ? top.host : null;
 };
 
-const bearsText = (el: Element): boolean => {
-  if (FIELDS.has(el.localName)) {
+const bearsInk = (el: Element): boolean => {
+  if (FIELDS.has(el.localName) || matchesOf(el, CONTROLS)) {
     return true;
   }
 
@@ -143,7 +146,7 @@ const bearsText = (el: Element): boolean => {
 
 export type { Box };
 export {
-  bearsText,
+  bearsInk,
   boxOf,
   encloses,
   meets,
