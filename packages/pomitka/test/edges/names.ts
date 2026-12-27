@@ -115,6 +115,12 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "the picture is what names the control for people who see it"
   ),
   edge(
+    "accolade.com link named after what its icon hints at",
+    '<a id="a" href="/login" target="_blank" aria-label="Opens in a new tab"><svg width="13" height="13" role="presentation"></svg> Member Login</a><a id="b" href="/login" aria-label="Member Login, opens in a new tab"><svg width="13" height="13" role="presentation"></svg> Member Login</a><a id="c" href="/login" aria-label="Opens in a new tab"><svg width="13" height="13"></svg> Member Login</a>',
+    { "#a": "certain", "#b": "none", "#c": "none" },
+    "an icon marked as decoration says nothing, one without a mark may be part of the label"
+  ),
+  edge(
     "state words beside an icon that css draws",
     '<style>.i{width:16px;height:16px}.k::after{content:"";width:6px;height:6px;border:1px solid}</style><button id="a" aria-label="Notifications" style="display:inline-flex"><span class="i" style="background-color:currentColor;mask:linear-gradient(#000,#000)"></span><span>Fresh</span></button><button id="b" aria-label="Server status" style="display:flex"><i style="width:8px;height:8px;background:#0a0"></i><span>Online</span></button><button id="c" aria-label="Notifications" style="display:inline-flex"><i style="width:0;height:0;border:8px solid transparent;border-left-color:#000"></i><span>Paused</span></button><button id="d" class="k" aria-label="Notifications" style="display:inline-flex"><span>Paused</span></button><button id="e" aria-label="Purchase" style="display:inline-flex"><span>Buy now</span><i class="i" hidden></i></button>',
     { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "certain" },

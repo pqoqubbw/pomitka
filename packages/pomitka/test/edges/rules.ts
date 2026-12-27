@@ -223,6 +223,12 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
       why: "the row opens the mail and the star does something else",
     },
     {
+      expect: { "#a": "none" },
+      html: '<a href="?color=red" style="display:block;width:300px;height:36px"><input id="a" type="checkbox" tabindex="-1" aria-label="Red" style="appearance:none;width:14px;height:14px;pointer-events:none"> Red (12)</a>',
+      name: "check mark of a shop filter that is a link",
+      why: "the mark takes no taps, the link does",
+    },
+    {
       expect: { "#a": "review", "#b": "review" },
       html: '<style>.d{display:block;width:8px;height:8px;margin:0 0 8px;padding:0;border:0;background:#777}</style><button id="a" class="d" aria-label="Slide 1"></button><button id="b" class="d" aria-label="Slide 2"></button><div style="position:fixed;inset:0;pointer-events:none;background:rgba(0,0,0,.1)"><div style="position:absolute;inset:0;pointer-events:auto"></div></div>',
       name: "slide dots under a backdrop whose empty child takes the taps",

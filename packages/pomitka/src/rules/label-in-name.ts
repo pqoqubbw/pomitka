@@ -74,6 +74,9 @@ const STRUCTURE =
 
 const IMAGES = 'img, svg, picture, [role="img"]';
 
+const DECORATIVE =
+  '[aria-hidden="true"], svg[role="none" i], svg[role="presentation" i]';
+
 const INLINE: ReadonlySet<string> = new Set(["inline", "contents"]);
 
 const ICON_FONT = /icon|symbol|glyph|awesome|icomoon/iu;
@@ -328,7 +331,7 @@ const fitOf = (
 
 const isImage = (el: Element): boolean =>
   matchesOf(el, IMAGES) &&
-  attrOf(el, "aria-hidden") !== "true" &&
+  !matchesOf(el, DECORATIVE) &&
   !(el.localName === "img" && attrOf(el, "alt") === "");
 
 const collectChild = (
@@ -501,15 +504,11 @@ const holdsOnly = (at: Element, text: Text): boolean =>
   unmasked(getComputedStyle(at)) &&
   drawsNoPseudo(at, "::before") &&
   drawsNoPseudo(at, "::after") &&
-  [...at.children].every((kid) => {
-    if (kid.contains(text)) {
-      return holdsOnly(kid, text);
-    }
-
-    const { height, width } = kid.getBoundingClientRect();
-
-    return isInvisible(kid) || width === 0 || height === 0;
-  });
+  [...at.children].every((kid) =>
+    kid.contains(text)
+      ? holdsOnly(kid, text)
+      : getComputedStyle(kid).display === "none"
+  );
 
 const snug = (el: Element, text: Text): boolean => {
   if (OUT_OF_FLOW.has(getComputedStyle(el).position)) {

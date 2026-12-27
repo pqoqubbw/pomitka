@@ -16237,19 +16237,6 @@ const TALLEST = 2;
 
 const LINES = 3;
 
-const WHOLE_NUMBER = /^\d+$/u;
-
-const writtenOn = (img: HTMLImageElement, name: string): string => {
-  const inline = img.style.getPropertyValue(name);
-  const attribute = attrOf(img, name)?.trim() ?? "";
-
-  if (inline !== "") {
-    return inline;
-  }
-
-  return WHOLE_NUMBER.test(attribute) ? `${attribute}px` : "auto";
-};
-
 const askedFor = (
   img: HTMLImageElement,
   name: "height" | "max-width" | "width"
@@ -16260,7 +16247,7 @@ const askedFor = (
     const asked = img.computedStyleMap().get(name)?.toString() ?? "auto";
 
     return asked === "auto" && style.display === "inline"
-      ? writtenOn(img, name)
+      ? img.style.getPropertyValue(name) || asked
       : asked;
   }
 
@@ -16280,23 +16267,29 @@ const lengthOf = (asked: string, whole: number): number | null => {
   return PERCENT.test(asked) ? (leadingNumber(asked) * whole) / 100 : null;
 };
 
-const wraps = (el: Element, inner: DOMRect, ctx: RuleContext): boolean => {
-  const { cssFloat, display, position } = getComputedStyle(el);
+const PASSES = /^(?:contents|inline|table-.*)$/u;
+
+const HUGS = /^(?:inline|table)/u;
+
+const LINES_UP = /flex|grid/u;
+
+const wraps = (el: Element, inner: number, ctx: RuleContext): boolean => {
+  const style = getComputedStyle(el);
+  const { borderSpacing, cssFloat, display, position } = style;
   const above = flatParentOf(el);
 
-  if (above === null) {
-    return false;
+  if (above === null || PASSES.test(display)) {
+    return above !== null;
   }
 
+  const spare = display.endsWith("table") ? leadingNumber(borderSpacing) : 0;
+
   return (
-    display === "inline" ||
-    display === "contents" ||
-    ((display.startsWith("inline") ||
+    (HUGS.test(display) ||
       cssFloat !== "none" ||
       OUT_OF_FLOW.has(position) ||
-      getComputedStyle(above).display.includes("flex")) &&
-      boxIn(rectOf(el, ctx), getComputedStyle(el), "content-box").width <=
-        inner.width + 1)
+      LINES_UP.test(getComputedStyle(above).display)) &&
+    boxIn(rectOf(el, ctx), style, "content-box").width <= inner + spare * 2 + 1
   );
 };
 
@@ -16310,8 +16303,10 @@ const frameAround = (
   }
 
   let frame = flatParentOf(img);
+  let inner = box.width;
 
-  while (frame !== null && wraps(frame, box, ctx)) {
+  while (frame !== null && wraps(frame, inner, ctx)) {
+    inner = Math.max(inner, rectOf(frame, ctx).width);
     frame = flatParentOf(frame);
   }
 
@@ -16329,7 +16324,7 @@ const laterBox = (img: HTMLImageElement, ctx: RuleContext): DOMRect => {
   const height = askedFor(img, "height");
   const tall = PIXELS.test(height)
     ? leadingNumber(height)
-    : Math.max(wide * TALLEST, frame.height);
+    : Math.max(wide * TALLEST, height === "auto" ? 0 : frame.height);
   const left = Math.min(box.left, Math.max(frame.left, box.right - wide));
   const right = Math.max(box.right, box.left + wide);
   const rises =

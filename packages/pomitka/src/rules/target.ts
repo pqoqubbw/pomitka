@@ -1120,7 +1120,8 @@ const around = (t: Entry, other: Entry): boolean =>
   (!matchesOf(t.el, TOGGLES) || matchesOf(other.el, GOES)) &&
   Math.max(other.w - t.w, other.h - t.h) >= AA_SIZE * 2 &&
   matchesOf(other.el, PRESSED) &&
-  !sameDestination(t, other);
+  !sameDestination(t, other) &&
+  getComputedStyle(t.el).pointerEvents !== "none";
 
 const unrelated = (t: Entry, other: Entry): boolean =>
   !other.el.isConnected ||

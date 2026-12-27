@@ -1,4 +1,5 @@
 import { rgbaOf } from "../core/color";
+import { viewportFlow } from "../core/cover";
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
 import { flatParentOf, parentOf, upOf } from "../core/el";
@@ -919,6 +920,22 @@ const visitSticky = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
   }
 };
 
+const sticks = (el: Element): boolean => {
+  for (let node = upOf(el); node !== null; node = upOf(node)) {
+    const style = getComputedStyle(node);
+
+    if (viewportFlow(node)) {
+      return true;
+    }
+
+    if (style.overflowX !== "clip" && clips(style)) {
+      return scrollable(node, style);
+    }
+  }
+
+  return true;
+};
+
 const addScroller = (node: Element, walk: Walk) => {
   if (walk.sticky) {
     walk.loose = true;
@@ -972,7 +989,7 @@ const walkChain = (el: Element, stop: Element | null = null) => {
       break;
     }
 
-    if (style.position === "sticky") {
+    if (style.position === "sticky" && sticks(node)) {
       visitSticky(node, style, walk);
     } else if (walk.sticky && clips(style)) {
       walk.loose = true;

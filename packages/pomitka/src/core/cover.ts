@@ -4865,24 +4865,31 @@ const pennedApart = (
   );
 };
 
+const MAX_INSIDE = 1000;
+
+const takesTap = (el: Element): boolean => {
+  if (el.shadowRoot !== null) {
+    return true;
+  }
+
+  const { height, width } = el.getBoundingClientRect();
+
+  return (
+    width > 0 && height > 0 && getComputedStyle(el).pointerEvents !== "none"
+  );
+};
+
 const newTaken = (): Map<Element, boolean> => new Map();
 
 const takesTaps = (pin: Element, ctx: RuleContext): boolean => {
-  const known = ctx.slice("cover:taps", newTaken);
+  const known = ctx.pass("cover:taps", newTaken);
   let taken = known.get(pin);
 
   if (taken === undefined) {
-    taken = [pin, ...pin.querySelectorAll("*")].some((el) => {
-      if (el.shadowRoot !== null) {
-        return true;
-      }
+    const inside = pin.querySelectorAll("*");
 
-      const { height, width } = el.getBoundingClientRect();
-
-      return (
-        width > 0 && height > 0 && getComputedStyle(el).pointerEvents !== "none"
-      );
-    });
+    taken =
+      inside.length > MAX_INSIDE || takesTap(pin) || [...inside].some(takesTap);
 
     known.set(pin, taken);
   }
