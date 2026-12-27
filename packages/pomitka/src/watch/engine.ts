@@ -1,6 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { tick } from "../core/clock";
-import { standsStill, veilsMoved } from "../core/cover";
+import { coverReads, standsStill, veilsMoved } from "../core/cover";
 import { uncrossed } from "../core/crossed";
 import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
@@ -158,7 +158,7 @@ type Prepare = NonNullable<Rule["prepare"]>;
 
 type Publish = "batch" | "core" | "done";
 
-type Seat = "go" | "later" | "retry" | "stop";
+type Seat = "go" | "loose" | "retry" | "stop";
 
 type PageRun = "aborted" | "clean" | "shaken";
 
@@ -206,9 +206,9 @@ const STALL_MS = 100;
 const ENDING_BUDGET_MS = 5000;
 const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
-const RELAYS = 8;
+const RELAYS = 4;
 const RELAY_TRIES = 3;
-const FORCED_RELAYS = 16;
+const PROOFS = 16;
 const RELAY_MS = 4000;
 const CONFIRM_WEIGHT = 32;
 const TIMELINE_CAP = 120;
@@ -925,7 +925,11 @@ const createEngine = (options: EngineOptions): Engine => {
   let mutations = 0;
   let relays = 0;
   let relaysFrom = 0;
-  const strays = new WeakMap<Element, number>();
+  let relayRoom = RELAYS;
+  let proofs = 0;
+  let strayedAt = Number.NEGATIVE_INFINITY;
+  const strays = new WeakMap<Element, { at: number; tries: number }>();
+  let freshIndex = false;
   const drifters = new Set<Element>();
   let drifterTimer = 0;
   let removals = 0;
@@ -1811,18 +1815,39 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const noteStray = (): void => {
+    const now = performance.now();
+    const calm = now - strayedAt > RELAY_MS;
+
+    if (calm) {
+      relayRoom = RELAYS;
+    } else if (now - relaysFrom > RELAY_MS && relays >= relayRoom) {
+      relayRoom = Math.floor(relayRoom / 2);
+    }
+
+    if (calm || now - relaysFrom > RELAY_MS) {
+      relaysFrom = now;
+      relays = 0;
+      proofs = 0;
+    }
+
+    strayedAt = now;
+  };
+
+  const wakeDrifters = (): void => {
+    window.clearTimeout(drifterTimer);
+    drifterTimer = 0;
+
+    for (const drifter of drifters) {
+      markDirty(drifter);
+    }
+
+    drifters.clear();
+  };
+
   const waitForRest = (el: Element): void => {
     drifters.add(el);
-
-    drifterTimer ||= window.setTimeout(() => {
-      drifterTimer = 0;
-
-      for (const drifter of drifters) {
-        markDirty(drifter);
-      }
-
-      drifters.clear();
-    }, RELAY_MS);
+    drifterTimer ||= window.setTimeout(wakeDrifters, RELAY_MS);
   };
 
   const seatFor = (el: Element, work: PassWork): Seat => {
@@ -1830,36 +1855,31 @@ const createEngine = (options: EngineOptions): Engine => {
       return "go";
     }
 
+    const stray = strays.get(el);
+
     if (standsStill(el, ctx)) {
+      if (stray !== undefined && performance.now() - stray.at < RELAY_MS) {
+        return "loose";
+      }
+
       strays.delete(el);
 
       return "go";
     }
 
-    const tries = strays.get(el) ?? 0;
-    const now = performance.now();
+    const tries = stray?.tries ?? 0;
 
-    strays.set(el, tries + 1);
+    noteStray();
+    strays.set(el, { at: strayedAt, tries: tries + 1 });
 
-    if (now - relaysFrom > RELAY_MS) {
-      relaysFrom = now;
-      relays = 0;
-    }
-
-    if (relays < (tries >= RELAY_TRIES ? FORCED_RELAYS : RELAYS)) {
+    if (tries < RELAY_TRIES && relays < relayRoom) {
       relays += 1;
       relaid();
 
-      return tries >= RELAY_TRIES * 2 ? "go" : "retry";
+      return "retry";
     }
 
-    if (tries >= RELAY_TRIES * 2) {
-      waitForRest(el);
-    } else {
-      markDirty(el);
-    }
-
-    return "later";
+    return "loose";
   };
 
   const pauseWork = async (): Promise<void> => {
@@ -2084,24 +2104,74 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const proven = (rule: Rule, el: Element): Finding[] => {
+    const reads = coverReads();
+    const undo = rule.recall?.(el, ctx);
+    const found = toList(runChecked(rule, el));
+
+    if (
+      coverReads() === reads ||
+      !found.some(({ tier }) => tier === "certain") ||
+      (freshIndex && standsStill(el, ctx))
+    ) {
+      return found;
+    }
+
+    const known = found.flatMap((finding): Finding[] => {
+      if (finding.tier !== "certain") {
+        return [finding];
+      }
+
+      const before = store.get(keyOf(el, shadowSafe(rule, el, finding)));
+
+      if (before?.tier !== "certain") {
+        return [];
+      }
+
+      return [before.data ? { ...finding, data: before.data } : finding];
+    });
+
+    if (
+      known.length === found.length &&
+      known.every(({ data }, at) => sameData(data, found[at]?.data))
+    ) {
+      return found;
+    }
+
+    undo?.();
+
+    if (proofs < PROOFS) {
+      proofs += 1;
+      relaid();
+      freshIndex = true;
+
+      microtask(() => {
+        freshIndex = false;
+      });
+
+      return toList(runChecked(rule, el));
+    }
+
+    waitForRest(el);
+
+    return known;
+  };
+
   const runAll = (
     el: Element,
     rules: readonly Rule[],
-    work: PassWork
+    work: PassWork,
+    loose: boolean
   ): void => {
     for (const rule of rules) {
       if (restingHeld(rule, el)) {
         continue;
       }
 
-      const result = runChecked(rule, el);
+      const found = loose ? proven(rule, el) : toList(runChecked(rule, el));
 
-      if (Array.isArray(result)) {
-        for (const finding of result) {
-          place(el, rule, finding, work.draft, work.confirmations);
-        }
-      } else if (result) {
-        place(el, rule, result, work.draft, work.confirmations);
+      for (const finding of found) {
+        place(el, rule, finding, work.draft, work.confirmations);
       }
     }
   };
@@ -2118,7 +2188,12 @@ const createEngine = (options: EngineOptions): Engine => {
     clearKeys(el, work.draft, restyleOnly ? work.styleRules : work.rules);
 
     if (!isClobbered(el) && !isStubbed(el)) {
-      runAll(el, (restyleOnly ? work.stylePlan : work.elementPlan)(el), work);
+      runAll(
+        el,
+        (restyleOnly ? work.stylePlan : work.elementPlan)(el),
+        work,
+        false
+      );
     }
   };
 
@@ -2141,7 +2216,8 @@ const createEngine = (options: EngineOptions): Engine => {
   const checkOne = (
     el: Element,
     work: PassWork,
-    restyleOnly: boolean
+    restyleOnly: boolean,
+    loose: boolean
   ): void => {
     if (isStubbed(el)) {
       return;
@@ -2168,7 +2244,7 @@ const createEngine = (options: EngineOptions): Engine => {
       const plan = restyled ? work.stylePlan : work.elementPlan;
       const rules = isClobbered(el) || isStubbed(el) ? [] : plan(el);
 
-      runAll(el, rules, work);
+      runAll(el, rules, work, loose);
       work.later.els.push(el);
       work.later.ranks.push(visits);
       work.later.styleOnly.push(restyled);
@@ -2207,8 +2283,8 @@ const createEngine = (options: EngineOptions): Engine => {
         return false;
       }
 
-      if (seat === "go" && !work.done.has(el)) {
-        checkOne(el, work, walkRestyle);
+      if (!work.done.has(el)) {
+        checkOne(el, work, walkRestyle, seat === "loose");
       }
 
       if (work.rankAll) {
@@ -2745,9 +2821,7 @@ const createEngine = (options: EngineOptions): Engine => {
       if (el && !work.done.has(el)) {
         work.done.add(el);
 
-        if (seat === "go") {
-          checkOne(el, work, walkRestyle);
-        }
+        checkOne(el, work, walkRestyle, seat === "loose");
       }
 
       if (due()) {
@@ -4964,6 +5038,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     drainRecords();
     onRecords(takeRecords());
+    wakeDrifters();
 
     if (pageStale || damage.size > 0) {
       geometry = true;
@@ -5110,6 +5185,7 @@ const createEngine = (options: EngineOptions): Engine => {
       endingSoon() ||
       stillEnding() ||
       carry !== null ||
+      drifters.size > 0 ||
       holding(),
     refresh,
     rescan,

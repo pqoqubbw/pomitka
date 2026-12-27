@@ -2410,8 +2410,14 @@ const kept = (ctx: RuleContext): Index | null => {
   return null;
 };
 
+const READS = { count: 0 };
+
+const coverReads = (): number => READS.count;
+
 const indexOf = (ctx: RuleContext): Index => {
   const box = boxOfPass(ctx);
+
+  READS.count += 1;
 
   if (box.index === null) {
     if (box.defer) {
@@ -6892,6 +6898,7 @@ export {
   coverHolds,
   drawnBox,
   coverNow,
+  coverReads,
   freed,
   freeOf,
   homeRect,

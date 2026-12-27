@@ -18,6 +18,10 @@ const RENDER_MS = 80;
 const MOVING_CARDS = 400;
 const MOVING_FRAMES = 240;
 const STEP_PX = 45;
+const SLOW_STEP_PX = 5;
+const MOVING_BUTTONS = 300;
+const ROWS = 2000;
+const FULL_CHECK_MS = 10_000;
 const LOOP_PX = 3000;
 
 const live: Instance[] = [];
@@ -149,6 +153,28 @@ const memoryProbe = (
       },
       scope: "element",
     },
+  };
+};
+
+const keepMoving = (track: Element | null): (() => void) => {
+  let frame = 0;
+  let moves = 0;
+
+  const move = (): void => {
+    moves += 1;
+
+    track?.setAttribute(
+      "style",
+      `display: flex; transform: translateX(${-(moves * SLOW_STEP_PX) % LOOP_PX}px)`
+    );
+
+    frame = requestAnimationFrame(move);
+  };
+
+  move();
+
+  return () => {
+    cancelAnimationFrame(frame);
   };
 };
 
@@ -320,6 +346,37 @@ describe("a page that never settles", () => {
     }
 
     expect([...failed]).not.toContain("contrast certain");
+  });
+
+  it("finds every unnamed button in a row that never stops, and drops each one once it has a name", async () => {
+    const card =
+      '<div style="position: relative; flex: none; width: 100px; height: 60px; background: #eee"><button></button></div>';
+
+    document.body.innerHTML = `<main style="overflow: hidden"><div id="track" style="display: flex">${card.repeat(MOVING_BUTTONS)}</div>${'<div style="background: #fafafa">row</div>'.repeat(ROWS)}</main>`;
+
+    const stop = keepMoving(document.querySelector("#track"));
+
+    try {
+      const instance = createPomitka({ rules: [contrast, name] });
+
+      live.push(instance);
+
+      await expect(instance.settled(FULL_CHECK_MS)).resolves.toBe(true);
+
+      expect(tiersOf(instance)).toStrictEqual(
+        Array.from({ length: MOVING_BUTTONS }, () => "name certain")
+      );
+
+      for (const button of document.querySelectorAll("button")) {
+        button.setAttribute("aria-label", "Open");
+      }
+
+      await expect
+        .poll(() => tiersOf(instance), { interval: 50, timeout: FULL_CHECK_MS })
+        .toStrictEqual([]);
+    } finally {
+      stop();
+    }
   });
 
   it("never measures from a place the page had before it scrolled", async () => {

@@ -151,6 +151,7 @@ type Rule = {
   watch?: (ctx: LiveContext) => () => void;
   confirm?: (el: Element, ctx: RuleContext) => boolean | string;
   dropped?: (el: Element, ctx: RuleContext) => void;
+  recall?: (el: Element, ctx: RuleContext) => () => void;
   headline?: (issue: Issue) => string;
   value?: (issue: Issue) => string;
   fix?: (issue: Issue) => Fix;

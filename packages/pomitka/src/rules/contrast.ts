@@ -14349,6 +14349,19 @@ const remember = (
   return found;
 };
 
+const recall = (el: Element, ctx: RuleContext): (() => void) => {
+  const kept = keptOf(ctx);
+  const before = kept.get(el);
+
+  return () => {
+    if (before === undefined) {
+      kept.delete(el);
+    } else {
+      kept.set(el, before);
+    }
+  };
+};
+
 const rangeOutcome = (
   el: Element,
   states: readonly State[],
@@ -18291,6 +18304,7 @@ const contrast: Rule = {
     wcag: "1.4.3",
   },
   prepare: prepareCssAndCover,
+  recall,
   scope: "element",
   value,
 };
