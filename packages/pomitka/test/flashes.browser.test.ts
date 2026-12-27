@@ -16,6 +16,7 @@ const CSS = `
 @keyframes dim { from { background-color: #000 } to { background-color: #111 } }
 @keyframes pale { from { background-color: #fff } to { background-color: #f0f0f0 } }
 @keyframes red { 0%, 50% { background-color: rgb(255, 0, 0) } 51%, 100% { background-color: rgb(127, 127, 127) } }
+@keyframes flicker { 0%, 50% { filter: brightness(1) } 51%, 100% { filter: brightness(0.2) } }
 @keyframes spin { to { transform: rotate(360deg) } }
 @keyframes pulse { 50% { opacity: 0.5 } }
 .big { width: 400px; height: 300px; background: #000 }
@@ -88,13 +89,14 @@ describe("live flash check", () => {
     document.body.replaceChildren();
   });
 
-  it("flags large blinks, fades, red flashes and script animations, and asks about blinking text", async () => {
+  it("flags large blinks, fades, red flashes and script animations, and asks about filters and blinking text", async () => {
     const current = await run(
       [
         `<div id="blink" class="big fast" style="${STACK}"></div>`,
         `<div id="fade" class="big" style="${STACK}; animation: fade 0.1s infinite alternate"></div>`,
         `<div id="red" class="big" style="${STACK}; animation: red 0.2s infinite"></div>`,
         `<div id="script" class="big" style="${STACK}"></div>`,
+        `<div id="shade" class="big" style="${STACK}; animation: flicker 0.2s infinite"></div>`,
         `<p id="text" class="fast" style="${STACK}; width: 400px; height: 300px; margin: 0">${"warning ".repeat(80)}</p>`,
       ].join(""),
       "aa",
@@ -119,6 +121,7 @@ describe("live flash check", () => {
         "fade:certain:2.3.1:general",
         "red:certain:2.3.1:red",
         "script:certain:2.3.1:general",
+        "shade:review:2.3.1:general",
         "text:review:2.3.1:general",
       ]);
   });
