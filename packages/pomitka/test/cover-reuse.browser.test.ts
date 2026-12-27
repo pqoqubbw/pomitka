@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { mightBeCovered } from "../src/core/cover";
+import { target } from "../src/rules/target";
 import type { RuleContext } from "../src/types";
 import { createWorld } from "../src/watch/world";
 
@@ -12,6 +13,8 @@ const OBSERVED = {
   childList: true,
   subtree: true,
 } as const;
+
+const ELEMENTS_A_SLICE = 32;
 
 const FIXTURE = `
   <div style="width: 200px; font: 16px/20px sans-serif">
@@ -221,5 +224,37 @@ describe("world ledger", () => {
     pass();
     expect(world.touched(styled)).toBeNull();
     observer.disconnect();
+  });
+
+  it("never pairs a target measured before the page moved with one measured after", () => {
+    const button =
+      '<button aria-label="step" style="position: absolute; left: 0; width: 20px; height: 20px; padding: 0; border: 0"></button>';
+    const row = `<div style="position: relative; height: 100px">${button}${"<i></i>".repeat(ELEMENTS_A_SLICE)}</div>`;
+    const stops = 12;
+
+    const verdicts = Array.from({ length: stops }, (_, stop) => {
+      document.body.innerHTML = `<style>.banner { height: 100px }</style><div class="banner"></div>${row.repeat(4)}`;
+
+      const { ctx, observer } = setup();
+      const [rule] =
+        document.body.querySelector("style")?.sheet?.cssRules ?? [];
+      const steps = target.steps?.(document.body, ctx);
+
+      let step = steps?.next();
+
+      for (let at = 0; step?.done === false; at += 1) {
+        if (at === stop && rule instanceof CSSStyleRule) {
+          rule.style.height = "0";
+        }
+
+        step = steps?.next();
+      }
+
+      observer.disconnect();
+
+      return step?.value;
+    });
+
+    expect(verdicts).toStrictEqual(verdicts.map(() => []));
   });
 });

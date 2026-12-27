@@ -31,6 +31,7 @@ import { escapeOf, holds } from "../core/holds";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
+import { CHANGED_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import { mayResize, skippedIn } from "../core/skipped";
 import type {
@@ -310,6 +311,7 @@ type Reading = {
   width: number;
   sx: number;
   sy: number;
+  pairs: Map<Element, readonly [Entry, Entry]>;
 };
 
 const look = (reading: Reading): void => {
@@ -2409,6 +2411,7 @@ const judge = function* judge(
 
     if (conflict) {
       decided = true;
+      reading.pairs.set(t.el, [t, conflict.other]);
 
       const equivalents = yield* indexFor(AA_SIZE);
 
@@ -2558,6 +2561,7 @@ const newReading = (): Reading => {
     frames: new Map(),
     height: root.scrollHeight,
     hits: 0,
+    pairs: new Map(),
     sx: scrollX,
     sy: scrollY,
     view,
@@ -2723,21 +2727,46 @@ const replay = function* replay(
   return state.memo.findings.map((finding) => ({ ...finding }));
 };
 
-const steps = function* steps(
-  root: Element,
-  ctx: RuleContext
-): Generator<number | undefined, Finding[], undefined> {
-  const known = yield* replay(root, ctx);
+const RETRIES = 2;
 
-  if (known) {
-    return known;
+const partedBy = ([t, other]: readonly [Entry, Entry]): boolean => {
+  const a = t.el.getBoundingClientRect();
+  const b = other.el.getBoundingClientRect();
+
+  return !(
+    near(a.left - b.left, t.x - other.x) && near(a.top - b.top, t.y - other.y)
+  );
+};
+
+const doubted = (finding: Finding, parted: ReadonlySet<Element>): Finding =>
+  finding.node && parted.has(finding.node)
+    ? { ...finding, reason: CHANGED_REASON, tier: "review" }
+    : finding;
+
+type Measured = { found: Finding[]; parted: ReadonlySet<Element> };
+
+const partedIn = (
+  out: readonly Finding[],
+  reading: Reading
+): ReadonlySet<Element> => {
+  const parted = new Set<Element>();
+
+  for (const { node, tier } of out) {
+    const pair = node && tier === "certain" ? reading.pairs.get(node) : null;
+
+    if (node && pair && partedBy(pair)) {
+      parted.add(node);
+    }
   }
 
-  STATES.delete(ctx);
+  return parted;
+};
 
-  const mark = ctx.world?.mark() ?? null;
-  const reading = newReading();
-  const { sx, sy } = reading;
+const entriesOf = function* entriesOf(
+  root: Element,
+  reading: Reading,
+  ctx: RuleContext
+): Generator<number | undefined, Entry[], undefined> {
   const entries: Entry[] = [];
   const walker = DOC.createTreeWalker(document, root, NodeFilter.SHOW_ELEMENT);
 
@@ -2762,6 +2791,19 @@ const steps = function* steps(
     }
   }
 
+  return entries;
+};
+
+const measure = function* measure(
+  root: Element,
+  ctx: RuleContext
+): Generator<number | undefined, Measured, undefined> {
+  STATES.delete(ctx);
+
+  const mark = ctx.world?.mark() ?? null;
+  const reading = newReading();
+  const { sx, sy } = reading;
+  const entries = yield* entriesOf(root, reading, ctx);
   const grid: Grid = new Map();
 
   yield* buildGrid(entries, grid);
@@ -2805,7 +2847,32 @@ const steps = function* steps(
     vw: innerWidth,
   });
 
-  return out;
+  return { found: out, parted: partedIn(out, reading) };
+};
+
+const steps = function* steps(
+  root: Element,
+  ctx: RuleContext
+): Generator<number | undefined, Finding[], undefined> {
+  const known = yield* replay(root, ctx);
+
+  if (known) {
+    return known;
+  }
+
+  for (let left = RETRIES; ; left -= 1) {
+    const { found, parted } = yield* measure(root, ctx);
+
+    if (parted.size === 0) {
+      return found;
+    }
+
+    if (left === 0) {
+      STATES.delete(ctx);
+
+      return found.map((finding) => doubted(finding, parted));
+    }
+  }
 };
 
 const pageBox = (rect: DOMRect): Box => ({

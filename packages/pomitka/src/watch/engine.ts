@@ -32,7 +32,7 @@ import { ENDING_MS, leftOf, tints } from "../core/motion";
 import { NATIVE_PROMISE, indexed } from "../core/native";
 import { picturesOn } from "../core/pictured";
 import { imagesLoading } from "../core/pixels";
-import { OVERLAP_REASON } from "../core/reasons";
+import { CHANGED_REASON, OVERLAP_REASON } from "../core/reasons";
 import { createSlicer, nextFrame } from "../core/schedule";
 import { truncate } from "../core/text";
 import { LEVEL_RANK, NEW_IN_22, NOT_IN_21_REASON } from "../core/wcag";
@@ -158,6 +158,8 @@ type Prepare = NonNullable<Rule["prepare"]>;
 
 type Publish = "batch" | "core" | "done";
 
+type Seat = "go" | "later" | "retry" | "stop";
+
 type PageRun = "aborted" | "clean" | "shaken";
 
 type Frame = {
@@ -206,6 +208,7 @@ const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
 const RELAYS = 8;
 const RELAY_TRIES = 3;
+const RELAY_MS = 4000;
 const CONFIRM_WEIGHT = 32;
 const TIMELINE_CAP = 120;
 const DEFAULT_TARGET_SIZE = 24;
@@ -298,8 +301,6 @@ const SKIPPED_OPTIONS = {
   checkVisibilityCSS: true,
   visibilityProperty: true,
 } as CheckVisibilityOptions;
-
-const CHANGED_REASON = "the page changed while it was measured";
 
 const wait = async (ms: number): Promise<void> => {
   await new NATIVE_PROMISE((resolve) => {
@@ -918,6 +919,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let changeId = 1;
   let mutations = 0;
   let relays = 0;
+  let relaysFrom = 0;
   const strays = new WeakMap<Element, number>();
   let removals = 0;
   let restyledAll = Number.NEGATIVE_INFINITY;
@@ -1798,31 +1800,42 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const putOff = (el: Element): boolean => {
+  const seatFor = (el: Element, work: PassWork): Seat => {
+    if (work.done.has(el)) {
+      return "go";
+    }
+
     if (standsStill(el, ctx)) {
       strays.delete(el);
 
-      return false;
+      return "go";
     }
 
     const tries = strays.get(el) ?? 0;
 
     strays.set(el, tries + 1);
 
-    if (tries >= RELAY_TRIES) {
-      return false;
+    if (tries >= RELAY_TRIES * 2) {
+      return "go";
     }
 
-    if (relays < RELAYS) {
+    const now = performance.now();
+
+    if (now - relaysFrom > RELAY_MS) {
+      relaysFrom = now;
+      relays = 0;
+    }
+
+    if (relays < RELAYS || tries >= RELAY_TRIES) {
       relays += 1;
       relaid();
 
-      return false;
+      return "retry";
     }
 
     markDirty(el);
 
-    return true;
+    return "later";
   };
 
   const pauseWork = async (): Promise<void> => {
@@ -2160,13 +2173,17 @@ const createEngine = (options: EngineOptions): Engine => {
     work: PassWork
   ): Promise<boolean> => {
     for (const el of elements) {
-      const later = !work.done.has(el) && putOff(el);
+      let seat = unprepared(work) ? "retry" : seatFor(el, work);
 
-      if (unprepared(work) && !(await readyFor(el, work))) {
+      if (seat === "retry") {
+        seat = await seated(el, work);
+      }
+
+      if (seat === "stop") {
         return false;
       }
 
-      if (!later && !work.done.has(el)) {
+      if (seat === "go" && !work.done.has(el)) {
         checkOne(el, work, walkRestyle);
       }
 
@@ -2671,19 +2688,42 @@ const createEngine = (options: EngineOptions): Engine => {
     return await ready(rules, work.pending);
   };
 
-  const checkViewport = async (work: PassWork): Promise<boolean> => {
-    for (const el of nearViewport(root)) {
-      if (el && !work.done.has(el) && putOff(el)) {
-        work.done.add(el);
+  const seated = async (el: Element, work: PassWork): Promise<Seat> => {
+    for (;;) {
+      if (unprepared(work) && !(await readyFor(el, work))) {
+        return "stop";
       }
 
-      if (el && unprepared(work) && !(await readyFor(el, work))) {
+      const seat = seatFor(el, work);
+
+      if (seat !== "retry") {
+        return seat;
+      }
+    }
+  };
+
+  const checkViewport = async (work: PassWork): Promise<boolean> => {
+    for (const el of nearViewport(root)) {
+      let seat: Seat = "go";
+
+      if (el) {
+        seat = unprepared(work) ? "retry" : seatFor(el, work);
+      }
+
+      if (el && seat === "retry") {
+        seat = await seated(el, work);
+      }
+
+      if (seat === "stop") {
         return false;
       }
 
       if (el && !work.done.has(el)) {
         work.done.add(el);
-        checkOne(el, work, walkRestyle);
+
+        if (seat === "go") {
+          checkOne(el, work, walkRestyle);
+        }
       }
 
       if (due()) {
@@ -3838,7 +3878,6 @@ const createEngine = (options: EngineOptions): Engine => {
     running = true;
     stats.checking = true;
     options.onCheck?.();
-    relays = 0;
     passMemo.clear();
     prepared.clear();
     retried.clear();

@@ -104,6 +104,8 @@ const WORDS = "<p>Plain words between the cards</p>".repeat(FILLERS);
 
 const PINNED = `<div style="position: relative; height: 1000px; background: #fff"><div style="position: sticky; top: 0; height: 100px; background: #222"></div><p data-expect="contrast:review" style="position: absolute; left: 12px; top: 20px; margin: 0; font: 16px/24px sans-serif; color: #fff">White words on a sticky bar</p></div><div style="height: 2000px"></div>`;
 
+const UNDER_BAR = `<div style="position: relative; background: #fff"><div style="position: absolute; inset: 0; height: 90px; background: #222"></div><nav style="position: sticky; top: 0; font: 16px/24px sans-serif"><i class="grow"></i><a href="#pricing" data-expect-webkit="contrast:review" style="color: #fff">Pricing for teams</a></nav><div style="height: 600px"></div></div>`;
+
 const GROWING: readonly (readonly [string, string, number])[] = [
   [
     "the page grows",
@@ -123,6 +125,11 @@ const GROWING: readonly (readonly [string, string, number])[] = [
   [
     "the page grows above a sticky bar",
     `${LATE_BOX}${onDark("first")}${GROW}${WORDS}${PINNED}`,
+    100,
+  ],
+  [
+    "the page grows above a bar that sticks",
+    `${LATE_BOX}${onDark("first")}${UNDER_BAR}`,
     100,
   ],
 ];

@@ -103,6 +103,8 @@ type Pinned = {
   below: boolean;
   full: boolean;
   fixed: boolean;
+  outer: Island;
+  seat: string;
   veil: boolean;
 };
 
@@ -2021,6 +2023,8 @@ const visit = (
       el,
       fixed,
       full,
+      outer: walk.island,
+      seat: seatOf(el, walk.island),
       veil: big && fixed && veilsView(el, s, { full, r }, ctx),
     });
   } else if (s.display !== "contents") {
@@ -2232,6 +2236,33 @@ const strayed = ({ at, el, island }: Paint): boolean => {
   return Math.abs(left + x - at.x) > SLACK || Math.abs(top + y - at.y) > SLACK;
 };
 
+const seatOf = (el: Element, island: Island): string => {
+  const seat = parentOf(el);
+
+  if (seat === null) {
+    return "";
+  }
+
+  const { height, left, top, width } = seat.getBoundingClientRect();
+  const { x, y } = islandOrigin(island);
+
+  return [left + x, top + y, width, height, seat.scrollWidth, seat.scrollHeight]
+    .map(Math.round)
+    .join(" ");
+};
+
+const underRoaming = (el: Element, index: Index): boolean => {
+  const roaming = roamingOf(index);
+
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    if (roaming.has(at)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const standsStill = (el: Element, ctx: RuleContext): boolean => {
   const { index } = boxOfPass(ctx);
 
@@ -2240,14 +2271,21 @@ const standsStill = (el: Element, ctx: RuleContext): boolean => {
   }
 
   const held = paintsOf(index);
-  let paint = held.get(el);
+  let at: Island = el;
 
-  while (paint !== undefined) {
-    if (paint.el.isConnected && strayed(paint)) {
-      return !still(paint.el, index);
+  while (at !== null && at.isConnected) {
+    const node: Element = at;
+    const pin = index.pinned.find((item) => item.el === node);
+    const paint = pin ? undefined : held.get(node);
+
+    if (
+      (paint && strayed(paint)) ||
+      (pin && pin.seat !== seatOf(node, pin.outer))
+    ) {
+      return underRoaming(node, index);
     }
 
-    paint = paint.island === null ? undefined : held.get(paint.island);
+    at = pin ? pin.outer : (paint?.island ?? null);
   }
 
   return true;
