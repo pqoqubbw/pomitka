@@ -286,7 +286,8 @@ const PICTURE = /url\(|image-set\(|inherit|var\(|env\(/u;
 
 const pictures = (style: CSSStyleDeclaration): boolean =>
   PICTURE.test(style.getPropertyValue("background")) ||
-  PICTURE.test(style.getPropertyValue("background-image"));
+  PICTURE.test(style.getPropertyValue("background-image")) ||
+  PICTURE.test(style.getPropertyValue("content"));
 
 const hostsIn = (
   doc: Document,

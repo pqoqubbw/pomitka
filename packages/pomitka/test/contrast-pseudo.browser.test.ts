@@ -79,6 +79,9 @@ const mock = (id: string, place: string): string =>
 const filmOf = (peak: number): string =>
   `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 ${peak} 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
 
+const picture = (width: number, height: number): string =>
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${height}'%3E%3Crect width='${width}' height='${height}' fill='%23102030'/%3E%3C/svg%3E")`;
+
 describe("contrast with pseudo-element fills", () => {
   afterEach(() => {
     for (const engine of engines.splice(0)) {
@@ -1026,6 +1029,86 @@ describe("contrast with pseudo-element fills", () => {
       "back:review:a pseudo-element paints over or under the text",
       "low:review:a pseudo-element paints over or under the text",
       "tight:review:a pseudo-element paints over or under the text",
+    ]);
+  });
+
+  it("asks about text over a picture in content, and keeps the verdict beside one", async () => {
+    document.body.innerHTML = `
+      <style>
+        section { position: relative; background: #fff; ${FONT} }
+        section p { margin: 0; color: #aebccc; }
+        .under p { position: relative; }
+        .url::before { content: ${picture(900, 60)}; position: absolute; left: 0; top: 0; }
+        .named::before { content: ${picture(900, 60)} / "Waves"; position: absolute; left: 0; top: 0; }
+        .drawn::before { content: linear-gradient(#102030, #102030); position: absolute; left: 0; top: 0; width: 400px; height: 60px; }
+        .stacked { display: grid; }
+        .stacked::before { content: ${picture(900, 60)}; grid-area: 1 / 1; }
+        .stacked p { grid-area: 1 / 1; }
+        .words::before { content: "url(a.png)"; position: absolute; left: 0; top: 40px; }
+        .words { padding-bottom: 60px; }
+        .row { display: flex; gap: 8px; }
+        .row::before { content: ${picture(16, 16)}; }
+        .far p { padding-left: 40px; }
+        .far::before { content: ${picture(16, 16)}; position: absolute; left: 0; top: 0; }
+        #inline::before { content: ${picture(16, 16)}; margin-right: 6px; }
+      </style>
+      <section class="under url"><p id="url">Read our guide</p></section>
+      <section class="under named"><p id="named">Read our guide</p></section>
+      <section class="under drawn"><p id="drawn">Read our guide</p></section>
+      <section class="under stacked"><p id="stacked">Read our guide</p></section>
+      <section class="words"><p id="words">Read our guide</p></section>
+      <section class="row"><p id="row">Read our guide</p></section>
+      <section class="under far"><p id="far">Read our guide</p></section>
+      <section><p id="inline">Read our guide</p></section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "drawn:review:a pseudo-element paints over or under the text",
+      "far:certain:",
+      "inline:certain:",
+      "named:review:a pseudo-element paints over or under the text",
+      "row:certain:",
+      "stacked:review:a pseudo-element paints over or under the text",
+      "url:review:a pseudo-element paints over or under the text",
+      "words:certain:",
+    ]);
+  });
+
+  it("reads the pseudo-element of a wrapper with display: contents", async () => {
+    document.body.innerHTML = `
+      <style>
+        section { position: relative; margin-bottom: 8px; background: #fff; ${FONT} }
+        section div { display: contents; }
+        section p { position: relative; margin: 0; }
+        section div::before { content: ""; position: absolute; }
+        .dark div::before { inset: 0; background: #102030; }
+        .pale div::before { inset: 0; background: #fafafa; }
+        .bar div::before { left: -10px; top: 0; bottom: 0; width: 4px; background: #102030; }
+        .line div::before { position: static; display: block; height: 4px; background: #102030; }
+      </style>
+      <section class="dark"><div><p id="light-on-dark" style="color: #aebccc">Read our guide</p></div></section>
+      <section class="dark"><div><p id="dark-on-dark" style="color: #333">Read our guide</p></div></section>
+      <section class="pale"><div><p id="dark-on-pale" style="color: #333">Read our guide</p></div></section>
+      <section class="pale"><div><p id="light-on-pale" style="color: #aebccc">Read our guide</p></div></section>
+      <section class="bar"><div><p id="bar" style="color: #aebccc">Read our guide</p></div></section>
+      <section class="line"><div><p id="line" style="color: #aebccc">Read our guide</p></div></section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "bar:certain:",
+      "dark-on-dark:certain:",
+      "light-on-pale:certain:",
+      "line:certain:",
     ]);
   });
 

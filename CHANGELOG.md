@@ -66,6 +66,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer asks about text far from a thin decorative line that has a soft shadow. On gmass.co a dotted line runs down the whole page, and an answer turned into a question once the line appeared.
 - `contrast` asks about text that an animated drawing can cross. The answer used to depend on where the drawing stood during the check. A drawing that only pulses, turns in place or moves too little to reach the text changes nothing.
 - `contrast` no longer asks about a sticky header whose soft shadow lies under its white fill, as on stand-prive.com. The question came and went with the scroll.
+- `contrast` asks about text over a picture that `content: url()` or a gradient in `content` puts into a `::before` or `::after`, also when the picture arrives late. It used to compare the text with the color behind the picture. It also reads the `::before` and `::after` of a wrapper with `display: contents`.
 
 ## 0.0.4 (2026-12-26)
 

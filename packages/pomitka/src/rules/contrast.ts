@@ -100,6 +100,7 @@ import {
   outlines,
   paintedBox,
   paintsBox,
+  drawsContent,
   pseudoLook,
   besideRects,
   castBands,
@@ -1115,8 +1116,7 @@ const layerOf = (
   const contents = style.display === "contents";
   const bare = unpainted(el, style, ctx);
   const parsed = parseColor(style.backgroundColor);
-  const look =
-    contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
+  const look = mayHavePseudos(el, ctx) ? pseudoLook(el, style) : null;
   const plain = bare || inked;
   const flat = flatImage(el, style, plain || parsed === null);
   const frame = flatFrame(el, style, plain);
@@ -9580,7 +9580,7 @@ const paintCoat = (style: CSSStyleDeclaration): Rgba[][] | null => {
 };
 
 const paintTones = (style: CSSStyleDeclaration): Rgba[] | null =>
-  paintCoat(style)?.flat() ?? null;
+  drawsContent(style) ? null : (paintCoat(style)?.flat() ?? null);
 
 const glowCoat = (
   node: Element,
@@ -11606,7 +11606,7 @@ const showsBeside = (style: CSSStyleDeclaration): boolean =>
   style.position !== "absolute" &&
   style.position !== "fixed" &&
   style.visibility === "visible" &&
-  paintsBox(style);
+  (paintsBox(style) || drawsContent(style));
 
 const standsOver = (
   node: Element,
@@ -11739,7 +11739,7 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
     const tones = paintTones(style);
 
     if (tones === null || style.mixBlendMode !== "normal") {
-      return { aside: false, coat: null, swings: loops.size > 0 };
+      return { aside: true, coat: null, swings: loops.size > 0 };
     }
 
     coat.push(tones.map((tone) => fadeBy(tone, Number(style.opacity))));

@@ -46,6 +46,7 @@ import {
   griddedBox,
   seatRects,
   parkedBox,
+  drawsContent,
   staysInItem,
   staysAside,
   sweptPseudo,
@@ -4544,6 +4545,19 @@ const copyable = (
   );
 };
 
+const boxlessFore = (
+  node: Node,
+  scene: Scene,
+  style: CSSStyleDeclaration,
+  name: (typeof PSEUDOS)[number]
+): boolean => {
+  const inChain = scene.inChain.has(node.el);
+
+  return drawsContent(style)
+    ? inChain && clearOfText(scene, node, style, name)
+    : bareFore(style, inChain);
+};
+
 const veilIn = (
   node: Node,
   scene: Scene,
@@ -4560,7 +4574,7 @@ const veilIn = (
   }
 
   if (!drawsBox(el, style)) {
-    return bareFore(style, inChain) ? "none" : null;
+    return boxlessFore(node, scene, style, name) ? "none" : null;
   }
 
   if (inChain && !pulsed(el, style) && clearOfText(scene, node, style, name)) {

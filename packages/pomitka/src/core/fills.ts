@@ -5163,6 +5163,12 @@ const pulseOf = (
 const recolors = ({ backdropFilter }: CSSStyleDeclaration): boolean =>
   !(onlyBlurs(backdropFilter) || inertFilter(backdropFilter));
 
+const DRAWN_CONTENT =
+  /(?:^|[\s,])(?:url|image|image-set|-webkit-image-set|cross-fade|element|(?:repeating-)?(?:linear|radial|conic)-gradient)\(/u;
+
+const drawsContent = ({ content }: CSSStyleDeclaration): boolean =>
+  DRAWN_CONTENT.test(content.split(" / ")[0]?.replaceAll(QUOTED, "") ?? "");
+
 const boxFills = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -5198,7 +5204,9 @@ const boxFills = (
       [
         ...[
           ...patches,
-          ...(recolors(style) ? [{ color: null, rect }] : []),
+          ...(recolors(style) || drawsContent(style)
+            ? [{ color: null, rect }]
+            : []),
           ...bands.map((band) => ({ color: null, rect: band })),
         ].map((patch): Patch => ({ ...patch, curve: curves.fill })),
         ...(curves.rim !== null && bands.length > 0
@@ -5243,7 +5251,9 @@ const fillsOf = (
 
   if (
     pulse === null &&
-    (!paintsBox(style) || collapsed(style) || dormant(host, style, pseudo))
+    (!(paintsBox(style) || drawsContent(style)) ||
+      collapsed(style) ||
+      dormant(host, style, pseudo))
   ) {
     return [];
   }
@@ -6221,6 +6231,7 @@ export {
   staysInItem,
   paintedBox,
   paintsBox,
+  drawsContent,
   haloBounds,
   haloSheets,
   stillPulse,

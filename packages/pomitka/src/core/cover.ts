@@ -28,6 +28,7 @@ import {
   paintedBox,
   filledBox,
   paintsBox as boxPaints,
+  drawsContent,
   SHADOW_SPLIT,
   pseudoHalos,
   reachOfPseudo,
@@ -41,7 +42,7 @@ import { FOREIGN } from "./foreign";
 import { frosted, canClip, holdsAbsolute, holdsFixed } from "./holds";
 import { gradientHull, stopTones } from "./hull";
 import { CLIPS, PSEUDOS, SCROLLING } from "./keywords";
-import { argsOfList, frameFills, hasFrame } from "./layers";
+import { argsOfList, frameFills, hasFrame, wordsOf } from "./layers";
 import { maskClears, maskIsInert } from "./mask";
 import { scrubbed } from "./motion";
 import { indexed } from "./native";
@@ -60,7 +61,7 @@ import {
   precedes,
 } from "./order";
 import { pinsAt } from "./pinned";
-import { noteImages } from "./pixels";
+import { noteImages, sizeOf } from "./pixels";
 import { mayHavePseudos, mayPicturePseudos, mayPlacePseudos } from "./pseudo";
 import {
   animatesForever,
@@ -261,7 +262,8 @@ const placedPseudo = (el: Element, ctx: RuleContext): boolean => {
       p.content !== "none" &&
       p.content !== "normal" &&
       p.display !== "none" &&
-      (p.position !== "static" || (boxPaints(p) && !unseen(p)))
+      (p.position !== "static" ||
+        ((boxPaints(p) || drawsContent(p)) && !unseen(p)))
     );
   });
 };
@@ -394,7 +396,7 @@ const paintedPseudos = (el: Element): CSSStyleDeclaration[] =>
       p.content !== "none" &&
       p.content !== "normal" &&
       p.display !== "none" &&
-      boxPaints(p) &&
+      (boxPaints(p) || drawsContent(p)) &&
       !unseen(p)
   );
 
@@ -1940,12 +1942,16 @@ const notePictures = (
   for (const pseudo of PSEUDOS) {
     const { backgroundImage, content } = getComputedStyle(el, pseudo);
 
-    if (
-      backgroundImage.includes("url(") &&
-      content !== "none" &&
-      content !== "normal"
-    ) {
+    if (content === "none" || content === "normal") {
+      continue;
+    }
+
+    if (backgroundImage.includes("url(")) {
       noteImages(backgroundImage);
+    }
+
+    for (const word of content.includes("url(") ? wordsOf(content) : []) {
+      sizeOf(word);
     }
   }
 };
