@@ -45,6 +45,7 @@ type Shift = {
   to: Frame;
   ms: number;
   exact: boolean;
+  property: string;
 };
 
 const RULE_ID = "flashes";
@@ -460,6 +461,18 @@ const analyse = (
   };
 };
 
+const cutShort = (shift: Shift, shifts: readonly Shift[], from: number) => {
+  for (let at = from; at < shifts.length; at += 1) {
+    const next = shifts[at];
+
+    if (next?.property === shift.property) {
+      return next.at < shift.at + shift.ms;
+    }
+  }
+
+  return false;
+};
+
 const clipBox = (el: Element, win: Window): DOMRect | null => {
   const rect = el.getBoundingClientRect();
   let { left, top, right, bottom } = rect;
@@ -648,8 +661,12 @@ const watch = (ctx: LiveContext): (() => void) => {
       style.filter === "none" &&
       list.every((shift) => shift.exact) &&
       list.some((shift) => (shift.from.bg?.a ?? 0) > 0);
-    const samples = list.flatMap((shift) =>
-      [shift.from, shift.to].map((frame, index) => {
+    const samples = list.flatMap((shift, place) => {
+      const frames = cutShort(shift, list, place + 1)
+        ? [shift.from]
+        : [shift.from, shift.to];
+
+      return frames.map((frame, index) => {
         const color =
           exact && backdrop !== null ? paint(frame, backdrop) : null;
 
@@ -658,8 +675,8 @@ const watch = (ctx: LiveContext): (() => void) => {
           t: shift.at + index * shift.ms,
           v: color ? luminance(color) : frame.proxy,
         };
-      })
-    );
+      });
+    });
     const swings = swingsOf(samples).filter(
       (swing) => !exact || swing.low < DARK
     );
@@ -783,6 +800,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         exact: EXACT_PROPERTIES.has(event.propertyName),
         from,
         ms: Number(effect.getComputedTiming().duration) || 0,
+        property: event.propertyName,
         to,
       });
 

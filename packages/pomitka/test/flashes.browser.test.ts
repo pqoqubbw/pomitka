@@ -24,6 +24,8 @@ const CSS = `
 .slow { animation: blink 1s infinite }
 `;
 
+const REVEAL_STEPS = 40;
+
 const STACK = "position: absolute; top: 0; left: 0";
 
 const findings = (engine: Engine): string[] =>
@@ -187,6 +189,27 @@ describe("live flash check", () => {
     } finally {
       clearInterval(timer);
     }
+  });
+
+  it("accepts a slow reveal that a script restarts on every frame (frame.io)", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="opacity: 0; transition: opacity 400ms"></div><p id="b" style="width: 400px; height: 300px; margin: 0; opacity: 0; transition: opacity 400ms">words</p>'
+    );
+    const seen = new Set<string>();
+
+    for (let step = 1; step <= REVEAL_STEPS * 2; step += 1) {
+      for (const el of document.querySelectorAll<HTMLElement>("#a, #b")) {
+        el.style.opacity = String(Math.min(1, step / REVEAL_STEPS));
+      }
+
+      await wait(WINDOW_MS / REVEAL_STEPS);
+
+      for (const finding of findings(current)) {
+        seen.add(finding);
+      }
+    }
+
+    expect([...seen]).toStrictEqual([]);
   });
 
   it("keeps watching after a transition is canceled before its events", async () => {
