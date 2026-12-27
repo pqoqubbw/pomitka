@@ -38,7 +38,7 @@ const findings = (engine: Engine): string[] =>
 
 const seenWhile = async (
   current: Engine,
-  rate: number,
+  every: number,
   act: (el: HTMLElement, step: number) => Promise<void> | void
 ): Promise<string[]> => {
   const seen = new Set<string>();
@@ -48,9 +48,9 @@ const seenWhile = async (
     throw new Error("missing #a");
   }
 
-  for (let step = 1; step <= rate * 2; step += 1) {
+  for (let step = 1; step * every <= WINDOW_MS * 2; step += 1) {
     await act(el, step);
-    await wait(WINDOW_MS / rate);
+    await wait(every);
 
     for (const finding of findings(current)) {
       seen.add(finding);
@@ -239,7 +239,7 @@ describe("live flash check", () => {
   it("flags a fade a script restarts from full strength before it ends", async () => {
     const current = await run('<div id="a" class="big"></div>');
 
-    const seen = await seenWhile(current, 6, (el) => {
+    const seen = await seenWhile(current, WINDOW_MS / 6, (el) => {
       el.style.transition = "none";
       el.style.opacity = "1";
       el.getBoundingClientRect();
@@ -253,7 +253,7 @@ describe("live flash check", () => {
   it("accepts a fade that a script stops at its start and then leaves alone", async () => {
     const current = await run('<div id="a" class="big"></div>');
 
-    const seen = await seenWhile(current, 6, async (el) => {
+    const seen = await seenWhile(current, WINDOW_MS / 8, async (el) => {
       el.style.transition = "opacity 300ms linear";
       el.style.opacity = "0";
       await wait(WINDOW_MS / REVEAL_STEPS);
@@ -269,7 +269,7 @@ describe("live flash check", () => {
       '<div id="a" class="big" style="transition: opacity 200ms, visibility 200ms"></div>'
     );
 
-    const seen = await seenWhile(current, 4, (el, step) => {
+    const seen = await seenWhile(current, WINDOW_MS / 4, (el, step) => {
       el.style.opacity = String(step % 2);
       el.style.visibility = step % 2 === 0 ? "hidden" : "visible";
     });
@@ -282,7 +282,7 @@ describe("live flash check", () => {
       '<div id="a" class="big" style="transition: opacity 50ms 200ms"></div>'
     );
 
-    const seen = await seenWhile(current, 10, (el, step) => {
+    const seen = await seenWhile(current, WINDOW_MS / 10, (el, step) => {
       el.style.opacity = String(step % 2);
     });
 
