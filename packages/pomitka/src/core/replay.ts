@@ -4555,7 +4555,7 @@ const boxlessFore = (
   const inChain = scene.inChain.has(node.el);
 
   return drawsContent(style)
-    ? inChain && !arriving(style) && clearOfText(scene, node, style, name)
+    ? arriving(style) || (inChain && clearOfText(scene, node, style, name))
     : bareFore(style, inChain);
 };
 

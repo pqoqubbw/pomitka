@@ -42,6 +42,12 @@ const overBox = (box: string, color: string, verdict: string): string => `
 const card = (layers: string, color: string, verdict: string): string =>
   `<div style="position: relative; height: 120px; margin: 10px; background: #f6f6f6">${layers}<p style="position: relative; margin: 0; padding: 20px; color: ${color}" ${verdict}>Stop defending mobile</p></div>`;
 
+const fill = (background: string): string =>
+  `<span style="position: absolute; inset: 0; background: ${background}"></span>`;
+
+const hero = (layers: string, own = "", words = ""): string =>
+  `<div style="position: relative; margin: 10px; ${own}">${layers}<p style="position: relative; margin: 0; padding: 20px; color: #fff; ${words}" ${FAILS}>Get started</p></div>`;
+
 const PANES = `
   <style>
     .panes { position: relative; display: flex; gap: 4px; padding: 4px; background: #030712; }
@@ -322,6 +328,23 @@ describe("contrast on patterns reduced from real pages", () => {
       ${overBox('" class="drawn">', "#fff", FAILS)}
       ${overBox('; position: relative">', "#fff", FAILS)}
       ${overBox('">', "#fff; background: rgb(246, 246, 246)", FAILS)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("keeps failing white words over an empty layer when a fill lies under them", async () => {
+    const layer = '<span style="position: absolute; inset: 0"></span>';
+
+    document.body.innerHTML = `<section style="font: 600 18px/24px Arial">
+      ${hero(layer, "background: linear-gradient(to right, #3b82f6, #0ea5e9)")}
+      ${hero(`${fill("#f59e0b")}${layer}`)}
+      ${hero(`${layer}${fill("linear-gradient(#f59e0b, #f5a50b)")}`)}
+      ${hero(layer, "", "background: linear-gradient(90deg, #f5b90b, #f5b00b)")}
+      ${hero(layer, "background: #f59e0b")}
     </section>`;
 
     engine = await audit("aa", [contrast]);

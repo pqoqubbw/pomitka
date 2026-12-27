@@ -1091,6 +1091,47 @@ describe("contrast with pseudo-element fills", () => {
       ]);
   });
 
+  it("never fails text for certain while a picture in content of an ancestor loads", async () => {
+    const key = `content-${crypto.randomUUID()}`;
+    const held = `url("/__pomitka/hold/${key}")`;
+
+    document.body.innerHTML = `
+      <style>
+        section { position: relative; background: #fff; ${FONT} }
+        section p { position: relative; margin: 0; color: #aebccc; }
+        section p.dark { color: #333; }
+        section::before { content: ${held}; position: absolute; left: 0; top: 0; }
+        .dense::before { content: image-set(${picture(16, 16)} 9x, ${held} 1x); }
+        .beside { padding-left: 60px; }
+      </style>
+      <section><p id="under">Read our guide</p></section>
+      <section class="dense"><p id="dense">Read our guide</p></section>
+      <section class="beside"><p id="beside">Read our guide</p></section>
+      <section><p id="dark" class="dark">Read our guide</p></section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+    const tiers = (): string[] =>
+      [...engine.issues.values()]
+        .map((issue) => `${issue.el.id}:${issue.tier}`)
+        .toSorted();
+
+    engines.push(engine);
+    await engine.flushNow();
+    expect(tiers()).toStrictEqual([]);
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    await expect
+      .poll(tiers)
+      .toStrictEqual([
+        "beside:certain",
+        "dark:review",
+        "dense:review",
+        "under:review",
+      ]);
+  });
+
   it("reads the pseudo-element of a wrapper with display: contents", async () => {
     document.body.innerHTML = `
       <style>
@@ -1102,6 +1143,9 @@ describe("contrast with pseudo-element fills", () => {
         .pale div::before { inset: 0; background: #fafafa; }
         .bar div::before { left: -10px; top: 0; bottom: 0; width: 4px; background: #102030; }
         .line div::before { position: static; display: block; height: 4px; background: #102030; }
+        .cell { display: grid; }
+        .cell p { grid-area: 1 / 1; }
+        .cell div::before { position: static; grid-area: 1 / 1; background: #102030; }
       </style>
       <section class="dark"><div><p id="light-on-dark" style="color: #aebccc">Read our guide</p></div></section>
       <section class="dark"><div><p id="dark-on-dark" style="color: #333">Read our guide</p></div></section>
@@ -1109,6 +1153,7 @@ describe("contrast with pseudo-element fills", () => {
       <section class="pale"><div><p id="light-on-pale" style="color: #aebccc">Read our guide</p></div></section>
       <section class="bar"><div><p id="bar" style="color: #aebccc">Read our guide</p></div></section>
       <section class="line"><div><p id="line" style="color: #aebccc">Read our guide</p></div></section>
+      <section class="cell"><div><p id="light-in-cell" style="color: #aebccc">Read our guide</p></div></section>
     `;
 
     const engine = await audit("aa", [contrast]);
@@ -1119,6 +1164,7 @@ describe("contrast with pseudo-element fills", () => {
     expect(snapshot(engine)).toStrictEqual([
       "bar:certain:",
       "dark-on-dark:certain:",
+      "light-in-cell:review:a pseudo-element paints over or under the text",
       "light-on-pale:certain:",
       "line:certain:",
     ]);

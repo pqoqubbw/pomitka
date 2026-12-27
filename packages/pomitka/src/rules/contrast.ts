@@ -27,6 +27,7 @@ import { columnFill } from "../core/columns";
 import { conjures } from "../core/conjure";
 import type { Harmless } from "../core/cover";
 import {
+  layersAt,
   drawnBox,
   freed,
   freeOf,
@@ -101,6 +102,7 @@ import {
   outlines,
   paintedBox,
   paintsBox,
+  arriving,
   pseudoLook,
   besideRects,
   castBands,
@@ -17428,35 +17430,75 @@ const slotsIn = (parent: Element, ctx: RuleContext): readonly Element[] => {
   return slots;
 };
 
-const floorBetween = (
-  slot: Element,
-  at: Element,
-  rect: DOMRect,
-  ctx: RuleContext
-): boolean => {
-  for (
-    let node = slot.nextElementSibling;
-    node !== null && node !== at;
-    node = node.nextElementSibling
-  ) {
-    if (readLayer(node, ctx).bg.a >= 1 && boxHolds(rectOf(node, ctx), rect)) {
-      return true;
-    }
-  }
+const sealsBox = (node: Element, rect: DOMRect, ctx: RuleContext): boolean => {
+  const { bg, style } = readLayer(node, ctx);
 
-  return false;
+  return (
+    (bg.a >= 1 || opaqueGradient(style)) && boxHolds(rectOf(node, ctx), rect)
+  );
 };
 
-const floorTone = (from: Element, ctx: RuleContext): Rgba => {
-  for (let at: Element | null = from; at !== null; at = flatParentOf(at)) {
-    const { bg } = readLayer(at, ctx);
+const paintersAt = (
+  el: Element,
+  rect: DOMRect,
+  ctx: RuleContext
+): readonly Element[] =>
+  layersAt(
+    el,
+    new DOMRect(rect.x + scrollX, rect.y + scrollY, rect.width, rect.height),
+    ctx
+  ).flatMap((layer) => (layer.text ? [] : [layer.el]));
 
-    if (bg.a >= 1) {
-      return bg;
+const lidOver = (
+  slot: Element,
+  el: Element,
+  painters: readonly Element[],
+  ctx: RuleContext
+): boolean => {
+  const rect = rectOf(el, ctx);
+
+  return painters.some(
+    (node) =>
+      !node.contains(slot) &&
+      paintsAbove(node, slot) &&
+      !paintsAbove(node, el) &&
+      sealsBox(node, rect, ctx)
+  );
+};
+
+const bareTone = (
+  slot: Element,
+  painters: readonly Element[],
+  ctx: RuleContext
+): Rgba | null => {
+  let floor: Element | null = parentOf(slot);
+
+  while (floor !== null && readLayer(floor, ctx).bg.a < 1) {
+    const { bg, image } = readLayer(floor, ctx);
+
+    if (bg.a > 0 || image !== null) {
+      return null;
     }
+
+    floor = flatParentOf(floor);
   }
 
-  return WHITE;
+  if (floor !== null && readLayer(floor, ctx).image !== null) {
+    return null;
+  }
+
+  const raisedFloor = painters.some(
+    (node) =>
+      !node.contains(slot) &&
+      !paintsAbove(node, slot) &&
+      (floor === null || !paintsBelow(node, floor))
+  );
+
+  if (raisedFloor) {
+    return null;
+  }
+
+  return floor === null ? WHITE : readLayer(floor, ctx).bg;
 };
 
 const UNSEEN_RATIO = 1.25;
@@ -17468,13 +17510,27 @@ const mayGetPicture = (
 ): boolean => {
   const ink = parseColor(String(found.data?.fg ?? ""))?.rgba;
   const dim = Number(found.data?.ratio) < BLANK_RATIO;
-  const mayFill = (slot: Element, holder: Element): boolean =>
-    getComputedStyle(slot).aspectRatio === "auto"
-      ? ink !== undefined &&
-        contrastRatio(ink, floorTone(holder, ctx)) < UNSEEN_RATIO
-      : dim;
-
   const rect = rectOf(el, ctx);
+
+  const mayFill = (slot: Element): boolean => {
+    const painters = paintersAt(el, rect, ctx);
+
+    if (lidOver(slot, el, painters, ctx)) {
+      return false;
+    }
+
+    if (getComputedStyle(slot).aspectRatio !== "auto") {
+      return dim;
+    }
+
+    const tone = bareTone(slot, painters, ctx);
+
+    return (
+      ink !== undefined &&
+      tone !== null &&
+      contrastRatio(ink, tone) < UNSEEN_RATIO
+    );
+  };
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     const style = styleOf(at);
@@ -17482,6 +17538,7 @@ const mayGetPicture = (
 
     if (
       readLayer(at, ctx).bg.a >= 1 ||
+      opaqueGradient(style) ||
       SCROLLING.has(style.overflowX) ||
       SCROLLING.has(style.overflowY) ||
       style.position === "fixed" ||
@@ -17496,8 +17553,7 @@ const mayGetPicture = (
         (slot) =>
           precedes(slot, at) &&
           boxHolds(rectOf(slot, ctx), rect) &&
-          !floorBetween(slot, at, rect, ctx) &&
-          mayFill(slot, parent)
+          mayFill(slot)
       )
     ) {
       return true;
@@ -17517,6 +17573,30 @@ const stillAsked = (el: Element, found: Finding, ctx: RuleContext): boolean => {
   }
 
   return HOLLOW.has(el);
+};
+
+const DRAWING = new WeakMap<Element, number>();
+
+const awaitsFore = (el: Element, ctx: RuleContext): boolean => {
+  const rect = rectOf(el, ctx);
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (mayHavePseudos(at, ctx)) {
+      for (const pseudo of PSEUDOS) {
+        const style = getComputedStyle(at, pseudo);
+
+        if (style.display !== "none" && arriving(style)) {
+          return true;
+        }
+      }
+    }
+
+    if (sealsBox(at, rect, ctx)) {
+      return false;
+    }
+  }
+
+  return false;
 };
 
 const asked = (found: Finding | null): Finding | null =>
@@ -17555,6 +17635,14 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
       wakeOnShown(holder, el, ctx);
 
       return asked(found);
+    }
+
+    if (awaitsFore(el, ctx)) {
+      LAST.held = !late(el, ctx, DRAWING);
+
+      return LAST.held
+        ? null
+        : { ...found, reason: MEDIA_REASON, tier: "review" };
     }
 
     if (stillAsked(el, found, ctx)) {

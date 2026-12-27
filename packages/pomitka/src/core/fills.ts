@@ -2086,12 +2086,22 @@ const inFlow = (
   ((gap === null && trailsLine(host, style, pseudo)) ||
     staysPut(host, style, pseudo, gap));
 
+const boxStyleOf = (
+  host: Element,
+  style: CSSStyleDeclaration
+): CSSStyleDeclaration => {
+  const above = style.display === "contents" ? flatParentOf(host) : null;
+
+  return above === null ? style : boxStyleOf(above, getComputedStyle(above));
+};
+
 const gridPlaced = (
+  host: Element,
   hostStyle: CSSStyleDeclaration,
   style: CSSStyleDeclaration
 ): boolean =>
-  GRID.test(hostStyle.display) &&
-  (style.gridRowStart !== "auto" || style.gridColumnStart !== "auto");
+  (style.gridRowStart !== "auto" || style.gridColumnStart !== "auto") &&
+  GRID.test(boxStyleOf(host, hostStyle).display);
 
 const rowGap = (host: Element, style: CSSStyleDeclaration): number =>
   pullsText(host) ? 0 : gapOf(style.columnGap);
@@ -2116,7 +2126,7 @@ const staysAside = (
     pseudo,
     inRow(hostStyle) ? rowGap(host, hostStyle) : null
   ) &&
-  !gridPlaced(hostStyle, style) &&
+  !gridPlaced(host, hostStyle, style) &&
   !(
     rowHost(hostStyle) &&
     !(pseudo === "::before" && inRow(hostStyle) && !mixedRow(host, style)) &&
@@ -3812,7 +3822,7 @@ const griddedBox = (
     return null;
   }
 
-  const area = gridPlaced(getComputedStyle(host), style)
+  const area = gridPlaced(host, getComputedStyle(host), style)
     ? gridRect(host, style, true)
     : floatRect(host, style, pseudo);
 
@@ -5174,18 +5184,6 @@ const arriving = (style: CSSStyleDeclaration): boolean =>
   (style.width === "0px" || style.height === "0px") &&
   awaitsPicture(style.content);
 
-const UNSIZED_REACH = 10_000;
-
-const contentRect = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect =>
-  arriving(style)
-    ? new DOMRect(
-        rect.left - UNSIZED_REACH,
-        rect.top - UNSIZED_REACH,
-        rect.width + UNSIZED_REACH * 2,
-        rect.height + UNSIZED_REACH * 2
-      )
-    : rect;
-
 const boxFills = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -5221,8 +5219,8 @@ const boxFills = (
       [
         ...[
           ...patches,
-          ...(recolors(style) || drawsContent(style)
-            ? [{ color: null, rect: contentRect(style, rect) }]
+          ...(recolors(style) || (drawsContent(style) && !arriving(style))
+            ? [{ color: null, rect }]
             : []),
           ...bands.map((band) => ({ color: null, rect: band })),
         ].map((patch): Patch => ({ ...patch, curve: curves.fill })),
