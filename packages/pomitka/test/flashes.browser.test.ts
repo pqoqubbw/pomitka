@@ -321,6 +321,30 @@ describe("live flash check", () => {
     expect(seen).toStrictEqual([]);
   });
 
+  it("counts no change of an unseen box once it appears and fades a little", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="opacity: 0; transition: background-color 50ms, opacity 50ms"></div>'
+    );
+
+    const seen = await seenWhile(current, WINDOW_MS / 10, (el, step) => {
+      if (step < 15) {
+        el.style.backgroundColor = step % 2 === 0 ? "#fff" : "#000";
+      }
+
+      if (step === 15) {
+        const { transition } = el.style;
+
+        el.style.transition = "none";
+        el.style.opacity = "1";
+        el.getBoundingClientRect();
+        el.style.transition = transition;
+        el.style.opacity = "0.97";
+      }
+    });
+
+    expect(seen).toStrictEqual([]);
+  });
+
   it("counts a pulse that takes the color of the page as no change", async () => {
     const current = await run(
       '<div id="a" class="big" style="opacity: 0; transition: opacity 50ms"></div>'

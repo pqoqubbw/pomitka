@@ -598,7 +598,11 @@ const frameAt = (t: number, snap: Shift, tracks: readonly Track[]): Frame => {
   for (const { next, part, shifts } of tracks) {
     const shift = shifts[next - 1];
 
-    if (shift && (t <= shift.end || snap.at < shift.end)) {
+    if (
+      shift &&
+      shift.at <= snap.at &&
+      (t <= shift.end || snap.at < shift.end)
+    ) {
       Object.assign(frame, { [part]: lookAt(shift, t)[part] });
     }
   }

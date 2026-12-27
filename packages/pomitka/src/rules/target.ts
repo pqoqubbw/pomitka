@@ -2343,28 +2343,32 @@ const viewportStyle = (): CSSStyleDeclaration => {
     : style;
 };
 
-const seenSide = (inner: number, seen: number, scale: number): number => {
-  const whole = seen * Math.max(scale, 1);
+const barless = (inner: number, seen: number, sure: boolean): number =>
+  sure || inner - seen <= SCROLLBAR ? Math.min(inner, seen) : inner;
 
-  return inner - whole > SCROLLBAR ? inner : Math.min(inner, whole);
-};
-
-const viewSize = (): Reading["view"] => {
+const viewSize = (root: Element, cut: boolean): Reading["view"] => {
   const visual = globalThis.visualViewport;
 
-  return visual
-    ? {
-        height: seenSide(innerHeight, visual.height, visual.scale),
-        width: seenSide(innerWidth, visual.width, visual.scale),
-      }
-    : { height: innerHeight, width: innerWidth };
+  if (!visual) {
+    return { height: innerHeight, width: innerWidth };
+  }
+
+  const scale = Math.max(visual.scale, 1);
+  const width = visual.width * scale;
+  const fits = cut || root.scrollWidth <= Math.ceil(width);
+
+  return {
+    height: barless(innerHeight, visual.height * scale, false),
+    width: barless(innerWidth, width, fits),
+  };
 };
 
 const newReading = (): Reading => {
   const root = DOC.documentElement(document);
   const { overflowX, overflowY } = viewportStyle();
   const end = (DOC.body(document) ?? root).getBoundingClientRect().bottom;
-  const view = viewSize();
+  const cut = CLIPPING.has(overflowX);
+  const view = viewSize(root, cut);
 
   return {
     blocks: new Map(),
@@ -2378,7 +2382,7 @@ const newReading = (): Reading => {
     sx: scrollX,
     sy: scrollY,
     view,
-    width: CLIPPING.has(overflowX) ? view.width : root.scrollWidth,
+    width: cut ? view.width : root.scrollWidth,
   };
 };
 

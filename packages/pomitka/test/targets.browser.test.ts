@@ -319,17 +319,18 @@ describe("targets", () => {
   });
 
   it.each([
-    ["skips", "past a scrollbar", 15, ""],
-    ["judges", "in the part a wide phone page adds", 40, "target:certain"],
-  ])("%s fixed links %s", async (_verb, _place, gap, expected) => {
-    vi.stubGlobal("visualViewport", {
-      height: innerHeight,
-      scale: 1,
-      width: innerWidth - gap,
-    });
+    ["skips", "past a scrollbar", 15, 0, ""],
+    ["skips", "past the scrollbar of a page zoomed out", 40, 0, ""],
+    ["judges", "in the part a wide phone page adds", 40, 40, "target:certain"],
+  ])("%s fixed links %s", async (_verb, _place, gap, wide, expected) => {
+    const width = document.documentElement.clientWidth;
+
+    vi.stubGlobal("innerWidth", width + gap);
+    vi.stubGlobal("visualViewport", { height: innerHeight, scale: 1, width });
 
     document.body.innerHTML = `
-      <nav style="position: fixed; top: 0; left: calc(100% - ${gap}px)">
+      <div style="width: calc(100% + ${wide}px); height: 1px"></div>
+      <nav style="position: fixed; top: 0; left: 100%">
         ${DRAWER_LINKS.replaceAll("<a ", `<a data-expect="${expected}" `)}
       </nav>
     `;
