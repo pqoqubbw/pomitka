@@ -45,6 +45,7 @@ import {
   castsOver,
   griddedBox,
   flowsBeside,
+  pullsBack,
   seatRects,
   parkedBox,
   arriving,
@@ -241,6 +242,7 @@ type Outcome = {
   veiled: boolean;
   clear: readonly Element[];
   even: boolean;
+  guessed: boolean;
   letters: readonly Witness[];
   spot: Spot | null;
 };
@@ -4188,7 +4190,7 @@ const besideText = (
   (!scene.chain.slice(scene.chain.indexOf(el) + 1).some((below) => {
     const own = getComputedStyle(below);
 
-    return outOfFlow(own, host) || leadingNumber(own.textIndent) < 0;
+    return outOfFlow(own, host) || pullsBack(own, host);
   }) ||
     staysInItem(
       scene.chain[scene.chain.indexOf(el) + 1],
@@ -4257,12 +4259,16 @@ const LINE_BOXES: ReadonlySet<string> = new Set([
   "list-item",
 ]);
 
+const OVERHANG = 0.25;
+
 const wrapsPast = (
   scene: Scene,
   { el, style: host }: Node,
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  name: (typeof PSEUDOS)[number]
 ): boolean => {
   const text = getComputedStyle(scene.el);
+  const over = leadingNumber(text.fontSize) * OVERHANG;
   const lines = linesOf(scene.el);
 
   return (
@@ -4275,14 +4281,16 @@ const wrapsPast = (
     text.direction === "ltr" &&
     !(leadingNumber(text.lineHeight) < leadingNumber(text.fontSize)) &&
     (style.float !== "right" || text.whiteSpace === host.whiteSpace) &&
-    flowsBeside(el, host, style) &&
+    flowsBeside(el, host, style, name) &&
     scene.chain.slice(scene.chain.indexOf(el) + 1).every((below) => {
       const own = getComputedStyle(below);
-      const { left, right } = below.getBoundingClientRect();
+      const { bottom, left, right } = below.getBoundingClientRect();
 
       return (
         !outOfFlow(own) &&
-        leadingNumber(own.textIndent) >= 0 &&
+        !pullsBack(own, host) &&
+        (name === "::before" ||
+          lines.every((line) => line.bottom <= bottom + over)) &&
         (LINE_BOXES.has(own.display) ||
           lines.every(
             (line) => line.left >= left - 1 && line.right <= right + 1
@@ -4299,7 +4307,7 @@ const clearOfText = (
   name: (typeof PSEUDOS)[number]
 ): boolean =>
   besideText(scene, node, style, name) ||
-  wrapsPast(scene, node, style) ||
+  wrapsPast(scene, node, style, name) ||
   pastText(scene, node, style, name) ||
   inOtherTracks(scene, node, style, name) ||
   parkedClear(scene, node.el, style, name === "::after");
@@ -11376,6 +11384,8 @@ const witnessOf = (
   };
 };
 
+const GUESS_SPREAD = 32;
+
 const evenUnder = (plan: Plan, { back, fore }: Read): boolean => {
   const { lines, win } = plan;
   const first = lines[0] === undefined ? null : spanOf(lines[0], win);
@@ -11409,6 +11419,14 @@ const evenUnder = (plan: Plan, { back, fore }: Read): boolean => {
     return true;
   });
 };
+
+const guessedAt = ({ top }: Plan, { back }: Read, at: number): boolean =>
+  top.facts.unknown > top.facts.pictures.length &&
+  CHANNELS.some(
+    (channel) =>
+      (back.high[at + channel] ?? 0) - (back.low[at + channel] ?? 0) >
+      GUESS_SPREAD
+  );
 
 const judge = (plan: Plan, read: Read): Outcome | null => {
   const { ink, win } = plan;
@@ -11461,6 +11479,7 @@ const judge = (plan: Plan, read: Read): Outcome | null => {
       pass.slack === TOLERANCE &&
       whole.worst < plan.need &&
       evenUnder(plan, read),
+    guessed: guessedAt(plan, read, whole.spot),
     letters: plan.blank
       ? []
       : plan.letters.map((letter) => {

@@ -175,6 +175,11 @@ const drawnAcross = (root: Element, text: Area, ctx: RuleContext): boolean => {
 
 const shownIn = (el: Element, root: Element, text: Area): Area => {
   const path: Element[] = [];
+  const whole = portOf(root, getComputedStyle(root), null);
+
+  if (el === root) {
+    return seenIn(text, whole);
+  }
 
   for (
     let at = flatParentOf(el);
@@ -184,7 +189,7 @@ const shownIn = (el: Element, root: Element, text: Area): Area => {
     path.unshift(at);
   }
 
-  let port = portOf(root, getComputedStyle(root), null);
+  let port = whole;
 
   for (const at of path) {
     const style = getComputedStyle(at);

@@ -416,4 +416,21 @@ describe("contrast on patterns reduced from real pages", () => {
 
     expect(left).toBe(!REPLAYS);
   });
+
+  it("ipinfo.io shows the page colors of a failure when a wide glow under the text can only be bounded", async () => {
+    document.body.innerHTML = `
+      <section style="position: relative; overflow: clip; width: 1440px; height: 700px; background: #fff">
+        <div style="position: absolute; left: 999px; top: 216px; width: 648px; height: 540px; opacity: 0.8"><div style="width: 820px; height: 820px; border-radius: 50%; background: linear-gradient(rgb(179, 224, 247), rgba(208, 240, 190, 0.8)); filter: blur(250px)"></div></div>
+        <h2 style="position: relative; z-index: 10; margin: 0; padding: 40px 199px; color: rgb(0, 149, 229); font: 600 18px/28px Arial" ${FAILS}>Unrivaled data quality</h2>
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    expect(
+      [...engine.issues.values()].map(({ data }) => [data?.bg, data?.ratio])
+    ).toStrictEqual([["rgb(255 255 255)", 3.26]]);
+  });
 });

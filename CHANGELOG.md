@@ -73,6 +73,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks instead of failing when a carousel slide waits at 10% opacity to be shown and the carousel itself can take focus, as on hyperice.es. It took the whole carousel for a control and called about 60 texts failures.
 - `contrast` asks about text in an open dialog or popover without a fill of its own when another open one paints in the same spot. The one opened last is on top, and the page has no record of the order, so it used to pick one and could be wrong.
 - `contrast` keeps its answer for text beside a floated `::before` or `::after`, such as a quote mark or an icon that hangs in the margin. The same goes for a list whose floated icons are taller than its rows.
+- `contrast` shows the colors of the page when text fails over a layer it can only bound, such as a glow with a 250px blur. On ipinfo.io it named a dark gray background nobody sees, with 3.86:1 instead of 3.26:1.
 - `contrast` reads no gradient on the page while a fixed `body` leaves the page without height, because browsers don't paint it then.
 
 ## 0.0.4 (2026-12-26)

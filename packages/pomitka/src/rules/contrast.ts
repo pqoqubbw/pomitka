@@ -105,6 +105,7 @@ import {
   paintsBox,
   arriving,
   drawsContent,
+  pullsBack,
   pseudoLook,
   besideRects,
   castBands,
@@ -2563,7 +2564,7 @@ const pseudoFills = (
           .some(
             (below) =>
               outOfFlow(below.style, step.style) ||
-              leadingNumber(below.style.textIndent) < 0
+              pullsBack(below.style, step.style)
           ) &&
         !staysInItem(steps[at - 1]?.node, step.node, [text]) &&
         !(
@@ -14944,6 +14945,24 @@ const replayFailed = (
   );
 };
 
+const ROUNDED = 0.01;
+
+const knownColors = (
+  found: Finding | null,
+  painted: Finding | null,
+  { best, guessed, worst }: Outcome
+): Finding | null => {
+  const ratio = Number(found?.data?.ratio);
+
+  return guessed &&
+    found?.data !== undefined &&
+    painted?.tier === "certain" &&
+    ratio >= worst - ROUNDED &&
+    ratio <= best + ROUNDED
+    ? { ...painted, data: found.data }
+    : painted;
+};
+
 const failsBare = (found: Finding | null, need: number): boolean =>
   found?.reason === COVERED_REASON &&
   typeof found.data?.ratio === "number" &&
@@ -14975,14 +14994,14 @@ const veiledFailure = (
 
   return {
     ...bare,
-    data: paintedData(sample, outcome, need, ctx),
+    ...(outcome.guessed
+      ? {}
+      : { data: paintedData(sample, outcome, need, ctx) }),
     tier: "certain",
   };
 };
 
 const SNUG = 1.15;
-
-const ROUNDED = 0.01;
 
 const refined = (
   found: Finding,
@@ -15273,7 +15292,10 @@ const replayed = (
       found,
       outcome,
       { data: () => paintedData(sample, outcome, need, ctx), need },
-      () => (outcome.loose ? null : replayFailed(el, sample, outcome, ctx))
+      () =>
+        outcome.loose
+          ? null
+          : knownColors(found, replayFailed(el, sample, outcome, ctx), outcome)
     );
   }
 
@@ -15293,7 +15315,7 @@ const replayed = (
 
   return outcome.veiled
     ? veiledFailure(sample, found, outcome, ctx)
-    : replayFailed(el, sample, outcome, ctx);
+    : knownColors(found, replayFailed(el, sample, outcome, ctx), outcome);
 };
 
 const sunkTones = (textShadow: string, back: Rgba): Rgba[] | null => {

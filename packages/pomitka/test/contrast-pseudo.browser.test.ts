@@ -1204,6 +1204,13 @@ describe("contrast with pseudo-element fills", () => {
         .boxes li::before { content: ""; float: left; width: 16px; height: 30px; margin-right: 8px; background: #102030; }
         .ends li::after { content: ${picture(16, 16)}; float: right; margin-top: 4px; }
         .far::before { content: ${picture(16, 16)}; position: relative; left: 40px; }
+        .hung li { padding-left: 24px; text-indent: -24px; }
+        .hung li::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 16px; background: #102030; }
+        .margin li::before { content: ${picture(16, 16)}; position: relative; left: -24px; margin-right: -16px; }
+        .cell::before { content: ${picture(16, 16)}; position: relative; top: 3px; }
+        .band::after { content: ""; float: left; width: 100%; height: 24px; background: #102030; }
+        .spun::before { content: ""; float: left; width: 24px; height: 24px; margin-right: 4px; background: #102030; animation: turn 9s linear infinite; }
+        @keyframes turn { to { transform: rotate(360deg); } }
         .fallen::before { content: ${picture(16, 16)}; position: relative; top: 24px; }
       </style>
       <main>
@@ -1215,6 +1222,11 @@ describe("contrast with pseudo-element fills", () => {
         <ul class="boxes"><li id="box-1">Read</li><li id="box-2">Read</li><li id="box-3">Read</li></ul>
         <ul class="ends"><li id="end-1">Read</li><li id="end-2">Read</li></ul>
         <ul class="icons"><li><p id="pulled" style="text-indent: -40px">Read</p></li></ul>
+        <ul class="hung"><li><a id="hung">Read our guide</a></li></ul>
+        <ul class="margin" style="padding-left: 24px"><li id="margin">Read</li></ul>
+        <table><tbody><tr><td class="cell" id="cell" style="color: #999">Read</td></tr></tbody></table>
+        <div class="band" style="width: 60px"><p id="band" style="height: 24px">Read our guide</p></div>
+        <div class="spun"><p id="spun">Read</p></div>
         <p class="far" id="far">Read our guide</p>
         <p class="fallen" id="fallen">Read our guide</p>
       </main>
@@ -1229,23 +1241,30 @@ describe("contrast with pseudo-element fills", () => {
     engines.push(engine);
     await engine.flushNow();
 
-    await expect
-      .poll(tiers)
-      .toMatchObject({ fallen: "review", far: "review", pulled: "review" });
+    await expect.poll(tiers).toMatchObject({
+      band: "review",
+      fallen: "review",
+      far: "review",
+      pulled: "review",
+      spun: "review",
+    });
 
-    const { fallen, far, pulled, ...kept } = tiers();
+    const { band, fallen, far, pulled, spun, ...kept } = tiers();
 
     expect(kept).toStrictEqual({
       back: "certain",
       "box-1": REPLAYS ? "certain" : "review",
       "box-2": REPLAYS ? "certain" : "review",
       "box-3": REPLAYS ? "certain" : "review",
+      cell: "certain",
       down: "certain",
       "end-1": "certain",
       "end-2": "certain",
+      hung: "certain",
       "icon-1": "certain",
       "icon-2": "certain",
       "icon-3": "certain",
+      margin: "certain",
       turned: "certain",
       up: "certain",
     });
