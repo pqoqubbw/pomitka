@@ -234,6 +234,7 @@ import {
   buriedUnder,
   stacks,
   holdsSunk,
+  precedes,
 } from "../core/order";
 import type { Levels } from "../core/picture";
 import {
@@ -17135,39 +17136,89 @@ const restsBelow = (el: Element, ctx: RuleContext): boolean => {
 const meetsLater = (el: Element, ctx: RuleContext): boolean =>
   opensBehind(ctx) && pinHolder(el) === null && restsBelow(el, ctx);
 
-const isSlot = (node: Element, rect: DOMRect, ctx: RuleContext): boolean => {
-  if (node.childNodes.length > 0 || !SLOTS.has(node.localName)) {
+const drawsNothing = (node: Element): boolean =>
+  !MEDIA.has(tagOf(node)) &&
+  !paintsBox(getComputedStyle(node)) &&
+  PSEUDOS.every((pseudo) =>
+    NO_CONTENT.has(getComputedStyle(node, pseudo).content)
+  );
+
+const isSlot = (node: Element): boolean => {
+  if (!SLOTS.has(node.localName)) {
     return false;
   }
 
-  const style = styleOf(node);
+  const style = getComputedStyle(node);
 
   return (
     style.position === "absolute" &&
-    boxHolds(rectOf(node, ctx), rect) &&
-    !paintsBox(style) &&
-    PSEUDOS.every((pseudo) =>
-      NO_CONTENT.has(getComputedStyle(node, pseudo).content)
-    )
+    style.aspectRatio !== "auto" &&
+    (style.zIndex === "auto" || style.zIndex === "0") &&
+    style.visibility === "visible" &&
+    !HUMAN_TEXT.test(node.textContent ?? "") &&
+    drawsNothing(node) &&
+    [...node.querySelectorAll("*")].every(drawsNothing)
   );
+};
+
+const slotsIn = (parent: Element, ctx: RuleContext): readonly Element[] => {
+  const known = ctx.pass(
+    "contrast:slots",
+    () => new Map<Element, readonly Element[]>()
+  );
+  const slots = known.get(parent) ?? [...parent.children].filter(isSlot);
+
+  known.set(parent, slots);
+
+  return slots;
+};
+
+const floorBetween = (
+  slot: Element,
+  at: Element,
+  rect: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  for (
+    let node = slot.nextElementSibling;
+    node !== null && node !== at;
+    node = node.nextElementSibling
+  ) {
+    if (readLayer(node, ctx).bg.a >= 1 && boxHolds(rectOf(node, ctx), rect)) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 const overSlot = (el: Element, ctx: RuleContext): boolean => {
   const rect = rectOf(el, ctx);
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
-    if (readLayer(at, ctx).bg.a >= 1) {
+    const style = styleOf(at);
+    const parent = parentOf(at);
+
+    if (
+      readLayer(at, ctx).bg.a >= 1 ||
+      SCROLLING.has(style.overflowX) ||
+      SCROLLING.has(style.overflowY) ||
+      style.position === "fixed" ||
+      style.position === "sticky"
+    ) {
       return false;
     }
 
-    for (
-      let node = at.previousElementSibling;
-      node !== null;
-      node = node.previousElementSibling
+    if (
+      parent !== null &&
+      slotsIn(parent, ctx).some(
+        (slot) =>
+          precedes(slot, at) &&
+          boxHolds(rectOf(slot, ctx), rect) &&
+          !floorBetween(slot, at, rect, ctx)
+      )
     ) {
-      if (isSlot(node, rect, ctx)) {
-        return true;
-      }
+      return true;
     }
   }
 

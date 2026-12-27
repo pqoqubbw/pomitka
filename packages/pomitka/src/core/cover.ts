@@ -40,7 +40,7 @@ import { passing } from "./flakes";
 import { FOREIGN } from "./foreign";
 import { frosted, canClip, holdsAbsolute, holdsFixed } from "./holds";
 import { gradientHull, stopTones } from "./hull";
-import { CLIPS, PSEUDOS, SCROLLING } from "./keywords";
+import { CLIPS, OUT_OF_FLOW, PSEUDOS, SCROLLING } from "./keywords";
 import { argsOfList, frameFills, hasFrame } from "./layers";
 import { maskClears, maskIsInert } from "./mask";
 import { scrubbed } from "./motion";
@@ -6439,31 +6439,139 @@ const spillsBefore = (node: Element, section: Element): boolean => {
   );
 };
 
+const stacksDown = (s: CSSStyleDeclaration): boolean =>
+  STACKS.has(s.display) ||
+  (s.display === "flex" && s.flexDirection === "column");
+
+const inOwnFlow = (s: CSSStyleDeclaration): boolean =>
+  (s.position === "static" ||
+    (s.position === "relative" && ["0px", "auto"].includes(s.top))) &&
+  s.float === "none" &&
+  s.transform === "none" &&
+  s.translate === "none" &&
+  s.scale === "none" &&
+  leadingNumber(s.marginTop) >= 0 &&
+  leadingNumber(s.marginBottom) >= 0;
+
+const contentEnd = (box: Element): number => {
+  let end = Number.NEGATIVE_INFINITY;
+
+  for (const child of box.children) {
+    const s = getComputedStyle(child);
+
+    if (s.display === "contents") {
+      end = Math.max(end, contentEnd(child));
+    } else if (s.display !== "none" && !OUT_OF_FLOW.has(s.position)) {
+      end = Math.max(
+        end,
+        child.getBoundingClientRect().bottom + leadingNumber(s.marginBottom)
+      );
+    }
+  }
+
+  return end;
+};
+
+const endsWithContent = (box: Element, s: CSSStyleDeclaration): boolean =>
+  Math.abs(
+    box.getBoundingClientRect().bottom -
+      leadingNumber(s.borderBottomWidth) -
+      leadingNumber(s.paddingBottom) -
+      contentEnd(box)
+  ) <= 1;
+
+const pushesDown = (section: Element, el: Element): boolean => {
+  for (let at: Element | null = section; at !== null; at = flatParentOf(at)) {
+    const s = getComputedStyle(at);
+
+    if (at.contains(el)) {
+      return s.display === "contents" ? false : stacksDown(s);
+    }
+
+    if (
+      s.display !== "contents" &&
+      !(
+        inOwnFlow(s) &&
+        (at === section ||
+          ((stacksDown(s) || s.display === "flex") && endsWithContent(at, s)))
+      )
+    ) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+const outerLazy = (node: Element, el: Element): Element | null => {
+  let outer: Element | null = null;
+
+  for (
+    let at = flatParentOf(node);
+    at !== null && !at.contains(el);
+    at = flatParentOf(at)
+  ) {
+    if (getComputedStyle(at).contentVisibility === "auto") {
+      outer = at;
+    }
+  }
+
+  return outer;
+};
+
+const firstLazyEnd = (index: Index, ctx: RuleContext): number =>
+  ctx.slice("cover:lazy-end", () =>
+    Math.min(
+      ...[...index.lazy]
+        .filter((section) => section.isConnected)
+        .map((section) => section.getBoundingClientRect().bottom)
+    )
+  );
+
 const afterLazy = (
   el: Element,
-  index: Index,
+  rect: DOMRect,
+  { ctx, index }: { ctx: RuleContext; index: Index },
   harmless: Harmless | null
 ): Harmless | null => {
-  const before = [...index.lazy].filter((section) => flowsAfter(el, section));
+  if (firstLazyEnd(index, ctx) > rect.top + 1) {
+    return harmless;
+  }
 
-  return before.length === 0
-    ? harmless
-    : (node, style, shadow, away, spill, at) =>
-        (before.some((section) => section !== node && section.contains(node)) &&
-          skippedIn(node) !== null) ||
-        harmless?.(node, style, shadow, away, spill, at) === true;
+  const known = new Map<Element, boolean>();
+
+  const pushed = (section: Element): boolean => {
+    const answer =
+      known.get(section) ??
+      (flowsAfter(el, section) && pushesDown(section, el));
+
+    known.set(section, answer);
+
+    return answer;
+  };
+
+  return (node, style, shadow, away, spill, at) => {
+    const section = skippedIn(node) === null ? null : outerLazy(node, el);
+
+    return (
+      (section !== null && pushed(section)) ||
+      harmless?.(node, style, shadow, away, spill, at) === true
+    );
+  };
 };
 
 const pastLazy = (
   el: Element,
   rect: DOMRect,
-  index: Index,
+  { ctx, index }: { ctx: RuleContext; index: Index },
   harmless: Harmless | null
 ): Harmless | null => {
   const section = outgrown(el, () => rect)?.section ?? skippedIn(el);
 
   if (section === null) {
-    return index.lazy.size === 0 ? harmless : afterLazy(el, index, harmless);
+    return index.lazy.size === 0
+      ? harmless
+      : afterLazy(el, rect, { ctx, index }, harmless);
   }
 
   return (node, style, shadow, away, spill, at) =>
@@ -6485,7 +6593,7 @@ const overlapped = (
   whole: boolean
 ): boolean => {
   const index = indexOf(ctx);
-  const harmless = pastLazy(el, full, index, given);
+  const harmless = pastLazy(el, full, { ctx, index }, given);
   const self = kinOf([el], inner, spread);
   const kin = kinWith(el, allowed, self);
   const rect = inClips(el, full, index);

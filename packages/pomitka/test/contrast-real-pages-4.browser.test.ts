@@ -35,7 +35,7 @@ const bar = (label: string, verdict = ""): string => `
 
 const overBox = (box: string, color: string, verdict: string): string => `
   <div style="position: relative; height: 200px; margin: 10px">
-    <div style="position: absolute; left: -10px; top: -10px; width: 400px; height: 260px${box}</div>
+    <div style="position: absolute; left: -10px; top: -10px; width: 400px; aspect-ratio: 1.6${box}</div>
     <p style="position: absolute; left: 20px; top: 20px; margin: 0; color: ${color}" ${verdict}>Onboarding meeting</p>
   </div>`;
 
@@ -304,8 +304,17 @@ describe("contrast on patterns reduced from real pages", () => {
       ${overBox('">', "#fff", UNSURE)}
       ${overBox('">', "rgb(170, 170, 170)", FAILS)}
       ${overBox('; height: 10px">', "#fff", FAILS)}
+      ${overBox('; aspect-ratio: auto; height: 260px">', "#fff", FAILS)}
+      ${overBox('; z-index: 1">', "#fff", FAILS)}
+      ${overBox('; visibility: hidden">', "#fff", FAILS)}
+      ${overBox('"></div><div style="position: relative; height: 200px; background: rgb(246, 246, 246)">', "#fff", FAILS)}
+      <div style="position: relative; height: 200px; margin: 10px">
+        <div style="position: absolute; inset: 0; aspect-ratio: 1.6"></div>
+        <div style="overflow: auto; height: 100px"><p style="margin: 0; color: #fff" data-expect="contrast:certain">Onboarding meeting</p><div style="height: 400px"></div></div>
+      </div>
       ${overBox('; background: rgb(250, 250, 250)">', "#fff", FAILS)}
-      ${overBox('"><b></b>', "#fff", FAILS)}
+      ${overBox('"><b></b>', "#fff", UNSURE)}
+      ${overBox('"><b style="display: block; height: 9px; background: #000"></b>', "#fff", FAILS)}
       ${overBox('; box-shadow: inset 0 0 0 1px rgb(250, 250, 250)">', "#fff", FAILS)}
       ${overBox('" class="drawn">', "#fff", FAILS)}
       ${overBox('; position: relative">', "#fff", FAILS)}

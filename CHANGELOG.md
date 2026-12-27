@@ -54,7 +54,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` shows the right ratio for text over a moving, blurred glow. A see-through end of the gradient counted as if it were solid, so white on white on dealmaker.tech read 2.11:1.
 - `label-in-name` reads two more kinds of labels. The "Privacy policy" link in cookie notices like the one on husqvarna-motorcycles.com starts with a line break from CSS, which was taken for a letter. The "Explore now" buttons on cohere.ai set their only words in larger type.
 - `contrast` leaves out what a section with `content-visibility: auto` spills past its box before the browser lays it out. The footer on thenetworktools.com got a question at the top of the page and a failure after scrolling.
-- `contrast` asks instead of failing when text can hardly be seen and lies over an empty box that may still get a picture or a video. On huly.io the video arrives on scroll, and until then white text read 1.07:1.
+- `contrast` asks instead of failing when text can hardly be seen and lies over an empty box with an aspect ratio, which may still get a picture or a video. On huly.io the video arrives on scroll, and until then white text read 1.07:1.
 
 ## 0.0.4 (2026-12-26)
 
