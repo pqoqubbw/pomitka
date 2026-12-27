@@ -8,6 +8,8 @@ const edge = (
   why: string
 ): EdgeCase => ({ expect, html, name, why });
 
+const GIF = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+
 const SR_ONLY =
   "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";
 
@@ -142,8 +144,57 @@ const LABEL_IN_NAME: EdgeCase[] = [
   edge(
     "accolade.com link named after what its icon hints at",
     '<a id="a" href="/login" target="_blank" aria-label="Opens in a new tab"><svg width="13" height="13" role="presentation"></svg> Member Login</a><a id="b" href="/login" aria-label="Member Login, opens in a new tab"><svg width="13" height="13" role="presentation"></svg> Member Login</a><a id="c" href="/login" aria-label="Opens in a new tab"><svg width="13" height="13"></svg> Member Login</a>',
+    { "#a": "certain", "#b": "none", "#c": "certain" },
+    "an icon draws no words, with or without a mark"
+  ),
+  edge(
+    "devfolio.co footer link that hides its overflow, which does nothing on an inline box",
+    '<p><a id="a" href="mailto:hello@example.com" aria-label="Copy email address" style="overflow:hidden">Contact us</a> <a id="b" href="mailto:hello@example.com" aria-label="Copy email address" style="display:inline-block;overflow:hidden;width:30px;white-space:nowrap">Contact us</a></p>',
+    { "#a": "certain", "#b": "none" },
+    "the words of an inline link stay on the page"
+  ),
+  edge(
+    "privadovpn.com slider tabs with an unnamed graphic before the words",
+    '<button id="a" aria-label="Slide 1"><svg role="img" width="24" height="24"></svg> Ad blocker</button><button id="b" aria-label="Slide 1"><svg role="img" aria-label="Slide 1" width="24" height="24"></svg> Ad blocker</button><button id="c" aria-label="Slide 1"><svg role="img" width="24" height="24"><title>Slide 1</title></svg> Ad blocker</button>',
     { "#a": "certain", "#b": "none", "#c": "none" },
-    "an icon marked as decoration says nothing, one without a mark may be part of the label"
+    "a graphic without a name says nothing"
+  ),
+  edge(
+    "bootform.com button that holds a code sample instead of a label",
+    '<button id="a" aria-label="Generate a form">{your-uuid}</button><button id="b" aria-label="Copy the command">fetch https://example.com</button><button id="c" aria-label="Generate a form">Your uuid</button>',
+    { "#a": "none", "#b": "none", "#c": "certain" },
+    "nobody says code out loud to press a button"
+  ),
+  edge(
+    "link with an arrow typed as an angle bracket beside its words",
+    '<a id="a" href="/x" aria-label="Annual report">Read more &gt;</a><a id="b" href="/x" aria-label="Annual report">Learn more <span>&gt;&gt;</span></a><a id="c" href="/x" aria-label="Go home">&lt; Back</a><button id="d" aria-label="Generate a form"><span>&lt;</span><span>form</span><span>&gt;</span></button><button id="e" aria-label="Generate a form">total = price</button><a id="f" href="/x" aria-label="Annual report">&gt; Read more</a><a id="g" href="/x" aria-label="Annual report">-&gt; Read more</a><a id="h" href="/x" aria-label="Go home">&lt; Back &gt;</a><a id="i" href="/x" aria-label="Annual report">Read more &gt; &gt;</a><button id="j" aria-label="Copy the command">&lt;Button variant</button>',
+    {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "certain",
+      "#d": "none",
+      "#e": "none",
+      "#f": "certain",
+      "#g": "certain",
+      "#h": "certain",
+      "#i": "certain",
+      "#j": "none",
+    },
+    "an arrow at one end of a label is no code"
+  ),
+  edge(
+    "attekmi.com menu buttons all named Close, with an arrow after the word",
+    `<style>.i{font:16px "Font Awesome 6 Free";display:inline-block;width:16px;height:16px}</style><button id="a" aria-label="Close">Solutions <span><svg width="100%" height="100%" style="display:block;width:8px;height:8px"></svg></span></button><a id="b" href="/demo" aria-label="open demo popup form">Enroll now<svg width="24" height="24"><path d="M4 4h16v16z"/></svg></a><span id="c" role="button" tabindex="0" aria-label="Learn about features">product <i class="i"></i></span><button id="d" aria-label="Order online"><svg width="96" height="24"></svg> Same day</button><button id="e" aria-label="Order online"><svg width="24" height="24"><title>Order online</title></svg> Same day</button><button id="f" aria-label="Order online"><img src="${GIF}" width="24" height="24" alt="Order"> Same day</button><button id="g" aria-label="Order online"><img src="${GIF}" width="24" height="24"> Same day</button>`,
+    {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "certain",
+      "#d": "none",
+      "#e": "none",
+      "#f": "none",
+      "#g": "certain",
+    },
+    "a small icon without a name leaves the words as the label, a wide or a named one may be the label itself"
   ),
   edge(
     "state words beside an icon that css draws",

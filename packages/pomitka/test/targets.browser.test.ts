@@ -32,6 +32,11 @@ const FIXTURE = `
     <p>read the <a href="#guide">guide</a> before you start</p>
     <a href="#main" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">skip</a>
   </section>
+  <section id="skips" style="position: relative; margin: 8px">
+    <a href="#main" style="position: absolute; width: 0; height: 0; padding: 5px 10px; overflow: hidden; clip: rect(1px, 1px, 1px, 1px)">skip to main content</a>
+    <a href="#footer" style="position: absolute; width: 0; height: 0; padding: 5px 10px; overflow: hidden; clip: rect(1px, 1px, 1px, 1px)">skip to footer</a>
+    <div style="clip-path: inset(100%)"><button style="width: 16px; height: 16px"></button><button style="width: 16px; height: 16px"></button></div>
+  </section>
   <section id="twins" style="margin: 120px 8px; display: flex; gap: 2px">
     <a data-expect="target:review" href="#same" style="display: block; width: 16px; height: 16px; background: #ddd"></a>
     <button data-expect="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd; margin-right: 100px"></button>
@@ -610,5 +615,17 @@ describe("targets", () => {
         (issue) => `${issue.tier}:${issue.level}:${issue.wcag}`
       )
     ).toStrictEqual(["certain:aaa:1.4.6"]);
+  });
+
+  it("judges small buttons of a dialog that opens inside a clipped wrapper", async () => {
+    document.body.innerHTML = `<div style="position: absolute; clip-path: inset(50%)"><dialog style="border: 0; padding: 0">
+      <button data-expect="target:certain" aria-label="a" style="width: 16px; height: 16px; padding: 0; border: 0"></button><button data-expect="target:certain" aria-label="b" style="width: 16px; height: 16px; padding: 0; border: 0"></button>
+    </dialog></div>`;
+
+    document.querySelector("dialog")?.showModal();
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });

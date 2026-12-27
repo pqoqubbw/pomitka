@@ -181,6 +181,7 @@ type Painted = {
 type Spot = {
   readonly boxes: readonly Box[];
   readonly from: Element;
+  readonly led: boolean;
   readonly past: Box | null;
 };
 
@@ -327,6 +328,35 @@ const MOVE_UNSURE: ReadonlySet<string> = new Set([
 const NO_MOVES: ReadonlySet<Node> = new Set();
 
 const NO_URLS: readonly string[] = [];
+
+const changedBy = ({
+  addedNodes,
+  removedNodes,
+  target,
+  type,
+}: MutationRecord): Element[] => {
+  if (type === "attributes") {
+    const el = elementOfNode(target);
+
+    return el === null ? [] : [el];
+  }
+
+  return [...addedNodes, ...removedNodes].filter(
+    (node) => node instanceof Element
+  );
+};
+
+const SHEETS = "style, link[rel~=stylesheet i]";
+
+const changesSheet = ({
+  addedNodes,
+  removedNodes,
+  target,
+}: MutationRecord): boolean =>
+  elementOfNode(target)?.localName === "style" ||
+  [...addedNodes, ...removedNodes].some(
+    (node) => node instanceof Element && matchesOf(node, SHEETS)
+  );
 
 const orderSheet = (sheet: CSSStyleSheet): boolean => {
   try {
@@ -868,6 +898,8 @@ const createEngine = (options: EngineOptions): Engine => {
     { free: number; led: number; swept: number }
   >();
 
+  const repainted = new WeakMap<Element, { free: number; led: number }>();
+
   const ledByScroll = (): boolean =>
     lastPress < lastScroll && performance.now() - lastScroll < LED_MS;
 
@@ -882,6 +914,8 @@ const createEngine = (options: EngineOptions): Engine => {
   let changeId = 1;
   let mutations = 0;
   let removals = 0;
+  let restyledAll = Number.NEGATIVE_INFINITY;
+  let lastWidth = win.innerWidth;
   const pageAborts = new Map<boolean, number>();
   let visits = 0;
   let groupStarts: number[] = [];
@@ -928,7 +962,7 @@ const createEngine = (options: EngineOptions): Engine => {
     },
     rescan: (picture) => {
       if (picture === undefined) {
-        rescanFor("image read");
+        rescanFor("image read", false);
       } else {
         arrived.add(picture);
         setTrigger("", "image read");
@@ -979,6 +1013,23 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       return latest.free === latest.swept ? null : latest.swept > latest.free;
+    },
+    parked: (el, since) => {
+      if (restyledAll > since) {
+        return false;
+      }
+
+      const { free = 0, led = 0 } = repainted.get(el) ?? {};
+      const latest = { free, led };
+
+      for (let at: Element | null = el; at !== null; at = upOf(at)) {
+        const restyled = restyles.get(at);
+
+        latest.free = Math.max(latest.free, restyled?.free ?? 0);
+        latest.led = Math.max(latest.led, restyled?.led ?? 0);
+      }
+
+      return latest.led > since && latest.free <= since;
     },
     win,
     world,
@@ -2081,6 +2132,12 @@ const createEngine = (options: EngineOptions): Engine => {
     return true;
   };
 
+  const restyledByScroll = (el: Element): boolean => {
+    const { free = 0, led = 0 } = restyles.get(el) ?? {};
+
+    return led > free;
+  };
+
   const spotsOf = (painted: readonly [Element, Element | null][]): Spot[] => {
     const spots: Spot[] = [];
     const room = { left: MAX_FLARED };
@@ -2109,6 +2166,7 @@ const createEngine = (options: EngineOptions): Engine => {
         spots.push({
           boxes,
           from,
+          led: restyledByScroll(el),
           past: known === undefined && now !== null ? spreadOf(now) : null,
         });
       }
@@ -2204,6 +2262,17 @@ const createEngine = (options: EngineOptions): Engine => {
     });
   };
 
+  const noteRepaint = (el: Element, box: Box, spots: readonly Spot[]): void => {
+    const free = spots.some((spot) => !spot.led && meets(box, spot.boxes));
+
+    repainted.set(el, {
+      free: 0,
+      led: 0,
+      ...repainted.get(el),
+      [free ? "free" : "led"]: performance.now(),
+    });
+  };
+
   const underPainted = async ({
     list,
     skip,
@@ -2222,6 +2291,7 @@ const createEngine = (options: EngineOptions): Engine => {
         const box = bearsInk(el) ? inkBox(el) : null;
 
         if (box !== null && meets(box, areas)) {
+          noteRepaint(el, box, spots);
           found.push(el);
         }
 
@@ -4090,6 +4160,10 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
+    if (record.type !== "attributes" && changesSheet(record)) {
+      restyledAll = tick();
+    }
+
     mutations += 1;
     dropEpoch();
 
@@ -4205,12 +4279,12 @@ const createEngine = (options: EngineOptions): Engine => {
         world.note(record);
       }
 
-      if (el && record.type === "attributes") {
-        restyles.set(el, {
+      for (const changed of changedBy(record)) {
+        restyles.set(changed, {
           free: 0,
           led: 0,
           swept: 0,
-          ...restyles.get(el),
+          ...restyles.get(changed),
           ...(swept && { swept: tick() }),
           [cause]: tick(),
         });
@@ -4401,7 +4475,11 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const rescanFor = (verb: string): void => {
+  const rescanFor = (verb: string, restyled = true): void => {
+    if (restyled) {
+      restyledAll = tick();
+    }
+
     world.bump();
     setTrigger("", verb);
     full = true;
@@ -4433,7 +4511,8 @@ const createEngine = (options: EngineOptions): Engine => {
     window.clearTimeout(resizeTimer);
 
     resizeTimer = window.setTimeout(() => {
-      rescanFor("resize");
+      rescanFor("resize", win.innerWidth !== lastWidth);
+      lastWidth = win.innerWidth;
     }, RESIZE_MS);
   };
 
@@ -4486,7 +4565,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const onFonts = (): void => {
-    rescanFor("fonts loaded");
+    rescanFor("fonts loaded", false);
   };
 
   const scheme = matchMedia("(prefers-color-scheme: dark)");
@@ -4855,6 +4934,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const rescan = (): void => {
+    restyledAll = tick();
     setTrigger("click", "manual rescan");
     full = true;
     schedule();

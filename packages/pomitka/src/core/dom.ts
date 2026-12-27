@@ -2,6 +2,7 @@ import { DOC } from "./doc";
 import {
   closestOf,
   flatClosestOf,
+  flatParentOf,
   hasAttrOf,
   isTextNode,
   matchesOf,
@@ -218,7 +219,7 @@ const NON_SPACE = /\S/u;
 const CLIP_RECT =
   /^rect\((?<top>-?[\d.]+)(?:px)?[ ,]+(?<right>-?[\d.]+)(?:px)?[ ,]+(?<bottom>-?[\d.]+)(?:px)?[ ,]+(?<left>-?[\d.]+)(?:px)?\)$/u;
 
-const HALVED = /^inset\(50%\)$/u;
+const HALVED = /^inset\((?:50|100)%\)$/u;
 
 const shut = (value: string): boolean => {
   const { bottom, left, right, top } = CLIP_RECT.exec(value)?.groups ?? {};
@@ -234,9 +235,26 @@ const clipsAll = (style: CSSStyleDeclaration): boolean =>
   shut(style.getPropertyValue("clip")) || shut(style.clipPath);
 
 const clippedAway = (style: CSSStyleDeclaration): boolean =>
-  style.position !== "static" &&
-  style.position !== "relative" &&
-  clipsAll(style);
+  shut(style.clipPath) ||
+  (style.position !== "static" &&
+    style.position !== "relative" &&
+    shut(style.getPropertyValue("clip")));
+
+const RAISED = "dialog:modal, :popover-open, :fullscreen";
+
+const cutAway = (el: Element): boolean => {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (clippedAway(getComputedStyle(at))) {
+      return true;
+    }
+
+    if (matchesOf(at, RAISED)) {
+      return false;
+    }
+  }
+
+  return false;
+};
 
 const tiny = (el: Element, style: CSSStyleDeclaration): boolean => {
   const rect = el.getBoundingClientRect();
@@ -344,6 +362,7 @@ export {
   behindModal,
   clippedAway,
   clipsAll,
+  cutAway,
   describe,
   firstOwnHit,
   formAssociated,

@@ -1,6 +1,6 @@
 import type { RuleContext } from "../types";
 import { playingOn } from "./animated";
-import { backdropIn } from "./backdrop";
+import { backdropIn, rangeIn } from "./backdrop";
 import type { Layer } from "./backdrop";
 import {
   COLOR_TOKEN,
@@ -5887,13 +5887,9 @@ const lifterOf =
       const data = inlined(layer.image);
 
       facts.loading ||= data !== null && awaited(scene, data);
-      facts.sampling ||= shown === "sampling";
-      facts.loading ||= shown !== null && shown !== "sampling";
 
-      if (shown instanceof HTMLImageElement) {
-        scene.loads.push(shown);
-      } else if (shown === "polling") {
-        pollFor(scene);
+      if (shown !== null) {
+        waitsFor(scene, facts, shown);
       }
 
       return null;
@@ -7365,15 +7361,17 @@ const sheetOf = (color: string): string =>
     `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:${color}`
   )}"></div>`;
 
+const solidFloor = (style: CSSStyleDeclaration): boolean =>
+  alphaOf(style.backgroundColor) === 1 &&
+  style.visibility === "visible" &&
+  style.backgroundClip !== "content-box" &&
+  !style.boxShadow.includes("inset") &&
+  !tinted(style.backgroundColor);
+
 const floorOf = (scope: Element): string | null => {
   const style = getComputedStyle(scope);
 
-  return alphaOf(style.backgroundColor) === 1 &&
-    style.visibility === "visible" &&
-    style.backgroundImage === "none" &&
-    style.backgroundClip !== "content-box" &&
-    !style.boxShadow.includes("inset") &&
-    !tinted(style.backgroundColor)
+  return solidFloor(style) && style.backgroundImage === "none"
     ? sheetOf(style.backgroundColor)
     : null;
 };
@@ -7529,8 +7527,8 @@ const portsOf = (scene: Scene): Round[] => {
   return ports;
 };
 
-const flatFill = (style: CSSStyleDeclaration): boolean =>
-  style.backgroundImage === "none" &&
+const flatFill = (style: CSSStyleDeclaration, grainy: boolean): boolean =>
+  (style.backgroundImage === "none" || grainy) &&
   ["border-box", "padding-box"].includes(style.backgroundClip) &&
   !style.boxShadow.includes("inset") &&
   !outlines(style) &&
@@ -7654,13 +7652,16 @@ const boundOf = (tones: readonly (string | Rgba)[]): Bound | null => {
   return [low, high];
 };
 
+type Sheet = { color: string; grains: readonly Haze[]; outer: boolean };
+
 type Dig = {
   box: Box;
+  facts: Facts;
   free: boolean;
   glass: Element | null;
   ports: readonly Round[];
   reach: Box | null;
-  sheets: { color: string; outer: boolean }[];
+  sheets: Sheet[];
   tones: (string | Rgba)[];
 };
 
@@ -7809,55 +7810,193 @@ const driftTones = (dig: Dig, scene: Scene, el: Element): boolean => {
   return true;
 };
 
-const settleOn = (
-  dig: Dig,
+const waitsFor = (
+  scene: Scene,
+  facts: Facts,
+  shown: HTMLImageElement | "polling" | "sampling"
+): void => {
+  facts.sampling ||= shown === "sampling";
+  facts.loading ||= shown !== "sampling";
+
+  if (shown instanceof HTMLImageElement) {
+    scene.loads.push(shown);
+  } else if (shown === "polling") {
+    pollFor(scene);
+  }
+};
+
+const grainAt = (
   scene: Scene,
   el: Element,
-  floor: string
-): Ground | null => {
-  const style = getComputedStyle(el);
-  const { glass, reach, sheets, tones } = dig;
+  url: string,
+  facts: Facts
+): Haze | null => {
+  facts.loading ||= awaited(scene, url);
 
-  if (
-    !(
-      (reach === null && holdsAll(style, dig.free)) ||
-      (within(reach ?? dig.box, paddingOf(el, style)) &&
-        radiiOf(style).length === 0)
-    ) ||
-    tonesUnder(dig, scene, el) ||
-    !driftTones(dig, scene, el)
-  ) {
+  const alpha = peakAt(url);
+
+  if (alpha < 1) {
+    return { alpha, tones: drawingAt(url)?.tones ?? ANY_TONE };
+  }
+
+  const shades = rangeIn(el, url, wakeOf(scene));
+
+  if (shades === null) {
     return null;
   }
 
-  if (tones.length === 0) {
+  if (typeof shades === "string" || shades instanceof HTMLImageElement) {
+    waitsFor(scene, facts, shades);
+
+    return null;
+  }
+
+  return shades;
+};
+
+const grainsIn = (
+  scene: Scene,
+  el: Element,
+  style: CSSStyleDeclaration,
+  facts: Facts
+): Haze[] | null => {
+  if (argsOfList(style.backgroundBlendMode).some((mode) => mode !== "normal")) {
+    return null;
+  }
+
+  const grains: Haze[] = [];
+
+  for (const layer of argsOfList(style.backgroundImage)) {
+    const url = soleUrl(layer);
+    const grain = url === undefined ? null : grainAt(scene, el, url, facts);
+
+    if (grain === null) {
+      return null;
+    }
+
+    grains.push(grain);
+  }
+
+  return grains.toReversed();
+};
+
+const grained = ([low, high]: Bound, grains: readonly Haze[]): Bound => {
+  const least = [...low];
+  const most = [...high];
+
+  for (const { alpha, tones } of grains) {
+    for (const [channel, level] of indexed(least)) {
+      least[channel] = Math.floor(
+        level + Math.min(0, (tones[0][channel] ?? 0) - level) * alpha
+      );
+    }
+
+    for (const [channel, level] of indexed(most)) {
+      most[channel] = Math.ceil(
+        level + Math.max(0, (tones[1][channel] ?? BYTE) - level) * alpha
+      );
+    }
+  }
+
+  return [least, most];
+};
+
+const stackOf = (color: string, sheets: readonly Sheet[]): Bound | null => {
+  let bound = boundOf([color]);
+
+  for (const sheet of sheets) {
+    const rgba = rgbaIn(sheet.color);
+
+    if (bound === null || rgba === undefined) {
+      return null;
+    }
+
+    const { a, b, g, r } = rgba;
+    const [low, high] = bound;
+
+    bound = grained(
+      [
+        [r, g, b].map((level, at) =>
+          Math.floor((low[at] ?? 0) * (1 - a) + level * BYTE * a)
+        ),
+        [r, g, b].map((level, at) =>
+          Math.ceil((high[at] ?? BYTE) * (1 - a) + level * BYTE * a)
+        ),
+      ],
+      sheet.grains
+    );
+  }
+
+  return bound;
+};
+
+const reachesFloor = (dig: Dig, el: Element): boolean => {
+  const { box, free, reach } = dig;
+  const style = getComputedStyle(el);
+
+  return (
+    (reach === null && holdsAll(style, free)) ||
+    (within(reach ?? box, paddingOf(el, style)) && radiiOf(style).length === 0)
+  );
+};
+
+const groundOn = (
+  { glass, sheets, tones }: Dig,
+  color: string
+): Ground | null => {
+  const grains = sheets.flatMap((sheet) => sheet.grains);
+
+  if (tones.length === 0 && grains.length === 0) {
     return {
-      body: floor + sheets.map((sheet) => sheetOf(sheet.color)).join(""),
+      body: [color, ...sheets.map((sheet) => sheet.color)]
+        .map(sheetOf)
+        .join(""),
       bound: null,
     };
   }
 
   const glazed = glass !== null;
+
+  if (glazed && grains.length > 0) {
+    return null;
+  }
+
+  if (tones.length === 0) {
+    const bound = stackOf(color, sheets);
+
+    return bound && { body: UNKNOWN, bound };
+  }
+
   const bound = boundOf([
-    style.backgroundColor,
+    color,
     ...tones,
     ...sheets
       .filter((sheet) => sheet.outer || !glazed)
       .map((sheet) => sheet.color),
   ]);
 
-  return bound === null
-    ? null
-    : {
-        body:
-          UNKNOWN +
-          sheets
-            .filter((sheet) => !sheet.outer && glazed)
-            .map((sheet) => sheetOf(sheet.color))
-            .join(""),
-        bound,
-      };
+  return (
+    bound && {
+      body:
+        UNKNOWN +
+        sheets
+          .filter((sheet) => !sheet.outer && glazed)
+          .map((sheet) => sheetOf(sheet.color))
+          .join(""),
+      bound: grained(bound, grains),
+    }
+  );
 };
+
+const settleOn = (
+  dig: Dig,
+  scene: Scene,
+  el: Element,
+  color: string
+): Ground | null =>
+  tonesUnder(dig, scene, el) || !driftTones(dig, scene, el)
+    ? null
+    : groundOn(dig, color);
 
 const frostReach = (box: Box, frost: number, el: Element): Box => {
   const near = grown(box, Math.ceil(frost * 3) + RIM);
@@ -7877,11 +8016,16 @@ const layOn = (dig: Dig, scene: Scene, el: Element, frost: number): boolean => {
   const style = getComputedStyle(el);
   const shape = roundOf(el, style);
   const { reach } = dig;
+  const grains =
+    style.backgroundImage === "none" || frost > 0
+      ? []
+      : grainsIn(scene, el, style, dig.facts);
 
   if (
     (frost > 0 && dig.glass !== null) ||
     shape === null ||
-    !flatFill(style) ||
+    grains === null ||
+    !flatFill(style, grains.length > 0) ||
     !upright(scene.chain) ||
     !(reach === null
       ? dig.ports.some((port) => roundIn(port, shape))
@@ -7890,9 +8034,10 @@ const layOn = (dig: Dig, scene: Scene, el: Element, frost: number): boolean => {
     return false;
   }
 
-  if (alphaOf(style.backgroundColor) > 0) {
+  if (alphaOf(style.backgroundColor) > 0 || grains.length > 0) {
     dig.sheets.unshift({
       color: style.backgroundColor,
+      grains,
       outer: dig.glass !== null,
     });
   }
@@ -7910,10 +8055,95 @@ const rimmedOnly = (style: CSSStyleDeclaration): boolean =>
   style.backgroundImage === "none" &&
   !style.boxShadow.includes("inset");
 
-const groundOf = (scene: Scene): Ground | null => {
+const bareRoot = (el: Element, ctx: RuleContext): boolean => {
+  const style = getComputedStyle(el);
+
+  return (
+    !grouped(style) &&
+    !bordered(style) &&
+    !offPalette(style) &&
+    !visibleShadow(style.boxShadow) &&
+    style.contain === "none" &&
+    style.backgroundImage === "none" &&
+    !boxedPseudo(el, ctx, true)
+  );
+};
+
+const canvasFloor = ({ ctx, request }: Scene): string | null => {
+  const html = DOC.documentElement(document);
+  const body: Element | null = DOC.body(document);
+  const { canvas } = request;
+
+  if (
+    canvas === null ||
+    canvas.a < 1 ||
+    body === null ||
+    [html, body].every(
+      (el) => alphaOf(getComputedStyle(el).backgroundColor) > 0
+    ) ||
+    !bareRoot(html, ctx) ||
+    !bareRoot(body, ctx)
+  ) {
+    return null;
+  }
+
+  const [r, g, b] = [canvas.r, canvas.g, canvas.b].map((level) =>
+    Math.round(level * BYTE)
+  );
+
+  return `rgb(${r}, ${g}, ${b})`;
+};
+
+const groundOnCanvas = (dig: Dig, scene: Scene): Ground | null => {
+  const canvas = canvasFloor(scene);
+
+  return canvas === null
+    ? null
+    : settleOn(dig, scene, DOC.documentElement(document), canvas);
+};
+
+const floorAt = (dig: Dig, scene: Scene, el: Element): Ground | null => {
+  const style = getComputedStyle(el);
+  const grains =
+    style.backgroundImage === "none"
+      ? []
+      : grainsIn(scene, el, style, dig.facts);
+
+  if (grains === null || (el !== scene.scope && !reachesFloor(dig, el))) {
+    return null;
+  }
+
+  if (grains.length > 0) {
+    dig.sheets.unshift({
+      color: "transparent",
+      grains,
+      outer: dig.glass !== null,
+    });
+  }
+
+  return settleOn(dig, scene, el, style.backgroundColor);
+};
+
+const mixesGround = (
+  scene: Scene,
+  { glass }: Dig,
+  at: number,
+  el: Element
+): boolean => {
+  const style = getComputedStyle(el);
+
+  return (
+    (glass === null ? grouped(style) : rootsBackdrop(style, el)) &&
+    frostIn(style) === 0 &&
+    !inertFade(scene.chain, at, linesOf(scene.el))
+  );
+};
+
+const groundOf = (scene: Scene, facts: Facts): Ground | null => {
   const { ctx, scope } = scene;
   const dig: Dig = {
     box: scope.getBoundingClientRect(),
+    facts,
     free: false,
     glass: null,
     ports: portsOf(scene),
@@ -7925,8 +8155,12 @@ const groundOf = (scene: Scene): Ground | null => {
   for (let at = scene.chain.indexOf(scope); at >= 0; at -= 1) {
     const el = scene.chain[at];
 
-    if (el === undefined || portal(el)) {
+    if (el === undefined) {
       return null;
+    }
+
+    if (portal(el)) {
+      return groundOnCanvas(dig, scene);
     }
 
     const style = getComputedStyle(el);
@@ -7935,18 +8169,14 @@ const groundOf = (scene: Scene): Ground | null => {
 
     if (
       frost === null ||
-      ((dig.glass === null ? grouped(style) : rootsBackdrop(style, el)) &&
-        !glassy &&
-        !inertFade(scene.chain, at, linesOf(scene.el))) ||
+      mixesGround(scene, dig, at, el) ||
       (el !== scope && boxedPseudo(el, ctx, true))
     ) {
       return null;
     }
 
-    const floor = el === scope ? null : floorOf(el);
-
-    if (floor !== null) {
-      return settleOn(dig, scene, el, floor);
+    if (solidFloor(style)) {
+      return floorAt(dig, scene, el);
     }
 
     if (
@@ -7963,10 +8193,10 @@ const groundOf = (scene: Scene): Ground | null => {
   return null;
 };
 
-const groundIn = (scene: Scene): Ground | null => {
+const groundIn = (scene: Scene, facts: Facts): Ground | null => {
   const floor = floorOf(scene.scope);
 
-  return floor === null ? groundOf(scene) : { body: floor, bound: null };
+  return floor === null ? groundOf(scene, facts) : { body: floor, bound: null };
 };
 
 const cut = (
@@ -8296,7 +8526,7 @@ const staged = (body: string, facts: Facts, win: Box): Stage | null =>
     : null;
 
 const groundBody = (scene: Scene, facts: Facts): string => {
-  const ground = scene.open ? groundIn(scene) : null;
+  const ground = scene.open ? groundIn(scene, facts) : null;
 
   facts.unknown += ground === null || ground.bound !== null ? 1 : 0;
   facts.ground = ground?.bound ?? null;

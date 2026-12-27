@@ -100,6 +100,7 @@ type RuleContext = {
   recheck?: (el: Element) => void;
   led?: (els: Iterable<Element>, since: number) => boolean | null;
   swept?: (els: Iterable<Element>, since: number) => boolean | null;
+  parked?: (el: Element, since: number) => boolean;
   world?: World;
 };
 
