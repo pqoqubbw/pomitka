@@ -5421,7 +5421,41 @@ type Leeway = { bottom: number; left: number; right: number; top: number };
 
 const TURNS_ONLY = /^(?:none|rotate\([^()]*\))$/u;
 
-const sweepOf = (style: CSSStyleDeclaration): Leeway => {
+const TURN_SLIP = 0.01;
+
+const turnsInPlace = (style: CSSStyleDeclaration): boolean => {
+  const [width, height] = sizeOfPseudo(style);
+  const [x = Number.NaN, y = Number.NaN] = style.transformOrigin
+    .split(" ")
+    .map(leadingNumber);
+  const shift = shiftOf(style.transform);
+
+  if (shift === null) {
+    return false;
+  }
+
+  const [a, b, c, d, e, f] = shift;
+
+  return (
+    style.translate === "none" &&
+    style.scale === "none" &&
+    [
+      x - width / 2,
+      y - height / 2,
+      a - d,
+      b + c,
+      e,
+      f,
+      Math.hypot(a, b) - 1,
+    ].every((slip) => Math.abs(slip) <= TURN_SLIP)
+  );
+};
+
+const sweepOf = (style: CSSStyleDeclaration): Leeway | null => {
+  if (!turnsInPlace(style)) {
+    return null;
+  }
+
   const [width, height] = sizeOfPseudo(style);
   const across = (Math.hypot(width, height) - width) / 2;
   const down = (Math.hypot(width, height) - height) / 2;
@@ -5511,6 +5545,34 @@ const staysAcross = (
         (open || (behind >= 0 && right <= slack + behind));
 };
 
+const DESCENT_SHARE = 0.3;
+
+const headroom = (
+  host: Element,
+  box: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): number => {
+  if (
+    style.float !== "none" ||
+    style.verticalAlign !== "baseline" ||
+    host.parentElement === null
+  ) {
+    return 0;
+  }
+
+  const [, height] = sizeOf(style.content.split(" / ")[0] ?? "") ?? [0, 0];
+  const line = Math.min(
+    px(box.lineHeight),
+    px(getComputedStyle(host.parentElement).lineHeight)
+  );
+
+  return height > 0 && line > 0
+    ? line -
+        px(box.fontSize) * DESCENT_SHARE -
+        Math.max(height, px(style.height) || 0)
+    : 0;
+};
+
 const staysBeside = (
   host: Element,
   box: CSSStyleDeclaration,
@@ -5526,7 +5588,8 @@ const staysBeside = (
     stray !== null &&
     above >= 0 &&
     below >= 0 &&
-    stray.top >= -slack - above &&
+    stray.top >=
+      -Math.max(slack, drawn ? headroom(host, box, style) : 0) - above &&
     stray.bottom <= slack + below &&
     staysAcross(stray, style, {
       after: wordsAfter(style, pseudo),

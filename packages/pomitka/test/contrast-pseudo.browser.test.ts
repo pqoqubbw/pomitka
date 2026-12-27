@@ -1210,6 +1210,10 @@ describe("contrast with pseudo-element fills", () => {
         .cell::before { content: ${picture(16, 16)}; position: relative; top: 3px; }
         .band::after { content: ""; float: left; width: 100%; height: 24px; background: #102030; }
         .spun::before { content: ""; float: left; width: 24px; height: 24px; margin-right: 4px; background: #102030; animation: turn 9s linear infinite; }
+        .round::before { content: ""; float: left; width: 16px; height: 16px; margin: 4px; background: #102030; animation: turn 9s linear infinite; }
+        .slid::before { translate: 10px 0; }
+        .wide::before { scale: 1.8; }
+        .lifted::after { content: ${picture(10, 10)}; position: relative; top: -5px; margin-left: 4px; }
         @keyframes turn { to { transform: rotate(360deg); } }
         .fallen::before { content: ${picture(16, 16)}; position: relative; top: 24px; }
       </style>
@@ -1227,6 +1231,10 @@ describe("contrast with pseudo-element fills", () => {
         <table><tbody><tr><td class="cell" id="cell" style="color: #999">Read</td></tr></tbody></table>
         <div class="band" style="width: 60px"><p id="band" style="height: 24px">Read our guide</p></div>
         <div class="spun"><p id="spun">Read</p></div>
+        <div class="round"><p id="round">Read</p></div>
+        <div class="round slid"><p id="slid">Read</p></div>
+        <div class="round wide"><p id="wide">Read</p></div>
+        <p style="font-size: 16px; line-height: 24px; color: #333">Read <a style="color: #999" class="lifted" id="lifted">our</a> guide</p>
         <p class="far" id="far">Read our guide</p>
         <p class="fallen" id="fallen">Read our guide</p>
       </main>
@@ -1246,10 +1254,12 @@ describe("contrast with pseudo-element fills", () => {
       fallen: "review",
       far: "review",
       pulled: "review",
+      slid: "review",
       spun: "review",
+      wide: "review",
     });
 
-    const { band, fallen, far, pulled, spun, ...kept } = tiers();
+    const { band, fallen, far, pulled, slid, spun, wide, ...kept } = tiers();
 
     expect(kept).toStrictEqual({
       back: "certain",
@@ -1264,7 +1274,9 @@ describe("contrast with pseudo-element fills", () => {
       "icon-1": "certain",
       "icon-2": "certain",
       "icon-3": "certain",
+      lifted: "certain",
       margin: "certain",
+      round: REPLAYS ? "certain" : "review",
       turned: "certain",
       up: "certain",
     });
