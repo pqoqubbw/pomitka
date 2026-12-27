@@ -59,6 +59,7 @@ import {
   turnOf as turnLinear,
 } from "./tilt";
 import type { Linear, Point } from "./tilt";
+import { zoomOf } from "./zoom";
 
 type Mode =
   | "darken"
@@ -1562,12 +1563,6 @@ const sweptPseudo = (
   );
 
   return new DOMRect(cx - reach + dx, cy - reach + dy, reach * 2, reach * 2);
-};
-
-const zoomOf = (el: Element | null): number => {
-  const zoom = el?.currentCSSZoom;
-
-  return typeof zoom === "number" && zoom > 0 ? zoom : 1;
 };
 
 const scaleOver = (host: Element, holder: Element | null): Scale => {
@@ -5950,7 +5945,6 @@ export {
   boundsOf,
   stretches,
   stripOf,
-  zoomOf,
   areaOfPseudo,
   blinks,
   flareOf,

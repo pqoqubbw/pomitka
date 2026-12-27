@@ -2,6 +2,7 @@ import { luminance, parseColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
 import { microtask } from "../core/native";
+import { undoZoom } from "../core/zoom";
 import type { Instance } from "../instance";
 import { detachNothing } from "../noop";
 import type { Change, Issue } from "../types";
@@ -63,6 +64,7 @@ const mountHost = (
 
   const shadow = host.attachShadow({ mode });
 
+  undoZoom(host);
   DOC.documentElement(document).append(host);
   host.showPopover();
 
@@ -428,6 +430,7 @@ const attachOverlay = (
   };
 
   const onPass = (): void => {
+    undoZoom(host);
     remount();
     sync();
   };

@@ -25,6 +25,7 @@ import {
   nextSiblingOf,
   parentOf,
 } from "../core/el";
+import { escapeOf, holds } from "../core/holds";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
@@ -540,6 +541,25 @@ const clipOf = (node: Element, reading: Reading): Clip | null => {
   return clip;
 };
 
+const clippersOf = (el: Element, reading: Reading): Element[] => {
+  const clippers: Element[] = [];
+  let escape = escapeOf(getComputedStyle(el));
+
+  for (let node = parentOf(el); node; node = parentOf(node)) {
+    const style = getComputedStyle(node);
+
+    if (holds(escape, style)) {
+      escape = escapeOf(style);
+
+      if (clipOf(node, reading)) {
+        clippers.push(node);
+      }
+    }
+  }
+
+  return clippers;
+};
+
 const windowOf = (
   axes: (Axis | null)[],
   from: number
@@ -600,7 +620,7 @@ const reachedAt = (
   const xs: (Axis | null)[] = [];
   const ys: (Axis | null)[] = [];
 
-  for (let node = parentOf(el); node; node = parentOf(node)) {
+  for (const node of clippersOf(el, reading)) {
     const clip = clipOf(node, reading);
 
     if (clip) {
@@ -996,17 +1016,7 @@ const softOf = (t: Entry, other: Entry, reach: number): Soft => {
 };
 
 const clipsOf = (t: Entry): Element[] => {
-  if (t.clips === undefined) {
-    const clips: Element[] = [];
-
-    for (let node = parentOf(t.el); node; node = parentOf(node)) {
-      if (clipOf(node, t.reading)) {
-        clips.push(node);
-      }
-    }
-
-    t.clips = clips;
-  }
+  t.clips ??= clippersOf(t.el, t.reading);
 
   return t.clips;
 };

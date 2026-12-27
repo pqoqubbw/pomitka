@@ -198,6 +198,19 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
       why: "a positioned layer earlier in the page paints under the dots, unless its z-index lifts it",
     },
     {
+      expect: {
+        "#a": "certain",
+        "#b": "certain",
+        "#c": "none",
+        "#d": "none",
+        "#e": "certain",
+        "#f": "certain",
+      },
+      html: '<style>.w{height:20px;overflow:hidden}.l{position:absolute;top:100px;left:0}.l a{display:block;width:60px;height:12px;margin-bottom:6px;font:12px/12px sans-serif}</style><div style="position:relative;height:160px"><div class="w"><div class="l"><a id="a" href="/security">Security</a><a id="b" href="/legal">Legal</a></div></div></div><div class="w" style="position:relative"><div class="l"><a id="c" href="/people">People</a><a id="d" href="/jobs">Jobs</a></div></div><div class="w"><div class="l" style="position:fixed;top:300px;left:300px"><a id="e" href="/about">About</a><a id="f" href="/press">Press</a></div></div>',
+      name: "valvesoftware.com footer links outside the wrapper that hides its overflow",
+      why: "a box clips a positioned element only when it holds its containing block",
+    },
+    {
       expect: { "#a": "certain", "#b": "certain" },
       html: '<div role="tablist"><div role="tab" tabindex="0" style="width:300px;height:36px;font:14px/20px sans-serif">notes.md <button id="a" aria-label="Pin" style="width:14px;height:14px;padding:0;border:0"></button><button id="b" aria-label="Close" style="width:14px;height:14px;padding:0;border:0"></button></div></div>',
       name: "icon buttons after the label of an editor tab",
