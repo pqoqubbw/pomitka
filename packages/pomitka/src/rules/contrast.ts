@@ -15107,6 +15107,15 @@ const ownFailure = (
   return { ...bare, tier: "certain" };
 };
 
+const unlaidOf = (found: Finding): Finding => ({
+  ...found,
+  reason: LAZY_REASON,
+  tier: "review",
+});
+
+const beforeLayout = (found: Finding | null): Finding | null =>
+  found !== null && approximate(found) ? unlaidOf(found) : found;
+
 const replayed = (
   el: Element,
   found: Finding | null,
@@ -15138,7 +15147,7 @@ const replayed = (
   }
 
   if (outcome === "asleep") {
-    return keptOr(el, found, ctx);
+    return keptOr(el, beforeLayout(found), ctx);
   }
 
   if (outcome === "pending") {
@@ -16883,12 +16892,6 @@ const atHome = (
   return found;
 };
 
-const unlaidOf = (found: Finding): Finding => ({
-  ...found,
-  reason: LAZY_REASON,
-  tier: "review",
-});
-
 const LAZY_TEXT: { now: Grown | null } = { now: null };
 
 const failsGrown = (el: Element, ctx: RuleContext): Finding | null => {
@@ -17114,7 +17117,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       return found;
     }
 
-    if (unlaidFill(el, ctx) || (LAST.tinted && skippedIn(el) !== null)) {
+    if (unlaidFill(el, ctx)) {
       return asked(found);
     }
 
