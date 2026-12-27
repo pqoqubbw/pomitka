@@ -42,7 +42,7 @@ const overBox = (box: string, color: string, verdict: string): string => `
 const card = (layers: string, color: string, verdict: string): string =>
   `<div style="position: relative; height: 120px; margin: 10px; background: #f6f6f6">${layers}<p style="position: relative; margin: 0; padding: 20px; color: ${color}" ${verdict}>Stop defending mobile</p></div>`;
 
-const fill = (background: string): string =>
+const spread = (background: string): string =>
   `<span style="position: absolute; inset: 0; background: ${background}"></span>`;
 
 const hero = (layers: string, own = "", words = ""): string =>
@@ -341,10 +341,12 @@ describe("contrast on patterns reduced from real pages", () => {
 
     document.body.innerHTML = `<section style="font: 600 18px/24px Arial">
       ${hero(layer, "background: linear-gradient(to right, #3b82f6, #0ea5e9)")}
-      ${hero(`${fill("#f59e0b")}${layer}`)}
-      ${hero(`${layer}${fill("linear-gradient(#f59e0b, #f5a50b)")}`)}
+      ${hero(`${spread("#f59e0b")}${layer}`)}
+      ${hero(`${layer}${spread("linear-gradient(#f59e0b, #f5a50b)")}`)}
       ${hero(layer, "", "background: linear-gradient(90deg, #f5b90b, #f5b00b)")}
       ${hero(layer, "background: #f59e0b")}
+      ${hero(layer, "background: #fff linear-gradient(to right, #3b82f6, #0ea5e9)")}
+      ${hero(layer, "background: rgba(0, 0, 0, 0.4)")}
     </section>`;
 
     engine = await audit("aa", [contrast]);

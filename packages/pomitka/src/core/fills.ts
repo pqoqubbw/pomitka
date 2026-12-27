@@ -5219,9 +5219,7 @@ const boxFills = (
       [
         ...[
           ...patches,
-          ...(recolors(style) || (drawsContent(style) && !arriving(style))
-            ? [{ color: null, rect }]
-            : []),
+          ...(recolors(style) ? [{ color: null, rect }] : []),
           ...bands.map((band) => ({ color: null, rect: band })),
         ].map((patch): Patch => ({ ...patch, curve: curves.fill })),
         ...(curves.rim !== null && bands.length > 0
@@ -5266,7 +5264,7 @@ const fillsOf = (
 
   if (
     pulse === null &&
-    (!(paintsBox(style) || drawsContent(style)) ||
+    (!(paintsBox(style) || (drawsContent(style) && !arriving(style))) ||
       collapsed(style) ||
       dormant(host, style, pseudo))
   ) {

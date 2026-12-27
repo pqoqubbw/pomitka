@@ -17538,7 +17538,6 @@ const mayGetPicture = (
 
     if (
       readLayer(at, ctx).bg.a >= 1 ||
-      opaqueGradient(style) ||
       SCROLLING.has(style.overflowX) ||
       SCROLLING.has(style.overflowY) ||
       style.position === "fixed" ||

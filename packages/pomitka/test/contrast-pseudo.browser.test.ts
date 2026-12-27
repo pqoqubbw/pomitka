@@ -1101,7 +1101,7 @@ describe("contrast with pseudo-element fills", () => {
         section p { position: relative; margin: 0; color: #aebccc; }
         section p.dark { color: #333; }
         section::before { content: ${held}; position: absolute; left: 0; top: 0; }
-        .dense::before { content: image-set(${picture(16, 16)} 9x, ${held} 1x); }
+        .dense::before { content: image-set(${picture(16, 16)} 0.5x, ${held} 1x); }
         .beside { padding-left: 60px; }
       </style>
       <section><p id="under">Read our guide</p></section>
@@ -1116,7 +1116,11 @@ describe("contrast with pseudo-element fills", () => {
         .map((issue) => `${issue.el.id}:${issue.tier}`)
         .toSorted();
 
+    const ready = new Image();
+
+    ready.src = picture(16, 16).slice('url("'.length, -'")'.length);
     engines.push(engine);
+    await ready.decode();
     await engine.flushNow();
     expect(tiers()).toStrictEqual([]);
 
