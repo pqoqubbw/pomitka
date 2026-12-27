@@ -9529,6 +9529,10 @@ const wakeOn = (
   }
 };
 
+const wakeOnLoad = (img: Element, el: Element, ctx: RuleContext): void => {
+  wakeOn(img, LOADS, el, ctx);
+};
+
 const UNRESTED: { el: WeakRef<Element>; ctx: WeakRef<RuleContext> }[] = [];
 
 const UNRESTED_SEEN = new WeakSet<Element>();
@@ -9920,7 +9924,7 @@ const stagesOf = (
   for (const img of scene.loads) {
     if (img instanceof HTMLImageElement) {
       if (!img.complete) {
-        wakeOn(img, LOADS, scene.el, scene.ctx);
+        wakeOnLoad(img, scene.el, scene.ctx);
       } else if (stillLoading(img.currentSrc)) {
         whenStill(img.currentSrc, scene.el, wakeOf(scene));
       }
@@ -11981,6 +11985,7 @@ export type { Outcome, Spot, Witness };
 export {
   atRest,
   wakeAtRest,
+  wakeOnLoad,
   RESTLESS_HOLD,
   RESTLESS_MS,
   RESTLESS_TRIES,

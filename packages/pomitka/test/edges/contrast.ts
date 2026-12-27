@@ -1895,6 +1895,33 @@ const MEDIA: readonly EdgeCase[] = [
     why: "until then the browser draws the alt text in a small box, and the photo will reach under the title",
   },
   {
+    expect: {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "certain",
+      "#d": "certain",
+      "#e": "certain",
+      "#f": "review",
+    },
+    html: `<style>.c{position:relative;font:16px Arial;color:#bbb}.t{position:absolute;margin:0}</style><div class="c" style="height:1700px"><div style="width:300px"><img data-src="/a.jpg" alt="Shoe" style="width:100%"></div><p id="a" class="t" style="top:1500px">Copyright</p></div><div class="c" style="height:60px"><img data-src="/a.png" alt="Acme" style="width:100px;height:30px"><p id="b" class="t" style="left:200px;top:10px">Pricing</p></div><div class="c" style="height:220px"><img data-src="/a.jpg" alt="Shoe" width="200" height="200"><p id="c" class="t" style="left:300px;top:20px">Sizes</p></div><div class="c" style="height:200px"><img data-src="/a.gif" alt="pixel" width="1" height="1"><p id="d" class="t" style="top:100px">Copy</p></div><div style="width:600px;height:200px"><img data-src="/a.jpg" alt="Shoe" style="width:40px;height:40px"></div><p id="e" style="width:200px;margin:-80px 0 60px 200px;font:16px Arial;color:#bbb">Copy</p><div class="c" style="display:flex;width:600px;height:200px"><picture><img data-src="/a.jpg" alt="Shoe"></picture><p id="f" class="t" style="left:200px;top:80px">Copy</p></div>`,
+    name: "text that a photo not loaded yet cannot reach",
+    why: "the size written on the image, or the width around it, says how far it can grow",
+  },
+  {
+    expect: {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "certain",
+      "#d": "certain",
+      "#e": "none",
+      "#f": "none",
+      "#g": "none",
+    },
+    html: `<style>.p{appearance:none;box-sizing:border-box;display:block;margin:8px;width:200px;height:40px;border:1px solid #ccc;background:#fff;color:#aaa;font:14px Arial}</style><input id="a" class="p" value="Country" style="padding:26px 12px 10px"><input id="b" class="p" value="Country" style="line-height:70px"><input id="c" class="p" value="Country" style="text-align:right;text-indent:-10px"><select id="d" class="p" style="text-align:right;text-indent:-10px"><option>Country</option></select><select id="e" class="p" style="padding:26px 12px 10px"><option>Country</option></select><select id="f" class="p" style="width:44px;text-indent:calc(100% + 1px)"><option>English</option></select><input id="g" class="p" value="English" style="width:44px;text-indent:calc(100% + 1px)">`,
+    name: "field with more padding or indent than room",
+    why: "an input keeps its value visible where a select cuts it",
+  },
+  {
     expect: { "#t": "certain", "#u": "none" },
     html: `<style>.field{position:relative;width:209px;height:40px;margin:8px;background:#f9f9f9}.field::after{content:"";position:absolute;inset:0;border-bottom:1px solid rgba(0,0,0,.1);pointer-events:none}.field select{appearance:none;border:0;background:none;width:197px;height:40px;padding:0 12px;font:14px Arial}</style><div class="field"><select id="t" style="color:#999"><option>Company size</option></select></div><div class="field"><select id="u" style="color:#333"><option>Company size</option></select></div>`,
     name: "getmaxim.ai select under a hairline of its wrapper",

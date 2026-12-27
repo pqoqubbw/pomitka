@@ -115,9 +115,21 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "the picture is what names the control for people who see it"
   ),
   edge(
-    "initials and sizes in a box of their own",
-    '<a id="a" href="/u" aria-label="John Smith" style="display:inline-flex"><span>Js</span></a><button id="b" aria-label="Large" style="display:inline-flex"><span>Lg</span></button><a id="c" href="/f" aria-label="Flights between Los Angeles and San Francisco">LAX to SFO</a>',
+    "state words beside an icon that css draws",
+    '<style>.i{width:16px;height:16px}.k::after{content:"";width:6px;height:6px;border:1px solid}</style><button id="a" aria-label="Notifications" style="display:inline-flex"><span class="i" style="background-color:currentColor;mask:linear-gradient(#000,#000)"></span><span>Fresh</span></button><button id="b" aria-label="Server status" style="display:flex"><i style="width:8px;height:8px;background:#0a0"></i><span>Online</span></button><button id="c" aria-label="Notifications" style="display:inline-flex"><i style="width:0;height:0;border:8px solid transparent;border-left-color:#000"></i><span>Paused</span></button><button id="d" class="k" aria-label="Notifications" style="display:inline-flex"><span>Paused</span></button><button id="e" aria-label="Purchase" style="display:inline-flex"><span>Buy now</span><i class="i" hidden></i></button>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "certain" },
+    "the icon may be what names the control, so only a lone text is its label"
+  ),
+  edge(
+    "link stretched over a photo that lies beside it",
+    '<div style="position:relative;width:200px;height:200px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="200" height="200"><a id="a" href="/p" aria-label="Nike Air Max" style="position:absolute;inset:0;display:flex"><span>Limited</span></a></div><div style="background:linear-gradient(#ddd,#eee)"><a id="b" href="/q" aria-label="Nike Air Max" style="display:flex;width:200px;height:200px"><span>Limited</span></a></div><div style="position:relative;width:300px;height:40px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40"><a id="c" href="/r" aria-label="Nike Air Max" style="position:absolute;inset:0;display:flex"><span>Limited</span></a></div>',
     { "#a": "none", "#b": "none", "#c": "none" },
+    "the words are a badge on the card, and the photo is outside the link"
+  ),
+  edge(
+    "initials and sizes in a box of their own",
+    '<a id="d" href="/u" aria-label="John Smith" style="display:inline-flex"><span>JoSm</span></a><a id="e" href="/f" aria-label="Flights between Los Angeles and San Francisco">From LAX to SFO</a><a id="a" href="/u" aria-label="John Smith" style="display:inline-flex"><span>Js</span></a><button id="b" aria-label="Large" style="display:inline-flex"><span>Lg</span></button><a id="c" href="/f" aria-label="Flights between Los Angeles and San Francisco">LAX to SFO</a>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "none" },
     "they stand for words of the name"
   ),
   edge(

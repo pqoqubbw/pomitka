@@ -4865,10 +4865,35 @@ const pennedApart = (
   );
 };
 
+const newTaken = (): Map<Element, boolean> => new Map();
+
+const takesTaps = (pin: Element, ctx: RuleContext): boolean => {
+  const known = ctx.slice("cover:taps", newTaken);
+  let taken = known.get(pin);
+
+  if (taken === undefined) {
+    taken = [pin, ...pin.querySelectorAll("*")].some((el) => {
+      if (el.shadowRoot !== null) {
+        return true;
+      }
+
+      const { height, width } = el.getBoundingClientRect();
+
+      return (
+        width > 0 && height > 0 && getComputedStyle(el).pointerEvents !== "none"
+      );
+    });
+
+    known.set(pin, taken);
+  }
+
+  return taken;
+};
+
 const passesTaps = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
-  getComputedStyle(pin.el).pointerEvents === "none" &&
   paintersOf(index, pin.el, ctx).every(letsThrough) &&
-  innerPainters(pin.el, index, ctx).every(letsThrough);
+  innerPainters(pin.el, index, ctx).every(letsThrough) &&
+  !takesTaps(pin.el, ctx);
 
 const weighs = (
   pin: Pinned,

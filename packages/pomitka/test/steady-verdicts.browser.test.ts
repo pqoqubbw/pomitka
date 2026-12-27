@@ -319,6 +319,47 @@ describe("findings that follow the page without a rescan", () => {
     ]);
   });
 
+  it("checks a control again that belongs to the form from outside", async () => {
+    const engine = await started(
+      `<style>select{appearance:none;background:#fff;color:#111}select:has(option[value=""]:checked){color:#bbb}</style><form id="f"><input name="querySelectorAll" type="hidden"><button type="reset" id="undo">Undo</button></form><select id="pick" form="f" aria-label="Country"><option value="">Country</option><option value="ua" selected>Ukraine</option></select>`,
+      [contrast]
+    );
+
+    await userEvent.selectOptions(byId("pick"), "");
+    await settle(engine);
+
+    const changed = found(engine);
+
+    byId("undo").click();
+
+    await expect.poll(() => found(engine)).toStrictEqual([]);
+
+    expect(changed).toStrictEqual(["pick:contrast:certain"]);
+  });
+
+  it("decides on text below a photo once the photo has loaded", async () => {
+    const engine = await started(
+      `<div style="position:relative;width:300px;height:420px;background:#fff"><img id="photo" data-src="/a.jpg" alt="Shoe" style="width:100%"><span id="price" style="position:absolute;right:8px;bottom:8px;color:#bbb">$120</span></div>`,
+      [contrast]
+    );
+    const before = found(engine);
+    const canvas = new OffscreenCanvas(30, 30);
+
+    canvas.getContext("2d")?.fillRect(0, 0, 30, 30);
+
+    const url = URL.createObjectURL(await canvas.convertToBlob());
+
+    byId("photo").setAttribute("src", url);
+
+    await expect
+      .poll(() => found(engine), SHADOW_WAIT)
+      .toStrictEqual(["price:contrast:certain"]);
+
+    URL.revokeObjectURL(url);
+
+    expect(before).toStrictEqual(["price:contrast:review"]);
+  });
+
   it("checks a select in a shadow root when someone picks an option", async () => {
     const engine = await started(`<div id="host"></div>`, [contrast]);
     const shadow = byId("host").attachShadow({ mode: "open" });

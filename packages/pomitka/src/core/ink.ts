@@ -300,6 +300,44 @@ const fieldInk = (el: Element, words: string): DOMRect[] => {
 
 const VALUE_LINE = 1.5;
 
+const SUM = /^calc\([^()]*\)$/u;
+
+const TERM = /(?<sign>[+-]?)\s*(?<size>[\d.]+(?:e[+-]?\d+)?)(?<unit>%|px)/gu;
+
+const indentIn = (indent: string, wide: number): number | null => {
+  if (indent.includes("(") && !SUM.test(indent)) {
+    return null;
+  }
+
+  let total = 0;
+
+  for (const { groups } of indent.matchAll(TERM)) {
+    const size = Number(groups?.size);
+    const length = groups?.unit === "%" ? (size * wide) / 100 : size;
+
+    total += groups?.sign === "-" ? -length : length;
+  }
+
+  return total;
+};
+
+const PULLED: Readonly<Record<string, number>> = {
+  center: 0.5,
+  end: 0,
+  left: 1,
+  right: 0,
+  start: 1,
+};
+
+const MIRRORED: Readonly<Record<string, number>> = {
+  ...PULLED,
+  left: 0,
+  right: 1,
+};
+
+const pullOf = ({ direction, textAlign }: CSSStyleDeclaration): number =>
+  (direction === "rtl" ? MIRRORED : PULLED)[textAlign] ?? 1;
+
 const valueShows = (el: Element): boolean => {
   const style = getComputedStyle(el);
   const size = leadingNumber(style.fontSize);
@@ -312,15 +350,16 @@ const valueShows = (el: Element): boolean => {
     el.clientHeight -
     leadingNumber(style.paddingTop) -
     leadingNumber(style.paddingBottom);
-  const shift = leadingNumber(style.textIndent) || 0;
-  const indent = style.textIndent.includes("%") ? (shift * wide) / 100 : shift;
+  const indent = indentIn(style.textIndent, wide);
 
   return (
     wide >= half &&
-    tall >= half &&
-    indent > -half &&
+    indent !== null &&
+    indent * pullOf(style) > -half &&
     indent <= wide - half &&
-    (leadingNumber(style.lineHeight) || 0) <= el.clientHeight * VALUE_LINE
+    (!(el instanceof HTMLSelectElement) ||
+      (tall >= half &&
+        (leadingNumber(style.lineHeight) || 0) <= el.clientHeight * VALUE_LINE))
   );
 };
 

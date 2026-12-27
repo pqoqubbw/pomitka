@@ -7,6 +7,7 @@ import { isRendered, STYLE_VISIBLE, styleOf, tagOf, textOf } from "../core/dom";
 import {
   attrOf,
   closestOf,
+  controlsOf,
   hasAttrOf,
   hasClobberedForm,
   firstChildOf,
@@ -4445,19 +4446,19 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     window.setTimeout(() => {
-      if (stopped || !form.isConnected) {
+      if (stopped) {
         return;
       }
 
       world.bump();
       setTrigger("", "form reset");
 
-      for (const select of form.querySelectorAll("select")) {
-        markDirty(select);
-      }
-
-      for (const input of form.querySelectorAll(TICKABLE)) {
-        markDirty(parentOf(closestOf(input, "label") ?? input));
+      for (const control of controlsOf(form)) {
+        if (control instanceof HTMLSelectElement) {
+          markDirty(control);
+        } else if (matchesOf(control, TICKABLE)) {
+          markDirty(parentOf(closestOf(control, "label") ?? control));
+        }
       }
     }, 0);
   };

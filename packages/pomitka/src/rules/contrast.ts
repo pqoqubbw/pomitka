@@ -173,6 +173,7 @@ import {
 import {
   BORDER_SIDES,
   HUMAN_TEXT,
+  OUT_OF_FLOW,
   PSEUDOS,
   SCROLLING,
   SIDES,
@@ -266,6 +267,7 @@ import {
   glidesOver,
   turnedRange,
   wakeAtRest,
+  wakeOnLoad,
 } from "../core/replay";
 import type { Outcome, Spot, Witness } from "../core/replay";
 import {
@@ -16200,7 +16202,7 @@ const cardUnder = (text: DOMRect, ctx: RuleContext): Element | null => {
       ) ?? null);
 };
 
-const drawnAsWords = (node: Element): boolean =>
+const drawnAsWords = (node: Element): node is HTMLImageElement =>
   node instanceof HTMLImageElement &&
   node.complete &&
   node.naturalWidth === 0 &&
@@ -16227,13 +16229,130 @@ const spillsFrom = (
   );
 };
 
+const PIXELS = /^[\d.]+px$/u;
+
+const PERCENT = /^[\d.]+%$/u;
+
+const TALLEST = 2;
+
+const LINES = 3;
+
+const WHOLE_NUMBER = /^\d+$/u;
+
+const writtenOn = (img: HTMLImageElement, name: string): string => {
+  const inline = img.style.getPropertyValue(name);
+  const attribute = attrOf(img, name)?.trim() ?? "";
+
+  if (inline !== "") {
+    return inline;
+  }
+
+  return WHOLE_NUMBER.test(attribute) ? `${attribute}px` : "auto";
+};
+
+const askedFor = (
+  img: HTMLImageElement,
+  name: "height" | "max-width" | "width"
+): string => {
+  const style = getComputedStyle(img);
+
+  if (typeof img.computedStyleMap === "function") {
+    const asked = img.computedStyleMap().get(name)?.toString() ?? "auto";
+
+    return asked === "auto" && style.display === "inline"
+      ? writtenOn(img, name)
+      : asked;
+  }
+
+  const used = style.getPropertyValue(name);
+
+  return name === "height" &&
+    leadingNumber(used) <= leadingNumber(style.fontSize) * LINES
+    ? "auto"
+    : used;
+};
+
+const lengthOf = (asked: string, whole: number): number | null => {
+  if (PIXELS.test(asked)) {
+    return leadingNumber(asked);
+  }
+
+  return PERCENT.test(asked) ? (leadingNumber(asked) * whole) / 100 : null;
+};
+
+const wraps = (el: Element, inner: DOMRect, ctx: RuleContext): boolean => {
+  const { cssFloat, display, position } = getComputedStyle(el);
+  const above = flatParentOf(el);
+
+  if (above === null) {
+    return false;
+  }
+
+  return (
+    display === "inline" ||
+    display === "contents" ||
+    ((display.startsWith("inline") ||
+      cssFloat !== "none" ||
+      OUT_OF_FLOW.has(position) ||
+      getComputedStyle(above).display.includes("flex")) &&
+      boxIn(rectOf(el, ctx), getComputedStyle(el), "content-box").width <=
+        inner.width + 1)
+  );
+};
+
+const frameAround = (
+  img: HTMLImageElement,
+  box: DOMRect,
+  ctx: RuleContext
+): Element | null => {
+  if (OUT_OF_FLOW.has(getComputedStyle(img).position)) {
+    return img.offsetParent;
+  }
+
+  let frame = flatParentOf(img);
+
+  while (frame !== null && wraps(frame, box, ctx)) {
+    frame = flatParentOf(frame);
+  }
+
+  return frame;
+};
+
+const laterBox = (img: HTMLImageElement, ctx: RuleContext): DOMRect => {
+  const box = rectOf(img, ctx);
+  const around = frameAround(img, box, ctx);
+  const frame = around === null ? box : rectOf(around, ctx);
+  const wide = Math.min(
+    lengthOf(askedFor(img, "width"), frame.width) ?? frame.width,
+    lengthOf(askedFor(img, "max-width"), frame.width) ?? Infinity
+  );
+  const height = askedFor(img, "height");
+  const tall = PIXELS.test(height)
+    ? leadingNumber(height)
+    : Math.max(wide * TALLEST, frame.height);
+  const left = Math.min(box.left, Math.max(frame.left, box.right - wide));
+  const right = Math.max(box.right, box.left + wide);
+  const rises =
+    OUT_OF_FLOW.has(getComputedStyle(img).position) ||
+    (around !== null && !getComputedStyle(around).display.includes("block"));
+  const top = rises
+    ? Math.min(box.top, Math.max(frame.top, box.bottom - tall))
+    : box.top;
+
+  return new DOMRect(
+    left,
+    top,
+    right - left,
+    Math.max(box.bottom, box.top + tall) - top
+  );
+};
+
 const sharesCell = (
   el: Element,
   { gridArea }: CSSStyleDeclaration,
   waiting: readonly Element[]
-): boolean =>
-  !gridArea.startsWith("auto") &&
-  waiting.some((node) => {
+): Element | null =>
+  (gridArea.startsWith("auto") ? [] : waiting).find((node) => {
     const grid = flatParentOf(el);
     const cell =
       grid !== null && getComputedStyle(grid).display.endsWith("grid")
@@ -16245,19 +16364,19 @@ const sharesCell = (
       cell !== el &&
       getComputedStyle(cell).gridArea === gridArea
     );
-  });
+  }) ?? null;
 
 const hungOverPicture = (
   el: Element,
   text: DOMRect,
   { floor, images }: { floor: Element | null; images: readonly Element[] },
   ctx: RuleContext
-): boolean => {
+): Element | null => {
   const waiting = images.filter((node) => unsized(node, text, ctx));
   let free: ReturnType<typeof freeOf> = "";
 
   if (waiting.length === 0) {
-    return false;
+    return null;
   }
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
@@ -16265,41 +16384,56 @@ const hungOverPicture = (
 
     if (free === "absolute" && freed(free, style) === "") {
       const host = at;
-
       const spills = spillsFrom(host, text, ctx);
+      const cover = waiting.find(
+        (node) =>
+          host.contains(node) &&
+          !node.contains(el) &&
+          (drawnAsWords(node) ? intersects(laterBox(node, ctx), text) : spills)
+      );
 
-      if (
-        waiting.some(
-          (node) =>
-            (spills || drawnAsWords(node)) &&
-            host.contains(node) &&
-            !node.contains(el)
-        )
-      ) {
-        return true;
+      if (cover !== undefined) {
+        return cover;
       }
 
       free = "";
     }
 
-    if (sharesCell(at, style, waiting)) {
-      return true;
+    const mate = sharesCell(at, style, waiting);
+
+    if (mate !== null) {
+      return mate;
     }
 
     if (at === floor) {
-      return false;
+      return null;
     }
 
     free = freeOf(free, style);
   }
 
-  return false;
+  return null;
 };
 
-const standsFor = (node: Element, el: Element): Element => {
+const reaches = (
+  node: Element,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
   const parent = drawnAsWords(node) ? flatParentOf(node) : null;
 
-  return parent === null || parent.contains(el) ? node : parent;
+  if (contains(rectOf(node, ctx), text)) {
+    return true;
+  }
+
+  return (
+    drawnAsWords(node) &&
+    parent !== null &&
+    !parent.contains(el) &&
+    contains(rectOf(parent, ctx), text) &&
+    intersects(laterBox(node, ctx), text)
+  );
 };
 
 const awaitsPicture = (
@@ -16327,16 +16461,25 @@ const awaitsPicture = (
       ]
     : images;
 
-  return pending.some(
-    (node) =>
-      contains(rectOf(standsFor(node, el), ctx), text) &&
-      getComputedStyle(node).visibility === "visible" &&
-      (node.contains(el)
-        ? floor === null || floor.contains(node)
-        : underText(node, el, floor))
-  ) || hungOverPicture(el, text, { floor, images }, ctx)
-    ? { ...found, reason: MEDIA_REASON, tier: "review" }
-    : found;
+  const awaited =
+    pending.find(
+      (node) =>
+        reaches(node, el, text, ctx) &&
+        getComputedStyle(node).visibility === "visible" &&
+        (node.contains(el)
+          ? floor === null || floor.contains(node)
+          : underText(node, el, floor))
+    ) ?? hungOverPicture(el, text, { floor, images }, ctx);
+
+  if (awaited === null) {
+    return found;
+  }
+
+  if (awaited instanceof HTMLImageElement) {
+    wakeOnLoad(awaited, el, ctx);
+  }
+
+  return { ...found, reason: MEDIA_REASON, tier: "review" };
 };
 
 const FAINT = 0.4;

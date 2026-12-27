@@ -217,6 +217,18 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
       why: "the item and the switch do the same thing",
     },
     {
+      expect: { "#a": "review", "#b": "review" },
+      html: '<div role="link" tabindex="0" style="width:400px;height:36px"><span id="a" role="checkbox" tabindex="0" aria-checked="false" aria-label="Star" style="display:inline-block;width:14px;height:14px"></span> Hello from Anna</div><div role="tablist" style="margin-top:40px"><div role="tab" tabindex="0" style="width:300px;height:36px">Notes <span id="b" role="switch" tabindex="0" aria-checked="false" aria-label="Mute" style="display:inline-block;width:14px;height:14px"></span></div></div>',
+      name: "star in a mail row that is a link",
+      why: "the row opens the mail and the star does something else",
+    },
+    {
+      expect: { "#a": "review", "#b": "review" },
+      html: '<style>.d{display:block;width:8px;height:8px;margin:0 0 8px;padding:0;border:0;background:#777}</style><button id="a" class="d" aria-label="Slide 1"></button><button id="b" class="d" aria-label="Slide 2"></button><div style="position:fixed;inset:0;pointer-events:none;background:rgba(0,0,0,.1)"><div style="position:absolute;inset:0;pointer-events:auto"></div></div>',
+      name: "slide dots under a backdrop whose empty child takes the taps",
+      why: "the backdrop lets taps through, the box inside it does not",
+    },
+    {
       expect: {
         "#a": "review",
         "#b": "review",

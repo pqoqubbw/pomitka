@@ -17,6 +17,7 @@ import {
   isElementNode,
   isTextNode,
 } from "../core/el";
+import { OUT_OF_FLOW } from "../core/keywords";
 import { lazy } from "../core/lazy";
 import { leadingNumber } from "../core/number";
 import { inPresentationalChildren } from "../core/presentational";
@@ -37,7 +38,7 @@ const PLAIN = 2;
 const BOXED = 1;
 const APART = 0;
 
-type Piece = { fit: number; text: string };
+type Piece = { fit: number; node?: Text; text: string };
 
 type Word = { dotted: boolean; fit: number; raw: string; word: string };
 
@@ -150,7 +151,11 @@ const ABBREVIATION = 4;
 
 const SHORT_CAPS = 3;
 
-const NO_CONTENT: ReadonlySet<string> = new Set(["none", "normal", '""']);
+const WORDY = 5;
+
+const SNUG = 4;
+
+const NO_CONTENT: ReadonlySet<string> = new Set(["none", "normal"]);
 
 const CLIP_SIZE = 1;
 
@@ -284,7 +289,13 @@ const textVisible = (node: Text): boolean => {
   return !(offPage(rects, win) || veiled(parent));
 };
 
-const OUT_OF_FLOW: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+const borderless = (style: CSSStyleDeclaration): boolean =>
+  [
+    style.borderTopWidth,
+    style.borderRightWidth,
+    style.borderBottomWidth,
+    style.borderLeftWidth,
+  ].every((value) => leadingNumber(value) === 0);
 
 const fitOf = (
   style: CSSStyleDeclaration,
@@ -294,12 +305,7 @@ const fitOf = (
     transparent(style.backgroundColor) &&
     style.backgroundImage === "none" &&
     style.boxShadow === "none" &&
-    [
-      style.borderTopWidth,
-      style.borderRightWidth,
-      style.borderBottomWidth,
-      style.borderLeftWidth,
-    ].every((value) => leadingNumber(value) === 0) &&
+    borderless(style) &&
     style.color === parent.color &&
     style.fontSize === parent.fontSize &&
     style.fontWeight === parent.fontWeight &&
@@ -398,7 +404,7 @@ const collect = (
     if (isTextNode(node)) {
       if (textVisible(node)) {
         state.caps ||= style.textTransform === "uppercase";
-        state.pieces.push({ fit, text: node.textContent ?? "" });
+        state.pieces.push({ fit, node, text: node.textContent ?? "" });
         state.unsure ||= partlyClipped(node, state.root);
       }
     } else if (isElementNode(node)) {
@@ -460,18 +466,81 @@ const sameScript = (
   );
 };
 
-const drawsNothing = (el: Element): boolean =>
-  !matchesOf(el, `${IMAGES}, canvas, video`) &&
-  getComputedStyle(el).backgroundImage === "none" &&
-  NO_CONTENT.has(getComputedStyle(el, "::before").content) &&
-  NO_CONTENT.has(getComputedStyle(el, "::after").content);
+const shortens = (short: string, long: string): boolean => {
+  let at = 0;
 
-const floorOf = (el: Element, pieces: readonly Piece[]): number => {
-  const texts = pieces.filter((piece) => PSEUDO_TEXT.test(piece.text));
+  for (const letter of long) {
+    if (letter === short[at]) {
+      at += 1;
+    } else if (at === 0) {
+      return false;
+    }
+  }
 
-  return texts.length === 1 &&
-    (texts[0]?.text.trim().length ?? 0) > SHORT_CAPS &&
-    [el, ...el.querySelectorAll("*")].every(drawsNothing)
+  return at === short.length;
+};
+
+const unmasked = (style: CSSStyleDeclaration): boolean =>
+  style.backgroundImage === "none" &&
+  (style.maskImage === "" || style.maskImage === "none");
+
+const drawsNoPseudo = (el: Element, pseudo: string): boolean => {
+  const style = getComputedStyle(el, pseudo);
+
+  return (
+    NO_CONTENT.has(style.content) ||
+    (style.content === '""' &&
+      transparent(style.backgroundColor) &&
+      style.boxShadow === "none" &&
+      unmasked(style) &&
+      borderless(style))
+  );
+};
+
+const holdsOnly = (at: Element, text: Text): boolean =>
+  unmasked(getComputedStyle(at)) &&
+  drawsNoPseudo(at, "::before") &&
+  drawsNoPseudo(at, "::after") &&
+  [...at.children].every((kid) => {
+    if (kid.contains(text)) {
+      return holdsOnly(kid, text);
+    }
+
+    const { height, width } = kid.getBoundingClientRect();
+
+    return isInvisible(kid) || width === 0 || height === 0;
+  });
+
+const snug = (el: Element, text: Text): boolean => {
+  if (OUT_OF_FLOW.has(getComputedStyle(el).position)) {
+    return false;
+  }
+
+  const range = DOC.createRange(el.ownerDocument);
+
+  range.selectNodeContents(text);
+
+  const { height, width } = range.getBoundingClientRect();
+  const box = el.getBoundingClientRect();
+
+  return box.height <= height * SNUG && box.width <= width + box.height * SNUG;
+};
+
+const floorOf = (
+  el: Element,
+  pieces: readonly Piece[],
+  name: string
+): number => {
+  const said = pieces.filter((piece) => PSEUDO_TEXT.test(piece.text));
+  const node = said[0]?.node;
+  const words = said[0]?.text.trim() ?? "";
+
+  return said.length === 1 &&
+    node !== undefined &&
+    words.length > SHORT_CAPS &&
+    !shortens(clean(words), clean(name)) &&
+    snug(el, node) &&
+    holdsOnly(el, node)
     ? BOXED
     : PLAIN;
 };
@@ -481,7 +550,7 @@ const saysWords = (missing: readonly Word[]): boolean => {
 
   return (
     spelledOut.length === missing.length ||
-    spelledOut.some((word) => word.raw.length > SHORT_CAPS)
+    spelledOut.some((word) => word.raw.length >= WORDY)
   );
 };
 
@@ -539,20 +608,6 @@ const folded = (word: string): string => word.replaceAll(DIGRAPH, "$<vowel>");
 
 const spelled = (word: string, named: readonly string[]): boolean =>
   named.some((part) => folded(part) === folded(word));
-
-const shortens = (short: string, long: string): boolean => {
-  let at = 0;
-
-  for (const letter of long) {
-    if (letter === short[at]) {
-      at += 1;
-    } else if (at === 0) {
-      return false;
-    }
-  }
-
-  return at === short.length;
-};
 
 const missingFrom = (
   words: readonly Word[],
@@ -620,7 +675,7 @@ const check = (el: Element): Finding | null => {
     unsure ||
     missing.length === 0 ||
     named.join("").includes(visible.join("")) ||
-    !isLabel(words, missing, named, floorOf(el, state.pieces))
+    !isLabel(words, missing, named, floorOf(el, state.pieces, name))
   ) {
     return null;
   }

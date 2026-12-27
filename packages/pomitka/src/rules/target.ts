@@ -1113,9 +1113,11 @@ const TOGGLES = [
   ),
 ].join(", ");
 
+const GOES = 'a[href], [role="link" i], [role="tab" i]';
+
 const around = (t: Entry, other: Entry): boolean =>
   other.el.contains(t.el) &&
-  !matchesOf(t.el, TOGGLES) &&
+  (!matchesOf(t.el, TOGGLES) || matchesOf(other.el, GOES)) &&
   Math.max(other.w - t.w, other.h - t.h) >= AA_SIZE * 2 &&
   matchesOf(other.el, PRESSED) &&
   !sameDestination(t, other);
