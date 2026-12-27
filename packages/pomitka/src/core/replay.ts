@@ -44,6 +44,7 @@ import {
   shadowTones,
   castsOver,
   griddedBox,
+  flowsBeside,
   seatRects,
   parkedBox,
   arriving,
@@ -4184,9 +4185,11 @@ const besideText = (
   !outlines(style) &&
   backdropOf(style) === "none" &&
   staysAside(el, host, style, name) &&
-  (!scene.chain
-    .slice(scene.chain.indexOf(el) + 1)
-    .some((below) => outOfFlow(getComputedStyle(below), host)) ||
+  (!scene.chain.slice(scene.chain.indexOf(el) + 1).some((below) => {
+    const own = getComputedStyle(below);
+
+    return outOfFlow(own, host) || leadingNumber(own.textIndent) < 0;
+  }) ||
     staysInItem(
       scene.chain[scene.chain.indexOf(el) + 1],
       el,
@@ -4247,6 +4250,48 @@ const pastText = (
     linesOf(scene.el).every((line) => !meets(grown(rect, REACH), line))
   ) === true;
 
+const LINE_BOXES: ReadonlySet<string> = new Set([
+  "block",
+  "contents",
+  "inline",
+  "list-item",
+]);
+
+const wrapsPast = (
+  scene: Scene,
+  { el, style: host }: Node,
+  style: CSSStyleDeclaration
+): boolean => {
+  const text = getComputedStyle(scene.el);
+  const lines = linesOf(scene.el);
+
+  return (
+    scene.frame === null &&
+    scene.glass === null &&
+    !visibleShadow(style.boxShadow) &&
+    style.filter === "none" &&
+    !outlines(style) &&
+    backdropOf(style) === "none" &&
+    text.direction === "ltr" &&
+    !(leadingNumber(text.lineHeight) < leadingNumber(text.fontSize)) &&
+    (style.float !== "right" || text.whiteSpace === host.whiteSpace) &&
+    flowsBeside(el, host, style) &&
+    scene.chain.slice(scene.chain.indexOf(el) + 1).every((below) => {
+      const own = getComputedStyle(below);
+      const { left, right } = below.getBoundingClientRect();
+
+      return (
+        !outOfFlow(own) &&
+        leadingNumber(own.textIndent) >= 0 &&
+        (LINE_BOXES.has(own.display) ||
+          lines.every(
+            (line) => line.left >= left - 1 && line.right <= right + 1
+          ))
+      );
+    })
+  );
+};
+
 const clearOfText = (
   scene: Scene,
   node: Node,
@@ -4254,6 +4299,7 @@ const clearOfText = (
   name: (typeof PSEUDOS)[number]
 ): boolean =>
   besideText(scene, node, style, name) ||
+  wrapsPast(scene, node, style) ||
   pastText(scene, node, style, name) ||
   inOtherTracks(scene, node, style, name) ||
   parkedClear(scene, node.el, style, name === "::after");

@@ -1167,7 +1167,7 @@ describe("contrast with pseudo-element fills", () => {
       <section class="left"><p id="indent" style="text-indent: -60px">Read</p></section>
       <section class="start"><p id="start">Read our guide</p></section>
       <section class="after"><p id="after" style="text-align: right">Read our guide</p></section>
-      <section><div class="tall"></div><div class="left"><p id="pushed">Read our guide</p></div></section>
+      <section><div class="tall"></div><div class="right"><p id="pushed">Read our guide</p></div></section>
     `;
 
     const engine = await audit("aa", [contrast]);
@@ -1189,6 +1189,94 @@ describe("contrast with pseudo-element fills", () => {
         "pushed:review",
         "start:review",
       ]);
+  });
+
+  it("keeps the verdict beside an icon in content that is nudged or floats in a list", async () => {
+    document.body.innerHTML = `
+      <style>
+        main { width: 360px; background: #fff; ${FONT} }
+        main p, main ul { margin: 0; padding: 0; list-style: none; color: #999; }
+        .down::before { content: ${picture(16, 16)}; position: relative; top: 3px; margin-right: 6px; }
+        .back::before { content: ${picture(16, 16)}; position: relative; left: -2px; margin-right: 6px; }
+        .up::after { content: ${picture(16, 16)}; position: relative; top: -1px; margin-left: 4px; }
+        .turned::after { content: ${picture(16, 16)}; display: inline-block; transform: rotate(180deg); }
+        .icons li::before { content: ${picture(16, 16)}; float: left; margin: 4px 8px 0 0; }
+        .boxes li::before { content: ""; float: left; width: 16px; height: 30px; margin-right: 8px; background: #102030; }
+        .ends li::after { content: ${picture(16, 16)}; float: right; margin-top: 4px; }
+        .far::before { content: ${picture(16, 16)}; position: relative; left: 40px; }
+        .fallen::before { content: ${picture(16, 16)}; position: relative; top: 24px; }
+      </style>
+      <main>
+        <p class="down" id="down">Read our guide</p>
+        <p style="color: #333">Read <a style="color: #999" class="back" id="back">our</a> guide</p>
+        <p style="color: #333">Read <a style="color: #999" class="up" id="up">our</a> guide</p>
+        <p class="turned" id="turned">Read our guide</p>
+        <ul class="icons"><li id="icon-1">Read</li><li><a id="icon-2">Read</a></li><li><p id="icon-3">Read</p></li></ul>
+        <ul class="boxes"><li id="box-1">Read</li><li id="box-2">Read</li><li id="box-3">Read</li></ul>
+        <ul class="ends"><li id="end-1">Read</li><li id="end-2">Read</li></ul>
+        <ul class="icons"><li><p id="pulled" style="text-indent: -40px">Read</p></li></ul>
+        <p class="far" id="far">Read our guide</p>
+        <p class="fallen" id="fallen">Read our guide</p>
+      </main>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+    const tiers = (): Record<string, string> =>
+      Object.fromEntries(
+        [...engine.issues.values()].map(({ el, tier }) => [el.id, tier])
+      );
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(tiers)
+      .toMatchObject({ fallen: "review", far: "review", pulled: "review" });
+
+    const { fallen, far, pulled, ...kept } = tiers();
+
+    expect(kept).toStrictEqual({
+      back: "certain",
+      "box-1": REPLAYS ? "certain" : "review",
+      "box-2": REPLAYS ? "certain" : "review",
+      "box-3": REPLAYS ? "certain" : "review",
+      down: "certain",
+      "end-1": "certain",
+      "end-2": "certain",
+      "icon-1": "certain",
+      "icon-2": "certain",
+      "icon-3": "certain",
+      turned: "certain",
+      up: "certain",
+    });
+  });
+
+  it("asks where a float after the text ends up when its host does not say", async () => {
+    document.body.innerHTML = `
+      <style>
+        section { display: flow-root; position: relative; margin-bottom: 8px; width: 240px; background: #fff; ${FONT} }
+        section p { margin: 0; color: #fff; }
+        .end { position: absolute; right: 4px; }
+        .tail::after { content: ""; float: right; width: 60px; height: 28px; background: #102030; }
+        .lead::before { content: ""; float: right; width: 60px; height: 28px; background: #102030; }
+      </style>
+      <section><div class="tail"><div><div style="margin-bottom: 30px">Hi</div></div><p class="end" id="margin" style="top: 56px">New</p></div></section>
+      <section><div class="tail"><img alt="" style="width: 50px; height: 60px; vertical-align: top"></div><p class="end" id="tall" style="top: 2px">New</p></section>
+      <section><fieldset class="lead" style="border: 0; margin: 0; padding: 0"><legend style="width: 40px; height: 24px"></legend></fieldset><p class="end" id="legend" style="top: 26px">New</p></section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() =>
+        [...engine.issues.values()]
+          .map((issue) => `${issue.el.id}:${issue.tier}`)
+          .toSorted()
+      )
+      .toStrictEqual(["legend:review", "margin:review", "tall:review"]);
   });
 
   it("never fails text for certain while a picture in content of an ancestor loads", async () => {

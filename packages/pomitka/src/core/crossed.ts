@@ -1,7 +1,7 @@
 import type { RuleContext } from "../types";
 import { DOC } from "./doc";
 import { TOP_LAYER, hasOwnText, tagOf } from "./dom";
-import { matchesOf } from "./el";
+import { flatParentOf, matchesOf } from "./el";
 import { paintsBox } from "./fills";
 import { PSEUDOS } from "./keywords";
 import { MEDIA } from "./order";
@@ -27,6 +27,8 @@ const CROSSED = new WeakMap<RuleContext, Crossed>();
 
 const NO_CONTENT: ReadonlySet<string> = new Set(["none", "normal"]);
 
+const BLANK = /^"\s*"$/u;
+
 const MAX_DRAWN = 2000;
 
 const openedNow = (ctx: RuleContext): readonly Element[] =>
@@ -37,6 +39,10 @@ const openedNow = (ctx: RuleContext): readonly Element[] =>
   );
 
 const meet = (one: Area, other: Area): boolean =>
+  one.left < one.right &&
+  one.top < one.bottom &&
+  other.left < other.right &&
+  other.top < other.bottom &&
   one.left < other.right &&
   other.left < one.right &&
   one.top < other.bottom &&
@@ -62,9 +68,15 @@ const draws = (el: Element, style: CSSStyleDeclaration): boolean =>
   (hasOwnText(el) ||
     MEDIA.has(tagOf(el)) ||
     paintsBox(style) ||
-    PSEUDOS.some(
-      (pseudo) => !NO_CONTENT.has(getComputedStyle(el, pseudo).content)
-    ));
+    PSEUDOS.some((pseudo) => {
+      const fore = getComputedStyle(el, pseudo);
+
+      return (
+        !NO_CONTENT.has(fore.content) &&
+        fore.display !== "none" &&
+        (paintsBox(fore) || !BLANK.test(fore.content))
+      );
+    }));
 
 const portFor = (
   el: Element,
@@ -161,6 +173,28 @@ const drawnAcross = (root: Element, text: Area, ctx: RuleContext): boolean => {
   );
 };
 
+const shownIn = (el: Element, root: Element, text: Area): Area => {
+  const path: Element[] = [];
+
+  for (
+    let at = flatParentOf(el);
+    at !== null && at !== root;
+    at = flatParentOf(at)
+  ) {
+    path.unshift(at);
+  }
+
+  let port = portOf(root, getComputedStyle(root), null);
+
+  for (const at of path) {
+    const style = getComputedStyle(at);
+
+    port = portOf(at, style, portFor(at, style, port));
+  }
+
+  return seenIn(text, portFor(el, getComputedStyle(el), port));
+};
+
 const placeOf = (el: Element): string => {
   const { height, left, top, width } = el.getBoundingClientRect();
 
@@ -174,10 +208,11 @@ const crossedBy = (
   ctx: RuleContext
 ): boolean => {
   const opened = openedNow(ctx);
+  const area = shownIn(el, own, text);
   const crossed = opened.some(
     (other) =>
       !(other.contains(own) || own.contains(other)) &&
-      drawnAcross(other, text, ctx)
+      drawnAcross(other, area, ctx)
   );
 
   if (crossed) {

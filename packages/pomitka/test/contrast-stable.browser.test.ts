@@ -915,6 +915,11 @@ describe("contrast decided without the viewport", () => {
     ["a faded out panel", `<div style="opacity:0"><p>Saved</p></div>`, false],
     ["a hidden panel", `<div style="visibility:hidden">Saved</div>`, false],
     [
+      "a clearfix",
+      `<style>.clear::after{content:"";display:table}</style><div class="clear" style="height:90px"></div>`,
+      false,
+    ],
+    [
       "a shown part of a hidden panel",
       `<div style="visibility:hidden"><p style="visibility:visible">Saved</p></div>`,
       true,
@@ -963,6 +968,43 @@ describe("contrast decided without the viewport", () => {
     }
   );
 
+  it("compares a scrolled option with another open popover by the list it is cut to", async () => {
+    const sheet =
+      "position:fixed;inset:0;width:200px;height:60px;padding:0;border:0;background:none";
+
+    document.body.innerHTML = `<div popover="manual" style="${sheet};margin:0"><div class="list" style="height:60px;overflow:auto"><p id="fail" style="${TEXT}background:none;color:#999">Allow</p><div style="height:400px"></div></div></div><div popover="manual" style="${sheet};margin:160px 0 0">Saved</div>`;
+
+    for (const el of document.querySelectorAll<HTMLElement>("[popover]")) {
+      el.showPopover();
+    }
+
+    const list = document.querySelector<HTMLElement>(".list");
+    const text = document.querySelector<HTMLElement>("#fail");
+
+    if (list === null || text === null) {
+      throw new Error("no list");
+    }
+
+    const rows: string[][] = [];
+
+    for (const pad of [0, 160]) {
+      text.style.marginTop = `${pad}px`;
+
+      // eslint-disable-next-line no-await-in-loop
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      // eslint-disable-next-line no-await-in-loop
+      await settle(engine);
+      rows.push(snapshot(engine).filter((row) => row.startsWith("fail:")));
+    }
+
+    expect(rows).toStrictEqual([
+      ["fail:contrast:certain:"],
+      ["fail:contrast:certain:"],
+    ]);
+  });
+
   it("reads no gradient on a page that lost its height to a fixed body", async () => {
     document.body.innerHTML = `<p id="gray" style="${TEXT}background:none;color:#666">Latest topics</p><p id="white" style="${TEXT}background:none;color:#fff">Pricing</p>`;
 
@@ -971,7 +1013,12 @@ describe("contrast decided without the viewport", () => {
     const rows: string[][] = [];
 
     try {
-      for (const css of [fill, `${fill} fixed`, `${fill} 0 0/50px 50px`]) {
+      for (const css of [
+        fill,
+        `${fill} 0 0/cover`,
+        `${fill} fixed`,
+        `${fill} 0 0/50px 50px`,
+      ]) {
         document.body.style.cssText = lock + css;
 
         // eslint-disable-next-line no-await-in-loop
@@ -987,6 +1034,7 @@ describe("contrast decided without the viewport", () => {
     }
 
     expect(rows).toStrictEqual([
+      ["white:contrast:certain:"],
       ["white:contrast:certain:"],
       ["gray:contrast:certain:"],
       ["gray:contrast:certain:"],

@@ -2560,13 +2560,18 @@ const pseudoFills = (
         step.look?.aside === true &&
         steps
           .slice(0, at)
-          .some((below) => outOfFlow(below.style, step.style)) &&
+          .some(
+            (below) =>
+              outOfFlow(below.style, step.style) ||
+              leadingNumber(below.style.textIndent) < 0
+          ) &&
         !staysInItem(steps[at - 1]?.node, step.node, [text]) &&
         !(
           steps.slice(0, at).every((below) => solidStep(below.style)) &&
           behindFloor(step.node, floor < at ? steps[floor] : undefined)
         ) &&
-        intersects(rectOf(step.node, ctx), text) &&
+        (intersects(rectOf(step.node, ctx), text) ||
+          PSEUDOS.some((pseudo) => standsOver(step.node, pseudo, text))) &&
         !(
           still &&
           !steps.slice(0, at).some((below) => pinsAt(below.style)) &&
@@ -4285,7 +4290,7 @@ const rootFlat = (layer: Layer, ctx: RuleContext): boolean => {
     (height === 0 || width === 0) &&
     argsOfList(attachedOf(layer.style)).every((value) => value === "scroll") &&
     argsOfList(backgroundSize).every((size) =>
-      /^auto(?: auto)?$/u.test(size)
+      /^(?:(?:auto|[\d.]+%)(?: (?:auto|[\d.]+%))?|contain|cover)$/u.test(size)
     ) &&
     argsOfList(backgroundImage).every((image) => image.includes("-gradient("))
   );
@@ -11774,7 +11779,7 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
   }
 
   const near =
-    look?.aside === true && intersects(rectOf(node, ctx), text)
+    look?.aside === true
       ? PSEUDOS.filter(
           (pseudo) => !loops.has(pseudo) && standsOver(node, pseudo, text)
         )
