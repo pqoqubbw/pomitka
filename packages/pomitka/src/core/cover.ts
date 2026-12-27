@@ -3599,6 +3599,15 @@ const pullsBack = (el: Element, last: boolean): boolean => {
   return false;
 };
 
+const takesNoRoom = (
+  el: Element,
+  { display, position }: CSSStyleDeclaration
+): boolean =>
+  display === "none" ||
+  position === "absolute" ||
+  position === "fixed" ||
+  (display !== "contents" && el.getClientRects().length === 0);
+
 const flowFloor = (el: Element, block: Element): number | null => {
   const around = getComputedStyle(block);
   const own = getComputedStyle(el);
@@ -3622,11 +3631,7 @@ const flowFloor = (el: Element, block: Element): number | null => {
   ) {
     const s = getComputedStyle(prev);
 
-    if (
-      s.display === "none" ||
-      s.position === "absolute" ||
-      s.position === "fixed"
-    ) {
+    if (takesNoRoom(prev, s)) {
       continue;
     }
 

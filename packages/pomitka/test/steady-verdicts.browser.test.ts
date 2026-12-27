@@ -382,6 +382,33 @@ describe("findings that follow the page without a rescan", () => {
     await expect.poll(() => found(engine), SHADOW_WAIT).toStrictEqual([]);
   });
 
+  it("gives an icon in a sticky bar one answer at every scroll position (ae.studio)", async () => {
+    const html = `<div style="display:flex;flex-direction:column;height:4000px;background:#f4f2ee"><noscript>No script</noscript><nav style="position:sticky;top:16px;z-index:5;height:60px;margin:16px 0 0;background:rgba(244,242,238,.9)"><button id="more" aria-label="More" style="margin:20px;width:24px;height:24px;border:0;padding:0;background:none;color:#aaa"><svg width="24" height="24" style="display:block"><path d="M2 8h20v4H2z" fill="currentColor"/></svg></button></nav><section style="position:relative;height:400px;margin-top:-80px;background:linear-gradient(#fff,#333)"></section></div>`;
+    const seen: string[][] = [];
+
+    for (const y of [0, 1500]) {
+      // eslint-disable-next-line no-await-in-loop
+      const engine = await started(html, [nonTextContrast]);
+
+      scrollTo(0, y);
+      // eslint-disable-next-line no-await-in-loop
+      await settle(engine);
+      seen.push(found(engine));
+      engine.stop();
+
+      // eslint-disable-next-line no-await-in-loop
+      const fresh = await audit("aa", [nonTextContrast]);
+
+      engines.push(fresh);
+      seen.push(found(fresh));
+      scrollTo(0, 0);
+    }
+
+    expect(seen).toStrictEqual(
+      Array.from({ length: 4 }, () => ["more:non-text-contrast:review"])
+    );
+  });
+
   it("checks a panel that css opens when a radio is ticked", async () => {
     const engine = await started(
       `<style>.panel{display:none;color:#bbb;background:#fff}#one:checked~#first,#two:checked~#second{display:block}label:has(:checked){color:#bbb}label{background:#fff;color:#111}</style><input type="radio" name="tab" id="one" aria-label="One" checked><input type="radio" name="tab" id="two" aria-label="Two"><p class="panel" id="first" style="color:#111">First</p><p class="panel" id="second">Second</p><p><label id="weekly"><span><input type="radio" name="plan" checked></span>Weekly</label></p><p><label id="daily"><span><input type="radio" name="plan" id="day"></span>Daily</label></p>`,

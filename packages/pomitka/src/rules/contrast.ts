@@ -17114,7 +17114,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       return found;
     }
 
-    if (unlaidFill(el, ctx)) {
+    if (unlaidFill(el, ctx) || (LAST.tinted && skippedIn(el) !== null)) {
       return asked(found);
     }
 
