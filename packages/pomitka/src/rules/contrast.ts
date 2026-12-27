@@ -73,6 +73,7 @@ import {
   closestOf,
   flatClosestOf,
   flatParentOf,
+  isStubbed,
   matchesOf,
   parentOf,
 } from "../core/el";
@@ -17418,7 +17419,9 @@ const slotsIn = (parent: Element, ctx: RuleContext): readonly Element[] => {
   );
   const slots =
     known.get(parent) ??
-    [...parent.children].filter((node) => isSlot(node, ctx));
+    (isStubbed(parent)
+      ? []
+      : [...parent.children].filter((node) => isSlot(node, ctx)));
 
   known.set(parent, slots);
 
@@ -17444,7 +17447,33 @@ const floorBetween = (
   return false;
 };
 
-const slotUnder = (el: Element, ctx: RuleContext): Element | null => {
+const floorTone = (from: Element, ctx: RuleContext): Rgba => {
+  for (let at: Element | null = from; at !== null; at = flatParentOf(at)) {
+    const { bg } = readLayer(at, ctx);
+
+    if (bg.a >= 1) {
+      return bg;
+    }
+  }
+
+  return WHITE;
+};
+
+const UNSEEN_RATIO = 1.25;
+
+const mayGetPicture = (
+  el: Element,
+  found: Finding,
+  ctx: RuleContext
+): boolean => {
+  const ink = parseColor(String(found.data?.fg ?? ""))?.rgba;
+  const dim = Number(found.data?.ratio) < BLANK_RATIO;
+  const mayFill = (slot: Element, holder: Element): boolean =>
+    getComputedStyle(slot).aspectRatio === "auto"
+      ? ink !== undefined &&
+        contrastRatio(ink, floorTone(holder, ctx)) < UNSEEN_RATIO
+      : dim;
+
   const rect = rectOf(el, ctx);
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
@@ -17458,7 +17487,7 @@ const slotUnder = (el: Element, ctx: RuleContext): Element | null => {
       style.position === "fixed" ||
       style.position === "sticky"
     ) {
-      return null;
+      return false;
     }
 
     if (
@@ -17467,42 +17496,15 @@ const slotUnder = (el: Element, ctx: RuleContext): Element | null => {
         (slot) =>
           precedes(slot, at) &&
           boxHolds(rectOf(slot, ctx), rect) &&
-          !floorBetween(slot, at, rect, ctx)
+          !floorBetween(slot, at, rect, ctx) &&
+          mayFill(slot, parent)
       )
     ) {
-      return parent;
+      return true;
     }
   }
 
-  return null;
-};
-
-const floorTone = (from: Element, ctx: RuleContext): Rgba => {
-  for (let at: Element | null = from; at !== null; at = flatParentOf(at)) {
-    const { bg } = readLayer(at, ctx);
-
-    if (bg.a >= 1) {
-      return bg;
-    }
-  }
-
-  return WHITE;
-};
-
-const mayGetPicture = (
-  el: Element,
-  found: Finding,
-  ctx: RuleContext
-): boolean => {
-  const holder = slotUnder(el, ctx);
-  const ink = parseColor(String(found.data?.fg ?? ""))?.rgba;
-
-  return (
-    holder !== null &&
-    (Number(found.data?.ratio) < BLANK_RATIO ||
-      (ink !== undefined &&
-        contrastRatio(ink, floorTone(holder, ctx)) < BLANK_RATIO))
-  );
+  return false;
 };
 
 const HOLLOW = new WeakSet<Element>();
