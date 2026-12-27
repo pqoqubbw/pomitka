@@ -6727,6 +6727,7 @@ const mightBeHidden = (
 
 export type { Harmless, Layer };
 export {
+  drawnPseudo,
   sealsUp,
   stirAnew,
   quietIn,

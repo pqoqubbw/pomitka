@@ -10,6 +10,8 @@ const REVIEW = 'data-expect="contrast:review"';
 const FAILS =
   'data-expect="contrast:certain" data-expect-webkit="contrast:review"';
 
+const PASSED = 'data-expect=""';
+
 const PASSES = 'data-expect="" data-expect-webkit="contrast:review"';
 
 const DOTS = Array.from(
@@ -37,6 +39,12 @@ const FRAMES = `<style>
   @keyframes slide { 50% { transform: translateX(150px) } }
   @keyframes share { 50% { transform: translateY(50%) } }
   @keyframes rise { 50% { transform: translateY(80px) } }
+  @keyframes lift { 50% { transform: translateY(-100px) } }
+  @keyframes hop { 50% { transform: translateY(45px) } }
+  @keyframes triple { from, to { scale: 3 } }
+  @keyframes grow { from { transform: scale(0) } to { transform: scale(5) } }
+  @keyframes widen { from { transform: scale(1) } to { transform: scale(5) } }
+  @keyframes swell { to { r: 90px } }
   @keyframes ping { 75%, 100% { transform: scale(6); opacity: 0 } }
 </style>`;
 
@@ -44,6 +52,9 @@ const MIDDLE = "transform-box: fill-box; transform-origin: center";
 
 const mark = (css: string, shape = 'x="60" y="60" width="40" height="8"') =>
   `<rect ${shape} fill="#222" style="${css}"/>`;
+
+const ring = (css: string, width: number, cy = 118) =>
+  `<circle cx="100" cy="${cy}" r="10" fill="none" stroke="#222" stroke-width="${width}" style="${css}; ${MIDDLE}"/>`;
 
 const animated = (parts: string, expects: string, wrap = ""): string =>
   `${FRAMES}${scene(parts, expects, wrap)}`;
@@ -133,6 +144,45 @@ describe("a large drawing under a text", () => {
     [
       "a mark that bobs away from the text",
       animated(mark("animation: bob 6s infinite"), 'data-expect=""'),
+    ],
+    [
+      "a mark that bobs like a spring, away from the text",
+      animated(
+        mark("animation: bob 6s linear(0, 0.4 20%, 1.05 70%, 1) infinite"),
+        'data-expect=""'
+      ),
+    ],
+    [
+      "a ring that grows from nothing until its stroke meets the text",
+      animated(ring("animation: grow 60s linear infinite", 6), REVIEW),
+    ],
+    [
+      "a ring at its widest that stays clear of the text",
+      animated(
+        ring("animation: widen 60s linear -57s infinite", 2, 110),
+        PASSED
+      ),
+    ],
+    [
+      "a circle whose radius grows over the text",
+      animated(
+        '<circle cx="100" cy="100" r="5" fill="#222" style="animation: swell 60s infinite"/>',
+        REVIEW
+      ),
+    ],
+    [
+      "a mark that hops while another loop scales it",
+      animated(
+        mark(`animation: hop 6s infinite, triple 6s infinite; ${MIDDLE}`),
+        REVIEW
+      ),
+    ],
+    [
+      "a drawing that rises inside an upside-down box",
+      `${FRAMES}<div style="position: relative; width: 400px; height: 240px; background: rgb(255, 255, 255)">
+        <div style="position: absolute; inset: 0; transform: scaleY(-1)"><div style="animation: lift 6s infinite"><svg aria-hidden="true" viewBox="0 0 400 240" style="display: block; width: 400px; height: 240px">${mark("", 'x="60" y="120" width="40" height="20"')}</svg></div></div>
+        ${text(REVIEW)}
+      </div>`,
     ],
     [
       "a mark that drops onto the text",

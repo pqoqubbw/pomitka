@@ -8,7 +8,7 @@ import {
   WHITE,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { mightBeCovered } from "../core/cover";
+import { drawnPseudo, mightBeCovered } from "../core/cover";
 import { DOC } from "../core/doc";
 import {
   cutAway,
@@ -17,8 +17,14 @@ import {
   styleOf,
   visuallyHidden,
 } from "../core/dom";
-import { attrOf, matchesOf, parentOf, isTextNode } from "../core/el";
-import { visibleShadow } from "../core/fills";
+import {
+  attrOf,
+  flatParentOf,
+  isTextNode,
+  matchesOf,
+  parentOf,
+} from "../core/el";
+import { inertFilter, visibleShadow } from "../core/fills";
 import { BORDER_SIDES, HUMAN_TEXT } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
@@ -43,6 +49,8 @@ const SCHEME = 'meta[name="color-scheme" i]';
 const SKIPPED = "link-in-text:skipped";
 
 const DECORATED = "link-in-text:decorated";
+
+const TINTED = "link-in-text:tinted";
 
 const PLAIN = "link-in-text:plain";
 
@@ -192,8 +200,12 @@ const backdropAt = (
   const color = parseColor(style.backgroundColor)?.rgba;
   let found: Rgba | null = null;
 
-  if (style.backgroundImage === "none" && color !== undefined) {
-    const under = color.a === 1 ? color : backdropAt(parentOf(node), memo);
+  if (
+    style.backgroundImage === "none" &&
+    color !== undefined &&
+    !drawnPseudo(node)
+  ) {
+    const under = color.a === 1 ? color : backdropAt(flatParentOf(node), memo);
 
     found = under && (color.a === 0 ? under : blend(color, under));
   }
@@ -267,6 +279,15 @@ const hasCue = (
   hasPseudo(el, "::after") ||
   fontDiffers(style, text);
 
+const blendsIn = (
+  el: Element,
+  wrappers: readonly Element[],
+  text: CSSStyleDeclaration
+): boolean =>
+  [...wrappers, el, ...el.querySelectorAll("*")].some((node) =>
+    hasCue(node, getComputedStyle(node), text, null)
+  );
+
 const paintedPlainly = (style: CSSStyleDeclaration): boolean =>
   style.opacity === "1" &&
   style.filter === "none" &&
@@ -304,6 +325,20 @@ const decoratedAbove = (el: Element, ctx: RuleContext): boolean =>
     ctx.pass(DECORATED, () => new Map<Element, boolean>()),
     parentOf(el),
     decoratedHere,
+    false
+  );
+
+const tintedHere = (node: Element): true | undefined => {
+  const { filter, mixBlendMode } = getComputedStyle(node);
+
+  return inertFilter(filter) && mixBlendMode === "normal" ? undefined : true;
+};
+
+const tintedAbove = (el: Element, ctx: RuleContext): boolean =>
+  upward(
+    ctx.pass(TINTED, () => new Map<Element, boolean>()),
+    parentOf(el),
+    tintedHere,
     false
   );
 
@@ -496,6 +531,16 @@ const arrowed = (el: Element): boolean => {
   return ARROW.test(shown) && !BRACKETED.test(shown);
 };
 
+const plainBlock = (
+  block: Element,
+  text: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  !text.display.includes("flex") &&
+  !text.display.includes("grid") &&
+  paintedPlainly(text) &&
+  !tintedAbove(block, ctx);
+
 const scan = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     !matchesOf(el, LINK) ||
@@ -531,9 +576,7 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (
-    text.display.includes("flex") ||
-    text.display.includes("grid") ||
-    !paintedPlainly(text) ||
+    !plainBlock(block, text, ctx) ||
     decoratedAbove(el, ctx) ||
     wrappers.some((wrapper) => {
       const wrapperStyle = getComputedStyle(wrapper);
@@ -544,7 +587,7 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
       );
     }) ||
     !besideText(el, block, text, ctx) ||
-    (translucent(style, text) &&
+    ((translucent(style, text) || blendsIn(el, wrappers, text)) &&
       mightBeCovered(block, block.getBoundingClientRect(), ctx))
   ) {
     return null;

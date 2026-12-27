@@ -162,6 +162,8 @@ const LINKS = `
   <style>
     .links p, .links div { color: #333; font: 16px/1.5 Arial, sans-serif; }
     .links a { color: #555; text-decoration: none; }
+    .night { position: relative; }
+    .night::before { content: ""; position: absolute; inset: 0; background: #102030; }
     .links .after { position: relative; }
     .links .after::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: currentColor; }
   </style>
@@ -200,6 +202,10 @@ const LINKS = `
     <p style="color: rgb(0 0 0 / 0.6)">Read <a href="#53" style="color: #c9252e">the docs</a> today.</p>
     <div style="background: #fff"><div style="background: rgb(245 247 249 / 0.6)"><p style="color: rgb(36 36 36 / 0.7)">Read <a href="#54" style="color: #9333ea" data-expect="link-in-text:certain">the docs</a> today.</p></div></div>
     <div style="background: linear-gradient(#fff, #eee)"><p style="color: rgb(0 0 0 / 0.6)">Read <a href="#55" style="color: #c9252e">the docs</a> today.</p></div>
+    <section style="position: relative; background: #fff"><div style="position: absolute; inset: 0; background: #102030"></div><p style="position: relative; color: #aebccc">Read <a href="#57" style="color: #fff; border-bottom: 1px solid #fff">the docs</a> today.</p></section>
+    <section class="night" style="background: #fff"><p style="position: relative; color: #aebccc">Read <a href="#58" style="color: #fff; border-bottom: 1px solid #fff">the docs</a> today.</p></section>
+    <section style="background: #fff"><p style="color: #aebccc">Read <a href="#59" style="color: #fff; border-bottom: 1px solid #fff" data-expect="link-in-text:certain">the docs</a> today.</p></section>
+    <div style="filter: invert(1)"><p>Read <a href="#60">the docs</a> today.</p></div>
     <p>Read <a href="#56">the docs <span style="display: contents">→</span></a> today.</p>
     <p>Pick <a href="#48" data-expect="link-in-text:certain">from → to</a> today.</p>
     <p>Lisez <a href="#49" data-expect="link-in-text:certain">« Le Monde »</a> ce matin.</p>
