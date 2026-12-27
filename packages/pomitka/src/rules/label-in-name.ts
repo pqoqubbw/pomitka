@@ -104,6 +104,10 @@ const LETTERS = lazy(
   () => /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]{2,}$/u
 );
 
+const ARTICLE = lazy(
+  () => /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]$/u
+);
+
 const SPACED_SCRIPTS = lazy((): readonly RegExp[] => [
   /^\p{Script=Hebrew}{2,}$/u,
   /^\p{Script=Arabic}{2,}$/u,
@@ -552,6 +556,17 @@ const saysWords = (missing: readonly Word[]): boolean => {
   );
 };
 
+const isArticle = (words: readonly Word[], at: number): boolean => {
+  const { raw = "" } = words[at] ?? {};
+
+  return (
+    at > 0 &&
+    at < words.length - 1 &&
+    raw === raw.toLowerCase() &&
+    ARTICLE().test(raw)
+  );
+};
+
 const isLabel = (
   words: readonly Word[],
   missing: readonly Word[],
@@ -559,7 +574,9 @@ const isLabel = (
   floor: number
 ): boolean =>
   words.length <= MAX_WORDS &&
-  (words.every((word) => LETTERS().test(word.word)) ||
+  (words.every(
+    ({ word }, at) => LETTERS().test(word) || isArticle(words, at)
+  ) ||
     sameScript(words, named, missing)) &&
   saysWords(missing) &&
   missing.every((word) => word.fit >= floor);
@@ -613,7 +630,8 @@ const missingFrom = (
   named: readonly string[]
 ): Word[] =>
   words.filter(
-    ({ dotted, word }) =>
+    ({ dotted, word }, at) =>
+      !isArticle(words, at) &&
       !spelled(word, named) &&
       !(dotted && named.some((part) => shortens(word, part))) &&
       !(CONJUNCTIONS.has(word) && AMPERSAND.test(name))

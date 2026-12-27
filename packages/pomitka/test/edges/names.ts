@@ -78,6 +78,19 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "the first shortens the words of its name"
   ),
   edge(
+    "label with an article in it (trinityhealthmichigan.org)",
+    '<a id="a" href="/s" aria-label="Search services">Find a Service</a><a id="b" href="/s" aria-label="Find services">Find a service</a><a id="c" href="/q" aria-label="Get quote">Get a quote</a><button id="d" aria-label="New document">N new page</button><button id="e" aria-label="Second option">Pick plan B</button><button id="f" aria-label="Bottle size">Big L bottle</button>',
+    {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+      "#f": "none",
+    },
+    "one small letter between two words is an article, any other lone letter may be a key, a mark or a size"
+  ),
+  edge(
     "words set apart by a margin instead of a space",
     '<button id="a" aria-label="Sort by newest first">Sort<span style="margin-left:8px">newest</span></button><button id="b" aria-label="Sort by newest first"><span style="margin-right:8px">Sort</span>newest</button>',
     { "#a": "none", "#b": "none" },

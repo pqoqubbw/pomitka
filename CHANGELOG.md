@@ -32,7 +32,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `flashes` no longer takes a block that fades in with the scroll for a flash. A script that moves `opacity` on every frame restarts the transition each time, and the rule counted end values the page never showed. The same goes for a delayed transition that is canceled before it starts. An overlay that fades and hides at once counts as one change, not two.
 - `hidden-focus`, `positive-tabindex` and `keyboard-trap` skip an element with `display: contents`, because browsers never move focus to it. Framer puts such wrappers around links, and `hidden-focus` failed them on whereby.com.
 - Rings stay on their elements when the page or a scrolling box uses CSS `zoom`. Tilda sites scale their blocks this way, and a ring in such a slider was cut off. On a zoomed `html` every ring was away from its element.
-- `label-in-name` reads a label that sits next to an icon marked `role="presentation"`, and a label that is the only thing in a flex or block box. A link "Member Login" named "Opens in a new tab" used to pass.
+- `label-in-name` reads a label that sits next to an icon marked `role="presentation"`, and a label that is the only thing in a flex or block box. A link "Member Login" named "Opens in a new tab" used to pass. It also reads a label with an article in it: "Find a Service" named "Search services" is a failure.
 - Rings stay on a card with `position: sticky` that never sticks because `html` and `body` both hide their overflow. They used to slide off the card and disappear while the page scrolled.
 
 ## 0.0.4 (2026-12-26)
