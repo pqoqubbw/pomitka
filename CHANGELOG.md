@@ -55,6 +55,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name`, `empty-heading` and `image-alt` ask instead of failing while the text is hidden for a scroll animation or the image has not started to load. `name` also asks when the only name is an icon font character.
 - `hidden-focus` sees a modal dialog inside a shadow root, such as a consent banner. It used to report every link behind the dialog and now asks once.
 - `form-group` counts checkboxes as one group only when they have a `value`, `focus-lost` reports a button that disables itself when pressed from the keyboard, `focus-appearance` subtracts the part of the outline that `overflow` cuts off, and `clipped-text` finds text cut by the standard `line-clamp`.
+- `target` keeps one answer for a small footer link when a fixed header with a larger link to the same page slides away on scroll, as on magnumphotos.com.
 - `target` and the placeholder checks keep one answer while a carousel resizes its dots or a script types a placeholder.
 - A native `popover` is checked when it opens, and a check now finishes on pages that restart a video or an animation again and again.
 - The first check of a page uses more CPU than in 0.0.3, about 1.5 times as much on six pages we measured, because `contrast` looks at more of what lies under a text.

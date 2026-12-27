@@ -1835,13 +1835,32 @@ const buildEquivalents = function* buildEquivalents(
 const apart = (t: Entry, other: Entry): boolean =>
   other !== t && !other.el.contains(t.el) && !t.el.contains(other.el);
 
+const parkedAbove = (t: Entry): boolean => {
+  const frame = frameIn(t);
+  const { bottom, left, right } = rectOf(t);
+
+  return (
+    bottom <= 0 &&
+    right > t.reading.view.left &&
+    left < t.reading.view.right &&
+    frame !== null &&
+    getComputedStyle(frame).position === "fixed"
+  );
+};
+
+const returning =
+  (live: Live): Live =>
+  (t) =>
+    live(t) || parkedAbove(t);
+
 const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   const href = hrefOf(t.el);
+  const back = returning(live);
 
   if (
     href !== null &&
     (index.hrefs.get(href) ?? []).some(
-      (other) => apart(t, other) && live(other)
+      (other) => apart(t, other) && back(other)
     )
   ) {
     return true;
@@ -1857,7 +1876,7 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   return (
     name !== "" &&
     (index.names.get(name) ?? []).some(
-      (other) => apart(t, other) && live(other)
+      (other) => apart(t, other) && back(other)
     )
   );
 };
@@ -1874,12 +1893,13 @@ const sameLink = (
   }
 
   const download = hasAttrOf(t.el, "download");
+  const back = returning(live);
 
   return (index.links.get(t.el.href) ?? []).some(
     (other) =>
       hasAttrOf(other.el, "download") === download &&
       apart(t, other) &&
-      live(other) &&
+      back(other) &&
       clearOf(other, ctx) &&
       fits(other)
   );

@@ -354,6 +354,27 @@ describe("targets", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("keeps one answer for a footer link while the header with the same link slides away (magnumphotos.com)", async () => {
+    document.body.innerHTML = `
+      <style>
+        header { position: fixed; top: 0; left: 0; height: 60px }
+        header a { display: block; width: 90px; height: 40px }
+        .away { transform: translateY(-100%) }
+      </style>
+      <header><a href="/Alpha">Shop</a></header>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const shown = mismatches(engine, "aa");
+
+    document.querySelector("header")?.classList.add("away");
+    await engine.flushNow();
+
+    expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+  });
+
   it("keeps judging links far down a page while its root is locked", async () => {
     const root = document.documentElement;
 
