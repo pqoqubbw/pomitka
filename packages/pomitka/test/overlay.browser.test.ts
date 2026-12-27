@@ -563,6 +563,7 @@ describe("overlay at scale", () => {
       drawn: true,
       moved: 300,
     });
+
     expect(after).toStrictEqual(before);
   });
 
