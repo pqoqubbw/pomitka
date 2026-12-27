@@ -5555,7 +5555,7 @@ const flowsBeside = (
   const drawn = drawsContent(style) && !paintsBox(style);
 
   return (
-    (drawn || (style.float === "left" && pseudo === "::before")) &&
+    (style.float === "left" ? pseudo === "::before" : drawn) &&
     ANCHORED.has(style.position) &&
     (style.offsetPath ?? "none") === "none" &&
     (style.shapeOutside ?? "none") === "none" &&
