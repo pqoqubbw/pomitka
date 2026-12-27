@@ -132,6 +132,15 @@ const BOXES: readonly EdgeCase[] = [
     why: "the border is the only edge, 1.61:1 < 3:1, Understanding 1.4.11 checkbox example",
   },
   {
+    expect: { "#t": "certain" },
+    html: box(
+      "border:1px solid #ccc;background:#fff",
+      'role="checkbox" aria-checked="false" tabindex="0" class="box--inactive"'
+    ),
+    name: "unchecked checkbox with an inactive class",
+    why: "the class says it is off, and a control that can be focused and is off still works",
+  },
+  {
     expect: { "#t": "none" },
     html: box("border:1px solid #767676;background:#fff"),
     name: "checkbox border at 4.54:1",

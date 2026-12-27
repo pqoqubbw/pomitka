@@ -4196,8 +4196,8 @@ describe("contrast on more rows taken from real pages", () => {
         <th class="cut" style="color: rgba(0, 0, 0, 0.88)" data-expect="">Long column long column</th>
         <th class="cut" style="color: rgb(150, 150, 150)" data-expect="contrast:certain">Long column long column</th>
       </tr></table>
-      <div style="display: flex; position: relative; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 124px; height: 36px; padding: 0 64px 0 12px; font: 500 14px/36px Arial; color: #fff; background: linear-gradient(90deg, #1d4ed8 0 150px, #fff 150px)" data-expect="contrast:certain">Annual report draft for review</div>
-      <div style="position: relative; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 124px; height: 36px; padding: 0 64px 0 12px; font: 500 14px/36px Arial; color: #fff; background: linear-gradient(90deg, #1d4ed8 0 150px, #fff 150px)"><div data-expect="contrast:certain">Annual report draft for review</div></div>`;
+      <div style="display: flex; position: relative; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 124px; height: 36px; padding: 0 64px 0 12px; font: 500 14px/36px Arial; color: #fff; background: linear-gradient(90deg, #1d4ed8 0 150px, #fff 150px)" data-expect="contrast:certain" data-expect-webkit="contrast:review">Annual report draft for review</div>
+      <div style="position: relative; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 124px; height: 36px; padding: 0 64px 0 12px; font: 500 14px/36px Arial; color: #fff; background: linear-gradient(90deg, #1d4ed8 0 150px, #fff 150px)"><div data-expect="contrast:certain" data-expect-webkit="contrast:review">Annual report draft for review</div></div>`;
 
     engine = await audit("aa", [contrast]);
 

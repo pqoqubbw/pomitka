@@ -7240,7 +7240,7 @@ const DISABLED_CLASS = /(?:^|[-_])(?:disabled|inactive)$/iu;
 const INACTIVE_CLASS = /inactive$/iu;
 
 const STATED =
-  '[aria-expanded="false"], [aria-selected="false"], [aria-pressed="false"]';
+  '[aria-checked="false"], [aria-expanded="false"], [aria-selected="false"], [aria-pressed="false"]';
 
 const NOT_DISABLED = ':not(:disabled, [aria-disabled="true" i])';
 
