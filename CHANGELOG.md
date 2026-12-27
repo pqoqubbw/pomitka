@@ -23,6 +23,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` checks the text of a submit or reset button without a `value`, where the browser writes "Submit" or "Reset" itself. endpointdev.com and quovadisglobal.com have white on a light accent color there, and it reported nothing.
 - `non-text-contrast` asks instead of failing an icon in a control that a class such as `is-disabled` marks as inactive, as `contrast` already does for text. WCAG exempts inactive controls. The carousel arrows on code27.co are an example.
 - `zoom`, `lang` and `title` no longer wait forever on a page that never finishes loading, for example because an ad request hangs. Once the HTML is parsed, they wait at most 10 seconds. On championat.com they reported nothing.
+- `non-text-contrast` stays quiet about an icon in a section that waits at 1% opacity until it scrolls into view, as on trustz.app, and asks while a section is almost faded out. It failed such icons at 1.01:1.
+- Pages with many animations check faster. On a page with 400 animated lines the longest task went from 284 to 68 ms.
 - `non-text-contrast` checks an icon button again when something appears or changes behind it. It used to keep its first answer, so white window dots over a dark picture that arrived late stayed a failure on birdie.so.
 - `contrast` no longer fails a testimonial wall or a ticker that waits on pause at the faded edge of its box, when the copies in it stand a little off the length of the loop. pulumi.com showed it.
 - `contrast` judges text in a table with scroll shadows, in a header cell with an ellipsis next to a column divider, and in a mockup scaled by a transform that has a thin ring on top. The Ant Design table page went from 337 questions to 6.

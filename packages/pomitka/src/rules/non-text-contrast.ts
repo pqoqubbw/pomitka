@@ -65,8 +65,11 @@ import {
   hullLayers,
   DISABLED_CLASS,
   DISABLED_MARK,
+  FAINT_REASON,
   INACTIVE_CLASS,
   PAGE_TAGS,
+  barelyThere,
+  faintIn,
   svgMisses,
   IMAGE_REASON,
   walkChain,
@@ -3124,11 +3127,7 @@ const isSegment = (el: Element, role: string, ctx: RuleContext): boolean => {
 const skipped = (el: Element, ctx: RuleContext): boolean =>
   ctx.isOwn(el) || isDisabled(el) || isInert(el) || isAriaHidden(el);
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (skipped(el, ctx)) {
-    return null;
-  }
-
+const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
   const role = roleOf(el);
 
   if (el instanceof HTMLInputElement) {
@@ -3166,6 +3165,20 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   return iconOnly(el, ctx);
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const around = el instanceof HTMLInputElement ? parentOf(el) : el;
+
+  if (skipped(el, ctx) || (around !== null && barelyThere(around))) {
+    return null;
+  }
+
+  const found = findingFor(el, ctx);
+
+  return found?.tier === "certain" && around !== null && faintIn(around, ctx)
+    ? review(FAINT_REASON, found.data ?? {})
+    : found;
 };
 
 const PARTS: Record<string, string> = {

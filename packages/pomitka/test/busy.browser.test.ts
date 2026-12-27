@@ -30,6 +30,10 @@ const WALL_SETS = 125;
 const WALL_ROWS = 6000;
 const SHADOW_CARDS = 40;
 const SWAY_PX = 40;
+const AWAY_PX = -900;
+const BACK_CARDS = 30;
+const BACK_FRAMES = 150;
+const BACK_TURNS = 4;
 const EASED_ROWS = 20;
 const EASED_CARDS = 24;
 const EASE_FRAMES = 54;
@@ -251,6 +255,23 @@ const keepSwaying = (track: Element | null): (() => void) => {
   return () => {
     cancelAnimationFrame(frame);
   };
+};
+
+const swayUntil = async (
+  track: HTMLElement,
+  from: number,
+  done: () => boolean
+): Promise<number> => {
+  let frames = 0;
+
+  while (frames < MOVING_FRAMES && !done()) {
+    frames += 1;
+    track.style.transform = `translateX(${from + ((frames * SLOW_STEP_PX) % SWAY_PX)}px)`;
+
+    await nextFrame();
+  }
+
+  return frames;
 };
 
 const tiersOf = (instance: Instance): string[] =>
@@ -477,6 +498,29 @@ describe("a page that never settles", () => {
     );
   });
 
+  it("reports a real failure again as soon as moving text comes back into view", async () => {
+    document.body.innerHTML = `<main style="overflow: hidden; background: #fff"><div id="track" style="display: flex; flex-wrap: wrap; gap: 20px; width: 340px">${cardOf("#fff", DARK).repeat(GRAY_CARDS)}${cardOf("#bbb", "").repeat(BACK_CARDS)}</div>${'<div style="background: #fafafa">row</div>'.repeat(ROWS)}</main>`;
+
+    const track =
+      document.querySelector<HTMLElement>("#track") ?? document.body;
+    const instance = createPomitka({ rules: [contrast] });
+    const failures = (): number =>
+      tiersOf(instance).filter((line) => line === "contrast certain").length;
+    const all = (): boolean => failures() === BACK_CARDS;
+    const none = (): boolean => failures() === 0;
+
+    live.push(instance);
+
+    const turns: number[] = [];
+
+    for (let turn = 0; turn < BACK_TURNS; turn += 1) {
+      turns.push(await swayUntil(track, 0, all));
+      await swayUntil(track, AWAY_PX, none);
+    }
+
+    expect(Math.max(...turns)).toBeLessThan(BACK_FRAMES);
+  });
+
   it("fails only the unreadable cards on a wall that a CSS animation moves", async () => {
     document.body.innerHTML = `<style>@keyframes climb { to { transform: translateY(-1440px) } }</style><main style="height: 480px; overflow: hidden; background: #fff"><div style="display: flex; flex-wrap: wrap; gap: 20px; width: 460px; animation: climb 4s linear infinite">${(cardOf("#fff", DARK).repeat(3) + cardOf("#bbb", "")).repeat(WALL_SETS)}</div></main>${'<div style="background: #fafafa">row</div>'.repeat(WALL_ROWS)}`;
 
@@ -497,6 +541,18 @@ describe("a page that never settles", () => {
     );
 
     expect([...colors("certain"), ...colors("review")]).toContain(GRAY);
+  });
+
+  it("is certain about unreadable text that a CSS animation carries over a plain page", async () => {
+    document.body.innerHTML = `<style>@keyframes climb { to { transform: translateY(-1440px) } }</style><main style="height: 480px; overflow: hidden; background: #fff"><div style="display: flex; flex-wrap: wrap; gap: 20px; width: 460px; animation: climb 2s linear infinite">${cardOf("#bbb", "").repeat(GRAY_CARDS)}</div></main>`;
+
+    const instance = createPomitka({ rules: [contrast] });
+
+    live.push(instance);
+
+    await expect(instance.settled(FULL_CHECK_MS)).resolves.toBe(true);
+
+    expect(tiersOf(instance)).toContain("contrast certain");
   });
 
   it("keeps asking about text in a shadow root while a script moves it", async () => {

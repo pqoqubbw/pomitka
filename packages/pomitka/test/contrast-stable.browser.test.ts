@@ -1086,6 +1086,41 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it.each([
+    {
+      host: "html",
+      html: `<style>html::before{WASH}</style>`,
+      told: ["body"],
+    },
+    {
+      host: "a hidden box",
+      html: `<style>#wash::before{WASH}</style><div id="card"><i id="wash" aria-hidden="true"></i></div>`,
+      told: ["card"],
+    },
+    {
+      host: "a box that is not seen",
+      html: `<style>#wash::before{WASH}</style><i id="wash" style="opacity:.01"></i>`,
+      told: ["gray"],
+    },
+  ])(
+    "never drops the text that a pseudo-element of $host dims",
+    async ({ html, told }) => {
+      document.body.id = "body";
+      document.body.innerHTML = `${html.replace("WASH", 'content:"";position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.5)')}<p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      const found = snapshot(engine).map((line) => line.split(":")[0]);
+
+      document.body.removeAttribute("id");
+
+      expect(found).toStrictEqual(told);
+    }
+  );
+
   it("keeps checking text under a tint that lets clicks through", async () => {
     document.body.innerHTML = `<style>.tint::after{content:"";position:fixed;inset:0;z-index:999;pointer-events:none;background:rgba(0,0,0,.2)}</style><div class="tint"><p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p></div>`;
 

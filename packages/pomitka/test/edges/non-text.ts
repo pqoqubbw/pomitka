@@ -1855,6 +1855,30 @@ const FACES: EdgeCase[] = [
     why: "faint on the span too, but the order of the two is not proven",
   },
   {
+    expect: { "#t": "none" },
+    html: page(
+      `<div style="opacity:.01"><a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}color:#232121">${SOLID}</a></div>`
+    ),
+    name: "a dark icon in a section that waits to slide in at 1% opacity (trustz.app)",
+    why: "nobody sees the icon yet, and it is dark on white once the section shows",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="opacity:.1"><a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}color:#232121">${SOLID}</a></div>`
+    ),
+    name: "a dark icon in a section at 10% opacity",
+    why: "the section may still be fading in, like the text beside the icon",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<a href="/x" id="t" aria-label="Next" style="${ICON_BUTTON}color:#232121;opacity:.3">${SOLID}</a>`
+    ),
+    name: "a dark icon on a link that is dimmed to 30%",
+    why: "the link itself is dimmed and works, so its icon is 1.9:1 for good",
+  },
+  {
     expect: { "#t": "review" },
     html: page(
       `<button id="t" aria-label="Add" style="${ICON_BUTTON}position:relative;color:#ddd"><span style="position:absolute;inset:0;opacity:0.08"><span style="position:absolute;inset:0;background:#000"></span></span>${SOLID}</button>`

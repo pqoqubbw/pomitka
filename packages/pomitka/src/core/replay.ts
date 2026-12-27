@@ -9508,7 +9508,7 @@ const pulsing = (
   ctx: RuleContext
 ): boolean =>
   ctx.pass("replay:animated", animatedIn).has(el) &&
-  pulsesOf(style, keysIn(el.getAnimations().filter(everlasting))).length > 0;
+  pulsesOf(style, keysIn(playingOn(el).filter(everlasting))).length > 0;
 
 const lettersOnly = (el: Element, style: CSSStyleDeclaration): boolean =>
   el.childElementCount === 0 &&

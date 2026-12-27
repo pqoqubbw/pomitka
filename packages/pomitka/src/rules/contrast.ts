@@ -184,6 +184,7 @@ import {
   PSEUDOS,
   SCROLLING,
   SIDES,
+  SILENT,
   ANGLE,
   WIDE_COLOR,
 } from "../core/keywords";
@@ -422,8 +423,6 @@ const SKIP_TEXT = new Set([
   "optgroup",
   "svg",
 ]);
-
-const SILENT = '[aria-hidden="true" i], [inert]';
 
 const NON_SPACE = /\S/u;
 
@@ -5077,7 +5076,7 @@ const coverLayer = (style: CSSStyleDeclaration): boolean =>
   style.position !== "sticky";
 
 const settledLayer = (node: Element): boolean =>
-  node.getAnimations().every((animation) => animation.playState !== "running");
+  playingOn(node).every((animation) => animation.playState !== "running");
 
 const CLIP_BOXES: ReadonlySet<string> = new Set(["border-box", "padding-box"]);
 
@@ -16832,6 +16831,9 @@ const dimSteps = (el: Element, ctx: RuleContext): DimStep[] => {
   return dims.slice(0, dims.findLastIndex(({ block }) => block) + 1);
 };
 
+const faintIn = (el: Element, ctx: RuleContext): boolean =>
+  dimSteps(el, ctx).length > 0;
+
 const unfadedFinding = (
   el: Element,
   dims: readonly DimStep[],
@@ -18318,8 +18320,11 @@ export {
   isLarge,
   DISABLED_CLASS,
   DISABLED_MARK,
+  FAINT_REASON,
   INACTIVE_CLASS,
   PAGE_TAGS,
+  barelyThere,
+  faintIn,
   reviewLine,
   suggestionOf,
   svgMisses,

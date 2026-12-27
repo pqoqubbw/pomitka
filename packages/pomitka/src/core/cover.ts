@@ -40,11 +40,11 @@ import { passing } from "./flakes";
 import { FOREIGN } from "./foreign";
 import { frosted, canClip, holdsAbsolute, holdsFixed } from "./holds";
 import { gradientHull, stopTones } from "./hull";
-import { CLIPS, PSEUDOS, SCROLLING } from "./keywords";
+import { CLIPS, PSEUDOS, SCROLLING, SILENT } from "./keywords";
 import { argsOfList, frameFills, hasFrame } from "./layers";
 import { maskClears, maskIsInert } from "./mask";
 import { scrubbed } from "./motion";
-import { indexed } from "./native";
+import { indexed, times } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
   foreAbove,
@@ -110,7 +110,7 @@ type Pinned = {
   veil: boolean;
 };
 
-type Glaze = { el: Element; fore: Fore | null };
+type Glaze = { by: Element; el: Element; fore: Fore | null };
 
 type Hold = "around" | "free" | "inside";
 
@@ -718,6 +718,28 @@ const shadesAll = (s: CSSStyleDeclaration): boolean => {
   );
 };
 
+const speakerFor = (host: Element): Element | null => {
+  const quiet = flatClosestOf(host, SILENT);
+
+  if (quiet !== null) {
+    const above = flatParentOf(quiet);
+
+    return above && speakerFor(above);
+  }
+
+  return host === DOC.documentElement(document) ? DOC.body(document) : host;
+};
+
+const strengthOf = (el: Element): number => {
+  let strength = 1;
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    strength *= Number(getComputedStyle(at).opacity);
+  }
+
+  return strength;
+};
+
 const sheer = (s: CSSStyleDeclaration): boolean => {
   if (!fillsBox(s)) {
     return false;
@@ -798,20 +820,23 @@ const pulsesFore = (host: Element, last: boolean): boolean =>
         effect.getComputedTiming().endTime === Number.POSITIVE_INFINITY
     );
 
-const glazesOf = (host: Element, ctx: RuleContext): Glaze[] =>
-  mayPlacePseudos(host, ctx) && host.checkVisibility(SHOWN)
-    ? PSEUDOS.map((name) => ({
-        last: name === "::after",
-        style: getComputedStyle(host, name),
-      }))
-        .filter(
-          ({ last, style }) =>
-            blocksClicks(style) &&
-            dimsAs(host, style, ctx) &&
-            !pulsesFore(host, last)
-        )
-        .map((fore) => ({ el: host, fore }))
-    : [];
+const glazesOf = (host: Element, ctx: RuleContext): Glaze[] => {
+  if (!mayPlacePseudos(host, ctx) || !host.checkVisibility(SHOWN)) {
+    return [];
+  }
+
+  const fores = PSEUDOS.map((name) => ({
+    last: name === "::after",
+    style: getComputedStyle(host, name),
+  })).filter(
+    ({ last, style }) =>
+      blocksClicks(style) && dimsAs(host, style, ctx) && !pulsesFore(host, last)
+  );
+  const by =
+    fores.length > 0 && strengthOf(host) >= SHADE ? speakerFor(host) : null;
+
+  return by === null ? [] : fores.map((fore) => ({ by, el: host, fore }));
+};
 
 const veilsView = (
   el: Element,
@@ -1286,10 +1311,7 @@ const castsIn = (
 ): (readonly [Element, readonly string[]])[] =>
   [...targets].flatMap((el) => {
     const style = getComputedStyle(el);
-    const pulses = pulsesOf(
-      style,
-      keysIn(el.getAnimations().filter(everlasting))
-    );
+    const pulses = pulsesOf(style, keysIn(playingOn(el).filter(everlasting)));
 
     return pulses.length === 0 ? [] : [[el, shadowsOf(pulses)] as const];
   });
@@ -1661,9 +1683,7 @@ const staysPut = ({ effect }: Animation): boolean =>
 
 const roamingOf = (index: Index): Set<Element> => {
   index.roaming ??= new Set(
-    [...movingOf(index)].filter(
-      (target) => !target.getAnimations().every(staysPut)
-    )
+    [...movingOf(index)].filter((target) => !playingOn(target).every(staysPut))
   );
 
   return index.roaming;
@@ -2332,6 +2352,46 @@ const outOfPlace = (el: Element, ctx: RuleContext): boolean => {
   }
 
   return false;
+};
+
+const ALONE_ROOM = 4;
+
+const pathBetween = (from: Box, { x, y }: { x: number; y: number }): Box => ({
+  bottom: Math.max(from.bottom, y + from.bottom - from.top) + ALONE_ROOM,
+  left: Math.min(from.left, x) - ALONE_ROOM,
+  right: Math.max(from.right, x + from.right - from.left) + ALONE_ROOM,
+  top: Math.min(from.top, y) - ALONE_ROOM,
+});
+
+const slidAlone = (el: Element, ctx: RuleContext): boolean => {
+  const { index } = boxOfPass(ctx);
+  const paint = index && paintsOf(index).get(el);
+
+  if (!index || !paint || paint.island !== null) {
+    return false;
+  }
+
+  const path = pathBetween(
+    inIsland(el.getBoundingClientRect(), null, ctx),
+    paint.at
+  );
+  const onScreen = shift(path, -scrollX, -scrollY);
+
+  if (index.pinned.some(({ box }) => crossed(box, onScreen))) {
+    return false;
+  }
+
+  const from = Math.floor(path.top / BAND);
+  const near = times(Math.floor(path.bottom / BAND) - from + 1, (at) =>
+    index.bands.get(null)?.get(from + at)
+  ).flatMap((band) => band ?? []);
+
+  return near.every(
+    (painter) =>
+      !crossed(painter.box, path) ||
+      el.contains(painter.el) ||
+      (painter.el.contains(el) && contains(painter.box, path))
+  );
 };
 
 type Stance = "roams" | "still" | "strayed";
@@ -3089,7 +3149,7 @@ const arriving = (el: Element, index: Index): boolean => {
   const moving = movingOf(index);
 
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
-    if (moving.has(node) && node.getAnimations().some(endsSoon)) {
+    if (moving.has(node) && playingOn(node).some(endsSoon)) {
       return true;
     }
   }
@@ -5964,7 +6024,7 @@ const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
       .filter(
         (pin) => (pin.veil || dimsInside(pin, index, ctx)) && !keepsRoom(pin.el)
       )
-      .map(({ el }): Glaze => ({ el, fore: null }));
+      .map(({ el }): Glaze => ({ by: el, el, fore: null }));
 
     return [...pins, ...index.glazes].filter((veil) => dimsWords(veil, ctx));
   });
@@ -6001,7 +6061,7 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
   }
 
   const now = {
-    dim: veilsOver(ctx).map(({ el }) => el),
+    dim: veilsOver(ctx).map(({ by }) => by),
     full: veilsOf(index),
   };
 
@@ -6013,7 +6073,7 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
 };
 
 const isVeil = (el: Element, ctx: RuleContext): boolean =>
-  veilsOver(ctx).some((veil) => veil.el === el);
+  veilsOver(ctx).some(({ by }) => by === el);
 
 const veiled = (el: Element, ctx: RuleContext): boolean => {
   const veils = veilsOver(ctx);
@@ -6975,6 +7035,7 @@ export {
   pagePainters,
   pinnedRoots,
   outOfPlace,
+  slidAlone,
   stanceOf,
   sweepsClear,
   prepareCover,

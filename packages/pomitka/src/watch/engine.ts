@@ -1,6 +1,13 @@
 import { accessibleName } from "../core/accname";
 import { tick } from "../core/clock";
-import { coverReads, outOfPlace, stanceOf, veilsMoved } from "../core/cover";
+import {
+  coverReads,
+  outOfPlace,
+  outOfReach,
+  slidAlone,
+  stanceOf,
+  veilsMoved,
+} from "../core/cover";
 import { uncrossed } from "../core/crossed";
 import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
@@ -2160,8 +2167,20 @@ const createEngine = (options: EngineOptions): Engine => {
     const sure = known.filter(({ tier }) => tier === "certain");
     const placedNow = value.map((finding) => shadowSafe(rule, el, finding));
     const fails = placedNow.filter(({ tier }) => tier === "certain");
+    const left =
+      value.length === 0 &&
+      (known.length > 0 || proven.has(el)) &&
+      outOfReach(el, el.getBoundingClientRect());
 
-    if (coverReads() === reads || (fails.length === 0 && sure.length === 0)) {
+    if (left) {
+      proven.delete(el);
+    }
+
+    if (
+      left ||
+      coverReads() === reads ||
+      (fails.length === 0 && sure.length === 0)
+    ) {
       repay(el, rule);
 
       return value;
@@ -2222,7 +2241,9 @@ const createEngine = (options: EngineOptions): Engine => {
 
     const { undo, value } = undoable(() => toList(runChecked(rule, el)));
     const slipped =
-      value.some(({ tier }) => tier === "certain") && outOfPlace(el, ctx);
+      value.some(({ tier }) => tier === "certain") &&
+      outOfPlace(el, ctx) &&
+      !slidAlone(el, ctx);
 
     if (slipped) {
       undo();

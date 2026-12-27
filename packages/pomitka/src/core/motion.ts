@@ -511,14 +511,12 @@ const holdsNow = (
 };
 
 const fadesAlone = (animation: Animation, target: Element): boolean =>
-  target
-    .getAnimations()
-    .every(
-      (other) =>
-        other === animation ||
-        (other.effect instanceof KeyframeEffect &&
-          other.effect.getKeyframes().every((frame) => !("opacity" in frame)))
-    );
+  playingOn(target).every(
+    (other) =>
+      other === animation ||
+      (other.effect instanceof KeyframeEffect &&
+        other.effect.getKeyframes().every((frame) => !("opacity" in frame)))
+  );
 
 type Fade = {
   effect: KeyframeEffect;

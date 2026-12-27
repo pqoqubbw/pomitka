@@ -73,6 +73,8 @@ const ANGLE: Readonly<RegExp> =
 const WIDE_COLOR: Readonly<RegExp> =
   /^color\((?<space>[\w-]+) (?<channels>[^)]+)\)$/u;
 
+const SILENT = '[aria-hidden="true" i], [inert]';
+
 export {
   ANGLE,
   BOXES,
@@ -91,6 +93,7 @@ export {
   REDUCE_QUERY,
   SCROLLING,
   SIDES,
+  SILENT,
   TABLE_ROLES,
   TRANSPARENT_ROLES,
   URL_ONLY,
