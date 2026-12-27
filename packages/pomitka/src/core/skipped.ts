@@ -111,8 +111,11 @@ const skippedIn = (el: Element): Element | null => {
 
 const LAID = new WeakMap<Element, number>();
 
+const shownKid = (section: Element): Element | undefined =>
+  [...section.children].find((child) => child.checkVisibility());
+
 const isLaid = (section: Element): boolean => {
-  const kid = [...section.children].find((child) => child.checkVisibility());
+  const kid = shownKid(section);
 
   if (kid === undefined || kid.checkVisibility(PAINTED)) {
     LAID.set(section, section.clientHeight);
@@ -121,18 +124,22 @@ const isLaid = (section: Element): boolean => {
   return LAID.get(section) === section.clientHeight;
 };
 
-const mayResize = (section: Element): boolean => {
+const overflows = (section: Element): boolean => {
+  if (shownKid(section)?.checkVisibility(PAINTED) === true) {
+    return false;
+  }
+
   const { bottom } = section.getBoundingClientRect();
   const boxes =
     section.children.length === 0
       ? [wordsBox(section)]
       : [...section.children].map((child) => child.getBoundingClientRect());
 
-  return (
-    (!isLaid(section) && isPlaceholder(section)) ||
-    boxes.some((box) => box.bottom > bottom + 1)
-  );
+  return boxes.some((box) => box.bottom > bottom + 1);
 };
+
+const mayResize = (section: Element): boolean =>
+  (!isLaid(section) && isPlaceholder(section)) || overflows(section);
 
 const outgrown = (
   el: Element,

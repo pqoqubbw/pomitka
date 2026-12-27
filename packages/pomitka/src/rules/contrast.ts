@@ -8992,6 +8992,8 @@ const PAINTED = new Set([
   "fill",
   "fillOpacity",
   "filter",
+  "offsetDistance",
+  "offsetPath",
   "opacity",
   "rotate",
   "scale",
@@ -9140,13 +9142,34 @@ const offFill = (
   );
 };
 
+const shadowReach = (svg: Element, el: Element, text: DOMRect): DOMRect => {
+  let by = 0;
+
+  for (
+    let at = parentOf(svg);
+    at !== null && !at.contains(el);
+    at = parentOf(at)
+  ) {
+    by += filterSpill(getComputedStyle(at).filter).by;
+  }
+
+  return by === 0
+    ? text
+    : new DOMRect(
+        text.left - by,
+        text.top - by,
+        text.width + by * 2,
+        text.height + by * 2
+      );
+};
+
 const drawnHolds = (
   node: Element,
   style: CSSStyleDeclaration,
   judge: Judge,
   { away, ctx }: { away: boolean; ctx: RuleContext }
 ): boolean => {
-  const region = away ? null : judge.text;
+  const region = away ? null : shadowReach(node, judge.el, judge.text);
 
   if (paintsAbove(node, judge.el)) {
     return strokedHolds(node, style, judge, region, ctx);
@@ -9154,7 +9177,21 @@ const drawnHolds = (
 
   const drawn = svgHolds(node, style, judge, region, budgetOf(ctx));
 
-  return drawn !== null && drawn !== judge.fails;
+  if (drawn === null || drawn === judge.fails) {
+    return false;
+  }
+
+  if (
+    region === null ||
+    !svgMovesIn(node, true, ctx) ||
+    svgMisses(node, style, region, ctx)
+  ) {
+    return true;
+  }
+
+  const anywhere = svgHolds(node, style, judge, null, budgetOf(ctx));
+
+  return anywhere !== null && anywhere !== judge.fails;
 };
 
 const foreHazes = (node: Element, text: DOMRect): boolean =>
@@ -10231,7 +10268,7 @@ const shadedBy = (
 
 const lineMisses = (
   node: Element,
-  text: DOMRect,
+  { el, text }: Judge,
   ctx: RuleContext
 ): boolean => {
   if (!(node instanceof SVGGeometryElement)) {
@@ -10244,7 +10281,7 @@ const lineMisses = (
     svg = svg.ownerSVGElement;
   }
 
-  return svgMisses(svg, getComputedStyle(svg), text, ctx);
+  return svgMisses(svg, getComputedStyle(svg), shadowReach(svg, el, text), ctx);
 };
 
 const besideHolds = (
@@ -10279,7 +10316,7 @@ const besideHolds = (
     return beside;
   }
 
-  if (!(away || shadow) && lineMisses(node, judge.text, ctx)) {
+  if (!(away || shadow) && lineMisses(node, judge, ctx)) {
     return true;
   }
 
@@ -17176,6 +17213,20 @@ const ROWS: ReadonlySet<string> = new Set([
 const paddingOf = (style: CSSStyleDeclaration, side: string): number =>
   leadingNumber(style.getPropertyValue(`padding-${side}`)) || 0;
 
+const MAX_INSET = 32;
+
+const PINNED_SIDES = new Set(["absolute", "fixed", "sticky"]);
+
+const gapOf = (box: Element, side: "bottom" | "top"): number => {
+  const style = getComputedStyle(box);
+  const margin = leadingNumber(style.getPropertyValue(`margin-${side}`)) || 0;
+  const inset = PINNED_SIDES.has(style.position)
+    ? leadingNumber(style[side]) || 0
+    : 0;
+
+  return Math.min(MAX_INSET, Math.max(0, margin + inset));
+};
+
 const fillsUp = (box: Element, parent: Element): boolean => {
   const style = getComputedStyle(parent);
   const inner = box.getBoundingClientRect();
@@ -17184,8 +17235,10 @@ const fillsUp = (box: Element, parent: Element): boolean => {
   return (
     ROWS.has(style.display) ||
     (inner.height > 0 &&
-      inner.top <= outer.top + paddingOf(style, "top") + 2 &&
-      inner.bottom >= outer.bottom - paddingOf(style, "bottom") - 2)
+      inner.top <=
+        outer.top + paddingOf(style, "top") + gapOf(box, "top") + 2 &&
+      inner.bottom >=
+        outer.bottom - paddingOf(style, "bottom") - gapOf(box, "bottom") - 2)
   );
 };
 
@@ -17209,8 +17262,8 @@ const abreast = (box: Element, parent: Element, section: Element): boolean => {
 
   return (
     own.height > 0 &&
-    own.top <= other.top + 1 &&
-    own.bottom >= other.bottom - 1 &&
+    own.top <= other.top + gapOf(box, "top") + 1 &&
+    own.bottom >= other.bottom - gapOf(box, "bottom") - 1 &&
     (other.height > 1 || fillsUp(box, parent))
   );
 };

@@ -105,6 +105,21 @@ describe("a large drawing under a text", () => {
       ),
     ],
     [
+      "a line that a loop carries over the text",
+      `<style>@keyframes sail { to { transform: translateY(150px) } }</style>${scene(
+        '<path d="M30 40H230" fill="none" stroke="#222" stroke-width="6" style="animation: sail 4s linear infinite"/>',
+        REVIEW
+      )}`,
+    ],
+    [
+      "a line in a box that throws its shadow on the text",
+      scene(
+        '<path d="M30 40H230" fill="none" stroke="#222" stroke-width="40"/>',
+        REVIEW,
+        "filter: drop-shadow(0 150px 0 #222)"
+      ),
+    ],
+    [
       "a line whose shadow falls on the text",
       scene(
         '<path d="M30 40H230" fill="none" stroke="#222" stroke-width="40" style="filter: drop-shadow(0 150px 0 #222)"/>',

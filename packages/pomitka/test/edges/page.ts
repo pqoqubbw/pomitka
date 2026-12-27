@@ -276,6 +276,12 @@ const ZOOM: readonly EdgeCase[] = [
   },
   {
     expect: { html: "none" },
+    html: '<meta name="viewport" content="width=device-width, minimal-ui user-scalable=no">',
+    name: "blocking setting that a bare word swallows",
+    why: "a word without = takes the next value up to a comma, so the page still zooms",
+  },
+  {
+    expect: { html: "none" },
     html: '<meta name="viewport" content="maximum-scale=-1">',
     name: "negative maximum-scale",
     why: "invalid value is ignored by the viewport parser",

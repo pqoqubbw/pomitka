@@ -6057,17 +6057,36 @@ const isolated = (placed: Placed, steps: readonly Step[]): Placed =>
 const fillsWhole = ({ curve, rect }: Fill, text: DOMRect): boolean =>
   covers(rect, text) && (curve === null || curve(text) === "in");
 
+const isFloor = ({ fill, slot }: Placed, text: DOMRect): boolean =>
+  slot !== null &&
+  fill.mode === "normal" &&
+  fill.color !== null &&
+  fill.color.a >= 1 &&
+  fillsWhole(fill, text);
+
+const underTwin = (
+  { at, fill, slot }: Placed,
+  before: readonly Placed[],
+  text: DOMRect
+): boolean =>
+  before.some(
+    (item) =>
+      item.at === at &&
+      item.slot === slot &&
+      item.fill.after !== fill.after &&
+      item.fill.pulse === null &&
+      item.fill.shade === null &&
+      item.fill.mark === null &&
+      isFloor(item, item.seen ?? text)
+  );
+
 const opaqueFloor = (placed: readonly Placed[], text: DOMRect): number => {
   let floor = Number.POSITIVE_INFINITY;
 
-  for (const { fill, slot } of placed) {
-    if (
-      slot !== null &&
-      fill.mode === "normal" &&
-      fill.color !== null &&
-      fill.color.a >= 1 &&
-      fillsWhole(fill, text)
-    ) {
+  for (const item of placed) {
+    const { slot } = item;
+
+    if (slot !== null && isFloor(item, text)) {
       floor = Math.min(floor, slot);
     }
   }
@@ -6121,9 +6140,12 @@ const fillsUnder = (
     under: steps.map(() => []),
   };
 
-  for (const { at, fill, seen = text, slot } of placed) {
+  for (const [index, item] of indexed(placed)) {
+    const { at, fill, seen = text, slot } = item;
+
     if (
       !(slot !== null && slot > floor) &&
+      !underTwin(item, placed.slice(0, index), text) &&
       !place(painted, fill, slot, {
         at,
         text: seen,

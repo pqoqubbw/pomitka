@@ -1,7 +1,7 @@
 import { DOC } from "./doc";
 import { attrOf } from "./el";
 
-const PAIR = /(?<key>[^\s=,;]+)\s*(?:=[\s=]*(?<raw>[^\s=,;]*))?/gu;
+const PAIR = /(?<key>[^\s=,;]+)[^=,]*=[\s=]*(?<raw>[^\s=,;]*)/gu;
 
 const propsOf = (content: string): Map<string, string> => {
   const props = new Map<string, string>();

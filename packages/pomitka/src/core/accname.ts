@@ -260,7 +260,7 @@ const selectedOptions = (el: Element): string =>
 
 const controlValue = (el: Element, role: string) => {
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    return el.value;
+    return hasText(el.value) ? el.value : placeholderOf(el);
   }
 
   if (el instanceof HTMLSelectElement) {

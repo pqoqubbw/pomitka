@@ -61,6 +61,8 @@ const WORD = /\p{L}{2,}/u;
 
 const ARROW = /^\s*[←‹«]|[→➔➜➝➞⟶⇒↗›»▸▶►>]\s*$/u;
 
+const BRACKETED = /[«‹<].*[»›>]/su;
+
 const MIN_CONTRAST = 3;
 
 const MIN_DELTA_E = 10;
@@ -420,10 +422,22 @@ const alike = (link: Rgba | null, text: Rgba): boolean =>
   contrastRatio(link, text) < MIN_CONTRAST &&
   deltaE2000(link, text) >= MIN_DELTA_E;
 
-const scan = (el: Element, ctx: RuleContext): Finding | null => {
-  const words = el.textContent ?? "";
+const arrowed = (el: Element): boolean => {
+  if (!ARROW.test(el.textContent ?? "") || !(el instanceof HTMLElement)) {
+    return false;
+  }
 
-  if (!matchesOf(el, LINK) || !HUMAN_TEXT.test(words) || ARROW.test(words)) {
+  const shown = el.textContent;
+
+  return ARROW.test(shown) && !BRACKETED.test(shown);
+};
+
+const scan = (el: Element, ctx: RuleContext): Finding | null => {
+  if (
+    !matchesOf(el, LINK) ||
+    !HUMAN_TEXT.test(el.textContent ?? "") ||
+    arrowed(el)
+  ) {
     return null;
   }
 

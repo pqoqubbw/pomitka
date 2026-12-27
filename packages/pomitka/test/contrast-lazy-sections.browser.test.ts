@@ -278,6 +278,10 @@ describe("contrast in a section the browser has not laid out yet", () => {
       `<div style="display: flex"><aside style="width: 300px; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside><main style="flex: 1">${TALL}</main></div>`,
     ],
     [
+      "in a sidebar set in from the edges",
+      `<div style="display: flex"><aside style="margin: 8px; width: 300px; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside><main style="flex: 1">${TALL}</main></div>`,
+    ],
+    [
       "in a sidebar one box deeper",
       `<div style="display: flex"><div style="display: flex"><aside style="width: 300px; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside></div><main style="flex: 1">${TALL}</main></div>`,
     ],
@@ -351,6 +355,16 @@ describe("contrast in a section the browser has not laid out yet", () => {
     const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
 
     expect(seen).toStrictEqual([["t:certain"], ["t:certain"], ["t:certain"]]);
+  });
+
+  it("fails light words above a section on screen that a decoration hangs out of", async () => {
+    document.body.innerHTML = `<div style="position: relative; background: linear-gradient(rgb(255, 255, 255), rgb(241, 245, 249))">${WORDS}
+      <section style="position: relative; content-visibility: auto; contain-intrinsic-size: auto 600px"><div style="height: 600px"></div><div style="position: absolute; bottom: -120px; width: 300px; height: 300px"></div></section></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(tiers()).toStrictEqual(["t:certain"]);
   });
 
   it("asks again when a section it has seen grows out of view", async () => {

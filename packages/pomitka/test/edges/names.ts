@@ -178,6 +178,18 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "one odd word in a sentence is a spelling, and a cut line shows fewer words than the text holds"
   ),
   edge(
+    "long link in a card that cuts its text",
+    '<div style="width:220px;height:24px;overflow:hidden"><p style="margin:0"><a id="a" href="/p" aria-label="How the storm hit">How the storm hit the coast and what people did after it was over</a></p></div><div style="width:220px;overflow:hidden"><p style="margin:0"><a id="b" href="/p" aria-label="Weather report">How the storm hit the coast and what people did after it was over</a></p></div>',
+    { "#a": "none", "#b": "certain" },
+    "a box further up can cut the lines too, and one that shows them all changes nothing"
+  ),
+  edge(
+    "nbank.de button whose label has its own weight, beside a sign as on meteoweb.eu",
+    '<button id="a" aria-label="Akzeptieren Sie alle cookies"><span style="font-weight:300;display:inline-flex">Alle Cookies auswählen</span></button><a id="b" href="/v" aria-label="Visualizza tutti i video"><span style="font-weight:700">Vedi tutti</span> <span style="color:rgb(0,0,255)">›</span></a><a id="c" href="/v" aria-label="Inbox"><span style="font-weight:700">Messages</span> <span style="color:rgb(0,0,255)">3</span></a>',
+    { "#a": "certain", "#b": "certain", "#c": "none" },
+    "the only words in a control are its label in any weight"
+  ),
+  edge(
     "scoutnetwork.io link with a contraction",
     '<a id="a" href="mailto:a@b.c" aria-label="Email ScoutNetwork partnerships">Let’s talk</a><a id="b" href="/t" aria-label="Let us talk">Let’s talk</a><a id="c" href="/j" aria-label="We are hiring now">We’re hiring now</a>',
     { "#a": "certain", "#b": "none", "#c": "none" },
@@ -397,6 +409,18 @@ const LABEL_IN_NAME: EdgeCase[] = [
 ];
 
 const NAME: EdgeCase[] = [
+  edge(
+    "newsman.app language link with a blank space and a title",
+    '<a id="a" href="/ro" title="Romanian"><span>&nbsp;</span></a><a id="b" href="/ro" title="Romanian"><span></span></a><a id="c" href="/ro"><span>&nbsp;</span></a>',
+    { "#a": "review", "#b": "none", "#c": "certain" },
+    "a no-break space counts as content, so the title turns into a description"
+  ),
+  edge(
+    "kombo.co button around a field with a placeholder",
+    '<button id="a"><input placeholder="Return date" readonly></button><button id="b"><input readonly></button>',
+    { "#a": "none", "#b": "certain" },
+    "browsers name the button by the placeholder of its empty field"
+  ),
   edge(
     "wikifactory.com card link that holds only a video",
     '<a id="a" href="/p"><video muted>Your browser does not support the video tag.</video></a><a id="b" href="/p"><video muted aria-label="Projects">Your browser does not support the video tag.</video></a>',

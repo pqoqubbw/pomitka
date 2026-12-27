@@ -289,6 +289,21 @@ const CUT: ReadonlySet<string> = new Set(["clip", "hidden"]);
 const cuts = (style: CSSStyleDeclaration): boolean =>
   CUT.has(style.overflowX) || CUT.has(style.overflowY);
 
+const cutBelow = (rects: readonly DOMRect[], box: Element): boolean => {
+  if (!CUT.has(getComputedStyle(box).overflowY)) {
+    return false;
+  }
+
+  const top = box.getBoundingClientRect().top + box.clientTop;
+  const bottom = top + box.clientHeight;
+  const middles = rects.map((rect) => (rect.top + rect.bottom) / 2);
+
+  return (
+    middles.some((at) => at > top && at < bottom) &&
+    middles.some((at) => at < top || at > bottom)
+  );
+};
+
 const partlyClipped = (node: Text, root: Element): boolean => {
   const range = DOC.createRange(node.ownerDocument);
 
@@ -302,9 +317,17 @@ const partlyClipped = (node: Text, root: Element): boolean => {
 
   for (
     let el: Element | null = parentOf(node);
-    el !== null && !outside;
+    el !== null;
     el = parentOf(el)
   ) {
+    if (outside) {
+      if (rects.length > 1 && cutBelow(rects, el)) {
+        return true;
+      }
+
+      continue;
+    }
+
     const style = getComputedStyle(el);
 
     const above = el !== root && el.contains(root);
@@ -356,21 +379,22 @@ const fitOf = (
 ): number => {
   const size = leadingNumber(style.fontSize);
   const around = leadingNumber(parent.fontSize);
-  const same =
+  const bare =
     transparent(style.backgroundColor) &&
     style.backgroundImage === "none" &&
     style.boxShadow === "none" &&
-    borderless(style) &&
+    borderless(style);
+  const same =
     style.color === parent.color &&
-    size >= around &&
     style.fontWeight === parent.fontWeight &&
     style.fontStyle === parent.fontStyle;
 
-  if (!same || OUT_OF_FLOW.has(style.position)) {
+  if (!bare || size < around || OUT_OF_FLOW.has(style.position)) {
     return APART;
   }
 
-  return size === around &&
+  return same &&
+    size === around &&
     INLINE.has(style.display) &&
     [
       style.paddingTop,
@@ -578,6 +602,14 @@ const drawsNoPseudo = (el: Element, pseudo: string): boolean => {
   );
 };
 
+const onlySigns = (el: Element): boolean =>
+  el.localName === "span" &&
+  el.children.length === 0 &&
+  !PSEUDO_TEXT.test(el.textContent ?? "") &&
+  unmasked(getComputedStyle(el)) &&
+  drawsNoPseudo(el, "::before") &&
+  drawsNoPseudo(el, "::after");
+
 const holdsOnly = (at: Element, text: Text): boolean =>
   unmasked(getComputedStyle(at)) &&
   drawsNoPseudo(at, "::before") &&
@@ -585,7 +617,7 @@ const holdsOnly = (at: Element, text: Text): boolean =>
   [...at.children].every((kid) =>
     kid.contains(text)
       ? holdsOnly(kid, text)
-      : getComputedStyle(kid).display === "none"
+      : getComputedStyle(kid).display === "none" || onlySigns(kid)
   );
 
 const snug = (el: Element, text: Text): boolean => {
