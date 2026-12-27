@@ -8,7 +8,7 @@ import {
   WHITE,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { mightBeCovered, paintedPseudos, pseudoMeets } from "../core/cover";
+import { mightBeCovered, paintedPseudos } from "../core/cover";
 import { DOC } from "../core/doc";
 import {
   cutAway,
@@ -24,7 +24,7 @@ import {
   matchesOf,
   parentOf,
 } from "../core/el";
-import { inertFilter, visibleShadow } from "../core/fills";
+import { inertFilter, SHADOW_SPLIT, visibleShadow } from "../core/fills";
 import { BORDER_SIDES, HUMAN_TEXT } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
@@ -182,22 +182,28 @@ const plainCanvas = (): Rgba | null => {
     : null;
 };
 
-type Ground = { color: Rgba | null; hosts: readonly Element[] };
-
 const LENGTHS = /-?[\d.]+(?=px)/gu;
 
 const MAX_RING = 4;
 
 const shadesInside = (shadow: string): boolean =>
-  shadow.includes("inset") &&
-  visibleShadow(shadow) &&
-  (shadow.match(LENGTHS) ?? []).some(
-    (length) => Math.abs(Number(length)) > MAX_RING
-  );
+  shadow
+    .split(SHADOW_SPLIT)
+    .some(
+      (part) =>
+        part.includes("inset") &&
+        visibleShadow(part) &&
+        (part.match(LENGTHS) ?? []).some(
+          (length) => Math.abs(Number(length)) > MAX_RING
+        )
+    );
 
-const groundAt = (node: Element | null, memo: Map<Element, Ground>): Ground => {
+const backdropAt = (
+  node: Element | null,
+  memo: Map<Element, Rgba | null>
+): Rgba | null => {
   if (node === null) {
-    return { color: plainCanvas(), hosts: [] };
+    return plainCanvas();
   }
 
   const known = memo.get(node);
@@ -208,23 +214,17 @@ const groundAt = (node: Element | null, memo: Map<Element, Ground>): Ground => {
 
   const style = getComputedStyle(node);
   const color = parseColor(style.backgroundColor)?.rgba;
-  let found: Ground = { color: null, hosts: [] };
+  let found: Rgba | null = null;
 
   if (
     style.backgroundImage === "none" &&
     color !== undefined &&
-    !shadesInside(style.boxShadow)
+    !shadesInside(style.boxShadow) &&
+    paintedPseudos(node).length === 0
   ) {
-    const under =
-      color.a === 1 ? { color, hosts: [] } : groundAt(flatParentOf(node), memo);
+    const under = color.a === 1 ? color : backdropAt(flatParentOf(node), memo);
 
-    found = {
-      color:
-        under.color &&
-        (color.a === 0 ? under.color : blend(color, under.color)),
-      hosts:
-        paintedPseudos(node).length > 0 ? [...under.hosts, node] : under.hosts,
-    };
+    found = under && (color.a === 0 ? under : blend(color, under));
   }
 
   memo.set(node, found);
@@ -232,15 +232,50 @@ const groundAt = (node: Element | null, memo: Map<Element, Ground>): Ground => {
   return found;
 };
 
-const backdropOf = (block: Element, ctx: RuleContext): Rgba | null => {
-  const { color, hosts } = groundAt(
-    block,
-    ctx.pass(BACKDROPS, () => new Map<Element, Ground>())
+const backdropOf = (el: Element, ctx: RuleContext): Rgba | null =>
+  backdropAt(
+    el,
+    ctx.pass(BACKDROPS, () => new Map<Element, Rgba | null>())
   );
 
-  return color === null || hosts.some((host) => pseudoMeets(host, block))
-    ? null
-    : color;
+const UNMOVED: ReadonlySet<string> = new Set([
+  "none",
+  "matrix(1, 0, 0, 1, 0, 0)",
+]);
+
+const CUTS: ReadonlySet<string> = new Set(["hidden", "clip"]);
+
+const SCROLLS: ReadonlySet<string> = new Set(["auto", "scroll"]);
+
+const atRest = (block: Element): boolean => {
+  const rect = block.getBoundingClientRect();
+  let across = true;
+  let down = true;
+
+  for (let at: Element | null = block; at; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+    const box = at.getBoundingClientRect();
+
+    if (!UNMOVED.has(style.transform) || style.translate !== "none") {
+      return false;
+    }
+
+    across &&= !SCROLLS.has(style.overflowX);
+    down &&= !SCROLLS.has(style.overflowY);
+
+    if (
+      (across &&
+        CUTS.has(style.overflowX) &&
+        (rect.left < box.left - 1 || rect.right > box.right + 1)) ||
+      (down &&
+        CUTS.has(style.overflowY) &&
+        (rect.top < box.top - 1 || rect.bottom > box.bottom + 1))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 };
 
 const skippedPlace = (node: Element): true | undefined =>
@@ -345,7 +380,7 @@ const decoratedHere = (node: Element): true | undefined =>
 const decoratedAbove = (el: Element, ctx: RuleContext): boolean =>
   upward(
     ctx.pass(DECORATED, () => new Map<Element, boolean>()),
-    parentOf(el),
+    flatParentOf(el),
     decoratedHere,
     false
   );
@@ -367,7 +402,7 @@ const tintedHere = (node: Element): true | undefined => {
 const tintedAbove = (el: Element, ctx: RuleContext): boolean =>
   upward(
     ctx.pass(TINTED, () => new Map<Element, boolean>()),
-    parentOf(el),
+    flatParentOf(el),
     tintedHere,
     false
   );
@@ -618,7 +653,8 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
     }) ||
     !besideText(el, block, text, ctx) ||
     ((translucent(style, text) || blendsIn(el, wrappers, text)) &&
-      mightBeCovered(block, block.getBoundingClientRect(), ctx))
+      (!atRest(block) ||
+        mightBeCovered(block, block.getBoundingClientRect(), ctx)))
   ) {
     return null;
   }
