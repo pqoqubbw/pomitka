@@ -158,8 +158,6 @@ const WORDY = 5;
 
 const SNUG = 4;
 
-const NO_CONTENT: ReadonlySet<string> = new Set(["none", "normal"]);
-
 const CLIP_SIZE = 1;
 
 const SHOWN = 40;
@@ -489,10 +487,11 @@ const unmasked = (style: CSSStyleDeclaration): boolean =>
 
 const drawsNoPseudo = (el: Element, pseudo: string): boolean => {
   const style = getComputedStyle(el, pseudo);
+  const content = pseudoContent(el, pseudo);
 
   return (
-    NO_CONTENT.has(style.content) ||
-    (style.content === '""' &&
+    content === "" ||
+    (content === '""' &&
       transparent(style.backgroundColor) &&
       style.boxShadow === "none" &&
       unmasked(style) &&

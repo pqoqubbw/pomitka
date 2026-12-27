@@ -115,6 +115,12 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "the picture is what names the control for people who see it"
   ),
   edge(
+    "text the control draws in no color",
+    '<button id="a" aria-label="Purchase" style="color:transparent">Buy now</button><button id="b" aria-label="Purchase" style="-webkit-text-fill-color:transparent">Buy now</button><button id="c" aria-label="Purchase" style="font-size:0">Buy now</button><button id="d" aria-label="Purchase">Buy now</button>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "certain" },
+    "nobody sees the words, so nobody says them"
+  ),
+  edge(
     "accolade.com link named after what its icon hints at",
     '<a id="a" href="/login" target="_blank" aria-label="Opens in a new tab"><svg width="13" height="13" role="presentation"></svg> Member Login</a><a id="b" href="/login" aria-label="Member Login, opens in a new tab"><svg width="13" height="13" role="presentation"></svg> Member Login</a><a id="c" href="/login" aria-label="Opens in a new tab"><svg width="13" height="13"></svg> Member Login</a>',
     { "#a": "certain", "#b": "none", "#c": "none" },
@@ -128,7 +134,7 @@ const LABEL_IN_NAME: EdgeCase[] = [
   ),
   edge(
     "link stretched over a photo that lies beside it",
-    '<div style="position:relative;width:200px;height:200px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="200" height="200"><a id="a" href="/p" aria-label="Nike Air Max" style="position:absolute;inset:0;display:flex"><span>Limited</span></a></div><div style="background:linear-gradient(#ddd,#eee)"><a id="b" href="/q" aria-label="Nike Air Max" style="display:flex;width:200px;height:200px"><span>Limited</span></a></div><div style="position:relative;width:300px;height:40px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40"><a id="c" href="/r" aria-label="Nike Air Max" style="position:absolute;inset:0;display:flex"><span>Limited</span></a></div>',
+    '<div style="position:relative;width:200px;height:200px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="200" height="200"><a id="a" href="/p" aria-label="Nike Air Max" style="position:absolute;inset:0;display:flex"><span>Limited</span></a></div><div style="background:linear-gradient(#ddd,#eee)"><a id="b" href="/q" aria-label="Nike Air Max" style="display:flex;width:200px;height:200px"><span>Limited</span></a></div><div style="position:relative;width:120px;height:60px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="120" height="60"><a id="c" href="/r" aria-label="Nike Air Max" style="position:absolute;inset:0;display:flex"><span>Limited</span></a></div>',
     { "#a": "none", "#b": "none", "#c": "none" },
     "the words are a badge on the card, and the photo is outside the link"
   ),
