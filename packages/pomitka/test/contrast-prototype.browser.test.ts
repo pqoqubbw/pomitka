@@ -7,7 +7,7 @@ import { withPrototype } from "./prototype";
 import { settle } from "./settle";
 
 const PHOTO =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR4nGP4/5+hHhkzkC4AAF4nJ9HuDHadAAAAAElFTkSuQmCC";
 
 describe("contrast on a page that replaces array methods", () => {
   let engine: Engine | null = null;
