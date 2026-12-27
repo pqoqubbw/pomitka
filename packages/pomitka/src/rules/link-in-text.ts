@@ -59,6 +59,8 @@ const FONT_PROPERTIES = [
 
 const WORD = /\p{L}{2,}/u;
 
+const ARROW = /^\s*[←‹«]|[→➔➜➝➞⟶⇒↗›»▸▶►>]\s*$/u;
+
 const MIN_CONTRAST = 3;
 
 const MIN_DELTA_E = 10;
@@ -419,7 +421,9 @@ const alike = (link: Rgba | null, text: Rgba): boolean =>
   deltaE2000(link, text) >= MIN_DELTA_E;
 
 const scan = (el: Element, ctx: RuleContext): Finding | null => {
-  if (!matchesOf(el, LINK) || !HUMAN_TEXT.test(el.textContent ?? "")) {
+  const words = el.textContent ?? "";
+
+  if (!matchesOf(el, LINK) || !HUMAN_TEXT.test(words) || ARROW.test(words)) {
     return null;
   }
 

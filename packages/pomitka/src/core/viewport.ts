@@ -1,15 +1,13 @@
 import { DOC } from "./doc";
 import { attrOf } from "./el";
 
-const SEPARATOR = /[,;]/u;
+const PAIR = /(?<key>[^\s=,;]+)\s*(?:=[\s=]*(?<raw>[^\s=,;]*))?/gu;
 
 const propsOf = (content: string): Map<string, string> => {
   const props = new Map<string, string>();
 
-  for (const part of content.split(SEPARATOR)) {
-    const [key = "", raw = ""] = part.split("=");
-
-    props.set(key.trim().toLowerCase(), raw.trim().toLowerCase());
+  for (const { groups } of content.toLowerCase().matchAll(PAIR)) {
+    props.set(groups?.key ?? "", groups?.raw ?? "");
   }
 
   return props;

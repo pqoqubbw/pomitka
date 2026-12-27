@@ -45,6 +45,7 @@ type Word = {
   alone: boolean;
   dotted: boolean;
   fit: number;
+  joined: boolean;
   raw: string;
   word: string;
 };
@@ -173,6 +174,10 @@ const ARROWS_AFTER = new RegExp(`(?:\\s+${ARROW})+\\s*$`, "u");
 
 const ARROW_ATTACHED = /[=-]*>+\s*$/u;
 
+const CLITIC = 2;
+
+const APOSTROPHE = /\p{L}['’]$/u;
+
 const CLOSE_GLYPH = /^[xX]$/u;
 
 const MAX_WORDS = 6;
@@ -276,6 +281,14 @@ const insideBox = (rect: DOMRect, box: Element): boolean => {
   );
 };
 
+const clips = (style: CSSStyleDeclaration): boolean =>
+  style.overflowX !== "visible" || style.overflowY !== "visible";
+
+const CUT: ReadonlySet<string> = new Set(["clip", "hidden"]);
+
+const cuts = (style: CSSStyleDeclaration): boolean =>
+  CUT.has(style.overflowX) || CUT.has(style.overflowY);
+
 const partlyClipped = (node: Text, root: Element): boolean => {
   const range = DOC.createRange(node.ownerDocument);
 
@@ -285,16 +298,22 @@ const partlyClipped = (node: Text, root: Element): boolean => {
     (rect) => rect.width > 0 && rect.height > 0
   );
 
+  let outside = false;
+
   for (
     let el: Element | null = parentOf(node);
-    el !== null && el !== parentOf(root);
+    el !== null && !outside;
     el = parentOf(el)
   ) {
     const style = getComputedStyle(el);
 
+    const above = el !== root && el.contains(root);
+
+    outside = (above || el === root) && !INLINE.has(style.display);
+
     if (
       style.display !== "inline" &&
-      (style.overflowX !== "visible" || style.overflowY !== "visible") &&
+      (above ? cuts(style) : clips(style)) &&
       rects.some((rect) => !insideBox(rect, el))
     ) {
       return true;
@@ -480,7 +499,17 @@ const wordsOf = (pieces: readonly Piece[]): Word[] => {
     const alone =
       SPACE.test(text[start - 1] ?? "") && SPACE.test(text[end] ?? "");
 
-    return tokens(raw).map((word) => ({ alone, dotted, fit, raw, word }));
+    const joined =
+      raw.length <= CLITIC && APOSTROPHE.test(text.slice(start - 2, start));
+
+    return tokens(raw).map((word) => ({
+      alone,
+      dotted,
+      fit,
+      joined,
+      raw,
+      word,
+    }));
   });
 };
 
@@ -624,6 +653,14 @@ const roomFor = (el: Element, pieces: readonly Piece[]): number => {
     : MAX_WORDS;
 };
 
+const tooLong = (
+  words: readonly Word[],
+  missing: readonly Word[],
+  room: number
+): boolean =>
+  words.length > room ||
+  (words.length > MAX_WORDS && missing.length * 2 < words.length);
+
 const isLabel = (
   words: readonly Word[],
   missing: readonly Word[],
@@ -631,7 +668,8 @@ const isLabel = (
   floor: number
 ): boolean =>
   (words.every(
-    ({ word }, at) => LETTERS().test(word) || isArticle(words, at)
+    ({ joined, word }, at) =>
+      joined || LETTERS().test(word) || isArticle(words, at)
   ) ||
     sameScript(words, named, missing)) &&
   saysWords(missing) &&
@@ -698,9 +736,11 @@ const missingFrom = (
   named: readonly string[]
 ): Word[] =>
   words.filter(
-    ({ dotted, word }, at) =>
+    ({ dotted, joined, word }, at) =>
+      !joined &&
       !isArticle(words, at) &&
       !spelled(word, named) &&
+      words[at + 1]?.joined !== true &&
       !(dotted && named.some((part) => shortens(word, part))) &&
       !(CONJUNCTIONS.has(word) && AMPERSAND.test(name))
   );
@@ -754,7 +794,7 @@ const check = (el: Element): Finding | null => {
     unsure ||
     missing.length === 0 ||
     named.join("").includes(visible.join("")) ||
-    words.length > roomFor(el, state.pieces) ||
+    tooLong(words, missing, roomFor(el, state.pieces)) ||
     !isLabel(words, missing, named, floorOf(el, state.pieces, name))
   ) {
     return null;

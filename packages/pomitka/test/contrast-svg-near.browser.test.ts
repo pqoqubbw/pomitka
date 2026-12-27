@@ -98,6 +98,20 @@ describe("a large drawing under a text", () => {
       ),
     ],
     [
+      "a dotted line with a soft shadow that stays away, as on gmass.co",
+      scene(
+        '<path d="M30 20C80 20 200 60 230 90" fill="none" stroke="#222" stroke-width="3" stroke-dasharray="2 9" style="filter: drop-shadow(0 0 2px #222)"/>',
+        'data-expect=""'
+      ),
+    ],
+    [
+      "a line whose shadow falls on the text",
+      scene(
+        '<path d="M30 40H230" fill="none" stroke="#222" stroke-width="40" style="filter: drop-shadow(0 150px 0 #222)"/>',
+        REVIEW
+      ),
+    ],
+    [
       "a color filter around the drawing",
       scene("", PASSES, "filter: grayscale(1)"),
     ],

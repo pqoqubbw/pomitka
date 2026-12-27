@@ -277,6 +277,26 @@ describe("contrast in a section the browser has not laid out yet", () => {
       "in a sidebar as tall as the column of the section",
       `<div style="display: flex"><aside style="width: 300px; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside><main style="flex: 1">${TALL}</main></div>`,
     ],
+    [
+      "in a sidebar one box deeper",
+      `<div style="display: flex"><div style="display: flex"><aside style="width: 300px; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside></div><main style="flex: 1">${TALL}</main></div>`,
+    ],
+    [
+      "in a sidebar as tall as its grid cell",
+      `<div style="display: grid; grid-template-columns: 300px 1fr"><div><aside style="height: 100%; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside></div><main>${TALL}</main></div>`,
+    ],
+    [
+      "in a panel pinned to both ends of the page",
+      `<div style="position: relative"><aside style="position: absolute; top: 0; bottom: 0; width: 300px; display: flex; align-items: flex-end; ${FADE}">${WORDS}</aside><main style="margin-left: 300px">${TALL}<div style="height: 200px"></div></main></div>`,
+    ],
+    [
+      "in a table cell beside it",
+      `<table style="width: 100%; border-collapse: collapse"><tr><td style="width: 300px; padding: 0; vertical-align: bottom; ${FADE}">${WORDS}</td><td style="padding: 0">${TALL}</td></tr></table>`,
+    ],
+    [
+      "on a layer in a sidebar",
+      `<div style="display: flex"><aside style="width: 300px; position: relative; display: flex; align-items: flex-end"><div style="position: absolute; inset: 0; ${FADE}"></div>${WORDS}</aside><main style="flex: 1">${TALL}</main></div>`,
+    ],
   ])(
     "asks about light words beside a section, then passes them: %s",
     async (name, page) => {
@@ -285,8 +305,7 @@ describe("contrast in a section the browser has not laid out yet", () => {
       engine = await audit("aa", [contrast]);
       await settle(engine);
 
-      const after =
-        REPLAYS || name.startsWith("in a sidebar") ? [] : ["t:review"];
+      const after = REPLAYS || name.startsWith("in ") ? [] : ["t:review"];
       const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
 
       expect(seen).toStrictEqual([["t:review"], after, after]);
@@ -308,6 +327,50 @@ describe("contrast in a section the browser has not laid out yet", () => {
     const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
 
     expect(seen).toStrictEqual([["t:review"], [], []]);
+  });
+
+  it.each([
+    [
+      "a short bar over the section",
+      `<style>.w { position: relative } .w::before { content: ""; position: absolute; top: 0; width: 60px; height: 3px; background: rgb(11, 16, 32) }</style><div class="w">${TALL}${WORDS}</div>`,
+    ],
+    [
+      "a white layer behind both",
+      `<div style="position: relative"><div style="position: absolute; inset: 0; background: rgb(250, 250, 250)"></div>${TALL}${WORDS}</div>`,
+    ],
+    [
+      "a white layer fixed to the window",
+      `<div style="position: fixed; inset: 0; background: rgb(250, 250, 250)"></div>${TALL}${WORDS}`,
+    ],
+  ])("fails light words at once with %s", async (_, page) => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>${page}`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+    expect(seen).toStrictEqual([["t:certain"], ["t:certain"], ["t:certain"]]);
+  });
+
+  it("asks again when a section it has seen grows out of view", async () => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+      <div style="${FADE}"><section style="content-visibility: auto; contain-intrinsic-size: auto 40px"><div id="feed" style="min-height: 300px"></div></section>${WORDS}<div style="height: 60px"></div></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+    await scrolledTo(BELOW);
+    await scrolledTo(0);
+
+    document
+      .querySelector("#feed")
+      ?.insertAdjacentHTML("beforeend", '<div style="height: 1800px"></div>');
+
+    await settle(engine);
+
+    const seen = [tiers(), await scrolledTo(BELOW)];
+
+    expect(seen).toStrictEqual([["t:review"], []]);
   });
 
   it("fails light words once a section turns out as tall as its placeholder", async () => {

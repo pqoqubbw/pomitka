@@ -10229,6 +10229,24 @@ const shadedBy = (
   };
 };
 
+const lineMisses = (
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  if (!(node instanceof SVGGeometryElement)) {
+    return false;
+  }
+
+  let svg: SVGElement = node;
+
+  while (svg.ownerSVGElement !== null) {
+    svg = svg.ownerSVGElement;
+  }
+
+  return svgMisses(svg, getComputedStyle(svg), text, ctx);
+};
+
 const besideHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -10259,6 +10277,10 @@ const besideHolds = (
 
   if (beside !== null) {
     return beside;
+  }
+
+  if (!(away || shadow) && lineMisses(node, judge.text, ctx)) {
+    return true;
   }
 
   if (spill !== undefined) {
@@ -17151,37 +17173,104 @@ const ROWS: ReadonlySet<string> = new Set([
   "inline-grid",
 ]);
 
-const stretchRoot = (box: Element): Element => {
-  const parent = flatParentOf(box);
+const paddingOf = (style: CSSStyleDeclaration, side: string): number =>
+  leadingNumber(style.getPropertyValue(`padding-${side}`)) || 0;
 
-  return parent !== null && ROWS.has(getComputedStyle(parent).display)
-    ? parent
-    : box;
+const fillsUp = (box: Element, parent: Element): boolean => {
+  const style = getComputedStyle(parent);
+  const inner = box.getBoundingClientRect();
+  const outer = parent.getBoundingClientRect();
+
+  return (
+    ROWS.has(style.display) ||
+    (inner.height > 0 &&
+      inner.top <= outer.top + paddingOf(style, "top") + 2 &&
+      inner.bottom >= outer.bottom - paddingOf(style, "bottom") - 2)
+  );
 };
 
-const laysPseudo = (box: Element): boolean =>
+const branchOf = (parent: Element, inner: Element): Element => {
+  let at = inner;
+
+  for (
+    let above = flatParentOf(at);
+    above !== null && above !== parent;
+    above = flatParentOf(at)
+  ) {
+    at = above;
+  }
+
+  return at;
+};
+
+const abreast = (box: Element, parent: Element, section: Element): boolean => {
+  const own = box.getBoundingClientRect();
+  const other = branchOf(parent, section).getBoundingClientRect();
+
+  return (
+    own.height > 0 &&
+    own.top <= other.top + 1 &&
+    own.bottom >= other.bottom - 1 &&
+    (other.height > 1 || fillsUp(box, parent))
+  );
+};
+
+const growsWith = (box: Element, section: Element): boolean => {
+  let at = box;
+
+  for (
+    let parent = flatParentOf(at);
+    parent !== null;
+    parent = flatParentOf(at)
+  ) {
+    if (holdsFlat(parent, section)) {
+      return abreast(at, parent, section);
+    }
+
+    if (!fillsUp(at, parent)) {
+      return false;
+    }
+
+    at = parent;
+  }
+
+  return false;
+};
+
+const tallAs = (style: CSSStyleDeclaration, height: number): boolean =>
+  leadingNumber(style.height) >= height - 1;
+
+const laysPseudo = (box: Element, rect: DOMRect): boolean =>
   PSEUDOS.some((pseudo) => {
     const style = getComputedStyle(box, pseudo);
 
     return (
       !NO_CONTENT.has(style.content) &&
       OUT_OF_FLOW.has(style.position) &&
+      leadingNumber(style.opacity) !== 0 &&
+      tallAs(style, rect.height) &&
       (style.backgroundImage !== "none" ||
-        (parseColor(style.backgroundColor)?.rgba.a ?? 1) > 0)
+        ((parseColor(style.backgroundColor)?.rgba.a ?? 1) > 0 &&
+          !tallAs(style, box.clientHeight)))
     );
   });
 
-const pseudosOver = (el: Element, ctx: RuleContext): Element[] => {
+const layersOver = (el: Element, ctx: RuleContext): Element[] => {
+  const rect = rectOf(el, ctx);
   const hosts: Element[] = [];
+  let onFloor = false;
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
-    if (laysPseudo(at)) {
+    const style = getComputedStyle(at);
+
+    if (
+      !(style.maskImage === "" || style.maskImage === "none") ||
+      (!onFloor && laysPseudo(at, rect))
+    ) {
       hosts.push(at);
     }
 
-    if (readLayer(at, ctx).bg.a >= 1) {
-      break;
-    }
+    onFloor ||= readLayer(at, ctx).bg.a >= 1;
   }
 
   return hosts;
@@ -17197,6 +17286,31 @@ const sharedWith = (el: Element, node: Element): Element | null => {
   return at;
 };
 
+const spans = (inner: DOMRect, outer: DOMRect): boolean =>
+  inner.top <= outer.top + 1 && inner.bottom >= outer.bottom - 1;
+
+const steadyUnder = (
+  node: Element,
+  shared: Element,
+  ctx: RuleContext
+): boolean => {
+  const layer = readLayer(node, ctx);
+  const box = node.getBoundingClientRect();
+
+  return (
+    layer.image === null &&
+    !PSEUDOS.some(
+      (pseudo) => !NO_CONTENT.has(getComputedStyle(node, pseudo).content)
+    ) &&
+    spans(
+      box,
+      getComputedStyle(node).position === "fixed"
+        ? new DOMRect(0, 0, window.innerWidth, window.innerHeight)
+        : shared.getBoundingClientRect()
+    )
+  );
+};
+
 type Later = { beside: boolean; sections: readonly Element[] };
 
 const NOT_LATER: Later = { beside: false, sections: [] };
@@ -17209,19 +17323,27 @@ const movedBy = (el: Element, ctx: RuleContext): Later => {
   }
 
   const { blocker, ground, strays } = LAST;
-  const beside = [
-    ...[...strays, blocker, ground?.node ?? null].map((node) =>
-      node === null ? null : sharedWith(el, node)
-    ),
-    ...pseudosOver(el, ctx),
-  ].filter((box) => box !== null);
-  const around = picturesOf(el, ctx).map(stretchRoot);
+  const painters = new Set(
+    [...strays, blocker, ground?.node ?? null].filter((node) => node !== null)
+  );
+  const beside = layersOver(el, ctx);
+
+  for (const node of painters) {
+    const shared = sharedWith(el, node);
+
+    if (shared !== null && !steadyUnder(node, shared, ctx)) {
+      beside.push(shared);
+    }
+  }
+
   const movesIn = (boxes: readonly Element[]): Element[] =>
-    unlaid.filter((section) => boxes.some((box) => holdsFlat(box, section)));
+    unlaid.filter((section) =>
+      boxes.some((box) => holdsFlat(box, section) || growsWith(box, section))
+    );
 
   return {
     beside: movesIn(beside).length > 0,
-    sections: movesIn([...beside, ...around]),
+    sections: movesIn([...beside, ...picturesOf(el, ctx)]),
   };
 };
 

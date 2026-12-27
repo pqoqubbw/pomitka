@@ -114,7 +114,7 @@ const LAID = new WeakMap<Element, number>();
 const isLaid = (section: Element): boolean => {
   const kid = [...section.children].find((child) => child.checkVisibility());
 
-  if (kid?.checkVisibility(PAINTED) === true) {
+  if (kid === undefined || kid.checkVisibility(PAINTED)) {
     LAID.set(section, section.clientHeight);
   }
 
@@ -123,16 +123,14 @@ const isLaid = (section: Element): boolean => {
 
 const mayResize = (section: Element): boolean => {
   const { bottom } = section.getBoundingClientRect();
-
-  if (isLaid(section)) {
-    return false;
-  }
+  const boxes =
+    section.children.length === 0
+      ? [wordsBox(section)]
+      : [...section.children].map((child) => child.getBoundingClientRect());
 
   return (
-    isPlaceholder(section) ||
-    [...section.children].some(
-      (child) => child.getBoundingClientRect().bottom > bottom + 1
-    )
+    (!isLaid(section) && isPlaceholder(section)) ||
+    boxes.some((box) => box.bottom > bottom + 1)
   );
 };
 

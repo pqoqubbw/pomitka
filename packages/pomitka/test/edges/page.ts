@@ -264,6 +264,18 @@ const ZOOM: readonly EdgeCase[] = [
   },
   {
     expect: { html: "none" },
+    html: '<meta name="viewport" content="user-scalable=yes width=device-width, maximum-scale=5">',
+    name: "onthemarket.com setting without a comma after it",
+    why: "whitespace ends a value in the viewport parser",
+  },
+  {
+    expect: { html: "certain" },
+    html: '<meta name="viewport" content="width=device-width user-scalable = no">',
+    name: "blocking setting after a space",
+    why: "whitespace separates pairs in the viewport parser, and = may have spaces around it",
+  },
+  {
+    expect: { html: "none" },
     html: '<meta name="viewport" content="maximum-scale=-1">',
     name: "negative maximum-scale",
     why: "invalid value is ignored by the viewport parser",
