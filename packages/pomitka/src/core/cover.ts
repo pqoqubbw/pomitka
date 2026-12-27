@@ -132,6 +132,7 @@ type Index = {
   orders: Map<Element, number>;
   origins: Map<Island, { x: number; y: number }>;
   paints: Paint[];
+  lazy: Set<Element>;
   kinds: Map<Element, boolean>;
   moving: Set<Element> | null;
   casting: Map<Element, readonly string[]> | null;
@@ -1966,6 +1967,10 @@ const visit = (
 
   notePictures(el, s, ctx);
 
+  if (s.contentVisibility === "auto") {
+    index.lazy.add(el);
+  }
+
   const order = index.orders.size;
 
   index.orders.set(el, order);
@@ -2055,6 +2060,7 @@ const indexSteps = function* indexSteps(
     fragile: ctx.world === undefined,
     islands: new Set(),
     kinds: new Map(),
+    lazy: new Set(),
     mark: ctx.world?.mark() ?? null,
     moving: null,
     casting: null,
@@ -6433,15 +6439,31 @@ const spillsBefore = (node: Element, section: Element): boolean => {
   );
 };
 
+const afterLazy = (
+  el: Element,
+  index: Index,
+  harmless: Harmless | null
+): Harmless | null => {
+  const before = [...index.lazy].filter((section) => flowsAfter(el, section));
+
+  return before.length === 0
+    ? harmless
+    : (node, style, shadow, away, spill, at) =>
+        (before.some((section) => section !== node && section.contains(node)) &&
+          skippedIn(node) !== null) ||
+        harmless?.(node, style, shadow, away, spill, at) === true;
+};
+
 const pastLazy = (
   el: Element,
   rect: DOMRect,
+  index: Index,
   harmless: Harmless | null
 ): Harmless | null => {
   const section = outgrown(el, () => rect)?.section ?? skippedIn(el);
 
   if (section === null) {
-    return harmless;
+    return index.lazy.size === 0 ? harmless : afterLazy(el, index, harmless);
   }
 
   return (node, style, shadow, away, spill, at) =>
@@ -6462,10 +6484,10 @@ const overlapped = (
   spread: boolean,
   whole: boolean
 ): boolean => {
-  const harmless = pastLazy(el, full, given);
+  const index = indexOf(ctx);
+  const harmless = pastLazy(el, full, index, given);
   const self = kinOf([el], inner, spread);
   const kin = kinWith(el, allowed, self);
-  const index = indexOf(ctx);
   const rect = inClips(el, full, index);
   const root = pinnedRootOf(self, index);
   const chain = chainOf(el, self, index);

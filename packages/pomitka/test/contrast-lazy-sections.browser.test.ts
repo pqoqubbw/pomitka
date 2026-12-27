@@ -223,4 +223,18 @@ describe("contrast in a section the browser has not laid out yet", () => {
 
     expect(tiers().filter((row) => row.endsWith("certain"))).toStrictEqual([]);
   });
+
+  it("fails words after a section that spills over them (thenetworktools.com)", async () => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+      <section style="${LAZY}">${lines("a", DARK)}</section>
+      <footer style="background: rgb(245, 246, 248)">${lines("b", "rgb(115, 115, 115)")}</footer>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const failed = rows("certain").map((row) => row.replace("a", "b"));
+    const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+    expect(seen).toStrictEqual([failed, failed, failed]);
+  });
 });
