@@ -138,7 +138,16 @@ const BOXES: readonly EdgeCase[] = [
       'role="checkbox" aria-checked="false" tabindex="0" class="box--inactive"'
     ),
     name: "unchecked checkbox with an inactive class",
-    why: "the class says it is off, and a control that can be focused and is off still works",
+    why: "the class says it is off, not that it is disabled",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: box(
+      "border:1px solid #ccc;border-radius:50%;background:#fff",
+      'role="radio" aria-checked="false" tabindex="-1" class="radio--inactive"'
+    ),
+    name: "unchecked radio with an inactive class and a roving tabindex",
+    why: "the arrow keys reach it, so it works",
   },
   {
     expect: { "#t": "none" },
@@ -870,6 +879,22 @@ const ICONS: readonly EdgeCase[] = [
     ),
     name: "code27.co carousel arrow with an is-disabled class",
     why: "it looks inactive at the first slide, but nothing in the markup says so",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<ul><li class="page-item disabled"><a href="#p" id="t" aria-label="Previous" style="${ICON_BUTTON}color:#d4d4d8">${STROKE}</a></li></ul>`
+    ),
+    name: "Bootstrap pagination arrow in a disabled item",
+    why: "the class sits on the item that holds only this link",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<form class="autocomplete-disabled"><p>Search the shop</p><button type="button" id="t" aria-label="Search" style="${ICON_BUTTON}color:#d4d4d8">${STROKE}</button></form>`
+    ),
+    name: "icon button in a form with autocomplete-disabled",
+    why: "the class is about the form, not about the button",
   },
   {
     expect: { "#t": "review" },

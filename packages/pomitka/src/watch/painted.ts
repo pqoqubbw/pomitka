@@ -14,8 +14,12 @@ const EDGE_SLACK = 1;
 
 const FIELDS: ReadonlySet<string> = new Set(["input", "select", "textarea"]);
 
-const CONTROLS =
-  'a[href], button, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="slider"], [role="tab"]';
+const PRESSABLE = 'a[href], button, [role="button" i], [role="link" i]';
+
+const STATEFUL =
+  '[aria-pressed], [role="checkbox" i], [role="radio" i], [role="switch" i], [role="slider" i], [role="tab" i]';
+
+const ICONS = "svg, img, i";
 
 const OUT_OF_FLOW: ReadonlySet<string> = new Set([
   "absolute",
@@ -127,8 +131,30 @@ const upOf = (el: Element): Element | null => {
   return top instanceof ShadowRoot ? top.host : null;
 };
 
+const pictured = (el: Element): boolean =>
+  matchesOf(el, PRESSABLE) &&
+  (el.querySelector(ICONS) !== null || !NON_SPACE.test(el.textContent ?? ""));
+
+const inkBox = (el: Element): Box | null => {
+  const box = boxOf(el);
+
+  if (box !== null || !matchesOf(el, PRESSABLE)) {
+    return box;
+  }
+
+  for (const icon of el.querySelectorAll(ICONS)) {
+    const inner = boxOf(icon);
+
+    if (inner !== null) {
+      return inner;
+    }
+  }
+
+  return null;
+};
+
 const bearsInk = (el: Element): boolean => {
-  if (FIELDS.has(el.localName) || matchesOf(el, CONTROLS)) {
+  if (FIELDS.has(el.localName) || matchesOf(el, STATEFUL) || pictured(el)) {
     return true;
   }
 
@@ -149,6 +175,7 @@ export {
   bearsInk,
   boxOf,
   encloses,
+  inkBox,
   meets,
   OUT_OF_FLOW,
   paintOf,

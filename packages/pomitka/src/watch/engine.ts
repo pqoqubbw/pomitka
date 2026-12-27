@@ -56,6 +56,7 @@ import {
   bearsInk,
   boxOf,
   encloses,
+  inkBox,
   meets,
   OUT_OF_FLOW,
   paintOf,
@@ -2197,7 +2198,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     return [...flagged].filter((node) => {
-      const box = boxOf(node);
+      const box = inkBox(node);
 
       return box !== null && meets(box, areas);
     });
@@ -2218,7 +2219,7 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       for (const el of [scope, ...nodesOf(scope, skip)]) {
-        const box = bearsInk(el) ? boxOf(el) : null;
+        const box = bearsInk(el) ? inkBox(el) : null;
 
         if (box !== null && meets(box, areas)) {
           found.push(el);

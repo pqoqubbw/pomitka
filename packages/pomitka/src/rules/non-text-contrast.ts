@@ -63,7 +63,9 @@ import {
   chainOf,
   compose,
   hullLayers,
-  looksDisabled,
+  DISABLED_CLASS,
+  DISABLED_MARK,
+  INACTIVE_CLASS,
   svgMisses,
   IMAGE_REASON,
   walkChain,
@@ -103,7 +105,12 @@ type Content =
   | { kind: "graphic"; graphic: Graphic }
   | { kind: "empty" };
 
-type Target = { el: Element; allowed: readonly Element[] };
+type Target = {
+  el: Element;
+  allowed: readonly Element[];
+  owner: Element;
+  visual: Element;
+};
 
 const RULE_ID = "non-text-contrast";
 
@@ -2187,6 +2194,36 @@ const sameBackUnder =
     );
   };
 
+const SPACES = /\s+/u;
+
+const TOGGLE =
+  'input[type="checkbox" i], input[type="radio" i], [role="checkbox" i], [role="radio" i], [role="switch" i], [role="tab" i], [aria-checked], [aria-expanded], [aria-pressed], [aria-selected]';
+
+const marksDisabled = (node: Element, toggles: boolean): boolean =>
+  matchesOf(node, DISABLED_MARK) ||
+  (attrOf(node, "class") ?? "")
+    .split(SPACES)
+    .some(
+      (token) =>
+        DISABLED_CLASS.test(token) && !(toggles && INACTIVE_CLASS.test(token))
+    );
+
+const looksDisabled = (el: Element, toggles: boolean): boolean => {
+  let node: Element | null = el;
+
+  while (node !== null) {
+    if (marksDisabled(node, toggles)) {
+      return true;
+    }
+
+    const parent: Element | null = parentOf(node);
+
+    node = parent?.childElementCount === 1 ? parent : null;
+  }
+
+  return false;
+};
+
 const decide = (
   target: Target,
   rect: DOMRect,
@@ -2205,7 +2242,10 @@ const decide = (
     return null;
   }
 
-  if (looksDisabled(target.el)) {
+  const { owner, visual } = target;
+  const toggles = matchesOf(owner, TOGGLE);
+
+  if (looksDisabled(owner, toggles) || looksDisabled(visual, toggles)) {
     return review(REASONS.disabled, data);
   }
 
@@ -2499,7 +2539,7 @@ const iconFinding = (
   }
 
   return decide(
-    { allowed: [control, owner], el: graphic.el },
+    { allowed: [control, owner], el: graphic.el, owner, visual: control },
     rect,
     { back: colors.bg, data, ratio, reasons },
     ctx
@@ -2816,7 +2856,7 @@ const choiceFinding = (
   const allowed = owner === visual ? [visual] : [visual, owner];
 
   return decide(
-    { allowed, el: visual },
+    { allowed, el: visual, owner, visual },
     rect,
     { back: scene.outside, data, ratio, reasons },
     ctx

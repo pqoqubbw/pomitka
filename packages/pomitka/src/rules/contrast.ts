@@ -7235,12 +7235,12 @@ const shadowFails = (
   return best < need ? best : null;
 };
 
-const DISABLED_CLASS = /(?:^|[-_])(?:disabled|inactive)$/iu;
+const DISABLED_CLASS: Readonly<RegExp> = /(?:^|[-_])(?:disabled|inactive)$/iu;
 
-const INACTIVE_CLASS = /inactive$/iu;
+const INACTIVE_CLASS: Readonly<RegExp> = /inactive$/iu;
 
 const STATED =
-  '[aria-checked="false"], [aria-expanded="false"], [aria-selected="false"], [aria-pressed="false"]';
+  '[aria-expanded="false"], [aria-selected="false"], [aria-pressed="false"]';
 
 const NOT_DISABLED = ':not(:disabled, [aria-disabled="true" i])';
 
@@ -17473,7 +17473,9 @@ export {
   hullLayers,
   headlineOf,
   isLarge,
-  looksDisabled,
+  DISABLED_CLASS,
+  DISABLED_MARK,
+  INACTIVE_CLASS,
   reviewLine,
   suggestionOf,
   svgMisses,
