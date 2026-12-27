@@ -43,6 +43,12 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Rings stay on their elements when the page or a scrolling box uses CSS `zoom`. Tilda sites scale their blocks this way, and a ring in such a slider was cut off. On a zoomed `html` every ring was away from its element.
 - `label-in-name` reads a label that sits next to an icon marked `role="presentation"`, and a label that is the only thing in a flex or block box. A link "Member Login" named "Opens in a new tab" used to pass. It also reads a label with an article in it: "Find a Service" named "Search services" is a failure.
 - Rings stay on a card with `position: sticky` that never sticks because `html` and `body` both hide their overflow. They used to slide off the card and disappear while the page scrolled.
+- `contrast` reads a tall round background by its real outline. It used the square that fits inside the circle, so white text near the end of a red ellipse on pulse.red was reported as 1:1.
+- `contrast` asks about text over a picture that stays hidden until a script loads it, as on geotab.com. It used to fail the text on the empty card.
+- `contrast` keeps the answer it gave while a text was on screen when a scroll script restyles it off screen. The header of pulse.red changed between a pass and a failure as the page moved. The text is checked again when it comes back.
+- `contrast` asks less about text in a box that can scroll sideways. It now reads pictures and the page's own background under such a box, and pictures that repeat at a fractional size. On affinipay.com 12 questions are left of 42, on margex.com 25 of 54.
+- `contrast` judges text over a background picture that takes longer than 3 seconds to load when the server sends the picture without a date. The question used to stay even after the picture arrived.
+- `label-in-name` checks a control that has a small icon without a name next to its words, and leaves code samples out.
 
 ## 0.0.4 (2026-12-26)
 

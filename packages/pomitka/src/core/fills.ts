@@ -71,10 +71,13 @@ type Mode =
 
 type Mark = { box: DOMRect; layer: string };
 
+type Reach = "edge" | "in" | "out";
+
 type Fill = {
   after: boolean;
   clears: ((text: DOMRect) => boolean) | null;
   color: Rgba | null;
+  curve: ((text: DOMRect) => Reach) | null;
   faint: number;
   flows: boolean;
   mark: Mark | null;
@@ -128,7 +131,12 @@ const flatLayer = (layer: string): Rgba | null => {
     : null;
 };
 
-type Patch = { rect: DOMRect; color: Rgba | null; shade?: number };
+type Patch = {
+  rect: DOMRect;
+  color: Rgba | null;
+  curve?: Fill["curve"];
+  shade?: number;
+};
 
 const scaled = (color: Rgba, opacity: number): Rgba => ({
   ...color,
@@ -203,33 +211,56 @@ const roundOf = (
   return [Math.min(rx, width / 2), Math.min(ry, height / 2)];
 };
 
+const gapsTo = (rect: DOMRect, area: DOMRect): readonly Corner[] => [
+  [area.left - rect.left, area.top - rect.top],
+  [rect.right - area.right, area.top - rect.top],
+  [rect.right - area.right, rect.bottom - area.bottom],
+  [area.left - rect.left, rect.bottom - area.bottom],
+];
+
+const withinCorners = (
+  rect: DOMRect,
+  corners: readonly Corner[],
+  area: DOMRect
+): boolean => {
+  const near = gapsTo(rect, area);
+
+  return corners.every(([rx, ry], index) => {
+    const [x, y] = near[index] ?? SHARP;
+
+    return x >= rx || y >= ry || Math.hypot((rx - x) / rx, (ry - y) / ry) <= 1;
+  });
+};
+
+const outsideCorners = (
+  rect: DOMRect,
+  corners: readonly Corner[],
+  area: DOMRect
+): boolean => {
+  const near = gapsTo(rect, area);
+
+  return corners.some(([rx, ry], index) => {
+    const [left, top] = near[index] ?? SHARP;
+    const x = left + area.width;
+    const y = top + area.height;
+
+    return x < rx && y < ry && Math.hypot((rx - x) / rx, (ry - y) / ry) >= 1;
+  });
+};
+
 const insideCorners = (
   rect: DOMRect,
   style: CSSStyleDeclaration,
   area: DOMRect,
   zoom: number
-): boolean => {
-  const near = [
-    [area.left - rect.left, area.top - rect.top],
-    [rect.right - area.right, area.top - rect.top],
-    [rect.right - area.right, rect.bottom - area.bottom],
-    [area.left - rect.left, rect.bottom - area.bottom],
-  ];
-
-  return cornersOf(style, rect.width / zoom, rect.height / zoom).every(
-    ([rx, ry], index) => {
-      const [x = 0, y = 0] = near[index] ?? [];
-      const across = rx * zoom;
-      const down = ry * zoom;
-
-      return (
-        x >= across ||
-        y >= down ||
-        Math.hypot((across - x) / across, (down - y) / down) <= 1
-      );
-    }
+): boolean =>
+  withinCorners(
+    rect,
+    cornersOf(style, rect.width / zoom, rect.height / zoom).map(
+      ([rx, ry]): Corner => [rx * zoom, ry * zoom]
+    ),
+    area
   );
-};
 
 const cornerInset = (
   style: CSSStyleDeclaration,
@@ -1448,18 +1479,6 @@ const pseudoBox = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
     block.top + px(style.top) + px(style.marginTop),
     width,
     height
-  );
-};
-
-const rectOfPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
-  const { height, left, top, width } = pseudoBox(block, style);
-  const [x, y] = cornerInset(style, width, height);
-
-  return new DOMRect(
-    left + x,
-    top + y,
-    Math.max(width - x * 2, 0),
-    Math.max(height - y * 2, 0)
   );
 };
 
@@ -3760,13 +3779,18 @@ const liftedBox = (
     return scaledFrom(
       boxOfBlock(holder, free, scaleIn(holder)),
       by,
-      moved(rectOfPseudo(new DOMRect(), style), shift, style.transformOrigin)
+      moved(pseudoBox(new DOMRect(), style), shift, style.transformOrigin)
     );
   }
 
-  const placed = rectOfPseudo(boxOfBlock(holder, free), style);
+  const placed = pseudoBox(boxOfBlock(holder, free), style);
 
-  if (free === "fixed" && holder === null && fillsScreen(placed)) {
+  if (
+    free === "fixed" &&
+    holder === null &&
+    fillsScreen(placed) &&
+    style.borderRadius === "0px"
+  ) {
     return new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2);
   }
 
@@ -3951,6 +3975,7 @@ const unplaced = (
   after,
   clears: null,
   color: null,
+  curve: null,
   faint: faintOf(style),
   flows: false,
   mark: null,
@@ -4112,20 +4137,39 @@ const boundsOf = (rects: readonly DOMRect[]): DOMRect => {
   );
 };
 
-const castBox = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect => {
-  const [width, height] = sizeOfPseudo(style);
-  const [x, y] = cornerInset(style, width, height);
-  const across = (x * rect.width) / (width - x * 2);
-  const down = (y * rect.height) / (height - y * 2);
+const curveOf = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  shift: Shift
+): Fill["curve"] => {
+  if (style.borderRadius === "0px") {
+    return null;
+  }
 
-  return [across, down].every(Number.isFinite)
-    ? new DOMRect(
-        rect.left - across,
-        rect.top - down,
-        rect.width + across * 2,
-        rect.height + down * 2
-      )
-    : rect;
+  if (turned(shift)) {
+    return () => "edge";
+  }
+
+  const [width, height] = sizeOfPseudo(style);
+  const corners = cornersOf(style, width, height);
+  const across = width > 0 ? rect.width / width : 1;
+  const down = height > 0 ? rect.height / height : 1;
+  const mirrored = shift[0] < 0 || shift[3] < 0;
+  const widest: Corner = [
+    Math.max(0, ...corners.map(([rx]) => rx)),
+    Math.max(0, ...corners.map(([, ry]) => ry)),
+  ];
+  const round = corners.map(([rx, ry]): Corner =>
+    mirrored ? [widest[0] * across, widest[1] * down] : [rx * across, ry * down]
+  );
+
+  return (text) => {
+    if (!mirrored && outsideCorners(rect, round, text)) {
+      return "out";
+    }
+
+    return withinCorners(rect, round, text) ? "in" : "edge";
+  };
 };
 
 const castPatches = (
@@ -4381,9 +4425,7 @@ const haloPlaces = (
 
   return base === null || base.width >= FAR
     ? null
-    : poses.map((pose) =>
-        moved(castBox(style, base), pose, style.transformOrigin)
-      );
+    : poses.map((pose) => moved(base, pose, style.transformOrigin));
 };
 
 const stillPulse = (style: CSSStyleDeclaration): Pulse[] =>
@@ -4979,6 +5021,7 @@ const boxFills = (
   const sticks = style.position === "sticky";
   const pinned = sticks || pinnedAt(host, style, rect);
   const mark = plain ? null : markIn(style, shift, rect);
+  const curve = curveOf(style, rect, shift);
   const patches = patchesFor(
     style,
     rect,
@@ -4988,10 +5031,15 @@ const boxFills = (
   const fills = cut(
     cut(
       [
-        ...patches,
-        ...(recolors(style) ? [{ color: null, rect }] : []),
-        ...strips(style, rect, by).map((band) => ({ color: null, rect: band })),
-        ...castPatches(style, castBox(style, rect), plain, pulse),
+        ...[
+          ...patches,
+          ...(recolors(style) ? [{ color: null, rect }] : []),
+          ...strips(style, rect, by).map((band) => ({
+            color: null,
+            rect: band,
+          })),
+        ].map((patch): Patch => ({ ...patch, curve })),
+        ...castPatches(style, rect, plain, pulse),
       ],
       (plain || masked) && style.clipPath !== "none" ? clips : null
     ),
@@ -4999,6 +5047,7 @@ const boxFills = (
   ).map((patch): Fill => ({
     ...base,
     color: patch.color,
+    curve: patch.curve ?? null,
     mark,
     masked,
     mode: mode ?? "normal",
@@ -5011,10 +5060,7 @@ const boxFills = (
 
   return pulse === null
     ? fills
-    : [
-        ...fills,
-        ...pulsing({ ...base, pinned, sticks }, pulse, castBox(style, rect)),
-      ];
+    : [...fills, ...pulsing({ ...base, pinned, sticks }, pulse, rect)];
 };
 
 const fillsOf = (
@@ -5751,6 +5797,7 @@ const reaches = (
   text: DOMRect
 ): boolean =>
   meets(fill.rect, text) &&
+  fill.curve?.(text) !== "out" &&
   !scrollsAway(fill, steps, at) &&
   !cleared(fill, steps, at, text);
 
@@ -5842,6 +5889,9 @@ const isolated = (placed: Placed, steps: readonly Step[]): Placed =>
     ? { ...placed, fill: { ...placed.fill, mode: "normal" } }
     : placed;
 
+const fillsWhole = ({ curve, rect }: Fill, text: DOMRect): boolean =>
+  covers(rect, text) && (curve === null || curve(text) === "in");
+
 const opaqueFloor = (placed: readonly Placed[], text: DOMRect): number => {
   let floor = Number.POSITIVE_INFINITY;
 
@@ -5851,7 +5901,7 @@ const opaqueFloor = (placed: readonly Placed[], text: DOMRect): number => {
       fill.mode === "normal" &&
       fill.color !== null &&
       fill.color.a >= 1 &&
-      covers(fill.rect, text)
+      fillsWhole(fill, text)
     ) {
       floor = Math.min(floor, slot);
     }
@@ -5912,7 +5962,7 @@ const fillsUnder = (
       !place(painted, fill, slot, {
         at,
         text: seen,
-        whole: covers(fill.rect, seen),
+        whole: fillsWhole(fill, seen),
       })
     ) {
       return null;

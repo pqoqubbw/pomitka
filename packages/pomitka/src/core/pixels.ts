@@ -388,14 +388,7 @@ const fetchedBy = (url: string): boolean =>
 const shownBy = (img: HTMLImageElement | undefined): HTMLImageElement | null =>
   img !== undefined && img.complete && img.naturalWidth > 0 ? img : null;
 
-const loadedCopy = async (url: string): Promise<HTMLImageElement | null> => {
-  if (
-    isOwnUrl(url) &&
-    (await sureBytes(url, AS_IMAGE).catch(() => null)) === null
-  ) {
-    return null;
-  }
-
+const eagerCopy = async (url: string): Promise<HTMLImageElement | null> => {
   const [mode = null] = modesOf(url);
   const img = DOC.createTag(document, "img");
 
@@ -404,6 +397,32 @@ const loadedCopy = async (url: string): Promise<HTMLImageElement | null> => {
   await img.decode().catch(() => null);
 
   return shownBy(img);
+};
+
+const loadedCopy = async (url: string): Promise<HTMLImageElement | null> => {
+  if (
+    isOwnUrl(url) &&
+    (await sureBytes(url, AS_IMAGE).catch(() => null)) === null
+  ) {
+    return null;
+  }
+
+  return await eagerCopy(url);
+};
+
+const LATECOMERS = new Map<string, Promise<HTMLImageElement | null>>();
+
+const lateCopy = async (url: string): Promise<void> => {
+  COPIES.set(url, await (LATECOMERS.get(url) ?? eagerCopy(url)));
+  LATECOMERS.delete(url);
+
+  for (const key of [url, `still ${url}`]) {
+    const load = LOADS.get(key);
+
+    if (load !== undefined) {
+      load.since = performance.now();
+    }
+  }
 };
 
 const stallsEarlyCopies = (): boolean =>
@@ -429,6 +448,11 @@ const awaitCopy = async (url: string, since: number): Promise<void> => {
   if (img === undefined || img.complete || done || late) {
     if (COPIES.size >= MAX_TONES) {
       COPIES.clear();
+      LATECOMERS.clear();
+    }
+
+    if (late && !done && shownBy(img) === null && isOwnUrl(url)) {
+      LATECOMERS.set(url, eagerCopy(url));
     }
 
     COPIES.set(url, shownBy(img) ?? (done ? await loadedCopy(url) : null));
@@ -596,25 +620,32 @@ const asShown = async (
     return null;
   }
 
-  const picture = await pictureOf(bytes, kind);
+  const [page, picture] = await NATIVE_PROMISE.all([
+    createImageBitmap(shown),
+    pictureOf(bytes, kind),
+  ]);
 
   try {
-    const first = swatch(shown);
+    const first = swatch(page);
     const second = swatch(picture);
 
     return (
+      page.width === picture.width &&
+      page.height === picture.height &&
       first !== null &&
       second !== null &&
       first.every((byte, at) => Math.abs(byte - (second[at] ?? 0)) <= DRIFT)
     );
   } finally {
+    page.close();
     picture.close();
   }
 };
 
 const sureBytes = async (
   url: string,
-  accept: string
+  accept: string,
+  patient = false
 ): Promise<Uint8Array<ArrayBuffer> | null> => {
   const kept = await answered(url, accept, "force-cache").catch(() => null);
   const response = kept ?? (await answered(url, accept, "no-store"));
@@ -638,6 +669,11 @@ const sureBytes = async (
   }
 
   const own = isOwnUrl(url);
+
+  if (patient && own && pageCopy(url) === null && !kept.headers.has("etag")) {
+    await lateCopy(url);
+  }
+
   const same = own ? await asShown(url, first) : null;
 
   if (same !== null) {
@@ -674,7 +710,7 @@ const bytesOf = async (
   await copied(url);
 
   return accept === "*/*" && WEB_URL.test(url)
-    ? await sureBytes(url, accept)
+    ? await sureBytes(url, accept, true)
     : await fetchedBytes(url, accept);
 };
 

@@ -8,6 +8,8 @@ const edge = (
   why: string
 ): EdgeCase => ({ expect, html, name, why });
 
+const GIF = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+
 const SR_ONLY =
   "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";
 
@@ -142,8 +144,28 @@ const LABEL_IN_NAME: EdgeCase[] = [
   edge(
     "accolade.com link named after what its icon hints at",
     '<a id="a" href="/login" target="_blank" aria-label="Opens in a new tab"><svg width="13" height="13" role="presentation"></svg> Member Login</a><a id="b" href="/login" aria-label="Member Login, opens in a new tab"><svg width="13" height="13" role="presentation"></svg> Member Login</a><a id="c" href="/login" aria-label="Opens in a new tab"><svg width="13" height="13"></svg> Member Login</a>',
-    { "#a": "certain", "#b": "none", "#c": "none" },
-    "an icon marked as decoration says nothing, one without a mark may be part of the label"
+    { "#a": "certain", "#b": "none", "#c": "certain" },
+    "an icon draws no words, with or without a mark"
+  ),
+  edge(
+    "bootform.com button that holds a code sample instead of a label",
+    '<button id="a" aria-label="Generate a form">{your-uuid}</button><button id="b" aria-label="Copy the command">fetch https://example.com</button><button id="c" aria-label="Generate a form">Your uuid</button>',
+    { "#a": "none", "#b": "none", "#c": "certain" },
+    "nobody says code out loud to press a button"
+  ),
+  edge(
+    "attekmi.com menu buttons all named Close, with an arrow after the word",
+    `<style>.i{font:16px "Font Awesome 6 Free";display:inline-block;width:16px;height:16px}</style><button id="a" aria-label="Close">Solutions <span><svg width="100%" height="100%" style="display:block;width:8px;height:8px"></svg></span></button><a id="b" href="/demo" aria-label="open demo popup form">Enroll now<svg width="24" height="24"><path d="M4 4h16v16z"/></svg></a><span id="c" role="button" tabindex="0" aria-label="Learn about features">product <i class="i"></i></span><button id="d" aria-label="Order online"><svg width="96" height="24"></svg> Same day</button><button id="e" aria-label="Order online"><svg width="24" height="24"><title>Order online</title></svg> Same day</button><button id="f" aria-label="Order online"><img src="${GIF}" width="24" height="24" alt="Order"> Same day</button><button id="g" aria-label="Order online"><img src="${GIF}" width="24" height="24"> Same day</button>`,
+    {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "certain",
+      "#d": "none",
+      "#e": "none",
+      "#f": "none",
+      "#g": "certain",
+    },
+    "a small icon without a name leaves the words as the label, a wide or a named one may be the label itself"
   ),
   edge(
     "state words beside an icon that css draws",

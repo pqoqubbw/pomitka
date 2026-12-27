@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LATE } from "../src/core/pixels";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
@@ -172,6 +173,8 @@ const veiled = (
 const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()].map((issue) => `${issue.el.id}:${issue.tier}`);
 
+const later = (): number => Number(document.timeline.currentTime) + LATE * 2;
+
 const arrived = (url: string): boolean => {
   const probe = new Image();
 
@@ -188,6 +191,7 @@ describe("contrast over a background image the page may read", () => {
     engine?.stop();
     engine = null;
     document.body.innerHTML = "";
+    vi.restoreAllMocks();
   });
 
   it("judges text by the pixels of the photo under its line, so a light stripe between lines does not count and a fine checker stays for review", async () => {
@@ -419,6 +423,34 @@ describe("contrast over a background image the page may read", () => {
       .toStrictEqual([REPLAYS ? "held:certain" : "held:review"]);
 
     expect(before).toStrictEqual([]);
+  });
+
+  it("asks about text over a photo that takes longer than the page is waited for, and judges it once the photo is there, even when the server gives it no date", async () => {
+    const key = `bg-${crypto.randomUUID()}-undated-png`;
+
+    document.body.innerHTML = `<section>
+      ${boxed("held", `${picture(`/__pomitka/hold/${key}`, FULL)} rgb(250, 250, 250)`, INK, "")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+
+    const seen = async (): Promise<string[]> => {
+      await run.flushNow();
+
+      return tiers(run);
+    };
+
+    vi.spyOn(performance, "now").mockImplementation(later);
+
+    await expect.poll(seen).toStrictEqual(REPLAYS ? ["held:review"] : []);
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    await expect
+      .poll(seen)
+      .toStrictEqual([REPLAYS ? "held:certain" : "held:review"]);
   });
 
   it("rechecks only the texts a late background photo can paint under, whichever box or pseudo-element shows it", async () => {

@@ -60,6 +60,8 @@ const listed = (cover: string, verdict: string): string => `
   </aside>
   <div style="height: 2000px"></div>`;
 
+const DRAWINGS = "/packages/pomitka/test/drawings";
+
 describe("contrast on patterns reduced from real pages", () => {
   let engine: Engine | null = null;
 
@@ -162,4 +164,59 @@ describe("contrast on patterns reduced from real pages", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it("affinipay.com text on the page's own background under faint noise and a box that can scroll sideways", async () => {
+    document.body.innerHTML = `<section style="background: url(${DRAWINGS}/faint-noise.png); font: 16px / 24px sans-serif">
+      <div style="overflow-x: hidden; padding: 20px"><p style="margin: 0; color: rgb(51, 51, 51)">Who we serve</p>
+        <p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153)">Accounting firms</p><div style="width: 3000px; height: 10px"></div></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about text over a picture of dark and light parts behind a box that can scroll sideways", async () => {
+    document.body.innerHTML = `<section style="background: url(${DRAWINGS}/strong-noise.png) rgb(255, 255, 255); font: 16px / 24px sans-serif">
+      <div style="overflow-x: hidden; padding: 20px"><p data-expect="contrast:review" style="margin: 0; color: rgb(51, 51, 51)">Who we serve</p><div style="width: 3000px; height: 10px"></div></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("margex.com text over a detailed dark picture that the server sends without a date", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: url(${DRAWINGS}/mottled.png); transform: perspective(100px) rotateX(1deg); font: 16px / 24px sans-serif">
+      <p style="margin: 0; color: rgb(255, 255, 255)">Trade with us</p>
+      <p data-expect="contrast:certain" style="margin: 0; color: rgb(60, 60, 80)">Read the rules</p>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("pulse.red text by the real outline of a tall round background, not by the square that fits inside it", async () => {
+    document.body.innerHTML = `<style>
+      .round { position: relative; z-index: 0; width: 400px; height: 2000px; font: 16px / 20px sans-serif; }
+      .round::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 50%; background: rgb(208, 2, 27); }
+      .round p { position: absolute; margin: 0; white-space: nowrap; }
+    </style>
+    <div class="round">
+      <p style="top: 1900px; left: 160px; color: rgb(255, 255, 255)">Powerful</p>
+      <p data-expect="contrast:certain" style="top: 100px; left: 160px; color: rgb(190, 20, 40)">Register</p>
+      <p style="top: 1960px; left: 0; color: rgb(80, 80, 80)">Terms</p>
+      <p data-expect="contrast:certain" style="top: 20px; left: 0; color: rgb(240, 240, 240)">Cookies</p>
+      <p data-expect="contrast:review" style="top: 1600px; left: 40px; color: rgb(255, 255, 255)">Get it on Mac</p>
+    </div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

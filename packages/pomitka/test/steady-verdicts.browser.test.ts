@@ -429,6 +429,87 @@ describe("findings that follow the page without a rescan", () => {
     ]);
   });
 
+  it("keeps the answer about a text once a scroll script changes what is behind it off screen (pulse.red)", async () => {
+    const engine = await started(
+      `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fff">Log in</a></p></div>`,
+      [contrast]
+    );
+    const disc = byId("disc");
+
+    const shrink = (): void => {
+      disc.style.width = scrollY > 100 ? "0px" : "600px";
+    };
+
+    const seen = [found(engine)];
+
+    addEventListener("scroll", shrink);
+
+    try {
+      for (const [y, width] of [
+        [2000, "0px"],
+        [0, "600px"],
+      ] as const) {
+        scrollTo(0, y);
+        // eslint-disable-next-line no-await-in-loop
+        await expect.poll(() => disc.style.width).toBe(width);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+        seen.push(found(engine));
+      }
+    } finally {
+      removeEventListener("scroll", shrink);
+    }
+
+    expect(seen[0]).not.toContain("login:contrast:certain");
+    expect(seen).toStrictEqual([seen[0], seen[0], seen[0]]);
+  });
+
+  it("checks a text again when it comes back over what a scroll script changed for good", async () => {
+    const engine = await started(
+      `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fff">Log in</a></p></div>`,
+      [contrast]
+    );
+    const seen = [found(engine)];
+
+    addEventListener(
+      "scroll",
+      () => {
+        byId("disc").style.width = "0px";
+      },
+      { once: true }
+    );
+
+    scrollTo(0, 2000);
+    await expect.poll(() => byId("disc").style.width).toBe("0px");
+    await settle(engine);
+    seen.push(found(engine));
+    scrollTo(0, 0);
+
+    expect(seen[1]).toStrictEqual(seen[0]);
+
+    await expect
+      .poll(() => found(engine), SHADOW_WAIT)
+      .toStrictEqual(["login:contrast:certain"]);
+  });
+
+  it("reports a text off screen when a change without scrolling breaks it", async () => {
+    const engine = await started(
+      `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fff">Log in</a></p></div>`,
+      [contrast]
+    );
+
+    scrollTo(0, 2000);
+    await settle(engine);
+    dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    byId("disc").style.width = "0px";
+
+    await expect
+      .poll(() => found(engine), SHADOW_WAIT)
+      .toStrictEqual(["login:contrast:certain"]);
+
+    scrollTo(0, 0);
+  });
+
   it("checks a panel that css opens when a radio is ticked", async () => {
     const engine = await started(
       `<style>.panel{display:none;color:#bbb;background:#fff}#one:checked~#first,#two:checked~#second{display:block}label:has(:checked){color:#bbb}label{background:#fff;color:#111}</style><input type="radio" name="tab" id="one" aria-label="One" checked><input type="radio" name="tab" id="two" aria-label="Two"><p class="panel" id="first" style="color:#111">First</p><p class="panel" id="second">Second</p><p><label id="weekly"><span><input type="radio" name="plan" checked></span>Weekly</label></p><p><label id="daily"><span><input type="radio" name="plan" id="day"></span>Daily</label></p>`,

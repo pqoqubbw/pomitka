@@ -535,6 +535,12 @@ const STRIPES = drawn(1080, 360, (pen) => {
   }
 });
 
+const BANDS = "/packages/pomitka/test/drawings/bands.png";
+
+const SPECKS = "/packages/pomitka/test/drawings/faint-noise.png";
+
+const MURK = "/packages/pomitka/test/drawings/dusk.png";
+
 const LATTICE = drawn(400, 400, (pen) => {
   pen.fillStyle = "rgba(0, 0, 0, 0.08)";
   pen.fillRect(0, 0, 400, 60);
@@ -1133,6 +1139,38 @@ const BUILT: readonly {
   {
     html: `<div style="box-sizing:border-box;height:100%;padding:24px;background:url(${tiles(UNREAD)}) 0 0 / 12px 12px"><p data-want="review" style="${TEXT}color:#fff">Pattern section</p></div>`,
     name: "white text on an svg pattern the replay cannot read",
+  },
+  {
+    html: `<div style="box-sizing:border-box;height:100%;padding:44px 12px;background:url(${BANDS}) 0 -1600px / 100% 660.37px repeat-y"><p data-want="pass" style="${TEXT}color:#fff">Trade with us</p></div>`,
+    name: "margex.com white text on the dark part of a repeated picture whose tiles end between pixels",
+  },
+  {
+    html: `<div style="box-sizing:border-box;height:100%;padding:44px 12px;background:url(${BANDS}) 0 -1600px / 100% 660.37px repeat-y"><p data-want="certain" style="${TEXT}color:#555">Trade with us</p></div>`,
+    name: "margex.com gray text on the dark part of a repeated picture whose tiles end between pixels",
+  },
+  {
+    html: `<div style="box-sizing:border-box;height:100%;padding:44px 12px;background:url(${BANDS}) 0 -1290px / 100% 660.37px repeat-y"><p data-want="certain" style="${TEXT}color:#fff">Trade with us</p></div>`,
+    name: "margex.com white text on the light part of a repeated picture whose tiles end between pixels",
+  },
+  {
+    html: `<div style="height:100%;background:#f6f7f9"><div style="box-sizing:border-box;height:100%;position:relative;padding:44px 12px;overflow-x:hidden;background-image:url(${SPECKS})"><i style="position:absolute;left:-40px;top:20px;width:600px;height:70px;background:rgba(0, 0, 0, 0.02);filter:blur(4px)"></i><p data-want="pass" style="${TEXT}position:relative;color:#333">Payments for lawyers</p></div></div>`,
+    name: "affinipay.com dark text over faint noise on a box that can scroll sideways",
+  },
+  {
+    html: `<div style="height:100%;background:#f6f7f9"><div style="box-sizing:border-box;height:100%;position:relative;padding:44px 12px;overflow-x:hidden;background-image:url(${SPECKS})"><i style="position:absolute;left:-40px;top:20px;width:600px;height:70px;background:rgba(0, 0, 0, 0.02);filter:blur(4px)"></i><p data-want="certain" style="${TEXT}position:relative;color:#999">Payments for lawyers</p></div></div>`,
+    name: "affinipay.com pale text over faint noise on a box that can scroll sideways",
+  },
+  {
+    html: `<div style="height:100%;background:#dfe3ea"><div style="box-sizing:border-box;height:100%;position:relative;padding:44px 12px;overflow-x:hidden;background:url(${SPECKS}) rgba(255, 255, 255, 0.5)"><i style="position:absolute;left:-40px;top:20px;width:600px;height:70px;background:rgba(0, 0, 0, 0.02);filter:blur(4px)"></i><p data-want="certain" style="${TEXT}position:relative;color:#999">Payments for lawyers</p></div></div>`,
+    name: "affinipay.com pale text over faint noise on a see-through box that can scroll sideways",
+  },
+  {
+    html: `<div style="height:100%;background:url(${MURK}) 0 0 / 100% auto repeat-y rgb(4, 11, 30)"><div style="box-sizing:border-box;height:100%;position:relative;padding:44px 12px;overflow-x:hidden"><i style="position:absolute;left:-40px;top:20px;width:600px;height:70px;background:rgba(255, 255, 255, 0.03);filter:blur(4px)"></i><p data-want="pass" style="${TEXT}position:relative;color:#fff">Trade with us</p></div></div>`,
+    name: "margex.com white text over a dark picture behind a box that can scroll sideways",
+  },
+  {
+    html: `<div style="height:100%;background:url(${MURK}) 0 0 / 100% auto repeat-y rgb(4, 11, 30)"><div style="box-sizing:border-box;height:100%;position:relative;padding:44px 12px;overflow-x:hidden"><i style="position:absolute;left:-40px;top:20px;width:600px;height:70px;background:rgba(255, 255, 255, 0.03);filter:blur(4px)"></i><p data-want="certain" style="${TEXT}position:relative;color:#445">Trade with us</p></div></div>`,
+    name: "margex.com dark text over a dark picture behind a box that can scroll sideways",
   },
   {
     html: `
@@ -2183,6 +2221,15 @@ const built = async (): Promise<{ rows: Row[]; texts: HTMLElement[] }> => {
       if (box !== undefined) {
         await item.ready?.(box);
       }
+    })
+  );
+
+  await Promise.all(
+    [BANDS, SPECKS, MURK].map(async (url) => {
+      const img = new Image();
+
+      img.src = url;
+      await img.decode();
     })
   );
 

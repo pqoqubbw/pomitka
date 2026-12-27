@@ -81,7 +81,11 @@ const STRUCTURE =
 const IMAGES = 'img, svg, picture, [role="img"]';
 
 const DECORATIVE =
-  '[aria-hidden="true"], svg[role="none" i], svg[role="presentation" i]';
+  '[aria-hidden="true"], svg[role="none" i], svg[role="presentation" i], img[alt=""]';
+
+const ICONS = "svg:not([role]), picture, img:not([alt])";
+
+const WRITTEN = "title, text, foreignObject, img[alt]:not([alt=''])";
 
 const INLINE: ReadonlySet<string> = new Set(["inline", "contents"]);
 
@@ -158,6 +162,8 @@ const CONJUNCTIONS: ReadonlySet<string> = new Set(
 
 const PSEUDO_TEXT = /[\p{L}\p{N}]/u;
 
+const CODE = /[{}<>=\\]|:\/\//u;
+
 const CLOSE_GLYPH = /^[xX]$/u;
 
 const MAX_WORDS = 6;
@@ -173,6 +179,8 @@ const SNUG = 4;
 const CLIP_SIZE = 1;
 
 const SHOWN = 40;
+
+const ICON_SIZE = 24;
 
 const clean = (text: string): string =>
   text
@@ -339,10 +347,21 @@ const fitOf = (
     : BOXED;
 };
 
+const iconSized = (el: Element): boolean => {
+  const { height, width } = el.getBoundingClientRect();
+
+  return width > 0 && width <= ICON_SIZE && height > 0 && height <= ICON_SIZE;
+};
+
+const isIcon = (el: Element): boolean =>
+  matchesOf(el, ICONS) &&
+  !hasAttrOf(el, "aria-label") &&
+  !hasAttrOf(el, "aria-labelledby") &&
+  el.querySelector(WRITTEN) === null &&
+  iconSized(el);
+
 const isImage = (el: Element): boolean =>
-  matchesOf(el, IMAGES) &&
-  !matchesOf(el, DECORATIVE) &&
-  !(el.localName === "img" && attrOf(el, "alt") === "");
+  matchesOf(el, IMAGES) && !matchesOf(el, DECORATIVE) && !isIcon(el);
 
 const collectChild = (
   child: Element,
@@ -371,7 +390,7 @@ const collectChild = (
   const style = getComputedStyle(child);
 
   if (isIconFont(style.fontFamily)) {
-    state.unsure ||= !hidden;
+    state.unsure ||= !(hidden || iconSized(child));
 
     return;
   }
@@ -604,6 +623,11 @@ const showsState = (el: Element, role: string): boolean =>
 const shortCaps = (words: readonly Word[], { caps }: Collect): boolean =>
   caps && words.length === 1 && (words[0]?.raw.length ?? 0) <= SHORT_CAPS;
 
+const unspoken = (words: readonly Word[], state: Collect): boolean =>
+  closeGlyph(words) ||
+  shortCaps(words, state) ||
+  state.pieces.some(({ text }) => CODE.test(text));
+
 const roomy = (el: Element, style: CSSStyleDeclaration): boolean => {
   const size = leadingNumber(style.fontSize);
   const wide =
@@ -684,12 +708,7 @@ const check = (el: Element): Finding | null => {
 
   const words = wordsOf(state.pieces);
 
-  if (
-    state.unsure ||
-    words.length === 0 ||
-    closeGlyph(words) ||
-    shortCaps(words, state)
-  ) {
+  if (state.unsure || words.length === 0 || unspoken(words, state)) {
     return null;
   }
 

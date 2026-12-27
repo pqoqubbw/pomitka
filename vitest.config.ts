@@ -148,6 +148,7 @@ const PNGS: ReadonlyMap<string, Buffer> = new Map([
   ["clear", CLEAR_PNG],
   ["glass", GLASS_PNG],
   ["striped", STRIPED_PNG],
+  ["undated", STRIPED_PNG],
 ]);
 
 const pngFor = (key: string): Buffer =>
@@ -199,6 +200,13 @@ const serveHeld = (
   const lasting = key.endsWith("-lasting-png");
 
   response.setHeader("content-type", png ? "image/png" : "image/svg+xml");
+
+  if (key.endsWith("-undated-png")) {
+    response.end(pngFor(key));
+
+    return;
+  }
+
   response.setHeader("cache-control", lasting ? LASTING : "no-store");
 
   if (png) {

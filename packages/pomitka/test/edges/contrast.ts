@@ -1443,6 +1443,18 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: `<div style="position:relative;z-index:0;width:289px;height:200px;background:linear-gradient(to top,rgba(1,23,41,0.4),rgba(1,23,41,0.4)) #fff"><img alt="" data-src="/van.jpg" style="position:absolute;z-index:-1;inset:0;width:100%;height:100%;visibility:hidden"><h2 id="t" style="margin:0;padding:20px;font:16px/24px Arial;color:#fff">Courier and delivery</h2></div>`,
+    name: "geotab.com card title over a picture that stays hidden until it loads",
+    why: "the script shows the picture under the letters once it has an address",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="position:relative;z-index:0;width:289px;height:200px;background:linear-gradient(to top,rgba(1,23,41,0.4),rgba(1,23,41,0.4)) #fff"><img alt="" src="/van.jpg" style="position:absolute;z-index:-1;inset:0;width:100%;height:100%;visibility:hidden"><h2 id="t" style="margin:0;padding:20px;font:16px/24px Arial;color:#fff">Courier and delivery</h2></div>`,
+    name: "card title over a hidden picture that already has its address",
+    why: "nothing says that the page will ever show the picture",
+  },
+  {
+    expect: { "#t": "review" },
     html: `<div style="position:relative;height:200px;background:#fdf3f0"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="position:absolute;inset:0;width:100%;height:100%"><h2 id="t" style="position:relative;margin:0;font:700 36px/40px Arial;color:#fff">The community for developers</h2></div>`,
     name: "backtrace.io heading over a picture that is still a stretched one-pixel gif",
     why: "a script puts the real picture there once it comes near the screen",

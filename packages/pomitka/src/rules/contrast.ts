@@ -216,6 +216,8 @@ import {
 import type { Passage, Shift, Side, State } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
+import { offstage } from "../core/offstage";
+import type { Sure } from "../core/offstage";
 import { throughLoop, wakeOnOpen } from "../core/opening";
 import {
   appleEngine,
@@ -12890,6 +12892,8 @@ const passUnder = (
           rooted: false,
         });
 
+  LAST.passed ||= reason === null;
+
   return reason === null ? null : unknownReview(reason, need, sample);
 };
 
@@ -14096,6 +14100,7 @@ const LAST: {
   ground: Seat | null;
   held: boolean;
   painted: boolean;
+  passed: boolean;
   plain: boolean;
   scrolled: boolean;
   seen: WeakMap<RuleContext, WeakMap<Element, Kept>>;
@@ -14107,6 +14112,7 @@ const LAST: {
   ground: null,
   held: false,
   painted: false,
+  passed: false,
   plain: false,
   scrolled: false,
   seen: new WeakMap<RuleContext, WeakMap<Element, Kept>>(),
@@ -16454,6 +16460,18 @@ const reaches = (
   );
 };
 
+const hidTillLoad = (node: Element): boolean => {
+  const parent = flatParentOf(node);
+
+  return (
+    node instanceof HTMLImageElement &&
+    node.currentSrc === "" &&
+    namesSource(node) &&
+    parent !== null &&
+    getComputedStyle(parent).visibility === "visible"
+  );
+};
+
 const awaitsPicture = (
   el: Element,
   found: Finding | null,
@@ -16483,7 +16501,8 @@ const awaitsPicture = (
     pending.find(
       (node) =>
         reaches(node, el, text, ctx) &&
-        getComputedStyle(node).visibility === "visible" &&
+        (getComputedStyle(node).visibility === "visible" ||
+          hidTillLoad(node)) &&
         (node.contains(el)
           ? floor === null || floor.contains(node)
           : underText(node, el, floor))
@@ -16949,6 +16968,7 @@ const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
 
   LAST.held = false;
   LAST.painted = false;
+  LAST.passed = false;
   LAST.plain = false;
   LAST.scrolled = false;
   LAST.shaded = false;
@@ -17113,7 +17133,7 @@ const meetsLater = (el: Element, ctx: RuleContext): boolean =>
 const asked = (found: Finding | null): Finding | null =>
   found?.tier === "certain" ? unlaidOf(found) : found;
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
   const unlaid = outgrown(el, () => rectOf(el, ctx));
 
   if (unlaid === null) {
@@ -17150,6 +17170,26 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     GROWN.now = null;
     LAZY_TEXT.now = null;
   }
+};
+
+const sureOf = (found: Finding | null): Sure => {
+  if (LAST.held) {
+    return "held";
+  }
+
+  return found !== null || LAST.passed || LAST.painted ? "sure" : "gone";
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const at = performance.now();
+
+  LAST.held = false;
+  LAST.painted = false;
+  LAST.passed = false;
+
+  const found = checkLaid(el, ctx);
+
+  return offstage(el, found, ctx, { at, sure: sureOf(found) });
 };
 
 const measured = (issue: Issue): boolean =>

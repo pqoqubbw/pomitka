@@ -14,6 +14,8 @@ import {
 } from "./picture";
 import type { Bounds, Box, Picture, Size, Source } from "./picture";
 import { pageCopy, soleUrl, stillAt, stillLoading } from "./pixels";
+import { shadesOf } from "./shades";
+import type { Shades } from "./shades";
 
 type Layer = {
   image: string;
@@ -35,6 +37,8 @@ type Backdrop = Picture | HTMLImageElement | "absent" | "polling" | "sampling";
 type Made = Picture | "absent" | null;
 
 type Seen = { bounds: Bounds; box: Box };
+
+type Extent = { height: number; width: number };
 
 type Art = { image: CanvasImageSource; wide: number; tall: number };
 
@@ -58,6 +62,8 @@ const MARGIN = 1;
 const FRINGE = 4;
 
 const GRAIN = 1e-6;
+
+const MAX_SLIP = 8;
 
 const SEEN = 2;
 
@@ -242,24 +248,20 @@ const seenSpan = (from: number, count: number, axis: Axis): Span | null => {
   return first === -1 ? null : { from: from + first, to: from + last + 1 };
 };
 
-const tilesOver = (
-  span: Span,
-  axis: Axis
-): { first: number; count: number } => {
+type Tiles = { first: number; count: number };
+
+const tilesOver = (span: Span, axis: Axis, slip = 0): Tiles => {
   if (!axis.repeat) {
     return { count: 1, first: 0 };
   }
 
-  const first = Math.floor((span.from - SEEN - axis.origin) / axis.tile);
-  const last = Math.floor((span.to + SEEN - axis.origin) / axis.tile);
+  const first = Math.floor((span.from - SEEN - slip - axis.origin) / axis.tile);
+  const last = Math.floor((span.to + SEEN + slip - axis.origin) / axis.tile);
 
   return { count: last - first + 1, first };
 };
 
-const steady = (
-  { count, first }: { first: number; count: number },
-  axis: Axis
-): boolean => {
+const steady = ({ count, first }: Tiles, axis: Axis): boolean => {
   const device = axis.tile * globalThis.devicePixelRatio;
 
   return (
@@ -267,6 +269,71 @@ const steady = (
     Math.abs(device - Math.round(device)) < GRAIN
   );
 };
+
+const slipOf = (tiles: Tiles, axis: Axis): number =>
+  steady(tiles, axis)
+    ? 0
+    : Math.max(Math.abs(tiles.first), Math.abs(tiles.first + tiles.count)) + 1;
+
+type Slips = readonly [number, number];
+
+const spreadAt = (
+  data: Uint8ClampedArray,
+  at: number,
+  step: number,
+  { pick, slip }: { pick: (a: number, b: number) => number; slip: number }
+): number => {
+  let value = data[at] ?? 0;
+
+  for (let by = -slip; by <= slip; by += 1) {
+    value = pick(value, data[at + by * step] ?? value);
+  }
+
+  return value;
+};
+
+const pooled = (
+  data: Uint8ClampedArray,
+  { height, width }: Extent,
+  [slipX, slipY]: Slips,
+  pick: (a: number, b: number) => number
+): Uint8ClampedArray => {
+  const inner = width - slipX * 2;
+  const rows = new Uint8ClampedArray(inner * height * 4);
+  const all = new Uint8ClampedArray(inner * (height - slipY * 2) * 4);
+
+  for (let y = 0; y < height; y += 1) {
+    for (let at = 0; at < inner * 4; at += 1) {
+      rows[y * inner * 4 + at] = spreadAt(
+        data,
+        (y * width + slipX) * 4 + at,
+        4,
+        { pick, slip: slipX }
+      );
+    }
+  }
+
+  for (let at = 0; at < all.length; at += 1) {
+    all[at] = spreadAt(rows, slipY * inner * 4 + at, inner * 4, {
+      pick,
+      slip: slipY,
+    });
+  }
+
+  return all;
+};
+
+const slidBounds = (
+  { high, low }: Bounds,
+  size: Extent,
+  slips: Slips
+): Bounds | null =>
+  see(low) || see(high)
+    ? null
+    : {
+        high: pooled(high, size, slips, Math.max),
+        low: pooled(low, size, slips, Math.min),
+      };
 
 const fringeOf = (axis: Axis, size: number, floor: string | null): number =>
   axis.repeat || floor === null ? 0 : Math.ceil((FRINGE * size) / axis.tile);
@@ -339,12 +406,17 @@ const seenIn = (
 ): Seen | null => {
   const spanX = periodOf(spans[0], across);
   const spanY = periodOf(spans[1], down);
-  const cols = tilesOver(spanX, across);
-  const rows = tilesOver(spanY, down);
   const padX = fringeOf(across, art.wide, floor);
   const padY = fringeOf(down, art.tall, floor);
+  const slips: Slips = [
+    slipOf(tilesOver(spanX, across), across),
+    slipOf(tilesOver(spanY, down), down),
+  ];
+  const [slipX, slipY] = slips;
+  const cols = tilesOver(spanX, across, slipX);
+  const rows = tilesOver(spanY, down, slipY);
   const source =
-    steady(cols, across) && steady(rows, down)
+    Math.max(slipX, slipY) <= MAX_SLIP
       ? mosaicOf(art, [cols.count, rows.count], [padX, padY], floor)
       : null;
   const wide = across.tile / art.wide;
@@ -354,6 +426,12 @@ const seenIn = (
     left: spanX.from,
     top: spanY.from,
     width: spanX.to - spanX.from,
+  };
+  const wider = {
+    height: box.height + slipY * 2,
+    left: box.left - slipX,
+    top: box.top - slipY,
+    width: box.width + slipX * 2,
   };
   const bounds =
     source === null
@@ -366,11 +444,17 @@ const seenIn = (
             top: down.origin + rows.first * down.tile - padY * tall,
             width: cols.count * across.tile + padX * 2 * wide,
           },
-          box,
+          wider,
           floor === null
         );
 
-  return bounds === null || bounds === "tainted" ? null : { bounds, box };
+  if (bounds === null || bounds === "tainted") {
+    return null;
+  }
+
+  const slid = slipX + slipY === 0 ? bounds : slidBounds(bounds, wider, slips);
+
+  return slid === null ? null : { bounds: slid, box };
 };
 
 const laid = (
@@ -719,5 +803,43 @@ const backdropIn = (
   );
 };
 
+const rangeIn = (
+  el: Element,
+  url: string,
+  wake?: () => void
+): Shades | HTMLImageElement | "polling" | "sampling" | null => {
+  const still = stillAt(url);
+
+  if (still !== true) {
+    return still === undefined && stillLoading(url) ? waiting(url) : null;
+  }
+
+  const image = imageOf(url);
+
+  if (image === null || !image.complete) {
+    return image;
+  }
+
+  const bitmap = bitmapOf(image, wake);
+
+  if (bitmap === undefined || bitmap === null) {
+    return bitmap === undefined ? "sampling" : null;
+  }
+
+  if (bitmap[0] !== image.naturalWidth || bitmap[1] !== image.naturalHeight) {
+    return null;
+  }
+
+  const source = sourceOf(el, url, image, { bitmap, wake });
+
+  if (source === null || source === "sampling") {
+    return source;
+  }
+
+  const shades = shadesOf(url, source, bitmap, wake);
+
+  return shades === undefined ? "sampling" : shades;
+};
+
 export type { Backdrop, Layer };
-export { backdropIn };
+export { backdropIn, rangeIn };

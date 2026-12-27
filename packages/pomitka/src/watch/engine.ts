@@ -181,6 +181,7 @@ type Painted = {
 type Spot = {
   readonly boxes: readonly Box[];
   readonly from: Element;
+  readonly led: boolean;
   readonly past: Box | null;
 };
 
@@ -868,6 +869,8 @@ const createEngine = (options: EngineOptions): Engine => {
     { free: number; led: number; swept: number }
   >();
 
+  const repainted = new WeakMap<Element, { free: number; led: number }>();
+
   const ledByScroll = (): boolean =>
     lastPress < lastScroll && performance.now() - lastScroll < LED_MS;
 
@@ -979,6 +982,19 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       return latest.free === latest.swept ? null : latest.swept > latest.free;
+    },
+    parked: (el, since) => {
+      const { free = 0, led = 0 } = repainted.get(el) ?? {};
+      const latest = { free, led };
+
+      for (let at: Element | null = el; at !== null; at = upOf(at)) {
+        const restyled = restyles.get(at);
+
+        latest.free = Math.max(latest.free, restyled?.free ?? 0);
+        latest.led = Math.max(latest.led, restyled?.led ?? 0);
+      }
+
+      return latest.led > since && latest.free <= since;
     },
     win,
     world,
@@ -2081,6 +2097,12 @@ const createEngine = (options: EngineOptions): Engine => {
     return true;
   };
 
+  const restyledByScroll = (el: Element): boolean => {
+    const { free = 0, led = 0 } = restyles.get(el) ?? {};
+
+    return led > free;
+  };
+
   const spotsOf = (painted: readonly [Element, Element | null][]): Spot[] => {
     const spots: Spot[] = [];
     const room = { left: MAX_FLARED };
@@ -2109,6 +2131,7 @@ const createEngine = (options: EngineOptions): Engine => {
         spots.push({
           boxes,
           from,
+          led: restyledByScroll(el),
           past: known === undefined && now !== null ? spreadOf(now) : null,
         });
       }
@@ -2204,6 +2227,17 @@ const createEngine = (options: EngineOptions): Engine => {
     });
   };
 
+  const noteRepaint = (el: Element, box: Box, spots: readonly Spot[]): void => {
+    const free = spots.some((spot) => !spot.led && meets(box, spot.boxes));
+
+    repainted.set(el, {
+      free: 0,
+      led: 0,
+      ...repainted.get(el),
+      [free ? "free" : "led"]: performance.now(),
+    });
+  };
+
   const underPainted = async ({
     list,
     skip,
@@ -2222,6 +2256,7 @@ const createEngine = (options: EngineOptions): Engine => {
         const box = bearsInk(el) ? inkBox(el) : null;
 
         if (box !== null && meets(box, areas)) {
+          noteRepaint(el, box, spots);
           found.push(el);
         }
 
