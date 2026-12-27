@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
 import type { Engine } from "../src/watch/engine";
 import { REPLAYS, audit, mismatches } from "./helpers";
 import { settle } from "./settle";
@@ -415,6 +416,65 @@ describe("contrast on patterns reduced from real pages", () => {
     );
 
     expect(left).toBe(!REPLAYS);
+  });
+
+  it("customerlabs.co keeps a failure when the font loader calls a font inactive on the page", async () => {
+    const root = document.documentElement;
+
+    document.body.innerHTML = `
+      <p id="words" style="margin: 0; background: #ef6210; color: #fff">Book a demo</p>
+      <div class="cta-inactive"><p id="off" style="margin: 0; background: #ef6210; color: #fff">Book a demo</p></div>
+      <button id="icon" aria-label="Close" style="border: 0; background: #fff"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M4 4h16v16H4z" fill="#ccc"/></svg></button>`;
+
+    try {
+      root.className = "wf-lato-n4-active wf-montserrat-n4-inactive wf-active";
+      engine = await audit("aa", [contrast, nonTextContrast]);
+      await settle(engine);
+
+      expect(
+        Object.fromEntries(
+          [...engine.issues.values()].map(({ el, tier }) => [el.id, tier])
+        )
+      ).toStrictEqual({ icon: "certain", off: "review", words: "certain" });
+    } finally {
+      root.removeAttribute("class");
+    }
+  });
+
+  it("interval.com header asks about a pinned canvas at any scroll offset", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; height: 4000px; background: #dadcec">
+        <canvas id="scene" style="position: sticky; top: 0; display: block; width: 100%; height: 300px"></canvas>
+        <header style="position: absolute; left: 0; top: 0; padding: 20px"><p id="words" style="margin: 0; color: #777">Request a demo</p></header>
+      </div>`;
+
+    const canvas = document.querySelector<HTMLCanvasElement>("#scene");
+    const paint = canvas?.getContext("2d");
+
+    if (paint) {
+      const { height, width } = paint.canvas;
+      const wash = paint.createLinearGradient(0, 0, 0, height);
+
+      wash.addColorStop(0, "#fff");
+      wash.addColorStop(1, "#222");
+      paint.fillStyle = wash;
+      paint.fillRect(0, 0, width, height);
+    }
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const tiers = (): string[] =>
+      [...(engine?.issues.values() ?? [])].map(({ tier }) => tier);
+    const first = tiers();
+
+    scrollTo({ behavior: "instant", top: 2000 });
+    document.querySelector("#words")?.setAttribute("class", "seen");
+    await settle(engine);
+
+    expect([first, tiers()]).toStrictEqual([["review"], ["review"]]);
+
+    scrollTo({ behavior: "instant", top: 0 });
   });
 
   it("ipinfo.io shows the page colors of a failure when a wide glow under the text can only be bounded", async () => {

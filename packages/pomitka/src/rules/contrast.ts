@@ -7337,13 +7337,19 @@ const DISABLED_MARK =
 
 const DISABLED_DEPTH = 8;
 
+const PAGE_TAGS: ReadonlySet<string> = new Set(["body", "html"]);
+
 const DISABLED_REASON =
   "the text looks disabled, and inactive components are exempt";
 
 const looksDisabled = (el: Element): boolean => {
   let node: Element | null = el;
 
-  for (let depth = 0; node && depth < DISABLED_DEPTH; depth += 1) {
+  for (
+    let depth = 0;
+    node && depth < DISABLED_DEPTH && !PAGE_TAGS.has(tagOf(node));
+    depth += 1
+  ) {
     for (const token of (attrOf(node, "class") ?? "").split(SPACES)) {
       if (
         DISABLED_CLASS.test(token) &&
@@ -16229,9 +16235,11 @@ const PICTURE_HOST =
 
 const STAND_IN = 2;
 
+const OWN_TEXT = /^(?:alt|class|id|longdesc|on.*|src|srcset|style|title)$/u;
+
 const namesSource = (el: Element): boolean =>
   el.getAttributeNames().some((name) => {
-    if (!name.startsWith("data-")) {
+    if (OWN_TEXT.test(name)) {
       return false;
     }
 
@@ -18183,6 +18191,7 @@ export {
   DISABLED_CLASS,
   DISABLED_MARK,
   INACTIVE_CLASS,
+  PAGE_TAGS,
   reviewLine,
   suggestionOf,
   svgMisses,

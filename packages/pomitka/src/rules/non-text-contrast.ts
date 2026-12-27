@@ -66,6 +66,7 @@ import {
   DISABLED_CLASS,
   DISABLED_MARK,
   INACTIVE_CLASS,
+  PAGE_TAGS,
   svgMisses,
   IMAGE_REASON,
   walkChain,
@@ -2211,7 +2212,7 @@ const marksDisabled = (node: Element, toggles: boolean): boolean =>
 const looksDisabled = (el: Element, toggles: boolean): boolean => {
   let node: Element | null = el;
 
-  while (node !== null) {
+  while (node !== null && !PAGE_TAGS.has(node.localName)) {
     if (marksDisabled(node, toggles)) {
       return true;
     }

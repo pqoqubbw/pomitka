@@ -3774,6 +3774,21 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   };
 };
 
+const pageTravel = (pin: Pinned, ctx: RuleContext): Travel | null => {
+  const ranges = ctx.pass(
+    "cover:travel",
+    () => new Map<Element, Travel | null>()
+  );
+  let range = ranges.get(pin.el);
+
+  if (range === undefined) {
+    range = travelOf(pin);
+    ranges.set(pin.el, range);
+  }
+
+  return range;
+};
+
 const extentOf = (ctx: RuleContext): readonly [number, number] =>
   ctx.slice("cover:extent", () => {
     const root = DOC.documentElement(document);
@@ -3906,17 +3921,7 @@ const sweeps = (
     return box.top < text.bottom && box.bottom + y > text.top;
   }
 
-  const ranges = ctx.pass(
-    "cover:travel",
-    () => new Map<Element, Travel | null>()
-  );
-  let range = ranges.get(pin.el);
-
-  if (range === undefined) {
-    range = travelOf(pin);
-    ranges.set(pin.el, range);
-  }
-
+  const range = pageTravel(pin, ctx);
   const view = shift(text, -scrollX, -scrollY);
 
   if (
@@ -4047,6 +4052,25 @@ const reachOf = (
   rx: page[0] + (scroller ? scroller.scrollWidth - scroller.clientWidth : 0),
   ry: page[1] + (scroller ? scroller.scrollHeight - scroller.clientHeight : 0),
 });
+
+const trackUnder = (
+  pin: Pinned,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): Box | null => {
+  const range =
+    innerScroller(el, pin.el) === null ? pageTravel(pin, ctx) : null;
+
+  return range === null || (range.down === 0 && range.up === 0)
+    ? null
+    : {
+        bottom: text.bottom - range.up,
+        left: text.left,
+        right: text.right,
+        top: text.top - range.down,
+      };
+};
 
 const bandOf = (
   pin: Pinned,
@@ -4569,15 +4593,19 @@ const metOn = (
   text: DOMRect,
   index: Index,
   ctx: RuleContext,
-  { stays, whole }: { stays: boolean; whole: boolean }
+  { slides, stays, whole }: { slides: boolean; stays: boolean; whole: boolean }
 ): Met => {
-  const band = bandOf(pin, el, text, ctx, stays);
+  const band = slides
+    ? trackUnder(pin, el, text, ctx)
+    : bandOf(pin, el, text, ctx, stays);
 
   return {
     at: meetAt(pin, band, ctx),
     swept: band,
     band:
-      band === null || whole || !steadyFor(pin, el, index, ctx) ? null : band,
+      band === null || slides || whole || !steadyFor(pin, el, index, ctx)
+        ? null
+        : band,
   };
 };
 
@@ -4985,7 +5013,11 @@ const pinnedCover = (
         seen,
         harmless,
         {
-          ...metOn(pin, el, text, index, ctx, { stays, whole }),
+          ...metOn(pin, el, text, index, ctx, {
+            slides: deep && !pin.fixed && root === null,
+            stays,
+            whole,
+          }),
           deep,
           rest: restUnder(pin, el, text, { deep, root }, ctx),
           rooted,

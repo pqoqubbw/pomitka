@@ -1005,6 +1005,18 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: `<div style="position:relative;width:600px;height:200px;background:#f7f8fa"><img alt="" lazy-src="/a.jpg" lazy-srcset="/b.jpg 2x" style="width:100%;height:100%;opacity:0"><h2 id="t" style="position:absolute;left:20px;top:20px;margin:0;font:30px Arial;color:#fff">Essay title</h2></div>`,
+    name: "archiproducts.com heading over a photo whose loader names it in lazy-src",
+    why: "loaders keep the address in attributes of their own, with or without data-",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="position:relative;width:600px;height:200px;background:#f7f8fa"><img alt="a.jpg" title="a.jpg" onerror="this.src='/a.jpg'" style="width:100%;height:100%;opacity:0"><h2 id="t" style="position:absolute;left:20px;top:20px;margin:0;font:30px Arial;color:#fff">Essay title</h2></div>`,
+    name: "heading over an image without an address",
+    why: "a file name in the alt, the title or a script is not a picture that waits to load",
+  },
+  {
+    expect: { "#t": "review" },
     html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.hero{background-image:url(/a.jpg)}</style><div style="background:#fff"><section class="e-con hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
     name: "Elementor section whose photo waits for the scroll (cyberbiz.co)",
     why: "the page switches the photo off until the section comes near, so the background is not the final one",

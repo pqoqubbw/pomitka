@@ -75,6 +75,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` keeps its answer for text beside a floated `::before` or `::after`, such as a quote mark or an icon that hangs in the margin. The same goes for a list whose floated icons are taller than its rows.
 - `contrast` shows the colors of the page when text fails over a layer it can only bound, such as a glow with a 250px blur. On ipinfo.io it named a dark gray background nobody sees, with 3.86:1 instead of 3.26:1.
 - `contrast` reads no gradient on the page while a fixed `body` leaves the page without height, because browsers don't paint it then.
+- `contrast` no longer takes a whole page for disabled because of a class on `<html>` or `<body>`. The Google and Adobe font loaders put `wf-montserrat-n4-inactive` there when a font does not load, and failures turned into questions, as on customerlabs.co.
+- `contrast` asks about text over an image whose loader keeps the address in `lazy-src` or another attribute without `data-`. On archiproducts.com white headings were reported as 1.06:1 until the photo behind them came.
+- `contrast` judges text over a sticky layer along the whole way the layer travels. On interval.com the answer for the header changed with the scroll offset, because the page draws a canvas in such a layer.
 
 ## 0.0.4 (2026-12-26)
 
