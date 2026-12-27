@@ -1,3 +1,4 @@
+import { buttonText } from "../core/accname";
 import { playingOn } from "../core/animated";
 import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
@@ -5411,10 +5412,11 @@ const valueOf = (el: Element): string => {
     return chosenIn(el);
   }
 
-  return (el instanceof HTMLInputElement && VALUE_TYPES.has(el.type)) ||
-    el instanceof HTMLTextAreaElement
-    ? el.value
-    : "";
+  if (el instanceof HTMLInputElement) {
+    return VALUE_TYPES.has(el.type) ? buttonText(el) || el.value : "";
+  }
+
+  return el instanceof HTMLTextAreaElement ? el.value : "";
 };
 
 const fieldValue = (el: Element): string => {

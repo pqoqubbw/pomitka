@@ -1844,6 +1844,12 @@ const MEDIA: readonly EdgeCase[] = [
     why: "the value is rendered text, 1.36:1",
   },
   {
+    expect: { "#r": "certain", "#s": "certain", "#t": "none" },
+    html: '<style>input{color:#fff;background:#0098ff;border:0;font:600 16px sans-serif;padding:4px 8px}</style><form><input id="s" type="submit"><input id="r" type="reset"><input id="t" type="submit" value=""></form>',
+    name: "endpointdev.com submit button without a value",
+    why: "the browser writes Submit and Reset itself, 3:1, and an empty value draws no text",
+  },
+  {
     expect: { "#t": "none" },
     html: '<form><input id="t" type="submit" value="Search" disabled style="color:#fff;background:#dadde3;border:0;font:16px sans-serif"></form>',
     name: "disabled submit button",
