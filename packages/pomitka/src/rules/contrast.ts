@@ -16253,9 +16253,46 @@ const standsIn = (img: HTMLImageElement): boolean =>
   Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN &&
   Math.min(img.offsetWidth, img.offsetHeight) > STAND_IN;
 
+const PROMISED_NAMES = [
+  "data-lazy-src",
+  "data-lazy-srcset",
+  "data-original",
+  "data-src",
+  "data-srcset",
+];
+
+const fileOf = (url: string): string =>
+  url.split(/[?#]/u)[0]?.split("/").at(-1) ?? "";
+
+const promisedBy = (img: HTMLImageElement): string[] => {
+  const picture = img.parentElement;
+  const sources =
+    picture instanceof HTMLPictureElement
+      ? [...picture.querySelectorAll("source")]
+      : [];
+
+  return [img, ...sources].flatMap((el) =>
+    PROMISED_NAMES.map((name) => attrOf(el, name)?.trim() ?? "").filter(
+      (value) => value !== ""
+    )
+  );
+};
+
+const holdsPlace = (img: HTMLImageElement): boolean => {
+  const file = fileOf(img.currentSrc);
+  const promised = promisedBy(img);
+
+  return (
+    file !== "" &&
+    promised.length > 0 &&
+    !promised.some((value) => value.includes(file))
+  );
+};
+
 const unloaded = (img: HTMLImageElement): boolean =>
   !img.complete ||
   standsIn(img) ||
+  holdsPlace(img) ||
   ((img.currentSrc === "" ||
     img.currentSrc.startsWith("data:") ||
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&

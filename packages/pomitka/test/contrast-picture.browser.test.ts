@@ -32,6 +32,15 @@ const stripe = (): string => {
   return canvas.toDataURL("image/png");
 };
 
+const clear = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 200;
+  canvas.height = 80;
+
+  return canvas.toDataURL("image/png");
+};
+
 const split = (): string => {
   const canvas = document.createElement("canvas");
 
@@ -200,6 +209,29 @@ describe("contrast over a picture the browser stretches", () => {
       waiting(EMPTY_GIF, "#aaa", "contrast:review"),
       waiting(MOVING_GIF, "#222", "contrast:review"),
       waiting(CUT_GIF, "#222", "contrast:review"),
+    ].join("");
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("waits for the picture that a placeholder file stands in for, and trusts the picture once it is the promised one (honor.com)", async () => {
+    const response = await fetch(clear());
+    const file = URL.createObjectURL(await response.blob());
+    const standIn = (attrs: string, want: string): string =>
+      `<div style="position: relative; height: 100px; background: #fff"><picture><source data-srcset="/watch.jpg 1x"><img alt="" src="${file}" ${attrs} style="position: absolute; inset: 0; width: 100%; height: 100%"></picture><p data-expect="${want}" data-expect-webkit="contrast:review" style="position: relative; margin: 0; font: 16px/24px sans-serif; color: #eee">New watch</p></div>`;
+
+    document.body.innerHTML = [
+      standIn('data-src="/watch.jpg"', "contrast:review"),
+      standIn(`data-src="${file}"`, "contrast:certain"),
+      standIn("", "contrast:review"),
     ].join("");
 
     await Promise.all(
