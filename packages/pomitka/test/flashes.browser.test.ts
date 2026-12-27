@@ -16,6 +16,7 @@ const CSS = `
 @keyframes dim { from { background-color: #000 } to { background-color: #111 } }
 @keyframes pale { from { background-color: #fff } to { background-color: #f0f0f0 } }
 @keyframes red { 0%, 50% { background-color: rgb(255, 0, 0) } 51%, 100% { background-color: rgb(127, 127, 127) } }
+@keyframes flicker { 0%, 50% { filter: brightness(1) } 51%, 100% { filter: brightness(0.2) } }
 @keyframes spin { to { transform: rotate(360deg) } }
 @keyframes pulse { 50% { opacity: 0.5 } }
 .big { width: 400px; height: 300px; background: #000 }
@@ -23,6 +24,8 @@ const CSS = `
 .fast { animation: blink 0.2s infinite }
 .slow { animation: blink 1s infinite }
 `;
+
+const REVEAL_STEPS = 40;
 
 const STACK = "position: absolute; top: 0; left: 0";
 
@@ -33,6 +36,30 @@ const findings = (engine: Engine): string[] =>
         `${issue.el.id}:${issue.tier}:${issue.wcag ?? "2.3.1"}:${issue.data?.kind}`
     )
     .toSorted();
+
+const seenWhile = async (
+  current: Engine,
+  every: number,
+  act: (el: HTMLElement, step: number) => Promise<void> | void
+): Promise<string[]> => {
+  const seen = new Set<string>();
+  const el = document.querySelector<HTMLElement>("#a");
+
+  if (!el) {
+    throw new Error("missing #a");
+  }
+
+  for (let step = 1; step * every <= WINDOW_MS * 2; step += 1) {
+    await act(el, step);
+    await wait(every);
+
+    for (const finding of findings(current)) {
+      seen.add(finding);
+    }
+  }
+
+  return [...seen];
+};
 
 describe("live flash check", () => {
   let engine: Engine | null = null;
@@ -62,13 +89,14 @@ describe("live flash check", () => {
     document.body.replaceChildren();
   });
 
-  it("flags large blinks, fades, red flashes and script animations, and asks about blinking text", async () => {
+  it("flags large blinks, fades, red flashes and script animations, and asks about filters and blinking text", async () => {
     const current = await run(
       [
         `<div id="blink" class="big fast" style="${STACK}"></div>`,
         `<div id="fade" class="big" style="${STACK}; animation: fade 0.1s infinite alternate"></div>`,
         `<div id="red" class="big" style="${STACK}; animation: red 0.2s infinite"></div>`,
         `<div id="script" class="big" style="${STACK}"></div>`,
+        `<div id="shade" class="big" style="${STACK}; animation: flicker 0.2s infinite"></div>`,
         `<p id="text" class="fast" style="${STACK}; width: 400px; height: 300px; margin: 0">${"warning ".repeat(80)}</p>`,
       ].join(""),
       "aa",
@@ -93,6 +121,7 @@ describe("live flash check", () => {
         "fade:certain:2.3.1:general",
         "red:certain:2.3.1:red",
         "script:certain:2.3.1:general",
+        "shade:review:2.3.1:general",
         "text:review:2.3.1:general",
       ]);
   });
@@ -187,6 +216,178 @@ describe("live flash check", () => {
     } finally {
       clearInterval(timer);
     }
+  });
+
+  it("accepts a slow reveal that a script restarts on every frame (frame.io)", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="opacity: 0; transition: opacity 400ms"></div><p id="b" style="width: 400px; height: 300px; margin: 0; opacity: 0; transition: opacity 400ms">words</p>'
+    );
+    const seen = new Set<string>();
+
+    for (let step = 1; step <= REVEAL_STEPS * 2; step += 1) {
+      for (const el of document.querySelectorAll<HTMLElement>("#a, #b")) {
+        el.style.opacity = String(Math.min(1, step / REVEAL_STEPS));
+      }
+
+      await wait(WINDOW_MS / REVEAL_STEPS);
+
+      for (const finding of findings(current)) {
+        seen.add(finding);
+      }
+    }
+
+    expect([...seen]).toStrictEqual([]);
+  });
+
+  it("flags a fade a script restarts from full strength before it ends", async () => {
+    const current = await run('<div id="a" class="big"></div>');
+
+    const seen = await seenWhile(current, WINDOW_MS / 6, (el) => {
+      el.style.transition = "none";
+      el.style.opacity = "1";
+      el.getBoundingClientRect();
+      el.style.transition = "opacity 300ms ease-out";
+      el.style.opacity = "0";
+    });
+
+    expect(seen).toStrictEqual(["a:certain:2.3.1:general"]);
+  });
+
+  it("accepts a fade that a script stops at its start and then leaves alone", async () => {
+    const current = await run('<div id="a" class="big"></div>');
+
+    const seen = await seenWhile(current, WINDOW_MS / 8, async (el) => {
+      el.style.transition = "opacity 300ms linear";
+      el.style.opacity = "0";
+      await wait(WINDOW_MS / REVEAL_STEPS);
+      el.style.transition = "none";
+      el.style.opacity = "1";
+    });
+
+    expect(seen).toStrictEqual([]);
+  });
+
+  it("counts an overlay that fades and hides at once as one change", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="transition: opacity 200ms, visibility 200ms"></div>'
+    );
+
+    const seen = await seenWhile(current, WINDOW_MS / 4, (el, step) => {
+      el.style.opacity = String(step % 2);
+      el.style.visibility = step % 2 === 0 ? "hidden" : "visible";
+    });
+
+    expect(seen).toStrictEqual([]);
+  });
+
+  it("accepts a delayed fade that a script always cancels before it starts", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="transition: opacity 50ms 200ms"></div>'
+    );
+
+    const seen = await seenWhile(current, WINDOW_MS / 10, (el, step) => {
+      el.style.opacity = String(step % 2);
+    });
+
+    expect(seen).toStrictEqual([]);
+  });
+
+  it("counts no change that an unseen box made before a script showed it", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="opacity: 0; transition: background-color 50ms"></div>'
+    );
+
+    const seen = await seenWhile(current, WINDOW_MS / 10, (el, step) => {
+      el.style.opacity = step % 10 === 0 ? "1" : "0";
+      el.style.backgroundColor = step % 2 === 0 ? "#fff" : "#000";
+    });
+
+    expect(seen).toStrictEqual([]);
+  });
+
+  it("counts no change of a box that a script hid at once after its fade", async () => {
+    const current = await run('<div id="a" class="big"></div>');
+
+    const seen = await seenWhile(current, WINDOW_MS / 10, (el, step) => {
+      el.style.transition =
+        step > 2
+          ? "background-color 50ms"
+          : "opacity 50ms, background-color 50ms";
+
+      el.style.opacity = step === 1 ? "0.5" : String(Number(step === 2));
+      el.style.backgroundColor = step % 2 === 0 ? "#fff" : "#000";
+    });
+
+    expect(seen).toStrictEqual([]);
+  });
+
+  it("counts no change of an unseen box once it appears and fades a little", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="opacity: 0; transition: background-color 50ms, opacity 50ms"></div>'
+    );
+
+    const seen = await seenWhile(current, WINDOW_MS / 10, (el, step) => {
+      if (step < 15) {
+        el.style.backgroundColor = step % 2 === 0 ? "#fff" : "#000";
+      }
+
+      if (step === 15) {
+        const { transition } = el.style;
+
+        el.style.transition = "none";
+        el.style.opacity = "1";
+        el.getBoundingClientRect();
+        el.style.transition = transition;
+        el.style.opacity = "0.97";
+      }
+    });
+
+    expect(seen).toStrictEqual([]);
+  });
+
+  it("counts a pulse that takes the color of the page as no change", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="opacity: 0; transition: opacity 50ms"></div>'
+    );
+
+    const seen = await seenWhile(current, WINDOW_MS / 9, (el, step) => {
+      if (step % 2 === 1) {
+        el.style.backgroundColor = step % 4 === 1 ? "#000" : "#fff";
+      }
+
+      el.style.opacity = String(step % 2);
+    });
+
+    expect(seen).toStrictEqual([]);
+  });
+
+  it("never takes the changes of a pseudo-element for changes of its host", async () => {
+    const current = await run(`
+      <style>
+        #a::before { content: ""; opacity: 0.99; transition: opacity 50ms }
+        #a.dim::before { opacity: 0.95 }
+      </style>
+      <div id="a" class="big" style="transition: opacity 900ms linear"></div>
+    `);
+
+    const seen = await seenWhile(current, WINDOW_MS / 10, (el, step) => {
+      el.classList.toggle("dim");
+      el.style.opacity = String(Math.floor(step / 9) % 2);
+    });
+
+    expect(seen).toStrictEqual([]);
+  });
+
+  it("flags a toggled fade on a page with a frame named timeline", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="transition: opacity 50ms"></div><iframe name="timeline" title="t" sandbox srcdoc=""></iframe>'
+    );
+
+    const seen = await seenWhile(current, WINDOW_MS / 10, (el, step) => {
+      el.style.opacity = String(step % 2);
+    });
+
+    expect(seen).toStrictEqual(["a:certain:2.3.1:general"]);
   });
 
   it("keeps watching after a transition is canceled before its events", async () => {

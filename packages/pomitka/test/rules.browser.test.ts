@@ -255,6 +255,18 @@ describe("pomitka", () => {
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     });
+
+    it("says nothing about focusable content behind a native modal dialog", async () => {
+      document.body.innerHTML = `
+        <section><div aria-hidden="true"><button>x</button></div></section>
+        <dialog aria-label="dialog"><button>ok</button></dialog>
+      `;
+
+      document.querySelector("dialog")?.showModal();
+      engine = await audit("aa", CORE);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
   });
 
   describe("modal dialogs in a shadow root", () => {

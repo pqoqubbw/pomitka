@@ -62,6 +62,11 @@ const CASES: Record<string, Case> = {
     dir: "rtl",
     html: `${strip("left:0;top:200px")}${LINES}`,
   },
+  "a zoomed page that gets a little shorter": {
+    act: shrink,
+    html: `<style>body { margin-bottom: 200px }</style>${LINES}<div id="tall" style="height:120px"></div>`,
+    root: "zoom:0.5",
+  },
   "text placed below the body": {
     html: `<p data-ring style="position:absolute;top:3000px">Below</p>${LINES}`,
   },

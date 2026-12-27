@@ -18,6 +18,7 @@ import {
   attrOf,
   closestOf,
   firstChildOf,
+  flatParentOf,
   hasAttrOf,
   isElementNode,
   isTextNode,
@@ -25,6 +26,7 @@ import {
   nextSiblingOf,
   parentOf,
 } from "../core/el";
+import { escapeOf, holds } from "../core/holds";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
@@ -189,6 +191,7 @@ const AAA_SIZE = 44;
 const CELL = 48;
 const WALK_BATCH = 32;
 const ROUND = 0.05;
+
 const BAND = 0.5;
 const TEXT_MIN = 2;
 const PROSE_LIMIT = 1500;
@@ -297,8 +300,10 @@ type Reading = {
   blocks: Map<Element, Prose>;
   frames: Map<Element, Element | null>;
   clips: Map<Element, Clip | null>;
-  width: number;
+  floor: number | null;
   height: number;
+  view: { height: number; left: number; right: number };
+  width: number;
   sx: number;
   sy: number;
 };
@@ -540,6 +545,25 @@ const clipOf = (node: Element, reading: Reading): Clip | null => {
   return clip;
 };
 
+const clippersOf = (el: Element, reading: Reading): Element[] => {
+  const clippers: Element[] = [];
+  let escape = escapeOf(getComputedStyle(el));
+
+  for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
+    const style = getComputedStyle(node);
+
+    if (holds(escape, style)) {
+      escape = escapeOf(style);
+
+      if (clipOf(node, reading)) {
+        clippers.push(node);
+      }
+    }
+  }
+
+  return clippers;
+};
+
 const windowOf = (
   axes: (Axis | null)[],
   from: number
@@ -600,7 +624,7 @@ const reachedAt = (
   const xs: (Axis | null)[] = [];
   const ys: (Axis | null)[] = [];
 
-  for (let node = parentOf(el); node; node = parentOf(node)) {
+  for (const node of clippersOf(el, reading)) {
     const clip = clipOf(node, reading);
 
     if (clip) {
@@ -634,17 +658,52 @@ const eligible = (el: Element, ctx: RuleContext): boolean =>
     isInvisible(el)
   );
 
+const looseBox = (el: Element): Element | null => {
+  const root = DOC.documentElement(document);
+  let box: Element | null = null;
+  let escape = "";
+
+  for (
+    let node: Element | null = el;
+    node && node !== root;
+    node = flatParentOf(node)
+  ) {
+    const style = getComputedStyle(node);
+
+    if (holds(escape, style)) {
+      escape = escapeOf(style);
+      box = escape === "absolute" ? node : null;
+    }
+  }
+
+  return box;
+};
+
+const parkedBelow = (el: Element, rect: Edges, reading: Reading): boolean => {
+  if (reading.floor === null || rect.top + scrollY < reading.floor) {
+    return false;
+  }
+
+  const box = looseBox(el);
+
+  return (
+    box !== null &&
+    box.getBoundingClientRect().top + scrollY >= reading.floor - ROUND
+  );
+};
+
 const outside = (
+  el: Element,
   rect: Edges,
   frame: Element | null,
   reading: Reading
 ): boolean => {
   if (frame !== null && getComputedStyle(frame).position === "fixed") {
     return (
-      rect.right <= 0 ||
+      rect.right <= reading.view.left ||
       rect.bottom <= 0 ||
-      rect.left >= innerWidth ||
-      rect.top >= innerHeight
+      rect.left >= reading.view.right ||
+      rect.top >= reading.view.height
     );
   }
 
@@ -652,7 +711,8 @@ const outside = (
     rect.right + scrollX <= 0 ||
     rect.bottom + scrollY <= 0 ||
     rect.left + scrollX >= reading.width ||
-    rect.top + scrollY >= reading.height
+    rect.top + scrollY >= reading.height ||
+    parkedBelow(el, rect, reading)
   );
 };
 
@@ -664,7 +724,7 @@ const unreachable = (
 ): boolean => {
   const reach = reachedAt(el, rect, reading);
 
-  return reach === null || outside(reach, frame, reading);
+  return reach === null || outside(el, reach, frame, reading);
 };
 
 const holdsBlock = (el: Element): boolean => {
@@ -996,17 +1056,7 @@ const softOf = (t: Entry, other: Entry, reach: number): Soft => {
 };
 
 const clipsOf = (t: Entry): Element[] => {
-  if (t.clips === undefined) {
-    const clips: Element[] = [];
-
-    for (let node = parentOf(t.el); node; node = parentOf(node)) {
-      if (clipOf(node, t.reading)) {
-        clips.push(node);
-      }
-    }
-
-    t.clips = clips;
-  }
+  t.clips ??= clippersOf(t.el, t.reading);
 
   return t.clips;
 };
@@ -1478,7 +1528,7 @@ const besideText = (t: Entry, item: Element): boolean => {
   let budget = ROW_LIMIT;
   let length = 0;
 
-  if (!row) {
+  if (row === null) {
     return false;
   }
 
@@ -1785,13 +1835,35 @@ const buildEquivalents = function* buildEquivalents(
 const apart = (t: Entry, other: Entry): boolean =>
   other !== t && !other.el.contains(t.el) && !t.el.contains(other.el);
 
+const parkedAbove = (t: Entry): boolean => {
+  const frame = frameIn(t);
+  const { bottom, left, right } = rectOf(t);
+  const { view } = t.reading;
+
+  return (
+    bottom <= 0 &&
+    bottom > -view.height &&
+    right > view.left &&
+    left < view.right &&
+    frame !== null &&
+    getComputedStyle(frame).position === "fixed" &&
+    frame.getBoundingClientRect().width * 2 > view.right - view.left
+  );
+};
+
+const returning =
+  (live: Live): Live =>
+  (t) =>
+    live(t) || parkedAbove(t);
+
 const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   const href = hrefOf(t.el);
+  const back = returning(live);
 
   if (
     href !== null &&
     (index.hrefs.get(href) ?? []).some(
-      (other) => apart(t, other) && live(other)
+      (other) => apart(t, other) && back(other)
     )
   ) {
     return true;
@@ -1807,7 +1879,7 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   return (
     name !== "" &&
     (index.names.get(name) ?? []).some(
-      (other) => apart(t, other) && live(other)
+      (other) => apart(t, other) && back(other)
     )
   );
 };
@@ -1824,12 +1896,13 @@ const sameLink = (
   }
 
   const download = hasAttrOf(t.el, "download");
+  const back = returning(live);
 
   return (index.links.get(t.el.href) ?? []).some(
     (other) =>
       hasAttrOf(other.el, "download") === download &&
       apart(t, other) &&
-      live(other) &&
+      back(other) &&
       clearOf(other, ctx) &&
       fits(other)
   );
@@ -2185,7 +2258,12 @@ const judge = function* judge(
       return false;
     }
 
-    const hit = conflictOf(other, grid, live, ctx);
+    const hit = conflictOf(
+      other,
+      grid,
+      live(other) ? live : returning(live),
+      ctx
+    );
 
     return hit === null || hit.reason === AROUND;
   };
@@ -2283,16 +2361,88 @@ const judge = function* judge(
   return finding;
 };
 
-const newReading = (): Reading => ({
-  blocks: new Map(),
-  clips: new Map(),
-  frames: new Map(),
-  height: DOC.documentElement(document).scrollHeight,
-  hits: 0,
-  sx: scrollX,
-  sy: scrollY,
-  width: DOC.documentElement(document).scrollWidth,
-});
+const viewportStyle = (): CSSStyleDeclaration => {
+  const style = getComputedStyle(DOC.documentElement(document));
+  const body = DOC.body(document);
+
+  return body !== null && style.overflow === "visible"
+    ? getComputedStyle(body)
+    : style;
+};
+
+const VIEW: { key: string; size: Reading["view"] } = {
+  key: "",
+  size: { height: 0, left: 0, right: 0 },
+};
+
+const nearly = (length: number, whole: number): boolean =>
+  length > whole / 2 && length <= whole + 1;
+
+const measuredView = (root: Element): Reading["view"] => {
+  const box = probeControl(
+    document,
+    "div",
+    (control) => {
+      control.style.cssText =
+        "all: initial; position: fixed; inset: 0; visibility: hidden; pointer-events: none";
+    },
+    (control) => control.getBoundingClientRect()
+  );
+  const sound =
+    box.top === 0 &&
+    box.left >= 0 &&
+    nearly(box.width, innerWidth) &&
+    nearly(box.height, innerHeight);
+
+  return sound
+    ? { height: box.height, left: box.left, right: box.right }
+    : {
+        height: innerHeight,
+        left: 0,
+        right: Math.min(innerWidth, root.clientWidth),
+      };
+};
+
+const viewSize = (root: Element): Reading["view"] => {
+  const key = [
+    innerWidth,
+    innerHeight,
+    visualViewport?.width,
+    root.clientWidth,
+    root.clientHeight,
+    root.getBoundingClientRect().width,
+    devicePixelRatio,
+  ].join(" ");
+
+  if (VIEW.key !== key) {
+    VIEW.size = measuredView(root);
+    VIEW.key = key;
+  }
+
+  return VIEW.size;
+};
+
+const newReading = (): Reading => {
+  const root = DOC.documentElement(document);
+  const { overflowX, overflowY } = viewportStyle();
+  const end = (DOC.body(document) ?? root).getBoundingClientRect().bottom;
+  const view = viewSize(root);
+
+  return {
+    blocks: new Map(),
+    clips: new Map(),
+    floor: CLIPPING.has(overflowY)
+      ? Math.max(view.height, end + scrollY)
+      : null,
+    frames: new Map(),
+    height: root.scrollHeight,
+    hits: 0,
+    sx: scrollX,
+    sy: scrollY,
+    view,
+    width: CLIPPING.has(overflowX) ? view.right : root.scrollWidth,
+  };
+};
 
 const memoFor = (root: Element, ctx: RuleContext): State | null => {
   const state = STATES.get(ctx);

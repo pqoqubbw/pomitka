@@ -22,6 +22,7 @@ const holdsBox = (style: CSSStyleDeclaration): boolean =>
   style.filter !== "none" ||
   frosted(style) ||
   HOLDING_CHANGES.test(style.willChange) ||
+  (style.contentVisibility ?? "visible") !== "visible" ||
   CONTAINED.test(style.contain);
 
 const holdsFixed = (style: CSSStyleDeclaration): boolean =>

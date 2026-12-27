@@ -193,6 +193,9 @@ const isFocusable = (el: Element): boolean => {
   return true;
 };
 
+const takesFocus = (el: Element): boolean =>
+  isFocusable(el) && getComputedStyle(el).display !== "contents";
+
 const behindModal = (el: Element): boolean => {
   const modal = DOC.querySelector(el.ownerDocument, "dialog:modal");
 
@@ -321,6 +324,7 @@ const probeControl = <T>(
   const control = DOC.createElement(doc, tag);
 
   setup(control);
+  holder.style.setProperty("display", "inline", "important");
   holder.attachShadow({ mode: "open" }).append(control);
   DOC.documentElement(doc).append(holder);
 
@@ -360,6 +364,7 @@ export {
   removeNode,
   styleOf,
   tagOf,
+  takesFocus,
   textOf,
   visuallyHidden,
 };

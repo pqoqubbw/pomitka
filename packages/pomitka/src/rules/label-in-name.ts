@@ -40,7 +40,13 @@ const APART = 0;
 
 type Piece = { fit: number; node?: Text; text: string };
 
-type Word = { dotted: boolean; fit: number; raw: string; word: string };
+type Word = {
+  alone: boolean;
+  dotted: boolean;
+  fit: number;
+  raw: string;
+  word: string;
+};
 
 type Recurse = (
   el: Element,
@@ -92,6 +98,8 @@ const isIconFont = (family: string): boolean =>
 
 const INVISIBLE_CHARS = /[­​-‍⁠﻿]/gu;
 
+const SPACE = /\s/u;
+
 const MARKS = /\p{M}/gu;
 
 const RAW_WORD = /[\p{L}\p{N}\p{M}­​-‍⁠﻿]+/gu;
@@ -102,6 +110,10 @@ const PARENTHESES = /\([^)]*\)/gu;
 
 const LETTERS = lazy(
   () => /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]{2,}$/u
+);
+
+const ARTICLE = lazy(
+  () => /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]$/u
 );
 
 const SPACED_SCRIPTS = lazy((): readonly RegExp[] => [
@@ -430,8 +442,10 @@ const wordsOf = (pieces: readonly Piece[]): Word[] => {
     const end = start + raw.length;
     const fit = Math.min(...mask.slice(start, end));
     const dotted = text[end] === ".";
+    const alone =
+      SPACE.test(text[start - 1] ?? "") && SPACE.test(text[end] ?? "");
 
-    return tokens(raw).map((word) => ({ dotted, fit, raw, word }));
+    return tokens(raw).map((word) => ({ alone, dotted, fit, raw, word }));
   });
 };
 
@@ -552,6 +566,18 @@ const saysWords = (missing: readonly Word[]): boolean => {
   );
 };
 
+const isArticle = (words: readonly Word[], at: number): boolean => {
+  const { alone = false, raw = "" } = words[at] ?? {};
+
+  return (
+    alone &&
+    at > 0 &&
+    at < words.length - 1 &&
+    raw === raw.toLowerCase() &&
+    ARTICLE().test(raw)
+  );
+};
+
 const isLabel = (
   words: readonly Word[],
   missing: readonly Word[],
@@ -559,7 +585,9 @@ const isLabel = (
   floor: number
 ): boolean =>
   words.length <= MAX_WORDS &&
-  (words.every((word) => LETTERS().test(word.word)) ||
+  (words.every(
+    ({ word }, at) => LETTERS().test(word) || isArticle(words, at)
+  ) ||
     sameScript(words, named, missing)) &&
   saysWords(missing) &&
   missing.every((word) => word.fit >= floor);
@@ -613,7 +641,8 @@ const missingFrom = (
   named: readonly string[]
 ): Word[] =>
   words.filter(
-    ({ dotted, word }) =>
+    ({ dotted, word }, at) =>
+      !isArticle(words, at) &&
       !spelled(word, named) &&
       !(dotted && named.some((part) => shortens(word, part))) &&
       !(CONJUNCTIONS.has(word) && AMPERSAND.test(name))

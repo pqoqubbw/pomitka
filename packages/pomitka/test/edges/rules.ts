@@ -198,6 +198,31 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
       why: "a positioned layer earlier in the page paints under the dots, unless its z-index lifts it",
     },
     {
+      expect: {
+        "#a": "certain",
+        "#b": "certain",
+        "#c": "none",
+        "#d": "none",
+        "#e": "certain",
+        "#f": "certain",
+      },
+      html: '<style>.w{height:20px;overflow:hidden}.l{position:absolute;top:100px;left:0}.l a{display:block;width:60px;height:12px;margin-bottom:6px;font:12px/12px sans-serif}</style><div style="position:relative;height:160px"><div class="w"><div class="l"><a id="a" href="/security">Security</a><a id="b" href="/legal">Legal</a></div></div></div><div class="w" style="position:relative"><div class="l"><a id="c" href="/people">People</a><a id="d" href="/jobs">Jobs</a></div></div><div class="w"><div class="l" style="position:fixed;top:300px;left:300px"><a id="e" href="/about">About</a><a id="f" href="/press">Press</a></div></div>',
+      name: "valvesoftware.com footer links outside the wrapper that hides its overflow",
+      why: "a box clips a positioned element only when it holds its containing block",
+    },
+    {
+      expect: { "#a": "none", "#b": "none" },
+      html: '<style>.l a{display:block;width:60px;height:12px;margin-bottom:6px;font:12px/12px sans-serif}</style><div style="height:0;overflow:hidden;content-visibility:auto"><div class="l" style="position:absolute"><a id="a" href="/about">About</a><a id="b" href="/press">Press</a></div></div>',
+      name: "links in a closed box with content-visibility auto",
+      why: "content-visibility applies paint containment, so the box holds and clips positioned descendants",
+    },
+    {
+      expect: { "#a": "certain", "#b": "certain" },
+      html: '<div style="display:flex;flex-direction:column;gap:4px;width:200px;font:12px/12px sans-serif">Company<a id="a" href="/about">About</a><a id="b" href="/press">Press</a></div>',
+      name: "footer links stacked under a word in a flex column",
+      why: "the word is on a line of its own, so the links are in no sentence",
+    },
+    {
       expect: { "#a": "certain", "#b": "certain" },
       html: '<div role="tablist"><div role="tab" tabindex="0" style="width:300px;height:36px;font:14px/20px sans-serif">notes.md <button id="a" aria-label="Pin" style="width:14px;height:14px;padding:0;border:0"></button><button id="b" aria-label="Close" style="width:14px;height:14px;padding:0;border:0"></button></div></div>',
       name: "icon buttons after the label of an editor tab",
@@ -1849,6 +1874,12 @@ const HIDDEN_REQUIRED: readonly EdgeCase[] = [
 ];
 
 const HIDDEN_FOCUS: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "certain", "#b": "none" },
+    html: '<div aria-hidden="true"><div id="b" tabindex="0" style="display: contents"><a id="a" href="#x">Pricing</a></div></div>',
+    name: "whereby.com wrapper without a box around a link",
+    why: "no engine moves focus to an element with display: contents, so only the link inside is a tab stop",
+  },
   {
     expect: { "#a": "any" },
     html: '<svg aria-hidden="true" width="20" height="20"><a id="a" xlink:href="#x"><circle r="5" cx="10" cy="10"/></a></svg>',

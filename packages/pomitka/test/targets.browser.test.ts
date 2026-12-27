@@ -8,6 +8,13 @@ import { audit, mismatches } from "./helpers";
 
 const RULES_UNDER_TEST = [target, placeholderContrast];
 
+const DRAWER_LINKS = ["Alpha", "Beta"]
+  .map(
+    (name) =>
+      `<a href="/${name}" style="display: block; width: 60px; height: 12px; margin-bottom: 4px; font: 12px/12px sans-serif">${name}</a>`
+  )
+  .join("");
+
 const FIXTURE = `
   <section id="crowded" style="display: flex; gap: 2px; margin: 8px">
     <button data-expect="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd"></button>
@@ -281,6 +288,165 @@ describe("targets", () => {
     document.body.style.overflowX = "";
 
     expect(found).toStrictEqual([]);
+  });
+
+  it.each([
+    [
+      "beside a page whose body hides its overflow",
+      "body { overflow-x: hidden }",
+      "top: 0; right: -300px",
+    ],
+    [
+      "beside a page whose root hides its overflow",
+      "html { overflow-x: hidden }",
+      "top: 0; right: -300px",
+    ],
+    [
+      "below an app shell that never scrolls",
+      "html, body { height: 100%; overflow: hidden }",
+      "top: 100%; left: 0",
+    ],
+  ])("skips a closed drawer parked %s", async (_name, css, place) => {
+    document.body.innerHTML = `
+      <style>${css}</style>
+      <nav style="position: absolute; ${place}; width: 300px">${DRAWER_LINKS}</nav>
+      <p>Page</p>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["skips", "under a wide scrollbar", "100%", "", ""],
+    [
+      "judges",
+      "beside a wide scrollbar",
+      "calc(100% - 60px)",
+      "target:certain",
+      "",
+    ],
+    [
+      "skips",
+      "under a wide scrollbar on a page that hides unknown elements",
+      "100%",
+      "",
+      ":not(:defined) { display: none } ::-webkit-scrollbar { width: 44px }",
+    ],
+    [
+      "skips",
+      "under a wide scrollbar on a page whose root holds its fixed boxes",
+      "100%",
+      "",
+      "html { contain: layout } ::-webkit-scrollbar { width: 48px }",
+    ],
+  ])("%s fixed links %s", async (_verb, _place, left, expected, css) => {
+    document.body.innerHTML = `
+      <style>::-webkit-scrollbar { width: 40px } body { height: 3000px } ${css}</style>
+      <nav style="position: fixed; top: 0; left: ${left}">
+        ${DRAWER_LINKS.replaceAll("<a ", `<a data-expect="${expected}" `)}
+      </nav>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("keeps one answer for a footer link while the header with the same link slides away (magnumphotos.com)", async () => {
+    document.body.innerHTML = `
+      <style>
+        header { position: fixed; top: 0; left: 0; right: 0; height: 60px }
+        header a { display: block; width: 90px; height: 40px }
+        .away { transform: translateY(-100%) }
+      </style>
+      <header><a href="/Alpha">Shop</a></header>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const shown = mismatches(engine, "aa");
+
+    document.querySelector("header")?.classList.add("away");
+    await engine.flushNow();
+
+    expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+  });
+
+  it.each([
+    [
+      "a skip link to the same page waits above the screen",
+      '<a href="/Alpha" style="position: fixed; top: -100px; left: 0; width: 90px; height: 40px">Shop</a><a href="/Beta" style="position: fixed; top: -100px; left: 100px; width: 90px; height: 40px">Sale</a>',
+    ],
+    [
+      "a closed drawer above the screen holds the same cramped links",
+      `<nav style="position: fixed; top: 0; left: 0; right: 0; transform: translateY(-100%)">${DRAWER_LINKS}</nav>`,
+    ],
+  ])("fails cramped links while %s", async (_name, above) => {
+    document.body.innerHTML = `${above}
+      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("skips native checkboxes on a page whose root is a flex box", async () => {
+    const root = document.documentElement;
+
+    root.style.display = "flex";
+
+    document.body.innerHTML = `
+      <input type="checkbox" aria-label="Alpha" style="font-size: 17px"><input type="checkbox" aria-label="Beta" style="font-size: 17px">
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const found = mismatches(engine, "aa");
+
+    root.style.display = "";
+
+    expect(found).toStrictEqual([]);
+  });
+
+  it("keeps judging links far down a page while its root is locked", async () => {
+    const root = document.documentElement;
+
+    document.body.innerHTML = `
+      <div style="position: absolute; top: 0; left: 0">
+        <div style="height: 3000px"></div>
+        ${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ')}
+      </div>
+    `;
+
+    root.style.overflow = "hidden";
+    engine = await audit("aa", [target]);
+
+    const found = mismatches(engine, "aa");
+
+    root.style.overflow = "";
+
+    expect(found).toStrictEqual([]);
+  });
+
+  it("skips links slotted into a closed box of a shadow root", async () => {
+    document.body.innerHTML = `<div id="host">${DRAWER_LINKS}</div>`;
+
+    const root = document
+      .querySelector("#host")
+      ?.attachShadow({ mode: "open" });
+
+    if (root) {
+      root.innerHTML =
+        '<div style="height: 0; overflow: hidden"><slot></slot></div>';
+    }
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("judges swatches at the bottom of a page whose root always shows its scrollbar, scrolled down", async () => {

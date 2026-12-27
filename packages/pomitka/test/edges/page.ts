@@ -1401,6 +1401,12 @@ const TARGET: readonly EdgeCase[] = [
     why: "WCAG 2.5.8 user agent exception: the browser sets the size of an unstyled password field",
   },
   {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<div style="display:flex;flex-direction:column;align-items:flex-start;font:16px/20px sans-serif"><input id="a" type="submit" value="Go"><input id="b" type="submit" value="Ok"></div>',
+    name: "default submit buttons stacked without a gap",
+    why: "WCAG 2.5.8 exempts a size the browser sets, but the font size of the page can change it, so a person looks",
+  },
+  {
     expect: { "#a": "certain", "#b": "certain" },
     html: '<div style="transform:scale(0.75);transform-origin:0 0;display:flex;gap:2px;margin:40px 8px"><input id="a" type="checkbox" aria-label="a"><input id="b" type="checkbox" aria-label="b"></div>',
     name: "default checkboxes scaled down",
@@ -1792,6 +1798,12 @@ const IFRAME: readonly EdgeCase[] = [
 ];
 
 const POSITIVE: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" tabindex="1" style="display: contents"><p>plan</p></div>',
+    name: "wrapper without a box",
+    why: "no engine moves focus to an element with display: contents, so it changes no order",
+  },
   {
     expect: { "#a": "review" },
     html: '<button id="a" tabindex="1">first</button>',

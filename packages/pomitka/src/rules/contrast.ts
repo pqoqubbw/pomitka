@@ -116,7 +116,6 @@ import {
   wordless,
   staysAside,
   reachOfPseudo,
-  zoomOf,
   shadowTones,
   tornOf,
   visibleShadow,
@@ -303,6 +302,7 @@ import {
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
 import { parseTransitions } from "../core/transitions";
+import { zoomOf } from "../core/zoom";
 import { hostSet, isTrackedHost } from "../live/hosts";
 import type {
   CardCopy,

@@ -82,6 +82,112 @@ const boxes = (count: number, css: (i: number) => string): HTMLElement[] => {
   return list;
 };
 
+type Point = { x: number; y: number };
+
+type Edges = { bottom: number; left: number; right: number; top: number };
+
+const NOWHERE: Edges = {
+  bottom: -Infinity,
+  left: Infinity,
+  right: -Infinity,
+  top: Infinity,
+};
+
+const RING_ROOM = 8;
+
+const redDots = (canvas: HTMLCanvasElement): Point[] => {
+  const { height, width } = canvas;
+  const context = canvas.getContext("2d");
+  const dots: Point[] = [];
+
+  if (!context || width === 0 || height === 0) {
+    return dots;
+  }
+
+  const box = canvas.getBoundingClientRect();
+  const { data } = context.getImageData(0, 0, width, height);
+
+  for (let i = 0; i < data.length; i += 4) {
+    const [r = 0, g = 0, b = 0, a = 0] = data.subarray(i, i + 4);
+
+    if (a > 200 && r > 150 && g < 60 && b < 60) {
+      dots.push({
+        x: box.left + (((i / 4) % width) * box.width) / width,
+        y: box.top + (Math.floor(i / 4 / width) * box.height) / height,
+      });
+    }
+  }
+
+  return dots;
+};
+
+const redIn = (canvas: HTMLCanvasElement): Edges => {
+  const at = { ...NOWHERE };
+
+  for (const { x, y } of redDots(canvas)) {
+    at.left = Math.min(at.left, x);
+    at.right = Math.max(at.right, x);
+    at.top = Math.min(at.top, y);
+    at.bottom = Math.max(at.bottom, y);
+  }
+
+  return at;
+};
+
+const cutTo = (red: Edges, canvas: Element): Edges => {
+  const cut = { ...red };
+
+  for (let up = canvas.parentElement; up; up = up.parentElement) {
+    if (getComputedStyle(up).overflowX !== "visible") {
+      const box = up.getBoundingClientRect();
+
+      cut.left = Math.max(cut.left, box.left);
+      cut.right = Math.min(cut.right, box.right);
+    }
+  }
+
+  return cut;
+};
+
+const canvases = (): HTMLCanvasElement[] =>
+  [
+    ...document.querySelectorAll("pomitka-root, pomitka-fixed, pomitka-page"),
+  ].flatMap((host) => [...(host.shadowRoot?.querySelectorAll("canvas") ?? [])]);
+
+const ringEdges = (): Edges => {
+  for (const canvas of canvases()) {
+    const red = cutTo(redIn(canvas), canvas);
+
+    if (red.right > red.left && red.bottom > red.top) {
+      return red;
+    }
+  }
+
+  return NOWHERE;
+};
+
+const cornerGap = (el: Element): number => {
+  const { bottom, right } = el.getBoundingClientRect();
+
+  return Math.min(
+    ...canvases()
+      .flatMap(redDots)
+      .map(({ x, y }) => Math.hypot(right - x, bottom - y))
+  );
+};
+
+const ringOff = (el: Element): number => {
+  const ring = ringEdges();
+  const box = el.getBoundingClientRect();
+
+  return Math.max(
+    Math.abs(ring.left - box.left),
+    Math.abs(ring.right - box.right),
+    Math.abs(ring.top - box.top),
+    Math.abs(ring.bottom - box.bottom)
+  );
+};
+
 const center = (el: Element): [number, number] => {
   const r = el.getBoundingClientRect();
 
@@ -565,6 +671,85 @@ describe("overlay at scale", () => {
     });
 
     expect(after).toStrictEqual(before);
+  });
+
+  it("draws the ring where the element is in a zoomed scroller (zenky.io)", async () => {
+    const scroller = document.createElement("div");
+    const track = document.createElement("div");
+    const card = document.createElement("p");
+
+    scroller.style.cssText =
+      "position:absolute;left:0;top:200px;width:300px;height:120px;overflow:auto hidden;zoom:1.2;";
+
+    track.style.cssText = "display:flow-root;width:900px;height:100px;";
+    card.style.cssText = "margin:30px 0 0 690px;width:200px;height:40px;";
+
+    track.append(card);
+    scroller.append(track);
+    document.body.append(scroller);
+
+    const overlay = mountOverlay();
+
+    scroller.scrollLeft = scroller.scrollWidth;
+    overlay.setShown([groupOf(card)]);
+    await frames(6);
+
+    const off = ringOff(card);
+
+    scroller.remove();
+
+    expect(off).toBeLessThan(RING_ROOM);
+  });
+
+  it("draws the ring where the element is on a zoomed page", async () => {
+    const { documentElement: root } = document;
+    const [box] = boxes(
+      1,
+      () => "left:100px;top:300px;width:200px;height:40px;"
+    );
+    const element = required(box);
+
+    root.style.zoom = "0.8";
+
+    const before = [root.scrollWidth, root.scrollHeight];
+    const overlay = mountOverlay();
+
+    overlay.setShown([groupOf(element)]);
+    await frames(6);
+
+    const after = [root.scrollWidth, root.scrollHeight];
+    const off = ringOff(element);
+
+    root.style.zoom = "";
+
+    expect(after).toStrictEqual(before);
+    expect(off).toBeLessThan(RING_ROOM);
+  });
+
+  it("rounds the ring like the element on a zoomed page", async () => {
+    const [box] = boxes(
+      1,
+      () => "left:20px;top:150px;width:150px;height:60px;border-radius:20px;"
+    );
+    const element = required(box);
+
+    const gapAt = async (zoom: number): Promise<number> => {
+      document.documentElement.style.zoom = String(zoom);
+
+      const overlay = mountOverlay();
+
+      overlay.setShown([groupOf(element)]);
+      await frames(6);
+
+      return cornerGap(element);
+    };
+
+    const plain = await gapAt(1);
+    const doubled = await gapAt(2);
+
+    document.documentElement.style.zoom = "";
+
+    expect(doubled - plain).toBeGreaterThan(plain / 2);
   });
 
   it("keeps the page as wide as it was", async () => {

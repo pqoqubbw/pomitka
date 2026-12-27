@@ -6,6 +6,7 @@ import { flatParentOf, parentOf, upOf } from "../core/el";
 import { SCROLLING, CLIPS } from "../core/keywords";
 import { indexed, microtask } from "../core/native";
 import { leadingNumber } from "../core/number";
+import { undoZoom, zoomOf } from "../core/zoom";
 import type { Issue, Tier } from "../types";
 import { areasOf, modeOf, shownFor, textOnly, unionOf } from "./area";
 import type { Mode } from "./area";
@@ -434,7 +435,38 @@ const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => {
   };
 };
 
-const spanX = (source: Element): { left: number; width: number } => {
+type Room = Pick<
+  Element,
+  | "clientHeight"
+  | "clientLeft"
+  | "clientTop"
+  | "clientWidth"
+  | "scrollHeight"
+  | "scrollLeft"
+  | "scrollTop"
+  | "scrollWidth"
+>;
+
+const roomOf = (el: Element): Room => {
+  const zoom = zoomOf(el);
+
+  if (zoom === 1) {
+    return el;
+  }
+
+  return {
+    clientHeight: el.clientHeight * zoom,
+    clientLeft: el.clientLeft * zoom,
+    clientTop: el.clientTop * zoom,
+    clientWidth: el.clientWidth * zoom,
+    scrollHeight: el.scrollHeight * zoom,
+    scrollLeft: el.scrollLeft * zoom,
+    scrollTop: el.scrollTop * zoom,
+    scrollWidth: el.scrollWidth * zoom,
+  };
+};
+
+const spanX = (source: Room): { left: number; width: number } => {
   const view = source.clientWidth;
   const width = Math.min(view * 2, source.scrollWidth);
   const left = Math.max(
@@ -1076,7 +1108,7 @@ const unclipped = (css: string): string =>
   css.replaceAll(/overflow[^;]*;?/gu, "").replace(/clip-path:[^;]*;?/u, "");
 
 const maxOf = (layer: Layer): Extent => {
-  const s = required(layer.source);
+  const s = roomOf(required(layer.source));
 
   return {
     x: Math.max(0, s.scrollWidth - s.clientWidth),
@@ -1124,7 +1156,8 @@ const applyKeyframes = (layer: Layer, max: Extent) => {
 
 const bodyEnd = () => {
   const body = DOC.body(document);
-  const margin = leadingNumber(getComputedStyle(body).marginBottom) || 0;
+  const margin =
+    (leadingNumber(getComputedStyle(body).marginBottom) || 0) * zoomOf(body);
 
   return Math.ceil(body.getBoundingClientRect().bottom + scrollY + margin);
 };
@@ -2055,6 +2088,7 @@ const createOverlay = (
       return;
     }
 
+    undoZoom(host.el);
     DOC.documentElement(document).append(host.el);
 
     if (host.flows) {
@@ -2063,6 +2097,10 @@ const createOverlay = (
   };
 
   const fitPage = () => {
+    for (const { el } of hosts.values()) {
+      undoZoom(el);
+    }
+
     const root = pageRoot();
     const end = bodyEnd();
     const own = [...hosts.values()].filter(
@@ -2083,7 +2121,7 @@ const createOverlay = (
 
     docHeight = Math.max(
       innerHeight,
-      DOC.body(document).scrollHeight,
+      roomOf(DOC.body(document)).scrollHeight,
       scrollHeight,
       end
     );
@@ -2449,8 +2487,8 @@ const createOverlay = (
     }
 
     if (layer.kind === "scroller" && layer.source) {
-      const s = layer.source;
-      const r = s.getBoundingClientRect();
+      const s = roomOf(layer.source);
+      const r = layer.source.getBoundingClientRect();
 
       return {
         x: r.left + s.clientLeft - s.scrollLeft,
@@ -2532,9 +2570,12 @@ const createOverlay = (
 
   const round = (e: Entry, { parts, rect }: Area) => {
     const r = parts[0] ?? rect;
+    const shown = shownFor(e.el);
+    const { borderTopLeftRadius: corner } = getComputedStyle(shown);
+    const unit = corner.includes("%") ? r.width / 100 : zoomOf(shown);
 
     e.radius = Math.min(
-      leadingNumber(getComputedStyle(shownFor(e.el)).borderTopLeftRadius) || 0,
+      (leadingNumber(corner) || 0) * unit,
       r.width / 2,
       r.height / 2
     );
@@ -2701,7 +2742,7 @@ const createOverlay = (
         return null;
       }
 
-      const s = layer.source;
+      const s = roomOf(layer.source);
 
       return [s.scrollTop - s.clientHeight, s.scrollTop + s.clientHeight * 2];
     }
@@ -2839,7 +2880,7 @@ const createOverlay = (
     }
 
     if (layer.kind === "scroller" && layer.source) {
-      const s = layer.source;
+      const s = roomOf(layer.source);
       const view = s.clientHeight;
       const height = Math.min(s.scrollHeight, view * 4);
       const top = Math.round(
@@ -2865,7 +2906,7 @@ const createOverlay = (
     }
 
     const page = isPageKind(layer.kind);
-    const s = required(layer.source);
+    const s = roomOf(required(layer.source));
 
     if (!page) {
       const right = layer.bandLeft + spanX(s).width;
@@ -2894,7 +2935,7 @@ const createOverlay = (
     );
   };
 
-  const restOfScroller = (layer: Layer, s: Element): Point | null => {
+  const restOfScroller = (layer: Layer, source: Element): Point | null => {
     const root = rootLayer(layer);
     const page = isPageKind(root.kind);
 
@@ -2902,14 +2943,17 @@ const createOverlay = (
       return null;
     }
 
-    const r = s.getBoundingClientRect();
+    const s = roomOf(source);
+    const r = source.getBoundingClientRect();
     let x = r.left + s.clientLeft - s.scrollLeft + (page ? scrollX : 0);
     let y = r.top + s.clientTop - s.scrollTop + (page ? scrollY : 0);
 
     for (let up = layer.parent; up?.kind === "scroller"; up = up.parent) {
       if (up.source) {
-        x += up.source.scrollLeft;
-        y += up.source.scrollTop;
+        const { scrollLeft, scrollTop } = roomOf(up.source);
+
+        x += scrollLeft;
+        y += scrollTop;
       }
     }
 
@@ -2917,8 +2961,9 @@ const createOverlay = (
   };
 
   const measureScroller = (layer: Layer): ScrollerPlace => {
-    const s = required(layer.source);
-    const { overflowY } = getComputedStyle(s);
+    const source = required(layer.source);
+    const s = roomOf(source);
+    const { overflowY } = getComputedStyle(source);
     const open =
       layer.whole &&
       s.scrollHeight <= s.clientHeight &&
@@ -2928,7 +2973,7 @@ const createOverlay = (
     let clip: string | null = null;
 
     if (layer.parent) {
-      const r = s.getBoundingClientRect();
+      const r = source.getBoundingClientRect();
       const o = originOf(layer.parent);
       const left = r.left + s.clientLeft - o.x;
       const top = r.top + s.clientTop - o.y;
@@ -2942,7 +2987,7 @@ const createOverlay = (
     return {
       clip,
       max: maxOf(layer),
-      rest: pins.length > 0 ? restOfScroller(layer, s) : null,
+      rest: pins.length > 0 ? restOfScroller(layer, source) : null,
       scroll: { x: s.scrollLeft, y: s.scrollTop },
       view: {
         full: Math.max(s.scrollHeight, s.clientHeight),
@@ -3025,7 +3070,9 @@ const createOverlay = (
         ),
       ];
     } else if (layer.source) {
-      x.style.transform = `translate(${-layer.source.scrollLeft}px, ${-layer.source.scrollTop}px)`;
+      const { scrollLeft, scrollTop } = roomOf(layer.source);
+
+      x.style.transform = `translate(${-scrollLeft}px, ${-scrollTop}px)`;
     }
 
     layer.free = x;
@@ -3051,12 +3098,13 @@ const createOverlay = (
 
     const parent = required(parentOf(el));
     const p = getComputedStyle(parent);
-    const margin = leadingNumber(getComputedStyle(el).marginTop) || 0;
+    const zoom = zoomOf(parent);
+    const margin =
+      (leadingNumber(getComputedStyle(el).marginTop) || 0) * zoomOf(el);
     const contentTop =
       parent.getBoundingClientRect().top +
       scrollY +
-      parent.clientTop +
-      (leadingNumber(p.paddingTop) || 0);
+      (parent.clientTop + (leadingNumber(p.paddingTop) || 0)) * zoom;
     const row =
       p.display.includes("flex") && !p.flexDirection.startsWith("column");
     let prev = el.previousElementSibling;
@@ -3069,9 +3117,10 @@ const createOverlay = (
       return contentTop + margin;
     }
 
-    const prevMargin = leadingNumber(getComputedStyle(prev).marginBottom) || 0;
+    const prevMargin =
+      (leadingNumber(getComputedStyle(prev).marginBottom) || 0) * zoomOf(prev);
     const gap = p.display.includes("flex")
-      ? prevMargin + margin + (leadingNumber(p.rowGap) || 0)
+      ? prevMargin + margin + (leadingNumber(p.rowGap) || 0) * zoom
       : Math.max(margin, prevMargin);
 
     return prev.getBoundingClientRect().bottom + scrollY + gap;
@@ -3108,15 +3157,17 @@ const createOverlay = (
     const style = getComputedStyle(el);
     const p = getComputedStyle(parent);
     const pr = parent.getBoundingClientRect();
-    const inset = leadingNumber(style.top) || 0;
-    const padTop = leadingNumber(p.paddingTop) || 0;
-    const padLeft = leadingNumber(p.paddingLeft) || 0;
-    const left = pr.left + scrollX + parent.clientLeft + padLeft;
-    const top = pr.top + scrollY + parent.clientTop + padTop;
+    const zoom = zoomOf(parent);
+    const room = roomOf(parent);
+    const inset = (leadingNumber(style.top) || 0) * zoomOf(el);
+    const padTop = (leadingNumber(p.paddingTop) || 0) * zoom;
+    const padLeft = (leadingNumber(p.paddingLeft) || 0) * zoom;
+    const left = pr.left + scrollX + room.clientLeft + padLeft;
+    const top = pr.top + scrollY + room.clientTop + padTop;
     const width =
-      parent.clientWidth - padLeft - (leadingNumber(p.paddingRight) || 0);
+      room.clientWidth - padLeft - (leadingNumber(p.paddingRight) || 0) * zoom;
     const height =
-      parent.clientHeight - padTop - (leadingNumber(p.paddingBottom) || 0);
+      room.clientHeight - padTop - (leadingNumber(p.paddingBottom) || 0) * zoom;
     const natural = naturalTop(el, r, inset);
     const viewportWidth = DOC.documentElement(document).clientWidth;
     const minX = Math.max(
@@ -3177,7 +3228,8 @@ const createOverlay = (
 
     return {
       x: scrollX,
-      y: naturalTop(el, r, leadingNumber(style.top) || 0) - r.top,
+      y:
+        naturalTop(el, r, (leadingNumber(style.top) || 0) * zoomOf(el)) - r.top,
     };
   };
 
@@ -3384,7 +3436,7 @@ const createOverlay = (
     if (layer.kind === "sticky" && layer.sticky) {
       const el = layer.sticky;
       const r = el.getBoundingClientRect();
-      const inset = leadingNumber(getComputedStyle(el).top) || 0;
+      const inset = (leadingNumber(getComputedStyle(el).top) || 0) * zoomOf(el);
 
       return {
         x: r.left + scrollX + layer.bandLeft,
@@ -3694,7 +3746,9 @@ const createOverlay = (
     left = Math.floor(left - HALO_OUT - WHOLE_PAD);
 
     const height = Math.ceil(bottom + reach) - top;
-    const edge = layer.source ? layer.source.scrollWidth : right + WHOLE_CHIP;
+    const edge = layer.source
+      ? roomOf(layer.source).scrollWidth
+      : right + WHOLE_CHIP;
     const width = Math.ceil(Math.min(right + WHOLE_CHIP, edge)) - left;
 
     if (height > WHOLE_SIDE || width > WHOLE_SIDE) {
@@ -3749,7 +3803,9 @@ const createOverlay = (
     const band = bandFor(layer);
 
     const span =
-      layer.kind === "scroller" && layer.source ? spanX(layer.source) : null;
+      layer.kind === "scroller" && layer.source
+        ? spanX(roomOf(layer.source))
+        : null;
 
     layer.bandTop = band.top;
     layer.bandHeight = band.height;
@@ -4410,13 +4466,14 @@ const createOverlay = (
       return false;
     }
 
-    if (source.scrollLeft !== seen.x) {
+    const { scrollLeft, scrollTop } = roomOf(source);
+
+    if (scrollLeft !== seen.x) {
       return true;
     }
 
     return (
-      source.scrollTop !== seen.y &&
-      (layer.clipsY || layer.surface.blocked.length > 0)
+      scrollTop !== seen.y && (layer.clipsY || layer.surface.blocked.length > 0)
     );
   };
 

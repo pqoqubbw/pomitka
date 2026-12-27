@@ -4526,13 +4526,15 @@ const viewFixed = (el: Element): boolean =>
   });
 
 const fixedRoot = (
+  el: Element,
   root: Element | null,
   chain: readonly Element[],
   index: Index
 ): boolean =>
   root !== null &&
-  chain.length === 1 &&
-  chain[0] === root &&
+  (chain.length === 1
+    ? chain[0] === root
+    : chain.length === 0 && el === root && !scrolls(getComputedStyle(el))) &&
   index.pinned.some((pin) => pin.el === root && pin.fixed) &&
   viewFixed(root);
 
@@ -6468,7 +6470,7 @@ const overlapped = (
   const chain = chainOf(el, self, index);
   const seen = ctx.pass("cover:seen", () => new Map<Element, boolean>());
   const glyphs = ctx.pass("cover:glyphs", () => new Map<Painter, Box[]>());
-  const fixed = fixedRoot(root, chain, index);
+  const fixed = fixedRoot(el, root, chain, index);
 
   if (
     pinnedCover(

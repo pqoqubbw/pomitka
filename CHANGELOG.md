@@ -23,12 +23,17 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads the text of a closed `<select>`, such as a gray "Choose a country" on a light field. It used to skip selects.
 - pomitka checks again when someone picks an option or ticks a radio or a checkbox. Tabs, accordions and themes that CSS switches with `:checked` change nothing in the DOM, so their content stayed unchecked. A form reset is checked too.
 - `contrast` holds its answer while the page scrolls by half pixels or grows far below the text. On long pages some findings used to change between `certain` and `review`.
+- `contrast` no longer asks about a skip link that waits above the screen when the page scrolls under a frosted header, as on hypersolutions.co. It compares a fixed link with a fixed header where both rest.
 - `contrast` asks about text over a photo that a script loads on scroll. Until it loads, the browser draws the alt text in a small box, and white titles on hyundai.com were reported as 1:1.
 - Selectors in reports start from a `data-testid` only when it is unique on the page. A repeated one used to point at the wrong element and give two findings the same id.
 - `target` no longer fails a link in a sentence when the whole card around it is a link too. It asks about a small target that sits inside a larger one, where a near miss presses the larger one.
 - `target` is certain about small carousel dots that sit on top of a picture or under a closed backdrop with `pointer-events: none`. It used to ask whether something covers them.
 - `empty-heading` asks about a heading that holds only an icon font character.
-- `label-in-name` reads a label that sits next to an icon marked `role="presentation"`, and a label that is the only thing in a flex or block box. A link "Member Login" named "Opens in a new tab" used to pass.
+- `target` finds small links in a footer or a menu that sits outside a wrapper with hidden overflow. It used to take them for cut off, as on valvesoftware.com. It no longer fails links in a closed drawer beside a page that hides its overflow, or links slotted into a closed box of a web component.
+- `flashes` no longer takes a block that fades in with the scroll for a flash. A script that moves `opacity` on every frame restarts the transition each time, and the rule counted end values the page never showed. The same goes for a delayed transition that is canceled before it starts. An overlay that fades and hides at once counts as one change, not two.
+- `hidden-focus`, `positive-tabindex` and `keyboard-trap` skip an element with `display: contents`, because browsers never move focus to it. Framer puts such wrappers around links, and `hidden-focus` failed them on whereby.com.
+- Rings stay on their elements when the page or a scrolling box uses CSS `zoom`. Tilda sites scale their blocks this way, and a ring in such a slider was cut off. On a zoomed `html` every ring was away from its element.
+- `label-in-name` reads a label that sits next to an icon marked `role="presentation"`, and a label that is the only thing in a flex or block box. A link "Member Login" named "Opens in a new tab" used to pass. It also reads a label with an article in it: "Find a Service" named "Search services" is a failure.
 - Rings stay on a card with `position: sticky` that never sticks because `html` and `body` both hide their overflow. They used to slide off the card and disappear while the page scrolled.
 
 ## 0.0.4 (2026-12-26)
@@ -50,6 +55,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name`, `empty-heading` and `image-alt` ask instead of failing while the text is hidden for a scroll animation or the image has not started to load. `name` also asks when the only name is an icon font character.
 - `hidden-focus` sees a modal dialog inside a shadow root, such as a consent banner. It used to report every link behind the dialog and now asks once.
 - `form-group` counts checkboxes as one group only when they have a `value`, `focus-lost` reports a button that disables itself when pressed from the keyboard, `focus-appearance` subtracts the part of the outline that `overflow` cuts off, and `clipped-text` finds text cut by the standard `line-clamp`.
+- `target` keeps one answer for a small footer link when a fixed header with a larger link to the same page slides away on scroll, as on magnumphotos.com.
 - `target` and the placeholder checks keep one answer while a carousel resizes its dots or a script types a placeholder.
 - A native `popover` is checked when it opens, and a check now finishes on pages that restart a video or an animation again and again.
 - The first check of a page uses more CPU than in 0.0.3, about 1.5 times as much on six pages we measured, because `contrast` looks at more of what lies under a text.

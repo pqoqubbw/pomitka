@@ -1,4 +1,4 @@
-import { describe, isFocusable, isInert } from "../core/dom";
+import { describe, takesFocus, isInert } from "../core/dom";
 import { hasAttrOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -6,7 +6,7 @@ import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 const RULE_ID = "positive-tabindex";
 
 const check = (el: Element): Finding | null => {
-  if (!hasAttrOf(el, "tabindex") || !isFocusable(el) || isInert(el)) {
+  if (!hasAttrOf(el, "tabindex") || !takesFocus(el) || isInert(el)) {
     return null;
   }
 
