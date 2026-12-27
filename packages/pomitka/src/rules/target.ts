@@ -192,7 +192,6 @@ const CELL = 48;
 const WALK_BATCH = 32;
 const ROUND = 0.05;
 
-const SCROLLBAR = 20;
 const BAND = 0.5;
 const TEXT_MIN = 2;
 const PROSE_LIMIT = 1500;
@@ -303,7 +302,7 @@ type Reading = {
   clips: Map<Element, Clip | null>;
   floor: number | null;
   height: number;
-  view: { height: number; width: number };
+  view: { height: number; left: number; right: number };
   width: number;
   sx: number;
   sy: number;
@@ -701,9 +700,9 @@ const outside = (
 ): boolean => {
   if (frame !== null && getComputedStyle(frame).position === "fixed") {
     return (
-      rect.right <= 0 ||
+      rect.right <= reading.view.left ||
       rect.bottom <= 0 ||
-      rect.left >= reading.view.width ||
+      rect.left >= reading.view.right ||
       rect.top >= reading.view.height
     );
   }
@@ -2343,32 +2342,58 @@ const viewportStyle = (): CSSStyleDeclaration => {
     : style;
 };
 
-const barless = (inner: number, seen: number, sure: boolean): number =>
-  sure || inner - seen <= SCROLLBAR ? Math.min(inner, seen) : inner;
+const VIEW: { key: string; size: Reading["view"] } = {
+  key: "",
+  size: { height: 0, left: 0, right: 0 },
+};
 
-const viewSize = (root: Element, cut: boolean): Reading["view"] => {
-  const visual = globalThis.visualViewport;
+const nearly = (length: number, whole: number): boolean =>
+  length > whole / 2 && length <= whole + 1;
 
-  if (!visual) {
-    return { height: innerHeight, width: innerWidth };
+const measuredView = (): Reading["view"] => {
+  const box = probeControl(
+    document,
+    "div",
+    (control) => {
+      control.style.cssText =
+        "all: initial; position: fixed; inset: 0; visibility: hidden; pointer-events: none";
+    },
+    (control) => control.getBoundingClientRect()
+  );
+  const sound =
+    box.top === 0 &&
+    box.left >= 0 &&
+    nearly(box.width, innerWidth) &&
+    nearly(box.height, innerHeight);
+
+  return sound
+    ? { height: box.height, left: box.left, right: box.right }
+    : { height: innerHeight, left: 0, right: innerWidth };
+};
+
+const viewSize = (root: Element): Reading["view"] => {
+  const key = [
+    innerWidth,
+    innerHeight,
+    root.clientWidth,
+    root.clientHeight,
+    root.getBoundingClientRect().width,
+    devicePixelRatio,
+  ].join(" ");
+
+  if (VIEW.key !== key) {
+    VIEW.size = measuredView();
+    VIEW.key = key;
   }
 
-  const scale = Math.max(visual.scale, 1);
-  const width = visual.width * scale;
-  const fits = cut || root.scrollWidth <= Math.ceil(width);
-
-  return {
-    height: barless(innerHeight, visual.height * scale, false),
-    width: barless(innerWidth, width, fits),
-  };
+  return VIEW.size;
 };
 
 const newReading = (): Reading => {
   const root = DOC.documentElement(document);
   const { overflowX, overflowY } = viewportStyle();
   const end = (DOC.body(document) ?? root).getBoundingClientRect().bottom;
-  const cut = CLIPPING.has(overflowX);
-  const view = viewSize(root, cut);
+  const view = viewSize(root);
 
   return {
     blocks: new Map(),
@@ -2382,7 +2407,7 @@ const newReading = (): Reading => {
     sx: scrollX,
     sy: scrollY,
     view,
-    width: cut ? view.width : root.scrollWidth,
+    width: CLIPPING.has(overflowX) ? view.right : root.scrollWidth,
   };
 };
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
 
 import { placeholderContrast } from "../src/rules/placeholder";
@@ -319,30 +319,23 @@ describe("targets", () => {
   });
 
   it.each([
-    ["skips", "past a scrollbar", 15, 0, ""],
-    ["skips", "past the scrollbar of a page zoomed out", 40, 0, ""],
-    ["judges", "in the part a wide phone page adds", 40, 40, "target:certain"],
-  ])("%s fixed links %s", async (_verb, _place, gap, wide, expected) => {
-    const width = document.documentElement.clientWidth;
-
-    vi.stubGlobal("innerWidth", width + gap);
-    vi.stubGlobal("visualViewport", { height: innerHeight, scale: 1, width });
-
-    document.body.innerHTML = `
-      <div style="width: calc(100% + ${wide}px); height: 1px"></div>
-      <nav style="position: fixed; top: 0; left: 100%">
+    ["skips", "under", "100%", ""],
+    ["judges", "beside", "calc(100% - 60px)", "target:certain"],
+  ])(
+    "%s fixed links %s a wide scrollbar",
+    async (_verb, _place, left, expected) => {
+      document.body.innerHTML = `
+      <style>::-webkit-scrollbar { width: 40px } body { height: 3000px }</style>
+      <nav style="position: fixed; top: 0; left: ${left}">
         ${DRAWER_LINKS.replaceAll("<a ", `<a data-expect="${expected}" `)}
       </nav>
     `;
 
-    engine = await audit("aa", [target]);
+      engine = await audit("aa", [target]);
 
-    const found = mismatches(engine, "aa");
-
-    vi.unstubAllGlobals();
-
-    expect(found).toStrictEqual([]);
-  });
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 
   it("keeps judging links far down a page while its root is locked", async () => {
     const root = document.documentElement;
