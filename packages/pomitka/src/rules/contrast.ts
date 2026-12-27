@@ -15078,12 +15078,19 @@ const nudged = ({ a, b, g, r }: Rgba, by: number): Rgba => ({
   r: Math.min(1, Math.max(0, r + by)),
 });
 
-const roundsTo = ({ back, ink }: Outcome, need: number): boolean => {
-  const step = TOLERANCE / BYTE;
-  const by = luminance(ink) < luminance(back) ? step : -step;
+const ratioWithin = ({ back, ink }: Spot, by: number): number => {
+  const step = luminance(ink) < luminance(back) ? by : -by;
 
-  return contrastRatio(nudged(ink, -by), nudged(back, by)) >= need;
+  return contrastRatio(nudged(ink, -step), nudged(back, step));
 };
+
+const ROUNDS = TOLERANCE / BYTE;
+
+const roundsTo = (spot: Spot, need: number): boolean =>
+  ratioWithin(spot, ROUNDS) >= need;
+
+const roundsBelow = (spot: Spot, need: number): boolean =>
+  ratioWithin(spot, -ROUNDS) < need;
 
 const uncovered = (
   el: Element,
@@ -15220,9 +15227,16 @@ const mixed = (
     return null;
   }
 
-  return outcome.spot === null || outcome.seen < need
+  const { spot } = outcome;
+  const clear =
+    found !== null &&
+    spot !== null &&
+    spot.seen >= need &&
+    !roundsBelow(spot, need);
+
+  return spot === null || outcome.seen < need || clear
     ? uncovered(el, sample, found, outcome, ctx)
-    : spotted(el, sample, outcome.spot, ctx);
+    : spotted(el, sample, spot, ctx);
 };
 
 const waitsWith = (

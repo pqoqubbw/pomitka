@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { typeOf } from "../src/core/glyphs";
-import { SPOT_REASON } from "../src/core/reasons";
+import { ROUNDING_REASON, SPOT_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
@@ -94,6 +94,32 @@ describe("contrast right beside the letters", () => {
         ? [SPOT_REASON, "rgb(150 150 150)", 2.33]
         : [found?.reason, undefined, "?"]
     );
+  });
+
+  it("billo.app: never calls a heading over a soft blurred shape within rounding while its painted contrast is clearly above the threshold", async () => {
+    const soft = [100, 110, 120, 130, 140].map(
+      (
+        red
+      ) => `<div style="position: relative; width: 300px; height: 80px; overflow: hidden">
+        <div style="position: absolute; left: 63px; top: 0; width: 60px; height: 40px; filter: blur(10px); background: rgb(${red}, 40, 160)"></div>
+        <h2 style="position: relative; margin: 0; padding: 16px; color: rgb(0, 0, 0); font: 400 32px/40px sans-serif">Why smart brands</h2>
+      </div>`
+    );
+
+    document.body.innerHTML = `<section style="background: rgb(255, 255, 255)">${soft.join("")}</section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const found = [...engine.issues.values()];
+
+    expect(found.map(({ tier }) => tier)).toContain("review");
+
+    expect(
+      found
+        .filter(({ reason }) => reason === ROUNDING_REASON)
+        .map(({ data }) => data?.ratio)
+        .filter((ratio) => Number(ratio) > 3.2)
+    ).toStrictEqual([]);
   });
 
   it("copies a drawing whose strokes keep their width", async () => {
