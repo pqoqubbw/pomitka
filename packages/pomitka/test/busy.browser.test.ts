@@ -25,6 +25,10 @@ const FULL_CHECK_MS = 10_000;
 const LOOP_PX = 3000;
 const GRAY_CARDS = 120;
 const SHORT_LOOP_PX = 300;
+const WALL_SETS = 125;
+const WALL_ROWS = 6000;
+const SHADOW_CARDS = 40;
+const SWAY_PX = 40;
 const EASED_ROWS = 20;
 const EASED_CARDS = 24;
 const EASE_FRAMES = 54;
@@ -226,6 +230,30 @@ const easeRows = async (rows: HTMLElement[]): Promise<void> => {
     }
   }
 };
+
+const keepSwaying = (track: Element | null): (() => void) => {
+  let frame = 0;
+  let moves = 0;
+
+  const move = (): void => {
+    moves += SLOW_STEP_PX;
+
+    if (track instanceof HTMLElement) {
+      track.style.transform = `translateX(${moves % SWAY_PX}px)`;
+    }
+
+    frame = requestAnimationFrame(move);
+  };
+
+  move();
+
+  return () => {
+    cancelAnimationFrame(frame);
+  };
+};
+
+const wall = (motion: string): string =>
+  `<style>@keyframes climb { to { transform: translateY(-1440px) } }</style><main style="height: 480px; overflow: hidden; background: #fff"><div style="display: flex; flex-wrap: wrap; gap: 20px; width: 460px; animation: ${motion}">${(cardOf("#fff", DARK).repeat(3) + cardOf("#bbb", "")).repeat(WALL_SETS)}</div></main>${'<div style="background: #fafafa">row</div>'.repeat(WALL_ROWS)}`;
 
 const tiersOf = (instance: Instance): string[] =>
   instance.issues().map((issue) => `${issue.rule} ${issue.tier}`);
@@ -449,6 +477,66 @@ describe("a page that never settles", () => {
     expect(tiersOf(instance)).toStrictEqual(
       Array.from({ length: GRAY_CARDS }, () => "contrast certain")
     );
+  });
+
+  it("gives a wall of cards that a CSS animation moves the same failures as a still wall", async () => {
+    const seen: string[][] = [];
+
+    for (const motion of ["none", "climb 4s linear infinite"]) {
+      document.body.innerHTML = wall(motion);
+
+      const instance = createPomitka({ rules: [contrast] });
+
+      live.push(instance);
+
+      await expect(instance.settled(FULL_CHECK_MS)).resolves.toBe(true);
+
+      seen.push(
+        tiersOf(instance).filter((tier) => tier === "contrast certain")
+      );
+
+      instance.destroy();
+      live.pop();
+    }
+
+    expect(seen[1]).toStrictEqual(seen[0]);
+    expect(seen[0]).toContain("contrast certain");
+  });
+
+  it("keeps asking about text in a shadow root while a script moves it", async () => {
+    document.body.innerHTML = `<main style="overflow: hidden; background: #fff"><div id="track" style="width: 340px"></div>${'<div style="background: #fafafa">row</div>'.repeat(ROWS)}</main>`;
+
+    const track = document.querySelector("#track");
+
+    if (track) {
+      track.attachShadow({
+        mode: "open",
+      }).innerHTML = `<div style="display: flex; flex-wrap: wrap; gap: 20px">${cardOf("#bbb", "").repeat(SHADOW_CARDS)}</div>`;
+    }
+
+    const stop = keepSwaying(track);
+
+    try {
+      const instance = createPomitka({ rules: [contrast] });
+
+      live.push(instance);
+
+      await expect(instance.settled(FULL_CHECK_MS)).resolves.toBe(true);
+
+      const fewest: number[] = [tiersOf(instance).length];
+
+      instance.subscribe(() => {
+        fewest.push(tiersOf(instance).length);
+      });
+
+      for (let frame = 0; frame < MOVING_FRAMES; frame += 1) {
+        await nextFrame();
+      }
+
+      expect(Math.min(...fewest)).toBe(SHADOW_CARDS);
+    } finally {
+      stop();
+    }
   });
 
   it("leaves no false failure on rows that ease to a stop after the page scrolls", async () => {

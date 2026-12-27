@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { mightBeCovered, prepareCover, standsStill } from "../src/core/cover";
+import { mightBeCovered, prepareCover, stanceOf } from "../src/core/cover";
 import { target } from "../src/rules/target";
 import type { RuleContext } from "../src/types";
 import { createWorld } from "../src/watch/world";
@@ -87,7 +87,7 @@ const stands = (ctx: RuleContext, selector: string): boolean => {
     throw new Error(`missing ${selector}`);
   }
 
-  return standsStill(el, ctx);
+  return stanceOf(el, ctx) !== "strayed";
 };
 
 const drain = (

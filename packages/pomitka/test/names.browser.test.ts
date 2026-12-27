@@ -132,6 +132,18 @@ describe("names rules", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("reports a combobox button named by nothing but its value (snap.com)", async () => {
+    document.body.innerHTML = `
+      <button type="button" role="combobox" aria-expanded="false" data-expect="name:certain">English (US)</button>
+      <button type="button" role="combobox" aria-expanded="false" data-expect="name:certain"><span>English (US)</span></button>
+      <button type="button" role="combobox" aria-expanded="false" aria-label="Language">English (US)</button>
+      <label for="lang">Language</label><button id="lang" type="button" role="combobox" aria-expanded="false">English (US)</button>
+      <button type="button" aria-haspopup="listbox">English (US)</button>`;
+
+    engine = await audit("aa", [name]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("waits for the hidden image that names a card before it reports the card (girocerto.io)", async () => {
     const shown = `name-card-${crypto.randomUUID()}`;
     const stuck = `name-stuck-${crypto.randomUUID()}`;

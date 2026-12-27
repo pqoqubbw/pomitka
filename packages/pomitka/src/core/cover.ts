@@ -2290,11 +2290,17 @@ const underRoaming = (el: Element, index: Index): boolean => {
   return false;
 };
 
-const standsStill = (el: Element, ctx: RuleContext): boolean => {
+type Stance = "roams" | "still" | "strayed";
+
+const stanceOf = (el: Element, ctx: RuleContext): Stance => {
   const { index } = boxOfPass(ctx);
 
   if (index === null) {
-    return true;
+    return "still";
+  }
+
+  if (underRoaming(el, index)) {
+    return "roams";
   }
 
   const held = paintsOf(index);
@@ -2309,13 +2315,13 @@ const standsStill = (el: Element, ctx: RuleContext): boolean => {
       (paint && strayed(paint)) ||
       (pin && pin.seat !== seatOf(node, pin.outer))
     ) {
-      return underRoaming(node, index);
+      return underRoaming(node, index) ? "roams" : "strayed";
     }
 
     at = pin ? pin.outer : (paint?.island ?? null);
   }
 
-  return true;
+  return "still";
 };
 
 const animating = (index: Index): boolean =>
@@ -6946,7 +6952,7 @@ export {
   shutBox,
   pagePainters,
   pinnedRoots,
-  standsStill,
+  stanceOf,
   sweepsClear,
   prepareCover,
   textCovered,

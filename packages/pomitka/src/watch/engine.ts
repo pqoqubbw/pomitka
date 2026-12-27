@@ -1,6 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { tick } from "../core/clock";
-import { coverReads, standsStill, veilsMoved } from "../core/cover";
+import { coverReads, stanceOf, veilsMoved } from "../core/cover";
 import { uncrossed } from "../core/crossed";
 import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
@@ -214,6 +214,7 @@ const PAGE_RETRIES = 2;
 const RELAYS = 4;
 const RELAY_TRIES = 3;
 const PROOF_ROOM_MS = 240;
+const FIRST_ROOM_MS = 1200;
 const PROOF_MS = 24;
 const RELAY_MS = 4000;
 const CONFIRM_WEIGHT = 32;
@@ -937,7 +938,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const strays = new WeakMap<Element, { at: number; tries: number }>();
   const proven = new WeakMap<Element, number>();
   const drifters = new Set<Element>();
-  const owed = new Set<Element>();
+  const owed = new Map<Element, Set<Rule>>();
   let drifterTimer = 0;
   let removals = 0;
   let restyledAll = Number.NEGATIVE_INFINITY;
@@ -1846,8 +1847,30 @@ const createEngine = (options: EngineOptions): Engine => {
       markDirty(drifter);
     }
 
+    for (const el of owed.keys()) {
+      if (!el.isConnected) {
+        owed.delete(el);
+      }
+    }
+
     drifters.clear();
-    owed.clear();
+  };
+
+  const owe = (el: Element, rule: Rule): void => {
+    const rules = owed.get(el) ?? new Set<Rule>();
+
+    rules.add(rule);
+    owed.set(el, rules);
+  };
+
+  const repay = (el: Element, rule: Rule): void => {
+    const rules = owed.get(el);
+
+    rules?.delete(rule);
+
+    if (rules?.size === 0) {
+      owed.delete(el);
+    }
   };
 
   const waitForRest = (el: Element): void => {
@@ -1861,8 +1884,13 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     const stray = strays.get(el);
+    const stance = stanceOf(el, ctx);
 
-    if (standsStill(el, ctx)) {
+    if (stance === "roams") {
+      return "loose";
+    }
+
+    if (stance === "still") {
       if (stray !== undefined && performance.now() - stray.at < RELAY_MS) {
         return "loose";
       }
@@ -2118,41 +2146,37 @@ const createEngine = (options: EngineOptions): Engine => {
   const heldBy = (rule: Rule, el: Element): Issue[] =>
     [...(store.keysOf(el) ?? [])]
       .map((key) => store.get(key))
-      .filter(
-        (issue): issue is Issue =>
-          issue?.rule === rule.meta.id && issue.tier === "certain"
-      );
+      .filter((issue): issue is Issue => issue?.rule === rule.meta.id);
 
   const movesUnproven = (el: Element): boolean =>
     performance.now() - (proven.get(el) ?? Number.NEGATIVE_INFINITY) <
-      RELAY_MS && !standsStill(el, ctx);
+      RELAY_MS && stanceOf(el, ctx) !== "still";
 
   const runLoose = (rule: Rule, el: Element, work: PassWork): Finding[] => {
     const reads = coverReads();
     const { undo, value } = undoable(() => toList(runChecked(rule, el)));
 
-    if (coverReads() === reads) {
+    const known = heldBy(rule, el);
+    const sure = known.filter(({ tier }) => tier === "certain");
+    const placedNow = value.map((finding) => shadowSafe(rule, el, finding));
+    const fails = placedNow.filter(({ tier }) => tier === "certain");
+
+    if (coverReads() === reads || (fails.length === 0 && sure.length === 0)) {
+      repay(el, rule);
+
       return value;
     }
-
-    const known = heldBy(rule, el);
-    const fails = value.filter(({ tier }) => tier === "certain");
 
     const keys = [
       ...known.map(({ key }) => key),
-      ...value.map((finding) => keyOf(el, shadowSafe(rule, el, finding))),
+      ...placedNow.map((finding) => keyOf(el, finding)),
     ];
 
-    if (fails.length === 0 && known.length === 0) {
-      return value;
-    }
-
     if (
-      fails.length === known.length &&
-      fails.every((finding) =>
-        sureOf(keyOf(el, shadowSafe(rule, el, finding)), finding)
-      )
+      fails.length === sure.length &&
+      fails.every((finding) => sureOf(keyOf(el, finding), finding))
     ) {
+      repay(el, rule);
       work.riders.push({ el, keys, rule });
 
       return value;
@@ -2161,6 +2185,7 @@ const createEngine = (options: EngineOptions): Engine => {
     undo();
 
     if (movesUnproven(el)) {
+      repay(el, rule);
       waitForRest(el);
     } else {
       work.doubts.push({ el, keys, rule });
@@ -2176,7 +2201,15 @@ const createEngine = (options: EngineOptions): Engine => {
       : value.filter(({ tier }) => tier !== "certain");
   };
 
+  const provenAt = ({ el }: Doubt): number =>
+    proven.get(el) ?? Number.NEGATIVE_INFINITY;
+
+  const roomFor = (next: Doubt | undefined): number =>
+    next && proven.has(next.el) ? PROOF_ROOM_MS : FIRST_ROOM_MS;
+
   const proveOne = ({ el, keys, rule }: Doubt, work: PassWork): void => {
+    repay(el, rule);
+
     if (!el.isConnected) {
       return;
     }
@@ -2220,14 +2253,21 @@ const createEngine = (options: EngineOptions): Engine => {
       return true;
     }
 
-    const queue = [...doubts, ...riders];
+    const queue = [
+      ...doubts.toSorted((a, b) => Math.sign(provenAt(a) - provenAt(b)) || 0),
+      ...riders,
+    ];
     let fresh: { epoch: number; since: number } | null = null;
 
     while (queue.length > riders.length) {
       openWindow(performance.now());
 
-      if (fresh === null || reshapedSince(fresh.epoch, fresh.since)) {
-        if (proofMs >= PROOF_ROOM_MS) {
+      if (
+        fresh === null ||
+        reshapedSince(fresh.epoch, fresh.since) ||
+        queue.some(({ el }) => stanceOf(el, ctx) !== "still")
+      ) {
+        if (proofMs >= roomFor(queue[0])) {
           break;
         }
 
@@ -2249,8 +2289,11 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
-    for (const { el } of queue.slice(0, -riders.length || undefined)) {
-      owed.add(el);
+    for (const { el, rule } of queue.slice(0, -riders.length || undefined)) {
+      if (!proven.has(el)) {
+        owe(el, rule);
+      }
+
       waitForRest(el);
     }
 
@@ -2326,6 +2369,11 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     const rendered = el.isConnected && !SKIP.has(tagOf(el)) && isRendered(el);
+
+    if (!loose || !rendered) {
+      owed.delete(el);
+    }
+
     const flipped = rendered !== renderedBefore.has(el);
     const restyled = restyleOnly && !flipped;
     const tier = restyled ? work.styleRules : work.rules;

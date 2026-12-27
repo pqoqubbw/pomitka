@@ -412,6 +412,7 @@ const check = (el: Element): Finding | Finding[] | null => {
 
   if (
     (el.localName === "button" || matchesOf(el, "a[href]")) &&
+    NAME_FROM_CONTENT.has(role) &&
     hasOwnText(el) &&
     !hasAttrOf(el, "aria-labelledby")
   ) {
