@@ -1510,6 +1510,18 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "nothing stretches the pixel, so it stands in for no picture; WebKit has no replay and cannot read the image under the letters",
   },
   {
+    expect: { "#t": "none" },
+    html: `<div style="width:662px;padding:20px;background:linear-gradient(165deg,#1a2046 0.78%,#050a18 67%) #070b19"><blockquote style="margin:0;-webkit-mask:linear-gradient(#000 0px,#000 45%,transparent 55%,transparent) no-repeat 0 100%/100% 300%;mask:linear-gradient(#000 0px,#000 45%,transparent 55%,transparent) no-repeat 0 100%/100% 300%;transition:mask-position .28s"><p id="t" style="margin:0;font:24px/38px Arial;color:#e4e9ea">We want our developers focused on creativity</p></blockquote></div>`,
+    name: "jfrog.com quote that a mask hides until it scrolls into view",
+    why: "nobody can see the letters while the mask covers them",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="width:662px;padding:20px;background:linear-gradient(165deg,#1a2046 0.78%,#050a18 67%) #070b19"><blockquote style="margin:0;-webkit-mask:linear-gradient(#000 0px,#000 45%,transparent 55%,transparent) no-repeat 0 0/100% 300%;mask:linear-gradient(#000 0px,#000 45%,transparent 55%,transparent) no-repeat 0 0/100% 300%;transition:mask-position .28s"><p id="t" style="margin:0;font:24px/38px Arial;color:#2a3050">We want our developers focused on creativity</p></blockquote></div>`,
+    name: "faint quote after its mask moved away",
+    why: "the mask shows the whole quote",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<div class="lazy" data-src="/widgets/chat?fm=1" style="background:#fff"><p id="t" style="margin:0;font:16px/24px Arial;color:#999">Loading chat</p></div>`,
     name: "lazy box that loads a widget from the same site",

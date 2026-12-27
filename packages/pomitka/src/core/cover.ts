@@ -2244,7 +2244,8 @@ const seatOf = (el: Element, island: Island): string => {
   }
 
   const { height, left, top, width } = seat.getBoundingClientRect();
-  const { x, y } = islandOrigin(island);
+  const { x, y } =
+    seat === island ? { x: -left, y: -top } : islandOrigin(island);
 
   return [left + x, top + y, width, height, seat.scrollWidth, seat.scrollHeight]
     .map(Math.round)
@@ -2305,7 +2306,8 @@ const pinsHold = (index: Index): boolean =>
 
     return (
       r.width === pin.box.right - pin.box.left &&
-      r.height === pin.box.bottom - pin.box.top
+      r.height === pin.box.bottom - pin.box.top &&
+      pin.seat === seatOf(pin.el, pin.outer)
     );
   });
 

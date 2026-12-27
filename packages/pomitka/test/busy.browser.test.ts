@@ -105,6 +105,49 @@ const shakenStrip = (): { probe: Rule; shake: () => void } => {
   };
 };
 
+const memoryProbe = (
+  scroller: Element | null
+): { gaps: number[]; probe: Rule } => {
+  const gaps: number[] = [];
+  const topOf = (): number => scroller?.scrollTop ?? 0;
+
+  return {
+    gaps,
+    probe: {
+      check: (_, ctx) => {
+        gaps.push(ctx.slice("probe-top", topOf) - topOf());
+
+        return null;
+      },
+      meta: {
+        family: "structure",
+        help: "",
+        id: "probe-memory",
+        label: "",
+        level: "a",
+        title: "",
+        wcag: "",
+      },
+      prepare: function* prepare(ctx) {
+        ctx.slice("probe-top", topOf);
+
+        if (scroller && scroller.scrollTop === 0) {
+          const scrolled = scrollOf(scroller);
+
+          scroller.scrollTop = 120;
+
+          yield scrolled;
+        }
+
+        return () => {
+          gaps.push(ctx.slice("probe-top", topOf) - topOf());
+        };
+      },
+      scope: "element",
+    },
+  };
+};
+
 const tiersOf = (instance: Instance): string[] =>
   instance.issues().map((issue) => `${issue.rule} ${issue.tier}`);
 
@@ -242,6 +285,20 @@ describe("a page that never settles", () => {
     } finally {
       window.clearInterval(ticker);
     }
+  });
+
+  it("never measures from a place the page had before it scrolled", async () => {
+    document.body.innerHTML =
+      '<main style="height: 100px; overflow: auto"><p style="margin-bottom: 900px">words</p></main>';
+
+    const { gaps, probe } = memoryProbe(document.querySelector("main"));
+    const instance = createPomitka({ rules: [probe] });
+
+    live.push(instance);
+
+    await expect(instance.settled(SETTLE_WITHIN_MS)).resolves.toBe(true);
+
+    expect(new Set(gaps)).toStrictEqual(new Set([0]));
   });
 
   it("reruns a page rule whose steps a script scroll split, so it gives the same counts as a still strip", async () => {

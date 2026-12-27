@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { mightBeCovered } from "../src/core/cover";
+import { mightBeCovered, standsStill } from "../src/core/cover";
 import { target } from "../src/rules/target";
 import type { RuleContext } from "../src/types";
 import { createWorld } from "../src/watch/world";
@@ -78,6 +78,25 @@ const covered = (ctx: RuleContext, selector: string): boolean => {
   return mightBeCovered(el, el.getBoundingClientRect(), ctx);
 };
 
+const stands = (ctx: RuleContext, selector: string): boolean => {
+  const el = document.querySelector(selector);
+
+  if (!el) {
+    throw new Error(`missing ${selector}`);
+  }
+
+  return standsStill(el, ctx);
+};
+
+const SHELL = `
+  <style>.gap { height: 10px }</style>
+  <div class="gap"></div>
+  <main style="height: 200px; overflow: auto; font: 16px/20px sans-serif">
+    <header style="position: sticky; top: 0; background: white"><a id="link" href="#a">Docs</a></header>
+    <p style="height: 900px; margin: 0">Body</p>
+  </main>
+`;
+
 describe("cover index kept across passes", () => {
   afterEach(() => {
     document.body.replaceChildren();
@@ -152,6 +171,55 @@ describe("cover index kept across passes", () => {
 
     pass();
     expect(covered(ctx, "#victim")).toBe(true);
+    observer.disconnect();
+  });
+
+  it("keeps a sticky header in its place while its scroller scrolls under it", () => {
+    document.body.innerHTML = SHELL;
+
+    const { ctx, observer, pass } = setup();
+
+    expect(covered(ctx, "#link")).toBe(false);
+
+    const main = document.querySelector("main");
+
+    if (main) {
+      main.scrollTop = 300;
+    }
+
+    expect(stands(ctx, "#link")).toBe(true);
+
+    pass();
+    expect(covered(ctx, "#link")).toBe(false);
+    expect(stands(ctx, "#link")).toBe(true);
+    observer.disconnect();
+  });
+
+  it("looks for a sticky header again after its section moved", () => {
+    document.body.innerHTML = `
+      <style>.gap { height: 10px }</style>
+      <div style="height: 200px; overflow: auto; font: 16px/20px sans-serif">
+        <div class="gap"></div>
+        <section style="height: 900px">
+          <header style="position: sticky; top: 0; background: white"><a id="link" href="#a">Docs</a></header>
+        </section>
+      </div>`;
+
+    const { ctx, observer, pass } = setup();
+
+    expect(covered(ctx, "#link")).toBe(false);
+
+    const rule = document.body.querySelector("style")?.sheet?.cssRules.item(0);
+
+    if (rule instanceof CSSStyleRule) {
+      rule.style.height = "90px";
+    }
+
+    expect(stands(ctx, "#link")).toBe(false);
+
+    pass();
+    expect(covered(ctx, "#link")).toBe(false);
+    expect(stands(ctx, "#link")).toBe(true);
     observer.disconnect();
   });
 

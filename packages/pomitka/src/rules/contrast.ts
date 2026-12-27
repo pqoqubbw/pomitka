@@ -144,7 +144,7 @@ import type {
   Veil,
   View,
 } from "../core/fills";
-import { filmed } from "../core/film";
+import { evenPicture, filmed } from "../core/film";
 import { focusRing } from "../core/focus-ring";
 import {
   depthOf,
@@ -13242,6 +13242,10 @@ const fadedOutcome = (
 ): Finding | null | undefined => {
   const [fade] = FADES;
 
+  if (FADES.some(({ hi }) => hi <= 0)) {
+    return null;
+  }
+
   if (
     fade === undefined ||
     FADES.length > 1 ||
@@ -13253,10 +13257,6 @@ const fadedOutcome = (
     sample.fg.outOfGamut
   ) {
     return undefined;
-  }
-
-  if (fade.hi <= 0) {
-    return null;
   }
 
   const texts: Rgba[] = [];
@@ -16279,13 +16279,18 @@ const promisedBy = (img: HTMLImageElement): string[] => {
 };
 
 const holdsPlace = (img: HTMLImageElement): boolean => {
-  const file = fileOf(img.currentSrc);
   const promised = promisedBy(img);
+
+  if (promised.length === 0) {
+    return false;
+  }
+
+  const file = fileOf(img.currentSrc);
 
   return (
     file !== "" &&
-    promised.length > 0 &&
-    !promised.some((value) => value.includes(file))
+    !promised.some((value) => value.includes(file)) &&
+    evenPicture(img)
   );
 };
 

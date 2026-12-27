@@ -143,6 +143,15 @@ const GROWING: readonly (readonly [string, string, number])[] = [
   ],
 ];
 
+const blobOf = async (url: string): Promise<string> => {
+  const response = await fetch(url);
+
+  return URL.createObjectURL(await response.blob());
+};
+
+const promised = (src: string, attrs: string, want: string): string =>
+  `<div style="position: relative; width: 400px; height: 100px; background: #fff"><picture><source data-srcset="/watch.jpg 1x"><img alt="" src="${src}" ${attrs} style="position: absolute; inset: 0; width: 100%; height: 100%"></picture><p data-expect="${want}" data-expect-webkit="contrast:review" style="position: relative; margin: 0; width: 90px; font: 16px/24px sans-serif; color: #eee">New watch</p></div>`;
+
 describe("contrast over a picture the browser stretches", () => {
   let engine: Engine | null = null;
 
@@ -222,16 +231,15 @@ describe("contrast over a picture the browser stretches", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("waits for the picture that a placeholder file stands in for, and trusts the picture once it is the promised one (honor.com)", async () => {
-    const response = await fetch(clear());
-    const file = URL.createObjectURL(await response.blob());
-    const standIn = (attrs: string, want: string): string =>
-      `<div style="position: relative; height: 100px; background: #fff"><picture><source data-srcset="/watch.jpg 1x"><img alt="" src="${file}" ${attrs} style="position: absolute; inset: 0; width: 100%; height: 100%"></picture><p data-expect="${want}" data-expect-webkit="contrast:review" style="position: relative; margin: 0; font: 16px/24px sans-serif; color: #eee">New watch</p></div>`;
+  it("waits for the picture that a blank placeholder file stands in for, and trusts a picture that is there under another name (honor.com)", async () => {
+    const blank = await blobOf(clear());
+    const photo = await blobOf(split());
 
     document.body.innerHTML = [
-      standIn('data-src="/watch.jpg"', "contrast:review"),
-      standIn(`data-src="${file}"`, "contrast:certain"),
-      standIn("", "contrast:review"),
+      promised(blank, 'data-src="/watch.jpg"', "contrast:review"),
+      promised(blank, `data-src="${blank}"`, "contrast:certain"),
+      promised(blank, "", "contrast:review"),
+      promised(photo, 'data-src="/watch_{width}x.jpg"', "contrast:certain"),
     ].join("");
 
     await Promise.all(

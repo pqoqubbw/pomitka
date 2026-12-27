@@ -29,7 +29,7 @@ import { tokensOf } from "../core/ids";
 import { rechecksPending } from "../core/later";
 import { modalsMoved } from "../core/modal";
 import { ENDING_MS, leftOf, tints } from "../core/motion";
-import { NATIVE_PROMISE, indexed } from "../core/native";
+import { NATIVE_PROMISE, indexed, microtask } from "../core/native";
 import { picturesOn } from "../core/pictured";
 import { imagesLoading } from "../core/pixels";
 import { CHANGED_REASON, OVERLAP_REASON } from "../core/reasons";
@@ -208,6 +208,7 @@ const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
 const RELAYS = 8;
 const RELAY_TRIES = 3;
+const FORCED_RELAYS = 16;
 const RELAY_MS = 4000;
 const CONFIRM_WEIGHT = 32;
 const TIMELINE_CAP = 120;
@@ -493,10 +494,14 @@ const isEditable = (el: Element): boolean =>
   EDITABLE.test(el.localName);
 
 const memoIn =
-  (store: Map<string, unknown>) =>
+  (store: Map<string, unknown>, opened?: () => void) =>
   <T>(key: string, create: () => T): T => {
     if (store.has(key)) {
       return store.get(key) as T;
+    }
+
+    if (store.size === 0) {
+      opened?.();
     }
 
     const value = create();
@@ -978,7 +983,11 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     },
     shadowRootOf: (el) => shadowOf(el),
-    slice: memoIn(sliceMemo),
+    slice: memoIn(sliceMemo, () => {
+      microtask(() => {
+        sliceMemo.clear();
+      });
+    }),
     get target() {
       return target;
     },
@@ -1826,7 +1835,7 @@ const createEngine = (options: EngineOptions): Engine => {
       relays = 0;
     }
 
-    if (relays < RELAYS || tries >= RELAY_TRIES) {
+    if (relays < (tries >= RELAY_TRIES ? FORCED_RELAYS : RELAYS)) {
       relays += 1;
       relaid();
 

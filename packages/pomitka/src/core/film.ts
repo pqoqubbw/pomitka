@@ -48,6 +48,43 @@ const judged = (alphas: Uint8ClampedArray): Film => {
   return drawn === 0 ? "clear" : "solid";
 };
 
+const EVEN = new WeakMap<Element, { even: boolean; src: string }>();
+
+const oneShade = (img: HTMLImageElement): boolean => {
+  const paint = scratch(SIDE, SIDE);
+
+  if (paint === null) {
+    return false;
+  }
+
+  try {
+    paint.drawImage(img, 0, 0, SIDE, SIDE);
+
+    const { data } = paint.getImageData(0, 0, SIDE, SIDE);
+
+    return data.every((value, at) => value === data[at % 4]);
+  } catch {
+    dropScratch();
+
+    return false;
+  }
+};
+
+const evenPicture = (img: HTMLImageElement): boolean => {
+  const src = img.currentSrc;
+  const known = EVEN.get(img);
+
+  if (known?.src === src) {
+    return known.even;
+  }
+
+  const even = img.naturalWidth > 0 && oneShade(img);
+
+  EVEN.set(img, { even, src });
+
+  return even;
+};
+
 const readAt = (
   img: HTMLImageElement | ImageBitmap,
   object: Box,
@@ -205,4 +242,4 @@ const filmed = (
   );
 };
 
-export { filmed };
+export { evenPicture, filmed };
