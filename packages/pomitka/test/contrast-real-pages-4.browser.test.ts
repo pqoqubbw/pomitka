@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { REPLAYS, audit, mismatches } from "./helpers";
 import { settle } from "./settle";
 
 const FAILS = 'data-expect="contrast:certain"';
@@ -31,6 +31,12 @@ const bar = (label: string, verdict = ""): string => `
   <div class="pane">
     <div class="tabs"><button ${verdict}>${label}</button></div>
     <div style="height: 300px"></div>
+  </div>`;
+
+const overBox = (box: string, color: string, verdict: string): string => `
+  <div style="position: relative; height: 200px; margin: 10px">
+    <div style="position: absolute; left: -10px; top: -10px; width: 400px; aspect-ratio: 1.6${box}</div>
+    <p style="position: absolute; left: 20px; top: 20px; margin: 0; color: ${color}" ${verdict}>Onboarding meeting</p>
   </div>`;
 
 const PANES = `
@@ -265,6 +271,54 @@ describe("contrast on patterns reduced from real pages", () => {
       <p data-expect-webkit="contrast:review" style="position: absolute; left: 40px; top: 2300px; margin: 0; color: rgb(255, 255, 255)">Trade with us</p>
       <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: absolute; left: 40px; top: 2400px; margin: 0; color: rgb(85, 85, 85)">Read the rules</p>
       <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: absolute; left: 40px; top: 2050px; margin: 0; color: rgb(255, 255, 255)">Open an account</p>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("dealmaker.tech text over a moving glow whose clear end is dark", async () => {
+    document.body.innerHTML = `<style>
+      @keyframes glow { 50% { transform: translate(-2%, -8%) scale(1.08); } }
+      .hero { position: relative; overflow: hidden; height: 570px; background: #fff; font: 16px / 24px sans-serif; }
+      .glow { position: absolute; left: 0; top: 320px; width: 600px; height: 560px; background: radial-gradient(circle, rgba(204, 239, 238, 0.18) 0%, rgba(16, 26, 38, 0) 70%); opacity: 0.6; filter: blur(80px); animation: glow 26s infinite; }
+      .hero p { position: relative; margin: 0; padding: 120px 20px 0; }
+    </style>
+    <section class="hero"><div class="glow"></div><p id="lead" style="color: #fff">Ready to raise</p></section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const [found] = [...engine.issues.values()];
+
+    expect([found?.tier, found?.data?.ratio]).toStrictEqual([
+      "certain",
+      REPLAYS ? 1.03 : 1,
+    ]);
+  });
+
+  it("huly.io light words over an empty box that gets its video on scroll", async () => {
+    document.body.innerHTML = `<style>.drawn::before { content: ""; }</style><section style="background: rgb(246, 246, 246); font: 18px/24px Arial">
+      ${overBox('">', "#fff", UNSURE)}
+      ${overBox('">', "rgb(170, 170, 170)", FAILS)}
+      ${overBox('; height: 10px">', "#fff", FAILS)}
+      ${overBox('; aspect-ratio: auto; height: 260px">', "#fff", FAILS)}
+      ${overBox('; z-index: 1">', "#fff", FAILS)}
+      ${overBox('; visibility: hidden">', "#fff", FAILS)}
+      ${overBox('"></div><div style="position: relative; height: 200px; background: rgb(246, 246, 246)">', "#fff", FAILS)}
+      <div style="position: relative; height: 200px; margin: 10px">
+        <div style="position: absolute; inset: 0; aspect-ratio: 1.6"></div>
+        <div style="overflow: auto; height: 100px"><p style="margin: 0; color: #fff" data-expect="contrast:certain">Onboarding meeting</p><div style="height: 400px"></div></div>
+      </div>
+      ${overBox('; background: rgb(250, 250, 250)">', "#fff", FAILS)}
+      ${overBox('"><b></b>', "#fff", UNSURE)}
+      ${overBox('"><b style="display: block; height: 9px; background: #000"></b>', "#fff", FAILS)}
+      ${overBox('; box-shadow: inset 0 0 0 1px rgb(250, 250, 250)">', "#fff", FAILS)}
+      ${overBox('" class="drawn">', "#fff", FAILS)}
+      ${overBox('; position: relative">', "#fff", FAILS)}
+      ${overBox('">', "#fff; background: rgb(246, 246, 246)", FAILS)}
     </section>`;
 
     engine = await audit("aa", [contrast]);

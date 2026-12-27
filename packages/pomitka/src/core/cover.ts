@@ -132,6 +132,7 @@ type Index = {
   orders: Map<Element, number>;
   origins: Map<Island, { x: number; y: number }>;
   paints: Paint[];
+  lazy: Set<Element>;
   kinds: Map<Element, boolean>;
   moving: Set<Element> | null;
   casting: Map<Element, readonly string[]> | null;
@@ -1966,6 +1967,10 @@ const visit = (
 
   notePictures(el, s, ctx);
 
+  if (s.contentVisibility === "auto") {
+    index.lazy.add(el);
+  }
+
   const order = index.orders.size;
 
   index.orders.set(el, order);
@@ -2055,6 +2060,7 @@ const indexSteps = function* indexSteps(
     fragile: ctx.world === undefined,
     islands: new Set(),
     kinds: new Map(),
+    lazy: new Set(),
     mark: ctx.world?.mark() ?? null,
     moving: null,
     casting: null,
@@ -6706,6 +6712,11 @@ const textCovered = (el: Element, rect: DOMRect, ctx: RuleContext): boolean =>
     ctx
   );
 
+const lazyBoxes = (ctx: RuleContext): readonly Element[] =>
+  [...indexOf(ctx).lazy].filter(
+    (el) => el.isConnected && getComputedStyle(el).contentVisibility === "auto"
+  );
+
 const mightBeHidden = (
   el: Element,
   rect: DOMRect,
@@ -6727,6 +6738,7 @@ export {
   freeOf,
   isVeil,
   layersAt,
+  lazyBoxes,
   mightBeCovered,
   mightBeHidden,
   opensBehind,

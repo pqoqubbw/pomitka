@@ -51,6 +51,7 @@ import {
   upright,
   veiled,
   viewportFlow,
+  lazyBoxes,
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
@@ -234,6 +235,7 @@ import {
   buriedUnder,
   stacks,
   holdsSunk,
+  precedes,
 } from "../core/order";
 import type { Levels } from "../core/picture";
 import {
@@ -270,6 +272,7 @@ import {
   turnedRange,
   wakeAtRest,
   wakeOnLoad,
+  wakeOnShown,
 } from "../core/replay";
 import type { Outcome, Spot, Witness } from "../core/replay";
 import {
@@ -454,6 +457,9 @@ const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
 
 const LAZY_REASON =
   "the browser has not laid out its section yet, so its background may change";
+
+const SLOT_REASON =
+  "the text can hardly be seen over an empty box, so a picture may still load there";
 
 const FAINT_REASON = "it is almost faded out, so it may still be fading in";
 
@@ -1182,7 +1188,13 @@ const readLayer = (
 
 const newSteady = (): Map<Element, boolean> => new Map();
 
+const UNSETTLED = { now: false };
+
 const steady = (node: Element, ctx: RuleContext): boolean => {
+  if (UNSETTLED.now) {
+    return false;
+  }
+
   const seen = ctx.pass("contrast:steady", newSteady);
   let known = seen.get(node);
 
@@ -17034,6 +17046,8 @@ const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
   }
 };
 
+const SLOTS: ReadonlySet<string> = new Set(["div", "figure", "span"]);
+
 const newLayered = (): Map<Element, boolean> => new Map();
 
 const layeredIn = (section: Element, ctx: RuleContext): boolean => {
@@ -17083,20 +17097,20 @@ const resizes = (section: Element, ctx: RuleContext): boolean => {
   return resized;
 };
 
-const onPicture = (el: Element, ctx: RuleContext): boolean => {
+const pictureOf = (el: Element, ctx: RuleContext): Element | null => {
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     const layer = readLayer(at, ctx);
 
     if (layer.image !== null) {
-      return true;
+      return at;
     }
 
     if (layer.bg.a >= 1) {
-      return false;
+      return null;
     }
   }
 
-  return false;
+  return null;
 };
 
 const unlaidFill = (el: Element, ctx: RuleContext): boolean => {
@@ -17105,8 +17119,36 @@ const unlaidFill = (el: Element, ctx: RuleContext): boolean => {
   return (
     section !== null &&
     resizes(section, ctx) &&
-    (onPicture(el, ctx) || layeredIn(section, ctx))
+    (pictureOf(el, ctx) !== null || layeredIn(section, ctx))
   );
+};
+
+const unlaidIn = (ctx: RuleContext): readonly Element[] =>
+  ctx.pass("contrast:unlaid", () =>
+    lazyBoxes(ctx).filter((section) => resizes(section, ctx))
+  );
+
+const stretchedBy = (el: Element, ctx: RuleContext): readonly Element[] => {
+  const picture = pictureOf(el, ctx);
+
+  return picture === null
+    ? []
+    : unlaidIn(ctx).filter(
+        (section) => picture.contains(section) && !section.contains(el)
+      );
+};
+
+const failsAnywhere = (el: Element, ctx: RuleContext): boolean => {
+  const last = { ...LAST };
+
+  try {
+    UNSETTLED.now = true;
+
+    return checkWith(el, ctx)?.tier === "certain";
+  } finally {
+    UNSETTLED.now = false;
+    Object.assign(LAST, last);
+  }
 };
 
 const restsBelow = (el: Element, ctx: RuleContext): boolean => {
@@ -17130,6 +17172,101 @@ const restsBelow = (el: Element, ctx: RuleContext): boolean => {
 const meetsLater = (el: Element, ctx: RuleContext): boolean =>
   opensBehind(ctx) && pinHolder(el) === null && restsBelow(el, ctx);
 
+const drawsNothing = (node: Element): boolean =>
+  !MEDIA.has(tagOf(node)) &&
+  !paintsBox(getComputedStyle(node)) &&
+  PSEUDOS.every((pseudo) =>
+    NO_CONTENT.has(getComputedStyle(node, pseudo).content)
+  );
+
+const isSlot = (node: Element): boolean => {
+  if (!SLOTS.has(node.localName)) {
+    return false;
+  }
+
+  const style = getComputedStyle(node);
+
+  return (
+    style.position === "absolute" &&
+    style.aspectRatio !== "auto" &&
+    (style.zIndex === "auto" || style.zIndex === "0") &&
+    style.visibility === "visible" &&
+    !HUMAN_TEXT.test(node.textContent ?? "") &&
+    drawsNothing(node) &&
+    [...node.querySelectorAll("*")].every(drawsNothing)
+  );
+};
+
+const slotsIn = (parent: Element, ctx: RuleContext): readonly Element[] => {
+  const known = ctx.pass(
+    "contrast:slots",
+    () => new Map<Element, readonly Element[]>()
+  );
+  const slots = known.get(parent) ?? [...parent.children].filter(isSlot);
+
+  known.set(parent, slots);
+
+  return slots;
+};
+
+const floorBetween = (
+  slot: Element,
+  at: Element,
+  rect: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  for (
+    let node = slot.nextElementSibling;
+    node !== null && node !== at;
+    node = node.nextElementSibling
+  ) {
+    if (readLayer(node, ctx).bg.a >= 1 && boxHolds(rectOf(node, ctx), rect)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const overSlot = (el: Element, ctx: RuleContext): boolean => {
+  const rect = rectOf(el, ctx);
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    const style = styleOf(at);
+    const parent = parentOf(at);
+
+    if (
+      readLayer(at, ctx).bg.a >= 1 ||
+      SCROLLING.has(style.overflowX) ||
+      SCROLLING.has(style.overflowY) ||
+      style.position === "fixed" ||
+      style.position === "sticky"
+    ) {
+      return false;
+    }
+
+    if (
+      parent !== null &&
+      slotsIn(parent, ctx).some(
+        (slot) =>
+          precedes(slot, at) &&
+          boxHolds(rectOf(slot, ctx), rect) &&
+          !floorBetween(slot, at, rect, ctx)
+      )
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const mayGetPicture = (
+  el: Element,
+  found: Finding,
+  ctx: RuleContext
+): boolean => Number(found.data?.ratio) < BLANK_RATIO && overSlot(el, ctx);
+
 const asked = (found: Finding | null): Finding | null =>
   found?.tier === "certain" ? unlaidOf(found) : found;
 
@@ -17143,8 +17280,22 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
       return found;
     }
 
+    const later = stretchedBy(el, ctx);
+
+    if (later.length > 0 && !failsAnywhere(el, ctx)) {
+      for (const section of later) {
+        wakeOnShown(section, el, ctx);
+      }
+
+      return asked(found);
+    }
+
     if (unlaidFill(el, ctx)) {
       return asked(found);
+    }
+
+    if (mayGetPicture(el, found, ctx)) {
+      return { ...found, reason: SLOT_REASON, tier: "review" };
     }
 
     return meetsLater(el, ctx)
@@ -17286,6 +17437,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
   [LAZY_REASON]: "Its section is not laid out yet",
+  [SLOT_REASON]: "A picture may still load under it",
   [FAINT_REASON]: "It is almost faded out",
   [SCHEME_REASON]: "The background follows the color scheme",
   [BEHIND_REASON]: "A backdrop shows through",

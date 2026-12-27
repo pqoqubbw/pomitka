@@ -223,4 +223,35 @@ describe("contrast in a section the browser has not laid out yet", () => {
 
     expect(tiers().filter((row) => row.endsWith("certain"))).toStrictEqual([]);
   });
+
+  it.each<[string, string, string[], string[]]>([
+    [
+      "asks about light words that end up on the dark part, then passes them",
+      "rgb(248, 250, 252) 60%, rgb(11, 16, 32) 85%",
+      ["t:review"],
+      [],
+    ],
+    [
+      "fails light words when every tone of it is light",
+      "rgb(255, 255, 255), rgb(240, 240, 240)",
+      ["t:certain"],
+      ["t:certain"],
+    ],
+  ])(
+    "on a gradient shared with sections: %s",
+    async (_, stops, first, last) => {
+      const section = `<section style="${LAZY}"><div style="height: 598px"></div></section>`;
+
+      document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+      <div style="background: linear-gradient(${stops})">${section.repeat(3)}
+        <footer style="height: 260px"><p id="t" style="color: ${WHITE}">Onboarding meeting</p></footer></div>`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+      expect(seen).toStrictEqual([first, last, last]);
+    }
+  );
 });
