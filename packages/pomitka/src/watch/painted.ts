@@ -131,10 +131,6 @@ const upOf = (el: Element): Element | null => {
   return top instanceof ShadowRoot ? top.host : null;
 };
 
-const pictured = (el: Element): boolean =>
-  matchesOf(el, PRESSABLE) &&
-  (el.querySelector(ICONS) !== null || !NON_SPACE.test(el.textContent ?? ""));
-
 const inkBox = (el: Element): Box | null => {
   const box = boxOf(el);
 
@@ -154,7 +150,11 @@ const inkBox = (el: Element): Box | null => {
 };
 
 const bearsInk = (el: Element): boolean => {
-  if (FIELDS.has(el.localName) || matchesOf(el, STATEFUL) || pictured(el)) {
+  if (
+    FIELDS.has(el.localName) ||
+    matchesOf(el, STATEFUL) ||
+    matchesOf(el, PRESSABLE)
+  ) {
     return true;
   }
 

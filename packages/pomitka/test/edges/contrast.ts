@@ -1850,6 +1850,18 @@ const MEDIA: readonly EdgeCase[] = [
     why: "the browser writes Submit and Reset itself, 3:1, and an empty value draws no text",
   },
   {
+    expect: {
+      "#a": "none",
+      "#b": "none",
+      "#c": "none",
+      "#d": "certain",
+      "#e": "certain",
+    },
+    html: '<style>input{color:#fff;background:#0098ff;border:0;font:600 16px sans-serif;width:120px}</style><form><input id="a" type="submit" style="box-sizing:content-box;height:0;padding:32px 0 0;overflow:hidden"><input id="b" type="submit" value="Search" style="height:32px;padding:40px 0 0"><input id="c" type="submit" style="height:32px;padding:0;line-height:100px"><input id="d" type="submit" style="height:32px;padding:8px 0;line-height:32px"><input id="e" type="submit" style="height:20px;padding:10px 0"></form>',
+    name: "submit button with its label pushed out of the box",
+    why: "a, b and c draw no part of the label, d draws all of it and e cuts only its lower half",
+  },
+  {
     expect: { "#t": "none" },
     html: '<form><input id="t" type="submit" value="Search" disabled style="color:#fff;background:#dadde3;border:0;font:16px sans-serif"></form>',
     name: "disabled submit button",

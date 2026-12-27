@@ -147,6 +147,24 @@ describe("contrast when something under the text changes", () => {
     expect([before, after]).toStrictEqual([["icon:certain"], ["icon:review"]]);
   });
 
+  it("rechecks a button whose icon comes from a font and whose words are hidden", async () => {
+    document.body.innerHTML = SCENE.replace(
+      "Hello there words</p>",
+      '</p><button id="icon" style="position: absolute; left: 20px; top: 20px; z-index: 1; border: 0; padding: 0; background: none; color: #fff; font: 24px sans-serif"><span>&#xe5cd;</span><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Close</span></button>'
+    );
+
+    engine = await audit("aa", [nonTextContrast]);
+
+    const before = tiers(engine);
+
+    tile().classList.add("dark");
+    await engine.flushNow();
+
+    const after = tiers(engine);
+
+    expect([before, after]).toStrictEqual([["icon:certain"], ["icon:review"]]);
+  });
+
   it.each(CHANGES)(
     "rechecks a white icon button after %s (birdie.so)",
     async (_name, change) => {

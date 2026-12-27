@@ -338,6 +338,32 @@ const MIRRORED: Readonly<Record<string, number>> = {
 const pullOf = ({ direction, textAlign }: CSSStyleDeclaration): number =>
   (direction === "rtl" ? MIRRORED : PULLED)[textAlign] ?? 1;
 
+const NORMAL_LINE = 1.15;
+
+const lineShows = (
+  el: Element,
+  { lineHeight, paddingTop }: CSSStyleDeclaration,
+  size: number,
+  tall: number
+): boolean => {
+  if (el instanceof HTMLSelectElement) {
+    return (
+      tall >= size / 2 &&
+      (leadingNumber(lineHeight) || 0) <= el.clientHeight * VALUE_LINE
+    );
+  }
+
+  if (!(el instanceof HTMLInputElement && CENTERED.has(el.type))) {
+    return true;
+  }
+
+  const line = leadingNumber(lineHeight) || size * NORMAL_LINE;
+
+  return (
+    leadingNumber(paddingTop) + Math.max(line, tall) / 2 <= el.clientHeight
+  );
+};
+
 const valueShows = (el: Element): boolean => {
   const style = getComputedStyle(el);
   const size = leadingNumber(style.fontSize);
@@ -357,9 +383,7 @@ const valueShows = (el: Element): boolean => {
     indent !== null &&
     indent * pullOf(style) > -half &&
     indent <= wide - half &&
-    (!(el instanceof HTMLSelectElement) ||
-      (tall >= half &&
-        (leadingNumber(style.lineHeight) || 0) <= el.clientHeight * VALUE_LINE))
+    lineShows(el, style, size, tall)
   );
 };
 
