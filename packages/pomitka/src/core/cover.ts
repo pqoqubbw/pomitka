@@ -4,7 +4,7 @@ import { clipRects, clipShare, clipsAway, insetRect } from "./clip";
 import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
-import { RAISED, clippedAway, tagOf, visuallyHidden } from "./dom";
+import { TOP_LAYER, clippedAway, tagOf, visuallyHidden } from "./dom";
 import {
   attrOf,
   closestOf,
@@ -3392,7 +3392,7 @@ const leaves = (
   for (let at: Element | null = el; at && at !== pin; at = flatParentOf(at)) {
     if (
       (fixes && getComputedStyle(at).position === "fixed") ||
-      matchesOf(at, RAISED)
+      matchesOf(at, TOP_LAYER)
     ) {
       return true;
     }
@@ -5663,7 +5663,7 @@ const crowdsOn = (ctx: RuleContext): readonly (readonly Element[])[] =>
       .map(({ els }) => els);
   });
 
-const DIALOGS = `${RAISED}, dialog, [role~="dialog" i], [role~="alertdialog" i], [aria-modal="true" i]`;
+const DIALOGS = `${TOP_LAYER}, dialog, [role~="dialog" i], [role~="alertdialog" i], [aria-modal="true" i]`;
 
 const fadesForever = (el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
@@ -5701,7 +5701,7 @@ const stillDims = (veil: Element): boolean => {
 };
 
 const dimsWords = (veil: Element, ctx: RuleContext): boolean => {
-  if (matchesOf(veil, RAISED)) {
+  if (matchesOf(veil, TOP_LAYER)) {
     return true;
   }
 
@@ -5819,10 +5819,10 @@ const veiled = (el: Element, ctx: RuleContext): boolean => {
     return false;
   }
 
-  const lifted = flatClosestOf(el, RAISED) !== null;
+  const lifted = flatClosestOf(el, TOP_LAYER) !== null;
 
   return veils.some(
-    (veil) => (!lifted && matchesOf(veil, RAISED)) || paintsAbove(veil, el)
+    (veil) => (!lifted && matchesOf(veil, TOP_LAYER)) || paintsAbove(veil, el)
   );
 };
 

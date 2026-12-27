@@ -794,6 +794,20 @@ describe("contrast decided without the viewport", () => {
     }
   );
 
+  it("asks about words in a popover without a fill over a tile with a z-index", async () => {
+    document.body.innerHTML = `<div style="position:relative;z-index:3;height:400px;background:#024"></div><div popover style="position:fixed;inset:0;margin:40px;width:200px;height:100px;padding:0;border:0;background:none"><p id="words" style="${TEXT}background:none;color:#345">Deny</p></div>`;
+    document.querySelector<HTMLElement>("[popover]")?.showPopover();
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `words:contrast:review:${COVERED_REASON}`,
+    ]);
+  });
+
   it("asks once about a popup that dims a page whose body is fixed to stop scrolling (chatplace.io)", async () => {
     document.body.innerHTML = `<header style="position:fixed;left:0;top:0;width:100%"><p id="nav" style="${TEXT}color:#999">Pricing</p></header><p id="text" style="${TEXT}margin-top:60px;color:#999">Latest topics</p><div id="popup" style="position:fixed;inset:0;z-index:9"><div style="position:absolute;inset:0;background:rgba(13,13,13,.6);backdrop-filter:blur(4px)"></div><p id="offer" style="${TEXT}position:relative;width:200px;color:#999">A month as a gift</p></div>`;
 

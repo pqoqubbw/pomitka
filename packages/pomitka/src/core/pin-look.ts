@@ -5,8 +5,7 @@ import { parseColor } from "./color";
 import { layersAt, pagePainters, sealsUp } from "./cover";
 import type { Layer } from "./cover";
 import { DOC } from "./doc";
-import { RAISED } from "./dom";
-import { flatClosestOf, flatParentOf } from "./el";
+import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import { PSEUDOS } from "./keywords";
@@ -659,17 +658,12 @@ const asAtRest = (el: Element, ctx: RuleContext): boolean => {
 const swaysUnder = (el: Element, ctx: RuleContext): boolean => {
   const text = el.getBoundingClientRect();
   const shut = shielded(el, text);
-  const lifted = shut && flatClosestOf(el, RAISED) !== null;
-
-  const isUnder = (painter: Element): boolean =>
-    (lifted && flatClosestOf(painter, RAISED) === null) ||
-    !paintsAbove(painter, el);
 
   return pagePainters(ctx).some(({ box, el: painter }) => {
     if (
       box.left >= text.right ||
       box.right <= text.left ||
-      (shut && isUnder(painter))
+      (shut && !paintsAbove(painter, el))
     ) {
       return false;
     }
