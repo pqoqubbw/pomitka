@@ -52,6 +52,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` no longer fails a skip link that `clip: rect(1px, 1px, 1px, 1px)` hides until it gets focus, as on aftershoot.co.
 - `label-in-name` also checks a link with `overflow: hidden` that sits in a line of text, and a control whose icon is an SVG with `role="img"` and no name. devfolio.co has a "Contact us" link named "Copy email address".
 - `contrast` shows the right ratio for text over a moving, blurred glow. A see-through end of the gradient counted as if it were solid, so white on white on dealmaker.tech read 2.11:1.
+- `label-in-name` reads two more kinds of labels. The "Privacy policy" link in cookie notices like the one on husqvarna-motorcycles.com starts with a line break from CSS, which was taken for a letter. The "Explore now" buttons on cohere.ai set their only words in larger type.
 
 ## 0.0.4 (2026-12-26)
 

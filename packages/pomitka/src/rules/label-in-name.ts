@@ -1,6 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { parseColor } from "../core/color";
+import { unescapeCss } from "../core/css-content";
 import { DOC } from "../core/doc";
 import {
   describe,
@@ -208,8 +209,9 @@ const pseudoContent = (el: Element, pseudo: string): string => {
 };
 
 const hasPseudoText = (el: Element): boolean =>
-  PSEUDO_TEXT.test(pseudoContent(el, "::before")) ||
-  PSEUDO_TEXT.test(pseudoContent(el, "::after"));
+  ["::before", "::after"].some((pseudo) =>
+    PSEUDO_TEXT.test(unescapeCss(pseudoContent(el, pseudo)))
+  );
 
 const transparent = (color: string): boolean =>
   (parseColor(color)?.rgba.a ?? 1) === 0;
@@ -331,13 +333,15 @@ const fitOf = (
   style: CSSStyleDeclaration,
   parent: CSSStyleDeclaration
 ): number => {
+  const size = leadingNumber(style.fontSize);
+  const around = leadingNumber(parent.fontSize);
   const same =
     transparent(style.backgroundColor) &&
     style.backgroundImage === "none" &&
     style.boxShadow === "none" &&
     borderless(style) &&
     style.color === parent.color &&
-    style.fontSize === parent.fontSize &&
+    size >= around &&
     style.fontWeight === parent.fontWeight &&
     style.fontStyle === parent.fontStyle;
 
@@ -345,7 +349,8 @@ const fitOf = (
     return APART;
   }
 
-  return INLINE.has(style.display) &&
+  return size === around &&
+    INLINE.has(style.display) &&
     [
       style.paddingTop,
       style.paddingRight,
@@ -533,6 +538,7 @@ const drawsNoPseudo = (el: Element, pseudo: string): boolean => {
 
   return (
     content === "" ||
+    leadingNumber(style.opacity) === 0 ||
     (content === '""' &&
       transparent(style.backgroundColor) &&
       style.boxShadow === "none" &&

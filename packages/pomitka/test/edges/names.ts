@@ -160,6 +160,24 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "a graphic without a name says nothing"
   ),
   edge(
+    "husqvarna-motorcycles.com cookie notice link with a line break before its words",
+    '<style>#a::before{content:"\\a ";white-space:pre}#b::before{content:"Open"}#c::after{content:"\\201c a"}</style><a id="a" href="/p" aria-label="More information, opens in a new tab">Cookie policy</a><a id="b" href="/p" aria-label="More information, opens in a new tab">Cookie policy</a><a id="c" href="/p" aria-label="More information, opens in a new tab">Cookie policy</a>',
+    { "#a": "certain", "#b": "none", "#c": "none" },
+    "the browser writes the line break as an escape, which is no letter"
+  ),
+  edge(
+    "cohere.ai button that sets its only words in larger type",
+    '<style>.b{display:flex;width:fit-content;font-size:16px;padding:12px 24px}.b span{font-size:18px}.b::before{content:"";position:absolute;inset:0;background:linear-gradient(#ddd,#eee);opacity:0}.p{position:relative}.p::before{opacity:1;z-index:-1}</style><a id="a" class="b" href="/n" aria-label="Learn more about North Code"><span>Explore now</span></a><a id="b" class="b" href="/n" aria-label="North Code: explore now"><span>Explore now</span></a><a id="c" class="b" href="/n" aria-label="North Code"><span style="font-size:10px">Explore now</span></a><a id="d" class="b" href="/n" aria-label="North Code"><svg width="16" height="16"></svg><span>Explore now</span></a><a id="e" class="b p" href="/n" aria-label="North Code"><span>Explore now</span></a>',
+    {
+      "#a": "certain",
+      "#b": "none",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+    },
+    "larger words alone in a button are its label, a layer shown only on hover changes nothing, and small words may be a badge"
+  ),
+  edge(
     "bootform.com button that holds a code sample instead of a label",
     '<button id="a" aria-label="Generate a form">{your-uuid}</button><button id="b" aria-label="Copy the command">fetch https://example.com</button><button id="c" aria-label="Generate a form">Your uuid</button>',
     { "#a": "none", "#b": "none", "#c": "certain" },

@@ -306,4 +306,4 @@ const contentText = (
   return { text, unsure };
 };
 
-export { contentText };
+export { contentText, unescapeCss };
