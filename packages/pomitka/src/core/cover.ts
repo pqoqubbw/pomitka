@@ -4593,9 +4593,13 @@ const metOn = (
   text: DOMRect,
   index: Index,
   ctx: RuleContext,
-  { slides, stays, whole }: { slides: boolean; stays: boolean; whole: boolean }
+  {
+    travels,
+    stays,
+    whole,
+  }: { travels: boolean; stays: boolean; whole: boolean }
 ): Met => {
-  const band = slides
+  const band = travels
     ? trackUnder(pin, el, text, ctx)
     : bandOf(pin, el, text, ctx, stays);
 
@@ -4603,7 +4607,7 @@ const metOn = (
     at: meetAt(pin, band, ctx),
     swept: band,
     band:
-      band === null || slides || whole || !steadyFor(pin, el, index, ctx)
+      band === null || travels || whole || !steadyFor(pin, el, index, ctx)
         ? null
         : band,
   };
@@ -5014,7 +5018,7 @@ const pinnedCover = (
         harmless,
         {
           ...metOn(pin, el, text, index, ctx, {
-            slides: deep && !pin.fixed && root === null,
+            travels: deep && !pin.fixed && root === null,
             stays,
             whole,
           }),
