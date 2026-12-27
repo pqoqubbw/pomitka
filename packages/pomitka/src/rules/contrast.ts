@@ -67,6 +67,7 @@ import {
   probeControl,
   clippedAway,
   hasOwnText,
+  TOP_LAYER,
 } from "../core/dom";
 import { driverOf } from "../core/driven";
 import {
@@ -103,6 +104,7 @@ import {
   paintedBox,
   paintsBox,
   arriving,
+  drawsContent,
   pseudoLook,
   besideRects,
   castBands,
@@ -195,6 +197,7 @@ import {
   linearLayers,
   paintsNoImage,
   noImage,
+  attachedOf,
 } from "../core/layers";
 import { lazy } from "../core/lazy";
 import {
@@ -258,6 +261,7 @@ import type { Drop } from "../core/pulse";
 import {
   COVERED_LINE,
   COVERED_REASON,
+  CROSSED_REASON,
   MEDIA_REASON,
   OVERLAP_REASON,
   ROUNDING_REASON,
@@ -4273,6 +4277,20 @@ const rootMisses = (
   );
 };
 
+const rootFlat = (layer: Layer, ctx: RuleContext): boolean => {
+  const { height, width } = rectOf(DOC.documentElement(document), ctx);
+  const { backgroundImage, backgroundSize } = layer.style;
+
+  return (
+    (height === 0 || width === 0) &&
+    argsOfList(attachedOf(layer.style)).every((value) => value === "scroll") &&
+    argsOfList(backgroundSize).every((size) =>
+      /^auto(?: auto)?$/u.test(size)
+    ) &&
+    argsOfList(backgroundImage).every((image) => image.includes("-gradient("))
+  );
+};
+
 const noteRoot = (
   back: Back[],
   { at, node, opaque }: { at: number; node: Element; opaque: boolean },
@@ -4282,6 +4300,7 @@ const noteRoot = (
   if (
     !opaque &&
     layer.image !== null &&
+    !rootFlat(layer, roots.ctx) &&
     !pinnedAway(node, layer, roots) &&
     !rootMisses(node, layer, roots)
   ) {
@@ -4305,7 +4324,12 @@ const keptBelow = (
 
 const VEIL_SLACK = 2 / BYTE;
 
-const OPENED = "dialog:modal, :popover-open, :fullscreen";
+const openedNow = (ctx: RuleContext): readonly Element[] =>
+  ctx.pass("contrast:opened", () =>
+    [...DOC.querySelectorAll(document, TOP_LAYER)].filter(
+      (el) => el !== DOC.documentElement(document)
+    )
+  );
 
 const veiledElsewhere = (
   chain: readonly Element[],
@@ -4313,12 +4337,69 @@ const veiledElsewhere = (
 ): boolean =>
   ctx
     .pass("contrast:veils", () =>
-      [...DOC.querySelectorAll(document, OPENED)].filter(
-        (el) =>
-          el !== DOC.documentElement(document) && veilUnder(el) > VEIL_SLACK
-      )
+      openedNow(ctx).filter((el) => veilUnder(el) > VEIL_SLACK)
     )
     .some((el) => !chain.includes(el));
+
+const drawnBoxes = (root: Element): readonly DOMRect[] =>
+  [root, ...root.querySelectorAll("*")].flatMap((node) => {
+    const drawn =
+      hasOwnText(node) ||
+      MEDIA.has(tagOf(node)) ||
+      paintsBox(getComputedStyle(node)) ||
+      PSEUDOS.some(
+        (pseudo) => !NO_CONTENT.has(getComputedStyle(node, pseudo).content)
+      );
+
+    return drawn ? [node.getBoundingClientRect()] : [];
+  });
+
+const newDrawn = (): Map<Element, readonly DOMRect[]> => new Map();
+
+const drawnBy = (root: Element, ctx: RuleContext): readonly DOMRect[] => {
+  const known = ctx.slice("contrast:drawn", newDrawn);
+  const boxes = known.get(root) ?? drawnBoxes(root);
+
+  known.set(root, boxes);
+
+  return boxes;
+};
+
+const crossesOpened = (
+  chain: readonly Element[],
+  current: () => DOMRect | null,
+  ctx: RuleContext
+): boolean => {
+  if (openedNow(ctx).length < 2) {
+    return false;
+  }
+
+  const own = chain.find((node) => readLayer(node, ctx).raised);
+  const text = own === undefined ? null : current();
+
+  if (own === undefined || text === null) {
+    return false;
+  }
+
+  const solid = chain
+    .slice(0, chain.indexOf(own) + 1)
+    .some((node) =>
+      solidUnder(
+        readLayer(node, ctx),
+        rectOf(node, ctx),
+        shownIn(chain, node, text, ctx)
+      )
+    );
+
+  return (
+    !solid &&
+    openedNow(ctx).some(
+      (other) =>
+        !(other.contains(own) || own.contains(other)) &&
+        drawnBy(other, ctx).some((box) => intersects(box, text))
+    )
+  );
+};
 
 const raisedReason = (
   chain: readonly Element[],
@@ -11608,7 +11689,7 @@ const showsBeside = (style: CSSStyleDeclaration): boolean =>
   style.position !== "absolute" &&
   style.position !== "fixed" &&
   style.visibility === "visible" &&
-  paintsBox(style);
+  (paintsBox(style) || (drawsContent(style) && !arriving(style)));
 
 const standsOver = (
   node: Element,
@@ -11738,7 +11819,7 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
 
   for (const pseudo of near) {
     const style = getComputedStyle(node, pseudo);
-    const tones = paintTones(style);
+    const tones = drawsContent(style) ? SHADES : paintTones(style);
 
     if (tones === null || style.mixBlendMode !== "normal") {
       return { aside: false, coat: null, swings: loops.size > 0 };
@@ -13722,6 +13803,12 @@ const movedOutcome = (
   judged: { need: number; sample: Sample; sealed: boolean },
   ctx: RuleContext
 ): Finding | null | undefined => {
+  if (crossesOpened(chain, () => boxOf(TEXT_BOX), ctx)) {
+    return shown(el, TEXT_BOX) === null
+      ? null
+      : unknownReview(CROSSED_REASON, judged.need, judged.sample);
+  }
+
   liftOut(chain, ctx);
 
   const moved = motionOutcome(el, chain, judged, ctx);
@@ -17489,24 +17576,35 @@ const lidOver = (
   );
 };
 
+const decked = (node: Element, words: DOMRect, ctx: RuleContext): boolean => {
+  const { image, insets, look, style } = readLayer(node, ctx);
+
+  return (
+    image !== null ||
+    insets.some(
+      ({ reach }) => reach > insetRoom(node, style, rectOf(node, ctx), words)
+    ) ||
+    (look?.fills ?? []).some((fill) => intersects(fill.rect, words))
+  );
+};
+
 const bareTone = (
   slot: Element,
+  words: DOMRect,
   painters: readonly Element[],
   ctx: RuleContext
 ): Rgba | null => {
   let floor: Element | null = parentOf(slot);
 
   while (floor !== null && readLayer(floor, ctx).bg.a < 1) {
-    const { bg, image } = readLayer(floor, ctx);
-
-    if (bg.a > 0 || image !== null) {
+    if (readLayer(floor, ctx).bg.a > 0 || decked(floor, words, ctx)) {
       return null;
     }
 
     floor = flatParentOf(floor);
   }
 
-  if (floor !== null && readLayer(floor, ctx).image !== null) {
+  if (floor !== null && decked(floor, words, ctx)) {
     return null;
   }
 
@@ -17546,7 +17644,7 @@ const mayGetPicture = (
       return dim;
     }
 
-    const tone = bareTone(slot, painters, ctx);
+    const tone = bareTone(slot, wordsRect(el), painters, ctx);
 
     return (
       ink !== undefined &&
@@ -17597,7 +17695,11 @@ const stillAsked = (el: Element, found: Finding, ctx: RuleContext): boolean => {
   return HOLLOW.has(el);
 };
 
-const DRAWING = new WeakMap<Element, number>();
+const LAG_MS = 16;
+
+type Awaited = { release: () => void; since: number };
+
+const DRAWING = new WeakMap<Element, Awaited>();
 
 const awaitsFore = (el: Element, ctx: RuleContext): boolean => {
   const rect = rectOf(el, ctx);
@@ -17621,10 +17723,32 @@ const awaitsFore = (el: Element, ctx: RuleContext): boolean => {
   return false;
 };
 
+const letGo = (el: Element, ctx: RuleContext): void => {
+  const known = DRAWING.get(el);
+
+  if (known !== undefined && !awaitsFore(el, ctx)) {
+    known.release();
+    DRAWING.delete(el);
+  }
+};
+
+const heldForFore = (el: Element, ctx: RuleContext): boolean => {
+  const known = DRAWING.get(el) ?? {
+    release: recheckIn(ctx, ARRIVE_MS + LAG_MS, el, true),
+    since: performance.now(),
+  };
+
+  DRAWING.set(el, known);
+
+  return performance.now() - known.since < ARRIVE_MS;
+};
+
 const asked = (found: Finding | null): Finding | null =>
   found?.tier === "certain" ? unlaidOf(found) : found;
 
 const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
+  letGo(el, ctx);
+
   const unlaid = outgrown(el, () => rectOf(el, ctx));
 
   if (unlaid === null) {
@@ -17660,7 +17784,7 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
     }
 
     if (awaitsFore(el, ctx)) {
-      LAST.held = !late(el, ctx, DRAWING);
+      LAST.held = heldForFore(el, ctx);
 
       return LAST.held
         ? null
@@ -17814,6 +17938,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [FAINT_REASON]: "It is almost faded out",
   [SCHEME_REASON]: "The background follows the color scheme",
   [BEHIND_REASON]: "A backdrop shows through",
+  [CROSSED_REASON]: "Another open popover shares its spot",
   [TOP_REASON]: "It opens above a faded wrapper",
   [SEALED_REASON]: "Its background is in a closed root",
   [SHADOW_REASON]: "The text has a shadow",

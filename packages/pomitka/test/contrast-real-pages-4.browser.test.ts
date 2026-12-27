@@ -339,7 +339,7 @@ describe("contrast on patterns reduced from real pages", () => {
   it("keeps failing white words over an empty layer when a fill lies under them", async () => {
     const layer = '<span style="position: absolute; inset: 0"></span>';
 
-    document.body.innerHTML = `<section style="font: 600 18px/24px Arial">
+    document.body.innerHTML = `<style>.painted::before { content: ""; position: absolute; inset: 0; background: #f59e0b; }</style><section style="font: 600 18px/24px Arial">
       ${hero(layer, "background: linear-gradient(to right, #3b82f6, #0ea5e9)")}
       ${hero(`${spread("#f59e0b")}${layer}`)}
       ${hero(`${layer}${spread("linear-gradient(#f59e0b, #f5a50b)")}`)}
@@ -347,6 +347,8 @@ describe("contrast on patterns reduced from real pages", () => {
       ${hero(layer, "background: #f59e0b")}
       ${hero(layer, "background: #fff linear-gradient(to right, #3b82f6, #0ea5e9)")}
       ${hero(layer, "background: rgba(0, 0, 0, 0.4)")}
+      ${hero(layer, "background: #fff; box-shadow: inset 0 0 0 99px #f59e0b")}
+      <div class="painted" style="position: relative; background: #fff">${hero(layer)}</div>
     </section>`;
 
     engine = await audit("aa", [contrast]);
@@ -361,6 +363,7 @@ describe("contrast on patterns reduced from real pages", () => {
     document.body.innerHTML = `<section style="font: 600 18px/24px Arial">
       ${card('<div id="layer" style="position: absolute; inset: 0; z-index: 0"><div><div style="position: absolute; inset: 0"></div></div></div>', "#fff", `id="words" ${UNSURE}`)}
       ${card(`${layer}<div style="position: absolute; inset: 0; background: rgba(22, 22, 26, 0.4)"></div>`, "#fff", UNSURE)}
+      ${card(layer, "#fff", UNSURE).replace("background:", "box-shadow: inset 0 0 0 1px #ddd; background:")}
       ${card(layer, "rgb(170, 170, 170)", FAILS)}
       ${card('<div style="position: absolute; left: 0; top: 0; width: 60px; height: 60px"></div>', "#fff", FAILS)}
       ${card("", "#fff", FAILS)}

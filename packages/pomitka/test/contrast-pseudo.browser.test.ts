@@ -1091,6 +1091,59 @@ describe("contrast with pseudo-element fills", () => {
       ]);
   });
 
+  it("keeps the verdict of text beside a floated pseudo-element, and asks when the two can meet", async () => {
+    document.body.innerHTML = `
+      <style>
+        section { margin-bottom: 8px; padding: 0 40px; width: 240px; background: #fff; ${FONT} }
+        section p { margin: 0; color: #aebccc; }
+        section p.dark { color: #333; }
+        .pic::before, .tail::after { content: ${picture(24, 24)}; float: left; margin-right: 8px; }
+        .right::before { content: ${picture(24, 24)}; float: right; }
+        .hung::before { content: ${picture(24, 24)}; float: left; margin-left: -30px; }
+        .fill::before { content: ""; width: 24px; height: 24px; background: #102030; float: left; margin-left: -30px; }
+        .toward::before { content: ""; width: 60px; height: 60px; background: #102030; float: left; margin-right: -60px; }
+        .low::before { content: ""; width: 60px; height: 60px; background: #102030; float: left; margin-bottom: -60px; }
+        .shape::before { content: ""; width: 60px; height: 60px; background: #102030; float: left; shape-outside: circle(5px); }
+        .lifted::before { content: ${picture(240, 60)}; display: block; }
+        .lifted p { position: relative; margin-top: -50px; }
+      </style>
+      <section class="pic"><p id="pic">Read our guide</p><p id="pic-dark" class="dark">Read our guide</p></section>
+      <section class="tail"><p id="tail">Read our guide</p></section>
+      <section class="right"><p id="right">Read our guide</p></section>
+      <section class="hung"><p id="hung">Read our guide</p><p id="hung-dark" class="dark">Read our guide</p></section>
+      <section class="fill"><p id="fill">Read our guide</p><p id="fill-dark" class="dark">Read our guide</p></section>
+      <section class="toward"><p id="toward" class="dark">Read our guide</p></section>
+      <section class="low"><p id="low" class="dark">Read our guide</p></section>
+      <section class="shape"><p id="shape" class="dark">Read our guide</p></section>
+      <section class="lifted"><p id="lifted">Read our guide</p></section>
+      <section class="lifted"><p id="lifted-dark" class="dark">Read our guide</p></section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    await expect
+      .poll(() =>
+        [...engine.issues.values()]
+          .map((issue) => `${issue.el.id}:${issue.tier}`)
+          .toSorted()
+      )
+      .toStrictEqual([
+        "fill:certain",
+        "hung:certain",
+        "lifted-dark:review",
+        "lifted:review",
+        "low:review",
+        "pic:certain",
+        "right:certain",
+        "shape:review",
+        "tail:certain",
+        "toward:review",
+      ]);
+  });
+
   it("never fails text for certain while a picture in content of an ancestor loads", async () => {
     const key = `content-${crypto.randomUUID()}`;
     const held = `url("/__pomitka/hold/${key}")`;

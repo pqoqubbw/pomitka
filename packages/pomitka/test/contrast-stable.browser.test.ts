@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { start } from "../src";
 import { OPEN_MS } from "../src/core/opening";
-import { COVERED_REASON, VEIL_REASON } from "../src/core/reasons";
+import {
+  COVERED_REASON,
+  CROSSED_REASON,
+  VEIL_REASON,
+} from "../src/core/reasons";
 import { ARRIVE_MS, contrast } from "../src/rules/contrast";
 import { labelFor } from "../src/rules/label-for";
 import type { Engine } from "../src/watch/engine";
@@ -805,6 +809,70 @@ describe("contrast decided without the viewport", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       `words:contrast:review:${COVERED_REASON}`,
+    ]);
+  });
+
+  it.each([
+    ["dark", "light"],
+    ["light", "dark"],
+  ])(
+    "asks about words in a popover without a fill over another open popover, opened %s first",
+    async (...order) => {
+      const sheet =
+        "position:fixed;inset:0;margin:40px;width:200px;height:100px;padding:0;border:0";
+
+      document.body.innerHTML = `<div popover="manual" id="light" style="${sheet};background:none"><p id="pass" style="${TEXT}background:none;color:#345">Deny</p><p id="fail" style="${TEXT}background:none;color:#999">Allow</p><p id="own" style="${TEXT}color:#999">Later</p></div><div popover="manual" id="dark" style="${sheet};background:#024"></div><div popover="manual" id="host" style="${sheet};width:auto;height:auto;background:none"></div>`;
+
+      for (const id of [...order, "host"]) {
+        document.querySelector<HTMLElement>(`#${id}`)?.showPopover();
+      }
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual([
+        `fail:contrast:review:${CROSSED_REASON}`,
+        "own:contrast:certain:",
+        `pass:contrast:review:${CROSSED_REASON}`,
+      ]);
+
+      document.querySelector<HTMLElement>("#dark")?.hidePopover();
+
+      await expect
+        .poll(() => snapshot(engine))
+        .toStrictEqual(["fail:contrast:certain:", "own:contrast:certain:"]);
+    }
+  );
+
+  it("reads no gradient on a page that lost its height to a fixed body", async () => {
+    document.body.innerHTML = `<p id="gray" style="${TEXT}background:none;color:#666">Latest topics</p><p id="white" style="${TEXT}background:none;color:#fff">Pricing</p>`;
+
+    const lock = "position:fixed;inset:0;margin:0;background:";
+    const fill = "linear-gradient(#222,#333)";
+    const rows: string[][] = [];
+
+    try {
+      for (const css of [fill, `${fill} fixed`, `${fill} 0 0/50px 50px`]) {
+        document.body.style.cssText = lock + css;
+
+        // eslint-disable-next-line no-await-in-loop
+        const engine = await audit("aa", [contrast]);
+
+        engines.push(engine);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+        rows.push(snapshot(engine));
+      }
+    } finally {
+      document.body.removeAttribute("style");
+    }
+
+    expect(rows).toStrictEqual([
+      ["white:contrast:certain:"],
+      ["gray:contrast:certain:"],
+      ["gray:contrast:certain:"],
     ]);
   });
 

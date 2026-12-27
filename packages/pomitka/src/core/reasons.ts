@@ -19,6 +19,9 @@ const MEDIA_REASON = "the text sits over an image or video";
 const VEIL_REASON =
   "this layer dims the page, so text behind it is checked after it closes";
 
+const CROSSED_REASON =
+  "another open dialog or popover shares this spot, and the one opened last paints on top";
+
 const FALLBACK_REASON =
   "the role attribute lists fallback roles, and browsers differ in which one they use";
 
@@ -39,6 +42,7 @@ const GLYPHS: Readonly<RegExp> = /^[\p{Co}\s]+$/u;
 export {
   COVERED_LINE,
   COVERED_REASON,
+  CROSSED_REASON,
   FALLBACK_REASON,
   GLYPH_LINE,
   GLYPH_REASON,

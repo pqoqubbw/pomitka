@@ -2074,17 +2074,44 @@ const staysPut = (
         (STACKS_LINES.test(getComputedStyle(host).display) &&
           risesAway(style, pseudo)))));
 
+const PLAIN = /url\("(?:[^"\\]|\\.)*"\)|""/gu;
+
+const SPEAKS = /"|counter|quote/u;
+
+const floatsAside = (host: Element, style: CSSStyleDeclaration): boolean => {
+  const { display, fontSize, lineHeight, textIndent } = getComputedStyle(host);
+
+  return (
+    style.float !== "none" &&
+    style.position === "static" &&
+    unmoved(ownShift(style)) &&
+    style.translate === "none" &&
+    (style.offsetPath ?? "none") === "none" &&
+    style.shapeOutside === "none" &&
+    !SPEAKS.test(style.content.split(" / ")[0]?.replaceAll(PLAIN, "") ?? "") &&
+    STACKS_LINES.test(display) &&
+    FLOW_SIDES.every(
+      (side) =>
+        side === (style.float === "left" ? "marginLeft" : "marginRight") ||
+        px(style[side]) >= 0
+    ) &&
+    leadingNumber(textIndent) >= 0 &&
+    !(leadingNumber(lineHeight) < leadingNumber(fontSize))
+  );
+};
+
 const inFlow = (
   host: Element,
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
   gap: number | null
 ): boolean =>
-  IN_FLOW.has(style.position) &&
-  style.float === "none" &&
-  (style.offsetPath ?? "none") === "none" &&
-  ((gap === null && trailsLine(host, style, pseudo)) ||
-    staysPut(host, style, pseudo, gap));
+  floatsAside(host, style) ||
+  (IN_FLOW.has(style.position) &&
+    style.float === "none" &&
+    (style.offsetPath ?? "none") === "none" &&
+    ((gap === null && trailsLine(host, style, pseudo)) ||
+      staysPut(host, style, pseudo, gap)));
 
 const boxStyleOf = (
   host: Element,

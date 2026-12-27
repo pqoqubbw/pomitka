@@ -71,6 +71,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` knows that a modal dialog, a popover and a fullscreen element paint over the page whatever its `z-index` values are. On databank.com blocks that move on scroll turned a failing "Deny" button in the cookie dialog into a question, and words in a popover without a fill over a block with a `z-index` were not checked at all.
 - `contrast` asks once about a popup that dims a page whose `body` is `position: fixed`, the usual way to stop scrolling behind it on iOS. On chatplace.io it asked about every text under the popup.
 - `contrast` asks instead of failing when a carousel slide waits at 10% opacity to be shown and the carousel itself can take focus, as on hyperice.es. It took the whole carousel for a control and called about 60 texts failures.
+- `contrast` asks about text in an open dialog or popover without a fill of its own when another open one paints in the same spot. The one opened last is on top, and the page has no record of the order, so it used to pick one and could be wrong.
+- `contrast` keeps its answer for text beside a floated `::before` or `::after`, such as a quote mark or an icon that hangs in the margin.
+- `contrast` reads no gradient on the page while a fixed `body` leaves the page without height, because browsers don't paint it then.
 
 ## 0.0.4 (2026-12-26)
 
