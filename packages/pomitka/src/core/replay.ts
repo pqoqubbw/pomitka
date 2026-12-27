@@ -46,6 +46,7 @@ import {
   griddedBox,
   seatRects,
   parkedBox,
+  arriving,
   drawsContent,
   staysInItem,
   staysAside,
@@ -4554,7 +4555,7 @@ const boxlessFore = (
   const inChain = scene.inChain.has(node.el);
 
   return drawsContent(style)
-    ? inChain && clearOfText(scene, node, style, name)
+    ? inChain && !arriving(style) && clearOfText(scene, node, style, name)
     : bareFore(style, inChain);
 };
 

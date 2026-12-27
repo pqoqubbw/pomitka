@@ -100,7 +100,6 @@ import {
   outlines,
   paintedBox,
   paintsBox,
-  drawsContent,
   pseudoLook,
   besideRects,
   castBands,
@@ -9580,7 +9579,7 @@ const paintCoat = (style: CSSStyleDeclaration): Rgba[][] | null => {
 };
 
 const paintTones = (style: CSSStyleDeclaration): Rgba[] | null =>
-  drawsContent(style) ? null : (paintCoat(style)?.flat() ?? null);
+  paintCoat(style)?.flat() ?? null;
 
 const glowCoat = (
   node: Element,
@@ -11606,7 +11605,7 @@ const showsBeside = (style: CSSStyleDeclaration): boolean =>
   style.position !== "absolute" &&
   style.position !== "fixed" &&
   style.visibility === "visible" &&
-  (paintsBox(style) || drawsContent(style));
+  paintsBox(style);
 
 const standsOver = (
   node: Element,
@@ -11739,7 +11738,7 @@ const foreOf = (node: Element, text: DOMRect, ctx: RuleContext): Fore => {
     const tones = paintTones(style);
 
     if (tones === null || style.mixBlendMode !== "normal") {
-      return { aside: true, coat: null, swings: loops.size > 0 };
+      return { aside: false, coat: null, swings: loops.size > 0 };
     }
 
     coat.push(tones.map((tone) => fadeBy(tone, Number(style.opacity))));
@@ -17388,7 +17387,13 @@ const drawsNothing = (node: Element): boolean =>
     NO_CONTENT.has(getComputedStyle(node, pseudo).content)
   );
 
-const isSlot = (node: Element): boolean => {
+const fillsParent = (node: Element, ctx: RuleContext): boolean => {
+  const parent = flatParentOf(node);
+
+  return parent !== null && boxHolds(rectOf(node, ctx), rectOf(parent, ctx));
+};
+
+const isSlot = (node: Element, ctx: RuleContext): boolean => {
   if (!SLOTS.has(node.localName)) {
     return false;
   }
@@ -17397,7 +17402,7 @@ const isSlot = (node: Element): boolean => {
 
   return (
     style.position === "absolute" &&
-    style.aspectRatio !== "auto" &&
+    (style.aspectRatio !== "auto" || fillsParent(node, ctx)) &&
     (style.zIndex === "auto" || style.zIndex === "0") &&
     style.visibility === "visible" &&
     !HUMAN_TEXT.test(node.textContent ?? "") &&
@@ -17411,7 +17416,9 @@ const slotsIn = (parent: Element, ctx: RuleContext): readonly Element[] => {
     "contrast:slots",
     () => new Map<Element, readonly Element[]>()
   );
-  const slots = known.get(parent) ?? [...parent.children].filter(isSlot);
+  const slots =
+    known.get(parent) ??
+    [...parent.children].filter((node) => isSlot(node, ctx));
 
   known.set(parent, slots);
 
@@ -17437,7 +17444,7 @@ const floorBetween = (
   return false;
 };
 
-const overSlot = (el: Element, ctx: RuleContext): boolean => {
+const slotUnder = (el: Element, ctx: RuleContext): Element | null => {
   const rect = rectOf(el, ctx);
 
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
@@ -17451,7 +17458,7 @@ const overSlot = (el: Element, ctx: RuleContext): boolean => {
       style.position === "fixed" ||
       style.position === "sticky"
     ) {
-      return false;
+      return null;
     }
 
     if (
@@ -17463,18 +17470,52 @@ const overSlot = (el: Element, ctx: RuleContext): boolean => {
           !floorBetween(slot, at, rect, ctx)
       )
     ) {
-      return true;
+      return parent;
     }
   }
 
-  return false;
+  return null;
+};
+
+const floorTone = (from: Element, ctx: RuleContext): Rgba => {
+  for (let at: Element | null = from; at !== null; at = flatParentOf(at)) {
+    const { bg } = readLayer(at, ctx);
+
+    if (bg.a >= 1) {
+      return bg;
+    }
+  }
+
+  return WHITE;
 };
 
 const mayGetPicture = (
   el: Element,
   found: Finding,
   ctx: RuleContext
-): boolean => Number(found.data?.ratio) < BLANK_RATIO && overSlot(el, ctx);
+): boolean => {
+  const holder = slotUnder(el, ctx);
+  const ink = parseColor(String(found.data?.fg ?? ""))?.rgba;
+
+  return (
+    holder !== null &&
+    (Number(found.data?.ratio) < BLANK_RATIO ||
+      (ink !== undefined &&
+        contrastRatio(ink, floorTone(holder, ctx)) < BLANK_RATIO))
+  );
+};
+
+const HOLLOW = new WeakSet<Element>();
+
+const stillAsked = (el: Element, found: Finding, ctx: RuleContext): boolean => {
+  if (mayGetPicture(el, found, ctx)) {
+    HOLLOW.add(el);
+  } else if (!LAST.held) {
+    HOLLOW.delete(el);
+  }
+
+  return HOLLOW.has(el);
+};
 
 const asked = (found: Finding | null): Finding | null =>
   found?.tier === "certain" ? unlaidOf(found) : found;
@@ -17514,7 +17555,7 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
       return asked(found);
     }
 
-    if (mayGetPicture(el, found, ctx)) {
+    if (stillAsked(el, found, ctx)) {
       return { ...found, reason: SLOT_REASON, tier: "review" };
     }
 

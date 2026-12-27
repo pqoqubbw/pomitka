@@ -39,6 +39,9 @@ const overBox = (box: string, color: string, verdict: string): string => `
     <p style="position: absolute; left: 20px; top: 20px; margin: 0; color: ${color}" ${verdict}>Onboarding meeting</p>
   </div>`;
 
+const card = (layers: string, color: string, verdict: string): string =>
+  `<div style="position: relative; height: 120px; margin: 10px; background: #f6f6f6">${layers}<p style="position: relative; margin: 0; padding: 20px; color: ${color}" ${verdict}>Stop defending mobile</p></div>`;
+
 const PANES = `
   <style>
     .panes { position: relative; display: flex; gap: 4px; padding: 4px; background: #030712; }
@@ -325,5 +328,42 @@ describe("contrast on patterns reduced from real pages", () => {
     await settle(engine);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("iverify.io light words over an empty layer that gets its canvas on scroll", async () => {
+    const layer = '<div style="position: absolute; inset: 0"></div>';
+
+    document.body.innerHTML = `<section style="font: 600 18px/24px Arial">
+      ${card('<div id="layer" style="position: absolute; inset: 0; z-index: 0"><div><div style="position: absolute; inset: 0"></div></div></div>', "#fff", `id="words" ${UNSURE}`)}
+      ${card(`${layer}<div style="position: absolute; inset: 0; background: rgba(22, 22, 26, 0.4)"></div>`, "#fff", UNSURE)}
+      ${card(layer, "rgb(170, 170, 170)", FAILS)}
+      ${card('<div style="position: absolute; left: 0; top: 0; width: 60px; height: 60px"></div>', "#fff", FAILS)}
+      ${card("", "#fff", FAILS)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    const canvas = document.createElement("canvas");
+    const paint = canvas.getContext("2d");
+
+    canvas.style.cssText = "display: block; width: 100%; height: 100%";
+    paint?.fillRect(0, 0, canvas.width, canvas.height);
+    document.querySelector("#layer")?.replaceChildren(canvas);
+    await engine.flushNow();
+
+    const certain = [...engine.issues.values()].filter(
+      ({ el, tier }) => el.id === "words" && tier === "certain"
+    );
+
+    expect(certain).toStrictEqual([]);
+
+    await settle(engine);
+
+    expect([...engine.issues.values()].map(({ el }) => el.id)).not.toContain(
+      "words"
+    );
   });
 });

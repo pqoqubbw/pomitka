@@ -40,7 +40,7 @@ import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
 import { inGecko, isolates, ITEM, levelOf, stacks, holdsSunk } from "./order";
 import { pinsAt } from "./pinned";
-import { markAlpha, sizeOf } from "./pixels";
+import { awaitsPicture, markAlpha, sizeOf } from "./pixels";
 import {
   everlasting,
   frameOf,
@@ -5169,6 +5169,23 @@ const DRAWN_CONTENT =
 const drawsContent = ({ content }: CSSStyleDeclaration): boolean =>
   DRAWN_CONTENT.test(content.split(" / ")[0]?.replaceAll(QUOTED, "") ?? "");
 
+const arriving = (style: CSSStyleDeclaration): boolean =>
+  drawsContent(style) &&
+  (style.width === "0px" || style.height === "0px") &&
+  awaitsPicture(style.content);
+
+const UNSIZED_REACH = 10_000;
+
+const contentRect = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect =>
+  arriving(style)
+    ? new DOMRect(
+        rect.left - UNSIZED_REACH,
+        rect.top - UNSIZED_REACH,
+        rect.width + UNSIZED_REACH * 2,
+        rect.height + UNSIZED_REACH * 2
+      )
+    : rect;
+
 const boxFills = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -5205,7 +5222,7 @@ const boxFills = (
         ...[
           ...patches,
           ...(recolors(style) || drawsContent(style)
-            ? [{ color: null, rect }]
+            ? [{ color: null, rect: contentRect(style, rect) }]
             : []),
           ...bands.map((band) => ({ color: null, rect: band })),
         ].map((patch): Patch => ({ ...patch, curve: curves.fill })),
@@ -6231,6 +6248,7 @@ export {
   staysInItem,
   paintedBox,
   paintsBox,
+  arriving,
   drawsContent,
   haloBounds,
   haloSheets,

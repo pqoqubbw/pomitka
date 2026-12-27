@@ -1039,6 +1039,8 @@ describe("contrast with pseudo-element fills", () => {
         section p { margin: 0; color: #aebccc; }
         .under p { position: relative; }
         .url::before { content: ${picture(900, 60)}; position: absolute; left: 0; top: 0; }
+        .dense::before { content: image-set(${picture(900, 60)} 1x, ${picture(900, 60)} 2x); position: absolute; left: 0; top: 0; }
+        .pulled::before { content: ${picture(900, 60)}; display: block; margin-bottom: -66px; }
         .named::before { content: ${picture(900, 60)} / "Waves"; position: absolute; left: 0; top: 0; }
         .drawn::before { content: linear-gradient(#102030, #102030); position: absolute; left: 0; top: 0; width: 400px; height: 60px; }
         .stacked { display: grid; }
@@ -1053,6 +1055,8 @@ describe("contrast with pseudo-element fills", () => {
         #inline::before { content: ${picture(16, 16)}; margin-right: 6px; }
       </style>
       <section class="under url"><p id="url">Read our guide</p></section>
+      <section class="under dense"><p id="dense">Read our guide</p></section>
+      <section class="under pulled"><p id="pulled">Read our guide</p></section>
       <section class="under named"><p id="named">Read our guide</p></section>
       <section class="under drawn"><p id="drawn">Read our guide</p></section>
       <section class="under stacked"><p id="stacked">Read our guide</p></section>
@@ -1067,16 +1071,24 @@ describe("contrast with pseudo-element fills", () => {
     engines.push(engine);
     await engine.flushNow();
 
-    expect(snapshot(engine)).toStrictEqual([
-      "drawn:review:a pseudo-element paints over or under the text",
-      "far:certain:",
-      "inline:certain:",
-      "named:review:a pseudo-element paints over or under the text",
-      "row:certain:",
-      "stacked:review:a pseudo-element paints over or under the text",
-      "url:review:a pseudo-element paints over or under the text",
-      "words:certain:",
-    ]);
+    await expect
+      .poll(() =>
+        [...engine.issues.values()]
+          .map((issue) => `${issue.el.id}:${issue.tier}`)
+          .toSorted()
+      )
+      .toStrictEqual([
+        "dense:review",
+        "drawn:review",
+        "far:certain",
+        "inline:certain",
+        "named:review",
+        "pulled:review",
+        "row:certain",
+        "stacked:review",
+        "url:review",
+        "words:certain",
+      ]);
   });
 
   it("reads the pseudo-element of a wrapper with display: contents", async () => {

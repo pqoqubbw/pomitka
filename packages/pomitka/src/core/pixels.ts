@@ -1113,6 +1113,48 @@ const loadSize = async (url: string): Promise<boolean> => {
   return true;
 };
 
+const DENSITY = /url\("(?<url>[^"]+)"\)\s+(?<scale>[\d.]+)(?:dppx|x)/gu;
+
+const NAMED_URL = /url\("(?<url>[^"]+)"\)/u;
+
+const shownUrl = (content: string): string | undefined => {
+  const options = [...content.matchAll(DENSITY)]
+    .map(({ groups }) => ({ scale: Number(groups?.scale), url: groups?.url }))
+    .toSorted((a, b) => a.scale - b.scale);
+
+  return (
+    options.find(({ scale }) => scale >= devicePixelRatio)?.url ??
+    options.at(-1)?.url ??
+    NAMED_URL.exec(content)?.groups?.url
+  );
+};
+
+const ARRIVED = new Map<string, boolean>();
+
+const arrive = async (url: string): Promise<void> => {
+  const img = DOC.createTag(document, "img");
+
+  img.src = url;
+  await img.decode().catch(() => null);
+  ARRIVED.set(url, true);
+  rescanReaders(url);
+};
+
+const awaitsPicture = (content: string): boolean => {
+  const url = shownUrl(content);
+
+  if (url === undefined || ARRIVED.size >= MAX_TONES) {
+    return false;
+  }
+
+  if (!ARRIVED.has(url)) {
+    ARRIVED.set(url, false);
+    void arrive(url);
+  }
+
+  return ARRIVED.get(url) === false;
+};
+
 const loadTone = async (url: string): Promise<void> => {
   await copiedFor(url, url);
 
@@ -1751,6 +1793,7 @@ export {
   imagesLoading,
   LATE,
   markAlpha,
+  awaitsPicture,
   noteImages,
   pageCopy,
   pause,
