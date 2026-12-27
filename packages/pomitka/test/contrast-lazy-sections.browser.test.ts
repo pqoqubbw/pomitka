@@ -325,6 +325,12 @@ describe("contrast in a section the browser has not laid out yet", () => {
     ["in a flex row, without a width yet", "display: flex", "", "0 900px"],
     ["in a float", "", "float: left", "200px 900px"],
     ["that fits its content", "", "", "200px 900px; width: fit-content"],
+    [
+      "in a column that lines up its items at the start",
+      "display: flex; flex-direction: column; align-items: flex-start",
+      "",
+      "200px 900px",
+    ],
   ])(
     "asks about light words past the side of a dark section that can widen, then passes them: %s",
     async (_, outer, inner, size) => {
@@ -342,6 +348,18 @@ describe("contrast in a section the browser has not laid out yet", () => {
       expect(seen).toStrictEqual([["t:review"], [], []]);
     }
   );
+
+  it("fails light words past the side of a dark section that fills its column", async () => {
+    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
+      <div style="display: flex; flex-direction: column; max-width: 240px"><section style="content-visibility: auto; contain-intrinsic-size: 200px 900px; ${NAVY}">
+        <p id="t" style="margin: 0; padding-left: 250px; white-space: nowrap; color: ${WHITE}">Words that sit here</p>
+      </section></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(tiers()).toStrictEqual(["t:certain"]);
+  });
 
   it("asks about light words beside a section in a shadow root, then passes them", async () => {
     document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>

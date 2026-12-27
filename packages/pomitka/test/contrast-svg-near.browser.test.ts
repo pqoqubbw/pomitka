@@ -177,13 +177,13 @@ describe("a large drawing under a text", () => {
         REVIEW
       ),
     ],
-    [
-      "a drawing that rises inside an upside-down box",
+    ...["transform: scaleY(-1)", "scale: 1 -1", "rotate: 180deg"].map((css) => [
+      `a drawing that rises inside a box with ${css}`,
       `${FRAMES}<div style="position: relative; width: 400px; height: 240px; background: rgb(255, 255, 255)">
-        <div style="position: absolute; inset: 0; transform: scaleY(-1)"><div style="animation: lift 6s infinite"><svg aria-hidden="true" viewBox="0 0 400 240" style="display: block; width: 400px; height: 240px">${mark("", 'x="60" y="120" width="40" height="20"')}</svg></div></div>
+        <div style="position: absolute; inset: 0; ${css}"><div style="animation: lift 6s infinite"><svg aria-hidden="true" viewBox="0 0 400 240" style="display: block; width: 400px; height: 240px">${mark("", 'x="180" y="120" width="40" height="20"')}</svg></div></div>
         ${text(REVIEW)}
       </div>`,
-    ],
+    ]),
     [
       "a mark that drops onto the text",
       animated(mark("animation: drop 6s infinite"), REVIEW),

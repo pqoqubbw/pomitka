@@ -386,19 +386,50 @@ const inkOver = (el: Element, rect: DOMRect): boolean =>
 
 const MOVED = ["transform", "translate", "scale", "rotate"] as const;
 
-const drawnPseudo = (el: Element): boolean =>
-  PSEUDOS.some((pseudo) => {
-    const p = getComputedStyle(el, pseudo);
+const FREE: ReadonlySet<string> = new Set(["absolute", "fixed"]);
 
-    return (
+const paintedPseudos = (el: Element): CSSStyleDeclaration[] =>
+  PSEUDOS.map((pseudo) => getComputedStyle(el, pseudo)).filter(
+    (p) =>
       p.content !== "none" &&
       p.content !== "normal" &&
       p.display !== "none" &&
-      (p.position === "absolute" || p.position === "fixed") &&
       boxPaints(p) &&
       !unseen(p)
-    );
-  });
+  );
+
+const drawnPseudo = (el: Element): boolean =>
+  paintedPseudos(el).some((p) => FREE.has(p.position));
+
+const RUNS: ReadonlySet<string> = new Set(["auto", "scroll"]);
+
+const movesIn = (host: Element, el: Element): boolean => {
+  for (let at: Element | null = el; at && at !== host; at = flatParentOf(at)) {
+    const { overflowX, overflowY, position } = getComputedStyle(at);
+
+    if (
+      RUNS.has(overflowX) ||
+      RUNS.has(overflowY) ||
+      position === "fixed" ||
+      position === "sticky"
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const pseudoMeets = (host: Element, el: Element): boolean =>
+  paintedPseudos(host).some(
+    (p) =>
+      p.position !== "absolute" ||
+      movesIn(host, el) ||
+      meets(
+        boxOf(reachOfPseudo(host, "absolute", p)),
+        boxOf(el.getBoundingClientRect())
+      )
+  );
 
 const pseudoReach = (el: Element): DOMRect[] =>
   PSEUDOS.flatMap((pseudo) => {
@@ -6728,6 +6759,8 @@ const mightBeHidden = (
 export type { Harmless, Layer };
 export {
   drawnPseudo,
+  paintedPseudos,
+  pseudoMeets,
   sealsUp,
   stirAnew,
   quietIn,

@@ -8,7 +8,7 @@ import {
   WHITE,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { drawnPseudo, mightBeCovered } from "../core/cover";
+import { mightBeCovered, paintedPseudos, pseudoMeets } from "../core/cover";
 import { DOC } from "../core/doc";
 import {
   cutAway,
@@ -141,7 +141,7 @@ const upward = <T>(
   const line: Element[] = [];
   let result = end;
 
-  for (let node = from; node; node = parentOf(node)) {
+  for (let node = from; node; node = flatParentOf(node)) {
     const known = memo.get(node);
 
     if (known !== undefined) {
@@ -182,12 +182,22 @@ const plainCanvas = (): Rgba | null => {
     : null;
 };
 
-const backdropAt = (
-  node: Element | null,
-  memo: Map<Element, Rgba | null>
-): Rgba | null => {
+type Ground = { color: Rgba | null; hosts: readonly Element[] };
+
+const LENGTHS = /-?[\d.]+(?=px)/gu;
+
+const MAX_RING = 4;
+
+const shadesInside = (shadow: string): boolean =>
+  shadow.includes("inset") &&
+  visibleShadow(shadow) &&
+  (shadow.match(LENGTHS) ?? []).some(
+    (length) => Math.abs(Number(length)) > MAX_RING
+  );
+
+const groundAt = (node: Element | null, memo: Map<Element, Ground>): Ground => {
   if (node === null) {
-    return plainCanvas();
+    return { color: plainCanvas(), hosts: [] };
   }
 
   const known = memo.get(node);
@@ -198,16 +208,23 @@ const backdropAt = (
 
   const style = getComputedStyle(node);
   const color = parseColor(style.backgroundColor)?.rgba;
-  let found: Rgba | null = null;
+  let found: Ground = { color: null, hosts: [] };
 
   if (
     style.backgroundImage === "none" &&
     color !== undefined &&
-    !drawnPseudo(node)
+    !shadesInside(style.boxShadow)
   ) {
-    const under = color.a === 1 ? color : backdropAt(flatParentOf(node), memo);
+    const under =
+      color.a === 1 ? { color, hosts: [] } : groundAt(flatParentOf(node), memo);
 
-    found = under && (color.a === 0 ? under : blend(color, under));
+    found = {
+      color:
+        under.color &&
+        (color.a === 0 ? under.color : blend(color, under.color)),
+      hosts:
+        paintedPseudos(node).length > 0 ? [...under.hosts, node] : under.hosts,
+    };
   }
 
   memo.set(node, found);
@@ -215,11 +232,16 @@ const backdropAt = (
   return found;
 };
 
-const backdropOf = (el: Element, ctx: RuleContext): Rgba | null =>
-  backdropAt(
-    el,
-    ctx.pass(BACKDROPS, () => new Map<Element, Rgba | null>())
+const backdropOf = (block: Element, ctx: RuleContext): Rgba | null => {
+  const { color, hosts } = groundAt(
+    block,
+    ctx.pass(BACKDROPS, () => new Map<Element, Ground>())
   );
+
+  return color === null || hosts.some((host) => pseudoMeets(host, block))
+    ? null
+    : color;
+};
 
 const skippedPlace = (node: Element): true | undefined =>
   matchesOf(node, SKIPPED_PLACES) ? true : undefined;
@@ -328,10 +350,18 @@ const decoratedAbove = (el: Element, ctx: RuleContext): boolean =>
     false
   );
 
-const tintedHere = (node: Element): true | undefined => {
-  const { filter, mixBlendMode } = getComputedStyle(node);
+const DROPS = /^(?:\s*drop-shadow\((?:[^()]|\([^()]*\))*\))+$/u;
 
-  return inertFilter(filter) && mixBlendMode === "normal" ? undefined : true;
+const onlyDrops = ({ backgroundColor, filter }: CSSStyleDeclaration): boolean =>
+  DROPS.test(filter) && parseColor(backgroundColor)?.rgba.a === 1;
+
+const tintedHere = (node: Element): true | undefined => {
+  const style = getComputedStyle(node);
+
+  return style.mixBlendMode === "normal" &&
+    (inertFilter(style.filter) || onlyDrops(style))
+    ? undefined
+    : true;
 };
 
 const tintedAbove = (el: Element, ctx: RuleContext): boolean =>
