@@ -167,13 +167,18 @@ const LABEL_IN_NAME: EdgeCase[] = [
   ),
   edge(
     "link with an arrow typed as an angle bracket beside its words",
-    '<a id="a" href="/x" aria-label="Annual report">Read more &gt;</a><a id="b" href="/x" aria-label="Annual report">Learn more <span>&gt;&gt;</span></a><a id="c" href="/x" aria-label="Go home">&lt; Back</a><button id="d" aria-label="Generate a form"><span>&lt;</span><span>form</span><span>&gt;</span></button><button id="e" aria-label="Generate a form">total = price</button>',
+    '<a id="a" href="/x" aria-label="Annual report">Read more &gt;</a><a id="b" href="/x" aria-label="Annual report">Learn more <span>&gt;&gt;</span></a><a id="c" href="/x" aria-label="Go home">&lt; Back</a><button id="d" aria-label="Generate a form"><span>&lt;</span><span>form</span><span>&gt;</span></button><button id="e" aria-label="Generate a form">total = price</button><a id="f" href="/x" aria-label="Annual report">&gt; Read more</a><a id="g" href="/x" aria-label="Annual report">-&gt; Read more</a><a id="h" href="/x" aria-label="Go home">&lt; Back &gt;</a><a id="i" href="/x" aria-label="Annual report">Read more &gt; &gt;</a><button id="j" aria-label="Copy the command">&lt;Button variant</button>',
     {
       "#a": "certain",
       "#b": "certain",
       "#c": "certain",
       "#d": "none",
       "#e": "none",
+      "#f": "certain",
+      "#g": "certain",
+      "#h": "certain",
+      "#i": "certain",
+      "#j": "none",
     },
     "an arrow at one end of a label is no code"
   ),

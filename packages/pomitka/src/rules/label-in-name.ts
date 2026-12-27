@@ -164,9 +164,13 @@ const PSEUDO_TEXT = /[\p{L}\p{N}]/u;
 
 const CODE = /[{}<>=\\]|:\/\//u;
 
-const ARROW_AHEAD = /\s*[=-]*>+\s*$/u;
+const ARROW = "(?:<+[=-]*|[=-]*>+)";
 
-const ARROW_BACK = /^\s*<+[=-]*\s*/u;
+const ARROWS_BEFORE = new RegExp(`^\\s*(?:${ARROW}\\s+)+`, "u");
+
+const ARROWS_AFTER = new RegExp(`(?:\\s+${ARROW})+\\s*$`, "u");
+
+const ARROW_ATTACHED = /[=-]*>+\s*$/u;
 
 const CLOSE_GLYPH = /^[xX]$/u;
 
@@ -628,16 +632,14 @@ const showsState = (el: Element, role: string): boolean =>
 const shortCaps = (words: readonly Word[], { caps }: Collect): boolean =>
   caps && words.length === 1 && (words[0]?.raw.length ?? 0) <= SHORT_CAPS;
 
-const withoutArrow = (text: string): string => {
-  if (!text.includes("<")) {
-    return text.replace(ARROW_AHEAD, "");
-  }
+const withoutArrows = (text: string): string => {
+  const bare = text.replace(ARROWS_BEFORE, "").replace(ARROWS_AFTER, "");
 
-  return text.includes(">") ? text : text.replace(ARROW_BACK, "");
+  return bare.includes("<") ? bare : bare.replace(ARROW_ATTACHED, "");
 };
 
 const holdsCode = ({ pieces }: Collect): boolean =>
-  CODE.test(withoutArrow(pieces.map(({ text }) => text).join("")));
+  CODE.test(withoutArrows(pieces.map(({ text }) => text).join("")));
 
 const unspoken = (words: readonly Word[], state: Collect): boolean =>
   closeGlyph(words) || shortCaps(words, state) || holdsCode(state);

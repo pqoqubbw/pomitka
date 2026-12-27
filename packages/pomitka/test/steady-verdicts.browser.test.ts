@@ -525,6 +525,15 @@ describe("findings that follow the page without a rescan", () => {
       },
     ],
     [
+      "a stylesheet in the body",
+      (): void => {
+        const sheet = document.createElement("style");
+
+        sheet.textContent = "#disc{background:#fff!important}";
+        document.body.append(sheet);
+      },
+    ],
+    [
       "a removed layer",
       (): void => {
         byId("disc").remove();

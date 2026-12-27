@@ -218,6 +218,9 @@ const gapsTo = (rect: DOMRect, area: DOMRect): readonly Corner[] => [
   [area.left - rect.left, rect.bottom - area.bottom],
 ];
 
+const clearOfCorner = ([rx, ry]: Corner, x: number, y: number): boolean =>
+  x >= rx || y >= ry || Math.hypot((rx - x) / rx, (ry - y) / ry) <= 1;
+
 const withinCorners = (
   rect: DOMRect,
   corners: readonly Corner[],
@@ -225,10 +228,10 @@ const withinCorners = (
 ): boolean => {
   const near = gapsTo(rect, area);
 
-  return corners.every(([rx, ry], index) => {
+  return corners.every((corner, index) => {
     const [x, y] = near[index] ?? SHARP;
 
-    return x >= rx || y >= ry || Math.hypot((rx - x) / rx, (ry - y) / ry) <= 1;
+    return clearOfCorner(corner, x, y);
   });
 };
 
@@ -600,9 +603,38 @@ const imageMisses = (
   );
 };
 
+const zoomOfPseudo = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): [across: number, down: number] => {
+  const [width, height] = sizeOfPseudo(style);
+
+  return [
+    width > 0 ? rect.width / width : 1,
+    height > 0 ? rect.height / height : 1,
+  ];
+};
+
+const boxInScaled = (
+  rect: DOMRect,
+  style: CSSStyleDeclaration,
+  kind: string
+): DOMRect => {
+  const [across, down] = zoomOfPseudo(style, rect);
+  const laid = new DOMRect(0, 0, rect.width / across, rect.height / down);
+  const box = boxIn(laid, style, kind);
+
+  return new DOMRect(
+    rect.left + box.left * across,
+    rect.top + box.top * down,
+    box.width * across,
+    box.height * down
+  );
+};
+
 const patchesOf = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
   const bg = parseColor(style.backgroundColor);
-  const clip = boxIn(
+  const clip = boxInScaled(
     rect,
     style,
     argsOfList(style.backgroundClip)[0] ?? "border-box"
@@ -2965,7 +2997,25 @@ const insetEnds = (part: string): (Rgba | null)[] => {
   return parsed === null || parsed.outOfGamut ? [null] : endsOf(parsed.rgba);
 };
 
-const shadowPatches = (shadow: string, rect: DOMRect, rim = 0): Patch[] =>
+const lengthsOf = (part: string): number[] =>
+  (part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []).map((value) =>
+    leadingNumber(value)
+  );
+
+const insetDepth = (part: string): number => {
+  const [x = 0, y = 0, blur = 0, spread = 0] = lengthsOf(part);
+
+  return Math.abs(spread) + blur + Math.max(Math.abs(x), Math.abs(y));
+};
+
+type Hollow = (depth: number) => Fill["curve"];
+
+const shadowPatches = (
+  shadow: string,
+  rect: DOMRect,
+  rim = 0,
+  hollow: Hollow | null = null
+): Patch[] =>
   shadow === "none"
     ? []
     : shadow.split(SHADOW_SPLIT).flatMap((part, shade): Patch[] => {
@@ -2973,24 +3023,31 @@ const shadowPatches = (shadow: string, rect: DOMRect, rim = 0): Patch[] =>
           return [];
         }
 
-        const [x = 0, y = 0, blur = 0, spread = 0] = (
-          part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
-        ).map(leadingNumber);
-
         if (part.includes("inset")) {
-          const width =
-            Math.abs(spread) + blur + Math.max(Math.abs(x), Math.abs(y));
+          const width = insetDepth(part);
 
           return width > 0
-            ? insetEnds(part).flatMap((color, end) =>
-                ring(rect, width + rim).map((band) => ({
+            ? insetEnds(part).flatMap((color, end) => [
+                ...ring(rect, width + rim).map((band) => ({
                   color,
                   rect: band,
                   shade: shade * 2 + end,
-                }))
-              )
+                })),
+                ...(hollow === null
+                  ? []
+                  : [
+                      {
+                        color,
+                        curve: hollow(width + rim),
+                        rect,
+                        shade: shade * 2 + end,
+                      },
+                    ]),
+              ])
             : [];
         }
+
+        const [x = 0, y = 0, blur = 0, spread = 0] = lengthsOf(part);
 
         return outside(rect, x, y, spread + blur).map((band) => ({
           color: null,
@@ -4173,7 +4230,11 @@ const cornerTrims = ([top, right, bottom, left]: Trim): readonly Corner[] => [
   [left, bottom],
 ];
 
-type Curves = { fill: Fill["curve"]; rim: Fill["curve"] };
+type Curves = {
+  fill: Fill["curve"];
+  hollow: Hollow | null;
+  rim: Fill["curve"];
+};
 
 const curvesOf = (
   style: CSSStyleDeclaration,
@@ -4181,17 +4242,20 @@ const curvesOf = (
   shift: Shift
 ): Curves => {
   if (style.borderRadius === "0px") {
-    return { fill: null, rim: null };
+    return { fill: null, hollow: null, rim: null };
   }
 
   if (turned(shift)) {
-    return { fill: () => "edge", rim: () => "edge" };
+    return {
+      fill: () => "edge",
+      hollow: () => () => "edge",
+      rim: () => "edge",
+    };
   }
 
   const [width, height] = sizeOfPseudo(style);
   const corners = cornersOf(style, width, height);
-  const across = width > 0 ? rect.width / width : 1;
-  const down = height > 0 ? rect.height / height : 1;
+  const [across, down] = zoomOfPseudo(style, rect);
   const mirrored = shift[0] < 0 || shift[3] < 0;
 
   const roundAt = (trim: Trim): Corner[] => {
@@ -4211,16 +4275,17 @@ const curvesOf = (
 
   const outer = roundAt(NO_TRIM);
 
+  const trimmedAt = (trim: Trim): Trim => {
+    const [top, right, bottom, left] = trim;
+    const most = Math.max(...trim);
+
+    return mirrored
+      ? [most * down, most * across, most * down, most * across]
+      : [top * down, right * across, bottom * down, left * across];
+  };
+
   const holdsAt = (trim: Trim): ((text: DOMRect) => boolean) => {
-    const [top, right, bottom, left] = mirrored
-      ? trim.map(() => Math.max(...trim))
-      : trim;
-    const box = shrink(rect, [
-      (top ?? 0) * down,
-      (right ?? 0) * across,
-      (bottom ?? 0) * down,
-      (left ?? 0) * across,
-    ]);
+    const box = shrink(rect, trimmedAt(trim));
     const round = roundAt(trim);
 
     return (text) => covers(box, text) && withinCorners(box, round, text);
@@ -4228,8 +4293,31 @@ const curvesOf = (
 
   const missed = (text: DOMRect): boolean =>
     !mirrored && outsideCorners(rect, outer, text);
+
+  const bendAt = (trim: Trim): Fill["curve"] => {
+    const box = shrink(rect, trimmedAt(trim));
+    const round = roundAt(trim);
+
+    return (text) => {
+      const near = gapsTo(rect, text);
+      const inner = gapsTo(box, text);
+      const bent = outer.some(([rx, ry], index) => {
+        const [x, y] = near[index] ?? SHARP;
+        const [ix, iy] = inner[index] ?? SHARP;
+
+        return (
+          x < rx &&
+          y < ry &&
+          !(ix >= 0 && iy >= 0 && clearOfCorner(round[index] ?? SHARP, ix, iy))
+        );
+      });
+
+      return bent && !missed(text) ? "edge" : "out";
+    };
+  };
+
   const onFill = holdsAt(deepestClip(style));
-  const inRim = holdsAt(trimOf(style, "border"));
+  const borders = trimOf(style, "border");
 
   return {
     fill: (text) => {
@@ -4239,18 +4327,23 @@ const curvesOf = (
 
       return onFill(text) ? "in" : "edge";
     },
-    rim: (text) => (missed(text) || inRim(text) ? "out" : "edge"),
+    hollow: (depth) => {
+      const [top, right, bottom, left] = borders;
+
+      return bendAt([top + depth, right + depth, bottom + depth, left + depth]);
+    },
+    rim: bendAt(borders),
   };
 };
 
 const castPatches = (
   style: CSSStyleDeclaration,
   rect: DOMRect,
-  plain: boolean,
-  pulse: Halo | null
+  { hollow }: Curves,
+  { plain, pulse }: { plain: boolean; pulse: Halo | null }
 ): Patch[] =>
   pulse === null
-    ? shadowPatches(style.boxShadow, rect).map((patch) => ({
+    ? shadowPatches(style.boxShadow, rect, 0, hollow).map((patch) => ({
         ...patch,
         color: plain ? patch.color : null,
       }))
@@ -5111,7 +5204,7 @@ const boxFills = (
         ...(curves.rim !== null && bands.length > 0
           ? [{ color: null, curve: curves.rim, rect }]
           : []),
-        ...castPatches(style, rect, plain, pulse),
+        ...castPatches(style, rect, curves, { plain, pulse }),
       ],
       (plain || masked) && style.clipPath !== "none" ? clips : null
     ),

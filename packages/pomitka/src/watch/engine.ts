@@ -915,6 +915,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let mutations = 0;
   let removals = 0;
   let restyledAll = Number.NEGATIVE_INFINITY;
+  let lastWidth = win.innerWidth;
   const pageAborts = new Map<boolean, number>();
   let visits = 0;
   let groupStarts: number[] = [];
@@ -3882,10 +3883,6 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (record.type !== "attributes") {
       full = true;
-
-      if (changesSheet(record)) {
-        restyledAll = tick();
-      }
     }
 
     schedule();
@@ -4161,6 +4158,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (!el || isOwn(el) || onlyOwn(record)) {
       return;
+    }
+
+    if (record.type !== "attributes" && changesSheet(record)) {
+      restyledAll = tick();
     }
 
     mutations += 1;
@@ -4510,7 +4511,8 @@ const createEngine = (options: EngineOptions): Engine => {
     window.clearTimeout(resizeTimer);
 
     resizeTimer = window.setTimeout(() => {
-      rescanFor("resize");
+      rescanFor("resize", win.innerWidth !== lastWidth);
+      lastWidth = win.innerWidth;
     }, RESIZE_MS);
   };
 

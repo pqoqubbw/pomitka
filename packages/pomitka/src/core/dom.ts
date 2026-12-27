@@ -235,14 +235,21 @@ const clipsAll = (style: CSSStyleDeclaration): boolean =>
   shut(style.getPropertyValue("clip")) || shut(style.clipPath);
 
 const clippedAway = (style: CSSStyleDeclaration): boolean =>
-  style.position !== "static" &&
-  style.position !== "relative" &&
-  clipsAll(style);
+  shut(style.clipPath) ||
+  (style.position !== "static" &&
+    style.position !== "relative" &&
+    shut(style.getPropertyValue("clip")));
+
+const RAISED = "dialog:modal, :popover-open, :fullscreen";
 
 const cutAway = (el: Element): boolean => {
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     if (clippedAway(getComputedStyle(at))) {
       return true;
+    }
+
+    if (matchesOf(at, RAISED)) {
+      return false;
     }
   }
 
