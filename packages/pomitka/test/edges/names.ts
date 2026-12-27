@@ -78,6 +78,12 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "the first shortens the words of its name"
   ),
   edge(
+    "one letter cut off by a hyphen or an apostrophe",
+    '<a id="a" href="/m" aria-label="Mens running shoes">Men\'s Shoes</a><a id="b" href="/e" aria-label="Send an email to us now">Send e-mail now</a><button id="c" aria-label="Cannot sign in">Can’t sign in?</button>',
+    { "#a": "none", "#b": "none", "#c": "none" },
+    "the letter belongs to the word beside it, so it is no article"
+  ),
+  edge(
     "label with an article in it (trinityhealthmichigan.org)",
     '<a id="a" href="/s" aria-label="Search services">Find a Service</a><a id="b" href="/s" aria-label="Find services">Find a service</a><a id="c" href="/q" aria-label="Get quote">Get a quote</a><button id="d" aria-label="New document">N new page</button><button id="e" aria-label="Second option">Pick plan B</button><button id="f" aria-label="Bottle size">Big L bottle</button>',
     {

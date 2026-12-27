@@ -319,23 +319,40 @@ describe("targets", () => {
   });
 
   it.each([
-    ["skips", "under", "100%", ""],
-    ["judges", "beside", "calc(100% - 60px)", "target:certain"],
-  ])(
-    "%s fixed links %s a wide scrollbar",
-    async (_verb, _place, left, expected) => {
-      document.body.innerHTML = `
-      <style>::-webkit-scrollbar { width: 40px } body { height: 3000px }</style>
+    ["skips", "under a wide scrollbar", "100%", "", ""],
+    [
+      "judges",
+      "beside a wide scrollbar",
+      "calc(100% - 60px)",
+      "target:certain",
+      "",
+    ],
+    [
+      "skips",
+      "under a wide scrollbar on a page that hides unknown elements",
+      "100%",
+      "",
+      ":not(:defined) { display: none } ::-webkit-scrollbar { width: 44px }",
+    ],
+    [
+      "skips",
+      "under a wide scrollbar on a page whose root holds its fixed boxes",
+      "100%",
+      "",
+      "html { contain: layout } ::-webkit-scrollbar { width: 48px }",
+    ],
+  ])("%s fixed links %s", async (_verb, _place, left, expected, css) => {
+    document.body.innerHTML = `
+      <style>::-webkit-scrollbar { width: 40px } body { height: 3000px } ${css}</style>
       <nav style="position: fixed; top: 0; left: ${left}">
         ${DRAWER_LINKS.replaceAll("<a ", `<a data-expect="${expected}" `)}
       </nav>
     `;
 
-      engine = await audit("aa", [target]);
+    engine = await audit("aa", [target]);
 
-      expect(mismatches(engine, "aa")).toStrictEqual([]);
-    }
-  );
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 
   it("keeps judging links far down a page while its root is locked", async () => {
     const root = document.documentElement;

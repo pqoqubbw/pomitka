@@ -2350,7 +2350,7 @@ const VIEW: { key: string; size: Reading["view"] } = {
 const nearly = (length: number, whole: number): boolean =>
   length > whole / 2 && length <= whole + 1;
 
-const measuredView = (): Reading["view"] => {
+const measuredView = (root: Element): Reading["view"] => {
   const box = probeControl(
     document,
     "div",
@@ -2368,13 +2368,18 @@ const measuredView = (): Reading["view"] => {
 
   return sound
     ? { height: box.height, left: box.left, right: box.right }
-    : { height: innerHeight, left: 0, right: innerWidth };
+    : {
+        height: innerHeight,
+        left: 0,
+        right: Math.min(innerWidth, root.clientWidth),
+      };
 };
 
 const viewSize = (root: Element): Reading["view"] => {
   const key = [
     innerWidth,
     innerHeight,
+    visualViewport?.width,
     root.clientWidth,
     root.clientHeight,
     root.getBoundingClientRect().width,
@@ -2382,7 +2387,7 @@ const viewSize = (root: Element): Reading["view"] => {
   ].join(" ");
 
   if (VIEW.key !== key) {
-    VIEW.size = measuredView();
+    VIEW.size = measuredView(root);
     VIEW.key = key;
   }
 

@@ -40,7 +40,13 @@ const APART = 0;
 
 type Piece = { fit: number; node?: Text; text: string };
 
-type Word = { dotted: boolean; fit: number; raw: string; word: string };
+type Word = {
+  alone: boolean;
+  dotted: boolean;
+  fit: number;
+  raw: string;
+  word: string;
+};
 
 type Recurse = (
   el: Element,
@@ -91,6 +97,8 @@ const isIconFont = (family: string): boolean =>
   );
 
 const INVISIBLE_CHARS = /[­​-‍⁠﻿]/gu;
+
+const SPACE = /\s/u;
 
 const MARKS = /\p{M}/gu;
 
@@ -434,8 +442,10 @@ const wordsOf = (pieces: readonly Piece[]): Word[] => {
     const end = start + raw.length;
     const fit = Math.min(...mask.slice(start, end));
     const dotted = text[end] === ".";
+    const alone =
+      SPACE.test(text[start - 1] ?? "") && SPACE.test(text[end] ?? "");
 
-    return tokens(raw).map((word) => ({ dotted, fit, raw, word }));
+    return tokens(raw).map((word) => ({ alone, dotted, fit, raw, word }));
   });
 };
 
@@ -557,9 +567,10 @@ const saysWords = (missing: readonly Word[]): boolean => {
 };
 
 const isArticle = (words: readonly Word[], at: number): boolean => {
-  const { raw = "" } = words[at] ?? {};
+  const { alone = false, raw = "" } = words[at] ?? {};
 
   return (
+    alone &&
     at > 0 &&
     at < words.length - 1 &&
     raw === raw.toLowerCase() &&
