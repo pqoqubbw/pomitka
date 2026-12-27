@@ -298,7 +298,7 @@
     "kind": "guard",
     "source": "if (row === null) { return false; }",
     "reason": "besideText gets its item from rowOf, which returns an element only when it has a parent, so the row is never null."
-   },
+  },
   {
     "file": "target",
     "kind": "guard",
