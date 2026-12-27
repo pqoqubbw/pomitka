@@ -300,12 +300,14 @@ describe("contrast on patterns reduced from real pages", () => {
   });
 
   it("huly.io light words over an empty box that gets its video on scroll", async () => {
-    document.body.innerHTML = `<section style="background: rgb(246, 246, 246); font: 18px/24px Arial">
+    document.body.innerHTML = `<style>.drawn::before { content: ""; }</style><section style="background: rgb(246, 246, 246); font: 18px/24px Arial">
       ${overBox('">', "#fff", UNSURE)}
       ${overBox('">', "rgb(170, 170, 170)", FAILS)}
       ${overBox('; height: 10px">', "#fff", FAILS)}
       ${overBox('; background: rgb(250, 250, 250)">', "#fff", FAILS)}
       ${overBox('"><b></b>', "#fff", FAILS)}
+      ${overBox('; box-shadow: inset 0 0 0 1px rgb(250, 250, 250)">', "#fff", FAILS)}
+      ${overBox('" class="drawn">', "#fff", FAILS)}
       ${overBox('; position: relative">', "#fff", FAILS)}
       ${overBox('">', "#fff; background: rgb(246, 246, 246)", FAILS)}
     </section>`;

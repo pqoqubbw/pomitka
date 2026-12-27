@@ -17141,13 +17141,14 @@ const isSlot = (node: Element, rect: DOMRect, ctx: RuleContext): boolean => {
   }
 
   const style = styleOf(node);
-  const { bg, image } = readLayer(node, ctx);
 
   return (
     style.position === "absolute" &&
-    bg.a === 0 &&
-    image === null &&
-    boxHolds(rectOf(node, ctx), rect)
+    boxHolds(rectOf(node, ctx), rect) &&
+    !paintsBox(style) &&
+    PSEUDOS.every((pseudo) =>
+      NO_CONTENT.has(getComputedStyle(node, pseudo).content)
+    )
   );
 };
 
