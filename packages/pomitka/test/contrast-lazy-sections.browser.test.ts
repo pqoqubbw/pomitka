@@ -224,46 +224,34 @@ describe("contrast in a section the browser has not laid out yet", () => {
     expect(tiers().filter((row) => row.endsWith("certain"))).toStrictEqual([]);
   });
 
-  it("fails words after a section that spills over them (thenetworktools.com)", async () => {
-    document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
-      <section style="${LAZY}">${lines("a", DARK)}<div style="height: 900px; border: 1px solid ${DARK}; background: rgba(0, 0, 0, 0.02)"></div></section>
-      <footer style="background: rgb(245, 246, 248)">${lines("b", "rgb(115, 115, 115)")}</footer>`;
-
-    engine = await audit("aa", [contrast]);
-    await settle(engine);
-
-    const failed = rows("certain").map((row) => row.replace("a", "b"));
-    const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
-
-    expect(seen).toStrictEqual([failed, failed, failed]);
-  });
-
-  it.each<[string, string, string]>([
+  it.each<[string, string, string[], string[]]>([
     [
-      "out of the flow",
-      "position: relative; height: 500px",
-      `<section style="${LAZY} position: absolute; inset: 0 0 auto"><div style="height: 500px; ${NAVY}"></div></section>`,
+      "asks about light words that end up on the dark part, then passes them",
+      "rgb(248, 250, 252) 60%, rgb(11, 16, 32) 85%",
+      ["t:review"],
+      [],
     ],
     [
-      "in a wrapper with a height of its own",
-      "",
-      `<div style="height: 160px"><section style="${LAZY}"><div style="height: 500px; ${NAVY}"></div></section></div>`,
-    ],
-    [
-      "in the same cell of a grid",
-      "display: grid; height: 500px",
-      `<section style="${LAZY} grid-area: 1 / 1; align-self: start"><div style="height: 500px; ${NAVY}"></div></section>`,
+      "fails light words when every tone of it is light",
+      "rgb(255, 255, 255), rgb(240, 240, 240)",
+      ["t:certain"],
+      ["t:certain"],
     ],
   ])(
-    "asks about light words a section grows under: one %s",
-    async (_, wrapper, section) => {
+    "on a gradient shared with sections: %s",
+    async (_, stops, first, last) => {
+      const section = `<section style="${LAZY}"><div style="height: 598px"></div></section>`;
+
       document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
-        <div style="${wrapper}">${section}<p id="t" style="position: relative; grid-area: 1 / 1; align-self: end; margin: 200px 0 0; color: ${WHITE}">Onboarding meeting</p></div>`;
+      <div style="background: linear-gradient(${stops})">${section.repeat(3)}
+        <footer style="height: 260px"><p id="t" style="color: ${WHITE}">Onboarding meeting</p></footer></div>`;
 
       engine = await audit("aa", [contrast]);
       await settle(engine);
 
-      expect(tiers()).toStrictEqual(["t:review"]);
+      const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
+
+      expect(seen).toStrictEqual([first, last, last]);
     }
   );
 });

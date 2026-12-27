@@ -9766,6 +9766,10 @@ const wakeOn = (
   }
 };
 
+const wakeOnShown = (section: Element, el: Element, ctx: RuleContext): void => {
+  wakeOn(section, SHOWS, el, ctx);
+};
+
 const wakeOnLoad = (img: Element, el: Element, ctx: RuleContext): void => {
   wakeOn(img, LOADS, el, ctx);
 };
@@ -10629,7 +10633,7 @@ const planOf = (request: Request, ctx: RuleContext): Plan | Unready | null => {
     return plan;
   }
 
-  wakeOn(by, SHOWS, request.el, ctx);
+  wakeOnShown(by, request.el, ctx);
 
   return "asleep";
 };
@@ -12219,6 +12223,7 @@ export {
   atRest,
   wakeAtRest,
   wakeOnLoad,
+  wakeOnShown,
   RESTLESS_HOLD,
   RESTLESS_MS,
   RESTLESS_TRIES,

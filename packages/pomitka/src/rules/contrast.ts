@@ -51,6 +51,7 @@ import {
   upright,
   veiled,
   viewportFlow,
+  lazyBoxes,
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
@@ -271,6 +272,7 @@ import {
   turnedRange,
   wakeAtRest,
   wakeOnLoad,
+  wakeOnShown,
 } from "../core/replay";
 import type { Outcome, Spot, Witness } from "../core/replay";
 import {
@@ -1186,7 +1188,13 @@ const readLayer = (
 
 const newSteady = (): Map<Element, boolean> => new Map();
 
+const UNSETTLED = { now: false };
+
 const steady = (node: Element, ctx: RuleContext): boolean => {
+  if (UNSETTLED.now) {
+    return false;
+  }
+
   const seen = ctx.pass("contrast:steady", newSteady);
   let known = seen.get(node);
 
@@ -17089,20 +17097,20 @@ const resizes = (section: Element, ctx: RuleContext): boolean => {
   return resized;
 };
 
-const onPicture = (el: Element, ctx: RuleContext): boolean => {
+const pictureOf = (el: Element, ctx: RuleContext): Element | null => {
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
     const layer = readLayer(at, ctx);
 
     if (layer.image !== null) {
-      return true;
+      return at;
     }
 
     if (layer.bg.a >= 1) {
-      return false;
+      return null;
     }
   }
 
-  return false;
+  return null;
 };
 
 const unlaidFill = (el: Element, ctx: RuleContext): boolean => {
@@ -17111,8 +17119,36 @@ const unlaidFill = (el: Element, ctx: RuleContext): boolean => {
   return (
     section !== null &&
     resizes(section, ctx) &&
-    (onPicture(el, ctx) || layeredIn(section, ctx))
+    (pictureOf(el, ctx) !== null || layeredIn(section, ctx))
   );
+};
+
+const unlaidIn = (ctx: RuleContext): readonly Element[] =>
+  ctx.pass("contrast:unlaid", () =>
+    lazyBoxes(ctx).filter((section) => resizes(section, ctx))
+  );
+
+const stretchedBy = (el: Element, ctx: RuleContext): readonly Element[] => {
+  const picture = pictureOf(el, ctx);
+
+  return picture === null
+    ? []
+    : unlaidIn(ctx).filter(
+        (section) => picture.contains(section) && !section.contains(el)
+      );
+};
+
+const failsAnywhere = (el: Element, ctx: RuleContext): boolean => {
+  const last = { ...LAST };
+
+  try {
+    UNSETTLED.now = true;
+
+    return checkWith(el, ctx)?.tier === "certain";
+  } finally {
+    UNSETTLED.now = false;
+    Object.assign(LAST, last);
+  }
 };
 
 const restsBelow = (el: Element, ctx: RuleContext): boolean => {
@@ -17242,6 +17278,16 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
 
     if (found?.tier !== "certain") {
       return found;
+    }
+
+    const later = stretchedBy(el, ctx);
+
+    if (later.length > 0 && !failsAnywhere(el, ctx)) {
+      for (const section of later) {
+        wakeOnShown(section, el, ctx);
+      }
+
+      return asked(found);
     }
 
     if (unlaidFill(el, ctx)) {
