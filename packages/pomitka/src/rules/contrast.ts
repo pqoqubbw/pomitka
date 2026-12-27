@@ -16578,13 +16578,14 @@ const fadesIn = (el: Element): boolean => {
 const wordsIn = (el: Element): number =>
   (el.textContent ?? "").replaceAll(/\s+/gu, "").length;
 
+const TAB_STOP = '[tabindex="0"]';
+
 const USABLE = [
   PRESSABLE,
   "input",
   "textarea",
   "select",
   '[contenteditable]:not([contenteditable="false"])',
-  '[tabindex="0"]',
   ...[
     "checkbox",
     "gridcell",
@@ -16600,12 +16601,34 @@ const USABLE = [
   ].map((role) => `[role="${role}"]`),
 ].join(", ");
 
+const pans = (el: Element): boolean => {
+  const { overflowX, overflowY } = getComputedStyle(el);
+
+  return SCROLLING.has(overflowX) || SCROLLING.has(overflowY);
+};
+
+const isUsable = (el: Element): boolean => {
+  if (closestOf(el, USABLE) !== null) {
+    return true;
+  }
+
+  let at = closestOf(el, TAB_STOP);
+
+  while (at !== null && pans(at)) {
+    const above = parentOf(at);
+
+    at = above && closestOf(above, TAB_STOP);
+  }
+
+  return at !== null;
+};
+
 const isFaintBlock = (at: Element, el: Element, ctx: RuleContext): boolean => {
   const { opacity } = readLayer(at, ctx);
 
   return (
     opacity < FAINT &&
-    closestOf(at, USABLE) === null &&
+    !isUsable(at) &&
     motionIn([at], ctx).states.length === 0 &&
     (opacity < NEARLY_GONE || (wordsIn(at) > wordsIn(el) && fadesIn(at)))
   );

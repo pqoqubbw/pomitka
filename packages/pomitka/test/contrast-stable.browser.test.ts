@@ -794,6 +794,27 @@ describe("contrast decided without the viewport", () => {
     }
   );
 
+  it("asks once about a popup that dims a page whose body is fixed to stop scrolling (chatplace.io)", async () => {
+    document.body.innerHTML = `<header style="position:fixed;left:0;top:0;width:100%"><p id="nav" style="${TEXT}color:#999">Pricing</p></header><p id="text" style="${TEXT}margin-top:60px;color:#999">Latest topics</p><div id="popup" style="position:fixed;inset:0;z-index:9"><div style="position:absolute;inset:0;background:rgba(13,13,13,.6);backdrop-filter:blur(4px)"></div><p id="offer" style="${TEXT}position:relative;width:200px;color:#999">A month as a gift</p></div>`;
+
+    document.body.style.cssText =
+      "position:fixed;inset:0;width:100%;height:100%;overflow:visible";
+
+    try {
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      expect(snapshot(engine)).toStrictEqual([
+        "offer:contrast:certain:",
+        `popup:contrast:review:${VEIL_REASON}`,
+      ]);
+    } finally {
+      document.body.removeAttribute("style");
+    }
+  });
+
   it("skips text under a backdrop below its own dialog", async () => {
     document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Latest topics</p><div role="dialog" style="position:relative;z-index:50"><div id="backdrop" style="position:fixed;inset:0;z-index:-1;background:rgba(0,0,0,.5)"></div><div style="position:fixed;left:300px;top:100px;width:200px;background:#fff"><p style="${TEXT}color:#222">Your cart</p></div></div>`;
 

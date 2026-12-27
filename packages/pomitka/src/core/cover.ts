@@ -1983,7 +1983,8 @@ const visit = (
   const walk = walkOf(el, from, s);
   const { spill } = walk;
 
-  const pinnedHere = walk.pinned === null && pinsAt(s);
+  const pinnedHere =
+    walk.pinned === null && pinsAt(s) && el !== DOC.body(document);
   const pinned = pinnedHere ? el : walk.pinned;
 
   if (pinnedHere) {
