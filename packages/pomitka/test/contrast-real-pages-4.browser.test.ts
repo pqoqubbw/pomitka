@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { REPLAYS, audit, mismatches } from "./helpers";
 import { settle } from "./settle";
 
 const FAILS = 'data-expect="contrast:certain"';
@@ -271,5 +271,25 @@ describe("contrast on patterns reduced from real pages", () => {
     await settle(engine);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("dealmaker.tech text over a moving glow whose clear end is dark", async () => {
+    document.body.innerHTML = `<style>
+      @keyframes glow { 50% { transform: translate(-2%, -8%) scale(1.08); } }
+      .hero { position: relative; overflow: hidden; height: 570px; background: #fff; font: 16px / 24px sans-serif; }
+      .glow { position: absolute; left: 0; top: 320px; width: 600px; height: 560px; background: radial-gradient(circle, rgba(204, 239, 238, 0.18) 0%, rgba(16, 26, 38, 0) 70%); opacity: 0.6; filter: blur(80px); animation: glow 26s infinite; }
+      .hero p { position: relative; margin: 0; padding: 120px 20px 0; }
+    </style>
+    <section class="hero"><div class="glow"></div><p id="lead" style="color: #fff">Ready to raise</p></section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const [found] = [...engine.issues.values()];
+
+    expect([found?.tier, found?.data?.ratio]).toStrictEqual([
+      "certain",
+      REPLAYS ? 1.03 : 1,
+    ]);
   });
 });

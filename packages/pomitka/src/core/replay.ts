@@ -4275,6 +4275,13 @@ const ANY_TONE: Bound = [
 const peakOf = (tones: readonly Rgba[]): number =>
   Math.max(0, ...tones.map(({ a }) => a));
 
+const drawnIn = (coat: readonly (readonly Rgba[])[]): readonly Rgba[] => {
+  const tones = coat.flat();
+  const drawn = tones.filter((tone) => tone.a > 0);
+
+  return drawn.length > 0 ? drawn : tones;
+};
+
 const coverOf = (coat: readonly (readonly Rgba[])[]): number =>
   1 - coat.reduce((left, layer) => left * (1 - peakOf(layer)), 1);
 
@@ -4411,7 +4418,7 @@ const murkOf = (
     };
   }
 
-  const tones = coat === null ? null : boundOf(coat.flat());
+  const tones = coat === null ? null : boundOf(drawnIn(coat));
 
   return coat === null || tones === null
     ? { alpha, tones: ANY_TONE }
@@ -4784,7 +4791,7 @@ const hazeFor = (node: Node, scene: Scene): Haze | null => {
   }
 
   const coat = scene.request.coat(el, style);
-  const tones = coat === null ? null : boundOf(coat.flat());
+  const tones = coat === null ? null : boundOf(drawnIn(coat));
 
   if (coat === null || tones === null) {
     return null;
@@ -4858,7 +4865,7 @@ const glowFor = (node: Node, scene: Scene): Haze | null => {
   }
 
   const coat = scene.request.cast(el, style, scene.area);
-  const tones = coat === null ? null : boundOf(coat.flat());
+  const tones = coat === null ? null : boundOf(drawnIn(coat));
 
   return coat === null || tones === null
     ? null
