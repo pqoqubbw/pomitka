@@ -1,6 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { tick } from "../core/clock";
-import { coverReads, stanceOf, veilsMoved } from "../core/cover";
+import { coverReads, outOfPlace, stanceOf, veilsMoved } from "../core/cover";
 import { uncrossed } from "../core/crossed";
 import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
@@ -2150,7 +2150,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const movesUnproven = (el: Element): boolean =>
     performance.now() - (proven.get(el) ?? Number.NEGATIVE_INFINITY) <
-      RELAY_MS && stanceOf(el, ctx) !== "still";
+      RELAY_MS && stanceOf(el, ctx) === "strayed";
 
   const runLoose = (rule: Rule, el: Element, work: PassWork): Finding[] => {
     const reads = coverReads();
@@ -2220,8 +2220,24 @@ const createEngine = (options: EngineOptions): Engine => {
 
     proven.set(el, performance.now());
 
-    for (const finding of toList(runChecked(rule, el))) {
-      place(el, rule, finding, work.draft, work.confirmations);
+    const { undo, value } = undoable(() => toList(runChecked(rule, el)));
+    const slipped =
+      value.some(({ tier }) => tier === "certain") && outOfPlace(el, ctx);
+
+    if (slipped) {
+      undo();
+    }
+
+    for (const finding of value) {
+      place(
+        el,
+        rule,
+        slipped && finding.tier === "certain"
+          ? { ...finding, reason: CHANGED_REASON, tier: "review" }
+          : finding,
+        work.draft,
+        work.confirmations
+      );
     }
   };
 

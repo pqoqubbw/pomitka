@@ -787,13 +787,29 @@ const blocksClicks = (s: CSSStyleDeclaration): boolean =>
   s.pointerEvents !== "none" &&
   s.mixBlendMode === "normal";
 
+const pulsesFore = (host: Element, last: boolean): boolean =>
+  host
+    .getAnimations({ subtree: true })
+    .some(
+      ({ effect }) =>
+        effect instanceof KeyframeEffect &&
+        effect.target === host &&
+        effect.pseudoElement === (last ? "::after" : "::before") &&
+        effect.getComputedTiming().endTime === Number.POSITIVE_INFINITY
+    );
+
 const glazesOf = (host: Element, ctx: RuleContext): Glaze[] =>
   mayPlacePseudos(host, ctx) && host.checkVisibility(SHOWN)
     ? PSEUDOS.map((name) => ({
         last: name === "::after",
         style: getComputedStyle(host, name),
       }))
-        .filter(({ style }) => blocksClicks(style) && dimsAs(host, style, ctx))
+        .filter(
+          ({ last, style }) =>
+            blocksClicks(style) &&
+            dimsAs(host, style, ctx) &&
+            !pulsesFore(host, last)
+        )
         .map((fore) => ({ el: host, fore }))
     : [];
 
@@ -2290,17 +2306,11 @@ const underRoaming = (el: Element, index: Index): boolean => {
   return false;
 };
 
-type Stance = "roams" | "still" | "strayed";
-
-const stanceOf = (el: Element, ctx: RuleContext): Stance => {
+const outOfPlace = (el: Element, ctx: RuleContext): boolean => {
   const { index } = boxOfPass(ctx);
 
   if (index === null) {
-    return "still";
-  }
-
-  if (underRoaming(el, index)) {
-    return "roams";
+    return false;
   }
 
   const held = paintsOf(index);
@@ -2315,13 +2325,25 @@ const stanceOf = (el: Element, ctx: RuleContext): Stance => {
       (paint && strayed(paint)) ||
       (pin && pin.seat !== seatOf(node, pin.outer))
     ) {
-      return underRoaming(node, index) ? "roams" : "strayed";
+      return true;
     }
 
     at = pin ? pin.outer : (paint?.island ?? null);
   }
 
-  return "still";
+  return false;
+};
+
+type Stance = "roams" | "still" | "strayed";
+
+const stanceOf = (el: Element, ctx: RuleContext): Stance => {
+  const { index } = boxOfPass(ctx);
+
+  if (index !== null && underRoaming(el, index)) {
+    return "roams";
+  }
+
+  return outOfPlace(el, ctx) ? "strayed" : "still";
 };
 
 const animating = (index: Index): boolean =>
@@ -6952,6 +6974,7 @@ export {
   shutBox,
   pagePainters,
   pinnedRoots,
+  outOfPlace,
   stanceOf,
   sweepsClear,
   prepareCover,

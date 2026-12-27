@@ -25,6 +25,7 @@ const FULL_CHECK_MS = 10_000;
 const LOOP_PX = 3000;
 const GRAY_CARDS = 120;
 const SHORT_LOOP_PX = 300;
+const GRAY = "rgb(187, 187, 187)";
 const WALL_SETS = 125;
 const WALL_ROWS = 6000;
 const SHADOW_CARDS = 40;
@@ -252,9 +253,6 @@ const keepSwaying = (track: Element | null): (() => void) => {
   };
 };
 
-const wall = (motion: string): string =>
-  `<style>@keyframes climb { to { transform: translateY(-1440px) } }</style><main style="height: 480px; overflow: hidden; background: #fff"><div style="display: flex; flex-wrap: wrap; gap: 20px; width: 460px; animation: ${motion}">${(cardOf("#fff", DARK).repeat(3) + cardOf("#bbb", "")).repeat(WALL_SETS)}</div></main>${'<div style="background: #fafafa">row</div>'.repeat(WALL_ROWS)}`;
-
 const tiersOf = (instance: Instance): string[] =>
   instance.issues().map((issue) => `${issue.rule} ${issue.tier}`);
 
@@ -479,28 +477,26 @@ describe("a page that never settles", () => {
     );
   });
 
-  it("gives a wall of cards that a CSS animation moves the same failures as a still wall", async () => {
-    const seen: string[][] = [];
+  it("fails only the unreadable cards on a wall that a CSS animation moves", async () => {
+    document.body.innerHTML = `<style>@keyframes climb { to { transform: translateY(-1440px) } }</style><main style="height: 480px; overflow: hidden; background: #fff"><div style="display: flex; flex-wrap: wrap; gap: 20px; width: 460px; animation: climb 4s linear infinite">${(cardOf("#fff", DARK).repeat(3) + cardOf("#bbb", "")).repeat(WALL_SETS)}</div></main>${'<div style="background: #fafafa">row</div>'.repeat(WALL_ROWS)}`;
 
-    for (const motion of ["none", "climb 4s linear infinite"]) {
-      document.body.innerHTML = wall(motion);
+    const instance = createPomitka({ rules: [contrast] });
 
-      const instance = createPomitka({ rules: [contrast] });
+    live.push(instance);
 
-      live.push(instance);
+    await expect(instance.settled(FULL_CHECK_MS)).resolves.toBe(true);
 
-      await expect(instance.settled(FULL_CHECK_MS)).resolves.toBe(true);
+    const colors = (tier: string): string[] =>
+      instance
+        .issues()
+        .filter((issue) => issue.tier === tier)
+        .map(({ el }) => getComputedStyle(el).color);
 
-      seen.push(
-        tiersOf(instance).filter((tier) => tier === "contrast certain")
-      );
+    expect(colors("certain").filter((color) => color !== GRAY)).toStrictEqual(
+      []
+    );
 
-      instance.destroy();
-      live.pop();
-    }
-
-    expect(seen[1]).toStrictEqual(seen[0]);
-    expect(seen[0]).toContain("contrast certain");
+    expect([...colors("certain"), ...colors("review")]).toContain(GRAY);
   });
 
   it("keeps asking about text in a shadow root while a script moves it", async () => {
