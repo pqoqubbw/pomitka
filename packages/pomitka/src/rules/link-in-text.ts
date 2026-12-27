@@ -9,7 +9,13 @@ import {
 import type { Rgba } from "../core/color";
 import { mightBeCovered } from "../core/cover";
 import { DOC } from "../core/doc";
-import { describe, isAriaHidden, styleOf } from "../core/dom";
+import {
+  cutAway,
+  describe,
+  isAriaHidden,
+  styleOf,
+  visuallyHidden,
+} from "../core/dom";
 import { matchesOf, parentOf, isTextNode } from "../core/el";
 import { visibleShadow } from "../core/fills";
 import { BORDER_SIDES, HUMAN_TEXT } from "../core/keywords";
@@ -422,12 +428,36 @@ const alike = (link: Rgba | null, text: Rgba): boolean =>
   contrastRatio(link, text) < MIN_CONTRAST &&
   deltaE2000(link, text) >= MIN_DELTA_E;
 
+const seenIn = (el: Element): string => {
+  const walker = DOC.createTreeWalker(
+    el.ownerDocument,
+    el,
+    NodeFilter.SHOW_TEXT
+  );
+  let text = "";
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = parentOf(node);
+
+    if (
+      isTextNode(node) &&
+      parent?.checkVisibility({ visibilityProperty: true }) === true &&
+      !cutAway(parent) &&
+      !visuallyHidden(parent)
+    ) {
+      text += node.data;
+    }
+  }
+
+  return text;
+};
+
 const arrowed = (el: Element): boolean => {
-  if (!ARROW.test(el.textContent ?? "") || !(el instanceof HTMLElement)) {
+  if (!ARROW.test(el.textContent ?? "")) {
     return false;
   }
 
-  const shown = el.textContent;
+  const shown = seenIn(el);
 
   return ARROW.test(shown) && !BRACKETED.test(shown);
 };

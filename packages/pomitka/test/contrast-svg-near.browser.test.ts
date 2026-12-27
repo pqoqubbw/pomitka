@@ -29,6 +29,22 @@ const scene = (parts: string, expects: string, wrap = ""): string => `
     ${text(expects)}
   </div>`;
 
+const FRAMES = `<style>
+  @keyframes drop { 50% { transform: translateY(150px) } }
+  @keyframes bob { 50% { transform: translateY(20px) } }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  @keyframes fade { 50% { opacity: 0.4 } }
+  @keyframes ping { 75%, 100% { transform: scale(6); opacity: 0 } }
+</style>`;
+
+const MIDDLE = "transform-box: fill-box; transform-origin: center";
+
+const mark = (css: string, shape = 'x="60" y="60" width="40" height="8"') =>
+  `<rect ${shape} fill="#222" style="${css}"/>`;
+
+const animated = (parts: string, expects: string, wrap = ""): string =>
+  `${FRAMES}${scene(parts, expects, wrap)}`;
+
 const UNDER = '<rect x="30" y="170" width="200" height="50" fill="#222"/>';
 
 describe("a drawing that changes during a check", () => {
@@ -110,6 +126,71 @@ describe("a large drawing under a text", () => {
         '<path d="M30 40H230" fill="none" stroke="#222" stroke-width="6" style="animation: sail 4s linear infinite"/>',
         REVIEW
       )}`,
+    ],
+    [
+      "a mark that bobs away from the text",
+      animated(mark("animation: bob 6s infinite"), 'data-expect=""'),
+    ],
+    [
+      "a mark that drops onto the text",
+      animated(mark("animation: drop 6s infinite"), REVIEW),
+    ],
+    [
+      "a mark that pulses in place, away from the text",
+      animated(mark("animation: fade 2s infinite"), 'data-expect=""'),
+    ],
+    [
+      "a mark that turns in place, away from the text",
+      animated(
+        mark(`animation: spin 9s infinite; ${MIDDLE}`),
+        'data-expect=""'
+      ),
+    ],
+    [
+      "a long mark that turns onto the text",
+      animated(
+        mark(
+          `animation: spin 9s infinite; ${MIDDLE}`,
+          'x="10" y="95" width="260" height="8"'
+        ),
+        REVIEW
+      ),
+    ],
+    [
+      "a mark that turns around the corner of the drawing",
+      animated(mark("animation: spin 9s infinite"), REVIEW),
+    ],
+    [
+      "a small mark that grows and fades away from the text",
+      animated(
+        mark(
+          `animation: ping 2s infinite; ${MIDDLE}`,
+          'x="300" y="60" width="8" height="8"'
+        ),
+        'data-expect=""'
+      ),
+    ],
+    [
+      "a mark that grows onto the text",
+      animated(
+        mark(
+          `animation: ping 2s infinite; ${MIDDLE}`,
+          'x="60" y="90" width="40" height="40"'
+        ),
+        REVIEW
+      ),
+    ],
+    [
+      "a drawing whose box bobs, with shapes that stay clear",
+      animated("", 'data-expect=""', "animation: bob 6s infinite"),
+    ],
+    [
+      "a drawing whose box drops its shapes onto the text",
+      animated("", REVIEW, "animation: drop 6s infinite"),
+    ],
+    [
+      "a drawing and a text that one loop carries together",
+      `${FRAMES}<div style="animation: drop 6s infinite">${scene("", 'data-expect=""')}</div>`,
     ],
     [
       "a line in a box that throws its shadow on the text",

@@ -281,6 +281,24 @@ const ZOOM: readonly EdgeCase[] = [
     why: "a word without = takes the next value up to a comma, so the page still zooms",
   },
   {
+    expect: { html: "certain" },
+    html: '<meta name="viewport" content="width=device-width; initial-scale=1; user-scalable=no;">',
+    name: "blocking setting after semicolons with spaces",
+    why: "every browser reads user-scalable=no here",
+  },
+  {
+    expect: { html: "review" },
+    html: '<meta name="viewport" content="width=device-width;initial-scale=1;user-scalable=no">',
+    name: "blocking setting after semicolons without spaces",
+    why: "Chromium reads the whole tail as one word and still zooms, Firefox splits at semicolons",
+  },
+  {
+    expect: { html: "review" },
+    html: '<meta name="viewport" content="width=device-width; initial-scale=1; user-scalable=yes;">',
+    name: "user-scalable=yes with a semicolon at its end",
+    why: "Chromium reads yes; as 0 and blocks zoom, Firefox reads yes",
+  },
+  {
     expect: { html: "none" },
     html: '<meta name="viewport" content="maximum-scale=-1">',
     name: "negative maximum-scale",

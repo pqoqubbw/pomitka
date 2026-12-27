@@ -195,6 +195,8 @@ const LINKS = `
     <p>Read <a href="#28" style="text-transform: uppercase">the docs</a> today.</p>
     <p>Read <a href="#29" style="color: #999">the docs</a> today.</p>
     <p>Check out <a href="#47">our full range of services →</a></p>
+    <p>Read <a href="#51" data-expect="link-in-text:certain">the docs<span style="display: none"> →</span></a> today.</p>
+    <p>Read <a href="#52" data-expect="link-in-text:certain">the docs<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)"> »</span></a> today.</p>
     <p>Pick <a href="#48" data-expect="link-in-text:certain">from → to</a> today.</p>
     <p>Lisez <a href="#49" data-expect="link-in-text:certain">« Le Monde »</a> ce matin.</p>
     <p>Pass <a href="#50" data-expect="link-in-text:certain">Array&lt;string&gt;</a> here.</p>

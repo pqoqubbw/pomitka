@@ -6064,11 +6064,18 @@ const isFloor = ({ fill, slot }: Placed, text: DOMRect): boolean =>
   fill.color.a >= 1 &&
   fillsWhole(fill, text);
 
+const rests = (host: Element, pseudo: (typeof PSEUDOS)[number]): boolean =>
+  !moves(motionsOf(host, getComputedStyle(host, pseudo), pseudo, false), [
+    ...MOVED,
+    "opacity",
+  ]);
+
 const underTwin = (
   { at, fill, slot }: Placed,
-  before: readonly Placed[],
-  text: DOMRect
+  host: Element | undefined,
+  { before, text }: { before: readonly Placed[]; text: DOMRect }
 ): boolean =>
+  host !== undefined &&
   before.some(
     (item) =>
       item.at === at &&
@@ -6077,7 +6084,8 @@ const underTwin = (
       item.fill.pulse === null &&
       item.fill.shade === null &&
       item.fill.mark === null &&
-      isFloor(item, item.seen ?? text)
+      isFloor(item, item.seen ?? text) &&
+      rests(host, item.fill.after ? "::after" : "::before")
   );
 
 const opaqueFloor = (placed: readonly Placed[], text: DOMRect): number => {
@@ -6145,7 +6153,10 @@ const fillsUnder = (
 
     if (
       !(slot !== null && slot > floor) &&
-      !underTwin(item, placed.slice(0, index), text) &&
+      !underTwin(item, steps[at]?.node, {
+        before: placed.slice(0, index),
+        text,
+      }) &&
       !place(painted, fill, slot, {
         at,
         text: seen,

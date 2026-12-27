@@ -2,7 +2,7 @@ import { DOC } from "../core/doc";
 import { attrOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
-import { propsOf } from "../core/viewport";
+import { joinedPropsOf, propsOf } from "../core/viewport";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "zoom";
@@ -18,6 +18,9 @@ const KEYWORDS: ReadonlyMap<string, number> = new Map([
 
 const SUPERSEDED_REASON =
   "a later viewport meta replaces this one in browsers, but ACT b4f0c3 checks every viewport meta";
+
+const SEMICOLON_REASON =
+  "browsers read the semicolons in this viewport meta in different ways, and only some of them block zoom";
 
 const numberOf = (raw: string): number => {
   const keyword = KEYWORDS.get(raw);
@@ -48,29 +51,43 @@ const blockingSetting = (props: Map<string, string>): string | null => {
   return max >= 0 && max < MIN_SCALE ? `maximum-scale=${raw}` : null;
 };
 
+type Setting = { split: boolean; text: string };
+
+const settingOf = (content: string): Setting | null => {
+  const apart = blockingSetting(propsOf(content));
+  const joined = content.includes(";")
+    ? blockingSetting(joinedPropsOf(content))
+    : apart;
+  const text = apart ?? joined;
+
+  return text === null
+    ? null
+    : { split: apart === null || joined === null, text };
+};
+
 const check = (el: Element): Finding | null => {
   const settings = [
     ...DOC.querySelectorAll(
       el.ownerDocument,
       'meta[name="viewport" i][content]'
     ),
-  ].map((meta) => blockingSetting(propsOf(attrOf(meta, "content") ?? "")));
+  ].map((meta) => settingOf(attrOf(meta, "content") ?? ""));
   const last = settings.at(-1) ?? null;
+  const found = last ?? settings.find((setting) => setting !== null) ?? null;
 
-  if (last !== null) {
-    return { data: { setting: last }, rule: RULE_ID, tier: "certain" };
+  if (found === null) {
+    return null;
   }
 
-  const earlier = settings.find((setting) => setting !== null) ?? null;
+  const data = { setting: found.text };
 
-  return earlier === null
-    ? null
-    : {
-        data: { setting: earlier },
-        reason: SUPERSEDED_REASON,
-        rule: RULE_ID,
-        tier: "review",
-      };
+  if (last === null) {
+    return { data, reason: SUPERSEDED_REASON, rule: RULE_ID, tier: "review" };
+  }
+
+  return last.split
+    ? { data, reason: SEMICOLON_REASON, rule: RULE_ID, tier: "review" }
+    : { data, rule: RULE_ID, tier: "certain" };
 };
 
 const headline = (issue: Issue): string => `${issue.data?.setting} blocks zoom`;
@@ -91,6 +108,10 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const lineOf = (issue: Issue): string => {
+  if (issue.reason === SEMICOLON_REASON) {
+    return "Separated the settings with commas";
+  }
+
   if (issue.tier === "review") {
     return "A later viewport meta overrides it";
   }

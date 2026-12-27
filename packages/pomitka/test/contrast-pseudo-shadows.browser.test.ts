@@ -259,6 +259,12 @@ const STILL: readonly Row[] = [
   },
   ...OVER_FILL,
   {
+    css: `@keyframes shrink { 50% { transform: scaleX(0); } } .ID { position: relative; z-index: 0; padding: 12px 24px; color: #fff; } .ID::before, .ID::after { content: ""; position: absolute; inset: 0; z-index: -1; } .ID::before { background: linear-gradient(#fff, #eee); } .ID::after { background: #123; animation: shrink 60s infinite; }`,
+    html: `<span class="ID" id="ID">Get started now</span>`,
+    name: "fill-that-shrinks-over-a-light-one",
+    tier: "review",
+  },
+  {
     css: `.ID { position: relative; ${GREEN} } .ID::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 14px #888; }`,
     html: BESIDE,
     name: "halo-after",

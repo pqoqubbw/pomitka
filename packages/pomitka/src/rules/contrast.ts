@@ -296,6 +296,7 @@ import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
 import { svgBudget, svgInk } from "../core/svg-ink";
 import type { Budget, SvgInk } from "../core/svg-ink";
+import { movedReach, partsStir } from "../core/svg-moves";
 import { capitalize, SVG_NS } from "../core/text";
 import {
   cornersOf,
@@ -8986,54 +8987,6 @@ const svgHolds = (
   );
 };
 
-const PAINTED = new Set([
-  "color",
-  "d",
-  "fill",
-  "fillOpacity",
-  "filter",
-  "offsetDistance",
-  "offsetPath",
-  "opacity",
-  "rotate",
-  "scale",
-  "stroke",
-  "strokeDasharray",
-  "strokeDashoffset",
-  "strokeOpacity",
-  "strokeWidth",
-  "transform",
-  "translate",
-  "visibility",
-]);
-
-const SMIL = "animate, animateColor, animateMotion, animateTransform, set";
-
-const DASHES: ReadonlySet<string> = new Set([
-  "strokeDasharray",
-  "strokeDashoffset",
-]);
-
-const paintMoves = (
-  animations: readonly Animation[],
-  inked: boolean
-): boolean =>
-  animations.some(
-    ({ effect, playState }) =>
-      playState !== "finished" &&
-      playState !== "idle" &&
-      (!(effect instanceof KeyframeEffect) ||
-        effect
-          .getKeyframes()
-          .some((frame) =>
-            Object.keys(frame).some(
-              (key) => PAINTED.has(key) && (inked || !DASHES.has(key))
-            )
-          ))
-  );
-
-const newMoves = (): Map<Element, boolean> => new Map();
-
 const budgetOf = (ctx: RuleContext): Budget => {
   const budget = ctx.pass("contrast:svg-budget", svgBudget);
   const era = eraOf(ctx);
@@ -9046,58 +8999,25 @@ const budgetOf = (ctx: RuleContext): Budget => {
   return budget;
 };
 
-const svgMovesIn = (
-  svg: Element,
-  inked: boolean,
-  ctx: RuleContext
-): boolean => {
-  const known = ctx.pass(
-    inked ? "contrast:svg-moves" : "contrast:svg-moves-clear",
-    newMoves
-  );
-  let moves = known.get(svg);
-
-  if (moves === undefined) {
-    moves = svgMoves(svg, inked);
-    known.set(svg, moves);
-  }
-
-  return moves;
-};
-
-const svgMoves = (svg: Element, inked: boolean): boolean => {
-  if (svg.querySelector(SMIL) !== null) {
-    return true;
-  }
-
-  if (
-    paintMoves(
-      Element.prototype.getAnimations.call(svg, { subtree: true }),
-      inked
-    )
-  ) {
-    return true;
-  }
-
-  for (let at = parentOf(svg); at !== null; at = parentOf(at)) {
-    if (paintMoves(playingOn(at), inked)) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
 const strokedHolds = (
   node: Element,
   style: CSSStyleDeclaration,
-  { base: baseOf, fails, fg, need }: Judge,
+  { base: baseOf, el, fails, fg, need }: Judge,
   region: DOMRect | null,
   ctx: RuleContext
 ): boolean => {
-  const ink = svgInk(node, style, region, budgetOf(ctx));
+  const reach = region && movedReach(node, el, region);
 
-  if (ink === null || svgMovesIn(node, ink.tones.length > 0, ctx)) {
+  if (region !== null && reach === null) {
+    return false;
+  }
+
+  const ink = svgInk(node, style, reach, budgetOf(ctx));
+
+  if (
+    ink === null ||
+    partsStir(node, reach, { ctx, inked: ink.tones.length > 0 })
+  ) {
     return false;
   }
 
@@ -9117,12 +9037,19 @@ const strokedHolds = (
 
 const svgMisses = (
   node: Element,
-  style: CSSStyleDeclaration,
+  el: Element,
   rect: DOMRect,
   ctx: RuleContext
-): boolean =>
-  svgInk(node, style, rect, budgetOf(ctx))?.tones.length === 0 &&
-  !svgMovesIn(node, false, ctx);
+): boolean => {
+  const reach = movedReach(node, el, rect);
+
+  return (
+    reach !== null &&
+    svgInk(node, getComputedStyle(node), reach, budgetOf(ctx))?.tones.length ===
+      0 &&
+    !partsStir(node, reach, { ctx, inked: false })
+  );
+};
 
 const offFill = (
   node: Element,
@@ -9163,6 +9090,26 @@ const shadowReach = (svg: Element, el: Element, text: DOMRect): DOMRect => {
       );
 };
 
+const steadyIn = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  { ctx, region }: { ctx: RuleContext; region: DOMRect }
+): boolean => {
+  const reach = movedReach(node, judge.el, region);
+
+  if (reach === null || partsStir(node, reach, { ctx, inked: true })) {
+    return false;
+  }
+
+  const held =
+    reach === region
+      ? !judge.fails
+      : svgHolds(node, style, judge, reach, budgetOf(ctx));
+
+  return held !== null && held !== judge.fails;
+};
+
 const drawnHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -9183,8 +9130,8 @@ const drawnHolds = (
 
   if (
     region === null ||
-    !svgMovesIn(node, true, ctx) ||
-    svgMisses(node, style, region, ctx)
+    steadyIn(node, style, judge, { ctx, region }) ||
+    svgMisses(node, judge.el, region, ctx)
   ) {
     return true;
   }
@@ -10281,7 +10228,7 @@ const lineMisses = (
     svg = svg.ownerSVGElement;
   }
 
-  return svgMisses(svg, getComputedStyle(svg), shadowReach(svg, el, text), ctx);
+  return svgMisses(svg, el, shadowReach(svg, el, text), ctx);
 };
 
 const besideHolds = (

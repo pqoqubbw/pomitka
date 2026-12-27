@@ -184,6 +184,18 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "a box further up can cut the lines too, and one that shows them all changes nothing"
   ),
   edge(
+    "link that wraps at the bottom of an app shell whose page scrolls",
+    '<div style="height:200px;overflow:hidden;display:flex"><div style="flex:1;overflow-y:auto"><div style="height:180px"></div><p style="margin:0;width:110px;font:16px/20px Arial"><a id="a" href="/p" aria-label="Learn about our offer">Compare pricing plans</a></p><div style="height:400px"></div></div></div>',
+    { "#a": "certain" },
+    "scrolling shows the second line, so the shell does not cut the label"
+  ),
+  edge(
+    "bold badge beside drawn bars",
+    '<button id="a" aria-label="Open navigation"><span style="display:block;width:20px;height:2px;background:#222"></span><span style="font-weight:700">Beta</span></button>',
+    { "#a": "none" },
+    "bars drawn with a fill are an icon, so the words may be a badge"
+  ),
+  edge(
     "nbank.de button whose label has its own weight, beside a sign as on meteoweb.eu",
     '<button id="a" aria-label="Akzeptieren Sie alle cookies"><span style="font-weight:300;display:inline-flex">Alle Cookies auswählen</span></button><a id="b" href="/v" aria-label="Visualizza tutti i video"><span style="font-weight:700">Vedi tutti</span> <span style="color:rgb(0,0,255)">›</span></a><a id="c" href="/v" aria-label="Inbox"><span style="font-weight:700">Messages</span> <span style="color:rgb(0,0,255)">3</span></a>',
     { "#a": "certain", "#b": "certain", "#c": "none" },

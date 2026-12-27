@@ -304,6 +304,12 @@ const cutBelow = (rects: readonly DOMRect[], box: Element): boolean => {
   );
 };
 
+const SCROLLS: ReadonlySet<string> = new Set(["auto", "scroll"]);
+
+const scrollsDown = (el: Element): boolean =>
+  SCROLLS.has(getComputedStyle(el).overflowY) &&
+  el.scrollHeight > el.clientHeight;
+
 const partlyClipped = (node: Text, root: Element): boolean => {
   const range = DOC.createRange(node.ownerDocument);
 
@@ -323,6 +329,10 @@ const partlyClipped = (node: Text, root: Element): boolean => {
     if (outside) {
       if (rects.length > 1 && cutBelow(rects, el)) {
         return true;
+      }
+
+      if (scrollsDown(el)) {
+        return false;
       }
 
       continue;
@@ -587,6 +597,12 @@ const unmasked = (style: CSSStyleDeclaration): boolean =>
   style.backgroundImage === "none" &&
   (style.maskImage === "" || style.maskImage === "none");
 
+const paintsNoBox = (style: CSSStyleDeclaration): boolean =>
+  transparent(style.backgroundColor) &&
+  style.boxShadow === "none" &&
+  unmasked(style) &&
+  borderless(style);
+
 const drawsNoPseudo = (el: Element, pseudo: string): boolean => {
   const style = getComputedStyle(el, pseudo);
   const content = pseudoContent(el, pseudo);
@@ -594,11 +610,7 @@ const drawsNoPseudo = (el: Element, pseudo: string): boolean => {
   return (
     content === "" ||
     leadingNumber(style.opacity) === 0 ||
-    (content === '""' &&
-      transparent(style.backgroundColor) &&
-      style.boxShadow === "none" &&
-      unmasked(style) &&
-      borderless(style))
+    (content === '""' && paintsNoBox(style))
   );
 };
 
@@ -606,7 +618,7 @@ const onlySigns = (el: Element): boolean =>
   el.localName === "span" &&
   el.children.length === 0 &&
   !PSEUDO_TEXT.test(el.textContent ?? "") &&
-  unmasked(getComputedStyle(el)) &&
+  paintsNoBox(getComputedStyle(el)) &&
   drawsNoPseudo(el, "::before") &&
   drawsNoPseudo(el, "::after");
 
