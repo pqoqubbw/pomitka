@@ -230,6 +230,14 @@ describe("contrast on patterns reduced from real pages", () => {
       "padding the fill stops at",
       "padding: 60px; background: #111 content-box",
     ],
+    [
+      "a thick inset shadow",
+      "background: #111; box-shadow: inset 0 0 0 60px #fff",
+    ],
+    [
+      "a border the fill stops at, drawn at half its size",
+      "inset: -200px; border: 120px solid transparent; background: #111 padding-box; transform: scale(0.5)",
+    ],
   ])(
     "judges text beside the inner curve of a round background with %s",
     async (_, ring) => {
