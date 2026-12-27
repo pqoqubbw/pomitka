@@ -63,6 +63,7 @@ import {
   chainOf,
   compose,
   hullLayers,
+  looksDisabled,
   svgMisses,
   IMAGE_REASON,
   walkChain,
@@ -194,6 +195,7 @@ const REASONS = {
   children: "something inside the control also paints",
   colors: "the icon uses more than one color",
   context: "the icon color comes from context paint",
+  disabled: "the control looks disabled, and inactive components are exempt",
   drawn: "nothing on the control itself draws it, a neighbor may",
   filter: "a filter changes the icon color",
   hairline: "the edge is thinner than a pixel",
@@ -2203,6 +2205,10 @@ const decide = (
     return null;
   }
 
+  if (looksDisabled(target.el)) {
+    return review(REASONS.disabled, data);
+  }
+
   if (reason !== undefined) {
     return review(reason, data);
   }
@@ -3157,6 +3163,7 @@ const LINES: Record<string, string> = {
   [REASONS.children]: "Something inside it also paints",
   [REASONS.colors]: "It uses more than one color",
   [REASONS.context]: "Its color comes from context paint",
+  [REASONS.disabled]: "Looks disabled, which is exempt",
   [REASONS.drawn]: "A neighbor may draw its edge",
   [REASONS.filter]: "A filter changes its color",
   [REASONS.hairline]: "Its edge is thinner than a pixel",

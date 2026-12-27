@@ -856,6 +856,14 @@ const ICONS: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: page(
+      `<button type="button" id="t" class="arrow is-disabled" aria-label="Previous" style="${ICON_BUTTON}color:#d4d4d8">${STROKE}</button>`
+    ),
+    name: "code27.co carousel arrow with an is-disabled class",
+    why: "it looks inactive at the first slide, but nothing in the markup says so",
+  },
+  {
+    expect: { "#t": "review" },
     html: iconButton(
       "",
       `<svg width="16" height="16" viewBox="0 0 24 24"><defs><linearGradient id="g"><stop offset="0" stop-color="#ddd"/><stop offset="1" stop-color="#eee"/></linearGradient></defs><path fill="url(#g)" d="M4 4h16v16H4z"/></svg>`
