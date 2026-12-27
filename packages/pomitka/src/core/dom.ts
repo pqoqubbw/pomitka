@@ -324,7 +324,7 @@ const probeControl = <T>(
   const control = DOC.createElement(doc, tag);
 
   setup(control);
-  holder.style.setProperty("display", "contents", "important");
+  holder.style.setProperty("display", "inline", "important");
   holder.attachShadow({ mode: "open" }).append(control);
   DOC.documentElement(doc).append(holder);
 

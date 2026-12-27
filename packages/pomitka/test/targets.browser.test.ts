@@ -357,7 +357,7 @@ describe("targets", () => {
   it("keeps one answer for a footer link while the header with the same link slides away (magnumphotos.com)", async () => {
     document.body.innerHTML = `
       <style>
-        header { position: fixed; top: 0; left: 0; height: 60px }
+        header { position: fixed; top: 0; left: 0; right: 0; height: 60px }
         header a { display: block; width: 90px; height: 40px }
         .away { transform: translateY(-100%) }
       </style>
@@ -373,6 +373,43 @@ describe("targets", () => {
     await engine.flushNow();
 
     expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+  });
+
+  it.each([
+    [
+      "a skip link to the same page waits above the screen",
+      '<a href="/Alpha" style="position: fixed; top: -100px; left: 0; width: 90px; height: 40px">Shop</a><a href="/Beta" style="position: fixed; top: -100px; left: 100px; width: 90px; height: 40px">Sale</a>',
+    ],
+    [
+      "a closed drawer above the screen holds the same cramped links",
+      `<nav style="position: fixed; top: 0; left: 0; right: 0; transform: translateY(-100%)">${DRAWER_LINKS}</nav>`,
+    ],
+  ])("fails cramped links while %s", async (_name, above) => {
+    document.body.innerHTML = `${above}
+      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("skips native checkboxes on a page whose root is a flex box", async () => {
+    const root = document.documentElement;
+
+    root.style.display = "flex";
+
+    document.body.innerHTML = `
+      <input type="checkbox" aria-label="Alpha" style="font-size: 17px"><input type="checkbox" aria-label="Beta" style="font-size: 17px">
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const found = mismatches(engine, "aa");
+
+    root.style.display = "";
+
+    expect(found).toStrictEqual([]);
   });
 
   it("keeps judging links far down a page while its root is locked", async () => {

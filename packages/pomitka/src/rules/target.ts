@@ -1838,13 +1838,16 @@ const apart = (t: Entry, other: Entry): boolean =>
 const parkedAbove = (t: Entry): boolean => {
   const frame = frameIn(t);
   const { bottom, left, right } = rectOf(t);
+  const { view } = t.reading;
 
   return (
     bottom <= 0 &&
-    right > t.reading.view.left &&
-    left < t.reading.view.right &&
+    bottom > -view.height &&
+    right > view.left &&
+    left < view.right &&
     frame !== null &&
-    getComputedStyle(frame).position === "fixed"
+    getComputedStyle(frame).position === "fixed" &&
+    frame.getBoundingClientRect().width * 2 > view.right - view.left
   );
 };
 
@@ -2255,7 +2258,12 @@ const judge = function* judge(
       return false;
     }
 
-    const hit = conflictOf(other, grid, live, ctx);
+    const hit = conflictOf(
+      other,
+      grid,
+      live(other) ? live : returning(live),
+      ctx
+    );
 
     return hit === null || hit.reason === AROUND;
   };
