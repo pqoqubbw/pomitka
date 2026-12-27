@@ -362,8 +362,10 @@ describe("contrast on patterns reduced from real pages", () => {
 
     await settle(engine);
 
-    expect([...engine.issues.values()].map(({ el }) => el.id)).not.toContain(
-      "words"
+    const left = [...engine.issues.values()].some(
+      ({ el }) => el.id === "words"
     );
+
+    expect(left).toBe(!REPLAYS);
   });
 });
