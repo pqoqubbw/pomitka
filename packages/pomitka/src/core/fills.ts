@@ -4137,17 +4137,55 @@ const boundsOf = (rects: readonly DOMRect[]): DOMRect => {
   );
 };
 
-const curveOf = (
+const TRIMMED = ["Top", "Right", "Bottom", "Left"] as const;
+
+type Trim = readonly [top: number, right: number, bottom: number, left: number];
+
+const NO_TRIM: Trim = [0, 0, 0, 0];
+
+const trimOf = (
+  style: CSSStyleDeclaration,
+  kind: "border" | "content"
+): Trim => {
+  const [top = 0, right = 0, bottom = 0, left = 0] = TRIMMED.map(
+    (side) =>
+      px(style[`border${side}Width`]) +
+      (kind === "content" ? px(style[`padding${side}`]) : 0)
+  );
+
+  return [top, right, bottom, left];
+};
+
+const deepestClip = (style: CSSStyleDeclaration): Trim => {
+  const clips = argsOfList(style.backgroundClip);
+
+  if (clips.includes("content-box")) {
+    return trimOf(style, "content");
+  }
+
+  return clips.includes("padding-box") ? trimOf(style, "border") : NO_TRIM;
+};
+
+const cornerTrims = ([top, right, bottom, left]: Trim): readonly Corner[] => [
+  [left, top],
+  [right, top],
+  [right, bottom],
+  [left, bottom],
+];
+
+type Curves = { fill: Fill["curve"]; rim: Fill["curve"] };
+
+const curvesOf = (
   style: CSSStyleDeclaration,
   rect: DOMRect,
   shift: Shift
-): Fill["curve"] => {
+): Curves => {
   if (style.borderRadius === "0px") {
-    return null;
+    return { fill: null, rim: null };
   }
 
   if (turned(shift)) {
-    return () => "edge";
+    return { fill: () => "edge", rim: () => "edge" };
   }
 
   const [width, height] = sizeOfPseudo(style);
@@ -4155,20 +4193,53 @@ const curveOf = (
   const across = width > 0 ? rect.width / width : 1;
   const down = height > 0 ? rect.height / height : 1;
   const mirrored = shift[0] < 0 || shift[3] < 0;
-  const widest: Corner = [
-    Math.max(0, ...corners.map(([rx]) => rx)),
-    Math.max(0, ...corners.map(([, ry]) => ry)),
-  ];
-  const round = corners.map(([rx, ry]): Corner =>
-    mirrored ? [widest[0] * across, widest[1] * down] : [rx * across, ry * down]
-  );
 
-  return (text) => {
-    if (!mirrored && outsideCorners(rect, round, text)) {
-      return "out";
-    }
+  const roundAt = (trim: Trim): Corner[] => {
+    const trims = cornerTrims(trim);
+    const round = corners.map(([rx, ry], index): Corner => {
+      const [x, y] = trims[index] ?? SHARP;
 
-    return withinCorners(rect, round, text) ? "in" : "edge";
+      return [Math.max(0, rx - x) * across, Math.max(0, ry - y) * down];
+    });
+    const widest: Corner = [
+      Math.max(0, ...round.map(([rx]) => rx)),
+      Math.max(0, ...round.map(([, ry]) => ry)),
+    ];
+
+    return mirrored ? round.map(() => widest) : round;
+  };
+
+  const outer = roundAt(NO_TRIM);
+
+  const holdsAt = (trim: Trim): ((text: DOMRect) => boolean) => {
+    const [top, right, bottom, left] = mirrored
+      ? trim.map(() => Math.max(...trim))
+      : trim;
+    const box = shrink(rect, [
+      (top ?? 0) * down,
+      (right ?? 0) * across,
+      (bottom ?? 0) * down,
+      (left ?? 0) * across,
+    ]);
+    const round = roundAt(trim);
+
+    return (text) => covers(box, text) && withinCorners(box, round, text);
+  };
+
+  const missed = (text: DOMRect): boolean =>
+    !mirrored && outsideCorners(rect, outer, text);
+  const onFill = holdsAt(deepestClip(style));
+  const inRim = holdsAt(trimOf(style, "border"));
+
+  return {
+    fill: (text) => {
+      if (missed(text)) {
+        return "out";
+      }
+
+      return onFill(text) ? "in" : "edge";
+    },
+    rim: (text) => (missed(text) || inRim(text) ? "out" : "edge"),
   };
 };
 
@@ -5021,7 +5092,8 @@ const boxFills = (
   const sticks = style.position === "sticky";
   const pinned = sticks || pinnedAt(host, style, rect);
   const mark = plain ? null : markIn(style, shift, rect);
-  const curve = curveOf(style, rect, shift);
+  const curves = curvesOf(style, rect, shift);
+  const bands = strips(style, rect, by);
   const patches = patchesFor(
     style,
     rect,
@@ -5034,11 +5106,11 @@ const boxFills = (
         ...[
           ...patches,
           ...(recolors(style) ? [{ color: null, rect }] : []),
-          ...strips(style, rect, by).map((band) => ({
-            color: null,
-            rect: band,
-          })),
-        ].map((patch): Patch => ({ ...patch, curve })),
+          ...bands.map((band) => ({ color: null, rect: band })),
+        ].map((patch): Patch => ({ ...patch, curve: curves.fill })),
+        ...(curves.rim !== null && bands.length > 0
+          ? [{ color: null, curve: curves.rim, rect }]
+          : []),
         ...castPatches(style, rect, plain, pulse),
       ],
       (plain || masked) && style.clipPath !== "none" ? clips : null

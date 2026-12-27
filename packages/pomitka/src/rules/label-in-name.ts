@@ -83,7 +83,7 @@ const IMAGES = 'img, svg, picture, [role="img"]';
 const DECORATIVE =
   '[aria-hidden="true"], svg[role="none" i], svg[role="presentation" i], img[alt=""]';
 
-const ICONS = "svg:not([role]), picture, img:not([alt])";
+const ICONS = 'svg:not([role]), svg[role="img" i], picture, img:not([alt])';
 
 const WRITTEN = "title, text, foreignObject, img[alt]:not([alt=''])";
 
@@ -164,6 +164,10 @@ const PSEUDO_TEXT = /[\p{L}\p{N}]/u;
 
 const CODE = /[{}<>=\\]|:\/\//u;
 
+const ARROW_AHEAD = /\s*[=-]*>+\s*$/u;
+
+const ARROW_BACK = /^\s*<+[=-]*\s*/u;
+
 const CLOSE_GLYPH = /^[xX]$/u;
 
 const MAX_WORDS = 6;
@@ -216,7 +220,7 @@ const clipped = (style: CSSStyleDeclaration, el: Element): boolean => {
     return true;
   }
 
-  if (style.overflow === "visible") {
+  if (style.overflow === "visible" || style.display === "inline") {
     return false;
   }
 
@@ -281,6 +285,7 @@ const partlyClipped = (node: Text, root: Element): boolean => {
     const style = getComputedStyle(el);
 
     if (
+      style.display !== "inline" &&
       (style.overflowX !== "visible" || style.overflowY !== "visible") &&
       rects.some((rect) => !insideBox(rect, el))
     ) {
@@ -623,10 +628,19 @@ const showsState = (el: Element, role: string): boolean =>
 const shortCaps = (words: readonly Word[], { caps }: Collect): boolean =>
   caps && words.length === 1 && (words[0]?.raw.length ?? 0) <= SHORT_CAPS;
 
+const withoutArrow = (text: string): string => {
+  if (!text.includes("<")) {
+    return text.replace(ARROW_AHEAD, "");
+  }
+
+  return text.includes(">") ? text : text.replace(ARROW_BACK, "");
+};
+
+const holdsCode = ({ pieces }: Collect): boolean =>
+  CODE.test(withoutArrow(pieces.map(({ text }) => text).join("")));
+
 const unspoken = (words: readonly Word[], state: Collect): boolean =>
-  closeGlyph(words) ||
-  shortCaps(words, state) ||
-  state.pieces.some(({ text }) => CODE.test(text));
+  closeGlyph(words) || shortCaps(words, state) || holdsCode(state);
 
 const roomy = (el: Element, style: CSSStyleDeclaration): boolean => {
   const size = leadingNumber(style.fontSize);

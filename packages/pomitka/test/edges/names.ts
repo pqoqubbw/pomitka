@@ -148,10 +148,34 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "an icon draws no words, with or without a mark"
   ),
   edge(
+    "devfolio.co footer link that hides its overflow, which does nothing on an inline box",
+    '<p><a id="a" href="mailto:hello@example.com" aria-label="Copy email address" style="overflow:hidden">Contact us</a> <a id="b" href="mailto:hello@example.com" aria-label="Copy email address" style="display:inline-block;overflow:hidden;width:30px;white-space:nowrap">Contact us</a></p>',
+    { "#a": "certain", "#b": "none" },
+    "the words of an inline link stay on the page"
+  ),
+  edge(
+    "privadovpn.com slider tabs with an unnamed graphic before the words",
+    '<button id="a" aria-label="Slide 1"><svg role="img" width="24" height="24"></svg> Ad blocker</button><button id="b" aria-label="Slide 1"><svg role="img" aria-label="Slide 1" width="24" height="24"></svg> Ad blocker</button><button id="c" aria-label="Slide 1"><svg role="img" width="24" height="24"><title>Slide 1</title></svg> Ad blocker</button>',
+    { "#a": "certain", "#b": "none", "#c": "none" },
+    "a graphic without a name says nothing"
+  ),
+  edge(
     "bootform.com button that holds a code sample instead of a label",
     '<button id="a" aria-label="Generate a form">{your-uuid}</button><button id="b" aria-label="Copy the command">fetch https://example.com</button><button id="c" aria-label="Generate a form">Your uuid</button>',
     { "#a": "none", "#b": "none", "#c": "certain" },
     "nobody says code out loud to press a button"
+  ),
+  edge(
+    "link with an arrow typed as an angle bracket beside its words",
+    '<a id="a" href="/x" aria-label="Annual report">Read more &gt;</a><a id="b" href="/x" aria-label="Annual report">Learn more <span>&gt;&gt;</span></a><a id="c" href="/x" aria-label="Go home">&lt; Back</a><button id="d" aria-label="Generate a form"><span>&lt;</span><span>form</span><span>&gt;</span></button><button id="e" aria-label="Generate a form">total = price</button>',
+    {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "certain",
+      "#d": "none",
+      "#e": "none",
+    },
+    "an arrow at one end of a label is no code"
   ),
   edge(
     "attekmi.com menu buttons all named Close, with an arrow after the word",

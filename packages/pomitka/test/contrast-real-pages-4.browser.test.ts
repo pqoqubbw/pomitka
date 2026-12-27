@@ -219,4 +219,49 @@ describe("contrast on patterns reduced from real pages", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([
+    ["a solid border", "border: 60px solid #fff; background: #111"],
+    [
+      "a see-through border the fill stops at",
+      "border: 60px solid transparent; background: #111 padding-box",
+    ],
+    [
+      "padding the fill stops at",
+      "padding: 60px; background: #111 content-box",
+    ],
+  ])(
+    "judges text beside the inner curve of a round background with %s",
+    async (_, ring) => {
+      document.body.innerHTML = `<style>
+        .round { position: relative; z-index: 0; width: 400px; height: 400px; font: 16px / 24px Arial; }
+        .round::before { content: ""; position: absolute; z-index: -1; inset: 0; box-sizing: border-box; border-radius: 50%; ${ring}; }
+        .round p { position: absolute; margin: 0; }
+      </style>
+      <div class="round">
+        <p data-expect-webkit="contrast:review" style="left: 64px; top: 320px; color: #111">Go</p>
+        <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="left: 64px; top: 66px; color: #fff">Go</p>
+        <p data-expect="contrast:certain" style="left: 180px; top: 180px; color: #111">Go</p>
+        <p style="left: 180px; top: 220px; color: #fff">Go</p>
+      </div>`;
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("margex.com text over a large repeated picture whose tiles end between pixels", async () => {
+    document.body.innerHTML = `<section style="position: relative; width: 401px; height: 2600px; background: url(${DRAWINGS}/tall-bands.png) 0 0 / 100% auto repeat-y; font: 16px / 24px sans-serif">
+      <p data-expect-webkit="contrast:review" style="position: absolute; left: 40px; top: 2300px; margin: 0; color: rgb(255, 255, 255)">Trade with us</p>
+      <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: absolute; left: 40px; top: 2400px; margin: 0; color: rgb(85, 85, 85)">Read the rules</p>
+      <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: absolute; left: 40px; top: 2050px; margin: 0; color: rgb(255, 255, 255)">Open an account</p>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

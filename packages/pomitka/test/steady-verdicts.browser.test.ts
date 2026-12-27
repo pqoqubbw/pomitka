@@ -500,7 +500,11 @@ describe("findings that follow the page without a rescan", () => {
 
     scrollTo(0, 2000);
     await settle(engine);
-    dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+
+    byId("disc").dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true })
+    );
+
     byId("disc").style.width = "0px";
 
     await expect
@@ -508,6 +512,98 @@ describe("findings that follow the page without a rescan", () => {
       .toStrictEqual(["login:contrast:certain"]);
 
     scrollTo(0, 0);
+  });
+
+  it.each([
+    [
+      "a new stylesheet",
+      (): void => {
+        const sheet = document.createElement("style");
+
+        sheet.textContent = "#disc{background:#fff!important}";
+        document.head.append(sheet);
+      },
+    ],
+    [
+      "a removed layer",
+      (): void => {
+        byId("disc").remove();
+      },
+    ],
+    [
+      "a move to another box",
+      (): void => {
+        byId("white").append(byId("login"));
+      },
+    ],
+  ])(
+    "reports a text off screen after a scroll script touched the page and %s broke it",
+    async (_, change) => {
+      const sheets = document.head.childElementCount;
+      const engine = await started(
+        `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:200px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fff">Log in</a></p><p id="white" style="position:absolute;top:400px;background:#fff"></p></div>`,
+        [contrast]
+      );
+
+      addEventListener(
+        "scroll",
+        () => {
+          byId("disc").style.width = "599px";
+        },
+        { once: true }
+      );
+
+      scrollTo(0, 2000);
+      await expect.poll(() => byId("disc").style.width).toBe("599px");
+      await settle(engine);
+
+      byId("disc").dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true })
+      );
+
+      change();
+
+      try {
+        await expect
+          .poll(() => found(engine), SHADOW_WAIT)
+          .toStrictEqual(["login:contrast:certain"]);
+      } finally {
+        for (const node of [...document.head.children].slice(sheets)) {
+          node.remove();
+        }
+
+        scrollTo(0, 0);
+      }
+    }
+  );
+
+  it("checks a text that comes back in every instance on the page", async () => {
+    const engine = await started(
+      `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fff">Log in</a></p></div>`,
+      [contrast]
+    );
+    const other = await audit("aa", [contrast]);
+
+    engines.push(other);
+    await settle(other);
+
+    addEventListener(
+      "scroll",
+      () => {
+        byId("disc").style.width = "0px";
+      },
+      { once: true }
+    );
+
+    scrollTo(0, 2000);
+    await expect.poll(() => byId("disc").style.width).toBe("0px");
+    await settle(engine);
+    await settle(other);
+    scrollTo(0, 0);
+
+    await expect
+      .poll(() => [found(engine), found(other)], SHADOW_WAIT)
+      .toStrictEqual([["login:contrast:certain"], ["login:contrast:certain"]]);
   });
 
   it("checks a panel that css opens when a radio is ticked", async () => {

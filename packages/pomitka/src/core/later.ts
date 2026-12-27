@@ -113,21 +113,24 @@ const recheckLater = (
   );
 };
 
-const QUIET = new WeakMap<Element, number>();
+const QUIET = new WeakMap<RuleContext, WeakMap<Element, number>>();
 
 const recheckQuietly = (ctx: RuleContext, wait: number, el: Element): void => {
-  window.clearTimeout(QUIET.get(el));
+  const timers = QUIET.get(ctx) ?? new WeakMap<Element, number>();
+
+  QUIET.set(ctx, timers);
+  window.clearTimeout(timers.get(el));
 
   const ref = new WeakRef(el);
 
-  QUIET.set(
+  timers.set(
     el,
     window.setTimeout(
       guarded(ctx, () => {
         const target = ref.deref();
 
         if (target !== undefined) {
-          QUIET.delete(target);
+          timers.delete(target);
           fire(ctx, new Set([ref]));
         }
       }),

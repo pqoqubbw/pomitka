@@ -8,6 +8,7 @@ import {
 } from "../core/cover";
 import { DOC } from "../core/doc";
 import {
+  cutAway,
   describe,
   isInvisible,
   probeControl,
@@ -724,7 +725,7 @@ const unreachable = (
 ): boolean => {
   const reach = reachedAt(el, rect, reading);
 
-  return reach === null || outside(el, reach, frame, reading);
+  return reach === null || outside(el, reach, frame, reading) || cutAway(el);
 };
 
 const holdsBlock = (el: Element): boolean => {

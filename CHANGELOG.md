@@ -49,6 +49,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks less about text in a box that can scroll sideways. It now reads pictures and the page's own background under such a box, and pictures that repeat at a fractional size. On affinipay.com 12 questions are left of 42, on margex.com 25 of 54.
 - `contrast` judges text over a background picture that takes longer than 3 seconds to load when the server sends the picture without a date. The question used to stay even after the picture arrived.
 - `label-in-name` checks a control that has a small icon without a name next to its words, and leaves code samples out.
+- `target` no longer fails a skip link that `clip: rect(1px, 1px, 1px, 1px)` hides until it gets focus, as on aftershoot.co.
+- `label-in-name` also checks a link with `overflow: hidden` that sits in a line of text, and a control whose icon is an SVG with `role="img"` and no name. devfolio.co has a "Contact us" link named "Copy email address".
 
 ## 0.0.4 (2026-12-26)
 
