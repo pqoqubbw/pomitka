@@ -1448,10 +1448,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "a script puts the real picture there once it comes near the screen",
   },
   {
-    expect: { "#t": "certain" },
+    expect: { "#t": REPLAYS ? "certain" : "review" },
     html: `<div style="position:relative;height:200px;background:#fdf3f0"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="position:absolute;left:20px;top:20px;width:1px;height:1px"><h2 id="t" style="position:relative;margin:0;font:700 36px/40px Arial;color:#fff">The community for developers</h2></div>`,
     name: "heading over a one-pixel tracking gif",
-    why: "nothing stretches the pixel, so it stands in for no picture",
+    why: "nothing stretches the pixel, so it stands in for no picture; WebKit has no replay and cannot read the image under the letters",
   },
   {
     expect: { "#t": "certain" },
