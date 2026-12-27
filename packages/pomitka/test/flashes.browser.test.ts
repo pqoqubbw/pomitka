@@ -212,6 +212,52 @@ describe("live flash check", () => {
     expect([...seen]).toStrictEqual([]);
   });
 
+  it("flags a fade a script restarts from full strength before it ends", async () => {
+    const current = await run('<div id="a" class="big"></div>');
+    const timer = setInterval(() => {
+      const el = document.querySelector<HTMLElement>("#a");
+
+      if (el) {
+        el.style.transition = "none";
+        el.style.opacity = "1";
+        el.getBoundingClientRect();
+        el.style.transition = "opacity 300ms ease-out";
+        el.style.opacity = "0";
+      }
+    }, 150);
+
+    try {
+      await expect
+        .poll(() => findings(current), POLL)
+        .toStrictEqual(["a:certain:2.3.1:general"]);
+    } finally {
+      clearInterval(timer);
+    }
+  });
+
+  it("accepts a delayed fade that a script always cancels before it starts", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="transition: opacity 50ms 200ms"></div>'
+    );
+    const seen = new Set<string>();
+
+    for (let step = 1; step <= REVEAL_STEPS / 2; step += 1) {
+      const el = document.querySelector<HTMLElement>("#a");
+
+      if (el) {
+        el.style.opacity = String(step % 2);
+      }
+
+      await wait(WINDOW_MS / (REVEAL_STEPS / 4));
+
+      for (const finding of findings(current)) {
+        seen.add(finding);
+      }
+    }
+
+    expect([...seen]).toStrictEqual([]);
+  });
+
   it("keeps watching after a transition is canceled before its events", async () => {
     const current = await run(
       '<div id="a" class="big"></div><div id="b" style="width: 10px; height: 10px; transition: background-color 1s"></div>'

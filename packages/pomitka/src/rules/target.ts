@@ -18,6 +18,7 @@ import {
   attrOf,
   closestOf,
   firstChildOf,
+  flatParentOf,
   hasAttrOf,
   isElementNode,
   isTextNode,
@@ -545,7 +546,7 @@ const clippersOf = (el: Element, reading: Reading): Element[] => {
   const clippers: Element[] = [];
   let escape = escapeOf(getComputedStyle(el));
 
-  for (let node = parentOf(el); node; node = parentOf(node)) {
+  for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
     const style = getComputedStyle(node);
 
     if (holds(escape, style)) {
@@ -2293,16 +2294,33 @@ const judge = function* judge(
   return finding;
 };
 
-const newReading = (): Reading => ({
-  blocks: new Map(),
-  clips: new Map(),
-  frames: new Map(),
-  height: DOC.documentElement(document).scrollHeight,
-  hits: 0,
-  sx: scrollX,
-  sy: scrollY,
-  width: DOC.documentElement(document).scrollWidth,
-});
+const viewportStyle = (): CSSStyleDeclaration => {
+  const style = getComputedStyle(DOC.documentElement(document));
+  const body = DOC.body(document);
+
+  return body !== null && style.overflow === "visible"
+    ? getComputedStyle(body)
+    : style;
+};
+
+const newReading = (): Reading => {
+  const root = DOC.documentElement(document);
+  const { overflowX, overflowY } = viewportStyle();
+  const end = (DOC.body(document) ?? root).getBoundingClientRect().bottom;
+
+  return {
+    blocks: new Map(),
+    clips: new Map(),
+    frames: new Map(),
+    height: CLIPPING.has(overflowY)
+      ? Math.max(innerHeight, end + scrollY)
+      : root.scrollHeight,
+    hits: 0,
+    sx: scrollX,
+    sy: scrollY,
+    width: CLIPPING.has(overflowX) ? innerWidth : root.scrollWidth,
+  };
+};
 
 const memoFor = (root: Element, ctx: RuleContext): State | null => {
   const state = STATES.get(ctx);

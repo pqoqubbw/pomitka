@@ -193,6 +193,9 @@ const isFocusable = (el: Element): boolean => {
   return true;
 };
 
+const takesFocus = (el: Element): boolean =>
+  isFocusable(el) && getComputedStyle(el).display !== "contents";
+
 const behindModal = (el: Element): boolean => {
   const modal = DOC.querySelector(el.ownerDocument, "dialog:modal");
 
@@ -360,6 +363,7 @@ export {
   removeNode,
   styleOf,
   tagOf,
+  takesFocus,
   textOf,
   visuallyHidden,
 };

@@ -8,6 +8,13 @@ import { audit, mismatches } from "./helpers";
 
 const RULES_UNDER_TEST = [target, placeholderContrast];
 
+const DRAWER_LINKS = ["Alpha", "Beta"]
+  .map(
+    (name) =>
+      `<a href="/${name}" style="display: block; width: 60px; height: 12px; margin-bottom: 4px; font: 12px/12px sans-serif">${name}</a>`
+  )
+  .join("");
+
 const FIXTURE = `
   <section id="crowded" style="display: flex; gap: 2px; margin: 8px">
     <button data-expect="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd"></button>
@@ -281,6 +288,51 @@ describe("targets", () => {
     document.body.style.overflowX = "";
 
     expect(found).toStrictEqual([]);
+  });
+
+  it.each([
+    [
+      "beside a page whose body hides its overflow",
+      "body { overflow-x: hidden }",
+      "top: 0; right: -300px",
+    ],
+    [
+      "beside a page whose root hides its overflow",
+      "html { overflow-x: hidden }",
+      "top: 0; right: -300px",
+    ],
+    [
+      "below an app shell that never scrolls",
+      "html, body { height: 100%; overflow: hidden }",
+      "top: 100%; left: 0",
+    ],
+  ])("skips a closed drawer parked %s", async (_name, css, place) => {
+    document.body.innerHTML = `
+      <style>${css}</style>
+      <nav style="position: absolute; ${place}; width: 300px">${DRAWER_LINKS}</nav>
+      <p>Page</p>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("skips links slotted into a closed box of a shadow root", async () => {
+    document.body.innerHTML = `<div id="host">${DRAWER_LINKS}</div>`;
+
+    const root = document
+      .querySelector("#host")
+      ?.attachShadow({ mode: "open" });
+
+    if (root) {
+      root.innerHTML =
+        '<div style="height: 0; overflow: hidden"><slot></slot></div>';
+    }
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("judges swatches at the bottom of a page whose root always shows its scrollbar, scrolled down", async () => {

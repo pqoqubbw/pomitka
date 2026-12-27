@@ -82,6 +82,8 @@ const boxes = (count: number, css: (i: number) => string): HTMLElement[] => {
   return list;
 };
 
+type Point = { x: number; y: number };
+
 type Edges = { bottom: number; left: number; right: number; top: number };
 
 const NOWHERE: Edges = {
@@ -93,41 +95,43 @@ const NOWHERE: Edges = {
 
 const RING_ROOM = 8;
 
-const redIn = (canvas: HTMLCanvasElement): Edges => {
+const redDots = (canvas: HTMLCanvasElement): Point[] => {
   const { height, width } = canvas;
   const context = canvas.getContext("2d");
-  const at = { ...NOWHERE };
+  const dots: Point[] = [];
 
   if (!context || width === 0 || height === 0) {
-    return at;
+    return dots;
   }
 
+  const box = canvas.getBoundingClientRect();
   const { data } = context.getImageData(0, 0, width, height);
 
   for (let i = 0; i < data.length; i += 4) {
     const [r = 0, g = 0, b = 0, a = 0] = data.subarray(i, i + 4);
 
     if (a > 200 && r > 150 && g < 60 && b < 60) {
-      const x = (i / 4) % width;
-      const y = Math.floor(i / 4 / width);
-
-      at.left = Math.min(at.left, x);
-      at.right = Math.max(at.right, x + 1);
-      at.top = Math.min(at.top, y);
-      at.bottom = Math.max(at.bottom, y + 1);
+      dots.push({
+        x: box.left + (((i / 4) % width) * box.width) / width,
+        y: box.top + (Math.floor(i / 4 / width) * box.height) / height,
+      });
     }
   }
 
-  const box = canvas.getBoundingClientRect();
-  const sx = box.width / width;
-  const sy = box.height / height;
+  return dots;
+};
 
-  return {
-    bottom: box.top + at.bottom * sy,
-    left: box.left + at.left * sx,
-    right: box.left + at.right * sx,
-    top: box.top + at.top * sy,
-  };
+const redIn = (canvas: HTMLCanvasElement): Edges => {
+  const at = { ...NOWHERE };
+
+  for (const { x, y } of redDots(canvas)) {
+    at.left = Math.min(at.left, x);
+    at.right = Math.max(at.right, x);
+    at.top = Math.min(at.top, y);
+    at.bottom = Math.max(at.bottom, y);
+  }
+
+  return at;
 };
 
 const cutTo = (red: Edges, canvas: Element): Edges => {
@@ -145,22 +149,31 @@ const cutTo = (red: Edges, canvas: Element): Edges => {
   return cut;
 };
 
+const canvases = (): HTMLCanvasElement[] =>
+  [
+    ...document.querySelectorAll("pomitka-root, pomitka-fixed, pomitka-page"),
+  ].flatMap((host) => [...(host.shadowRoot?.querySelectorAll("canvas") ?? [])]);
+
 const ringEdges = (): Edges => {
-  const hosts = document.querySelectorAll(
-    "pomitka-root, pomitka-fixed, pomitka-page"
-  );
+  for (const canvas of canvases()) {
+    const red = cutTo(redIn(canvas), canvas);
 
-  for (const host of hosts) {
-    for (const canvas of host.shadowRoot?.querySelectorAll("canvas") ?? []) {
-      const red = cutTo(redIn(canvas), canvas);
-
-      if (red.right > red.left && red.bottom > red.top) {
-        return red;
-      }
+    if (red.right > red.left && red.bottom > red.top) {
+      return red;
     }
   }
 
   return NOWHERE;
+};
+
+const cornerGap = (el: Element): number => {
+  const { bottom, right } = el.getBoundingClientRect();
+
+  return Math.min(
+    ...canvases()
+      .flatMap(redDots)
+      .map(({ x, y }) => Math.hypot(right - x, bottom - y))
+  );
 };
 
 const ringOff = (el: Element): number => {
@@ -711,6 +724,32 @@ describe("overlay at scale", () => {
 
     expect(after).toStrictEqual(before);
     expect(off).toBeLessThan(RING_ROOM);
+  });
+
+  it("rounds the ring like the element on a zoomed page", async () => {
+    const [box] = boxes(
+      1,
+      () => "left:20px;top:150px;width:150px;height:60px;border-radius:20px;"
+    );
+    const element = required(box);
+
+    const gapAt = async (zoom: number): Promise<number> => {
+      document.documentElement.style.zoom = String(zoom);
+
+      const overlay = mountOverlay();
+
+      overlay.setShown([groupOf(element)]);
+      await frames(6);
+
+      return cornerGap(element);
+    };
+
+    const plain = await gapAt(1);
+    const doubled = await gapAt(2);
+
+    document.documentElement.style.zoom = "";
+
+    expect(doubled - plain).toBeGreaterThan(plain / 2);
   });
 
   it("keeps the page as wide as it was", async () => {

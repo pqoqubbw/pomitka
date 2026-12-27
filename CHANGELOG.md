@@ -28,8 +28,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` no longer fails a link in a sentence when the whole card around it is a link too. It asks about a small target that sits inside a larger one, where a near miss presses the larger one.
 - `target` is certain about small carousel dots that sit on top of a picture or under a closed backdrop with `pointer-events: none`. It used to ask whether something covers them.
 - `empty-heading` asks about a heading that holds only an icon font character.
-- `target` finds small links in a footer or a menu that sits outside a wrapper with hidden overflow. It used to take them for cut off, as on valvesoftware.com.
-- `flashes` no longer takes a block that fades in with the scroll for a flash. A script that moves `opacity` on every frame restarts the transition each time, and the rule counted end values the page never showed.
+- `target` finds small links in a footer or a menu that sits outside a wrapper with hidden overflow. It used to take them for cut off, as on valvesoftware.com. It no longer fails links in a closed drawer beside a page that hides its overflow, or links slotted into a closed box of a web component.
+- `flashes` no longer takes a block that fades in with the scroll for a flash. A script that moves `opacity` on every frame restarts the transition each time, and the rule counted end values the page never showed. The same goes for a delayed transition that is canceled before it starts.
+- `hidden-focus`, `positive-tabindex` and `keyboard-trap` skip an element with `display: contents`, because browsers never move focus to it. Framer puts such wrappers around links, and `hidden-focus` failed them on whereby.com.
 - Rings stay on their elements when the page or a scrolling box uses CSS `zoom`. Tilda sites scale their blocks this way, and a ring in such a slider was cut off. On a zoomed `html` every ring was away from its element.
 - `label-in-name` reads a label that sits next to an icon marked `role="presentation"`, and a label that is the only thing in a flex or block box. A link "Member Login" named "Opens in a new tab" used to pass.
 - Rings stay on a card with `position: sticky` that never sticks because `html` and `body` both hide their overflow. They used to slide off the card and disappear while the page scrolled.

@@ -1156,7 +1156,8 @@ const applyKeyframes = (layer: Layer, max: Extent) => {
 
 const bodyEnd = () => {
   const body = DOC.body(document);
-  const margin = leadingNumber(getComputedStyle(body).marginBottom) || 0;
+  const margin =
+    (leadingNumber(getComputedStyle(body).marginBottom) || 0) * zoomOf(body);
 
   return Math.ceil(body.getBoundingClientRect().bottom + scrollY + margin);
 };
@@ -2569,9 +2570,11 @@ const createOverlay = (
 
   const round = (e: Entry, { parts, rect }: Area) => {
     const r = parts[0] ?? rect;
+    const shown = shownFor(e.el);
 
     e.radius = Math.min(
-      leadingNumber(getComputedStyle(shownFor(e.el)).borderTopLeftRadius) || 0,
+      (leadingNumber(getComputedStyle(shown).borderTopLeftRadius) || 0) *
+        zoomOf(shown),
       r.width / 2,
       r.height / 2
     );

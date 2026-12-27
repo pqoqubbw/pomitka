@@ -1793,6 +1793,12 @@ const IFRAME: readonly EdgeCase[] = [
 
 const POSITIVE: readonly EdgeCase[] = [
   {
+    expect: { "#a": "none" },
+    html: '<div id="a" tabindex="1" style="display: contents"><p>plan</p></div>',
+    name: "wrapper without a box",
+    why: "no engine moves focus to an element with display: contents, so it changes no order",
+  },
+  {
     expect: { "#a": "review" },
     html: '<button id="a" tabindex="1">first</button>',
     name: "button tabindex 1",

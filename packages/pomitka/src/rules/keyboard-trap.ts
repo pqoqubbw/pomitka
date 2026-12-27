@@ -4,7 +4,7 @@ import {
   behindModal,
   describe,
   isAriaHidden,
-  isFocusable,
+  takesFocus,
   isInert,
   isRendered,
 } from "../core/dom";
@@ -58,7 +58,7 @@ const inModal = (el: Element): boolean => {
 };
 
 const isTabbable = (el: Element): boolean =>
-  isFocusable(el) &&
+  takesFocus(el) &&
   !(el instanceof HTMLElement && el.tabIndex < 0) &&
   !isInert(el) &&
   isRendered(el);

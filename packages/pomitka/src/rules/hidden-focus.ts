@@ -2,7 +2,7 @@ import {
   FOCUSABLE,
   describe,
   isAriaHidden,
-  isFocusable,
+  takesFocus,
   isInert,
   isRendered,
   clipsAll,
@@ -54,7 +54,7 @@ const isGuard = (el: Element): boolean => {
 
 const leaks = (el: Element): boolean =>
   isAriaHidden(el) &&
-  isFocusable(el) &&
+  takesFocus(el) &&
   !isInert(el) &&
   closestOf(el, HIDDEN_BY_POPUP) === null &&
   !matchesOf(el, FOCUS_GUARDS);

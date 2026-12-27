@@ -5,6 +5,7 @@ import {
   parseColor,
   premultiply,
   toLinear,
+  unpremultiply,
 } from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
@@ -39,11 +40,13 @@ type Analysis = { exact: boolean; pairs: number; red: number };
 
 type Flash = { analysis: Analysis; area: number; field: number };
 
+type Pace = { delay: number; duration: number; easing: string };
+
 type Shift = {
   at: number;
   from: Frame;
   to: Frame;
-  ms: number;
+  timing: Pace;
   exact: boolean;
   property: string;
 };
@@ -107,6 +110,8 @@ const EXACT_PROPERTIES = new Set([
   "background",
   "visibility",
 ]);
+
+const FRAME_MS = 1000 / 60;
 
 const RECHECK_EVENTS = [
   "animationstart",
@@ -461,16 +466,65 @@ const analyse = (
   };
 };
 
-const cutShort = (shift: Shift, shifts: readonly Shift[], from: number) => {
+const lengthOf = ({ delay, duration }: Pace): number => delay + duration;
+
+const cutAfter = (
+  shift: Shift,
+  shifts: readonly Shift[],
+  from: number
+): number | null => {
   for (let at = from; at < shifts.length; at += 1) {
     const next = shifts[at];
 
     if (next?.property === shift.property) {
-      return next.at < shift.at + shift.ms;
+      const after = next.at - shift.at;
+
+      return after < lengthOf(shift.timing) ? after : null;
     }
   }
 
-  return false;
+  return null;
+};
+
+const progressAt = (timing: Pace, elapsed: number): number => {
+  const effect = new KeyframeEffect(null, null, { ...timing, fill: "both" });
+
+  new Animation(effect, null).currentTime = elapsed;
+
+  return Math.min(Math.max(effect.getComputedTiming().progress ?? 0, 0), 1);
+};
+
+const mixed = (from: number, to: number, share: number): number =>
+  from + (to - from) * share;
+
+const between = ({ from, to }: Shift, share: number): Frame => {
+  const under = from.bg ?? { a: 0, b: 0, g: 0, r: 0 };
+  const above = to.bg ?? { a: 0, b: 0, g: 0, r: 0 };
+  const a = premultiply(under);
+  const b = premultiply(above);
+
+  return {
+    bg: unpremultiply({
+      a: mixed(a.a, b.a, share),
+      b: mixed(a.b, b.b, share),
+      g: mixed(a.g, b.g, share),
+      r: mixed(a.r, b.r, share),
+    }),
+    offset: share,
+    opacity: mixed(from.opacity, to.opacity, share),
+    proxy: mixed(from.proxy, to.proxy, share),
+    visible: from.visible || (share > 0 && to.visible),
+  };
+};
+
+const reachedBy = (shift: Shift, cut: number | null): Frame => {
+  if (cut === null) {
+    return shift.to;
+  }
+
+  const painted = Math.max(0, cut - FRAME_MS);
+
+  return between(shift, progressAt(shift.timing, painted));
 };
 
 const clipBox = (el: Element, win: Window): DOMRect | null => {
@@ -662,9 +716,9 @@ const watch = (ctx: LiveContext): (() => void) => {
       list.every((shift) => shift.exact) &&
       list.some((shift) => (shift.from.bg?.a ?? 0) > 0);
     const samples = list.flatMap((shift, place) => {
-      const frames = cutShort(shift, list, place + 1)
-        ? [shift.from]
-        : [shift.from, shift.to];
+      const cut = cutAfter(shift, list, place + 1);
+      const ms = cut ?? lengthOf(shift.timing);
+      const frames = [shift.from, reachedBy(shift, cut)];
 
       return frames.map((frame, index) => {
         const color =
@@ -672,7 +726,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
         return {
           color,
-          t: shift.at + index * shift.ms,
+          t: shift.at + index * ms,
           v: color ? luminance(color) : frame.proxy,
         };
       });
@@ -791,6 +845,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     const style = getComputedStyle(target);
     const frames = framesOf(effect.getKeyframes(), style);
+    const timing = effect.getTiming();
     const [from, to] = frames;
     const list = shifts.get(target) ?? [];
 
@@ -799,8 +854,12 @@ const watch = (ctx: LiveContext): (() => void) => {
         at: performance.now(),
         exact: EXACT_PROPERTIES.has(event.propertyName),
         from,
-        ms: Number(effect.getComputedTiming().duration) || 0,
         property: event.propertyName,
+        timing: {
+          delay: timing.delay ?? 0,
+          duration: Number(timing.duration) || 0,
+          easing: timing.easing ?? "linear",
+        },
         to,
       });
 
