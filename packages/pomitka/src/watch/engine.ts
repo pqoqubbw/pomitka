@@ -2826,12 +2826,13 @@ const createEngine = (options: EngineOptions): Engine => {
     Math.min(staleLast + CATCH_UP_MS, staleSince + CATCH_UP_MAX_MS);
 
   const onWindowLoad = (): void => {
+    window.clearTimeout(loadTimer);
+    loadTimer = 0;
     documentDirty = true;
     schedule();
   };
 
   const onLoadWait = (): void => {
-    loadTimer = 0;
     loadStuck = DOC.readyState(document) !== "loading";
     onWindowLoad();
   };
