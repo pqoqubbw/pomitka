@@ -2,7 +2,7 @@ import type { RuleContext } from "../types";
 import { playingOn } from "./animated";
 import { tick } from "./clock";
 import { parseColor } from "./color";
-import { layersAt, pagePainters, sealsUp } from "./cover";
+import { homeRect, layersAt, pagePainters, sealsUp } from "./cover";
 import type { Layer } from "./cover";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
@@ -666,8 +666,8 @@ const cutTo = (band: Band, el: Element): Band => {
   const { bottom, top } = el.getBoundingClientRect();
 
   return {
-    bottom: Math.min(band.bottom, bottom),
-    top: Math.max(band.top, top),
+    bottom: Math.min(band.bottom, bottom + scrollY),
+    top: Math.max(band.top, top + scrollY),
   };
 };
 
@@ -693,10 +693,10 @@ const swayBand = (
 
     if (at !== painter && held && cutsY(at, style)) {
       band = cutTo(band, at);
-    }
 
-    if (band.top >= band.bottom) {
-      return null;
+      if (band.top >= band.bottom) {
+        return null;
+      }
     }
 
     const y = shiftOf(at, ctx);
@@ -713,8 +713,8 @@ const swayBand = (
 };
 
 const swaysUnder = (el: Element, ctx: RuleContext): boolean => {
-  const text = el.getBoundingClientRect();
-  const shut = shielded(el, text);
+  const text = homeRect(el, ctx);
+  const shut = shielded(el, el.getBoundingClientRect());
 
   return pagePainters(ctx).some(({ box, el: painter }) => {
     if (

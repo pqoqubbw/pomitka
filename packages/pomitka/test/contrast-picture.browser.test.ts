@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { LATE } from "../src/core/pixels";
 import { contrast } from "../src/rules/contrast";
+import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 
@@ -48,6 +49,22 @@ const split = (): string => {
 
   return canvas.toDataURL("image/png");
 };
+
+const heightOf = (style: string, height: string): void => {
+  const sheet = document.querySelector<HTMLStyleElement>(style)?.sheet;
+  const [rule] = sheet?.cssRules ?? [];
+
+  if (rule instanceof CSSStyleRule) {
+    rule.style.height = height;
+  }
+};
+
+const FILLERS = 600;
+
+const CHECKED_IN_SLICES = "<iframe hidden></iframe>";
+
+const onDark = (id: string): string =>
+  `<div style="position: relative; height: 80px; background: #fff"><div style="position: absolute; inset: 0; background: #222"></div><p id="${id}" data-expect-webkit="contrast:review" style="position: absolute; left: 12px; top: 20px; margin: 0; font: 16px/24px sans-serif; color: #fff">White words on a dark card</p></div>`;
 
 const dense = (id: string, left: number, want: string): string =>
   `<div style="position: relative; width: 200px; height: 50px; margin-bottom: 8px"><img alt="" srcset="${split()} 2x" style="position: absolute; left: 0; top: 0"><p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: ${left}px; top: 13px; margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: rgb(255, 255, 255)">Snow</p></div>`;
@@ -182,5 +199,72 @@ describe("contrast over a picture the browser stretches", () => {
         return [run.loading(), mismatches(run, "aa")];
       }, LISTED_WAIT)
       .toStrictEqual([false, []]);
+  });
+
+  it("never calls text certain by a video box that has not taken its size yet (synthesia.io)", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 400px; height: 600px; background: #fff">
+        <style id="size">video { height: 150px }</style>
+        <video muted playsinline style="display: block; width: 400px"></video>
+        <p id="badge" style="position: absolute; left: 12px; top: 300px; margin: 0; font: 16px/24px sans-serif; color: #aaa">Made with a camera</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const tiers = (): string[] =>
+      [...(engine?.issues.values() ?? [])].map((issue) => issue.tier);
+
+    expect(tiers()).toStrictEqual(["certain"]);
+
+    heightOf("#size", "600px");
+
+    await expect
+      .poll(async () => {
+        await engine?.flushNow();
+
+        return tiers();
+      }, LISTED_WAIT)
+      .toStrictEqual(["review"]);
+  });
+
+  it("looks at the layers again when the page grows in the middle of a check (synthesia.io)", async () => {
+    document.body.innerHTML = `
+      <style id="late">.late { height: 0 }</style>
+      <div class="late"></div>
+      ${onDark("before")}
+      <i id="grow">.</i>
+      ${"<p>Plain words between the cards</p>".repeat(FILLERS)}
+      ${onDark("after")}
+      ${CHECKED_IN_SLICES}`;
+
+    const grower: Rule = {
+      check: (el) => {
+        if (el.id === "grow") {
+          heightOf("#late", "500px");
+        }
+
+        return null;
+      },
+      meta: {
+        family: "text",
+        help: "grows the page",
+        id: "test-grower",
+        label: "Grower",
+        level: "aa",
+        source: "WCAG 2.2",
+        tier: "certain",
+        title: "Grower",
+        wcag: "1.1.1",
+      },
+      scope: "element",
+    };
+
+    engine = await audit("aa", [contrast, grower]);
+
+    expect(document.querySelector<HTMLElement>(".late")?.offsetHeight).toBe(
+      500
+    );
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });

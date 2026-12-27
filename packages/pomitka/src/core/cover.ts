@@ -1677,6 +1677,10 @@ const showsPseudo = (el: Element): boolean =>
   });
 
 const staysHidden = (el: Element, index: Index): boolean => {
+  if (showsPseudo(el)) {
+    return false;
+  }
+
   if (still(el, index)) {
     return true;
   }
@@ -1687,7 +1691,7 @@ const staysHidden = (el: Element, index: Index): boolean => {
     }
   }
 
-  return !showsPseudo(el);
+  return true;
 };
 
 const tucked = ({ el, style }: Painter, index: Index): boolean =>
@@ -2097,12 +2101,31 @@ const indexSteps = function* indexSteps(
   return index;
 };
 
-type Built = { index: Index | null; defer: boolean };
+type Built = {
+  index: Index | null;
+  defer: boolean;
+  grown: number;
+};
 
 const UNBUILT = new Error("pomitka: cover index not built");
 
-const boxOfPass = (ctx: RuleContext): Built =>
-  ctx.pass("cover:index", (): Built => ({ defer: false, index: null }));
+const grownOf = (ctx: RuleContext): number => ctx.world?.grown() ?? 0;
+
+const boxOfPass = (ctx: RuleContext): Built => {
+  const grown = grownOf(ctx);
+  const box = ctx.pass("cover:index", (): Built => ({
+    defer: false,
+    grown,
+    index: null,
+  }));
+
+  if (box.grown !== grown) {
+    box.grown = grown;
+    box.index = null;
+  }
+
+  return box;
+};
 
 const originsHold = (index: Index): boolean => {
   for (const [island, origin] of index.origins) {
@@ -2381,12 +2404,17 @@ const coverHolds = function* coverHolds(
   }
 
   const mark = {};
+  const grown = grownOf(ctx);
 
   epochMemo("cover:hold", () => mark);
 
   const known = yield* keptSliced(ctx);
 
-  if (known === null || epochMemo("cover:hold", () => null) !== mark) {
+  if (
+    known === null ||
+    grownOf(ctx) !== grown ||
+    epochMemo("cover:hold", () => null) !== mark
+  ) {
     return null;
   }
 
@@ -2400,6 +2428,7 @@ const buildSliced = function* buildSliced(
   box: Built
 ): Generator<undefined, void, undefined> {
   const mark = {};
+  const grown = grownOf(ctx);
 
   epochMemo("cover:build", () => mark);
 
@@ -2408,6 +2437,7 @@ const buildSliced = function* buildSliced(
 
   if (
     box.index === null &&
+    grownOf(ctx) === grown &&
     epochMemo("cover:build", () => null) === mark &&
     originsHold(index)
   ) {
@@ -2450,11 +2480,12 @@ const prepareCover = function* prepareCover(
   ctx: RuleContext
 ): Generator<undefined, () => void, undefined> {
   const box = boxOfPass(ctx);
+  const grown = grownOf(ctx);
   const known = box.index ?? (yield* keptSliced(ctx));
   const index = known ?? (yield* indexSteps(ctx));
 
   return () => {
-    if (box.index === null) {
+    if (box.index === null && grownOf(ctx) === grown) {
       box.index = index;
 
       if (known === null) {
@@ -6186,6 +6217,28 @@ const restOfRoot = (
   return rest === null ? null : { rest, root };
 };
 
+const homeRect = (el: Element, ctx: RuleContext): DOMRect => {
+  const rect = el.getBoundingClientRect();
+  const index = indexOf(ctx);
+  const self = kinOf([el]);
+  const home = restOfRoot(
+    index,
+    el,
+    pinnedRootOf(self, index),
+    rect,
+    chainOf(el, self, index)
+  );
+
+  return home === null
+    ? rect
+    : new DOMRect(
+        home.rest.left + scrollX,
+        home.rest.top + scrollY,
+        rect.width,
+        rect.height
+      );
+};
+
 type Resting = {
   after: number;
   ctx: RuleContext;
@@ -6782,6 +6835,7 @@ export {
   coverNow,
   freed,
   freeOf,
+  homeRect,
   isVeil,
   layersAt,
   lazyBoxes,

@@ -82,19 +82,18 @@ const bareWords = (host: Element): boolean => {
   return false;
 };
 
-const cutUp = (host: Element, tag: string): boolean => {
+const inPieces = (host: Element, tag: string): boolean => {
   const parts = partsOf(host);
 
   const words = parts.filter(
     (part) => tagOf(part) === tag && WORD.test((part.textContent ?? "").trim())
   );
 
-  return (
-    words.length >= LEAST &&
-    words.length >= parts.length * MOST &&
-    !bareWords(host)
-  );
+  return words.length >= LEAST && words.length >= parts.length * MOST;
 };
+
+const cutUp = (host: Element, tag: string): boolean =>
+  inPieces(host, tag) && !bareWords(host);
 
 const newHosts = (): Map<Element, boolean> => new Map();
 
@@ -108,6 +107,15 @@ const splitHost = (host: Element, tag: string, ctx: RuleContext): boolean => {
   }
 
   return split;
+};
+
+const piecesIn = (host: Element, tag: string, ctx: RuleContext): boolean => {
+  const known = ctx.slice("split:pieces", newHosts);
+  const pieces = known.get(host) ?? inPieces(host, tag);
+
+  known.set(host, pieces);
+
+  return pieces;
 };
 
 const changes = (el: Element): boolean => {
@@ -157,23 +165,33 @@ const sentenceOf = (el: Element, ctx: RuleContext): Element | null => {
     const host = parentOf(piece);
     const tag = tagOf(piece);
 
-    if (host === null || !PIECE.has(tag) || !plainPiece(piece)) {
+    if (
+      host === null ||
+      !PIECE.has(tag) ||
+      !getComputedStyle(piece).display.startsWith("inline") ||
+      !plainPiece(piece)
+    ) {
       break;
     }
 
-    if (splitHost(host, tag, ctx)) {
+    if (piecesIn(host, tag, ctx)) {
       sentence = host;
     }
 
     piece = host;
   }
 
-  return sentence;
+  return sentence === null || closestOf(sentence, LITERAL) !== null
+    ? null
+    : sentence;
 };
 
 type Row = { asking: Set<Element>; lead: Element | null };
 
-type Rows = { of: WeakMap<Element, Row>; rows: WeakMap<Element, Row> };
+type Rows = {
+  of: WeakMap<Element, Row>;
+  rows: WeakMap<Element, Map<string, Row>>;
+};
 
 const ROWS = new WeakMap<RuleContext, Rows>();
 
@@ -189,11 +207,16 @@ const isBefore = (el: Element, other: Element): boolean =>
   el.contains(other) ||
   el.compareDocumentPosition(other) === Node.DOCUMENT_POSITION_FOLLOWING;
 
-const firstOf = (asking: Set<Element>): Element | null => {
+const SEEN = { visibilityProperty: true } as const;
+
+const present = (el: Element, ctx: RuleContext): boolean =>
+  el.isConnected && ctx.audits?.(el) !== false && el.checkVisibility(SEEN);
+
+const firstOf = (asking: Set<Element>, ctx: RuleContext): Element | null => {
   let first: Element | null = null;
 
   for (const el of asking) {
-    if (!el.isConnected) {
+    if (!present(el, ctx)) {
       asking.delete(el);
     } else if (first === null || isBefore(el, first)) {
       first = el;
@@ -206,8 +229,8 @@ const firstOf = (asking: Set<Element>): Element | null => {
 const led = (row: Row, el: Element, ctx: RuleContext): boolean => {
   const was = row.lead;
 
-  if (was === null || !was.isConnected || !row.asking.has(was)) {
-    row.lead = firstOf(row.asking);
+  if (was === null || !row.asking.has(was) || !present(was, ctx)) {
+    row.lead = firstOf(row.asking, ctx);
   } else if (row.asking.has(el) && isBefore(el, was)) {
     row.lead = el;
   }
@@ -232,7 +255,11 @@ const leavesSentence = (el: Element, ctx: RuleContext): void => {
   }
 };
 
-const leadsSentence = (el: Element, ctx: RuleContext): boolean => {
+const leadsSentence = (
+  el: Element,
+  reason: string,
+  ctx: RuleContext
+): boolean => {
   const sentence = sentenceOf(el, ctx);
 
   if (sentence === null) {
@@ -240,13 +267,16 @@ const leadsSentence = (el: Element, ctx: RuleContext): boolean => {
   }
 
   const { of, rows } = rowsOf(ctx);
-  const row = rows.get(sentence) ?? { asking: new Set(), lead: null };
+  const known = rows.get(sentence) ?? new Map<string, Row>();
+  const kind = `${reason} ${getComputedStyle(el).color}`;
+  const row = known.get(kind) ?? { asking: new Set(), lead: null };
 
   if (of.get(el) !== row) {
     leavesSentence(el, ctx);
   }
 
-  rows.set(sentence, row);
+  known.set(kind, row);
+  rows.set(sentence, known);
   of.set(el, row);
   row.asking.add(el);
 

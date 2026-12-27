@@ -69,6 +69,8 @@ type Entry = {
   href?: string | null;
   named?: string;
   clips?: Element[];
+  grows: boolean;
+  section: Element | undefined;
 };
 
 type Live = (t: Entry) => boolean;
@@ -422,6 +424,7 @@ const linearOf = (node: Element): Linear | null => {
 };
 
 const STAYS = [0, 0] as const;
+const ANYWHERE = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY] as const;
 
 const cutOf = (
   lo: number,
@@ -496,7 +499,7 @@ const axisOf = (
   const moves = overflow !== "clip" && span.full > span.size + 1;
 
   if (linear === null || span.layout <= 0) {
-    return cuts ? cutOf(span.near, span.far, moves) : null;
+    return cuts ? cutOf(span.near, span.far, moves, ANYWHERE) : null;
   }
 
   const sign = (axis === "x" ? linear.a : linear.d) < 0 ? -1 : 1;
@@ -788,14 +791,20 @@ const linesOf = (el: Element, sx: number, sy: number): Box[] | undefined => {
   return lines.length > 1 ? lines : undefined;
 };
 
+const lacksSize = (img: HTMLImageElement, side: "height" | "width"): boolean =>
+  (side === "width" ? img.offsetWidth : img.offsetHeight) === 0 ||
+  (getComputedStyle(img).aspectRatio === "auto" &&
+    typeof img.computedStyleMap === "function" &&
+    String(img.computedStyleMap().get(side)) === "auto");
+
 const mayGrow = (el: Element, sw: number, sh: number): boolean =>
   (sw < AA_SIZE || sh < AA_SIZE) &&
   [...el.querySelectorAll("img")].some(
     (img) =>
       !img.complete &&
       img.checkVisibility() &&
-      ((sw < AA_SIZE && img.offsetWidth === 0) ||
-        (sh < AA_SIZE && img.offsetHeight === 0))
+      ((sw < AA_SIZE && lacksSize(img, "width")) ||
+        (sh < AA_SIZE && lacksSize(img, "height")))
   );
 
 const readEntry = (
@@ -820,7 +829,9 @@ const readEntry = (
   const sh = lines ? Math.max(...lines.map((line) => line.h)) : height;
   const sw = lines ? lines.reduce((sum, line) => sum + line.w, 0) : width;
 
-  if (mayGrow(el, sw, sh)) {
+  const grows = mayGrow(el, sw, sh);
+
+  if (grows && countOf(el) === 0) {
     return null;
   }
 
@@ -829,10 +840,12 @@ const readEntry = (
     clear: undefined,
     el,
     frame: undefined,
+    grows,
     h: height,
     lines,
     reading,
     rect,
+    section: undefined,
     sh,
     sw,
     sx,
@@ -1192,6 +1205,8 @@ const circlesMeet = (pair: Pair, a: Spot, b: Spot): boolean =>
   );
 
 const alwaysMeet = (pair: Pair): boolean =>
+  pair.t.lines === undefined &&
+  pair.other.lines === undefined &&
   pair.own.length <= 1 &&
   pair.theirs.length <= 1 &&
   [boxesMeet, circlesMeet].some((meet) =>
@@ -1260,11 +1275,20 @@ const unrelated = (t: Entry, other: Entry): boolean =>
 const unlaid = (t: Entry, other: Entry): boolean => {
   const section = skippedIn(t.el);
 
-  return section !== null && !section.contains(other.el) && mayResize(section);
+  if (section === null || section.contains(other.el) || !mayResize(section)) {
+    return false;
+  }
+
+  t.section = section;
+
+  return true;
 };
 
 const adrift = (t: Entry, other: Entry): boolean =>
   unlaid(t, other) || unlaid(other, t);
+
+const laidSince = ({ el, section }: Entry): boolean =>
+  section !== undefined && skippedIn(el) !== section;
 
 const conflictOf = (
   t: Entry,
@@ -2150,6 +2174,9 @@ const NEIGHBOR_REASON =
 const SCROLL_REASON =
   "the target next to it scrolls inside a box this one is outside of, so how close they get depends on the scroll position";
 
+const PICTURE_REASON =
+  "a picture in it or in the target next to it has not loaded yet, so the size may still change";
+
 const INLINE_REASON =
   "it shares its line with a little non-target text, so the inline exception may apply";
 
@@ -2198,6 +2225,10 @@ const conflictReason = (
 
   if (conflict.scrolls === true) {
     return SCROLL_REASON;
+  }
+
+  if (t.grows || conflict.other.grows) {
+    return PICTURE_REASON;
   }
 
   if (!clearPair(t, conflict.other, ctx)) {
@@ -2552,7 +2583,7 @@ const memoFor = (root: Element, ctx: RuleContext): State | null => {
 };
 
 const stays = (t: Entry, memo: Memo, scrolled: boolean): boolean | null => {
-  if (!t.el.isConnected) {
+  if (!t.el.isConnected || laidSince(t)) {
     return null;
   }
 
@@ -2673,6 +2704,7 @@ const replay = function* replay(
       forget(state, t);
 
       if (entry) {
+        entry.section = t.section;
         remember(state, entry);
       }
     }

@@ -1327,6 +1327,12 @@ const TARGET: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "review", "#b": "review" },
+    html: `<style>.veil::before{content:"";visibility:visible;position:absolute;inset:0;background:#fff}</style>${pair(SMALL)}<div class="veil" style="position:absolute;visibility:hidden;inset:0;z-index:9;background:rgba(0,0,0,.6)"></div>`,
+    name: "buttons under a hidden layer whose ::before shows itself",
+    why: "the pseudo-element takes the clicks for the layer",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
     html: `${pair(SMALL)}<div style="position:absolute;opacity:0;inset:0;z-index:9;background:rgba(0,0,0,.6)"></div>`,
     name: "buttons under a see-through layer",
     why: "a layer with opacity: 0 still takes the clicks",
@@ -1336,6 +1342,12 @@ const TARGET: readonly EdgeCase[] = [
     html: `<div style="${CELL}">${linkIn("a", 64)}</div><div style="${CELL}">${linkIn("b", 64)}</div>`,
     name: "links that overflow their table cells by a few pixels (basketball-reference.com)",
     why: "they stay too close wherever a script scrolls the cells",
+  },
+  {
+    expect: { "#a": "none", "#b": "review" },
+    html: `<div style="margin:60px;width:60px;transform:rotate(20deg)"><div style="${CELL}">${linkIn("a", 16)}<span style="display:inline-block;width:300px"></span></div><div style="${CELL}">${linkIn("b", 16)}<span style="display:inline-block;width:300px"></span></div></div>`,
+    name: "links in cells a script can scroll in a turned table",
+    why: "how far a script can scroll a turned cell is not known",
   },
   {
     expect: { "#a": "none", "#b": "none" },

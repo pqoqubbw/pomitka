@@ -76,8 +76,8 @@ describe("text split into words", () => {
       page(
         `<div style="display:flex;gap:0.3em">${["Our", "agents", "work"]
           .map(
-            (word, at) =>
-              `<span style="display:inline-block;position:relative"><span style="color:#ccc" ${at > 0 ? QUIET : REVIEW}>${word}</span><span style="position:absolute;top:0;left:0;color:#111;opacity:0">${word}</span></span>`
+            (word) =>
+              `<span style="display:inline-block;position:relative"><span style="color:#ccc" ${REVIEW}>${word}</span><span style="position:absolute;top:0;left:0;color:#111;opacity:0">${word}</span></span>`
           )
           .join("")}</div>`
       ),
@@ -188,5 +188,65 @@ describe("text split into words", () => {
     await expect
       .poll(() => asked().toSorted())
       .toStrictEqual(["Impara:review", "per:review"]);
+  });
+
+  it.each([
+    [
+      "hides",
+      (el: HTMLElement) => {
+        el.style.setProperty("visibility", "hidden");
+      },
+    ],
+    [
+      "drops",
+      (el: HTMLElement) => {
+        el.style.setProperty("display", "none");
+      },
+    ],
+    [
+      "marks as ignored",
+      (el: HTMLElement) => {
+        el.dataset.pomitkaIgnore = "";
+      },
+    ],
+  ] as const)(
+    "moves the question on when the page %s its word",
+    async (_, act) => {
+      document.body.innerHTML = page(
+        `<p>${words("One idea at a time", { style: "display:inline-block;opacity:0.18" })}</p>`
+      );
+
+      engine = await audit("aa", [contrast]);
+
+      const asked = (): string[] =>
+        [...(engine?.issues.values() ?? [])].map(({ el }) => el.textContent);
+
+      expect(asked()).toStrictEqual(["One"]);
+
+      const first = document.querySelector<HTMLElement>("p span");
+
+      if (first) {
+        act(first);
+      }
+
+      await expect.poll(asked).toStrictEqual(["idea"]);
+    }
+  );
+
+  it("asks about each color in a sentence and each item of a row on its own", async () => {
+    document.body.innerHTML = page(
+      `<p>${["#111", "#111", "#444", "#444"]
+        .map(
+          (color, at) =>
+            `<span style="display:inline-block;opacity:0.18;color:${color}" ${at % 2 === 0 ? REVIEW : QUIET}>word</span>`
+        )
+        .join(" ")}</p>
+       <nav>${words("Docs Blog Pricing", { expects: REVIEW, style: "display:inline-block;opacity:0.18" }).replaceAll(QUIET, REVIEW)}</nav>
+       <div style="display:flex;gap:20px">${words("10k 99% 24/7", { style: "opacity:0.18" }).replaceAll(QUIET, REVIEW)}</div>`
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });

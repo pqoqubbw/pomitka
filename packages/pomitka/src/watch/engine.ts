@@ -53,6 +53,7 @@ import type {
 } from "../types";
 import { createDispatch } from "./dispatch";
 import type { Dispatch } from "./dispatch";
+import { watchFilms } from "./films";
 import {
   bearsInk,
   boxOf,
@@ -203,6 +204,7 @@ const STALL_MS = 100;
 const ENDING_BUDGET_MS = 5000;
 const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
+const GROWTHS = 4;
 const CONFIRM_WEIGHT = 32;
 const TIMELINE_CAP = 120;
 const DEFAULT_TARGET_SIZE = 24;
@@ -455,6 +457,12 @@ const repaints = (animation: Animation): boolean =>
 
 const targetOf = (animation: Animation): Element | null =>
   animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+
+const pageShape = (): string => {
+  const { scrollHeight, scrollWidth } = DOC.documentElement(document);
+
+  return `${scrollWidth} ${scrollHeight}`;
+};
 
 const COVER_MIN_WIDTH = 40;
 const COVER_MIN_HEIGHT = 16;
@@ -914,6 +922,8 @@ const createEngine = (options: EngineOptions): Engine => {
   let resizeTimer = 0;
   let changeId = 1;
   let mutations = 0;
+  let shape = "";
+  let growths = 0;
   let removals = 0;
   let restyledAll = Number.NEGATIVE_INFINITY;
   let lastWidth = win.innerWidth;
@@ -1544,7 +1554,18 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const films = watchFilms((el) => {
+    relaid();
+
+    if (inside(el)) {
+      addDamage(el);
+      markPainter(el, null);
+    }
+  });
+
   const registerRefs = (el: Element): void => {
+    films.watch(el);
+
     if (!el.hasAttributes()) {
       return;
     }
@@ -1769,10 +1790,28 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const relaid = (): void => {
+    mutations += 1;
+    dropEpoch();
+    world.grow();
+  };
+
+  const noteGrowth = (): void => {
+    const now = pageShape();
+
+    if (now !== shape && growths < GROWTHS) {
+      growths += 1;
+      relaid();
+    }
+
+    shape = now;
+  };
+
   const pauseWork = async (): Promise<void> => {
     await slicer.pause();
     await waitForScroll();
     sliceMemo.clear();
+    noteGrowth();
   };
 
   const confirmWith = (rule: Rule, el: Element): boolean | string => {
@@ -2037,6 +2076,14 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const noteDropped = (el: Element): void => {
+    if (renderedBefore.delete(el)) {
+      for (const rule of catalog.values()) {
+        rule.dropped?.(el, ctx);
+      }
+    }
+  };
+
   const checkOne = (
     el: Element,
     work: PassWork,
@@ -2072,7 +2119,7 @@ const createEngine = (options: EngineOptions): Engine => {
       work.later.ranks.push(visits);
       work.later.styleOnly.push(restyled);
     } else {
-      renderedBefore.delete(el);
+      noteDropped(el);
 
       if (
         el.isConnected &&
@@ -3264,7 +3311,7 @@ const createEngine = (options: EngineOptions): Engine => {
     layers.delete(el);
     bareHosts.delete(el);
     waitingHosts.get(el.localName)?.delete(el);
-    renderedBefore.delete(el);
+    noteDropped(el);
   };
 
   const dropSubtree = (top: Node, draft: Draft): void => {
@@ -3311,6 +3358,7 @@ const createEngine = (options: EngineOptions): Engine => {
         issue.el !== DOC.documentElement(document) &&
         (!inside(issue.el) || ignored(issue.el))
       ) {
+        noteDropped(issue.el);
         draft.set(issue.key, null);
       }
     }
@@ -3767,6 +3815,8 @@ const createEngine = (options: EngineOptions): Engine => {
     running = true;
     stats.checking = true;
     options.onCheck?.();
+    shape = pageShape();
+    growths = 0;
     passMemo.clear();
     prepared.clear();
     retried.clear();
@@ -4793,6 +4843,7 @@ const createEngine = (options: EngineOptions): Engine => {
     bareHosts.clear();
     waitingHosts.clear();
     cvFallback.disconnect();
+    films.stop();
     window.clearTimeout(sweepTimer);
     window.clearTimeout(loadTimer);
     window.clearTimeout(timer);

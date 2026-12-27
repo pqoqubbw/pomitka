@@ -17853,8 +17853,10 @@ const oncePerSentence = (
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
-  if (ONCE.has(found?.reason ?? "")) {
-    return leadsSentence(el, ctx) ? found : null;
+  const reason = found?.reason ?? "";
+
+  if (ONCE.has(reason)) {
+    return leadsSentence(el, reason, ctx) ? found : null;
   }
 
   leavesSentence(el, ctx);
@@ -18171,6 +18173,7 @@ const card: (issue: Issue) => CardCopy = cardOf("text");
 const contrast: Rule = {
   card,
   check,
+  dropped: leavesSentence,
   evidence,
   fix,
   headline,

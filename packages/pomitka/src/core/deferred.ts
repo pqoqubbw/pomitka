@@ -3,6 +3,7 @@ import { readableRules, safeMatches } from "./css-index";
 import type { Matched } from "./css-index";
 import { derived, flatSheet, sheetsFor } from "./css-rules";
 import type { FlatSheet } from "./css-rules";
+import { DOC } from "./doc";
 import { attrOf } from "./el";
 
 const FILL = "background-image";
@@ -21,32 +22,43 @@ const FILL_SETTING = /"background_background"\s*:\s*"[^"]/u;
 
 const VARIABLE = /var\(\s*(?<name>--[^\s,)]+)/gu;
 
-const LAYER_WORDS =
-  /\b(?:border-box|bottom|center|contain|content-box|cover|fixed|left|no-repeat|padding-box|repeat|repeat-x|repeat-y|right|round|scroll|space|top)\b/u;
+const SETS_PICTURE = /(?<name>--[\w-]+)\s*:\s*url\(/gu;
 
-const LONE_VARIABLE = /(?:^|,)\s*var\(\s*(?<name>--[^\s,)]+)\s*\)/gu;
+const NAMED = new WeakMap<Element, string[]>();
 
-const layersIn = (style: CSSStyleDeclaration): string => {
-  const image = style.getPropertyValue(FILL);
-  const layers = image === "" ? style.getPropertyValue("background") : image;
+const namedBy = (script: Element): string[] => {
+  const names =
+    NAMED.get(script) ??
+    [...(script.textContent ?? "").matchAll(SETS_PICTURE)].map(
+      ({ groups }) => groups?.name ?? ""
+    );
 
-  return image !== "" || LAYER_WORDS.test(layers.replaceAll(VARIABLE, ""))
-    ? layers
-    : "";
+  NAMED.set(script, names);
+
+  return names;
 };
 
-const variablesIn = (style: CSSStyleDeclaration): string[] =>
-  [...layersIn(style).matchAll(LONE_VARIABLE)].map(
-    ({ groups }) => groups?.name ?? ""
+const newNames = (): Set<string> =>
+  new Set(
+    [...DOC.querySelectorAll(document, "script:not([src])")].flatMap(namedBy)
   );
 
-const missesPicture = (el: Element, style: CSSStyleDeclaration): boolean => {
-  const own = getComputedStyle(el);
+const comingNames = (ctx: RuleContext): ReadonlySet<string> =>
+  ctx.pass("deferred:coming", newNames);
 
-  return variablesIn(style).some(
-    (name) => own.getPropertyValue(name).trim() === ""
+const fillOf = (style: CSSStyleDeclaration): string =>
+  style.getPropertyValue(FILL) || style.getPropertyValue("background");
+
+const waitsForPicture = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  [...fillOf(style).matchAll(VARIABLE)].some(
+    ({ groups: { name = "" } = {} }) =>
+      comingNames(ctx).has(name) &&
+      getComputedStyle(el).getPropertyValue(name).trim() === ""
   );
-};
 
 const isSwitch = (style: CSSStyleDeclaration, selector: string): boolean =>
   LAZY_NAME.test(selector) &&
@@ -63,8 +75,7 @@ const switchesIn = (sheet: CSSStyleSheet): boolean => {
     derived(SWITCHING, flat, () =>
       flat.items.some(
         ({ names, selector, style }) =>
-          names.includes(FILL) &&
-          (isSwitch(style, selector) || variablesIn(style).length > 0)
+          names.includes(FILL) && isSwitch(style, selector)
       )
     )
   );
@@ -75,7 +86,9 @@ const newRoots = (): Map<Node, boolean> => new Map();
 const switchesPictures = (el: Element, ctx: RuleContext): boolean => {
   const known = ctx.pass("deferred:switches", newRoots);
   const root = el.getRootNode();
-  const switched = known.get(root) ?? sheetsFor(el).some(switchesIn);
+  const switched =
+    known.get(root) ??
+    (comingNames(ctx).size > 0 || sheetsFor(el).some(switchesIn));
 
   known.set(root, switched);
 
@@ -89,8 +102,7 @@ const applies = (el: Element, rule: Matched): boolean =>
   rule.exact || safeMatches(el, selectorOf(rule)) === true;
 
 const holdsPicture = (el: Element, style: CSSStyleDeclaration): boolean => {
-  const value =
-    style.getPropertyValue(FILL) || style.getPropertyValue("background");
+  const value = fillOf(style);
 
   return (
     PICTURE.test(value) ||
@@ -114,7 +126,10 @@ const heldNow = (el: Element, ctx: RuleContext): Held => {
   const { blind, found } = readableRules(el, PICTURES, ctx);
 
   if (
-    found.some((rule) => missesPicture(el, rule.style) && applies(el, rule))
+    comingNames(ctx).size > 0 &&
+    found.some(
+      (rule) => waitsForPicture(el, rule.style, ctx) && applies(el, rule)
+    )
   ) {
     return "yes";
   }

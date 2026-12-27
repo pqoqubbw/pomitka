@@ -2,6 +2,7 @@ import type { Mark, World } from "../types";
 
 type Ledger = World & {
   bump: () => void;
+  grow: () => void;
   note: (record: MutationRecord) => void;
   hover: (el: Element | null) => void;
   shift: () => void;
@@ -66,6 +67,7 @@ const createWorld = (watches: (root: ShadowRoot) => boolean): Ledger => {
   let log: (Element | null)[] = [];
   let hovered: WeakRef<Element> | null = null;
   let era = {};
+  let growths = 0;
 
   const bump = (): void => {
     stamp += 1;
@@ -97,6 +99,11 @@ const createWorld = (watches: (root: ShadowRoot) => boolean): Ledger => {
     touch(null);
   };
 
+  const grow = (): void => {
+    growths += 1;
+    shift();
+  };
+
   const hover = (el: Element | null): void => {
     if (el !== (hovered?.deref() ?? null)) {
       hovered = el ? new WeakRef(el) : null;
@@ -114,6 +121,8 @@ const createWorld = (watches: (root: ShadowRoot) => boolean): Ledger => {
   return {
     bump,
     era: () => era,
+    grow,
+    grown: () => growths,
     hover,
     mark,
     note,

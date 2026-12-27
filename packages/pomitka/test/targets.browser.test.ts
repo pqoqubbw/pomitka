@@ -690,4 +690,76 @@ describe("targets", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
     scrollTo(0, 0);
   });
+
+  it("asks about a link with words while its lazy icon can still make it taller, and decides once the icon is there (versiti.org)", async () => {
+    document.body.innerHTML = `
+      <style>
+        #icons a { display: flex; width: 40px; font: 10px/12px sans-serif; }
+        #icons img { display: block; }
+      </style>
+      <div style="height: 9000px"></div>
+      <div id="icons">
+        <a data-expect="target:review" href="#one"><img alt="" loading="lazy" src="${badge("teal")}">One</a>
+        <a data-expect="target:review" href="#two"><img alt="" loading="lazy" src="${badge("olive")}">Two</a>
+      </div>`;
+
+    engine = await audit("aa", [target]);
+
+    const pictures = [...document.querySelectorAll("img")];
+
+    expect({
+      loaded: pictures.map((img) => img.complete),
+      wrong: mismatches(engine, "aa"),
+    }).toStrictEqual({ loaded: pictures.map(() => false), wrong: [] });
+
+    document.querySelector("#icons")?.scrollIntoView();
+
+    await expect.poll(() => pictures.every((img) => img.complete)).toBeTruthy();
+
+    for (const link of document.querySelectorAll("#icons a")) {
+      delete (link as HTMLElement).dataset.expect;
+    }
+
+    await engine.flushNow();
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+    scrollTo(0, 0);
+  });
+
+  it("measures a link against a skipped section as soon as the browser lays the section out", async () => {
+    document.body.innerHTML = `
+      <style>
+        .lazy { content-visibility: auto; contain-intrinsic-size: auto 160px; }
+        .small { display: block; width: 28px; height: 16px; }
+      </style>
+      <div style="height: 6000px"></div>
+      <a id="above" class="small" href="#above" aria-label="above"></a>
+      <section class="lazy"><a id="first" class="small" href="#first" aria-label="first"></a></section>
+      <div style="height: 3000px"></div>`;
+
+    engine = await audit("aa", [target]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    const section = document.querySelector("section");
+
+    section?.scrollIntoView();
+
+    await expect
+      .poll(
+        () =>
+          section?.firstElementChild?.checkVisibility({
+            contentVisibilityAuto: true,
+          }) ?? false
+      )
+      .toBeTruthy();
+
+    engine.rescan();
+    await engine.flushNow();
+
+    expect(
+      [...engine.issues.values()].map((issue) => `${issue.el.id} ${issue.tier}`)
+    ).toStrictEqual(["above certain", "first certain"]);
+
+    scrollTo(0, 0);
+  });
 });

@@ -81,6 +81,7 @@ type World = {
   touched: (since: Mark) => readonly (Element | null)[] | null;
   watches: (root: ShadowRoot) => boolean;
   era: () => object;
+  grown: () => number;
 };
 
 type RuleContext = {
@@ -150,6 +151,7 @@ type Rule = {
   ) => Generator<Promise<void> | undefined, () => void, undefined>;
   watch?: (ctx: LiveContext) => () => void;
   confirm?: (el: Element, ctx: RuleContext) => boolean | string;
+  dropped?: (el: Element, ctx: RuleContext) => void;
   headline?: (issue: Issue) => string;
   value?: (issue: Issue) => string;
   fix?: (issue: Issue) => Fix;

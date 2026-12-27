@@ -1,6 +1,8 @@
 import type { EdgeCase } from "../edges";
 import { REPLAYS } from "../helpers";
 
+const LAZY_PAIRS = `<script type="application/json">[{"style":".hero{--wpr-bg-1: url('/photo.jpeg');}"}]</script>`;
+
 const BASE = "font:16px/24px sans-serif;margin:0;padding:4px;";
 
 const p = (style: string, text = "The quick brown fox"): string =>
@@ -1017,21 +1019,27 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<style>.hero{background-image:var(--wpr-bg-1)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    html: `${LAZY_PAIRS}<style>.hero{background-image:var(--wpr-bg-1)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
     name: "WP Rocket section whose photo waits in a variable (serveravatar.com)",
-    why: "background-image names a variable the page has not set yet, and only a picture can go there",
+    why: "a script on the page holds the picture for a variable that is not set yet",
   },
   {
     expect: { "#t": "review" },
-    html: `<style>.hero{background:var(--wpr-bg-1) no-repeat center/cover}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    html: `${LAZY_PAIRS}<style>.hero{background:var(--wpr-bg-1) no-repeat center/cover}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
     name: "WP Rocket section whose photo waits in the background shorthand",
-    why: "the words beside the variable place a picture",
+    why: "the script names the same variable",
   },
   {
     expect: { "#t": "certain" },
     html: `<style>.hero{background:var(--brand)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
     name: "section whose background color names a variable nobody sets",
     why: "the variable may hold a color, and the page shows none",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.hero{background-image:linear-gradient(to right, var(--tw-gradient-stops))}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    name: "section with a Tailwind gradient class and no stops",
+    why: "no script brings a picture, so the section stays bare",
   },
   {
     expect: { "#t": "certain" },
