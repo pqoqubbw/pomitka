@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LATE } from "../src/core/pixels";
+import { createPomitka } from "../src/index";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
@@ -344,6 +345,59 @@ describe("contrast over a background image the page may read", () => {
     }
 
     await expect.poll(judged, LISTED).toStrictEqual([false, []]);
+  });
+
+  it("settles and keeps its verdicts while a script moves many photos from another origin", async () => {
+    const key = `moving-${crypto.randomUUID()}`;
+    const names = Array.from(
+      { length: PHOTOS },
+      (_, at) => `/__pomitka/hold/${key}-${at}-striped-png`
+    );
+
+    await Promise.all(
+      names.map(async (name) => await fetch(name.replace("hold", "release")))
+    );
+
+    document.body.innerHTML = names
+      .map((name, at) =>
+        over(
+          `moving-${at}`,
+          `${location.protocol}//[::1]:${location.port}${name}`
+        )
+      )
+      .join("");
+
+    const images = [...document.querySelectorAll("img")];
+
+    await Promise.all(
+      images.map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    let moved = 0;
+    const timer = window.setInterval(() => {
+      moved += 1;
+
+      for (const img of images) {
+        img.style.top = `${(moved % 8) / -4}px`;
+      }
+    }, 300);
+    const run = createPomitka({ level: "aa" });
+
+    try {
+      await expect(run.settled(LISTED.timeout)).resolves.toBe(true);
+
+      expect(
+        run
+          .issues()
+          .filter(({ rule }) => rule === "contrast")
+          .map(({ tier }) => tier)
+      ).toStrictEqual(REPLAYS ? [] : names.map(() => "review"));
+    } finally {
+      window.clearInterval(timer);
+      run.destroy();
+    }
   });
 
   it("reads the copy on screen of a photo that is another one on the next request, and leaves text for review when that copy is on another origin", async () => {

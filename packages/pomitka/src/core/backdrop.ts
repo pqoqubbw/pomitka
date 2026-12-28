@@ -1,17 +1,10 @@
+import { copyOf } from "./copies";
 import { DOC } from "./doc";
 import { SIDES, WEB_PROTOCOLS, BOXES, TILING } from "./keywords";
 import { argsOfList } from "./layers";
 import { times } from "./native";
 import { leadingNumber } from "./number";
-import {
-  bitmapOf,
-  copyOf,
-  encoded,
-  regionOf,
-  rimAt,
-  sampled,
-  see,
-} from "./picture";
+import { bitmapOf, encoded, regionOf, rimAt, sampled, see } from "./picture";
 import type { Bounds, Box, Picture, Size, Source } from "./picture";
 import { pageCopy, soleUrl, stillAt, stillLoading } from "./pixels";
 import { hasShades, shadesOf } from "./shades";

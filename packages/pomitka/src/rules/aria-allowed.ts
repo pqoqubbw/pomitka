@@ -178,16 +178,20 @@ const check = (el: Element): Finding | null => {
         };
   }
 
+  const source = ROLELESS_TAGS.has(role) ? "ARIA in HTML" : "WAI-ARIA 1.2";
+
   return hard.length > 0
     ? {
         data: { attributes: hard.join(", "), role },
         rule: RULE_ID,
+        source,
         tier: "certain",
       }
     : {
         data: { attributes: soft.join(", "), role },
         reason: FALSE_REASON,
         rule: RULE_ID,
+        source,
         tier: "review",
       };
 };

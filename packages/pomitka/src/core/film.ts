@@ -1,7 +1,8 @@
 import type { RuleContext } from "../types";
+import { copyOf } from "./copies";
 import { upright } from "./cover";
 import { recheckLater } from "./later";
-import { bitmapOf, copyOf, dropScratch, placedIn, scratch } from "./picture";
+import { bitmapOf, dropScratch, placedIn, scratch } from "./picture";
 import type { Box } from "./picture";
 
 const SIDE = 48;
@@ -146,6 +147,8 @@ const copied = (
   );
 };
 
+const SEEN = new WeakMap<HTMLImageElement, WeakMap<Element, Film>>();
+
 const untainted = (
   img: HTMLImageElement,
   el: Element,
@@ -157,14 +160,20 @@ const untainted = (
   }
 
   const copy = copied(img, el, ctx);
+  const seen = SEEN.get(img) ?? new WeakMap<Element, Film>();
 
-  if (copy === null || copy === "sampling") {
-    return copy === null ? "sheer" : "clear";
+  if (copy === "sampling") {
+    return seen.get(el) ?? "clear";
   }
 
-  const film = readAt(copy, place.object, place.region);
+  const read =
+    copy === null ? "sheer" : readAt(copy, place.object, place.region);
+  const film = read === "tainted" ? "sheer" : read;
 
-  return film === "tainted" ? "sheer" : film;
+  seen.set(el, film);
+  SEEN.set(img, seen);
+
+  return film;
 };
 
 const filmOf = (

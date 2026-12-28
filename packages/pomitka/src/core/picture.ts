@@ -1,17 +1,11 @@
+import { copyOf } from "./copies";
 import { DOC } from "./doc";
 import { holdRechecks } from "./later";
 import { NATIVE_PROMISE } from "./native";
-import {
-  drawingAt,
-  schemesFollowed,
-  servedTwice,
-  stillAt,
-  stillLoading,
-} from "./pixels";
+import { drawingAt, schemesFollowed, stillAt, stillLoading } from "./pixels";
 import type { Drawing } from "./pixels";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
-import { isRead } from "./shades";
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -53,16 +47,6 @@ type Drawn = {
 };
 
 type Overshoot = { share: number; levels: number };
-
-type Twin = {
-  bitmap: ImageBitmap | null;
-  failed: boolean;
-  file: Blob | null;
-  opened: number;
-  release: (() => void) | null;
-  used: number;
-  wakes: Set<() => void>;
-};
 
 type Size = readonly [number, number];
 
@@ -115,23 +99,6 @@ const FITS: Readonly<Record<string, string>> = {
 const KEPT = new WeakMap<object, Map<string, Picture | "tainted" | null>>();
 
 const MARK: { url: string | null | undefined } = { url: undefined };
-
-const TWINS = new Map<string, Twin>();
-
-const MAX_TWINS = 256;
-
-const TWIN_MS = 8000;
-
-const OPEN_TWINS = new Set<Twin>();
-
-const MAX_OPEN = 16;
-
-const REST_MS = 500;
-
-const TWIN_QUEUE: { jobs: (() => void)[]; timer: number } = {
-  jobs: [],
-  timer: 0,
-};
 
 const BITMAPS = new Map<string, Sizing>();
 
@@ -1168,171 +1135,6 @@ const bitmapOf = (
   return undefined;
 };
 
-const closable = (twin: Twin, now: number): boolean =>
-  twin.bitmap !== null &&
-  !isRead(twin.bitmap) &&
-  (twin.used + REST_MS < now || twin.opened + TWIN_MS < now);
-
-const roomToOpen = (now: number): boolean => {
-  if (OPEN_TWINS.size < MAX_OPEN) {
-    return true;
-  }
-
-  for (const twin of OPEN_TWINS) {
-    if (closable(twin, now)) {
-      OPEN_TWINS.delete(twin);
-      twin.bitmap?.close();
-      twin.bitmap = null;
-
-      return true;
-    }
-  }
-
-  return false;
-};
-
-const openNext = (): void => {
-  while (TWIN_QUEUE.jobs.length > 0 && roomToOpen(performance.now())) {
-    TWIN_QUEUE.jobs.shift()?.();
-  }
-
-  if (TWIN_QUEUE.jobs.length > 0 && TWIN_QUEUE.timer === 0) {
-    TWIN_QUEUE.timer = window.setTimeout(() => {
-      TWIN_QUEUE.timer = 0;
-      openNext();
-    }, REST_MS);
-  }
-};
-
-const settleTwin = (twin: Twin, bitmap: ImageBitmap | null): void => {
-  const { release, wakes } = twin;
-
-  if (release === null) {
-    bitmap?.close();
-
-    return;
-  }
-
-  const now = performance.now();
-
-  twin.bitmap = bitmap;
-  twin.failed = bitmap === null;
-  twin.opened = now;
-  twin.release = null;
-  twin.used = now;
-  twin.wakes = new Set();
-  release();
-
-  if (bitmap === null) {
-    OPEN_TWINS.delete(twin);
-  }
-
-  for (const wake of wakes) {
-    wake();
-  }
-
-  openNext();
-};
-
-const fileOf = async (url: string, referrer: string): Promise<Blob | null> => {
-  const bytes = await servedTwice(url, referrer).catch(() => null);
-
-  return bytes === null ? null : new Blob([bytes]);
-};
-
-const openTwin = async (
-  twin: Twin,
-  url: string,
-  referrer: string
-): Promise<void> => {
-  const timer = window.setTimeout(() => {
-    settleTwin(twin, null);
-  }, TWIN_MS);
-  const file = twin.file ?? (await fileOf(url, referrer));
-  const bitmap =
-    file === null
-      ? null
-      : await createImageBitmap(file, {
-          imageOrientation: "from-image",
-        }).catch(() => null);
-
-  clearTimeout(timer);
-  twin.file = file;
-  settleTwin(twin, bitmap);
-};
-
-const queueTwin = (twin: Twin, url: string, referrer: string): void => {
-  twin.release = holdRechecks();
-
-  TWIN_QUEUE.jobs.push(() => {
-    OPEN_TWINS.add(twin);
-    void openTwin(twin, url, referrer);
-  });
-
-  openNext();
-};
-
-const forgetTwin = (): void => {
-  if (TWINS.size < MAX_TWINS) {
-    return;
-  }
-
-  for (const [url, twin] of TWINS) {
-    if (twin.bitmap === null && twin.release === null) {
-      TWINS.delete(url);
-
-      return;
-    }
-  }
-};
-
-const newTwin = (url: string): Twin => {
-  const twin: Twin = {
-    bitmap: null,
-    failed: false,
-    file: null,
-    opened: 0,
-    release: null,
-    used: 0,
-    wakes: new Set(),
-  };
-
-  forgetTwin();
-  TWINS.set(url, twin);
-
-  return twin;
-};
-
-const copyOf = (
-  { referrer, url }: { referrer: string; url: string },
-  bitmap: Size,
-  wake: (() => void) | undefined
-): ImageBitmap | "sampling" | null => {
-  const twin = TWINS.get(url) ?? newTwin(url);
-
-  if (twin.failed) {
-    return null;
-  }
-
-  const copy = twin.bitmap;
-
-  if (copy === null) {
-    if (wake !== undefined) {
-      twin.wakes.add(wake);
-    }
-
-    if (twin.release === null) {
-      queueTwin(twin, url, referrer);
-    }
-
-    return "sampling";
-  }
-
-  twin.used = performance.now();
-
-  return copy.width !== bitmap[0] || copy.height !== bitmap[1] ? null : copy;
-};
-
 const twinIn = (
   el: HTMLImageElement,
   bitmap: Size,
@@ -1429,7 +1231,6 @@ export type { Bounds, Box, Cut, Drawn, Levels, Picture, Size, Source };
 export {
   stretchOf,
   bitmapOf,
-  copyOf,
   dropScratch,
   encoded,
   frameIn,
