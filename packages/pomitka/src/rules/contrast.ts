@@ -7385,7 +7385,7 @@ const looksDisabled = (el: Element): boolean => {
     node = parentOf(node);
   }
 
-  return looksOff(el);
+  return looksOff(el, HELD);
 };
 
 const shown = (el: Element, text: TextBox): DOMRect | null => {
@@ -14799,11 +14799,11 @@ const failsFaded = (
       }
     }
 
-    if (looksOff(el)) {
-      for (const [at, opacity] of faded) {
-        HELD.set(at, dimmestOf(at, opacity, ctx));
-      }
+    for (const [at, opacity] of faded) {
+      HELD.set(at, dimmestOf(at, opacity, ctx));
+    }
 
+    if (looksOff(el, HELD)) {
       full = checkWith(el, ctx);
 
       return full?.tier === "certain" ? found : full;

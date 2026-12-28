@@ -6614,7 +6614,8 @@ const floorUnder = (scene: Scene, node: Node): Tone | null => {
 const sweptBox = (
   node: Node,
   scene: Scene,
-  sweep: Box
+  sweep: Box,
+  around: Facts
 ): Picture | "sampling" | null => {
   if (
     node.style.mixBlendMode !== "normal" ||
@@ -6659,6 +6660,8 @@ const sweptBox = (
   ) {
     return null;
   }
+
+  around.blank ||= facts.blank;
 
   const run = runFor(
     node,
@@ -7000,7 +7003,7 @@ const sweptIn = (
           scene.el,
           wakeOf(scene)
         )
-      : sweptBox(node, scene, sweep);
+      : sweptBox(node, scene, sweep, facts);
 
   if (shown === null) {
     return null;

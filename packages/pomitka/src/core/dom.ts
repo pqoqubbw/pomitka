@@ -166,10 +166,14 @@ const isDisabled = (el: Element): boolean =>
 
 const PRESSABLE = 'a[href], button, [role="button" i], [role="link" i]';
 
-const looksOff = (el: Element): boolean => {
+const looksOff = (
+  el: Element,
+  held?: ReadonlyMap<Element, number>
+): boolean => {
   let at: Element | null = el;
   let control = false;
   let faded = false;
+  let whole = false;
 
   for (; at !== null; at = flatParentOf(at)) {
     const { opacity, pointerEvents } = getComputedStyle(at);
@@ -178,13 +182,18 @@ const looksOff = (el: Element): boolean => {
       break;
     }
 
-    control ||= matchesOf(at, PRESSABLE);
-    faded ||= Number(opacity) < 1;
+    const dims = (held?.get(at) ?? Number(opacity)) < 1;
+    const presses = matchesOf(at, PRESSABLE);
+
+    control ||= presses;
+    faded ||= dims;
+    whole = dims || presses;
   }
 
   return (
     control &&
     faded &&
+    whole &&
     at !== null &&
     tagOf(at) !== "html" &&
     flatClosestOf(at, PRESSABLE) === null

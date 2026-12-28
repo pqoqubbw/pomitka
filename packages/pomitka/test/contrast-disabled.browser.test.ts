@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { FIRST_QUIET_MS, SCRIPT_BUDGET_MS, contrast } from "../src/rules/contrast";
+import {
+  FIRST_QUIET_MS,
+  SCRIPT_BUDGET_MS,
+  contrast,
+} from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, sleep } from "./helpers";
 
@@ -28,9 +32,9 @@ const turnOff = (back: HTMLElement | null): void => {
   }
 };
 
-const pulse = (back: HTMLElement | null): void => {
+const pulse = (back: HTMLElement | null, high: string): void => {
   if (back) {
-    back.style.opacity = back.style.opacity === "0.4" ? "0.9" : "0.4";
+    back.style.opacity = back.style.opacity === "0.4" ? high : "0.4";
   }
 };
 
@@ -70,27 +74,31 @@ describe("a control that a script fades and closes to the pointer", () => {
     }
   );
 
-  it("keeps one answer while a script pulses it", async () => {
-    const back = show("#444");
-    const seen = new Set<string>();
+  it.each(["0.9", "1"])(
+    "keeps one answer while a script pulses it up to %s",
+    async (high) => {
+      const back = show("#444");
+      const seen = new Set<string>();
 
-    turnOff(back);
-    current = await audit("aa", [contrast]);
+      turnOff(back);
+      current = await audit("aa", [contrast]);
 
-    await vi.waitFor(() => {
-      expect(reasons(current)).toStrictEqual(ANSWER);
-    }, 3000);
+      await vi.waitFor(() => {
+        expect(reasons(current)).toStrictEqual(ANSWER);
+      }, 3000);
 
-    const timer = window.setInterval(() => {
-      seen.add(reasons(current).join(";"));
-      pulse(back);
-    }, PULSE_MS);
+      const timer = window.setInterval(() => {
+        seen.add(reasons(current).join(";"));
+        pulse(back, high);
+      }, PULSE_MS);
 
-    await sleep(SCRIPT_BUDGET_MS * 2);
-    window.clearInterval(timer);
+      await sleep(SCRIPT_BUDGET_MS * 2);
+      window.clearInterval(timer);
 
-    expect([...seen]).toStrictEqual(ANSWER);
-  }, 20_000);
+      expect([...seen]).toStrictEqual(ANSWER);
+    },
+    20_000
+  );
 
   it("stays quiet while it waits off its place for a reveal", async () => {
     document.body.innerHTML = `<div style="background:#fff;font:14px sans-serif"><section><button id="soon" type="button" style="border:0;background:#fff;color:#444">Soon</button></section></div>`;
@@ -110,11 +118,20 @@ describe("a control that a script fades and closes to the pointer", () => {
     expect(reasons(current)).toStrictEqual([]);
   });
 
-  it("is not a link of a page that is locked under a dialog", async () => {
-    document.body.innerHTML = `<p style="background:#fff;font:14px sans-serif"><a id="link" href="#x" style="color:#444;opacity:0.5">Terms</a></p>`;
-    document.body.style.pointerEvents = "none";
-    current = await audit("aa", [contrast]);
+  it.each(["body", "#app"])(
+    "is not a link of a page that is locked at %s",
+    async (locked) => {
+      document.body.innerHTML = `<div id="app"><p style="background:#fff;font:14px sans-serif"><a id="link" href="#x" style="color:#444;opacity:0.5">Terms</a></p></div>`;
 
-    expect(reasons(current)).toStrictEqual(["link:certain:"]);
-  });
+      const root = document.querySelector<HTMLElement>(locked);
+
+      if (root) {
+        root.style.pointerEvents = "none";
+      }
+
+      current = await audit("aa", [contrast]);
+
+      expect(reasons(current)).toStrictEqual(["link:certain:"]);
+    }
+  );
 });

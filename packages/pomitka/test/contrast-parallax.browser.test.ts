@@ -195,6 +195,22 @@ describe("a photo that a script slides behind a section", () => {
       ),
     ],
     [
+      "asks about words over a centered image that a script holds at its first place",
+      slider(
+        "left: 50%; top: 50%; transform: translate(-50%, -50%) translate3d(0px, 0px, 0px)",
+        IMG,
+        DARK,
+        REVIEW
+      ),
+    ],
+    [
+      "asks about words over a fixed photo that a script slides",
+      `<div style="position: relative; height: 3000px">
+        <div style="position: fixed; left: 0; top: 0; z-index: -1; width: 400px; height: 4200px; background: url('${HALVES}') 0 0 / 400px 4200px no-repeat; transform: translate3d(0, -100px, 0)"></div>
+        <p style="margin: 0; padding: 80px 20px; color: ${DARK}; font: 16px/20px Arial" ${REVIEW}>Our platform</p>
+      </div>`,
+    ],
+    [
       "fails words over an image that slides together with them",
       `<div style="transform: translate3d(-10px, 0, 0)">${slider("", IMG, DARK, IF_READ)}</div>`,
     ],

@@ -1180,13 +1180,21 @@ const placedInline = (el: Element): boolean =>
 
 const TRAVELS = /translate(?!Z)|matrix/u;
 
+const CENTERING = /^(?:translate(?:3d|X|Y)?\((?=[^)]*%)[^)]*\))?$/u;
+
 const placedByScript = (el: Element): boolean => {
-  if (
-    !(el instanceof HTMLElement || el instanceof SVGElement) ||
-    (!TRAVELS.test(el.style.transform) &&
-      ["", "none"].includes(el.style.translate))
-  ) {
+  if (!(el instanceof HTMLElement || el instanceof SVGElement)) {
     return false;
+  }
+
+  const { transform, translate } = el.style;
+
+  if (!TRAVELS.test(transform) && ["", "none"].includes(translate)) {
+    return false;
+  }
+
+  if (!CENTERING.test(transform)) {
+    return true;
   }
 
   const style = getComputedStyle(el);
