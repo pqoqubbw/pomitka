@@ -700,11 +700,12 @@ const scaleOf = (style: CSSStyleDeclaration, box: DOMRect): number | null => {
   }
 
   const room = barRoom(style);
+  const rests = [box.width - width, box.height - height];
+  const bars = rests.filter((rest) => rest > SAME_SIZE);
 
   if (
-    [box.width - width, box.height - height].every(
-      (rest) => rest >= -SAME_SIZE && rest <= room + SAME_SIZE
-    )
+    rests.every((rest) => rest >= -SAME_SIZE && rest <= room + SAME_SIZE) &&
+    Math.max(...bars) - Math.min(...bars) <= SAME_SIZE
   ) {
     return 1;
   }
@@ -1469,6 +1470,7 @@ export {
   maskIsInert,
   maskPeak,
   maskRange,
+  paintsNothing,
   maskTruncates,
   scrollFade,
 };

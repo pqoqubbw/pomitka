@@ -357,15 +357,16 @@ describe("contrast over a picture the browser stretches", () => {
   );
 
   it.runIf(REPLAYS).each([
-    ["drops", "rgb(15, 15, 16)", []],
-    ["keeps", "rgb(225, 225, 225)", ["certain"]],
+    ["drops", "readable", "rgb(15, 15, 16)", 1, []],
+    ["keeps", "faint", "rgb(225, 225, 225)", 1, ["certain"]],
+    ["keeps", "faded", "rgb(0, 0, 0)", 0.35, ["certain"]],
   ])(
-    "%s a failure over a picture while the text in its new color is being drawn (rho.co)",
-    async (_, color, after) => {
+    "%s a failure over a picture while the text in its new %s color is being drawn (rho.co)",
+    async (_, _kind, color, opacity, after) => {
       document.body.innerHTML = `
         <div style="position: relative; width: 390px; height: 90px; overflow: hidden">
           <img src="${split()}" alt="" style="position: absolute; left: 0; top: 0; width: 800px; height: 100%">
-          <p id="title" style="position: relative; margin: 0; padding: 24px; font: 28px/1.2 sans-serif; color: rgb(245, 245, 244)">Open an account</p>
+          <div style="opacity: ${opacity}"><p id="title" style="position: relative; margin: 0; padding: 24px; font: 28px/1.2 sans-serif; color: rgb(245, 245, 244)">Open an account</p></div>
         </div>`;
 
       const title = document.querySelector<HTMLElement>("#title");

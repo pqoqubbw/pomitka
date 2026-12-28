@@ -208,6 +208,7 @@ import {
   maskIsInert,
   maskPeak,
   maskRange,
+  paintsNothing,
   maskTruncates,
   scrollFade,
 } from "../core/mask";
@@ -3276,7 +3277,7 @@ const maskReasons = (
   }
 
   const range =
-    fades === undefined || !upright(node)
+    fades === undefined || !(upright(node) || paintsNothing(layer.style))
       ? null
       : rangeOf(ride, () =>
           maskRange(layer.style, box, restRect(seen, box, { x, y }))
@@ -14532,6 +14533,16 @@ const keptOr = (
   return kept?.target === ctx.target ? kept.found : found;
 };
 
+const strengthOf = (el: Element, ctx: RuleContext): number => {
+  let strength = 1;
+
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    strength *= readLayer(at, ctx).opacity;
+  }
+
+  return strength;
+};
+
 const waitingOr = (
   el: Element,
   found: Finding | null,
@@ -14540,12 +14551,13 @@ const waitingOr = (
 ): Finding | null => {
   const last = keptOr(el, found, ctx);
   const back = parseColor(String(last?.data?.bg ?? ""));
+  const { rgba } = sample.fg;
+  const ink = { ...rgba, a: rgba.a * strengthOf(el, ctx) };
 
   return last?.tier === "certain" &&
     back !== null &&
     keptOf(ctx).get(el)?.ink !== sample.style.color &&
-    contrastRatio(onto(sample.fg.rgba, back.rgba), back.rgba) >=
-      needOf(sample, ctx)
+    contrastRatio(onto(ink, back.rgba), back.rgba) >= needOf(sample, ctx)
     ? found
     : last;
 };

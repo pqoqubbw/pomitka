@@ -1587,6 +1587,20 @@ const CONTRAST: readonly EdgeCase[] = [
     name: "card before its mask wipes in from no width",
     why: "a mask without any size hides the card",
   },
+  ...["transform:scale(1.02)", "transform:rotate(1deg)", "zoom:1.25"].map(
+    (style) => ({
+      expect: { "#t": "none" as const },
+      html: `<div style="${style}"><div style="width:150px;height:80px;background:#fff;-webkit-mask:linear-gradient(#000,#000) 0 0/0% 100% no-repeat;mask:linear-gradient(#000,#000) 0 0/0% 100% no-repeat"><p id="t" style="margin:0;font:16px/20px Arial;color:#999">Lit</p></div></div>`,
+      name: `card before its mask wipes in, inside ${style}`,
+      why: "a mask without any size hides the card in any frame",
+    })
+  ),
+  {
+    expect: { "#t": "review" },
+    html: `<div style="width:200px;height:300px;overflow:auto;background:#fff;transform-origin:0 0;transform:scale(1.06);-webkit-mask:linear-gradient(transparent 280px,#000 281px);mask:linear-gradient(transparent 280px,#000 281px)"><p id="t" style="margin:267px 0 0;font:10px/11px Arial;color:#999">Upcoming</p></div>`,
+    name: "words before the edge of a mask on a slightly scaled scroller",
+    why: "the box grows by unequal amounts, so scrollbars are not the reason",
+  },
   {
     expect: { "#t": "review" },
     html: `<div style="width:200px;height:100px;background:#404040;display:grid;place-items:center;-webkit-mask:radial-gradient(circle at 50% 50%,transparent 60px,#000 61px) 0 0/200% 100% round;mask:radial-gradient(circle at 50% 50%,transparent 60px,#000 61px) 0 0/200% 100% round;"><p id="t" style="margin:0;font:16px/20px Arial;color:#707070">Lit</p></div>`,
