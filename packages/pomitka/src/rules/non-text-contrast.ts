@@ -79,6 +79,7 @@ import {
   PAGE_TAGS,
   barelyThere,
   throughFaint,
+  unloadedUnder,
   svgMisses,
   IMAGE_REASON,
   walkChain,
@@ -2316,14 +2317,20 @@ const decide = (
     return review(REASONS.rounding, data);
   }
 
-  return mightBeCovered(
-    target.el,
-    rect,
-    ctx,
-    target.allowed,
-    sameBackUnder(target.el, back, { plate: target.plate ?? null, rect }, ctx)
-  )
-    ? review(COVERED_REASON, data)
+  if (
+    mightBeCovered(
+      target.el,
+      rect,
+      ctx,
+      target.allowed,
+      sameBackUnder(target.el, back, { plate: target.plate ?? null, rect }, ctx)
+    )
+  ) {
+    return review(COVERED_REASON, data);
+  }
+
+  return unloadedUnder(target.el, rect, ctx)
+    ? review(MEDIA_REASON, data)
     : { data, rule: RULE_ID, tier: "certain" };
 };
 
@@ -3026,6 +3033,25 @@ const partsOf = (
   }),
 ];
 
+const AROUND = 2;
+
+const cardUnder = (box: Element, rect: DOMRect): Element | null => {
+  const holder = flatParentOf(box);
+
+  return (
+    holder &&
+    plateUnder(
+      { el: holder, pseudo: null },
+      new DOMRect(
+        rect.left - AROUND,
+        rect.top - AROUND,
+        rect.width + AROUND * 2,
+        rect.height + AROUND * 2
+      )
+    )
+  );
+};
+
 const choiceFinding = (
   owner: Element,
   visual: Element,
@@ -3084,7 +3110,7 @@ const choiceFinding = (
   const allowed = owner === visual ? [visual] : [visual, owner];
 
   return decide(
-    { allowed, el: visual, owner, visual },
+    { allowed, el: visual, owner, plate: cardUnder(visual, rect), visual },
     rect,
     { back: scene.outside, data, ratio, reasons },
     ctx

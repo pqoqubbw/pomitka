@@ -73,6 +73,7 @@ import {
   shadowsOf,
 } from "./pulse";
 import { outgrown, skippedIn } from "./skipped";
+import { snows } from "./snow";
 import { SVG_NS } from "./text";
 import { planeOf, steadyBox } from "./tilt";
 
@@ -2089,7 +2090,7 @@ const leftOut = (el: Element, ctx: RuleContext): boolean =>
   matchesOf(el, FOREIGN);
 
 const skipsFlake = (el: Element, index: Index, ctx: RuleContext): boolean => {
-  const passes = passing(el, ctx);
+  const passes = passing(el, ctx) || snows(el, ctx);
 
   for (const part of passes ? el.querySelectorAll("*") : []) {
     index.orders.set(part, index.orders.size);
@@ -2750,6 +2751,19 @@ const keptSliced = function* keptSliced(
   forget(ctx);
 
   return null;
+};
+
+const uncharted = (el: Element, ctx: RuleContext): boolean => {
+  const { index } = boxOfPass(ctx);
+  const now = ctx.world?.mark().stamp;
+
+  return (
+    index !== null &&
+    index.mark !== null &&
+    now !== undefined &&
+    index.mark.stamp !== now &&
+    !index.orders.has(el)
+  );
 };
 
 const coverNow = (ctx: RuleContext): object | null => {
@@ -5687,6 +5701,14 @@ const cutAcross = (html: Element): boolean => {
   );
 };
 
+const pageSides = (): { left: number; right: number } | null => {
+  const html = DOC.documentElement(document);
+
+  return cutAcross(html)
+    ? { left: -scrollX, right: html.clientWidth - scrollX }
+    : null;
+};
+
 const carried = (el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
     if (
@@ -7270,6 +7292,7 @@ export {
   opensBehind,
   inkOver,
   outOfReach,
+  pageSides,
   reachStop,
   shutBox,
   pagePainters,
@@ -7287,6 +7310,7 @@ export {
   underOthers,
   tilted,
   upright,
+  uncharted,
   veiled,
   veilsMoved,
   viewFixed,

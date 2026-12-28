@@ -6,6 +6,7 @@ import {
   outOfReach,
   slidAlone,
   stanceOf,
+  uncharted,
   veilsMoved,
 } from "../core/cover";
 import { uncrossed } from "../core/crossed";
@@ -549,6 +550,8 @@ const STUB_REASON =
 
 const PREPARE_RETRIES = 2;
 
+const LATE_TRIES = 3;
+
 const MAX_FLARED = 2000;
 
 const COLUMNS: ReadonlySet<string> = new Set(["col", "colgroup"]);
@@ -868,6 +871,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const stats: Stats = { checked: 0, checking: false, ms: 0, passes: 0 };
   const dirty = new Set<Element>();
   const shallow = new Set<Element>();
+  const lateTries = new WeakMap<Element, number>();
   const touchedIds = new Set<string>();
   const damage = new Set<Element>();
   const painters = new Map<Element, Element | null>();
@@ -2405,6 +2409,21 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const comesLate = (el: Element, rendered: boolean): boolean => {
+    const tries = lateTries.get(el) ?? 0;
+
+    if (!rendered || tries >= LATE_TRIES || !uncharted(el, ctx)) {
+      lateTries.delete(el);
+
+      return false;
+    }
+
+    lateTries.set(el, tries + 1);
+    markShallow(el);
+
+    return true;
+  };
+
   const checkOne = (
     el: Element,
     work: PassWork,
@@ -2416,6 +2435,10 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     const rendered = el.isConnected && !SKIP.has(tagOf(el)) && isRendered(el);
+
+    if (comesLate(el, rendered)) {
+      return;
+    }
 
     if (!loose || !rendered) {
       owed.delete(el);

@@ -1,10 +1,7 @@
 import type { RuleContext } from "../types";
-import { parseColor } from "./color";
+import { bare, isCanvas, widthOf } from "./canvas-box";
 import { upright } from "./cover";
-import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
-import { visibleShadow } from "./fills";
-import { SIDES } from "./keywords";
 import { recheckLater } from "./later";
 import { leadingNumber } from "./number";
 import { freshPaint } from "./scratch";
@@ -43,9 +40,6 @@ const ALPHA = 3;
 const ALPHA_WORD = 16_777_216;
 
 const WATCHES = new WeakMap<RuleContext, WeakMap<HTMLCanvasElement, Watch>>();
-
-const widthOf = (s: CSSStyleDeclaration, part: string): number =>
-  leadingNumber(s.getPropertyValue(part)) || 0;
 
 const paintOf = (
   width: number,
@@ -229,19 +223,6 @@ const steady = (
 
   return false;
 };
-
-const isCanvas = (el: Element): el is HTMLCanvasElement =>
-  tagOf(el) === "canvas" && "getContext" in el;
-
-const bare = (s: CSSStyleDeclaration): boolean =>
-  s.filter === "none" &&
-  (s.backdropFilter ?? "none") === "none" &&
-  !visibleShadow(s.boxShadow) &&
-  s.backgroundImage === "none" &&
-  parseColor(s.backgroundColor)?.rgba.a === 0 &&
-  (s.objectFit === "fill" || s.objectFit === "") &&
-  (s.outlineStyle === "none" || widthOf(s, "outline-width") === 0) &&
-  SIDES.every((side) => widthOf(s, `border-${side}-width`) === 0);
 
 const plainReach = (canvas: Element, text: Element): boolean => {
   for (

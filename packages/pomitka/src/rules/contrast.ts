@@ -37,6 +37,8 @@ import {
   opensBehind,
   inkOver,
   outOfReach,
+  pageSides,
+  paintedPseudos,
   reachStop,
   shutBox,
   projectInto,
@@ -307,6 +309,7 @@ import {
   skippedIn,
   stretched,
 } from "../core/skipped";
+import { maySnow } from "../core/snow";
 import { leadsSentence, leavesSentence, lightsByWord } from "../core/split";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
@@ -3775,6 +3778,44 @@ const skipsText = (
     tornIn(node, layer, chain, ctx)
   );
 
+const ENTRY = 1;
+
+type Sides = { left: number; right: number };
+
+const ridesAcross = (el: Element, ctx: RuleContext): boolean => {
+  const drift = driftOf(el, ctx);
+
+  return roams(drift) && drift.ahead.x !== drift.behind.x;
+};
+
+const onPage = (
+  box: DOMRect,
+  seen: DOMRect,
+  node: Element,
+  chain: readonly Element[],
+  ctx: RuleContext
+): DOMRect => {
+  const sides = ctx.pass("contrast:page-sides", pageSides);
+
+  if (
+    sides === null ||
+    (seen.left >= sides.left && seen.right <= sides.right) ||
+    box.left > sides.left + EDGE ||
+    box.right < sides.right - EDGE
+  ) {
+    return seen;
+  }
+
+  const left = Math.min(Math.max(seen.left, sides.left), sides.right - ENTRY);
+  const right = Math.max(Math.min(seen.right, sides.right), left + ENTRY);
+  const shows = seen.left < sides.right && seen.right > sides.left;
+
+  return shows ||
+    chain.slice(0, chain.indexOf(node)).some((at) => ridesAcross(at, ctx))
+    ? new DOMRect(left, seen.top, right - left, seen.height)
+    : seen;
+};
+
 const paintReasons = (
   node: Element,
   layer: Layer,
@@ -3802,7 +3843,13 @@ const paintReasons = (
 
   const whole = rectOf(node, ctx);
   const box = fillOf(node, ctx);
-  const seen = box === whole ? shown : wholeText(text, shown);
+  const seen = onPage(
+    box,
+    box === whole ? shown : wholeText(text, shown),
+    node,
+    chain,
+    ctx
+  );
 
   const carried = layer.scrolls && free === "";
   const crossed = crossesFill(layer, { box, seen, whole });
@@ -15917,7 +15964,11 @@ const gleams = (el: Element, found: Finding, ctx: RuleContext): boolean => {
 const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
   const { waits, wake } = budgetOf(ctx);
 
-  if (waits) {
+  if (
+    waits ||
+    (maySnow(ctx) &&
+      (found.reason === COVERED_REASON || found.reason === MEDIA_REASON))
+  ) {
     return true;
   }
 
@@ -16531,6 +16582,24 @@ const unfilled = (el: Element): boolean => {
 const waitsForImage = (picture: Element): boolean =>
   picture.querySelector("img") === null && namesSource(picture);
 
+const IMAGE_TAG = /-(?:image|img|photo|picture)$/u;
+
+const LOADERS = ["poster", "src", "srcset"]
+  .map(
+    (name) =>
+      `[${name}]:not(audio, embed, iframe, img, input, script, source, track, video)`
+  )
+  .join(",");
+
+const loadsImage = (el: Element): boolean =>
+  tagOf(el).includes("-") &&
+  el.shadowRoot === null &&
+  [...el.querySelectorAll("canvas, img, svg, video")].every(
+    (node) => node.getClientRects().length === 0
+  ) &&
+  (IMAGE_TAG.test(tagOf(el)) ||
+    PICTURE_FILE.test(attrOf(el, "poster") ?? attrOf(el, "src") ?? ""));
+
 const newUnloaded = (): Map<Node, Element[]> => new Map();
 
 const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
@@ -16543,6 +16612,7 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
           ...[...root.querySelectorAll("img")].filter(unloaded),
           ...[...root.querySelectorAll(LAZY_FILLS)].filter(unfilled),
           ...[...root.querySelectorAll("picture")].filter(waitsForImage),
+          ...[...root.querySelectorAll(LOADERS)].filter(loadsImage),
         ]
       : [];
 
@@ -16911,6 +16981,31 @@ const awaitsPicture = (
   }
 
   return { ...found, reason: MEDIA_REASON, tier: "review" };
+};
+
+const unloadedUnder = (
+  el: Element,
+  rect: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const waiting = unloadedIn(el.getRootNode(), ctx).filter(
+    (node) =>
+      node !== el &&
+      contains(rectOf(node, ctx), rect) &&
+      getComputedStyle(node).visibility === "visible"
+  );
+
+  if (waiting.length === 0) {
+    return false;
+  }
+
+  const { floor } = floorOf(chainOf(el, ctx), rect, ctx);
+
+  return waiting.some((node) =>
+    node.contains(el)
+      ? floor === null || floor.contains(node)
+      : underText(node, el, floor)
+  );
 };
 
 const FAINT = 0.4;
@@ -17374,6 +17469,76 @@ const failsGrown = (el: Element, ctx: RuleContext): Finding | null => {
   }
 };
 
+const MAX_COPIES = 20;
+
+const bandPast = (text: DOMRect, { left, right }: Sides): DOMRect | null =>
+  text.left < right && text.right > left
+    ? null
+    : new DOMRect(left, text.top, right - left, text.height);
+
+const plainRoad = (
+  chain: readonly Element[],
+  from: number,
+  band: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const rider = chain[from];
+
+  if (rider === undefined) {
+    return false;
+  }
+
+  const copies = [...(rider.parentElement?.children ?? [])].filter(
+    (node) =>
+      node.localName === rider.localName &&
+      attrOf(node, "class") === attrOf(rider, "class")
+  );
+
+  return (
+    copies.length <= MAX_COPIES &&
+    chain
+      .slice(from + 1)
+      .every(
+        (node) =>
+          !ridesAcross(node, ctx) &&
+          plainLayer(readLayer(node, ctx)) &&
+          paintedPseudos(node).length === 0
+      ) &&
+    !mightBeCovered(
+      rider,
+      band,
+      ctx,
+      copies.filter((node) => ridesAcross(node, ctx))
+    )
+  );
+};
+
+const waitsPast = (el: Element, read: Finding, ctx: RuleContext): boolean => {
+  const sides = ctx.pass("contrast:page-sides", pageSides);
+
+  if (sides === null) {
+    return false;
+  }
+
+  const extent = textExtent(el);
+  const band = bandPast(extent.width > 0 ? extent : rectOf(el, ctx), sides);
+
+  if (band === null) {
+    return false;
+  }
+
+  const chain = chainOf(el, ctx);
+  const from = chain.findIndex((node) => ridesAcross(node, ctx));
+
+  return (
+    from !== -1 &&
+    (read.tier !== "certain" || !plainRoad(chain, from, band, ctx))
+  );
+};
+
+const staysOut = (el: Element, read: Finding, ctx: RuleContext): boolean =>
+  (read.tier === "review" && shutFor(el, ctx)) || waitsPast(el, read, ctx);
+
 const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
   if (flatClosestOf(el, SILENT) !== null) {
     return null;
@@ -17432,7 +17597,7 @@ const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
   try {
     const read = failsFaded(el, checkWith(el, ctx), ctx);
 
-    if (read?.tier === "review" && shutFor(el, ctx)) {
+    if (read !== null && staysOut(el, read, ctx)) {
       return null;
     }
 
@@ -18552,6 +18717,7 @@ export {
   asReveal,
   barelyThere,
   throughFaint,
+  unloadedUnder,
   reviewLine,
   suggestionOf,
   svgMisses,

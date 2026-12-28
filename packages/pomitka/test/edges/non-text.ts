@@ -1150,6 +1150,33 @@ const ICONS: readonly EdgeCase[] = [
     why: "a logout icon and an icon in the brand color are no logos: #eee on white",
   },
   {
+    expect: {
+      "#a": "review",
+      "#b": "review",
+      "#c": "certain",
+      "#d": "certain",
+    },
+    html: page(
+      `<div style="position:relative;width:300px;height:160px;background:#f7f7f7"><amp-img src="/vi/0.jpg" style="display:block;height:160px"></amp-img><a href="/v" id="a" aria-label="Play" style="${ICON_BUTTON}position:absolute;left:130px;top:60px;color:#fff">${SOLID}</a></div>
+      <div style="position:relative;width:300px;height:160px;background:#f7f7f7"><div data-bg="/photo.jpg" class="lazy" style="height:160px"></div><a href="/v" id="b" aria-label="Play" style="${ICON_BUTTON}position:absolute;left:130px;top:60px;color:#fff">${SOLID}</a></div>
+      <div style="position:relative;width:300px;height:160px;background:#f7f7f7"><amp-img src="/vi/0.jpg" style="display:block;height:100px"></amp-img><a href="/v" id="c" aria-label="Play" style="${ICON_BUTTON}position:absolute;left:130px;top:110px;color:#fff">${SOLID}</a></div>
+      <div style="position:relative;width:300px;height:160px;background:#f7f7f7"><amp-img src="/vi/0.jpg" style="display:block;height:160px"></amp-img><span style="position:absolute;left:100px;top:40px;padding:20px;background:#f7f7f7"><a href="/v" id="d" aria-label="Play" style="${ICON_BUTTON}color:#fff">${SOLID}</a></span></div>`
+    ),
+    name: "diariopanorama.com play button over a photo that has not loaded",
+    why: "the photo comes under the icon on scroll, unless it ends above the icon or a filled box keeps it out",
+  },
+  {
+    expect: { "#a": "certain", "#b": "review" },
+    html: page(
+      `<div style="position:relative;height:60px">${PHOTO}</div>
+      <section style="position:relative;z-index:5;margin-top:-50px;width:200px;padding:10px;border-radius:12px;background:#fff"><button type="button" role="switch" id="a" aria-checked="false" aria-label="Wheelchair" style="display:block;width:52px;height:32px;margin:10px;padding:4px;border:0;border-radius:16px;background:#dfdfdf"><i style="display:block;width:24px;height:24px;border-radius:50%;background:#fff"></i></button></section>
+      <div style="position:relative;height:60px">${PHOTO}</div>
+      <section style="margin-top:-50px;width:200px;padding:10px;border-radius:12px;background:#fff"><button type="button" role="switch" id="b" aria-checked="false" aria-label="Wheelchair" style="display:block;width:52px;height:32px;margin:10px;padding:4px;border:0;border-radius:16px;background:#dfdfdf"><i style="display:block;width:24px;height:24px;border-radius:50%;background:#fff"></i></button></section>`
+    ),
+    name: "samar.es gray switch on a white card that overlaps a photo",
+    why: "a filled card hides the photo when it paints above it, and does not when the photo is on top",
+  },
+  {
     expect: { "#t": "certain" },
     html: page(
       `<a href="http://docs.localhost:3000/start" id="t" aria-label="Docs" style="${ICON_BUTTON}color:#ddd">${SOLID}</a>`

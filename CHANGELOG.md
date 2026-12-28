@@ -136,6 +136,11 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges only the part of a text that shows when a box cuts through it, as on a carousel slide at the edge of the page. It used to read the empty space past the edge too, and a white title over a dark photo on spigen.com failed at 1:1.
 - `contrast` keeps its answer for a text in a `content-visibility: auto` section after the section scrolls out of view. On lalsace.fr 39 texts in a scrolling list went from a failure back to a question.
 - `contrast` asks about text over a photo that has loaded while its lazy loader still keeps it at `opacity: 0`. On mercipourlinfo.fr white captions failed on the card color until the photo faded in.
+- An element that a page adds while a check is running waits for the next check. It used to be judged without the layers that came with it, so white titles on new photo cards on ffr.fr failed at 1:1 for a few seconds.
+- `contrast` and `non-text-contrast` ask about a caption or an icon over a photo that a custom element such as `amp-img` has not loaded yet. On diariopanorama.com a white play icon failed on the gray box that waits for the photo.
+- `contrast` judges a running line of text on its own bar while a part of the text waits past the edge of the page. On haarspullen.nl white text failed at 1:1 because the check read the white page beside the purple bar. An item that has not reached the page yet fails only when the line runs over plain fills.
+- `non-text-contrast` reports a pale switch or checkbox on a filled card as a failure when the card hides a photo under it. It used to ask, because the photo might show through (samar.es).
+- `contrast` no longer asks about text under snow drawn on a canvas. Small shapes that keep falling count for nothing, as they already did when CSS moves them. Large or resting shapes still give a question. On faber.de 105 texts had one, and which texts did changed from load to load.
 
 ## 0.0.4 (2026-12-26)
 
