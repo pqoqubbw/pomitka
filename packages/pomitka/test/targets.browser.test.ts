@@ -422,6 +422,19 @@ describe("targets", () => {
     expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
   });
 
+  it("checks links around a moved form whose field is named children (bed-and-breakfast.it)", async () => {
+    document.body.innerHTML = `
+      <div style="overflow: hidden; width: 300px"><form style="display: flex; transform: translateX(0)">
+        <a href="/Alpha" style="flex: none; width: 300px; height: 80px">Cards</a><input name="children" aria-label="Children" style="flex: none; width: 300px; height: 80px">
+      </form></div>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("fails a footer link whose larger copy sits in a closed drawer inside a moved page", async () => {
     document.body.innerHTML = `
       <style>

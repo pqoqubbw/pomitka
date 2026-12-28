@@ -22,6 +22,7 @@ import {
   firstChildOf,
   flatParentOf,
   hasAttrOf,
+  isClobbered,
   isElementNode,
   isTextNode,
   matchesOf,
@@ -2024,6 +2025,10 @@ const onTrack = (t: Entry): boolean => {
   let slide = t.el;
 
   for (let at = flatParentOf(t.el); at !== null; at = flatParentOf(at)) {
+    if (isClobbered(at)) {
+      return false;
+    }
+
     const { overflowX, transform, translate } = getComputedStyle(at);
 
     if (overflowX !== "visible" && tracks.length > 0) {
