@@ -477,15 +477,24 @@ describe("targets", () => {
       "keeps one answer for a small link when a header becomes fixed as it folds",
       "header.folded { position: fixed; top: 0; left: 0; right: 0 } .folded nav { opacity: 0 }",
       [],
+      [],
+    ],
+    [
+      "keeps a small link a question when a header folds a partly covered link (valkexclusief.nl)",
+      "header.folded { position: fixed; top: 0; left: 0; right: 0 } .folded nav { display: none } .ad { position: absolute; top: 0; left: 40px; width: 80px; height: 60px; z-index: 2; background: #fff }",
+      ["review"],
+      ["review"],
     ],
     [
       "fails a small link after a banner at the bottom with the same link goes away",
       "header { position: fixed; bottom: 0; left: 0 } .folded nav { display: none }",
+      [],
       ["certain"],
     ],
-  ])("%s", async (_name, css, want) => {
+  ])("%s", async (_name, css, before, after) => {
     document.body.innerHTML = `
       <style>header { height: 60px } header a { display: block; width: 90px; height: 40px } ${css}</style>
+      <div class="ad"></div>
       <header><nav><a href="/Alpha">Shop</a></nav></header>
       <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
     `;
@@ -503,7 +512,7 @@ describe("targets", () => {
     document.querySelector("header")?.classList.add("folded");
     await engine.flushNow();
 
-    expect([shown, tiers()]).toStrictEqual([[], want]);
+    expect([shown, tiers()]).toStrictEqual([before, after]);
   });
 
   it.each([

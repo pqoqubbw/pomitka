@@ -2047,9 +2047,13 @@ type Fold = {
   y: number;
 };
 
+type Same = "maybe" | "no" | "yes";
+
+type Twin = { link: WeakRef<Element>; same: Same };
+
 type Folds = {
   links: WeakMap<Element, Fold>;
-  twins: WeakMap<Element, WeakRef<Element> | null>;
+  twins: WeakMap<Element, Twin | null>;
 };
 
 const FOLDS = new WeakMap<RuleContext, Folds>();
@@ -2082,7 +2086,7 @@ const pinOf = (el: Element, ctx: RuleContext): Element | null => {
 const foldsOf = (ctx: RuleContext): Folds => {
   const folds = FOLDS.get(ctx) ?? {
     links: new WeakMap<Element, Fold>(),
-    twins: new WeakMap<Element, WeakRef<Element> | null>(),
+    twins: new WeakMap<Element, Twin | null>(),
   };
 
   FOLDS.set(ctx, folds);
@@ -2090,14 +2094,14 @@ const foldsOf = (ctx: RuleContext): Folds => {
   return folds;
 };
 
-const sawOpen = (t: Entry, twin: Entry, ctx: RuleContext): void => {
+const sawOpen = (t: Entry, twin: Entry, same: Same, ctx: RuleContext): void => {
   const { links, twins } = foldsOf(ctx);
 
   if (twins.get(t.el) === null) {
     return;
   }
 
-  twins.set(t.el, new WeakRef(twin.el));
+  twins.set(t.el, { link: new WeakRef(twin.el), same });
 
   links.set(twin.el, {
     state: "open",
@@ -2125,12 +2129,14 @@ const inHeader = (link: Element, fold: Fold, ctx: RuleContext): boolean => {
   );
 };
 
-const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
+const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
   const { links, twins } = foldsOf(ctx);
-  const link = twins.get(t.el)?.deref();
+  const twin = twins.get(t.el);
+  const link = twin?.link.deref();
   const fold = link && links.get(link);
 
   if (
+    !twin ||
     fold === undefined ||
     !(link instanceof HTMLAnchorElement) ||
     !link.isConnected ||
@@ -2138,11 +2144,11 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
   ) {
     twins.set(t.el, null);
 
-    return false;
+    return "no";
   }
 
   if (fold.width !== window.innerWidth || link.checkVisibility(FULLY_SHOWN)) {
-    return false;
+    return "no";
   }
 
   if (fold.state === "open" && window.scrollY <= fold.y) {
@@ -2150,20 +2156,18 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
   }
 
   if (!inHeader(link, fold, ctx)) {
-    return false;
+    return "no";
   }
 
   if (fold.state === "open") {
     fold.state = "folded";
   }
 
-  return fold.state === "folded";
+  return fold.state === "folded" ? twin.same : "no";
 };
 
 const SAME_REASON =
   "another target on the page does the same thing and is large enough";
-
-type Same = "maybe" | "no" | "yes";
 
 const sameLink = (
   t: Entry,
@@ -2180,7 +2184,7 @@ const sameLink = (
   const download = hasAttrOf(t.el, "download");
   const back = returning(live);
 
-  let covered = false;
+  let covered: Entry | undefined;
 
   const twin = (index.links.get(href) ?? []).find((other) => {
     if (
@@ -2195,22 +2199,26 @@ const sameLink = (
       return fits(other);
     }
 
-    covered ||= fits(other);
+    covered ??= fits(other) ? other : undefined;
 
     return false;
   });
 
   if (twin !== undefined) {
-    sawOpen(t, twin, ctx);
+    sawOpen(t, twin, "yes", ctx);
 
     return "yes";
   }
 
-  if (foldedAway(t, href, ctx)) {
-    return "yes";
+  if (covered !== undefined && foldsOf(ctx).twins.get(t.el)?.same !== "yes") {
+    sawOpen(t, covered, "maybe", ctx);
+
+    return "maybe";
   }
 
-  return covered ? "maybe" : "no";
+  const folded = foldedAway(t, href, ctx);
+
+  return folded === "no" && covered !== undefined ? "maybe" : folded;
 };
 
 const TWIN_REASON =
