@@ -25,7 +25,14 @@ import {
   tagOf,
   visuallyHidden,
 } from "../core/dom";
-import { attrOf, closestOf, isTextNode, matchesOf, parentOf } from "../core/el";
+import {
+  attrOf,
+  closestOf,
+  flatParentOf,
+  isTextNode,
+  matchesOf,
+  parentOf,
+} from "../core/el";
 import { inertFilter, wordless, visibleShadow } from "../core/fills";
 import { setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
