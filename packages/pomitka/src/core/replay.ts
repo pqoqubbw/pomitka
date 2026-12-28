@@ -10482,7 +10482,87 @@ const seenPart = ({ rect, stroke }: Line, clip: Box): Line | null => {
     : null;
 };
 
-const seenLines = (
+const ENDLESS = 1e6;
+
+const ends = (flow: string, ranges: boolean): boolean =>
+  flow !== "visible" && !(ranges && SCROLLABLE.has(flow));
+
+const limitsOf = (
+  el: Element,
+  place: { frame: Frame | null; slip: Point }
+): Box | null => {
+  const style = getComputedStyle(el);
+
+  if (portal(el) || !clips(style)) {
+    return null;
+  }
+
+  const shut = penned(style);
+  const across =
+    shut || ends(style.overflowX, el.scrollWidth > el.clientWidth + 1);
+  const down =
+    shut || ends(style.overflowY, el.scrollHeight > el.clientHeight + 1);
+  const box = flatRect(el.getBoundingClientRect(), place.frame, place.slip);
+
+  return {
+    height: down ? el.clientHeight : ENDLESS * 2,
+    left: across ? box.left + widthOf(style, "left") : -ENDLESS,
+    top: down ? box.top + widthOf(style, "top") : -ENDLESS,
+    width: across ? el.clientWidth : ENDLESS * 2,
+  };
+};
+
+const beyond = (inner: Box, outer: Box): boolean =>
+  !within(inner, {
+    height: outer.height + 2,
+    left: outer.left - 1,
+    top: outer.top - 1,
+    width: outer.width + 2,
+  });
+
+const limited = (line: Line, limits: Box): Line | null => {
+  if (beyond(line.stroke, limits)) {
+    return seenPart(line, limits);
+  }
+
+  return beyond(line.rect, limits)
+    ? {
+        ...line,
+        rect: inClip(line.rect, innerClip(limits, line.stroke)) ?? line.rect,
+      }
+    : line;
+};
+
+const cropped = (
+  chain: readonly Element[],
+  lines: readonly Line[],
+  place: { frame: Frame | null; slip: Point }
+): readonly Line[] => {
+  let free: Free = "";
+  let seen = lines;
+
+  for (const el of chain.toReversed()) {
+    const style = getComputedStyle(el);
+
+    if (drags(el, style)) {
+      break;
+    }
+
+    if (heldBy(free, style)) {
+      const limits = limitsOf(el, place);
+
+      free = freeOf(style);
+
+      if (limits !== null && seen.some(({ rect }) => beyond(rect, limits))) {
+        seen = seen.flatMap((line) => limited(line, limits) ?? []);
+      }
+    }
+  }
+
+  return seen;
+};
+
+const trimmed = (
   chain: readonly Element[],
   lines: readonly Line[],
   place: { frame: Frame | null; slip: Point }
@@ -10503,6 +10583,12 @@ const seenLines = (
 
   return seen.length === 0 ? lines : seen;
 };
+
+const seenLines = (
+  chain: readonly Element[],
+  lines: readonly Line[],
+  place: { frame: Frame | null; slip: Point }
+): readonly Line[] => trimmed(chain, cropped(chain, lines, place), place);
 
 const restOf = (
   { el, hushed, stirs }: Scene,

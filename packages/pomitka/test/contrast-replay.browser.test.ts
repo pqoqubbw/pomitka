@@ -498,6 +498,30 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     ]);
   });
 
+  it.each([
+    { edge: "overflow-x: clip", side: "right", left: 300 },
+    { edge: "overflow: hidden", side: "left", left: -100 },
+  ])(
+    "spigen.com judges only the shown part of a title on a slide that a box with $edge cuts at the $side",
+    async ({ edge, left }) => {
+      const pale = painted((paint) => {
+        paint.fillStyle = "rgb(246, 246, 246)";
+        paint.fillRect(0, 0, 400, 100);
+        paint.fillStyle = "rgb(240, 240, 240)";
+        paint.fillRect(0, 50, 400, 50);
+      });
+
+      const slide = (id: string, color: string, want: string): string =>
+        `<div style="position: relative; width: 420px; ${edge}"><div style="position: relative; left: ${left}px; width: 400px; height: 200px; overflow: hidden; background: rgb(0, 0, 0)"><img alt="" src="${pale}" style="${FILL}"><div style="${FILL}; background: linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0.5))"></div><p id="${id}" ${wanted(want)} style="position: absolute; left: 32px; top: 24px; ${LINE}; color: ${color}">Installation made easy</p></div></div>`;
+
+      document.body.innerHTML = `${slide("light", WHITE, "")}${slide("dark", "rgb(70, 70, 70)", "contrast:certain")}`;
+      engine = await audit("aa", [contrast]);
+      await replayed(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("bounds a fine pattern scaled down slightly by the ringing of a Lanczos filter, which Firefox paints well past the darkest and lightest pixels of the image", async () => {
     document.body.innerHTML = `<section>
       ${shown(checker(150, 230), "width: 392px; height: 98px; object-fit: fill", "ringing", "rgb(0, 0, 0)")}
