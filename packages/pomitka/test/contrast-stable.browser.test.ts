@@ -175,6 +175,7 @@ describe("contrast decided without the viewport", () => {
           "style",
           `position:fixed;inset:0;z-index:-1;background:#fff;opacity:${opacity}`
         );
+
       await settle(engine);
       seen.push(snapshot(engine));
     }
