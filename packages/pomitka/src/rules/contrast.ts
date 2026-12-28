@@ -16601,6 +16601,12 @@ const loadsImage = (el: Element): boolean =>
   (IMAGE_TAG.test(tagOf(el)) ||
     PICTURE_FILE.test(attrOf(el, "poster") ?? attrOf(el, "src") ?? ""));
 
+const waitsToPlay = (video: HTMLVideoElement): boolean =>
+  video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA &&
+  video.error === null &&
+  (attrOf(video, "src") !== null || video.querySelector("source") !== null) &&
+  Number(getComputedStyle(video).opacity) === 0;
+
 const newUnloaded = (): Map<Node, Element[]> => new Map();
 
 const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
@@ -16613,6 +16619,7 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
           ...[...root.querySelectorAll("img")].filter(unloaded),
           ...[...root.querySelectorAll(LAZY_FILLS)].filter(unfilled),
           ...[...root.querySelectorAll("picture")].filter(waitsForImage),
+          ...[...root.querySelectorAll("video")].filter(waitsToPlay),
           ...[...root.querySelectorAll(LOADERS)].filter(loadsImage),
         ]
       : [];
