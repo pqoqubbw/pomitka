@@ -961,6 +961,20 @@ const ICONS: readonly EdgeCase[] = [
     why: "icon sets that append the glyph put it in ::after: #bbb, 1.92:1",
   },
   {
+    expect: { "#a": "review", "#b": "certain" },
+    html: `<style>.shot{position:relative;width:200px;height:80px;background:#edeee2}.fill{display:block;width:200px;height:80px;background:#edeee2}.play{position:absolute;left:20px;top:20px;border:0;padding:0;background:none;color:#fff}</style>${[
+      `<img class="fill" alt="" src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="#123"/></svg>')}">`,
+      '<div class="fill"></div>',
+    ]
+      .map(
+        (under, at) =>
+          `<div class="shot">${under}<button class="play" id="${at === 0 ? "a" : "b"}" aria-label="Play"><svg width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M4 2l18 10L4 22z"/></svg></button></div>`
+      )
+      .join("")}`,
+    name: "legalstart.fr play button on a photo whose own fill is the color of the card",
+    why: "the photo hides its fill, so the fill says nothing about what is behind the icon",
+  },
+  {
     expect: { "#t": "certain" },
     html: iconButton(
       "color:#bbb",

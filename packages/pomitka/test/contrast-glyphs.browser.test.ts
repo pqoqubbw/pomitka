@@ -41,6 +41,13 @@ const page = (
       <header style="position: sticky; top: 0; z-index: 5; height: 40px; padding-left: 60px; font: 16px/40px sans-serif">${bar}</header>${over}
       <div style="height: 300px; margin-top: 60px; background: rgb(20, 20, 20)"></div><div style="height: 900px"></div></div>`;
 
+const underlined = (link: string, fore: string, want: string): string => `
+  <style>
+    #drawn { position: relative; color: #111; font: 16px/24px Arial, sans-serif; text-decoration: none; ${link} }
+    ${fore === "" ? "" : `#drawn::after { content: ""; position: absolute; left: 0; width: 100%; ${fore} }`}
+  </style>
+  <section style="padding: 20px; background: #fff"><a id="drawn" href="#x" data-expect="${want}" data-expect-webkit="contrast:review">Shipping policy page</a></section>`;
+
 describe("contrast right beside the letters", () => {
   let engine: Engine | null = null;
 
@@ -120,6 +127,50 @@ describe("contrast right beside the letters", () => {
         .map(({ data }) => data?.ratio)
         .filter((ratio) => Number(ratio) > 3.2)
     ).toStrictEqual([]);
+  });
+
+  it.each([
+    ["a pseudo-element", "", "bottom: 0; height: 1px; background: #111"],
+    [
+      "a thicker one that touches the baseline",
+      "",
+      "bottom: 2px; height: 2px; background: currentColor",
+    ],
+    ["a gray one", "", "bottom: 2px; height: 1px; background: #999"],
+    [
+      "a background, as on nachhaltigwirtschaften.at",
+      "background: linear-gradient(#111, #111) no-repeat 0 100% / 100% 1px",
+      "",
+    ],
+    [
+      "a gradient stop",
+      "background: linear-gradient(to top, #111 1px, transparent 1px)",
+      "",
+    ],
+  ])(
+    "reads an underline drawn by %s like a real underline",
+    async (_name, link, fore) => {
+      document.body.innerHTML = underlined(link, fore, "");
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    ["in the middle of the letters", "0 50% / 100% 1px"],
+    ["as thick as a marker", "0 100% / 100% 6px"],
+  ])("asks about a line %s", async (_name, place) => {
+    document.body.innerHTML = underlined(
+      `background: linear-gradient(#111, #111) no-repeat ${place}`,
+      "",
+      "contrast:review"
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("copies a drawing whose strokes keep their width", async () => {

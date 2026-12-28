@@ -2189,6 +2189,7 @@ const sameBackUnder =
     return (
       !shadow &&
       spill === undefined &&
+      !MEDIA.has(tagOf(node)) &&
       bg !== null &&
       !bg.outOfGamut &&
       sameColor(bg.rgba, back) &&
