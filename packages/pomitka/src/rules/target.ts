@@ -1973,10 +1973,18 @@ const overlaps = (a: DOMRect, b: DOMRect): boolean =>
   Math.min(a.right, b.right) - Math.max(a.left, b.left) >= 1 &&
   Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) >= 1;
 
-const onTrack = (t: Entry): boolean => {
-  const rect = rectOf(t);
+const slidesIn = (track: Element, frame: DOMRect): boolean => {
+  const inView = new Set(
+    [...track.children].map((slide) =>
+      overlaps(slide.getBoundingClientRect(), frame)
+    )
+  );
 
-  let tracks: Element[] = [];
+  return inView.size === 2;
+};
+
+const onTrack = (t: Entry): boolean => {
+  const tracks: Element[] = [];
 
   for (let at = flatParentOf(t.el); at !== null; at = flatParentOf(at)) {
     const { overflowX, transform, translate } = getComputedStyle(at);
@@ -1984,15 +1992,9 @@ const onTrack = (t: Entry): boolean => {
     if (overflowX !== "visible" && tracks.length > 0) {
       const frame = at.getBoundingClientRect();
 
-      if (!overlaps(rect, frame)) {
-        return tracks.some((track) =>
-          [...track.children].some((slide) =>
-            overlaps(slide.getBoundingClientRect(), frame)
-          )
-        );
+      if (tracks.some((track) => slidesIn(track, frame))) {
+        return true;
       }
-
-      tracks = [];
     }
 
     if (
@@ -2189,7 +2191,7 @@ const sameLink = (
       return false;
     }
 
-    if (clearOf(other, ctx)) {
+    if (clearOf(other, ctx) || onTrack(other)) {
       return fits(other);
     }
 

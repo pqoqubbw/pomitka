@@ -405,7 +405,9 @@ describe("targets", () => {
         .track { display: flex; transform: translateX(0) }
         .track a { flex: none; width: 300px; height: 80px }
         .on { transform: translateX(-300px) }
+        .bar { position: fixed; bottom: 0; left: 0; width: 200px; height: 60px; background: #fff; z-index: 9 }
       </style>
+      <div class="bar"></div>
       <div class="frame"><div class="track"><a href="/Alpha">Cards</a><a href="/Gamma">Shoes</a></div></div>
       <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
     `;
