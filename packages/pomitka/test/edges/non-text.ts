@@ -2084,6 +2084,7 @@ const FACES: EdgeCase[] = [
       "#clear": "none",
       "#faint": "certain",
       "#gone": "none",
+      "#half": "certain",
       "#shut": "none",
       "#tinted": "review",
     },
@@ -2094,12 +2095,15 @@ const FACES: EdgeCase[] = [
         #clear::before { background: #000; color: #fff }
         #faint::before { background: #fff }
         #gone::before { visibility: hidden }
+        #half { opacity: 0.5 }
+        #half::before { background: #1a73e8; color: #fff }
         #shut::before { opacity: 0 }
         #tinted::before { background: linear-gradient(#000, #fff) }
       </style>
       <button id="clear" aria-label="Close"></button>
       <button id="faint" aria-label="Open"></button>
       <button id="gone" aria-label="Next"></button>
+      <button id="half" aria-label="Play"></button>
       <button id="shut" aria-label="Back"></button>
       <button id="tinted" aria-label="More"></button>`
     ),

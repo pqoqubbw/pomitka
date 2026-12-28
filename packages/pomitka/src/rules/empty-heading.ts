@@ -34,7 +34,7 @@ const RETYPE_MS = 3000;
 
 const TIMER_SLACK_MS = 16;
 
-type Blank = { cancel: () => void; since: number };
+type Blank = { since: number; stop: () => void };
 
 const NAMED = new WeakMap<RuleContext, WeakMap<Element, Blank | null>>();
 
@@ -49,28 +49,50 @@ const namedIn = (ctx: RuleContext): WeakMap<Element, Blank | null> => {
 const heard = (el: Element, ctx: RuleContext): void => {
   const named = namedIn(ctx);
 
-  named.get(el)?.cancel();
+  named.get(el)?.stop();
   named.set(el, null);
+};
+
+const blankFrom = (el: Element, ctx: RuleContext): Blank => {
+  let cancel = recheckIn(ctx, RETYPE_MS, el, true);
+
+  const blank: Blank = {
+    since: performance.now(),
+    stop: () => {
+      cancel();
+      typing.disconnect();
+    },
+  };
+  const typing = new MutationObserver(() => {
+    cancel();
+    cancel = recheckIn(ctx, RETYPE_MS, el, false);
+    blank.since = performance.now();
+  });
+
+  typing.observe(el, { characterData: true, childList: true, subtree: true });
+
+  return blank;
 };
 
 const retypes = (el: Element, ctx: RuleContext): boolean => {
   const named = namedIn(ctx);
-  const blank = named.get(el);
+  const known = named.get(el);
 
-  if (blank === undefined) {
+  if (known === undefined) {
     return false;
   }
 
-  if (blank === null) {
-    named.set(el, {
-      cancel: recheckIn(ctx, RETYPE_MS, el, true),
-      since: performance.now(),
-    });
+  const blank = known ?? blankFrom(el, ctx);
 
+  named.set(el, blank);
+
+  if (performance.now() - blank.since < RETYPE_MS - TIMER_SLACK_MS) {
     return true;
   }
 
-  return performance.now() - blank.since < RETYPE_MS - TIMER_SLACK_MS;
+  blank.stop();
+
+  return false;
 };
 
 const hasCustomElement = (el: Element): boolean =>

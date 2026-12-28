@@ -6128,7 +6128,7 @@ const backsPage = (pin: Element, ctx: RuleContext): boolean => {
   const { height, width } = host.getBoundingClientRect();
 
   return (
-    width >= ctx.win.innerWidth - SLACK &&
+    width >= DOC.documentElement(document).clientWidth - SLACK &&
     height >= ctx.win.innerHeight * PAGE_VIEWS &&
     ![...host.querySelectorAll(DIALOGS)].some(opens)
   );

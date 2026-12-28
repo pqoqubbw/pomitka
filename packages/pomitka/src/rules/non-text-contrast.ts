@@ -2612,36 +2612,38 @@ const pseudoPlate = ({ el, pseudo }: Graphic): Rgba | "unknown" | null => {
   return fill.rgba.a === 1 ? fill.rgba : "unknown";
 };
 
-const behindIcon = (
-  control: Element,
+const onPlate = (
+  { el, pseudo }: Graphic,
+  color: Rgba,
+  plate: Rgba,
+  bg: Rgba
+): { bg: Rgba; fg: Rgba; whole: boolean } => {
+  const a = opacityOf(el, null) * Number(getComputedStyle(el, pseudo).opacity);
+
+  return {
+    bg: blend({ ...plate, a }, bg),
+    fg: blend({ ...blend(color, plate), a }, bg),
+    whole: a === 1,
+  };
+};
+
+const plated = (
   graphic: Graphic,
-  rect: DOMRect,
-  { bg, color, fg }: { bg: Rgba; color: Rgba; fg: Rgba }
-): "clear" | string[] => {
-  const reasons: string[] = [];
+  color: Rgba,
+  { bg, fg }: { bg: Rgba; fg: Rgba }
+): { bg: Rgba; fg: Rgba; reasons: string[]; whole: boolean } => {
   const plate = pseudoPlate(graphic);
 
-  if (plate !== null) {
-    if (plate !== "unknown" && contrastRatio(color, plate) >= NEED) {
-      return "clear";
-    }
-
-    if (plate === "unknown" || !sameColor(plate, bg)) {
-      reasons.push(REASONS.pseudo);
-    }
+  if (plate === null || plate === "unknown") {
+    return {
+      bg,
+      fg,
+      reasons: plate === null ? [] : [REASONS.pseudo],
+      whole: false,
+    };
   }
 
-  const face = faceUnder(control, graphic.el, rect);
-
-  if (face !== null) {
-    if (face !== "unknown" && contrastRatio(fg, face) >= NEED) {
-      return "clear";
-    }
-
-    reasons.unshift(REASONS.children);
-  }
-
-  return reasons;
+  return { ...onPlate(graphic, color, plate, bg), reasons: [] };
 };
 
 const iconFinding = (
@@ -2699,25 +2701,30 @@ const iconFinding = (
     return null;
   }
 
-  const ratio = contrastRatio(colors.fg, colors.bg);
+  const seen = plated(graphic, color, colors);
+  const ratio = contrastRatio(seen.fg, seen.bg);
 
   if (Number.isNaN(ratio) || ratio >= NEED) {
     return null;
   }
 
-  const data = measured(kind, colors.fg, colors.bg, ratio, "icon");
+  const data = measured(kind, seen.fg, seen.bg, ratio, "icon");
 
   if (kind === "mark") {
     return review(REASONS.mark, data);
   }
 
-  const behind = behindIcon(control, graphic, rect, { ...colors, color });
+  reasons.unshift(...seen.reasons);
 
-  if (behind === "clear") {
-    return null;
+  const face = seen.whole ? null : faceUnder(control, graphic.el, rect);
+
+  if (face !== null) {
+    if (face !== "unknown" && contrastRatio(seen.fg, face) >= NEED) {
+      return null;
+    }
+
+    reasons.unshift(REASONS.children);
   }
-
-  reasons.unshift(...behind);
 
   if (mayBeBrand(control, graphic.el)) {
     reasons.unshift(REASONS.brand);
