@@ -127,6 +127,7 @@ describe("targets", () => {
     engine?.stop();
     engine = null;
     document.body.replaceChildren();
+    window.scrollTo(0, 0);
     await fetch("/__pomitka/reset/targets-");
   });
 
