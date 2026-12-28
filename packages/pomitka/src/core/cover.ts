@@ -99,6 +99,8 @@ type Kin = {
   spread: boolean;
 };
 
+type Look = "clear" | "none" | "solid" | "whole";
+
 type Pinned = {
   el: Element;
   box: Box;
@@ -106,6 +108,7 @@ type Pinned = {
   below: boolean;
   full: boolean;
   fixed: boolean;
+  look: Look;
   outer: Island;
   seat: string;
   veil: boolean;
@@ -739,6 +742,20 @@ const strengthOf = (el: Element): number => {
   }
 
   return strength;
+};
+
+const lookOf = (el: Element, full: boolean): Look => {
+  if (!full) {
+    return "none";
+  }
+
+  if (strengthOf(el) < 1) {
+    return "clear";
+  }
+
+  return parseColor(getComputedStyle(el).backgroundColor)?.rgba.a === 1
+    ? "solid"
+    : "whole";
 };
 
 const sheer = (s: CSSStyleDeclaration): boolean => {
@@ -2071,6 +2088,7 @@ const visit = (
     const big = fillsView(r, ctx);
     const full = big && showsPaint(el, s, ctx);
     const fixed = s.position === "fixed";
+    const veil = big && fixed && veilsView(el, s, { full, r }, ctx);
 
     index.islands.add(el);
 
@@ -2085,9 +2103,10 @@ const visit = (
       el,
       fixed,
       full,
+      look: lookOf(el, full),
       outer: walk.island,
       seat: seatOf(el, walk.island),
-      veil: big && fixed && veilsView(el, s, { full, r }, ctx),
+      veil,
     });
   } else if (s.display !== "contents") {
     addPaint(el, s, walk, index, order, ctx);
@@ -6153,24 +6172,18 @@ const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
 type Veils = {
   dim: readonly Element[];
   full: readonly Element[];
-  solid: readonly Element[];
+  looks: string;
 };
 
 const VEILS = new WeakMap<RuleContext, Veils>();
 
-const NO_VEILS: Veils = { dim: [], full: [], solid: [] };
+const NO_VEILS: Veils = { dim: [], full: [], looks: "" };
 
 const alike = (one: readonly Element[], other: readonly Element[]): boolean =>
   one.length === other.length && one.every((el, at) => el === other[at]);
 
 const veilsOf = (index: Index): Element[] =>
   index.pinned.flatMap((pin) => (pin.full ? [pin.el] : []));
-
-const paintsSolid = (el: Element): boolean => {
-  const { backgroundColor, opacity } = getComputedStyle(el);
-
-  return opacity === "1" && parseColor(backgroundColor)?.rgba.a === 1;
-};
 
 const stillVeils = (el: Element, ctx: RuleContext): boolean =>
   el.isConnected &&
@@ -6193,11 +6206,12 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
     return gone;
   }
 
-  const full = veilsOf(index);
   const now: Veils = {
     dim: veilsOver(ctx).flatMap(({ by, el }) => [by, el]),
-    full,
-    solid: full.filter(paintsSolid),
+    full: veilsOf(index),
+    looks: index.pinned
+      .flatMap(({ look, veil }) => (veil || look === "none" ? [] : look))
+      .join(" "),
   };
 
   VEILS.set(ctx, now);
@@ -6207,7 +6221,7 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
     !(
       alike(now.full, before.full) &&
       alike(now.dim, before.dim) &&
-      alike(now.solid, before.solid)
+      now.looks === before.looks
     )
   );
 };

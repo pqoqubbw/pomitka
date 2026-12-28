@@ -9,6 +9,7 @@ import {
 } from "../src/core/reasons";
 import { ARRIVE_MS, contrast } from "../src/rules/contrast";
 import { labelFor } from "../src/rules/label-for";
+import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS, sleep } from "./helpers";
 import { settle } from "./settle";
@@ -91,6 +92,9 @@ const drifting = (place: string): string => `
     #hero::before { content: ""; position: absolute; ${place}; min-width: 40px; min-height: 40px; z-index: -1; background: radial-gradient(rgba(255, 255, 255, 0.5), transparent); animation: drift 2s linear infinite alternate; }
   </style>
   <div id="hero"><b id="word">Fast</b></div>`;
+
+const note = (id: string): string =>
+  `<p id="${id}" style="margin:0;font:16px/24px sans-serif;color:#7b7473">Available on iOS</p>`;
 
 const snapshot = (engine: Engine): string[] =>
   [...engine.issues.values()]
@@ -186,6 +190,105 @@ describe("contrast decided without the viewport", () => {
     ];
 
     expect(seen).toStrictEqual([fails, asks, fails, fails, asks]);
+  });
+
+  it.each([
+    [
+      "the layer holds the fill in a child",
+      "",
+      "<div style='height:100%;background:#fff'></div>",
+      "#layer",
+    ],
+    ["a wrapper fades it", "background:#fff", "", "#fade"],
+    [
+      "a gradient fills it",
+      "background:linear-gradient(#fff,#fff)",
+      "",
+      "#layer",
+    ],
+  ])("checks far text again when %s", async (_, style, inner, faded) => {
+    document.body.innerHTML = `
+      <main style="position:relative;isolation:isolate;height:300vh;background:#ebe3da">
+        <div id="fade"><div id="layer" style="position:fixed;inset:0;z-index:-1;${style}">${inner}</div></div>
+        <div style="height:300px"></div>
+      </main>
+      <footer style="padding:20px;background:#f8f5f1"><p id="note" style="margin:0;font:16px/24px sans-serif;color:#7b7473">Available on iOS and Android</p></footer>`;
+
+    const layer = document.querySelector<HTMLElement>(faded);
+
+    layer?.style.setProperty("opacity", "0.45");
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    const before = snapshot(engine);
+
+    layer?.style.setProperty("opacity", "1");
+    await settle(engine);
+
+    const after = snapshot(engine);
+
+    layer?.style.setProperty("opacity", "0.45");
+    await settle(engine);
+
+    expect([before, after, snapshot(engine)]).toStrictEqual([
+      ["note:contrast:certain:"],
+      [
+        "note:contrast:review:measured on its own background, but another element might cover it",
+      ],
+      ["note:contrast:certain:"],
+    ]);
+  });
+
+  it("notices a page layer that changes while the whole page is being checked", async () => {
+    document.body.innerHTML = `
+      <main style="position:relative;isolation:isolate;height:300vh;background:#ebe3da">
+        <div id="layer" style="position:fixed;inset:0;z-index:-1;background:#fff;opacity:.45"></div>
+      </main>
+      <footer style="padding:20px;background:#f8f5f1">${note("first")}${note("last")}</footer>`;
+
+    const layer = document.querySelector<HTMLElement>("#layer");
+    let next = "";
+
+    const probe: Rule = {
+      check: (el) => {
+        if (el.id === "last" && next !== "") {
+          layer?.style.setProperty("opacity", next);
+          next = "";
+        }
+
+        return null;
+      },
+      meta: {
+        family: "structure",
+        help: "",
+        id: "probe-layer",
+        label: "",
+        level: "a",
+        title: "",
+        wcag: "",
+      },
+      scope: "element",
+    };
+
+    const engine = await audit("aa", [contrast, probe]);
+
+    engines.push(engine);
+
+    const seen: string[][] = [];
+
+    for (const opacity of ["1", "0.45"]) {
+      next = opacity;
+      engine.rescan();
+      await settle(engine);
+      seen.push([...engine.issues.values()].map(({ tier }) => tier));
+    }
+
+    expect(seen).toStrictEqual([
+      ["review", "review"],
+      ["certain", "certain"],
+    ]);
   });
 
   it("checks the text under a page layer again once a dialog in front of it closes", async () => {

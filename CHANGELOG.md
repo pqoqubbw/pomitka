@@ -111,7 +111,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `empty-heading` follows the text inside a heading. When a script filled a `<span>` in an empty heading, the failure stayed, and when a script hid the only words, nothing was reported until the next full check. It also waits 3 seconds before it reports a heading that has just lost its name, because a typing effect fills it again, as on aicerts.ai.
 - `non-text-contrast` no longer fails an icon font glyph that is easy to see on the background of its own pseudo-element. It asks when that background is a picture or see-through, and skips a glyph that is not shown.
 - `contrast` no longer takes a fixed layer with a negative `z-index` inside a long page section for the dimmer of an open popup. On wheely.com a white layer that fades on scroll hid a 4.21:1 failure in the footer, and the layer itself was reported as a dimmer.
-- `contrast` checks the whole page again when a fixed page-wide layer changes between see-through and solid, or when a dialog in front of one closes. Text far from the viewport kept the answer for the old background until the next full check.
+- `contrast` checks the whole page again when a fixed page-wide layer fades to solid or back, or when a dialog in front of one closes. Text far from the viewport kept the answer for the old background until the next full check.
 
 ## 0.0.4 (2026-12-26)
 
