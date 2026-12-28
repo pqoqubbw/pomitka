@@ -18140,7 +18140,11 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const sure = sureOf(found);
 
   if (tookBack(el, found, before, ctx)) {
-    undo();
+    if (found === null) {
+      undo();
+    } else {
+      keepIn(keptOf(ctx), el, { found, target: ctx.target });
+    }
   }
 
   const staged = offstage(el, found, ctx, { at, sure });

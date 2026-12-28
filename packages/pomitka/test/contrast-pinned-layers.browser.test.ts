@@ -4,7 +4,7 @@ import { replayIdle } from "../src/core/replay";
 import { contrast } from "../src/rules/contrast";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 
 const nextFrame = async (): Promise<number> =>
   await new Promise((resolve) => {
@@ -35,6 +35,55 @@ const ride = (run: Animation | undefined, time: number): void => {
   if (run !== undefined) {
     run.currentTime = time;
   }
+};
+
+const HAZE_AT = 185;
+
+const hazyWords = (rest: string): string => `
+  <i style="position: absolute; top: 0; left: ${HAZE_AT}px; width: 200px; height: 40px; background: rgb(17, 17, 17); filter: blur(4px)"></i>
+  <p style="position: absolute; top: 0; left: 10px; margin: 0; white-space: nowrap; font: 16px/40px Arial; color: rgb(238, 238, 238)">Readable words here now ok</p>
+  ${rest}`;
+
+const LAZY_PAGE = `
+  <main style="background: rgb(255, 255, 255)">
+    <div style="position: relative; width: 600px; padding-top: 3000px; background-image: linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255))">
+      ${hazyWords('<section style="content-visibility: auto; contain-intrinsic-size: auto 500px"><p>Later</p></section>')}
+    </div>
+  </main>`;
+
+const SLOT_PAGE = `
+  <main style="position: relative; width: 600px; height: 300px; background: rgb(255, 255, 255)">
+    <div style="position: absolute; inset: 0; aspect-ratio: 2"></div>
+    ${hazyWords("")}
+  </main>`;
+
+const tiersSeen = (): { seen: string[]; watched: Rule } => {
+  const seen: string[] = [];
+
+  return {
+    seen,
+    watched: {
+      ...contrast,
+      check: (el, ctx) => {
+        const found = contrast.check?.(el, ctx) ?? null;
+
+        if (el.localName === "p" && el.textContent !== "Later") {
+          seen.push(
+            Array.isArray(found) ? "several" : (found?.tier ?? "nothing")
+          );
+        }
+
+        return found;
+      },
+    },
+  };
+};
+
+const drawn = async (running: Engine): Promise<void> => {
+  await nextFrame();
+  await running.flushNow();
+  await replayIdle();
+  await running.flushNow();
 };
 
 const verdictsAt = async (
@@ -241,6 +290,70 @@ describe("pinned layers and moving cards on real sites", () => {
     expect(seen).toContain("nothing");
     expect(seen).not.toContain("certain");
   });
+
+  it.runIf(REPLAYS).each([
+    ["an empty slot", SLOT_PAGE],
+    ["a section not laid out yet", LAZY_PAGE],
+  ])(
+    "keeps asking about text over %s while a blurred layer creeps by",
+    async (_, page) => {
+      document.body.innerHTML = page;
+
+      const { seen, watched } = tiersSeen();
+      const running = await audit("aa", [watched]);
+
+      engine = running;
+      await drawn(running);
+      seen.length = 0;
+
+      for (const step of [1, 2, 3]) {
+        document
+          .querySelector("i")
+          ?.style.setProperty("left", `${HAZE_AT + step}px`);
+
+        await drawn(running);
+      }
+
+      expect(seen.length).toBeGreaterThan(3);
+      expect(new Set(seen)).toStrictEqual(new Set(["review"]));
+    }
+  );
+
+  it.runIf(REPLAYS)(
+    "never goes back to a failure from before a section turned lazy",
+    async () => {
+      document.body.innerHTML = LAZY_PAGE;
+
+      const section = document.querySelector("section");
+      const haze = document.querySelector("i");
+      const { seen, watched } = tiersSeen();
+
+      section?.style.setProperty("content-visibility", "visible");
+
+      const running = await audit("aa", [watched]);
+
+      engine = running;
+      await drawn(running);
+
+      expect(seen.at(-1)).toBe("certain");
+
+      seen.length = 0;
+      section?.style.setProperty("content-visibility", "auto");
+      running.rescan();
+      await drawn(running);
+
+      expect(seen.at(-1)).toBe("review");
+
+      section?.style.setProperty("content-visibility", "visible");
+      haze?.style.setProperty("left", "-20px");
+      haze?.style.setProperty("width", "400px");
+      running.rescan();
+      await drawn(running);
+
+      expect(seen).not.toContain("certain");
+      expect(seen.at(-1)).toBe("nothing");
+    }
+  );
 
   it("compares a fixed header with a sticky bar only where the scroll box around the bar is (buildwithfern.com)", async () => {
     document.body.innerHTML = `
