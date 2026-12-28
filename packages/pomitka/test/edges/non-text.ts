@@ -2084,7 +2084,7 @@ const FACES: EdgeCase[] = [
       "#clear": "none",
       "#faint": "certain",
       "#gone": "none",
-      "#half": "certain",
+      "#half": "review",
       "#shut": "none",
       "#tinted": "review",
     },

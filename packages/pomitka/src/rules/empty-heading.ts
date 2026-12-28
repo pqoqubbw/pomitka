@@ -64,9 +64,11 @@ const blankFrom = (el: Element, ctx: RuleContext): Blank => {
     },
   };
   const typing = new MutationObserver(() => {
-    cancel();
-    cancel = recheckIn(ctx, RETYPE_MS, el, false);
-    blank.since = performance.now();
+    if (accessibleName(el).name !== "") {
+      cancel();
+      cancel = recheckIn(ctx, RETYPE_MS, el, false);
+      blank.since = performance.now();
+    }
   });
 
   typing.observe(el, { characterData: true, childList: true, subtree: true });
