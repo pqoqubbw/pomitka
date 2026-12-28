@@ -347,6 +347,71 @@ describe("a photo that a script slides behind a section", () => {
     }
   );
 
+  const settledTiers = async (): Promise<string[]> => {
+    await engine?.flushNow();
+    await expect.poll(() => replayBusy(), { timeout: 3000 }).toBe(false);
+    await engine?.flushNow();
+
+    return tiersNow();
+  };
+
+  it.skipIf(!REPLAYS).each([
+    [
+      "a dark layer covers the photo",
+      "#veil",
+      "background: rgba(0, 0, 0, 0.75)",
+    ],
+    ["the photo gets a dark filter", "#layer img", "filter: brightness(0.3)"],
+  ])("passes words once %s", async (_, target, fix) => {
+    document.body.innerHTML = slider(
+      "transform: translateY(-300px)",
+      IMG,
+      WHITE,
+      ""
+    )
+      .replace(
+        '<div style="position: absolute',
+        '<div id="layer" style="position: absolute'
+      )
+      .replace(
+        "<p ",
+        '<div id="veil" style="position: absolute; inset: 0"></div><p '
+      );
+
+    engine = await audit("aa", [contrast]);
+    expect(tiersNow()).toStrictEqual(["review"]);
+
+    const fixed = document.querySelector<HTMLElement>(target);
+
+    if (fixed) {
+      fixed.style.cssText += `; ${fix}`;
+    }
+
+    await vi.waitFor(async () => {
+      await expect(settledTiers()).resolves.toStrictEqual([]);
+    }, 3000);
+  });
+
+  it.skipIf(!REPLAYS)(
+    "passes words once the photo has arrived under them",
+    async () => {
+      document.body.innerHTML = `
+      <div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: rgb(255, 255, 255)">
+        <div id="layer" style="position: absolute; left: 10px; top: 10px; width: 300px; height: 180px; overflow: hidden; transform: translate(0px, 60px)">${IMG}</div>
+        <p style="position: absolute; left: 20px; top: 30px; margin: 0; color: ${WHITE}; font: 16px/20px Arial">Our platform</p>
+      </div>`;
+
+      engine = await audit("aa", [contrast]);
+      await slideTo("translate(0px, 30px)");
+      await settledTiers();
+      await slideTo("translate(0px, 0px)");
+
+      await vi.waitFor(async () => {
+        await expect(settledTiers()).resolves.toStrictEqual([]);
+      }, 3000);
+    }
+  );
+
   it("keeps asking once a photo beside the words has slid under them", async () => {
     document.body.innerHTML = section(
       "transform: translateY(-180px)",

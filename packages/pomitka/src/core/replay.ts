@@ -15,6 +15,7 @@ import { conjures } from "./conjure";
 import {
   inkOver,
   slides,
+  HOME,
   wanders,
   tilted,
   underOthers,
@@ -195,7 +196,7 @@ type Facts = {
   smear: number;
   loading: boolean;
   blank: boolean;
-  roves: boolean;
+  roves: readonly string[];
   sampling: boolean;
   pictures: Picture[];
   even: number;
@@ -268,7 +269,7 @@ type Plan = {
   twin: boolean;
   waits: boolean;
   blank: boolean;
-  roves: boolean;
+  roves: readonly string[];
   sampling: boolean;
   rested: boolean;
   veiled: boolean;
@@ -5879,7 +5880,7 @@ const mediaOf = (
 ): string => {
   const shown = shownIn(node, scene);
 
-  facts.roves ||= wanders(node.el, scene.el);
+  rove(facts, wanders(node.el, scene.el));
 
   if (shown === "loading" || shown === "blank") {
     facts.loading = true;
@@ -5949,7 +5950,9 @@ const lifterOf =
     const url = soleUrl(layer.image);
     const read = layer.attachment === "scroll" ? url : undefined;
 
-    facts.roves ||= url !== null && url !== undefined && wanders(el, scene.el);
+    if (url !== null && url !== undefined) {
+      rove(facts, wanders(el, scene.el));
+    }
 
     const vector = read === undefined ? null : vectorAt(read);
 
@@ -6664,7 +6667,7 @@ const sweptBox = (
   }
 
   around.blank ||= facts.blank;
-  around.roves ||= facts.roves;
+  around.roves = [...around.roves, ...facts.roves];
 
   const run = runFor(
     node,
@@ -6993,7 +6996,9 @@ const sweptIn = (
       .join("");
   }
 
-  facts.roves ||= node.media && wanders(node.el, scene.el);
+  if (node.media) {
+    rove(facts, wanders(node.el, scene.el));
+  }
 
   const shown =
     loneCanvas(node) && node.el instanceof HTMLCanvasElement
@@ -7195,6 +7200,12 @@ const squeezedBy = (filter: string): Bound | null => {
 
 const blindIn = ({ pictures, unknown }: Facts): number =>
   unknown - pictures.length;
+
+const rove = (facts: Facts, spot: string | null): void => {
+  if (spot !== null) {
+    facts.roves = [...facts.roves, spot];
+  }
+};
 
 const noted = (facts: Facts): (() => void) => {
   const before = { ...facts };
@@ -8338,7 +8349,7 @@ const newFacts = (): Facts => ({
   masks: 0,
   mixed: false,
   pictures: [],
-  roves: false,
+  roves: [],
   sampling: false,
   sheer: false,
   mist: 0,
@@ -10261,9 +10272,18 @@ const stagesOf = (
   return { below, top };
 };
 
+const rovesIn = ({
+  below,
+  top,
+}: {
+  below: Stage | null;
+  top: Stage;
+}): readonly string[] =>
+  below === null ? top.facts.roves : [...below.facts.roves, ...top.facts.roves];
+
 const either = (
   { below, top }: { below: Stage | null; top: Stage },
-  fact: "blank" | "loading" | "roves" | "sampling" | "wide"
+  fact: "blank" | "loading" | "sampling" | "wide"
 ): boolean => top.facts[fact] || below?.facts[fact] === true;
 
 const veils = (style: CSSStyleDeclaration): boolean =>
@@ -10536,8 +10556,8 @@ const drafted = (
   const twin = twinned(scene, ink);
   const shown = lettersIn(scene, letters, { twin, win });
   const waits = either(stages, "loading");
-  const roves = either(stages, "roves");
-  const blank = roves || either(stages, "blank");
+  const roves = rovesIn(stages);
+  const blank = roves.length > 0 || either(stages, "blank");
   const sampling = either(stages, "sampling");
   const lines = rects.map((rect) => inWindow(rect, win));
   const glyphs = strokes.map((rect) => inWindow(rect, win));
@@ -11537,16 +11557,18 @@ const spanned = (
       };
 };
 
-type Roamed = { look: string; outcome: Outcome };
+type Roamed = { last: number; look: string; outcome: Outcome; spot: string };
 
 const ROAMED = new WeakMap<Element, Roamed>();
+
+const SAME_RATIO = 0.05;
 
 const lowestOf = (
   el: Element,
   { ink, need, roves }: Plan,
   outcome: Outcome | null
 ): Outcome | null => {
-  if (!roves) {
+  if (roves.every((spot) => spot === HOME)) {
     ROAMED.delete(el);
 
     return outcome;
@@ -11556,16 +11578,20 @@ const lowestOf = (
     return outcome;
   }
 
+  const { worst } = outcome;
   const look = `${ink.r},${ink.g},${ink.b},${ink.a}|${need}`;
-  const last = ROAMED.get(el);
+  const spot = roves.join(";");
+  const before = ROAMED.get(el);
+  const moved =
+    before?.spot !== spot || Math.abs(before.last - worst) <= SAME_RATIO;
+  const lowest =
+    before?.look === look && moved && before.outcome.worst <= worst
+      ? before.outcome
+      : outcome;
 
-  if (last?.look === look && last.outcome.worst <= outcome.worst) {
-    return last.outcome;
-  }
+  ROAMED.set(el, { last: worst, look, outcome: lowest, spot });
 
-  ROAMED.set(el, { look, outcome });
-
-  return outcome;
+  return lowest;
 };
 
 const finish = (job: Job, found: Outcome | null): void => {

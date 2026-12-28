@@ -1181,7 +1181,7 @@ const placedInline = (el: Element): boolean =>
 const TRAVELS = /translate(?!Z)|matrix/u;
 
 const CENTERING =
-  /^(?:translate(?:3d|X|Y)?\((?:-?[\d.]+%(?:, |\)))+(?:0(?:px)?\))? ?)*$/u;
+  /^(?:(?:translate[XY]?\((?=[^)]*%)(?:(?:-?[\d.]+%|0(?:px)?)(?:, )?)+\)|translate3d\(-?[\d.]+%, -?[\d.]+%, 0(?:px)?\)|scale\(1\)) ?)*$/u;
 
 const placedByScript = (el: Element): boolean => {
   if (!(el instanceof HTMLElement || el instanceof SVGElement)) {
@@ -1209,22 +1209,41 @@ const RESTED = new WeakSet<Element>();
 
 const ROVING = new WeakSet<Element>();
 
-const roves = (el: Element): boolean => {
-  if (ROVING.has(el)) {
-    return true;
+const HOMED = new WeakSet<Element>();
+
+const AWAY = new WeakSet<Element>();
+
+const HOME = "home";
+
+const spotOf = (el: HTMLElement | SVGElement): string => {
+  if (shiftOf(el, getComputedStyle(el)).every((by) => Math.abs(by) <= 1)) {
+    HOMED.add(el);
+
+    return AWAY.has(el) || ROVING.has(el) ? "back" : HOME;
   }
 
-  if (!placedByScript(el)) {
+  if (HOMED.has(el)) {
+    AWAY.add(el);
+  }
+
+  return `${el.style.transform} ${el.style.translate}`;
+};
+
+const roverSpot = (el: Element): string | null => {
+  if (
+    !(el instanceof HTMLElement || el instanceof SVGElement) ||
+    !placedByScript(el)
+  ) {
     RESTED.add(el);
 
-    return false;
+    return ROVING.has(el) ? "rest" : null;
   }
 
   if (RESTED.has(el)) {
     ROVING.add(el);
   }
 
-  return true;
+  return spotOf(el);
 };
 
 const holdsFlat = (box: Element, el: Element): boolean => {
@@ -1237,18 +1256,20 @@ const holdsFlat = (box: Element, el: Element): boolean => {
   return at === box;
 };
 
-const wanders = (el: Element, text: Element): boolean => {
+const wanders = (el: Element, text: Element): string | null => {
   for (
     let at: Element | null = el;
     at !== null && !at.contains(text);
     at = flatParentOf(at)
   ) {
-    if (roves(at)) {
-      return !holdsFlat(at, text);
+    const spot = roverSpot(at);
+
+    if (spot !== null) {
+      return holdsFlat(at, text) ? null : spot;
     }
   }
 
-  return false;
+  return null;
 };
 
 const movedBy = (el: Element, s: CSSStyleDeclaration): Moved | null => {
@@ -7279,5 +7300,7 @@ export {
   viewFixed,
   viewportFlow,
   withCover,
+  HOME,
+  roverSpot,
   wanders,
 };

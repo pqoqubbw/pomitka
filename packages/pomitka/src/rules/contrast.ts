@@ -54,6 +54,8 @@ import {
   veiled,
   viewportFlow,
   lazyBoxes,
+  HOME,
+  roverSpot,
 } from "../core/cover";
 import { crossedBy, openedNow } from "../core/crossed";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
@@ -13780,7 +13782,24 @@ const flooredOver = (
   );
 };
 
-const BESIDE = new WeakMap<Element, Element>();
+type StageSpot = { layer: Element; left: number; top: number };
+
+const BESIDE = new WeakMap<Element, StageSpot>();
+
+const stayedBeside = (
+  el: Element,
+  layer: Element,
+  { left, top }: { left: number; top: number }
+): boolean => {
+  const last = BESIDE.get(el);
+
+  return (
+    last?.layer === layer &&
+    Math.abs(last.left - left) <= 1 &&
+    Math.abs(last.top - top) <= 1 &&
+    roverSpot(layer) !== HOME
+  );
+};
 
 const besideStage = (
   el: Element,
@@ -13792,6 +13811,7 @@ const besideStage = (
 
   return stagesOf(ctx).some(({ frame, layer, pictures }) => {
     const port = rectOf(frame, ctx);
+    const place = { left: text.left - port.left, top: text.top - port.top };
 
     if (
       el.contains(layer) ||
@@ -13800,7 +13820,7 @@ const besideStage = (
       text.left >= port.right ||
       text.bottom <= port.top ||
       text.top >= port.bottom ||
-      (BESIDE.get(el) !== layer && contains(rectOf(layer, ctx), text)) ||
+      (contains(rectOf(layer, ctx), text) && !stayedBeside(el, layer, place)) ||
       !pictures.some((picture) => passesBy(picture, words, ctx)) ||
       flooredOver(layer, el, text, ctx)
     ) {
@@ -13813,7 +13833,8 @@ const besideStage = (
       return false;
     }
 
-    BESIDE.set(el, layer);
+    roverSpot(layer);
+    BESIDE.set(el, { layer, ...place });
 
     return true;
   });
