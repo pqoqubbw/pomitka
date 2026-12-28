@@ -337,13 +337,19 @@ const naming = (img: Element): img is HTMLImageElement =>
   !isAriaHidden(img) &&
   arriving(img);
 
+const standsIn = (el: Element): boolean =>
+  el.localName === "data-img" && filled(el, "alt") && !isAriaHidden(el);
+
 const pictureIn = (el: Element): Finding | "loading" | null => {
   const pending = NAME_FROM_CONTENT.has(roleOf(el))
     ? [...el.querySelectorAll("img[alt]")].filter(naming)
     : [];
 
   if (pending.length === 0) {
-    return null;
+    return NAME_FROM_CONTENT.has(roleOf(el)) &&
+      [...el.querySelectorAll("data-img[alt]")].some(standsIn)
+      ? asked(roleOf(el), UNLOADED_REASON)
+      : null;
   }
 
   return pending.some((img) => !img.complete && img.loading !== "lazy")
