@@ -308,6 +308,7 @@ import {
   skippedIn,
   stretched,
 } from "../core/skipped";
+import { maySnow } from "../core/snow";
 import { leadsSentence, leavesSentence, lightsByWord } from "../core/split";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
@@ -15960,7 +15961,11 @@ const gleams = (el: Element, found: Finding, ctx: RuleContext): boolean => {
 const unready = (el: Element, found: Finding, ctx: RuleContext): boolean => {
   const { waits, wake } = budgetOf(ctx);
 
-  if (waits) {
+  if (
+    waits ||
+    (maySnow(ctx) &&
+      (found.reason === COVERED_REASON || found.reason === MEDIA_REASON))
+  ) {
     return true;
   }
 

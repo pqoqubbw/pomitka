@@ -73,6 +73,7 @@ import {
   shadowsOf,
 } from "./pulse";
 import { outgrown, skippedIn } from "./skipped";
+import { snows } from "./snow";
 import { SVG_NS } from "./text";
 import { planeOf, steadyBox } from "./tilt";
 
@@ -2089,7 +2090,7 @@ const leftOut = (el: Element, ctx: RuleContext): boolean =>
   matchesOf(el, FOREIGN);
 
 const skipsFlake = (el: Element, index: Index, ctx: RuleContext): boolean => {
-  const passes = passing(el, ctx);
+  const passes = passing(el, ctx) || snows(el, ctx);
 
   for (const part of passes ? el.querySelectorAll("*") : []) {
     index.orders.set(part, index.orders.size);
