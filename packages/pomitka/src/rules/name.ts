@@ -487,8 +487,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
 
   if (named.name !== "") {
     return (GLYPHS.test(named.name) || namedByGlyph(el, named.name, ctx)) &&
-      !OPTIONAL_ROLES.has(role) &&
-      !isInvisible(el)
+      !OPTIONAL_ROLES.has(role)
       ? asked(role, GLYPH_REASON)
       : null;
   }

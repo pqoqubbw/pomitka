@@ -1166,6 +1166,15 @@ const ICONS: readonly EdgeCase[] = [
     why: "the photo comes under the icon on scroll, unless it ends above the icon or a filled box keeps it out",
   },
   {
+    expect: { "#a": "review", "#b": "certain" },
+    html: page(
+      `<div style="position:relative;width:300px;height:160px;background:#fff"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-offline-src="/shirt.jpg" style="display:block;width:300px;height:160px;visibility:hidden"><div role="button" tabindex="0" id="a" aria-label="Add to favorites" style="${ICON_BUTTON}position:absolute;left:0;top:0;color:#fff">${SOLID}</div></div>
+      <div style="position:relative;width:300px;height:160px;background:#fff"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="display:block;width:300px;height:160px;visibility:hidden"><div role="button" tabindex="0" id="b" aria-label="Add to favorites" style="${ICON_BUTTON}position:absolute;left:0;top:0;color:#fff">${SOLID}</div></div>`
+    ),
+    name: "koroshishop.com heart over a photo the page hides until it loads",
+    why: "the hidden placeholder names the photo to come, while a hidden picture that names none stays hidden",
+  },
+  {
     expect: { "#a": "certain", "#b": "review" },
     html: page(
       `<div style="position:relative;height:60px">${PHOTO}</div>

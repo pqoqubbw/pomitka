@@ -72,7 +72,7 @@ const paints = (el: Element): boolean => {
   return style.backgroundImage !== "none" || (bg !== null && bg.rgba.a > 0);
 };
 
-const portOf = (target: Element, doc: Document): Port => {
+const portOf = (target: Element): Port => {
   for (let node = parentOf(target); node; node = parentOf(node)) {
     const style = styleOf(node);
 
@@ -89,7 +89,7 @@ const portOf = (target: Element, doc: Document): Port => {
     }
   }
 
-  return { scrolled: DOC.scrollingElement(doc)?.scrollTop ?? 0, top: 0 };
+  return { scrolled: scrollY, top: 0 };
 };
 
 const pinnedCover = (hit: Element, target: Element): Element | null => {
@@ -118,8 +118,8 @@ const coverOf = (target: Element, ctx: LiveContext): Cover | null => {
   }
 
   const rect = target.getBoundingClientRect();
-  const html = DOC.documentElement(ctx.doc);
-  const { top, scrolled } = portOf(target, ctx.doc);
+  const view = DOC.view(ctx.doc);
+  const { top, scrolled } = portOf(target);
   const content =
     rect.top + pixelsOf(style.borderTopWidth) + pixelsOf(style.paddingTop);
   const y = content + 1;
@@ -127,14 +127,14 @@ const coverOf = (target: Element, ctx: LiveContext): Cover | null => {
   if (
     scrolled <= 0 ||
     y < 0 ||
-    y >= html.clientHeight ||
+    y >= view.clientHeight ||
     rect.top < top - TOLERANCE
   ) {
     return null;
   }
 
   const left = Math.max(rect.left, 0);
-  const right = Math.min(rect.right, html.clientWidth);
+  const right = Math.min(rect.right, view.clientWidth);
   const span = Math.max(right - left, 0);
   let found: Cover | null = null;
 

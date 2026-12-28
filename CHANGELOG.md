@@ -141,6 +141,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges a running line of text on its own bar while a part of the text waits past the edge of the page. On haarspullen.nl white text failed at 1:1 because the check read the white page beside the purple bar. An item that has not reached the page yet fails only when the line runs over plain fills.
 - `non-text-contrast` reports a pale switch or checkbox on a filled card as a failure when the card hides a photo under it. It used to ask, because the photo might show through (samar.es).
 - `contrast` no longer asks about text under snow drawn on a canvas. Small shapes that keep falling count for nothing, as they already did when CSS moves them. Large or resting shapes still give a question. On faber.de 105 texts had one, and which texts did changed from load to load.
+- `contrast` asks about text over a photo element of the site's own, such as `<lazy-img data-src>`, that stays hidden until it loads. laura.ca showed 1:1 for white titles over photos that arrive on scroll.
+- `name` asks about a link that shows only on hover and holds nothing but an icon font character, as on printoteka.pl. It used to stay silent while the link was hidden.
+- `non-text-contrast` asks about an icon over a photo that the page keeps hidden until it loads. On koroshishop.com white hearts showed 1:1 for a second while the product cards slid in.
+- `target` finds small targets on a page without a doctype when the page is scrolled. It lost them after the first scroll. Other checks now get the right window and page size there too.
 
 ## 0.0.4 (2026-12-26)
 

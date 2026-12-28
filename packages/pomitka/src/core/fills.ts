@@ -6206,7 +6206,7 @@ type Placed = {
 };
 
 const sweptOf = (text: DOMRect): DOMRect => {
-  const root = DOC.documentElement(document);
+  const root = DOC.page(document);
   const x = Math.max(0, root.scrollWidth - innerWidth);
   const y = Math.max(0, root.scrollHeight - innerHeight);
 

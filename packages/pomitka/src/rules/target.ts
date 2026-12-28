@@ -4,6 +4,7 @@ import {
   coverNow,
   mightBeHidden,
   prepareCover,
+  viewportFlow,
   withCover,
 } from "../core/cover";
 import { DOC } from "../core/doc";
@@ -492,7 +493,8 @@ const axisOf = (
 
   if (
     !(cuts || SCROLLING.has(overflow)) ||
-    node === DOC.documentElement(document)
+    node === DOC.documentElement(document) ||
+    (!cuts && viewportFlow(node))
   ) {
     return null;
   }
@@ -2654,7 +2656,7 @@ const VIEW: { key: string; size: Reading["view"] } = {
 const nearly = (length: number, whole: number): boolean =>
   length > whole / 2 && length <= whole + 1;
 
-const measuredView = (root: Element): Reading["view"] => {
+const measuredView = (): Reading["view"] => {
   const box = probeControl(
     document,
     "div",
@@ -2675,23 +2677,24 @@ const measuredView = (root: Element): Reading["view"] => {
     : {
         height: innerHeight,
         left: 0,
-        right: Math.min(innerWidth, root.clientWidth),
+        right: Math.min(innerWidth, DOC.view(document).clientWidth),
       };
 };
 
 const viewSize = (root: Element): Reading["view"] => {
+  const view = DOC.view(document);
   const key = [
     innerWidth,
     innerHeight,
     visualViewport?.width,
-    root.clientWidth,
-    root.clientHeight,
+    view.clientWidth,
+    view.clientHeight,
     root.getBoundingClientRect().width,
     devicePixelRatio,
   ].join(" ");
 
   if (VIEW.key !== key) {
-    VIEW.size = measuredView(root);
+    VIEW.size = measuredView();
     VIEW.key = key;
   }
 
@@ -2703,6 +2706,7 @@ const newReading = (): Reading => {
   const { overflowX, overflowY } = viewportStyle();
   const end = (DOC.body(document) ?? root).getBoundingClientRect().bottom;
   const view = viewSize(root);
+  const page = DOC.page(document);
 
   return {
     blocks: new Map(),
@@ -2711,13 +2715,13 @@ const newReading = (): Reading => {
       ? Math.max(view.height, end + scrollY)
       : null,
     frames: new Map(),
-    height: root.scrollHeight,
+    height: page.scrollHeight,
     hits: 0,
     pairs: new Map(),
     sx: scrollX,
     sy: scrollY,
     view,
-    width: CLIPPING.has(overflowX) ? view.right : root.scrollWidth,
+    width: CLIPPING.has(overflowX) ? view.right : page.scrollWidth,
   };
 };
 

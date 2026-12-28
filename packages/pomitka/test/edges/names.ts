@@ -470,6 +470,12 @@ const NAME: EdgeCase[] = [
     "the name is one private use character"
   ),
   edge(
+    "printoteka.pl icon font link that shows on hover",
+    '<style>.fa-go::before{content:"\\f0a9"}a{display:block;width:80px;height:40px;opacity:0}</style><a id="a" href="#top"><i class="fa-go"></i></a><a id="b" href="#best" aria-label="Best"><i class="fa-go"></i></a>',
+    { "#a": "review", "#b": "none" },
+    "a hidden link still takes focus, and its name is one private use character"
+  ),
+  edge(
     "catchdoms.com copy button named only by a css tooltip",
     '<style>.tip::after{content:attr(data-tooltip);position:absolute}.off::after{display:none}.off:focus::after{display:block}.veiled::after{visibility:hidden}.clear::after{opacity:0}</style><button id="a" class="tip off" data-tooltip="Copy"></button><button id="b" class="tip veiled" data-tooltip="Copy"></button><button id="c" class="tip clear" data-tooltip="Copy"></button><button id="d" class="tip off" data-tooltip="Copy" aria-label="Copy"></button><button id="e" class="tip off"></button>',
     {

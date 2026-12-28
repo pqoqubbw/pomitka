@@ -5255,17 +5255,18 @@ const pageStart = (wide: number, tall: number): number | null => {
 };
 
 const coversAlways = (box: Edges, text: DOMRect): boolean => {
-  const root = DOC.scrollingElement(document) ?? document.documentElement;
-  const down = root.scrollTop;
-  const tall = Math.max(0, root.scrollHeight - root.clientHeight);
-  const wide = Math.max(0, root.scrollWidth - root.clientWidth);
+  const root = DOC.page(document);
+  const view = DOC.view(document);
+  const down = scrollY;
+  const tall = Math.max(0, root.scrollHeight - view.clientHeight);
+  const wide = Math.max(0, root.scrollWidth - view.clientWidth);
   const start = pageStart(wide, tall);
 
   if (start === null) {
     return false;
   }
 
-  const right = root.scrollLeft - start;
+  const right = scrollX - start;
 
   return (
     box.top + down <= text.top &&
@@ -16192,7 +16193,7 @@ const closedMenu = (node: Element): boolean =>
   viewportHeld(node) && node.querySelector(FOCUSABLE) !== null;
 
 const passesOver = (rect: DOMRect, text: DOMRect): boolean => {
-  const { scrollHeight } = DOC.documentElement(document);
+  const { scrollHeight } = DOC.page(document);
   const top = text.top + scrollY;
   const past = top - Math.max(0, scrollHeight - innerHeight);
 
@@ -16584,7 +16585,7 @@ const waitsForImage = (picture: Element): boolean =>
 
 const IMAGE_TAG = /-(?:image|img|photo|picture)$/u;
 
-const LOADERS = ["poster", "src", "srcset"]
+const LOADERS = ["data-src", "data-srcset", "poster", "src", "srcset"]
   .map(
     (name) =>
       `[${name}]:not(audio, embed, iframe, img, input, script, source, track, video)`
@@ -16925,8 +16926,9 @@ const hidTillLoad = (node: Element): boolean => {
   const parent = flatParentOf(node);
 
   return (
-    node instanceof HTMLImageElement &&
-    node.currentSrc === "" &&
+    (node instanceof HTMLImageElement
+      ? node.currentSrc === "" || node.currentSrc.startsWith("data:")
+      : loadsImage(node)) &&
     namesSource(node) &&
     parent !== null &&
     getComputedStyle(parent).visibility === "visible"
@@ -16989,10 +16991,7 @@ const unloadedUnder = (
   ctx: RuleContext
 ): boolean => {
   const waiting = unloadedIn(el.getRootNode(), ctx).filter(
-    (node) =>
-      node !== el &&
-      contains(rectOf(node, ctx), rect) &&
-      getComputedStyle(node).visibility === "visible"
+    (node) => node !== el && contains(rectOf(node, ctx), rect)
   );
 
   if (waiting.length === 0) {
@@ -17001,10 +17000,12 @@ const unloadedUnder = (
 
   const { floor } = floorOf(chainOf(el, ctx), rect, ctx);
 
-  return waiting.some((node) =>
-    node.contains(el)
-      ? floor === null || floor.contains(node)
-      : underText(node, el, floor)
+  return waiting.some(
+    (node) =>
+      (getComputedStyle(node).visibility === "visible" || hidTillLoad(node)) &&
+      (node.contains(el)
+        ? floor === null || floor.contains(node)
+        : underText(node, el, floor))
   );
 };
 
