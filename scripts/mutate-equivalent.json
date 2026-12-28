@@ -270,12 +270,6 @@
     "reason": "A single select draws its options in the browser's own popup, so they are never rendered in the page and the engine never checks them. A select with multiple or size is a listbox, which every role a select can hold accepts, so its children get the same verdict either way."
   },
   {
-    "file": "target",
-    "kind": "guard",
-    "source": "if (!webLink(t.el)) { return false; }",
-    "reason": "sameLink then looks the element's href up in a map of web links only. A button has no href, an SVG link's href is an object, and a mailto:, tel: or javascript: link never resolves to a web link's URL, so the lookup finds nothing. Only a hash link that resolves to the URL of a large full link beside it could match, and then both go to the same place, so the twin verdict is right either way."
-  },
-  {
     "file": "contrast",
     "kind": "flip",
     "source": "return { ...found, reason: COVERED_REASON, tier: \"review\" };",
