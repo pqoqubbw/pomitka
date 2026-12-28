@@ -498,6 +498,151 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     ]);
   });
 
+  it.each([
+    { edge: "overflow-x: clip", side: "right", left: 300 },
+    { edge: "overflow: hidden", side: "left", left: -100 },
+  ])(
+    "spigen.com judges only the shown part of a title on a slide that a box with $edge cuts at the $side",
+    async ({ edge, left }) => {
+      const pale = painted((paint) => {
+        paint.fillStyle = "rgb(246, 246, 246)";
+        paint.fillRect(0, 0, 400, 100);
+        paint.fillStyle = "rgb(240, 240, 240)";
+        paint.fillRect(0, 50, 400, 50);
+      });
+
+      const slide = (id: string, color: string, want: string): string =>
+        `<div style="position: relative; width: 420px; ${edge}"><div style="position: relative; left: ${left}px; width: 400px; height: 200px; overflow: hidden; background: rgb(0, 0, 0)"><img alt="" src="${pale}" style="${FILL}"><div style="${FILL}; background: linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0.5))"></div><p id="${id}" ${wanted(want)} style="position: absolute; left: 32px; top: 24px; ${LINE}; color: ${color}">Installation made easy</p></div></div>`;
+
+      document.body.innerHTML = `${slide("light", WHITE, "")}${slide("dark", "rgb(70, 70, 70)", "contrast:certain")}`;
+      engine = await audit("aa", [contrast]);
+      await replayed(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    [
+      "a slide shrunk inside a wider row",
+      "width: 400px; height: 100px",
+      "width: 500px; height: 125px; transform: scale(0.8); transform-origin: 0 0",
+    ],
+    [
+      "a slide halved inside a box that can't scroll",
+      "width: 250px; height: 63px; overflow: clip",
+      "width: 500px; height: 125px; transform: scale(0.5); transform-origin: 0 0",
+    ],
+    [
+      "a banner turned on its side",
+      "width: 125px; height: 500px",
+      "width: 500px; height: 125px; transform: translateX(125px) rotate(90deg); transform-origin: 0 0",
+    ],
+    [
+      "a box with zoom",
+      "width: 500px; height: 125px; zoom: 0.8; overflow: clip",
+      "width: 500px; height: 125px",
+    ],
+  ])("reads all of a title on %s", async (_, box, slide) => {
+    const half = painted((paint) => {
+      paint.fillStyle = "rgb(20, 20, 20)";
+      paint.fillRect(0, 0, 336, 100);
+      paint.fillStyle = "rgb(240, 240, 240)";
+      paint.fillRect(336, 0, 64, 100);
+    });
+    const dark = painted((paint) => {
+      paint.fillStyle = "rgb(20, 20, 20)";
+      paint.fillRect(0, 0, 400, 100);
+    });
+
+    const banner = (id: string, shot: string, want: string): string =>
+      `<div style="position: relative; overflow: hidden; ${box}"><div style="position: absolute; left: 0; top: 0; ${slide}"><img alt="" src="${shot}" style="${FILL}"><div style="${FILL}; background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0))"></div><p id="${id}" ${wanted(want)} style="position: absolute; left: 190px; top: 90px; ${LINE}; color: ${WHITE}; white-space: nowrap">Text over a photo and further on it goes</p></div></div>`;
+
+    document.body.innerHTML = `${banner("half", half, "contrast:review")}${banner("dark", dark, "")}`;
+    engine = await audit("aa", [contrast]);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads the last line at the bottom of a long page with a fractional width", async () => {
+    const strip = painted((paint) => {
+      paint.fillStyle = "rgb(20, 20, 20)";
+      paint.fillRect(0, 0, 400, 84);
+      paint.fillStyle = "rgb(240, 240, 240)";
+      paint.fillRect(0, 84, 400, 16);
+    });
+
+    document.body.innerHTML = `<div style="position: relative; width: 360.5px; height: 9000px; overflow-x: hidden"><div style="position: absolute; left: 0; bottom: 0; width: 100%; height: 100px"><img alt="" src="${strip}" style="${FILL}"><div style="${FILL}; background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0))"></div><p id="t" ${wanted("contrast:review")} style="position: absolute; left: 4px; bottom: 0; margin: 0; font: 16px/24px Arial; color: ${WHITE}">Menu<br>Home</p></div></div>`;
+    engine = await audit("aa", [contrast]);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads the lines a cut box carries into the next column", async () => {
+    const halves = painted((paint) => {
+      paint.fillStyle = "rgb(20, 20, 20)";
+      paint.fillRect(0, 0, 200, 100);
+      paint.fillStyle = "rgb(240, 240, 240)";
+      paint.fillRect(200, 0, 200, 100);
+    });
+
+    document.body.innerHTML = `<div style="position: relative; width: 380px"><img alt="" src="${halves}" style="${FILL}"><div style="${FILL}; background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0))"></div><div style="position: relative; columns: 2; column-gap: 20px"><div style="overflow: clip"><p id="t" ${wanted("contrast:review")} style="margin: 0; font: 16px/24px Arial; color: ${WHITE}">Doors open<br>Music starts<br>Dinner break<br>Late show<br>Last dance<br>Doors close</p></div></div></div>`;
+    engine = await audit("aa", [contrast]);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads a price at the right edge of a list that keeps room for scrollbars on both sides", async () => {
+    const pale = painted((paint) => {
+      paint.fillStyle = "rgb(240, 240, 240)";
+      paint.fillRect(0, 0, 400, 100);
+    });
+
+    document.body.innerHTML = `<style>.list::-webkit-scrollbar { width: 15px }</style><div class="list" style="position: relative; width: 300px; height: 100px; overflow: hidden auto; scrollbar-gutter: stable both-edges"><img alt="" src="${pale}" style="${FILL}"><div style="${FILL}; background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0))"></div><p id="t" ${wanted("contrast:certain")} style="position: absolute; right: 0; top: 20px; ${LINE}; color: ${WHITE}">OK</p></div>`;
+    engine = await audit("aa", [contrast]);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each(["host", "slot"])(
+    "reads all of a title on a turned banner cut by the %s of a shadow root",
+    async (cutter) => {
+      const cut =
+        "display: block; position: relative; overflow: hidden; width: 900px; height: 480px";
+      const strip = painted((paint) => {
+        paint.fillStyle = "rgb(240, 240, 240)";
+        paint.fillRect(0, 0, 400, 20);
+        paint.fillStyle = "rgb(20, 20, 20)";
+        paint.fillRect(0, 20, 400, 80);
+      });
+      const slide = `<div style="position: absolute; left: 60px; top: 30px; width: 500px; height: 125px; transform: rotate(-5deg)"><img alt="" src="${strip}" style="${FILL}"><div style="${FILL}; background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0))"></div><p style="position: absolute; left: 4px; top: 8px; ${LINE}; color: ${WHITE}">Spring sale<br>All week long</p></div>`;
+      const host = document.createElement("div");
+
+      document.body.replaceChildren(host);
+
+      const root = host.attachShadow({ mode: "open" });
+
+      if (cutter === "host") {
+        host.style.cssText = cut;
+        root.innerHTML = slide;
+      } else {
+        root.innerHTML = `<div style="${cut}"><slot></slot></div>`;
+        host.innerHTML = slide;
+      }
+
+      engine = await audit("aa", [contrast]);
+      await replayed(engine);
+
+      expect(
+        [...engine.issues.values()].map((issue) => issue.tier)
+      ).toStrictEqual(["review"]);
+    }
+  );
+
   it("bounds a fine pattern scaled down slightly by the ringing of a Lanczos filter, which Firefox paints well past the darkest and lightest pixels of the image", async () => {
     document.body.innerHTML = `<section>
       ${shown(checker(150, 230), "width: 392px; height: 98px; object-fit: fill", "ringing", "rgb(0, 0, 0)")}

@@ -44,7 +44,7 @@ const SHRINK = /\bscale\((?:0?\.\d+|1|0)(?:, ?(?:0?\.\d+|1|0))?\)\s*$/u;
 
 const placed = (el: HTMLElement, path: string): Shift | null =>
   shiftOf(
-    path.replaceAll(TURN, "").trim().replace(SHRINK, "").trim(),
+    path.replace(TURN, "").trim().replace(SHRINK, "").trim(),
     el,
     new DOMRect(0, 0, el.offsetWidth, el.offsetHeight)
   );

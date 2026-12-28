@@ -156,7 +156,7 @@ const unscoped = (host: string): string => {
     return host;
   }
 
-  return GROUPED.test(host) ? ANY : host.replaceAll(SCOPED, ":is(*)");
+  return GROUPED.test(host) ? ANY : host.replace(SCOPED, ":is(*)");
 };
 
 const hostsOf = (selector: string): string[] => {
@@ -203,7 +203,7 @@ const codeOf = (hex: string): string => {
 };
 
 const unescaped = (name: string): string =>
-  name.replaceAll(
+  name.replace(
     ESCAPE,
     (_escape: string, hex: string | undefined, char: string | undefined) =>
       hex === undefined ? (char ?? "") : codeOf(hex)
@@ -213,7 +213,7 @@ const keyOf = (host: string, quirks: boolean): string => {
   let start = 0;
 
   eachTop(
-    host.replaceAll(HEX_GAP, (gap) => "_".repeat(gap.length)),
+    host.replace(HEX_GAP, (gap) => "_".repeat(gap.length)),
     (char, index) => {
       start = COMBINATOR.test(char) ? index + 1 : start;
 

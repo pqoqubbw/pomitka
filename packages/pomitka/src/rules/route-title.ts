@@ -121,7 +121,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const quoted = (text: string): string =>
-  text.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
+  text.replace(/\\/gu, "\\\\").replace(/'/gu, "\\'");
 
 const card = (issue: Issue): CardCopy => {
   const title = String(issue.data?.title ?? "none");

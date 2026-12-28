@@ -105,7 +105,7 @@ const longText = (el: Element): string | null => {
       continue;
     }
 
-    const text = node.data.replaceAll(SPACE, "");
+    const text = node.data.replace(SPACE, "");
     const holder = parentOf(node);
 
     if (
@@ -117,7 +117,7 @@ const longText = (el: Element): string | null => {
       holder.checkVisibility({ checkVisibilityCSS: true }) &&
       !skipped(holder, el)
     ) {
-      return node.data.replaceAll(SPACE, " ").trim();
+      return node.data.replace(SPACE, " ").trim();
     }
   }
 

@@ -115,7 +115,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (name !== "") {
     heard(el, ctx);
 
-    return GLYPHS.test(name) || namedByGlyph(el, name)
+    return GLYPHS.test(name) || namedByGlyph(el, name, ctx)
       ? { reason: GLYPH_REASON, rule: RULE_ID, tier: "review" }
       : null;
   }

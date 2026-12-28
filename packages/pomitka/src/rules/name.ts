@@ -36,7 +36,15 @@ import {
   UNSURE_REASON,
 } from "../core/reasons";
 import { code, note } from "../core/sheet";
-import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "name";
 
@@ -447,7 +455,7 @@ const unnamed = (
     : asked(role, reason);
 };
 
-const check = (el: Element): Finding | Finding[] | null => {
+const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
   if (el.localName === "img" && hasAttrOf(el, "usemap")) {
     return imageMapCheck(el);
   }
@@ -478,7 +486,7 @@ const check = (el: Element): Finding | Finding[] | null => {
   const named = accessibleName(el);
 
   if (named.name !== "") {
-    return (GLYPHS.test(named.name) || namedByGlyph(el, named.name)) &&
+    return (GLYPHS.test(named.name) || namedByGlyph(el, named.name, ctx)) &&
       !OPTIONAL_ROLES.has(role) &&
       !isInvisible(el)
       ? asked(role, GLYPH_REASON)

@@ -31,7 +31,7 @@ const SILENT_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 const unescapeCss = (raw: string): string =>
-  raw.replaceAll(
+  raw.replace(
     ESCAPE,
     (_match: string, hex: string | undefined, char: string | undefined) => {
       if (hex === undefined) {

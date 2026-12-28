@@ -302,8 +302,8 @@ import { note } from "../core/sheet";
 import {
   boxHolds,
   boxless,
-  mayResize,
   outgrown,
+  resizes,
   skippedIn,
   stretched,
 } from "../core/skipped";
@@ -573,7 +573,7 @@ const paintsInset = (shadow: string): boolean => {
     }
 
     const lengths = (
-      part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
+      part.replace(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
     ).map((value) => Math.abs(leadingNumber(value)));
 
     return lengths.reduce((sum, value) => sum + value, 0) > INSET_PAINT;
@@ -606,7 +606,7 @@ const insetColors = (shadow: string, bent = false): Inset[] | null => {
       const tokens = part.match(COLOR_TOKEN) ?? [];
       const parsed = tokens.length === 1 ? parseColor(tokens[0] ?? "") : null;
       const [x = 0, y = 0, blur = 0, spread = 0] = (
-        part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
+        part.replace(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
       ).map((value) => Math.abs(leadingNumber(value)));
 
       if (parsed === null || parsed.outOfGamut) {
@@ -1884,7 +1884,7 @@ const thickens = (parts: readonly string[], ink: Rgba): Set<string> => {
   for (const part of parts) {
     const color = parseColor(part.match(COLOR_TOKEN)?.[0] ?? "");
     const { x = "", y = "" } =
-      THICKENS.exec(part.replaceAll(COLOR_TOKEN, "").trim())?.groups ?? {};
+      THICKENS.exec(part.replace(COLOR_TOKEN, "").trim())?.groups ?? {};
 
     if (
       color !== null &&
@@ -2843,7 +2843,9 @@ type Fade = {
   end: () => boolean;
   hi: number;
   blanks: (words: DOMRect) => boolean;
+  least: () => number;
   lo: number;
+  ready: boolean;
 };
 
 const FADES: Fade[] = [];
@@ -2923,7 +2925,7 @@ type Span = { hi: number; lo: number };
 
 type Path = { ahead: Shift; behind: Shift };
 
-type Ride = Span | "carried" | "lost" | "still";
+type Ride = Span | "carried" | "lost" | "ready" | "still";
 
 type Masked = { box: DOMRect; seen: DOMRect; style: CSSStyleDeclaration };
 
@@ -3095,7 +3097,7 @@ const alongOf = (
   return best.lo >= 1 - EPSILON ? "carried" : best;
 };
 
-const SLID = { far: "carried", near: "lost", still: "still" } as const;
+const SLID = { far: "carried", near: "ready", still: "still" } as const;
 
 const FREELY: [number, number] = [-1e6, 1e6];
 
@@ -3309,6 +3311,8 @@ const maskReasons = (
           y: y && { ...y, span: spanOver(y.span, seen, words, "y") },
         })
       ),
+    least: () => maskRange(layer.style, box, box)?.lo ?? 0,
+    ready: ride === "ready",
     ...range,
   });
 
@@ -6072,7 +6076,7 @@ const shadowsOf = (raw: string): Shadow[] | null => {
     const colors = part.match(COLOR_TOKEN) ?? [];
     const parsed = colors.length === 1 ? parseColor(colors[0] ?? "") : null;
     const lengths = (
-      part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
+      part.replace(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
     ).map(leadingNumber);
 
     if (parsed === null || parsed.outOfGamut || lengths.length < 2) {
@@ -13234,19 +13238,21 @@ const failed = (
 
 const FADE_STEPS = 16;
 
-const failsUnfaded = (
+const heldAt = (
   fade: Fade,
+  share: number,
   { canvas, ctx, need, sample, walked }: Judged
-): boolean => {
-  FADE.set(fade.at, 1);
+): boolean | null => {
+  FADE.set(fade.at, share);
   composeMixes(CHAIN, sample.fg.rgba, canvas, ctx, walked);
 
-  return (
-    TEXT_MIX.a >= 1 - EPSILON &&
-    BACK_MIX.a >= 1 - EPSILON &&
-    holdsAll([{ ...TEXT_MIX }], [{ ...BACK_MIX }], need - MARGIN) === false
-  );
+  return TEXT_MIX.a >= 1 - EPSILON && BACK_MIX.a >= 1 - EPSILON
+    ? holdsAll([{ ...TEXT_MIX }], [{ ...BACK_MIX }], need - MARGIN)
+    : null;
 };
+
+const failsUnfaded = (fade: Fade, judged: Judged): boolean =>
+  heldAt(fade, 1, judged) === false;
 
 const atScrollEnd = (
   found: Finding | null,
@@ -13378,6 +13384,30 @@ const fadedOutcome = (
   );
 
   return atScrollEnd(found, fade, { canvas, ctx, need, sample, walked });
+};
+
+const maskedOutcome = (
+  el: Element,
+  judged: Judged,
+  sealed: boolean
+): Finding | null | undefined => {
+  if (FADES.length === 0) {
+    return undefined;
+  }
+
+  const found = fadedOutcome(el, judged, sealed);
+  const ready = FADES.find((fade) => fade.ready);
+
+  if (found === undefined || ready === undefined) {
+    return found;
+  }
+
+  const sure =
+    found === null
+      ? heldAt(ready, ready.least(), judged) === true
+      : found.tier === "certain" && failsUnfaded(ready, judged);
+
+  return sure ? found : unknownReview(MASK_REASON, judged.need, judged.sample);
 };
 
 type Held = {
@@ -13747,7 +13777,7 @@ const stagesOf = (ctx: RuleContext): readonly Stage[] =>
 
 const drivenAway = (panel: Element): boolean =>
   /translate|matrix/u.test(
-    (attrOf(panel, "style") ?? "").replaceAll(FLAT_SHIFT, "")
+    (attrOf(panel, "style") ?? "").replace(FLAT_SHIFT, "")
   );
 
 const passesBy = (
@@ -13952,10 +13982,11 @@ const checkSample = (
   }
 
   const canvas = canvasColor(ctx);
-  const masked =
-    FADES.length === 0
-      ? undefined
-      : fadedOutcome(el, { canvas, ctx, need, sample, walked: faded }, sealed);
+  const masked = maskedOutcome(
+    el,
+    { canvas, ctx, need, sample, walked: faded },
+    sealed
+  );
 
   if (masked !== undefined) {
     return masked;
@@ -16395,6 +16426,10 @@ const namesSource = (el: Element): boolean =>
     return LAZY_SOURCE.test(name) ? value !== "" : PICTURE_FILE.test(value);
   });
 
+const LAZY_CLASS = /(?:^|\s)lazy(?:-?load(?:ing)?)?(?:\s|$)/u;
+
+const LAZY_DONE = /(?:^|\s)(?:(?:image|img|is|lazy|ll)[-_]*)?loaded(?:\s|$)/u;
+
 const standsIn = (img: HTMLImageElement): boolean =>
   img.currentSrc.startsWith("data:") &&
   Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN &&
@@ -16440,9 +16475,21 @@ const namesOther = (img: HTMLImageElement): boolean => {
   return file !== "" && !promised.some((value) => namesFile(value, file));
 };
 
+const hiddenYet = (img: HTMLImageElement): boolean => {
+  const names = attrOf(img, "class") ?? "";
+
+  return (
+    LAZY_CLASS.test(names) &&
+    !LAZY_DONE.test(names) &&
+    attrOf(img, "data-ll-status") !== "loaded" &&
+    Number(getComputedStyle(img).opacity) === 0
+  );
+};
+
 const unloaded = (img: HTMLImageElement): boolean =>
   !img.complete ||
   standsIn(img) ||
+  hiddenYet(img) ||
   ((img.currentSrc === "" ||
     img.currentSrc.startsWith("data:") ||
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
@@ -16889,7 +16936,7 @@ const fadesIn = (el: Element): boolean => {
 };
 
 const wordsIn = (el: Element): number =>
-  (el.textContent ?? "").replaceAll(/\s+/gu, "").length;
+  (el.textContent ?? "").replace(/\s+/gu, "").length;
 
 const TAB_STOP = '[tabindex="0"]';
 
@@ -17039,7 +17086,7 @@ const clipsNothing = (clip: string): boolean => {
 
   const corners = points
     .split(",")
-    .map((point) => point.trim().replaceAll(/\b0(?:px|%)/gu, "0"));
+    .map((point) => point.trim().replace(/\b0(?:px|%)/gu, "0"));
 
   return [corners, corners.toReversed()].some(
     (turn) =>
@@ -17463,15 +17510,6 @@ const ownFloor = (
   }
 
   return false;
-};
-
-const resizes = (section: Element, ctx: RuleContext): boolean => {
-  const known = ctx.pass("contrast:resizes", newLayered);
-  const resized = known.get(section) ?? mayResize(section);
-
-  known.set(section, resized);
-
-  return resized;
 };
 
 const picturesOf = (el: Element, ctx: RuleContext): Element[] => {
@@ -17947,6 +17985,10 @@ const mayGetPicture = (
 const HOLLOW = new WeakSet<Element>();
 
 const stillAsked = (el: Element, found: Finding, ctx: RuleContext): boolean => {
+  if (!atRest() && homedOf(ctx).has(el)) {
+    return HOLLOW.has(el);
+  }
+
   if (mayGetPicture(el, found, ctx)) {
     HOLLOW.add(el);
   } else if (!LAST.held) {
@@ -18010,7 +18052,7 @@ const asked = (found: Finding | null): Finding | null =>
 const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
   letGo(el, ctx);
 
-  const unlaid = outgrown(el, () => rectOf(el, ctx));
+  const unlaid = outgrown(el, () => rectOf(el, ctx), ctx);
 
   if (unlaid === null) {
     LAST.blocker = null;

@@ -363,6 +363,20 @@ describe("targets", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("asks about a footer link when a small header icon that may be covered goes to the same page (lafeemaraboutee.fr)", async () => {
+    document.body.innerHTML = `
+      <header style="position: relative; height: 60px">
+        <a href="/Alpha" aria-label="Alpha" style="display: block; width: 20px; height: 20px"></a>
+        <div style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.1)"></div>
+      </header>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ').replace('"target:certain" href="/Alpha"', '"target:review" href="/Alpha"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("keeps one answer for a footer link while the header with the same link slides away (magnumphotos.com)", async () => {
     document.body.innerHTML = `
       <style>

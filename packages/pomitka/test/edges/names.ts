@@ -487,6 +487,23 @@ const NAME: EdgeCase[] = [
     { "#a": "review", "#b": "none", "#c": "none", "#d": "review" },
     "the name is the letter j, which the icon font draws as an arrow"
   ),
+  edge(
+    "guydemarle.com link that a font of its own draws from a letter",
+    '<style>@font-face{font-family:Clubgd;src:url("data:font/woff2,none")}.pic::before{content:"a";font-family:clubgd}.plain::before{content:"a";font-family:Georgia}</style><a id="a" href="#x"><i class="pic"></i></a><a id="b" href="#x" class="pic"></a><a id="c" href="#x"><i class="plain"></i></a><a id="d" href="#x" aria-label="Add to a menu"><i class="pic"></i></a>',
+    {
+      "#a": "review",
+      "#b": "review",
+      "#c": "none",
+      "#d": "none",
+    },
+    "a loaded font that sets no words on the page draws an icon, not the letter a"
+  ),
+  edge(
+    "count and close buttons drawn as one character in the page's own text font",
+    '<style>@font-face{font-family:Mont;src:url("data:font/woff2,none")}h2,.count::after,.close::before{font-family:Mont}.count::after{content:"3"}.close::before{content:"x"}</style><h2>Your cart</h2><button id="a"><i class="count"></i></button><button id="b" class="close"></button>',
+    { "#a": "none", "#b": "none" },
+    "the page sets its headings in this font, so it draws the characters as they are"
+  ),
   {
     expect: { "#a": "none" },
     html: '<span id="l">Close</span><button id="a"></button>',

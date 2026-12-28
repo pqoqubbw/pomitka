@@ -1353,7 +1353,7 @@ const shows = (style: CSSStyleDeclaration): boolean =>
   style.visibility === "visible" && pixelsOf(style.fontSize) > 0;
 
 const countOf = (node: Node): number =>
-  (node.textContent ?? "").replaceAll(WHITESPACE, "").length;
+  (node.textContent ?? "").replace(WHITESPACE, "").length;
 
 const offPage = (el: Element): boolean => {
   const rect = el.getBoundingClientRect();
@@ -2119,37 +2119,57 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
   return fold.state === "folded";
 };
 
+const SAME_REASON =
+  "another target on the page does the same thing and is large enough";
+
+type Same = "maybe" | "no" | "yes";
+
 const sameLink = (
   t: Entry,
   index: Equivalents,
   fits: Live,
   live: Live,
   ctx: RuleContext
-): boolean => {
+): Same => {
   if (!webLink(t.el)) {
-    return false;
+    return "no";
   }
 
   const { href } = t.el;
   const download = hasAttrOf(t.el, "download");
   const back = returning(live);
 
-  const twin = (index.links.get(href) ?? []).find(
-    (other) =>
-      hasAttrOf(other.el, "download") === download &&
-      apart(t, other) &&
-      back(other) &&
-      clearOf(other, ctx) &&
-      fits(other)
-  );
+  let covered = false;
 
-  if (twin === undefined) {
-    return foldedAway(t, href, ctx);
+  const twin = (index.links.get(href) ?? []).find((other) => {
+    if (
+      hasAttrOf(other.el, "download") !== download ||
+      !apart(t, other) ||
+      !back(other)
+    ) {
+      return false;
+    }
+
+    if (clearOf(other, ctx)) {
+      return fits(other);
+    }
+
+    covered ||= fits(other);
+
+    return false;
+  });
+
+  if (twin !== undefined) {
+    sawOpen(t, twin, ctx);
+
+    return "yes";
   }
 
-  sawOpen(t, twin, ctx);
+  if (foldedAway(t, href, ctx)) {
+    return "yes";
+  }
 
-  return true;
+  return covered ? "maybe" : "no";
 };
 
 const TWIN_REASON =
@@ -2268,7 +2288,7 @@ const reviewReason = (
   }
 
   if (equivalentTo(t, index, live)) {
-    return "another target on the page does the same thing and is large enough";
+    return SAME_REASON;
   }
 
   const twin = besideLarger(t, limit);
@@ -2418,17 +2438,19 @@ const decide = (
 
   const text = inlineText(t.el, blocks);
 
-  if (
-    text.same >= TEXT_MIN ||
-    nativeDefault(t) ||
-    sameLink(
-      t,
-      index,
-      (other) => meets(other, limit) || (spec.spacing && alone(other)),
-      live,
-      ctx
-    )
-  ) {
+  if (text.same >= TEXT_MIN || nativeDefault(t)) {
+    return null;
+  }
+
+  const same = sameLink(
+    t,
+    index,
+    (other) => meets(other, limit) || (spec.spacing && alone(other)),
+    live,
+    ctx
+  );
+
+  if (same === "yes") {
     return null;
   }
 
@@ -2436,7 +2458,9 @@ const decide = (
     return review(AROUND.text);
   }
 
-  const reason = reviewReason(t, index, limit, aaa, live, ctx);
+  const reason =
+    reviewReason(t, index, limit, aaa, live, ctx) ??
+    (same === "maybe" ? SAME_REASON : null);
 
   if (reason !== null) {
     return review(reason);

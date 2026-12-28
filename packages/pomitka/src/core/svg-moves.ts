@@ -128,7 +128,7 @@ const callsOf = (key: string, value: unknown): string => {
 
   return key === "transform"
     ? value
-    : `${key}(${value.trim().replaceAll(/\s+/gu, ",")})`;
+    : `${key}(${value.trim().replace(/\s+/gu, ",")})`;
 };
 
 const sizesIn = (call: string): number[] =>
@@ -230,7 +230,7 @@ const moveOf = (
   for (const frame of frames) {
     const calls = ORDER.map((key) => callsOf(key, frame[key])).join(" ");
     const shift = shiftOf(
-      calls.replaceAll(TURNS, "").replaceAll(GROWS, "").trim(),
+      calls.replace(TURNS, "").replace(GROWS, "").trim(),
       el,
       box
     );

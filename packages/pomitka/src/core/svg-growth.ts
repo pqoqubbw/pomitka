@@ -202,7 +202,7 @@ const reuseIn = (tags: readonly Tag[]): ((tag: Tag) => number) => {
 };
 
 const filterGrowth = (source: string): number => {
-  const text = source.replaceAll(REMARK, "");
+  const text = source.replace(REMARK, "");
   const css = [...text.matchAll(SHEET)]
     .map(({ groups }) => groups?.css ?? "")
     .join("\n");

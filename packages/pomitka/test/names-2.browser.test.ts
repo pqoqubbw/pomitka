@@ -446,6 +446,18 @@ describe("names, labels, links, frames and orientation", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("hellhades.com checks links in text while the class of the body mentions a breadcrumb", async () => {
+    document.body.className = "avada-has-breadcrumb-mobile-hidden";
+    document.body.innerHTML = `<main style="background: #070707; color: #fff"><style>main a { color: #f8a219; text-decoration: none }</style><ul><li><a href="#raid" data-expect="link-in-text:certain">Champion guides</a> for Raid.</li></ul><div class="fusion-breadcrumbs"><a href="#home">Home</a> then Raid</div></main>`;
+
+    try {
+      engine = await audit("aa", [linkInText]);
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      document.body.removeAttribute("class");
+    }
+  });
+
   it.each([
     [
       "a dark layer lies under",

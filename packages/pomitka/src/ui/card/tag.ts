@@ -35,7 +35,7 @@ const VOID = new Set([
 ]);
 
 const clean = (text: string): string =>
-  stripUnsafe(text, false, " ").replaceAll(/\s+/gu, " ").trim();
+  stripUnsafe(text, false, " ").replace(/\s+/gu, " ").trim();
 
 const pathOf = (href: string): string =>
   /^(?:data|javascript|blob):/iu.test(href)

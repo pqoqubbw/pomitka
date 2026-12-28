@@ -146,7 +146,7 @@ const parseTransform = (raw: string): number | null => {
     return 0;
   }
 
-  if (value.replaceAll(FUNCTION, "").trim() !== "") {
+  if (value.replace(FUNCTION, "").trim() !== "") {
     return null;
   }
 

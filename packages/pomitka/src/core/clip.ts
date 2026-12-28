@@ -26,9 +26,7 @@ const lengthOf = (token: string, size: number): number => {
       found = true;
     }
 
-    return found && inner.replaceAll(TERM, "").trim() === ""
-      ? total
-      : Number.NaN;
+    return found && inner.replace(TERM, "").trim() === "" ? total : Number.NaN;
   }
 
   if (token.endsWith("%")) {

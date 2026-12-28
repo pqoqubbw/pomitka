@@ -174,6 +174,16 @@ const tape = (track: string): string => `
     <div style="display: flex; width: max-content; ${track}">${["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Fox"].map((name) => `<span style="flex: none; width: 150px; padding: 10px 0; text-align: center">${name}</span>`).join("")}</div>
   </div>`;
 
+const swiper = (
+  wrapper: string,
+  color = "#595959",
+  edge = "transparent"
+): string => `
+      <style>.wrap { display: flex; width: 100%; ${wrapper} }</style>
+      <div style="width: 500px; overflow: hidden; background: #fff; color: ${color}; font: 16px/20px Arial; mask-image: linear-gradient(to left, ${edge}, #000 120px)">
+        <div class="wrap">${TITLES.map((name) => `<p style="flex: none; box-sizing: border-box; width: 125px; margin: 0; padding: 10px 40px">${name}</p>`).join("")}</div>
+      </div>`;
+
 const raisedCount = (width: number, words: string): string => `
   <style>.jobs { display: block; color: #004d4a; font: 600 17px/24px Arial } .jobs::after { content: "5"; position: relative; top: -14px; display: inline-block; width: 14px; height: 14px; padding: 4px; background: #222 }</style>
   <div style="padding: 20px; background: #fff"><a class="jobs" style="width: ${width}px">${words}</a></div>`;
@@ -3915,6 +3925,54 @@ describe("contrast on more rows taken from real pages", () => {
     await expect(
       askedAbout(tape("text-transform: capitalize"))
     ).resolves.toStrictEqual(["Alpha: certain", "Delta: certain"]);
+  });
+
+  it("asks about the last slide of a carousel that rests under a fade until a swipe (nahdionline.com)", async () => {
+    await expect(
+      askedAbout(
+        swiper(
+          "transform: translate3d(0px, 0, 0); transition-property: transform"
+        )
+      )
+    ).resolves.toStrictEqual(["Delta: review"]);
+
+    await expect(
+      askedAbout(
+        swiper(
+          "transform: translate3d(0px, 0, 0); transition-property: transform",
+          "#999"
+        )
+      )
+    ).resolves.toStrictEqual([
+      "Alpha: certain",
+      "Bravo: certain",
+      "Charlie: certain",
+      "Delta: certain",
+    ]);
+
+    await expect(
+      askedAbout(swiper("transform: translate3d(0px, 0, 0)"))
+    ).resolves.toStrictEqual(["Delta: certain"]);
+
+    await expect(
+      askedAbout(swiper("transition-property: transform"))
+    ).resolves.toStrictEqual(["Delta: certain"]);
+  });
+
+  it("keeps its answer about slides that nothing moves or that pass under all of the fade", async () => {
+    await expect(
+      askedAbout(swiper("transform: translateZ(0); transition: transform 0.3s"))
+    ).resolves.toStrictEqual(["Delta: certain"]);
+
+    await expect(
+      askedAbout(
+        swiper(
+          "transform: translate3d(0px, 0, 0); transition-property: transform",
+          "#000",
+          "rgba(0, 0, 0, 0.8)"
+        )
+      )
+    ).resolves.toStrictEqual([]);
   });
 
   it("asks about the last rows under a fade whose transition covers every property", async () => {

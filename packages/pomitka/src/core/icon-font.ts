@@ -1,3 +1,6 @@
+import type { RuleContext } from "../types";
+import { DOC } from "./doc";
+import { parentOf } from "./el";
 import { PSEUDOS } from "./keywords";
 
 const ICON_FONT =
@@ -13,23 +16,87 @@ const LETTER = /^[\p{L}\p{N}]$/u;
 const setInIcons = (style: CSSStyleDeclaration): boolean =>
   ICON_FONT.test(style.fontFamily.split(",", 1)[0] ?? "");
 
-const isIconFont = (family: string): boolean =>
-  ICON_NAME.test((family.split(",", 1)[0] ?? "").trim().replaceAll(QUOTES, ""));
+const firstOf = (family: string): string =>
+  (family.split(",", 1)[0] ?? "").trim().replace(QUOTES, "").toLowerCase();
 
-const drawsLetter = (el: Element, letter: string): boolean =>
+const isIconFont = (family: string): boolean => ICON_NAME.test(firstOf(family));
+
+const WORD = /\p{L}{2}/u;
+
+const MAX_TEXTS = 2000;
+
+const fontsOfWords = (root: Node): ReadonlySet<string> => {
+  const fonts = new Set<string>();
+  const walker = DOC.createTreeWalker(document, root, NodeFilter.SHOW_TEXT);
+  let seen = 0;
+
+  for (
+    let node = walker.nextNode();
+    node !== null && seen < MAX_TEXTS;
+    node = walker.nextNode()
+  ) {
+    const parent = parentOf(node);
+
+    if (parent !== null && WORD.test(node.nodeValue ?? "")) {
+      seen += 1;
+      fonts.add(firstOf(getComputedStyle(parent).fontFamily));
+    }
+  }
+
+  return fonts;
+};
+
+const newFonts = (): Map<Node, ReadonlySet<string>> => new Map();
+
+const rootsOver = (el: Element): Node[] => {
+  const roots: Node[] = [document];
+
+  for (
+    let root = el.getRootNode();
+    root instanceof ShadowRoot;
+    root = root.host.getRootNode()
+  ) {
+    roots.push(root);
+  }
+
+  return roots;
+};
+
+const setsWords = (name: string, el: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("icon-font:words", newFonts);
+
+  return rootsOver(el).some((root) => {
+    const fonts = known.get(root) ?? fontsOfWords(root);
+
+    known.set(root, fonts);
+
+    return fonts.has(name);
+  });
+};
+
+const isOwnFont = (el: Element, family: string, ctx: RuleContext): boolean => {
+  const name = firstOf(family);
+
+  return (
+    [...DOC.fonts(document)].some((face) => firstOf(face.family) === name) &&
+    !setsWords(name, el, ctx)
+  );
+};
+
+const drawsLetter = (el: Element, letter: string, ctx: RuleContext): boolean =>
   PSEUDOS.some((pseudo) => {
     const { content, fontFamily } = getComputedStyle(el, pseudo);
 
     return (
-      isIconFont(fontFamily) &&
-      content.replaceAll(QUOTES, "").toLowerCase() === letter.toLowerCase()
+      content.replace(QUOTES, "").toLowerCase() === letter.toLowerCase() &&
+      (isIconFont(fontFamily) || isOwnFont(el, fontFamily, ctx))
     );
   });
 
-const namedByGlyph = (el: Element, name: string): boolean =>
+const namedByGlyph = (el: Element, name: string, ctx: RuleContext): boolean =>
   LETTER.test(name.trim()) &&
   [el, ...el.querySelectorAll("*")].some((part) =>
-    drawsLetter(part, name.trim())
+    drawsLetter(part, name.trim(), ctx)
   );
 
 export { isIconFont, namedByGlyph, setInIcons };

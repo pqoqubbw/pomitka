@@ -49,7 +49,7 @@ const CHOICES =
   'input[type="checkbox" i], input[type="radio" i], [role~="checkbox"], [role~="switch"], [role~="radio"], button, select, label';
 
 const squash = (text: string): string =>
-  text.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, "");
+  text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 const labelOf = (field: Element): string => {
   const labels =

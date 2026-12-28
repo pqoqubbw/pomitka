@@ -25,7 +25,7 @@ const HOVERABLE =
 const SCRIPTED = ["data-hover", "data-hovered", "data-highlighted"] as const;
 
 const hoverEntry = (entry: CssEntry): boolean =>
-  HOVER.test(entry.selector.replaceAll(NEGATED, ""));
+  HOVER.test(entry.selector.replace(NEGATED, ""));
 
 const liveSelector = (entry: CssEntry): string =>
   entry.selector.replace(PSEUDO_ELEMENT, "");
@@ -41,8 +41,8 @@ const restingOf = (entry: CssEntry): string => {
   }
 
   const resting = liveSelector(entry)
-    .replaceAll(EVERY_HOVER, NEVER)
-    .replaceAll(HOVER_NAMED, NEVER);
+    .replace(EVERY_HOVER, NEVER)
+    .replace(HOVER_NAMED, NEVER);
 
   RESTING.set(entry, resting);
 

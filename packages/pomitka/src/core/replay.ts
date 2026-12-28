@@ -666,7 +666,7 @@ const hazy = (shadow: string): number => {
 
   for (const layer of split(shadow)) {
     if (Number([...layer.matchAll(LENGTH)][2]?.groups?.size ?? 0) > 0) {
-      sum += alphaOf(layer.replaceAll(SHADOW_REST, "").trim());
+      sum += alphaOf(layer.replace(SHADOW_REST, "").trim());
     }
   }
 
@@ -711,10 +711,10 @@ const printable = (value: string): string => {
 
 const escaped = (value: string): string =>
   printable(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replace(/&/gu, "&amp;")
+    .replace(/</gu, "&lt;")
+    .replace(/>/gu, "&gt;")
+    .replace(/"/gu, "&quot;");
 
 const within = (inner: Box, outer: Box): boolean =>
   inner.left >= outer.left &&
@@ -1174,7 +1174,7 @@ const windowOf = (rects: readonly DOMRect[]): Box => {
 const ADDRESS = /url\("[^"]*"\)/gu;
 
 const unread = (value: string): boolean => {
-  const painted = value.replaceAll(ADDRESS, "");
+  const painted = value.replace(ADDRESS, "");
 
   return (
     SYSTEM.test(painted) ||
@@ -1206,7 +1206,7 @@ const offPalette = (style: CSSStyleDeclaration): boolean =>
   paintsOf(style).some(unread);
 
 const mappedOf = (body: string): string =>
-  body.replaceAll(COLOR_TOKEN, (token) => {
+  body.replace(COLOR_TOKEN, (token) => {
     const mapped = parseColor(token)?.mapped;
 
     return mapped === undefined
@@ -1926,7 +1926,7 @@ const NOISY = /-?\d+\.\d{7,}(?:e[+-]?\d+)?/gu;
 const DECIMALS = 6;
 
 const steadied = (text: string): string =>
-  text.replaceAll(NOISY, (value) =>
+  text.replace(NOISY, (value) =>
     String(Number(Number(value).toFixed(DECIMALS)))
   );
 
@@ -2310,7 +2310,7 @@ const serverOf = (el: Element, sketch: Sketch): string | null => {
       )
     )}>${inner}</${tag}>`;
 
-    name = `v${hashOf(body).replaceAll(":", "-")}`;
+    name = `v${hashOf(body).replace(/:/gu, "-")}`;
     sketch.count += 1;
     sketch.defs += `<${tag} id="${name}"${body}`;
   }
@@ -2491,7 +2491,7 @@ const kitOf = (el: Element, sketch: Sketch): string | null => {
       "transform",
     ])
   )}>${inner}</${tag}>`;
-  const name = `v${hashOf(body).replaceAll(":", "-")}`;
+  const name = `v${hashOf(body).replace(/:/gu, "-")}`;
 
   sketch.count += 1;
   sketch.defs += `<${tag} id="${name}"${body}`;
@@ -5614,7 +5614,7 @@ const frostOf = (
   facts: Facts,
   own: boolean
 ): string => {
-  const kept = own ? backdropOf(style).replaceAll(BLUR, "").trim() : "";
+  const kept = own ? backdropOf(style).replace(BLUR, "").trim() : "";
 
   if (kept !== "") {
     noteFilters(facts, kept);
@@ -10482,7 +10482,107 @@ const seenPart = ({ rect, stroke }: Line, clip: Box): Line | null => {
     : null;
 };
 
-const seenLines = (
+const ENDLESS = 1e6;
+
+const ends = (flow: string, ranges: boolean): boolean =>
+  flow !== "visible" && !(ranges && SCROLLABLE.has(flow));
+
+const insideOf = (
+  size: number,
+  whole: number,
+  inner: number,
+  edge: number
+): { from: number; size: number } => {
+  const scale = whole === 0 ? 1 : size / whole;
+
+  return { from: edge * scale, size: size - (whole - inner) * scale };
+};
+
+const limitsOf = (
+  el: Element,
+  place: { frame: Frame | null; slip: Point }
+): Box | null => {
+  const style = getComputedStyle(el);
+
+  if (portal(el) || !clips(style) || el.getClientRects().length > 1) {
+    return null;
+  }
+
+  const shut = penned(style);
+  const across =
+    shut || ends(style.overflowX, el.scrollWidth > el.clientWidth + 1);
+  const down =
+    shut || ends(style.overflowY, el.scrollHeight > el.clientHeight + 1);
+  const box = flatRect(el.getBoundingClientRect(), place.frame, place.slip);
+  const [wide, tall] =
+    el instanceof HTMLElement
+      ? [el.offsetWidth, el.offsetHeight]
+      : [box.width, box.height];
+  const x = insideOf(box.width, wide, el.clientWidth, el.clientLeft);
+  const y = insideOf(box.height, tall, el.clientHeight, el.clientTop);
+
+  return {
+    height: down ? y.size : ENDLESS * 2,
+    left: across ? box.left + x.from : -ENDLESS,
+    top: down ? box.top + y.from : -ENDLESS,
+    width: across ? x.size : ENDLESS * 2,
+  };
+};
+
+const beyond = (inner: Box, outer: Box): boolean =>
+  !within(inner, {
+    height: outer.height + 2,
+    left: outer.left - 1,
+    top: outer.top - 1,
+    width: outer.width + 2,
+  });
+
+const limited = (line: Line, limits: Box): Line | null => {
+  if (beyond(line.stroke, limits)) {
+    return seenPart(line, limits);
+  }
+
+  return beyond(line.rect, limits)
+    ? {
+        ...line,
+        rect: inClip(line.rect, innerClip(limits, line.stroke)) ?? line.rect,
+      }
+    : line;
+};
+
+const cropped = (
+  chain: readonly Element[],
+  lines: readonly Line[],
+  place: { frame: Frame | null; slip: Point }
+): readonly Line[] => {
+  const { frame } = place;
+  const turned =
+    frame === null || frame.turn === 0 ? 0 : chain.indexOf(frame.el);
+  let free: Free = "";
+  let seen = lines;
+
+  for (const el of chain.slice(turned).toReversed()) {
+    const style = getComputedStyle(el);
+
+    if (drags(el, style)) {
+      break;
+    }
+
+    if (heldBy(free, style)) {
+      const limits = limitsOf(el, place);
+
+      free = freeOf(style);
+
+      if (limits !== null && seen.some(({ rect }) => beyond(rect, limits))) {
+        seen = seen.flatMap((line) => limited(line, limits) ?? []);
+      }
+    }
+  }
+
+  return seen;
+};
+
+const trimmed = (
   chain: readonly Element[],
   lines: readonly Line[],
   place: { frame: Frame | null; slip: Point }
@@ -10503,6 +10603,12 @@ const seenLines = (
 
   return seen.length === 0 ? lines : seen;
 };
+
+const seenLines = (
+  chain: readonly Element[],
+  lines: readonly Line[],
+  place: { frame: Frame | null; slip: Point }
+): readonly Line[] => trimmed(chain, cropped(chain, lines, place), place);
 
 const restOf = (
   { el, hushed, stirs }: Scene,

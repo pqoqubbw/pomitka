@@ -367,4 +367,31 @@ describe("world ledger", () => {
 
     expect(verdicts).toStrictEqual(verdicts.map(() => []));
   });
+
+  it.each([
+    { moves: false, name: "rests", tier: "certain" },
+    { moves: true, name: "never rests", tier: "review" },
+  ])(
+    "judges a small target beside a neighbor that $name",
+    ({ moves, tier }) => {
+      document.body.innerHTML = `<div style="position: relative; height: 100px; margin-left: 200px"><button id="small" aria-label="step" style="position: absolute; left: 0; top: 0; width: 20px; height: 20px; padding: 0; border: 0"></button><button id="wide" aria-label="slide" style="position: absolute; left: -150px; top: 20px; width: 300px; height: 40px; padding: 0; border: 0"></button></div>`;
+
+      const { ctx, observer } = setup();
+      const wide = document.querySelector<HTMLElement>("#wide");
+      const steps = target.steps?.(document.body, ctx);
+
+      let step = steps?.next();
+
+      for (let at = 1; step?.done === false; at += 1) {
+        if (moves && wide) {
+          wide.style.translate = `${at}px`;
+        }
+
+        step = steps?.next();
+      }
+
+      observer.disconnect();
+      expect(step?.value).toMatchObject([{ tier }]);
+    }
+  );
 });

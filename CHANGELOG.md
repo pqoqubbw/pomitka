@@ -125,6 +125,17 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `non-text-contrast` asks about an icon in a row of social links when its link is unfinished, such as an empty `mailto:` in the footer of navyteams.com. It may be a logo, which WCAG exempts.
 - `contrast` no longer brings back a failure it measured on text off screen and never reported. On a slow computer, rows that a script moves while the page scrolls could fail at 1:1 for a moment.
 - `contrast` no longer judges a text at rest by pictures drawn while it was moving faster than pomitka could follow. White labels on dark cards could fail at 1:1 for a few seconds after the cards came to rest.
+- `link-in-text` no longer skips a whole page because the class of its `<body>` mentions a breadcrumb. WordPress themes such as Avada add one, and links marked by color alone passed on hellhades.com.
+- `name` asks about a link or button named only by one letter that a font of its own draws as an icon, whatever the font is called, unless the page sets words in the same font. On guydemarle.com a screen reader reads the calendar button as "a".
+- `contrast` keeps its question about header text over an empty picture slot when a full check runs while the page is scrolled. Over a dark section it used to turn into a failure at 1:1.
+- `contrast` asks less about words above a sticky bar that is a custom element with `display: flex` or `grid`. The bar can't rise over them, so 15 questions in the header of 99bikes.com.au are gone.
+- Checks no longer break on pages whose old scripts replace `String.prototype.replaceAll`. On autojournal.cz pomitka failed 29 headings as empty although they had text. The extension and the CLI were not affected.
+- `target` asks instead of failing a small link when a header icon goes to the same page but something may cover that icon. On lafeemaraboutee.fr the answer for a footer link changed on scroll.
+- Faded slides of a carousel that is ready to move, such as a Swiper row under an edge fade, get a question instead of a sure failure, unless the text fails without the fade too.
+- `link-in-text` no longer takes a text shadow for a cue when the text around the link has the same shadow. An old font smoothing trick puts one on the whole page, as on swiatksiazki.pl.
+- `contrast` judges only the part of a text that shows when a box cuts through it, as on a carousel slide at the edge of the page. It used to read the empty space past the edge too, and a white title over a dark photo on spigen.com failed at 1:1.
+- `contrast` keeps its answer for a text in a `content-visibility: auto` section after the section scrolls out of view. On lalsace.fr 39 texts in a scrolling list went from a failure back to a question.
+- `contrast` asks about text over a photo that has loaded while its lazy loader still keeps it at `opacity: 0`. On mercipourlinfo.fr white captions failed on the card color until the photo faded in.
 
 ## 0.0.4 (2026-12-26)
 

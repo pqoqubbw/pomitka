@@ -31,7 +31,7 @@ type Pill = {
 };
 
 const numberOf = (text: string): number =>
-  Number(text.replaceAll(/\D/gu, "")) || 0;
+  Number(text.replace(/\D/gu, "")) || 0;
 
 const settle = (node: Element): void => {
   for (const animation of node.getAnimations()) {

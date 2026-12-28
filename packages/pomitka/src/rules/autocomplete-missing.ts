@@ -151,8 +151,8 @@ const FIELDS = "input, select, textarea";
 
 const spaced = (text: string): string =>
   text
-    .replaceAll(CAMEL, "$<lower> $<upper>")
-    .replaceAll(SEPARATORS, " ")
+    .replace(CAMEL, "$<lower> $<upper>")
+    .replace(SEPARATORS, " ")
     .toLowerCase();
 
 const typeOf = (el: Element): string | null => {

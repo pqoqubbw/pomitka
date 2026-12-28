@@ -138,7 +138,7 @@ const stretchOf = (el: Element): number | null => {
   }
 
   return Number.isFinite(stretch) &&
-    raw.replaceAll(TRANSFORM, "").replaceAll(/[\s,]/gu, "") === ""
+    raw.replace(TRANSFORM, "").replace(/[\s,]/gu, "") === ""
     ? stretch
     : null;
 };

@@ -20,7 +20,7 @@ const valueText = (code: string): string => {
 
   return wide === undefined
     ? value
-    : `${wide.space} ${(wide.channels ?? "").replaceAll(/\b0(?=\.)/gu, "")}`;
+    : `${wide.space} ${(wide.channels ?? "").replace(/\b0(?=\.)/gu, "")}`;
 };
 
 const sayOf = (issue: Issue, rule: Rule, evidence: Evidence): string => {

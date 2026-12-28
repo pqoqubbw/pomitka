@@ -1,3 +1,4 @@
+import type { RuleContext } from "../types";
 import { flatParentOf } from "./el";
 import { leadingNumber } from "./number";
 
@@ -210,9 +211,21 @@ const overflows = (section: Element): boolean => {
 const mayResize = (section: Element): boolean =>
   (!isLaid(section) && isPlaceholder(section)) || overflows(section);
 
+const newSections = (): Map<Element, boolean> => new Map();
+
+const resizes = (section: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("skipped:resizes", newSections);
+  const resized = known.get(section) ?? mayResize(section);
+
+  known.set(section, resized);
+
+  return resized;
+};
+
 const outgrown = (
   el: Element,
-  rectNow: () => DOMRect = () => el.getBoundingClientRect()
+  rectNow: () => DOMRect,
+  ctx: RuleContext
 ): Outgrown | null => {
   if (typeof el.checkVisibility !== "function") {
     return null;
@@ -234,7 +247,7 @@ const outgrown = (
   for (let node = flatParentOf(boxed); node; node = flatParentOf(node)) {
     const box = lazyBox(node);
 
-    if (box !== null && !stays(node, box, rect)) {
+    if (box !== null && !stays(node, box, rect) && resizes(node, ctx)) {
       return { rect, section: node };
     }
   }
@@ -276,4 +289,12 @@ const stretched = (lazy: Element): boolean => {
   );
 };
 
-export { boxHolds, boxless, mayResize, outgrown, skippedIn, stretched };
+export {
+  boxHolds,
+  boxless,
+  mayResize,
+  outgrown,
+  resizes,
+  skippedIn,
+  stretched,
+};

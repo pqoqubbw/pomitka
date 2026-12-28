@@ -826,6 +826,12 @@ const LINK: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "certain" },
+    html: '<div style="background:#fff;transform:translateY(0)"><p style="color:rgba(0,0,0,.87)">read the <a id="a" href="#x" style="color:rgba(0,0,238,.9);text-decoration:none">guide</a> before you start</p></div>',
+    name: "see-through colors in a block that has slid into place",
+    why: "WCAG 1.4.1 F73: an identity transform moves nothing, so the page behind the text is known",
+  },
+  {
+    expect: { "#a": "certain" },
     html: '<p style="color:#202122;background:#fff">see the <a id="a" href="#x" style="color:#0645ad;text-decoration:none">article</a> on history</p>',
     name: "wiki-style link colors",
     why: "WCAG 1.4.1 F73: 1.89:1",
@@ -865,6 +871,18 @@ const LINK: readonly EdgeCase[] = [
     html: '<p style="color:#000">read the <a id="a" href="#x" style="color:#0000ee;text-decoration:none;border-bottom:1px solid currentColor">guide</a> before you start</p>',
     name: "border-bottom cue",
     why: "WCAG 1.4.1: border is a non-color cue",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<p style="color:#000;text-shadow:1px 1px 1px rgba(0,0,0,.004)">read the <a id="a" href="#x" style="color:#3e3d3d;text-decoration:none">guide</a> before you start</p>',
+    name: "swiatksiazki.pl shadow on all text",
+    why: "WCAG 1.4.1 F73: 1.93:1, and the text around the link has the same shadow",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<p style="color:#000">read the <a id="a" href="#x" style="color:#0000ee;text-decoration:none;text-shadow:0 1px 2px #888">guide</a> before you start</p>',
+    name: "shadow on the link only",
+    why: "WCAG 1.4.1: a shadow the text lacks is a non-color cue",
   },
   {
     expect: { "#a": "safe" },
@@ -1027,7 +1045,21 @@ const BOUNDARY: readonly EdgeCase[] = [
   },
 ];
 
+const FIELDS = ["text", "search", "email", "url", "tel", "password", "number"];
+
 const PLACEHOLDER: readonly EdgeCase[] = [
+  {
+    expect: Object.fromEntries(FIELDS.map((type) => [`#${type}`, "certain"])),
+    html: `<style>.f { background: #fff; } .f::placeholder { color: #aaa; }</style>${FIELDS.map((type) => `<input id="${type}" class="f" type="${type}" aria-label="${type}" placeholder="for example 12">`).join("")}`,
+    name: "a pale placeholder in every kind of text field",
+    why: "WCAG 1.4.3: 2.32:1 in each of them",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<input id="a" aria-label="Email" placeholder="you@example.com" style="background:#ccc;color:#000;border:0">',
+    name: "a gray field that keeps the browser's own placeholder color",
+    why: "the browser picks the text color and the page picks the background",
+  },
   {
     expect: { "#t": "none" },
     html: '<input id="t" aria-label="Digit 1" placeholder="○" style="width:32px"><style>#t{color:#111;background:#fff}#t::placeholder{color:#ddd}</style>',

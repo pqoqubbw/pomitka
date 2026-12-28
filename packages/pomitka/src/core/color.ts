@@ -641,7 +641,7 @@ const parseFresh = (input: string): ParsedColor | null => {
   }
 
   const [main = "", alphaToken] = (groups?.inner ?? "")
-    .replaceAll(COMMA, " ")
+    .replace(COMMA, " ")
     .split("/");
   const channels = main.trim().split(WHITESPACE);
   const alpha = parseAlpha(alphaToken?.trim() ?? channels[3]);

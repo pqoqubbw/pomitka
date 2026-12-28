@@ -355,6 +355,55 @@ describe("pinned layers and moving cards on real sites", () => {
     }
   );
 
+  it("keeps asking about a sticky header over an empty slot after a full check over a dark section", async () => {
+    document.body.innerHTML = `
+      <header style="position: sticky; top: 0; height: 60px">
+        <div style="position: absolute; inset: 0"></div>
+        <p data-expect="contrast:review" style="position: relative; margin: 0; font: 16px/40px Arial; color: rgb(255, 255, 255)">Bar words</p>
+      </header>
+      <main style="background: rgb(255, 255, 255)">
+        <div style="height: 500px"></div>
+        <section style="height: 3000px; background: rgb(17, 17, 17)"></section>
+      </main>`;
+
+    const running = await audit("aa", [contrast]);
+
+    engine = running;
+
+    expect(mismatches(running, "aa")).toStrictEqual([]);
+
+    window.scrollTo(0, 900);
+    await nextFrame();
+    running.rescan();
+    await drawn(running);
+
+    expect(mismatches(running, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["flex", ""],
+    ["block", "contrast:review"],
+  ])(
+    "knows how far a sticky custom element shown as %s can rise under the words above it (99bikes.com.au)",
+    async (display, expected) => {
+      document.body.innerHTML = `
+        <div style="height: 50px"></div>
+        <header style="position: relative; z-index: 20; background: rgb(220, 36, 30)">
+          <div style="display: grid; padding: 6px 0">
+            <div style="z-index: 1"><span data-expect="${expected}" style="font: 900 16px/16px Arial; color: rgb(255, 255, 255)">Workshop</span></div>
+          </div>
+          <store-finder style="display: ${display}; position: sticky; top: 165px; background: rgb(255, 255, 255)"><span style="font: 16px/40px Arial; color: rgb(17, 17, 17)">Preferred store</span></store-finder>
+          <div style="height: 1px"></div>
+        </header>
+        <div style="height: 4000px"></div>`;
+
+      engine = await audit("aa", [contrast]);
+      await drawn(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("compares a fixed header with a sticky bar only where the scroll box around the bar is (buildwithfern.com)", async () => {
     document.body.innerHTML = `
       <div style="padding-top: 500px; background: rgb(240, 240, 240)">

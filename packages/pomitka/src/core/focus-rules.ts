@@ -19,10 +19,7 @@ const OTHER_PSEUDO_ELEMENT =
 const matchedBy = (selector: string): Element[] | null => {
   try {
     return [
-      ...DOC.querySelectorAll(
-        document,
-        selector.replaceAll(PSEUDO_ELEMENT, "")
-      ),
+      ...DOC.querySelectorAll(document, selector.replace(PSEUDO_ELEMENT, "")),
     ];
   } catch {
     return null;
@@ -38,9 +35,9 @@ const ruleIsSafe = (
     return true;
   }
 
-  const pseudo = selector.replaceAll(PSEUDO_ELEMENT, "") !== selector;
+  const pseudo = selector.replace(PSEUDO_ELEMENT, "") !== selector;
 
-  if (OTHER_PSEUDO_ELEMENT.test(selector.replaceAll(PSEUDO_ELEMENT, ""))) {
+  if (OTHER_PSEUDO_ELEMENT.test(selector.replace(PSEUDO_ELEMENT, ""))) {
     return false;
   }
 
@@ -54,7 +51,7 @@ const ruleIsSafe = (
     return true;
   }
 
-  const unfocused = matchedBy(selector.replaceAll(FOCUS_PSEUDO, NEVER));
+  const unfocused = matchedBy(selector.replace(FOCUS_PSEUDO, NEVER));
 
   if (unfocused === null) {
     return false;

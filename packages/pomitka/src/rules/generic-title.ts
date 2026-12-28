@@ -31,7 +31,7 @@ const VITE = /^vite(?: app|(?: \+ [a-z0-9]+)+)$/u;
 const SPACE = /\s+/gu;
 
 const normalize = (text: string): string =>
-  text.toLowerCase().replaceAll(SPACE, " ").trim();
+  text.toLowerCase().replace(SPACE, " ").trim();
 
 const check = (el: Element): Finding | null => {
   const raw = DOC.title(el.ownerDocument).trim();

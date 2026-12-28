@@ -331,7 +331,7 @@ const textOf = (el: Element, max = 32): string => {
     }
   }
 
-  text = text.replaceAll(/\s+/gu, " ").trim();
+  text = text.replace(/\s+/gu, " ").trim();
 
   return truncate(text, max);
 };

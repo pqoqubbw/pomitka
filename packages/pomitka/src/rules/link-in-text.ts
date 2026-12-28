@@ -58,7 +58,7 @@ const PLAIN = "link-in-text:plain";
 const RECTS = "link-in-text:rects";
 
 const SKIPPED_PLACES =
-  'nav, menu, [role="navigation"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"], [aria-label*="breadcrumb" i], [class*="breadcrumb" i]';
+  'nav, menu, [role="navigation"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"], [aria-label*="breadcrumb" i], [class*="breadcrumb" i]:not(html, body)';
 
 const EMBEDDED =
   "img, svg, picture, video, canvas, object, embed, iframe, input, button, select, textarea, math";
@@ -330,7 +330,7 @@ const hasCue = (
   hasBorder(style, backdrop) ||
   (style.outlineStyle !== "none" && leadingNumber(style.outlineWidth) > 0) ||
   visibleShadow(style.boxShadow) ||
-  visibleShadow(style.textShadow) ||
+  (style.textShadow !== text.textShadow && visibleShadow(style.textShadow)) ||
   style.backgroundImage !== "none" ||
   differs(style.backgroundColor, backdrop) ||
   hasPseudo(el, "::before") ||

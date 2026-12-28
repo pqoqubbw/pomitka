@@ -1260,16 +1260,18 @@ const roversOver = (el: Element, text: Element): readonly Element[] => {
 const movedBy = (el: Element, s: CSSStyleDeclaration): Moved | null => {
   const inline = placedInline(el);
   const held = TRACK.test(s.willChange);
-  const eased =
-    !STILL.test(s.transitionDuration) && TRACK.test(s.transitionProperty);
+  const named = TRACK.test(s.transitionProperty);
+  const timed = !STILL.test(s.transitionDuration);
+  const eased = named && timed;
+  const ready = named && !timed && s.transform !== "none";
 
-  if (!inline && !held && !eased) {
+  if (!inline && !held && !eased && !ready) {
     return null;
   }
 
   const by: [number, number] =
     shifted(s) && !centered(el, s) ? shiftOf(el, s) : [0, 0];
-  const posed = eased && (inline || s.translate !== "none");
+  const posed = ready || (eased && (inline || s.translate !== "none"));
 
   const hintFor = (offset: number, sure: boolean): Slide => {
     if (Math.abs(offset) > 1 || (sure && inline)) {
@@ -3968,6 +3970,10 @@ const pullsInside = (el: Element): boolean => {
 };
 
 const pullsBack = (el: Element, last: boolean): boolean => {
+  if (!FLOWS.has(getComputedStyle(el).display)) {
+    return false;
+  }
+
   if (hidesKids(el) || pseudoPulls(el)) {
     return true;
   }
@@ -3990,7 +3996,7 @@ const pullsBack = (el: Element, last: boolean): boolean => {
       const flows = FLOWS.has(s.display);
 
       if (kid.getBoundingClientRect().height > 0) {
-        return flows && pullsBack(kid, last);
+        return pullsBack(kid, last);
       }
 
       if (flows && pullsInside(kid)) {
@@ -6957,9 +6963,10 @@ const spillsBefore = (node: Element, section: Element): boolean => {
 const pastLazy = (
   el: Element,
   rect: DOMRect,
-  harmless: Harmless | null
+  harmless: Harmless | null,
+  ctx: RuleContext
 ): Harmless | null => {
-  const section = outgrown(el, () => rect)?.section ?? skippedIn(el);
+  const section = outgrown(el, () => rect, ctx)?.section ?? skippedIn(el);
 
   if (section === null) {
     return harmless;
@@ -6983,7 +6990,7 @@ const overlapped = (
   spread: boolean,
   whole: boolean
 ): boolean => {
-  const harmless = pastLazy(el, full, given);
+  const harmless = pastLazy(el, full, given, ctx);
   const self = kinOf([el], inner, spread);
   const kin = kinWith(el, allowed, self);
   const index = indexOf(ctx);

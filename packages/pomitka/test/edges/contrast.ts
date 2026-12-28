@@ -1012,6 +1012,30 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "loaders keep the address in attributes of their own, with or without data-",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazyload block" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
+    name: "mercipourlinfo.fr caption over a loaded photo its lazy loader still hides",
+    why: "the loader shows the photo once the card scrolls into view",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazy not-loaded" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
+    name: "caption over a hidden photo whose loader marks it as not loaded",
+    why: "the class ends in loaded but says the photo is still to come",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazyloaded block" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
+    name: "caption over a photo that stays hidden after its lazy loader is done",
+    why: "the photo is not painted, so the text sits on the card",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazy entered loaded" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
+    name: "caption over a photo for hover that vanilla-lazyload has loaded",
+    why: "this loader keeps its first class and adds loaded next to it",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<div style="position:relative;width:600px;height:200px;background:#f7f8fa"><img alt="a.jpg" title="a.jpg" onerror="this.src='/a.jpg'" style="width:100%;height:100%;opacity:0"><h2 id="t" style="position:absolute;left:20px;top:20px;margin:0;font:30px Arial;color:#fff">Essay title</h2></div>`,
     name: "heading over an image without an address",

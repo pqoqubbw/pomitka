@@ -892,7 +892,7 @@ const silent = (content: string): boolean => {
 
   return (
     strings.length > 0 &&
-    shown.replaceAll(QUOTED, "").trim() === "" &&
+    shown.replace(QUOTED, "").trim() === "" &&
     strings.every((match) => INVISIBLE.test(match.groups?.text ?? ""))
   );
 };
@@ -3047,7 +3047,7 @@ const insetEnds = (part: string): (Rgba | null)[] => {
 };
 
 const lengthsOf = (part: string): number[] =>
-  (part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []).map((value) =>
+  (part.replace(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []).map((value) =>
     leadingNumber(value)
   );
 
@@ -3156,7 +3156,7 @@ const growthOf = (el: Element): number => {
 const castBy = (shadow: string, grown: number): string =>
   grown === 1
     ? shadow
-    : shadow.replaceAll(
+    : shadow.replace(
         SHADOW_LENGTHS,
         (length) => `${leadingNumber(length) * grown}px`
       );
@@ -3243,7 +3243,7 @@ const filterSpill = (filter: string): { by: number; tones: Tones } => {
   for (const { groups } of filter.matchAll(FILTER_FN)) {
     const args = groups?.args ?? "";
     const [x = 0, y = 0, blur = 0] = (
-      args.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
+      args.replace(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
     ).map(leadingNumber);
 
     if (groups?.name === "blur") {
@@ -3318,7 +3318,7 @@ const dropsOf = (shadow: string): Drop[] =>
     .filter((part) => part !== "none" && !part.includes("inset"))
     .map((part) => {
       const [x = 0, y = 0, blur = 0, spread = 0] = (
-        part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
+        part.replace(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
       ).map(leadingNumber);
 
       return { blur, spread, x, y };
@@ -3328,7 +3328,7 @@ const DROP_SHADOWS =
   /drop-shadow\((?<args>(?:[^()]|\([^()]*(?:\([^()]*\)[^()]*)*\))*)\)/gu;
 
 const filterDrops = (filter: string): Drop[] | null => {
-  if (filter.replaceAll(DROP_SHADOWS, "").trim() !== "") {
+  if (filter.replace(DROP_SHADOWS, "").trim() !== "") {
     return null;
   }
 
@@ -3336,7 +3336,7 @@ const filterDrops = (filter: string): Drop[] | null => {
   let spread = 0;
 
   return [...filter.matchAll(DROP_SHADOWS)].flatMap(({ groups }) =>
-    dropsOf((groups?.args ?? "").replaceAll(COLOR_TOKEN, "")).map((drop) => {
+    dropsOf((groups?.args ?? "").replace(COLOR_TOKEN, "")).map((drop) => {
       blur = Math.hypot(blur, drop.blur);
 
       const cast = { ...drop, blur: blur * 2, spread };
@@ -3445,7 +3445,7 @@ const AT_START: ReadonlySet<string> = new Set([
 
 const tracksOf = (list: string): number[] | null => {
   const sizes = list
-    .replaceAll(/\[[^\]]*\]/gu, " ")
+    .replace(/\[[^\]]*\]/gu, " ")
     .trim()
     .split(SPACES);
 
@@ -4592,7 +4592,7 @@ const poseOf = (
   transform: string,
   size: readonly [number, number]
 ): Shift | null => {
-  const text = transform.replaceAll(
+  const text = transform.replace(
     PERCENT_MOVE,
     (_, axis: string, args: string) =>
       `translate${axis}(${args
@@ -4691,7 +4691,7 @@ const LENGTHS = /(?<count>[+-]?\s*[\d.]+(?:e[+-]?\d+)?)(?<unit>px|%)/giu;
 const lengthsIn = (value: string, size: number): number[] => {
   const parts = [...value.matchAll(LENGTHS)].map(({ groups }) =>
     offsetIn(
-      `${(groups?.count ?? "").replaceAll(/\s/gu, "")}${groups?.unit ?? ""}`,
+      `${(groups?.count ?? "").replace(/\s/gu, "")}${groups?.unit ?? ""}`,
       size
     )
   );
@@ -5388,7 +5388,7 @@ const DRAWN_CONTENT =
   /(?:^|[\s,])(?:url|image|image-set|-webkit-image-set|cross-fade|element|(?:repeating-)?(?:linear|radial|conic)-gradient)\(/u;
 
 const drawsContent = ({ content }: CSSStyleDeclaration): boolean =>
-  DRAWN_CONTENT.test(content.split(" / ")[0]?.replaceAll(QUOTED, "") ?? "");
+  DRAWN_CONTENT.test(content.split(" / ")[0]?.replace(QUOTED, "") ?? "");
 
 const arriving = (style: CSSStyleDeclaration): boolean =>
   drawsContent(style) &&

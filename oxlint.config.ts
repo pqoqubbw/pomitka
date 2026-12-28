@@ -92,6 +92,27 @@ export default defineConfig({
       },
     },
     {
+      files: ["packages/pomitka/src/**"],
+      excludeFiles: ["packages/pomitka/src/cli/**"],
+      rules: {
+        "eslint/no-restricted-properties": [
+          "error",
+          {
+            message:
+              "Old pages replace String#replaceAll with a version that knows no patterns. Use replace with a /g pattern.",
+            property: "replaceAll",
+          },
+          {
+            message:
+              "Prototype.js and MooTools replace Array.from. Use times from core/native.ts or a spread.",
+            object: "Array",
+            property: "from",
+          },
+        ],
+        "unicorn/prefer-string-replace-all": "off",
+      },
+    },
+    {
       files: ["packages/pomitka/src/live/hot.ts"],
       rules: {
         "eslint/prefer-destructuring": "off",
