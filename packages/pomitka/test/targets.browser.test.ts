@@ -451,10 +451,19 @@ describe("targets", () => {
     expect([shown, tiers()]).toStrictEqual([[], want]);
   });
 
-  it("keeps failing a small link after someone closes the open menu at the top and scrolls", async () => {
-    document.body.innerHTML = `
+  it.each([
+    ["sticky", "header { position: sticky; top: 0 }"],
+    [
+      "fixed only while scrolled",
+      ".stuck { position: fixed; top: 0; left: 0; right: 0 }",
+    ],
+  ])(
+    "keeps failing a small link after someone closes the open menu at the top and scrolls, header %s",
+    async (_name, css) => {
+      document.body.innerHTML = `
       <style>
-        header { position: sticky; top: 0; height: 60px; background: #fff }
+        ${css}
+        header { height: 60px; background: #fff }
         header a { display: block; width: 90px; height: 40px }
         .folded nav { opacity: 0 }
       </style>
@@ -462,26 +471,28 @@ describe("targets", () => {
       <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
     `;
 
-    engine = await audit("aa", [target]);
+      engine = await audit("aa", [target]);
 
-    const small = document.querySelector('main a[href="/Alpha"]');
-    const failed = (): boolean =>
-      [...(engine?.issues.values() ?? [])].some(({ el }) => el === small);
-    const seen = [failed()];
+      const small = document.querySelector('main a[href="/Alpha"]');
+      const failed = (): boolean =>
+        [...(engine?.issues.values() ?? [])].some(({ el }) => el === small);
+      const seen = [failed()];
 
-    document.querySelector("header")?.classList.add("folded");
-    await engine.flushNow();
-    seen.push(failed());
-
-    for (const y of [200, 0, 200]) {
-      window.scrollTo(0, y);
-      document.querySelector("main")?.append(document.createElement("a"));
+      document.querySelector("header")?.classList.add("folded");
       await engine.flushNow();
       seen.push(failed());
-    }
 
-    expect(seen).toStrictEqual([false, true, true, true, true]);
-  });
+      for (const y of [200, 0, 200]) {
+        window.scrollTo(0, y);
+        document.querySelector("header")?.classList.toggle("stuck", y > 0);
+        document.querySelector("main")?.append(document.createElement("a"));
+        await engine.flushNow();
+        seen.push(failed());
+      }
+
+      expect(seen).toStrictEqual([false, true, true, true, true]);
+    }
+  );
 
   it("gives two copies of a small link one answer after the menu closes at the top and the page scrolls", async () => {
     document.body.innerHTML = `

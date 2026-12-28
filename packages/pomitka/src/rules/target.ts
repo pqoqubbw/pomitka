@@ -2100,16 +2100,20 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
     return false;
   }
 
-  if (
-    fold.width !== window.innerWidth ||
-    link.checkVisibility(FULLY_SHOWN) ||
-    !inHeader(link, fold, ctx)
-  ) {
+  if (fold.width !== window.innerWidth || link.checkVisibility(FULLY_SHOWN)) {
+    return false;
+  }
+
+  if (fold.state === "open" && window.scrollY <= fold.y) {
+    fold.state = "closed";
+  }
+
+  if (!inHeader(link, fold, ctx)) {
     return false;
   }
 
   if (fold.state === "open") {
-    fold.state = window.scrollY > fold.y ? "folded" : "closed";
+    fold.state = "folded";
   }
 
   return fold.state === "folded";
