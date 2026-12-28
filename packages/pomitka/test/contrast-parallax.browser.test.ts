@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { replayBusy } from "../src/core/replay";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
@@ -221,6 +222,13 @@ describe("a photo that a script slides behind a section", () => {
       ),
     ],
     [
+      "passes a rounded button with its own fill beside a photo that moves (the-ozone-project.com)",
+      section(
+        "transform: translateY(-180px)",
+        `<a href="#x" style="display: inline-block; padding: 4px 40px; border-radius: 14px; background: rgb(10, 50, 100); color: ${WHITE}">About</a>`
+      ),
+    ],
+    [
       "asks about words over a photo centered across that a script holds at its first place",
       slider(
         "left: 50%; transform: translate3d(-50%, 0px, 0px)",
@@ -294,10 +302,12 @@ describe("a photo that a script slides behind a section", () => {
         '<div style="position: absolute',
         '<div id="layer" style="position: absolute'
       );
+
       engine = await audit("aa", [contrast]);
       expect(tiersNow()).toStrictEqual(["certain"]);
 
       await slideTo(moved);
+
       await vi.waitFor(() => {
         expect(tiersNow()).toStrictEqual(["review"]);
       }, 3000);
@@ -307,6 +317,53 @@ describe("a photo that a script slides behind a section", () => {
       expect(tiersNow()).toStrictEqual(["review"]);
     }
   );
+
+  it.skipIf(!REPLAYS)(
+    "keeps asking once the photo has shown a part that hides the words (the-ozone-project.com)",
+    async () => {
+      document.body.innerHTML = slider(
+        "transform: translateY(0px)",
+        IMG,
+        WHITE,
+        ""
+      ).replace(
+        '<div style="position: absolute',
+        '<div id="layer" style="position: absolute'
+      );
+
+      engine = await audit("aa", [contrast]);
+      expect(tiersNow()).toStrictEqual([]);
+
+      await slideTo("translateY(-300px)");
+
+      await vi.waitFor(() => {
+        expect(tiersNow()).toStrictEqual(["review"]);
+      }, 3000);
+
+      await slideTo("translateY(-20px)");
+      await expect.poll(() => replayBusy(), { timeout: 3000 }).toBe(false);
+      await engine.flushNow();
+      expect(tiersNow()).toStrictEqual(["review"]);
+    }
+  );
+
+  it("keeps asking once a photo beside the words has slid under them", async () => {
+    document.body.innerHTML = section(
+      "transform: translateY(-180px)",
+      words(WHITE, "")
+    ).replace(
+      '<div style="position: absolute; left: 0',
+      '<div id="layer" style="position: absolute; left: 0'
+    );
+
+    engine = await audit("aa", [contrast]);
+    expect(tiersNow()).toStrictEqual(["review"]);
+
+    await slideTo("translateY(0px)");
+    await expect.poll(() => replayBusy(), { timeout: 3000 }).toBe(false);
+    await engine.flushNow();
+    expect(tiersNow()).toStrictEqual(["review"]);
+  });
 
   it.skipIf(!REPLAYS)("fails words once the photo has slid in", async () => {
     document.body.innerHTML = slider(
@@ -318,10 +375,12 @@ describe("a photo that a script slides behind a section", () => {
       '<div style="position: absolute',
       '<div id="layer" style="position: absolute'
     );
+
     engine = await audit("aa", [contrast]);
     expect(tiersNow()).toStrictEqual(["review"]);
 
     await slideTo("none");
+
     await vi.waitFor(() => {
       expect(tiersNow()).toStrictEqual(["certain"]);
     }, 3000);

@@ -195,6 +195,7 @@ type Facts = {
   smear: number;
   loading: boolean;
   blank: boolean;
+  roves: boolean;
   sampling: boolean;
   pictures: Picture[];
   even: number;
@@ -267,6 +268,7 @@ type Plan = {
   twin: boolean;
   waits: boolean;
   blank: boolean;
+  roves: boolean;
   sampling: boolean;
   rested: boolean;
   veiled: boolean;
@@ -5877,7 +5879,7 @@ const mediaOf = (
 ): string => {
   const shown = shownIn(node, scene);
 
-  facts.blank ||= wanders(node.el, scene.el);
+  facts.roves ||= wanders(node.el, scene.el);
 
   if (shown === "loading" || shown === "blank") {
     facts.loading = true;
@@ -5947,7 +5949,7 @@ const lifterOf =
     const url = soleUrl(layer.image);
     const read = layer.attachment === "scroll" ? url : undefined;
 
-    facts.blank ||= url !== null && url !== undefined && wanders(el, scene.el);
+    facts.roves ||= url !== null && url !== undefined && wanders(el, scene.el);
 
     const vector = read === undefined ? null : vectorAt(read);
 
@@ -6662,6 +6664,7 @@ const sweptBox = (
   }
 
   around.blank ||= facts.blank;
+  around.roves ||= facts.roves;
 
   const run = runFor(
     node,
@@ -6990,7 +6993,7 @@ const sweptIn = (
       .join("");
   }
 
-  facts.blank ||= node.media && wanders(node.el, scene.el);
+  facts.roves ||= node.media && wanders(node.el, scene.el);
 
   const shown =
     loneCanvas(node) && node.el instanceof HTMLCanvasElement
@@ -7199,12 +7202,12 @@ const noted = (facts: Facts): (() => void) => {
   const pictures = facts.pictures.length;
 
   return () => {
-    const { blank, loading, sampling } = facts;
+    const { blank, loading, roves, sampling } = facts;
 
     facts.hazes.length = hazes;
     facts.pictures.length = pictures;
 
-    Object.assign(facts, before, { blank, loading, sampling });
+    Object.assign(facts, before, { blank, loading, roves, sampling });
   };
 };
 
@@ -8335,6 +8338,7 @@ const newFacts = (): Facts => ({
   masks: 0,
   mixed: false,
   pictures: [],
+  roves: false,
   sampling: false,
   sheer: false,
   mist: 0,
@@ -10259,7 +10263,7 @@ const stagesOf = (
 
 const either = (
   { below, top }: { below: Stage | null; top: Stage },
-  fact: "blank" | "loading" | "sampling" | "wide"
+  fact: "blank" | "loading" | "roves" | "sampling" | "wide"
 ): boolean => top.facts[fact] || below?.facts[fact] === true;
 
 const veils = (style: CSSStyleDeclaration): boolean =>
@@ -10532,7 +10536,8 @@ const drafted = (
   const twin = twinned(scene, ink);
   const shown = lettersIn(scene, letters, { twin, win });
   const waits = either(stages, "loading");
-  const blank = either(stages, "blank");
+  const roves = either(stages, "roves");
+  const blank = roves || either(stages, "blank");
   const sampling = either(stages, "sampling");
   const lines = rects.map((rect) => inWindow(rect, win));
   const glyphs = strokes.map((rect) => inWindow(rect, win));
@@ -10561,6 +10566,7 @@ const drafted = (
     lines,
     need,
     rested: scene.pin === null || atRest(),
+    roves,
     rim: scene.rim,
     sampling,
     top,
@@ -11531,9 +11537,40 @@ const spanned = (
       };
 };
 
+type Roamed = { look: string; outcome: Outcome };
+
+const ROAMED = new WeakMap<Element, Roamed>();
+
+const lowestOf = (
+  el: Element,
+  { ink, need, roves }: Plan,
+  outcome: Outcome | null
+): Outcome | null => {
+  if (!roves) {
+    ROAMED.delete(el);
+
+    return outcome;
+  }
+
+  if (outcome === null || outcome.waits) {
+    return outcome;
+  }
+
+  const look = `${ink.r},${ink.g},${ink.b},${ink.a}|${need}`;
+  const last = ROAMED.get(el);
+
+  if (last?.look === look && last.outcome.worst <= outcome.worst) {
+    return last.outcome;
+  }
+
+  ROAMED.set(el, { look, outcome });
+
+  return outcome;
+};
+
 const finish = (job: Job, found: Outcome | null): void => {
-  const outcome = found ?? job.rough;
   const { el, plan } = job;
+  const outcome = lowestOf(el, plan, found ?? job.rough);
   const before = DONE.get(el);
   const now = performance.now();
   const fresh = before === undefined || now - before.since > RESTLESS_MS;

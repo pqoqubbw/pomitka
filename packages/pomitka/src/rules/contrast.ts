@@ -13780,12 +13780,15 @@ const flooredOver = (
   );
 };
 
+const BESIDE = new WeakMap<Element, Element>();
+
 const besideStage = (
   el: Element,
   chain: readonly Element[],
   ctx: RuleContext
 ): boolean => {
   const text = el.getBoundingClientRect();
+  const words = textExtent(el);
 
   return stagesOf(ctx).some(({ frame, layer, pictures }) => {
     const port = rectOf(frame, ctx);
@@ -13797,8 +13800,8 @@ const besideStage = (
       text.left >= port.right ||
       text.bottom <= port.top ||
       text.top >= port.bottom ||
-      contains(rectOf(layer, ctx), text) ||
-      !pictures.some((picture) => passesBy(picture, textExtent(el), ctx)) ||
+      (BESIDE.get(el) !== layer && contains(rectOf(layer, ctx), text)) ||
+      !pictures.some((picture) => passesBy(picture, words, ctx)) ||
       flooredOver(layer, el, text, ctx)
     ) {
       return false;
@@ -13806,7 +13809,13 @@ const besideStage = (
 
     const root = chain.findIndex((node) => node.contains(layer));
 
-    return !chain.slice(0, root).some((node) => sealsBelow(node, text, ctx));
+    if (chain.slice(0, root).some((node) => sealsBelow(node, words, ctx))) {
+      return false;
+    }
+
+    BESIDE.set(el, layer);
+
+    return true;
   });
 };
 
