@@ -349,10 +349,11 @@ const UNSEEN = "noscript, script, style, template";
 
 const paintsNothing = (leaf: Element): boolean =>
   getComputedStyle(leaf).backgroundImage === "none" &&
-  getComputedStyle(leaf).maskImage === "none" &&
-  ["::before", "::after"].every((pseudo) =>
-    /^(?:none|normal)$/u.test(getComputedStyle(leaf, pseudo).content)
-  );
+  [null, "::before", "::after"].every((pseudo) => {
+    const { backgroundImage, maskImage } = getComputedStyle(leaf, pseudo);
+
+    return maskImage === "none" && !backgroundImage.includes("url(");
+  });
 
 const fillsLater = (leaf: Element): boolean =>
   matchesOf(leaf, LAZY_SLOT) &&
@@ -363,7 +364,9 @@ const fillsLater = (leaf: Element): boolean =>
 
 const holdsOnlyLazySlots = (el: Element): boolean => {
   const leaves = [...el.querySelectorAll("*")].filter(
-    (node) => node.firstElementChild === null && !matchesOf(node, UNSEEN)
+    (node) =>
+      !matchesOf(node, UNSEEN) &&
+      [...node.children].every((child) => matchesOf(child, UNSEEN))
   );
 
   return leaves.length > 0 && leaves.every(fillsLater);

@@ -2001,13 +2001,17 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
 };
 
 type Fold = {
-  folded: boolean;
-  link: WeakRef<Element>;
+  state: "closed" | "folded" | "open";
   width: number;
   y: number;
 };
 
-const FOLDS = new WeakMap<RuleContext, WeakMap<Element, Fold | null>>();
+type Folds = {
+  links: WeakMap<Element, Fold>;
+  twins: WeakMap<Element, WeakRef<Element> | null>;
+};
+
+const FOLDS = new WeakMap<RuleContext, Folds>();
 
 const PINNED = /^(?:fixed|sticky)$/u;
 
@@ -2034,8 +2038,11 @@ const pinOf = (el: Element, ctx: RuleContext): Element | null => {
   return pin;
 };
 
-const foldsOf = (ctx: RuleContext): WeakMap<Element, Fold | null> => {
-  const folds = FOLDS.get(ctx) ?? new WeakMap<Element, Fold | null>();
+const foldsOf = (ctx: RuleContext): Folds => {
+  const folds = FOLDS.get(ctx) ?? {
+    links: new WeakMap<Element, Fold>(),
+    twins: new WeakMap<Element, WeakRef<Element> | null>(),
+  };
 
   FOLDS.set(ctx, folds);
 
@@ -2043,18 +2050,18 @@ const foldsOf = (ctx: RuleContext): WeakMap<Element, Fold | null> => {
 };
 
 const sawOpen = (t: Entry, twin: Entry, ctx: RuleContext): void => {
-  const folds = foldsOf(ctx);
-  const known = folds.get(t.el);
+  const { links, twins } = foldsOf(ctx);
 
-  if (known === null) {
+  if (twins.get(t.el) === null) {
     return;
   }
 
-  folds.set(t.el, {
-    folded: false,
-    link: new WeakRef(twin.el),
+  twins.set(t.el, new WeakRef(twin.el));
+
+  links.set(twin.el, {
+    state: "open",
     width: window.innerWidth,
-    y: Math.min(known?.y ?? Infinity, window.scrollY),
+    y: Math.min(links.get(twin.el)?.y ?? Infinity, window.scrollY),
   });
 };
 
@@ -2063,7 +2070,7 @@ const FULLY_SHOWN = {
   visibilityProperty: true,
 } as const;
 
-const inHeader = (link: Element, ctx: RuleContext): boolean => {
+const inHeader = (link: Element, fold: Fold, ctx: RuleContext): boolean => {
   const pin = pinOf(link, ctx);
 
   if (pin?.checkVisibility(FULLY_SHOWN) !== true) {
@@ -2072,21 +2079,23 @@ const inHeader = (link: Element, ctx: RuleContext): boolean => {
 
   const { bottom, height } = pin.getBoundingClientRect();
 
-  return height > 0 && bottom * 2 <= window.innerHeight;
+  return (
+    height > 0 && (fold.state === "folded" || bottom * 2 <= window.innerHeight)
+  );
 };
 
 const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
-  const folds = foldsOf(ctx);
-  const fold = folds.get(t.el) ?? null;
-  const link = fold?.link.deref();
+  const { links, twins } = foldsOf(ctx);
+  const link = twins.get(t.el)?.deref();
+  const fold = link && links.get(link);
 
   if (
-    fold === null ||
+    fold === undefined ||
     !(link instanceof HTMLAnchorElement) ||
     !link.isConnected ||
     link.href !== href
   ) {
-    folds.set(t.el, null);
+    twins.set(t.el, null);
 
     return false;
   }
@@ -2094,20 +2103,16 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
   if (
     fold.width !== window.innerWidth ||
     link.checkVisibility(FULLY_SHOWN) ||
-    !inHeader(link, ctx)
+    !inHeader(link, fold, ctx)
   ) {
     return false;
   }
 
-  if (!fold.folded && window.scrollY <= fold.y) {
-    folds.set(t.el, null);
-
-    return false;
+  if (fold.state === "open") {
+    fold.state = window.scrollY > fold.y ? "folded" : "closed";
   }
 
-  fold.folded = true;
-
-  return true;
+  return fold.state === "folded";
 };
 
 const sameLink = (

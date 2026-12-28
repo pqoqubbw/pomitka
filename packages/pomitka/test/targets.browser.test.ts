@@ -483,6 +483,42 @@ describe("targets", () => {
     expect(seen).toStrictEqual([false, true, true, true, true]);
   });
 
+  it("gives two copies of a small link one answer after the menu closes at the top and the page scrolls", async () => {
+    document.body.innerHTML = `
+      <style>
+        header { position: sticky; top: 0; height: 60px; background: #fff }
+        header a { display: block; width: 90px; height: 40px }
+        .folded nav { opacity: 0 }
+      </style>
+      <header><nav><a href="/Alpha">Shop</a></nav></header>
+      <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+      <footer style="padding-bottom: 3000px">${DRAWER_LINKS}</footer>
+    `;
+
+    engine = await audit("aa", [target]);
+    document.querySelector("header")?.classList.add("folded");
+
+    await expect
+      .poll(() =>
+        [...(engine?.issues.values() ?? [])].some(({ el }) =>
+          el.matches('main a[href="/Alpha"]')
+        )
+      )
+      .toBe(true);
+
+    window.scrollTo(0, 2800);
+    await engine.flushNow();
+
+    const small = [
+      ...document.querySelectorAll(
+        'main a[href="/Alpha"], footer a[href="/Alpha"]'
+      ),
+    ];
+    const failed = new Set([...engine.issues.values()].map(({ el }) => el));
+
+    expect(small.map((el) => failed.has(el))).toStrictEqual([true, true]);
+  });
+
   it("fails a small link again after someone closes a menu that held the same link", async () => {
     document.body.innerHTML = `
       <style>

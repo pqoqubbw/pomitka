@@ -217,7 +217,7 @@ const SOCIAL = /social/iu;
 const SOCIAL_DEPTH = 4;
 
 const UNFINISHED =
-  /^(?:|#|https?:(?:\/\/)?|javascript:(?:;|void\(0\);?)?|mailto:|tel:)$/iu;
+  /^(?:|#|https?:(?:\/\/)?|javascript:\s*(?:void\s*\(?0\)?)?;?|mailto:|tel:)$/iu;
 
 const LOGO_WIDTH = 48;
 
@@ -2600,7 +2600,7 @@ const faceUnder = (
 };
 
 const unfinished = (control: HTMLAnchorElement): boolean =>
-  UNFINISHED.test(attrOf(control, "href")?.trim() ?? "");
+  UNFINISHED.test(attrOf(control, "href")?.trim() ?? "none");
 
 const inSocialRow = (control: Element): boolean => {
   if (!(control instanceof HTMLAnchorElement) || !unfinished(control)) {

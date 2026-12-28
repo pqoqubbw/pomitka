@@ -158,6 +158,9 @@ describe("names rules", () => {
       <a href="/d" data-expect="name:review"><div class="lazyload-wrapper"><div class="lazyload-placeholder" style="height: 40px"></div></div></a>
       <a href="/e" data-expect="name:certain"><span class="icon lazy" data-bg="/icon.svg" style="display: block; height: 40px"></span></a>
       <a href="/i" data-expect="name:review" style="display: block"><div class="lazyload-placeholder" style="height: 40px"></div><noscript><img src="/x.jpg" alt="Shoes"></noscript></a>
+      <a href="/k" data-expect="name:review" style="display: block"><div class="lazyload" style="height: 40px"><noscript><img src="/x.jpg" alt="Shoes"></noscript></div></a>
+      <style>.ratio::before { content: ""; display: block; padding-top: 56% }</style>
+      <a href="/l" data-expect="name:review" style="display: block; width: 80px"><div class="lazyload-placeholder ratio"></div></a>
       <a href="/j" data-expect="name:certain"><span class="icon-lazy" style="display: block; width: 16px; height: 16px; background: #000; mask-image: linear-gradient(#000, #000)"></span></a>
       <a href="/g" data-expect="name:certain"><div class="lazyload" data-bgset="/x.jpg" style="height: 40px"></div></a>
       <a href="/h" data-expect="name:certain" style="display: block"><img src="${GIF}" alt="" width="40" height="40"><span class="lazy-placeholder"></span></a>
