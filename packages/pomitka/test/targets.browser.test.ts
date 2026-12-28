@@ -1031,4 +1031,30 @@ describe("targets", () => {
       want
     );
   });
+
+  it.each([
+    [
+      "fails a small link with an empty href that opens something else (kenamobile.it)",
+      "Buy online",
+      ["certain"],
+    ],
+    [
+      "asks about a small link with an empty href and the same name as a larger one",
+      "Call me",
+      ["review"],
+    ],
+  ])("%s", async (_name, other, want) => {
+    document.body.innerHTML = `
+      <a href="#!" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Call me</a>
+      <a href="#!" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Plans</a>
+      <a href="#!" style="display: block; width: 200px; height: 48px; margin-top: 200px">${other}</a>`;
+
+    engine = await audit("aa", [target]);
+
+    expect(
+      [...engine.issues.values()]
+        .filter(({ el }) => el.textContent === "Call me")
+        .map(({ tier }) => tier)
+    ).toStrictEqual(want);
+  });
 });

@@ -1082,13 +1082,37 @@ const fragments = (t: Entry, other: Entry): boolean =>
   blockOf(t.el) === blockOf(other.el) &&
   boxesOf(t).some((a) => boxesOf(other).some((b) => abuts(t, other, a, b)));
 
+const NOWHERE = /^(?:#!?|javascript:.*)$/isu;
+
 const hrefOf = (el: Element): string | null =>
-  el instanceof HTMLAnchorElement ? el.href : null;
+  el instanceof HTMLAnchorElement &&
+  !NOWHERE.test((attrOf(el, "href") ?? "").trim())
+    ? el.href
+    : null;
+
+const nameOf = (el: Element): string => {
+  const own = accessibleName(el);
+
+  return own.unsure ? "" : own.name.trim().toLowerCase();
+};
 
 const sameDestination = (t: Entry, other: Entry): boolean => {
-  const href = hrefOf(t.el);
+  if (!(
+    t.el instanceof HTMLAnchorElement && other.el instanceof HTMLAnchorElement
+  )) {
+    return false;
+  }
 
-  return href !== null && href !== "" && href === hrefOf(other.el);
+  const href = hrefOf(t.el);
+  const theirs = hrefOf(other.el);
+
+  if (href !== null || theirs !== null) {
+    return href !== "" && href === theirs;
+  }
+
+  const names = [nameOf(t.el), nameOf(other.el)];
+
+  return names.includes("") || names[0] === names[1];
 };
 
 const softOf = (t: Entry, other: Entry, reach: number): Soft => {
@@ -2245,12 +2269,6 @@ const touching = (t: Entry, other: Element, limit: number): boolean => {
 
 const controlsOf = (el: Element): string[] =>
   (attrOf(el, "aria-controls") ?? "").split(WHITESPACE).filter(Boolean);
-
-const nameOf = (el: Element): string => {
-  const own = accessibleName(el);
-
-  return own.unsure ? "" : own.name.trim().toLowerCase();
-};
 
 const popupName = (popup: Element): string =>
   (attrOf(popup, "aria-label") ?? "").trim().toLowerCase() || nameOf(popup);
