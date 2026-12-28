@@ -27,11 +27,18 @@ const instant = (rules: readonly Rule[]): boolean =>
 
 const audit = async (
   target: Target,
-  rules: readonly Rule[] = RULES
+  rules: readonly Rule[] = RULES,
+  throwing: ReadonlySet<string> = new Set()
 ): Promise<Engine> => {
+  const errors: unknown[] = [];
   const engine = createEngine({
     ignore: [],
     isOwn,
+    onError: (_message, error, rule) => {
+      if (rule === undefined || !throwing.has(rule)) {
+        errors.push(error);
+      }
+    },
     root: document.body,
     rules,
     target,
@@ -46,6 +53,11 @@ const audit = async (
 
   await done;
   await replayed(engine);
+
+  if (errors.length > 0) {
+    engine.stop();
+    throw errors[0];
+  }
 
   return engine;
 };

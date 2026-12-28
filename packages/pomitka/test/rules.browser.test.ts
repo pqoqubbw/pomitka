@@ -236,7 +236,7 @@ describe("pomitka", () => {
       };
 
       document.body.innerHTML = '<div role="buton">x</div>';
-      engine = await audit("aa", [broken, ...CORE]);
+      engine = await audit("aa", [broken, ...CORE], new Set([broken.meta.id]));
 
       expect(
         [...engine.issues.values()].map((issue) => issue.rule)

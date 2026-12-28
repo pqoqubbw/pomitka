@@ -1045,7 +1045,21 @@ const BOUNDARY: readonly EdgeCase[] = [
   },
 ];
 
+const FIELDS = ["text", "search", "email", "url", "tel", "password", "number"];
+
 const PLACEHOLDER: readonly EdgeCase[] = [
+  {
+    expect: Object.fromEntries(FIELDS.map((type) => [`#${type}`, "certain"])),
+    html: `<style>.f { background: #fff; } .f::placeholder { color: #aaa; }</style>${FIELDS.map((type) => `<input id="${type}" class="f" type="${type}" aria-label="${type}" placeholder="for example 12">`).join("")}`,
+    name: "a pale placeholder in every kind of text field",
+    why: "WCAG 1.4.3: 2.32:1 in each of them",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<input id="a" aria-label="Email" placeholder="you@example.com" style="background:#ccc;color:#000;border:0">',
+    name: "a gray field that keeps the browser's own placeholder color",
+    why: "the browser picks the text color and the page picks the background",
+  },
   {
     expect: { "#t": "none" },
     html: '<input id="t" aria-label="Digit 1" placeholder="○" style="width:32px"><style>#t{color:#111;background:#fff}#t::placeholder{color:#ddd}</style>',
