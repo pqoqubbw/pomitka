@@ -1540,6 +1540,42 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the tile before it shows the text",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div style="width:200px;height:100px;background:#404040;display:grid;place-items:center;-webkit-mask:radial-gradient(circle at 50% 100%,transparent 80px,#000 81px);mask:radial-gradient(circle at 50% 100%,transparent 80px,#000 81px);transform:scale(2);transform-origin:0 0"><p id="t" style="margin:0;font:16px/20px Arial;color:#707070">Lit</p></div>`,
+    name: "word in the hole of a mask on a scaled box",
+    why: "the hole grows with the box and swallows the word",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="width:200px;height:100px;background:#404040;display:grid;place-items:center;-webkit-mask:radial-gradient(circle at 50% 100%,transparent 80px,#000 81px);mask:radial-gradient(circle at 50% 100%,transparent 80px,#000 81px);zoom:2"><p id="t" style="margin:0;font:16px/20px Arial;color:#707070">Lit</p></div>`,
+    name: "word in the hole of a mask on a zoomed box",
+    why: "the hole grows with the box and swallows the word",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="width:200px;height:100px;background:#404040;display:grid;place-items:center;-webkit-mask:linear-gradient(transparent 60px,#000 61px);mask:linear-gradient(transparent 60px,#000 61px);transform:scale(2);transform-origin:0 0"><p id="t" style="margin:0;font:16px/20px Arial;color:#707070">Lit</p></div>`,
+    name: "word above the edge of a pixel fade on a scaled box",
+    why: "the fade grows with the box",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="width:200px;height:100px;background:#404040;-webkit-mask:linear-gradient(#000 60%,transparent) 0 0/0 100% repeat;mask:linear-gradient(#000 60%,transparent) 0 0/0 100% repeat"><p id="t" style="margin:0;font:16px/20px Arial;color:#707070">Lit</p></div>`,
+    name: "card before its mask wipes in from no width",
+    why: "a mask without any size hides the card",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="width:200px;height:100px;background:#404040;display:grid;place-items:center;-webkit-mask:radial-gradient(circle at 50% 50%,transparent 60px,#000 61px) 0 0/200% 100% round;mask:radial-gradient(circle at 50% 50%,transparent 60px,#000 61px) 0 0/200% 100% round;"><p id="t" style="margin:0;font:16px/20px Arial;color:#707070">Lit</p></div>`,
+    name: "mask tile that round shrinks to the box",
+    why: "the shrunk hole sits over the word",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="width:200px;height:100px;background:#404040;display:grid;place-items:center;-webkit-mask:linear-gradient(#000 70%,transparent);mask:linear-gradient(#000 70%,transparent);transform:scale(.9)"><p id="t" style="margin:0;font:16px/20px Arial;color:#707070">Lit</p></div>`,
+    name: "faint word in the solid part of a scaled mask",
+    why: "the fade starts under the word at any scale",
+  },
+  {
     expect: { "#t": "none" },
     html: `<div style="width:350px;height:200px;box-sizing:border-box;background:#404040;-webkit-mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px) -17px 0/34px 100% repeat-x;mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px) -17px 0/34px 100% repeat-x;padding:20px"><p id="t" style="margin:0;font:16px/24px Arial;color:#fff">The complete event platform</p></div>`,
     name: "flicket.io ticket card with a scalloped edge",

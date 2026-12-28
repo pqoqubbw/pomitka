@@ -8,7 +8,7 @@ import {
   WHITE,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { mightBeCovered, outOfReach, paintedPseudos } from "../core/cover";
+import { mightBeCovered, paintedPseudos } from "../core/cover";
 import { DOC } from "../core/doc";
 import {
   cutAway,
@@ -677,11 +677,7 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const found = scan(el, ctx);
 
-  return found === null ||
-    isAriaHidden(el) ||
-    outOfReach(el, el.getBoundingClientRect())
-    ? null
-    : found;
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const headline = (issue: Issue): string =>

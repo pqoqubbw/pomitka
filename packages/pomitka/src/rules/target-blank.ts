@@ -47,10 +47,13 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const { name } = accessibleName(el);
-  const said = [name, attrOf(el, "title") ?? "", describedBy(el, ctx)].join(
-    " "
-  );
+  const { name, parked } = accessibleName(el);
+  const said = [
+    name,
+    parked,
+    attrOf(el, "title") ?? "",
+    describedBy(el, ctx),
+  ].join(" ");
 
   if (SAYS_NEW_TAB.test(said)) {
     return null;

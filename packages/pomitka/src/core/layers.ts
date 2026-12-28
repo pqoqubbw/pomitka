@@ -232,8 +232,11 @@ const regionOf = (
   }
 
   const covering = w >= box.width - SLACK && h >= box.height - SLACK;
+  const larger = w > box.width + SLACK || h > box.height + SLACK;
+  const repeats = wordsOf(repeat);
 
-  return wordsOf(repeat).every((word) => word === "no-repeat") || covering
+  return repeats.every((word) => word === "no-repeat") ||
+    (covering && !(larger && repeats.includes("round")))
     ? { h, w, x, y }
     : null;
 };

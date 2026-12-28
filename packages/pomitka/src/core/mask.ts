@@ -10,6 +10,7 @@ import {
   regionOf,
   stopsAt,
   wordsOf,
+  zeroSized,
 } from "./layers";
 import type { Region } from "./layers";
 import { times, indexed } from "./native";
@@ -535,7 +536,12 @@ const layerRects = (
 
   const tile = regionAt("no-repeat");
   const repeats = repeatsOf(repeat);
+  const empty = tile !== null && (tile.w <= 0 || tile.h <= 0);
   const rects = tile === null ? null : solidRects(inner, tile, round);
+
+  if (empty) {
+    return [];
+  }
 
   return tile === null || repeats === null || rects === null
     ? null
@@ -623,6 +629,88 @@ const opaqueOf = (
   return rects;
 };
 
+const PIXELS = /^[\d.]+px$/u;
+
+type Framed = { box: DOMRect; scale: number; text: DOMRect };
+
+const SIDES = {
+  height: [
+    "paddingTop",
+    "paddingBottom",
+    "borderTopWidth",
+    "borderBottomWidth",
+  ],
+  width: ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"],
+} as const;
+
+const laidOut = (
+  style: CSSStyleDeclaration,
+  side: "height" | "width"
+): number => {
+  const length = style[side];
+
+  if (!PIXELS.test(length)) {
+    return 0;
+  }
+
+  return style.boxSizing === "border-box"
+    ? leadingNumber(length)
+    : SIDES[side].reduce(
+        (sum, name) => sum + leadingNumber(style[name]),
+        leadingNumber(length)
+      );
+};
+
+const SAME_SIZE = 1;
+
+const EVEN_SCALE = 0.02;
+
+const scaleOf = (style: CSSStyleDeclaration, box: DOMRect): number | null => {
+  const width = laidOut(style, "width");
+  const height = laidOut(style, "height");
+
+  if (width <= 0 || height <= 0) {
+    return null;
+  }
+
+  if (
+    Math.abs(width - box.width) <= SAME_SIZE &&
+    Math.abs(height - box.height) <= SAME_SIZE
+  ) {
+    return 1;
+  }
+
+  const across = box.width / width;
+  const down = box.height / height;
+
+  return across > 0 && Math.abs(across / down - 1) <= EVEN_SCALE
+    ? across
+    : null;
+};
+
+const framed = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  text: DOMRect
+): Framed | null => {
+  const scale = scaleOf(style, box);
+
+  if (scale === null || scale === 1) {
+    return scale === null ? null : { box, scale, text };
+  }
+
+  return {
+    box: new DOMRect(0, 0, box.width / scale, box.height / scale),
+    scale,
+    text: new DOMRect(
+      (text.left - box.left) / scale,
+      (text.top - box.top) / scale,
+      text.width / scale,
+      text.height / scale
+    ),
+  };
+};
+
 const localOf = (text: DOMRect, box: DOMRect): Region => ({
   h: text.height,
   w: text.width,
@@ -642,8 +730,6 @@ const CORNERS = [
   "border-bottom-right-radius",
   "border-bottom-left-radius",
 ] as const;
-
-const PIXELS = /^[\d.]+px$/u;
 
 const roundOf = (style: CSSStyleDeclaration, box: DOMRect): number => {
   const half = Math.min(box.width, box.height) / 2;
@@ -679,9 +765,16 @@ const joined = (
 
 const maskClears = (
   style: CSSStyleDeclaration,
-  box: DOMRect,
-  text: DOMRect
+  shown: DOMRect,
+  words: DOMRect
 ): boolean => {
+  const frame = framed(style, shown, words);
+
+  if (frame === null) {
+    return false;
+  }
+
+  const { box, text } = frame;
   const layers = argsOfList(style.maskImage);
   const clips = argsOfList(style.maskClip || "border-box");
 
@@ -734,9 +827,20 @@ const maskIsInert = (
   text: DOMRect,
   scroll: Scroll
 ): boolean => {
-  const rects = opaqueOf(style, box);
+  const frame = framed(style, box, text);
+  const rects = frame === null ? null : opaqueOf(style, frame.box);
 
-  return rects !== null && reaches(rects, localOf(text, box), scroll);
+  if (frame === null || rects === null) {
+    return false;
+  }
+
+  const spanIn = (span: Span | null): Span | null =>
+    span && [span[0] / frame.scale, span[1] / frame.scale];
+
+  return reaches(rects, localOf(frame.text, frame.box), {
+    x: spanIn(scroll.x),
+    y: spanIn(scroll.y),
+  });
 };
 
 type Range = { hi: number; lo: number };
@@ -877,7 +981,10 @@ const maskTruncates = (
   const layers = linearLayers(style.maskImage);
   const [inner] = layers ?? [];
   const layer =
-    inner === undefined || layers?.length !== 1 || !wholeMask(style)
+    inner === undefined ||
+    layers?.length !== 1 ||
+    !wholeMask(style) ||
+    scaleOf(style, box) !== 1
       ? null
       : layerOf(inner, box.width, box.height);
 
@@ -940,11 +1047,18 @@ const spans = (
 
 const scrollFade = (
   style: CSSStyleDeclaration,
-  box: DOMRect,
+  shown: DOMRect,
   axis: Axis,
   seen: DOMRect
 ): boolean => {
-  const text = localOf(seen, box);
+  const frame = framed(style, shown, seen);
+
+  if (frame === null) {
+    return false;
+  }
+
+  const { box } = frame;
+  const text = localOf(frame.text, box);
   const size = axis === "x" ? text.w : text.h;
   const layers = linearLayers(style.maskImage);
 
@@ -997,9 +1111,16 @@ const scrollFade = (
 
 const maskRange = (
   style: CSSStyleDeclaration,
-  box: DOMRect,
-  text: DOMRect
+  shown: DOMRect,
+  words: DOMRect
 ): Range | null => {
+  const frame = framed(style, shown, words);
+
+  if (frame === null) {
+    return null;
+  }
+
+  const { box, text } = frame;
   const layers = linearLayers(style.maskImage);
   const composite = layers === null ? null : compositeOf(style, layers.length);
 
@@ -1020,6 +1141,13 @@ const maskRange = (
   let hi = lo;
 
   for (const [index, inner] of indexed(layers)) {
+    if (zeroSized(cycled(sizes, index, "auto"))) {
+      hi = composite === "add" ? hi : 0;
+      lo = composite === "add" ? lo : 0;
+
+      continue;
+    }
+
     const region = regionOf(
       cycled(sizes, index, "auto"),
       cycled(positions, index, "0px 0px"),
@@ -1054,9 +1182,16 @@ const maskRange = (
 
 const maskHides = (
   style: CSSStyleDeclaration,
-  box: DOMRect,
-  text: DOMRect
+  outer: DOMRect,
+  words: DOMRect
 ): boolean => {
+  const frame = framed(style, outer, words);
+
+  if (frame === null) {
+    return false;
+  }
+
+  const { box, text } = frame;
   const left = Math.max(text.left, box.left);
   const top = Math.max(text.top, box.top);
   const shown = new DOMRect(
@@ -1086,6 +1221,7 @@ const maskHides = (
 
     return (
       repeat.trim() === "no-repeat" ||
+      zeroSized(cycled(sizes, index, "auto")) ||
       (tile !== null && holds(tile, local, -SLACK))
     );
   });
@@ -1238,8 +1374,15 @@ const BORDER_SOURCE = "-webkit-mask-box-image-source";
 
 const maskBounds = (
   style: CSSStyleDeclaration,
-  box: DOMRect
+  shown: DOMRect
 ): DOMRect[] | null => {
+  const frame = framed(style, shown, shown);
+
+  if (frame === null) {
+    return null;
+  }
+
+  const { box, scale } = frame;
   const layers = argsOfList(style.maskImage).map((layer) => layer.trim());
   const border = style.getPropertyValue(BORDER_SOURCE).trim();
 
@@ -1258,7 +1401,12 @@ const maskBounds = (
 
     if (tile !== null) {
       out.push(
-        new DOMRect(box.left + tile.x, box.top + tile.y, tile.w, tile.h)
+        new DOMRect(
+          shown.left + tile.x * scale,
+          shown.top + tile.y * scale,
+          tile.w * scale,
+          tile.h * scale
+        )
       );
     }
   }

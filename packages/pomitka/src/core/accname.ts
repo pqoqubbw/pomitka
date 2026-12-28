@@ -25,7 +25,7 @@ type NameState = {
   visited: Set<Node>;
   depth: number;
   hiddenRef: boolean;
-  parked: boolean;
+  parked: string;
   relocated: Element | null;
   root: Element;
 };
@@ -34,7 +34,7 @@ type NameResult = {
   name: string;
   unsure: boolean;
   crossRoot: boolean;
-  parked: boolean;
+  parked: string;
 };
 
 type Walk = (
@@ -235,6 +235,8 @@ const transformed = (text: string, transform: string): string => {
 const drawsImage = (el: Element): boolean =>
   tagOf(el) === "img" || (isInputLike(el) && el.type === "image");
 
+const UNREAD = " ?";
+
 const pseudoText = (
   el: Element,
   pseudo: "::before" | "::after",
@@ -258,7 +260,9 @@ const pseudoText = (
     getComputedStyle(el).visibility === "visible" &&
     el.checkVisibility()
   ) {
-    state.parked ||= resolved.unsure || HUMAN_TEXT.test(resolved.text);
+    if (resolved.unsure || HUMAN_TEXT.test(resolved.text)) {
+      state.parked += resolved.unsure ? UNREAD : ` ${resolved.text}`;
+    }
 
     return "";
   }
@@ -791,7 +795,7 @@ const accessibleName = (el: Element): NameResult => {
     crossRoot: false,
     depth: 0,
     hiddenRef: false,
-    parked: false,
+    parked: "",
     relocated: null,
     root: el,
     unsure: false,

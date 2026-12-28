@@ -1111,6 +1111,14 @@ const ICONS: readonly EdgeCase[] = [
     why: "a logout icon and an icon in the brand color are no logos: #eee on white",
   },
   {
+    expect: { "#t": "certain" },
+    html: page(
+      `<a href="http://docs.localhost:3000/start" id="t" aria-label="Docs" style="${ICON_BUTTON}color:#ddd">${SOLID}</a>`
+    ),
+    name: "icon that links to another local dev server",
+    why: "every loopback host is the project itself",
+  },
+  {
     expect: { "#t": "review" },
     html: page(
       `<a href="https://lin.ee/hHuq41B" id="t" aria-label="Chat" style="${ICON_BUTTON}color:#00b900">${SOLID}</a>`
