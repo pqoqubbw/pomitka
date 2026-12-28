@@ -3151,8 +3151,16 @@ type Query = {
   self?: { el: Element; island: Island; boxes?: Box[] };
 };
 
-const holdsSticky = (el: Element, ctx: RuleContext): boolean =>
-  indexOf(ctx).pinned.some((pin) => !pin.fixed && el.contains(pin.el));
+const holdsPinned = (el: Element, ctx: RuleContext): boolean =>
+  indexOf(ctx).pinned.some((pin) => {
+    for (let at: Element | null = pin.el; at !== null; at = flatParentOf(at)) {
+      if (at === el) {
+        return true;
+      }
+    }
+
+    return false;
+  });
 
 const below = (painter: Painter, query: Query): boolean =>
   query.after !== -1 &&
@@ -3162,7 +3170,7 @@ const below = (painter: Painter, query: Query): boolean =>
       !painter.fore &&
       (painter.order < query.after
         ? !paintsAbove(painter.el, query.self.el)
-        : !holdsSticky(painter.el, query.ctx) &&
+        : !holdsPinned(painter.el, query.ctx) &&
           paintsOver(query.self.el, painter.el))));
 
 const movedOff = (
@@ -4215,6 +4223,13 @@ const joinsMargins = (block: Element, s: CSSStyleDeclaration): boolean =>
   leadingNumber(s.borderTopWidth) === 0 &&
   leadingNumber(s.paddingTop) === 0;
 
+const setApart = (s: CSSStyleDeclaration): boolean =>
+  !["", "none"].includes(s.contain) ||
+  !["", "normal"].includes(s.containerType) ||
+  s.columnCount !== "auto" ||
+  s.columnWidth !== "auto" ||
+  (s.display === "block" && s.alignContent !== "normal");
+
 const sideBySide = (el: Element, s: CSSStyleDeclaration): boolean => {
   const own = getComputedStyle(el).alignSelf;
 
@@ -4262,7 +4277,12 @@ const pulledTop = (el: Element, block: Element, pull: number): Home => {
   const plain = fore.content === "none" || outOfFlow(fore);
   const clears = fore.display === "table" && leadingNumber(fore.height) === 0;
 
-  if (parentOf(el) !== block || !bareFrom(el, null) || !(plain || clears)) {
+  if (
+    parentOf(el) !== block ||
+    !bareFrom(el, null) ||
+    !(plain || clears) ||
+    setApart(held)
+  ) {
     return { sure: false, top: top + pull };
   }
 

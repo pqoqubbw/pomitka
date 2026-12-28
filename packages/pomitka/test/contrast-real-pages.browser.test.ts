@@ -2348,6 +2348,10 @@ describe("contrast on rows taken from real pages", () => {
       `<style>.fix::before { content: ""; display: table }</style><div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main class="fix"><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div><div style="height: 3000px; background: rgb(255, 255, 255)"></div></main>`,
     ],
     [
+      "a container query parent",
+      `<style>.fix { container-type: inline-size }</style><div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main class="fix"><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div><div style="height: 3000px; background: rgb(255, 255, 255)"></div></main>`,
+    ],
+    [
       "a flex row",
       `<div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main style="display: flex"><div style="width: 100px; height: 3000px; background: rgb(255, 255, 255)"></div><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div></main>`,
     ],

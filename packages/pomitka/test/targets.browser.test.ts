@@ -1117,18 +1117,34 @@ describe("targets", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("asks about small links that a sticky bar of the following block covers at rest", async () => {
-    document.body.innerHTML = `
-      <div style="padding-top: 20px">
-        <a data-expect="target:review" href="/one" aria-label="One" style="position: relative; display: block; width: 16px; height: 16px; background: #222"></a>
-        <a data-expect="target:review" href="/two" aria-label="Two" style="position: relative; display: block; width: 16px; height: 16px; background: #222"></a>
-      </div>
-      <div style="height: 400px; margin-top: -40px; background: #fff"><div style="position: sticky; top: 0; height: 40px; background: #eee"></div></div>`;
+  it.each([
+    [
+      "a sticky bar",
+      `<div style="position: sticky; top: 0; height: 40px; background: #eee"></div>`,
+    ],
+    [
+      "a fixed bar",
+      `<div style="position: fixed; top: 0; left: 0; right: 0; height: 60px; background: #eee"></div>`,
+    ],
+    [
+      "a sticky bar in a shadow root",
+      `<div><template shadowrootmode="open"><div style="position: sticky; top: 0; height: 40px; background: #eee"></div></template></div>`,
+    ],
+  ])(
+    "asks about small links that %s of the following block covers at rest",
+    async (_name, bar) => {
+      document.body.setHTMLUnsafe(`
+        <div style="padding-top: 20px">
+          <a data-expect="target:review" href="/one" aria-label="One" style="position: relative; display: block; width: 16px; height: 16px; background: #222"></a>
+          <a data-expect="target:review" href="/two" aria-label="Two" style="position: relative; display: block; width: 16px; height: 16px; background: #222"></a>
+        </div>
+        <div style="height: 400px; margin-top: -40px; background: #fff">${bar}</div>`);
 
-    engine = await audit("aa", [target]);
+      engine = await audit("aa", [target]);
 
-    expect(mismatches(engine, "aa")).toStrictEqual([]);
-  });
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 
   it("asks about small links that a following text block is pulled over", async () => {
     document.body.innerHTML = `
