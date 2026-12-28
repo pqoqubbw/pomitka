@@ -2089,14 +2089,18 @@ const MEDIA: readonly EdgeCase[] = [
   },
   {
     expect: {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "certain",
       "#t": "review",
       "#u": "review",
       "#v": "certain",
       "#w": "certain",
+      "#x": "review",
     },
-    html: '<style>a,button{color:#111;font:14px sans-serif}</style><nav style="background:#fff"><a id="t" href="#p" style="opacity:0.5;pointer-events:none">Previous</a><span style="opacity:0.5;pointer-events:none"><a id="u" href="#n">Next</a></span><button id="v" type="button" style="opacity:0.5;border:0;background:#fff">More</button><span id="w" style="opacity:0.5;pointer-events:none;font:14px sans-serif;color:#111">Page 1</span></nav>',
+    html: '<style>a,button{color:#111;font:14px sans-serif;border:0;background:#fff}.off{pointer-events:none}.dim{opacity:0.5}</style><nav style="background:#fff"><a id="t" class="off dim" href="#p">Previous</a><span class="off dim"><a id="u" href="#n">Next</a></span><button id="v" type="button" class="dim">More</button><span id="w" class="off dim" style="font:14px sans-serif;color:#111">Page 1</span><span class="dim"><a id="a" class="off" href="#q">First</a></span><a href="#r"><button type="button" class="off"><span id="b" class="dim">Read more</span></button></a><a class="off" href="#s"><span id="c" class="dim" style="pointer-events:auto">Last</span></a><button id="x" type="button" style="opacity:0.5;pointer-events:none">Back</button></nav>',
     name: "shadcn pagination link that is faded and takes no clicks",
-    why: "looks disabled; a button that is only faded still works, and plain text is never disabled",
+    why: "t, u and x look disabled; v, a, b and c still take a click on the text or on the link around it, and plain text is never disabled",
   },
   {
     expect: { "#t": "certain", "#u": "none", "#v": "none" },

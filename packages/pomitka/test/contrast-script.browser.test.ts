@@ -7,6 +7,8 @@ import { audit, sleep } from "./helpers";
 
 const REVEAL = "a script sets its opacity, so it may still be fading in";
 
+const DISABLED = "the text looks disabled, and inactive components are exempt";
+
 const FAINT = "it is almost faded out, so it may still be fading in";
 
 const FADE_STEP_MS = 100;
@@ -15,6 +17,15 @@ const reasons = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}:${issue.reason ?? ""}`)
     .toSorted();
+
+const turnOff = (): void => {
+  const back = document.querySelector<HTMLElement>("#back");
+
+  if (back) {
+    back.style.opacity = "0.5";
+    back.style.pointerEvents = "none";
+  }
+};
 
 describe("contrast while a script keeps changing the opacity", () => {
   let current: Engine | null = null;
@@ -59,6 +70,31 @@ describe("contrast while a script keeps changing the opacity", () => {
       }
     },
     20_000
+  );
+
+  it.each([
+    ["#bbb", "before the first check"],
+    ["#bbb", "after it"],
+    ["#444", "before the first check"],
+    ["#444", "after it"],
+  ])(
+    "takes a %s arrow that a script fades and closes to the pointer %s for a disabled one",
+    async (color, when) => {
+      document.body.innerHTML = `<button id="back" type="button" style="border:0;background:#fff;font:14px sans-serif;color:${color}">Back</button>`;
+
+      if (when === "before the first check") {
+        turnOff();
+      }
+
+      current = await audit("aa", [contrast]);
+      turnOff();
+
+      await vi.waitFor(() => {
+        expect(current && reasons(current)).toStrictEqual([
+          `back:review:${DISABLED}`,
+        ]);
+      }, 3000);
+    }
   );
 
   it.each(["html", "script"])(

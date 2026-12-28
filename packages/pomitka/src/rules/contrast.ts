@@ -14768,14 +14768,17 @@ const failsFaded = (
     return found;
   }
 
+  const off = looksOff(el);
   const last = { ...LAST };
-  const waits = faded.some(
-    ([at, opacity]) =>
-      opacity <= POSED &&
-      offPlace(at) &&
-      shiftOf(at) === "shifted" &&
-      driverOf(at, ctx) !== null
-  );
+  const waits =
+    !off &&
+    faded.some(
+      ([at, opacity]) =>
+        opacity <= POSED &&
+        offPlace(at) &&
+        shiftOf(at) === "shifted" &&
+        driverOf(at, ctx) !== null
+    );
   let full: Finding | null = null;
 
   try {
@@ -14795,6 +14798,10 @@ const failsFaded = (
       }
 
       full = checkWith(el, ctx);
+
+      if (off) {
+        return full?.tier === "certain" ? found : full;
+      }
 
       if (full?.tier !== "certain" || LAST.tinted) {
         return found;

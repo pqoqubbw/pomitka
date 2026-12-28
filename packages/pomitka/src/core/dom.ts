@@ -167,29 +167,24 @@ const isDisabled = (el: Element): boolean =>
 const PRESSABLE = 'a[href], button, [role="button" i], [role="link" i]';
 
 const looksOff = (el: Element): boolean => {
-  const control = closestOf(el, PRESSABLE);
+  let at: Element | null = el;
+  let control = false;
+  let faded = false;
 
-  if (control === null || getComputedStyle(control).pointerEvents !== "none") {
-    return false;
-  }
-
-  let inside = true;
-
-  for (let at: Element | null = el; at; at = parentOf(at)) {
+  for (; at !== null; at = flatParentOf(at)) {
     const { opacity, pointerEvents } = getComputedStyle(at);
 
-    if (!inside && pointerEvents !== "none") {
-      return false;
+    if (pointerEvents !== "none") {
+      break;
     }
 
-    if (Number(opacity) < 1) {
-      return true;
-    }
-
-    inside &&= at !== control;
+    control ||= matchesOf(at, PRESSABLE);
+    faded ||= Number(opacity) < 1;
   }
 
-  return false;
+  return (
+    control && faded && (at === null || flatClosestOf(at, PRESSABLE) === null)
+  );
 };
 
 const isFirstSummary = (el: Element): boolean => {
