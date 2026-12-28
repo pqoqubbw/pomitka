@@ -83,7 +83,7 @@ import { gradientHull, opaqueGradient } from "./hull";
 import { initialOf } from "./initial";
 import { inkRects, inksMeet, lettersMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, GRADIENTS } from "./keywords";
-import { holdRechecks, recheckIn } from "./later";
+import { holdRechecks } from "./later";
 import {
   argsOfList,
   attachedOf,
@@ -348,6 +348,7 @@ type Bounds = { low: Uint8ClampedArray; high: Uint8ClampedArray };
 
 type Job = {
   el: Element;
+  astray: boolean;
   ctx: RuleContext;
   plan: Plan;
   release: () => void;
@@ -356,11 +357,13 @@ type Job = {
   rough: Outcome | null;
 };
 
+type Seen = { best: number; worst: number };
+
 type Done = {
   key: string;
   rested: boolean;
   outcome: Outcome | null;
-  span: { best: number; worst: number } | null;
+  span: Seen | null;
   tries: number;
   since: number;
   last: string;
@@ -418,10 +421,6 @@ const RESTLESS_TRIES = 3;
 const RESTLESS_MS = 5000;
 
 const RESTLESS_HOLD = 10_000;
-
-const ASTRAY_MS = 100;
-
-const ASTRAY_TRIES = 5;
 
 const SLICE_MS = 8;
 
@@ -618,13 +617,11 @@ const IDLE: (() => void)[] = [];
 
 const DONE = new WeakMap<Element, Done>();
 
+const ASTRAY = new WeakMap<Element, Done>();
+
 const WAITING = new WeakMap<Element, Waiting>();
 
 const NUDGED = new WeakSet<Element>();
-
-type Astray = { due: number; tries: number };
-
-const ASTRAY = new WeakMap<Element, Astray>();
 
 const QUEUE: Job[] = [];
 
@@ -11564,15 +11561,16 @@ const spanned = (
 };
 
 const finish = (job: Job, found: Outcome | null): void => {
-  const { el, plan } = job;
+  const { astray, el, plan } = job;
+  const book = astray ? ASTRAY : DONE;
   const outcome = found ?? job.rough;
-  const before = DONE.get(el);
+  const before = book.get(el);
   const now = performance.now();
   const fresh = before === undefined || now - before.since > RESTLESS_MS;
   const waiting = WAITING.get(el);
   const asked = waiting?.key === plan.key ? waiting.asked : new Set([job.ctx]);
 
-  DONE.set(el, {
+  book.set(el, {
     key: plan.key,
     last: plan.key,
     outcome,
@@ -12207,7 +12205,12 @@ const held = (): (() => void) => {
   };
 };
 
-const enqueue = (el: Element, plan: Plan, ctx: RuleContext): void => {
+const enqueue = (
+  el: Element,
+  plan: Plan,
+  astray: boolean,
+  ctx: RuleContext
+): void => {
   for (const stale of QUEUE.filter((job) => job.el === el)) {
     QUEUE.splice(QUEUE.indexOf(stale), 1);
     stale.release();
@@ -12216,6 +12219,7 @@ const enqueue = (el: Element, plan: Plan, ctx: RuleContext): void => {
   WAITING.set(el, { asked: new Set([ctx]), key: plan.key });
 
   QUEUE.push({
+    astray,
     ctx,
     el,
     plan,
@@ -12236,18 +12240,6 @@ const nudge = (el: Element, ctx: RuleContext): void => {
       NUDGED.delete(el);
       nudged(el, ctx);
     }, RESTLESS_MS);
-  }
-};
-
-const lookAgain = (el: Element, ctx: RuleContext): void => {
-  const now = performance.now();
-  const { due, tries } = ASTRAY.get(el) ?? { due: now, tries: 0 };
-
-  if (due <= now) {
-    const wait = ASTRAY_MS * 2 ** Math.min(tries, ASTRAY_TRIES);
-
-    ASTRAY.set(el, { due: now + wait, tries: tries + 1 });
-    recheckIn(ctx, wait, el, tries < ASTRAY_TRIES);
   }
 };
 
@@ -12294,6 +12286,29 @@ const swung = (done: Done | undefined): Outcome | null =>
         waits: false,
       };
 
+const agrees = (one: Seen, other: Seen, need: number): boolean =>
+  (one.best < need && other.best < need) ||
+  (one.worst >= need && other.worst >= need);
+
+const foretold = (
+  done: Done | undefined,
+  astray: Done | undefined,
+  need: number
+): Outcome | null => {
+  const from = performance.now() - RESTLESS_HOLD;
+
+  return done !== undefined &&
+    astray !== undefined &&
+    done.since >= from &&
+    astray.since >= from &&
+    done.tries + astray.tries > RESTLESS_TRIES &&
+    done.span !== null &&
+    astray.span !== null &&
+    agrees(done.span, astray.span, need)
+    ? swung(done)
+    : null;
+};
+
 const SCENE: {
   key: string;
   pending: boolean;
@@ -12336,27 +12351,24 @@ const outcomeOf = (
     return "pending";
   }
 
-  const done = DONE.get(el);
+  const match = [DONE.get(el), ASTRAY.get(el)].find(
+    (done) => done?.key === plan.key
+  );
 
-  if (done?.key === plan.key) {
-    done.rested ||= plan.rested;
+  if (match !== undefined) {
+    match.rested ||= plan.rested;
 
-    if (done.outcome === null || done.rested) {
-      return done.outcome;
+    if (match.outcome === null || match.rested) {
+      return match.outcome;
     }
 
     wakeAtRest(el, ctx);
 
-    return { ...done.outcome, loose: true };
+    return { ...match.outcome, loose: true };
   }
 
-  if (outOfPlace(el, ctx)) {
-    lookAgain(el, ctx);
-
-    return "pending";
-  }
-
-  ASTRAY.delete(el);
+  const astray = outOfPlace(el, ctx);
+  const done = (astray ? ASTRAY : DONE).get(el);
 
   if (restless(el, done, plan.key, ctx)) {
     return swung(done);
@@ -12367,10 +12379,12 @@ const outcomeOf = (
   if (waiting?.key === plan.key) {
     waiting.asked.add(ctx);
   } else {
-    enqueue(el, plan, ctx);
+    enqueue(el, plan, astray, ctx);
   }
 
-  return "pending";
+  return astray
+    ? "pending"
+    : (foretold(done, ASTRAY.get(el), plan.need) ?? "pending");
 };
 
 const replayOf = (

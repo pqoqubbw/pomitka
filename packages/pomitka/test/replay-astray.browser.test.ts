@@ -9,8 +9,11 @@ const CARDS = 24;
 const ENTERING = 4;
 const MOVING_PX = [-110, -115, -120, -125, -130];
 const REST_PX = -140;
-const CARD =
-  '<div style="position: relative; flex: none; width: 100px; height: 40px"><i style="position: absolute; inset: 0; background: #111"></i><p style="position: relative; margin: 0; font: 16px/24px sans-serif; color: #fff">Card</p></div>';
+const FAINT = "#333";
+const READABLE = "#fff";
+
+const cardOf = (color: string): string =>
+  `<div style="position: relative; flex: none; width: 100px; height: 40px"><i style="position: absolute; inset: 0; background: #111"></i><p style="position: relative; margin: 0; font: 16px/24px sans-serif; color: ${color}">Card</p></div>`;
 
 const memoOf = () => {
   const known = new Map<string, unknown>();
@@ -57,40 +60,45 @@ describe("a text that moved away from where the layer index has it", () => {
     document.body.innerHTML = "";
   });
 
-  it("is not judged later by scenes drawn while it was moving", async () => {
-    document.body.innerHTML = `<main style="overflow: hidden; background: #fff"><div style="display: flex; gap: 20px">${CARD.repeat(CARDS)}</div></main>`;
+  it.each([
+    { color: READABLE, expected: [null, null] },
+    { color: FAINT, expected: [null, "certain"] },
+  ])(
+    "is judged at rest by scenes drawn at rest, $color",
+    async ({ color, expected }) => {
+      document.body.innerHTML = `<main style="overflow: hidden; background: #fff"><div style="display: flex; gap: 20px">${cardOf(color).repeat(CARDS)}</div></main>`;
 
-    const row = document.querySelector<HTMLElement>("main > div");
-    const text = document.querySelectorAll("p")[ENTERING];
+      const row = document.querySelector<HTMLElement>("main > div");
+      const text = document.querySelectorAll("p")[ENTERING];
 
-    if (!row || !text) {
-      throw new Error("missing row");
-    }
+      if (!row || !text) {
+        throw new Error("missing row");
+      }
 
-    const { ctx, pass, slice } = setup();
+      const { ctx, pass, slice } = setup();
 
-    contrast.check?.(text, ctx);
-    await replayIdle();
-
-    for (const moved of MOVING_PX) {
-      row.style.transform = `translateX(${moved}px)`;
-      slice.clear();
-      undoable(() => contrast.check?.(text, ctx)).undo();
+      contrast.check?.(text, ctx);
       await replayIdle();
+
+      for (const moved of MOVING_PX) {
+        row.style.transform = `translateX(${moved}px)`;
+        slice.clear();
+        undoable(() => contrast.check?.(text, ctx)).undo();
+        await replayIdle();
+      }
+
+      row.style.transform = `translateX(${REST_PX}px)`;
+      pass.clear();
+      slice.clear();
+
+      const first = tierOf(contrast.check?.(text, ctx));
+
+      await replayIdle();
+      slice.clear();
+
+      expect([first, tierOf(contrast.check?.(text, ctx))]).toStrictEqual(
+        expected
+      );
     }
-
-    row.style.transform = `translateX(${REST_PX}px)`;
-    pass.clear();
-    slice.clear();
-
-    const first = tierOf(contrast.check?.(text, ctx));
-
-    await replayIdle();
-    slice.clear();
-
-    expect([first, tierOf(contrast.check?.(text, ctx))]).toStrictEqual([
-      null,
-      null,
-    ]);
-  });
+  );
 });
