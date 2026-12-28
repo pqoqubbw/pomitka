@@ -6099,6 +6099,8 @@ const keepsRoom = (pin: Element): boolean => {
   );
 };
 
+const PAGE_VIEWS = 2;
+
 const backsPage = (pin: Element, ctx: RuleContext): boolean => {
   if (
     !getComputedStyle(pin).zIndex.startsWith("-") ||
@@ -6119,10 +6121,16 @@ const backsPage = (pin: Element, ctx: RuleContext): boolean => {
     }
   }
 
+  if (host === null) {
+    return true;
+  }
+
+  const { height, width } = host.getBoundingClientRect();
+
   return (
-    host === null ||
-    (fillsView(host.getBoundingClientRect(), ctx) &&
-      ![...host.querySelectorAll(DIALOGS)].some(opens))
+    width >= ctx.win.innerWidth - SLACK &&
+    height >= ctx.win.innerHeight * PAGE_VIEWS &&
+    ![...host.querySelectorAll(DIALOGS)].some(opens)
   );
 };
 

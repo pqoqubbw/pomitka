@@ -297,6 +297,7 @@ describe("structure rules, batch 2", () => {
   it("stays quiet while a script types a heading again (aicerts.ai)", async () => {
     document.body.innerHTML = `
       <h2 id="typed">Get certified</h2>
+      <h2 id="cursor"><span>We build</span><span aria-hidden="true">|</span></h2>
       <h2 id="hidden"><span>Real results</span></h2>
       <h2 id="empty"></h2>`;
 
@@ -310,6 +311,7 @@ describe("structure rules, batch 2", () => {
     const before = failing();
 
     document.querySelector("#typed")?.replaceChildren();
+    document.querySelector("#cursor span")?.replaceChildren();
     document.querySelector("#hidden span")?.setAttribute("aria-hidden", "true");
     await engine.flushNow();
 

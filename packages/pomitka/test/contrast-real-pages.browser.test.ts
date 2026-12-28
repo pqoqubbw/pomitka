@@ -336,8 +336,20 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <footer style="padding: 20px; background: rgb(248, 245, 241)"><a style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
-      <div style="position: relative; z-index: 10; min-height: 100vh"><div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><div role="dialog" aria-modal="true" aria-label="Offer" style="background: rgb(255, 255, 255)"><p style="color: rgb(0, 0, 0)">Join us</p></div></div>`,
+      <div style="position: relative; z-index: 10; min-height: 300vh"><div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><div role="dialog" aria-modal="true" aria-label="Offer" style="background: rgb(255, 255, 255)"><p style="color: rgb(0, 0, 0)">Join us</p></div></div>`,
     name: "a dimmer behind a dialog in a full-height wrapper leaves the page under it alone",
+  },
+  {
+    html: `
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
+      <div role="dialog" aria-modal="true" aria-label="Offer" style="position: relative; z-index: 10; min-height: 300vh"><div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><p style="background: rgb(255, 255, 255); color: rgb(0, 0, 0)">Join us</p></div>`,
+    name: "a dimmer inside a tall dialog leaves the page under it alone",
+  },
+  {
+    html: `
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
+      <div style="position: relative; z-index: 10; min-height: 100vh"><div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><p style="background: rgb(255, 255, 255); color: rgb(0, 0, 0)">Join us</p></div>`,
+    name: "a dimmer in a popup wrapper as tall as the screen leaves the page under it alone",
   },
   {
     html: `

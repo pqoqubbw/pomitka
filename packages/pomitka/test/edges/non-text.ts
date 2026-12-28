@@ -2080,36 +2080,50 @@ const FACES: EdgeCase[] = [
     why: "1.4.11 exempts logos, and a link to a home page is likely one",
   },
   {
-    expect: { "#close": "certain", "#next": "certain", "#play": "certain" },
+    expect: {
+      "#close": "certain",
+      "#hidden": "certain",
+      "#next": "certain",
+    },
     html: page(
-      `<style>.play::before { content: "\\25B8"; color: #ccc }</style>
-      <button id="close" aria-label="Close" style="border:0;background:none;color:#ccc">\u2715</button>
+      `<style>
+        button { border: 0; background: none; color: #ccc }
+        .only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+      </style>
+      <button id="close" aria-label="Close">\u2715</button>
       <a id="next" href="#next" aria-label="Next page" style="color:#aaa">\u203A</a>
-      <button id="play" class="play" aria-label="Expand" style="border:0;background:none"></button>`
+      <button id="hidden"><span aria-hidden="true">\u00D7</span><span class="only">Close</span></button>`
     ),
-    name: "faint symbols as the only content of a control",
+    name: "faint symbols as the only thing a control shows",
     why: "WCAG 1.4.11: a symbol that stands for an action is a graphic and needs 3:1",
   },
   {
-    expect: { "#close": "none", "#faint": "none", "#word": "none" },
+    expect: {
+      "#close": "none",
+      "#faint": "none",
+      "#globe": "none",
+      "#word": "none",
+    },
     html: page(
-      `<button id="close" aria-label="Close" style="border:0;background:none;color:#767676">\u2715</button>
-      <button id="faint" aria-label="Rocket" style="border:0;background:none;color:#ccc">\u{1F680}</button>
-      <button id="word" style="border:0;background:none;color:#ccc">Next \u203A</button>`
+      `<style>button { border: 0; background: none; color: #ccc }</style>
+      <button id="close" aria-label="Close" style="color:#767676">\u2715</button>
+      <button id="faint" aria-label="Rocket">\u{1F680}</button>
+      <button id="globe" aria-label="Language">\u{1F310} <span>\u25BE</span></button>
+      <button id="word">Next \u203A</button>`
     ),
-    name: "a clear symbol, an emoji and an arrow after a word",
-    why: "an emoji has its own colors, and the arrow is part of the text",
+    name: "a clear symbol, an emoji and an arrow after a word or an emoji",
+    why: "an emoji has its own colors, and the arrow is not the only thing to see",
   },
   {
     expect: {
       "#badge": "none",
-      "#counted": "none",
-      "#faded": "none",
+      "#boxed": "none",
+      "#first": "none",
       "#gone": "none",
+      "#item": "none",
       "#lifted": "none",
-      "#none": "none",
       "#picture": "none",
-      "#unseen": "none",
+      "#zero": "none",
     },
     html: page(
       `<style>
@@ -2117,45 +2131,40 @@ const FACES: EdgeCase[] = [
         #badge::before { content: "\\D7"; padding: 4px; border-radius: 50%; background: #000; color: #fff }
         #lifted::after { content: "\\203A"; position: absolute; left: 0; top: 0; color: #fff }
         #picture::before { content: ""; display: inline-block; width: 16px; height: 16px; background: linear-gradient(#000, #000) }
-        #picture::after { content: "/" }
-        #counted { counter-increment: step }
-        #counted::before { content: counter(step); color: #000 }
-        #counted::after { content: "/" }
-        #faded::after { content: "\\2192"; opacity: 0 }
-        #none::after { content: "\\2192"; display: none }
-        #unseen::after { content: "\\2192"; visibility: hidden }
+        #first span { display: inline-block }
+        #first span::first-letter { color: #000 }
       </style>
       <button id="badge" aria-label="Close"></button>
+      <button id="boxed" aria-label="Copy">/<span style="display:inline-block;width:12px;height:12px;outline:2px solid #000"></span></button>
+      <button id="first" aria-label="Open"><span>\u203A</span></button>
+      <button id="gone" aria-label="Menu" style="text-indent:-9999px;overflow:hidden">\u00D7</button>
+      <button id="item" aria-label="List"><span style="display:list-item;margin-left:20px">/</span></button>
       <button id="lifted" aria-label="Next"></button>
-      <button id="picture" aria-label="Home"></button>
-      <button id="counted" aria-label="Step"></button>
-      <button id="faded" aria-label="Go"></button>
-      <button id="none" aria-label="Go on"></button>
-      <button id="unseen" aria-label="Go now"></button>
-      <button id="gone" aria-label="Menu" style="text-indent:-9999px;overflow:hidden">\u00D7</button>`
+      <button id="picture" aria-label="Home">/</button>
+      <button id="zero" aria-label="Shut" style="font-size:0">\u00D7<i style="display:block;width:16px;height:2px;background:#000"></i></button>`
     ),
-    name: "generated symbols with their own plate, beside a picture or not shown",
-    why: "the symbol is not what a person sees against the control's background",
+    name: "symbols with a plate, a marker or a box beside them, or not shown at all",
+    why: "the color of the symbol against the control's background proves nothing here",
   },
   {
     expect: {
-      "#bars": "none",
-      "#label": "none",
-      "#line": "none",
+      "#mask": "none",
+      "#nested": "none",
       "#outline": "none",
+      "#text": "none",
     },
     html: page(
-      `<style>button { border: 0; background: none; color: #ccc } #bars i { display: block; width: 16px; height: 2px; background: #000 }</style>
-      <button id="bars" aria-label="Close" style="font-size:0">\u00D7<i></i><i></i></button>
-      <button id="line" aria-label="Pause">|<span style="display:inline-block;width:16px;height:16px;background:#000"></span></button>
-      <button id="label" aria-label="Continue">\u2192 <x-word><template shadowrootmode="open"><span style="color:#000">Continue</span></template></x-word></button>
+      `<style>button { border: 0; background: none; color: #ccc }</style>
+      <button id="text" aria-label="Continue">\u2192 <x-word><template shadowrootmode="open"><b style="color:#000">Continue</b></template></x-word></button>
+      <button id="nested" aria-label="Go">\u2192 <span><template shadowrootmode="open"><style>:host::before { content: "Go"; color: #000 }</style></template></span></button>
+      <button id="mask" aria-label="Home">/<x-icon><template shadowrootmode="open"><div style="width:16px;height:16px;background:#000"></div></template></x-icon></button>
       <button id="outline" aria-label="Close" style="color:#fff;-webkit-text-stroke:1px #000">\u2715</button>`
     ),
-    name: "a faint symbol beside bars, a box or shadow text that show the action",
-    why: "the control has other visible content, so the symbol alone proves nothing",
+    name: "a symbol beside shadow content, and one with a text stroke",
+    why: "the control shows more than the fill of the symbol",
   },
   {
-    expect: { "#clear": "none", "#shut": "none" },
+    expect: { "#clear": "none", "#shut": "none", "#slot": "certain" },
     html: page(
       `<style>
         button { border: 0; background: none; color: #ccc; font-size: 16px }
@@ -2163,10 +2172,23 @@ const FACES: EdgeCase[] = [
         #shut::before { content: "\\E001"; opacity: 0 }
       </style>
       <button id="clear" aria-label="Close"></button>
-      <button id="shut" aria-label="Open"></button>`
+      <button id="shut" aria-label="Open"></button>
+      <div id="slot" role="button" tabindex="0" aria-label="Play"><template shadowrootmode="open"><slot>Button</slot></template><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 2l14 8-14 8z" fill="#ccc"></path></svg></div>`
     ),
-    name: "icon font glyphs on their own plate and at zero opacity",
-    why: "a glyph is judged against the plate its pseudo-element paints, and an unseen one is not judged",
+    name: "icon font glyphs on their own plate and at zero opacity, and an icon in a slot",
+    why: "a glyph is judged against its own plate, an unseen one is not judged, and slot fallback is not drawn",
+  },
+  {
+    expect: { "#m": "none", "#s": "none" },
+    html: page(
+      `<style>.size { display: inline-block; box-sizing: border-box; width: 32px; height: 32px; border: 1px solid #ddd }</style>
+      <div role="radiogroup" aria-label="Size">
+        <div id="s" class="size" role="radio" aria-checked="false" tabindex="0"><template shadowrootmode="open"><slot>?</slot></template>S</div>
+        <div id="m" class="size" role="radio" aria-checked="false" tabindex="0"><template shadowrootmode="open"><slot>?</slot></template>M</div>
+      </div>`
+    ),
+    name: "radios with words in a slot",
+    why: "the word identifies the radio, whatever the shadow root holds",
   },
 ];
 

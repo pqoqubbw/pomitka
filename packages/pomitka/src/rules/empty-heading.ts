@@ -9,6 +9,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
+import { HUMAN_TEXT } from "../core/keywords";
 import { recheckQuietly } from "../core/later";
 import {
   GLYPH_LINE,
@@ -49,7 +50,12 @@ const spokenOf = (ctx: RuleContext): Spoken => {
 };
 
 const hasWords = (el: Element): boolean =>
-  VISIBLE_TEXT.test(el.textContent ?? "");
+  HUMAN_TEXT.test(el.textContent ?? "");
+
+const showsPicture = (el: Element): boolean =>
+  [...el.querySelectorAll(PICTURES)].some(
+    (picture) => closestOf(picture, '[aria-hidden="true" i]') === null
+  );
 
 const heard = (el: Element, ctx: RuleContext): void => {
   if (hasWords(el)) {
@@ -61,11 +67,7 @@ const retypes = (el: Element, ctx: RuleContext): boolean => {
   const spoken = spokenOf(ctx);
   const since = spoken.get(el);
 
-  if (
-    since === undefined ||
-    hasWords(el) ||
-    el.querySelector(PICTURES) !== null
-  ) {
+  if (since === undefined || hasWords(el) || showsPicture(el)) {
     return false;
   }
 
