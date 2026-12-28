@@ -123,6 +123,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name` finds a link in an image map without a name when the image itself has `alt=""`, as on trainchinese.com. Tab stops on such a link, and a screen reader has nothing to say.
 - `name` asks instead of failing a link that holds only an empty lazy-load placeholder, as on rimac.com. The picture that names it arrives on scroll.
 - `non-text-contrast` asks about an icon in a row of social links when its link is unfinished, such as an empty `mailto:` in the footer of navyteams.com. It may be a logo, which WCAG exempts.
+- `contrast` no longer brings back a failure it measured on text off screen and never reported. On a slow computer, rows that a script moves while the page scrolls could fail at 1:1 for a moment.
 
 ## 0.0.4 (2026-12-26)
 

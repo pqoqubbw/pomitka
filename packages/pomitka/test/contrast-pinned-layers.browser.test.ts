@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { replayIdle } from "../src/core/replay";
 import { contrast } from "../src/rules/contrast";
+import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 
@@ -194,6 +195,52 @@ describe("pinned layers and moving cards on real sites", () => {
       expect(seen).toStrictEqual(["certain", "certain", "none"]);
     }
   );
+
+  it("forgets a failure it measured off screen and did not report", async () => {
+    document.body.innerHTML = `
+      <main style="position: relative; height: 4000px; background: rgb(255, 255, 255)">
+        <i style="position: absolute; top: 0; left: 0; width: 300px; height: 40px; background: rgb(17, 17, 17)"></i>
+        <p style="position: absolute; top: 0; left: 0; margin: 0; font: 16px/24px sans-serif; color: rgb(255, 255, 255)">Readable words</p>
+      </main>`;
+
+    const text = document.querySelector("p");
+    const seen: string[] = [];
+
+    const watched: Rule = {
+      ...contrast,
+      check: (el, ctx) => {
+        const found =
+          contrast.check?.(el, Object.assign(ctx, { parked: () => true })) ??
+          null;
+
+        if (el === text) {
+          seen.push(
+            Array.isArray(found) ? "several" : (found?.tier ?? "nothing")
+          );
+        }
+
+        return found;
+      },
+    };
+
+    const running = await audit("aa", [watched]);
+
+    engine = running;
+
+    const move = async (top: string, filter: string): Promise<void> => {
+      text?.style.setProperty("top", top);
+      document.querySelector("i")?.style.setProperty("filter", filter);
+      running.rescan();
+      await nextFrame();
+      await running.flushNow();
+    };
+
+    await move("3000px", "none");
+    await move("0px", "blur(1px)");
+
+    expect(seen).toContain("nothing");
+    expect(seen).not.toContain("certain");
+  });
 
   it("compares a fixed header with a sticky bar only where the scroll box around the bar is (buildwithfern.com)", async () => {
     document.body.innerHTML = `

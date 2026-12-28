@@ -325,7 +325,7 @@ import {
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
 import { parseTransitions } from "../core/transitions";
-import { dropFrom, keepIn } from "../core/undo";
+import { dropFrom, keepIn, undoable } from "../core/undo";
 import { zoomOf } from "../core/zoom";
 import { hostSet, isTrackedHost } from "../live/hosts";
 import type {
@@ -18111,6 +18111,21 @@ const oncePerSentence = (
   return found;
 };
 
+const tookBack = (
+  el: Element,
+  found: Finding | null,
+  before: Kept | undefined,
+  ctx: RuleContext
+): boolean => {
+  const kept = keptOf(ctx).get(el);
+
+  return (
+    kept !== before &&
+    kept?.found?.tier === "certain" &&
+    found?.tier !== "certain"
+  );
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const at = performance.now();
 
@@ -18120,8 +18135,20 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   LAST.rovers = [];
   clearScene();
 
-  const found = checkLaid(el, ctx);
-  const staged = offstage(el, found, ctx, { at, sure: sureOf(found) });
+  const before = keptOf(ctx).get(el);
+  const { undo, value: found } = undoable(() => checkLaid(el, ctx));
+  const sure = sureOf(found);
+
+  if (tookBack(el, found, before, ctx)) {
+    undo();
+  }
+
+  const staged = offstage(el, found, ctx, { at, sure });
+
+  if (staged !== found) {
+    undo();
+  }
+
   const { key, pending, roves } = SCENE;
 
   return oncePerSentence(
