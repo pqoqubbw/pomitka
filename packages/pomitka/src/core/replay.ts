@@ -14,6 +14,7 @@ import { columnFill } from "./columns";
 import { conjures } from "./conjure";
 import {
   inkOver,
+  outOfPlace,
   slides,
   roversOver,
   tilted,
@@ -82,7 +83,7 @@ import { gradientHull, opaqueGradient } from "./hull";
 import { initialOf } from "./initial";
 import { inkRects, inksMeet, lettersMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, GRADIENTS } from "./keywords";
-import { holdRechecks } from "./later";
+import { holdRechecks, recheckIn } from "./later";
 import {
   argsOfList,
   attachedOf,
@@ -418,6 +419,10 @@ const RESTLESS_MS = 5000;
 
 const RESTLESS_HOLD = 10_000;
 
+const ASTRAY_MS = 100;
+
+const ASTRAY_TRIES = 5;
+
 const SLICE_MS = 8;
 
 const MAX_TALL = 16_384;
@@ -616,6 +621,10 @@ const DONE = new WeakMap<Element, Done>();
 const WAITING = new WeakMap<Element, Waiting>();
 
 const NUDGED = new WeakSet<Element>();
+
+type Astray = { due: number; tries: number };
+
+const ASTRAY = new WeakMap<Element, Astray>();
 
 const QUEUE: Job[] = [];
 
@@ -12230,6 +12239,18 @@ const nudge = (el: Element, ctx: RuleContext): void => {
   }
 };
 
+const lookAgain = (el: Element, ctx: RuleContext): void => {
+  const now = performance.now();
+  const { due, tries } = ASTRAY.get(el) ?? { due: now, tries: 0 };
+
+  if (due <= now) {
+    const wait = ASTRAY_MS * 2 ** Math.min(tries, ASTRAY_TRIES);
+
+    ASTRAY.set(el, { due: now + wait, tries: tries + 1 });
+    recheckIn(ctx, wait, el, tries < ASTRAY_TRIES);
+  }
+};
+
 const restless = (
   el: Element,
   done: Done | undefined,
@@ -12328,6 +12349,14 @@ const outcomeOf = (
 
     return { ...done.outcome, loose: true };
   }
+
+  if (outOfPlace(el, ctx)) {
+    lookAgain(el, ctx);
+
+    return "pending";
+  }
+
+  ASTRAY.delete(el);
 
   if (restless(el, done, plan.key, ctx)) {
     return swung(done);
