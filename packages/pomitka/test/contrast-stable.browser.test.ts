@@ -154,6 +154,62 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it("follows a fixed page layer that turns opaque and back, whatever it was before (wheely.com)", async () => {
+    document.body.innerHTML = `
+      <main style="position:relative;isolation:isolate;height:300vh;background:#ebe3da">
+        <div id="layer" style="position:fixed;inset:0;z-index:-1;background:#fff;opacity:.45"></div>
+        <div style="height:300px"></div>
+      </main>
+      <footer style="padding:20px;background:#f8f5f1"><p id="note" style="margin:0;font:16px/24px sans-serif;color:#7b7473">Available on iOS and Android</p></footer>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    const seen: string[][] = [];
+
+    for (const opacity of ["0.45", "1", "0.45", "0", "1"]) {
+      document
+        .querySelector("#layer")
+        ?.setAttribute(
+          "style",
+          `position:fixed;inset:0;z-index:-1;background:#fff;opacity:${opacity}`
+        );
+      await settle(engine);
+      seen.push(snapshot(engine));
+    }
+
+    const fails = ["note:contrast:certain:"];
+    const asks = [
+      "note:contrast:review:measured on its own background, but another element might cover it",
+    ];
+
+    expect(seen).toStrictEqual([fails, asks, fails, fails, asks]);
+  });
+
+  it("checks the text under a page layer again once a dialog in front of it closes", async () => {
+    document.body.innerHTML = `
+      <main style="position:relative;isolation:isolate;height:300vh;background:#ebe3da">
+        <div id="layer" style="position:fixed;inset:0;z-index:-1;background:#fff;opacity:.45"></div>
+        <div id="offer" role="dialog" aria-modal="true" aria-label="Offer" hidden style="width:200px;height:100px;background:#fff">Join us</div>
+      </main>
+      <footer style="padding:20px;background:#f8f5f1"><p id="note" style="margin:0;font:16px/24px sans-serif;color:#7b7473">Available on iOS and Android</p></footer>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    const seen: string[][] = [];
+
+    for (const shut of [true, false, true]) {
+      document.querySelector("#offer")?.toggleAttribute("hidden", shut);
+      await settle(engine);
+      seen.push([...engine.issues.values()].map(({ el }) => el.id));
+    }
+
+    expect(seen).toStrictEqual([["note"], ["layer"], ["note"]]);
+  });
+
   it("ignores a full-screen fixed backdrop that paints below the content", async () => {
     const backdrop =
       '<div style="position:fixed;inset:0;pointer-events:none;background:#141414"></div>';

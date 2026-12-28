@@ -6150,17 +6150,27 @@ const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
     return [...pins, ...index.glazes].filter((veil) => dimsWords(veil, ctx));
   });
 
-type Veils = { dim: readonly Element[]; full: readonly Element[] };
+type Veils = {
+  dim: readonly Element[];
+  full: readonly Element[];
+  solid: readonly Element[];
+};
 
 const VEILS = new WeakMap<RuleContext, Veils>();
 
-const NO_VEILS: Veils = { dim: [], full: [] };
+const NO_VEILS: Veils = { dim: [], full: [], solid: [] };
 
 const alike = (one: readonly Element[], other: readonly Element[]): boolean =>
   one.length === other.length && one.every((el, at) => el === other[at]);
 
 const veilsOf = (index: Index): Element[] =>
   index.pinned.flatMap((pin) => (pin.full ? [pin.el] : []));
+
+const paintsSolid = (el: Element): boolean => {
+  const { backgroundColor, opacity } = getComputedStyle(el);
+
+  return opacity === "1" && parseColor(backgroundColor)?.rgba.a === 1;
+};
 
 const stillVeils = (el: Element, ctx: RuleContext): boolean =>
   el.isConnected &&
@@ -6172,7 +6182,9 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
   const before = VEILS.get(ctx) ?? NO_VEILS;
 
   if (index === null) {
-    const gone = before.full.some((el) => !stillVeils(el, ctx));
+    const gone =
+      before.full.some((el) => !stillVeils(el, ctx)) ||
+      before.dim.some((el) => backsPage(el, ctx));
 
     if (gone) {
       VEILS.set(ctx, NO_VEILS);
@@ -6181,15 +6193,22 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
     return gone;
   }
 
-  const now = {
+  const full = veilsOf(index);
+  const now: Veils = {
     dim: veilsOver(ctx).flatMap(({ by, el }) => [by, el]),
-    full: veilsOf(index),
+    full,
+    solid: full.filter(paintsSolid),
   };
 
   VEILS.set(ctx, now);
 
   return (
-    !settled && !(alike(now.full, before.full) && alike(now.dim, before.dim))
+    !settled &&
+    !(
+      alike(now.full, before.full) &&
+      alike(now.dim, before.dim) &&
+      alike(now.solid, before.solid)
+    )
   );
 };
 
