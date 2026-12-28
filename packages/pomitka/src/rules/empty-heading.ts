@@ -9,6 +9,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
+import { recheckIn } from "../core/later";
 import {
   GLYPH_LINE,
   GLYPH_REASON,
@@ -17,26 +18,89 @@ import {
   HIDDEN_WORDS_REASON,
 } from "../core/reasons";
 import { code, note } from "../core/sheet";
-import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "empty-heading";
 
-const VISIBLE_TEXT = /\S/u;
+const RETYPE_MS = 3000;
 
-const ownText = (el: Element): boolean =>
-  !el.hasAttribute("aria-label") &&
-  !el.hasAttribute("aria-labelledby") &&
-  [...el.childNodes].some((node) => {
-    const text =
-      node.nodeType === Node.TEXT_NODE ? (node.textContent ?? "").trim() : "";
+const TIMER_SLACK_MS = 16;
 
-    return VISIBLE_TEXT.test(text) && !GLYPHS.test(text);
+type Blank = { since: number; stop: () => void };
+
+const NAMED = new WeakMap<RuleContext, WeakMap<Element, Blank | null>>();
+
+const namedIn = (ctx: RuleContext): WeakMap<Element, Blank | null> => {
+  const named = NAMED.get(ctx) ?? new WeakMap<Element, Blank | null>();
+
+  NAMED.set(ctx, named);
+
+  return named;
+};
+
+const heard = (el: Element, ctx: RuleContext): void => {
+  const named = namedIn(ctx);
+
+  named.get(el)?.stop();
+  named.set(el, null);
+};
+
+const blankFrom = (el: Element, ctx: RuleContext): Blank => {
+  let cancel = recheckIn(ctx, RETYPE_MS, el, true);
+
+  const blank: Blank = {
+    since: performance.now(),
+    stop: () => {
+      cancel();
+      typing.disconnect();
+    },
+  };
+  const typing = new MutationObserver(() => {
+    if (accessibleName(el).name !== "") {
+      cancel();
+      cancel = recheckIn(ctx, RETYPE_MS, el, false);
+      blank.since = performance.now();
+    }
   });
+
+  typing.observe(el, { characterData: true, childList: true, subtree: true });
+
+  return blank;
+};
+
+const retypes = (el: Element, ctx: RuleContext): boolean => {
+  const named = namedIn(ctx);
+  const known = named.get(el);
+
+  if (known === undefined) {
+    return false;
+  }
+
+  const blank = known ?? blankFrom(el, ctx);
+
+  named.set(el, blank);
+
+  if (performance.now() - blank.since < RETYPE_MS - TIMER_SLACK_MS) {
+    return true;
+  }
+
+  blank.stop();
+
+  return false;
+};
 
 const hasCustomElement = (el: Element): boolean =>
   [...el.querySelectorAll("*")].some((node) => node.localName.includes("-"));
 
-const check = (el: Element): Finding | null => {
+const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     roleOf(el) !== "heading" ||
     isAriaHidden(el) ||
@@ -46,13 +110,11 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  if (ownText(el)) {
-    return null;
-  }
-
   const { name, parked, unsure } = accessibleName(el);
 
   if (name !== "") {
+    heard(el, ctx);
+
     return GLYPHS.test(name) || namedByGlyph(el, name)
       ? { reason: GLYPH_REASON, rule: RULE_ID, tier: "review" }
       : null;
@@ -60,6 +122,10 @@ const check = (el: Element): Finding | null => {
 
   if (hidesWords(el)) {
     return { reason: HIDDEN_WORDS_REASON, rule: RULE_ID, tier: "review" };
+  }
+
+  if (retypes(el, ctx)) {
+    return null;
   }
 
   return unsure || parked || hasCustomElement(el)
@@ -156,4 +222,4 @@ const emptyHeading: Rule = {
   value,
 };
 
-export { emptyHeading };
+export { emptyHeading, RETYPE_MS };

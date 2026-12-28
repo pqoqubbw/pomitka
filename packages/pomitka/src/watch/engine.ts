@@ -283,6 +283,8 @@ const IMPROVE_SPAN_MS = 250;
 const NAME_OWNERS =
   'button, a[href], summary, label, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="treeitem"]';
 
+const HEADINGS = 'h1, h2, h3, h4, h5, h6, [role="heading"]';
+
 const CONTROL =
   'button, a[href], [role="button"], [role="menuitem"], label, input, select';
 
@@ -1497,6 +1499,8 @@ const createEngine = (options: EngineOptions): Engine => {
     if (!el) {
       return;
     }
+
+    markShallow(closestOf(el, HEADINGS));
 
     const owner = closestOf(el, NAME_OWNERS);
 
@@ -4338,6 +4342,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     markShallow(closestOf(el, NAME_OWNERS));
+    markShallow(closestOf(el, HEADINGS));
 
     for (let up = parentOf(el); up && up !== root; up = parentOf(up)) {
       if (store.holds(up)) {

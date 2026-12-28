@@ -5,6 +5,7 @@ import { ariaChildren } from "../src/rules/aria-children";
 import { autocomplete } from "../src/rules/autocomplete";
 import { bodyHidden } from "../src/rules/body-hidden";
 import { dl } from "../src/rules/dl";
+import { emptyHeading, RETYPE_MS } from "../src/rules/empty-heading";
 import { marquee } from "../src/rules/marquee";
 import { metaRefresh } from "../src/rules/meta-refresh";
 import { tdHeaders } from "../src/rules/td-headers";
@@ -291,6 +292,69 @@ describe("structure rules, batch 2", () => {
     document.body.innerHTML = DL_FIXTURE;
     engine = await audit("aa", [dl]);
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("waits before it flags a heading that lost its name, because a script may type it again (aicerts.ai)", async () => {
+    document.body.innerHTML = `
+      <h2 id="empty"></h2>
+      <h2 id="cleared">Orders</h2>
+      <h2 id="cursor"><span class="typed">We build</span><span aria-hidden="true">I</span></h2>
+      <h2 id="hidden"><span>Results</span></h2>
+      <h2 id="linked"><a href="#x"><span>Results</span></a></h2>
+      <h2 id="logo">Acme</h2>
+      <h2 id="retyped">Get certified</h2>
+      <h2 id="unlabeled" aria-label="Orders"></h2>`;
+
+    engine = await audit("aa", [emptyHeading]);
+
+    const failing = (): string[] =>
+      [...(engine?.issues.values() ?? [])].map(({ el }) => el.id).toSorted();
+    const retyped = document.querySelector("#retyped");
+
+    document.querySelector("#cleared")?.replaceChildren();
+    document.querySelector("#cursor .typed")?.replaceChildren();
+    document.querySelector("#hidden span")?.setAttribute("aria-hidden", "true");
+
+    document
+      .querySelector("#linked span")
+      ?.setAttribute("style", "display: none");
+
+    document.querySelector("#logo")?.replaceChildren(new Image());
+    document.querySelector("#logo img")?.setAttribute("alt", "");
+    document.querySelector("#unlabeled")?.removeAttribute("aria-label");
+    retyped?.replaceChildren();
+    await engine.flushNow();
+
+    const erased = failing();
+
+    retyped?.append("Get trained");
+    await engine.flushNow();
+
+    await expect
+      .poll(failing, { timeout: RETYPE_MS * 2 })
+      .toStrictEqual([
+        "cleared",
+        "cursor",
+        "empty",
+        "hidden",
+        "linked",
+        "logo",
+        "unlabeled",
+      ]);
+
+    expect(erased).toStrictEqual(["empty"]);
+  });
+
+  it("rechecks a heading once text arrives in an element inside it", async () => {
+    document.body.innerHTML = `<h2><span></span></h2>`;
+    engine = await audit("aa", [emptyHeading]);
+
+    const before = engine.issues.size;
+
+    document.querySelector("h2 span")?.append("Results");
+    await engine.flushNow();
+
+    expect([before, engine.issues.size]).toStrictEqual([1, 0]);
   });
 
   it("flags aria-hidden on body as certain", async () => {

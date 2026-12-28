@@ -108,6 +108,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `non-text-contrast` asks about an icon that links to a page of another site, because it is most often the logo of that site. The green LINE logo on fujiking.co failed.
 - Contrast reads a mask made of a radial gradient, also a repeated one. Text on a card with round notches or a scalloped edge, such as the ticket on flicket.io, gets a verdict instead of "a mask is applied". A mask on a scaled or zoomed box is read at its real size. Text under a mask that has no size yet, as before a wipe-in animation, no longer fails.
 - `contrast` drops a failure over a picture as soon as the text changes to a color that is readable there. On rho.co, which switches its theme on scroll, dark titles on a light card failed at 1.01:1 for a moment, with the ratio of their old color.
+- `empty-heading` follows the text inside a heading. When a script filled a `<span>` in an empty heading, the failure stayed, and when a script hid the only words, nothing was reported until the next full check. It also waits 3 seconds before it reports a heading that has just lost its name, because a typing effect fills it again, as on aicerts.ai.
+- `non-text-contrast` no longer fails an icon font glyph that is easy to see on the background of its own pseudo-element. It asks when that background is a picture or see-through, and skips a glyph that is not shown.
+- `contrast` no longer takes a fixed layer with a negative `z-index` inside a long page section for the dimmer of an open popup. On wheely.com a white layer that fades on scroll hid a 4.21:1 failure in the footer, and the layer itself was reported as a dimmer.
 
 ## 0.0.4 (2026-12-26)
 

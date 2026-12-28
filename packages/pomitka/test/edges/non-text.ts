@@ -2079,6 +2079,37 @@ const FACES: EdgeCase[] = [
     name: "jenkins.io sponsor icon that links to another site's home page",
     why: "1.4.11 exempts logos, and a link to a home page is likely one",
   },
+  {
+    expect: {
+      "#clear": "none",
+      "#faint": "certain",
+      "#gone": "none",
+      "#half": "review",
+      "#shut": "none",
+      "#tinted": "review",
+    },
+    html: page(
+      `<style>
+        button { border: 0; background: none; color: #ccc; font-size: 16px }
+        button::before { content: "\\E001"; padding: 4px }
+        #clear::before { background: #000; color: #fff }
+        #faint::before { background: #fff }
+        #gone::before { visibility: hidden }
+        #half { opacity: 0.5 }
+        #half::before { background: #1a73e8; color: #fff }
+        #shut::before { opacity: 0 }
+        #tinted::before { background: linear-gradient(#000, #fff) }
+      </style>
+      <button id="clear" aria-label="Close"></button>
+      <button id="faint" aria-label="Open"></button>
+      <button id="gone" aria-label="Next"></button>
+      <button id="half" aria-label="Play"></button>
+      <button id="shut" aria-label="Back"></button>
+      <button id="tinted" aria-label="More"></button>`
+    ),
+    name: "icon font glyphs on a plate of their own pseudo-element, and hidden ones",
+    why: "a glyph is judged against the plate it sits on, and one nobody sees is not judged",
+  },
 ];
 
 const SUITES = {

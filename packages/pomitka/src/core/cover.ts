@@ -51,6 +51,7 @@ import {
   CLEAR,
   commonOf,
   GAUGES,
+  holdsSunk,
   isolates,
   MEDIA,
   namedForTransition,
@@ -6098,13 +6099,51 @@ const keepsRoom = (pin: Element): boolean => {
   );
 };
 
+const PAGE_VIEWS = 2;
+
+const backsPage = (pin: Element, ctx: RuleContext): boolean => {
+  if (
+    !getComputedStyle(pin).zIndex.startsWith("-") ||
+    flatClosestOf(pin, DIALOGS) !== null
+  ) {
+    return false;
+  }
+
+  let host = flatParentOf(pin);
+
+  while (host !== null && !holdsSunk(host)) {
+    host = flatParentOf(host);
+  }
+
+  for (let at = host; at !== null; at = flatParentOf(at)) {
+    if (FREE.has(getComputedStyle(at).position)) {
+      return false;
+    }
+  }
+
+  if (host === null) {
+    return true;
+  }
+
+  const { height, width } = host.getBoundingClientRect();
+
+  return (
+    width >= DOC.documentElement(document).clientWidth - SLACK &&
+    height >= ctx.win.innerHeight * PAGE_VIEWS &&
+    ![...host.querySelectorAll(DIALOGS)].some(opens)
+  );
+};
+
 const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
   ctx.pass("cover:veils", () => {
     const index = indexOf(ctx);
 
     const pins = index.pinned
       .filter(
-        (pin) => (pin.veil || dimsInside(pin, index, ctx)) && !keepsRoom(pin.el)
+        (pin) =>
+          (pin.veil || dimsInside(pin, index, ctx)) &&
+          !keepsRoom(pin.el) &&
+          !backsPage(pin.el, ctx)
       )
       .map(({ el }): Glaze => ({ by: el, el, fore: null }));
 

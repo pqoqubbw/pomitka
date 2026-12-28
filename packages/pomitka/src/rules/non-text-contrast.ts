@@ -291,6 +291,11 @@ const directText = (el: Element): string => {
   return text;
 };
 
+const shownPseudo = (style: CSSStyleDeclaration): boolean =>
+  style.display !== "none" &&
+  style.visibility === "visible" &&
+  style.opacity !== "0";
+
 const pseudoGraphic = (el: Element): Graphic | "text" | null => {
   for (const pseudo of PSEUDOS) {
     const text = pseudoText(el, pseudo);
@@ -300,7 +305,11 @@ const pseudoGraphic = (el: Element): Graphic | "text" | null => {
     }
 
     if (iconFontText(el, text, pseudo)) {
-      return { el, pseudo };
+      if (shownPseudo(getComputedStyle(el, pseudo))) {
+        return { el, pseudo };
+      }
+
+      continue;
     }
 
     if (HUMAN_TEXT.test(text)) {
@@ -2584,6 +2593,57 @@ const mayBeBrand = (control: Element, graphic: Element): boolean =>
   tintsBrand(control, graphic) ||
   inLogoStrip(control);
 
+const pseudoPlate = ({ el, pseudo }: Graphic): Rgba | "unknown" | null => {
+  if (pseudo === null) {
+    return null;
+  }
+
+  const style = getComputedStyle(el, pseudo);
+  const fill = parseColor(style.backgroundColor);
+  const size = leadingNumber(style.fontSize);
+
+  if (style.backgroundImage === "none" && fill?.rgba.a === 0) {
+    return null;
+  }
+
+  return fill === null ||
+    fill.outOfGamut ||
+    fill.rgba.a < 1 ||
+    style.backgroundImage !== "none" ||
+    style.backgroundClip === "text" ||
+    leadingNumber(style.height) < size ||
+    leadingNumber(style.width) < size / 2 ||
+    opacityOf(el, null) * Number(style.opacity) !== 1
+    ? "unknown"
+    : fill.rgba;
+};
+
+const behindIcon = (
+  control: Element,
+  graphic: Graphic,
+  rect: DOMRect,
+  { bg, color, fg }: { bg: Rgba; color: Rgba; fg: Rgba }
+): "clear" | string[] => {
+  const plate = pseudoPlate(graphic);
+  const face = faceUnder(control, graphic.el, rect);
+
+  if (face !== null && face !== "unknown" && contrastRatio(fg, face) >= NEED) {
+    return "clear";
+  }
+
+  if (face !== null) {
+    return [REASONS.children];
+  }
+
+  if (plate === null || (plate !== "unknown" && sameColor(plate, bg))) {
+    return [];
+  }
+
+  return plate !== "unknown" && contrastRatio(color, plate) >= NEED
+    ? "clear"
+    : [REASONS.pseudo];
+};
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -2651,15 +2711,13 @@ const iconFinding = (
     return review(REASONS.mark, data);
   }
 
-  const face = faceUnder(control, graphic.el, rect);
+  const behind = behindIcon(control, graphic, rect, { ...colors, color });
 
-  if (face !== null) {
-    if (face !== "unknown" && contrastRatio(colors.fg, face) >= NEED) {
-      return null;
-    }
-
-    reasons.unshift(REASONS.children);
+  if (behind === "clear") {
+    return null;
   }
+
+  reasons.unshift(...behind);
 
   if (mayBeBrand(control, graphic.el)) {
     reasons.unshift(REASONS.brand);

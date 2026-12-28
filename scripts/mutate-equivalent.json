@@ -72,12 +72,6 @@
     "reason": "step is null only for a text without a box, and such a sample is dropped before the walk reaches a clipping ancestor. The branch did not run once on eight large real pages, so only an invented fixture could reach it."
   },
   {
-    "file": "empty-heading",
-    "kind": "guard",
-    "source": "if (ownText(el)) { return null; }",
-    "reason": "A direct text child with non-space characters always reaches the name from content, so accessibleName returns a non-empty name and the check returns null anyway."
-  },
-  {
     "file": "focus-escape",
     "kind": "guard",
     "source": "if (turn !== presses) { return; } #1",
