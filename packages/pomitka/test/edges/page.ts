@@ -807,6 +807,18 @@ const JUSTIFIED: readonly EdgeCase[] = [
 
 const LINK: readonly EdgeCase[] = [
   {
+    expect: { "#t": "none" },
+    html: `<div style="position:absolute;left:-9999px;top:40px;width:400px"><p style="margin:0;font:16px/24px Arial;color:#222">Read the plan before <a href="/plan" id="t" style="color:#a33;text-decoration:none">the waitlist</a> opens.</p></div>`,
+    name: "shikari.tech link on a slide parked far off the page",
+    why: "nobody can see it until the slide moves in",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="height:60px;overflow:auto"><div style="height:900px"></div><p style="margin:0;font:16px/24px Arial;color:#222">Read the plan before <a href="/plan" id="t" style="color:#a33;text-decoration:none">the waitlist</a> opens.</p></div>`,
+    name: "link below the fold of a scroller",
+    why: "scrolling shows it",
+  },
+  {
     expect: { "#a": "certain" },
     html: '<p style="color:#fff;background:#069;font:15px sans-serif"><a id="a" href="#1" style="color:#9cc754;text-decoration:none">1</a>, <a href="#2" style="color:#9cc754;text-decoration:none">2</a>, <a href="#10" style="color:#9cc754;text-decoration:none">10</a> years ago.</p>',
     name: "metafilter on-this-day digit links",

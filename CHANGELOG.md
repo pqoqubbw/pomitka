@@ -107,6 +107,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name` asks about a button or link whose only text is a CSS tooltip that stays hidden until hover or focus. Browsers leave such text out of the name. The copy buttons on catchdoms.com have no other name, and it reported nothing.
 - `non-text-contrast` asks about an icon that links to a page of another site, because it is most often the logo of that site. The green LINE logo on fujiking.co failed.
 - Contrast reads a mask made of a radial gradient, also a repeated one. Text on a card with round notches or a scalloped edge, such as the ticket on flicket.io, gets a verdict instead of "a mask is applied".
+- `link-in-text` skips links that sit where no scroll can reach, such as slides parked off the page, until they move into view.
 
 ## 0.0.4 (2026-12-26)
 
