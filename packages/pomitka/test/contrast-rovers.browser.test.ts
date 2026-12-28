@@ -253,12 +253,8 @@ describe("a photo that a script moves with the scroll", () => {
   it.skipIf(!REPLAYS)(
     "forgets the question once words that were below the screen at the reveal have scrolled along on it",
     async () => {
-      const below = window.innerHeight - 640 + 20;
-
-      document.body.innerHTML = page("transform: translateY(150px)", DUSK, {
-        height: below + 100,
-        top: below,
-      });
+      document.body.innerHTML = page("transform: translateY(150px)", DUSK);
+      styled("#frame", `margin-top: ${window.innerHeight - 60}px`);
       engine = await audit("aa", [contrast]);
 
       await expect(answer()).resolves.toStrictEqual(["review"]);
