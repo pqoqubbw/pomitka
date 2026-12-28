@@ -201,14 +201,17 @@ const ICON_ROLES = new Set(["button", "link"]);
 
 const CHOICE_ROLES = new Set(["checkbox", "radio", "switch"]);
 
-const LOGO = /(?<!ana|cata|dia|(?<![a-z])b)logo(?!ff|ut)/iu;
+const LOGO = /(?:(?<!ana|cata|dia|ico)logo|Logo|LOGO)(?!ff(?![a-z])|ut)/u;
 
 const BRAND = /brand/iu;
 
-const BRAND_SLOT = /(?:^|[^-]-|_)brand$/iu;
+const BRAND_SLOT =
+  /^(?:(?:app|footer|header|main|menu|nav|navbar|site)[-_]*)?brand$|__brand$/iu;
 
 const LOGO_STRIP =
-  /logos(?![a-z])|logo[-_]?(?:carousel|cloud|grid|marquee|slider|strip|wall)/iu;
+  /(?:(?<!no)[-_]|^)logos(?![a-z])|Logos(?![a-z])|(?:[-_]|^)logo[-_]?(?:carousel|cloud|grid|marquee|slider|strip|wall)(?![a-z])/u;
+
+const LOGO_WIDTH = 48;
 
 const STRIP_DEPTH = 6;
 
@@ -2339,7 +2342,17 @@ const namesBrand = (node: Element, words: RegExp): boolean =>
   namedBy(node, words) ||
   tokensOf(node).some((token) => words.test(token) && !COLOR_CLASS.test(token));
 
+const tintsBrand = (control: Element, graphic: Element): boolean =>
+  control instanceof HTMLAnchorElement &&
+  [control, graphic].some((node) =>
+    tokensOf(node).some((token) => BRAND.test(token))
+  );
+
 const inLogoStrip = (control: Element): boolean => {
+  if (!(control instanceof HTMLAnchorElement)) {
+    return false;
+  }
+
   let at = flatParentOf(control);
 
   for (let step = 0; at && step < STRIP_DEPTH; step += 1) {
@@ -2375,7 +2388,9 @@ const logoLike = (control: Element, graphic: Element): boolean => {
     at = flatParentOf(at);
   }
 
-  return control instanceof HTMLAnchorElement && inLogoStrip(control);
+  return (
+    inLogoStrip(control) && graphic.getBoundingClientRect().width >= LOGO_WIDTH
+  );
 };
 
 const isOtherSite = (control: Element): boolean => {
@@ -2539,6 +2554,12 @@ const faceUnder = (
     : flatFill(top, rect);
 };
 
+const mayBeBrand = (control: Element, graphic: Element): boolean =>
+  BRANDS.test(accessibleName(control).name) ||
+  isOtherSite(control) ||
+  tintsBrand(control, graphic) ||
+  inLogoStrip(control);
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -2616,7 +2637,7 @@ const iconFinding = (
     reasons.unshift(REASONS.children);
   }
 
-  if (BRANDS.test(accessibleName(control).name) || isOtherSite(control)) {
+  if (mayBeBrand(control, graphic.el)) {
     reasons.unshift(REASONS.brand);
   }
 
@@ -2625,7 +2646,7 @@ const iconFinding = (
       allowed: [control, owner],
       el: graphic.el,
       owner,
-      plate: kind === "icon" ? plateUnder(graphic.el, rect) : null,
+      plate: kind === "icon" ? plateUnder(graphic, rect) : null,
       visual: control,
     },
     rect,

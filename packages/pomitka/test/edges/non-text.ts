@@ -982,15 +982,17 @@ const ICONS: readonly EdgeCase[] = [
   {
     expect: {
       "#clear": "review",
+      "#deep": "review",
       "#corner": "review",
       "#photo-on-top": "review",
       "#plate": "certain",
       "#pulse": "review",
       "#quarter": "review",
       "#scrim": "review",
+      "#swap": "review",
       "#tick": "review",
     },
-    html: `<style>.shot{position:relative;width:200px;height:80px;background:#fff}.shot>img{width:200px;height:80px}.play{width:24px;padding:12px;border-radius:50%;background:#fff;color:#ddd}.at{position:absolute;left:20px;top:16px}.scrim{position:absolute;inset:0}.scrim::after{content:"";position:absolute;z-index:1;inset:0;background:rgba(0,0,30,.8)}@keyframes fade{to{opacity:.1}}#tick{appearance:none;margin:0;width:24px;height:24px;box-sizing:border-box;border:1px solid #ddd;background:#fff}</style>${[
+    html: `<style>.shot{position:relative;width:200px;height:80px;background:#fff}.shot>img{width:200px;height:80px}.play{width:24px;padding:12px;border-radius:50%;background:#fff;color:#ddd}.at{position:absolute;left:20px;top:16px}.scrim{position:absolute;inset:0}.scrim::after{content:"";position:absolute;z-index:1;inset:0;background:rgba(0,0,30,.8)}@keyframes fade{to{opacity:.1}}@keyframes swap{to{z-index:9}}#tick{appearance:none;margin:0;width:24px;height:24px;box-sizing:border-box;border:1px solid #ddd;background:#fff}</style>${[
       playOn("plate", 'class="play at"'),
       playOn("clear", 'class="play at" style="opacity:0.6"'),
       playOn("corner", 'class="play at" style="padding:0"'),
@@ -1001,6 +1003,12 @@ const ICONS: readonly EdgeCase[] = [
         'class="play at" style="animation:fade 9s infinite alternate step-end"'
       ),
       playOn("scrim", 'class="play at"', '<div class="scrim"></div>'),
+      playOn(
+        "swap",
+        'class="play at" style="z-index:2"',
+        '<div style="position:absolute;inset:0;background:#123;animation:swap 9s infinite step-end"></div>'
+      ),
+      `<div style="transform-style:preserve-3d">${playOn("deep", 'class="play at"')}</div>`,
       `<div class="shot">${PHOTO}<input type="checkbox" class="at" id="tick" aria-label="Pick"></div>`,
     ].join("")}`,
     name: "play button with its own white plate on a photo",
@@ -1058,17 +1066,32 @@ const ICONS: readonly EdgeCase[] = [
     why: "logos are exempt",
   },
   ...[
-    ['<span class="logo-svg">SVG</span>', ""],
-    ['<span class="header__brand">SVG</span>', ""],
-    ["SVG", 'class="partner-logos"'],
-  ].map(([inner = "", strip = ""]) => ({
+    '<span class="logo-svg">SVG</span>',
+    '<span class="header__brand">SVG</span>',
+  ].map((inner) => ({
     expect: { "#t": "none" as const },
     html: page(
-      `<div ${strip}><a href="/integrations/acme" id="t" aria-label="Acme" style="${ICON_BUTTON}color:#eee">${inner.replace("SVG", SOLID)}</a></div>`
+      `<a href="/integrations/acme" id="t" aria-label="Acme" style="${ICON_BUTTON}color:#eee">${inner.replace("SVG", SOLID)}</a>`
     ),
-    name: `link with a logo class around the picture or the strip: ${strip}${inner} (onesignal.com)`,
+    name: `link with a logo class around the picture: ${inner} (onesignal.com)`,
     why: "logos are exempt",
   })),
+  {
+    expect: { "#a": "none", "#b": "review", "#c": "certain" },
+    html: page(
+      `<div class="partner-logos"><a href="/acme" id="a" aria-label="Acme" style="color:#eee"><svg width="80" height="24" viewBox="0 0 80 24" fill="currentColor">${PATH}</svg></a><a href="/bolt" id="b" aria-label="Bolt" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div><div class="menu-catalogos"><a href="/list" id="c" aria-label="List" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div>`
+    ),
+    name: "links in a strip of partner logos",
+    why: "a wide picture in the strip is a logo, a small one may be, and catalogos has nothing to do with logos",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<a href="/en" id="t" class="text-brand" aria-label="Acme" style="${ICON_BUTTON}color:#eee">${SOLID}</a>`
+    ),
+    name: "link that is painted in the brand color",
+    why: "it may be the logo of the site",
+  },
   {
     expect: { "#t": "none" },
     html: page(
@@ -2074,4 +2097,4 @@ const OPAQUE_ORIGIN: Readonly<Record<string, readonly EdgeCase[]>> = {
   ],
 };
 
-export { OPAQUE_ORIGIN, SUITES, mintlify };
+export { OPAQUE_ORIGIN, SUITES, mintlify, playOn };

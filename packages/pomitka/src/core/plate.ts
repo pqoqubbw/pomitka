@@ -7,7 +7,7 @@ import { PSEUDOS } from "./keywords";
 import { leadingNumber } from "./number";
 import { MEDIA, paintsBefore } from "./order";
 
-const UPRIGHT = /^(?:none|matrix\([\d.e-]+, 0, 0, [\d.e-]+, [^,]+, [^,]+\))$/u;
+const UPRIGHT = /^(?:none|matrix\([\d.]+, 0, 0, [\d.]+, [^,]+, [^,]+\))$/u;
 
 const BOXES = new Set([
   "block",
@@ -29,8 +29,13 @@ const holdsStill = (el: Element): boolean =>
     .getAnimations()
     .every(
       (animation) =>
-        animation instanceof CSSTransition || animation.playState === "finished"
+        animation instanceof CSSTransition ||
+        (animation.playState === "finished" &&
+          animation.timeline === document.timeline)
     );
+
+const plain = (style: CSSStyleDeclaration, name: string): boolean =>
+  NONE.has(style.getPropertyValue(name));
 
 const sitsFlat = (el: Element, style: CSSStyleDeclaration): boolean =>
   style.opacity === "1" &&
@@ -39,8 +44,13 @@ const sitsFlat = (el: Element, style: CSSStyleDeclaration): boolean =>
   NONE.has(style.clipPath) &&
   NONE.has(style.maskImage) &&
   NONE.has(style.rotate) &&
+  !style.scale.includes("-") &&
   UPRIGHT.test(style.transform) &&
+  style.transformStyle !== "preserve-3d" &&
+  plain(style, "offset-path") &&
   holdsStill(el);
+
+type Drawing = { el: Element; pseudo: "::before" | "::after" | null };
 
 type Radius = { x: number; y: number };
 
@@ -119,44 +129,107 @@ const isPlate = (
   node instanceof HTMLElement &&
   parseColor(style.backgroundColor)?.rgba.a === 1 &&
   tagOf(node) !== "fieldset" &&
+  node.getClientRects().length === 1 &&
   BOXES.has(style.display) &&
   style.visibility === "visible" &&
   style.backgroundClip === "border-box" &&
   ROUND.has(style.getPropertyValue("corner-shape")) &&
   holdsRect(node, style, rect);
 
-const drawnRect = (el: Element, rect: DOMRect): DOMRect => {
-  if (tagOf(el) !== "svg" || getComputedStyle(el).overflow === "hidden") {
-    return rect;
-  }
-
-  const rects = [
-    rect,
-    ...[...el.querySelectorAll("*")].map((part) =>
-      part.getBoundingClientRect()
-    ),
-  ].filter(({ height, width }) => height > 0 || width > 0);
-  const left = Math.min(...rects.map((part) => part.left));
-  const top = Math.min(...rects.map((part) => part.top));
+const union = (rects: readonly DOMRect[], around: number): DOMRect => {
+  const left = Math.min(...rects.map((rect) => rect.left)) - around;
+  const top = Math.min(...rects.map((rect) => rect.top)) - around;
 
   return new DOMRect(
     left,
     top,
-    Math.max(...rects.map((part) => part.right)) - left,
-    Math.max(...rects.map((part) => part.bottom)) - top
+    Math.max(...rects.map((rect) => rect.right)) + around - left,
+    Math.max(...rects.map((rect) => rect.bottom)) + around - top
   );
 };
 
-const plateUnder = (el: Element, rect: DOMRect): Element | null => {
+const strokeOf = (part: Element): number => {
+  if (!(part instanceof SVGGraphicsElement)) {
+    return 0;
+  }
+
+  const { stroke, strokeWidth } = getComputedStyle(part);
+  const frame = part.getScreenCTM();
+
+  return stroke === "none" || frame === null
+    ? 0
+    : leadingNumber(strokeWidth) * Math.hypot(frame.a, frame.b);
+};
+
+const drawnBySvg = (el: Element, rect: DOMRect): DOMRect => {
+  if (getComputedStyle(el).overflow === "hidden") {
+    return rect;
+  }
+
+  const parts = [...el.querySelectorAll("*")];
+  const rects = parts
+    .map((part) => part.getBoundingClientRect())
+    .filter(({ height, width }) => height > 0 || width > 0);
+
+  return union([rect, ...rects], Math.max(0, ...parts.map(strokeOf)));
+};
+
+const drawnByGlyph = (
+  { el, pseudo }: Drawing,
+  rect: DOMRect
+): DOMRect | null => {
+  const style = getComputedStyle(el, pseudo);
+
+  if (
+    !["relative", "static"].includes(style.position) ||
+    !["top", "right", "bottom", "left"].every((side) =>
+      ["0px", "auto"].includes(style.getPropertyValue(side))
+    ) ||
+    !["transform", "translate", "scale", "rotate", "offset-path"].every(
+      (name) => plain(style, name)
+    )
+  ) {
+    return null;
+  }
+
+  const size = leadingNumber(style.fontSize);
+
+  return union(
+    [
+      rect,
+      new DOMRect(
+        (rect.left + rect.right - size) / 2,
+        (rect.top + rect.bottom - size) / 2,
+        size,
+        size
+      ),
+    ],
+    0
+  );
+};
+
+const drawnRect = (drawing: Drawing, rect: DOMRect): DOMRect | null => {
+  if (drawing.pseudo !== null) {
+    return drawnByGlyph(drawing, rect);
+  }
+
+  return tagOf(drawing.el) === "svg" ? drawnBySvg(drawing.el, rect) : rect;
+};
+
+const plateUnder = (drawing: Drawing, rect: DOMRect): Element | null => {
   const page = new Set<Element | null>([
     DOC.documentElement(document),
     DOC.body(document),
   ]);
-  const drawn = drawnRect(el, rect);
+  const drawn = drawnRect(drawing, rect);
   let plate: Element | null = null;
   let loose = false;
 
-  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+  if (drawn === null) {
+    return null;
+  }
+
+  for (let at: Element | null = drawing.el; at; at = flatParentOf(at)) {
     const style = getComputedStyle(at);
 
     if (!sitsFlat(at, style)) {
@@ -183,6 +256,28 @@ const plateUnder = (el: Element, rect: DOMRect): Element | null => {
   return plate;
 };
 
+const FIELDS = new Set(["input", "meter", "progress", "select", "textarea"]);
+
+const keepsOrder = (node: Element, plate: Element): boolean => {
+  for (
+    let at: Element | null = node;
+    at && !at.contains(plate);
+    at = flatParentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+
+    if (
+      !holdsStill(at) ||
+      !plain(style, "offset-path") ||
+      !plain(style, "-webkit-box-reflect")
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const underPlate = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -190,6 +285,7 @@ const underPlate = (
 ): boolean =>
   plate !== null &&
   plate !== node &&
+  !FIELDS.has(tagOf(node)) &&
   style.outlineStyle === "none" &&
   [...node.childNodes].every(
     (child) => !isTextNode(child) || (child.nodeValue ?? "").trim() === ""
@@ -198,6 +294,7 @@ const underPlate = (
     PSEUDOS.every(
       (pseudo) => getComputedStyle(node, pseudo).content === "none"
     )) &&
-  paintsBefore(node, plate);
+  paintsBefore(node, plate) &&
+  keepsOrder(node, plate);
 
 export { plateUnder, underPlate };
