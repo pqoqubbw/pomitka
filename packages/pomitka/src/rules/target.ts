@@ -2000,6 +2000,78 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   );
 };
 
+type Fold = { link: WeakRef<Element>; width: number; y: number };
+
+const FOLDS = new WeakMap<RuleContext, Map<string, Fold>>();
+
+const PINNED = /^(?:fixed|sticky)$/u;
+
+const pinOf = (el: Element, ctx: RuleContext): Element | null => {
+  const pins = ctx.slice(
+    "target:pins",
+    (): Map<Element, Element | null> => new Map()
+  );
+
+  const known = pins.get(el);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  let pin: Element | null = el;
+
+  while (pin !== null && !PINNED.test(getComputedStyle(pin).position)) {
+    pin = flatParentOf(pin);
+  }
+
+  pins.set(el, pin);
+
+  return pin;
+};
+
+const keepFold = (href: string, link: Element, ctx: RuleContext): void => {
+  if (pinOf(link, ctx) === null) {
+    return;
+  }
+
+  const folds = FOLDS.get(ctx) ?? new Map<string, Fold>();
+
+  FOLDS.set(ctx, folds);
+
+  folds.set(href, {
+    link: new WeakRef(link),
+    width: window.innerWidth,
+    y: window.scrollY,
+  });
+};
+
+const FULLY_SHOWN = {
+  opacityProperty: true,
+  visibilityProperty: true,
+} as const;
+
+const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
+  const fold = FOLDS.get(ctx)?.get(href);
+  const link = fold?.link.deref();
+
+  if (
+    fold === undefined ||
+    !(link instanceof HTMLAnchorElement) ||
+    !link.isConnected ||
+    link === t.el ||
+    link.href !== href
+  ) {
+    return false;
+  }
+
+  return (
+    fold.width === window.innerWidth &&
+    window.scrollY > fold.y &&
+    !link.checkVisibility(FULLY_SHOWN) &&
+    pinOf(link, ctx)?.checkVisibility(FULLY_SHOWN) === true
+  );
+};
+
 const sameLink = (
   t: Entry,
   index: Equivalents,
@@ -2011,10 +2083,11 @@ const sameLink = (
     return false;
   }
 
+  const { href } = t.el;
   const download = hasAttrOf(t.el, "download");
   const back = returning(live);
 
-  return (index.links.get(t.el.href) ?? []).some(
+  const twin = (index.links.get(href) ?? []).find(
     (other) =>
       hasAttrOf(other.el, "download") === download &&
       apart(t, other) &&
@@ -2022,6 +2095,14 @@ const sameLink = (
       clearOf(other, ctx) &&
       fits(other)
   );
+
+  if (twin === undefined) {
+    return foldedAway(t, href, ctx);
+  }
+
+  keepFold(href, twin.el, ctx);
+
+  return true;
 };
 
 const TWIN_REASON =

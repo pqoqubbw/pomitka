@@ -384,6 +384,40 @@ describe("targets", () => {
   });
 
   it.each([
+    ["keeps one answer for", "on scroll (illvet.se)", 200, []],
+    ["fails", "without a scroll", 0, ["certain"]],
+  ])(
+    "%s a small link when a pinned header folds the menu with the same link %s",
+    async (_verdict, _when, y, want) => {
+      document.body.innerHTML = `
+        <style>
+          header { position: sticky; top: 0; height: 60px; background: #fff }
+          header a { display: block; width: 90px; height: 40px }
+          .folded nav { opacity: 0 }
+        </style>
+        <header><nav><a href="/Alpha">Shop</a></nav></header>
+        <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+      `;
+
+      engine = await audit("aa", [target]);
+
+      const small = document.querySelector('main a[href="/Alpha"]');
+      const tiers = (): string[] =>
+        [...(engine?.issues.values() ?? [])]
+          .filter(({ el }) => el === small)
+          .map(({ tier }) => tier);
+
+      const shown = tiers();
+
+      window.scrollTo(0, y);
+      document.querySelector("header")?.classList.add("folded");
+      await engine.flushNow();
+
+      expect([shown, tiers()]).toStrictEqual([[], want]);
+    }
+  );
+
+  it.each([
     [
       "a skip link to the same page waits above the screen",
       '<a href="/Alpha" style="position: fixed; top: -100px; left: 0; width: 90px; height: 40px">Shop</a><a href="/Beta" style="position: fixed; top: -100px; left: 100px; width: 90px; height: 40px">Sale</a>',
