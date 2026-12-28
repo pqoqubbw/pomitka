@@ -16531,6 +16531,24 @@ const unfilled = (el: Element): boolean => {
 const waitsForImage = (picture: Element): boolean =>
   picture.querySelector("img") === null && namesSource(picture);
 
+const IMAGE_TAG = /-(?:image|img|photo|picture)$/u;
+
+const LOADERS = ["poster", "src", "srcset"]
+  .map(
+    (name) =>
+      `[${name}]:not(audio, embed, iframe, img, input, script, source, track, video)`
+  )
+  .join(",");
+
+const loadsImage = (el: Element): boolean =>
+  tagOf(el).includes("-") &&
+  el.shadowRoot === null &&
+  [...el.querySelectorAll("canvas, img, svg, video")].every(
+    (node) => node.getClientRects().length === 0
+  ) &&
+  (IMAGE_TAG.test(tagOf(el)) ||
+    PICTURE_FILE.test(attrOf(el, "poster") ?? attrOf(el, "src") ?? ""));
+
 const newUnloaded = (): Map<Node, Element[]> => new Map();
 
 const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
@@ -16543,6 +16561,7 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
           ...[...root.querySelectorAll("img")].filter(unloaded),
           ...[...root.querySelectorAll(LAZY_FILLS)].filter(unfilled),
           ...[...root.querySelectorAll("picture")].filter(waitsForImage),
+          ...[...root.querySelectorAll(LOADERS)].filter(loadsImage),
         ]
       : [];
 
@@ -16911,6 +16930,31 @@ const awaitsPicture = (
   }
 
   return { ...found, reason: MEDIA_REASON, tier: "review" };
+};
+
+const unloadedUnder = (
+  el: Element,
+  rect: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const waiting = unloadedIn(el.getRootNode(), ctx).filter(
+    (node) =>
+      node !== el &&
+      contains(rectOf(node, ctx), rect) &&
+      getComputedStyle(node).visibility === "visible"
+  );
+
+  if (waiting.length === 0) {
+    return false;
+  }
+
+  const { floor } = floorOf(chainOf(el, ctx), rect, ctx);
+
+  return waiting.some((node) =>
+    node.contains(el)
+      ? floor === null || floor.contains(node)
+      : underText(node, el, floor)
+  );
 };
 
 const FAINT = 0.4;
@@ -18552,6 +18596,7 @@ export {
   asReveal,
   barelyThere,
   throughFaint,
+  unloadedUnder,
   reviewLine,
   suggestionOf,
   svgMisses,

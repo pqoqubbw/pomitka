@@ -79,6 +79,7 @@ import {
   PAGE_TAGS,
   barelyThere,
   throughFaint,
+  unloadedUnder,
   svgMisses,
   IMAGE_REASON,
   walkChain,
@@ -2316,14 +2317,20 @@ const decide = (
     return review(REASONS.rounding, data);
   }
 
-  return mightBeCovered(
-    target.el,
-    rect,
-    ctx,
-    target.allowed,
-    sameBackUnder(target.el, back, { plate: target.plate ?? null, rect }, ctx)
-  )
-    ? review(COVERED_REASON, data)
+  if (
+    mightBeCovered(
+      target.el,
+      rect,
+      ctx,
+      target.allowed,
+      sameBackUnder(target.el, back, { plate: target.plate ?? null, rect }, ctx)
+    )
+  ) {
+    return review(COVERED_REASON, data);
+  }
+
+  return unloadedUnder(target.el, rect, ctx)
+    ? review(MEDIA_REASON, data)
     : { data, rule: RULE_ID, tier: "certain" };
 };
 

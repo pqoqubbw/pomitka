@@ -1150,6 +1150,22 @@ const ICONS: readonly EdgeCase[] = [
     why: "a logout icon and an icon in the brand color are no logos: #eee on white",
   },
   {
+    expect: {
+      "#a": "review",
+      "#b": "review",
+      "#c": "certain",
+      "#d": "certain",
+    },
+    html: page(
+      `<div style="position:relative;width:300px;height:160px;background:#f7f7f7"><amp-img src="/vi/0.jpg" style="display:block;height:160px"></amp-img><a href="/v" id="a" aria-label="Play" style="${ICON_BUTTON}position:absolute;left:130px;top:60px;color:#fff">${SOLID}</a></div>
+      <div style="position:relative;width:300px;height:160px;background:#f7f7f7"><div data-bg="/photo.jpg" class="lazy" style="height:160px"></div><a href="/v" id="b" aria-label="Play" style="${ICON_BUTTON}position:absolute;left:130px;top:60px;color:#fff">${SOLID}</a></div>
+      <div style="position:relative;width:300px;height:160px;background:#f7f7f7"><amp-img src="/vi/0.jpg" style="display:block;height:100px"></amp-img><a href="/v" id="c" aria-label="Play" style="${ICON_BUTTON}position:absolute;left:130px;top:110px;color:#fff">${SOLID}</a></div>
+      <div style="position:relative;width:300px;height:160px;background:#f7f7f7"><amp-img src="/vi/0.jpg" style="display:block;height:160px"></amp-img><span style="position:absolute;left:100px;top:40px;padding:20px;background:#f7f7f7"><a href="/v" id="d" aria-label="Play" style="${ICON_BUTTON}color:#fff">${SOLID}</a></span></div>`
+    ),
+    name: "diariopanorama.com play button over a photo that has not loaded",
+    why: "the photo comes under the icon on scroll, unless it ends above the icon or a filled box keeps it out",
+  },
+  {
     expect: { "#t": "certain" },
     html: page(
       `<a href="http://docs.localhost:3000/start" id="t" aria-label="Docs" style="${ICON_BUTTON}color:#ddd">${SOLID}</a>`

@@ -1013,6 +1013,12 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: `<div style="position:relative;width:300px;height:200px;background:#f7f7f7"><amp-img src="/vi/0.jpg" style="display:block;height:200px"><img alt="" src="/vi/0.jpg" style="display:none"></amp-img><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
+    name: "caption over an amp-img that has not loaded",
+    why: "the photo comes under the text on scroll",
+  },
+  {
+    expect: { "#t": "review" },
     html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazyload block" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
     name: "mercipourlinfo.fr caption over a loaded photo its lazy loader still hides",
     why: "the loader shows the photo once the card scrolls into view",
