@@ -707,7 +707,7 @@ const placed = (
   `<p data-want="${want}" style="${TEXT}position:absolute;left:${left}px;top:${top}px;color:${color}">${label}</p>`;
 
 const faded = (media: string, texts: string): string =>
-  `<style>.fades::after{content:"";position:absolute;inset:0;background-image:${FADES}}</style><div style="position:relative;isolation:isolate;overflow:hidden;display:flex;height:100%;background:#08090a"><div class="fades" style="position:absolute;inset:0;z-index:-1;transform:translateX(0px)">${media}</div>${texts}</div>`;
+  `<style>.fades{transform:translateX(0px)}.fades::after{content:"";position:absolute;inset:0;background-image:${FADES}}</style><div style="position:relative;isolation:isolate;overflow:hidden;display:flex;height:100%;background:#08090a"><div class="fades" style="position:absolute;inset:0;z-index:-1">${media}</div>${texts}</div>`;
 
 const DIMMED_PHOTO = `<img alt="" src="${PALE}" style="display:block;width:100%;height:100%;opacity:0.6;filter:saturate(1.5)">`;
 
