@@ -15,6 +15,7 @@ import { conjures } from "./conjure";
 import {
   inkOver,
   slides,
+  wanders,
   tilted,
   underOthers,
   viewFixed,
@@ -5876,6 +5877,8 @@ const mediaOf = (
 ): string => {
   const shown = shownIn(node, scene);
 
+  facts.blank ||= wanders(node.el, scene.el);
+
   if (shown === "loading" || shown === "blank") {
     facts.loading = true;
     scene.loads.push(node.el);
@@ -5943,6 +5946,9 @@ const lifterOf =
     const reach = scene.raw ? viewOf() : scene.reach;
     const url = soleUrl(layer.image);
     const read = layer.attachment === "scroll" ? url : undefined;
+
+    facts.blank ||= url !== null && url !== undefined && wanders(el, scene.el);
+
     const vector = read === undefined ? null : vectorAt(read);
 
     if (vector !== null) {
@@ -10535,7 +10541,7 @@ const drafted = (
     ink,
     key: hashOf(
       steadied(
-        `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${need}|${JSON.stringify(type)}|${JSON.stringify(below?.facts.ground ?? null)}|${JSON.stringify(top.facts.ground)}|${[
+        `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${blank}|${need}|${JSON.stringify(type)}|${JSON.stringify(below?.facts.ground ?? null)}|${JSON.stringify(top.facts.ground)}|${[
           ...(below?.facts.pictures ?? []),
           ...top.facts.pictures,
         ]

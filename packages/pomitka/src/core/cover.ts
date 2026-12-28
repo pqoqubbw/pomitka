@@ -1178,6 +1178,38 @@ const placedInline = (el: Element): boolean =>
     (value) => value !== "" && value !== "none"
   );
 
+const TRAVELS = /translate(?!Z)|matrix/u;
+
+const placedByScript = (el: Element): boolean => {
+  if (
+    !(el instanceof HTMLElement || el instanceof SVGElement) ||
+    (!TRAVELS.test(el.style.transform) &&
+      ["", "none"].includes(el.style.translate))
+  ) {
+    return false;
+  }
+
+  const style = getComputedStyle(el);
+
+  return (
+    shiftOf(el, style).every((by) => Math.abs(by) <= 1) || !centered(el, style)
+  );
+};
+
+const wanders = (el: Element, text: Element): boolean => {
+  for (
+    let at: Element | null = el;
+    at !== null && !at.contains(text);
+    at = flatParentOf(at)
+  ) {
+    if (placedByScript(at)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const movedBy = (el: Element, s: CSSStyleDeclaration): Moved | null => {
   const inline = placedInline(el);
   const held = TRACK.test(s.willChange);
@@ -7206,4 +7238,5 @@ export {
   viewFixed,
   viewportFlow,
   withCover,
+  wanders,
 };

@@ -114,6 +114,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` checks the whole page again when a fixed page-wide layer fades to solid or back, or when a dialog in front of one closes. Text far from the viewport kept the answer for the old background until the next full check.
 - `link-in-text` waits for a closed accordion or panel to open before it judges the links inside, as `contrast` does. On xano.com it reported links nobody could see yet.
 - `contrast` and `non-text-contrast` ask instead of failing a button or link that is faded and ignores the pointer (`pointer-events: none` with an `opacity` below 1), such as the first arrow of the carousel on gq.com or a shadcn pagination link on the first page. It looks inactive, and WCAG exempts inactive controls.
+- `contrast` asks instead of failing text over a photo that a script slides under it, such as a parallax photo or a slider background. Its answer depended on how far the page was scrolled. On aimotive.com a white title over the photo failed at 1.72:1 in some positions and not in others.
 
 ## 0.0.4 (2026-12-26)
 

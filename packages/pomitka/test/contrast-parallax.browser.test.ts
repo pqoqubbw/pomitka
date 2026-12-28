@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 
 const PHOTO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#222"/></svg>')}`;
 
@@ -45,6 +45,25 @@ const pinnedPhoto = (frame: string, layer: string, want: string): string => `
     </div>
     <p style="position: relative; margin: 0; padding: 60px 20px; color: rgb(117, 117, 117); font: 16px/20px Arial" ${want}>Advertisers</p>
   </div>`;
+
+const HALVES = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="300" fill="#222"/><rect y="300" width="400" height="300" fill="#ddd"/></svg>')}`;
+
+const slider = (
+  shift: string,
+  image: string,
+  color: string,
+  want: string
+): string => `
+  <div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: rgb(0, 0, 0)">
+    <div style="position: absolute; left: 0; top: 0; width: 400px; height: 600px; ${shift}">${image}</div>
+    <p style="position: absolute; left: 20px; top: 80px; margin: 0; color: ${color}; font: 16px/20px Arial" ${want}>Our platform</p>
+  </div>`;
+
+const IMG = `<img alt="" src="${HALVES}" style="display: block; width: 400px; height: 600px">`;
+
+const FILL = `<div style="width: 400px; height: 600px; background: url('${HALVES}') 0 0 / 400px 600px no-repeat"></div>`;
+
+const IF_READ = REPLAYS ? FAILS : REVIEW;
 
 const FRAME = "position: absolute; inset: 0; overflow: clip";
 
@@ -148,6 +167,36 @@ describe("a photo that a script slides behind a section", () => {
     [
       "asks about words below a frame that moves with its pinned photo",
       pinnedPhoto(`${FRAME}; animation: ride 9s linear infinite`, "", REVIEW),
+    ],
+    ...[
+      ["an image", IMG],
+      ["a background", FILL],
+    ].flatMap(([kind = "", image = ""]): [string, string][] => [
+      [
+        `asks about words over the light part of ${kind} that a script slides (aimotive.com)`,
+        slider("transform: matrix(1, 0, 0, 1, 0, -300)", image, WHITE, REVIEW),
+      ],
+      [
+        `asks about words over ${kind} that a script holds at its first place`,
+        slider("transform: translate3d(0px, 0px, 0px)", image, DARK, REVIEW),
+      ],
+      [
+        `fails words over ${kind} that a stylesheet places`,
+        slider("margin-top: -300px", image, WHITE, IF_READ),
+      ],
+    ]),
+    [
+      "fails words over an image that is centered with a transform",
+      slider(
+        "left: 50%; top: 50%; transform: translate(-50%, -50%)",
+        IMG,
+        DARK,
+        IF_READ
+      ),
+    ],
+    [
+      "fails words over an image that slides together with them",
+      `<div style="transform: translate3d(-10px, 0, 0)">${slider("", IMG, DARK, IF_READ)}</div>`,
     ],
     [
       "fails words on a card above the photo",
