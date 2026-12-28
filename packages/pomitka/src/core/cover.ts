@@ -3968,6 +3968,10 @@ const pullsInside = (el: Element): boolean => {
 };
 
 const pullsBack = (el: Element, last: boolean): boolean => {
+  if (!FLOWS.has(getComputedStyle(el).display)) {
+    return false;
+  }
+
   if (hidesKids(el) || pseudoPulls(el)) {
     return true;
   }
@@ -3990,7 +3994,7 @@ const pullsBack = (el: Element, last: boolean): boolean => {
       const flows = FLOWS.has(s.display);
 
       if (kid.getBoundingClientRect().height > 0) {
-        return flows && pullsBack(kid, last);
+        return pullsBack(kid, last);
       }
 
       if (flows && pullsInside(kid)) {

@@ -380,6 +380,30 @@ describe("pinned layers and moving cards on real sites", () => {
     expect(mismatches(running, "aa")).toStrictEqual([]);
   });
 
+  it.each([
+    ["flex", ""],
+    ["block", "contrast:review"],
+  ])(
+    "knows how far a sticky custom element shown as %s can rise under the words above it (99bikes.com.au)",
+    async (display, expected) => {
+      document.body.innerHTML = `
+        <div style="height: 50px"></div>
+        <header style="position: relative; z-index: 20; background: rgb(220, 36, 30)">
+          <div style="display: grid; padding: 6px 0">
+            <div style="z-index: 1"><span data-expect="${expected}" style="font: 900 16px/16px Arial; color: rgb(255, 255, 255)">Workshop</span></div>
+          </div>
+          <store-finder style="display: ${display}; position: sticky; top: 165px; background: rgb(255, 255, 255)"><span style="font: 16px/40px Arial; color: rgb(17, 17, 17)">Preferred store</span></store-finder>
+          <div style="height: 1px"></div>
+        </header>
+        <div style="height: 4000px"></div>`;
+
+      engine = await audit("aa", [contrast]);
+      await drawn(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("compares a fixed header with a sticky bar only where the scroll box around the bar is (buildwithfern.com)", async () => {
     document.body.innerHTML = `
       <div style="padding-top: 500px; background: rgb(240, 240, 240)">
