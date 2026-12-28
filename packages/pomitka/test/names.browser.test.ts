@@ -157,6 +157,9 @@ describe("names rules", () => {
       <a href="/c" data-expect="name:certain"><picture class="lazy"><data-img src="/caiacosmetics-se.jpg" alt=""></data-img></picture></a>
       <a href="/d" data-expect="name:review"><div class="lazyload-wrapper"><div class="lazyload-placeholder" style="height: 40px"></div></div></a>
       <a href="/e" data-expect="name:certain"><span class="icon lazy" data-bg="/icon.svg" style="display: block; height: 40px"></span></a>
+      <a href="/g" data-expect="name:certain"><div class="lazyload" data-bgset="/x.jpg" style="height: 40px"></div></a>
+      <a href="/h" data-expect="name:certain" style="display: block"><img src="${GIF}" alt="" width="40" height="40"><span class="lazy-placeholder"></span></a>
+      <button data-expect="name:certain"><svg width="16" height="16"><path d="M0 0h16v16z"></path></svg><span class="lazy-spinner" style="display: none"></span></button>
       <a href="/f">Complaints book<span class="lazyload-placeholder"></span></a>
       <div role="button" tabindex="0" data-expect="name:certain" style="width: 80px; height: 80px"><img alt="Baccarat" style="visibility: hidden"></div>
       <div role="button" tabindex="0" data-expect="name:certain" style="width: 80px; height: 80px"><img src="${GIF}" alt="Roulette" style="visibility: hidden"></div>`;

@@ -417,6 +417,39 @@ describe("targets", () => {
     }
   );
 
+  it("fails a small link again after someone closes a menu that held the same link", async () => {
+    document.body.innerHTML = `
+      <style>
+        header { position: sticky; top: 0; min-height: 60px; background: #fff }
+        header a { display: block; width: 90px; height: 40px }
+        nav { display: none }
+        .open nav { display: block }
+      </style>
+      <header><nav><a href="/Alpha">Shop</a></nav></header>
+      <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const header = document.querySelector("header");
+    const small = document.querySelector('main a[href="/Alpha"]');
+    const failed = (): boolean =>
+      [...(engine?.issues.values() ?? [])].some(({ el }) => el === small);
+
+    const seen = [failed()];
+
+    header?.classList.add("open");
+    await engine.flushNow();
+    seen.push(failed());
+
+    window.scrollTo(0, 200);
+    header?.classList.remove("open");
+    await engine.flushNow();
+    seen.push(failed());
+
+    expect(seen).toStrictEqual([true, false, true]);
+  });
+
   it.each([
     [
       "a skip link to the same page waits above the screen",

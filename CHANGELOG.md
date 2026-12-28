@@ -119,10 +119,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` keeps asking while such a photo moves with the scroll, once it has shown a part the text is hard to read on. Before, the question came and went. It asks no more once the page scrolls on without the photo or the styles around it change.
 - `contrast` stays quiet about text on a rounded button with its own solid fill beside a moving photo, and about text outside the slider that cuts the photo off. On the-ozone-project.com and aimotive.com such text was asked about for a moment and then not.
 - `target` keeps one answer for a small link while a sticky header folds on scroll. The header menu on illvet.se holds full-size links to the same pages, and 26 small links lower down turned into findings whenever the menu slid away.
-- `contrast` asks about text over an empty `<picture>` or a lazy box that names its photo in any `data-*` attribute, as on fcbarcelona.es and parfumdo.com. White text there failed at 1:1 until a script loaded the photo.
+- `contrast` asks about text over an empty `<picture>` or a lazy box that names its coming photo in a `data-*` attribute, as on fcbarcelona.es and parfumdo.com. White text there failed at 1:1 until a script loaded the photo.
 - `name` finds a link in an image map without a name when the image itself has `alt=""`, as on trainchinese.com. Tab stops on such a link, and a screen reader has nothing to say.
 - `name` asks instead of failing a link that holds only an empty lazy-load placeholder, as on rimac.com. The picture that names it arrives on scroll.
-- `non-text-contrast` asks about an icon in a row of social links even when its link leads to no other site, as in the footer of navyteams.com. It may be a logo, which WCAG exempts.
+- `non-text-contrast` asks about an icon in a row of social links when its link is unfinished, such as an empty `mailto:` in the footer of navyteams.com. It may be a logo, which WCAG exempts.
 
 ## 0.0.4 (2026-12-26)
 

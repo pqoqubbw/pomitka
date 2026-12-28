@@ -2002,7 +2002,7 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
 
 type Fold = { link: WeakRef<Element>; width: number; y: number };
 
-const FOLDS = new WeakMap<RuleContext, Map<string, Fold>>();
+const FOLDS = new WeakMap<RuleContext, WeakMap<Element, Fold | null>>();
 
 const PINNED = /^(?:fixed|sticky)$/u;
 
@@ -2029,20 +2029,31 @@ const pinOf = (el: Element, ctx: RuleContext): Element | null => {
   return pin;
 };
 
-const keepFold = (href: string, link: Element, ctx: RuleContext): void => {
-  if (pinOf(link, ctx) === null) {
-    return;
-  }
-
-  const folds = FOLDS.get(ctx) ?? new Map<string, Fold>();
+const foldsOf = (ctx: RuleContext): WeakMap<Element, Fold | null> => {
+  const folds = FOLDS.get(ctx) ?? new WeakMap<Element, Fold | null>();
 
   FOLDS.set(ctx, folds);
 
-  folds.set(href, {
-    link: new WeakRef(link),
-    width: window.innerWidth,
-    y: window.scrollY,
-  });
+  return folds;
+};
+
+const firstFold = (t: Entry, twin: Entry | null, ctx: RuleContext): void => {
+  const folds = foldsOf(ctx);
+
+  if (folds.has(t.el)) {
+    return;
+  }
+
+  folds.set(
+    t.el,
+    twin === null || pinOf(twin.el, ctx) === null
+      ? null
+      : {
+          link: new WeakRef(twin.el),
+          width: window.innerWidth,
+          y: window.scrollY,
+        }
+  );
 };
 
 const FULLY_SHOWN = {
@@ -2051,14 +2062,13 @@ const FULLY_SHOWN = {
 } as const;
 
 const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
-  const fold = FOLDS.get(ctx)?.get(href);
+  const fold = foldsOf(ctx).get(t.el) ?? null;
   const link = fold?.link.deref();
 
   if (
-    fold === undefined ||
+    fold === null ||
     !(link instanceof HTMLAnchorElement) ||
     !link.isConnected ||
-    link === t.el ||
     link.href !== href
   ) {
     return false;
@@ -2096,13 +2106,9 @@ const sameLink = (
       fits(other)
   );
 
-  if (twin === undefined) {
-    return foldedAway(t, href, ctx);
-  }
+  firstFold(t, twin ?? null, ctx);
 
-  keepFold(href, twin.el, ctx);
-
-  return true;
+  return twin !== undefined || foldedAway(t, href, ctx);
 };
 
 const TWIN_REASON =

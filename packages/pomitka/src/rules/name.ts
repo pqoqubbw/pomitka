@@ -341,8 +341,24 @@ const naming = (img: Element): img is HTMLImageElement =>
 const standsIn = (el: Element): boolean =>
   el.localName === "data-img" && filled(el, "alt") && !isAriaHidden(el);
 
-const LAZY_SLOT =
-  '[class*="lazy" i]:empty:not(img, input, source, [data-bg], [data-background], [data-background-image])';
+const LAZY_SLOT = '[class*="lazy" i]:is(div, picture, span)';
+
+const BACKGROUND_NAME = /^data-(?:.*-)?(?:background|bg|bgset)(?:-|$)/u;
+
+const fillsLater = (leaf: Element): boolean =>
+  matchesOf(leaf, LAZY_SLOT) &&
+  leaf.checkVisibility(STYLE_VISIBLE) &&
+  !isAriaHidden(leaf) &&
+  !leaf.getAttributeNames().some((name) => BACKGROUND_NAME.test(name)) &&
+  getComputedStyle(leaf).backgroundImage === "none";
+
+const holdsOnlyLazySlots = (el: Element): boolean => {
+  const leaves = [...el.querySelectorAll("*")].filter(
+    (node) => node.firstElementChild === null
+  );
+
+  return leaves.length > 0 && leaves.every(fillsLater);
+};
 
 const pictureIn = (el: Element): Finding | "loading" | null => {
   const pending = NAME_FROM_CONTENT.has(roleOf(el))
@@ -382,10 +398,7 @@ const doubtOf = (
     return HIDDEN_WORDS_REASON;
   }
 
-  if (
-    NAME_FROM_CONTENT.has(roleOf(el)) &&
-    el.querySelector(LAZY_SLOT) !== null
-  ) {
+  if (NAME_FROM_CONTENT.has(roleOf(el)) && holdsOnlyLazySlots(el)) {
     return LATER_REASON;
   }
 

@@ -1137,6 +1137,16 @@ const CONTRAST: readonly EdgeCase[] = [
     name: "parfumdo.com title in a lazy box that names its background in its own attribute",
     why: "a script puts the photo from the data attribute behind the title",
   },
+  ...[
+    `<div class="lazy-section" data-props='{"logo":"/logo.svg"}'>TEXT</div>`,
+    '<div class="lazy-comments" data-share-image="/og.png">TEXT</div>',
+    '<form class="lazy-form"><input aria-label="Match" name="matches"></form>TEXT',
+  ].map((box) => ({
+    expect: { "#t": "certain" as const },
+    html: `<div style="background:#fff">${box.replace("TEXT", '<p id="t" style="font:16px Arial;color:#ccc">Shop news</p>')}</div>`,
+    name: `text in or beside a lazy box without a coming background: ${box}`,
+    why: "nothing in its attributes names a background picture",
+  })),
   {
     expect: { "#t": "certain" },
     html: `<div style="background:#fff"><div class="shop_lazy" data-widget="footer" style="width:600px;height:200px"><div id="t" style="font:30px Arial;color:#ccc">Shop news</div></div></div>`,

@@ -16448,12 +16448,16 @@ const unloaded = (img: HTMLImageElement): boolean =>
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
     namesSource(img));
 
-const namesPicture = (el: Element): boolean =>
+const FILL_NAME = /^data-(?:.*-)?(?:background|bg)(?:-|$)/u;
+
+const FILE_URL = /^[^\s"'{}]+\.(?:avif|gif|jpe?g|png|svg|webp)(?:[?#]\S*)?$/iu;
+
+const namesBackground = (el: Element): boolean =>
   el
     .getAttributeNames()
     .some(
       (name) =>
-        name.startsWith("data-") && PICTURE_FILE.test(attrOf(el, name) ?? "")
+        FILL_NAME.test(name) && FILE_URL.test((attrOf(el, name) ?? "").trim())
     );
 
 const namesFill = (el: Element): boolean =>
@@ -16461,8 +16465,8 @@ const namesFill = (el: Element): boolean =>
   [...LAZY_FILL_NAMES, ...LAZY_SOURCE_NAMES].some((name) =>
     PICTURE_FILE.test(attrOf(el, name) ?? "")
   ) ||
-  (el.matches(LAZY_BOX) &&
-    (namesPicture(el) ||
+  (matchesOf(el, LAZY_BOX) &&
+    (namesBackground(el) ||
       LAZY_SOURCE_NAMES.some((name) =>
         PICTURE_HOST.test(attrOf(el, name) ?? "")
       )));
@@ -16477,7 +16481,8 @@ const unfilled = (el: Element): boolean => {
   return backgroundImage === "none" || backgroundImage.includes('url("data:');
 };
 
-const EMPTY_PICTURES = "picture:not(:has(img))";
+const waitsForImage = (picture: Element): boolean =>
+  picture.querySelector("img") === null && namesSource(picture);
 
 const newUnloaded = (): Map<Node, Element[]> => new Map();
 
@@ -16490,7 +16495,7 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
       ? [
           ...[...root.querySelectorAll("img")].filter(unloaded),
           ...[...root.querySelectorAll(LAZY_FILLS)].filter(unfilled),
-          ...[...root.querySelectorAll(EMPTY_PICTURES)].filter(namesSource),
+          ...[...root.querySelectorAll("picture")].filter(waitsForImage),
         ]
       : [];
 

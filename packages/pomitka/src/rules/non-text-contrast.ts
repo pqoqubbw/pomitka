@@ -216,6 +216,8 @@ const SOCIAL = /social/iu;
 
 const SOCIAL_DEPTH = 3;
 
+const UNFINISHED = /^(?:|#|https?:(?:\/\/)?|javascript:.*|mailto:|tel:)$/iu;
+
 const LOGO_WIDTH = 48;
 
 const STRIP_DEPTH = 6;
@@ -2596,15 +2598,21 @@ const faceUnder = (
     : flatFill(top, rect);
 };
 
+const unfinished = (control: HTMLAnchorElement): boolean =>
+  UNFINISHED.test(attrOf(control, "href")?.trim() ?? "");
+
 const inSocialRow = (control: Element): boolean => {
-  if (!(control instanceof HTMLAnchorElement)) {
+  if (!(control instanceof HTMLAnchorElement) || !unfinished(control)) {
     return false;
   }
 
   let at: Element | null = control;
 
   for (let step = 0; at && step < SOCIAL_DEPTH; step += 1) {
-    if (namesBrand(at, SOCIAL)) {
+    if (
+      SOCIAL.test(attrOf(at, "id") ?? "") ||
+      tokensOf(at).some((token) => SOCIAL.test(token))
+    ) {
       return true;
     }
 
