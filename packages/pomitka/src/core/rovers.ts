@@ -113,13 +113,15 @@ const lookOf = (el: Element): string => {
 };
 
 const holderOf = (el: Element, layers: readonly Element[]): Element | null => {
-  let at = flatParentOf(el);
+  for (let at = flatParentOf(el); at !== null; at = flatParentOf(at)) {
+    const holder = at;
 
-  while (at !== null && !layers.every((layer) => at?.contains(layer))) {
-    at = flatParentOf(at);
+    if (layers.every((layer) => holder.contains(layer))) {
+      return holder;
+    }
   }
 
-  return at;
+  return null;
 };
 
 const aroundOf = (
@@ -138,7 +140,7 @@ const aroundOf = (
 
       if (inside && at !== from) {
         for (const kid of at.children) {
-          if (ctx.isOwn(kid) !== true) {
+          if (!ctx.isOwn(kid)) {
             around.add(kid);
           }
         }
