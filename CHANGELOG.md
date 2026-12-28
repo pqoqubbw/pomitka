@@ -121,6 +121,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` keeps one answer for a small link while a sticky header folds on scroll. The header menu on illvet.se holds full-size links to the same pages, and 26 small links lower down turned into findings whenever the menu slid away.
 - `contrast` asks about text over an empty `<picture>` or a lazy box that names its photo in any `data-*` attribute, as on fcbarcelona.es and parfumdo.com. White text there failed at 1:1 until a script loaded the photo.
 - `name` finds a link in an image map without a name when the image itself has `alt=""`, as on trainchinese.com. Tab stops on such a link, and a screen reader has nothing to say.
+- `name` asks instead of failing a link that holds only an empty lazy-load placeholder, as on rimac.com. The picture that names it arrives on scroll.
 - `non-text-contrast` asks about an icon in a row of social links even when its link leads to no other site, as in the footer of navyteams.com. It may be a logo, which WCAG exempts.
 
 ## 0.0.4 (2026-12-26)
