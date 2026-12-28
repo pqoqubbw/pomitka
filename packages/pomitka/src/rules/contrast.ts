@@ -208,6 +208,7 @@ import {
   maskIsInert,
   maskPeak,
   maskRange,
+  paintsNothing,
   maskTruncates,
   scrollFade,
 } from "../core/mask";
@@ -3276,7 +3277,7 @@ const maskReasons = (
   }
 
   const range =
-    fades === undefined || !upright(node)
+    fades === undefined || !(upright(node) || paintsNothing(layer.style))
       ? null
       : rangeOf(ride, () =>
           maskRange(layer.style, box, restRect(seen, box, { x, y }))
@@ -14229,6 +14230,7 @@ const TRANSIENT: ReadonlySet<string> = new Set([MOVING_REASON, REVEAL_REASON]);
 
 type Kept = {
   found: Finding | null;
+  ink?: string | undefined;
   ride?: string | null;
   target: string;
 };
@@ -14341,6 +14343,7 @@ const remember = (
   } else {
     keepIn(kept, el, {
       found,
+      ink: found?.tier === "certain" ? getComputedStyle(el).color : undefined,
       ride: found?.tier === "certain" ? rideAlong(el, ctx) : null,
       target: ctx.target,
     });
@@ -14528,6 +14531,35 @@ const keptOr = (
   const kept = keptOf(ctx).get(el);
 
   return kept?.target === ctx.target ? kept.found : found;
+};
+
+const strengthOf = (el: Element, ctx: RuleContext): number => {
+  let strength = 1;
+
+  for (let at: Element | null = el; at !== null; at = parentOf(at)) {
+    strength *= readLayer(at, ctx).opacity;
+  }
+
+  return strength;
+};
+
+const waitingOr = (
+  el: Element,
+  found: Finding | null,
+  sample: Sample,
+  ctx: RuleContext
+): Finding | null => {
+  const last = keptOr(el, found, ctx);
+  const back = parseColor(String(last?.data?.bg ?? ""));
+  const { rgba } = sample.fg;
+  const ink = { ...rgba, a: rgba.a * strengthOf(el, ctx) };
+
+  return last?.tier === "certain" &&
+    back !== null &&
+    keptOf(ctx).get(el)?.ink !== sample.style.color &&
+    contrastRatio(onto(ink, back.rgba), back.rgba) >= needOf(sample, ctx)
+    ? found
+    : last;
 };
 
 const UPROOTED = new WeakSet<Element>();
@@ -15214,7 +15246,7 @@ const mixed = (
   }
 
   if (outcome.waits) {
-    return keptOr(el, late(el, ctx) ? found : null, ctx);
+    return waitingOr(el, late(el, ctx) ? found : null, sample, ctx);
   }
 
   if (outcome.loose) {
@@ -15327,7 +15359,7 @@ const replayed = (
   }
 
   if (typeof outcome === "string") {
-    return keptOr(el, untilReady(found, outcome), ctx);
+    return waitingOr(el, untilReady(found, outcome), sample, ctx);
   }
 
   if (!outcome.waits) {

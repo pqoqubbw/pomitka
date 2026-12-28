@@ -30,6 +30,9 @@ const UNSURE_REASON = "the name may come from shadow dom or generated content";
 const HIDDEN_WORDS_REASON =
   "its text is hidden with visibility for now, and a script may show it later";
 
+const PARKED_REASON =
+  "its only text is a css tooltip that stays hidden until hover or focus";
+
 const HIDDEN_WORDS_LINE = "Its text is hidden for now";
 
 const GLYPH_REASON = "its name is only a character of an icon font, not a word";
@@ -51,6 +54,7 @@ export {
   GLYPHS,
   HIDDEN_WORDS_LINE,
   HIDDEN_WORDS_REASON,
+  PARKED_REASON,
   MEDIA_REASON,
   OVERLAP_REASON,
   ROUNDING_REASON,

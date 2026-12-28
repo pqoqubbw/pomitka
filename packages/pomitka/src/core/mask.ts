@@ -10,6 +10,7 @@ import {
   regionOf,
   stopsAt,
   wordsOf,
+  zeroSized,
 } from "./layers";
 import type { Region } from "./layers";
 import { times, indexed } from "./native";
@@ -316,11 +317,29 @@ const solidLayer = (image: string): boolean => evenLayer(image, SOLID);
 
 const blankLayer = (image: string): boolean => evenLayer(image, 0);
 
+const emptyLayer = (style: CSSStyleDeclaration, index: number): boolean =>
+  zeroSized(cycled(argsOfList(style.maskSize), index, "auto"));
+
+const paintsNothing = (style: CSSStyleDeclaration): boolean => {
+  const empty = argsOfList(style.maskImage).map((_layer, index) =>
+    emptyLayer(style, index)
+  );
+
+  return (
+    empty.length > 0 &&
+    (empty.every(Boolean) ||
+      (empty.at(-1) === true &&
+        compositeOf(style, empty.length) === "intersect"))
+  );
+};
+
 const solidOf = (style: CSSStyleDeclaration, box: DOMRect): Region[] | null => {
   const layers = argsOfList(style.maskImage);
   const clips = argsOfList(style.maskClip || "border-box");
   const areas = layers.map((_layer, index) =>
-    areaOf(style, box, cycled(clips, index, "border-box"))
+    emptyLayer(style, index)
+      ? null
+      : areaOf(style, box, cycled(clips, index, "border-box"))
   );
 
   return layers.length > 0 &&
@@ -332,6 +351,147 @@ const solidOf = (style: CSSStyleDeclaration, box: DOMRect): Region[] | null => {
     : null;
 };
 
+const RADIAL_CALL = /^radial-gradient\((?<inner>.*)\)$/su;
+
+const RADIAL_HEAD = /^(?:circle|ellipse|closest-|farthest-|at\s|-?[\d.])/u;
+
+const PLACES: Readonly<Record<string, string>> = {
+  bottom: "100%",
+  center: "50%",
+  left: "0%",
+  right: "100%",
+  top: "0%",
+};
+
+type Round = { cx: number; cy: number; rx: number; ry: number };
+
+const reachIn = (
+  [near, far]: Span,
+  [low, high]: Span,
+  extent: string,
+  circle: boolean
+): Span | null => {
+  const [across, down] = extent.startsWith("closest")
+    ? [near, low]
+    : [far, high];
+  const side = extent.startsWith("closest")
+    ? Math.min(across, down)
+    : Math.max(across, down);
+
+  if (extent.endsWith("-side")) {
+    return circle ? [side, side] : [across, down];
+  }
+
+  if (!extent.endsWith("-corner")) {
+    return null;
+  }
+
+  const corner = Math.hypot(across, down);
+
+  return circle ? [corner, corner] : [across * Math.SQRT2, down * Math.SQRT2];
+};
+
+const pairOf = (at: number, length: number): Span => {
+  const sides = [Math.abs(at), Math.abs(length - at)];
+
+  return [Math.min(...sides), Math.max(...sides)];
+};
+
+const roundIn = (head: string, width: number, height: number): Round | null => {
+  const [shape = "", place = "center center"] = head.split(/(?:^|\s)at\s/u);
+  const [px = "", py = "center", ...more] = wordsOf(place);
+  const cx = positionOf(PLACES[px] ?? px, width);
+  const cy = positionOf(PLACES[py] ?? py, height);
+  const words = wordsOf(shape);
+  const sizes = words.filter((word) => word !== "circle" && word !== "ellipse");
+  const [first = "farthest-corner", second] = sizes;
+
+  if (cx === null || cy === null || more.length > 0 || sizes.length > 2) {
+    return null;
+  }
+
+  const span = reachIn(
+    pairOf(cx, width),
+    pairOf(cy, height),
+    first,
+    words.includes("circle")
+  );
+  const [rx, ry] = span ?? [
+    positionOf(first, width),
+    positionOf(second ?? first, second === undefined ? width : height),
+  ];
+  const known = rx !== null && ry !== null && rx > 0 && ry > 0;
+
+  return known && Number.isFinite(cx + cy + rx + ry)
+    ? { cx, cy, rx, ry }
+    : null;
+};
+
+const around = (
+  { cx, cy, rx, ry }: Round,
+  share: number,
+  region: Region
+): Region[] => {
+  const left = region.x + cx - rx * share;
+  const right = region.x + cx + rx * share;
+  const top = region.y + cy - ry * share;
+  const bottom = region.y + cy + ry * share;
+  const endX = region.x + region.w;
+  const endY = region.y + region.h;
+
+  return [
+    { ...region, h: top - region.y },
+    { ...region, h: endY - bottom, y: bottom },
+    { ...region, w: left - region.x },
+    { ...region, w: endX - right, x: right },
+  ];
+};
+
+const INNER_TURNS = [0.1, 0.25, 0.5, 0.75, 0.9];
+
+const within = (
+  { cx, cy, rx, ry }: Round,
+  share: number,
+  region: Region
+): Region[] =>
+  INNER_TURNS.map((turn) => {
+    const w = rx * share * Math.cos((turn * Math.PI) / 2);
+    const h = ry * share * Math.sin((turn * Math.PI) / 2);
+
+    return {
+      h: h * 2,
+      w: w * 2,
+      x: region.x + cx - w,
+      y: region.y + cy - h,
+    };
+  });
+
+const roundRects = (inner: string, region: Region): Region[] | null => {
+  const args = argsOfList(inner);
+  const [head = ""] = args;
+  const shaped = RADIAL_HEAD.test(head);
+  const round = roundIn(shaped ? head : "", region.w, region.h);
+  const stops =
+    round === null ? null : stopsOf(shaped ? args.slice(1) : args, round.rx);
+
+  if (round === null || stops === null) {
+    return null;
+  }
+
+  const at = stopsAt(stops, round.rx).map((value) =>
+    Math.max(value / round.rx, 0)
+  );
+  const lastFade = stops.findLastIndex(({ alpha }) => alpha < 1);
+  const firstFade = stops.findIndex(({ alpha }) => alpha < 1);
+  const outer = at[lastFade + 1];
+  const solid = at[firstFade - 1];
+
+  return [
+    ...(outer === undefined ? [] : around(round, outer, region)),
+    ...(solid === undefined ? [] : within(round, solid, region)),
+  ].flatMap((rect) => overlap(rect, region) ?? []);
+};
+
 const readsEnough = (
   layers: readonly (string | null)[],
   composite: string
@@ -339,6 +499,72 @@ const readsEnough = (
   composite === "intersect"
     ? !layers.includes(null)
     : layers.some((inner) => inner !== null);
+
+const solidRects = (
+  inner: string,
+  region: Region,
+  round: boolean
+): Region[] | null => {
+  if (round) {
+    return roundRects(inner, region);
+  }
+
+  const layer = layerOf(inner, region.w, region.h);
+
+  return layer === null ? null : opaqueRects(layer, region);
+};
+
+const repeatsOf = (value: string): [boolean, boolean] | null => {
+  const words = wordsOf(value);
+  const [first = "repeat", second = first] = words;
+
+  if (first === "repeat-x" || first === "repeat-y") {
+    return [first === "repeat-x", first === "repeat-y"];
+  }
+
+  return [first, second].every((word) => word.endsWith("repeat"))
+    ? [first === "repeat", second === "repeat"]
+    : null;
+};
+
+const tiledRects = (
+  rects: readonly Region[],
+  tile: Region,
+  [across, down]: readonly [boolean, boolean],
+  clip: Region
+): Region[] =>
+  rects.map((rect) => ({
+    ...rect,
+    ...(across && rect.w >= tile.w ? { w: clip.w, x: clip.x } : {}),
+    ...(down && rect.h >= tile.h ? { h: clip.h, y: clip.y } : {}),
+  }));
+
+const layerRects = (
+  inner: string,
+  round: boolean,
+  repeat: string,
+  clip: Region,
+  regionAt: (repeat: string) => Region | null
+): Region[] | null => {
+  const region = regionAt(repeat);
+
+  if (region !== null) {
+    return solidRects(inner, region, round);
+  }
+
+  const tile = regionAt("no-repeat");
+  const repeats = repeatsOf(repeat);
+  const empty = tile !== null && (tile.w <= 0 || tile.h <= 0);
+  const rects = tile === null ? null : solidRects(inner, tile, round);
+
+  if (empty) {
+    return [];
+  }
+
+  return tile === null || repeats === null || rects === null
+    ? null
+    : tiledRects(rects, tile, repeats, clip);
+};
 
 const opaqueOf = (
   style: CSSStyleDeclaration,
@@ -352,7 +578,12 @@ const opaqueOf = (
 
   const images = argsOfList(style.maskImage);
   const composite = compositeOf(style, images.length);
-  const layers = images.map((image) => linearLayers(image)?.[0] ?? null);
+  const rounds = images.map(
+    (image) => RADIAL_CALL.exec(image.trim())?.groups?.inner ?? null
+  );
+  const layers = images.map(
+    (image, index) => linearLayers(image)?.[0] ?? rounds[index] ?? null
+  );
 
   if (
     composite === null ||
@@ -376,26 +607,33 @@ const opaqueOf = (
 
     const origin = areaOf(style, box, cycled(origins, index, "border-box"));
     const clip = areaOf(style, box, cycled(clips, index, "border-box"));
-    const laid =
-      origin === null
-        ? null
-        : regionOf(
-            cycled(sizes, index, "auto"),
-            cycled(positions, index, "0px 0px"),
-            cycled(repeats, index, "repeat"),
-            origin
-          );
-    const region =
-      laid === null || origin === null
-        ? null
-        : { ...laid, x: laid.x + origin.x, y: laid.y + origin.y };
-    const layer = region === null ? null : layerOf(inner, region.w, region.h);
 
-    if (region === null || layer === null || clip === null) {
+    if (origin === null || clip === null) {
       return null;
     }
 
-    perLayer.push(intersectAll(opaqueRects(layer, region), [clip]));
+    const rects = layerRects(
+      inner,
+      rounds[index] !== null,
+      cycled(repeats, index, "repeat"),
+      clip,
+      (repeat) => {
+        const laid = regionOf(
+          cycled(sizes, index, "auto"),
+          cycled(positions, index, "0px 0px"),
+          repeat,
+          origin
+        );
+
+        return laid && { ...laid, x: laid.x + origin.x, y: laid.y + origin.y };
+      }
+    );
+
+    if (rects === null) {
+      return null;
+    }
+
+    perLayer.push(intersectAll(rects, [clip]));
   }
 
   let rects = composite === "add" ? perLayer.flat() : (perLayer[0] ?? []);
@@ -407,6 +645,102 @@ const opaqueOf = (
   }
 
   return rects;
+};
+
+const PIXELS = /^[\d.]+px$/u;
+
+type Framed = { box: DOMRect; scale: number; text: DOMRect };
+
+const SIDES = {
+  height: [
+    "paddingTop",
+    "paddingBottom",
+    "borderTopWidth",
+    "borderBottomWidth",
+  ],
+  width: ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"],
+} as const;
+
+const laidOut = (
+  style: CSSStyleDeclaration,
+  side: "height" | "width"
+): number => {
+  const length = style[side];
+
+  if (!PIXELS.test(length)) {
+    return 0;
+  }
+
+  return style.boxSizing === "border-box"
+    ? leadingNumber(length)
+    : SIDES[side].reduce(
+        (sum, name) => sum + leadingNumber(style[name]),
+        leadingNumber(length)
+      );
+};
+
+const SAME_SIZE = 1;
+
+const BAR = 20;
+
+const SCROLLS: ReadonlySet<string> = new Set(["auto", "scroll"]);
+
+const barRoom = (style: CSSStyleDeclaration): number =>
+  style.boxSizing !== "border-box" &&
+  (SCROLLS.has(style.overflowX) || SCROLLS.has(style.overflowY))
+    ? BAR
+    : 0;
+
+const scaleOf = (style: CSSStyleDeclaration, box: DOMRect): number | null => {
+  const width = laidOut(style, "width");
+  const height = laidOut(style, "height");
+
+  if (width <= 0 || height <= 0) {
+    return null;
+  }
+
+  const room = barRoom(style);
+  const rests = [box.width - width, box.height - height];
+  const bars = rests.filter((rest) => rest > SAME_SIZE);
+
+  if (
+    rests.every((rest) => rest >= -SAME_SIZE && rest <= room + SAME_SIZE) &&
+    Math.max(...bars) - Math.min(...bars) <= SAME_SIZE
+  ) {
+    return 1;
+  }
+
+  const scale = width > height ? box.width / width : box.height / height;
+
+  return room === 0 &&
+    scale > 0 &&
+    Math.abs(box.width / scale - width) <= SAME_SIZE &&
+    Math.abs(box.height / scale - height) <= SAME_SIZE
+    ? scale
+    : null;
+};
+
+const framed = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  text: DOMRect
+): Framed | null => {
+  const scale = scaleOf(style, box);
+
+  if (scale === null || scale === 1) {
+    return scale === null ? null : { box, scale, text };
+  }
+
+  return {
+    box: new DOMRect(0, 0, box.width / scale, box.height / scale),
+    scale,
+    text: new DOMRect(
+      (text.left - box.left) / scale,
+      (text.top - box.top) / scale,
+      text.width / scale,
+      text.height / scale
+    ),
+  };
 };
 
 const localOf = (text: DOMRect, box: DOMRect): Region => ({
@@ -428,8 +762,6 @@ const CORNERS = [
   "border-bottom-right-radius",
   "border-bottom-left-radius",
 ] as const;
-
-const PIXELS = /^[\d.]+px$/u;
 
 const roundOf = (style: CSSStyleDeclaration, box: DOMRect): number => {
   const half = Math.min(box.width, box.height) / 2;
@@ -465,14 +797,22 @@ const joined = (
 
 const maskClears = (
   style: CSSStyleDeclaration,
-  box: DOMRect,
-  text: DOMRect
+  shown: DOMRect,
+  words: DOMRect
 ): boolean => {
+  const frame = framed(style, shown, words);
+
+  if (frame === null) {
+    return false;
+  }
+
+  const { box, text } = frame;
   const layers = argsOfList(style.maskImage);
   const clips = argsOfList(style.maskClip || "border-box");
 
   if (
     layers.length < 2 ||
+    layers.some((_layer, index) => emptyLayer(style, index)) ||
     !plainMode(style) ||
     !argsOfList(style.maskRepeat).every((repeat) => TILED.has(repeat.trim()))
   ) {
@@ -514,15 +854,55 @@ const maskClears = (
   return holding % 2 === 0;
 };
 
+const plainBoxes = (style: CSSStyleDeclaration): boolean =>
+  [style.maskOrigin, style.maskClip].every(
+    (value) =>
+      value === undefined ||
+      value === "" ||
+      argsOfList(value).every((item) => item.trim() === "border-box")
+  );
+
+const WHOLE: ReadonlySet<string> = new Set(["auto", "auto auto", "100% 100%"]);
+
+const ORIGIN: ReadonlySet<string> = new Set(["0% 0%", "0px 0px"]);
+
+const wholeMask = (style: CSSStyleDeclaration): boolean =>
+  plainMode(style) &&
+  plainBoxes(style) &&
+  argsOfList(style.maskSize).every((size) => WHOLE.has(size)) &&
+  argsOfList(style.maskPosition).every((at) => ORIGIN.has(at));
+
+const solidWhole = (style: CSSStyleDeclaration): boolean =>
+  argsOfList(style.maskImage).every(solidLayer) &&
+  wholeMask(style) &&
+  compositeOf(style, argsOfList(style.maskImage).length) === "add";
+
 const maskIsInert = (
   style: CSSStyleDeclaration,
   box: DOMRect,
   text: DOMRect,
   scroll: Scroll
 ): boolean => {
-  const rects = opaqueOf(style, box);
+  if (solidWhole(style)) {
+    const whole = { h: box.height, w: box.width, x: 0, y: 0 };
 
-  return rects !== null && reaches(rects, localOf(text, box), scroll);
+    return reaches([whole], localOf(text, box), scroll);
+  }
+
+  const frame = framed(style, box, text);
+  const rects = frame === null ? null : opaqueOf(style, frame.box);
+
+  if (frame === null || rects === null) {
+    return false;
+  }
+
+  const spanIn = (span: Span | null): Span | null =>
+    span && [span[0] / frame.scale, span[1] / frame.scale];
+
+  return reaches(rects, localOf(frame.text, frame.box), {
+    x: spanIn(scroll.x),
+    y: spanIn(scroll.y),
+  });
 };
 
 type Range = { hi: number; lo: number };
@@ -603,19 +983,7 @@ const layerRange = (layer: Layer, region: Region, text: Region): Range => {
     : range;
 };
 
-const plainBoxes = (style: CSSStyleDeclaration): boolean =>
-  [style.maskOrigin, style.maskClip].every(
-    (value) =>
-      value === undefined ||
-      value === "" ||
-      argsOfList(value).every((item) => item.trim() === "border-box")
-  );
-
 type Cut = { axis: Axis; clip: Span; fade: number; least: number };
-
-const WHOLE: ReadonlySet<string> = new Set(["auto", "auto auto", "100% 100%"]);
-
-const ORIGIN: ReadonlySet<string> = new Set(["0% 0%", "0px 0px"]);
 
 const keptSpan = (
   rects: readonly Region[],
@@ -637,12 +1005,6 @@ const keptSpan = (
     : [Math.max(span[0], from), Math.min(span[1], to)];
 };
 
-const wholeMask = (style: CSSStyleDeclaration): boolean =>
-  plainMode(style) &&
-  plainBoxes(style) &&
-  argsOfList(style.maskSize).every((size) => WHOLE.has(size)) &&
-  argsOfList(style.maskPosition).every((at) => ORIGIN.has(at));
-
 const fadesOut = (
   alpha: (p: number) => number,
   edge: number,
@@ -663,7 +1025,10 @@ const maskTruncates = (
   const layers = linearLayers(style.maskImage);
   const [inner] = layers ?? [];
   const layer =
-    inner === undefined || layers?.length !== 1 || !wholeMask(style)
+    inner === undefined ||
+    layers?.length !== 1 ||
+    !wholeMask(style) ||
+    scaleOf(style, box) !== 1
       ? null
       : layerOf(inner, box.width, box.height);
 
@@ -726,11 +1091,18 @@ const spans = (
 
 const scrollFade = (
   style: CSSStyleDeclaration,
-  box: DOMRect,
+  shown: DOMRect,
   axis: Axis,
   seen: DOMRect
 ): boolean => {
-  const text = localOf(seen, box);
+  const frame = framed(style, shown, seen);
+
+  if (frame === null) {
+    return false;
+  }
+
+  const { box } = frame;
+  const text = localOf(frame.text, box);
   const size = axis === "x" ? text.w : text.h;
   const layers = linearLayers(style.maskImage);
 
@@ -783,9 +1155,20 @@ const scrollFade = (
 
 const maskRange = (
   style: CSSStyleDeclaration,
-  box: DOMRect,
-  text: DOMRect
+  shown: DOMRect,
+  words: DOMRect
 ): Range | null => {
+  if (paintsNothing(style)) {
+    return { hi: 0, lo: 0 };
+  }
+
+  const frame = framed(style, shown, words);
+
+  if (frame === null) {
+    return null;
+  }
+
+  const { box, text } = frame;
   const layers = linearLayers(style.maskImage);
   const composite = layers === null ? null : compositeOf(style, layers.length);
 
@@ -806,6 +1189,10 @@ const maskRange = (
   let hi = lo;
 
   for (const [index, inner] of indexed(layers)) {
+    if (emptyLayer(style, index)) {
+      continue;
+    }
+
     const region = regionOf(
       cycled(sizes, index, "auto"),
       cycled(positions, index, "0px 0px"),
@@ -840,9 +1227,20 @@ const maskRange = (
 
 const maskHides = (
   style: CSSStyleDeclaration,
-  box: DOMRect,
-  text: DOMRect
+  outer: DOMRect,
+  words: DOMRect
 ): boolean => {
+  if (paintsNothing(style)) {
+    return true;
+  }
+
+  const frame = framed(style, outer, words);
+
+  if (frame === null) {
+    return false;
+  }
+
+  const { box, text } = frame;
   const left = Math.max(text.left, box.left);
   const top = Math.max(text.top, box.top);
   const shown = new DOMRect(
@@ -1024,8 +1422,15 @@ const BORDER_SOURCE = "-webkit-mask-box-image-source";
 
 const maskBounds = (
   style: CSSStyleDeclaration,
-  box: DOMRect
+  shown: DOMRect
 ): DOMRect[] | null => {
+  const frame = framed(style, shown, shown);
+
+  if (frame === null) {
+    return null;
+  }
+
+  const { box, scale } = frame;
   const layers = argsOfList(style.maskImage).map((layer) => layer.trim());
   const border = style.getPropertyValue(BORDER_SOURCE).trim();
 
@@ -1044,7 +1449,12 @@ const maskBounds = (
 
     if (tile !== null) {
       out.push(
-        new DOMRect(box.left + tile.x, box.top + tile.y, tile.w, tile.h)
+        new DOMRect(
+          shown.left + tile.x * scale,
+          shown.top + tile.y * scale,
+          tile.w * scale,
+          tile.h * scale
+        )
       );
     }
   }
@@ -1060,6 +1470,7 @@ export {
   maskIsInert,
   maskPeak,
   maskRange,
+  paintsNothing,
   maskTruncates,
   scrollFade,
 };

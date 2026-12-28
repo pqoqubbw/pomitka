@@ -16,6 +16,9 @@ const FIXTURE = `
     <a data-expect="target-blank:certain" href="https://example.com" target="_blank" aria-label="GitHub">${ICON}</a>
     <div lang="en-GB"><a data-expect="target-blank:certain" href="https://example.com" target="_blank">Shop</a></div>
   </section>
+  <section lang="en" id="other-tip">
+    <a data-expect="target-blank:certain" href="https://example.com" target="_blank" class="tip" data-tip="Copy">Docs</a>
+  </section>
   <section lang="en" id="pass">
     <a href="https://example.com" target="_blank">Docs <span class="sr-only">(opens in a new tab)</span></a>
     <a href="https://example.com" target="_blank" aria-label="GitHub, opens in new window">${ICON}</a>
@@ -24,6 +27,10 @@ const FIXTURE = `
     <a href="https://example.com" target="_blank">Docs, in another tab</a>
     <a href="https://example.com" target="_blank" title="Opens in a new tab">Docs</a>
     <a href="https://example.com" target="_blank" aria-describedby="newtab">Docs</a>
+    <style>.tip::after { content: attr(data-tip); display: none } .tip:focus::after { display: block }</style>
+    <a href="https://example.com" target="_blank" class="tip" data-tip="Opens in a new tab">Docs</a>
+    <style>.quoted::after { content: open-quote "Opens in a new tab" close-quote; display: none } .quoted:focus::after { display: block }</style>
+    <a href="https://example.com" target="_blank" class="quoted">Docs</a>
     <span id="newtab" hidden>Opens a new window</span>
     <a href="https://example.com" target="_self">Docs</a>
     <a href="https://example.com" target="frame">Docs</a>

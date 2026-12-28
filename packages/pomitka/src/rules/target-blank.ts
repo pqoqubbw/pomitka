@@ -1,4 +1,4 @@
-import { accessibleName } from "../core/accname";
+import { UNREAD, accessibleName } from "../core/accname";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { WEB_PROTOCOLS } from "../core/keywords";
 import { code, note } from "../core/sheet";
@@ -47,12 +47,15 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const { name } = accessibleName(el);
-  const said = [name, attrOf(el, "title") ?? "", describedBy(el, ctx)].join(
-    " "
-  );
+  const { name, parked } = accessibleName(el);
+  const said = [
+    name,
+    parked,
+    attrOf(el, "title") ?? "",
+    describedBy(el, ctx),
+  ].join(" ");
 
-  if (SAYS_NEW_TAB.test(said)) {
+  if (SAYS_NEW_TAB.test(said) || parked.includes(UNREAD)) {
     return null;
   }
 

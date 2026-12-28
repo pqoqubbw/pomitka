@@ -2393,6 +2393,30 @@ const logoLike = (control: Element, graphic: Element): boolean => {
   );
 };
 
+const SHARED_LABELS: ReadonlySet<string> = new Set(
+  "ac co com edu go gob gouv gov mil ne net or org".split(" ")
+);
+
+const LOOPBACK = /(?:^|\.)localhost$|^127\.|^\[::1\]$/u;
+
+const NUMERIC_HOST = /^\[|^[\d.]+$/u;
+
+const siteOf = (hostname: string): string => {
+  if (LOOPBACK.test(hostname)) {
+    return "localhost";
+  }
+
+  if (NUMERIC_HOST.test(hostname)) {
+    return hostname;
+  }
+
+  const labels = hostname.split(".");
+  const [second = "", top = ""] = labels.slice(-2);
+  const shared = top.length === 2 && SHARED_LABELS.has(second);
+
+  return labels.slice(shared ? -3 : -2).join(".");
+};
+
 const isOtherSite = (control: Element): boolean => {
   if (!(control instanceof HTMLAnchorElement)) {
     return false;
@@ -2403,8 +2427,8 @@ const isOtherSite = (control: Element): boolean => {
   return (
     WEB_PROTOCOLS.has(protocol) &&
     hostname !== location.hostname &&
-    pathname === "/" &&
-    search === ""
+    (siteOf(hostname) !== siteOf(location.hostname) ||
+      (pathname === "/" && search === ""))
   );
 };
 

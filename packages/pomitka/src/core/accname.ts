@@ -15,6 +15,7 @@ import {
 } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { ownersById, reflectedOf } from "./ids";
+import { HUMAN_TEXT } from "./keywords";
 import { placeholderOf } from "./placeholder";
 import { NON_SPACE_CHAR, SPACE_RUN, SVG_NS } from "./text";
 
@@ -24,11 +25,17 @@ type NameState = {
   visited: Set<Node>;
   depth: number;
   hiddenRef: boolean;
+  parked: string;
   relocated: Element | null;
   root: Element;
 };
 
-type NameResult = { name: string; unsure: boolean; crossRoot: boolean };
+type NameResult = {
+  name: string;
+  unsure: boolean;
+  crossRoot: boolean;
+  parked: string;
+};
 
 type Walk = (
   el: Element,
@@ -228,6 +235,8 @@ const transformed = (text: string, transform: string): string => {
 const drawsImage = (el: Element): boolean =>
   tagOf(el) === "img" || (isInputLike(el) && el.type === "image");
 
+const UNREAD = "\uFFFD";
+
 const pseudoText = (
   el: Element,
   pseudo: "::before" | "::after",
@@ -245,6 +254,18 @@ const pseudoText = (
   }
 
   const resolved = contentText(el, style, content);
+
+  if (
+    (style.display === "none" || style.visibility !== "visible") &&
+    getComputedStyle(el).visibility === "visible" &&
+    el.checkVisibility()
+  ) {
+    if (resolved.unsure || HUMAN_TEXT.test(resolved.text)) {
+      state.parked += ` ${resolved.text}${resolved.unsure ? UNREAD : ""}`;
+    }
+
+    return "";
+  }
 
   if (resolved.unsure) {
     state.unsure = true;
@@ -774,6 +795,7 @@ const accessibleName = (el: Element): NameResult => {
     crossRoot: false,
     depth: 0,
     hiddenRef: false,
+    parked: "",
     relocated: null,
     root: el,
     unsure: false,
@@ -785,6 +807,7 @@ const accessibleName = (el: Element): NameResult => {
   const result = {
     crossRoot: state.crossRoot,
     name: ANY_TEXT.test(name) ? name : "",
+    parked: state.parked,
     unsure: state.unsure,
   };
 
@@ -793,4 +816,4 @@ const accessibleName = (el: Element): NameResult => {
   return result;
 };
 
-export { accessibleName, buttonText, inTreeOrder, labelsOf };
+export { UNREAD, accessibleName, buttonText, inTreeOrder, labelsOf };

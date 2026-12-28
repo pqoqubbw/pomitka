@@ -32,6 +32,7 @@ import {
   GLYPHS,
   HIDDEN_WORDS_LINE,
   HIDDEN_WORDS_REASON,
+  PARKED_REASON,
   UNSURE_REASON,
 } from "../core/reasons";
 import { code, note } from "../core/sheet";
@@ -353,7 +354,7 @@ const pictureIn = (el: Element): Finding | "loading" | null => {
 const doubtOf = (
   el: Element,
   role: string,
-  { crossRoot, unsure }: ReturnType<typeof accessibleName>
+  { crossRoot, parked, unsure }: ReturnType<typeof accessibleName>
 ): string | null => {
   if (crossRoot) {
     return CROSS_ROOT_REASON;
@@ -361,6 +362,10 @@ const doubtOf = (
 
   if (unsure) {
     return UNSURE_REASON;
+  }
+
+  if (parked) {
+    return PARKED_REASON;
   }
 
   if (NAME_FROM_CONTENT.has(roleOf(el)) && hidesWords(el)) {
@@ -452,6 +457,7 @@ const headline = (issue: Issue): string =>
 
 const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
   [INVISIBLE_REASON, "Invisible, may cover a visible control"],
+  [PARKED_REASON, "Its CSS tooltip shows only on hover or focus"],
   [UNSURE_REASON, "Its name may come from shadow DOM"],
   [TOOLTIP_REASON, "Tooltip text often arrives on open"],
   [STATUS_REASON, "Often described by nearby text"],

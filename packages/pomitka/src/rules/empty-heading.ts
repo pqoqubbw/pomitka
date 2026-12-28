@@ -50,7 +50,7 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const { name, unsure } = accessibleName(el);
+  const { name, parked, unsure } = accessibleName(el);
 
   if (name !== "") {
     return GLYPHS.test(name) || namedByGlyph(el, name)
@@ -62,7 +62,7 @@ const check = (el: Element): Finding | null => {
     return { reason: HIDDEN_WORDS_REASON, rule: RULE_ID, tier: "review" };
   }
 
-  return unsure || hasCustomElement(el)
+  return unsure || parked || hasCustomElement(el)
     ? {
         reason: "the text may come from shadow dom or generated content",
         rule: RULE_ID,
