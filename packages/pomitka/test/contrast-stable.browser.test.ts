@@ -223,6 +223,25 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it("skips text under a popup that locks the page with a fixed root (yespo.io)", async () => {
+    document.body.innerHTML = `<style>html { position: fixed; width: 100%; overflow: hidden scroll }</style><p id="dimmed" style="${TEXT}color:#999">Coming soon</p><div id="popup" role="dialog" style="position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.7)"></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const open = snapshot(engine);
+
+    document.querySelector("#popup")?.remove();
+    await settle(engine);
+
+    expect([open, snapshot(engine)]).toStrictEqual([
+      [`popup:contrast:review:${VEIL_REASON}`],
+      ["dimmed:contrast:certain:"],
+    ]);
+  });
+
   it("skips text under an Axeptio banner that dims the page with a gradient (gladia.io)", async () => {
     document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Speech to text for every team</p><div id="axeptio" style="position:relative;z-index:9999"></div>`;
 

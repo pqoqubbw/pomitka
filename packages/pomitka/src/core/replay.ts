@@ -135,6 +135,7 @@ import { RIM, rimWeight } from "./rim";
 import { partReach } from "./svg-ink";
 import { SVG_NS, HTML_NS } from "./text";
 import { ownLinear, planeOf } from "./tilt";
+import { withoutUnderlines } from "./underline";
 
 type Point = { x: number; y: number };
 
@@ -11847,6 +11848,19 @@ const nearer = (job: Job, rough: Outcome, shot: Shot, pair: Pair): Outcome => {
 
   if (cells === null || shown === null) {
     return rough;
+  }
+
+  if (plan.type !== null) {
+    withoutUnderlines(
+      plan.type,
+      {
+        bounds: wide === null ? [shown.back] : [shown.back, wide.back],
+        cells,
+        height: plan.win.height,
+        width: plan.win.width,
+      },
+      FINE
+    );
   }
 
   const near = closest(plan, shown, cells);

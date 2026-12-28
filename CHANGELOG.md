@@ -95,6 +95,15 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` keeps its answer for sticky text when a looping wall of cards slides inside its own clipped box elsewhere on the page. On onepage.io a failure turned into a question on scroll.
 - `target` no longer asks about small links under the backdrop of a closed dialog that is hidden with `visibility: hidden`. Such a layer paints nothing and catches no click. basketball-reference.com went from 304 questions to 187 failures and 46 questions.
 - `target` finds small links that stand too close in cells with `overflow: hidden` when the text runs a few pixels past the cell. It used to stay silent there. It no longer fails two links whose centers are 23.98 px apart, because layout rounding alone can make that difference.
+- `contrast` no longer says "within rounding of the threshold" about text that is far above it. A heading at 12:1 over a soft shape on billo.app got that reason.
+- `placeholder-contrast` stays quiet about a field in a section that waits at 1% opacity until it scrolls into view, and asks while a section is almost faded out. The newsletter field on openelab.io failed at 1:1.
+- `name` and `empty-heading` ask about a button, link or heading whose whole name is one letter that an icon font draws as a picture. The carousel arrows on yallakora.com are named "i" and "j".
+- `non-text-contrast` no longer fails an icon on a photo when the `<img>` has a background color of its own, the same as the box around it. On legalstart.fr white play buttons on dark photos were compared with the beige under the photos.
+- `contrast` treats a thin line drawn under a link like a real underline. When the line came from `::after` or a background and touched the tails of letters such as "p" and "g", it was asked about as text on that line, often at 1:1. nachhaltigwirtschaften.at draws its underlines this way.
+- `contrast` skips the page behind a popup when the page is locked with `position: fixed` on `<html>`. yespo.io got 35 needless questions and a false failure on the dimmed text.
+- `non-text-contrast` knows a logo by a class such as `logo-svg` on any element between the link and the picture, as on onesignal.com. It also knows a link in a strip of logos, such as `partner-logos`.
+- `non-text-contrast` no longer takes a class such as `icon-logout` or `text-brand-300` for a logo and stays silent about the icon.
+- `non-text-contrast` gives a definite answer for an icon that has its own opaque plate over a photo, such as a round white play button. It used to ask.
 
 ## 0.0.4 (2026-12-26)
 

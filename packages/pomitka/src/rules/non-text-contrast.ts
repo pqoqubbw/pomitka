@@ -25,12 +25,20 @@ import {
   tagOf,
   visuallyHidden,
 } from "../core/dom";
-import { attrOf, closestOf, isTextNode, matchesOf, parentOf } from "../core/el";
+import {
+  attrOf,
+  closestOf,
+  flatParentOf,
+  isTextNode,
+  matchesOf,
+  parentOf,
+} from "../core/el";
 import { inertFilter, wordless, visibleShadow } from "../core/fills";
 import { setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { paintsAbove, paintsBefore, paintsBetween } from "../core/order";
+import { plateUnder, underPlate } from "../core/plate";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
@@ -114,6 +122,7 @@ type Target = {
   allowed: readonly Element[];
   owner: Element;
   visual: Element;
+  plate?: Element | null;
 };
 
 const RULE_ID = "non-text-contrast";
@@ -192,7 +201,19 @@ const ICON_ROLES = new Set(["button", "link"]);
 
 const CHOICE_ROLES = new Set(["checkbox", "radio", "switch"]);
 
-const LOGO = /logo|brand/iu;
+const LOGO = /(?:(?<!ana|cata|dia|ico)logo|Logo|LOGO)(?!ff(?![a-z])|ut)/u;
+
+const BRAND = /brand/iu;
+
+const BRAND_SLOT =
+  /^(?:(?:app|footer|header|main|menu|nav|navbar|site)[-_]*)?brand$|__brand$/iu;
+
+const LOGO_STRIP =
+  /(?:(?<!no)[-_]|^)logos(?![a-z])|Logos(?![a-z])|(?:[-_]|^)logo[-_]?(?:carousel|cloud|grid|marquee|slider|strip|wall)(?![a-z])/u;
+
+const LOGO_WIDTH = 48;
+
+const STRIP_DEPTH = 6;
 
 const BRANDS =
   /\b(?:github|gitlab|twitter|x\.com|facebook|instagram|linkedin|youtube|discord|slack|tiktok|reddit|mastodon|bluesky|threads|dribbble|behance|figma|google|apple|microsoft|whatsapp|telegram|pinterest|twitch|spotify|medium|npm|vercel)\b/iu;
@@ -2124,6 +2145,11 @@ const review = (reason: string, data: Data): Finding => ({
   tier: "review",
 });
 
+const wordlessNode = (node: Element): boolean =>
+  [...node.childNodes].every(
+    (child) => !isTextNode(child) || (child.nodeValue ?? "").trim() === ""
+  );
+
 const flatBox = (node: Element, style: CSSStyleDeclaration): boolean =>
   style.backgroundImage === "none" &&
   style.opacity === "1" &&
@@ -2138,9 +2164,7 @@ const flatBox = (node: Element, style: CSSStyleDeclaration): boolean =>
   style.translate === "none" &&
   style.rotate === "none" &&
   style.scale === "none" &&
-  [...node.childNodes].every(
-    (child) => !isTextNode(child) || (child.nodeValue ?? "").trim() === ""
-  ) &&
+  wordlessNode(node) &&
   PSEUDOS.every((pseudo) => getComputedStyle(node, pseudo).content === "none");
 
 const sameColor = (a: Rgba, b: Rgba): boolean =>
@@ -2178,8 +2202,17 @@ const insideBorders = (
 };
 
 const sameBackUnder =
-  (el: Element, back: Rgba, rect: DOMRect, ctx: RuleContext): Harmless =>
+  (
+    el: Element,
+    back: Rgba,
+    { plate, rect }: { plate: Element | null; rect: DOMRect },
+    ctx: RuleContext
+  ): Harmless =>
   (node, style, shadow, away, spill) => {
+    if (underPlate(node, style, plate)) {
+      return true;
+    }
+
     if (tagOf(node) === "svg") {
       return !shadow && !away && svgMisses(node, el, rect, ctx);
     }
@@ -2189,6 +2222,7 @@ const sameBackUnder =
     return (
       !shadow &&
       spill === undefined &&
+      !MEDIA.has(tagOf(node)) &&
       bg !== null &&
       !bg.outOfGamut &&
       sameColor(bg.rgba, back) &&
@@ -2266,7 +2300,7 @@ const decide = (
     rect,
     ctx,
     target.allowed,
-    sameBackUnder(target.el, back, rect, ctx)
+    sameBackUnder(target.el, back, { plate: target.plate ?? null, rect }, ctx)
   )
     ? review(COVERED_REASON, data)
     : { data, rule: RULE_ID, tier: "certain" };
@@ -2292,13 +2326,72 @@ const isHome = (control: Element): boolean => {
   }
 };
 
-const logoLike = (control: Element, graphic: Element): boolean =>
-  isHome(control) ||
+const COLOR_CLASS =
+  /(?:^|:)!?-?(?:accent|bg|border|btn|button|caret|decoration|divide|fill|from|outline|ring|shadow|stroke|text|to|via)-/iu;
+
+const namedBy = (node: Element, words: RegExp): boolean =>
+  ["id", "aria-label"].some((name) => words.test(attrOf(node, name) ?? ""));
+
+const tokensOf = (node: Element): string[] =>
+  (attrOf(node, "class") ?? "").split(SPACES);
+
+const namesLogo = (node: Element): boolean =>
+  namedBy(node, LOGO) || tokensOf(node).some((token) => LOGO.test(token));
+
+const namesBrand = (node: Element, words: RegExp): boolean =>
+  namedBy(node, words) ||
+  tokensOf(node).some((token) => words.test(token) && !COLOR_CLASS.test(token));
+
+const tintsBrand = (control: Element, graphic: Element): boolean =>
+  control instanceof HTMLAnchorElement &&
   [control, graphic].some((node) =>
-    LOGO.test(
-      `${attrOf(node, "class") ?? ""} ${attrOf(node, "id") ?? ""} ${attrOf(node, "aria-label") ?? ""}`
-    )
+    tokensOf(node).some((token) => BRAND.test(token))
   );
+
+const inLogoStrip = (control: Element): boolean => {
+  if (!(control instanceof HTMLAnchorElement)) {
+    return false;
+  }
+
+  let at = flatParentOf(control);
+
+  for (let step = 0; at && step < STRIP_DEPTH; step += 1) {
+    if (at === DOC.body(document)) {
+      return false;
+    }
+
+    if (tokensOf(at).some((token) => LOGO_STRIP.test(token))) {
+      return true;
+    }
+
+    at = flatParentOf(at);
+  }
+
+  return false;
+};
+
+const logoLike = (control: Element, graphic: Element): boolean => {
+  if (
+    isHome(control) ||
+    [control, graphic].some(
+      (node) => namesLogo(node) || namesBrand(node, BRAND)
+    )
+  ) {
+    return true;
+  }
+
+  for (let at = flatParentOf(graphic); at && at !== control;) {
+    if (namesLogo(at) || namesBrand(at, BRAND_SLOT)) {
+      return true;
+    }
+
+    at = flatParentOf(at);
+  }
+
+  return (
+    inLogoStrip(control) && graphic.getBoundingClientRect().width >= LOGO_WIDTH
+  );
+};
 
 const isOtherSite = (control: Element): boolean => {
   if (!(control instanceof HTMLAnchorElement)) {
@@ -2461,6 +2554,12 @@ const faceUnder = (
     : flatFill(top, rect);
 };
 
+const mayBeBrand = (control: Element, graphic: Element): boolean =>
+  BRANDS.test(accessibleName(control).name) ||
+  isOtherSite(control) ||
+  tintsBrand(control, graphic) ||
+  inLogoStrip(control);
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -2538,12 +2637,18 @@ const iconFinding = (
     reasons.unshift(REASONS.children);
   }
 
-  if (BRANDS.test(accessibleName(control).name) || isOtherSite(control)) {
+  if (mayBeBrand(control, graphic.el)) {
     reasons.unshift(REASONS.brand);
   }
 
   return decide(
-    { allowed: [control, owner], el: graphic.el, owner, visual: control },
+    {
+      allowed: [control, owner],
+      el: graphic.el,
+      owner,
+      plate: kind === "icon" ? plateUnder(graphic, rect) : null,
+      visual: control,
+    },
     rect,
     { back: colors.bg, data, ratio, reasons },
     ctx

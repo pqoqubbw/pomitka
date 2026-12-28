@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { typeOf } from "../src/core/glyphs";
-import { SPOT_REASON } from "../src/core/reasons";
+import { COVERED_REASON, SPOT_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
@@ -40,6 +40,13 @@ const page = (
       <img alt="" src="${picture("rgb(240, 240, 240)")}" style="position: absolute; left: 0; top: 0; width: 100%; height: 60px">
       <header style="position: sticky; top: 0; z-index: 5; height: 40px; padding-left: 60px; font: 16px/40px sans-serif">${bar}</header>${over}
       <div style="height: 300px; margin-top: 60px; background: rgb(20, 20, 20)"></div><div style="height: 900px"></div></div>`;
+
+const underlined = (link: string, fore: string, want: string): string => `
+  <style>
+    #drawn { position: relative; color: #111; font: 16px/24px Arial, sans-serif; text-decoration: none; ${link} }
+    ${fore === "" ? "" : `#drawn::after { content: ""; position: absolute; left: 0; width: 100%; ${fore} }`}
+  </style>
+  <section style="padding: 20px; background: #fff"><a id="drawn" href="#x" data-expect="${want}" data-expect-webkit="contrast:review">Shipping policy page</a></section>`;
 
 describe("contrast right beside the letters", () => {
   let engine: Engine | null = null;
@@ -94,6 +101,79 @@ describe("contrast right beside the letters", () => {
         ? [SPOT_REASON, "rgb(150 150 150)", 2.33]
         : [found?.reason, undefined, "?"]
     );
+  });
+
+  it("billo.app: names the cover, not rounding, for a heading over a soft shape at 3.54:1 where 3:1 is enough", async () => {
+    document.body.innerHTML = `<section style="background: rgb(255, 255, 255)"><div style="position: relative; width: 300px; height: 80px; overflow: hidden">
+      <div style="position: absolute; left: 63px; top: 0; width: 60px; height: 40px; filter: blur(10px); background: rgb(130, 40, 160)"></div>
+      <h2 style="position: relative; margin: 0; padding: 16px; color: rgb(0, 0, 0); font: 400 32px/40px sans-serif">Why smart brands</h2>
+    </div></section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map(({ reason, tier }) => [tier, reason])
+    ).toStrictEqual([["review", COVERED_REASON]]);
+  });
+
+  it.each([
+    ["a pseudo-element", "", "bottom: 0; height: 1px; background: #111"],
+    [
+      "a thicker one that touches the baseline",
+      "",
+      "bottom: 2px; height: 2px; background: currentColor",
+    ],
+    ["a gray one", "", "bottom: 2px; height: 1px; background: #999"],
+    [
+      "a background, as on nachhaltigwirtschaften.at",
+      "background: linear-gradient(#111, #111) no-repeat 0 100% / 100% 1px",
+      "",
+    ],
+    [
+      "a gradient stop",
+      "background: linear-gradient(to top, #111 1px, transparent 1px)",
+      "",
+    ],
+  ])(
+    "reads an underline drawn by %s like a real underline",
+    async (_name, link, fore) => {
+      document.body.innerHTML = underlined(link, fore, "");
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    ["in the middle of the letters", "0 50% / 100% 1px"],
+    ["as thick as a marker", "0 100% / 100% 6px"],
+  ])("asks about a line %s", async (_name, place) => {
+    document.body.innerHTML = underlined(
+      `background: linear-gradient(#111, #111) no-repeat ${place}`,
+      "",
+      "contrast:review"
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about a dark block that starts under the baseline and hides the tails of the letters", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: #fff"><h2 data-expect="contrast:review" style="margin: 0; color: #111; font: 700 48px/58px Arial, sans-serif; background: linear-gradient(#fff 49px, #111 49px)">Shipping gypsy page</h2></section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about a line that crosses the capitals of the next line", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: #111"><h2 data-expect="contrast:review" style="margin: 0; width: 260px; color: #fff; font: 700 40px/1 Arial, sans-serif; background: linear-gradient(#c6ff00, #c6ff00) no-repeat 0 45px / 100% 5px">HHHH HHH BBBB BBB</h2></section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("copies a drawing whose strokes keep their width", async () => {

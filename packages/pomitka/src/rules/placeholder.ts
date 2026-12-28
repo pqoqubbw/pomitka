@@ -32,10 +32,13 @@ import type {
   RuleContext,
 } from "../types";
 import {
+  FAINT_REASON,
   THRESHOLDS,
   aloneLine,
+  asReveal,
   axisOf,
   backgroundNote,
+  barelyThere,
   canvasColor,
   chainOf,
   compose,
@@ -45,6 +48,7 @@ import {
   isLarge,
   reviewLine,
   suggestionOf,
+  throughFaint,
   unknownCard as contrastUnknownCard,
   value,
   PSEUDO_REASON,
@@ -298,11 +302,7 @@ const bestOf = (
   return best.ratio >= need ? "mixed" : best;
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (!applies(el)) {
-    return null;
-  }
-
+const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
   const style = getComputedStyle(el, "::placeholder");
   const browser = browserLook(el, style);
 
@@ -404,6 +404,19 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   return finding && { ...finding, rule: RULE_ID };
 };
+
+const check = (el: Element, ctx: RuleContext): Finding | null =>
+  !applies(el) || barelyThere(el)
+    ? null
+    : throughFaint(
+        el,
+        findingFor(el, ctx),
+        {
+          again: () => findingFor(el, ctx),
+          ask: (found) => asReveal(found, FAINT_REASON),
+        },
+        ctx
+      );
 
 const placeholderFix = fixOf("placeholder");
 
@@ -514,7 +527,7 @@ const placeholderContrast: Rule = {
     level: "aa",
     local: true,
     source: "WCAG 2.2",
-    tier: "review",
+    tier: "certain",
     title: "placeholder contrast is too low",
     wcag: "1.4.3",
   },

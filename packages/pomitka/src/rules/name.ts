@@ -22,6 +22,7 @@ import {
   STYLE_VISIBLE,
 } from "../core/dom";
 import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
+import { namedByGlyph } from "../core/icon-font";
 import { FIELD_TAGS } from "../core/keywords";
 import { indexed } from "../core/native";
 import { inPresentationalChildren } from "../core/presentational";
@@ -430,7 +431,7 @@ const check = (el: Element): Finding | Finding[] | null => {
   const named = accessibleName(el);
 
   if (named.name !== "") {
-    return GLYPHS.test(named.name) &&
+    return (GLYPHS.test(named.name) || namedByGlyph(el, named.name)) &&
       !OPTIONAL_ROLES.has(role) &&
       !isInvisible(el)
       ? asked(role, GLYPH_REASON)

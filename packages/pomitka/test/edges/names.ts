@@ -469,6 +469,12 @@ const NAME: EdgeCase[] = [
     { "#a": "review", "#b": "none" },
     "the name is one private use character"
   ),
+  edge(
+    "yallakora.com carousel arrow that an icon font draws from a letter",
+    '<style>.next::before{content:"j";font-family:ykIcons}.close::before{content:"x"}</style><button id="a" class="next"></button><button id="b" class="next" aria-label="Next"></button><button id="c" class="close"></button><a id="d" href="#x"><i class="next"></i></a>',
+    { "#a": "review", "#b": "none", "#c": "none", "#d": "review" },
+    "the name is the letter j, which the icon font draws as an arrow"
+  ),
   {
     expect: { "#a": "none" },
     html: '<span id="l">Close</span><button id="a"></button>',
