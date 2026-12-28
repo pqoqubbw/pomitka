@@ -151,12 +151,12 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `placeholder-contrast` reports a failing placeholder in a field with its own fill when the header or card around it lies over another block. It asked for a look because something might cover the field.
 - `contrast` asks about text over a photo whose file sets a print density in its metadata. Chrome draws such a photo at another scale than pomitka expected, and white text on a dark one was reported as 1:1.
 - `contrast` asks about text that all but matches its background when a photo behind it has yet to fade in, as on thefleececompany.com, where a banner shows its photo once it is scrolled to. White titles there were reported as 1:1.
-- `target` keeps one answer for a small link while a carousel moves the slide with a larger copy of that link in and out, as in the footer of doppelganger.it.
+- `target` asks about a small link whose larger copy sits on a slide of a carousel, as in the footer of doppelganger.it. The answer used to change with every slide.
 - `aria-prohibited` fails `aria-label` on `picture`. The words belong in the `alt` of the `img` inside.
 - `contrast` and `non-text-contrast` see a sticky banner that a negative margin pulls up under a sticky header. The white menu and icons over the photo on esprit.com.co were reported as 1:1 against the white page.
 - `target` compares `z-index` when a link comes before the photo it sits on, so small category links on scuolainforma.news stay `certain` after the photo loads.
 - `target` keeps a question about a small link when the header folds away its larger copy, as on valkexclusief.nl.
-- `non-text-contrast` counts a visible frame around a color swatch, as on orientelectric.com. It asks about a pale swatch when the other options have other fills, because the fill is the color to pick.
+- `non-text-contrast` asks about a pale color swatch when the other options have other fills, as on orientelectric.com, because the fill is the color to pick.
 - `target` no longer takes every link with a placeholder address (`#`, `#!`, `javascript:void(0)`) for a link to one place. Two of them count as the same only when their names match or one has no name, so more small ones are `certain`.
 
 ## 0.0.4 (2026-12-26)

@@ -2338,6 +2338,35 @@ describe("contrast on rows taken from real pages", () => {
     }
   );
 
+  it.each([
+    [
+      "a flex item",
+      `<div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><div style="display: flex; flex-direction: column"><main style="flex: none"><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div><div style="height: 3000px; background: rgb(255, 255, 255)"></div></main></div>`,
+    ],
+    [
+      "a parent with a clearfix",
+      `<style>.fix::before { content: ""; display: table }</style><div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main class="fix"><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div><div style="height: 3000px; background: rgb(255, 255, 255)"></div></main>`,
+    ],
+    [
+      "a flex row",
+      `<div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main style="display: flex"><div style="width: 100px; height: 3000px; background: rgb(255, 255, 255)"></div><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div></main>`,
+    ],
+  ])(
+    "never fails a sticky bar pulled up onto a dark block in %s when the page loads scrolled",
+    async (_name, html) => {
+      document.body.innerHTML = `<section style="display: flow-root">${html}</section>`;
+      window.scrollTo(0, 800);
+
+      engine = await audit("aa", [contrast]);
+
+      const shown = mismatches(engine, "aa");
+
+      window.scrollTo(0, 0);
+
+      expect(shown).toStrictEqual([]);
+    }
+  );
+
   it("goodreads.com checks text on a page whose Prototype 1.7 replaced Array.from and entries", async () => {
     document.body.innerHTML = `<section><div style="background: rgb(255, 255, 255); padding: 20px"><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153); font: 12px sans-serif">By creating an account, you agree to the Terms of Service</p></div></section>`;
     engine = await withPrototype(async () => await audit("aa", [contrast]));

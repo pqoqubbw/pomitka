@@ -3054,86 +3054,10 @@ const cardUnder = (box: Element, rect: DOMRect): Element | null => {
   );
 };
 
-const RING_ROOM = 8;
-
 const CHOICES =
   'input[type="radio"], input[type="checkbox"], [role="radio"], [role="checkbox"]';
 
 type Choice = { el: Element; visual: Element };
-
-const CELLS: ReadonlySet<string> = new Set(["table", "td", "th", "tr"]);
-
-type Frame = { reason: string | null };
-
-const frameOn = (
-  at: Element,
-  box: DOMRect,
-  choice: Choice,
-  ctx: RuleContext
-): Frame | null => {
-  const worst = worstLook(at, box, Number(getComputedStyle(at).opacity), ctx);
-
-  if (worst === null) {
-    return null;
-  }
-
-  const { cues, reasons } = worst.look;
-  const sides = cues.filter(({ part }) => part === "border");
-  const lines = cues.filter(
-    ({ part }) => part === "ring" || part === "outline"
-  );
-
-  if (
-    !(
-      sides.length === SIDES.length && sides.every(({ ratio }) => ratio >= NEED)
-    ) &&
-    !lines.some(({ ratio }) => ratio >= NEED)
-  ) {
-    return null;
-  }
-
-  const [reason] = [...worst.scene.reasons, ...reasons];
-
-  if (reason !== undefined) {
-    return { reason };
-  }
-
-  return {
-    reason: mightBeCovered(at, box, ctx, [choice.visual, choice.el])
-      ? COVERED_REASON
-      : null,
-  };
-};
-
-const frameAround = (
-  choice: Choice,
-  rect: DOMRect,
-  ctx: RuleContext
-): Frame | null => {
-  for (
-    let at = flatParentOf(choice.visual);
-    at !== null && !CELLS.has(tagOf(at));
-    at = flatParentOf(at)
-  ) {
-    const box = at.getBoundingClientRect();
-
-    if (
-      !covers(box, rect) ||
-      box.width > rect.width + RING_ROOM * 2 ||
-      box.height > rect.height + RING_ROOM * 2
-    ) {
-      return null;
-    }
-
-    const frame = frameOn(at, box, choice, ctx);
-
-    if (frame !== null) {
-      return frame;
-    }
-  }
-
-  return null;
-};
 
 const fillsKey = (
   { el, visual }: Choice,
@@ -3212,12 +3136,6 @@ const faintBox = (
   ctx: RuleContext
 ): Finding | null => {
   const { el: owner, visual } = choice;
-  const frame = kind === "box" ? frameAround(choice, rect, ctx) : null;
-
-  if (frame?.reason === null) {
-    return null;
-  }
-
   const sure = judged(kind, visual, look, parts, ctx);
   const shown = shownCue(kind, best, sure ? parts : []);
   const ratio = shown?.ratio ?? 1;
@@ -3231,9 +3149,7 @@ const faintBox = (
   const reasons = boxReasons(kind, scene, look, shown, parts, sure);
   const allowed = owner === visual ? [visual] : [visual, owner];
 
-  if (frame !== null) {
-    reasons.unshift(frame.reason);
-  } else if (
+  if (
     reasons.length === 0 &&
     shown?.part === "fill" &&
     picksColor(choice, ctx)

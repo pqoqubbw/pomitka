@@ -398,7 +398,7 @@ describe("targets", () => {
     expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
   });
 
-  it("keeps one answer for a footer link while a carousel moves the slide with the same link in and out (doppelganger.it)", async () => {
+  it("keeps one answer for a footer link while a carousel moves the slide with a larger copy of it in and out (doppelganger.it)", async () => {
     document.body.innerHTML = `
       <style>
         .frame { overflow: hidden; width: 300px }
@@ -409,7 +409,7 @@ describe("targets", () => {
       </style>
       <div class="bar"></div>
       <div class="frame"><div class="track"><a href="/Alpha">Cards</a><a href="/Gamma">Shoes</a></div></div>
-      <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ').replace('"target:certain" href="/Alpha"', '"target:review" href="/Alpha"')}</main>
     `;
 
     engine = await audit("aa", [target]);
@@ -1085,6 +1085,19 @@ describe("targets", () => {
       <a data-expect="target:review" href="javascript:__doPostBack('login','')" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Log in</a>
       <a data-expect="target:certain" href="/help" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Help</a>
       <a href="javascript:__doPostBack('login','')" style="display: block; width: 200px; height: 48px; margin-top: 200px">Your account</a>`;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about small links that a following text block is pulled over", async () => {
+    document.body.innerHTML = `
+      <div style="height: 14px">
+        <a data-expect="target:review" href="/one" aria-label="One" style="display: inline-block; width: 16px; height: 14px; background: #222"></a>
+        <a data-expect="target:review" href="/two" aria-label="Two" style="display: inline-block; width: 16px; height: 14px; background: #222"></a>
+      </div>
+      <div style="margin-top: -14px; background: #fff; font: 16px/20px sans-serif">Read the latest news from our team</div>`;
 
     engine = await audit("aa", [target]);
 

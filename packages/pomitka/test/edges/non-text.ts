@@ -432,20 +432,6 @@ const BOXES: readonly EdgeCase[] = [
     why: "a 48 px swatch is bigger than a choice box, so it is not judged as one",
   },
   {
-    expect: { "#t": "none" },
-    html: swatches(["#c8c6b7", "#fff", "#171717"], "border:1px solid #ea5b29"),
-    name: "orientelectric.com color swatch in a visible frame",
-    why: "the frame around the swatch shows where the radio is",
-  },
-  {
-    expect: { "#t": "review" },
-    html: page(
-      `<div style="position:relative;width:200px;height:80px;background:#999"><div style="position:absolute;inset:0">${PHOTO}</div><label style="position:absolute;left:20px;top:12px;box-sizing:border-box;padding:2px;border:1px solid #333"><input type="radio" id="t" name="color" aria-label="Sand" style="appearance:none;position:absolute;width:1px;height:1px;margin:-1px;opacity:0"><span style="display:block;width:18px;height:18px;background:#a8a8a8"></span></label></div>`
-    ),
-    name: "color swatch in a frame over a photo",
-    why: "the photo decides whether the frame can be seen",
-  },
-  {
     expect: { "#t": "certain" },
     html: page(
       `<table style="border-collapse:collapse"><tr><td style="padding:2px;border:1px solid #111"><button type="button" id="t" role="checkbox" aria-checked="false" aria-label="Row 1" style="display:block;width:18px;height:18px;padding:0;border:0;background:#ddd"></button></td></tr></table>`
@@ -463,8 +449,11 @@ const BOXES: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: swatches(["#c8c6b7", "#d8dbde", "#171717"], "border:1px solid #eee"),
-    name: "color swatch in a faint frame",
+    html: swatches(
+      ["#c8c6b7", "#d8dbde", "#171717"],
+      "border:1px solid #ea5b29"
+    ),
+    name: "orientelectric.com pale color swatch",
     why: "the fill is the color to pick, so 1.4.11 may not apply to it",
   },
   {

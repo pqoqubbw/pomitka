@@ -3159,7 +3159,7 @@ const below = (painter: Painter, query: Query): boolean =>
       !painter.fore &&
       (painter.order < query.after
         ? !paintsAbove(painter.el, query.self.el)
-        : paintsBelow(painter.el, query.self.el))));
+        : paintsOver(query.self.el, painter.el))));
 
 const movedOff = (
   { box, el, fore, island, shadow, spill }: Painter,
@@ -4181,8 +4181,28 @@ const bareFrom = (el: Element, prev: Element | null): boolean => {
   return true;
 };
 
-const joinsMargins = (s: CSSStyleDeclaration): boolean =>
+const outOfFlow = (s: CSSStyleDeclaration): boolean =>
+  s.display === "none" || s.position === "absolute" || s.position === "fixed";
+
+const FROM_TOP: ReadonlySet<string> = new Set([
+  "flex-start",
+  "normal",
+  "start",
+  "stretch",
+]);
+
+const displayOf = (el: Element | null): string =>
+  el === null ? "" : getComputedStyle(el).display;
+
+const ITEMS_IN: ReadonlySet<string> = new Set([
+  ...FLEXES,
+  "grid",
+  "inline-grid",
+]);
+
+const joinsMargins = (block: Element, s: CSSStyleDeclaration): boolean =>
   (s.display === "block" || s.display === "list-item") &&
+  !ITEMS_IN.has(displayOf(flatParentOf(block))) &&
   FREE_FLOW.has(s.overflowX) &&
   FREE_FLOW.has(s.overflowY) &&
   s.float === "none" &&
@@ -4190,6 +4210,17 @@ const joinsMargins = (s: CSSStyleDeclaration): boolean =>
   s.position !== "fixed" &&
   leadingNumber(s.borderTopWidth) === 0 &&
   leadingNumber(s.paddingTop) === 0;
+
+const sideBySide = (el: Element, s: CSSStyleDeclaration): boolean => {
+  const own = getComputedStyle(el).alignSelf;
+
+  return (
+    FLEXES.has(s.display) &&
+    s.flexDirection.startsWith("row") &&
+    s.flexWrap === "nowrap" &&
+    FROM_TOP.has(own === "auto" ? s.alignItems : own)
+  );
+};
 
 const roomyBefore = (el: Element): Element | null => {
   let prev = el.previousElementSibling;
@@ -4204,7 +4235,7 @@ const roomyBefore = (el: Element): Element | null => {
 const pulledTop = (el: Element, block: Element, pull: number): number => {
   const { top } = block.getBoundingClientRect();
   const held = getComputedStyle(block);
-  const prev = roomyBefore(el);
+  const prev = sideBySide(el, held) ? null : roomyBefore(el);
 
   if (prev !== null) {
     const floor = flowFloor(el, block);
@@ -4217,10 +4248,14 @@ const pulledTop = (el: Element, block: Element, pull: number): number => {
           pull;
   }
 
+  const fore = getComputedStyle(block, "::before");
+  const plain = fore.content === "none" || outOfFlow(fore);
+  const clears = fore.display === "table" && leadingNumber(fore.height) === 0;
+
   return parentOf(el) !== block ||
     !bareFrom(el, null) ||
-    getComputedStyle(block, "::before").content !== "none" ||
-    joinsMargins(held)
+    !(plain || clears) ||
+    (plain && joinsMargins(block, held))
     ? top
     : top +
         leadingNumber(held.borderTopWidth) +
@@ -5599,9 +5634,6 @@ const shutFrom = (node: Element | null, free: Free): Element | null =>
 
 const shutBox = (el: Element): Element | null =>
   shutFrom(flatParentOf(el), freeOf("", getComputedStyle(el)));
-
-const outOfFlow = (s: CSSStyleDeclaration): boolean =>
-  s.display === "none" || s.position === "absolute" || s.position === "fixed";
 
 const flowsDown = (s: CSSStyleDeclaration): boolean =>
   FLOWS.has(s.display) ||

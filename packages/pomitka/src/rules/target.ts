@@ -2240,13 +2240,17 @@ const sameLink = (
       return false;
     }
 
-    if (clearOf(other, ctx) || onTrack(other)) {
-      return fits(other);
+    if (!fits(other)) {
+      return false;
     }
 
-    covered ??= fits(other) ? other : undefined;
+    if (onTrack(other) || !clearOf(other, ctx)) {
+      covered ??= other;
 
-    return false;
+      return false;
+    }
+
+    return true;
   });
 
   if (twin !== undefined) {
