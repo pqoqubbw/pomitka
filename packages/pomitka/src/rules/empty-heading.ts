@@ -9,8 +9,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
-import { HUMAN_TEXT } from "../core/keywords";
-import { recheckQuietly } from "../core/later";
+import { recheckIn } from "../core/later";
 import {
   GLYPH_LINE,
   GLYPH_REASON,
@@ -31,68 +30,48 @@ import type {
 
 const RULE_ID = "empty-heading";
 
-const VISIBLE_TEXT = /\S/u;
-
-const PICTURES = "canvas, img, input, object, svg, video";
-
 const RETYPE_MS = 3000;
 
-type Spoken = WeakMap<Element, number | null>;
+const TIMER_SLACK_MS = 16;
 
-const SPOKEN = new WeakMap<RuleContext, Spoken>();
+type Blank = { cancel: () => void; since: number };
 
-const spokenOf = (ctx: RuleContext): Spoken => {
-  const spoken: Spoken = SPOKEN.get(ctx) ?? new WeakMap();
+const NAMED = new WeakMap<RuleContext, WeakMap<Element, Blank | null>>();
 
-  SPOKEN.set(ctx, spoken);
+const namedIn = (ctx: RuleContext): WeakMap<Element, Blank | null> => {
+  const named = NAMED.get(ctx) ?? new WeakMap<Element, Blank | null>();
 
-  return spoken;
+  NAMED.set(ctx, named);
+
+  return named;
 };
 
-const hasWords = (el: Element): boolean =>
-  HUMAN_TEXT.test(el.textContent ?? "");
-
-const showsPicture = (el: Element): boolean =>
-  [...el.querySelectorAll(PICTURES)].some(
-    (picture) => closestOf(picture, '[aria-hidden="true" i]') === null
-  );
-
 const heard = (el: Element, ctx: RuleContext): void => {
-  if (hasWords(el)) {
-    spokenOf(ctx).set(el, null);
-  }
+  const named = namedIn(ctx);
+
+  named.get(el)?.cancel();
+  named.set(el, null);
 };
 
 const retypes = (el: Element, ctx: RuleContext): boolean => {
-  const spoken = spokenOf(ctx);
-  const since = spoken.get(el);
+  const named = namedIn(ctx);
+  const blank = named.get(el);
 
-  if (since === undefined || hasWords(el) || showsPicture(el)) {
+  if (blank === undefined) {
     return false;
   }
 
-  const now = performance.now();
-  const left = (since ?? now) + RETYPE_MS - now;
+  if (blank === null) {
+    named.set(el, {
+      cancel: recheckIn(ctx, RETYPE_MS, el, true),
+      since: performance.now(),
+    });
 
-  if (left <= 0) {
-    return false;
+    return true;
   }
 
-  spoken.set(el, since ?? now);
-  recheckQuietly(ctx, left, el);
-
-  return true;
+  return performance.now() - blank.since < RETYPE_MS - TIMER_SLACK_MS;
 };
-
-const ownText = (el: Element): boolean =>
-  !el.hasAttribute("aria-label") &&
-  !el.hasAttribute("aria-labelledby") &&
-  [...el.childNodes].some((node) => {
-    const text =
-      node.nodeType === Node.TEXT_NODE ? (node.textContent ?? "").trim() : "";
-
-    return VISIBLE_TEXT.test(text) && !GLYPHS.test(text);
-  });
 
 const hasCustomElement = (el: Element): boolean =>
   [...el.querySelectorAll("*")].some((node) => node.localName.includes("-"));
@@ -107,15 +86,11 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  heard(el, ctx);
-
-  if (ownText(el)) {
-    return null;
-  }
-
   const { name, parked, unsure } = accessibleName(el);
 
   if (name !== "") {
+    heard(el, ctx);
+
     return GLYPHS.test(name) || namedByGlyph(el, name)
       ? { reason: GLYPH_REASON, rule: RULE_ID, tier: "review" }
       : null;

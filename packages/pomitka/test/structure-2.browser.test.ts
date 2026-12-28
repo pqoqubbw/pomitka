@@ -294,91 +294,55 @@ describe("structure rules, batch 2", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("stays quiet while a script types a heading again (aicerts.ai)", async () => {
+  it("waits before it flags a heading that lost its name, because a script may type it again (aicerts.ai)", async () => {
     document.body.innerHTML = `
-      <h2 id="typed">Get certified</h2>
-      <h2 id="cursor"><span>We build</span><span aria-hidden="true">|</span></h2>
-      <h2 id="hidden"><span>Real results</span></h2>
-      <h2 id="empty"></h2>`;
-
-    engine = await audit("aa", [emptyHeading]);
-
-    const failing = (): string[] =>
-      [...(engine?.issues.values() ?? [])].map(({ el, tier }) =>
-        [el.id, tier].join(":")
-      );
-
-    const before = failing();
-
-    document.querySelector("#typed")?.replaceChildren();
-    document.querySelector("#cursor span")?.replaceChildren();
-    document.querySelector("#hidden span")?.setAttribute("aria-hidden", "true");
-    await engine.flushNow();
-
-    expect([before, failing().toSorted()]).toStrictEqual([
-      ["empty:certain"],
-      ["empty:certain", "hidden:certain"],
-    ]);
-  });
-
-  it("flags a heading that stays empty after a script cleared it", async () => {
-    document.body.innerHTML = `
+      <h2 id="empty"></h2>
       <h2 id="cleared">Orders</h2>
-      <h2 id="label" aria-label="Orders"></h2>
-      <h2 id="logo">Acme</h2>`;
+      <h2 id="cursor"><span class="typed">We build</span><span aria-hidden="true">I</span></h2>
+      <h2 id="hidden"><span>Results</span></h2>
+      <h2 id="linked"><a href="#x"><span>Results</span></a></h2>
+      <h2 id="logo">Acme</h2>
+      <h2 id="retyped">Get certified</h2>
+      <h2 id="unlabeled" aria-label="Orders"></h2>`;
 
     engine = await audit("aa", [emptyHeading]);
 
     const failing = (): string[] =>
       [...(engine?.issues.values() ?? [])].map(({ el }) => el.id).toSorted();
+    const retyped = document.querySelector("#retyped");
 
     document.querySelector("#cleared")?.replaceChildren();
-    document.querySelector("#label")?.removeAttribute("aria-label");
+    document.querySelector("#cursor .typed")?.replaceChildren();
+    document.querySelector("#hidden span")?.setAttribute("aria-hidden", "true");
+
+    document
+      .querySelector("#linked span")
+      ?.setAttribute("style", "display: none");
+
     document.querySelector("#logo")?.replaceChildren(new Image());
     document.querySelector("#logo img")?.setAttribute("alt", "");
+    document.querySelector("#unlabeled")?.removeAttribute("aria-label");
+    retyped?.replaceChildren();
     await engine.flushNow();
 
-    const before = failing();
+    const erased = failing();
+
+    retyped?.append("Get trained");
+    await engine.flushNow();
 
     await expect
       .poll(failing, { timeout: RETYPE_MS * 2 })
-      .toStrictEqual(["cleared", "label", "logo"]);
+      .toStrictEqual([
+        "cleared",
+        "cursor",
+        "empty",
+        "hidden",
+        "linked",
+        "logo",
+        "unlabeled",
+      ]);
 
-    expect(before).toStrictEqual(["label", "logo"]);
-  });
-
-  it.each([
-    [
-      "aria-hidden",
-      (word: Element): void => {
-        word.setAttribute("aria-hidden", "true");
-      },
-    ],
-    [
-      "display: none",
-      (word: Element): void => {
-        word.setAttribute("style", "display: none");
-      },
-    ],
-  ])("rechecks a heading once %s hides its text", async (_, hide) => {
-    document.body.innerHTML = `
-      <h2 id="plain"><span class="word">Results</span></h2>
-      <h2 id="linked"><a href="#x"><span class="word">Results</span></a></h2>`;
-
-    engine = await audit("aa", [emptyHeading]);
-
-    const found = (): string[] =>
-      [...(engine?.issues.values() ?? [])].map(({ el }) => el.id).toSorted();
-
-    const before = found();
-
-    for (const word of document.querySelectorAll(".word")) {
-      hide(word);
-    }
-
-    await engine.flushNow();
-
-    expect([before, found()]).toStrictEqual([[], ["linked", "plain"]]);
+    expect(erased).toStrictEqual(["empty"]);
   });
 
   it("rechecks a heading once text arrives in an element inside it", async () => {

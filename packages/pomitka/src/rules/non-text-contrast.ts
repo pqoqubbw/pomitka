@@ -279,25 +279,6 @@ const pseudoText = (el: Element, pseudo: "::before" | "::after"): string => {
 const iconFontText = (el: Element, text: string, pseudo?: string): boolean =>
   privateUse(text) || setInIcons(getComputedStyle(el, pseudo));
 
-const SYMBOL = /[\p{S}\p{P}]/u;
-
-const EMOJI = /[\p{Extended_Pictographic}\uFE0F]/u;
-
-const isSymbol = (text: string): boolean =>
-  SYMBOL.test(text) && !HUMAN_TEXT.test(text) && !EMOJI.test(text);
-
-const paintedPseudo = (style: CSSStyleDeclaration): boolean =>
-  style.content !== "none" &&
-  style.content !== "normal" &&
-  style.display !== "none" &&
-  style.visibility === "visible" &&
-  style.opacity !== "0";
-
-const picturesPseudo = (style: CSSStyleDeclaration): boolean =>
-  style.content.includes("url(") ||
-  style.backgroundImage !== "none" ||
-  !["", "none"].includes(style.maskImage);
-
 const directText = (el: Element): string => {
   let text = "";
 
@@ -310,16 +291,25 @@ const directText = (el: Element): string => {
   return text;
 };
 
+const shownPseudo = (style: CSSStyleDeclaration): boolean =>
+  style.display !== "none" &&
+  style.visibility === "visible" &&
+  style.opacity !== "0";
+
 const pseudoGraphic = (el: Element): Graphic | "text" | null => {
   for (const pseudo of PSEUDOS) {
     const text = pseudoText(el, pseudo);
 
-    if (text.trim() === "" || !paintedPseudo(getComputedStyle(el, pseudo))) {
+    if (text.trim() === "") {
       continue;
     }
 
     if (iconFontText(el, text, pseudo)) {
-      return { el, pseudo };
+      if (shownPseudo(getComputedStyle(el, pseudo))) {
+        return { el, pseudo };
+      }
+
+      continue;
     }
 
     if (HUMAN_TEXT.test(text)) {
@@ -381,20 +371,6 @@ const inspect = (
   return "descend";
 };
 
-const besidePicture = ({ el, pseudo }: Graphic): boolean =>
-  tagOf(el) !== "svg" &&
-  PSEUDOS.some((other) => {
-    const style = getComputedStyle(el, other);
-
-    return (
-      other !== pseudo &&
-      paintedPseudo(style) &&
-      picturesPseudo(style) &&
-      !(leadingNumber(style.width) < ICON_MIN) &&
-      !(leadingNumber(style.height) < ICON_MIN)
-    );
-  });
-
 const contentOf = (control: Element, ctx: RuleContext): Content => {
   const graphics: Graphic[] = [];
   const queue: [Element, number][] = [[control, 0]];
@@ -428,106 +404,7 @@ const contentOf = (control: Element, ctx: RuleContext): Content => {
 
   const [graphic] = graphics;
 
-  if (graphic !== undefined && besidePicture(graphic)) {
-    return { kind: "other" };
-  }
-
   return graphic ? { graphic, kind: "graphic" } : { kind: "empty" };
-};
-
-const FIRSTS = ["::first-letter", "::first-line"] as const;
-
-const unseen = (el: Element): boolean => isInvisible(el) || visuallyHidden(el);
-
-const plainPseudos = (el: Element, style: CSSStyleDeclaration): boolean =>
-  PSEUDOS.every((pseudo) => {
-    const own = getComputedStyle(el, pseudo);
-
-    return (
-      !paintedPseudo(own) ||
-      (/^"\s*"$/u.test(own.content) && !paintsBox(own) && !picturesPseudo(own))
-    );
-  }) &&
-  FIRSTS.every((part) =>
-    ["", style.color].includes(getComputedStyle(el, part).color)
-  );
-
-const plainHolder = (el: Element, control: Element): boolean => {
-  const style = getComputedStyle(el);
-
-  return (
-    style.display !== "list-item" &&
-    style.mixBlendMode === "normal" &&
-    style.filter === "none" &&
-    style.clipPath === "none" &&
-    ["", "none"].includes(style.maskImage) &&
-    (el === control || style.outlineStyle === "none") &&
-    plainPseudos(el, style)
-  );
-};
-
-const symbolShows = (el: Element, control: Element): boolean => {
-  const style = getComputedStyle(el);
-  const range = document.createRange();
-  const node = [...el.childNodes].find(
-    (child) => isTextNode(child) && (child.nodeValue ?? "").trim() !== ""
-  );
-
-  if (
-    node === undefined ||
-    leadingNumber(style.fontSize) <= 0 ||
-    leadingNumber(style.webkitTextStrokeWidth) > 0
-  ) {
-    return false;
-  }
-
-  range.selectNodeContents(node);
-
-  const text = range.getBoundingClientRect();
-  const box = control.getBoundingClientRect();
-  const x = (text.left + text.right) / 2;
-  const y = (text.top + text.bottom) / 2;
-
-  return (
-    text.width > 0 &&
-    x > box.left &&
-    x < box.right &&
-    y > box.top &&
-    y < box.bottom
-  );
-};
-
-const seenIn = (control: Element): Element[] | null => {
-  const seen = [control];
-
-  for (const el of seen) {
-    if (
-      seen.length > MAX_NODES ||
-      el.shadowRoot !== null ||
-      el.localName.includes("-")
-    ) {
-      return null;
-    }
-
-    seen.push(...[...el.children].filter((child) => !unseen(child)));
-  }
-
-  return seen;
-};
-
-const symbolIn = (control: Element): Graphic | null => {
-  const seen = seenIn(control);
-  const holders = (seen ?? []).filter((el) => directText(el).trim() !== "");
-  const [holder] = holders;
-
-  return seen !== null &&
-    holder !== undefined &&
-    holders.length === 1 &&
-    isSymbol(directText(holder)) &&
-    symbolShows(holder, control) &&
-    seen.every((el) => el.contains(holder) && plainHolder(el, control))
-    ? { el: holder, pseudo: null }
-    : null;
 };
 
 const canvasesOf = (ctx: RuleContext): Canvas[] => {
@@ -2227,14 +2104,12 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
 const fontPaint = (graphic: Graphic): Paint => {
   const style = getComputedStyle(graphic.el, graphic.pseudo);
   const raw = style.webkitTextFillColor || style.color;
-  const ink = rgbaOf(raw);
+  const color = rgbaOf(raw);
 
-  if (ink === null) {
+  if (color === null) {
     return null;
   }
 
-  const color =
-    graphic.pseudo === null ? ink : faded(ink, Number(style.opacity));
   const reasons: string[] = [];
 
   if (color.a < 1) {
@@ -2726,23 +2601,22 @@ const pseudoPlate = ({ el, pseudo }: Graphic): Rgba | "unknown" | null => {
   const style = getComputedStyle(el, pseudo);
   const fill = parseColor(style.backgroundColor);
 
-  if (style.backgroundImage === "none" && fill?.rgba.a === 0) {
+  if (style.backgroundImage !== "none" || fill === null || fill.outOfGamut) {
+    return "unknown";
+  }
+
+  if (fill.rgba.a === 0) {
     return null;
   }
 
-  return fill !== null &&
-    !fill.outOfGamut &&
-    fill.rgba.a === 1 &&
-    style.backgroundImage === "none"
-    ? fill.rgba
-    : "unknown";
+  return fill.rgba.a === 1 ? fill.rgba : "unknown";
 };
 
 const behindIcon = (
   control: Element,
   graphic: Graphic,
   rect: DOMRect,
-  { color, fg }: { color: Rgba; fg: Rgba }
+  { bg, color, fg }: { bg: Rgba; color: Rgba; fg: Rgba }
 ): "clear" | string[] => {
   const reasons: string[] = [];
   const plate = pseudoPlate(graphic);
@@ -2752,7 +2626,9 @@ const behindIcon = (
       return "clear";
     }
 
-    reasons.unshift(REASONS.pseudo);
+    if (plate === "unknown" || !sameColor(plate, bg)) {
+      reasons.push(REASONS.pseudo);
+    }
   }
 
   const face = faceUnder(control, graphic.el, rect);
@@ -2835,7 +2711,7 @@ const iconFinding = (
     return review(REASONS.mark, data);
   }
 
-  const behind = behindIcon(control, graphic, rect, { color, fg: colors.fg });
+  const behind = behindIcon(control, graphic, rect, { ...colors, color });
 
   if (behind === "clear") {
     return null;
@@ -2861,24 +2737,20 @@ const iconFinding = (
   );
 };
 
-const graphicIn = (control: Element, ctx: RuleContext): Graphic | null => {
-  const content = contentOf(control, ctx);
-
-  if (content.kind === "graphic") {
-    return content.graphic;
-  }
-
-  return content.kind === "empty" ? symbolIn(control) : null;
-};
-
 const iconOnly = (control: Element, ctx: RuleContext): Finding | null => {
   if (control instanceof HTMLInputElement) {
     return null;
   }
 
-  const graphic = graphicIn(control, ctx);
+  const content = contentOf(control, ctx);
 
-  if (graphic === null || logoLike(control, graphic.el)) {
+  if (content.kind !== "graphic") {
+    return null;
+  }
+
+  const { graphic } = content;
+
+  if (logoLike(control, graphic.el)) {
     return null;
   }
 
