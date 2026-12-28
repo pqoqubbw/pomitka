@@ -1969,10 +1969,47 @@ const parkedAbove = (t: Entry): boolean => {
   );
 };
 
+const overlaps = (a: DOMRect, b: DOMRect): boolean =>
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) >= 1 &&
+  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) >= 1;
+
+const onTrack = (t: Entry): boolean => {
+  const rect = rectOf(t);
+
+  let tracks: Element[] = [];
+
+  for (let at = flatParentOf(t.el); at !== null; at = flatParentOf(at)) {
+    const { overflowX, transform, translate } = getComputedStyle(at);
+
+    if (overflowX !== "visible" && tracks.length > 0) {
+      const frame = at.getBoundingClientRect();
+
+      if (!overlaps(rect, frame)) {
+        return tracks.some((track) =>
+          [...track.children].some((slide) =>
+            overlaps(slide.getBoundingClientRect(), frame)
+          )
+        );
+      }
+
+      tracks = [];
+    }
+
+    if (
+      transform !== "none" ||
+      (translate !== undefined && translate !== "none")
+    ) {
+      tracks.push(at);
+    }
+  }
+
+  return false;
+};
+
 const returning =
   (live: Live): Live =>
   (t) =>
-    live(t) || parkedAbove(t);
+    live(t) || parkedAbove(t) || onTrack(t);
 
 const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   const href = hrefOf(t.el);

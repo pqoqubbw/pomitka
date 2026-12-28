@@ -398,6 +398,44 @@ describe("targets", () => {
     expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
   });
 
+  it("keeps one answer for a footer link while a carousel moves the slide with the same link in and out (doppelganger.it)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .frame { overflow: hidden; width: 300px }
+        .track { display: flex; transform: translateX(0) }
+        .track a { flex: none; width: 300px; height: 80px }
+        .on { transform: translateX(-300px) }
+      </style>
+      <div class="frame"><div class="track"><a href="/Alpha">Cards</a><a href="/Gamma">Shoes</a></div></div>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const shown = mismatches(engine, "aa");
+
+    document.querySelector(".track")?.classList.add("on");
+    await engine.flushNow();
+
+    expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+  });
+
+  it("fails a footer link whose larger copy sits in a closed drawer beside the page", async () => {
+    document.body.innerHTML = `
+      <style>
+        .page { position: relative; overflow-x: hidden }
+        nav { position: absolute; top: 0; left: 0; width: 300px; transform: translateX(-100%) }
+        nav a { display: block; height: 80px }
+      </style>
+      <div class="page"><nav><a href="/Alpha">Cards</a></nav>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ')}</main></div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it.each([
     ["keeps one answer for", "on scroll (illvet.se)", 200, []],
     ["fails", "without a scroll", 0, ["certain"]],

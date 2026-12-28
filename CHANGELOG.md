@@ -151,6 +151,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `placeholder-contrast` reports a failing placeholder in a field with its own fill when the header or card around it lies over another block. It asked for a look because something might cover the field.
 - `contrast` asks about text over a photo whose file sets a print density in its metadata. Chrome draws such a photo at another scale than pomitka expected, and white text on a dark one was reported as 1:1.
 - `contrast` asks about text that all but matches its background when a photo behind it has yet to fade in, as on thefleececompany.com, where a banner shows its photo once it is scrolled to. White titles there were reported as 1:1.
+- `target` keeps one answer for a small link while a carousel moves the slide with a larger copy of that link in and out, as in the footer of doppelganger.it.
+- `aria-prohibited` fails `aria-label` on `picture`. The words belong in the `alt` of the `img` inside.
 
 ## 0.0.4 (2026-12-26)
 

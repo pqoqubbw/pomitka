@@ -37,7 +37,7 @@ const LANDMARK_TAGS = new Set(["header", "footer", "section"]);
 const DRAFT_TAGS: ReadonlySet<string> = new Set(["dfn", "dt", "time"]);
 
 const UNNAMED_TAGS: ReadonlySet<string> = new Set(
-  "abbr cite figcaption kbd legend mark rp rt var".split(" ")
+  "abbr cite figcaption kbd legend mark picture rp rt var".split(" ")
 );
 
 const filled = (el: Element, attribute: string): boolean =>
@@ -261,6 +261,13 @@ const card = (issue: Issue): CardCopy => {
   const role = String(issue.data?.role);
   const tag = issue.el.localName;
 
+  if (issue.data?.tag === "picture") {
+    return {
+      line: "A picture takes its name from the img inside",
+      sheet: [code("", attribute), note("put the words in the alt of the img")],
+    };
+  }
+
   if (issue.data?.tag !== undefined) {
     return {
       line: `${VOWEL.test(tag) ? "An" : "A"} ${tag} takes its words from its text`,
@@ -280,12 +287,17 @@ const card = (issue: Issue): CardCopy => {
   };
 };
 
-const fix = (issue: Issue): Fix => ({
-  text:
-    issue.data?.tag === undefined
-      ? "move the label to a control, or give the element a role"
-      : `drop ${issue.data?.attribute} and put the words in the text of the ${issue.data?.tag}`,
-});
+const fix = ({ data }: Issue): Fix => {
+  if (data?.tag === undefined) {
+    return {
+      text: "move the label to a control, or give the element a role",
+    };
+  }
+
+  return {
+    text: `drop ${data.attribute} and put the words in ${data.tag === "picture" ? "the alt of the img inside" : `the text of the ${data.tag}`}`,
+  };
+};
 
 const ariaProhibited: Rule = {
   card,
