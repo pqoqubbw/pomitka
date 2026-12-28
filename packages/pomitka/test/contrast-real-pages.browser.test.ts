@@ -318,6 +318,23 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <main style="position: relative; isolation: isolate; height: 2400px; background: rgb(235, 227, 218)">
+        <section style="position: relative"><div style="position: fixed; inset: 0; z-index: -1; opacity: 0.45; background: rgb(255, 255, 255)"></div><div style="height: 300px"></div></section>
+      </main>
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a data-expect="contrast:certain" style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>`,
+    name: "wheely.com see-through layer behind a tall section is not a dimmer over the footer",
+  },
+  {
+    html: `
+      <header style="position: relative; z-index: 10; height: 60px; background: rgb(255, 255, 255)">
+        <div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div>
+        <nav style="height: 60px; background: rgb(255, 255, 255)"></nav>
+      </header>
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>`,
+    name: "a dimmer an open menu puts behind its own header leaves the page under it alone",
+  },
+  {
+    html: `
       <style>
         .chevron::after { content: ""; display: block; width: 20px; height: 20px; margin-left: auto; background: ${ICON} center / 2rem 2rem no-repeat; transform: rotate(180deg); }
         .grow::after { content: ""; display: block; width: 100%; height: 2px; background: currentColor; transform: scaleX(0); }
