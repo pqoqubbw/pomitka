@@ -48,10 +48,24 @@ const fontsOfWords = (root: Node): ReadonlySet<string> => {
 
 const newFonts = (): Map<Node, ReadonlySet<string>> => new Map();
 
+const rootsOver = (el: Element): Node[] => {
+  const roots: Node[] = [document];
+
+  for (
+    let root = el.getRootNode();
+    root instanceof ShadowRoot;
+    root = root.host.getRootNode()
+  ) {
+    roots.push(root);
+  }
+
+  return roots;
+};
+
 const setsWords = (name: string, el: Element, ctx: RuleContext): boolean => {
   const known = ctx.pass("icon-font:words", newFonts);
 
-  return [...new Set([document, el.getRootNode()])].some((root) => {
+  return rootsOver(el).some((root) => {
     const fonts = known.get(root) ?? fontsOfWords(root);
 
     known.set(root, fonts);

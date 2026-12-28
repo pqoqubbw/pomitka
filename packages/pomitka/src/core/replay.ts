@@ -10504,7 +10504,7 @@ const limitsOf = (
 ): Box | null => {
   const style = getComputedStyle(el);
 
-  if (portal(el) || !clips(style)) {
+  if (portal(el) || !clips(style) || el.getClientRects().length > 1) {
     return null;
   }
 
@@ -10518,8 +10518,8 @@ const limitsOf = (
     el instanceof HTMLElement
       ? [el.offsetWidth, el.offsetHeight]
       : [box.width, box.height];
-  const x = insideOf(box.width, wide, el.clientWidth, widthOf(style, "left"));
-  const y = insideOf(box.height, tall, el.clientHeight, widthOf(style, "top"));
+  const x = insideOf(box.width, wide, el.clientWidth, el.clientLeft);
+  const y = insideOf(box.height, tall, el.clientHeight, el.clientTop);
 
   return {
     height: down ? y.size : ENDLESS * 2,

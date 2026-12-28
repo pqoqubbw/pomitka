@@ -580,6 +580,34 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("reads the lines a cut box carries into the next column", async () => {
+    const halves = painted((paint) => {
+      paint.fillStyle = "rgb(20, 20, 20)";
+      paint.fillRect(0, 0, 200, 100);
+      paint.fillStyle = "rgb(240, 240, 240)";
+      paint.fillRect(200, 0, 200, 100);
+    });
+
+    document.body.innerHTML = `<div style="position: relative; width: 380px"><img alt="" src="${halves}" style="${FILL}"><div style="${FILL}; background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0))"></div><div style="position: relative; columns: 2; column-gap: 20px"><div style="overflow: clip"><p id="t" ${wanted("contrast:review")} style="margin: 0; font: 16px/24px Arial; color: ${WHITE}">Doors open<br>Music starts<br>Dinner break<br>Late show<br>Last dance<br>Doors close</p></div></div></div>`;
+    engine = await audit("aa", [contrast]);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads a price at the right edge of a list that keeps room for scrollbars on both sides", async () => {
+    const pale = painted((paint) => {
+      paint.fillStyle = "rgb(240, 240, 240)";
+      paint.fillRect(0, 0, 400, 100);
+    });
+
+    document.body.innerHTML = `<style>.list::-webkit-scrollbar { width: 15px }</style><div class="list" style="position: relative; width: 300px; height: 100px; overflow: hidden auto; scrollbar-gutter: stable both-edges"><img alt="" src="${pale}" style="${FILL}"><div style="${FILL}; background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0))"></div><p id="t" ${wanted("contrast:certain")} style="position: absolute; right: 0; top: 20px; ${LINE}; color: ${WHITE}">OK</p></div>`;
+    engine = await audit("aa", [contrast]);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it.each(["host", "slot"])(
     "reads all of a title on a turned banner cut by the %s of a shadow root",
     async (cutter) => {
