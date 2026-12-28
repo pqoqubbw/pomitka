@@ -99,6 +99,8 @@ type Kin = {
   spread: boolean;
 };
 
+type Look = "clear" | "none" | "solid" | "whole";
+
 type Pinned = {
   el: Element;
   box: Box;
@@ -106,6 +108,7 @@ type Pinned = {
   below: boolean;
   full: boolean;
   fixed: boolean;
+  look: Look;
   outer: Island;
   seat: string;
   veil: boolean;
@@ -739,6 +742,20 @@ const strengthOf = (el: Element): number => {
   }
 
   return strength;
+};
+
+const lookOf = (el: Element, full: boolean): Look => {
+  if (!full) {
+    return "none";
+  }
+
+  if (strengthOf(el) < 1) {
+    return "clear";
+  }
+
+  return parseColor(getComputedStyle(el).backgroundColor)?.rgba.a === 1
+    ? "solid"
+    : "whole";
 };
 
 const sheer = (s: CSSStyleDeclaration): boolean => {
@@ -2071,6 +2088,7 @@ const visit = (
     const big = fillsView(r, ctx);
     const full = big && showsPaint(el, s, ctx);
     const fixed = s.position === "fixed";
+    const veil = big && fixed && veilsView(el, s, { full, r }, ctx);
 
     index.islands.add(el);
 
@@ -2085,9 +2103,10 @@ const visit = (
       el,
       fixed,
       full,
+      look: lookOf(el, full),
       outer: walk.island,
       seat: seatOf(el, walk.island),
-      veil: big && fixed && veilsView(el, s, { full, r }, ctx),
+      veil,
     });
   } else if (s.display !== "contents") {
     addPaint(el, s, walk, index, order, ctx);
@@ -6150,11 +6169,15 @@ const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
     return [...pins, ...index.glazes].filter((veil) => dimsWords(veil, ctx));
   });
 
-type Veils = { dim: readonly Element[]; full: readonly Element[] };
+type Veils = {
+  dim: readonly Element[];
+  full: readonly Element[];
+  looks: string;
+};
 
 const VEILS = new WeakMap<RuleContext, Veils>();
 
-const NO_VEILS: Veils = { dim: [], full: [] };
+const NO_VEILS: Veils = { dim: [], full: [], looks: "" };
 
 const alike = (one: readonly Element[], other: readonly Element[]): boolean =>
   one.length === other.length && one.every((el, at) => el === other[at]);
@@ -6172,7 +6195,9 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
   const before = VEILS.get(ctx) ?? NO_VEILS;
 
   if (index === null) {
-    const gone = before.full.some((el) => !stillVeils(el, ctx));
+    const gone =
+      before.full.some((el) => !stillVeils(el, ctx)) ||
+      before.dim.some((el) => backsPage(el, ctx));
 
     if (gone) {
       VEILS.set(ctx, NO_VEILS);
@@ -6181,15 +6206,23 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
     return gone;
   }
 
-  const now = {
+  const now: Veils = {
     dim: veilsOver(ctx).flatMap(({ by, el }) => [by, el]),
     full: veilsOf(index),
+    looks: index.pinned
+      .flatMap(({ look, veil }) => (veil || look === "none" ? [] : look))
+      .join(" "),
   };
 
   VEILS.set(ctx, now);
 
   return (
-    !settled && !(alike(now.full, before.full) && alike(now.dim, before.dim))
+    !settled &&
+    !(
+      alike(now.full, before.full) &&
+      alike(now.dim, before.dim) &&
+      now.looks === before.looks
+    )
   );
 };
 
