@@ -417,6 +417,72 @@ describe("targets", () => {
     }
   );
 
+  it.each([
+    [
+      "keeps one answer for a small link when a header becomes fixed as it folds",
+      "header.folded { position: fixed; top: 0; left: 0; right: 0 } .folded nav { opacity: 0 }",
+      [],
+    ],
+    [
+      "fails a small link after a banner at the bottom with the same link goes away",
+      "header { position: fixed; bottom: 0; left: 0 } .folded nav { display: none }",
+      ["certain"],
+    ],
+  ])("%s", async (_name, css, want) => {
+    document.body.innerHTML = `
+      <style>header { height: 60px } header a { display: block; width: 90px; height: 40px } ${css}</style>
+      <header><nav><a href="/Alpha">Shop</a></nav></header>
+      <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const small = document.querySelector('main a[href="/Alpha"]');
+    const tiers = (): string[] =>
+      [...(engine?.issues.values() ?? [])]
+        .filter(({ el }) => el === small)
+        .map(({ tier }) => tier);
+    const shown = tiers();
+
+    window.scrollTo(0, 200);
+    document.querySelector("header")?.classList.add("folded");
+    await engine.flushNow();
+
+    expect([shown, tiers()]).toStrictEqual([[], want]);
+  });
+
+  it("keeps failing a small link after someone closes the open menu at the top and scrolls", async () => {
+    document.body.innerHTML = `
+      <style>
+        header { position: sticky; top: 0; height: 60px; background: #fff }
+        header a { display: block; width: 90px; height: 40px }
+        .folded nav { opacity: 0 }
+      </style>
+      <header><nav><a href="/Alpha">Shop</a></nav></header>
+      <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const small = document.querySelector('main a[href="/Alpha"]');
+    const failed = (): boolean =>
+      [...(engine?.issues.values() ?? [])].some(({ el }) => el === small);
+    const seen = [failed()];
+
+    document.querySelector("header")?.classList.add("folded");
+    await engine.flushNow();
+    seen.push(failed());
+
+    for (const y of [200, 0, 200]) {
+      window.scrollTo(0, y);
+      document.querySelector("main")?.append(document.createElement("a"));
+      await engine.flushNow();
+      seen.push(failed());
+    }
+
+    expect(seen).toStrictEqual([false, true, true, true, true]);
+  });
+
   it("fails a small link again after someone closes a menu that held the same link", async () => {
     document.body.innerHTML = `
       <style>

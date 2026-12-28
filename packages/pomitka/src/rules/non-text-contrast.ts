@@ -214,9 +214,10 @@ const LOGO_STRIP =
 
 const SOCIAL = /social/iu;
 
-const SOCIAL_DEPTH = 3;
+const SOCIAL_DEPTH = 4;
 
-const UNFINISHED = /^(?:|#|https?:(?:\/\/)?|javascript:.*|mailto:|tel:)$/iu;
+const UNFINISHED =
+  /^(?:|#|https?:(?:\/\/)?|javascript:(?:;|void\(0\);?)?|mailto:|tel:)$/iu;
 
 const LOGO_WIDTH = 48;
 

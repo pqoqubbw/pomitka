@@ -1097,15 +1097,20 @@ const ICONS: readonly EdgeCase[] = [
       "#d": "certain",
     },
     html: page(
-      `<div class="footer-social"><a href="mailto:" id="a" aria-label="Follow us" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div><a href="mailto:" class="social-link" id="b" aria-label="Follow us" style="${ICON_BUTTON}color:#eee">${SOLID}</a><div class="footer-tools"><a href="/map" id="c" aria-label="Map" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div><div class="social-feed"><button id="d" aria-label="Next" style="${ICON_BUTTON}color:#eee">${SOLID}</button></div>`
+      `<div class="footer-social"><ul><li><a href="mailto:" id="a" aria-label="Follow us" style="${ICON_BUTTON}color:#eee">${SOLID}</a></li></ul></div><a href="mailto:" class="social-link" id="b" aria-label="Follow us" style="${ICON_BUTTON}color:#eee">${SOLID}</a><div class="footer-tools"><a href="/map" id="c" aria-label="Map" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div><div class="social-feed"><button id="d" aria-label="Next" style="${ICON_BUTTON}color:#eee">${SOLID}</button></div>`
     ),
     name: "navyteams.com social icons with an unfinished link",
     why: "an icon in a row of social links is most often a logo, a button beside them is not",
   },
   {
-    expect: { "#a": "certain", "#b": "certain", "#c": "certain" },
+    expect: {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "certain",
+      "#d": "certain",
+    },
     html: page(
-      `<div class="social-icons"><a href="mailto:info@shop.test" id="a" aria-label="Email us" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div><div class="header-social"><a href="/cart" id="b" aria-label="Cart" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div><div class="social-proof"><a href="#next" id="c" aria-label="Next review" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div>`
+      `<div class="social-icons"><a href="mailto:info@shop.test" id="a" aria-label="Email us" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div><div class="header-social"><a href="/cart" id="b" aria-label="Cart" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div><div class="social-feed"><a href="javascript:next()" id="d" aria-label="Next" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div><div class="social-proof"><a href="#next" id="c" aria-label="Next review" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div>`
     ),
     name: "icons in a social row that lead to mail, a cart and the next review",
     why: "the link says what the icon does, so it is no logo",

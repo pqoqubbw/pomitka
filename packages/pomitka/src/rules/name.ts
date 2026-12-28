@@ -345,16 +345,25 @@ const LAZY_SLOT = '[class*="lazy" i]:is(div, picture, span)';
 
 const BACKGROUND_NAME = /^data-(?:.*-)?(?:background|bg|bgset)(?:-|$)/u;
 
+const UNSEEN = "noscript, script, style, template";
+
+const paintsNothing = (leaf: Element): boolean =>
+  getComputedStyle(leaf).backgroundImage === "none" &&
+  getComputedStyle(leaf).maskImage === "none" &&
+  ["::before", "::after"].every((pseudo) =>
+    /^(?:none|normal)$/u.test(getComputedStyle(leaf, pseudo).content)
+  );
+
 const fillsLater = (leaf: Element): boolean =>
   matchesOf(leaf, LAZY_SLOT) &&
   leaf.checkVisibility(STYLE_VISIBLE) &&
   !isAriaHidden(leaf) &&
   !leaf.getAttributeNames().some((name) => BACKGROUND_NAME.test(name)) &&
-  getComputedStyle(leaf).backgroundImage === "none";
+  paintsNothing(leaf);
 
 const holdsOnlyLazySlots = (el: Element): boolean => {
   const leaves = [...el.querySelectorAll("*")].filter(
-    (node) => node.firstElementChild === null
+    (node) => node.firstElementChild === null && !matchesOf(node, UNSEEN)
   );
 
   return leaves.length > 0 && leaves.every(fillsLater);
