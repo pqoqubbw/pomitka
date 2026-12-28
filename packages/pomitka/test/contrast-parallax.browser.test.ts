@@ -351,15 +351,17 @@ describe("a photo that a script slides behind a section", () => {
     document.body.innerHTML = section(
       "transform: translateY(-180px)",
       words(WHITE, "")
-    ).replace(
-      '<div style="position: absolute; left: 0',
-      '<div id="layer" style="position: absolute; left: 0'
-    );
+    )
+      .replace(PHOTO, HALVES)
+      .replace(
+        '<div style="position: absolute; left: 0',
+        '<div id="layer" style="position: absolute; left: 0'
+      );
 
     engine = await audit("aa", [contrast]);
     expect(tiersNow()).toStrictEqual(["review"]);
 
-    await slideTo("translateY(0px)");
+    await slideTo("translateY(60px)");
     await expect.poll(() => replayBusy(), { timeout: 3000 }).toBe(false);
     await engine.flushNow();
     expect(tiersNow()).toStrictEqual(["review"]);
