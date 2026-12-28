@@ -113,6 +113,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer takes a fixed layer with a negative `z-index` inside a long page section for the dimmer of an open popup. On wheely.com a white layer that fades on scroll hid a 4.21:1 failure in the footer, and the layer itself was reported as a dimmer.
 - `contrast` checks the whole page again when a fixed page-wide layer fades to solid or back, or when a dialog in front of one closes. Text far from the viewport kept the answer for the old background until the next full check.
 - `link-in-text` waits for a closed accordion or panel to open before it judges the links inside, as `contrast` does. On xano.com it reported links nobody could see yet.
+- `contrast` and `non-text-contrast` ask instead of failing a button or link that is faded and ignores the pointer (`pointer-events: none` with an `opacity` below 1), such as the first arrow of the carousel on gq.com or a shadcn pagination link on the first page. It looks inactive, and WCAG exempts inactive controls.
 
 ## 0.0.4 (2026-12-26)
 

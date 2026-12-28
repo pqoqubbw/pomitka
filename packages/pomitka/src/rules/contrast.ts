@@ -64,6 +64,7 @@ import {
   FOCUSABLE,
   isDisabled,
   isInvisibleWith,
+  looksOff,
   styleOf,
   tagOf,
   probeControl,
@@ -7384,7 +7385,7 @@ const looksDisabled = (el: Element): boolean => {
     node = parentOf(node);
   }
 
-  return false;
+  return looksOff(el);
 };
 
 const shown = (el: Element, text: TextBox): DOMRect | null => {

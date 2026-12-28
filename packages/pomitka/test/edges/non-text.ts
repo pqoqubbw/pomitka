@@ -894,6 +894,19 @@ const ICONS: readonly EdgeCase[] = [
     why: "the class sits on the item that holds only this link",
   },
   {
+    expect: { "#t": "review", "#u": "certain", "#v": "certain" },
+    html: page(
+      ["pointer-events:none", "", "pointer-events:none"]
+        .map(
+          (style, at) =>
+            `<button type="button" id="${"tuv"[at]}" aria-label="Slide ${at}" style="${ICON_BUTTON}${style}">${STROKE.replace("<svg", `<svg style="${at === 2 ? "color:#d4d4d8" : "opacity:0.2"}"`)}</button>`
+        )
+        .join("")
+    ),
+    name: "gq.com carousel arrow that is faded and takes no clicks",
+    why: "it looks inactive at the first slide; an arrow that is only faded or only ignores the pointer does not",
+  },
+  {
     expect: { "#t": "certain" },
     html: page(
       `<form class="autocomplete-disabled"><p>Search the shop</p><button type="button" id="t" aria-label="Search" style="${ICON_BUTTON}color:#d4d4d8">${STROKE}</button></form>`

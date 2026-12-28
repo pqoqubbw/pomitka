@@ -2088,6 +2088,17 @@ const MEDIA: readonly EdgeCase[] = [
     why: "looks disabled",
   },
   {
+    expect: {
+      "#t": "review",
+      "#u": "review",
+      "#v": "certain",
+      "#w": "certain",
+    },
+    html: '<style>a,button{color:#111;font:14px sans-serif}</style><nav style="background:#fff"><a id="t" href="#p" style="opacity:0.5;pointer-events:none">Previous</a><span style="opacity:0.5;pointer-events:none"><a id="u" href="#n">Next</a></span><button id="v" type="button" style="opacity:0.5">More</button><span id="w" style="opacity:0.5;pointer-events:none;font:14px sans-serif;color:#111">Page 1</span></nav>',
+    name: "shadcn pagination link that is faded and takes no clicks",
+    why: "looks disabled; a button that is only faded still works, and plain text is never disabled",
+  },
+  {
     expect: { "#t": "certain", "#u": "none", "#v": "none" },
     html: `<select id="t" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#999;background:#f9f9f9;padding:8px"><option>Select a reason</option><option>Other</option></select><select id="u" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#333;background:#f9f9f9;padding:8px"><option>Select a reason</option><option>Other</option></select><select id="v" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#111;background:#fff"><option style="color:#ccc">Gray option</option></select>`,
     name: "select text, which the browser draws from the select's own color",

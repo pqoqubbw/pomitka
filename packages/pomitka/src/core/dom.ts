@@ -164,6 +164,34 @@ const isDisabled = (el: Element): boolean =>
   matchesOf(el, ":disabled") ||
   closestOf(el, '[aria-disabled="true" i]') !== null;
 
+const PRESSABLE = 'a[href], button, [role="button" i], [role="link" i]';
+
+const looksOff = (el: Element): boolean => {
+  const control = closestOf(el, PRESSABLE);
+
+  if (control === null || getComputedStyle(control).pointerEvents !== "none") {
+    return false;
+  }
+
+  let inside = true;
+
+  for (let at: Element | null = el; at; at = parentOf(at)) {
+    const { opacity, pointerEvents } = getComputedStyle(at);
+
+    if (!inside && pointerEvents !== "none") {
+      return false;
+    }
+
+    if (Number(opacity) < 1) {
+      return true;
+    }
+
+    inside &&= at !== control;
+  }
+
+  return false;
+};
+
 const isFirstSummary = (el: Element): boolean => {
   const parent = parentOf(el);
 
@@ -379,6 +407,7 @@ export {
   isInvisible,
   isInvisibleWith,
   isRendered,
+  looksOff,
   pointerOrigin,
   probeControl,
   removeNode,
