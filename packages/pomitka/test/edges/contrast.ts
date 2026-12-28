@@ -1541,8 +1541,20 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: `<div style="width:350px;height:200px;box-sizing:border-box;background:#404040;-webkit-mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px) -17px 0/34px 100% repeat-x;mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px) -17px 0/34px 100% repeat-x;padding:20px"><p id="t" style="margin:0;font:16px/24px Arial;color:#fff">The complete event platform</p></div>`,
+    name: "flicket.io ticket card with a scalloped edge",
+    why: "the band above the holes is solid across every tile",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="width:350px;height:200px;box-sizing:border-box;background:#404040;-webkit-mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px) -17px 0/34px 100% repeat-x;mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px) -17px 0/34px 100% repeat-x;padding:176px 20px 0"><p id="t" style="margin:0;font:16px/24px Arial;color:#707070">The complete event platform</p></div>`,
+    name: "faint text over the scalloped edge of a ticket card",
+    why: "the holes cut into the letters",
+  },
+  {
+    expect: { "#t": "none" },
     html: `<div style="width:350px;height:200px;box-sizing:border-box;background:#404040;-webkit-mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px);mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px);padding:20px"><p id="t" style="margin:0;font:16px/24px Arial;color:#fff">The complete event platform</p></div>`,
-    name: "flicket.io ticket card with a notch in its bottom edge",
+    name: "ticket card with one notch in its bottom edge",
     why: "the hole of the mask is far from the text",
   },
   {

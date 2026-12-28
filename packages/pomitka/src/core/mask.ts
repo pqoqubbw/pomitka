@@ -495,6 +495,53 @@ const solidRects = (
   return layer === null ? null : opaqueRects(layer, region);
 };
 
+const repeatsOf = (value: string): [boolean, boolean] | null => {
+  const words = wordsOf(value);
+  const [first = "repeat", second = first] = words;
+
+  if (first === "repeat-x" || first === "repeat-y") {
+    return [first === "repeat-x", first === "repeat-y"];
+  }
+
+  return [first, second].every((word) => word.endsWith("repeat"))
+    ? [first === "repeat", second === "repeat"]
+    : null;
+};
+
+const tiledRects = (
+  rects: readonly Region[],
+  tile: Region,
+  [across, down]: readonly [boolean, boolean],
+  clip: Region
+): Region[] =>
+  rects.map((rect) => ({
+    ...rect,
+    ...(across && rect.w >= tile.w ? { w: clip.w, x: clip.x } : {}),
+    ...(down && rect.h >= tile.h ? { h: clip.h, y: clip.y } : {}),
+  }));
+
+const layerRects = (
+  inner: string,
+  round: boolean,
+  repeat: string,
+  clip: Region,
+  regionAt: (repeat: string) => Region | null
+): Region[] | null => {
+  const region = regionAt(repeat);
+
+  if (region !== null) {
+    return solidRects(inner, region, round);
+  }
+
+  const tile = regionAt("no-repeat");
+  const repeats = repeatsOf(repeat);
+  const rects = tile === null ? null : solidRects(inner, tile, round);
+
+  return tile === null || repeats === null || rects === null
+    ? null
+    : tiledRects(rects, tile, repeats, clip);
+};
+
 const opaqueOf = (
   style: CSSStyleDeclaration,
   box: DOMRect
@@ -536,25 +583,29 @@ const opaqueOf = (
 
     const origin = areaOf(style, box, cycled(origins, index, "border-box"));
     const clip = areaOf(style, box, cycled(clips, index, "border-box"));
-    const laid =
-      origin === null
-        ? null
-        : regionOf(
-            cycled(sizes, index, "auto"),
-            cycled(positions, index, "0px 0px"),
-            cycled(repeats, index, "repeat"),
-            origin
-          );
-    const region =
-      laid === null || origin === null
-        ? null
-        : { ...laid, x: laid.x + origin.x, y: laid.y + origin.y };
-    const rects =
-      region === null
-        ? null
-        : solidRects(inner, region, rounds[index] !== null);
 
-    if (rects === null || clip === null) {
+    if (origin === null || clip === null) {
+      return null;
+    }
+
+    const rects = layerRects(
+      inner,
+      rounds[index] !== null,
+      cycled(repeats, index, "repeat"),
+      clip,
+      (repeat) => {
+        const laid = regionOf(
+          cycled(sizes, index, "auto"),
+          cycled(positions, index, "0px 0px"),
+          repeat,
+          origin
+        );
+
+        return laid && { ...laid, x: laid.x + origin.x, y: laid.y + origin.y };
+      }
+    );
+
+    if (rects === null) {
       return null;
     }
 
