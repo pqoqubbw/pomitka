@@ -37,9 +37,12 @@ const GLYPH_REASON =
 
 const GLYPH_LINE = "An icon font character isn't a word";
 
+const CHANGED_REASON = "the page changed while it was measured";
+
 const GLYPHS: Readonly<RegExp> = /^[\p{Co}\s]+$/u;
 
 export {
+  CHANGED_REASON,
   COVERED_LINE,
   COVERED_REASON,
   CROSSED_REASON,

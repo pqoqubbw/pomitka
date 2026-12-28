@@ -838,6 +838,45 @@ const maskRange = (
   return { hi, lo: outside ? 0 : lo };
 };
 
+const maskHides = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  text: DOMRect
+): boolean => {
+  const left = Math.max(text.left, box.left);
+  const top = Math.max(text.top, box.top);
+  const shown = new DOMRect(
+    left,
+    top,
+    Math.max(0, Math.min(text.right, box.right) - left),
+    Math.max(0, Math.min(text.bottom, box.bottom) - top)
+  );
+
+  if ((maskRange(style, box, shown)?.hi ?? 1) > 0) {
+    return false;
+  }
+
+  const sizes = argsOfList(style.maskSize);
+  const positions = argsOfList(style.maskPosition);
+  const repeats = argsOfList(style.maskRepeat);
+  const local = localOf(shown, box);
+
+  return argsOfList(style.maskImage).every((_, index) => {
+    const repeat = cycled(repeats, index, "repeat");
+    const tile = regionOf(
+      cycled(sizes, index, "auto"),
+      cycled(positions, index, "0px 0px"),
+      repeat,
+      box
+    );
+
+    return (
+      repeat.trim() === "no-repeat" ||
+      (tile !== null && holds(tile, local, -SLACK))
+    );
+  });
+};
+
 const fadeAxes = (
   style: CSSStyleDeclaration,
   box: DOMRect
@@ -1017,6 +1056,7 @@ export {
   fadeAxes,
   maskBounds,
   maskClears,
+  maskHides,
   maskIsInert,
   maskPeak,
   maskRange,

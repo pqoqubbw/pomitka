@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { LATE } from "../src/core/pixels";
 import { contrast } from "../src/rules/contrast";
+import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 
@@ -31,6 +32,15 @@ const stripe = (): string => {
   return canvas.toDataURL("image/png");
 };
 
+const clear = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 200;
+  canvas.height = 80;
+
+  return canvas.toDataURL("image/png");
+};
+
 const split = (): string => {
   const canvas = document.createElement("canvas");
 
@@ -48,6 +58,24 @@ const split = (): string => {
 
   return canvas.toDataURL("image/png");
 };
+
+const heightOf = (style: string, height: string): void => {
+  const sheet = document.querySelector<HTMLStyleElement>(style)?.sheet;
+  const [rule] = sheet?.cssRules ?? [];
+
+  if (rule instanceof CSSStyleRule) {
+    rule.style.height = height;
+  }
+};
+
+const FILLERS = 600;
+
+const GROWTHS = 12;
+
+const CHECKED_IN_SLICES = "<iframe hidden></iframe>";
+
+const onDark = (id: string): string =>
+  `<div style="position: relative; height: 80px; background: #fff"><div style="position: absolute; inset: 0; background: #222"></div><p id="${id}" data-expect-webkit="contrast:review" style="position: absolute; left: 12px; top: 20px; margin: 0; font: 16px/24px sans-serif; color: #fff">White words on a dark card</p></div>`;
 
 const dense = (id: string, left: number, want: string): string =>
   `<div style="position: relative; width: 200px; height: 50px; margin-bottom: 8px"><img alt="" srcset="${split()} 2x" style="position: absolute; left: 0; top: 0"><p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: ${left}px; top: 13px; margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: rgb(255, 255, 255)">Snow</p></div>`;
@@ -76,6 +104,53 @@ const waiting = (src: string, color: string, want: string): string =>
 
 const line = (id: string, top: number, color: string, want: string): string =>
   `<p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: 12px; top: ${top}px; margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: ${color}">Text over a stretched picture</p>`;
+
+const LATE_BOX = '<div class="late"></div>';
+
+const GROW = '<i class="grow">.</i>';
+
+const WORDS = "<p>Plain words between the cards</p>".repeat(FILLERS);
+
+const PINNED = `<div style="position: relative; height: 1000px; background: #fff"><div style="position: sticky; top: 0; height: 100px; background: #222"></div><p data-expect="contrast:review" style="position: absolute; left: 12px; top: 20px; margin: 0; font: 16px/24px sans-serif; color: #fff">White words on a sticky bar</p></div><div style="height: 2000px"></div>`;
+
+const UNDER_BAR = `<div style="position: relative; background: #fff"><div style="position: absolute; inset: 0; height: 90px; background: #222"></div><nav style="position: sticky; top: 0; font: 16px/24px sans-serif"><i class="grow"></i><a href="#pricing" data-expect-webkit="contrast:review" style="color: #fff">Pricing for teams</a></nav><div style="height: 600px"></div></div>`;
+
+const GROWING: readonly (readonly [string, string, number])[] = [
+  [
+    "the page grows",
+    `${LATE_BOX}${onDark("first")}${GROW}${WORDS}${onDark("last")}`,
+    100,
+  ],
+  [
+    "a scroller around the page grows",
+    `<main style="height: 100vh; overflow: auto">${LATE_BOX}${onDark("first")}${GROW}${WORDS}${onDark("last")}</main>`,
+    100,
+  ],
+  [
+    "the page grows twelve times",
+    `${LATE_BOX}${onDark("first")}${`${GROW}${WORDS}${onDark("next")}`.repeat(GROWTHS)}`,
+    GROWTHS * 100,
+  ],
+  [
+    "the page grows above a sticky bar",
+    `${LATE_BOX}${onDark("first")}${GROW}${WORDS}${PINNED}`,
+    100,
+  ],
+  [
+    "the page grows above a bar that sticks",
+    `${LATE_BOX}${onDark("first")}${UNDER_BAR}`,
+    100,
+  ],
+];
+
+const blobOf = async (url: string): Promise<string> => {
+  const response = await fetch(url);
+
+  return URL.createObjectURL(await response.blob());
+};
+
+const promised = (src: string, attrs: string, want: string): string =>
+  `<div style="position: relative; width: 400px; height: 100px; background: #fff"><picture><source data-srcset="/watch.jpg 1x"><img alt="" src="${src}" ${attrs} style="position: absolute; inset: 0; width: 100%; height: 100%"></picture><p data-expect="${want}" data-expect-webkit="contrast:review" style="position: relative; margin: 0; width: 90px; font: 16px/24px sans-serif; color: #eee">New watch</p></div>`;
 
 describe("contrast over a picture the browser stretches", () => {
   let engine: Engine | null = null;
@@ -156,6 +231,33 @@ describe("contrast over a picture the browser stretches", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("waits for the picture that a blank placeholder file stands in for, and trusts a picture that is there under another name (honor.com)", async () => {
+    const blank = await blobOf(clear());
+    const photo = await blobOf(split());
+
+    document.body.innerHTML = [
+      promised(blank, 'data-src="/watch.jpg"', "contrast:review"),
+      promised(blank, `data-src="${blank}"`, "contrast:certain"),
+      promised(
+        blank,
+        `data-src="/slide-${blank.split("/").at(-1)}"`,
+        "contrast:review"
+      ),
+      promised(blank, "", "contrast:review"),
+      promised(photo, 'data-src="/watch_{width}x.jpg"', "contrast:certain"),
+    ].join("");
+
+    await Promise.all(
+      [...document.querySelectorAll("img")].map(async (img) => {
+        await img.decode();
+      })
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("reads a picture the page loads with crossorigin once the browser no longer lists its request", async () => {
     const key = `photo-listed-${crypto.randomUUID()}-png`;
 
@@ -183,4 +285,73 @@ describe("contrast over a picture the browser stretches", () => {
       }, LISTED_WAIT)
       .toStrictEqual([false, []]);
   });
+
+  it("never calls text certain by a video box that has not taken its size yet (synthesia.io)", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 400px; height: 600px; background: #fff">
+        <style id="size">video { height: 150px }</style>
+        <video muted playsinline style="display: block; width: 400px"></video>
+        <p id="badge" style="position: absolute; left: 12px; top: 300px; margin: 0; font: 16px/24px sans-serif; color: #aaa">Made with a camera</p>
+      </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const tiers = (): string[] =>
+      [...(engine?.issues.values() ?? [])].map((issue) => issue.tier);
+
+    expect(tiers()).toStrictEqual(["certain"]);
+
+    heightOf("#size", "600px");
+
+    await expect
+      .poll(async () => {
+        await engine?.flushNow();
+
+        return tiers();
+      }, LISTED_WAIT)
+      .toStrictEqual(["review"]);
+  });
+
+  it.each(GROWING)(
+    "looks at the layers again when %s in the middle of a check (synthesia.io)",
+    async (_name, page, height) => {
+      document.body.innerHTML = `
+        <style id="late">.late { height: 0 }</style>
+        ${page}
+        ${CHECKED_IN_SLICES}`;
+
+      let grown = 0;
+
+      const grower: Rule = {
+        check: (el) => {
+          if (el.className === "grow") {
+            grown += 100;
+            heightOf("#late", `${grown}px`);
+          }
+
+          return null;
+        },
+        meta: {
+          family: "text",
+          help: "grows the page",
+          id: "test-grower",
+          label: "Grower",
+          level: "aa",
+          source: "WCAG 2.2",
+          tier: "certain",
+          title: "Grower",
+          wcag: "1.1.1",
+        },
+        scope: "element",
+      };
+
+      engine = await audit("aa", [contrast, grower]);
+
+      expect(document.querySelector<HTMLElement>(".late")?.offsetHeight).toBe(
+        height
+      );
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 });

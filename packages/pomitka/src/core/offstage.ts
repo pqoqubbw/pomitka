@@ -1,5 +1,6 @@
 import type { Finding, RuleContext } from "../types";
 import { recheckQuietly } from "./later";
+import { dropFrom, keepIn } from "./undo";
 
 type Shown = {
   at: number;
@@ -55,9 +56,9 @@ const note = (
   sure: Sure
 ): void => {
   if (sure === "sure") {
-    shown.set(el, now);
+    keepIn(shown, el, now);
   } else if (sure === "gone") {
-    shown.delete(el);
+    dropFrom(shown, el);
   }
 };
 

@@ -64,6 +64,20 @@ const times4 = (verdict: string): string[] =>
 
 const SHY = "background: rgb(20, 20, 20)";
 
+const wallIn = (overflow: string): string => `
+  <style>
+    @keyframes wall { from { transform: translateY(-1800px); } to { transform: translateY(-1790px); } }
+    .box { position: relative; height: 600px; overflow: ${overflow}; background: #1a1a1a; }
+    .wall { position: absolute; top: 0; width: 274px; animation: wall 4000s linear infinite; }
+    .wall i { display: block; height: 430px; margin-bottom: 10px; background: #272727; }
+    .days { height: 1200px; padding-top: 200px; background: #1a1a1a; color: #7e7e7e; font: 14px/18px Arial; }
+    .day { position: sticky; top: 120px; }
+  </style>
+  <div style="height: 600px"></div>
+  <div class="box"><div class="wall">${"<i></i>".repeat(8)}</div></div>
+  <div class="days"><div style="height: 98px"><div class="day" id="day">Nov</div></div></div>
+  <div style="height: 3000px"></div>`;
+
 describe("pinned layers and moving cards on real sites", () => {
   let engine: Engine | null = null;
 
@@ -396,5 +410,22 @@ describe("pinned layers and moving cards on real sites", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("keeps the failure of a sticky date below a wall of cards that slides inside its own box, and asks when nothing cuts the wall off (onepage.io)", async () => {
+    const seen: string[][] = [];
+
+    for (const overflow of ["hidden", "visible"]) {
+      document.body.innerHTML = wallIn(overflow);
+      window.scrollTo(0, 700);
+      engine = await audit("aa", [contrast]);
+      seen.push(await verdictsAt(engine, [700, 900]));
+      engine.stop();
+    }
+
+    expect(seen).toStrictEqual([
+      ["day:certain", "day:certain"],
+      ["day:review", "day:review"],
+    ]);
   });
 });

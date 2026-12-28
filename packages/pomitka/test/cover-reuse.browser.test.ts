@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { mightBeCovered } from "../src/core/cover";
+import { mightBeCovered, prepareCover, stanceOf } from "../src/core/cover";
+import { target } from "../src/rules/target";
 import type { RuleContext } from "../src/types";
 import { createWorld } from "../src/watch/world";
 
@@ -12,6 +13,10 @@ const OBSERVED = {
   childList: true,
   subtree: true,
 } as const;
+
+const ELEMENTS_A_SLICE = 32;
+
+const HALFWAY = 16;
 
 const FIXTURE = `
   <div style="width: 200px; font: 16px/20px sans-serif">
@@ -74,6 +79,43 @@ const covered = (ctx: RuleContext, selector: string): boolean => {
 
   return mightBeCovered(el, el.getBoundingClientRect(), ctx);
 };
+
+const stands = (ctx: RuleContext, selector: string): boolean => {
+  const el = document.querySelector(selector);
+
+  if (!el) {
+    throw new Error(`missing ${selector}`);
+  }
+
+  return stanceOf(el, ctx) !== "strayed";
+};
+
+const drain = (
+  steps: ReturnType<typeof prepareCover>,
+  between?: (at: number) => void
+): number => {
+  let step = steps.next();
+  let at = 0;
+
+  while (step.done !== true) {
+    at += 1;
+    between?.(at);
+    step = steps.next();
+  }
+
+  step.value();
+
+  return at;
+};
+
+const SHELL = `
+  <style>.gap { height: 10px }</style>
+  <div class="gap"></div>
+  <main style="height: 200px; overflow: auto; font: 16px/20px sans-serif">
+    <header style="position: sticky; top: 0; background: white"><a id="link" href="#a">Docs</a></header>
+    <p style="height: 900px; margin: 0">Body</p>
+  </main>
+`;
 
 describe("cover index kept across passes", () => {
   afterEach(() => {
@@ -152,6 +194,55 @@ describe("cover index kept across passes", () => {
     observer.disconnect();
   });
 
+  it("keeps a sticky header in its place while its scroller scrolls under it", () => {
+    document.body.innerHTML = SHELL;
+
+    const { ctx, observer, pass } = setup();
+
+    expect(covered(ctx, "#link")).toBe(false);
+
+    const main = document.querySelector("main");
+
+    if (main) {
+      main.scrollTop = 300;
+    }
+
+    expect(stands(ctx, "#link")).toBe(true);
+
+    pass();
+    expect(covered(ctx, "#link")).toBe(false);
+    expect(stands(ctx, "#link")).toBe(true);
+    observer.disconnect();
+  });
+
+  it("looks for a sticky header again after its section moved", () => {
+    document.body.innerHTML = `
+      <style>.gap { height: 10px }</style>
+      <div style="height: 200px; overflow: auto; font: 16px/20px sans-serif">
+        <div class="gap"></div>
+        <section style="height: 900px">
+          <header style="position: sticky; top: 0; background: white"><a id="link" href="#a">Docs</a></header>
+        </section>
+      </div>`;
+
+    const { ctx, observer, pass } = setup();
+
+    expect(covered(ctx, "#link")).toBe(false);
+
+    const rule = document.body.querySelector("style")?.sheet?.cssRules.item(0);
+
+    if (rule instanceof CSSStyleRule) {
+      rule.style.height = "90px";
+    }
+
+    expect(stands(ctx, "#link")).toBe(false);
+
+    pass();
+    expect(covered(ctx, "#link")).toBe(false);
+    expect(stands(ctx, "#link")).toBe(true);
+    observer.disconnect();
+  });
+
   it("drops the index when an element is added", () => {
     document.body.innerHTML = FIXTURE;
 
@@ -170,6 +261,28 @@ describe("cover index kept across passes", () => {
     pass();
     expect(world.touched(mark)).toBeNull();
     expect(covered(ctx, "#grow")).toBe(true);
+    observer.disconnect();
+  });
+
+  it("never keeps an index that a scroll reached halfway", () => {
+    document.body.innerHTML = `<main style="position: relative; height: 200px; overflow: auto"><div style="height: 400px"></div><p id="words" style="margin: 0; font: 16px/20px sans-serif">words</p>${'<i style="display: block; height: 1px; background: red"></i>'.repeat(ELEMENTS_A_SLICE)}<div style="position: absolute; left: 0; top: 390px; width: 200px; height: 40px; background: black"></div></main>`;
+
+    const main = document.querySelector("main");
+    const still = setup();
+    const size = drain(prepareCover(still.ctx));
+
+    still.observer.disconnect();
+
+    const { ctx, observer } = setup();
+
+    drain(prepareCover(ctx), (at) => {
+      if (main && at === size - HALFWAY) {
+        main.scrollTop = 100;
+      }
+    });
+
+    expect(main?.scrollTop).toBe(100);
+    expect(covered(ctx, "#words")).toBe(true);
     observer.disconnect();
   });
 });
@@ -221,5 +334,37 @@ describe("world ledger", () => {
     pass();
     expect(world.touched(styled)).toBeNull();
     observer.disconnect();
+  });
+
+  it("never pairs a target measured before the page moved with one measured after", () => {
+    const button =
+      '<button aria-label="step" style="position: absolute; left: 0; width: 20px; height: 20px; padding: 0; border: 0"></button>';
+    const row = `<div style="position: relative; height: 100px">${button}${"<i></i>".repeat(ELEMENTS_A_SLICE)}</div>`;
+    const stops = 12;
+
+    const verdicts = Array.from({ length: stops }, (_, stop) => {
+      document.body.innerHTML = `<style>.banner { height: 100px }</style><div class="banner"></div>${row.repeat(4)}`;
+
+      const { ctx, observer } = setup();
+      const [rule] =
+        document.body.querySelector("style")?.sheet?.cssRules ?? [];
+      const steps = target.steps?.(document.body, ctx);
+
+      let step = steps?.next();
+
+      for (let at = 0; step?.done === false; at += 1) {
+        if (at === stop && rule instanceof CSSStyleRule) {
+          rule.style.height = "0";
+        }
+
+        step = steps?.next();
+      }
+
+      observer.disconnect();
+
+      return step?.value;
+    });
+
+    expect(verdicts).toStrictEqual(verdicts.map(() => []));
   });
 });

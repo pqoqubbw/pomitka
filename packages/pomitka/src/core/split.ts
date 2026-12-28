@@ -9,6 +9,7 @@ import {
   nextSiblingOf,
   parentOf,
 } from "./el";
+import { recheckQuietly } from "./later";
 import { leadingNumber } from "./number";
 
 const PIECE: ReadonlySet<string> = new Set([
@@ -81,19 +82,18 @@ const bareWords = (host: Element): boolean => {
   return false;
 };
 
-const cutUp = (host: Element, tag: string): boolean => {
+const inPieces = (host: Element, tag: string): boolean => {
   const parts = partsOf(host);
 
   const words = parts.filter(
     (part) => tagOf(part) === tag && WORD.test((part.textContent ?? "").trim())
   );
 
-  return (
-    words.length >= LEAST &&
-    words.length >= parts.length * MOST &&
-    !bareWords(host)
-  );
+  return words.length >= LEAST && words.length >= parts.length * MOST;
 };
+
+const cutUp = (host: Element, tag: string): boolean =>
+  inPieces(host, tag) && !bareWords(host);
 
 const newHosts = (): Map<Element, boolean> => new Map();
 
@@ -107,6 +107,15 @@ const splitHost = (host: Element, tag: string, ctx: RuleContext): boolean => {
   }
 
   return split;
+};
+
+const piecesIn = (host: Element, tag: string, ctx: RuleContext): boolean => {
+  const known = ctx.slice("split:pieces", newHosts);
+  const pieces = known.get(host) ?? inPieces(host, tag);
+
+  known.set(host, pieces);
+
+  return pieces;
 };
 
 const changes = (el: Element): boolean => {
@@ -148,4 +157,130 @@ const lightsByWord = (el: Element, ctx: RuleContext): boolean => {
   return false;
 };
 
-export { lightsByWord };
+const sentenceOf = (el: Element, ctx: RuleContext): Element | null => {
+  let sentence: Element | null = null;
+  let piece = el;
+
+  for (let level = 0; level < LEVELS; level += 1) {
+    const host = parentOf(piece);
+    const tag = tagOf(piece);
+
+    if (
+      host === null ||
+      !PIECE.has(tag) ||
+      !getComputedStyle(piece).display.startsWith("inline") ||
+      !plainPiece(piece)
+    ) {
+      break;
+    }
+
+    if (piecesIn(host, tag, ctx)) {
+      sentence = host;
+    }
+
+    piece = host;
+  }
+
+  return sentence === null || closestOf(sentence, LITERAL) !== null
+    ? null
+    : sentence;
+};
+
+type Row = { asking: Set<Element>; lead: Element | null };
+
+type Rows = {
+  of: WeakMap<Element, Row>;
+  rows: WeakMap<Element, Map<string, Row>>;
+};
+
+const ROWS = new WeakMap<RuleContext, Rows>();
+
+const rowsOf = (ctx: RuleContext): Rows => {
+  const known = ROWS.get(ctx) ?? { of: new WeakMap(), rows: new WeakMap() };
+
+  ROWS.set(ctx, known);
+
+  return known;
+};
+
+const isBefore = (el: Element, other: Element): boolean =>
+  el.contains(other) ||
+  el.compareDocumentPosition(other) === Node.DOCUMENT_POSITION_FOLLOWING;
+
+const SEEN = { visibilityProperty: true } as const;
+
+const present = (el: Element, ctx: RuleContext): boolean =>
+  el.isConnected && ctx.audits?.(el) !== false && el.checkVisibility(SEEN);
+
+const firstOf = (asking: Set<Element>, ctx: RuleContext): Element | null => {
+  let first: Element | null = null;
+
+  for (const el of asking) {
+    if (!present(el, ctx)) {
+      asking.delete(el);
+    } else if (first === null || isBefore(el, first)) {
+      first = el;
+    }
+  }
+
+  return first;
+};
+
+const led = (row: Row, el: Element, ctx: RuleContext): boolean => {
+  const was = row.lead;
+
+  if (was === null || !row.asking.has(was) || !present(was, ctx)) {
+    row.lead = firstOf(row.asking, ctx);
+  } else if (row.asking.has(el) && isBefore(el, was)) {
+    row.lead = el;
+  }
+
+  for (const other of [was, row.lead]) {
+    if (other !== null && other !== el && row.lead !== was) {
+      recheckQuietly(ctx, 0, other);
+    }
+  }
+
+  return row.lead === el;
+};
+
+const leavesSentence = (el: Element, ctx: RuleContext): void => {
+  const { of } = rowsOf(ctx);
+  const row = of.get(el);
+
+  if (row !== undefined) {
+    of.delete(el);
+    row.asking.delete(el);
+    led(row, el, ctx);
+  }
+};
+
+const leadsSentence = (
+  el: Element,
+  reason: string,
+  ctx: RuleContext
+): boolean => {
+  const sentence = sentenceOf(el, ctx);
+
+  if (sentence === null) {
+    return true;
+  }
+
+  const { of, rows } = rowsOf(ctx);
+  const known = rows.get(sentence) ?? new Map<string, Row>();
+  const kind = `${reason} ${getComputedStyle(el).color}`;
+  const row = known.get(kind) ?? { asking: new Set(), lead: null };
+
+  if (of.get(el) !== row) {
+    leavesSentence(el, ctx);
+  }
+
+  known.set(kind, row);
+  rows.set(sentence, known);
+  of.set(el, row);
+  row.asking.add(el);
+
+  return led(row, el, ctx);
+};
+
+export { leadsSentence, leavesSentence, lightsByWord };

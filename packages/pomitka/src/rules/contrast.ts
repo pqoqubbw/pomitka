@@ -144,7 +144,7 @@ import type {
   Veil,
   View,
 } from "../core/fills";
-import { filmed } from "../core/film";
+import { evenPicture, filmed } from "../core/film";
 import { focusRing } from "../core/focus-ring";
 import {
   depthOf,
@@ -184,6 +184,7 @@ import {
   PSEUDOS,
   SCROLLING,
   SIDES,
+  SILENT,
   ANGLE,
   WIDE_COLOR,
 } from "../core/keywords";
@@ -203,6 +204,7 @@ import {
 import { lazy } from "../core/lazy";
 import {
   fadeAxes,
+  maskHides,
   maskIsInert,
   maskPeak,
   maskRange,
@@ -299,7 +301,7 @@ import {
   skippedIn,
   stretched,
 } from "../core/skipped";
-import { lightsByWord } from "../core/split";
+import { leadsSentence, leavesSentence, lightsByWord } from "../core/split";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
 import { svgBudget, svgInk } from "../core/svg-ink";
@@ -317,6 +319,7 @@ import {
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
 import { parseTransitions } from "../core/transitions";
+import { dropFrom, keepIn } from "../core/undo";
 import { zoomOf } from "../core/zoom";
 import { hostSet, isTrackedHost } from "../live/hosts";
 import type {
@@ -420,8 +423,6 @@ const SKIP_TEXT = new Set([
   "optgroup",
   "svg",
 ]);
-
-const SILENT = '[aria-hidden="true" i], [inert]';
 
 const NON_SPACE = /\S/u;
 
@@ -2798,6 +2799,16 @@ const sweptRect = (
   );
 };
 
+const spanOver = (
+  [from, to]: [number, number],
+  seen: DOMRect,
+  words: DOMRect,
+  axis: "x" | "y"
+): [number, number] =>
+  axis === "x"
+    ? [from + words.left - seen.left, to + words.right - seen.right]
+    : [from + words.top - seen.top, to + words.bottom - seen.bottom];
+
 const restRect = (
   seen: DOMRect,
   box: DOMRect,
@@ -2821,7 +2832,13 @@ const clearsInPort = (
     y: y === null ? null : y.port,
   });
 
-type Fade = { at: number; end: () => boolean; hi: number; lo: number };
+type Fade = {
+  at: number;
+  end: () => boolean;
+  hi: number;
+  blanks: (words: DOMRect) => boolean;
+  lo: number;
+};
 
 const FADES: Fade[] = [];
 
@@ -3277,6 +3294,15 @@ const maskReasons = (
   fades?.push({
     at,
     end: () => clearsInPort(layer, box, seen, { x, y }),
+    blanks: (words) =>
+      maskHides(
+        layer.style,
+        box,
+        sweptRect(words, box, {
+          x: x && { ...x, span: spanOver(x.span, seen, words, "x") },
+          y: y && { ...y, span: spanOver(y.span, seen, words, "y") },
+        })
+      ),
     ...range,
   });
 
@@ -5050,7 +5076,7 @@ const coverLayer = (style: CSSStyleDeclaration): boolean =>
   style.position !== "sticky";
 
 const settledLayer = (node: Element): boolean =>
-  node.getAnimations().every((animation) => animation.playState !== "running");
+  playingOn(node).every((animation) => animation.playState !== "running");
 
 const CLIP_BOXES: ReadonlySet<string> = new Set(["border-box", "padding-box"]);
 
@@ -13235,12 +13261,35 @@ const atScrollEnd = (
     ? { ...found, reason: SCROLL_END_REASON, tier: "review" }
     : found;
 
+const inkBox = (el: Element): DOMRect => {
+  const rects = inkRects(el);
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const top = Math.min(...rects.map((rect) => rect.top));
+
+  return rects.length === 0
+    ? el.getBoundingClientRect()
+    : new DOMRect(
+        left,
+        top,
+        Math.max(...rects.map((rect) => rect.right)) - left,
+        Math.max(...rects.map((rect) => rect.bottom)) - top
+      );
+};
+
 const fadedOutcome = (
   el: Element,
   { canvas, ctx, need, sample, walked }: Judged,
   sealed: boolean
 ): Finding | null | undefined => {
   const [fade] = FADES;
+
+  if (FADES.some(({ blanks, hi }) => hi <= 0 && blanks(inkBox(el)))) {
+    return null;
+  }
+
+  if (FADES.some(({ hi }) => hi <= 0)) {
+    return unknownReview(MASK_REASON, need, sample);
+  }
 
   if (
     fade === undefined ||
@@ -13253,10 +13302,6 @@ const fadedOutcome = (
     sample.fg.outOfGamut
   ) {
     return undefined;
-  }
-
-  if (fade.hi <= 0) {
-    return null;
   }
 
   const texts: Rgba[] = [];
@@ -14285,16 +14330,16 @@ const remember = (
 
   if (LAST.held || TRANSIENT.has(found?.reason ?? "")) {
     if (found !== null && !kept.has(el)) {
-      kept.set(el, { found, target: ctx.target });
+      keepIn(kept, el, { found, target: ctx.target });
     }
 
     return found;
   }
 
   if (found === null && !LAST.painted) {
-    kept.delete(el);
+    dropFrom(kept, el);
   } else {
-    kept.set(el, {
+    keepIn(kept, el, {
       found,
       ride: found?.tier === "certain" ? rideAlong(el, ctx) : null,
       target: ctx.target,
@@ -14900,22 +14945,13 @@ const spotted = (
 
 const wordsRect = (el: Element): DOMRect => {
   const box = el.getBoundingClientRect();
-  const rects = inkRects(el);
-
-  if (rects.length === 0) {
-    return box;
-  }
-
-  const left = Math.min(...rects.map((rect) => rect.left));
-  const right = Math.max(...rects.map((rect) => rect.right));
-  const top = Math.min(...rects.map((rect) => rect.top));
-  const bottom = Math.max(...rects.map((rect) => rect.bottom));
-  const from = Math.max(top, box.top);
-  const to = Math.min(bottom, box.bottom);
+  const words = inkBox(el);
+  const from = Math.max(words.top, box.top);
+  const to = Math.min(words.bottom, box.bottom);
 
   return to > from
-    ? new DOMRect(left, from, right - left, to - from)
-    : new DOMRect(left, top, right - left, bottom - top);
+    ? new DOMRect(words.left, from, words.width, to - from)
+    : words;
 };
 
 const replayFailed = (
@@ -16253,6 +16289,46 @@ const standsIn = (img: HTMLImageElement): boolean =>
   Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN &&
   Math.min(img.offsetWidth, img.offsetHeight) > STAND_IN;
 
+const PROMISED_NAMES = [
+  "data-lazy-src",
+  "data-lazy-srcset",
+  "data-original",
+  "data-src",
+  "data-srcset",
+];
+
+const fileOf = (url: string): string =>
+  url.split(/[?#]/u)[0]?.split("/").at(-1) ?? "";
+
+const namesFile = (value: string, file: string): boolean =>
+  value.split(/[\s,]+/u).some((url) => fileOf(url) === file);
+
+const promisedBy = (img: HTMLImageElement): string[] => {
+  const picture = img.parentElement;
+  const sources =
+    picture instanceof HTMLPictureElement
+      ? [...picture.querySelectorAll("source")]
+      : [];
+
+  return [img, ...sources].flatMap((el) =>
+    PROMISED_NAMES.map((name) => attrOf(el, name)?.trim() ?? "").filter(
+      (value) => value !== ""
+    )
+  );
+};
+
+const namesOther = (img: HTMLImageElement): boolean => {
+  const promised = promisedBy(img);
+
+  if (promised.length === 0) {
+    return false;
+  }
+
+  const file = fileOf(img.currentSrc);
+
+  return file !== "" && !promised.some((value) => namesFile(value, file));
+};
+
 const unloaded = (img: HTMLImageElement): boolean =>
   !img.complete ||
   standsIn(img) ||
@@ -16299,6 +16375,27 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
   }
 
   return pending;
+};
+
+const placeholdersIn = (
+  root: Node,
+  ctx: RuleContext
+): readonly HTMLImageElement[] => {
+  const known = ctx.pass(
+    "contrast:placeholders",
+    (): Map<Node, HTMLImageElement[]> => new Map()
+  );
+  let named = known.get(root);
+
+  if (named === undefined) {
+    named = isRoot(root)
+      ? [...root.querySelectorAll("img")].filter(namesOther)
+      : [];
+
+    known.set(root, named);
+  }
+
+  return named;
 };
 
 const BLANK_RATIO = 2;
@@ -16601,9 +16698,11 @@ const awaitsPicture = (
   }
 
   const switched = switchesPictures(el, ctx);
-  const images = unloadedIn(el.getRootNode(), ctx);
+  const root = el.getRootNode();
+  const images = unloadedIn(root, ctx);
+  const blanks = placeholdersIn(root, ctx);
 
-  if (!switched && images.length === 0) {
+  if (!switched && images.length === 0 && blanks.length === 0) {
     return found;
   }
 
@@ -16616,16 +16715,17 @@ const awaitsPicture = (
       ]
     : images;
 
+  const lies = (node: Element): boolean =>
+    reaches(node, el, text, ctx) &&
+    (getComputedStyle(node).visibility === "visible" || hidTillLoad(node)) &&
+    (node.contains(el)
+      ? floor === null || floor.contains(node)
+      : underText(node, el, floor));
+
   const awaited =
-    pending.find(
-      (node) =>
-        reaches(node, el, text, ctx) &&
-        (getComputedStyle(node).visibility === "visible" ||
-          hidTillLoad(node)) &&
-        (node.contains(el)
-          ? floor === null || floor.contains(node)
-          : underText(node, el, floor))
-    ) ?? hungOverPicture(el, text, { floor, images }, ctx);
+    pending.find(lies) ??
+    blanks.find((img) => lies(img) && evenPicture(img)) ??
+    hungOverPicture(el, text, { floor, images }, ctx);
 
   if (awaited === null) {
     return found;
@@ -16731,9 +16831,9 @@ const dimSteps = (el: Element, ctx: RuleContext): DimStep[] => {
   return dims.slice(0, dims.findLastIndex(({ block }) => block) + 1);
 };
 
-const unfadedFinding = (
-  el: Element,
+const heldUp = (
   dims: readonly DimStep[],
+  again: () => Finding | null,
   ctx: RuleContext
 ): Finding | null => {
   const last = { ...LAST };
@@ -16745,16 +16845,20 @@ const unfadedFinding = (
       }
     }
 
-    return checkWith(el, ctx);
+    return again();
   } finally {
     HELD.clear();
     Object.assign(LAST, last);
   }
 };
 
-const faintly = (
+const throughFaint = (
   el: Element,
   found: Finding | null,
+  {
+    again,
+    ask,
+  }: { again: () => Finding | null; ask: (found: Finding) => Finding },
   ctx: RuleContext
 ): Finding | null => {
   const dims = found?.tier === "certain" ? dimSteps(el, ctx) : [];
@@ -16763,14 +16867,29 @@ const faintly = (
     return found;
   }
 
-  const full = unfadedFinding(el, dims, ctx);
+  const full = heldUp(dims, again, ctx);
 
   if (full?.tier !== "certain") {
-    return asReveal(found, FAINT_REASON);
+    return ask(found);
   }
 
   return dims.some(({ at, block }) => block && fadesIn(at)) ? full : found;
 };
+
+const faintly = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null =>
+  throughFaint(
+    el,
+    found,
+    {
+      again: () => checkWith(el, ctx),
+      ask: (seen) => asReveal(seen, FAINT_REASON),
+    },
+    ctx
+  );
 
 const OVER_HALF = 0.5;
 
@@ -16914,7 +17033,7 @@ const onceShown = (
       return known.found;
     }
 
-    revealed.set(el, null);
+    keepIn(revealed, el, null);
 
     return found;
   }
@@ -16925,7 +17044,7 @@ const onceShown = (
     found?.tier !== "review" &&
     dimmedBy(el, ctx).length === 0
   ) {
-    revealed.set(el, {
+    keepIn(revealed, el, {
       at: performance.now(),
       color: getComputedStyle(el).color,
       found,
@@ -16996,7 +17115,7 @@ const homeVerdict = (el: Element, ctx: RuleContext): Homed | null => {
     return homed;
   }
 
-  homedOf(ctx).delete(el);
+  dropFrom(homedOf(ctx), el);
   UPROOTED.add(el);
 
   return null;
@@ -17049,7 +17168,7 @@ const atHome = (
       : homeOf(el, ctx);
 
   if (home !== null) {
-    homedOf(ctx).set(el, { found, home, target: ctx.target });
+    keepIn(homedOf(ctx), el, { found, home, target: ctx.target });
     HOMING.delete(el);
     UPROOTED.delete(el);
   } else if (LAST.held) {
@@ -17825,7 +17944,7 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
 
     const found = checkNow(el, ctx);
 
-    homedOf(ctx).delete(el);
+    dropFrom(homedOf(ctx), el);
 
     return asked(found);
   } finally {
@@ -17842,6 +17961,28 @@ const sureOf = (found: Finding | null): Sure => {
   return found !== null || LAST.passed || LAST.painted ? "sure" : "gone";
 };
 
+const ONCE: ReadonlySet<string> = new Set([
+  FAINT_REASON,
+  REVEAL_REASON,
+  WORDS_REASON,
+]);
+
+const oncePerSentence = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  const reason = found?.reason ?? "";
+
+  if (ONCE.has(reason)) {
+    return leadsSentence(el, reason, ctx) ? found : null;
+  }
+
+  leavesSentence(el, ctx);
+
+  return found;
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const at = performance.now();
 
@@ -17851,7 +17992,11 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const found = checkLaid(el, ctx);
 
-  return offstage(el, found, ctx, { at, sure: sureOf(found) });
+  return oncePerSentence(
+    el,
+    offstage(el, found, ctx, { at, sure: sureOf(found) }),
+    ctx
+  );
 };
 
 const measured = (issue: Issue): boolean =>
@@ -18147,6 +18292,7 @@ const card: (issue: Issue) => CardCopy = cardOf("text");
 const contrast: Rule = {
   card,
   check,
+  dropped: leavesSentence,
   evidence,
   fix,
   headline,
@@ -18190,8 +18336,11 @@ export {
   isLarge,
   DISABLED_CLASS,
   DISABLED_MARK,
+  FAINT_REASON,
   INACTIVE_CLASS,
   PAGE_TAGS,
+  barelyThere,
+  throughFaint,
   reviewLine,
   suggestionOf,
   svgMisses,

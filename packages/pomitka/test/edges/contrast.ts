@@ -1,6 +1,8 @@
 import type { EdgeCase } from "../edges";
 import { REPLAYS } from "../helpers";
 
+const LAZY_PAIRS = `<script type="application/json">[{"style":".hero{--wpr-bg-1: url('/photo.jpeg');}"}]</script>`;
+
 const BASE = "font:16px/24px sans-serif;margin:0;padding:4px;";
 
 const p = (style: string, text = "The quick brown fox"): string =>
@@ -1017,6 +1019,36 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: `${LAZY_PAIRS}<style>.hero{background-image:var(--wpr-bg-1)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    name: "WP Rocket section whose photo waits in a variable (serveravatar.com)",
+    why: "a script on the page holds the picture for a variable that is not set yet",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `${LAZY_PAIRS}<style>.hero{background:var(--wpr-bg-1) no-repeat center/cover}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    name: "WP Rocket section whose photo waits in the background shorthand",
+    why: "the script names the same variable",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.hero{background:var(--brand)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    name: "section whose background color names a variable nobody sets",
+    why: "the variable may hold a color, and the page shows none",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.hero{background-image:linear-gradient(to right, var(--tw-gradient-stops))}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    name: "section with a Tailwind gradient class and no stops",
+    why: "no script brings a picture, so the section stays bare",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>:root{--photo:none}.hero{background-image:var(--photo)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    name: "section whose photo variable says none",
+    why: "the variable is set, so no picture is on its way",
+  },
+  {
+    expect: { "#t": "review" },
     html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.hero{background-image:url(/a.jpg)}</style><div style="background:#fff"><section class="e-con hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
     name: "Elementor section whose photo waits for the scroll (cyberbiz.co)",
     why: "the page switches the photo off until the section comes near, so the background is not the final one",
@@ -1476,6 +1508,36 @@ const CONTRAST: readonly EdgeCase[] = [
     html: `<div style="position:relative;height:200px;background:#fdf3f0"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="position:absolute;left:20px;top:20px;width:1px;height:1px"><h2 id="t" style="position:relative;margin:0;font:700 36px/40px Arial;color:#fff">The community for developers</h2></div>`,
     name: "heading over a one-pixel tracking gif",
     why: "nothing stretches the pixel, so it stands in for no picture; WebKit has no replay and cannot read the image under the letters",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="width:662px;padding:20px;background:linear-gradient(165deg,#1a2046 0.78%,#050a18 67%) #070b19"><blockquote style="margin:0;-webkit-mask:linear-gradient(#000 0px,#000 45%,transparent 55%,transparent) no-repeat 0 100%/100% 300%;mask:linear-gradient(#000 0px,#000 45%,transparent 55%,transparent) no-repeat 0 100%/100% 300%;transition:mask-position .28s"><p id="t" style="margin:0;font:24px/38px Arial;color:#e4e9ea">We want our developers focused on creativity</p></blockquote></div>`,
+    name: "jfrog.com quote that a mask hides until it scrolls into view",
+    why: "nobody can see the letters while the mask covers them",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="width:662px;padding:20px;background:linear-gradient(165deg,#1a2046 0.78%,#050a18 67%) #070b19"><blockquote style="margin:0;-webkit-mask:linear-gradient(#000 0px,#000 45%,transparent 55%,transparent) no-repeat 0 0/100% 300%;mask:linear-gradient(#000 0px,#000 45%,transparent 55%,transparent) no-repeat 0 0/100% 300%;transition:mask-position .28s"><p id="t" style="margin:0;font:24px/38px Arial;color:#2a3050">We want our developers focused on creativity</p></blockquote></div>`,
+    name: "faint quote after its mask moved away",
+    why: "the mask shows the whole quote",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="padding:20px;background:linear-gradient(#fff,#f4f4f4)"><p id="t" style="margin:0;font:32px/20px Arial;color:#ddd;-webkit-mask:linear-gradient(#000 0%,#000 30%,transparent 33%,transparent) repeat 0 100%/100% 300%;mask:linear-gradient(#000 0%,#000 30%,transparent 33%,transparent) repeat 0 100%/100% 300%">Taller than its line</p></div>`,
+    name: "hidden letters that are taller than the masked box",
+    why: "a mask also cuts what stands outside its box",
+  },
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: `<div style="padding:20px;background:linear-gradient(#fff,#f4f4f4)"><p id="t" style="margin:0;font:16px/24px Arial;color:#ddd;-webkit-mask:linear-gradient(transparent 50%,#000 50%);mask:linear-gradient(transparent 50%,#000 50%)">First line hidden<br>Second line shown</p></div>`,
+    name: "two lines of which a mask hides the first",
+    why: "the second line is on screen, so the text cannot be left out",
+  },
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: `<div style="background:linear-gradient(#fff,#f4f4f4)"><div style="height:200px;-webkit-mask:linear-gradient(#000 80%,transparent) 0 60px;mask:linear-gradient(#000 80%,transparent) 0 60px"><p id="t" style="margin:0;font:16px/24px Arial;color:#ddd">Shown by the tile above</p></div></div>`,
+    name: "text above the first tile of a repeating mask",
+    why: "the tile before it shows the text",
   },
   {
     expect: { "#t": "certain" },

@@ -117,6 +117,9 @@ const SCROLLED_ROWS: [string, string][] = [
 const slideOf = (slide: string): string =>
   `<div id="${slide}" style="flex: none; width: 200px; display: flex; gap: 2px">${'<button style="width: 16px; height: 16px; border: 0; background: #ddd"></button>'.repeat(2)}</div>`;
 
+const badge = (color: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" id="${crypto.randomUUID()}" width="80" height="24"><rect width="80" height="24" fill="${color}"/></svg>`)}`;
+
 describe("targets", () => {
   let engine: Engine | null = null;
 
@@ -627,5 +630,136 @@ describe("targets", () => {
     engine = await audit("aa", [target]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("never measures a footer link against a section whose real height the browser has not laid out (tomorrow.io)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .lazy { content-visibility: auto; contain-intrinsic-size: auto 160px; }
+        .lazy a { display: block; width: 28px; height: 16px; }
+      </style>
+      <div style="height: 6000px"></div>
+      <section class="lazy"><a href="#picture" aria-label="picture" style="width: 600px; height: 460px"></a></section>
+      <footer class="lazy"><a href="#blog" aria-label="blog"></a></footer>
+      <section class="lazy" style="padding-top: 24px"><a data-expect="target:certain" href="#one" aria-label="one"></a><a data-expect="target:certain" href="#two" aria-label="two"></a></section>`;
+
+    engine = await audit("aa", [target]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    scrollTo(0, document.documentElement.scrollHeight);
+    await engine.flushNow();
+    engine.rescan();
+    await engine.flushNow();
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+    scrollTo(0, 0);
+  });
+
+  it("waits for the lazy badge in a link before it calls the link too small (versiti.org)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .row { display: flex; }
+        .row a { padding: 0 4px; }
+        .row img { display: block; height: 24px; }
+      </style>
+      <div style="height: 9000px"></div>
+      <div class="row" id="badges">
+        <a href="#apple"><img alt="" loading="lazy" src="${badge("red")}"></a>
+        <a href="#google"><img alt="" loading="lazy" src="${badge("blue")}"></a>
+      </div>
+      <div class="row" style="margin-top: 60px">
+        <a data-expect="target:certain" href="#one"><img alt="" loading="lazy" width="10" height="24" style="width: 10px" src="${badge("lime")}"></a>
+        <a data-expect="target:certain" href="#two"><img alt="" loading="lazy" width="10" height="24" style="width: 10px" src="${badge("navy")}"></a>
+      </div>`;
+
+    engine = await audit("aa", [target]);
+
+    const pictures = [...document.querySelectorAll("img")];
+
+    expect({
+      loaded: pictures.map((img) => img.complete),
+      wrong: mismatches(engine, "aa"),
+    }).toStrictEqual({ loaded: pictures.map(() => false), wrong: [] });
+
+    document.querySelector("#badges")?.scrollIntoView();
+
+    await expect.poll(() => pictures.every((img) => img.complete)).toBeTruthy();
+
+    await engine.flushNow();
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+    scrollTo(0, 0);
+  });
+
+  it("asks about a link with words while its lazy icon can still make it taller, and decides once the icon is there (versiti.org)", async () => {
+    document.body.innerHTML = `
+      <style>
+        #icons a { display: flex; width: 40px; font: 10px/12px sans-serif; }
+        #icons img { display: block; }
+      </style>
+      <div style="height: 9000px"></div>
+      <div id="icons">
+        <a data-expect="target:review" href="#one"><img alt="" loading="lazy" src="${badge("teal")}">One</a>
+        <a data-expect="target:review" href="#two"><img alt="" loading="lazy" src="${badge("olive")}">Two</a>
+      </div>`;
+
+    engine = await audit("aa", [target]);
+
+    const pictures = [...document.querySelectorAll("img")];
+
+    expect({
+      loaded: pictures.map((img) => img.complete),
+      wrong: mismatches(engine, "aa"),
+    }).toStrictEqual({ loaded: pictures.map(() => false), wrong: [] });
+
+    document.querySelector("#icons")?.scrollIntoView();
+
+    await expect.poll(() => pictures.every((img) => img.complete)).toBeTruthy();
+
+    for (const link of document.querySelectorAll("#icons a")) {
+      delete (link as HTMLElement).dataset.expect;
+    }
+
+    await engine.flushNow();
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+    scrollTo(0, 0);
+  });
+
+  it("measures a link against a skipped section as soon as the browser lays the section out", async () => {
+    document.body.innerHTML = `
+      <style>
+        .lazy { content-visibility: auto; contain-intrinsic-size: auto 160px; }
+        .small { display: block; width: 28px; height: 16px; }
+      </style>
+      <div style="height: 6000px"></div>
+      <a id="above" class="small" href="#above" aria-label="above"></a>
+      <section class="lazy"><a id="first" class="small" href="#first" aria-label="first"></a></section>
+      <div style="height: 3000px"></div>`;
+
+    engine = await audit("aa", [target]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    const section = document.querySelector("section");
+
+    section?.scrollIntoView();
+
+    await expect
+      .poll(
+        () =>
+          section?.firstElementChild?.checkVisibility({
+            contentVisibilityAuto: true,
+          }) ?? false
+      )
+      .toBeTruthy();
+
+    engine.rescan();
+    await engine.flushNow();
+
+    expect(
+      [...engine.issues.values()].map((issue) => `${issue.el.id} ${issue.tier}`)
+    ).toStrictEqual(["above certain", "first certain"]);
+
+    scrollTo(0, 0);
   });
 });

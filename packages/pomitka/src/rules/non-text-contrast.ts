@@ -65,8 +65,11 @@ import {
   hullLayers,
   DISABLED_CLASS,
   DISABLED_MARK,
+  FAINT_REASON,
   INACTIVE_CLASS,
   PAGE_TAGS,
+  barelyThere,
+  throughFaint,
   svgMisses,
   IMAGE_REASON,
   walkChain,
@@ -3124,11 +3127,7 @@ const isSegment = (el: Element, role: string, ctx: RuleContext): boolean => {
 const skipped = (el: Element, ctx: RuleContext): boolean =>
   ctx.isOwn(el) || isDisabled(el) || isInert(el) || isAriaHidden(el);
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (skipped(el, ctx)) {
-    return null;
-  }
-
+const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
   const role = roleOf(el);
 
   if (el instanceof HTMLInputElement) {
@@ -3166,6 +3165,34 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   return iconOnly(el, ctx);
+};
+
+const drawnFor = (el: Element): Element =>
+  el instanceof HTMLInputElement &&
+  (isInvisible(el) || getComputedStyle(el).appearance !== "none")
+    ? (standInOf(el) ?? el)
+    : el;
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const found = skipped(el, ctx) ? null : findingFor(el, ctx);
+
+  if (found === null) {
+    return null;
+  }
+
+  const drawn = drawnFor(el);
+
+  return barelyThere(drawn)
+    ? null
+    : throughFaint(
+        drawn,
+        found,
+        {
+          again: () => findingFor(el, ctx),
+          ask: ({ data = {} }) => review(FAINT_REASON, data),
+        },
+        ctx
+      );
 };
 
 const PARTS: Record<string, string> = {

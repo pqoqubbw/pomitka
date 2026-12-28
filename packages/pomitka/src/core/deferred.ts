@@ -3,6 +3,7 @@ import { readableRules, safeMatches } from "./css-index";
 import type { Matched } from "./css-index";
 import { derived, flatSheet, sheetsFor } from "./css-rules";
 import type { FlatSheet } from "./css-rules";
+import { DOC } from "./doc";
 import { attrOf } from "./el";
 
 const FILL = "background-image";
@@ -20,6 +21,44 @@ const PICTURES: ReadonlyMap<string, RegExp> = new Map([
 const FILL_SETTING = /"background_background"\s*:\s*"[^"]/u;
 
 const VARIABLE = /var\(\s*(?<name>--[^\s,)]+)/gu;
+
+const SETS_PICTURE = /(?<name>--[\w-]+)\s*:\s*url\(/gu;
+
+const NAMED = new WeakMap<Element, string[]>();
+
+const namedBy = (script: Element): string[] => {
+  const names =
+    NAMED.get(script) ??
+    [...(script.textContent ?? "").matchAll(SETS_PICTURE)].map(
+      ({ groups }) => groups?.name ?? ""
+    );
+
+  NAMED.set(script, names);
+
+  return names;
+};
+
+const newNames = (): Set<string> =>
+  new Set(
+    [...DOC.querySelectorAll(document, "script:not([src])")].flatMap(namedBy)
+  );
+
+const comingNames = (ctx: RuleContext): ReadonlySet<string> =>
+  ctx.pass("deferred:coming", newNames);
+
+const fillOf = (style: CSSStyleDeclaration): string =>
+  style.getPropertyValue(FILL) || style.getPropertyValue("background");
+
+const waitsForPicture = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  [...fillOf(style).matchAll(VARIABLE)].some(
+    ({ groups: { name = "" } = {} }) =>
+      comingNames(ctx).has(name) &&
+      getComputedStyle(el).getPropertyValue(name).trim() === ""
+  );
 
 const isSwitch = (style: CSSStyleDeclaration, selector: string): boolean =>
   LAZY_NAME.test(selector) &&
@@ -47,7 +86,9 @@ const newRoots = (): Map<Node, boolean> => new Map();
 const switchesPictures = (el: Element, ctx: RuleContext): boolean => {
   const known = ctx.pass("deferred:switches", newRoots);
   const root = el.getRootNode();
-  const switched = known.get(root) ?? sheetsFor(el).some(switchesIn);
+  const switched =
+    known.get(root) ??
+    (comingNames(ctx).size > 0 || sheetsFor(el).some(switchesIn));
 
   known.set(root, switched);
 
@@ -61,8 +102,7 @@ const applies = (el: Element, rule: Matched): boolean =>
   rule.exact || safeMatches(el, selectorOf(rule)) === true;
 
 const holdsPicture = (el: Element, style: CSSStyleDeclaration): boolean => {
-  const value =
-    style.getPropertyValue(FILL) || style.getPropertyValue("background");
+  const value = fillOf(style);
 
   return (
     PICTURE.test(value) ||
@@ -79,15 +119,28 @@ const settingsNameFill = (el: Element): boolean =>
 type Held = "maybe" | "no" | "yes";
 
 const heldNow = (el: Element, ctx: RuleContext): Held => {
-  const switched = readableRules(el, SWITCHES, ctx).found.some(
-    (rule) => isSwitch(rule.style, selectorOf(rule)) && applies(el, rule)
-  );
-
-  if (!switched || getComputedStyle(el).backgroundImage !== "none") {
+  if (getComputedStyle(el).backgroundImage !== "none") {
     return "no";
   }
 
   const { blind, found } = readableRules(el, PICTURES, ctx);
+
+  if (
+    comingNames(ctx).size > 0 &&
+    found.some(
+      (rule) => waitsForPicture(el, rule.style, ctx) && applies(el, rule)
+    )
+  ) {
+    return "yes";
+  }
+
+  const switched = readableRules(el, SWITCHES, ctx).found.some(
+    (rule) => isSwitch(rule.style, selectorOf(rule)) && applies(el, rule)
+  );
+
+  if (!switched) {
+    return "no";
+  }
 
   if (
     (el instanceof HTMLElement && holdsPicture(el, el.style)) ||
