@@ -125,6 +125,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `non-text-contrast` asks about an icon in a row of social links when its link is unfinished, such as an empty `mailto:` in the footer of navyteams.com. It may be a logo, which WCAG exempts.
 - `contrast` no longer brings back a failure it measured on text off screen and never reported. On a slow computer, rows that a script moves while the page scrolls could fail at 1:1 for a moment.
 - `contrast` no longer judges a text at rest by pictures drawn while it was moving faster than pomitka could follow. White labels on dark cards could fail at 1:1 for a few seconds after the cards came to rest.
+- `contrast` no longer judges a text by pictures drawn while the text was moving faster than pomitka could follow. White labels on dark cards could fail at 1:1 after the cards came to rest, until the page was still for five seconds.
+- `link-in-text` no longer skips a whole page because the class of its `<body>` mentions a breadcrumb. WordPress themes such as Avada add one, and links marked by color alone passed on hellhades.com.
+- `name` asks about a link or button named only by one letter that a font of its own draws as an icon, whatever the font is called. On guydemarle.com a screen reader reads the calendar button as "a".
 
 ## 0.0.4 (2026-12-26)
 

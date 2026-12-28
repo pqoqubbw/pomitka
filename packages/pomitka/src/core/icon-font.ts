@@ -1,3 +1,5 @@
+import { DOC } from "./doc";
+import { parentOf } from "./el";
 import { PSEUDOS } from "./keywords";
 
 const ICON_FONT =
@@ -13,16 +15,29 @@ const LETTER = /^[\p{L}\p{N}]$/u;
 const setInIcons = (style: CSSStyleDeclaration): boolean =>
   ICON_FONT.test(style.fontFamily.split(",", 1)[0] ?? "");
 
-const isIconFont = (family: string): boolean =>
-  ICON_NAME.test((family.split(",", 1)[0] ?? "").trim().replaceAll(QUOTES, ""));
+const firstOf = (family: string): string =>
+  (family.split(",", 1)[0] ?? "").trim().replaceAll(QUOTES, "");
+
+const isIconFont = (family: string): boolean => ICON_NAME.test(firstOf(family));
+
+const isOwnFont = (el: Element, family: string): boolean => {
+  const host = parentOf(el);
+  const name = firstOf(family);
+
+  return (
+    host !== null &&
+    firstOf(getComputedStyle(host).fontFamily) !== name &&
+    [...DOC.fonts(document)].some((face) => firstOf(face.family) === name)
+  );
+};
 
 const drawsLetter = (el: Element, letter: string): boolean =>
   PSEUDOS.some((pseudo) => {
     const { content, fontFamily } = getComputedStyle(el, pseudo);
 
     return (
-      isIconFont(fontFamily) &&
-      content.replaceAll(QUOTES, "").toLowerCase() === letter.toLowerCase()
+      content.replaceAll(QUOTES, "").toLowerCase() === letter.toLowerCase() &&
+      (isIconFont(fontFamily) || isOwnFont(el, fontFamily))
     );
   });
 

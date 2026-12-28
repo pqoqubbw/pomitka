@@ -487,6 +487,18 @@ const NAME: EdgeCase[] = [
     { "#a": "review", "#b": "none", "#c": "none", "#d": "review" },
     "the name is the letter j, which the icon font draws as an arrow"
   ),
+  edge(
+    "guydemarle.com link that a font of its own draws from a letter",
+    '<style>@font-face{font-family:clubgd;src:url("data:font/woff2,none")}.pic::before{content:"a";font-family:clubgd}.plain::before{content:"a";font-family:Georgia}.all{font-family:clubgd}</style><a id="a" href="#x"><i class="pic"></i></a><a id="b" href="#x" class="pic"></a><a id="c" href="#x"><i class="plain"></i></a><p class="all"><a id="d" href="#x"><i class="pic"></i></a></p><a id="e" href="#x" aria-label="Add to a menu"><i class="pic"></i></a>',
+    {
+      "#a": "review",
+      "#b": "review",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+    },
+    "a loaded font that only the pseudo-element uses draws an icon, not the letter a"
+  ),
   {
     expect: { "#a": "none" },
     html: '<span id="l">Close</span><button id="a"></button>',
