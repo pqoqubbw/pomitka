@@ -826,6 +826,12 @@ const LINK: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "certain" },
+    html: '<div style="background:#fff;transform:translateY(0)"><p style="color:rgba(0,0,0,.87)">read the <a id="a" href="#x" style="color:rgba(0,0,238,.9);text-decoration:none">guide</a> before you start</p></div>',
+    name: "see-through colors in a block that has slid into place",
+    why: "WCAG 1.4.1 F73: an identity transform moves nothing, so the page behind the text is known",
+  },
+  {
+    expect: { "#a": "certain" },
     html: '<p style="color:#202122;background:#fff">see the <a id="a" href="#x" style="color:#0645ad;text-decoration:none">article</a> on history</p>',
     name: "wiki-style link colors",
     why: "WCAG 1.4.1 F73: 1.89:1",

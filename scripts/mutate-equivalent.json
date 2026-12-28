@@ -298,5 +298,11 @@
     "kind": "guard",
     "source": "if (!under(t, preset)) { return null; }",
     "reason": "Both checks below it ask for a target under their own size again, and preset is the larger of the two, so a target that is large enough gets no finding either way. The guard only skips the work."
+  },
+  {
+    "file": "link-in-text",
+    "kind": "guard",
+    "source": "if (holder === null) { return false; }",
+    "reason": "The text nodes come from a walk inside the block, so each has a parent element and holder is never null."
   }
 ]
