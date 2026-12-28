@@ -1260,16 +1260,17 @@ const roversOver = (el: Element, text: Element): readonly Element[] => {
 const movedBy = (el: Element, s: CSSStyleDeclaration): Moved | null => {
   const inline = placedInline(el);
   const held = TRACK.test(s.willChange);
-  const eased =
-    !STILL.test(s.transitionDuration) && TRACK.test(s.transitionProperty);
+  const named = TRACK.test(s.transitionProperty);
+  const eased = named && !STILL.test(s.transitionDuration);
+  const ready = named && s.transform !== "none";
 
-  if (!inline && !held && !eased) {
+  if (!inline && !held && !eased && !ready) {
     return null;
   }
 
   const by: [number, number] =
     shifted(s) && !centered(el, s) ? shiftOf(el, s) : [0, 0];
-  const posed = eased && (inline || s.translate !== "none");
+  const posed = ready || (eased && (inline || s.translate !== "none"));
 
   const hintFor = (offset: number, sure: boolean): Slide => {
     if (Math.abs(offset) > 1 || (sure && inline)) {

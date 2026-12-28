@@ -2844,6 +2844,7 @@ type Fade = {
   hi: number;
   blanks: (words: DOMRect) => boolean;
   lo: number;
+  ready: boolean;
 };
 
 const FADES: Fade[] = [];
@@ -2923,7 +2924,7 @@ type Span = { hi: number; lo: number };
 
 type Path = { ahead: Shift; behind: Shift };
 
-type Ride = Span | "carried" | "lost" | "still";
+type Ride = Span | "carried" | "lost" | "ready" | "still";
 
 type Masked = { box: DOMRect; seen: DOMRect; style: CSSStyleDeclaration };
 
@@ -3095,7 +3096,7 @@ const alongOf = (
   return best.lo >= 1 - EPSILON ? "carried" : best;
 };
 
-const SLID = { far: "carried", near: "lost", still: "still" } as const;
+const SLID = { far: "carried", near: "ready", still: "still" } as const;
 
 const FREELY: [number, number] = [-1e6, 1e6];
 
@@ -3309,6 +3310,7 @@ const maskReasons = (
           y: y && { ...y, span: spanOver(y.span, seen, words, "y") },
         })
       ),
+    ready: ride === "ready",
     ...range,
   });
 
@@ -13380,6 +13382,25 @@ const fadedOutcome = (
   return atScrollEnd(found, fade, { canvas, ctx, need, sample, walked });
 };
 
+const maskedOutcome = (
+  el: Element,
+  judged: Judged,
+  sealed: boolean
+): Finding | null | undefined => {
+  if (FADES.length === 0) {
+    return undefined;
+  }
+
+  const found = fadedOutcome(el, judged, sealed);
+  const ready = FADES.find((fade) => fade.ready);
+
+  return found === undefined ||
+    ready === undefined ||
+    (found?.tier === "certain" && failsUnfaded(ready, judged))
+    ? found
+    : unknownReview(MASK_REASON, judged.need, judged.sample);
+};
+
 type Held = {
   bottom: number;
   dx: number;
@@ -13952,10 +13973,11 @@ const checkSample = (
   }
 
   const canvas = canvasColor(ctx);
-  const masked =
-    FADES.length === 0
-      ? undefined
-      : fadedOutcome(el, { canvas, ctx, need, sample, walked: faded }, sealed);
+  const masked = maskedOutcome(
+    el,
+    { canvas, ctx, need, sample, walked: faded },
+    sealed
+  );
 
   if (masked !== undefined) {
     return masked;

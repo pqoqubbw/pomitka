@@ -132,6 +132,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks less about words above a sticky bar that is a custom element with `display: flex` or `grid`. The bar can't rise over them, so 15 questions in the header of 99bikes.com.au are gone.
 - Checks no longer break on pages whose old scripts replace `String.prototype.replaceAll`. On autojournal.cz pomitka failed 29 headings as empty although they had text. The extension and the CLI were not affected.
 - `target` asks instead of failing a small link when a header icon goes to the same page but something may cover that icon. On lafeemaraboutee.fr the answer for a footer link changed on scroll.
+- Faded slides of a carousel that is ready to move, such as a Swiper row under an edge fade, get a question instead of a sure failure, unless the text fails without the fade too.
 
 ## 0.0.4 (2026-12-26)
 
