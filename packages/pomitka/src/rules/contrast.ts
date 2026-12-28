@@ -162,7 +162,7 @@ import {
   underRoot,
 } from "../core/glass";
 import { glowBeside } from "../core/glow";
-import { canClip } from "../core/holds";
+import { canClip, escapeOf, holds as holdsFree } from "../core/holds";
 import {
   gradientHull,
   keptHull,
@@ -13783,6 +13783,46 @@ const flooredOver = (
   );
 };
 
+const missedBy = (
+  box: DOMRect,
+  { overflowX, overflowY }: CSSStyleDeclaration,
+  text: DOMRect
+): boolean =>
+  (overflowX !== "visible" &&
+    (text.right <= box.left || text.left >= box.right)) ||
+  (overflowY !== "visible" &&
+    (text.bottom <= box.top || text.top >= box.bottom));
+
+const cutOffFrom = (
+  frame: Element,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  let escape = escapeOf(readLayer(frame, ctx).style);
+  let missed = false;
+
+  for (
+    let at = parentOf(frame);
+    at !== null && !at.contains(el);
+    at = parentOf(at)
+  ) {
+    const { style } = readLayer(at, ctx);
+
+    if (drivenAway(at) || style.animationName !== "none") {
+      missed = false;
+    } else if (holdsFree(escape, style)) {
+      missed ||= cutsAt(style) && missedBy(rectOf(at, ctx), style, text);
+    }
+
+    if (holdsFree(escape, style)) {
+      escape = escapeOf(style);
+    }
+  }
+
+  return missed;
+};
+
 const besideStage = (
   el: Element,
   chain: readonly Element[],
@@ -13803,6 +13843,7 @@ const besideStage = (
       text.top >= port.bottom ||
       contains(rectOf(layer, ctx), text) ||
       !pictures.some((picture) => passesBy(picture, words, ctx)) ||
+      cutOffFrom(frame, el, text, ctx) ||
       flooredOver(layer, el, text, ctx)
     ) {
       return false;

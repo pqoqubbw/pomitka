@@ -46,6 +46,18 @@ const pinnedPhoto = (frame: string, layer: string, want: string): string => `
     <p style="position: relative; margin: 0; padding: 60px 20px; color: rgb(117, 117, 117); font: 16px/20px Arial" ${want}>Advertisers</p>
   </div>`;
 
+const nestedSlide = (slider: string, want: string): string => `
+  <div style="position: relative; width: 400px; height: 400px; background: #fff">
+    <div style="position: relative; height: 200px; overflow: hidden; ${slider}">
+      <div style="position: absolute; left: 0; top: 0; width: 400px; height: 200px; transform: translate(0px, 120px)">
+        <div style="position: absolute; inset: 0; overflow: hidden">
+          <div style="position: absolute; inset: 0; transform: translateY(-100px); background: url(${PHOTO})"></div>
+        </div>
+      </div>
+    </div>
+    <p style="position: relative; margin: 0; padding: 40px 20px; color: ${DARK}; font: 16px/20px Arial" ${want}>Learn more</p>
+  </div>`;
+
 const halves = (): string => {
   const canvas = document.createElement("canvas");
   const pen = canvas.getContext("2d");
@@ -157,6 +169,18 @@ describe("a photo that a script slides behind a section", () => {
         `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100px)"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div><div style="position: absolute; left: 0; top: 0; width: 300px; height: 60px; background: #fff; transform: ${shift}"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" ${REVIEW}>Learn more</p></div>`,
       ]
     ),
+    [
+      "passes words below a slider that cuts off the slide a script moves out of it (aimotive.com)",
+      nestedSlide("", 'data-expect=""'),
+    ],
+    [
+      "asks about words in the way of a slide that a script moves with its slider",
+      nestedSlide("transform: translateY(5px)", REVIEW),
+    ],
+    [
+      "asks about words in the way of a slide that its slider does not hold",
+      nestedSlide("position: static", REVIEW),
+    ],
     [
       "passes words on a still panel with a layer hint above the photo",
       `<div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff"><div style="position: absolute; inset: 0; transform: translateY(100px)"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div><div style="position: absolute; left: 0; top: 0; width: 300px; height: 60px; background: #fff; transform: translateZ(0)"></div><p style="position: absolute; left: 10px; top: 20px; margin: 0; color: ${DARK}" data-expect="">Learn more</p></div>`,
