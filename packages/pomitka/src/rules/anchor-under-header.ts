@@ -119,7 +119,7 @@ const coverOf = (target: Element, ctx: LiveContext): Cover | null => {
 
   const rect = target.getBoundingClientRect();
   const view = DOC.view(ctx.doc);
-  const { top, scrolled } = portOf(target, ctx.doc);
+  const { top, scrolled } = portOf(target);
   const content =
     rect.top + pixelsOf(style.borderTopWidth) + pixelsOf(style.paddingTop);
   const y = content + 1;
