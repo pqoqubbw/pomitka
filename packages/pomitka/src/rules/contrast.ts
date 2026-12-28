@@ -16371,7 +16371,7 @@ const anyOf = (names: readonly string[]): string =>
 
 const LAZY_BOX = '[class*="lazy" i], [uk-img], [data-uk-img], [data-parallax]';
 
-const LAZY_FILLS = `:is(${anyOf(LAZY_FILL_NAMES)}, :is(${LAZY_BOX}):is(${anyOf(LAZY_SOURCE_NAMES)})):not(audio, embed, iframe, img, script, source, video)`;
+const LAZY_FILLS = `:is(${anyOf(LAZY_FILL_NAMES)}, ${LAZY_BOX}):not(audio, embed, iframe, img, script, source, video)`;
 
 const PICTURE_FILE = /\.(?:avif|gif|jpe?g|png|svg|webp)\b/iu;
 
@@ -16448,15 +16448,24 @@ const unloaded = (img: HTMLImageElement): boolean =>
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
     namesSource(img));
 
+const namesPicture = (el: Element): boolean =>
+  el
+    .getAttributeNames()
+    .some(
+      (name) =>
+        name.startsWith("data-") && PICTURE_FILE.test(attrOf(el, name) ?? "")
+    );
+
 const namesFill = (el: Element): boolean =>
   LAZY_FILL_NAMES.some((name) => PICTURE_URL.test(attrOf(el, name) ?? "")) ||
   [...LAZY_FILL_NAMES, ...LAZY_SOURCE_NAMES].some((name) =>
     PICTURE_FILE.test(attrOf(el, name) ?? "")
   ) ||
   (el.matches(LAZY_BOX) &&
-    LAZY_SOURCE_NAMES.some((name) =>
-      PICTURE_HOST.test(attrOf(el, name) ?? "")
-    ));
+    (namesPicture(el) ||
+      LAZY_SOURCE_NAMES.some((name) =>
+        PICTURE_HOST.test(attrOf(el, name) ?? "")
+      )));
 
 const unfilled = (el: Element): boolean => {
   if (!namesFill(el)) {

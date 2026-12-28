@@ -1090,6 +1090,19 @@ const ICONS: readonly EdgeCase[] = [
     why: "logos are exempt",
   })),
   {
+    expect: {
+      "#a": "review",
+      "#b": "review",
+      "#c": "certain",
+      "#d": "certain",
+    },
+    html: page(
+      `<div class="footer-social"><a href="mailto:" id="a" aria-label="Follow us" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div><a href="mailto:" class="social-link" id="b" aria-label="Follow us" style="${ICON_BUTTON}color:#eee">${SOLID}</a><div class="footer-tools"><a href="/map" id="c" aria-label="Map" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div><div class="social-feed"><button id="d" aria-label="Next" style="${ICON_BUTTON}color:#eee">${SOLID}</button></div>`
+    ),
+    name: "navyteams.com social icons with an unfinished link",
+    why: "an icon in a row of social links is most often a logo, a button beside them is not",
+  },
+  {
     expect: { "#a": "none", "#b": "review", "#c": "certain" },
     html: page(
       `<div class="partner-logos"><a href="/acme" id="a" aria-label="Acme" style="color:#eee"><svg width="80" height="24" viewBox="0 0 80 24" fill="currentColor">${PATH}</svg></a><a href="/bolt" id="b" aria-label="Bolt" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div><div class="menu-catalogos"><a href="/list" id="c" aria-label="List" style="${ICON_BUTTON}color:#eee">${SOLID}</a></div>`

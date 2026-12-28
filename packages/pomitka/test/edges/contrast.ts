@@ -1133,6 +1133,18 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: `<div style="background:#fff"><div class="shop_lazy" data-background-img-lazy="https://shop.test/img/footer.jpg" style="width:600px;height:200px"><div id="t" style="font:30px Arial;color:#fff">Shop news</div></div></div>`,
+    name: "parfumdo.com title in a lazy box that names its background in its own attribute",
+    why: "a script puts the photo from the data attribute behind the title",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff"><div class="shop_lazy" data-widget="footer" style="width:600px;height:200px"><div id="t" style="font:30px Arial;color:#ccc">Shop news</div></div></div>`,
+    name: "title in a lazy box whose attributes name no picture",
+    why: "the box may load words, and nothing says a photo will come",
+  },
+  {
+    expect: { "#t": "review" },
     html: `<div style="position:relative;width:600px;height:200px;background:#fff"><picture data-img-src="/match.jpg" data-img-alt="" style="position:absolute;inset:0"></picture><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fff">Next games</h2></div>`,
     name: "fcbarcelona.es heading over an empty picture a script fills on scroll",
     why: "data-img-src names the photo that will lie under the words",

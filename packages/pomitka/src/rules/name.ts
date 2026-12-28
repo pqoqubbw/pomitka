@@ -276,8 +276,6 @@ const imageMapCheck = (img: Element): Finding[] | null => {
 
   if (
     map === null ||
-    attrOf(img, "alt") === "" ||
-    PRESENTATIONAL_ROLES.has(explicitRole(img) ?? "") ||
     isAriaHidden(img) ||
     isInert(img) ||
     inPresentationalChildren(img)
