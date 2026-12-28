@@ -2351,6 +2351,10 @@ describe("contrast on rows taken from real pages", () => {
       "a flex row",
       `<div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main style="display: flex"><div style="width: 100px; height: 3000px; background: rgb(255, 255, 255)"></div><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div></main>`,
     ],
+    [
+      "a wrapping flex row",
+      `<div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main style="display: flex; flex-wrap: wrap"><div style="width: 100px; height: 3000px; background: rgb(255, 255, 255)"></div><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div></main>`,
+    ],
   ])(
     "never fails a sticky bar pulled up onto a dark block in %s when the page loads scrolled",
     async (_name, html) => {

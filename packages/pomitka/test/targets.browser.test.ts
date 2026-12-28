@@ -15,6 +15,9 @@ const DRAWER_LINKS = ["Alpha", "Beta"]
   )
   .join("");
 
+const productCard = (name: string): string =>
+  `<div style="flex: none; width: 200px"><a href="/${name}" style="display: block; height: 150px">${name}</a><a href="/${name}" style="display: block; width: 60px; height: 12px; margin-top: 30px; font: 12px/12px sans-serif">${name}</a><a href="/save/${name}" data-expect="target:certain" style="display: block; width: 60px; height: 12px; margin-top: 4px; font: 12px/12px sans-serif">Save</a></div>`;
+
 const FIXTURE = `
   <section id="crowded" style="display: flex; gap: 2px; margin: 8px">
     <button data-expect="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd"></button>
@@ -428,6 +431,16 @@ describe("targets", () => {
         <a href="/Alpha" style="flex: none; width: 300px; height: 80px">Cards</a><input name="children" aria-label="Children" style="flex: none; width: 300px; height: 80px">
       </form></div>
       <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("passes a small title beside a photo with the same link on one slide", async () => {
+    document.body.innerHTML = `
+      <div style="overflow: hidden; width: 200px"><div style="display: flex; transform: translateX(0)">${productCard("Alpha")}${productCard("Beta").replaceAll("data-expect", "data-later")}</div></div>
     `;
 
     engine = await audit("aa", [target]);
@@ -1098,6 +1111,19 @@ describe("targets", () => {
       <a data-expect="target:review" href="javascript:__doPostBack('login','')" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Log in</a>
       <a data-expect="target:certain" href="/help" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Help</a>
       <a href="javascript:__doPostBack('login','')" style="display: block; width: 200px; height: 48px; margin-top: 200px">Your account</a>`;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about small links that a sticky bar of the following block covers at rest", async () => {
+    document.body.innerHTML = `
+      <div style="padding-top: 20px">
+        <a data-expect="target:review" href="/one" aria-label="One" style="position: relative; display: block; width: 16px; height: 16px; background: #222"></a>
+        <a data-expect="target:review" href="/two" aria-label="Two" style="position: relative; display: block; width: 16px; height: 16px; background: #222"></a>
+      </div>
+      <div style="height: 400px; margin-top: -40px; background: #fff"><div style="position: sticky; top: 0; height: 40px; background: #eee"></div></div>`;
 
     engine = await audit("aa", [target]);
 

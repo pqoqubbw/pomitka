@@ -442,6 +442,14 @@ const BOXES: readonly EdgeCase[] = [
   {
     expect: { "#t": "certain" },
     html: page(
+      `<button type="button" id="t" aria-checked="false" name="rows" role="checkbox" aria-label="A" style="${MARK}background:#ddd"></button><button type="button" aria-checked="false" name="rows" role="checkbox" aria-label="B" style="${MARK}background:#ddd"></button><button type="button" aria-checked="mixed" name="rows" role="checkbox" aria-label="All" style="${MARK}background:#111"></button>`
+    ),
+    name: "drawn checkboxes beside a partly checked one with a dark fill",
+    why: "the dark fill marks the state, it is not a color to pick",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
       `<button type="button" id="t" class="mark" role="checkbox" aria-checked="false" aria-label="A" style="${MARK}background:#eee"></button><button type="button" class="mark" role="checkbox" aria-checked="false" aria-label="B" style="${MARK}background:#eee"></button><p>More</p><button type="button" class="mark" role="checkbox" aria-checked="false" aria-label="C" style="${MARK}background:#e4e4e4"></button>`
     ),
     name: "drawn checkboxes of one class in two pale fills",

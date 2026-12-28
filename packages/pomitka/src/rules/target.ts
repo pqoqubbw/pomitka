@@ -2020,7 +2020,7 @@ const slidesIn = (slide: Element, track: Element, frame: DOMRect): boolean => {
   return inView.size === 2;
 };
 
-const onTrack = (t: Entry): boolean => {
+const onTrack = (t: Entry, small: Entry): boolean => {
   const tracks: { slide: Element; track: Element }[] = [];
   let slide = t.el;
 
@@ -2034,7 +2034,13 @@ const onTrack = (t: Entry): boolean => {
     if (overflowX !== "visible" && tracks.length > 0) {
       const frame = at.getBoundingClientRect();
 
-      if (tracks.some((each) => slidesIn(each.slide, each.track, frame))) {
+      if (
+        tracks.some(
+          (each) =>
+            !each.slide.contains(small.el) &&
+            slidesIn(each.slide, each.track, frame)
+        )
+      ) {
         return true;
       }
     }
@@ -2053,9 +2059,9 @@ const onTrack = (t: Entry): boolean => {
 };
 
 const returning =
-  (live: Live): Live =>
+  (live: Live, small: Entry): Live =>
   (t) =>
-    live(t) || parkedAbove(t) || onTrack(t);
+    live(t) || parkedAbove(t) || onTrack(t, small);
 
 const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   const href = hrefOf(t.el);
@@ -2065,7 +2071,7 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
     return false;
   }
 
-  const back = returning(live);
+  const back = returning(live, t);
   const own = accessibleName(t.el);
   const name = own.unsure ? "" : own.name.toLowerCase();
 
@@ -2232,7 +2238,7 @@ const sameLink = (
 
   const { href } = t.el;
   const download = hasAttrOf(t.el, "download");
-  const back = returning(live);
+  const back = returning(live, t);
 
   let covered: Entry | undefined;
 
@@ -2249,7 +2255,7 @@ const sameLink = (
       return false;
     }
 
-    if (onTrack(other) || !clearOf(other, ctx)) {
+    if (onTrack(other, t) || !clearOf(other, ctx)) {
       covered ??= other;
 
       return false;
@@ -2633,7 +2639,7 @@ const judge = function* judge(
     const hit = conflictOf(
       other,
       grid,
-      live(other) ? live : returning(live),
+      live(other) ? live : returning(live, t),
       ctx
     );
 

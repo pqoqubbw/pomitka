@@ -3070,8 +3070,16 @@ const fillsKey = (
 
 const FILLS_AT_REST = new WeakMap<Element, string>();
 
-const fillAtRest = (visual: Element, ctx: RuleContext): string | null => {
-  if (hoverTainted(visual, ctx) || visual.getAnimations().length > 0) {
+const fillAtRest = (
+  { el, visual }: Choice,
+  ctx: RuleContext
+): string | null => {
+  if (
+    hoverTainted(visual, ctx) ||
+    matchesOf(el, ":focus-within") ||
+    matchesOf(visual, ":focus-within") ||
+    visual.getAnimations().length > 0
+  ) {
     return FILLS_AT_REST.get(visual) ?? null;
   }
 
@@ -3087,7 +3095,7 @@ const addFill = (
   choice: Choice,
   ctx: RuleContext
 ): void => {
-  const fill = fillAtRest(choice.visual, ctx);
+  const fill = fillAtRest(choice, ctx);
 
   if (fill === null || (rgbaOf(fill)?.a ?? 0) === 0) {
     return;
@@ -3105,12 +3113,16 @@ const addFill = (
   }
 };
 
+const isMixed = (el: Element): boolean =>
+  (el instanceof HTMLInputElement && el.indeterminate) ||
+  attrOf(el, "aria-checked") === "mixed";
+
 const restFills = (ctx: RuleContext): Map<string, Set<string>> =>
   ctx.pass("non-text:rest-fills", () => {
     const fills = new Map<string, Set<string>>();
 
     for (const el of DOC.querySelectorAll(document, CHOICES)) {
-      if (!isChecked(el) && !isDisabled(el)) {
+      if (!isChecked(el) && !isMixed(el) && !isDisabled(el)) {
         addFill(fills, { el, visual: standInOf(el) ?? el }, ctx);
       }
     }

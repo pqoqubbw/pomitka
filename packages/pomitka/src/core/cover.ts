@@ -3151,6 +3151,9 @@ type Query = {
   self?: { el: Element; island: Island; boxes?: Box[] };
 };
 
+const holdsSticky = (el: Element, ctx: RuleContext): boolean =>
+  indexOf(ctx).pinned.some((pin) => !pin.fixed && el.contains(pin.el));
+
 const below = (painter: Painter, query: Query): boolean =>
   query.after !== -1 &&
   ((painter.order < query.after &&
@@ -3159,7 +3162,8 @@ const below = (painter: Painter, query: Query): boolean =>
       !painter.fore &&
       (painter.order < query.after
         ? !paintsAbove(painter.el, query.self.el)
-        : paintsOver(query.self.el, painter.el))));
+        : !holdsSticky(painter.el, query.ctx) &&
+          paintsOver(query.self.el, painter.el))));
 
 const movedOff = (
   { box, el, fore, island, shadow, spill }: Painter,
@@ -3927,7 +3931,7 @@ const touches = (
   return stirred;
 };
 
-type Travel = { up: number; down: number };
+type Travel = { up: number; down: number; sure: boolean };
 
 const FREE_FLOW: ReadonlySet<string> = new Set(["visible", "clip"]);
 
@@ -4232,7 +4236,9 @@ const roomyBefore = (el: Element): Element | null => {
   return prev;
 };
 
-const pulledTop = (el: Element, block: Element, pull: number): number => {
+type Home = { sure: boolean; top: number };
+
+const pulledTop = (el: Element, block: Element, pull: number): Home => {
   const { top } = block.getBoundingClientRect();
   const held = getComputedStyle(block);
   const prev = sideBySide(el, held) ? null : roomyBefore(el);
@@ -4241,33 +4247,42 @@ const pulledTop = (el: Element, block: Element, pull: number): number => {
     const floor = flowFloor(el, block);
 
     return floor === null
-      ? top
-      : floor +
-          leadingNumber(getComputedStyle(prev).marginBottom) +
-          (FLEXES.has(held.display) ? leadingNumber(held.rowGap) || 0 : 0) +
-          pull;
+      ? { sure: false, top: top + pull }
+      : {
+          sure: true,
+          top:
+            floor +
+            leadingNumber(getComputedStyle(prev).marginBottom) +
+            (FLEXES.has(held.display) ? leadingNumber(held.rowGap) || 0 : 0) +
+            pull,
+        };
   }
 
   const fore = getComputedStyle(block, "::before");
   const plain = fore.content === "none" || outOfFlow(fore);
   const clears = fore.display === "table" && leadingNumber(fore.height) === 0;
 
-  return parentOf(el) !== block ||
-    !bareFrom(el, null) ||
-    !(plain || clears) ||
-    (plain && joinsMargins(block, held))
-    ? top
-    : top +
-        leadingNumber(held.borderTopWidth) +
-        (leadingNumber(held.paddingTop) || 0) +
-        pull;
+  if (parentOf(el) !== block || !bareFrom(el, null) || !(plain || clears)) {
+    return { sure: false, top: top + pull };
+  }
+
+  return {
+    sure: true,
+    top:
+      plain && joinsMargins(block, held)
+        ? top
+        : top +
+          leadingNumber(held.borderTopWidth) +
+          (leadingNumber(held.paddingTop) || 0) +
+          pull,
+  };
 };
 
 const homeFloor = (
   el: Element,
   block: Element,
   s: CSSStyleDeclaration
-): number => {
+): Home => {
   const { top } = block.getBoundingClientRect();
   const pull = pullOf(s.marginTop);
 
@@ -4275,16 +4290,20 @@ const homeFloor = (
     return pulledTop(el, block, pull);
   }
 
-  return s.bottom === "auto" && leadingNumber(s.marginTop) >= 0
-    ? Math.max(top, flowFloor(el, block) ?? top)
-    : top;
+  return {
+    sure: true,
+    top:
+      s.bottom === "auto" && leadingNumber(s.marginTop) >= 0
+        ? Math.max(top, flowFloor(el, block) ?? top)
+        : top,
+  };
 };
 
 const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   const around = portAround(pin, outer);
 
   if (around === null || around === "still") {
-    return around === null ? null : { down: 0, up: 0 };
+    return around === null ? null : { down: 0, sure: true, up: 0 };
   }
 
   const { block, port } = around;
@@ -4294,6 +4313,7 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   const { top } = style;
   const { scroll } = port;
   const room = range.bottom - own.bottom - pullOf(style.marginBottom);
+  const home = homeFloor(pin.el, block, style);
 
   return {
     down: Math.max(
@@ -4302,7 +4322,8 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
         ? room
         : Math.min(room, scroll + leadingNumber(top) - own.top + port.top)
     ),
-    up: Math.min(0, homeFloor(pin.el, block, style) - own.top),
+    sure: home.sure,
+    up: Math.min(0, home.top - own.top),
   };
 };
 
@@ -6684,7 +6705,9 @@ const stickyRest = (pin: Pinned, outer: Element | null): number | null => {
   }
 
   if (style.bottom === "auto") {
-    return travelOf(pin, outer)?.up ?? null;
+    const range = travelOf(pin, outer);
+
+    return range?.sure === true ? range.up : null;
   }
 
   if (style.top !== "auto" || !style.bottom.endsWith("px")) {
