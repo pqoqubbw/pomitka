@@ -2094,7 +2094,7 @@ const MEDIA: readonly EdgeCase[] = [
       "#v": "certain",
       "#w": "certain",
     },
-    html: '<style>a,button{color:#111;font:14px sans-serif}</style><nav style="background:#fff"><a id="t" href="#p" style="opacity:0.5;pointer-events:none">Previous</a><span style="opacity:0.5;pointer-events:none"><a id="u" href="#n">Next</a></span><button id="v" type="button" style="opacity:0.5">More</button><span id="w" style="opacity:0.5;pointer-events:none;font:14px sans-serif;color:#111">Page 1</span></nav>',
+    html: '<style>a,button{color:#111;font:14px sans-serif}</style><nav style="background:#fff"><a id="t" href="#p" style="opacity:0.5;pointer-events:none">Previous</a><span style="opacity:0.5;pointer-events:none"><a id="u" href="#n">Next</a></span><button id="v" type="button" style="opacity:0.5;border:0;background:#fff">More</button><span id="w" style="opacity:0.5;pointer-events:none;font:14px sans-serif;color:#111">Page 1</span></nav>',
     name: "shadcn pagination link that is faded and takes no clicks",
     why: "looks disabled; a button that is only faded still works, and plain text is never disabled",
   },
