@@ -15,6 +15,9 @@ const DRAWER_LINKS = ["Alpha", "Beta"]
   )
   .join("");
 
+const productCard = (name: string): string =>
+  `<div style="flex: none; width: 200px"><a href="/${name}" style="display: block; height: 150px">${name}</a><a href="/${name}" style="display: block; width: 60px; height: 12px; margin-top: 30px; font: 12px/12px sans-serif">${name}</a><a href="/save/${name}" data-expect="target:certain" style="display: block; width: 60px; height: 12px; margin-top: 4px; font: 12px/12px sans-serif">Save</a></div>`;
+
 const FIXTURE = `
   <section id="crowded" style="display: flex; gap: 2px; margin: 8px">
     <button data-expect="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd"></button>
@@ -398,6 +401,86 @@ describe("targets", () => {
     expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
   });
 
+  it("keeps one answer for a footer link while a carousel moves the slide with a larger copy of it in and out (doppelganger.it)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .frame { overflow: hidden; width: 300px }
+        .track { display: flex; transform: translateX(0) }
+        .track a { flex: none; width: 300px; height: 80px }
+        .on { transform: translateX(-300px) }
+        .bar { position: fixed; bottom: 0; left: 0; width: 200px; height: 60px; background: #fff; z-index: 9 }
+      </style>
+      <div class="bar"></div>
+      <div class="frame"><div class="track"><a href="/Alpha">Cards</a><a href="/Gamma">Shoes</a></div></div>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ').replace('"target:certain" href="/Alpha"', '"target:review" href="/Alpha"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const shown = mismatches(engine, "aa");
+
+    document.querySelector(".track")?.classList.add("on");
+    await engine.flushNow();
+
+    expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+  });
+
+  it("checks links around a moved form whose field is named children (bed-and-breakfast.it)", async () => {
+    document.body.innerHTML = `
+      <div style="overflow: hidden; width: 300px"><form style="display: flex; transform: translateX(0)">
+        <a href="/Alpha" style="flex: none; width: 300px; height: 80px">Cards</a><input name="children" aria-label="Children" style="flex: none; width: 300px; height: 80px">
+      </form></div>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("passes a small title beside a photo with the same link on one slide", async () => {
+    document.body.innerHTML = `
+      <div style="overflow: hidden; width: 200px"><div style="display: flex; transform: translateX(0)">${productCard("Alpha")}${productCard("Beta").replaceAll("data-expect", "data-later")}</div></div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("fails a footer link whose larger copy sits in a closed drawer inside a moved page", async () => {
+    document.body.innerHTML = `
+      <style>
+        .shell { overflow-x: hidden }
+        .page { position: relative; transform: translateX(0) }
+        nav { position: absolute; top: 0; left: -300px; width: 300px }
+        nav a { display: block; height: 80px }
+      </style>
+      <div class="shell"><div class="page"><nav><a href="/Alpha">Cards</a></nav>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ')}</main></div></div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("fails a footer link whose larger copy sits in a closed drawer beside the page", async () => {
+    document.body.innerHTML = `
+      <style>
+        .page { position: relative; overflow-x: hidden }
+        nav { position: absolute; top: 0; left: 0; width: 300px; transform: translateX(-100%) }
+        nav a { display: block; height: 80px }
+      </style>
+      <div class="page"><nav><a href="/Alpha">Cards</a></nav>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ')}</main></div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it.each([
     ["keeps one answer for", "on scroll (illvet.se)", 200, []],
     ["fails", "without a scroll", 0, ["certain"]],
@@ -437,15 +520,24 @@ describe("targets", () => {
       "keeps one answer for a small link when a header becomes fixed as it folds",
       "header.folded { position: fixed; top: 0; left: 0; right: 0 } .folded nav { opacity: 0 }",
       [],
+      [],
+    ],
+    [
+      "keeps a small link a question when a header folds a partly covered link (valkexclusief.nl)",
+      "header.folded { position: fixed; top: 0; left: 0; right: 0 } .folded nav { display: none } .ad { position: absolute; top: 0; left: 40px; width: 80px; height: 60px; z-index: 2; background: #fff }",
+      ["review"],
+      ["review"],
     ],
     [
       "fails a small link after a banner at the bottom with the same link goes away",
       "header { position: fixed; bottom: 0; left: 0 } .folded nav { display: none }",
+      [],
       ["certain"],
     ],
-  ])("%s", async (_name, css, want) => {
+  ])("%s", async (_name, css, before, after) => {
     document.body.innerHTML = `
       <style>header { height: 60px } header a { display: block; width: 90px; height: 40px } ${css}</style>
+      <div class="ad"></div>
       <header><nav><a href="/Alpha">Shop</a></nav></header>
       <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
     `;
@@ -463,7 +555,7 @@ describe("targets", () => {
     document.querySelector("header")?.classList.add("folded");
     await engine.flushNow();
 
-    expect([shown, tiers()]).toStrictEqual([[], want]);
+    expect([shown, tiers()]).toStrictEqual([before, after]);
   });
 
   it.each([
@@ -956,5 +1048,127 @@ describe("targets", () => {
     ).toStrictEqual(["above certain", "first certain"]);
 
     scrollTo(0, 0);
+  });
+
+  it.each([
+    [
+      "fails a small link that sits above a photo by its z-index (scuolainforma.news)",
+      "auto",
+      ["certain"],
+    ],
+    [
+      "asks about a small link when the photo is raised over it",
+      "2",
+      ["review"],
+    ],
+  ])("%s", async (_name, layer, want) => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 300px; height: 200px">
+        <a href="/pay" style="position: absolute; z-index: 1; left: 0; bottom: 0; width: 70px; height: 18px; background: #222"></a>
+        <a href="/story" style="position: absolute; z-index: ${layer}; inset: 0; background: #ccc"></a>
+      </div>`;
+
+    engine = await audit("aa", [target]);
+
+    expect([...engine.issues.values()].map(({ tier }) => tier)).toStrictEqual(
+      want
+    );
+  });
+
+  it.each([
+    [
+      "fails a small link with an empty href that opens something else (kenamobile.it)",
+      "Buy online",
+      ["certain"],
+    ],
+    [
+      "asks about a small link with an empty href when the larger one has no name",
+      "",
+      ["review"],
+    ],
+    [
+      "asks about a small link with an empty href and the same name as a larger one",
+      "Call me",
+      ["review"],
+    ],
+  ])("%s", async (_name, other, want) => {
+    document.body.innerHTML = `
+      <a href="#!" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Call me</a>
+      <a href="#!" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Plans</a>
+      <a href="#!" style="display: block; width: 200px; height: 48px; margin-top: 200px">${other}</a>`;
+
+    engine = await audit("aa", [target]);
+
+    expect(
+      [...engine.issues.values()]
+        .filter(({ el }) => el.textContent === "Call me")
+        .map(({ tier }) => tier)
+    ).toStrictEqual(want);
+  });
+
+  it("asks about small links that post back to one place", async () => {
+    document.body.innerHTML = `
+      <a data-expect="target:review" href="javascript:__doPostBack('login','')" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Log in</a>
+      <a data-expect="target:certain" href="/help" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Help</a>
+      <a href="javascript:__doPostBack('login','')" style="display: block; width: 200px; height: 48px; margin-top: 200px">Your account</a>`;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    [
+      "a sticky bar",
+      `<div style="position: sticky; top: 0; height: 40px; background: #eee"></div>`,
+    ],
+    [
+      "a fixed bar",
+      `<div style="position: fixed; top: 0; left: 0; right: 0; height: 60px; background: #eee"></div>`,
+    ],
+    [
+      "a sticky bar in a shadow root",
+      `<div><template shadowrootmode="open"><div style="position: sticky; top: 0; height: 40px; background: #eee"></div></template></div>`,
+    ],
+  ])(
+    "asks about small links that %s of the following block covers at rest",
+    async (_name, bar) => {
+      document.body.setHTMLUnsafe(`
+        <div style="padding-top: 20px">
+          <a data-expect="target:review" href="/one" aria-label="One" style="position: relative; display: block; width: 16px; height: 16px; background: #222"></a>
+          <a data-expect="target:review" href="/two" aria-label="Two" style="position: relative; display: block; width: 16px; height: 16px; background: #222"></a>
+        </div>
+        <div style="height: 400px; margin-top: -40px; background: #fff">${bar}</div>`);
+
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("asks about small links that a following text block is pulled over", async () => {
+    document.body.innerHTML = `
+      <div style="height: 14px">
+        <a data-expect="target:review" href="/one" aria-label="One" style="display: inline-block; width: 16px; height: 14px; background: #222"></a>
+        <a data-expect="target:review" href="/two" aria-label="Two" style="display: inline-block; width: 16px; height: 14px; background: #222"></a>
+      </div>
+      <div style="margin-top: -14px; background: #fff; font: 16px/20px sans-serif">Read the latest news from our team</div>`;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about small links under a block that follows them and covers them whole", async () => {
+    document.body.innerHTML = `
+      <div style="padding-top: 20px">
+        <a data-expect="target:review" href="/one" aria-label="One" style="display: block; width: 16px; height: 16px; background: #222"></a>
+        <a data-expect="target:review" href="/two" aria-label="Two" style="display: block; width: 16px; height: 16px; background: #222"></a>
+      </div>
+      <div style="height: 80px; margin-top: -40px; background: #fff"></div>`;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });

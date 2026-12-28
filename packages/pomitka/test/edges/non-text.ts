@@ -51,6 +51,23 @@ const MENTHA_LIGHT: Mentha = {
 const mentha = ({ track, trackShadow, thumb, thumbShadow }: Mentha): string =>
   `<label style="display:flex;align-items:center;gap:16px">Multiple<span role="switch" id="t" tabindex="0" aria-checked="false" style="display:inline-flex;align-items:flex-start;width:28px;height:20px;background:transparent"><span style="display:flex;align-items:flex-start;width:28px;height:15px;margin-top:2.5px;padding:1px;box-sizing:border-box;border-radius:3px;background:${track};box-shadow:${trackShadow}"><span style="display:block;width:12px;height:100%;border-radius:2px;background:${thumb};box-shadow:${thumbShadow}"></span></span></span></label>`;
 
+const MARK =
+  "display:block;width:18px;height:18px;margin:12px;padding:0;border:0;";
+
+const swatches = (
+  fills: readonly string[],
+  frame: string,
+  checked = -1
+): string =>
+  page(
+    `<fieldset style="display:flex;border:0">${fills
+      .map(
+        (fill, at) =>
+          `<label style="position:relative;display:block;width:24px;height:24px;box-sizing:border-box;padding:2px;margin:12px;${at === 0 ? frame : ""}"><input type="radio"${at === 0 ? ' id="t"' : ""} name="color" aria-label="Color ${at}"${at === checked ? " checked" : ""} style="appearance:none;position:absolute;width:1px;height:1px;margin:-1px;opacity:0"><span style="display:block;width:18px;height:18px;background:${fill}"></span></label>`
+      )
+      .join("")}</fieldset>`
+  );
+
 const box = (style: string, attrs = 'role="checkbox" aria-checked="false"') =>
   page(
     `<button type="button" id="t" ${attrs} aria-label="Accept" style="${BOX}${style}"></button>`
@@ -413,6 +430,55 @@ const BOXES: readonly EdgeCase[] = [
     ),
     name: "large color swatch radio with a pale fill",
     why: "a 48 px swatch is bigger than a choice box, so it is not judged as one",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<table style="border-collapse:collapse"><tr><td style="padding:2px;border:1px solid #111"><button type="button" id="t" role="checkbox" aria-checked="false" aria-label="Row 1" style="display:block;width:18px;height:18px;padding:0;border:0;background:#ddd"></button></td></tr></table>`
+    ),
+    name: "drawn checkbox in a bordered table cell",
+    why: "the lines of the table do not show that a checkbox is there",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<button type="button" id="t" aria-checked="false" name="rows" role="checkbox" aria-label="A" style="${MARK}background:#ddd"></button><button type="button" aria-checked="false" name="rows" role="checkbox" aria-label="B" style="${MARK}background:#ddd"></button><button type="button" aria-checked="mixed" name="rows" role="checkbox" aria-label="All" style="${MARK}background:#111"></button>`
+    ),
+    name: "drawn checkboxes beside a partly checked one with a dark fill",
+    why: "the dark fill marks the state, it is not a color to pick",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<button type="button" id="t" class="mark" role="checkbox" aria-checked="false" aria-label="A" style="${MARK}background:#eee"></button><button type="button" class="mark" role="checkbox" aria-checked="false" aria-label="B" style="${MARK}background:#eee"></button><p>More</p><button type="button" class="mark" role="checkbox" aria-checked="false" aria-label="C" style="${MARK}background:#e4e4e4"></button>`
+    ),
+    name: "drawn checkboxes of one class in two pale fills",
+    why: "two fills on one page are two styles, not a set of colors to pick",
+  },
+  {
+    expect: { "#t": "review" },
+    html: swatches(
+      ["#c8c6b7", "#d8dbde", "#171717"],
+      "border:1px solid #ea5b29"
+    ),
+    name: "orientelectric.com pale color swatch",
+    why: "the fill is the color to pick, so 1.4.11 may not apply to it",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: swatches(["#ddd", "#ddd", "#ddd"], "border:1px solid #eee"),
+    name: "drawn radios that all have the same pale fill",
+    why: "equal fills are not colors to pick",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: swatches(
+      ["#ddd", "#ddd", "#171717"],
+      "border-bottom:1px solid #171717",
+      2
+    ),
+    name: "drawn radios where only the checked one has a dark fill",
+    why: "a line under the radio is no frame, and the dark fill only marks the choice",
   },
   {
     expect: { "#t": "certain" },

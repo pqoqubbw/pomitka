@@ -1134,6 +1134,12 @@ const ARIA_PROHIBITED: EdgeCase[] = [
     "ARIA in HTML: Naming Prohibited on abbr, cite, figcaption, kbd, legend, mark and var"
   ),
   edge(
+    "picture with aria-label (mediasetinfinity.es)",
+    '<picture id="a" aria-label="Honesty House"><img alt="" src="data:,"></picture><a href="/house"><picture id="b" aria-label="Honesty House"><img alt="" src="data:,"></picture></a>',
+    { "#a": "certain", "#b": "none" },
+    "ARIA in HTML allows only aria-hidden on picture, but inside a link the label still feeds the name of the link"
+  ),
+  edge(
     "label with aria-label, which the name of its field reads",
     '<label id="a" for="f" aria-label="Email address">Email</label><input id="f" type="email">',
     { "#a": "none" },

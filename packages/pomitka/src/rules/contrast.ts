@@ -16974,6 +16974,42 @@ const hidTillLoad = (node: Element): boolean => {
   );
 };
 
+const hasPicture = (media: Element): boolean =>
+  media instanceof HTMLVideoElement
+    ? media.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+    : media instanceof HTMLImageElement &&
+      media.complete &&
+      media.naturalWidth > 0;
+
+const inClearWrapper = (media: Element, el: Element): boolean => {
+  for (
+    let at = flatParentOf(media);
+    at !== null && !at.contains(el);
+    at = flatParentOf(at)
+  ) {
+    if (Number(getComputedStyle(at).opacity) === 0) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const unshownIn = (
+  root: Node,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): Element[] =>
+  isRoot(root)
+    ? [...root.querySelectorAll("img, video")].filter(
+        (media) =>
+          hasPicture(media) &&
+          contains(rectOf(media, ctx), text) &&
+          inClearWrapper(media, el)
+      )
+    : [];
+
 const awaitsPicture = (
   el: Element,
   found: Finding | null,
@@ -16985,20 +17021,21 @@ const awaitsPicture = (
 
   const switched = switchesPictures(el, ctx);
   const root = el.getRootNode();
-  const images = unloadedIn(root, ctx);
+  const blank = Number(found.data?.ratio) < BLANK_RATIO;
+  const text = lettersBox(el, ctx);
+  const images = [
+    ...unloadedIn(root, ctx),
+    ...(blank ? unshownIn(root, el, text, ctx) : []),
+  ];
   const blanks = placeholdersIn(root, ctx);
 
   if (!switched && images.length === 0 && blanks.length === 0) {
     return found;
   }
 
-  const text = lettersBox(el, ctx);
   const floor = cardUnder(text, ctx);
   const pending = switched
-    ? [
-        ...images,
-        ...heldAround(el, floor, Number(found.data?.ratio) < BLANK_RATIO, ctx),
-      ]
+    ? [...images, ...heldAround(el, floor, blank, ctx)]
     : images;
 
   const lies = (node: Element): boolean =>

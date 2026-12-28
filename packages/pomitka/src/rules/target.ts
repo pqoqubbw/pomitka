@@ -22,6 +22,7 @@ import {
   firstChildOf,
   flatParentOf,
   hasAttrOf,
+  isClobbered,
   isElementNode,
   isTextNode,
   matchesOf,
@@ -1082,13 +1083,41 @@ const fragments = (t: Entry, other: Entry): boolean =>
   blockOf(t.el) === blockOf(other.el) &&
   boxesOf(t).some((a) => boxesOf(other).some((b) => abuts(t, other, a, b)));
 
-const hrefOf = (el: Element): string | null =>
-  el instanceof HTMLAnchorElement ? el.href : null;
+const NOWHERE =
+  /^(?:#!?|javascript:\s*(?:void\s*(?:0|\(\s*0?\s*\)))?[\s;]*)$/iu;
+
+const PLACEHOLDER = "#";
+
+const hrefOf = (el: Element): string | null => {
+  if (!(el instanceof HTMLAnchorElement)) {
+    return null;
+  }
+
+  return NOWHERE.test((attrOf(el, "href") ?? "").trim())
+    ? PLACEHOLDER
+    : el.href;
+};
+
+const nameOf = (el: Element): string => {
+  const own = accessibleName(el);
+
+  return own.unsure ? "" : own.name.trim().toLowerCase();
+};
 
 const sameDestination = (t: Entry, other: Entry): boolean => {
   const href = hrefOf(t.el);
 
-  return href !== null && href !== "" && href === hrefOf(other.el);
+  if (href === null || href === "" || href !== hrefOf(other.el)) {
+    return false;
+  }
+
+  if (href !== PLACEHOLDER) {
+    return true;
+  }
+
+  const names = [nameOf(t.el), nameOf(other.el)];
+
+  return names.includes("") || names[0] === names[1];
 };
 
 const softOf = (t: Entry, other: Entry, reach: number): Soft => {
@@ -1969,30 +1998,96 @@ const parkedAbove = (t: Entry): boolean => {
   );
 };
 
+const overlaps = (a: DOMRect, b: DOMRect): boolean =>
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) >= 1 &&
+  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) >= 1;
+
+const slidesIn = (slide: Element, track: Element, frame: DOMRect): boolean => {
+  const own = slide.getBoundingClientRect();
+  const inView = new Set(
+    [...track.children]
+      .map((kid) => kid.getBoundingClientRect())
+      .filter(
+        ({ height, top, width }) =>
+          height > 0 &&
+          width > 0 &&
+          Math.abs(top - own.top) <= 1 &&
+          Math.abs(width - own.width) <= 1
+      )
+      .map((rect) => overlaps(rect, frame))
+  );
+
+  return inView.size === 2;
+};
+
+const onTrack = (t: Entry, small: Entry): boolean => {
+  const tracks: { slide: Element; track: Element }[] = [];
+  let slide = t.el;
+
+  for (let at = flatParentOf(t.el); at !== null; at = flatParentOf(at)) {
+    if (isClobbered(at)) {
+      return false;
+    }
+
+    const { overflowX, transform, translate } = getComputedStyle(at);
+
+    if (overflowX !== "visible" && tracks.length > 0) {
+      const frame = at.getBoundingClientRect();
+
+      if (
+        tracks.some(
+          (each) =>
+            !each.slide.contains(small.el) &&
+            slidesIn(each.slide, each.track, frame)
+        )
+      ) {
+        return true;
+      }
+    }
+
+    if (
+      transform !== "none" ||
+      (translate !== undefined && translate !== "none")
+    ) {
+      tracks.push({ slide, track: at });
+    }
+
+    slide = at;
+  }
+
+  return false;
+};
+
 const returning =
-  (live: Live): Live =>
+  (live: Live, small: Entry): Live =>
   (t) =>
-    live(t) || parkedAbove(t);
+    live(t) || parkedAbove(t) || onTrack(t, small);
 
 const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   const href = hrefOf(t.el);
-  const back = returning(live);
+  const twins = href === null ? undefined : index.hrefs.get(href);
 
-  if (
-    href !== null &&
-    (index.hrefs.get(href) ?? []).some(
-      (other) => apart(t, other) && back(other)
-    )
-  ) {
-    return true;
-  }
-
-  if (index.names.size === 0) {
+  if (twins === undefined && index.names.size === 0) {
     return false;
   }
 
+  const back = returning(live, t);
   const own = accessibleName(t.el);
   const name = own.unsure ? "" : own.name.toLowerCase();
+
+  if (
+    twins?.some(
+      (other) =>
+        apart(t, other) &&
+        (href !== PLACEHOLDER ||
+          name === "" ||
+          other.named === "" ||
+          other.named === name) &&
+        back(other)
+    ) === true
+  ) {
+    return true;
+  }
 
   return (
     name !== "" &&
@@ -2008,9 +2103,13 @@ type Fold = {
   y: number;
 };
 
+type Same = "maybe" | "no" | "yes";
+
+type Twin = { link: WeakRef<Element>; same: Same };
+
 type Folds = {
   links: WeakMap<Element, Fold>;
-  twins: WeakMap<Element, WeakRef<Element> | null>;
+  twins: WeakMap<Element, Twin | null>;
 };
 
 const FOLDS = new WeakMap<RuleContext, Folds>();
@@ -2043,7 +2142,7 @@ const pinOf = (el: Element, ctx: RuleContext): Element | null => {
 const foldsOf = (ctx: RuleContext): Folds => {
   const folds = FOLDS.get(ctx) ?? {
     links: new WeakMap<Element, Fold>(),
-    twins: new WeakMap<Element, WeakRef<Element> | null>(),
+    twins: new WeakMap<Element, Twin | null>(),
   };
 
   FOLDS.set(ctx, folds);
@@ -2051,14 +2150,14 @@ const foldsOf = (ctx: RuleContext): Folds => {
   return folds;
 };
 
-const sawOpen = (t: Entry, twin: Entry, ctx: RuleContext): void => {
+const sawOpen = (t: Entry, twin: Entry, same: Same, ctx: RuleContext): void => {
   const { links, twins } = foldsOf(ctx);
 
   if (twins.get(t.el) === null) {
     return;
   }
 
-  twins.set(t.el, new WeakRef(twin.el));
+  twins.set(t.el, { link: new WeakRef(twin.el), same });
 
   links.set(twin.el, {
     state: "open",
@@ -2086,12 +2185,14 @@ const inHeader = (link: Element, fold: Fold, ctx: RuleContext): boolean => {
   );
 };
 
-const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
+const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
   const { links, twins } = foldsOf(ctx);
-  const link = twins.get(t.el)?.deref();
+  const twin = twins.get(t.el);
+  const link = twin?.link.deref();
   const fold = link && links.get(link);
 
   if (
+    !twin ||
     fold === undefined ||
     !(link instanceof HTMLAnchorElement) ||
     !link.isConnected ||
@@ -2099,11 +2200,11 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
   ) {
     twins.set(t.el, null);
 
-    return false;
+    return "no";
   }
 
   if (fold.width !== window.innerWidth || link.checkVisibility(FULLY_SHOWN)) {
-    return false;
+    return "no";
   }
 
   if (fold.state === "open" && window.scrollY <= fold.y) {
@@ -2111,20 +2212,18 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
   }
 
   if (!inHeader(link, fold, ctx)) {
-    return false;
+    return "no";
   }
 
   if (fold.state === "open") {
     fold.state = "folded";
   }
 
-  return fold.state === "folded";
+  return fold.state === "folded" ? twin.same : "no";
 };
 
 const SAME_REASON =
   "another target on the page does the same thing and is large enough";
-
-type Same = "maybe" | "no" | "yes";
 
 const sameLink = (
   t: Entry,
@@ -2139,9 +2238,9 @@ const sameLink = (
 
   const { href } = t.el;
   const download = hasAttrOf(t.el, "download");
-  const back = returning(live);
+  const back = returning(live, t);
 
-  let covered = false;
+  let covered: Entry | undefined;
 
   const twin = (index.links.get(href) ?? []).find((other) => {
     if (
@@ -2152,26 +2251,34 @@ const sameLink = (
       return false;
     }
 
-    if (clearOf(other, ctx)) {
-      return fits(other);
+    if (!fits(other)) {
+      return false;
     }
 
-    covered ||= fits(other);
+    if (onTrack(other, t) || !clearOf(other, ctx)) {
+      covered ??= other;
 
-    return false;
+      return false;
+    }
+
+    return true;
   });
 
   if (twin !== undefined) {
-    sawOpen(t, twin, ctx);
+    sawOpen(t, twin, "yes", ctx);
 
     return "yes";
   }
 
-  if (foldedAway(t, href, ctx)) {
-    return "yes";
+  if (covered !== undefined && foldsOf(ctx).twins.get(t.el)?.same !== "yes") {
+    sawOpen(t, covered, "maybe", ctx);
+
+    return "maybe";
   }
 
-  return covered ? "maybe" : "no";
+  const folded = foldedAway(t, href, ctx);
+
+  return folded === "no" && covered !== undefined ? "maybe" : folded;
 };
 
 const TWIN_REASON =
@@ -2198,12 +2305,6 @@ const touching = (t: Entry, other: Element, limit: number): boolean => {
 
 const controlsOf = (el: Element): string[] =>
   (attrOf(el, "aria-controls") ?? "").split(WHITESPACE).filter(Boolean);
-
-const nameOf = (el: Element): string => {
-  const own = accessibleName(el);
-
-  return own.unsure ? "" : own.name.trim().toLowerCase();
-};
 
 const popupName = (popup: Element): string =>
   (attrOf(popup, "aria-label") ?? "").trim().toLowerCase() || nameOf(popup);
@@ -2538,7 +2639,7 @@ const judge = function* judge(
     const hit = conflictOf(
       other,
       grid,
-      live(other) ? live : returning(live),
+      live(other) ? live : returning(live, t),
       ctx
     );
 

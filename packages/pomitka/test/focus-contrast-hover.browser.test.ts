@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { contrast } from "../src/rules/contrast";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, parkPointer } from "./helpers";
 import { settle } from "./settle";
@@ -313,5 +314,39 @@ describe("contrast reflects the resting state", () => {
     await settle(engine);
 
     expect(snapshot(engine)).toStrictEqual(["notice:review"]);
+  });
+
+  it("keeps the verdict on pale checkboxes while one of them has focus", async () => {
+    document.body.innerHTML = `
+      <style>
+        input { appearance: none; position: absolute; width: 1px; height: 1px; opacity: 0 }
+        .mark { display: block; width: 18px; height: 18px; margin: 12px; background: #ddd }
+        input:focus + .mark { background: #ccc }
+      </style>
+      <fieldset style="border: 0; background: #fff">${["a", "b", "c"]
+        .map(
+          (id) =>
+            `<label style="display: block"><input type="checkbox" id="${id}" name="cat[]" aria-label="Option ${id}"><span class="mark"></span></label>`
+        )
+        .join("")}</fieldset>`;
+
+    byId("a").focus();
+
+    const engine = await audit("aa", [nonTextContrast]);
+
+    engines.push(engine);
+
+    const tiers = (): string[] =>
+      [...engine.issues.values()].map(({ tier }) => tier);
+    const loaded = tiers();
+
+    byId("b").focus();
+    byId("b").dataset.poked = "yes";
+    await settle(engine);
+
+    expect([loaded, tiers()]).toStrictEqual([
+      ["certain", "certain", "certain"],
+      ["certain", "certain", "certain"],
+    ]);
   });
 });
