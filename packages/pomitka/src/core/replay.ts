@@ -12286,29 +12286,6 @@ const swung = (done: Done | undefined): Outcome | null =>
         waits: false,
       };
 
-const agrees = (one: Seen, other: Seen, need: number): boolean =>
-  (one.best < need && other.best < need) ||
-  (one.worst >= need && other.worst >= need);
-
-const foretold = (
-  done: Done | undefined,
-  astray: Done | undefined,
-  need: number
-): Outcome | null => {
-  const from = performance.now() - RESTLESS_HOLD;
-
-  return done !== undefined &&
-    astray !== undefined &&
-    done.since >= from &&
-    astray.since >= from &&
-    done.tries + astray.tries > RESTLESS_TRIES &&
-    done.span !== null &&
-    astray.span !== null &&
-    agrees(done.span, astray.span, need)
-    ? swung(done)
-    : null;
-};
-
 const SCENE: {
   key: string;
   pending: boolean;
@@ -12382,9 +12359,7 @@ const outcomeOf = (
     enqueue(el, plan, astray, ctx);
   }
 
-  return astray
-    ? "pending"
-    : (foretold(done, ASTRAY.get(el), plan.need) ?? "pending");
+  return "pending";
 };
 
 const replayOf = (

@@ -4,11 +4,14 @@ import { replayIdle } from "../src/core/replay";
 import { undoable } from "../src/core/undo";
 import { contrast } from "../src/rules/contrast";
 import type { RuleContext, RuleResult } from "../src/types";
+import { REPLAYS } from "./helpers";
 
 const CARDS = 24;
 const ENTERING = 4;
 const MOVING_PX = [-110, -115, -120, -125, -130];
 const REST_PX = -140;
+const EDGE_PX = 400;
+const CROSSING_PX = [60, 80, 100];
 const FAINT = "#333";
 const READABLE = "#fff";
 
@@ -55,50 +58,99 @@ const setup = () => {
 const tierOf = (result: RuleResult | undefined): string | null =>
   [result ?? []].flat()[0]?.tier ?? null;
 
-describe("a text that moved away from where the layer index has it", () => {
-  afterEach(() => {
-    document.body.innerHTML = "";
-  });
+describe.skipIf(!REPLAYS)(
+  "a text that moved away from where the layer index has it",
+  () => {
+    afterEach(() => {
+      document.body.innerHTML = "";
+    });
 
-  it.each([
-    { color: READABLE, expected: [null, null] },
-    { color: FAINT, expected: [null, "certain"] },
-  ])(
-    "is judged at rest by scenes drawn at rest, $color",
-    async ({ color, expected }) => {
-      document.body.innerHTML = `<main style="overflow: hidden; background: #fff"><div style="display: flex; gap: 20px">${cardOf(color).repeat(CARDS)}</div></main>`;
+    it.each([
+      { color: READABLE, expected: [null, null] },
+      { color: FAINT, expected: [null, "certain"] },
+    ])(
+      "is judged at rest by scenes drawn at rest, $color",
+      async ({ color, expected }) => {
+        document.body.innerHTML = `<main style="overflow: hidden; background: #fff"><div style="display: flex; gap: 20px">${cardOf(color).repeat(CARDS)}</div></main>`;
 
-      const row = document.querySelector<HTMLElement>("main > div");
-      const text = document.querySelectorAll("p")[ENTERING];
+        const row = document.querySelector<HTMLElement>("main > div");
+        const text = document.querySelectorAll("p")[ENTERING];
 
-      if (!row || !text) {
-        throw new Error("missing row");
-      }
+        if (!row || !text) {
+          throw new Error("missing row");
+        }
 
-      const { ctx, pass, slice } = setup();
+        const { ctx, pass, slice } = setup();
 
-      contrast.check?.(text, ctx);
-      await replayIdle();
+        contrast.check?.(text, ctx);
+        await replayIdle();
 
-      for (const moved of MOVING_PX) {
-        row.style.transform = `translateX(${moved}px)`;
+        for (const moved of MOVING_PX) {
+          row.style.transform = `translateX(${moved}px)`;
+          slice.clear();
+          undoable(() => contrast.check?.(text, ctx)).undo();
+          await replayIdle();
+        }
+
+        row.style.transform = `translateX(${REST_PX}px)`;
+        pass.clear();
         slice.clear();
+
+        const first = tierOf(contrast.check?.(text, ctx));
+
+        await replayIdle();
+        slice.clear();
+
+        expect([first, tierOf(contrast.check?.(text, ctx))]).toStrictEqual(
+          expected
+        );
+      }
+    );
+
+    it.each([
+      { color: FAINT, expected: [null, null], name: "failed before" },
+      {
+        color: READABLE,
+        expected: ["certain", "certain"],
+        name: "passed before",
+      },
+    ])(
+      "takes no answer from the layer it left behind, $name",
+      async ({ color, expected }) => {
+        document.body.innerHTML = `<main style="position: relative; width: 900px; height: 60px; background: #777"><i style="position: absolute; left: 0; top: 0; width: ${EDGE_PX}px; height: 60px; background: #111"></i><i style="position: absolute; left: ${EDGE_PX}px; top: 0; width: 500px; height: 60px; background: #fff"></i><div style="position: relative; width: 60px"><p style="margin: 0; font: 16px/24px sans-serif; color: ${color}">Card</p></div></main>`;
+
+        const card = document.querySelector<HTMLElement>("main > div");
+        const text = document.querySelector("p");
+
+        if (!card || !text) {
+          throw new Error("missing card");
+        }
+
+        const { ctx, pass, slice } = setup();
+
         undoable(() => contrast.check?.(text, ctx)).undo();
         await replayIdle();
+
+        for (const moved of CROSSING_PX) {
+          card.style.transform = `translateX(${moved}px)`;
+          slice.clear();
+          undoable(() => contrast.check?.(text, ctx)).undo();
+          await replayIdle();
+        }
+
+        card.style.transform = `translateX(${EDGE_PX + 200}px)`;
+        pass.clear();
+        slice.clear();
+
+        const first = tierOf(contrast.check?.(text, ctx));
+
+        await replayIdle();
+        slice.clear();
+
+        expect([first, tierOf(contrast.check?.(text, ctx))]).toStrictEqual(
+          expected
+        );
       }
-
-      row.style.transform = `translateX(${REST_PX}px)`;
-      pass.clear();
-      slice.clear();
-
-      const first = tierOf(contrast.check?.(text, ctx));
-
-      await replayIdle();
-      slice.clear();
-
-      expect([first, tierOf(contrast.check?.(text, ctx))]).toStrictEqual(
-        expected
-      );
-    }
-  );
-});
+    );
+  }
+);
