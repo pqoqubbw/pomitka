@@ -28,7 +28,7 @@ const MAX_BYTES = 67_108_864;
 
 const MAX_LOADS = 16;
 
-const LOAD_MS = 8000;
+const LOAD_MS = 6000;
 
 const OLD_MS = 60_000;
 
