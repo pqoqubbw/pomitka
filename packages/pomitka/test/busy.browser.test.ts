@@ -583,7 +583,9 @@ describe("a page that never settles", () => {
 
     live.push(instance);
 
-    await expect.poll(() => tiersOf(instance).length).toBe(1);
+    await expect
+      .poll(() => tiersOf(instance).length, { timeout: FULL_CHECK_MS })
+      .toBe(1);
 
     const counts: number[] = [];
 

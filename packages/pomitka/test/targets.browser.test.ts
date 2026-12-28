@@ -118,7 +118,7 @@ const slideOf = (slide: string): string =>
   `<div id="${slide}" style="flex: none; width: 200px; display: flex; gap: 2px">${'<button style="width: 16px; height: 16px; border: 0; background: #ddd"></button>'.repeat(2)}</div>`;
 
 const badge = (color: string): string =>
-  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="24"><rect width="80" height="24" fill="${color}"/></svg>`)}`;
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" id="${crypto.randomUUID()}" width="80" height="24"><rect width="80" height="24" fill="${color}"/></svg>`)}`;
 
 describe("targets", () => {
   let engine: Engine | null = null;
