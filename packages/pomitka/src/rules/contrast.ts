@@ -14229,6 +14229,7 @@ const TRANSIENT: ReadonlySet<string> = new Set([MOVING_REASON, REVEAL_REASON]);
 
 type Kept = {
   found: Finding | null;
+  ink?: string | undefined;
   ride?: string | null;
   target: string;
 };
@@ -14341,6 +14342,7 @@ const remember = (
   } else {
     keepIn(kept, el, {
       found,
+      ink: found?.tier === "certain" ? getComputedStyle(el).color : undefined,
       ride: found?.tier === "certain" ? rideAlong(el, ctx) : null,
       target: ctx.target,
     });
@@ -14528,6 +14530,24 @@ const keptOr = (
   const kept = keptOf(ctx).get(el);
 
   return kept?.target === ctx.target ? kept.found : found;
+};
+
+const waitingOr = (
+  el: Element,
+  found: Finding | null,
+  sample: Sample,
+  ctx: RuleContext
+): Finding | null => {
+  const last = keptOr(el, found, ctx);
+  const back = parseColor(String(last?.data?.bg ?? ""));
+
+  return last?.tier === "certain" &&
+    back !== null &&
+    keptOf(ctx).get(el)?.ink !== sample.style.color &&
+    contrastRatio(onto(sample.fg.rgba, back.rgba), back.rgba) >=
+      needOf(sample, ctx)
+    ? found
+    : last;
 };
 
 const UPROOTED = new WeakSet<Element>();
@@ -15214,7 +15234,7 @@ const mixed = (
   }
 
   if (outcome.waits) {
-    return keptOr(el, late(el, ctx) ? found : null, ctx);
+    return waitingOr(el, late(el, ctx) ? found : null, sample, ctx);
   }
 
   if (outcome.loose) {
@@ -15327,7 +15347,7 @@ const replayed = (
   }
 
   if (typeof outcome === "string") {
-    return keptOr(el, untilReady(found, outcome), ctx);
+    return waitingOr(el, untilReady(found, outcome), sample, ctx);
   }
 
   if (!outcome.waits) {

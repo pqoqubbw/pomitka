@@ -4,7 +4,8 @@ import { LATE } from "../src/core/pixels";
 import { contrast } from "../src/rules/contrast";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
+import { settle } from "./settle";
 
 const SEAM = 1;
 
@@ -352,6 +353,45 @@ describe("contrast over a picture the browser stretches", () => {
       );
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.runIf(REPLAYS).each([
+    ["drops", "rgb(15, 15, 16)", []],
+    ["keeps", "rgb(225, 225, 225)", ["certain"]],
+  ])(
+    "%s a failure over a picture while the text in its new color is being drawn (rho.co)",
+    async (_, color, waiting) => {
+      document.body.innerHTML = `
+        <div style="position: relative; width: 390px; height: 90px; overflow: hidden">
+          <img src="${split()}" alt="" style="position: absolute; left: 0; top: 0; width: 800px; height: 100%">
+          <p id="title" style="position: relative; margin: 0; padding: 24px; font: 28px/1.2 sans-serif; color: rgb(245, 245, 244)">Open an account</p>
+        </div>`;
+
+      const title = document.querySelector<HTMLElement>("#title");
+      const image = document.querySelector("img");
+
+      await image?.decode();
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const tiers = (): string[] =>
+        [...(engine?.issues.values() ?? [])].map(({ tier }) => tier);
+
+      const before = tiers();
+
+      title?.style.setProperty("color", color);
+      await engine.flushNow();
+
+      const during = tiers();
+
+      await settle(engine);
+
+      expect([before, during, tiers()]).toStrictEqual([
+        ["certain"],
+        waiting,
+        waiting,
+      ]);
     }
   );
 });
