@@ -470,6 +470,18 @@ const NAME: EdgeCase[] = [
     "the name is one private use character"
   ),
   edge(
+    "catchdoms.com copy button named only by a css tooltip",
+    '<style>.tip::after{content:attr(data-tooltip);position:absolute}.off::after{display:none}.off:focus::after{display:block}.veiled::after{visibility:hidden}.clear::after{opacity:0}</style><button id="a" class="tip off" data-tooltip="Copy"></button><button id="b" class="tip veiled" data-tooltip="Copy"></button><button id="c" class="tip clear" data-tooltip="Copy"></button><button id="d" class="tip off" data-tooltip="Copy" aria-label="Copy"></button><button id="e" class="tip off"></button>',
+    {
+      "#a": "review",
+      "#b": "review",
+      "#c": "none",
+      "#d": "none",
+      "#e": "certain",
+    },
+    "Chrome reads the text of a pseudo-element only while it is rendered, and see-through text is"
+  ),
+  edge(
     "yallakora.com carousel arrow that an icon font draws from a letter",
     '<style>.next::before{content:"j";font-family:ykIcons}.close::before{content:"x"}</style><button id="a" class="next"></button><button id="b" class="next" aria-label="Next"></button><button id="c" class="close"></button><a id="d" href="#x"><i class="next"></i></a>',
     { "#a": "review", "#b": "none", "#c": "none", "#d": "review" },

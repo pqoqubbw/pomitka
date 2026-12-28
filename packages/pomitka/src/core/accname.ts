@@ -15,6 +15,7 @@ import {
 } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { ownersById, reflectedOf } from "./ids";
+import { HUMAN_TEXT } from "./keywords";
 import { placeholderOf } from "./placeholder";
 import { NON_SPACE_CHAR, SPACE_RUN, SVG_NS } from "./text";
 
@@ -24,11 +25,17 @@ type NameState = {
   visited: Set<Node>;
   depth: number;
   hiddenRef: boolean;
+  parked: boolean;
   relocated: Element | null;
   root: Element;
 };
 
-type NameResult = { name: string; unsure: boolean; crossRoot: boolean };
+type NameResult = {
+  name: string;
+  unsure: boolean;
+  crossRoot: boolean;
+  parked: boolean;
+};
 
 type Walk = (
   el: Element,
@@ -245,6 +252,16 @@ const pseudoText = (
   }
 
   const resolved = contentText(el, style, content);
+
+  if (
+    (style.display === "none" || style.visibility !== "visible") &&
+    getComputedStyle(el).visibility === "visible" &&
+    el.checkVisibility()
+  ) {
+    state.parked ||= resolved.unsure || HUMAN_TEXT.test(resolved.text);
+
+    return "";
+  }
 
   if (resolved.unsure) {
     state.unsure = true;
@@ -774,6 +791,7 @@ const accessibleName = (el: Element): NameResult => {
     crossRoot: false,
     depth: 0,
     hiddenRef: false,
+    parked: false,
     relocated: null,
     root: el,
     unsure: false,
@@ -785,6 +803,7 @@ const accessibleName = (el: Element): NameResult => {
   const result = {
     crossRoot: state.crossRoot,
     name: ANY_TEXT.test(name) ? name : "",
+    parked: state.parked,
     unsure: state.unsure,
   };
 
