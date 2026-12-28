@@ -14747,6 +14747,16 @@ const motionOutcome = (
 
 const FADE_SHARES = [0, 0.5, 1];
 
+const dimmestOf = (at: Element, opacity: number, ctx: RuleContext): number => {
+  const last = fadedOf(ctx).get(at);
+
+  if (last === undefined || last.since === null) {
+    return opacity;
+  }
+
+  return last.low > GONE ? last.low : last.high;
+};
+
 const failsFaded = (
   el: Element,
   found: Finding | null,
@@ -14768,17 +14778,14 @@ const failsFaded = (
     return found;
   }
 
-  const off = looksOff(el);
   const last = { ...LAST };
-  const waits =
-    !off &&
-    faded.some(
-      ([at, opacity]) =>
-        opacity <= POSED &&
-        offPlace(at) &&
-        shiftOf(at) === "shifted" &&
-        driverOf(at, ctx) !== null
-    );
+  const waits = faded.some(
+    ([at, opacity]) =>
+      opacity <= POSED &&
+      offPlace(at) &&
+      shiftOf(at) === "shifted" &&
+      driverOf(at, ctx) !== null
+  );
   let full: Finding | null = null;
 
   try {
@@ -14792,16 +14799,22 @@ const failsFaded = (
       }
     }
 
+    if (looksOff(el)) {
+      for (const [at, opacity] of faded) {
+        HELD.set(at, dimmestOf(at, opacity, ctx));
+      }
+
+      full = checkWith(el, ctx);
+
+      return full?.tier === "certain" ? found : full;
+    }
+
     for (const share of FADE_SHARES) {
       for (const [at, opacity] of faded) {
         HELD.set(at, opacity + (1 - opacity) * share);
       }
 
       full = checkWith(el, ctx);
-
-      if (off) {
-        return full?.tier === "certain" ? found : full;
-      }
 
       if (full?.tier !== "certain" || LAST.tinted) {
         return found;

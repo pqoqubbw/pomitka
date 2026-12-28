@@ -183,7 +183,11 @@ const looksOff = (el: Element): boolean => {
   }
 
   return (
-    control && faded && (at === null || flatClosestOf(at, PRESSABLE) === null)
+    control &&
+    faded &&
+    at !== null &&
+    tagOf(at) !== "html" &&
+    flatClosestOf(at, PRESSABLE) === null
   );
 };
 

@@ -97,6 +97,69 @@ describe("contrast while a script keeps changing the opacity", () => {
     }
   );
 
+  it("keeps one answer for a disabled button that a script pulses", async () => {
+    document.body.innerHTML = `<button id="back" type="button" style="border:0;background:#fff;font:14px sans-serif;color:#444;pointer-events:none">Back</button>`;
+
+    const back = document.querySelector<HTMLElement>("#back");
+    const pulse = (): void => {
+      if (back) {
+        back.style.opacity = back.style.opacity === "0.4" ? "0.9" : "0.4";
+      }
+    };
+
+    pulse();
+
+    const timer = window.setInterval(pulse, FADE_STEP_MS * 7);
+    const seen = new Set<string>();
+
+    try {
+      current = await audit("aa", [contrast]);
+
+      const engine = current;
+
+      await vi.waitFor(() => {
+        expect(reasons(engine)).toStrictEqual([`back:review:${DISABLED}`]);
+      }, SCRIPT_BUDGET_MS + 3000);
+
+      for (let step = 0; step < 20; step += 1) {
+        await sleep(FADE_STEP_MS);
+        seen.add(reasons(engine).join());
+      }
+    } finally {
+      window.clearInterval(timer);
+    }
+
+    expect([...seen]).toStrictEqual([`back:review:${DISABLED}`]);
+  }, 20_000);
+
+  it("stays quiet about a button that waits off its place for a reveal", async () => {
+    document.body.innerHTML = `<div style="background:#fff;font:14px sans-serif"><section style="opacity:0.15;transform:translateY(20px);pointer-events:none"><button id="soon" type="button" style="border:0;background:#fff;color:#444">Soon</button></section></div>`;
+
+    const section = document.querySelector("section");
+
+    if (section) {
+      section.style.opacity = "";
+      section.style.opacity = "0.15";
+    }
+
+    current = await audit("aa", [contrast]);
+
+    expect(reasons(current)).toStrictEqual([]);
+  });
+
+  it("does not take the links of a page locked under a dialog for disabled ones", async () => {
+    document.body.innerHTML = `<p style="background:#fff;font:14px sans-serif"><a id="link" href="#x" style="color:#444;opacity:0.5">Terms</a></p>`;
+    document.body.style.pointerEvents = "none";
+
+    try {
+      current = await audit("aa", [contrast]);
+
+      expect(reasons(current)).toStrictEqual(["link:certain:"]);
+    } finally {
+      document.body.style.pointerEvents = "";
+    }
+  });
+
   it.each(["html", "script"])(
     "never fails text that waits off its place for a reveal, with the style set by %s",
     async (source) => {
