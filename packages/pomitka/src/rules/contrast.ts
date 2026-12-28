@@ -3777,13 +3777,16 @@ const skipsText = (
     tornIn(node, layer, chain, ctx)
   );
 
-const ENTRY = 1;
+type Sides = { left: number; right: number };
 
 const ridesAcross = (el: Element, ctx: RuleContext): boolean => {
   const drift = driftOf(el, ctx);
 
   return roams(drift) && drift.ahead.x !== drift.behind.x;
 };
+
+const acrossPage = (rect: DOMRect, sides: Sides): DOMRect =>
+  new DOMRect(sides.left, rect.top, sides.right - sides.left, rect.height);
 
 const onPage = (
   box: DOMRect,
@@ -3803,14 +3806,31 @@ const onPage = (
     return seen;
   }
 
-  const left = Math.min(Math.max(seen.left, sides.left), sides.right - ENTRY);
-  const right = Math.max(Math.min(seen.right, sides.right), left + ENTRY);
-  const shows = seen.left < sides.right && seen.right > sides.left;
+  if (seen.left < sides.right && seen.right > sides.left) {
+    const left = Math.max(seen.left, sides.left);
+    const right = Math.min(seen.right, sides.right);
 
-  return shows ||
-    chain.slice(0, chain.indexOf(node)).some((at) => ridesAcross(at, ctx))
-    ? new DOMRect(left, seen.top, right - left, seen.height)
+    return new DOMRect(left, seen.top, right - left, seen.height);
+  }
+
+  return chain.slice(0, chain.indexOf(node)).some((at) => ridesAcross(at, ctx))
+    ? acrossPage(seen, sides)
     : seen;
+};
+
+const waitsOffPage = (el: Element, ctx: RuleContext): boolean => {
+  const sides = ctx.pass("contrast:page-sides", pageSides);
+
+  if (sides === null) {
+    return false;
+  }
+
+  const { left, right } = rectOf(el, ctx);
+
+  return (
+    (left >= sides.right || right <= sides.left) &&
+    chainOf(el, ctx).some((node) => ridesAcross(node, ctx))
+  );
 };
 
 const paintReasons = (
@@ -7739,6 +7759,18 @@ const lensesClear = (chain: readonly Element[], ctx: RuleContext): boolean =>
 const lonelyShade = (sample: Sample, ctx: RuleContext): Shade | null =>
   sample.fg.rgba.a >= 1 ? (oneShadow(sample, ctx)?.shade ?? null) : null;
 
+const bandOf = (
+  rect: DOMRect | null,
+  el: Element,
+  ctx: RuleContext
+): DOMRect | null => {
+  const sides = ctx.pass("contrast:page-sides", pageSides);
+
+  return rect !== null && sides !== null && waitsOffPage(el, ctx)
+    ? acrossPage(rect, sides)
+    : rect;
+};
+
 const hullBound = (
   el: Element,
   chain: Element[],
@@ -7748,7 +7780,7 @@ const hullBound = (
   need: number,
   ctx: RuleContext
 ): "passes" | "sealed" | Fills | null => {
-  const textRect = shown(el, TEXT_BOX);
+  const textRect = bandOf(shown(el, TEXT_BOX), el, ctx);
   const reason = textReason(sample.from, sample.style, sample.fg.rgba.a, ctx);
   const shaded = reason === SHADOW_REASON;
   const hulls = textRect === null ? null : imageHulls(chain, textRect, ctx);
@@ -15043,16 +15075,20 @@ const castDecides = (sample: Sample, ctx: RuleContext): boolean =>
   visibleShadow(castBy(sample.style)) &&
   (LAST.shaded || !castHoldsAnywhere(sample, needOf(sample, ctx), ctx));
 
+const leftAlone = (el: Element, ctx: RuleContext): boolean =>
+  LAST.held ||
+  LAST.scrolled ||
+  LAST.slides ||
+  !LAST.plain ||
+  waitsOffPage(el, ctx);
+
 const replayable = (
   el: Element,
   found: Finding | null,
   ctx: RuleContext
 ): Sample | null => {
   if (
-    LAST.held ||
-    LAST.scrolled ||
-    LAST.slides ||
-    !LAST.plain ||
+    leftAlone(el, ctx) ||
     found === null ||
     !(undecided(found) || approximate(found))
   ) {

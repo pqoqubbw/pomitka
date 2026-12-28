@@ -682,6 +682,7 @@ describe("inth.com", () => {
       </style>
       ${runningLine("rgb(86, 0, 77)")}
       ${runningLine("rgb(240, 170, 170)", FAILS)}
+      <div style="width: 900px">${runningLine("linear-gradient(90deg, rgb(86, 0, 77), #fff)", UNSURE).replace(UNSURE, "")}</div>
       <div style="margin-top: 10px; background: rgb(86, 0, 77)"><p style="width: max-content; margin: 0; font: 16px/20px Arial; color: #fff">${"Cut by the edge of the page. ".repeat(20)}</p></div>`;
 
     engine = await audit("aa", [contrast]);

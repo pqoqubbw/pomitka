@@ -93,6 +93,29 @@ describe("contrast under snow drawn on a canvas", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("finds snow that was paused or hidden when the page was first checked", async () => {
+    document.body.innerHTML = sceneOf("hanging", "") + sceneOf("falling", "");
+
+    const hidden = document.querySelector<HTMLCanvasElement>("#falling");
+
+    hidden?.style.setProperty("display", "none");
+
+    const draws = play(["hanging", "falling"]);
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const tiers = (): string[] =>
+      [...(engine?.issues.values() ?? [])].map(({ tier }) => tier);
+
+    expect(tiers()).toStrictEqual(["review"]);
+
+    draws.set("hanging", flakes(5, 60));
+    hidden?.style.removeProperty("display");
+
+    await expect.poll(tiers, { timeout: 8000 }).toStrictEqual([]);
+  });
+
   it("asks again once the snow turns into something large", async () => {
     document.body.innerHTML = sceneOf("falling", "");
 

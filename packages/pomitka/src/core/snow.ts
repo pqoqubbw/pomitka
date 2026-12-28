@@ -7,15 +7,21 @@ type Frame = { drawn: Uint8Array; tall: number; wide: number };
 
 type Look = "blank" | "other" | "specks";
 
+type State = "blank" | "falling" | "other" | "reading" | "resting";
+
 type Sky = {
   asked: number;
+  before: Uint8Array;
+  gap: number;
   hits: Uint8Array;
   last: number;
   live: boolean;
   reads: number;
   release: (() => void) | null;
-  state: "blank" | "falling" | "other" | "reading";
+  state: State;
+  still: number;
   tries: number;
+  turns: number;
 };
 
 const CELL = 4;
@@ -38,7 +44,13 @@ const READ_MS = 300;
 
 const BLANK_TRIES = 6;
 
+const STILL_READS = 2;
+
+const MAX_TURNS = 8;
+
 const TRAIL_MS = 2000;
+
+const REST_MS = 10_000;
 
 const FORGET_MS = 60_000;
 
@@ -64,8 +76,10 @@ const busyOf = (ctx: RuleContext): Set<Sky> => {
   return known;
 };
 
-const frameOf = (canvas: HTMLCanvasElement): Frame | null => {
-  const { height, width } = canvas.getBoundingClientRect();
+const frameOf = (
+  canvas: HTMLCanvasElement,
+  { height, width }: DOMRect
+): Frame | null => {
   const wide = Math.ceil(width / CELL);
   const tall = Math.ceil(height / CELL);
 
@@ -182,13 +196,37 @@ const keepsMoving = ({ hits, reads }: Sky): boolean => {
   return resting <= met * MAX_RESTING;
 };
 
-const leave = (sky: Sky, state: Sky["state"], ctx: RuleContext): void => {
-  sky.state = state;
+const newSky = (): Sky => ({
+  asked: 0,
+  before: new Uint8Array(),
+  gap: TRAIL_MS,
+  hits: new Uint8Array(),
+  last: Number.NEGATIVE_INFINITY,
+  live: false,
+  reads: 0,
+  release: null,
+  state: "blank",
+  still: 0,
+  tries: 0,
+  turns: 0,
+});
+
+const letGo = (sky: Sky, ctx: RuleContext): void => {
   sky.release?.();
   sky.release = null;
   busyOf(ctx).delete(sky);
+};
+
+const turn = (sky: Sky, state: State, ctx: RuleContext): void => {
+  sky.turns += 1;
+  sky.state = sky.turns > MAX_TURNS ? "other" : state;
+  sky.gap = TRAIL_MS;
+  letGo(sky, ctx);
   ctx.rescan?.();
 };
+
+const sameFrame = (a: Uint8Array, b: Uint8Array): boolean =>
+  a.length === b.length && a.every((drawn, at) => drawn === b[at]);
 
 const note = (sky: Sky, { drawn }: Frame): void => {
   if (sky.hits.length !== drawn.length) {
@@ -203,45 +241,23 @@ const note = (sky: Sky, { drawn }: Frame): void => {
   sky.reads += 1;
 };
 
-const readOn = (
-  canvas: HTMLCanvasElement,
-  sky: Sky,
-  look: Look,
-  frame: Frame | null,
-  ctx: RuleContext
-): number | null => {
-  if (sky.state === "falling") {
-    if (look === "other") {
-      leave(sky, "other", ctx);
-
-      return null;
-    }
-
-    return performance.now() - sky.asked < FORGET_MS && canvas.isConnected
-      ? TRAIL_MS
-      : null;
-  }
-
-  if (look === "other" || (look === "blank" && sky.state === "reading")) {
-    if (sky.state === "reading" || sky.tries > 0) {
-      leave(sky, "other", ctx);
-    } else {
-      sky.state = "other";
-    }
-
-    return null;
-  }
-
-  if (look === "blank" || frame === null) {
-    sky.tries += 1;
-
-    return sky.tries < BLANK_TRIES ? READ_MS : null;
-  }
-
-  if (sky.state === "blank") {
+const read = (sky: Sky, frame: Frame, ctx: RuleContext): number | null => {
+  if (sky.state !== "reading") {
     sky.state = "reading";
+    sky.hits = new Uint8Array();
+    sky.still = 0;
     sky.release = holdRechecks();
     busyOf(ctx).add(sky);
+  } else if (sameFrame(sky.before, frame.drawn)) {
+    sky.still += 1;
+
+    if (sky.still >= STILL_READS) {
+      turn(sky, "resting", ctx);
+
+      return TRAIL_MS;
+    }
+  } else {
+    sky.still = 0;
   }
 
   note(sky, frame);
@@ -252,33 +268,123 @@ const readOn = (
 
   const falls = keepsMoving(sky);
 
-  leave(sky, falls ? "falling" : "other", ctx);
+  turn(sky, falls ? "falling" : "other", ctx);
 
   return falls ? TRAIL_MS : null;
 };
 
+const asleep = (sky: Sky, ctx: RuleContext): number | null => {
+  if (sky.state === "reading") {
+    turn(sky, "blank", ctx);
+  }
+
+  return performance.now() - sky.asked < FORGET_MS ? TRAIL_MS : null;
+};
+
+const empty = (sky: Sky, ctx: RuleContext): number | null => {
+  if (sky.state === "falling") {
+    return asleep(sky, ctx);
+  }
+
+  if (sky.state !== "blank") {
+    turn(sky, "blank", ctx);
+  }
+
+  sky.tries += 1;
+
+  return sky.tries < BLANK_TRIES ? READ_MS : null;
+};
+
+const large = (sky: Sky, ctx: RuleContext): null => {
+  if (sky.state === "blank" && sky.tries === 0) {
+    sky.state = "other";
+  } else {
+    turn(sky, "other", ctx);
+  }
+
+  return null;
+};
+
+const outOfSight = ({ bottom, left, right, top }: DOMRect): boolean =>
+  bottom <= 0 || right <= 0 || top >= innerHeight || left >= innerWidth;
+
+const step = (
+  canvas: HTMLCanvasElement,
+  sky: Sky,
+  ctx: RuleContext
+): number | null => {
+  const rect = canvas.getBoundingClientRect();
+
+  if (
+    DOC.visibilityState(document) === "hidden" ||
+    rect.width === 0 ||
+    rect.height === 0
+  ) {
+    return asleep(sky, ctx);
+  }
+
+  if (sky.state === "resting" && outOfSight(rect)) {
+    return TRAIL_MS;
+  }
+
+  const frame = frameOf(canvas, rect);
+
+  if (frame === null) {
+    return large(sky, ctx);
+  }
+
+  const { before } = sky;
+  const look = looksOf(frame);
+
+  if (look === "other") {
+    return large(sky, ctx);
+  }
+
+  if (look === "blank") {
+    return empty(sky, ctx);
+  }
+
+  if (sky.state === "falling") {
+    return asleep(sky, ctx);
+  }
+
+  if (sky.state === "resting" && sameFrame(before, frame.drawn)) {
+    sky.gap = Math.min(REST_MS, sky.gap * 2);
+
+    return sky.gap;
+  }
+
+  const wait = read(sky, frame, ctx);
+
+  sky.before = frame.drawn;
+
+  return wait;
+};
+
 const watch = (canvas: HTMLCanvasElement, sky: Sky, ctx: RuleContext): void => {
+  sky.live = false;
+
   if (ctx.over?.() === true) {
-    sky.release?.();
-    sky.release = null;
+    letGo(sky, ctx);
+
+    return;
+  }
+
+  if (!canvas.isConnected) {
+    if (sky.state === "reading") {
+      turn(sky, "blank", ctx);
+    }
 
     return;
   }
 
   sky.last = performance.now();
 
-  const frame = frameOf(canvas);
-  const wait = readOn(
-    canvas,
-    sky,
-    frame === null ? "other" : looksOf(frame),
-    frame,
-    ctx
-  );
-
-  sky.live = wait !== null;
+  const wait = step(canvas, sky, ctx);
 
   if (wait !== null) {
+    sky.live = true;
+
     window.setTimeout(() => {
       watch(canvas, sky, ctx);
     }, wait);
@@ -291,34 +397,21 @@ const snows = (el: Element, ctx: RuleContext): boolean => {
   }
 
   const skies = skiesOf(ctx);
-  let sky = skies.get(el);
-
-  if (sky === undefined) {
-    const style = getComputedStyle(el);
-
-    sky = {
-      asked: 0,
-      hits: new Uint8Array(),
-      last: 0,
-      live: false,
-      reads: 0,
-      release: null,
-      state: "blank",
-      tries: 0,
-    };
-
-    skies.set(el, sky);
-
-    if (bare(style) && style.mixBlendMode === "normal") {
-      watch(el, sky, ctx);
-    } else {
-      sky.state = "other";
-    }
-  }
-
+  const known = skies.get(el);
+  const sky = known ?? newSky();
   const now = performance.now();
 
   sky.asked = now;
+
+  if (known === undefined) {
+    const style = getComputedStyle(el);
+
+    skies.set(el, sky);
+
+    if (!bare(style) || style.mixBlendMode !== "normal") {
+      sky.state = "other";
+    }
+  }
 
   if (!sky.live && sky.state !== "other" && now - sky.last > TRAIL_MS) {
     watch(el, sky, ctx);
