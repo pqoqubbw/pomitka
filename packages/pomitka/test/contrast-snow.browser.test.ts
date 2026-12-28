@@ -38,6 +38,11 @@ const SCENES: Readonly<Record<string, { draw: Draw; expect: string }>> = {
   hanging: { draw: flakes(5, 0), expect: "contrast:review" },
 };
 
+const PULSE = `<style>
+  @keyframes pulse { to { transform: scale(1.4); } }
+  #falling { animation: pulse 1s infinite alternate; }
+</style>`;
+
 const sceneOf = (name: string, verdict: string): string => `
   <div style="position: relative; isolation: isolate; width: ${WIDE}px; height: ${TALL}px; background: #20124d">
     <p style="position: absolute; inset: 0; margin: 0; font: 16px/20px Arial; color: ${name === "dim" ? "#55467f" : "#fff"}" ${verdict === "" ? "" : `data-expect="${verdict}"`}>${"Snow falls over the words of this page. ".repeat(5)}</p>
@@ -114,6 +119,16 @@ describe("contrast under snow drawn on a canvas", () => {
     hidden?.style.removeProperty("display");
 
     await expect.poll(tiers, { timeout: 8000 }).toStrictEqual([]);
+  });
+
+  it("reads snow on a canvas that keeps changing its size", async () => {
+    document.body.innerHTML = PULSE + sceneOf("falling", "");
+    play(["falling"]);
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("asks again once the snow turns into something large", async () => {

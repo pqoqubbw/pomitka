@@ -61,6 +61,15 @@ const tiersOf = (engine: Engine): string[] =>
 const namesOf = (engine: Engine): string[] =>
   [...engine.issues.values()].map((issue) => issue.el.id).toSorted();
 
+const DARK_ENDS =
+  "linear-gradient(90deg, #fff 0, rgb(86, 0, 77) 5%, rgb(60, 0, 60) 95%, #fff)";
+
+const runningChips = (chip: string): string =>
+  `<div><ul>${`<li><b style="padding: 8px 48px; ${chip}">Free shipping</b></li>`.repeat(24)}</ul></div>`;
+
+const runningOver = (back: string, panel: string, mark: string): string =>
+  `<div style="position: relative; background: ${back}"><div style="position: absolute; ${panel}"></div><ul style="position: relative">${`<li ${mark}>Free shipping from 35 euros</li>`.repeat(24)}</ul></div>`;
+
 const runningLine = (back: string, mark = ""): string =>
   `<div style="background: ${back}"><ul>${`<li ${mark}>Free shipping from 35 euros</li>`.repeat(24)}</ul></div>`;
 
@@ -664,6 +673,27 @@ describe("inth.com", () => {
         <button class="watch bar" style="color: #fff" ${STYLED}>See how it works</button>
         <button class="watch" style="color: #555" ${FAILS} ${STYLED}>See the price</button>
       </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges the running items past the edge of the page like the ones on it", async () => {
+    document.body.innerHTML = `
+      <style>
+        html { overflow-x: hidden; }
+        body { margin: 0; background: #fff; }
+        ul { display: flex; width: max-content; margin: 0; padding: 0; list-style: none; animation: run 40s linear infinite; }
+        li { flex: none; width: 300px; padding: 10px 0; font: 16px/20px Arial; color: #fff; }
+        @keyframes run { to { transform: translateX(-50%); } }
+      </style>
+      ${runningChips("background: linear-gradient(90deg, #f9a8d4, #7c3aed 30%)")}
+      ${runningChips(`background: ${DARK_ENDS}`)}
+      ${runningOver("#fff", "inset: 0; background: rgb(86, 0, 77)", UNSURE)}
+      ${runningOver("linear-gradient(90deg, rgb(86, 0, 77), rgb(20, 0, 60))", "inset: 0 50% 0 0; background: #fff", UNSURE)}
+      ${runningLine("linear-gradient(90deg, #fff, rgb(86, 0, 77))", UNSURE).replace(UNSURE, FAILS)}`;
 
     engine = await audit("aa", [contrast]);
     await settle(engine);

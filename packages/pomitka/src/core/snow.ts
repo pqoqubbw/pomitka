@@ -16,6 +16,7 @@ type Sky = {
   hits: Uint8Array;
   last: number;
   live: boolean;
+  looks: number;
   reads: number;
   release: (() => void) | null;
   state: State;
@@ -25,6 +26,8 @@ type Sky = {
 };
 
 const CELL = 4;
+
+const MAX_GROWTH = 2;
 
 const MAX_CELLS = 400_000;
 
@@ -41,6 +44,8 @@ const MAX_RESTING = 0.01;
 const READS = 8;
 
 const READ_MS = 300;
+
+const MAX_LOOKS = 20;
 
 const BLANK_TRIES = 6;
 
@@ -76,14 +81,13 @@ const busyOf = (ctx: RuleContext): Set<Sky> => {
   return known;
 };
 
-const frameOf = (
-  canvas: HTMLCanvasElement,
-  { height, width }: DOMRect
-): Frame | null => {
+const frameOf = (canvas: HTMLCanvasElement, rect: DOMRect): Frame | null => {
+  const { offsetHeight: height, offsetWidth: width } = canvas;
   const wide = Math.ceil(width / CELL);
   const tall = Math.ceil(height / CELL);
 
   if (
+    Math.max(rect.width / width, rect.height / height) > MAX_GROWTH ||
     wide * tall === 0 ||
     wide * tall > MAX_CELLS ||
     canvas.width * canvas.height === 0
@@ -203,6 +207,7 @@ const newSky = (): Sky => ({
   hits: new Uint8Array(),
   last: Number.NEGATIVE_INFINITY,
   live: false,
+  looks: 0,
   reads: 0,
   release: null,
   state: "blank",
@@ -217,12 +222,14 @@ const letGo = (sky: Sky, ctx: RuleContext): void => {
   busyOf(ctx).delete(sky);
 };
 
-const turn = (sky: Sky, state: State, ctx: RuleContext): void => {
+const turn = (sky: Sky, state: State, ctx: RuleContext): number | null => {
   sky.turns += 1;
   sky.state = sky.turns > MAX_TURNS ? "other" : state;
   sky.gap = TRAIL_MS;
   letGo(sky, ctx);
   ctx.rescan?.();
+
+  return sky.state === "other" ? null : TRAIL_MS;
 };
 
 const sameFrame = (a: Uint8Array, b: Uint8Array): boolean =>
@@ -245,6 +252,7 @@ const read = (sky: Sky, frame: Frame, ctx: RuleContext): number | null => {
   if (sky.state !== "reading") {
     sky.state = "reading";
     sky.hits = new Uint8Array();
+    sky.looks = 0;
     sky.still = 0;
     sky.release = holdRechecks();
     busyOf(ctx).add(sky);
@@ -252,9 +260,7 @@ const read = (sky: Sky, frame: Frame, ctx: RuleContext): number | null => {
     sky.still += 1;
 
     if (sky.still >= STILL_READS) {
-      turn(sky, "resting", ctx);
-
-      return TRAIL_MS;
+      return turn(sky, "resting", ctx);
     }
   } else {
     sky.still = 0;
@@ -262,32 +268,30 @@ const read = (sky: Sky, frame: Frame, ctx: RuleContext): number | null => {
 
   note(sky, frame);
 
+  sky.looks += 1;
+
   if (sky.reads < READS) {
-    return READ_MS;
+    return sky.looks < MAX_LOOKS ? READ_MS : turn(sky, "other", ctx);
   }
 
-  const falls = keepsMoving(sky);
-
-  turn(sky, falls ? "falling" : "other", ctx);
-
-  return falls ? TRAIL_MS : null;
+  return turn(sky, keepsMoving(sky) ? "falling" : "other", ctx);
 };
 
-const asleep = (sky: Sky, ctx: RuleContext): number | null => {
-  if (sky.state === "reading") {
-    turn(sky, "blank", ctx);
-  }
+const trail = (sky: Sky): number | null =>
+  performance.now() - sky.asked < FORGET_MS ? TRAIL_MS : null;
 
-  return performance.now() - sky.asked < FORGET_MS ? TRAIL_MS : null;
-};
+const asleep = (sky: Sky, ctx: RuleContext): number | null =>
+  sky.state === "reading"
+    ? turn(sky, "blank", ctx)
+    : (trail(sky) ?? (sky.state === "falling" ? null : REST_MS));
 
 const empty = (sky: Sky, ctx: RuleContext): number | null => {
   if (sky.state === "falling") {
-    return asleep(sky, ctx);
+    return trail(sky);
   }
 
-  if (sky.state !== "blank") {
-    turn(sky, "blank", ctx);
+  if (sky.state !== "blank" && turn(sky, "blank", ctx) === null) {
+    return null;
   }
 
   sky.tries += 1;
@@ -345,7 +349,7 @@ const step = (
   }
 
   if (sky.state === "falling") {
-    return asleep(sky, ctx);
+    return trail(sky);
   }
 
   if (sky.state === "resting" && sameFrame(before, frame.drawn)) {
@@ -371,6 +375,8 @@ const watch = (canvas: HTMLCanvasElement, sky: Sky, ctx: RuleContext): void => {
   }
 
   if (!canvas.isConnected) {
+    sky.last = Number.NEGATIVE_INFINITY;
+
     if (sky.state === "reading") {
       turn(sky, "blank", ctx);
     }

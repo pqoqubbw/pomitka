@@ -3785,6 +3785,11 @@ const ridesAcross = (el: Element, ctx: RuleContext): boolean => {
   return roams(drift) && drift.ahead.x !== drift.behind.x;
 };
 
+type Band = { from: number; rect: DOMRect };
+
+const riderIn = (chain: readonly Element[], ctx: RuleContext): number =>
+  chain.findLastIndex((node) => ridesAcross(node, ctx));
+
 const acrossPage = (rect: DOMRect, sides: Sides): DOMRect =>
   new DOMRect(sides.left, rect.top, sides.right - sides.left, rect.height);
 
@@ -3813,24 +3818,35 @@ const onPage = (
     return new DOMRect(left, seen.top, right - left, seen.height);
   }
 
-  return chain.slice(0, chain.indexOf(node)).some((at) => ridesAcross(at, ctx))
-    ? acrossPage(seen, sides)
-    : seen;
+  return riderIn(chain.slice(0, chain.indexOf(node)), ctx) === -1
+    ? seen
+    : acrossPage(seen, sides);
 };
 
-const waitsOffPage = (el: Element, ctx: RuleContext): boolean => {
+const bandOf = (
+  chain: readonly Element[],
+  text: DOMRect,
+  ctx: RuleContext
+): Band | null => {
   const sides = ctx.pass("contrast:page-sides", pageSides);
 
-  if (sides === null) {
-    return false;
+  if (sides === null || (text.left < sides.right && text.right > sides.left)) {
+    return null;
   }
 
-  const { left, right } = rectOf(el, ctx);
+  const from = riderIn(chain, ctx);
 
-  return (
-    (left >= sides.right || right <= sides.left) &&
-    chainOf(el, ctx).some((node) => ridesAcross(node, ctx))
-  );
+  return from === -1 ? null : { from, rect: acrossPage(text, sides) };
+};
+
+const meetsOnPage = (
+  chain: readonly Element[],
+  { from, rect }: Band,
+  ctx: RuleContext
+): boolean => {
+  const rider = chain[from];
+
+  return rider !== undefined && mightBeCovered(rider, rect, ctx);
 };
 
 const paintReasons = (
@@ -7660,13 +7676,15 @@ const stackable = (
 const imageHulls = (
   chain: readonly Element[],
   text: DOMRect,
-  ctx: RuleContext
+  ctx: RuleContext,
+  band: Band | null = null
 ): { at: number; colors: Rgba[] }[] | null => {
   const hulls: { at: number; colors: Rgba[] }[] = [];
 
   for (const [at, node] of indexed(chain)) {
     if (readLayer(node, ctx).image === IMAGE_REASON) {
-      const colors = hullOf(chain, node, text, ctx);
+      const rect = band !== null && at > band.from ? band.rect : text;
+      const colors = hullOf(chain, node, rect, ctx);
 
       if (colors === null) {
         return null;
@@ -7677,7 +7695,7 @@ const imageHulls = (
         colors,
       });
 
-      if (!showsBelow(colors, chain, { at, text }, ctx)) {
+      if (!showsBelow(colors, chain, { at, text: rect }, ctx)) {
         return hulls;
       }
 
@@ -7759,16 +7777,16 @@ const lensesClear = (chain: readonly Element[], ctx: RuleContext): boolean =>
 const lonelyShade = (sample: Sample, ctx: RuleContext): Shade | null =>
   sample.fg.rgba.a >= 1 ? (oneShadow(sample, ctx)?.shade ?? null) : null;
 
-const bandOf = (
-  rect: DOMRect | null,
-  el: Element,
+const hullsUnder = (
+  chain: readonly Element[],
+  text: DOMRect,
   ctx: RuleContext
-): DOMRect | null => {
-  const sides = ctx.pass("contrast:page-sides", pageSides);
+): ReturnType<typeof imageHulls> => {
+  const band = bandOf(chain, text, ctx);
 
-  return rect !== null && sides !== null && waitsOffPage(el, ctx)
-    ? acrossPage(rect, sides)
-    : rect;
+  return band !== null && meetsOnPage(chain, band, ctx)
+    ? null
+    : imageHulls(chain, text, ctx, band);
 };
 
 const hullBound = (
@@ -7780,10 +7798,10 @@ const hullBound = (
   need: number,
   ctx: RuleContext
 ): "passes" | "sealed" | Fills | null => {
-  const textRect = bandOf(shown(el, TEXT_BOX), el, ctx);
+  const textRect = shown(el, TEXT_BOX);
   const reason = textReason(sample.from, sample.style, sample.fg.rgba.a, ctx);
   const shaded = reason === SHADOW_REASON;
-  const hulls = textRect === null ? null : imageHulls(chain, textRect, ctx);
+  const hulls = textRect === null ? null : hullsUnder(chain, textRect, ctx);
   const combos = hulls === null ? null : combosOf(hulls);
 
   if (
@@ -8020,6 +8038,19 @@ const shadeOnly = (
   shadowKnown(walked, canvas) &&
   !paintedUnder(el, ctx);
 
+const strands = (reason: string, el: Element, ctx: RuleContext): boolean => {
+  const rect = shown(el, TEXT_BOX);
+
+  return (
+    reason === IMAGE_REASON &&
+    rect !== null &&
+    bandOf(CHAIN, rect, ctx) !== null
+  );
+};
+
+const inkFree = (el: Element, sample: Sample, text: TextBox): boolean =>
+  iconFont(sample) || shown(el, text) === null;
+
 const earlyOutcome = (
   reason: string | null,
   bound: "passes" | Fills | null,
@@ -8041,8 +8072,12 @@ const earlyOutcome = (
     return unknownReview(reason, need, sample);
   }
 
-  if (iconFont(sample) || shown(el, text) === null) {
+  if (inkFree(el, sample, text)) {
     return null;
+  }
+
+  if (strands(reason, el, ctx)) {
+    return unknownReview(reason, need, sample);
   }
 
   const cleared = clearedBy(reason, el, sample, walked, canvas, need, ctx);
@@ -13275,6 +13310,12 @@ const failed = (
     return { data, reason: DISABLED_REASON, rule: RULE_ID, tier: "review" };
   }
 
+  const band = bandOf(chain, textRect, ctx);
+
+  if (band !== null && meetsOnPage(chain, band, ctx)) {
+    return { data, reason: COVERED_REASON, rule: RULE_ID, tier: "review" };
+  }
+
   HIDDEN.by = false;
   HIDDEN.over = [];
 
@@ -15075,12 +15116,32 @@ const castDecides = (sample: Sample, ctx: RuleContext): boolean =>
   visibleShadow(castBy(sample.style)) &&
   (LAST.shaded || !castHoldsAnywhere(sample, needOf(sample, ctx), ctx));
 
+const driftsBare = (el: Element, ctx: RuleContext): boolean => {
+  const chain = chainOf(el, ctx);
+  const text = textExtent(el);
+  const band = bandOf(chain, text, ctx);
+
+  return (
+    band !== null &&
+    !chain
+      .slice(0, band.from + 1)
+      .some(
+        (node) =>
+          (readLayer(node, ctx).bg.a === 1 ||
+            (readLayer(node, ctx).image === IMAGE_REASON &&
+              hullOf(chain, node, text, ctx)?.every(({ a }) => a >= 1) ===
+                true)) &&
+          contains(fillOf(node, ctx), text)
+      )
+  );
+};
+
 const leftAlone = (el: Element, ctx: RuleContext): boolean =>
   LAST.held ||
   LAST.scrolled ||
   LAST.slides ||
   !LAST.plain ||
-  waitsOffPage(el, ctx);
+  driftsBare(el, ctx);
 
 const replayable = (
   el: Element,
