@@ -2393,6 +2393,16 @@ const logoLike = (control: Element, graphic: Element): boolean => {
   );
 };
 
+const SHORT_LABEL = 3;
+
+const siteOf = (hostname: string): string => {
+  const labels = hostname.split(".");
+  const [second = "", top = ""] = labels.slice(-2);
+  const wide = top.length === 2 && second.length <= SHORT_LABEL;
+
+  return labels.slice(wide ? -3 : -2).join(".");
+};
+
 const isOtherSite = (control: Element): boolean => {
   if (!(control instanceof HTMLAnchorElement)) {
     return false;
@@ -2403,8 +2413,8 @@ const isOtherSite = (control: Element): boolean => {
   return (
     WEB_PROTOCOLS.has(protocol) &&
     hostname !== location.hostname &&
-    pathname === "/" &&
-    search === ""
+    (siteOf(hostname) !== siteOf(location.hostname) ||
+      (pathname === "/" && search === ""))
   );
 };
 

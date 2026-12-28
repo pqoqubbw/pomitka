@@ -105,6 +105,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `non-text-contrast` no longer takes a class such as `icon-logout` or `text-brand-300` for a logo and stays silent about the icon.
 - `non-text-contrast` gives a definite answer for an icon that has its own opaque plate over a photo, such as a round white play button. It used to ask.
 - `name` asks about a button or link whose only text is a CSS tooltip that stays hidden until hover or focus. Browsers leave such text out of the name. The copy buttons on catchdoms.com have no other name, and it reported nothing.
+- `non-text-contrast` asks about an icon that links to a page of another site, because it is most often the logo of that site. The green LINE logo on fujiking.co failed.
 
 ## 0.0.4 (2026-12-26)
 

@@ -1113,6 +1113,14 @@ const ICONS: readonly EdgeCase[] = [
   {
     expect: { "#t": "review" },
     html: page(
+      `<a href="https://lin.ee/hHuq41B" id="t" aria-label="Chat" style="${ICON_BUTTON}color:#00b900">${SOLID}</a>`
+    ),
+    name: "fujiking.co round LINE logo that links to a chat",
+    why: "an icon that leads to another site is most often its logo",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
       `<a href="https://github.com/acme" id="t" aria-label="GitHub" style="${ICON_BUTTON}color:#ccc">${SOLID}</a>`
     ),
     name: "faint github brand link",
