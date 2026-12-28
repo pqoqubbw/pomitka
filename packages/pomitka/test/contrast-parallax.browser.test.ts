@@ -46,7 +46,24 @@ const pinnedPhoto = (frame: string, layer: string, want: string): string => `
     <p style="position: relative; margin: 0; padding: 60px 20px; color: rgb(117, 117, 117); font: 16px/20px Arial" ${want}>Advertisers</p>
   </div>`;
 
-const HALVES = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="300" fill="#222"/><rect y="300" width="400" height="300" fill="#ddd"/></svg>')}`;
+const halves = (): string => {
+  const canvas = document.createElement("canvas");
+  const pen = canvas.getContext("2d");
+
+  canvas.width = 400;
+  canvas.height = 600;
+
+  if (pen) {
+    pen.fillStyle = "#222";
+    pen.fillRect(0, 0, 400, 340);
+    pen.fillStyle = "#ddd";
+    pen.fillRect(0, 340, 400, 260);
+  }
+
+  return canvas.toDataURL();
+};
+
+const HALVES = halves();
 
 const slider = (
   shift: string,
