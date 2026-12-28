@@ -332,6 +332,147 @@ const solidOf = (style: CSSStyleDeclaration, box: DOMRect): Region[] | null => {
     : null;
 };
 
+const RADIAL_CALL = /^radial-gradient\((?<inner>.*)\)$/su;
+
+const RADIAL_HEAD = /^(?:circle|ellipse|closest-|farthest-|at\s|-?[\d.])/u;
+
+const PLACES: Readonly<Record<string, string>> = {
+  bottom: "100%",
+  center: "50%",
+  left: "0%",
+  right: "100%",
+  top: "0%",
+};
+
+type Round = { cx: number; cy: number; rx: number; ry: number };
+
+const reachIn = (
+  [near, far]: Span,
+  [low, high]: Span,
+  extent: string,
+  circle: boolean
+): Span | null => {
+  const [across, down] = extent.startsWith("closest")
+    ? [near, low]
+    : [far, high];
+  const side = extent.startsWith("closest")
+    ? Math.min(across, down)
+    : Math.max(across, down);
+
+  if (extent.endsWith("-side")) {
+    return circle ? [side, side] : [across, down];
+  }
+
+  if (!extent.endsWith("-corner")) {
+    return null;
+  }
+
+  const corner = Math.hypot(across, down);
+
+  return circle ? [corner, corner] : [across * Math.SQRT2, down * Math.SQRT2];
+};
+
+const pairOf = (at: number, length: number): Span => {
+  const sides = [Math.abs(at), Math.abs(length - at)];
+
+  return [Math.min(...sides), Math.max(...sides)];
+};
+
+const roundIn = (head: string, width: number, height: number): Round | null => {
+  const [shape = "", place = "center center"] = head.split(/(?:^|\s)at\s/u);
+  const [px = "", py = "center", ...more] = wordsOf(place);
+  const cx = positionOf(PLACES[px] ?? px, width);
+  const cy = positionOf(PLACES[py] ?? py, height);
+  const words = wordsOf(shape);
+  const sizes = words.filter((word) => word !== "circle" && word !== "ellipse");
+  const [first = "farthest-corner", second] = sizes;
+
+  if (cx === null || cy === null || more.length > 0 || sizes.length > 2) {
+    return null;
+  }
+
+  const span = reachIn(
+    pairOf(cx, width),
+    pairOf(cy, height),
+    first,
+    words.includes("circle")
+  );
+  const [rx, ry] = span ?? [
+    positionOf(first, width),
+    positionOf(second ?? first, second === undefined ? width : height),
+  ];
+  const known = rx !== null && ry !== null && rx > 0 && ry > 0;
+
+  return known && Number.isFinite(cx + cy + rx + ry)
+    ? { cx, cy, rx, ry }
+    : null;
+};
+
+const around = (
+  { cx, cy, rx, ry }: Round,
+  share: number,
+  region: Region
+): Region[] => {
+  const left = region.x + cx - rx * share;
+  const right = region.x + cx + rx * share;
+  const top = region.y + cy - ry * share;
+  const bottom = region.y + cy + ry * share;
+  const endX = region.x + region.w;
+  const endY = region.y + region.h;
+
+  return [
+    { ...region, h: top - region.y },
+    { ...region, h: endY - bottom, y: bottom },
+    { ...region, w: left - region.x },
+    { ...region, w: endX - right, x: right },
+  ];
+};
+
+const INNER_TURNS = [0.1, 0.25, 0.5, 0.75, 0.9];
+
+const within = (
+  { cx, cy, rx, ry }: Round,
+  share: number,
+  region: Region
+): Region[] =>
+  INNER_TURNS.map((turn) => {
+    const w = rx * share * Math.cos((turn * Math.PI) / 2);
+    const h = ry * share * Math.sin((turn * Math.PI) / 2);
+
+    return {
+      h: h * 2,
+      w: w * 2,
+      x: region.x + cx - w,
+      y: region.y + cy - h,
+    };
+  });
+
+const roundRects = (inner: string, region: Region): Region[] | null => {
+  const args = argsOfList(inner);
+  const [head = ""] = args;
+  const shaped = RADIAL_HEAD.test(head);
+  const round = roundIn(shaped ? head : "", region.w, region.h);
+  const stops =
+    round === null ? null : stopsOf(shaped ? args.slice(1) : args, round.rx);
+
+  if (round === null || stops === null) {
+    return null;
+  }
+
+  const at = stopsAt(stops, round.rx).map((value) =>
+    Math.max(value / round.rx, 0)
+  );
+  const lastFade = stops.findLastIndex(({ alpha }) => alpha < 1);
+  const firstFade = stops.findIndex(({ alpha }) => alpha < 1);
+  const outer = at[lastFade + 1];
+  const solid = at[firstFade - 1];
+
+  return [
+    ...(outer === undefined ? [] : around(round, outer, region)),
+    ...(solid === undefined ? [] : within(round, solid, region)),
+  ].flatMap((rect) => overlap(rect, region) ?? []);
+};
+
 const readsEnough = (
   layers: readonly (string | null)[],
   composite: string
@@ -339,6 +480,20 @@ const readsEnough = (
   composite === "intersect"
     ? !layers.includes(null)
     : layers.some((inner) => inner !== null);
+
+const solidRects = (
+  inner: string,
+  region: Region,
+  round: boolean
+): Region[] | null => {
+  if (round) {
+    return roundRects(inner, region);
+  }
+
+  const layer = layerOf(inner, region.w, region.h);
+
+  return layer === null ? null : opaqueRects(layer, region);
+};
 
 const opaqueOf = (
   style: CSSStyleDeclaration,
@@ -352,7 +507,12 @@ const opaqueOf = (
 
   const images = argsOfList(style.maskImage);
   const composite = compositeOf(style, images.length);
-  const layers = images.map((image) => linearLayers(image)?.[0] ?? null);
+  const rounds = images.map(
+    (image) => RADIAL_CALL.exec(image.trim())?.groups?.inner ?? null
+  );
+  const layers = images.map(
+    (image, index) => linearLayers(image)?.[0] ?? rounds[index] ?? null
+  );
 
   if (
     composite === null ||
@@ -389,13 +549,16 @@ const opaqueOf = (
       laid === null || origin === null
         ? null
         : { ...laid, x: laid.x + origin.x, y: laid.y + origin.y };
-    const layer = region === null ? null : layerOf(inner, region.w, region.h);
+    const rects =
+      region === null
+        ? null
+        : solidRects(inner, region, rounds[index] !== null);
 
-    if (region === null || layer === null || clip === null) {
+    if (rects === null || clip === null) {
       return null;
     }
 
-    perLayer.push(intersectAll(opaqueRects(layer, region), [clip]));
+    perLayer.push(intersectAll(rects, [clip]));
   }
 
   let rects = composite === "add" ? perLayer.flat() : (perLayer[0] ?? []);

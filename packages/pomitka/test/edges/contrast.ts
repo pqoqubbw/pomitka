@@ -1540,6 +1540,36 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the tile before it shows the text",
   },
   {
+    expect: { "#t": "none" },
+    html: `<div style="width:350px;height:200px;box-sizing:border-box;background:#404040;-webkit-mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px);mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px);padding:20px"><p id="t" style="margin:0;font:16px/24px Arial;color:#fff">The complete event platform</p></div>`,
+    name: "flicket.io ticket card with a notch in its bottom edge",
+    why: "the hole of the mask is far from the text",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="width:350px;height:200px;box-sizing:border-box;background:#404040;-webkit-mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px);mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px);padding:20px"><p id="t" style="margin:0;font:16px/24px Arial;color:#707070">The complete event platform</p></div>`,
+    name: "faint text on a ticket card with a notch",
+    why: "the mask leaves the text as it is",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="width:350px;height:200px;box-sizing:border-box;background:#404040;-webkit-mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px);mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px);padding:176px 20px 0"><p id="t" style="margin:0;font:16px/24px Arial;color:#707070">The complete event platform is here for you</p></div>`,
+    name: "faint text over the notch of a ticket card",
+    why: "the mask cuts a hole into the letters",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="width:350px;height:200px;box-sizing:border-box;background:#404040;-webkit-mask:radial-gradient(circle closest-side,#000 80%,transparent);mask:radial-gradient(circle closest-side,#000 80%,transparent);display:grid;place-items:center"><p id="t" style="margin:0;font:16px/24px Arial;color:#fff">Lit</p></div>`,
+    name: "text in the solid middle of a round fade",
+    why: "the fade starts outside the text",
+  },
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: `<div style="width:350px;height:200px;box-sizing:border-box;background:#404040;-webkit-mask:radial-gradient(circle closest-side,#000 80%,transparent);mask:radial-gradient(circle closest-side,#000 80%,transparent);display:grid;place-items:center"><p id="t" style="margin:0;font:16px/24px Arial;color:#707070">The complete event platform is here</p></div>`,
+    name: "faint text that a round fade reaches",
+    why: "the fade can only lower the contrast, which the replay proves",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<div class="lazy" data-src="/widgets/chat?fm=1" style="background:#fff"><p id="t" style="margin:0;font:16px/24px Arial;color:#999">Loading chat</p></div>`,
     name: "lazy box that loads a widget from the same site",
