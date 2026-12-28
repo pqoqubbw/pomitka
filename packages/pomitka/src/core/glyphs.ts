@@ -282,9 +282,7 @@ const typeOf = (el: Element): Type | null => {
 
   for (let node = el.firstChild; node; node = node.nextSibling) {
     if (isTextNode(node) && NON_SPACE.test(node.nodeValue ?? "")) {
-      const found = SHAPED().test(
-        (node.nodeValue ?? "").replaceAll(/\s+/gu, "")
-      )
+      const found = SHAPED().test((node.nodeValue ?? "").replace(/\s+/gu, ""))
         ? null
         : piecesIn(node);
 

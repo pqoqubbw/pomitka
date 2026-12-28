@@ -17,7 +17,7 @@ const draws = (style: CSSStyleDeclaration): boolean =>
 
 const holdsAtRest = (el: Element, selector: string): boolean => {
   try {
-    return matchesOf(el, selector.replaceAll(FOCUS_PSEUDO, NEVER));
+    return matchesOf(el, selector.replace(FOCUS_PSEUDO, NEVER));
   } catch {
     return false;
   }

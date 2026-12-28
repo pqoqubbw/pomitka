@@ -78,7 +78,7 @@ const markupOf = (el: Element, max: number = MARKUP_MAX): string => {
 };
 
 const inline = (text: string, max: number = INLINE_MAX): string => {
-  const plain = stripUnsafe(text, false, " ").replaceAll("`", "'").trim();
+  const plain = stripUnsafe(text, false, " ").replace(/`/gu, "'").trim();
 
   return truncate(plain, max);
 };

@@ -573,7 +573,7 @@ const paintsInset = (shadow: string): boolean => {
     }
 
     const lengths = (
-      part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
+      part.replace(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
     ).map((value) => Math.abs(leadingNumber(value)));
 
     return lengths.reduce((sum, value) => sum + value, 0) > INSET_PAINT;
@@ -606,7 +606,7 @@ const insetColors = (shadow: string, bent = false): Inset[] | null => {
       const tokens = part.match(COLOR_TOKEN) ?? [];
       const parsed = tokens.length === 1 ? parseColor(tokens[0] ?? "") : null;
       const [x = 0, y = 0, blur = 0, spread = 0] = (
-        part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
+        part.replace(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
       ).map((value) => Math.abs(leadingNumber(value)));
 
       if (parsed === null || parsed.outOfGamut) {
@@ -1884,7 +1884,7 @@ const thickens = (parts: readonly string[], ink: Rgba): Set<string> => {
   for (const part of parts) {
     const color = parseColor(part.match(COLOR_TOKEN)?.[0] ?? "");
     const { x = "", y = "" } =
-      THICKENS.exec(part.replaceAll(COLOR_TOKEN, "").trim())?.groups ?? {};
+      THICKENS.exec(part.replace(COLOR_TOKEN, "").trim())?.groups ?? {};
 
     if (
       color !== null &&
@@ -6072,7 +6072,7 @@ const shadowsOf = (raw: string): Shadow[] | null => {
     const colors = part.match(COLOR_TOKEN) ?? [];
     const parsed = colors.length === 1 ? parseColor(colors[0] ?? "") : null;
     const lengths = (
-      part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
+      part.replace(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
     ).map(leadingNumber);
 
     if (parsed === null || parsed.outOfGamut || lengths.length < 2) {
@@ -13747,7 +13747,7 @@ const stagesOf = (ctx: RuleContext): readonly Stage[] =>
 
 const drivenAway = (panel: Element): boolean =>
   /translate|matrix/u.test(
-    (attrOf(panel, "style") ?? "").replaceAll(FLAT_SHIFT, "")
+    (attrOf(panel, "style") ?? "").replace(FLAT_SHIFT, "")
   );
 
 const passesBy = (
@@ -16889,7 +16889,7 @@ const fadesIn = (el: Element): boolean => {
 };
 
 const wordsIn = (el: Element): number =>
-  (el.textContent ?? "").replaceAll(/\s+/gu, "").length;
+  (el.textContent ?? "").replace(/\s+/gu, "").length;
 
 const TAB_STOP = '[tabindex="0"]';
 
@@ -17039,7 +17039,7 @@ const clipsNothing = (clip: string): boolean => {
 
   const corners = points
     .split(",")
-    .map((point) => point.trim().replaceAll(/\b0(?:px|%)/gu, "0"));
+    .map((point) => point.trim().replace(/\b0(?:px|%)/gu, "0"));
 
   return [corners, corners.toReversed()].some(
     (turn) =>

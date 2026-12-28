@@ -1,3 +1,5 @@
+import { indexed } from "../../core/native";
+
 type Box = { x: number; y: number; w: number; h: number };
 
 type Point = { x: number; y: number };
@@ -67,7 +69,7 @@ const sideOf = (
 ): Point[] => {
   const points: Point[] = [];
 
-  for (const [at, line] of lines.entries()) {
+  for (const [at, line] of indexed(lines)) {
     const x = edges[at] ?? 0;
     const next = lines[at + 1];
     const beyond = edges[at + 1];

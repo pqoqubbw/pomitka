@@ -43,7 +43,7 @@ const SUBMITS =
   'button:not([type]), button[type="submit"], input[type="submit"], input[type="image"]';
 
 const normal = (text: string): string =>
-  text.replaceAll(SPACE, " ").trim().toLowerCase();
+  text.replace(SPACE, " ").trim().toLowerCase();
 
 const isShown = (el: Element): boolean => {
   if (!el.checkVisibility(VISIBILITY_OPTIONS)) {

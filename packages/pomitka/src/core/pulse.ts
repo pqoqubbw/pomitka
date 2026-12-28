@@ -166,7 +166,7 @@ const animatesForever = (node: Element, names: RegExp): boolean =>
   );
 
 const camel = (name: string): string =>
-  name.replaceAll(/-(?<letter>[a-z])/gu, (_, letter: string) =>
+  name.replace(/-(?<letter>[a-z])/gu, (_, letter: string) =>
     letter.toUpperCase()
   );
 

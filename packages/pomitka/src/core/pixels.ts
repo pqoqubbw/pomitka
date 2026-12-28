@@ -703,7 +703,7 @@ const bytesOf = async (
     return data.head?.endsWith(";base64") === true
       ? Uint8Array.from(atob(data.body), (char) => char.codePointAt(0) ?? 0)
       : new TextEncoder().encode(
-          decodeURIComponent(data.body.replaceAll(BARE_PERCENT, "%25"))
+          decodeURIComponent(data.body.replace(BARE_PERCENT, "%25"))
         );
   }
 
@@ -1443,7 +1443,7 @@ const DRAWINGS = new Map<string, Drawing | null>();
 
 const schemedAs = (raw: string, scheme: string): string =>
   `data:image/svg+xml;base64,${btoa(
-    raw.replaceAll(SCHEMED, (_, asked: string) =>
+    raw.replace(SCHEMED, (_, asked: string) =>
       asked.toLowerCase() === scheme ? "@media all" : "@media not all"
     )
   )}`;
@@ -1469,7 +1469,7 @@ const blurIn = (text: string): number => {
 
 const drawingOf = (bytes: Uint8Array): Drawing | null => {
   const text = new TextDecoder().decode(bytes);
-  const plain = text.replaceAll(SCHEMED, "");
+  const plain = text.replace(SCHEMED, "");
   const raw = bytes.length > MAX_DRAWING ? "" : textOf(bytes, 0, bytes.length);
   const view = VIEW_BOX.exec(text)
     ?.groups?.box?.trim()

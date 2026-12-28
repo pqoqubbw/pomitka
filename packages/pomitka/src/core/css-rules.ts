@@ -90,7 +90,7 @@ const nestedSelector = (selector: string, parent: string | null): string => {
   }
 
   return selector.includes("&")
-    ? selector.replaceAll("&", `:is(${parent})`)
+    ? selector.replace(/&/gu, `:is(${parent})`)
     : `:is(${parent}) ${selector}`;
 };
 

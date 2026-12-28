@@ -130,6 +130,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name` asks about a link or button named only by one letter that a font of its own draws as an icon, whatever the font is called. On guydemarle.com a screen reader reads the calendar button as "a".
 - `contrast` keeps its question about header text over an empty picture slot when a full check runs while the page is scrolled. Over a dark section it used to turn into a failure at 1:1.
 - `contrast` asks less about words above a sticky bar that is a custom element with `display: flex` or `grid`. The bar can't rise over them, so 15 questions in the header of 99bikes.com.au are gone.
+- Checks no longer break on pages whose old scripts replace `String.prototype.replaceAll`. On autojournal.cz pomitka failed 29 headings as empty although they had text. The extension and the CLI were not affected.
 
 ## 0.0.4 (2026-12-26)
 

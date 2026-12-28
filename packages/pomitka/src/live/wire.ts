@@ -21,7 +21,7 @@ const HEADLESS = "pomitka.headless/1";
 const PAIRED = /(?<lead>[#&])pomitka-pair=[^&]*&?/gu;
 
 const withoutPairing = (url: string): string =>
-  url.replaceAll(PAIRED, (_, lead: string) => lead).replace(/[#&]$/u, "");
+  url.replace(PAIRED, (_, lead: string) => lead).replace(/[#&]$/u, "");
 
 const LOOPBACK_HOST =
   /^(?:localhost|[\w-]+(?:\.[\w-]+)*\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/u;

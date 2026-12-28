@@ -229,7 +229,7 @@ const DRAWN_CONTENT =
   /(?:url|image-set)\([^)]*\)|\s\/\s*(?:"[^"]*"|attr\([^)]*\))\s*$/gu;
 
 const saidIn = (content: string): string =>
-  content.replaceAll(DRAWN_CONTENT, "").trim();
+  content.replace(DRAWN_CONTENT, "").trim();
 
 const addsWords = (el: Element): boolean =>
   ["::before", "::after"].some((side) => {

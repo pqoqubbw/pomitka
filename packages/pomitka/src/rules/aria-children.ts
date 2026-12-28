@@ -116,7 +116,7 @@ const looseText = (el: Element): string => {
   for (let node = el.firstChild; node; node = node.nextSibling) {
     const text =
       node.nodeType === Node.TEXT_NODE
-        ? (node.nodeValue ?? "").replaceAll(SPACES, " ").trim()
+        ? (node.nodeValue ?? "").replace(SPACES, " ").trim()
         : "";
 
     if (text !== "") {

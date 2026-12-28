@@ -1353,7 +1353,7 @@ const shows = (style: CSSStyleDeclaration): boolean =>
   style.visibility === "visible" && pixelsOf(style.fontSize) > 0;
 
 const countOf = (node: Node): number =>
-  (node.textContent ?? "").replaceAll(WHITESPACE, "").length;
+  (node.textContent ?? "").replace(WHITESPACE, "").length;
 
 const offPage = (el: Element): boolean => {
   const rect = el.getBoundingClientRect();

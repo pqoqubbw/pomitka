@@ -234,7 +234,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
 
     const verdict = classify(el);
-    const text = (event.clipboardData?.getData("text/plain") ?? "").replaceAll(
+    const text = (event.clipboardData?.getData("text/plain") ?? "").replace(
       NEWLINES,
       ""
     );

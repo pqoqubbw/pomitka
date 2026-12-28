@@ -53,7 +53,7 @@ const parseUrl = (tail: string, base: string): string | null => {
   }
 
   try {
-    return new URL(url.replaceAll(/[\t\n\r]/gu, "").trim(), base).href;
+    return new URL(url.replace(/[\t\n\r]/gu, "").trim(), base).href;
   } catch {
     return null;
   }

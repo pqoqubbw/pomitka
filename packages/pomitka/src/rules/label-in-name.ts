@@ -21,6 +21,7 @@ import {
 import { isIconFont } from "../core/icon-font";
 import { OUT_OF_FLOW } from "../core/keywords";
 import { lazy } from "../core/lazy";
+import { times } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { inPresentationalChildren } from "../core/presentational";
 import { code, note } from "../core/sheet";
@@ -195,11 +196,11 @@ const ICON_SIZE = 24;
 
 const clean = (text: string): string =>
   text
-    .replaceAll(INVISIBLE_CHARS, "")
+    .replace(INVISIBLE_CHARS, "")
     .normalize("NFKD")
-    .replaceAll(MARKS, "")
+    .replace(MARKS, "")
     .toLowerCase()
-    .replaceAll(TWIN, (letter) => TWIN_LETTERS.get(letter) ?? letter);
+    .replace(TWIN, (letter) => TWIN_LETTERS.get(letter) ?? letter);
 
 const tokens = (text: string): string[] =>
   clean(text).split(SEPARATOR).filter(Boolean);
@@ -515,10 +516,10 @@ const wordsOf = (pieces: readonly Piece[]): Word[] => {
 
   for (const piece of pieces) {
     text += piece.text;
-    mask.push(...Array.from({ length: piece.text.length }, () => piece.fit));
+    mask.push(...times(piece.text.length, () => piece.fit));
   }
 
-  text = text.replaceAll(PARENTHESES, (match) => " ".repeat(match.length));
+  text = text.replace(PARENTHESES, (match) => " ".repeat(match.length));
 
   return [...text.matchAll(RAW_WORD)].flatMap((match) => {
     const { 0: raw, index: start } = match;
@@ -784,7 +785,7 @@ const valueShown = (el: Element, style: CSSStyleDeclaration): boolean =>
   ) &&
   !veiled(el);
 
-const folded = (word: string): string => word.replaceAll(DIGRAPH, "$<vowel>");
+const folded = (word: string): string => word.replace(DIGRAPH, "$<vowel>");
 
 const spelled = (word: string, named: readonly string[]): boolean =>
   named.some((part) => folded(part) === folded(word));
@@ -867,7 +868,7 @@ const check = (el: Element): Finding | null => {
       visible: state.pieces
         .map((piece) => piece.text)
         .join("")
-        .replaceAll(/\s+/gu, " ")
+        .replace(/\s+/gu, " ")
         .trim()
         .slice(0, SHOWN),
     },

@@ -171,7 +171,7 @@ const isTable = (el: Element): el is HTMLTableElement => "caption" in el;
 
 const isIdRoot = (node: Node): node is IdRoot => "getElementById" in node;
 
-const asciiTrim = (text: string): string => text.replaceAll(ASCII_EDGES, "");
+const asciiTrim = (text: string): string => text.replace(ASCII_EDGES, "");
 
 const hasText = (text: string): boolean => NON_SPACE_CHAR.test(text);
 
@@ -222,7 +222,7 @@ const transformed = (text: string, transform: string): string => {
   }
 
   if (transform === "capitalize") {
-    return text.replaceAll(
+    return text.replace(
       WORD_START,
       (_match: string, lead: string, letter: string) =>
         lead + letter.toUpperCase()
@@ -802,7 +802,7 @@ const accessibleName = (el: Element): NameResult => {
     visited: new Set(),
   };
   const name = asciiTrim(
-    compute(el, state, false, false).replaceAll(SPACE_RUN, " ")
+    compute(el, state, false, false).replace(SPACE_RUN, " ")
   );
   const result = {
     crossRoot: state.crossRoot,

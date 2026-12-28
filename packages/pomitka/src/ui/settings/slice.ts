@@ -16,7 +16,7 @@ const isGroup = (value: string | undefined): value is GroupId =>
   value !== undefined && Object.hasOwn(GROUP, value);
 
 const shellQuote = (text: string): string =>
-  `'${text.replaceAll("'", String.raw`'\''`)}'`;
+  `'${text.replace(/'/gu, String.raw`'\''`)}'`;
 
 const settingsSlice: SliceFactory = (ctx): Slice => {
   const { instance } = ctx;

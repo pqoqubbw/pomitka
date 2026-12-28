@@ -69,7 +69,7 @@ const ownText = (el: Element, style: CSSStyleDeclaration): string | null => {
     }
   }
 
-  return shown(text.replaceAll(SPACES, " ").trim(), style.textTransform);
+  return shown(text.replace(SPACES, " ").trim(), style.textTransform);
 };
 
 const lineCount = (el: Element): number => {

@@ -114,7 +114,7 @@ const damerau = (a: string, b: string): number => {
   return cell(a.length, b.length);
 };
 
-const squash = (token: string): string => token.replaceAll(SEPARATORS, "");
+const squash = (token: string): string => token.replace(SEPARATORS, "");
 
 const nearMiss = (raw: string): string | null => {
   const token = raw.toLowerCase();

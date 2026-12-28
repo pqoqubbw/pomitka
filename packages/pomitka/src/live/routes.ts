@@ -70,7 +70,7 @@ const nameOf = (el: Element): string => {
     .join(" ");
   const text = label === "" ? `${el.textContent ?? ""} ${alt}` : label;
 
-  return text.replaceAll(SPACE, " ").trim().toLowerCase();
+  return text.replace(SPACE, " ").trim().toLowerCase();
 };
 
 const regionOf = (el: Element): string => {

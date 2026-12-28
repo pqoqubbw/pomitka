@@ -54,7 +54,7 @@ const MOVES: ReadonlySet<string> = new Set([
 const camelOf = (prop: string): string =>
   prop
     .replace(/^-/u, "")
-    .replaceAll(/-(?<letter>[a-z])/gu, (_, letter: string) =>
+    .replace(/-(?<letter>[a-z])/gu, (_, letter: string) =>
       letter.toUpperCase()
     );
 
@@ -878,7 +878,7 @@ const shiftOf = (value: string, el: Element, box: DOMRect): Shift | null => {
   }
 
   const style = getComputedStyle(el);
-  const text = value.replaceAll(
+  const text = value.replace(
     VAR,
     (...found) =>
       style.getPropertyValue(String(found[1])).trim() || String(found[2] ?? "")

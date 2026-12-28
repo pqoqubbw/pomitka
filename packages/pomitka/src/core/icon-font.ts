@@ -16,7 +16,7 @@ const setInIcons = (style: CSSStyleDeclaration): boolean =>
   ICON_FONT.test(style.fontFamily.split(",", 1)[0] ?? "");
 
 const firstOf = (family: string): string =>
-  (family.split(",", 1)[0] ?? "").trim().replaceAll(QUOTES, "");
+  (family.split(",", 1)[0] ?? "").trim().replace(QUOTES, "");
 
 const isIconFont = (family: string): boolean => ICON_NAME.test(firstOf(family));
 
@@ -36,7 +36,7 @@ const drawsLetter = (el: Element, letter: string): boolean =>
     const { content, fontFamily } = getComputedStyle(el, pseudo);
 
     return (
-      content.replaceAll(QUOTES, "").toLowerCase() === letter.toLowerCase() &&
+      content.replace(QUOTES, "").toLowerCase() === letter.toLowerCase() &&
       (isIconFont(fontFamily) || isOwnFont(el, fontFamily))
     );
   });

@@ -41,7 +41,7 @@ const attachedOf = (style: CSSStyleDeclaration): string => {
   const { backgroundAttachment, overflowX, overflowY } = style;
 
   return UNSCROLLED.has(overflowX) && UNSCROLLED.has(overflowY)
-    ? backgroundAttachment.replaceAll("local", "scroll")
+    ? backgroundAttachment.replace(/local/gu, "scroll")
     : backgroundAttachment;
 };
 
@@ -153,7 +153,7 @@ const positionOf = (raw: string, length: number): number | null => {
 
   const tokens = value.match(TOKENS) ?? [];
 
-  if (tokens.join("") !== value.replaceAll(/\s+/gu, "")) {
+  if (tokens.join("") !== value.replace(/\s+/gu, "")) {
     return Number.NaN;
   }
 

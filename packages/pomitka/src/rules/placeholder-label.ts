@@ -52,7 +52,7 @@ const sourceOf = (
     return "title";
   }
 
-  if (placeholder !== "" && name === placeholder.replaceAll(/\s+/gu, " ")) {
+  if (placeholder !== "" && name === placeholder.replace(/\s+/gu, " ")) {
     return "placeholder";
   }
 

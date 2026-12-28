@@ -433,7 +433,7 @@ const valueOf = (code: string): string => {
 
   return wide === undefined
     ? declared
-    : `${wide.space} ${(wide.channels ?? "").replaceAll(/\b0(?=\.)/gu, "")}`;
+    : `${wide.space} ${(wide.channels ?? "").replace(/\b0(?=\.)/gu, "")}`;
 };
 
 const hexLuminance = (hex: string): number => {

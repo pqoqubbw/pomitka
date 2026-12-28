@@ -666,7 +666,7 @@ const hazy = (shadow: string): number => {
 
   for (const layer of split(shadow)) {
     if (Number([...layer.matchAll(LENGTH)][2]?.groups?.size ?? 0) > 0) {
-      sum += alphaOf(layer.replaceAll(SHADOW_REST, "").trim());
+      sum += alphaOf(layer.replace(SHADOW_REST, "").trim());
     }
   }
 
@@ -711,10 +711,10 @@ const printable = (value: string): string => {
 
 const escaped = (value: string): string =>
   printable(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replace(/&/gu, "&amp;")
+    .replace(/</gu, "&lt;")
+    .replace(/>/gu, "&gt;")
+    .replace(/"/gu, "&quot;");
 
 const within = (inner: Box, outer: Box): boolean =>
   inner.left >= outer.left &&
@@ -1174,7 +1174,7 @@ const windowOf = (rects: readonly DOMRect[]): Box => {
 const ADDRESS = /url\("[^"]*"\)/gu;
 
 const unread = (value: string): boolean => {
-  const painted = value.replaceAll(ADDRESS, "");
+  const painted = value.replace(ADDRESS, "");
 
   return (
     SYSTEM.test(painted) ||
@@ -1206,7 +1206,7 @@ const offPalette = (style: CSSStyleDeclaration): boolean =>
   paintsOf(style).some(unread);
 
 const mappedOf = (body: string): string =>
-  body.replaceAll(COLOR_TOKEN, (token) => {
+  body.replace(COLOR_TOKEN, (token) => {
     const mapped = parseColor(token)?.mapped;
 
     return mapped === undefined
@@ -1926,7 +1926,7 @@ const NOISY = /-?\d+\.\d{7,}(?:e[+-]?\d+)?/gu;
 const DECIMALS = 6;
 
 const steadied = (text: string): string =>
-  text.replaceAll(NOISY, (value) =>
+  text.replace(NOISY, (value) =>
     String(Number(Number(value).toFixed(DECIMALS)))
   );
 
@@ -2310,7 +2310,7 @@ const serverOf = (el: Element, sketch: Sketch): string | null => {
       )
     )}>${inner}</${tag}>`;
 
-    name = `v${hashOf(body).replaceAll(":", "-")}`;
+    name = `v${hashOf(body).replace(/:/gu, "-")}`;
     sketch.count += 1;
     sketch.defs += `<${tag} id="${name}"${body}`;
   }
@@ -2491,7 +2491,7 @@ const kitOf = (el: Element, sketch: Sketch): string | null => {
       "transform",
     ])
   )}>${inner}</${tag}>`;
-  const name = `v${hashOf(body).replaceAll(":", "-")}`;
+  const name = `v${hashOf(body).replace(/:/gu, "-")}`;
 
   sketch.count += 1;
   sketch.defs += `<${tag} id="${name}"${body}`;
@@ -5614,7 +5614,7 @@ const frostOf = (
   facts: Facts,
   own: boolean
 ): string => {
-  const kept = own ? backdropOf(style).replaceAll(BLUR, "").trim() : "";
+  const kept = own ? backdropOf(style).replace(BLUR, "").trim() : "";
 
   if (kept !== "") {
     noteFilters(facts, kept);

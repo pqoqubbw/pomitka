@@ -240,7 +240,7 @@ const KINDS = new Map<string, Kind>();
 const ATTRIBUTE_MEMO_MAX = 4096;
 
 const unescape = (text: string): string =>
-  text.replaceAll(
+  text.replace(
     /\\(?:(?<hex>[\da-f]{1,6})\s?|(?<char>.))/giu,
     (_all: string, hex: string | undefined, char: string | undefined) =>
       hex === undefined
@@ -1432,7 +1432,7 @@ type Matched = { style: CSSStyleDeclaration; exact: boolean };
 const DYNAMIC = /[:&]/u;
 
 const readable = (single: string): boolean =>
-  !DYNAMIC.test(single.replaceAll(LITERAL, "").replaceAll(FIXED_PSEUDO, ""));
+  !DYNAMIC.test(single.replace(LITERAL, "").replace(FIXED_PSEUDO, ""));
 
 const rootsOf = (scope: Scope | null): string[] => {
   const roots: string[] = [];

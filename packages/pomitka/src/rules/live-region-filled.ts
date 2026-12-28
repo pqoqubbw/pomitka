@@ -32,7 +32,7 @@ const SPACE = /\s+/gu;
 
 const BUSY = /^(?:loading|please wait|processing|saving|sending|searching)\b/iu;
 
-const normal = (text: string): string => text.replaceAll(SPACE, " ").trim();
+const normal = (text: string): string => text.replace(SPACE, " ").trim();
 
 const isSmall = (el: Element): boolean =>
   normal(el.textContent ?? "").length <= MAX_TEXT &&
@@ -128,7 +128,7 @@ const card = (issue: Issue): CardCopy => {
   const live = (attrOf(el, "aria-live") ?? "").trim().toLowerCase();
   const marker =
     named === undefined ? `aria-live="${live}"` : `role="${named}"`;
-  const text = String(issue.data?.text ?? "").replaceAll('"', '\\"');
+  const text = String(issue.data?.text ?? "").replace(/"/gu, '\\"');
 
   return {
     line: "Screen readers often skip it",

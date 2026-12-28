@@ -1284,7 +1284,7 @@ const paletteOf = (): OffscreenCanvasRenderingContext2D | null => {
 };
 
 const hexColor = (hex: string): Rgba => {
-  const digits = hex.length <= 4 ? hex.replaceAll(/./gu, "$&$&") : hex;
+  const digits = hex.length <= 4 ? hex.replace(/./gu, "$&$&") : hex;
   const byte = (at: number): number =>
     Number.parseInt(digits.slice(at, at + 2), 16) / 255;
 

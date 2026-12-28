@@ -1105,7 +1105,7 @@ const floorOf = (plan: Plan) => {
 };
 
 const unclipped = (css: string): string =>
-  css.replaceAll(/overflow[^;]*;?/gu, "").replace(/clip-path:[^;]*;?/u, "");
+  css.replace(/overflow[^;]*;?/gu, "").replace(/clip-path:[^;]*;?/u, "");
 
 const maxOf = (layer: Layer): Extent => {
   const s = roomOf(required(layer.source));
@@ -1194,7 +1194,7 @@ const paintOnly = (name: string) =>
   PAINT_ONLY.has(name) || name.endsWith("-color") || name.endsWith("-radius");
 
 const kebabOf = (key: string) =>
-  key.replaceAll(/[A-Z]/gu, (c) => `-${c.toLowerCase()}`);
+  key.replace(/[A-Z]/gu, (c) => `-${c.toLowerCase()}`);
 
 const framesPaintOnly = (effect: KeyframeEffect): boolean =>
   effect
@@ -1421,7 +1421,7 @@ const outlinePath = (
 
   s.ctx.moveTo((last.x + first.x) / 2, (last.y + first.y) / 2);
 
-  for (const [i, point] of at.entries()) {
+  for (const [i, point] of indexed(at)) {
     const before = at[i - 1] ?? last;
     const after = at[i + 1] ?? first;
     const room = Math.min(
