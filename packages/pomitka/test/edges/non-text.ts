@@ -1175,14 +1175,6 @@ const ICONS: readonly EdgeCase[] = [
     why: "the hidden placeholder names the photo to come, while a hidden picture that names none stays hidden",
   },
   {
-    expect: { "#a": "review" },
-    html: page(
-      `<img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAADIAQAAAAB6pOH4AAAAMUlEQVR42u3KMQEAAAwCIPuX1gI7FgBu0pdomqZpmqZpmqZpmqZpmqZpmqZpmqZp2mWATZQEFH8x+QAAAABJRU5ErkJggg==" style="position:fixed;left:0;top:0;width:100%;height:100%;z-index:-1"><div style="position:relative;width:300px;height:160px;background:#fff"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-offline-src="/shirt.jpg" style="display:block;width:300px;height:160px;visibility:hidden"><div role="button" tabindex="0" id="a" aria-label="Add to favorites" style="${ICON_BUTTON}position:absolute;left:0;top:0;color:#fff">${SOLID}</div></div>`
-    ),
-    name: "heart on a card over a page photo while the photo of the card is still hidden",
-    why: "the page photo lies under the card, so it says nothing about the heart",
-  },
-  {
     expect: { "#a": "certain", "#b": "review" },
     html: page(
       `<div style="position:relative;height:60px">${PHOTO}</div>

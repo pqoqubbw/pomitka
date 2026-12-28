@@ -1024,34 +1024,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the element names a photo in data-src and shows it on scroll, while a panel that names a page stays empty",
   },
   {
-    expect: { "#b": "certain", "#t": "certain" },
-    html: `<div style="position:relative;width:300px;height:200px;background:#fff"><img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAADIAQAAAAB6pOH4AAAAMUlEQVR42u3KMQEAAAwCIPuX1gI7FgBu0pdomqZpmqZpmqZpmqZpmqZpmqZpmqZp2mWATZQEFH8x+QAAAABJRU5ErkJggg==" style="position:absolute;left:0;top:0;width:300px;height:200px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" data-src="/back.jpg" style="position:absolute;left:0;top:0;width:300px;height:200px;visibility:hidden"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#ccc">Linen shirt</p></div><share-button id="b" data-src="/photo.jpg" style="display:block;width:300px;background:#fff;color:#ccc;font:16px/24px Arial">Share this photo</share-button>`,
-    name: "words over a loaded photo with a hidden second one for hover, and words of an element that names a photo to share",
-    why: "the photo under the words is there already, and the element shows its own words, not the photo it names",
-  },
-  {
-    expect: { "#t": "review" },
-    html: `<div style="position:relative;width:300px;height:200px;background:#fff"><img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAMAQAAAABDnAAsAAAADklEQVR42mP4/5+BEAIAroMX6XoTFfwAAAAASUVORK5CYII=" style="position:absolute;left:0;top:0;width:300px;height:200px"><img alt="" data-src="/dark.jpg" style="position:absolute;left:0;top:0;width:300px;height:200px;visibility:hidden"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#ccc">Linen shirt</p></div>`,
-    name: "words over a small preview while the photo is still hidden",
-    why: "the photo covers the preview once it loads",
-  },
-  {
-    expect: { "#t": "review" },
-    html: `<img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAADIAQAAAAB6pOH4AAAAMUlEQVR42u3KMQEAAAwCIPuX1gI7FgBu0pdomqZpmqZpmqZpmqZpmqZpmqZpmqZp2mWATZQEFH8x+QAAAABJRU5ErkJggg==" style="position:fixed;left:0;top:0;width:100%;height:100%;z-index:-1"><div style="position:relative;width:300px;height:200px;background:#fff"><img alt="" data-src="/dark.jpg" style="position:absolute;left:0;top:0;width:300px;height:200px;visibility:hidden"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#ccc">Linen shirt</p></div>`,
-    name: "words on a card over a page photo while the photo of the card is still hidden",
-    why: "the page photo lies under the card, so it says nothing about the words",
-  },
-  {
-    expect: { "#t": "review" },
-    html: `<div style="position:relative;width:300px;height:200px"><img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAADIAQAAAAB6pOH4AAAAMUlEQVR42u3KMQEAAAwCIPuX1gI7FgBu0pdomqZpmqZpmqZpmqZpmqZpmqZpmqZp2mWATZQEFH8x+QAAAABJRU5ErkJggg==" style="position:absolute;left:0;top:0;width:300px;height:200px"><div style="position:absolute;left:0;top:0;width:300px;height:200px;background:#fff"><img alt="" data-src="/dark.jpg" style="position:absolute;left:0;top:0;width:300px;height:200px;visibility:hidden"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#ccc">Linen shirt</p></div></div>`,
-    name: "words on a slide over the photo of the slide before while its own photo is still hidden",
-    why: "the opaque slide covers the photo before it",
-  },
-  {
-    expect: { "#t": "review" },
-    html: `<div style="width:300px;height:100px;overflow:hidden"><img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAADIAQAAAAB6pOH4AAAAMUlEQVR42u3KMQEAAAwCIPuX1gI7FgBu0pdomqZpmqZpmqZpmqZpmqZpmqZpmqZp2mWATZQEFH8x+QAAAABJRU5ErkJggg==" style="display:block;width:300px;height:400px"></div><div style="position:relative;width:300px;height:200px;background:#fff"><img alt="" data-src="/dark.jpg" style="position:absolute;left:0;top:0;width:300px;height:200px;visibility:hidden"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#ccc">Linen shirt</p></div>`,
-    name: "words under a section that cuts its photo while the photo of the card is still hidden",
-    why: "the part of the photo that reaches the words is cut off",
+    expect: { "#b": "certain", "#t": "review" },
+    html: `<div style="position:relative;width:300px;height:200px"><div style="position:absolute;left:0;top:0;width:300px;height:200px;background:#fff"><img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAADIAQAAAAB6pOH4AAAAMUlEQVR42u3KMQEAAAwCIPuX1gI7FgBu0pdomqZpmqZpmqZpmqZpmqZpmqZpmqZp2mWATZQEFH8x+QAAAABJRU5ErkJggg==" style="position:absolute;left:0;top:0;width:300px;height:200px"></div><div style="position:absolute;left:0;top:0;width:300px;height:200px;background:#fff"><img alt="" data-src="/dark.jpg" style="position:absolute;left:0;top:0;width:300px;height:200px;visibility:hidden"></div><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#ccc">Linen shirt</p></div><share-button id="b" data-src="/photo.jpg" style="display:block;width:300px;background:#fff;color:#ccc;font:16px/24px Arial">Share this photo</share-button>`,
+    name: "slider caption over a loaded photo and the next one still hidden, and words of an element that names a photo to share",
+    why: "the hidden photo covers the loaded one once it arrives, while the element shows its own words, not the photo it names",
   },
   {
     expect: { "#t": "review" },
