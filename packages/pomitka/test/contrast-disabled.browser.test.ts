@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SCRIPT_BUDGET_MS, contrast } from "../src/rules/contrast";
+import { FIRST_QUIET_MS, SCRIPT_BUDGET_MS, contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, sleep } from "./helpers";
 
@@ -104,6 +104,8 @@ describe("a control that a script fades and closes to the pointer", () => {
     }
 
     current = await audit("aa", [contrast]);
+    await sleep(FIRST_QUIET_MS);
+    await current.flushNow();
 
     expect(reasons(current)).toStrictEqual([]);
   });
