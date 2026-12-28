@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPomitka } from "../src";
 import { contrast } from "../src/rules/contrast";
+import type { Rule } from "../src/types";
 import { loadFonts } from "../src/ui/fonts";
 import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
+import { replayed } from "./replayed";
 import { settle } from "./settle";
 
 const FAILS = 'data-expect="contrast:certain"';
@@ -497,6 +499,65 @@ describe("inth.com", () => {
     );
 
     expect(during).toStrictEqual(["long", "paused"]);
+  });
+
+  it("waits with a card that came while the page was checked (ffr.fr)", async () => {
+    document.body.innerHTML = `
+      <main style="font: 16px/24px Arial; color: #111">
+        <p>Before the card</p>
+        <hr>
+        ${"<i>filler </i>".repeat(3000)}
+        <div class="slot"></div>
+      </main>`;
+
+    const slot = document.querySelector(".slot");
+    const brings: Rule = {
+      ...contrast,
+      check: (el) => {
+        if (el.localName === "hr" && slot?.childElementCount === 0) {
+          slot.innerHTML = `
+            <a style="position: relative; display: block; height: 200px; background: #fff">
+              <b style="position: absolute; inset: 0; background: #013974"></b>
+              <p style="position: absolute; left: 20px; bottom: 20px; margin: 0; color: #fff">Les plus beaux essais</p>
+              <p style="position: absolute; left: 20px; top: 20px; margin: 0; color: #333">Too dark</p>
+            </a>`;
+        }
+
+        return null;
+      },
+      meta: { ...contrast.meta, id: "brings" },
+    };
+    const running = createEngine({
+      ignore: [],
+      isOwn: () => false,
+      root: document.body,
+      rules: [brings, contrast],
+      target: "aa",
+    });
+    const seen = new Set<string>();
+
+    engine = running;
+
+    running.subscribe(() => {
+      for (const { el, tier } of running.issues.values()) {
+        seen.add(`${tier} ${el.textContent}`);
+      }
+    });
+
+    running.start();
+
+    await vi.waitFor(
+      () => {
+        expect(slot?.childElementCount).toBe(1);
+        expect(running.idle()).toBe(true);
+      },
+      { interval: 50, timeout: 8000 }
+    );
+
+    await replayed(running);
+
+    expect([...seen]).not.toContain("certain Les plus beaux essais");
+    expect([...seen]).toContain(`${REPLAYS ? "certain" : "review"} Too dark`);
   });
 
   it("reads a gradient in the first WebKit syntax (httpstatus.io)", async () => {

@@ -2752,6 +2752,19 @@ const keptSliced = function* keptSliced(
   return null;
 };
 
+const uncharted = (el: Element, ctx: RuleContext): boolean => {
+  const { index } = boxOfPass(ctx);
+  const now = ctx.world?.mark().stamp;
+
+  return (
+    index !== null &&
+    index.mark !== null &&
+    now !== undefined &&
+    index.mark.stamp !== now &&
+    !index.orders.has(el)
+  );
+};
+
 const coverNow = (ctx: RuleContext): object | null => {
   const { index } = boxOfPass(ctx);
 
@@ -7287,6 +7300,7 @@ export {
   underOthers,
   tilted,
   upright,
+  uncharted,
   veiled,
   veilsMoved,
   viewFixed,
