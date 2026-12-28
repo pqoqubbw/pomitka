@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
@@ -221,6 +221,24 @@ describe("a photo that a script slides behind a section", () => {
       ),
     ],
     [
+      "asks about words over a photo centered across that a script holds at its first place",
+      slider(
+        "left: 50%; transform: translate3d(-50%, 0px, 0px)",
+        IMG,
+        DARK,
+        REVIEW
+      ),
+    ],
+    [
+      "fails words over an image that two transforms center",
+      slider(
+        "left: 50%; top: 50%; transform: translateX(-50%) translateY(-50%)",
+        IMG,
+        DARK,
+        IF_READ
+      ),
+    ],
+    [
       "asks about words over a fixed photo that a script slides",
       `<div style="position: relative; height: 3000px">
         <div style="position: fixed; left: 0; top: 0; z-index: -1; width: 400px; height: 4200px; background: url('${HALVES}') 0 0 / 400px 4200px no-repeat; transform: translate3d(0, -100px, 0)"></div>
@@ -244,4 +262,89 @@ describe("a photo that a script slides behind a section", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  const tiersNow = (): string[] =>
+    [...(engine?.issues.values() ?? [])].map(({ tier }) => tier);
+
+  const slideTo = async (transform: string): Promise<void> => {
+    const layer = document.querySelector<HTMLElement>("#layer");
+
+    if (layer) {
+      layer.style.transform = transform;
+    }
+
+    await engine?.flushNow();
+  };
+
+  it.skipIf(!REPLAYS).each([
+    ["", "translateY(40px)"],
+    [
+      "translate(-50%, -50%)",
+      "translate(-50%, -50%) translate3d(0px, 40px, 0px)",
+    ],
+  ])(
+    "keeps asking once a script has slid the photo away from '%s' and back",
+    async (rest, moved) => {
+      document.body.innerHTML = slider(
+        `${rest === "" ? "" : "left: 50%; top: 50%; "}transform: ${rest || "none"}`,
+        IMG,
+        DARK,
+        ""
+      ).replace(
+        '<div style="position: absolute',
+        '<div id="layer" style="position: absolute'
+      );
+      engine = await audit("aa", [contrast]);
+      expect(tiersNow()).toStrictEqual(["certain"]);
+
+      await slideTo(moved);
+      await vi.waitFor(() => {
+        expect(tiersNow()).toStrictEqual(["review"]);
+      }, 3000);
+
+      await slideTo(rest);
+      await engine.flushNow();
+      expect(tiersNow()).toStrictEqual(["review"]);
+    }
+  );
+
+  it.skipIf(!REPLAYS)("fails words once the photo has slid in", async () => {
+    document.body.innerHTML = slider(
+      "transform: translateY(40px)",
+      IMG,
+      DARK,
+      ""
+    ).replace(
+      '<div style="position: absolute',
+      '<div id="layer" style="position: absolute'
+    );
+    engine = await audit("aa", [contrast]);
+    expect(tiersNow()).toStrictEqual(["review"]);
+
+    await slideTo("none");
+    await vi.waitFor(() => {
+      expect(tiersNow()).toStrictEqual(["certain"]);
+    }, 3000);
+  });
+
+  it.skipIf(!REPLAYS)(
+    "asks about words over a fixed canvas that a script slides",
+    async () => {
+      document.body.innerHTML = `
+        <div style="position: relative; height: 3000px">
+          <canvas width="400" height="900" style="position: fixed; left: 0; top: 0; z-index: -1; transform: translate3d(0, -40px, 0)"></canvas>
+          <p style="margin: 0; padding: 80px 20px; color: ${DARK}; font: 16px/20px Arial" ${REVIEW}>Our platform</p>
+        </div>`;
+
+      const pen = document.querySelector("canvas")?.getContext("2d");
+
+      if (pen) {
+        pen.fillStyle = "#222";
+        pen.fillRect(0, 0, 400, 900);
+      }
+
+      engine = await audit("aa", [contrast]);
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 });

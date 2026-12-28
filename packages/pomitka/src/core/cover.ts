@@ -1180,7 +1180,8 @@ const placedInline = (el: Element): boolean =>
 
 const TRAVELS = /translate(?!Z)|matrix/u;
 
-const CENTERING = /^(?:translate(?:3d|X|Y)?\((?=[^)]*%)[^)]*\))?$/u;
+const CENTERING =
+  /^(?:translate(?:3d|X|Y)?\((?:-?[\d.]+%(?:, |\)))+(?:0(?:px)?\))? ?)*$/u;
 
 const placedByScript = (el: Element): boolean => {
   if (!(el instanceof HTMLElement || el instanceof SVGElement)) {
@@ -1204,14 +1205,46 @@ const placedByScript = (el: Element): boolean => {
   );
 };
 
+const RESTED = new WeakSet<Element>();
+
+const ROVING = new WeakSet<Element>();
+
+const roves = (el: Element): boolean => {
+  if (ROVING.has(el)) {
+    return true;
+  }
+
+  if (!placedByScript(el)) {
+    RESTED.add(el);
+
+    return false;
+  }
+
+  if (RESTED.has(el)) {
+    ROVING.add(el);
+  }
+
+  return true;
+};
+
+const holdsFlat = (box: Element, el: Element): boolean => {
+  let at: Element | null = el;
+
+  while (at !== null && at !== box) {
+    at = flatParentOf(at);
+  }
+
+  return at === box;
+};
+
 const wanders = (el: Element, text: Element): boolean => {
   for (
     let at: Element | null = el;
     at !== null && !at.contains(text);
     at = flatParentOf(at)
   ) {
-    if (placedByScript(at)) {
-      return true;
+    if (roves(at)) {
+      return !holdsFlat(at, text);
     }
   }
 

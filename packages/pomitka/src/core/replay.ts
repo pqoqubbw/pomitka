@@ -6990,6 +6990,8 @@ const sweptIn = (
       .join("");
   }
 
+  facts.blank ||= node.media && wanders(node.el, scene.el);
+
   const shown =
     loneCanvas(node) && node.el instanceof HTMLCanvasElement
       ? framesIn(
