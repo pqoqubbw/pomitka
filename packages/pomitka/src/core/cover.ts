@@ -4129,7 +4129,7 @@ const portAround = (
 
   const root = DOC.page(document);
   let port: Port = {
-    bottom: root.clientHeight,
+    bottom: DOC.view(document).clientHeight,
     moved: scrollY,
     scroll: root.scrollHeight - innerHeight - scrollY,
     top: 0,
@@ -5705,7 +5705,7 @@ const pageSides = (): { left: number; right: number } | null => {
   const html = DOC.documentElement(document);
 
   return cutAcross(html)
-    ? { left: -scrollX, right: DOC.page(document).clientWidth - scrollX }
+    ? { left: -scrollX, right: DOC.view(document).clientWidth - scrollX }
     : null;
 };
 
@@ -5743,7 +5743,7 @@ const shelved = (el: Element, end: number): boolean => {
 
 const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
   const html = DOC.documentElement(document);
-  const end = DOC.page(document).clientWidth - (fixed ? 0 : scrollX);
+  const end = DOC.view(document).clientWidth - (fixed ? 0 : scrollX);
 
   return (
     rect.left >= end &&
@@ -5773,7 +5773,7 @@ const missesBox = (rect: DOMRect, box: DOMRect): boolean =>
   rect.top >= box.bottom;
 
 const onScreen = (rect: DOMRect): boolean => {
-  const { clientHeight, clientWidth } = DOC.documentElement(document);
+  const { clientHeight, clientWidth } = DOC.view(document);
 
   return !missesBox(rect, new DOMRect(0, 0, clientWidth, clientHeight));
 };
@@ -6254,7 +6254,7 @@ const backsPage = (pin: Element, ctx: RuleContext): boolean => {
   const { height, width } = host.getBoundingClientRect();
 
   return (
-    width >= DOC.page(document).clientWidth - SLACK &&
+    width >= DOC.view(document).clientWidth - SLACK &&
     height >= ctx.win.innerHeight * PAGE_VIEWS &&
     ![...host.querySelectorAll(DIALOGS)].some(opens)
   );

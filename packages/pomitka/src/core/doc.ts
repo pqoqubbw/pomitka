@@ -105,9 +105,6 @@ const DOC = {
   head: (doc: Document): HTMLHeadElement | null => read(doc, "head"),
   page: (doc: Document): Element =>
     read<Element | null>(doc, "scrollingElement") ??
-    (read<string>(doc, "compatMode") === "BackCompat"
-      ? read<Element | null>(doc, "body")
-      : null) ??
     read<Element>(doc, "documentElement"),
   querySelector: <E extends Element = Element>(
     doc: Document,
@@ -131,6 +128,10 @@ const DOC = {
   styleSheets: (doc: Document): StyleSheetList => read(doc, "styleSheets"),
   timeline: (doc: Document): DocumentTimeline => read(doc, "timeline"),
   title: (doc: Document): string => read(doc, "title"),
+  view: (doc: Document): Element =>
+    (read<string>(doc, "compatMode") === "BackCompat"
+      ? read<Element | null>(doc, "body")
+      : null) ?? read<Element>(doc, "documentElement"),
   visibilityState: (doc: Document): DocumentVisibilityState =>
     read(doc, "visibilityState"),
 };

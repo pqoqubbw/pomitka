@@ -5255,10 +5255,11 @@ const pageStart = (wide: number, tall: number): number | null => {
 };
 
 const coversAlways = (box: Edges, text: DOMRect): boolean => {
-  const root = DOC.scrollingElement(document) ?? document.documentElement;
+  const root = DOC.page(document);
+  const view = DOC.view(document);
   const down = root.scrollTop;
-  const tall = Math.max(0, root.scrollHeight - root.clientHeight);
-  const wide = Math.max(0, root.scrollWidth - root.clientWidth);
+  const tall = Math.max(0, root.scrollHeight - view.clientHeight);
+  const wide = Math.max(0, root.scrollWidth - view.clientWidth);
   const start = pageStart(wide, tall);
 
   if (start === null) {
@@ -16192,7 +16193,7 @@ const closedMenu = (node: Element): boolean =>
   viewportHeld(node) && node.querySelector(FOCUSABLE) !== null;
 
 const passesOver = (rect: DOMRect, text: DOMRect): boolean => {
-  const { scrollHeight } = DOC.documentElement(document);
+  const { scrollHeight } = DOC.page(document);
   const top = text.top + scrollY;
   const past = top - Math.max(0, scrollHeight - innerHeight);
 
@@ -16598,9 +16599,7 @@ const loadsImage = (el: Element): boolean =>
     (node) => node.getClientRects().length === 0
   ) &&
   (IMAGE_TAG.test(tagOf(el)) ||
-    ["data-src", "poster", "src"].some((name) =>
-      PICTURE_FILE.test(attrOf(el, name) ?? "")
-    ));
+    PICTURE_FILE.test(attrOf(el, "poster") ?? attrOf(el, "src") ?? ""));
 
 const newUnloaded = (): Map<Node, Element[]> => new Map();
 
@@ -16923,7 +16922,35 @@ const reaches = (
   );
 };
 
-const hidTillLoad = (node: Element): boolean => {
+const shownPhotos = (
+  root: Node,
+  ctx: RuleContext
+): readonly HTMLImageElement[] => {
+  const known = ctx.pass(
+    "contrast:photos",
+    (): Map<Node, HTMLImageElement[]> => new Map()
+  );
+  const photos =
+    known.get(root) ??
+    (isRoot(root)
+      ? [...root.querySelectorAll("img")].filter(
+          (img) =>
+            !unloaded(img) &&
+            img.naturalWidth > STAND_IN &&
+            img.checkVisibility(SHOWN)
+        )
+      : []);
+
+  known.set(root, photos);
+
+  return photos;
+};
+
+const hidTillLoad = (
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
   const parent = flatParentOf(node);
 
   return (
@@ -16932,7 +16959,10 @@ const hidTillLoad = (node: Element): boolean => {
       : loadsImage(node)) &&
     namesSource(node) &&
     parent !== null &&
-    getComputedStyle(parent).visibility === "visible"
+    getComputedStyle(parent).visibility === "visible" &&
+    !shownPhotos(node.getRootNode(), ctx).some((img) =>
+      contains(rectOf(img, ctx), text)
+    )
   );
 };
 
@@ -16965,7 +16995,8 @@ const awaitsPicture = (
 
   const lies = (node: Element): boolean =>
     reaches(node, el, text, ctx) &&
-    (getComputedStyle(node).visibility === "visible" || hidTillLoad(node)) &&
+    (getComputedStyle(node).visibility === "visible" ||
+      hidTillLoad(node, text, ctx)) &&
     (node.contains(el)
       ? floor === null || floor.contains(node)
       : underText(node, el, floor));
@@ -16995,7 +17026,8 @@ const unloadedUnder = (
     (node) =>
       node !== el &&
       contains(rectOf(node, ctx), rect) &&
-      (getComputedStyle(node).visibility === "visible" || hidTillLoad(node))
+      (getComputedStyle(node).visibility === "visible" ||
+        hidTillLoad(node, rect, ctx))
   );
 
   if (waiting.length === 0) {

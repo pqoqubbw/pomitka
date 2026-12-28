@@ -48,12 +48,12 @@ const NEEDED = 4;
 const WEIGHT = 4;
 
 const viewportOf = (doc: Document): Box => {
-  const page = DOC.page(doc);
+  const view = DOC.view(doc);
 
   return {
-    bottom: page.clientHeight,
+    bottom: view.clientHeight,
     left: 0,
-    right: page.clientWidth,
+    right: view.clientWidth,
     top: 0,
   };
 };

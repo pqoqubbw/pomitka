@@ -6261,13 +6261,13 @@ const SWEEPING = { count: 0 };
 const SWEPT_IDLE: (() => void)[] = [];
 
 const viewOf = (): Box => {
-  const page = DOC.page(document);
+  const { clientHeight, clientWidth } = DOC.view(document);
 
   return {
-    height: page.clientHeight,
+    height: clientHeight,
     left: 0,
     top: 0,
-    width: page.clientWidth,
+    width: clientWidth,
   };
 };
 

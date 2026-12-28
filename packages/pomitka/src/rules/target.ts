@@ -491,7 +491,11 @@ const axisOf = (
 ): Axis | null => {
   const cuts = CLIPPING.has(overflow);
 
-  if (!(cuts || SCROLLING.has(overflow)) || viewportFlow(node)) {
+  if (
+    !(cuts || SCROLLING.has(overflow)) ||
+    node === DOC.documentElement(document) ||
+    (!cuts && viewportFlow(node))
+  ) {
     return null;
   }
 
@@ -2673,18 +2677,18 @@ const measuredView = (): Reading["view"] => {
     : {
         height: innerHeight,
         left: 0,
-        right: Math.min(innerWidth, DOC.page(document).clientWidth),
+        right: Math.min(innerWidth, DOC.view(document).clientWidth),
       };
 };
 
 const viewSize = (root: Element): Reading["view"] => {
-  const page = DOC.page(document);
+  const view = DOC.view(document);
   const key = [
     innerWidth,
     innerHeight,
     visualViewport?.width,
-    page.clientWidth,
-    page.clientHeight,
+    view.clientWidth,
+    view.clientHeight,
     root.getBoundingClientRect().width,
     devicePixelRatio,
   ].join(" ");

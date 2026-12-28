@@ -34,7 +34,8 @@ const pageScrolls = (doc: Document): boolean => {
   const page = DOC.page(doc);
 
   return (
-    !CLIPS.has(overflow) && page.scrollHeight - page.clientHeight >= MIN_RANGE
+    !CLIPS.has(overflow) &&
+    page.scrollHeight - DOC.view(doc).clientHeight >= MIN_RANGE
   );
 };
 
@@ -48,7 +49,7 @@ const moves = (el: Element): boolean =>
     );
 
 const covers = (el: Element, doc: Document): boolean => {
-  const { clientHeight, clientWidth } = DOC.documentElement(doc);
+  const { clientHeight, clientWidth } = DOC.view(doc);
   const rect = el.getBoundingClientRect();
 
   return (

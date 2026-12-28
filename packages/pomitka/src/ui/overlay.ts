@@ -3169,7 +3169,7 @@ const createOverlay = (
     const height =
       room.clientHeight - padTop - (leadingNumber(p.paddingBottom) || 0) * zoom;
     const natural = naturalTop(el, r, inset);
-    const viewportWidth = DOC.page(document).clientWidth;
+    const viewportWidth = DOC.view(document).clientWidth;
     const minX = Math.max(
       -r.left,
       Math.min(0, extent.left - r.left) - STICKY_PAD
@@ -3823,7 +3823,7 @@ const createOverlay = (
       list
     );
 
-    const width = span?.width ?? DOC.page(document).clientWidth;
+    const width = span?.width ?? DOC.view(document).clientWidth;
 
     return { entries: list, layer, place, sticky: null, width };
   };

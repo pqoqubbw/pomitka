@@ -34,13 +34,13 @@ const backgroundOf = (style: CSSStyleDeclaration): Rgba | null => {
 const coversPage = (el: Element, page: Element): boolean => {
   const rect = el.getBoundingClientRect();
   const top = rect.top + page.scrollTop;
+  const { clientHeight, clientWidth } = DOC.view(el.ownerDocument);
 
   return (
     rect.left <= EDGE &&
     top <= EDGE &&
-    rect.right >= page.clientWidth - EDGE &&
-    top + rect.height >=
-      Math.max(page.scrollHeight, page.clientHeight) - EDGE &&
+    rect.right >= clientWidth - EDGE &&
+    top + rect.height >= Math.max(page.scrollHeight, clientHeight) - EDGE &&
     !OUT_OF_FLOW.has(styleOf(el).position) &&
     el.checkVisibility(OPAQUE_OPTIONS)
   );

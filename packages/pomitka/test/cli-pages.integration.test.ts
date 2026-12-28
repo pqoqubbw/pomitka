@@ -183,37 +183,84 @@ describe.concurrent("pomitka cli with frames", () => {
   );
 });
 
-const SMALL_LINKS = `<html lang="en"><head><meta charset="utf-8"><title>no doctype</title>
-<style>
-  body { margin: 0; overflow-x: hidden; overflow-y: auto; }
-  p { height: 3000px; margin: 0; }
-  a { display: block; width: 64px; height: 18px; margin-bottom: 2px; font: 14px/18px Arial; }
-</style></head><body><p>words</p><a href="/about">About</a><a href="/contact">Contact</a>
-<script>
-  addEventListener("load", () => { scrollTo(0, 400); });
-</script></body></html>`;
+const SMALL_LINKS = '<a href="/about">About</a><a href="/contact">Contact</a>';
 
-describe.concurrent("pomitka cli without a doctype", () => {
+const linksPage = (css: string, body: string): string =>
+  `<html lang="en"><head><meta charset="utf-8"><title>links</title>
+<style>
+  body { margin: 0; }
+  a { display: block; width: 64px; height: 18px; margin-bottom: 2px; font: 14px/18px Arial; }
+  ${css}
+</style></head><body>${body}</body></html>`;
+
+const PAGES: Record<string, { found: string[]; html: string }> = {
+  "/closed": {
+    found: [],
+    html: `<!doctype html>${linksPage(
+      "body { height: 100vh; overflow: hidden; }",
+      `<p style="height:100vh;margin:0">words</p>${SMALL_LINKS}`
+    )}`,
+  },
+  "/column": {
+    found: ["target:certain About", "target:certain Contact"],
+    html: linksPage(
+      "html { overflow-y: scroll; } body { width: 300px; margin: 0 auto; overflow-x: hidden; }",
+      `<div style="margin-left:220px">${SMALL_LINKS}</div>`
+    ),
+  },
+  "/modal": {
+    found: ["dialog-scroll:improve"],
+    html: linksPage(
+      "",
+      '<p style="height:3000px;margin:0">words</p><div style="position:fixed;inset:0;background:rgb(0 0 0 / 50%)"><div role="dialog" aria-modal="true" aria-label="Offer" style="width:300px;margin:100px auto;padding:20px;background:#fff"><button type="button" style="font:16px Arial;height:40px">Close the offer</button></div></div>'
+    ),
+  },
+  "/scrolled": {
+    found: ["target:certain About", "target:certain Contact"],
+    html: linksPage(
+      "body { overflow-x: hidden; overflow-y: auto; }",
+      `<p style="height:3000px;margin:0">words</p>${SMALL_LINKS}<script>addEventListener("load", () => { scrollTo(0, 400); });</script>`
+    ),
+  },
+};
+
+const PAGE_RULES = new Set(["dialog-scroll", "target"]);
+
+describe.concurrent("pomitka cli and the size of the page", () => {
   it(
-    "finds small links on a page that is scrolled when the check starts",
+    "finds what a pointer can reach with and without a doctype",
     async () => {
-      const { port, server } = await serveFrames({ "/": SMALL_LINKS });
+      const paths = Object.keys(PAGES);
+      const { port, server } = await serveFrames(
+        Object.fromEntries(paths.map((path) => [path, PAGES[path]?.html ?? ""]))
+      );
 
       try {
         const checked = await runCli(
-          ["check", "--json", `http://127.0.0.1:${port}/`],
-          scratch("pomitka-quirks-")
+          [
+            "check",
+            "--json",
+            "--all",
+            ...paths.map((path) => `http://127.0.0.1:${port}${path}`),
+          ],
+          scratch("pomitka-page-size-")
         );
         const { reports } = JSON.parse(checked.stdout) as {
           reports: { issues: { rule: string; text: string; tier: string }[] }[];
         };
 
         expect(
-          (reports[0]?.issues ?? [])
-            .filter((issue) => issue.rule === "target")
-            .map((issue) => `${issue.text} ${issue.tier}`)
-            .toSorted()
-        ).toStrictEqual(["About certain", "Contact certain"]);
+          reports.map(({ issues }) =>
+            issues
+              .filter(({ rule }) => PAGE_RULES.has(rule))
+              .map(({ rule, text, tier }) =>
+                rule === "target"
+                  ? `${rule}:${tier} ${text}`
+                  : `${rule}:${tier}`
+              )
+              .toSorted()
+          )
+        ).toStrictEqual(paths.map((path) => PAGES[path]?.found));
       } finally {
         await new Promise<void>((resolve) => {
           server.close(() => {
