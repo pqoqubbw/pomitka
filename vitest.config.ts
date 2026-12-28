@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import type { ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -220,6 +220,15 @@ const serveHeld = (
   }
 };
 
+const keyFor = ({ headers }: IncomingMessage, name: string): string => {
+  const copied =
+    name.endsWith("-late-striped-png") &&
+    headers.origin !== undefined &&
+    headers.accept?.startsWith("image/") === true;
+
+  return `${headers["user-agent"] ?? ""} ${copied ? "copy-" : ""}${name}`;
+};
+
 const heldImages = (): Plugin => {
   const held = new Map<string, ServerResponse[]>();
   const released = new Set<string>();
@@ -248,7 +257,7 @@ const heldImages = (): Plugin => {
       server.middlewares.use((request, response, next) => {
         const { key: name = "", verb } =
           HELD_IMAGE.exec(request.url ?? "")?.groups ?? {};
-        const key = `${request.headers["user-agent"] ?? ""} ${name}`;
+        const key = keyFor(request, name);
 
         if (verb === "flaky") {
           const image = request.headers["sec-fetch-dest"] === "image";

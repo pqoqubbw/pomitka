@@ -1030,8 +1030,14 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the hidden photo covers the loaded one once it arrives, while the element shows its own words, not the photo it names",
   },
   {
-    expect: { "#g": "certain", "#t": "review" },
-    html: `<div style="position:relative;width:300px;height:200px;background:#fff"><video preload="none" src="/intro.mp4" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="g" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div>`,
+    expect: { "#t": "review" },
+    html: '<style>section { position: relative; width: 300px; } i::before { content: ""; position: absolute; inset: 0; background: #ddd; z-index: 2; }</style><section><i></i><p id="t" style="position:relative;margin:0;font:16px/24px Arial;color:#aaa;background:#fff">Low text here</p></section>',
+    name: "text under a loading plate that a pseudo-element draws",
+    why: "the plate rises over the text although its element sits below",
+  },
+  {
+    expect: { "#g": "certain", "#h": "certain", "#t": "review" },
+    html: `<div style="position:relative;width:300px;height:200px;background:#fff"><video preload="metadata" src="/__pomitka/hold/title-video" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video  style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="g" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video preload="none" src="/__pomitka/hold/hover-video" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="h" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div>`,
     name: "mia-bijoux.ca title over a video the page hides until it loads",
     why: "the video shows under the words once it has loaded, while a video without a source never does",
   },

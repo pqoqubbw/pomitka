@@ -12541,10 +12541,44 @@ const rangeHolds = (
 
 const SWEPT_MEDIA: ReadonlySet<string> = new Set([...PHOTOS, "canvas"]);
 
+const EMPTY_WORDS = /^(?:""|'')$/u;
+
+const showsPseudo = (style: CSSStyleDeclaration): boolean =>
+  !NO_CONTENT.has(style.content) &&
+  style.display !== "none" &&
+  style.position !== "static" &&
+  style.visibility === "visible" &&
+  style.opacity !== "0" &&
+  (paintsBox(style) || !EMPTY_WORDS.test(style.content));
+
+const liftsOver = (
+  node: Element,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean =>
+  mayHavePseudos(node, ctx) &&
+  !paintsAbove(node, el) &&
+  PSEUDOS.some((name) => {
+    const style = getComputedStyle(node, name);
+
+    return (
+      showsPseudo(style) &&
+      foreAbove(node, { last: name === "::after", style }, el)
+    );
+  }) &&
+  [...pseudoReach(node), rectOf(node, ctx)].some((rect) =>
+    intersects(rect, text)
+  );
+
 const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
   const beside = noted(holdsBeside({ ...whole, pile: newPile() }, ctx));
 
   return (node, style, shadow, away, spill, at) => {
+    if (liftsOver(node, whole.el, whole.text, ctx)) {
+      return false;
+    }
+
     const rect = at ?? whole.text;
     const drawn =
       shadow || spill !== undefined
@@ -12880,7 +12914,10 @@ const underOwnFloor = (
 
   return floor === null
     ? null
-    : (node) => sunkUnder(node, floor) && !paintsAbove(node, el);
+    : (node) =>
+        sunkUnder(node, floor) &&
+        !paintsAbove(node, el) &&
+        !liftsOver(node, el, text, ctx);
 };
 
 const floorsIn = (
@@ -16617,6 +16654,7 @@ const loadsImage = (el: Element): boolean =>
 const waitsToPlay = (video: HTMLVideoElement): boolean =>
   video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA &&
   video.error === null &&
+  (video.preload !== "none" || video.autoplay) &&
   (attrOf(video, "src") !== null || video.querySelector("source") !== null) &&
   Number(getComputedStyle(video).opacity) === 0;
 

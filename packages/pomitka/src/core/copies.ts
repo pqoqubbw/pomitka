@@ -5,12 +5,11 @@ import type { Size } from "./picture";
 import { servedTwice } from "./pixels";
 
 type Copy = {
-  bytes: number;
   done: boolean;
-  dropped: boolean;
   image: HTMLImageElement | null;
   late: boolean;
   release: () => void;
+  stop: AbortController;
   used: number;
   wakes: Set<() => void>;
 };
@@ -24,11 +23,11 @@ const LOADS: { active: number; waiting: (() => void)[] } = {
 
 const USERS = { count: 0 };
 
-const MAX_BYTES = 67_108_864;
-
 const MAX_LOADS = 16;
 
 const LOAD_MS = 6000;
+
+const GIVE_UP_MS = 30_000;
 
 const OLD_MS = 60_000;
 
@@ -73,24 +72,14 @@ const wakeAll = (copy: Copy): void => {
   }
 };
 
-const fits = (bytes: number): boolean =>
-  [...COPIES.values()].reduce((sum, copy) => sum + copy.bytes, bytes) <=
-  MAX_BYTES;
-
-const roomFor = (bytes: number): boolean => {
-  if (fits(bytes)) {
-    return true;
-  }
-
+const forgetOld = (): void => {
   const now = performance.now();
 
-  for (const [url, copy] of COPIES) {
-    if (copy.done && copy.used + OLD_MS < now) {
+  for (const [url, { done, used }] of COPIES) {
+    if (done && used + OLD_MS < now) {
       COPIES.delete(url);
     }
   }
-
-  return fits(bytes);
 };
 
 const linkTo = async (file: Blob): Promise<string> => {
@@ -127,17 +116,14 @@ const load = async (
 ): Promise<void> => {
   await turn();
 
-  const served = copy.dropped
-    ? NATIVE_PROMISE.resolve(null)
-    : servedTwice(url, referrer).catch(() => null);
+  const served = servedTwice(url, referrer, copy.stop.signal).catch(() => null);
 
   await NATIVE_PROMISE.race([served, sleep(LOAD_MS)]);
   endTurn();
 
   const bytes = await served;
 
-  if (bytes !== null && !copy.dropped && roomFor(bytes.length)) {
-    copy.bytes = bytes.length;
+  if (bytes !== null) {
     copy.image = await imageOf(bytes).catch(() => null);
   }
 
@@ -147,16 +133,16 @@ const load = async (
 
 const newCopy = (url: string, referrer: string): Copy => {
   const copy: Copy = {
-    bytes: 0,
     done: false,
-    dropped: false,
     image: null,
     late: false,
     release: holdRechecks(),
+    stop: new AbortController(),
     used: performance.now(),
     wakes: new Set(),
   };
 
+  forgetOld();
   COPIES.set(url, copy);
 
   window.setTimeout(() => {
@@ -165,6 +151,10 @@ const newCopy = (url: string, referrer: string): Copy => {
       wakeAll(copy);
     }
   }, LOAD_MS);
+
+  window.setTimeout(() => {
+    copy.stop.abort();
+  }, GIVE_UP_MS);
 
   void load(copy, url, referrer);
 
@@ -196,7 +186,7 @@ const copyOf = (
 
 const dropCopies = (): void => {
   for (const copy of COPIES.values()) {
-    copy.dropped = true;
+    copy.stop.abort();
     copy.wakes.clear();
     copy.release();
   }

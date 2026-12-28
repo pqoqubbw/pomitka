@@ -178,13 +178,17 @@ const fetchedBeside = async (
 
 const askFor = async (
   url: string,
-  init: RequestInit
+  init: RequestInit,
+  signal: AbortSignal | null = null
 ): Promise<Answer | null> => {
   if (NATIVE_FETCH === null || NATIVE_BYTES === null) {
     return await fetchedBeside(url, init);
   }
 
-  const response = await NATIVE_FETCH.call(globalThis, url, init);
+  const response = await NATIVE_FETCH.call(globalThis, url, {
+    ...init,
+    signal,
+  });
 
   return {
     bytes: async () => new Uint8Array(await NATIVE_BYTES.call(response)),

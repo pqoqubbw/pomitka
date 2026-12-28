@@ -960,6 +960,10 @@ const schemeOf = ({ colorScheme }: CSSStyleDeclaration): string | null => {
   return colorScheme !== "normal" && schemesFollowed() ? own : null;
 };
 
+const MESH = 8;
+
+const MESH_SLACK = 96;
+
 const LENGTH = /^(?<amount>[\d.]+)(?<unit>px|%)$/u;
 
 const stretchOf = (
@@ -1031,12 +1035,64 @@ const drawnIn = (
   };
 };
 
-const measured = async (img: HTMLImageElement): Promise<Size | null> => {
-  const bitmap = await createImageBitmap(img);
+const alphasOf = (
+  image: HTMLImageElement | ImageBitmap,
+  from: readonly [number, number],
+  size: Size
+): readonly number[] | "tainted" | null => {
+  const paint = scratch(MESH, MESH);
+
+  if (paint === null) {
+    return null;
+  }
 
   try {
-    return bitmap.width > 0 && bitmap.height > 0
-      ? [bitmap.width, bitmap.height]
+    paint.drawImage(image, ...from, ...size, 0, 0, MESH, MESH);
+
+    return [...paint.getImageData(0, 0, MESH, MESH).data].filter(
+      (_, at) => at % 4 === 3
+    );
+  } catch {
+    dropScratch();
+
+    return "tainted";
+  }
+};
+
+const drawnWhole = (
+  img: HTMLImageElement,
+  bitmap: ImageBitmap,
+  [wide, tall]: Size
+): boolean => {
+  if (img.naturalWidth === wide && img.naturalHeight === tall) {
+    return true;
+  }
+
+  const real = alphasOf(bitmap, [0, 0], [wide, tall]);
+
+  if (real === "tainted") {
+    return alphasOf(img, [wide - 1, tall - 1], [1, 1]) === "tainted";
+  }
+
+  const seen = alphasOf(img, [0, 0], [wide, tall]);
+
+  return (
+    real !== null &&
+    seen !== null &&
+    seen !== "tainted" &&
+    real.every((alpha, at) => Math.abs(alpha - (seen[at] ?? 0)) <= MESH_SLACK)
+  );
+};
+
+const measured = async (img: HTMLImageElement): Promise<Size | null> => {
+  const bitmap = await createImageBitmap(img);
+  const size: Size = [bitmap.width, bitmap.height];
+
+  try {
+    return bitmap.width > 0 &&
+      bitmap.height > 0 &&
+      drawnWhole(img, bitmap, size)
+      ? size
       : null;
   } finally {
     bitmap.close();
