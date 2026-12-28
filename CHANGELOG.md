@@ -133,6 +133,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` asks instead of failing a small link when a header icon goes to the same page but something may cover that icon. On lafeemaraboutee.fr the answer for a footer link changed on scroll.
 - Faded slides of a carousel that is ready to move, such as a Swiper row under an edge fade, get a question instead of a sure failure, unless the text fails without the fade too.
 - `link-in-text` no longer takes a text shadow for a cue when the text around the link has the same shadow. An old font smoothing trick puts one on the whole page, as on swiatksiazki.pl.
+- `contrast` judges only the part of a text that shows when a box cuts through it, as on a carousel slide at the edge of the page. It used to read the empty space past the edge too, and a white title over a dark photo on spigen.com failed at 1:1.
+- `contrast` keeps its answer for a text in a `content-visibility: auto` section after the section scrolls out of view. On lalsace.fr 39 texts in a scrolling list went from a failure back to a question.
 
 ## 0.0.4 (2026-12-26)
 

@@ -6962,9 +6962,10 @@ const spillsBefore = (node: Element, section: Element): boolean => {
 const pastLazy = (
   el: Element,
   rect: DOMRect,
-  harmless: Harmless | null
+  harmless: Harmless | null,
+  ctx: RuleContext
 ): Harmless | null => {
-  const section = outgrown(el, () => rect)?.section ?? skippedIn(el);
+  const section = outgrown(el, () => rect, ctx)?.section ?? skippedIn(el);
 
   if (section === null) {
     return harmless;
@@ -6988,7 +6989,7 @@ const overlapped = (
   spread: boolean,
   whole: boolean
 ): boolean => {
-  const harmless = pastLazy(el, full, given);
+  const harmless = pastLazy(el, full, given, ctx);
   const self = kinOf([el], inner, spread);
   const kin = kinWith(el, allowed, self);
   const index = indexOf(ctx);

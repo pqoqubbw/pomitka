@@ -421,6 +421,10 @@ describe("contrast in a section the browser has not laid out yet", () => {
       "with a slide past its side, as on airbus.com",
       `<div style="position: relative; overflow-x: auto; height: 700px; background: ${WHITE}"><p id="t" style="position: absolute; left: 110%; margin: 0; width: 200px; color: rgb(170, 170, 170)">What changes for you</p></div>`,
     ],
+    [
+      "with a list that scrolls on past its end, as on lalsace.fr",
+      `<div style="overflow-y: auto; height: 300px; background: ${WHITE}"><div style="height: 1200px"></div><p id="t" style="margin: 0; color: rgb(170, 170, 170)">What changes for you</p></div>`,
+    ],
   ])(
     "keeps failing words in a section %s, once it scrolls away",
     async (_name, html) => {

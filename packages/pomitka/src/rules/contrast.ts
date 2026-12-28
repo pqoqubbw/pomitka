@@ -302,8 +302,8 @@ import { note } from "../core/sheet";
 import {
   boxHolds,
   boxless,
-  mayResize,
   outgrown,
+  resizes,
   skippedIn,
   stretched,
 } from "../core/skipped";
@@ -17487,15 +17487,6 @@ const ownFloor = (
   return false;
 };
 
-const resizes = (section: Element, ctx: RuleContext): boolean => {
-  const known = ctx.pass("contrast:resizes", newLayered);
-  const resized = known.get(section) ?? mayResize(section);
-
-  known.set(section, resized);
-
-  return resized;
-};
-
 const picturesOf = (el: Element, ctx: RuleContext): Element[] => {
   const pictures: Element[] = [];
 
@@ -18036,7 +18027,7 @@ const asked = (found: Finding | null): Finding | null =>
 const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
   letGo(el, ctx);
 
-  const unlaid = outgrown(el, () => rectOf(el, ctx));
+  const unlaid = outgrown(el, () => rectOf(el, ctx), ctx);
 
   if (unlaid === null) {
     LAST.blocker = null;
