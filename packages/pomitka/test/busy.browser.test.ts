@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { holdRechecks } from "../src/core/later";
 import { createPomitka, flushOf } from "../src/instance";
@@ -29,6 +30,7 @@ const GRAY = "rgb(187, 187, 187)";
 const WALL_SETS = 125;
 const WALL_ROWS = 6000;
 const LOOP_ROWS = 8000;
+const MOVES_BOXES_MID_TASK = server.browser === "webkit";
 const SHADOW_CARDS = 40;
 const SWAY_PX = 40;
 const AWAY_PX = -900;
@@ -576,26 +578,29 @@ describe("a page that never settles", () => {
     expect([...found]).not.toContain("contrast certain");
   });
 
-  it("keeps a finding on faint text that a short loop carries out of view and back", async () => {
-    document.body.innerHTML = `<style>@keyframes climb { to { transform: translateY(-1400px) } } @keyframes spin { to { transform: rotate(360deg) } }</style><main style="height: 700px; overflow: hidden; background: #fff"><div style="position: relative; animation: climb 0.6s linear infinite">${'<i style="position: absolute; left: 320px; width: 5px; height: 5px; background: #eee"></i>'.repeat(LOOP_ROWS)}<i style="position: absolute; left: 500px; top: 300px; width: 20px; height: 20px; background: #abc; animation: spin 1s linear infinite"></i><p style="position: absolute; left: 20px; top: 700px; margin: 0; font: 16px/24px sans-serif; color: #ccc">Faint words</p></div></main>`;
+  it.runIf(MOVES_BOXES_MID_TASK)(
+    "keeps a finding on faint text that a short loop carries out of view and back",
+    async () => {
+      document.body.innerHTML = `<style>@keyframes climb { to { transform: translateY(-1400px) } } @keyframes spin { to { transform: rotate(360deg) } }</style><main style="height: 700px; overflow: hidden; background: #fff"><div style="position: relative; animation: climb 0.6s linear infinite">${'<i style="position: absolute; left: 320px; width: 5px; height: 5px; background: #eee"></i>'.repeat(LOOP_ROWS)}<i style="position: absolute; left: 500px; top: 300px; width: 20px; height: 20px; background: #abc; animation: spin 1s linear infinite"></i><p style="position: absolute; left: 20px; top: 700px; margin: 0; font: 16px/24px sans-serif; color: #ccc">Faint words</p></div></main>`;
 
-    const instance = createPomitka({ rules: [contrast] });
+      const instance = createPomitka({ rules: [contrast] });
 
-    live.push(instance);
+      live.push(instance);
 
-    await expect
-      .poll(() => tiersOf(instance).length, { timeout: FULL_CHECK_MS })
-      .toBe(1);
+      await expect
+        .poll(() => tiersOf(instance).length, { timeout: FULL_CHECK_MS })
+        .toBe(1);
 
-    const counts: number[] = [];
+      const counts: number[] = [];
 
-    for (let frame = 0; frame < MOVING_FRAMES; frame += 1) {
-      await nextFrame();
-      counts.push(tiersOf(instance).length);
+      for (let frame = 0; frame < MOVING_FRAMES; frame += 1) {
+        await nextFrame();
+        counts.push(tiersOf(instance).length);
+      }
+
+      expect(Math.min(...counts)).toBe(1);
     }
-
-    expect(Math.min(...counts)).toBe(1);
-  });
+  );
 
   it("keeps asking about text in a shadow root while a script moves it", async () => {
     document.body.innerHTML = `<main style="overflow: hidden; background: #fff"><div id="track" style="width: 340px"></div>${'<div style="background: #fafafa">row</div>'.repeat(ROWS)}</main>`;
