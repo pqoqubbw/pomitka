@@ -3152,8 +3152,9 @@ type Query = {
 };
 
 const below = (painter: Painter, query: Query): boolean =>
-  painter.order < query.after &&
-  ((painter.plain ??= plainOf(painter.style)) ||
+  query.after !== -1 &&
+  ((painter.order < query.after &&
+    (painter.plain ??= plainOf(painter.style))) ||
     (query.self !== undefined &&
       !painter.fore &&
       !paintsAbove(painter.el, query.self.el)));
@@ -4161,6 +4162,9 @@ const portAround = (
   return { block, port };
 };
 
+const pullOf = (margin: string): number =>
+  Math.min(0, leadingNumber(margin) || 0);
+
 const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   const around = portAround(pin, outer);
 
@@ -4174,7 +4178,8 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   const style = getComputedStyle(pin.el);
   const { top } = style;
   const { scroll } = port;
-  const room = range.bottom - own.bottom;
+  const room = range.bottom - own.bottom - pullOf(style.marginBottom);
+  const start = range.top + pullOf(style.marginTop);
   const floor =
     style.bottom === "auto" && leadingNumber(style.marginTop) >= 0
       ? flowFloor(pin.el, block)
@@ -4187,7 +4192,7 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
         ? room
         : Math.min(room, scroll + leadingNumber(top) - own.top + port.top)
     ),
-    up: Math.min(0, Math.max(range.top, floor ?? range.top) - own.top),
+    up: Math.min(0, Math.max(start, floor ?? start) - own.top),
   };
 };
 
@@ -5052,13 +5057,14 @@ const trackOf = (
 
   const own = pin.el.getBoundingClientRect();
   const track = block.getBoundingClientRect();
-  const { left, right } = getComputedStyle(pin.el);
+  const { left, marginBottom, marginTop, right } = getComputedStyle(pin.el);
   const aside = left === "auto" && right === "auto" ? own : track;
   const boxes = [boxOf(own), ...boxesIn(pin, index, seen, ctx)];
 
   return {
     bottom:
-      track.bottom +
+      track.bottom -
+      pullOf(marginBottom) +
       scrollY +
       Math.max(...boxes.map((box) => box.bottom - own.bottom)),
     left:
@@ -5070,7 +5076,10 @@ const trackOf = (
       scrollX +
       Math.max(...boxes.map((box) => box.right - own.right)),
     top:
-      track.top + scrollY + Math.min(...boxes.map((box) => box.top - own.top)),
+      track.top +
+      pullOf(marginTop) +
+      scrollY +
+      Math.min(...boxes.map((box) => box.top - own.top)),
   };
 };
 

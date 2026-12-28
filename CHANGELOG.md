@@ -153,6 +153,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks about text that all but matches its background when a photo behind it has yet to fade in, as on thefleececompany.com, where a banner shows its photo once it is scrolled to. White titles there were reported as 1:1.
 - `target` keeps one answer for a small link while a carousel moves the slide with a larger copy of that link in and out, as in the footer of doppelganger.it.
 - `aria-prohibited` fails `aria-label` on `picture`. The words belong in the `alt` of the `img` inside.
+- `contrast` and `non-text-contrast` see a sticky banner that a negative margin pulls up under a sticky header. The white menu and icons over the photo on esprit.com.co were reported as 1:1 against the white page.
+- `target` compares `z-index` when a link comes before the photo it sits on, so small category links on scuolainforma.news stay `certain` after the photo loads.
+- `target` keeps a question about a small link when the header folds away its larger copy, as on valkexclusief.nl.
 
 ## 0.0.4 (2026-12-26)
 

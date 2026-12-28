@@ -1006,4 +1006,29 @@ describe("targets", () => {
 
     scrollTo(0, 0);
   });
+
+  it.each([
+    [
+      "fails a small link that sits above a photo by its z-index (scuolainforma.news)",
+      "auto",
+      ["certain"],
+    ],
+    [
+      "asks about a small link when the photo is raised over it",
+      "2",
+      ["review"],
+    ],
+  ])("%s", async (_name, layer, want) => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 300px; height: 200px">
+        <a href="/pay" style="position: absolute; z-index: 1; left: 0; bottom: 0; width: 70px; height: 18px; background: #222"></a>
+        <a href="/story" style="position: absolute; z-index: ${layer}; inset: 0; background: #ccc"></a>
+      </div>`;
+
+    engine = await audit("aa", [target]);
+
+    expect([...engine.issues.values()].map(({ tier }) => tier)).toStrictEqual(
+      want
+    );
+  });
 });

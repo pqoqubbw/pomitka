@@ -2292,6 +2292,17 @@ describe("contrast on rows taken from real pages", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("esprit.com.co menu in a sticky header over a sticky banner pulled up under it", async () => {
+    document.body.innerHTML = `<section style="display: flow-root">
+      <div style="position: sticky; top: 0; z-index: 2"><p data-expect="contrast:review" style="position: absolute; left: 20px; top: 40px; margin: 0; color: rgb(255, 255, 255); font: 16px sans-serif">New arrivals</p></div>
+      <div style="display: flow-root; height: 3000px; margin-top: 125px"><div style="position: sticky; top: 0; z-index: 0; margin-top: -125px"><img alt="" src="${PHOTO_GRAY}" style="display: block; width: 400px; height: 300px"></div></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("goodreads.com checks text on a page whose Prototype 1.7 replaced Array.from and entries", async () => {
     document.body.innerHTML = `<section><div style="background: rgb(255, 255, 255); padding: 20px"><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153); font: 12px sans-serif">By creating an account, you agree to the Terms of Service</p></div></section>`;
     engine = await withPrototype(async () => await audit("aa", [contrast]));
