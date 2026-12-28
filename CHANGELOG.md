@@ -143,6 +143,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer asks about text under snow drawn on a canvas. Small shapes that keep falling count for nothing, as they already did when CSS moves them. Large or resting shapes still give a question. On faber.de 105 texts had one, and which texts did changed from load to load.
 - `contrast` asks about text over a photo element of the site's own, such as `<lazy-img data-src>`, that stays hidden until it loads. laura.ca showed 1:1 for white titles over photos that arrive on scroll.
 - `name` asks about a link that shows only on hover and holds nothing but an icon font character, as on printoteka.pl. It used to stay silent while the link was hidden.
+- `non-text-contrast` asks about an icon over a photo that the page keeps hidden until it loads. On koroshishop.com white hearts showed 1:1 for a second while the product cards slid in.
+- `target` finds small targets on a page without a doctype when the page is scrolled. It lost them after the first scroll. Other checks now get the right window and page size there too.
 
 ## 0.0.4 (2026-12-26)
 

@@ -217,7 +217,7 @@ const steps = function* steps(
   }
 
   const out: Finding[] = [];
-  const height = DOC.documentElement(ctx.doc).clientHeight;
+  const height = DOC.page(ctx.doc).clientHeight;
   const seen = new Set<Element>();
 
   for (const side of SIDES) {

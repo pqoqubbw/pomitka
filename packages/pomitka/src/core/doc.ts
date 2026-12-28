@@ -103,6 +103,12 @@ const DOC = {
     call(doc, "getElementsByTagNameNS", [namespace, tag]),
   hasFocus: (doc: Document): boolean => call(doc, "hasFocus", []),
   head: (doc: Document): HTMLHeadElement | null => read(doc, "head"),
+  page: (doc: Document): Element =>
+    read<Element | null>(doc, "scrollingElement") ??
+    (read<string>(doc, "compatMode") === "BackCompat"
+      ? read<Element | null>(doc, "body")
+      : null) ??
+    read<Element>(doc, "documentElement"),
   querySelector: <E extends Element = Element>(
     doc: Document,
     selector: string

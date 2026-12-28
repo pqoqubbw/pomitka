@@ -247,11 +247,11 @@ const evaluate = (raw: string, view: Viewport): number => {
 };
 
 const viewsOf = (ctx: RuleContext): Viewport[] => {
-  const html = DOC.documentElement(ctx.doc);
+  const page = DOC.page(ctx.doc);
 
   return [
     { height: ctx.win.innerHeight, width: ctx.win.innerWidth },
-    { height: html.clientHeight, width: html.clientWidth },
+    { height: page.clientHeight, width: page.clientWidth },
   ];
 };
 

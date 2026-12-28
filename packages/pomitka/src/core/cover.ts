@@ -4127,7 +4127,7 @@ const portAround = (
     return null;
   }
 
-  const root = DOC.documentElement(document);
+  const root = DOC.page(document);
   let port: Port = {
     bottom: root.clientHeight,
     moved: scrollY,
@@ -4208,7 +4208,7 @@ const pageTravel = (pin: Pinned, ctx: RuleContext): Travel | null => {
 
 const extentOf = (ctx: RuleContext): readonly [number, number] =>
   ctx.slice("cover:extent", () => {
-    const root = DOC.documentElement(document);
+    const root = DOC.page(document);
 
     return [
       Math.max(0, root.scrollWidth - ctx.win.innerWidth),
@@ -5705,7 +5705,7 @@ const pageSides = (): { left: number; right: number } | null => {
   const html = DOC.documentElement(document);
 
   return cutAcross(html)
-    ? { left: -scrollX, right: html.clientWidth - scrollX }
+    ? { left: -scrollX, right: DOC.page(document).clientWidth - scrollX }
     : null;
 };
 
@@ -5743,7 +5743,7 @@ const shelved = (el: Element, end: number): boolean => {
 
 const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
   const html = DOC.documentElement(document);
-  const end = html.clientWidth - (fixed ? 0 : scrollX);
+  const end = DOC.page(document).clientWidth - (fixed ? 0 : scrollX);
 
   return (
     rect.left >= end &&
@@ -6254,7 +6254,7 @@ const backsPage = (pin: Element, ctx: RuleContext): boolean => {
   const { height, width } = host.getBoundingClientRect();
 
   return (
-    width >= DOC.documentElement(document).clientWidth - SLACK &&
+    width >= DOC.page(document).clientWidth - SLACK &&
     height >= ctx.win.innerHeight * PAGE_VIEWS &&
     ![...host.querySelectorAll(DIALOGS)].some(opens)
   );
@@ -6406,10 +6406,7 @@ const clearPath = (
 
   const across = unstuckAcross(root)
     ? 0
-    : Math.max(
-        0,
-        DOC.documentElement(document).scrollWidth - query.ctx.win.innerWidth
-      );
+    : Math.max(0, DOC.page(document).scrollWidth - query.ctx.win.innerWidth);
 
   const clear = (top: number, height: number, own: boolean): boolean => {
     const box = inIsland(
@@ -6505,7 +6502,7 @@ const sweptBy = (
   }
 
   const fixed = outer === null && pin?.fixed === true;
-  const scroll = DOC.documentElement(document).scrollHeight - innerHeight;
+  const scroll = DOC.page(document).scrollHeight - innerHeight;
 
   return {
     ...box,

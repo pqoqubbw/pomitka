@@ -118,7 +118,7 @@ const coverOf = (target: Element, ctx: LiveContext): Cover | null => {
   }
 
   const rect = target.getBoundingClientRect();
-  const html = DOC.documentElement(ctx.doc);
+  const page = DOC.page(ctx.doc);
   const { top, scrolled } = portOf(target, ctx.doc);
   const content =
     rect.top + pixelsOf(style.borderTopWidth) + pixelsOf(style.paddingTop);
@@ -127,14 +127,14 @@ const coverOf = (target: Element, ctx: LiveContext): Cover | null => {
   if (
     scrolled <= 0 ||
     y < 0 ||
-    y >= html.clientHeight ||
+    y >= page.clientHeight ||
     rect.top < top - TOLERANCE
   ) {
     return null;
   }
 
   const left = Math.max(rect.left, 0);
-  const right = Math.min(rect.right, html.clientWidth);
+  const right = Math.min(rect.right, page.clientWidth);
   const span = Math.max(right - left, 0);
   let found: Cover | null = null;
 

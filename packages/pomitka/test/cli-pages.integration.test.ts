@@ -182,3 +182,46 @@ describe.concurrent("pomitka cli with frames", () => {
     TIMEOUT_MS
   );
 });
+
+const SMALL_LINKS = `<html lang="en"><head><meta charset="utf-8"><title>no doctype</title>
+<style>
+  body { margin: 0; overflow-x: hidden; overflow-y: auto; }
+  p { height: 3000px; margin: 0; }
+  a { display: block; width: 64px; height: 18px; margin-bottom: 2px; font: 14px/18px Arial; }
+</style></head><body><p>words</p><a href="/about">About</a><a href="/contact">Contact</a>
+<script>
+  addEventListener("load", () => { scrollTo(0, 400); });
+</script></body></html>`;
+
+describe.concurrent("pomitka cli without a doctype", () => {
+  it(
+    "finds small links on a page that is scrolled when the check starts",
+    async () => {
+      const { port, server } = await serveFrames({ "/": SMALL_LINKS });
+
+      try {
+        const checked = await runCli(
+          ["check", "--json", `http://127.0.0.1:${port}/`],
+          scratch("pomitka-quirks-")
+        );
+        const { reports } = JSON.parse(checked.stdout) as {
+          reports: { issues: { rule: string; text: string; tier: string }[] }[];
+        };
+
+        expect(
+          (reports[0]?.issues ?? [])
+            .filter((issue) => issue.rule === "target")
+            .map((issue) => `${issue.text} ${issue.tier}`)
+            .toSorted()
+        ).toStrictEqual(["About certain", "Contact certain"]);
+      } finally {
+        await new Promise<void>((resolve) => {
+          server.close(() => {
+            resolve();
+          });
+        });
+      }
+    },
+    TIMEOUT_MS
+  );
+});

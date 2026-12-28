@@ -162,8 +162,9 @@ const isOutside = (el: Element, found: DOMRect): boolean => {
   const pinned = escape === "fixed";
   const left = rect.left + (pinned ? 0 : scrollX);
   const top = rect.top + (pinned ? 0 : scrollY);
-  const width = pinned ? innerWidth : root.scrollWidth;
-  const height = pinned ? innerHeight : root.scrollHeight;
+  const page = DOC.page(document);
+  const width = pinned ? innerWidth : page.scrollWidth;
+  const height = pinned ? innerHeight : page.scrollHeight;
 
   return (
     left + rect.width <= 0 ||

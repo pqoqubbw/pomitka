@@ -16928,7 +16928,7 @@ const hidTillLoad = (node: Element): boolean => {
 
   return (
     (node instanceof HTMLImageElement
-      ? node.currentSrc === ""
+      ? node.currentSrc === "" || node.currentSrc.startsWith("data:")
       : loadsImage(node)) &&
     namesSource(node) &&
     parent !== null &&
@@ -16995,7 +16995,7 @@ const unloadedUnder = (
     (node) =>
       node !== el &&
       contains(rectOf(node, ctx), rect) &&
-      getComputedStyle(node).visibility === "visible"
+      (getComputedStyle(node).visibility === "visible" || hidTillLoad(node))
   );
 
   if (waiting.length === 0) {

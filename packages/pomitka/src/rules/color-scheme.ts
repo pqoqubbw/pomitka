@@ -31,24 +31,24 @@ const backgroundOf = (style: CSSStyleDeclaration): Rgba | null => {
   return parseColor(style.backgroundColor)?.rgba ?? null;
 };
 
-const coversPage = (el: Element, html: Element): boolean => {
+const coversPage = (el: Element, page: Element): boolean => {
   const rect = el.getBoundingClientRect();
-  const top = rect.top + html.scrollTop;
+  const top = rect.top + page.scrollTop;
 
   return (
     rect.left <= EDGE &&
     top <= EDGE &&
-    rect.right >= html.clientWidth - EDGE &&
+    rect.right >= page.clientWidth - EDGE &&
     top + rect.height >=
-      Math.max(html.scrollHeight, html.clientHeight) - EDGE &&
+      Math.max(page.scrollHeight, page.clientHeight) - EDGE &&
     !OUT_OF_FLOW.has(styleOf(el).position) &&
     el.checkVisibility(OPAQUE_OPTIONS)
   );
 };
 
-const wrapperOf = (el: Element, html: Element): Element | null => {
+const wrapperOf = (el: Element, page: Element): Element | null => {
   for (const child of el.children) {
-    if (!isStubbed(child) && coversPage(child, html)) {
+    if (!isStubbed(child) && coversPage(child, page)) {
       return child;
     }
   }
@@ -63,8 +63,9 @@ const canvasOf = (html: Element, body: Element | null): Rgba | null => {
     return root === null || root.a === 0 ? null : root;
   }
 
+  const page = DOC.page(html.ownerDocument);
   let shown = root;
-  let node = root.a > 0 ? wrapperOf(html, html) : body;
+  let node = root.a > 0 ? wrapperOf(html, page) : body;
 
   for (let depth = 0; node !== null && depth < MAX_WRAPPERS; depth += 1) {
     const style = styleOf(node);
@@ -77,7 +78,7 @@ const canvasOf = (html: Element, body: Element | null): Rgba | null => {
     shown = fill.a > 0 ? blend(fill, shown) : shown;
 
     node =
-      node !== body || coversPage(node, html) ? wrapperOf(node, html) : null;
+      node !== body || coversPage(node, page) ? wrapperOf(node, page) : null;
   }
 
   return shown.a === 0 ? null : shown;

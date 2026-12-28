@@ -31,8 +31,10 @@ const pageScrolls = (doc: Document): boolean => {
   const overflow =
     root === "visible" && body !== null ? styleOf(body).overflowY : root;
 
+  const page = DOC.page(doc);
+
   return (
-    !CLIPS.has(overflow) && html.scrollHeight - html.clientHeight >= MIN_RANGE
+    !CLIPS.has(overflow) && page.scrollHeight - page.clientHeight >= MIN_RANGE
   );
 };
 
