@@ -123,7 +123,7 @@ const copied = (
   img: HTMLImageElement,
   el: Element,
   ctx: RuleContext
-): ImageBitmap | "sampling" | null => {
+): HTMLImageElement | "sampling" | null => {
   const asked = new WeakRef(ctx);
 
   const wake = (): void => {
@@ -147,8 +147,6 @@ const copied = (
   );
 };
 
-const SEEN = new WeakMap<HTMLImageElement, WeakMap<Element, Film>>();
-
 const untainted = (
   img: HTMLImageElement,
   el: Element,
@@ -160,20 +158,14 @@ const untainted = (
   }
 
   const copy = copied(img, el, ctx);
-  const seen = SEEN.get(img) ?? new WeakMap<Element, Film>();
 
-  if (copy === "sampling") {
-    return seen.get(el) ?? "clear";
+  if (copy === null || copy === "sampling") {
+    return copy === null ? "sheer" : "clear";
   }
 
-  const read =
-    copy === null ? "sheer" : readAt(copy, place.object, place.region);
-  const film = read === "tainted" ? "sheer" : read;
+  const film = readAt(copy, place.object, place.region);
 
-  seen.set(el, film);
-  SEEN.set(img, seen);
-
-  return film;
+  return film === "tainted" ? "sheer" : film;
 };
 
 const filmOf = (

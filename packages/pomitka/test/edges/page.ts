@@ -1098,6 +1098,18 @@ const PLACEHOLDER: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "certain" },
+    html: '<style>#a::placeholder { color: #aaa; }</style><div style="height:60px;background:#000;color:#fff;position:relative;z-index:1">Free delivery on every order today</div><div style="position:relative;z-index:100;margin-top:-35px;padding:10px;background:#fff"><input id="a" aria-label="Search" placeholder="search" style="background:#f2f2f2;width:200px;height:32px"></div>',
+    name: "districenter.fr search field in a header that slides over the promo bar",
+    why: "the header paints over the bar with its own fill, 2.07:1",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a::placeholder { color: #aaa; }</style><div style="height:60px;background:#000;color:#fff;position:relative;z-index:2">Free delivery on every order today</div><div style="position:relative;z-index:1;margin-top:-35px;padding:10px;background:#fff"><input id="a" aria-label="Search" placeholder="search" style="background:#f2f2f2;width:200px;height:32px"></div>',
+    name: "search field in a header that slides under the promo bar",
+    why: "the bar paints over half of the placeholder",
+  },
+  {
+    expect: { "#a": "certain" },
     html: '<style>#a::placeholder { color: #aaa; }</style><input id="a" placeholder="search" style="background:#fff;width:200px;height:32px">',
     name: "light grey placeholder",
     why: "WCAG 1.4.3: 2.32:1",

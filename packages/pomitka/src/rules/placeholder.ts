@@ -49,6 +49,7 @@ import {
   reviewLine,
   suggestionOf,
   throughFaint,
+  underOwnFloor,
   unknownCard as contrastUnknownCard,
   value,
   PSEUDO_REASON,
@@ -399,7 +400,8 @@ const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
     ratio,
     data,
     best.walked,
-    ctx
+    ctx,
+    underOwnFloor(el, textRect, chain, ctx)
   );
 
   return finding && { ...finding, rule: RULE_ID };

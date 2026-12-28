@@ -12870,6 +12870,19 @@ const floorOf = (
     : { floor: null, group, inner: { floor, scope } };
 };
 
+const underOwnFloor = (
+  el: Element,
+  text: DOMRect,
+  chain: readonly Element[],
+  ctx: RuleContext
+): Harmless | null => {
+  const { floor } = floorOf(chain, text, ctx);
+
+  return floor === null
+    ? null
+    : (node) => sunkUnder(node, floor) && !paintsAbove(node, el);
+};
+
 const floorsIn = (
   chain: readonly Element[],
   at: number,
@@ -18725,6 +18738,7 @@ export {
   asReveal,
   barelyThere,
   throughFaint,
+  underOwnFloor,
   unloadedUnder,
   reviewLine,
   suggestionOf,

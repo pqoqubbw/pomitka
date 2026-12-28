@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
 
-import { holdRechecks } from "../src/core/later";
+import { holdRechecks, recheckLater } from "../src/core/later";
 import { createPomitka, flushOf } from "../src/instance";
 import type { Instance } from "../src/instance";
 import { contrast } from "../src/rules/contrast";
@@ -16,6 +16,8 @@ const FRAME_GAP_MS = 100;
 const SLOW_RULE_MS = 250;
 const HELD_CHECK = 5;
 const RENDER_MS = 80;
+const LONG_LOAD_MS = 1800;
+const PAST_LOAD_MS = 2200;
 const MOVING_CARDS = 400;
 const MOVING_FRAMES = 240;
 const STEP_PX = 45;
@@ -417,6 +419,52 @@ describe("a page that never settles", () => {
     } finally {
       window.clearInterval(ticker);
     }
+  });
+
+  it("waits for the check that a long load starts when it ends", async () => {
+    document.body.innerHTML = '<main><p id="late">text</p></main>';
+
+    const loads = { done: false, started: false };
+    const loading: Rule = {
+      check: (el, ctx) => {
+        if (el.id !== "late") {
+          return null;
+        }
+
+        if (!loads.started) {
+          loads.started = true;
+
+          const release = holdRechecks();
+
+          window.setTimeout(() => {
+            loads.done = true;
+            release();
+            recheckLater(ctx, 0, el);
+          }, LONG_LOAD_MS);
+        }
+
+        return loads.done ? { rule: "probe-load", tier: "review" } : null;
+      },
+      meta: {
+        family: "structure",
+        help: "",
+        id: "probe-load",
+        label: "probe",
+        level: "a",
+        source: "WCAG 2.2",
+        tier: "review",
+        title: "probe",
+        wcag: "1.3.1",
+      },
+      scope: "element",
+    };
+    const instance = createPomitka({ rules: [loading] });
+
+    live.push(instance);
+
+    await expect(instance.settled(PAST_LOAD_MS)).resolves.toBe(true);
+
+    expect(tiersOf(instance)).toStrictEqual(["probe-load review"]);
   });
 
   it("never fails text on cards that a script moves in every frame", async () => {

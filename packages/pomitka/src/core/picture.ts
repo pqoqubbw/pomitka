@@ -913,20 +913,18 @@ const framed = (box: Box, reach: Box): { inner: Box; frame: Box } => ({
   inner: { ...box, left: box.left - reach.left, top: box.top - reach.top },
 });
 
-type Sides = Pick<Source, "natural" | "tall" | "wide">;
-
-const tokenOf = (
-  { natural, tall, wide }: Sides,
+const frameIn = (
+  el: object,
+  source: Source,
   { box, reach, style }: { box: Box; reach: Box; style: CSSStyleDeclaration },
   stamp: string
-): string => {
+): Picture | "tainted" | null => {
   const { frame, inner } = framed(box, reach);
-
-  return [
+  const token = [
     stamp,
-    wide,
-    tall,
-    ...(natural ?? []),
+    source.wide,
+    source.tall,
+    ...(source.natural ?? []),
     inner.left,
     inner.top,
     inner.width,
@@ -936,20 +934,8 @@ const tokenOf = (
     frame.width,
     frame.height,
   ].join("|");
-};
 
-const frameIn = (
-  el: object,
-  source: Source,
-  place: { box: Box; reach: Box; style: CSSStyleDeclaration },
-  stamp: string
-): Picture | "tainted" | null => {
-  const { frame, inner } = framed(place.box, place.reach);
-  const token = tokenOf(source, place, stamp);
-
-  return keptIn(el, token, () =>
-    drawn(source, inner, place.style, frame, token)
-  );
+  return keptIn(el, token, () => drawn(source, inner, style, frame, token));
 };
 
 const schemeOf = ({ colorScheme }: CSSStyleDeclaration): string | null => {
@@ -1141,33 +1127,30 @@ const twinIn = (
   place: { box: Box; reach: Box; style: CSSStyleDeclaration },
   wake: (() => void) | undefined
 ): Picture | "sampling" | null => {
-  if (place.style.imageOrientation !== "from-image") {
-    return null;
-  }
-
-  const stamp = `${el.currentSrc}|twin`;
-  const sides: Sides = {
-    natural: [el.naturalWidth, el.naturalHeight],
-    tall: bitmap[1],
-    wide: bitmap[0],
-  };
-  const kept = KEPT.get(el)?.get(tokenOf(sides, place, stamp));
-
-  if (kept !== undefined) {
-    return kept === "tainted" ? null : kept;
-  }
-
-  const copy = copyOf(
-    { referrer: el.referrerPolicy, url: el.currentSrc },
-    bitmap,
-    wake
-  );
+  const copy =
+    place.style.imageOrientation === "from-image"
+      ? copyOf(
+          { referrer: el.referrerPolicy, url: el.currentSrc },
+          bitmap,
+          wake
+        )
+      : null;
 
   if (copy === null || copy === "sampling") {
     return copy;
   }
 
-  const copied = frameIn(el, { image: copy, ...sides }, place, stamp);
+  const copied = frameIn(
+    copy,
+    {
+      image: copy,
+      natural: [el.naturalWidth, el.naturalHeight],
+      tall: bitmap[1],
+      wide: bitmap[0],
+    },
+    place,
+    `${el.currentSrc}|twin`
+  );
 
   return copied === "tainted" ? null : copied;
 };

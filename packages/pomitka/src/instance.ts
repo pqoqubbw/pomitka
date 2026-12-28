@@ -154,6 +154,9 @@ const bodyless = (id: string, level: Target): Instance => {
   };
 };
 
+const mayOwe = (patient: boolean, stirred: boolean): boolean =>
+  patient && stirred;
+
 const createInstance = (
   given: PomitkaOptions,
   defaults: readonly Rule[],
@@ -255,6 +258,17 @@ const createInstance = (
     return engine.idle();
   };
 
+  const restBy = (deadline: number): Promise<void> | null => {
+    const left = deadline - performance.now();
+
+    return destroyed || left <= 0
+      ? null
+      : engine.rest(Math.min(SETTLE_POLL_MS, left));
+  };
+
+  const mustWait = (spare: boolean, patient: boolean): boolean =>
+    !patient && spare && engine.pending();
+
   const calmBy = async (
     deadline: number,
     patience: number,
@@ -265,19 +279,19 @@ const createInstance = (
     const patient = performance.now() < patience;
 
     if (engine.loading()) {
-      const left = deadline - performance.now();
+      const rest = restBy(deadline);
 
-      if (destroyed || left <= 0) {
+      if (rest === null) {
         return false;
       }
 
-      await engine.rest(Math.min(SETTLE_POLL_MS, left));
+      await rest;
 
       return await calmBy(
         deadline,
         patience,
         patient ? engine.stats.passes + 1 : after,
-        patient,
+        patient || spare,
         released
       );
     }
@@ -287,8 +301,9 @@ const createInstance = (
     }
 
     const now = holdsReleased();
-    const owed = patient && (spare || now !== released);
-    const done = engine.stats.passes >= after;
+    const owed = mayOwe(patient, spare || now !== released);
+    const last = mustWait(spare, patient);
+    const done = !last && engine.stats.passes >= after;
 
     if (done && !(owed && engine.pending())) {
       return true;
@@ -303,18 +318,18 @@ const createInstance = (
       return true;
     }
 
-    const left = deadline - performance.now();
+    const rest = restBy(deadline);
 
-    if (destroyed || left <= 0) {
+    if (rest === null) {
       return false;
     }
 
-    await engine.rest(Math.min(SETTLE_POLL_MS, left));
+    await rest;
 
     return await calmBy(
       deadline,
       patience,
-      done ? engine.stats.passes + 1 : after,
+      done || last ? engine.stats.passes + 1 : after,
       owed && !done,
       now
     );

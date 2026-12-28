@@ -148,6 +148,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges text over photos from another host on pages with more than 16 of them. Past that number the text went to review and stayed there, even when it had a verdict before.
 - `aria-allowed` reports attributes such as `aria-level` on `<label>` and `<legend>`, which take only global ARIA attributes.
 - `contrast` asks about text over a video that the page hides until it loads. On mia-bijoux.ca a white title showed 1:1 before the video came in.
+- `placeholder-contrast` reports a failing placeholder in a field with its own fill when the header or card around it lies over another block. It asked for a look because something might cover the field.
+- `settled()` waits for the check that follows a long load. When a photo took over 8 seconds, it resolved just before the question about the text on that photo came up.
 
 ## 0.0.4 (2026-12-26)
 

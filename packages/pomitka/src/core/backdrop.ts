@@ -7,7 +7,7 @@ import { leadingNumber } from "./number";
 import { bitmapOf, encoded, regionOf, rimAt, sampled, see } from "./picture";
 import type { Bounds, Box, Picture, Size, Source } from "./picture";
 import { pageCopy, soleUrl, stillAt, stillLoading } from "./pixels";
-import { hasShades, shadesOf } from "./shades";
+import { shadesOf } from "./shades";
 import type { Shades } from "./shades";
 
 type Layer = {
@@ -761,6 +761,12 @@ const backdropIn = (
     return placed;
   }
 
+  const source = sourceOf(url, image, { bitmap, wake });
+
+  if (source === null || source === "sampling") {
+    return source;
+  }
+
   const { axes, region } = placed;
   const { naturalHeight, naturalWidth } = image;
   const floor =
@@ -778,18 +784,6 @@ const backdropIn = (
     region.height,
     ...axes.flatMap((axis) => [axis.origin, axis.tile, axis.repeat]),
   ].join("|");
-
-  const kept = KEPT.get(el)?.get(token);
-
-  if (kept !== undefined) {
-    return kept;
-  }
-
-  const source = sourceOf(url, image, { bitmap, wake });
-
-  if (source === null || source === "sampling") {
-    return source;
-  }
 
   return madeIn(el, token, () =>
     pictureOf(
@@ -828,9 +822,7 @@ const rangeIn = (
     return null;
   }
 
-  const source = hasShades(url)
-    ? image
-    : sourceOf(url, image, { bitmap, wake });
+  const source = sourceOf(url, image, { bitmap, wake });
 
   if (source === null || source === "sampling") {
     return source;
