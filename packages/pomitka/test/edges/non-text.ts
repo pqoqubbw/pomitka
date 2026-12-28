@@ -1020,6 +1020,14 @@ const ICONS: readonly EdgeCase[] = [
     why: "logos are exempt",
   },
   {
+    expect: { "#t": "none" },
+    html: page(
+      `<a href="/integrations/acme" id="t" aria-label="Acme" style="${ICON_BUTTON}color:#eee"><span><span class="logo-svg">${SOLID}</span></span></a>`
+    ),
+    name: "link with a logo class around the picture (onesignal.com)",
+    why: "logos are exempt",
+  },
+  {
     expect: { "#t": "review" },
     html: page(
       `<a href="https://github.com/acme" id="t" aria-label="GitHub" style="${ICON_BUTTON}color:#ccc">${SOLID}</a>`

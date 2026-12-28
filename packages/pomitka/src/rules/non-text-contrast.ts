@@ -2293,13 +2293,27 @@ const isHome = (control: Element): boolean => {
   }
 };
 
-const logoLike = (control: Element, graphic: Element): boolean =>
-  isHome(control) ||
-  [control, graphic].some((node) =>
-    LOGO.test(
-      `${attrOf(node, "class") ?? ""} ${attrOf(node, "id") ?? ""} ${attrOf(node, "aria-label") ?? ""}`
-    )
-  );
+const LOGO_ATTRS = ["class", "id", "aria-label"];
+
+const logoLike = (control: Element, graphic: Element): boolean => {
+  if (isHome(control)) {
+    return true;
+  }
+
+  for (let at: Element | null = graphic; at; at = flatParentOf(at)) {
+    const node = at;
+
+    if (LOGO.test(LOGO_ATTRS.map((name) => attrOf(node, name)).join(" "))) {
+      return true;
+    }
+
+    if (at === control) {
+      return false;
+    }
+  }
+
+  return false;
+};
 
 const isOtherSite = (control: Element): boolean => {
   if (!(control instanceof HTMLAnchorElement)) {

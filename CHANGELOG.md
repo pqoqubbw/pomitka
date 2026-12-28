@@ -100,6 +100,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name` and `empty-heading` ask about a button, link or heading whose whole name is one letter that an icon font draws as a picture. The carousel arrows on yallakora.com are named "i" and "j".
 - `non-text-contrast` no longer fails an icon on a photo when the `<img>` has a background color of its own, the same as the box around it. On legalstart.fr white play buttons on dark photos were compared with the beige under the photos.
 - `contrast` treats a thin line drawn under a link like a real underline. When the line came from `::after` or a background and touched the tails of letters such as "p" and "g", it was asked about as text on that line, often at 1:1. nachhaltigwirtschaften.at draws its underlines this way.
+- `contrast` skips the page behind a popup when the page is locked with `position: fixed` on `<html>`. yespo.io got 35 needless questions and a false failure on the dimmed text.
+- `non-text-contrast` knows a logo by a class such as `logo-svg` on any element between the link and the picture, as on onesignal.com.
 
 ## 0.0.4 (2026-12-26)
 

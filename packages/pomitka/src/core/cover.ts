@@ -1787,6 +1787,9 @@ const walkOf = (el: Element, from: Walk, s: CSSStyleDeclaration): Walk => {
   return spill === walk.spill ? walk : { ...walk, spill };
 };
 
+const holdsPage = (el: Element): boolean =>
+  el === DOC.documentElement(document) || el === DOC.body(document);
+
 const islandWalk = (
   el: Element,
   pinned: Element | null,
@@ -2059,8 +2062,7 @@ const visit = (
   const walk = walkOf(el, from, s);
   const { spill } = walk;
 
-  const pinnedHere =
-    walk.pinned === null && pinsAt(s) && el !== DOC.body(document);
+  const pinnedHere = walk.pinned === null && pinsAt(s) && !holdsPage(el);
   const pinned = pinnedHere ? el : walk.pinned;
 
   if (pinnedHere) {
