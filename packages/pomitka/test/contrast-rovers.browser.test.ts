@@ -34,7 +34,7 @@ const page = (
   inside: string,
   { height = 200, top = 80 }: { height?: number; top?: number } = {}
 ): string => `
-  <div style="position: relative; margin-top: 640px; width: 400px; height: ${height}px; overflow: hidden; background: rgb(255, 255, 255)">
+  <div id="frame" style="position: relative; margin-top: 640px; width: 400px; height: ${height}px; overflow: hidden; background: rgb(255, 255, 255)">
     <div id="layer" style="position: absolute; left: 0; top: 0; width: 400px; overflow: hidden; ${layer}">${inside}</div>
     <div id="veil" style="position: absolute; inset: 0"></div>
     <p id="text" style="position: absolute; left: 20px; top: ${top}px; margin: 0; color: rgb(255, 255, 255); font: 16px/20px Arial">Our platform</p>
@@ -177,6 +177,96 @@ describe("a photo that a script moves with the scroll", () => {
     await vi.waitFor(async () => {
       await expect(answer()).resolves.toStrictEqual([]);
     }, 3000);
+  });
+
+  it.skipIf(!REPLAYS).each([
+    ["rgb(255, 255, 255)", []],
+    ["rgb(90, 90, 90)", ["certain"]],
+  ])(
+    "judges words in %s that get a dark plate while the photo moves",
+    async (color, want) => {
+      document.body.innerHTML = page("transform: translateY(0px)", NIGHT);
+      engine = await audit("aa", [contrast]);
+
+      await expect(along(["translateY(-300px)"])).resolves.toStrictEqual([
+        "review",
+      ]);
+
+      await scrolledBy(FAR_SCROLL * 2);
+      styled("#layer", "transform: translateY(-20px)");
+      styled("#text", `background: rgb(0, 0, 0); color: ${color}`);
+
+      await vi.waitFor(async () => {
+        await expect(answer()).resolves.toStrictEqual(want);
+      }, 3000);
+    }
+  );
+
+  it.each([
+    ["a solid layer covers it", "#veil", "background: rgb(255, 255, 255)"],
+    ["it is taken away", "#layer", "display: none"],
+    ["it is hidden", "#layer", "visibility: hidden"],
+    ["its frame lets it out", "#frame", "overflow: visible"],
+  ])(
+    "forgets the question about words beside the photo once %s",
+    async (_, target, css) => {
+      document.body.innerHTML = page("transform: translateY(150px)", DUSK);
+      styled("#text", "color: rgb(51, 51, 51)");
+      engine = await audit("aa", [contrast]);
+
+      await expect(answer()).resolves.toStrictEqual(["review"]);
+
+      styled(target, css);
+
+      await vi.waitFor(async () => {
+        await expect(answer()).resolves.toStrictEqual([]);
+      }, 3000);
+    }
+  );
+
+  it.skipIf(!REPLAYS)(
+    "forgets the question once an inner scroller moves on without the photo",
+    async () => {
+      document.body.innerHTML = `<div id="shell" style="height: 500px; overflow: auto">${page("transform: translateY(150px)", DUSK)}</div>`;
+      engine = await audit("aa", [contrast]);
+
+      const shell = document.querySelector("#shell");
+
+      shell?.scrollTo(0, 400);
+
+      for (const spot of [100, 50]) {
+        styled("#layer", `transform: translateY(${spot}px)`);
+        await answer();
+      }
+
+      styled("#layer", "transform: translateY(0px)");
+      await answer();
+      await sleep(EASED_MS);
+      shell?.scrollTo(0, 400 + FAR_SCROLL * 2);
+
+      await vi.waitFor(async () => {
+        await expect(answer()).resolves.toStrictEqual([]);
+      }, 3000);
+    }
+  );
+
+  it("does not listen to scrolls once the engine has stopped", async () => {
+    document.body.innerHTML = page("transform: translateY(150px)", DUSK);
+    styled("#text", "color: rgb(51, 51, 51)");
+    engine = await audit("aa", [contrast]);
+
+    await expect(answer()).resolves.toStrictEqual(["review"]);
+
+    engine.stop();
+    await scrolledBy(FAR_SCROLL);
+
+    const added = vi.spyOn(window, "addEventListener");
+
+    window.dispatchEvent(new Event("scroll"));
+    await sleep(SCROLL_QUIET_MS * 2);
+
+    expect(added).not.toHaveBeenCalled();
+    added.mockRestore();
   });
 
   it.skipIf(!REPLAYS).each(["translate(0px, 0px)", "none"])(

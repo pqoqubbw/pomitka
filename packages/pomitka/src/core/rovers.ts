@@ -6,10 +6,13 @@ type Seen = {
   found: Finding;
   key: string;
   layers: readonly WeakRef<Element>[];
+  look: string;
   scrolls: number;
   shown: boolean;
   spots: string;
+  x: number;
   y: number;
+  scrolled: number;
 };
 
 type Sight = {
@@ -51,6 +54,7 @@ const look = (): void => {
 
     if (
       live !== undefined &&
+      live.over?.() !== true &&
       text?.isConnected === true &&
       SEEN.get(live)?.has(text) === true
     ) {
@@ -90,20 +94,93 @@ const spotOf = (el: Element): string =>
 const spotsOf = (layers: readonly Element[]): string =>
   layers.map(spotOf).join(";");
 
-const dressOf = (el: Element, layers: readonly Element[]): string => {
-  const parts: string[] = [];
+const PICTURES = "img, video, canvas";
 
-  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
-    const { backgroundColor, backgroundImage, color, opacity } =
-      getComputedStyle(at);
+const lookOf = (el: Element): string => {
+  const {
+    backgroundColor,
+    backgroundImage,
+    color,
+    display,
+    filter,
+    opacity,
+    overflow,
+    visibility,
+    zIndex,
+  } = getComputedStyle(el);
 
-    parts.push(`${color} ${backgroundColor} ${backgroundImage} ${opacity}`);
+  return `${color} ${backgroundColor} ${backgroundImage} ${display} ${visibility} ${opacity} ${overflow} ${zIndex} ${filter}`;
+};
+
+const holderOf = (el: Element, layers: readonly Element[]): Element | null => {
+  let at = flatParentOf(el);
+
+  while (at !== null && !layers.every((layer) => at?.contains(layer))) {
+    at = flatParentOf(at);
   }
 
+  return at;
+};
+
+const aroundOf = (
+  el: Element,
+  layers: readonly Element[],
+  ctx: RuleContext
+): Element[] => {
+  const holder = holderOf(el, layers);
+  const around = new Set<Element>();
+
+  for (const from of [el, ...layers]) {
+    let inside = holder !== null && holder.contains(from);
+
+    for (let at: Element | null = from; at !== null; at = flatParentOf(at)) {
+      around.add(at);
+
+      if (inside && at !== from) {
+        for (const kid of at.children) {
+          if (ctx.isOwn(kid) !== true) {
+            around.add(kid);
+          }
+        }
+      }
+
+      inside &&= at !== holder;
+    }
+
+    for (const picture of from.querySelectorAll(PICTURES)) {
+      around.add(picture);
+    }
+  }
+
+  return [...around];
+};
+
+const sceneOf = (
+  el: Element,
+  layers: readonly Element[],
+  ctx: RuleContext
+): string => {
+  const looks = ctx.slice(
+    "rovers:looks",
+    (): Map<Element, string> => new Map()
+  );
+
+  return aroundOf(el, layers, ctx)
+    .map((at) => {
+      const known = looks.get(at) ?? lookOf(at);
+
+      looks.set(at, known);
+
+      return known;
+    })
+    .join(";");
+};
+
+const placeOf = (el: Element, layers: readonly Element[]): string => {
   const frame = layers[0]?.parentElement?.getBoundingClientRect();
   const { left, top } = el.getBoundingClientRect();
 
-  return `${parts.join(";")}|${Math.round(left - (frame?.left ?? 0))},${Math.round(top - (frame?.top ?? 0))}`;
+  return `${Math.round(left - (frame?.left ?? 0))},${Math.round(top - (frame?.top ?? 0))}`;
 };
 
 const onScreen = (el: Element): boolean => {
@@ -123,8 +200,19 @@ const layersOf = ({ layers }: Seen): readonly Element[] | null => {
 const drivenByScroll = ({ scrolls }: Seen): boolean =>
   SCROLLS.count !== scrolls || performance.now() - SCROLLS.at < EASED_MS;
 
-const heldStill = (el: Element, { shown, y }: Seen): boolean =>
-  shown && Math.abs(window.scrollY - y) >= FAR_SCROLL && onScreen(el);
+const heldStill = (
+  el: Element,
+  { scrolled: by, shown, x, y }: Seen
+): boolean => {
+  const { left, top } = el.getBoundingClientRect();
+  const far = Math.max(
+    Math.abs(left - x),
+    Math.abs(top - y),
+    Math.abs(window.scrollY - by)
+  );
+
+  return shown && far >= FAR_SCROLL && onScreen(el);
+};
 
 const steadied = (
   el: Element,
@@ -136,20 +224,31 @@ const steadied = (
   const before = seen.get(el);
 
   const keep = (kept: Finding, rovers: readonly Element[]): Finding => {
+    const { left, top } = el.getBoundingClientRect();
+
     seen.set(el, {
       found: kept,
-      key: `${key}|${dressOf(el, rovers)}`,
+      key: `${key}|${placeOf(el, rovers)}`,
       layers: rovers.map((layer) => new WeakRef(layer)),
+      look: sceneOf(el, rovers, ctx),
+      scrolled: window.scrollY,
       scrolls: SCROLLS.count,
       shown: onScreen(el),
       spots: spotsOf(rovers),
-      y: window.scrollY,
+      x: left,
+      y: top,
     });
 
     watch(el, ctx);
 
     return kept;
   };
+
+  if (found?.tier === "certain") {
+    seen.delete(el);
+
+    return found;
+  }
 
   if (pending) {
     return before?.found ?? found;
@@ -165,7 +264,7 @@ const steadied = (
 
   const rovers = layersOf(before);
 
-  if (rovers !== null) {
+  if (rovers !== null && before.look === sceneOf(el, rovers, ctx)) {
     const moved = spotsOf(rovers) !== before.spots;
 
     if (moved && drivenByScroll(before)) {
@@ -174,7 +273,7 @@ const steadied = (
 
     if (
       !moved &&
-      before.key === `${key}|${dressOf(el, rovers)}` &&
+      before.key === `${key}|${placeOf(el, rovers)}` &&
       !heldStill(el, before)
     ) {
       return before.found;
