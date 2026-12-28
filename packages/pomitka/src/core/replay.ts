@@ -10487,19 +10487,24 @@ const ENDLESS = 1e6;
 const ends = (flow: string, ranges: boolean): boolean =>
   flow !== "visible" && !(ranges && SCROLLABLE.has(flow));
 
+const insideOf = (
+  size: number,
+  whole: number,
+  inner: number,
+  edge: number
+): { from: number; size: number } => {
+  const scale = whole === 0 ? 1 : size / whole;
+
+  return { from: edge * scale, size: size - (whole - inner) * scale };
+};
+
 const limitsOf = (
   el: Element,
   place: { frame: Frame | null; slip: Point }
 ): Box | null => {
   const style = getComputedStyle(el);
-  const { frame, slip } = place;
-  const askew =
-    frame !== null &&
-    frame.turn !== 0 &&
-    el !== frame.el &&
-    el.contains(frame.el);
 
-  if (portal(el) || !clips(style) || askew) {
+  if (portal(el) || !clips(style)) {
     return null;
   }
 
@@ -10508,14 +10513,19 @@ const limitsOf = (
     shut || ends(style.overflowX, el.scrollWidth > el.clientWidth + 1);
   const down =
     shut || ends(style.overflowY, el.scrollHeight > el.clientHeight + 1);
-  const box = flatRect(el.getBoundingClientRect(), frame, slip);
-  const zoom = zoomIn(el, box);
+  const box = flatRect(el.getBoundingClientRect(), place.frame, place.slip);
+  const [wide, tall] =
+    el instanceof HTMLElement
+      ? [el.offsetWidth, el.offsetHeight]
+      : [box.width, box.height];
+  const x = insideOf(box.width, wide, el.clientWidth, widthOf(style, "left"));
+  const y = insideOf(box.height, tall, el.clientHeight, widthOf(style, "top"));
 
   return {
-    height: down ? el.clientHeight * zoom : ENDLESS * 2,
-    left: across ? box.left + widthOf(style, "left") * zoom : -ENDLESS,
-    top: down ? box.top + widthOf(style, "top") * zoom : -ENDLESS,
-    width: across ? el.clientWidth * zoom : ENDLESS * 2,
+    height: down ? y.size : ENDLESS * 2,
+    left: across ? box.left + x.from : -ENDLESS,
+    top: down ? box.top + y.from : -ENDLESS,
+    width: across ? x.size : ENDLESS * 2,
   };
 };
 
@@ -10545,10 +10555,13 @@ const cropped = (
   lines: readonly Line[],
   place: { frame: Frame | null; slip: Point }
 ): readonly Line[] => {
+  const { frame } = place;
+  const turned =
+    frame === null || frame.turn === 0 ? 0 : chain.indexOf(frame.el);
   let free: Free = "";
   let seen = lines;
 
-  for (const el of chain.toReversed()) {
+  for (const el of chain.slice(turned).toReversed()) {
     const style = getComputedStyle(el);
 
     if (drags(el, style)) {

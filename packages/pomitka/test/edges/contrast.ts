@@ -1018,6 +1018,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the loader shows the photo once the card scrolls into view",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazy not-loaded" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
+    name: "caption over a hidden photo whose loader marks it as not loaded",
+    why: "the class ends in loaded but says the photo is still to come",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazyloaded block" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
     name: "caption over a photo that stays hidden after its lazy loader is done",

@@ -565,6 +565,56 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("reads the last line at the bottom of a long page with a fractional width", async () => {
+    const strip = painted((paint) => {
+      paint.fillStyle = "rgb(20, 20, 20)";
+      paint.fillRect(0, 0, 400, 84);
+      paint.fillStyle = "rgb(240, 240, 240)";
+      paint.fillRect(0, 84, 400, 16);
+    });
+
+    document.body.innerHTML = `<div style="position: relative; width: 360.5px; height: 9000px; overflow-x: hidden"><div style="position: absolute; left: 0; bottom: 0; width: 100%; height: 100px"><img alt="" src="${strip}" style="${FILL}"><div style="${FILL}; background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0))"></div><p id="t" ${wanted("contrast:review")} style="position: absolute; left: 4px; bottom: 0; margin: 0; font: 16px/24px Arial; color: ${WHITE}">Menu<br>Home</p></div></div>`;
+    engine = await audit("aa", [contrast]);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each(["host", "slot"])(
+    "reads all of a title on a turned banner cut by the %s of a shadow root",
+    async (cutter) => {
+      const cut =
+        "display: block; position: relative; overflow: hidden; width: 900px; height: 480px";
+      const strip = painted((paint) => {
+        paint.fillStyle = "rgb(240, 240, 240)";
+        paint.fillRect(0, 0, 400, 20);
+        paint.fillStyle = "rgb(20, 20, 20)";
+        paint.fillRect(0, 20, 400, 80);
+      });
+      const slide = `<div style="position: absolute; left: 60px; top: 30px; width: 500px; height: 125px; transform: rotate(-5deg)"><img alt="" src="${strip}" style="${FILL}"><div style="${FILL}; background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0))"></div><p style="position: absolute; left: 4px; top: 8px; ${LINE}; color: ${WHITE}">Spring sale<br>All week long</p></div>`;
+      const host = document.createElement("div");
+
+      document.body.replaceChildren(host);
+
+      const root = host.attachShadow({ mode: "open" });
+
+      if (cutter === "host") {
+        host.style.cssText = cut;
+        root.innerHTML = slide;
+      } else {
+        root.innerHTML = `<div style="${cut}"><slot></slot></div>`;
+        host.innerHTML = slide;
+      }
+
+      engine = await audit("aa", [contrast]);
+      await replayed(engine);
+
+      expect(
+        [...engine.issues.values()].map((issue) => issue.tier)
+      ).toStrictEqual(["review"]);
+    }
+  );
+
   it("bounds a fine pattern scaled down slightly by the ringing of a Lanczos filter, which Firefox paints well past the darkest and lightest pixels of the image", async () => {
     document.body.innerHTML = `<section>
       ${shown(checker(150, 230), "width: 392px; height: 98px; object-fit: fill", "ringing", "rgb(0, 0, 0)")}

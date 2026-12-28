@@ -25,13 +25,9 @@ const WORD = /\p{L}{2}/u;
 
 const MAX_TEXTS = 2000;
 
-const fontsOfWords = (): ReadonlySet<string> => {
+const fontsOfWords = (root: Node): ReadonlySet<string> => {
   const fonts = new Set<string>();
-  const walker = DOC.createTreeWalker(
-    document,
-    DOC.documentElement(document),
-    NodeFilter.SHOW_TEXT
-  );
+  const walker = DOC.createTreeWalker(document, root, NodeFilter.SHOW_TEXT);
   let seen = 0;
 
   for (
@@ -50,12 +46,26 @@ const fontsOfWords = (): ReadonlySet<string> => {
   return fonts;
 };
 
-const isOwnFont = (family: string, ctx: RuleContext): boolean => {
+const newFonts = (): Map<Node, ReadonlySet<string>> => new Map();
+
+const setsWords = (name: string, el: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("icon-font:words", newFonts);
+
+  return [...new Set([document, el.getRootNode()])].some((root) => {
+    const fonts = known.get(root) ?? fontsOfWords(root);
+
+    known.set(root, fonts);
+
+    return fonts.has(name);
+  });
+};
+
+const isOwnFont = (el: Element, family: string, ctx: RuleContext): boolean => {
   const name = firstOf(family);
 
   return (
     [...DOC.fonts(document)].some((face) => firstOf(face.family) === name) &&
-    !ctx.pass("icon-font:words", fontsOfWords).has(name)
+    !setsWords(name, el, ctx)
   );
 };
 
@@ -65,7 +75,7 @@ const drawsLetter = (el: Element, letter: string, ctx: RuleContext): boolean =>
 
     return (
       content.replace(QUOTES, "").toLowerCase() === letter.toLowerCase() &&
-      (isIconFont(fontFamily) || isOwnFont(fontFamily, ctx))
+      (isIconFont(fontFamily) || isOwnFont(el, fontFamily, ctx))
     );
   });
 

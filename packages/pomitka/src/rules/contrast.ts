@@ -16428,7 +16428,7 @@ const namesSource = (el: Element): boolean =>
 
 const LAZY_CLASS = /(?:^|\s)lazy(?:-?load(?:ing)?)?(?:\s|$)/u;
 
-const LAZY_DONE = /(?:^|\s)(?:\S*loaded|entered)(?:\s|$)/u;
+const LAZY_DONE = /(?:^|\s)(?:(?:image|img|is|lazy|ll)[-_]*)?loaded(?:\s|$)/u;
 
 const standsIn = (img: HTMLImageElement): boolean =>
   img.currentSrc.startsWith("data:") &&
