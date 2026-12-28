@@ -1132,6 +1132,18 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "data-bg names a picture the box does not show yet",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:600px;height:200px;background:#fff"><picture data-img-src="/match.jpg" data-img-alt="" style="position:absolute;inset:0"></picture><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fff">Next games</h2></div>`,
+    name: "fcbarcelona.es heading over an empty picture a script fills on scroll",
+    why: "data-img-src names the photo that will lie under the words",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="position:relative;width:600px;height:200px;background:#fff"><picture data-ratio="16:9" style="position:absolute;inset:0"></picture><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#ccc">Next games</h2></div>`,
+    name: "heading over an empty picture that names no photo",
+    why: "nothing says a photo will come",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<div style="position:relative;width:600px;height:200px;background:#fbf3e0"><img alt="" data-src="/a.jpg" style="position:absolute;inset:0;width:100%;height:100%;opacity:0"><h2 id="t" style="position:relative;margin:0;font:30px Arial;background:#fff;color:#ccc">Essay title</h2></div>`,
     name: "heading on its own fill over a photo that loads on scroll",

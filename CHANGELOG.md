@@ -118,6 +118,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks instead of failing text over a photo that a script slides under it, such as a parallax photo or a slider background. Its answer depended on how far the page was scrolled. On aimotive.com a white title over the photo failed at 1.72:1 in some positions and not in others.
 - `contrast` keeps asking while such a photo moves with the scroll, once it has shown a part the text is hard to read on. Before, the question came and went. It asks no more once the page scrolls on without the photo or the styles around it change.
 - `contrast` stays quiet about text on a rounded button with its own solid fill beside a moving photo, and about text outside the slider that cuts the photo off. On the-ozone-project.com and aimotive.com such text was asked about for a moment and then not.
+- `target` keeps one answer for a small link while a sticky header folds on scroll. The header menu on illvet.se holds full-size links to the same pages, and 26 small links lower down turned into findings whenever the menu slid away.
+- `contrast` asks about text over an empty `<picture>` that names its photo in a `data-*` attribute, as on fcbarcelona.es. White text there failed at 1:1 until a script loaded the photo.
 
 ## 0.0.4 (2026-12-26)
 

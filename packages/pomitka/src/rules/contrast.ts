@@ -16468,6 +16468,8 @@ const unfilled = (el: Element): boolean => {
   return backgroundImage === "none" || backgroundImage.includes('url("data:');
 };
 
+const EMPTY_PICTURES = "picture:not(:has(img))";
+
 const newUnloaded = (): Map<Node, Element[]> => new Map();
 
 const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
@@ -16479,6 +16481,7 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
       ? [
           ...[...root.querySelectorAll("img")].filter(unloaded),
           ...[...root.querySelectorAll(LAZY_FILLS)].filter(unfilled),
+          ...[...root.querySelectorAll(EMPTY_PICTURES)].filter(namesSource),
         ]
       : [];
 
