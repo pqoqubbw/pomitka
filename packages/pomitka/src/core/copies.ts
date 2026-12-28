@@ -116,6 +116,10 @@ const load = async (
 ): Promise<void> => {
   await turn();
 
+  window.setTimeout(() => {
+    copy.stop.abort();
+  }, GIVE_UP_MS);
+
   const served = servedTwice(url, referrer, copy.stop.signal).catch(() => null);
 
   await NATIVE_PROMISE.race([served, sleep(LOAD_MS)]);
@@ -151,10 +155,6 @@ const newCopy = (url: string, referrer: string): Copy => {
       wakeAll(copy);
     }
   }, LOAD_MS);
-
-  window.setTimeout(() => {
-    copy.stop.abort();
-  }, GIVE_UP_MS);
 
   void load(copy, url, referrer);
 

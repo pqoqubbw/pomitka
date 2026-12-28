@@ -106,7 +106,7 @@ const untouchedFixtures = (): Plugin => ({
 });
 
 const HELD_IMAGE =
-  /^\/__pomitka\/(?<verb>hold|release|flaky|fickle|reset)\/(?<key>[\w-]+)$/u;
+  /^\/__pomitka\/(?<verb>hold|open|release|flaky|fickle|reset)\/(?<key>[\w-]+)$/u;
 
 const HELD_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16"></svg>';
@@ -229,6 +229,9 @@ const keyFor = ({ headers }: IncomingMessage, name: string): string => {
   return `${headers["user-agent"] ?? ""} ${copied ? "copy-" : ""}${name}`;
 };
 
+const openCount = (waiting: readonly ServerResponse[] = []): string =>
+  String(waiting.filter(({ closed }) => !closed).length);
+
 const heldImages = (): Plugin => {
   const held = new Map<string, ServerResponse[]>();
   const released = new Set<string>();
@@ -292,6 +295,12 @@ const heldImages = (): Plugin => {
           } else {
             held.set(key, [...(held.get(key) ?? []), response]);
           }
+
+          return;
+        }
+
+        if (verb === "open") {
+          response.end(openCount(held.get(key)));
 
           return;
         }

@@ -23,6 +23,12 @@ const release = async (key: string): Promise<void> => {
   await fetch(`/__pomitka/release/copy-${key}`);
 };
 
+const openOf = async (key: string): Promise<string> => {
+  const answer = await fetch(`/__pomitka/open/copy-${key}`);
+
+  return await answer.text();
+};
+
 const stateOf = (
   photo: { referrer: string; url: string },
   wake?: () => void
@@ -59,6 +65,21 @@ describe("copies of photos from another origin", () => {
     await expect.poll(() => wake.mock.calls.length, SOON).toBe(2);
 
     expect(stateOf(photo)).toBe("image");
+  });
+
+  it("ends the download of a photo when the last engine stops", async () => {
+    const leave = joinCopies();
+    const key = late();
+
+    leaves.push(leave);
+
+    expect(stateOf(photoAt(key))).toBe("sampling");
+
+    await expect.poll(async () => await openOf(key), SOON).toBe("1");
+
+    leave();
+
+    await expect.poll(async () => await openOf(key), SOON).toBe("0");
   });
 
   it("lets go of every photo when the last engine stops", async () => {

@@ -12541,44 +12541,25 @@ const rangeHolds = (
 
 const SWEPT_MEDIA: ReadonlySet<string> = new Set([...PHOTOS, "canvas"]);
 
-const EMPTY_WORDS = /^(?:""|'')$/u;
-
-const showsPseudo = (style: CSSStyleDeclaration): boolean =>
-  !NO_CONTENT.has(style.content) &&
-  style.display !== "none" &&
-  style.position !== "static" &&
-  style.visibility === "visible" &&
-  style.opacity !== "0" &&
-  (paintsBox(style) || !EMPTY_WORDS.test(style.content));
-
-const liftsOver = (
-  node: Element,
-  el: Element,
-  text: DOMRect,
-  ctx: RuleContext
-): boolean =>
-  mayHavePseudos(node, ctx) &&
-  !paintsAbove(node, el) &&
-  PSEUDOS.some((name) => {
+const barePseudos = (node: Element, ctx: RuleContext): boolean =>
+  !mayHavePseudos(node, ctx) ||
+  PSEUDOS.every((name) => {
     const style = getComputedStyle(node, name);
 
     return (
-      showsPseudo(style) &&
-      foreAbove(node, { last: name === "::after", style }, el)
+      NO_CONTENT.has(style.content) ||
+      style.display === "none" ||
+      (wordless(style) &&
+        !paintsBox(style) &&
+        !outlines(style) &&
+        style.animationName === "none")
     );
-  }) &&
-  [...pseudoReach(node), rectOf(node, ctx)].some((rect) =>
-    intersects(rect, text)
-  );
+  });
 
 const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
   const beside = noted(holdsBeside({ ...whole, pile: newPile() }, ctx));
 
   return (node, style, shadow, away, spill, at) => {
-    if (liftsOver(node, whole.el, whole.text, ctx)) {
-      return false;
-    }
-
     const rect = at ?? whole.text;
     const drawn =
       shadow || spill !== undefined
@@ -12917,7 +12898,7 @@ const underOwnFloor = (
     : (node) =>
         sunkUnder(node, floor) &&
         !paintsAbove(node, el) &&
-        !liftsOver(node, el, text, ctx);
+        barePseudos(node, ctx);
 };
 
 const floorsIn = (

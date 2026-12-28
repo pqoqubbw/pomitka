@@ -149,7 +149,6 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `aria-allowed` reports attributes such as `aria-level` on `<label>` and `<legend>`, which take only global ARIA attributes.
 - `contrast` asks about text over a video that the page hides until it loads. On mia-bijoux.ca a white title showed 1:1 before the video came in.
 - `placeholder-contrast` reports a failing placeholder in a field with its own fill when the header or card around it lies over another block. It asked for a look because something might cover the field.
-- `contrast` asks when a `::before` or `::after` of a neighbor rises over the text or the placeholder, such as the scrim of an open menu. It used to look only at the neighbor itself.
 - `contrast` asks about text over a photo whose file sets a print density in its metadata. Chrome draws such a photo at another scale than pomitka expected, and white text on a dark one was reported as 1:1.
 
 ## 0.0.4 (2026-12-26)
