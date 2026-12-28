@@ -3780,6 +3780,8 @@ const skipsText = (
 
 const ENTRY = 1;
 
+type Sides = { left: number; right: number };
+
 const ridesAcross = (el: Element, ctx: RuleContext): boolean => {
   const drift = driftOf(el, ctx);
 
@@ -17467,59 +17469,75 @@ const failsGrown = (el: Element, ctx: RuleContext): Finding | null => {
   }
 };
 
-const ridesPast = (
-  chain: readonly Element[],
-  text: DOMRect,
-  ctx: RuleContext
-): { from: number; rect: DOMRect } | null => {
-  const sides = ctx.pass("contrast:page-sides", pageSides);
+const MAX_COPIES = 20;
 
-  if (sides === null || (text.left < sides.right && text.right > sides.left)) {
-    return null;
-  }
-
-  const from = chain.findLastIndex((node) => ridesAcross(node, ctx));
-  const { left, right } = sides;
-
-  return from === -1
+const bandPast = (text: DOMRect, { left, right }: Sides): DOMRect | null =>
+  text.left < right && text.right > left
     ? null
-    : { from, rect: new DOMRect(left, text.top, right - left, text.height) };
-};
+    : new DOMRect(left, text.top, right - left, text.height);
 
 const plainRoad = (
   chain: readonly Element[],
-  { from, rect }: { from: number; rect: DOMRect },
+  from: number,
+  band: DOMRect,
   ctx: RuleContext
 ): boolean => {
   const rider = chain[from];
-  const peers = [...(rider?.parentElement?.children ?? [])].filter((node) =>
-    ridesAcross(node, ctx)
+
+  if (rider === undefined) {
+    return false;
+  }
+
+  const copies = [...(rider.parentElement?.children ?? [])].filter(
+    (node) =>
+      node.localName === rider.localName &&
+      attrOf(node, "class") === attrOf(rider, "class")
   );
 
   return (
-    rider !== undefined &&
+    copies.length <= MAX_COPIES &&
     chain
       .slice(from + 1)
       .every(
         (node) =>
-          plainLayer(readLayer(node, ctx)) && paintedPseudos(node).length === 0
+          !ridesAcross(node, ctx) &&
+          plainLayer(readLayer(node, ctx)) &&
+          paintedPseudos(node).length === 0
       ) &&
-    !mightBeCovered(rider, rect, ctx, peers)
+    !mightBeCovered(
+      rider,
+      band,
+      ctx,
+      copies.filter((node) => ridesAcross(node, ctx))
+    )
   );
 };
 
-const staysOut = (el: Element, read: Finding, ctx: RuleContext): boolean => {
-  if (read.tier === "review" && shutFor(el, ctx)) {
-    return true;
+const waitsPast = (el: Element, read: Finding, ctx: RuleContext): boolean => {
+  const sides = ctx.pass("contrast:page-sides", pageSides);
+
+  if (sides === null) {
+    return false;
+  }
+
+  const extent = textExtent(el);
+  const band = bandPast(extent.width > 0 ? extent : rectOf(el, ctx), sides);
+
+  if (band === null) {
+    return false;
   }
 
   const chain = chainOf(el, ctx);
-  const past = ridesPast(chain, textExtent(el), ctx);
+  const from = chain.findIndex((node) => ridesAcross(node, ctx));
 
   return (
-    past !== null && (read.tier !== "certain" || !plainRoad(chain, past, ctx))
+    from !== -1 &&
+    (read.tier !== "certain" || !plainRoad(chain, from, band, ctx))
   );
 };
+
+const staysOut = (el: Element, read: Finding, ctx: RuleContext): boolean =>
+  (read.tier === "review" && shutFor(el, ctx)) || waitsPast(el, read, ctx);
 
 const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
   if (flatClosestOf(el, SILENT) !== null) {

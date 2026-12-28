@@ -106,6 +106,11 @@ const ROWS: readonly Row[] = [
     off: "",
     row: "<section>",
   },
+  {
+    id: "beside",
+    off: "",
+    row: '<section><i style="inset: 0 auto 0 0; width: 200%; background: rgb(86, 0, 77); animation: run 40s linear infinite"></i>',
+  },
   { chip: DARK_ENDS, id: "chips-ends", off: "", row: "<section>" },
 ];
 
@@ -709,6 +714,15 @@ describe("inth.com", () => {
         <button class="watch bar" style="color: #fff" ${STYLED}>See how it works</button>
         <button class="watch" style="color: #555" ${FAILS} ${STYLED}>See the price</button>
       </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges a form control in a running line while it is on the page", async () => {
+    document.body.innerHTML = `${RUNNING}<section style="background: linear-gradient(90deg, #888, #fff)"><ul><li><input type="button" value="Go now" ${FAILS} style="border: 0; color: #fff; background: #eee"></li></ul></section>`;
 
     engine = await audit("aa", [contrast]);
     await settle(engine);

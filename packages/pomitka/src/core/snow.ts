@@ -81,8 +81,10 @@ const busyOf = (ctx: RuleContext): Set<Sky> => {
 
 const frameOf = (canvas: HTMLCanvasElement, rect: DOMRect): Frame | null => {
   const { offsetHeight: height, offsetWidth: width } = canvas;
-  const wide = Math.ceil(width / CELL);
-  const tall = Math.ceil(height / CELL);
+  const zoom = Math.max(rect.width / width, rect.height / height);
+  const fine = Math.max(1, Math.floor(zoom));
+  const wide = Math.ceil((width * fine) / CELL);
+  const tall = Math.ceil((height * fine) / CELL);
 
   if (
     wide * tall === 0 ||
@@ -116,7 +118,7 @@ const frameOf = (canvas: HTMLCanvasElement, rect: DOMRect): Frame | null => {
 
     return {
       drawn,
-      grown: Math.max(rect.width / width, rect.height / height),
+      grown: zoom / fine,
       tall,
       wide,
     };
@@ -169,7 +171,7 @@ const sideFrom = (
 };
 
 const looksOf = ({ drawn, grown, wide }: Frame): Look => {
-  const most = CLUMP / grown;
+  const most = (CLUMP - 1) / grown + 1;
   const total = drawn.reduce((sum, one) => sum + one, 0);
 
   if (total === 0) {
@@ -192,7 +194,7 @@ const looksOf = ({ drawn, grown, wide }: Frame): Look => {
     }
 
     parts += 1;
-    clumps += side * grown > SPECK ? 1 : 0;
+    clumps += (side - 1) * grown + 1 > SPECK ? 1 : 0;
   }
 
   return clumps > parts * MAX_CLUMPS ? "other" : "specks";
