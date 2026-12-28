@@ -3,7 +3,7 @@ import { bare, isCanvas } from "./canvas-box";
 import { DOC } from "./doc";
 import { holdRechecks } from "./later";
 
-type Frame = { drawn: Uint8Array; tall: number; wide: number };
+type Frame = { drawn: Uint8Array; grown: number; tall: number; wide: number };
 
 type Look = "blank" | "other" | "specks";
 
@@ -26,8 +26,6 @@ type Sky = {
 };
 
 const CELL = 4;
-
-const MAX_GROWTH = 2;
 
 const MAX_CELLS = 400_000;
 
@@ -87,7 +85,6 @@ const frameOf = (canvas: HTMLCanvasElement, rect: DOMRect): Frame | null => {
   const tall = Math.ceil(height / CELL);
 
   if (
-    Math.max(rect.width / width, rect.height / height) > MAX_GROWTH ||
     wide * tall === 0 ||
     wide * tall > MAX_CELLS ||
     canvas.width * canvas.height === 0
@@ -117,13 +114,23 @@ const frameOf = (canvas: HTMLCanvasElement, rect: DOMRect): Frame | null => {
       drawn[at] = (data[at * 4 + ALPHA] ?? 0) > 0 ? 1 : 0;
     }
 
-    return { drawn, tall, wide };
+    return {
+      drawn,
+      grown: Math.max(rect.width / width, rect.height / height),
+      tall,
+      wide,
+    };
   } catch {
     return null;
   }
 };
 
-const sideFrom = (start: number, left: Uint8Array, wide: number): number => {
+const sideFrom = (
+  start: number,
+  left: Uint8Array,
+  wide: number,
+  most: number
+): number => {
   const stack = [start];
   let x0 = start % wide;
   let x1 = x0;
@@ -141,7 +148,7 @@ const sideFrom = (start: number, left: Uint8Array, wide: number): number => {
     y0 = Math.min(y0, y);
     y1 = Math.max(y1, y);
 
-    if (Math.max(x1 - x0, y1 - y0) >= CLUMP) {
+    if (Math.max(x1 - x0, y1 - y0) >= most) {
       return Number.POSITIVE_INFINITY;
     }
 
@@ -161,7 +168,8 @@ const sideFrom = (start: number, left: Uint8Array, wide: number): number => {
   return Math.max(x1 - x0, y1 - y0) + 1;
 };
 
-const looksOf = ({ drawn, wide }: Frame): Look => {
+const looksOf = ({ drawn, grown, wide }: Frame): Look => {
+  const most = CLUMP / grown;
   const total = drawn.reduce((sum, one) => sum + one, 0);
 
   if (total === 0) {
@@ -177,14 +185,14 @@ const looksOf = ({ drawn, wide }: Frame): Look => {
   let parts = 0;
 
   for (let at = left.indexOf(1); at !== -1; at = left.indexOf(1, at + 1)) {
-    const side = sideFrom(at, left, wide);
+    const side = sideFrom(at, left, wide, most);
 
-    if (side > CLUMP) {
+    if (side > most) {
       return "other";
     }
 
     parts += 1;
-    clumps += side > SPECK ? 1 : 0;
+    clumps += side * grown > SPECK ? 1 : 0;
   }
 
   return clumps > parts * MAX_CLUMPS ? "other" : "specks";

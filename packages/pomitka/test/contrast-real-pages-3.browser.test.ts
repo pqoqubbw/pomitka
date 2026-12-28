@@ -61,17 +61,53 @@ const tiersOf = (engine: Engine): string[] =>
 const namesOf = (engine: Engine): string[] =>
   [...engine.issues.values()].map((issue) => issue.el.id).toSorted();
 
+const runningLine = (back: string, mark = ""): string =>
+  `<div style="background: ${back}"><ul>${`<li ${mark}>Free shipping from 35 euros</li>`.repeat(24)}</ul></div>`;
+
+const RUNNING = `<style>
+  html { overflow-x: hidden; }
+  body { margin: 0; background: #fff; }
+  section { position: relative; }
+  ul { position: relative; display: flex; width: max-content; margin: 0; padding: 0; list-style: none; animation: run 40s linear infinite; }
+  li { flex: none; width: 300px; padding: 10px 0; font: 16px/20px Arial; color: #fff; }
+  i { position: absolute; }
+  .behind::before { content: ""; position: absolute; inset: 0; background: rgb(86, 0, 77); }
+  @keyframes run { to { transform: translateX(-50%); } }
+</style>`;
+
+const PALE = "rgb(240, 170, 170)";
+
 const DARK_ENDS =
   "linear-gradient(90deg, #fff 0, rgb(86, 0, 77) 5%, rgb(60, 0, 60) 95%, #fff)";
 
-const runningChips = (chip: string): string =>
-  `<div><ul>${`<li><b style="padding: 8px 48px; ${chip}">Free shipping</b></li>`.repeat(24)}</ul></div>`;
+type Row = { chip?: string; id: string; off: string; row: string };
 
-const runningOver = (back: string, panel: string, mark: string): string =>
-  `<div style="position: relative; background: ${back}"><div style="position: absolute; ${panel}"></div><ul style="position: relative">${`<li ${mark}>Free shipping from 35 euros</li>`.repeat(24)}</ul></div>`;
-
-const runningLine = (back: string, mark = ""): string =>
-  `<div style="background: ${back}"><ul>${`<li ${mark}>Free shipping from 35 euros</li>`.repeat(24)}</ul></div>`;
+const ROWS: readonly Row[] = [
+  { id: "pale", off: "certain", row: `<section style="background: ${PALE}">` },
+  {
+    id: "pale-fade",
+    off: "",
+    row: `<section style="background: ${PALE}"><i style="z-index: 2; inset: 0 auto 0 0; width: 60px; background: linear-gradient(90deg, ${PALE}, transparent)"></i>`,
+  },
+  {
+    id: "panel",
+    off: "",
+    row: '<section><i style="inset: 0; background: rgb(86, 0, 77)"></i>',
+  },
+  { id: "pseudo", off: "", row: '<section class="behind">' },
+  {
+    id: "gradient",
+    off: "",
+    row: '<section style="background: linear-gradient(90deg, rgb(86, 0, 77), #fff)">',
+  },
+  {
+    chip: "linear-gradient(90deg, #f9a8d4, #7c3aed 30%)",
+    id: "chips",
+    off: "",
+    row: "<section>",
+  },
+  { chip: DARK_ENDS, id: "chips-ends", off: "", row: "<section>" },
+];
 
 describe("inth.com", () => {
   let engine: Engine | undefined;
@@ -680,25 +716,30 @@ describe("inth.com", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("judges the running items past the edge of the page like the ones on it", async () => {
-    document.body.innerHTML = `
-      <style>
-        html { overflow-x: hidden; }
-        body { margin: 0; background: #fff; }
-        ul { display: flex; width: max-content; margin: 0; padding: 0; list-style: none; animation: run 40s linear infinite; }
-        li { flex: none; width: 300px; padding: 10px 0; font: 16px/20px Arial; color: #fff; }
-        @keyframes run { to { transform: translateX(-50%); } }
-      </style>
-      ${runningChips("background: linear-gradient(90deg, #f9a8d4, #7c3aed 30%)")}
-      ${runningChips(`background: ${DARK_ENDS}`)}
-      ${runningOver("#fff", "inset: 0; background: rgb(86, 0, 77)", UNSURE)}
-      ${runningOver("linear-gradient(90deg, rgb(86, 0, 77), rgb(20, 0, 60))", "inset: 0 50% 0 0; background: #fff", UNSURE)}
-      ${runningLine("linear-gradient(90deg, #fff, rgb(86, 0, 77))", UNSURE).replace(UNSURE, FAILS)}`;
+  it("reports running items past the edge of the page only when nothing else can lie under them", async () => {
+    document.body.innerHTML =
+      RUNNING +
+      ROWS.map(
+        ({ chip = "none", id, row }) =>
+          `${row}<ul id="${id}">${`<li><b style="padding: 8px 48px; background: ${chip}">Free shipping</b></li>`.repeat(24)}</ul></section>`
+      ).join("");
 
     engine = await audit("aa", [contrast]);
     await settle(engine);
 
-    expect(mismatches(engine, "aa")).toStrictEqual([]);
+    const tierOf = (item: Element): string =>
+      [...(engine?.issues.values() ?? [])].find(({ el }) => el === item)
+        ?.tier ?? "";
+
+    const seen = ROWS.map(({ id }) => {
+      const tiers = [...document.querySelectorAll(`#${id} b`)]
+        .filter((item) => item.getBoundingClientRect().left > innerWidth)
+        .map(tierOf);
+
+      return { id, off: [...new Set(tiers)].join(" ") };
+    });
+
+    expect(seen).toStrictEqual(ROWS.map(({ id, off }) => ({ id, off })));
   });
 
   it("judges a running line that waits past the edge of the page on its own bar (haarspullen.nl)", async () => {
@@ -712,7 +753,6 @@ describe("inth.com", () => {
       </style>
       ${runningLine("rgb(86, 0, 77)")}
       ${runningLine("rgb(240, 170, 170)", FAILS)}
-      <div style="width: 900px">${runningLine("linear-gradient(90deg, rgb(86, 0, 77), #fff)", UNSURE).replace(UNSURE, "")}</div>
       <div style="margin-top: 10px; background: rgb(86, 0, 77)"><p style="width: max-content; margin: 0; font: 16px/20px Arial; color: #fff">${"Cut by the edge of the page. ".repeat(20)}</p></div>`;
 
     engine = await audit("aa", [contrast]);
