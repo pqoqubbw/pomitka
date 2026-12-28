@@ -1209,41 +1209,22 @@ const RESTED = new WeakSet<Element>();
 
 const ROVING = new WeakSet<Element>();
 
-const HOMED = new WeakSet<Element>();
-
-const AWAY = new WeakSet<Element>();
-
-const HOME = "home";
-
-const spotOf = (el: HTMLElement | SVGElement): string => {
-  if (shiftOf(el, getComputedStyle(el)).every((by) => Math.abs(by) <= 1)) {
-    HOMED.add(el);
-
-    return AWAY.has(el) || ROVING.has(el) ? "back" : HOME;
+const roves = (el: Element): boolean => {
+  if (ROVING.has(el)) {
+    return true;
   }
 
-  if (HOMED.has(el)) {
-    AWAY.add(el);
-  }
-
-  return `${el.style.transform} ${el.style.translate}`;
-};
-
-const roverSpot = (el: Element): string | null => {
-  if (
-    !(el instanceof HTMLElement || el instanceof SVGElement) ||
-    !placedByScript(el)
-  ) {
+  if (!placedByScript(el)) {
     RESTED.add(el);
 
-    return ROVING.has(el) ? "rest" : null;
+    return false;
   }
 
   if (RESTED.has(el)) {
     ROVING.add(el);
   }
 
-  return spotOf(el);
+  return true;
 };
 
 const holdsFlat = (box: Element, el: Element): boolean => {
@@ -1256,20 +1237,24 @@ const holdsFlat = (box: Element, el: Element): boolean => {
   return at === box;
 };
 
-const wanders = (el: Element, text: Element): string | null => {
+const roversOver = (el: Element, text: Element): readonly Element[] => {
+  const rovers: Element[] = [];
+
   for (
     let at: Element | null = el;
     at !== null && !at.contains(text);
     at = flatParentOf(at)
   ) {
-    const spot = roverSpot(at);
+    if (roves(at)) {
+      if (holdsFlat(at, text)) {
+        break;
+      }
 
-    if (spot !== null) {
-      return holdsFlat(at, text) ? null : spot;
+      rovers.push(at);
     }
   }
 
-  return null;
+  return rovers;
 };
 
 const movedBy = (el: Element, s: CSSStyleDeclaration): Moved | null => {
@@ -7300,7 +7285,5 @@ export {
   viewFixed,
   viewportFlow,
   withCover,
-  HOME,
-  roverSpot,
-  wanders,
+  roversOver,
 };

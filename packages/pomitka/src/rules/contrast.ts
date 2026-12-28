@@ -54,8 +54,6 @@ import {
   veiled,
   viewportFlow,
   lazyBoxes,
-  HOME,
-  roverSpot,
 } from "../core/cover";
 import { crossedBy, openedNow } from "../core/crossed";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
@@ -282,6 +280,8 @@ import {
   TOLERANCE,
   atRest,
   raised,
+  clearScene,
+  SCENE,
   replayOf,
   glidesOver,
   turnedRange,
@@ -297,6 +297,7 @@ import {
   watchRestyle,
 } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
+import { steadied } from "../core/rovers";
 import { note } from "../core/sheet";
 import {
   boxHolds,
@@ -13782,25 +13783,6 @@ const flooredOver = (
   );
 };
 
-type StageSpot = { layer: Element; left: number; top: number };
-
-const BESIDE = new WeakMap<Element, StageSpot>();
-
-const stayedBeside = (
-  el: Element,
-  layer: Element,
-  { left, top }: { left: number; top: number }
-): boolean => {
-  const last = BESIDE.get(el);
-
-  return (
-    last?.layer === layer &&
-    Math.abs(last.left - left) <= 1 &&
-    Math.abs(last.top - top) <= 1 &&
-    roverSpot(layer) !== HOME
-  );
-};
-
 const besideStage = (
   el: Element,
   chain: readonly Element[],
@@ -13811,7 +13793,6 @@ const besideStage = (
 
   return stagesOf(ctx).some(({ frame, layer, pictures }) => {
     const port = rectOf(frame, ctx);
-    const place = { left: text.left - port.left, top: text.top - port.top };
 
     if (
       el.contains(layer) ||
@@ -13820,7 +13801,7 @@ const besideStage = (
       text.left >= port.right ||
       text.bottom <= port.top ||
       text.top >= port.bottom ||
-      (contains(rectOf(layer, ctx), text) && !stayedBeside(el, layer, place)) ||
+      contains(rectOf(layer, ctx), text) ||
       !pictures.some((picture) => passesBy(picture, words, ctx)) ||
       flooredOver(layer, el, text, ctx)
     ) {
@@ -13833,8 +13814,7 @@ const besideStage = (
       return false;
     }
 
-    roverSpot(layer);
-    BESIDE.set(el, { layer, ...place });
+    LAST.rovers = [layer];
 
     return true;
   });
@@ -14266,6 +14246,7 @@ const LAST: {
   painted: boolean;
   passed: boolean;
   plain: boolean;
+  rovers: readonly Element[];
   scrolled: boolean;
   seen: WeakMap<RuleContext, WeakMap<Element, Kept>>;
   shaded: boolean;
@@ -14279,6 +14260,7 @@ const LAST: {
   painted: false,
   passed: false,
   plain: false,
+  rovers: [],
   scrolled: false,
   seen: new WeakMap<RuleContext, WeakMap<Element, Kept>>(),
   slides: false,
@@ -18077,12 +18059,21 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   LAST.held = false;
   LAST.painted = false;
   LAST.passed = false;
+  LAST.rovers = [];
+  clearScene();
 
   const found = checkLaid(el, ctx);
+  const staged = offstage(el, found, ctx, { at, sure: sureOf(found) });
+  const { key, pending, roves } = SCENE;
 
   return oncePerSentence(
     el,
-    offstage(el, found, ctx, { at, sure: sureOf(found) }),
+    steadied(
+      el,
+      staged,
+      { key, layers: [...LAST.rovers, ...roves], pending },
+      ctx
+    ),
     ctx
   );
 };

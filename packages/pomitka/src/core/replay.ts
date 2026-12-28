@@ -15,8 +15,7 @@ import { conjures } from "./conjure";
 import {
   inkOver,
   slides,
-  HOME,
-  wanders,
+  roversOver,
   tilted,
   underOthers,
   viewFixed,
@@ -196,7 +195,7 @@ type Facts = {
   smear: number;
   loading: boolean;
   blank: boolean;
-  roves: readonly string[];
+  roves: readonly Element[];
   sampling: boolean;
   pictures: Picture[];
   even: number;
@@ -269,7 +268,7 @@ type Plan = {
   twin: boolean;
   waits: boolean;
   blank: boolean;
-  roves: readonly string[];
+  roves: readonly Element[];
   sampling: boolean;
   rested: boolean;
   veiled: boolean;
@@ -5880,7 +5879,7 @@ const mediaOf = (
 ): string => {
   const shown = shownIn(node, scene);
 
-  rove(facts, wanders(node.el, scene.el));
+  rove(facts, roversOver(node.el, scene.el));
 
   if (shown === "loading" || shown === "blank") {
     facts.loading = true;
@@ -5951,7 +5950,7 @@ const lifterOf =
     const read = layer.attachment === "scroll" ? url : undefined;
 
     if (url !== null && url !== undefined) {
-      rove(facts, wanders(el, scene.el));
+      rove(facts, roversOver(el, scene.el));
     }
 
     const vector = read === undefined ? null : vectorAt(read);
@@ -6997,7 +6996,7 @@ const sweptIn = (
   }
 
   if (node.media) {
-    rove(facts, wanders(node.el, scene.el));
+    rove(facts, roversOver(node.el, scene.el));
   }
 
   const shown =
@@ -7201,10 +7200,8 @@ const squeezedBy = (filter: string): Bound | null => {
 const blindIn = ({ pictures, unknown }: Facts): number =>
   unknown - pictures.length;
 
-const rove = (facts: Facts, spot: string | null): void => {
-  if (spot !== null) {
-    facts.roves = [...facts.roves, spot];
-  }
+const rove = (facts: Facts, rovers: readonly Element[]): void => {
+  facts.roves = [...new Set([...facts.roves, ...rovers])];
 };
 
 const noted = (facts: Facts): (() => void) => {
@@ -10278,7 +10275,7 @@ const rovesIn = ({
 }: {
   below: Stage | null;
   top: Stage;
-}): readonly string[] =>
+}): readonly Element[] =>
   below === null ? top.facts.roves : [...below.facts.roves, ...top.facts.roves];
 
 const either = (
@@ -11557,46 +11554,9 @@ const spanned = (
       };
 };
 
-type Roamed = { last: number; look: string; outcome: Outcome; spot: string };
-
-const ROAMED = new WeakMap<Element, Roamed>();
-
-const SAME_RATIO = 0.05;
-
-const lowestOf = (
-  el: Element,
-  { ink, need, roves }: Plan,
-  outcome: Outcome | null
-): Outcome | null => {
-  if (roves.every((spot) => spot === HOME)) {
-    ROAMED.delete(el);
-
-    return outcome;
-  }
-
-  if (outcome === null || outcome.waits) {
-    return outcome;
-  }
-
-  const { worst } = outcome;
-  const look = `${ink.r},${ink.g},${ink.b},${ink.a}|${need}`;
-  const spot = roves.join(";");
-  const before = ROAMED.get(el);
-  const moved =
-    before?.spot !== spot || Math.abs(before.last - worst) <= SAME_RATIO;
-  const lowest =
-    before?.look === look && moved && before.outcome.worst <= worst
-      ? before.outcome
-      : outcome;
-
-  ROAMED.set(el, { last: worst, look, outcome: lowest, spot });
-
-  return lowest;
-};
-
 const finish = (job: Job, found: Outcome | null): void => {
   const { el, plan } = job;
-  const outcome = lowestOf(el, plan, found ?? job.rough);
+  const outcome = found ?? job.rough;
   const before = DONE.get(el);
   const now = performance.now();
   const fresh = before === undefined || now - before.since > RESTLESS_MS;
@@ -12313,7 +12273,23 @@ const swung = (done: Done | undefined): Outcome | null =>
         waits: false,
       };
 
-const replayOf = (
+const SCENE: {
+  key: string;
+  pending: boolean;
+  roves: readonly Element[];
+} = {
+  key: "",
+  pending: false,
+  roves: [],
+};
+
+const clearScene = (): void => {
+  SCENE.key = "";
+  SCENE.pending = false;
+  SCENE.roves = [];
+};
+
+const outcomeOf = (
   request: Request,
   ctx: RuleContext
 ): Outcome | "pending" | "asleep" | "unrested" | null => {
@@ -12328,7 +12304,14 @@ const replayOf = (
     return plan;
   }
 
-  if (plan === "soon" || plan.sampling) {
+  if (plan === "soon") {
+    return "pending";
+  }
+
+  SCENE.key = plan.key;
+  SCENE.roves = plan.roves;
+
+  if (plan.sampling) {
     return "pending";
   }
 
@@ -12361,6 +12344,17 @@ const replayOf = (
   return "pending";
 };
 
+const replayOf = (
+  request: Request,
+  ctx: RuleContext
+): ReturnType<typeof outcomeOf> => {
+  const outcome = outcomeOf(request, ctx);
+
+  SCENE.pending = outcome === "pending";
+
+  return outcome;
+};
+
 const replayKept = (el: Element): Outcome | null =>
   DONE.get(el)?.outcome ?? null;
 
@@ -12390,6 +12384,9 @@ const replayIdle = async (): Promise<void> => {
 export type { Outcome, Spot, Witness };
 export {
   atRest,
+  clearScene,
+  nudged,
+  SCENE,
   wakeAtRest,
   wakeOnLoad,
   wakeOnShown,
