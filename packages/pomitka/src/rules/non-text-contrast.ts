@@ -38,6 +38,7 @@ import { setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { paintsAbove, paintsBefore, paintsBetween } from "../core/order";
+import { plateUnder, underPlate } from "../core/plate";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
@@ -121,6 +122,7 @@ type Target = {
   allowed: readonly Element[];
   owner: Element;
   visual: Element;
+  plate?: Element | null;
 };
 
 const RULE_ID = "non-text-contrast";
@@ -199,9 +201,16 @@ const ICON_ROLES = new Set(["button", "link"]);
 
 const CHOICE_ROLES = new Set(["checkbox", "radio", "switch"]);
 
-const LOGO = /(?<!ana|b|cata|dia)logo(?!ff|ut)/iu;
+const LOGO = /(?<!ana|cata|dia|(?<![a-z])b)logo(?!ff|ut)/iu;
 
-const LOGO_OR_BRAND = /(?<!ana|b|cata|dia)logo(?!ff|ut)|brand/iu;
+const BRAND = /brand/iu;
+
+const BRAND_SLOT = /(?:^|[^-]-|_)brand$/iu;
+
+const LOGO_STRIP =
+  /logos(?![a-z])|logo[-_]?(?:carousel|cloud|grid|marquee|slider|strip|wall)/iu;
+
+const STRIP_DEPTH = 6;
 
 const BRANDS =
   /\b(?:github|gitlab|twitter|x\.com|facebook|instagram|linkedin|youtube|discord|slack|tiktok|reddit|mastodon|bluesky|threads|dribbble|behance|figma|google|apple|microsoft|whatsapp|telegram|pinterest|twitch|spotify|medium|npm|vercel)\b/iu;
@@ -2189,98 +2198,6 @@ const insideBorders = (
   );
 };
 
-const SHIFT_ONLY = /^(?:none|matrix\(1, 0, 0, 1, [^,]+, [^,]+\))$/u;
-
-const sitsFlat = (style: CSSStyleDeclaration): boolean =>
-  style.opacity === "1" &&
-  inertFilter(style.filter) &&
-  style.mixBlendMode === "normal" &&
-  style.clipPath === "none" &&
-  ["", "none"].includes(style.maskImage) &&
-  SHIFT_ONLY.test(style.transform) &&
-  ["", "none", "1"].includes(style.scale) &&
-  ["", "none"].includes(style.rotate);
-
-const radiusOf = (value: string, size: number): number =>
-  value.endsWith("%")
-    ? (leadingNumber(value) / 100) * size
-    : leadingNumber(value);
-
-const insideRound = (
-  node: Element,
-  style: CSSStyleDeclaration,
-  rect: DOMRect
-): boolean => {
-  const box = node.getBoundingClientRect();
-  const radii = CORNERS.map((corner) =>
-    style.getPropertyValue(`border-${corner}-radius`).split(" ")
-  );
-  const across = Math.max(...radii.map(([x = "0"]) => radiusOf(x, box.width)));
-  const down = Math.max(
-    ...radii.map(([x = "0", y = x]) => radiusOf(y, box.height))
-  );
-  const fit = Math.min(
-    1,
-    box.width / Math.max(2 * across, 1),
-    box.height / Math.max(2 * down, 1)
-  );
-  const rx = across * fit;
-  const ry = down * fit;
-  const dx = Math.min(rect.left - box.left, box.right - rect.right);
-  const dy = Math.min(rect.top - box.top, box.bottom - rect.bottom);
-
-  return (
-    dx >= 0 &&
-    dy >= 0 &&
-    (dx >= rx || dy >= ry || Math.hypot(1 - dx / rx, 1 - dy / ry) <= 1)
-  );
-};
-
-const isPlate = (
-  node: Element,
-  style: CSSStyleDeclaration,
-  rect: DOMRect
-): boolean => {
-  const color = parseColor(style.backgroundColor);
-
-  return (
-    color?.rgba.a === 1 &&
-    style.visibility === "visible" &&
-    style.display !== "inline" &&
-    style.backgroundClip === "border-box" &&
-    insideRound(node, style, rect)
-  );
-};
-
-const plateUnder = (el: Element, rect: DOMRect): Element | null => {
-  let plate: Element | null = null;
-
-  for (let at: Element | null = el; at; at = flatParentOf(at)) {
-    const style = getComputedStyle(at);
-
-    if (!sitsFlat(style)) {
-      return null;
-    }
-
-    if (plate === null && isPlate(at, style, rect)) {
-      plate = at;
-    }
-  }
-
-  return plate;
-};
-
-const underPlate = (
-  node: Element,
-  style: CSSStyleDeclaration,
-  plate: Element | null
-): boolean =>
-  plate !== null &&
-  plate !== node &&
-  wordlessNode(node) &&
-  style.outlineStyle === "none" &&
-  paintsBefore(node, plate);
-
 const sameBackUnder =
   (
     el: Element,
@@ -2380,12 +2297,7 @@ const decide = (
     rect,
     ctx,
     target.allowed,
-    sameBackUnder(
-      target.el,
-      back,
-      { plate: plateUnder(target.el, rect), rect },
-      ctx
-    )
+    sameBackUnder(target.el, back, { plate: target.plate ?? null, rect }, ctx)
   )
     ? review(COVERED_REASON, data)
     : { data, rule: RULE_ID, tier: "certain" };
@@ -2412,28 +2324,30 @@ const isHome = (control: Element): boolean => {
 };
 
 const COLOR_CLASS =
-  /(?:^|:)(?:!?-?)(?:accent|bg|border|btn|button|caret|decoration|divide|fill|from|icon|outline|ring|shadow|stroke|text|to|via)-/iu;
+  /(?:^|:)!?-?(?:accent|bg|border|btn|button|caret|decoration|divide|fill|from|outline|ring|shadow|stroke|text|to|via)-/iu;
 
-const namesLogo = (node: Element, words: RegExp): boolean =>
-  words.test(attrOf(node, "id") ?? "") ||
-  words.test(attrOf(node, "aria-label") ?? "") ||
-  (attrOf(node, "class") ?? "")
-    .split(SPACES)
-    .some(
-      (token) =>
-        LOGO.test(token) || (words.test(token) && !COLOR_CLASS.test(token))
-    );
+const namedBy = (node: Element, words: RegExp): boolean =>
+  ["id", "aria-label"].some((name) => words.test(attrOf(node, name) ?? ""));
 
-const logoLike = (control: Element, graphic: Element): boolean => {
-  if (
-    isHome(control) ||
-    [control, graphic].some((node) => namesLogo(node, LOGO_OR_BRAND))
-  ) {
-    return true;
-  }
+const tokensOf = (node: Element): string[] =>
+  (attrOf(node, "class") ?? "").split(SPACES);
 
-  for (let at = flatParentOf(graphic); at && at !== control;) {
-    if (namesLogo(at, LOGO)) {
+const namesLogo = (node: Element): boolean =>
+  namedBy(node, LOGO) || tokensOf(node).some((token) => LOGO.test(token));
+
+const namesBrand = (node: Element, words: RegExp): boolean =>
+  namedBy(node, words) ||
+  tokensOf(node).some((token) => words.test(token) && !COLOR_CLASS.test(token));
+
+const inLogoStrip = (control: Element): boolean => {
+  let at = flatParentOf(control);
+
+  for (let step = 0; at && step < STRIP_DEPTH; step += 1) {
+    if (at === DOC.body(document)) {
+      return false;
+    }
+
+    if (tokensOf(at).some((token) => LOGO_STRIP.test(token))) {
       return true;
     }
 
@@ -2441,6 +2355,27 @@ const logoLike = (control: Element, graphic: Element): boolean => {
   }
 
   return false;
+};
+
+const logoLike = (control: Element, graphic: Element): boolean => {
+  if (
+    isHome(control) ||
+    [control, graphic].some(
+      (node) => namesLogo(node) || namesBrand(node, BRAND)
+    )
+  ) {
+    return true;
+  }
+
+  for (let at = flatParentOf(graphic); at && at !== control;) {
+    if (namesLogo(at) || namesBrand(at, BRAND_SLOT)) {
+      return true;
+    }
+
+    at = flatParentOf(at);
+  }
+
+  return control instanceof HTMLAnchorElement && inLogoStrip(control);
 };
 
 const isOtherSite = (control: Element): boolean => {
@@ -2686,7 +2621,13 @@ const iconFinding = (
   }
 
   return decide(
-    { allowed: [control, owner], el: graphic.el, owner, visual: control },
+    {
+      allowed: [control, owner],
+      el: graphic.el,
+      owner,
+      plate: kind === "icon" ? plateUnder(graphic.el, rect) : null,
+      visual: control,
+    },
     rect,
     { back: colors.bg, data, ratio, reasons },
     ctx

@@ -75,6 +75,11 @@ const STROKE =
 
 const SOLID = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${PATH}</svg>`;
 
+const PHOTO = `<img alt="" src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="#123"/></svg>')}">`;
+
+const playOn = (id: string, look: string, before = ""): string =>
+  `<div class="shot">${PHOTO}${before}<div role="button" tabindex="0" id="${id}" aria-label="Play" ${look}><svg style="display:block" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M4 2l18 10L4 22z"/></svg></div></div>`;
+
 const ICON_BUTTON = [
   "display:inline-flex",
   "align-items:center",
@@ -975,22 +980,37 @@ const ICONS: readonly EdgeCase[] = [
     why: "the photo hides its fill, so the fill says nothing about what is behind the icon",
   },
   {
-    expect: { "#a": "certain", "#b": "review", "#c": "review", "#d": "review" },
-    html: `<style>.shot{position:relative;width:200px;height:80px;background:#fff}.fill{width:200px;height:80px}.play{width:24px;padding:12px;border-radius:50%;background:#fff;color:#ddd}.at{position:absolute;left:20px;top:16px}</style>${(
-      [
-        ["a", 'class="play at"'],
-        ["b", 'class="play at" style="opacity:0.6"'],
-        ["c", 'class="play at" style="padding:0"'],
-        ["d", 'class="play" style="margin-top:-60px"'],
-      ] as const
-    )
-      .map(
-        ([id, look]) =>
-          `<div class="shot"><img class="fill" alt="" src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="#123"/></svg>')}"><div role="button" tabindex="0" id="${id}" aria-label="Play" ${look}><svg style="display:block" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M4 2l18 10L4 22z"/></svg></div></div>`
-      )
-      .join("")}`,
+    expect: {
+      "#clear": "review",
+      "#corner": "review",
+      "#photo-on-top": "review",
+      "#plate": "certain",
+      "#pulse": "review",
+      "#quarter": "review",
+      "#scrim": "review",
+      "#tick": "review",
+    },
+    html: `<style>.shot{position:relative;width:200px;height:80px;background:#fff}.shot>img{width:200px;height:80px}.play{width:24px;padding:12px;border-radius:50%;background:#fff;color:#ddd}.at{position:absolute;left:20px;top:16px}.scrim{position:absolute;inset:0}.scrim::after{content:"";position:absolute;z-index:1;inset:0;background:rgba(0,0,30,.8)}@keyframes fade{to{opacity:.1}}#tick{appearance:none;margin:0;width:24px;height:24px;box-sizing:border-box;border:1px solid #ddd;background:#fff}</style>${[
+      playOn("plate", 'class="play at"'),
+      playOn("clear", 'class="play at" style="opacity:0.6"'),
+      playOn("corner", 'class="play at" style="padding:0"'),
+      playOn("quarter", 'class="play at" style="border-radius:0 0 0 100%"'),
+      playOn("photo-on-top", 'class="play" style="margin-top:-60px"'),
+      playOn(
+        "pulse",
+        'class="play at" style="animation:fade 9s infinite alternate step-end"'
+      ),
+      playOn("scrim", 'class="play at"', '<div class="scrim"></div>'),
+      `<div class="shot">${PHOTO}<input type="checkbox" class="at" id="tick" aria-label="Pick"></div>`,
+    ].join("")}`,
     name: "play button with its own white plate on a photo",
-    why: "an opaque plate hides the photo, #ddd on white is 1.35:1; a see-through plate, one whose round corners cut the icon and one that the photo paints over do not",
+    why: "an opaque plate hides the photo, #ddd on white is 1.35:1; a see-through or pulsing plate, one whose round corners cut the icon, one under the photo or a scrim, and a box that is compared with what lies around it prove nothing",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>body{background:#fff}</style><div style="position:relative;width:200px;height:80px"><button id="t" aria-label="Menu" style="${ICON_BUTTON}color:#fff">${SOLID}</button></div><div style="position:absolute;left:0;top:0;width:300px;height:200px;z-index:-1">${PHOTO}</div>`,
+    name: "white menu icon on a hero photo with a negative z-index",
+    why: "the fill of body moves to the page canvas, so the photo paints over it",
   },
   {
     expect: { "#t": "certain" },
@@ -1037,12 +1057,24 @@ const ICONS: readonly EdgeCase[] = [
     name: "link with a logo class",
     why: "logos are exempt",
   },
+  ...[
+    ['<span class="logo-svg">SVG</span>', ""],
+    ['<span class="header__brand">SVG</span>', ""],
+    ["SVG", 'class="partner-logos"'],
+  ].map(([inner = "", strip = ""]) => ({
+    expect: { "#t": "none" as const },
+    html: page(
+      `<div ${strip}><a href="/integrations/acme" id="t" aria-label="Acme" style="${ICON_BUTTON}color:#eee">${inner.replace("SVG", SOLID)}</a></div>`
+    ),
+    name: `link with a logo class around the picture or the strip: ${strip}${inner} (onesignal.com)`,
+    why: "logos are exempt",
+  })),
   {
     expect: { "#t": "none" },
     html: page(
-      `<a href="/integrations/acme" id="t" aria-label="Acme" style="${ICON_BUTTON}color:#eee"><span><span class="logo-svg">${SOLID}</span></span></a>`
+      `<a href="/pay" id="t" aria-label="Acme Pay" style="${ICON_BUTTON}color:#eee"><svg class="icon icon-tabler icon-tabler-brand-acme" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">${PATH}</svg></a>`
     ),
-    name: "link with a logo class around the picture (onesignal.com)",
+    name: "link with a Tabler brand icon",
     why: "logos are exempt",
   },
   {
