@@ -2751,6 +2751,36 @@ const pseudoPlate = ({ el, pseudo }: Graphic): Rgba | "unknown" | null => {
     : "unknown";
 };
 
+const behindIcon = (
+  control: Element,
+  graphic: Graphic,
+  rect: DOMRect,
+  { color, fg }: { color: Rgba; fg: Rgba }
+): "clear" | string[] => {
+  const reasons: string[] = [];
+  const plate = pseudoPlate(graphic);
+
+  if (plate !== null) {
+    if (plate !== "unknown" && contrastRatio(color, plate) >= NEED) {
+      return "clear";
+    }
+
+    reasons.unshift(REASONS.pseudo);
+  }
+
+  const face = faceUnder(control, graphic.el, rect);
+
+  if (face !== null) {
+    if (face !== "unknown" && contrastRatio(fg, face) >= NEED) {
+      return "clear";
+    }
+
+    reasons.unshift(REASONS.children);
+  }
+
+  return reasons;
+};
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -2818,25 +2848,13 @@ const iconFinding = (
     return review(REASONS.mark, data);
   }
 
-  const plate = pseudoPlate(graphic);
+  const behind = behindIcon(control, graphic, rect, { color, fg: colors.fg });
 
-  if (plate !== null) {
-    if (plate !== "unknown" && contrastRatio(color, plate) >= NEED) {
-      return null;
-    }
-
-    reasons.unshift(REASONS.pseudo);
+  if (behind === "clear") {
+    return null;
   }
 
-  const face = faceUnder(control, graphic.el, rect);
-
-  if (face !== null) {
-    if (face !== "unknown" && contrastRatio(colors.fg, face) >= NEED) {
-      return null;
-    }
-
-    reasons.unshift(REASONS.children);
-  }
+  reasons.unshift(...behind);
 
   if (mayBeBrand(control, graphic.el)) {
     reasons.unshift(REASONS.brand);
