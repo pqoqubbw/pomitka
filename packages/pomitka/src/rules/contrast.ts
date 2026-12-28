@@ -3,6 +3,7 @@ import { playingOn } from "../core/animated";
 import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
 import { clipsAway } from "../core/clip";
+import { shutFor } from "../core/closed";
 import {
   COLOR_TOKEN,
   TRANSPARENT,
@@ -5346,16 +5347,6 @@ const coverReason = (
   );
 
   return media && !covered ? MEDIA_REASON : COVERED_REASON;
-};
-
-const shutFor = (el: Element, ctx: RuleContext): boolean => {
-  const box = shutBox(el);
-
-  if (box !== null) {
-    wakeOnOpen(ctx, box, el);
-  }
-
-  return box !== null;
 };
 
 const wakeOnRide = (ctx: RuleContext, port: Element, el: Element): void => {

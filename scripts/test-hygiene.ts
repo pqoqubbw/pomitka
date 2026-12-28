@@ -21,6 +21,10 @@ const INVARIANCE_ALL: Budget = {
 };
 
 const BUDGETS: Readonly<Record<string, Budget>> = {
+  "act.browser.test.ts": {
+    ms: 90_000,
+    why: "about 900 conformance pages, 41 s on a usual runner and 61 s on a slow one",
+  },
   "invariance-all-1.browser.test.ts": INVARIANCE_ALL,
   "invariance-all-2.browser.test.ts": INVARIANCE_ALL,
   "invariance-all-3.browser.test.ts": INVARIANCE_ALL,

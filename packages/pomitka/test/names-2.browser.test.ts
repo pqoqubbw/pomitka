@@ -477,6 +477,29 @@ describe("names, labels, links, frames and orientation", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("waits for a closed panel to open before it judges the links inside (xano.com)", async () => {
+    document.body.innerHTML = `
+      <style>
+        #answer { height: 0; overflow: hidden; transition: height 60ms; }
+        #question.open + #answer { height: 80px; }
+      </style>
+      <button id="question" type="button">Who is it for?</button>
+      <div id="answer"><p style="margin: 0; color: #333">For teams that <a href="#1" style="color: #556; text-decoration: none">modernize the systems</a> they already run.</p></div>`;
+
+    engine = await audit("aa", [linkInText]);
+
+    const found = (): string[] =>
+      [...(engine?.issues.values() ?? [])].map(({ tier }) => tier);
+    const closed = found();
+    const question = document.querySelector("#question");
+
+    question?.classList.add("open");
+    await expect.poll(found, POLL).toStrictEqual(["certain"]);
+    question?.classList.remove("open");
+    await expect.poll(found, POLL).toStrictEqual([]);
+    expect(closed).toStrictEqual([]);
+  });
+
   it("checks frames taken out of the tab order", async () => {
     document.body.innerHTML = FRAMES;
     await expect.poll(framesReady, POLL).toBe(true);
