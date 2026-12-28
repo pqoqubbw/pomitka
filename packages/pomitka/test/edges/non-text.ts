@@ -2079,6 +2079,27 @@ const FACES: EdgeCase[] = [
     name: "jenkins.io sponsor icon that links to another site's home page",
     why: "1.4.11 exempts logos, and a link to a home page is likely one",
   },
+  {
+    expect: { "#close": "certain", "#next": "certain", "#play": "certain" },
+    html: page(
+      `<style>.play::before { content: "\\25B8"; color: #ccc }</style>
+      <button id="close" aria-label="Close" style="border:0;background:none;color:#ccc">\u2715</button>
+      <a id="next" href="#next" aria-label="Next page" style="color:#aaa">\u203A</a>
+      <button id="play" class="play" aria-label="Expand" style="border:0;background:none"></button>`
+    ),
+    name: "faint symbols as the only content of a control",
+    why: "WCAG 1.4.11: a symbol that stands for an action is a graphic and needs 3:1",
+  },
+  {
+    expect: { "#close": "none", "#faint": "none", "#word": "none" },
+    html: page(
+      `<button id="close" aria-label="Close" style="border:0;background:none;color:#767676">\u2715</button>
+      <button id="faint" aria-label="Rocket" style="border:0;background:none;color:#ccc">\u{1F680}</button>
+      <button id="word" style="border:0;background:none;color:#ccc">Next \u203A</button>`
+    ),
+    name: "a clear symbol, an emoji and an arrow after a word",
+    why: "an emoji has its own colors, and the arrow is part of the text",
+  },
 ];
 
 const SUITES = {

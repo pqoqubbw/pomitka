@@ -279,6 +279,13 @@ const pseudoText = (el: Element, pseudo: "::before" | "::after"): string => {
 const iconFontText = (el: Element, text: string, pseudo?: string): boolean =>
   privateUse(text) || setInIcons(getComputedStyle(el, pseudo));
 
+const SYMBOL = /[\p{S}\p{P}]/u;
+
+const EMOJI = /[\p{Extended_Pictographic}\uFE0F]/u;
+
+const isSymbol = (text: string): boolean =>
+  SYMBOL.test(text) && !HUMAN_TEXT.test(text) && !EMOJI.test(text);
+
 const directText = (el: Element): string => {
   let text = "";
 
@@ -291,7 +298,10 @@ const directText = (el: Element): string => {
   return text;
 };
 
-const pseudoGraphic = (el: Element): Graphic | "text" | null => {
+const pseudoGraphic = (
+  el: Element,
+  symbols: Graphic[]
+): Graphic | "text" | null => {
   for (const pseudo of PSEUDOS) {
     const text = pseudoText(el, pseudo);
 
@@ -306,6 +316,10 @@ const pseudoGraphic = (el: Element): Graphic | "text" | null => {
     if (HUMAN_TEXT.test(text)) {
       return "text";
     }
+
+    if (isSymbol(text)) {
+      symbols.push({ el, pseudo });
+    }
   }
 
   return null;
@@ -314,7 +328,7 @@ const pseudoGraphic = (el: Element): Graphic | "text" | null => {
 const inspect = (
   el: Element,
   control: Element,
-  graphics: Graphic[],
+  { graphics, symbols }: { graphics: Graphic[]; symbols: Graphic[] },
   ctx: RuleContext
 ): "text" | "other" | "skip" | "descend" => {
   if (el !== control && (isInvisible(el) || visuallyHidden(el))) {
@@ -346,10 +360,12 @@ const inspect = (
       graphics.push({ el, pseudo: null });
     } else if (HUMAN_TEXT.test(own)) {
       return "text";
+    } else if (isSymbol(own)) {
+      symbols.push({ el, pseudo: null });
     }
   }
 
-  const pseudo = mayHavePseudos(el, ctx) ? pseudoGraphic(el) : null;
+  const pseudo = mayHavePseudos(el, ctx) ? pseudoGraphic(el, symbols) : null;
 
   if (pseudo === "text") {
     return "text";
@@ -362,8 +378,13 @@ const inspect = (
   return "descend";
 };
 
-const contentOf = (control: Element, ctx: RuleContext): Content => {
+const contentOf = (
+  control: Element,
+  ctx: RuleContext,
+  symbolic = false
+): Content => {
   const graphics: Graphic[] = [];
+  const symbols: Graphic[] = [];
   const queue: [Element, number][] = [[control, 0]];
   let seen = 0;
 
@@ -376,7 +397,7 @@ const contentOf = (control: Element, ctx: RuleContext): Content => {
       return { kind: "other" };
     }
 
-    const found = inspect(el, control, graphics, ctx);
+    const found = inspect(el, control, { graphics, symbols }, ctx);
 
     if (found === "text" || found === "other") {
       return { kind: found };
@@ -389,11 +410,13 @@ const contentOf = (control: Element, ctx: RuleContext): Content => {
     }
   }
 
-  if (graphics.length > 1) {
+  const drawn = symbolic && graphics.length === 0 ? symbols : graphics;
+
+  if (drawn.length > 1) {
     return { kind: "other" };
   }
 
-  const [graphic] = graphics;
+  const [graphic] = drawn;
 
   return graphic ? { graphic, kind: "graphic" } : { kind: "empty" };
 };
@@ -2684,7 +2707,7 @@ const iconOnly = (control: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const content = contentOf(control, ctx);
+  const content = contentOf(control, ctx, true);
 
   if (content.kind !== "graphic") {
     return null;
