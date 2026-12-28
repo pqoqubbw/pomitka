@@ -105,6 +105,9 @@ const BLANK_REASON =
 const UNLOADED_REASON =
   "its name is the alt of a hidden image that has not loaded yet";
 
+const LATER_REASON =
+  "a script puts its content in later, and that content may name it";
+
 const STATUS_REASON = "status indicators are often described by nearby text";
 
 const CROSS_ROOT_REASON =
@@ -276,8 +279,6 @@ const imageMapCheck = (img: Element): Finding[] | null => {
 
   if (
     map === null ||
-    attrOf(img, "alt") === "" ||
-    PRESENTATIONAL_ROLES.has(explicitRole(img) ?? "") ||
     isAriaHidden(img) ||
     isInert(img) ||
     inPresentationalChildren(img)
@@ -340,6 +341,37 @@ const naming = (img: Element): img is HTMLImageElement =>
 const standsIn = (el: Element): boolean =>
   el.localName === "data-img" && filled(el, "alt") && !isAriaHidden(el);
 
+const LAZY_SLOT = '[class*="lazy" i]:is(div, picture, span)';
+
+const BACKGROUND_NAME = /^data-(?:.*-)?(?:background|bg|bgset)(?:-|$)/u;
+
+const UNSEEN = "noscript, script, style, template";
+
+const paintsNothing = (leaf: Element): boolean =>
+  getComputedStyle(leaf).backgroundImage === "none" &&
+  [null, "::before", "::after"].every((pseudo) => {
+    const { backgroundImage, maskImage } = getComputedStyle(leaf, pseudo);
+
+    return maskImage === "none" && !backgroundImage.includes("url(");
+  });
+
+const fillsLater = (leaf: Element): boolean =>
+  matchesOf(leaf, LAZY_SLOT) &&
+  leaf.checkVisibility(STYLE_VISIBLE) &&
+  !isAriaHidden(leaf) &&
+  !leaf.getAttributeNames().some((name) => BACKGROUND_NAME.test(name)) &&
+  paintsNothing(leaf);
+
+const holdsOnlyLazySlots = (el: Element): boolean => {
+  const leaves = [...el.querySelectorAll("*")].filter(
+    (node) =>
+      !matchesOf(node, UNSEEN) &&
+      [...node.children].every((child) => matchesOf(child, UNSEEN))
+  );
+
+  return leaves.length > 0 && leaves.every(fillsLater);
+};
+
 const pictureIn = (el: Element): Finding | "loading" | null => {
   const pending = NAME_FROM_CONTENT.has(roleOf(el))
     ? [...el.querySelectorAll("img[alt]")].filter(naming)
@@ -376,6 +408,10 @@ const doubtOf = (
 
   if (NAME_FROM_CONTENT.has(roleOf(el)) && hidesWords(el)) {
     return HIDDEN_WORDS_REASON;
+  }
+
+  if (NAME_FROM_CONTENT.has(roleOf(el)) && holdsOnlyLazySlots(el)) {
+    return LATER_REASON;
   }
 
   if (NAME_FROM_CONTENT.has(roleOf(el)) && filled(el, "title")) {
@@ -469,6 +505,7 @@ const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
   [STATUS_REASON, "Often described by nearby text"],
   [BLANK_REASON, "Named by a blank space, not its title"],
   [UNLOADED_REASON, "Named by an image that hasn't loaded"],
+  [LATER_REASON, "Its content loads later"],
   [TITLE_REASON, "Its icon has a title that some browsers skip"],
   [GLYPH_REASON, GLYPH_LINE],
   [CROSS_ROOT_REASON, "Its label is outside its shadow root"],

@@ -118,6 +118,13 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks instead of failing text over a photo that a script slides under it, such as a parallax photo or a slider background. Its answer depended on how far the page was scrolled. On aimotive.com a white title over the photo failed at 1.72:1 in some positions and not in others.
 - `contrast` keeps asking while such a photo moves with the scroll, once it has shown a part the text is hard to read on. Before, the question came and went. It asks no more once the page scrolls on without the photo or the styles around it change.
 - `contrast` stays quiet about text on a rounded button with its own solid fill beside a moving photo, and about text outside the slider that cuts the photo off. On the-ozone-project.com and aimotive.com such text was asked about for a moment and then not.
+- `target` keeps one answer for a small link while a sticky header folds on scroll. The header menu on illvet.se holds full-size links to the same pages, and 26 small links lower down turned into findings whenever the menu slid away.
+- `contrast` asks about text over an empty `<picture>` or a lazy box that names its coming photo in a `data-*` attribute, as on fcbarcelona.es and parfumdo.com. White text there failed at 1:1 until a script loaded the photo.
+- `name` finds a link in an image map without a name when the image itself has `alt=""`, as on trainchinese.com. Tab stops on such a link, and a screen reader has nothing to say.
+- `name` asks instead of failing a link that holds only an empty lazy-load placeholder, as on rimac.com. The picture that names it arrives on scroll.
+- `non-text-contrast` asks about an icon in a row of social links when its link is unfinished, such as an empty `mailto:` in the footer of navyteams.com. It may be a logo, which WCAG exempts.
+- `contrast` no longer brings back a failure it measured on text off screen and never reported. On a slow computer, rows that a script moves while the page scrolls could fail at 1:1 for a moment.
+- `contrast` no longer judges a text at rest by pictures drawn while it was moving faster than pomitka could follow. White labels on dark cards could fail at 1:1 for a few seconds after the cards came to rest.
 
 ## 0.0.4 (2026-12-26)
 

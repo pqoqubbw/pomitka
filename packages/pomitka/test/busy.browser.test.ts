@@ -35,8 +35,8 @@ const SHADOW_CARDS = 40;
 const SWAY_PX = 40;
 const AWAY_PX = -900;
 const BACK_CARDS = 30;
-const BACK_FRAMES = 150;
-const BACK_TURNS = 4;
+const BACK_FRAMES = 100;
+const BACK_TURNS = 6;
 const EASED_ROWS = 20;
 const EASED_CARDS = 24;
 const EASE_FRAMES = 54;
@@ -276,6 +276,9 @@ const swayUntil = async (
 
   return frames;
 };
+
+const median = (values: readonly number[]): number =>
+  values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 
 const tiersOf = (instance: Instance): string[] =>
   instance.issues().map((issue) => `${issue.rule} ${issue.tier}`);
@@ -521,7 +524,7 @@ describe("a page that never settles", () => {
       await swayUntil(track, AWAY_PX, none);
     }
 
-    expect(Math.max(...turns.slice(1))).toBeLessThan(BACK_FRAMES);
+    expect(median(turns.slice(1))).toBeLessThan(BACK_FRAMES);
   });
 
   it("fails only the unreadable cards on a wall that a CSS animation moves", async () => {

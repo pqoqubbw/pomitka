@@ -14,6 +14,7 @@ import { columnFill } from "./columns";
 import { conjures } from "./conjure";
 import {
   inkOver,
+  outOfPlace,
   slides,
   roversOver,
   tilted,
@@ -347,6 +348,7 @@ type Bounds = { low: Uint8ClampedArray; high: Uint8ClampedArray };
 
 type Job = {
   el: Element;
+  astray: boolean;
   ctx: RuleContext;
   plan: Plan;
   release: () => void;
@@ -355,11 +357,13 @@ type Job = {
   rough: Outcome | null;
 };
 
+type Seen = { best: number; worst: number };
+
 type Done = {
   key: string;
   rested: boolean;
   outcome: Outcome | null;
-  span: { best: number; worst: number } | null;
+  span: Seen | null;
   tries: number;
   since: number;
   last: string;
@@ -612,6 +616,8 @@ const STATE: {
 const IDLE: (() => void)[] = [];
 
 const DONE = new WeakMap<Element, Done>();
+
+const ASTRAY = new WeakMap<Element, Done>();
 
 const WAITING = new WeakMap<Element, Waiting>();
 
@@ -11555,15 +11561,16 @@ const spanned = (
 };
 
 const finish = (job: Job, found: Outcome | null): void => {
-  const { el, plan } = job;
+  const { astray, el, plan } = job;
+  const book = astray ? ASTRAY : DONE;
   const outcome = found ?? job.rough;
-  const before = DONE.get(el);
+  const before = book.get(el);
   const now = performance.now();
   const fresh = before === undefined || now - before.since > RESTLESS_MS;
   const waiting = WAITING.get(el);
   const asked = waiting?.key === plan.key ? waiting.asked : new Set([job.ctx]);
 
-  DONE.set(el, {
+  book.set(el, {
     key: plan.key,
     last: plan.key,
     outcome,
@@ -12198,7 +12205,12 @@ const held = (): (() => void) => {
   };
 };
 
-const enqueue = (el: Element, plan: Plan, ctx: RuleContext): void => {
+const enqueue = (
+  el: Element,
+  plan: Plan,
+  astray: boolean,
+  ctx: RuleContext
+): void => {
   for (const stale of QUEUE.filter((job) => job.el === el)) {
     QUEUE.splice(QUEUE.indexOf(stale), 1);
     stale.release();
@@ -12207,6 +12219,7 @@ const enqueue = (el: Element, plan: Plan, ctx: RuleContext): void => {
   WAITING.set(el, { asked: new Set([ctx]), key: plan.key });
 
   QUEUE.push({
+    astray,
     ctx,
     el,
     plan,
@@ -12315,19 +12328,24 @@ const outcomeOf = (
     return "pending";
   }
 
-  const done = DONE.get(el);
+  const match = [DONE.get(el), ASTRAY.get(el)].find(
+    (done) => done?.key === plan.key
+  );
 
-  if (done?.key === plan.key) {
-    done.rested ||= plan.rested;
+  if (match !== undefined) {
+    match.rested ||= plan.rested;
 
-    if (done.outcome === null || done.rested) {
-      return done.outcome;
+    if (match.outcome === null || match.rested) {
+      return match.outcome;
     }
 
     wakeAtRest(el, ctx);
 
-    return { ...done.outcome, loose: true };
+    return { ...match.outcome, loose: true };
   }
+
+  const astray = outOfPlace(el, ctx);
+  const done = (astray ? ASTRAY : DONE).get(el);
 
   if (restless(el, done, plan.key, ctx)) {
     return swung(done);
@@ -12338,7 +12356,7 @@ const outcomeOf = (
   if (waiting?.key === plan.key) {
     waiting.asked.add(ctx);
   } else {
-    enqueue(el, plan, ctx);
+    enqueue(el, plan, astray, ctx);
   }
 
   return "pending";

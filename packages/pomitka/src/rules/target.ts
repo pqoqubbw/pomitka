@@ -2000,6 +2000,125 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   );
 };
 
+type Fold = {
+  state: "closed" | "folded" | "open";
+  width: number;
+  y: number;
+};
+
+type Folds = {
+  links: WeakMap<Element, Fold>;
+  twins: WeakMap<Element, WeakRef<Element> | null>;
+};
+
+const FOLDS = new WeakMap<RuleContext, Folds>();
+
+const PINNED = /^(?:fixed|sticky)$/u;
+
+const pinOf = (el: Element, ctx: RuleContext): Element | null => {
+  const pins = ctx.slice(
+    "target:pins",
+    (): Map<Element, Element | null> => new Map()
+  );
+
+  const known = pins.get(el);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  let pin: Element | null = el;
+
+  while (pin !== null && !PINNED.test(getComputedStyle(pin).position)) {
+    pin = flatParentOf(pin);
+  }
+
+  pins.set(el, pin);
+
+  return pin;
+};
+
+const foldsOf = (ctx: RuleContext): Folds => {
+  const folds = FOLDS.get(ctx) ?? {
+    links: new WeakMap<Element, Fold>(),
+    twins: new WeakMap<Element, WeakRef<Element> | null>(),
+  };
+
+  FOLDS.set(ctx, folds);
+
+  return folds;
+};
+
+const sawOpen = (t: Entry, twin: Entry, ctx: RuleContext): void => {
+  const { links, twins } = foldsOf(ctx);
+
+  if (twins.get(t.el) === null) {
+    return;
+  }
+
+  twins.set(t.el, new WeakRef(twin.el));
+
+  links.set(twin.el, {
+    state: "open",
+    width: window.innerWidth,
+    y: Math.min(links.get(twin.el)?.y ?? Infinity, window.scrollY),
+  });
+};
+
+const FULLY_SHOWN = {
+  opacityProperty: true,
+  visibilityProperty: true,
+} as const;
+
+const inHeader = (link: Element, fold: Fold, ctx: RuleContext): boolean => {
+  const pin = pinOf(link, ctx);
+
+  if (pin?.checkVisibility(FULLY_SHOWN) !== true) {
+    return false;
+  }
+
+  const { bottom, height } = pin.getBoundingClientRect();
+
+  return (
+    height > 0 && (fold.state === "folded" || bottom * 2 <= window.innerHeight)
+  );
+};
+
+const foldedAway = (t: Entry, href: string, ctx: RuleContext): boolean => {
+  const { links, twins } = foldsOf(ctx);
+  const link = twins.get(t.el)?.deref();
+  const fold = link && links.get(link);
+
+  if (
+    fold === undefined ||
+    !(link instanceof HTMLAnchorElement) ||
+    !link.isConnected ||
+    link.href !== href
+  ) {
+    twins.set(t.el, null);
+
+    return false;
+  }
+
+  if (fold.width !== window.innerWidth || link.checkVisibility(FULLY_SHOWN)) {
+    return false;
+  }
+
+  if (fold.state === "open" && window.scrollY <= fold.y) {
+    fold.state = "closed";
+  }
+
+  if (!inHeader(link, fold, ctx)) {
+    return false;
+  }
+
+  if (fold.state === "open") {
+    fold.state = "folded";
+  }
+
+  return fold.state === "folded";
+};
+
 const sameLink = (
   t: Entry,
   index: Equivalents,
@@ -2011,10 +2130,11 @@ const sameLink = (
     return false;
   }
 
+  const { href } = t.el;
   const download = hasAttrOf(t.el, "download");
   const back = returning(live);
 
-  return (index.links.get(t.el.href) ?? []).some(
+  const twin = (index.links.get(href) ?? []).find(
     (other) =>
       hasAttrOf(other.el, "download") === download &&
       apart(t, other) &&
@@ -2022,6 +2142,14 @@ const sameLink = (
       clearOf(other, ctx) &&
       fits(other)
   );
+
+  if (twin === undefined) {
+    return foldedAway(t, href, ctx);
+  }
+
+  sawOpen(t, twin, ctx);
+
+  return true;
 };
 
 const TWIN_REASON =

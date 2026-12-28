@@ -212,6 +212,13 @@ const BRAND_SLOT =
 const LOGO_STRIP =
   /(?:(?<!no)[-_]|^)logos(?![a-z])|Logos(?![a-z])|(?:[-_]|^)logo[-_]?(?:carousel|cloud|grid|marquee|slider|strip|wall)(?![a-z])/u;
 
+const SOCIAL = /social/iu;
+
+const SOCIAL_DEPTH = 4;
+
+const UNFINISHED =
+  /^(?:|#|https?:(?:\/\/)?|javascript:\s*(?:void\s*\(?0\)?)?;?|mailto:|tel:)$/iu;
+
 const LOGO_WIDTH = 48;
 
 const STRIP_DEPTH = 6;
@@ -2592,11 +2599,36 @@ const faceUnder = (
     : flatFill(top, rect);
 };
 
+const unfinished = (control: HTMLAnchorElement): boolean =>
+  UNFINISHED.test(attrOf(control, "href")?.trim() ?? "none");
+
+const inSocialRow = (control: Element): boolean => {
+  if (!(control instanceof HTMLAnchorElement) || !unfinished(control)) {
+    return false;
+  }
+
+  let at: Element | null = control;
+
+  for (let step = 0; at && step < SOCIAL_DEPTH; step += 1) {
+    if (
+      SOCIAL.test(attrOf(at, "id") ?? "") ||
+      tokensOf(at).some((token) => SOCIAL.test(token))
+    ) {
+      return true;
+    }
+
+    at = flatParentOf(at);
+  }
+
+  return false;
+};
+
 const mayBeBrand = (control: Element, graphic: Element): boolean =>
   BRANDS.test(accessibleName(control).name) ||
   isOtherSite(control) ||
   tintsBrand(control, graphic) ||
-  inLogoStrip(control);
+  inLogoStrip(control) ||
+  inSocialRow(control);
 
 const pseudoPlate = ({ el, pseudo }: Graphic): Rgba | "unknown" | null => {
   if (pseudo === null) {

@@ -54,6 +54,12 @@ const AREAS = `
 
     <img ${IMAGE} usemap="#m9" alt="Map" data-expect="name:certain name:certain" />
     <map name="m9"><area href="/a" coords="0,0,10,10" /><area href="/b" coords="10,0,20,10" /></map>
+
+    <img ${IMAGE} usemap="#m10" alt="" data-expect="name:certain" />
+    <map name="m10"><area href="/ios" alt="" coords="0,0,10,10" /></map>
+
+    <img ${IMAGE} usemap="#m11" alt="" />
+    <map name="m11"><area href="/ios" alt="App Store" coords="0,0,10,10" /></map>
   </section>
 `;
 

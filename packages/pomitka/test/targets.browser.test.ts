@@ -127,6 +127,7 @@ describe("targets", () => {
     engine?.stop();
     engine = null;
     document.body.replaceChildren();
+    window.scrollTo(0, 0);
     await fetch("/__pomitka/reset/targets-");
   });
 
@@ -381,6 +382,186 @@ describe("targets", () => {
     await engine.flushNow();
 
     expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+  });
+
+  it.each([
+    ["keeps one answer for", "on scroll (illvet.se)", 200, []],
+    ["fails", "without a scroll", 0, ["certain"]],
+  ])(
+    "%s a small link when a pinned header folds the menu with the same link %s",
+    async (_verdict, _when, y, want) => {
+      document.body.innerHTML = `
+        <style>
+          header { position: sticky; top: 0; height: 60px; background: #fff }
+          header a { display: block; width: 90px; height: 40px }
+          .folded nav { opacity: 0 }
+        </style>
+        <header><nav><a href="/Alpha">Shop</a></nav></header>
+        <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+      `;
+
+      engine = await audit("aa", [target]);
+
+      const small = document.querySelector('main a[href="/Alpha"]');
+      const tiers = (): string[] =>
+        [...(engine?.issues.values() ?? [])]
+          .filter(({ el }) => el === small)
+          .map(({ tier }) => tier);
+
+      const shown = tiers();
+
+      window.scrollTo(0, y);
+      document.querySelector("header")?.classList.add("folded");
+      await engine.flushNow();
+
+      expect([shown, tiers()]).toStrictEqual([[], want]);
+    }
+  );
+
+  it.each([
+    [
+      "keeps one answer for a small link when a header becomes fixed as it folds",
+      "header.folded { position: fixed; top: 0; left: 0; right: 0 } .folded nav { opacity: 0 }",
+      [],
+    ],
+    [
+      "fails a small link after a banner at the bottom with the same link goes away",
+      "header { position: fixed; bottom: 0; left: 0 } .folded nav { display: none }",
+      ["certain"],
+    ],
+  ])("%s", async (_name, css, want) => {
+    document.body.innerHTML = `
+      <style>header { height: 60px } header a { display: block; width: 90px; height: 40px } ${css}</style>
+      <header><nav><a href="/Alpha">Shop</a></nav></header>
+      <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const small = document.querySelector('main a[href="/Alpha"]');
+    const tiers = (): string[] =>
+      [...(engine?.issues.values() ?? [])]
+        .filter(({ el }) => el === small)
+        .map(({ tier }) => tier);
+    const shown = tiers();
+
+    window.scrollTo(0, 200);
+    document.querySelector("header")?.classList.add("folded");
+    await engine.flushNow();
+
+    expect([shown, tiers()]).toStrictEqual([[], want]);
+  });
+
+  it.each([
+    ["sticky", "header { position: sticky; top: 0 }"],
+    [
+      "fixed only while scrolled",
+      ".stuck { position: fixed; top: 0; left: 0; right: 0 }",
+    ],
+  ])(
+    "keeps failing a small link after someone closes the open menu at the top and scrolls, header %s",
+    async (_name, css) => {
+      document.body.innerHTML = `
+      <style>
+        ${css}
+        header { height: 60px; background: #fff }
+        header a { display: block; width: 90px; height: 40px }
+        .folded nav { opacity: 0 }
+      </style>
+      <header><nav><a href="/Alpha">Shop</a></nav></header>
+      <main style="padding: 300px 0 3000px">${DRAWER_LINKS}</main>
+    `;
+
+      engine = await audit("aa", [target]);
+
+      const small = document.querySelector('main a[href="/Alpha"]');
+      const failed = (): boolean =>
+        [...(engine?.issues.values() ?? [])].some(({ el }) => el === small);
+      const seen = [failed()];
+
+      document.querySelector("header")?.classList.add("folded");
+      await engine.flushNow();
+      seen.push(failed());
+
+      for (const y of [200, 0, 200]) {
+        window.scrollTo(0, y);
+        document.querySelector("header")?.classList.toggle("stuck", y > 0);
+        document.querySelector("main")?.append(document.createElement("a"));
+        await engine.flushNow();
+        seen.push(failed());
+      }
+
+      expect(seen).toStrictEqual([false, true, true, true, true]);
+    }
+  );
+
+  it("gives two copies of a small link one answer after the menu closes at the top and the page scrolls", async () => {
+    document.body.innerHTML = `
+      <style>
+        header { position: sticky; top: 0; height: 60px; background: #fff }
+        header a { display: block; width: 90px; height: 40px }
+        .folded nav { opacity: 0 }
+      </style>
+      <header><nav><a href="/Alpha">Shop</a></nav></header>
+      <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+      <footer style="padding-bottom: 3000px">${DRAWER_LINKS}</footer>
+    `;
+
+    engine = await audit("aa", [target]);
+    document.querySelector("header")?.classList.add("folded");
+
+    await expect
+      .poll(() =>
+        [...(engine?.issues.values() ?? [])].some(({ el }) =>
+          el.matches('main a[href="/Alpha"]')
+        )
+      )
+      .toBe(true);
+
+    window.scrollTo(0, 2800);
+    await engine.flushNow();
+
+    const small = [
+      ...document.querySelectorAll(
+        'main a[href="/Alpha"], footer a[href="/Alpha"]'
+      ),
+    ];
+    const failed = new Set([...engine.issues.values()].map(({ el }) => el));
+
+    expect(small.map((el) => failed.has(el))).toStrictEqual([true, true]);
+  });
+
+  it("fails a small link again after someone closes a menu that held the same link", async () => {
+    document.body.innerHTML = `
+      <style>
+        header { position: sticky; top: 0; min-height: 60px; background: #fff }
+        header a { display: block; width: 90px; height: 40px }
+        nav { display: none }
+        .open nav { display: block }
+      </style>
+      <header><nav><a href="/Alpha">Shop</a></nav></header>
+      <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const header = document.querySelector("header");
+    const small = document.querySelector('main a[href="/Alpha"]');
+    const failed = (): boolean =>
+      [...(engine?.issues.values() ?? [])].some(({ el }) => el === small);
+
+    const seen = [failed()];
+
+    header?.classList.add("open");
+    await engine.flushNow();
+    seen.push(failed());
+
+    window.scrollTo(0, 200);
+    header?.classList.remove("open");
+    await engine.flushNow();
+    seen.push(failed());
+
+    expect(seen).toStrictEqual([true, false, true]);
   });
 
   it.each([

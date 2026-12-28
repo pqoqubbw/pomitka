@@ -325,7 +325,7 @@ import {
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
 import { parseTransitions } from "../core/transitions";
-import { dropFrom, keepIn } from "../core/undo";
+import { dropFrom, keepIn, undoable } from "../core/undo";
 import { zoomOf } from "../core/zoom";
 import { hostSet, isTrackedHost } from "../live/hosts";
 import type {
@@ -16371,7 +16371,7 @@ const anyOf = (names: readonly string[]): string =>
 
 const LAZY_BOX = '[class*="lazy" i], [uk-img], [data-uk-img], [data-parallax]';
 
-const LAZY_FILLS = `:is(${anyOf(LAZY_FILL_NAMES)}, :is(${LAZY_BOX}):is(${anyOf(LAZY_SOURCE_NAMES)})):not(audio, embed, iframe, img, script, source, video)`;
+const LAZY_FILLS = `:is(${anyOf(LAZY_FILL_NAMES)}, ${LAZY_BOX}):not(audio, embed, iframe, img, script, source, video)`;
 
 const PICTURE_FILE = /\.(?:avif|gif|jpe?g|png|svg|webp)\b/iu;
 
@@ -16448,15 +16448,28 @@ const unloaded = (img: HTMLImageElement): boolean =>
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
     namesSource(img));
 
+const FILL_NAME = /^data-(?:.*-)?(?:background|bg)(?:-|$)/u;
+
+const FILE_URL = /^[^\s"'{}]+\.(?:avif|gif|jpe?g|png|svg|webp)(?:[?#]\S*)?$/iu;
+
+const namesBackground = (el: Element): boolean =>
+  el
+    .getAttributeNames()
+    .some(
+      (name) =>
+        FILL_NAME.test(name) && FILE_URL.test((attrOf(el, name) ?? "").trim())
+    );
+
 const namesFill = (el: Element): boolean =>
   LAZY_FILL_NAMES.some((name) => PICTURE_URL.test(attrOf(el, name) ?? "")) ||
   [...LAZY_FILL_NAMES, ...LAZY_SOURCE_NAMES].some((name) =>
     PICTURE_FILE.test(attrOf(el, name) ?? "")
   ) ||
-  (el.matches(LAZY_BOX) &&
-    LAZY_SOURCE_NAMES.some((name) =>
-      PICTURE_HOST.test(attrOf(el, name) ?? "")
-    ));
+  (matchesOf(el, LAZY_BOX) &&
+    (namesBackground(el) ||
+      LAZY_SOURCE_NAMES.some((name) =>
+        PICTURE_HOST.test(attrOf(el, name) ?? "")
+      )));
 
 const unfilled = (el: Element): boolean => {
   if (!namesFill(el)) {
@@ -16467,6 +16480,9 @@ const unfilled = (el: Element): boolean => {
 
   return backgroundImage === "none" || backgroundImage.includes('url("data:');
 };
+
+const waitsForImage = (picture: Element): boolean =>
+  picture.querySelector("img") === null && namesSource(picture);
 
 const newUnloaded = (): Map<Node, Element[]> => new Map();
 
@@ -16479,6 +16495,7 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
       ? [
           ...[...root.querySelectorAll("img")].filter(unloaded),
           ...[...root.querySelectorAll(LAZY_FILLS)].filter(unfilled),
+          ...[...root.querySelectorAll("picture")].filter(waitsForImage),
         ]
       : [];
 
@@ -18094,6 +18111,21 @@ const oncePerSentence = (
   return found;
 };
 
+const tookBack = (
+  el: Element,
+  found: Finding | null,
+  before: Kept | undefined,
+  ctx: RuleContext
+): boolean => {
+  const kept = keptOf(ctx).get(el);
+
+  return (
+    kept !== before &&
+    kept?.found?.tier === "certain" &&
+    found?.tier !== "certain"
+  );
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const at = performance.now();
 
@@ -18103,8 +18135,24 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   LAST.rovers = [];
   clearScene();
 
-  const found = checkLaid(el, ctx);
-  const staged = offstage(el, found, ctx, { at, sure: sureOf(found) });
+  const before = keptOf(ctx).get(el);
+  const { undo, value: found } = undoable(() => checkLaid(el, ctx));
+  const sure = sureOf(found);
+
+  if (tookBack(el, found, before, ctx)) {
+    if (found === null) {
+      undo();
+    } else {
+      keepIn(keptOf(ctx), el, { found, target: ctx.target });
+    }
+  }
+
+  const staged = offstage(el, found, ctx, { at, sure });
+
+  if (staged !== found) {
+    undo();
+  }
+
   const { key, pending, roves } = SCENE;
 
   return oncePerSentence(

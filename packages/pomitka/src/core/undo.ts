@@ -51,6 +51,7 @@ const undoable = <T>(run: () => T): { undo: () => void; value: T } => {
     };
   } finally {
     LOG.now = outer;
+    outer?.push(...log);
   }
 };
 

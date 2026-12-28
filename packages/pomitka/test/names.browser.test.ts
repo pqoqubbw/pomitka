@@ -155,6 +155,17 @@ describe("names rules", () => {
       <a href="/a" data-expect="name:certain" style="display: block; width: 80px; height: 80px"><img src="${GIF}" loading="lazy" alt="A loaded page" style="visibility: hidden"></a>
       <a href="/b" data-expect="name:review"><picture class="lazy"><data-src srcset="/caiacosmetics-se.jpg"></data-src><data-img src="/caiacosmetics-se.jpg" alt="A cream in a holiday setting"></data-img></picture></a>
       <a href="/c" data-expect="name:certain"><picture class="lazy"><data-img src="/caiacosmetics-se.jpg" alt=""></data-img></picture></a>
+      <a href="/d" data-expect="name:review"><div class="lazyload-wrapper"><div class="lazyload-placeholder" style="height: 40px"></div></div></a>
+      <a href="/e" data-expect="name:certain"><span class="icon lazy" data-bg="/icon.svg" style="display: block; height: 40px"></span></a>
+      <a href="/i" data-expect="name:review" style="display: block"><div class="lazyload-placeholder" style="height: 40px"></div><noscript><img src="/x.jpg" alt="Shoes"></noscript></a>
+      <a href="/k" data-expect="name:review" style="display: block"><div class="lazyload" style="height: 40px"><noscript><img src="/x.jpg" alt="Shoes"></noscript></div></a>
+      <style>.ratio::before { content: ""; display: block; padding-top: 56% }</style>
+      <a href="/l" data-expect="name:review" style="display: block; width: 80px"><div class="lazyload-placeholder ratio"></div></a>
+      <a href="/j" data-expect="name:certain"><span class="icon-lazy" style="display: block; width: 16px; height: 16px; background: #000; mask-image: linear-gradient(#000, #000)"></span></a>
+      <a href="/g" data-expect="name:certain"><div class="lazyload" data-bgset="/x.jpg" style="height: 40px"></div></a>
+      <a href="/h" data-expect="name:certain" style="display: block"><img src="${GIF}" alt="" width="40" height="40"><span class="lazy-placeholder"></span></a>
+      <button data-expect="name:certain"><svg width="16" height="16"><path d="M0 0h16v16z"></path></svg><span class="lazy-spinner" style="display: none"></span></button>
+      <a href="/f">Complaints book<span class="lazyload-placeholder"></span></a>
       <div role="button" tabindex="0" data-expect="name:certain" style="width: 80px; height: 80px"><img alt="Baccarat" style="visibility: hidden"></div>
       <div role="button" tabindex="0" data-expect="name:certain" style="width: 80px; height: 80px"><img src="${GIF}" alt="Roulette" style="visibility: hidden"></div>`;
 
