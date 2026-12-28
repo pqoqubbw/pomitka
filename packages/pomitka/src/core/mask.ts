@@ -317,11 +317,29 @@ const solidLayer = (image: string): boolean => evenLayer(image, SOLID);
 
 const blankLayer = (image: string): boolean => evenLayer(image, 0);
 
+const emptyLayer = (style: CSSStyleDeclaration, index: number): boolean =>
+  zeroSized(cycled(argsOfList(style.maskSize), index, "auto"));
+
+const paintsNothing = (style: CSSStyleDeclaration): boolean => {
+  const empty = argsOfList(style.maskImage).map((_layer, index) =>
+    emptyLayer(style, index)
+  );
+
+  return (
+    empty.length > 0 &&
+    (empty.every(Boolean) ||
+      (empty.at(-1) === true &&
+        compositeOf(style, empty.length) === "intersect"))
+  );
+};
+
 const solidOf = (style: CSSStyleDeclaration, box: DOMRect): Region[] | null => {
   const layers = argsOfList(style.maskImage);
   const clips = argsOfList(style.maskClip || "border-box");
   const areas = layers.map((_layer, index) =>
-    areaOf(style, box, cycled(clips, index, "border-box"))
+    emptyLayer(style, index)
+      ? null
+      : areaOf(style, box, cycled(clips, index, "border-box"))
   );
 
   return layers.length > 0 &&
@@ -663,7 +681,15 @@ const laidOut = (
 
 const SAME_SIZE = 1;
 
-const EVEN_SCALE = 0.02;
+const BAR = 20;
+
+const SCROLLS: ReadonlySet<string> = new Set(["auto", "scroll"]);
+
+const barRoom = (style: CSSStyleDeclaration): number =>
+  style.boxSizing !== "border-box" &&
+  (SCROLLS.has(style.overflowX) || SCROLLS.has(style.overflowY))
+    ? BAR
+    : 0;
 
 const scaleOf = (style: CSSStyleDeclaration, box: DOMRect): number | null => {
   const width = laidOut(style, "width");
@@ -673,18 +699,23 @@ const scaleOf = (style: CSSStyleDeclaration, box: DOMRect): number | null => {
     return null;
   }
 
+  const room = barRoom(style);
+
   if (
-    Math.abs(width - box.width) <= SAME_SIZE &&
-    Math.abs(height - box.height) <= SAME_SIZE
+    [box.width - width, box.height - height].every(
+      (rest) => rest >= -SAME_SIZE && rest <= room + SAME_SIZE
+    )
   ) {
     return 1;
   }
 
-  const across = box.width / width;
-  const down = box.height / height;
+  const scale = width > height ? box.width / width : box.height / height;
 
-  return across > 0 && Math.abs(across / down - 1) <= EVEN_SCALE
-    ? across
+  return room === 0 &&
+    scale > 0 &&
+    Math.abs(box.width / scale - width) <= SAME_SIZE &&
+    Math.abs(box.height / scale - height) <= SAME_SIZE
+    ? scale
     : null;
 };
 
@@ -780,6 +811,7 @@ const maskClears = (
 
   if (
     layers.length < 2 ||
+    layers.some((_layer, index) => emptyLayer(style, index)) ||
     !plainMode(style) ||
     !argsOfList(style.maskRepeat).every((repeat) => TILED.has(repeat.trim()))
   ) {
@@ -821,12 +853,41 @@ const maskClears = (
   return holding % 2 === 0;
 };
 
+const plainBoxes = (style: CSSStyleDeclaration): boolean =>
+  [style.maskOrigin, style.maskClip].every(
+    (value) =>
+      value === undefined ||
+      value === "" ||
+      argsOfList(value).every((item) => item.trim() === "border-box")
+  );
+
+const WHOLE: ReadonlySet<string> = new Set(["auto", "auto auto", "100% 100%"]);
+
+const ORIGIN: ReadonlySet<string> = new Set(["0% 0%", "0px 0px"]);
+
+const wholeMask = (style: CSSStyleDeclaration): boolean =>
+  plainMode(style) &&
+  plainBoxes(style) &&
+  argsOfList(style.maskSize).every((size) => WHOLE.has(size)) &&
+  argsOfList(style.maskPosition).every((at) => ORIGIN.has(at));
+
+const solidWhole = (style: CSSStyleDeclaration): boolean =>
+  argsOfList(style.maskImage).every(solidLayer) &&
+  wholeMask(style) &&
+  compositeOf(style, argsOfList(style.maskImage).length) === "add";
+
 const maskIsInert = (
   style: CSSStyleDeclaration,
   box: DOMRect,
   text: DOMRect,
   scroll: Scroll
 ): boolean => {
+  if (solidWhole(style)) {
+    const whole = { h: box.height, w: box.width, x: 0, y: 0 };
+
+    return reaches([whole], localOf(text, box), scroll);
+  }
+
   const frame = framed(style, box, text);
   const rects = frame === null ? null : opaqueOf(style, frame.box);
 
@@ -921,19 +982,7 @@ const layerRange = (layer: Layer, region: Region, text: Region): Range => {
     : range;
 };
 
-const plainBoxes = (style: CSSStyleDeclaration): boolean =>
-  [style.maskOrigin, style.maskClip].every(
-    (value) =>
-      value === undefined ||
-      value === "" ||
-      argsOfList(value).every((item) => item.trim() === "border-box")
-  );
-
 type Cut = { axis: Axis; clip: Span; fade: number; least: number };
-
-const WHOLE: ReadonlySet<string> = new Set(["auto", "auto auto", "100% 100%"]);
-
-const ORIGIN: ReadonlySet<string> = new Set(["0% 0%", "0px 0px"]);
 
 const keptSpan = (
   rects: readonly Region[],
@@ -954,12 +1003,6 @@ const keptSpan = (
     ? null
     : [Math.max(span[0], from), Math.min(span[1], to)];
 };
-
-const wholeMask = (style: CSSStyleDeclaration): boolean =>
-  plainMode(style) &&
-  plainBoxes(style) &&
-  argsOfList(style.maskSize).every((size) => WHOLE.has(size)) &&
-  argsOfList(style.maskPosition).every((at) => ORIGIN.has(at));
 
 const fadesOut = (
   alpha: (p: number) => number,
@@ -1114,6 +1157,10 @@ const maskRange = (
   shown: DOMRect,
   words: DOMRect
 ): Range | null => {
+  if (paintsNothing(style)) {
+    return { hi: 0, lo: 0 };
+  }
+
   const frame = framed(style, shown, words);
 
   if (frame === null) {
@@ -1141,10 +1188,7 @@ const maskRange = (
   let hi = lo;
 
   for (const [index, inner] of indexed(layers)) {
-    if (zeroSized(cycled(sizes, index, "auto"))) {
-      hi = composite === "add" ? hi : 0;
-      lo = composite === "add" ? lo : 0;
-
+    if (emptyLayer(style, index)) {
       continue;
     }
 
@@ -1185,6 +1229,10 @@ const maskHides = (
   outer: DOMRect,
   words: DOMRect
 ): boolean => {
+  if (paintsNothing(style)) {
+    return true;
+  }
+
   const frame = framed(style, outer, words);
 
   if (frame === null) {
@@ -1221,7 +1269,6 @@ const maskHides = (
 
     return (
       repeat.trim() === "no-repeat" ||
-      zeroSized(cycled(sizes, index, "auto")) ||
       (tile !== null && holds(tile, local, -SLACK))
     );
   });

@@ -1559,6 +1559,30 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: `<style>.bars::-webkit-scrollbar{width:12px;height:12px}</style><div class="bars" style="width:360px;height:240px;overflow:scroll;border:1px solid #ddd;mask:linear-gradient(#000 200px,transparent 208px)"><p id="t" style="margin:209px 0 0;font:16px/20px Arial;color:#bbb">Lit words</p></div>`,
+    name: "words past the fade of a scroller with wide scrollbars",
+    why: "scrollbars take room, they are not a scale",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="height:420px;overflow:hidden"><div style="width:300px;height:1290px;margin-top:-900px;transform-origin:0 0;transform:scaleX(1.018);mask:linear-gradient(#000 1200px,transparent 1201px)"><p id="t" style="margin:0;padding-top:1201px;font:16px/20px Arial;color:#bbb">Lit words</p></div></div>`,
+    name: "words past the fade of a box stretched along one axis",
+    why: "a small stretch moves the fade by many pixels in a tall box",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="width:200px;height:100px;mask-image:linear-gradient(#000 60%,transparent),linear-gradient(#000 60%,transparent);mask-size:0 100%,100% 100%;mask-composite:intersect"><p id="t" style="margin:0;font:16px/20px Arial;color:#bbb">Lit words</p></div>`,
+    name: "faint words under an empty mask layer above a full one",
+    why: "browsers skip the empty layer, so the words stay visible",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="width:200px;height:100px;mask-image:linear-gradient(#000,#000);mask-size:0% 100%"><p id="t" style="margin:0;font:16px/20px Arial;color:#bbb">Lit words</p></div>`,
+    name: "words before a solid mask wipes in",
+    why: "a solid mask without any width hides them",
+  },
+  {
+    expect: { "#t": "none" },
     html: `<div style="width:200px;height:100px;background:#404040;-webkit-mask:linear-gradient(#000 60%,transparent) 0 0/0 100% repeat;mask:linear-gradient(#000 60%,transparent) 0 0/0 100% repeat"><p id="t" style="margin:0;font:16px/20px Arial;color:#707070">Lit</p></div>`,
     name: "card before its mask wipes in from no width",
     why: "a mask without any size hides the card",

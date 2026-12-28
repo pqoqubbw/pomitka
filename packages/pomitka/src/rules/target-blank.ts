@@ -1,4 +1,4 @@
-import { accessibleName } from "../core/accname";
+import { UNREAD, accessibleName } from "../core/accname";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { WEB_PROTOCOLS } from "../core/keywords";
 import { code, note } from "../core/sheet";
@@ -55,7 +55,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     describedBy(el, ctx),
   ].join(" ");
 
-  if (SAYS_NEW_TAB.test(said)) {
+  if (SAYS_NEW_TAB.test(said) || parked.includes(UNREAD)) {
     return null;
   }
 

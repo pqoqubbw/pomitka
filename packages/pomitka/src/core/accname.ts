@@ -235,7 +235,7 @@ const transformed = (text: string, transform: string): string => {
 const drawsImage = (el: Element): boolean =>
   tagOf(el) === "img" || (isInputLike(el) && el.type === "image");
 
-const UNREAD = " ?";
+const UNREAD = "\uFFFD";
 
 const pseudoText = (
   el: Element,
@@ -261,7 +261,7 @@ const pseudoText = (
     el.checkVisibility()
   ) {
     if (resolved.unsure || HUMAN_TEXT.test(resolved.text)) {
-      state.parked += resolved.unsure ? UNREAD : ` ${resolved.text}`;
+      state.parked += ` ${resolved.text}${resolved.unsure ? UNREAD : ""}`;
     }
 
     return "";
@@ -816,4 +816,4 @@ const accessibleName = (el: Element): NameResult => {
   return result;
 };
 
-export { accessibleName, buttonText, inTreeOrder, labelsOf };
+export { UNREAD, accessibleName, buttonText, inTreeOrder, labelsOf };

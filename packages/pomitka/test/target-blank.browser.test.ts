@@ -29,6 +29,8 @@ const FIXTURE = `
     <a href="https://example.com" target="_blank" aria-describedby="newtab">Docs</a>
     <style>.tip::after { content: attr(data-tip); display: none } .tip:focus::after { display: block }</style>
     <a href="https://example.com" target="_blank" class="tip" data-tip="Opens in a new tab">Docs</a>
+    <style>.quoted::after { content: open-quote "Opens in a new tab" close-quote; display: none } .quoted:focus::after { display: block }</style>
+    <a href="https://example.com" target="_blank" class="quoted">Docs</a>
     <span id="newtab" hidden>Opens a new window</span>
     <a href="https://example.com" target="_self">Docs</a>
     <a href="https://example.com" target="frame">Docs</a>
