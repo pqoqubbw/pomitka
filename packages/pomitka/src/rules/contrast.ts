@@ -16584,7 +16584,7 @@ const waitsForImage = (picture: Element): boolean =>
 
 const IMAGE_TAG = /-(?:image|img|photo|picture)$/u;
 
-const LOADERS = ["poster", "src", "srcset"]
+const LOADERS = ["data-src", "data-srcset", "poster", "src", "srcset"]
   .map(
     (name) =>
       `[${name}]:not(audio, embed, iframe, img, input, script, source, track, video)`
@@ -16598,7 +16598,9 @@ const loadsImage = (el: Element): boolean =>
     (node) => node.getClientRects().length === 0
   ) &&
   (IMAGE_TAG.test(tagOf(el)) ||
-    PICTURE_FILE.test(attrOf(el, "poster") ?? attrOf(el, "src") ?? ""));
+    ["data-src", "poster", "src"].some((name) =>
+      PICTURE_FILE.test(attrOf(el, name) ?? "")
+    ));
 
 const newUnloaded = (): Map<Node, Element[]> => new Map();
 
@@ -16925,8 +16927,9 @@ const hidTillLoad = (node: Element): boolean => {
   const parent = flatParentOf(node);
 
   return (
-    node instanceof HTMLImageElement &&
-    node.currentSrc === "" &&
+    (node instanceof HTMLImageElement
+      ? node.currentSrc === ""
+      : loadsImage(node)) &&
     namesSource(node) &&
     parent !== null &&
     getComputedStyle(parent).visibility === "visible"

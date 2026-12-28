@@ -1018,6 +1018,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the photo comes under the text on scroll",
   },
   {
+    expect: { "#s": "certain", "#t": "review" },
+    html: `<div style="position:relative;width:300px;height:200px"><picture><source data-srcset="/outerwear.jpg 640w"><lazy-img data-src="/outerwear.jpg?width=1024" style="position:absolute;inset:0;width:100%;height:100%;visibility:hidden"></lazy-img></picture><h3 id="t" style="position:absolute;left:20px;top:20px;margin:0;font:30px Arial;color:#fff">Outerwear Icons</h3></div><div style="position:relative;width:300px;height:200px"><lazy-panel data-src="/panel.html" style="position:absolute;inset:0;width:100%;height:100%;visibility:hidden"></lazy-panel><h3 id="s" style="position:absolute;left:20px;top:20px;margin:0;font:30px Arial;color:#fff">Outerwear Icons</h3></div>`,
+    name: "laura.ca heading over a photo element that stays hidden until it loads",
+    why: "the element names a photo in data-src and shows it on scroll, while a panel that names a page stays empty",
+  },
+  {
     expect: { "#t": "review" },
     html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazyload block" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
     name: "mercipourlinfo.fr caption over a loaded photo its lazy loader still hides",
