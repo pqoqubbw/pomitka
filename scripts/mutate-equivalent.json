@@ -128,7 +128,7 @@
   {
     "file": "non-text-contrast",
     "kind": "guard",
-    "source": "if (color === null) { return null; }",
+    "source": "if (ink === null) { return null; }",
     "reason": "getComputedStyle serializes color and -webkit-text-fill-color as rgb(), a CSS Color 4 function or color() in a predefined space, and parseColor reads every one of them, so rgbaOf never returns null for a font graphic."
   },
   {

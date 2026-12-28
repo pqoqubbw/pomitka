@@ -2100,6 +2100,74 @@ const FACES: EdgeCase[] = [
     name: "a clear symbol, an emoji and an arrow after a word",
     why: "an emoji has its own colors, and the arrow is part of the text",
   },
+  {
+    expect: {
+      "#badge": "none",
+      "#counted": "none",
+      "#faded": "none",
+      "#gone": "none",
+      "#lifted": "none",
+      "#none": "none",
+      "#picture": "none",
+      "#unseen": "none",
+    },
+    html: page(
+      `<style>
+        button { border: 0; background: none; color: #ccc; font-size: 16px }
+        #badge::before { content: "\\D7"; padding: 4px; border-radius: 50%; background: #000; color: #fff }
+        #lifted::after { content: "\\203A"; position: absolute; left: 0; top: 0; color: #fff }
+        #picture::before { content: ""; display: inline-block; width: 16px; height: 16px; background: linear-gradient(#000, #000) }
+        #picture::after { content: "/" }
+        #counted { counter-increment: step }
+        #counted::before { content: counter(step); color: #000 }
+        #counted::after { content: "/" }
+        #faded::after { content: "\\2192"; opacity: 0 }
+        #none::after { content: "\\2192"; display: none }
+        #unseen::after { content: "\\2192"; visibility: hidden }
+      </style>
+      <button id="badge" aria-label="Close"></button>
+      <button id="lifted" aria-label="Next"></button>
+      <button id="picture" aria-label="Home"></button>
+      <button id="counted" aria-label="Step"></button>
+      <button id="faded" aria-label="Go"></button>
+      <button id="none" aria-label="Go on"></button>
+      <button id="unseen" aria-label="Go now"></button>
+      <button id="gone" aria-label="Menu" style="text-indent:-9999px;overflow:hidden">\u00D7</button>`
+    ),
+    name: "generated symbols with their own plate, beside a picture or not shown",
+    why: "the symbol is not what a person sees against the control's background",
+  },
+  {
+    expect: {
+      "#bars": "none",
+      "#label": "none",
+      "#line": "none",
+      "#outline": "none",
+    },
+    html: page(
+      `<style>button { border: 0; background: none; color: #ccc } #bars i { display: block; width: 16px; height: 2px; background: #000 }</style>
+      <button id="bars" aria-label="Close" style="font-size:0">\u00D7<i></i><i></i></button>
+      <button id="line" aria-label="Pause">|<span style="display:inline-block;width:16px;height:16px;background:#000"></span></button>
+      <button id="label" aria-label="Continue">\u2192 <x-word><template shadowrootmode="open"><span style="color:#000">Continue</span></template></x-word></button>
+      <button id="outline" aria-label="Close" style="color:#fff;-webkit-text-stroke:1px #000">\u2715</button>`
+    ),
+    name: "a faint symbol beside bars, a box or shadow text that show the action",
+    why: "the control has other visible content, so the symbol alone proves nothing",
+  },
+  {
+    expect: { "#clear": "none", "#shut": "none" },
+    html: page(
+      `<style>
+        button { border: 0; background: none; color: #ccc; font-size: 16px }
+        #clear::before { content: "\\E001"; padding: 4px; background: #000; color: #fff }
+        #shut::before { content: "\\E001"; opacity: 0 }
+      </style>
+      <button id="clear" aria-label="Close"></button>
+      <button id="shut" aria-label="Open"></button>`
+    ),
+    name: "icon font glyphs on their own plate and at zero opacity",
+    why: "a glyph is judged against the plate its pseudo-element paints, and an unseen one is not judged",
+  },
 ];
 
 const SUITES = {

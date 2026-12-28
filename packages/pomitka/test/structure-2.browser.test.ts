@@ -5,7 +5,7 @@ import { ariaChildren } from "../src/rules/aria-children";
 import { autocomplete } from "../src/rules/autocomplete";
 import { bodyHidden } from "../src/rules/body-hidden";
 import { dl } from "../src/rules/dl";
-import { emptyHeading } from "../src/rules/empty-heading";
+import { emptyHeading, RETYPE_MS } from "../src/rules/empty-heading";
 import { marquee } from "../src/rules/marquee";
 import { metaRefresh } from "../src/rules/meta-refresh";
 import { tdHeaders } from "../src/rules/td-headers";
@@ -317,6 +317,32 @@ describe("structure rules, batch 2", () => {
       ["empty:certain"],
       ["empty:certain", "hidden:certain"],
     ]);
+  });
+
+  it("flags a heading that stays empty after a script cleared it", async () => {
+    document.body.innerHTML = `
+      <h2 id="cleared">Orders</h2>
+      <h2 id="label" aria-label="Orders"></h2>
+      <h2 id="logo">Acme</h2>`;
+
+    engine = await audit("aa", [emptyHeading]);
+
+    const failing = (): string[] =>
+      [...(engine?.issues.values() ?? [])].map(({ el }) => el.id).toSorted();
+
+    document.querySelector("#cleared")?.replaceChildren();
+    document.querySelector("#label")?.removeAttribute("aria-label");
+    document.querySelector("#logo")?.replaceChildren(new Image());
+    document.querySelector("#logo img")?.setAttribute("alt", "");
+    await engine.flushNow();
+
+    const before = failing();
+
+    await expect
+      .poll(failing, { timeout: RETYPE_MS * 2 })
+      .toStrictEqual(["cleared", "label", "logo"]);
+
+    expect(before).toStrictEqual(["label", "logo"]);
   });
 
   it.each([

@@ -286,6 +286,18 @@ const EMOJI = /[\p{Extended_Pictographic}\uFE0F]/u;
 const isSymbol = (text: string): boolean =>
   SYMBOL.test(text) && !HUMAN_TEXT.test(text) && !EMOJI.test(text);
 
+const paintedPseudo = (style: CSSStyleDeclaration): boolean =>
+  style.content !== "none" &&
+  style.content !== "normal" &&
+  style.display !== "none" &&
+  style.visibility === "visible" &&
+  style.opacity !== "0";
+
+const picturesPseudo = (style: CSSStyleDeclaration): boolean =>
+  style.content.includes("url(") ||
+  style.backgroundImage !== "none" ||
+  !["", "none"].includes(style.maskImage);
+
 const directText = (el: Element): string => {
   let text = "";
 
@@ -298,6 +310,24 @@ const directText = (el: Element): string => {
   return text;
 };
 
+const SILENT_TAGS: ReadonlySet<string> = new Set([
+  "script",
+  "style",
+  "template",
+]);
+
+const drawsInside = (host: Element): boolean =>
+  host.shadowRoot !== null &&
+  [...host.shadowRoot.querySelectorAll("*")].some((node) => {
+    const tag = tagOf(node);
+
+    return (
+      tag === "svg" ||
+      MEDIA.has(tag) ||
+      (!SILENT_TAGS.has(tag) && directText(node).trim() !== "")
+    );
+  });
+
 const pseudoGraphic = (
   el: Element,
   symbols: Graphic[]
@@ -305,7 +335,7 @@ const pseudoGraphic = (
   for (const pseudo of PSEUDOS) {
     const text = pseudoText(el, pseudo);
 
-    if (text.trim() === "") {
+    if (text.trim() === "" || !paintedPseudo(getComputedStyle(el, pseudo))) {
       continue;
     }
 
@@ -346,6 +376,7 @@ const inspect = (
   const style = getComputedStyle(el);
 
   if (
+    drawsInside(el) ||
     MEDIA.has(tag) ||
     style.backgroundImage !== "none" ||
     (style.maskImage !== "" && style.maskImage !== "none")
@@ -377,6 +408,87 @@ const inspect = (
 
   return "descend";
 };
+
+const besidePicture = ({ el, pseudo }: Graphic): boolean =>
+  tagOf(el) !== "svg" &&
+  PSEUDOS.some((other) => {
+    const style = getComputedStyle(el, other);
+
+    return other !== pseudo && paintedPseudo(style) && picturesPseudo(style);
+  });
+
+const unmoved = (style: CSSStyleDeclaration): boolean =>
+  style.position === "static" &&
+  style.float === "none" &&
+  style.transform === "none" &&
+  style.translate === "none" &&
+  style.scale === "none" &&
+  style.rotate === "none";
+
+const textInside = (el: Element, control: Element): boolean => {
+  const range = document.createRange();
+
+  range.selectNodeContents(el);
+
+  const text = range.getBoundingClientRect();
+  const box = control.getBoundingClientRect();
+  const x = (text.left + text.right) / 2;
+  const y = (text.top + text.bottom) / 2;
+
+  return (
+    text.width > 0 &&
+    x > box.left &&
+    x < box.right &&
+    y > box.top &&
+    y < box.bottom
+  );
+};
+
+const plainSymbol = ({ el, pseudo }: Graphic, control: Element): boolean => {
+  const style = getComputedStyle(el, pseudo);
+
+  return (
+    leadingNumber(style.fontSize) > 0 &&
+    leadingNumber(style.textIndent) === 0 &&
+    !(leadingNumber(style.webkitTextStrokeWidth) > 0) &&
+    (pseudo === null
+      ? textInside(el, control)
+      : unmoved(style) &&
+        style.opacity === "1" &&
+        style.filter === "none" &&
+        !paintsBox(style) &&
+        !picturesPseudo(style))
+  );
+};
+
+const drawsBeside = (node: Element, { el, pseudo }: Graphic): boolean => {
+  if (node !== el && isInvisible(node)) {
+    return false;
+  }
+
+  if (
+    !node.contains(el) &&
+    (paintsSomething(node) || directText(node).trim() !== "")
+  ) {
+    return true;
+  }
+
+  return PSEUDOS.some((other) => {
+    const style = getComputedStyle(node, other);
+
+    return (
+      !(node === el && other === pseudo) &&
+      paintedPseudo(style) &&
+      (style.content !== '""' || paintsBox(style) || picturesPseudo(style))
+    );
+  });
+};
+
+const standsAlone = (control: Element, graphic: Graphic): boolean =>
+  plainSymbol(graphic, control) &&
+  ![control, ...control.querySelectorAll("*")].some((node) =>
+    drawsBeside(node, graphic)
+  );
 
 const contentOf = (
   control: Element,
@@ -410,13 +522,23 @@ const contentOf = (
     }
   }
 
-  const drawn = symbolic && graphics.length === 0 ? symbols : graphics;
+  const drawn = graphics.length === 0 ? symbols : graphics;
 
   if (drawn.length > 1) {
     return { kind: "other" };
   }
 
   const [graphic] = drawn;
+
+  if (graphics.length === 0 && graphic !== undefined) {
+    return symbolic && standsAlone(control, graphic)
+      ? { graphic, kind: "graphic" }
+      : { kind: symbolic ? "other" : "empty" };
+  }
+
+  if (graphic !== undefined && besidePicture(graphic)) {
+    return { kind: "other" };
+  }
 
   return graphic ? { graphic, kind: "graphic" } : { kind: "empty" };
 };
@@ -2118,12 +2240,14 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
 const fontPaint = (graphic: Graphic): Paint => {
   const style = getComputedStyle(graphic.el, graphic.pseudo);
   const raw = style.webkitTextFillColor || style.color;
-  const color = rgbaOf(raw);
+  const ink = rgbaOf(raw);
 
-  if (color === null) {
+  if (ink === null) {
     return null;
   }
 
+  const color =
+    graphic.pseudo === null ? ink : faded(ink, Number(style.opacity));
   const reasons: string[] = [];
 
   if (color.a < 1) {
@@ -2607,6 +2731,26 @@ const mayBeBrand = (control: Element, graphic: Element): boolean =>
   tintsBrand(control, graphic) ||
   inLogoStrip(control);
 
+const pseudoPlate = ({ el, pseudo }: Graphic): Rgba | "unknown" | null => {
+  if (pseudo === null) {
+    return null;
+  }
+
+  const style = getComputedStyle(el, pseudo);
+  const fill = parseColor(style.backgroundColor);
+
+  if (style.backgroundImage === "none" && fill?.rgba.a === 0) {
+    return null;
+  }
+
+  return fill !== null &&
+    !fill.outOfGamut &&
+    fill.rgba.a === 1 &&
+    style.backgroundImage === "none"
+    ? fill.rgba
+    : "unknown";
+};
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -2672,6 +2816,16 @@ const iconFinding = (
 
   if (kind === "mark") {
     return review(REASONS.mark, data);
+  }
+
+  const plate = pseudoPlate(graphic);
+
+  if (plate !== null) {
+    if (plate !== "unknown" && contrastRatio(color, plate) >= NEED) {
+      return null;
+    }
+
+    reasons.unshift(REASONS.pseudo);
   }
 
   const face = faceUnder(control, graphic.el, rect);

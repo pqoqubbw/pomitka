@@ -6119,7 +6119,11 @@ const backsPage = (pin: Element, ctx: RuleContext): boolean => {
     }
   }
 
-  return host === null || fillsView(host.getBoundingClientRect(), ctx);
+  return (
+    host === null ||
+    (fillsView(host.getBoundingClientRect(), ctx) &&
+      ![...host.querySelectorAll(DIALOGS)].some(opens))
+  );
 };
 
 const veilsOver = (ctx: RuleContext): readonly Glaze[] =>

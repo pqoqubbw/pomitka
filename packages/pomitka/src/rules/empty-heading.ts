@@ -9,6 +9,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
+import { recheckQuietly } from "../core/later";
 import {
   GLYPH_LINE,
   GLYPH_REASON,
@@ -17,13 +18,69 @@ import {
   HIDDEN_WORDS_REASON,
 } from "../core/reasons";
 import { code, note } from "../core/sheet";
-import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "empty-heading";
 
 const VISIBLE_TEXT = /\S/u;
 
-const SPOKE = new WeakSet<Element>();
+const PICTURES = "canvas, img, input, object, svg, video";
+
+const RETYPE_MS = 3000;
+
+type Spoken = WeakMap<Element, number | null>;
+
+const SPOKEN = new WeakMap<RuleContext, Spoken>();
+
+const spokenOf = (ctx: RuleContext): Spoken => {
+  const spoken: Spoken = SPOKEN.get(ctx) ?? new WeakMap();
+
+  SPOKEN.set(ctx, spoken);
+
+  return spoken;
+};
+
+const hasWords = (el: Element): boolean =>
+  VISIBLE_TEXT.test(el.textContent ?? "");
+
+const heard = (el: Element, ctx: RuleContext): void => {
+  if (hasWords(el)) {
+    spokenOf(ctx).set(el, null);
+  }
+};
+
+const retypes = (el: Element, ctx: RuleContext): boolean => {
+  const spoken = spokenOf(ctx);
+  const since = spoken.get(el);
+
+  if (
+    since === undefined ||
+    hasWords(el) ||
+    el.querySelector(PICTURES) !== null
+  ) {
+    return false;
+  }
+
+  const now = performance.now();
+  const left = (since ?? now) + RETYPE_MS - now;
+
+  if (left <= 0) {
+    return false;
+  }
+
+  spoken.set(el, since ?? now);
+  recheckQuietly(ctx, left, el);
+
+  return true;
+};
 
 const ownText = (el: Element): boolean =>
   !el.hasAttribute("aria-label") &&
@@ -38,7 +95,7 @@ const ownText = (el: Element): boolean =>
 const hasCustomElement = (el: Element): boolean =>
   [...el.querySelectorAll("*")].some((node) => node.localName.includes("-"));
 
-const check = (el: Element): Finding | null => {
+const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     roleOf(el) !== "heading" ||
     isAriaHidden(el) ||
@@ -48,17 +105,15 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  if (ownText(el)) {
-    SPOKE.add(el);
+  heard(el, ctx);
 
+  if (ownText(el)) {
     return null;
   }
 
   const { name, parked, unsure } = accessibleName(el);
 
   if (name !== "") {
-    SPOKE.add(el);
-
     return GLYPHS.test(name) || namedByGlyph(el, name)
       ? { reason: GLYPH_REASON, rule: RULE_ID, tier: "review" }
       : null;
@@ -68,7 +123,7 @@ const check = (el: Element): Finding | null => {
     return { reason: HIDDEN_WORDS_REASON, rule: RULE_ID, tier: "review" };
   }
 
-  if (SPOKE.has(el) && !VISIBLE_TEXT.test(el.textContent ?? "")) {
+  if (retypes(el, ctx)) {
     return null;
   }
 
@@ -166,4 +221,4 @@ const emptyHeading: Rule = {
   value,
 };
 
-export { emptyHeading };
+export { emptyHeading, RETYPE_MS };

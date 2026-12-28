@@ -335,6 +335,18 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
+      <div style="position: relative; z-index: 10; min-height: 100vh"><div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><div role="dialog" aria-modal="true" aria-label="Offer" style="background: rgb(255, 255, 255)"><p style="color: rgb(0, 0, 0)">Join us</p></div></div>`,
+    name: "a dimmer behind a dialog in a full-height wrapper leaves the page under it alone",
+  },
+  {
+    html: `
+      <footer style="padding: 20px; background: rgb(248, 245, 241)"><a style="display: inline-block; color: rgb(123, 116, 115); font: 16px/24px sans-serif">Available on iOS and Android</a></footer>
+      <div style="position: absolute; inset: 0; z-index: 10; height: 2400px"><div data-expect="contrast:review" style="position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, 0.45)"></div><div style="width: 200px; margin: 100px auto; background: rgb(255, 255, 255)">Offer</div></div>`,
+    name: "a dimmer behind a popup in an absolute wrapper leaves the page under it alone",
+  },
+  {
+    html: `
       <style>
         .chevron::after { content: ""; display: block; width: 20px; height: 20px; margin-left: auto; background: ${ICON} center / 2rem 2rem no-repeat; transform: rotate(180deg); }
         .grow::after { content: ""; display: block; width: 100%; height: 2px; background: currentColor; transform: scaleX(0); }
