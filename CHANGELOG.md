@@ -131,6 +131,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` keeps its question about header text over an empty picture slot when a full check runs while the page is scrolled. Over a dark section it used to turn into a failure at 1:1.
 - `contrast` asks less about words above a sticky bar that is a custom element with `display: flex` or `grid`. The bar can't rise over them, so 15 questions in the header of 99bikes.com.au are gone.
 - Checks no longer break on pages whose old scripts replace `String.prototype.replaceAll`. On autojournal.cz pomitka failed 29 headings as empty although they had text. The extension and the CLI were not affected.
+- `target` asks instead of failing a small link when a header icon goes to the same page but something may cover that icon. On lafeemaraboutee.fr the answer for a footer link changed on scroll.
 
 ## 0.0.4 (2026-12-26)
 
