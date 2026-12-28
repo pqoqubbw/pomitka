@@ -133,6 +133,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Checks no longer break on pages whose old scripts replace `String.prototype.replaceAll`. On autojournal.cz pomitka failed 29 headings as empty although they had text. The extension and the CLI were not affected.
 - `target` asks instead of failing a small link when a header icon goes to the same page but something may cover that icon. On lafeemaraboutee.fr the answer for a footer link changed on scroll.
 - Faded slides of a carousel that is ready to move, such as a Swiper row under an edge fade, get a question instead of a sure failure, unless the text fails without the fade too.
+- `link-in-text` no longer takes a text shadow for a cue when the text around the link has the same shadow. An old font smoothing trick puts one on the whole page, as on swiatksiazki.pl.
 
 ## 0.0.4 (2026-12-26)
 

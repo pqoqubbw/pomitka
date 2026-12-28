@@ -330,7 +330,7 @@ const hasCue = (
   hasBorder(style, backdrop) ||
   (style.outlineStyle !== "none" && leadingNumber(style.outlineWidth) > 0) ||
   visibleShadow(style.boxShadow) ||
-  visibleShadow(style.textShadow) ||
+  (style.textShadow !== text.textShadow && visibleShadow(style.textShadow)) ||
   style.backgroundImage !== "none" ||
   differs(style.backgroundColor, backdrop) ||
   hasPseudo(el, "::before") ||

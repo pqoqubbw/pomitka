@@ -867,6 +867,18 @@ const LINK: readonly EdgeCase[] = [
     why: "WCAG 1.4.1: border is a non-color cue",
   },
   {
+    expect: { "#a": "certain" },
+    html: '<p style="color:#000;text-shadow:1px 1px 1px rgba(0,0,0,.004)">read the <a id="a" href="#x" style="color:#3e3d3d;text-decoration:none">guide</a> before you start</p>',
+    name: "swiatksiazki.pl shadow on all text",
+    why: "WCAG 1.4.1 F73: 1.93:1, and the text around the link has the same shadow",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<p style="color:#000">read the <a id="a" href="#x" style="color:#0000ee;text-decoration:none;text-shadow:0 1px 2px #888">guide</a> before you start</p>',
+    name: "shadow on the link only",
+    why: "WCAG 1.4.1: a shadow the text lacks is a non-color cue",
+  },
+  {
     expect: { "#a": "safe" },
     html: '<p style="color:#0f172a">read the <a id="a" href="#x" style="color:#2563eb;text-decoration:none">guide</a> before you start</p>',
     name: "tailwind blue-600 on slate-900, 3.45:1",
