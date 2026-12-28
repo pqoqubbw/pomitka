@@ -468,7 +468,7 @@ describe("targets", () => {
         .folded nav { opacity: 0 }
       </style>
       <header><nav><a href="/Alpha">Shop</a></nav></header>
-      <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+      <main style="padding: 300px 0 3000px">${DRAWER_LINKS}</main>
     `;
 
       engine = await audit("aa", [target]);
