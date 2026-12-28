@@ -51,6 +51,9 @@ const MENTHA_LIGHT: Mentha = {
 const mentha = ({ track, trackShadow, thumb, thumbShadow }: Mentha): string =>
   `<label style="display:flex;align-items:center;gap:16px">Multiple<span role="switch" id="t" tabindex="0" aria-checked="false" style="display:inline-flex;align-items:flex-start;width:28px;height:20px;background:transparent"><span style="display:flex;align-items:flex-start;width:28px;height:15px;margin-top:2.5px;padding:1px;box-sizing:border-box;border-radius:3px;background:${track};box-shadow:${trackShadow}"><span style="display:block;width:12px;height:100%;border-radius:2px;background:${thumb};box-shadow:${thumbShadow}"></span></span></span></label>`;
 
+const MARK =
+  "display:block;width:18px;height:18px;margin:12px;padding:0;border:0;";
+
 const swatches = (
   fills: readonly string[],
   frame: string,
@@ -433,6 +436,30 @@ const BOXES: readonly EdgeCase[] = [
     html: swatches(["#c8c6b7", "#fff", "#171717"], "border:1px solid #ea5b29"),
     name: "orientelectric.com color swatch in a visible frame",
     why: "the frame around the swatch shows where the radio is",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="position:relative;width:200px;height:80px;background:#999"><div style="position:absolute;inset:0">${PHOTO}</div><label style="position:absolute;left:20px;top:12px;box-sizing:border-box;padding:2px;border:1px solid #333"><input type="radio" id="t" name="color" aria-label="Sand" style="appearance:none;position:absolute;width:1px;height:1px;margin:-1px;opacity:0"><span style="display:block;width:18px;height:18px;background:#a8a8a8"></span></label></div>`
+    ),
+    name: "color swatch in a frame over a photo",
+    why: "the photo decides whether the frame can be seen",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<table style="border-collapse:collapse"><tr><td style="padding:2px;border:1px solid #111"><button type="button" id="t" role="checkbox" aria-checked="false" aria-label="Row 1" style="display:block;width:18px;height:18px;padding:0;border:0;background:#ddd"></button></td></tr></table>`
+    ),
+    name: "drawn checkbox in a bordered table cell",
+    why: "the lines of the table do not show that a checkbox is there",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<button type="button" id="t" class="mark" role="checkbox" aria-checked="false" aria-label="A" style="${MARK}background:#eee"></button><button type="button" class="mark" role="checkbox" aria-checked="false" aria-label="B" style="${MARK}background:#eee"></button><p>More</p><button type="button" class="mark" role="checkbox" aria-checked="false" aria-label="C" style="${MARK}background:#e4e4e4"></button>`
+    ),
+    name: "drawn checkboxes of one class in two pale fills",
+    why: "two fills on one page are two styles, not a set of colors to pick",
   },
   {
     expect: { "#t": "review" },

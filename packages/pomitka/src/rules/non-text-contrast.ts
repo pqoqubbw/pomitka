@@ -35,6 +35,7 @@ import {
   parentOf,
 } from "../core/el";
 import { inertFilter, wordless, visibleShadow } from "../core/fills";
+import { hoverTainted } from "../core/hover";
 import { setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
@@ -3058,12 +3059,62 @@ const RING_ROOM = 8;
 const CHOICES =
   'input[type="radio"], input[type="checkbox"], [role="radio"], [role="checkbox"]';
 
-const ringedBy = (
-  visual: Element,
+type Choice = { el: Element; visual: Element };
+
+const CELLS: ReadonlySet<string> = new Set(["table", "td", "th", "tr"]);
+
+type Frame = { reason: string | null };
+
+const frameOn = (
+  at: Element,
+  box: DOMRect,
+  choice: Choice,
+  ctx: RuleContext
+): Frame | null => {
+  const worst = worstLook(at, box, Number(getComputedStyle(at).opacity), ctx);
+
+  if (worst === null) {
+    return null;
+  }
+
+  const { cues, reasons } = worst.look;
+  const sides = cues.filter(({ part }) => part === "border");
+  const lines = cues.filter(
+    ({ part }) => part === "ring" || part === "outline"
+  );
+
+  if (
+    !(
+      sides.length === SIDES.length && sides.every(({ ratio }) => ratio >= NEED)
+    ) &&
+    !lines.some(({ ratio }) => ratio >= NEED)
+  ) {
+    return null;
+  }
+
+  const [reason] = [...worst.scene.reasons, ...reasons];
+
+  if (reason !== undefined) {
+    return { reason };
+  }
+
+  return {
+    reason: mightBeCovered(at, box, ctx, [choice.visual, choice.el])
+      ? COVERED_REASON
+      : null,
+  };
+};
+
+const frameAround = (
+  choice: Choice,
   rect: DOMRect,
   ctx: RuleContext
-): boolean => {
-  for (let at = flatParentOf(visual); at !== null; at = flatParentOf(at)) {
+): Frame | null => {
+  for (
+    let at = flatParentOf(choice.visual);
+    at !== null && !CELLS.has(tagOf(at));
+    at = flatParentOf(at)
+  ) {
     const box = at.getBoundingClientRect();
 
     if (
@@ -3071,30 +3122,18 @@ const ringedBy = (
       box.width > rect.width + RING_ROOM * 2 ||
       box.height > rect.height + RING_ROOM * 2
     ) {
-      return false;
+      return null;
     }
 
-    const cues =
-      worstLook(at, box, Number(getComputedStyle(at).opacity), ctx)?.look
-        .cues ?? [];
-    const sides = cues.filter(({ part }) => part === "border");
+    const frame = frameOn(at, box, choice, ctx);
 
-    if (
-      (sides.length === SIDES.length &&
-        sides.every(({ ratio }) => ratio >= NEED)) ||
-      cues.some(
-        ({ part, ratio }) =>
-          (part === "ring" || part === "outline") && ratio >= NEED
-      )
-    ) {
-      return true;
+    if (frame !== null) {
+      return frame;
     }
   }
 
-  return false;
+  return null;
 };
-
-type Choice = { el: Element; visual: Element };
 
 const fillsKey = (
   { el, visual }: Choice,
@@ -3105,10 +3144,28 @@ const fillsKey = (
   return own === null || own === "" ? null : `${by} ${tagOf(visual)} ${own}`;
 };
 
-const addFill = (fills: Map<string, Set<string>>, choice: Choice): void => {
-  const { backgroundColor } = getComputedStyle(choice.visual);
+const FILLS_AT_REST = new WeakMap<Element, string>();
 
-  if ((rgbaOf(backgroundColor)?.a ?? 0) === 0) {
+const fillAtRest = (visual: Element, ctx: RuleContext): string | null => {
+  if (hoverTainted(visual, ctx) || visual.getAnimations().length > 0) {
+    return FILLS_AT_REST.get(visual) ?? null;
+  }
+
+  const { backgroundColor } = getComputedStyle(visual);
+
+  FILLS_AT_REST.set(visual, backgroundColor);
+
+  return backgroundColor;
+};
+
+const addFill = (
+  fills: Map<string, Set<string>>,
+  choice: Choice,
+  ctx: RuleContext
+): void => {
+  const fill = fillAtRest(choice.visual, ctx);
+
+  if (fill === null || (rgbaOf(fill)?.a ?? 0) === 0) {
     return;
   }
 
@@ -3118,7 +3175,7 @@ const addFill = (fills: Map<string, Set<string>>, choice: Choice): void => {
     if (key !== null) {
       const known = fills.get(key) ?? new Set();
 
-      known.add(backgroundColor);
+      known.add(fill);
       fills.set(key, known);
     }
   }
@@ -3130,28 +3187,37 @@ const restFills = (ctx: RuleContext): Map<string, Set<string>> =>
 
     for (const el of DOC.querySelectorAll(document, CHOICES)) {
       if (!isChecked(el) && !isDisabled(el)) {
-        addFill(fills, { el, visual: standInOf(el) ?? el });
+        addFill(fills, { el, visual: standInOf(el) ?? el }, ctx);
       }
     }
 
     return fills;
   });
 
+const FEWEST = { class: 3, name: 2 } as const;
+
 const picksColor = (choice: Choice, ctx: RuleContext): boolean =>
   (["name", "class"] as const).some((by) => {
     const key = fillsKey(choice, by);
 
-    return key !== null && (restFills(ctx).get(key)?.size ?? 0) > 1;
+    return key !== null && (restFills(ctx).get(key)?.size ?? 0) >= FEWEST[by];
   });
 
 const faintBox = (
-  { el: owner, visual }: Choice,
+  choice: Choice,
   rect: DOMRect,
   kind: Kind,
   { best, look, scene }: Worst,
   parts: readonly [Parts, Parts],
   ctx: RuleContext
 ): Finding | null => {
+  const { el: owner, visual } = choice;
+  const frame = kind === "box" ? frameAround(choice, rect, ctx) : null;
+
+  if (frame?.reason === null) {
+    return null;
+  }
+
   const sure = judged(kind, visual, look, parts, ctx);
   const shown = shownCue(kind, best, sure ? parts : []);
   const ratio = shown?.ratio ?? 1;
@@ -3165,10 +3231,12 @@ const faintBox = (
   const reasons = boxReasons(kind, scene, look, shown, parts, sure);
   const allowed = owner === visual ? [visual] : [visual, owner];
 
-  if (
+  if (frame !== null) {
+    reasons.unshift(frame.reason);
+  } else if (
     reasons.length === 0 &&
     shown?.part === "fill" &&
-    picksColor({ el: owner, visual }, ctx)
+    picksColor(choice, ctx)
   ) {
     reasons.push(REASONS.sample);
   }
@@ -3225,9 +3293,7 @@ const choiceFinding = (
     return null;
   }
 
-  return ringedBy(visual, rect, ctx)
-    ? null
-    : faintBox({ el: owner, visual }, rect, kind, worst, parts, ctx);
+  return faintBox({ el: owner, visual }, rect, kind, worst, parts, ctx);
 };
 
 const hiddenInputVisual = (

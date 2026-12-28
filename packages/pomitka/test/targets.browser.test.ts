@@ -422,6 +422,23 @@ describe("targets", () => {
     expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
   });
 
+  it("fails a footer link whose larger copy sits in a closed drawer inside a moved page", async () => {
+    document.body.innerHTML = `
+      <style>
+        .shell { overflow-x: hidden }
+        .page { position: relative; transform: translateX(0) }
+        nav { position: absolute; top: 0; left: -300px; width: 300px }
+        nav a { display: block; height: 80px }
+      </style>
+      <div class="shell"><div class="page"><nav><a href="/Alpha">Cards</a></nav>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ')}</main></div></div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("fails a footer link whose larger copy sits in a closed drawer beside the page", async () => {
     document.body.innerHTML = `
       <style>
@@ -1039,6 +1056,11 @@ describe("targets", () => {
       ["certain"],
     ],
     [
+      "asks about a small link with an empty href when the larger one has no name",
+      "",
+      ["review"],
+    ],
+    [
       "asks about a small link with an empty href and the same name as a larger one",
       "Call me",
       ["review"],
@@ -1056,5 +1078,29 @@ describe("targets", () => {
         .filter(({ el }) => el.textContent === "Call me")
         .map(({ tier }) => tier)
     ).toStrictEqual(want);
+  });
+
+  it("asks about small links that post back to one place", async () => {
+    document.body.innerHTML = `
+      <a data-expect="target:review" href="javascript:__doPostBack('login','')" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Log in</a>
+      <a data-expect="target:certain" href="/help" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Help</a>
+      <a href="javascript:__doPostBack('login','')" style="display: block; width: 200px; height: 48px; margin-top: 200px">Your account</a>`;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about small links under a block that follows them and covers them whole", async () => {
+    document.body.innerHTML = `
+      <div style="padding-top: 20px">
+        <a data-expect="target:review" href="/one" aria-label="One" style="display: block; width: 16px; height: 16px; background: #222"></a>
+        <a data-expect="target:review" href="/two" aria-label="Two" style="display: block; width: 16px; height: 16px; background: #222"></a>
+      </div>
+      <div style="height: 80px; margin-top: -40px; background: #fff"></div>`;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });

@@ -3157,7 +3157,9 @@ const below = (painter: Painter, query: Query): boolean =>
     (painter.plain ??= plainOf(painter.style))) ||
     (query.self !== undefined &&
       !painter.fore &&
-      !paintsAbove(painter.el, query.self.el)));
+      (painter.order < query.after
+        ? !paintsAbove(painter.el, query.self.el)
+        : paintsBelow(painter.el, query.self.el))));
 
 const movedOff = (
   { box, el, fore, island, shadow, spill }: Painter,
@@ -4165,6 +4167,84 @@ const portAround = (
 const pullOf = (margin: string): number =>
   Math.min(0, leadingNumber(margin) || 0);
 
+const bareFrom = (el: Element, prev: Element | null): boolean => {
+  for (
+    let at = el.previousSibling;
+    at && at !== prev;
+    at = at.previousSibling
+  ) {
+    if (at instanceof Text && at.data.trim() !== "") {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const joinsMargins = (s: CSSStyleDeclaration): boolean =>
+  (s.display === "block" || s.display === "list-item") &&
+  FREE_FLOW.has(s.overflowX) &&
+  FREE_FLOW.has(s.overflowY) &&
+  s.float === "none" &&
+  s.position !== "absolute" &&
+  s.position !== "fixed" &&
+  leadingNumber(s.borderTopWidth) === 0 &&
+  leadingNumber(s.paddingTop) === 0;
+
+const roomyBefore = (el: Element): Element | null => {
+  let prev = el.previousElementSibling;
+
+  while (prev !== null && takesNoRoom(prev, getComputedStyle(prev))) {
+    prev = prev.previousElementSibling;
+  }
+
+  return prev;
+};
+
+const pulledTop = (el: Element, block: Element, pull: number): number => {
+  const { top } = block.getBoundingClientRect();
+  const held = getComputedStyle(block);
+  const prev = roomyBefore(el);
+
+  if (prev !== null) {
+    const floor = flowFloor(el, block);
+
+    return floor === null
+      ? top
+      : floor +
+          leadingNumber(getComputedStyle(prev).marginBottom) +
+          (FLEXES.has(held.display) ? leadingNumber(held.rowGap) || 0 : 0) +
+          pull;
+  }
+
+  return parentOf(el) !== block ||
+    !bareFrom(el, null) ||
+    getComputedStyle(block, "::before").content !== "none" ||
+    joinsMargins(held)
+    ? top
+    : top +
+        leadingNumber(held.borderTopWidth) +
+        (leadingNumber(held.paddingTop) || 0) +
+        pull;
+};
+
+const homeFloor = (
+  el: Element,
+  block: Element,
+  s: CSSStyleDeclaration
+): number => {
+  const { top } = block.getBoundingClientRect();
+  const pull = pullOf(s.marginTop);
+
+  if (pull < 0) {
+    return pulledTop(el, block, pull);
+  }
+
+  return s.bottom === "auto" && leadingNumber(s.marginTop) >= 0
+    ? Math.max(top, flowFloor(el, block) ?? top)
+    : top;
+};
+
 const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   const around = portAround(pin, outer);
 
@@ -4179,11 +4259,6 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   const { top } = style;
   const { scroll } = port;
   const room = range.bottom - own.bottom - pullOf(style.marginBottom);
-  const start = range.top + pullOf(style.marginTop);
-  const floor =
-    style.bottom === "auto" && leadingNumber(style.marginTop) >= 0
-      ? flowFloor(pin.el, block)
-      : null;
 
   return {
     down: Math.max(
@@ -4192,7 +4267,7 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
         ? room
         : Math.min(room, scroll + leadingNumber(top) - own.top + port.top)
     ),
-    up: Math.min(0, Math.max(start, floor ?? start) - own.top),
+    up: Math.min(0, homeFloor(pin.el, block, style) - own.top),
   };
 };
 
@@ -5533,20 +5608,6 @@ const flowsDown = (s: CSSStyleDeclaration): boolean =>
   (s.display === "flex" &&
     s.flexDirection === "column" &&
     ["flex-start", "normal", "start"].includes(s.justifyContent));
-
-const bareFrom = (el: Element, prev: Element | null): boolean => {
-  for (
-    let at = el.previousSibling;
-    at && at !== prev;
-    at = at.previousSibling
-  ) {
-    if (at instanceof Text && at.data.trim() !== "") {
-      return false;
-    }
-  }
-
-  return true;
-};
 
 const PLAIN_ORDER = "0";
 const MAX_STACK = 20;

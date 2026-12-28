@@ -1082,13 +1082,20 @@ const fragments = (t: Entry, other: Entry): boolean =>
   blockOf(t.el) === blockOf(other.el) &&
   boxesOf(t).some((a) => boxesOf(other).some((b) => abuts(t, other, a, b)));
 
-const NOWHERE = /^(?:#!?|javascript:.*)$/isu;
+const NOWHERE =
+  /^(?:#!?|javascript:\s*(?:void\s*(?:0|\(\s*0?\s*\)))?[\s;]*)$/iu;
 
-const hrefOf = (el: Element): string | null =>
-  el instanceof HTMLAnchorElement &&
-  !NOWHERE.test((attrOf(el, "href") ?? "").trim())
-    ? el.href
-    : null;
+const PLACEHOLDER = "#";
+
+const hrefOf = (el: Element): string | null => {
+  if (!(el instanceof HTMLAnchorElement)) {
+    return null;
+  }
+
+  return NOWHERE.test((attrOf(el, "href") ?? "").trim())
+    ? PLACEHOLDER
+    : el.href;
+};
 
 const nameOf = (el: Element): string => {
   const own = accessibleName(el);
@@ -1097,17 +1104,14 @@ const nameOf = (el: Element): string => {
 };
 
 const sameDestination = (t: Entry, other: Entry): boolean => {
-  if (!(
-    t.el instanceof HTMLAnchorElement && other.el instanceof HTMLAnchorElement
-  )) {
+  const href = hrefOf(t.el);
+
+  if (href === null || href === "" || href !== hrefOf(other.el)) {
     return false;
   }
 
-  const href = hrefOf(t.el);
-  const theirs = hrefOf(other.el);
-
-  if (href !== null || theirs !== null) {
-    return href !== "" && href === theirs;
+  if (href !== PLACEHOLDER) {
+    return true;
   }
 
   const names = [nameOf(t.el), nameOf(other.el)];
@@ -1997,18 +2001,27 @@ const overlaps = (a: DOMRect, b: DOMRect): boolean =>
   Math.min(a.right, b.right) - Math.max(a.left, b.left) >= 1 &&
   Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) >= 1;
 
-const slidesIn = (track: Element, frame: DOMRect): boolean => {
+const slidesIn = (slide: Element, track: Element, frame: DOMRect): boolean => {
+  const own = slide.getBoundingClientRect();
   const inView = new Set(
-    [...track.children].map((slide) =>
-      overlaps(slide.getBoundingClientRect(), frame)
-    )
+    [...track.children]
+      .map((kid) => kid.getBoundingClientRect())
+      .filter(
+        ({ height, top, width }) =>
+          height > 0 &&
+          width > 0 &&
+          Math.abs(top - own.top) <= 1 &&
+          Math.abs(width - own.width) <= 1
+      )
+      .map((rect) => overlaps(rect, frame))
   );
 
   return inView.size === 2;
 };
 
 const onTrack = (t: Entry): boolean => {
-  const tracks: Element[] = [];
+  const tracks: { slide: Element; track: Element }[] = [];
+  let slide = t.el;
 
   for (let at = flatParentOf(t.el); at !== null; at = flatParentOf(at)) {
     const { overflowX, transform, translate } = getComputedStyle(at);
@@ -2016,7 +2029,7 @@ const onTrack = (t: Entry): boolean => {
     if (overflowX !== "visible" && tracks.length > 0) {
       const frame = at.getBoundingClientRect();
 
-      if (tracks.some((track) => slidesIn(track, frame))) {
+      if (tracks.some((each) => slidesIn(each.slide, each.track, frame))) {
         return true;
       }
     }
@@ -2025,8 +2038,10 @@ const onTrack = (t: Entry): boolean => {
       transform !== "none" ||
       (translate !== undefined && translate !== "none")
     ) {
-      tracks.push(at);
+      tracks.push({ slide, track: at });
     }
+
+    slide = at;
   }
 
   return false;
@@ -2039,23 +2054,29 @@ const returning =
 
 const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   const href = hrefOf(t.el);
-  const back = returning(live);
+  const twins = href === null ? undefined : index.hrefs.get(href);
 
-  if (
-    href !== null &&
-    (index.hrefs.get(href) ?? []).some(
-      (other) => apart(t, other) && back(other)
-    )
-  ) {
-    return true;
-  }
-
-  if (index.names.size === 0) {
+  if (twins === undefined && index.names.size === 0) {
     return false;
   }
 
+  const back = returning(live);
   const own = accessibleName(t.el);
   const name = own.unsure ? "" : own.name.toLowerCase();
+
+  if (
+    twins?.some(
+      (other) =>
+        apart(t, other) &&
+        (href !== PLACEHOLDER ||
+          name === "" ||
+          other.named === "" ||
+          other.named === name) &&
+        back(other)
+    ) === true
+  ) {
+    return true;
+  }
 
   return (
     name !== "" &&

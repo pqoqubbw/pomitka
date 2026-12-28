@@ -157,7 +157,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` compares `z-index` when a link comes before the photo it sits on, so small category links on scuolainforma.news stay `certain` after the photo loads.
 - `target` keeps a question about a small link when the header folds away its larger copy, as on valkexclusief.nl.
 - `non-text-contrast` counts a visible frame around a color swatch, as on orientelectric.com. It asks about a pale swatch when the other options have other fills, because the fill is the color to pick.
-- `target` no longer takes links with an empty `#`, `#!` or `javascript:` address for links to one place. They count as the same only when their names match, so more small ones are `certain`.
+- `target` no longer takes every link with a placeholder address (`#`, `#!`, `javascript:void(0)`) for a link to one place. Two of them count as the same only when their names match or one has no name, so more small ones are `certain`.
 
 ## 0.0.4 (2026-12-26)
 

@@ -2303,6 +2303,41 @@ describe("contrast on rows taken from real pages", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it.each([
+    [
+      "over the dark end of a taller section",
+      `<header style="height: 80px; background: rgb(255, 255, 255)">Shop</header><main><section style="height: 400px; background: rgb(17, 17, 17)"></section>NAV<div style="height: 3000px; background: rgb(17, 17, 17)"></div></main>`,
+      `data-expect-webkit="contrast:review"`,
+    ],
+    [
+      "in a flex column",
+      `<main style="display: flex; flex-direction: column"><section style="flex: none; height: 400px; background: rgb(17, 17, 17)"></section>NAV<div style="flex: none; height: 3000px; background: rgb(17, 17, 17)"></div></main>`,
+      `data-expect-webkit="contrast:review"`,
+    ],
+    [
+      "when its margin moves the parent",
+      `<div style="height: 100px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main>NAV<div style="height: 3000px; background: rgb(17, 17, 17)"></div></main>`,
+      `data-expect-webkit="contrast:review"`,
+    ],
+    [
+      "when its margin moves the parent onto a light block",
+      `<div style="height: 100px; background: rgb(17, 17, 17)"></div><div style="height: 60px; background: rgb(255, 255, 255)"></div><main>NAV<div style="height: 3000px; background: rgb(17, 17, 17)"></div></main>`,
+      `data-expect="contrast:certain"`,
+    ],
+  ])(
+    "judges a sticky bar pulled up by its margin where it rests, %s",
+    async (_name, html, want) => {
+      document.body.innerHTML = `<section style="display: flow-root">${html.replace(
+        "NAV",
+        `<div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p ${want} style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div>`
+      )}</section>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("goodreads.com checks text on a page whose Prototype 1.7 replaced Array.from and entries", async () => {
     document.body.innerHTML = `<section><div style="background: rgb(255, 255, 255); padding: 20px"><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153); font: 12px sans-serif">By creating an account, you agree to the Terms of Service</p></div></section>`;
     engine = await withPrototype(async () => await audit("aa", [contrast]));
