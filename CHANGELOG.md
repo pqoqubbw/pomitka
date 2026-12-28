@@ -128,6 +128,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer judges a text by pictures drawn while the text was moving faster than pomitka could follow. White labels on dark cards could fail at 1:1 after the cards came to rest, until the page was still for five seconds.
 - `link-in-text` no longer skips a whole page because the class of its `<body>` mentions a breadcrumb. WordPress themes such as Avada add one, and links marked by color alone passed on hellhades.com.
 - `name` asks about a link or button named only by one letter that a font of its own draws as an icon, whatever the font is called. On guydemarle.com a screen reader reads the calendar button as "a".
+- `contrast` keeps its question about header text over an empty picture slot when a full check runs while the page is scrolled. Over a dark section it used to turn into a failure at 1:1.
 
 ## 0.0.4 (2026-12-26)
 

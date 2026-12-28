@@ -355,6 +355,31 @@ describe("pinned layers and moving cards on real sites", () => {
     }
   );
 
+  it("keeps asking about a sticky header over an empty slot after a full check over a dark section", async () => {
+    document.body.innerHTML = `
+      <header style="position: sticky; top: 0; height: 60px">
+        <div style="position: absolute; inset: 0"></div>
+        <p data-expect="contrast:review" style="position: relative; margin: 0; font: 16px/40px Arial; color: rgb(255, 255, 255)">Bar words</p>
+      </header>
+      <main style="background: rgb(255, 255, 255)">
+        <div style="height: 500px"></div>
+        <section style="height: 3000px; background: rgb(17, 17, 17)"></section>
+      </main>`;
+
+    const running = await audit("aa", [contrast]);
+
+    engine = running;
+
+    expect(mismatches(running, "aa")).toStrictEqual([]);
+
+    window.scrollTo(0, 900);
+    await nextFrame();
+    running.rescan();
+    await drawn(running);
+
+    expect(mismatches(running, "aa")).toStrictEqual([]);
+  });
+
   it("compares a fixed header with a sticky bar only where the scroll box around the bar is (buildwithfern.com)", async () => {
     document.body.innerHTML = `
       <div style="padding-top: 500px; background: rgb(240, 240, 240)">

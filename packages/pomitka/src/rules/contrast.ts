@@ -17947,6 +17947,10 @@ const mayGetPicture = (
 const HOLLOW = new WeakSet<Element>();
 
 const stillAsked = (el: Element, found: Finding, ctx: RuleContext): boolean => {
+  if (!atRest() && homedOf(ctx).has(el)) {
+    return HOLLOW.has(el);
+  }
+
   if (mayGetPicture(el, found, ctx)) {
     HOLLOW.add(el);
   } else if (!LAST.held) {
