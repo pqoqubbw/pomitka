@@ -3033,6 +3033,25 @@ const partsOf = (
   }),
 ];
 
+const AROUND = 2;
+
+const cardUnder = (box: Element, rect: DOMRect): Element | null => {
+  const holder = flatParentOf(box);
+
+  return (
+    holder &&
+    plateUnder(
+      { el: holder, pseudo: null },
+      new DOMRect(
+        rect.left - AROUND,
+        rect.top - AROUND,
+        rect.width + AROUND * 2,
+        rect.height + AROUND * 2
+      )
+    )
+  );
+};
+
 const choiceFinding = (
   owner: Element,
   visual: Element,
@@ -3091,7 +3110,7 @@ const choiceFinding = (
   const allowed = owner === visual ? [visual] : [visual, owner];
 
   return decide(
-    { allowed, el: visual, owner, visual },
+    { allowed, el: visual, owner, plate: cardUnder(visual, rect), visual },
     rect,
     { back: scene.outside, data, ratio, reasons },
     ctx

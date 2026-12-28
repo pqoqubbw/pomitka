@@ -61,6 +61,9 @@ const tiersOf = (engine: Engine): string[] =>
 const namesOf = (engine: Engine): string[] =>
   [...engine.issues.values()].map((issue) => issue.el.id).toSorted();
 
+const runningLine = (back: string, mark = ""): string =>
+  `<div style="background: ${back}"><ul>${`<li ${mark}>Free shipping from 35 euros</li>`.repeat(24)}</ul></div>`;
+
 describe("inth.com", () => {
   let engine: Engine | undefined;
 
@@ -661,6 +664,25 @@ describe("inth.com", () => {
         <button class="watch bar" style="color: #fff" ${STYLED}>See how it works</button>
         <button class="watch" style="color: #555" ${FAILS} ${STYLED}>See the price</button>
       </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges a running line that waits past the edge of the page on its own bar (haarspullen.nl)", async () => {
+    document.body.innerHTML = `
+      <style>
+        html { overflow-x: hidden; }
+        body { margin: 0; background: #fff; }
+        ul { display: flex; width: max-content; margin: 0; padding: 0; list-style: none; animation: run 40s linear infinite; }
+        li { flex: none; width: 300px; padding: 10px 0; font: 16px/20px Arial; color: #fff; }
+        @keyframes run { to { transform: translateX(-50%); } }
+      </style>
+      ${runningLine("rgb(86, 0, 77)")}
+      ${runningLine("rgb(240, 170, 170)", FAILS)}
+      <div style="margin-top: 10px; background: rgb(86, 0, 77)"><p style="width: max-content; margin: 0; font: 16px/20px Arial; color: #fff">${"Cut by the edge of the page. ".repeat(20)}</p></div>`;
 
     engine = await audit("aa", [contrast]);
     await settle(engine);

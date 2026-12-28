@@ -5700,6 +5700,14 @@ const cutAcross = (html: Element): boolean => {
   );
 };
 
+const pageSides = (): { left: number; right: number } | null => {
+  const html = DOC.documentElement(document);
+
+  return cutAcross(html)
+    ? { left: -scrollX, right: html.clientWidth - scrollX }
+    : null;
+};
+
 const carried = (el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
     if (
@@ -7283,6 +7291,7 @@ export {
   opensBehind,
   inkOver,
   outOfReach,
+  pageSides,
   reachStop,
   shutBox,
   pagePainters,

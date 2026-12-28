@@ -37,6 +37,7 @@ import {
   opensBehind,
   inkOver,
   outOfReach,
+  pageSides,
   reachStop,
   shutBox,
   projectInto,
@@ -3775,6 +3776,42 @@ const skipsText = (
     tornIn(node, layer, chain, ctx)
   );
 
+const ENTRY = 1;
+
+const ridesAcross = (el: Element, ctx: RuleContext): boolean => {
+  const drift = driftOf(el, ctx);
+
+  return roams(drift) && drift.ahead.x !== drift.behind.x;
+};
+
+const onPage = (
+  box: DOMRect,
+  seen: DOMRect,
+  node: Element,
+  chain: readonly Element[],
+  ctx: RuleContext
+): DOMRect => {
+  const sides = ctx.pass("contrast:page-sides", pageSides);
+
+  if (
+    sides === null ||
+    (seen.left >= sides.left && seen.right <= sides.right) ||
+    box.left > sides.left + EDGE ||
+    box.right < sides.right - EDGE
+  ) {
+    return seen;
+  }
+
+  const left = Math.min(Math.max(seen.left, sides.left), sides.right - ENTRY);
+  const right = Math.max(Math.min(seen.right, sides.right), left + ENTRY);
+  const shows = seen.left < sides.right && seen.right > sides.left;
+
+  return shows ||
+    chain.slice(0, chain.indexOf(node)).some((at) => ridesAcross(at, ctx))
+    ? new DOMRect(left, seen.top, right - left, seen.height)
+    : seen;
+};
+
 const paintReasons = (
   node: Element,
   layer: Layer,
@@ -3802,7 +3839,13 @@ const paintReasons = (
 
   const whole = rectOf(node, ctx);
   const box = fillOf(node, ctx);
-  const seen = box === whole ? shown : wholeText(text, shown);
+  const seen = onPage(
+    box,
+    box === whole ? shown : wholeText(text, shown),
+    node,
+    chain,
+    ctx
+  );
 
   const carried = layer.scrolls && free === "";
   const crossed = crossesFill(layer, { box, seen, whole });
