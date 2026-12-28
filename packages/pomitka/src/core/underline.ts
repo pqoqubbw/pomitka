@@ -9,11 +9,15 @@ type Sheet = {
   width: number;
 };
 
+type Reach = { limit: number; thick: number };
+
 type Span = { from: number; to: number };
 
 const THICK = 0.15;
 
 const DROP = 0.4;
+
+const RISE = 0.8;
 
 const BESIDE = 3;
 
@@ -76,7 +80,7 @@ const alike = (
 const lineFrom = (
   sheet: Sheet,
   top: number,
-  thick: number,
+  { limit, thick }: Reach,
   span: Span
 ): number => {
   if (alike(sheet, top - 1, top, span)) {
@@ -84,7 +88,11 @@ const lineFrom = (
   }
 
   for (let rows = 1; rows <= thick; rows += 1) {
-    if (top + rows >= sheet.height || alike(sheet, top - 1, top + rows, span)) {
+    if (top + rows > limit) {
+      return 0;
+    }
+
+    if (alike(sheet, top - 1, top + rows, span)) {
       return rows;
     }
   }
@@ -108,13 +116,11 @@ const wipe = (sheet: Sheet, top: number, rows: number, span: Span): void => {
 const wipeFirst = (
   sheet: Sheet,
   { from, to }: Span,
-  thick: number,
+  reach: Reach,
   span: Span
 ): void => {
-  const last = Math.min(to, sheet.height - 1);
-
-  for (let y = Math.max(from, 1); y <= last; y += 1) {
-    const rows = lineFrom(sheet, y, thick, span);
+  for (let y = Math.max(from, 1); y <= Math.min(to, reach.limit); y += 1) {
+    const rows = lineFrom(sheet, y, reach, span);
 
     if (rows > 0) {
       wipe(sheet, y, rows, span);
@@ -131,17 +137,34 @@ const withoutUnderlines = (
 ): void => {
   const thick = Math.ceil(Math.max(1, size * THICK) * scale) + 1;
 
-  for (const base of new Set(runs.map((run) => Math.floor(run.base * scale)))) {
+  const bases = [
+    ...new Set(runs.map((run) => Math.floor(run.base * scale))),
+  ].toSorted((a, b) => a - b);
+
+  for (const base of bases) {
     const span = inkedIn(
       sheet,
       Math.max(0, base - Math.ceil(size * scale)),
       Math.min(base, sheet.height)
     );
 
+    const next =
+      bases.find((other) => other > base + (size * scale) / 2) ??
+      Number.POSITIVE_INFINITY;
+
     if (span !== null) {
       const last = base + Math.ceil(size * DROP * scale);
+      const limit = Math.min(
+        sheet.height - 1,
+        Math.floor(next - size * RISE * scale)
+      );
 
-      wipeFirst(sheet, { from: base - scale, to: last }, thick, span);
+      wipeFirst(
+        sheet,
+        { from: base - scale, to: last },
+        { limit, thick },
+        span
+      );
     }
   }
 };

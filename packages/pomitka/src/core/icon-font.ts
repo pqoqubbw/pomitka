@@ -3,7 +3,8 @@ import { PSEUDOS } from "./keywords";
 const ICON_FONT =
   /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon|bootstrap-icons|lucide|tabler/iu;
 
-const ICON_NAME = /icon|symbol|glyph|awesome|icomoon/iu;
+const ICON_NAME =
+  /(?<!lex|sil)icon|(?<!apple |segoe ui )symbol|glyph|awesome|icomoon/iu;
 
 const QUOTES = /^["']|["']$/gu;
 

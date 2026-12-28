@@ -975,6 +975,24 @@ const ICONS: readonly EdgeCase[] = [
     why: "the photo hides its fill, so the fill says nothing about what is behind the icon",
   },
   {
+    expect: { "#a": "certain", "#b": "review", "#c": "review", "#d": "review" },
+    html: `<style>.shot{position:relative;width:200px;height:80px;background:#fff}.fill{width:200px;height:80px}.play{width:24px;padding:12px;border-radius:50%;background:#fff;color:#ddd}.at{position:absolute;left:20px;top:16px}</style>${(
+      [
+        ["a", 'class="play at"'],
+        ["b", 'class="play at" style="opacity:0.6"'],
+        ["c", 'class="play at" style="padding:0"'],
+        ["d", 'class="play" style="margin-top:-60px"'],
+      ] as const
+    )
+      .map(
+        ([id, look]) =>
+          `<div class="shot"><img class="fill" alt="" src="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="#123"/></svg>')}"><div role="button" tabindex="0" id="${id}" aria-label="Play" ${look}><svg style="display:block" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="M4 2l18 10L4 22z"/></svg></div></div>`
+      )
+      .join("")}`,
+    name: "play button with its own white plate on a photo",
+    why: "an opaque plate hides the photo, #ddd on white is 1.35:1; a see-through plate, one whose round corners cut the icon and one that the photo paints over do not",
+  },
+  {
     expect: { "#t": "certain" },
     html: iconButton(
       "color:#bbb",
@@ -1026,6 +1044,16 @@ const ICONS: readonly EdgeCase[] = [
     ),
     name: "link with a logo class around the picture (onesignal.com)",
     why: "logos are exempt",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain", "#c": "certain" },
+    html: page(
+      `<button id="a" class="icon-logout" aria-label="Sign out" style="${ICON_BUTTON}color:#eee">${SOLID}</button>
+      <button id="b" class="text-brand-300" aria-label="Search" style="${ICON_BUTTON}color:#eee">${SOLID}</button>
+      <button id="c" aria-label="Menu" style="${ICON_BUTTON}color:#eee"><span class="branding-slot">${SOLID}</span></button>`
+    ),
+    name: "icon buttons whose class only looks like a logo",
+    why: "a logout icon and an icon in the brand color are no logos: #eee on white",
   },
   {
     expect: { "#t": "review" },

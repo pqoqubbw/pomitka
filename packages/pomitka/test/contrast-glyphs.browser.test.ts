@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { typeOf } from "../src/core/glyphs";
-import { ROUNDING_REASON, SPOT_REASON } from "../src/core/reasons";
+import { COVERED_REASON, SPOT_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
@@ -103,30 +103,17 @@ describe("contrast right beside the letters", () => {
     );
   });
 
-  it("billo.app: never calls a heading over a soft blurred shape within rounding while its painted contrast is clearly above the threshold", async () => {
-    const soft = [100, 110, 120, 130, 140].map(
-      (
-        red
-      ) => `<div style="position: relative; width: 300px; height: 80px; overflow: hidden">
-        <div style="position: absolute; left: 63px; top: 0; width: 60px; height: 40px; filter: blur(10px); background: rgb(${red}, 40, 160)"></div>
-        <h2 style="position: relative; margin: 0; padding: 16px; color: rgb(0, 0, 0); font: 400 32px/40px sans-serif">Why smart brands</h2>
-      </div>`
-    );
-
-    document.body.innerHTML = `<section style="background: rgb(255, 255, 255)">${soft.join("")}</section>`;
+  it("billo.app: names the cover, not rounding, for a heading over a soft shape at 3.54:1 where 3:1 is enough", async () => {
+    document.body.innerHTML = `<section style="background: rgb(255, 255, 255)"><div style="position: relative; width: 300px; height: 80px; overflow: hidden">
+      <div style="position: absolute; left: 63px; top: 0; width: 60px; height: 40px; filter: blur(10px); background: rgb(130, 40, 160)"></div>
+      <h2 style="position: relative; margin: 0; padding: 16px; color: rgb(0, 0, 0); font: 400 32px/40px sans-serif">Why smart brands</h2>
+    </div></section>`;
 
     engine = await audit("aa", [contrast]);
 
-    const found = [...engine.issues.values()];
-
-    expect(found.map(({ tier }) => tier)).toContain("review");
-
     expect(
-      found
-        .filter(({ reason }) => reason === ROUNDING_REASON)
-        .map(({ data }) => data?.ratio)
-        .filter((ratio) => Number(ratio) > 3.2)
-    ).toStrictEqual([]);
+      [...engine.issues.values()].map(({ reason, tier }) => [tier, reason])
+    ).toStrictEqual([["review", COVERED_REASON]]);
   });
 
   it.each([
@@ -167,6 +154,22 @@ describe("contrast right beside the letters", () => {
       "",
       "contrast:review"
     );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about a dark block that starts under the baseline and hides the tails of the letters", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: #fff"><h2 data-expect="contrast:review" style="margin: 0; color: #111; font: 700 48px/58px Arial, sans-serif; background: linear-gradient(#fff 49px, #111 49px)">Shipping gypsy page</h2></section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about a line that crosses the capitals of the next line", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: #111"><h2 data-expect="contrast:review" style="margin: 0; width: 260px; color: #fff; font: 700 40px/1 Arial, sans-serif; background: linear-gradient(#c6ff00, #c6ff00) no-repeat 0 45px / 100% 5px">HHHH HHH BBBB BBB</h2></section>`;
 
     engine = await audit("aa", [contrast]);
 

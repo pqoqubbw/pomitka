@@ -199,7 +199,9 @@ const ICON_ROLES = new Set(["button", "link"]);
 
 const CHOICE_ROLES = new Set(["checkbox", "radio", "switch"]);
 
-const LOGO = /logo|brand/iu;
+const LOGO = /(?<!ana|b|cata|dia)logo(?!ff|ut)/iu;
+
+const LOGO_OR_BRAND = /(?<!ana|b|cata|dia)logo(?!ff|ut)|brand/iu;
 
 const BRANDS =
   /\b(?:github|gitlab|twitter|x\.com|facebook|instagram|linkedin|youtube|discord|slack|tiktok|reddit|mastodon|bluesky|threads|dribbble|behance|figma|google|apple|microsoft|whatsapp|telegram|pinterest|twitch|spotify|medium|npm|vercel)\b/iu;
@@ -2131,6 +2133,11 @@ const review = (reason: string, data: Data): Finding => ({
   tier: "review",
 });
 
+const wordlessNode = (node: Element): boolean =>
+  [...node.childNodes].every(
+    (child) => !isTextNode(child) || (child.nodeValue ?? "").trim() === ""
+  );
+
 const flatBox = (node: Element, style: CSSStyleDeclaration): boolean =>
   style.backgroundImage === "none" &&
   style.opacity === "1" &&
@@ -2145,9 +2152,7 @@ const flatBox = (node: Element, style: CSSStyleDeclaration): boolean =>
   style.translate === "none" &&
   style.rotate === "none" &&
   style.scale === "none" &&
-  [...node.childNodes].every(
-    (child) => !isTextNode(child) || (child.nodeValue ?? "").trim() === ""
-  ) &&
+  wordlessNode(node) &&
   PSEUDOS.every((pseudo) => getComputedStyle(node, pseudo).content === "none");
 
 const sameColor = (a: Rgba, b: Rgba): boolean =>
@@ -2184,9 +2189,110 @@ const insideBorders = (
   );
 };
 
+const SHIFT_ONLY = /^(?:none|matrix\(1, 0, 0, 1, [^,]+, [^,]+\))$/u;
+
+const sitsFlat = (style: CSSStyleDeclaration): boolean =>
+  style.opacity === "1" &&
+  inertFilter(style.filter) &&
+  style.mixBlendMode === "normal" &&
+  style.clipPath === "none" &&
+  ["", "none"].includes(style.maskImage) &&
+  SHIFT_ONLY.test(style.transform) &&
+  ["", "none", "1"].includes(style.scale) &&
+  ["", "none"].includes(style.rotate);
+
+const radiusOf = (value: string, size: number): number =>
+  value.endsWith("%")
+    ? (leadingNumber(value) / 100) * size
+    : leadingNumber(value);
+
+const insideRound = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): boolean => {
+  const box = node.getBoundingClientRect();
+  const radii = CORNERS.map((corner) =>
+    style.getPropertyValue(`border-${corner}-radius`).split(" ")
+  );
+  const across = Math.max(...radii.map(([x = "0"]) => radiusOf(x, box.width)));
+  const down = Math.max(
+    ...radii.map(([x = "0", y = x]) => radiusOf(y, box.height))
+  );
+  const fit = Math.min(
+    1,
+    box.width / Math.max(2 * across, 1),
+    box.height / Math.max(2 * down, 1)
+  );
+  const rx = across * fit;
+  const ry = down * fit;
+  const dx = Math.min(rect.left - box.left, box.right - rect.right);
+  const dy = Math.min(rect.top - box.top, box.bottom - rect.bottom);
+
+  return (
+    dx >= 0 &&
+    dy >= 0 &&
+    (dx >= rx || dy >= ry || Math.hypot(1 - dx / rx, 1 - dy / ry) <= 1)
+  );
+};
+
+const isPlate = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): boolean => {
+  const color = parseColor(style.backgroundColor);
+
+  return (
+    color?.rgba.a === 1 &&
+    style.visibility === "visible" &&
+    style.display !== "inline" &&
+    style.backgroundClip === "border-box" &&
+    insideRound(node, style, rect)
+  );
+};
+
+const plateUnder = (el: Element, rect: DOMRect): Element | null => {
+  let plate: Element | null = null;
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (!sitsFlat(style)) {
+      return null;
+    }
+
+    if (plate === null && isPlate(at, style, rect)) {
+      plate = at;
+    }
+  }
+
+  return plate;
+};
+
+const underPlate = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  plate: Element | null
+): boolean =>
+  plate !== null &&
+  plate !== node &&
+  wordlessNode(node) &&
+  style.outlineStyle === "none" &&
+  paintsBefore(node, plate);
+
 const sameBackUnder =
-  (el: Element, back: Rgba, rect: DOMRect, ctx: RuleContext): Harmless =>
+  (
+    el: Element,
+    back: Rgba,
+    { plate, rect }: { plate: Element | null; rect: DOMRect },
+    ctx: RuleContext
+  ): Harmless =>
   (node, style, shadow, away, spill) => {
+    if (underPlate(node, style, plate)) {
+      return true;
+    }
+
     if (tagOf(node) === "svg") {
       return !shadow && !away && svgMisses(node, el, rect, ctx);
     }
@@ -2274,7 +2380,12 @@ const decide = (
     rect,
     ctx,
     target.allowed,
-    sameBackUnder(target.el, back, rect, ctx)
+    sameBackUnder(
+      target.el,
+      back,
+      { plate: plateUnder(target.el, rect), rect },
+      ctx
+    )
   )
     ? review(COVERED_REASON, data)
     : { data, rule: RULE_ID, tier: "certain" };
@@ -2300,23 +2411,33 @@ const isHome = (control: Element): boolean => {
   }
 };
 
-const LOGO_ATTRS = ["class", "id", "aria-label"];
+const COLOR_CLASS =
+  /(?:^|:)(?:!?-?)(?:accent|bg|border|btn|button|caret|decoration|divide|fill|from|icon|outline|ring|shadow|stroke|text|to|via)-/iu;
+
+const namesLogo = (node: Element, words: RegExp): boolean =>
+  words.test(attrOf(node, "id") ?? "") ||
+  words.test(attrOf(node, "aria-label") ?? "") ||
+  (attrOf(node, "class") ?? "")
+    .split(SPACES)
+    .some(
+      (token) =>
+        LOGO.test(token) || (words.test(token) && !COLOR_CLASS.test(token))
+    );
 
 const logoLike = (control: Element, graphic: Element): boolean => {
-  if (isHome(control)) {
+  if (
+    isHome(control) ||
+    [control, graphic].some((node) => namesLogo(node, LOGO_OR_BRAND))
+  ) {
     return true;
   }
 
-  for (let at: Element | null = graphic; at; at = flatParentOf(at)) {
-    const node = at;
-
-    if (LOGO.test(LOGO_ATTRS.map((name) => attrOf(node, name)).join(" "))) {
+  for (let at = flatParentOf(graphic); at && at !== control;) {
+    if (namesLogo(at, LOGO)) {
       return true;
     }
 
-    if (at === control) {
-      return false;
-    }
+    at = flatParentOf(at);
   }
 
   return false;
