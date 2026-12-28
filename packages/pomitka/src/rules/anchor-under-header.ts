@@ -72,7 +72,7 @@ const paints = (el: Element): boolean => {
   return style.backgroundImage !== "none" || (bg !== null && bg.rgba.a > 0);
 };
 
-const portOf = (target: Element, doc: Document): Port => {
+const portOf = (target: Element): Port => {
   for (let node = parentOf(target); node; node = parentOf(node)) {
     const style = styleOf(node);
 
@@ -89,7 +89,7 @@ const portOf = (target: Element, doc: Document): Port => {
     }
   }
 
-  return { scrolled: DOC.scrollingElement(doc)?.scrollTop ?? 0, top: 0 };
+  return { scrolled: scrollY, top: 0 };
 };
 
 const pinnedCover = (hit: Element, target: Element): Element | null => {

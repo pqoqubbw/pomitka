@@ -5257,7 +5257,7 @@ const pageStart = (wide: number, tall: number): number | null => {
 const coversAlways = (box: Edges, text: DOMRect): boolean => {
   const root = DOC.page(document);
   const view = DOC.view(document);
-  const down = root.scrollTop;
+  const down = scrollY;
   const tall = Math.max(0, root.scrollHeight - view.clientHeight);
   const wide = Math.max(0, root.scrollWidth - view.clientWidth);
   const start = pageStart(wide, tall);
@@ -5266,7 +5266,7 @@ const coversAlways = (box: Edges, text: DOMRect): boolean => {
     return false;
   }
 
-  const right = root.scrollLeft - start;
+  const right = scrollX - start;
 
   return (
     box.top + down <= text.top &&
@@ -16922,33 +16922,50 @@ const reaches = (
   );
 };
 
-const shownPhotos = (
-  root: Node,
+const SLACK = 2;
+
+const PREVIEW = 2;
+
+const alike = (a: DOMRect, b: DOMRect): boolean =>
+  Math.abs(a.left - b.left) <= SLACK &&
+  Math.abs(a.top - b.top) <= SLACK &&
+  Math.abs(a.right - b.right) <= SLACK &&
+  Math.abs(a.bottom - b.bottom) <= SLACK;
+
+const cardAround = (node: Element, el: Element): Element | null => {
+  let at = flatParentOf(node);
+
+  while (at !== null && !at.contains(el)) {
+    at = flatParentOf(at);
+  }
+
+  return at;
+};
+
+const photoThere = (
+  node: Element,
+  el: Element,
+  floor: Element | null,
   ctx: RuleContext
-): readonly HTMLImageElement[] => {
-  const known = ctx.pass(
-    "contrast:photos",
-    (): Map<Node, HTMLImageElement[]> => new Map()
+): boolean => {
+  const place = rectOf(node, ctx);
+
+  return [...(cardAround(node, el)?.querySelectorAll("img") ?? [])].some(
+    (img) =>
+      img !== node &&
+      !unloaded(img) &&
+      img.naturalWidth * PREVIEW >= place.width &&
+      alike(rectOf(img, ctx), place) &&
+      img.checkVisibility(SHOWN) &&
+      styleOf(img).filter === "none" &&
+      underText(img, el, floor)
   );
-  const photos =
-    known.get(root) ??
-    (isRoot(root)
-      ? [...root.querySelectorAll("img")].filter(
-          (img) =>
-            !unloaded(img) &&
-            img.naturalWidth > STAND_IN &&
-            img.checkVisibility(SHOWN)
-        )
-      : []);
-
-  known.set(root, photos);
-
-  return photos;
 };
 
 const hidTillLoad = (
   node: Element,
-  text: DOMRect,
+  el: Element,
+  floor: Element | null,
   ctx: RuleContext
 ): boolean => {
   const parent = flatParentOf(node);
@@ -16960,9 +16977,7 @@ const hidTillLoad = (
     namesSource(node) &&
     parent !== null &&
     getComputedStyle(parent).visibility === "visible" &&
-    !shownPhotos(node.getRootNode(), ctx).some((img) =>
-      contains(rectOf(img, ctx), text)
-    )
+    !photoThere(node, el, floor, ctx)
   );
 };
 
@@ -16996,7 +17011,7 @@ const awaitsPicture = (
   const lies = (node: Element): boolean =>
     reaches(node, el, text, ctx) &&
     (getComputedStyle(node).visibility === "visible" ||
-      hidTillLoad(node, text, ctx)) &&
+      hidTillLoad(node, el, floor, ctx)) &&
     (node.contains(el)
       ? floor === null || floor.contains(node)
       : underText(node, el, floor));
@@ -17023,11 +17038,7 @@ const unloadedUnder = (
   ctx: RuleContext
 ): boolean => {
   const waiting = unloadedIn(el.getRootNode(), ctx).filter(
-    (node) =>
-      node !== el &&
-      contains(rectOf(node, ctx), rect) &&
-      (getComputedStyle(node).visibility === "visible" ||
-        hidTillLoad(node, rect, ctx))
+    (node) => node !== el && contains(rectOf(node, ctx), rect)
   );
 
   if (waiting.length === 0) {
@@ -17036,10 +17047,13 @@ const unloadedUnder = (
 
   const { floor } = floorOf(chainOf(el, ctx), rect, ctx);
 
-  return waiting.some((node) =>
-    node.contains(el)
-      ? floor === null || floor.contains(node)
-      : underText(node, el, floor)
+  return waiting.some(
+    (node) =>
+      (getComputedStyle(node).visibility === "visible" ||
+        hidTillLoad(node, el, floor, ctx)) &&
+      (node.contains(el)
+        ? floor === null || floor.contains(node)
+        : underText(node, el, floor))
   );
 };
 

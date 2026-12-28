@@ -33,7 +33,7 @@ const backgroundOf = (style: CSSStyleDeclaration): Rgba | null => {
 
 const coversPage = (el: Element, page: Element): boolean => {
   const rect = el.getBoundingClientRect();
-  const top = rect.top + page.scrollTop;
+  const top = rect.top + scrollY;
   const { clientHeight, clientWidth } = DOC.view(el.ownerDocument);
 
   return (

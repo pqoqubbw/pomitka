@@ -208,6 +208,13 @@ const PAGES: Record<string, { found: string[]; html: string }> = {
       `<div style="margin-left:220px">${SMALL_LINKS}</div>`
     ),
   },
+  "/dark": {
+    found: ["color-scheme:improve"],
+    html: linksPage(
+      "html { overflow-y: scroll; background: #fff; } body { overflow-x: hidden; }",
+      '<div style="height:3000px;background:#111;color:#fff">words</div><script>addEventListener("load", () => { scrollTo(0, 400); });</script>'
+    ),
+  },
   "/modal": {
     found: ["dialog-scroll:improve"],
     html: linksPage(
@@ -224,7 +231,7 @@ const PAGES: Record<string, { found: string[]; html: string }> = {
   },
 };
 
-const PAGE_RULES = new Set(["dialog-scroll", "target"]);
+const PAGE_RULES = new Set(["color-scheme", "dialog-scroll", "target"]);
 
 describe.concurrent("pomitka cli and the size of the page", () => {
   it(
