@@ -1668,10 +1668,10 @@ const TARGET: readonly EdgeCase[] = [
     why: "WCAG 2.5.8 equivalent exception: a 32 px link elsewhere on the page opens the same URL; a URL with another query is not proven to do the same, and a 20 px twin that crowds its own neighbor is no equivalent",
   },
   {
-    expect: { "#a": "review", "#b": "review" },
+    expect: { "#a": "certain", "#b": "review" },
     html: `<div style="${ROW}"><a id="a" href="javascript:void(0)" aria-label="Menu" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div><a href="javascript:void(0)" style="display:block;width:120px;height:32px;margin:40px 8px">Open</a><div style="${ROW}"><a id="b" href="/team" aria-label="Team" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div><div style="position:relative;margin:40px 8px"><a href="/team" style="display:block;width:120px;height:32px">Our people</a><div style="position:absolute;inset:0;background:#fff"></div></div>`,
     name: "marketing header: twins that are scripts or covered",
-    why: "WCAG 2.5.8 equivalent exception: two javascript: links share no proven destination, and a large twin under another box may not be reachable, so both stay open questions",
+    why: "WCAG 2.5.8 equivalent exception: links to javascript:void(0) work like buttons, so different names mean different actions, and a large twin under another box may not be reachable, so that one stays an open question",
   },
   {
     expect: { "#a": "certain", "#b": "certain" },
