@@ -16417,6 +16417,8 @@ const namesSource = (el: Element): boolean =>
     return LAZY_SOURCE.test(name) ? value !== "" : PICTURE_FILE.test(value);
   });
 
+const LAZY_CLASS = /(?:^|\s)lazy(?:-?load(?:ing)?)?(?:\s|$)/u;
+
 const standsIn = (img: HTMLImageElement): boolean =>
   img.currentSrc.startsWith("data:") &&
   Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN &&
@@ -16462,9 +16464,14 @@ const namesOther = (img: HTMLImageElement): boolean => {
   return file !== "" && !promised.some((value) => namesFile(value, file));
 };
 
+const hiddenYet = (img: HTMLImageElement): boolean =>
+  LAZY_CLASS.test(attrOf(img, "class") ?? "") &&
+  Number(getComputedStyle(img).opacity) === 0;
+
 const unloaded = (img: HTMLImageElement): boolean =>
   !img.complete ||
   standsIn(img) ||
+  hiddenYet(img) ||
   ((img.currentSrc === "" ||
     img.currentSrc.startsWith("data:") ||
     Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN) &&
