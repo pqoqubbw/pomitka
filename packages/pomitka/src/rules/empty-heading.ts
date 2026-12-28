@@ -8,6 +8,7 @@ import {
   tagOf,
 } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
+import { namedByGlyph } from "../core/icon-font";
 import {
   GLYPH_LINE,
   GLYPH_REASON,
@@ -52,7 +53,7 @@ const check = (el: Element): Finding | null => {
   const { name, unsure } = accessibleName(el);
 
   if (name !== "") {
-    return GLYPHS.test(name)
+    return GLYPHS.test(name) || namedByGlyph(el, name)
       ? { reason: GLYPH_REASON, rule: RULE_ID, tier: "review" }
       : null;
   }

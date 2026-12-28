@@ -18,6 +18,7 @@ import {
   isElementNode,
   isTextNode,
 } from "../core/el";
+import { isIconFont } from "../core/icon-font";
 import { OUT_OF_FLOW } from "../core/keywords";
 import { lazy } from "../core/lazy";
 import { leadingNumber } from "../core/number";
@@ -93,17 +94,6 @@ const BLANK_IMAGES =
 const WRITTEN = "title, text, foreignObject, img[alt]:not([alt=''])";
 
 const INLINE: ReadonlySet<string> = new Set(["inline", "contents"]);
-
-const ICON_FONT = /icon|symbol|glyph|awesome|icomoon/iu;
-
-const FAMILY_SPLIT = /,/u;
-
-const QUOTES = /^["']|["']$/gu;
-
-const isIconFont = (family: string): boolean =>
-  ICON_FONT.test(
-    (family.split(FAMILY_SPLIT)[0] ?? "").trim().replaceAll(QUOTES, "")
-  );
 
 const INVISIBLE_CHARS = /[­​-‍⁠﻿]/gu;
 

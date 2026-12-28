@@ -97,6 +97,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` finds small links that stand too close in cells with `overflow: hidden` when the text runs a few pixels past the cell. It used to stay silent there. It no longer fails two links whose centers are 23.98 px apart, because layout rounding alone can make that difference.
 - `contrast` no longer says "within rounding of the threshold" about text that is far above it. A heading at 12:1 over a soft shape on billo.app got that reason.
 - `placeholder-contrast` stays quiet about a field in a section that waits at 1% opacity until it scrolls into view, and asks while a section is almost faded out. The newsletter field on openelab.io failed at 1:1.
+- `name` and `empty-heading` ask about a button, link or heading whose whole name is one letter that an icon font draws as a picture. The carousel arrows on yallakora.com are named "i" and "j".
 
 ## 0.0.4 (2026-12-26)
 
