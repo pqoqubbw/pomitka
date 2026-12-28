@@ -23,6 +23,8 @@ const RULE_ID = "empty-heading";
 
 const VISIBLE_TEXT = /\S/u;
 
+const SPOKE = new WeakSet<Element>();
+
 const ownText = (el: Element): boolean =>
   !el.hasAttribute("aria-label") &&
   !el.hasAttribute("aria-labelledby") &&
@@ -47,12 +49,16 @@ const check = (el: Element): Finding | null => {
   }
 
   if (ownText(el)) {
+    SPOKE.add(el);
+
     return null;
   }
 
   const { name, parked, unsure } = accessibleName(el);
 
   if (name !== "") {
+    SPOKE.add(el);
+
     return GLYPHS.test(name) || namedByGlyph(el, name)
       ? { reason: GLYPH_REASON, rule: RULE_ID, tier: "review" }
       : null;
@@ -60,6 +66,10 @@ const check = (el: Element): Finding | null => {
 
   if (hidesWords(el)) {
     return { reason: HIDDEN_WORDS_REASON, rule: RULE_ID, tier: "review" };
+  }
+
+  if (SPOKE.has(el) && !VISIBLE_TEXT.test(el.textContent ?? "")) {
+    return null;
   }
 
   return unsure || parked || hasCustomElement(el)
