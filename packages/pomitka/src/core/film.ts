@@ -140,7 +140,7 @@ const copied = (
   }
 
   return copyOf(
-    { el: img, referrer: img.referrerPolicy, url: img.currentSrc },
+    { referrer: img.referrerPolicy, url: img.currentSrc },
     size,
     wake
   );

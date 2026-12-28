@@ -85,6 +85,12 @@ const FIXTURE = `
     <div aria-hidden="true"><div aria-checked="true">x</div></div>
     <div aria-busy="true" aria-live="polite">x</div>
     <button aria-required="false" data-expect="aria-allowed:review">x</button>
+    <label for="allowed-range" aria-level="5" data-expect="aria-allowed:certain">About us</label>
+    <label for="allowed-range" aria-expanded="false" data-expect="aria-allowed:review">x</label>
+    <label for="allowed-range" aria-disabled="true" aria-haspopup="true" aria-current="true">x</label>
+    <label role="button" aria-expanded="true" tabindex="0">x</label>
+    <fieldset><legend aria-required="true" data-expect="aria-allowed:certain">x</legend></fieldset>
+    <input id="allowed-range" type="range">
     <input type="date" aria-required="true" aria-readonly="true">
     <input type="file" aria-required="true">
     <input type="time" aria-required="true">

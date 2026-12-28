@@ -11,6 +11,7 @@ import {
 import type { Drawing } from "./pixels";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
+import { isRead } from "./shades";
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -55,9 +56,11 @@ type Overshoot = { share: number; levels: number };
 
 type Twin = {
   bitmap: ImageBitmap | null;
-  state: "loading" | "ready" | "failed";
+  failed: boolean;
+  file: Blob | null;
+  opened: number;
+  release: (() => void) | null;
   used: number;
-  users: WeakRef<Element>[];
   wakes: Set<() => void>;
 };
 
@@ -115,9 +118,20 @@ const MARK: { url: string | null | undefined } = { url: undefined };
 
 const TWINS = new Map<string, Twin>();
 
-const MAX_TWINS = 16;
+const MAX_TWINS = 256;
 
 const TWIN_MS = 8000;
+
+const OPEN_TWINS = new Set<Twin>();
+
+const MAX_OPEN = 16;
+
+const REST_MS = 500;
+
+const TWIN_QUEUE: { jobs: (() => void)[]; timer: number } = {
+  jobs: [],
+  timer: 0,
+};
 
 const BITMAPS = new Map<string, Sizing>();
 
@@ -932,18 +946,20 @@ const framed = (box: Box, reach: Box): { inner: Box; frame: Box } => ({
   inner: { ...box, left: box.left - reach.left, top: box.top - reach.top },
 });
 
-const frameIn = (
-  el: object,
-  source: Source,
+type Sides = Pick<Source, "natural" | "tall" | "wide">;
+
+const tokenOf = (
+  { natural, tall, wide }: Sides,
   { box, reach, style }: { box: Box; reach: Box; style: CSSStyleDeclaration },
   stamp: string
-): Picture | "tainted" | null => {
+): string => {
   const { frame, inner } = framed(box, reach);
-  const token = [
+
+  return [
     stamp,
-    source.wide,
-    source.tall,
-    ...(source.natural ?? []),
+    wide,
+    tall,
+    ...(natural ?? []),
     inner.left,
     inner.top,
     inner.width,
@@ -953,8 +969,20 @@ const frameIn = (
     frame.width,
     frame.height,
   ].join("|");
+};
 
-  return keptIn(el, token, () => drawn(source, inner, style, frame, token));
+const frameIn = (
+  el: object,
+  source: Source,
+  place: { box: Box; reach: Box; style: CSSStyleDeclaration },
+  stamp: string
+): Picture | "tainted" | null => {
+  const { frame, inner } = framed(place.box, place.reach);
+  const token = tokenOf(source, place, stamp);
+
+  return keptIn(el, token, () =>
+    drawn(source, inner, place.style, frame, token)
+  );
 };
 
 const schemeOf = ({ colorScheme }: CSSStyleDeclaration): string | null => {
@@ -1140,60 +1168,21 @@ const bitmapOf = (
   return undefined;
 };
 
-const settleTwin = (
-  twin: Twin,
-  bitmap: ImageBitmap | null,
-  release: () => void
-): void => {
-  if (twin.state !== "loading") {
-    bitmap?.close();
+const closable = (twin: Twin, now: number): boolean =>
+  twin.bitmap !== null &&
+  !isRead(twin.bitmap) &&
+  (twin.used + REST_MS < now || twin.opened + TWIN_MS < now);
 
-    return;
-  }
-
-  twin.state = bitmap === null ? "failed" : "ready";
-  twin.bitmap = bitmap;
-  release();
-
-  const { wakes } = twin;
-
-  twin.wakes = new Set();
-
-  for (const wake of wakes) {
-    wake();
-  }
-};
-
-const loadTwin = async (
-  twin: Twin,
-  url: string,
-  referrer: string,
-  release: () => void
-): Promise<void> => {
-  const bytes = await servedTwice(url, referrer).catch(() => null);
-  const bitmap =
-    bytes === null
-      ? null
-      : await createImageBitmap(new Blob([bytes]), {
-          imageOrientation: "from-image",
-        }).catch(() => null);
-
-  settleTwin(twin, bitmap, release);
-};
-
-const needed = (twin: Twin, now: number): boolean =>
-  twin.used + TWIN_MS > now &&
-  twin.users.some((user) => user.deref()?.isConnected === true);
-
-const roomForTwin = (now: number): boolean => {
-  if (TWINS.size < MAX_TWINS) {
+const roomToOpen = (now: number): boolean => {
+  if (OPEN_TWINS.size < MAX_OPEN) {
     return true;
   }
 
-  for (const [url, twin] of TWINS) {
-    if (twin.state !== "loading" && !needed(twin, now)) {
-      TWINS.delete(url);
+  for (const twin of OPEN_TWINS) {
+    if (closable(twin, now)) {
+      OPEN_TWINS.delete(twin);
       twin.bitmap?.close();
+      twin.bitmap = null;
 
       return true;
     }
@@ -1202,71 +1191,146 @@ const roomForTwin = (now: number): boolean => {
   return false;
 };
 
-const usedBy = (twin: Twin, el: Element, now: number): Twin => {
-  twin.used = now;
-
-  if (!twin.users.some((user) => user.deref() === el)) {
-    twin.users = [
-      ...twin.users.filter((user) => user.deref() !== undefined),
-      new WeakRef(el),
-    ];
+const openNext = (): void => {
+  while (TWIN_QUEUE.jobs.length > 0 && roomToOpen(performance.now())) {
+    TWIN_QUEUE.jobs.shift()?.();
   }
 
-  return twin;
+  if (TWIN_QUEUE.jobs.length > 0 && TWIN_QUEUE.timer === 0) {
+    TWIN_QUEUE.timer = window.setTimeout(() => {
+      TWIN_QUEUE.timer = 0;
+      openNext();
+    }, REST_MS);
+  }
 };
 
-const twinOf = (url: string, referrer: string, el: Element): Twin | null => {
+const settleTwin = (twin: Twin, bitmap: ImageBitmap | null): void => {
+  const { release, wakes } = twin;
+
+  if (release === null) {
+    bitmap?.close();
+
+    return;
+  }
+
   const now = performance.now();
-  const known = TWINS.get(url);
 
-  if (known !== undefined) {
-    return usedBy(known, el, now);
+  twin.bitmap = bitmap;
+  twin.failed = bitmap === null;
+  twin.opened = now;
+  twin.release = null;
+  twin.used = now;
+  twin.wakes = new Set();
+  release();
+
+  if (bitmap === null) {
+    OPEN_TWINS.delete(twin);
   }
 
-  if (!roomForTwin(now)) {
-    return null;
+  for (const wake of wakes) {
+    wake();
   }
 
+  openNext();
+};
+
+const fileOf = async (url: string, referrer: string): Promise<Blob | null> => {
+  const bytes = await servedTwice(url, referrer).catch(() => null);
+
+  return bytes === null ? null : new Blob([bytes]);
+};
+
+const openTwin = async (
+  twin: Twin,
+  url: string,
+  referrer: string
+): Promise<void> => {
+  const timer = window.setTimeout(() => {
+    settleTwin(twin, null);
+  }, TWIN_MS);
+  const file = twin.file ?? (await fileOf(url, referrer));
+  const bitmap =
+    file === null
+      ? null
+      : await createImageBitmap(file, {
+          imageOrientation: "from-image",
+        }).catch(() => null);
+
+  clearTimeout(timer);
+  twin.file = file;
+  settleTwin(twin, bitmap);
+};
+
+const queueTwin = (twin: Twin, url: string, referrer: string): void => {
+  twin.release = holdRechecks();
+
+  TWIN_QUEUE.jobs.push(() => {
+    OPEN_TWINS.add(twin);
+    void openTwin(twin, url, referrer);
+  });
+
+  openNext();
+};
+
+const forgetTwin = (): void => {
+  if (TWINS.size < MAX_TWINS) {
+    return;
+  }
+
+  for (const [url, twin] of TWINS) {
+    if (twin.bitmap === null && twin.release === null) {
+      TWINS.delete(url);
+
+      return;
+    }
+  }
+};
+
+const newTwin = (url: string): Twin => {
   const twin: Twin = {
     bitmap: null,
-    state: "loading",
-    used: now,
-    users: [new WeakRef(el)],
+    failed: false,
+    file: null,
+    opened: 0,
+    release: null,
+    used: 0,
     wakes: new Set(),
   };
-  const release = holdRechecks();
 
+  forgetTwin();
   TWINS.set(url, twin);
-
-  window.setTimeout(() => {
-    settleTwin(twin, null, release);
-  }, TWIN_MS);
-
-  void loadTwin(twin, url, referrer, release);
 
   return twin;
 };
 
 const copyOf = (
-  { el, referrer, url }: { el: Element; referrer: string; url: string },
+  { referrer, url }: { referrer: string; url: string },
   bitmap: Size,
   wake: (() => void) | undefined
 ): ImageBitmap | "sampling" | null => {
-  const twin = twinOf(url, referrer, el);
+  const twin = TWINS.get(url) ?? newTwin(url);
 
-  if (twin?.state === "loading") {
+  if (twin.failed) {
+    return null;
+  }
+
+  const copy = twin.bitmap;
+
+  if (copy === null) {
     if (wake !== undefined) {
       twin.wakes.add(wake);
+    }
+
+    if (twin.release === null) {
+      queueTwin(twin, url, referrer);
     }
 
     return "sampling";
   }
 
-  const copy = twin?.bitmap ?? null;
+  twin.used = performance.now();
 
-  return copy === null || copy.width !== bitmap[0] || copy.height !== bitmap[1]
-    ? null
-    : copy;
+  return copy.width !== bitmap[0] || copy.height !== bitmap[1] ? null : copy;
 };
 
 const twinIn = (
@@ -1275,30 +1339,33 @@ const twinIn = (
   place: { box: Box; reach: Box; style: CSSStyleDeclaration },
   wake: (() => void) | undefined
 ): Picture | "sampling" | null => {
-  const copy =
-    place.style.imageOrientation === "from-image"
-      ? copyOf(
-          { el, referrer: el.referrerPolicy, url: el.currentSrc },
-          bitmap,
-          wake
-        )
-      : null;
+  if (place.style.imageOrientation !== "from-image") {
+    return null;
+  }
+
+  const stamp = `${el.currentSrc}|twin`;
+  const sides: Sides = {
+    natural: [el.naturalWidth, el.naturalHeight],
+    tall: bitmap[1],
+    wide: bitmap[0],
+  };
+  const kept = KEPT.get(el)?.get(tokenOf(sides, place, stamp));
+
+  if (kept !== undefined) {
+    return kept === "tainted" ? null : kept;
+  }
+
+  const copy = copyOf(
+    { referrer: el.referrerPolicy, url: el.currentSrc },
+    bitmap,
+    wake
+  );
 
   if (copy === null || copy === "sampling") {
     return copy;
   }
 
-  const copied = frameIn(
-    copy,
-    {
-      image: copy,
-      natural: [el.naturalWidth, el.naturalHeight],
-      tall: bitmap[1],
-      wide: bitmap[0],
-    },
-    place,
-    `${el.currentSrc}|twin`
-  );
+  const copied = frameIn(el, { image: copy, ...sides }, place, stamp);
 
   return copied === "tainted" ? null : copied;
 };

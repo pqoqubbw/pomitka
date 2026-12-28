@@ -28,6 +28,12 @@ const ROUNDING = 2;
 
 const READINGS = new Map<string, Reading>();
 
+const IN_READING = new WeakSet<CanvasImageSource>();
+
+const isRead = (source: CanvasImageSource): boolean => IN_READING.has(source);
+
+const hasShades = (url: string): boolean => READINGS.has(url);
+
 const slackOf = (alpha: number): number =>
   Math.ceil((ROUNDING * BYTE) / Math.max(1, alpha));
 
@@ -106,7 +112,9 @@ const readInto = async (
   size: Size,
   release: () => void
 ): Promise<void> => {
+  IN_READING.add(source);
   reading.shades = await read(source, size).catch(() => null);
+  IN_READING.delete(source);
   release();
 
   const { wakes } = reading;
@@ -154,4 +162,4 @@ const shadesOf = (
 };
 
 export type { Shades };
-export { shadesOf };
+export { hasShades, isRead, shadesOf };

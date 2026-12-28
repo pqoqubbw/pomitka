@@ -35,6 +35,8 @@ const DISPUTED_TAGS = new Set([
   "section",
 ]);
 
+const ROLELESS_TAGS: ReadonlySet<string> = new Set(["label", "legend"]);
+
 const FALLBACK_ROLES = /\S\s+\S/u;
 
 const NATIVE_REASON =
@@ -72,8 +74,15 @@ const inFlatTable = (el: Element): boolean => {
 const allowedOn = (
   el: Element,
   role: string
-): ReadonlySet<string> | undefined =>
-  role === "row" && inFlatTable(el) ? FLAT_ROW_ATTRS : ROLE_ATTRS.get(role);
+): ReadonlySet<string> | undefined => {
+  if (ROLELESS_TAGS.has(role)) {
+    return ROLE_ATTRS.get("generic");
+  }
+
+  return role === "row" && inFlatTable(el)
+    ? FLAT_ROW_ATTRS
+    : ROLE_ATTRS.get(role);
+};
 
 const roleFor = (el: Element): string | null => {
   const explicit = explicitRole(el);
@@ -94,6 +103,10 @@ const roleFor = (el: Element): string | null => {
 
   if (MEDIA_TAGS.has(tag)) {
     return "application";
+  }
+
+  if (ROLELESS_TAGS.has(tag)) {
+    return tag;
   }
 
   if (DISPUTED_TAGS.has(tag) || (tag === "input" && hasAttrOf(el, "list"))) {
@@ -204,7 +217,7 @@ const headline = (issue: Issue): string => {
 
 const lineOf = (role: string, names: readonly string[]): string => {
   if (names.length > 1) {
-    return `Role ${role} supports ${names.length === 2 ? "neither" : "none of them"}`;
+    return `${ROLELESS_TAGS.has(role) ? "A" : "Role"} ${role} supports ${names.length === 2 ? "neither" : "none of them"}`;
   }
 
   const [name = ""] = names;
@@ -224,13 +237,17 @@ const card = (issue: Issue): CardCopy => {
     sheet.push(note(`and ${names.length - shown.length} more`));
   }
 
-  sheet.push(
-    note(
-      names.length === 1
-        ? "or use a role that supports it"
-        : "or use a role that has them"
-    )
-  );
+  if (ROLELESS_TAGS.has(role)) {
+    sheet.push(note("only global aria attributes work here"));
+  } else {
+    sheet.push(
+      note(
+        names.length === 1
+          ? "or use a role that supports it"
+          : "or use a role that has them"
+      )
+    );
+  }
 
   return { line: lineOf(role, names), sheet };
 };
@@ -238,13 +255,18 @@ const card = (issue: Issue): CardCopy => {
 const value = (issue: Issue): string => String(issue.data?.attributes);
 
 const fix = (issue: Issue): Fix => ({
-  text: `remove ${issue.data?.attributes}, or use a role that supports it`,
+  text: ROLELESS_TAGS.has(String(issue.data?.role))
+    ? `remove ${issue.data?.attributes}. a ${issue.data?.role} takes only global aria attributes`
+    : `remove ${issue.data?.attributes}, or use a role that supports it`,
 });
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
   pairs: [
-    ["role", String(issue.data?.role)],
+    [
+      ROLELESS_TAGS.has(String(issue.data?.role)) ? "element" : "role",
+      String(issue.data?.role),
+    ],
     ["not supported", String(issue.data?.attributes)],
     ["where", describe(issue.el)],
   ],

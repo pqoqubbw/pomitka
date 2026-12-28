@@ -14,7 +14,7 @@ import {
 } from "./picture";
 import type { Bounds, Box, Picture, Size, Source } from "./picture";
 import { pageCopy, soleUrl, stillAt, stillLoading } from "./pixels";
-import { shadesOf } from "./shades";
+import { hasShades, shadesOf } from "./shades";
 import type { Shades } from "./shades";
 
 type Layer = {
@@ -685,12 +685,11 @@ const finite = ({ height, left, top, width }: Box): boolean =>
   [left, top, width, height].every(Number.isFinite);
 
 const sourceOf = (
-  el: Element,
   url: string,
   image: HTMLImageElement,
   { bitmap, wake }: { bitmap: Size; wake: (() => void) | undefined }
 ): CanvasImageSource | "sampling" | null =>
-  foreign(url) ? copyOf({ el, referrer: "", url }, bitmap, wake) : image;
+  foreign(url) ? copyOf({ referrer: "", url }, bitmap, wake) : image;
 
 const placeOf = (
   layer: Layer,
@@ -769,12 +768,6 @@ const backdropIn = (
     return placed;
   }
 
-  const source = sourceOf(el, url, image, { bitmap, wake });
-
-  if (source === null || source === "sampling") {
-    return source;
-  }
-
   const { axes, region } = placed;
   const { naturalHeight, naturalWidth } = image;
   const floor =
@@ -792,6 +785,18 @@ const backdropIn = (
     region.height,
     ...axes.flatMap((axis) => [axis.origin, axis.tile, axis.repeat]),
   ].join("|");
+
+  const kept = KEPT.get(el)?.get(token);
+
+  if (kept !== undefined) {
+    return kept;
+  }
+
+  const source = sourceOf(url, image, { bitmap, wake });
+
+  if (source === null || source === "sampling") {
+    return source;
+  }
 
   return madeIn(el, token, () =>
     pictureOf(
@@ -830,7 +835,9 @@ const rangeIn = (
     return null;
   }
 
-  const source = sourceOf(el, url, image, { bitmap, wake });
+  const source = hasShades(url)
+    ? image
+    : sourceOf(url, image, { bitmap, wake });
 
   if (source === null || source === "sampling") {
     return source;

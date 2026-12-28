@@ -102,6 +102,13 @@ const CASES: readonly Case[] = [
     title: "2 unsupported aria attributes",
   },
   {
+    html: '<label aria-level="5">About us</label>',
+    line: "A label can't carry aria-level",
+    rule: ariaAllowed,
+    sheet: ['aria-level="5"', "// only global aria attributes work here"],
+    title: "Unsupported aria-level",
+  },
+  {
     html: '<span class="ref" role="bibliographic-reference lnik">Docs</span>',
     line: "No word in it is an ARIA role",
     rule: role,
