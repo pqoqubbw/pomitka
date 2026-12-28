@@ -860,7 +860,6 @@ const createEngine = (options: EngineOptions): Engine => {
   const issues = store.view;
   const renderedBefore = new WeakSet<Element>();
   const removedRoots: Node[] = [];
-  const ignoredRoots: Element[] = [];
   const timeline: Kept[] = [];
   let timelineItems = 0;
   let last: Change | null = null;
@@ -2174,6 +2173,12 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (left) {
       proven.delete(el);
+
+      for (const issue of known) {
+        if (issue.reason === CHANGED_REASON) {
+          work.draft.set(issue.key, issue);
+        }
+      }
     }
 
     if (
@@ -3389,7 +3394,6 @@ const createEngine = (options: EngineOptions): Engine => {
     moved.size > 0 ||
     pageStale ||
     removedRoots.length > 0 ||
-    ignoredRoots.length > 0 ||
     full ||
     restyle ||
     geometry ||
@@ -3714,7 +3718,6 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const prune = (draft: Draft, wasFull: boolean): Node[] => {
     const removed = removedRoots.splice(0);
-    const hidden = ignoredRoots.splice(0);
 
     if (wasFull || store.view.size <= SMALL_STORE) {
       pruneAll(draft);
@@ -3722,12 +3725,6 @@ const createEngine = (options: EngineOptions): Engine => {
       for (const node of removed) {
         if (!node.isConnected) {
           dropSubtree(node, draft);
-        }
-      }
-
-      for (const el of hidden) {
-        if (el.isConnected && ignored(el)) {
-          dropSubtree(el, draft);
         }
       }
     }
@@ -4374,8 +4371,8 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     if (name === IGNORE_ATTR && ignored(el)) {
-      ignoredRoots.push(el);
-      addDamage(parentOf(el));
+      full = true;
+      world.bump();
       schedule();
 
       return;

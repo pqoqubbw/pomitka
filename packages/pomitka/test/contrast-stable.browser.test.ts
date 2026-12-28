@@ -1126,6 +1126,26 @@ describe("contrast decided without the viewport", () => {
     }
   );
 
+  it("brings back the text that a pseudo-element dims once its box is ignored", async () => {
+    document.body.innerHTML = `<style>#wash::before{content:"";position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.5)}</style><i id="wash"></i><p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p>`;
+
+    const engine = await audit("aa", [contrast]);
+    const found = () => snapshot(engine).map((line) => line.split(":")[0]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(found()).toStrictEqual(["wash"]);
+
+    const wash = document.querySelector<HTMLElement>("#wash");
+
+    if (wash) {
+      wash.dataset.pomitkaIgnore = "";
+    }
+
+    await expect.poll(found).toStrictEqual(["gray"]);
+  });
+
   it("keeps checking text under a tint that lets clicks through", async () => {
     document.body.innerHTML = `<style>.tint::after{content:"";position:fixed;inset:0;z-index:999;pointer-events:none;background:rgba(0,0,0,.2)}</style><div class="tint"><p id="gray" style="${TEXT}color:#999;background:#fff">Read more</p></div>`;
 
