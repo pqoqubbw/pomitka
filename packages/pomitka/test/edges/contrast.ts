@@ -3,6 +3,9 @@ import { REPLAYS } from "../helpers";
 
 const LAZY_PAIRS = `<script type="application/json">[{"style":".hero{--wpr-bg-1: url('/photo.jpeg');}"}]</script>`;
 
+const MEDIA_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAUCAIAAACyFKxoAAAAPklEQVR4nO3PsQkAIBDAwK9tXMP9J3QIi0MIZIDLrH2+brigAS1oQAsa0IIGtKABLWhACxrQgga0oAEteOwCOqJFEKLhhrUAAAAASUVORK5CYII=";
+
 const BASE = "font:16px/24px sans-serif;margin:0;padding:4px;";
 
 const p = (style: string, text = "The quick brown fox"): string =>
@@ -1030,6 +1033,17 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the hidden photo covers the loaded one once it arrives, while the element shows its own words, not the photo it names",
   },
   {
+    expect: {
+      "#a": "certain",
+      "#b": "certain",
+      "#f": "certain",
+      "#t": "review",
+    },
+    html: `<div style="position:relative;width:300px;height:200px;background:#fff"><div style="position:absolute;inset:0;opacity:0"><img alt="" src="${MEDIA_PNG}" style="width:300px;height:200px"></div><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Soft blankets</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><div style="position:absolute;left:0;top:120px;opacity:0"><img alt="" src="${MEDIA_PNG}" style="width:300px;height:80px"></div><p id="b" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Soft blankets</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><div style="position:absolute;inset:0;opacity:0"><img alt="" src="${MEDIA_PNG}" style="width:300px;height:200px"></div><p id="f" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff;background:#fff">Soft blankets</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><div style="position:absolute;inset:0;opacity:0"><img alt="" src="${MEDIA_PNG}" style="width:300px;height:200px"></div><p id="a" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#999">Soft blankets</p></div>`,
+    name: "thefleececompany.com title over a photo that fades in once it is scrolled to",
+    why: "the photo lies under the white words but its wrapper is still see-through; a photo beside the words, a card with its own fill and gray words that fail either way keep their verdict",
+  },
+  {
     expect: { "#g": "certain", "#h": "certain", "#t": "review" },
     html: `<div style="position:relative;width:300px;height:200px;background:#fff"><video preload="metadata" src="/__pomitka/hold/title-video" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video  style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="g" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video preload="none" src="/__pomitka/hold/hover-video" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="h" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div>`,
     name: "mia-bijoux.ca title over a video the page hides until it loads",
@@ -2003,9 +2017,6 @@ const AAA: readonly EdgeCase[] = [
     why: "5.74:1 passes AAA large text but not AAA normal text",
   },
 ];
-
-const MEDIA_PNG =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAUCAIAAACyFKxoAAAAPklEQVR4nO3PsQkAIBDAwK9tXMP9J3QIi0MIZIDLrH2+brigAS1oQAsa0IIGtKABLWhACxrQgga0oAEteOwCOqJFEKLhhrUAAAAASUVORK5CYII=";
 
 const MEDIA: readonly EdgeCase[] = [
   {
