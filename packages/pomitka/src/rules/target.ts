@@ -2139,14 +2139,25 @@ const sameLink = (
   const download = hasAttrOf(t.el, "download");
   const back = returning(live);
 
-  const twins = (index.links.get(href) ?? []).filter(
-    (other) =>
-      hasAttrOf(other.el, "download") === download &&
-      apart(t, other) &&
-      back(other)
-  );
+  let covered = false;
 
-  const twin = twins.find((other) => clearOf(other, ctx) && fits(other));
+  const twin = (index.links.get(href) ?? []).find((other) => {
+    if (
+      hasAttrOf(other.el, "download") !== download ||
+      !apart(t, other) ||
+      !back(other)
+    ) {
+      return false;
+    }
+
+    if (clearOf(other, ctx)) {
+      return fits(other);
+    }
+
+    covered ||= fits(other);
+
+    return false;
+  });
 
   if (twin !== undefined) {
     sawOpen(t, twin, ctx);
@@ -2158,7 +2169,7 @@ const sameLink = (
     return "yes";
   }
 
-  return twins.some(fits) ? "maybe" : "no";
+  return covered ? "maybe" : "no";
 };
 
 const TWIN_REASON =

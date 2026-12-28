@@ -10492,8 +10492,14 @@ const limitsOf = (
   place: { frame: Frame | null; slip: Point }
 ): Box | null => {
   const style = getComputedStyle(el);
+  const { frame, slip } = place;
+  const askew =
+    frame !== null &&
+    frame.turn !== 0 &&
+    el !== frame.el &&
+    el.contains(frame.el);
 
-  if (portal(el) || !clips(style)) {
+  if (portal(el) || !clips(style) || askew) {
     return null;
   }
 
@@ -10502,13 +10508,14 @@ const limitsOf = (
     shut || ends(style.overflowX, el.scrollWidth > el.clientWidth + 1);
   const down =
     shut || ends(style.overflowY, el.scrollHeight > el.clientHeight + 1);
-  const box = flatRect(el.getBoundingClientRect(), place.frame, place.slip);
+  const box = flatRect(el.getBoundingClientRect(), frame, slip);
+  const zoom = zoomIn(el, box);
 
   return {
-    height: down ? el.clientHeight : ENDLESS * 2,
-    left: across ? box.left + widthOf(style, "left") : -ENDLESS,
-    top: down ? box.top + widthOf(style, "top") : -ENDLESS,
-    width: across ? el.clientWidth : ENDLESS * 2,
+    height: down ? el.clientHeight * zoom : ENDLESS * 2,
+    left: across ? box.left + widthOf(style, "left") * zoom : -ENDLESS,
+    top: down ? box.top + widthOf(style, "top") * zoom : -ENDLESS,
+    width: across ? el.clientWidth * zoom : ENDLESS * 2,
   };
 };
 

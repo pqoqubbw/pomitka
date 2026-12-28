@@ -2843,6 +2843,7 @@ type Fade = {
   end: () => boolean;
   hi: number;
   blanks: (words: DOMRect) => boolean;
+  least: () => number;
   lo: number;
   ready: boolean;
 };
@@ -3310,6 +3311,7 @@ const maskReasons = (
           y: y && { ...y, span: spanOver(y.span, seen, words, "y") },
         })
       ),
+    least: () => maskRange(layer.style, box, box)?.lo ?? 0,
     ready: ride === "ready",
     ...range,
   });
@@ -13236,19 +13238,21 @@ const failed = (
 
 const FADE_STEPS = 16;
 
-const failsUnfaded = (
+const heldAt = (
   fade: Fade,
+  share: number,
   { canvas, ctx, need, sample, walked }: Judged
-): boolean => {
-  FADE.set(fade.at, 1);
+): boolean | null => {
+  FADE.set(fade.at, share);
   composeMixes(CHAIN, sample.fg.rgba, canvas, ctx, walked);
 
-  return (
-    TEXT_MIX.a >= 1 - EPSILON &&
-    BACK_MIX.a >= 1 - EPSILON &&
-    holdsAll([{ ...TEXT_MIX }], [{ ...BACK_MIX }], need - MARGIN) === false
-  );
+  return TEXT_MIX.a >= 1 - EPSILON && BACK_MIX.a >= 1 - EPSILON
+    ? holdsAll([{ ...TEXT_MIX }], [{ ...BACK_MIX }], need - MARGIN)
+    : null;
 };
+
+const failsUnfaded = (fade: Fade, judged: Judged): boolean =>
+  heldAt(fade, 1, judged) === false;
 
 const atScrollEnd = (
   found: Finding | null,
@@ -13394,11 +13398,16 @@ const maskedOutcome = (
   const found = fadedOutcome(el, judged, sealed);
   const ready = FADES.find((fade) => fade.ready);
 
-  return found === undefined ||
-    ready === undefined ||
-    (found?.tier === "certain" && failsUnfaded(ready, judged))
-    ? found
-    : unknownReview(MASK_REASON, judged.need, judged.sample);
+  if (found === undefined || ready === undefined) {
+    return found;
+  }
+
+  const sure =
+    found === null
+      ? heldAt(ready, ready.least(), judged) === true
+      : found.tier === "certain" && failsUnfaded(ready, judged);
+
+  return sure ? found : unknownReview(MASK_REASON, judged.need, judged.sample);
 };
 
 type Held = {
@@ -16419,6 +16428,8 @@ const namesSource = (el: Element): boolean =>
 
 const LAZY_CLASS = /(?:^|\s)lazy(?:-?load(?:ing)?)?(?:\s|$)/u;
 
+const LAZY_DONE = /(?:^|\s)(?:\S*loaded|entered)(?:\s|$)/u;
+
 const standsIn = (img: HTMLImageElement): boolean =>
   img.currentSrc.startsWith("data:") &&
   Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN &&
@@ -16464,9 +16475,16 @@ const namesOther = (img: HTMLImageElement): boolean => {
   return file !== "" && !promised.some((value) => namesFile(value, file));
 };
 
-const hiddenYet = (img: HTMLImageElement): boolean =>
-  LAZY_CLASS.test(attrOf(img, "class") ?? "") &&
-  Number(getComputedStyle(img).opacity) === 0;
+const hiddenYet = (img: HTMLImageElement): boolean => {
+  const names = attrOf(img, "class") ?? "";
+
+  return (
+    LAZY_CLASS.test(names) &&
+    !LAZY_DONE.test(names) &&
+    attrOf(img, "data-ll-status") !== "loaded" &&
+    Number(getComputedStyle(img).opacity) === 0
+  );
+};
 
 const unloaded = (img: HTMLImageElement): boolean =>
   !img.complete ||

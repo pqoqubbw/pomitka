@@ -126,7 +126,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer brings back a failure it measured on text off screen and never reported. On a slow computer, rows that a script moves while the page scrolls could fail at 1:1 for a moment.
 - `contrast` no longer judges a text at rest by pictures drawn while it was moving faster than pomitka could follow. White labels on dark cards could fail at 1:1 for a few seconds after the cards came to rest.
 - `link-in-text` no longer skips a whole page because the class of its `<body>` mentions a breadcrumb. WordPress themes such as Avada add one, and links marked by color alone passed on hellhades.com.
-- `name` asks about a link or button named only by one letter that a font of its own draws as an icon, whatever the font is called. On guydemarle.com a screen reader reads the calendar button as "a".
+- `name` asks about a link or button named only by one letter that a font of its own draws as an icon, whatever the font is called, unless the page sets words in the same font. On guydemarle.com a screen reader reads the calendar button as "a".
 - `contrast` keeps its question about header text over an empty picture slot when a full check runs while the page is scrolled. Over a dark section it used to turn into a failure at 1:1.
 - `contrast` asks less about words above a sticky bar that is a custom element with `display: flex` or `grid`. The bar can't rise over them, so 15 questions in the header of 99bikes.com.au are gone.
 - Checks no longer break on pages whose old scripts replace `String.prototype.replaceAll`. On autojournal.cz pomitka failed 29 headings as empty although they had text. The extension and the CLI were not affected.

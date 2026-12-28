@@ -1261,8 +1261,9 @@ const movedBy = (el: Element, s: CSSStyleDeclaration): Moved | null => {
   const inline = placedInline(el);
   const held = TRACK.test(s.willChange);
   const named = TRACK.test(s.transitionProperty);
-  const eased = named && !STILL.test(s.transitionDuration);
-  const ready = named && s.transform !== "none";
+  const timed = !STILL.test(s.transitionDuration);
+  const eased = named && timed;
+  const ready = named && !timed && s.transform !== "none";
 
   if (!inline && !held && !eased && !ready) {
     return null;

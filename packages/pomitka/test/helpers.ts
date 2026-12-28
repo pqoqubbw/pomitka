@@ -31,11 +31,18 @@ const audit = async (
   throwing: ReadonlySet<string> = new Set()
 ): Promise<Engine> => {
   const errors: unknown[] = [];
+  let checked = false;
   const engine = createEngine({
     ignore: [],
     isOwn,
     onError: (_message, error, rule) => {
-      if (rule === undefined || !throwing.has(rule)) {
+      if (rule !== undefined && throwing.has(rule)) {
+        return;
+      }
+
+      if (checked) {
+        reportError(error);
+      } else {
         errors.push(error);
       }
     },
@@ -58,6 +65,8 @@ const audit = async (
     engine.stop();
     throw errors[0];
   }
+
+  checked = true;
 
   return engine;
 };

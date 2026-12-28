@@ -174,9 +174,13 @@ const tape = (track: string): string => `
     <div style="display: flex; width: max-content; ${track}">${["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Fox"].map((name) => `<span style="flex: none; width: 150px; padding: 10px 0; text-align: center">${name}</span>`).join("")}</div>
   </div>`;
 
-const swiper = (wrapper: string, color = "#595959"): string => `
+const swiper = (
+  wrapper: string,
+  color = "#595959",
+  edge = "transparent"
+): string => `
       <style>.wrap { display: flex; width: 100%; ${wrapper} }</style>
-      <div style="width: 500px; overflow: hidden; background: #fff; color: ${color}; font: 16px/20px Arial; mask-image: linear-gradient(to left, transparent, #000 120px)">
+      <div style="width: 500px; overflow: hidden; background: #fff; color: ${color}; font: 16px/20px Arial; mask-image: linear-gradient(to left, ${edge}, #000 120px)">
         <div class="wrap">${TITLES.map((name) => `<p style="flex: none; box-sizing: border-box; width: 125px; margin: 0; padding: 10px 40px">${name}</p>`).join("")}</div>
       </div>`;
 
@@ -3953,6 +3957,22 @@ describe("contrast on more rows taken from real pages", () => {
     await expect(
       askedAbout(swiper("transition-property: transform"))
     ).resolves.toStrictEqual(["Delta: certain"]);
+  });
+
+  it("keeps its answer about slides that nothing moves or that pass under all of the fade", async () => {
+    await expect(
+      askedAbout(swiper("transform: translateZ(0); transition: transform 0.3s"))
+    ).resolves.toStrictEqual(["Delta: certain"]);
+
+    await expect(
+      askedAbout(
+        swiper(
+          "transform: translate3d(0px, 0, 0); transition-property: transform",
+          "#000",
+          "rgba(0, 0, 0, 0.8)"
+        )
+      )
+    ).resolves.toStrictEqual([]);
   });
 
   it("asks about the last rows under a fade whose transition covers every property", async () => {

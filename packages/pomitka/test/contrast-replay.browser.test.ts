@@ -522,6 +522,49 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     }
   );
 
+  it.each([
+    [
+      "a slide shrunk inside a wider row",
+      "width: 400px; height: 100px",
+      "width: 500px; height: 125px; transform: scale(0.8); transform-origin: 0 0",
+    ],
+    [
+      "a slide halved inside a box that can't scroll",
+      "width: 250px; height: 63px; overflow: clip",
+      "width: 500px; height: 125px; transform: scale(0.5); transform-origin: 0 0",
+    ],
+    [
+      "a banner turned on its side",
+      "width: 125px; height: 500px",
+      "width: 500px; height: 125px; transform: translateX(125px) rotate(90deg); transform-origin: 0 0",
+    ],
+    [
+      "a box with zoom",
+      "width: 500px; height: 125px; zoom: 0.8; overflow: clip",
+      "width: 500px; height: 125px",
+    ],
+  ])("reads all of a title on %s", async (_, box, slide) => {
+    const half = painted((paint) => {
+      paint.fillStyle = "rgb(20, 20, 20)";
+      paint.fillRect(0, 0, 336, 100);
+      paint.fillStyle = "rgb(240, 240, 240)";
+      paint.fillRect(336, 0, 64, 100);
+    });
+    const dark = painted((paint) => {
+      paint.fillStyle = "rgb(20, 20, 20)";
+      paint.fillRect(0, 0, 400, 100);
+    });
+
+    const banner = (id: string, shot: string, want: string): string =>
+      `<div style="position: relative; overflow: hidden; ${box}"><div style="position: absolute; left: 0; top: 0; ${slide}"><img alt="" src="${shot}" style="${FILL}"><div style="${FILL}; background: linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0))"></div><p id="${id}" ${wanted(want)} style="position: absolute; left: 190px; top: 90px; ${LINE}; color: ${WHITE}; white-space: nowrap">Text over a photo and further on it goes</p></div></div>`;
+
+    document.body.innerHTML = `${banner("half", half, "contrast:review")}${banner("dark", dark, "")}`;
+    engine = await audit("aa", [contrast]);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("bounds a fine pattern scaled down slightly by the ringing of a Lanczos filter, which Firefox paints well past the darkest and lightest pixels of the image", async () => {
     document.body.innerHTML = `<section>
       ${shown(checker(150, 230), "width: 392px; height: 98px; object-fit: fill", "ringing", "rgb(0, 0, 0)")}
