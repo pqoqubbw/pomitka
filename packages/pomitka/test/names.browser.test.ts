@@ -153,6 +153,8 @@ describe("names rules", () => {
       <div role="button" tabindex="0" data-expect="name:review" style="width: 80px; height: 80px"><img data-src="/a.webp" alt="Blackjack" style="visibility: hidden"></div>
       <a href="/" data-expect="name:review" style="display: block; width: 80px; height: 80px"><img loading="lazy" alt="A page on refero.design" style="visibility: hidden"></a>
       <a href="/a" data-expect="name:certain" style="display: block; width: 80px; height: 80px"><img src="${GIF}" loading="lazy" alt="A loaded page" style="visibility: hidden"></a>
+      <a href="/b" data-expect="name:review"><picture class="lazy"><data-src srcset="/caiacosmetics-se.jpg"></data-src><data-img src="/caiacosmetics-se.jpg" alt="A cream in a holiday setting"></data-img></picture></a>
+      <a href="/c" data-expect="name:certain"><picture class="lazy"><data-img src="/caiacosmetics-se.jpg" alt=""></data-img></picture></a>
       <div role="button" tabindex="0" data-expect="name:certain" style="width: 80px; height: 80px"><img alt="Baccarat" style="visibility: hidden"></div>
       <div role="button" tabindex="0" data-expect="name:certain" style="width: 80px; height: 80px"><img src="${GIF}" alt="Roulette" style="visibility: hidden"></div>`;
 

@@ -164,6 +164,42 @@ const isDisabled = (el: Element): boolean =>
   matchesOf(el, ":disabled") ||
   closestOf(el, '[aria-disabled="true" i]') !== null;
 
+const PRESSABLE = 'a[href], button, [role="button" i], [role="link" i]';
+
+const looksOff = (
+  el: Element,
+  held?: ReadonlyMap<Element, number>
+): boolean => {
+  let at: Element | null = el;
+  let control = false;
+  let faded = false;
+  let whole = false;
+
+  for (; at !== null; at = flatParentOf(at)) {
+    const { opacity, pointerEvents } = getComputedStyle(at);
+
+    if (pointerEvents !== "none") {
+      break;
+    }
+
+    const dims = (held?.get(at) ?? Number(opacity)) < 1;
+    const presses = matchesOf(at, PRESSABLE);
+
+    control ||= presses;
+    faded ||= dims;
+    whole = dims || presses;
+  }
+
+  return (
+    control &&
+    faded &&
+    whole &&
+    at !== null &&
+    tagOf(at) !== "html" &&
+    flatClosestOf(at, PRESSABLE) === null
+  );
+};
+
 const isFirstSummary = (el: Element): boolean => {
   const parent = parentOf(el);
 
@@ -379,6 +415,7 @@ export {
   isInvisible,
   isInvisibleWith,
   isRendered,
+  looksOff,
   pointerOrigin,
   probeControl,
   removeNode,

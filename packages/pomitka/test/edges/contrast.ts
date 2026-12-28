@@ -2088,6 +2088,21 @@ const MEDIA: readonly EdgeCase[] = [
     why: "looks disabled",
   },
   {
+    expect: {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "certain",
+      "#t": "review",
+      "#u": "review",
+      "#v": "certain",
+      "#w": "certain",
+      "#x": "review",
+    },
+    html: '<style>a,button{color:#111;font:14px sans-serif;border:0;background:#fff}.off{pointer-events:none}.dim{opacity:0.5}</style><nav style="background:#fff"><a id="t" class="off dim" href="#p">Previous</a><span class="off dim"><a id="u" href="#n">Next</a></span><button id="v" type="button" class="dim">More</button><span id="w" class="off dim" style="font:14px sans-serif;color:#111">Page 1</span><span class="dim"><a id="a" class="off" href="#q">First</a></span><a href="#r"><button type="button" class="off"><span id="b" class="dim">Read more</span></button></a><a class="off" href="#s"><span id="c" class="dim" style="pointer-events:auto">Last</span></a><button id="x" type="button" style="opacity:0.5;pointer-events:none">Back</button></nav>',
+    name: "shadcn pagination link that is faded and takes no clicks",
+    why: "t, u and x look disabled; v, a, b and c still take a click on the text or on the link around it, and plain text is never disabled",
+  },
+  {
     expect: { "#t": "certain", "#u": "none", "#v": "none" },
     html: `<select id="t" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#999;background:#f9f9f9;padding:8px"><option>Select a reason</option><option>Other</option></select><select id="u" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#333;background:#f9f9f9;padding:8px"><option>Select a reason</option><option>Other</option></select><select id="v" style="appearance:none;border:1px solid #ddd;font:14px Arial;color:#111;background:#fff"><option style="color:#ccc">Gray option</option></select>`,
     name: "select text, which the browser draws from the select's own color",

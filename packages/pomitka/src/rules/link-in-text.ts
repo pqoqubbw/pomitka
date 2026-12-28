@@ -1,3 +1,4 @@
+import { shutFor } from "../core/closed";
 import {
   blend,
   contrastRatio,
@@ -677,7 +678,7 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const found = scan(el, ctx);
 
-  return found === null || isAriaHidden(el) ? null : found;
+  return found === null || isAriaHidden(el) || shutFor(el, ctx) ? null : found;
 };
 
 const headline = (issue: Issue): string =>

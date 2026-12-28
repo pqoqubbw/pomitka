@@ -15,6 +15,7 @@ import { conjures } from "./conjure";
 import {
   inkOver,
   slides,
+  roversOver,
   tilted,
   underOthers,
   viewFixed,
@@ -194,6 +195,7 @@ type Facts = {
   smear: number;
   loading: boolean;
   blank: boolean;
+  roves: readonly Element[];
   sampling: boolean;
   pictures: Picture[];
   even: number;
@@ -266,6 +268,7 @@ type Plan = {
   twin: boolean;
   waits: boolean;
   blank: boolean;
+  roves: readonly Element[];
   sampling: boolean;
   rested: boolean;
   veiled: boolean;
@@ -5876,6 +5879,8 @@ const mediaOf = (
 ): string => {
   const shown = shownIn(node, scene);
 
+  rove(facts, roversOver(node.el, scene.el));
+
   if (shown === "loading" || shown === "blank") {
     facts.loading = true;
     scene.loads.push(node.el);
@@ -5943,6 +5948,11 @@ const lifterOf =
     const reach = scene.raw ? viewOf() : scene.reach;
     const url = soleUrl(layer.image);
     const read = layer.attachment === "scroll" ? url : undefined;
+
+    if (url !== null && url !== undefined) {
+      rove(facts, roversOver(el, scene.el));
+    }
+
     const vector = read === undefined ? null : vectorAt(read);
 
     if (vector !== null) {
@@ -6608,7 +6618,8 @@ const floorUnder = (scene: Scene, node: Node): Tone | null => {
 const sweptBox = (
   node: Node,
   scene: Scene,
-  sweep: Box
+  sweep: Box,
+  around: Facts
 ): Picture | "sampling" | null => {
   if (
     node.style.mixBlendMode !== "normal" ||
@@ -6653,6 +6664,9 @@ const sweptBox = (
   ) {
     return null;
   }
+
+  around.blank ||= facts.blank;
+  around.roves = [...around.roves, ...facts.roves];
 
   const run = runFor(
     node,
@@ -6981,6 +6995,10 @@ const sweptIn = (
       .join("");
   }
 
+  if (node.media) {
+    rove(facts, roversOver(node.el, scene.el));
+  }
+
   const shown =
     loneCanvas(node) && node.el instanceof HTMLCanvasElement
       ? framesIn(
@@ -6994,7 +7012,7 @@ const sweptIn = (
           scene.el,
           wakeOf(scene)
         )
-      : sweptBox(node, scene, sweep);
+      : sweptBox(node, scene, sweep, facts);
 
   if (shown === null) {
     return null;
@@ -7182,18 +7200,22 @@ const squeezedBy = (filter: string): Bound | null => {
 const blindIn = ({ pictures, unknown }: Facts): number =>
   unknown - pictures.length;
 
+const rove = (facts: Facts, rovers: readonly Element[]): void => {
+  facts.roves = [...new Set([...facts.roves, ...rovers])];
+};
+
 const noted = (facts: Facts): (() => void) => {
   const before = { ...facts };
   const hazes = facts.hazes.length;
   const pictures = facts.pictures.length;
 
   return () => {
-    const { blank, loading, sampling } = facts;
+    const { blank, loading, roves, sampling } = facts;
 
     facts.hazes.length = hazes;
     facts.pictures.length = pictures;
 
-    Object.assign(facts, before, { blank, loading, sampling });
+    Object.assign(facts, before, { blank, loading, roves, sampling });
   };
 };
 
@@ -8324,6 +8346,7 @@ const newFacts = (): Facts => ({
   masks: 0,
   mixed: false,
   pictures: [],
+  roves: [],
   sampling: false,
   sheer: false,
   mist: 0,
@@ -10246,6 +10269,15 @@ const stagesOf = (
   return { below, top };
 };
 
+const rovesIn = ({
+  below,
+  top,
+}: {
+  below: Stage | null;
+  top: Stage;
+}): readonly Element[] =>
+  below === null ? top.facts.roves : [...below.facts.roves, ...top.facts.roves];
+
 const either = (
   { below, top }: { below: Stage | null; top: Stage },
   fact: "blank" | "loading" | "sampling" | "wide"
@@ -10521,7 +10553,8 @@ const drafted = (
   const twin = twinned(scene, ink);
   const shown = lettersIn(scene, letters, { twin, win });
   const waits = either(stages, "loading");
-  const blank = either(stages, "blank");
+  const roves = rovesIn(stages);
+  const blank = roves.length > 0 || either(stages, "blank");
   const sampling = either(stages, "sampling");
   const lines = rects.map((rect) => inWindow(rect, win));
   const glyphs = strokes.map((rect) => inWindow(rect, win));
@@ -10535,7 +10568,7 @@ const drafted = (
     ink,
     key: hashOf(
       steadied(
-        `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${need}|${JSON.stringify(type)}|${JSON.stringify(below?.facts.ground ?? null)}|${JSON.stringify(top.facts.ground)}|${[
+        `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${blank}|${need}|${JSON.stringify(type)}|${JSON.stringify(below?.facts.ground ?? null)}|${JSON.stringify(top.facts.ground)}|${[
           ...(below?.facts.pictures ?? []),
           ...top.facts.pictures,
         ]
@@ -10550,6 +10583,7 @@ const drafted = (
     lines,
     need,
     rested: scene.pin === null || atRest(),
+    roves,
     rim: scene.rim,
     sampling,
     top,
@@ -11521,8 +11555,8 @@ const spanned = (
 };
 
 const finish = (job: Job, found: Outcome | null): void => {
-  const outcome = found ?? job.rough;
   const { el, plan } = job;
+  const outcome = found ?? job.rough;
   const before = DONE.get(el);
   const now = performance.now();
   const fresh = before === undefined || now - before.since > RESTLESS_MS;
@@ -12239,7 +12273,23 @@ const swung = (done: Done | undefined): Outcome | null =>
         waits: false,
       };
 
-const replayOf = (
+const SCENE: {
+  key: string;
+  pending: boolean;
+  roves: readonly Element[];
+} = {
+  key: "",
+  pending: false,
+  roves: [],
+};
+
+const clearScene = (): void => {
+  SCENE.key = "";
+  SCENE.pending = false;
+  SCENE.roves = [];
+};
+
+const outcomeOf = (
   request: Request,
   ctx: RuleContext
 ): Outcome | "pending" | "asleep" | "unrested" | null => {
@@ -12254,7 +12304,14 @@ const replayOf = (
     return plan;
   }
 
-  if (plan === "soon" || plan.sampling) {
+  if (plan === "soon") {
+    return "pending";
+  }
+
+  SCENE.key = plan.key;
+  SCENE.roves = plan.roves;
+
+  if (plan.sampling) {
     return "pending";
   }
 
@@ -12287,6 +12344,17 @@ const replayOf = (
   return "pending";
 };
 
+const replayOf = (
+  request: Request,
+  ctx: RuleContext
+): ReturnType<typeof outcomeOf> => {
+  const outcome = outcomeOf(request, ctx);
+
+  SCENE.pending = outcome === "pending";
+
+  return outcome;
+};
+
 const replayKept = (el: Element): Outcome | null =>
   DONE.get(el)?.outcome ?? null;
 
@@ -12316,6 +12384,9 @@ const replayIdle = async (): Promise<void> => {
 export type { Outcome, Spot, Witness };
 export {
   atRest,
+  clearScene,
+  nudged,
+  SCENE,
   wakeAtRest,
   wakeOnLoad,
   wakeOnShown,

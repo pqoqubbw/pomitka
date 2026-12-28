@@ -1178,6 +1178,85 @@ const placedInline = (el: Element): boolean =>
     (value) => value !== "" && value !== "none"
   );
 
+const TRAVELS = /translate(?!Z)|matrix/u;
+
+const CENTERING =
+  /^(?:(?:translate[XY]?\((?=[^)]*%)(?:(?:-?[\d.]+%|0(?:px)?)(?:, )?)+\)|translate3d\(-?[\d.]+%, -?[\d.]+%, 0(?:px)?\)|scale\(1\)) ?)*$/u;
+
+const placedByScript = (el: Element): boolean => {
+  if (!(el instanceof HTMLElement || el instanceof SVGElement)) {
+    return false;
+  }
+
+  const { transform, translate } = el.style;
+
+  if (!TRAVELS.test(transform) && ["", "none"].includes(translate)) {
+    return false;
+  }
+
+  if (!CENTERING.test(transform)) {
+    return true;
+  }
+
+  const style = getComputedStyle(el);
+
+  return (
+    shiftOf(el, style).every((by) => Math.abs(by) <= 1) || !centered(el, style)
+  );
+};
+
+const RESTED = new WeakSet<Element>();
+
+const ROVING = new WeakSet<Element>();
+
+const roves = (el: Element): boolean => {
+  if (ROVING.has(el)) {
+    return true;
+  }
+
+  if (!placedByScript(el)) {
+    RESTED.add(el);
+
+    return false;
+  }
+
+  if (RESTED.has(el)) {
+    ROVING.add(el);
+  }
+
+  return true;
+};
+
+const holdsFlat = (box: Element, el: Element): boolean => {
+  let at: Element | null = el;
+
+  while (at !== null && at !== box) {
+    at = flatParentOf(at);
+  }
+
+  return at === box;
+};
+
+const roversOver = (el: Element, text: Element): readonly Element[] => {
+  const rovers: Element[] = [];
+
+  for (
+    let at: Element | null = el;
+    at !== null && !at.contains(text);
+    at = flatParentOf(at)
+  ) {
+    if (roves(at)) {
+      if (holdsFlat(at, text)) {
+        break;
+      }
+
+      rovers.push(at);
+    }
+  }
+
+  return rovers;
+};
+
 const movedBy = (el: Element, s: CSSStyleDeclaration): Moved | null => {
   const inline = placedInline(el);
   const held = TRACK.test(s.willChange);
@@ -7206,4 +7285,5 @@ export {
   viewFixed,
   viewportFlow,
   withCover,
+  roversOver,
 };

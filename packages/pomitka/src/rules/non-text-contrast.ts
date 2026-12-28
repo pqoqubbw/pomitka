@@ -22,6 +22,7 @@ import {
   isDisabled,
   isInert,
   isInvisible,
+  looksOff,
   tagOf,
   visuallyHidden,
 } from "../core/dom";
@@ -2292,7 +2293,11 @@ const decide = (
   const { owner, visual } = target;
   const toggles = matchesOf(owner, TOGGLE);
 
-  if (looksDisabled(owner, toggles) || looksDisabled(visual, toggles)) {
+  if (
+    looksDisabled(owner, toggles) ||
+    looksDisabled(visual, toggles) ||
+    looksOff(target.el)
+  ) {
     return review(REASONS.disabled, data);
   }
 

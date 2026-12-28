@@ -989,6 +989,7 @@ const createEngine = (options: EngineOptions): Engine => {
       return hostsSeen;
     },
     isOwn: (el) => isOwn(el),
+    over: () => stopped,
     pass: memoIn(passMemo),
     passthrough,
     recheck: (el) => {

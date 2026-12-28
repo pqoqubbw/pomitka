@@ -3,6 +3,7 @@ import { playingOn } from "../core/animated";
 import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
 import { clipsAway } from "../core/clip";
+import { shutFor } from "../core/closed";
 import {
   COLOR_TOKEN,
   TRANSPARENT,
@@ -63,6 +64,7 @@ import {
   FOCUSABLE,
   isDisabled,
   isInvisibleWith,
+  looksOff,
   styleOf,
   tagOf,
   probeControl,
@@ -160,7 +162,7 @@ import {
   underRoot,
 } from "../core/glass";
 import { glowBeside } from "../core/glow";
-import { canClip } from "../core/holds";
+import { canClip, escapeOf, holds as holdsFree } from "../core/holds";
 import {
   gradientHull,
   keptHull,
@@ -278,6 +280,8 @@ import {
   TOLERANCE,
   atRest,
   raised,
+  clearScene,
+  SCENE,
   replayOf,
   glidesOver,
   turnedRange,
@@ -293,6 +297,7 @@ import {
   watchRestyle,
 } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
+import { steadied } from "../core/rovers";
 import { note } from "../core/sheet";
 import {
   boxHolds,
@@ -5348,16 +5353,6 @@ const coverReason = (
   return media && !covered ? MEDIA_REASON : COVERED_REASON;
 };
 
-const shutFor = (el: Element, ctx: RuleContext): boolean => {
-  const box = shutBox(el);
-
-  if (box !== null) {
-    wakeOnOpen(ctx, box, el);
-  }
-
-  return box !== null;
-};
-
 const wakeOnRide = (ctx: RuleContext, port: Element, el: Element): void => {
   for (
     let at: Element | null = el;
@@ -7393,7 +7388,7 @@ const looksDisabled = (el: Element): boolean => {
     node = parentOf(node);
   }
 
-  return false;
+  return looksOff(el, HELD);
 };
 
 const shown = (el: Element, text: TextBox): DOMRect | null => {
@@ -13788,12 +13783,53 @@ const flooredOver = (
   );
 };
 
+const missedBy = (
+  box: DOMRect,
+  { overflowX, overflowY }: CSSStyleDeclaration,
+  text: DOMRect
+): boolean =>
+  (overflowX !== "visible" &&
+    (text.right <= box.left || text.left >= box.right)) ||
+  (overflowY !== "visible" &&
+    (text.bottom <= box.top || text.top >= box.bottom));
+
+const cutOffFrom = (
+  frame: Element,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  let escape = escapeOf(readLayer(frame, ctx).style);
+  let missed = false;
+
+  for (
+    let at = parentOf(frame);
+    at !== null && !at.contains(el);
+    at = parentOf(at)
+  ) {
+    const { style } = readLayer(at, ctx);
+
+    if (drivenAway(at) || style.animationName !== "none") {
+      missed = false;
+    } else if (holdsFree(escape, style)) {
+      missed ||= cutsAt(style) && missedBy(rectOf(at, ctx), style, text);
+    }
+
+    if (holdsFree(escape, style)) {
+      escape = escapeOf(style);
+    }
+  }
+
+  return missed;
+};
+
 const besideStage = (
   el: Element,
   chain: readonly Element[],
   ctx: RuleContext
 ): boolean => {
   const text = el.getBoundingClientRect();
+  const words = textExtent(el);
 
   return stagesOf(ctx).some(({ frame, layer, pictures }) => {
     const port = rectOf(frame, ctx);
@@ -13806,7 +13842,8 @@ const besideStage = (
       text.bottom <= port.top ||
       text.top >= port.bottom ||
       contains(rectOf(layer, ctx), text) ||
-      !pictures.some((picture) => passesBy(picture, textExtent(el), ctx)) ||
+      !pictures.some((picture) => passesBy(picture, words, ctx)) ||
+      cutOffFrom(frame, el, text, ctx) ||
       flooredOver(layer, el, text, ctx)
     ) {
       return false;
@@ -13814,7 +13851,13 @@ const besideStage = (
 
     const root = chain.findIndex((node) => node.contains(layer));
 
-    return !chain.slice(0, root).some((node) => sealsBelow(node, text, ctx));
+    if (chain.slice(0, root).some((node) => sealsBelow(node, words, ctx))) {
+      return false;
+    }
+
+    LAST.rovers = [layer];
+
+    return true;
   });
 };
 
@@ -14244,6 +14287,7 @@ const LAST: {
   painted: boolean;
   passed: boolean;
   plain: boolean;
+  rovers: readonly Element[];
   scrolled: boolean;
   seen: WeakMap<RuleContext, WeakMap<Element, Kept>>;
   shaded: boolean;
@@ -14257,6 +14301,7 @@ const LAST: {
   painted: false,
   passed: false,
   plain: false,
+  rovers: [],
   scrolled: false,
   seen: new WeakMap<RuleContext, WeakMap<Element, Kept>>(),
   slides: false,
@@ -14755,6 +14800,16 @@ const motionOutcome = (
 
 const FADE_SHARES = [0, 0.5, 1];
 
+const dimmestOf = (at: Element, opacity: number, ctx: RuleContext): number => {
+  const last = fadedOf(ctx).get(at);
+
+  if (last === undefined || last.since === null) {
+    return opacity;
+  }
+
+  return last.low > GONE ? last.low : last.high;
+};
+
 const failsFaded = (
   el: Element,
   found: Finding | null,
@@ -14795,6 +14850,16 @@ const failsFaded = (
       if (checkWith(el, ctx) === null && !LAST.held) {
         return null;
       }
+    }
+
+    for (const [at, opacity] of faded) {
+      HELD.set(at, dimmestOf(at, opacity, ctx));
+    }
+
+    if (looksOff(el, HELD)) {
+      full = checkWith(el, ctx);
+
+      return full?.tier === "certain" ? found : full;
     }
 
     for (const share of FADE_SHARES) {
@@ -18035,12 +18100,21 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   LAST.held = false;
   LAST.painted = false;
   LAST.passed = false;
+  LAST.rovers = [];
+  clearScene();
 
   const found = checkLaid(el, ctx);
+  const staged = offstage(el, found, ctx, { at, sure: sureOf(found) });
+  const { key, pending, roves } = SCENE;
 
   return oncePerSentence(
     el,
-    offstage(el, found, ctx, { at, sure: sureOf(found) }),
+    steadied(
+      el,
+      staged,
+      { key, layers: [...LAST.rovers, ...roves], pending },
+      ctx
+    ),
     ctx
   );
 };
