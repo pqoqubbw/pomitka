@@ -156,6 +156,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` and `non-text-contrast` see a sticky banner that a negative margin pulls up under a sticky header. The white menu and icons over the photo on esprit.com.co were reported as 1:1 against the white page.
 - `target` compares `z-index` when a link comes before the photo it sits on, so small category links on scuolainforma.news stay `certain` after the photo loads.
 - `target` keeps a question about a small link when the header folds away its larger copy, as on valkexclusief.nl.
+- `non-text-contrast` counts a visible frame around a color swatch, as on orientelectric.com. It asks about a pale swatch when the other options have other fills, because the fill is the color to pick.
 
 ## 0.0.4 (2026-12-26)
 

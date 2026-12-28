@@ -248,6 +248,7 @@ const REASONS = {
   paint: "the icon is painted with a gradient or pattern",
   pseudo: "a pseudo-element draws part of the control",
   rounding: ROUNDING_REASON,
+  sample: "the fill may be a color to pick, which has to stay as it is",
   scheme: SCHEME_REASON,
   selected: "the selected item is marked only by a faint line or fill",
   shadow: "a soft shadow may outline the control",
@@ -3052,6 +3053,134 @@ const cardUnder = (box: Element, rect: DOMRect): Element | null => {
   );
 };
 
+const RING_ROOM = 8;
+
+const CHOICES =
+  'input[type="radio"], input[type="checkbox"], [role="radio"], [role="checkbox"]';
+
+const ringedBy = (
+  visual: Element,
+  rect: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  for (let at = flatParentOf(visual); at !== null; at = flatParentOf(at)) {
+    const box = at.getBoundingClientRect();
+
+    if (
+      !covers(box, rect) ||
+      box.width > rect.width + RING_ROOM * 2 ||
+      box.height > rect.height + RING_ROOM * 2
+    ) {
+      return false;
+    }
+
+    const cues =
+      worstLook(at, box, Number(getComputedStyle(at).opacity), ctx)?.look
+        .cues ?? [];
+    const sides = cues.filter(({ part }) => part === "border");
+
+    if (
+      (sides.length === SIDES.length &&
+        sides.every(({ ratio }) => ratio >= NEED)) ||
+      cues.some(
+        ({ part, ratio }) =>
+          (part === "ring" || part === "outline") && ratio >= NEED
+      )
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+type Choice = { el: Element; visual: Element };
+
+const fillsKey = (
+  { el, visual }: Choice,
+  by: "class" | "name"
+): string | null => {
+  const own = by === "name" ? attrOf(el, "name") : attrOf(visual, "class");
+
+  return own === null || own === "" ? null : `${by} ${tagOf(visual)} ${own}`;
+};
+
+const addFill = (fills: Map<string, Set<string>>, choice: Choice): void => {
+  const { backgroundColor } = getComputedStyle(choice.visual);
+
+  if ((rgbaOf(backgroundColor)?.a ?? 0) === 0) {
+    return;
+  }
+
+  for (const by of ["name", "class"] as const) {
+    const key = fillsKey(choice, by);
+
+    if (key !== null) {
+      const known = fills.get(key) ?? new Set();
+
+      known.add(backgroundColor);
+      fills.set(key, known);
+    }
+  }
+};
+
+const restFills = (ctx: RuleContext): Map<string, Set<string>> =>
+  ctx.pass("non-text:rest-fills", () => {
+    const fills = new Map<string, Set<string>>();
+
+    for (const el of DOC.querySelectorAll(document, CHOICES)) {
+      if (!isChecked(el) && !isDisabled(el)) {
+        addFill(fills, { el, visual: standInOf(el) ?? el });
+      }
+    }
+
+    return fills;
+  });
+
+const picksColor = (choice: Choice, ctx: RuleContext): boolean =>
+  (["name", "class"] as const).some((by) => {
+    const key = fillsKey(choice, by);
+
+    return key !== null && (restFills(ctx).get(key)?.size ?? 0) > 1;
+  });
+
+const faintBox = (
+  { el: owner, visual }: Choice,
+  rect: DOMRect,
+  kind: Kind,
+  { best, look, scene }: Worst,
+  parts: readonly [Parts, Parts],
+  ctx: RuleContext
+): Finding | null => {
+  const sure = judged(kind, visual, look, parts, ctx);
+  const shown = shownCue(kind, best, sure ? parts : []);
+  const ratio = shown?.ratio ?? 1;
+  const data = measured(
+    kind,
+    shown?.color ?? scene.outside,
+    scene.outside,
+    ratio,
+    shown?.part ?? "none"
+  );
+  const reasons = boxReasons(kind, scene, look, shown, parts, sure);
+  const allowed = owner === visual ? [visual] : [visual, owner];
+
+  if (
+    reasons.length === 0 &&
+    shown?.part === "fill" &&
+    picksColor({ el: owner, visual }, ctx)
+  ) {
+    reasons.push(REASONS.sample);
+  }
+
+  return decide(
+    { allowed, el: visual, owner, plate: cardUnder(visual, rect), visual },
+    rect,
+    { back: scene.outside, data, ratio, reasons },
+    ctx
+  );
+};
+
 const choiceFinding = (
   owner: Element,
   visual: Element,
@@ -3076,7 +3205,7 @@ const choiceFinding = (
     return null;
   }
 
-  const { scene, look, best } = worst;
+  const { best } = worst;
 
   if (best !== null && best.ratio >= NEED) {
     return isChecked(owner) ? markFinding(owner, visual, ctx) : null;
@@ -3096,25 +3225,9 @@ const choiceFinding = (
     return null;
   }
 
-  const sure = judged(kind, visual, look, parts, ctx);
-  const shown = shownCue(kind, best, sure ? parts : []);
-  const ratio = shown?.ratio ?? 1;
-  const data = measured(
-    kind,
-    shown?.color ?? scene.outside,
-    scene.outside,
-    ratio,
-    shown?.part ?? "none"
-  );
-  const reasons = boxReasons(kind, scene, look, shown, parts, sure);
-  const allowed = owner === visual ? [visual] : [visual, owner];
-
-  return decide(
-    { allowed, el: visual, owner, plate: cardUnder(visual, rect), visual },
-    rect,
-    { back: scene.outside, data, ratio, reasons },
-    ctx
-  );
+  return ringedBy(visual, rect, ctx)
+    ? null
+    : faintBox({ el: owner, visual }, rect, kind, worst, parts, ctx);
 };
 
 const hiddenInputVisual = (
