@@ -1,17 +1,10 @@
+import { copyOf } from "./copies";
 import { DOC } from "./doc";
 import { SIDES, WEB_PROTOCOLS, BOXES, TILING } from "./keywords";
 import { argsOfList } from "./layers";
 import { times } from "./native";
 import { leadingNumber } from "./number";
-import {
-  bitmapOf,
-  copyOf,
-  encoded,
-  regionOf,
-  rimAt,
-  sampled,
-  see,
-} from "./picture";
+import { bitmapOf, encoded, regionOf, rimAt, sampled, see } from "./picture";
 import type { Bounds, Box, Picture, Size, Source } from "./picture";
 import { pageCopy, soleUrl, stillAt, stillLoading } from "./pixels";
 import { shadesOf } from "./shades";
@@ -685,12 +678,11 @@ const finite = ({ height, left, top, width }: Box): boolean =>
   [left, top, width, height].every(Number.isFinite);
 
 const sourceOf = (
-  el: Element,
   url: string,
   image: HTMLImageElement,
   { bitmap, wake }: { bitmap: Size; wake: (() => void) | undefined }
 ): CanvasImageSource | "sampling" | null =>
-  foreign(url) ? copyOf({ el, referrer: "", url }, bitmap, wake) : image;
+  foreign(url) ? copyOf({ referrer: "", url }, bitmap, wake) : image;
 
 const placeOf = (
   layer: Layer,
@@ -769,7 +761,7 @@ const backdropIn = (
     return placed;
   }
 
-  const source = sourceOf(el, url, image, { bitmap, wake });
+  const source = sourceOf(url, image, { bitmap, wake });
 
   if (source === null || source === "sampling") {
     return source;
@@ -830,7 +822,7 @@ const rangeIn = (
     return null;
   }
 
-  const source = sourceOf(el, url, image, { bitmap, wake });
+  const source = sourceOf(url, image, { bitmap, wake });
 
   if (source === null || source === "sampling") {
     return source;

@@ -1098,6 +1098,42 @@ const PLACEHOLDER: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "certain" },
+    html: '<style>#a::placeholder { color: #aaa; }</style><div style="height:60px;background:#000;color:#fff;position:relative;z-index:1">Free delivery on every order today</div><div style="position:relative;z-index:100;margin-top:-35px;padding:10px;background:#fff"><input id="a" aria-label="Search" placeholder="search" style="background:#f2f2f2;width:200px;height:32px"></div>',
+    name: "districenter.fr search field in a header that slides over the promo bar",
+    why: "the header paints over the bar with its own fill, 2.07:1",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a::placeholder { color: #aaa; } nav::before { content: ""; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 999; }</style><nav>menu</nav><div style="position:relative;z-index:100;padding:10px;background:#fff"><input id="a" aria-label="Search" placeholder="search" style="background:#f2f2f2;width:200px;height:32px"></div>',
+    name: "search field in a header under the scrim of an open menu",
+    why: "the scrim is a pseudo-element of a block that sits under the header",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a::placeholder { color: #aaa; } form { position: relative; } span::before { content: "Email"; position: absolute; left: 4px; top: 8px; }</style><form aria-label="News"><span></span><input id="a" aria-label="Email" placeholder="search" style="background:#f2f2f2;width:200px;height:32px"></form>',
+    name: "field with a floating label drawn by a pseudo-element",
+    why: "the label words lie over the placeholder",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a::placeholder { color: #aaa; } .h { position: absolute; left: 0; top: 0; width: 200px; height: 32px; } .h::after { content: ""; position: absolute; left: 0; top: 100px; width: 40px; height: 40px; z-index: 9; box-shadow: 0 0 0 9999px rgba(0,0,0,.6); }</style><div style="position:relative;width:200px;height:200px"><i class="h"></i><input id="a" aria-label="Search" placeholder="search" style="box-sizing:border-box;background:#f2f2f2;width:200px;height:32px"></div>',
+    name: "field dimmed by the wide shadow of a tour spotlight",
+    why: "the shadow covers the field although the box of the spotlight stands apart from it",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a::placeholder { color: #aaa; } .h { display: flex; position: absolute; left: 0; top: 0; width: 200px; height: 32px; } .h::before { content: ""; width: 200px; height: 32px; z-index: 2; background: #ddd; }</style><div style="position:relative;width:200px;height:200px"><div class="h"></div><input id="a" aria-label="Search" placeholder="search" style="position:relative;box-sizing:border-box;background:#f2f2f2;width:200px;height:32px"></div>',
+    name: "field under a plate drawn by a flex item without a position",
+    why: "z-index lifts a flex item that is not positioned",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a::placeholder { color: #aaa; }</style><div style="height:60px;background:#000;color:#fff;position:relative;z-index:2">Free delivery on every order today</div><div style="position:relative;z-index:1;margin-top:-35px;padding:10px;background:#fff"><input id="a" aria-label="Search" placeholder="search" style="background:#f2f2f2;width:200px;height:32px"></div>',
+    name: "search field in a header that slides under the promo bar",
+    why: "the bar paints over half of the placeholder",
+  },
+  {
+    expect: { "#a": "certain" },
     html: '<style>#a::placeholder { color: #aaa; }</style><input id="a" placeholder="search" style="background:#fff;width:200px;height:32px">',
     name: "light grey placeholder",
     why: "WCAG 1.4.3: 2.32:1",

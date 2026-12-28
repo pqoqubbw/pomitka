@@ -12541,6 +12541,21 @@ const rangeHolds = (
 
 const SWEPT_MEDIA: ReadonlySet<string> = new Set([...PHOTOS, "canvas"]);
 
+const barePseudos = (node: Element, ctx: RuleContext): boolean =>
+  !mayHavePseudos(node, ctx) ||
+  PSEUDOS.every((name) => {
+    const style = getComputedStyle(node, name);
+
+    return (
+      NO_CONTENT.has(style.content) ||
+      style.display === "none" ||
+      (wordless(style) &&
+        !paintsBox(style) &&
+        !outlines(style) &&
+        style.animationName === "none")
+    );
+  });
+
 const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
   const beside = noted(holdsBeside({ ...whole, pile: newPile() }, ctx));
 
@@ -12868,6 +12883,22 @@ const floorOf = (
   return scope === floor
     ? NO_FLOOR
     : { floor: null, group, inner: { floor, scope } };
+};
+
+const underOwnFloor = (
+  el: Element,
+  text: DOMRect,
+  chain: readonly Element[],
+  ctx: RuleContext
+): Harmless | null => {
+  const { floor } = floorOf(chain, text, ctx);
+
+  return floor === null
+    ? null
+    : (node) =>
+        sunkUnder(node, floor) &&
+        !paintsAbove(node, el) &&
+        barePseudos(node, ctx);
 };
 
 const floorsIn = (
@@ -16601,6 +16632,13 @@ const loadsImage = (el: Element): boolean =>
   (IMAGE_TAG.test(tagOf(el)) ||
     PICTURE_FILE.test(attrOf(el, "poster") ?? attrOf(el, "src") ?? ""));
 
+const waitsToPlay = (video: HTMLVideoElement): boolean =>
+  video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA &&
+  video.error === null &&
+  (video.preload !== "none" || video.autoplay) &&
+  (attrOf(video, "src") !== null || video.querySelector("source") !== null) &&
+  Number(getComputedStyle(video).opacity) === 0;
+
 const newUnloaded = (): Map<Node, Element[]> => new Map();
 
 const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
@@ -16613,6 +16651,7 @@ const unloadedIn = (root: Node, ctx: RuleContext): readonly Element[] => {
           ...[...root.querySelectorAll("img")].filter(unloaded),
           ...[...root.querySelectorAll(LAZY_FILLS)].filter(unfilled),
           ...[...root.querySelectorAll("picture")].filter(waitsForImage),
+          ...[...root.querySelectorAll("video")].filter(waitsToPlay),
           ...[...root.querySelectorAll(LOADERS)].filter(loadsImage),
         ]
       : [];
@@ -18718,6 +18757,7 @@ export {
   asReveal,
   barelyThere,
   throughFaint,
+  underOwnFloor,
   unloadedUnder,
   reviewLine,
   suggestionOf,

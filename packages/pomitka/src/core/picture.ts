@@ -1,13 +1,8 @@
+import { copyOf } from "./copies";
 import { DOC } from "./doc";
 import { holdRechecks } from "./later";
 import { NATIVE_PROMISE } from "./native";
-import {
-  drawingAt,
-  schemesFollowed,
-  servedTwice,
-  stillAt,
-  stillLoading,
-} from "./pixels";
+import { drawingAt, schemesFollowed, stillAt, stillLoading } from "./pixels";
 import type { Drawing } from "./pixels";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
@@ -52,14 +47,6 @@ type Drawn = {
 };
 
 type Overshoot = { share: number; levels: number };
-
-type Twin = {
-  bitmap: ImageBitmap | null;
-  state: "loading" | "ready" | "failed";
-  used: number;
-  users: WeakRef<Element>[];
-  wakes: Set<() => void>;
-};
 
 type Size = readonly [number, number];
 
@@ -112,12 +99,6 @@ const FITS: Readonly<Record<string, string>> = {
 const KEPT = new WeakMap<object, Map<string, Picture | "tainted" | null>>();
 
 const MARK: { url: string | null | undefined } = { url: undefined };
-
-const TWINS = new Map<string, Twin>();
-
-const MAX_TWINS = 16;
-
-const TWIN_MS = 8000;
 
 const BITMAPS = new Map<string, Sizing>();
 
@@ -979,6 +960,10 @@ const schemeOf = ({ colorScheme }: CSSStyleDeclaration): string | null => {
   return colorScheme !== "normal" && schemesFollowed() ? own : null;
 };
 
+const MESH = 8;
+
+const MESH_SLACK = 96;
+
 const LENGTH = /^(?<amount>[\d.]+)(?<unit>px|%)$/u;
 
 const stretchOf = (
@@ -1050,12 +1035,64 @@ const drawnIn = (
   };
 };
 
-const measured = async (img: HTMLImageElement): Promise<Size | null> => {
-  const bitmap = await createImageBitmap(img);
+const alphasOf = (
+  image: HTMLImageElement | ImageBitmap,
+  from: readonly [number, number],
+  size: Size
+): readonly number[] | "tainted" | null => {
+  const paint = scratch(MESH, MESH);
+
+  if (paint === null) {
+    return null;
+  }
 
   try {
-    return bitmap.width > 0 && bitmap.height > 0
-      ? [bitmap.width, bitmap.height]
+    paint.drawImage(image, ...from, ...size, 0, 0, MESH, MESH);
+
+    return [...paint.getImageData(0, 0, MESH, MESH).data].filter(
+      (_, at) => at % 4 === 3
+    );
+  } catch {
+    dropScratch();
+
+    return "tainted";
+  }
+};
+
+const drawnWhole = (
+  img: HTMLImageElement,
+  bitmap: ImageBitmap,
+  [wide, tall]: Size
+): boolean => {
+  if (img.naturalWidth === wide && img.naturalHeight === tall) {
+    return true;
+  }
+
+  const real = alphasOf(bitmap, [0, 0], [wide, tall]);
+
+  if (real === "tainted") {
+    return alphasOf(img, [wide - 1, tall - 1], [1, 1]) === "tainted";
+  }
+
+  const seen = alphasOf(img, [0, 0], [wide, tall]);
+
+  return (
+    real !== null &&
+    seen !== null &&
+    seen !== "tainted" &&
+    real.every((alpha, at) => Math.abs(alpha - (seen[at] ?? 0)) <= MESH_SLACK)
+  );
+};
+
+const measured = async (img: HTMLImageElement): Promise<Size | null> => {
+  const bitmap = await createImageBitmap(img);
+  const size: Size = [bitmap.width, bitmap.height];
+
+  try {
+    return bitmap.width > 0 &&
+      bitmap.height > 0 &&
+      drawnWhole(img, bitmap, size)
+      ? size
       : null;
   } finally {
     bitmap.close();
@@ -1140,135 +1177,6 @@ const bitmapOf = (
   return undefined;
 };
 
-const settleTwin = (
-  twin: Twin,
-  bitmap: ImageBitmap | null,
-  release: () => void
-): void => {
-  if (twin.state !== "loading") {
-    bitmap?.close();
-
-    return;
-  }
-
-  twin.state = bitmap === null ? "failed" : "ready";
-  twin.bitmap = bitmap;
-  release();
-
-  const { wakes } = twin;
-
-  twin.wakes = new Set();
-
-  for (const wake of wakes) {
-    wake();
-  }
-};
-
-const loadTwin = async (
-  twin: Twin,
-  url: string,
-  referrer: string,
-  release: () => void
-): Promise<void> => {
-  const bytes = await servedTwice(url, referrer).catch(() => null);
-  const bitmap =
-    bytes === null
-      ? null
-      : await createImageBitmap(new Blob([bytes]), {
-          imageOrientation: "from-image",
-        }).catch(() => null);
-
-  settleTwin(twin, bitmap, release);
-};
-
-const needed = (twin: Twin, now: number): boolean =>
-  twin.used + TWIN_MS > now &&
-  twin.users.some((user) => user.deref()?.isConnected === true);
-
-const roomForTwin = (now: number): boolean => {
-  if (TWINS.size < MAX_TWINS) {
-    return true;
-  }
-
-  for (const [url, twin] of TWINS) {
-    if (twin.state !== "loading" && !needed(twin, now)) {
-      TWINS.delete(url);
-      twin.bitmap?.close();
-
-      return true;
-    }
-  }
-
-  return false;
-};
-
-const usedBy = (twin: Twin, el: Element, now: number): Twin => {
-  twin.used = now;
-
-  if (!twin.users.some((user) => user.deref() === el)) {
-    twin.users = [
-      ...twin.users.filter((user) => user.deref() !== undefined),
-      new WeakRef(el),
-    ];
-  }
-
-  return twin;
-};
-
-const twinOf = (url: string, referrer: string, el: Element): Twin | null => {
-  const now = performance.now();
-  const known = TWINS.get(url);
-
-  if (known !== undefined) {
-    return usedBy(known, el, now);
-  }
-
-  if (!roomForTwin(now)) {
-    return null;
-  }
-
-  const twin: Twin = {
-    bitmap: null,
-    state: "loading",
-    used: now,
-    users: [new WeakRef(el)],
-    wakes: new Set(),
-  };
-  const release = holdRechecks();
-
-  TWINS.set(url, twin);
-
-  window.setTimeout(() => {
-    settleTwin(twin, null, release);
-  }, TWIN_MS);
-
-  void loadTwin(twin, url, referrer, release);
-
-  return twin;
-};
-
-const copyOf = (
-  { el, referrer, url }: { el: Element; referrer: string; url: string },
-  bitmap: Size,
-  wake: (() => void) | undefined
-): ImageBitmap | "sampling" | null => {
-  const twin = twinOf(url, referrer, el);
-
-  if (twin?.state === "loading") {
-    if (wake !== undefined) {
-      twin.wakes.add(wake);
-    }
-
-    return "sampling";
-  }
-
-  const copy = twin?.bitmap ?? null;
-
-  return copy === null || copy.width !== bitmap[0] || copy.height !== bitmap[1]
-    ? null
-    : copy;
-};
-
 const twinIn = (
   el: HTMLImageElement,
   bitmap: Size,
@@ -1278,7 +1186,7 @@ const twinIn = (
   const copy =
     place.style.imageOrientation === "from-image"
       ? copyOf(
-          { el, referrer: el.referrerPolicy, url: el.currentSrc },
+          { referrer: el.referrerPolicy, url: el.currentSrc },
           bitmap,
           wake
         )
@@ -1362,7 +1270,6 @@ export type { Bounds, Box, Cut, Drawn, Levels, Picture, Size, Source };
 export {
   stretchOf,
   bitmapOf,
-  copyOf,
   dropScratch,
   encoded,
   frameIn,

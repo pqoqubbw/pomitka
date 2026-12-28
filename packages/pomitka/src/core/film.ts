@@ -1,7 +1,8 @@
 import type { RuleContext } from "../types";
+import { copyOf } from "./copies";
 import { upright } from "./cover";
 import { recheckLater } from "./later";
-import { bitmapOf, copyOf, dropScratch, placedIn, scratch } from "./picture";
+import { bitmapOf, dropScratch, placedIn, scratch } from "./picture";
 import type { Box } from "./picture";
 
 const SIDE = 48;
@@ -122,7 +123,7 @@ const copied = (
   img: HTMLImageElement,
   el: Element,
   ctx: RuleContext
-): ImageBitmap | "sampling" | null => {
+): HTMLImageElement | "sampling" | null => {
   const asked = new WeakRef(ctx);
 
   const wake = (): void => {
@@ -140,7 +141,7 @@ const copied = (
   }
 
   return copyOf(
-    { el: img, referrer: img.referrerPolicy, url: img.currentSrc },
+    { referrer: img.referrerPolicy, url: img.currentSrc },
     size,
     wake
   );

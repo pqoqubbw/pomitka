@@ -1030,6 +1030,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the hidden photo covers the loaded one once it arrives, while the element shows its own words, not the photo it names",
   },
   {
+    expect: { "#g": "certain", "#h": "certain", "#t": "review" },
+    html: `<div style="position:relative;width:300px;height:200px;background:#fff"><video preload="metadata" src="/__pomitka/hold/title-video" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video  style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="g" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video preload="none" src="/__pomitka/hold/hover-video" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="h" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div>`,
+    name: "mia-bijoux.ca title over a video the page hides until it loads",
+    why: "the video shows under the words once it has loaded, while a video without a source never does",
+  },
+  {
     expect: { "#t": "review" },
     html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazyload block" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
     name: "mercipourlinfo.fr caption over a loaded photo its lazy loader still hides",

@@ -1,5 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { tick } from "../core/clock";
+import { joinCopies } from "../core/copies";
 import {
   coverReads,
   outOfPlace,
@@ -913,6 +914,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let running = false;
   let flushing = false;
   let stopped = false;
+  const leaveCopies = joinCopies();
   let lastSignal = 0;
   let lastHeavy = 0;
   let minorSignal = false;
@@ -5197,6 +5199,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const stop = (): void => {
     stopped = true;
+    leaveCopies();
     removedAt = new WeakMap();
     dropEnding();
 

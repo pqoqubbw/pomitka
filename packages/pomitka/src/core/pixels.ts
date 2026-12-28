@@ -731,20 +731,25 @@ const isPolicy = (value: string): value is ReferrerPolicy =>
 
 const servedTwice = async (
   url: string,
-  referrer: string
+  referrer: string,
+  signal: AbortSignal
 ): Promise<Uint8Array<ArrayBuffer> | null> => {
   if (!isPolicy(referrer)) {
     return null;
   }
 
   const ask = async (cache: RequestCache): Promise<Answer | null> =>
-    await askFor(url, {
-      cache,
-      credentials: "same-origin",
-      headers: { accept: AS_IMAGE },
-      mode: "cors",
-      referrerPolicy: referrer,
-    });
+    await askFor(
+      url,
+      {
+        cache,
+        credentials: "same-origin",
+        headers: { accept: AS_IMAGE },
+        mode: "cors",
+        referrerPolicy: referrer,
+      },
+      signal
+    );
   const kept = await ask("force-cache");
   const fresh = await ask("no-store");
 

@@ -60,6 +60,28 @@ const split = (): string => {
   return canvas.toDataURL("image/png");
 };
 
+const PRINTED =
+  "/+EAdEV4aWYAAE1NACoAAAAIAAQBGgAFAAAAAQAAAD4BGwAFAAAAAQAAAEYBKAADAAAAAQACAACHaQAEAAAAAQAAAE4AAAAAAAAAkAAAAAEAAACQAAAAAQACoAIABAAAAAEAAADIoAMABAAAAAEAAAAyAAAAAA==";
+
+const printed = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 400;
+  canvas.height = 100;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = "rgb(20, 20, 32)";
+    paint.fillRect(0, 0, 400, 100);
+  }
+
+  const [head = "", file = ""] = canvas.toDataURL("image/jpeg").split(",");
+  const bytes = atob(file);
+
+  return `${head},${btoa(bytes.slice(0, 2) + atob(PRINTED) + bytes.slice(2))}`;
+};
+
 const heightOf = (style: string, height: string): void => {
   const sheet = document.querySelector<HTMLStyleElement>(style)?.sheet;
   const [rule] = sheet?.cssRules ?? [];
@@ -211,6 +233,22 @@ describe("contrast over a picture the browser stretches", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("never fails text over a dark photo whose file asks for a print density", async () => {
+    document.body.innerHTML = `<section style="position: relative; width: 200px; height: 50px"><img alt="" src="${printed()}" style="position: absolute; left: 0; top: 0"><p id="t" style="position: absolute; left: 130px; top: 26px; margin: 0; font: 14px/20px sans-serif; color: #fff">Sale</p></section>`;
+
+    const photo = document.querySelector("img");
+
+    await photo?.decode();
+
+    expect(photo?.naturalWidth).toBe(200);
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].filter(({ tier }) => tier === "certain")
+    ).toStrictEqual([]);
   });
 
   it("passes text over the empty GIF that holds the place of a lazy picture, never fails it for certain, and leaves a moving or cut GIF for review (backtrace.io)", async () => {

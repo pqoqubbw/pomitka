@@ -145,6 +145,11 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name` asks about a link that shows only on hover and holds nothing but an icon font character, as on printoteka.pl. It used to stay silent while the link was hidden.
 - `non-text-contrast` asks about an icon over a photo that the page keeps hidden until it loads. On koroshishop.com white hearts showed 1:1 for a second while the product cards slid in.
 - `target` finds small targets on a page without a doctype when the page is scrolled. It lost them after the first scroll. Other checks now get the right window and page size there too.
+- `contrast` judges text over photos from another host on pages with more than 16 of them. Past that number the text went to review and stayed there, even when it had a verdict before.
+- `aria-allowed` reports attributes such as `aria-level` on `<label>` and `<legend>`, which take only global ARIA attributes.
+- `contrast` asks about text over a video that the page hides until it loads. On mia-bijoux.ca a white title showed 1:1 before the video came in.
+- `placeholder-contrast` reports a failing placeholder in a field with its own fill when the header or card around it lies over another block. It asked for a look because something might cover the field.
+- `contrast` asks about text over a photo whose file sets a print density in its metadata. Chrome draws such a photo at another scale than pomitka expected, and white text on a dark one was reported as 1:1.
 
 ## 0.0.4 (2026-12-26)
 

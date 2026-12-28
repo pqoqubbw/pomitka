@@ -171,8 +171,6 @@ const sliding = (motion: string): string =>
 const slidOver = (src: string, id: string, want: string): string =>
   `<div style="position: relative; width: 400px; height: 100px; margin-bottom: 8px"><img alt="" src="${src}" style="${FILL}"><p id="${id}" data-expect="${want}" data-expect-firefox="contrast:review" data-expect-webkit="contrast:review" style="position: absolute; left: 10px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: rgb(204, 204, 204)">Moving</p></div>`;
 
-const PHOTOS = 17;
-
 const TWIN_WAIT = { interval: 50, timeout: 5000 };
 
 const fickle = (id: string, kind: string): string =>
@@ -830,45 +828,6 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
         return [run.loading(), mismatches(run, "aa")];
       }, TWIN_WAIT)
       .toStrictEqual([false, []]);
-  });
-
-  it("settles over more photos from another origin than it keeps copies of, and leaves the ones it has no room for to review", async () => {
-    const keys = Array.from(
-      { length: PHOTOS },
-      () => `photo-many-${crypto.randomUUID()}-png`
-    );
-
-    await Promise.all(
-      keys.map(async (key) => {
-        await fetch(`/__pomitka/release/${key}`);
-      })
-    );
-
-    document.body.innerHTML = `<section>${keys.map((key, at) => `<div style="position: relative; width: 300px; height: 40px"><img alt="" src="${location.protocol}//[::1]:${location.port}/__pomitka/hold/${key}" style="${FILL}"><p id="many-${at}" style="position: absolute; left: 160px; top: 8px; margin: 0; font: 16px/24px sans-serif; color: rgb(90, 90, 90)">Product</p></div>`).join("")}</section>`;
-
-    await Promise.all(
-      [...document.querySelectorAll("img")].map(async (img) => {
-        await img.decode();
-      })
-    );
-
-    engine = await audit("aa", [contrast]);
-
-    const run = engine;
-
-    await expect
-      .poll(async () => {
-        await run.flushNow();
-
-        const found = [...run.issues.values()].map((issue) => issue.tier);
-
-        return [
-          run.loading(),
-          found.filter((tier) => tier === "certain").length,
-          found.filter((tier) => tier === "review").length,
-        ];
-      }, TWIN_WAIT)
-      .toStrictEqual(REPLAYS ? [false, PHOTOS - 1, 1] : [false, 0, PHOTOS]);
   });
 
   it("reports the colors the browser painted, not the widened bounds it decides on", async () => {

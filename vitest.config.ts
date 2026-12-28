@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import type { ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -106,7 +106,7 @@ const untouchedFixtures = (): Plugin => ({
 });
 
 const HELD_IMAGE =
-  /^\/__pomitka\/(?<verb>hold|release|flaky|fickle|reset)\/(?<key>[\w-]+)$/u;
+  /^\/__pomitka\/(?<verb>hold|open|release|flaky|fickle|reset)\/(?<key>[\w-]+)$/u;
 
 const HELD_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16"></svg>';
@@ -220,6 +220,18 @@ const serveHeld = (
   }
 };
 
+const keyFor = ({ headers }: IncomingMessage, name: string): string => {
+  const copied =
+    name.endsWith("-late-striped-png") &&
+    headers.origin !== undefined &&
+    headers.accept?.startsWith("image/") === true;
+
+  return `${headers["user-agent"] ?? ""} ${copied ? "copy-" : ""}${name}`;
+};
+
+const openCount = (waiting: readonly ServerResponse[] = []): string =>
+  String(waiting.filter(({ closed }) => !closed).length);
+
 const heldImages = (): Plugin => {
   const held = new Map<string, ServerResponse[]>();
   const released = new Set<string>();
@@ -248,7 +260,7 @@ const heldImages = (): Plugin => {
       server.middlewares.use((request, response, next) => {
         const { key: name = "", verb } =
           HELD_IMAGE.exec(request.url ?? "")?.groups ?? {};
-        const key = `${request.headers["user-agent"] ?? ""} ${name}`;
+        const key = keyFor(request, name);
 
         if (verb === "flaky") {
           const image = request.headers["sec-fetch-dest"] === "image";
@@ -283,6 +295,12 @@ const heldImages = (): Plugin => {
           } else {
             held.set(key, [...(held.get(key) ?? []), response]);
           }
+
+          return;
+        }
+
+        if (verb === "open") {
+          response.end(openCount(held.get(key)));
 
           return;
         }
