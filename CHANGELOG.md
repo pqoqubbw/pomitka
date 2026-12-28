@@ -109,6 +109,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Contrast reads a mask made of a radial gradient, also a repeated one. Text on a card with round notches or a scalloped edge, such as the ticket on flicket.io, gets a verdict instead of "a mask is applied". A mask on a scaled or zoomed box is read at its real size. Text under a mask that has no size yet, as before a wipe-in animation, no longer fails.
 - `contrast` drops a failure over a picture as soon as the text changes to a color that is readable there. On rho.co, which switches its theme on scroll, dark titles on a light card failed at 1.01:1 for a moment, with the ratio of their old color.
 - `empty-heading` follows the text inside a heading. When a script filled a `<span>` in an empty heading, the failure stayed, and when a script hid the only words, nothing was reported until the next full check. It also stays quiet while a script erases and types a heading again, as on aicerts.ai.
+- `non-text-contrast` checks a control whose whole content is a symbol, such as "→", "✕" or "☰", as an icon that needs 3:1.
+- `contrast` no longer takes a fixed layer that a page puts behind its own content with a negative `z-index` for the dimmer of an open popup. On wheely.com a white layer that fades on scroll hid a 4.21:1 failure in the footer, and the layer itself was reported as a dimmer.
 
 ## 0.0.4 (2026-12-26)
 
