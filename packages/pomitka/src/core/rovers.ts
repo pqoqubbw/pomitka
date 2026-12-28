@@ -12,7 +12,7 @@ type Seen = {
   spots: string;
   x: number;
   y: number;
-  scrolled: number;
+  ride: number;
 };
 
 type Sight = {
@@ -96,6 +96,18 @@ const spotsOf = (layers: readonly Element[]): string =>
 
 const PICTURES = "img, video, canvas";
 
+const VEILS = ["::before", "::after"] as const;
+
+const veilsOf = (el: Element): string =>
+  VEILS.map((pseudo) => {
+    const { backgroundColor, backgroundImage, content, opacity } =
+      getComputedStyle(el, pseudo);
+
+    return content === "none"
+      ? ""
+      : `${content} ${backgroundColor} ${backgroundImage} ${opacity}`;
+  }).join(" ");
+
 const lookOf = (el: Element): string => {
   const {
     backgroundColor,
@@ -109,7 +121,7 @@ const lookOf = (el: Element): string => {
     zIndex,
   } = getComputedStyle(el);
 
-  return `${color} ${backgroundColor} ${backgroundImage} ${display} ${visibility} ${opacity} ${overflow} ${zIndex} ${filter}`;
+  return `${color} ${backgroundColor} ${backgroundImage} ${display} ${visibility} ${opacity} ${overflow} ${zIndex} ${filter} ${veilsOf(el)}`;
 };
 
 const holderOf = (el: Element, layers: readonly Element[]): Element | null => {
@@ -202,18 +214,31 @@ const layersOf = ({ layers }: Seen): readonly Element[] | null => {
 const drivenByScroll = ({ scrolls }: Seen): boolean =>
   SCROLLS.count !== scrolls || performance.now() - SCROLLS.at < EASED_MS;
 
-const heldStill = (
-  el: Element,
-  { scrolled: by, shown, x, y }: Seen
-): boolean => {
+const rideOf = (el: Element): number => {
+  let ride = window.scrollX + window.scrollY;
+
+  for (let at = flatParentOf(el); at !== null; at = flatParentOf(at)) {
+    if (at !== document.scrollingElement) {
+      ride += at.scrollLeft + at.scrollTop;
+    }
+  }
+
+  return ride;
+};
+
+const heldStill = (el: Element, { ride, shown, x, y }: Seen): boolean => {
+  if (!shown) {
+    return false;
+  }
+
   const { left, top } = el.getBoundingClientRect();
   const far = Math.max(
     Math.abs(left - x),
     Math.abs(top - y),
-    Math.abs(window.scrollY - by)
+    Math.abs(rideOf(el) - ride)
   );
 
-  return shown && far >= FAR_SCROLL && onScreen(el);
+  return far >= FAR_SCROLL && onScreen(el);
 };
 
 const steadied = (
@@ -233,7 +258,7 @@ const steadied = (
       key: `${key}|${placeOf(el, rovers)}`,
       layers: rovers.map((layer) => new WeakRef(layer)),
       look: sceneOf(el, rovers, ctx),
-      scrolled: window.scrollY,
+      ride: rideOf(el),
       scrolls: SCROLLS.count,
       shown: onScreen(el),
       spots: spotsOf(rovers),
@@ -278,7 +303,9 @@ const steadied = (
       before.key === `${key}|${placeOf(el, rovers)}` &&
       !heldStill(el, before)
     ) {
-      return before.found;
+      return !before.shown && onScreen(el)
+        ? keep(before.found, rovers)
+        : before.found;
     }
   }
 

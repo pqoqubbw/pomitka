@@ -250,6 +250,80 @@ describe("a photo that a script moves with the scroll", () => {
     }
   );
 
+  it.skipIf(!REPLAYS)(
+    "forgets the question once words that were below the screen at the reveal have scrolled along on it",
+    async () => {
+      const below = window.innerHeight - 640 + 20;
+
+      document.body.innerHTML = page("transform: translateY(150px)", DUSK, {
+        height: below + 100,
+        top: below,
+      });
+      engine = await audit("aa", [contrast]);
+
+      await expect(answer()).resolves.toStrictEqual(["review"]);
+
+      await scrolledBy(FAR_SCROLL / 5);
+      styled("#layer", "transform: translateY(0px)");
+      await answer();
+      await scrolledBy(FAR_SCROLL * 2);
+      await answer();
+      await scrolledBy(FAR_SCROLL * 2);
+
+      await vi.waitFor(async () => {
+        await expect(answer()).resolves.toStrictEqual([]);
+      }, 3000);
+    }
+  );
+
+  it.skipIf(!REPLAYS)(
+    "forgets the question about pinned words once an inner scroller moves on without the photo",
+    async () => {
+      document.body.innerHTML = `<div id="shell" style="height: 500px; overflow: auto">${page("transform: translateY(150px)", DUSK)}</div>`;
+      styled("#frame", "position: sticky; top: 0; margin-top: 0");
+      engine = await audit("aa", [contrast]);
+
+      const shell = document.querySelector("#shell");
+
+      for (const [at, spot] of [
+        [100, 100],
+        [200, 50],
+        [300, 0],
+      ]) {
+        shell?.scrollTo(0, at ?? 0);
+        styled("#layer", `transform: translateY(${spot}px)`);
+        await answer();
+      }
+
+      await sleep(EASED_MS);
+      shell?.scrollTo(0, 300 + FAR_SCROLL * 2);
+
+      await vi.waitFor(async () => {
+        await expect(answer()).resolves.toStrictEqual([]);
+      }, 3000);
+    }
+  );
+
+  it.skipIf(!REPLAYS)(
+    "judges words that a pseudo-element shades while the photo moves",
+    async () => {
+      document.body.innerHTML = `<style>.dim::before { content: ""; position: absolute; inset: 0; z-index: 1; background: rgba(0, 0, 0, 0.8) } #text { z-index: 2 }</style>${page("transform: translateY(0px)", NIGHT)}`;
+      engine = await audit("aa", [contrast]);
+
+      await expect(along(["translateY(-300px)"])).resolves.toStrictEqual([
+        "review",
+      ]);
+
+      await scrolledBy(FAR_SCROLL * 2);
+      styled("#layer", "transform: translateY(-20px)");
+      document.querySelector("#frame")?.classList.add("dim");
+
+      await vi.waitFor(async () => {
+        await expect(answer()).resolves.toStrictEqual([]);
+      }, 3000);
+    }
+  );
+
   it("does not listen to scrolls once the engine has stopped", async () => {
     document.body.innerHTML = page("transform: translateY(150px)", DUSK);
     styled("#text", "color: rgb(51, 51, 51)");
