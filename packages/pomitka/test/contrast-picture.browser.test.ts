@@ -361,7 +361,7 @@ describe("contrast over a picture the browser stretches", () => {
     ["keeps", "rgb(225, 225, 225)", ["certain"]],
   ])(
     "%s a failure over a picture while the text in its new color is being drawn (rho.co)",
-    async (_, color, waiting) => {
+    async (_, color, after) => {
       document.body.innerHTML = `
         <div style="position: relative; width: 390px; height: 90px; overflow: hidden">
           <img src="${split()}" alt="" style="position: absolute; left: 0; top: 0; width: 800px; height: 100%">
@@ -389,8 +389,8 @@ describe("contrast over a picture the browser stretches", () => {
 
       expect([before, during, tiers()]).toStrictEqual([
         ["certain"],
-        waiting,
-        waiting,
+        after,
+        after,
       ]);
     }
   );
