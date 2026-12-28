@@ -116,7 +116,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` and `non-text-contrast` ask instead of failing a button or link that is faded and ignores the pointer (`pointer-events: none` with an `opacity` below 1), such as the first arrow of the carousel on gq.com or a shadcn pagination link on the first page. It looks inactive, and WCAG exempts inactive controls.
 - `name` asks about a link whose picture jQuery Lazy has not built yet but which already carries its alt text in `<data-img>`. On caiacosmetics.se such links failed until the page scrolled to them.
 - `contrast` asks instead of failing text over a photo that a script slides under it, such as a parallax photo or a slider background. Its answer depended on how far the page was scrolled. On aimotive.com a white title over the photo failed at 1.72:1 in some positions and not in others.
-- `contrast` keeps asking while such a photo moves with the scroll, once it has shown a part the text is hard to read on. Before, the question came and went. The question goes away when the photo stops or the styles change.
+- `contrast` keeps asking while such a photo moves with the scroll, once it has shown a part the text is hard to read on. Before, the question came and went. It asks no more once the page scrolls on without the photo or the styles around it change.
 - `contrast` stays quiet about text on a rounded button with its own solid fill beside a moving photo, and about text outside the slider that cuts the photo off. On the-ozone-project.com and aimotive.com such text was asked about for a moment and then not.
 
 ## 0.0.4 (2026-12-26)
