@@ -348,6 +348,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "rgb(238 238 236) on the ::before fill stays above 9:1 with every inset shadow on or off",
   },
   {
+    expect: { "#a": "none", "#b": "review" },
+    html: '<style>#a::before, #b::before { content: "←"; padding-right: 4px; background: #fff; transform: translateX(30px); } #b::before { display: inline-block; }</style><div style="padding:20px;background:#fff;color:#176bff;font:700 16px/20px sans-serif"><div id="a">ion-alert</div><div id="b">ion-alert</div></div>',
+    name: "docusaurus pager with a shifted arrow before the page name",
+    why: "a transform moves only the inline-block arrow, an inline one stays beside the words",
+  },
+  {
     expect: { "#t": "none" },
     html: `<div style="background:#111;padding:8px"><button id="t" type="button" style="position:relative;isolation:isolate;display:inline-flex;align-items:center;height:32px;padding:0 10px;border:1px solid transparent;border-radius:8px;background:none;color:rgb(17 17 16);font:14px/20px sans-serif">Copy agent prompt</button><style>#t::before{content:"";pointer-events:none;position:absolute;inset:-1px;z-index:-10;border-radius:inherit;background:rgb(238 238 236);box-shadow:rgba(255,255,255,.95) 0 1px 0 0 inset,rgba(255,255,255,.7) 0 12px 16px -10px inset,rgba(0,0,0,.24) 0 -12px 16px -10px inset,rgba(0,0,0,.4) 0 0 0 1px}</style></div>`,
     name: "raised light button painted by ::before with inset shadows",

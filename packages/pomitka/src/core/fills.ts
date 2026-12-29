@@ -1300,7 +1300,14 @@ const stretchOf = (scale: string): Shift | null => {
     : null;
 };
 
+const untransformed = (style: CSSStyleDeclaration): boolean =>
+  style.display === "inline";
+
 const ownShift = (style: CSSStyleDeclaration): Shift | null => {
+  if (untransformed(style)) {
+    return IDENTITY;
+  }
+
   const shift = shiftOf(style.transform);
 
   if (style.rotate === "none" && style.scale === "none") {
@@ -1903,7 +1910,7 @@ const translateStays = (
   pseudo: (typeof PSEUDOS)[number],
   row: boolean
 ): boolean => {
-  if (style.translate === "none") {
+  if (style.translate === "none" || untransformed(style)) {
     return true;
   }
 
