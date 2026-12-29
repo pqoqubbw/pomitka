@@ -296,7 +296,7 @@ const gapOf = (a: Box, b: Box): number =>
   );
 
 const belongs = (content: Element, trigger: Element): boolean =>
-  !matchesOf(content, "label") &&
+  !matchesOf(content, "img, label") &&
   speaks(content) &&
   gapOf(boxOf(content), trigger.getBoundingClientRect()) <= NEAR;
 

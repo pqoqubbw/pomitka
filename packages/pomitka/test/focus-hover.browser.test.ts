@@ -424,6 +424,11 @@ describe("live hover content check", () => {
       name: "a floating label (vuetifyjs.com)",
     },
     {
+      content:
+        '<img alt="Banner" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">',
+      name: "a picture that finishes loading (vuetifyjs.com)",
+    },
+    {
       content: "<div>more about this</div>",
       name: "a row that arrives far away (rsuitejs.com)",
       place: "left: 300px; top: 300px; width: 90px; height: 40px",
