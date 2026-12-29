@@ -270,7 +270,7 @@ describe("contrast over a picture the browser stretches", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("waits for the picture that a blank placeholder file stands in for, and trusts a picture that is there under another name (honor.com)", async () => {
+  it("waits for the picture that a blank placeholder file stands in for, and trusts a picture that is there under another name (honor.com, ifomo.es)", async () => {
     const blank = await blobOf(clear());
     const photo = await blobOf(split());
 
@@ -284,6 +284,21 @@ describe("contrast over a picture the browser stretches", () => {
       ),
       promised(blank, "", "contrast:review"),
       promised(photo, 'data-src="/watch_{width}x.jpg"', "contrast:certain"),
+      promised(
+        photo,
+        'class="photo lazyload" data-src="/watch.jpg"',
+        "contrast:review"
+      ),
+      promised(
+        photo,
+        `class="photo lazyload" data-src="${photo}"`,
+        "contrast:certain"
+      ),
+      promised(
+        photo,
+        'class="photo lazyloaded" data-src="/watch.jpg"',
+        "contrast:certain"
+      ),
     ].join("");
 
     await Promise.all(

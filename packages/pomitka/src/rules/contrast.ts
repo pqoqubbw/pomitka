@@ -16588,16 +16588,18 @@ const namesOther = (img: HTMLImageElement): boolean => {
   return file !== "" && !promised.some((value) => namesFile(value, file));
 };
 
-const hiddenYet = (img: HTMLImageElement): boolean => {
+const marksLazy = (img: HTMLImageElement): boolean => {
   const names = attrOf(img, "class") ?? "";
 
   return (
     LAZY_CLASS.test(names) &&
     !LAZY_DONE.test(names) &&
-    attrOf(img, "data-ll-status") !== "loaded" &&
-    Number(getComputedStyle(img).opacity) === 0
+    attrOf(img, "data-ll-status") !== "loaded"
   );
 };
+
+const hiddenYet = (img: HTMLImageElement): boolean =>
+  marksLazy(img) && Number(getComputedStyle(img).opacity) === 0;
 
 const unloaded = (img: HTMLImageElement): boolean =>
   !img.complete ||
@@ -17077,7 +17079,7 @@ const awaitsPicture = (
 
   const awaited =
     pending.find(lies) ??
-    blanks.find((img) => lies(img) && evenPicture(img)) ??
+    blanks.find((img) => lies(img) && (marksLazy(img) || evenPicture(img))) ??
     hungOverPicture(el, text, { floor, images }, ctx);
 
   if (awaited === null) {
