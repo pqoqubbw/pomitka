@@ -18538,6 +18538,40 @@ const farFromView = (el: Element, { reason }: Finding): boolean => {
   );
 };
 
+const carriedIn = (el: Element, box: Element): boolean => {
+  for (
+    let at: Element | null = el;
+    at !== null && at !== box;
+    at = flatParentOf(at)
+  ) {
+    const { transform, translate } = getComputedStyle(at);
+
+    if (transform !== "none" || translate !== "none") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const tuckedAway = (el: Element, ctx: RuleContext): boolean => {
+  const words = wordsRect(el);
+  const box = reachStop(el, words);
+
+  if (
+    box === null ||
+    box === DOC.documentElement(document) ||
+    words.top < box.getBoundingClientRect().bottom ||
+    carriedIn(el, box)
+  ) {
+    return false;
+  }
+
+  wakeOnOpen(ctx, box, el);
+
+  return true;
+};
+
 const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
   letGo(el, ctx);
 
@@ -18551,7 +18585,9 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
     const found = checkNow(el, ctx);
 
     if (found?.tier !== "certain") {
-      return found === null || farFromView(el, found) ? null : found;
+      return found === null || farFromView(el, found) || tuckedAway(el, ctx)
+        ? null
+        : found;
     }
 
     const later = movedBy(el, ctx);
