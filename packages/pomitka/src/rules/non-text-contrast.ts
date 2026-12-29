@@ -2728,6 +2728,7 @@ const plainFill = ({ el, pseudo }: Graphic, rect: DOMRect): boolean => {
     clipPath === "none" &&
     fill !== "none" &&
     transform === "none" &&
+    !part.hasAttribute("transform") &&
     SHARP.has(rx) &&
     Math.abs(width - height) <= 1 &&
     width >= rect.width - 1 &&
