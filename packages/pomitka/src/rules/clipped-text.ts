@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import {
+  cutAway,
   describe,
   isAriaHidden,
   isRendered,
@@ -396,6 +397,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     isAriaHidden(el) ||
     closestOf(el, PICTURE) !== null ||
     !isRendered(el) ||
+    cutAway(el) ||
     reachable(el, style, ctx)
   ) {
     return null;

@@ -225,6 +225,12 @@ const FIXED =
 
 const CLIPPED_TEXT: readonly EdgeCase[] = [
   {
+    expect: { "#a": "none", "#b": "none", "#c": "review" },
+    html: `<div id="a" style="${FIXED}; position: absolute; clip-path: inset(50%)">${LONG}</div><div style="position: absolute; clip: rect(0, 0, 0, 0)"><div id="b" style="${FIXED}">${LONG}</div></div><div id="c" style="${FIXED}; clip-path: inset(0px)">${LONG}</div>`,
+    name: "cut text that a clip hides whole (bits-ui.com)",
+    why: "a screen reader only text with its own width shows nothing on screen, so no part of it is cut for people",
+  },
+  {
     expect: { "#a": "none", "#b": "none" },
     html: `<div style="position: relative"><div id="a" style="${FIXED}">${LONG}</div><div class="ant-listy-scrollbar" style="position: absolute; top: 0; right: 0; bottom: 0; width: 8px"></div></div><div class="ps" id="b" style="${FIXED}; position: relative">${LONG}<div class="ps__rail-y" style="position: absolute; top: 0; right: 0; width: 8px; height: 20px"><div class="ps__thumb-y"></div></div></div>`,
     name: "list a script scrolls",
