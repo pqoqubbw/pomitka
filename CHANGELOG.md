@@ -192,6 +192,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` keeps its answer for a small footer link when a sticky header squeezes its menu row to zero height on scroll, as on ad-magazin.de.
 - Text beside a dot or ring that pulses with `scale` gets one answer for the whole loop instead of one that changes with the frame.
 - The invisible scrim of a closed menu, drawn as a pseudo-element with `opacity: 0`, no longer turns a finding under it into a question.
+- A checkbox framed by a wrapper around its tick, as Quasar draws it, is judged by that frame. A tick that is dashed away or scaled to nothing until the box is checked no longer counts as the control's only line.
 
 ## 0.0.4 (2026-12-26)
 
