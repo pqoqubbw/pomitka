@@ -483,7 +483,7 @@ describe("live hover content check", () => {
     const host = element("#host");
     const root = host.attachShadow({ mode: "open" });
 
-    root.innerHTML = `<style>#tip { display: none } .open #tip { display: block }</style><div id="box">${TRIGGER}<div id="tip" role="tooltip" style="position: absolute; left: 20px; top: 90px; width: 200px"><slot></slot></div></div>`;
+    root.innerHTML = `<style>#tip { display: none } .open #tip { display: block }</style><div id="box">${TRIGGER}<div id="tip" role="tooltip" style="position: absolute; left: 20px; top: 80px; width: 200px"><slot></slot></div></div>`;
 
     const box = root.querySelector("#box");
     const trigger = root.querySelector("#trigger");
