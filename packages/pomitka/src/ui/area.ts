@@ -6,6 +6,8 @@ import { leadingNumber } from "../core/number";
 import { standInOf } from "../core/stand-in";
 import type { Issue } from "../types";
 
+type Contents = { boxes: DOMRect[]; inlines: Element[] };
+
 type Mode = "box" | "held" | "lines" | "text";
 
 const TEXT_RULES: ReadonlySet<string> = new Set(["contrast"]);
@@ -138,23 +140,46 @@ const rowsOf = (rects: Iterable<DOMRect>): DOMRect[] => {
   return rows;
 };
 
-const boxesIn = (el: Element): DOMRect[] =>
-  [...el.children].flatMap((child) => {
+const spells = (el: Element): boolean =>
+  [...el.childNodes].some(holdsWords) ||
+  PSEUDOS.some((name) => {
+    const { content, display, position } = getComputedStyle(el, name);
+
+    return (
+      content !== "none" &&
+      content !== "normal" &&
+      (content !== '""' || display !== "inline") &&
+      display !== "none" &&
+      !OUTSIDE.has(position)
+    );
+  });
+
+const contentsOf = (el: Element): Contents => {
+  const boxes: DOMRect[] = [];
+  const inlines = [el];
+
+  for (const child of el.children) {
     const { display, position } = getComputedStyle(child);
 
     if (display === "none" || OUTSIDE.has(position)) {
-      return [];
+      continue;
     }
 
     if (
       display === "contents" ||
       (display === "inline" && !WHOLE.has(tagOf(child)))
     ) {
-      return boxesIn(child);
-    }
+      const within = contentsOf(child);
 
-    return child.checkVisibility(SEEN) ? [child.getBoundingClientRect()] : [];
-  });
+      boxes.push(...within.boxes);
+      inlines.push(...within.inlines);
+    } else if (child.checkVisibility(SEEN)) {
+      boxes.push(child.getBoundingClientRect());
+    }
+  }
+
+  return { boxes, inlines };
+};
 
 const joined = (
   lines: readonly DOMRect[],
@@ -171,7 +196,7 @@ const joined = (
     ];
   }
 
-  return rows;
+  return rows.toSorted((a, b) => a.top - b.top);
 };
 
 const alike = (a: DOMRect, b: DOMRect): boolean =>
@@ -223,16 +248,16 @@ const areasOf = (target: Element, mode: Mode): DOMRect[] => {
   const box = el.getBoundingClientRect();
 
   if (mode === "held") {
-    const held = rowsOf(boxesIn(el));
+    const { boxes, inlines } = contentsOf(el);
+    const held = rowsOf(boxes);
 
     if (held.length === 0) {
       return areasOf(target, "lines");
     }
 
-    return !WORDS.test(el.textContent ?? "") &&
-      boxless(el, getComputedStyle(el))
-      ? held
-      : joined(linesOf(el, box).filter(sized), held);
+    return inlines.some(spells) || !boxless(el, getComputedStyle(el))
+      ? joined(linesOf(el, box).filter(sized), held)
+      : held;
   }
 
   if (mode === "box" || !sized(box)) {

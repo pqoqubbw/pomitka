@@ -35,6 +35,7 @@ const STYLE = `<style>
   .fore { position: relative; }
   .fore::before { content: ""; position: absolute; inset: 0; background: #eee; z-index: -1; }
   .cut { width: 40px; overflow: hidden; white-space: nowrap; }
+  .more::after { content: "more"; }
   .wrap { position: absolute; left: 40px; top: 100px; width: 200px; margin: 0; }
 </style>`;
 
@@ -123,33 +124,56 @@ describe("the area a ring goes around", () => {
       <p><a href="/a" id="svg">${icon}</a></p>
       <p><a href="/b" id="nested"><span><canvas width="200" height="120"></canvas></span></a></p>
       <p><a href="/c" id="lifted">Menu<canvas width="200" height="120" style="position: absolute"></canvas></a></p>
-      <p><a href="/d" id="unseen">Menu<canvas width="200" height="120" style="opacity: 0"></canvas></a></p>`;
+      <p><a href="/d" id="unseen">Menu<canvas width="200" height="120" style="opacity: 0"></canvas></a></p>
+      <p><a href="/e" id="label">${icon}<span style="display: none">Menu</span></a></p>`;
 
     const heights = (id: string, issues: Issue[]): number[] =>
       areasOf(byId(id), modeOf(byId(id), issues)).map(({ height }) =>
         Math.round(height)
       );
 
-    expect(sizes(byId("svg"), MIXED)).toStrictEqual(["40x40"]);
+    expect(["svg", "label"].map((id) => sizes(byId(id), MIXED))).toStrictEqual([
+      ["40x40"],
+      ["40x40"],
+    ]);
+
     expect(heights("svg", CONTRAST)).toStrictEqual(heights("lifted", CONTRAST));
     expect(sizes(byId("nested"), MIXED)).toStrictEqual(["200x120"]);
     expect(heights("lifted", MIXED)).toStrictEqual(heights("lifted", CONTRAST));
     expect(heights("unseen", MIXED)).toStrictEqual(heights("unseen", CONTRAST));
   });
 
-  it("an inline link that wraps keeps one ring per line and grows only the line with the picture", () => {
+  it("an inline link with an icon and generated words is rung around both", () => {
     document.body.innerHTML = `${STYLE}
-      <p class="wrap"><a href="/a" id="link">Read the whole story about <canvas width="40" height="60"></canvas> the garden and the old house by the lake</a></p>`;
+      <p><a href="/a" id="link" class="more"><canvas width="40" height="40"></canvas></a></p>`;
 
-    const rows = areasOf(byId("link"), modeOf(byId("link"), MIXED)).map(
-      ({ height }) => Math.round(height)
-    );
-    const plain = areasOf(byId("link"), modeOf(byId("link"), CONTRAST));
+    const link = byId("link");
 
-    expect(rows).toHaveLength(plain.length);
-    expect(rows.filter((height) => height >= 60)).toHaveLength(1);
-    expect(rows.filter((height) => height < 30)).toHaveLength(plain.length - 1);
+    expect(sizes(link, MIXED).map((size) => size.split("x")[0])).toStrictEqual([
+      String(Math.round(link.getBoundingClientRect().width)),
+    ]);
   });
+
+  it.each([
+    ["first", "", " Read the whole story about the garden and the old house"],
+    ["middle", "Read the whole story about ", " the garden and the old house"],
+    ["last", "Read the whole story about the garden and the old ", ""],
+  ])(
+    "an inline link that wraps keeps its lines in order and grows only the %s one, which holds the picture",
+    (_, before, after) => {
+      document.body.innerHTML = `${STYLE}
+        <p class="wrap" style="line-height: 18px"><a href="/a" id="link">${before}<canvas width="30" height="40"></canvas>${after}</a></p>`;
+
+      const link = byId("link");
+      const rows = areasOf(link, modeOf(link, MIXED));
+      const tops = rows.map(({ top }) => top);
+      const plain = areasOf(link, modeOf(link, CONTRAST));
+
+      expect(rows).toHaveLength(plain.length);
+      expect(tops).toStrictEqual(tops.toSorted((a, b) => a - b));
+      expect(rows.filter(({ height }) => height >= 40)).toHaveLength(1);
+    }
+  );
 
   it("a hidden checkbox is rung around the box drawn in its place", () => {
     const hidden =
