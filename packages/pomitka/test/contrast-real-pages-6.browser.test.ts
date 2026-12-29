@@ -61,11 +61,11 @@ const SHIFT =
 const TIP =
   '<marker id="tip" markerWidth="1" markerHeight="1" overflow="visible" markerUnits="userSpaceOnUse"><rect width="200" height="60"></rect></marker>';
 
-const dotted = (gap: number, verdict: string): string => `
-  <style>#tab { position: relative; } #tab::before { content: ""; position: absolute; left: 0; top: 10px; width: 8px; height: 8px; translate: calc(-100% - 16px) -50%; background: #ccc; }</style>
+const dotted = (gap: number, verdict: string, extra = "", own = ""): string => `
+  <style>#tab { position: relative; } #tab::before { content: ""; position: absolute; left: 0; top: 10px; width: 8px; height: 8px; translate: calc(-100% - 16px) -50%; background: #ccc;${extra} }</style>
   <div style="display: flex; gap: ${gap}px; padding: 20px; background: #000">
     <p style="${TYPE}; position: relative; z-index: 1; color: #fff" ${verdict}>Consulting</p>
-    <span id="tab" style="${TYPE}; color: #fff">Tab</span>
+    <span id="tab" style="${TYPE}; color: #fff" ${own}>Tab</span>
   </div>`;
 
 const CASES: Record<string, string> = {
@@ -140,6 +140,12 @@ const CASES: Record<string, string> = {
     PASSES
   ),
   "accenture.com: a dot moved under other text counts": dotted(0, UNSURE),
+  "a scaled dot beside its tab stays clear of other text": dotted(
+    60,
+    PASSES,
+    " scale: 0.8;",
+    'data-expect-webkit="contrast:review"'
+  ),
   "a filter on the chart itself that moves a far part counts": chart(
     "#fff",
     UNSURE,

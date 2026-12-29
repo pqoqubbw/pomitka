@@ -2112,10 +2112,29 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
   return { color, reasons };
 };
 
-const outlinedGlyph = (style: CSSStyleDeclaration, fill: string): boolean =>
-  leadingNumber(style.webkitTextStrokeWidth || "0") > 0 &&
-  style.webkitTextStrokeColor !== fill &&
-  rgbaOf(style.webkitTextStrokeColor)?.a !== 0;
+const sameColor = (a: Rgba, b: Rgba): boolean =>
+  a.a === 1 &&
+  b.a === 1 &&
+  Math.abs(a.r - b.r) <= COLOR_SLACK &&
+  Math.abs(a.g - b.g) <= COLOR_SLACK &&
+  Math.abs(a.b - b.b) <= COLOR_SLACK;
+
+const outlinedGlyph = (
+  style: CSSStyleDeclaration,
+  raw: string,
+  fill: Rgba
+): boolean => {
+  if (
+    leadingNumber(style.webkitTextStrokeWidth || "0") === 0 ||
+    style.webkitTextStrokeColor === raw
+  ) {
+    return false;
+  }
+
+  const stroke = rgbaOf(style.webkitTextStrokeColor);
+
+  return stroke === null || (stroke.a !== 0 && !sameColor(stroke, fill));
+};
 
 const fontPaint = (graphic: Graphic): Paint => {
   const style = getComputedStyle(graphic.el, graphic.pseudo);
@@ -2140,7 +2159,7 @@ const fontPaint = (graphic: Graphic): Paint => {
     reasons.push(REASONS.shadow);
   }
 
-  if (outlinedGlyph(style, raw)) {
+  if (outlinedGlyph(style, raw, color)) {
     reasons.push(REASONS.colors);
   }
 
@@ -2195,13 +2214,6 @@ const flatBox = (node: Element, style: CSSStyleDeclaration): boolean =>
   style.scale === "none" &&
   wordlessNode(node) &&
   PSEUDOS.every((pseudo) => getComputedStyle(node, pseudo).content === "none");
-
-const sameColor = (a: Rgba, b: Rgba): boolean =>
-  a.a === 1 &&
-  b.a === 1 &&
-  Math.abs(a.r - b.r) <= COLOR_SLACK &&
-  Math.abs(a.g - b.g) <= COLOR_SLACK &&
-  Math.abs(a.b - b.b) <= COLOR_SLACK;
 
 const insideBorders = (
   node: Element,

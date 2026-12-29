@@ -2262,7 +2262,7 @@ const FACES: EdgeCase[] = [
   {
     expect: { "#t": "certain" },
     html: page(
-      '<button id="t" aria-label="Add to bookmarks" style="border:0;background:#fff;padding:12px"><i aria-hidden="true" style="font:14px flowbite;color:#fff;-webkit-text-stroke:0.3px #fff">&#xe03f;</i></button>'
+      '<button id="t" aria-label="Add to bookmarks" style="border:0;background:#fff;padding:12px"><i aria-hidden="true" style="font:14px flowbite;color:#fff;-webkit-text-stroke:0.3px color(srgb 1 1 1)">&#xe03f;</i></button>'
     ),
     name: "icon font glyph outlined in its own color",
     why: "the outline is as white as the button",
