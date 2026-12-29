@@ -570,20 +570,138 @@ const withheld = (part: Element, svg: Element, box: DOMRect): boolean => {
   return false;
 };
 
-const drawnBox = (el: Element): DOMRect => {
+const missesBox = (rect: DOMRect, box: DOMRect): boolean =>
+  rect.right <= box.left ||
+  rect.left >= box.right ||
+  rect.bottom <= box.top ||
+  rect.top >= box.bottom;
+
+const joinBoxes = (a: DOMRect, b: DOMRect): DOMRect => {
+  const left = Math.min(a.left, b.left);
+  const top = Math.min(a.top, b.top);
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(a.right, b.right) - left,
+    Math.max(a.bottom, b.bottom) - top
+  );
+};
+
+const growBox = (box: DOMRect, by: number): DOMRect =>
+  new DOMRect(
+    box.left - by,
+    box.top - by,
+    box.width + by * 2,
+    box.height + by * 2
+  );
+
+const boxAround = ([first = new DOMRect(), ...rest]: DOMRect[]): DOMRect => {
+  let box = first;
+
+  for (const next of rest) {
+    box = joinBoxes(box, next);
+  }
+
+  return box;
+};
+
+const MAX_LOOSE = 8;
+
+const STEADY: ReadonlySet<string> = new Set([
+  "color",
+  "composite",
+  "computedOffset",
+  "easing",
+  "fill",
+  "fillOpacity",
+  "filter",
+  "offset",
+  "opacity",
+  "stroke",
+  "strokeOpacity",
+]);
+
+const TIMED = "animate, animateMotion, animateTransform, set";
+
+const framesOn = (el: Element): ComputedKeyframe[] =>
+  playingOn(el).flatMap(({ effect }) =>
+    effect instanceof KeyframeEffect ? effect.getKeyframes() : []
+  );
+
+const unsteady = (frame: ComputedKeyframe): boolean =>
+  Object.keys(frame).some((key) => !STEADY.has(key));
+
+const hazeOn = (el: Element): number | null => {
+  const frames = framesOn(el);
+  const filters = [
+    getComputedStyle(el).filter,
+    ...frames.map((frame) => String(frame.filter ?? "")),
+  ];
+
+  return frames.some(unsteady) ||
+    filters.some((filter) => filter.includes("url("))
+    ? null
+    : Math.max(...filters.map((filter) => filterSpill(filter).by)) *
+        Math.max(1, scaleOf(el));
+};
+
+const restsAbove = (svg: Element): boolean => {
+  for (let at: Element | null = svg; at; at = flatParentOf(at)) {
+    if (
+      framesOn(at).some(
+        (frame) => unsteady(frame) || frame.filter !== undefined
+      )
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const hazeAround = (part: Element, svg: Element): number | null => {
+  const style = getComputedStyle(part);
+  let by = 0;
+
+  if (
+    tagOf(part) === "use" ||
+    getComputedStyle(svg).filter.includes("url(") ||
+    TIPS.some((name) => MARKED.test(style.getPropertyValue(name))) ||
+    svg.querySelector(TIMED) !== null ||
+    !restsAbove(svg)
+  ) {
+    return null;
+  }
+
+  for (let at: Element | null = part; at && at !== svg; at = at.parentElement) {
+    const haze = hazeOn(at);
+
+    if (haze === null) {
+      return null;
+    }
+
+    by += haze;
+  }
+
+  return by;
+};
+
+const drawnBoxes = (el: Element): DOMRect[] => {
   const own = el.getBoundingClientRect();
 
   if (el.namespaceURI !== SVG_NS || tagOf(el) !== "svg") {
-    return own;
+    return [own];
   }
 
   const s = getComputedStyle(el);
 
   if (s.overflowX !== "visible" && s.overflowY !== "visible") {
-    return own;
+    return [own];
   }
 
-  let { bottom, left, right, top } = own;
+  const loose: DOMRect[] = [];
+  let main = own;
 
   for (const part of el.querySelectorAll("*")) {
     const box = part.getBoundingClientRect();
@@ -599,18 +717,29 @@ const drawnBox = (el: Element): DOMRect => {
     const pad = strokeReach(el, part, getComputedStyle(part));
 
     if (pad > 1 || !staysIn(box, own)) {
-      left = Math.min(left, box.left - pad);
-      top = Math.min(top, box.top - pad);
-      right = Math.max(right, box.right + pad);
-      bottom = Math.max(bottom, box.bottom + pad);
+      const reach = growBox(box, pad);
+      const haze =
+        loose.length <= MAX_LOOSE && missesBox(reach, main)
+          ? hazeAround(part, el)
+          : null;
+
+      if (haze === null) {
+        main = joinBoxes(main, reach);
+      } else {
+        loose.push(growBox(reach, haze));
+      }
     }
   }
 
-  return new DOMRect(left, top, right - left, bottom - top);
+  return loose.length > MAX_LOOSE
+    ? [boxAround([main, ...loose])]
+    : [main, ...loose];
 };
 
+const drawnBox = (el: Element): DOMRect => boxAround(drawnBoxes(el));
+
 const piecesOf = ({ el, inline }: Pick<Paint, "el" | "inline">): DOMRect[] =>
-  inline ? [...el.getClientRects()] : [drawnBox(el)];
+  inline ? [...el.getClientRects()] : drawnBoxes(el);
 
 const SHOWN = { opacityProperty: true, visibilityProperty: true } as const;
 
@@ -5914,12 +6043,6 @@ const offPage = (
 
 const shut = (s: CSSStyleDeclaration): boolean =>
   CLIPS.has(s.overflowX) && CLIPS.has(s.overflowY);
-
-const missesBox = (rect: DOMRect, box: DOMRect): boolean =>
-  rect.right <= box.left ||
-  rect.left >= box.right ||
-  rect.bottom <= box.top ||
-  rect.top >= box.bottom;
 
 const onScreen = (rect: DOMRect): boolean => {
   const { clientHeight, clientWidth } = DOC.view(document);

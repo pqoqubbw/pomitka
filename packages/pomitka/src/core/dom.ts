@@ -257,11 +257,15 @@ const CLIP_RECT =
 
 const HALVED = /^inset\((?:50|100)%\)$/u;
 
+const ONE_POINT =
+  /^polygon\((?:(?:evenodd|nonzero), )?(?<point>[^,()]+)(?:, \k<point>)*\)$/u;
+
 const shut = (value: string): boolean => {
   const { bottom, left, right, top } = CLIP_RECT.exec(value)?.groups ?? {};
 
   return (
     HALVED.test(value) ||
+    ONE_POINT.test(value) ||
     (top !== undefined &&
       (Number(right) <= Number(left) || Number(bottom) <= Number(top)))
   );

@@ -1,0 +1,172 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+import { settle } from "./settle";
+
+const FAILS = 'data-expect="contrast:certain"';
+
+const PASSES = 'data-expect=""';
+
+const UNSURE = 'data-expect="contrast:review"';
+
+const TYPE = "margin: 0; font: 14px/20px Arial";
+
+const share = (clip: string, verdict: string): string => `
+  <div style="position: relative; padding: 10px; background: #fff">
+    <a style="display: inline-block; width: 40px; height: 32px"><i style="display: block; width: 32px; height: 32px; background: #007bb5"></i></a>
+    <span style="${TYPE}; position: absolute; left: 10px; top: 10px; color: #999; clip-path: ${clip}" ${verdict}>Share</span>
+  </div>`;
+
+const row = (inside: string): string => `
+  <div class="row" style="position: relative; overflow: hidden; height: 40px">
+    <div style="height: 39px; border-top: 1px solid #ddd"></div>${inside}
+  </div>`;
+
+const folded = (slide: string, verdict: string): string => `
+  <div style="background: #fff">
+    ${row(`<div style="${slide}"><p style="${TYPE}; padding: 30px 10px; color: #000" ${verdict}>Seat width</p></div>`)}
+    ${row("")}
+    ${row("")}
+  </div>`;
+
+const chart = (
+  color: string,
+  verdict: string,
+  spot: string,
+  defs = "",
+  look = ""
+): string => `
+  <div style="padding: 200px 0 0 200px; background: #fff">
+    <p style="${TYPE}; color: ${color}" ${verdict}>Steven</p>
+    <div style="position: relative; width: 62px">
+      <svg width="62" height="22" stroke="#00b67a" style="display: inline-block; overflow: visible; ${look}">${defs}
+        <path d="M0 11L62 11"></path>${spot}
+      </svg>
+    </div>
+  </div>`;
+
+const cursor = (at: string, move = ""): string =>
+  `<circle ${at} r="3" style="mix-blend-mode: multiply; filter: drop-shadow(#007bff 0 0 4px); ${move}"></circle>`;
+
+const FAR = cursor('cx="-180" cy="-180"');
+
+const SWING =
+  "<style>@keyframes swing { from { transform: translateY(-140px); } to { transform: translateY(40px); } }</style>";
+
+const SHIFT =
+  '<filter id="shift" x="-200%" y="-200%" width="500%" height="500%"><feOffset dy="60"></feOffset></filter>';
+
+const TIP =
+  '<marker id="tip" markerWidth="1" markerHeight="1" overflow="visible" markerUnits="userSpaceOnUse"><rect width="200" height="60"></rect></marker>';
+
+const CASES: Record<string, string> = {
+  "btit.nz: a share label clipped to one point is hidden": share(
+    "polygon(0px 0px, 0px 0px, 0px 0px)",
+    PASSES
+  ),
+  "btit.nz: a share label with a whole clip still fails": share(
+    "polygon(0px 0px, 100% 0px, 100% 100%, 0px 100%)",
+    FAILS
+  ),
+  "beliani.fr: a line below a folded section asks nothing": folded("", PASSES),
+  "beliani.fr: a line over a track a script moves is a question": folded(
+    "transform: translateY(0.5px)",
+    UNSURE
+  ),
+  "driving-tests.org: a chart parks its cursor far away": chart(
+    "#999",
+    FAILS,
+    FAR
+  ),
+  "driving-tests.org: text beside a chart passes": chart("#000", PASSES, FAR),
+  "driving-tests.org: a cursor over the text counts": chart(
+    "#000",
+    UNSURE,
+    cursor('cx="20" cy="-12"')
+  ),
+  "a far part whose filter paints over the text counts": chart(
+    "#fff",
+    UNSURE,
+    '<g filter="url(#shift)"><rect x="-20" y="-100" width="160" height="50"></rect></g>',
+    SHIFT
+  ),
+  "a far part whose marker paints over the text counts": chart(
+    "#fff",
+    UNSURE,
+    '<path d="M-10 -40L-9 -40" stroke="#000" marker-start="url(#tip)"></path>',
+    TIP
+  ),
+  "a far reference whose target paints over the text counts": chart(
+    "#fff",
+    UNSURE,
+    '<use href="#band"></use>',
+    `${SHIFT}<defs><g id="band" filter="url(#shift)"><rect x="-20" y="-100" width="160" height="50"></rect></g></defs>`
+  ),
+  "a far cursor that swings over the text counts": chart(
+    "#000",
+    UNSURE,
+    cursor('cx="20" cy="-20"', "animation: swing 60s linear"),
+    SWING
+  ),
+  "a far cursor that pulses in place does not count": chart(
+    "#000",
+    PASSES,
+    cursor('cx="-180" cy="-180"', "animation: pulse 2s infinite"),
+    "<style>@keyframes pulse { to { filter: drop-shadow(#007bff 0 0 10px); } }</style>"
+  ),
+  "a far part of a chart that sinks over the text counts": chart(
+    "#000",
+    UNSURE,
+    cursor('cx="20" cy="-60"'),
+    "<style>@keyframes sink { to { transform: translateY(60px); } }</style>",
+    "animation: sink 60s linear"
+  ),
+  "a far cursor moved by an animate element elsewhere counts": chart(
+    "#000",
+    UNSURE,
+    `${cursor('cx="20" cy="-180" id="dot"')}<animate href="#dot" attributeName="cy" from="-180" to="0" dur="60s"></animate>`
+  ),
+  "a filter on the chart itself that moves a far part counts": chart(
+    "#fff",
+    UNSURE,
+    '<rect x="-20" y="-100" width="160" height="50"></rect>',
+    SHIFT,
+    "filter: url(#shift)"
+  ),
+};
+
+describe("contrast on real pages, part six", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it.each(Object.entries(CASES))("%s", async (_, html) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks once the section opens over the line", async () => {
+    document.body.innerHTML = folded("", UNSURE);
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const shut = engine.issues.size;
+
+    document
+      .querySelector<HTMLElement>(".row")
+      ?.style.setProperty("overflow", "visible");
+
+    await settle(engine);
+
+    expect([shut, mismatches(engine, "aa")]).toStrictEqual([0, []]);
+  });
+});
