@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { boxedBy, describe, isInvisible } from "../core/dom";
+import { boxedBy, describe, isInvisible, tagOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { paintsBox } from "../core/fills";
 import { note } from "../core/sheet";
@@ -245,7 +245,15 @@ const contentOf = (node: Element): Element | null => {
   return isPositioned(node) || isPopoverOpen(node) ? node : null;
 };
 
-const UNREACHED_DRAWING = '[tabindex^="-"]';
+const UNREACHED = '[tabindex^="-"]';
+
+const PAGE_PARTS = 'main, [role="main"], h1';
+
+const holdsPage = (el: Element): boolean =>
+  tagOf(el) === "html" ||
+  tagOf(el) === "body" ||
+  (matchesOf(el, UNREACHED) &&
+    (matchesOf(el, PAGE_PARTS) || el.querySelector(PAGE_PARTS) !== null));
 
 const triggerOf = (el: Element): Element => {
   const trigger = closestOf(el, TRIGGER);
@@ -255,7 +263,7 @@ const triggerOf = (el: Element): Element => {
   }
 
   const parent =
-    trigger instanceof SVGElement && matchesOf(trigger, UNREACHED_DRAWING)
+    trigger instanceof SVGElement && matchesOf(trigger, UNREACHED)
       ? parentOf(trigger)
       : null;
 
@@ -518,8 +526,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     if (
       !content ||
-      current.trigger === DOC.body(ctx.doc) ||
-      current.trigger === DOC.documentElement(ctx.doc) ||
+      holdsPage(current.trigger) ||
       shown.has(content) ||
       ctx.isOwn(content) ||
       content.contains(current.trigger) ||

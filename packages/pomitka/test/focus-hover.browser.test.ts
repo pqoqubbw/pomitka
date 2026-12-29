@@ -383,6 +383,26 @@ describe("live hover content check", () => {
       .toStrictEqual(["trigger:hover-content:review:dismissible"]);
   });
 
+  it("does not take the main content as the trigger when the header slides back in (mui.com)", async () => {
+    const current = await run(
+      `<div id="main" tabindex="-1" style="height: 400px"><h1>Base concepts</h1>${PAGE}</div>`
+    );
+
+    tooltipFor(element("#main"), {
+      escape: false,
+      hoverable: true,
+      role: "banner",
+    });
+    await userEvent.hover(element("#main"));
+    await wait(NOTICED_MS);
+    await userEvent.keyboard("{Escape}");
+    await wait(AFTER_DISMISS_MS);
+    await current.flushNow();
+
+    expect(element("#tip").isConnected).toBe(true);
+    expect(findings(current)).toStrictEqual([]);
+  });
+
   it("ignores an escape key that a page script dispatches", async () => {
     const current = await run(`${PAGE}${TRIGGER}`);
 

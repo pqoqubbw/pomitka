@@ -470,6 +470,12 @@ const NAME: EdgeCase[] = [
     "the name is one private use character"
   ),
   edge(
+    "coss.com code button that shows on hover",
+    '<style>button{width:36px;height:36px;opacity:0}div:hover button,div:focus-within button{opacity:1}</style><div><button id="a"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/></svg></button><button id="b"></button><button id="c" aria-label="View code"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/></svg></button></div><div style="opacity:0"><button id="d"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/></svg></button></div>',
+    { "#a": "certain", "#b": "review", "#c": "none", "#d": "review" },
+    "screen readers reach the button before the pointer shows its icon, an empty one may lie over a visible control"
+  ),
+  edge(
     "printoteka.pl icon font link that shows on hover",
     '<style>.fa-go::before{content:"\\f0a9"}a{display:block;width:80px;height:40px;opacity:0}</style><a id="a" href="#top"><i class="fa-go"></i></a><a id="b" href="#best" aria-label="Best"><i class="fa-go"></i></a>',
     { "#a": "review", "#b": "none" },

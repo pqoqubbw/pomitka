@@ -511,6 +511,19 @@ const unnamed = (
     : asked(role, reason);
 };
 
+const showsLater = (el: Element): boolean => {
+  const host = parentOf(el);
+  const { opacity, pointerEvents } = getComputedStyle(el);
+
+  return (
+    Number(opacity) === 0 &&
+    pointerEvents !== "none" &&
+    host !== null &&
+    !isInvisible(host) &&
+    el.querySelector(":scope svg *") !== null
+  );
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
   if (el.localName === "img" && hasAttrOf(el, "usemap")) {
     return imageMapCheck(el);
@@ -548,7 +561,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
       : null;
   }
 
-  if (isInvisible(el)) {
+  if (isInvisible(el) && !showsLater(el)) {
     return OPTIONAL_ROLES.has(role) ? null : asked(role, INVISIBLE_REASON);
   }
 
