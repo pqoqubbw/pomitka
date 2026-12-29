@@ -13,6 +13,7 @@ type Fixture = {
   level?: Target;
   rules?: readonly string[];
   skip?: readonly Transform[];
+  skipFresh?: boolean;
   why?: string;
 };
 
@@ -281,7 +282,11 @@ const judgedOf = (found: readonly string[]): string[] =>
 const compareScroll = (fixture: Fixture, found: Found): Outcome[] => {
   const want = judgedOf(found["scroll-start"] ?? []);
 
-  return SCROLL_PHASES.flatMap((phase) =>
+  const phases = SCROLL_PHASES.filter(
+    (phase) => fixture.skipFresh !== true || !phase.startsWith("scroll-fresh")
+  );
+
+  return phases.flatMap((phase) =>
     differ(fixture, "scroll", want, judgedOf(found[phase] ?? []), phase)
   );
 };

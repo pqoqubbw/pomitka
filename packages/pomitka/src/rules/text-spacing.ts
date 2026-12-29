@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { isRendered } from "../core/dom";
 import { lazy } from "../core/lazy";
 import { leadingNumber } from "../core/number";
+import { offStart } from "../core/off-start";
 import { replaced } from "../core/sheet";
 import type {
   CardCopy,
@@ -71,16 +72,6 @@ const lineTops = (el: Element): number[] => {
   return [...tops.values()].toSorted((first, second) => first - second);
 };
 
-const offscreen = (el: Element): boolean => {
-  const rect = el.getBoundingClientRect();
-  const view = el.ownerDocument.defaultView;
-
-  return (
-    rect.bottom + (view?.scrollY ?? 0) <= 0 ||
-    rect.right + (view?.scrollX ?? 0) <= 0
-  );
-};
-
 const normalLineRatio = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -135,7 +126,11 @@ const check = (el: Element): Finding[] => {
   const inline = el.style;
   const text = ownText(el);
 
-  if (text === "" || !isRendered(el) || offscreen(el)) {
+  if (
+    text === "" ||
+    !isRendered(el) ||
+    offStart(el, [el.getBoundingClientRect()])
+  ) {
     return [];
   }
 

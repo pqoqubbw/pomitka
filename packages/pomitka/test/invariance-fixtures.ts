@@ -290,6 +290,21 @@ const FIXTURES: readonly Fixture[] = [
     src: "axe/rules/autocomplete-valid/autocomplete-valid.html",
   },
   { name: "axe listitem", src: "axe/rules/listitem/listitem.html" },
+  {
+    html: '<a id="a" href="/cart" aria-label="Cart" style="display:inline-block;background:#fff"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M2 2h20v4H2zM2 10h20v4H2zM2 18h20v4H2z" fill="#ccc"></path></svg></a>',
+    name: "non-text-contrast: icon in a link to the same site",
+    rules: ["non-text-contrast"],
+  },
+  {
+    html: '<div style="height:200px;overflow-y:auto"><p style="margin:0;width:110px;font:16px/20px Arial"><a id="a" href="/p" aria-label="Learn about our offer">Compare pricing plans</a></p><div style="height:900px"></div></div>',
+    name: "label-in-name: link scrolled out of its own scroller",
+    rules: ["label-in-name"],
+  },
+  {
+    html: '<div style="height:200px;overflow-y:auto"><p id="a" style="width:200px;font:16px/16px Arial;line-height:16px!important">Every order over fifty euros ships for free to all the shops in your country this week</p><div style="height:900px"></div></div>',
+    name: "spacing: text scrolled out of its own scroller",
+    rules: ["spacing"],
+  },
 ];
 
 export { CERTAIN_RULES, FIXTURES };

@@ -192,6 +192,13 @@ const arrived = (url: string): boolean => {
   return probe.complete && probe.naturalWidth > 0;
 };
 
+const loaded = async (url: string): Promise<void> => {
+  const probe = new Image();
+
+  probe.src = url;
+  await probe.decode();
+};
+
 describe("contrast over a background image the page may read", () => {
   let engine: Engine | null = null;
 
@@ -326,7 +333,7 @@ describe("contrast over a background image the page may read", () => {
       )
       .join("")}</section>`;
 
-    await expect.poll(() => urls.every(arrived)).toBe(true);
+    await Promise.all(urls.map(loaded));
 
     engine = await audit("aa", [contrast]);
 

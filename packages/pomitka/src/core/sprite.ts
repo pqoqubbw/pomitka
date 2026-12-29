@@ -1,3 +1,4 @@
+import { pageOrigin } from "./here";
 import { holdRechecks } from "./later";
 import { leadingNumber } from "./number";
 import { fetchedBytes } from "./pixels";
@@ -238,7 +239,7 @@ const spriteReach = (
   }
 
   const url = new URL(file, use.baseURI);
-  const doc = url.origin === location.origin ? spriteAt(url.href, wake) : null;
+  const doc = url.origin === pageOrigin() ? spriteAt(url.href, wake) : null;
 
   if (doc === null || doc === undefined) {
     return doc;

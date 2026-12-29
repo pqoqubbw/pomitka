@@ -1,6 +1,7 @@
 import { clipsAll, isAriaHidden, styleOf } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { offStart } from "../core/off-start";
 import { replaced } from "../core/sheet";
 import { HTML_NS } from "../core/text";
 import type {
@@ -70,14 +71,8 @@ const takesText = (el: Element): boolean => {
 
 const offPage = (el: Element): boolean => {
   const rect = el.getBoundingClientRect();
-  const view = el.ownerDocument.defaultView;
 
-  return (
-    rect.width <= 1 ||
-    rect.height <= 1 ||
-    rect.right + (view?.scrollX ?? 0) <= 0 ||
-    rect.bottom + (view?.scrollY ?? 0) <= 0
-  );
+  return rect.width <= 1 || rect.height <= 1 || offStart(el, [rect]);
 };
 
 const snapped = (style: CSSStyleDeclaration, size: number): boolean => {

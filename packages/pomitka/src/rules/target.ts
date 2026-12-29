@@ -31,6 +31,7 @@ import {
 } from "../core/el";
 import { escapeOf, holds } from "../core/holds";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
+import { recheckLater } from "../core/later";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import { CHANGED_REASON } from "../core/reasons";
@@ -2181,6 +2182,7 @@ type Twin = { link: WeakRef<Element>; same: Same };
 
 type Folds = {
   links: WeakMap<Element, Fold>;
+  rested: number | null;
   twins: WeakMap<Element, Twin | null>;
 };
 
@@ -2212,8 +2214,9 @@ const pinOf = (el: Element, ctx: RuleContext): Element | null => {
 };
 
 const foldsOf = (ctx: RuleContext): Folds => {
-  const folds = FOLDS.get(ctx) ?? {
+  const folds: Folds = FOLDS.get(ctx) ?? {
     links: new WeakMap<Element, Fold>(),
+    rested: null,
     twins: new WeakMap<Element, Twin | null>(),
   };
 
@@ -2257,6 +2260,49 @@ const inHeader = (link: Element, fold: Fold, ctx: RuleContext): boolean => {
   );
 };
 
+const squeezedOut = (link: Element, ctx: RuleContext): boolean => {
+  const pin = pinOf(link, ctx);
+  const rect = link.getBoundingClientRect();
+
+  for (let at = flatParentOf(link); at && at !== pin; at = flatParentOf(at)) {
+    const { bottom, top } = at.getBoundingClientRect();
+
+    if (
+      getComputedStyle(at).overflowY !== "visible" &&
+      (bottom - top < 1 || rect.bottom <= top || rect.top >= bottom)
+    ) {
+      return pin !== null;
+    }
+  }
+
+  return false;
+};
+
+const REST_MS = 2000;
+
+const REST_SLACK_MS = 50;
+
+const rested = (ctx: RuleContext): boolean => {
+  const folds = foldsOf(ctx);
+
+  if (folds.rested !== null) {
+    return performance.now() - folds.rested >= REST_MS;
+  }
+
+  folds.rested = performance.now();
+  recheckLater(ctx, REST_MS + REST_SLACK_MS);
+
+  window.addEventListener(
+    "scroll",
+    () => {
+      folds.rested = null;
+    },
+    { once: true, passive: true }
+  );
+
+  return false;
+};
+
 const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
   const { links, twins } = foldsOf(ctx);
   const twin = twins.get(t.el);
@@ -2275,11 +2321,17 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
     return "no";
   }
 
-  if (fold.width !== window.innerWidth || link.checkVisibility(FULLY_SHOWN)) {
+  if (
+    fold.width !== window.innerWidth ||
+    (link.checkVisibility(FULLY_SHOWN) && !squeezedOut(link, ctx))
+  ) {
     return "no";
   }
 
-  if (fold.state === "open" && window.scrollY <= fold.y) {
+  if (
+    window.scrollY <= fold.y &&
+    (fold.state === "open" || (fold.state === "folded" && rested(ctx)))
+  ) {
     fold.state = "closed";
   }
 

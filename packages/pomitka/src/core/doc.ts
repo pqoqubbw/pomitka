@@ -53,6 +53,7 @@ const DOC = {
   },
   adoptedStyleSheets: (doc: Document): CSSStyleSheet[] =>
     read(doc, "adoptedStyleSheets"),
+  baseURI: (doc: Document): string => read(doc, "baseURI"),
   body: (doc: Document): HTMLElement => read(doc, "body"),
   compatMode: (doc: Document): string => read(doc, "compatMode"),
   createDocumentFragment: (doc: Document): DocumentFragment =>

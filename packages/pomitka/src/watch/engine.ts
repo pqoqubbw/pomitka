@@ -2271,7 +2271,9 @@ const createEngine = (options: EngineOptions): Engine => {
       place(
         el,
         rule,
-        slipped && finding.tier === "certain"
+        slipped &&
+          finding.tier === "certain" &&
+          !sureOf(keyOf(el, finding), finding)
           ? { ...finding, reason: CHANGED_REASON, tier: "review" }
           : finding,
         work.draft,

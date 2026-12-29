@@ -597,6 +597,12 @@ describe("targets", () => {
       [],
     ],
     [
+      "keeps one answer for a small link when a header squeezes the row with the same link to nothing (ad-magazin.de)",
+      "header { position: sticky; top: 0 } .folded nav { height: 0; overflow: hidden }",
+      [],
+      [],
+    ],
+    [
       "keeps a small link a question when a header folds a partly covered link (valkexclusief.nl)",
       "header.folded { position: fixed; top: 0; left: 0; right: 0 } .folded nav { display: none } .ad { position: absolute; top: 0; left: 40px; width: 80px; height: 60px; z-index: 2; background: #fff }",
       ["review"],
@@ -743,6 +749,72 @@ describe("targets", () => {
 
     expect(seen).toStrictEqual([true, false, true]);
   });
+
+  const FOLDS = ["display: none", "height: 0; overflow: hidden"];
+
+  const foldAt = async (
+    css: string,
+    top: number
+  ): Promise<{ failed: () => boolean; running: Engine }> => {
+    document.body.innerHTML = `
+      <style>
+        header { position: fixed; top: 0; left: 0; right: 0; height: 60px; background: #fff }
+        header a { display: block; width: 90px; height: 40px }
+        .closed nav { ${css} }
+      </style>
+      <header><nav><a href="/Alpha">Shop</a></nav></header>
+      <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+    `;
+
+    const running = await audit("aa", [target]);
+    const small = document.querySelector('main a[href="/Alpha"]');
+
+    engine = running;
+    window.scrollTo(0, top);
+    document.querySelector("header")?.classList.add("closed");
+    await running.flushNow();
+
+    return {
+      failed: () => [...running.issues.values()].some(({ el }) => el === small),
+      running,
+    };
+  };
+
+  it.each(FOLDS)(
+    "fails a small link once the page rests at the top and the menu that was open there stays closed with %s",
+    async (css) => {
+      const { failed, running } = await foldAt(css, 500);
+      const seen = [failed()];
+
+      window.scrollTo(0, 0);
+      document.querySelector("main")?.append(document.createElement("a"));
+      await running.flushNow();
+      seen.push(failed());
+
+      expect(seen).toStrictEqual([false, false]);
+
+      await expect.poll(failed, { timeout: 6000 }).toBe(true);
+    }
+  );
+
+  it.each(FOLDS)(
+    "keeps one answer for a small link when the header opens again late at the top, folded with %s",
+    async (css) => {
+      const { failed, running } = await foldAt(css, 500);
+
+      window.scrollTo(0, 0);
+      document.querySelector("main")?.append(document.createElement("a"));
+      await running.flushNow();
+
+      const seen = [failed()];
+
+      document.querySelector("header")?.classList.remove("closed");
+      await running.flushNow();
+      seen.push(failed());
+
+      expect(seen).toStrictEqual([false, false]);
+    }
+  );
 
   it.each([
     [
