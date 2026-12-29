@@ -425,6 +425,30 @@ describe("targets", () => {
     expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
   });
 
+  it("keeps one answer for a small link while a slider fades a larger copy of it in and out (myfaba.it)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .track a { display: block; float: left; position: relative; width: 300px; height: 80px; opacity: 0 }
+        .track a + a { left: -300px; height: 40px }
+        .track .on { opacity: 1 }
+      </style>
+      <div class="track" style="width: 600px; height: 80px"><a href="/Alpha" class="on">Cards</a><a href="/Gamma">Shoes</a></div>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ').replace('"target:certain" href="/Alpha"', '"target:review" href="/Alpha"')}</main>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const shown = mismatches(engine, "aa");
+
+    for (const slide of document.querySelectorAll(".track a")) {
+      slide.classList.toggle("on");
+    }
+
+    await engine.flushNow();
+
+    expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+  });
+
   it("checks links around a moved form whose field is named children (bed-and-breakfast.it)", async () => {
     document.body.innerHTML = `
       <div style="overflow: hidden; width: 300px"><form style="display: flex; transform: translateX(0)">

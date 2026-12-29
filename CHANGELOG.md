@@ -177,6 +177,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `non-text-contrast` asks about an icon font glyph with an outline (`-webkit-text-stroke`) in another color instead of failing it by its fill.
 - A pseudo-element moved by `translate: calc()` counts as cover only where it lands, not across the whole page.
 - The ring around an inline link that holds a picture, an icon or a video goes around the whole picture, not around the line of text it sits on.
+- `list` fails a `<ul>` or `<ol>` that has text and no `<li>`, such as the author lines on ellipsus.com. It reported a stray element there and stayed silent about bare text.
+- `target` keeps one answer for a small link while a slider fades a larger copy of it in and out. On myfaba.it it changed between a failure and a question every few seconds.
 
 ## 0.0.4 (2026-12-26)
 

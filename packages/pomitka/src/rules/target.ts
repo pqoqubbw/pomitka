@@ -2020,6 +2020,32 @@ const slidesIn = (slide: Element, track: Element, frame: DOMRect): boolean => {
   return inView.size === 2;
 };
 
+const holdsLink = (el: Element): boolean =>
+  el.matches("a[href]") || el.querySelector("a[href]") !== null;
+
+const takesTurns = (slide: Element, track: Element): boolean => {
+  if (track.children.length < 2 || track.children.length > MAX_SLIDES) {
+    return false;
+  }
+
+  const own = slide.getBoundingClientRect();
+  const stack = [...track.children].filter((kid) => {
+    const { left, top, width } = kid.getBoundingClientRect();
+
+    return (
+      Math.abs(left - own.left) <= 1 &&
+      Math.abs(top - own.top) <= 1 &&
+      Math.abs(width - own.width) <= 1 &&
+      holdsLink(kid)
+    );
+  });
+
+  return (
+    stack.length > 1 &&
+    stack.some((kid) => Number(getComputedStyle(kid).opacity) < 1)
+  );
+};
+
 const onTrack = (t: Entry, small: Entry): boolean => {
   const tracks: { slide: Element; track: Element }[] = [];
   let slide = t.el;
@@ -2027,6 +2053,10 @@ const onTrack = (t: Entry, small: Entry): boolean => {
   for (let at = flatParentOf(t.el); at !== null; at = flatParentOf(at)) {
     if (isClobbered(at)) {
       return false;
+    }
+
+    if (!slide.contains(small.el) && takesTurns(slide, at)) {
+      return true;
     }
 
     const { overflowX, transform, translate } = getComputedStyle(at);
@@ -2222,6 +2252,41 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
   return fold.state === "folded" ? twin.same : "no";
 };
 
+const waitsTurn = (link: Element): boolean => {
+  let slide = link;
+
+  for (let at = flatParentOf(link); at !== null; at = flatParentOf(at)) {
+    if (Number(getComputedStyle(slide).opacity) === 0) {
+      return takesTurns(slide, at);
+    }
+
+    slide = at;
+  }
+
+  return false;
+};
+
+const waitingLinks = (ctx: RuleContext): Set<string> =>
+  ctx.slice("target:waiting", () => {
+    const hrefs = new Set<string>();
+
+    for (const link of DOC.querySelectorAll(document, "a[href]")) {
+      if (
+        webLink(link) &&
+        link.checkVisibility({ visibilityProperty: true }) &&
+        !link.checkVisibility(FULLY_SHOWN)
+      ) {
+        const { height, width } = link.getBoundingClientRect();
+
+        if (Math.min(height, width) >= AA_SIZE && waitsTurn(link)) {
+          hrefs.add(link.href);
+        }
+      }
+    }
+
+    return hrefs;
+  });
+
 const SAME_REASON =
   "another target on the page does the same thing and is large enough";
 
@@ -2278,7 +2343,10 @@ const sameLink = (
 
   const folded = foldedAway(t, href, ctx);
 
-  return folded === "no" && covered !== undefined ? "maybe" : folded;
+  return folded === "no" &&
+    (covered !== undefined || (!download && waitingLinks(ctx).has(href)))
+    ? "maybe"
+    : folded;
 };
 
 const TWIN_REASON =
@@ -2290,6 +2358,8 @@ const COMBOBOX_REASON =
 const TWIN_TARGETS = 'a[href], button, [role="button"], [role="link"]';
 const COMBOBOX = '[role="combobox" i]';
 const TWIN_GAP = 4;
+
+const MAX_SLIDES = 40;
 
 const touching = (t: Entry, other: Element, limit: number): boolean => {
   const rect = other.getBoundingClientRect();
