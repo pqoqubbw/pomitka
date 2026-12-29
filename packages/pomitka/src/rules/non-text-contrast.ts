@@ -2112,6 +2112,11 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
   return { color, reasons };
 };
 
+const outlinedGlyph = (style: CSSStyleDeclaration, fill: string): boolean =>
+  leadingNumber(style.webkitTextStrokeWidth || "0") > 0 &&
+  style.webkitTextStrokeColor !== fill &&
+  rgbaOf(style.webkitTextStrokeColor)?.a !== 0;
+
 const fontPaint = (graphic: Graphic): Paint => {
   const style = getComputedStyle(graphic.el, graphic.pseudo);
   const raw = style.webkitTextFillColor || style.color;
@@ -2133,6 +2138,10 @@ const fontPaint = (graphic: Graphic): Paint => {
 
   if (visibleShadow(style.textShadow)) {
     reasons.push(REASONS.shadow);
+  }
+
+  if (outlinedGlyph(style, raw)) {
+    reasons.push(REASONS.colors);
   }
 
   return color.a === 0 ? null : { color, reasons };

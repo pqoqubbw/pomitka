@@ -174,6 +174,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Text clipped to a single point (`clip-path: polygon(0 0, 0 0, 0 0)`), as in AddToAny share buttons, counts as hidden, like `inset(50%)`.
 - `contrast` asks nothing about text below the edge of a folded section until the section opens.
 - A part of an inline SVG that lies far from the rest, such as a hidden chart cursor, no longer counts as cover for the text in between.
+- `non-text-contrast` asks about an icon font glyph with an outline (`-webkit-text-stroke`) in another color instead of failing it by its fill.
 
 ## 0.0.4 (2026-12-26)
 

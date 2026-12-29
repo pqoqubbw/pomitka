@@ -2251,6 +2251,22 @@ const FACES: EdgeCase[] = [
     name: "icon font glyphs on a plate of their own pseudo-element, and hidden ones",
     why: "a glyph is judged against the plate it sits on, and one nobody sees is not judged",
   },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<button id="t" aria-label="Add to bookmarks" style="border:0;background:#fff;padding:12px"><i aria-hidden="true" style="font:14px flowbite;-webkit-text-fill-color:#fff;-webkit-text-stroke:0.3px #000">&#xe03f;</i></button>'
+    ),
+    name: "eden.co.uk: a white icon font glyph with a black outline",
+    why: "the outline draws the shape, so the white fill alone proves nothing",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      '<button id="t" aria-label="Add to bookmarks" style="border:0;background:#fff;padding:12px"><i aria-hidden="true" style="font:14px flowbite;color:#fff;-webkit-text-stroke:0.3px #fff">&#xe03f;</i></button>'
+    ),
+    name: "icon font glyph outlined in its own color",
+    why: "the outline is as white as the button",
+  },
 ];
 
 const SUITES = {
