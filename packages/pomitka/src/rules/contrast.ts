@@ -9459,7 +9459,7 @@ const HIDDEN: { by: boolean; over: DOMRect[] } = { by: false, over: [] };
 const GLYPH_SPILL = 0.25;
 
 const MOVING_PAINT =
-  /^(?:background|clipPath|filter|height|opacity|rotate|scale|transform|translate|visibility|width)/u;
+  /^(?:background(?:Clip|Color|Image)|clipPath|filter|height|opacity|rotate|scale|transform|translate|visibility|width)/u;
 
 const keepsPaint = (
   node: Element,

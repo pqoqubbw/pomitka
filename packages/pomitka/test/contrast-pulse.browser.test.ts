@@ -31,6 +31,13 @@ const wave = (gap: number): string => `
   </style>
   ${card(`<div class="dot"></div>${label(gap)}`)}`;
 
+const skeleton = `
+  <style>
+    @keyframes shimmer { to { background-position: -200% 0 } }
+    .bone { position: absolute; inset: 0; background: #246 linear-gradient(90deg, #246, #357, #246) 0 0 / 200% 100%; animation: shimmer 100000s linear infinite }
+  </style>
+  ${card(`<div style="position: relative"><p style="margin: 0; font: 14px/20px Arial; color: #aaa">Loading the report</p><div class="bone"></div></div>`)}`;
+
 const moveTo = (share: number): void => {
   for (const animation of document.getAnimations()) {
     animation.currentTime =
@@ -63,5 +70,22 @@ describe("text beside a dot that pulses", () => {
     }
 
     expect(tiers).toStrictEqual([[want], [want], [want], [want]]);
+  });
+
+  it("stays quiet about text under a solid skeleton while its shimmer runs", async () => {
+    document.body.innerHTML = skeleton;
+
+    const counts: number[] = [];
+
+    for (const share of [0, 0.4, 0.74, 0.99]) {
+      moveTo(share);
+
+      const engine = await audit("aa", [contrast]);
+
+      counts.push(engine.issues.size);
+      engine.stop();
+    }
+
+    expect(counts).toStrictEqual([0, 0, 0, 0]);
   });
 });

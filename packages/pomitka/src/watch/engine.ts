@@ -2295,6 +2295,8 @@ const createEngine = (options: EngineOptions): Engine => {
         work.draft.set(issue.key, issue);
       }
 
+      waitForRest(el);
+
       return;
     }
 

@@ -3335,14 +3335,20 @@ const boxedBy = (visual: Element, icon: Element): Element[] =>
       (paintsBox(getComputedStyle(at)) || paintsPseudo(at))
   );
 
-const graphicChoice = (
-  owner: Element,
-  visual: Element,
-  graphic: Graphic,
-  role: string,
-  ctx: RuleContext
-): Finding | null => {
-  const looks = boxedBy(visual, graphic.el).map((box) => ({
+const boxedBeside = (visual: Element, icon: Element): Element[] =>
+  [...visual.querySelectorAll("*")].filter(
+    (at) =>
+      !at.contains(icon) &&
+      !icon.contains(at) &&
+      !isInvisible(at) &&
+      paintsBox(getComputedStyle(at)) &&
+      overlaps(at.getBoundingClientRect(), icon.getBoundingClientRect())
+  );
+
+type Boxed = { box: Element; worst: Worst | null };
+
+const looksOf = (boxes: readonly Element[], ctx: RuleContext): Boxed[] =>
+  boxes.map((box) => ({
     box,
     worst: worstLook(
       box,
@@ -3351,29 +3357,42 @@ const graphicChoice = (
       ctx
     ),
   }));
-  let sure = true;
 
-  for (const { box, worst } of looks) {
-    if (worst !== null && (worst.best?.ratio ?? 0) >= NEED) {
-      return isChecked(owner) ? markFinding(owner, visual, ctx) : null;
-    }
+const isClear = ({ worst }: Boxed): boolean =>
+  (worst?.best?.ratio ?? 0) >= NEED;
 
-    sure &&=
-      worst !== null &&
-      worst.look.reasons.length === 0 &&
-      worst.scene.reasons.length === 0 &&
-      !paintsPseudo(box);
+const isPlain = ({ box, worst }: Boxed): boolean =>
+  worst !== null &&
+  worst.look.reasons.length === 0 &&
+  worst.scene.reasons.length === 0 &&
+  !paintsPseudo(box);
+
+const graphicChoice = (
+  owner: Element,
+  visual: Element,
+  graphic: Graphic,
+  role: string,
+  ctx: RuleContext
+): Finding | null => {
+  const unpainted = paintOf(graphic, ctx) === null;
+  const around = boxedBy(visual, graphic.el);
+  const boxes =
+    unpainted && around.length === 0 ? boxedBeside(visual, graphic.el) : around;
+  const looks = looksOf(boxes, ctx);
+
+  if (looks.some(isClear)) {
+    return isChecked(owner) ? markFinding(owner, visual, ctx) : null;
   }
 
   const [first] = looks;
+  const found =
+    unpainted && first !== undefined && first.worst !== null
+      ? boxFinding({ el: owner, visual: first.box }, first.worst, role, ctx)
+      : iconFinding(owner, visual, graphic, "box", ctx);
 
-  if (first?.worst && paintOf(graphic, ctx) === null) {
-    return boxFinding({ el: owner, visual: first.box }, first.worst, role, ctx);
-  }
-
-  const found = iconFinding(owner, visual, graphic, "box", ctx);
-
-  return found === null || sure || found.tier === "review"
+  return found === null ||
+    found.tier === "review" ||
+    (boxes === around && looks.every(isPlain))
     ? found
     : review(REASONS.children, found.data ?? {});
 };

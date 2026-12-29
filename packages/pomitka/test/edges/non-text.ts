@@ -2331,6 +2331,9 @@ const quasar = (
     around
   );
 
+const ringed = (line: string): string =>
+  `<span id="t" role="checkbox" tabindex="0" aria-checked="false" aria-label="Pack" style="position:relative;display:inline-block;width:20px;height:20px"><span style="position:absolute;inset:0;border:2px solid ${line};border-radius:3px"></span><svg viewBox="0 0 24 24" style="position:absolute;inset:0;width:100%;height:100%"><path fill="none" stroke="#fff" stroke-width="3" d="${TICK}" style="stroke-dasharray:29.78334;stroke-dashoffset:29.78334"/></svg></span>`;
+
 const WRAPPED: readonly EdgeCase[] = [
   {
     expect: { "#t": "none" },
@@ -2355,6 +2358,18 @@ const WRAPPED: readonly EdgeCase[] = [
     html: quasar("border:2px solid #ddd;background:#fff", { around: "#fff" }),
     name: "Quasar checkbox with a faint border",
     why: "the wrapper draws 1.36:1 and the hidden tick nothing, a person decides",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(ringed("#ddd")),
+    name: "checkbox with a faint ring beside its hidden tick",
+    why: "the ring is 1.36:1 and nothing else shows, a person decides",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(ringed("#333")),
+    name: "checkbox with a clear ring beside its hidden tick",
+    why: "the ring is 12.6:1 and the tick is dashed away until it is checked",
   },
   {
     expect: { "#t": "certain" },

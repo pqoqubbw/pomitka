@@ -146,4 +146,29 @@ describe("text that slides while it is measured", () => {
 
     expect(changed).toStrictEqual([]);
   });
+
+  it("drops a kept failure once the color is fixed, though the track never rests", async () => {
+    document.body.innerHTML = PAGE;
+
+    const running = await audit("aa", [contrast]);
+
+    engine = running;
+
+    const before = tierOf(running);
+
+    slideOnRead(300);
+
+    for (const text of document.querySelectorAll<HTMLElement>(".card span")) {
+      text.style.color = "rgb(0, 0, 0)";
+    }
+
+    await vi.waitFor(
+      () => {
+        expect(tierOf(running)).toBe("none");
+      },
+      { interval: 100, timeout: 10_000 }
+    );
+
+    expect(before).toBe("certain");
+  });
 });
