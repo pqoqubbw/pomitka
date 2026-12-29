@@ -570,20 +570,51 @@ const withheld = (part: Element, svg: Element, box: DOMRect): boolean => {
   return false;
 };
 
-const drawnBox = (el: Element): DOMRect => {
+const missesBox = (rect: DOMRect, box: DOMRect): boolean =>
+  rect.right <= box.left ||
+  rect.left >= box.right ||
+  rect.bottom <= box.top ||
+  rect.top >= box.bottom;
+
+const joinBoxes = (a: DOMRect, b: DOMRect): DOMRect => {
+  const left = Math.min(a.left, b.left);
+  const top = Math.min(a.top, b.top);
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(a.right, b.right) - left,
+    Math.max(a.bottom, b.bottom) - top
+  );
+};
+
+const boxAround = ([first = new DOMRect(), ...rest]: DOMRect[]): DOMRect => {
+  let box = first;
+
+  for (const next of rest) {
+    box = joinBoxes(box, next);
+  }
+
+  return box;
+};
+
+const MAX_LOOSE = 8;
+
+const drawnBoxes = (el: Element): DOMRect[] => {
   const own = el.getBoundingClientRect();
 
   if (el.namespaceURI !== SVG_NS || tagOf(el) !== "svg") {
-    return own;
+    return [own];
   }
 
   const s = getComputedStyle(el);
 
   if (s.overflowX !== "visible" && s.overflowY !== "visible") {
-    return own;
+    return [own];
   }
 
-  let { bottom, left, right, top } = own;
+  const loose: DOMRect[] = [];
+  let main = own;
 
   for (const part of el.querySelectorAll("*")) {
     const box = part.getBoundingClientRect();
@@ -599,18 +630,30 @@ const drawnBox = (el: Element): DOMRect => {
     const pad = strokeReach(el, part, getComputedStyle(part));
 
     if (pad > 1 || !staysIn(box, own)) {
-      left = Math.min(left, box.left - pad);
-      top = Math.min(top, box.top - pad);
-      right = Math.max(right, box.right + pad);
-      bottom = Math.max(bottom, box.bottom + pad);
+      const reach = new DOMRect(
+        box.left - pad,
+        box.top - pad,
+        box.width + pad * 2,
+        box.height + pad * 2
+      );
+
+      if (missesBox(reach, main)) {
+        loose.push(reach);
+      } else {
+        main = joinBoxes(main, reach);
+      }
     }
   }
 
-  return new DOMRect(left, top, right - left, bottom - top);
+  return loose.length > MAX_LOOSE
+    ? [boxAround([main, ...loose])]
+    : [main, ...loose];
 };
 
+const drawnBox = (el: Element): DOMRect => boxAround(drawnBoxes(el));
+
 const piecesOf = ({ el, inline }: Pick<Paint, "el" | "inline">): DOMRect[] =>
-  inline ? [...el.getClientRects()] : [drawnBox(el)];
+  inline ? [...el.getClientRects()] : drawnBoxes(el);
 
 const SHOWN = { opacityProperty: true, visibilityProperty: true } as const;
 
@@ -5914,12 +5957,6 @@ const offPage = (
 
 const shut = (s: CSSStyleDeclaration): boolean =>
   CLIPS.has(s.overflowX) && CLIPS.has(s.overflowY);
-
-const missesBox = (rect: DOMRect, box: DOMRect): boolean =>
-  rect.right <= box.left ||
-  rect.left >= box.right ||
-  rect.bottom <= box.top ||
-  rect.top >= box.bottom;
 
 const onScreen = (rect: DOMRect): boolean => {
   const { clientHeight, clientWidth } = DOC.view(document);

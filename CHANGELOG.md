@@ -173,6 +173,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks about a see-through text color inside a background clipped to the text, and about text over a second background that lies outside of the clip.
 - Text clipped to a single point (`clip-path: polygon(0 0, 0 0, 0 0)`), as in AddToAny share buttons, counts as hidden, like `inset(50%)`.
 - `contrast` asks nothing about text below the edge of a folded section until the section opens.
+- A part of an inline SVG that lies far from the rest, such as a hidden chart cursor, no longer counts as cover for the text in between.
 
 ## 0.0.4 (2026-12-26)
 

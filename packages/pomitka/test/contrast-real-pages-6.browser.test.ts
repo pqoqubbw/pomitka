@@ -31,6 +31,12 @@ const folded = (slide: string, verdict: string): string => `
     ${row("")}
   </div>`;
 
+const chart = (color: string, spot: string, verdict: string): string => `
+  <div style="padding: 200px 0 0 200px; background: #fff">
+    <p style="${TYPE}; color: ${color}" ${verdict}>Steven</p>
+    <div style="position: relative; width: 62px"><svg width="62" height="22" stroke="#00b67a" style="display: inline-block; overflow: visible"><filter id="glow"><feGaussianBlur stdDeviation="2"></feGaussianBlur></filter><path d="M0 11L62 11"></path><circle ${spot} r="3" filter="url(#glow)"></circle></svg></div>
+  </div>`;
+
 const CASES: Record<string, string> = {
   "btit.nz: a share label clipped to one point is hidden": share(
     "polygon(0px 0px, 0px 0px, 0px 0px)",
@@ -43,6 +49,21 @@ const CASES: Record<string, string> = {
   "beliani.fr: a line below a folded section asks nothing": folded("", PASSES),
   "beliani.fr: a line over a track a script moves is a question": folded(
     "transform: translateY(0.5px)",
+    UNSURE
+  ),
+  "driving-tests.org: a chart parks its cursor far away": chart(
+    "#999",
+    'cx="-180" cy="-180"',
+    FAILS
+  ),
+  "driving-tests.org: text beside a chart passes": chart(
+    "#000",
+    'cx="-180" cy="-180"',
+    PASSES
+  ),
+  "driving-tests.org: a cursor over the text counts": chart(
+    "#000",
+    'cx="20" cy="-12"',
     UNSURE
   ),
 };
