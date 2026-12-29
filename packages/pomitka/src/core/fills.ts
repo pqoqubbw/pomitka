@@ -4915,7 +4915,7 @@ const RIDES: ReadonlySet<string> = new Set([
   "opacity",
 ]);
 
-const BLEED = 2;
+const BLEED = /^-?[0-2]px$/u;
 
 const touchesFar = (
   { bottom, left, right, top }: CSSStyleDeclaration,
@@ -4928,7 +4928,7 @@ const touchesFar = (
       ["top", bottom],
       ["bottom", top],
     ] as const
-  ).some(([side, far]) => paths.includes(side) && Math.abs(px(far)) <= BLEED);
+  ).some(([side, far]) => paths.includes(side) && BLEED.test(far));
 
 const nudgeAt = (
   keys: Keys,
