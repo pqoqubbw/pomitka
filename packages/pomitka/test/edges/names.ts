@@ -470,6 +470,12 @@ const NAME: EdgeCase[] = [
     "the name is one private use character"
   ),
   edge(
+    "primeng.dev dialog host that is empty while the dialog is closed",
+    '<p-dialog id="a" role="alertdialog"></p-dialog><div id="b" role="dialog"><p>Saved</p></div><div id="c" role="dialog" style="width:200px;height:80px"></div>',
+    { "#a": "none", "#b": "review", "#c": "review" },
+    "a host without a box or content shows no dialog"
+  ),
+  edge(
     "coss.com code button that shows on hover",
     '<style>button{width:36px;height:36px;opacity:0}div:hover button,div:focus-within button{opacity:1}</style><div><button id="a"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/></svg></button><button id="b"></button><button id="c" aria-label="View code"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/></svg></button></div><div style="opacity:0"><button id="d"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/></svg></button></div>',
     { "#a": "certain", "#b": "review", "#c": "none", "#d": "review" },
@@ -1910,6 +1916,12 @@ const HIDDEN_FOCUS: EdgeCase[] = [
   edge(
     "Primer focus trap",
     '<span id="a" class="sentinel" tabindex="0" aria-hidden="true" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0"></span>',
+    { "#a": "none" },
+    "a library focus guard moves focus on arrival"
+  ),
+  edge(
+    "PrimeNG focus trap",
+    '<span id="a" class="p-hidden-accessible" tabindex="0" role="presentation" aria-hidden="true" data-p-hidden-accessible="true" data-p-hidden-focusable="true" style="border:0;clip:rect(0,0,0,0);height:1px;margin:-1px;opacity:0;overflow:hidden;padding:0;pointer-events:none;position:absolute;white-space:nowrap;width:1px"></span>',
     { "#a": "none" },
     "a library focus guard moves focus on arrival"
   ),

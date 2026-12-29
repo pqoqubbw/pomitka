@@ -511,6 +511,25 @@ const unnamed = (
     : asked(role, reason);
 };
 
+const isClosedDialog = (
+  el: Element,
+  role: string,
+  ctx: RuleContext
+): boolean => {
+  const { height, width } = el.getBoundingClientRect();
+
+  return (
+    (role === "dialog" || role === "alertdialog") &&
+    height * width === 0 &&
+    el.childElementCount === 0 &&
+    !hasOwnText(el) &&
+    ctx.shadowRootOf(el) === null
+  );
+};
+
+const passedOver = (el: Element, role: string, ctx: RuleContext): boolean =>
+  skipped(el) || isClosedDialog(el, role, ctx);
+
 const showsLater = (el: Element): boolean => {
   const host = parentOf(el);
   const { opacity, pointerEvents } = getComputedStyle(el);
@@ -544,7 +563,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
     return null;
   }
 
-  if (skipped(el)) {
+  if (passedOver(el, role, ctx)) {
     return null;
   }
 

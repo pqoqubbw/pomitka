@@ -227,6 +227,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name` fails an icon button without a name that shows up only on hover. Screen readers read it all the time. An empty invisible button still gets a question.
 - `hover-content` no longer blames the main content of a page when its header slides back in.
 - `contrast` checks text again while the pointer is over it when the hover style changes no color, for example only `z-index` or an underline. An accordion header in Bootstrap kept its old answer after a click until the pointer left it.
+- `hidden-focus` and `focus-escape` know the focus guards of PrimeNG and PrimeVue, and `name` skips the empty host that PrimeNG leaves on the page for a closed dialog.
 - `contrast` knows a fade built from several masks that intersect, as Tailwind CSS 4 writes it, and leaves it out when a script lifts it at the ends of the scroll.
 
 ## 0.0.4 (2026-12-26)
