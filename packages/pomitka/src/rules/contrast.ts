@@ -18001,90 +18001,76 @@ const heightSet = (el: Element): boolean =>
   PIXELS.test(String(el.computedStyleMap().get("height")));
 
 const holdsSize = (el: Element): boolean => {
-  const { maxHeight, overflowY, position } = getComputedStyle(el);
+  const { display, position } = getComputedStyle(el);
 
   return (
-    OUT_OF_FLOW.has(position) ||
-    heightSet(el) ||
-    (overflowY !== "visible" && leadingNumber(maxHeight) === 0)
+    OUT_OF_FLOW.has(position) || (!display.startsWith("table") && heightSet(el))
   );
 };
 
-const mayGrow = (img: Element): img is HTMLImageElement => {
-  if (
-    !(img instanceof HTMLImageElement) ||
-    img.naturalWidth > 0 ||
-    img.getClientRects().length === 0 ||
-    (typeof img.computedStyleMap !== "function" && img.height > 1)
-  ) {
-    return false;
-  }
+const waitsForSource = (img: HTMLImageElement): boolean =>
+  !img.complete ||
+  (img.currentSrc === "" || img.currentSrc.startsWith("data:")
+    ? namesSource(img) ||
+      (img.parentElement?.localName === "picture" &&
+        [...img.parentElement.children].some(namesSource))
+    : false);
 
-  const { aspectRatio, visibility } = getComputedStyle(img);
+const mayGrow = (img: HTMLImageElement): boolean =>
+  waitsForSource(img) &&
+  Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN &&
+  img.getClientRects().length > 0 &&
+  (typeof img.computedStyleMap === "function" || img.height <= STAND_IN) &&
+  getComputedStyle(img).aspectRatio === "auto" &&
+  !holdsSize(img);
 
-  return aspectRatio === "auto" && visibility === "visible" && !holdsSize(img);
-};
-
-const pushes = (img: Element, box: Element): boolean => {
-  for (
-    let at = flatParentOf(img);
-    at !== null && at !== box;
-    at = flatParentOf(at)
-  ) {
+const holderOf = (img: Element): Element | null => {
+  for (let at = flatParentOf(img); at !== null; at = flatParentOf(at)) {
     if (holdsSize(at)) {
-      return false;
+      return at;
     }
   }
 
-  return true;
+  return null;
 };
 
-const newGrowing = (): Map<Node, readonly HTMLImageElement[]> => new Map();
+type Growing = ReadonlyMap<HTMLImageElement, Element | null>;
 
-const growingIn = (
-  root: Node,
-  ctx: RuleContext
-): readonly HTMLImageElement[] => {
+const newGrowing = (): Map<Node, Growing> => new Map();
+
+const growingIn = (root: Node, ctx: RuleContext): Growing => {
   const known = ctx.pass("contrast:growing", newGrowing);
   const growing =
-    known.get(root) ?? unloadedIn(root, ctx).filter((img) => mayGrow(img));
+    known.get(root) ??
+    new Map(
+      isRoot(root)
+        ? [...root.querySelectorAll("img")]
+            .filter(mayGrow)
+            .map((img) => [img, holderOf(img)])
+        : []
+    );
 
   known.set(root, growing);
 
   return growing;
 };
 
-const pushersOf = (
-  box: Element,
-  root: Node,
-  ctx: RuleContext
-): readonly HTMLImageElement[] => {
-  const known = ctx.pass("contrast:pushers", newGrowing);
-  const pushers =
-    known.get(box) ??
-    growingIn(root, ctx).filter(
-      (img) => (holdsFlat(box, img) || growsWith(box, img)) && pushes(img, box)
-    );
-
-  known.set(box, pushers);
-
-  return pushers;
-};
-
-const pusherOf = (
-  el: Element,
-  boxes: readonly Element[],
-  ctx: RuleContext
-): Element | null => {
+const pusherOf = (el: Element, ctx: RuleContext): Element | null => {
   const root = el.getRootNode();
+  const growing = growingIn(root, ctx);
 
-  for (const box of boxes) {
-    const pusher = pushersOf(box, root, ctx).find(
-      (img) => !heightSet(box) || precedes(img, el)
-    );
+  if (growing.size === 0) {
+    return null;
+  }
 
-    if (pusher !== undefined) {
-      return pusher;
+  const boxes = picturesOf(el, ctx);
+
+  for (const [img, holder] of growing) {
+    if (
+      (holder === null || holdsFlat(holder, el)) &&
+      boxes.some((box) => box.getRootNode() !== root || box.contains(img))
+    ) {
+      return img;
     }
   }
 
@@ -18098,7 +18084,7 @@ const NOT_LATER: Later = { beside: false, sections: [] };
 const movedBy = (el: Element, ctx: RuleContext): Later => {
   const unlaid = unlaidIn(ctx).filter((section) => !holdsFlat(section, el));
 
-  if (unlaid.length === 0 && growingIn(el.getRootNode(), ctx).length === 0) {
+  if (unlaid.length === 0) {
     return NOT_LATER;
   }
 
@@ -18116,20 +18102,14 @@ const movedBy = (el: Element, ctx: RuleContext): Later => {
     }
   }
 
-  const movesIn = (boxes: readonly Element[]): Element[] => {
-    const moving: Element[] = unlaid.filter((section) =>
+  const movesIn = (boxes: readonly Element[]): Element[] =>
+    unlaid.filter((section) =>
       boxes.some((box) => holdsFlat(box, section) || growsWith(box, section))
     );
-    const pusher = pusherOf(el, boxes, ctx);
-
-    return pusher === null ? moving : [...moving, pusher];
-  };
-
-  const near = movesIn(beside);
 
   return {
-    beside: near.length > 0,
-    sections: [...near, ...movesIn(picturesOf(el, ctx))],
+    beside: movesIn(beside).length > 0,
+    sections: movesIn([...beside, ...picturesOf(el, ctx)]),
   };
 };
 
@@ -18482,25 +18462,6 @@ const heldForFore = (el: Element, ctx: RuleContext): boolean => {
 const asked = (found: Finding | null): Finding | null =>
   found?.tier === "certain" ? unlaidOf(found) : found;
 
-const wakeOnLater = (
-  sections: readonly Element[],
-  el: Element,
-  ctx: RuleContext
-): string => {
-  let reason = GROWTH_REASON;
-
-  for (const section of sections) {
-    if (section instanceof HTMLImageElement) {
-      wakeOnLoad(section, el, ctx);
-    } else {
-      wakeOnShown(section, el, ctx);
-      reason = LAZY_REASON;
-    }
-  }
-
-  return reason;
-};
-
 const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
   letGo(el, ctx);
 
@@ -18523,11 +18484,19 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
       later.sections.length > 0 &&
       (later.beside || !failsAnywhere(el, ctx))
     ) {
-      return {
-        ...found,
-        reason: wakeOnLater(later.sections, el, ctx),
-        tier: "review",
-      };
+      for (const section of later.sections) {
+        wakeOnShown(section, el, ctx);
+      }
+
+      return asked(found);
+    }
+
+    const pusher = pusherOf(el, ctx);
+
+    if (pusher !== null && !failsAnywhere(el, ctx)) {
+      wakeOnLoad(pusher, el, ctx);
+
+      return { ...found, reason: GROWTH_REASON, tier: "review" };
     }
 
     const holder = unlaidFill(el, ctx);

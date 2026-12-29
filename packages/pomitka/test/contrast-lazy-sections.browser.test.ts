@@ -441,6 +441,7 @@ describe("contrast in a section the browser has not laid out yet", () => {
       "PICTURE",
       `${FULL_WIDTH}; padding: 4px; border: 1px solid`,
     ],
+    ["hidden until it loads", "PICTURE", `${FULL_WIDTH}; visibility: hidden`],
   ])(
     "asks about a white heading on a gradient while an image above it has no height yet, then passes it: %s",
     async (_, box, look) => {
@@ -464,6 +465,12 @@ describe("contrast in a section the browser has not laid out yet", () => {
       },
     ],
     [
+      "moves out of the gradient",
+      (img) => {
+        document.body.append(img);
+      },
+    ],
+    [
       "loses its address",
       (img) => {
         img.removeAttribute("src");
@@ -478,9 +485,11 @@ describe("contrast in a section the browser has not laid out yet", () => {
   ])(
     "asks about a white heading while an image above it loads, then fails it when the image %s",
     async (_, change) => {
+      const key = `photo-gone-${crypto.randomUUID()}-png`;
+
       document.body.innerHTML = HERO.replace(
         "PICTURE",
-        `<div><div><img alt="" src="/__pomitka/hold/photo-gone-${crypto.randomUUID()}-png" style="${FULL_WIDTH}"></div></div>`
+        `<div><div><img alt="" src="/__pomitka/hold/${key}" style="${FULL_WIDTH}"></div></div>`
       );
 
       engine = await audit("aa", [contrast]);
@@ -495,6 +504,8 @@ describe("contrast in a section the browser has not laid out yet", () => {
       await twoFrames();
       await settle(engine);
 
+      await fetch(`/__pomitka/release/${key}`);
+
       expect([before, tiers()]).toStrictEqual([
         ["t:review"],
         [REPLAYS ? "t:certain" : "t:review"],
@@ -502,16 +513,88 @@ describe("contrast in a section the browser has not laid out yet", () => {
     }
   );
 
-  it("asks about a white heading while a lazy script has not set the address of the image above it", async () => {
-    document.body.innerHTML = HERO.replace(
-      "PICTURE",
-      `<img class="lazyload" alt="" data-src="/photo.png" style="${FULL_WIDTH}">`
-    );
+  const LAZY_IMAGE = `<img class="lazyload" alt="" data-src="/photo.png" style="${FULL_WIDTH}">`;
 
+  it.each<[string, string]>([
+    ["right above it", HERO.replace("PICTURE", LAZY_IMAGE)],
+    [
+      "that shows a pixel for now",
+      HERO.replace(
+        "PICTURE",
+        LAZY_IMAGE.replace(
+          "data-src",
+          'src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-src'
+        ).replace("width: 400px", "max-width: 100%")
+      ),
+    ],
+    [
+      "in a picture",
+      HERO.replace(
+        "PICTURE",
+        `<picture><source data-srcset="/photo.webp">${LAZY_IMAGE.replace('data-src="/photo.png"', "")}</picture>`
+      ),
+    ],
+    [
+      "in one panel with it that fills a section of fixed height",
+      `<section style="position: relative; height: 600px; ${SKY}"><div style="position: absolute; inset: 0; padding: 60px 40px">${LAZY_IMAGE}${HEADING}</div></section>`,
+    ],
+    [
+      "below it in a section that centers both",
+      `<section style="display: flex; flex-direction: column; justify-content: center; height: 600px; background: linear-gradient(rgb(0, 79, 153) 25%, rgb(0, 196, 255) 45%)">${HEADING}${LAZY_IMAGE}</section>`,
+    ],
+  ])(
+    "asks about a white heading while a lazy script has not set the address of an image %s",
+    async (_, page) => {
+      document.body.innerHTML = page;
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect(tiers()).toStrictEqual(["t:review"]);
+    }
+  );
+
+  it("fails a white heading once the image a lazy script loads above it is broken", async () => {
+    document.body.innerHTML = HERO.replace("PICTURE", LAZY_IMAGE);
     engine = await audit("aa", [contrast]);
     await settle(engine);
 
-    expect(tiers()).toStrictEqual(["t:review"]);
+    const before = tiers();
+
+    document
+      .querySelector("img")
+      ?.setAttribute("src", "/__pomitka/none/photo.png");
+
+    await expect
+      .poll(async () => {
+        await engine?.flushNow();
+
+        return [before, tiers()];
+      })
+      .toStrictEqual([["t:review"], [REPLAYS ? "t:certain" : "t:review"]]);
+  });
+
+  it("wakes two engines that wait for the same image", async () => {
+    document.body.innerHTML = HERO.replace("PICTURE", LAZY_IMAGE);
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const second = await audit("aa", [contrast]);
+
+    await settle(second);
+    document.querySelector("img")?.remove();
+    await twoFrames();
+    await settle(engine);
+    await settle(second);
+
+    const seen = [engine, second].map((run) =>
+      [...run.issues.values()].map(({ tier }) => tier)
+    );
+
+    second.stop();
+
+    const last = REPLAYS ? "certain" : "review";
+
+    expect(seen).toStrictEqual([[last], [last]]);
   });
 
   it.each<[string, string, string]>([
@@ -531,19 +614,14 @@ describe("contrast in a section the browser has not laid out yet", () => {
       FULL_WIDTH,
     ],
     [
-      "an image below the heading in a box of fixed height",
-      HERO.replace("PICTURE", "")
-        .replace("padding:", "height: 200px; padding:")
-        .replace("</h2>", "</h2>PICTURE"),
+      "an image in a box of fixed height away from the text",
+      HERO.replace("PICTURE", '<div style="height: 2px">PICTURE</div>'),
       "display: block; width: 10px",
     ],
     [
-      "an image in a closed panel",
-      HERO.replace(
-        "PICTURE",
-        '<div style="max-height: 0; overflow: hidden">PICTURE</div>'
-      ),
-      "display: block; width: 10px",
+      "gray words on a light layer",
+      `<style>.c { position: relative } .c::before { content: ""; position: absolute; inset: 0; background: linear-gradient(white, rgb(244, 244, 244)) } .c > * { position: relative }</style><div class="c">PICTURE<p id="t" style="color: rgb(187, 187, 187)">Gray words</p></div>`,
+      FULL_WIDTH,
     ],
     [
       "every tone too light",
@@ -561,7 +639,8 @@ describe("contrast in a section the browser has not laid out yet", () => {
   ])(
     "fails a white heading at once while an image loads: %s",
     async (_, page, look) => {
-      const tier = REPLAYS || !page.includes(SKY) ? "t:certain" : "t:review";
+      const styled = !page.includes(SKY) && !page.includes("::before");
+      const tier = REPLAYS || styled ? "t:certain" : "t:review";
 
       await expect(withImage(page, look)).resolves.toStrictEqual([
         [tier],
@@ -569,20 +648,6 @@ describe("contrast in a section the browser has not laid out yet", () => {
       ]);
     }
   );
-
-  it("fails a white heading at once while an image loads in a box of fixed height, in browsers that tell a set height", async () => {
-    const page = HERO.replace(
-      "PICTURE",
-      '<div style="height: 2px">PICTURE</div>'
-    );
-    const [before] = await withImage(page, "display: block; width: 10px");
-
-    expect(before).toStrictEqual([
-      REPLAYS && "computedStyleMap" in Element.prototype
-        ? "t:certain"
-        : "t:review",
-    ]);
-  });
 
   it("fails light words above a section on screen that a decoration hangs out of", async () => {
     document.body.innerHTML = `<div style="position: relative; background: linear-gradient(rgb(255, 255, 255), rgb(241, 245, 249))">${WORDS}

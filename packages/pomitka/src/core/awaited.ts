@@ -20,7 +20,9 @@ const nudged = (el: Element, ctx: RuleContext): boolean => {
   }
 };
 
-const LOADING = new WeakMap<Element, Map<Element, WeakRef<RuleContext>>>();
+type Asked = { ctx: WeakRef<RuleContext>; text: Element };
+
+const LOADING = new WeakMap<Element, Asked[]>();
 
 const WAKES = new WeakMap<Element, () => void>();
 
@@ -39,12 +41,16 @@ const wakeOn = (
   const waiting = LOADING.get(from);
 
   if (waiting !== undefined) {
-    waiting.set(el, new WeakRef(ctx));
+    if (
+      !waiting.some((asked) => asked.text === el && asked.ctx.deref() === ctx)
+    ) {
+      waiting.push({ ctx: new WeakRef(ctx), text: el });
+    }
 
     return;
   }
 
-  const texts = new Map([[el, new WeakRef(ctx)]]);
+  const texts: Asked[] = [{ ctx: new WeakRef(ctx), text: el }];
   const ref = new WeakRef(from);
 
   const wake = (): void => {
@@ -56,7 +62,7 @@ const wakeOn = (
     WAKES.delete(from);
     AWAITED.delete(ref);
 
-    for (const [text, asked] of texts) {
+    for (const { ctx: asked, text } of texts) {
       const live = asked.deref();
 
       if (live !== undefined) {
@@ -100,7 +106,9 @@ const wakeLeft = (records: readonly MutationRecord[]): void => {
     }
   }
 
-  if (records.every(({ removedNodes }) => removedNodes.length === 0)) {
+  const removed = records.flatMap(({ removedNodes }) => [...removedNodes]);
+
+  if (removed.length === 0) {
     return;
   }
 
@@ -109,7 +117,10 @@ const wakeLeft = (records: readonly MutationRecord[]): void => {
 
     if (from === undefined) {
       AWAITED.delete(ref);
-    } else if (!from.isConnected) {
+    } else if (
+      !from.isConnected ||
+      removed.some((node) => node.contains(from))
+    ) {
       WAKES.get(from)?.();
     }
   }
