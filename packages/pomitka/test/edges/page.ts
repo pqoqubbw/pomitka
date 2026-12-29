@@ -1097,6 +1097,12 @@ const PLACEHOLDER: readonly EdgeCase[] = [
     why: "right-to-left text can overflow into the left padding",
   },
   {
+    expect: { "#a": "certain", "#b": "review" },
+    html: '<style>input::placeholder { color: #aaa; } main { position: relative; width: 400px; height: 120px; background: #fff } main > div { position: absolute; inset: 0; z-index: 45; pointer-events: none } main > div::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 1px; background: #999 } #c::before { width: 80px }</style><main><input id="a" aria-label="Search" placeholder="search" style="margin:20px;width:200px;height:32px"><div></div></main><main><input id="b" aria-label="Search" placeholder="search" style="margin:20px;width:200px;height:32px"><div id="c"></div></main>',
+    name: "coss.com search field under a page frame that draws a line at each side",
+    why: "the frame paints only its lines, which stay clear of the first field and cross the second, 2.32:1",
+  },
+  {
     expect: { "#a": "certain" },
     html: '<style>#a::placeholder { color: #aaa; }</style><div style="height:60px;background:#000;color:#fff;position:relative;z-index:1">Free delivery on every order today</div><div style="position:relative;z-index:100;margin-top:-35px;padding:10px;background:#fff"><input id="a" aria-label="Search" placeholder="search" style="background:#f2f2f2;width:200px;height:32px"></div>',
     name: "districenter.fr search field in a header that slides over the promo bar",

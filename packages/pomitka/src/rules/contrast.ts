@@ -92,6 +92,7 @@ import { wakeInMiddle } from "../core/entering";
 import { epochMemo, inEpoch, indexIn, sliceIn } from "../core/epoch";
 import { eraOf } from "../core/era";
 import { fadedBy, maskOver, sheetOver } from "../core/fade";
+import type { FadeSheet } from "../core/fade";
 import {
   boundsOf as boxAround,
   filledBox,
@@ -13424,20 +13425,56 @@ const floorOf = (
     : { floor: null, group, inner: { floor, scope } };
 };
 
+const linesAside = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  if (
+    node.namespaceURI === SVG_NS ||
+    style.filter !== "none" ||
+    glassy(style) ||
+    paintsBox(style) ||
+    outlines(style) ||
+    MEDIA_TAGS.has(tagOf(node)) ||
+    hasOwnText(node) ||
+    !mayHavePseudos(node, ctx)
+  ) {
+    return false;
+  }
+
+  const drawn = paintedPseudos(node);
+  const reach = pseudoReach(node);
+
+  return (
+    drawn.every(
+      ({ animationName, position }) =>
+        animationName === "none" && position === "absolute"
+    ) &&
+    drawn.length === reach.length &&
+    reach.every((rect) => !intersects(rect, text))
+  );
+};
+
 const underOwnFloor = (
   el: Element,
   text: DOMRect,
   chain: readonly Element[],
   ctx: RuleContext
-): Harmless | null => {
+): Harmless => {
   const { floor } = floorOf(chain, text, ctx);
 
-  return floor === null
-    ? null
-    : (node) =>
-        sunkUnder(node, floor) &&
-        !paintsAbove(node, el) &&
-        barePseudos(node, ctx);
+  return (node, style, shadow, away, spill, at) =>
+    (!shadow &&
+      !away &&
+      spill === undefined &&
+      at === undefined &&
+      linesAside(node, style, text, ctx)) ||
+    (floor !== null &&
+      sunkUnder(node, floor) &&
+      !paintsAbove(node, el) &&
+      barePseudos(node, ctx));
 };
 
 const floorsIn = (
@@ -18191,7 +18228,7 @@ const staysOut = (el: Element, read: Finding, ctx: RuleContext): boolean =>
   (read.tier === "review" && shutFor(el, ctx)) || waitsPast(el, read, ctx);
 
 const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
-  if (flatClosestOf(el, SILENT) !== null) {
+  if (flatClosestOf(el, SILENT) !== null && !isVeil(el, ctx)) {
     return null;
   }
 
@@ -19189,7 +19226,7 @@ const UNDER_MASK: ReadonlySet<string> = new Set([
 
 const underOnly = (
   el: Element,
-  sheet: Element,
+  { el: sheet, pseudo }: FadeSheet,
   ctx: RuleContext
 ): Element | null => {
   const extent = textExtent(el);
@@ -19197,7 +19234,7 @@ const underOnly = (
     el,
     extent.width > 0 ? extent : rectOf(el, ctx),
     ctx,
-    (node) => sheet.contains(node),
+    (node) => (pseudo ? node === sheet : sheet.contains(node)),
     true,
     true
   );

@@ -264,6 +264,7 @@ describe("the first row under a sticky bar of its list", () => {
     ["a fade hangs from the bar", `<style>${FADE}</style>`, "", "", ""],
     ["a menu opens below the bar", "", MENU, "", ""],
     ["the bar holds a taller block", "", TALL, "", ""],
+    ["the bar is blurred", "", "", "", "background: #111; filter: blur(4px)"],
     [
       "an offset lifts the rows",
       "",

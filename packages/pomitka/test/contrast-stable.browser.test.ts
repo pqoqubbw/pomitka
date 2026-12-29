@@ -742,28 +742,37 @@ describe("contrast decided without the viewport", () => {
     );
   });
 
-  it("leaves icons and placeholders behind a dimming layer to one question about the layer, and judges them once it closes (bits-ui.com)", async () => {
-    document.body.innerHTML = `<main style="height:2000px;background:#fff"><p>Read the docs</p><button id="copy" aria-label="Copy" style="border:0;background:none;color:#ccc"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M2 2h16v16H2z"/></svg></button><input id="find" type="text" aria-label="Find" placeholder="Search" style="font:16px/24px sans-serif;border:1px solid #555;background:#fff"><style>#find::placeholder{color:#aaa;opacity:1}</style></main><div id="veil" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.8)"></div>`;
+  it.each([
+    ["a dimming layer (bits-ui.com)", ""],
+    ["a dimming layer that screen readers skip", 'aria-hidden="true"'],
+  ])(
+    "leaves icons and placeholders to one question about %s, and judges them once it closes",
+    async (_name, attrs) => {
+      document.body.innerHTML = `<main style="height:2000px;background:#fff"><p>Read the docs</p><button id="copy" aria-label="Copy" style="border:0;background:none;color:#ccc"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M2 2h16v16H2z"/></svg></button><input id="find" type="text" aria-label="Find" placeholder="Search" style="font:16px/24px sans-serif;border:1px solid #555;background:#fff"><style>#find::placeholder{color:#aaa;opacity:1}</style></main><div id="veil" ${attrs} style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.8)"></div>`;
 
-    const engine = await audit("aa", [
-      contrast,
-      nonTextContrast,
-      placeholderContrast,
-    ]);
+      const engine = await audit("aa", [
+        contrast,
+        nonTextContrast,
+        placeholderContrast,
+      ]);
 
-    engines.push(engine);
-    await settle(engine);
+      engines.push(engine);
+      await settle(engine);
 
-    const open = snapshot(engine);
+      const open = snapshot(engine);
 
-    document.querySelector("#veil")?.remove();
-    await settle(engine);
+      document.querySelector("#veil")?.remove();
+      await settle(engine);
 
-    expect([open, snapshot(engine)]).toStrictEqual([
-      [`veil:contrast:review:${VEIL_REASON}`],
-      ["copy:non-text-contrast:certain:", "find:placeholder-contrast:certain:"],
-    ]);
-  });
+      expect([open, snapshot(engine)]).toStrictEqual([
+        [`veil:contrast:review:${VEIL_REASON}`],
+        [
+          "copy:non-text-contrast:certain:",
+          "find:placeholder-contrast:certain:",
+        ],
+      ]);
+    }
+  );
 
   it("skips raised text under a modal dialog that dims the page (bugbug.io)", async () => {
     document.body.innerHTML = `<dialog id="consent" style="position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none"><div style="position:fixed;left:300px;top:100px;width:200px;z-index:2;background:#fff"><p id="faint" style="${TEXT}color:#aaa">Cookies</p></div><div style="position:fixed;inset:0;z-index:1;background:#000;opacity:.75"></div></dialog><section style="background:url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7)"><p id="raised" style="${TEXT}position:relative;color:#999;background:none">Trusted by teams</p></section>`;

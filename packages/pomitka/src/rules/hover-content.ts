@@ -155,9 +155,9 @@ const partsIn = (el: Element): Element[] => {
     return [...el.shadowRoot.children];
   }
 
-  const given = el instanceof HTMLSlotElement ? el.assignedElements() : [];
-
-  return given.length > 0 ? given : [...el.children];
+  return el instanceof HTMLSlotElement && el.assignedNodes().length > 0
+    ? el.assignedElements()
+    : [...el.children];
 };
 
 const isDrawn = ({ height, width }: DOMRect): boolean =>
@@ -169,8 +169,9 @@ const wordsOf = (el: Element): DOMRect[] => {
   }
 
   const range = DOC.createRange(el.ownerDocument);
+  const given = el instanceof HTMLSlotElement ? el.assignedNodes() : [];
 
-  return [...el.childNodes].flatMap((node) => {
+  return (given.length > 0 ? given : [...el.childNodes]).flatMap((node) => {
     if (node.nodeType !== Node.TEXT_NODE) {
       return [];
     }

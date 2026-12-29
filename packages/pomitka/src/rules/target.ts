@@ -2535,7 +2535,7 @@ const besideLarger = (t: Entry, limit: number): string | null => {
 };
 
 const STEPPER_REASON =
-  "it steps the number in the field beside it, and typing the number there does the same";
+  "it may step the number in the field beside it, and typing the number there does the same";
 
 const NUMBER_FIELD =
   ':is(input[type="number" i], input[role="spinbutton" i]):not([readonly], :disabled)';

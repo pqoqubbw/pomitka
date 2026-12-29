@@ -7547,6 +7547,7 @@ const paintsInBar = (node: Element, bar: Element): boolean => {
   const own = bar.getBoundingClientRect();
 
   return (
+    [bar, node].every((el) => inertFilter(getComputedStyle(el).filter)) &&
     staysIn(node.getBoundingClientRect(), own) &&
     pseudoReach(node).every((box) => staysIn(box, own))
   );

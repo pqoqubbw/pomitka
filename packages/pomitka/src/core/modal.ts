@@ -182,6 +182,18 @@ const speaksItself = (el: Element): boolean =>
 const saysNothing = (el: Element): boolean =>
   el.childElementCount === 0 && !speaksItself(el) && !matchesOf(el, FOCUSABLE);
 
+const fillsPage = (el: Element): boolean => {
+  const { bottom, left, right, top } = el.getBoundingClientRect();
+
+  return (
+    top <= 0 &&
+    left <= 0 &&
+    right >= innerWidth &&
+    bottom >= innerHeight &&
+    (speaksItself(el) || el.querySelector(FOCUSABLE) !== null)
+  );
+};
+
 const hidesPage = (kept: readonly Element[]): boolean => {
   let hidden = false;
 
@@ -202,7 +214,7 @@ const hidesPage = (kept: readonly Element[]): boolean => {
 
     return (
       saysNothing(el) ||
-      isLifted(el) ||
+      (isLifted(el) && !fillsPage(el)) ||
       (!speaksItself(el) &&
         !matchesOf(el, FOCUSABLE) &&
         el.childElementCount > 0 &&

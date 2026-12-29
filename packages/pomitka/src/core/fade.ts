@@ -53,7 +53,7 @@ const erasesTo = (style: CSSStyleDeclaration): Rgba | null => {
   return clear ? solid : null;
 };
 
-type Sheet = { box: DOMRect; el: Element; tone: Rgba };
+type FadeSheet = { box: DOMRect; el: Element; pseudo: boolean; tone: Rgba };
 
 const heldBy = (el: Element): Element => {
   let at = el;
@@ -86,12 +86,17 @@ const pseudoBox = (el: Element, style: CSSStyleDeclaration): DOMRect => {
   );
 };
 
-const sheetsAt = (el: Element): Sheet[] => {
-  const sheets: Sheet[] = [];
+const sheetsAt = (el: Element): FadeSheet[] => {
+  const sheets: FadeSheet[] = [];
   const own = erasesTo(getComputedStyle(el));
 
   if (own !== null) {
-    sheets.push({ box: el.getBoundingClientRect(), el, tone: own });
+    sheets.push({
+      box: el.getBoundingClientRect(),
+      el,
+      pseudo: false,
+      tone: own,
+    });
   }
 
   for (const pseudo of PSEUDOS) {
@@ -99,7 +104,7 @@ const sheetsAt = (el: Element): Sheet[] => {
     const tone = NO_CONTENT.has(style.content) ? null : erasesTo(style);
 
     if (tone !== null) {
-      sheets.push({ box: pseudoBox(el, style), el, tone });
+      sheets.push({ box: pseudoBox(el, style), el, pseudo: true, tone });
     }
   }
 
@@ -120,9 +125,9 @@ const childrenOf = (el: Element): Element[] => {
   return children;
 };
 
-const newSheets = (): Map<Element, readonly Sheet[]> => new Map();
+const newSheets = (): Map<Element, readonly FadeSheet[]> => new Map();
 
-const sheetsIn = (host: Element, ctx: RuleContext): readonly Sheet[] => {
+const sheetsIn = (host: Element, ctx: RuleContext): readonly FadeSheet[] => {
   const known = ctx.slice("fade:sheets", newSheets);
   const sheets =
     known.get(host) ??
@@ -161,7 +166,7 @@ const meets = (one: DOMRect, other: DOMRect): boolean =>
 
 const SCROLLS = /auto|scroll/u;
 
-const sheetOver = (el: Element, ctx: RuleContext): Element | null => {
+const sheetOver = (el: Element, ctx: RuleContext): FadeSheet | null => {
   let box = el.getBoundingClientRect();
   let ground: Rgba | null = null;
   let host = flatParentOf(el);
@@ -175,7 +180,7 @@ const sheetOver = (el: Element, ctx: RuleContext): Element | null => {
         ground ??= groundOf(el);
 
         if (alike(sheet.tone, ground)) {
-          return sheet.el;
+          return sheet;
         }
       }
     }
@@ -241,4 +246,5 @@ const fadedBy = (el: Element): Element | null => {
   return range !== null && range.lo < WHOLE ? mask : null;
 };
 
+export type { FadeSheet };
 export { fadedBy, maskOver, sheetOver };

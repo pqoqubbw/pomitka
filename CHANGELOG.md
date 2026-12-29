@@ -216,10 +216,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `aria-children` looks through a custom tag whose script hasn't loaded to the items in it, and asks about one that may set its own role.
 - `image-alt` asks about an image role and a label that sit on a `<slot>`, because browsers may ignore them there.
 - `hover-content` judges a tooltip by the words in it. It finds words in `display: contents` boxes and slots too. In Carbon an empty wrapper stays on the page after the tooltip closes, and it was reported as open after Escape. An icon that is drawn with lines no longer gets the finding instead of its button.
-- `target` asks about a small plus and minus pair beside a number field, and about the arrow in a group with its combobox, instead of failing them, because WCAG accepts a small target when typing the number does the same.
+- `target` asks about a small plus and minus pair beside a number field instead of failing it, because WCAG accepts a small target when typing the number does the same. It also asks about the arrow in a group with its combobox, because the combobox may open the same list.
 - `skip-link-target` leaves out links to a route, such as `#core/components/card`, when the page has at least three of them and no element carries such an id.
 - `contrast` passes see-through text and layers whose stated colors add up to the needed ratio. It asked about many of them because the screen rounds each blended color.
-- `non-text-contrast` and `placeholder-contrast` wait while a layer dims the page. `contrast` asks once about that layer, and icons and placeholders get their answer when it closes.
+- `non-text-contrast` and `placeholder-contrast` wait while a layer dims the page. `contrast` asks once about that layer, also when screen readers skip it, and icons and placeholders get their answer when it closes.
 - `field-boundary` skips the invisible field that lies over the boxes of a one-time code.
 
 ## 0.0.4 (2026-12-26)

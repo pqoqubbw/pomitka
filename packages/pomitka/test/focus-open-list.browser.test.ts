@@ -86,6 +86,10 @@ describe("hidden-focus behind an open layer", () => {
       `<div style="position: relative"><i data-tabster-dummy tabindex="0" aria-hidden="true" style="position: fixed; width: 1px; height: 1px; opacity: 0.001"></i><button id="animal">Save</button></div>`,
     ],
     [
+      "a cookie banner over an app laid out as a fixed shell",
+      '<div style="position: fixed; inset: 0"><a href="/inbox">Inbox</a></div><div role="dialog" aria-label="Cookies" style="position: fixed; bottom: 0"><button id="animal">Accept</button></div>',
+    ],
+    [
       "an open combobox in the page",
       '<label for="animal">City</label><input id="animal" role="combobox" aria-expanded="true" aria-controls="cities"><ul id="cities" role="listbox" aria-label="Cities"><li role="option">Rome</li></ul>',
     ],

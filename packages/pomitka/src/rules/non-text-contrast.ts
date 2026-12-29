@@ -3728,6 +3728,14 @@ const hiddenInputVisual = (
 
 const WORDS = /\p{N}|\p{L}.*\p{L}/u;
 
+const ZERO_LENGTHS = [
+  "marginLeft",
+  "marginRight",
+  "paddingLeft",
+  "paddingRight",
+  "textIndent",
+] as const;
+
 const fitsInside = (
   el: Element,
   text: string,
@@ -3738,7 +3746,11 @@ const fitsInside = (
   if (
     context === null ||
     style.position !== "static" ||
-    style.float !== "none"
+    style.float !== "none" ||
+    style.transform !== "none" ||
+    style.translate !== "none" ||
+    style.opacity !== "1" ||
+    ZERO_LENGTHS.some((side) => leadingNumber(style[side]) !== 0)
   ) {
     return false;
   }

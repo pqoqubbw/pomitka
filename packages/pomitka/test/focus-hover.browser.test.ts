@@ -476,6 +476,38 @@ describe("live hover content check", () => {
       .toStrictEqual(["trigger:hover-content:certain:hoverable"]);
   });
 
+  it("asks about a tooltip whose words come into its slot as plain text", async () => {
+    const current = await run(
+      `${PAGE}<div id="host">more about this</div>${LANDING}`
+    );
+    const host = element("#host");
+    const root = host.attachShadow({ mode: "open" });
+
+    root.innerHTML = `<style>#tip { display: none } .open #tip { display: block }</style><div id="box">${TRIGGER}<div id="tip" role="tooltip" style="position: absolute; left: 20px; top: 90px; width: 200px"><slot></slot></div></div>`;
+
+    const box = root.querySelector("#box");
+    const trigger = root.querySelector("#trigger");
+
+    trigger?.addEventListener("pointerenter", () => {
+      box?.setAttribute("class", "open");
+    });
+
+    trigger?.addEventListener("pointerleave", () => {
+      box?.removeAttribute("class");
+    });
+
+    await userEvent.hover(
+      element("#host").shadowRoot?.querySelector("#trigger") ?? host
+    );
+
+    await wait(NOTICED_MS);
+    await userEvent.hover(element("#landing"));
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:review:hoverable"]);
+  });
+
   it("accepts a tooltip that covers nothing and ignores escape", async () => {
     const current = await run(TRIGGER);
 
