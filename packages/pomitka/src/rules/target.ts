@@ -31,6 +31,7 @@ import {
 } from "../core/el";
 import { escapeOf, holds } from "../core/holds";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
+import { recheckLater } from "../core/later";
 import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import { CHANGED_REASON } from "../core/reasons";
@@ -2170,6 +2171,7 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
 };
 
 type Fold = {
+  rested?: number | undefined;
   state: "closed" | "folded" | "open";
   width: number;
   y: number;
@@ -2275,10 +2277,30 @@ const squeezedOut = (link: Element, ctx: RuleContext): boolean => {
   return false;
 };
 
-const unfolding = (link: Element, ctx: RuleContext): boolean =>
-  pinOf(link, ctx)
-    ?.getAnimations({ subtree: true })
-    .some(({ playState }) => playState === "running") === true;
+const REST_MS = 2000;
+
+const stillFolded = (fold: Fold, ctx: RuleContext): boolean => {
+  if (window.scrollY > fold.y) {
+    fold.rested = undefined;
+
+    return true;
+  }
+
+  const now = performance.now();
+  const since = now - (fold.rested ?? Number.NEGATIVE_INFINITY);
+
+  if (since >= REST_MS && since < REST_MS * 2) {
+    return false;
+  }
+
+  if (since >= REST_MS) {
+    fold.rested = now;
+  }
+
+  recheckLater(ctx, REST_MS);
+
+  return true;
+};
 
 const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
   const { links, twins } = foldsOf(ctx);
@@ -2306,8 +2328,8 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
   }
 
   if (
-    window.scrollY <= fold.y &&
-    (fold.state === "open" || !unfolding(link, ctx))
+    (fold.state === "open" && window.scrollY <= fold.y) ||
+    (fold.state === "folded" && !stillFolded(fold, ctx))
   ) {
     fold.state = "closed";
   }

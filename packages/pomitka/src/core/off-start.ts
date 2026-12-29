@@ -18,7 +18,7 @@ const offStart = (el: Element, rects: readonly DOMRect[]): boolean => {
   for (let at = flatParentOf(el); at && at !== root; at = flatParentOf(at)) {
     const style = getComputedStyle(at);
 
-    if (holds(free, style)) {
+    if (style.display !== "contents" && holds(free, style)) {
       const rides = !viewportFlow(at);
 
       free = escapeOf(style);
@@ -29,7 +29,7 @@ const offStart = (el: Element, rects: readonly DOMRect[]): boolean => {
 
   const win = DOC.defaultView(el.ownerDocument) ?? window;
 
-  if (free !== "fixed") {
+  if (holds(free, getComputedStyle(root))) {
     x += win.scrollX;
     y += win.scrollY;
   }

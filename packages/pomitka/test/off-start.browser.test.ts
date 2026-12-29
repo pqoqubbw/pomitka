@@ -44,6 +44,13 @@ describe("content before the start of the page", () => {
       [],
     ],
     [
+      "waits above a panel with a boxless wrapper in it",
+      panel(
+        `<div style="display: contents; position: relative">${link("position: absolute; top: -200px; left: 0")}</div>`
+      ),
+      [],
+    ],
+    [
       "waits far to the left inside its panel",
       panel(link("position: absolute; left: -9999px")),
       [],
