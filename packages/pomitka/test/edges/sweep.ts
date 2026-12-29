@@ -94,8 +94,34 @@ const ACT_5C01EA =
 
 const ARIA_ALLOWED: EdgeCase[] = [
   edge(
+    "the same false state through a menu (vuetifyjs.com, react-bootstrap.github.io)",
+    '<div><a id="z" href="#" hidden aria-selected="false">x</a><a id="a" href="#" aria-selected="false">x</a><a id="b" href="#" aria-selected="false">x</a><a id="c" href="#" aria-selected="true">x</a><a id="d" href="#" aria-expanded="false" role="button" aria-selected="false">x</a></div><div><a id="e" href="#" aria-selected="false">x</a><a id="f" href="#" aria-selected="false">x</a></div>',
+    {
+      "#a": "review",
+      "#b": "none",
+      "#c": "certain",
+      "#d": "review",
+      "#e": "review",
+      "#f": "none",
+      "#z": "none",
+    },
+    "one question per role and parent is enough, on the first item people see, but every sure failure is reported"
+  ),
+  edge(
+    "the same false state on every day of a calendar (primevue.dev)",
+    '<table><tr><td><span id="a" aria-selected="false">1</span></td><td><span id="b" aria-selected="false">2</span></td></tr><tr><td><span id="c" aria-selected="false">8</span></td><td><span id="d" aria-selected="true">9</span></td></tr></table>',
+    { "#a": "review", "#b": "none", "#c": "none", "#d": "certain" },
+    "one question per table"
+  ),
+  edge(
+    "the state moved to the first item",
+    '<div><a id="a" href="#" aria-selected="true">x</a><a id="b" href="#" aria-selected="false">x</a></div>',
+    { "#a": "certain", "#b": "none" },
+    "the sure failure already shows the attribute, and the answer is the same whichever item was selected first"
+  ),
+  edge(
     "expanded state on tags that are generic where they stand (sura.co)",
-    '<section id="a" aria-expanded="true"><button>Open</button></section><article><header id="b" aria-expanded="true">x</header><footer id="c" aria-selected="true">x</footer></article><section id="d" aria-expanded="false">x</section>',
+    '<section id="a" aria-expanded="true"><button>Open</button></section><article><header id="b" aria-expanded="true">x</header><footer id="c" aria-selected="true">x</footer></article><div><section id="d" aria-expanded="false">x</section></div>',
     { "#a": "certain", "#b": "certain", "#c": "certain", "#d": "review" },
     "ARIA in HTML: a section without a name and a header or footer inside sectioning content are generic, and ARIA 1.2 gives generic only global attributes"
   ),

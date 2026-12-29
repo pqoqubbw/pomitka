@@ -6,7 +6,7 @@ import {
   roleOf,
 } from "../core/aria";
 import { describe, isAriaHidden, isRendered, tagOf } from "../core/dom";
-import { attrOf, hasAttrOf, parentOf } from "../core/el";
+import { attrOf, closestOf, hasAttrOf, parentOf } from "../core/el";
 import { FIELD_TAGS, PRESENTATIONAL, VOWEL } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
@@ -155,6 +155,36 @@ const unsupportedOf = (
   return { hard, soft };
 };
 
+const holderOf = (el: Element): Element | null =>
+  closestOf(el, "table") ?? parentOf(el);
+
+const repeats = (
+  el: Element,
+  role: string,
+  names: readonly string[]
+): boolean => {
+  const holder = holderOf(el);
+
+  if (holder === null) {
+    return false;
+  }
+
+  for (const twin of holder.querySelectorAll(
+    tagOf(el) + names.map((name) => `[${name}]`).join("")
+  )) {
+    if (
+      holderOf(twin) === holder &&
+      roleFor(twin) === role &&
+      !isAriaHidden(twin) &&
+      isRendered(twin)
+    ) {
+      return twin !== el;
+    }
+  }
+
+  return false;
+};
+
 const check = (el: Element): Finding | null => {
   if (!el.hasAttributes() || tagOf(el).includes("-")) {
     return null;
@@ -186,6 +216,10 @@ const check = (el: Element): Finding | null => {
           rule: RULE_ID,
           tier: "review",
         };
+  }
+
+  if (hard.length === 0 && repeats(el, role, soft)) {
+    return null;
   }
 
   const source = ROLELESS_TAGS.has(role) ? "ARIA in HTML" : "WAI-ARIA 1.2";

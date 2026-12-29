@@ -243,6 +243,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `aria-prohibited` stays quiet about the label of a region without a name, because `container-name` already reports it.
 - Text in a page that scrolls inside its own shell no longer gets a contrast question because of a sticky column beside it.
 - A fixed layer cut by `clip-path: polygon()` counts as cover only where the shape is, and a size container around a fixed layer no longer hides where that layer sits.
+- `aria-allowed` asks once per list, menu or table when every item has the same unsupported attribute set to `false`. The Vuetify docs got a question for each link of their sidebar before.
 
 ## 0.0.4 (2026-12-26)
 
