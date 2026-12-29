@@ -889,10 +889,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "its first letters are on screen",
   },
   {
-    expect: { "#in": "review", "#t": "certain" },
+    expect: { "#in": "certain", "#t": "certain" },
     html: `<div style="background:#fff;padding:20px;height:100vh;box-sizing:border-box"><p id="t" style="margin:0;width:200px;font:16px/24px Arial;color:#bbb">Reports are ready</p><p id="in" style="position:absolute;right:10px;top:calc(100vh - 50px);margin:0;font:16px/24px Arial;color:#bbb">Soon</p></div><div style="position:fixed;inset:0;clip-path:inset(calc(100% - 84px) 0 0 calc(100% - 84px));background:linear-gradient(#111,#eee)"></div>`,
     name: "text under a full-page layer cut to its corner, the heroui.com chat frame",
-    why: "only 84 px of the layer show, so it lies over the corner alone",
+    why: "only 84 px of the layer show, and a widget that small is no cover",
   },
   {
     expect: { "#t": "none" },

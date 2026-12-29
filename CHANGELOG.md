@@ -251,6 +251,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` measures a fixed layer after its `clip-path`. A chat widget that fills the screen and is cut down to its button in the corner, as on heroui.com, no longer puts a question on the code that scrolls past it.
 - A closed menu parked outside the page gets no contrast questions until it opens. On a phone the Cloudscape docs had about 100 of them.
 - Text in a list that scrolls inside a rounded dialog or drawer is no longer asked about when it stays clear of the rounded corners.
+- Text behind an opaque menu that fills the screen gets no contrast questions while the menu is open and the page cannot scroll. The page is checked again once it closes.
 
 ## 0.0.4 (2026-12-26)
 

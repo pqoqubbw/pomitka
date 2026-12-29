@@ -1,0 +1,84 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+import { settle } from "./settle";
+
+const FAIL = "contrast:certain";
+
+const ASK = "contrast:review";
+
+const pale = (expects: string, text: string, more = ""): string =>
+  `<p style="margin: 0; font: 16px/24px Arial; color: #999; ${more}" data-expect="${expects}">${text}</p>`;
+
+const page = (behind: string): string => `
+  <main style="height: 3000px; background: #fff">
+    ${pale(behind, "Tooltip")}
+    <div style="position: relative; background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(64px)">${pale(behind, "delayDuration")}</div>
+    ${pale(behind, "skipDelayDuration", "margin-top: 2000px")}
+  </main>`;
+
+const LOCK = "<style>body { overflow: hidden }</style>";
+
+const sheet = (more: string, link = FAIL, own = ""): string => `
+  <div id="sheet" data-expect="${own}" style="position: fixed; inset: 0; z-index: 1; padding-top: 48px; box-sizing: border-box; background: #fff; ${more}">
+    ${pale(link, "Homepage")}
+  </div>`;
+
+const HEADER = `<header style="position: fixed; inset: 0 0 auto; z-index: 2; background: #fff">${pale(FAIL, "Primitives")}</header>`;
+
+describe("text behind a menu that fills the screen", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  it.each([
+    {
+      html: LOCK + page("") + sheet("") + HEADER,
+      name: "keeps quiet about the page and checks the menu and the bar above it (radix-ui.com)",
+    },
+    {
+      html: LOCK + page("") + sheet("opacity: 0.9", FAIL, ASK),
+      name: "asks once about a menu that lets the page through",
+    },
+    {
+      html: LOCK + page(ASK) + sheet("border-radius: 60px"),
+      name: "asks about the page when the menu has cut corners",
+    },
+    {
+      html: page(ASK) + sheet(""),
+      name: "asks about the page while it can still scroll, since a script may fade the menu in",
+    },
+    {
+      html: `${LOCK}${page(FAIL)}<div style="position: fixed; inset: 0; z-index: -1; background: #fff"></div>`,
+      name: "fails the page over a sheet that lies under it",
+    },
+  ])("$name", async ({ html }) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("checks the page once the menu closes", async () => {
+    document.body.innerHTML = LOCK + page(FAIL) + sheet("", "");
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    document
+      .querySelector<HTMLElement>("#sheet")
+      ?.style.setProperty("display", "none");
+
+    await expect
+      .poll(() => (engine === null ? null : mismatches(engine, "aa")), {
+        timeout: 5000,
+      })
+      .toStrictEqual([]);
+  });
+});

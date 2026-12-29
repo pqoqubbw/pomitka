@@ -6901,17 +6901,44 @@ const veilsSpeech = (el: Element, ctx: RuleContext): boolean =>
       )
   );
 
+const LOCKS: ReadonlySet<string> = new Set(["clip", "hidden"]);
+
+const pageLocked = (): boolean => {
+  const { overflowY } = getComputedStyle(DOC.documentElement(document));
+  const body: Element | null = DOC.body(document);
+
+  return overflowY === "visible" && body !== null
+    ? LOCKS.has(getComputedStyle(body).overflowY)
+    : LOCKS.has(overflowY);
+};
+
+const sheetsOver = (ctx: RuleContext): readonly Element[] =>
+  ctx.pass("cover:sheets", () => {
+    if (!pageLocked()) {
+      return [];
+    }
+
+    const view = new DOMRect(
+      SLACK,
+      SLACK,
+      ctx.win.innerWidth - SLACK * 2,
+      ctx.win.innerHeight - SLACK * 2
+    );
+    const root = DOC.documentElement(document);
+
+    return indexOf(ctx).pinned.flatMap(({ el, fixed, full }) =>
+      fixed && full && sealedBy(el, root, view) ? [el] : []
+    );
+  });
+
 const veiled = (el: Element, ctx: RuleContext): boolean => {
   const veils = veilsOver(ctx);
+  const lifted = veils.length > 0 && flatClosestOf(el, TOP_LAYER) !== null;
 
-  if (veils.length === 0) {
-    return false;
-  }
-
-  const lifted = flatClosestOf(el, TOP_LAYER) !== null;
-
-  return veils.some(
-    (veil) => (!lifted && matchesOf(veil.el, TOP_LAYER)) || glazed(veil, el)
+  return (
+    veils.some(
+      (veil) => (!lifted && matchesOf(veil.el, TOP_LAYER)) || glazed(veil, el)
+    ) || sheetsOver(ctx).some((sheet) => paintsAbove(sheet, el))
   );
 };
 
