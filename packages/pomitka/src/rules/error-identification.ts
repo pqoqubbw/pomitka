@@ -1,7 +1,13 @@
 import { parseColor, toOklch } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, STYLE_VISIBLE, textOf } from "../core/dom";
-import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import {
+  attrOf,
+  closestOf,
+  matchesOf,
+  nextSiblingOf,
+  parentOf,
+} from "../core/el";
 import { BORDER_SIDES } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import { SNIPPET_LENGTH } from "../core/text";
@@ -157,9 +163,9 @@ const areaOf = (field: Element, form: Element): Element[] => {
   const area: Element[] = [];
 
   for (
-    let node = field.nextElementSibling;
+    let node = nextSiblingOf(field);
     node && fieldsIn(node).length === 0 && !matchesOf(node, SUBMITS);
-    node = node.nextElementSibling
+    node = nextSiblingOf(node)
   ) {
     area.push(node);
   }

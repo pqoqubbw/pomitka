@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
-import { closestOf, parentOf } from "../core/el";
+import { closestOf, nodeAfter, parentOf } from "../core/el";
 import { CLIPPING } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type {
@@ -73,7 +73,7 @@ const widest = (root: Element, ctx: RuleContext, limit: number) => {
 const textRight = (el: Element, ctx: RuleContext): number => {
   let right = 0;
 
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     if (
       node.nodeType === Node.TEXT_NODE &&
       NON_SPACE.test(node.nodeValue ?? "")

@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
-import { parentOf } from "../core/el";
+import { nextSiblingOf, parentOf, previousSiblingOf } from "../core/el";
 import { focusRulesStayIn } from "../core/focus-rules";
 import type { Reach } from "../core/focus-rules";
 import { PSEUDOS } from "../core/keywords";
@@ -105,7 +105,7 @@ const nodesAround = (el: Element): Element[] => {
     ancestor = parentOf(ancestor);
   }
 
-  for (const sibling of [el.previousElementSibling, el.nextElementSibling]) {
+  for (const sibling of [previousSiblingOf(el), nextSiblingOf(el)]) {
     if (sibling) {
       nodes.add(sibling);
     }
@@ -166,7 +166,7 @@ const changes = (
   });
 
 const hovered = (el: Element): boolean =>
-  [el, ...el.children, el.previousElementSibling, el.nextElementSibling].some(
+  [el, ...el.children, previousSiblingOf(el), nextSiblingOf(el)].some(
     (node) => node?.matches(":hover") === true
   );
 

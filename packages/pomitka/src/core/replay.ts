@@ -33,7 +33,10 @@ import {
   isPicture,
   isTextNode,
   matchesOf,
+  nextSiblingOf,
+  nodeAfter,
   parentOf,
+  previousSiblingOf,
 } from "./el";
 import { indexIn } from "./epoch";
 import { eraOf } from "./era";
@@ -1106,7 +1109,7 @@ const linesOf = (el: Element): DOMRect[] => {
   const range = DOC.createRange(document);
   const rects: DOMRect[] = [];
 
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     if (isTextNode(node) && NON_SPACE.test(node.nodeValue ?? "")) {
       range.selectNodeContents(node);
 
@@ -1133,7 +1136,7 @@ const lettersOf = (el: Element): DOMRect[] | null => {
   const range = DOC.createRange(document);
   const rects: DOMRect[] = [];
 
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     const text = isTextNode(node) ? (node.nodeValue ?? "") : "";
     let at = 0;
 
@@ -2238,7 +2241,7 @@ const stopsOf = (el: Element, sketch: Sketch): string | null => {
   const base = baseOf();
   let out = "";
 
-  for (let kid = el.firstElementChild; kid; kid = kid.nextElementSibling) {
+  for (let kid = el.firstElementChild; kid; kid = nextSiblingOf(kid)) {
     const tag = tagOf(kid);
     const style = getComputedStyle(kid);
     const attrs = tag === "stop" ? attrsOf(kid) : null;
@@ -2362,7 +2365,7 @@ const effectsIn = (el: Element, sketch: Sketch): string | null => {
   const base = baseOf();
   let out = "";
 
-  for (let kid = el.firstElementChild; kid; kid = kid.nextElementSibling) {
+  for (let kid = el.firstElementChild; kid; kid = nextSiblingOf(kid)) {
     const tag = tagOf(kid);
     const style = getComputedStyle(kid);
     const attrs = EFFECTS.has(tag) ? attrsOf(kid, EFFECT_ATTRS) : null;
@@ -2396,7 +2399,7 @@ const outlinesIn = (el: Element, sketch: Sketch): string | null => {
   const base = baseOf();
   let out = "";
 
-  for (let kid = el.firstElementChild; kid; kid = kid.nextElementSibling) {
+  for (let kid = el.firstElementChild; kid; kid = nextSiblingOf(kid)) {
     const tag = tagOf(kid);
     const style = getComputedStyle(kid);
     const attrs = SHAPES.has(tag) && tag !== "g" ? attrsOf(kid) : null;
@@ -3244,7 +3247,7 @@ const shapeOf = (el: Element, sketch: Sketch): string | null => {
 
   let inner = "";
 
-  for (let kid = el.firstElementChild; kid; kid = kid.nextElementSibling) {
+  for (let kid = el.firstElementChild; kid; kid = nextSiblingOf(kid)) {
     const drawn =
       tag === "g" || UNDRAWN.has(tagOf(kid)) ? shapeOf(kid, sketch) : null;
 
@@ -9041,9 +9044,9 @@ const precedes = (bar: Element, first: Element): boolean => {
   }
 
   for (
-    let at = bar.previousElementSibling;
+    let at = previousSiblingOf(bar);
     at !== null;
-    at = at.previousElementSibling
+    at = previousSiblingOf(at)
   ) {
     const style = getComputedStyle(at);
 
@@ -9092,7 +9095,7 @@ const besideFlow = (el: Element): boolean => {
 
 const neighborOf = (el: Element, back: boolean): Element | null => {
   const step = (at: Element): Element | null =>
-    back ? at.previousElementSibling : at.nextElementSibling;
+    back ? previousSiblingOf(at) : nextSiblingOf(at);
   let at = step(el);
 
   while (at !== null && besideFlow(at)) {

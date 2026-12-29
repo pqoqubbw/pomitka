@@ -28,6 +28,7 @@ const FIXTURE = `
     <ul>Loose <li>fine</li></ul>
     <ul>Rex <span><x-items></x-items></span></ul>
     <ul aria-owns="owned-li">All: </ul>
+    <ul aria-owns="gone" data-expect="list:certain">Ada Park</ul>
     <ul> · <!-- none --></ul>
     <ul style="display:none">undefined</ul>
     <ul role="group">text in a group</ul>

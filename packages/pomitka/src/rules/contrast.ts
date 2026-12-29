@@ -84,6 +84,7 @@ import {
   isPicture,
   isStubbed,
   matchesOf,
+  nodeAfter,
   parentOf,
 } from "../core/el";
 import { wakeInMiddle } from "../core/entering";
@@ -1408,7 +1409,7 @@ const readDirect = (owner: ParentNode): void => {
   let text = "";
   let first: Text | null = null;
 
-  for (let node = owner.firstChild; node; node = node.nextSibling) {
+  for (let node = owner.firstChild; node; node = nodeAfter(node)) {
     if (isText(node)) {
       const { data } = node;
 

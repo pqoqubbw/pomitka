@@ -13,7 +13,11 @@ import {
   flatParentOf,
   isStubbed,
   matchesOf,
+  nextSiblingOf,
+  nodeAfter,
+  nodeBefore,
   parentOf,
+  previousSiblingOf,
 } from "./el";
 import { epochMemo, indexIn, inEpoch, sliceIn } from "./epoch";
 import {
@@ -252,7 +256,7 @@ const bordered = (s: CSSStyleDeclaration): boolean =>
 const NON_SPACE = /\S/u;
 
 const ownText = (el: Element): boolean => {
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     if (
       node.nodeType === Node.TEXT_NODE &&
       NON_SPACE.test(node.nodeValue ?? "")
@@ -377,7 +381,7 @@ const textRects = (el: Element): DOMRect[] => {
 
   const rects: DOMRect[] = [];
 
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     if (
       node.nodeType === Node.TEXT_NODE &&
       NON_SPACE.test(node.nodeValue ?? "")
@@ -4197,11 +4201,7 @@ const flowFloor = (el: Element, block: Element): number | null => {
     return null;
   }
 
-  for (
-    let prev = el.previousElementSibling;
-    prev;
-    prev = prev.previousElementSibling
-  ) {
+  for (let prev = previousSiblingOf(el); prev; prev = previousSiblingOf(prev)) {
     const s = getComputedStyle(prev);
 
     if (takesNoRoom(prev, s)) {
@@ -4315,11 +4315,7 @@ const pullOf = (margin: string): number =>
   Math.min(0, leadingNumber(margin) || 0);
 
 const bareFrom = (el: Element, prev: Element | null): boolean => {
-  for (
-    let at = el.previousSibling;
-    at && at !== prev;
-    at = at.previousSibling
-  ) {
+  for (let at = nodeBefore(el); at && at !== prev; at = nodeBefore(at)) {
     if (at instanceof Text && at.data.trim() !== "") {
       return false;
     }
@@ -4377,10 +4373,10 @@ const sideBySide = (el: Element, s: CSSStyleDeclaration): boolean => {
 };
 
 const roomyBefore = (el: Element): Element | null => {
-  let prev = el.previousElementSibling;
+  let prev = previousSiblingOf(el);
 
   while (prev !== null && takesNoRoom(prev, getComputedStyle(prev))) {
-    prev = prev.previousElementSibling;
+    prev = previousSiblingOf(prev);
   }
 
   return prev;
@@ -5451,7 +5447,7 @@ const pilesOn = (pin: Element, root: Element): boolean => {
     return false;
   }
 
-  for (let at: Element | null = root; at !== null; at = at.nextElementSibling) {
+  for (let at: Element | null = root; at !== null; at = nextSiblingOf(at)) {
     const s = getComputedStyle(at);
 
     if (
@@ -5877,10 +5873,10 @@ const homeTop = (el: Element, left = MAX_STACK): number | null => {
     return null;
   }
 
-  let prev = el.previousElementSibling;
+  let prev = previousSiblingOf(el);
 
   while (prev !== null && outOfFlow(getComputedStyle(prev))) {
-    prev = prev.previousElementSibling;
+    prev = previousSiblingOf(prev);
   }
 
   if (!bareFrom(el, prev)) {
@@ -6650,11 +6646,7 @@ const restOf = (el: Element): number | null => {
   const lift = Math.max(0, leadingNumber(s.top)) + leadingNumber(s.marginTop);
   const b = getComputedStyle(block);
 
-  for (
-    let prev = el.previousElementSibling;
-    prev;
-    prev = prev.previousElementSibling
-  ) {
+  for (let prev = previousSiblingOf(el); prev; prev = previousSiblingOf(prev)) {
     const p = getComputedStyle(prev);
 
     if (takesNoRoom(prev, p)) {

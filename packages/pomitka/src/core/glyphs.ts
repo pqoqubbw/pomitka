@@ -1,5 +1,5 @@
 import { DOC } from "./doc";
-import { isTextNode } from "./el";
+import { isTextNode, nodeAfter } from "./el";
 import { lazy } from "./lazy";
 import { leadingNumber } from "./number";
 import { freshPaint } from "./scratch";
@@ -280,7 +280,7 @@ const typeOf = (el: Element): Type | null => {
     return null;
   }
 
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     if (isTextNode(node) && NON_SPACE.test(node.nodeValue ?? "")) {
       const found = SHAPED().test((node.nodeValue ?? "").replace(/\s+/gu, ""))
         ? null

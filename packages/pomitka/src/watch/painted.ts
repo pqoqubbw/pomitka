@@ -1,4 +1,4 @@
-import { matchesOf, parentOf } from "../core/el";
+import { matchesOf, nodeAfter, parentOf } from "../core/el";
 import { filterSpill, flareOf } from "../core/fills";
 
 type Box = {
@@ -158,7 +158,7 @@ const bearsInk = (el: Element): boolean => {
     return true;
   }
 
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     if (
       node.nodeType === Node.TEXT_NODE &&
       NON_SPACE.test(node.nodeValue ?? "")

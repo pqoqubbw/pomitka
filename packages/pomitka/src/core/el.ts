@@ -54,33 +54,59 @@ const readElement = (node: Node, name: string): Element | null => {
     : null;
 };
 
-const STEPS: { walker: TreeWalker | null } = { walker: null };
+const WALKERS: { all: TreeWalker | null; elements: TreeWalker | null } = {
+  all: null,
+  elements: null,
+};
 
 const stepAcross = (
   node: Node,
+  step: "firstChild" | "nextSibling" | "previousSibling",
+  among: "all" | "elements" = "elements"
+): Node | null => {
+  const walker =
+    WALKERS[among] ??
+    Document.prototype.createTreeWalker.call(
+      document,
+      document,
+      among === "all" ? NodeFilter.SHOW_ALL : NodeFilter.SHOW_ELEMENT
+    );
+
+  WALKERS[among] = walker;
+  walker.currentNode = node;
+
+  const next = walker[step]();
+
+  walker.currentNode = document;
+
+  return next;
+};
+
+const elementAcross = (
+  node: Node,
   step: "firstChild" | "nextSibling" | "previousSibling"
 ): Element | null => {
-  STEPS.walker ??= Document.prototype.createTreeWalker.call(
-    document,
-    document,
-    NodeFilter.SHOW_ELEMENT
-  );
-
-  STEPS.walker.currentNode = node;
-
-  const next = STEPS.walker[step]();
-
-  STEPS.walker.currentNode = document;
+  const next = stepAcross(node, step);
 
   return isElementNode(next) ? next : null;
 };
+
+const nodeAfter = (node: Node): ChildNode | null =>
+  node instanceof Node
+    ? node.nextSibling
+    : (stepAcross(node, "nextSibling", "all") as ChildNode | null);
+
+const nodeBefore = (node: Node): ChildNode | null =>
+  node instanceof Node
+    ? node.previousSibling
+    : (stepAcross(node, "previousSibling", "all") as ChildNode | null);
 
 const isStranger = (node: Node): boolean =>
   !(node instanceof Element) && isElementNode(node);
 
 const firstChildOf = (node: ParentNode): Element | null =>
   isStranger(node)
-    ? stepAcross(node, "firstChild")
+    ? elementAcross(node, "firstChild")
     : readElement(node, "firstElementChild");
 
 const slotOf = (node: Node): Element | null =>
@@ -88,12 +114,12 @@ const slotOf = (node: Node): Element | null =>
 
 const nextSiblingOf = (node: Node): Element | null =>
   isStranger(node)
-    ? stepAcross(node, "nextSibling")
+    ? elementAcross(node, "nextSibling")
     : readElement(node, "nextElementSibling");
 
 const previousSiblingOf = (node: Node): Element | null =>
   isStranger(node)
-    ? stepAcross(node, "previousSibling")
+    ? elementAcross(node, "previousSibling")
     : readElement(node, "previousElementSibling");
 
 const closestOf = (el: Element, selector: string): Element | null =>
@@ -170,7 +196,7 @@ const flatParentOf = (el: Element): Element | null => {
 const isForeignTo = (el: Element): boolean => {
   for (
     let node: Element | null = el;
-    node !== null;
+    node !== null && node !== DOC.body(document);
     node = flatParentOf(node)
   ) {
     if (!(node instanceof Element)) {
@@ -369,6 +395,8 @@ export {
   isTextNode,
   matchesOf,
   nextSiblingOf,
+  nodeAfter,
+  nodeBefore,
   parentOf,
   previousSiblingOf,
   slotOf,

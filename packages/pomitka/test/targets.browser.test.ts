@@ -425,16 +425,21 @@ describe("targets", () => {
     expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
   });
 
-  it.each(["opacity: 0", "opacity: 0; visibility: hidden"])(
+  it.each([
+    ["opacity", "opacity: 0", ""],
+    ["opacity and visibility", "opacity: 0; visibility: hidden", ""],
+    ["opacity and dots as tabs", "opacity: 0", 'role="tabpanel"'],
+  ])(
     "keeps one answer for a small link while a slider fades a larger copy of it in and out with %s (myfaba.it)",
-    async (off) => {
+    async (_, off, role) => {
       document.body.innerHTML = `
         <style>
-          .track a { display: block; float: left; position: relative; width: 300px; height: 80px; ${off} }
-          .track a + a { left: -300px; height: 40px }
+          .slide { float: left; position: relative; width: 300px; height: 80px; ${off} }
+          .slide + .slide { left: -300px; height: 40px }
+          .slide a { display: block; height: 100% }
           .track .on { opacity: 1; visibility: visible }
         </style>
-        <div class="track" style="width: 600px; height: 80px"><a href="/Alpha" class="slide on">Cards</a><a href="/Gamma" class="slide">Shoes</a></div>
+        <div class="track" style="width: 600px; height: 80px"><div class="slide on" ${role}><a href="/Alpha">Cards</a></div><div class="slide" ${role}><a href="/Gamma">Shoes</a></div></div>
         <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ').replace('"target:certain" href="/Alpha"', '"target:review" href="/Alpha"')}</main>
       `;
 

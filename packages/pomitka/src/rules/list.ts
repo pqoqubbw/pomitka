@@ -1,10 +1,18 @@
 import { explicitRole, roleOf } from "../core/aria";
 import { describe, isAriaHidden, tagOf, isContents } from "../core/dom";
-import { attrOf, hasAttrOf, upOf } from "../core/el";
+import { attrOf, hasAttrOf, nextSiblingOf, upOf } from "../core/el";
 import { PRESENTATIONAL, TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
-import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "list";
 
@@ -214,18 +222,20 @@ const checkItem = (el: Element): Finding | null => {
   };
 };
 
-const checkContainer = (el: Element): Finding | null => {
-  if (el.matches("[role], [aria-owns]")) {
+const isRecast = (el: Element, ctx: RuleContext): boolean =>
+  hasAttrOf(el, "role") ||
+  (attrOf(el, "aria-owns") ?? "")
+    .split(/\s+/u)
+    .some((id) => id !== "" && ctx.byId(el, id) !== null);
+
+const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
+  if (isRecast(el, ctx)) {
     return null;
   }
 
   let stray: Element | undefined;
 
-  for (
-    let child = el.firstElementChild;
-    child;
-    child = child.nextElementSibling
-  ) {
+  for (let child = el.firstElementChild; child; child = nextSiblingOf(child)) {
     if (
       !LIST_CHILDREN.has(child.localName) &&
       child.localName !== "slot" &&
@@ -305,7 +315,7 @@ const checkContainer = (el: Element): Finding | null => {
   return { data, rule: RULE_ID, tier: "certain" };
 };
 
-const check = (el: Element): Finding | null => {
+const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (isAriaHidden(el)) {
     return null;
   }
@@ -314,7 +324,7 @@ const check = (el: Element): Finding | null => {
     return checkItem(el);
   }
 
-  return CONTAINERS.has(el.localName) ? checkContainer(el) : null;
+  return CONTAINERS.has(el.localName) ? checkContainer(el, ctx) : null;
 };
 
 const ITEM_LIST = "<ul><li>…</li></ul>";

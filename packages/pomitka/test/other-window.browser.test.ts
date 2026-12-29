@@ -26,7 +26,7 @@ const fromFrame = (html: string): Element => {
     throw new TypeError("no element");
   }
 
-  document.body.prepend(top);
+  (document.querySelector("ins") ?? document.body).prepend(top);
   frame.remove();
 
   if (made.some((el) => el instanceof Element)) {
@@ -60,6 +60,19 @@ describe("elements an iframe script made and moved into the page", () => {
     engine = await audit("aa", [contrast]);
 
     expect(told(engine)).toStrictEqual(["contrast:certain News"]);
+  });
+
+  it("checks the text beside them and after them", async () => {
+    document.body.innerHTML = `<p style="${FAINT}">One</p><ins></ins><p style="${FAINT}">Two</p><div><p style="${FAINT}">Three</p></div>`;
+    made = fromFrame("<div>Advert</div>");
+    document.querySelector("ins")?.replaceWith(made);
+    engine = await audit("aa", [contrast]);
+
+    expect(told(engine)).toStrictEqual([
+      "contrast:certain One",
+      "contrast:certain Two",
+      "contrast:certain Three",
+    ]);
   });
 
   it("leaves the page's own elements to this window", async () => {

@@ -1,6 +1,6 @@
 import type { RuleContext } from "../types";
 import { DOC } from "./doc";
-import { isTextNode } from "./el";
+import { isTextNode, nodeAfter } from "./el";
 import { leadingNumber } from "./number";
 import { freshPaint } from "./scratch";
 import type { Paint } from "./scratch";
@@ -63,7 +63,7 @@ const shown = (text: string, transform: string): string | null => {
 const ownText = (el: Element, style: CSSStyleDeclaration): string | null => {
   let text = "";
 
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     if (isTextNode(node)) {
       text += ` ${node.nodeValue ?? ""}`;
     }
@@ -76,7 +76,7 @@ const lineCount = (el: Element): number => {
   const range = DOC.createRange(el.ownerDocument);
   const tops: number[] = [];
 
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     if (isTextNode(node)) {
       range.selectNodeContents(node);
 

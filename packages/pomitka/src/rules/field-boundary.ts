@@ -18,7 +18,7 @@ import {
   isInvisible,
   probeControl,
 } from "../core/dom";
-import { attrOf, parentOf } from "../core/el";
+import { attrOf, parentOf, previousSiblingOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { BORDER_SIDES, PSEUDOS } from "../core/keywords";
 import { leadingNumber } from "../core/number";
@@ -400,7 +400,7 @@ const hasVisibleLabel = (el: Field, ctx: RuleContext): boolean => {
     .map((id) => ctx.byId(el, id))
     .filter((node): node is Element => node !== null && node !== el);
 
-  const before = el.previousElementSibling;
+  const before = previousSiblingOf(el);
   const nearby = before === null ? [] : [before];
 
   return [...labelsOf(el), ...labeled, ...nearby].some(showsLabel);

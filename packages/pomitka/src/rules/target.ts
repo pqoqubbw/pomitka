@@ -2048,8 +2048,7 @@ const takesTurns = (slide: Element, track: Element, href: string): boolean => {
   if (
     isClobbered(track) ||
     track.children.length < 2 ||
-    track.children.length > MAX_SLIDES ||
-    attrOf(slide, "role") === "tabpanel"
+    track.children.length > MAX_SLIDES
   ) {
     return false;
   }

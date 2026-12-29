@@ -32,6 +32,7 @@ import {
   flatParentOf,
   isTextNode,
   matchesOf,
+  nodeAfter,
   parentOf,
 } from "../core/el";
 import { inertFilter, wordless, visibleShadow } from "../core/fills";
@@ -293,7 +294,7 @@ const iconFontText = (el: Element, text: string, pseudo?: string): boolean =>
 const directText = (el: Element): string => {
   let text = "";
 
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     if (isTextNode(node)) {
       text += node.nodeValue ?? "";
     }
