@@ -3335,15 +3335,32 @@ const boxedBy = (visual: Element, icon: Element): Element[] =>
       (paintsBox(getComputedStyle(at)) || paintsPseudo(at))
   );
 
-const boxedBeside = (visual: Element, icon: Element): Element[] =>
-  [...visual.querySelectorAll("*")].filter(
-    (at) =>
+const FRAME_SHARE = 0.75;
+
+const boxedBeside = (
+  visual: Element,
+  icon: Element,
+  role: string
+): Element[] => {
+  const inner = icon.getBoundingClientRect();
+
+  return [...visual.querySelectorAll("*")].filter((at) => {
+    const box = at.getBoundingClientRect();
+    const style = getComputedStyle(at);
+
+    return (
       !at.contains(icon) &&
       !icon.contains(at) &&
-      !isInvisible(at) &&
-      paintsBox(getComputedStyle(at)) &&
-      overlaps(at.getBoundingClientRect(), icon.getBoundingClientRect())
-  );
+      shapeOf(box, role) !== null &&
+      box.width >= inner.width * FRAME_SHARE &&
+      box.height >= inner.height * FRAME_SHARE &&
+      overlaps(box, inner) &&
+      style.clipPath === "none" &&
+      paintsBox(style) &&
+      !isInvisible(at)
+    );
+  });
+};
 
 type Boxed = { box: Element; worst: Worst | null };
 
@@ -3377,7 +3394,9 @@ const graphicChoice = (
   const unpainted = paintOf(graphic, ctx) === null;
   const around = boxedBy(visual, graphic.el);
   const boxes =
-    unpainted && around.length === 0 ? boxedBeside(visual, graphic.el) : around;
+    unpainted && around.length === 0
+      ? boxedBeside(visual, graphic.el, role)
+      : around;
   const looks = looksOf(boxes, ctx);
 
   if (looks.some(isClear)) {

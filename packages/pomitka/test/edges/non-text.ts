@@ -2331,8 +2331,8 @@ const quasar = (
     around
   );
 
-const ringed = (line: string): string =>
-  `<span id="t" role="checkbox" tabindex="0" aria-checked="false" aria-label="Pack" style="position:relative;display:inline-block;width:20px;height:20px"><span style="position:absolute;inset:0;border:2px solid ${line};border-radius:3px"></span><svg viewBox="0 0 24 24" style="position:absolute;inset:0;width:100%;height:100%"><path fill="none" stroke="#fff" stroke-width="3" d="${TICK}" style="stroke-dasharray:29.78334;stroke-dashoffset:29.78334"/></svg></span>`;
+const ringed = (line: string, beside = ""): string =>
+  `<span id="t" role="checkbox" tabindex="0" aria-checked="false" aria-label="Pack" style="position:relative;display:inline-block;width:20px;height:20px"><span style="position:absolute;inset:0;border:2px solid ${line};border-radius:3px"></span>${beside}<svg viewBox="0 0 24 24" style="position:absolute;inset:0;width:100%;height:100%"><path fill="none" stroke="#fff" stroke-width="3" d="${TICK}" style="stroke-dasharray:29.78334;stroke-dashoffset:29.78334"/></svg></span>`;
 
 const WRAPPED: readonly EdgeCase[] = [
   {
@@ -2364,6 +2364,39 @@ const WRAPPED: readonly EdgeCase[] = [
     html: page(ringed("#ddd")),
     name: "checkbox with a faint ring beside its hidden tick",
     why: "the ring is 1.36:1 and nothing else shows, a person decides",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      ringed(
+        "#ddd",
+        '<span style="position:absolute;inset:0;background:#1976d2;transform:scale(0)"></span>'
+      )
+    ),
+    name: "checkbox with a faint ring and a fill scaled to nothing until it is checked",
+    why: "the fill does not show, so only the 1.36:1 ring is left",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      ringed(
+        "#ddd",
+        '<span style="position:absolute;inset:0;background:#1976d2;clip-path:inset(0 100% 0 0)"></span>'
+      )
+    ),
+    name: "checkbox with a faint ring and a fill clipped away until it is checked",
+    why: "the fill does not show, so only the 1.36:1 ring is left",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      ringed(
+        "#ddd",
+        '<span style="position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;background:#c00"></span>'
+      )
+    ),
+    name: "checkbox with a faint ring and a dot on its corner",
+    why: "a dot does not show where the box is",
   },
   {
     expect: { "#t": "none" },
