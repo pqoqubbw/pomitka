@@ -2171,7 +2171,6 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
 };
 
 type Fold = {
-  rested?: number | undefined;
   state: "closed" | "folded" | "open";
   width: number;
   y: number;
@@ -2183,6 +2182,7 @@ type Twin = { link: WeakRef<Element>; same: Same };
 
 type Folds = {
   links: WeakMap<Element, Fold>;
+  rested: number | null;
   twins: WeakMap<Element, Twin | null>;
 };
 
@@ -2214,8 +2214,9 @@ const pinOf = (el: Element, ctx: RuleContext): Element | null => {
 };
 
 const foldsOf = (ctx: RuleContext): Folds => {
-  const folds = FOLDS.get(ctx) ?? {
+  const folds: Folds = FOLDS.get(ctx) ?? {
     links: new WeakMap<Element, Fold>(),
+    rested: null,
     twins: new WeakMap<Element, Twin | null>(),
   };
 
@@ -2279,27 +2280,27 @@ const squeezedOut = (link: Element, ctx: RuleContext): boolean => {
 
 const REST_MS = 2000;
 
-const stillFolded = (fold: Fold, ctx: RuleContext): boolean => {
-  if (window.scrollY > fold.y) {
-    fold.rested = undefined;
+const REST_SLACK_MS = 50;
 
-    return true;
+const rested = (ctx: RuleContext): boolean => {
+  const folds = foldsOf(ctx);
+
+  if (folds.rested !== null) {
+    return performance.now() - folds.rested >= REST_MS;
   }
 
-  const now = performance.now();
-  const since = now - (fold.rested ?? Number.NEGATIVE_INFINITY);
+  folds.rested = performance.now();
+  recheckLater(ctx, REST_MS + REST_SLACK_MS);
 
-  if (since >= REST_MS && since < REST_MS * 2) {
-    return false;
-  }
+  window.addEventListener(
+    "scroll",
+    () => {
+      folds.rested = null;
+    },
+    { once: true, passive: true }
+  );
 
-  if (since >= REST_MS) {
-    fold.rested = now;
-  }
-
-  recheckLater(ctx, REST_MS);
-
-  return true;
+  return false;
 };
 
 const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
@@ -2328,8 +2329,8 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
   }
 
   if (
-    (fold.state === "open" && window.scrollY <= fold.y) ||
-    (fold.state === "folded" && !stillFolded(fold, ctx))
+    window.scrollY <= fold.y &&
+    (fold.state === "open" || (fold.state === "folded" && rested(ctx)))
   ) {
     fold.state = "closed";
   }

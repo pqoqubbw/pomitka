@@ -75,6 +75,32 @@ describe("content before the start of the page", () => {
     }
   );
 
+  it.each([
+    ["placed on the page", link("position: absolute; top: 100px; left: 0")],
+    [
+      "in a header placed on the page",
+      `<header style="position: absolute; top: 0">${link("")}</header>`,
+    ],
+  ])(
+    "judges a link %s the same with the window scrolled",
+    async (_name, html) => {
+      document.body.innerHTML = `${html}<main style="height: 3000px">Text</main>`;
+
+      const tiers: string[][] = [];
+
+      for (const top of [0, 500]) {
+        window.scrollTo(0, top);
+
+        const running = await audit("aa", [labelInName]);
+
+        tiers.push([...running.issues.values()].map(({ tier }) => tier));
+        running.stop();
+      }
+
+      expect(tiers).toStrictEqual([["certain"], ["certain"]]);
+    }
+  );
+
   it("keeps a skip link fixed above the screen out while the page is scrolled", async () => {
     document.body.innerHTML = `${link("position: fixed; top: -200px; left: 0")}<main style="height: 3000px">Text</main>`;
     window.scrollTo(0, 500);

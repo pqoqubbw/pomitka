@@ -29,7 +29,7 @@ const offStart = (el: Element, rects: readonly DOMRect[]): boolean => {
 
   const win = DOC.defaultView(el.ownerDocument) ?? window;
 
-  if (holds(free, getComputedStyle(root))) {
+  if (free !== "fixed" || holds(free, getComputedStyle(root))) {
     x += win.scrollX;
     y += win.scrollY;
   }
