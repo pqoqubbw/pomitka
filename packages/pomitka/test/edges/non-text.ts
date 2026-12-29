@@ -687,13 +687,13 @@ const SWITCHES: readonly EdgeCase[] = [
     why: "neither the track nor the nested thumb reaches 3:1, and the thumb is no brighter against the page",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "none" },
     html: page(
       `<span role="checkbox" id="t" aria-checked="false" aria-label="A" style="display:inline-flex;width:20px;height:20px"><span style="display:flex;width:20px;height:20px;padding:4px;box-sizing:border-box;background:rgb(17, 17, 17)"><span style="display:block;width:12px;height:12px;background:rgb(252, 252, 252)"></span></span></span>`,
       "rgb(25, 25, 25)"
     ),
     name: "checkbox with a faint box and a bright square nested inside",
-    why: "only a switch is judged by a thumb inside its track; a checkbox needs its own edge, review",
+    why: "the only child draws the whole box, and the square in it is 18:1",
   },
   {
     expect: { "#t": "review" },
@@ -2235,6 +2235,30 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
     ),
     name: "a pseudo-element that darkens the box through a backdrop filter",
     why: "the box paints #666, 5.7:1, which no color of its own tells",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;}#t>div{box-sizing:border-box;display:flex;width:16px;height:16px;border-radius:99px;border:1px solid #d1d5db;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.05)}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><div></div></button>`
+    ),
+    name: "tremor.so radio whose only child draws the circle",
+    why: "the ring #d1d5db is 1.47:1 on white and nothing else is drawn",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;}#t>div{box-sizing:border-box;display:flex;width:16px;height:16px;border-radius:99px;border:1px solid #6b7280;background:#fff}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><div></div></button>`
+    ),
+    name: "a radio whose only child draws a dark circle",
+    why: "the ring #6b7280 is 4.8:1 on white",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;padding:4px;background:#f3f4f6;}#t>div{box-sizing:border-box;display:flex;width:16px;height:16px;border-radius:99px;border:1px solid #d1d5db;background:#fff}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><div></div></button>`
+    ),
+    name: "a radio with a pale circle in a larger pale box",
+    why: "the box around the circle paints too",
   },
   {
     expect: { "#t": "review" },

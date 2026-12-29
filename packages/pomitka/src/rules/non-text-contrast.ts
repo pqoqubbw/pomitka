@@ -3982,6 +3982,36 @@ const onShell = (
   return contrastRatio(shell, scene.outside) >= NEED ? "clear" : null;
 };
 
+const skinOf = (visual: Element, ctx: RuleContext): Element | null => {
+  const [skin, ...others] = visual.children;
+
+  if (
+    skin === undefined ||
+    others.length > 0 ||
+    !(skin instanceof HTMLElement) ||
+    skin instanceof HTMLInputElement ||
+    skin.isContentEditable ||
+    isInvisible(skin) ||
+    visuallyHidden(skin) ||
+    !paintsBox(getComputedStyle(skin)) ||
+    paintsPseudo(visual) ||
+    opacityOf(visual, null) !== 1 ||
+    contentOf(visual, ctx).kind !== "empty"
+  ) {
+    return null;
+  }
+
+  const outer = visual.getBoundingClientRect();
+  const inner = skin.getBoundingClientRect();
+
+  return Math.abs(outer.width - inner.width) <= SAME_BOX &&
+    Math.abs(outer.height - inner.height) <= SAME_BOX &&
+    Math.abs(outer.left - inner.left) <= SAME_BOX &&
+    Math.abs(outer.top - inner.top) <= SAME_BOX
+    ? skin
+    : null;
+};
+
 const choiceFinding = (
   owner: Element,
   visual: Element,
@@ -4021,6 +4051,12 @@ const choiceFinding = (
       return found === "clear"
         ? null
         : (found ?? graphicChoice(owner, visual, graphic, role, ctx));
+    }
+
+    const skin = skinOf(visual, ctx);
+
+    if (skin !== null) {
+      return choiceFinding(owner, skin, role, ctx);
     }
   }
 

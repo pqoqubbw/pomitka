@@ -19237,6 +19237,19 @@ const wordsOnly = (node: Element, style: CSSStyleDeclaration): boolean =>
   !glassy(style) &&
   !drawsPseudo(node);
 
+const BUTTONS = 'button, [role="button" i]';
+
+const sitsOnSheet = (node: Element, sheet: Element, el: Element): boolean => {
+  const button = closestOf(node, BUTTONS);
+
+  return (
+    button !== null &&
+    button.parentElement === sheet.parentElement &&
+    !button.contains(el) &&
+    getComputedStyle(button).position === "absolute"
+  );
+};
+
 const underOnly = (
   el: Element,
   { el: sheet, pseudo }: FadeSheet,
@@ -19249,7 +19262,7 @@ const underOnly = (
     ctx,
     (node, style, shadow) =>
       (pseudo ? node === sheet : sheet.contains(node)) ||
-      (!shadow && wordsOnly(node, style)),
+      (!shadow && (wordsOnly(node, style) || sitsOnSheet(node, sheet, el))),
     true,
     true
   );
