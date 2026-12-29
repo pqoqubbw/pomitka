@@ -390,7 +390,7 @@ const showsLabel = (el: Element): boolean => {
     rect.width > LABEL_MIN &&
     rect.height > LABEL_MIN &&
     !isInvisible(el) &&
-    el instanceof HTMLElement &&
+    !(el instanceof SVGElement) &&
     el.textContent.trim() !== ""
   );
 };

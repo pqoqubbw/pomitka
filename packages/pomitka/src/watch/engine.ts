@@ -30,6 +30,7 @@ import {
   stubbedAround,
   matchesOf,
   nextSiblingOf,
+  nodeAfter,
   parentOf,
   previousSiblingOf,
   isDocumentNode,
@@ -650,7 +651,7 @@ const firstElement = (node: Node | null): Element | null => {
   let at = node;
 
   while (at && !isElementNode(at)) {
-    at = at.nextSibling;
+    at = nodeAfter(at);
   }
 
   return at;

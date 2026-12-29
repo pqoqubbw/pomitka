@@ -2712,6 +2712,8 @@ const behindIcon = (
     : [REASONS.pseudo];
 };
 
+const SHARP = new Set(["", "0px", "auto"]);
+
 const plainFill = ({ el, pseudo }: Graphic, rect: DOMRect): boolean => {
   const [part, ...others] = el.children;
 
@@ -2719,9 +2721,18 @@ const plainFill = ({ el, pseudo }: Graphic, rect: DOMRect): boolean => {
     return false;
   }
 
+  const { clipPath, fill, rx, transform } = getComputedStyle(part);
   const { height, width } = part.getBoundingClientRect();
 
-  return width >= rect.width - 1 && height >= rect.height - 1;
+  return (
+    clipPath === "none" &&
+    fill !== "none" &&
+    transform === "none" &&
+    SHARP.has(rx) &&
+    Math.abs(width - height) <= 1 &&
+    width >= rect.width - 1 &&
+    height >= rect.height - 1
+  );
 };
 
 const iconFinding = (

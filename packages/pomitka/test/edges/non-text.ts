@@ -54,6 +54,9 @@ const mentha = ({ track, trackShadow, thumb, thumbShadow }: Mentha): string =>
 const MARK =
   "display:block;width:18px;height:18px;margin:12px;padding:0;border:0;";
 
+const svgLink = (shape: string): string =>
+  `<a href="/green" id="t" aria-label="Green" style="display:inline-block;padding:2px"><svg viewBox="0 0 1 1" aria-hidden="true" style="display:block;width:20px;height:20px">${shape}</svg></a>`;
+
 const swatches = (
   fills: readonly string[],
   frame: string,
@@ -466,20 +469,37 @@ const BOXES: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: page(
-      `<a href="/green" id="t" aria-label="Green" style="display:inline-block;padding:2px"><svg viewBox="0 0 1 1" aria-hidden="true" style="display:block;width:20px;height:20px"><rect width="1" height="1" fill="#7dce96"></rect></svg></a>`
-    ),
+    html: page(svgLink('<rect width="1" height="1" fill="#7dce96"></rect>')),
     name: "eminza.de product color drawn as a filled svg",
     why: "the svg is one flat fill without a shape, so it is a color to pick",
   },
-  {
+  ...[
+    {
+      name: "minus icon drawn as one rect",
+      rect: '<rect y=".4" width="1" height=".2" fill="#7dce96"></rect>',
+      why: "the rect fills only a part of the svg, so it has a shape",
+    },
+    {
+      name: "square outline drawn as one rect",
+      rect: '<rect x=".05" y=".05" width=".9" height=".9" fill="none" stroke="#7dce96" stroke-width=".1"></rect>',
+      why: "an outline is a shape, there is no fill to pick",
+    },
+    {
+      name: "dot drawn as one round rect",
+      rect: '<rect width="1" height="1" rx=".5" fill="#7dce96"></rect>',
+      why: "a dot is the usual look of a slider control",
+    },
+    {
+      name: "diamond drawn as one turned rect",
+      rect: '<rect x=".15" y=".15" width=".7" height=".7" transform="rotate(45 .5 .5)" fill="#7dce96"></rect>',
+      why: "the turn gives the rect a shape",
+    },
+  ].map(({ name, rect, why }): EdgeCase => ({
     expect: { "#t": "certain" },
-    html: page(
-      `<a href="/green" id="t" aria-label="Green" style="display:inline-block;padding:2px"><svg viewBox="0 0 1 1" aria-hidden="true" style="display:block;width:20px;height:20px"><rect y=".4" width="1" height=".2" fill="#7dce96"></rect></svg></a>`
-    ),
-    name: "minus icon drawn as one rect",
-    why: "the rect fills only a part of the svg, so it has a shape",
-  },
+    html: page(svgLink(rect)),
+    name,
+    why,
+  })),
   {
     expect: { "#t": "certain" },
     html: swatches(["#ddd", "#ddd", "#ddd"], "border:1px solid #eee"),

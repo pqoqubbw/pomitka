@@ -2,7 +2,7 @@ import { rgbaOf } from "../core/color";
 import { viewportFlow } from "../core/cover";
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
-import { flatParentOf, parentOf, upOf } from "../core/el";
+import { flatParentOf, parentOf, previousSiblingOf, upOf } from "../core/el";
 import { SCROLLING, CLIPS } from "../core/keywords";
 import { indexed, microtask } from "../core/native";
 import { leadingNumber } from "../core/number";
@@ -3107,10 +3107,10 @@ const createOverlay = (
       (parent.clientTop + (leadingNumber(p.paddingTop) || 0)) * zoom;
     const row =
       p.display.includes("flex") && !p.flexDirection.startsWith("column");
-    let prev = el.previousElementSibling;
+    let prev = previousSiblingOf(el);
 
     while (prev && outOfFlow(getComputedStyle(prev))) {
-      prev = prev.previousElementSibling;
+      prev = previousSiblingOf(prev);
     }
 
     if (row || !prev) {

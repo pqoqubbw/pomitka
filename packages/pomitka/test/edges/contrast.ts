@@ -2051,6 +2051,18 @@ const MEDIA: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: `<style>body{background:#fff;margin:0}</style><div style="position:fixed;left:0;right:0;bottom:0;height:40px;background:#323232"><div style="white-space:nowrap;padding-left:100%"><a id="t" href="/withdrawal" style="color:#fff;font:15px sans-serif">Withdrawal</a></div></div>`,
+    name: "trauerhilfe.at link past the right edge of a fixed footer",
+    why: "a fixed bar never scrolls, so nobody sees what lies beside the screen",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>body{background:#fff;margin:0}</style><div style="position:fixed;left:0;right:0;bottom:0;height:40px;background:#323232"><div style="white-space:nowrap;padding-left:100%;transform:translateX(0)"><a id="t" href="/withdrawal" style="color:#fff;font:15px sans-serif">Withdrawal</a></div></div>`,
+    name: "white link that waits beside the screen on a moving row of a fixed bar",
+    why: "the row can slide into view",
+  },
+  {
+    expect: { "#t": "none" },
     html: `<style>body{background:#fff}</style><div style="position:fixed;inset:0;z-index:-1;background:linear-gradient(#000 0 50%,#fff 50% 100%)"></div><div style="position:fixed;left:0;right:0;bottom:0;padding:16px"><p id="t" style="margin:0;color:#111;font:16px sans-serif">Fixed bar text</p></div><div style="height:400vh"></div>`,
     name: "fixed bar text over the white half of a fixed layer",
     why: "both stay put on screen, so the text never meets the dark half; 18:1",

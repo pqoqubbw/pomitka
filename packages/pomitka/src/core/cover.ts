@@ -5995,15 +5995,31 @@ const carried = (el: Element): boolean => {
   return false;
 };
 
+const mayShift = ({
+  transform,
+  translate,
+  willChange,
+}: CSSStyleDeclaration): boolean =>
+  transform !== "none" ||
+  translate !== "none" ||
+  /\b(?:transform|translate)\b/u.test(willChange);
+
+const laidStill = (el: Element): boolean => {
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    if (mayShift(getComputedStyle(node))) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const shelved = (el: Element, end: number): boolean => {
   let found = false;
 
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
     const s = getComputedStyle(node);
-    const moves =
-      s.transform !== "none" ||
-      s.translate !== "none" ||
-      /\b(?:transform|translate)\b/u.test(s.willChange);
+    const moves = mayShift(s);
 
     if (s.display !== "contents" && node.getBoundingClientRect().left >= end) {
       found = moves || s.position === "absolute" || s.position === "fixed";
@@ -6023,7 +6039,8 @@ const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
     rect.left >= end &&
     (fixed ||
       (getComputedStyle(html).direction === "ltr" && cutAcross(html))) &&
-    (shelved(el, end) || (fixed && el.getBoundingClientRect().left < end)) &&
+    (shelved(el, end) ||
+      (fixed && (el.getBoundingClientRect().left < end || laidStill(el)))) &&
     !carried(el)
   );
 };
