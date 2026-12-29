@@ -247,6 +247,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `non-text-contrast` judges an icon on a gradient by every tone the gradient can put under it, as it already did for the edges of controls. Before, such an icon was always a question, and an icon on a button with its own gradient was not checked at all.
 - `clipped-text` skips screen reader only text that has a width of its own.
 - `target` measures a link or button by the area of its `::before` or `::after` when that covers it, as in stretched links. A decorative pseudo-element inside a small button no longer turns the failure into a question.
+- `non-text-contrast` finds the box of a checkbox or radio when it sits several levels deep or takes its border from a separate layer, and says for certain when all of it stays under 3:1. Naive UI and Evergreen controls were questions before. A rating in half steps gets one finding per star.
 
 ## 0.0.4 (2026-12-26)
 

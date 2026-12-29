@@ -1239,14 +1239,54 @@ const holdsBox = (outer: DOMRect, inner: DOMRect): boolean =>
   inner.left >= outer.left - HOLD_SLACK &&
   inner.right <= outer.right + HOLD_SLACK;
 
-const hidesParts = (el: Element, ctx: RuleContext): boolean =>
-  el.childElementCount > 0 ||
-  (mayHavePseudos(el, ctx) &&
-    PSEUDOS.some((pseudo) => {
-      const { content } = getComputedStyle(el, pseudo);
+const MAX_PARTS = 12;
 
-      return content !== "none" && content !== "normal";
-    }));
+const drawsPseudo = (el: Element, ctx: RuleContext): boolean =>
+  mayHavePseudos(el, ctx) &&
+  PSEUDOS.some((pseudo) => {
+    const { content } = getComputedStyle(el, pseudo);
+
+    return content !== "none" && content !== "normal";
+  });
+
+const hidesParts = (el: Element, ctx: RuleContext): boolean => {
+  const parts = [...el.querySelectorAll("*")];
+
+  return (
+    parts.length > MAX_PARTS ||
+    drawsPseudo(el, ctx) ||
+    parts.some(
+      (part) =>
+        !isInvisible(part) &&
+        (paintsSomething(part) ||
+          MEDIA.has(tagOf(part)) ||
+          directText(part).trim() !== "" ||
+          drawsPseudo(part, ctx))
+    )
+  );
+};
+
+const blendsIn = (
+  svg: Element,
+  grounds: readonly Rgba[],
+  ctx: RuleContext
+): boolean => {
+  const paint = svgPaint(svg, ctx);
+
+  if (paint === null) {
+    return true;
+  }
+
+  const { color, reasons } = paint;
+
+  return (
+    color !== null &&
+    reasons.length === 0 &&
+    grounds.every(
+      (ground) => contrastRatio(blend(color, ground), ground) < NEED
+    )
+  );
+};
 
 const childrenLook = (
   el: Element,
@@ -1285,8 +1325,11 @@ const childrenLook = (
     }
 
     if (tagOf(child) === "svg") {
-      parts.present = true;
-      parts.sure = false;
+      if (!blendsIn(child, [look.inside, scene.outside], ctx)) {
+        parts.present = true;
+        parts.sure = false;
+      }
+
       continue;
     }
 
@@ -2686,16 +2729,20 @@ const sameBackUnder =
 
     const bg = parseColor(style.backgroundColor);
 
+    if (
+      shadow ||
+      spill !== undefined ||
+      bg === null ||
+      MEDIA.has(tagOf(node)) ||
+      !flatBox(node, style) ||
+      !insideBorders(node, style, rect)
+    ) {
+      return false;
+    }
+
     return (
-      !shadow &&
-      spill === undefined &&
-      !MEDIA.has(tagOf(node)) &&
-      bg !== null &&
-      !bg.outOfGamut &&
-      sameColor(bg.rgba, back) &&
-      flatBox(node, style) &&
-      insideBorders(node, style, rect) &&
-      !paintsAbove(node, el)
+      (bg.rgba.a === 0 && !away) ||
+      (!bg.outOfGamut && sameColor(bg.rgba, back) && !paintsAbove(node, el))
     );
   };
 
@@ -3620,6 +3667,21 @@ const worstLook = (
   return worst;
 };
 
+const holdsParts = (visual: Element): boolean => {
+  const box = visual.getBoundingClientRect();
+
+  return [...visual.children].every((child) => {
+    const rect = child.getBoundingClientRect();
+
+    return (
+      isInvisible(child) ||
+      (holdsBox(box, rect) &&
+        rect.top >= box.top - HOLD_SLACK &&
+        rect.bottom <= box.bottom + HOLD_SLACK)
+    );
+  });
+};
+
 const judged = (
   kind: Kind,
   visual: Element,
@@ -3634,8 +3696,9 @@ const judged = (
         Math.max(pseudos.track ? 0 : pseudos.depth, children.depth) >=
       2
     : kind === "box" &&
-      (pseudos.depth > 0 || (pseudos.present && look.cues.length > 0)) &&
-      !children.present) &&
+      (pseudos.depth > 0 ||
+        ((pseudos.present || children.present) && look.cues.length > 0)) &&
+      (!children.present || holdsParts(visual))) &&
   Math.max(pseudos.outer, children.outer) < NEED &&
   Math.max(pseudos.best, children.best) <= NEED - MARGIN &&
   contentOf(visual, ctx).kind === "empty";
@@ -4062,19 +4125,24 @@ const onShell = (
 };
 
 const skinOf = (visual: Element, ctx: RuleContext): Element | null => {
-  const [skin, ...others] = visual.children;
+  const parts = [...visual.querySelectorAll("*")];
+
+  if (parts.length > MAX_PARTS || paintsPseudo(visual)) {
+    return null;
+  }
+
+  const [skin, ...others] = parts.filter(
+    (part) => !isInvisible(part) && paintsSomething(part)
+  );
 
   if (
     skin === undefined ||
-    others.length > 0 ||
+    others.some((part) => !skin.contains(part)) ||
     !(skin instanceof HTMLElement) ||
     skin instanceof HTMLInputElement ||
     skin.isContentEditable ||
-    isInvisible(skin) ||
     visuallyHidden(skin) ||
-    !paintsBox(getComputedStyle(skin)) ||
-    paintsPseudo(visual) ||
-    opacityOf(visual, null) !== 1 ||
+    opacityOf(skin, null) !== 1 ||
     contentOf(visual, ctx).kind !== "empty"
   ) {
     return null;
@@ -4209,13 +4277,37 @@ const choiceFinding = (
   return boxFinding({ el: owner, visual }, worst, role, ctx);
 };
 
+const labelLiesIn = (input: HTMLInputElement, visual: Element): boolean => {
+  const label = closestOf(input, "label");
+  const box = visual.getBoundingClientRect();
+
+  return (
+    label !== null &&
+    [...label.children].some((part) => {
+      const rect = part.getBoundingClientRect();
+
+      return (
+        part !== visual &&
+        HUMAN_TEXT.test(directText(part)) &&
+        !isInvisible(part) &&
+        !visuallyHidden(part) &&
+        holdsBox(box, rect) &&
+        rect.top >= box.top - HOLD_SLACK &&
+        rect.bottom <= box.bottom + HOLD_SLACK
+      );
+    })
+  );
+};
+
 const hiddenInputVisual = (
   input: HTMLInputElement,
   ctx: RuleContext
 ): Element | null => {
   const visual = standInOf(input);
 
-  return visual === null || contentOf(visual, ctx).kind === "text"
+  return visual === null ||
+    contentOf(visual, ctx).kind === "text" ||
+    labelLiesIn(input, visual)
     ? null
     : visual;
 };
@@ -4292,6 +4384,51 @@ const wordsDrawn = (el: Element, ctx: RuleContext): boolean =>
     );
   });
 
+const SPOT_SIDES = ["left", "right", "top", "bottom"] as const;
+
+const radiosNamed = (ctx: RuleContext): Map<string, HTMLInputElement[]> =>
+  ctx.pass("non-text:radios", () => {
+    const named = new Map<string, HTMLInputElement[]>();
+
+    for (const el of DOC.querySelectorAll(document, "input[type=radio]")) {
+      if (el instanceof HTMLInputElement && el.name !== "") {
+        const known = named.get(el.name) ?? [];
+
+        known.push(el);
+        named.set(el.name, known);
+      }
+    }
+
+    return named;
+  });
+
+const sameSpot = (a: DOMRect, b: DOMRect): boolean =>
+  SPOT_SIDES.every((side) => Math.abs(a[side] - b[side]) < 1);
+
+const sharesSpot = (
+  input: HTMLInputElement,
+  visual: Element,
+  ctx: RuleContext
+): boolean => {
+  const group = radiosNamed(ctx).get(input.name) ?? [];
+  const at = group.indexOf(input);
+  const box = visual.getBoundingClientRect();
+
+  return (
+    at !== -1 &&
+    group.slice(at + 1).some((other) => {
+      const drawn = other.form === input.form ? standInOf(other) : null;
+
+      return (
+        drawn !== null &&
+        drawn !== visual &&
+        !isInvisible(drawn) &&
+        sameSpot(drawn.getBoundingClientRect(), box)
+      );
+    })
+  );
+};
+
 const nativeChoice = (el: HTMLInputElement, ctx: RuleContext) => {
   const role = roleOf(el);
 
@@ -4303,7 +4440,9 @@ const nativeChoice = (el: HTMLInputElement, ctx: RuleContext) => {
 
   const visual = hiddenInputVisual(el, ctx);
 
-  return visual === null ? null : choiceFinding(el, visual, role, ctx);
+  return visual === null || sharesSpot(el, visual, ctx)
+    ? null
+    : choiceFinding(el, visual, role, ctx);
 };
 
 const customChoice = (

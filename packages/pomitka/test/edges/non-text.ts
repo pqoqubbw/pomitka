@@ -2295,7 +2295,7 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
   {
     expect: { "#t": "review" },
     html: page(
-      `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#e2e1de" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg><svg viewBox="0 0 24 24" fill="#eb5e41" style="clip-path:inset(0 50% 0 0)"><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
+      `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#e2e1de" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg><svg viewBox="0 0 24 24" fill="#eb5e41" style="clip-path:inset(0 100% 0 0)"><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
     ),
     name: "a star whose dark copy is cut in half",
     why: "half of the star shows the pale copy",
@@ -2317,7 +2317,7 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
     why: "the icon is 5.7:1 on the fill, which is enough to find the control",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: page(
       `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}#t{background:#f5f5f5}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#ccc" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
     ),
@@ -2341,12 +2341,12 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
     why: "the ring #6b7280 is 4.8:1 on white",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: page(
       `<style>#t{all:unset;display:inline-flex;padding:4px;background:#f3f4f6;}#t>div{box-sizing:border-box;display:flex;width:16px;height:16px;border-radius:99px;border:1px solid #d1d5db;background:#fff}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><div></div></button>`
     ),
     name: "a radio with a pale circle in a larger pale box",
-    why: "the box around the circle paints too",
+    why: "the box, the ring and the fill all stay under 3:1",
   },
   {
     expect: { "#t": "review" },
@@ -2621,10 +2621,10 @@ const WRAPPED: readonly EdgeCase[] = [
     why: "the border alone shows where the control is",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: quasar("border:2px solid #ddd;background:#fff", { around: "#fff" }),
     name: "Quasar checkbox with a faint border",
-    why: "the wrapper draws 1.36:1 and the hidden tick nothing, a person decides",
+    why: "the wrapper draws 1.36:1 and the hidden tick nothing",
   },
   {
     expect: { "#t": "review" },
@@ -2793,6 +2793,15 @@ const star = (over: string): string =>
       .join("")}</span></span></div>`
   );
 
+const half = (id: string, at: number): string =>
+  `<input type="radio" name="rate" id="${id}" aria-label="${id}" style="position:absolute;opacity:0;width:0;height:0;margin:0"><label for="${id}" style="position:${at === 0 ? "absolute" : "relative"};display:block;top:0;left:0"><div style="width:20px;height:20px${at === 0 ? ";clip-path:inset(0 100% 0 0)" : ""}"><svg viewBox="0 0 20 20" width="20" height="20" style="display:block"><path fill="#dee2e6" d="M10 1l3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1z"/></svg></div></label>`;
+
+const framed = (line: string, mark: string): string =>
+  `<div style="background:#fafafc;padding:20px"><div role="checkbox" id="t" tabindex="0" aria-checked="false" aria-label="A" style="width:16px"><div style="position:relative;width:16px;height:16px;background:#fff;border-radius:2px"><div style="position:absolute;inset:1px"><svg width="7" height="7" viewBox="0 0 7 7" style="opacity:${mark}"><path d="M1 3l2 2 3-4" stroke="#333"/></svg></div><div style="position:absolute;inset:0;box-sizing:border-box;border:1px solid ${line};border-radius:2px"></div></div></div></div>`;
+
+const nested = (line: string): string =>
+  `<div style="background:#2f2f33;padding:20px"><div role="checkbox" id="t" tabindex="0" aria-checked="false" aria-label="A" style="width:16px"><div style="position:relative;width:16px;height:16px"><div style="position:absolute;inset:0"><div style="position:absolute;inset:1px"><svg width="7" height="7" viewBox="0 0 7 7" style="opacity:0"><path d="M1 3l2 2 3-4" stroke="#fff"/></svg></div><div style="position:absolute;inset:0;box-sizing:border-box;border:1px solid ${line};border-radius:2px"></div></div></div></div></div>`;
+
 const emptyBox = (inner: string): string =>
   page(
     `<label style="position:relative;display:inline-flex;gap:10px"><input type="checkbox" id="t" style="position:absolute;opacity:0;width:1px;height:1px"><span aria-hidden="true" style="box-sizing:border-box;width:20px;height:20px;border:1px solid #d4d4d8;border-radius:4px;display:inline-flex">${inner}</span><span>Accept terms</span></label>`
@@ -2819,7 +2828,7 @@ const BLANK_DRAWINGS: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: star("#18181b;clip-path:inset(0 50% 0 0)"),
+    html: star("#18181b;clip-path:inset(0 100% 0 0)"),
     name: "half of a dark star over a faint one",
     why: "two drawings share the star",
   },
@@ -2836,12 +2845,76 @@ const BLANK_DRAWINGS: readonly EdgeCase[] = [
     why: "an svg without shapes draws nothing, so the border is all there is, 1.5:1",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: emptyBox(
       '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 12l5 5L20 6" fill="none" stroke="#ccc"/></svg>'
     ),
     name: "checkbox with a border and a faint mark inside",
-    why: "the svg draws a part of the control",
+    why: "the border and the mark both stay under 3:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: emptyBox(
+      '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 12l5 5L20 6" fill="none" stroke="#111"/></svg>'
+    ),
+    name: "checkbox with a border and a dark mark inside",
+    why: "the mark alone shows where the control is",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: nested("rgba(255,255,255,.24)"),
+    name: "checkbox whose border is drawn three levels down (naiveui.com)",
+    why: "the only painted part has the size of the control and reaches 2.15:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: nested("rgba(255,255,255,.7)"),
+    name: "checkbox whose clear border is drawn three levels down",
+    why: "the only painted part has the size of the control and holds 3:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="position:relative">${nested("rgba(255,255,255,.24)")}<div style="position:absolute;inset:0;border:1px solid #555"></div></div>`,
+    name: "the same checkbox in a list framed by an empty layer (naiveui.com)",
+    why: "the frame draws only its own edge, far from the checkbox",
+  },
+  {
+    expect: { "#t": "none" },
+    html: '<label style="position:relative;display:inline-flex;padding:0 14px;background:#99e2b7;font:14px/34px Arial"><input type="radio" id="t" checked style="position:absolute;opacity:0;inset:0;margin:0"><div style="position:absolute;inset:0;box-shadow:inset 0 0 0 1px transparent"></div><div>dots</div></label>',
+    name: "segmented radio whose words lie over its state layer (naiveui.com)",
+    why: "the words and the fill show the control, there is no box to find",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: framed("#e0e0e6", "0"),
+    name: "white checkbox on a gray row with its border on a child (naiveui.com)",
+    why: "the fill and the border both stay under 3:1 and the mark is not shown",
+  },
+  {
+    expect: { "#t": "none" },
+    html: framed("#767c82", "0"),
+    name: "white checkbox on a gray row with a clear border on a child",
+    why: "the border holds 3:1 on both sides",
+  },
+  {
+    expect: { "#t": "none" },
+    html: framed("#e0e0e6", "1"),
+    name: "white checkbox on a gray row with a mark in a layer of its own",
+    why: "the dark mark alone shows where the control is",
+  },
+  {
+    expect: { "#a": "none", "#b": "certain", "#c": "none", "#d": "certain" },
+    html: `<div role="radiogroup" aria-label="Rate" style="display:flex">${[
+      ["a", "b"],
+      ["c", "d"],
+    ]
+      .map(
+        (star) =>
+          `<div style="position:relative">${star.map(half).join("")}</div>`
+      )
+      .join("")}</div>`,
+    name: "rating in half steps with two radios on every star (mantine.dev)",
+    why: "both radios of a star show the same star, so it is reported once",
   },
 ];
 
