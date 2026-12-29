@@ -1894,9 +1894,9 @@ const looksUnstyled = (el: Element): boolean => {
   );
 };
 
-const cutToClips = (el: Element, area: DOMRect): Box => {
+const cutToClips = (el: Element, area: DOMRect, position: string): Box => {
   let { bottom, left, right, top } = area;
-  let escape = "absolute";
+  let escape = position;
 
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
     const style = getComputedStyle(node);
@@ -1947,7 +1947,9 @@ const pseudoAreas = (el: Element): (Box | null)[] =>
       UNTURNED.every((name) => style.getPropertyValue(name) === "none");
 
     return [
-      known ? cutToClips(el, reachOfPseudo(el, "absolute", style)) : null,
+      known
+        ? cutToClips(el, reachOfPseudo(el, "absolute", style), "absolute")
+        : null,
     ];
   });
 
@@ -2855,6 +2857,9 @@ const presetOf = (t: Entry, size: number): Spec => ({
   preset: under(t, AAA_SIZE) ? "wcag" : "platform",
 });
 
+const spreads = (t: Entry, limit: number, ctx: RuleContext): boolean =>
+  mayHavePseudos(t.el, ctx) && spreadsOver(t.el, limit) && clearOf(t, ctx);
+
 const decide = (
   t: Entry,
   index: Equivalents,
@@ -2899,11 +2904,7 @@ const decide = (
 
   const text = inlineText(t.el, blocks);
 
-  if (
-    text.same >= TEXT_MIN ||
-    nativeDefault(t) ||
-    (mayHavePseudos(t.el, ctx) && spreadsOver(t.el, limit) && clearOf(t, ctx))
-  ) {
+  if (text.same >= TEXT_MIN || nativeDefault(t) || spreads(t, limit, ctx)) {
     return null;
   }
 

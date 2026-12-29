@@ -17,6 +17,9 @@ import {
 } from "./focus-actions";
 import { mismatches } from "./helpers";
 
+const slider = (id: string, next: string): string =>
+  `<div id="${id}" role="slider" tabindex="0" aria-label="saturation and brightness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="72.5" aria-valuetext="saturation 72.5, brightness 92" onkeydown="if (event.key === 'ArrowUp') this.setAttribute('aria-valuetext', '${next}')">72</div>`;
+
 describe("live action checks", () => {
   useActionPage();
 
@@ -102,9 +105,6 @@ describe("live action checks", () => {
     it(
       "accepts a slider with two axes whose text still names the value (ark-ui.com)",
       async () => {
-        const slider = (id: string, next: string): string =>
-          `<div id="${id}" role="slider" tabindex="0" aria-label="saturation and brightness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="72.5" aria-valuetext="saturation 72.5, brightness 92" onkeydown="if (event.key === 'ArrowUp') this.setAttribute('aria-valuetext', '${next}')">72</div>`;
-
         const current = await run(
           `<section>${slider("area", "saturation 72.5, brightness 93")}${slider("stuck", "saturation 73.5, brightness 92").replace("role=", 'data-expect="aria-state-sync:review" role=')}</section>`,
           [ariaStateSync]

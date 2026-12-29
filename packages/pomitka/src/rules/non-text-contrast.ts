@@ -3390,6 +3390,27 @@ const iconOverGradient = (
   return looks.every(({ ratio }) => ratio < NEED) ? best : null;
 };
 
+const clearRatio = (
+  ratio: number,
+  maybe: Parameters<typeof soleFill>[0]
+): boolean => Number.isNaN(ratio) || (ratio >= NEED && !soleFill(maybe));
+
+const unmeasured = (kind: Kind): Data => ({
+  kind,
+  need: NEED,
+  part: "icon",
+  ratio: "?",
+});
+
+const pictured = (
+  control: Element,
+  graphic: Graphic,
+  rect: DOMRect
+): string[] => [
+  ...(plainFill(graphic, rect) ? [REASONS.sample] : []),
+  ...(mayBeBrand(control, graphic.el) ? [REASONS.brand] : []),
+];
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -3433,12 +3454,7 @@ const iconFinding = (
       ...unsure,
     ];
 
-    return review(reason, {
-      kind,
-      need: NEED,
-      part: "icon",
-      ratio: "?",
-    });
+    return review(reason, unmeasured(kind));
   }
 
   const { color } = paint;
@@ -3470,8 +3486,7 @@ const iconFinding = (
   const ratio = contrastRatio(colors.fg, colors.bg);
 
   if (
-    Number.isNaN(ratio) ||
-    (ratio >= NEED && !soleFill(walked.maybe)) ||
+    clearRatio(ratio, walked.maybe) ||
     onEveryTone(canvases, { chain, color, walked }, ctx)
   ) {
     return null;
@@ -3479,7 +3494,7 @@ const iconFinding = (
 
   const data: Data =
     walked.maybe.length > 0
-      ? { kind, need: NEED, part: "icon", ratio: "?" }
+      ? unmeasured(kind)
       : measured(kind, colors.fg, colors.bg, ratio, "icon");
 
   if (kind === "mark") {
@@ -3492,15 +3507,7 @@ const iconFinding = (
     return null;
   }
 
-  reasons.unshift(...behind);
-
-  if (mayBeBrand(control, graphic.el)) {
-    reasons.unshift(REASONS.brand);
-  }
-
-  if (plainFill(graphic, rect)) {
-    reasons.unshift(REASONS.sample);
-  }
+  reasons.unshift(...pictured(control, graphic, rect), ...behind);
 
   return decide(
     {
@@ -3573,8 +3580,6 @@ const cueOver = (
 
   return strongest([...look.cues, ...(top ? [top] : [])]);
 };
-
-type Tone = { at: Scene; cue: Cue | null };
 
 const clearsAll = (
   cue: Cue | null,

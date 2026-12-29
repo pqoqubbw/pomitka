@@ -197,6 +197,15 @@ const contradiction = (
   before !== after &&
   ((after === "shown" && state !== on) || (after === "hidden" && state === on));
 
+const movedOn = (el: Element, before: Look, look: Look): boolean => {
+  const retold = look.valuetext !== before.valuetext;
+
+  return retold
+    ? !saysNow(el)
+    : (el instanceof HTMLInputElement && look.value !== before.value) ||
+        (look.box !== "" && look.box !== before.box);
+};
+
 const watch = (ctx: LiveContext): (() => void) => {
   const pending = new Map<number, Snapshot>();
 
@@ -281,12 +290,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     const look = lookOf(el);
 
     if (isRange(el) && kept("aria-valuenow")) {
-      const moved =
-        look.valuetext !== snap.look.valuetext ||
-        (el instanceof HTMLInputElement && look.value !== snap.look.value) ||
-        (look.box !== "" && look.box !== snap.look.box);
-
-      if (moved && !(look.valuetext !== snap.look.valuetext && saysNow(el))) {
+      if (movedOn(el, snap.look, look)) {
         report(
           "aria-valuenow",
           "review",

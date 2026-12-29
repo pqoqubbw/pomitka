@@ -2909,8 +2909,8 @@ const BLANK_DRAWINGS: readonly EdgeCase[] = [
       ["c", "d"],
     ]
       .map(
-        (star) =>
-          `<div style="position:relative">${star.map(half).join("")}</div>`
+        (pair) =>
+          `<div style="position:relative">${pair.map(half).join("")}</div>`
       )
       .join("")}</div>`,
     name: "rating in half steps with two radios on every star (mantine.dev)",

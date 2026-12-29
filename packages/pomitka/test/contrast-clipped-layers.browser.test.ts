@@ -45,6 +45,7 @@ describe("text under a fixed layer that a clip path cuts", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
   it("asks once the shape moves over the text", async () => {
     document.body.innerHTML = page(FAR, "", "contrast:review");
     engine = await audit("aa", [contrast]);

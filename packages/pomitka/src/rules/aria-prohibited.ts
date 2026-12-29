@@ -1,4 +1,3 @@
-import { accessibleName } from "../core/accname";
 import {
   NAMED_ROLES,
   NAME_FROM_CONTENT,
