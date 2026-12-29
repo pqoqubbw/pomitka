@@ -227,7 +227,6 @@ const PAGE_RETRIES = 2;
 const RELAYS = 4;
 const RELAY_TRIES = 3;
 const PROOF_ROOM_MS = 240;
-const SLIP_TRIES = 3;
 const FIRST_ROOM_MS = 1200;
 const PROOF_MS = 24;
 const RELAY_MS = 4000;
@@ -954,8 +953,6 @@ const createEngine = (options: EngineOptions): Engine => {
   let strayedAt = Number.NEGATIVE_INFINITY;
   const strays = new WeakMap<Element, { at: number; tries: number }>();
   const proven = new WeakMap<Element, number>();
-
-  const slips = new WeakMap<Element, number>();
   const drifters = new Set<Element>();
   const owed = new Map<Element, Set<Rule>>();
   let drifterTimer = 0;
@@ -2247,26 +2244,18 @@ const createEngine = (options: EngineOptions): Engine => {
   const roomFor = (next: Doubt | undefined): number =>
     next && proven.has(next.el) ? PROOF_ROOM_MS : FIRST_ROOM_MS;
 
-  const slidAgain = (el: Element): boolean => {
-    const times = (slips.get(el) ?? 0) + 1;
-
-    slips.set(el, times);
-
-    return times < SLIP_TRIES;
-  };
-
-  const proveOne = ({ el, keys, rule }: Doubt, work: PassWork): boolean => {
+  const proveOne = ({ el, keys, rule }: Doubt, work: PassWork): void => {
     repay(el, rule);
 
     if (!el.isConnected) {
-      return true;
+      return;
     }
-
-    const known = heldBy(rule, el);
 
     for (const key of keys) {
       work.draft.set(key, null);
     }
+
+    proven.set(el, performance.now());
 
     const { undo, value } = undoable(() => toList(runChecked(rule, el)));
     const slipped =
@@ -2274,57 +2263,39 @@ const createEngine = (options: EngineOptions): Engine => {
       outOfPlace(el, ctx) &&
       !slidAlone(el, ctx);
 
-    if (!slipped) {
-      slips.delete(el);
-    }
-
-    const unsure = (finding: Finding): boolean =>
-      slipped &&
-      finding.tier === "certain" &&
-      !sureOf(keyOf(el, finding), finding);
-
     if (slipped) {
       undo();
     }
-
-    if (value.some(unsure) && slidAgain(el)) {
-      for (const issue of known) {
-        work.draft.set(issue.key, issue);
-        proven.set(el, performance.now());
-      }
-
-      return false;
-    }
-
-    proven.set(el, performance.now());
 
     for (const finding of value) {
       place(
         el,
         rule,
-        unsure(finding)
+        slipped &&
+          finding.tier === "certain" &&
+          !sureOf(keyOf(el, finding), finding)
           ? { ...finding, reason: CHANGED_REASON, tier: "review" }
           : finding,
         work.draft,
         work.confirmations
       );
     }
-
-    return true;
   };
 
   const proveBatch = (queue: Doubt[], work: PassWork): void => {
+    const first = queue.shift();
+
+    if (first) {
+      proveOne(first, work);
+    }
+
     const from = performance.now();
 
-    for (let next = queue.shift(); next; next = queue.shift()) {
-      if (!proveOne(next, work)) {
-        queue.unshift(next);
+    while (queue.length > 0 && performance.now() - from < PROOF_MS) {
+      const next = queue.shift();
 
-        return;
-      }
-
-      if (performance.now() - from >= PROOF_MS) {
-        return;
+      if (next) {
+        proveOne(next, work);
       }
     }
   };

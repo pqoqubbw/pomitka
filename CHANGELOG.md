@@ -188,7 +188,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A sheen that runs across a button and leaves it on every loop no longer changes the contrast verdict of the label. White text on a dark button with a sheen that also fades was reported as a failure.
 - Links and images inside a `srcdoc` or blank iframe count as the same site when they are. `non-text-contrast` asked about every icon link there as if it led to another site.
 - `label-in-name`, `spacing` and `input-zoom` keep their answers when pomitka starts while a list or panel is scrolled down. They took what had scrolled out of the panel for content parked off the page.
-- `contrast` keeps a failure on a moving card when the browser moves the card in the middle of a measurement, and measures a new card again right away. In Safari on a slow machine the answer changed to a question and back.
+- `contrast` keeps a failure on a moving card when the browser moves the card in the middle of a measurement. In Safari on a slow machine the answer changed to a question and back.
 - `target` keeps its answer for a small footer link when a sticky header squeezes its menu row to zero height on scroll, as on ad-magazin.de.
 
 ## 0.0.4 (2026-12-26)

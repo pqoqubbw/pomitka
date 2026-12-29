@@ -25,7 +25,7 @@ const PAGE = `
 
 const LOOK = 20;
 
-const slideOnRead = (step: number, reads: number): void => {
+const slideOnRead = (step: number): void => {
   const read = Object.getOwnPropertyDescriptor(
     Element.prototype,
     "getBoundingClientRect"
@@ -37,7 +37,7 @@ const slideOnRead = (step: number, reads: number): void => {
     function slide(this: Element): DOMRect {
       count += 1;
 
-      if (run && count < reads) {
+      if (run) {
         run.currentTime = (count % LOOK) * step;
       }
 
@@ -66,7 +66,7 @@ describe("text that slides while it is measured", () => {
 
   it("keeps a proven failure when the same one comes back from a card on the move (okcredit.in)", async () => {
     document.body.innerHTML = PAGE;
-    slideOnRead(300, Infinity);
+    slideOnRead(300);
 
     const running = await audit("aa", [contrast]);
     const seen = [tierOf(running)];
@@ -81,13 +81,5 @@ describe("text that slides while it is measured", () => {
     }
 
     expect(seen).toStrictEqual(["certain", "certain", "certain", "certain"]);
-  });
-
-  it("measures a card again when it slid during the first look (okcredit.in)", async () => {
-    document.body.innerHTML = PAGE;
-    slideOnRead(1500, 150);
-    engine = await audit("aa", [contrast]);
-
-    expect(tierOf(engine)).toBe("certain");
   });
 });
