@@ -1702,12 +1702,12 @@ describe("pages seen without an element registry", () => {
     ],
     [
       "two bands cross half a loop apart",
-      "@keyframes tile { from { transform: translateX(-100%); } to { transform: translateX(100%); } } a::after { animation-delay: -500s; }",
+      "@keyframes tile { from { transform: translateX(-100%); } to { transform: translateX(100%); } } a { width: 152.6px; } a::after { animation-delay: -500s; }",
       [0, 300_000, 500_000, 999_000],
     ],
     [
       "the layer behind it stops there for most of the loop",
-      "@keyframes tile { 0% { transform: translateX(-101%); } 10%, 90% { transform: translateX(0); } 100% { transform: translateX(101%); } } a::after { display: none; }",
+      "@keyframes tile { 0% { transform: translateX(-101%); } 10% { transform: translateX(0); } 90% { transform: none; } 100% { transform: translateX(101%); } } a::after { display: none; }",
       [300_000, 500_000, 800_000],
     ],
   ])("never fails a label for certain while %s", async (_, css, moments) => {

@@ -4915,14 +4915,20 @@ const RIDES: ReadonlySet<string> = new Set([
   "opacity",
 ]);
 
+const BLEED = 2;
+
 const touchesFar = (
   { bottom, left, right, top }: CSSStyleDeclaration,
   paths: readonly string[]
 ): boolean =>
-  (paths.includes("left") && right === "0px") ||
-  (paths.includes("right") && left === "0px") ||
-  (paths.includes("top") && bottom === "0px") ||
-  (paths.includes("bottom") && top === "0px");
+  (
+    [
+      ["left", right],
+      ["right", left],
+      ["top", bottom],
+      ["bottom", top],
+    ] as const
+  ).some(([side, far]) => paths.includes(side) && Math.abs(px(far)) <= BLEED);
 
 const nudgeAt = (
   keys: Keys,
@@ -5015,8 +5021,8 @@ const leavesHost = (
     paths.length === 0 ||
     box.width * box.height === 0 ||
     touchesFar(style, paths) ||
-    (base.width >= box.width &&
-      base.height >= box.height &&
+    (base.width >= box.width - 1 &&
+      base.height >= box.height - 1 &&
       loopOf(host, getComputedStyle(host, twin), twin).length > 0)
   ) {
     return false;
@@ -5025,46 +5031,50 @@ const leavesHost = (
   const size = sizeOfPseudo(style);
   const haze = filterSpill(style.filter).by;
 
-  const clearAt = (keys: Keys): boolean => {
-    const pose = poseOf(turnsAt(keys, style), size);
-    const [x, y] = nudgeAt(keys, style, box);
+  const stops = frames
+    .filter((keys) => paths.some((name) => name in keys))
+    .map((keys) => {
+      const whole = paths.every((name) => name in keys);
+      const pose = whole ? poseOf(turnsAt(keys, style), size) : null;
+      const [x, y] = nudgeAt(keys, style, box);
 
-    if (
-      pose === null ||
-      !Number.isFinite(x + y) ||
-      !paths.every((name) => name in keys)
-    ) {
-      return false;
-    }
+      if (pose === null || !Number.isFinite(x + y)) {
+        return null;
+      }
 
-    const [a, b, c, d] = pose;
-    const grown = Math.max(1, Math.hypot(a, b), Math.hypot(c, d));
-
-    return !meets(
-      moved(
+      const [a, b, c, d] = pose;
+      const grown = Math.max(1, Math.hypot(a, b), Math.hypot(c, d));
+      const place = moved(
         new DOMRect(base.x + x, base.y + y, base.width, base.height),
         pose,
         style.transformOrigin
-      ),
-      widened(box, Number(keys.opacity ?? 1) === 0 ? 0 : haze * grown)
-    );
-  };
+      );
 
-  const lingers = frames.some((keys, at) => {
-    const next = frames[at + 1];
-
-    return (
-      next !== undefined &&
-      paths.every((name) => keys[name] === next[name]) &&
-      !clearAt(keys)
-    );
-  });
+      return {
+        at: keys.computedOffset,
+        clear: !meets(
+          place,
+          widened(box, Number(keys.opacity ?? 1) === 0 ? 0 : haze * grown)
+        ),
+        place,
+      };
+    });
 
   return (
-    !lingers &&
     [0, 1].every((end) =>
-      frames.some((keys) => keys.computedOffset === end && clearAt(keys))
-    )
+      stops.some((stop) => stop?.at === end && stop.clear)
+    ) &&
+    stops.every((stop, index) => {
+      const next = stops[index + 1];
+
+      return (
+        stop !== null &&
+        (stop.clear ||
+          next === undefined ||
+          next === null ||
+          !(covers(stop.place, next.place) && covers(next.place, stop.place)))
+      );
+    })
   );
 };
 
