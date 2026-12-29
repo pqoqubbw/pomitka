@@ -229,6 +229,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` checks text again while the pointer is over it when the hover style changes no color, for example only `z-index` or an underline. An accordion header in Bootstrap kept its old answer after a click until the pointer left it.
 - `hidden-focus` and `focus-escape` know the focus guards of PrimeNG and PrimeVue, and `name` skips the empty host that PrimeNG leaves on the page for a closed dialog.
 - `contrast` knows a fade built from several masks that intersect, as Tailwind CSS 4 writes it, and leaves it out when a script lifts it at the ends of the scroll.
+- `non-text-contrast` judges more checkboxes and switches that `::before` draws, such as those of Radix Themes, coss.com and Mantine. It reads the fill, ring, gradient and soft shadow of the pseudo-element, and measures the check mark against that fill.
 
 ## 0.0.4 (2026-12-26)
 

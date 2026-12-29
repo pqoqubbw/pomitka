@@ -885,12 +885,20 @@ const SWITCHES: readonly EdgeCase[] = [
     why: "gray-200 track 1.24:1 on white, the pseudo-element thumb's gray-300 border 1.19:1 on the track",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: flowbite(
       `${FLOWBITE_THUMB};background-image:linear-gradient(#fff,#9ca3af)`
     ),
-    name: "tailwind toggle whose pseudo-element thumb has a gradient",
-    why: "the gradient's darker end is not read, review",
+    name: "tailwind toggle whose pseudo-element thumb has a pale gradient",
+    why: "the darkest tone of the gradient is 2.05:1 on the track and 2.54:1 on the page",
+  },
+  {
+    expect: { "#t": "review" },
+    html: flowbite(
+      `${FLOWBITE_THUMB};background-image:linear-gradient(#fff,#6b7280)`
+    ),
+    name: "tailwind toggle whose pseudo-element thumb has a gradient to a dark end",
+    why: "the darker end is 4.83:1 on the page and may show the thumb",
   },
 ];
 
@@ -2090,6 +2098,11 @@ const flowBox = (before: string, inside = ""): string =>
     `<style>#t{all:unset;display:flex;align-items:center;justify-content:center;position:relative;width:16px;height:20px}#t::before{content:"";display:block;width:16px;height:16px;border-radius:4px;${before}}</style><button role="checkbox" id="t" aria-checked="${String(inside !== "")}" aria-label="Pack">${inside}</button>`
   );
 
+const dottedSwitch = (dot: string): string =>
+  page(
+    `<style>#t{all:unset;display:block;position:relative;width:38px;height:20px;border-radius:32px;background:#dee2e6}#t span{position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff}#t span::before{content:"";position:absolute;inset:0;background:radial-gradient(closest-side, ${dot} calc(40% - .5px), transparent calc(40% + .5px))}</style><button role="switch" id="t" aria-checked="false" aria-label="Pack"><span></span></button>`
+  );
+
 const slidSwitch = (place: string, start = "#3e63dd 40%"): string =>
   page(
     `<style>#t{all:unset;display:inline-flex;align-items:center;position:relative;height:20px}#t::before{content:"";display:block;width:35px;height:20px;border-radius:9999px;background:linear-gradient(to right, ${start}, rgba(0,0,0,0) 60%) ${place} / 90px 100% no-repeat rgba(0,0,51,.06);box-shadow:inset 0 0 0 1px rgba(0,9,50,.12)}#t span{position:absolute;left:1px;width:18px;height:18px;border-radius:50%;background:#fff}</style><button role="switch" id="t" aria-checked="${String(place === "0%")}" aria-label="Pack"><span></span></button>`
@@ -2215,6 +2228,18 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
     html: slidSwitch("50%"),
     name: "a wide gradient in a switch stopped halfway",
     why: "the track shows the blend between both ends",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: dottedSwitch("#dee2e6"),
+    name: "mantine switch whose thumb draws a dot in the color of the track",
+    why: "the dot is a gradient, and its strongest tone is 1.3:1 on the thumb",
+  },
+  {
+    expect: { "#t": "review" },
+    html: dottedSwitch("#444"),
+    name: "a switch whose thumb draws a dark dot with a gradient",
+    why: "the dot is 9.7:1 and may be enough to find the switch",
   },
 ];
 

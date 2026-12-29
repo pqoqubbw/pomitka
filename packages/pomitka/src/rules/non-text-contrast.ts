@@ -40,8 +40,10 @@ import {
 import { inertFilter, wordless, visibleShadow } from "../core/fills";
 import { pageHost } from "../core/here";
 import { hoverTainted } from "../core/hover";
+import { stopTones } from "../core/hull";
 import { setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
+import { argsOfList } from "../core/layers";
 import { contextOf, fontOf } from "../core/meter";
 import { leadingNumber } from "../core/number";
 import { paintsAbove, paintsBefore, paintsBetween } from "../core/order";
@@ -941,6 +943,46 @@ const lookOf = (
   return { cues: painter.cues, inside, reasons: painter.reasons };
 };
 
+const washed = (
+  look: Look,
+  style: CSSStyleDeclaration,
+  scene: Scene,
+  opacity: number,
+  ctx: RuleContext
+): Look => {
+  const tones =
+    look.reasons.includes(REASONS.image) &&
+    style.borderImageSource === "none" &&
+    style.backgroundBlendMode === "normal" &&
+    style.backgroundClip !== "text" &&
+    argsOfList(style.backgroundImage).length === 1
+      ? stopTones(style.backgroundImage)
+      : null;
+  const base = rgbaOf(style.backgroundColor);
+
+  if (tones === null || base === null) {
+    return look;
+  }
+
+  const cues = tones.map((tone): Cue => {
+    const color = paintOn(scene, faded(blend(tone, base), opacity), ctx);
+
+    return {
+      color,
+      part: "fill",
+      ratio: contrastRatio(color, scene.outside),
+    };
+  });
+
+  return cues.some((cue) => cue.ratio > NEED - MARGIN)
+    ? look
+    : {
+        ...look,
+        cues: [...look.cues, ...cues],
+        reasons: look.reasons.filter((reason) => reason !== REASONS.image),
+      };
+};
+
 const strongest = <T extends { ratio: number }>(
   cues: readonly T[]
 ): T | null => {
@@ -1070,7 +1112,9 @@ const pseudoLook = (
     }
 
     const inner: Scene = { ...scene, outside: look.inside };
-    const drawn = lookOf(style, inner, opacity, ctx, under ?? TRANSPARENT);
+    const plain = lookOf(style, inner, opacity, ctx, under ?? TRANSPARENT);
+    const drawn =
+      under === null ? washed(plain, style, inner, opacity, ctx) : plain;
 
     addPart(parts, drawn, style, surface);
 
