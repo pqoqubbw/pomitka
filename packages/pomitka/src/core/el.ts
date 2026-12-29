@@ -27,29 +27,74 @@ const DOCUMENT_NODE = 9;
 const isDocumentNode = (node: Node): node is Document =>
   getterOf(Node.prototype, "nodeType")?.call(node) === DOCUMENT_NODE;
 
+const isTextNode = (node: Node): node is Text =>
+  node.nodeType === Node.TEXT_NODE;
+
+const isElementNode = (node: EventTarget | null | undefined): node is Element =>
+  node instanceof Element ||
+  (node as Node | null | undefined)?.nodeType === Node.ELEMENT_NODE;
+
+const isPicture = (
+  node: EventTarget | null | undefined
+): node is HTMLImageElement =>
+  node instanceof HTMLImageElement ||
+  (isElementNode(node) &&
+    !(node instanceof HTMLElement) &&
+    node.localName === "img");
+
 const readElement = (node: Node, name: string): Element | null => {
-  if (!(node instanceof Element)) {
-    const value: unknown = Reflect.get(node, name);
+  const value: unknown = isElementNode(node)
+    ? getterOf(Element.prototype, name)?.call(node)
+    : Reflect.get(node, name);
 
-    return value instanceof Element ? value : null;
-  }
-
-  const value: unknown = getterOf(Element.prototype, name)?.call(node);
-
-  return value instanceof Element ? value : null;
+  return typeof value === "object" &&
+    value !== null &&
+    isElementNode(value as Node)
+    ? (value as Element)
+    : null;
 };
 
+const STEPS: { walker: TreeWalker | null } = { walker: null };
+
+const stepAcross = (
+  node: Node,
+  step: "firstChild" | "nextSibling" | "previousSibling"
+): Element | null => {
+  STEPS.walker ??= Document.prototype.createTreeWalker.call(
+    document,
+    document,
+    NodeFilter.SHOW_ELEMENT
+  );
+
+  STEPS.walker.currentNode = node;
+
+  const next = STEPS.walker[step]();
+
+  STEPS.walker.currentNode = document;
+
+  return isElementNode(next) ? next : null;
+};
+
+const isStranger = (node: Node): boolean =>
+  !(node instanceof Element) && isElementNode(node);
+
 const firstChildOf = (node: ParentNode): Element | null =>
-  readElement(node, "firstElementChild");
+  isStranger(node)
+    ? stepAcross(node, "firstChild")
+    : readElement(node, "firstElementChild");
 
 const slotOf = (node: Node): Element | null =>
   readElement(node, "assignedSlot");
 
 const nextSiblingOf = (node: Node): Element | null =>
-  readElement(node, "nextElementSibling");
+  isStranger(node)
+    ? stepAcross(node, "nextSibling")
+    : readElement(node, "nextElementSibling");
 
 const previousSiblingOf = (node: Node): Element | null =>
-  readElement(node, "previousElementSibling");
+  isStranger(node)
+    ? stepAcross(node, "previousSibling")
+    : readElement(node, "previousElementSibling");
 
 const closestOf = (el: Element, selector: string): Element | null =>
   Element.prototype.closest.call(el, selector);
@@ -115,17 +160,25 @@ const parentOf = (node: Node): Element | null =>
 
 const upOf = (el: Element): Element | null => parentOf(el) ?? hostAbove(el);
 
-const isTextNode = (node: Node): node is Text =>
-  node.nodeType === Node.TEXT_NODE;
-
-const isElementNode = (node: Node): node is Element =>
-  node.nodeType === Node.ELEMENT_NODE;
-
 const flatParentOf = (el: Element): Element | null => {
   const { assignedSlot, parentElement } = flatGetters();
   const above = assignedSlot?.call(el) ?? parentElement?.call(el);
 
   return (above as Element | null | undefined) ?? hostAbove(el);
+};
+
+const isForeignTo = (el: Element): boolean => {
+  for (
+    let node: Element | null = el;
+    node !== null;
+    node = flatParentOf(node)
+  ) {
+    if (!(node instanceof Element)) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 const walkFlat = (el: Element, selector: string): Element | null => {
@@ -310,6 +363,8 @@ export {
   flatParentOf,
   isClobbered,
   isElementNode,
+  isForeignTo,
+  isPicture,
   isStubbed,
   isTextNode,
   matchesOf,

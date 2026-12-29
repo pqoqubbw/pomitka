@@ -81,6 +81,7 @@ import {
   closestOf,
   flatClosestOf,
   flatParentOf,
+  isPicture,
   isStubbed,
   matchesOf,
   parentOf,
@@ -16798,13 +16799,13 @@ const cardUnder = (text: DOMRect, ctx: RuleContext): Element | null => {
 };
 
 const drawnAsWords = (node: Element): node is HTMLImageElement =>
-  node instanceof HTMLImageElement &&
+  isPicture(node) &&
   node.complete &&
   node.naturalWidth === 0 &&
   (attrOf(node, "alt")?.trim() ?? "") !== "";
 
 const unsized = (node: Element, text: DOMRect, ctx: RuleContext): boolean =>
-  node instanceof HTMLImageElement &&
+  isPicture(node) &&
   (drawnAsWords(node) ||
     (rectOf(node, ctx).height < text.height &&
       getComputedStyle(node).aspectRatio === "auto")) &&
@@ -17030,7 +17031,7 @@ const hidTillLoad = (node: Element): boolean => {
   const parent = flatParentOf(node);
 
   return (
-    (node instanceof HTMLImageElement
+    (isPicture(node)
       ? node.currentSrc === "" || node.currentSrc.startsWith("data:")
       : loadsImage(node)) &&
     namesSource(node) &&
@@ -17042,9 +17043,7 @@ const hidTillLoad = (node: Element): boolean => {
 const hasPicture = (media: Element): boolean =>
   media instanceof HTMLVideoElement
     ? media.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
-    : media instanceof HTMLImageElement &&
-      media.complete &&
-      media.naturalWidth > 0;
+    : isPicture(media) && media.complete && media.naturalWidth > 0;
 
 const inClearWrapper = (media: Element, el: Element): boolean => {
   for (
@@ -17119,7 +17118,7 @@ const awaitsPicture = (
     return found;
   }
 
-  if (awaited instanceof HTMLImageElement) {
+  if (isPicture(awaited)) {
     wakeOnLoad(awaited, el, ctx);
   }
 

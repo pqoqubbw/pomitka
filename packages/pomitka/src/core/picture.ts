@@ -1,5 +1,6 @@
 import { copyOf } from "./copies";
 import { DOC } from "./doc";
+import { isPicture } from "./el";
 import { holdRechecks } from "./later";
 import { NATIVE_PROMISE } from "./native";
 import { drawingAt, schemesFollowed, stillAt, stillLoading } from "./pixels";
@@ -1218,7 +1219,7 @@ const pictureIn = (
   reach: Box,
   wake?: () => void
 ): Picture | Drawn | "blank" | "loading" | "sampling" | null => {
-  if (!(el instanceof HTMLImageElement)) {
+  if (!isPicture(el)) {
     return null;
   }
 

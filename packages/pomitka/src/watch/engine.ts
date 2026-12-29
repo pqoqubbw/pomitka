@@ -22,6 +22,8 @@ import {
   hasAttrOf,
   hasClobberedForm,
   firstChildOf,
+  isElementNode,
+  isForeignTo,
   insideClobbered,
   isClobbered,
   isStubbed,
@@ -366,9 +368,7 @@ const changedBy = ({
     return el === null ? [] : [el];
   }
 
-  return [...addedNodes, ...removedNodes].filter(
-    (node) => node instanceof Element
-  );
+  return [...addedNodes, ...removedNodes].filter((node) => isElementNode(node));
 };
 
 const SHEETS = "style, link[rel~=stylesheet i]";
@@ -380,7 +380,7 @@ const changesSheet = ({
 }: MutationRecord): boolean =>
   elementOfNode(target)?.localName === "style" ||
   [...addedNodes, ...removedNodes].some(
-    (node) => node instanceof Element && matchesOf(node, SHEETS)
+    (node) => isElementNode(node) && matchesOf(node, SHEETS)
   );
 
 const orderSheet = (sheet: CSSStyleSheet): boolean => {
@@ -412,8 +412,8 @@ const orderRule = (rule: CSSRule): boolean => {
 };
 
 const textOnly = (record: MutationRecord): boolean =>
-  ![...record.addedNodes, ...record.removedNodes].some(
-    (node) => node instanceof Element
+  ![...record.addedNodes, ...record.removedNodes].some((node) =>
+    isElementNode(node)
   );
 
 const orderCss = (doc: Document): boolean =>
@@ -426,7 +426,7 @@ const snapshot = (issue: Issue): Issue => {
 
   const clone = issue.el.cloneNode(false);
 
-  if (!(clone instanceof Element)) {
+  if (!isElementNode(clone)) {
     return issue;
   }
 
@@ -627,7 +627,7 @@ const outermost = (tops: readonly Element[]): Element[] =>
   );
 
 const elementOfNode = (node: Node): Element | null => {
-  if (node instanceof Element) {
+  if (isElementNode(node)) {
     return node;
   }
 
@@ -649,7 +649,7 @@ const following = (node: Element, scope: Scope): Element | null => {
 const firstElement = (node: Node | null): Element | null => {
   let at = node;
 
-  while (at && !(at instanceof Element)) {
+  while (at && !isElementNode(at)) {
     at = at.nextSibling;
   }
 
@@ -657,7 +657,7 @@ const firstElement = (node: Node | null): Element | null => {
 };
 
 const neighbor = (node: Node | null, back: boolean): Element | null => {
-  if (node instanceof Element) {
+  if (isElementNode(node)) {
     return node;
   }
 
@@ -1502,7 +1502,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const markNameOwners = (node: Node | null): void => {
-    const el = node instanceof Element ? node : (node?.parentElement ?? null);
+    const el = isElementNode(node) ? node : (node?.parentElement ?? null);
 
     if (!el) {
       return;
@@ -1673,11 +1673,7 @@ const createEngine = (options: EngineOptions): Engine => {
       return next;
     }
 
-    if (
-      parent instanceof Element &&
-      parent.isConnected &&
-      scope.contains(parent)
-    ) {
+    if (isElementNode(parent) && parent.isConnected && scope.contains(parent)) {
       markDirty(parent);
 
       return parent === scope ? null : following(parent, scope);
@@ -1723,7 +1719,7 @@ const createEngine = (options: EngineOptions): Engine => {
     scope: Scope,
     seen: Set<Element> | null
   ): Generator<Element> {
-    if (scope instanceof Element) {
+    if (isElementNode(scope)) {
       const own = shadowOf(scope);
 
       if (own) {
@@ -2020,6 +2016,10 @@ const createEngine = (options: EngineOptions): Engine => {
     draft: Draft,
     confirmations: Confirmation[]
   ): void => {
+    if (isForeignTo(el)) {
+      return;
+    }
+
     const safe = shadowSafe(rule, el, finding);
     const key = keyOf(el, safe);
 
@@ -2623,7 +2623,7 @@ const createEngine = (options: EngineOptions): Engine => {
     scope: Scope,
     skip: ReadonlySet<Element>
   ): Generator<Element> {
-    const own = scope instanceof Element ? shadowOf(scope) : null;
+    const own = isElementNode(scope) ? shadowOf(scope) : null;
 
     if (own) {
       yield* nodesOf(own, skip);
@@ -3703,7 +3703,7 @@ const createEngine = (options: EngineOptions): Engine => {
     while (stack.length > 0) {
       const node = stack.pop();
 
-      if (node instanceof Element) {
+      if (isElementNode(node)) {
         dropElement(node, draft);
 
         for (const child of shadowOf(node)?.children ?? []) {
@@ -4347,7 +4347,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const touchLinked = (node: Node, scope: Node): void => {
-    if (!(node instanceof Element) || refs.size === 0) {
+    if (!isElementNode(node) || refs.size === 0) {
       return;
     }
 
@@ -4471,7 +4471,7 @@ const createEngine = (options: EngineOptions): Engine => {
       return true;
     }
 
-    if (parent instanceof Element && shadowOf(parent) !== null) {
+    if (isElementNode(parent) && shadowOf(parent) !== null) {
       return true;
     }
 
@@ -4504,7 +4504,7 @@ const createEngine = (options: EngineOptions): Engine => {
     for (const record of records) {
       if (record.type === "childList") {
         for (const node of record.removedNodes) {
-          if (node instanceof Element) {
+          if (isElementNode(node)) {
             from.set(node, record.target);
           }
         }
@@ -4521,7 +4521,7 @@ const createEngine = (options: EngineOptions): Engine => {
     for (const record of records) {
       if (record.type === "childList") {
         for (const node of record.addedNodes) {
-          if (!(node instanceof Element) || !from.has(node)) {
+          if (!isElementNode(node) || !from.has(node)) {
             continue;
           }
 
@@ -4561,8 +4561,7 @@ const createEngine = (options: EngineOptions): Engine => {
     return moves;
   };
 
-  const ownNode = (node: Node): boolean =>
-    node instanceof Element && isOwn(node);
+  const ownNode = (node: Node): boolean => isElementNode(node) && isOwn(node);
 
   const onlyOwn = (record: MutationRecord): boolean =>
     record.type === "childList" &&
@@ -4600,7 +4599,7 @@ const createEngine = (options: EngineOptions): Engine => {
         stamp: removals,
       });
 
-      if (removed instanceof Element) {
+      if (isElementNode(removed)) {
         removedRoots.push(removed);
         touchLinked(removed, record.target);
 
@@ -4623,7 +4622,7 @@ const createEngine = (options: EngineOptions): Engine => {
       markNameOwners(node);
 
       for (const added of record.addedNodes) {
-        if (added instanceof Element && !ignored(added)) {
+        if (isElementNode(added) && !ignored(added)) {
           addDamage(added);
           touchLinked(added, record.target);
 
@@ -4639,7 +4638,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
       if (
         [...record.removedNodes].some(
-          (removed) => !(removed instanceof Element && ignored(removed))
+          (removed) => !(isElementNode(removed) && ignored(removed))
         )
       ) {
         damageGap(record, el);
@@ -4777,12 +4776,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     world.shift();
 
-    if (
-      el instanceof Element &&
-      skipped === false &&
-      inside(el) &&
-      !ignored(el)
-    ) {
+    if (isElementNode(el) && skipped === false && inside(el) && !ignored(el)) {
       setTrigger("", "scrolled into view");
       markDirty(el);
     }
@@ -4791,7 +4785,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const eventTarget = (event: Event): Element | null => {
     const { target: el } = event;
 
-    return el instanceof Element && !ignored(el) ? el : null;
+    return isElementNode(el) && !ignored(el) ? el : null;
   };
 
   const onClick = (event: Event): void => {
@@ -4834,14 +4828,14 @@ const createEngine = (options: EngineOptions): Engine => {
     const now = performance.now();
     const scrolled = event.target;
 
-    if (scrolled instanceof Element && scrolled.localName === "marquee") {
+    if (isElementNode(scrolled) && scrolled.localName === "marquee") {
       return;
     }
 
     lastMoved = now;
     lastSpot = { x: win.scrollX, y: win.scrollY };
 
-    if (scrolled instanceof Element && now - lastInput > INPUT_MS) {
+    if (isElementNode(scrolled) && now - lastInput > INPUT_MS) {
       return;
     }
 
@@ -4863,7 +4857,7 @@ const createEngine = (options: EngineOptions): Engine => {
     if (event.type === "pointerover") {
       const [first] = event.composedPath();
 
-      world.hover(first instanceof Element ? first : null);
+      world.hover(isElementNode(first) ? first : null);
     } else if (relatedTarget === null) {
       world.hover(null);
     }
@@ -4888,7 +4882,7 @@ const createEngine = (options: EngineOptions): Engine => {
     world.bump();
 
     if (
-      el instanceof Element &&
+      isElementNode(el) &&
       attrOf(el, "popover") !== null &&
       inside(el) &&
       !ignored(el)
@@ -4919,9 +4913,9 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (el instanceof HTMLLinkElement && el.rel.includes("stylesheet")) {
       rescanFor("stylesheet loaded");
-    } else if (el instanceof Element && EMBEDS.has(el.localName)) {
+    } else if (isElementNode(el) && EMBEDS.has(el.localName)) {
       markShallow(el);
-    } else if (el instanceof Element && el.localName === "img" && inside(el)) {
+    } else if (isElementNode(el) && el.localName === "img" && inside(el)) {
       addDamage(el);
 
       if (hasAttrOf(el, "alt") && !el.checkVisibility(STYLE_VISIBLE)) {

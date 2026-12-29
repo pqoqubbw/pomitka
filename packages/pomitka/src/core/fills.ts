@@ -14,7 +14,7 @@ import {
 import type { Landing } from "./depth";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
-import { flatParentOf, isTextNode, matchesOf } from "./el";
+import { flatParentOf, isElementNode, isTextNode, matchesOf } from "./el";
 import { indexIn } from "./epoch";
 import { focusRing } from "./focus-ring";
 import { canClip, holdsAbsolute, holdsFixed } from "./holds";
@@ -2291,7 +2291,7 @@ const nearOf = (
   box: CSSStyleDeclaration,
   last: boolean
 ): Near | "none" | null => {
-  if (kid instanceof Element) {
+  if (isElementNode(kid)) {
     const style = getComputedStyle(kid);
 
     if (

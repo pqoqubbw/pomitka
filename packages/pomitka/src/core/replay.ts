@@ -27,7 +27,14 @@ import { derived, flatSheet, sheetsFor } from "./css-rules";
 import type { FlatItem, FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { probeControl, tagOf } from "./dom";
-import { attrOf, flatParentOf, isTextNode, matchesOf, parentOf } from "./el";
+import {
+  attrOf,
+  flatParentOf,
+  isPicture,
+  isTextNode,
+  matchesOf,
+  parentOf,
+} from "./el";
 import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import {
@@ -8053,7 +8060,7 @@ const waitsFor = (
   facts.sampling ||= shown === "sampling";
   facts.loading ||= shown !== "sampling";
 
-  if (shown instanceof HTMLImageElement) {
+  if (typeof shown !== "string" && isPicture(shown)) {
     scene.loads.push(shown);
   } else if (shown === "polling") {
     pollFor(scene);
@@ -10320,7 +10327,7 @@ const stagesOf = (
   }
 
   for (const img of scene.loads) {
-    if (img instanceof HTMLImageElement) {
+    if (isPicture(img)) {
       if (!img.complete) {
         wakeOnLoad(img, scene.el, scene.ctx);
       } else if (stillLoading(img.currentSrc)) {

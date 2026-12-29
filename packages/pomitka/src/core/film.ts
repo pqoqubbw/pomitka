@@ -1,6 +1,7 @@
 import type { RuleContext } from "../types";
 import { copyOf } from "./copies";
 import { upright } from "./cover";
+import { isPicture } from "./el";
 import { recheckLater } from "./later";
 import { bitmapOf, dropScratch, placedIn, scratch } from "./picture";
 import type { Box } from "./picture";
@@ -227,7 +228,7 @@ const filmed = (
   ctx: RuleContext
 ): boolean => {
   if (
-    !(node instanceof HTMLImageElement) ||
+    !isPicture(node) ||
     !node.complete ||
     node.naturalWidth === 0 ||
     node.naturalHeight === 0

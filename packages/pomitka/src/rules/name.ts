@@ -21,7 +21,7 @@ import {
   isRendered,
   STYLE_VISIBLE,
 } from "../core/dom";
-import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
+import { attrOf, closestUp, hasAttrOf, isPicture, matchesOf } from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
 import { FIELD_TAGS } from "../core/keywords";
 import { indexed } from "../core/native";
@@ -339,7 +339,7 @@ const arriving = (img: HTMLImageElement): boolean =>
       img.getAttributeNames().some((name) => DEFERRED.test(name))));
 
 const naming = (img: Element): img is HTMLImageElement =>
-  img instanceof HTMLImageElement &&
+  isPicture(img) &&
   filled(img, "alt") &&
   img.checkVisibility() &&
   !img.checkVisibility(STYLE_VISIBLE) &&

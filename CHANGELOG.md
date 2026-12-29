@@ -179,6 +179,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - The ring around an inline link that holds a picture, an icon or a video goes around the whole picture, not around the line of text it sits on.
 - `list` fails a `<ul>` or `<ol>` that has text and no `<li>`, such as the author lines on ellipsus.com. It reported a stray element there and stayed silent about bare text.
 - `target` keeps one answer for a small link while a slider fades a larger copy of it in and out. On myfaba.it it changed between a failure and a question every few seconds.
+- pomitka checks the whole page when an ad script builds an element in its own frame and moves it into the page. It used to stop at that element, and on businessinsider.com.pl nothing after it was checked. It reports nothing about the ad itself.
 
 ## 0.0.4 (2026-12-26)
 
