@@ -3626,8 +3626,9 @@ const restsClear = (
 ): boolean => {
   const s = getComputedStyle(bar);
   const home = homeTop(bar);
+  const [, lift] = shiftOf(bar, s);
 
-  if (home === null || s.top === "auto") {
+  if (home === null || s.top === "auto" || !Number.isFinite(lift)) {
     return false;
   }
 
@@ -3638,7 +3639,7 @@ const restsClear = (
   );
   const start =
     Math.max(home + moved, line + leadingNumber(s.top)) +
-    shiftOf(bar, s)[1] -
+    lift -
     edge -
     port.clientTop;
 

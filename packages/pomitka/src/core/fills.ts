@@ -4901,10 +4901,24 @@ const NUDGES = [
   ["bottom", 1, -1],
 ] as const;
 
+const CARRIED: ReadonlySet<string> = new Set([
+  ...MOVES,
+  ...NUDGES.map(([side]) => side),
+]);
+
+const RIDES: ReadonlySet<string> = new Set([
+  ...CARRIED,
+  "composite",
+  "computedOffset",
+  "easing",
+  "offset",
+  "opacity",
+]);
+
 const nudgeAt = (
   keys: Keys,
   style: CSSStyleDeclaration,
-  block: DOMRect
+  { height, width }: DOMRect
 ): [number, number] => {
   const by: [number, number] = [0, 0];
 
@@ -4912,31 +4926,19 @@ const nudgeAt = (
     const value = keys[side];
 
     if (typeof value === "string") {
-      const size = axis === 0 ? block.width : block.height;
-
-      by[axis] += (offsetIn(value, size) - px(style[side])) * turn;
+      by[axis] +=
+        (offsetIn(value, axis === 0 ? width : height) - px(style[side])) * turn;
     }
   }
 
   return by;
 };
 
-const leavesHost = (
+const loopOf = (
   host: Element,
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number]
-): boolean => {
-  const free = style.position;
-
-  if (
-    style.animationName === "none" ||
-    !isFree(free) ||
-    visibleShadow(style.boxShadow) ||
-    outlines(style)
-  ) {
-    return false;
-  }
-
+): readonly Keys[] => {
   const [loop, ...others] = (
     fakesIn(host.getRootNode()).get(host) ?? []
   ).filter(
@@ -4946,35 +4948,63 @@ const leavesHost = (
       animation.playState === "running" &&
       everlasting(animation)
   );
-  const frames = loop === undefined ? [] : keysIn([loop]).flat();
-  const paths = [...MOVES, ...NUDGES.map(([side]) => side)].filter((name) =>
-    frames.some((keys) => name in keys)
-  );
+  const frames =
+    loop === undefined || others.length > 0 ? [] : keysIn([loop]).flat();
+  const names = new Set(frames.flatMap((keys) => Object.keys(keys)));
 
+  return [...names].every((name) => RIDES.has(name)) &&
+    !(names.has("left") && names.has("right")) &&
+    !(names.has("top") && names.has("bottom")) &&
+    [
+      ...argsOfList(style.animationTimingFunction),
+      ...frames.map(({ easing }) => easing),
+    ].every((easing) => typeof easing !== "string" || calm(easing))
+    ? frames
+    : [];
+};
+
+const CUTS: ReadonlySet<string> = new Set(["clip", "hidden"]);
+
+const clipsAll = (host: HTMLElement): boolean => {
+  const { overflowX, overflowY } = getComputedStyle(host);
+
+  return [overflowX, overflowY].every((way) => CUTS.has(way));
+};
+
+const leavesHost = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
   if (
-    others.length > 0 ||
-    paths.length === 0 ||
-    frames.some((keys) =>
-      Object.keys(keys).some((name) => SIZES.test(name) || SHIFTS.test(name))
-    )
+    style.animationName === "none" ||
+    style.position !== "absolute" ||
+    visibleShadow(style.boxShadow) ||
+    outlines(style) ||
+    !(host instanceof HTMLElement) ||
+    !clipsAll(host) ||
+    holderOf(host, "absolute") !== host
   ) {
     return false;
   }
 
-  const base = placeOf(host, style, IDENTITY, pseudo);
+  const frames = loopOf(host, style, pseudo);
+  const paths = [...CARRIED].filter((name) =>
+    frames.some((keys) => name in keys)
+  );
+  const box = new DOMRect(0, 0, host.clientWidth, host.clientHeight);
 
-  if (base === null || base.width >= FAR) {
+  if (paths.length === 0 || box.width === 0) {
     return false;
   }
 
-  const block = boxOfBlock(holderOf(host, free), free);
+  const base = pseudoBox(new DOMRect(), style);
   const size = sizeOfPseudo(style);
-  const box = host.getBoundingClientRect();
   const haze = filterSpill(style.filter).by;
 
-  return frames.some((keys) => {
+  const clearAt = (keys: Keys): boolean => {
     const pose = poseOf(turnsAt(keys, style), size);
-    const [x, y] = nudgeAt(keys, style, block);
+    const [x, y] = nudgeAt(keys, style, box);
 
     if (
       pose === null ||
@@ -4984,15 +5014,22 @@ const leavesHost = (
       return false;
     }
 
+    const [a, b, c, d] = pose;
+    const grown = Math.max(1, Math.hypot(a, b), Math.hypot(c, d));
+
     return !meets(
       moved(
         new DOMRect(base.x + x, base.y + y, base.width, base.height),
         pose,
         style.transformOrigin
       ),
-      widened(box, Number(keys.opacity ?? 1) === 0 ? 0 : haze)
+      widened(box, Number(keys.opacity ?? 1) === 0 ? 0 : haze * grown)
     );
-  });
+  };
+
+  return [0, 1].every((end) =>
+    frames.some((keys) => keys.computedOffset === end && clearAt(keys))
+  );
 };
 
 const haloPlaces = (

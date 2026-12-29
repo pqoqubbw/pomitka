@@ -370,20 +370,36 @@ const paintsNothing = (leaf: Element): boolean =>
     return maskImage === "none" && !backgroundImage.includes("url(");
   });
 
-const LOADED = /(?:^|[-_\s])loaded|lazyloaded/iu;
+const LOADED = /(?<!not)(?:^|[-_\s])loaded|lazyloaded/iu;
 
 const THIN = 6;
 
+const UNFILLED = "rgba(0, 0, 0, 0)";
+
+const edgeless = (style: CSSStyleDeclaration): boolean =>
+  ["top", "right", "bottom", "left"].every(
+    (side) => style.getPropertyValue(`border-${side}-width`) === "0px"
+  );
+
+const spacesOnly = (style: CSSStyleDeclaration): boolean =>
+  ["none", "normal"].includes(style.content) ||
+  (style.content === '""' &&
+    style.backgroundColor === UNFILLED &&
+    style.backgroundImage === "none" &&
+    style.boxShadow === "none" &&
+    edgeless(style));
+
 const looksEmpty = (el: Element): boolean => {
-  const { borderStyle, clipPath } = getComputedStyle(el);
+  const style = getComputedStyle(el);
   const { height, width } = el.getBoundingClientRect();
+  const thinnest = Math.min(height, width);
 
   return (
-    borderStyle === "none" &&
-    clipPath === "none" &&
-    Math.min(height, width) >= THIN &&
+    edgeless(style) &&
+    style.clipPath === "none" &&
+    (thinnest === 0 || thinnest >= THIN) &&
     ["::before", "::after"].every((pseudo) =>
-      ["none", "normal"].includes(getComputedStyle(el, pseudo).content)
+      spacesOnly(getComputedStyle(el, pseudo))
     )
   );
 };

@@ -1686,6 +1686,44 @@ describe("pages seen without an element registry", () => {
 
   it.each([
     [
+      "two tiles take turns behind it",
+      "@keyframes tile { to { transform: translateX(-100%); } } a::after { left: 100%; }",
+    ],
+    [
+      "the layer swings inside a scaled button",
+      "@keyframes tile { from { transform: translateX(-42%); } to { transform: translateX(42%); } } a { padding: 12px 700px; } section { transform: scale(0.4); transform-origin: 0 0; } a::after { display: none; }",
+    ],
+  ])("never fails a label for certain while %s", async (_, css) => {
+    document.body.innerHTML = `
+      <style>
+        a { position: relative; isolation: isolate; overflow: hidden; display: inline-block; padding: 12px 24px; background: #ddd; color: #fff; font: 700 16px/24px Arial; }
+        a::before, a::after { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; background: #222; animation: tile 1000s linear infinite; }
+        ${css}
+      </style>
+      <section><a id="label">Book a demo</a></section>`;
+
+    const seen: string[] = [];
+
+    for (const at of [0, 300_000, 500_000, 999_000]) {
+      for (const tile of document.getAnimations()) {
+        tile.currentTime = at;
+      }
+
+      // eslint-disable-next-line no-await-in-loop
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      // eslint-disable-next-line no-await-in-loop
+      await settle(engine);
+      seen.push(...snapshot(engine));
+      engine.stop();
+    }
+
+    expect(seen.join(" ")).not.toContain("certain");
+  });
+
+  it.each([
+    [
       "its fill",
       "#button.on { background: #222; color: #fff; } .on i { background: none; }",
     ],
