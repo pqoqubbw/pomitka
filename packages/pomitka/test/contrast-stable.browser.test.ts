@@ -1642,7 +1642,53 @@ describe("pages seen without an element registry", () => {
   });
 
   it.each([
-    ["its fill", "#button.on { background: #222; color: #fff; }"],
+    [
+      "fades and moves (usewhale.io)",
+      "from { opacity: 0; transform: translate(-140%) skew(-22deg) scaleX(0.35); } 50% { opacity: 0.6; transform: translate(100%) skew(-22deg) scaleX(1.9); } to { opacity: 0; transform: translate(340%) skew(-22deg) scaleX(0.35); }",
+    ],
+    [
+      "only moves",
+      "from { transform: translateX(-140%); } to { transform: translateX(340%); }",
+    ],
+    ["moves by its inset", "from { left: -60%; } to { left: 130%; }"],
+  ])(
+    "judges a button without the sheen that %s, wherever the sheen is",
+    async (_, frames) => {
+      document.body.innerHTML = `
+        <style>
+          @keyframes sheen { ${frames} }
+          a { position: relative; isolation: isolate; overflow: hidden; display: inline-block; padding: 12px 24px; color: #fff; font: 700 16px/24px Arial; }
+          a::before { content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 34%; z-index: 1; background: linear-gradient(100deg, transparent, #fff 50%, transparent); mix-blend-mode: screen; animation: sheen 1000s linear infinite; }
+        </style>
+        <a id="dark" style="background: linear-gradient(#1b2440, #10172a)">Book a demo</a>
+        <a id="light" style="background: linear-gradient(#b4bec8, #aab4be)">Book a demo</a>`;
+
+      const seen: string[][] = [];
+
+      for (const at of [0, 300_000, 500_000, 700_000]) {
+        for (const sheen of document.getAnimations()) {
+          sheen.currentTime = at;
+        }
+
+        // eslint-disable-next-line no-await-in-loop
+        const engine = await audit("aa", [contrast]);
+
+        engines.push(engine);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+        seen.push(snapshot(engine));
+        engine.stop();
+      }
+
+      expect(seen).toStrictEqual(seen.map(() => ["light:contrast:certain:"]));
+    }
+  );
+
+  it.each([
+    [
+      "its fill",
+      "#button.on { background: #222; color: #fff; } .on i { background: none; }",
+    ],
     [
       "the layer under it",
       "#button.on { color: #fff; } .on i { background: #222; }",

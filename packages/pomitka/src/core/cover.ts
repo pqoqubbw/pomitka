@@ -34,6 +34,7 @@ import {
   filledBox,
   paintsBox as boxPaints,
   SHADOW_SPLIT,
+  leavesHost,
   pseudoHalos,
   reachOfPseudo,
   unseen,
@@ -429,7 +430,8 @@ const pseudoReach = (el: Element): DOMRect[] =>
       p.content === "none" ||
       p.content === "normal" ||
       p.display === "none" ||
-      (free !== "absolute" && free !== "fixed")
+      (free !== "absolute" && free !== "fixed") ||
+      leavesHost(el, p, pseudo)
     ) {
       return [];
     }
@@ -3636,7 +3638,7 @@ const restsClear = (
   );
   const start =
     Math.max(home + moved, line + leadingNumber(s.top)) +
-    liftOf(bar, s) -
+    shiftOf(bar, s)[1] -
     edge -
     port.clientTop;
 
@@ -5910,18 +5912,6 @@ const homeTop = (el: Element, left = MAX_STACK): number | null => {
   );
 };
 
-const PER_CENT = 0.01;
-
-const liftOf = (el: Element, s: CSSStyleDeclaration): number => {
-  const [, y = "0px"] = s.translate.split(" ");
-  const by = leadingNumber(y) || 0;
-
-  return (
-    (s.transform === "none" ? 0 : new DOMMatrix(s.transform).f) +
-    (y.endsWith("%") ? by * PER_CENT * el.getBoundingClientRect().height : by)
-  );
-};
-
 type Stop = { edge: number; line: number; moved: number };
 
 const PAGE_STOP = { edge: 0, line: 0 };
@@ -5948,7 +5938,7 @@ const aboveStop = (
     Math.max(start, stop) + rect.bottom - top <= edge;
 
   return home === null
-    ? hangs(edge) && Math.abs(top - liftOf(sticky, s) - stop) < 1
+    ? hangs(edge) && Math.abs(top - shiftOf(sticky, s)[1] - stop) < 1
     : hangs(home + moved);
 };
 

@@ -183,6 +183,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `non-text-contrast` asks about a product color drawn as one filled square, as on eminza.de, instead of failing it as an icon.
 - `contrast` skips text of a fixed bar that lies past the edge of the screen, because a fixed bar doesn't scroll. On a phone the last footer link on trauerhilfe.at failed at 1:1 there.
 - `name` asks about a link whose lazy picture is not in the page yet when the lazy wrapper holds an empty box, as on mensxp.com.
+- `aria-allowed` reports attributes such as `aria-expanded` on a `<section>` without a name, and on a `<header>` or `<footer>` inside sectioning content, because those are generic elements.
+- `target` waits for an image that a script loads from `data-src` before it calls the link around it too small.
+- A sheen that runs across a button and leaves it on every loop no longer changes the contrast verdict of the label. White text on a dark button with a sheen that also fades was reported as a failure.
 
 ## 0.0.4 (2026-12-26)
 

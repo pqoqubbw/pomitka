@@ -4894,6 +4894,107 @@ const roamed = (
   );
 };
 
+const NUDGES = [
+  ["left", 0, 1],
+  ["right", 0, -1],
+  ["top", 1, 1],
+  ["bottom", 1, -1],
+] as const;
+
+const nudgeAt = (
+  keys: Keys,
+  style: CSSStyleDeclaration,
+  block: DOMRect
+): [number, number] => {
+  const by: [number, number] = [0, 0];
+
+  for (const [side, axis, turn] of NUDGES) {
+    const value = keys[side];
+
+    if (typeof value === "string") {
+      const size = axis === 0 ? block.width : block.height;
+
+      by[axis] += (offsetIn(value, size) - px(style[side])) * turn;
+    }
+  }
+
+  return by;
+};
+
+const leavesHost = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const free = style.position;
+
+  if (
+    style.animationName === "none" ||
+    !isFree(free) ||
+    visibleShadow(style.boxShadow) ||
+    outlines(style)
+  ) {
+    return false;
+  }
+
+  const [loop, ...others] = (
+    fakesIn(host.getRootNode()).get(host) ?? []
+  ).filter(
+    (animation) =>
+      animation.effect instanceof KeyframeEffect &&
+      animation.effect.pseudoElement === pseudo &&
+      animation.playState === "running" &&
+      everlasting(animation)
+  );
+  const frames = loop === undefined ? [] : keysIn([loop]).flat();
+  const paths = [...MOVES, ...NUDGES.map(([side]) => side)].filter((name) =>
+    frames.some((keys) => name in keys)
+  );
+
+  if (
+    others.length > 0 ||
+    paths.length === 0 ||
+    frames.some((keys) =>
+      Object.keys(keys).some((name) => SIZES.test(name) || SHIFTS.test(name))
+    )
+  ) {
+    return false;
+  }
+
+  const base = placeOf(host, style, IDENTITY, pseudo);
+
+  if (base === null || base.width >= FAR) {
+    return false;
+  }
+
+  const block = boxOfBlock(holderOf(host, free), free);
+  const size = sizeOfPseudo(style);
+  const box = host.getBoundingClientRect();
+  const haze = filterSpill(style.filter).by;
+
+  return frames.some((keys) => {
+    const pose = poseOf(turnsAt(keys, style), size);
+    const [x, y] = nudgeAt(keys, style, block);
+
+    if (
+      pose === null ||
+      !Number.isFinite(x + y) ||
+      !paths.every((name) => name in keys)
+    ) {
+      return false;
+    }
+
+    return !meets(
+      moved(
+        new DOMRect(base.x + x, base.y + y, base.width, base.height),
+        pose,
+        style.transformOrigin
+      ),
+      widened(box, Number(keys.opacity ?? 1) === 0 ? 0 : haze)
+    );
+  });
+};
+
 const haloPlaces = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -5816,7 +5917,7 @@ const fillsOf = (
 ): Fill[] | "aside" => {
   const style = getComputedStyle(host, pseudo);
 
-  if (!generated(style)) {
+  if (!generated(style) || leavesHost(host, style, pseudo)) {
     return [];
   }
 
@@ -6864,6 +6965,7 @@ export {
   growthOf,
   insetRoom,
   besideRects,
+  leavesHost,
   reachOfPseudo,
   haloed,
   outlines,

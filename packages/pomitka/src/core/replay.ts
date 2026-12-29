@@ -42,6 +42,7 @@ import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import {
   areaOfPseudo,
+  leavesHost,
   stretches,
   collapsed,
   besideRects,
@@ -4721,6 +4722,7 @@ const noVeil = (
   { last, style }: { last: boolean; style: CSSStyleDeclaration }
 ): boolean =>
   gone(node.el, style, scene, last) ||
+  leavesHost(node.el, style, last ? "::after" : "::before") ||
   buriedFore(scene, node.el, { last, style }) ||
   strikesOut(scene, node, { last, style });
 
