@@ -51,6 +51,14 @@ const MOVES: ReadonlySet<string> = new Set([
   "translate",
 ]);
 
+const PLACES: ReadonlySet<string> = new Set([
+  ...MOVES,
+  "bottom",
+  "left",
+  "right",
+  "top",
+]);
+
 const camelOf = (prop: string): string =>
   prop
     .replace(/^-/u, "")
@@ -680,7 +688,7 @@ const seenPlaying = (animation: Animation): Seen | null => {
 
   if (
     effect.pseudoElement !== null &&
-    own.every((key) => key === "opacity" || tints(key))
+    own.every((key) => key === "opacity" || tints(key) || PLACES.has(key))
   ) {
     return {
       el: effect.target,

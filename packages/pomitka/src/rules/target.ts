@@ -802,11 +802,17 @@ const lacksSize = (img: HTMLImageElement, side: "height" | "width"): boolean =>
     typeof img.computedStyleMap === "function" &&
     String(img.computedStyleMap().get(side)) === "auto");
 
+const DEFERRED = /^data-.*src/u;
+
+const awaitsSource = (img: HTMLImageElement): boolean =>
+  (img.currentSrc === "" || img.currentSrc.startsWith("data:")) &&
+  img.getAttributeNames().some((name) => DEFERRED.test(name));
+
 const mayGrow = (el: Element, sw: number, sh: number): boolean =>
   (sw < AA_SIZE || sh < AA_SIZE) &&
   [...el.querySelectorAll("img")].some(
     (img) =>
-      !img.complete &&
+      (!img.complete || awaitsSource(img)) &&
       img.checkVisibility() &&
       ((sw < AA_SIZE && lacksSize(img, "width")) ||
         (sh < AA_SIZE && lacksSize(img, "height")))

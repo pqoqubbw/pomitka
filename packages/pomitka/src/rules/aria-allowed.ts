@@ -35,6 +35,12 @@ const DISPUTED_TAGS = new Set([
   "section",
 ]);
 
+const SCOPED_TAGS: ReadonlySet<string> = new Set([
+  "footer",
+  "header",
+  "section",
+]);
+
 const ROLELESS_TAGS: ReadonlySet<string> = new Set(["label", "legend"]);
 
 const FALLBACK_ROLES = /\S\s+\S/u;
@@ -107,6 +113,10 @@ const roleFor = (el: Element): string | null => {
 
   if (ROLELESS_TAGS.has(tag)) {
     return tag;
+  }
+
+  if (SCOPED_TAGS.has(tag) && roleOf(el) === "generic") {
+    return "generic";
   }
 
   if (DISPUTED_TAGS.has(tag) || (tag === "input" && hasAttrOf(el, "list"))) {

@@ -25,6 +25,7 @@ import { leadingNumber } from "../core/number";
 import { placeholderOf } from "../core/placeholder";
 import { note } from "../core/sheet";
 import { suggestColor } from "../core/suggest";
+import { SVG_NS } from "../core/text";
 import type {
   CardCopy,
   Evidence,
@@ -390,7 +391,7 @@ const showsLabel = (el: Element): boolean => {
     rect.width > LABEL_MIN &&
     rect.height > LABEL_MIN &&
     !isInvisible(el) &&
-    !(el instanceof SVGElement) &&
+    el.namespaceURI !== SVG_NS &&
     el.textContent.trim() !== ""
   );
 };

@@ -490,6 +490,16 @@ const BOXES: readonly EdgeCase[] = [
       why: "a dot is the usual look of a slider control",
     },
     {
+      name: "dot drawn as one rect with only ry",
+      rect: '<rect width="1" height="1" ry=".5" fill="#7dce96"></rect>',
+      why: "a missing rx takes the value of ry",
+    },
+    {
+      name: "square outline with a see-through fill",
+      rect: '<rect width="1" height="1" fill="transparent" stroke="#7dce96" stroke-width=".2"></rect>',
+      why: "a see-through fill shows no color to pick",
+    },
+    {
       name: "diamond drawn as one turned rect",
       rect: '<rect x=".15" y=".15" width=".7" height=".7" transform="rotate(45 .5 .5)" fill="#7dce96"></rect>',
       why: "the turn gives the rect a shape",

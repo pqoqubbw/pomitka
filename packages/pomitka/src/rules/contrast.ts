@@ -132,6 +132,7 @@ import {
   pseudoHalos,
   wordless,
   staysAside,
+  leavesHost,
   reachOfPseudo,
   shadowTones,
   tornOf,
@@ -9333,6 +9334,7 @@ const foreHazes = (node: Element, text: DOMRect): boolean =>
       filterSpill(style.filter).by > 0 &&
       (position === "absolute" || position === "fixed") &&
       paintTones(style)?.length !== 0 &&
+      !leavesHost(node, style, pseudo) &&
       intersects(reachOfPseudo(node, position, style), text)
     );
   });
@@ -11763,7 +11765,12 @@ const foreLoops = (
         effect.target === node &&
         effect.pseudoElement !== null &&
         (fades(animation) || !fadesOrMoves(animation)) &&
-        endless(animation)
+        endless(animation) &&
+        !leavesHost(
+          node,
+          getComputedStyle(node, effect.pseudoElement),
+          effect.pseudoElement === "::after" ? "::after" : "::before"
+        )
       ) {
         found.set(effect.pseudoElement, [
           ...(found.get(effect.pseudoElement) ?? []),
@@ -14876,6 +14883,7 @@ const pulsesOver = (
   const text = first === null ? ownBox(el) : textRectOf(first);
 
   if (
+    leavesHost(host, style, side) ||
     !meetsReach(el, host, style, text) ||
     staysAside(host, getComputedStyle(host), style, side)
   ) {
