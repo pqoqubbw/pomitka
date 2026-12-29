@@ -622,36 +622,42 @@ const STEADY: ReadonlySet<string> = new Set([
   "strokeOpacity",
 ]);
 
-const TIMED: ReadonlySet<string> = new Set([
-  "animate",
-  "animateMotion",
-  "animateTransform",
-  "set",
-]);
+const TIMED = "animate, animateMotion, animateTransform, set";
+
+const framesOn = (el: Element): ComputedKeyframe[] =>
+  playingOn(el).flatMap(({ effect }) =>
+    effect instanceof KeyframeEffect ? effect.getKeyframes() : []
+  );
+
+const unsteady = (frame: ComputedKeyframe): boolean =>
+  Object.keys(frame).some((key) => !STEADY.has(key));
 
 const hazeOn = (el: Element): number | null => {
-  const filters = [getComputedStyle(el).filter];
+  const frames = framesOn(el);
+  const filters = [
+    getComputedStyle(el).filter,
+    ...frames.map((frame) => String(frame.filter ?? "")),
+  ];
 
-  if ([...el.children].some((child) => TIMED.has(tagOf(child)))) {
-    return null;
-  }
-
-  for (const { effect } of playingOn(el)) {
-    for (const frame of effect instanceof KeyframeEffect
-      ? effect.getKeyframes()
-      : []) {
-      if (Object.keys(frame).some((key) => !STEADY.has(key))) {
-        return null;
-      }
-
-      filters.push(String(frame.filter ?? ""));
-    }
-  }
-
-  return filters.some((filter) => filter.includes("url("))
+  return frames.some(unsteady) ||
+    filters.some((filter) => filter.includes("url("))
     ? null
     : Math.max(...filters.map((filter) => filterSpill(filter).by)) *
         Math.max(1, scaleOf(el));
+};
+
+const restsAbove = (svg: Element): boolean => {
+  for (let at: Element | null = svg; at; at = flatParentOf(at)) {
+    if (
+      framesOn(at).some(
+        (frame) => unsteady(frame) || frame.filter !== undefined
+      )
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 };
 
 const hazeAround = (part: Element, svg: Element): number | null => {
@@ -661,7 +667,9 @@ const hazeAround = (part: Element, svg: Element): number | null => {
   if (
     tagOf(part) === "use" ||
     getComputedStyle(svg).filter.includes("url(") ||
-    TIPS.some((name) => MARKED.test(style.getPropertyValue(name)))
+    TIPS.some((name) => MARKED.test(style.getPropertyValue(name))) ||
+    svg.querySelector(TIMED) !== null ||
+    !restsAbove(svg)
   ) {
     return null;
   }

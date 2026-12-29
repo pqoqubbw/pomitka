@@ -116,6 +116,18 @@ const CASES: Record<string, string> = {
     cursor('cx="-180" cy="-180"', "animation: pulse 2s infinite"),
     "<style>@keyframes pulse { to { filter: drop-shadow(#007bff 0 0 10px); } }</style>"
   ),
+  "a far part of a chart that sinks over the text counts": chart(
+    "#000",
+    UNSURE,
+    cursor('cx="20" cy="-60"'),
+    "<style>@keyframes sink { to { transform: translateY(60px); } }</style>",
+    "animation: sink 60s linear"
+  ),
+  "a far cursor moved by an animate element elsewhere counts": chart(
+    "#000",
+    UNSURE,
+    `${cursor('cx="20" cy="-180" id="dot"')}<animate href="#dot" attributeName="cy" from="-180" to="0" dur="60s"></animate>`
+  ),
   "a filter on the chart itself that moves a far part counts": chart(
     "#fff",
     UNSURE,
