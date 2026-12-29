@@ -2090,6 +2090,11 @@ const flowBox = (before: string, inside = ""): string =>
     `<style>#t{all:unset;display:flex;align-items:center;justify-content:center;position:relative;width:16px;height:20px}#t::before{content:"";display:block;width:16px;height:16px;border-radius:4px;${before}}</style><button role="checkbox" id="t" aria-checked="${String(inside !== "")}" aria-label="Pack">${inside}</button>`
   );
 
+const slidSwitch = (place: string, start = "#3e63dd 40%"): string =>
+  page(
+    `<style>#t{all:unset;display:inline-flex;align-items:center;position:relative;height:20px}#t::before{content:"";display:block;width:35px;height:20px;border-radius:9999px;background:linear-gradient(to right, ${start}, rgba(0,0,0,0) 60%) ${place} / 90px 100% no-repeat rgba(0,0,51,.06);box-shadow:inset 0 0 0 1px rgba(0,9,50,.12)}#t span{position:absolute;left:1px;width:18px;height:18px;border-radius:50%;background:#fff}</style><button role="switch" id="t" aria-checked="${String(place === "0%")}" aria-label="Pack"><span></span></button>`
+  );
+
 const DRAWN_BOXES: readonly EdgeCase[] = [
   {
     expect: { "#t": "certain" },
@@ -2192,6 +2197,24 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
     html: flowBox("background:#ffe629", CHECK),
     name: "a white check on a yellow pseudo-element",
     why: "neither the box nor the check reaches 3:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: slidSwitch("0%"),
+    name: "radix themes switch turned on, which shows the solid start of a wide gradient",
+    why: "the track is #3e63dd, 5.1:1 on the page",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: slidSwitch("100%"),
+    name: "radix themes switch turned off, which shows the clear end of a wide gradient",
+    why: "the track is 1.1:1, its ring 1.4:1 and the thumb is white on white",
+  },
+  {
+    expect: { "#t": "review" },
+    html: slidSwitch("50%"),
+    name: "a wide gradient in a switch stopped halfway",
+    why: "the track shows the blend between both ends",
   },
 ];
 

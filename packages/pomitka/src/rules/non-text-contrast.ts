@@ -804,6 +804,90 @@ const addOutline = (painter: Painter, style: CSSStyleDeclaration): void => {
   }
 };
 
+const ROW_GRADIENT =
+  /^linear-gradient\(to (?<side>right|left), (?<args>(?:[^()]|\([^()]*\))+)\)$/u;
+
+const ROW_STOP = /^(?<color>.+) (?<at>-?\d+(?:\.\d+)?)%$/u;
+
+const PERCENT = /^-?\d+(?:\.\d+)?%$/u;
+
+const PIXELS = /^\d+(?:\.\d+)?px$/u;
+
+type RowStop = { at: number; color: Rgba };
+
+const rowStops = (args: string): RowStop[] | null => {
+  const stops: RowStop[] = [];
+
+  for (const raw of args.split(SHADOW_SPLIT)) {
+    const groups = ROW_STOP.exec(raw.trim())?.groups;
+    const color = parseColor(groups?.color ?? "");
+    const at = Number(groups?.at ?? "") / 100;
+
+    if (color === null || at < (stops.at(-1)?.at ?? 0)) {
+      return null;
+    }
+
+    stops.push({ at, color: color.rgba });
+  }
+
+  return stops;
+};
+
+const shownSpan = (
+  style: CSSStyleDeclaration
+): readonly [number, number] | null => {
+  const [size = "", tall] = style.backgroundSize.split(" ");
+  const place = style.backgroundPosition.split(" ")[0] ?? "";
+  const width = leadingNumber(style.width);
+
+  if (
+    !PIXELS.test(size) ||
+    tall !== "100%" ||
+    !PERCENT.test(place) ||
+    style.backgroundRepeat !== "no-repeat" ||
+    style.backgroundClip !== "border-box" ||
+    style.backgroundBlendMode !== "normal" ||
+    SIDES.some(
+      (side) =>
+        leadingNumber(style.getPropertyValue(`border-${side}-width`)) > 0 ||
+        leadingNumber(style.getPropertyValue(`padding-${side}`)) > 0
+    )
+  ) {
+    return null;
+  }
+
+  const wide = leadingNumber(size);
+  const start = -(width - wide) * (leadingNumber(place) / 100);
+
+  return width > 0 && start >= 0 && start + width <= wide
+    ? [start / wide, (start + width) / wide]
+    : null;
+};
+
+const slidFill = (style: CSSStyleDeclaration): Rgba | null => {
+  const groups = ROW_GRADIENT.exec(style.backgroundImage)?.groups;
+  const span = groups === undefined ? null : shownSpan(style);
+  const stops = rowStops(groups?.args ?? "");
+
+  if (span === null || stops === null || stops.length < 2) {
+    return null;
+  }
+
+  const [from, to] =
+    groups?.side === "left" ? [1 - span[1], 1 - span[0]] : span;
+  const before = stops.findLast((stop) => stop.at <= from) ?? stops[0];
+  const after = stops.find((stop) => stop.at >= to) ?? stops.at(-1);
+  const met = stops.filter((stop) => stop.at > from && stop.at < to);
+  const [first, ...others] = [before, ...met, after];
+
+  return first !== undefined &&
+    others.every(
+      (stop) => stop !== undefined && toCss(stop.color) === toCss(first.color)
+    )
+    ? first.color
+    : null;
+};
+
 const lookOf = (
   style: CSSStyleDeclaration,
   scene: Scene,
@@ -811,12 +895,14 @@ const lookOf = (
   ctx: RuleContext,
   under = TRANSPARENT
 ): Look => {
-  const own = rgbaOf(style.backgroundColor);
+  const base = rgbaOf(style.backgroundColor);
 
-  if (own === null) {
+  if (base === null) {
     return { cues: [], inside: scene.outside, reasons: [REASONS.unparsed] };
   }
 
+  const slid = slidFill(style);
+  const own = slid === null ? base : blend(slid, base);
   const fill = blend(own, under);
   const inside = paintOn(scene, faded(fill, opacity), ctx);
   const painter: Painter = {
@@ -845,7 +931,10 @@ const lookOf = (
   addOutline(painter, style);
   addShadows(painter, style);
 
-  if (style.backgroundImage !== "none" || style.borderImageSource !== "none") {
+  if (
+    (style.backgroundImage !== "none" && slid === null) ||
+    style.borderImageSource !== "none"
+  ) {
     painter.reasons.push(REASONS.image);
   }
 
@@ -3359,6 +3448,12 @@ const worstLook = (
   return worst;
 };
 
+const layersIn = (look: Look, pseudos: Parts, children: Parts): number =>
+  (look.cues.length > 0 ? 1 : 0) +
+  (pseudos.outer * children.outer <= NEED - MARGIN
+    ? pseudos.depth + children.depth
+    : Math.max(pseudos.depth, children.depth));
+
 const judged = (
   kind: Kind,
   visual: Element,
@@ -3369,9 +3464,7 @@ const judged = (
   pseudos.sure &&
   children.sure &&
   (kind === "switch"
-    ? (look.cues.length > 0 ? 1 : 0) +
-        Math.max(pseudos.depth, children.depth) >=
-      2
+    ? layersIn(look, pseudos, children) >= 2
     : kind === "box" &&
       (pseudos.depth > 0 || (pseudos.present && look.cues.length > 0)) &&
       !children.present) &&
