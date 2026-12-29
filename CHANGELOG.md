@@ -248,6 +248,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `clipped-text` skips screen reader only text that has a width of its own.
 - `target` measures a link or button by the area of its `::before` or `::after` when that covers it, as in stretched links. A decorative pseudo-element inside a small button no longer turns the failure into a question.
 - `non-text-contrast` finds the box of a checkbox or radio when it sits several levels deep or takes its border from a separate layer, and says for certain when all of it stays under 3:1. Naive UI and Evergreen controls were questions before. A rating in half steps gets one finding per star.
+- `contrast` measures a fixed layer after its `clip-path`. A chat widget that fills the screen and is cut down to its button in the corner, as on heroui.com, no longer puts a question on the code that scrolls past it.
+- A closed menu parked outside the page gets no contrast questions until it opens. On a phone the Cloudscape docs had about 100 of them.
 
 ## 0.0.4 (2026-12-26)
 

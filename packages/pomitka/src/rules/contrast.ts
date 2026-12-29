@@ -19064,12 +19064,12 @@ const farFromView = (el: Element, { reason }: Finding): boolean => {
     outOfReach(el, words, true) &&
     (parkedAway(el) ||
       (reason === COVERED_REASON &&
-        LAST.blocker !== null &&
-        outOfReach(
-          LAST.blocker,
-          crossOf(LAST.blocker.getBoundingClientRect(), words),
-          true
-        )))
+        (LAST.blocker === null ||
+          outOfReach(
+            LAST.blocker,
+            crossOf(LAST.blocker.getBoundingClientRect(), words),
+            true
+          ))))
   );
 };
 

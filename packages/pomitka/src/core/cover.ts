@@ -2551,7 +2551,7 @@ const visit = (
 
   if (pinnedHere) {
     const r = el.getBoundingClientRect();
-    const big = fillsView(r, ctx);
+    const big = fillsView(cutTo(r, ownClip(el, s, false)), ctx);
     const full = big && showsPaint(el, s, ctx);
     const fixed = s.position === "fixed";
     const veil = big && fixed && veilsView(el, s, { full, r }, ctx);
