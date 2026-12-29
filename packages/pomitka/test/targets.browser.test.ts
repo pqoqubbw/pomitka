@@ -1052,6 +1052,61 @@ describe("targets", () => {
     scrollTo(0, 0);
   });
 
+  it("waits for a logo that a script loads later before it calls the link too small (tygodnik-rolniczy.pl)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .row { display: grid; font: 10px/12px sans-serif; }
+        .row img { display: block; }
+      </style>
+      <div class="row" id="logos">
+        <a href="#tpr"><img alt="TPR" class="lazyload" data-src="${badge("red")}"></a>
+        <a href="#tap"><img alt="TAP" class="lazyload" data-src="${badge("blue")}"></a>
+      </div>
+      <div class="row" style="margin-top: 60px">
+        <a data-expect="target:certain" href="#one"><img alt="One" data-src="${badge("lime")}" style="width: 40px; height: 12px"></a>
+        <a data-expect="target:certain" href="#two"><img alt="Two" data-src="${badge("navy")}" style="width: 40px; height: 12px"></a>
+      </div>
+      <div class="row" style="margin-top: 60px">
+        <a data-expect="target:certain" href="#three"><img alt="Three" class="broken" src="data:image/png,three"></a>
+        <a data-expect="target:certain" href="#four"><img alt="Four" class="broken" src="data:image/png,four"></a>
+      </div>`;
+
+    await Promise.allSettled(
+      [...document.querySelectorAll<HTMLImageElement>(".broken")].map(
+        async (img) => {
+          await img.decode();
+        }
+      )
+    );
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    const logos = [
+      ...document.querySelectorAll<HTMLImageElement>("#logos img"),
+    ];
+
+    for (const logo of logos) {
+      logo.src = logo.dataset.src ?? "";
+    }
+
+    await Promise.all(
+      logos.map(async (logo) => {
+        await logo.decode();
+      })
+    );
+
+    await engine.flushNow();
+
+    expect(logos.map((logo) => logo.offsetHeight >= 24)).toStrictEqual([
+      true,
+      true,
+    ]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("asks about a link with words while its lazy icon can still make it taller, and decides once the icon is there (versiti.org)", async () => {
     document.body.innerHTML = `
       <style>
