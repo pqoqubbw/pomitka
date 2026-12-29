@@ -35,9 +35,56 @@ const bar = (label: string, verdict = ""): string => `
   </div>`;
 
 const overBox = (box: string, color: string, verdict: string): string => `
-  <div style="position: relative; height: 200px; margin: 10px">
+  <div style="position: relative; height: 200px; margin: 60px 10px">
     <div style="position: absolute; left: -10px; top: -10px; width: 400px; aspect-ratio: 1.6${box}</div>
     <p style="position: absolute; left: 20px; top: 20px; margin: 0; color: ${color}" ${verdict}>Onboarding meeting</p>
+  </div>`;
+
+const railOf = (effect: string): string => `
+  <style>
+    .rail { overflow-x: auto; }
+    .rail ul { display: flex; width: 1500px; margin: 0; padding: 0; }
+    .rail ul::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.8); ${effect} }
+    .rail li { position: relative; flex: 0 0 300px; height: 200px; list-style: none; font: 16px/24px Arial; color: #fff; }
+  </style>
+  <section style="background: #fff"><div style="position: relative; width: 600px"><div class="rail"><ul>
+    ${["", 'data-expect-webkit="contrast:review"', "", "", ""].map((webkit) => `<li><p style="margin: 0; padding: 16px" ${PASSES} ${webkit}>Autumn collection</p></li>`).join("")}
+  </ul></div></div></section>`;
+
+const story = (frame: string, verdict: string): string => `
+  <ul class="rail"><li></li><li></li><li></li><li>
+    <a href="#story"><div>${frame}</div></a>
+    <div class="over"><div style="position: relative; padding: 16px"><span ${verdict}>Season 2026</span><h3>The road to gold</h3></div></div>
+  </li></ul>`;
+
+const skyOf = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 40;
+  canvas.height = 40;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint) {
+    for (let row = 0; row < 40; row += 1) {
+      const shade = 140 + ((row * 7) % 25);
+
+      paint.fillStyle = `rgb(${shade}, ${shade + 10}, ${shade + 20})`;
+      paint.fillRect(0, row, 40, 1);
+    }
+  }
+
+  return canvas.toDataURL();
+};
+
+const underHeader = (main: string, veil: string, verdict: string): string => `
+  <div style="position: absolute; left: 0; top: 0; width: 100%; height: 1000px; background: url(${skyOf()}) 50% 0 / cover"></div>
+  <div style="background: #fff">
+    <main style="position: relative; overflow-x: hidden; ${main}">
+      <div style="isolation: isolate"><div style="isolation: isolate; height: 2400px">
+        <header style="position: fixed; left: 0; right: 0; top: 0; z-index: 10; height: 68px; background: ${veil}"><p style="margin: 0; padding: 16px 80px; font: 16px/36px Arial; color: #fff" ${verdict}>Public services</p></header>
+      </div></div>
+    </main>
   </div>`;
 
 const card = (layers: string, color: string, verdict: string): string =>
@@ -310,7 +357,7 @@ describe("contrast on patterns reduced from real pages", () => {
   });
 
   it("huly.io light words over an empty box that gets its video on scroll", async () => {
-    document.body.innerHTML = `<style>.drawn::before { content: ""; }</style><section style="background: rgb(246, 246, 246); font: 18px/24px Arial">
+    document.body.innerHTML = `<style>.bare::before { content: ""; } .drawn::before { content: ""; display: block; height: 9px; background: #000; }</style><section style="background: rgb(246, 246, 246); font: 18px/24px Arial">
       ${overBox('">', "#fff", UNSURE)}
       ${overBox('">', "rgb(170, 170, 170)", FAILS)}
       ${overBox('; height: 10px">', "#fff", FAILS)}
@@ -326,8 +373,13 @@ describe("contrast on patterns reduced from real pages", () => {
       ${overBox('"><b></b>', "#fff", UNSURE)}
       ${overBox('"><b style="display: block; height: 9px; background: #000"></b>', "#fff", FAILS)}
       ${overBox('; box-shadow: inset 0 0 0 1px rgb(250, 250, 250)">', "#fff", FAILS)}
+      ${overBox('" class="bare">', "#fff", UNSURE)}
       ${overBox('" class="drawn">', "#fff", FAILS)}
-      ${overBox('; position: relative">', "#fff", FAILS)}
+      ${overBox('; position: relative">', "#fff", UNSURE)}
+      ${overBox('; position: relative">', "rgb(195, 195, 195)", FAILS)}
+      ${overBox('; position: relative"><b>1</b>', "#fff", FAILS)}
+      ${overBox('; position: relative; aspect-ratio: auto; height: 260px">', "#fff", FAILS)}
+      ${overBox('; position: relative; margin-bottom: -200px">', "#fff", FAILS).replace('<p style="position: absolute', '<p style="width: 200px; position: relative')}
       ${overBox('">', "#fff; background: rgb(246, 246, 246)", FAILS)}
     </section>`;
 
@@ -492,5 +544,100 @@ describe("contrast on patterns reduced from real pages", () => {
     expect(
       [...engine.issues.values()].map(({ data }) => [data?.bg, data?.ratio])
     ).toStrictEqual([["rgb(255 255 255)", 3.26]]);
+  });
+
+  it("volkskrant.nl counts the shade that rides with a card past the edge of its carousel", async () => {
+    document.body.innerHTML = `
+      <style>
+        .rail { overflow: auto hidden; width: 600px; margin: 0; padding: 0; white-space: nowrap; }
+        .rail li { position: relative; display: inline-block; overflow: hidden; width: 300px; height: 450px; vertical-align: top; }
+        .rail .over { position: absolute; left: 0; right: 0; bottom: 0; font: 700 12px/14px Arial; color: #fff; }
+        .rail .over::before { content: ""; position: absolute; inset: -40px 0 0; z-index: -1; background: rgba(0, 0, 0, 0.5); }
+        .rail h3 { margin: 0; font: 24px/28px Arial; }
+        .rail .frame { position: relative; aspect-ratio: 2 / 3; }
+      </style>
+      <section style="background: #fff; isolation: isolate">
+        ${story('<div class="frame"></div>', UNSURE)}
+        ${story('<div style="height: 450px"></div>', FAILS)}
+      </section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const shown = (): [string[], unknown[]] => [
+      engine === null ? [] : mismatches(engine, "aa"),
+      [...(engine?.issues.values() ?? [])].map(({ data }) => data?.ratio),
+    ];
+    const first = shown();
+
+    for (const rail of document.querySelectorAll(".rail")) {
+      rail.scrollLeft = 900;
+    }
+
+    await settle(engine);
+
+    expect([first, shown()]).toStrictEqual([
+      [[], [3.97, 3.97]],
+      [[], [3.97, 3.97]],
+    ]);
+  });
+
+  it.each([
+    [
+      "nextdoor.co.uk a fixed header inside a clipped main lies over a photo outside of it",
+      underHeader("top: 0", "rgba(0, 0, 0, 0.5)", REPLAYS ? PASSES : UNSURE),
+    ],
+    [
+      "a fixed header whose main carries it through two stacking contexts",
+      underHeader("top: 68px", "rgba(0, 0, 0, 0.5)", UNSURE),
+    ],
+    [
+      "a fixed header too faint for the photo",
+      underHeader("top: 0", "rgba(0, 0, 0, 0.05)", REPLAYS ? FAILS : UNSURE),
+    ],
+  ])("%s", async (_name, html) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const first = mismatches(engine, "aa");
+
+    scrollTo({ behavior: "instant", top: 800 });
+    await settle(engine);
+
+    const second = mismatches(engine, "aa");
+
+    scrollTo({ behavior: "instant", top: 0 });
+
+    expect([first, second]).toStrictEqual([[], []]);
+  });
+
+  it("counts a shade that stays over the window of a scroller while its cards move", async () => {
+    document.body.innerHTML = railOf("");
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const first = mismatches(engine, "aa");
+
+    document.querySelector(".rail")?.scrollTo({ left: 900 });
+    await settle(engine);
+
+    expect([first, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+  });
+
+  it.each([
+    "backdrop-filter: saturate(180%) blur(20px)",
+    "filter: brightness(0.9)",
+    "clip-path: inset(0 round 12px)",
+  ])("never fails cards under a staying shade with %s", async (effect) => {
+    document.body.innerHTML = railOf(effect);
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].filter(({ tier }) => tier === "certain")
+    ).toStrictEqual([]);
   });
 });

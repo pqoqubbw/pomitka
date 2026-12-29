@@ -6201,7 +6201,7 @@ const place = (
 type Placed = {
   fill: Fill;
   at: number;
-  seen?: DOMRect;
+  seen?: DOMRect | undefined;
   slot: number | null;
 };
 
@@ -6281,7 +6281,20 @@ const clipBoxOf = (node: Element, style: CSSStyleDeclaration): DOMRect => {
   );
 };
 
-type Spot = { text: DOMRect; raw: DOMRect | null };
+type Ridden = { at: number; rect: DOMRect };
+
+type Spot = {
+  text: DOMRect;
+  raw: DOMRect | null;
+  stops: readonly Ridden[];
+};
+
+const seenFrom = (
+  stops: readonly Ridden[],
+  at: number,
+  holder: number = at
+): DOMRect | undefined =>
+  stops.find((stop) => stop.at > at && stop.at >= holder)?.rect;
 
 type Rest = DOMRect | false | null;
 
@@ -6455,6 +6468,18 @@ const reaches = (
 const topFirst = (fills: readonly Fill[]): Fill[] =>
   fills.toSorted((a, b) => (a.z ?? 0) - (b.z ?? 0)).toReversed();
 
+const keptAt = (fill: Fill, steps: readonly Step[], at: number): number => {
+  if (fill.style !== null && fill.style.position !== "absolute") {
+    return at;
+  }
+
+  const holder = steps.findIndex(
+    ({ style }, index) => index >= at && holds("absolute", style)
+  );
+
+  return holder === -1 ? steps.length : holder;
+};
+
 const placedOf = (
   steps: readonly Step[],
   seen: Spot,
@@ -6472,6 +6497,7 @@ const placedOf = (
         at,
         context: look?.context ?? false,
       });
+      const near = seenFrom(seen.stops, at, keptAt(fill, steps, at));
 
       if (fill.pinned && slot !== null && solid !== -1 && slot > solid) {
         continue;
@@ -6489,8 +6515,10 @@ const placedOf = (
         } else if (pinnedMeets(fill, slot, steps, { rest, text })) {
           return null;
         }
-      } else if (fill.pinned || reaches(fill, steps, at, text)) {
+      } else if (fill.pinned) {
         out.push({ at, fill, slot });
+      } else if (reaches(fill, steps, at, near ?? text)) {
+        out.push({ at, fill, seen: near, slot });
       }
     }
   }
@@ -6580,7 +6608,7 @@ const opaqueFloor = (placed: readonly Placed[], text: DOMRect): number => {
   for (const item of placed) {
     const { slot } = item;
 
-    if (slot !== null && isFloor(item, text)) {
+    if (slot !== null && isFloor(item, item.seen ?? text)) {
       floor = Math.min(floor, slot);
     }
   }
@@ -6612,10 +6640,11 @@ const tintsHold = (
 
 const fillsUnder = (
   steps: readonly Step[],
-  { raw, text }: Spot,
+  spot: Spot,
   solid: number
 ): Painted | null => {
-  const found = placedOf(steps, { raw, text }, solid);
+  const { text } = spot;
+  const found = placedOf(steps, spot, solid);
 
   if (found === null) {
     return null;
@@ -6659,6 +6688,7 @@ const fillsUnder = (
 };
 
 export type {
+  Ridden,
   Halo,
   Fill,
   Free,
@@ -6690,6 +6720,7 @@ export {
   FAR,
   fillsUnder,
   scrollsAway,
+  seenFrom,
   collapsed,
   filterDrops,
   filterSpill,

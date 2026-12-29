@@ -7142,7 +7142,29 @@ const pastLazy = (
     harmless?.(node, style, shadow, away, spill, at) === true;
 };
 
-const overlapped = (
+const lanesOf = (
+  chain: readonly Element[],
+  root: Element | null,
+  index: Index
+): readonly (readonly Element[])[] => {
+  if (
+    root === null ||
+    !index.pinned.some((pin) => pin.el === root && pin.fixed) ||
+    !viewFixed(root)
+  ) {
+    return [chain];
+  }
+
+  const outer = chain.filter((node) => node !== root && node.contains(root));
+  const rest = chain.filter((node) => !outer.includes(node));
+
+  return outer.length === 0
+    ? [chain]
+    : [rest, ...outer.map((node) => [node, ...rest])];
+};
+
+const overlappedOn = (
+  chain: readonly Element[],
   el: Element,
   full: DOMRect,
   ctx: RuleContext,
@@ -7160,7 +7182,6 @@ const overlapped = (
   const index = indexOf(ctx);
   const rect = inClips(el, full, index);
   const root = pinnedRootOf(self, index);
-  const chain = chainOf(el, self, index);
   const seen = ctx.pass("cover:seen", () => new Map<Element, boolean>());
   const glyphs = ctx.pass("cover:glyphs", () => new Map<Painter, Box[]>());
   const fixed = fixedRoot(el, root, chain, index);
@@ -7335,6 +7356,39 @@ const overlapped = (
   }
 
   return false;
+};
+
+const overlapped = (
+  el: Element,
+  full: DOMRect,
+  ctx: RuleContext,
+  allowed: readonly Element[],
+  onTop: boolean,
+  given: Harmless | null,
+  rooted: boolean,
+  inner: boolean,
+  spread: boolean,
+  whole: boolean
+): boolean => {
+  const self = kinOf([el], inner, spread);
+  const index = indexOf(ctx);
+  const chain = chainOf(el, self, index);
+
+  return lanesOf(chain, pinnedRootOf(self, index), index).some((lane) =>
+    overlappedOn(
+      lane,
+      el,
+      full,
+      ctx,
+      allowed,
+      onTop,
+      given,
+      rooted,
+      inner,
+      spread,
+      whole
+    )
+  );
 };
 
 const mightBeCovered = (

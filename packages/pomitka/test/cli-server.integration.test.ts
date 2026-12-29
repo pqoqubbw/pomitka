@@ -93,18 +93,16 @@ const nextDoor = async (
   tries = MAX_TRIES
 ): Promise<[Vite, Vite]> => {
   const one = await startVite(first, 0);
+  const two =
+    one === null
+      ? null
+      : await startVite(second, Number(new URL(one.url).port) + 1);
 
-  if (one === null) {
-    throw new Error("vite did not start");
-  }
-
-  const two = await startVite(second, Number(new URL(one.url).port) + 1);
-
-  if (two !== null) {
+  if (one !== null && two !== null) {
     return [one, two];
   }
 
-  await one.close();
+  await one?.close();
 
   if (tries <= 1) {
     throw new Error("no two free ports in a row");

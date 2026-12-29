@@ -172,6 +172,9 @@ const blobOf = async (url: string): Promise<string> => {
   return URL.createObjectURL(await response.blob());
 };
 
+const escaped = (url: string): string =>
+  `${url.slice(0, -1)}%${(url.codePointAt(url.length - 1) ?? 0).toString(16)}`;
+
 const promised = (src: string, attrs: string, want: string): string =>
   `<div style="position: relative; width: 400px; height: 100px; background: #fff"><picture><source data-srcset="/watch.jpg 1x"><img alt="" src="${src}" ${attrs} style="position: absolute; inset: 0; width: 100%; height: 100%"></picture><p data-expect="${want}" data-expect-webkit="contrast:review" style="position: relative; margin: 0; width: 90px; font: 16px/24px sans-serif; color: #eee">New watch</p></div>`;
 
@@ -270,7 +273,7 @@ describe("contrast over a picture the browser stretches", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("waits for the picture that a blank placeholder file stands in for, and trusts a picture that is there under another name (honor.com)", async () => {
+  it("waits for the picture that a blank placeholder file stands in for, and trusts a picture that is there under another name (honor.com, ifomo.es)", async () => {
     const blank = await blobOf(clear());
     const photo = await blobOf(split());
 
@@ -284,6 +287,31 @@ describe("contrast over a picture the browser stretches", () => {
       ),
       promised(blank, "", "contrast:review"),
       promised(photo, 'data-src="/watch_{width}x.jpg"', "contrast:certain"),
+      promised(
+        photo,
+        'class="photo lazyload" data-src="/watch.jpg"',
+        "contrast:review"
+      ),
+      promised(
+        photo,
+        `class="photo lazyload" data-src="${photo}"`,
+        "contrast:certain"
+      ),
+      promised(
+        photo,
+        'class="photo lazyloaded" data-src="/watch.jpg"',
+        "contrast:certain"
+      ),
+      promised(
+        photo,
+        'class="photo lazy" data-src="/watch.jpg" data-was-processed="true"',
+        "contrast:certain"
+      ),
+      promised(
+        photo,
+        `class="lazy" data-src="${escaped(photo)}"`,
+        "contrast:certain"
+      ),
     ].join("");
 
     await Promise.all(
