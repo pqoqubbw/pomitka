@@ -479,6 +479,9 @@ const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
 const LAZY_REASON =
   "the browser has not laid out its section yet, so its background may change";
 
+const GROWTH_REASON =
+  "an image that has not loaded yet may move it to another part of its background";
+
 const SLOT_REASON =
   "the text can hardly be seen over an empty box, so a picture may still load there";
 
@@ -17994,12 +17997,57 @@ const steadyUnder = (
   );
 };
 
+const heightSet = (el: Element): boolean =>
+  typeof el.computedStyleMap === "function" &&
+  PIXELS.test(String(el.computedStyleMap().get("height")));
+
+const holdsSize = (el: Element): boolean => {
+  const { overflowY, position } = getComputedStyle(el);
+
+  return OUT_OF_FLOW.has(position) || SCROLLING.has(overflowY) || heightSet(el);
+};
+
+const mayGrow = (img: Element): boolean => {
+  if (
+    !(img instanceof HTMLImageElement) ||
+    img.complete ||
+    img.getClientRects().length === 0 ||
+    img.getBoundingClientRect().height > 1
+  ) {
+    return false;
+  }
+
+  const { aspectRatio, visibility } = getComputedStyle(img);
+
+  return aspectRatio === "auto" && visibility === "visible" && !holdsSize(img);
+};
+
+const pushes = (img: Element, box: Element): boolean => {
+  for (
+    let at = flatParentOf(img);
+    at !== null && at !== box;
+    at = flatParentOf(at)
+  ) {
+    if (holdsSize(at)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const growingIn = (root: Node, ctx: RuleContext): readonly Element[] =>
+  unloadedIn(root, ctx).filter(mayGrow);
+
 type Later = { beside: boolean; sections: readonly Element[] };
 
 const NOT_LATER: Later = { beside: false, sections: [] };
 
 const movedBy = (el: Element, ctx: RuleContext): Later => {
-  const unlaid = unlaidIn(ctx).filter((section) => !holdsFlat(section, el));
+  const unlaid = [
+    ...unlaidIn(ctx).filter((section) => !holdsFlat(section, el)),
+    ...growingIn(el.getRootNode(), ctx),
+  ];
 
   if (unlaid.length === 0) {
     return NOT_LATER;
@@ -18021,7 +18069,11 @@ const movedBy = (el: Element, ctx: RuleContext): Later => {
 
   const movesIn = (boxes: readonly Element[]): Element[] =>
     unlaid.filter((section) =>
-      boxes.some((box) => holdsFlat(box, section) || growsWith(box, section))
+      boxes.some(
+        (box) =>
+          (holdsFlat(box, section) || growsWith(box, section)) &&
+          (section.localName !== "img" || pushes(section, box))
+      )
     );
 
   return {
@@ -18379,6 +18431,25 @@ const heldForFore = (el: Element, ctx: RuleContext): boolean => {
 const asked = (found: Finding | null): Finding | null =>
   found?.tier === "certain" ? unlaidOf(found) : found;
 
+const wakeOnLater = (
+  sections: readonly Element[],
+  el: Element,
+  ctx: RuleContext
+): string => {
+  let reason = GROWTH_REASON;
+
+  for (const section of sections) {
+    if (section instanceof HTMLImageElement) {
+      wakeOnLoad(section, el, ctx);
+    } else {
+      wakeOnShown(section, el, ctx);
+      reason = LAZY_REASON;
+    }
+  }
+
+  return reason;
+};
+
 const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
   letGo(el, ctx);
 
@@ -18401,11 +18472,11 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
       later.sections.length > 0 &&
       (later.beside || !failsAnywhere(el, ctx))
     ) {
-      for (const section of later.sections) {
-        wakeOnShown(section, el, ctx);
-      }
-
-      return asked(found);
+      return {
+        ...found,
+        reason: wakeOnLater(later.sections, el, ctx),
+        tier: "review",
+      };
     }
 
     const holder = unlaidFill(el, ctx);
@@ -18633,6 +18704,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
   [LAZY_REASON]: "Its section is not laid out yet",
+  [GROWTH_REASON]: "An image that loads may move it",
   [SLOT_REASON]: "A picture may still load under it",
   [FAINT_REASON]: "It is almost faded out",
   [SCHEME_REASON]: "The background follows the color scheme",

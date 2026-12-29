@@ -402,6 +402,95 @@ describe("contrast in a section the browser has not laid out yet", () => {
     expect(seen).toStrictEqual([["t:certain"], ["t:certain"], ["t:certain"]]);
   });
 
+  const SKY =
+    "background: linear-gradient(rgb(0, 196, 255) 10%, rgb(0, 79, 153) 92%)";
+  const HEADING = `<h2 id="t" style="margin: 0; font: 32px/40px Arial; color: ${WHITE}">Your child's learning success</h2>`;
+  const HERO = `<section style="padding: 60px 40px 200px; ${SKY}">PICTURE${HEADING}</section>`;
+  const FULL_WIDTH = "display: block; width: 400px";
+
+  const withImage = async (page: string, look: string): Promise<string[][]> => {
+    const key = `photo-late-${crypto.randomUUID()}-png`;
+
+    document.body.innerHTML = page.replace(
+      "PICTURE",
+      `<img alt="" src="/__pomitka/hold/${key}" style="${look}">`
+    );
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const before = tiers();
+
+    await fetch(`/__pomitka/release/${key}`);
+    await document.querySelector("img")?.decode();
+    await twoFrames();
+    await settle(engine);
+
+    return [before, tiers()];
+  };
+
+  it("asks about a white heading on a gradient while an image above it has no height yet, then passes it (abcmouse.com)", async () => {
+    await expect(withImage(HERO, FULL_WIDTH)).resolves.toStrictEqual([
+      ["t:review"],
+      [],
+    ]);
+  });
+
+  it.each<[string, string, string]>([
+    [
+      "an image that keeps its room",
+      HERO,
+      `${FULL_WIDTH}; aspect-ratio: 40 / 1`,
+    ],
+    [
+      "an image out of the flow",
+      HERO,
+      "position: absolute; width: 20px; right: 0; top: 0",
+    ],
+    [
+      "an image outside the gradient",
+      `${HERO.replace("PICTURE", "")}<div>PICTURE</div>`,
+      FULL_WIDTH,
+    ],
+    [
+      "every tone too light",
+      HERO.replace(
+        SKY,
+        "background: linear-gradient(white, rgb(240, 240, 240))"
+      ),
+      FULL_WIDTH,
+    ],
+    [
+      "one plain color",
+      HERO.replace(SKY, "background: rgb(0, 196, 255)"),
+      FULL_WIDTH,
+    ],
+  ])(
+    "fails a white heading at once while an image loads: %s",
+    async (_, page, look) => {
+      const tier = REPLAYS || !page.includes(SKY) ? "t:certain" : "t:review";
+
+      await expect(withImage(page, look)).resolves.toStrictEqual([
+        [tier],
+        [tier],
+      ]);
+    }
+  );
+
+  it("fails a white heading at once while an image loads in a box of fixed height, in browsers that tell a set height", async () => {
+    const page = HERO.replace(
+      "PICTURE",
+      '<div style="height: 2px">PICTURE</div>'
+    );
+    const [before] = await withImage(page, "display: block; width: 10px");
+
+    expect(before).toStrictEqual([
+      REPLAYS && "computedStyleMap" in Element.prototype
+        ? "t:certain"
+        : "t:review",
+    ]);
+  });
+
   it("fails light words above a section on screen that a decoration hangs out of", async () => {
     document.body.innerHTML = `<div style="position: relative; background: linear-gradient(rgb(255, 255, 255), rgb(241, 245, 249))">${WORDS}
       <section style="position: relative; content-visibility: auto; contain-intrinsic-size: auto 600px"><div style="height: 600px"></div><div style="position: absolute; bottom: -120px; width: 300px; height: 300px"></div></section></div>`;
