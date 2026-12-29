@@ -1,6 +1,6 @@
 import { DOC } from "./doc";
 import { holdRechecks } from "./later";
-import type { Size } from "./picture";
+import type { Box, Size } from "./picture";
 import { createSlicer } from "./schedule";
 
 type Shades = {
@@ -33,7 +33,7 @@ const slackOf = (alpha: number): number =>
 
 const read = async (
   source: CanvasImageSource,
-  [wide, tall]: Size
+  { height: tall, left, top: above, width: wide }: Box
 ): Promise<Shades | null> => {
   const rows = Math.max(1, Math.floor(BAND / wide));
   const canvas = DOC.createTag(document, "canvas");
@@ -56,7 +56,7 @@ const read = async (
     const count = Math.min(rows, tall - top);
 
     paint.clearRect(0, 0, wide, rows);
-    paint.drawImage(source, 0, top, wide, count, 0, 0, wide, count);
+    paint.drawImage(source, left, above + top, wide, count, 0, 0, wide, count);
 
     const { data } = paint.getImageData(0, 0, wide, count);
 
@@ -103,10 +103,10 @@ const read = async (
 const readInto = async (
   reading: Reading,
   source: CanvasImageSource,
-  size: Size,
+  crop: Box,
   release: () => void
 ): Promise<void> => {
-  reading.shades = await read(source, size).catch(() => null);
+  reading.shades = await read(source, crop).catch(() => null);
   release();
 
   const { wakes } = reading;
@@ -122,13 +122,17 @@ const shadesOf = (
   url: string,
   source: CanvasImageSource,
   size: Size,
-  wake: (() => void) | undefined
+  wake: (() => void) | undefined,
+  part?: Box
 ): Shades | null | undefined => {
-  if (size[0] * size[1] > MAX_READ || size[0] > BAND) {
+  const crop = part ?? { height: size[1], left: 0, top: 0, width: size[0] };
+
+  if (crop.width * crop.height > MAX_READ || crop.width > BAND) {
     return null;
   }
 
-  const known = READINGS.get(url);
+  const key = `${url}|${crop.left}|${crop.top}|${crop.width}|${crop.height}`;
+  const known = READINGS.get(key);
 
   if (known !== undefined) {
     if (known.shades === undefined && wake !== undefined) {
@@ -147,8 +151,8 @@ const shadesOf = (
     wakes: new Set(wake === undefined ? [] : [wake]),
   };
 
-  READINGS.set(url, reading);
-  void readInto(reading, source, size, holdRechecks());
+  READINGS.set(key, reading);
+  void readInto(reading, source, crop, holdRechecks());
 
   return undefined;
 };

@@ -235,6 +235,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` asks about small up and down buttons beside a text field with a number keyboard, as it does beside a number field. Typing in the field does the same.
 - `contrast` asks once about code under a fade when a button sits on the fade too. The code previews of tremor.so got about 65 questions each.
 - `non-text-contrast` judges a checkbox, radio button or switch that its only child draws, and passes a radio button or a rating star whose own icon is clear. It asked about each filled star of Ark UI and Chakra UI and each selected radio button of MUI.
+- `contrast` asks fewer questions on pages with photos behind the whole layout: 7 instead of about 1,870 on Headless UI's listbox page. It reads only the part of a sticky or screened photo that can pass behind a text, judges scrolling code by the photos behind its own box, ignores column lines that stay clear of the text, and checks the first row of a table with shared borders.
 
 ## 0.0.4 (2026-12-26)
 
