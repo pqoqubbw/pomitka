@@ -57,14 +57,32 @@ const isShown = (el: Element): boolean => {
 
 const PAGE = 'main, [role~="main"], h1';
 
+const VIEW_SHARE = 0.9;
+
+const fillsWindow = (el: Element): boolean => {
+  const { height, width } = el.getBoundingClientRect();
+
+  return (
+    width >= window.innerWidth * VIEW_SHARE &&
+    height >= window.innerHeight * VIEW_SHARE
+  );
+};
+
 const floats = (el: Element, target: Element | null): boolean => {
+  let lifted = false;
+
   for (let node: Element | null = el; node; node = parentOf(node)) {
-    if (styleOf(node).position === "fixed") {
-      return (
-        (target === null || !node.contains(target)) &&
-        node.querySelector(PAGE) === null
-      );
+    const { position } = styleOf(node);
+    const page = node.querySelector(PAGE) !== null || fillsWindow(node);
+
+    if (position === "fixed") {
+      return !page || lifted;
     }
+
+    lifted ||=
+      position === "absolute" &&
+      !page &&
+      (target === null || !node.contains(target));
   }
 
   return false;

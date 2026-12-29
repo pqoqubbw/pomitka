@@ -2538,7 +2538,7 @@ const STEPPER_REASON =
   "it may step the number in the field beside it, and typing the number there does the same";
 
 const NUMBER_FIELD =
-  ':is(input[type="number" i], input[role="spinbutton" i]):not([readonly], :disabled)';
+  ':is(input[type="number" i], input[role="spinbutton" i], input[inputmode="numeric" i], input[inputmode="decimal" i], input[aria-valuenow]):not([readonly], :disabled)';
 
 const STEPPER_LEVELS = 3;
 
@@ -2604,6 +2604,48 @@ const stepsNumber = (t: Entry, limit: number): boolean => {
   }
 
   return false;
+};
+
+const SLIDER_REASON =
+  "the track of a slider counts as part of it, so the whole slider may be large enough";
+
+const SLIDER = '[role="slider" i]';
+
+const RAIL_LEVELS = 4;
+
+const RAIL_RATIO = 2;
+
+const railOf = (t: Entry): DOMRect | null => {
+  let holder = t.el.parentElement;
+
+  for (let level = 0; holder !== null && level < RAIL_LEVELS; level += 1) {
+    const rect = holder.getBoundingClientRect();
+
+    if (
+      Math.max(rect.width / t.rect.width, rect.height / t.rect.height) >=
+      RAIL_RATIO
+    ) {
+      return [...holder.querySelectorAll(TARGETS)].every((other) =>
+        other.matches(SLIDER)
+      )
+        ? rect
+        : null;
+    }
+
+    holder = holder.parentElement;
+  }
+
+  return null;
+};
+
+const sliderFits = (t: Entry, limit: number): boolean | null => {
+  if (!t.el.matches(SLIDER) || Math.max(t.sw, t.sh) >= limit) {
+    return null;
+  }
+
+  const rail = railOf(t);
+
+  return rail !== null && Math.min(rail.width, rail.height) >= limit - ROUND;
 };
 
 const COVER_REASON = "another element might cover it";
@@ -2801,6 +2843,12 @@ const decide = (
 
   if (same === "yes") {
     return null;
+  }
+
+  const fits = sliderFits(t, limit);
+
+  if (fits !== null) {
+    return fits ? null : review(SLIDER_REASON);
   }
 
   if (conflict?.reason === AROUND) {

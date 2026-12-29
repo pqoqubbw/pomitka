@@ -2212,6 +2212,47 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
     why: "neither the box nor the check reaches 3:1",
   },
   {
+    expect: { "#t": "review" },
+    html: flowBox("width:0;height:0;background:#3e63dd", CHECK),
+    name: "a white check beside a pseudo-element without a size",
+    why: "nothing covers the white page under the white check",
+  },
+  {
+    expect: { "#t": "review" },
+    html: pseudoBox("background:#3e63dd").replace(
+      ' aria-checked="false" aria-label="Pack">',
+      ` aria-checked="true" aria-label="Pack">${CHECK.replace(' style="position:absolute"', "")}`
+    ),
+    name: "a check that lies under the fill of a pseudo-element",
+    why: "the absolute fill paints over the static check and hides it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: pseudoBox(
+      "backdrop-filter:brightness(.4)",
+      "content:none",
+      "border:1px solid #ddd;"
+    ),
+    name: "a pseudo-element that darkens the box through a backdrop filter",
+    why: "the box paints #666, 5.7:1, which no color of its own tells",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<style>#t{all:unset;display:inline-flex;position:relative;width:40px;height:22px;border-radius:99px;background:#aaa}#t::after{content:"";position:absolute;inset:0;border-radius:99px;background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.4))}</style><button role="switch" id="t" aria-checked="false" aria-label="Pack"></button>'
+    ),
+    name: "a see-through dark gradient over a gray track",
+    why: "together they paint #6f6f6f to #666, which no color of its own tells",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<style>#t{all:unset;display:inline-flex;position:relative;width:40px;height:22px;border-radius:99px;background:#aaa}#t::after{content:"";position:absolute;inset:0;border-radius:99px;background:rgba(0,0,0,.4)}</style><button role="switch" id="t" aria-checked="false" aria-label="Pack"></button>'
+    ),
+    name: "a see-through dark fill over a gray track",
+    why: "together they paint #666, which no color of its own tells",
+  },
+  {
     expect: { "#t": "none" },
     html: slidSwitch("0%"),
     name: "radix themes switch turned on, which shows the solid start of a wide gradient",

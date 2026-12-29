@@ -2367,6 +2367,18 @@ const MEDIA: readonly EdgeCase[] = [
     why: "the stated colors give 4.54:1 and 4.52:1, and WCAG compares the stated colors; just below it the painted pixel may still reach it",
   },
   {
+    expect: { "#a": "none", "#b": "certain", "#c": "review" },
+    html: `<style>.view{position:relative;width:200px;height:90px;overflow:hidden;font:14px/20px Arial}.cell{position:absolute;left:0;top:10px;width:300px}.low{top:50px}.rows{position:absolute;width:200px;height:45402px;overflow:hidden;box-sizing:border-box;border-bottom:1px solid #f2f2f5}.bar{position:absolute;right:0;top:0;width:10px;height:90px;z-index:1;background:rgba(229,229,234,.4);opacity:.6}.wide{width:60px}</style><div class="view"><div id="a" class="cell" style="color:#343434">Abigayle Heidenreich and company</div><div id="b" class="cell low" style="color:#999">Abigayle Heidenreich and company</div><div class="rows"></div><div class="bar" role="scrollbar" aria-controls="a" aria-valuenow="0"></div></div><div class="view"><div id="c" class="cell" style="color:#343434">Abigayle Heidenreich and company</div><div class="rows"></div><div class="bar wide" role="scrollbar" aria-controls="c" aria-valuenow="0"></div></div>`,
+    name: "rsuitejs.com table cell that ends under a drawn scrollbar",
+    why: "a thin scrollbar only passes over the row, a wide box is a cover",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<style>.table{position:relative;width:340px;height:100px;overflow:hidden;font:14px/20px Arial}.moved{transform:translateY(108px)}.cell{position:absolute;left:180px;width:100px;color:#575757}.next{width:200px;height:60px;border-bottom:3px solid}.next div{width:320px;height:40px;background:#fff}</style><div class="table"><div class="moved"><div id="a" class="cell">Kshlerin Port</div></div></div><div class="next"><div></div></div><div class="table"><div class="moved"><div id="b" class="cell">Kshlerin Port</div></div></div><div class="next" style="overflow:hidden"><div></div></div>`,
+    name: "rsuitejs.com table cells below the cut of the table, where the next block of the page lies",
+    why: "nothing outside the table can cover a cell that only shows inside it",
+  },
+  {
     expect: { "#t": "certain" },
     html: '<div data-disabled="false" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">Option</span></div>',
     name: "data-disabled false",

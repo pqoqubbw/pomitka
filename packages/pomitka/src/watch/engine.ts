@@ -37,7 +37,7 @@ import {
 } from "../core/el";
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { FOREIGN } from "../core/foreign";
-import { hoverTainted } from "../core/hover";
+import { hoverLifts, hoverTainted } from "../core/hover";
 import { tokensOf } from "../core/ids";
 import { rechecksPending } from "../core/later";
 import { modalsMoved } from "../core/modal";
@@ -2116,24 +2116,24 @@ const createEngine = (options: EngineOptions): Engine => {
   const held = new Set<Element>();
 
   const restingHeld = (rule: Rule, el: Element): boolean => {
-    if (
-      rule.scope !== "element" ||
-      rule.meta.input === true ||
-      !hoverTainted(el, ctx)
-    ) {
+    if (rule.scope !== "element" || rule.meta.input === true) {
       return false;
     }
 
-    held.add(el);
+    const tainted = hoverTainted(el, ctx);
 
-    return true;
+    if (tainted || hoverLifts(el, ctx)) {
+      held.add(el);
+    }
+
+    return tainted;
   };
 
   const releaseHeld = (): void => {
     sliceMemo.clear();
 
     for (const el of held) {
-      if (!el.isConnected || !hoverTainted(el, ctx)) {
+      if (!el.isConnected || !(hoverTainted(el, ctx) || hoverLifts(el, ctx))) {
         held.delete(el);
 
         if (el.isConnected) {

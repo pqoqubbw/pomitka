@@ -78,9 +78,9 @@ const CASES: Record<string, string> = {
     FAILS
   ),
   "beliani.fr: a line below a folded section asks nothing": folded("", PASSES),
-  "beliani.fr: a line over a track a script moves is a question": folded(
+  "beliani.fr: a line in a folded section a script moves asks nothing": folded(
     "transform: translateY(0.5px)",
-    UNSURE
+    PASSES
   ),
   "driving-tests.org: a chart parks its cursor far away": chart(
     "#999",

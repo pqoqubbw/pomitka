@@ -289,6 +289,35 @@ describe("contrast reflects the resting state", () => {
     await expect.poll(() => snapshot(engine)).toStrictEqual([]);
   });
 
+  it("judges a link again once the pointer that lifted it leaves", async () => {
+    await parkPointer();
+
+    document.body.innerHTML = `<style>
+      #lifted { position: relative; display: inline-block; padding: 20px; background: #fff; color: #737373 }
+      #lifted:hover { z-index: 2 }
+      #veil { position: absolute; left: 0; top: 0; width: 200px; height: 64px; z-index: 1; background: rgba(255, 255, 255, 0.4); pointer-events: none }
+    </style>
+    <div style="position: relative"><a id="lifted" href="#x">Hello words</a><div id="veil"></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const atRest = snapshot(engine);
+
+    await userEvent.hover(byId("lifted"));
+    byId("lifted").className = "seen";
+    await settle(engine);
+    await parkPointer();
+
+    await expect
+      .poll(() => snapshot(engine), { interval: 50, timeout: 5000 })
+      .toStrictEqual(atRest);
+
+    expect(atRest).toHaveLength(1);
+  });
+
   it("doesn't count a focus ring that reaches the words beside a link", async () => {
     document.body.innerHTML = `
       <style>#policy:focus { outline: 2px solid #6f33b7; outline-offset: 2px; }</style>

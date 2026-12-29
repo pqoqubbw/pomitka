@@ -230,6 +230,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `hidden-focus` and `focus-escape` know the focus guards of PrimeNG and PrimeVue, and `name` skips the empty host that PrimeNG leaves on the page for a closed dialog.
 - `contrast` knows a fade built from several masks that intersect, as Tailwind CSS 4 writes it, and leaves it out when a script lifts it at the ends of the scroll.
 - `non-text-contrast` judges more checkboxes and switches that `::before` draws, such as those of Radix Themes, coss.com and Mantine. It reads the fill, ring, gradient and soft shadow of the pseudo-element, and measures the check mark against that fill.
+- `contrast` no longer asks about table cells because of a thin drawn scrollbar beside them, or because of the next block of the page when the table cuts the cell off. RSuite tables got more than 100 such questions per page.
+- `target` counts a slider as one target with its track, as the note to WCAG 2.5.8 says. A tiny handle in a large color panel is fine, and a handle on a thin track gets a question.
+- `target` asks about small up and down buttons beside a text field with a number keyboard, as it does beside a number field. Typing in the field does the same.
 
 ## 0.0.4 (2026-12-26)
 

@@ -2455,13 +2455,26 @@ const leftOut = (el: Element, ctx: RuleContext): boolean =>
   tagOf(el).startsWith("pomitka") ||
   matchesOf(el, FOREIGN);
 
+const RAIL_MAX = 20;
+
+const skipsRail = (el: Element, s: CSSStyleDeclaration): boolean => {
+  if (attrOf(el, "role") !== "scrollbar" || !FREE.has(s.position)) {
+    return false;
+  }
+
+  const { height, width } = el.getBoundingClientRect();
+
+  return Math.min(height, width) <= RAIL_MAX;
+};
+
 const skipsFlake = (
   el: Element,
   s: CSSStyleDeclaration,
   index: Index,
   ctx: RuleContext
 ): boolean => {
-  const passes = passing(el, ctx) || snows(el, ctx) || hidesBack(el, s);
+  const passes =
+    passing(el, ctx) || snows(el, ctx) || hidesBack(el, s) || skipsRail(el, s);
 
   for (const part of passes ? el.querySelectorAll("*") : []) {
     index.orders.set(part, index.orders.size);
@@ -7482,7 +7495,9 @@ const shownBy = (
 
 const UNCUT = /^(?:inline$|ruby|table(?!-cell|-caption))/u;
 
-const inClips = (el: Element, rect: DOMRect, index: Index): DOMRect => {
+type Clipped = { cut: Element | null; rect: DOMRect };
+
+const inClips = (el: Element, rect: DOMRect, index: Index): Clipped => {
   let free = freeOf("", getComputedStyle(el));
   let seen = rect;
 
@@ -7500,7 +7515,7 @@ const inClips = (el: Element, rect: DOMRect, index: Index): DOMRect => {
         const shown = shownBy(seen, node, s);
 
         if (shown === null) {
-          return rect;
+          return { cut: node, rect };
         }
 
         seen = shown;
@@ -7510,7 +7525,66 @@ const inClips = (el: Element, rect: DOMRect, index: Index): DOMRect => {
     }
   }
 
-  return seen;
+  return { cut: null, rect: seen };
+};
+
+const flatLine = (el: Element): Element[] => {
+  const line: Element[] = [];
+
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    line.push(node);
+  }
+
+  return line;
+};
+
+const pinnedAt = (el: Element, index: Index): boolean =>
+  index.pinned.some((pin) => pin.el === el);
+
+const pastCut = (
+  cut: Element | null,
+  harmless: Harmless | null,
+  index: Index
+): Harmless | null => {
+  if (cut === null) {
+    return harmless;
+  }
+
+  const box = cut.getBoundingClientRect();
+  const line = flatLine(cut);
+  const stop = line.findIndex(
+    (node) => index.islands.has(node) || pinnedAt(node, index)
+  );
+
+  const apart = (el: Element): boolean => {
+    let shell = el;
+
+    for (let node: Element | null = el; node; node = flatParentOf(node)) {
+      const met = line.indexOf(node);
+
+      if (met !== -1) {
+        return (
+          met > 0 &&
+          (stop === -1 || met <= stop) &&
+          !meets(shell.getBoundingClientRect(), box)
+        );
+      }
+
+      if (pinnedAt(node, index)) {
+        return false;
+      }
+
+      if (index.islands.has(node) && ridesIn(shell, node)) {
+        shell = node;
+      }
+    }
+
+    return false;
+  };
+
+  return (node, style, shadow, away, spill, at) =>
+    (!shadow && style.content === "normal" && apart(node)) ||
+    harmless?.(node, style, shadow, away, spill, at) === true;
 };
 
 const flowsAfter = (node: Element, section: Element): boolean => {
@@ -7798,9 +7872,14 @@ const overlappedOn = (
   const self = kinOf([el], inner, spread);
   const kin = kinWith(el, allowed, self);
   const index = indexOf(ctx);
-  const rect = inClips(el, full, index);
+  const { cut, rect } = inClips(el, full, index);
   const root = pinnedRootOf(self, index);
-  const harmless = pastBars(el, rect, root, pastLazy(el, full, given, ctx));
+  const harmless = pastBars(
+    el,
+    rect,
+    root,
+    pastCut(cut, pastLazy(el, full, given, ctx), index)
+  );
   const seen = ctx.pass("cover:seen", () => new Map<Element, boolean>());
   const glyphs = ctx.pass("cover:glyphs", () => new Map<Painter, Box[]>());
   const fixed = fixedRoot(el, root, chain, index);
