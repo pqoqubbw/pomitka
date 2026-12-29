@@ -3,6 +3,7 @@ import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import type { Answer } from "./fetch";
 import { askFor } from "./fetch";
+import { pageOrigin } from "./here";
 import { URL_ONLY } from "./keywords";
 import { argsOfList } from "./layers";
 import { NATIVE_PROMISE } from "./native";
@@ -548,7 +549,7 @@ const datedAt = (url: string, response: Answer): boolean => {
 };
 
 const isOwnUrl = (url: string): boolean =>
-  new URL(url, location.href).origin === location.origin;
+  new URL(url, DOC.baseURI(document)).origin === pageOrigin();
 
 const sameBytes = (first: Uint8Array, second: Uint8Array): boolean =>
   first.length === second.length &&

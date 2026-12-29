@@ -23,6 +23,7 @@ import { OUT_OF_FLOW } from "../core/keywords";
 import { lazy } from "../core/lazy";
 import { times } from "../core/native";
 import { leadingNumber } from "../core/number";
+import { offStart } from "../core/off-start";
 import { inPresentationalChildren } from "../core/presentational";
 import { code, note } from "../core/sheet";
 import type {
@@ -255,11 +256,6 @@ const veiled = (el: Element): boolean => {
   return false;
 };
 
-const offPage = (rects: readonly DOMRect[], win: Window): boolean =>
-  rects.every(
-    (rect) => rect.right + win.scrollX <= 0 || rect.bottom + win.scrollY <= 0
-  );
-
 const CLIP_SLACK = 1;
 
 const insideBox = (rect: DOMRect, box: Element): boolean => {
@@ -366,9 +362,8 @@ const textVisible = (node: Text): boolean => {
   const rects = [...range.getClientRects()].filter(
     (rect) => rect.width > 0 && rect.height > 0
   );
-  const win = DOC.defaultView(node.ownerDocument) ?? window;
 
-  return !(offPage(rects, win) || veiled(parent));
+  return !(offStart(parent, rects) || veiled(parent));
 };
 
 const borderless = (style: CSSStyleDeclaration): boolean =>
@@ -779,10 +774,7 @@ const valueShown = (el: Element, style: CSSStyleDeclaration): boolean =>
   !inkless(style) &&
   leadingNumber(style.textIndent) === 0 &&
   roomy(el, style) &&
-  !offPage(
-    [el.getBoundingClientRect()],
-    DOC.defaultView(el.ownerDocument) ?? window
-  ) &&
+  !offStart(el, [el.getBoundingClientRect()]) &&
   !veiled(el);
 
 const folded = (word: string): string => word.replace(DIGRAPH, "$<vowel>");

@@ -37,6 +37,7 @@ import {
   parentOf,
 } from "../core/el";
 import { inertFilter, wordless, visibleShadow } from "../core/fills";
+import { pageHost } from "../core/here";
 import { hoverTainted } from "../core/hover";
 import { setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
@@ -2476,12 +2477,12 @@ const isOtherSite = (control: Element): boolean => {
   }
 
   const { hostname, pathname, protocol, search } = control;
+  const own = pageHost();
 
   return (
     WEB_PROTOCOLS.has(protocol) &&
-    hostname !== location.hostname &&
-    (siteOf(hostname) !== siteOf(location.hostname) ||
-      (pathname === "/" && search === ""))
+    hostname !== own &&
+    (siteOf(hostname) !== siteOf(own) || (pathname === "/" && search === ""))
   );
 };
 

@@ -525,7 +525,7 @@ describe("a page that never settles", () => {
     }
 
     expect(median(turns.slice(1))).toBeLessThan(BACK_FRAMES);
-  });
+  }, 30_000);
 
   it("fails only the unreadable cards on a wall that a CSS animation moves", async () => {
     document.body.innerHTML = `<style>@keyframes climb { to { transform: translateY(-1440px) } }</style><main style="height: 480px; overflow: hidden; background: #fff"><div style="display: flex; flex-wrap: wrap; gap: 20px; width: 460px; animation: climb 4s linear infinite">${(cardOf("#fff", DARK).repeat(3) + cardOf("#bbb", "")).repeat(WALL_SETS)}</div></main>${'<div style="background: #fafafa">row</div>'.repeat(WALL_ROWS)}`;

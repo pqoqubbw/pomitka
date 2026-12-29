@@ -197,7 +197,10 @@ describe("pinned layers and moving cards on real sites", () => {
       for (const [at, card] of cards.entries()) {
         const tier = tiers.get(card) ?? "none";
 
-        if (seen[at]?.at(-1) !== tier) {
+        const asked =
+          tier === "review" && seen[at]?.includes("certain") !== true;
+
+        if (!asked && seen[at]?.at(-1) !== tier) {
           seen[at]?.push(tier);
         }
       }

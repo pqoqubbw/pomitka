@@ -1,5 +1,6 @@
 import { copyOf } from "./copies";
 import { DOC } from "./doc";
+import { pageOrigin } from "./here";
 import { SIDES, WEB_PROTOCOLS, BOXES, TILING } from "./keywords";
 import { argsOfList } from "./layers";
 import { times } from "./native";
@@ -528,7 +529,7 @@ const schemeOf = (url: string): string => {
 };
 
 const foreign = (url: string): boolean =>
-  WEB_PROTOCOLS.has(schemeOf(url)) && new URL(url).origin !== location.origin;
+  WEB_PROTOCOLS.has(schemeOf(url)) && new URL(url).origin !== pageOrigin();
 
 const imageOf = (url: string): HTMLImageElement | null => {
   const scheme = schemeOf(url);

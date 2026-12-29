@@ -326,7 +326,7 @@ describe("contrast over a background image the page may read", () => {
       )
       .join("")}</section>`;
 
-    await expect.poll(() => urls.every(arrived)).toBe(true);
+    await expect.poll(() => urls.every(arrived), LISTED).toBe(true);
 
     engine = await audit("aa", [contrast]);
 

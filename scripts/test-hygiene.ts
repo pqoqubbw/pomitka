@@ -26,8 +26,8 @@ const BUDGETS: Readonly<Record<string, Budget>> = {
     why: "about 900 conformance pages, 41 s on a usual runner and 61 s on a slow one",
   },
   "busy.browser.test.ts": {
-    ms: 90_000,
-    why: "moves pages for hundreds of real frames, 44 to 57 s on a usual runner",
+    ms: 120_000,
+    why: "moves pages for hundreds of real frames, 44 to 57 s on a usual runner and 93 s in WebKit on macOS",
   },
   "invariance-all-1.browser.test.ts": INVARIANCE_ALL,
   "invariance-all-2.browser.test.ts": INVARIANCE_ALL,

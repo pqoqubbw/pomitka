@@ -2257,6 +2257,24 @@ const inHeader = (link: Element, fold: Fold, ctx: RuleContext): boolean => {
   );
 };
 
+const squeezedOut = (link: Element, ctx: RuleContext): boolean => {
+  const pin = pinOf(link, ctx);
+  const rect = link.getBoundingClientRect();
+
+  for (let at = flatParentOf(link); at && at !== pin; at = flatParentOf(at)) {
+    const { bottom, top } = at.getBoundingClientRect();
+
+    if (
+      getComputedStyle(at).overflowY !== "visible" &&
+      (bottom - top < 1 || rect.bottom <= top || rect.top >= bottom)
+    ) {
+      return pin !== null;
+    }
+  }
+
+  return false;
+};
+
 const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
   const { links, twins } = foldsOf(ctx);
   const twin = twins.get(t.el);
@@ -2275,7 +2293,10 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
     return "no";
   }
 
-  if (fold.width !== window.innerWidth || link.checkVisibility(FULLY_SHOWN)) {
+  if (
+    fold.width !== window.innerWidth ||
+    (link.checkVisibility(FULLY_SHOWN) && !squeezedOut(link, ctx))
+  ) {
     return "no";
   }
 

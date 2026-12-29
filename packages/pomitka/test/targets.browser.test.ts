@@ -597,6 +597,12 @@ describe("targets", () => {
       [],
     ],
     [
+      "keeps one answer for a small link when a header squeezes the row with the same link to nothing (ad-magazin.de)",
+      "header { position: sticky; top: 0 } .folded nav { height: 0; overflow: hidden }",
+      [],
+      [],
+    ],
+    [
       "keeps a small link a question when a header folds a partly covered link (valkexclusief.nl)",
       "header.folded { position: fixed; top: 0; left: 0; right: 0 } .folded nav { display: none } .ad { position: absolute; top: 0; left: 40px; width: 80px; height: 60px; z-index: 2; background: #fff }",
       ["review"],
