@@ -79,7 +79,7 @@ const fragmentOf = (link: Element): string | null => {
 
   if (
     fragment === "" ||
-    fragment.startsWith("/") ||
+    fragment.includes("/") ||
     fragment.startsWith("!") ||
     fragment.toLowerCase() === "top"
   ) {

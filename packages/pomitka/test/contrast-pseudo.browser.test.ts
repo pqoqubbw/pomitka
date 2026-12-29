@@ -921,14 +921,7 @@ describe("contrast with pseudo-element fills", () => {
 
       await expect
         .poll(() => snapshot(engine))
-        .toStrictEqual(
-          REPLAYS
-            ? ["pale:certain:"]
-            : ["dark", "pale"].map(
-                (id) =>
-                  `${id}:review:a pseudo-element paints over or under the text`
-              )
-        );
+        .toStrictEqual(["pale:certain:"]);
     }
   );
 

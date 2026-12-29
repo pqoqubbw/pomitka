@@ -495,6 +495,28 @@ describe("names, labels, links, frames and orientation", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("asks about an icon whose label sits on a slot (webawesome.com)", async () => {
+    document.body.innerHTML = '<div class="host"></div>';
+
+    const root = document
+      .querySelector(".host")
+      ?.attachShadow({ mode: "open" });
+
+    root?.append(
+      document
+        .createRange()
+        .createContextualFragment(
+          '<slot id="labeled" role="img" aria-label="User"><b aria-hidden="true">u</b></slot><slot id="bare" name="other" role="img"><b aria-hidden="true">u</b></slot>'
+        )
+    );
+
+    engine = await audit("aa", [imageAlt]);
+
+    expect(
+      [...engine.issues.values()].map(({ el, tier }) => `${el.id}:${tier}`)
+    ).toStrictEqual(["labeled:review", "bare:certain"]);
+  });
+
   it("waits for a closed panel to open before it judges the links inside (xano.com)", async () => {
     document.body.innerHTML = `
       <style>

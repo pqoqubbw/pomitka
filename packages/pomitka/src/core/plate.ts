@@ -5,7 +5,7 @@ import { flatParentOf, isTextNode } from "./el";
 import { inertFilter } from "./fills";
 import { PSEUDOS } from "./keywords";
 import { leadingNumber } from "./number";
-import { MEDIA, paintsBefore } from "./order";
+import { MEDIA, commonOf, paintsBefore, paintsBetween } from "./order";
 
 const UPRIGHT = /^(?:none|matrix\([\d.]+, 0, 0, [\d.]+, [^,]+, [^,]+\))$/u;
 
@@ -21,6 +21,8 @@ const BOXES = new Set([
 ]);
 
 const NONE = new Set(["", "none"]);
+
+const SCROLLS = /auto|scroll/u;
 
 const ROUND = new Set(["", "round", "superellipse(1)"]);
 
@@ -297,4 +299,85 @@ const underPlate = (
   paintsBefore(node, plate) &&
   keepsOrder(node, plate);
 
-export { plateUnder, underPlate };
+const PINNED = new Set(["fixed", "sticky"]);
+
+const holdsBoth = (outer: DOMRect, inner: DOMRect): boolean =>
+  outer.left <= inner.left &&
+  outer.right >= inner.right &&
+  outer.top <= inner.top &&
+  outer.bottom >= inner.bottom;
+
+const ridesIn = (from: Element, top: Element, rect: DOMRect): boolean => {
+  for (
+    let at: Element | null = from;
+    at !== null && at !== top;
+    at = flatParentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+    const open = style.overflowX === "visible" && style.overflowY === "visible";
+
+    if (
+      PINNED.has(style.position) ||
+      !sitsFlat(at, style) ||
+      (at !== from &&
+        !open &&
+        (SCROLLS.test(style.overflow) ||
+          !holdsBoth(at.getBoundingClientRect(), rect)))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const steadyAbove = (top: Element): boolean => {
+  for (let at: Element | null = top; at !== null; at = flatParentOf(at)) {
+    if (!sitsFlat(at, getComputedStyle(at))) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+type Floor = { el: Element; top: Element };
+
+const floorUnder = (
+  drawing: Drawing,
+  rect: DOMRect,
+  painters: readonly Element[]
+): Floor | null => {
+  const drawn = drawnRect(drawing, rect);
+  let floor: Floor | null = null;
+
+  if (drawn === null) {
+    return null;
+  }
+
+  for (const el of painters) {
+    const style = getComputedStyle(el);
+
+    if (
+      style.backgroundImage === "none" &&
+      isPlate(el, style, drawn) &&
+      (floor === null || paintsBefore(floor.el, el)) &&
+      paintsBetween(el, drawing.el, null)
+    ) {
+      const top = commonOf(el, drawing.el);
+
+      if (
+        top !== null &&
+        ridesIn(el, top, drawn) &&
+        ridesIn(drawing.el, top, drawn)
+      ) {
+        floor = { el, top };
+      }
+    }
+  }
+
+  return floor !== null && steadyAbove(floor.top) ? floor : null;
+};
+
+export type { Floor };
+export { floorUnder, plateUnder, underPlate };

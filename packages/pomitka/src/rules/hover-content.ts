@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isInvisible } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { paintsBox } from "../core/fills";
 import { note } from "../core/sheet";
 import { deepActive } from "../live/action";
 import { onKeyboardFocus } from "../live/keyboard";
@@ -62,6 +63,8 @@ const PATH_SLACK = 8;
 
 const MIN_SIZE = 4;
 
+const PSEUDOS = ["::before", "::after"] as const;
+
 const SAMPLES = [0.2, 0.5, 0.8];
 
 const TRIGGER =
@@ -85,17 +88,6 @@ const TEXT_OR_MEDIA =
   "img, svg, video, canvas, input, button, select, textarea, a[href]";
 
 const KIND_ORDER: readonly Kind[] = ["hoverable", "dismissible", "persistent"];
-
-const boxOf = (el: Element): Box => {
-  const rect = el.getBoundingClientRect();
-
-  return {
-    bottom: rect.bottom,
-    left: rect.left,
-    right: rect.right,
-    top: rect.top,
-  };
-};
 
 const inside = (point: Point, box: Box, slack = 0): boolean =>
   point.x >= box.left - slack &&
@@ -135,14 +127,51 @@ const onPath = (point: Point, exit: Point, box: Box): boolean => {
   );
 };
 
+const hasOwnText = (el: Element): boolean =>
+  [...el.childNodes].some(
+    (child) =>
+      child.nodeType === Node.TEXT_NODE &&
+      (child.textContent ?? "").trim() !== ""
+  );
+
+const holdsOnly = (el: Element): boolean =>
+  el.childElementCount > 0 &&
+  el.shadowRoot === null &&
+  !(el instanceof SVGElement) &&
+  !hasOwnText(el) &&
+  !paintsBox(getComputedStyle(el)) &&
+  PSEUDOS.every((name) => {
+    const { content } = getComputedStyle(el, name);
+
+    return content === "none" || content === "normal";
+  });
+
 const isShowing = (el: Element): boolean => {
   if (!el.isConnected || isInvisible(el)) {
     return false;
   }
 
+  if (holdsOnly(el)) {
+    return [...el.children].some(isShowing);
+  }
+
   const rect = el.getBoundingClientRect();
 
   return rect.width >= MIN_SIZE && rect.height >= MIN_SIZE;
+};
+
+const drawnParts = (el: Element): Element[] =>
+  holdsOnly(el) ? [...el.children].filter(isShowing).flatMap(drawnParts) : [el];
+
+const boxOf = (el: Element): Box => {
+  const rects = drawnParts(el).map((part) => part.getBoundingClientRect());
+
+  return {
+    bottom: Math.max(...rects.map(({ bottom }) => bottom)),
+    left: Math.min(...rects.map(({ left }) => left)),
+    right: Math.max(...rects.map(({ right }) => right)),
+    top: Math.min(...rects.map(({ top }) => top)),
+  };
 };
 
 const isPositioned = (el: Element): boolean => {
@@ -183,7 +212,22 @@ const contentOf = (node: Element): Element | null => {
   return isPositioned(node) || isPopoverOpen(node) ? node : null;
 };
 
-const triggerOf = (el: Element): Element => closestOf(el, TRIGGER) ?? el;
+const UNREACHED_DRAWING = '[tabindex^="-"]';
+
+const triggerOf = (el: Element): Element => {
+  const trigger = closestOf(el, TRIGGER);
+
+  if (trigger === null) {
+    return el;
+  }
+
+  const parent =
+    trigger instanceof SVGElement && matchesOf(trigger, UNREACHED_DRAWING)
+      ? parentOf(trigger)
+      : null;
+
+  return parent === null ? trigger : triggerOf(parent);
+};
 
 const appeared = (record: MutationRecord): boolean => {
   const { attributeName, oldValue, target } = record;
@@ -263,13 +307,6 @@ const isError = (shown: Shown, ctx: LiveContext): boolean => {
     messages.some((message) => message?.contains(content) === true)
   );
 };
-
-const hasOwnText = (el: Element): boolean =>
-  [...el.childNodes].some(
-    (child) =>
-      child.nodeType === Node.TEXT_NODE &&
-      (child.textContent ?? "").trim() !== ""
-  );
 
 const obscures = (shown: Shown, doc: Document): boolean => {
   const { box, content } = shown;

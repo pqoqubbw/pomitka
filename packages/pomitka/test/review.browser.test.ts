@@ -194,6 +194,7 @@ const SKIP_FIXTURE = `
     <main id="content">content</main>
     <a href="#">Top</a>
     <a href="#/settings">Settings</a>
+    <a href="#core/components/card">Card</a>
     <a href="#!/inbox">Inbox</a>
     <a href="#top">Back to top</a>
     <a href="#install" data-expect="skip-link-target:review">Install</a>

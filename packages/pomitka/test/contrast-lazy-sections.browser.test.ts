@@ -244,7 +244,7 @@ describe("contrast in a section the browser has not laid out yet", () => {
 
       document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
       <div style="background: linear-gradient(${stops})">${section.repeat(3)}
-        <footer style="height: 260px"><p id="t" style="color: ${WHITE}">Onboarding meeting</p></footer></div>`;
+        <footer style="height: 260px"><p id="t" style="color: rgb(205, 205, 205)">Onboarding meeting</p></footer></div>`;
 
       engine = await audit("aa", [contrast]);
       await settle(engine);
@@ -257,7 +257,7 @@ describe("contrast in a section the browser has not laid out yet", () => {
 
   const FADE =
     "background: linear-gradient(rgb(248, 250, 252) 60%, rgb(11, 16, 32) 85%)";
-  const WORDS = `<p id="t" style="position: relative; margin: 0; height: 200px; color: ${WHITE}">Onboarding meeting</p>`;
+  const WORDS = `<p id="t" style="position: relative; margin: 0; height: 200px; color: rgb(222, 222, 222)">Onboarding meeting</p>`;
   const TALL = `<section style="${LAZY}"><div style="height: 1800px"></div></section>`;
 
   it.each([
@@ -313,7 +313,8 @@ describe("contrast in a section the browser has not laid out yet", () => {
       engine = await audit("aa", [contrast]);
       await settle(engine);
 
-      const after = REPLAYS || name.startsWith("in ") ? [] : ["t:review"];
+      const known = name.startsWith("in ") || name.startsWith("on a pseudo");
+      const after = REPLAYS || known ? [] : ["t:review"];
       const seen = [tiers(), await scrolledTo(BELOW), await scrolledTo(0)];
 
       expect(seen).toStrictEqual([["t:review"], after, after]);
@@ -352,7 +353,7 @@ describe("contrast in a section the browser has not laid out yet", () => {
   it("fails light words past the side of a dark section that fills its column", async () => {
     document.body.innerHTML = `<div style="margin: 0 0 4000px"></div>
       <div style="display: flex; flex-direction: column; max-width: 240px"><section style="content-visibility: auto; contain-intrinsic-size: 200px 900px; ${NAVY}">
-        <p id="t" style="margin: 0; padding-left: 250px; white-space: nowrap; color: ${WHITE}">Words that sit here</p>
+        <p id="t" style="margin: 0; padding-left: 250px; white-space: nowrap; color: rgb(222, 222, 222)">Words that sit here</p>
       </section></div>`;
 
     engine = await audit("aa", [contrast]);
@@ -657,7 +658,7 @@ describe("contrast in a section the browser has not laid out yet", () => {
   ])(
     "fails a white heading at once while an image loads: %s",
     async (_, page, look) => {
-      const styled = !page.includes(SKY) && !page.includes("::before");
+      const styled = !page.includes(SKY);
       const tier = REPLAYS || styled ? "t:certain" : "t:review";
 
       await expect(withImage(page, look)).resolves.toStrictEqual([

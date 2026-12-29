@@ -6,11 +6,11 @@ import {
   closestOf,
   firstChildOf,
   isTextNode,
+  matchesOf,
   nextSiblingOf,
   nodeAfter,
   parentOf,
 } from "./el";
-import { recheckQuietly } from "./later";
 import { leadingNumber } from "./number";
 
 const PIECE: ReadonlySet<string> = new Set([
@@ -57,7 +57,12 @@ const plainPiece = (el: Element): boolean => {
     inRow(el, style) &&
     parseColor(style.backgroundColor)?.rgba.a === 0 &&
     leadingNumber(style.paddingLeft) === 0 &&
-    leadingNumber(style.borderLeftWidth) === 0
+    [
+      style.borderBottomWidth,
+      style.borderLeftWidth,
+      style.borderRightWidth,
+      style.borderTopWidth,
+    ].every((width) => leadingNumber(width) === 0)
   );
 };
 
@@ -130,6 +135,9 @@ const changes = (el: Element): boolean => {
   );
 };
 
+const OWN_CONTROL =
+  'a[href], button, [tabindex], [role="button"], [role="link"], [role="menuitem"], [role="option"], [role="radio"], [role="tab"], [role="treeitem"]';
+
 const lightsByWord = (el: Element, ctx: RuleContext): boolean => {
   if (!WORD.test((el.textContent ?? "").trim())) {
     return false;
@@ -142,7 +150,12 @@ const lightsByWord = (el: Element, ctx: RuleContext): boolean => {
     const host = parentOf(piece);
     const tag = tagOf(piece);
 
-    if (host === null || !PIECE.has(tag) || !plainPiece(piece)) {
+    if (
+      host === null ||
+      !PIECE.has(tag) ||
+      matchesOf(piece, OWN_CONTROL) ||
+      !plainPiece(piece)
+    ) {
       return false;
     }
 
@@ -238,7 +251,7 @@ const led = (row: Row, el: Element, ctx: RuleContext): boolean => {
 
   for (const other of [was, row.lead]) {
     if (other !== null && other !== el && row.lead !== was) {
-      recheckQuietly(ctx, 0, other);
+      ctx.recheck?.(other);
     }
   }
 
@@ -256,20 +269,13 @@ const leavesSentence = (el: Element, ctx: RuleContext): void => {
   }
 };
 
-const leadsSentence = (
+const leadsAmong = (
   el: Element,
-  reason: string,
+  { host, kind }: { host: Element; kind: string },
   ctx: RuleContext
 ): boolean => {
-  const sentence = sentenceOf(el, ctx);
-
-  if (sentence === null) {
-    return true;
-  }
-
   const { of, rows } = rowsOf(ctx);
-  const known = rows.get(sentence) ?? new Map<string, Row>();
-  const kind = `${reason} ${getComputedStyle(el).color}`;
+  const known = rows.get(host) ?? new Map<string, Row>();
   const row = known.get(kind) ?? { asking: new Set(), lead: null };
 
   if (of.get(el) !== row) {
@@ -277,11 +283,22 @@ const leadsSentence = (
   }
 
   known.set(kind, row);
-  rows.set(sentence, known);
+  rows.set(host, known);
   of.set(el, row);
   row.asking.add(el);
 
   return led(row, el, ctx);
 };
 
-export { leadsSentence, leavesSentence, lightsByWord };
+const leadsSentence = (
+  el: Element,
+  reason: string,
+  ctx: RuleContext
+): boolean => {
+  const host = sentenceOf(el, ctx);
+  const kind = `${reason} ${getComputedStyle(el).color}`;
+
+  return host === null || leadsAmong(el, { host, kind }, ctx);
+};
+
+export { leadsAmong, leadsSentence, leavesSentence, lightsByWord };

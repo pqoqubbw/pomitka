@@ -1217,6 +1217,12 @@ const PLACEHOLDER: readonly EdgeCase[] = [
     why: "placeholder is not rendered on date inputs",
   },
   {
+    expect: { "#a": "safe" },
+    html: '<style>#a::placeholder { opacity: 0; }</style><label for="a">Favorites</label><input id="a" placeholder="Pick one" style="background:#fff;width:200px;height:32px">',
+    name: "placeholder kept invisible under a floating label (mui.com)",
+    why: "opacity 0 paints no text, so there is nothing to measure",
+  },
+  {
     expect: { "#a": "certain" },
     html: '<style>#a::placeholder { color: #777; opacity: 0.5; }</style><input id="a" placeholder="search" style="background:#fff;width:200px;height:32px">',
     name: "placeholder with opacity",

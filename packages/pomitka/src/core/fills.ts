@@ -830,6 +830,29 @@ const belowLegend = (
     : rect;
 };
 
+const topRims = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  size: number
+): DOMRect[] => {
+  const legend = el.localName === "fieldset" ? legendOf(el) : undefined;
+  const { height, left, right, top, width } =
+    el.localName === "fieldset" ? belowLegend(el, style, box) : box;
+  const line = new DOMRect(left, top, width, Math.min(size, height));
+
+  if (legend === undefined) {
+    return [line];
+  }
+
+  const gap = legend.getBoundingClientRect();
+
+  return [
+    new DOMRect(left, top, Math.max(0, gap.left - left), line.height),
+    new DOMRect(gap.right, top, Math.max(0, right - gap.right), line.height),
+  ];
+};
+
 const filledBox = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -6072,6 +6095,39 @@ const boxFills = (
     : [...fills, ...pulsing({ ...base, pinned, sticks }, pulse, rect)];
 };
 
+const rests = (host: Element, pseudo: (typeof PSEUDOS)[number]): boolean =>
+  !moves(motionsOf(host, getComputedStyle(host, pseudo), pseudo, false), [
+    ...MOVED,
+    "opacity",
+  ]);
+
+const ridesClear = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number],
+  style: CSSStyleDeclaration,
+  shift: Shift
+): Fill["clears"] => {
+  if (
+    style.position !== "absolute" ||
+    style.filter !== "none" ||
+    visibleShadow(style.boxShadow) ||
+    outlines(style) ||
+    holderOf(host, "absolute") !== host ||
+    !upright(host) ||
+    !rests(host, pseudo)
+  ) {
+    return null;
+  }
+
+  const rect = moved(
+    pseudoBox(boxOfBlock(host, "absolute"), style),
+    shift,
+    style.transformOrigin
+  );
+
+  return (text) => !meets(rect, text);
+};
+
 const fillsOf = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
@@ -6106,7 +6162,14 @@ const fillsOf = (
   const rect = shift === null ? null : placeOf(host, style, shift, pseudo);
 
   if (shift === null || rect === null) {
-    return [{ ...base, clears: seatClears(host, pseudo, style) }];
+    return [
+      {
+        ...base,
+        clears:
+          seatClears(host, pseudo, style) ??
+          (shift === null ? null : ridesClear(host, pseudo, style, shift)),
+      },
+    ];
   }
 
   const by = pseudoScale(host, style);
@@ -6279,6 +6342,32 @@ const contextAbove = (steps: readonly Step[], at: number): number => {
   return steps.length - 1;
 };
 
+const paintsPast = (
+  fill: Fill,
+  steps: readonly Step[],
+  at: number
+): boolean => {
+  const level = fill.z ?? 0;
+
+  for (const { node, style } of steps.slice(0, at).toReversed()) {
+    const context = isolates(node);
+
+    if (style.position !== "static" || context) {
+      const z = levelOf(node);
+
+      if (z < level || (z === level && fill.after)) {
+        return true;
+      }
+
+      if (context) {
+        return false;
+      }
+    }
+  }
+
+  return false;
+};
+
 const slotOf = (
   fill: Fill,
   steps: readonly Step[],
@@ -6290,6 +6379,10 @@ const slotOf = (
 
   if (!sunk(fill)) {
     return raisedAbove(fill, steps, at);
+  }
+
+  if (paintsPast(fill, steps, at)) {
+    return null;
   }
 
   if (!context) {
@@ -6310,6 +6403,7 @@ type Maybe = {
   front?: Rgba | null;
   grain?: true;
   inset?: true;
+  only?: object;
   top?: string;
 };
 
@@ -6325,6 +6419,8 @@ type Painted = {
 };
 
 const MAX_MAYBE = 8;
+
+const MAX_SOLE = 48;
 
 const KEY_SCALE = 10_000;
 
@@ -6363,8 +6459,7 @@ const guess = (painted: Painted, item: Maybe): void => {
 const hullPlaced = (
   painted: Painted,
   fill: Fill,
-  slot: number,
-  above: boolean,
+  { above, only, slot }: { above: boolean; only: boolean; slot: number },
   text: DOMRect
 ): boolean => {
   const hull =
@@ -6383,6 +6478,11 @@ const hullPlaced = (
   }
 
   const front = frontOf(painted, { above, slot });
+  const sole =
+    only &&
+    front === null &&
+    !fill.masked &&
+    hull.every((color) => color.a > 0);
 
   for (const color of alphaEnds(
     fill.masked
@@ -6398,11 +6498,14 @@ const hullPlaced = (
           same(item.color, color)
       )
     ) {
-      guess(painted, { above, color, slot });
+      guess(painted, { above, color, slot, ...(sole && { only: fill }) });
     }
   }
 
-  return painted.maybe.length <= MAX_MAYBE;
+  return (
+    painted.maybe.length <=
+    (painted.maybe.every((item) => item.only === fill) ? MAX_SOLE : MAX_MAYBE)
+  );
 };
 
 const softPlaced = (
@@ -6542,7 +6645,12 @@ const place = (
   }
 
   if (color === null) {
-    return hullPlaced(painted, fill, slot ?? at, slot === null, text);
+    return hullPlaced(
+      painted,
+      fill,
+      { above: slot === null, only: whole && slot !== null, slot: slot ?? at },
+      text
+    );
   }
 
   if (fill.mode !== "normal") {
@@ -6654,10 +6762,8 @@ type Spot = {
 
 const seenFrom = (
   stops: readonly Ridden[],
-  at: number,
-  holder: number = at
-): DOMRect | undefined =>
-  stops.find((stop) => stop.at > at && stop.at >= holder)?.rect;
+  holder: number
+): DOMRect | undefined => stops.find((stop) => stop.at >= holder)?.rect;
 
 type Rest = DOMRect | false | null;
 
@@ -6860,7 +6966,7 @@ const placedOf = (
         at,
         context: look?.context ?? false,
       });
-      const near = seenFrom(seen.stops, at, keptAt(fill, steps, at));
+      const near = seenFrom(seen.stops, keptAt(fill, steps, at));
 
       if (fill.pinned && slot !== null && solid !== -1 && slot > solid) {
         continue;
@@ -6940,12 +7046,6 @@ const isFloor = ({ fill, slot }: Placed, text: DOMRect): boolean =>
   fill.color !== null &&
   fill.color.a >= 1 &&
   fillsWhole(fill, text);
-
-const rests = (host: Element, pseudo: (typeof PSEUDOS)[number]): boolean =>
-  !moves(motionsOf(host, getComputedStyle(host, pseudo), pseudo, false), [
-    ...MOVED,
-    "opacity",
-  ]);
 
 const underTwin = (
   { at, fill, slot }: Placed,
@@ -7065,6 +7165,7 @@ export type {
   View,
 };
 export {
+  topRims,
   TABLES,
   filledBox,
   insideCorners,

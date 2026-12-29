@@ -1,4 +1,5 @@
-import { server, userEvent } from "vitest/browser";
+import { onTestFinished } from "vitest";
+import { page, server, userEvent } from "vitest/browser";
 
 import { tagOf } from "../src/core/dom";
 import { RULES } from "../src/rules";
@@ -197,6 +198,16 @@ const soughtTo = async (
   await done;
 };
 
+const WINDOW = { height: 896, width: 414 };
+
+const tallWindow = async (height: number): Promise<void> => {
+  onTestFinished(async () => {
+    await page.viewport(WINDOW.width, WINDOW.height);
+  });
+
+  await page.viewport(WINDOW.width, height);
+};
+
 export {
   audit,
   heard,
@@ -208,4 +219,5 @@ export {
   settled,
   sleep,
   soughtTo,
+  tallWindow,
 };

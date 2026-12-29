@@ -2451,6 +2451,7 @@ const COMBOBOX_REASON =
 
 const TWIN_TARGETS = 'a[href], button, [role="button"], [role="link"]';
 const COMBOBOX = '[role="combobox" i]';
+const BUTTONS = 'button, [role="button" i]';
 const TWIN_GAP = 4;
 
 const MAX_SLIDES = 40;
@@ -2507,17 +2508,22 @@ const besideLarger = (t: Entry, limit: number): string | null => {
   const popup =
     t.el.hasAttribute("aria-expanded") || t.el.hasAttribute("aria-haspopup");
 
+  for (const holder of [parent, parent.parentElement]) {
+    for (const other of holder?.children ?? []) {
+      if (
+        other !== t.el &&
+        other.matches(COMBOBOX) &&
+        opensWith(t.el, other, popup) &&
+        touching(t, other, limit)
+      ) {
+        return COMBOBOX_REASON;
+      }
+    }
+  }
+
   for (const other of parent.children) {
     if (other === t.el) {
       continue;
-    }
-
-    if (
-      other.matches(COMBOBOX) &&
-      opensWith(t.el, other, popup) &&
-      touching(t, other, limit)
-    ) {
-      return COMBOBOX_REASON;
     }
 
     if (popup && other.matches(TWIN_TARGETS) && touching(t, other, limit)) {
@@ -2526,6 +2532,42 @@ const besideLarger = (t: Entry, limit: number): string | null => {
   }
 
   return null;
+};
+
+const STEPPER_REASON =
+  "it steps the number in the field beside it, and typing the number there does the same";
+
+const NUMBER_FIELD =
+  ':is(input[type="number" i], input[role="spinbutton" i]):not([readonly], :disabled)';
+
+const STEPPER_LEVELS = 3;
+
+const STEPPER_BUTTONS = 2;
+
+const stepsNumber = (t: Entry, limit: number): boolean => {
+  if (!t.el.matches(BUTTONS)) {
+    return false;
+  }
+
+  const controls = controlsOf(t.el);
+  let holder = t.el.parentElement;
+
+  for (let level = 0; holder !== null && level < STEPPER_LEVELS; level += 1) {
+    const [field, ...more] = holder.querySelectorAll(NUMBER_FIELD);
+
+    if (field !== undefined) {
+      return (
+        more.length === 0 &&
+        (controls.includes(field.id) ||
+          holder.querySelectorAll(BUTTONS).length <= STEPPER_BUTTONS) &&
+        touching(t, field, limit)
+      );
+    }
+
+    holder = holder.parentElement;
+  }
+
+  return false;
 };
 
 const COVER_REASON = "another element might cover it";
@@ -2562,6 +2604,10 @@ const reviewReason = (
 
   if (twin !== null) {
     return twin;
+  }
+
+  if (stepsNumber(t, limit)) {
+    return STEPPER_REASON;
   }
 
   if (!clearOf(t, ctx) && (!aaa || under(t, AA_SIZE))) {

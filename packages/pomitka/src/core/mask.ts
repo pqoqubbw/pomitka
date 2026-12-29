@@ -647,6 +647,36 @@ const opaqueOf = (
   return rects;
 };
 
+const CRISP = 1;
+
+const KEPT_SHARE = 0.5;
+
+const crispStops = (inner: string, region: Region): boolean => {
+  const args = argsOfList(inner);
+  const [head = ""] = args;
+  const shaped = RADIAL_HEAD.test(head);
+  const round = roundIn(shaped ? head : "", region.w, region.h);
+  const stops =
+    round === null ? null : stopsOf(shaped ? args.slice(1) : args, round.rx);
+
+  if (round === null || stops === null) {
+    return false;
+  }
+
+  const at = stopsAt(stops, round.rx);
+
+  return stops.every(({ alpha }, index) => {
+    const next = stops[index + 1];
+
+    return (
+      (alpha === 0 || alpha === 1) &&
+      (next === undefined ||
+        next.alpha === alpha ||
+        (at[index + 1] ?? 0) - (at[index] ?? 0) <= CRISP)
+    );
+  });
+};
+
 const PIXELS = /^[\d.]+px$/u;
 
 type Framed = { box: DOMRect; scale: number; text: DOMRect };
@@ -749,6 +779,61 @@ const localOf = (text: DOMRect, box: DOMRect): Region => ({
   x: text.left - box.left,
   y: text.top - box.top,
 });
+
+const roundRegion = (
+  style: CSSStyleDeclaration,
+  box: DOMRect
+): Region | null => {
+  const inner = RADIAL_CALL.exec(style.maskImage.trim())?.groups?.inner;
+  const region =
+    inner === undefined
+      ? null
+      : regionOf(
+          cycled(argsOfList(style.maskSize), 0, "auto"),
+          cycled(argsOfList(style.maskPosition), 0, "0px 0px"),
+          cycled(argsOfList(style.maskRepeat), 0, "repeat"),
+          box
+        );
+
+  return inner !== undefined && region !== null && crispStops(inner, region)
+    ? region
+    : null;
+};
+
+const maskCuts = (style: CSSStyleDeclaration, shown: DOMRect): boolean => {
+  const frame = framed(style, shown, shown);
+
+  return frame !== null && roundRegion(style, frame.box) !== null;
+};
+
+const spreadOf = (region: Region | null): number =>
+  region === null ? 0 : region.w * region.h;
+
+const jointSpread = (one: Region, other: Region): number =>
+  spreadOf(one) + spreadOf(other) - spreadOf(overlap(one, other));
+
+const maskPunches = (
+  style: CSSStyleDeclaration,
+  shown: DOMRect,
+  words: DOMRect
+): boolean => {
+  const frame = framed(style, shown, words);
+
+  if (frame === null || roundRegion(style, frame.box) === null) {
+    return false;
+  }
+
+  const spot = localOf(frame.text, frame.box);
+
+  const parts = (opaqueOf(style, frame.box) ?? []).flatMap(
+    (rect) => overlap(rect, spot) ?? []
+  );
+  const least = spot.w * spot.h * KEPT_SHARE;
+
+  return parts.some((one) =>
+    parts.some((other) => jointSpread(one, other) >= least)
+  );
+};
 
 const XOR: ReadonlySet<string> = new Set(["exclude", "xor"]);
 
@@ -1466,9 +1551,11 @@ export {
   fadeAxes,
   maskBounds,
   maskClears,
+  maskCuts,
   maskHides,
   maskIsInert,
   maskPeak,
+  maskPunches,
   maskRange,
   paintsNothing,
   maskTruncates,

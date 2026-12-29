@@ -1,9 +1,9 @@
 import { DOC } from "../core/doc";
-import { describe, isInvisible } from "../core/dom";
+import { describe, isAriaHidden, isInvisible, isRendered } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import { tokensOf } from "../core/ids";
-import { isModal } from "../core/modal";
+import { isModal, layerAround } from "../core/modal";
 import { code, note } from "../core/sheet";
 import { countInput, focusTarget, nextFrame, wait } from "../live/keyboard";
 import type {
@@ -78,8 +78,14 @@ const isTolerated = (
   owns(dialog, active, ctx) ||
   isSentinel(active);
 
-const seenFrom = (dialog: Element, ctx: LiveContext): Seen => {
-  if (!isModal(dialog)) {
+const staysOpen = (dialog: Element, layer: boolean): boolean =>
+  layer ? dialog.isConnected && isRendered(dialog) : isModal(dialog);
+
+const seenFrom = (
+  dialog: Element,
+  { ctx, layer }: { ctx: LiveContext; layer: boolean }
+): Seen => {
+  if (!staysOpen(dialog, layer)) {
     return "gone";
   }
 
@@ -95,7 +101,7 @@ const seenFrom = (dialog: Element, ctx: LiveContext): Seen => {
     return "unknown";
   }
 
-  if (dialog.contains(active)) {
+  if (dialog.contains(active) || (layer && !isAriaHidden(active))) {
     return "inside";
   }
 
@@ -109,6 +115,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   const input = countInput();
   let presses = 0;
   let pending: Element | null = null;
+  const layers = new WeakSet<Element>();
 
   const clear = (dialog: Element): void => {
     if (reported.delete(dialog)) {
@@ -117,7 +124,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 
   const escaped = (dialog: Element, active: Element): void => {
-    const floating = floatingOpen();
+    const floating = !layers.has(dialog) && floatingOpen();
 
     reported.set(dialog, input.count());
 
@@ -141,7 +148,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         return;
       }
 
-      let seen = seenFrom(dialog, ctx);
+      let seen = seenFrom(dialog, { ctx, layer: layers.has(dialog) });
 
       if (seen instanceof Element) {
         await wait(RESTORE_MS);
@@ -150,7 +157,7 @@ const watch = (ctx: LiveContext): (() => void) => {
           return;
         }
 
-        seen = seenFrom(dialog, ctx);
+        seen = seenFrom(dialog, { ctx, layer: layers.has(dialog) });
       }
 
       pending = null;
@@ -171,7 +178,13 @@ const watch = (ctx: LiveContext): (() => void) => {
     presses += 1;
 
     const active = DOC.activeElement(document);
-    const dialog = (active ? modalAround(active) : null) ?? pending;
+    const modal = active ? modalAround(active) : null;
+    const layer = active && modal === null ? layerAround(active, ctx) : null;
+    const dialog = modal ?? layer ?? pending;
+
+    if (layer !== null) {
+      layers.add(layer);
+    }
 
     if (dialog && !ctx.isOwn(dialog)) {
       pending = dialog;
@@ -192,7 +205,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   const observer = new MutationObserver(
     ctx.guard(() => {
       for (const dialog of reported.keys()) {
-        if (!dialog.isConnected || !isModal(dialog)) {
+        if (!staysOpen(dialog, layers.has(dialog))) {
           clear(dialog);
         }
       }

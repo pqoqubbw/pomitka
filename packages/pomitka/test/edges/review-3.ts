@@ -382,9 +382,17 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "review" },
-    html: codeBlock('aria-controls="a"'),
+    html: codeBlock(
+      'aria-controls="a" style="align-self:end;margin-top:-60px"'
+    ),
     name: "collapsed code block with only a copy button that controls it",
     why: "a control without aria-expanded does not show the cut part",
+  },
+  {
+    expect: { "#a": "none" },
+    html: codeBlock('aria-controls="a"'),
+    name: "atlassian.design code sample with a show more button under it",
+    why: "the button under the cut edge names the box, only aria-expanded is missing",
   },
   {
     expect: { "#a": "review" },

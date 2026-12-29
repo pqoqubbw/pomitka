@@ -726,13 +726,13 @@ describe("layers that add up under a text", () => {
       "centered with auto margins",
       "inset: 0; margin: auto; width: 300px; height: 80px",
       "#eee",
-      ONLY_WEBKIT_ASKS,
+      "",
     ],
     [
       "centered with negative margins",
       "left: 50%; top: 50%; width: 300px; height: 80px; margin: -40px 0 0 -150px",
       "#555",
-      FAILS,
+      'data-expect="contrast:certain"',
     ],
     [
       "moved off the text by its margin",

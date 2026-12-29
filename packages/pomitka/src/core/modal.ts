@@ -2,7 +2,15 @@ import type { RuleContext } from "../types";
 import { declaredRole } from "./aria";
 import { DOC } from "./doc";
 import { OPAQUE_OPTIONS, isAriaHidden, isInert, isRendered } from "./dom";
-import { attrOf, flatParentOf, matchesOf } from "./el";
+import {
+  attrOf,
+  closestOf,
+  flatParentOf,
+  matchesOf,
+  nextSiblingOf,
+  previousSiblingOf,
+} from "./el";
+import { FOCUS_GUARDS } from "./focus-guards";
 
 const MODAL_ROLES: ReadonlySet<string> = new Set(["dialog", "alertdialog"]);
 
@@ -64,11 +72,6 @@ const blocksPage = (el: Element): boolean =>
   !isInert(el) &&
   (!isAriaHidden(el) || el.checkVisibility(OPAQUE_OPTIONS));
 
-const modalsAcross = (ctx: RuleContext): readonly Element[] =>
-  ctx.pass("modal:open", () =>
-    acrossShadows(ctx, MODAL_CANDIDATES).filter(blocksPage)
-  );
-
 const holds = (modal: Element, el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
     if (node === modal) {
@@ -78,6 +81,119 @@ const holds = (modal: Element, el: Element): boolean => {
 
   return false;
 };
+
+const focusedOf = (ctx: RuleContext): Element | null => {
+  let focused = DOC.activeElement(ctx.doc);
+
+  for (
+    let root = focused === null ? null : ctx.shadowRootOf(focused);
+    root !== null && root.activeElement !== null;
+    root = focused === null ? null : ctx.shadowRootOf(focused)
+  ) {
+    focused = root.activeElement;
+  }
+
+  return focused === null || isAriaHidden(focused) ? null : focused;
+};
+
+const isTrue = (el: Element, name: string): boolean =>
+  (attrOf(el, name) ?? "").toLowerCase() === "true";
+
+const listOf = (field: Element, ctx: RuleContext): Element | null => {
+  if (declaredRole(field) !== "combobox" || !isTrue(field, "aria-expanded")) {
+    return null;
+  }
+
+  for (const id of (attrOf(field, "aria-controls") ?? "").split(/\s+/u)) {
+    const list = id === "" ? null : ctx.byId(field, id);
+
+    if (list !== null && isRendered(list) && !isAriaHidden(list)) {
+      return list;
+    }
+  }
+
+  return null;
+};
+
+const POPUPS =
+  '[role="menu" i], [role="listbox" i], [role="dialog" i], [role="alertdialog" i], [role="tree" i], [role="grid" i]';
+
+const GUARD_LEVELS = 3;
+
+const LIFTED: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const besideGuard = (el: Element): boolean =>
+  [previousSiblingOf(el), nextSiblingOf(el)].some(
+    (other) => other !== null && matchesOf(other, FOCUS_GUARDS)
+  );
+
+const guardsFocus = (layer: Element): boolean => {
+  if (layer.querySelector(FOCUS_GUARDS) !== null) {
+    return true;
+  }
+
+  let at: Element | null = layer;
+
+  for (let level = 0; at !== null && level < GUARD_LEVELS; level += 1) {
+    if (besideGuard(at)) {
+      return true;
+    }
+
+    at = flatParentOf(at);
+  }
+
+  return false;
+};
+
+const hidesSiblings = (branch: Element): boolean =>
+  [...(branch.parentElement?.children ?? [])].some(
+    (other) =>
+      other !== branch &&
+      isTrue(other, "aria-hidden") &&
+      other.firstElementChild !== null
+  );
+
+const layerOf = (focused: Element): Element | null => {
+  const popup = closestOf(focused, POPUPS);
+
+  for (
+    let at: Element | null = focused;
+    at !== null && at !== DOC.body(at.ownerDocument);
+    at = flatParentOf(at)
+  ) {
+    if (hidesSiblings(at)) {
+      const lifted = LIFTED.has(getComputedStyle(at).position);
+
+      if (
+        at.querySelector(FOCUS_GUARDS) !== null ||
+        (lifted && popup !== null && holds(at, popup))
+      ) {
+        return at;
+      }
+    }
+  }
+
+  return null;
+};
+
+const layerAround = (focused: Element, ctx: RuleContext): Element | null =>
+  isAriaHidden(focused) ? null : (listOf(focused, ctx) ?? layerOf(focused));
+
+const holdsPage = (ctx: RuleContext): Element | null => {
+  const focused = focusedOf(ctx);
+
+  return focused === null ? null : layerAround(focused, ctx);
+};
+
+const modalsAcross = (ctx: RuleContext): readonly Element[] =>
+  ctx.pass("modal:open", () => {
+    const layer = holdsPage(ctx);
+    const modals = acrossShadows(ctx, MODAL_CANDIDATES).filter(blocksPage);
+
+    return layer === null || modals.includes(layer)
+      ? modals
+      : [...modals, layer];
+  });
 
 const modalOver = (el: Element, ctx: RuleContext): Element | null => {
   const modals = modalsAcross(ctx);
@@ -136,9 +252,11 @@ export {
   MODAL_CANDIDATES,
   acrossShadows,
   closesUp,
+  guardsFocus,
   isAriaModal,
   isModal,
   isModalShape,
+  layerAround,
   matchesModal,
   modalOver,
   modalsMoved,

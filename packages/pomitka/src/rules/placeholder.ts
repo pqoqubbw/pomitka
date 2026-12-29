@@ -21,6 +21,7 @@ import { HUMAN_TEXT, WIDE_COLOR } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { placeholderOf } from "../core/placeholder";
 import { SCHEME_REASON } from "../core/reasons";
+import { typedSpan } from "../core/typed";
 import type {
   CardCopy,
   Data,
@@ -158,21 +159,15 @@ const isField = (el: Element): boolean => {
 const REASONS = {
   shadow: "the placeholder has a shadow",
   stroke: "the placeholder has a stroke",
-  transparent: "the placeholder is transparent",
 };
 
 const LINES: Record<string, string> = {
   [REASONS.shadow]: "The placeholder has a shadow",
   [REASONS.stroke]: "The placeholder has a stroke",
-  [REASONS.transparent]: "The placeholder is see-through",
 };
 
-const reasonsOf = (style: CSSStyleDeclaration, alpha: number): string[] => {
+const reasonsOf = (style: CSSStyleDeclaration): string[] => {
   const reasons: string[] = [];
-
-  if (alpha === 0) {
-    reasons.push(REASONS.transparent);
-  }
 
   if (visibleShadow(style.textShadow)) {
     reasons.push(REASONS.shadow);
@@ -252,14 +247,19 @@ const textBoxOf = (
 
   const room = height - px(style.paddingTop) - px(style.paddingBottom);
 
-  return line === null || room <= line
-    ? new DOMRect(rect.left + left, rect.top + top, width, height)
-    : new DOMRect(
-        rect.left + left,
-        rect.top + top + px(style.paddingTop) + (room - line) / 2,
-        width,
-        line
-      );
+  const box =
+    line === null || room <= line
+      ? new DOMRect(rect.left + left, rect.top + top, width, height)
+      : new DOMRect(
+          rect.left + left,
+          rect.top + top + px(style.paddingTop) + (room - line) / 2,
+          width,
+          line
+        );
+
+  return el instanceof HTMLInputElement
+    ? typedSpan(el, el.placeholder, shown, box)
+    : box;
 };
 
 type Side = {
@@ -303,6 +303,12 @@ const bestOf = (
   return best.ratio >= need ? "mixed" : best;
 };
 
+const inkOpacity = (style: CSSStyleDeclaration): number => {
+  const opacity = Number(style.opacity);
+
+  return Number.isNaN(opacity) ? 1 : opacity;
+};
+
 const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
   const style = getComputedStyle(el, "::placeholder");
   const browser = browserLook(el, style);
@@ -324,8 +330,13 @@ const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const opacity = Number(style.opacity);
-  const alpha = parsed.rgba.a * (Number.isNaN(opacity) ? 1 : opacity);
+  const alpha = parsed.rgba.a * inkOpacity(style);
+  const drawn = reasonsOf(style);
+
+  if (alpha === 0 && drawn.length === 0) {
+    return null;
+  }
+
   const fg: ParsedColor = {
     ...parsed,
     rgba: { ...parsed.rgba, a: alpha },
@@ -344,7 +355,7 @@ const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
     : THRESHOLDS[ctx.target].normal;
   const shape = { need, size: Math.round(size), weight };
   const canvas = canvasColor(ctx);
-  const reasons = [...reasonsOf(style, alpha), ...walked.reasons];
+  const reasons = [...drawn, ...walked.reasons];
 
   if (!walked.opaque && canvas.unknown) {
     reasons.push(SCHEME_REASON);

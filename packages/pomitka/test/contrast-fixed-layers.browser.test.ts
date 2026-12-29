@@ -759,7 +759,7 @@ describe("contrast under an overlay canvas", () => {
 });
 
 const pale = (expected: string, css = ""): string =>
-  `<p data-expect="contrast:${expected}" style="margin: 20px; font: 16px/24px Arial; color: rgb(249, 249, 249); ${css}">Creative approach</p>`;
+  `<p data-expect="contrast:${expected}" style="margin: 20px; font: 16px/24px Arial; color: rgb(222, 222, 222); ${css}">Creative approach</p>`;
 
 const opened = (layer: string, below: string): string =>
   `<style>body { background: #fff }</style><div style="${layer}; position: fixed; inset: 0; background: rgb(47, 57, 211)"></div>

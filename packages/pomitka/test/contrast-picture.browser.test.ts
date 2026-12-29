@@ -4,7 +4,7 @@ import { LATE } from "../src/core/pixels";
 import { contrast } from "../src/rules/contrast";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches, REPLAYS } from "./helpers";
+import { audit, mismatches, REPLAYS, tallWindow } from "./helpers";
 import { settle } from "./settle";
 
 const SEAM = 1;
@@ -188,6 +188,8 @@ describe("contrast over a picture the browser stretches", () => {
   });
 
   it("bounds every pixel the smoothing can blend in, so text near a seam that shows a mid tone is never judged by the nearest source pixel", async () => {
+    await tallWindow(1700);
+
     document.body.innerHTML = `<section style="position: relative; width: 320px; height: 1600px">
       <img alt="" src="${stripe()}" style="position: absolute; inset: 0; width: 100%; height: 100%">
       ${line("dark-near", 206, "rgb(0, 0, 0)", "contrast:review")}
@@ -274,6 +276,8 @@ describe("contrast over a picture the browser stretches", () => {
   });
 
   it("waits for the picture that a blank placeholder file stands in for, and trusts a picture that is there under another name (honor.com, ifomo.es)", async () => {
+    await tallWindow(1700);
+
     const blank = await blobOf(clear());
     const photo = await blobOf(split());
 

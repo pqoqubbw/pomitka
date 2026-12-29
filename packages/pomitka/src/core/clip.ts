@@ -174,7 +174,9 @@ const clipRects = (value: string, box: DOMRect): DOMRect[] | null => {
   return rects;
 };
 
-const INSET = /^inset\((?<inner>[^)]*)\)$/u;
+const INSET = /^inset\((?<inner>(?:calc\([^()]*\)|[^()])*)\)$/u;
+
+const SIDES = /calc\([^()]*\)|\S+/gu;
 
 const SHUT = /^(?:circle\(0(?:px|%)?[\s)]|ellipse\((?:\S+\s)?0(?:px|%)?[\s)])/u;
 
@@ -186,7 +188,7 @@ const clipsAway = (value: string): boolean => {
   }
 
   const inner = INSET.exec(value)?.groups?.inner?.split(" round ")[0];
-  const shares = (inner?.trim().split(/\s+/u) ?? []).map((token) => {
+  const shares = (inner?.match(SIDES) ?? []).map((token) => {
     const match = SHARE.exec(token);
 
     return match ? Number(match.groups?.amount ?? 0) : Number.NaN;
@@ -203,7 +205,7 @@ const clipsAway = (value: string): boolean => {
 
 const insetRect = (value: string, box: DOMRect): DOMRect | null => {
   const inner = INSET.exec(value.trim())?.groups?.inner?.split(" round ")[0];
-  const tokens = inner?.trim().split(/\s+/u) ?? [];
+  const tokens = inner?.match(SIDES) ?? [];
 
   if (tokens.length === 0 || tokens.length > 4) {
     return null;

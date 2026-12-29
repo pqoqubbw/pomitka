@@ -3,6 +3,7 @@ import { copyOf } from "./copies";
 import { upright } from "./cover";
 import { isPicture } from "./el";
 import { recheckLater } from "./later";
+import { maskCuts } from "./mask";
 import { bitmapOf, dropScratch, placedIn, scratch } from "./picture";
 import type { Box } from "./picture";
 
@@ -240,7 +241,10 @@ const filmed = (
 
   return (
     film === "sheer" ||
-    (film === "solid" && (at.faded || (style.maskImage ?? "none") !== "none"))
+    (film === "solid" &&
+      (at.faded ||
+        ((style.maskImage ?? "none") !== "none" &&
+          !maskCuts(style, node.getBoundingClientRect()))))
   );
 };
 

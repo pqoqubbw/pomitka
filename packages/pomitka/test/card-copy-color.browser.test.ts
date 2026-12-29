@@ -92,19 +92,6 @@ const CASES: readonly Case[] = [
   {
     at: "#a",
     html: '<input id="a" placeholder="search">',
-    line: "The placeholder is see-through",
-    made: {
-      data: { color: "rgba(0, 0, 0, 0)", need: 4.5, ratio: "?" },
-      reason: "the placeholder is transparent",
-      tier: "review",
-    },
-    rule: placeholderContrast,
-    sheet: ["− [#000000] #000000", "// check it by eye"],
-    title: "Placeholder contrast unknown",
-  },
-  {
-    at: "#a",
-    html: '<input id="a" placeholder="search">',
     line: "Within rounding of the threshold",
     made: {
       data: {

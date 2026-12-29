@@ -431,4 +431,22 @@ describe("pseudo-elements that glow or fill the screen", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("fails text in the strong part of a button's own glow and passes it at the faint edge (mui.com)", async () => {
+    document.body.innerHTML = `
+      <style>
+        .glow { position: relative; z-index: 0; display: block; width: 120px; height: 32px; padding: 0; border: 0; background: #fff; color: #111; font: 14px/32px Arial; }
+        .glow::before { content: ""; position: absolute; z-index: -1; left: -40px; bottom: -160px; width: 300px; height: 140px; background: #222; filter: blur(8px); }
+        p { width: 100px; margin: 0; color: #333; font: 16px/24px Arial; }
+      </style>
+      <main style="padding: 60px; background: #fff">
+        <button class="glow" type="button">Edit in Chat</button>
+        <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: relative; margin-top: 70px">In the glow</p>
+        <p style="position: relative; margin-top: 92px">Under the glow</p>
+      </main>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });

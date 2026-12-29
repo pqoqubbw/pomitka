@@ -5,7 +5,13 @@ import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { hidesBack } from "./depth";
 import { DOC } from "./doc";
-import { TOP_LAYER, clippedAway, tagOf, visuallyHidden } from "./dom";
+import {
+  TOP_LAYER,
+  clippedAway,
+  isFirstSummary,
+  tagOf,
+  visuallyHidden,
+} from "./dom";
 import {
   attrOf,
   closestOf,
@@ -21,6 +27,7 @@ import {
 } from "./el";
 import { epochMemo, indexIn, inEpoch, sliceIn } from "./epoch";
 import {
+  dropsOf,
   areaOfPseudo,
   cornerInset,
   filterSpill,
@@ -426,26 +433,24 @@ const paintedPseudos = (el: Element): CSSStyleDeclaration[] =>
 const drawnPseudo = (el: Element): boolean =>
   paintedPseudos(el).some((p) => FREE.has(p.position));
 
+type Pseudo = (typeof PSEUDOS)[number];
+
+const reachFrom = (el: Element, pseudo: Pseudo): DOMRect | null => {
+  const p = getComputedStyle(el, pseudo);
+  const free = p.position;
+
+  return p.content === "none" ||
+    p.content === "normal" ||
+    p.display === "none" ||
+    (free !== "absolute" && free !== "fixed") ||
+    dormant(el, p, pseudo) ||
+    leavesHost(el, p, pseudo)
+    ? null
+    : boxAround([reachOfPseudo(el, free, p), ...swellsBeside(el, p, pseudo)]);
+};
+
 const pseudoReach = (el: Element): DOMRect[] =>
-  PSEUDOS.flatMap((pseudo) => {
-    const p = getComputedStyle(el, pseudo);
-    const free = p.position;
-
-    if (
-      p.content === "none" ||
-      p.content === "normal" ||
-      p.display === "none" ||
-      (free !== "absolute" && free !== "fixed") ||
-      dormant(el, p, pseudo) ||
-      leavesHost(el, p, pseudo)
-    ) {
-      return [];
-    }
-
-    return [
-      boxAround([reachOfPseudo(el, free, p), ...swellsBeside(el, p, pseudo)]),
-    ];
-  });
+  PSEUDOS.flatMap((pseudo) => reachFrom(el, pseudo) ?? []);
 
 const reachClips = (
   el: Element,
@@ -1057,9 +1062,44 @@ const inIsland = (r: DOMRect, island: Island, ctx: RuleContext): Box => {
   return shift(boxOf(r), o.x, o.y);
 };
 
+const foldOf = (details: Element): "all" | "flow" | null =>
+  sliceIn("cover:fold", details, () => {
+    const { contentVisibility, height, overflowY } = getComputedStyle(
+      details,
+      "::details-content"
+    );
+
+    if (height !== "0px" || !CLIPS.has(overflowY)) {
+      return null;
+    }
+
+    return contentVisibility === "auto" ? "all" : "flow";
+  });
+
+const foldedIn = (el: Element): "all" | "flow" | null => {
+  const holder = el.parentElement;
+
+  return holder !== null &&
+    tagOf(holder) === "details" &&
+    !holder.hasAttribute("open") &&
+    !isFirstSummary(el)
+    ? foldOf(holder)
+    : null;
+};
+
 const shutsContent = (el: Element): boolean =>
   (tagOf(el) === "details" && !el.hasAttribute("open")) ||
   getComputedStyle(el).contentVisibility === "hidden";
+
+const drawnIn = (el: Element, root: ShadowRoot | null): ArrayLike<Element> => {
+  if (root) {
+    return root.children;
+  }
+
+  return el instanceof HTMLSlotElement && el.assignedNodes().length > 0
+    ? el.assignedElements()
+    : el.children;
+};
 
 const pushChildren = (
   stack: Visit[],
@@ -1078,17 +1118,17 @@ const pushChildren = (
     noteRoot(root, index);
   }
 
-  const shut = el.children.length > 0 && shutsContent(el);
+  const children = drawnIn(el, root);
+  const shut = children.length > 0 && shutsContent(el);
 
-  for (const parent of root ? [el, root] : [el]) {
-    const { children } = parent;
+  for (let at = children.length - 1; at >= 0; at -= 1) {
+    const child = children[at];
 
-    for (let at = children.length - 1; at >= 0; at -= 1) {
-      const child = children[at];
-
-      if (child && !(shut && !child.checkVisibility())) {
-        stack.push({ el: child, walk });
-      }
+    if (
+      child &&
+      !(shut && (!child.checkVisibility() || foldedIn(child) === "all"))
+    ) {
+      stack.push({ el: child, walk });
     }
   }
 };
@@ -1759,8 +1799,10 @@ const toneList = (s: CSSStyleDeclaration): Rgba[] | null => {
     : piled(coat).map((tone) => ({ ...tone, a: tone.a * Number(s.opacity) }));
 };
 
-const blurPeak = (el: Element, blur: number): number => {
-  const { height, width } = el.getBoundingClientRect();
+const blurPeak = (
+  { height, width }: { height: number; width: number },
+  blur: number
+): number => {
   const scale = 2 * Math.SQRT2 * blur;
 
   return erf(width / scale) * erf(height / scale);
@@ -1786,9 +1828,80 @@ const blurTones = (el: Element, s: CSSStyleDeclaration): Tones => {
     return null;
   }
 
-  const peak = blurPeak(el, Number(blur));
+  const peak = blurPeak(el.getBoundingClientRect(), Number(blur));
 
   return toneList(s)?.map((tone) => ({ ...tone, a: tone.a * peak })) ?? null;
+};
+
+const PADDED = [
+  ["width", "padding-left", "padding-right"],
+  ["height", "padding-top", "padding-bottom"],
+] as const;
+
+const sizeWith = (
+  p: CSSStyleDeclaration
+): { height: number; width: number } => {
+  const [width = Number.NaN, height = Number.NaN] = PADDED.map(
+    ([size, before, after]) =>
+      leadingNumber(p.getPropertyValue(size)) +
+      (leadingNumber(p.getPropertyValue(before)) || 0) +
+      (leadingNumber(p.getPropertyValue(after)) || 0)
+  );
+
+  return { height, width };
+};
+
+const MIXES =
+  /^(?:backgroundPosition[XY]?|composite|computedOffset|easing|offset)$/u;
+
+const onlyRolls = (el: Element): boolean =>
+  Element.prototype.getAnimations
+    .call(el, { subtree: true })
+    .every(
+      ({ effect }) =>
+        effect instanceof KeyframeEffect &&
+        (effect.target !== el ||
+          effect.pseudoElement === null ||
+          effect
+            .getKeyframes()
+            .every((frame) =>
+              Object.keys(frame).every((key) => MIXES.test(key))
+            ))
+    );
+
+const hazeTones = (el: Element, pseudo: Pseudo): Rgba[] | null => {
+  const p = getComputedStyle(el, pseudo);
+  const blur = Number(BLUR_ONLY.exec(p.filter)?.groups?.px);
+
+  if (
+    !(blur > 0) ||
+    p.content !== '""' ||
+    p.mixBlendMode !== "normal" ||
+    (p.backdropFilter ?? "none") !== "none" ||
+    visibleShadow(p.boxShadow) ||
+    p.outlineStyle !== "none" ||
+    !SIDE_WIDTHS.every((side) => p.getPropertyValue(side) === "0px") ||
+    !onlyRolls(el)
+  ) {
+    return null;
+  }
+
+  const peak = blurPeak(sizeWith(p), blur);
+
+  return Number.isNaN(peak)
+    ? null
+    : (toneList(p)?.map((tone) => ({ ...tone, a: tone.a * peak })) ?? null);
+};
+
+const hazeOver = (el: Element, rect: DOMRect): Rgba[] | null => {
+  const met = PSEUDOS.filter((pseudo) => {
+    const reach = reachFrom(el, pseudo);
+
+    return reach !== null && meets(boxOf(reach), boxOf(rect));
+  });
+  const [only] = met;
+
+  return only !== undefined && met.length === 1 ? hazeTones(el, only) : null;
 };
 
 const bandTones = (
@@ -1927,6 +2040,58 @@ const staysPut = ({ effect }: Animation): boolean =>
   effect
     .getKeyframes()
     .every((frame) => Object.keys(frame).every((name) => IN_PLACE.has(name)));
+
+const throbOf = (animation: Animation): number | null => {
+  const { effect } = animation;
+
+  if (!(effect instanceof KeyframeEffect) || effect.pseudoElement !== null) {
+    return null;
+  }
+
+  let by = 0;
+
+  for (const frame of effect.getKeyframes()) {
+    if (
+      !Object.keys(frame).every(
+        (name) => name === "boxShadow" || IN_PLACE.has(name)
+      )
+    ) {
+      return null;
+    }
+
+    for (const drop of dropsOf(String(frame.boxShadow ?? "none"))) {
+      by = Math.max(
+        by,
+        Math.max(Math.abs(drop.x), Math.abs(drop.y)) + drop.blur + drop.spread
+      );
+    }
+  }
+
+  return by;
+};
+
+const throbbing = (target: Element): Box | null => {
+  let by = 0;
+
+  for (const animation of playingOn(target)) {
+    const own = throbOf(animation);
+
+    if (own === null) {
+      return null;
+    }
+
+    by = Math.max(by, own);
+  }
+
+  const { bottom, left, right, top } = target.getBoundingClientRect();
+
+  return {
+    bottom: bottom + by,
+    left: left - by,
+    right: right + by,
+    top: top - by,
+  };
+};
 
 const roamingOf = (index: Index): Set<Element> => {
   index.roaming ??= new Set(
@@ -4059,11 +4224,15 @@ const reachIn = (
   for (const target of roamingOf(index)) {
     if (pin.el.contains(target)) {
       const fence = fenceOf(target, pin.el);
+      const box =
+        fence === null
+          ? throbbing(target)
+          : boxOf(fence.getBoundingClientRect());
 
-      if (fence === null) {
+      if (box === null) {
         loose ??= roomAround(pin);
       } else {
-        boxes.push(boxOf(fence.getBoundingClientRect()));
+        boxes.push(box);
       }
     }
   }
@@ -5803,6 +5972,11 @@ const shutFrom = (node: Element | null, free: Free): Element | null =>
         }
 
         const held = freed(free, s);
+        const fold = foldedIn(node);
+
+        if (fold === "all" || (fold === "flow" && freeOf(held, s) === "")) {
+          return node.parentElement;
+        }
 
         return held === "" &&
           node instanceof HTMLElement &&
@@ -5816,8 +5990,14 @@ const shutFrom = (node: Element | null, free: Free): Element | null =>
           : shutFrom(flatParentOf(node), freeOf(held, s));
       });
 
-const shutBox = (el: Element): Element | null =>
-  shutFrom(flatParentOf(el), freeOf("", getComputedStyle(el)));
+const shutBox = (el: Element): Element | null => {
+  const free = freeOf("", getComputedStyle(el));
+  const fold = foldedIn(el);
+
+  return fold === "all" || (fold === "flow" && free === "")
+    ? el.parentElement
+    : shutFrom(flatParentOf(el), free);
+};
 
 const flowsDown = (s: CSSStyleDeclaration): boolean =>
   FLOWS.has(s.display) ||
@@ -7292,6 +7472,172 @@ const pastLazy = (
     harmless?.(node, style, shadow, away, spill, at) === true;
 };
 
+const innerBar = (node: Element, root: Element): Element | null =>
+  sliceIn("cover:inner-bar", node, () => {
+    const above = flatParentOf(node);
+
+    if (node === root || above === null) {
+      return null;
+    }
+
+    const s = getComputedStyle(node);
+
+    return s.position === "sticky" && pinsAt(s) ? node : innerBar(above, root);
+  });
+
+const stickPort = (bar: Element): Element | null => {
+  for (let at = flatParentOf(bar); at; at = flatParentOf(at)) {
+    const s = getComputedStyle(at);
+
+    if (
+      [s.overflowX, s.overflowY].some(
+        (mode) => mode !== "visible" && mode !== "clip"
+      )
+    ) {
+      return s.overflowY === "auto" || s.overflowY === "scroll" ? at : null;
+    }
+  }
+
+  return null;
+};
+
+const branchOf = (el: Element, above: Element): Element[] => {
+  const branch: Element[] = [];
+
+  for (
+    let at: Element | null = el;
+    at !== null && at !== above;
+    at = flatParentOf(at)
+  ) {
+    branch.push(at);
+  }
+
+  return branch;
+};
+
+const stacksKids = (el: Element): boolean => {
+  const { columnCount, display, flexDirection, writingMode } =
+    getComputedStyle(el);
+
+  return (
+    writingMode === "horizontal-tb" &&
+    columnCount === "auto" &&
+    (["block", "flow-root", "list-item"].includes(display) ||
+      (display === "flex" && flexDirection === "column"))
+  );
+};
+
+const inRow = (el: Element, bar: Element): boolean => {
+  const { cssFloat, order, position } = getComputedStyle(el);
+
+  return (
+    cssFloat === "none" &&
+    order === "0" &&
+    (el === bar || position === "static" || position === "relative")
+  );
+};
+
+const restsInFlow = (bar: Element, port: Element): boolean => {
+  const { bottom, top } = getComputedStyle(bar);
+  const stop = leadingNumber(top === "auto" ? bottom : top);
+
+  if (stop <= 0) {
+    return true;
+  }
+
+  const home = top === "auto" ? null : homeTop(bar);
+
+  if (home === null) {
+    return false;
+  }
+
+  const { line, moved } = stopIn(
+    port,
+    getComputedStyle(port),
+    port.getBoundingClientRect()
+  );
+
+  return home + moved >= line + stop;
+};
+
+const flowsPast = (bar: Element, el: Element, text: DOMRect): boolean => {
+  const port = stickPort(bar);
+
+  if (port === null || bar.contains(el) || !port.contains(el)) {
+    return false;
+  }
+
+  let shared = flatParentOf(bar);
+
+  while (shared !== null && !shared.contains(el)) {
+    shared = flatParentOf(shared);
+  }
+
+  if (shared === null || !stacksKids(shared)) {
+    return false;
+  }
+
+  const under = branchOf(bar, shared);
+  const beside = branchOf(el, shared).at(-1);
+
+  if (
+    beside === undefined ||
+    !inRow(beside, bar) ||
+    !under.every((at) => inRow(at, bar)) ||
+    !restsInFlow(bar, port)
+  ) {
+    return false;
+  }
+
+  const last = precedes(beside, bar);
+  const { bottom, top } = getComputedStyle(bar);
+  const box = beside.getBoundingClientRect();
+  const facing = [
+    ...under.map((at) => [at, last ? "marginTop" : "marginBottom"] as const),
+    [beside, last ? "marginBottom" : "marginTop"] as const,
+  ];
+  let pull = 0;
+
+  for (const [at, edge] of facing) {
+    pull += Math.min(0, leadingNumber(getComputedStyle(at)[edge]));
+  }
+
+  return last
+    ? top === "auto" &&
+        bottom.endsWith("px") &&
+        text.bottom <= box.bottom + pull
+    : bottom === "auto" && top.endsWith("px") && text.top >= box.top - pull;
+};
+
+const pastBars = (
+  el: Element,
+  text: DOMRect,
+  root: Element | null,
+  harmless: Harmless | null
+): Harmless | null => {
+  if (root === null) {
+    return harmless;
+  }
+
+  const past = new Map<Element, boolean>();
+
+  return (node, style, shadow, away, spill, at) => {
+    const bar = root.contains(node) ? innerBar(node, root) : null;
+
+    if (bar !== null) {
+      const known = past.get(bar) ?? flowsPast(bar, el, text);
+
+      past.set(bar, known);
+
+      if (known) {
+        return true;
+      }
+    }
+
+    return harmless?.(node, style, shadow, away, spill, at) === true;
+  };
+};
+
 const lanesOf = (
   chain: readonly Element[],
   root: Element | null,
@@ -7326,12 +7672,12 @@ const overlappedOn = (
   spread: boolean,
   whole: boolean
 ): boolean => {
-  const harmless = pastLazy(el, full, given, ctx);
   const self = kinOf([el], inner, spread);
   const kin = kinWith(el, allowed, self);
   const index = indexOf(ctx);
   const rect = inClips(el, full, index);
   const root = pinnedRootOf(self, index);
+  const harmless = pastBars(el, rect, root, pastLazy(el, full, given, ctx));
   const seen = ctx.pass("cover:seen", () => new Map<Element, boolean>());
   const glyphs = ctx.pass("cover:glyphs", () => new Map<Painter, Box[]>());
   const fixed = fixedRoot(el, root, chain, index);
@@ -7652,6 +7998,7 @@ export {
   textRects,
   projectInto,
   pseudoReach,
+  hazeOver,
   slides,
   underOthers,
   tilted,

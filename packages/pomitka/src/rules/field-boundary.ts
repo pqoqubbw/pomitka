@@ -17,6 +17,7 @@ import {
   isInert,
   isInvisible,
   probeControl,
+  visuallyHidden,
 } from "../core/dom";
 import { attrOf, parentOf, previousSiblingOf } from "../core/el";
 import { tokensOf } from "../core/ids";
@@ -418,6 +419,7 @@ const eligible = (el: Element, ctx: RuleContext): el is Field =>
   !isInert(el) &&
   !isAriaHidden(el) &&
   !isInvisible(el) &&
+  !visuallyHidden(el) &&
   el.getBoundingClientRect().width > 0;
 
 const check = (root: Element, ctx: RuleContext): Finding[] => {

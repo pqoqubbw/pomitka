@@ -1,0 +1,358 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+import { settle } from "./settle";
+
+const FLOOR = "#0b0f0c";
+
+const picture = (left: string, right: string): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 400;
+  canvas.height = 300;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = left;
+    paint.fillRect(0, 0, 200, 300);
+    paint.fillStyle = right;
+    paint.fillRect(200, 0, 200, 300);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const link = (top: number, expects: string): string =>
+  `<a href="#p${top}" style="position: absolute; left: 12px; top: ${top}px; font: 14px/20px Arial; color: #9ea3a2" ${expects}>Checkbox</a>`;
+
+const column = (art: string, expects: string): string => `
+  <main style="position: relative; height: 1600px; background: ${FLOOR}">
+    <div style="position: absolute; left: 0; top: 0; width: 400px; height: 300px; overflow: hidden">${art}</div>
+    <aside style="position: sticky; top: 0; width: 180px; height: 200px; overflow-y: auto">
+      <div style="position: relative; height: 700px">${link(20, expects)}${link(500, expects)}</div>
+    </aside>
+  </main>`;
+
+const art = (left: string, right: string, style = ""): string =>
+  `<img alt="" src="${picture(left, right)}" style="position: absolute; left: 0; top: 0; width: 400px; height: 300px; ${style}">`;
+
+const PASSES = 'data-expect="" data-expect-webkit="contrast:review"';
+
+const PLAIN = 'data-expect=""';
+
+const ASKS = 'data-expect="contrast:review"';
+
+const BLUR = "blur(8px)";
+
+const page = (side: string, expects: string): string => `
+  <header style="position: fixed; left: 0; top: 0; width: 400px; height: 57px; z-index: 5; background: rgba(255, 255, 255, 0.8); -webkit-backdrop-filter: ${BLUR}; backdrop-filter: ${BLUR}">
+    <button type="button" style="position: absolute; left: 250px; top: 18px; margin: 0; padding: 0; border: 0; background: none; font: 13px/20px Arial; color: #576375" ${expects}>Search</button>
+  </header>
+  <main style="display: flex; height: 1600px; background: #fff"><div style="flex: none; width: 200px"></div>${side}</main>`;
+
+const side = (style: string, inside = ""): string =>
+  `<nav style="position: sticky; top: 57px; box-sizing: border-box; width: 200px; height: 400px; margin-top: 57px; ${style}"><div style="height: 900px">${inside}</div></nav>`;
+
+const code = (inner: string, expects: string): string => `
+  <div style="box-sizing: border-box; width: 300px; border: 1px solid #c6c6cd; background: #fff">
+    <div style="${inner}">
+      <pre style="width: 700px; margin: 0; overflow: auto; font: 14px/20px monospace"><span style="color: #6b6b6b" ${expects}>navigation</span></pre>
+    </div>
+  </div>`;
+
+const DARK = '<div style="height: 100%; background: #111"></div>';
+
+const FADE =
+  "height: 100px; background: #fff; pointer-events: none; -webkit-mask-image: linear-gradient(rgb(0 0 0 / 0.6), #000); mask-image: linear-gradient(rgb(0 0 0 / 0.6), #000)";
+
+const rows = (asked: readonly number[]): string =>
+  Array.from({ length: 20 }, (_row, at) => {
+    const expects = asked.includes(at) ? ASKS : 'data-expect=""';
+
+    return `<li style="height: 30px"><a href="#r${at}" style="font: 14px/30px Arial; color: #333" ${expects}>Drawer</a></li>`;
+  }).join("");
+
+const listed = (fade: string, asked: readonly number[] = []): string => `
+  <div style="position: sticky; top: 0; width: 200px; height: 300px; overflow-y: auto">
+    <div style="position: relative; background: #fff">
+      <ul style="margin: 0; padding: 0; list-style: none">${rows(asked)}</ul>
+      <div style="${FADE}; ${fade}"></div>
+    </div>
+  </div>
+  <div style="height: 1500px"></div>`;
+
+const found = (running: Engine | null): string[] =>
+  [...(running?.issues.values() ?? [])]
+    .map(({ el, tier }) => `${el.id}:${tier}`)
+    .toSorted();
+
+const scrollBy = async (el: Element | null, top: number): Promise<void> => {
+  el?.scrollTo(0, top);
+
+  await new Promise((resolve) => {
+    requestAnimationFrame(resolve);
+  });
+};
+
+describe("text in the columns and bars of a docs page", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+    window.scrollTo(0, 0);
+  });
+
+  it.each([
+    [
+      "passes a menu over a faint picture (reka-ui.com)",
+      column(art("rgba(20, 90, 70, 0.08)", "rgba(255, 255, 255, 0.1)"), PASSES),
+    ],
+    [
+      "passes code whose own box is cut before the border of its card (cloudscape.design)",
+      code("overflow-x: auto", PLAIN),
+    ],
+    [
+      "passes a menu over the dark half of a picture",
+      column(art("rgb(10, 10, 10)", "rgb(255, 255, 255)"), PASSES),
+    ],
+    [
+      "passes a menu over a dark picture drawn at half strength",
+      column(art("rgb(10, 10, 10)", "rgb(10, 10, 10)", "opacity: 0.5"), PASSES),
+    ],
+    [
+      "asks about a menu over a light picture",
+      column(art("rgb(255, 255, 255)", "rgb(255, 255, 255)"), ASKS),
+    ],
+    [
+      "asks about a menu over a picture with a filter",
+      column(
+        art("rgb(10, 10, 10)", "rgb(10, 10, 10)", "filter: invert(1)"),
+        ASKS
+      ),
+    ],
+    [
+      "asks about a menu over a picture in a box with a filter",
+      column(
+        `<div style="filter: invert(1)">${art("rgb(10, 10, 10)", "rgb(10, 10, 10)")}</div>`,
+        ASKS
+      ),
+    ],
+    [
+      "asks about a menu over a mirrored picture",
+      column(
+        `<div style="position: absolute; inset: 0; transform: scaleX(-1)">${art("rgb(10, 10, 10)", "rgb(255, 255, 255)")}</div>`,
+        ASKS
+      ),
+    ],
+  ])("%s", async (_name, html) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    [
+      "passes a menu under the fade at the bottom of its column (daisyui.com)",
+      listed("position: sticky; bottom: 0"),
+    ],
+    [
+      "asks about the rows under a fade that scrolls with them",
+      listed(
+        "position: absolute; left: 0; right: 0; top: 210px; height: 90px",
+        [7, 8, 9]
+      ),
+    ],
+  ])("%s", async (_name, html) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const top = mismatches(engine, "aa");
+
+    await scrollBy(document.querySelector("body > div"), 180.5);
+    await settle(engine);
+
+    expect([top, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+  });
+
+  it.each([
+    [
+      "passes a link past the slides a carousel clips (shoelace.style)",
+      210,
+      "",
+    ],
+    ["asks about a link over the slide in view", 40, "contrast:review"],
+  ])("%s", async (_name, left, expects) => {
+    document.body.innerHTML = `
+      <main style="position: relative; height: 400px; background: #fff">
+        <div class="slides" style="position: absolute; left: 0; top: 0; width: 200px; height: 120px">${[
+          0, 1,
+        ]
+          .map(
+            () =>
+              `<img alt="" src="${picture("#111", "#eee")}" style="display: block; width: 200px; height: 120px">`
+          )
+          .join("")}</div>
+        <a href="#1" style="position: absolute; left: ${left}px; top: 40px; font: 14px/20px Arial; color: #555" data-expect="${expects}" data-expect-webkit="${expects}">Scroll hint</a>
+      </main>`;
+
+    document
+      .querySelector(".slides")
+      ?.attachShadow({ mode: "open" })
+      .append(
+        document
+          .createRange()
+          .createContextualFragment(
+            '<div style="display: grid; grid-auto-flow: column; grid-auto-columns: 100%; height: 120px; overflow: auto hidden"><slot></slot></div>'
+          )
+      );
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    [
+      "keeps a pulsing badge in one sticky box away from the menu in another (webawesome.com)",
+      "to { box-shadow: 0 0 0 8px transparent; }",
+      "",
+    ],
+    [
+      "asks about a menu a sliding badge can reach",
+      "to { transform: translateX(-160px); }",
+      "contrast:review",
+    ],
+  ])("%s", async (_name, frame, expects) => {
+    document.body.innerHTML = `
+      <style>@keyframes nudge { from { box-shadow: 0 0 0 0 #c94; } ${frame} } .badge { animation: nudge 1.5s infinite; }</style>
+      <main style="display: flex; height: 1600px; background: #fff">
+        <nav style="position: sticky; top: 0; z-index: 4; flex: none; width: 150px; height: 300px"><div style="height: 100%; overflow: auto"><div style="height: 900px"><a href="#1" style="font: 14px/20px Arial; color: #555" data-expect="${expects}">Installation</a></div></div></nav>
+        <div style="flex: 1"><div style="position: sticky; top: 0; height: 200px; background: #111"><span class="badge" style="position: absolute; left: 40px; top: 0; width: 60px; height: 20px; background: #06c"></span></div></div>
+      </main>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("skips a label its component hides while it loads (webawesome.com)", async () => {
+    document.body.innerHTML =
+      '<div class="host" style="background: #fff; color: #222">Save</div><div class="host" style="background: #fff; color: #222">Send</div>';
+
+    for (const [at, host] of [
+      ...document.querySelectorAll(".host"),
+    ].entries()) {
+      host
+        .attachShadow({ mode: "open" })
+        .append(
+          document
+            .createRange()
+            .createContextualFragment(
+              `<div style="background: #0071ec; color: #6ab0ff"><slot style="display: block; opacity: ${at}"></slot></div>`
+            )
+        );
+    }
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].map(
+        ({ el, tier }) => `${el.textContent}:${tier}`
+      )
+    ).toStrictEqual(["Send:certain"]);
+  });
+
+  it("does not let a closed code sample cover the text after it, and checks it once open (element-plus.org)", async () => {
+    document.body.innerHTML = `
+      <style>
+        details::details-content { content-visibility: auto; height: 0; overflow: hidden; }
+        details[open]::details-content { height: auto; }
+      </style>
+      <main style="background: #fff; font: 14px/20px Arial">
+        <details><summary>Show code</summary>
+          <div style="position: relative; height: 200px; background: #f5f7fa"><p id="code" style="position: relative; z-index: 1; margin: 0; color: #ccc">function sanitize(url) of the page</p></div>
+        </details>
+        <p style="margin: 0"><a id="link" href="#1" style="position: relative; color: #949494">a pale link here</a></p>
+      </main>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const closed = found(engine);
+
+    document.querySelector("details")?.setAttribute("open", "");
+
+    await vi.waitUntil(
+      () =>
+        (document.querySelector("#link")?.getBoundingClientRect().top ?? 0) >
+        200
+    );
+
+    await settle(engine);
+
+    expect([closed, found(engine)]).toStrictEqual([
+      ["link:certain"],
+      ["code:certain", "link:certain"],
+    ]);
+  });
+
+  it("keeps its answer while the menu and the page scroll", async () => {
+    document.body.innerHTML = column(
+      art("rgb(10, 10, 10)", "rgb(255, 255, 255)"),
+      PASSES
+    );
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+    await scrollBy(document.querySelector("aside"), 450.5);
+    await settle(engine);
+
+    const deep = mismatches(engine, "aa");
+
+    window.scrollTo(0, 700);
+    await scrollBy(document.querySelector("aside"), 0);
+    await settle(engine);
+
+    expect([deep, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+  });
+
+  it.each([
+    [
+      "passes a glass bar above a sticky column that starts at its edge (mui.com)",
+      page(side("overflow: auto", DARK), PASSES),
+    ],
+    [
+      "asks about a glass bar above a sticky column that slides under it",
+      page(side("top: 20px; overflow: auto", DARK), ASKS),
+    ],
+    [
+      "asks about a glass bar above a column whose content sticks out",
+      page(
+        side(
+          "",
+          '<div style="position: relative; top: -40px; height: 300px; background: #111"></div>'
+        ),
+        ASKS
+      ),
+    ],
+  ])("%s", async (_name, html) => {
+    document.body.style.margin = "0";
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+    document.body.style.margin = "";
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

@@ -572,7 +572,7 @@ describe("inth.com", () => {
             <a style="position: relative; display: block; height: 200px; background: #fff">
               <b style="position: absolute; inset: 0; background: #013974"></b>
               <p style="position: absolute; left: 20px; bottom: 20px; margin: 0; color: #fff">Les plus beaux essais</p>
-              <p style="position: absolute; left: 20px; top: 20px; margin: 0; color: #333">Too dark</p>
+              <p style="position: absolute; left: 20px; top: 20px; margin: 0; color: #555">Too dark</p>
             </a>`;
         }
 

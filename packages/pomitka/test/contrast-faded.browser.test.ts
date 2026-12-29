@@ -153,7 +153,7 @@ lines down</p>
       </style>
       <div class="reel" style="background: rgb(255, 255, 255)"><div style="will-change: transform"><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p><p>Approvals went up</p></div></div>
       <div class="reel" style="background: rgb(255, 255, 255)"><div style="display: block; will-change: transform"><div><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p><p>Approvals went up</p></div></div></div>
-      <div class="reel" style="width: 420px; background: rgb(255, 255, 255)"><div style="will-change: transform"><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p><p data-expect="contrast:review">Approvals went up</p></div></div>
+      <div class="reel" style="width: 420px; background: rgb(255, 255, 255)"><div style="will-change: transform"><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p><p>Approvals went up</p></div></div>
       <div style="width: 300px; max-height: 180px; overflow: hidden; background: rgb(255, 255, 255); mask-image: linear-gradient(rgb(0, 0, 0) 40%, rgba(0, 0, 0, 0))"><div style="will-change: transform; font: 14px/20px Arial, sans-serif; color: rgb(68, 68, 68)"><p style="margin: 0 0 12px; padding: 12px">Great product</p><p style="margin: 0 0 12px; padding: 12px">Twice as fast</p><p data-expect="contrast:certain" style="margin: 0 0 12px; padding: 12px">Support is excellent</p><p style="margin: 0 0 12px; padding: 12px">Would buy it again</p></div></div>
       <div class="reel" style="background: rgb(255, 255, 255)"><div><p data-expect="contrast:review">Fraud losses fell</p><p>Manual reviews fell</p></div></div>`,
     name: "sardine.ai quotes on a track that waits for its script under the fade of a mask",
@@ -925,7 +925,7 @@ describe("contrast on faded, masked and pinned layers", () => {
       <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
         ${band(innerHeight - 400)}
         <div style="height: 2000px"></div>
-        <p data-expect="contrast:certain" style="position: sticky; bottom: 0; margin: 0; color: rgb(255, 255, 255)">Resting on white below the band</p>
+        <p data-expect="contrast:certain" style="position: sticky; bottom: 0; margin: 0; color: rgb(222, 222, 222)">Resting on white below the band</p>
         <div style="height: 400px"></div>
       </div></section>`;
 

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { contrast } from "../src/rules/contrast";
 import { nonTextContrast } from "../src/rules/non-text-contrast";
 import type { Engine } from "../src/watch/engine";
-import { REPLAYS, audit, mismatches } from "./helpers";
+import { REPLAYS, audit, mismatches, tallWindow } from "./helpers";
 import { settle } from "./settle";
 
 const FAILS = 'data-expect="contrast:certain"';
@@ -324,6 +324,8 @@ describe("contrast on patterns reduced from real pages", () => {
   );
 
   it("margex.com text over a large repeated picture whose tiles end between pixels", async () => {
+    await tallWindow(2700);
+
     document.body.innerHTML = `<section style="position: relative; width: 401px; height: 2600px; background: url(${DRAWINGS}/tall-bands.png) 0 0 / 100% auto repeat-y; font: 16px / 24px sans-serif">
       <p data-expect-webkit="contrast:review" style="position: absolute; left: 40px; top: 2300px; margin: 0; color: rgb(255, 255, 255)">Trade with us</p>
       <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: absolute; left: 40px; top: 2400px; margin: 0; color: rgb(85, 85, 85)">Read the rules</p>
@@ -357,6 +359,8 @@ describe("contrast on patterns reduced from real pages", () => {
   });
 
   it("huly.io light words over an empty box that gets its video on scroll", async () => {
+    await tallWindow(7000);
+
     document.body.innerHTML = `<style>.bare::before { content: ""; } .drawn::before { content: ""; display: block; height: 9px; background: #000; }</style><section style="background: rgb(246, 246, 246); font: 18px/24px Arial">
       ${overBox('">', "#fff", UNSURE)}
       ${overBox('">', "rgb(170, 170, 170)", FAILS)}

@@ -43,6 +43,14 @@ const MEDIA_TYPE = /^(?:image|audio|video)\//iu;
 const MEDIA_FILE =
   /\.(?:apng|avif|bmp|gif|ico|jpe?g|png|svg|webp|mp3|m4a|oga|ogg|opus|wav|flac|mp4|m4v|mov|ogv|webm)(?:[?#]|$)/iu;
 
+const SLOT_REASON =
+  "the label is on a slot, where aria is not allowed and some browsers ignore it";
+
+const labelsSlot = (el: Element): boolean =>
+  el.localName === "slot" &&
+  ((attrOf(el, "aria-label") ?? "").trim() !== "" ||
+    (attrOf(el, "aria-labelledby") ?? "").trim() !== "");
+
 const objectKind = (el: Element): string | null => {
   const data = attrOf(el, "data")?.trim() ?? "";
   const type = attrOf(el, "type")?.trim() ?? "";
@@ -161,6 +169,15 @@ const isEmptyImage = (el: Element): boolean =>
   (attrOf(el, "srcset") ?? "").trim() === "";
 
 const imageFinding = (el: Element, kind: string, unsure: boolean): Finding => {
+  if (labelsSlot(el)) {
+    return {
+      data: { kind },
+      reason: SLOT_REASON,
+      rule: RULE_ID,
+      tier: "review",
+    };
+  }
+
   const empty = isEmptyImage(el);
 
   return unsure || empty
@@ -228,7 +245,7 @@ const headline = (): string => "no accessible name";
 
 const value = (): string => "no alt";
 
-const fix = (issue: Issue): Fix =>
+const fixOf = (issue: Issue): Fix =>
   issue.el.localName === "img" || issue.el.localName === "input"
     ? {
         code: 'alt="…"',
@@ -238,6 +255,14 @@ const fix = (issue: Issue): Fix =>
         code: 'aria-label="…"',
         text: "describe the graphic, or hide it with aria-hidden if it is decoration",
       };
+
+const fix = (issue: Issue): Fix =>
+  issue.reason === SLOT_REASON
+    ? {
+        code: '<span role="img" aria-label="…"><slot></slot></span>',
+        text: "move the role and the label from the slot to an element around it",
+      }
+    : fixOf(issue);
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
@@ -274,6 +299,10 @@ const lineOf = (issue: Issue): string => {
     return "Has no source yet, so nothing is drawn";
   }
 
+  if (issue.reason === SLOT_REASON) {
+    return "Browsers may ignore a label on a slot";
+  }
+
   if (issue.tier === "review") {
     return "Name may come from CSS or shadow DOM";
   }
@@ -290,6 +319,16 @@ const lineOf = (issue: Issue): string => {
 const card = (issue: Issue): CardCopy => {
   const tag = issue.el.localName;
   const line = lineOf(issue);
+
+  if (issue.reason === SLOT_REASON) {
+    return {
+      line,
+      sheet: [
+        code("+", '<span role="img" aria-label="…">'),
+        note("around the slot"),
+      ],
+    };
+  }
 
   if (tag === "input") {
     return { line, sheet: [code("+", 'alt="…"')] };
