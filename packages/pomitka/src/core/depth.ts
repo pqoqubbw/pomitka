@@ -1,6 +1,7 @@
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
+import { sliceIn } from "./epoch";
 import { CONTAINED } from "./holds";
 import { SCROLLING } from "./keywords";
 import { leadingNumber } from "./number";
@@ -369,5 +370,106 @@ const landOf = (
   return landing;
 };
 
-export { landOf, flattenedTo, hasDepth, inDepth, rolled, shapeOf, tokensOf };
+const EXACT = 1e-6;
+
+const facesBack = (m: DOMMatrix): boolean => {
+  const x = m.m12 * m.m23 - m.m13 * m.m22;
+  const y = m.m13 * m.m21 - m.m11 * m.m23;
+  const z = m.m11 * m.m22 - m.m12 * m.m21;
+  const turn = x * m.m31 + y * m.m32 + z * m.m33;
+
+  return Math.sign(turn) * z < (EXACT - 1) * Math.hypot(x, y, z);
+};
+
+const shaped = (style: CSSStyleDeclaration): boolean =>
+  ["transform", "translate", "rotate", "scale"].some(
+    (name) => !["", "none"].includes(style.getPropertyValue(name))
+  );
+
+type Pose = DOMMatrix | "lost" | null;
+
+const poseOf = (el: Element): Pose =>
+  sliceIn("depth:pose", el, () => {
+    const style = getComputedStyle(el);
+    const own = shaped(style) ? shapeOf(style, 0, 0) : null;
+    const above = boxParentOf(el);
+    const held = above === null ? null : getComputedStyle(above);
+
+    if (above === null || held === null) {
+      return own;
+    }
+
+    if (disputed(held)) {
+      return "lost";
+    }
+
+    const pose = keepsDepth(held) ? poseOf(above) : null;
+
+    return pose === null || pose === "lost" || own === null
+      ? (pose ?? own)
+      : pose.multiply(own);
+  });
+
+const turning = (el: Element): boolean => {
+  for (let at: Element | null = el; at !== null; at = boxParentOf(at)) {
+    if (at !== el && !keepsDepth(getComputedStyle(at))) {
+      return false;
+    }
+
+    if (at.getAnimations().some(({ playState }) => playState === "running")) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const MAX_PARTS = 100;
+
+const isPlain = (el: Element): boolean => {
+  const style = getComputedStyle(el);
+
+  return (
+    !shaped(style) &&
+    style.transformStyle !== "preserve-3d" &&
+    ["", "auto"].includes(style.willChange)
+  );
+};
+
+const inOnePlane = (el: Element, style: CSSStyleDeclaration): boolean => {
+  if (!keepsDepth(style)) {
+    return true;
+  }
+
+  const parts = el.querySelectorAll("*");
+
+  return parts.length <= MAX_PARTS && [...parts].every(isPlain);
+};
+
+const hidesBack = (el: Element, style: CSSStyleDeclaration): boolean => {
+  if (style.backfaceVisibility !== "hidden" || style.display === "inline") {
+    return false;
+  }
+
+  const pose = poseOf(el);
+
+  return (
+    pose !== null &&
+    pose !== "lost" &&
+    facesBack(pose) &&
+    !turning(el) &&
+    inOnePlane(el, style)
+  );
+};
+
+export {
+  hidesBack,
+  landOf,
+  flattenedTo,
+  hasDepth,
+  inDepth,
+  rolled,
+  shapeOf,
+  tokensOf,
+};
 export type { Landing };

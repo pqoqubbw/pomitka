@@ -65,6 +65,7 @@ import {
   legendOf,
   outlines,
   TABLES,
+  sizeOfPseudo,
 } from "./fills";
 import type { Free } from "./fills";
 import { focusRing } from "./focus-ring";
@@ -319,6 +320,7 @@ type Scene = {
   clear: Set<Element>;
   floor: Element | null;
   capped: boolean;
+  struck: { el: Element; last: boolean } | null;
   dense: boolean;
   spread: boolean;
   ink: readonly DOMRect[];
@@ -377,7 +379,7 @@ type Shot = { data: Uint8ClampedArray; width: number };
 
 const NON_SPACE = /\S/u;
 
-const MAX_AREA = 262_144;
+const MAX_AREA = 524_288;
 
 const MAX_SIDE = 4096;
 
@@ -3822,6 +3824,13 @@ const inOneBox = (el: Element, host: CSSStyleDeclaration): boolean =>
   (el.getClientRects().length === 1 &&
     SIDES.every((side) => widthOf(host, side) === 0));
 
+const blockInOneBox = (el: Element, passed: readonly Element[]): boolean => {
+  const last = passed.at(-1);
+  const block = last === undefined ? el : flatParentOf(last);
+
+  return block === null || inOneBox(block, getComputedStyle(block));
+};
+
 const FROSTS = /^(?:blur\([\d.e-]+px\) ?)+$/u;
 
 const frostIn = (style: CSSStyleDeclaration): number | null => {
@@ -3868,7 +3877,7 @@ const copied = (
 ): boolean =>
   freed(node.group, passed) &&
   style.position === "absolute" &&
-  inOneBox(node.el, node.style) &&
+  blockInOneBox(node.el, listed(passed)) &&
   (slid(style) ||
     foreTilt(style, pseudoBox(blockOf(node.el, "absolute"), style)) !== null) &&
   repeatable(node, style, scene);
@@ -4612,6 +4621,99 @@ const copyable = (
   );
 };
 
+const shutFlat = (style: CSSStyleDeclaration): boolean =>
+  style.overflowX !== "visible" &&
+  style.overflowY !== "visible" &&
+  style.width.endsWith("px") &&
+  style.height.endsWith("px") &&
+  sizeOfPseudo(style).includes(0) &&
+  !outlines(style);
+
+const LINE_MIN = 2;
+
+const LINE_MAX = 4;
+
+const LINE_SHARE = 1 / 8;
+
+const RIGID = 0.001;
+
+const keepsLengths = ({
+  rotate,
+  scale,
+  transform,
+}: CSSStyleDeclaration): boolean => {
+  const { a, b, c, d, is2D } = new DOMMatrixReadOnly(
+    transform === "none" ? "" : transform
+  );
+
+  return (
+    is2D &&
+    (rotate === "none" || rotate.endsWith("deg")) &&
+    (scale === "none" || scale === "1") &&
+    Math.abs(Math.hypot(a, b) - 1) < RIGID &&
+    Math.abs(Math.hypot(c, d) - 1) < RIGID
+  );
+};
+
+const thinLine = (
+  scene: Scene,
+  el: Element,
+  style: CSSStyleDeclaration
+): boolean =>
+  style.position === "absolute" &&
+  wordless(style) &&
+  style.height.endsWith("px") &&
+  sizeOfPseudo(style)[1] <=
+    Math.min(
+      LINE_MAX,
+      Math.max(
+        LINE_MIN,
+        leadingNumber(getComputedStyle(scene.el).fontSize) * LINE_SHARE
+      )
+    ) &&
+  style.filter === "none" &&
+  backdropOf(style) === "none" &&
+  !visibleShadow(style.boxShadow) &&
+  !outlines(style) &&
+  !pulsed(el, style) &&
+  keepsLengths(style);
+
+const middleOf = ({ height, left, top, width }: DOMRect): DOMRect =>
+  new DOMRect(left, top + height / 4, width, height / 2);
+
+const strikesOut = (
+  scene: Scene,
+  { el, group }: Node,
+  { last, style }: { last: boolean; style: CSSStyleDeclaration }
+): boolean => {
+  if (
+    !thinLine(scene, el, style) ||
+    (group && !scene.inChain.has(el)) ||
+    !foreAbove(el, { last, style }, scene.el)
+  ) {
+    return false;
+  }
+
+  const box = pseudoBox(blockOf(el, "absolute"), style);
+
+  if (!linesOf(scene.el).some((line) => meets(box, middleOf(line)))) {
+    return false;
+  }
+
+  scene.struck ??= { el, last };
+
+  return scene.struck.el === el && scene.struck.last === last;
+};
+
+const noVeil = (
+  scene: Scene,
+  node: Node,
+  { last, style }: { last: boolean; style: CSSStyleDeclaration }
+): boolean =>
+  gone(node.el, style, scene, last) ||
+  buriedFore(scene, node.el, { last, style }) ||
+  strikesOut(scene, node, { last, style });
+
 const boxlessFore = (
   node: Node,
   scene: Scene,
@@ -4619,6 +4721,10 @@ const boxlessFore = (
   name: (typeof PSEUDOS)[number]
 ): boolean => {
   const inChain = scene.inChain.has(node.el);
+
+  if (shutFlat(style)) {
+    return true;
+  }
 
   return drawsContent(style)
     ? arriving(style) || (inChain && clearOfText(scene, node, style, name))
@@ -4636,7 +4742,7 @@ const veilIn = (
   const style = getComputedStyle(el, name);
   const last = name === "::after";
 
-  if (gone(el, style, scene, last) || buriedFore(scene, el, { last, style })) {
+  if (noVeil(scene, node, { last, style })) {
     return "none";
   }
 
@@ -10168,6 +10274,7 @@ const sceneOf = (
         above: new Set(),
         clear: new Set(),
         capped: false,
+        struck: null,
         dense: false,
         glass: glass.el,
         inChain: new Set(chain),

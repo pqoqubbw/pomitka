@@ -163,6 +163,14 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks about white text over an empty box with an `aspect-ratio`, because a picture may still load there.
 - `contrast` waits for the picture when a lazy-loading script still shows a patterned placeholder file in its place, instead of reporting a certain failure against the placeholder.
 - `contrast` asks instead of failing while an image without a reserved height is loading in the same box as the text and that box has a gradient or picture behind it. On abcmouse.com a white heading moves to the dark part of the gradient once the image above it arrives.
+- `contrast` asks far fewer needless questions. On the 45 pages that asked the most, about 2,100 of them became about 1,370:
+  - A thin line drawn across an old price with `::after` counts as a strikethrough, as on meyson.fr.
+  - A solid text color over a background clipped to the text hides that background, so the text is judged on what lies under it, as on oralb.co.uk.
+  - The back of a flip card (`backface-visibility: hidden`) stays out until the card is turned.
+  - Menu labels parked far off the page and stacked drawers pushed out of their box get no question while no scroll can reach them.
+  - Headlines up to about 250 px tall are read from the painted pixels.
+  - A line placed in a named grid area, an inline arrow that dips a little below the baseline, a shade from an inline link and a preload box without a size no longer make the text around them uncertain.
+- `contrast` asks about a see-through text color inside a background clipped to the text, and about text over a second background that lies outside of the clip.
 
 ## 0.0.4 (2026-12-26)
 

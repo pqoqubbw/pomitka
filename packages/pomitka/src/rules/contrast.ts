@@ -62,6 +62,7 @@ import { crossedBy, openedNow } from "../core/crossed";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
 import { heldInside, pictureHeld, switchesPictures } from "../core/deferred";
+import { hidesBack } from "../core/depth";
 import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
@@ -2015,13 +2016,29 @@ const shadowsClipped = (
   return cut;
 };
 
+const showsClipped = (el: Element): boolean => {
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (textClipped(style)) {
+      return true;
+    }
+
+    if ((parseColor(style.backgroundColor)?.rgba.a ?? 0) >= 1) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
 const textReason = (
   el: Element,
   style: CSSStyleDeclaration,
   alpha: number,
   ctx: RuleContext
 ): string | null => {
-  if (INK.at === null && (alpha === 0 || textClipped(style))) {
+  if (INK.at === null && (alpha === 0 || (alpha < 1 && showsClipped(el)))) {
     return CLIPPED_REASON;
   }
 
@@ -17460,6 +17477,11 @@ const faintFrom = (el: Element | null): Faint =>
     : sliceIn("contrast:faint", el, () => {
         const above = faintFrom(parentOf(el));
         const style = getComputedStyle(el);
+
+        if (hidesBack(el, style)) {
+          return { left: 0, still: playingOn(el).length === 0 };
+        }
+
         const opacity = opacityOf(
           style.display === "contents",
           undefined,
@@ -18472,6 +18494,50 @@ const heldForFore = (el: Element, ctx: RuleContext): boolean => {
 const asked = (found: Finding | null): Finding | null =>
   found?.tier === "certain" ? unlaidOf(found) : found;
 
+const FAR_OFF = 5000;
+
+const PARKED: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const parkedAway = (el: Element): boolean => {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    const { left, position } = getComputedStyle(at);
+
+    if (PARKED.has(position) && leadingNumber(left) <= -FAR_OFF) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const crossOf = (a: DOMRect, b: DOMRect): DOMRect => {
+  const left = Math.max(a.left, b.left);
+  const top = Math.max(a.top, b.top);
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(0, Math.min(a.right, b.right) - left),
+    Math.max(0, Math.min(a.bottom, b.bottom) - top)
+  );
+};
+
+const farFromView = (el: Element, { reason }: Finding): boolean => {
+  const words = wordsRect(el);
+
+  return (
+    outOfReach(el, words, true) &&
+    (parkedAway(el) ||
+      (reason === COVERED_REASON &&
+        LAST.blocker !== null &&
+        outOfReach(
+          LAST.blocker,
+          crossOf(LAST.blocker.getBoundingClientRect(), words),
+          true
+        )))
+  );
+};
+
 const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
   letGo(el, ctx);
 
@@ -18485,7 +18551,7 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
     const found = checkNow(el, ctx);
 
     if (found?.tier !== "certain") {
-      return found;
+      return found === null || farFromView(el, found) ? null : found;
     }
 
     const later = movedBy(el, ctx);

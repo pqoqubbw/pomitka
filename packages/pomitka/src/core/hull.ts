@@ -1519,7 +1519,14 @@ const stackWithin = (
   return hull.length > MAX_COLORS ? null : hull;
 };
 
+const mixesText = ({ backgroundClip }: CSSStyleDeclaration): boolean => {
+  const clips = new Set(argsOfList(backgroundClip).map((clip) => clip.trim()));
+
+  return clips.size > 1 && clips.has("text");
+};
+
 const opaqueGradient = (style: CSSStyleDeclaration): boolean =>
+  !mixesText(style) &&
   argsOfList(style.backgroundImage).some((layer, index) => {
     const inner = GRADIENT_CALL.exec(layer)?.groups?.inner;
     const stops = inner === undefined ? null : stopsOf(inner);
@@ -1602,6 +1609,10 @@ const hullWith = (
   { box, text }: { box: DOMRect | null; text: DOMRect },
   bounded: boolean
 ): Rgba[] | null => {
+  if (mixesText(style)) {
+    return null;
+  }
+
   if (
     !argsOfList(style.backgroundBlendMode).every((mode) => mode === "normal")
   ) {
