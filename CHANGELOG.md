@@ -239,6 +239,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `clipped-text` no longer asks about lists and code editors that a script scrolls, or about text in a scroller inside the clipped box.
 - `hover-content` waits for the next Escape when the first one closed a menu or a dialog.
 - `aria-state-sync` accepts a slider with two axes, such as a color area, while its `aria-valuetext` still names `aria-valuenow`.
+- `role-allowed` asks once per table or list when every cell or item has the same unusual role. A React Aria table with 50 rows got 50 questions before.
 
 ## 0.0.4 (2026-12-26)
 

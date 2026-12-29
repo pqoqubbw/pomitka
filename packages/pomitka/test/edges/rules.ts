@@ -1428,6 +1428,25 @@ const VIEWPORT_FONT: readonly EdgeCase[] = [
 
 const ROLE_ALLOWED: readonly EdgeCase[] = [
   {
+    expect: {
+      "#a": "none",
+      "#b": "review",
+      "#c": "none",
+      "#d": "review",
+      "#e": "none",
+      "#f": "review",
+    },
+    html: '<table role="grid"><tr hidden><td id="a" role="cell">x</td></tr><tr><td id="b" role="cell"><table role="grid"><tr><td id="f" role="cell">x</td></tr></table></td><td id="c" role="cell">x</td><td id="d" role="rowheader">x</td></tr><tr><td id="e" role="rowheader">x</td></tr></table>',
+    name: "the same cell role through a grid (react-aria.adobe.com)",
+    why: "one question per role and table is enough, on the first cell people see",
+  },
+  {
+    expect: { "#a": "review", "#b": "none", "#c": "certain", "#d": "certain" },
+    html: '<ul><li id="a" role="menuitem">x</li><li id="b" role="menuitem">x</li></ul><dl><dt id="c" role="button">x</dt><dt id="d" role="button">x</dt></dl>',
+    name: "the same role through a list",
+    why: "one question per list, but every sure failure is reported",
+  },
+  {
     expect: { "#a": "certain" },
     html: '<button id="a" role="heading" aria-level="2">x</button>',
     name: "button as heading",

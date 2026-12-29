@@ -62,6 +62,8 @@ const HEADINGS: ReadonlySet<string> = new Set("h1 h2 h3 h4 h5 h6".split(" "));
 
 const LIST_TAGS: ReadonlySet<string> = new Set(["menu", "ol", "ul"]);
 
+const CELL_TAGS: ReadonlySet<string> = new Set(["td", "th", "tr"]);
+
 const TABLE_ROLES: ReadonlySet<string> = new Set(["grid", "table", "treegrid"]);
 
 const ROW_SPECS: Record<string, RowSpec> = {
@@ -332,6 +334,39 @@ const firstWidget = (el: Element, tag: string, table: Element): boolean => {
   );
 };
 
+const holderOf = (el: Element): Element | null => {
+  const tag = tagOf(el);
+
+  if (tag === "li") {
+    return parentOf(el);
+  }
+
+  return CELL_TAGS.has(tag) ? closestOf(el, "table") : null;
+};
+
+const repeats = (el: Element, role: string): boolean => {
+  const holder = holderOf(el);
+
+  if (holder === null) {
+    return false;
+  }
+
+  for (const twin of holder.querySelectorAll(
+    `${tagOf(el)}[role~="${CSS.escape(role)}" i]`
+  )) {
+    if (
+      holderOf(twin) === holder &&
+      declaredRole(twin) === role &&
+      !isAriaHidden(twin) &&
+      isRendered(twin)
+    ) {
+      return twin !== el;
+    }
+  }
+
+  return false;
+};
+
 const cellRow = (el: Element, tag: string): string | null => {
   const table = closestOf(el, "table");
 
@@ -497,6 +532,10 @@ const check = (el: Element): Finding | null => {
     tag: tag === "input" ? `input type=${inputType(el)}` : tag,
   };
   const reason = reasonFor(row, role, tokens, key);
+
+  if (reason !== null && repeats(el, role)) {
+    return null;
+  }
 
   return reason === null
     ? { data, rule: RULE_ID, tier: "certain" }
