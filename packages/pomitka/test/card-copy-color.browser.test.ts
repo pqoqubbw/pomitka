@@ -4,6 +4,7 @@ import { ratioText } from "../src/core/color";
 import {
   COVERED_LINE,
   COVERED_REASON,
+  MEDIA_REASON,
   ROUNDING_REASON,
   SCHEME_REASON,
 } from "../src/core/reasons";
@@ -57,8 +58,13 @@ const CASES: readonly Case[] = [
   },
   {
     at: "#a",
-    html: `<div style="background:url(/missing.png) #fff"><style>.p::placeholder { color: #ffffff; opacity: 1 }</style><input id="a" class="p" placeholder="search" style="background: transparent; color: #000000; ${FIELD}"></div>`,
-    line: "Text sits on an image or gradient",
+    html: '<input id="a" placeholder="search">',
+    line: "Text sits on an image",
+    made: {
+      data: { color: "#ffffff", need: 4.5, ratio: "?" },
+      reason: MEDIA_REASON,
+      tier: "review",
+    },
     rule: placeholderContrast,
     sheet: ["− [#ffffff] #ffffff", "// check the weakest spot by eye"],
     title: "Placeholder contrast unknown",
