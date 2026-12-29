@@ -72,6 +72,21 @@ const LISTS = "ul, ol, menu, dir, [role]";
 const CONTENT =
   "a[href], audio, button, canvas, hr, iframe, img, input, object, select, svg, textarea, video, [aria-label], [aria-labelledby], [role], [tabindex]";
 
+const ITEMS = "li, slot, [role~='listitem' i]";
+
+const TEXT = "#text";
+
+const WORDS = /[\p{L}\p{N}]/u;
+
+const holdsOnlyText = (el: Element): boolean =>
+  el.localName !== "menu" &&
+  el.querySelector(ITEMS) === null &&
+  [...el.childNodes].some(
+    (node) =>
+      node.nodeType === Node.TEXT_NODE && WORDS.test(node.nodeValue ?? "")
+  ) &&
+  el.checkVisibility({ checkVisibilityCSS: true });
+
 const isBlank = (el: Element): boolean =>
   !tagOf(el).includes("-") &&
   el.shadowRoot === null &&
@@ -224,7 +239,18 @@ const checkContainer = (el: Element): Finding | null => {
   }
 
   if (stray === undefined) {
-    return null;
+    return holdsOnlyText(el)
+      ? {
+          data: {
+            kind: "container",
+            problem: `text directly inside <${el.localName}>`,
+            role: "",
+            tag: TEXT,
+          },
+          rule: RULE_ID,
+          tier: "certain",
+        }
+      : null;
   }
 
   const data = {
@@ -329,6 +355,10 @@ const headline = (issue: Issue): string => {
       : "not inside a <ul> or <ol>";
   }
 
+  if (tagIn(issue) === TEXT) {
+    return "text isn't inside an <li>";
+  }
+
   return isWrapped(issue)
     ? "extra wrapper between it and its items"
     : `child <${tagIn(issue)}> isn't <li>`;
@@ -382,6 +412,17 @@ const card = (issue: Issue): CardCopy => {
 
   const tag = tagIn(issue);
 
+  if (tag === TEXT) {
+    return {
+      line: "Announced as a list with no items",
+      sheet: [
+        code("-", "<ul>…</ul>"),
+        code("+", ITEM_LIST),
+        note("or use a <p> or <div>"),
+      ],
+    };
+  }
+
   return {
     line: CHILD_LINES.get(issue.reason ?? "") ?? "Left out of the item count",
     sheet: [
@@ -400,7 +441,12 @@ const fix = (issue: Issue): Fix =>
         code: "<ul><li>…</li></ul>",
         text: "put the item directly inside a ul, ol or menu",
       }
-    : { text: "keep only li elements as direct children of the list" };
+    : {
+        text:
+          tagIn(issue) === TEXT
+            ? "put the text inside an li, or use a p or div instead of the list"
+            : "keep only li elements as direct children of the list",
+      };
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
