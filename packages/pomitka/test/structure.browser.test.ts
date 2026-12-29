@@ -23,6 +23,7 @@ const FIXTURE = `
     <ul><li>fine</li></ul>
     <ol data-expect="list:review"><div>stray</div><li>fine</li></ol>
     <ul data-expect="list:review"><div style="display:contents"><li data-expect="list:review">wrapped</li></div></ul>
+    <ul data-expect="list:review"><div style="display:contents">stray</div></ul>
     <div role="list"><li>aria list</li></div>
     <ul data-expect="list:certain">Rex Mizrach</ul>
     <ul>Loose <li>fine</li></ul>
