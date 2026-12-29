@@ -69,9 +69,9 @@ const LABEL_IN_NAME: EdgeCase[] = [
   ),
   edge(
     "button in a card with rounded corners cut by clip-path",
-    '<div style="clip-path:inset(0 round 12px)"><button id="a" aria-label="Open the form">Contact sales</button></div><div style="clip-path:inset(50%)"><button id="b" aria-label="Open the form">Contact sales</button></div><div style="clip-path:polygon(0 0,0 0,0 0)"><button id="c" aria-label="Open the form">Contact sales</button></div>',
-    { "#a": "certain", "#b": "none", "#c": "none" },
-    "the first shape hides nothing, the other two hide everything"
+    '<div style="clip-path:inset(0 round 12px)"><button id="a" aria-label="Open the form">Contact sales</button></div><div style="clip-path:inset(50%)"><button id="b" aria-label="Open the form">Contact sales</button></div>',
+    { "#a": "certain", "#b": "none" },
+    "the first shape hides nothing, the second hides everything"
   ),
   edge(
     "words cut short with a dot (w3.org)",

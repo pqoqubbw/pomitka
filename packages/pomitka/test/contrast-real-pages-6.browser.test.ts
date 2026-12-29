@@ -31,11 +31,31 @@ const folded = (slide: string, verdict: string): string => `
     ${row("")}
   </div>`;
 
-const chart = (color: string, spot: string, verdict: string): string => `
+const chart = (
+  color: string,
+  verdict: string,
+  spot: string,
+  defs = ""
+): string => `
   <div style="padding: 200px 0 0 200px; background: #fff">
     <p style="${TYPE}; color: ${color}" ${verdict}>Steven</p>
-    <div style="position: relative; width: 62px"><svg width="62" height="22" stroke="#00b67a" style="display: inline-block; overflow: visible"><filter id="glow"><feGaussianBlur stdDeviation="2"></feGaussianBlur></filter><path d="M0 11L62 11"></path><circle ${spot} r="3" filter="url(#glow)"></circle></svg></div>
+    <div style="position: relative; width: 62px">
+      <svg width="62" height="22" stroke="#00b67a" style="display: inline-block; overflow: visible">${defs}
+        <path d="M0 11L62 11"></path>${spot}
+      </svg>
+    </div>
   </div>`;
+
+const cursor = (at: string): string =>
+  `<circle ${at} r="3" style="mix-blend-mode: multiply; filter: drop-shadow(#007bff 0 0 4px)"></circle>`;
+
+const FAR = cursor('cx="-180" cy="-180"');
+
+const SHIFT =
+  '<filter id="shift" x="-200%" y="-200%" width="500%" height="500%"><feOffset dy="60"></feOffset></filter>';
+
+const TIP =
+  '<marker id="tip" markerWidth="1" markerHeight="1" overflow="visible" markerUnits="userSpaceOnUse"><rect width="200" height="60"></rect></marker>';
 
 const CASES: Record<string, string> = {
   "btit.nz: a share label clipped to one point is hidden": share(
@@ -53,18 +73,26 @@ const CASES: Record<string, string> = {
   ),
   "driving-tests.org: a chart parks its cursor far away": chart(
     "#999",
-    'cx="-180" cy="-180"',
-    FAILS
+    FAILS,
+    FAR
   ),
-  "driving-tests.org: text beside a chart passes": chart(
-    "#000",
-    'cx="-180" cy="-180"',
-    PASSES
-  ),
+  "driving-tests.org: text beside a chart passes": chart("#000", PASSES, FAR),
   "driving-tests.org: a cursor over the text counts": chart(
     "#000",
-    'cx="20" cy="-12"',
-    UNSURE
+    UNSURE,
+    cursor('cx="20" cy="-12"')
+  ),
+  "a far part whose filter paints over the text counts": chart(
+    "#fff",
+    UNSURE,
+    '<g filter="url(#shift)"><rect x="-20" y="-100" width="160" height="50"></rect></g>',
+    SHIFT
+  ),
+  "a far part whose marker paints over the text counts": chart(
+    "#fff",
+    UNSURE,
+    '<path d="M-10 -40L-9 -40" stroke="#000" marker-start="url(#tip)"></path>',
+    TIP
   ),
 };
 

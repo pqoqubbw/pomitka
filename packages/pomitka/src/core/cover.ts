@@ -588,6 +588,14 @@ const joinBoxes = (a: DOMRect, b: DOMRect): DOMRect => {
   );
 };
 
+const growBox = (box: DOMRect, by: number): DOMRect =>
+  new DOMRect(
+    box.left - by,
+    box.top - by,
+    box.width + by * 2,
+    box.height + by * 2
+  );
+
 const boxAround = ([first = new DOMRect(), ...rest]: DOMRect[]): DOMRect => {
   let box = first;
 
@@ -599,6 +607,27 @@ const boxAround = ([first = new DOMRect(), ...rest]: DOMRect[]): DOMRect => {
 };
 
 const MAX_LOOSE = 8;
+
+const hazeAround = (part: Element, svg: Element): number | null => {
+  const style = getComputedStyle(part);
+  let by = 0;
+
+  if (TIPS.some((name) => MARKED.test(style.getPropertyValue(name)))) {
+    return null;
+  }
+
+  for (let at: Element | null = part; at && at !== svg; at = at.parentElement) {
+    const { filter } = getComputedStyle(at);
+
+    if (filter.includes("url(")) {
+      return null;
+    }
+
+    by += filterSpill(filter).by * Math.max(1, scaleOf(at));
+  }
+
+  return by;
+};
 
 const drawnBoxes = (el: Element): DOMRect[] => {
   const own = el.getBoundingClientRect();
@@ -630,17 +659,13 @@ const drawnBoxes = (el: Element): DOMRect[] => {
     const pad = strokeReach(el, part, getComputedStyle(part));
 
     if (pad > 1 || !staysIn(box, own)) {
-      const reach = new DOMRect(
-        box.left - pad,
-        box.top - pad,
-        box.width + pad * 2,
-        box.height + pad * 2
-      );
+      const reach = growBox(box, pad);
+      const haze = missesBox(reach, main) ? hazeAround(part, el) : null;
 
-      if (missesBox(reach, main)) {
-        loose.push(reach);
-      } else {
+      if (haze === null) {
         main = joinBoxes(main, reach);
+      } else {
+        loose.push(growBox(reach, haze));
       }
     }
   }
