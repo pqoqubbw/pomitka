@@ -2007,6 +2007,13 @@ const sharesOnlyLine = (
   );
 };
 
+const DESCENT = 0.2;
+
+const dipOf = (host: Element, style: CSSStyleDeclaration): number =>
+  style.verticalAlign === "baseline"
+    ? leadingNumber(getComputedStyle(host).fontSize) * DESCENT
+    : 0;
+
 const trailsLine = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -2027,7 +2034,7 @@ const trailsLine = (
     style.translate !== "none" ||
     !style.width.endsWith("px") ||
     leadingNumber(style.marginTop) < 0 ||
-    leadingNumber(style.marginBottom) < 0
+    leadingNumber(style.marginBottom) < -dipOf(host, style)
   ) {
     return false;
   }
@@ -3517,13 +3524,17 @@ const leadsFrom = (
 ): boolean =>
   AT_START.has(align) || Math.abs(spanOf(sizes, gap) - gap - room) <= SLACK;
 
+const COUNTED_BACK = /^-\d/u;
+
+const WHOLE_LINE = /^\d+$/u;
+
+const reachesBack = (start: string, end: string): boolean =>
+  (COUNTED_BACK.test(start) || COUNTED_BACK.test(end)) &&
+  !(WHOLE_LINE.test(start) && end === "-1");
+
 const countsBack = (style: CSSStyleDeclaration): boolean =>
-  [
-    style.gridRowStart,
-    style.gridRowEnd,
-    style.gridColumnStart,
-    style.gridColumnEnd,
-  ].some((line) => line.includes("-"));
+  reachesBack(style.gridRowStart, style.gridRowEnd) ||
+  reachesBack(style.gridColumnStart, style.gridColumnEnd);
 
 const WIDEST = 100_000;
 
@@ -3539,6 +3550,86 @@ const spread = (
 
   return banded && start === "auto" && end === "auto"
     ? [-WIDEST, WIDEST * 2]
+    : null;
+};
+
+type Lined = Pick<
+  CSSStyleDeclaration,
+  "gridColumnEnd" | "gridColumnStart" | "gridRowEnd" | "gridRowStart"
+>;
+
+type Lines = { end: string; start: string };
+
+const linesNamed = (
+  areas: string,
+  { gridColumnEnd, gridColumnStart, gridRowEnd, gridRowStart }: Lined
+): { columns: Lines; rows: Lines } | null => {
+  const cells = [...areas.matchAll(/"(?<row>[^"]*)"/gu)].map((row) =>
+    (row.groups?.row ?? "").trim().split(SPACES)
+  );
+  const rows = cells.flatMap((row, index) =>
+    row.includes(gridRowStart) ? [index] : []
+  );
+  const [first] = rows;
+
+  if (
+    first === undefined ||
+    [gridColumnEnd, gridColumnStart, gridRowEnd].some(
+      (line) => line !== gridRowStart
+    )
+  ) {
+    return null;
+  }
+
+  const row = cells[first] ?? [];
+
+  return {
+    columns: {
+      end: String(row.lastIndexOf(gridRowStart) + 2),
+      start: String(row.indexOf(gridRowStart) + 1),
+    },
+    rows: {
+      end: String(first + rows.length + 1),
+      start: String(first + 1),
+    },
+  };
+};
+
+type Seat = {
+  align: readonly string[];
+  banded: boolean;
+  lines: Lines;
+  margin: number;
+  outer: number;
+  size: number;
+  tracks: Tracks;
+};
+
+const seatIn = ({
+  align,
+  banded,
+  lines: { end, start },
+  margin,
+  outer,
+  size,
+  tracks,
+}: Seat): [at: number, size: number] | null => {
+  const at = placeIn(start, end, tracks, outer);
+
+  if (align.every((value) => AT_START.has(value))) {
+    return spread(at, size, [start, end], banded);
+  }
+
+  if (!banded || at === null || margin < 0 || outer < size + margin) {
+    return null;
+  }
+
+  const from = Number(start);
+  const to = lineAfter(from, end, tracks.sizes.length + 1);
+  const area = spanOf(tracks.sizes.slice(from - 1, to - 1), tracks.gap);
+
+  return outer <= area - tracks.gap + SLACK
+    ? [at - margin, area - tracks.gap]
     : null;
 };
 
@@ -3559,12 +3650,6 @@ const gridRect = (
     [grid.columnGap, grid.rowGap].some((gap) => gap.endsWith("%")) ||
     scrollsNow(host, grid) ||
     [...host.children].some((kid) => countsBack(getComputedStyle(kid))) ||
-    ![
-      style.justifySelf,
-      style.alignSelf,
-      grid.justifyItems,
-      grid.alignItems,
-    ].every((value) => AT_START.has(value)) ||
     !leadsFrom(
       grid.justifyContent,
       columns,
@@ -3601,29 +3686,32 @@ const gridRect = (
 
   const width = outer("Width", ["Left", "Right"]);
   const height = outer("Height", ["Top", "Bottom"]);
+  const named = linesNamed(grid.gridTemplateAreas, style);
 
-  const x = spread(
-    placeIn(
-      style.gridColumnStart,
-      style.gridColumnEnd,
-      { gap: gapOf(grid.columnGap), sizes: columns },
-      width + px(style.marginLeft) + px(style.marginRight)
-    ),
-    width,
-    [style.gridColumnStart, style.gridColumnEnd],
-    banded
-  );
-  const y = spread(
-    placeIn(
-      style.gridRowStart,
-      style.gridRowEnd,
-      { gap: gapOf(grid.rowGap), sizes: rows },
-      height + px(style.marginTop) + px(style.marginBottom)
-    ),
-    height,
-    [style.gridRowStart, style.gridRowEnd],
-    banded
-  );
+  const x = seatIn({
+    align: [style.justifySelf, grid.justifyItems],
+    banded,
+    lines: named?.columns ?? {
+      end: style.gridColumnEnd,
+      start: style.gridColumnStart,
+    },
+    margin: px(style.marginLeft),
+    outer: width + px(style.marginLeft) + px(style.marginRight),
+    size: width,
+    tracks: { gap: gapOf(grid.columnGap), sizes: columns },
+  });
+  const y = seatIn({
+    align: [style.alignSelf, grid.alignItems],
+    banded,
+    lines: named?.rows ?? {
+      end: style.gridRowEnd,
+      start: style.gridRowStart,
+    },
+    margin: px(style.marginTop),
+    outer: height + px(style.marginTop) + px(style.marginBottom),
+    size: height,
+    tracks: { gap: gapOf(grid.rowGap), sizes: rows },
+  });
 
   return x === null || y === null
     ? null
@@ -6772,4 +6860,5 @@ export {
   dropsOf,
   shadowTones,
   visibleShadow,
+  sizeOfPseudo,
 };

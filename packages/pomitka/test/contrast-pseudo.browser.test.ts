@@ -321,7 +321,9 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "clipped:certain:",
-      `cross-edge:review:${spotOr("a pseudo-element paints over or under the text")}`,
+      ...(REPLAYS
+        ? []
+        : ["cross-edge:review:a pseudo-element paints over or under the text"]),
       "cross-faint:certain:",
       "direct:review:a pseudo-element paints over or under the text",
       "edge:certain:",

@@ -3,6 +3,7 @@ import { playingOn } from "./animated";
 import { clipRects, clipShare, clipsAway, insetRect } from "./clip";
 import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
+import { hidesBack } from "./depth";
 import { DOC } from "./doc";
 import { TOP_LAYER, clippedAway, tagOf, visuallyHidden } from "./dom";
 import {
@@ -2089,8 +2090,13 @@ const leftOut = (el: Element, ctx: RuleContext): boolean =>
   tagOf(el).startsWith("pomitka") ||
   matchesOf(el, FOREIGN);
 
-const skipsFlake = (el: Element, index: Index, ctx: RuleContext): boolean => {
-  const passes = passing(el, ctx) || snows(el, ctx);
+const skipsFlake = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  index: Index,
+  ctx: RuleContext
+): boolean => {
+  const passes = passing(el, ctx) || snows(el, ctx) || hidesBack(el, s);
 
   for (const part of passes ? el.querySelectorAll("*") : []) {
     index.orders.set(part, index.orders.size);
@@ -2155,7 +2161,7 @@ const visit = (
 
   index.orders.set(el, order);
 
-  if (skipsFlake(el, index, ctx)) {
+  if (skipsFlake(el, s, index, ctx)) {
     return null;
   }
 
@@ -5929,6 +5935,13 @@ const cutBy = (
 ): boolean =>
   shut(s) && missesBox(rect, box) && !(viewportFlow(node) && onScreen(rect));
 
+const cutBeside = (
+  s: CSSStyleDeclaration,
+  rect: DOMRect,
+  box: DOMRect
+): boolean =>
+  CLIPS.has(s.overflowX) && (rect.right <= box.left || rect.left >= box.right);
+
 type Halt = {
   clips: boolean;
   next: Halt | null;
@@ -5960,7 +5973,11 @@ const haltsFrom = (node: Element | null, free: Free): Halts =>
           : above;
       });
 
-const reachStop = (el: Element, text: DOMRect): Element | null => {
+const reachStop = (
+  el: Element,
+  text: DOMRect,
+  beside = false
+): Element | null => {
   const halts = haltsFrom(flatParentOf(el), freeOf("", getComputedStyle(el)));
 
   let rect = text;
@@ -5978,6 +5995,7 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
 
     if (SCROLLING.has(s.overflowX) || SCROLLING.has(s.overflowY)) {
       if (
+        (beside && cutBeside(s, rect, box)) ||
         beforeStart(node, s, rect, box) ||
         (!flipsDown(s) && aboveStop(sticky, rect, stopIn(node, s, box)))
       ) {
@@ -6003,8 +6021,8 @@ const reachStop = (el: Element, text: DOMRect): Element | null => {
     : null;
 };
 
-const outOfReach = (el: Element, text: DOMRect): boolean =>
-  reachStop(el, text) !== null;
+const outOfReach = (el: Element, text: DOMRect, beside = false): boolean =>
+  reachStop(el, text, beside) !== null;
 
 const pinnedRoots = (ctx: RuleContext): Element[] =>
   indexOf(ctx).pinned.map((pin) => pin.el);

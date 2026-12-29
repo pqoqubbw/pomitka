@@ -1,0 +1,351 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+import { settle } from "./settle";
+
+const FAILS = 'data-expect="contrast:certain"';
+
+const FAILS_IN_REPLAY = `${FAILS} data-expect-webkit="contrast:review"`;
+
+const PASSES = 'data-expect=""';
+
+const PASSES_IN_REPLAY = `${PASSES} data-expect-webkit="contrast:review"`;
+
+const UNSURE = 'data-expect="contrast:review"';
+
+const TYPE = "margin: 0; font: 14px/20px Arial";
+
+const card = (shade: string, verdict: string): string => `
+  <style>.card::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(transparent, ${shade}); }</style>
+  <div style="position: relative; overflow: hidden; width: 380px; height: 210px; border-radius: 8px">
+    <a class="card" href="#recipe">
+      <div style="position: relative; height: 210px; background: #fff"></div>
+      <div style="position: absolute; right: 0; bottom: 0; left: 0; z-index: 1; padding: 16px">
+        <h3 style="margin: 0; font: 700 18px/24px Arial; color: #fff" ${verdict}>Cooked once, eaten twice</h3>
+      </div>
+    </a>
+  </div>`;
+
+const arrow = (margin: string, verdict: string): string => `
+  <style>.arrow::before { content: ""; display: inline-block; box-sizing: border-box; width: 10px; height: 10px; border: 5px solid transparent; border-top-color: #000; margin: ${margin}; }</style>
+  <div style="width: 60px; background: #fff"><span class="arrow" style="${TYPE}; color: #000" ${verdict}>Stock Status</span></div>`;
+
+const footer = (
+  { line = "", wide = "" }: { line?: string; wide?: string },
+  color: string,
+  verdict: string
+): string => `
+  <style>
+    .grid { display: grid; grid-template: "logo menu" 35px "border border" 1px "copy copy" 20px / 120px 1fr; gap: 20px; width: 800px; padding: 30px 0; background: #fff; }
+    .grid::before { content: ""; grid-area: border; align-self: center; width: 100%; height: 1px; background: #000; ${line} }
+  </style>
+  <footer class="grid">
+    <i style="${wide}"></i>
+    <p style="${TYPE}; grid-area: menu; color: ${color}" ${verdict}>About us</p>
+  </footer>`;
+
+const WIDE = "grid-area: 3 / 1 / 4 / -1; height: 5px";
+
+const BACKWARDS = "grid-area: -8 / 1 / -7 / -1; height: 5px";
+
+const filled = (color: string, verdict: string): string => `
+  <div style="background: #fff"><span style="${TYPE}; color: ${color}; background: linear-gradient(90deg, #000, #111); background-clip: text; -webkit-background-clip: text" ${verdict}>Shop our bestsellers</span></div>`;
+
+const price = (line: string, color: string, verdict: string): string => `
+  <style>.price { position: relative; display: inline-block; } .price::after { content: ""; position: absolute; top: 50%; left: 0; width: 100%; ${line} }</style>
+  <div style="background: #fff"><span class="price" style="${TYPE}; color: ${color}" ${verdict}>29.90 EUR</span></div>`;
+
+const ICON =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Crect width='24' height='24'/%3E%3C/svg%3E";
+
+const preloaded = (box: string, verdict: string): string => `
+  <style>
+    .page::after { content: "loading" url("${ICON}"); position: absolute; top: 20px; left: 20px; color: #fff; ${box} }
+    .badge::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #fd0, #fe4 60%, #000); }
+  </style>
+  <div class="page" style="position: relative; background: #000">
+    <div class="badge" style="position: relative; width: 300px; height: 60px"><span style="${TYPE}; position: relative; color: #000" ${verdict}>Selling fast</span></div>
+  </div>`;
+
+const flipCard = (
+  turn: string,
+  front: string,
+  back: string,
+  side = ""
+): string => `
+  <style>@keyframes spin { to { transform: rotateY(360deg); } }</style>
+  <style>
+    .scene { position: relative; width: 200px; height: 120px; perspective: 1000px; }
+    .flip { position: relative; width: 200px; height: 120px; transform-style: preserve-3d; transform: ${turn}; }
+    .side { position: absolute; inset: 0; backface-visibility: hidden; background: #fff; ${side} }
+    .back { z-index: 2; background: #222; transform: rotateY(180deg); }
+  </style>
+  <div class="scene"><div class="flip">
+    <div class="side"><p style="${TYPE}; color: #aaa" ${front}>Night vision</p></div>
+    <div class="side back"><p style="${TYPE}; color: #333" ${back}>Range 300 m</p></div>
+  </div></div>`;
+
+const PANEL = `
+  <ul style="position: absolute; top: 0; right: 0; z-index: 10; width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden auto; background: #fff; transform: translateX(100%)">
+    <li style="${TYPE}; padding: 8px; background: #fff; color: #222" ${PASSES}>Back</li>
+  </ul>`;
+
+const DRAWERS = `
+  <header style="position: fixed; top: 0; left: 0; z-index: 20; width: 600px; height: 0">
+    <div style="position: relative; overflow: hidden auto; box-sizing: border-box; width: 300px; height: 200px; border: 1px solid #ddd; background: #fff">
+      ${PANEL}${PANEL}${PANEL}
+    </div>
+  </header>`;
+
+const CASES: Readonly<Record<string, readonly [name: string, html: string][]>> =
+  {
+    "aek365.org": [
+      [
+        "keeps quiet about menu labels parked far off the page",
+        `<style>.item::after { content: ""; position: absolute; inset: 0; background: conic-gradient(#fff, #000); }</style>
+        <div style="position: relative; height: 40px; background: #fff"><div style="position: absolute; top: 0; left: -9999px"><span class="item" style="${TYPE}; position: relative; color: #000" ${PASSES}>Opinions</span></div></div>`,
+      ],
+    ],
+    "bt.dk": [
+      [
+        "reads a headline as tall as the screen",
+        `<div style="position: relative; z-index: 0; width: 1200px; height: 300px"><div style="position: absolute; inset: 0; z-index: -1; background: #212121"></div><h1 style="margin: 0; font: 700 250px/260px Arial; color: #fff" ${PASSES_IN_REPLAY}>All gone</h1></div>`,
+      ],
+    ],
+    "cookidoo.de": [
+      ["reads a shade from an inline link", card("#000", PASSES_IN_REPLAY)],
+      ["fails a title on a pale shade", card("rgba(0, 0, 0, 0.2)", FAILS)],
+    ],
+    "meyson.fr": [
+      [
+        "reads a line drawn across an old price as a strikethrough",
+        price("height: 1px; background: #000", "#444", PASSES_IN_REPLAY),
+      ],
+      [
+        "reads a slanted line the same way",
+        price(
+          "height: 2px; background: #e00; transform: rotate(-10deg)",
+          "#444",
+          PASSES_IN_REPLAY
+        ),
+      ],
+      [
+        "still fails a pale old price",
+        price("height: 1px; background: #999", "#999", FAILS_IN_REPLAY),
+      ],
+      [
+        "asks about a line stretched into a bar",
+        price(
+          "height: 2px; background: #444; transform: scaleY(8)",
+          "#444",
+          UNSURE
+        ),
+      ],
+      [
+        "asks about a pale price behind two lines",
+        price(
+          "height: 2px; background: #fff; } .price::before { content: ''; position: absolute; top: calc(50% - 2px); left: 0; width: 100%; height: 2px; background: #fff;",
+          "#444",
+          UNSURE
+        ),
+      ],
+      ...["::before", "::after"].map((name): [string, string] => [
+        `reads a strikethrough drawn with ${name} next to an underline`,
+        `<style>
+          .was { position: relative; display: inline-block; }
+          .was::before, .was::after { content: ""; position: absolute; left: 0; width: 100%; bottom: 0; height: 1px; background: #ddd; }
+          .was${name} { bottom: auto; top: 50%; background: #444; }
+        </style>
+        <div style="background: #fff"><span class="was" style="${TYPE}; color: #444" ${PASSES_IN_REPLAY}>29.90 EUR</span></div>`,
+      ]),
+      [
+        "judges the side of a flip card that faces the reader",
+        flipCard("none", FAILS, PASSES),
+      ],
+      [
+        "judges the side that faces the reader when each side keeps its depth",
+        flipCard("none", FAILS, PASSES, "transform-style: preserve-3d;"),
+      ],
+      [
+        "judges the other side once the card is turned",
+        flipCard("rotateY(180deg)", PASSES, FAILS),
+      ],
+    ],
+    "oloapteekki.fi": [
+      ["keeps quiet about stacked drawers pushed out of their box", DRAWERS],
+    ],
+    "oralb.co.uk": [
+      [
+        "reads a solid text color over a background clipped to the text",
+        filled("#234", PASSES),
+      ],
+      ["fails a pale solid text color", filled("#999", FAILS)],
+      [
+        "fails a see-through color on its own opaque box inside a clipped background",
+        `<div style="background: #fff"><p style="${TYPE}; color: #000; background: linear-gradient(#000, #000); background-clip: text; -webkit-background-clip: text">Shop <span style="background: #fff; color: rgba(0, 0, 0, 0.3)" ${FAILS}>all</span></p></div>`,
+      ],
+      [
+        "asks about text over a second background outside of the clip",
+        `<div style="background: #fff"><p style="${TYPE}; color: #111; background: linear-gradient(90deg, #fff, #eee) text, linear-gradient(90deg, #000, #222) border-box" ${UNSURE}>Shop all</p></div>`,
+      ],
+      [
+        "asks about a see-through color inside a clipped background",
+        `<div style="background: #fff"><p style="${TYPE}; color: #000; background: linear-gradient(#000, #000); background-clip: text; -webkit-background-clip: text">Shop <span style="color: rgba(0, 0, 0, 0.3)" ${UNSURE}>all</span></p></div>`,
+      ],
+      [
+        "asks about a see-through text color",
+        filled("rgba(0, 0, 0, 0.4)", UNSURE),
+      ],
+    ],
+    "pensachi.com": [
+      [
+        "reads a label after an inline arrow that dips below the baseline",
+        arrow("0 10px -2px 0", PASSES),
+      ],
+      [
+        "asks about an arrow pulled into the next line",
+        arrow("0 10px -20px 0", UNSURE),
+      ],
+    ],
+    "smsticket.cz": [
+      [
+        "passes over a preload box without a size",
+        preloaded("width: 0; height: 0; overflow: hidden", PASSES_IN_REPLAY),
+      ],
+      [
+        "asks about a preload box that shows its content",
+        preloaded("width: 0; height: 0", UNSURE),
+      ],
+    ],
+    "well.pl": [
+      [
+        "finds a line in a named grid area",
+        footer({}, "#000", PASSES_IN_REPLAY),
+      ],
+      [
+        "fails a pale label beside the line",
+        footer({}, "#999", FAILS_IN_REPLAY),
+      ],
+      [
+        "allows an item that spans to the last line",
+        footer({ wide: WIDE }, "#000", PASSES_IN_REPLAY),
+      ],
+      [
+        "asks when an item is counted back past the first line",
+        footer({ wide: BACKWARDS }, "#000", UNSURE),
+      ],
+      [
+        "asks when the line is pulled out of its area",
+        footer({ line: "margin-top: -60px" }, "#000", UNSURE),
+      ],
+    ],
+  };
+
+const verdictsOf = (engine: Engine): string[] =>
+  [...engine.issues.values()].map(
+    ({ el, tier }) => `${el.textContent}:${tier}`
+  );
+
+describe("quiet pages", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  describe.each(Object.entries(CASES))("%s", (_site, cases) => {
+    it.each(cases)("%s", async (_name, html) => {
+      document.body.innerHTML = html;
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+  });
+
+  it("keeps the verdicts of a card a script turns", async () => {
+    document.body.innerHTML = flipCard("none", "", "");
+
+    const flip = document.querySelector<HTMLElement>(".flip");
+    const seen: string[][] = [];
+
+    for (const angle of [40, 140, 179, 320]) {
+      flip?.style.setProperty("transform", `rotateY(${angle}deg)`);
+      // eslint-disable-next-line no-await-in-loop
+      engine = await audit("aa", [contrast]);
+      // eslint-disable-next-line no-await-in-loop
+      await settle(engine);
+      seen.push(verdictsOf(engine));
+      engine.stop();
+    }
+
+    expect(new Set(seen.map((verdicts) => verdicts.join("|"))).size).toBe(1);
+    expect(seen[0]).toHaveLength(2);
+  });
+
+  it("keeps the verdicts of a card that never stops turning", async () => {
+    const seen: string[][] = [];
+
+    for (const delay of ["0s", "-1.6s"]) {
+      document.body.innerHTML = flipCard(
+        `none; animation: spin 4s linear ${delay} infinite`,
+        "",
+        ""
+      );
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+      seen.push(verdictsOf(engine));
+      engine.stop();
+    }
+
+    expect(seen[1]).toStrictEqual(seen[0]);
+    expect(seen[0]).toHaveLength(2);
+  });
+
+  it("keeps a question while a dialog locks the scroll", async () => {
+    document.body.innerHTML = `
+      <style>.item::after { content: ""; position: absolute; inset: 0; background: conic-gradient(#fff, #000); }</style>
+      <div style="height: 9000px"><span class="item" style="${TYPE}; position: relative; color: #000" ${UNSURE}>Opinions</span></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const open = mismatches(engine, "aa");
+
+    document.body.style.cssText = "position: fixed; top: -6000px";
+    await settle(engine);
+
+    const locked = mismatches(engine, "aa");
+
+    document.body.removeAttribute("style");
+
+    expect([open, locked]).toStrictEqual([[], []]);
+  });
+
+  it("fails the same slide wherever a script leaves the track", async () => {
+    document.body.innerHTML = `
+      <div class="track" style="overflow-x: hidden; width: 200px; height: 60px; background: #fff"><div style="display: flex; width: 400px">
+        <p style="${TYPE}; flex: 0 0 200px">Free returns</p>
+        <p style="${TYPE}; flex: 0 0 200px; color: #aaa" ${FAILS}>Free delivery</p>
+      </div></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const seen = [mismatches(engine, "aa")];
+
+    for (const left of [200, 0]) {
+      document.querySelector(".track")?.scrollTo({ behavior: "instant", left });
+      // eslint-disable-next-line no-await-in-loop
+      await settle(engine);
+      seen.push(mismatches(engine, "aa"));
+    }
+
+    expect(seen).toStrictEqual([[], [], []]);
+  });
+});
