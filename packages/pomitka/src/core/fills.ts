@@ -1200,6 +1200,10 @@ const sizeOfPseudo = (style: CSSStyleDeclaration): [number, number] => {
 };
 
 const offsetIn = (token: string, size: number): number => {
+  if (token.startsWith("calc(")) {
+    return positionOf(token, size) ?? Number.NaN;
+  }
+
   if (token.endsWith("%")) {
     return (leadingNumber(token) * size) / 100;
   }
@@ -1219,7 +1223,7 @@ const placedShift = (style: CSSStyleDeclaration): Shift | null => {
   }
 
   const [width, height] = sizeOfPseudo(style);
-  const [x = "0px", y = "0px", z = "0px"] = style.translate.split(" ");
+  const [x = "0px", y = "0px", z = "0px"] = wordsOf(style.translate);
   const [a, b, c, d, e, f] = shift;
   const moves: Shift = [
     a,

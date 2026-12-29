@@ -61,6 +61,13 @@ const SHIFT =
 const TIP =
   '<marker id="tip" markerWidth="1" markerHeight="1" overflow="visible" markerUnits="userSpaceOnUse"><rect width="200" height="60"></rect></marker>';
 
+const dotted = (gap: number, verdict: string): string => `
+  <style>#tab { position: relative; } #tab::before { content: ""; position: absolute; left: 0; top: 10px; width: 8px; height: 8px; translate: calc(-100% - 16px) -50%; background: #ccc; }</style>
+  <div style="display: flex; gap: ${gap}px; padding: 20px; background: #000">
+    <p style="${TYPE}; position: relative; z-index: 1; color: #fff" ${verdict}>Consulting</p>
+    <span id="tab" style="${TYPE}; color: #fff">Tab</span>
+  </div>`;
+
 const CASES: Record<string, string> = {
   "btit.nz: a share label clipped to one point is hidden": share(
     "polygon(0px 0px, 0px 0px, 0px 0px)",
@@ -128,6 +135,11 @@ const CASES: Record<string, string> = {
     UNSURE,
     `${cursor('cx="20" cy="-180" id="dot"')}<animate href="#dot" attributeName="cy" from="-180" to="0" dur="60s"></animate>`
   ),
+  "accenture.com: a dot beside its tab stays clear of other text": dotted(
+    60,
+    PASSES
+  ),
+  "accenture.com: a dot moved under other text counts": dotted(0, UNSURE),
   "a filter on the chart itself that moves a far part counts": chart(
     "#fff",
     UNSURE,

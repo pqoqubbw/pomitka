@@ -175,6 +175,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks nothing about text below the edge of a folded section until the section opens.
 - A part of an inline SVG that lies far from the rest, such as a hidden chart cursor, no longer counts as cover for the text in between.
 - `non-text-contrast` asks about an icon font glyph with an outline (`-webkit-text-stroke`) in another color instead of failing it by its fill.
+- A pseudo-element moved by `translate: calc()` counts as cover only where it lands, not across the whole page.
 
 ## 0.0.4 (2026-12-26)
 
