@@ -38,6 +38,7 @@ import {
   inkOver,
   outOfReach,
   pageSides,
+  getsPast,
   paintedPseudos,
   reachStop,
   shutBox,
@@ -98,6 +99,7 @@ import {
   blendsAlone,
   fillsUnder,
   scrollsAway,
+  seenFrom,
   imageMisses,
   imagesSized,
   inertFilter,
@@ -141,6 +143,7 @@ import type {
   Look,
   Maybe,
   Painted,
+  Ridden,
   Tint,
   Tones,
   Halo,
@@ -2526,7 +2529,12 @@ const pseudoFills = (
   {
     current,
     raw,
-  }: { current: () => DOMRect | null; raw: () => DOMRect | null },
+    stops,
+  }: {
+    current: () => DOMRect | null;
+    raw: () => DOMRect | null;
+    stops: readonly Ridden[];
+  },
   ctx: RuleContext,
   floor: number
 ): Painted | null | undefined => {
@@ -2566,8 +2574,10 @@ const pseudoFills = (
   }
 
   if (
-    steps.some(
-      (step, at) =>
+    steps.some((step, at) => {
+      const near = seenFrom(stops, at) ?? text;
+
+      return (
         step.look?.aside === true &&
         steps
           .slice(0, at)
@@ -2576,22 +2586,23 @@ const pseudoFills = (
               outOfFlow(below.style, step.style) ||
               pullsBack(below.style, step.style)
           ) &&
-        !staysInItem(steps[at - 1]?.node, step.node, [text]) &&
+        !staysInItem(steps[at - 1]?.node, step.node, [near]) &&
         !(
           steps.slice(0, at).every((below) => solidStep(below.style)) &&
           behindFloor(step.node, floor < at ? steps[floor] : undefined)
         ) &&
-        (intersects(rectOf(step.node, ctx), text) ||
-          PSEUDOS.some((pseudo) => standsOver(step.node, pseudo, text))) &&
+        (intersects(rectOf(step.node, ctx), near) ||
+          PSEUDOS.some((pseudo) => standsOver(step.node, pseudo, near))) &&
         !(
           still &&
           !steps.slice(0, at).some((below) => pinsAt(below.style)) &&
-          !PSEUDOS.some((pseudo) => standsOver(step.node, pseudo, text)) &&
+          !PSEUDOS.some((pseudo) => standsOver(step.node, pseudo, near)) &&
           !pseudoHalos(step.node).some((halo) =>
-            haloBounds(halo).some((rect) => intersects(rect, text))
+            haloBounds(halo).some((rect) => intersects(rect, near))
           )
         )
-    )
+      );
+    })
   ) {
     return null;
   }
@@ -2610,6 +2621,7 @@ const pseudoFills = (
             ),
         {
           raw: inner === undefined || upright(inner.node) ? raw() : null,
+          stops,
           text,
         },
         floor
@@ -4817,6 +4829,22 @@ const allEchoes = (
   ...(text === SAMPLED ? [] : sheetEchoes(chain, known, ctx)),
 ];
 
+const sameSpot = (a: DOMRect, b: DOMRect): boolean =>
+  a.left === b.left &&
+  a.top === b.top &&
+  a.width === b.width &&
+  a.height === b.height;
+
+const stopOn = (
+  at: number,
+  layer: Layer,
+  seen: DOMRect | null,
+  next: DOMRect | null
+): Ridden[] =>
+  layer.scrolls && seen !== null && next !== null && !sameSpot(seen, next)
+    ? [{ at, rect: seen }]
+    : [];
+
 const walkWith = (
   chain: Element[],
   text: TextBox,
@@ -4841,6 +4869,7 @@ const walkWith = (
   const back: Back[] = [];
   const bare = new Set<number>();
   const insets: Maybe[] = [];
+  const stops: Ridden[] = [];
   const scrollers: Scrollers = { x: null, y: null };
   let free: Free = "";
   let port: DOMRect | null = null;
@@ -4879,6 +4908,8 @@ const walkWith = (
       if (step === null) {
         return null;
       }
+
+      stops.push(...stopOn(at, layer, seen, step.rect));
 
       if (step.hidden) {
         return {
@@ -4941,7 +4972,7 @@ const walkWith = (
 
   const painted = pseudoFills(
     chain,
-    { current, raw: () => boxOf(text) },
+    { current, raw: () => boxOf(text), stops },
     ctx,
     floor
   );
@@ -12556,7 +12587,7 @@ const barePseudos = (node: Element, ctx: RuleContext): boolean =>
     );
   });
 
-const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
+const heldByOthers = (whole: Judge, ctx: RuleContext): Harmless => {
   const beside = noted(holdsBeside({ ...whole, pile: newPile() }, ctx));
 
   return (node, style, shadow, away, spill, at) => {
@@ -12596,6 +12627,16 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
 
     return beside(node, style, shadow, away, spill, at);
   };
+};
+
+const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
+  const holds = heldByOthers(whole, ctx);
+
+  return whole.fails
+    ? (node, style, shadow, away, spill, at) =>
+        (at !== undefined && getsPast(node, whole.el, whole.text, ctx)) ||
+        holds(node, style, shadow, away, spill, at)
+    : holds;
 };
 
 const SAME_BOX = 0.5;
@@ -18021,9 +18062,18 @@ const meetsLater = (el: Element, ctx: RuleContext): boolean =>
 const drawsNothing = (node: Element): boolean =>
   (tagOf(node) === "canvas" || !MEDIA.has(tagOf(node))) &&
   !paintsBox(getComputedStyle(node)) &&
-  PSEUDOS.every((pseudo) =>
-    NO_CONTENT.has(getComputedStyle(node, pseudo).content)
-  );
+  PSEUDOS.every((pseudo) => {
+    const style = getComputedStyle(node, pseudo);
+
+    return (
+      NO_CONTENT.has(style.content) || (wordless(style) && !paintsBox(style))
+    );
+  });
+
+const drawsNone = (node: Element): boolean =>
+  !HUMAN_TEXT.test(node.textContent ?? "") &&
+  drawsNothing(node) &&
+  [...node.querySelectorAll("*")].every(drawsNothing);
 
 const fillsParent = (node: Element, ctx: RuleContext): boolean => {
   const parent = flatParentOf(node);
@@ -18043,10 +18093,38 @@ const isSlot = (node: Element, ctx: RuleContext): boolean => {
     (style.aspectRatio !== "auto" || fillsParent(node, ctx)) &&
     (style.zIndex === "auto" || style.zIndex === "0") &&
     style.visibility === "visible" &&
-    !HUMAN_TEXT.test(node.textContent ?? "") &&
-    drawsNothing(node) &&
-    [...node.querySelectorAll("*")].every(drawsNothing)
+    drawsNone(node)
   );
+};
+
+const isFrame = (node: Element): boolean => {
+  const { aspectRatio, position, visibility } = getComputedStyle(node);
+
+  return (
+    SLOTS.has(node.localName) &&
+    (position === "static" || position === "relative") &&
+    aspectRatio !== "auto" &&
+    visibility === "visible"
+  );
+};
+
+const newFrames = (): Map<Element, readonly Element[]> => new Map();
+
+const framesIn = (parent: Element, ctx: RuleContext): readonly Element[] => {
+  const known = ctx.pass("contrast:frames", newFrames);
+  const frames =
+    known.get(parent) ??
+    (isStubbed(parent)
+      ? []
+      : [...parent.children]
+          .filter(drawsNone)
+          .flatMap((node) =>
+            [node, ...node.querySelectorAll("*")].filter(isFrame)
+          ));
+
+  known.set(parent, frames);
+
+  return frames;
 };
 
 const slotsIn = (parent: Element, ctx: RuleContext): readonly Element[] => {
@@ -18178,10 +18256,11 @@ const mayGetPicture = (
     }
 
     if (
+      dim &&
       tagOf(slot) !== "canvas" &&
       getComputedStyle(slot).aspectRatio !== "auto"
     ) {
-      return dim;
+      return true;
     }
 
     const tone = bareTone(slot, wordsRect(el), painters, ctx);
@@ -18210,7 +18289,10 @@ const mayGetPicture = (
 
     if (
       parent !== null &&
-      slotsIn(parent, ctx).some(
+      [
+        ...slotsIn(parent, ctx),
+        ...(style.position === "absolute" ? framesIn(parent, ctx) : []),
+      ].some(
         (slot) =>
           precedes(slot, at) &&
           boxHolds(rectOf(slot, ctx), rect) &&

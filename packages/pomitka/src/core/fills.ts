@@ -6201,7 +6201,7 @@ const place = (
 type Placed = {
   fill: Fill;
   at: number;
-  seen?: DOMRect;
+  seen?: DOMRect | undefined;
   slot: number | null;
 };
 
@@ -6281,7 +6281,16 @@ const clipBoxOf = (node: Element, style: CSSStyleDeclaration): DOMRect => {
   );
 };
 
-type Spot = { text: DOMRect; raw: DOMRect | null };
+type Ridden = { at: number; rect: DOMRect };
+
+type Spot = {
+  text: DOMRect;
+  raw: DOMRect | null;
+  stops: readonly Ridden[];
+};
+
+const seenFrom = (stops: readonly Ridden[], at: number): DOMRect | undefined =>
+  stops.find((stop) => stop.at > at)?.rect;
 
 type Rest = DOMRect | false | null;
 
@@ -6466,6 +6475,7 @@ const placedOf = (
 
   for (const [at, step] of indexed(steps)) {
     const { look } = step;
+    const near = seenFrom(seen.stops, at);
 
     for (const fill of topFirst(look?.fills ?? [])) {
       const slot = slotOf(fill, steps, {
@@ -6489,8 +6499,10 @@ const placedOf = (
         } else if (pinnedMeets(fill, slot, steps, { rest, text })) {
           return null;
         }
-      } else if (fill.pinned || reaches(fill, steps, at, text)) {
+      } else if (fill.pinned) {
         out.push({ at, fill, slot });
+      } else if (reaches(fill, steps, at, near ?? text)) {
+        out.push({ at, fill, seen: near, slot });
       }
     }
   }
@@ -6580,7 +6592,7 @@ const opaqueFloor = (placed: readonly Placed[], text: DOMRect): number => {
   for (const item of placed) {
     const { slot } = item;
 
-    if (slot !== null && isFloor(item, text)) {
+    if (slot !== null && isFloor(item, item.seen ?? text)) {
       floor = Math.min(floor, slot);
     }
   }
@@ -6612,10 +6624,11 @@ const tintsHold = (
 
 const fillsUnder = (
   steps: readonly Step[],
-  { raw, text }: Spot,
+  spot: Spot,
   solid: number
 ): Painted | null => {
-  const found = placedOf(steps, { raw, text }, solid);
+  const { text } = spot;
+  const found = placedOf(steps, spot, solid);
 
   if (found === null) {
     return null;
@@ -6659,6 +6672,7 @@ const fillsUnder = (
 };
 
 export type {
+  Ridden,
   Halo,
   Fill,
   Free,
@@ -6690,6 +6704,7 @@ export {
   FAR,
   fillsUnder,
   scrollsAway,
+  seenFrom,
   collapsed,
   filterDrops,
   filterSpill,

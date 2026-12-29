@@ -1852,7 +1852,7 @@ describe("pages seen without an element registry", () => {
 
     expect(
       snapshot(engine).map((row) => row.split(":").slice(0, 3).join(":"))
-    ).toStrictEqual(["dark:contrast:review", "light:contrast:review"]);
+    ).toStrictEqual(["dark:contrast:review", "light:contrast:certain"]);
   });
 
   it("gives the same contrast issues from any start scroll on a page with a custom tag", async () => {

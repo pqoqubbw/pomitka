@@ -828,3 +828,73 @@ describe("contrast over a background a clip still hides", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });
+
+const HUES = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="4" fill="#123"/><rect y="4" width="8" height="4" fill="#fed"/></svg>')}`;
+
+const banner = (css: string): string =>
+  `<div style="position: fixed; left: 300px; ${css}"><img src="${HUES}" alt="" style="display: block; width: 100%; height: 100%"></div>`;
+
+const passing = (layers: string, top: string, want: string): string => `
+  <div style="position: relative; width: 600px; height: 800vh; background: #fff; font: 14px/20px Arial">
+    ${layers}
+    <p style="position: absolute; left: 320px; top: ${top}; margin: 0; color: #999" data-expect="contrast:${want}">Cookies</p>
+    <p style="position: absolute; left: 400px; top: ${top}; margin: 0; color: #444" data-expect="contrast:review">Personal data</p>
+  </div>`;
+
+describe("contrast of text that scrolls past a fixed layer under it", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    scrollTo(0, 0);
+    reset();
+  });
+
+  it.each([
+    [
+      "expres.cz a pinned banner leaves the footer link alone on white",
+      passing(
+        banner("top: 20px; width: 200px; height: 30vh"),
+        "300vh",
+        "certain"
+      ),
+    ],
+    [
+      "a banner as tall as the window never lets go of the text",
+      passing(banner("top: 0; width: 200px; height: 100vh"), "300vh", "review"),
+    ],
+    [
+      "a picture that fills most of the window",
+      passing(banner("inset: 0 0 20vh"), "300vh", "review"),
+    ],
+    [
+      "a second fixed layer takes the rest of the window",
+      passing(
+        `${banner("top: 0; width: 200px; height: 60vh")}${banner("top: 60vh; width: 200px; height: 40vh")}`,
+        "300vh",
+        "review"
+      ),
+    ],
+    [
+      "text that starts over the banner and leaves with the page",
+      passing(banner("top: 0; width: 200px; height: 30vh"), "10vh", "review"),
+    ],
+  ])("%s", async (_name, html) => {
+    document.body.innerHTML = html;
+    engine = await audit("aa", [contrast]);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    scrollTo(0, innerHeight * 2.9);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    scrollTo(0, innerHeight * 2.5);
+    await replayed(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

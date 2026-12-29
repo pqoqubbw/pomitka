@@ -4820,19 +4820,41 @@ const clipsPast = (
   );
 };
 
+const heldBy = (free: Free, style: CSSStyleDeclaration): boolean =>
+  free === "" || (style.display !== "contents" && holds(free, style));
+
+const leaksFrom = (free: Free, from: Element, scene: Scene): boolean => {
+  for (
+    let at: Element | null = from;
+    at && !(scene.open && at === scene.scope);
+    at = at === scene.scope ? null : flatParentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+
+    if (heldBy(free, style)) {
+      return false;
+    }
+
+    const group = isolates(at) ? scene.nodes.get(at) : undefined;
+
+    if (group !== undefined && clipsPast(group, style, scene)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const cutsKid = (
   { veils }: Node,
-  held: boolean,
+  free: Free,
   parent: Node,
   style: CSSStyleDeclaration,
   scene: Scene
 ): boolean =>
-  (!held && clipsPast(parent, style, scene)) ||
+  leaksFrom(free, parent.el, scene) ||
   (veils.some(({ passed }) => passed.includes(parent.el)) &&
     clipsKids(parent, style));
-
-const heldBy = (free: Free, style: CSSStyleDeclaration): boolean =>
-  free === "" || (style.display !== "contents" && holds(free, style));
 
 const offColumn = ({ el, style }: Node, scene: Scene): boolean => {
   const column = columnFill(el, scene.ctx);
@@ -5190,7 +5212,7 @@ const planted = (scene: Scene, el: Element): Node | null => {
       if (
         parent === null ||
         (paintsBox(s) && sinksUnder(el, at)) ||
-        cutsKid(node, held, parent, s, scene)
+        cutsKid(node, free, parent, s, scene)
       ) {
         scene.ok = false;
 
