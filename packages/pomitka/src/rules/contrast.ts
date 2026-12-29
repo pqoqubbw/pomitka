@@ -1,5 +1,6 @@
 import { buttonText } from "../core/accname";
 import { playingOn } from "../core/animated";
+import { wakeOnLoad, wakeOnShown } from "../core/awaited";
 import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
 import { clipsAway } from "../core/clip";
@@ -290,8 +291,6 @@ import {
   glidesOver,
   turnedRange,
   wakeAtRest,
-  wakeOnLoad,
-  wakeOnShown,
 } from "../core/replay";
 import type { Outcome, Spot, Witness } from "../core/replay";
 import {
@@ -478,6 +477,9 @@ const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
 
 const LAZY_REASON =
   "the browser has not laid out its section yet, so its background may change";
+
+const GROWTH_REASON =
+  "an image that has not loaded yet may move it to another part of its background";
 
 const SLOT_REASON =
   "the text can hardly be seen over an empty box, so a picture may still load there";
@@ -17994,6 +17996,97 @@ const steadyUnder = (
   );
 };
 
+const heightSet = (el: Element): boolean =>
+  typeof el.computedStyleMap === "function" &&
+  PIXELS.test(String(el.computedStyleMap().get("height")));
+
+const LOOSE_HEIGHT = /^(?:contents|inline|table.*)$/u;
+
+const holdsSize = (el: Element): boolean => {
+  const { aspectRatio, display, overflowY, position } = getComputedStyle(el);
+
+  return (
+    OUT_OF_FLOW.has(position) ||
+    (aspectRatio !== "auto" && overflowY !== "visible") ||
+    (!LOOSE_HEIGHT.test(display) && heightSet(el))
+  );
+};
+
+const lacksHeight = (img: HTMLImageElement): boolean =>
+  img.height <= STAND_IN ||
+  (typeof img.computedStyleMap === "function" &&
+    getComputedStyle(img).display !== "inline" &&
+    String(img.computedStyleMap().get("height")) === "auto");
+
+const waitsForSource = (img: HTMLImageElement): boolean =>
+  !img.complete ||
+  (img.currentSrc === "" || img.currentSrc.startsWith("data:")
+    ? namesSource(img) ||
+      (img.parentElement?.localName === "picture" &&
+        [...img.parentElement.children].some(namesSource))
+    : false);
+
+const mayGrow = (img: HTMLImageElement): boolean =>
+  waitsForSource(img) &&
+  Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN &&
+  img.getClientRects().length > 0 &&
+  lacksHeight(img) &&
+  getComputedStyle(img).aspectRatio === "auto" &&
+  !OUT_OF_FLOW.has(getComputedStyle(img).position);
+
+const holderOf = (img: Element): Element | null => {
+  for (let at = flatParentOf(img); at !== null; at = flatParentOf(at)) {
+    if (holdsSize(at)) {
+      return at;
+    }
+  }
+
+  return null;
+};
+
+type Growing = ReadonlyMap<HTMLImageElement, Element | null>;
+
+const newGrowing = (): Map<Node, Growing> => new Map();
+
+const growingIn = (root: Node, ctx: RuleContext): Growing => {
+  const known = ctx.pass("contrast:growing", newGrowing);
+  const growing =
+    known.get(root) ??
+    new Map(
+      isRoot(root)
+        ? [...root.querySelectorAll("img")]
+            .filter(mayGrow)
+            .map((img) => [img, holderOf(img)])
+        : []
+    );
+
+  known.set(root, growing);
+
+  return growing;
+};
+
+const pusherOf = (el: Element, ctx: RuleContext): Element | null => {
+  const root = el.getRootNode();
+  const growing = growingIn(root, ctx);
+
+  if (growing.size === 0) {
+    return null;
+  }
+
+  const boxes = picturesOf(el, ctx);
+
+  for (const [img, holder] of growing) {
+    if (
+      (holder === null || holdsFlat(holder, el)) &&
+      boxes.some((box) => box.getRootNode() !== root || box.contains(img))
+    ) {
+      return img;
+    }
+  }
+
+  return null;
+};
+
 type Later = { beside: boolean; sections: readonly Element[] };
 
 const NOT_LATER: Later = { beside: false, sections: [] };
@@ -18408,6 +18501,14 @@ const checkLaid = (el: Element, ctx: RuleContext): Finding | null => {
       return asked(found);
     }
 
+    const pusher = pusherOf(el, ctx);
+
+    if (pusher !== null && !failsAnywhere(el, ctx)) {
+      wakeOnLoad(pusher, el, ctx);
+
+      return { ...found, reason: GROWTH_REASON, tier: "review" };
+    }
+
     const holder = unlaidFill(el, ctx);
 
     if (holder !== null) {
@@ -18633,6 +18734,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
   [LAZY_REASON]: "Its section is not laid out yet",
+  [GROWTH_REASON]: "An image that loads may move it",
   [SLOT_REASON]: "A picture may still load under it",
   [FAINT_REASON]: "It is almost faded out",
   [SCHEME_REASON]: "The background follows the color scheme",

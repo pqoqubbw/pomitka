@@ -402,6 +402,271 @@ describe("contrast in a section the browser has not laid out yet", () => {
     expect(seen).toStrictEqual([["t:certain"], ["t:certain"], ["t:certain"]]);
   });
 
+  const SKY =
+    "background: linear-gradient(rgb(0, 196, 255) 10%, rgb(0, 79, 153) 92%)";
+  const HEADING = `<h2 id="t" style="margin: 0; font: 32px/40px Arial; color: ${WHITE}">Your child's learning success</h2>`;
+  const HERO = `<section style="padding: 60px 40px 200px; ${SKY}">PICTURE${HEADING}</section>`;
+  const FULL_WIDTH = "display: block; width: 400px";
+
+  const withImage = async (page: string, look: string): Promise<string[][]> => {
+    const key = `photo-late-${crypto.randomUUID()}-png`;
+
+    document.body.innerHTML = page.replace(
+      "PICTURE",
+      `<img alt="" src="/__pomitka/hold/${key}" style="${look}">`
+    );
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const before = tiers();
+
+    await fetch(`/__pomitka/release/${key}`);
+    await document.querySelector("img")?.decode();
+    await twoFrames();
+    await settle(engine);
+
+    return [before, tiers()];
+  };
+
+  it.each<[string, string, string]>([
+    ["on its own (abcmouse.com)", "PICTURE", FULL_WIDTH],
+    [
+      "in a row that scrolls sideways",
+      '<div style="display: flex; overflow-x: auto">PICTURE</div>',
+      FULL_WIDTH,
+    ],
+    [
+      "with a border and padding",
+      "PICTURE",
+      `${FULL_WIDTH}; padding: 4px; border: 1px solid`,
+    ],
+    [
+      "in a link whose height has no effect",
+      '<a href="#x" style="height: 20px">PICTURE</a>',
+      FULL_WIDTH,
+    ],
+    ["hidden until it loads", "PICTURE", `${FULL_WIDTH}; visibility: hidden`],
+  ])(
+    "asks about a white heading on a gradient while an image above it has no height yet, then passes it: %s",
+    async (_, box, look) => {
+      await expect(
+        withImage(HERO.replace("PICTURE", box), look)
+      ).resolves.toStrictEqual([["t:review"], []]);
+    }
+  );
+
+  it.each<[string, (img: Element) => void]>([
+    [
+      "is removed",
+      (img) => {
+        img.remove();
+      },
+    ],
+    [
+      "goes with its wrapper",
+      (img) => {
+        img.parentElement?.replaceChildren();
+      },
+    ],
+    [
+      "moves out of the gradient",
+      (img) => {
+        document.body.append(img);
+      },
+    ],
+    [
+      "loses its address",
+      (img) => {
+        img.removeAttribute("src");
+      },
+    ],
+    [
+      "fails to load",
+      (img) => {
+        img.setAttribute("src", "data:image/png,broken");
+      },
+    ],
+  ])(
+    "asks about a white heading while an image above it loads, then fails it when the image %s",
+    async (_, change) => {
+      const key = `photo-gone-${crypto.randomUUID()}-png`;
+
+      document.body.innerHTML = HERO.replace(
+        "PICTURE",
+        `<div><div><img alt="" src="/__pomitka/hold/${key}" style="${FULL_WIDTH}"></div></div>`
+      );
+
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      const before = tiers();
+
+      for (const img of document.querySelectorAll("img")) {
+        change(img);
+      }
+
+      await twoFrames();
+      await settle(engine);
+
+      await fetch(`/__pomitka/release/${key}`);
+
+      expect([before, tiers()]).toStrictEqual([
+        ["t:review"],
+        [REPLAYS ? "t:certain" : "t:review"],
+      ]);
+    }
+  );
+
+  const LAZY_IMAGE = `<img class="lazyload" alt="" data-src="/photo.png" style="${FULL_WIDTH}">`;
+
+  it.each<[string, string]>([
+    ["right above it", HERO.replace("PICTURE", LAZY_IMAGE)],
+    [
+      "that shows a pixel for now",
+      HERO.replace(
+        "PICTURE",
+        LAZY_IMAGE.replace(
+          "data-src",
+          'src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-src'
+        ).replace("width: 400px", "max-width: 100%")
+      ),
+    ],
+    [
+      "in a picture",
+      HERO.replace(
+        "PICTURE",
+        `<picture><source data-srcset="/photo.webp">${LAZY_IMAGE.replace('data-src="/photo.png"', "")}</picture>`
+      ),
+    ],
+    [
+      "in one panel with it that fills a section of fixed height",
+      `<section style="position: relative; height: 600px; ${SKY}"><div style="position: absolute; inset: 0; padding: 60px 40px">${LAZY_IMAGE}${HEADING}</div></section>`,
+    ],
+    [
+      "below it in a section that centers both",
+      `<section style="display: flex; flex-direction: column; justify-content: center; height: 600px; background: linear-gradient(rgb(0, 79, 153) 25%, rgb(0, 196, 255) 45%)">${HEADING}${LAZY_IMAGE}</section>`,
+    ],
+  ])(
+    "asks about a white heading while a lazy script has not set the address of an image %s",
+    async (_, page) => {
+      document.body.innerHTML = page;
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect(tiers()).toStrictEqual(["t:review"]);
+    }
+  );
+
+  it("fails a white heading once the image a lazy script loads above it is broken", async () => {
+    document.body.innerHTML = HERO.replace("PICTURE", LAZY_IMAGE);
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const before = tiers();
+
+    document
+      .querySelector("img")
+      ?.setAttribute("src", "/__pomitka/none/photo.png");
+
+    await expect
+      .poll(async () => {
+        await engine?.flushNow();
+
+        return [before, tiers()];
+      })
+      .toStrictEqual([["t:review"], [REPLAYS ? "t:certain" : "t:review"]]);
+  });
+
+  it("wakes two engines that wait for the same image", async () => {
+    document.body.innerHTML = HERO.replace("PICTURE", LAZY_IMAGE);
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const second = await audit("aa", [contrast]);
+
+    await settle(second);
+    document.querySelector("img")?.remove();
+    await twoFrames();
+    await settle(engine);
+    await settle(second);
+
+    const seen = [engine, second].map((run) =>
+      [...run.issues.values()].map(({ tier }) => tier)
+    );
+
+    second.stop();
+
+    const last = REPLAYS ? "certain" : "review";
+
+    expect(seen).toStrictEqual([[last], [last]]);
+  });
+
+  it.each<[string, string, string]>([
+    [
+      "an image that keeps its room",
+      HERO,
+      `${FULL_WIDTH}; aspect-ratio: 40 / 1`,
+    ],
+    [
+      "an inline image with a height from a stylesheet",
+      `<style>img { height: 3px } section { line-height: 0 }</style>${HERO}`,
+      "width: 10px",
+    ],
+    [
+      "an image that fills a box with a ratio",
+      HERO.replace(
+        "PICTURE",
+        '<div style="aspect-ratio: 40 / 1; width: 400px">PICTURE</div>'
+      ),
+      "display: block; width: 100%; height: 100%; object-fit: cover",
+    ],
+    [
+      "an image out of the flow",
+      HERO,
+      "position: absolute; width: 20px; right: 0; top: 0",
+    ],
+    [
+      "an image outside the gradient",
+      `${HERO.replace("PICTURE", "")}<div>PICTURE</div>`,
+      FULL_WIDTH,
+    ],
+    [
+      "an image in a box of fixed height away from the text",
+      HERO.replace("PICTURE", '<div style="height: 2px">PICTURE</div>'),
+      "display: block; width: 10px",
+    ],
+    [
+      "gray words on a light layer",
+      `<style>.c { position: relative } .c::before { content: ""; position: absolute; inset: 0; background: linear-gradient(white, rgb(244, 244, 244)) } .c > * { position: relative }</style><div class="c">PICTURE<p id="t" style="color: rgb(187, 187, 187)">Gray words</p></div>`,
+      FULL_WIDTH,
+    ],
+    [
+      "every tone too light",
+      HERO.replace(
+        SKY,
+        "background: linear-gradient(white, rgb(240, 240, 240))"
+      ),
+      FULL_WIDTH,
+    ],
+    [
+      "one plain color",
+      HERO.replace(SKY, "background: rgb(0, 196, 255)"),
+      FULL_WIDTH,
+    ],
+  ])(
+    "fails a white heading at once while an image loads: %s",
+    async (_, page, look) => {
+      const styled = !page.includes(SKY) && !page.includes("::before");
+      const tier = REPLAYS || styled ? "t:certain" : "t:review";
+
+      await expect(withImage(page, look)).resolves.toStrictEqual([
+        [tier],
+        [tier],
+      ]);
+    }
+  );
+
   it("fails light words above a section on screen that a decoration hangs out of", async () => {
     document.body.innerHTML = `<div style="position: relative; background: linear-gradient(rgb(255, 255, 255), rgb(241, 245, 249))">${WORDS}
       <section style="position: relative; content-visibility: auto; contain-intrinsic-size: auto 600px"><div style="height: 600px"></div><div style="position: absolute; bottom: -120px; width: 300px; height: 300px"></div></section></div>`;

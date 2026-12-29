@@ -1,6 +1,6 @@
 import type { Finding, RuleContext } from "../types";
+import { nudged } from "./awaited";
 import { flatParentOf } from "./el";
-import { nudged } from "./replay";
 
 type Seen = {
   found: Finding;
