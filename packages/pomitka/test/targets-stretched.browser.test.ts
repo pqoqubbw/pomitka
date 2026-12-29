@@ -1,0 +1,55 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { target } from "../src/rules/target";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const STYLES = `<style>
+  .row { position: relative; width: 240px; height: 40px }
+  .row a { font: 14px/16px sans-serif; display: inline-block; height: 16px }
+  .over::before { content: ""; position: absolute; inset: 0 }
+</style>`;
+
+const row = (attributes: string, { box = "", more = "" } = {}): string =>
+  `<div class="row" role="menuitem" tabindex="-1" style="${box}"><div style="overflow: hidden"><a href="/card" ${attributes}>Card</a></div>${more}</div>`;
+
+const AROUND = 'data-expect="target:review"';
+
+describe("target size of stretched links", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it.each([
+    [
+      "takes the row a pseudo-element stretches the link over (naiveui.com)",
+      row('class="over"') + row('class="over"'),
+    ],
+    ["asks about a link inside a larger target", row(AROUND)],
+    [
+      "asks when the stretched area lets clicks through",
+      `<style>.off::before { pointer-events: none }</style>${row(`class="over off" ${AROUND}`)}`,
+    ],
+    [
+      "asks when the row cuts the stretched area",
+      row(`class="over" ${AROUND}`, { box: "height: 16px; overflow: hidden" }),
+    ],
+    [
+      "fails a small button whose pseudo-element only paints inside it",
+      '<style>.dot::after { content: ""; position: absolute; inset: 0; background: #ddd }</style><button class="dot" data-expect="target:certain" aria-label="Mute" style="position: relative; width: 12px; height: 12px; border: 0; padding: 0"></button><button aria-label="Play" style="width: 30px; height: 30px; border: 0; padding: 0"></button>',
+    ],
+    [
+      "asks when a turned pseudo-element may reach past the button",
+      '<style>.dot::after { content: ""; position: absolute; inset: -20px; transform: rotate(10deg) }</style><button class="dot" data-expect="target:review" aria-label="Mute" style="position: relative; width: 12px; height: 12px; border: 0; padding: 0"></button><button aria-label="Play" style="width: 30px; height: 30px; border: 0; padding: 0"></button>',
+    ],
+  ])("%s", async (_name, html) => {
+    document.body.innerHTML = STYLES + html;
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

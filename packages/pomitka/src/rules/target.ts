@@ -29,6 +29,7 @@ import {
   nextSiblingOf,
   parentOf,
 } from "../core/el";
+import { reachOfPseudo } from "../core/fills";
 import { escapeOf, holds } from "../core/holds";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
 import { recheckLater } from "../core/later";
@@ -1893,16 +1894,85 @@ const looksUnstyled = (el: Element): boolean => {
   );
 };
 
-const enlargedByPseudo = (el: Element): boolean =>
-  (["::before", "::after"] as const).some((pseudo) => {
+const cutToClips = (el: Element, area: DOMRect): Box => {
+  let { bottom, left, right, top } = area;
+  let escape = "absolute";
+
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    const style = getComputedStyle(node);
+
+    if (!holds(escape, style)) {
+      continue;
+    }
+
+    if (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY)) {
+      break;
+    }
+
+    escape = escapeOf(style);
+
+    if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+      const rect = node.getBoundingClientRect();
+
+      bottom = Math.min(bottom, rect.bottom);
+      left = Math.max(left, rect.left);
+      right = Math.min(right, rect.right);
+      top = Math.max(top, rect.top);
+    }
+  }
+
+  return { h: bottom - top, w: right - left, x: left, y: top };
+};
+
+const UNTURNED = ["clip-path", "filter", "rotate", "scale", "transform"];
+
+const takesClicks = (style: CSSStyleDeclaration): boolean =>
+  style.content !== "none" &&
+  style.content !== "normal" &&
+  style.display !== "none" &&
+  style.position === "absolute" &&
+  style.pointerEvents !== "none";
+
+const pseudoAreas = (el: Element): (Box | null)[] =>
+  (["::before", "::after"] as const).flatMap((pseudo) => {
     const style = getComputedStyle(el, pseudo);
 
-    return (
-      style.content !== "none" &&
-      style.content !== "normal" &&
-      style.position === "absolute"
-    );
+    if (!takesClicks(style)) {
+      return [];
+    }
+
+    const known =
+      style.visibility === "visible" &&
+      !style.zIndex.startsWith("-") &&
+      UNTURNED.every((name) => style.getPropertyValue(name) === "none");
+
+    return [
+      known ? cutToClips(el, reachOfPseudo(el, "absolute", style)) : null,
+    ];
   });
+
+const holdsArea = (outer: Box, inner: Box): boolean =>
+  outer.x <= inner.x + ROUND &&
+  outer.y <= inner.y + ROUND &&
+  outer.x + outer.w >= inner.x + inner.w - ROUND &&
+  outer.y + outer.h >= inner.y + inner.h - ROUND;
+
+const areaOf = (el: Element): Box => {
+  const { height, width, x, y } = el.getBoundingClientRect();
+
+  return { h: height, w: width, x, y };
+};
+
+const enlargedByPseudo = (el: Element): boolean =>
+  pseudoAreas(el).some((area) => area === null || !holdsArea(areaOf(el), area));
+
+const spreadsOver = (el: Element, limit: number): boolean =>
+  pseudoAreas(el).some(
+    (area) =>
+      area !== null &&
+      Math.min(area.w, area.h) >= limit - ROUND &&
+      holdsArea(area, areaOf(el))
+  );
 
 const mayEnlarge = (el: Element, ctx: RuleContext): boolean =>
   tagOf(el).includes("-") || el.shadowRoot !== null || mayHavePseudos(el, ctx);
@@ -2829,7 +2899,11 @@ const decide = (
 
   const text = inlineText(t.el, blocks);
 
-  if (text.same >= TEXT_MIN || nativeDefault(t)) {
+  if (
+    text.same >= TEXT_MIN ||
+    nativeDefault(t) ||
+    (mayHavePseudos(t.el, ctx) && spreadsOver(t.el, limit) && clearOf(t, ctx))
+  ) {
     return null;
   }
 
