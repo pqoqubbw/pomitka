@@ -414,6 +414,85 @@ describe("live hover content check", () => {
       .toStrictEqual(["trigger:hover-content:review:dismissible"]);
   });
 
+  it.each([
+    {
+      content: "<span></span>",
+      name: "a ripple without words (material.angular.dev)",
+    },
+    {
+      content: '<label for="trigger">more about this</label>',
+      name: "a floating label (vuetifyjs.com)",
+    },
+    {
+      content: "<div>more about this</div>",
+      name: "a row that arrives far away (rsuitejs.com)",
+      place: "left: 300px; top: 300px; width: 90px; height: 40px",
+    },
+    {
+      content: "<div>more about this</div>",
+      name: "words that arrive over a hidden backdrop (gluestack.io)",
+      trigger:
+        '<div id="trigger" aria-hidden="true" tabindex="-1" style="position: absolute; left: 0; top: 0; width: 90px; height: 24px"></div>',
+    },
+    {
+      content: "<div>more about this</div>",
+      name: "words that arrive while the pointer is on a wrapper (mantine.dev)",
+      trigger:
+        '<div id="trigger" style="position: absolute; left: 0; top: 0; width: 300px; height: 24px"><button style="margin-left: 200px">Copy</button></div>',
+    },
+    {
+      content: "<div>more about this</div>",
+      name: "a menu that a press opens (rsuitejs.com)",
+      opens: "pointerdown",
+    },
+  ])(
+    "does not count $name as hover content",
+    async ({
+      content,
+      opens = "pointerenter",
+      place = TIP_STYLE,
+      trigger = TRIGGER,
+    }) => {
+      const current = await run(
+        `${PAGE}${trigger}<p style="position: absolute; left: 300px; top: 300px; margin: 0">far words</p>`
+      );
+
+      element("#trigger").addEventListener(
+        opens,
+        () => {
+          const host = document.createElement("div");
+
+          host.innerHTML = content;
+
+          const shown = host.firstElementChild;
+
+          if (shown !== null) {
+            shown.id = "shown";
+            shown.setAttribute("style", `position: absolute; ${place}`);
+            document.body.append(shown);
+          }
+        },
+        { once: true }
+      );
+
+      await userEvent.hover(element("#trigger"), {
+        position: { x: 10, y: 10 },
+      });
+
+      if (opens === "pointerdown") {
+        await userEvent.click(element("#trigger"));
+      }
+
+      await wait(NOTICED_MS);
+      await userEvent.keyboard("{Escape}");
+      await wait(AFTER_DISMISS_MS);
+      await current.flushNow();
+
+      expect(element("#shown").isConnected).toBe(true);
+      expect(findings(current)).toStrictEqual([]);
+    }
+  );
+
   it("does not take the main content as the trigger when the header slides back in (mui.com)", async () => {
     const current = await run(
       `<div id="main" tabindex="-1" style="height: 400px"><h1>Base concepts</h1>${PAGE}</div>`

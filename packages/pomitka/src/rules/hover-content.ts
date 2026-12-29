@@ -1,5 +1,11 @@
 import { DOC } from "../core/doc";
-import { boxedBy, describe, isInvisible, tagOf } from "../core/dom";
+import {
+  boxedBy,
+  describe,
+  isAriaHidden,
+  isInvisible,
+  tagOf,
+} from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { paintsBox } from "../core/fills";
 import { note } from "../core/sheet";
@@ -62,6 +68,19 @@ const DWELL_MS = 300;
 const PATH_SLACK = 8;
 
 const MIN_SIZE = 4;
+
+const NEAR = 96;
+
+const KEPT_KEYS: ReadonlySet<string> = new Set([
+  "Alt",
+  "Control",
+  "Escape",
+  "Meta",
+  "Shift",
+  "Tab",
+]);
+
+const NON_SPACE = /\S/u;
 
 const PSEUDOS = ["::before", "::after"] as const;
 
@@ -257,6 +276,29 @@ const holdsPage = (el: Element): boolean =>
   tagOf(el) === "body" ||
   (matchesOf(el, UNREACHED) &&
     (matchesOf(el, PAGE_PARTS) || el.querySelector(PAGE_PARTS) !== null));
+
+const speaks = (content: Element): boolean =>
+  NON_SPACE.test(content.textContent ?? "") ||
+  matchesOf(content, TEXT_OR_MEDIA) ||
+  content.querySelector(TEXT_OR_MEDIA) !== null ||
+  content.shadowRoot !== null ||
+  content.querySelector("*:not(:defined), slot") !== null;
+
+const wraps = (el: Element): boolean =>
+  !matchesOf(el, TRIGGER) && el.querySelector(TRIGGER) !== null;
+
+const gapOf = (a: Box, b: Box): number =>
+  Math.max(
+    a.left - b.right,
+    b.left - a.right,
+    a.top - b.bottom,
+    b.top - a.bottom
+  );
+
+const belongs = (content: Element, trigger: Element): boolean =>
+  !matchesOf(content, "label") &&
+  speaks(content) &&
+  gapOf(boxOf(content), trigger.getBoundingClientRect()) <= NEAR;
 
 const triggerOf = (el: Element): Element => {
   const trigger = closestOf(el, TRIGGER);
@@ -530,6 +572,8 @@ const watch = (ctx: LiveContext): (() => void) => {
     if (
       !content ||
       holdsPage(current.trigger) ||
+      wraps(current.trigger) ||
+      isAriaHidden(current.trigger) ||
       shown.has(content) ||
       ctx.isOwn(content) ||
       content.contains(current.trigger) ||
@@ -557,6 +601,10 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
 
     pending.delete(node);
+
+    if (!tooltip && !belongs(content, current.trigger)) {
+      return;
+    }
 
     shown.set(content, {
       arriving: false,
@@ -825,6 +873,19 @@ const watch = (ctx: LiveContext): (() => void) => {
       (layer) => !item.content.contains(layer) && isShowing(layer)
     );
 
+  const disarm = (): void => {
+    armed = null;
+    pending.clear();
+  };
+
+  const press = ctx.guard((event: PointerEvent): void => {
+    if (event.isTrusted) {
+      disarm();
+    }
+
+    interrupt(event);
+  });
+
   const dismissCheck = ctx.guard((item: Shown, layers: Element[]): void => {
     if (
       layers.some((layer) => !isShowing(layer) || !matchesOf(layer, LAYERS)) ||
@@ -854,6 +915,10 @@ const watch = (ctx: LiveContext): (() => void) => {
           }, DISMISS_MS);
         }
       }
+    }
+
+    if (!KEPT_KEYS.has(event.key)) {
+      disarm();
     }
 
     interrupt(event);
@@ -904,7 +969,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
   DOC.addEventListener(ctx.doc, "pointermove", onMove, capture);
   DOC.addEventListener(ctx.doc, "pointerover", onOver, capture);
-  DOC.addEventListener(ctx.doc, "pointerdown", interrupt, capture);
+  DOC.addEventListener(ctx.doc, "pointerdown", press, capture);
   DOC.addEventListener(ctx.doc, "wheel", interrupt, capture);
   DOC.addEventListener(ctx.doc, "keydown", onKey, true);
   DOC.addEventListener(ctx.doc, "transitionend", onMotionEnd, capture);
@@ -918,7 +983,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   return () => {
     DOC.removeEventListener(ctx.doc, "pointermove", onMove, capture);
     DOC.removeEventListener(ctx.doc, "pointerover", onOver, capture);
-    DOC.removeEventListener(ctx.doc, "pointerdown", interrupt, capture);
+    DOC.removeEventListener(ctx.doc, "pointerdown", press, capture);
     DOC.removeEventListener(ctx.doc, "wheel", interrupt, capture);
     DOC.removeEventListener(ctx.doc, "keydown", onKey, true);
     DOC.removeEventListener(ctx.doc, "transitionend", onMotionEnd, capture);

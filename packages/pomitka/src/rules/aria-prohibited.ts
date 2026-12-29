@@ -171,9 +171,7 @@ const labelFinding = (el: Element): Finding | null => {
     return null;
   }
 
-  return unnamedLandmark(el)
-    ? null
-    : { data, rule: RULE_ID, tier: "certain" };
+  return unnamedLandmark(el) ? null : { data, rule: RULE_ID, tier: "certain" };
 };
 
 const roledescriptionFinding = (el: Element): Finding | null => {

@@ -237,7 +237,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `non-text-contrast` judges a checkbox, radio button or switch that its only child draws, and passes a radio button or a rating star whose own icon is clear. It asked about each filled star of Ark UI and Chakra UI and each selected radio button of MUI.
 - `contrast` asks fewer questions on pages with photos behind the whole layout: 7 instead of about 1,870 on Headless UI's listbox page. It reads only the part of a sticky or screened photo that can pass behind a text, judges scrolling code by the photos behind its own box, ignores column lines that stay clear of the text, and checks the first row of a table with shared borders.
 - `clipped-text` no longer asks about lists and code editors that a script scrolls, or about text in a scroller inside the clipped box.
-- `hover-content` waits for the next Escape when the first one closed a menu or a dialog.
+- `hover-content` waits for the next Escape when the first one closed a menu or a dialog. It no longer counts ripples, floating labels, things that appear far from the pointer or menus opened by a press as hover content.
 - `aria-state-sync` accepts a slider with two axes, such as a color area, while its `aria-valuetext` still names `aria-valuenow`.
 - `role-allowed` asks once per table or list when every cell or item has the same unusual role. A React Aria table with 50 rows got 50 questions before.
 - `aria-prohibited` stays quiet about the label of a region without a name, because `container-name` already reports it.
