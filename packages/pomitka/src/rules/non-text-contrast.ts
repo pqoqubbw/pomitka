@@ -89,6 +89,7 @@ import {
   unloadedUnder,
   svgMisses,
   IMAGE_REASON,
+  linesAside,
   walkChain,
   soleFill,
   spreadOf,
@@ -908,18 +909,33 @@ const addPart = (
 
 const UNMOVED = ["transform", "translate", "rotate", "scale"] as const;
 
-const sitsInside = (host: Element, style: CSSStyleDeclaration): boolean =>
-  style.position === "absolute" &&
+const drawnWhole = (style: CSSStyleDeclaration): boolean =>
   style.opacity === "1" &&
   style.clipPath === "none" &&
   (style.maskImage === "" || style.maskImage === "none") &&
-  getComputedStyle(host).position !== "static" &&
   UNMOVED.every((name) => style[name] === "none") &&
   SIDES.every(
-    (side) =>
-      leadingNumber(style.getPropertyValue(side)) >= 0 &&
-      leadingNumber(style.getPropertyValue(`margin-${side}`)) === 0
+    (side) => leadingNumber(style.getPropertyValue(`margin-${side}`)) === 0
   );
+
+const flowsInside = (host: Element, style: CSSStyleDeclaration): boolean => {
+  const own = getComputedStyle(host);
+
+  return (
+    style.position === "static" &&
+    style.float === "none" &&
+    !paintsBox(own) &&
+    leadingNumber(style.width) <= leadingNumber(own.width) &&
+    leadingNumber(style.height) <= leadingNumber(own.height)
+  );
+};
+
+const sitsInside = (host: Element, style: CSSStyleDeclaration): boolean =>
+  drawnWhole(style) &&
+  (flowsInside(host, style) ||
+    (style.position === "absolute" &&
+      getComputedStyle(host).position !== "static" &&
+      SIDES.every((side) => leadingNumber(style.getPropertyValue(side)) >= 0)));
 
 const sheer = (style: CSSStyleDeclaration): boolean =>
   visibleShadow(style.boxShadow) ||
@@ -2447,8 +2463,18 @@ const sameBackUnder =
     { plate, rect }: { plate: Element | null; rect: DOMRect },
     ctx: RuleContext
   ): Harmless =>
-  (node, style, shadow, away, spill) => {
+  (node, style, shadow, away, spill, at) => {
     if (underPlate(node, style, plate)) {
+      return true;
+    }
+
+    if (
+      !shadow &&
+      !away &&
+      spill === undefined &&
+      at === undefined &&
+      linesAside(node, style, el, rect, ctx)
+    ) {
       return true;
     }
 
@@ -3346,7 +3372,9 @@ const judged = (
     ? (look.cues.length > 0 ? 1 : 0) +
         Math.max(pseudos.depth, children.depth) >=
       2
-    : kind === "box" && pseudos.depth > 0 && !children.present) &&
+    : kind === "box" &&
+      (pseudos.depth > 0 || (pseudos.present && look.cues.length > 0)) &&
+      !children.present) &&
   Math.max(pseudos.outer, children.outer) < NEED &&
   Math.max(pseudos.best, children.best) <= NEED - MARGIN &&
   contentOf(visual, ctx).kind === "empty";
@@ -3675,6 +3703,54 @@ const graphicChoice = (
     : review(REASONS.children, found.data ?? {});
 };
 
+const shellOf = (visual: Element, ctx: RuleContext): Rgba | null => {
+  const [style, ...others] = mayHavePseudos(visual, ctx)
+    ? PSEUDOS.map((pseudo) => getComputedStyle(visual, pseudo)).filter(
+        ({ content, display }) =>
+          content !== "none" && content !== "normal" && display !== "none"
+      )
+    : [];
+
+  if (
+    style === undefined ||
+    others.length > 0 ||
+    style.visibility !== "visible" ||
+    style.backgroundImage !== "none" ||
+    style.backgroundClip === "text" ||
+    !unfiltered(style) ||
+    !sitsInside(visual, style)
+  ) {
+    return null;
+  }
+
+  const fill = rgbaOf(style.backgroundColor);
+
+  return fill?.a === 1 ? fill : null;
+};
+
+const onShell = (
+  visual: Element,
+  graphic: Graphic,
+  { scene }: Worst,
+  ctx: RuleContext
+): Finding | "clear" | null => {
+  const shell = shellOf(visual, ctx);
+  const color = paintOf(graphic, ctx)?.color ?? null;
+
+  if (shell === null || color === null || opacityOf(graphic.el, null) !== 1) {
+    return null;
+  }
+
+  const seen = blend(color, shell);
+  const ratio = contrastRatio(seen, shell);
+
+  if (ratio < NEED) {
+    return review(REASONS.mark, measured("mark", seen, shell, ratio, "icon"));
+  }
+
+  return contrastRatio(shell, scene.outside) >= NEED ? "clear" : null;
+};
+
 const choiceFinding = (
   owner: Element,
   visual: Element,
@@ -3708,7 +3784,12 @@ const choiceFinding = (
     const content = contentOf(visual, ctx);
 
     if (content.kind === "graphic") {
-      return graphicChoice(owner, visual, content.graphic, role, ctx);
+      const { graphic } = content;
+      const found = onShell(visual, graphic, worst, ctx);
+
+      return found === "clear"
+        ? null
+        : (found ?? graphicChoice(owner, visual, graphic, role, ctx));
     }
   }
 

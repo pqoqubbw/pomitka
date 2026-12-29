@@ -19709,6 +19709,7 @@ export {
   IMAGE_REASON,
   hullLayers,
   headlineOf,
+  linesAside,
   isLarge,
   DISABLED_CLASS,
   DISABLED_MARK,

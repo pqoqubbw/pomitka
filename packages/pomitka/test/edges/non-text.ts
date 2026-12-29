@@ -2082,6 +2082,14 @@ const pseudoBox = (before: string, after = "content:none", own = ""): string =>
     `<style>#t{position:relative;display:block;width:20px;height:20px;${own}}#t::before{content:"";position:absolute;inset:0;${before}}#t::after{${after}}</style><span role="checkbox" id="t" tabindex="0" aria-checked="false" aria-label="Pack"></span>`
   );
 
+const CHECK =
+  '<svg width="9" height="9" viewBox="0 0 9 9" fill="#fff" style="position:absolute"><path d="M8 1 4 8 1 5l1-1 2 2 3-6z"></path></svg>';
+
+const flowBox = (before: string, inside = ""): string =>
+  page(
+    `<style>#t{all:unset;display:flex;align-items:center;justify-content:center;position:relative;width:16px;height:20px}#t::before{content:"";display:block;width:16px;height:16px;border-radius:4px;${before}}</style><button role="checkbox" id="t" aria-checked="${String(inside !== "")}" aria-label="Pack">${inside}</button>`
+  );
+
 const DRAWN_BOXES: readonly EdgeCase[] = [
   {
     expect: { "#t": "certain" },
@@ -2134,6 +2142,56 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
     ),
     name: "a border image on the box",
     why: "the image paints over the border color",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: pseudoBox(
+      "inset:0;box-shadow:0 1px rgba(0,0,0,.04)",
+      "content:none",
+      "border:1px solid #e5e5e5;background:#fff;"
+    ),
+    name: "coss.com checkbox whose pseudo-element only adds a soft shadow",
+    why: "the border is 1.25:1 and the shadow is fainter still",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `${pseudoBox("inset:0", "content:none", "border:1px solid #e5e5e5;background:#fff;")}<style>.g::before,.g::after{content:"";position:absolute;top:0;bottom:0;width:1px;background:#ddd}.g::before{left:-3px}.g::after{right:-3px}</style><div class="g" style="position:absolute;inset:0;z-index:45;pointer-events:none"></div>`,
+    name: "coss.com checkbox on a page with guide lines in a layer above",
+    why: "the layer paints nothing but two lines far from the box",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: flowBox(
+      "background:rgba(255,255,255,.85);box-shadow:rgba(0,6,46,.196) 0 0 0 1px inset"
+    ),
+    name: "radix themes checkbox drawn by a pseudo-element in the flow",
+    why: "the ring is 1.5:1 on white and the host paints nothing",
+  },
+  {
+    expect: { "#t": "review" },
+    html: flowBox(
+      "background:rgba(255,255,255,.85);box-shadow:rgba(0,6,46,.196) 0 0 0 1px inset;margin-left:30px"
+    ),
+    name: "a pseudo-element pushed out of the checkbox by a margin",
+    why: "it lies over whatever is beside the box",
+  },
+  {
+    expect: { "#t": "none" },
+    html: flowBox("background:#3e63dd", CHECK),
+    name: "radix themes checked checkbox with a white check on a blue fill",
+    why: "the fill is 5.1:1 on the page and the check 5.1:1 on the fill",
+  },
+  {
+    expect: { "#t": "review" },
+    html: flowBox("background:#3e63dd", CHECK.replace("#fff", "#30a46c")),
+    name: "a green check on a blue pseudo-element",
+    why: "the box is clear, but the check barely shows on it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: flowBox("background:#ffe629", CHECK),
+    name: "a white check on a yellow pseudo-element",
+    why: "neither the box nor the check reaches 3:1",
   },
 ];
 
