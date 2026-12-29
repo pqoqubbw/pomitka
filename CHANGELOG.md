@@ -221,6 +221,11 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` passes see-through text and layers whose stated colors add up to the needed ratio. It asked about many of them because the screen rounds each blended color.
 - `non-text-contrast` and `placeholder-contrast` wait while a layer dims the page. `contrast` asks once about that layer, also when screen readers skip it, and icons and placeholders get their answer when it closes.
 - `field-boundary` skips the invisible field that lies over the boxes of a one-time code.
+- `contrast` also asks once about a shade that is `position: absolute` and covers the whole page. The dialogs of gluestack.io used to get more than 300 questions each.
+- `contrast` ignores a `transform` on an inline `::before` or `::after`, because browsers don't apply it there. Docusaurus shifts the arrows of its page links that way.
+- `status-message` no longer takes new page content for a toast when the whole page sits in a fixed container. A toast in such a container is still found.
+- `name` fails an icon button without a name that shows up only on hover. Screen readers read it all the time. An empty invisible button still gets a question.
+- `hover-content` no longer blames the main content of a page when its header slides back in.
 
 ## 0.0.4 (2026-12-26)
 
