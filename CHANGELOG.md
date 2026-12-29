@@ -158,6 +158,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` keeps a question about a small link when the header folds away its larger copy, as on valkexclusief.nl.
 - `non-text-contrast` asks about a pale color swatch when the other options have other fills, as on orientelectric.com, because the fill is the color to pick.
 - `target` no longer takes every link with a placeholder address (`#`, `#!`, `javascript:void(0)`) for a link to one place. Two of them count as the same only when their names match or one has no name, so more small ones are `certain`.
+- `contrast` reads what lies under a fixed header when an element around the header cuts off overflow. On nextdoor.co.uk the dark tint of the header got lost, and white links over a photo were reported as 2.61:1.
+- `contrast` counts a shade drawn with `::before` or `::after` under text in a carousel card that is still out of view. White titles on volkskrant.nl were reported as 1:1.
+- `contrast` asks about white text over an empty box with an `aspect-ratio`, because a picture may still load there.
+- `contrast` keeps a failure `certain` when a small fixed layer, such as the ad on expres.cz, passes under the text on scroll. The text also stands on its own background there, so the answer no longer changes with the scroll position.
 
 ## 0.0.4 (2026-12-26)
 
