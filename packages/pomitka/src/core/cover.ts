@@ -4900,15 +4900,7 @@ const inView = (box: Box): boolean =>
 
 type Column = Pick<Box, "left" | "right">;
 
-const columnOf = (
-  el: Element,
-  text: DOMRect,
-  ctx: RuleContext
-): Column | null => {
-  if (extentOf(ctx)[0] > 0) {
-    return null;
-  }
-
+const acrossOf = (el: Element, text: DOMRect): Column => {
   let column: Column = { left: text.left, right: text.right };
 
   for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
@@ -4923,6 +4915,12 @@ const columnOf = (
 
   return column;
 };
+
+const columnOf = (
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): Column | null => (extentOf(ctx)[0] > 0 ? null : acrossOf(el, text));
 
 const reaches = (
   pin: Pinned,
@@ -7421,7 +7419,16 @@ const reachRect = (
     return null;
   }
 
-  return ridesIn(el, outer) ? outer.getBoundingClientRect() : null;
+  if (!ridesIn(el, outer)) {
+    return null;
+  }
+
+  const port = outer.getBoundingClientRect();
+  const across = acrossOf(el, rect);
+  const left = Math.max(port.left, across.left);
+  const right = Math.min(port.right, across.right);
+
+  return new DOMRect(left, port.top, Math.max(0, right - left), port.height);
 };
 
 const barAt = (

@@ -241,6 +241,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `aria-state-sync` accepts a slider with two axes, such as a color area, while its `aria-valuetext` still names `aria-valuenow`.
 - `role-allowed` asks once per table or list when every cell or item has the same unusual role. A React Aria table with 50 rows got 50 questions before.
 - `aria-prohibited` stays quiet about the label of a region without a name, because `container-name` already reports it.
+- Text in a page that scrolls inside its own shell no longer gets a contrast question because of a sticky column beside it.
 
 ## 0.0.4 (2026-12-26)
 
