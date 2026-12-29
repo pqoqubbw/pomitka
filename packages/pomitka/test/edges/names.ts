@@ -1262,7 +1262,7 @@ const ARIA_PROHIBITED: EdgeCase[] = [
   edge(
     "region labeled by a missing id",
     '<div id="a" role="region" aria-labelledby="nope">x</div>',
-    { "#a": "safe" },
+    { "#a": "none" },
     "the author declared a region, the broken reference is container-name's finding; the generic fallback is a user agent mapping"
   ),
 ];

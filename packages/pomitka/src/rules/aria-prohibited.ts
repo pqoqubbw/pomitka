@@ -102,9 +102,6 @@ const BRAILLE_ROLEDESCRIPTION_PROHIBITED = new Set([
   "presentation",
 ]);
 
-const UNNAMED_REASON =
-  "the role needs a name to stay a landmark, and this one has none, so the label may be what the author meant to give it";
-
 const skipped = (el: Element): boolean =>
   isEditable(el) || el.localName.includes("-") || insideNamedContent(el);
 
@@ -174,13 +171,9 @@ const labelFinding = (el: Element): Finding | null => {
     return null;
   }
 
-  if (!unnamedLandmark(el)) {
-    return { data, rule: RULE_ID, tier: "certain" };
-  }
-
-  return accessibleName(el).name === ""
-    ? { data, reason: UNNAMED_REASON, rule: RULE_ID, tier: "review" }
-    : null;
+  return unnamedLandmark(el)
+    ? null
+    : { data, rule: RULE_ID, tier: "certain" };
 };
 
 const roledescriptionFinding = (el: Element): Finding | null => {
