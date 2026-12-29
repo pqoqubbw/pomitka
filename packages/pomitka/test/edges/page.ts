@@ -1103,6 +1103,18 @@ const PLACEHOLDER: readonly EdgeCase[] = [
     why: "the frame paints only its lines, which stay clear of the first field and cross the second, 2.32:1",
   },
   {
+    expect: { "#a": "review" },
+    html: '<style>input::placeholder { color: #aaa; } @keyframes sweep { to { transform: translateY(400px) } } main { position: relative; width: 400px; height: 240px; background: #fff } main > div { position: absolute; inset: 0; z-index: 45; pointer-events: none } main > div::before { content: ""; position: absolute; left: 0; top: 0; width: 300px; height: 40px; background: rgba(0,0,0,.5) }</style><main><input id="a" aria-label="Search" placeholder="search" style="position:absolute;left:20px;top:80px;width:200px;height:32px"><div style="animation:sweep 60s infinite linear"></div></main>',
+    name: "search field under a layer that carries a band down the page",
+    why: "the band is above the field now and over it later in the loop",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>input::placeholder { color: #aaa; } @keyframes sweep { to { transform: translateY(400px) } } main { position: relative; width: 400px; height: 240px; background: #fff } main > div { position: absolute; inset: 0; z-index: 45; pointer-events: none } main > div::before { content: ""; position: absolute; left: 0; top: 20px; width: 300px; height: 40px; background: #999; outline: 30px solid rgba(0,0,0,.5); outline-offset: 4px }</style><main><input id="a" aria-label="Search" placeholder="search" style="position:absolute;left:20px;top:80px;width:200px;height:32px"><div></div></main>',
+    name: "search field crossed by the outline of a pseudo-element",
+    why: "the outline reaches over the placeholder although its box stands apart",
+  },
+  {
     expect: { "#a": "certain" },
     html: '<style>#a::placeholder { color: #aaa; }</style><div style="height:60px;background:#000;color:#fff;position:relative;z-index:1">Free delivery on every order today</div><div style="position:relative;z-index:100;margin-top:-35px;padding:10px;background:#fff"><input id="a" aria-label="Search" placeholder="search" style="background:#f2f2f2;width:200px;height:32px"></div>',
     name: "districenter.fr search field in a header that slides over the promo bar",

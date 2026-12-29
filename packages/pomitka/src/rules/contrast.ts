@@ -13429,6 +13429,7 @@ const floorOf = (
 const linesAside = (
   node: Element,
   style: CSSStyleDeclaration,
+  el: Element,
   text: DOMRect,
   ctx: RuleContext
 ): boolean => {
@@ -13450,11 +13451,14 @@ const linesAside = (
 
   return (
     drawn.every(
-      ({ animationName, position }) =>
-        animationName === "none" && position === "absolute"
+      (pseudo) =>
+        pseudo.animationName === "none" &&
+        pseudo.position === "absolute" &&
+        !outlines(pseudo)
     ) &&
     drawn.length === reach.length &&
-    reach.every((rect) => !intersects(rect, text))
+    reach.every((rect) => !intersects(rect, text)) &&
+    resting(node, el)
   );
 };
 
@@ -13471,7 +13475,7 @@ const underOwnFloor = (
       !away &&
       spill === undefined &&
       at === undefined &&
-      linesAside(node, style, text, ctx)) ||
+      linesAside(node, style, el, text, ctx)) ||
     (floor !== null &&
       sunkUnder(node, floor) &&
       !paintsAbove(node, el) &&
