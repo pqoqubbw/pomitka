@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { describe, isInvisible } from "../core/dom";
+import { boxedBy, describe, isInvisible } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { paintsBox } from "../core/fills";
 import { note } from "../core/sheet";
@@ -134,37 +134,69 @@ const hasOwnText = (el: Element): boolean =>
       (child.textContent ?? "").trim() !== ""
   );
 
+const isBoxless = (el: Element): boolean =>
+  getComputedStyle(el).display === "contents";
+
 const holdsOnly = (el: Element): boolean =>
-  el.childElementCount > 0 &&
-  el.shadowRoot === null &&
-  !(el instanceof SVGElement) &&
-  !hasOwnText(el) &&
-  !paintsBox(getComputedStyle(el)) &&
-  PSEUDOS.every((name) => {
-    const { content } = getComputedStyle(el, name);
+  isBoxless(el) ||
+  (el.childElementCount > 0 &&
+    el.shadowRoot === null &&
+    !(el instanceof SVGElement) &&
+    !hasOwnText(el) &&
+    !paintsBox(getComputedStyle(el)) &&
+    PSEUDOS.every((name) => {
+      const { content } = getComputedStyle(el, name);
 
-    return content === "none" || content === "normal";
-  });
+      return content === "none" || content === "normal";
+    }));
 
-const isShowing = (el: Element): boolean => {
-  if (!el.isConnected || isInvisible(el)) {
-    return false;
+const partsIn = (el: Element): Element[] => {
+  if (el.shadowRoot !== null) {
+    return [...el.shadowRoot.children];
   }
 
-  if (holdsOnly(el)) {
-    return [...el.children].some(isShowing);
-  }
+  const given = el instanceof HTMLSlotElement ? el.assignedElements() : [];
 
-  const rect = el.getBoundingClientRect();
-
-  return rect.width >= MIN_SIZE && rect.height >= MIN_SIZE;
+  return given.length > 0 ? given : [...el.children];
 };
 
-const drawnParts = (el: Element): Element[] =>
-  holdsOnly(el) ? [...el.children].filter(isShowing).flatMap(drawnParts) : [el];
+const isDrawn = ({ height, width }: DOMRect): boolean =>
+  width >= MIN_SIZE && height >= MIN_SIZE;
+
+const wordsOf = (el: Element): DOMRect[] => {
+  if (!isBoxless(el) || getComputedStyle(el).visibility !== "visible") {
+    return [];
+  }
+
+  const range = DOC.createRange(el.ownerDocument);
+
+  return [...el.childNodes].flatMap((node) => {
+    if (node.nodeType !== Node.TEXT_NODE) {
+      return [];
+    }
+
+    range.selectNodeContents(node);
+
+    return [...range.getClientRects()];
+  });
+};
+
+const drawnRects = (el: Element): DOMRect[] => {
+  if (!el.isConnected || isInvisible(boxedBy(el))) {
+    return [];
+  }
+
+  return (
+    holdsOnly(el)
+      ? [...wordsOf(el), ...partsIn(el).flatMap(drawnRects)]
+      : [el.getBoundingClientRect()]
+  ).filter(isDrawn);
+};
+
+const isShowing = (el: Element): boolean => drawnRects(el).length > 0;
 
 const boxOf = (el: Element): Box => {
-  const rects = drawnParts(el).map((part) => part.getBoundingClientRect());
+  const rects = drawnRects(el);
 
   return {
     bottom: Math.max(...rects.map(({ bottom }) => bottom)),

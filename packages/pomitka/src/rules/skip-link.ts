@@ -79,7 +79,7 @@ const fragmentOf = (link: Element): string | null => {
 
   if (
     fragment === "" ||
-    fragment.includes("/") ||
+    fragment.startsWith("/") ||
     fragment.startsWith("!") ||
     fragment.toLowerCase() === "top"
   ) {
@@ -121,6 +121,29 @@ const namesIn = (
   }
 
   return known;
+};
+
+const ROUTES = 3;
+
+const routesIn = (
+  links: Iterable<Element>,
+  reaches: (link: Element, fragment: string) => boolean
+): boolean => {
+  const routes = new Set<string>();
+
+  for (const link of links) {
+    const fragment = fragmentOf(link);
+
+    if (fragment?.includes("/") === true) {
+      if (reaches(link, fragment)) {
+        return false;
+      }
+
+      routes.add(fragment);
+    }
+  }
+
+  return routes.size >= ROUTES;
 };
 
 const watch = (ctx: LiveContext): (() => void) => {
@@ -279,7 +302,8 @@ const watch = (ctx: LiveContext): (() => void) => {
     link: Element,
     now: number,
     seen: Set<Element>,
-    names: Map<Node, Set<string>>
+    names: Map<Node, Set<string>>,
+    routed: boolean
   ): void => {
     if (!link.isConnected || !isHashLink(link)) {
       links.delete(link);
@@ -293,6 +317,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     if (
       fragment === null ||
+      (routed && fragment.includes("/")) ||
       exists(link, fragment, names) ||
       (prefixed !== null && mapping.proven) ||
       ctx.isOwn(link) ||
@@ -368,12 +393,15 @@ const watch = (ctx: LiveContext): (() => void) => {
     const seen = new Set<Element>();
     const visited = new Set<Element>();
     const names = new Map<Node, Set<string>>();
+    const routed = routesIn(links, (link, fragment) =>
+      exists(link, fragment, names)
+    );
 
     slicer.restart();
 
     for (const link of links) {
       visited.add(link);
-      visit(link, now, seen, names);
+      visit(link, now, seen, names, routed);
 
       if (slicer.due()) {
         await slicer.pause();

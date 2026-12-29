@@ -16,7 +16,7 @@ const page = (expanded: boolean, mark = ""): string => `
     <a id="docs" href="/docs">Docs</a>
     <button id="save">Save</button>
   </div>
-  <label for="animal">Animal</label>
+  <label for="animal" ${expanded ? 'aria-hidden="true"' : ""}>Animal</label>
   <input id="animal" role="combobox" aria-expanded="${expanded}" aria-controls="animals">
   ${expanded ? `<ul ${mark} id="animals" role="listbox" aria-label="Suggestions"><li role="option">Cat</li></ul>` : ""}`;
 
@@ -27,7 +27,7 @@ const menu = (guard: string, position = "fixed"): string => `
     <a id="docs" href="/docs">Docs</a>
     <button id="save">Save</button>
   </div>
-  <div role="dialog" aria-modal="false" aria-label="Cookies">Cookies</div>
+  <div role="dialog" aria-modal="false" aria-label="Cookies" style="position: fixed; bottom: 0">Cookies</div>
   <div role="presentation" style="position: ${position}; inset: 0">
     ${guard}
     <ul role="menu" aria-label="Actions"><li id="animal" role="menuitem" tabindex="0">Copy</li></ul>
@@ -64,10 +64,43 @@ describe("hidden-focus behind an open layer", () => {
     ]);
   });
 
-  it("stays quiet for a React Aria list, which closes on Tab (react-aria.adobe.com)", async () => {
-    expect(found(await open(page(true, 'data-rac=""'), true))).toStrictEqual(
-      []
-    );
+  it("asks about a list whose library closes it on Tab, and about one that ends in a scroll marker", async () => {
+    expect(found(await open(page(true, 'data-rac=""'), true))).toStrictEqual([
+      "review docs 2",
+    ]);
+
+    engine?.stop();
+
+    expect(
+      found(await open(page(true, 'data-testid="sentinel"'), true))
+    ).toStrictEqual(["review docs 2"]);
+  });
+
+  it.each([
+    [
+      "a focused cookie banner",
+      '<div role="dialog" aria-label="Cookies" style="position: fixed; bottom: 0"><button id="animal">Accept</button></div>',
+    ],
+    [
+      "a page that Fluent wraps in guards",
+      `<div style="position: relative"><i data-tabster-dummy tabindex="0" aria-hidden="true" style="position: fixed; width: 1px; height: 1px; opacity: 0.001"></i><button id="animal">Save</button></div>`,
+    ],
+    [
+      "an open combobox in the page",
+      '<label for="animal">City</label><input id="animal" role="combobox" aria-expanded="true" aria-controls="cities"><ul id="cities" role="listbox" aria-label="Cities"><li role="option">Rome</li></ul>',
+    ],
+  ])("fails links hidden in a closed drawer beside %s", async (_name, html) => {
+    const drawer =
+      '<div aria-hidden="true"><a id="docs" href="/docs">Docs</a><a id="save" href="/save">Save</a></div>';
+
+    expect(
+      found(
+        await open(
+          `${drawer}<main><h1>Orders</h1><p>Two open orders</p></main>${html}`,
+          true
+        )
+      )
+    ).toStrictEqual(["certain docs ", "certain save "]);
   });
 
   it("stays quiet behind a menu whose layer keeps the focus with guards (mui.com)", async () => {
@@ -120,7 +153,7 @@ describe("hidden-focus behind an open layer", () => {
 
     layer?.addEventListener("focusout", onTab, { once: true });
 
-    document.body.append(
+    layer?.append(
       Object.assign(document.createElement("a"), {
         href: "#after",
         textContent: "After",
@@ -140,12 +173,30 @@ describe("hidden-focus behind an open layer", () => {
     );
   };
 
-  it("fails a layer with guards once Tab really lands on the page it hides", async () => {
+  it("asks about a layer with guards once Tab really lands on the page it hides", async () => {
     await expect(
       tabbed(() => {
         document.querySelector<HTMLElement>("#docs")?.focus();
       })
-    ).resolves.toStrictEqual(["certain a#docs"]);
+    ).resolves.toStrictEqual(["review a#docs"]);
+  });
+
+  it("stays quiet when Tab leaves a cookie banner for a link in a closed drawer, which hidden-focus fails", async () => {
+    const engineOf = await open(
+      '<main><h1>Orders</h1><p>Two open orders</p></main><div role="dialog" aria-label="Cookies" style="position: fixed; bottom: 0"><button id="animal">Accept</button></div><div aria-hidden="true"><a id="docs" href="/docs">Docs</a></div>',
+      true,
+      focusEscape
+    );
+
+    await pressTab();
+
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, RESTORE_MS * 2);
+    });
+
+    await engineOf.flushNow();
+
+    expect(found(engineOf)).toStrictEqual([]);
   });
 
   it("stays quiet when Tab closes the layer or reaches content that is not hidden", async () => {

@@ -7,6 +7,7 @@ import {
   hexOf,
 } from "../core/color";
 import type { ParsedColor } from "../core/color";
+import { veiled } from "../core/cover";
 import {
   isAriaHidden,
   isDisabled,
@@ -419,7 +420,7 @@ const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null =>
-  !applies(el) || barelyThere(el)
+  !applies(el) || barelyThere(el) || veiled(el, ctx)
     ? null
     : throughFaint(
         el,

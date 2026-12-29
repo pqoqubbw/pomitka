@@ -411,6 +411,12 @@ const hasVisibleLabel = (el: Field, ctx: RuleContext): boolean => {
 const showsPlaceholder = (el: Field): boolean =>
   el.value === "" && placeholderOf(el).trim() !== "";
 
+const typesUnseen = (el: Field): boolean => {
+  const { caretColor, color } = getComputedStyle(el);
+
+  return [caretColor, color].every((tone) => parseColor(tone)?.rgba.a === 0);
+};
+
 const eligible = (el: Element, ctx: RuleContext): el is Field =>
   isField(el) &&
   !ctx.isOwn(el) &&
@@ -420,6 +426,7 @@ const eligible = (el: Element, ctx: RuleContext): el is Field =>
   !isAriaHidden(el) &&
   !isInvisible(el) &&
   !visuallyHidden(el) &&
+  !typesUnseen(el) &&
   el.getBoundingClientRect().width > 0;
 
 const check = (root: Element, ctx: RuleContext): Finding[] => {

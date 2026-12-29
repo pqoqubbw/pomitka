@@ -1,7 +1,13 @@
 import type { RuleContext } from "../types";
 import { declaredRole } from "./aria";
 import { DOC } from "./doc";
-import { OPAQUE_OPTIONS, isAriaHidden, isInert, isRendered } from "./dom";
+import {
+  FOCUSABLE,
+  OPAQUE_OPTIONS,
+  isAriaHidden,
+  isInert,
+  isRendered,
+} from "./dom";
 import {
   attrOf,
   closestOf,
@@ -122,13 +128,21 @@ const GUARD_LEVELS = 3;
 
 const LIFTED: ReadonlySet<string> = new Set(["absolute", "fixed"]);
 
+const TAKES_TAB = "[tabindex], button";
+
+const isFocusGuard = (el: Element): boolean =>
+  matchesOf(el, FOCUS_GUARDS) && matchesOf(el, TAKES_TAB);
+
+const holdsGuard = (layer: Element): boolean =>
+  [...layer.querySelectorAll(FOCUS_GUARDS)].some(isFocusGuard);
+
 const besideGuard = (el: Element): boolean =>
   [previousSiblingOf(el), nextSiblingOf(el)].some(
-    (other) => other !== null && matchesOf(other, FOCUS_GUARDS)
+    (other) => other !== null && isFocusGuard(other)
   );
 
 const guardsFocus = (layer: Element): boolean => {
-  if (layer.querySelector(FOCUS_GUARDS) !== null) {
+  if (holdsGuard(layer)) {
     return true;
   }
 
@@ -153,31 +167,86 @@ const hidesSiblings = (branch: Element): boolean =>
       other.firstElementChild !== null
   );
 
+const LIVE_REGION =
+  '[aria-live], [role="status" i], [role="alert" i], [role="log" i]';
+
+const isLifted = (el: Element): boolean =>
+  LIFTED.has(getComputedStyle(el).position);
+
+const speaksItself = (el: Element): boolean =>
+  [...el.childNodes].some(
+    (node) =>
+      node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== ""
+  );
+
+const saysNothing = (el: Element): boolean =>
+  el.childElementCount === 0 && !speaksItself(el) && !matchesOf(el, FOCUSABLE);
+
+const hidesPage = (kept: readonly Element[]): boolean => {
+  let hidden = false;
+
+  const settled = (el: Element): boolean => {
+    if (kept.includes(el) || !isRendered(el) || matchesOf(el, LIVE_REGION)) {
+      return true;
+    }
+
+    if (isTrue(el, "aria-hidden") || isInert(el)) {
+      hidden ||= !isLifted(el) && !saysNothing(el);
+
+      return true;
+    }
+
+    if (kept.some((one) => el.contains(one))) {
+      return !speaksItself(el) && [...el.children].every(settled);
+    }
+
+    return (
+      saysNothing(el) ||
+      isLifted(el) ||
+      (!speaksItself(el) &&
+        !matchesOf(el, FOCUSABLE) &&
+        el.childElementCount > 0 &&
+        [...el.children].every(settled))
+    );
+  };
+
+  const body = DOC.body(kept[0]?.ownerDocument ?? document);
+
+  return body !== null && [...body.children].every(settled) && hidden;
+};
+
 const layerOf = (focused: Element): Element | null => {
   const popup = closestOf(focused, POPUPS);
+  let lifted = false;
 
   for (
     let at: Element | null = focused;
     at !== null && at !== DOC.body(at.ownerDocument);
     at = flatParentOf(at)
   ) {
-    if (hidesSiblings(at)) {
-      const lifted = LIFTED.has(getComputedStyle(at).position);
+    lifted ||= isLifted(at);
 
-      if (
-        at.querySelector(FOCUS_GUARDS) !== null ||
-        (lifted && popup !== null && holds(at, popup))
-      ) {
-        return at;
-      }
+    if (
+      lifted &&
+      hidesSiblings(at) &&
+      (holdsGuard(at) || (popup !== null && holds(at, popup))) &&
+      hidesPage([at])
+    ) {
+      return at;
     }
   }
 
   return null;
 };
 
+const openListOf = (focused: Element, ctx: RuleContext): Element | null => {
+  const list = listOf(focused, ctx);
+
+  return list !== null && hidesPage([list, focused]) ? list : null;
+};
+
 const layerAround = (focused: Element, ctx: RuleContext): Element | null =>
-  isAriaHidden(focused) ? null : (listOf(focused, ctx) ?? layerOf(focused));
+  isAriaHidden(focused) ? null : (openListOf(focused, ctx) ?? layerOf(focused));
 
 const holdsPage = (ctx: RuleContext): Element | null => {
   const focused = focusedOf(ctx);

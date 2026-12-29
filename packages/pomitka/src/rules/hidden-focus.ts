@@ -40,8 +40,6 @@ const MODAL_REASON =
 const LAYER_REASON =
   "an open list or menu hides the page behind it, and tab usually closes it or stays inside";
 
-const CLOSES_ON_TAB = "[data-rac]";
-
 const ENGINE_STOPS: Record<string, string> = {
   audio:
     "browsers differ on whether media controls take keyboard focus, check it with tab",
@@ -53,20 +51,30 @@ const ENGINE_STOPS: Record<string, string> = {
 
 const UNSEEN = 0.01;
 
+const isEmpty = (el: Element): boolean =>
+  el.childElementCount === 0 && !el.textContent?.trim();
+
 const isGuard = (el: Element): boolean => {
   const style = getComputedStyle(el);
 
-  const empty = el.childElementCount === 0 && !el.textContent?.trim();
-
-  return empty && (Number(style.opacity) <= UNSEEN || clipsAll(style));
+  return isEmpty(el) && (Number(style.opacity) <= UNSEEN || clipsAll(style));
 };
+
+const takesNoSpace = (el: Element): boolean => {
+  const { height, width } = el.getBoundingClientRect();
+
+  return isEmpty(el) && Math.min(height, width) <= 1;
+};
+
+const handsFocusOn = (el: Element): boolean =>
+  matchesOf(el, FOCUS_GUARDS) && (isGuard(el) || takesNoSpace(el));
 
 const leaks = (el: Element): boolean =>
   isAriaHidden(el) &&
   takesFocus(el) &&
   !isInert(el) &&
   closestOf(el, HIDDEN_BY_POPUP) === null &&
-  !matchesOf(el, FOCUS_GUARDS);
+  !handsFocusOn(el);
 
 const hiddenBehind = (modal: Element, ctx: RuleContext): readonly Element[] =>
   indexIn("hidden-focus:behind", modal, () =>
@@ -87,11 +95,7 @@ const modalFinding = (
 ): Finding | null => {
   const layer = !isAriaModal(modal);
 
-  if (
-    matchesModal(modal) ||
-    guardsFocus(modal) ||
-    (layer && matchesOf(modal, CLOSES_ON_TAB))
-  ) {
+  if (matchesModal(modal) || guardsFocus(modal)) {
     return null;
   }
 

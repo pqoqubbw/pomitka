@@ -20,6 +20,8 @@ type Seen = "gone" | "inside" | "unknown" | Element;
 const RULE_ID = "focus-escape";
 const POPOVER = "[popover]:popover-open";
 const RESTORE_MS = 200;
+const LAYER_REASON =
+  "the open layer is not a modal dialog, but it hides this part of the page from screen readers";
 
 const FLOATING =
   '[data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-headlessui-portal], [role="listbox"], [role="menu"]';
@@ -124,7 +126,8 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 
   const escaped = (dialog: Element, active: Element): void => {
-    const floating = !layers.has(dialog) && floatingOpen();
+    const layer = layers.has(dialog);
+    const floating = !layer && floatingOpen();
 
     reported.set(dialog, input.count());
 
@@ -134,7 +137,8 @@ const watch = (ctx: LiveContext): (() => void) => {
       ...(floating
         ? { reason: "a floating popup is open and may belong to the dialog" }
         : {}),
-      tier: floating ? "review" : "certain",
+      ...(layer ? { reason: LAYER_REASON } : {}),
+      tier: floating || layer ? "review" : "certain",
     });
   };
 
@@ -230,15 +234,26 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  issue.tier === "review"
+const headline = (issue: Issue): string => {
+  if (issue.reason === LAYER_REASON) {
+    return "tab moves to a part of the page the open layer hides";
+  }
+
+  return issue.tier === "review"
     ? "tab may leave the open dialog"
     : "tab moves focus out of the open dialog";
+};
 
-const fix = (): Fix => ({
-  code: "dialog.showModal()",
-  text: "open the dialog with showModal(), or wrap Tab from the last element to the first",
-});
+const fix = (issue: Issue): Fix =>
+  issue.reason === LAYER_REASON
+    ? {
+        code: "inert={open}",
+        text: "close the layer on Tab, keep Tab inside it, or put inert on the page behind it",
+      }
+    : {
+        code: "dialog.showModal()",
+        text: "open the dialog with showModal(), or wrap Tab from the last element to the first",
+      };
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
@@ -248,8 +263,15 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
-const card = (issue: Issue): CardCopy =>
-  issue.tier === "review"
+const card = (issue: Issue): CardCopy => {
+  if (issue.reason === LAYER_REASON) {
+    return {
+      line: `Landed on ${issue.data?.target}, which screen readers skip`,
+      sheet: [note("keep Tab in the layer, or close it on Tab")],
+    };
+  }
+
+  return issue.tier === "review"
     ? {
         line: "Tab landed in another open popup",
         sheet: [note("fine if the popup belongs to it")],
@@ -261,6 +283,7 @@ const card = (issue: Issue): CardCopy =>
           note("or wrap Tab back to the first"),
         ],
       };
+};
 
 const focusEscape: Rule = {
   card,

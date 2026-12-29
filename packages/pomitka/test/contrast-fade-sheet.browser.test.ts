@@ -153,4 +153,26 @@ describe("contrast under a sheet that fades text out", () => {
 
     await expect(asked(found, 1)).resolves.toHaveLength(1);
   });
+
+  it("asks about each row that another layer covers, and once about the fade at the foot of the list", async () => {
+    const rows = Array.from({ length: 20 }, (_, at) => {
+      const cover = [3, 9].includes(at)
+        ? '<i style="position: absolute; left: 0; top: 0; width: 200px; height: 20px; background: rgba(0, 0, 0, 0.4)"></i>'
+        : "";
+
+      return `<p style="position: relative; height: 30px; margin: 0; color: rgb(102, 102, 102)">Row ${at}${cover}</p>`;
+    }).join("");
+
+    const found = await check(`
+      <div style="position: relative">
+        <div style="height: 200px; overflow-y: auto">${rows}</div>
+        <div style="position: absolute; inset: auto 0 0; height: 60px; background: linear-gradient(transparent, rgb(255, 255, 255))"></div>
+      </div>`);
+
+    await expect(asked(found, 3)).resolves.toStrictEqual([
+      "review Row 3",
+      "review Row 9",
+      "review Row 18",
+    ]);
+  });
 });

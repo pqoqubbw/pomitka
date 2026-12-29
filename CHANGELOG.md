@@ -207,17 +207,20 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` checks a working link inside a section marked with `data-disabled` as any other text.
 - `contrast` fails faint text on a tab that isn't selected, even when its class says `inactive`, because the tab still works. It checks each digit of a one-time code by itself.
 - Text that a component keeps in a slot, a closed `<details>` or a web component that clips its content no longer counts as text on the page or as cover for other text.
-- `hidden-focus` and `focus-escape` know the focus guards of Fluent, Ariakit and Primer, which hand the focus on as soon as they get it. `hidden-focus` failed up to 240 of them on one Fluent page. A real button in a hidden container still fails.
-- `hidden-focus` asks instead of failing about controls behind an open menu or list that hides the page from screen readers, because Tab usually closes it or stays inside. `focus-escape` watches where Tab goes from such a layer.
-- `non-text-contrast` skips a checkbox or a radio that is cut away or draws its own label, an SVG that draws nothing, a hidden twin of an icon and the arrow in a group with its combobox. An icon is compared with the block next to it when it stands on that block.
+- `hidden-focus` and `focus-escape` know the focus guards of Fluent, Ariakit and Primer, which hand the focus on as soon as they get it. `hidden-focus` failed up to 240 of them on one Fluent page. It skips only empty guards that take no space, so a real button in a hidden container still fails.
+- `hidden-focus` asks instead of failing about controls behind an open menu or list that hides the whole page from screen readers, because Tab usually closes it or stays inside. `focus-escape` watches where Tab goes from such a layer and asks when it lands on the page behind it.
+- `non-text-contrast` skips a checkbox or a radio that is cut away or draws a readable label inside its box, an SVG that draws nothing and a hidden twin of an icon. An icon is compared with the block next to it when it stands on that block.
 - `field-boundary` skips fields that only screen readers get.
 - `placeholder-contrast` skips placeholders that are fully see-through, as in a field with a floating label.
-- `clipped-text` stays quiet about a code sample with a "Show more" button at its foot, also when the button has no `aria-expanded`.
+- `clipped-text` stays quiet about a code sample with a "Show more" button right under it, also when the button has no `aria-expanded`.
 - `aria-children` looks through a custom tag whose script hasn't loaded to the items in it, and asks about one that may set its own role.
 - `image-alt` asks about an image role and a label that sit on a `<slot>`, because browsers may ignore them there.
-- `hover-content` judges a tooltip by the words in it. In Carbon an empty wrapper stays on the page after the tooltip closes, and it was reported as open after Escape. An icon that is drawn with lines no longer gets the finding instead of its button.
-- `target` asks about small plus and minus buttons beside a number field instead of failing them, because WCAG accepts a small target when typing the number does the same.
-- `skip-link-target` leaves out links to a route, such as `#core/components/card`.
+- `hover-content` judges a tooltip by the words in it. It finds words in `display: contents` boxes and slots too. In Carbon an empty wrapper stays on the page after the tooltip closes, and it was reported as open after Escape. An icon that is drawn with lines no longer gets the finding instead of its button.
+- `target` asks about a small plus and minus pair beside a number field, and about the arrow in a group with its combobox, instead of failing them, because WCAG accepts a small target when typing the number does the same.
+- `skip-link-target` leaves out links to a route, such as `#core/components/card`, when the page has at least three of them and no element carries such an id.
+- `contrast` passes see-through text and layers whose stated colors add up to the needed ratio. It asked about many of them because the screen rounds each blended color.
+- `non-text-contrast` and `placeholder-contrast` wait while a layer dims the page. `contrast` asks once about that layer, and icons and placeholders get their answer when it closes.
+- `field-boundary` skips the invisible field that lies over the boxes of a one-time code.
 
 ## 0.0.4 (2026-12-26)
 

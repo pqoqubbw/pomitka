@@ -7527,13 +7527,39 @@ const stacksKids = (el: Element): boolean => {
   );
 };
 
+const NO_OFFSET: ReadonlySet<string> = new Set(["0px", "auto"]);
+
+const shiftedInFlow = (el: Element, pinned: boolean): boolean => {
+  const { bottom, position, scale, top, transform, translate } =
+    getComputedStyle(el);
+
+  return (
+    transform !== "none" ||
+    translate !== "none" ||
+    scale !== "none" ||
+    (!pinned &&
+      position === "relative" &&
+      !(NO_OFFSET.has(top) && NO_OFFSET.has(bottom)))
+  );
+};
+
+const paintsInBar = (node: Element, bar: Element): boolean => {
+  const own = bar.getBoundingClientRect();
+
+  return (
+    staysIn(node.getBoundingClientRect(), own) &&
+    pseudoReach(node).every((box) => staysIn(box, own))
+  );
+};
+
 const inRow = (el: Element, bar: Element): boolean => {
   const { cssFloat, order, position } = getComputedStyle(el);
 
   return (
     cssFloat === "none" &&
     order === "0" &&
-    (el === bar || position === "static" || position === "relative")
+    (el === bar || position === "static" || position === "relative") &&
+    !shiftedInFlow(el, el === bar)
   );
 };
 
@@ -7624,7 +7650,7 @@ const pastBars = (
   return (node, style, shadow, away, spill, at) => {
     const bar = root.contains(node) ? innerBar(node, root) : null;
 
-    if (bar !== null) {
+    if (bar !== null && !shadow && paintsInBar(node, bar)) {
       const known = past.get(bar) ?? flowsPast(bar, el, text);
 
       past.set(bar, known);

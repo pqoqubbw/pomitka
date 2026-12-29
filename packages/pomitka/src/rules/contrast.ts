@@ -7697,11 +7697,19 @@ const PAGE_TAGS: ReadonlySet<string> = new Set(["body", "html"]);
 const DISABLED_REASON =
   "the text looks disabled, and inactive components are exempt";
 
-const followed = (node: Element): boolean =>
-  node instanceof HTMLAnchorElement &&
-  matchesOf(node, "a[href]") &&
-  node.tabIndex >= 0 &&
-  getComputedStyle(node).pointerEvents !== "none";
+const followed = (node: Element): boolean => {
+  if (
+    !(node instanceof HTMLAnchorElement) ||
+    !matchesOf(node, "a[href]") ||
+    node.tabIndex < 0
+  ) {
+    return false;
+  }
+
+  const { cursor, pointerEvents } = getComputedStyle(node);
+
+  return pointerEvents !== "none" && !cursor.endsWith("not-allowed");
+};
 
 const looksDisabled = (el: Element): boolean => {
   let mark: string = DISABLED_MARK;
@@ -8471,6 +8479,16 @@ const banded = (
   );
 };
 
+const addsUp = (
+  drawn: readonly Element[],
+  { ctx, need, walked }: Judged
+): boolean =>
+  unlayered(drawn, walked) &&
+  drawn.every((node, at) =>
+    seeThrough(readLayer(node, ctx), walked.unfelt?.has(at))
+  ) &&
+  contrastRatio(TEXT_MIX, BACK_MIX) >= need;
+
 const exactOf = (
   chain: Element[],
   judged: Judged,
@@ -8480,7 +8498,10 @@ const exactOf = (
     bound === null && mapped === undefined ? abovePaint(chain, judged) : null;
 
   return (
-    drawn !== null && (isExact(drawn, judged) || banded(chain, drawn, judged))
+    drawn !== null &&
+    (isExact(drawn, judged) ||
+      addsUp(drawn, judged) ||
+      banded(chain, drawn, judged))
   );
 };
 
@@ -19166,6 +19187,24 @@ const UNDER_MASK: ReadonlySet<string> = new Set([
   SCROLL_END_REASON,
 ]);
 
+const underOnly = (
+  el: Element,
+  sheet: Element,
+  ctx: RuleContext
+): Element | null => {
+  const extent = textExtent(el);
+  const other = underOthers(
+    el,
+    extent.width > 0 ? extent : rectOf(el, ctx),
+    ctx,
+    (node) => sheet.contains(node),
+    true,
+    true
+  );
+
+  return other ? null : sheet;
+};
+
 const fadeHost = (
   el: Element,
   reason: string,
@@ -19175,7 +19214,13 @@ const fadeHost = (
     return maskOver(el);
   }
 
-  return UNDER_SHEET.has(reason) ? (sheetOver(el, ctx) ?? fadedBy(el)) : null;
+  if (!UNDER_SHEET.has(reason)) {
+    return null;
+  }
+
+  const sheet = sheetOver(el, ctx);
+
+  return sheet === null ? fadedBy(el) : underOnly(el, sheet, ctx);
 };
 
 const oncePerCause = (

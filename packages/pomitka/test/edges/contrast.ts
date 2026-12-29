@@ -2229,6 +2229,12 @@ const MEDIA: readonly EdgeCase[] = [
     why: "t takes a click, so only the fold is off; u and v may be off themselves",
   },
   {
+    expect: { "#t": "review" },
+    html: '<ul style="background:#fff;font:14px sans-serif"><li data-disabled><a id="t" href="?page=2" style="color:#aaa;cursor:not-allowed">Next</a></li></ul>',
+    name: "pager link in a disabled item whose cursor says it can't be pressed",
+    why: "a script may block the press, and inactive components are exempt",
+  },
+  {
     expect: {
       "#a": "certain",
       "#b": "certain",
@@ -2347,6 +2353,12 @@ const MEDIA: readonly EdgeCase[] = [
     html: `<style>.nav{position:relative;width:240px;height:200px;background:#f8fafc;font:14px/20px Arial}.fade{mask-image:linear-gradient(#000 0%,#000 calc(100% - 40px),transparent 100%)}.nav p{margin:0;padding:6px 12px}.side::before{content:"";position:absolute;top:0;left:0;width:1px;height:100%;background:#e2e8f0}.under::before{content:"";position:absolute;top:0;left:0;width:200px;height:100%;background:#64748b}.under p{position:relative}</style><div class="nav fade"><p id="a" style="color:#64748b">Basic</p><p id="b" style="color:#94a3b8">Template</p></div><div class="nav fade side" style="overflow:auto"><p id="c" style="color:#64748b">Basic</p><div style="height:600px"></div></div><div class="nav under"><p id="d" style="color:#64748b">Basic</p></div>`,
     name: "primevue.dev side menu under a mask that is opaque at the text, with a line down its side",
     why: "4.54:1 holds, the mask starts to fade 40px from the bottom and the line runs beside the words",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "review" },
+    html: `<style>code{padding:2px 8px;font:500 14px/27px Arial}</style><p><code id="a" style="background:#f4f4f5;color:oklab(0.204625 0 0 / 0.6)">class</code></p><p style="background:#f6f7f9"><code id="b" style="background:rgba(255,255,255,.7);color:rgb(35,133,81)">children</code></p><p><code id="c" style="background:#f4f4f5;color:oklab(0.204625 0 0 / 0.597)">class</code></p>`,
+    name: "bits-ui.com and blueprintjs.com code whose see-through colors add up to just above the threshold",
+    why: "the stated colors give 4.54:1 and 4.52:1, and WCAG compares the stated colors; just below it the painted pixel may still reach it",
   },
   {
     expect: { "#t": "certain" },

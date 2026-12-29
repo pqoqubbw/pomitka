@@ -38,6 +38,13 @@ const lengthOf = (text: string, style: CSSStyleDeclaration): number | null => {
   return width * GROWTH + gaps + leadingNumber(style.fontSize) * CARET;
 };
 
+const PLAIN_STRETCH: ReadonlySet<string> = new Set(["100%", "normal"]);
+
+const stretched = (style: CSSStyleDeclaration): boolean =>
+  !PLAIN_STRETCH.has(style.fontStretch || "normal") ||
+  (style.fontVariationSettings || "normal") !== "normal" ||
+  (style.fontSizeAdjust || "none") !== "none";
+
 const typedSpan = (
   el: HTMLInputElement,
   text: string,
@@ -54,6 +61,7 @@ const typedSpan = (
     style.writingMode !== "horizontal-tb" ||
     !STARTS.has(style.textAlign) ||
     style.textIndent !== "0px" ||
+    stretched(shown) ||
     RIGHT_TO_LEFT.test(text)
   ) {
     return room;

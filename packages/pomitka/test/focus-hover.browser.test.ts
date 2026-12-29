@@ -452,6 +452,30 @@ describe("live hover content check", () => {
     }
   );
 
+  it("flags a tooltip whose words sit in a box that display contents leaves without one", async () => {
+    const current = await run(
+      `${PAGE}<style>[role=tooltip] { display: none } .open [role=tooltip] { display: contents }</style><div id="host">${TRIGGER}<span role="tooltip"><span style="${TIP_STYLE}">more about this</span></span></div>${LANDING}`
+    );
+    const host = element("#host");
+    const trigger = element("#trigger");
+
+    trigger.addEventListener("pointerenter", () => {
+      host.className = "open";
+    });
+
+    trigger.addEventListener("pointerleave", () => {
+      host.className = "";
+    });
+
+    await userEvent.hover(trigger);
+    await wait(NOTICED_MS);
+    await userEvent.hover(element("#landing"));
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:certain:hoverable"]);
+  });
+
   it("accepts a tooltip that covers nothing and ignores escape", async () => {
     const current = await run(TRIGGER);
 

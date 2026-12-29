@@ -55,6 +55,17 @@ describe("contrast beside the lines of a form field", () => {
     ).resolves.toStrictEqual([]);
   });
 
+  it.each(["font-stretch: 150%", "font-variation-settings: 'wdth' 150"])(
+    "asks about words of a width a canvas cannot measure (%s)",
+    async (font) => {
+      await expect(
+        wrong(
+          `<div style="position: relative; width: 120px"><input data-expect="contrast:review" aria-label="Search" value="Search the docs" style="box-sizing: border-box; width: 120px; height: 30px; margin: 0; padding: 0 4px; border: 0; background: rgb(255, 255, 255); color: rgb(102, 102, 102); font: 14px Arial; ${font}"><i style="position: absolute; right: 4px; top: 0; width: 6px; height: 30px; background: rgba(0, 0, 0, 0.5)"></i></div>`
+        )
+      ).resolves.toStrictEqual([]);
+    }
+  );
+
   it("asks only when the line runs through the value", async () => {
     await expect(
       wrong(

@@ -284,20 +284,24 @@ const tiny = (el: Element, style: CSSStyleDeclaration): boolean =>
 
 const FOOT = 0.75;
 
+const FOOT_GAP = 32;
+
 const sitsAtFoot = (control: Element, el: Element): boolean => {
   const box = el.getBoundingClientRect();
   const { bottom, left, right, top } = control.getBoundingClientRect();
 
   return (
+    !hasAttrOf(control, "role") &&
     (top + bottom) / 2 >= box.top + box.height * FOOT &&
+    top <= box.bottom + FOOT_GAP &&
     left < box.right &&
     right > box.left
   );
 };
 
-const opens = (control: Element, el: Element): boolean =>
+const opens = (control: Element, el: Element, alone: boolean): boolean =>
   isRendered(control) &&
-  (hasAttrOf(control, "aria-expanded") || sitsAtFoot(control, el));
+  (hasAttrOf(control, "aria-expanded") || (alone && sitsAtFoot(control, el)));
 
 const expander = (el: Element): boolean => {
   if (el.id === "") {
@@ -318,7 +322,10 @@ const expander = (el: Element): boolean => {
     owner = DOC.getElementById(root, el.id);
   }
 
-  return owner === el && controls.some((control) => opens(control, el));
+  return (
+    owner === el &&
+    controls.some((control) => opens(control, el, controls.length === 1))
+  );
 };
 
 const grows = (el: Element, ctx: RuleContext): boolean =>

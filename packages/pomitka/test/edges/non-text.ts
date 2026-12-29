@@ -2615,10 +2615,18 @@ const WORDED: readonly EdgeCase[] = [
   {
     expect: { "#a": "none", "#b": "none" },
     html: page(
-      `<style>input::after{content:attr(aria-label)}</style><input id="a" type="radio" name="n" aria-label="Preview" style="${CHOICE}"><input id="b" type="checkbox" aria-label="2" style="${CHOICE};width:32px">`
+      `<style>input::after{content:attr(aria-label)}#b::after{color:rgba(0,0,0,.5)}</style><input id="a" type="radio" name="n" aria-label="Preview" style="${CHOICE}"><input id="b" type="checkbox" aria-label="2" style="${CHOICE};width:32px">`
     ),
     name: "radio and checkbox that show their label inside (daisyui.com)",
     why: "the words say what the control is, so its faint border carries nothing",
+  },
+  {
+    expect: { "#a": "review", "#b": "review", "#c": "review" },
+    html: page(
+      `<style>input::after{content:attr(aria-label)}#b::after{position:absolute;left:40px}#c::after{color:#eee}</style><input id="a" type="checkbox" aria-label="Weekly news" style="${CHOICE};width:20px;height:20px;margin-right:120px"><input id="b" type="checkbox" aria-label="A1" style="${CHOICE};position:relative;width:32px;margin-right:60px"><input id="c" type="radio" name="n" aria-label="Preview" style="${CHOICE}">`
+    ),
+    name: "checkbox with its label drawn beside it, and a radio whose drawn words nobody can read",
+    why: "words outside the box don't show where the box is, and words at 1.16:1 show nothing",
   },
   {
     expect: { "#a": "review", "#b": "certain" },

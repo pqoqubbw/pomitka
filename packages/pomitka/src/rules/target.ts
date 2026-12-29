@@ -2542,7 +2542,35 @@ const NUMBER_FIELD =
 
 const STEPPER_LEVELS = 3;
 
-const STEPPER_BUTTONS = 2;
+const SAME_SIZE = 1;
+
+const centerOf = ({ bottom, left, right, top }: DOMRect) => ({
+  x: (left + right) / 2,
+  y: (top + bottom) / 2,
+});
+
+const pairedAt = (one: DOMRect, other: DOMRect, field: DOMRect): boolean => {
+  if (
+    Math.abs(one.width - other.width) > SAME_SIZE ||
+    Math.abs(one.height - other.height) > SAME_SIZE
+  ) {
+    return false;
+  }
+
+  const a = centerOf(one);
+  const b = centerOf(other);
+  const { x, y } = centerOf(field);
+  const stacked =
+    Math.abs(a.x - b.x) <= SAME_SIZE &&
+    [a, b].every((at) => at.y > field.top && at.y < field.bottom) &&
+    (a.y - y) * (b.y - y) < 0;
+  const flanking =
+    Math.abs(a.y - b.y) <= SAME_SIZE &&
+    Math.min(a.x, b.x) < x &&
+    Math.max(a.x, b.x) > x;
+
+  return stacked || flanking;
+};
 
 const stepsNumber = (t: Entry, limit: number): boolean => {
   if (!t.el.matches(BUTTONS)) {
@@ -2558,9 +2586,17 @@ const stepsNumber = (t: Entry, limit: number): boolean => {
     if (field !== undefined) {
       return (
         more.length === 0 &&
+        touching(t, field, limit) &&
         (controls.includes(field.id) ||
-          holder.querySelectorAll(BUTTONS).length <= STEPPER_BUTTONS) &&
-        touching(t, field, limit)
+          [...holder.querySelectorAll(BUTTONS)].some(
+            (other) =>
+              other !== t.el &&
+              pairedAt(
+                t.rect,
+                other.getBoundingClientRect(),
+                field.getBoundingClientRect()
+              )
+          ))
       );
     }
 

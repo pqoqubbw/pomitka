@@ -12,7 +12,7 @@ import {
   rgbaOf,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { mightBeCovered, outOfReach } from "../core/cover";
+import { mightBeCovered, outOfReach, veiled } from "../core/cover";
 import type { Harmless } from "../core/cover";
 import { rulesMatching } from "../core/css-index";
 import type { Matched } from "../core/css-index";
@@ -42,6 +42,7 @@ import { pageHost } from "../core/here";
 import { hoverTainted } from "../core/hover";
 import { setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
+import { contextOf, fontOf } from "../core/meter";
 import { leadingNumber } from "../core/number";
 import { paintsAbove, paintsBefore, paintsBetween } from "../core/order";
 import { floorUnder, plateUnder, underPlate } from "../core/plate";
@@ -317,19 +318,6 @@ const shownPseudo = (style: CSSStyleDeclaration): boolean =>
   style.display !== "none" &&
   style.visibility === "visible" &&
   style.opacity !== "0";
-
-const WORDS = /\p{N}|\p{L}.*\p{L}/u;
-
-const wordsDrawn = (el: Element): boolean =>
-  PSEUDOS.some((pseudo) => {
-    const text = pseudoText(el, pseudo);
-
-    return (
-      WORDS.test(text) &&
-      !iconFontText(el, text, pseudo) &&
-      shownPseudo(getComputedStyle(el, pseudo))
-    );
-  });
 
 const pseudoGraphic = (el: Element): Graphic | "text" | null => {
   for (const pseudo of PSEUDOS) {
@@ -3738,11 +3726,71 @@ const hiddenInputVisual = (
     : visual;
 };
 
+const WORDS = /\p{N}|\p{L}.*\p{L}/u;
+
+const fitsInside = (
+  el: Element,
+  text: string,
+  style: CSSStyleDeclaration
+): boolean => {
+  const context = contextOf(document);
+
+  if (
+    context === null ||
+    style.position !== "static" ||
+    style.float !== "none"
+  ) {
+    return false;
+  }
+
+  context.font = fontOf(style);
+
+  return context.measureText(text).width <= el.clientWidth;
+};
+
+const readsInside = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean => {
+  const fill = rgbaOf(getComputedStyle(el).backgroundColor);
+  const ink = rgbaOf(style.color);
+
+  if (fill === null || ink === null) {
+    return false;
+  }
+
+  const scene =
+    fill.a === 1 ? null : sceneOf(el, el.getBoundingClientRect(), ctx);
+
+  if (scene !== null && (fill.a > 0 || scene.reasons.length > 0)) {
+    return false;
+  }
+
+  const ground = scene?.outside ?? fill;
+
+  return contrastRatio(blend(ink, ground), ground) >= NEED;
+};
+
+const wordsDrawn = (el: Element, ctx: RuleContext): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const text = pseudoText(el, pseudo);
+    const style = getComputedStyle(el, pseudo);
+
+    return (
+      WORDS.test(text) &&
+      !iconFontText(el, text, pseudo) &&
+      shownPseudo(style) &&
+      fitsInside(el, text, style) &&
+      readsInside(el, style, ctx)
+    );
+  });
+
 const nativeChoice = (el: HTMLInputElement, ctx: RuleContext) => {
   const role = roleOf(el);
 
   if (getComputedStyle(el).appearance === "none" && !visuallyHidden(el)) {
-    return isInvisible(el) || wordsDrawn(el)
+    return isInvisible(el) || wordsDrawn(el, ctx)
       ? null
       : choiceFinding(el, el, role, ctx);
   }
@@ -4040,7 +4088,7 @@ const drawnFor = (el: Element): Element =>
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const found = skipped(el, ctx) ? null : findingFor(el, ctx);
 
-  if (found === null) {
+  if (found === null || veiled(el, ctx)) {
     return null;
   }
 

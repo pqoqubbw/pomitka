@@ -133,6 +133,11 @@ const stepped = (field: string, verdict: string, extra = ""): string => {
   return `<div style="display: flex; margin: 40px 8px"><input aria-label="Count" ${field} style="box-sizing: border-box; width: 120px; height: 32px; margin: 0"><div style="display: flex; flex-direction: column">${step("Increase")}${step("Decrease")}${extra}</div></div>`;
 };
 
+const COUNT = "box-sizing: border-box; width: 60px; height: 32px; margin: 0";
+
+const SMALL = (name: string, tier: string): string =>
+  `<button data-expect="target:${tier}" aria-label="${name}" style="flex: none; width: 16px; height: 32px; border: 0; padding: 0; background: #ddd"></button>`;
+
 describe("targets", () => {
   let engine: Engine | null = null;
 
@@ -192,13 +197,33 @@ describe("targets", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("fails small buttons beside a number field when there are more than two", async () => {
+  it("asks about the two steppers and fails a button that isn't one of them", async () => {
     document.body.innerHTML = stepped(
       'type="number"',
-      'data-expect="target:certain"',
+      'data-expect="target:review"',
       '<button data-expect="target:certain" aria-label="Remove" style="width: 24px; height: 16px; border: 0; padding: 0; background: #ddd"></button>'
     );
 
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    [
+      "asks about a minus and a plus on both sides of the field",
+      `${SMALL("Less", "review")}<input type="number" aria-label="Count" style="${COUNT}">${SMALL("More", "review")}`,
+    ],
+    [
+      "fails remove and save beside a quantity",
+      `<input type="number" aria-label="Quantity" style="${COUNT}">${SMALL("Remove", "certain")}${SMALL("Save", "certain")}`,
+    ],
+    [
+      "fails a button that clears a price",
+      `<input type="number" aria-label="Price" style="${COUNT}">${SMALL("Clear", "certain")}`,
+    ],
+  ])("%s", async (_name, row) => {
+    document.body.innerHTML = `<div style="display: flex; margin: 40px 8px">${row}</div>`;
     engine = await audit("aa", [target]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);

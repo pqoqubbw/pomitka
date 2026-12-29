@@ -7,6 +7,8 @@ import {
   VEIL_REASON,
 } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
+import { placeholderContrast } from "../src/rules/placeholder";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS } from "./helpers";
 import { settle } from "./settle";
@@ -738,6 +740,29 @@ describe("contrast decided without the viewport", () => {
     expect(seen).toStrictEqual(
       Array.from({ length: 3 }, () => [`veil:contrast:review:${VEIL_REASON}`])
     );
+  });
+
+  it("leaves icons and placeholders behind a dimming layer to one question about the layer, and judges them once it closes (bits-ui.com)", async () => {
+    document.body.innerHTML = `<main style="height:2000px;background:#fff"><p>Read the docs</p><button id="copy" aria-label="Copy" style="border:0;background:none;color:#ccc"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M2 2h16v16H2z"/></svg></button><input id="find" type="text" aria-label="Find" placeholder="Search" style="font:16px/24px sans-serif;border:1px solid #555;background:#fff"><style>#find::placeholder{color:#aaa;opacity:1}</style></main><div id="veil" style="position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.8)"></div>`;
+
+    const engine = await audit("aa", [
+      contrast,
+      nonTextContrast,
+      placeholderContrast,
+    ]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const open = snapshot(engine);
+
+    document.querySelector("#veil")?.remove();
+    await settle(engine);
+
+    expect([open, snapshot(engine)]).toStrictEqual([
+      [`veil:contrast:review:${VEIL_REASON}`],
+      ["copy:non-text-contrast:certain:", "find:placeholder-contrast:certain:"],
+    ]);
   });
 
   it("skips raised text under a modal dialog that dims the page (bugbug.io)", async () => {

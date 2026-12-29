@@ -95,4 +95,13 @@ describe("words in the color of the page that nobody has scrolled to yet", () =>
 
     expect([...seen]).toStrictEqual(["deep:review"]);
   });
+
+  it("fails words in a box that display contents leaves without one", async () => {
+    document.body.innerHTML =
+      '<button style="border: 0; background: #fff; color: #fff"><span id="label" style="display: contents">Save it</span></button>';
+
+    engine = await audit("aa", [contrast]);
+
+    expect(tiers()).toStrictEqual(["label:certain"]);
+  });
 });
