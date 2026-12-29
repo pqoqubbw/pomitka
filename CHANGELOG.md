@@ -244,6 +244,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Text in a page that scrolls inside its own shell no longer gets a contrast question because of a sticky column beside it.
 - A fixed layer cut by `clip-path: polygon()` counts as cover only where the shape is, and a size container around a fixed layer no longer hides where that layer sits.
 - `aria-allowed` asks once per list, menu or table when every item has the same unsupported attribute set to `false`. The Vuetify docs got a question for each link of their sidebar before.
+- `non-text-contrast` judges an icon on a gradient by every tone the gradient can put under it, as it already did for the edges of controls. Before, such an icon was always a question, and an icon on a button with its own gradient was not checked at all.
 
 ## 0.0.4 (2026-12-26)
 

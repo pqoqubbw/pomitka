@@ -1079,12 +1079,36 @@ const ICONS: readonly EdgeCase[] = [
     why: "the button clips the parked arrow away entirely, so no icon is on the page to measure",
   },
   {
-    expect: { "#t": "none" },
+    expect: { "#t": "certain" },
     html: iconButton(
       "color:#ddd;background-image:linear-gradient(#fff,#fafafa)"
     ),
-    name: "icon on a button with a gradient background",
-    why: "an image background is not measured",
+    name: "faint icon on a button with a gradient background",
+    why: "the icon stays under 1.4:1 on every tone of the gradient",
+  },
+  {
+    expect: { "#t": "none" },
+    html: iconButton(
+      "color:#fff;background-image:linear-gradient(#1d4ed8,#6d28d9)"
+    ),
+    name: "clear icon on a button with a gradient background",
+    why: "white holds 3:1 on every tone of the gradient",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "color:#fff;background-image:linear-gradient(90deg,#1d4ed8,#fff)"
+    ),
+    name: "icon on a button whose gradient runs from dark to white",
+    why: "the icon is clear on one end and gone on the other",
+  },
+  {
+    expect: { "#t": "none" },
+    html: iconButton(
+      "color:#ddd;background:linear-gradient(#000,#000) no-repeat 50% 50% / 16px 2px"
+    ),
+    name: "icon button that draws a bar with a gradient",
+    why: "the bar may be the icon people see",
   },
   {
     expect: { "#t": "certain" },
@@ -1364,12 +1388,36 @@ const ICONS: readonly EdgeCase[] = [
     why: "a filter changes the painted color, review",
   },
   {
+    expect: { "#t": "certain" },
+    html: page(
+      `<div style="background-image:linear-gradient(45deg,#228be6,#22b8cf);padding:8px"><button type="button" id="t" aria-label="Close banner" style="${ICON_BUTTON}color:#fff;background:rgba(255,255,255,.2)">${STROKE}</button></div>`
+    ),
+    name: "close icon on a gradient banner (mantine.dev)",
+    why: "white reaches 2.7:1 at most on the tones of the gradient under a 20% white fill",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<p style="margin:0;height:60px;background:#fff">Text under the banner</p><div style="position:fixed;inset:0 0 auto;background-image:linear-gradient(45deg,#228be6,#22b8cf);padding:8px"><button type="button" id="t" aria-label="Close banner" style="${ICON_BUTTON}color:#fff;background:rgba(255,255,255,.2)">${STROKE}</button></div>`
+    ),
+    name: "close icon on a fixed gradient banner over the page",
+    why: "the gradient is opaque, so the page under it never shows",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<div style="background-image:linear-gradient(45deg,#1e3a8a,#5b21b6);padding:8px"><button type="button" id="t" aria-label="Close banner" style="${ICON_BUTTON}color:#fff;background:none">${STROKE}</button></div>`
+    ),
+    name: "close icon on a dark gradient banner",
+    why: "white holds 3:1 on every tone",
+  },
+  {
     expect: { "#t": "review" },
     html: page(
-      `<div style="background-image:linear-gradient(#fff,#f5f5f5);padding:8px"><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc">${STROKE}</button></div>`
+      `<div style="background-image:linear-gradient(90deg,#1e3a8a,#fff 60px);padding:8px"><button type="button" id="t" aria-label="Close banner" style="${ICON_BUTTON}color:#fff;background:none">${STROKE}</button></div>`
     ),
-    name: "icon button on a gradient section",
-    why: "image background behind the icon, review",
+    name: "close icon where the banner's gradient turns white",
+    why: "the icon crosses tones on both sides of 3:1",
   },
   {
     expect: { "#t": "review" },

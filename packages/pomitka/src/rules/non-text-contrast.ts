@@ -349,6 +349,18 @@ const pseudoGraphic = (el: Element): Graphic | "text" | null => {
   return null;
 };
 
+const PLAIN_GRADIENT = /^(?:linear|radial|conic)-gradient\(/u;
+
+const FULL_SIZE = new Set(["auto", "100%", "100% 100%", "cover"]);
+
+const spreadsGradient = (style: CSSStyleDeclaration): boolean =>
+  style.backgroundImage !== "none" &&
+  !style.backgroundClip.includes("text") &&
+  argsOfList(style.backgroundImage).every((layer) =>
+    PLAIN_GRADIENT.test(layer.trim())
+  ) &&
+  argsOfList(style.backgroundSize).every((size) => FULL_SIZE.has(size.trim()));
+
 const inspect = (
   el: Element,
   control: Element,
@@ -371,7 +383,7 @@ const inspect = (
 
   if (
     MEDIA.has(tag) ||
-    style.backgroundImage !== "none" ||
+    (style.backgroundImage !== "none" && !spreadsGradient(style)) ||
     (style.maskImage !== "" && style.maskImage !== "none")
   ) {
     return "other";
@@ -519,6 +531,7 @@ const contentOf = (control: Element, ctx: RuleContext): Content => {
   const graphics: Graphic[] = [];
   const queue: [Element, number][] = [[control, 0]];
   let seen = 0;
+  let washedInside = false;
 
   for (let item = queue.shift(); item; item = queue.shift()) {
     const [el, depth] = item;
@@ -536,6 +549,8 @@ const contentOf = (control: Element, ctx: RuleContext): Content => {
     }
 
     if (found === "descend") {
+      washedInside ||= getComputedStyle(el).backgroundImage !== "none";
+
       for (const child of el.children) {
         queue.push([child, depth + 1]);
       }
@@ -551,7 +566,11 @@ const contentOf = (control: Element, ctx: RuleContext): Content => {
 
   const [graphic] = drawn;
 
-  return graphic ? { graphic, kind: "graphic" } : { kind: "empty" };
+  if (graphic) {
+    return { graphic, kind: "graphic" };
+  }
+
+  return { kind: washedInside ? "other" : "empty" };
 };
 
 const canvasesOf = (ctx: RuleContext): Canvas[] => {
@@ -3271,6 +3290,59 @@ const onEveryTone = (
     (canvas) => spreadOf(chain, color, canvas, walked, NEED, ctx) === "passes"
   );
 
+const cornersOf = (colors: readonly Rgba[]): readonly [Rgba, Rgba] => {
+  const corner = (pick: (...values: number[]) => number): Rgba => ({
+    a: 1,
+    b: pick(...colors.map((color) => color.b)),
+    g: pick(...colors.map((color) => color.g)),
+    r: pick(...colors.map((color) => color.r)),
+  });
+
+  return [corner(Math.min), corner(Math.max)];
+};
+
+type Pair = { bg: Rgba; fg: Rgba };
+
+const iconOverGradient = (
+  { chain, color, walked }: { chain: Element[]; color: Rgba; walked: Walked },
+  rect: DOMRect,
+  canvases: readonly Canvas[],
+  ctx: RuleContext
+): "clear" | Pair | null => {
+  if (walked.maybe.length > 0 || !walked.reasons.includes(IMAGE_REASON)) {
+    return null;
+  }
+
+  const pairs =
+    hullLayers(chain, rect, walked, ctx)?.flatMap((layers) =>
+      canvases.map((canvas) => compose(chain, color, canvas, ctx, layers))
+    ) ?? [];
+  const [best] = pairs.toSorted(
+    (a, b) => contrastRatio(b.fg, b.bg) - contrastRatio(a.fg, a.bg)
+  );
+
+  if (best === undefined) {
+    return null;
+  }
+
+  const backs = cornersOf(pairs.map(({ bg }) => bg));
+  const looks = cornersOf(pairs.map(({ fg }) => fg)).flatMap((ink) =>
+    backs.map((back) => ({
+      lighter: luminance(ink) > luminance(back),
+      ratio: contrastRatio(ink, back),
+    }))
+  );
+
+  if (
+    new Set(looks.map(({ lighter }) => lighter)).size === 1 &&
+    looks.every(({ ratio }) => ratio >= NEED)
+  ) {
+    return "clear";
+  }
+
+  return looks.every(({ ratio }) => ratio < NEED) ? best : null;
+};
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -3302,18 +3374,19 @@ const iconFinding = (
     return null;
   }
 
-  const reasons = [...paint.reasons, ...walked.reasons];
-
-  if (walked.wide) {
-    reasons.push(REASONS.wide);
-  }
-
-  if (!walked.opaque && canvas.unknown) {
-    reasons.push(REASONS.scheme);
-  }
+  const unsure = [
+    ...(walked.wide ? [REASONS.wide] : []),
+    ...(!walked.opaque && canvas.unknown ? [REASONS.scheme] : []),
+  ];
 
   if (paint.color === null) {
-    return review(reasons[0] ?? REASONS.paint, {
+    const [reason = REASONS.paint] = [
+      ...paint.reasons,
+      ...walked.reasons,
+      ...unsure,
+    ];
+
+    return review(reason, {
       kind,
       need: NEED,
       part: "icon",
@@ -3322,9 +3395,26 @@ const iconFinding = (
   }
 
   const { color } = paint;
-  const [colors] = canvases
+  const spread =
+    unsure.length === 0
+      ? iconOverGradient({ chain, color, walked }, rect, canvases, ctx)
+      : null;
+
+  if (spread === "clear") {
+    return null;
+  }
+
+  const reasons = [
+    ...paint.reasons,
+    ...walked.reasons.filter(
+      (reason) => spread === null || reason !== IMAGE_REASON
+    ),
+    ...unsure,
+  ];
+  const [lowest] = canvases
     .map((each) => compose(chain, color, each, ctx, walked))
     .toSorted((a, b) => contrastRatio(a.fg, a.bg) - contrastRatio(b.fg, b.bg));
+  const colors = spread ?? lowest;
 
   if (colors === undefined) {
     return null;
@@ -3439,18 +3529,6 @@ const cueOver = (
 
 type Tone = { at: Scene; cue: Cue | null };
 
-const cornersOf = (tones: readonly Tone[]): readonly [Rgba, Rgba] => {
-  const colors = tones.map(({ at }) => at.outside);
-  const corner = (pick: (...values: number[]) => number): Rgba => ({
-    a: 1,
-    b: pick(...colors.map((color) => color.b)),
-    g: pick(...colors.map((color) => color.g)),
-    r: pick(...colors.map((color) => color.r)),
-  });
-
-  return [corner(Math.min), corner(Math.max)];
-};
-
 const clearsAll = (
   cue: Cue | null,
   [low, high]: readonly [Rgba, Rgba]
@@ -3497,7 +3575,7 @@ const overGradient = (
     return scene;
   }
 
-  const corners = cornersOf(tones);
+  const corners = cornersOf(tones.map(({ at }) => at.outside));
   const sorted = tones.toSorted(
     (a, b) => (b.cue?.ratio ?? 0) - (a.cue?.ratio ?? 0)
   );
