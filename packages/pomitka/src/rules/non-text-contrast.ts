@@ -30,6 +30,7 @@ import {
   attrOf,
   closestOf,
   flatParentOf,
+  hasAttrOf,
   isTextNode,
   matchesOf,
   nodeAfter,
@@ -2721,15 +2722,19 @@ const plainFill = ({ el, pseudo }: Graphic, rect: DOMRect): boolean => {
     return false;
   }
 
-  const { clipPath, fill, rx, transform } = getComputedStyle(part);
+  const { clipPath, fill, maskImage, rx, ry, transform } =
+    getComputedStyle(part);
   const { height, width } = part.getBoundingClientRect();
 
   return (
     clipPath === "none" &&
-    fill !== "none" &&
+    (parseColor(fill)?.rgba.a ?? 0) === 1 &&
+    maskImage === "none" &&
+    !hasAttrOf(part, "mask") &&
     transform === "none" &&
-    !part.hasAttribute("transform") &&
+    !hasAttrOf(part, "transform") &&
     SHARP.has(rx) &&
+    SHARP.has(ry) &&
     Math.abs(width - height) <= 1 &&
     width >= rect.width - 1 &&
     height >= rect.height - 1

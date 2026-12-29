@@ -370,13 +370,36 @@ const paintsNothing = (leaf: Element): boolean =>
     return maskImage === "none" && !backgroundImage.includes("url(");
   });
 
+const LOADED = /(?:^|[-_\s])loaded|lazyloaded/iu;
+
+const THIN = 6;
+
+const looksEmpty = (el: Element): boolean => {
+  const { borderStyle, clipPath } = getComputedStyle(el);
+  const { height, width } = el.getBoundingClientRect();
+
+  return (
+    borderStyle === "none" &&
+    clipPath === "none" &&
+    Math.min(height, width) >= THIN &&
+    ["::before", "::after"].every((pseudo) =>
+      ["none", "normal"].includes(getComputedStyle(el, pseudo).content)
+    )
+  );
+};
+
 const inLazySlot = (leaf: Element, el: Element): boolean => {
   const bare = leaf.classList.length === 0 && matchesOf(leaf, "div, span");
   const up = bare ? parentOf(leaf) : null;
 
   return (
     matchesOf(leaf, LAZY_SLOT) ||
-    (up !== null && up !== el && matchesOf(up, LAZY_SLOT) && paintsNothing(up))
+    (up !== null &&
+      up !== el &&
+      matchesOf(up, LAZY_SLOT) &&
+      !LOADED.test(attrOf(up, "class") ?? "") &&
+      looksEmpty(leaf) &&
+      paintsNothing(up))
   );
 };
 

@@ -162,6 +162,9 @@ describe("names rules", () => {
       <style>.ratio::before { content: ""; display: block; padding-top: 56% }</style>
       <a href="/l" data-expect="name:review" style="display: block; width: 80px"><div class="lazyload-placeholder ratio"></div></a>
       <a href="/mensxp-com" data-expect="name:review"><span class="lazy-load-wrapper" style="display: inline-block; width: 30px; height: 30px"><span class="" style="display: inline-block; width: 30px; height: 30px"></span></span></a>
+      <a href="/n" data-expect="name:certain"><span class="lazy-nav" style="display: block; width: 24px"><span style="display: block; height: 3px; margin: 3px 0; background: #000"></span><span style="display: block; height: 3px; background: #000"></span></span></a>
+      <a href="/o" data-expect="name:certain"><span class="lazy"><span style="display: inline-block; width: 12px; height: 12px; border: solid #000; border-width: 0 2px 2px 0"></span></span></a>
+      <a href="/p" data-expect="name:certain"><span class="lazyloaded"><span style="display: inline-block; width: 30px; height: 30px"></span></span></a>
       <a href="/m" data-expect="name:certain"><span class="lazy-load-wrapper"><span class="icon" style="display: inline-block; width: 30px; height: 30px; background: #000"></span></span></a>
       <a href="/j" data-expect="name:certain"><span class="icon-lazy" style="display: block; width: 16px; height: 16px; background: #000; mask-image: linear-gradient(#000, #000)"></span></a>
       <a href="/g" data-expect="name:certain"><div class="lazyload" data-bgset="/x.jpg" style="height: 40px"></div></a>
