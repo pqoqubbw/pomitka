@@ -35,7 +35,7 @@ const bar = (label: string, verdict = ""): string => `
   </div>`;
 
 const overBox = (box: string, color: string, verdict: string): string => `
-  <div style="position: relative; height: 200px; margin: 10px">
+  <div style="position: relative; height: 200px; margin: 60px 10px">
     <div style="position: absolute; left: -10px; top: -10px; width: 400px; aspect-ratio: 1.6${box}</div>
     <p style="position: absolute; left: 20px; top: 20px; margin: 0; color: ${color}" ${verdict}>Onboarding meeting</p>
   </div>`;
@@ -365,6 +365,7 @@ describe("contrast on patterns reduced from real pages", () => {
       ${overBox('" class="bare">', "#fff", UNSURE)}
       ${overBox('" class="drawn">', "#fff", FAILS)}
       ${overBox('; position: relative">', "#fff", UNSURE)}
+      ${overBox('; position: relative">', "rgb(195, 195, 195)", FAILS)}
       ${overBox('; position: relative"><b>1</b>', "#fff", FAILS)}
       ${overBox('; position: relative; aspect-ratio: auto; height: 260px">', "#fff", FAILS)}
       ${overBox('; position: relative; margin-bottom: -200px">', "#fff", FAILS).replace('<p style="position: absolute', '<p style="position: relative')}
@@ -598,5 +599,28 @@ describe("contrast on patterns reduced from real pages", () => {
     scrollTo({ behavior: "instant", top: 0 });
 
     expect([first, second]).toStrictEqual([[], []]);
+  });
+
+  it("counts a shade that stays over the window of a scroller while its cards move", async () => {
+    document.body.innerHTML = `
+      <style>
+        .rail { overflow-x: auto; }
+        .rail ul { display: flex; width: 1500px; margin: 0; padding: 0; }
+        .rail ul::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.8); }
+        .rail li { position: relative; flex: 0 0 300px; height: 200px; list-style: none; font: 16px/24px Arial; color: #fff; }
+      </style>
+      <section style="background: #fff"><div style="position: relative; width: 600px"><div class="rail"><ul>
+        ${["", 'data-expect-webkit="contrast:review"', "", "", ""].map((webkit) => `<li><p style="margin: 0; padding: 16px" ${PASSES} ${webkit}>Autumn collection</p></li>`).join("")}
+      </ul></div></div></section>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const first = mismatches(engine, "aa");
+
+    document.querySelector(".rail")?.scrollTo({ left: 900 });
+    await settle(engine);
+
+    expect([first, mismatches(engine, "aa")]).toStrictEqual([[], []]);
   });
 });

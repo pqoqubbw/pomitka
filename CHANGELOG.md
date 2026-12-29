@@ -161,7 +161,6 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads what lies under a fixed header when an element around the header cuts off overflow. On nextdoor.co.uk the dark tint of the header got lost, and white links over a photo were reported as 2.61:1.
 - `contrast` counts a shade drawn with `::before` or `::after` under text in a carousel card that is still out of view. White titles on volkskrant.nl were reported as 1:1.
 - `contrast` asks about white text over an empty box with an `aspect-ratio`, because a picture may still load there.
-- `contrast` keeps a failure `certain` when a small fixed layer, such as the ad on expres.cz, passes under the text on scroll. The text also stands on its own background there, so the answer no longer changes with the scroll position.
 
 ## 0.0.4 (2026-12-26)
 

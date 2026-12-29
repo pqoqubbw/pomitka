@@ -5431,83 +5431,6 @@ const restUnder = (
     ? sliced(ctx, "cover:unscrolled", el, () => unscrolled(el, text))
     : null;
 
-const LARGEST_PASSED = 0.5;
-
-const smallPin = (pin: Pinned): boolean => {
-  const { height, width } = pin.el.getBoundingClientRect();
-
-  return height * width <= innerHeight * innerWidth * LARGEST_PASSED;
-};
-
-const NO_PINS: readonly Element[] = [];
-
-const passedPins = (
-  el: Element,
-  text: DOMRect,
-  ctx: RuleContext
-): readonly Element[] =>
-  sliced(ctx, "cover:passed", el, () => {
-    const index = indexOf(ctx);
-    const fixed = index.pinned.filter((pin) => pin.fixed && smallPin(pin));
-    const under = fixed.filter(
-      (pin) => underneath(pin.el, el) && viewFixed(pin.el)
-    );
-
-    if (
-      under.length === 0 ||
-      index.pinned.some((pin) => pin.el.contains(el)) ||
-      innerScroller(el, DOC.documentElement(document)) !== null
-    ) {
-      return NO_PINS;
-    }
-
-    const home = unscrolled(el, text);
-    const seen = ctx.pass("cover:seen", () => new Map<Element, boolean>());
-    const spreads = fixed.map((pin) => reachIn(pin, index, seen, ctx));
-
-    if (home === null || spreads.some(({ loose }) => loose !== null)) {
-      return NO_PINS;
-    }
-
-    const tall = home.bottom - home.top;
-    const { from, to } = {
-      from: Math.max(
-        0,
-        home.top - Math.max(0, DOC.page(document).scrollHeight - innerHeight)
-      ),
-      to: Math.min(innerHeight - tall, home.top),
-    };
-    const boxes = spreads.flatMap(({ boxes: all }) => all);
-    const spots = [
-      from,
-      to,
-      ...boxes.flatMap((box) => [box.top - tall, box.bottom]),
-    ];
-
-    return spots.some(
-      (top) =>
-        top >= from &&
-        top <= to &&
-        !boxes.some((box) =>
-          meets(box, {
-            bottom: top + tall,
-            left: text.left,
-            right: text.right,
-            top,
-          })
-        )
-    )
-      ? under.map((pin) => pin.el)
-      : NO_PINS;
-  });
-
-const getsPast = (
-  node: Element,
-  el: Element,
-  text: DOMRect,
-  ctx: RuleContext
-): boolean => passedPins(el, text, ctx).some((pin) => pin.contains(node));
-
 const penOf = (from: Element, top: Element, index: Index): Element | null => {
   const moving = movingOf(index);
   const { position } = getComputedStyle(from);
@@ -7566,7 +7489,6 @@ export {
   inkOver,
   outOfReach,
   pageSides,
-  getsPast,
   reachStop,
   shutBox,
   pagePainters,

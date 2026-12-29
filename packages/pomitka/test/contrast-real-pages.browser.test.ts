@@ -1030,8 +1030,7 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <main style="padding: 1200px 32px 32px">
-        <p data-expect="contrast:certain" style="margin: 0; color: rgb(161, 161, 170); font: 14px sans-serif">Prices in USD</p>
-        <p data-expect="contrast:review" style="margin: 0; color: rgb(75, 85, 99); font: 14px sans-serif">Billed per seat</p>
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(161, 161, 170); font: 14px sans-serif">Prices in USD</p>
         <div style="position: relative; width: 100%">
           <div style="background: rgb(255, 255, 255); padding: 24px">
             <p data-expect="contrast:certain" style="margin: 0; color: rgb(161, 161, 170); font: 14px sans-serif">Billed yearly</p>

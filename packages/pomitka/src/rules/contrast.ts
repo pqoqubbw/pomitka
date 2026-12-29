@@ -38,7 +38,6 @@ import {
   inkOver,
   outOfReach,
   pageSides,
-  getsPast,
   paintedPseudos,
   reachStop,
   shutBox,
@@ -12587,7 +12586,7 @@ const barePseudos = (node: Element, ctx: RuleContext): boolean =>
     );
   });
 
-const heldByOthers = (whole: Judge, ctx: RuleContext): Harmless => {
+const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
   const beside = noted(holdsBeside({ ...whole, pile: newPile() }, ctx));
 
   return (node, style, shadow, away, spill, at) => {
@@ -12627,16 +12626,6 @@ const heldByOthers = (whole: Judge, ctx: RuleContext): Harmless => {
 
     return beside(node, style, shadow, away, spill, at);
   };
-};
-
-const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
-  const holds = heldByOthers(whole, ctx);
-
-  return whole.fails
-    ? (node, style, shadow, away, spill, at) =>
-        (at !== undefined && getsPast(node, whole.el, whole.text, ctx)) ||
-        holds(node, style, shadow, away, spill, at)
-    : holds;
 };
 
 const SAME_BOX = 0.5;
@@ -18258,7 +18247,8 @@ const mayGetPicture = (
     if (
       dim &&
       tagOf(slot) !== "canvas" &&
-      getComputedStyle(slot).aspectRatio !== "auto"
+      styleOf(slot).aspectRatio !== "auto" &&
+      styleOf(slot).position === "absolute"
     ) {
       return true;
     }
