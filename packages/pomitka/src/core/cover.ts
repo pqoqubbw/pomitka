@@ -1,6 +1,6 @@
 import type { Mark, RuleContext } from "../types";
 import { playingOn } from "./animated";
-import { clipRects, clipShare, clipsAway, insetRect } from "./clip";
+import { clipBounds, clipRects, clipShare, clipsAway, insetRect } from "./clip";
 import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { hidesBack } from "./depth";
@@ -1609,7 +1609,7 @@ const ownClip = (
 ): DOMRect | null =>
   s.clipPath === "none" || inline || !upright(el)
     ? null
-    : insetRect(s.clipPath, el.getBoundingClientRect());
+    : clipBounds(s.clipPath, el.getBoundingClientRect());
 
 const cutTo = (rect: DOMRect, clip: DOMRect | null): DOMRect => {
   if (clip === null) {
@@ -5484,34 +5484,11 @@ const sealed = (
   );
 };
 
-const trapsFixed = ({
-  backdropFilter,
-  contain,
-  containerType,
-  filter,
-  perspective,
-  rotate,
-  scale,
-  transform,
-  translate,
-  willChange,
-}: CSSStyleDeclaration): boolean =>
-  transform !== "none" ||
-  translate !== "none" ||
-  scale !== "none" ||
-  rotate !== "none" ||
-  perspective !== "none" ||
-  filter !== "none" ||
-  (backdropFilter !== "" && backdropFilter !== "none") ||
-  contain !== "none" ||
-  containerType !== "normal" ||
-  willChange !== "auto";
-
 const viewFixed = (el: Element): boolean =>
   sliceIn("cover:view-fixed", el, () => {
     const at = flatParentOf(el);
 
-    return at === null || (!trapsFixed(getComputedStyle(at)) && viewFixed(at));
+    return at === null || (!holdsFixed(getComputedStyle(at)) && viewFixed(at));
   });
 
 const fixedRoot = (

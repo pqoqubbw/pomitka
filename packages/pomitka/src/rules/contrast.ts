@@ -177,7 +177,12 @@ import {
   underRoot,
 } from "../core/glass";
 import { glowBeside } from "../core/glow";
-import { canClip, escapeOf, holds as holdsFree } from "../core/holds";
+import {
+  canClip,
+  escapeOf,
+  holds as holdsFree,
+  holdsFixed,
+} from "../core/holds";
 import {
   gradientHull,
   keptHull,
@@ -3762,22 +3767,6 @@ const travels = (
 
     return layer.scrolls || pinsAt(layer.style);
   });
-
-const FIXED_BLOCK = [
-  "transform",
-  "translate",
-  "scale",
-  "rotate",
-  "perspective",
-  "filter",
-] as const;
-
-const holdsFixed = (s: CSSStyleDeclaration): boolean =>
-  FIXED_BLOCK.some((name) => s[name] !== "none") ||
-  (s.backdropFilter !== "" && s.backdropFilter !== "none") ||
-  s.willChange !== "auto" ||
-  s.contain !== "none" ||
-  s.containerType !== "normal";
 
 const viewOf = (
   chain: readonly Element[],
