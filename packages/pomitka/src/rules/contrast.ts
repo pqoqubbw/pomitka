@@ -18000,13 +18000,23 @@ const heightSet = (el: Element): boolean =>
   typeof el.computedStyleMap === "function" &&
   PIXELS.test(String(el.computedStyleMap().get("height")));
 
+const LOOSE_HEIGHT = /^(?:contents|inline|table.*)$/u;
+
 const holdsSize = (el: Element): boolean => {
-  const { display, position } = getComputedStyle(el);
+  const { aspectRatio, display, overflowY, position } = getComputedStyle(el);
 
   return (
-    OUT_OF_FLOW.has(position) || (!display.startsWith("table") && heightSet(el))
+    OUT_OF_FLOW.has(position) ||
+    (aspectRatio !== "auto" && overflowY !== "visible") ||
+    (!LOOSE_HEIGHT.test(display) && heightSet(el))
   );
 };
+
+const lacksHeight = (img: HTMLImageElement): boolean =>
+  img.height <= STAND_IN ||
+  (typeof img.computedStyleMap === "function" &&
+    getComputedStyle(img).display !== "inline" &&
+    String(img.computedStyleMap().get("height")) === "auto");
 
 const waitsForSource = (img: HTMLImageElement): boolean =>
   !img.complete ||
@@ -18020,9 +18030,9 @@ const mayGrow = (img: HTMLImageElement): boolean =>
   waitsForSource(img) &&
   Math.max(img.naturalWidth, img.naturalHeight) <= STAND_IN &&
   img.getClientRects().length > 0 &&
-  (typeof img.computedStyleMap === "function" || img.height <= STAND_IN) &&
+  lacksHeight(img) &&
   getComputedStyle(img).aspectRatio === "auto" &&
-  !holdsSize(img);
+  !OUT_OF_FLOW.has(getComputedStyle(img).position);
 
 const holderOf = (img: Element): Element | null => {
   for (let at = flatParentOf(img); at !== null; at = flatParentOf(at)) {

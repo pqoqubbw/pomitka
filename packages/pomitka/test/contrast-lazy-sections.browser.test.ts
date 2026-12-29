@@ -441,6 +441,11 @@ describe("contrast in a section the browser has not laid out yet", () => {
       "PICTURE",
       `${FULL_WIDTH}; padding: 4px; border: 1px solid`,
     ],
+    [
+      "in a link whose height has no effect",
+      '<a href="#x" style="height: 20px">PICTURE</a>',
+      FULL_WIDTH,
+    ],
     ["hidden until it loads", "PICTURE", `${FULL_WIDTH}; visibility: hidden`],
   ])(
     "asks about a white heading on a gradient while an image above it has no height yet, then passes it: %s",
@@ -602,6 +607,19 @@ describe("contrast in a section the browser has not laid out yet", () => {
       "an image that keeps its room",
       HERO,
       `${FULL_WIDTH}; aspect-ratio: 40 / 1`,
+    ],
+    [
+      "an inline image with a height from a stylesheet",
+      `<style>img { height: 3px } section { line-height: 0 }</style>${HERO}`,
+      "width: 10px",
+    ],
+    [
+      "an image that fills a box with a ratio",
+      HERO.replace(
+        "PICTURE",
+        '<div style="aspect-ratio: 40 / 1; width: 400px">PICTURE</div>'
+      ),
+      "display: block; width: 100%; height: 100%; object-fit: cover",
     ],
     [
       "an image out of the flow",
