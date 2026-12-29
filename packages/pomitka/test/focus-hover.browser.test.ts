@@ -393,6 +393,7 @@ describe("live hover content check", () => {
       hoverable: true,
       role: "banner",
     });
+
     await userEvent.hover(element("#main"));
     await wait(NOTICED_MS);
     await userEvent.keyboard("{Escape}");
