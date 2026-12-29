@@ -29,7 +29,6 @@ import { epochMemo, indexIn, inEpoch, sliceIn } from "./epoch";
 import {
   dropsOf,
   areaOfPseudo,
-  cornerInset,
   filterSpill,
   haloBands,
   haloBounds,
@@ -37,7 +36,7 @@ import {
   haloed,
   holds,
   inertFilter,
-  paintedBox,
+  paintedNear,
   filledBox,
   paintsBox as boxPaints,
   SHADOW_SPLIT,
@@ -3460,7 +3459,7 @@ const opaqueWithin = (
       s.visibility === "visible" &&
       s.backgroundImage === "none" &&
       s.backgroundColor.startsWith("rgb(")
-        ? paintedBox(box, s)
+        ? paintedNear(box, s, boxOf(rect))
         : null;
 
     sealed =
@@ -5349,24 +5348,19 @@ const bare = (
   );
 };
 
+const BOX_CLIPS: ReadonlySet<string> = new Set(["border-box", "padding-box"]);
+
 const opaqueOver = (painter: Element, text: DOMRect): boolean => {
   const s = getComputedStyle(painter);
   const rect = filledBox(painter, s, painter.getBoundingClientRect());
-
-  const [x, y] = cornerInset(s, rect.width, rect.height);
+  const painted = BOX_CLIPS.has(s.backgroundClip)
+    ? paintedNear(rect, s, boxOf(text))
+    : null;
 
   return (
-    s.backgroundClip === "border-box" &&
+    painted !== null &&
     steadyBox(painter) &&
-    contains(
-      {
-        bottom: rect.bottom - y,
-        left: rect.left + x,
-        right: rect.right - x,
-        top: rect.top + y,
-      },
-      boxOf(text)
-    ) &&
+    contains(boxOf(painted), boxOf(text)) &&
     (s.backgroundColor.startsWith("rgb(") ||
       (gradientHull(s, rect, text)?.every((color) => color.a >= 1) ?? false))
   );
@@ -5446,6 +5440,16 @@ const islandAround = (el: Element, index: Index): Island => {
   return at;
 };
 
+const laneIn = (scroller: Element, text: DOMRect): DOMRect => {
+  const box = scroller.getBoundingClientRect();
+  const left = Math.max(box.left, text.left);
+  const right = Math.min(box.right, text.right);
+
+  return scroller.scrollWidth > scroller.clientWidth || right <= left
+    ? box
+    : new DOMRect(left, box.top, right - left, box.height);
+};
+
 const sealed = (
   index: Index,
   el: Element,
@@ -5478,7 +5482,7 @@ const sealed = (
     index,
     el,
     islandAround(island, index),
-    island.getBoundingClientRect(),
+    laneIn(island, text),
     ctx,
     under
   );

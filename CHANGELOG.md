@@ -250,6 +250,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `non-text-contrast` finds the box of a checkbox or radio when it sits several levels deep or takes its border from a separate layer, and says for certain when all of it stays under 3:1. Naive UI and Evergreen controls were questions before. A rating in half steps gets one finding per star.
 - `contrast` measures a fixed layer after its `clip-path`. A chat widget that fills the screen and is cut down to its button in the corner, as on heroui.com, no longer puts a question on the code that scrolls past it.
 - A closed menu parked outside the page gets no contrast questions until it opens. On a phone the Cloudscape docs had about 100 of them.
+- Text in a list that scrolls inside a rounded dialog or drawer is no longer asked about when it stays clear of the rounded corners.
 
 ## 0.0.4 (2026-12-26)
 

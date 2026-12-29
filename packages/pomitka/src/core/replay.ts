@@ -8609,14 +8609,28 @@ const stackOn = (
   return bound;
 };
 
-const reachesFloor = (dig: Dig, el: Element): boolean => {
+const laneOf = ({ area, scope }: Scene, box: Box): Box => {
+  const left = Math.max(box.left, area.left);
+  const right = Math.min(box.left + box.width, area.left + area.width);
+
+  return scope.scrollWidth > scope.clientWidth || right <= left
+    ? box
+    : { height: box.height, left, top: box.top, width: right - left };
+};
+
+const reachesFloor = (dig: Dig, scene: Scene, el: Element): boolean => {
   const { box, free, reach } = dig;
   const style = getComputedStyle(el);
 
-  return (
-    (reach === null && holdsAll(style, free)) ||
-    (within(reach ?? box, paddingOf(el, style)) && radiiOf(style).length === 0)
-  );
+  if (reach === null && holdsAll(style, free)) {
+    return true;
+  }
+
+  const shape = radiiOf(style).length === 0 ? null : roundOf(el, style);
+
+  return shape === null || !upright(scene.chain)
+    ? within(reach ?? box, paddingOf(el, style)) && radiiOf(style).length === 0
+    : roundIn({ box: reach ?? laneOf(scene, box), radii: [] }, shape);
 };
 
 const inOrder = (mists: readonly Mist[]): Haze[] =>
@@ -8845,7 +8859,10 @@ const floorAt = (dig: Dig, scene: Scene, el: Element): Ground | null => {
       ? []
       : grainsIn(scene, el, style, dig.facts);
 
-  if (grains === null || (el !== scene.scope && !reachesFloor(dig, el))) {
+  if (
+    grains === null ||
+    (el !== scene.scope && !reachesFloor(dig, scene, el))
+  ) {
     return null;
   }
 
