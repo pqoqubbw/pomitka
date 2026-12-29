@@ -1,11 +1,14 @@
 import { DOC } from "../core/doc";
+import { tagOf } from "../core/dom";
 import { paintsBox } from "../core/fills";
 import { SCROLLING } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { standInOf } from "../core/stand-in";
 import type { Issue } from "../types";
 
-type Mode = "box" | "lines" | "text";
+type Contents = { boxes: DOMRect[]; inlines: Element[] };
+
+type Mode = "box" | "held" | "lines" | "text";
 
 const TEXT_RULES: ReadonlySet<string> = new Set(["contrast"]);
 
@@ -13,9 +16,31 @@ const PSEUDOS = ["::before", "::after"] as const;
 
 const WORDS = /\S/u;
 
+const QUOTED = /^"(?<text>.*)"$/su;
+
 const SLACK = 1;
 
 const DRAWN = 64;
+
+const WHOLE: ReadonlySet<string> = new Set([
+  "button",
+  "canvas",
+  "embed",
+  "iframe",
+  "img",
+  "input",
+  "meter",
+  "object",
+  "progress",
+  "select",
+  "svg",
+  "textarea",
+  "video",
+]);
+
+const OUTSIDE: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const SEEN = { opacityProperty: true, visibilityProperty: true };
 
 const CHOICES: ReadonlySet<string> = new Set(["checkbox", "radio"]);
 
@@ -63,7 +88,7 @@ const modeOf = (el: Element, issues: readonly Issue[]): Mode => {
   const style = getComputedStyle(el);
 
   if (style.display === "inline" && style.writingMode === "horizontal-tb") {
-    return "lines";
+    return textOnly(issues) ? "lines" : "held";
   }
 
   return textOnly(issues) &&
@@ -117,6 +142,66 @@ const rowsOf = (rects: Iterable<DOMRect>): DOMRect[] => {
   return rows;
 };
 
+const spells = (el: Element): boolean =>
+  [...el.childNodes].some(holdsWords) ||
+  PSEUDOS.some((name) => {
+    const { content, display, position } = getComputedStyle(el, name);
+
+    return (
+      content !== "none" &&
+      content !== "normal" &&
+      (WORDS.test(content.replace(QUOTED, "$<text>")) ||
+        display.startsWith("inline-")) &&
+      display !== "none" &&
+      !OUTSIDE.has(position)
+    );
+  });
+
+const contentsOf = (el: Element): Contents => {
+  const boxes: DOMRect[] = [];
+  const inlines = [el];
+
+  for (const child of el.children) {
+    const { display, position } = getComputedStyle(child);
+
+    if (display === "none" || OUTSIDE.has(position)) {
+      continue;
+    }
+
+    if (
+      display === "contents" ||
+      (display === "inline" && !WHOLE.has(tagOf(child)))
+    ) {
+      const within = contentsOf(child);
+
+      boxes.push(...within.boxes);
+      inlines.push(...within.inlines);
+    } else if (child.checkVisibility(SEEN)) {
+      boxes.push(child.getBoundingClientRect());
+    }
+  }
+
+  return { boxes, inlines };
+};
+
+const joined = (
+  lines: readonly DOMRect[],
+  held: readonly DOMRect[]
+): DOMRect[] => {
+  let rows = [...lines];
+
+  for (const box of held) {
+    const met = rows.filter((row) => sameRow(row, box));
+
+    rows = [
+      ...rows.filter((row) => !met.includes(row)),
+      unionOf([...met, box]) ?? box,
+    ];
+  }
+
+  return rows.toSorted((a, b) => a.top - b.top);
+};
+
 const alike = (a: DOMRect, b: DOMRect): boolean =>
   Math.abs(a.left - b.left) <= SLACK &&
   Math.abs(a.right - b.right) <= SLACK &&
@@ -152,19 +237,38 @@ const inside = (rect: DOMRect, box: DOMRect, el: Element): DOMRect | null => {
     : null;
 };
 
+const sized = ({ height, width }: DOMRect): boolean => width > 0 && height > 0;
+
+const linesOf = (el: Element, box: DOMRect): DOMRect[] => {
+  const rows = rowsOf(el.getClientRects());
+  const all = rows.length > 1 ? unionOf(rows) : null;
+
+  return all !== null && alike(all, box) ? rows : [box];
+};
+
 const areasOf = (target: Element, mode: Mode): DOMRect[] => {
   const el = shownFor(target);
   const box = el.getBoundingClientRect();
 
-  if (mode === "box" || box.width === 0 || box.height === 0) {
+  if (mode === "held") {
+    const { boxes, inlines } = contentsOf(el);
+    const held = rowsOf(boxes);
+
+    if (held.length === 0) {
+      return areasOf(target, "lines");
+    }
+
+    return inlines.some(spells) || !boxless(el, getComputedStyle(el))
+      ? joined(linesOf(el, box).filter(sized), held)
+      : held;
+  }
+
+  if (mode === "box" || !sized(box)) {
     return [box];
   }
 
   if (mode === "lines") {
-    const rows = rowsOf(el.getClientRects());
-    const all = rows.length > 1 ? unionOf(rows) : null;
-
-    return all !== null && alike(all, box) ? rows : [box];
+    return linesOf(el, box);
   }
 
   const text = textBox(el);

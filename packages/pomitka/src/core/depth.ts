@@ -4,6 +4,7 @@ import { flatParentOf } from "./el";
 import { sliceIn } from "./epoch";
 import { CONTAINED } from "./holds";
 import { SCROLLING } from "./keywords";
+import { positionOf, wordsOf } from "./layers";
 import { leadingNumber } from "./number";
 
 type Landing = { box: DOMRect; root: HTMLElement; unsure: boolean };
@@ -37,13 +38,18 @@ const px = (value: string): number => leadingNumber(value) || 0;
 const tokensOf = (style: CSSStyleDeclaration, name: string): string[] => {
   const value = style.getPropertyValue(name);
 
-  return value === "" || value === "none" ? [] : value.split(" ");
+  return value === "" || value === "none" ? [] : wordsOf(value);
 };
 
-const lengthIn = (token: string, size: number): number =>
-  token.endsWith("%")
+const lengthIn = (token: string, size: number): number => {
+  if (token.startsWith("calc(")) {
+    return positionOf(token, size) ?? 0;
+  }
+
+  return token.endsWith("%")
     ? (leadingNumber(token) * size) / 100
     : leadingNumber(token);
+};
 
 const axisOf = (words: readonly string[]): readonly number[] =>
   words.length === 1 ? (AXES[words[0] ?? ""] ?? []) : words.map(Number);

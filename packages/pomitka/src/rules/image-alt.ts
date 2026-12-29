@@ -2,7 +2,13 @@ import { accessibleName, labelsOf } from "../core/accname";
 import { explicitRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
-import { attrOf, hasAttrOf, isElementNode, isTextNode } from "../core/el";
+import {
+  attrOf,
+  hasAttrOf,
+  isElementNode,
+  isPicture,
+  isTextNode,
+} from "../core/el";
 import { PRESENTATIONAL } from "../core/keywords";
 import { inPresentationalChildren } from "../core/presentational";
 import { UNSURE_REASON } from "../core/reasons";
@@ -149,7 +155,7 @@ const objectFinding = (el: Element, kind: string): Finding => {
 };
 
 const isEmptyImage = (el: Element): boolean =>
-  el instanceof HTMLImageElement &&
+  isPicture(el) &&
   el.currentSrc === "" &&
   (attrOf(el, "src") ?? "").trim() === "" &&
   (attrOf(el, "srcset") ?? "").trim() === "";

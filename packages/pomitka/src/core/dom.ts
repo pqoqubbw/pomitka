@@ -6,6 +6,7 @@ import {
   hasAttrOf,
   isTextNode,
   matchesOf,
+  nodeAfter,
   parentOf,
 } from "./el";
 import { truncate } from "./text";
@@ -312,7 +313,7 @@ const visuallyHidden = (el: Element): boolean => {
 };
 
 const hasOwnText = (el: Element): boolean => {
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     if (isTextNode(node) && NON_SPACE.test(node.nodeValue ?? "")) {
       return true;
     }

@@ -8,6 +8,7 @@ import {
 } from "../core/css-index";
 import type { CssEntry, State } from "../core/css-index";
 import { styleOf } from "../core/dom";
+import { nextSiblingOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { truncate } from "../core/text";
 import type {
@@ -168,9 +169,9 @@ const targetsOf = (el: Element, entry: CssEntry): Element[] => {
     const out: Element[] = [];
 
     for (
-      let next = el.nextElementSibling;
+      let next = nextSiblingOf(el);
       next && out.length < LIMIT;
-      next = next.nextElementSibling
+      next = nextSiblingOf(next)
     ) {
       out.push(next);
 

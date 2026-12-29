@@ -6,7 +6,7 @@ import { homeRect, layersAt, pagePainters, sealsUp } from "./cover";
 import type { Layer } from "./cover";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
-import { flatParentOf } from "./el";
+import { flatParentOf, isPicture } from "./el";
 import { indexIn } from "./epoch";
 import { eraOf } from "./era";
 import { canClip, escapeOf, holds } from "./holds";
@@ -168,9 +168,7 @@ const ownPaint = (el: Element, ctx: RuleContext): number =>
     signOf([
       ...coatOf(getComputedStyle(el)),
       ...PSEUDOS.flatMap((name) => sideOf(el, name)),
-      ...(el instanceof HTMLImageElement
-        ? [el.currentSrc, String(el.complete)]
-        : []),
+      ...(isPicture(el) ? [el.currentSrc, String(el.complete)] : []),
       ...(el instanceof SVGElement ? drawingOf(el) : []),
     ])
   );

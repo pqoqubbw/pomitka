@@ -2230,6 +2230,18 @@ const CASES: readonly Case[] = [
     title: "Child <div> isn't <li>",
   },
   {
+    at: "ol",
+    html: "<ol>Rex Mizrach</ol>",
+    line: "Announced as a list with no items",
+    rule: list,
+    sheet: [
+      "− <ol>…</ol>",
+      "+ <ol><li>…</li></ol>",
+      "// or use a <p> or <div>",
+    ],
+    title: "Text isn't inside an <li>",
+  },
+  {
     at: "li",
     html: "<div><li>an orphan list item</li></div>",
     line: "Turned its wrapper into the list",

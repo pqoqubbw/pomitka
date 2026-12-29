@@ -1,5 +1,5 @@
 import { DOC } from "./doc";
-import { isTextNode } from "./el";
+import { isTextNode, nodeAfter } from "./el";
 import { visibleShadow } from "./fills";
 import { boxIn } from "./layers";
 import { lazy } from "./lazy";
@@ -101,7 +101,7 @@ const inkRects = (
   const tight = plain(style);
   const rects: DOMRect[] = [];
 
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     const text = isTextNode(node) ? (node.nodeValue ?? "") : "";
 
     if (NON_SPACE.test(text)) {

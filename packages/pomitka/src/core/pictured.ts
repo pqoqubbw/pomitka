@@ -1,6 +1,6 @@
 import type { RuleContext } from "../types";
 import { tagOf } from "./dom";
-import { attrOf } from "./el";
+import { attrOf, isPicture } from "./el";
 import { mayHavePseudos } from "./pseudo";
 
 const PAINTS = [
@@ -29,7 +29,7 @@ const styledWith = (
 };
 
 const sourceOf = (el: Element): string | null => {
-  if (el instanceof HTMLImageElement) {
+  if (isPicture(el)) {
     return el.currentSrc || el.src;
   }
 

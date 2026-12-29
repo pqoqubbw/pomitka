@@ -7,6 +7,7 @@ import {
   firstChildOf,
   isTextNode,
   nextSiblingOf,
+  nodeAfter,
   parentOf,
 } from "./el";
 import { recheckQuietly } from "./later";
@@ -73,7 +74,7 @@ const partsOf = (host: Element): Element[] => {
 };
 
 const bareWords = (host: Element): boolean => {
-  for (let node = host.firstChild; node; node = node.nextSibling) {
+  for (let node = host.firstChild; node; node = nodeAfter(node)) {
     if (isTextNode(node) && NON_SPACE.test(node.nodeValue ?? "")) {
       return true;
     }

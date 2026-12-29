@@ -27,29 +27,100 @@ const DOCUMENT_NODE = 9;
 const isDocumentNode = (node: Node): node is Document =>
   getterOf(Node.prototype, "nodeType")?.call(node) === DOCUMENT_NODE;
 
+const isTextNode = (node: Node): node is Text =>
+  node.nodeType === Node.TEXT_NODE;
+
+const isElementNode = (node: EventTarget | null | undefined): node is Element =>
+  node instanceof Element ||
+  (node as Node | null | undefined)?.nodeType === Node.ELEMENT_NODE;
+
+const isPicture = (
+  node: EventTarget | null | undefined
+): node is HTMLImageElement =>
+  node instanceof HTMLImageElement ||
+  (isElementNode(node) &&
+    !(node instanceof HTMLElement) &&
+    node.localName === "img");
+
 const readElement = (node: Node, name: string): Element | null => {
-  if (!(node instanceof Element)) {
-    const value: unknown = Reflect.get(node, name);
+  const value: unknown = isElementNode(node)
+    ? getterOf(Element.prototype, name)?.call(node)
+    : Reflect.get(node, name);
 
-    return value instanceof Element ? value : null;
-  }
-
-  const value: unknown = getterOf(Element.prototype, name)?.call(node);
-
-  return value instanceof Element ? value : null;
+  return typeof value === "object" &&
+    value !== null &&
+    isElementNode(value as Node)
+    ? (value as Element)
+    : null;
 };
 
+const WALKERS: { all: TreeWalker | null; elements: TreeWalker | null } = {
+  all: null,
+  elements: null,
+};
+
+const stepAcross = (
+  node: Node,
+  step: "firstChild" | "nextSibling" | "previousSibling",
+  among: "all" | "elements" = "elements"
+): Node | null => {
+  const walker =
+    WALKERS[among] ??
+    Document.prototype.createTreeWalker.call(
+      document,
+      document,
+      among === "all" ? NodeFilter.SHOW_ALL : NodeFilter.SHOW_ELEMENT
+    );
+
+  WALKERS[among] = walker;
+  walker.currentNode = node;
+
+  const next = walker[step]();
+
+  walker.currentNode = document;
+
+  return next;
+};
+
+const elementAcross = (
+  node: Node,
+  step: "firstChild" | "nextSibling" | "previousSibling"
+): Element | null => {
+  const next = stepAcross(node, step);
+
+  return isElementNode(next) ? next : null;
+};
+
+const nodeAfter = (node: Node): ChildNode | null =>
+  node instanceof Node
+    ? node.nextSibling
+    : (stepAcross(node, "nextSibling", "all") as ChildNode | null);
+
+const nodeBefore = (node: Node): ChildNode | null =>
+  node instanceof Node
+    ? node.previousSibling
+    : (stepAcross(node, "previousSibling", "all") as ChildNode | null);
+
+const isStranger = (node: Node): boolean =>
+  !(node instanceof Element) && isElementNode(node);
+
 const firstChildOf = (node: ParentNode): Element | null =>
-  readElement(node, "firstElementChild");
+  isStranger(node)
+    ? elementAcross(node, "firstChild")
+    : readElement(node, "firstElementChild");
 
 const slotOf = (node: Node): Element | null =>
   readElement(node, "assignedSlot");
 
 const nextSiblingOf = (node: Node): Element | null =>
-  readElement(node, "nextElementSibling");
+  isStranger(node)
+    ? elementAcross(node, "nextSibling")
+    : readElement(node, "nextElementSibling");
 
 const previousSiblingOf = (node: Node): Element | null =>
-  readElement(node, "previousElementSibling");
+  isStranger(node)
+    ? elementAcross(node, "previousSibling")
+    : readElement(node, "previousElementSibling");
 
 const closestOf = (el: Element, selector: string): Element | null =>
   Element.prototype.closest.call(el, selector);
@@ -115,17 +186,25 @@ const parentOf = (node: Node): Element | null =>
 
 const upOf = (el: Element): Element | null => parentOf(el) ?? hostAbove(el);
 
-const isTextNode = (node: Node): node is Text =>
-  node.nodeType === Node.TEXT_NODE;
-
-const isElementNode = (node: Node): node is Element =>
-  node.nodeType === Node.ELEMENT_NODE;
-
 const flatParentOf = (el: Element): Element | null => {
   const { assignedSlot, parentElement } = flatGetters();
   const above = assignedSlot?.call(el) ?? parentElement?.call(el);
 
   return (above as Element | null | undefined) ?? hostAbove(el);
+};
+
+const isForeignTo = (el: Element): boolean => {
+  for (
+    let node: Element | null = el;
+    node !== null && node !== DOC.body(document);
+    node = flatParentOf(node)
+  ) {
+    if (!(node instanceof Element)) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 const walkFlat = (el: Element, selector: string): Element | null => {
@@ -310,10 +389,14 @@ export {
   flatParentOf,
   isClobbered,
   isElementNode,
+  isForeignTo,
+  isPicture,
   isStubbed,
   isTextNode,
   matchesOf,
   nextSiblingOf,
+  nodeAfter,
+  nodeBefore,
   parentOf,
   previousSiblingOf,
   slotOf,

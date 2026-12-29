@@ -174,6 +174,15 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Text clipped to a single point (`clip-path: polygon(0 0, 0 0, 0 0)`), as in AddToAny share buttons, counts as hidden, like `inset(50%)`.
 - `contrast` asks nothing about text below the edge of a folded section until the section opens.
 - A part of an inline SVG that lies far from the rest, such as a hidden chart cursor, no longer counts as cover for the text in between.
+- `non-text-contrast` asks about an icon font glyph with an outline (`-webkit-text-stroke`) in another color instead of failing it by its fill.
+- A pseudo-element moved by `translate: calc()` counts as cover only where it lands, not across the whole page.
+- The ring around an inline link that holds a picture, an icon or a video goes around the whole picture, not around the line of text it sits on.
+- `list` fails a `<ul>` or `<ol>` that has text and no `<li>`, such as the author lines on ellipsus.com. It reported a stray element there and stayed silent about bare text.
+- `target` keeps one answer for a small link while a slider fades a larger copy of it in and out. On myfaba.it it changed between a failure and a question every few seconds.
+- pomitka checks the whole page when an ad script builds an element in its own frame and moves it into the page. It used to stop at that element, and on businessinsider.com.pl nothing after it was checked. It reports nothing about the ad itself.
+- `non-text-contrast` asks about a product color drawn as one filled square, as on eminza.de, instead of failing it as an icon.
+- `contrast` skips text of a fixed bar that lies past the edge of the screen, because a fixed bar doesn't scroll. On a phone the last footer link on trauerhilfe.at failed at 1:1 there.
+- `name` asks about a link whose lazy picture is not in the page yet when the lazy wrapper holds an empty box, as on mensxp.com.
 
 ## 0.0.4 (2026-12-26)
 

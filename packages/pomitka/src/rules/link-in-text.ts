@@ -23,6 +23,8 @@ import {
   flatParentOf,
   isTextNode,
   matchesOf,
+  nodeAfter,
+  nodeBefore,
   parentOf,
 } from "../core/el";
 import { inertFilter, SHADOW_SPLIT, visibleShadow } from "../core/fills";
@@ -440,8 +442,8 @@ const isText = (node: Node | null): node is Text =>
   node !== null && isTextNode(node);
 
 const labelOnly = (el: Element): boolean => {
-  const before = el.previousSibling;
-  const after = el.nextSibling;
+  const before = nodeBefore(el);
+  const after = nodeAfter(el);
 
   return (
     isText(before) &&

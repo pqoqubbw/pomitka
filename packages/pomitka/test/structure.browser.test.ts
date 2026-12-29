@@ -23,7 +23,17 @@ const FIXTURE = `
     <ul><li>fine</li></ul>
     <ol data-expect="list:review"><div>stray</div><li>fine</li></ol>
     <ul data-expect="list:review"><div style="display:contents"><li data-expect="list:review">wrapped</li></div></ul>
+    <ul data-expect="list:review"><div style="display:contents">stray</div></ul>
     <div role="list"><li>aria list</li></div>
+    <ul data-expect="list:certain">Rex Mizrach</ul>
+    <ul>Loose <li>fine</li></ul>
+    <ul>Rex <span><x-items></x-items></span></ul>
+    <ul aria-owns="owned-li">All: </ul>
+    <ul aria-owns="gone" data-expect="list:certain">Ada Park</ul>
+    <ul> · <!-- none --></ul>
+    <ul style="display:none">undefined</ul>
+    <ul role="group">text in a group</ul>
+    <menu>text in a menu</menu>
     <div id="slotted-host"><li>slotted</li></div>
     <div><li id="owned-li">owned</li></div>
     <ul aria-owns="owned-li"></ul>

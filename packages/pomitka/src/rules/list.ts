@@ -1,10 +1,18 @@
 import { explicitRole, roleOf } from "../core/aria";
 import { describe, isAriaHidden, tagOf, isContents } from "../core/dom";
-import { attrOf, hasAttrOf, upOf } from "../core/el";
+import { attrOf, hasAttrOf, nextSiblingOf, upOf } from "../core/el";
 import { PRESENTATIONAL, TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
-import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "list";
 
@@ -71,6 +79,22 @@ const LISTS = "ul, ol, menu, dir, [role]";
 
 const CONTENT =
   "a[href], audio, button, canvas, hr, iframe, img, input, object, select, svg, textarea, video, [aria-label], [aria-labelledby], [role], [tabindex]";
+
+const ITEMS = "li, slot, [role~='listitem' i]";
+
+const TEXT = "#text";
+
+const WORDS = /[\p{L}\p{N}]/u;
+
+const holdsOnlyText = (el: Element): boolean =>
+  el.localName !== "menu" &&
+  el.querySelector(ITEMS) === null &&
+  ![...el.querySelectorAll("*")].some((node) => tagOf(node).includes("-")) &&
+  [...el.childNodes].some(
+    (node) =>
+      node.nodeType === Node.TEXT_NODE && WORDS.test(node.nodeValue ?? "")
+  ) &&
+  el.checkVisibility({ checkVisibilityCSS: true });
 
 const isBlank = (el: Element): boolean =>
   !tagOf(el).includes("-") &&
@@ -198,18 +222,20 @@ const checkItem = (el: Element): Finding | null => {
   };
 };
 
-const checkContainer = (el: Element): Finding | null => {
-  if (hasAttrOf(el, "role")) {
+const isRecast = (el: Element, ctx: RuleContext): boolean =>
+  hasAttrOf(el, "role") ||
+  (attrOf(el, "aria-owns") ?? "")
+    .split(/\s+/u)
+    .some((id) => id !== "" && ctx.byId(el, id) !== null);
+
+const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
+  if (isRecast(el, ctx)) {
     return null;
   }
 
   let stray: Element | undefined;
 
-  for (
-    let child = el.firstElementChild;
-    child;
-    child = child.nextElementSibling
-  ) {
+  for (let child = el.firstElementChild; child; child = nextSiblingOf(child)) {
     if (
       !LIST_CHILDREN.has(child.localName) &&
       child.localName !== "slot" &&
@@ -224,7 +250,18 @@ const checkContainer = (el: Element): Finding | null => {
   }
 
   if (stray === undefined) {
-    return null;
+    return holdsOnlyText(el)
+      ? {
+          data: {
+            kind: "container",
+            problem: `text directly inside <${el.localName}>`,
+            role: "",
+            tag: TEXT,
+          },
+          rule: RULE_ID,
+          tier: "certain",
+        }
+      : null;
   }
 
   const data = {
@@ -278,7 +315,7 @@ const checkContainer = (el: Element): Finding | null => {
   return { data, rule: RULE_ID, tier: "certain" };
 };
 
-const check = (el: Element): Finding | null => {
+const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (isAriaHidden(el)) {
     return null;
   }
@@ -287,7 +324,7 @@ const check = (el: Element): Finding | null => {
     return checkItem(el);
   }
 
-  return CONTAINERS.has(el.localName) ? checkContainer(el) : null;
+  return CONTAINERS.has(el.localName) ? checkContainer(el, ctx) : null;
 };
 
 const ITEM_LIST = "<ul><li>…</li></ul>";
@@ -327,6 +364,10 @@ const headline = (issue: Issue): string => {
     return isWrapped(issue)
       ? "extra wrapper between it and the list"
       : "not inside a <ul> or <ol>";
+  }
+
+  if (tagIn(issue) === TEXT) {
+    return "text isn't inside an <li>";
   }
 
   return isWrapped(issue)
@@ -382,6 +423,19 @@ const card = (issue: Issue): CardCopy => {
 
   const tag = tagIn(issue);
 
+  if (tag === TEXT) {
+    const { localName } = issue.el;
+
+    return {
+      line: "Announced as a list with no items",
+      sheet: [
+        code("-", `<${localName}>…</${localName}>`),
+        code("+", `<${localName}><li>…</li></${localName}>`),
+        note("or use a <p> or <div>"),
+      ],
+    };
+  }
+
   return {
     line: CHILD_LINES.get(issue.reason ?? "") ?? "Left out of the item count",
     sheet: [
@@ -400,7 +454,12 @@ const fix = (issue: Issue): Fix =>
         code: "<ul><li>…</li></ul>",
         text: "put the item directly inside a ul, ol or menu",
       }
-    : { text: "keep only li elements as direct children of the list" };
+    : {
+        text:
+          tagIn(issue) === TEXT
+            ? "put the text inside an li, or use a p or div instead of the list"
+            : "keep only li elements as direct children of the list",
+      };
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",

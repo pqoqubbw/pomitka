@@ -8,7 +8,7 @@ import {
 import type { CssEntry } from "../core/css-index";
 import { DOC } from "../core/doc";
 import { hasOwnText, styleOf } from "../core/dom";
-import { parentOf } from "../core/el";
+import { nodeAfter, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -161,7 +161,7 @@ const shifts = (
 };
 
 const hasNeighbor = (el: Element): boolean => {
-  for (let node = el.nextSibling; node; node = node.nextSibling) {
+  for (let node = nodeAfter(el); node; node = nodeAfter(node)) {
     if (
       node.nodeType === Node.TEXT_NODE &&
       (node.textContent ?? "").trim() !== ""

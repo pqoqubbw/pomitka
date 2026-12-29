@@ -7,7 +7,7 @@ import {
   tagOf,
   isContents,
 } from "../core/dom";
-import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { attrOf, closestOf, hasAttrOf, nodeAfter } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
@@ -113,7 +113,7 @@ const LINES: ReadonlyMap<string, string> = new Map([
 ]);
 
 const looseText = (el: Element): string => {
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     const text =
       node.nodeType === Node.TEXT_NODE
         ? (node.nodeValue ?? "").replace(SPACES, " ").trim()

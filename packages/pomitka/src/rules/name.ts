@@ -21,7 +21,14 @@ import {
   isRendered,
   STYLE_VISIBLE,
 } from "../core/dom";
-import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
+import {
+  attrOf,
+  closestUp,
+  hasAttrOf,
+  isPicture,
+  matchesOf,
+  parentOf,
+} from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
 import { FIELD_TAGS } from "../core/keywords";
 import { indexed } from "../core/native";
@@ -339,7 +346,7 @@ const arriving = (img: HTMLImageElement): boolean =>
       img.getAttributeNames().some((name) => DEFERRED.test(name))));
 
 const naming = (img: Element): img is HTMLImageElement =>
-  img instanceof HTMLImageElement &&
+  isPicture(img) &&
   filled(img, "alt") &&
   img.checkVisibility() &&
   !img.checkVisibility(STYLE_VISIBLE) &&
@@ -363,8 +370,18 @@ const paintsNothing = (leaf: Element): boolean =>
     return maskImage === "none" && !backgroundImage.includes("url(");
   });
 
-const fillsLater = (leaf: Element): boolean =>
-  matchesOf(leaf, LAZY_SLOT) &&
+const inLazySlot = (leaf: Element, el: Element): boolean => {
+  const bare = leaf.classList.length === 0 && matchesOf(leaf, "div, span");
+  const up = bare ? parentOf(leaf) : null;
+
+  return (
+    matchesOf(leaf, LAZY_SLOT) ||
+    (up !== null && up !== el && matchesOf(up, LAZY_SLOT) && paintsNothing(up))
+  );
+};
+
+const fillsLater = (leaf: Element, el: Element): boolean =>
+  inLazySlot(leaf, el) &&
   leaf.checkVisibility(STYLE_VISIBLE) &&
   !isAriaHidden(leaf) &&
   !leaf.getAttributeNames().some((name) => BACKGROUND_NAME.test(name)) &&
@@ -377,7 +394,7 @@ const holdsOnlyLazySlots = (el: Element): boolean => {
       [...node.children].every((child) => matchesOf(child, UNSEEN))
   );
 
-  return leaves.length > 0 && leaves.every(fillsLater);
+  return leaves.length > 0 && leaves.every((leaf) => fillsLater(leaf, el));
 };
 
 const pictureIn = (el: Element): Finding | "loading" | null => {

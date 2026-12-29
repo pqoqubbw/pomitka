@@ -32,6 +32,7 @@ import {
   flatParentOf,
   isTextNode,
   matchesOf,
+  nodeAfter,
   parentOf,
 } from "../core/el";
 import { inertFilter, wordless, visibleShadow } from "../core/fills";
@@ -293,7 +294,7 @@ const iconFontText = (el: Element, text: string, pseudo?: string): boolean =>
 const directText = (el: Element): string => {
   let text = "";
 
-  for (let node = el.firstChild; node; node = node.nextSibling) {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
     if (isTextNode(node)) {
       text += node.nodeValue ?? "";
     }
@@ -2112,6 +2113,30 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
   return { color, reasons };
 };
 
+const sameColor = (a: Rgba, b: Rgba): boolean =>
+  a.a === 1 &&
+  b.a === 1 &&
+  Math.abs(a.r - b.r) <= COLOR_SLACK &&
+  Math.abs(a.g - b.g) <= COLOR_SLACK &&
+  Math.abs(a.b - b.b) <= COLOR_SLACK;
+
+const outlinedGlyph = (
+  style: CSSStyleDeclaration,
+  raw: string,
+  fill: Rgba
+): boolean => {
+  if (
+    leadingNumber(style.webkitTextStrokeWidth || "0") === 0 ||
+    style.webkitTextStrokeColor === raw
+  ) {
+    return false;
+  }
+
+  const stroke = rgbaOf(style.webkitTextStrokeColor);
+
+  return stroke === null || (stroke.a !== 0 && !sameColor(stroke, fill));
+};
+
 const fontPaint = (graphic: Graphic): Paint => {
   const style = getComputedStyle(graphic.el, graphic.pseudo);
   const raw = style.webkitTextFillColor || style.color;
@@ -2133,6 +2158,10 @@ const fontPaint = (graphic: Graphic): Paint => {
 
   if (visibleShadow(style.textShadow)) {
     reasons.push(REASONS.shadow);
+  }
+
+  if (outlinedGlyph(style, raw, color)) {
+    reasons.push(REASONS.colors);
   }
 
   return color.a === 0 ? null : { color, reasons };
@@ -2186,13 +2215,6 @@ const flatBox = (node: Element, style: CSSStyleDeclaration): boolean =>
   style.scale === "none" &&
   wordlessNode(node) &&
   PSEUDOS.every((pseudo) => getComputedStyle(node, pseudo).content === "none");
-
-const sameColor = (a: Rgba, b: Rgba): boolean =>
-  a.a === 1 &&
-  b.a === 1 &&
-  Math.abs(a.r - b.r) <= COLOR_SLACK &&
-  Math.abs(a.g - b.g) <= COLOR_SLACK &&
-  Math.abs(a.b - b.b) <= COLOR_SLACK;
 
 const insideBorders = (
   node: Element,
@@ -2690,6 +2712,30 @@ const behindIcon = (
     : [REASONS.pseudo];
 };
 
+const SHARP = new Set(["", "0px", "auto"]);
+
+const plainFill = ({ el, pseudo }: Graphic, rect: DOMRect): boolean => {
+  const [part, ...others] = el.children;
+
+  if (pseudo !== null || part?.localName !== "rect" || others.length > 0) {
+    return false;
+  }
+
+  const { clipPath, fill, rx, transform } = getComputedStyle(part);
+  const { height, width } = part.getBoundingClientRect();
+
+  return (
+    clipPath === "none" &&
+    fill !== "none" &&
+    transform === "none" &&
+    !part.hasAttribute("transform") &&
+    SHARP.has(rx) &&
+    Math.abs(width - height) <= 1 &&
+    width >= rect.width - 1 &&
+    height >= rect.height - 1
+  );
+};
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -2767,6 +2813,10 @@ const iconFinding = (
 
   if (mayBeBrand(control, graphic.el)) {
     reasons.unshift(REASONS.brand);
+  }
+
+  if (plainFill(graphic, rect)) {
+    reasons.unshift(REASONS.sample);
   }
 
   return decide(

@@ -1,6 +1,12 @@
 import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
-import { closestOf, matchesOf, parentOf } from "../core/el";
+import {
+  closestOf,
+  matchesOf,
+  nextSiblingOf,
+  parentOf,
+  previousSiblingOf,
+} from "../core/el";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import { OUT_OF_FLOW } from "../core/keywords";
 import { leadingNumber } from "../core/number";
@@ -206,8 +212,8 @@ const hasProxy = (el: Element): boolean => {
 
   return (
     [...labels].some((label) => label instanceof Element && isShown(label)) ||
-    isShown(el.previousElementSibling) ||
-    isShown(el.nextElementSibling) ||
+    isShown(previousSiblingOf(el)) ||
+    isShown(nextSiblingOf(el)) ||
     isShown(parentOf(el))
   );
 };

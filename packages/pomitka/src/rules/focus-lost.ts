@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { describe, isInert, isRendered } from "../core/dom";
-import { matchesOf, parentOf } from "../core/el";
+import { matchesOf, nodeAfter, parentOf } from "../core/el";
 import { note, replaced } from "../core/sheet";
 import { onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
@@ -66,7 +66,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   const check = ctx.guard(async (el: Element): Promise<void> => {
     const seen = input.count();
     const ancestors = ancestorsOf(el);
-    const place = { next: el.nextSibling, parent: el.parentNode };
+    const place = { next: nodeAfter(el), parent: el.parentNode };
 
     await wait(0);
 
@@ -83,7 +83,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
 
     const moved =
-      el.parentNode !== place.parent || el.nextSibling !== place.next;
+      el.parentNode !== place.parent || nodeAfter(el) !== place.next;
     const finding: Finding =
       isGone(el) || moved
         ? {

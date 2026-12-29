@@ -54,6 +54,9 @@ const mentha = ({ track, trackShadow, thumb, thumbShadow }: Mentha): string =>
 const MARK =
   "display:block;width:18px;height:18px;margin:12px;padding:0;border:0;";
 
+const svgLink = (shape: string): string =>
+  `<a href="/green" id="t" aria-label="Green" style="display:inline-block;padding:2px"><svg viewBox="0 0 1 1" aria-hidden="true" style="display:block;width:20px;height:20px">${shape}</svg></a>`;
+
 const swatches = (
   fills: readonly string[],
   frame: string,
@@ -464,6 +467,39 @@ const BOXES: readonly EdgeCase[] = [
     name: "orientelectric.com pale color swatch",
     why: "the fill is the color to pick, so 1.4.11 may not apply to it",
   },
+  {
+    expect: { "#t": "review" },
+    html: page(svgLink('<rect width="1" height="1" fill="#7dce96"></rect>')),
+    name: "eminza.de product color drawn as a filled svg",
+    why: "the svg is one flat fill without a shape, so it is a color to pick",
+  },
+  ...[
+    {
+      name: "minus icon drawn as one rect",
+      rect: '<rect y=".4" width="1" height=".2" fill="#7dce96"></rect>',
+      why: "the rect fills only a part of the svg, so it has a shape",
+    },
+    {
+      name: "square outline drawn as one rect",
+      rect: '<rect x=".05" y=".05" width=".9" height=".9" fill="none" stroke="#7dce96" stroke-width=".1"></rect>',
+      why: "an outline is a shape, there is no fill to pick",
+    },
+    {
+      name: "dot drawn as one round rect",
+      rect: '<rect width="1" height="1" rx=".5" fill="#7dce96"></rect>',
+      why: "a dot is the usual look of a slider control",
+    },
+    {
+      name: "diamond drawn as one turned rect",
+      rect: '<rect x=".15" y=".15" width=".7" height=".7" transform="rotate(45 .5 .5)" fill="#7dce96"></rect>',
+      why: "the turn gives the rect a shape",
+    },
+  ].map(({ name, rect, why }): EdgeCase => ({
+    expect: { "#t": "certain" },
+    html: page(svgLink(rect)),
+    name,
+    why,
+  })),
   {
     expect: { "#t": "certain" },
     html: swatches(["#ddd", "#ddd", "#ddd"], "border:1px solid #eee"),
@@ -2250,6 +2286,22 @@ const FACES: EdgeCase[] = [
     ),
     name: "icon font glyphs on a plate of their own pseudo-element, and hidden ones",
     why: "a glyph is judged against the plate it sits on, and one nobody sees is not judged",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<button id="t" aria-label="Add to bookmarks" style="border:0;background:#fff;padding:12px"><i aria-hidden="true" style="font:14px flowbite;-webkit-text-fill-color:#fff;-webkit-text-stroke:0.3px #000">&#xe03f;</i></button>'
+    ),
+    name: "eden.co.uk: a white icon font glyph with a black outline",
+    why: "the outline draws the shape, so the white fill alone proves nothing",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      '<button id="t" aria-label="Add to bookmarks" style="border:0;background:#fff;padding:12px"><i aria-hidden="true" style="font:14px flowbite;color:#fff;-webkit-text-stroke:0.3px color(srgb 1 1 1)">&#xe03f;</i></button>'
+    ),
+    name: "icon font glyph outlined in its own color",
+    why: "the outline is as white as the button",
   },
 ];
 

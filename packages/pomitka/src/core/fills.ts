@@ -14,7 +14,15 @@ import {
 import type { Landing } from "./depth";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
-import { flatParentOf, isTextNode, matchesOf } from "./el";
+import {
+  flatParentOf,
+  isElementNode,
+  isTextNode,
+  matchesOf,
+  nodeAfter,
+  nodeBefore,
+  previousSiblingOf,
+} from "./el";
 import { indexIn } from "./epoch";
 import { focusRing } from "./focus-ring";
 import { canClip, holdsAbsolute, holdsFixed } from "./holds";
@@ -1200,6 +1208,10 @@ const sizeOfPseudo = (style: CSSStyleDeclaration): [number, number] => {
 };
 
 const offsetIn = (token: string, size: number): number => {
+  if (token.startsWith("calc(")) {
+    return positionOf(token, size) ?? Number.NaN;
+  }
+
   if (token.endsWith("%")) {
     return (leadingNumber(token) * size) / 100;
   }
@@ -1219,7 +1231,7 @@ const placedShift = (style: CSSStyleDeclaration): Shift | null => {
   }
 
   const [width, height] = sizeOfPseudo(style);
-  const [x = "0px", y = "0px", z = "0px"] = style.translate.split(" ");
+  const [x = "0px", y = "0px", z = "0px"] = wordsOf(style.translate);
   const [a, b, c, d, e, f] = shift;
   const moves: Shift = [
     a,
@@ -2287,7 +2299,7 @@ const nearOf = (
   box: CSSStyleDeclaration,
   last: boolean
 ): Near | "none" | null => {
-  if (kid instanceof Element) {
+  if (isElementNode(kid)) {
     const style = getComputedStyle(kid);
 
     if (
@@ -2348,7 +2360,7 @@ const nextKid = (
   for (
     let kid = last ? host.lastChild : host.firstChild;
     kid;
-    kid = last ? kid.previousSibling : kid.nextSibling
+    kid = last ? nodeBefore(kid) : nodeAfter(kid)
   ) {
     const near = nearOf(kid, box, last);
 
@@ -3796,9 +3808,9 @@ const undisturbed = (host: Element): boolean => {
     }
 
     for (
-      let kid = at.previousElementSibling;
+      let kid = previousSiblingOf(at);
       kid !== null;
-      kid = kid.previousElementSibling
+      kid = previousSiblingOf(kid)
     ) {
       if (floatsIn(kid, budget)) {
         return false;
@@ -3877,7 +3889,7 @@ const floatAtTop = (
 };
 
 const lastInFlow = (el: Element): Element | null => {
-  for (let kid = el.lastElementChild; kid; kid = kid.previousElementSibling) {
+  for (let kid = el.lastElementChild; kid; kid = previousSiblingOf(kid)) {
     const { display, float, position } = getComputedStyle(kid);
 
     if (
