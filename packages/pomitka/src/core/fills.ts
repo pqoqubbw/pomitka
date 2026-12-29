@@ -6469,7 +6469,7 @@ const topFirst = (fills: readonly Fill[]): Fill[] =>
   fills.toSorted((a, b) => (a.z ?? 0) - (b.z ?? 0)).toReversed();
 
 const keptAt = (fill: Fill, steps: readonly Step[], at: number): number => {
-  if (fill.style?.position !== "absolute") {
+  if (fill.style !== null && fill.style.position !== "absolute") {
     return at;
   }
 

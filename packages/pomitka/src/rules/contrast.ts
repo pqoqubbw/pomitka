@@ -16541,7 +16541,14 @@ const namesSource = (el: Element): boolean =>
 
 const LAZY_CLASS = /(?:^|\s)lazy(?:-?load(?:ing)?)?(?:\s|$)/u;
 
-const LAZY_DONE = /(?:^|\s)(?:(?:image|img|is|lazy|ll)[-_]*)?loaded(?:\s|$)/u;
+const LAZY_DONE =
+  /(?:^|\s)(?!\S*(?:not|un))(?:[a-z]+[-_])*(?:image|img|is|lazy|ll)?loaded(?:\s|$)/iu;
+
+const LAZY_FLAGS: readonly [string, string][] = [
+  ["data-ll-status", "loaded"],
+  ["data-loaded", "true"],
+  ["data-was-processed", "true"],
+];
 
 const standsIn = (img: HTMLImageElement): boolean =>
   img.currentSrc.startsWith("data:") &&
@@ -16556,11 +16563,18 @@ const PROMISED_NAMES = [
   "data-srcset",
 ];
 
-const fileOf = (url: string): string =>
-  url.split(/[?#]/u)[0]?.split("/").at(-1) ?? "";
+const fileOf = (url: string): string => {
+  const file = url.split(/[?#]/u)[0]?.split("/").at(-1) ?? "";
+
+  try {
+    return decodeURIComponent(file);
+  } catch {
+    return file;
+  }
+};
 
 const namesFile = (value: string, file: string): boolean =>
-  value.split(/[\s,]+/u).some((url) => fileOf(url) === file);
+  [value, ...value.split(/[\s,]+/u)].some((url) => fileOf(url) === file);
 
 const promisedBy = (img: HTMLImageElement): string[] => {
   const picture = img.parentElement;
@@ -16594,7 +16608,7 @@ const marksLazy = (img: HTMLImageElement): boolean => {
   return (
     LAZY_CLASS.test(names) &&
     !LAZY_DONE.test(names) &&
-    attrOf(img, "data-ll-status") !== "loaded"
+    !LAZY_FLAGS.some(([name, value]) => attrOf(img, name) === value)
   );
 };
 

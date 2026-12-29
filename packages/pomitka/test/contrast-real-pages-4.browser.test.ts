@@ -40,6 +40,17 @@ const overBox = (box: string, color: string, verdict: string): string => `
     <p style="position: absolute; left: 20px; top: 20px; margin: 0; color: ${color}" ${verdict}>Onboarding meeting</p>
   </div>`;
 
+const railOf = (effect: string): string => `
+  <style>
+    .rail { overflow-x: auto; }
+    .rail ul { display: flex; width: 1500px; margin: 0; padding: 0; }
+    .rail ul::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.8); ${effect} }
+    .rail li { position: relative; flex: 0 0 300px; height: 200px; list-style: none; font: 16px/24px Arial; color: #fff; }
+  </style>
+  <section style="background: #fff"><div style="position: relative; width: 600px"><div class="rail"><ul>
+    ${["", 'data-expect-webkit="contrast:review"', "", "", ""].map((webkit) => `<li><p style="margin: 0; padding: 16px" ${PASSES} ${webkit}>Autumn collection</p></li>`).join("")}
+  </ul></div></div></section>`;
+
 const story = (frame: string, verdict: string): string => `
   <ul class="rail"><li></li><li></li><li></li><li>
     <a href="#story"><div>${frame}</div></a>
@@ -368,7 +379,7 @@ describe("contrast on patterns reduced from real pages", () => {
       ${overBox('; position: relative">', "rgb(195, 195, 195)", FAILS)}
       ${overBox('; position: relative"><b>1</b>', "#fff", FAILS)}
       ${overBox('; position: relative; aspect-ratio: auto; height: 260px">', "#fff", FAILS)}
-      ${overBox('; position: relative; margin-bottom: -200px">', "#fff", FAILS).replace('<p style="position: absolute', '<p style="position: relative')}
+      ${overBox('; position: relative; margin-bottom: -200px">', "#fff", FAILS).replace('<p style="position: absolute', '<p style="width: 200px; position: relative')}
       ${overBox('">', "#fff; background: rgb(246, 246, 246)", FAILS)}
     </section>`;
 
@@ -602,16 +613,7 @@ describe("contrast on patterns reduced from real pages", () => {
   });
 
   it("counts a shade that stays over the window of a scroller while its cards move", async () => {
-    document.body.innerHTML = `
-      <style>
-        .rail { overflow-x: auto; }
-        .rail ul { display: flex; width: 1500px; margin: 0; padding: 0; }
-        .rail ul::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.8); }
-        .rail li { position: relative; flex: 0 0 300px; height: 200px; list-style: none; font: 16px/24px Arial; color: #fff; }
-      </style>
-      <section style="background: #fff"><div style="position: relative; width: 600px"><div class="rail"><ul>
-        ${["", 'data-expect-webkit="contrast:review"', "", "", ""].map((webkit) => `<li><p style="margin: 0; padding: 16px" ${PASSES} ${webkit}>Autumn collection</p></li>`).join("")}
-      </ul></div></div></section>`;
+    document.body.innerHTML = railOf("");
 
     engine = await audit("aa", [contrast]);
     await settle(engine);
@@ -622,5 +624,20 @@ describe("contrast on patterns reduced from real pages", () => {
     await settle(engine);
 
     expect([first, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+  });
+
+  it.each([
+    "backdrop-filter: saturate(180%) blur(20px)",
+    "filter: brightness(0.9)",
+    "clip-path: inset(0 round 12px)",
+  ])("never fails cards under a staying shade with %s", async (effect) => {
+    document.body.innerHTML = railOf(effect);
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(
+      [...engine.issues.values()].filter(({ tier }) => tier === "certain")
+    ).toStrictEqual([]);
   });
 });
