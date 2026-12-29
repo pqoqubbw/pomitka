@@ -1,11 +1,12 @@
 import { DOC } from "../core/doc";
+import { tagOf } from "../core/dom";
 import { paintsBox } from "../core/fills";
 import { SCROLLING } from "../core/keywords";
 import { leadingNumber } from "../core/number";
 import { standInOf } from "../core/stand-in";
 import type { Issue } from "../types";
 
-type Mode = "box" | "lines" | "text";
+type Mode = "box" | "held" | "lines" | "text";
 
 const TEXT_RULES: ReadonlySet<string> = new Set(["contrast"]);
 
@@ -16,6 +17,26 @@ const WORDS = /\S/u;
 const SLACK = 1;
 
 const DRAWN = 64;
+
+const WHOLE: ReadonlySet<string> = new Set([
+  "button",
+  "canvas",
+  "embed",
+  "iframe",
+  "img",
+  "input",
+  "meter",
+  "object",
+  "progress",
+  "select",
+  "svg",
+  "textarea",
+  "video",
+]);
+
+const OUTSIDE: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const SEEN = { opacityProperty: true, visibilityProperty: true };
 
 const CHOICES: ReadonlySet<string> = new Set(["checkbox", "radio"]);
 
@@ -63,7 +84,7 @@ const modeOf = (el: Element, issues: readonly Issue[]): Mode => {
   const style = getComputedStyle(el);
 
   if (style.display === "inline" && style.writingMode === "horizontal-tb") {
-    return "lines";
+    return textOnly(issues) ? "lines" : "held";
   }
 
   return textOnly(issues) &&
@@ -117,6 +138,42 @@ const rowsOf = (rects: Iterable<DOMRect>): DOMRect[] => {
   return rows;
 };
 
+const boxesIn = (el: Element): DOMRect[] =>
+  [...el.children].flatMap((child) => {
+    const { display, position } = getComputedStyle(child);
+
+    if (display === "none" || OUTSIDE.has(position)) {
+      return [];
+    }
+
+    if (
+      display === "contents" ||
+      (display === "inline" && !WHOLE.has(tagOf(child)))
+    ) {
+      return boxesIn(child);
+    }
+
+    return child.checkVisibility(SEEN) ? [child.getBoundingClientRect()] : [];
+  });
+
+const joined = (
+  lines: readonly DOMRect[],
+  held: readonly DOMRect[]
+): DOMRect[] => {
+  let rows = [...lines];
+
+  for (const box of held) {
+    const met = rows.filter((row) => sameRow(row, box));
+
+    rows = [
+      ...rows.filter((row) => !met.includes(row)),
+      unionOf([...met, box]) ?? box,
+    ];
+  }
+
+  return rows;
+};
+
 const alike = (a: DOMRect, b: DOMRect): boolean =>
   Math.abs(a.left - b.left) <= SLACK &&
   Math.abs(a.right - b.right) <= SLACK &&
@@ -152,19 +209,38 @@ const inside = (rect: DOMRect, box: DOMRect, el: Element): DOMRect | null => {
     : null;
 };
 
+const sized = ({ height, width }: DOMRect): boolean => width > 0 && height > 0;
+
+const linesOf = (el: Element, box: DOMRect): DOMRect[] => {
+  const rows = rowsOf(el.getClientRects());
+  const all = rows.length > 1 ? unionOf(rows) : null;
+
+  return all !== null && alike(all, box) ? rows : [box];
+};
+
 const areasOf = (target: Element, mode: Mode): DOMRect[] => {
   const el = shownFor(target);
   const box = el.getBoundingClientRect();
 
-  if (mode === "box" || box.width === 0 || box.height === 0) {
+  if (mode === "held") {
+    const held = rowsOf(boxesIn(el));
+
+    if (held.length === 0) {
+      return areasOf(target, "lines");
+    }
+
+    return !WORDS.test(el.textContent ?? "") &&
+      boxless(el, getComputedStyle(el))
+      ? held
+      : joined(linesOf(el, box).filter(sized), held);
+  }
+
+  if (mode === "box" || !sized(box)) {
     return [box];
   }
 
   if (mode === "lines") {
-    const rows = rowsOf(el.getClientRects());
-    const all = rows.length > 1 ? unionOf(rows) : null;
-
-    return all !== null && alike(all, box) ? rows : [box];
+    return linesOf(el, box);
   }
 
   const text = textBox(el);

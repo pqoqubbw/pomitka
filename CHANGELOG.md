@@ -176,6 +176,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A part of an inline SVG that lies far from the rest, such as a hidden chart cursor, no longer counts as cover for the text in between.
 - `non-text-contrast` asks about an icon font glyph with an outline (`-webkit-text-stroke`) in another color instead of failing it by its fill.
 - A pseudo-element moved by `translate: calc()` counts as cover only where it lands, not across the whole page.
+- The ring around an inline link that holds a picture, an icon or a video goes around the whole picture, not around the line of text it sits on.
 
 ## 0.0.4 (2026-12-26)
 

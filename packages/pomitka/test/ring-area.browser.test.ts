@@ -115,6 +115,42 @@ describe("the area a ring goes around", () => {
     });
   });
 
+  it("an inline link is rung around the picture it holds, not around its line", () => {
+    const icon =
+      '<svg width="40" height="40" style="vertical-align: middle"></svg>';
+
+    document.body.innerHTML = `${STYLE}
+      <p><a href="/a" id="svg">${icon}</a></p>
+      <p><a href="/b" id="nested"><span><canvas width="200" height="120"></canvas></span></a></p>
+      <p><a href="/c" id="lifted">Menu<canvas width="200" height="120" style="position: absolute"></canvas></a></p>
+      <p><a href="/d" id="unseen">Menu<canvas width="200" height="120" style="opacity: 0"></canvas></a></p>`;
+
+    const heights = (id: string, issues: Issue[]): number[] =>
+      areasOf(byId(id), modeOf(byId(id), issues)).map(({ height }) =>
+        Math.round(height)
+      );
+
+    expect(sizes(byId("svg"), MIXED)).toStrictEqual(["40x40"]);
+    expect(heights("svg", CONTRAST)).toStrictEqual(heights("lifted", CONTRAST));
+    expect(sizes(byId("nested"), MIXED)).toStrictEqual(["200x120"]);
+    expect(heights("lifted", MIXED)).toStrictEqual(heights("lifted", CONTRAST));
+    expect(heights("unseen", MIXED)).toStrictEqual(heights("unseen", CONTRAST));
+  });
+
+  it("an inline link that wraps keeps one ring per line and grows only the line with the picture", () => {
+    document.body.innerHTML = `${STYLE}
+      <p class="wrap"><a href="/a" id="link">Read the whole story about <canvas width="40" height="60"></canvas> the garden and the old house by the lake</a></p>`;
+
+    const rows = areasOf(byId("link"), modeOf(byId("link"), MIXED)).map(
+      ({ height }) => Math.round(height)
+    );
+    const plain = areasOf(byId("link"), modeOf(byId("link"), CONTRAST));
+
+    expect(rows).toHaveLength(plain.length);
+    expect(rows.filter((height) => height >= 60)).toHaveLength(1);
+    expect(rows.filter((height) => height < 30)).toHaveLength(plain.length - 1);
+  });
+
   it("a hidden checkbox is rung around the box drawn in its place", () => {
     const hidden =
       "position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0";
