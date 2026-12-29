@@ -180,6 +180,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `list` fails a `<ul>` or `<ol>` that has text and no `<li>`, such as the author lines on ellipsus.com. It reported a stray element there and stayed silent about bare text.
 - `target` keeps one answer for a small link while a slider fades a larger copy of it in and out. On myfaba.it it changed between a failure and a question every few seconds.
 - pomitka checks the whole page when an ad script builds an element in its own frame and moves it into the page. It used to stop at that element, and on businessinsider.com.pl nothing after it was checked. It reports nothing about the ad itself.
+- `non-text-contrast` asks about a product color drawn as one filled square, as on eminza.de, instead of failing it as an icon.
 
 ## 0.0.4 (2026-12-26)
 

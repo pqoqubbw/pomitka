@@ -2711,6 +2711,18 @@ const behindIcon = (
     : [REASONS.pseudo];
 };
 
+const plainFill = ({ el, pseudo }: Graphic, rect: DOMRect): boolean => {
+  const [part, ...others] = el.children;
+
+  if (pseudo !== null || part?.localName !== "rect" || others.length > 0) {
+    return false;
+  }
+
+  const { height, width } = part.getBoundingClientRect();
+
+  return width >= rect.width - 1 && height >= rect.height - 1;
+};
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -2788,6 +2800,10 @@ const iconFinding = (
 
   if (mayBeBrand(control, graphic.el)) {
     reasons.unshift(REASONS.brand);
+  }
+
+  if (plainFill(graphic, rect)) {
+    reasons.unshift(REASONS.sample);
   }
 
   return decide(

@@ -465,6 +465,22 @@ const BOXES: readonly EdgeCase[] = [
     why: "the fill is the color to pick, so 1.4.11 may not apply to it",
   },
   {
+    expect: { "#t": "review" },
+    html: page(
+      `<a href="/green" id="t" aria-label="Green" style="display:inline-block;padding:2px"><svg viewBox="0 0 1 1" aria-hidden="true" style="display:block;width:20px;height:20px"><rect width="1" height="1" fill="#7dce96"></rect></svg></a>`
+    ),
+    name: "eminza.de product color drawn as a filled svg",
+    why: "the svg is one flat fill without a shape, so it is a color to pick",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<a href="/green" id="t" aria-label="Green" style="display:inline-block;padding:2px"><svg viewBox="0 0 1 1" aria-hidden="true" style="display:block;width:20px;height:20px"><rect y=".4" width="1" height=".2" fill="#7dce96"></rect></svg></a>`
+    ),
+    name: "minus icon drawn as one rect",
+    why: "the rect fills only a part of the svg, so it has a shape",
+  },
+  {
     expect: { "#t": "certain" },
     html: swatches(["#ddd", "#ddd", "#ddd"], "border:1px solid #eee"),
     name: "drawn radios that all have the same pale fill",
