@@ -77,6 +77,9 @@ const LIVE =
 
 const MODAL = 'dialog, [aria-modal="true" i]';
 
+const LAYERS =
+  '[aria-haspopup][aria-expanded="true" i], [role="combobox" i][aria-expanded="true" i], [role="menu" i], [role="listbox" i], [role="dialog" i], [role="alertdialog" i], dialog[open]';
+
 const ROLE_SPLIT = /\s+/u;
 
 const HIDING_STYLE =
@@ -817,8 +820,14 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
   });
 
-  const dismissCheck = ctx.guard((item: Shown): void => {
+  const layersBeside = (item: Shown): Element[] =>
+    [...DOC.querySelectorAll(ctx.doc, LAYERS)].filter(
+      (layer) => !item.content.contains(layer) && isShowing(layer)
+    );
+
+  const dismissCheck = ctx.guard((item: Shown, layers: Element[]): void => {
     if (
+      layers.some((layer) => !isShowing(layer) || !matchesOf(layer, LAYERS)) ||
       !isShowing(item.content) ||
       item.content.getAnimations({ subtree: true }).length > 0 ||
       isError(item, ctx) ||
@@ -838,8 +847,10 @@ const watch = (ctx: LiveContext): (() => void) => {
     if (event.key === "Escape") {
       for (const item of shown.values()) {
         if (isShowing(item.content)) {
+          const layers = layersBeside(item);
+
           ctx.win.setTimeout(() => {
-            dismissCheck(item);
+            dismissCheck(item, layers);
           }, DISMISS_MS);
         }
       }

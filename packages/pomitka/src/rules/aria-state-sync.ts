@@ -38,6 +38,8 @@ type Snapshot = {
 };
 
 const RULE_ID = "aria-state-sync";
+const NUMBERS = /-?\d+(?:\.\d+)?/gu;
+
 const SPLIT = /\s+/u;
 const LOOKS =
   "the control looks different after the click but this state did not change";
@@ -115,6 +117,11 @@ const signatureOf = (el: Element): string => {
     String(children),
   ].join("|");
 };
+
+const saysNow = (el: Element): boolean =>
+  (attrOf(el, "aria-valuetext")?.match(NUMBERS) ?? [])
+    .map(Number)
+    .includes(Number(attrOf(el, "aria-valuenow") ?? Number.NaN));
 
 const boxOf = (el: Element): string => {
   const parent = parentOf(el);
@@ -279,7 +286,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         (el instanceof HTMLInputElement && look.value !== snap.look.value) ||
         (look.box !== "" && look.box !== snap.look.box);
 
-      if (moved) {
+      if (moved && !(look.valuetext !== snap.look.valuetext && saysNow(el))) {
         report(
           "aria-valuenow",
           "review",

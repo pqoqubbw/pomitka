@@ -225,6 +225,24 @@ const FIXED =
 
 const CLIPPED_TEXT: readonly EdgeCase[] = [
   {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<div style="position: relative"><div id="a" style="${FIXED}">${LONG}</div><div class="ant-listy-scrollbar" style="position: absolute; top: 0; right: 0; bottom: 0; width: 8px"></div></div><div class="ps" id="b" style="${FIXED}; position: relative">${LONG}<div class="ps__rail-y" style="position: absolute; top: 0; right: 0; width: 8px; height: 20px"><div class="ps__thumb-y"></div></div></div>`,
+    name: "list a script scrolls",
+    why: "a drawn scrollbar beside or inside the box moves its text",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<div><div id="a" class="scrollbar-none" style="${FIXED}"><p class="scrollbar-none" style="margin: 0">${LONG}</p></div><p class="scrollbar-none">Next</p></div>`,
+    name: "class that only hides scrollbars",
+    why: "nothing scrolls the cut text",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="width: 200px; height: 60px; overflow: hidden"><div style="height: 66px; overflow: auto">${LONG} ${LONG}</div></div>`,
+    name: "scroller a little taller than its box",
+    why: "scrolling brings every line up",
+  },
+  {
     expect: { "#a": "review" },
     html: `<p id="a" style="${ELLIPSIS}">${LONG}</p>`,
     name: "ellipsis",

@@ -383,6 +383,37 @@ describe("live hover content check", () => {
       .toStrictEqual(["trigger:hover-content:review:dismissible"]);
   });
 
+  it("waits for the next escape when the first one closes a menu (mui.com)", async () => {
+    const current = await run(
+      `${PAGE}${TRIGGER}<ul id="menu" role="menu" style="position: absolute; left: 300px; top: 0; width: 80px"><li role="menuitem">Edit</li></ul>`
+    );
+
+    tooltipFor(element("#trigger"), { escape: false, hoverable: true });
+
+    document.addEventListener(
+      "keydown",
+      () => {
+        element("#menu").remove();
+      },
+      { once: true }
+    );
+
+    await userEvent.hover(element("#trigger"));
+    await wait(NOTICED_MS);
+    await userEvent.keyboard("{Escape}");
+    await wait(AFTER_DISMISS_MS);
+    await current.flushNow();
+
+    expect(document.querySelector("#menu")).toBeNull();
+    expect(findings(current)).toStrictEqual([]);
+
+    await userEvent.keyboard("{Escape}");
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:review:dismissible"]);
+  });
+
   it("does not take the main content as the trigger when the header slides back in (mui.com)", async () => {
     const current = await run(
       `<div id="main" tabindex="-1" style="height: 400px"><h1>Base concepts</h1>${PAGE}</div>`

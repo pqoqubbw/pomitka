@@ -236,6 +236,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks once about code under a fade when a button sits on the fade too. The code previews of tremor.so got about 65 questions each.
 - `non-text-contrast` judges a checkbox, radio button or switch that its only child draws, and passes a radio button or a rating star whose own icon is clear. It asked about each filled star of Ark UI and Chakra UI and each selected radio button of MUI.
 - `contrast` asks fewer questions on pages with photos behind the whole layout: 7 instead of about 1,870 on Headless UI's listbox page. It reads only the part of a sticky or screened photo that can pass behind a text, judges scrolling code by the photos behind its own box, ignores column lines that stay clear of the text, and checks the first row of a table with shared borders.
+- `clipped-text` no longer asks about lists and code editors that a script scrolls, or about text in a scroller inside the clipped box.
+- `hover-content` waits for the next Escape when the first one closed a menu or a dialog.
+- `aria-state-sync` accepts a slider with two axes, such as a color area, while its `aria-valuetext` still names `aria-valuenow`.
 
 ## 0.0.4 (2026-12-26)
 
