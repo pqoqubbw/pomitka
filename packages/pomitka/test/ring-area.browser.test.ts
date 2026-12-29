@@ -35,6 +35,7 @@ const STYLE = `<style>
   .fore { position: relative; }
   .fore::before { content: ""; position: absolute; inset: 0; background: #eee; z-index: -1; }
   .cut { width: 40px; overflow: hidden; white-space: nowrap; }
+  .clear::after { content: " "; display: table; }
   .more::after { content: "more"; }
   .wrap { position: absolute; left: 40px; top: 100px; width: 200px; margin: 0; }
 </style>`;
@@ -125,7 +126,7 @@ describe("the area a ring goes around", () => {
       <p><a href="/b" id="nested"><span><canvas width="200" height="120"></canvas></span></a></p>
       <p><a href="/c" id="lifted">Menu<canvas width="200" height="120" style="position: absolute"></canvas></a></p>
       <p><a href="/d" id="unseen">Menu<canvas width="200" height="120" style="opacity: 0"></canvas></a></p>
-      <p><a href="/e" id="label">${icon}<span style="display: none">Menu</span></a></p>`;
+      <p><a href="/e" id="label" class="clear">${icon}<span style="display: none">Menu</span></a></p>`;
 
     const heights = (id: string, issues: Issue[]): number[] =>
       areasOf(byId(id), modeOf(byId(id), issues)).map(({ height }) =>

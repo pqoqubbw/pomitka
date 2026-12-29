@@ -425,28 +425,73 @@ describe("targets", () => {
     expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
   });
 
-  it("keeps one answer for a small link while a slider fades a larger copy of it in and out (myfaba.it)", async () => {
+  it.each(["opacity: 0", "opacity: 0; visibility: hidden"])(
+    "keeps one answer for a small link while a slider fades a larger copy of it in and out with %s (myfaba.it)",
+    async (off) => {
+      document.body.innerHTML = `
+        <style>
+          .track a { display: block; float: left; position: relative; width: 300px; height: 80px; ${off} }
+          .track a + a { left: -300px; height: 40px }
+          .track .on { opacity: 1; visibility: visible }
+        </style>
+        <div class="track" style="width: 600px; height: 80px"><a href="/Alpha" class="slide on">Cards</a><a href="/Gamma" class="slide">Shoes</a></div>
+        <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ').replace('"target:certain" href="/Alpha"', '"target:review" href="/Alpha"')}</main>
+      `;
+
+      engine = await audit("aa", [target]);
+
+      const shown = mismatches(engine, "aa");
+
+      for (const slide of document.querySelectorAll(".slide")) {
+        slide.classList.toggle("on");
+      }
+
+      await engine.flushNow();
+
+      expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+    }
+  );
+
+  it.each([
+    [
+      "a hover link to the same page lies over",
+      '<a class="box over" href="/Alpha">Open</a>',
+    ],
+    [
+      "hover actions lie over",
+      '<div class="over box"><a href="/save">Save</a></div>',
+    ],
+    [
+      "a badge with a link lies over",
+      '<a class="box" href="/sale" style="opacity: 0.9; pointer-events: none">Sale</a>',
+    ],
+  ])("passes a small link whose larger copy %s", async (_, over) => {
     document.body.innerHTML = `
       <style>
-        .track a { display: block; float: left; position: relative; width: 300px; height: 80px; opacity: 0 }
-        .track a + a { left: -300px; height: 40px }
-        .track .on { opacity: 1 }
+        .card { position: relative; width: 300px; height: 80px }
+        .box { position: absolute; inset: 0 }
+        .over { opacity: 0; pointer-events: none }
       </style>
-      <div class="track" style="width: 600px; height: 80px"><a href="/Alpha" class="on">Cards</a><a href="/Gamma">Shoes</a></div>
-      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ').replace('"target:certain" href="/Alpha"', '"target:review" href="/Alpha"')}</main>
+      <div class="card"><a class="box" href="/Alpha">Cards</a>${over}</div>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replace('href="/Beta"', 'href="/Beta" data-expect="target:certain"')}</main>
     `;
 
     engine = await audit("aa", [target]);
 
-    const shown = mismatches(engine, "aa");
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 
-    for (const slide of document.querySelectorAll(".track a")) {
-      slide.classList.toggle("on");
-    }
+  it("fails small links whose larger copies wait in closed menus, also in a form with a field named children", async () => {
+    document.body.innerHTML = `
+      <style>.menu a { position: absolute; top: 0; left: 0; width: 300px; height: 80px; opacity: 0 }</style>
+      <form class="menu"><input name="children" type="hidden"><a href="/Alpha">Cards</a><a href="/Beta">Shoes</a></form>
+      <div class="menu"><a href="/Alpha">Cards</a><a href="/Beta">Shoes</a></div>
+      <main style="padding-top: 100px">${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="target:certain" ')}</main>
+    `;
 
-    await engine.flushNow();
+    engine = await audit("aa", [target]);
 
-    expect([shown, mismatches(engine, "aa")]).toStrictEqual([[], []]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("checks links around a moved form whose field is named children (bed-and-breakfast.it)", async () => {

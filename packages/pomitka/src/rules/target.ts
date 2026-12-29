@@ -2020,29 +2020,62 @@ const slidesIn = (slide: Element, track: Element, frame: DOMRect): boolean => {
   return inView.size === 2;
 };
 
-const holdsLink = (el: Element): boolean =>
-  el.matches("a[href]") || el.querySelector("a[href]") !== null;
+const strengthOf = (el: Element): number => {
+  const { opacity, visibility } = getComputedStyle(el);
 
-const takesTurns = (slide: Element, track: Element): boolean => {
-  if (track.children.length < 2 || track.children.length > MAX_SLIDES) {
+  return visibility === "visible" ? Number(opacity) : 0;
+};
+
+const alikeSlides = (a: Element, b: Element): boolean =>
+  a.localName === b.localName &&
+  (a.classList.length === 0
+    ? b.classList.length === 0
+    : [...a.classList].some((name) => b.classList.contains(name)));
+
+const linksElsewhere = (el: Element, href: string): boolean => {
+  const links = [
+    ...(el.matches("a[href]") ? [el] : []),
+    ...el.querySelectorAll("a[href]"),
+  ];
+
+  return (
+    links.length > 0 &&
+    links.every((link) => !webLink(link) || link.href !== href)
+  );
+};
+
+const takesTurns = (slide: Element, track: Element, href: string): boolean => {
+  if (
+    isClobbered(track) ||
+    track.children.length < 2 ||
+    track.children.length > MAX_SLIDES ||
+    attrOf(slide, "role") === "tabpanel"
+  ) {
     return false;
   }
 
   const own = slide.getBoundingClientRect();
-  const stack = [...track.children].filter((kid) => {
+  const others = [...track.children].filter((kid) => {
+    if (kid === slide || !alikeSlides(kid, slide)) {
+      return false;
+    }
+
     const { left, top, width } = kid.getBoundingClientRect();
 
     return (
       Math.abs(left - own.left) <= 1 &&
       Math.abs(top - own.top) <= 1 &&
       Math.abs(width - own.width) <= 1 &&
-      holdsLink(kid)
+      linksElsewhere(kid, href)
     );
   });
 
+  const seen = [slide, ...others].map(strengthOf);
+
   return (
-    stack.length > 1 &&
-    stack.some((kid) => Number(getComputedStyle(kid).opacity) < 1)
+    others.length > 0 &&
+    seen.some((strength) => strength > 0) &&
+    (seen.includes(0) || seen.every((strength) => strength < 1))
   );
 };
 
@@ -2055,7 +2088,11 @@ const onTrack = (t: Entry, small: Entry): boolean => {
       return false;
     }
 
-    if (!slide.contains(small.el) && takesTurns(slide, at)) {
+    if (
+      webLink(t.el) &&
+      !slide.contains(small.el) &&
+      takesTurns(slide, at, t.el.href)
+    ) {
       return true;
     }
 
@@ -2252,12 +2289,12 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
   return fold.state === "folded" ? twin.same : "no";
 };
 
-const waitsTurn = (link: Element): boolean => {
-  let slide = link;
+const waitsTurn = (link: HTMLAnchorElement): boolean => {
+  let slide: Element = link;
 
   for (let at = flatParentOf(link); at !== null; at = flatParentOf(at)) {
-    if (Number(getComputedStyle(slide).opacity) === 0) {
-      return takesTurns(slide, at);
+    if (strengthOf(slide) === 0 && strengthOf(at) > 0) {
+      return takesTurns(slide, at, link.href);
     }
 
     slide = at;
@@ -2273,7 +2310,7 @@ const waitingLinks = (ctx: RuleContext): Set<string> =>
     for (const link of DOC.querySelectorAll(document, "a[href]")) {
       if (
         webLink(link) &&
-        link.checkVisibility({ visibilityProperty: true }) &&
+        link.checkVisibility() &&
         !link.checkVisibility(FULLY_SHOWN)
       ) {
         const { height, width } = link.getBoundingClientRect();

@@ -16,6 +16,8 @@ const PSEUDOS = ["::before", "::after"] as const;
 
 const WORDS = /\S/u;
 
+const QUOTED = /^"(?<text>.*)"$/su;
+
 const SLACK = 1;
 
 const DRAWN = 64;
@@ -148,7 +150,8 @@ const spells = (el: Element): boolean =>
     return (
       content !== "none" &&
       content !== "normal" &&
-      (content !== '""' || display !== "inline") &&
+      (WORDS.test(content.replace(QUOTED, "$<text>")) ||
+        display.startsWith("inline-")) &&
       display !== "none" &&
       !OUTSIDE.has(position)
     );

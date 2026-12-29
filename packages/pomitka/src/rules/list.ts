@@ -81,6 +81,7 @@ const WORDS = /[\p{L}\p{N}]/u;
 const holdsOnlyText = (el: Element): boolean =>
   el.localName !== "menu" &&
   el.querySelector(ITEMS) === null &&
+  ![...el.querySelectorAll("*")].some((node) => tagOf(node).includes("-")) &&
   [...el.childNodes].some(
     (node) =>
       node.nodeType === Node.TEXT_NODE && WORDS.test(node.nodeValue ?? "")
@@ -214,7 +215,7 @@ const checkItem = (el: Element): Finding | null => {
 };
 
 const checkContainer = (el: Element): Finding | null => {
-  if (hasAttrOf(el, "role")) {
+  if (el.matches("[role], [aria-owns]")) {
     return null;
   }
 
@@ -413,11 +414,13 @@ const card = (issue: Issue): CardCopy => {
   const tag = tagIn(issue);
 
   if (tag === TEXT) {
+    const { localName } = issue.el;
+
     return {
       line: "Announced as a list with no items",
       sheet: [
-        code("-", "<ul>…</ul>"),
-        code("+", ITEM_LIST),
+        code("-", `<${localName}>…</${localName}>`),
+        code("+", `<${localName}><li>…</li></${localName}>`),
         note("or use a <p> or <div>"),
       ],
     };
