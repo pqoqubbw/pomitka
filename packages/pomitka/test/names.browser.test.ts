@@ -161,6 +161,8 @@ describe("names rules", () => {
       <a href="/k" data-expect="name:review" style="display: block"><div class="lazyload" style="height: 40px"><noscript><img src="/x.jpg" alt="Shoes"></noscript></div></a>
       <style>.ratio::before { content: ""; display: block; padding-top: 56% }</style>
       <a href="/l" data-expect="name:review" style="display: block; width: 80px"><div class="lazyload-placeholder ratio"></div></a>
+      <a href="/mensxp-com" data-expect="name:review"><span class="lazy-load-wrapper" style="display: inline-block; width: 30px; height: 30px"><span class="" style="display: inline-block; width: 30px; height: 30px"></span></span></a>
+      <a href="/m" data-expect="name:certain"><span class="lazy-load-wrapper"><span class="icon" style="display: inline-block; width: 30px; height: 30px; background: #000"></span></span></a>
       <a href="/j" data-expect="name:certain"><span class="icon-lazy" style="display: block; width: 16px; height: 16px; background: #000; mask-image: linear-gradient(#000, #000)"></span></a>
       <a href="/g" data-expect="name:certain"><div class="lazyload" data-bgset="/x.jpg" style="height: 40px"></div></a>
       <a href="/h" data-expect="name:certain" style="display: block"><img src="${GIF}" alt="" width="40" height="40"><span class="lazy-placeholder"></span></a>

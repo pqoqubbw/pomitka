@@ -182,6 +182,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - pomitka checks the whole page when an ad script builds an element in its own frame and moves it into the page. It used to stop at that element, and on businessinsider.com.pl nothing after it was checked. It reports nothing about the ad itself.
 - `non-text-contrast` asks about a product color drawn as one filled square, as on eminza.de, instead of failing it as an icon.
 - `contrast` skips text of a fixed bar that lies past the edge of the screen, because a fixed bar doesn't scroll. On a phone the last footer link on trauerhilfe.at failed at 1:1 there.
+- `name` asks about a link whose lazy picture is not in the page yet when the lazy wrapper holds an empty box, as on mensxp.com.
 
 ## 0.0.4 (2026-12-26)
 
