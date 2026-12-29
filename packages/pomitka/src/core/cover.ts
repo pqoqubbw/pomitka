@@ -34,9 +34,12 @@ import {
   filledBox,
   paintsBox as boxPaints,
   SHADOW_SPLIT,
+  dormant,
   leavesHost,
   pseudoHalos,
   reachOfPseudo,
+  swellsBeside,
+  swollen,
   unseen,
   vanishes,
   visibleShadow,
@@ -281,7 +284,9 @@ const placedPseudo = (el: Element, ctx: RuleContext): boolean => {
       p.content !== "none" &&
       p.content !== "normal" &&
       p.display !== "none" &&
-      (p.position !== "static" || (boxPaints(p) && !unseen(p)))
+      (p.position === "static"
+        ? boxPaints(p) && !unseen(p)
+        : !dormant(el, p, pseudo))
     );
   });
 };
@@ -431,12 +436,15 @@ const pseudoReach = (el: Element): DOMRect[] =>
       p.content === "normal" ||
       p.display === "none" ||
       (free !== "absolute" && free !== "fixed") ||
+      dormant(el, p, pseudo) ||
       leavesHost(el, p, pseudo)
     ) {
       return [];
     }
 
-    return [reachOfPseudo(el, free, p)];
+    return [
+      boxAround([reachOfPseudo(el, free, p), ...swellsBeside(el, p, pseudo)]),
+    ];
   });
 
 const reachClips = (
@@ -1609,10 +1617,11 @@ const boxesOf = (
   frames: readonly string[]
 ): Piece[] => {
   const own = piecesOf({ el, inline });
+  const grown = whole && !inline ? own.map((box) => swollen(el, box)) : own;
   const clip = ownClip(el, s, inline);
   const pieces: Piece[] = [
     ...(whole
-      ? own.map((box) => ({
+      ? grown.map((box) => ({
           box,
           fore: false,
           hold: "around" as const,

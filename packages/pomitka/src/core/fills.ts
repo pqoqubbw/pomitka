@@ -1,4 +1,4 @@
-import { animates } from "./animated";
+import { animates, playingOn } from "./animated";
 import { clipRects } from "./clip";
 import { COLOR_TOKEN, endsOf, parseColor } from "./color";
 import type { Rgba } from "./color";
@@ -5097,6 +5097,85 @@ const haloPlaces = (
     : poses.map((pose) => moved(base, pose, style.transformOrigin));
 };
 
+const DRIFTS = 1;
+
+const swellsOf = (
+  style: CSSStyleDeclaration,
+  animations: readonly Animation[]
+): Shift[] => {
+  const motions = keysIn(animations.filter(everlasting)).filter((frames) =>
+    frames.some((keys) => MOVES.some((name) => name in keys))
+  );
+  const poses = motions.length === 0 ? null : posesOf(style, motions);
+  const [first] = poses ?? [];
+  const x = first?.[4] ?? 0;
+  const y = first?.[5] ?? 0;
+
+  return poses?.every(
+    ([, b, c, , e, f]) =>
+      b === 0 && c === 0 && Math.abs(e - x) < DRIFTS && Math.abs(f - y) < DRIFTS
+  ) === true
+    ? poses
+    : [];
+};
+
+const swollen = (el: Element, box: DOMRect): DOMRect => {
+  const animations = playingOn(el);
+
+  if (animations.length === 0 || !(el instanceof HTMLElement)) {
+    return box;
+  }
+
+  const style = getComputedStyle(el);
+  const poses = swellsOf(style, animations);
+  const shift = placedShift(style);
+
+  if (poses.length === 0 || shift === null) {
+    return box;
+  }
+
+  const [ox = 0, oy = 0] = style.transformOrigin
+    .split(" ")
+    .map((part) => px(part));
+  const { offsetHeight, offsetWidth } = el;
+  const { 0: a, 3: d } = shift;
+  const x = a === 0 ? 1 : box.width / (offsetWidth * a);
+  const y = d === 0 ? 1 : box.height / (offsetHeight * d);
+  const across = Math.max(a, ...poses.map((pose) => pose[0])) * x;
+  const down = Math.max(d, ...poses.map((pose) => pose[3])) * y;
+
+  return [across, down].every(Number.isFinite)
+    ? new DOMRect(
+        box.left + ox * (a * x - across),
+        box.top + oy * (d * y - down),
+        offsetWidth * across,
+        offsetHeight * down
+      )
+    : box;
+};
+
+const swellsBeside = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): DOMRect[] => {
+  if (style.animationName === "none") {
+    return [];
+  }
+
+  const poses = swellsOf(
+    style,
+    (fakesIn(host.getRootNode()).get(host) ?? []).filter(
+      ({ effect }) =>
+        effect instanceof KeyframeEffect && effect.pseudoElement === pseudo
+    )
+  );
+
+  return poses.length === 0
+    ? []
+    : (haloPlaces(host, style, pseudo, poses) ?? []);
+};
+
 const stillPulse = (style: CSSStyleDeclaration): Pulse[] =>
   visibleShadow(style.boxShadow)
     ? [{ frames: [frameOf(style.boxShadow, style)], rims: [] }]
@@ -5703,7 +5782,7 @@ type Pseudo = (typeof PSEUDOS)[number];
 
 type Leeway = { bottom: number; left: number; right: number; top: number };
 
-const TURNS_ONLY = /^(?:none|rotate\([^()]*\))$/u;
+const STEADY = /^(?:none|rotate\([^()]*\))$/u;
 
 const TURN_SLIP = 0.01;
 
@@ -5764,7 +5843,7 @@ const shiftRoom = (
           ([name, value]) =>
             IN_PLACE.test(name) ||
             name === "rotate" ||
-            (name === "transform" && TURNS_ONLY.test(String(value)))
+            (name === "transform" && STEADY.test(String(value)))
         )
       )
       ? sweepOf(style)
@@ -7039,6 +7118,9 @@ export {
   SHADOW_SPLIT,
   staysAside,
   sweptPseudo,
+  dormant,
+  swellsBeside,
+  swollen,
   tornOf,
   unseen,
   vanishes,

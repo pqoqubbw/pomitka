@@ -750,6 +750,31 @@ describe("targets", () => {
     expect(seen).toStrictEqual([true, false, true]);
   });
 
+  it("fails cramped links under the scrim of a closed menu at every scroll position (mobiel.nl)", async () => {
+    document.body.innerHTML = `
+      <style>.menu::after { content: ""; position: fixed; inset: 0; z-index: 20; background: #000; opacity: 0; pointer-events: none; transition: opacity 400ms }</style>
+      <div class="menu" style="position: relative; width: 48px; height: 32px"></div>
+      <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+    `;
+
+    const seen: string[][] = [];
+
+    for (const top of [0, 800, 0]) {
+      window.scrollTo(0, top);
+
+      const running = await audit("aa", [target]);
+
+      seen.push([...running.issues.values()].map(({ tier }) => tier));
+      running.stop();
+    }
+
+    expect(seen).toStrictEqual([
+      ["certain", "certain"],
+      ["certain", "certain"],
+      ["certain", "certain"],
+    ]);
+  });
+
   const FOLDS = ["display: none", "height: 0; overflow: hidden"];
 
   const foldAt = async (

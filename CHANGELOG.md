@@ -190,6 +190,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `label-in-name`, `spacing` and `input-zoom` keep their answers when pomitka starts while a list or panel is scrolled down. They took what had scrolled out of the panel for content parked off the page.
 - `contrast` keeps a failure on a moving card when the browser moves the card in the middle of a measurement. In Safari on a slow machine the answer changed to a question and back.
 - `target` keeps its answer for a small footer link when a sticky header squeezes its menu row to zero height on scroll, as on ad-magazin.de.
+- Text beside a dot or ring that pulses with `scale` gets one answer for the whole loop instead of one that changes with the frame.
+- The invisible scrim of a closed menu, drawn as a pseudo-element with `opacity: 0`, no longer turns a finding under it into a question.
 
 ## 0.0.4 (2026-12-26)
 
