@@ -34,6 +34,7 @@ import {
   freed,
   freeOf,
   isVeil,
+  veilsSpeech,
   mightBeCovered,
   opensBehind,
   inkOver,
@@ -18228,7 +18229,7 @@ const staysOut = (el: Element, read: Finding, ctx: RuleContext): boolean =>
   (read.tier === "review" && shutFor(el, ctx)) || waitsPast(el, read, ctx);
 
 const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
-  if (flatClosestOf(el, SILENT) !== null && !isVeil(el, ctx)) {
+  if (flatClosestOf(el, SILENT) !== null && !veilsSpeech(el, ctx)) {
     return null;
   }
 
@@ -19224,6 +19225,14 @@ const UNDER_MASK: ReadonlySet<string> = new Set([
   SCROLL_END_REASON,
 ]);
 
+const wordsOnly = (node: Element, style: CSSStyleDeclaration): boolean =>
+  node.namespaceURI !== SVG_NS &&
+  !MEDIA_TAGS.has(tagOf(node)) &&
+  !paintsBox(style) &&
+  !outlines(style) &&
+  !glassy(style) &&
+  !drawsPseudo(node);
+
 const underOnly = (
   el: Element,
   { el: sheet, pseudo }: FadeSheet,
@@ -19234,7 +19243,9 @@ const underOnly = (
     el,
     extent.width > 0 ? extent : rectOf(el, ctx),
     ctx,
-    (node) => (pseudo ? node === sheet : sheet.contains(node)),
+    (node, style, shadow) =>
+      (pseudo ? node === sheet : sheet.contains(node)) ||
+      (!shadow && wordsOnly(node, style)),
     true,
     true
   );

@@ -6813,6 +6813,20 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
 const isVeil = (el: Element, ctx: RuleContext): boolean =>
   veilsOver(ctx).some(({ by }) => by === el);
 
+const veilsSpeech = (el: Element, ctx: RuleContext): boolean =>
+  veilsOver(ctx).some(
+    (veil) =>
+      veil.by === el &&
+      crowdsOn(ctx).some((crowd) =>
+        crowd.some(
+          (text) =>
+            flatClosestOf(text, SILENT) === null &&
+            glazed(veil, text) &&
+            onView(text)
+        )
+      )
+  );
+
 const veiled = (el: Element, ctx: RuleContext): boolean => {
   const veils = veilsOver(ctx);
 
@@ -8032,6 +8046,7 @@ export {
   upright,
   uncharted,
   veiled,
+  veilsSpeech,
   veilsMoved,
   viewFixed,
   viewportFlow,
