@@ -25,11 +25,12 @@ const PAGE = `
 
 const LOOK = 20;
 
+const readBox = Object.getOwnPropertyDescriptor(
+  Element.prototype,
+  "getBoundingClientRect"
+)?.value as () => DOMRect;
+
 const slideOnRead = (step: number): void => {
-  const read = Object.getOwnPropertyDescriptor(
-    Element.prototype,
-    "getBoundingClientRect"
-  )?.value as () => DOMRect;
   const [run] = document.getAnimations();
   let count = 0;
 
@@ -41,9 +42,39 @@ const slideOnRead = (step: number): void => {
         run.currentTime = (count % LOOK) * step;
       }
 
-      return read.call(this);
+      return readBox.call(this);
     }
   );
+};
+
+const JUMP = 100_000;
+
+const MAX_READS = 400;
+
+type Jump = { at: number; reads: number };
+
+const jumpOnRead = (run: Animation | undefined): Jump => {
+  const jump: Jump = { at: 0, reads: 0 };
+
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function slide(this: Element): DOMRect {
+      jump.reads += 1;
+
+      if (run && jump.reads === jump.at) {
+        run.currentTime = JUMP;
+      }
+
+      return readBox.call(this);
+    }
+  );
+
+  return jump;
+};
+
+const recheck = async (engine: Engine): Promise<void> => {
+  engine.rescan();
+  await nextFrame();
+  await engine.flushNow();
 };
 
 const tierOf = (engine: Engine): string => {
@@ -81,5 +112,63 @@ describe("text that slides while it is measured", () => {
     }
 
     expect(seen).toStrictEqual(["certain", "certain", "certain", "certain"]);
+  });
+
+  it("keeps a proven failure wherever in a check the track jumps (okcredit.in)", async () => {
+    document.body.innerHTML = PAGE;
+
+    const [run] = document.getAnimations();
+
+    run?.pause();
+
+    const jump = jumpOnRead(run);
+    const running = await audit("aa", [contrast]);
+    const changed: number[] = [];
+
+    engine = running;
+
+    for (let at = 1; at === 1 || jump.reads >= jump.at; at += 1) {
+      jump.at = 0;
+
+      if (run) {
+        run.currentTime = 0;
+      }
+
+      await recheck(running);
+      Object.assign(jump, { at, reads: 0 });
+      await recheck(running);
+
+      if (at > MAX_READS || tierOf(running) !== "certain") {
+        changed.push(at);
+        break;
+      }
+    }
+
+    expect(changed).toStrictEqual([]);
+  });
+
+  it("drops a kept failure once the color is fixed, though the track never rests", async () => {
+    document.body.innerHTML = PAGE;
+
+    const running = await audit("aa", [contrast]);
+
+    engine = running;
+
+    const before = tierOf(running);
+
+    slideOnRead(300);
+
+    for (const text of document.querySelectorAll<HTMLElement>(".card span")) {
+      text.style.color = "rgb(0, 0, 0)";
+    }
+
+    await vi.waitFor(
+      () => {
+        expect(tierOf(running)).toBe("none");
+      },
+      { interval: 100, timeout: 10_000 }
+    );
+
+    expect(before).toBe("certain");
   });
 });

@@ -167,6 +167,10 @@ const MAX_TABS = 24;
 
 const HAIRLINE = 1;
 
+const DASH_SLACK = 0.02;
+
+const DASH_SPLIT = /[\s,]+/u;
+
 const COLOR_STEP = 1.5 / 255;
 
 const PRIVATE_FIRST = 0xe0_00;
@@ -2036,6 +2040,70 @@ const mergeInk = (into: Ink, from: Ink): void => {
   into.drawn.push(...from.drawn);
 };
 
+const flattened = (shape: Element): boolean => {
+  const { height, width } = shape.getBoundingClientRect();
+
+  if (width > 0 || height > 0 || !(shape instanceof SVGGraphicsElement)) {
+    return false;
+  }
+
+  const drawn = shape.getBBox();
+
+  return drawn.width > 0 && drawn.height > 0;
+};
+
+const undrawn = (shape: Element): boolean => {
+  if (!(shape instanceof SVGGeometryElement)) {
+    return false;
+  }
+
+  const { strokeDasharray, strokeDashoffset, vectorEffect } =
+    getComputedStyle(shape);
+  const parts = strokeDasharray.split(DASH_SPLIT);
+
+  if (
+    strokeDasharray === "none" ||
+    vectorEffect !== "none" ||
+    strokeDashoffset.includes("%") ||
+    parts.some((part) => part.includes("%"))
+  ) {
+    return false;
+  }
+
+  const once = parts.map(leadingNumber);
+  const dashes = once.length % 2 === 0 ? once : [...once, ...once];
+  let total = 0;
+
+  for (const size of dashes) {
+    total += size;
+  }
+
+  if (!(total > 0)) {
+    return false;
+  }
+
+  const declared = leadingNumber(attrOf(shape, "pathLength") ?? "");
+  const length = declared > 0 ? declared : shape.getTotalLength();
+  const slack = length * DASH_SLACK;
+  const offset = leadingNumber(strokeDashoffset) % total;
+  const from = offset < 0 ? offset + total : offset;
+  let start = 0;
+
+  return dashes.some((size, index) => {
+    const inside =
+      index % 2 === 1 &&
+      from >= start - slack &&
+      from + length <= start + size + slack;
+
+    start += size;
+
+    return inside;
+  });
+};
+
+const liveInk: Styler = (el, prop) =>
+  prop === "stroke" && undrawn(el) ? "none" : live(el, prop);
+
 const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
   const ink: Ink = { colors: [], drawn: [], reasons: [] };
   const { colors, reasons, drawn } = ink;
@@ -2057,7 +2125,11 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
 
     const style = getComputedStyle(shape);
 
-    if (style.display === "none" || style.visibility !== "visible") {
+    if (
+      style.display === "none" ||
+      style.visibility !== "visible" ||
+      flattened(shape)
+    ) {
       continue;
     }
 
@@ -2082,7 +2154,7 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
         paintShape(shape, live, opacity, ink, null);
       }
     } else {
-      paintShape(shape, live, opacity, ink, masked);
+      paintShape(shape, liveInk, opacity, ink, masked);
     }
   }
 
@@ -3233,6 +3305,117 @@ const faintBox = (
   );
 };
 
+const boxFinding = (
+  choice: Choice,
+  worst: Worst,
+  role: string,
+  ctx: RuleContext
+): Finding | null => {
+  const { visual } = choice;
+  const rect = visual.getBoundingClientRect();
+  const kind = shapeOf(rect, role);
+
+  if (kind === null) {
+    return null;
+  }
+
+  const opacity = Number(getComputedStyle(visual).opacity);
+  const parts = partsOf(kind, visual, worst, opacity, ctx);
+
+  return parts.some((part) => part.best >= NEED)
+    ? null
+    : faintBox(choice, rect, kind, worst, parts, ctx);
+};
+
+const boxedBy = (visual: Element, icon: Element): Element[] =>
+  ancestry(icon, visual).filter(
+    (at) =>
+      at !== icon &&
+      at !== visual &&
+      (paintsBox(getComputedStyle(at)) || paintsPseudo(at))
+  );
+
+const FRAME_SHARE = 0.75;
+
+const boxedBeside = (
+  visual: Element,
+  icon: Element,
+  role: string
+): Element[] => {
+  const inner = icon.getBoundingClientRect();
+
+  return [...visual.querySelectorAll("*")].filter((at) => {
+    const box = at.getBoundingClientRect();
+    const style = getComputedStyle(at);
+
+    return (
+      !at.contains(icon) &&
+      !icon.contains(at) &&
+      shapeOf(box, role) !== null &&
+      box.width >= inner.width * FRAME_SHARE &&
+      box.height >= inner.height * FRAME_SHARE &&
+      overlaps(box, inner) &&
+      style.clipPath === "none" &&
+      paintsBox(style) &&
+      !isInvisible(at)
+    );
+  });
+};
+
+type Boxed = { box: Element; worst: Worst | null };
+
+const looksOf = (boxes: readonly Element[], ctx: RuleContext): Boxed[] =>
+  boxes.map((box) => ({
+    box,
+    worst: worstLook(
+      box,
+      box.getBoundingClientRect(),
+      Number(getComputedStyle(box).opacity),
+      ctx
+    ),
+  }));
+
+const isClear = ({ worst }: Boxed): boolean =>
+  (worst?.best?.ratio ?? 0) >= NEED;
+
+const isPlain = ({ box, worst }: Boxed): boolean =>
+  worst !== null &&
+  worst.look.reasons.length === 0 &&
+  worst.scene.reasons.length === 0 &&
+  !paintsPseudo(box);
+
+const graphicChoice = (
+  owner: Element,
+  visual: Element,
+  graphic: Graphic,
+  role: string,
+  ctx: RuleContext
+): Finding | null => {
+  const unpainted = paintOf(graphic, ctx) === null;
+  const around = boxedBy(visual, graphic.el);
+  const boxes =
+    unpainted && around.length === 0
+      ? boxedBeside(visual, graphic.el, role)
+      : around;
+  const looks = looksOf(boxes, ctx);
+
+  if (looks.some(isClear)) {
+    return isChecked(owner) ? markFinding(owner, visual, ctx) : null;
+  }
+
+  const [first] = looks;
+  const found =
+    unpainted && first !== undefined && first.worst !== null
+      ? boxFinding({ el: owner, visual: first.box }, first.worst, role, ctx)
+      : iconFinding(owner, visual, graphic, "box", ctx);
+
+  return found === null ||
+    found.tier === "review" ||
+    (boxes === around && looks.every(isPlain))
+    ? found
+    : review(REASONS.children, found.data ?? {});
+};
+
 const choiceFinding = (
   owner: Element,
   visual: Element,
@@ -3244,9 +3427,8 @@ const choiceFinding = (
   }
 
   const rect = visual.getBoundingClientRect();
-  const kind = shapeOf(rect, role);
 
-  if (kind === null) {
+  if (shapeOf(rect, role) === null) {
     return null;
   }
 
@@ -3267,17 +3449,11 @@ const choiceFinding = (
     const content = contentOf(visual, ctx);
 
     if (content.kind === "graphic") {
-      return iconFinding(owner, visual, content.graphic, "box", ctx);
+      return graphicChoice(owner, visual, content.graphic, role, ctx);
     }
   }
 
-  const parts = partsOf(kind, visual, worst, opacity, ctx);
-
-  if (parts.some((part) => part.best >= NEED)) {
-    return null;
-  }
-
-  return faintBox({ el: owner, visual }, rect, kind, worst, parts, ctx);
+  return boxFinding({ el: owner, visual }, worst, role, ctx);
 };
 
 const hiddenInputVisual = (

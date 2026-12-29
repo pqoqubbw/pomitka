@@ -133,6 +133,7 @@ import {
   wordless,
   staysAside,
   leavesHost,
+  swollen,
   reachOfPseudo,
   shadowTones,
   tornOf,
@@ -271,7 +272,7 @@ import { pinsAt } from "../core/pinned";
 import { askAnew, toneSamples, whenRead } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
-import { keysIn, peaksOf, pulsesOf } from "../core/pulse";
+import { animatesForever, keysIn, peaksOf, pulsesOf } from "../core/pulse";
 import type { Drop } from "../core/pulse";
 import {
   COVERED_LINE,
@@ -9457,6 +9458,9 @@ const HIDDEN: { by: boolean; over: DOMRect[] } = { by: false, over: [] };
 
 const GLYPH_SPILL = 0.25;
 
+const MOVING_PAINT =
+  /^(?:background(?:Clip|Color|Image)|clipPath|filter|height|opacity|rotate|scale|transform|translate|visibility|width)/u;
+
 const keepsPaint = (
   node: Element,
   judge: Judge,
@@ -9475,7 +9479,8 @@ const keepsPaint = (
       step.group !== null ||
       step.style.clipPath !== "none" ||
       pinsAt(step.style) ||
-      (step.clips && !contains(rectOf(at, ctx), box))
+      (step.clips && !contains(rectOf(at, ctx), box)) ||
+      animatesForever(at, MOVING_PAINT)
     ) {
       return false;
     }
@@ -10512,7 +10517,9 @@ const piecesOf = (
   style: CSSStyleDeclaration,
   ctx: RuleContext
 ): DOMRect[] =>
-  style.display === "inline" ? [...node.getClientRects()] : [rectOf(node, ctx)];
+  style.display === "inline"
+    ? [...node.getClientRects()]
+    : [swollen(node, rectOf(node, ctx))];
 
 const lettersOnly = (node: Element, style: CSSStyleDeclaration): boolean =>
   textClipped(style) &&

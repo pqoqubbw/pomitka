@@ -2315,6 +2315,140 @@ const FACES: EdgeCase[] = [
   },
 ];
 
+const TICK = "M1.73,12.91 8.1,19.28 22.79,4.59";
+
+const quasar = (
+  frame: string,
+  {
+    around = "#f8ecee",
+    checked = false,
+    ink = "#fff",
+    line = "stroke-dasharray:29.78334;stroke-dashoffset:29.78334",
+  } = {}
+): string =>
+  page(
+    `<div id="t" role="checkbox" tabindex="0" aria-checked="${String(checked)}" aria-label="Enable discount" style="display:inline-flex"><div aria-hidden="true" style="position:relative;width:27px;height:27px"><div style="position:absolute;inset:0;box-sizing:border-box;overflow:hidden;border-radius:2px;${frame}"><svg viewBox="0 0 24 24" style="position:absolute;inset:0;width:100%;height:100%;color:${ink}"><path fill="none" stroke="currentColor" stroke-width="3.12" d="${TICK}" style="${line}"/><path fill="currentColor" d="M4,14H20V10H4" style="transform:scale(0)"/></svg></div></div></div>`,
+    around
+  );
+
+const ringed = (line: string, beside = ""): string =>
+  `<span id="t" role="checkbox" tabindex="0" aria-checked="false" aria-label="Pack" style="position:relative;display:inline-block;width:20px;height:20px"><span style="position:absolute;inset:0;border:2px solid ${line};border-radius:3px"></span>${beside}<svg viewBox="0 0 24 24" style="position:absolute;inset:0;width:100%;height:100%"><path fill="none" stroke="#fff" stroke-width="3" d="${TICK}" style="stroke-dasharray:29.78334;stroke-dashoffset:29.78334"/></svg></span>`;
+
+const WRAPPED: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "none" },
+    html: quasar("border:2px solid #af1e2d;background:#fff"),
+    name: "Quasar checkbox framed by a wrapper of its hidden tick (rarecarat.com)",
+    why: "the wrapper's border is 6:1 against the card, the white tick is dashed away until it is checked",
+  },
+  {
+    expect: { "#t": "none" },
+    html: quasar("border:2px solid rgba(0,0,0,.54)", { around: "#fff" }),
+    name: "Quasar checkbox with its default border",
+    why: "the border is 4.6:1 on white, the tick shows only when checked",
+  },
+  {
+    expect: { "#t": "none" },
+    html: quasar("border:2px solid #af1e2d;background:#fff", { line: "" }),
+    name: "framed checkbox with a tick in the color of its fill",
+    why: "the border alone shows where the control is",
+  },
+  {
+    expect: { "#t": "review" },
+    html: quasar("border:2px solid #ddd;background:#fff", { around: "#fff" }),
+    name: "Quasar checkbox with a faint border",
+    why: "the wrapper draws 1.36:1 and the hidden tick nothing, a person decides",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(ringed("#ddd")),
+    name: "checkbox with a faint ring beside its hidden tick",
+    why: "the ring is 1.36:1 and nothing else shows, a person decides",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      ringed(
+        "#ddd",
+        '<span style="position:absolute;inset:0;background:#1976d2;transform:scale(0)"></span>'
+      )
+    ),
+    name: "checkbox with a faint ring and a fill scaled to nothing until it is checked",
+    why: "the fill does not show, so only the 1.36:1 ring is left",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      ringed(
+        "#ddd",
+        '<span style="position:absolute;inset:0;background:#1976d2;clip-path:inset(0 100% 0 0)"></span>'
+      )
+    ),
+    name: "checkbox with a faint ring and a fill clipped away until it is checked",
+    why: "the fill does not show, so only the 1.36:1 ring is left",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      ringed(
+        "#ddd",
+        '<span style="position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;background:#c00"></span>'
+      )
+    ),
+    name: "checkbox with a faint ring and a dot on its corner",
+    why: "a dot does not show where the box is",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(ringed("#333")),
+    name: "checkbox with a clear ring beside its hidden tick",
+    why: "the ring is 12.6:1 and the tick is dashed away until it is checked",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: quasar("background:#fff", { ink: "#ddd", line: "" }),
+    name: "faint tick on a white wrapper",
+    why: "the wrapper's fill is 1.14:1 on the card and the only line is 1.36:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: quasar("border:2px solid #af1e2d;background:#af1e2d", {
+      checked: true,
+      ink: "#c66",
+      line: "stroke-dasharray:29.78334;stroke-dashoffset:0",
+    }),
+    name: "checked Quasar checkbox with a faint tick",
+    why: "the box is clear, only the mark on it is faint",
+  },
+  {
+    expect: { "#t": "none" },
+    html: quasar("border:2px solid #af1e2d;background:#af1e2d", {
+      checked: true,
+      line: "stroke-dasharray:29.78334;stroke-dashoffset:0",
+    }),
+    name: "checked Quasar checkbox with a white tick",
+    why: "the box and the mark both clear 3:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: quasar("", {
+      ink: "#ddd",
+      line: "stroke-dasharray:4 2;stroke-dashoffset:0",
+    }),
+    name: "checkbox drawn by a faint dashed line",
+    why: "the dashes show, and nothing else draws the control",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: quasar("", {
+      ink: "#ddd",
+      line: "stroke-dasharray:29.78334;stroke-dashoffset:12",
+    }),
+    name: "checkbox drawn by a faint line whose dash is half out",
+    why: "a part of the line shows at 1.18:1",
+  },
+];
+
 const SUITES = {
   "non-text": {
     "field-boundary": BOUNDARY,
@@ -2325,6 +2459,7 @@ const SUITES = {
       ...OTHERS,
       ...SEE_THROUGH,
       ...SPRITES,
+      ...WRAPPED,
       ...DRAWN_BOXES,
       ...OFF_CANVAS,
       ...FACES,

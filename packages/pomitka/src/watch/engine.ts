@@ -230,6 +230,7 @@ const PROOF_ROOM_MS = 240;
 const FIRST_ROOM_MS = 1200;
 const PROOF_MS = 24;
 const RELAY_MS = 4000;
+const SHIFT = 0.1;
 const CONFIRM_WEIGHT = 32;
 const TIMELINE_CAP = 120;
 const DEFAULT_TARGET_SIZE = 24;
@@ -837,6 +838,12 @@ const matesOf = (el: HTMLInputElement): readonly Element[] => {
     : [el];
 };
 
+const shiftedFrom = (el: Element, from: DOMRect): boolean => {
+  const { left, top } = el.getBoundingClientRect();
+
+  return Math.abs(left - from.left) > SHIFT || Math.abs(top - from.top) > SHIFT;
+};
+
 const createEngine = (options: EngineOptions): Engine => {
   const { ignore, isOwn } = options;
   let { root } = options;
@@ -953,6 +960,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let strayedAt = Number.NEGATIVE_INFINITY;
   const strays = new WeakMap<Element, { at: number; tries: number }>();
   const proven = new WeakMap<Element, number>();
+  const settledAt = new WeakMap<Element, number>();
   const drifters = new Set<Element>();
   const owed = new Map<Element, Set<Rule>>();
   let drifterTimer = 0;
@@ -2172,11 +2180,11 @@ const createEngine = (options: EngineOptions): Engine => {
       RELAY_MS && stanceOf(el, ctx) === "strayed";
 
   const runLoose = (rule: Rule, el: Element, work: PassWork): Finding[] => {
-    const reads = coverReads();
-    const { undo, value } = undoable(() => toList(runChecked(rule, el)));
-
     const known = heldBy(rule, el);
     const sure = known.filter(({ tier }) => tier === "certain");
+    const from = sure.length > 0 ? el.getBoundingClientRect() : null;
+    const reads = coverReads();
+    const { undo, value } = undoable(() => toList(runChecked(rule, el)));
     const placedNow = value.map((finding) => shadowSafe(rule, el, finding));
     const fails = placedNow.filter(({ tier }) => tier === "certain");
     const left =
@@ -2196,7 +2204,8 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (
       left ||
-      coverReads() === reads ||
+      (coverReads() === reads &&
+        (fails.length > 0 || from === null || !shiftedFrom(el, from))) ||
       (fails.length === 0 && sure.length === 0)
     ) {
       repay(el, rule);
@@ -2244,6 +2253,12 @@ const createEngine = (options: EngineOptions): Engine => {
   const roomFor = (next: Doubt | undefined): number =>
     next && proven.has(next.el) ? PROOF_ROOM_MS : FIRST_ROOM_MS;
 
+  const recentFails = (rule: Rule, el: Element): Issue[] =>
+    performance.now() - (settledAt.get(el) ?? Number.NEGATIVE_INFINITY) <
+    RELAY_MS
+      ? heldBy(rule, el).filter(({ tier }) => tier === "certain")
+      : [];
+
   const proveOne = ({ el, keys, rule }: Doubt, work: PassWork): void => {
     repay(el, rule);
 
@@ -2257,14 +2272,32 @@ const createEngine = (options: EngineOptions): Engine => {
 
     proven.set(el, performance.now());
 
+    const from = el.getBoundingClientRect();
     const { undo, value } = undoable(() => toList(runChecked(rule, el)));
-    const slipped =
-      value.some(({ tier }) => tier === "certain") &&
+    const recent = recentFails(rule, el);
+    const fails = value.some(({ tier }) => tier === "certain");
+    const strayed =
+      (fails || recent.length > 0) &&
       outOfPlace(el, ctx) &&
       !slidAlone(el, ctx);
+    const slipped = fails && strayed;
+    const torn =
+      recent.length > 0 && (strayed || (!fails && shiftedFrom(el, from)));
 
-    if (slipped) {
+    if (slipped || torn) {
       undo();
+    } else {
+      settledAt.set(el, performance.now());
+    }
+
+    if (torn && !outOfReach(el, el.getBoundingClientRect())) {
+      for (const issue of recent) {
+        work.draft.set(issue.key, issue);
+      }
+
+      waitForRest(el);
+
+      return;
     }
 
     for (const finding of value) {
