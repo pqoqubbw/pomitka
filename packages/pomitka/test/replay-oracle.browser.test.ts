@@ -1072,6 +1072,14 @@ const BUILT: readonly {
     name: "tailwind v4 gradient from purple-500 to purple-600 outside srgb",
   },
   {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background:oklch(0.981187 0.125245 284.23);box-shadow:inset 0 -8px 8px -2px oklch(0.952045 0.150294 284.23),inset 0 0 0 1px oklch(0.911434 0.175343 284.23)"><p data-want="pass" style="${TEXT}color:oklch(0.296725 0.25049 284.23)">Pick a date</p></div>`,
+    name: "react aria dark ink and inner shadow outside srgb",
+  },
+  {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background:oklch(0.981187 0.125245 284.23);box-shadow:inset 0 -8px 8px -2px oklch(0.952045 0.150294 284.23),inset 0 0 0 1px oklch(0.911434 0.175343 284.23)"><p data-want="certain" style="${TEXT}color:oklch(0.75 0.25 284.23)">Pick a date</p></div>`,
+    name: "react aria light ink and inner shadow outside srgb",
+  },
+  {
     html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:linear-gradient(oklch(61% 0.34 260), oklch(61% 0.34 260))"><p data-want="review" style="${TEXT}color:#fff">Clipped and mapped disagree</p></div>`,
     name: "gradient outside srgb that passes clipped and fails gamut-mapped",
   },

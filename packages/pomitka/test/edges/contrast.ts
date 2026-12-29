@@ -318,6 +318,18 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "Bootstrap clips the menu's opaque fill to the padding box under a translucent border, and that fill hides every glyph of the text below",
   },
   {
+    expect: { "#t": "none", "#u": "none", "#v": "review" },
+    html: `<style>.row{position:relative;height:120px;background:#fff}.row p{margin:0;padding:20px;font:14px/20px Arial;color:#222}.menu{position:absolute;left:0;top:10px;width:120px;height:90px;background:#fff;border-radius:8px;box-shadow:0 6px 16px rgba(0,0,0,.08),0 9px 28px 8px rgba(0,0,0,.05)}.menu div{display:flex;padding:5px 12px;font:14px/20px Arial}.menu svg{margin-left:8px}</style><div class="row"><p id="t">Cascade selection box for selecting a province</p><div class="menu"><div>Zhejiang<svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 1l5 5-5 5" fill="#888"/></svg></div></div></div><div class="row"><p id="u">Cascade selection box for selecting a province</p><div class="menu" style="box-shadow:none;border:1px solid rgba(0,0,0,.15);background-clip:padding-box"></div></div><div class="row"><p id="v">Cascade selection box for selecting a province</p><div class="menu" style="background:rgba(255,255,255,.9)"><div>Zhejiang<svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 1l5 5-5 5" fill="#888"/></svg></div></div></div>`,
+    name: "text half under an open menu (ant.design, getbootstrap.com)",
+    why: "letters under an opaque menu are not seen, so its icon and its thin border change nothing; letters show through v",
+  },
+  {
+    expect: { "#t": "none", "#u": "review" },
+    html: `<style>.row{position:relative;height:140px;background:#fdfdfc}.row p{margin:0;padding:20px 0;width:380px;font:18px/30px Arial;color:#63635e}.menu{position:absolute;left:300px;top:5px;box-sizing:border-box;width:110px;height:120px;padding:4px;background:#fff;border-radius:4px;font:14px/20px Arial}.menu div{height:36px;box-sizing:border-box;padding:8px;white-space:nowrap;color:#222}</style><div class="row"><p id="t">A component for selecting a value within a circular range</p><div class="menu" style="box-shadow:rgba(32,16,0,.063) 0 8px 16px,rgba(25,20,0,.208) 0 0 1px"><div>Open in ChatGPT</div></div></div><div class="row"><p id="u">A component for selecting a value within a circular range</p><div class="menu" style="box-shadow:0 0 40px 10px rgba(0,0,0,.6)"><div>Open in ChatGPT</div></div></div>`,
+    name: "text half under an open menu with a hairline shadow (ark-ui.com)",
+    why: "the words of the menu lie on its opaque fill and its 1px shadow is a line, so neither changes the text beside it; the wide dark shadow around u does",
+  },
+  {
     expect: { "#t": REPLAYS ? "certain" : "review" },
     html: `<style>.mark::before{content:"";position:absolute;inset:-6px -4px;background:#1e1b4b;rotate:-2deg}</style><h2 style="position:relative;margin:20px;font:700 32px/40px sans-serif;color:#111;background:#fff"><span class="mark" style="position:absolute;left:60px;top:0;width:90px;height:40px"></span><span id="t" style="position:relative">Ship faster</span></h2>`,
     name: "heading over a marker highlight tilted by the rotate property",
@@ -869,6 +881,24 @@ const CONTRAST: readonly EdgeCase[] = [
     html: `<div id="t" style="position:fixed;top:300px;right:-80px;box-sizing:border-box;width:120px;padding-left:2px;font:13px/36px Arial;white-space:nowrap;color:#bbb;background:#fff">Back to top</div>`,
     name: "label that the right edge of the screen cuts",
     why: "its first letters are on screen",
+  },
+  {
+    expect: { "#in": "review", "#t": "certain" },
+    html: `<div style="background:#fff;padding:20px;height:100vh;box-sizing:border-box"><p id="t" style="margin:0;width:200px;font:16px/24px Arial;color:#bbb">Reports are ready</p><p id="in" style="position:absolute;right:10px;top:calc(100vh - 50px);margin:0;font:16px/24px Arial;color:#bbb">Soon</p></div><div style="position:fixed;inset:0;clip-path:inset(calc(100% - 84px) 0 0 calc(100% - 84px));background:linear-gradient(#111,#eee)"></div>`,
+    name: "text under a full-page layer cut to its corner, the heroui.com chat frame",
+    why: "only 84 px of the layer show, so it lies over the corner alone",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<style>@keyframes roll{to{background-position:200% 0}}.glow{position:relative;display:block;width:120px;height:32px;padding:0;border:0;font:14px/32px Arial;color:#111;background:#fff}.glow::before{content:"";position:absolute;left:12px;bottom:-2px;width:96px;height:5px;background:linear-gradient(90deg,#f33,#93f,#39f,#f33) 0 0/200%;filter:blur(19px);animation:roll 3s linear infinite}</style><div style="background:#fff;padding:20px"><button class="glow" type="button">Edit in Chat</button><h2 id="t" style="margin:20px 0 0;font:bold 16px/24px Arial;color:#333">Customization</h2></div>`,
+    name: "dark heading near the faint moving glow of a button (mui.com)",
+    why: "the thin blurred line adds under a tenth of its color anywhere",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>@keyframes roll{to{background-position:200% 0}}.glow{position:relative;display:block;width:120px;height:32px;padding:0;border:0;font:14px/32px Arial;color:#111;background:#fff}.glow::before{content:"";position:absolute;left:12px;bottom:-2px;width:96px;height:5px;background:linear-gradient(90deg,#f33,#93f,#39f,#f33) 0 0/200%;filter:blur(19px);animation:roll 3s linear infinite}</style><div style="background:#fff;padding:20px"><button class="glow" type="button">Edit in Chat</button><h2 id="t" style="margin:20px 0 0;font:bold 16px/24px Arial;color:#bbb">Customization</h2></div>`,
+    name: "faint heading near the faint moving glow of a button",
+    why: "it fails with the glow and without it",
   },
   {
     expect: { "#t": "certain" },
@@ -1734,10 +1764,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the mask leaves the text as it is",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: `<div style="width:350px;height:200px;box-sizing:border-box;background:#404040;-webkit-mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px);mask:radial-gradient(11px at 50% 100%,transparent 11px,#000 11.8px);padding:176px 20px 0"><p id="t" style="margin:0;font:16px/24px Arial;color:#707070">The complete event platform is here for you</p></div>`,
     name: "faint text over the notch of a ticket card",
-    why: "the mask cuts a hole into the letters",
+    why: "a sharp hole takes some letters away, and the rest keep the low contrast",
   },
   {
     expect: { "#t": "none" },
@@ -2056,7 +2086,7 @@ const MEDIA: readonly EdgeCase[] = [
     why: "a fixed bar never scrolls, so nobody sees what lies beside the screen",
   },
   {
-    expect: { "#t": "certain" },
+    expect: { "#t": "review" },
     html: `<style>body{background:#fff;margin:0}</style><div style="position:fixed;left:0;right:0;bottom:0;height:40px;background:#323232"><div style="white-space:nowrap;padding-left:100%;transform:translateX(0)"><a id="t" href="/withdrawal" style="color:#fff;font:15px sans-serif">Withdrawal</a></div></div>`,
     name: "white link that waits beside the screen on a moving row of a fixed bar",
     why: "the row can slide into view",
@@ -2193,6 +2223,18 @@ const MEDIA: readonly EdgeCase[] = [
     why: "looks disabled",
   },
   {
+    expect: { "#t": "certain", "#u": "review", "#v": "review" },
+    html: '<style>span{color:#bbb;font:14px sans-serif}</style><div role="region" data-disabled="" style="background:#fff"><ul><li><a href="#c"><span id="t">Container</span></a></li><li><a href="#d" style="pointer-events:none"><span id="u">Drawer</span></a></li><li><span id="v">Editor</span></li></ul></div>',
+    name: "link inside a section that cannot be folded (ui.nuxt.com)",
+    why: "t takes a click, so only the fold is off; u and v may be off themselves",
+  },
+  {
+    expect: { "#t": "review" },
+    html: '<ul style="background:#fff;font:14px sans-serif"><li data-disabled><a id="t" href="?page=2" style="color:#aaa;cursor:not-allowed">Next</a></li></ul>',
+    name: "pager link in a disabled item whose cursor says it can't be pressed",
+    why: "a script may block the press, and inactive components are exempt",
+  },
+  {
     expect: {
       "#a": "certain",
       "#b": "certain",
@@ -2299,6 +2341,24 @@ const MEDIA: readonly EdgeCase[] = [
     html: `<select id="t" disabled style="color:#999;background:#fff"><option>Off</option></select><select id="u" multiple style="color:#999;background:#fff"><option>One</option></select><select id="v" style="color:#999;background:#fff"><option></option><option>One</option></select><div style="position:relative;width:200px">Country<select id="w" style="position:absolute;inset:0;opacity:0;color:#999"><option>Country</option></select></div><select id="x" style="color:transparent;background:#fff"><option>One</option></select>`,
     name: "selects without visible text of their own",
     why: "disabled, a list box, an empty choice, an invisible overlay and transparent text",
+  },
+  {
+    expect: { "#a": "none", "#b": "certain", "#c": "review" },
+    html: `<style>.bar{position:sticky;top:0;z-index:9;height:64px;font:16px/24px Arial}.bar::after{content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(rgb(113,44,249),rgba(113,44,249,.95))}.bar a{position:relative;display:inline-block;padding:20px 8px;text-decoration:none}</style><div class="bar"><a id="a" href="/a" style="color:rgba(255,255,255,.85)">Examples</a><a id="b" href="/b" style="color:rgb(180,140,250)">Icons</a><a id="c" href="/c" style="color:#fff;z-index:-2">Blog</a></div>`,
+    name: "getbootstrap.com links on a bar that paints its gradient through a pseudo-element",
+    why: "the gradient covers the whole link, so its tones decide; a link that sinks below it is hidden",
+  },
+  {
+    expect: { "#a": "none", "#b": "certain", "#c": "none", "#d": "certain" },
+    html: `<style>.nav{position:relative;width:240px;height:200px;background:#f8fafc;font:14px/20px Arial}.fade{mask-image:linear-gradient(#000 0%,#000 calc(100% - 40px),transparent 100%)}.nav p{margin:0;padding:6px 12px}.side::before{content:"";position:absolute;top:0;left:0;width:1px;height:100%;background:#e2e8f0}.under::before{content:"";position:absolute;top:0;left:0;width:200px;height:100%;background:#64748b}.under p{position:relative}</style><div class="nav fade"><p id="a" style="color:#64748b">Basic</p><p id="b" style="color:#94a3b8">Template</p></div><div class="nav fade side" style="overflow:auto"><p id="c" style="color:#64748b">Basic</p><div style="height:600px"></div></div><div class="nav under"><p id="d" style="color:#64748b">Basic</p></div>`,
+    name: "primevue.dev side menu under a mask that is opaque at the text, with a line down its side",
+    why: "4.54:1 holds, the mask starts to fade 40px from the bottom and the line runs beside the words",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "review" },
+    html: `<style>code{padding:2px 8px;font:500 14px/27px Arial}</style><p><code id="a" style="background:#f4f4f5;color:oklab(0.204625 0 0 / 0.6)">class</code></p><p style="background:#f6f7f9"><code id="b" style="background:rgba(255,255,255,.7);color:rgb(35,133,81)">children</code></p><p><code id="c" style="background:#f4f4f5;color:oklab(0.204625 0 0 / 0.597)">class</code></p>`,
+    name: "bits-ui.com and blueprintjs.com code whose see-through colors add up to just above the threshold",
+    why: "the stated colors give 4.54:1 and 4.52:1, and WCAG compares the stated colors; just below it the painted pixel may still reach it",
   },
   {
     expect: { "#t": "certain" },

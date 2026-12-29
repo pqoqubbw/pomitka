@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, tallWindow } from "./helpers";
 import { settle } from "./settle";
 
 const PAGES = ["#fff", "#2563eb", "linear-gradient(#ddd, #ccc)"];
@@ -75,6 +75,7 @@ describe("text in a block before its reveal", () => {
   });
 
   it.each(FADES)("fails at %s only where it fails once shown", async (fade) => {
+    await tallWindow(8000);
     const shown = await failedIn("opacity: 1");
 
     expect(shown).not.toStrictEqual([]);

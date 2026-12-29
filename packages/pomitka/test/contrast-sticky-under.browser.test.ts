@@ -219,3 +219,79 @@ describe("text over a sticky layer of its own section", () => {
     scrollTo(0, 0);
   });
 });
+
+const SIDE =
+  "position: sticky; top: 0; height: 300px; width: 300px; overflow-y: auto; background: #fff; font: 14px/24px Arial; color: #666";
+
+const HEAD =
+  "position: sticky; top: 0; z-index: 1; height: 40px; background: #fff";
+
+const LINKS = Array.from(
+  { length: 30 },
+  (_, at) => `<a style="display: block">Page ${at}</a>`
+).join("");
+
+const FADE =
+  '.h::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 32px; background: linear-gradient(#fff, rgba(255, 255, 255, 0)) }';
+
+const MENU =
+  '<div style="position: absolute; top: 100%; left: 0; width: 200px; height: 60px; background: rgba(24, 24, 27, 0.6)"></div>';
+
+const TALL =
+  '<div style="height: 80px; background: rgba(24, 24, 27, 0.6)"></div>';
+
+const GLASS = "background: rgba(24, 24, 27, 0.6)";
+
+const asksFirst = async (html: string): Promise<string | undefined> => {
+  document.body.innerHTML = `<main style="height: 2000px">${html}</main>`;
+
+  const engine = await audit("aa", [contrast]);
+
+  await engine.flushNow();
+
+  const first = [...engine.issues.values()].find(({ el }) =>
+    (el.textContent ?? "").startsWith("Page 0")
+  );
+
+  engine.stop();
+  document.body.innerHTML = "";
+
+  return first?.tier;
+};
+
+describe("the first row under a sticky bar of its list", () => {
+  it.each([
+    ["a fade hangs from the bar", `<style>${FADE}</style>`, "", "", ""],
+    ["a menu opens below the bar", "", MENU, "", ""],
+    ["the bar holds a taller block", "", TALL, "", ""],
+    ["the bar is blurred", "", "", "", "background: #111; filter: blur(4px)"],
+    [
+      "an offset lifts the rows",
+      "",
+      "",
+      "position: relative; top: -10px",
+      GLASS,
+    ],
+    [
+      "a transform lifts the rows",
+      "",
+      "",
+      "transform: translateY(-10px)",
+      GLASS,
+    ],
+  ])("asks when %s", async (_name, style, inner, lift, fill) => {
+    await expect(
+      asksFirst(
+        `${style}<aside style="${SIDE}"><div class="h" style="${HEAD}; ${fill}">${inner}</div><div style="${lift}">${LINKS}</div></aside>`
+      )
+    ).resolves.toBe("review");
+  });
+
+  it("passes when the bar only paints in its own box", async () => {
+    await expect(
+      asksFirst(
+        `<aside style="${SIDE}"><div style="${HEAD}">Docs</div><div>${LINKS}</div></aside>`
+      )
+    ).resolves.toBeUndefined();
+  });
+});

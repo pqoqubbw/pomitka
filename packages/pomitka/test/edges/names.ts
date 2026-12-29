@@ -1779,6 +1779,12 @@ const ARIA_CHILDREN: EdgeCase[] = [
     "custom element role unknown"
   ),
   edge(
+    "material.angular.dev items with a role on a custom tag",
+    '<mat-list id="a" role="list"><mat-list-item role="listitem">x</mat-list-item></mat-list><div id="b" role="listbox"><mat-option role="option" aria-selected="false">x</mat-option></div><div id="c" role="list"><app-row><div role="listitem">x</div></app-row></div><div id="d" role="list"><app-row><a href="/x">x</a></app-row></div><div id="e" role="list"><mat-row role="button" tabindex="0">x</mat-row></div>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "safe", "#e": "certain" },
+    "a role attribute wins over whatever the element sets itself; an unregistered wrapper only passes its children through"
+  ),
+  edge(
     "grid with rows and cells",
     '<div id="a" role="grid"><div role="row"><div role="gridcell">x</div></div></div>',
     { "#a": "none" },
@@ -1882,6 +1888,36 @@ const HIDDEN_FOCUS: EdgeCase[] = [
     '<span id="a" data-type="inside" aria-hidden="true" tabindex="0" data-base-ui-focus-guard="" style="clip-path:inset(50%);overflow:hidden;white-space:nowrap;border:0;padding:0;width:1px;height:1px;margin:0;position:fixed;top:0;left:0"></span>',
     { "#a": "none" },
     "a library focus guard moves focus on arrival"
+  ),
+  edge(
+    "Tabster dummy (Fluent UI)",
+    '<i id="a" tabindex="0" role="none" data-tabster-dummy="" aria-hidden="true" style="position:fixed;height:1px;width:1px;opacity:0.001;z-index:-1;content-visibility:hidden;top:0;left:0"></i>',
+    { "#a": "none" },
+    "a library focus guard moves focus on arrival"
+  ),
+  edge(
+    "Ariakit focus trap",
+    '<span id="a" data-focus-trap="x" tabindex="0" aria-hidden="true" style="border:0;clip-path:inset(50%);height:1px;margin:-1px;overflow:hidden;padding:0;position:absolute;white-space:nowrap;width:1px"></span>',
+    { "#a": "none" },
+    "a library focus guard moves focus on arrival"
+  ),
+  edge(
+    "Primer focus trap",
+    '<span id="a" class="sentinel" tabindex="0" aria-hidden="true" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0"></span>',
+    { "#a": "none" },
+    "a library focus guard moves focus on arrival"
+  ),
+  edge(
+    "button inside a hidden focus trap container",
+    '<div data-focus-trap="x" aria-hidden="true"><button id="a">x</button></div>',
+    { "#a": "certain" },
+    "the mark is on a container, not on an empty guard, ACT 6cfa84"
+  ),
+  edge(
+    "unmarked almost invisible focusable box",
+    '<i id="a" aria-hidden="true" tabindex="0" style="position:fixed;height:1px;width:1px;opacity:0.001"></i>',
+    { "#a": "review" },
+    "looks like a guard but no library vouches for it"
   ),
   edge(
     "unmarked invisible focusable span",

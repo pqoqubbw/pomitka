@@ -228,7 +228,7 @@ type Request = {
   el: Element;
   ink: Rgba;
   need: number;
-  vivid: boolean;
+  vivid: Rgba | null;
   canvas: Rgba | null;
   native: (el: Element, style: CSSStyleDeclaration) => boolean;
   coat: (
@@ -268,7 +268,7 @@ type Whole = { box: Box; reach: Box; whole: Picture | Drawn };
 
 type Stage = { body: string; mapped: string | null; facts: Facts; win: Box };
 
-type Rim = { edges: readonly number[]; weight: number };
+type Rim = { edges: readonly number[]; murky?: boolean; weight: number };
 
 type Plan = {
   key: string;
@@ -279,6 +279,7 @@ type Plan = {
   type: Type | null;
   need: number;
   ink: Rgba;
+  vivid: Rgba | null;
   twin: boolean;
   waits: boolean;
   blank: boolean;
@@ -409,6 +410,8 @@ const MAX_BLUR = 160;
 const MAX_GLASS_BLUR = 64;
 
 const MAX_WHOLE = 262_144;
+
+const MAX_BESIDE = 1_048_576;
 
 const FAR = 9999;
 
@@ -5842,33 +5845,39 @@ const wholeIn = (
     : { box, reach, whole: shown };
 };
 
-const shownIn = (
-  { el, rect, style }: Node,
-  scene: Scene
-): Picture | Drawn | Whole | "blank" | "loading" | "sampling" | null => {
-  const edges = SIDES.map(
+const edgesOfBox = (style: CSSStyleDeclaration): number[] =>
+  SIDES.map(
     (side) =>
       widthOf(style, side) +
       (leadingNumber(style.getPropertyValue(`padding-${side}`)) || 0)
   );
-  const [top = 0, right = 0, bottom = 0, left = 0] = edges;
-  const padded = SIDES.some(
-    (side) => style.getPropertyValue(`padding-${side}`) !== "0px"
-  );
 
-  const box = {
+const contentBox = (rect: DOMRect, style: CSSStyleDeclaration): Box => {
+  const [top = 0, right = 0, bottom = 0, left = 0] = edgesOfBox(style);
+
+  return {
     height: rect.height - top - bottom,
     left: rect.left + left,
     top: rect.top + top,
     width: rect.width - left - right,
   };
+};
+
+const shownIn = (
+  { el, rect, style }: Node,
+  scene: Scene
+): Picture | Drawn | Whole | "blank" | "loading" | "sampling" | null => {
+  const padded = SIDES.some(
+    (side) => style.getPropertyValue(`padding-${side}`) !== "0px"
+  );
+  const box = contentBox(rect, style);
 
   if (padded && radiiOf(style).length > 0) {
     return null;
   }
 
   if (tagOf(el) === "img" && (blurred(style) || tilted(style))) {
-    return blurred(style) && edges.every((edge) => edge === 0)
+    return blurred(style) && edgesOfBox(style).every((edge) => edge === 0)
       ? wholeIn(el, style, rect, wakeOf(scene))
       : null;
   }
@@ -7827,7 +7836,8 @@ const ownWords = (node: Element): boolean =>
 
 const boxTones = (
   node: Element,
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  drawn = false
 ): (string | Rgba)[] | null => {
   const shadows = visibleShadow(style.boxShadow)
     ? shadowTones(style.boxShadow)
@@ -7841,8 +7851,7 @@ const boxTones = (
     style.filter !== "none" ||
     masked(style) ||
     backdropOf(style) !== "none" ||
-    framed(node) ||
-    SELF_DRAWN.has(tagOf(node)) ||
+    (!drawn && (framed(node) || SELF_DRAWN.has(tagOf(node)))) ||
     ownWords(node) ||
     !movesOnly(node, false)
   ) {
@@ -7908,13 +7917,114 @@ type Dig = {
   glass: Element | null;
   ports: readonly Round[];
   reach: Box | null;
+  hazes: Haze[];
   sheets: Sheet[];
   tones: (string | Rgba)[];
 };
 
+const plainHost = (el: Element): boolean => {
+  const style = getComputedStyle(el);
+
+  return (
+    slid(style) &&
+    ["", "1"].includes(style.zoom) &&
+    style.filter === "none" &&
+    style.mixBlendMode === "normal" &&
+    !masked(style)
+  );
+};
+
+const strayHosts = (node: Element, scope: Element): Element[] => {
+  const hosts: Element[] = [];
+
+  for (
+    let at: Element | null = node;
+    at !== null && !at.contains(scope);
+    at = flatParentOf(at)
+  ) {
+    hosts.push(at);
+  }
+
+  return hosts;
+};
+
+const pictureBeside = (
+  { box, facts, glass }: Dig,
+  scene: Scene,
+  node: Element,
+  style: CSSStyleDeclaration
+): Haze | null => {
+  if (
+    !isPicture(node) ||
+    glass !== null ||
+    !strayHosts(node, scene.scope).every(plainHost)
+  ) {
+    return null;
+  }
+
+  const inner = contentBox(node.getBoundingClientRect(), style);
+  const left = Math.floor(Math.max(inner.left, box.left));
+  const top = Math.floor(inner.top);
+  const reach = {
+    height: Math.ceil(inner.top + inner.height) - top,
+    left,
+    top,
+    width:
+      Math.ceil(Math.min(inner.left + inner.width, box.left + box.width)) -
+      left,
+  };
+
+  if (reach.width <= 0) {
+    return { alpha: 0, tones: ANY_TONE };
+  }
+
+  const shown =
+    reach.width * reach.height > MAX_BESIDE
+      ? null
+      : pictureIn(node, inner, style, reach, wakeOf(scene));
+
+  if (shown === null || typeof shown === "string") {
+    facts.sampling ||= shown === "sampling";
+
+    if (shown === "blank" || shown === "loading") {
+      facts.loading = true;
+      scene.loads.push(node);
+    }
+
+    return null;
+  }
+
+  return "data" in shown
+    ? {
+        alpha: peakAt(node.currentSrc),
+        tones: drawingAt(node.currentSrc)?.tones ?? ANY_TONE,
+      }
+    : (shown.range ?? null);
+};
+
+const picturedIn = (dig: Dig, scene: Scene, node: Element): boolean => {
+  const style = getComputedStyle(node);
+  const own =
+    style.mixBlendMode === "normal" && movesOnly(node, false)
+      ? boxTones(node, style, true)
+      : null;
+  const haze = own === null ? null : pictureBeside(dig, scene, node, style);
+
+  if (own === null || haze === null) {
+    return false;
+  }
+
+  dig.tones.push(...own);
+  dig.hazes.push(haze);
+
+  return true;
+};
+
 const harmlessIn =
-  (dig: Dig, { ctx, scope }: Scene, el: Element, inner: boolean) =>
+  (dig: Dig, scene: Scene, el: Element, inner: boolean) =>
   (node: Element): boolean => {
+    const { ctx, scope } = scene;
+
     if (
       scope.contains(node) ||
       paintsAbove(node, scope) ||
@@ -7929,6 +8039,10 @@ const harmlessIn =
 
     if (dig.glass !== null && inner) {
       return false;
+    }
+
+    if (tagOf(node) === "img") {
+      return picturedIn(dig, scene, node);
     }
 
     const own = tonesIn(node, ctx);
@@ -8188,10 +8302,10 @@ const reachesFloor = (dig: Dig, el: Element): boolean => {
 };
 
 const groundOn = (
-  { glass, sheets, tones }: Dig,
+  { glass, hazes, sheets, tones }: Dig,
   color: string
 ): Ground | null => {
-  const grains = sheets.flatMap((sheet) => sheet.grains);
+  const grains = [...sheets.flatMap((sheet) => sheet.grains), ...hazes];
 
   if (tones.length === 0 && grains.length === 0) {
     return {
@@ -8208,7 +8322,7 @@ const groundOn = (
     return null;
   }
 
-  if (tones.length === 0) {
+  if (tones.length === 0 && hazes.length === 0) {
     const bound = stackOf(color, sheets);
 
     return bound && { body: UNKNOWN, bound };
@@ -8393,6 +8507,7 @@ const groundOf = (scene: Scene, facts: Facts): Ground | null => {
     facts,
     free: false,
     glass: null,
+    hazes: [],
     ports: portsOf(scene),
     reach: null,
     sheets: [],
@@ -9758,6 +9873,87 @@ const pinsWith = (scene: Scene, layer: Element): boolean => {
 const restsIn = (scene: Scene, layer: Element): boolean =>
   scene.pin !== null && !scene.above.has(layer) && pinsWith(scene, layer);
 
+const OPEN_MODES: ReadonlySet<string> = new Set(["clip", "visible"]);
+
+const roomAbove = (scene: Scene, layer: Element): number | null => {
+  const box = layer.getBoundingClientRect();
+  let top = boxedPseudo(layer, scene.ctx, true)
+    ? Number.NEGATIVE_INFINITY
+    : box.top - haloOf(getComputedStyle(layer));
+  let bar: number | null = null;
+
+  for (
+    let at: Element | null = layer;
+    at && !portal(at);
+    at = flatParentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+    const { overflowX, overflowY, position } = style;
+
+    if (
+      raised(at) ||
+      !slid(style) ||
+      !inertFilter(style.filter) ||
+      position === "fixed"
+    ) {
+      return null;
+    }
+
+    if (bar !== null) {
+      if (
+        position === "sticky" ||
+        [overflowX, overflowY].some((mode) => !OPEN_MODES.has(mode))
+      ) {
+        return null;
+      }
+
+      continue;
+    }
+
+    const own = at.getBoundingClientRect().top;
+
+    if (overflowY !== "visible" && overflowX !== "visible") {
+      top = Math.max(top, own - haloOf(style));
+    } else if (at !== layer && scrolls(at, style)) {
+      return null;
+    }
+
+    if (position === "sticky") {
+      const held = style.top.endsWith("px") ? leadingNumber(style.top) : null;
+
+      if (held === null || style.bottom !== "auto") {
+        return null;
+      }
+
+      bar = held + top - own;
+    }
+  }
+
+  return bar;
+};
+
+const staysBelow = (scene: Scene, layer: Element, away: boolean): boolean => {
+  const { pin, reach, rim } = scene;
+  const end = reach.top + reach.height;
+  const strip = rim?.edges[3] ?? 0;
+
+  if (pin === null || scene.frame !== null || !(away || strip > 0)) {
+    return false;
+  }
+
+  const top = roomAbove(scene, layer);
+
+  if (top === null || top < end - strip) {
+    return false;
+  }
+
+  if (rim !== null && top < end) {
+    scene.rim = { ...rim, murky: true };
+  }
+
+  return true;
+};
+
 const setAdrift = (scene: Scene, el: Element): void => {
   const path: Element[] = [];
   let loosest = -1;
@@ -9795,6 +9991,12 @@ const passesBy = (scene: Scene, el: Element): boolean => {
   return true;
 };
 
+const passedUnder = (
+  scene: Scene,
+  layer: Element,
+  { away, resting }: { away: boolean; resting: boolean }
+): boolean => (away && resting) || staysBelow(scene, layer, away);
+
 const placed = (
   scene: Scene,
   painter: Element,
@@ -9804,7 +10006,9 @@ const placed = (
   const turned = turnedOf(scene, layerOf(painter));
   const el = turned?.host ?? layerOf(painter);
   const resting = restsIn(scene, layerOf(painter));
-  const part = away && resting ? "skip" : partOf(scene, el, loose);
+  const part = passedUnder(scene, layerOf(painter), { away, resting })
+    ? "skip"
+    : partOf(scene, el, loose);
 
   if (part !== "draw") {
     return part === "skip";
@@ -10702,6 +10906,16 @@ const restOf = (
   return loose.length > 0 ? "moving" : "still";
 };
 
+const hazesIn = (
+  { below, top }: { below: Stage | null; top: Stage },
+  { rim }: Scene
+): string =>
+  JSON.stringify([
+    below?.facts.hazes ?? [],
+    top.facts.hazes,
+    rim?.murky === true,
+  ]);
+
 const drafted = (
   request: Request,
   ctx: RuleContext,
@@ -10726,12 +10940,18 @@ const drafted = (
 
   const stages = stagesOf(scene, win);
 
-  if (stages === null || (request.vivid && either(stages, "wide"))) {
+  if (stages === null) {
     return null;
   }
 
   const { below, top } = stages;
   const twin = twinned(scene, ink);
+  const { vivid: strong } = request;
+
+  if (twin && strong !== null) {
+    return null;
+  }
+
   const shown = lettersIn(scene, letters, { twin, win });
   const waits = either(stages, "loading");
   const roves = rovesIn(stages);
@@ -10749,14 +10969,12 @@ const drafted = (
     ink,
     key: hashOf(
       steadied(
-        `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${twin}|${waits}|${blank}|${need}|${JSON.stringify(type)}|${JSON.stringify(below?.facts.ground ?? null)}|${JSON.stringify(top.facts.ground)}|${[
+        `${below?.body ?? ""}|${top.body}|${win.width},${win.height}|${marks.join(";")}|${shown.map((box) => `${box.left},${box.top},${box.width},${box.height}`).join(";")}|${ink.r},${ink.g},${ink.b},${ink.a}|${JSON.stringify(strong)}|${twin}|${waits}|${blank}|${need}|${JSON.stringify(type)}|${JSON.stringify(below?.facts.ground ?? null)}|${JSON.stringify(top.facts.ground)}|${[
           ...(below?.facts.pictures ?? []),
           ...top.facts.pictures,
         ]
           .map((picture) => picture.token)
-          .join(
-            ";"
-          )}|${JSON.stringify([below?.facts.hazes ?? [], top.facts.hazes])}`
+          .join(";")}|${hazesIn(stages, scene)}`
       )
     ),
     glyphs,
@@ -10771,6 +10989,7 @@ const drafted = (
     twin,
     type,
     veiled: scene.above.size > 0 || scene.dense,
+    vivid: strong,
     clear: [...scene.clear],
     waits,
     win,
@@ -11261,8 +11480,9 @@ const rangeOf = (
   const weight = rim?.weight ?? 0;
   const low = [BYTE, BYTE, BYTE];
   const high = [0, 0, 0];
-  const dim = [BYTE, BYTE, BYTE];
-  const lit = [0, 0, 0];
+  const murky = rim?.murky === true;
+  const dim = murky ? [0, 0, 0] : [BYTE, BYTE, BYTE];
+  const lit = murky ? [BYTE, BYTE, BYTE] : [0, 0, 0];
 
   for (let y = 0; y < height; y += 1) {
     const level = y >= top && y < height - bottom;
@@ -11792,11 +12012,24 @@ const readOf = (shot: Shot, cells: Pair, mapped: boolean): Read | null => {
       };
 };
 
+const mappedRead = (
+  plan: Plan,
+  shown: Read | null,
+  shot: Shot,
+  cells: Pair
+): { plan: Plan; read: Read | null } => {
+  const wide = readOf(shot, cells, true);
+
+  return plan.vivid === null
+    ? { plan, read: wide }
+    : { plan: { ...plan, ink: plan.vivid }, read: wide ?? shown };
+};
+
 const verdictOf = (plan: Plan, shot: Shot, cells: Pair): Outcome | null => {
   const shown = readOf(shot, cells, false);
-  const wide = readOf(shot, cells, true);
+  const { plan: mapped, read: wide } = mappedRead(plan, shown, shot, cells);
   const seen = shown === null ? null : judge(plan, shown);
-  const other = wide === null ? seen : judge(plan, wide);
+  const other = wide === null ? seen : judge(mapped, wide);
 
   return seen === null || other === null
     ? null
@@ -12060,7 +12293,7 @@ const nearer = (job: Job, rough: Outcome, shot: Shot, pair: Pair): Outcome => {
   const { plan } = job;
   const cells = plan.type === null ? null : inkCells(plan.type, plan.win, FINE);
   const shown = readOf(shot, pair, false);
-  const wide = readOf(shot, pair, true);
+  const { plan: other, read: wide } = mappedRead(plan, shown, shot, pair);
 
   if (cells === null || shown === null) {
     return rough;
@@ -12081,7 +12314,9 @@ const nearer = (job: Job, rough: Outcome, shot: Shot, pair: Pair): Outcome => {
 
   const near = closest(plan, shown, cells);
   const mapped =
-    wide === null ? Number.POSITIVE_INFINITY : closest(plan, wide, cells).worst;
+    wide === null
+      ? Number.POSITIVE_INFINITY
+      : closest(other, wide, cells).worst;
   const worst = Math.min(near.worst, mapped);
 
   if (worst > rough.best) {

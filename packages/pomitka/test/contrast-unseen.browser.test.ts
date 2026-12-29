@@ -1,0 +1,107 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit } from "./helpers";
+import { settle } from "./settle";
+
+const PHOTO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#123"/></svg>')}`;
+
+const card = (id: string, attrs = ""): string =>
+  `<div ${attrs} style="position: relative; width: 300px; height: 150px"><h2 id="${id}" style="position: relative; margin: 0; padding: 20px; color: #fff; font: 20px/24px Arial">Top 10 beaches</h2></div>`;
+
+describe("words in the color of the page that nobody has scrolled to yet", () => {
+  let engine: Engine | null = null;
+  let door: IntersectionObserver | null = null;
+
+  afterEach(() => {
+    door?.disconnect();
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+    scrollTo(0, 0);
+  });
+
+  const tiers = (): string[] =>
+    [...(engine?.issues.values() ?? [])]
+      .map(({ el, tier }) => `${el.id}:${tier}`)
+      .toSorted();
+
+  it("asks until they show, fails them once nothing came under them, and keeps that after scrolling back", async () => {
+    document.body.innerHTML = `<main style="background: #fff">${card("top")}<div style="height: 3000px"></div>${card("deep")}</main>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const before = tiers();
+
+    scrollTo(0, document.documentElement.scrollHeight);
+
+    await vi.waitFor(() => {
+      expect(tiers()).toStrictEqual(["deep:certain", "top:certain"]);
+    }, 8000);
+
+    scrollTo(0, 0);
+    await settle(engine);
+
+    expect([before, tiers()]).toStrictEqual([
+      ["deep:review", "top:certain"],
+      ["deep:certain", "top:certain"],
+    ]);
+  });
+
+  it("never fails them when a script adds the photo as the card scrolls into view (vuetifyjs.com)", async () => {
+    document.body.innerHTML = `<main style="background: #fff"><div style="height: 3000px"></div>${card("deep", 'class="lazy"')}</main>`;
+
+    const box = document.querySelector(".lazy");
+
+    door = new IntersectionObserver((entries) => {
+      if (entries.some(({ isIntersecting }) => isIntersecting)) {
+        door?.disconnect();
+
+        const photo = new Image();
+
+        photo.alt = "";
+        photo.src = PHOTO;
+
+        photo.style.cssText =
+          "position: absolute; inset: 0; width: 100%; height: 100%";
+
+        box?.prepend(photo);
+      }
+    });
+
+    if (box !== null) {
+      door.observe(box);
+    }
+
+    engine = await audit("aa", [contrast]);
+
+    const seen = new Set(tiers());
+
+    engine.subscribe(() => {
+      for (const row of tiers()) {
+        seen.add(row);
+      }
+    });
+
+    scrollTo(0, document.documentElement.scrollHeight);
+
+    await vi.waitFor(() => {
+      expect(box?.childElementCount).toBe(2);
+      expect(tiers()).not.toContain("deep:certain");
+    }, 8000);
+
+    await settle(engine);
+
+    expect([...seen]).toStrictEqual(["deep:review"]);
+  });
+
+  it("fails words in a box that display contents leaves without one", async () => {
+    document.body.innerHTML =
+      '<button style="border: 0; background: #fff; color: #fff"><span id="label" style="display: contents">Save it</span></button>';
+
+    engine = await audit("aa", [contrast]);
+
+    expect(tiers()).toStrictEqual(["label:certain"]);
+  });
+});

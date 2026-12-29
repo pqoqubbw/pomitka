@@ -901,7 +901,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       <div style="height: ${4 * half}px"></div>
       ${line("light", "rgb(70, 70, 70)")}
       ${line("dark", WHITE)}
-      ${line("pale", WHITE, 'data-expect="contrast:certain"')}
+      ${line("pale", "rgb(215, 215, 215)", 'data-expect="contrast:certain"')}
       ${line("dim", "rgb(70, 70, 70)", 'data-expect="contrast:certain"')}
     </section>`;
 

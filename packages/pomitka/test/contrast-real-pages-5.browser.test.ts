@@ -63,10 +63,10 @@ const ICON =
 const preloaded = (box: string, verdict: string): string => `
   <style>
     .page::after { content: "loading" url("${ICON}"); position: absolute; top: 20px; left: 20px; color: #fff; ${box} }
-    .badge::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #fd0, #fe4 60%, #000); }
+    .badge i { position: absolute; inset: 0; background: linear-gradient(90deg, #fd0, #fe4 60%, #000); }
   </style>
   <div class="page" style="position: relative; background: #000">
-    <div class="badge" style="position: relative; width: 300px; height: 60px"><span style="${TYPE}; position: relative; color: #000" ${verdict}>Selling fast</span></div>
+    <div class="badge" style="position: relative; width: 300px; height: 60px"><i></i><span style="${TYPE}; position: relative; color: #000" ${verdict}>Selling fast</span></div>
   </div>`;
 
 const flipCard = (

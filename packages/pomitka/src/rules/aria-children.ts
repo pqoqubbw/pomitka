@@ -7,7 +7,7 @@ import {
   tagOf,
   isContents,
 } from "../core/dom";
-import { attrOf, closestOf, hasAttrOf, nodeAfter } from "../core/el";
+import { attrOf, closestOf, hasAttrOf, matchesOf, nodeAfter } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
@@ -215,23 +215,16 @@ const judge = (
   };
 };
 
-const skippedChild = (child: Element, found: Wrong[]): boolean => {
-  if (SKIPPED.has(child.localName) || isHidden(child)) {
-    return true;
-  }
+const bareLi = (child: Element): boolean =>
+  child.localName === "li" && explicitRole(child) === null;
 
-  if (!tagOf(child).includes("-")) {
-    return false;
-  }
+const skippedChild = (child: Element, container: string): boolean =>
+  SKIPPED.has(child.localName) ||
+  isHidden(child) ||
+  (container === "list" && bareLi(child));
 
-  found.push({
-    reason: CUSTOM_REASON,
-    role: child.localName,
-    tier: "review",
-  });
-
-  return true;
-};
+const ownsRole = (child: Element): boolean =>
+  tagOf(child).includes("-") && explicitRole(child) === null;
 
 const groupItems = (
   role: string,
@@ -269,6 +262,32 @@ const actionsIn = (
   return actions;
 };
 
+const hasWords = (el: Element): boolean => (el.textContent ?? "").trim() !== "";
+
+const throughShell = (
+  child: Element,
+  container: string,
+  found: Wrong[],
+  into: (inside: Wrong[]) => boolean
+): boolean => {
+  const inside: Wrong[] = [];
+  const holds =
+    !matchesOf(child, ":defined") &&
+    !textInside(child, container) &&
+    into(inside) &&
+    inside.length === 0;
+
+  if (!holds) {
+    found.push({
+      reason: CUSTOM_REASON,
+      role: child.localName,
+      tier: "review",
+    });
+  }
+
+  return holds;
+};
+
 const walk = (
   nodes: readonly Element[],
   allowed: readonly string[],
@@ -280,17 +299,28 @@ const walk = (
   let matched = false;
 
   for (const child of nodes) {
-    if (skippedChild(child, found)) {
+    if (skippedChild(child, container)) {
       continue;
     }
 
-    const explicit = explicitRole(child);
-    const isBareLi = child.localName === "li" && explicit === null;
+    if (ownsRole(child)) {
+      const holds = throughShell(child, container, found, (inside) =>
+        walk(
+          [...child.children],
+          allowed,
+          container,
+          throughLi,
+          inside,
+          actions
+        )
+      );
 
-    if (isBareLi && container === "list") {
+      matched ||= holds;
+
       continue;
     }
 
+    const isBareLi = bareLi(child);
     const role = isBareLi ? "" : roleOf(child);
 
     if (allowed.includes(role)) {
@@ -323,12 +353,7 @@ const walk = (
 
       matched ||= inner;
 
-      if (
-        isBareLi &&
-        !inner &&
-        found.length === before &&
-        child.textContent?.trim()
-      ) {
+      if (isBareLi && !inner && found.length === before && hasWords(child)) {
         found.push({
           reason: BARE_LI_REASON,
           role: "li",

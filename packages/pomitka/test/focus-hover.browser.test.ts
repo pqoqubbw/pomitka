@@ -314,6 +314,24 @@ describe("live hover content check", () => {
       .toStrictEqual(["trigger:hover-content:review:hoverable"]);
   });
 
+  it("names the button, not a line of its icon, as what opens the card (ui.nuxt.com)", async () => {
+    const icon =
+      '<svg width="40" height="40" viewBox="0 0 40 40"><path id="line" tabindex="-1" d="M0 0h40v40H0z"/></svg>';
+    const current = await run(
+      `${PAGE}${TRIGGER.replace("info", icon)}${LANDING}`
+    );
+
+    tooltipFor(element("#trigger"), { role: "" });
+    await userEvent.hover(element("#line"));
+    await wait(NOTICED_MS);
+
+    await userEvent.hover(element("#landing"));
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:review:hoverable"]);
+  });
+
   it("flags a tooltip that hides itself while hovered", async () => {
     const current = await run(`${PAGE}${TRIGGER}`);
 
@@ -395,6 +413,99 @@ describe("live hover content check", () => {
     await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
+  });
+
+  it.each([
+    ["accepts it when escape hides the words", true, []],
+    [
+      "asks when escape leaves the words",
+      false,
+      ["trigger:hover-content:review:dismissible"],
+    ],
+  ])(
+    "judges a tooltip whose empty wrapper always stays by the words in it, and %s (react.carbondesignsystem.com)",
+    async (_name, closes, expected) => {
+      const current = await run(
+        `${PAGE}<style>[role=tooltip] span { display: none } .open [role=tooltip] span { display: block }</style><div id="host">${TRIGGER}<span role="tooltip" aria-hidden="true" style="position: absolute; left: 20px; top: 20px; width: 120px; height: 40px; pointer-events: none"><span style="position: absolute; left: 0; top: 50px; width: 200px; height: 40px; background: #222; color: #fff">more about this</span></span></div>`
+      );
+      const host = element("#host");
+
+      element("#trigger").addEventListener("pointerenter", () => {
+        host.className = "open";
+      });
+
+      document.addEventListener(
+        "keydown",
+        () => {
+          host.className = closes ? "" : "open";
+        },
+        { once: true }
+      );
+
+      await userEvent.hover(element("#trigger"));
+      await wait(NOTICED_MS);
+      await userEvent.keyboard("{Escape}");
+      await wait(AFTER_DISMISS_MS);
+      await current.flushNow();
+
+      expect(findings(current)).toStrictEqual(expected);
+    }
+  );
+
+  it("flags a tooltip whose words sit in a box that display contents leaves without one", async () => {
+    const current = await run(
+      `${PAGE}<style>[role=tooltip] { display: none } .open [role=tooltip] { display: contents }</style><div id="host">${TRIGGER}<span role="tooltip"><span style="${TIP_STYLE}">more about this</span></span></div>${LANDING}`
+    );
+    const host = element("#host");
+    const trigger = element("#trigger");
+
+    trigger.addEventListener("pointerenter", () => {
+      host.className = "open";
+    });
+
+    trigger.addEventListener("pointerleave", () => {
+      host.className = "";
+    });
+
+    await userEvent.hover(trigger);
+    await wait(NOTICED_MS);
+    await userEvent.hover(element("#landing"));
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:certain:hoverable"]);
+  });
+
+  it("asks about a tooltip whose words come into its slot as plain text", async () => {
+    const current = await run(
+      `${PAGE}<div id="host">more about this</div>${LANDING}`
+    );
+    const host = element("#host");
+    const root = host.attachShadow({ mode: "open" });
+
+    root.innerHTML = `<style>#tip { display: none } .open #tip { display: block }</style><div id="box">${TRIGGER}<div id="tip" role="tooltip" style="position: absolute; left: 20px; top: 80px; width: 200px"><slot></slot></div></div>`;
+
+    const box = root.querySelector("#box");
+    const trigger = root.querySelector("#trigger");
+
+    trigger?.addEventListener("pointerenter", () => {
+      box?.setAttribute("class", "open");
+    });
+
+    trigger?.addEventListener("pointerleave", () => {
+      box?.removeAttribute("class");
+    });
+
+    await userEvent.hover(
+      element("#host").shadowRoot?.querySelector("#trigger") ?? host
+    );
+
+    await wait(NOTICED_MS);
+    await userEvent.hover(element("#landing"));
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:review:hoverable"]);
   });
 
   it("accepts a tooltip that covers nothing and ignores escape", async () => {

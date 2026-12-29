@@ -13,6 +13,8 @@ import { FOCUS_GUARDS } from "../core/focus-guards";
 import {
   acrossShadows,
   closesUp,
+  guardsFocus,
+  isAriaModal,
   matchesModal,
   modalOver,
 } from "../core/modal";
@@ -35,6 +37,9 @@ const HIDDEN_BY_POPUP =
 const MODAL_REASON =
   "an aria-modal dialog is open and usually keeps focus out of the page behind it";
 
+const LAYER_REASON =
+  "an open list or menu hides the page behind it, and tab usually closes it or stays inside";
+
 const ENGINE_STOPS: Record<string, string> = {
   audio:
     "browsers differ on whether media controls take keyboard focus, check it with tab",
@@ -44,20 +49,32 @@ const ENGINE_STOPS: Record<string, string> = {
     "browsers differ on whether media controls take keyboard focus, check it with tab",
 };
 
+const UNSEEN = 0.01;
+
+const isEmpty = (el: Element): boolean =>
+  el.childElementCount === 0 && !el.textContent?.trim();
+
 const isGuard = (el: Element): boolean => {
   const style = getComputedStyle(el);
 
-  const empty = el.childElementCount === 0 && !el.textContent?.trim();
-
-  return empty && (Number(style.opacity) === 0 || clipsAll(style));
+  return isEmpty(el) && (Number(style.opacity) <= UNSEEN || clipsAll(style));
 };
+
+const takesNoSpace = (el: Element): boolean => {
+  const { height, width } = el.getBoundingClientRect();
+
+  return isEmpty(el) && Math.min(height, width) <= 1;
+};
+
+const handsFocusOn = (el: Element): boolean =>
+  matchesOf(el, FOCUS_GUARDS) && (isGuard(el) || takesNoSpace(el));
 
 const leaks = (el: Element): boolean =>
   isAriaHidden(el) &&
   takesFocus(el) &&
   !isInert(el) &&
   closestOf(el, HIDDEN_BY_POPUP) === null &&
-  !matchesOf(el, FOCUS_GUARDS);
+  !handsFocusOn(el);
 
 const hiddenBehind = (modal: Element, ctx: RuleContext): readonly Element[] =>
   indexIn("hidden-focus:behind", modal, () =>
@@ -76,7 +93,9 @@ const modalFinding = (
   modal: Element,
   ctx: RuleContext
 ): Finding | null => {
-  if (matchesModal(modal)) {
+  const layer = !isAriaModal(modal);
+
+  if (matchesModal(modal) || guardsFocus(modal)) {
     return null;
   }
 
@@ -85,7 +104,7 @@ const modalFinding = (
   return behind[0] === el
     ? {
         data: { count: behind.length, dialog: describe(modal) },
-        reason: MODAL_REASON,
+        reason: layer ? LAYER_REASON : MODAL_REASON,
         rule: "hidden-focus",
         tier: "review",
       }
@@ -127,9 +146,13 @@ const headline = (issue: Issue): string => {
     return "focusable but aria-hidden";
   }
 
-  return count === 1
-    ? "behind the dialog but still focusable"
-    : `${count} hidden elements still focusable`;
+  if (count === 1) {
+    return issue.reason === LAYER_REASON
+      ? "behind an open layer but still focusable"
+      : "behind the dialog but still focusable";
+  }
+
+  return `${count} hidden elements still focusable`;
 };
 
 const evidence = (issue: Issue): Evidence =>
@@ -141,7 +164,10 @@ const evidence = (issue: Issue): Evidence =>
     : {
         kind: "pairs",
         pairs: [
-          ["dialog", String(issue.data.dialog)],
+          [
+            issue.reason === LAYER_REASON ? "open layer" : "dialog",
+            String(issue.data.dialog),
+          ],
           ["hidden and focusable", String(issue.data.count)],
           ["first", describe(issue.el)],
         ],
@@ -153,6 +179,8 @@ const fix = (): Fix => ({
 });
 
 const DIALOG_NOTE = "fine if Tab stays in the dialog";
+
+const LAYER_NOTE = "fine if Tab closes it or stays inside";
 
 const REVIEW_CARDS: Record<string, readonly [string, string]> = {
   "it looks like a focus guard that keeps focus inside a popup": [
@@ -176,12 +204,15 @@ const card = (issue: Issue): CardCopy => {
   const count = issue.data?.count;
 
   if (count !== undefined) {
+    const layer = issue.reason === LAYER_REASON;
+    const alone = layer
+      ? "The open layer usually keeps Tab out"
+      : "The modal usually keeps focus out";
+
     return {
       line:
-        count === 1
-          ? "The modal usually keeps focus out"
-          : `First one, behind ${String(issue.data?.dialog)}`,
-      sheet: [note(DIALOG_NOTE)],
+        count === 1 ? alone : `First one, behind ${String(issue.data?.dialog)}`,
+      sheet: [note(layer ? LAYER_NOTE : DIALOG_NOTE)],
     };
   }
 

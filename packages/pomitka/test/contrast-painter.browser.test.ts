@@ -144,7 +144,7 @@ describe("contrast when something under the text changes", () => {
 
     const after = tiers(engine);
 
-    expect([before, after]).toStrictEqual([["icon:certain"], ["icon:review"]]);
+    expect([before, after]).toStrictEqual([["icon:certain"], []]);
   });
 
   it("rechecks a button whose icon comes from a font and whose words are hidden", async () => {
@@ -162,7 +162,7 @@ describe("contrast when something under the text changes", () => {
 
     const after = tiers(engine);
 
-    expect([before, after]).toStrictEqual([["icon:certain"], ["icon:review"]]);
+    expect([before, after]).toStrictEqual([["icon:certain"], []]);
   });
 
   it.each(CHANGES)(
@@ -180,10 +180,7 @@ describe("contrast when something under the text changes", () => {
       change();
       await engine.flushNow();
 
-      expect([before, tiers(engine)]).toStrictEqual([
-        ["icon:certain"],
-        ["icon:review"],
-      ]);
+      expect([before, tiers(engine)]).toStrictEqual([["icon:certain"], []]);
     }
   );
 

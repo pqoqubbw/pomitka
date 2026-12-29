@@ -759,9 +759,9 @@ const CASES: readonly { name: string; html: string }[] = [
         ${ctaOf(["oklab(52% -0.06 -0.2)", "oklab(49% -0.07 -0.21)"], "Read docs", UNPLAYED)}
         ${ctaOf(["oklch(61% 0.34 260)", "oklch(61% 0.34 260)"], "Sign in", 'data-expect="contrast:review"')}
         ${ctaOf(["oklch(50% 0.32 185)", "oklch(50% 0.32 185)"], "Get started", 'data-expect="contrast:review"')}
-        ${ctaOf(["oklab(50% -0.05 -0.22)", "oklab(47% -0.06 -0.23)"], "Pricing", 'data-expect="contrast:review"', "oklch(95% 0.12 100)")}
+        ${ctaOf(["oklab(50% -0.05 -0.22)", "oklab(47% -0.06 -0.23)"], "Pricing", UNPLAYED, "oklch(95% 0.12 100)")}
       </div>`,
-    name: "react.doctor buttons on gradients between colors outside srgb fail only when both the clipped and the gamut-mapped reading fail, and a label in such a color is left for review",
+    name: "react.doctor buttons on gradients between colors outside srgb fail only when both the clipped and the gamut-mapped reading fail, and a label in such a color passes when both pass",
   },
   {
     html: `
@@ -879,7 +879,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </style>
       <div class="ef-port"><i></i><i></i><div class="ef-row">${edgeNames()}</div></div>
       <div class="ef-port ef-pseudo"><div class="ef-row">${edgeNames()}</div></div>
-      <div class="ef-port"><i style="width: 340px"></i><i style="width: 340px"></i><div class="ef-row"><div data-expect="contrast:review">Ada</div><div data-expect="contrast:review">Grace</div><div aria-hidden="true">Ada</div><div aria-hidden="true">Grace</div></div></div>`,
+      <div class="ef-port"><i style="width: 340px"></i><i style="width: 340px"></i><div class="ef-row"><div data-expect="contrast:review">Ada</div><div>Grace</div><div aria-hidden="true">Ada</div><div aria-hidden="true">Grace</div></div></div>`,
     name: "prisma.io testimonials that a loop carries under fades at both edges",
   },
   {
@@ -1091,6 +1091,28 @@ const CASES: readonly { name: string; html: string }[] = [
         </ul>
       </div>`,
     name: "resemble.ai collapsed accordion header with an inactive class inside an operable button",
+  },
+  {
+    html: `
+      <div role="tablist" style="display: flex; gap: 16px; background: rgb(255, 255, 255); font: 14px sans-serif">
+        <div class="q-tab q-tab--active" role="tab" tabindex="0" aria-selected="true" style="color: rgb(25, 25, 25); cursor: pointer">Mails</div>
+        <div class="q-tab q-tab--inactive" role="tab" tabindex="-1" aria-selected="false" data-expect="contrast:certain" style="color: rgb(138, 136, 133); cursor: pointer">Alarms</div>
+        <div class="q-tab q-tab--inactive" role="tab" tabindex="-1" aria-selected="false" data-expect="contrast:review" style="color: rgb(138, 136, 133)">Movies</div>
+        <div class="q-tab q-tab--inactive" role="tab" tabindex="-1" aria-selected="false" aria-disabled="true" style="color: rgb(138, 136, 133); cursor: pointer">Archive</div>
+      </div>`,
+    name: "quasar.dev unselected tab with an inactive class and a roving tabindex",
+  },
+  {
+    html: `
+      <div style="display: flex; background: rgb(255, 255, 255); font: 14px sans-serif">
+        ${["1", "2", "3", "4"]
+          .map(
+            (digit, index) =>
+              `<div data-expect="contrast:certain" style="box-sizing: border-box; width: 32px; height: 32px; border: solid rgb(229, 229, 229); border-width: 1px 1px 1px ${index === 0 ? 1 : 0}px; color: rgb(138, 136, 133); transition: all 0.15s">${digit}</div>`
+          )
+          .join("")}
+      </div>`,
+    name: "shadcn.com one-time code digits, each in its own bordered slot",
   },
   {
     html: `
@@ -1584,7 +1606,7 @@ const CASES: readonly { name: string; html: string }[] = [
         .mt-code { display: block; width: max-content; padding: 0 12px; background: rgb(248, 249, 250); color: rgb(36, 41, 47); font: 13px/20px monospace; white-space: pre; }
         .mt-code span { display: block; }
       </style>
-      <div class="mt-root"><div class="mt-view"><code class="mt-code"><span>import { useState } from 'react'; import { Button, Group, Text } from '@mantine/core';</span><span data-expect="contrast:certain" style="color: rgb(170, 175, 180)">// faint above the fade</span><span>function Demo() {</span><span data-expect="contrast:review">const [value, setValue] = useState('');</span><span data-expect="contrast:review">return value;</span><span>}</span><span>export default Demo;</span><span>// end</span></code></div></div>`,
+      <div class="mt-root"><div class="mt-view"><code class="mt-code"><span>import { useState } from 'react'; import { Button, Group, Text } from '@mantine/core';</span><span data-expect="contrast:certain" style="color: rgb(170, 175, 180)">// faint above the fade</span><span>function Demo() {</span><span data-expect="contrast:review">const [value, setValue] = useState('');</span><span>return value;</span><span>}</span><span>export default Demo;</span><span>// end</span></code></div></div>`,
     name: "mantine.dev collapsed code block that scrolls sideways under the fade of its Expand code row is asked about where the fade covers it, and judged as plain text above the fade",
   },
   {
@@ -1931,7 +1953,7 @@ const CASES: readonly { name: string; html: string }[] = [
         <div class="mb-card" style="width: 40px"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite"><div data-expect="contrast:certain">Go</div><div>Js</div><div aria-hidden="true">Go</div><div aria-hidden="true">Js</div></div></div>
         <div class="mb-card"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite"><div>Go</div><div>Js</div><div aria-hidden="true">Go</div><div aria-hidden="true">Js</div></div></div>
       </div></section>
-      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s steps(8) infinite">${toolChips({ GitHub: UNSURE, Gmail: UNSURE })}</div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s steps(8) infinite">${toolChips({ Gmail: UNSURE })}</div></div></section>
       <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite, mb-hold 4000s linear infinite alternate">${toolChips({ Gmail: DIM })}</div></div></section>
       <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="flex-direction: column; animation: mb-ticker 4000s linear infinite">
         <div data-expect="contrast:certain">Gmail</div><div data-expect="contrast:certain">Slack</div>
@@ -2034,7 +2056,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="vc-models">
         <div class="vc-rows">
           <a href="#kimi"><b>Kimi K3</b><span class="vc-off">-10%</span><s>$1.00/M</s><b>$0.90/M</b><span>Text</span></a>
-          <a href="#glm"><b data-expect="contrast:review">GLM 5.2</b><span class="vc-off" data-expect="contrast:review">-25%</span><s data-expect="contrast:review">$0.75/M</s><b data-expect="contrast:review">$0.56/M</b><span data-expect="contrast:review">Vision</span><i data-expect="contrast:certain" style="color: rgb(70, 70, 70)">Faint</i></a>
+          <a href="#glm"><b data-expect="contrast:review">GLM 5.2</b><span class="vc-off" data-expect="contrast:review">-25%</span><s>$0.75/M</s><b>$0.56/M</b><span>Vision</span><i data-expect="contrast:certain" style="color: rgb(70, 70, 70)">Faint</i></a>
         </div>
         <div class="vc-more"><button type="button">Show more</button></div>
       </div>
@@ -2130,13 +2152,13 @@ const CASES: readonly { name: string; html: string }[] = [
       </style>
       <div class="lin-page">
         <header class="lin-bar" style="top: 0">
-          <a href="#product" style="top: 2px" ${UNPLAYED}>Product</a>
+          <a href="#product" style="top: 2px">Product</a>
           <a href="#pricing" style="top: 50px" data-expect="contrast:certain">Pricing</a>
         </header>
         <header class="lin-bar lin-over" style="top: 74px"><a href="#customers" style="top: 2px; position: static" data-expect="contrast:review">Customers</a></header>
         <header class="lin-bar lin-worded" style="top: 148px"><a href="#docs" style="top: 2px; left: 80px" data-expect="contrast:review">Docs</a></header>
         <header class="lin-bar lin-sunk" style="top: 222px"><a href="#blog" style="top: 2px" data-expect="contrast:review">Blog</a></header>
-        <header class="lin-bar lin-over" style="top: 296px"><a href="#method" style="top: 2px" ${UNPLAYED}>Method</a></header>
+        <header class="lin-bar lin-over" style="top: 296px"><a href="#method" style="top: 2px">Method</a></header>
         <header class="lin-bar lin-flow" style="top: 370px"><a href="#changelog" style="top: 2px" data-expect="contrast:review">Changelog</a></header>
         <header class="lin-bar lin-scrim" style="top: 444px"><span data-expect="contrast:review" style="color: rgb(247, 248, 248)">Contact</span></header>
       </div>`,
@@ -2351,6 +2373,15 @@ const CASES: readonly { name: string; html: string }[] = [
         <span style="position: absolute; top: 0; left: 0; width: 300px; height: 60px; opacity: 0.4; pointer-events: none"><span style="display: block; height: 60px; background: rgb(60, 60, 60); backdrop-filter: blur(7px)"></span></span>
       </div>`,
     name: "mixpanel.com closed menu that keeps a trace of opacity over the page",
+  },
+  {
+    html: `
+      <style>
+        .ra-button { all: unset; display: inline-block; margin: 8px; padding: 6px 14px; border-radius: 8px; background: oklch(0.981187 0.125245 284.23); box-shadow: oklch(0.851751 0.200392 284.23) 0 -1px 0 0 inset, oklch(0.911434 0.175343 284.23) 0 0 0 1px inset, rgba(255, 255, 255, 0.8) 0 2px 0 0 inset, oklch(0.952045 0.150294 284.23) 0 -8px 8px -2px inset; font: 500 14px/20px Arial; }
+      </style>
+      <button class="ra-button" style="color: oklch(0.296725 0.25049 284.23)" ${UNPLAYED}>Today</button>
+      <button class="ra-button" style="color: oklch(0.75 0.25 284.23)" ${SEEN_FAILS} ${UNPLAYED}>Tomorrow</button>`,
+    name: "react-aria.adobe.com button whose text, fill and inner shadows are all outside srgb is judged by both ways a screen can show them",
   },
 ];
 
@@ -3338,7 +3369,7 @@ describe("contrast on more rows taken from real pages", () => {
       ${doctorButton(`data-expect="contrast:certain" data-expect-webkit="contrast:review"`, "filter: blur(0px)", "rgb(62, 62, 62)")}
       ${doctorButton(`data-expect="contrast:review"`, "filter: blur(1px)")}
       ${doctorTerminal(`data-expect="contrast:certain"`, "scale: 1")}
-      ${doctorTerminal(`data-expect="contrast:review"`, "scale: 0.9")}
+      ${doctorTerminal("", "scale: 0.9")}
     </section>`;
 
     engine = await audit("aa", [contrast]);
@@ -3849,9 +3880,9 @@ describe("contrast on more rows taken from real pages", () => {
             <div style="overflow: hidden"><div style="display: flex; width: max-content; will-change: transform; transform: translate3d(${shift}, 0px, 0px)">${TITLES.map((name) => `<span style="flex: none; width: 150px; padding: 10px 0; text-align: center">${name}</span>`).join("")}</div></div>
           </div>`);
 
-        expect(asked).toHaveLength(4);
+        expect(asked).toHaveLength(1);
 
-        expect(asked.every((line) => line.endsWith("review"))).toBe(true);
+        expect(asked[0]).toMatch(/review$/u);
       }
     }
   });
@@ -3863,9 +3894,6 @@ describe("contrast on more rows taken from real pages", () => {
     ]) {
       await expect(askedAbout(fadedList(reveal))).resolves.toStrictEqual([
         "Charlie: review",
-        "Delta: review",
-        "Echo: review",
-        "Fox: review",
       ]);
     }
   });
@@ -3915,12 +3943,7 @@ describe("contrast on more rows taken from real pages", () => {
 
     await expect(
       askedAbout(fadedList("transform: translate(0px, 0px)"))
-    ).resolves.toStrictEqual([
-      "Charlie: review",
-      "Delta: review",
-      "Echo: review",
-      "Fox: review",
-    ]);
+    ).resolves.toStrictEqual(["Charlie: review"]);
 
     await expect(
       askedAbout(tape("text-transform: capitalize"))
@@ -3981,7 +4004,7 @@ describe("contrast on more rows taken from real pages", () => {
     ).join("");
 
     for (const [property, expected] of [
-      ["all", ["Golf: review", "Hotel: review"]],
+      ["all", ["Golf: review"]],
       ["opacity", []],
     ] as const) {
       await expect(
@@ -4027,7 +4050,6 @@ describe("contrast on more rows taken from real pages", () => {
     ]) {
       await expect(askedAbout(tape(track))).resolves.toStrictEqual([
         "Alpha: review",
-        "Delta: review",
       ]);
     }
   });

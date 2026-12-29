@@ -361,6 +361,44 @@ describe("contrast under scroll fades", () => {
     await expect(settled(engine)).resolves.toStrictEqual([]);
   });
 
+  it("shadcn.com sidebar whose edge fades follow its own scroll timeline", async () => {
+    document.body.innerHTML = `<section>
+      <style>
+        @property --fade-t { syntax: "<length-percentage>"; inherits: false; initial-value: 0px }
+        @property --fade-b { syntax: "<length-percentage>"; inherits: false; initial-value: 0px }
+        @keyframes fade-t { from { --fade-t: 0px } }
+        @keyframes fade-b { to { --fade-b: 0px } }
+        .scroll-fade {
+          --fade-t: min(12%, 40px);
+          --fade-b: min(12%, 40px);
+          mask-image: linear-gradient(transparent 0, #000 var(--fade-t), #000 calc(100% - var(--fade-b)), transparent 100%);
+          animation: fade-t 1ms ease-in-out both, fade-b 1ms ease-in-out both;
+          animation-timeline: scroll(self y), scroll(self y);
+          animation-range: 0 96px, calc(100% - 96px) 100%;
+        }
+      </style>
+      <div class="scroll-fade" data-menu style="${BOX}; height: 300px; overflow: hidden auto">
+        ${Array.from({ length: 30 }, (_, index) => `<a href="#${index}" style="display: block; height: 32px; color: rgb(100, 100, 100)">Item ${index}</a>`).join("")}
+      </div>
+    </section>`;
+
+    const menu = document.querySelector<HTMLElement>("[data-menu]");
+
+    if (!CSS.supports("animation-timeline", "scroll()")) {
+      for (const end of menu?.querySelectorAll<HTMLElement>(
+        ":first-child, :last-child"
+      ) ?? []) {
+        end.dataset.expect = "contrast:review";
+      }
+    }
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    await expect(settled(engine)).resolves.toStrictEqual([]);
+  });
+
   it("a fixed edge fade still counts after a script mirrors the scroll into one unrelated property", async () => {
     document.body.innerHTML = `<section>
       <div data-strip style="${BOX}; height: 36px; display: flex; overflow-x: scroll; overflow-y: hidden; scrollbar-width: none; mask-image: linear-gradient(to right, rgb(0, 0, 0) 80%, transparent)">

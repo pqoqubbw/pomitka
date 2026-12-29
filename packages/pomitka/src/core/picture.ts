@@ -26,8 +26,14 @@ type Picture = Box & {
   token: string;
   sheer: boolean;
   bounds: Bounds | null;
+  range?: Range;
   open?: boolean;
   levels?: Levels;
+};
+
+type Range = {
+  alpha: number;
+  tones: readonly [readonly number[], readonly number[]];
 };
 
 type Levels = {
@@ -809,6 +815,31 @@ const see = (data: Uint8ClampedArray): boolean => {
   return false;
 };
 
+const rangeOf = ({ high, low }: Bounds): Range => {
+  const least = [BYTE, BYTE, BYTE];
+  const most = [0, 0, 0];
+  let alpha = 0;
+
+  for (const data of [low, high]) {
+    for (let at = 0; at < data.length; at += 4) {
+      const strength = data[at + 3] ?? 0;
+
+      if (strength > 0) {
+        alpha = Math.max(alpha, strength);
+
+        for (let channel = 0; channel < 3; channel += 1) {
+          const level = data[at + channel] ?? 0;
+
+          least[channel] = Math.min(least[channel] ?? 0, level);
+          most[channel] = Math.max(most[channel] ?? 0, level);
+        }
+      }
+    }
+  }
+
+  return { alpha: alpha / BYTE, tones: [least, most] };
+};
+
 const drawn = (
   source: Source,
   box: Box,
@@ -857,6 +888,7 @@ const drawn = (
         high,
         low,
         open: sheer,
+        range: rangeOf(bounds),
         sheer,
         token,
       };

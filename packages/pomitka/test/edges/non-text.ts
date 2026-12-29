@@ -1709,6 +1709,14 @@ const BOUNDARY: readonly EdgeCase[] = [
     name: "field on the browser's dark canvas",
     why: "the canvas is read from Canvas, not guessed as white, and the border is under 3:1 on it",
   },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<div style="position:relative;width:180px"><input id="t" style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;background:#fff"><span>#FF0000</span></div>'
+    ),
+    name: "form field kept as one hidden pixel (chakra-ui.com)",
+    why: "nobody sees the field, so it needs no edge",
+  },
 ];
 
 const THUMBS_DOWN =
@@ -2449,6 +2457,195 @@ const WRAPPED: readonly EdgeCase[] = [
   },
 ];
 
+const onCode = (
+  ink: string,
+  block: string,
+  { code = "npm i", wrap = "" }: { code?: string; wrap?: string } = {}
+): string =>
+  page(
+    `<div style="position:relative;width:360px;${wrap}"><pre style="position:relative;margin:0;padding:16px;height:48px;box-sizing:border-box;border-radius:6px;font:14px/16px monospace;white-space:pre;color:#fff;${block}"><code>${code}</code></pre><div style="position:absolute;top:8px;right:8px"><button type="button" id="t" aria-label="Copy" style="${ICON_BUTTON}color:${ink}">${STROKE}</button></div></div>`
+  );
+
+const ON_BLOCKS: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "none", "#u": "review" },
+    html: page(
+      `<style>.bar{position:relative;isolation:isolate;padding:12px}.bar::after{content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(rgb(113,44,249),rgba(113,44,249,.95))}</style><div class="bar"><button id="t" type="button" aria-label="Theme" style="${ICON_BUTTON}color:#fff">${SOLID}</button><button id="u" type="button" aria-label="Menu" style="${ICON_BUTTON}color:rgb(130,70,250)">${SOLID}</button></div>`
+    ),
+    name: "getbootstrap.com icons on a bar that paints its gradient through a pseudo-element",
+    why: "white holds on every tone of the gradient, the purple one does not",
+  },
+  {
+    expect: { "#t": "none" },
+    html: onCode("#e4e4e7", "background:#1e1e1e"),
+    name: "chakra copy button, a light icon on the dark code block beside it",
+    why: "the icon lies on #1e1e1e, 13:1, not on the white page",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: onCode("#3f3f46", "background:#1e1e1e"),
+    name: "copy button, a dark icon on the dark code block beside it",
+    why: "10:1 on the page behind both, 1.6:1 on the block the icon lies on",
+  },
+  {
+    expect: { "#t": "none" },
+    html: onCode("#e4e4e7", "background:#1e1e1e", { wrap: "overflow:hidden" }),
+    name: "light icon on a code block, both in a clipped wrapper",
+    why: "the wrapper holds the block and the button",
+  },
+  {
+    expect: { "#t": "review" },
+    html: onCode("#e4e4e7", "background:linear-gradient(#1e1e1e,#fff)"),
+    name: "light icon on a code block with a gradient",
+    why: "the block has no single color under the icon",
+  },
+  {
+    expect: { "#t": "review" },
+    html: onCode("#3f3f46", "background:#1e1e1e", {
+      code: "npm install one two three four five six seven eight nine",
+    }),
+    name: "dark icon on a code block whose text runs under it",
+    why: "the letters under the icon can change what is seen",
+  },
+  {
+    expect: { "#t": "review" },
+    html: onCode("#e4e4e7", "background:#1e1e1e;opacity:.5"),
+    name: "light icon on a faded code block",
+    why: "the block mixes with the page",
+  },
+  {
+    expect: { "#t": "review" },
+    html: onCode("#e4e4e7", "background:#1e1e1e;width:330px"),
+    name: "light icon half on a code block",
+    why: "the block ends under the icon",
+  },
+];
+
+const star = (over: string): string =>
+  page(
+    `<div role="radiogroup" aria-label="Rating"><span role="radio" id="t" aria-checked="false" aria-label="1 star" tabindex="0" style="display:inline-block;width:16px;height:16px"><span style="position:relative;display:block;width:16px;height:16px">${[
+      "#e4e4e7",
+      over,
+    ]
+      .map(
+        (ink) =>
+          `<svg viewBox="0 0 24 24" aria-hidden="true" style="position:absolute;left:0;width:16px;height:16px;fill:${ink}"><path d="M12 2l3 7h7l-6 5 2 8-6-5-6 5 2-8-6-5h7z"/></svg>`
+      )
+      .join("")}</span></span></div>`
+  );
+
+const emptyBox = (inner: string): string =>
+  page(
+    `<label style="position:relative;display:inline-flex;gap:10px"><input type="checkbox" id="t" style="position:absolute;opacity:0;width:1px;height:1px"><span aria-hidden="true" style="box-sizing:border-box;width:20px;height:20px;border:1px solid #d4d4d8;border-radius:4px;display:inline-flex">${inner}</span><span>Accept terms</span></label>`
+  );
+
+const BLANK_DRAWINGS: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "certain" },
+    html: star("transparent"),
+    name: "chakra rating star with a see-through star over a faint one",
+    why: "only the #e4e4e7 star shows, 1.3:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: star("#18181b"),
+    name: "chakra rating star with a dark star over the same faint one",
+    why: "the dark star hides the faint one, 17:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: star("#fde047"),
+    name: "chakra rating star with a yellow star over the same faint one",
+    why: "the yellow star hides the faint one, 1.3:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: star("#18181b;clip-path:inset(0 50% 0 0)"),
+    name: "half of a dark star over a faint one",
+    why: "two drawings share the star",
+  },
+  {
+    expect: { "#t": "review" },
+    html: star("rgba(0,0,0,.1)"),
+    name: "a see-through star over a faint one",
+    why: "the two stars mix",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: emptyBox('<svg viewBox="0 0 24 24" width="14" height="14"></svg>'),
+    name: "chakra checkbox with an empty svg while it is not checked",
+    why: "an svg without shapes draws nothing, so the border is all there is, 1.5:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: emptyBox(
+      '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 12l5 5L20 6" fill="none" stroke="#ccc"/></svg>'
+    ),
+    name: "checkbox with a border and a faint mark inside",
+    why: "the svg draws a part of the control",
+  },
+];
+
+const HIDDEN_BOX =
+  "position:absolute;width:16px;height:16px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);border:1px solid #ddd;background:none";
+
+const CUT_AWAY: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<label style="position:relative;display:block;padding:12px"><button id="t" type="button" role="checkbox" aria-checked="false" aria-label="light" style="${HIDDEN_BOX}"></button>Light</label>`
+    ),
+    name: "custom checkbox cut away inside a card (ui.nuxt.com)",
+    why: "the card is what people see, the box paints nothing",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<div style="position:absolute;width:200px;height:40px;overflow:hidden;clip-path:inset(50%)"><button id="t" type="button" aria-label="copy"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M0 0h16v16H0z" fill="#ddd"/></svg></button></div>`
+    ),
+    name: "icon button inside a part that is cut away",
+    why: "nothing of the icon is painted",
+  },
+];
+
+const CHOICE =
+  "appearance:none;width:60px;height:40px;margin:0;border:1px solid #e8e8e8;background:#fafafa";
+
+const WORDED: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: page(
+      `<style>input::after{content:attr(aria-label)}#b::after{color:rgba(0,0,0,.5)}</style><input id="a" type="radio" name="n" aria-label="Preview" style="${CHOICE}"><input id="b" type="checkbox" aria-label="2" style="${CHOICE};width:32px">`
+    ),
+    name: "radio and checkbox that show their label inside (daisyui.com)",
+    why: "the words say what the control is, so its faint border carries nothing",
+  },
+  {
+    expect: { "#a": "review", "#b": "review", "#c": "review" },
+    html: page(
+      `<style>input::after{content:attr(aria-label)}#b::after{position:absolute;left:40px}#c::after{color:#eee}</style><input id="a" type="checkbox" aria-label="Weekly news" style="${CHOICE};width:20px;height:20px;margin-right:120px"><input id="b" type="checkbox" aria-label="A1" style="${CHOICE};position:relative;width:32px;margin-right:60px"><input id="c" type="radio" name="n" aria-label="Preview" style="${CHOICE}">`
+    ),
+    name: "daisyui.com checkbox with its label drawn beside it, and a radio whose drawn words nobody can read",
+    why: "words outside the box don't show where the box is, and words at 1.16:1 show nothing",
+  },
+  {
+    expect: { "#a": "review", "#b": "review", "#c": "review" },
+    html: page(
+      `<style>input::after{content:"Yes"}#a::after{margin-left:28px}#b::after{display:block;transform:translateX(28px)}#c::after{opacity:.2}</style><input id="a" type="checkbox" aria-label="A" style="${CHOICE};margin-right:60px"><input id="b" type="checkbox" aria-label="B" style="${CHOICE};margin-right:60px"><input id="c" type="checkbox" aria-label="C" style="${CHOICE}">`
+    ),
+    name: "checkbox whose drawn words are pushed aside or faded",
+    why: "words that leave the box or fade out don't show where the box is",
+  },
+  {
+    expect: { "#a": "review", "#b": "certain" },
+    html: page(
+      `<style>input{appearance:none;width:20px;height:20px;margin:0;border:1px solid #e8e8e8;background:#fff}#a::after{content:"\\2713"}#b::after{content:"on";display:none}</style><input id="a" type="checkbox" aria-label="A"><input id="b" type="checkbox" aria-label="B">`
+    ),
+    name: "checkbox whose drawn content is a check mark or hidden",
+    why: "nothing but the faint border shows where the box is",
+  },
+];
+
 const SUITES = {
   "non-text": {
     "field-boundary": BOUNDARY,
@@ -2463,6 +2660,10 @@ const SUITES = {
       ...DRAWN_BOXES,
       ...OFF_CANVAS,
       ...FACES,
+      ...ON_BLOCKS,
+      ...BLANK_DRAWINGS,
+      ...CUT_AWAY,
+      ...WORDED,
     ],
   },
 } satisfies Readonly<

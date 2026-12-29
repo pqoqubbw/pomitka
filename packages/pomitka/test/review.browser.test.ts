@@ -194,6 +194,7 @@ const SKIP_FIXTURE = `
     <main id="content">content</main>
     <a href="#">Top</a>
     <a href="#/settings">Settings</a>
+    <a href="#api/users" data-expect="skip-link-target:review">Users</a>
     <a href="#!/inbox">Inbox</a>
     <a href="#top">Back to top</a>
     <a href="#install" data-expect="skip-link-target:review">Install</a>
@@ -227,6 +228,7 @@ const FIELD_FIXTURE = `
     <input placeholder="Inset ring" style="border:0;box-shadow:inset 0 0 0 1px #6b7280">
     <input placeholder="Bare" style="border:0;background:transparent;outline:0">
     <input aria-label="Bare name" style="border:0;background:transparent;outline:0" data-expect="field-boundary:review">
+    <div style="position:relative;width:200px;height:40px"><input aria-label="One-time code" style="position:absolute;inset:0;border:0;background:transparent;color:transparent;caret-color:transparent"></div>
     <input placeholder="Off" disabled style="border:1px solid #eeeeee">
     <input placeholder="Read" readonly style="border:1px solid #eeeeee">
     <input placeholder="Default">
@@ -488,7 +490,22 @@ describe("review rules, batch D", () => {
     }, LATE_TARGET_MS);
 
     await expect.poll(() => mismatches(live, "aa"), POLL).toStrictEqual([]);
-    expect(keys(live)).toHaveLength(3);
+    expect(keys(live)).toHaveLength(4);
+  });
+
+  it("takes links with a slash for routes when the page has several and none names an id (blueprintjs.com)", async () => {
+    const nav = ["core/card", "core/button", "core/dialog"].map(
+      (route) => `<a href="#${route}">${route}</a>`
+    );
+
+    document.body.innerHTML = `${nav.join("")}<a id="broken" href="#lost">Lost</a>`;
+    engine = await audit("aa", [skipLink]);
+
+    const live = engine;
+
+    await expect
+      .poll(() => keys(live), POLL)
+      .toStrictEqual(["broken:skip-link-target:review"]);
   });
 
   it("clears user-content links once a click really scrolls to the prefixed id", async () => {

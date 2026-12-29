@@ -12,12 +12,13 @@ import {
   rgbaOf,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { mightBeCovered, outOfReach } from "../core/cover";
+import { mightBeCovered, outOfReach, veiled } from "../core/cover";
 import type { Harmless } from "../core/cover";
 import { rulesMatching } from "../core/css-index";
 import type { Matched } from "../core/css-index";
 import { DOC } from "../core/doc";
 import {
+  cutAway,
   isAriaHidden,
   isDisabled,
   isInert,
@@ -41,9 +42,11 @@ import { pageHost } from "../core/here";
 import { hoverTainted } from "../core/hover";
 import { setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
+import { contextOf, fontOf } from "../core/meter";
 import { leadingNumber } from "../core/number";
 import { paintsAbove, paintsBefore, paintsBetween } from "../core/order";
-import { plateUnder, underPlate } from "../core/plate";
+import { floorUnder, plateUnder, underPlate } from "../core/plate";
+import type { Floor } from "../core/plate";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
@@ -87,6 +90,8 @@ import {
   svgMisses,
   IMAGE_REASON,
   walkChain,
+  soleFill,
+  spreadOf,
   SHADOW_LENGTH,
   SHADOW_SPLIT,
 } from "./contrast";
@@ -389,6 +394,121 @@ const inspect = (
   return "descend";
 };
 
+const PLAIN_SHAPES = new Set([
+  "circle",
+  "ellipse",
+  "line",
+  "path",
+  "polygon",
+  "polyline",
+  "rect",
+]);
+
+const SVG_FRAMES = new Set(["desc", "g", "metadata", "style", "title"]);
+
+const clearPaint = (raw: string): boolean =>
+  raw === "none" || parseColor(raw)?.rgba.a === 0;
+
+const leavesNoMark = (part: Element): boolean => {
+  if (SVG_FRAMES.has(part.localName) || closestOf(part, UNPAINTED) !== null) {
+    return true;
+  }
+
+  if (!PLAIN_SHAPES.has(part.localName)) {
+    return false;
+  }
+
+  const style = getComputedStyle(part);
+
+  return (
+    clearPaint(style.fill) &&
+    clearPaint(style.stroke) &&
+    MARKERS.every((name) => style.getPropertyValue(name) === "none")
+  );
+};
+
+const drawsNothing = (svg: Element): boolean =>
+  !paintsBox(getComputedStyle(svg)) &&
+  [...svg.querySelectorAll("*")].every(leavesNoMark);
+
+const SAME_BOX = 0.5;
+
+const solidDrawing = (svg: Element, stop: Element): boolean => {
+  for (let at: Element | null = svg; at && at !== stop; at = parentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (
+      style.opacity !== "1" ||
+      !inertFilter(style.filter) ||
+      style.mixBlendMode !== "normal" ||
+      style.clipPath !== "none" ||
+      !["", "none"].includes(style.maskImage) ||
+      (style.overflowX !== "visible" && at !== svg)
+    ) {
+      return false;
+    }
+  }
+
+  return [...svg.querySelectorAll("*")].every((part) => {
+    if (SVG_FRAMES.has(part.localName)) {
+      return getComputedStyle(part).opacity === "1";
+    }
+
+    const style = getComputedStyle(part);
+
+    return (
+      PLAIN_SHAPES.has(part.localName) &&
+      style.opacity === "1" &&
+      style.fillOpacity === "1" &&
+      style.clipPath === "none" &&
+      ["", "none"].includes(style.maskImage) &&
+      parseColor(style.fill)?.rgba.a === 1 &&
+      clearPaint(style.stroke)
+    );
+  });
+};
+
+const hidesTwin = (over: Element, under: Element, stop: Element): boolean => {
+  const a = over.getBoundingClientRect();
+  const b = under.getBoundingClientRect();
+
+  return (
+    [
+      a.left - b.left,
+      a.top - b.top,
+      a.right - b.right,
+      a.bottom - b.bottom,
+    ].every((gap) => Math.abs(gap) <= SAME_BOX) &&
+    over.innerHTML === under.innerHTML &&
+    attrOf(over, "viewBox") === attrOf(under, "viewBox") &&
+    [...under.querySelectorAll("*")].every((part) =>
+      clearPaint(getComputedStyle(part).stroke)
+    ) &&
+    solidDrawing(over, stop) &&
+    paintsBefore(under, over)
+  );
+};
+
+const shownDrawings = (
+  graphics: readonly Graphic[],
+  control: Element
+): readonly Graphic[] => {
+  const drawn = graphics.filter(
+    ({ el }) => tagOf(el) !== "svg" || !drawsNothing(el)
+  );
+
+  if (drawn.length < 2 || drawn.some(({ el }) => tagOf(el) !== "svg")) {
+    return drawn;
+  }
+
+  return drawn.filter(
+    ({ el }) =>
+      !drawn.some(
+        (other) => other.el !== el && hidesTwin(other.el, el, control)
+      )
+  );
+};
+
 const contentOf = (control: Element, ctx: RuleContext): Content => {
   const graphics: Graphic[] = [];
   const queue: [Element, number][] = [[control, 0]];
@@ -416,11 +536,14 @@ const contentOf = (control: Element, ctx: RuleContext): Content => {
     }
   }
 
-  if (graphics.length > 1) {
+  const drawn =
+    graphics.length > 1 ? shownDrawings(graphics, control) : graphics;
+
+  if (drawn.length > 1) {
     return { kind: "other" };
   }
 
-  const [graphic] = graphics;
+  const [graphic] = drawn;
 
   return graphic ? { graphic, kind: "graphic" } : { kind: "empty" };
 };
@@ -876,7 +999,7 @@ const paintsBox = (style: CSSStyleDeclaration): boolean => {
 };
 
 const paintsSomething = (el: Element): boolean =>
-  tagOf(el) === "svg" || paintsBox(getComputedStyle(el));
+  tagOf(el) === "svg" ? !drawsNothing(el) : paintsBox(getComputedStyle(el));
 
 const paintsPseudo = (el: Element): boolean =>
   PSEUDOS.some((pseudo) => {
@@ -2652,6 +2775,18 @@ const faceOver = (
   return where;
 };
 
+const paintsBeside = (
+  node: Element,
+  icon: Element,
+  control: Element
+): boolean =>
+  (paintsSomething(node) || paintsPseudo(node)) &&
+  !(
+    tagOf(node) === "svg" &&
+    tagOf(icon) === "svg" &&
+    hidesTwin(icon, node, control)
+  );
+
 const faceUnder = (
   control: Element,
   icon: Element,
@@ -2665,7 +2800,7 @@ const faceUnder = (
       node.contains(icon) ||
       icon.contains(node) ||
       isInvisible(node) ||
-      !(paintsSomething(node) || paintsPseudo(node))
+      !paintsBeside(node, icon, control)
     ) {
       continue;
     }
@@ -2814,6 +2949,119 @@ const plainFill = ({ el, pseudo }: Graphic, rect: DOMRect): boolean => {
   );
 };
 
+const LIFT_LEVELS = 6;
+
+const isLifted = (el: Element, control: Element): boolean => {
+  let at: Element | null = el;
+
+  for (let level = 0; at !== null && level < LIFT_LEVELS; level += 1) {
+    const { position } = getComputedStyle(at);
+
+    if (position === "absolute") {
+      return true;
+    }
+
+    if (at !== control && at.contains(control) && position !== "static") {
+      return false;
+    }
+
+    at = flatParentOf(at);
+  }
+
+  return false;
+};
+
+const floorOf = (
+  graphic: Graphic,
+  rect: DOMRect,
+  allowed: readonly Element[],
+  ctx: RuleContext
+): Floor | null => {
+  const painters: Element[] = [];
+
+  mightBeCovered(graphic.el, rect, ctx, allowed, (node, _, shadow, away) => {
+    if (!shadow && !away) {
+      painters.push(node);
+    }
+
+    return true;
+  });
+
+  const floor = floorUnder(graphic, rect, painters);
+
+  return floor !== null &&
+    insideBorders(floor.el, getComputedStyle(floor.el), rect)
+    ? floor
+    : null;
+};
+
+type Stage = {
+  canvas: Canvas;
+  canvases: Canvas[];
+  chain: Element[];
+  floor: Floor | null;
+};
+
+const stageOf = (
+  graphic: Graphic,
+  rect: DOMRect,
+  [control, owner]: readonly [Element, Element],
+  ctx: RuleContext
+): Stage => {
+  const chain = chainOf(graphic.el, ctx);
+  const floor = isLifted(graphic.el, control)
+    ? floorOf(graphic, rect, [control, owner], ctx)
+    : null;
+  const color =
+    floor === null
+      ? null
+      : parseColor(getComputedStyle(floor.el).backgroundColor);
+
+  if (floor === null || color === null || color.outOfGamut) {
+    return {
+      canvas: canvasColor(ctx),
+      canvases: canvasesOf(ctx),
+      chain,
+      floor: null,
+    };
+  }
+
+  const canvas = {
+    color: color.rgba,
+    dark: false,
+    sheer: false,
+    unknown: false,
+  };
+
+  return {
+    canvas,
+    canvases: [canvas],
+    chain: chain.filter((node) => !node.contains(floor.top)),
+    floor,
+  };
+};
+
+const plateFor = (
+  kind: Kind,
+  graphic: Graphic,
+  rect: DOMRect,
+  floor: Floor | null
+): Element | null =>
+  kind === "icon" ? (plateUnder(graphic, rect) ?? floor?.el ?? null) : null;
+
+const onEveryTone = (
+  canvases: readonly Canvas[],
+  { chain, color, walked }: { chain: Element[]; color: Rgba; walked: Walked },
+  ctx: RuleContext
+): boolean =>
+  walked.reasons.length === 1 &&
+  walked.maybe.length > 0 &&
+  (walked.opaque || !canvases.some(({ unknown }) => unknown)) &&
+  !walked.wide &&
+  canvases.every(
+    (canvas) => spreadOf(chain, color, canvas, walked, NEED, ctx) === "passes"
+  );
+
 const iconFinding = (
   owner: Element,
   control: Element,
@@ -2833,14 +3081,18 @@ const iconFinding = (
     return null;
   }
 
-  const chain = chainOf(graphic.el, ctx);
+  const { canvas, canvases, chain, floor } = stageOf(
+    graphic,
+    rect,
+    [control, owner],
+    ctx
+  );
   const walked = walkChain(chain, rect, ctx);
 
   if (walked.hidden) {
     return null;
   }
 
-  const canvas = canvasColor(ctx);
   const reasons = [...paint.reasons, ...walked.reasons];
 
   if (walked.wide) {
@@ -2861,7 +3113,7 @@ const iconFinding = (
   }
 
   const { color } = paint;
-  const [colors] = canvasesOf(ctx)
+  const [colors] = canvases
     .map((each) => compose(chain, color, each, ctx, walked))
     .toSorted((a, b) => contrastRatio(a.fg, a.bg) - contrastRatio(b.fg, b.bg));
 
@@ -2871,11 +3123,18 @@ const iconFinding = (
 
   const ratio = contrastRatio(colors.fg, colors.bg);
 
-  if (Number.isNaN(ratio) || ratio >= NEED) {
+  if (
+    Number.isNaN(ratio) ||
+    (ratio >= NEED && !soleFill(walked.maybe)) ||
+    onEveryTone(canvases, { chain, color, walked }, ctx)
+  ) {
     return null;
   }
 
-  const data = measured(kind, colors.fg, colors.bg, ratio, "icon");
+  const data: Data =
+    walked.maybe.length > 0
+      ? { kind, need: NEED, part: "icon", ratio: "?" }
+      : measured(kind, colors.fg, colors.bg, ratio, "icon");
 
   if (kind === "mark") {
     return review(REASONS.mark, data);
@@ -2902,7 +3161,7 @@ const iconFinding = (
       allowed: [control, owner],
       el: graphic.el,
       owner,
-      plate: kind === "icon" ? plateUnder(graphic, rect) : null,
+      plate: plateFor(kind, graphic, rect, floor),
       visual: control,
     },
     rect,
@@ -3467,11 +3726,85 @@ const hiddenInputVisual = (
     : visual;
 };
 
+const WORDS = /\p{N}|\p{L}.*\p{L}/u;
+
+const ZERO_LENGTHS = [
+  "marginLeft",
+  "marginRight",
+  "paddingLeft",
+  "paddingRight",
+  "textIndent",
+] as const;
+
+const fitsInside = (
+  el: Element,
+  text: string,
+  style: CSSStyleDeclaration
+): boolean => {
+  const context = contextOf(document);
+
+  if (
+    context === null ||
+    style.position !== "static" ||
+    style.float !== "none" ||
+    style.transform !== "none" ||
+    style.translate !== "none" ||
+    style.opacity !== "1" ||
+    ZERO_LENGTHS.some((side) => leadingNumber(style[side]) !== 0)
+  ) {
+    return false;
+  }
+
+  context.font = fontOf(style);
+
+  return context.measureText(text).width <= el.clientWidth;
+};
+
+const readsInside = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean => {
+  const fill = rgbaOf(getComputedStyle(el).backgroundColor);
+  const ink = rgbaOf(style.color);
+
+  if (fill === null || ink === null) {
+    return false;
+  }
+
+  const scene =
+    fill.a === 1 ? null : sceneOf(el, el.getBoundingClientRect(), ctx);
+
+  if (scene !== null && (fill.a > 0 || scene.reasons.length > 0)) {
+    return false;
+  }
+
+  const ground = scene?.outside ?? fill;
+
+  return contrastRatio(blend(ink, ground), ground) >= NEED;
+};
+
+const wordsDrawn = (el: Element, ctx: RuleContext): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const text = pseudoText(el, pseudo);
+    const style = getComputedStyle(el, pseudo);
+
+    return (
+      WORDS.test(text) &&
+      !iconFontText(el, text, pseudo) &&
+      shownPseudo(style) &&
+      fitsInside(el, text, style) &&
+      readsInside(el, style, ctx)
+    );
+  });
+
 const nativeChoice = (el: HTMLInputElement, ctx: RuleContext) => {
   const role = roleOf(el);
 
   if (getComputedStyle(el).appearance === "none" && !visuallyHidden(el)) {
-    return isInvisible(el) ? null : choiceFinding(el, el, role, ctx);
+    return isInvisible(el) || wordsDrawn(el, ctx)
+      ? null
+      : choiceFinding(el, el, role, ctx);
   }
 
   const visual = hiddenInputVisual(el, ctx);
@@ -3758,20 +4091,22 @@ const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
 
 const drawnFor = (el: Element): Element =>
   el instanceof HTMLInputElement &&
-  (isInvisible(el) || getComputedStyle(el).appearance !== "none")
+  (isInvisible(el) ||
+    visuallyHidden(el) ||
+    getComputedStyle(el).appearance !== "none")
     ? (standInOf(el) ?? el)
     : el;
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const found = skipped(el, ctx) ? null : findingFor(el, ctx);
 
-  if (found === null) {
+  if (found === null || veiled(el, ctx)) {
     return null;
   }
 
   const drawn = drawnFor(el);
 
-  return barelyThere(drawn)
+  return barelyThere(drawn) || cutAway(drawn)
     ? null
     : throughFaint(
         drawn,

@@ -6,7 +6,7 @@ import {
   styleOf,
   textOf,
 } from "../core/dom";
-import { closestOf, isDocumentNode, parentOf } from "../core/el";
+import { closestOf, hasAttrOf, isDocumentNode, parentOf } from "../core/el";
 import { CLIPS } from "../core/keywords";
 import { driftOf, roams } from "../core/motion";
 import { leadingNumber } from "../core/number";
@@ -282,25 +282,50 @@ const tiny = (el: Element, style: CSSStyleDeclaration): boolean =>
   style.getPropertyValue("clip") !== "auto" ||
   style.animationName !== "none";
 
+const FOOT = 0.75;
+
+const FOOT_GAP = 32;
+
+const sitsAtFoot = (control: Element, el: Element): boolean => {
+  const box = el.getBoundingClientRect();
+  const { bottom, left, right, top } = control.getBoundingClientRect();
+
+  return (
+    !hasAttrOf(control, "role") &&
+    (top + bottom) / 2 >= box.top + box.height * FOOT &&
+    top <= box.bottom + FOOT_GAP &&
+    left < box.right &&
+    right > box.left
+  );
+};
+
+const opens = (control: Element, el: Element, alone: boolean): boolean =>
+  isRendered(control) &&
+  (hasAttrOf(control, "aria-expanded") || (alone && sitsAtFoot(control, el)));
+
 const expander = (el: Element): boolean => {
   if (el.id === "") {
     return false;
   }
 
   const root = el.getRootNode();
-  const selector = `[aria-expanded="false" i][aria-controls~="${CSS.escape(el.id)}"]`;
-  let control: Element | null = null;
+  const names = `[aria-controls~="${CSS.escape(el.id)}"]`;
+  const selector = `[aria-expanded="false" i]${names}, button${names}:not([aria-expanded])`;
+  let controls: readonly Element[] = [];
   let owner: Element | null = null;
 
   if (root instanceof ShadowRoot) {
-    control = root.querySelector(selector);
+    controls = [...root.querySelectorAll(selector)];
     owner = root.querySelector(`#${CSS.escape(el.id)}`);
   } else if (isDocumentNode(root)) {
-    control = DOC.querySelector(root, selector);
+    controls = [...DOC.querySelectorAll(root, selector)];
     owner = DOC.getElementById(root, el.id);
   }
 
-  return owner === el && control !== null && isRendered(control);
+  return (
+    owner === el &&
+    controls.some((control) => opens(control, el, controls.length === 1))
+  );
 };
 
 const grows = (el: Element, ctx: RuleContext): boolean =>

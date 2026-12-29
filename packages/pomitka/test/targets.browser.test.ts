@@ -123,6 +123,21 @@ const slideOf = (slide: string): string =>
 const badge = (color: string): string =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" id="${crypto.randomUUID()}" width="80" height="24"><rect width="80" height="24" fill="${color}"/></svg>`)}`;
 
+const suggestField = (attributes: string): string =>
+  `<div style="position: relative; width: 320px; margin: 40px 8px"><input aria-label="Framework" ${attributes} style="box-sizing: border-box; width: 320px; height: 40px; margin: 0" /><div style="position: absolute; right: 12px; top: 12px; display: flex"><button aria-label="Toggle suggestions" aria-haspopup="listbox" aria-expanded="false" style="width: 16px; height: 16px; border: 0; padding: 0; background: #ddd"></button></div></div>`;
+
+const stepped = (field: string, verdict: string, extra = ""): string => {
+  const step = (name: string): string =>
+    `<button ${verdict} aria-label="${name}" style="flex: none; width: 24px; height: 16px; border: 0; padding: 0; background: #ddd"></button>`;
+
+  return `<div style="display: flex; margin: 40px 8px"><input aria-label="Count" ${field} style="box-sizing: border-box; width: 120px; height: 32px; margin: 0"><div style="display: flex; flex-direction: column">${step("Increase")}${step("Decrease")}${extra}</div></div>`;
+};
+
+const COUNT = "box-sizing: border-box; width: 60px; height: 32px; margin: 0";
+
+const SMALL = (name: string, tier: string): string =>
+  `<button data-expect="target:${tier}" aria-label="${name}" style="flex: none; width: 16px; height: 32px; border: 0; padding: 0; background: #ddd"></button>`;
+
 describe("targets", () => {
   let engine: Engine | null = null;
 
@@ -150,6 +165,68 @@ describe("targets", () => {
       .map((issue) => issue.wcag);
 
     expect(sizes).toContain("2.5.5");
+  });
+
+  it("asks about a small arrow in a group beside its combobox, and fails the same arrow beside a plain field (chakra-ui.com)", async () => {
+    document.body.innerHTML = `${suggestField('role="combobox" aria-expanded="false"')}${suggestField('type="text"')}`;
+    engine = await audit("aa", [target]);
+
+    expect([...engine.issues.values()].map(({ tier }) => tier)).toStrictEqual([
+      "review",
+      "certain",
+    ]);
+  });
+
+  it.each([
+    ["asks about steppers beside a number field", 'type="number"', "review"],
+    [
+      "asks about steppers beside a text field that is a spinbutton (react.fluentui.dev)",
+      'role="spinbutton" aria-valuenow="1"',
+      "review",
+    ],
+    [
+      "fails steppers beside a number field nobody can type in",
+      'type="number" readonly',
+      "certain",
+    ],
+    ["fails small buttons beside a plain text field", 'type="text"', "certain"],
+  ])("%s", async (_name, field, tier) => {
+    document.body.innerHTML = stepped(field, `data-expect="target:${tier}"`);
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about the two steppers and fails a button that isn't one of them", async () => {
+    document.body.innerHTML = stepped(
+      'type="number"',
+      'data-expect="target:review"',
+      '<button data-expect="target:certain" aria-label="Remove" style="width: 24px; height: 16px; border: 0; padding: 0; background: #ddd"></button>'
+    );
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    [
+      "asks about a minus and a plus on both sides of the field",
+      `${SMALL("Less", "review")}<input type="number" aria-label="Count" style="${COUNT}">${SMALL("More", "review")}`,
+    ],
+    [
+      "fails remove and save beside a quantity",
+      `<input type="number" aria-label="Quantity" style="${COUNT}">${SMALL("Remove", "certain")}${SMALL("Save", "certain")}`,
+    ],
+    [
+      "fails a button that clears a price",
+      `<input type="number" aria-label="Price" style="${COUNT}">${SMALL("Clear", "certain")}`,
+    ],
+  ])("%s", async (_name, row) => {
+    document.body.innerHTML = `<div style="display: flex; margin: 40px 8px">${row}</div>`;
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("rechecks spacing once an image between two targets loads", async () => {

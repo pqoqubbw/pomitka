@@ -99,6 +99,20 @@ const isRendered = (el: Element): boolean => {
   return false;
 };
 
+const boxedBy = (el: Element): Element => {
+  let at = el;
+
+  for (
+    let next = flatParentOf(at);
+    next !== null && getComputedStyle(at).display === "contents";
+    next = flatParentOf(at)
+  ) {
+    at = next;
+  }
+
+  return at;
+};
+
 const isInvisible = (el: Element): boolean =>
   !el.checkVisibility(OPAQUE_OPTIONS);
 
@@ -396,6 +410,7 @@ const probeControl = <T>(
 
 export {
   FOCUSABLE,
+  boxedBy,
   OPAQUE_OPTIONS,
   TOP_LAYER,
   STYLE_OPAQUE,

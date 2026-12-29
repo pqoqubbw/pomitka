@@ -2451,6 +2451,7 @@ const COMBOBOX_REASON =
 
 const TWIN_TARGETS = 'a[href], button, [role="button"], [role="link"]';
 const COMBOBOX = '[role="combobox" i]';
+const BUTTONS = 'button, [role="button" i]';
 const TWIN_GAP = 4;
 
 const MAX_SLIDES = 40;
@@ -2507,17 +2508,22 @@ const besideLarger = (t: Entry, limit: number): string | null => {
   const popup =
     t.el.hasAttribute("aria-expanded") || t.el.hasAttribute("aria-haspopup");
 
+  for (const holder of [parent, parent.parentElement]) {
+    for (const other of holder?.children ?? []) {
+      if (
+        other !== t.el &&
+        other.matches(COMBOBOX) &&
+        opensWith(t.el, other, popup) &&
+        touching(t, other, limit)
+      ) {
+        return COMBOBOX_REASON;
+      }
+    }
+  }
+
   for (const other of parent.children) {
     if (other === t.el) {
       continue;
-    }
-
-    if (
-      other.matches(COMBOBOX) &&
-      opensWith(t.el, other, popup) &&
-      touching(t, other, limit)
-    ) {
-      return COMBOBOX_REASON;
     }
 
     if (popup && other.matches(TWIN_TARGETS) && touching(t, other, limit)) {
@@ -2526,6 +2532,78 @@ const besideLarger = (t: Entry, limit: number): string | null => {
   }
 
   return null;
+};
+
+const STEPPER_REASON =
+  "it may step the number in the field beside it, and typing the number there does the same";
+
+const NUMBER_FIELD =
+  ':is(input[type="number" i], input[role="spinbutton" i]):not([readonly], :disabled)';
+
+const STEPPER_LEVELS = 3;
+
+const SAME_SIZE = 1;
+
+const centerOf = ({ bottom, left, right, top }: DOMRect) => ({
+  x: (left + right) / 2,
+  y: (top + bottom) / 2,
+});
+
+const pairedAt = (one: DOMRect, other: DOMRect, field: DOMRect): boolean => {
+  if (
+    Math.abs(one.width - other.width) > SAME_SIZE ||
+    Math.abs(one.height - other.height) > SAME_SIZE
+  ) {
+    return false;
+  }
+
+  const a = centerOf(one);
+  const b = centerOf(other);
+  const { x, y } = centerOf(field);
+  const stacked =
+    Math.abs(a.x - b.x) <= SAME_SIZE &&
+    [a, b].every((at) => at.y > field.top && at.y < field.bottom) &&
+    (a.y - y) * (b.y - y) < 0;
+  const flanking =
+    Math.abs(a.y - b.y) <= SAME_SIZE &&
+    Math.min(a.x, b.x) < x &&
+    Math.max(a.x, b.x) > x;
+
+  return stacked || flanking;
+};
+
+const stepsNumber = (t: Entry, limit: number): boolean => {
+  if (!t.el.matches(BUTTONS)) {
+    return false;
+  }
+
+  const controls = controlsOf(t.el);
+  let holder = t.el.parentElement;
+
+  for (let level = 0; holder !== null && level < STEPPER_LEVELS; level += 1) {
+    const [field, ...more] = holder.querySelectorAll(NUMBER_FIELD);
+
+    if (field !== undefined) {
+      return (
+        more.length === 0 &&
+        touching(t, field, limit) &&
+        (controls.includes(field.id) ||
+          [...holder.querySelectorAll(BUTTONS)].some(
+            (other) =>
+              other !== t.el &&
+              pairedAt(
+                t.rect,
+                other.getBoundingClientRect(),
+                field.getBoundingClientRect()
+              )
+          ))
+      );
+    }
+
+    holder = holder.parentElement;
+  }
+
+  return false;
 };
 
 const COVER_REASON = "another element might cover it";
@@ -2562,6 +2640,10 @@ const reviewReason = (
 
   if (twin !== null) {
     return twin;
+  }
+
+  if (stepsNumber(t, limit)) {
+    return STEPPER_REASON;
   }
 
   if (!clearOf(t, ctx) && (!aaa || under(t, AA_SIZE))) {

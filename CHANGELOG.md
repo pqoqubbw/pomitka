@@ -194,6 +194,33 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - The invisible scrim of a closed menu, drawn as a pseudo-element with `opacity: 0`, no longer turns a finding under it into a question.
 - A checkbox framed by a wrapper around its tick, as Quasar draws it, is judged by that frame. A tick that is dashed away or scaled to nothing until the box is checked no longer counts as the control's only line.
 - A contrast failure on a running marquee keeps its answer when the browser moves the track in the middle of a check, which happened on slow machines in Safari.
+- The changes from here to the end of this list come from a check of the docs of 30 component libraries, among them shadcn/ui, Radix, Base UI, MUI, Mantine, Ant Design, Chakra UI, Fluent, Carbon, Primer and Atlassian, with their menus, dialogs, tooltips and fields opened.
+- `contrast` asks once about a list, a code block or a menu that fades at an edge, not once per line, and leaves out fades that lift when the box is scrolled to its end, including the ones drawn with a scroll timeline.
+- `contrast` measures the text of a field by its words, not by the whole field. An icon at the end of a date picker, a stepper on top of it, the line at its bottom edge or the notch of an outlined field no longer turns the value or the placeholder into a question.
+- `contrast` reads avatars and photos with a round corner cut out by a mask, as Fluent draws them beside a status badge. The words count by their own colors as long as at least half of their box is left.
+- `contrast` reads shadows that several `drop-shadow()` filters stack, a shadow that a whole table casts, a hairline shadow between rows, a pulsing shadow in a sticky box and a blurred glow behind a button.
+- `contrast` compares text only with borders and layers it can meet inside its own scrolling box. On cloudscape.design code samples were compared with the border of the card around them, which gave a wrong ratio of 1.61:1 instead of 2.74:1.
+- `contrast` judges a menu or a list that lies half over an open opaque menu, a glass bar above a sticky column, a scrolling column over a picture, and text on a layer that lies whole on an opaque panel.
+- `contrast` judges text in a color outside of sRGB over a layered background, both the way a screen clips it and the way it maps it.
+- `contrast` asks instead of failing when text has the color of the page and hasn't been on screen yet, because pages often load a picture or start an animation once it scrolls in. The text gets its real answer when it has been seen.
+- `contrast` reads a gradient on a `::before` or `::after` that covers the text, and puts text with a negative `z-index` under such a layer.
+- `contrast` checks a working link inside a section marked with `data-disabled` as any other text.
+- `contrast` fails faint text on a tab that isn't selected, even when its class says `inactive`, because the tab still works. It checks each digit of a one-time code by itself.
+- Text that a component keeps in a slot, a closed `<details>` or a web component that clips its content no longer counts as text on the page or as cover for other text.
+- `hidden-focus` and `focus-escape` know the focus guards of Fluent, Ariakit and Primer, which hand the focus on as soon as they get it. `hidden-focus` failed up to 240 of them on one Fluent page. It skips only empty guards that take no space, so a real button in a hidden container still fails.
+- `hidden-focus` asks instead of failing about controls behind an open menu or list that hides the whole page from screen readers, because Tab usually closes it or stays inside. `focus-escape` watches where Tab goes from such a layer and asks when it lands on the page behind it.
+- `non-text-contrast` skips a checkbox or a radio that is cut away or draws a readable label inside its box, an SVG that draws nothing and a hidden twin of an icon. An icon is compared with the block next to it when it stands on that block.
+- `field-boundary` skips fields that only screen readers get.
+- `placeholder-contrast` skips placeholders that are fully see-through, as in a field with a floating label.
+- `clipped-text` stays quiet about a code sample with a "Show more" button right under it, also when the button has no `aria-expanded`.
+- `aria-children` looks through a custom tag whose script hasn't loaded to the items in it, and asks about one that may set its own role.
+- `image-alt` asks about an image role and a label that sit on a `<slot>`, because browsers may ignore them there.
+- `hover-content` judges a tooltip by the words in it. It finds words in `display: contents` boxes and slots too. In Carbon an empty wrapper stays on the page after the tooltip closes, and it was reported as open after Escape. An icon that is drawn with lines no longer gets the finding instead of its button.
+- `target` asks about a small plus and minus pair beside a number field instead of failing it, because WCAG accepts a small target when typing the number does the same. It also asks about the arrow in a group with its combobox, because the combobox may open the same list.
+- `skip-link-target` leaves out links to a route, such as `#core/components/card`, when the page has at least three of them and no element carries such an id.
+- `contrast` passes see-through text and layers whose stated colors add up to the needed ratio. It asked about many of them because the screen rounds each blended color.
+- `non-text-contrast` and `placeholder-contrast` wait while a layer dims the page. `contrast` asks once about that layer, also when screen readers skip it, and icons and placeholders get their answer when it closes.
+- `field-boundary` skips the invisible field that lies over the boxes of a one-time code.
 
 ## 0.0.4 (2026-12-26)
 

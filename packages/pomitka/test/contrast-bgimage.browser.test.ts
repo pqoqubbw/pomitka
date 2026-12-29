@@ -473,7 +473,7 @@ describe("contrast over a background image the page may read", () => {
       ${boxed("local", `${pale} local`, INK, "", "")}
       ${boxed("local-mid", `${mid} local`, "rgb(85, 85, 85)", "contrast:certain", "contrast:certain")}
       <div class="fore" style="--art: ${pale}">${boxed("fore", "none", INK, "", "")}</div>
-      <div class="fore" style="--art: ${mid}">${boxed("fore-mid", "none", "rgb(85, 85, 85)", "contrast:certain")}</div>
+      <div class="fore" style="--art: ${mid}">${boxed("fore-mid", "none", "rgb(85, 85, 85)", "contrast:certain", "contrast:certain")}</div>
       <div class="fore" style="--art: ${shade}">${boxed("fore-shade", "none", INK, "", "")}</div>
     </section>`;
 
@@ -486,7 +486,7 @@ describe("contrast over a background image the page may read", () => {
     const dark = picture(plain("rgb(20, 20, 20)"), FULL);
     const fill = "linear-gradient(rgb(250, 250, 250), rgb(250, 250, 250))";
     const shade = "linear-gradient(rgb(20, 20, 20), rgb(26, 26, 26))";
-    const fails: [string, string?] = ["contrast:certain"];
+    const fails: [string, string?] = ["contrast:certain", "contrast:certain"];
 
     document.body.innerHTML = `<section>
       <style>
@@ -496,12 +496,12 @@ describe("contrast over a background image the page may read", () => {
         .capped::after { content: ""; position: absolute; inset: 0 0 0 0; z-index: -1; background: linear-gradient(rgb(20, 20, 20), rgb(20, 20, 20)) 0 0 / 200px 80px no-repeat; }
       </style>
       ${laid("over-fill", `${dark} rgb(250, 250, 250)`, INK, fails)}
-      ${laid("over-fill-white", `${dark} rgb(250, 250, 250)`, WHITE, [""])}
+      ${laid("over-fill-white", `${dark} rgb(250, 250, 250)`, WHITE, ["", ""])}
       ${laid("over-half", `${dark} rgba(250, 250, 250, 0.5)`, INK, fails)}
       ${laid("under-fill", `${fill}, ${dark}`, INK, ["", ""])}
       ${laid("under-fill-white", `${fill}, ${dark}`, WHITE, ["contrast:certain", "contrast:certain"])}
       ${laid("shade-over-fill", `${shade} rgb(250, 250, 250)`, INK, fails)}
-      ${laid("shade-over-fill-white", `${shade} rgb(250, 250, 250)`, WHITE, [""])}
+      ${laid("shade-over-fill-white", `${shade} rgb(250, 250, 250)`, WHITE, ["", ""])}
       ${laid("capped", "rgb(250, 250, 250)", INK, ["contrast:certain", "contrast:certain"]).replace('class="laid', 'class="laid capped')}
     </section>`;
 

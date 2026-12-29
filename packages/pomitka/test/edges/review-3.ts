@@ -382,9 +382,35 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "review" },
-    html: codeBlock('aria-controls="a"'),
+    html: `${codeBlock('aria-controls="a"')}<button type="button" aria-controls="a">Next</button>`,
+    name: "cut box with two buttons under it that page through it",
+    why: "previous and next move to other content and leave the cut part cut",
+  },
+  {
+    expect: { "#a": "review" },
+    html: codeBlock('aria-controls="a" role="tab"'),
+    name: "cut tab panel above its tab",
+    why: "a tab opens the panel and does not make it taller",
+  },
+  {
+    expect: { "#a": "review" },
+    html: codeBlock('aria-controls="a" style="margin-top:300px"'),
+    name: "cut box with a button far below it that refreshes it",
+    why: "a button that expands a box sits at its foot",
+  },
+  {
+    expect: { "#a": "review" },
+    html: codeBlock(
+      'aria-controls="a" style="align-self:end;margin-top:-60px"'
+    ),
     name: "collapsed code block with only a copy button that controls it",
     why: "a control without aria-expanded does not show the cut part",
+  },
+  {
+    expect: { "#a": "none" },
+    html: codeBlock('aria-controls="a"'),
+    name: "atlassian.design code sample with a show more button under it",
+    why: "the button under the cut edge names the box, only aria-expanded is missing",
   },
   {
     expect: { "#a": "review" },

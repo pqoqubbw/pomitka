@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createPomitka } from "../src";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, tallWindow } from "./helpers";
 import { settle } from "./settle";
 
 const blobUrl = (parts: BlobPart[], type: string): string =>
@@ -261,6 +261,8 @@ describe("contrast on background images", () => {
   });
 
   it("asks about a caption that hangs out of a box its picture has not opened yet (untuckit.com)", async () => {
+    await tallWindow(2500);
+
     const key = `image-caption-${crypto.randomUUID()}`;
     const words =
       'style="position: absolute; bottom: 0; margin: 0; color: #fff';
