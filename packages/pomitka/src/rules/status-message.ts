@@ -55,10 +55,15 @@ const isShown = (el: Element): boolean => {
   return rect.width > 1 && rect.height > 1;
 };
 
-const isFixed = (el: Element): boolean => {
+const PAGE = 'main, [role~="main"], h1';
+
+const floats = (el: Element, target: Element | null): boolean => {
   for (let node: Element | null = el; node; node = parentOf(node)) {
     if (styleOf(node).position === "fixed") {
-      return true;
+      return (
+        (target === null || !node.contains(target)) &&
+        node.querySelector(PAGE) === null
+      );
     }
   }
 
@@ -213,7 +218,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
       const inline = area !== null && area.contains(el);
 
-      if (!inline && !isFixed(el)) {
+      if (!inline && !floats(el, target)) {
         continue;
       }
 

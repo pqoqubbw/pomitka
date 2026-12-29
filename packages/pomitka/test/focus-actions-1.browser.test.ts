@@ -115,6 +115,30 @@ describe("live action checks", () => {
     );
 
     it(
+      "tells a toast from new content in a page that sits in a fixed shell",
+      async () => {
+        const current = await run(
+          `<div style="position: fixed; inset: 0; overflow: auto; background: #fff">
+          <button id="tab" onclick="document.querySelector('pre').innerHTML = '<span>import</span> <span>from</span>'">Manual</button>
+          <button id="copy" onclick="const t = document.createElement('div'); t.style.cssText = 'position: fixed; bottom: 0; right: 0'; t.dataset.expect = 'status-message:review'; t.textContent = 'link copied'; this.parentElement.append(t)">Copy</button>
+          <pre></pre>
+        </div>
+        <aside style="position: fixed; top: 100px; left: 0"><button id="next" onclick="document.querySelector('#body').innerHTML = '<p>Second chapter</p>'">Next</button></aside>
+        <div style="position: fixed; top: 100px; left: 200px; right: 0; bottom: 0"><h1>Guide</h1><div id="body"></div></div>`,
+          [statusMessage]
+        );
+
+        await clickAll(["#tab", "#copy", "#next"]);
+        await current.flushNow();
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+      },
+      LONG
+    );
+
+    it(
       "stays quiet on live regions, popups, focus moves and wired errors",
       async () => {
         const current = await run(

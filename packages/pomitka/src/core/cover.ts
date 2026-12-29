@@ -1008,6 +1008,62 @@ const glazesOf = (host: Element, ctx: RuleContext): Glaze[] => {
     : fores.map((fore) => ({ by, el: host, fore }));
 };
 
+const canScroll = (el: Element): boolean =>
+  el.scrollHeight > el.clientHeight + SLACK ||
+  el.scrollWidth > el.clientWidth + SLACK;
+
+const insideRest = (el: Element): boolean => {
+  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
+    if (!viewportFlow(at) && scrolls(getComputedStyle(at)) && canScroll(at)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const coversPage = (r: DOMRect, ctx: RuleContext): boolean => {
+  const page = DOC.documentElement(document);
+  const left = r.left + scrollX;
+  const top = r.top + scrollY;
+
+  return (
+    fillsView(r, ctx) &&
+    left <= SLACK &&
+    top <= SLACK &&
+    left + r.width >= page.scrollWidth - SLACK &&
+    top + r.height >= page.scrollHeight - SLACK
+  );
+};
+
+const sheetsOf = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  pinned: Element | null,
+  ctx: RuleContext
+): Glaze[] => {
+  if (
+    pinned !== null ||
+    s.position !== "absolute" ||
+    s.pointerEvents === "none" ||
+    s.mixBlendMode !== "normal" ||
+    !sheer(s) ||
+    !coversPage(el.getBoundingClientRect(), ctx) ||
+    !dims(el, s) ||
+    strengthOf(el) < SHADE ||
+    cutUpTo(el, el, ctx) ||
+    !insideRest(el)
+  ) {
+    return [];
+  }
+
+  const by = speakerFor(el);
+
+  return by === null || ctx.audits?.(by) === false
+    ? []
+    : [{ by, el, fore: null }];
+};
+
 const veilsView = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -2512,6 +2568,8 @@ const visit = (
   if (!pinnedHere) {
     index.glazes.push(...glazesOf(el, ctx));
   }
+
+  index.glazes.push(...sheetsOf(el, s, pinned, ctx));
 
   const inner = !pinnedHere && scrolls(s) && !viewportFlow(el);
 
@@ -6646,17 +6704,41 @@ const stillDims = (veil: Glaze): boolean => {
   );
 };
 
+const hidesAll = (style: CSSStyleDeclaration, tag: string): boolean =>
+  Number(style.opacity) === 1 &&
+  (parseColor(style.backgroundColor)?.rgba.a === 1 ||
+    style.backgroundImage.includes("url(") ||
+    MEDIA.has(tag));
+
+const floorsOf = (veil: Glaze, ctx: RuleContext): readonly Element[] =>
+  veil.fore === null && getComputedStyle(veil.el).position === "absolute"
+    ? indexOf(ctx).paints.flatMap(({ el, style }) =>
+        hidesAll(style, tagOf(el)) &&
+        coversPage(el.getBoundingClientRect(), ctx) &&
+        paintsAbove(veil.el, el)
+          ? [el]
+          : []
+      )
+    : [];
+
 const dimsWords = (veil: Glaze, ctx: RuleContext): boolean => {
   if (matchesOf(veil.el, TOP_LAYER)) {
     return true;
   }
+
+  const floors = floorsOf(veil, ctx);
 
   for (const crowd of crowdsOn(ctx)) {
     const reached = [crowd[0], crowd.at(-1)].some(
       (el) => el !== undefined && glazed(veil, el)
     );
     const text = reached
-      ? crowd.find((el) => glazed(veil, el) && onView(el))
+      ? crowd.find(
+          (el) =>
+            glazed(veil, el) &&
+            onView(el) &&
+            !floors.some((floor) => paintsAbove(floor, el))
+        )
       : undefined;
 
     if (text !== undefined) {
