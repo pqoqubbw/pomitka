@@ -258,6 +258,37 @@ describe("contrast reflects the resting state", () => {
     expect(snapshot(engine)).toStrictEqual(["plain:certain"]);
   });
 
+  it("judges a header again when a click opens it under the pointer (ng-bootstrap.github.io)", async () => {
+    await parkPointer();
+
+    document.body.innerHTML = `<style>
+      #header { padding: 20px; background: #cfe2ff; transition: background-color 0.05s }
+      #header.closed { background: #fff }
+      #header:hover { z-index: 2; cursor: pointer }
+      button { border: 0; background: none; font: 16px/24px sans-serif; color: #dc3545 }
+      button:hover { text-decoration: underline }
+    </style>
+    <div id="header" class="closed"><button id="toggle" type="button">Toggle</button><button id="all" type="button">Collapse all</button></div>`;
+
+    byId("toggle").addEventListener("click", () => {
+      byId("header").classList.toggle("closed");
+    });
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+    await userEvent.click(byId("toggle"));
+
+    await expect
+      .poll(() => snapshot(engine))
+      .toStrictEqual(["all:certain", "toggle:certain"]);
+
+    await userEvent.click(byId("toggle"));
+
+    await expect.poll(() => snapshot(engine)).toStrictEqual([]);
+  });
+
   it("doesn't count a focus ring that reaches the words beside a link", async () => {
     document.body.innerHTML = `
       <style>#policy:focus { outline: 2px solid #6f33b7; outline-offset: 2px; }</style>

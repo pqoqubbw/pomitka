@@ -24,8 +24,14 @@ const HOVERABLE =
 
 const SCRIPTED = ["data-hover", "data-hovered", "data-highlighted"] as const;
 
+const COLORLESS =
+  /^(?:z-index|cursor|will-change|touch-action|pointer-events|(?:-webkit-)?user-select|transition-.+|text-decoration-.+|text-underline-.+)$/u;
+
+const recolors = ({ style }: CssEntry): boolean =>
+  style === null || [...style].some((name) => !COLORLESS.test(name));
+
 const hoverEntry = (entry: CssEntry): boolean =>
-  HOVER.test(entry.selector.replace(NEGATED, ""));
+  HOVER.test(entry.selector.replace(NEGATED, "")) && recolors(entry);
 
 const liveSelector = (entry: CssEntry): string =>
   entry.selector.replace(PSEUDO_ELEMENT, "");
