@@ -1688,12 +1688,29 @@ describe("pages seen without an element registry", () => {
     [
       "two tiles take turns behind it",
       "@keyframes tile { to { transform: translateX(-100%); } } a::after { left: 100%; }",
+      [0, 300_000, 500_000, 999_000],
     ],
     [
       "the layer swings inside a scaled button",
       "@keyframes tile { from { transform: translateX(-42%); } to { transform: translateX(42%); } } a { padding: 12px 700px; } section { transform: scale(0.4); transform-origin: 0 0; } a::after { display: none; }",
+      [0, 300_000, 500_000, 999_000],
     ],
-  ])("never fails a label for certain while %s", async (_, css) => {
+    [
+      "the layer behind it stretches from one side",
+      "@keyframes tile { 0%, 100% { left: -100%; } 50% { left: 0; } } a::before { inset: 0; width: auto; } a::after { display: none; }",
+      [0, 300_000, 500_000, 999_000],
+    ],
+    [
+      "two bands cross half a loop apart",
+      "@keyframes tile { from { transform: translateX(-100%); } to { transform: translateX(100%); } } a::after { animation-delay: -500s; }",
+      [0, 300_000, 500_000, 999_000],
+    ],
+    [
+      "the layer behind it stops there for most of the loop",
+      "@keyframes tile { 0% { transform: translateX(-101%); } 10%, 90% { transform: translateX(0); } 100% { transform: translateX(101%); } } a::after { display: none; }",
+      [300_000, 500_000, 800_000],
+    ],
+  ])("never fails a label for certain while %s", async (_, css, moments) => {
     document.body.innerHTML = `
       <style>
         a { position: relative; isolation: isolate; overflow: hidden; display: inline-block; padding: 12px 24px; background: #ddd; color: #fff; font: 700 16px/24px Arial; }
@@ -1704,7 +1721,7 @@ describe("pages seen without an element registry", () => {
 
     const seen: string[] = [];
 
-    for (const at of [0, 300_000, 500_000, 999_000]) {
+    for (const at of moments) {
       for (const tile of document.getAnimations()) {
         tile.currentTime = at;
       }

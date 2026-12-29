@@ -4915,6 +4915,15 @@ const RIDES: ReadonlySet<string> = new Set([
   "opacity",
 ]);
 
+const touchesFar = (
+  { bottom, left, right, top }: CSSStyleDeclaration,
+  paths: readonly string[]
+): boolean =>
+  (paths.includes("left") && right === "0px") ||
+  (paths.includes("right") && left === "0px") ||
+  (paths.includes("top") && bottom === "0px") ||
+  (paths.includes("bottom") && top === "0px");
+
 const nudgeAt = (
   keys: Keys,
   style: CSSStyleDeclaration,
@@ -4958,7 +4967,11 @@ const loopOf = (
     [
       ...argsOfList(style.animationTimingFunction),
       ...frames.map(({ easing }) => easing),
-    ].every((easing) => typeof easing !== "string" || calm(easing))
+    ].every(
+      (easing) =>
+        typeof easing !== "string" ||
+        (calm(easing) && !easing.startsWith("step"))
+    )
     ? frames
     : [];
 };
@@ -4982,23 +4995,33 @@ const leavesHost = (
     visibleShadow(style.boxShadow) ||
     outlines(style) ||
     !(host instanceof HTMLElement) ||
+    matchesOf(host, "html, body") ||
     !clipsAll(host) ||
     holderOf(host, "absolute") !== host
   ) {
     return false;
   }
 
+  const twin = pseudo === "::after" ? "::before" : "::after";
   const frames = loopOf(host, style, pseudo);
   const paths = [...CARRIED].filter((name) =>
     frames.some((keys) => name in keys)
   );
   const box = new DOMRect(0, 0, host.clientWidth, host.clientHeight);
 
-  if (paths.length === 0 || box.width === 0) {
+  const base = pseudoBox(new DOMRect(), style);
+
+  if (
+    paths.length === 0 ||
+    box.width * box.height === 0 ||
+    touchesFar(style, paths) ||
+    (base.width >= box.width &&
+      base.height >= box.height &&
+      loopOf(host, getComputedStyle(host, twin), twin).length > 0)
+  ) {
     return false;
   }
 
-  const base = pseudoBox(new DOMRect(), style);
   const size = sizeOfPseudo(style);
   const haze = filterSpill(style.filter).by;
 
@@ -5027,8 +5050,21 @@ const leavesHost = (
     );
   };
 
-  return [0, 1].every((end) =>
-    frames.some((keys) => keys.computedOffset === end && clearAt(keys))
+  const lingers = frames.some((keys, at) => {
+    const next = frames[at + 1];
+
+    return (
+      next !== undefined &&
+      paths.every((name) => keys[name] === next[name]) &&
+      !clearAt(keys)
+    );
+  });
+
+  return (
+    !lingers &&
+    [0, 1].every((end) =>
+      frames.some((keys) => keys.computedOffset === end && clearAt(keys))
+    )
   );
 };
 
