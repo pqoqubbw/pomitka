@@ -79,7 +79,7 @@ const FIXTURE = `
     <table><tr aria-selected="true"><th aria-sort="none">h</th></tr></table>
     <input type="range" aria-orientation="vertical" aria-valuetext="low">
     <div role="none" aria-checked="true">x</div>
-    <header aria-expanded="false">x</header>
+    <header aria-expanded="false" data-expect="aria-allowed:review">x</header>
     <x-thing aria-checked="true">x</x-thing>
     <div role="button" aria-sort="" style="display: none"></div>
     <div aria-hidden="true"><div aria-checked="true">x</div></div>

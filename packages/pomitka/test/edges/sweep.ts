@@ -93,6 +93,25 @@ const ACT_5C01EA =
   "ACT 5c01ea: 'assessing the value of the attribute is out of scope', so a false value still counts, but its failed examples (aria-sort=\"\" on button, aria-orientation on audio) have no false value";
 
 const ARIA_ALLOWED: EdgeCase[] = [
+  edge(
+    "expanded state on tags that are generic where they stand (sura.co)",
+    '<section id="a" aria-expanded="true"><button>Open</button></section><article><header id="b" aria-expanded="true">x</header><footer id="c" aria-selected="true">x</footer></article><section id="d" aria-expanded="false">x</section>',
+    { "#a": "certain", "#b": "certain", "#c": "certain", "#d": "review" },
+    "ARIA in HTML: a section without a name and a header or footer inside sectioning content are generic, and ARIA 1.2 gives generic only global attributes"
+  ),
+  edge(
+    "expanded state on tags that are landmarks",
+    '<section id="a" aria-label="Plans" aria-expanded="true">x</section><section id="b" title="Plans" aria-expanded="true">x</section><header id="c" aria-expanded="true">x</header><footer id="d" aria-expanded="true">x</footer><aside id="e" aria-expanded="true">x</aside><form id="f" aria-expanded="true"></form>',
+    {
+      "#a": "none",
+      "#b": "none",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+      "#f": "none",
+    },
+    "older ARIA versions let landmarks take aria-expanded"
+  ),
   {
     expect: {
       "#a": "certain",
