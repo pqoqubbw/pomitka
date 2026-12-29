@@ -2237,6 +2237,46 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
     why: "the box paints #666, 5.7:1, which no color of its own tells",
   },
   {
+    expect: { "#t": "none" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#e2e1de" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg><svg viewBox="0 0 24 24" fill="#eb5e41" style="clip-path:inset(0)"><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
+    ),
+    name: "ark-ui.com star with a dark star over a pale one",
+    why: "the star on top is 3.6:1 on white",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#e2e1de" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg><svg viewBox="0 0 24 24" fill="#eb5e41" style="clip-path:inset(0 50% 0 0)"><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
+    ),
+    name: "a star whose dark copy is cut in half",
+    why: "half of the star shows the pale copy",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#eb5e41" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg><svg viewBox="0 0 24 24" fill="#e2e1de" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
+    ),
+    name: "a pale star over a dark one",
+    why: "the star on top is 1.31:1 and hides the dark one",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}#t{background:#f5f5f5}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#5f5f5f" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
+    ),
+    name: "bits-ui.com toolbar radio with a pale fill and a dark icon",
+    why: "the icon is 5.7:1 on the fill, which is enough to find the control",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}#t{background:#f5f5f5}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#ccc" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
+    ),
+    name: "a radio with a pale fill and a pale icon",
+    why: "neither the fill nor the icon reaches 3:1",
+  },
+  {
     expect: { "#t": "certain" },
     html: page(
       `<style>#t{all:unset;display:inline-flex;}#t>div{box-sizing:border-box;display:flex;width:16px;height:16px;border-radius:99px;border:1px solid #d1d5db;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.05)}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><div></div></button>`
@@ -2310,7 +2350,7 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
 
 const FACES: EdgeCase[] = [
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "none" },
     html: page(
       `<div role="radiogroup" aria-label="Theme"><input type="radio" id="t" name="theme" style="appearance:none;position:absolute;width:1px;height:1px;margin:-1px;opacity:0"><label for="t" style="display:inline-block;width:32px;height:32px;box-sizing:border-box;border:1px solid #eee;border-radius:16px"><span style="display:block;color:#222">${SOLID}</span></label></div>`
     ),

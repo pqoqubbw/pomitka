@@ -131,6 +131,7 @@ type Content =
   | { kind: "text" }
   | { kind: "other" }
   | { kind: "graphic"; graphic: Graphic }
+  | { kind: "many"; graphics: readonly Graphic[] }
   | { kind: "empty" };
 
 type Target = {
@@ -545,7 +546,7 @@ const contentOf = (control: Element, ctx: RuleContext): Content => {
     graphics.length > 1 ? shownDrawings(graphics, control) : graphics;
 
   if (drawn.length > 1) {
-    return { kind: "other" };
+    return { graphics: drawn, kind: "many" };
   }
 
   const [graphic] = drawn;
@@ -4012,6 +4013,65 @@ const skinOf = (visual: Element, ctx: RuleContext): Element | null => {
     : null;
 };
 
+const UNCUT_PATHS = new Set(["none", "inset(0px)"]);
+
+const showsWhole = (mark: Element, stop: Element): boolean => {
+  const rect = mark.getBoundingClientRect();
+
+  return [mark, ...ancestry(mark, stop)].every((at) => {
+    const style = getComputedStyle(at);
+
+    return (
+      UNCUT_PATHS.has(style.clipPath) &&
+      ["", "none"].includes(style.maskImage) &&
+      Number(style.opacity) === 1 &&
+      (style.overflowX === "visible" ||
+        at === mark ||
+        holdsBox(at.getBoundingClientRect(), rect))
+    );
+  });
+};
+
+const graphicsIn = (content: Content): readonly Graphic[] => {
+  if (content.kind === "many") {
+    return content.graphics;
+  }
+
+  return content.kind === "graphic" ? [content.graphic] : [];
+};
+
+const markClears = (
+  owner: Element,
+  visual: Element,
+  graphics: readonly Graphic[],
+  ctx: RuleContext
+): boolean => {
+  const top = graphics.at(-1);
+
+  if (
+    top === undefined ||
+    top.pseudo !== null ||
+    !showsWhole(top.el, visual) ||
+    graphics.some(
+      ({ el, pseudo }) =>
+        el !== top.el && (pseudo !== null || !paintsBefore(el, top.el))
+    )
+  ) {
+    return false;
+  }
+
+  const { height, width } = top.el.getBoundingClientRect();
+  const paint = paintOf(top, ctx);
+
+  return (
+    Math.min(height, width) >= ICON_MIN &&
+    paint !== null &&
+    paint.color !== null &&
+    paint.reasons.length === 0 &&
+    iconFinding(owner, visual, top, "box", ctx) === null
+  );
+};
+
 const choiceFinding = (
   owner: Element,
   visual: Element,
@@ -4041,9 +4101,17 @@ const choiceFinding = (
     return isChecked(owner) ? markFinding(owner, visual, ctx) : null;
   }
 
-  if (best === null) {
-    const content = contentOf(visual, ctx);
+  const content = contentOf(visual, ctx);
 
+  if (
+    shapeOf(rect, role) === "box" &&
+    (best !== null || content.kind === "many") &&
+    markClears(owner, visual, graphicsIn(content), ctx)
+  ) {
+    return null;
+  }
+
+  if (best === null) {
     if (content.kind === "graphic") {
       const { graphic } = content;
       const found = onShell(owner, visual, graphic, worst, ctx);

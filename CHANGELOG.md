@@ -234,7 +234,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` counts a slider as one target with its track, as the note to WCAG 2.5.8 says. A tiny handle in a large color panel is fine, and a handle on a thin track gets a question.
 - `target` asks about small up and down buttons beside a text field with a number keyboard, as it does beside a number field. Typing in the field does the same.
 - `contrast` asks once about code under a fade when a button sits on the fade too. The code previews of tremor.so got about 65 questions each.
-- `non-text-contrast` judges a checkbox, radio button or switch that its only child draws.
+- `non-text-contrast` judges a checkbox, radio button or switch that its only child draws, and passes a radio button or a rating star whose own icon is clear. It asked about each filled star of Ark UI and Chakra UI and each selected radio button of MUI.
 
 ## 0.0.4 (2026-12-26)
 
