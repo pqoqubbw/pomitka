@@ -30,7 +30,7 @@ const ALL: readonly Suites[] = [
   SWEEP,
 ];
 
-type Skip = Required<Pick<Fixture, "skip" | "why">>;
+type Skip = Pick<Fixture, "skip" | "skipFresh"> & { why: string };
 
 const SKIPS: Readonly<Record<string, Skip>> = {
   "contrast-media contrast: text that a photo not loaded yet cannot reach": {
@@ -43,8 +43,8 @@ const SKIPS: Readonly<Record<string, Skip>> = {
   },
   "page placeholder-contrast: search field in a header under the scrim of an open menu":
     {
-      skip: ["scroll"],
-      why: "a check that starts further down compares the fixed scrim with the field where it has scrolled to, off the screen",
+      skipFresh: true,
+      why: "known bug: a check that starts further down compares the fixed scrim with the field where it has scrolled to, off the screen, and calls it certain",
     },
 };
 

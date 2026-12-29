@@ -206,6 +206,15 @@ describe("pinned layers and moving cards on real sites", () => {
       }
     }
 
+    run?.pause();
+    running.rescan();
+    await nextFrame();
+    await running.flushNow();
+
+    expect(
+      [...running.issues.values()].filter(({ tier }) => tier === "review")
+    ).toStrictEqual([]);
+
     expect(
       [...new Set(seen.map((tiers) => tiers.join(" ")))].toSorted()
     ).toStrictEqual(["certain", "none", "none certain"]);

@@ -2275,6 +2275,11 @@ const squeezedOut = (link: Element, ctx: RuleContext): boolean => {
   return false;
 };
 
+const unfolding = (link: Element, ctx: RuleContext): boolean =>
+  pinOf(link, ctx)
+    ?.getAnimations({ subtree: true })
+    .some(({ playState }) => playState === "running") === true;
+
 const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
   const { links, twins } = foldsOf(ctx);
   const twin = twins.get(t.el);
@@ -2300,7 +2305,10 @@ const foldedAway = (t: Entry, href: string, ctx: RuleContext): Same => {
     return "no";
   }
 
-  if (fold.state === "open" && window.scrollY <= fold.y) {
+  if (
+    window.scrollY <= fold.y &&
+    (fold.state === "open" || !unfolding(link, ctx))
+  ) {
     fold.state = "closed";
   }
 

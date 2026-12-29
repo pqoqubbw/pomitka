@@ -750,6 +750,41 @@ describe("targets", () => {
     expect(seen).toStrictEqual([true, false, true]);
   });
 
+  it.each(["display: none", "height: 0; overflow: hidden"])(
+    "fails a small link at the top once a menu that was open there closes further down with %s",
+    async (css) => {
+      document.body.innerHTML = `
+        <style>
+          header { position: fixed; top: 0; left: 0; right: 0; height: 60px; background: #fff }
+          header a { display: block; width: 90px; height: 40px }
+          .closed nav { ${css} }
+        </style>
+        <header><nav><a href="/Alpha">Shop</a></nav></header>
+        <main style="padding: 100px 0 3000px">${DRAWER_LINKS}</main>
+      `;
+
+      engine = await audit("aa", [target]);
+
+      const small = document.querySelector('main a[href="/Alpha"]');
+      const failed = (): boolean =>
+        [...(engine?.issues.values() ?? [])].some(({ el }) => el === small);
+      const seen = [failed()];
+
+      window.scrollTo(0, 500);
+      document.querySelector("header")?.classList.add("closed");
+      await engine.flushNow();
+
+      for (const y of [800, 0]) {
+        window.scrollTo(0, y);
+        document.querySelector("main")?.append(document.createElement("a"));
+        await engine.flushNow();
+        seen.push(failed());
+      }
+
+      expect(seen).toStrictEqual([false, false, true]);
+    }
+  );
+
   it.each([
     [
       "a skip link to the same page waits above the screen",
