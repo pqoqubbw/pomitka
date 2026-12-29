@@ -35,21 +35,25 @@ const chart = (
   color: string,
   verdict: string,
   spot: string,
-  defs = ""
+  defs = "",
+  look = ""
 ): string => `
   <div style="padding: 200px 0 0 200px; background: #fff">
     <p style="${TYPE}; color: ${color}" ${verdict}>Steven</p>
     <div style="position: relative; width: 62px">
-      <svg width="62" height="22" stroke="#00b67a" style="display: inline-block; overflow: visible">${defs}
+      <svg width="62" height="22" stroke="#00b67a" style="display: inline-block; overflow: visible; ${look}">${defs}
         <path d="M0 11L62 11"></path>${spot}
       </svg>
     </div>
   </div>`;
 
-const cursor = (at: string): string =>
-  `<circle ${at} r="3" style="mix-blend-mode: multiply; filter: drop-shadow(#007bff 0 0 4px)"></circle>`;
+const cursor = (at: string, move = ""): string =>
+  `<circle ${at} r="3" style="mix-blend-mode: multiply; filter: drop-shadow(#007bff 0 0 4px); ${move}"></circle>`;
 
 const FAR = cursor('cx="-180" cy="-180"');
+
+const SWING =
+  "<style>@keyframes swing { from { transform: translateY(-140px); } to { transform: translateY(40px); } }</style>";
 
 const SHIFT =
   '<filter id="shift" x="-200%" y="-200%" width="500%" height="500%"><feOffset dy="60"></feOffset></filter>';
@@ -93,6 +97,31 @@ const CASES: Record<string, string> = {
     UNSURE,
     '<path d="M-10 -40L-9 -40" stroke="#000" marker-start="url(#tip)"></path>',
     TIP
+  ),
+  "a far reference whose target paints over the text counts": chart(
+    "#fff",
+    UNSURE,
+    '<use href="#band"></use>',
+    `${SHIFT}<defs><g id="band" filter="url(#shift)"><rect x="-20" y="-100" width="160" height="50"></rect></g></defs>`
+  ),
+  "a far cursor that swings over the text counts": chart(
+    "#000",
+    UNSURE,
+    cursor('cx="20" cy="-20"', "animation: swing 60s linear"),
+    SWING
+  ),
+  "a far cursor that pulses in place does not count": chart(
+    "#000",
+    PASSES,
+    cursor('cx="-180" cy="-180"', "animation: pulse 2s infinite"),
+    "<style>@keyframes pulse { to { filter: drop-shadow(#007bff 0 0 10px); } }</style>"
+  ),
+  "a filter on the chart itself that moves a far part counts": chart(
+    "#fff",
+    UNSURE,
+    '<rect x="-20" y="-100" width="160" height="50"></rect>',
+    SHIFT,
+    "filter: url(#shift)"
   ),
 };
 

@@ -608,22 +608,72 @@ const boxAround = ([first = new DOMRect(), ...rest]: DOMRect[]): DOMRect => {
 
 const MAX_LOOSE = 8;
 
+const STEADY: ReadonlySet<string> = new Set([
+  "color",
+  "composite",
+  "computedOffset",
+  "easing",
+  "fill",
+  "fillOpacity",
+  "filter",
+  "offset",
+  "opacity",
+  "stroke",
+  "strokeOpacity",
+]);
+
+const TIMED: ReadonlySet<string> = new Set([
+  "animate",
+  "animateMotion",
+  "animateTransform",
+  "set",
+]);
+
+const hazeOn = (el: Element): number | null => {
+  const filters = [getComputedStyle(el).filter];
+
+  if ([...el.children].some((child) => TIMED.has(tagOf(child)))) {
+    return null;
+  }
+
+  for (const { effect } of playingOn(el)) {
+    for (const frame of effect instanceof KeyframeEffect
+      ? effect.getKeyframes()
+      : []) {
+      if (Object.keys(frame).some((key) => !STEADY.has(key))) {
+        return null;
+      }
+
+      filters.push(String(frame.filter ?? ""));
+    }
+  }
+
+  return filters.some((filter) => filter.includes("url("))
+    ? null
+    : Math.max(...filters.map((filter) => filterSpill(filter).by)) *
+        Math.max(1, scaleOf(el));
+};
+
 const hazeAround = (part: Element, svg: Element): number | null => {
   const style = getComputedStyle(part);
   let by = 0;
 
-  if (TIPS.some((name) => MARKED.test(style.getPropertyValue(name)))) {
+  if (
+    tagOf(part) === "use" ||
+    getComputedStyle(svg).filter.includes("url(") ||
+    TIPS.some((name) => MARKED.test(style.getPropertyValue(name)))
+  ) {
     return null;
   }
 
   for (let at: Element | null = part; at && at !== svg; at = at.parentElement) {
-    const { filter } = getComputedStyle(at);
+    const haze = hazeOn(at);
 
-    if (filter.includes("url(")) {
+    if (haze === null) {
       return null;
     }
 
-    by += filterSpill(filter).by * Math.max(1, scaleOf(at));
+    by += haze;
   }
 
   return by;
@@ -660,7 +710,10 @@ const drawnBoxes = (el: Element): DOMRect[] => {
 
     if (pad > 1 || !staysIn(box, own)) {
       const reach = growBox(box, pad);
-      const haze = missesBox(reach, main) ? hazeAround(part, el) : null;
+      const haze =
+        loose.length <= MAX_LOOSE && missesBox(reach, main)
+          ? hazeAround(part, el)
+          : null;
 
       if (haze === null) {
         main = joinBoxes(main, reach);
