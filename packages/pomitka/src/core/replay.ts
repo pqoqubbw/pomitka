@@ -1,5 +1,6 @@
 import type { RuleContext } from "../types";
 import { playingOn } from "./animated";
+import { nudged, wakeOnLoad, wakeOnShown } from "./awaited";
 import { backdropIn, rangeIn } from "./backdrop";
 import type { Layer } from "./backdrop";
 import {
@@ -9746,26 +9747,6 @@ const build = (scene: Scene, painters: Map<Element, boolean>): boolean => {
 
 const WAKING = new WeakSet<Element>();
 
-const again = (el: Element, ctx: RuleContext): void => {
-  if (el.isConnected) {
-    if (ctx.recheck === undefined) {
-      ctx.rescan?.();
-    } else {
-      ctx.recheck(el);
-    }
-  }
-};
-
-const nudged = (el: Element, ctx: RuleContext): boolean => {
-  try {
-    again(el, ctx);
-
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 const STIR_MS = 3000;
 
 const STIR_HOLD = 5000;
@@ -9841,59 +9822,6 @@ const brief = (el: Element, stirs: readonly Animation[]): boolean => {
   }
 
   return true;
-};
-
-const LOADING = new WeakMap<Element, Map<Element, WeakRef<RuleContext>>>();
-
-const LOADS = ["load", "error"];
-
-const SHOWS = ["contentvisibilityautostatechange"];
-
-const wakeOn = (
-  from: Element,
-  names: readonly string[],
-  el: Element,
-  ctx: RuleContext
-): void => {
-  const waiting = LOADING.get(from);
-
-  if (waiting !== undefined) {
-    waiting.set(el, new WeakRef(ctx));
-
-    return;
-  }
-
-  const texts = new Map([[el, new WeakRef(ctx)]]);
-
-  const wake = (): void => {
-    for (const name of names) {
-      from.removeEventListener(name, wake);
-    }
-
-    LOADING.delete(from);
-
-    for (const [text, asked] of texts) {
-      const live = asked.deref();
-
-      if (live !== undefined) {
-        nudged(text, live);
-      }
-    }
-  };
-
-  LOADING.set(from, texts);
-
-  for (const name of names) {
-    from.addEventListener(name, wake);
-  }
-};
-
-const wakeOnShown = (section: Element, el: Element, ctx: RuleContext): void => {
-  wakeOn(section, SHOWS, el, ctx);
-};
-
-const wakeOnLoad = (img: Element, el: Element, ctx: RuleContext): void => {
-  wakeOn(img, LOADS, el, ctx);
 };
 
 const UNRESTED: { el: WeakRef<Element>; ctx: WeakRef<RuleContext> }[] = [];
@@ -12531,11 +12459,8 @@ export type { Outcome, Spot, Witness };
 export {
   atRest,
   clearScene,
-  nudged,
   SCENE,
   wakeAtRest,
-  wakeOnLoad,
-  wakeOnShown,
   RESTLESS_HOLD,
   RESTLESS_MS,
   RESTLESS_TRIES,

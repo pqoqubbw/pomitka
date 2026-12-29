@@ -1,4 +1,5 @@
 import { accessibleName } from "../core/accname";
+import { wakeLeft } from "../core/awaited";
 import { tick } from "../core/clock";
 import { joinCopies } from "../core/copies";
 import {
@@ -4667,6 +4668,8 @@ const createEngine = (options: EngineOptions): Engine => {
     for (const record of records) {
       onRecord(record, moves);
     }
+
+    wakeLeft(records);
   };
 
   let queued: MutationRecord[] = [];

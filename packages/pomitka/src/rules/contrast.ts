@@ -1,5 +1,6 @@
 import { buttonText } from "../core/accname";
 import { playingOn } from "../core/animated";
+import { wakeOnLoad, wakeOnShown } from "../core/awaited";
 import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
 import { clipsAway } from "../core/clip";
@@ -290,8 +291,6 @@ import {
   glidesOver,
   turnedRange,
   wakeAtRest,
-  wakeOnLoad,
-  wakeOnShown,
 } from "../core/replay";
 import type { Outcome, Spot, Witness } from "../core/replay";
 import {
@@ -18002,17 +18001,21 @@ const heightSet = (el: Element): boolean =>
   PIXELS.test(String(el.computedStyleMap().get("height")));
 
 const holdsSize = (el: Element): boolean => {
-  const { overflowY, position } = getComputedStyle(el);
+  const { maxHeight, overflowY, position } = getComputedStyle(el);
 
-  return OUT_OF_FLOW.has(position) || SCROLLING.has(overflowY) || heightSet(el);
+  return (
+    OUT_OF_FLOW.has(position) ||
+    heightSet(el) ||
+    (overflowY !== "visible" && leadingNumber(maxHeight) === 0)
+  );
 };
 
-const mayGrow = (img: Element): boolean => {
+const mayGrow = (img: Element): img is HTMLImageElement => {
   if (
     !(img instanceof HTMLImageElement) ||
-    img.complete ||
+    img.naturalWidth > 0 ||
     img.getClientRects().length === 0 ||
-    img.getBoundingClientRect().height > 1
+    (typeof img.computedStyleMap !== "function" && img.height > 1)
   ) {
     return false;
   }
@@ -18036,20 +18039,66 @@ const pushes = (img: Element, box: Element): boolean => {
   return true;
 };
 
-const growingIn = (root: Node, ctx: RuleContext): readonly Element[] =>
-  unloadedIn(root, ctx).filter(mayGrow);
+const newGrowing = (): Map<Node, readonly HTMLImageElement[]> => new Map();
+
+const growingIn = (
+  root: Node,
+  ctx: RuleContext
+): readonly HTMLImageElement[] => {
+  const known = ctx.pass("contrast:growing", newGrowing);
+  const growing =
+    known.get(root) ?? unloadedIn(root, ctx).filter((img) => mayGrow(img));
+
+  known.set(root, growing);
+
+  return growing;
+};
+
+const pushersOf = (
+  box: Element,
+  root: Node,
+  ctx: RuleContext
+): readonly HTMLImageElement[] => {
+  const known = ctx.pass("contrast:pushers", newGrowing);
+  const pushers =
+    known.get(box) ??
+    growingIn(root, ctx).filter(
+      (img) => (holdsFlat(box, img) || growsWith(box, img)) && pushes(img, box)
+    );
+
+  known.set(box, pushers);
+
+  return pushers;
+};
+
+const pusherOf = (
+  el: Element,
+  boxes: readonly Element[],
+  ctx: RuleContext
+): Element | null => {
+  const root = el.getRootNode();
+
+  for (const box of boxes) {
+    const pusher = pushersOf(box, root, ctx).find(
+      (img) => !heightSet(box) || precedes(img, el)
+    );
+
+    if (pusher !== undefined) {
+      return pusher;
+    }
+  }
+
+  return null;
+};
 
 type Later = { beside: boolean; sections: readonly Element[] };
 
 const NOT_LATER: Later = { beside: false, sections: [] };
 
 const movedBy = (el: Element, ctx: RuleContext): Later => {
-  const unlaid = [
-    ...unlaidIn(ctx).filter((section) => !holdsFlat(section, el)),
-    ...growingIn(el.getRootNode(), ctx),
-  ];
+  const unlaid = unlaidIn(ctx).filter((section) => !holdsFlat(section, el));
 
-  if (unlaid.length === 0) {
+  if (unlaid.length === 0 && growingIn(el.getRootNode(), ctx).length === 0) {
     return NOT_LATER;
   }
 
@@ -18067,18 +18116,20 @@ const movedBy = (el: Element, ctx: RuleContext): Later => {
     }
   }
 
-  const movesIn = (boxes: readonly Element[]): Element[] =>
-    unlaid.filter((section) =>
-      boxes.some(
-        (box) =>
-          (holdsFlat(box, section) || growsWith(box, section)) &&
-          (section.localName !== "img" || pushes(section, box))
-      )
+  const movesIn = (boxes: readonly Element[]): Element[] => {
+    const moving: Element[] = unlaid.filter((section) =>
+      boxes.some((box) => holdsFlat(box, section) || growsWith(box, section))
     );
+    const pusher = pusherOf(el, boxes, ctx);
+
+    return pusher === null ? moving : [...moving, pusher];
+  };
+
+  const near = movesIn(beside);
 
   return {
-    beside: movesIn(beside).length > 0,
-    sections: movesIn([...beside, ...picturesOf(el, ctx)]),
+    beside: near.length > 0,
+    sections: [...near, ...movesIn(picturesOf(el, ctx))],
   };
 };
 
