@@ -542,6 +542,30 @@ const NAME: EdgeCase[] = [
     "a title or a description is announced, VoiceOver reads U+F8FF as Apple, and longer runs may be a script set in private use characters"
   ),
   edge(
+    "fields labeled by an icon that also have a title or a placeholder",
+    '<style>.i::before{content:"\\f002"}</style><label for="a"><i class="i"></i></label><input id="a" type="search" placeholder="Search products"><label for="b"><i class="i"></i></label><input id="b" title="Search"><label for="c"><i class="i"></i></label><select id="c" title="Currency"><option>EUR</option></select>',
+    { "#a": "review", "#b": "review", "#c": "review" },
+    "browsers expose the title as a description and may read the placeholder"
+  ),
+  edge(
+    "links with an icon font glyph beside a picture that has not loaded",
+    '<style>.i::before{content:"\\e001"}</style><a id="a" href="/v"><img alt="Film trailer" loading="lazy" style="visibility:hidden"><i class="i"></i></a><a id="b" href="/w"><div class="lazy" style="width:100px;height:50px"></div><i class="i"></i></a>',
+    { "#a": "review", "#b": "review" },
+    "the picture may name the link once it arrives"
+  ),
+  edge(
+    "private use character written straight into the button",
+    '<button id="a">&#xf002;</button><a id="b" href="/x">&#xf002;</a><button id="c">&#xf002; Search</button><button id="d">&#xf002;<span>Search</span></button><a id="e" href="/y">&#xf002;<img alt="Search" src="x.png"></a>',
+    {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+    },
+    "the same glyph says the same nothing as one drawn by a stylesheet"
+  ),
+  edge(
     "primeng.dev dialog host that is empty while the dialog is closed",
     '<p-dialog id="a" role="alertdialog"></p-dialog><div id="b" role="dialog"><p>Saved</p></div><div id="c" role="dialog" style="width:200px;height:80px"></div>',
     { "#a": "none", "#b": "review", "#c": "review" },
@@ -2119,6 +2143,12 @@ const NESTED: EdgeCase[] = [
     '<a id="a" href="/x">Lamp <span role="button" tabindex="-1">Save</span></a><a id="b" href="/y">Shoe <button tabindex="-1">Save</button></a><a id="c" href="/z">Hat <span role="option" tabindex="-1">Red</span></a>',
     { "#a": "review", "#b": "review", "#c": "review" },
     "a role or a native button still makes the inner element a control"
+  ),
+  edge(
+    "players and lists kept out of the tab order",
+    '<a id="a" href="/x"><video controls tabindex="-1" width="80" height="40"></video></a><a id="b" href="/y">Size <span role="listbox" tabindex="-1">M</span></a><a id="c" href="/z"><video tabindex="-1" width="80" height="40"></video></a>',
+    { "#a": "review", "#b": "review", "#c": "none" },
+    "HTML treats a player with controls as interactive, and a listbox takes keys"
   ),
   edge(
     "hidden outer",

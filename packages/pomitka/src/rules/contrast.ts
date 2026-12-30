@@ -7892,6 +7892,16 @@ const disabledAt = (el: Element): Element | null => {
   return null;
 };
 
+const LIVE_CONTROL =
+  'a[href], button, input, select, textarea, [role="button"], [role="link"], [role="option"], [role="menuitem"], [role="tab"]';
+
+const offHost = (el: Element): Element | null => {
+  const off = disabledAt(el);
+  const control = off === null ? null : closestOf(el, LIVE_CONTROL);
+
+  return control !== null && off?.contains(control) === true ? control : off;
+};
+
 const looksDisabled = (el: Element): boolean =>
   disabledAt(el) !== null || looksOff(el, HELD);
 
@@ -19689,7 +19699,7 @@ const oncePerCause = (
     return leadsSentence(el, reason, ctx) ? found : null;
   }
 
-  const off = reason === DISABLED_REASON ? disabledAt(el) : null;
+  const off = reason === DISABLED_REASON ? offHost(el) : null;
 
   if (off !== null) {
     return leadsAmong(el, { host: off, kind: "disabled" }, ctx) ? found : null;

@@ -37,4 +37,39 @@ describe("cards that look disabled", () => {
       .poll(() => shown(live), POLL)
       .toStrictEqual(["Book price:certain", "Book:certain", "Game:review"]);
   });
+
+  it("asks about each link and button inside a block that looks disabled", async () => {
+    document.body.innerHTML = `<div class="swiper swiper-navigation-disabled" style="background:#fff;font:14px sans-serif;color:#bbb"><p>Lamps</p><p>Chairs</p><a href="#a" style="color:#bbb"><span>Lamp</span> <b>$20</b></a><button type="button" style="color:#bbb;background:#fff">Notify me</button></div>`;
+    engine = await audit("aa", [contrast]);
+
+    expect(shown(engine)).toStrictEqual([
+      "Lamp:review",
+      "Lamps:review",
+      "Notify me:review",
+    ]);
+  });
+
+  it("asks about the next text when the first one is hidden or ignored", async () => {
+    document.body.innerHTML = `<ul style="background:#fff;font:14px sans-serif">${card("Book")}</ul>`;
+    engine = await audit("aa", [contrast]);
+
+    const live = engine;
+    const first = document.querySelector("p");
+
+    first?.toggleAttribute("data-pomitka-ignore", true);
+
+    await expect
+      .poll(() => shown(live), POLL)
+      .toStrictEqual(["Book price:review"]);
+
+    first?.toggleAttribute("data-pomitka-ignore", false);
+
+    await expect.poll(() => shown(live), POLL).toStrictEqual(["Book:review"]);
+
+    first?.style.setProperty("display", "none");
+
+    await expect
+      .poll(() => shown(live), POLL)
+      .toStrictEqual(["Book price:review"]);
+  });
 });

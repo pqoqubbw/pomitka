@@ -22,6 +22,20 @@ const NATIVE =
 
 const INNER = `${NATIVE}, ${EDITABLE}, [tabindex], [role="button" i], [role="link" i], [role="checkbox" i], [role="switch" i]`;
 
+const PLAYER = "audio[controls], video[controls]";
+
+const COMPOSITE_ROLES: ReadonlySet<string> = new Set([
+  "grid",
+  "listbox",
+  "menu",
+  "menubar",
+  "radiogroup",
+  "scrollbar",
+  "tablist",
+  "tree",
+  "treegrid",
+]);
+
 const ARIA_DISABLED = '[aria-disabled="true" i]';
 
 const SHADOW_REASON =
@@ -43,12 +57,15 @@ const disabledWithin = (inner: Element, outer: Element): boolean => {
   return found !== null && found !== outer && outer.contains(found);
 };
 
+const isWidget = (role: string): boolean =>
+  WIDGET_ROLES.has(role) || COMPOSITE_ROLES.has(role);
+
 const skipsFocus = (inner: Element): boolean =>
   hasTabIndex(inner) &&
-  !matchesOf(inner, `${NATIVE}, ${EDITABLE}`) &&
+  !matchesOf(inner, `${NATIVE}, ${EDITABLE}, ${PLAYER}`) &&
   !(inner.namespaceURI === SVG_NS && inner.localName === "a") &&
   Number(attrOf(inner, "tabindex")) < 0 &&
-  !WIDGET_ROLES.has(roleOf(inner));
+  !isWidget(roleOf(inner));
 
 const strengthOf = (inner: Element, outer: Element): Strength | null => {
   if (

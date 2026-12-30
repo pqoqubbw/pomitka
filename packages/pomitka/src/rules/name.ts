@@ -430,12 +430,18 @@ const fillsLater = (leaf: Element, el: Element): boolean =>
   !leaf.getAttributeNames().some((name) => BACKGROUND_NAME.test(name)) &&
   paintsNothing(leaf);
 
-const holdsOnlyLazySlots = (el: Element): boolean => {
-  const leaves = [...el.querySelectorAll("*")].filter(
+const leavesOf = (el: Element): Element[] =>
+  [...el.querySelectorAll("*")].filter(
     (node) =>
       !matchesOf(node, UNSEEN) &&
       [...node.children].every((child) => matchesOf(child, UNSEEN))
   );
+
+const holdsLazySlot = (el: Element): boolean =>
+  leavesOf(el).some((leaf) => fillsLater(leaf, el));
+
+const holdsOnlyLazySlots = (el: Element): boolean => {
+  const leaves = leavesOf(el);
 
   return leaves.length > 0 && leaves.every((leaf) => fillsLater(leaf, el));
 };
@@ -518,6 +524,14 @@ const unnamed = (
 const saysNothing = (name: string): boolean =>
   ICON_ONLY.test(name) && !name.includes(APPLE_LOGO);
 
+const isDescribed = (el: Element): boolean =>
+  filled(el, "aria-describedby") ||
+  filled(el, "aria-description") ||
+  el.querySelector("[title]") !== null;
+
+const speaks = (el: Element): boolean =>
+  hasOwnText(el) && !ICON_ONLY.test(el.textContent ?? "");
+
 const glyphNamed = (
   el: Element,
   role: string,
@@ -528,11 +542,17 @@ const glyphNamed = (
     return null;
   }
 
+  const picture = pictureIn(el);
+
+  if (picture !== null) {
+    return picture === "loading" ? null : picture;
+  }
+
   return saysNothing(named.name) &&
+    NAME_FROM_CONTENT.has(roleOf(el)) &&
+    !isDescribed(el) &&
     !isInvisible(el) &&
-    !filled(el, "aria-describedby") &&
-    !filled(el, "aria-description") &&
-    el.querySelector("[title]") === null &&
+    !holdsLazySlot(el) &&
     doubtOf(el, role, named) === null
     ? { data: { glyph: "yes", role }, rule: RULE_ID, tier: "certain" }
     : asked(role, GLYPH_REASON);
@@ -584,7 +604,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
   if (
     (el.localName === "button" || matchesOf(el, "a[href]")) &&
     NAME_FROM_CONTENT.has(role) &&
-    hasOwnText(el) &&
+    speaks(el) &&
     !hasAttrOf(el, "aria-labelledby")
   ) {
     return null;
