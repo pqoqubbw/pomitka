@@ -508,14 +508,16 @@ describe("contrast in a section the browser has not laid out yet", () => {
       }
 
       await twoFrames();
-      await settle(engine);
+
+      await expect
+        .poll(async () => {
+          await engine?.flushNow();
+
+          return [before, tiers()];
+        })
+        .toStrictEqual([["t:review"], [REPLAYS ? "t:certain" : "t:review"]]);
 
       await fetch(`/__pomitka/release/${key}`);
-
-      expect([before, tiers()]).toStrictEqual([
-        ["t:review"],
-        [REPLAYS ? "t:certain" : "t:review"],
-      ]);
     }
   );
 
