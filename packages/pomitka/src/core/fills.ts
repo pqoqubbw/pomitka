@@ -4519,6 +4519,8 @@ const outOfFlow = (
 
 const NO_CONTENT: ReadonlySet<string> = new Set(["none", "normal"]);
 
+const LINE_BREAK = /[\\\n\r\u2028\u2029]/u;
+
 const sharesLine = (
   item: Element,
   host: Element,
@@ -4540,7 +4542,7 @@ const sharesLine = (
     return (
       NO_CONTENT.has(getComputedStyle(item, pseudo).content) &&
       (NO_CONTENT.has(content) ||
-        (content === '""' &&
+        (!LINE_BREAK.test(content) &&
           display.startsWith("inline") &&
           float === "none" &&
           position === "static"))

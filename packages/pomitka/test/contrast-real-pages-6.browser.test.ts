@@ -75,7 +75,7 @@ const compare = (
   mark = "width: 20px; height: 20px",
   color = "#000"
 ): string => `
-  <style>#compare::before { content: ""; display: inline-block; box-sizing: border-box; border: 1px solid #000; border-radius: 6px; background: #ccc; vertical-align: middle; ${mark} }</style>
+  <style>#compare::before { content: "\uE91D"; display: inline-block; box-sizing: border-box; border: 1px solid #000; border-radius: 6px; background: #ccc; vertical-align: middle; ${mark} }</style>
   <div style="padding: 20px; background: #fff">
     <a id="compare" style="${TYPE}; display: inline-block; color: ${color}; ${host}"><span style="position: relative; ${nudge}" ${verdict}>Dodaj u usporedbu</span></a>
   </div>`;
