@@ -164,8 +164,25 @@ describe("small targets behind a scrim", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("fails small buttons behind a shade that lets clicks through", async () => {
-    document.body.innerHTML = `${PAGE}<div style="${SCRIM}; pointer-events: none"></div>`;
+  it.each([
+    [
+      "a shade that lets clicks through",
+      `<div style="${SCRIM}; pointer-events: none"></div>`,
+    ],
+    [
+      "a shade drawn by a pseudo-element that lets clicks through",
+      `<style>.shade::before { content: ""; ${SCRIM}; pointer-events: none } .shade::after { content: "Cookies" }</style><div class="shade"></div>`,
+    ],
+    [
+      "the shadow of a card below them",
+      '<div style="position: relative; height: 40px; background: #fff; box-shadow: 0 0 60px 20px rgb(0 0 0 / 30%)"></div>',
+    ],
+    [
+      "the blur of a glow below them",
+      '<div style="height: 40px; background: #96f; filter: blur(40px)"></div>',
+    ],
+  ])("fails small buttons under %s", async (_name, layer) => {
+    document.body.innerHTML = `${PAGE}${layer}`;
     expectAll(".dots", "target:certain");
     engine = await audit("aa", [target]);
 

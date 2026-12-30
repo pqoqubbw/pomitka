@@ -282,6 +282,14 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` and `non-text-contrast` check text and icons over a gradient again when the box that holds the gradient grows, for example when a page loads more content. Such a finding used to stay on the page after the color under the text had changed, and a new failure went unnoticed.
 - Text beside a photo gallery no longer gets a question about the see-through zoomed photo that the gallery cuts off, once the photo has loaded.
 - A label or an icon placed over a photo that has no size until it loads is a question from the start, not a failure that turns into a question on scroll.
+- `role-allowed` reports a role on `body`, such as `role="main"`, because ARIA in HTML allows none there. `document` and `generic` stay silent, they change nothing.
+- The `bypass` question no longer disappears when a header folds its menu while the page scrolls.
+- `contrast` asks once about a block under a strong `blur()`, not once per line. The forum of computerbase.de blurs its page behind the consent dialog and got 372 questions. It now gets 4.
+- `non-text-contrast` can fail an icon on a translucent plate over a photo when the icon is too faint on that plate whatever the photo shows. It used to ask.
+- `label-in-name` asks about short Japanese, Chinese, Korean and Thai labels that the accessible name lacks, and about a Hebrew or Arabic label with an English name. It used to say nothing about them.
+- `target` no longer asks whether something covers a small link when a shade drawn by a pseudo-element lets clicks through, and the answer stays the same while the page scrolls. A box-shadow never counts as a cover for clicks.
+- `contrast` judges text in a scrolling menu or panel over every part of a gradient it can pass. A menu that scrolls sideways over a header with flat bands passes without a question, and text in a panel with its own gradient keeps its verdict while the panel scrolls.
+- A `contrast` failure over a background picture with clear parts now shows the best ratio the text can have there. White text on green with a few thin white lines behind it read "white on white, 1:1".
 
 ## 0.0.4 (2026-12-26)
 

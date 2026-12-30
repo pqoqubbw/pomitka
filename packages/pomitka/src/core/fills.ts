@@ -6491,6 +6491,7 @@ type Maybe = {
   grain?: true;
   inset?: true;
   only?: object;
+  part?: true;
   top?: string;
 };
 
@@ -6565,6 +6566,7 @@ const hullPlaced = (
   }
 
   const front = frontOf(painted, { above, slot });
+  const part = hull.some((color) => color.a === 0);
   const sole =
     only &&
     front === null &&
@@ -6585,7 +6587,13 @@ const hullPlaced = (
           same(item.color, color)
       )
     ) {
-      guess(painted, { above, color, slot, ...(sole && { only: fill }) });
+      guess(painted, {
+        above,
+        color,
+        slot,
+        ...(part && { part }),
+        ...(sole && { only: fill }),
+      });
     }
   }
 

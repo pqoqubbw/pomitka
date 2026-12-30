@@ -302,7 +302,6 @@ import {
 } from "../core/reasons";
 import {
   TOLERANCE,
-  atRest,
   raised,
   clearScene,
   SCENE,
@@ -310,9 +309,9 @@ import {
   glidesOver,
   groupedOver,
   turnedRange,
-  wakeAtRest,
 } from "../core/replay";
 import type { Outcome, Spot, Witness } from "../core/replay";
+import { atRest, wakeAtRest } from "../core/rest";
 import {
   restyledAt,
   swungIn,
@@ -492,6 +491,8 @@ const RIM_REASON = "a border paints under the text";
 const COVER_REASON = "a background does not fully cover the text";
 
 const FILTER_REASON = "a filter is applied";
+
+const SMEARED_REASON = "a blur makes the text unreadable";
 
 const BLEND_REASON = "a blend mode is applied";
 
@@ -3771,6 +3772,15 @@ const travels = (
     return layer.scrolls || pinsAt(layer.style);
   });
 
+const pinnedUnder = (
+  chain: readonly Element[],
+  node: Element,
+  ctx: RuleContext
+): boolean =>
+  chain
+    .slice(0, chain.indexOf(node))
+    .some((item) => pinsAt(readLayer(item, ctx).style));
+
 const viewOf = (
   chain: readonly Element[],
   owner: Element,
@@ -4198,10 +4208,11 @@ const throughVeil = (
   let best: { back: Mix; ratio: number; text: Mix } | null = null;
 
   const variants = variantsOf(walked);
+  const parts = walked.maybe.every(({ part }) => part === true);
 
   for (const variant of soleFill(walked.maybe)
     ? variants
-    : variants.slice(1, -1)) {
+    : variants.slice(parts ? 0 : 1, -1)) {
     composeMixes(chain, fg, canvas, ctx, variant);
 
     const ratio = contrastRatio(TEXT_MIX, BACK_MIX);
@@ -6243,46 +6254,6 @@ const rampRests = (
   );
 };
 
-const rampPlace = (
-  chain: readonly Element[],
-  node: Element,
-  text: DOMRect,
-  ctx: RuleContext
-): RampLaid => {
-  const lost: RampLaid = { place: null, text };
-  const attached = attachedOf(readLayer(node, ctx).style);
-  const place = onCanvas(node, ctx) ? placeOf(node, ctx) : paddingBox(node);
-  const rests = rampRests(chain, node, ctx);
-
-  if (attached === "scroll" && !travels(chain, node, ctx)) {
-    return { place, text };
-  }
-
-  if (attached === "fixed") {
-    const view = viewOf(chain, node, text, ctx);
-
-    if (view === null) {
-      return lost;
-    }
-
-    const page = new DOMRect(0, 0, view.width, view.height);
-    const [left, right] = view.x;
-    const [top, bottom] = view.y;
-
-    return {
-      place: page,
-      text: rests ? text : new DOMRect(left, top, right - left, bottom - top),
-    };
-  }
-
-  const page =
-    place === null ? null : new DOMRect(0, 0, place.width, place.height);
-
-  return attached === "scroll" && rests && page !== null && contains(page, text)
-    ? { place: page, text }
-    : lost;
-};
-
 const LINE_SLACK = 0.25;
 
 const CUT: ReadonlySet<string> = new Set([
@@ -6347,6 +6318,129 @@ const shownIn = (
   }
 
   return rect;
+};
+
+const runsBack = (
+  style: CSSStyleDeclaration
+): { across: boolean; down: boolean } => {
+  const turned =
+    style.writingMode !== "horizontal-tb" || style.flexWrap === "wrap-reverse";
+
+  return {
+    across:
+      turned ||
+      style.direction === "rtl" ||
+      style.flexDirection === "row-reverse",
+    down: turned || style.flexDirection === "column-reverse",
+  };
+};
+
+const carriedSpan = (
+  [near, far]: readonly [number, number],
+  [start, end]: readonly [number, number],
+  { back, at, room }: { back: boolean; at: number; room: number }
+): [number, number] =>
+  back
+    ? [start, end]
+    : [Math.max(start, near - (room - at)), Math.min(end, far + at)];
+
+const slidWithin = (
+  rect: DOMRect,
+  at: Element,
+  style: CSSStyleDeclaration,
+  box: DOMRect
+): DOMRect => {
+  const { across, down } = runsBack(style);
+  const [left, right] = SCROLLED.test(style.overflowX)
+    ? carriedSpan([rect.left, rect.right], [box.left, box.right], {
+        at: at.scrollLeft,
+        back: across,
+        room: at.scrollWidth - at.clientWidth,
+      })
+    : [rect.left, rect.right];
+  const [top, bottom] = SCROLLED.test(style.overflowY)
+    ? carriedSpan([rect.top, rect.bottom], [box.top, box.bottom], {
+        at: at.scrollTop,
+        back: down,
+        room: at.scrollHeight - at.clientHeight,
+      })
+    : [rect.top, rect.bottom];
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(0, right - left),
+    Math.max(0, bottom - top)
+  );
+};
+
+const sweptText = (
+  chain: readonly Element[],
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): DOMRect => {
+  const root = DOC.documentElement(document);
+  let free: Free = "";
+  let rect = text;
+
+  for (const at of chain) {
+    const { scrolls, style } = readLayer(at, ctx);
+
+    free = freed(free, style);
+
+    if (scrolls && free === "" && at !== root && !viewportFlow(at)) {
+      rect = slidWithin(rect, at, style, rectOf(at, ctx));
+    }
+
+    if (at === node) {
+      break;
+    }
+
+    free = freeOf(free, style);
+  }
+
+  return rect;
+};
+
+const rampPlace = (
+  chain: readonly Element[],
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): RampLaid => {
+  const lost: RampLaid = { place: null, text };
+  const attached = attachedOf(readLayer(node, ctx).style);
+  const place = onCanvas(node, ctx) ? placeOf(node, ctx) : paddingBox(node);
+  const rests = rampRests(chain, node, ctx);
+
+  if (attached === "scroll" && !pinnedUnder(chain, node, ctx)) {
+    return { place, text: sweptText(chain, node, text, ctx) };
+  }
+
+  if (attached === "fixed") {
+    const view = viewOf(chain, node, text, ctx);
+
+    if (view === null) {
+      return lost;
+    }
+
+    const page = new DOMRect(0, 0, view.width, view.height);
+    const [left, right] = view.x;
+    const [top, bottom] = view.y;
+
+    return {
+      place: page,
+      text: rests ? text : new DOMRect(left, top, right - left, bottom - top),
+    };
+  }
+
+  const page =
+    place === null ? null : new DOMRect(0, 0, place.width, place.height);
+
+  return attached === "scroll" && rests && page !== null && contains(page, text)
+    ? { place: page, text }
+    : lost;
 };
 
 const leaves = (
@@ -7207,8 +7301,10 @@ const hullOf = (
 ): Rgba[] | null => {
   const hull = hullAt(
     readLayer(node, ctx).style,
-    travels(chain, node, ctx) || !steady(node, ctx) ? null : placeOf(node, ctx),
-    text,
+    pinnedUnder(chain, node, ctx) || !steady(node, ctx)
+      ? null
+      : placeOf(node, ctx),
+    sweptText(chain, node, text, ctx),
     ctx
   );
 
@@ -19558,12 +19654,33 @@ const fadeHost = (
   return sheet === null ? fadedBy(el) : underOnly(el, sheet, ctx);
 };
 
+const SMEARS = 0.25;
+
+const smearedBy = (el: Element): Element | null => {
+  const size = leadingNumber(getComputedStyle(el).fontSize);
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (reachBlur(getComputedStyle(at).filter) >= size * SMEARS) {
+      return at;
+    }
+  }
+
+  return null;
+};
+
 const oncePerCause = (
   el: Element,
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
   const reason = found?.reason ?? "";
+  const smear = found?.tier === "review" ? smearedBy(el) : null;
+
+  if (found !== null && smear !== null) {
+    return leadsAmong(el, { host: smear, kind: "blur" }, ctx)
+      ? { ...found, reason: SMEARED_REASON }
+      : null;
+  }
 
   if (ONCE.has(reason)) {
     return leadsSentence(el, reason, ctx) ? found : null;
@@ -19791,6 +19908,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [TOP_REASON]: "It opens above a faded wrapper",
   [SEALED_REASON]: "Its background is in a closed root",
   [SHADOW_REASON]: "The text has a shadow",
+  [SMEARED_REASON]: "It is blurred",
   [STROKE_REASON]: "The text has a stroke",
   [VEIL_REASON]: "Dims the page while it is open",
 };

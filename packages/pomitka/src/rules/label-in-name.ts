@@ -142,6 +142,11 @@ const SPACED_SCRIPTS = lazy((): readonly RegExp[] => [
   /^\p{Script=Ethiopic}{2,}$/u,
 ]);
 
+const UNSPACED = lazy(
+  () =>
+    /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{Script=Hangul}\p{Script=Thai}]{2,}$/u
+);
+
 const TWIN_LETTERS: ReadonlyMap<string, string> = new Map([
   ["ı", "i"],
   ["ß", "ss"],
@@ -190,6 +195,8 @@ const TELLING = 4;
 
 const MAX_LINE = 20;
 
+const MAX_UNSPACED = 18;
+
 const ABBREVIATION = 4;
 
 const SHORT_CAPS = 3;
@@ -207,6 +214,9 @@ const ICON_SIZE = 24;
 const BESIDE_SIZE = 40;
 
 const THINNEST_LETTER = 0.34;
+
+const SCRIPT_REASON =
+  "the name says it in other words or another language, check that it still holds the label";
 
 const VALUE_REASON =
   "the words may be a value, a status or a badge, not the label";
@@ -595,6 +605,25 @@ const sameScript = (
   );
 };
 
+const unspaced = (words: readonly Word[]): boolean =>
+  words.every(({ word }) => UNSPACED().test(word));
+
+const saidElsewhere = (
+  words: readonly Word[],
+  named: readonly string[]
+): boolean => {
+  const scripts = new Set(words.map(({ word }) => scriptOf(word)));
+  const [script = -1] = scripts;
+
+  return (
+    unspaced(words) ||
+    (scripts.size === 1 &&
+      script !== -1 &&
+      named.some((word) => LETTERS().test(word)) &&
+      !named.some((word) => scriptOf(word) === script))
+  );
+};
+
 const shortens = (short: string, long: string): boolean => {
   let at = 0;
 
@@ -668,7 +697,7 @@ const holdsOnly = (at: Element, text: Text, iconed: boolean): boolean =>
         (iconed && onlyIcons(kid))
   );
 
-const snug = (el: Element, text: Text): boolean => {
+const snug = (el: Element, text: Text, wide: boolean): boolean => {
   if (OUT_OF_FLOW.has(getComputedStyle(el).position)) {
     return false;
   }
@@ -680,13 +709,16 @@ const snug = (el: Element, text: Text): boolean => {
   const { height, width } = range.getBoundingClientRect();
   const box = el.getBoundingClientRect();
 
-  return box.height <= height * SNUG && box.width <= width + box.height * SNUG;
+  return (
+    box.height <= height * SNUG &&
+    (wide || box.width <= width + box.height * SNUG)
+  );
 };
 
 const loneText = (
   el: Element,
   pieces: readonly Piece[],
-  name: string
+  { name, wide }: { name: string; wide: boolean }
 ): Text | null => {
   const said = pieces.filter((piece) => PSEUDO_TEXT.test(piece.text));
   const node = said[0]?.node;
@@ -694,9 +726,9 @@ const loneText = (
 
   return said.length === 1 &&
     node !== undefined &&
-    words.length > SHORT_CAPS &&
+    (words.length > SHORT_CAPS || UNSPACED().test(words)) &&
     !shortens(clean(words), clean(name)) &&
-    snug(el, node)
+    snug(el, node, wide)
     ? node
     : null;
 };
@@ -743,7 +775,9 @@ const tooLong = (
   room: number
 ): boolean =>
   words.length > room ||
-  (words.length > MAX_WORDS && missing.length * 2 < words.length);
+  (words.length > MAX_WORDS && missing.length * 2 < words.length) ||
+  (unspaced(words) &&
+    words.map(({ word }) => word).join("").length > MAX_UNSPACED);
 
 const readsAsLabel = (
   words: readonly Word[],
@@ -928,31 +962,40 @@ const gathered = (el: Element): Collect => {
 const tierOf = (
   el: Element,
   state: Collect,
-  { missing, name }: { missing: readonly Word[]; name: string },
+  {
+    elsewhere,
+    missing,
+    name,
+  }: { elsewhere: boolean; missing: readonly Word[]; name: string },
   ctx: RuleContext
 ): "certain" | "review" | null => {
-  const alone = loneText(el, state.pieces, name);
+  const alone = loneText(el, state.pieces, { name, wide: elsewhere });
   const floor = floorOf(el, alone, name);
 
-  if (!state.styled && missing.every((word) => word.fit >= floor)) {
+  if (
+    !elsewhere &&
+    !state.styled &&
+    missing.every((word) => word.fit >= floor)
+  ) {
     return "certain";
   }
 
   return asks(el, alone, ctx) ? "review" : null;
 };
 
+const passedOver = (el: Element, role: string): boolean =>
+  !ROLES.has(role) ||
+  showsState(el, role) ||
+  !(filled(el, "aria-label") || filled(el, "aria-labelledby")) ||
+  isAriaHidden(el) ||
+  isInert(el) ||
+  isInvisible(el) ||
+  inPresentationalChildren(el);
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const role = roleOf(el);
 
-  if (
-    !ROLES.has(role) ||
-    showsState(el, role) ||
-    !(filled(el, "aria-label") || filled(el, "aria-labelledby")) ||
-    isAriaHidden(el) ||
-    isInert(el) ||
-    isInvisible(el) ||
-    inPresentationalChildren(el)
-  ) {
+  if (passedOver(el, role)) {
     return null;
   }
 
@@ -972,13 +1015,18 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     unsure ||
     missing.length === 0 ||
     named.join("").includes(visible.join("")) ||
-    tooLong(words, missing, roomFor(el, state.pieces)) ||
-    !readsAsLabel(words, missing, named)
+    tooLong(words, missing, roomFor(el, state.pieces))
   ) {
     return null;
   }
 
-  const tier = tierOf(el, state, { missing, name }, ctx);
+  const elsewhere = saidElsewhere(words, named);
+
+  if (!elsewhere && !readsAsLabel(words, missing, named)) {
+    return null;
+  }
+
+  const tier = tierOf(el, state, { elsewhere, missing, name }, ctx);
 
   if (tier === null) {
     return null;
@@ -998,7 +1046,9 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     },
     rule: RULE_ID,
     tier,
-    ...(tier === "review" && { reason: VALUE_REASON }),
+    ...(tier === "review" && {
+      reason: elsewhere ? SCRIPT_REASON : VALUE_REASON,
+    }),
   };
 };
 

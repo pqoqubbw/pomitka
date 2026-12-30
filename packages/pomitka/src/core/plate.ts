@@ -221,7 +221,20 @@ const drawnRect = (drawing: Drawing, rect: DOMRect): DOMRect | null => {
   return tagOf(drawing.el) === "svg" ? drawnBySvg(drawing.el, rect) : rect;
 };
 
-const plateUnder = (drawing: Drawing, rect: DOMRect): Element | null => {
+const isGround = (style: CSSStyleDeclaration): boolean =>
+  isFilled(style) || opaqueGradient(style);
+
+const isSheer = (style: CSSStyleDeclaration): boolean => {
+  const alpha = parseColor(style.backgroundColor)?.rgba.a ?? 0;
+
+  return style.backgroundImage === "none" && alpha > 0 && alpha < 1;
+};
+
+const plateUnder = (
+  drawing: Drawing,
+  rect: DOMRect,
+  fits: (style: CSSStyleDeclaration) => boolean = isGround
+): Element | null => {
   const page = new Set<Element | null>([
     DOC.documentElement(document),
     DOC.body(document),
@@ -244,10 +257,7 @@ const plateUnder = (drawing: Drawing, rect: DOMRect): Element | null => {
     if (plate === null && !page.has(at)) {
       const held = style.position !== "static";
 
-      if (
-        (isFilled(style) || opaqueGradient(style)) &&
-        isPlate(at, style, drawn)
-      ) {
+      if (fits(style) && isPlate(at, style, drawn)) {
         if (loose && !held) {
           return null;
         }
@@ -388,4 +398,4 @@ const floorUnder = (
 };
 
 export type { Floor };
-export { floorUnder, plateUnder, underPlate };
+export { floorUnder, isSheer, plateUnder, underPlate };

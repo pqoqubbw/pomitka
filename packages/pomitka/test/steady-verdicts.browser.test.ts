@@ -382,32 +382,38 @@ describe("findings that follow the page without a rescan", () => {
     await expect.poll(() => found(engine), SHADOW_WAIT).toStrictEqual([]);
   });
 
-  it("gives an icon in a sticky bar one answer at every scroll position (ae.studio)", async () => {
-    const html = `<div style="display:flex;flex-direction:column;height:4000px;background:#f4f2ee"><noscript>No script</noscript><nav style="position:sticky;top:16px;z-index:5;height:60px;margin:16px 0 0;background:rgba(244,242,238,.9)"><button id="more" aria-label="More" style="margin:20px;width:24px;height:24px;border:0;padding:0;background:none;color:#aaa"><svg width="24" height="24" style="display:block"><path d="M2 8h20v4H2z" fill="currentColor"/></svg></button></nav><section style="position:relative;height:400px;margin-top:-80px;background:linear-gradient(#fff,#333)"></section></div>`;
-    const seen: string[][] = [];
+  it.each([
+    ["certain", "a bar it fails on over any color", 0.9],
+    ["review", "a bar that lets the page through", 0.3],
+  ])(
+    "answers %s at every scroll position for an icon in %s (ae.studio)",
+    async (tier, _name, alpha) => {
+      const html = `<div style="display:flex;flex-direction:column;height:4000px;background:#f4f2ee"><noscript>No script</noscript><nav style="position:sticky;top:16px;z-index:5;height:60px;margin:16px 0 0;background:rgba(244,242,238,${alpha})"><button id="more" aria-label="More" style="margin:20px;width:24px;height:24px;border:0;padding:0;background:none;color:#aaa"><svg width="24" height="24" style="display:block"><path d="M2 8h20v4H2z" fill="currentColor"/></svg></button></nav><section style="position:relative;height:400px;margin-top:-80px;background:linear-gradient(#fff,#333)"></section></div>`;
+      const seen: string[][] = [];
 
-    for (const y of [0, 1500]) {
-      // eslint-disable-next-line no-await-in-loop
-      const engine = await started(html, [nonTextContrast]);
+      for (const y of [0, 1500]) {
+        // eslint-disable-next-line no-await-in-loop
+        const engine = await started(html, [nonTextContrast]);
 
-      scrollTo(0, y);
-      // eslint-disable-next-line no-await-in-loop
-      await settle(engine);
-      seen.push(found(engine));
-      engine.stop();
+        scrollTo(0, y);
+        // eslint-disable-next-line no-await-in-loop
+        await settle(engine);
+        seen.push(found(engine));
+        engine.stop();
 
-      // eslint-disable-next-line no-await-in-loop
-      const fresh = await audit("aa", [nonTextContrast]);
+        // eslint-disable-next-line no-await-in-loop
+        const fresh = await audit("aa", [nonTextContrast]);
 
-      engines.push(fresh);
-      seen.push(found(fresh));
-      scrollTo(0, 0);
+        engines.push(fresh);
+        seen.push(found(fresh));
+        scrollTo(0, 0);
+      }
+
+      expect(seen).toStrictEqual(
+        Array.from({ length: 4 }, () => [`more:non-text-contrast:${tier}`])
+      );
     }
-
-    expect(seen).toStrictEqual(
-      Array.from({ length: 4 }, () => ["more:non-text-contrast:review"])
-    );
-  });
+  );
 
   it("keeps a failure in a sticky bar whose painting cannot be read, at any scroll position", async () => {
     document.body.innerHTML = `<div style="height:4000px;background:#fff"><header style="position:sticky;top:0;height:60px"><div style="position:absolute;inset:0;background:navy;-webkit-box-reflect:below 0px"></div><p id="tagline" style="position:relative;margin:0;padding:20px;color:rgb(119,119,119)">Free shipping today</p></header></div>`;
