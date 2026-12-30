@@ -1,5 +1,5 @@
 import { roleOf } from "../core/aria";
-import { isRendered, isUnexposed } from "../core/dom";
+import { isAriaHidden, isRendered, isUnexposed } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import { atRest, rescanAtRest } from "../core/rest";
 import { code, note } from "../core/sheet";
@@ -39,7 +39,7 @@ const hasMain = (root: Element): boolean => {
   }
 
   for (const el of root.querySelectorAll(MAIN)) {
-    if (roleOf(el) === "main" && !isUnexposed(el)) {
+    if (roleOf(el) === "main" && !isAriaHidden(el)) {
       return true;
     }
   }
@@ -88,7 +88,9 @@ const headingAfter = (
         2 ===
         1 &&
       roleOf(el) === "heading" &&
-      counts(el, ctx)
+      !ctx.isOwn(el) &&
+      !isAriaHidden(el) &&
+      isRendered(el)
     ) {
       return true;
     }

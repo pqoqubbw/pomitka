@@ -285,6 +285,31 @@ describe("contrast near a pseudo-element placed in the flow of its host", () => 
     });
   });
 
+  it("a pseudo-element that outgrows its grid track or is pulled back over the text asks", async () => {
+    await expect(
+      verdicts(
+        `.logo { width: 400px; }
+        .logo::before { content: ""; width: 180px; height: 60px; background: ${PHOTO}; }
+        .grid { display: grid; }
+        .back { display: flex; }`,
+        `<div class="grid logo" style="grid-template-columns: 100px 1fr"><p id="column">Some news from town</p></div>
+        <div class="grid logo" style="grid-template-columns: 120px 1fr; column-gap: 20px"><p id="gap">Some news from town</p></div>
+        <div class="grid logo" style="grid-template-columns: 170px 1fr; column-gap: 20px"><p id="fits">Some news from town</p></div>
+        <div class="grid logo" style="grid-template-rows: 20px auto"><p id="row">Some news from town</p></div>
+        <style>.right::before { margin-left: -120px; } .up::before { margin-top: -20px; }</style>
+        <div class="back logo right" style="flex-direction: row-reverse"><p id="right">Some news from town</p></div>
+        <div class="back logo up" style="flex-direction: column-reverse"><p id="up">Some news from town</p></div>`
+      )
+    ).resolves.toStrictEqual({
+      column: "review",
+      fits: "pass",
+      gap: "review",
+      right: "review",
+      row: "review",
+      up: "review",
+    });
+  });
+
   it("a title over a photo that hides a placeholder logo says that it sits over an image (dna.fr)", async () => {
     document.body.innerHTML = `<style>
       article { position: relative; z-index: 0; width: 300px; height: 200px; background: linear-gradient(0deg, rgba(0, 0, 0, 0.6), transparent); }

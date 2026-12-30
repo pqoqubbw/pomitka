@@ -106,7 +106,7 @@ Checks that need real input, such as pressing Tab through a form, don't run in t
 
 - `reports`
 
-  One per URL, with `url`, `status` (`ok`, `failed` or `incomplete`), `counts` and `issues`. Each issue has `rule`, `tier`, `headline`, `selector`, `component` and `fix` with `text` and `code`. A failed URL has `error` with `reason` and `message`, and `hint` when you have to do something first. `truncated` means `--limit` cut the issues, and `dimmed` that [a layer dimmed the page](#pages-with-a-cookie-banner).
+  One per URL, with `url`, `status` (`ok`, `failed` or `incomplete`), `counts` and `issues`. Each issue has `rule`, `tier`, `headline`, `selector`, `component` and `fix` with `text` and `code`. A failed URL has `error` with `reason` and `message`, and `hint` when you have to do something first. `truncated` means `--limit` cut the issues, and `dimmed` that [an open layer kept part of the page unchecked](#pages-with-a-cookie-banner).
 
 - `hidden`
 
@@ -117,7 +117,7 @@ Checks that need real input, such as pressing Tab through a form, don't run in t
   Each WCAG criterion at the checked level with its state (`fails`, `review`, `clean` or `person`), and the totals.
 :::
 
-With `--scheme both`, a report has `schemes`, a finding seen in one scheme has `onlyIn`, and one with a different result in the other scheme has `elsewhere` with that scheme's `tier`, `headline`, `data` and `fix`. `verify --json` has `fixed`, `still`, `new`, `unstable`, `hidden` and `removed` lists of `{ url, issue }` and a `failed` list of `{ url, error }` instead of `reports`. `dimmed` there lists the URLs that a layer dimmed. An error that stops the run before any page prints one `{"error": …}` line on stderr.
+With `--scheme both`, a report has `schemes`, a finding seen in one scheme has `onlyIn`, and one with a different result in the other scheme has `elsewhere` with that scheme's `tier`, `headline`, `data` and `fix`. `verify --json` has `fixed`, `still`, `new`, `unstable`, `hidden` and `removed` lists of `{ url, issue }` and a `failed` list of `{ url, error }` instead of `reports`. `dimmed` there lists the URLs that were only partly checked because of an open layer. An error that stops the run before any page prints one `{"error": …}` line on stderr.
 
 ## Hidden is not fixed
 
@@ -139,7 +139,13 @@ http://localhost:3000/pricing
 http://localhost:3000/  0 certain
   ! a layer such as a cookie banner or a dialog dims this page, so text, icons and small targets behind it were not measured. check it again with that layer closed
 
-no certain issues, 1 to review (add --all), 1 url dimmed by a layer and only partly checked, 1 url
+no certain issues, 1 to review (add --all), 1 url behind an open layer and only partly checked, 1 url
+```
+
+An open dialog can also make the rest of the page `inert` or `aria-hidden`. pomitka doesn't check such content. When that is most of the page's text, the warning says so instead:
+
+```text title="Output"
+  ! most of this page is inert or aria-hidden, as it is behind an open dialog or cookie banner, so it was not checked. check it again with that layer closed
 ```
 
 `verify` warns the same way. A finding behind a banner that wasn't there in the last `check` may show up under fixed, because nothing could be measured there.

@@ -1934,7 +1934,27 @@ const TOWARD_TEXT = {
   "::before": ["marginRight", "marginBottom"],
 } as const;
 
+const FLOW_SIDES = [
+  "marginTop",
+  "marginRight",
+  "marginBottom",
+  "marginLeft",
+] as const;
+
 const ROW_SIDES = ["marginLeft", "marginRight"] as const;
+
+const TURNED_BACK = /-reverse$/u;
+
+const flowSides = (
+  host: Element,
+  pseudo: (typeof PSEUDOS)[number]
+): readonly (typeof FLOW_SIDES)[number][] => {
+  const { display, flexDirection } = getComputedStyle(host);
+
+  return FLEX.test(display) && TURNED_BACK.test(flexDirection)
+    ? FLOW_SIDES
+    : TOWARD_TEXT[pseudo];
+};
 
 const PX_ONLY = /^-?[\d.]+(?:e-?\d+)?px$/u;
 
@@ -2153,9 +2173,10 @@ const staysPut = (
     liftOver(host, style) ?? 0
   ) &&
   translateStays(style, pseudo, gap !== null) &&
-  (gap === null ? TOWARD_TEXT[pseudo] : rowSides(host, style, pseudo)).every(
-    (margin) => leadingNumber(style[margin]) + (gap ?? 0) >= 0
-  ) &&
+  (gap === null
+    ? flowSides(host, pseudo)
+    : rowSides(host, style, pseudo)
+  ).every((margin) => leadingNumber(style[margin]) + (gap ?? 0) >= 0) &&
   (style.position !== "relative" ||
     ([style.right, style.left].every(
       (offset) => offset === "auto" || leadingNumber(offset) === 0
@@ -2211,6 +2232,45 @@ const spillsOver = (host: Element, style: CSSStyleDeclaration): boolean => {
   );
 };
 
+const SPACES = /\s+/u;
+
+const tracksOf = (list: string): number[] | null => {
+  const sizes = list
+    .replace(/\[[^\]]*\]/gu, " ")
+    .trim()
+    .split(SPACES);
+
+  return sizes.every((size) => size.endsWith("px"))
+    ? sizes.map((size) => px(size))
+    : null;
+};
+
+const outgrowsTrack = (
+  host: Element,
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const grid = boxStyleOf(host, hostStyle);
+
+  if (pseudo === "::after" || !GRID.test(grid.display)) {
+    return false;
+  }
+
+  const [width, height] = sizeOfPseudo(style);
+  const columns = tracksOf(grid.gridTemplateColumns) ?? [];
+  const rows = tracksOf(grid.gridTemplateRows) ?? [];
+
+  return (
+    (columns.length > 1 &&
+      px(style.marginLeft) + width >
+        (columns[0] ?? 0) + gapOf(grid.columnGap) + SLACK) ||
+    (rows.length > 1 &&
+      px(style.marginTop) + height >
+        (rows[0] ?? 0) + gapOf(grid.rowGap) + SLACK)
+  );
+};
+
 const staysAside = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
@@ -2224,6 +2284,7 @@ const staysAside = (
     inRow(hostStyle) ? rowGap(host, hostStyle) : null
   ) &&
   !gridPlaced(host, hostStyle, style) &&
+  !outgrowsTrack(host, hostStyle, style, pseudo) &&
   !(
     rowHost(hostStyle) &&
     !(pseudo === "::before" && inRow(hostStyle) && !mixedRow(host, style)) &&
@@ -2244,13 +2305,6 @@ const STACKS: Readonly<RegExp> =
 const REORDERED: ReadonlySet<string> = new Set(["details", "fieldset"]);
 
 const ANCHORED: ReadonlySet<string> = new Set(["static", "relative"]);
-
-const FLOW_SIDES = [
-  "marginTop",
-  "marginRight",
-  "marginBottom",
-  "marginLeft",
-] as const;
 
 const pushesOut = (style: CSSStyleDeclaration): boolean =>
   FLOW_SIDES.every((side) => px(style[side]) >= 0);
@@ -3522,8 +3576,6 @@ const readable = (
     (style.clipPath !== "none" || visibleShadow(style.boxShadow))
   );
 
-const SPACES = /\s+/u;
-
 const AT_START: ReadonlySet<string> = new Set([
   "auto",
   "normal",
@@ -3531,17 +3583,6 @@ const AT_START: ReadonlySet<string> = new Set([
   "start",
   "legacy",
 ]);
-
-const tracksOf = (list: string): number[] | null => {
-  const sizes = list
-    .replace(/\[[^\]]*\]/gu, " ")
-    .trim()
-    .split(SPACES);
-
-  return sizes.every((size) => size.endsWith("px"))
-    ? sizes.map((size) => px(size))
-    : null;
-};
 
 const lineAfter = (from: number, end: string, lines: number): number => {
   if (end.startsWith("span ")) {

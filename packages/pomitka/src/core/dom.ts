@@ -173,10 +173,10 @@ const isInvisibleWith = (
 const isAriaHidden = (el: Element): boolean =>
   flatClosestOf(el, '[aria-hidden="true" i]') !== null;
 
-const isInert = (el: Element): boolean => flatClosestOf(el, "[inert]") !== null;
+const isInert = (el: Element): boolean =>
+  flatClosestOf(el, "[inert], dialog:modal")?.hasAttribute("inert") === true;
 
-const isUnexposed = (el: Element): boolean =>
-  flatClosestOf(el, '[aria-hidden="true" i], [inert]') !== null;
+const isUnexposed = (el: Element): boolean => isAriaHidden(el) || isInert(el);
 
 const isDisabled = (el: Element): boolean =>
   matchesOf(el, ":disabled") ||

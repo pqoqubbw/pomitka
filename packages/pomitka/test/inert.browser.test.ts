@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { reportOf } from "../src/report/json";
 import type { Engine } from "../src/watch/engine";
 import { audit, settled } from "./helpers";
 
@@ -66,5 +67,64 @@ describe("content nobody can reach", () => {
     await engine.flushNow();
 
     expect(found()).toStrictEqual([]);
+  });
+
+  it("a modal dialog inside an inert page is open to everyone", async () => {
+    document.body.innerHTML = `<main inert><dialog aria-label="Cart">${MARKUP}</dialog><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></main>`;
+    document.querySelector("dialog")?.showModal();
+    engine = await audit("aa");
+
+    const open = found();
+
+    document.querySelector("dialog")?.toggleAttribute("inert", true);
+    await settled(engine);
+    await engine.flushNow();
+
+    expect({ inert: found(), open }).toStrictEqual({
+      inert: [],
+      open: [
+        "alt-text",
+        "aria-allowed",
+        "aria-children",
+        "aria-parent",
+        "aria-prohibited",
+        "autocomplete-missing",
+        "dl",
+        "link-in-text",
+        "placeholder-label",
+        "td-headers",
+        "th-scope",
+      ],
+    });
+  });
+
+  it("the report says when most of the page is inert or hidden behind a dialog", () => {
+    const dimmed = (html: string): boolean | undefined => {
+      document.body.innerHTML = html;
+
+      return reportOf([], () => undefined, {
+        chainOf: () => [],
+        level: "aa",
+        stats: { checked: 0, checking: false, ms: 0, passes: 0 },
+        unchecked: 0,
+      }).dimmed;
+    };
+    const banner =
+      '<div role="dialog" aria-label="Cookies">We use cookies</div>';
+    const words = "<h1>Shop</h1><p>Shoes for the city and the hills.</p>";
+
+    expect({
+      drawer: dimmed(`<main>${words}</main><div inert>Menu</div>`),
+      hidden: dimmed(`<main aria-hidden="true">${words}</main>${banner}`),
+      inert: dimmed(`<main inert>${words}</main>${banner}`),
+      parked: dimmed(
+        `<main>${words}</main><div inert style="visibility: hidden">${words.repeat(3)}</div>`
+      ),
+    }).toStrictEqual({
+      drawer: undefined,
+      hidden: true,
+      inert: true,
+      parked: undefined,
+    });
   });
 });

@@ -92,11 +92,14 @@ const BRACKETED = /[«‹<].*[»›>]/su;
 const STEP = "\u0000";
 
 const TRAIL =
-  /^(?:[^\0]*:\s*)?(?<links>\0(?:\s*[>›»→▸▶►❯/]\s*\0)*)(?:\s*[>›»→▸▶►❯/]\s*(?<last>[^\0]*))?$/u;
+  /^(?:[^\0]*:\s*)?(?<links>\0(?:\s*[>›»→▸▶►❯/]\s*\0)*)(?:\s*(?<gap>[>›»→▸▶►❯/])\s*(?<last>[^\0]*))?$/u;
 
 const JOINED = /^[^\0]*\0\/\S/u;
 
 const SENTENCE_END = /[^.][.!?。！？]\s*$/u;
+
+const TRAIL_REASON =
+  "the text may be a trail of steps, where the sign between the steps marks the link";
 
 const MAX_LAST_STEP = 4;
 
@@ -563,29 +566,38 @@ const stepsIn = (block: Element): string => {
   return steps.trim();
 };
 
-const isTrail = (block: Element): boolean => {
+type Trail = "yes" | "maybe" | "no";
+
+const trailOf = (block: Element): Trail => {
   const steps = stepsIn(block);
-  const { last, links = "" } = TRAIL.exec(steps)?.groups ?? {};
+  const { gap, last, links = "" } = TRAIL.exec(steps)?.groups ?? {};
 
   if (last === undefined) {
-    return links.length > STEP.length;
+    return links.length > STEP.length ? "yes" : "no";
   }
 
   const words = (last.match(WORDS) ?? []).filter((word) =>
     WORD.test(word)
   ).length;
 
-  return (
-    links !== "" &&
-    !(links === STEP && JOINED.test(steps)) &&
-    !SENTENCE_END.test(last) &&
-    words <= (links === STEP ? MAX_LAST_STEP : MAX_LONG_STEP)
-  );
+  if (
+    links === "" ||
+    (links === STEP && JOINED.test(steps)) ||
+    SENTENCE_END.test(last)
+  ) {
+    return "no";
+  }
+
+  if (words <= (links === STEP ? MAX_LAST_STEP : MAX_LONG_STEP)) {
+    return "yes";
+  }
+
+  return gap === "/" ? "no" : "maybe";
 };
 
-const inTrail = (block: Element, ctx: RuleContext): boolean => {
-  const trails = ctx.pass(TRAILS, () => new Map<Element, boolean>());
-  const known = trails.get(block) ?? isTrail(block);
+const inTrail = (block: Element, ctx: RuleContext): Trail => {
+  const trails = ctx.pass(TRAILS, () => new Map<Element, Trail>());
+  const known = trails.get(block) ?? trailOf(block);
 
   trails.set(block, known);
 
@@ -598,7 +610,7 @@ const besideText = (
   text: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean => {
-  if (labelOnly(el) || inTrail(block, ctx)) {
+  if (labelOnly(el) || inTrail(block, ctx) === "yes") {
     return false;
   }
 
@@ -745,8 +757,9 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
 
   return {
     data: { link: toHex(link), ratio: ratioText(ratio), text: toHex(around) },
+    ...(inTrail(block, ctx) === "maybe" ? { reason: TRAIL_REASON } : {}),
     rule: RULE_ID,
-    tier: "certain",
+    tier: inTrail(block, ctx) === "maybe" ? "review" : "certain",
   };
 };
 
@@ -776,8 +789,11 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
-const card = (): CardCopy => ({
-  line: "Underlined, the usual link cue",
+const card = (issue: Issue): CardCopy => ({
+  line:
+    issue.tier === "review"
+      ? "May be a step in a trail, not a link in text"
+      : "Underlined, the usual link cue",
   sheet: [
     code("+", "text-decoration-line: underline;"),
     note("or another cue besides color"),
@@ -791,6 +807,7 @@ const linkInText: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Color alone?",
     family: "contrast",
     gate: { tags: ["a"] },
     help: "people who cannot tell the colors apart miss the link. underline it, or reach 3:1 against the text and add a cue.",

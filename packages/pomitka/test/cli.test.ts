@@ -691,6 +691,23 @@ describe(formatRun, () => {
     ]);
   });
 
+  it("warns when most of the page is inert behind an open dialog", () => {
+    const run = runOf([]);
+    const shut = { ...run, report: { ...run.report, dimmed: true as const } };
+
+    expect({
+      github: githubRun([shut], [], viewOf()).split("is inert").length,
+      json: checkJson([shut], [], {
+        exit: 0,
+        level: "aa",
+        limit: 0,
+        scheme: "light",
+        version: "0.0.0",
+      }).reports[0]?.dimmed,
+      text: formatRun([shut], [], viewOf()).split("is inert").length,
+    }).toStrictEqual({ github: 2, json: true, text: 2 });
+  });
+
   it("tells verify and github about a page that a layer dims", () => {
     const veil = issueOf({ id: "v1", reason: VEIL_REASON, tier: "review" });
     const runs = [runOf([veil]), runOf([], {}, "http://x.test/b")];
