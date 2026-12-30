@@ -8,6 +8,8 @@ const LONG_MS = 12_000;
 
 const LAP_MS = 5000;
 
+const BREAK_MS = 1500;
+
 type Loop = { port: string; shift: string; text: string };
 
 const LOOPS: Record<string, Loop> = {
@@ -31,6 +33,12 @@ const LOOPS: Record<string, Loop> = {
     shift: "0 -120px",
     text: "left: 20px; top: 24px",
   },
+};
+
+const LATE: Loop = {
+  port: "height: 24px; overflow: hidden",
+  shift: "0 -120px",
+  text: "left: 20px; top: 84px",
 };
 
 const ridden = ({ port, shift, text }: Loop, color: string): string => `
@@ -83,4 +91,52 @@ describe("text a loop carries into view after the check", () => {
       expect(before).toStrictEqual([]);
     }
   );
+
+  it.each([
+    {
+      name: "leaves half a pixel in view at the check",
+      pause: (): (() => void) => vi.fn<() => void>(),
+      start: 103 / 120,
+    },
+    {
+      name: "sits in a box that is taken out of the page and put back",
+      pause: (): (() => void) => {
+        const port = document.querySelector("main");
+
+        port?.remove();
+
+        return () => {
+          if (port) {
+            document.body.append(port);
+          }
+        };
+      },
+      start: 0.1,
+    },
+  ])("reports a ticker line that $name", async ({ pause, start }) => {
+    const observe = vi.spyOn(IntersectionObserver.prototype, "observe");
+
+    observe.mockReturnValue();
+
+    document.body.innerHTML = ridden(LATE, "#ccc");
+
+    const loops = held(LAP_MS * start);
+
+    engine = await audit("aa", [contrast]);
+
+    const before = tiers();
+
+    for (const animation of loops) {
+      animation.play();
+    }
+
+    const resume = pause();
+
+    await document.body.animate([], BREAK_MS).finished;
+    resume();
+
+    await expect.poll(tiers, { timeout: LONG_MS }).toStrictEqual(["certain"]);
+
+    expect(before).toStrictEqual([]);
+  });
 });

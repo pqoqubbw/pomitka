@@ -80,7 +80,40 @@ const compare = (
     <a id="compare" style="${TYPE}; display: inline-block; color: ${color}; ${host}"><span style="position: relative; ${nudge}" ${verdict}>Dodaj u usporedbu</span></a>
   </div>`;
 
+const boxed = (css: string, nudge: string, color = "#000"): string => `
+  <style>${css}</style>
+  <div style="padding: 40px 20px; background: #fff">
+    <a id="boxed" style="${TYPE}; display: inline-block; white-space: nowrap; color: ${color}"><span id="line" style="position: relative; ${nudge}" ${UNSURE}>Dodaj u usporedbu</span></a>
+  </div>`;
+
+const DARK_BOX = "background: #111";
+
 const CASES: Record<string, string> = {
+  "a dark label over a dark box on the line above": boxed(
+    `#boxed::before { content: ""; display: block; width: 140px; height: 20px; ${DARK_BOX} }`,
+    "top: -20px"
+  ),
+  "a pale label over a dark box on the line above": boxed(
+    `#boxed::before { content: ""; display: block; width: 140px; height: 20px; ${DARK_BOX} }`,
+    "top: -20px",
+    "#ccc"
+  ),
+  "a label over a dark box on the line below": boxed(
+    `#boxed::after { content: ""; display: block; width: 140px; height: 20px; ${DARK_BOX} }`,
+    "top: 20px"
+  ),
+  "a label that breaks its own line and climbs over the box": boxed(
+    `#boxed::before { content: ""; display: inline-block; width: 140px; height: 20px; ${DARK_BOX} } #line::before { content: ""; display: block; }`,
+    "top: -20px"
+  ),
+  "a label after a mark that breaks the line": boxed(
+    `#boxed::before { content: "\\a"; white-space: pre; padding: 0 70px; ${DARK_BOX} }`,
+    "top: -20px"
+  ),
+  "a right-to-left label with a box pulled over its start": boxed(
+    `#boxed { direction: rtl } #boxed::before { content: ""; display: inline-block; width: 40px; height: 20px; margin-left: -30px; ${DARK_BOX} }`,
+    "top: 1px"
+  ),
   "harveynorman.hr: a label pushed down a little beside its drawn box": compare(
     "top: 1.4px",
     PASSES

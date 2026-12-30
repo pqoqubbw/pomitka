@@ -1930,8 +1930,14 @@ const paintsBox = (style: CSSStyleDeclaration): boolean =>
 const IN_FLOW: ReadonlySet<string> = new Set(["static", "relative", "sticky"]);
 
 const TOWARD_TEXT = {
-  "::after": ["marginTop", "marginLeft"],
-  "::before": ["marginRight", "marginBottom"],
+  "::after": {
+    ltr: ["marginTop", "marginLeft"],
+    rtl: ["marginTop", "marginRight"],
+  },
+  "::before": {
+    ltr: ["marginRight", "marginBottom"],
+    rtl: ["marginLeft", "marginBottom"],
+  },
 } as const;
 
 const ROW_SIDES = ["marginLeft", "marginRight"] as const;
@@ -2158,7 +2164,7 @@ const clearsText = (
   const box = boxStyleOf(host, getComputedStyle(host));
 
   if (!FLEX.test(box.display) || !TURNED_BACK.test(box.flexDirection)) {
-    return TOWARD_TEXT[pseudo].every(
+    return TOWARD_TEXT[pseudo][box.direction === "rtl" ? "rtl" : "ltr"].every(
       (margin) => leadingNumber(style[margin]) >= 0
     );
   }
@@ -4511,6 +4517,8 @@ const outOfFlow = (
   host: CSSStyleDeclaration | null = null
 ): boolean => shiftsOff(style, host !== null && rowHost(host) ? ACROSS : SIDES);
 
+const NO_CONTENT: ReadonlySet<string> = new Set(["none", "normal"]);
+
 const sharesLine = (
   item: Element,
   host: Element,
@@ -4530,10 +4538,12 @@ const sharesLine = (
     );
 
     return (
-      silent(content) ||
-      (display.startsWith("inline") &&
-        float === "none" &&
-        position === "static")
+      NO_CONTENT.has(getComputedStyle(item, pseudo).content) &&
+      (NO_CONTENT.has(content) ||
+        (content === '""' &&
+          display.startsWith("inline") &&
+          float === "none" &&
+          position === "static"))
     );
   });
 

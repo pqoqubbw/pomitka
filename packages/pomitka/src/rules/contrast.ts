@@ -5682,6 +5682,9 @@ const wakeOnRide = (ctx: RuleContext, port: Element, el: Element): void => {
   }
 };
 
+const middleOf = ({ height, left, top, width }: DOMRect): DOMRect =>
+  new DOMRect(left + width / 2, top + height / 2, 1, 1);
+
 const heldOut = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
   const stop = reachStop(el, text);
 
@@ -5698,6 +5701,14 @@ const heldOut = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
   }
 
   return stop !== null;
+};
+
+const waitOut = (el: Element, ctx: RuleContext): void => {
+  const words = wordsRect(el);
+
+  if (!heldOut(el, words, ctx)) {
+    heldOut(el, middleOf(words), ctx);
+  }
 };
 
 const verdict = (
@@ -14867,7 +14878,7 @@ const checkSample = (
   }
 
   if (faded.hidden) {
-    heldOut(el, wordsRect(el), ctx);
+    waitOut(el, ctx);
 
     return null;
   }

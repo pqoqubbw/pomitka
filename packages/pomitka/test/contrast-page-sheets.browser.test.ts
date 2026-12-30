@@ -15,6 +15,9 @@ const SHADE = `${FULL} z-index: 40; background: rgba(0, 0, 0, 0.5);`;
 const shell = (inside: string, more = ""): string =>
   `<div style="${FULL} overflow: hidden; background: #fff"><main style="height: 100%; overflow: auto"><p id="near" style="${TEXT} color: #999">Orders</p>${more}</main>${inside}</div>`;
 
+const line = (id: string, more = ""): string =>
+  `<p id="${id}" style="${TEXT} color: #999; background: #fff; ${more}">Orders</p>`;
+
 const engines: Engine[] = [];
 
 const told = (engine: Engine): string[] =>
@@ -63,7 +66,23 @@ describe("absolute layers over the whole page", () => {
       .toStrictEqual(["ask:certain", "far:certain", "near:certain"]);
   });
 
+  it("avisa-hordaland.no asks once about a shade that starts below the page head", async () => {
+    const engine = await checked(
+      `<div style="position: relative">${line("head")}${line("bar", "position: sticky; top: 0")}<div style="height: 3000px"></div>${line("far")}<div style="height: 100px; overflow: auto">${line("inner")}<div style="height: 400px"></div></div><div id="shade" style="${SHADE} top: 64px"></div></div>`
+    );
+
+    expect(told(engine)).toStrictEqual([
+      "bar:certain",
+      "head:certain",
+      "shade:review:veil",
+    ]);
+  });
+
   it.each([
+    {
+      html: `<div style="position: relative"><p id="near" style="${TEXT} color: #999; background: #fff">Orders</p><div style="height: 3000px"></div><div id="shade" style="${SHADE} top: 80vh"></div></div>`,
+      name: "leaves most of the first screen clear",
+    },
     {
       html: shell(
         `<div id="shade" style="${SHADE} pointer-events: none"></div>`

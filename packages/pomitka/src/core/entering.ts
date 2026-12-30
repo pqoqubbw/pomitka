@@ -7,18 +7,20 @@ import { guarded, recheckQuietly } from "./later";
 type Axis = "x" | "y";
 
 type Doors = Record<Axis, WeakMap<Element, IntersectionObserver>> & {
-  gates: WeakMap<Element, Gate>;
-  riders: WeakMap<Element, Rider>;
+  riders: Map<WeakRef<Element>, Rider>;
+  seated: WeakMap<Element, WeakRef<Element>>;
+  ticks: boolean;
   wakes: WeakMap<Element, number>;
 };
-
-type Gate = { port: WeakRef<Element>; riders: Set<Rider>; ticks: boolean };
 
 type Rider = {
   axis: Axis;
   carrier: WeakRef<Element>;
+  due: number;
+  every: number;
+  idle: number;
   left: number;
-  text: WeakRef<Element>;
+  port: WeakRef<Element>;
 };
 
 type Lap = { runs: boolean; time: number };
@@ -39,12 +41,15 @@ const MAX_LOOK_MS = 250;
 
 const PAUSED_LOOK_MS = 1000;
 
+const MAX_IDLE_MS = 10_000;
+
 const INSET = 0.15;
 
 const doorsOf = (ctx: RuleContext): Doors => {
   const doors = DOORS.get(ctx) ?? {
-    gates: new WeakMap(),
-    riders: new WeakMap(),
+    riders: new Map(),
+    seated: new WeakMap(),
+    ticks: false,
     wakes: new WeakMap(),
     x: new WeakMap(),
     y: new WeakMap(),
@@ -149,64 +154,96 @@ const inMiddle = (text: Element, port: Element, axis: Axis): boolean => {
   );
 };
 
-const look = (ctx: RuleContext, gate: Gate, waited: number): void => {
-  const port = gate.port.deref();
+const rideOn = (
+  ctx: RuleContext,
+  rider: Rider,
+  text: Element | undefined,
+  laps: Map<Element, Lap | null>
+): boolean => {
+  const carrier = rider.carrier.deref();
+  const port = rider.port.deref();
+
+  if (
+    carrier === undefined ||
+    port?.isConnected !== true ||
+    text?.isConnected !== true
+  ) {
+    return false;
+  }
+
+  const lap = laps.has(carrier) ? laps.get(carrier) : lapOf(carrier);
+
+  laps.set(carrier, lap ?? null);
+
+  if (!lap) {
+    rider.idle += rider.every;
+    rider.every = PAUSED_LOOK_MS;
+
+    return rider.idle < MAX_IDLE_MS;
+  }
+
+  if (lap.runs) {
+    rider.left -= rider.every;
+
+    if (inMiddle(text, port, rider.axis)) {
+      wake(ctx, text);
+
+      return false;
+    }
+  }
+
+  rider.idle = 0;
+  rider.every = lookEvery(lap);
+
+  return rider.left > 0;
+};
+
+const look = (ctx: RuleContext, waited: number): void => {
+  const doors = doorsOf(ctx);
   const laps = new Map<Element, Lap | null>();
-  const { riders } = doorsOf(ctx);
   let wait = PAUSED_LOOK_MS;
 
-  gate.ticks = false;
+  doors.ticks = false;
 
-  if (port?.isConnected !== true || ctx.over?.() === true) {
-    gate.riders.clear();
+  if (ctx.over?.() === true) {
+    doors.riders.clear();
 
     return;
   }
 
-  for (const rider of gate.riders) {
-    const carrier = rider.carrier.deref();
-    const text = rider.text.deref();
-    const known = carrier && laps.get(carrier);
-    const lap = carrier && known === undefined ? lapOf(carrier) : known;
+  for (const [seat, rider] of doors.riders) {
+    rider.due -= waited;
 
-    if (carrier) {
-      laps.set(carrier, lap ?? null);
-    }
+    if (rider.due < MIN_LOOK_MS) {
+      const text = seat.deref();
 
-    if (!lap || text?.isConnected !== true || rider.left <= 0) {
-      gate.riders.delete(rider);
+      if (!rideOn(ctx, rider, text, laps)) {
+        doors.riders.delete(seat);
 
-      if (text) {
-        riders.delete(text);
+        if (text) {
+          doors.seated.delete(text);
+        }
+
+        continue;
       }
 
-      continue;
+      rider.due = rider.every;
     }
 
-    if (lap.runs) {
-      rider.left -= waited;
-    }
-
-    if (lap.runs && inMiddle(text, port, rider.axis)) {
-      gate.riders.delete(rider);
-      riders.delete(text);
-      wake(ctx, text);
-    } else {
-      wait = Math.min(wait, lookEvery(lap));
-    }
+    wait = Math.min(wait, rider.due);
   }
 
-  if (gate.riders.size > 0) {
-    lookAgain(ctx, gate, wait);
+  if (doors.riders.size > 0) {
+    lookAgain(ctx, wait);
   }
 };
 
-const lookAgain = (ctx: RuleContext, gate: Gate, wait: number): void => {
-  gate.ticks = true;
+const lookAgain = (ctx: RuleContext, wait: number): void => {
+  doorsOf(ctx).ticks = true;
 
   window.setTimeout(
     guarded(ctx, () => {
-      look(ctx, gate, wait);
+      look(ctx, wait);
     }),
     wait
   );
@@ -226,30 +263,29 @@ const wakeInMiddle = (
 
   doorOf(ctx, port, axis).observe(text);
 
-  const lap = doors.riders.has(text) ? null : lapOf(carrier);
+  const lap = doors.seated.has(text) ? null : lapOf(carrier);
 
   if (lap === null) {
     return;
   }
 
-  const gate = doors.gates.get(port) ?? {
-    port: new WeakRef(port),
-    riders: new Set(),
-    ticks: false,
-  };
-  const rider = {
+  const seat = new WeakRef(text);
+  const every = lookEvery(lap);
+
+  doors.seated.set(text, seat);
+
+  doors.riders.set(seat, {
     axis,
     carrier: new WeakRef(carrier),
+    due: every,
+    every,
+    idle: 0,
     left: lap.time * LAPS,
-    text: new WeakRef(text),
-  };
+    port: new WeakRef(port),
+  });
 
-  doors.gates.set(port, gate);
-  doors.riders.set(text, rider);
-  gate.riders.add(rider);
-
-  if (!gate.ticks) {
-    lookAgain(ctx, gate, lookEvery(lap));
+  if (!doors.ticks) {
+    lookAgain(ctx, every);
   }
 };
 
