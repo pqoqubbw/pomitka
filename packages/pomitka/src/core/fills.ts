@@ -1930,8 +1930,14 @@ const paintsBox = (style: CSSStyleDeclaration): boolean =>
 const IN_FLOW: ReadonlySet<string> = new Set(["static", "relative", "sticky"]);
 
 const TOWARD_TEXT = {
-  "::after": ["marginTop", "marginLeft"],
-  "::before": ["marginRight", "marginBottom"],
+  "::after": {
+    ltr: ["marginTop", "marginLeft"],
+    rtl: ["marginTop", "marginRight"],
+  },
+  "::before": {
+    ltr: ["marginRight", "marginBottom"],
+    rtl: ["marginLeft", "marginBottom"],
+  },
 } as const;
 
 const ROW_SIDES = ["marginLeft", "marginRight"] as const;
@@ -2158,7 +2164,7 @@ const clearsText = (
   const box = boxStyleOf(host, getComputedStyle(host));
 
   if (!FLEX.test(box.display) || !TURNED_BACK.test(box.flexDirection)) {
-    return TOWARD_TEXT[pseudo].every(
+    return TOWARD_TEXT[pseudo][box.direction === "rtl" ? "rtl" : "ltr"].every(
       (margin) => leadingNumber(style[margin]) >= 0
     );
   }
@@ -4485,31 +4491,63 @@ const rowHost = (style: CSSStyleDeclaration): boolean =>
   style.flexWrap === "nowrap" &&
   style.writingMode === "horizontal-tb";
 
+const shiftsOff = (
+  style: CSSStyleDeclaration,
+  sides: readonly (typeof SIDES)[number][]
+): boolean =>
+  style.position === "absolute" ||
+  style.position === "fixed" ||
+  (style.position !== "static" &&
+    sides.some((side) => {
+      const offset = style.getPropertyValue(side);
+
+      return offset !== "auto" && leadingNumber(offset) !== 0;
+    })) ||
+  MOVES.some(
+    (name) =>
+      style.getPropertyValue(name) !== "none" &&
+      !(name === "transform" && unmoved(flattened(style.transform)))
+  ) ||
+  sides.some(
+    (side) => leadingNumber(style.getPropertyValue(`margin-${side}`)) < 0
+  );
+
 const outOfFlow = (
   style: CSSStyleDeclaration,
   host: CSSStyleDeclaration | null = null
-): boolean => {
-  const sides = host !== null && rowHost(host) ? ACROSS : SIDES;
+): boolean => shiftsOff(style, host !== null && rowHost(host) ? ACROSS : SIDES);
 
-  return (
-    style.position === "absolute" ||
-    style.position === "fixed" ||
-    (style.position !== "static" &&
-      sides.some((side) => {
-        const offset = style.getPropertyValue(side);
+const NO_CONTENT: ReadonlySet<string> = new Set(["none", "normal"]);
 
-        return offset !== "auto" && leadingNumber(offset) !== 0;
-      })) ||
-    MOVES.some(
-      (name) =>
-        style.getPropertyValue(name) !== "none" &&
-        !(name === "transform" && unmoved(flattened(style.transform)))
-    ) ||
-    sides.some(
-      (side) => leadingNumber(style.getPropertyValue(`margin-${side}`)) < 0
-    )
-  );
-};
+const LINE_BREAK = /[\\\n\r\u2028\u2029]/u;
+
+const sharesLine = (
+  item: Element,
+  host: Element,
+  row: CSSStyleDeclaration
+): boolean =>
+  row.whiteSpace === "nowrap" &&
+  row.writingMode === "horizontal-tb" &&
+  STACKS.test(row.display) &&
+  host.childElementCount === 1 &&
+  item.childElementCount === 0 &&
+  getComputedStyle(item).display === "inline" &&
+  getComputedStyle(item).whiteSpace === "nowrap" &&
+  PSEUDOS.every((pseudo) => {
+    const { content, display, float, position } = getComputedStyle(
+      host,
+      pseudo
+    );
+
+    return (
+      NO_CONTENT.has(getComputedStyle(item, pseudo).content) &&
+      (NO_CONTENT.has(content) ||
+        (!LINE_BREAK.test(content) &&
+          display.startsWith("inline") &&
+          float === "none" &&
+          position === "static"))
+    );
+  });
 
 const staysInItem = (
   item: Element | undefined,
@@ -4523,7 +4561,11 @@ const staysInItem = (
   const row = getComputedStyle(host);
   const style = getComputedStyle(item);
 
-  if (!rowHost(row) || style.display === "contents" || outOfFlow(style, row)) {
+  if (
+    !(rowHost(row) || sharesLine(item, host, row)) ||
+    style.display === "contents" ||
+    shiftsOff(style, ACROSS)
+  ) {
     return false;
   }
 

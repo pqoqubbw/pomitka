@@ -136,7 +136,7 @@ type Pinned = {
   veil: boolean;
 };
 
-type Glaze = { by: Element; el: Element; fore: Fore | null };
+type Glaze = { by: Element; el: Element; fore: Fore | null; low: boolean };
 
 type Hold = "around" | "free" | "inside";
 
@@ -1015,7 +1015,7 @@ const glazesOf = (host: Element, ctx: RuleContext): Glaze[] => {
 
   return by === null || ctx.audits?.(by) === false
     ? []
-    : fores.map((fore) => ({ by, el: host, fore }));
+    : fores.map((fore) => ({ by, el: host, fore, low: false }));
 };
 
 const insideRest = (el: Element): boolean => {
@@ -1028,7 +1028,9 @@ const insideRest = (el: Element): boolean => {
   return true;
 };
 
-const coversPage = (r: DOMRect, ctx: RuleContext): boolean => {
+const HEAD_SHARE = 0.5;
+
+const coversPage = (r: DOMRect, ctx: RuleContext, head = 0): boolean => {
   const page = DOC.documentElement(document);
   const left = r.left + scrollX;
   const top = r.top + scrollY;
@@ -1036,7 +1038,7 @@ const coversPage = (r: DOMRect, ctx: RuleContext): boolean => {
   return (
     fillsView(r, ctx) &&
     left <= SLACK &&
-    top <= SLACK &&
+    top <= head + SLACK &&
     left + r.width >= page.scrollWidth - SLACK &&
     top + r.height >= page.scrollHeight - SLACK
   );
@@ -1054,7 +1056,11 @@ const sheetsOf = (
     s.pointerEvents === "none" ||
     s.mixBlendMode !== "normal" ||
     !sheer(s) ||
-    !coversPage(el.getBoundingClientRect(), ctx) ||
+    !coversPage(
+      el.getBoundingClientRect(),
+      ctx,
+      ctx.win.innerHeight * HEAD_SHARE
+    ) ||
     !dims(el, s) ||
     strengthOf(el) < SHADE ||
     cutUpTo(el, el, ctx) ||
@@ -1067,7 +1073,14 @@ const sheetsOf = (
 
   return by === null || ctx.audits?.(by) === false
     ? []
-    : [{ by, el, fore: null }];
+    : [
+        {
+          by,
+          el,
+          fore: null,
+          low: !coversPage(el.getBoundingClientRect(), ctx),
+        },
+      ];
 };
 
 const veilsView = (
@@ -6308,9 +6321,14 @@ const shelved = (el: Element, end: number): boolean => {
   return found;
 };
 
+const SCROLLBAR = 40;
+
 const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
   const html = DOC.documentElement(document);
-  const end = DOC.view(document).clientWidth - (fixed ? 0 : scrollX);
+  const { clientWidth } = DOC.view(document);
+  const zoomedOut = innerWidth - clientWidth > SCROLLBAR;
+  const view = zoomedOut ? innerWidth : clientWidth;
+  const end = fixed ? view : clientWidth - scrollX;
 
   return (
     rect.left >= end &&
@@ -6729,8 +6747,41 @@ const onView = (el: Element): boolean => {
 
 const DIMMED = new WeakMap<Element, WeakRef<Element>>();
 
-const glazed = ({ el, fore }: Glaze, text: Element): boolean =>
+const laidOver = ({ el, fore }: Glaze, text: Element): boolean =>
   fore === null ? paintsAbove(el, text) : foreAbove(el, fore, text);
+
+const shellOf = (el: Element): Element | "page" | "pinned" =>
+  sliceIn("cover:shell", el, () => {
+    const above = flatParentOf(el);
+    const style = getComputedStyle(el);
+
+    if (pinsAt(style)) {
+      return "pinned";
+    }
+
+    const shell = above === null ? "page" : shellOf(above);
+
+    return shell === "page" && !viewportFlow(el) && scrollsNow(el, style)
+      ? el
+      : shell;
+  });
+
+const startsUnder = (veil: Element, text: Element): boolean => {
+  const shell = shellOf(text);
+
+  if (shell === "pinned") {
+    return false;
+  }
+
+  const { height, top } = (
+    shell === "page" ? text : shell
+  ).getBoundingClientRect();
+
+  return height > 0 && top >= veil.getBoundingClientRect().top - SLACK;
+};
+
+const glazed = (veil: Glaze, text: Element): boolean =>
+  laidOver(veil, text) && (!veil.low || startsUnder(veil.el, text));
 
 const stillDims = (veil: Glaze): boolean => {
   const text = DIMMED.get(veil.el)?.deref();
@@ -6749,11 +6800,14 @@ const hidesAll = (style: CSSStyleDeclaration, tag: string): boolean =>
     style.backgroundImage.includes("url(") ||
     MEDIA.has(tag));
 
+const headOver = ({ el, low }: Glaze): number =>
+  low ? el.getBoundingClientRect().top + scrollY : 0;
+
 const floorsOf = (veil: Glaze, ctx: RuleContext): readonly Element[] =>
   veil.fore === null && getComputedStyle(veil.el).position === "absolute"
     ? indexOf(ctx).paints.flatMap(({ el, style }) =>
         hidesAll(style, tagOf(el)) &&
-        coversPage(el.getBoundingClientRect(), ctx) &&
+        coversPage(el.getBoundingClientRect(), ctx, headOver(veil)) &&
         paintsAbove(veil.el, el)
           ? [el]
           : []
@@ -6769,7 +6823,7 @@ const dimsWords = (veil: Glaze, ctx: RuleContext): boolean => {
 
   for (const crowd of crowdsOn(ctx)) {
     const reached = [crowd[0], crowd.at(-1)].some(
-      (el) => el !== undefined && glazed(veil, el)
+      (el) => el !== undefined && laidOver(veil, el)
     );
     const text = reached
       ? crowd.find(
@@ -6823,6 +6877,49 @@ const keepsRoom = (pin: Element): boolean => {
   );
 };
 
+const shapedAbove = (el: Element): boolean => {
+  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
+    if (getComputedStyle(at).clipPath !== "none") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const shownPart = (el: Element): DOMRect => {
+  const free = freeOf("", getComputedStyle(el));
+  let rect = el.getBoundingClientRect();
+  let halt = haltsFrom(flatParentOf(el), free).first;
+
+  for (; halt !== null; halt = halt.next) {
+    const { clips, node, s } = halt;
+
+    if (clips && !viewportFlow(node)) {
+      const box = node.getBoundingClientRect();
+      const across = s.overflowX !== "visible";
+      const down = s.overflowY !== "visible";
+
+      rect = cutTo(
+        rect,
+        new DOMRect(
+          across ? box.left : rect.left,
+          down ? box.top : rect.top,
+          across ? box.width : rect.width,
+          down ? box.height : rect.height
+        )
+      );
+    }
+  }
+
+  return rect;
+};
+
+const staysWhole = (veil: Glaze, ctx: RuleContext): boolean =>
+  veil.fore !== null ||
+  (coversPage(shownPart(veil.el), ctx, headOver(veil)) &&
+    !shapedAbove(veil.el));
+
 const PAGE_VIEWS = 2;
 
 const backsPage = (pin: Element, ctx: RuleContext): boolean => {
@@ -6869,9 +6966,11 @@ const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
           !keepsRoom(pin.el) &&
           !backsPage(pin.el, ctx)
       )
-      .map(({ el }): Glaze => ({ by: el, el, fore: null }));
+      .map(({ el }): Glaze => ({ by: el, el, fore: null, low: false }));
 
-    return [...pins, ...index.glazes].filter((veil) => dimsWords(veil, ctx));
+    const glazes = index.glazes.filter((veil) => staysWhole(veil, ctx));
+
+    return [...pins, ...glazes].filter((veil) => dimsWords(veil, ctx));
   });
 
 type Veils = {

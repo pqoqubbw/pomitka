@@ -15,6 +15,12 @@ const SHADE = `${FULL} z-index: 40; background: rgba(0, 0, 0, 0.5);`;
 const shell = (inside: string, more = ""): string =>
   `<div style="${FULL} overflow: hidden; background: #fff"><main style="height: 100%; overflow: auto"><p id="near" style="${TEXT} color: #999">Orders</p>${more}</main>${inside}</div>`;
 
+const line = (id: string, more = ""): string =>
+  `<p id="${id}" style="${TEXT} color: #999; background: #fff; ${more}">Orders</p>`;
+
+const slide = (id: string, color: string): string =>
+  `<section style="${FULL} background: ${color}"><div style="${FULL} background: rgba(0, 0, 0, 0.5)"></div><p id="${id}" style="${TEXT} position: relative; color: #fff">Autumn sale</p></section>`;
+
 const engines: Engine[] = [];
 
 const told = (engine: Engine): string[] =>
@@ -63,7 +69,27 @@ describe("absolute layers over the whole page", () => {
       .toStrictEqual(["ask:certain", "far:certain", "near:certain"]);
   });
 
+  it("avisa-hordaland.no asks once about a shade that starts below the page head", async () => {
+    const engine = await checked(
+      `<div style="position: relative">${line("head")}${line("bar", "position: sticky; top: 0")}<div style="height: 3000px"></div>${line("far")}<div style="height: 100px; overflow: auto">${line("inner")}<div style="height: 400px"></div></div><div id="shade" style="${SHADE} top: 64px"></div></div>`
+    );
+
+    expect(told(engine)).toStrictEqual([
+      "bar:certain",
+      "head:certain",
+      "shade:review:veil",
+    ]);
+  });
+
   it.each([
+    {
+      html: `<div style="position: relative"><p id="near" style="${TEXT} color: #999; background: #fff">Orders</p><div style="height: 3000px"></div><div id="shade" style="${SHADE} top: 80vh"></div></div>`,
+      name: "leaves most of the first screen clear",
+    },
+    ...["overflow: hidden", "clip-path: inset(0)"].map((cut) => ({
+      html: `<header style="height: 64px"></header><section style="position: relative; height: 300px; ${cut}"><div id="shade" style="${SHADE} bottom: auto; height: 9999px"></div></section>${line("near")}<div style="height: 3000px"></div>`,
+      name: `is cut to its own section by ${cut}`,
+    })),
     {
       html: shell(
         `<div id="shade" style="${SHADE} pointer-events: none"></div>`
@@ -84,14 +110,17 @@ describe("absolute layers over the whole page", () => {
     expect(told(engine)).toStrictEqual(["near:certain"]);
   });
 
-  it("does not ask about the shade of a slide that covers the slide before it", async () => {
-    const slide = (id: string, color: string): string =>
-      `<section style="${FULL} background: ${color}"><div style="${FULL} background: rgba(0, 0, 0, 0.5)"></div><p id="${id}" style="${TEXT} position: relative; color: #fff">Autumn sale</p></section>`;
+  it.each([
+    { head: "", name: "at the top of the page" },
+    { head: '<header style="height: 64px"></header>', name: "below a header" },
+  ])(
+    "does not ask about the shade of a slide that covers the slide before it $name",
+    async ({ head }) => {
+      const engine = await checked(
+        `${head}<div style="position: relative; height: 100vh; overflow: hidden">${slide("first", "#456")}${slide("second", "#654")}</div>`
+      );
 
-    const engine = await checked(
-      `<div style="${FULL} overflow: hidden">${slide("first", "#456")}${slide("second", "#654")}</div>`
-    );
-
-    expect(told(engine)).toStrictEqual([]);
-  });
+      expect(told(engine)).toStrictEqual([]);
+    }
+  );
 });

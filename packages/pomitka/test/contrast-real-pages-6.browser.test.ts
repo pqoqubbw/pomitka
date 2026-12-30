@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
@@ -68,7 +68,75 @@ const dotted = (gap: number, verdict: string, extra = "", own = ""): string => `
     <span id="tab" style="${TYPE}; color: #fff" ${own}>Tab</span>
   </div>`;
 
+const compare = (
+  nudge: string,
+  verdict: string,
+  host = "white-space: nowrap",
+  mark = "width: 20px; height: 20px",
+  color = "#000"
+): string => `
+  <style>#compare::before { content: "\uE91D"; display: inline-block; box-sizing: border-box; border: 1px solid #000; border-radius: 6px; background: #ccc; vertical-align: middle; ${mark} }</style>
+  <div style="padding: 20px; background: #fff">
+    <a id="compare" style="${TYPE}; display: inline-block; color: ${color}; ${host}"><span style="position: relative; ${nudge}" ${verdict}>Dodaj u usporedbu</span></a>
+  </div>`;
+
+const boxed = (css: string, nudge: string, color = "#000"): string => `
+  <style>${css}</style>
+  <div style="padding: 40px 20px; background: #fff">
+    <a id="boxed" style="${TYPE}; display: inline-block; white-space: nowrap; color: ${color}"><span id="line" style="position: relative; ${nudge}" ${UNSURE}>Dodaj u usporedbu</span></a>
+  </div>`;
+
+const DARK_BOX = "background: #111";
+
 const CASES: Record<string, string> = {
+  "a dark label over a dark box on the line above": boxed(
+    `#boxed::before { content: ""; display: block; width: 140px; height: 20px; ${DARK_BOX} }`,
+    "top: -20px"
+  ),
+  "a pale label over a dark box on the line above": boxed(
+    `#boxed::before { content: ""; display: block; width: 140px; height: 20px; ${DARK_BOX} }`,
+    "top: -20px",
+    "#ccc"
+  ),
+  "a label over a dark box on the line below": boxed(
+    `#boxed::after { content: ""; display: block; width: 140px; height: 20px; ${DARK_BOX} }`,
+    "top: 20px"
+  ),
+  "a label that breaks its own line and climbs over the box": boxed(
+    `#boxed::before { content: ""; display: inline-block; width: 140px; height: 20px; ${DARK_BOX} } #line::before { content: ""; display: block; }`,
+    "top: -20px"
+  ),
+  "a label after a mark that breaks the line": boxed(
+    `#boxed::before { content: "\\a"; white-space: pre; padding: 0 70px; ${DARK_BOX} }`,
+    "top: -20px"
+  ),
+  "a right-to-left label with a box pulled over its start": boxed(
+    `#boxed { direction: rtl } #boxed::before { content: ""; display: inline-block; width: 40px; height: 20px; margin-left: -30px; ${DARK_BOX} }`,
+    "top: 1px"
+  ),
+  "harveynorman.hr: a label pushed down a little beside its drawn box": compare(
+    "top: 1.4px",
+    PASSES
+  ),
+  "a pale label pushed down beside its drawn box fails": compare(
+    "top: 1.4px",
+    FAILS,
+    "white-space: nowrap",
+    "width: 20px; height: 20px",
+    "#bbb"
+  ),
+  "a label pulled over its drawn box": compare("left: -12px", UNSURE),
+  "a label in a narrow box, lifted from its second line": compare(
+    "top: -18px",
+    UNSURE,
+    "width: 60px"
+  ),
+  "a label over a box drawn on a line of its own": compare(
+    "top: 24px",
+    UNSURE,
+    "white-space: nowrap",
+    "display: block; width: 90px; height: 20px; margin-bottom: -40px"
+  ),
   "btit.nz: a share label clipped to one point is hidden": share(
     "polygon(0px 0px, 0px 0px, 0px 0px)",
     PASSES
@@ -161,6 +229,7 @@ describe("contrast on real pages, part six", () => {
   afterEach(() => {
     engine?.stop();
     engine = null;
+    vi.restoreAllMocks();
     document.body.replaceChildren();
   });
 
@@ -170,6 +239,22 @@ describe("contrast on real pages, part six", () => {
     await settle(engine);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges a fixed bar as wide as the page when a phone zooms out to fit it (vevor.nl)", async () => {
+    const bar = `<div style="position: fixed; left: 0; bottom: 0; width: 1280px; background: #fff"><a style="${TYPE}; position: relative; left: 1100px; display: inline-block; padding: 8px 20px; background: #ff5023; color: #fff">Accepteer alles</a></div>`;
+    const counts: number[] = [];
+
+    for (const width of [document.documentElement.clientWidth, 1280]) {
+      vi.spyOn(window, "innerWidth", "get").mockReturnValue(width);
+      document.body.innerHTML = bar;
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+      counts.push(engine.issues.size);
+      engine.stop();
+    }
+
+    expect(counts).toStrictEqual([0, 1]);
   });
 
   it("asks once the section opens over the line", async () => {

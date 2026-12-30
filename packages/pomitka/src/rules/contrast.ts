@@ -5672,12 +5672,18 @@ const wakeOnRide = (ctx: RuleContext, port: Element, el: Element): void => {
       const across = Math.abs(ahead.x - behind.x);
       const down = Math.abs(ahead.y - behind.y);
 
-      wakeInMiddle(ctx, port, el, across >= down ? "x" : "y");
+      wakeInMiddle(ctx, port, el, {
+        axis: across >= down ? "x" : "y",
+        carrier: at,
+      });
 
       return;
     }
   }
 };
+
+const middleOf = ({ height, left, top, width }: DOMRect): DOMRect =>
+  new DOMRect(left + width / 2, top + height / 2, 1, 1);
 
 const heldOut = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
   const stop = reachStop(el, text);
@@ -5688,10 +5694,21 @@ const heldOut = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
     }
   } else if (stop !== null) {
     wakeOnOpen(ctx, stop, el);
+  }
+
+  if (stop !== null) {
     wakeOnRide(ctx, stop, el);
   }
 
   return stop !== null;
+};
+
+const waitOut = (el: Element, ctx: RuleContext): void => {
+  const words = wordsRect(el);
+
+  if (!heldOut(el, words, ctx)) {
+    heldOut(el, middleOf(words), ctx);
+  }
 };
 
 const verdict = (
@@ -14861,7 +14878,7 @@ const checkSample = (
   }
 
   if (faded.hidden) {
-    heldOut(el, wordsRect(el), ctx);
+    waitOut(el, ctx);
 
     return null;
   }
