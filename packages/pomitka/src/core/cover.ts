@@ -6387,6 +6387,33 @@ const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
   );
 };
 
+const sunkSheet = (el: Element, rect: DOMRect): boolean => {
+  const end = Math.max(innerHeight, DOC.view(document).clientHeight);
+
+  if (rect.top < end) {
+    return false;
+  }
+
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    const s = getComputedStyle(node);
+
+    if (s.transform !== "none" || s.translate !== "none") {
+      const { height, top } = node.getBoundingClientRect();
+      const [, down] = shiftOf(node, s);
+
+      return (
+        height > 0 &&
+        top >= end - 1 &&
+        Number.isFinite(down) &&
+        down >= height - 1 &&
+        !carried(el)
+      );
+    }
+  }
+
+  return false;
+};
+
 const offPage = (
   rect: DOMRect,
   fixed: boolean,
@@ -6494,7 +6521,9 @@ const reachStop = (
 
   const fixed = halts.free === "fixed";
 
-  return offPage(rect, fixed, sticky) || pastEnd(el, rect, fixed)
+  return offPage(rect, fixed, sticky) ||
+    pastEnd(el, rect, fixed) ||
+    (fixed && sunkSheet(el, rect))
     ? DOC.documentElement(document)
     : null;
 };

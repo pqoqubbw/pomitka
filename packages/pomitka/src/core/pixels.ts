@@ -1755,6 +1755,7 @@ const shadesOf = async (
     img,
     `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawing)}`
   );
+
   await img.decode();
 
   if (paint === null) {
