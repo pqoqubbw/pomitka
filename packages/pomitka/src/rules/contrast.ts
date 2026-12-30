@@ -19551,6 +19551,7 @@ const farFromView = (el: Element, { reason }: Finding): boolean => {
       (reason === COVERED_REASON &&
         (LAST.blocker === null ||
           stop === DOC.documentElement(document) ||
+          outOfReach(stop, stop.getBoundingClientRect()) ||
           outOfReach(
             LAST.blocker,
             crossOf(LAST.blocker.getBoundingClientRect(), words),
