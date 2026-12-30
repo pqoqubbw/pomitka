@@ -73,13 +73,17 @@ const acrossShadows = (ctx: RuleContext, selector: string): Element[] =>
     .pass("modal:scopes", () => [ctx.doc, ...shadowsIn(ctx.doc, ctx)])
     .flatMap((scope) => elementsIn(scope, selector));
 
+const parked = (el: Element): boolean => {
+  const box = el.getBoundingClientRect();
+
+  return box.width > 0 && box.height > 0 && outOfReach(el, box);
+};
+
 const blocksPage = (el: Element): boolean =>
   (matchesModal(el) || isAriaModal(el)) &&
   isRendered(el) &&
   !isInert(el) &&
-  (!isAriaHidden(el) ||
-    (el.checkVisibility(OPAQUE_OPTIONS) &&
-      !outOfReach(el, el.getBoundingClientRect())));
+  (!isAriaHidden(el) || (el.checkVisibility(OPAQUE_OPTIONS) && !parked(el)));
 
 const holds = (modal: Element, el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {

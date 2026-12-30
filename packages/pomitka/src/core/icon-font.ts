@@ -1,8 +1,10 @@
 import type { RuleContext } from "../types";
 import { DOC } from "./doc";
-import { parentOf } from "./el";
+import { isTextNode, parentOf } from "./el";
 import { PSEUDOS } from "./keywords";
 import { leadingNumber } from "./number";
+import { freshPaint } from "./scratch";
+import type { Paint } from "./scratch";
 
 const ICON_FONT =
   /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon|bootstrap-icons|lucide|tabler/iu;
@@ -15,6 +17,7 @@ const QUOTES = /^["']|["']$/gu;
 const LETTER = /^[\p{L}\p{N}]$/u;
 
 const setInIcons = (style: CSSStyleDeclaration): boolean =>
+  leadingNumber(style.fontSize) > 0 &&
   ICON_FONT.test(style.fontFamily.split(",", 1)[0] ?? "");
 
 const firstOf = (family: string): string =>
@@ -22,27 +25,47 @@ const firstOf = (family: string): string =>
 
 const isIconFont = (family: string): boolean => ICON_NAME.test(firstOf(family));
 
-const LIGATURE = /^\p{L}[\p{L}\p{N}_-]{2,}$/u;
+const LIGATURE = /^[a-z][\w-]{2,}$/iu;
 
-const MAX_GLYPH_EM = 1.3;
+const NARROWS = 0.25;
 
-const oneGlyph = (node: Text, { fontSize }: CSSStyleDeclaration): boolean => {
-  const range = document.createRange();
+const PEN: { paint: Paint | null } = { paint: null };
 
-  range.selectNodeContents(node);
+const penOf = (): Paint | null => (PEN.paint ??= freshPaint());
 
-  return (
-    range.getBoundingClientRect().width <=
-    MAX_GLYPH_EM * leadingNumber(fontSize)
-  );
+const oneGlyph = (text: string, style: CSSStyleDeclaration): boolean => {
+  const paint = penOf();
+
+  if (paint === null) {
+    return false;
+  }
+
+  paint.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+
+  const whole = paint.measureText(text).width;
+  let apart = 0;
+
+  for (const letter of text) {
+    apart += paint.measureText(letter).width;
+  }
+
+  return whole > 0 && Math.abs(whole - apart) > apart * NARROWS;
 };
+
+const wordsOf = (node: Text): string[] =>
+  [...(parentOf(node) ?? node).childNodes].flatMap((child) => {
+    const text = isTextNode(child) ? (child.nodeValue ?? "").trim() : "";
+
+    return text === "" ? [] : [text];
+  });
 
 const drawsIcon = (node: Text | null, style: CSSStyleDeclaration): boolean =>
   setInIcons(style) ||
   (node !== null &&
-    LIGATURE.test((node.nodeValue ?? "").trim()) &&
     isIconFont(style.fontFamily) &&
-    oneGlyph(node, style));
+    wordsOf(node).every(
+      (text) => LIGATURE.test(text) && oneGlyph(text, style)
+    ));
 
 const WORD = /\p{L}{2}/u;
 
