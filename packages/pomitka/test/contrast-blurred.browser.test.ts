@@ -38,6 +38,21 @@ describe("text under a blur", () => {
       .toStrictEqual(["Second line:certain", "Terms:review"]);
   });
 
+  it("asks once about a page that a consent layer blurs by 2px (edupedu.ro)", async () => {
+    document.body.innerHTML = `<main style="filter:blur(2px)">${TEXTS}</main>`;
+    engine = await audit("aa", [contrast]);
+
+    const live = engine;
+
+    expect(shown(live)).toStrictEqual(["Terms:review"]);
+
+    document.querySelector("main")?.style.removeProperty("filter");
+
+    await expect
+      .poll(() => shown(live), POLL)
+      .toStrictEqual(["Second line:certain"]);
+  });
+
   it("asks about every text when the blur leaves the letters readable", async () => {
     document.body.innerHTML = `<main style="filter:blur(1px)">${TEXTS}</main>`;
     engine = await audit("aa", [contrast]);

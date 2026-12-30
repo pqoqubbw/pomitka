@@ -858,6 +858,11 @@ const paintsWhole = (s: CSSStyleDeclaration): boolean =>
     !SHIFTED.test(s.backgroundPosition) &&
     (s.backgroundOrigin !== "content-box" || !hasPadding(s)));
 
+const blocksClicks = (s: CSSStyleDeclaration): boolean =>
+  s.position === "fixed" &&
+  s.pointerEvents !== "none" &&
+  s.mixBlendMode === "normal";
+
 const shadesAll = (s: CSSStyleDeclaration): boolean => {
   if (
     !s.backgroundImage.includes("-gradient(") ||
@@ -870,11 +875,12 @@ const shadesAll = (s: CSSStyleDeclaration): boolean => {
   const stops = stopTones(s.backgroundImage) ?? [];
   const alphas = stops.map(({ a }) => a * Number(s.opacity));
   const base = parseColor(s.backgroundColor)?.rgba.a ?? 1;
+  const least = Math.min(...alphas);
 
   return (
     alphas.length > 0 &&
-    Math.min(...alphas) >= SHADE &&
-    Math.max(...alphas) < 1 &&
+    least >= SHADE &&
+    (blocksClicks(s) ? least : Math.max(...alphas)) < 1 &&
     base * Number(s.opacity) < 1
   );
 };
@@ -914,11 +920,6 @@ const lookOf = (el: Element, full: boolean): Look => {
     ? "solid"
     : "whole";
 };
-
-const blocksClicks = (s: CSSStyleDeclaration): boolean =>
-  s.position === "fixed" &&
-  s.pointerEvents !== "none" &&
-  s.mixBlendMode === "normal";
 
 const sheer = (s: CSSStyleDeclaration): boolean => {
   if (!fillsBox(s)) {

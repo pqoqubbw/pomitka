@@ -228,6 +228,22 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it.each([
+    ["skips text under a consent layer whose gradient ends opaque", 0.9, true],
+    ["checks text over a pinned gradient that starts clear", 0.1, false],
+  ])("%s (superexpress.es)", async (_, alpha, dims) => {
+    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Speech to text for every team</p><div id="consent" style="position:fixed;inset:0;z-index:9;background:linear-gradient(rgb(44 189 175/${alpha}) 25%,rgb(44 189 175))"></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).map((line) => line.split(":")[0])).toStrictEqual([
+      dims ? "consent" : "dimmed",
+    ]);
+  });
+
   describe.each([
     [
       "the pinned layer",

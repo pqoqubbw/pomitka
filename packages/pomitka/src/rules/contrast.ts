@@ -19738,17 +19738,20 @@ const fadeHost = (
 
 const SMEARS = 0.25;
 
-const smearedBy = (el: Element): Element | null => {
-  const size = leadingNumber(getComputedStyle(el).fontSize);
+const HAZES = 2;
 
+const blurredBy = (el: Element, least: number): Element | null => {
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
-    if (reachBlur(getComputedStyle(at).filter) >= size * SMEARS) {
+    if (reachBlur(getComputedStyle(at).filter) >= least) {
       return at;
     }
   }
 
   return null;
 };
+
+const smearedBy = (el: Element): Element | null =>
+  blurredBy(el, leadingNumber(getComputedStyle(el).fontSize) * SMEARS);
 
 const oncePerCause = (
   el: Element,
@@ -19767,6 +19770,12 @@ const oncePerCause = (
 
   if (ONCE.has(reason)) {
     return leadsSentence(el, reason, ctx) ? found : null;
+  }
+
+  const haze = reason === FILTER_REASON ? blurredBy(el, HAZES) : null;
+
+  if (haze !== null) {
+    return leadsAmong(el, { host: haze, kind: "blur" }, ctx) ? found : null;
   }
 
   const off = reason === DISABLED_REASON ? offHost(el) : null;
