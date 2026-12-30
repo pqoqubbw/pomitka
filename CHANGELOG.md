@@ -290,7 +290,6 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` no longer asks whether something covers a small link when a shade drawn by a pseudo-element lets clicks through, and the answer stays the same while the page scrolls. A box-shadow never counts as a cover for clicks.
 - `contrast` judges text in a scrolling menu or panel over every part of a gradient it can pass. A menu that scrolls sideways over a header with flat bands passes without a question, and text in a panel with its own gradient keeps its verdict while the panel scrolls.
 - A `contrast` failure over a background picture with clear parts now shows the best ratio the text can have there. White text on green with a few thin white lines behind it read "white on white, 1:1".
-- `non-text-contrast` stays silent on a faint icon link when a text link right beside it opens the same page and says the same words, such as an author's picture next to their name.
 - `nested` no longer asks about plain elements with `tabindex="-1"` inside a link or button, such as a scrolling row of product pictures or an icon. They are not controls.
 - `name` fails a button or link whose whole name is an icon font character from the private use area. WCAG defines a name as text, and text as something in human language. It still asks when the control has a title or a description.
 - `contrast` asks once about a card that looks disabled, not once per text in it.

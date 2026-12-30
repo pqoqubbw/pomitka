@@ -3580,45 +3580,6 @@ const iconFinding = (
   );
 };
 
-const TOLD_DEPTH = 3;
-
-const TOLD_GAP = 32;
-
-const spokenWords = (text: string): string =>
-  text.trim().toLowerCase().split(SPACES).join(" ");
-
-const adjoins = (a: DOMRect, b: DOMRect): boolean =>
-  Math.max(a.left, b.left) - Math.min(a.right, b.right) <= TOLD_GAP &&
-  Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom) <= TOLD_GAP;
-
-const toldBeside = (control: Element, ctx: RuleContext): boolean => {
-  if (!(control instanceof HTMLAnchorElement) || unfinished(control)) {
-    return false;
-  }
-
-  const name = spokenWords(accessibleName(control).name);
-  const rect = control.getBoundingClientRect();
-  let holder = parentOf(control);
-
-  for (let step = 1; holder !== null && step < TOLD_DEPTH; step += 1) {
-    holder = parentOf(holder) ?? holder;
-  }
-
-  return (
-    name !== "" &&
-    holder !== null &&
-    [...holder.querySelectorAll("a")].some(
-      (other) =>
-        other !== control &&
-        other.href === control.href &&
-        spokenWords(other.textContent).includes(name) &&
-        adjoins(other.getBoundingClientRect(), rect) &&
-        !isInvisible(other) &&
-        contentOf(other, ctx).kind === "text"
-    )
-  );
-};
-
 const iconOnly = (control: Element, ctx: RuleContext): Finding | null => {
   if (control instanceof HTMLInputElement) {
     return null;
@@ -3636,9 +3597,7 @@ const iconOnly = (control: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const finding = iconFinding(control, control, graphic, "icon", ctx);
-
-  return finding !== null && toldBeside(control, ctx) ? null : finding;
+  return iconFinding(control, control, graphic, "icon", ctx);
 };
 
 const isChecked = (el: Element): boolean =>
