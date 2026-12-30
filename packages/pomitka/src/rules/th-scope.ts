@@ -1,5 +1,5 @@
 import { closest } from "../core/closest";
-import { describe, isAriaHidden } from "../core/dom";
+import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -13,7 +13,7 @@ const SCOPES = ["row", "col", "rowgroup", "colgroup"];
 const check = (el: Element): Finding | null => {
   const raw = attrOf(el, "scope");
 
-  if (raw === null || isAriaHidden(el)) {
+  if (raw === null || isUnexposed(el)) {
     return null;
   }
 

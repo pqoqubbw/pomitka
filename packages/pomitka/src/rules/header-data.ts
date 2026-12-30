@@ -1,5 +1,5 @@
 import { explicitRole } from "../core/aria";
-import { describe, isAriaHidden, textOf } from "../core/dom";
+import { describe, isUnexposed, textOf } from "../core/dom";
 import { closestOf, closestUp, hasAttrOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { TABLE_ROLES } from "../core/keywords";
@@ -396,7 +396,7 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const found = scan(el, ctx);
 
-  return found === null || isAriaHidden(el) ? null : found;
+  return found === null || isUnexposed(el) ? null : found;
 };
 
 const HEADER_MAX = 24;

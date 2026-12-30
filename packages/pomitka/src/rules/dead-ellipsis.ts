@@ -4,10 +4,10 @@ import type { FlatSheet } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import {
   describe,
-  isAriaHidden,
+  isUnexposed,
+  OPAQUE_OPTIONS,
   styleOf,
   textOf,
-  OPAQUE_OPTIONS,
 } from "../core/dom";
 import { isTextNode, parentOf, stubbedAround } from "../core/el";
 import { LAYOUTS, OUT_OF_FLOW, SCROLLING } from "../core/keywords";
@@ -378,7 +378,7 @@ const deadOf = (el: Element, ctx: RuleContext): Dead | null => {
 
   if (
     text === null ||
-    isAriaHidden(el) ||
+    isUnexposed(el) ||
     !el.checkVisibility(OPAQUE_OPTIONS) ||
     scrollsAround(el)
   ) {

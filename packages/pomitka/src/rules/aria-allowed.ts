@@ -5,7 +5,7 @@ import {
   isEditable,
   roleOf,
 } from "../core/aria";
-import { describe, isAriaHidden, isRendered, tagOf } from "../core/dom";
+import { describe, isRendered, isUnexposed, tagOf } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, parentOf } from "../core/el";
 import { FIELD_TAGS, PRESENTATIONAL, VOWEL } from "../core/keywords";
 import { code, note } from "../core/sheet";
@@ -175,7 +175,7 @@ const repeats = (
     if (
       holderOf(twin) === holder &&
       roleFor(twin) === role &&
-      !isAriaHidden(twin) &&
+      !isUnexposed(twin) &&
       isRendered(twin)
     ) {
       return twin !== el;
@@ -201,7 +201,7 @@ const check = (el: Element): Finding | null => {
 
   if (
     (hard.length === 0 && soft.length === 0) ||
-    isAriaHidden(el) ||
+    isUnexposed(el) ||
     !isRendered(el)
   ) {
     return null;

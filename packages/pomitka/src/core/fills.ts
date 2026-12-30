@@ -1357,6 +1357,8 @@ const FLEX = /^(?:inline-)?flex$/u;
 
 const GRID = /^(?:inline-)?grid$/u;
 
+const ITEMS = /^(?:inline-)?(?:flex|grid)$/u;
+
 const CAP_PART = 0.7;
 
 const X_HALF = 0.3;
@@ -2137,6 +2139,44 @@ const trailsLine = (
   );
 };
 
+const boxStyleOf = (
+  host: Element,
+  style: CSSStyleDeclaration
+): CSSStyleDeclaration => {
+  const above = style.display === "contents" ? flatParentOf(host) : null;
+
+  return above === null ? style : boxStyleOf(above, getComputedStyle(above));
+};
+
+const TURNED_BACK = /^(?:row|column)-reverse$/u;
+
+const clearsText = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const box = boxStyleOf(host, getComputedStyle(host));
+
+  if (!FLEX.test(box.display) || !TURNED_BACK.test(box.flexDirection)) {
+    return TOWARD_TEXT[pseudo].every(
+      (margin) => leadingNumber(style[margin]) >= 0
+    );
+  }
+
+  const first = pseudo === "::before";
+  const [margin, gap] =
+    box.flexDirection === "column-reverse"
+      ? [first ? style.marginTop : style.marginBottom, box.rowGap]
+      : [
+          first === (box.direction !== "rtl")
+            ? style.marginLeft
+            : style.marginRight,
+          box.columnGap,
+        ];
+
+  return leadingNumber(margin) + gapOf(gap) >= 0;
+};
+
 const staysPut = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -2151,9 +2191,11 @@ const staysPut = (
     liftOver(host, style) ?? 0
   ) &&
   translateStays(style, pseudo, gap !== null) &&
-  (gap === null ? TOWARD_TEXT[pseudo] : rowSides(host, style, pseudo)).every(
-    (margin) => leadingNumber(style[margin]) + (gap ?? 0) >= 0
-  ) &&
+  (gap === null
+    ? clearsText(host, style, pseudo)
+    : rowSides(host, style, pseudo).every(
+        (margin) => leadingNumber(style[margin]) + gap >= 0
+      )) &&
   (style.position !== "relative" ||
     ([style.right, style.left].every(
       (offset) => offset === "auto" || leadingNumber(offset) === 0
@@ -2163,6 +2205,12 @@ const staysPut = (
         (STACKS_LINES.test(getComputedStyle(host).display) &&
           risesAway(style, pseudo)))));
 
+const floatIn = (host: Element, style: CSSStyleDeclaration): string =>
+  style.float !== "none" &&
+  ITEMS.test(boxStyleOf(host, getComputedStyle(host)).display)
+    ? "none"
+    : style.float;
+
 const inFlow = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -2170,19 +2218,10 @@ const inFlow = (
   gap: number | null
 ): boolean =>
   IN_FLOW.has(style.position) &&
-  style.float === "none" &&
+  floatIn(host, style) === "none" &&
   (style.offsetPath ?? "none") === "none" &&
   ((gap === null && trailsLine(host, style, pseudo)) ||
     staysPut(host, style, pseudo, gap));
-
-const boxStyleOf = (
-  host: Element,
-  style: CSSStyleDeclaration
-): CSSStyleDeclaration => {
-  const above = style.display === "contents" ? flatParentOf(host) : null;
-
-  return above === null ? style : boxStyleOf(above, getComputedStyle(above));
-};
 
 const gridPlaced = (
   host: Element,
@@ -2203,6 +2242,73 @@ const spillsOver = (host: Element, style: CSSStyleDeclaration): boolean => {
   );
 };
 
+const SPACES = /\s+/u;
+
+const tracksOf = (list: string): number[] | null => {
+  const sizes = list
+    .replace(/\[[^\]]*\]/gu, " ")
+    .trim()
+    .split(SPACES);
+
+  return sizes.every((size) => size.endsWith("px"))
+    ? sizes.map((size) => px(size))
+    : null;
+};
+
+const startsInFirst = (
+  host: Element,
+  grid: CSSStyleDeclaration,
+  width: number
+): boolean => {
+  const box = host.getBoundingClientRect();
+  const rtl = grid.direction === "rtl";
+  const edge = rtl
+    ? box.right - px(grid.borderRightWidth) - px(grid.paddingRight) - width
+    : box.left + px(grid.borderLeftWidth) + px(grid.paddingLeft) + width;
+
+  return [...host.childNodes].some((kid) => {
+    if (!isElementNode(kid)) {
+      return (
+        kid.nodeType === Node.TEXT_NODE && (kid.textContent ?? "").trim() !== ""
+      );
+    }
+
+    const rect = kid.getBoundingClientRect();
+
+    return (
+      rect.width > 0 &&
+      (rtl ? rect.right > edge + SLACK : rect.left < edge - SLACK)
+    );
+  });
+};
+
+const outgrowsTrack = (
+  host: Element,
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const grid = boxStyleOf(host, hostStyle);
+
+  if (pseudo === "::after" || !GRID.test(grid.display)) {
+    return false;
+  }
+
+  const [width, height] = sizeOfPseudo(style);
+  const columns = tracksOf(grid.gridTemplateColumns) ?? [];
+  const rows = tracksOf(grid.gridTemplateRows) ?? [];
+
+  return (
+    (columns.length > 1 &&
+      px(style.marginLeft) + width >
+        (columns[0] ?? 0) + gapOf(grid.columnGap) + SLACK) ||
+    (rows.length > 1 &&
+      px(style.marginTop) + height >
+        (rows[0] ?? 0) + gapOf(grid.rowGap) + SLACK &&
+      (columns.length < 2 || startsInFirst(host, grid, columns[0] ?? 0)))
+  );
+};
+
 const staysAside = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
@@ -2216,6 +2322,7 @@ const staysAside = (
     inRow(hostStyle) ? rowGap(host, hostStyle) : null
   ) &&
   !gridPlaced(host, hostStyle, style) &&
+  !outgrowsTrack(host, hostStyle, style, pseudo) &&
   !(
     rowHost(hostStyle) &&
     !(pseudo === "::before" && inRow(hostStyle) && !mixedRow(host, style)) &&
@@ -2530,7 +2637,8 @@ const keepsPlace = (
   pseudo: (typeof PSEUDOS)[number],
   style: CSSStyleDeclaration,
   casts: boolean
-): boolean => style.float === "none" && settled(host, pseudo, style, casts);
+): boolean =>
+  floatIn(host, style) === "none" && settled(host, pseudo, style, casts);
 
 const inOneRow = (host: Element, box: CSSStyleDeclaration): boolean =>
   box.flexWrap === "nowrap" && !ordered(host) && !spillsOver(host, box);
@@ -3052,7 +3160,7 @@ const seatRects = (
   casts = false
 ): DOMRect[] | null => {
   const seats =
-    style.float === "none"
+    floatIn(host, style) === "none"
       ? seatsOf(host, pseudo, style, casts)
       : floatSeats(host, pseudo, style, casts);
   const by = offAnchor(style);
@@ -3513,8 +3621,6 @@ const readable = (
     (style.clipPath !== "none" || visibleShadow(style.boxShadow))
   );
 
-const SPACES = /\s+/u;
-
 const AT_START: ReadonlySet<string> = new Set([
   "auto",
   "normal",
@@ -3522,17 +3628,6 @@ const AT_START: ReadonlySet<string> = new Set([
   "start",
   "legacy",
 ]);
-
-const tracksOf = (list: string): number[] | null => {
-  const sizes = list
-    .replace(/\[[^\]]*\]/gu, " ")
-    .trim()
-    .split(SPACES);
-
-  return sizes.every((size) => size.endsWith("px"))
-    ? sizes.map((size) => px(size))
-    : null;
-};
 
 const lineAfter = (from: number, end: string, lines: number): number => {
   if (end.startsWith("span ")) {

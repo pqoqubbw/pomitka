@@ -71,6 +71,7 @@ import {
   FOCUSABLE,
   isDisabled,
   isInvisibleWith,
+  isUnexposed,
   looksOff,
   styleOf,
   tagOf,
@@ -82,7 +83,6 @@ import { driverOf } from "../core/driven";
 import {
   attrOf,
   closestOf,
-  flatClosestOf,
   flatParentOf,
   isPicture,
   isStubbed,
@@ -208,7 +208,6 @@ import {
   PSEUDOS,
   SCROLLING,
   SIDES,
-  SILENT,
   ANGLE,
   WIDE_COLOR,
 } from "../core/keywords";
@@ -5593,6 +5592,11 @@ const hiddenUnder = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
   return true;
 };
 
+const framesPhoto = (node: Element, text: DOMRect): boolean =>
+  [...node.querySelectorAll("img, video")].some((photo) =>
+    contains(photo.getBoundingClientRect(), text)
+  );
+
 const coverReason = (
   el: Element,
   text: DOMRect,
@@ -5618,6 +5622,7 @@ const coverReason = (
         spill === undefined &&
         !paintsAbove(node, el) &&
         (PHOTOS.has(tagOf(node)) ||
+          framesPhoto(node, text) ||
           canvasBlank(node, style, { el, owner, rect: at ?? text }, ctx) ===
             false)
       ) {
@@ -13332,7 +13337,10 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
       !intersects(rectOf(node, ctx), whole.text) &&
       !paintsAbove(node, whole.el)
     ) {
-      return !underGroup(node, whole) && underFloor(node, whole, true);
+      return (
+        underLid(node, whole) ||
+        (!underGroup(node, whole) && underFloor(node, whole, true))
+      );
     }
 
     return beside(node, style, shadow, away, spill, at);
@@ -17033,8 +17041,8 @@ const slideOf = (
 
   return onlyMoved &&
     (e !== 0 || f !== 0) &&
-    Math.abs(e) < width &&
-    Math.abs(f) < height
+    Math.abs(e) < width - EDGE &&
+    Math.abs(f) < height - EDGE
     ? { x: e, y: f }
     : null;
 };
@@ -18671,7 +18679,7 @@ const staysOut = (el: Element, read: Finding, ctx: RuleContext): boolean =>
   (read.tier === "review" && shutFor(el, ctx)) || waitsPast(el, read, ctx);
 
 const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
-  if (flatClosestOf(el, SILENT) !== null && !veilsSpeech(el, ctx)) {
+  if (isUnexposed(el) && !veilsSpeech(el, ctx)) {
     return null;
   }
 
@@ -19961,7 +19969,7 @@ const inTurn = (
 ): Finding | null => {
   const turn = turnOf(el, ctx);
 
-  if (turn === null || flatClosestOf(el, SILENT) !== null) {
+  if (turn === null || isUnexposed(el)) {
     return found;
   }
 

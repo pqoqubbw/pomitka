@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { indexed } from "../core/native";
+import { pageShut } from "../core/shut";
 import { truncate } from "../core/text";
 import { criterionOf } from "../core/wcag";
 import type { Criterion, WcagVersion } from "../core/wcag";
@@ -58,6 +59,7 @@ type Report = {
   issues: IssueJson[];
   landed?: string;
   signIn?: "possible" | "present";
+  dimmed?: true;
   server?: { warning: "next_elsewhere"; lock: string };
   named?: true;
 };
@@ -311,6 +313,7 @@ const reportOf = (
       ? "dark"
       : "light",
     counts: countsOf(list),
+    ...(pageShut() ? { dimmed: true as const } : {}),
     issues: list,
     level: context.level,
     schema: SCHEMA,

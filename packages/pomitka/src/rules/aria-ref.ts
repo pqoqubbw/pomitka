@@ -1,5 +1,5 @@
 import { accessibleName } from "../core/accname";
-import { describe, isAriaHidden } from "../core/dom";
+import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
 import { idCounts, rootOf, tokensOf } from "../core/ids";
 import { code, note } from "../core/sheet";
@@ -65,7 +65,7 @@ const missingOf = (
 const check = (el: Element): Finding[] | null => {
   const root = rootOf(el);
 
-  if (root === null || isAriaHidden(el)) {
+  if (root === null || isUnexposed(el)) {
     return null;
   }
 

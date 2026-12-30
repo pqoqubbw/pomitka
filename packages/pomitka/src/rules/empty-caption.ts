@@ -1,5 +1,5 @@
 import { roleOf } from "../core/aria";
-import { describe, isAriaHidden } from "../core/dom";
+import { describe, isUnexposed } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
 import { PRESENTATIONAL } from "../core/keywords";
 import { code, note } from "../core/sheet";
@@ -32,7 +32,7 @@ const check = (el: Element): Finding | null => {
     !(table instanceof HTMLTableElement) ||
     table.caption !== el ||
     PRESENTATIONAL.has(roleOf(table)) ||
-    isAriaHidden(el) ||
+    isUnexposed(el) ||
     closestOf(el, '[aria-busy="true" i]') !== null ||
     hasContent(el)
   ) {

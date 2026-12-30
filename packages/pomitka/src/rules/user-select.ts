@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { clippedAway, isAriaHidden, isInert, styleOf } from "../core/dom";
+import { clippedAway, isUnexposed, styleOf } from "../core/dom";
 import { closestOf, flatParentOf, isTextNode, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { truncate } from "../core/text";
@@ -112,8 +112,7 @@ const longText = (el: Element): string | null => {
       text.length >= MIN_CHARS &&
       holder !== null &&
       closestOf(holder, INTERACTIVE) === null &&
-      !isAriaHidden(holder) &&
-      !isInert(holder) &&
+      !isUnexposed(holder) &&
       holder.checkVisibility({ checkVisibilityCSS: true }) &&
       !skipped(holder, el)
     ) {
@@ -128,8 +127,7 @@ const check = (el: Element): Finding | null => {
   if (
     selectOf(styleOf(el)) !== "none" ||
     closestOf(el, INTERACTIVE) ||
-    isAriaHidden(el) ||
-    isInert(el)
+    isUnexposed(el)
   ) {
     return null;
   }

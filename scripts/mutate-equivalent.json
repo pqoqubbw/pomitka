@@ -298,5 +298,11 @@
     "kind": "guard",
     "source": "if (holder === null) { return false; }",
     "reason": "The text nodes come from a walk inside the block, so each has a parent element and holder is never null."
+  },
+  {
+    "file": "nested",
+    "kind": "guard",
+    "source": "if (el.firstElementChild === null) { return null; }",
+    "reason": "The guard only saves work: an element without children has no inner control, so the search below finds nothing and returns null."
   }
 ]

@@ -1,10 +1,10 @@
 import { ROLE_ATTRS, explicitRole, roleOf } from "../core/aria";
 import {
-  FOCUSABLE,
   describe,
-  isAriaHidden,
+  FOCUSABLE,
   isInert,
   isRendered,
+  isUnexposed,
 } from "../core/dom";
 import { attrOf, matchesOf } from "../core/el";
 import { idCounts, ownersById, rootOf, tokensOf } from "../core/ids";
@@ -32,8 +32,7 @@ const CONTROLLING = new Set(["combobox", "searchbox", "textbox"]);
 const EDITABLE =
   '[contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i]';
 
-const isShown = (el: Element): boolean =>
-  isRendered(el) && !isAriaHidden(el) && !isInert(el);
+const isShown = (el: Element): boolean => isRendered(el) && !isUnexposed(el);
 
 const ownsTarget = (root: IdRoot, owner: Element, target: Element): boolean => {
   const owners = ownersById(root);

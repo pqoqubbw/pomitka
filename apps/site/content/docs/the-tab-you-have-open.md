@@ -59,7 +59,7 @@ The tab tracks each finding by its element, not by its selector.
 
 - `removed`
 
-  The element left the page, stopped rendering or was replaced, or the page reloaded, so nothing proves a fix. When the element sat in a dialog, popover or menu that is closed now, `now` says so. Open it again and rerun.
+  The element left the page, stopped rendering, was replaced or became `inert` or `aria-hidden`, or the page reloaded, so nothing proves a fix. When the element sat in a dialog, popover or menu that is closed now, `now` says so. Open it again and rerun.
 
 - `new`
 

@@ -1,5 +1,5 @@
 import { roleOf } from "../core/aria";
-import { describe, isAriaHidden } from "../core/dom";
+import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
 import { TRANSPARENT_ROLES } from "../core/keywords";
 import { code, note } from "../core/sheet";
@@ -12,7 +12,7 @@ const ASCII_TEXT = /[^\t\n\f\r ]/u;
 const check = (el: Element): Finding | null => {
   const raw = attrOf(el, "aria-roledescription");
 
-  if (raw === null || ASCII_TEXT.test(raw) || isAriaHidden(el)) {
+  if (raw === null || ASCII_TEXT.test(raw) || isUnexposed(el)) {
     return null;
   }
 

@@ -102,6 +102,7 @@ const mergeReports = (light: Report, dark: Report): SchemeReport => {
   return {
     ...light,
     counts: countsOf(issues),
+    ...(dark.dimmed === true ? { dimmed: true as const } : {}),
     issues,
     schemes: BOTH,
     unchecked: Math.max(light.unchecked, dark.unchecked),

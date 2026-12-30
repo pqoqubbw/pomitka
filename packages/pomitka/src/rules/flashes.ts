@@ -9,8 +9,8 @@ import {
 } from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
-import { describe, isRendered } from "../core/dom";
-import { closestOf, parentOf } from "../core/el";
+import { describe, isInert, isRendered } from "../core/dom";
+import { parentOf } from "../core/el";
 import { SCROLLING } from "../core/keywords";
 import { indexed } from "../core/native";
 import { note } from "../core/sheet";
@@ -870,7 +870,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         animation.playState !== "running" ||
         "transitionProperty" in animation ||
         ctx.isOwn(target) ||
-        closestOf(target, "[inert]") !== null
+        isInert(target)
       ) {
         continue;
       }

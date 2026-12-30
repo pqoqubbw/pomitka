@@ -9,7 +9,7 @@ import {
   SWITCHES,
   WEBAUTHN,
 } from "../core/autofill";
-import { describe, isAriaHidden, isRendered } from "../core/dom";
+import { describe, isRendered, isUnexposed } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
 import { times } from "../core/native";
 import { code, note, replaced } from "../core/sheet";
@@ -242,7 +242,7 @@ const isApplicable = (el: Element): boolean => {
     !matchesOf(el, ":disabled") &&
     !hasAttrOf(el, "readonly") &&
     closestOf(el, '[aria-disabled="true" i]') === null &&
-    !isAriaHidden(el) &&
+    !isUnexposed(el) &&
     isRendered(el)
   );
 };

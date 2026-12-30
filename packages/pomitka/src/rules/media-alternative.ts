@@ -1,4 +1,4 @@
-import { describe, isAriaHidden } from "../core/dom";
+import { describe, isUnexposed } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import type {
@@ -174,7 +174,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     !hasSource(el) ||
     isDecorative(el) ||
     el.duration === 0 ||
-    isAriaHidden(el)
+    isUnexposed(el)
   ) {
     return null;
   }

@@ -1,5 +1,5 @@
 import { roleOf } from "../core/aria";
-import { describe, isAriaHidden, isRendered, textOf } from "../core/dom";
+import { describe, isRendered, isUnexposed, textOf } from "../core/dom";
 import { closestOf, hasAttrOf } from "../core/el";
 import { MAX_TAG_LEVEL, levelOf } from "../core/heading";
 import { code, note } from "../core/sheet";
@@ -25,7 +25,7 @@ const PAGE = Symbol("page");
 const counts = (el: Element, ctx: RuleContext): boolean =>
   roleOf(el) === "heading" &&
   !ctx.isOwn(el) &&
-  !isAriaHidden(el) &&
+  !isUnexposed(el) &&
   isRendered(el);
 
 const check = (root: Element, ctx: RuleContext): Finding[] => {

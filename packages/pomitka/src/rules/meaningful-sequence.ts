@@ -4,10 +4,10 @@ import { derived, flatSheet } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import {
-  FOCUSABLE,
   describe,
-  isAriaHidden,
+  FOCUSABLE,
   isRendered,
+  isUnexposed,
   textOf,
 } from "../core/dom";
 import { isStubbed, matchesOf, parentOf } from "../core/el";
@@ -189,7 +189,7 @@ const itemsOf = (container: Element): Item[] => {
       !OUT_OF_FLOW.has(style.position) &&
       rect.width > 0 &&
       rect.height > 0 &&
-      !isAriaHidden(el)
+      !isUnexposed(el)
     ) {
       items.push({
         el,
@@ -272,7 +272,7 @@ const steps = function* steps(
 
     if (
       !ctx.isOwn(container) &&
-      !isAriaHidden(container) &&
+      !isUnexposed(container) &&
       isRendered(container)
     ) {
       const pair = inversion(container);

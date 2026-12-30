@@ -79,6 +79,13 @@ describe("checks that look at the body", () => {
     expect(seen).toStrictEqual([["bypass:review"], []]);
   });
 
+  it("still finds the main landmark while an open menu makes it inert", async () => {
+    document.body.innerHTML = `<header><ul><li>${links(6)}</li></ul><nav>${links(6)}</nav></header><main inert><h1>Shop</h1><h2>Shoes</h2></main>`;
+    engine = await audit("aa", [bypass]);
+
+    expect(tiersOf(engine)).toStrictEqual([]);
+  });
+
   it("asks once about header cells that share a role", async () => {
     document.body.innerHTML =
       '<table role="table"><tr><th role="img">Name</th><th role="img">Age</th></tr></table>';

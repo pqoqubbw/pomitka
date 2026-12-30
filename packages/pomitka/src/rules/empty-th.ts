@@ -1,9 +1,9 @@
 import { accessibleName } from "../core/accname";
 import {
-  FOCUSABLE,
   describe,
-  isAriaHidden,
+  FOCUSABLE,
   isRendered,
+  isUnexposed,
   textOf,
 } from "../core/dom";
 import { HUMAN_TEXT } from "../core/keywords";
@@ -46,7 +46,7 @@ const empty = (el: Element): boolean =>
 const firstData = (el: Element, ctx: RuleContext): Element | null => {
   const table = tableOf(el);
 
-  if (table === null || isAriaHidden(table)) {
+  if (table === null || isUnexposed(table)) {
     return null;
   }
 

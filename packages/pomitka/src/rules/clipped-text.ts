@@ -2,8 +2,8 @@ import { DOC } from "../core/doc";
 import {
   cutAway,
   describe,
-  isAriaHidden,
   isRendered,
+  isUnexposed,
   styleOf,
   textOf,
 } from "../core/dom";
@@ -421,7 +421,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   if (
     letters(text) < MIN_LETTERS ||
-    isAriaHidden(el) ||
+    isUnexposed(el) ||
     closestOf(el, PICTURE) !== null ||
     !isRendered(el) ||
     cutAway(el) ||

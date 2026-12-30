@@ -13,6 +13,7 @@ import {
   cutAway,
   describe,
   isInvisible,
+  isUnexposed,
   probeControl,
   tagOf,
   visuallyHidden,
@@ -153,7 +154,7 @@ const TARGET_TAGS: ReadonlySet<string> = new Set([
   "summary",
 ]);
 
-const SILENCED = '[aria-disabled="true" i], [inert], [aria-hidden="true" i]';
+const TURNED_OFF = '[aria-disabled="true" i]';
 
 const INLINE = new Set([
   "inline",
@@ -683,7 +684,8 @@ const eligible = (el: Element, ctx: RuleContext): boolean =>
   !(
     ctx.isOwn(el) ||
     matchesOf(el, ":disabled") ||
-    closestOf(el, SILENCED) !== null ||
+    closestOf(el, TURNED_OFF) !== null ||
+    isUnexposed(el) ||
     isInvisible(el)
   );
 

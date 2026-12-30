@@ -1,8 +1,8 @@
 import {
   describe,
-  isAriaHidden,
   isContents,
   isRendered,
+  isUnexposed,
   tagOf,
 } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
@@ -98,7 +98,7 @@ const scan = (el: Element): Finding | null => {
 const check = (el: Element): Finding | null => {
   const found = scan(el);
 
-  return found === null || isAriaHidden(el) ? null : found;
+  return found === null || isUnexposed(el) ? null : found;
 };
 
 const headline = (issue: Issue): string =>

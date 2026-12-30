@@ -1,6 +1,6 @@
 import {
   describe,
-  isAriaHidden,
+  isUnexposed,
   OPAQUE_OPTIONS,
   styleOf,
   VISIBILITY_OPTIONS,
@@ -196,7 +196,7 @@ const subjectOf = (start: ActionStart): Element | null => {
 
   const el = closestOf(target, STATEFUL);
 
-  if (!el || matchesOf(el, NATIVE_STATE) || isAriaHidden(el)) {
+  if (!el || matchesOf(el, NATIVE_STATE) || isUnexposed(el)) {
     return null;
   }
 

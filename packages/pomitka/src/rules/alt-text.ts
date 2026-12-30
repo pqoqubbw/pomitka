@@ -1,5 +1,5 @@
 import { declaredRole } from "../core/aria";
-import { describe, isAriaHidden } from "../core/dom";
+import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
 import { PRESENTATIONAL } from "../core/keywords";
 import { code, note } from "../core/sheet";
@@ -56,7 +56,7 @@ const named = (el: Element): boolean =>
   (attrOf(el, "aria-labelledby")?.trim() ?? "") !== "";
 
 const check = (el: Element): Finding | null => {
-  if (el.localName !== "img" || isAriaHidden(el)) {
+  if (el.localName !== "img" || isUnexposed(el)) {
     return null;
   }
 

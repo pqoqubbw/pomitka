@@ -1,5 +1,5 @@
 import { explicitRole, roleOf } from "../core/aria";
-import { describe, isAriaHidden, tagOf, isContents } from "../core/dom";
+import { describe, isContents, isUnexposed, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf, nextSiblingOf, upOf } from "../core/el";
 import { PRESENTATIONAL, TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
@@ -316,7 +316,7 @@ const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (isAriaHidden(el)) {
+  if (isUnexposed(el)) {
     return null;
   }
 

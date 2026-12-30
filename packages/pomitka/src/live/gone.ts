@@ -1,8 +1,13 @@
+import { isUnexposed } from "../core/dom";
 import { closestOf } from "../core/el";
 
 type Left = { fixed: string[]; removed: string[]; closed: string[] };
 
-type Seen = { el: WeakRef<Element>; layer: WeakRef<Element> | null };
+type Seen = {
+  el: WeakRef<Element>;
+  exposed: boolean;
+  layer: WeakRef<Element> | null;
+};
 
 type Found = { el: Element; slot: string };
 
@@ -75,6 +80,7 @@ const createMemory = (): Memory => {
 
       memo.now.set(key, {
         el: new WeakRef(el),
+        exposed: !isUnexposed(el),
         layer: layer === null ? null : new WeakRef(layer),
       });
 
@@ -90,7 +96,11 @@ const createMemory = (): Memory => {
   ): void => {
     const target = seen.el.deref();
 
-    if (target !== undefined && rendered(target)) {
+    if (
+      target !== undefined &&
+      rendered(target) &&
+      !(seen.exposed && isUnexposed(target))
+    ) {
       left.fixed.push(key);
 
       return;

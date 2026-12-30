@@ -1,0 +1,16 @@
+import { DOC } from "./doc";
+import { OPAQUE_OPTIONS, isUnexposed } from "./dom";
+import { hidesPage } from "./modal";
+
+const LAYERS =
+  'dialog[open], [role="dialog" i], [role="alertdialog" i], [aria-modal="true" i]';
+
+const pageShut = (): boolean =>
+  [...DOC.querySelectorAll(document, LAYERS)].some(
+    (layer) =>
+      layer.checkVisibility(OPAQUE_OPTIONS) &&
+      !isUnexposed(layer) &&
+      hidesPage([layer])
+  );
+
+export { pageShut };

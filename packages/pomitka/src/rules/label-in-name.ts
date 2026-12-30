@@ -4,13 +4,7 @@ import { wakeOnLoad } from "../core/awaited";
 import { parseColor } from "../core/color";
 import { unescapeCss } from "../core/css-content";
 import { DOC } from "../core/doc";
-import {
-  describe,
-  isAriaHidden,
-  isInert,
-  isInvisible,
-  tagOf,
-} from "../core/dom";
+import { describe, isInvisible, isUnexposed, tagOf } from "../core/dom";
 import {
   attrOf,
   hasAttrOf,
@@ -987,8 +981,7 @@ const passedOver = (el: Element, role: string): boolean =>
   !ROLES.has(role) ||
   showsState(el, role) ||
   !(filled(el, "aria-label") || filled(el, "aria-labelledby")) ||
-  isAriaHidden(el) ||
-  isInert(el) ||
+  isUnexposed(el) ||
   isInvisible(el) ||
   inPresentationalChildren(el);
 

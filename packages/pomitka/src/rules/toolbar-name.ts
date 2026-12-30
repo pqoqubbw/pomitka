@@ -1,12 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { isValidRole, roleTokens } from "../core/aria";
-import {
-  describe,
-  isAriaHidden,
-  isFocusable,
-  isInert,
-  isRendered,
-} from "../core/dom";
+import { describe, isFocusable, isRendered, isUnexposed } from "../core/dom";
 import { FALLBACK_REASON, UNSURE_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import type {
@@ -40,8 +34,7 @@ const shownIn = (
       roleTokens(el).find(isValidRole) === role &&
       (role !== SPLITTER.role || isFocusable(el)) &&
       !ctx.isOwn(el) &&
-      !isAriaHidden(el) &&
-      !isInert(el) &&
+      !isUnexposed(el) &&
       isRendered(el)
   );
 

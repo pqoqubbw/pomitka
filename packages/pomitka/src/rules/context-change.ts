@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { describe, isAriaHidden } from "../core/dom";
+import { describe, isUnexposed } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import { MODAL_CANDIDATES, isModal, openModals } from "../core/modal";
@@ -181,7 +181,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       el &&
       isChoice(el) &&
       !ctx.isOwn(el) &&
-      !isAriaHidden(el) &&
+      !isUnexposed(el) &&
       !isGuard(el) &&
       !(el instanceof HTMLElement && el.tabIndex < 0)
     ) {

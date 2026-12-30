@@ -158,7 +158,7 @@ describe.concurrent("pomitka cli and a cookie banner", () => {
         }).toStrictEqual({
           code: 0,
           summary:
-            "no certain issues, 1 to review (add --all), 1 url dimmed by a layer and only partly checked, 1 url",
+            "no certain issues, 1 to review (add --all), 1 url behind an open layer and only partly checked, 1 url",
           warned: true,
         });
       } finally {

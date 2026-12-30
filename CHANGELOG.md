@@ -303,6 +303,17 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks about text over a plate that a script hides and pushes aside until its section scrolls into view. On telemach.hr a light word failed at 1.39:1 against the white page before its dark plate moved in.
 - A link in a trail of steps such as "Home > Shoes > Boots" is no longer reported as a link in text marked by color alone, also when the page does not call the trail a breadcrumb.
 - `clipped-text` leaves out words the browser never draws, such as a `noscript` fallback. On matkahuolto.fi a photo got a question once the page was scrolled past it.
+- Rules that skip `aria-hidden` content now skip `inert` content too. Screen readers and the keyboard can reach neither, so a closed `inert` drawer reports nothing until it opens (mq.se).
+- A modal dialog opened inside an `inert` part of the page is checked, because the browser keeps it open to everyone.
+- `check` and `verify` warn when an open dialog, such as a cookie banner, makes the rest of the page `inert` or `aria-hidden`, and set `dimmed: true` in JSON. Such a page could look clean before.
+- `now --after` no longer calls a finding fixed when its element became `inert` or `aria-hidden`. It lists it as removed.
+- `bypass` keeps counting the main landmark and its headings while an open menu makes them `inert`.
+- `link-in-text` asks instead of failing when a link is followed by a `>` or `/` and a long text without a full stop, because "Home > How to choose the right running shoes" is usually a trail. It counts Japanese and Chinese text by length.
+- Text on a fixed plate with an opaque gradient passes at every scroll position, also after the photo that was under it scrolled away.
+- A logo drawn by a floated `::before` in a flex or grid row no longer turns the contrast of the texts beside it into questions, because `float` does nothing there.
+- `contrast` asks about text beside a `::before` that is larger than its grid column or row, or that a negative margin pulls over the text in a reversed flex row or column. Such overlaps passed before.
+- A transparent slide parked a fraction of a pixel short of its own size no longer turns the contrast of the visible slide into a question.
+- A title over a photo says so, also when the frame of the photo draws a placeholder under it.
 
 ## 0.0.4 (2026-12-26)
 

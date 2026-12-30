@@ -14,7 +14,7 @@ import { DOC } from "../core/doc";
 import {
   cutAway,
   describe,
-  isAriaHidden,
+  isUnexposed,
   styleOf,
   visuallyHidden,
 } from "../core/dom";
@@ -82,6 +82,9 @@ const FONT_PROPERTIES = [
 
 const WORD = /\p{L}{2,}/u;
 
+const WORDS =
+  /[\u3040-\u30FF\u3400-\u9FFF]{1,4}|[^\s\u3040-\u30FF\u3400-\u9FFF]+/gu;
+
 const ARROW = /^\s*[←‹«]|[→➔➜➝➞⟶⇒↗›»▸▶►>]\s*$/u;
 
 const BRACKETED = /[«‹<].*[»›>]/su;
@@ -94,6 +97,9 @@ const TRAIL =
 const JOINED = /^[^\0]*\0\/\S/u;
 
 const SENTENCE_END = /[^.][.!?。！？]\s*$/u;
+
+const TRAIL_REASON =
+  "the text may be a trail of steps, where the sign between the steps marks the link";
 
 const MAX_LAST_STEP = 4;
 
@@ -560,27 +566,38 @@ const stepsIn = (block: Element): string => {
   return steps.trim();
 };
 
-const isTrail = (block: Element): boolean => {
+type Trail = "yes" | "maybe" | "no";
+
+const trailOf = (block: Element): Trail => {
   const steps = stepsIn(block);
   const { last, links = "" } = TRAIL.exec(steps)?.groups ?? {};
 
   if (last === undefined) {
-    return links.length > STEP.length;
+    return links.length > STEP.length ? "yes" : "no";
   }
 
-  const words = last.split(/\s+/u).filter((word) => WORD.test(word)).length;
+  const words = (last.match(WORDS) ?? []).filter((word) =>
+    WORD.test(word)
+  ).length;
 
-  return (
-    links !== "" &&
-    !(links === STEP && JOINED.test(steps)) &&
-    !SENTENCE_END.test(last) &&
-    words <= (links === STEP ? MAX_LAST_STEP : MAX_LONG_STEP)
-  );
+  if (
+    links === "" ||
+    (links === STEP && JOINED.test(steps)) ||
+    SENTENCE_END.test(last)
+  ) {
+    return "no";
+  }
+
+  if (words <= (links === STEP ? MAX_LAST_STEP : MAX_LONG_STEP)) {
+    return "yes";
+  }
+
+  return "maybe";
 };
 
-const inTrail = (block: Element, ctx: RuleContext): boolean => {
-  const trails = ctx.pass(TRAILS, () => new Map<Element, boolean>());
-  const known = trails.get(block) ?? isTrail(block);
+const inTrail = (block: Element, ctx: RuleContext): Trail => {
+  const trails = ctx.pass(TRAILS, () => new Map<Element, Trail>());
+  const known = trails.get(block) ?? trailOf(block);
 
   trails.set(block, known);
 
@@ -593,7 +610,7 @@ const besideText = (
   text: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean => {
-  if (labelOnly(el) || inTrail(block, ctx)) {
+  if (labelOnly(el) || inTrail(block, ctx) === "yes") {
     return false;
   }
 
@@ -677,6 +694,14 @@ const plainBlock = (
   paintedPlainly(text) &&
   !tintedAbove(block, ctx);
 
+const gradeOf = (
+  block: Element,
+  ctx: RuleContext
+): Pick<Finding, "reason" | "tier"> =>
+  inTrail(block, ctx) === "maybe"
+    ? { reason: TRAIL_REASON, tier: "review" }
+    : { tier: "certain" };
+
 const scan = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     !matchesOf(el, LINK) ||
@@ -741,14 +766,14 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
   return {
     data: { link: toHex(link), ratio: ratioText(ratio), text: toHex(around) },
     rule: RULE_ID,
-    tier: "certain",
+    ...gradeOf(block, ctx),
   };
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const found = scan(el, ctx);
 
-  return found === null || isAriaHidden(el) || shutFor(el, ctx) ? null : found;
+  return found === null || isUnexposed(el) || shutFor(el, ctx) ? null : found;
 };
 
 const headline = (issue: Issue): string =>
@@ -771,8 +796,11 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
-const card = (): CardCopy => ({
-  line: "Underlined, the usual link cue",
+const card = (issue: Issue): CardCopy => ({
+  line:
+    issue.tier === "review"
+      ? "May be a step in a trail, not a link in text"
+      : "Underlined, the usual link cue",
   sheet: [
     code("+", "text-decoration-line: underline;"),
     note("or another cue besides color"),
@@ -786,6 +814,7 @@ const linkInText: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Color alone?",
     family: "contrast",
     gate: { tags: ["a"] },
     help: "people who cannot tell the colors apart miss the link. underline it, or reach 3:1 against the text and add a cue.",

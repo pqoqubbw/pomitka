@@ -143,6 +143,9 @@ const SIGN_IN_NOTE =
 const DIMMED_NOTE =
   "a layer such as a cookie banner or a dialog dims this page, so text, icons and small targets behind it were not measured. check it again with that layer closed";
 
+const SHUT_NOTE =
+  "an open dialog, such as a cookie banner, makes the rest of this page inert or aria-hidden, so it was not checked. check it again with that dialog closed";
+
 const SOURCE = /^(?<file>.+):(?<line>\d+):(?<col>\d+)$/u;
 
 const SECTIONS: readonly SectionName[] = [
@@ -350,14 +353,18 @@ const namesOf = (runs: readonly Run[], view: View): string =>
 
 const isDimmed = ({ error, report }: Run): boolean =>
   error === undefined &&
-  report.issues.some(
-    ({ answered, frame, reason }) =>
-      reason === VEIL_REASON && frame === undefined && answered !== "fine"
-  );
+  (report.dimmed === true ||
+    report.issues.some(
+      ({ answered, frame, reason }) =>
+        reason === VEIL_REASON && frame === undefined && answered !== "fine"
+    ));
+
+const dimmedNote = ({ report }: Run): string =>
+  report.dimmed === true ? SHUT_NOTE : DIMMED_NOTE;
 
 const dimmedLines = (run: Run, view: View): string[] =>
   isDimmed(run)
-    ? [`${GAP}${view.paint.yellow(view.glyphs.warn)} ${DIMMED_NOTE}`]
+    ? [`${GAP}${view.paint.yellow(view.glyphs.warn)} ${dimmedNote(run)}`]
     : [];
 
 const blockOf = (run: Run, view: View): string[] => {
@@ -467,7 +474,7 @@ const summaryText = (
       ? `${plural(signIns, "url")} may show a sign-in form instead of the page`
       : "",
     dimmed > 0
-      ? `${plural(dimmed, "url")} dimmed by a layer and only partly checked`
+      ? `${plural(dimmed, "url")} behind an open layer and only partly checked`
       : "",
     elsewhereClause(runs),
     incomplete.length > 0 || summary.failed > 0
@@ -872,7 +879,7 @@ const dimmedWarnings = (runs: readonly Run[], view: View): string[] =>
     .filter(isDimmed)
     .map(
       (run) =>
-        `::warning title=pomitka::${escapeData(`${view.label(run.url)}: ${DIMMED_NOTE}`)}`
+        `::warning title=pomitka::${escapeData(`${view.label(run.url)}: ${dimmedNote(run)}`)}`
     );
 
 const runAnnotations = (run: Run, view: View): string[] => {

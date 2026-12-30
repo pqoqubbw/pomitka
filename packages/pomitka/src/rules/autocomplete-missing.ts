@@ -1,5 +1,5 @@
 import { accessibleName } from "../core/accname";
-import { describe, isAriaHidden, isRendered } from "../core/dom";
+import { describe, isRendered, isUnexposed } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { lazy } from "../core/lazy";
 import { code, note } from "../core/sheet";
@@ -230,7 +230,7 @@ const hasPartner = (el: Element): boolean => {
 const check = (el: Element): Finding | null => {
   const type = typeOf(el);
 
-  if (type === null || !bare(el) || isAriaHidden(el) || !isRendered(el)) {
+  if (type === null || !bare(el) || isUnexposed(el) || !isRendered(el)) {
     return null;
   }
 

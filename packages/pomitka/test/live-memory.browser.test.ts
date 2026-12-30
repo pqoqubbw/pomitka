@@ -43,4 +43,32 @@ describe("live memory", () => {
       shut: { closed: ["k1"], fixed: [], removed: ["k1"] },
     });
   });
+
+  it("does not call a finding fixed when its element became inert behind a dialog", () => {
+    document.body.innerHTML = `<main><button id="save"></button></main>`;
+
+    const main = document.querySelector("main");
+    const save = document.querySelector("#save");
+
+    if (!main || !save) {
+      throw new Error("the fixture did not render");
+    }
+
+    const memory = createMemory();
+
+    memory.keysOf([{ el: save, slot: SLOT }]);
+    memory.look();
+    main.toggleAttribute("inert", true);
+    memory.keysOf([]);
+
+    const behind = memory.look();
+
+    main.toggleAttribute("inert", false);
+    memory.keysOf([]);
+
+    expect({ behind, open: memory.look() }).toStrictEqual({
+      behind: { closed: [], fixed: [], removed: ["k1"] },
+      open: { closed: [], fixed: ["k1"], removed: [] },
+    });
+  });
 });

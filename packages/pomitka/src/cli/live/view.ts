@@ -279,7 +279,7 @@ const closedLine = (found: LiveFound): string | null => {
   }
 
   return removed > 0
-    ? "removed findings went away with their element, so their fix is not checked. make sure the element was meant to go, then run the next: command for a fresh look at the page."
+    ? "removed findings went away with their element, or it became inert or aria-hidden, so their fix is not checked. make sure that was meant, then run the next: command for a fresh look at the page."
     : null;
 };
 

@@ -1,4 +1,4 @@
-import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
+import { describe, isRendered, isUnexposed } from "../core/dom";
 import { ownersById, rootOf, tokensOf, uniqueTarget } from "../core/ids";
 import type { IdRoot } from "../core/ids";
 import { code, note } from "../core/sheet";
@@ -8,8 +8,7 @@ const RULE_ID = "aria-owns";
 
 const CYCLE_LIMIT = 64;
 
-const isShown = (el: Element): boolean =>
-  isRendered(el) && !isAriaHidden(el) && !isInert(el);
+const isShown = (el: Element): boolean => isRendered(el) && !isUnexposed(el);
 
 const precedes = (other: Element, el: Element): boolean =>
   Math.floor(

@@ -1,5 +1,5 @@
 import { isValidRole } from "../core/aria";
-import { describe, isAriaHidden, isRendered } from "../core/dom";
+import { describe, isRendered, isUnexposed } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import type {
@@ -66,7 +66,7 @@ const scan = (el: Element): Finding | null => {
 const check = (el: Element): Finding | null => {
   const found = scan(el);
 
-  return found === null || isAriaHidden(el) ? null : found;
+  return found === null || isUnexposed(el) ? null : found;
 };
 
 const featuresOf = (issue: Issue): string[] =>

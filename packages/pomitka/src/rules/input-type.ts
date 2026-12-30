@@ -1,5 +1,5 @@
 import { autofillField } from "../core/autofill";
-import { isAriaHidden } from "../core/dom";
+import { isUnexposed } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
 import { code } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -67,7 +67,7 @@ const scan = (el: Element): Finding | null => {
 const check = (el: Element): Finding | null => {
   const found = scan(el);
 
-  return found === null || isAriaHidden(el) ? null : found;
+  return found === null || isUnexposed(el) ? null : found;
 };
 
 const headline = (): string => "phones open the letter keyboard";
