@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { target } from "../src/rules/target";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
+import { settle } from "./settle";
 
 const ROW = "width: 180px; height: 20px; font: 14px/20px sans-serif";
 
@@ -85,4 +86,45 @@ describe("target size of elements that have only a role", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([
+    ["a tabindex", "tabindex", "-1"],
+    ["a click handler", "onclick", "void 0"],
+    ["a pointer cursor", "class", "pressable"],
+  ])(
+    "fails menu items once a script gives them %s, and asks again without",
+    async (_name, attribute, value) => {
+      document.body.innerHTML = `<style>.pressable { cursor: pointer }</style><div role="menu">${rows('role="menuitem"', "review")}</div>`;
+
+      engine = await audit("aa", [target]);
+
+      const run = engine;
+      const items = document.querySelectorAll('[role="menuitem"]');
+
+      const tiers = (): string[] =>
+        [...run.issues.values()].map(({ tier }) => tier);
+
+      const seen = [tiers()];
+
+      for (const item of items) {
+        item.setAttribute(attribute, value);
+      }
+
+      await settle(run);
+      seen.push(tiers());
+
+      for (const item of items) {
+        item.removeAttribute(attribute);
+      }
+
+      await settle(run);
+      seen.push(tiers());
+
+      expect(seen).toStrictEqual([
+        ["review", "review"],
+        ["certain", "certain"],
+        ["review", "review"],
+      ]);
+    }
+  );
 });

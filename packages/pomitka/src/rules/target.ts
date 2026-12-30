@@ -32,6 +32,7 @@ import {
 } from "../core/el";
 import { reachOfPseudo } from "../core/fills";
 import { escapeOf, holds } from "../core/holds";
+import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
 import { recheckLater } from "../core/later";
 import { leadingNumber, pixelsOf } from "../core/number";
@@ -1136,16 +1137,10 @@ const sameDestination = (t: Entry, other: Entry): boolean => {
 
 const POINTED = new WeakMap<Element, boolean>();
 
-const underPointer = (el: Element): boolean => {
-  const hovered = closestOf(el, ":hover");
-
-  return hovered !== null && hovered !== DOC.body(document);
-};
-
-const pointsAtRest = (el: Element): boolean => {
+const pointsAtRest = (el: Element, ctx: RuleContext): boolean => {
   const points = getComputedStyle(el).cursor === "pointer";
 
-  if (points && POINTED.get(el) === false && underPointer(el)) {
+  if (points && POINTED.get(el) === false && hoverPoints(el, ctx)) {
     return false;
   }
 
@@ -1154,16 +1149,23 @@ const pointsAtRest = (el: Element): boolean => {
   return points;
 };
 
-const onlyNamed = (el: Element): boolean =>
-  !hasAttrOf(el, "tabindex") && !hasAttrOf(el, "onclick") && !pointsAtRest(el);
+const onlyNamed = (el: Element, ctx: RuleContext): boolean =>
+  !hasAttrOf(el, "tabindex") &&
+  !hasAttrOf(el, "onclick") &&
+  !pointsAtRest(el, ctx);
 
-const mayIgnoreClicks = (el: Element): boolean =>
+const mayIgnoreClicks = (el: Element, ctx: RuleContext): boolean =>
   !TARGET_TAGS.has(el.localName) &&
   !matchesOf(el, '[role="option"]') &&
-  onlyNamed(el) &&
+  onlyNamed(el, ctx) &&
   closestOf(el, "[aria-activedescendant]") === null;
 
-const softOf = (t: Entry, other: Entry, reach: number): Soft => {
+const softOf = (
+  t: Entry,
+  other: Entry,
+  reach: number,
+  ctx: RuleContext
+): Soft => {
   if (other.el.contains(t.el)) {
     return AROUND;
   }
@@ -1180,7 +1182,7 @@ const softOf = (t: Entry, other: Entry, reach: number): Soft => {
     return SAME_PLACE;
   }
 
-  return mayIgnoreClicks(other.el) ? BESIDE_NAMED : null;
+  return mayIgnoreClicks(other.el, ctx) ? BESIDE_NAMED : null;
 };
 
 const clipsOf = (t: Entry): Element[] => {
@@ -1424,7 +1426,7 @@ const conflictOf = (
           : NEVER_TOGETHER;
 
       if (together !== NEVER_TOGETHER) {
-        const reason = softOf(t, other, reach);
+        const reason = softOf(t, other, reach, ctx);
 
         if (reason !== null) {
           soft =
@@ -2821,7 +2823,7 @@ const reviewReason = (
     return `the target is within half a pixel of ${limit} px`;
   }
 
-  if (mayIgnoreClicks(t.el)) {
+  if (mayIgnoreClicks(t.el, ctx)) {
     return NAMED_REASON;
   }
 

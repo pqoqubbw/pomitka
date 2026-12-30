@@ -27,7 +27,7 @@ const SCRIPTED = ["data-hover", "data-hovered", "data-highlighted"] as const;
 const COLORLESS =
   /^(?:z-index|cursor|will-change|touch-action|pointer-events|(?:-webkit-)?user-select|transition-.+|text-decoration-.+|text-underline-.+)$/u;
 
-type Effect = "color" | "order";
+type Effect = "color" | "cursor" | "order";
 
 const recolors = ({ style }: CssEntry): boolean =>
   style === null || [...style].some((name) => !COLORLESS.test(name));
@@ -35,11 +35,15 @@ const recolors = ({ style }: CssEntry): boolean =>
 const reorders = ({ style }: CssEntry): boolean =>
   style !== null && style.zIndex !== "";
 
+const repoints = ({ style }: CssEntry): boolean =>
+  style === null || style.cursor !== "";
+
 const ofHover = (entry: CssEntry): boolean =>
   HOVER.test(entry.selector.replace(NEGATED, ""));
 
 const ENTRIES: Record<Effect, (entry: CssEntry) => boolean> = {
   color: (entry) => ofHover(entry) && recolors(entry),
+  cursor: (entry) => ofHover(entry) && repoints(entry),
   order: (entry) => ofHover(entry) && reorders(entry),
 };
 
@@ -162,4 +166,7 @@ const hoverTainted = (el: Element, ctx: RuleContext): boolean =>
 const hoverLifts = (el: Element, ctx: RuleContext): boolean =>
   hoverChanges(el, "order", ctx);
 
-export { hoverLifts, hoverTainted };
+const hoverPoints = (el: Element, ctx: RuleContext): boolean =>
+  hoverChanges(el, "cursor", ctx);
+
+export { hoverLifts, hoverPoints, hoverTainted };

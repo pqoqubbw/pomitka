@@ -264,6 +264,12 @@ const SUBTREE_ATTRS = new Set([
 
 const STYLE_ATTRS: ReadonlySet<string> = new Set(["class", "style"]);
 
+const CLICK_ATTRS: ReadonlySet<string> = new Set([
+  "aria-activedescendant",
+  "onclick",
+  "tabindex",
+]);
+
 const EMBEDS: ReadonlySet<string> = new Set(["iframe", "object"]);
 
 const SKIP = new Set([
@@ -4467,6 +4473,10 @@ const createEngine = (options: EngineOptions): Engine => {
     } else {
       markShallow(el);
       markNameOwners(el);
+
+      if (CLICK_ATTRS.has(name) && hasAttrOf(el, "role")) {
+        addDamage(el);
+      }
     }
   };
 
