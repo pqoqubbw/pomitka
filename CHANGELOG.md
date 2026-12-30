@@ -300,6 +300,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - The docs and the agent skill say when an answer comes later, when one finding covers many elements, and what `check` leaves out when a cookie banner dims the page.
 - `check`, `verify` and `now` say when a cookie banner or a dialog dims the page, because text, icons and small targets behind it can't be measured. Such a page looked clean before. JSON reports get `dimmed: true`.
 - `contrast` names the layer as the cause when a consent banner dims and blurs the page, as on lenouvelliste.ch. It used to say that a blur makes the text unreadable.
+- `contrast` asks about text over a plate that a script hides and pushes aside until its section scrolls into view. On telemach.hr a light word failed at 1.39:1 against the white page before its dark plate moved in.
 
 ## 0.0.4 (2026-12-26)
 

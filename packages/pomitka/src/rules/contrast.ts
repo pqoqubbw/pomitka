@@ -17021,7 +17021,21 @@ const sleeps = (node: Element, opacity: number): boolean => {
   return performance.now() - last.since < WAKE_MS;
 };
 
-const coatedIn = (sleeper: Element, ctx: RuleContext): Coated[] =>
+const slideOf = (node: Element): { x: number; y: number } | null => {
+  const { a, b, c, d, e, f, is2D } = new DOMMatrixReadOnly(
+    getComputedStyle(node).transform
+  );
+  const slides = is2D && a === 1 && b === 0 && c === 0 && d === 1;
+
+  return slides && (e !== 0 || f !== 0) ? { x: e, y: f } : null;
+};
+
+const landedBox = (
+  { height, left, top, width }: DOMRect,
+  { x, y }: { x: number; y: number }
+): DOMRect => new DOMRect(left - x, top - y, width, height);
+
+const paintedIn = (sleeper: Element, ctx: RuleContext): Coated[] =>
   [
     sleeper,
     ...[...sleeper.querySelectorAll("*")].slice(0, MAX_SLEEPERS),
@@ -17038,15 +17052,36 @@ const coatedIn = (sleeper: Element, ctx: RuleContext): Coated[] =>
       : [{ bg: known ? bg : null, node, rect: rectOf(node, ctx) }];
   });
 
+const coatedIn = (sleeper: Element, ctx: RuleContext): Coated[] => {
+  const layers = paintedIn(sleeper, ctx);
+  const slide = slideOf(sleeper);
+
+  return slide === null
+    ? layers
+    : layers.flatMap((layer) => [
+        layer,
+        { ...layer, rect: landedBox(layer.rect, slide) },
+      ]);
+};
+
 const sleptIn = (node: Element, ctx: RuleContext): DOMRect => {
   const box = rectOf(node, ctx);
-
-  return new DOMRect(
+  const slept = new DOMRect(
     box.left,
     box.top,
     Math.max(box.width, node.scrollWidth),
     Math.max(box.height, node.scrollHeight)
   );
+  const slide = slideOf(node);
+
+  return slide === null
+    ? slept
+    : new DOMRect(
+        slept.left - Math.max(0, slide.x),
+        slept.top - Math.max(0, slide.y),
+        slept.width + Math.abs(slide.x),
+        slept.height + Math.abs(slide.y)
+      );
 };
 
 const viewportHeld = (el: Element): boolean =>
