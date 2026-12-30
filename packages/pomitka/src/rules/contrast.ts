@@ -378,7 +378,7 @@ import type {
 const RULE_ID = "contrast";
 const FORMATS = ["hex", "lab", "lch", "oklab", "oklch", "p3"] as const;
 
-type Flow = "inline" | "atomic" | "block" | "none";
+type Flow = "inline" | "atomic" | "backed" | "block" | "none";
 
 type Paint = "yes" | "no" | "maybe";
 
@@ -1005,6 +1005,51 @@ const flowOf = ({ display, position }: CSSStyleDeclaration): Flow => {
     : "block";
 };
 
+const BACKED_SLACK = 0.5;
+
+const encloses = (outer: DOMRect, inner: DOMRect): boolean =>
+  outer.left <= inner.left + BACKED_SLACK &&
+  outer.top <= inner.top + BACKED_SLACK &&
+  outer.right >= inner.right - BACKED_SLACK &&
+  outer.bottom >= inner.bottom - BACKED_SLACK;
+
+const backed = (el: Element, style: CSSStyleDeclaration): boolean => {
+  if (
+    LIFTED.has(style.position) ||
+    style.zIndex.startsWith("-") ||
+    el.scrollWidth > el.clientWidth ||
+    el.scrollHeight > el.clientHeight
+  ) {
+    return false;
+  }
+
+  const box = el.getBoundingClientRect();
+
+  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
+    const { display } = getComputedStyle(at);
+
+    if (display === "contents") {
+      continue;
+    }
+
+    if (display !== "inline") {
+      return true;
+    }
+
+    if (![...at.getClientRects()].some((rect) => encloses(rect, box))) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const flowAt = (el: Element, style: CSSStyleDeclaration): Flow => {
+  const flow = flowOf(style);
+
+  return flow === "atomic" && backed(el, style) ? "backed" : flow;
+};
+
 const paintOf = (layer: Layer, below: Flow): Paint => {
   if (layer.flow !== "inline" || below === "none" || below === "inline") {
     return "yes";
@@ -1013,8 +1058,13 @@ const paintOf = (layer: Layer, below: Flow): Paint => {
   return below === "block" ? "no" : "maybe";
 };
 
-const flowBelow = (layer: Layer, below: Flow): Flow =>
-  layer.flow === "block" || layer.flow === "atomic" ? layer.flow : below;
+const flowBelow = (layer: Layer, below: Flow): Flow => {
+  if (layer.flow === "backed") {
+    return below === "atomic" ? below : "inline";
+  }
+
+  return layer.flow === "block" || layer.flow === "atomic" ? layer.flow : below;
+};
 
 const backOf = (
   contents: boolean,
@@ -1211,7 +1261,7 @@ const layerOf = (
     blur: contents ? 0 : blurOf(painting.backdrop),
     clips: !contents && !viewportFlow(el) && clipsAt(el, style),
     contents,
-    flow: flowOf(style),
+    flow: flowAt(el, style),
     group: contents ? null : groupReason(el, style, ctx),
     image: surfaceReason(el, bare, style, painting),
     insets: bare

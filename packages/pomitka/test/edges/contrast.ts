@@ -1862,6 +1862,30 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "links are text too, 2.5:1",
   },
   {
+    expect: { "#t": "none" },
+    html: '<p style="margin:20px;width:360px;background:#fff"><a href="#" style="color:#fff;background:#111;padding:10px 16px;font:15px/20px sans-serif"><span id="t" style="display:inline-block;">Compare every licence</span></a></p>',
+    name: "alamy.de white in a box inside a dark inline link",
+    why: "the fill of the link holds the whole box, 18.9:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: '<p style="margin:20px;width:360px;background:#fff"><a href="#" style="color:#fff;background:#60a5fa;padding:10px 16px;font:15px/20px sans-serif"><span id="t" style="display:inline-block;">Compare every licence</span></a></p>',
+    name: "white in a box inside an inline link",
+    why: "the fill of the link holds the whole box, 2.5:1",
+  },
+  {
+    expect: { "#t": REPLAYS ? "none" : "review" },
+    html: '<p style="margin:20px;width:360px;background:#fff"><a href="#" style="color:#fff;background:#111;padding:10px 16px;font:15px/20px sans-serif"><span id="t" style="display:inline-block;padding:24px 0">Compare every licence</span></a></p>',
+    name: "a box taller than the inline link around it",
+    why: "the fill ends above and below the box",
+  },
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: '<p style="margin:20px;width:360px;background:#fff"><a href="#" style="color:#fff;background:#111;padding:10px 16px;font:15px/20px sans-serif"><span id="t" style="display:inline-block;width:40px;white-space:nowrap">Compare every licence</span></a></p>',
+    name: "words that run out of a box inside an inline link",
+    why: "the fill ends before the words do",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<button id="t" style="color:#fff;background:#60a5fa;border:0;font:16px sans-serif;padding:8px">Continue</button>`,
     name: "white on light blue button",
