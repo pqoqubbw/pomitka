@@ -2222,6 +2222,62 @@ const clearsText = (
   return leadingNumber(margin) + gapOf(gap) >= 0;
 };
 
+const fillsFlexLine = (
+  host: Element,
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): boolean => {
+  if (
+    [...host.childNodes].some(
+      (kid) => kid.nodeType === Node.TEXT_NODE && kid.nodeValue?.trim() !== ""
+    ) ||
+    !(host instanceof HTMLElement)
+  ) {
+    return false;
+  }
+
+  const [width] = sizeOfPseudo(style);
+  const room =
+    host.clientWidth - px(hostStyle.paddingLeft) - px(hostStyle.paddingRight);
+  const next = [...host.children].find(
+    (kid) =>
+      kid.getClientRects().length > 0 &&
+      IN_FLOW.has(getComputedStyle(kid).position)
+  );
+
+  if (!(next instanceof HTMLElement)) {
+    return false;
+  }
+
+  const beside = getComputedStyle(next);
+
+  return (
+    [style, beside].every(
+      (side) =>
+        leadingNumber(side.marginLeft) >= 0 &&
+        leadingNumber(side.marginRight) >= 0
+    ) && width + next.offsetWidth > room + 1
+  );
+};
+
+const ownsLine = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const hostStyle = getComputedStyle(host);
+
+  return (
+    pseudo === "::before" &&
+    risesAway(style, pseudo) &&
+    FLEX.test(hostStyle.display) &&
+    hostStyle.flexDirection === "row" &&
+    hostStyle.flexWrap === "wrap" &&
+    !mixedRow(host, style) &&
+    fillsFlexLine(host, hostStyle, style)
+  );
+};
+
 const staysPut = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -2242,6 +2298,7 @@ const staysPut = (
         (margin) => leadingNumber(style[margin]) + gap >= 0
       )) &&
   (style.position !== "relative" ||
+    ownsLine(host, style, pseudo) ||
     ([style.right, style.left].every(
       (offset) => offset === "auto" || leadingNumber(offset) === 0
     ) &&

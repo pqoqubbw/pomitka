@@ -134,6 +134,26 @@ describe("contrast while an entrance animation runs", () => {
     ]);
   });
 
+  it("judges a ticker whose keyframes repeat one visibility, asks when they change the color (bndestem.nl)", async () => {
+    document.body.innerHTML = `
+      <style>
+        @keyframes ticker { from { transform: translateX(0); visibility: visible; } to { transform: translateX(-100%); visibility: visible; } }
+        @keyframes tint { from { color: #fff; } to { color: #333; } }
+      </style>
+      <div style="font: 16px/24px sans-serif">
+        ${ticker("light", "20s infinite", "rgb(255, 255, 255)")}
+        ${ticker("faint", "20s infinite", "rgb(90, 90, 90)")}
+        <p id="tinted" style="margin: 0; animation: tint 20s linear infinite">Win a prize</p>
+      </div>`;
+
+    current = await audit("aa", [contrast]);
+
+    expect(reasons(current)).toStrictEqual([
+      "faint:certain:",
+      `tinted:review:${MOVING}`,
+    ]);
+  });
+
   it("judges the text where a long run leaves it", async () => {
     document.body.innerHTML = `
       <style>@keyframes shift { to { transform: translateX(200px); } }</style>

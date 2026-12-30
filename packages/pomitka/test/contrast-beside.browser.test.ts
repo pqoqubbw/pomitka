@@ -131,6 +131,32 @@ describe("contrast of text beside decoration that never reaches it", () => {
     ).resolves.toStrictEqual({ far: "review", near: "pass", sunk: "review" });
   });
 
+  it("a rule shifted sideways leaves the words alone while it has a line to itself (hokkoku.co.jp)", async () => {
+    await expect(
+      verdicts(
+        `.page { display: flex; flex-wrap: wrap; width: 600px; margin: 0 0 20px; }
+        .page p { flex: none; width: 240px; margin: 0; }
+        .page::before { content: ""; position: relative; left: 24px; width: 580px; height: 1px; border-top: 1px solid #444; }
+        .short::before { width: 200px; }
+        .low::before { top: 12px; }
+        .turned p { order: -1; }
+        .block { width: 600px; }
+        .block::before { content: ""; display: block; position: relative; left: 24px; height: 1px; background: #444; }`,
+        `<div class="page"><p id="own">Local news</p></div>
+        <div class="page short"><p id="shared">Local news</p></div>
+        <div class="page low"><p id="low">Local news</p></div>
+        <div class="page turned"><p id="turned">Local news</p></div>
+        <div class="block"><p id="block" style="margin: 0">Local news</p></div>`
+      )
+    ).resolves.toStrictEqual({
+      block: "pass",
+      low: "review",
+      own: "pass",
+      shared: "review",
+      turned: "review",
+    });
+  });
+
   it("a legend dash raised above its line leaves the label alone, one pushed down or sideways may not", async () => {
     await expect(
       verdicts(
