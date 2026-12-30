@@ -58,7 +58,7 @@ const fadedRow = (color: string, side: string, padding: number): string => `
 const appShell = (page: string, box: string, verdict: string): string => `
       <style>html { overflow: hidden } body { background: #fff } ${page}</style>
       <div style="${box}"><div style="height: 400px; overflow: auto">
-        <div style="position: relative; display: grid; width: 380px; color: #fefefe; font: 16px/20px Arial">
+        <div style="position: relative; display: grid; width: 380px; color: #fff; font: 16px/20px Arial">
           <div style="position: absolute; inset: 0; z-index: -2; background: rgb(170, 17, 17)"></div>
           <div style="z-index: 1"><p style="margin: 0; padding: 20px" data-expect="${verdict}">Fresh-roasted coffee</p></div>
         </div>
@@ -845,7 +845,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <style>
         .hc { border-spacing: 0; margin-bottom: 8px; background: rgb(255, 255, 255); color: rgb(55, 65, 81); font: 14px/20px sans-serif; }
         .hc .gone { display: none; }
-        .hc .lit { color: #fefefe; }
+        .hc .lit { color: rgb(254, 254, 254); }
         .hc .blue { background: rgb(29, 78, 216); }
       </style>
       <table class="hc"><colgroup><col><col><col class="blue"></colgroup><tr><td>Seats</td><td class="gone">10</td><td>Alpha</td></tr></table>
@@ -4280,8 +4280,8 @@ describe("contrast on more rows taken from real pages", () => {
         <th class="cut" style="color: rgba(0, 0, 0, 0.88)" data-expect="">Long column long column</th>
         <th class="cut" style="color: rgb(150, 150, 150)" data-expect="contrast:certain">Long column long column</th>
       </tr></table>
-      <div style="display: flex; position: relative; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 124px; height: 36px; padding: 0 64px 0 12px; font: 500 14px/36px Arial; color: #fefefe; background: linear-gradient(90deg, #1d4ed8 0 150px, #fff 150px)" data-expect="contrast:certain" data-expect-webkit="contrast:review">Annual report draft for review</div>
-      <div style="position: relative; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 124px; height: 36px; padding: 0 64px 0 12px; font: 500 14px/36px Arial; color: #fefefe; background: linear-gradient(90deg, #1d4ed8 0 150px, #fff 150px)"><div data-expect="contrast:certain" data-expect-webkit="contrast:review">Annual report draft for review</div></div>`;
+      <div style="display: flex; position: relative; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 124px; height: 36px; padding: 0 64px 0 12px; font: 500 14px/36px Arial; color: #fff; background: linear-gradient(90deg, #1d4ed8 0 150px, #fff 150px)" data-expect="contrast:certain" data-expect-webkit="contrast:review">Annual report draft for review</div>
+      <div style="position: relative; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 124px; height: 36px; padding: 0 64px 0 12px; font: 500 14px/36px Arial; color: #fff; background: linear-gradient(90deg, #1d4ed8 0 150px, #fff 150px)"><div data-expect="contrast:certain" data-expect-webkit="contrast:review">Annual report draft for review</div></div>`;
 
     engine = await audit("aa", [contrast]);
 

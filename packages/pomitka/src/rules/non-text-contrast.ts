@@ -251,6 +251,17 @@ const LOGO_WIDTH = 48;
 
 const WORDMARK_SHAPE = 2;
 
+const WORDMARK_STROKES = 4;
+
+const WORDMARK_WEIGHT: Readonly<Record<string, number>> = {
+  image: WORDMARK_STROKES,
+  text: WORDMARK_STROKES,
+  use: WORDMARK_STROKES,
+};
+
+const DRAWN_PARTS =
+  "path, rect, circle, ellipse, line, polyline, polygon, text, image, use";
+
 const STRIP_DEPTH = 6;
 
 const BRANDS =
@@ -3150,6 +3161,11 @@ const inSocialRow = (control: Element): boolean => {
   return false;
 };
 
+const strokesOf = (part: Element): number =>
+  part.localName === "path"
+    ? (part.getAttribute("d")?.match(/m/giu)?.length ?? 0)
+    : (WORDMARK_WEIGHT[part.localName] ?? 1);
+
 const isWordmark = (control: Element, graphic: Element): boolean => {
   if (!(
     control instanceof HTMLAnchorElement && graphic instanceof SVGSVGElement
@@ -3157,9 +3173,31 @@ const isWordmark = (control: Element, graphic: Element): boolean => {
     return false;
   }
 
-  const { height, width } = graphic.getBoundingClientRect();
+  let [bottom, left, right, strokes, top] = [
+    Number.NEGATIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    0,
+    Number.POSITIVE_INFINITY,
+  ];
 
-  return width >= LOGO_WIDTH && width >= height * WORDMARK_SHAPE;
+  for (const part of graphic.querySelectorAll(DRAWN_PARTS)) {
+    const rect = part.getBoundingClientRect();
+
+    if (rect.width > 0 || rect.height > 0) {
+      bottom = Math.max(bottom, rect.bottom);
+      left = Math.min(left, rect.left);
+      right = Math.max(right, rect.right);
+      strokes += strokesOf(part);
+      top = Math.min(top, rect.top);
+    }
+  }
+
+  return (
+    strokes >= WORDMARK_STROKES &&
+    right - left >= LOGO_WIDTH &&
+    right - left >= (bottom - top) * WORDMARK_SHAPE
+  );
 };
 
 const mayBeBrand = (control: Element, graphic: Element): boolean =>

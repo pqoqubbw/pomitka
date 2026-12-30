@@ -13,7 +13,7 @@ const REST_PX = -140;
 const EDGE_PX = 400;
 const CROSSING_PX = [60, 80, 100];
 const FAINT = "#333";
-const READABLE = "#fefefe";
+const READABLE = "#fff";
 
 const cardOf = (color: string): string =>
   `<div style="position: relative; flex: none; width: 100px; height: 40px"><i style="position: absolute; inset: 0; background: #111"></i><p style="position: relative; margin: 0; font: 16px/24px sans-serif; color: ${color}">Card</p></div>`;

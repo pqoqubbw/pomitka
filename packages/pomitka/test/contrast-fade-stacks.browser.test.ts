@@ -13,7 +13,7 @@ const BLOCKS = ["none", "rgba(0, 0, 0, .35)", "#111"];
 
 const LABELS = ["none", "rgba(255, 255, 255, .2)"];
 
-const INKS = ["#fefefe", "#767676"];
+const INKS = ["#fff", "#767676"];
 
 const FADES = ["opacity: .1", "opacity: .39; transition: opacity .3s"];
 

@@ -143,7 +143,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="hero">
         <div class="shade">
           <section style="position: relative; font: 16px sans-serif">
-            <h3 style="margin: 0"><span style="color: #fefefe">MUNKATERHELÉS ÉS INFORMATIKAI INFRASTRUKTÚRA</span></h3>
+            <h3 style="margin: 0"><span style="color: rgb(255, 255, 255)">MUNKATERHELÉS ÉS INFORMATIKAI INFRASTRUKTÚRA</span></h3>
             <p data-expect="contrast:review" style="color: rgb(150, 150, 150)">Megoldások</p>
           </section>
         </div>
@@ -151,7 +151,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="hero">
         <div class="shade">
           <div style="position: absolute; inset: 0; background: rgb(255, 255, 255)"></div>
-          <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: relative; margin: 0; color: #fefefe; font: 16px sans-serif">Card</p>
+          <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: relative; margin: 0; color: rgb(255, 255, 255); font: 16px sans-serif">Card</p>
         </div>
       </div>`,
     name: "dell.com hero text over a dark overlay on a photo it can't read",
@@ -630,7 +630,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="background: rgb(255, 255, 255)">
         <header style="position: absolute; top: 0; right: 0; left: 0; z-index: 20; background: rgb(255, 255, 255)">
-          <nav style="padding: 40px 200px"><a style="position: relative; color: #fefefe; font: 500 16px sans-serif" data-expect="contrast:certain">Novera</a></nav>
+          <nav style="padding: 40px 200px"><a style="position: relative; color: rgb(254, 254, 254); font: 500 16px sans-serif" data-expect="contrast:certain">Novera</a></nav>
         </header>
         <main style="position: relative">
           <section style="height: 600px"></section>
@@ -1376,7 +1376,7 @@ const CASES: readonly { name: string; html: string }[] = [
         .bar { display: flex; gap: 24px; padding: 20px; background: rgb(25, 39, 56); font: 14px sans-serif; }
         .link { position: relative; display: inline-block; padding: 2px 4px; }
         .pw { position: relative; z-index: 1; overflow: clip; }
-        .pw p { margin: 0; color: rgb(237, 241, 244); }
+        .pw p { margin: 0; color: rgb(238, 242, 245); }
         .wipe { position: absolute; inset: 0; background: rgb(238, 242, 245); }
       </style>
       <nav class="bar" style="width: max-content">
@@ -1476,8 +1476,8 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <style>
         .page { position: relative; width: 400px; height: 120px; margin-bottom: 10px; background: rgb(255, 255, 255) ${PAGE} no-repeat 0 0; font: 14px sans-serif; }
-        .page span { position: absolute; top: 50px; color: rgb(1, 1, 1); white-space: nowrap; }
-        .page .light { color: #fefefe; }
+        .page span { position: absolute; top: 50px; color: rgb(0, 0, 0); white-space: nowrap; }
+        .page .light { color: rgb(255, 255, 255); }
         .veil { position: relative; height: 40px; background: ${VEIL} no-repeat 0 0; }
         .veil span { position: absolute; top: 12px; }
       </style>
@@ -1496,7 +1496,7 @@ const CASES: readonly { name: string; html: string }[] = [
         .stage { padding: 20px; background: rgb(8, 8, 8); font: 16px sans-serif; }
         .shell { position: relative; width: 400px; margin-bottom: 20px; }
         .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
-        .content { position: relative; padding: 16px; color: rgb(241, 241, 241); }
+        .content { position: relative; padding: 16px; color: rgb(240, 240, 240); }
         .content p { color: rgb(160, 160, 160); }
       </style>
       <section class="stage">
@@ -2329,7 +2329,7 @@ describe("contrast on rows taken from real pages", () => {
     async (_name, html, want) => {
       document.body.innerHTML = `<section style="display: flow-root">${html.replace(
         "NAV",
-        `<div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p ${want} style="margin: 0; padding: 20px; color: rgb(254, 254, 254); font: 16px/20px sans-serif">New arrivals</p></div>`
+        `<div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p ${want} style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div>`
       )}</section>`;
 
       engine = await audit("aa", [contrast]);
@@ -2341,23 +2341,23 @@ describe("contrast on rows taken from real pages", () => {
   it.each([
     [
       "a flex item",
-      `<div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><div style="display: flex; flex-direction: column"><main style="flex: none"><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(254, 254, 254); font: 16px/20px sans-serif">New arrivals</p></div><div style="height: 3000px; background: rgb(255, 255, 255)"></div></main></div>`,
+      `<div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><div style="display: flex; flex-direction: column"><main style="flex: none"><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div><div style="height: 3000px; background: rgb(255, 255, 255)"></div></main></div>`,
     ],
     [
       "a parent with a clearfix",
-      `<style>.fix::before { content: ""; display: table }</style><div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main class="fix"><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(254, 254, 254); font: 16px/20px sans-serif">New arrivals</p></div><div style="height: 3000px; background: rgb(255, 255, 255)"></div></main>`,
+      `<style>.fix::before { content: ""; display: table }</style><div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main class="fix"><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div><div style="height: 3000px; background: rgb(255, 255, 255)"></div></main>`,
     ],
     [
       "a container query parent",
-      `<style>.fix { container-type: inline-size }</style><div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main class="fix"><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(254, 254, 254); font: 16px/20px sans-serif">New arrivals</p></div><div style="height: 3000px; background: rgb(255, 255, 255)"></div></main>`,
+      `<style>.fix { container-type: inline-size }</style><div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main class="fix"><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div><div style="height: 3000px; background: rgb(255, 255, 255)"></div></main>`,
     ],
     [
       "a flex row",
-      `<div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main style="display: flex"><div style="width: 100px; height: 3000px; background: rgb(255, 255, 255)"></div><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(254, 254, 254); font: 16px/20px sans-serif">New arrivals</p></div></main>`,
+      `<div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main style="display: flex"><div style="width: 100px; height: 3000px; background: rgb(255, 255, 255)"></div><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div></main>`,
     ],
     [
       "a wrapping flex row",
-      `<div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main style="display: flex; flex-wrap: wrap"><div style="width: 100px; height: 3000px; background: rgb(255, 255, 255)"></div><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(254, 254, 254); font: 16px/20px sans-serif">New arrivals</p></div></main>`,
+      `<div style="height: 200px; background: rgb(255, 255, 255)"></div><div style="height: 60px; background: rgb(17, 17, 17)"></div><main style="display: flex; flex-wrap: wrap"><div style="width: 100px; height: 3000px; background: rgb(255, 255, 255)"></div><div style="position: sticky; top: 0; z-index: 2; height: 60px; margin-top: -60px"><p data-expect="contrast:review" style="margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 16px/20px sans-serif">New arrivals</p></div></main>`,
     ],
   ])(
     "never fails a sticky bar pulled up onto a dark block in %s when the page loads scrolled",

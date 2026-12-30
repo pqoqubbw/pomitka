@@ -90,6 +90,12 @@ const connector = (line: string): string =>
 
 const PATH = '<path d="M4 4h16v16H4z"/>';
 
+const LETTERS =
+  '<path d="M0 0h8v32H0zM15 0h8v32h-8zM30 0h8v32h-8zM45 0h8v32h-8zM60 0h8v32h-8z"/>';
+
+const wide = (body: string, width = 68): string =>
+  `<svg width="${width}" height="32" viewBox="0 0 68 32" preserveAspectRatio="none" fill="currentColor">${body}</svg>`;
+
 const STROKE =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 
@@ -1301,12 +1307,18 @@ const ICONS: readonly EdgeCase[] = [
     why: "a wide picture in the strip is a logo, a small one may be, and catalogos has nothing to do with logos",
   },
   {
-    expect: { "#a": "review", "#b": "certain", "#c": "certain" },
+    expect: {
+      "#a": "review",
+      "#b": "certain",
+      "#c": "certain",
+      "#d": "certain",
+      "#e": "certain",
+    },
     html: page(
-      `<a href="/new" id="a" aria-label="Back to start" style="color:#eee"><svg width="68" height="32" viewBox="0 0 68 32" fill="currentColor">${PATH}</svg></a><a href="/map" id="b" aria-label="Map" style="color:#eee"><svg width="60" height="32" viewBox="0 0 60 32" fill="currentColor">${PATH}</svg></a><button id="c" aria-label="Menu" style="border:0;padding:0;background:none;color:#eee"><svg width="68" height="32" viewBox="0 0 68 32" fill="currentColor">${PATH}</svg></button>`
+      `<a href="/new" id="a" aria-label="Back to start" style="color:#eee">${wide(LETTERS)}</a><a href="/map" id="b" aria-label="Map" style="color:#eee">${wide(LETTERS, 60)}</a><button id="c" aria-label="Menu" style="border:0;padding:0;background:none;color:#eee">${wide(LETTERS)}</button><a href="/next" id="d" aria-label="Next slide" style="color:#eee">${wide('<path d="M2 14h50v-6l14 8-14 8v-6H2z"/>')}</a><a href="/box" id="e" aria-label="Basket" style="color:#eee">${wide('<path d="M22 4h8v8h-8zM34 4h8v8h-8zM22 18h8v8h-8zM34 18h8v8h-8z"/>')}</a>`
     ),
-    name: "wide picture in a link to a start page (posti.fi)",
-    why: "a picture at least twice as wide as tall is most often a wordmark, and logos are exempt",
+    name: "wide drawing in a link to a start page (posti.fi)",
+    why: "several shapes that run at least twice as wide as tall are most often a wordmark, and logos are exempt; a long arrow and a small icon in a wide svg are not",
   },
   {
     expect: { "#t": "review" },

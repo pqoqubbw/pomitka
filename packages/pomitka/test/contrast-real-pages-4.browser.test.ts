@@ -311,8 +311,8 @@ describe("contrast on patterns reduced from real pages", () => {
       </style>
       <div class="round">
         <p data-expect-webkit="contrast:review" style="left: 64px; top: 320px; color: #111">Go</p>
-        <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="left: 64px; top: 66px; color: #fefefe">Go</p>
-        <p data-expect="contrast:certain" style="left: 180px; top: 180px; color: #121212">Go</p>
+        <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="left: 64px; top: 66px; color: #fff">Go</p>
+        <p data-expect="contrast:certain" style="left: 180px; top: 180px; color: #111">Go</p>
         <p style="left: 180px; top: 220px; color: #fff">Go</p>
       </div>`;
 

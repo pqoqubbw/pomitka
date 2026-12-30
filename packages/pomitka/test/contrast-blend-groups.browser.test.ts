@@ -65,7 +65,7 @@ describe("contrast with blended layers", () => {
       glass(
         "none",
         "background: #334155; mix-blend-mode: soft-light",
-        "#344256",
+        "#334155",
         CERTAIN
       ),
     ],
@@ -103,7 +103,7 @@ describe("contrast with blended layers", () => {
     ],
     [
       "does not blend with the background of a wrapper that has no box",
-      `<div style="position: relative; height: 60px; isolation: isolate"><div style="display: contents; background: #fff"><div style="position: absolute; inset: 0; background: #334155; mix-blend-mode: soft-light"></div><p style="position: relative; color: #344256" ${CERTAIN}>Plans that grow with you</p></div></div>`,
+      `<div style="position: relative; height: 60px; isolation: isolate"><div style="display: contents; background: #fff"><div style="position: absolute; inset: 0; background: #334155; mix-blend-mode: soft-light"></div><p style="position: relative; color: #334155" ${CERTAIN}>Plans that grow with you</p></div></div>`,
     ],
     [
       "keeps the order of layers inside a wrapper that has no box",

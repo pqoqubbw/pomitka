@@ -101,7 +101,7 @@ const onDark = (id: string): string =>
   `<div style="position: relative; height: 80px; background: #fff"><div style="position: absolute; inset: 0; background: #222"></div><p id="${id}" data-expect-webkit="contrast:review" style="position: absolute; left: 12px; top: 20px; margin: 0; font: 16px/24px sans-serif; color: #fff">White words on a dark card</p></div>`;
 
 const dense = (id: string, left: number, want: string): string =>
-  `<div style="position: relative; width: 200px; height: 50px; margin-bottom: 8px"><img alt="" srcset="${split()} 2x" style="position: absolute; left: 0; top: 0"><p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: ${left}px; top: 13px; margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: rgb(254, 254, 254)">Snow</p></div>`;
+  `<div style="position: relative; width: 200px; height: 50px; margin-bottom: 8px"><img alt="" srcset="${split()} 2x" style="position: absolute; left: 0; top: 0"><p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: ${left}px; top: 13px; margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: rgb(255, 255, 255)">Snow</p></div>`;
 
 const over = (inside: string): string =>
   `<div style="position: relative; width: 400px; height: 100px; margin-bottom: 8px"><img alt="" src="${split()}" style="position: absolute; inset: 0; width: 100%; height: 100%">${inside}</div>`;
@@ -112,7 +112,7 @@ const placed = (
   words: string,
   want: string
 ): string =>
-  `<p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: ${left}px; top: 38px; margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: rgb(254, 254, 254)">${words}</p>`;
+  `<p id="${id}" data-expect="${want}" data-expect-webkit="contrast:review" style="position: absolute; left: ${left}px; top: 38px; margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: rgb(255, 255, 255)">${words}</p>`;
 
 const EMPTY_GIF =
   "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
@@ -194,7 +194,7 @@ describe("contrast over a picture the browser stretches", () => {
       <img alt="" src="${stripe()}" style="position: absolute; inset: 0; width: 100%; height: 100%">
       ${line("dark-near", 206, "rgb(0, 0, 0)", "contrast:review")}
       ${line("light-near", 236, "rgb(255, 255, 255)", "contrast:review")}
-      ${line("dark-deep", 1000, "rgb(1, 1, 1)", "contrast:certain")}
+      ${line("dark-deep", 1000, "rgb(0, 0, 0)", "contrast:certain")}
       ${line("light-deep", 1040, "rgb(255, 255, 255)", "")}
     </section>`;
 

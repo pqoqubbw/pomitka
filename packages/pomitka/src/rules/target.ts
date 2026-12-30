@@ -15,7 +15,6 @@ import {
   isInvisible,
   probeControl,
   tagOf,
-  FOCUSABLE,
   visuallyHidden,
 } from "../core/dom";
 import {
@@ -2772,10 +2771,51 @@ const COVER_REASON = "another element might cover it";
 const NAMED_REASON =
   "it has a role but no tabindex and no pointer cursor, so it may not take clicks";
 
+const POINTED = new WeakMap<Element, boolean>();
+
+const pointsAtRest = (el: Element): boolean => {
+  const known = matchesOf(el, ":hover") ? POINTED.get(el) : undefined;
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const points = getComputedStyle(el).cursor === "pointer";
+
+  POINTED.set(el, points);
+
+  return points;
+};
+
 const onlyNamed = (el: Element): boolean =>
-  !hasAttrOf(el, "tabindex") &&
-  !hasAttrOf(el, "onclick") &&
-  getComputedStyle(el).cursor !== "pointer";
+  !hasAttrOf(el, "tabindex") && !hasAttrOf(el, "onclick") && !pointsAtRest(el);
+
+const PLAIN_TARGETS = "a[href], button";
+
+const worksNow = (el: Element): boolean => {
+  const { height, width } = el.getBoundingClientRect();
+
+  return (
+    width > 0 &&
+    height > 0 &&
+    !matchesOf(el, ":disabled") &&
+    getComputedStyle(el).visibility === "visible"
+  );
+};
+
+const wrapsTarget = (el: Element): boolean => {
+  let left = countOf(el);
+
+  if (left === 0) {
+    return false;
+  }
+
+  for (const inner of el.querySelectorAll(PLAIN_TARGETS)) {
+    left -= worksNow(inner) ? countOf(inner) : 0;
+  }
+
+  return left === 0 && onlyNamed(el);
+};
 
 const mayIgnoreClicks = (el: Element): boolean =>
   !TARGET_TAGS.has(el.localName) &&
@@ -3034,9 +3074,7 @@ const decide = (
 const isTarget = (el: Element): boolean =>
   TARGET_TAGS.has(el.localName)
     ? matchesOf(el, TARGETS)
-    : hasAttrOf(el, "role") &&
-      matchesOf(el, TARGETS) &&
-      !(el.querySelector(FOCUSABLE) !== null && onlyNamed(el));
+    : hasAttrOf(el, "role") && matchesOf(el, TARGETS) && !wrapsTarget(el);
 
 type IndexFor = (
   limit: number
@@ -3729,6 +3767,23 @@ const scanChanged = (top: Element, state: State, damage: Damage): boolean => {
   return true;
 };
 
+const scanHolder = (top: Element, state: State, damage: Damage): void => {
+  const above = parentOf(top);
+  const holder = above === null ? null : closestOf(above, "[role]");
+
+  if (holder !== null && state.root.contains(holder)) {
+    const t = state.byEl.get(holder);
+
+    if (t) {
+      damage.boxes.push(t);
+    }
+
+    if (t || isTarget(holder)) {
+      damage.reread.add(holder);
+    }
+  }
+};
+
 const scanShown = (shown: Set<Entry>, damage: Damage): boolean => {
   for (const t of shown) {
     if (!spend(damage)) {
@@ -3804,6 +3859,8 @@ const scan = function* scan(
       if (!scanChanged(top, state, damage)) {
         return false;
       }
+
+      scanHolder(top, state, damage);
 
       yield;
     }

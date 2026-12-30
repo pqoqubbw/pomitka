@@ -19733,20 +19733,63 @@ const oncePerCause = (
   return found;
 };
 
-const blendsIn = (
-  found: Finding,
-  { color, webkitTextFillColor }: CSSStyleDeclaration
+const sinksInto = (
+  el: Element,
+  words: DOMRect,
+  ink: string,
+  ctx: RuleContext
 ): boolean => {
-  if (found.tier !== "certain" || found.data?.bg === undefined) {
+  for (const node of chainOf(el, ctx)) {
+    const { bg, contents, image, insets, look } = readLayer(node, ctx);
+
+    if (
+      !contents &&
+      (image !== null || insets.length > 0 || (look?.fills.length ?? 0) > 0)
+    ) {
+      return false;
+    }
+
+    if (!contents && bg.a > 0) {
+      if (bg.a < 1 || toCss(bg) !== ink) {
+        return false;
+      }
+
+      if (
+        onCanvas(node, ctx) ||
+        contains(node.getBoundingClientRect(), words)
+      ) {
+        return true;
+      }
+    }
+  }
+
+  const { color, unknown } = canvasColor(ctx);
+
+  return !unknown && toCss(color) === ink;
+};
+
+const blendsIn = (
+  el: Element,
+  found: Finding,
+  { style, words }: { style: CSSStyleDeclaration; words: DOMRect },
+  ctx: RuleContext
+): boolean => {
+  if (
+    found.tier !== "certain" ||
+    found.data?.ratio !== 1 ||
+    visibleShadow(style.textShadow) ||
+    stroked(style)
+  ) {
     return false;
   }
 
-  const ink = parseColor(webkitTextFillColor || color)?.rgba;
+  const ink = parseColor(style.webkitTextFillColor || style.color)?.rgba;
 
   return (
-    found.data.fg === found.data.bg &&
     ink !== undefined &&
-    toCss({ ...ink, a: 1 }) === found.data.bg
+    ink.a > 0 &&
+    sinksInto(el, words, toCss({ ...ink, a: 1 }), ctx) &&
+    !mightBeCovered(el, words, ctx)
   );
 };
 
@@ -19767,9 +19810,12 @@ const untilSeen = (
 ): Finding | null => {
   const matched = matchedIn(ctx);
 
-  if (found !== null && blendsIn(found, getComputedStyle(el))) {
+  if (
+    found !== null &&
+    blendsIn(el, found, { style: getComputedStyle(el), words: inkBox(el) }, ctx)
+  ) {
     matched.add(el);
-    noteSeen(el, ctx);
+    wasSeen(el, ctx);
 
     return { ...found, confirm: true };
   }

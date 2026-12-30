@@ -300,7 +300,7 @@ describe("paint near a text", () => {
     document.body.innerHTML = `
       <div style="position: relative; width: 300px; height: 80px; background: rgb(255, 255, 255)">
         <div id="tint" style="position: absolute; inset: 0; background: rgb(0, 0, 0)"></div>
-        <p style="position: relative; margin: 0; padding: 20px; color: rgb(255, 255, 255); font: 14px Arial" data-expect="contrast:certain">Some words here</p>
+        <p style="position: relative; margin: 0; padding: 20px; color: rgb(254, 254, 254); font: 14px Arial" data-expect="contrast:certain">Some words here</p>
       </div>
       <div style="position: relative; width: 300px; height: 60px; background: rgb(255, 255, 255)">
         <span id="pill" style="position: absolute; left: 0; top: 0; width: 90px; height: 40px; background: rgb(17, 17, 17)"></span>
@@ -536,7 +536,7 @@ describe("paint near a text", () => {
     ],
   ])("%s", async (_, html) => {
     document.body.innerHTML = `
-      <style>.tag { width: 60px; padding: 8px; background: linear-gradient(135deg, rgb(15, 23, 42), rgb(30, 27, 75)); color: #fefefe; font: 16px Arial; white-space: nowrap; }</style>
+      <style>.tag { width: 60px; padding: 8px; background: linear-gradient(135deg, rgb(15, 23, 42), rgb(30, 27, 75)); color: rgb(255, 255, 255); font: 16px Arial; white-space: nowrap; }</style>
       <div style="background: rgb(255, 255, 255)">${html}</div>`;
 
     engine = await audit("aa", [contrast]);

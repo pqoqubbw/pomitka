@@ -615,7 +615,7 @@ const CONTRAST: readonly EdgeCase[] = [
     expect: { "#t": "review" },
     html: over(
       `<div style="position:absolute;inset:0;background:linear-gradient(90deg,oklch(0.586 0.253 17.585),#fff)"></div>`,
-      "color:#fefefe",
+      "color:#fff",
       "On a tailwind rose"
     ),
     name: "white text over a sibling gradient from a tailwind rose outside srgb to white",
@@ -1869,7 +1869,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "review", "#b": "review", "#c": "certain" },
-    html: `<div style="background:#fff;font:16px/24px Arial"><div id="a" style="color:#fff">0</div><p style="margin:0;color:#222">Kick-off <span id="b" style="color:#fff">ISFWEB05</span></p><p id="c" style="margin:0;color:#fdfdfd">Sold out</p></div>`,
+    html: `<style>*,*::before,*::after{box-sizing:border-box}</style><div style="background:#fff;font:16px/24px Arial"><div id="a" style="color:#fff">0</div><p style="margin:0;color:#222">Kick-off <span id="b" style="color:#fff">ISFWEB05</span></p><p id="c" style="margin:0;color:#fdfdfd">Sold out</p></div>`,
     name: "words in the exact color of the page (aqicn.org, fotball.no)",
     why: "a spacer or a note for the maintainers hides this way on purpose, so it is a question, while words a shade off are still a failure",
   },
@@ -2008,16 +2008,16 @@ const GRADIENTS: readonly EdgeCase[] = [
   {
     expect: { "#t": "certain" },
     html: p(
-      "box-sizing:border-box;width:400px;padding:0 0 0 250px;background:linear-gradient(90deg,#fefefe 0 50%,#000 50%);background-origin:content-box;background-clip:text;-webkit-background-clip:text;color:transparent",
+      "box-sizing:border-box;width:400px;padding:0 0 0 250px;background:linear-gradient(90deg,#fff 0 50%,#000 50%);background-origin:content-box;background-clip:text;-webkit-background-clip:text;color:transparent",
       "Hi"
     ),
     name: "white half of gradient text laid across its content box",
-    why: "the text sits on the white half of the content-box gradient, about 1:1 on white",
+    why: "the text sits on the white half of the content-box gradient, 1:1 on white",
   },
   {
     expect: { "#t": "certain" },
     html: p(
-      "box-sizing:border-box;width:600px;padding:0 0 0 200px;border-left:300px solid transparent;background:linear-gradient(90deg,#fefefe 0 80%,#000 80%);background-clip:text;-webkit-background-clip:text;color:transparent",
+      "box-sizing:border-box;width:600px;padding:0 0 0 200px;border-left:300px solid transparent;background:linear-gradient(90deg,#fff 0 80%,#000 80%);background-clip:text;-webkit-background-clip:text;color:transparent",
       "Hi"
     ),
     name: "gradient text behind a thick left border",
@@ -2400,7 +2400,7 @@ const MEDIA: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "none", "#b": "certain", "#c": "none", "#d": "certain" },
-    html: `<style>.nav{position:relative;width:240px;height:200px;background:#f8fafc;font:14px/20px Arial}.fade{mask-image:linear-gradient(#000 0%,#000 calc(100% - 40px),transparent 100%)}.nav p{margin:0;padding:6px 12px}.side::before{content:"";position:absolute;top:0;left:0;width:1px;height:100%;background:#e2e8f0}.under::before{content:"";position:absolute;top:0;left:0;width:200px;height:100%;background:#64748b}.under p{position:relative}</style><div class="nav fade"><p id="a" style="color:#64748b">Basic</p><p id="b" style="color:#94a3b8">Template</p></div><div class="nav fade side" style="overflow:auto"><p id="c" style="color:#64748b">Basic</p><div style="height:600px"></div></div><div class="nav under"><p id="d" style="color:#65758c">Basic</p></div>`,
+    html: `<style>.nav{position:relative;width:240px;height:200px;background:#f8fafc;font:14px/20px Arial}.fade{mask-image:linear-gradient(#000 0%,#000 calc(100% - 40px),transparent 100%)}.nav p{margin:0;padding:6px 12px}.side::before{content:"";position:absolute;top:0;left:0;width:1px;height:100%;background:#e2e8f0}.under::before{content:"";position:absolute;top:0;left:0;width:200px;height:100%;background:#64748b}.under p{position:relative}</style><div class="nav fade"><p id="a" style="color:#64748b">Basic</p><p id="b" style="color:#94a3b8">Template</p></div><div class="nav fade side" style="overflow:auto"><p id="c" style="color:#64748b">Basic</p><div style="height:600px"></div></div><div class="nav under"><p id="d" style="color:#64748b">Basic</p></div>`,
     name: "primevue.dev side menu under a mask that is opaque at the text, with a line down its side",
     why: "4.54:1 holds, the mask starts to fade 40px from the bottom and the line runs beside the words",
   },

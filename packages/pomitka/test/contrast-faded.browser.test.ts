@@ -756,16 +756,16 @@ describe("contrast on faded, masked and pinned layers", () => {
     [
       "linear-gradient(#000, #222)",
       "background: none",
-      "#fefefe",
+      "#fff",
       "contrast:review",
     ],
-    ["#000; opacity: 0.8", "background: none", "#fefefe", "contrast:review"],
+    ["#000; opacity: 0.8", "background: none", "#fff", "contrast:review"],
     ["none", "background: none", "#fefefe", "contrast:certain"],
     ["rgba(0, 0, 0, 0.1)", "background: rgba(255, 255, 255, 0.95)", "#666", ""],
     [
       "none; box-shadow: inset 0 0 0 100vmax rgba(0, 0, 0, 0.8)",
       "background: none",
-      "#fefefe",
+      "#fff",
       "contrast:review",
     ],
     [

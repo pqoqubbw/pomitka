@@ -312,9 +312,14 @@ const inkOpacity = (style: CSSStyleDeclaration): number => {
   return Number.isNaN(opacity) ? 1 : opacity;
 };
 
-const marked = (finding: Finding, style: CSSStyleDeclaration): Finding => ({
+const marked = (
+  el: Element,
+  finding: Finding,
+  look: { style: CSSStyleDeclaration; words: DOMRect },
+  ctx: RuleContext
+): Finding => ({
   ...finding,
-  ...(blendsIn(finding, style) ? { confirm: true } : {}),
+  ...(blendsIn(el, finding, look, ctx) ? { confirm: true } : {}),
   rule: RULE_ID,
 });
 
@@ -424,7 +429,7 @@ const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
     underOwnFloor(el, textRect, chain, ctx)
   );
 
-  return finding && marked(finding, style);
+  return finding && marked(el, finding, { style, words: textRect }, ctx);
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null =>

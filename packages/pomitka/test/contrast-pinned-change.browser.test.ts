@@ -124,7 +124,7 @@ const CASES: readonly Case[] = [
   },
   ...(
     [
-      ["dark", "light", "#111", "#fff", "#fefefe", "certain", DRAWN],
+      ["dark", "light", "#111", "#fff", "#fff", "certain", DRAWN],
       ["light", "dark", "#fff", "#111", "#ccc", DRAWN, "certain"],
     ] as const
   ).map(([from, to, first, second, ink, after, rest]) => ({

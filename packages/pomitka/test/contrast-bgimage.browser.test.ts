@@ -419,7 +419,7 @@ describe("contrast over a background image the page may read", () => {
 
     document.body.innerHTML = `<section>
       ${boxed("own", picture(own, FULL), gray, "")}
-      ${boxed("own-pale", picture(ownPale, FULL), "rgb(254, 254, 254)", "contrast:certain")}
+      ${boxed("own-pale", picture(ownPale, FULL), WHITE, "contrast:certain")}
       ${boxed("far", picture(far, FULL), gray, "contrast:review")}
       ${boxed("far-pale", picture(farPale, FULL), WHITE, "contrast:review")}
     </section>`;

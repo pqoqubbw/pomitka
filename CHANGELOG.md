@@ -294,9 +294,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `name` fails a button, link or other control named by its content when that name is only one or two icon font characters from the private use area. WCAG defines a name as text, and text as something in human language. It still asks when the control has a title or a description, and about text fields, selects and sliders.
 - `contrast` asks once about a card that looks disabled, not once per text in it. Links, buttons and other controls inside it still get their own question.
 - `contrast` gives one answer about texts that fade in turns on one spot, such as rotating badges. It used to switch between a failure and a question with the phase of the loop.
-- `non-text-contrast` asks instead of failing when a link holds a drawing at least twice as wide as tall. It is often a logo, which WCAG exempts.
-- `target` no longer counts a menu item or another element with only a role as a target when the link inside it takes the clicks, and asks about one that nothing shows to be clickable. A small link beside such an item on fda.gov failed because of it.
-- `contrast` asks instead of failing when text has exactly the color of its background. Pages hide words this way on purpose. On fotball.no it is the name of the server, and the finding turned from a question into a failure once it scrolled into view. A placeholder in the color of its field is a question too.
+- `non-text-contrast` asks instead of failing when a link holds a drawing of several shapes that is at least 48 px wide and twice as wide as tall. It is often a logo, which WCAG exempts.
+- `target` no longer counts a menu item or another element with only a role as a target when all its words are in a link or a button inside it, and asks about one that nothing shows to be clickable. A small link beside such an item on fda.gov failed because of it.
+- `contrast` asks instead of failing when all of a text has exactly the color of the plain fill it lies on. Pages hide words this way on purpose. On fotball.no it is the name of the server, and the finding turned from a question into a failure once it scrolled into view. A placeholder in the color of its field is a question too.
 
 ## 0.0.4 (2026-12-26)
 
