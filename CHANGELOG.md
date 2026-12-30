@@ -287,6 +287,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks once about a block under a strong `blur()`, not once per line. The forum of computerbase.de blurs its page behind the consent dialog and got 372 questions. It now gets 4.
 - `non-text-contrast` can fail an icon on a translucent plate over a photo when the icon is too faint on that plate whatever the photo shows. It used to ask.
 - `label-in-name` asks about Japanese, Chinese, Korean and Thai labels that the accessible name lacks, and about a Hebrew or Arabic label with an English name. It used to say nothing about them.
+- `target` no longer asks whether something covers a small link when a shade drawn by a pseudo-element lets clicks through, and the answer stays the same while the page scrolls. A box-shadow never counts as a cover for clicks.
+- `contrast` judges text in a scrolling menu or panel over every part of a gradient it can pass. A menu that scrolls sideways over a header with flat bands passes without a question, and text in a panel with its own gradient keeps its verdict while the panel scrolls.
 
 ## 0.0.4 (2026-12-26)
 

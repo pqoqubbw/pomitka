@@ -3773,6 +3773,15 @@ const travels = (
     return layer.scrolls || pinsAt(layer.style);
   });
 
+const pinnedUnder = (
+  chain: readonly Element[],
+  node: Element,
+  ctx: RuleContext
+): boolean =>
+  chain
+    .slice(0, chain.indexOf(node))
+    .some((item) => pinsAt(readLayer(item, ctx).style));
+
 const viewOf = (
   chain: readonly Element[],
   owner: Element,
@@ -6245,46 +6254,6 @@ const rampRests = (
   );
 };
 
-const rampPlace = (
-  chain: readonly Element[],
-  node: Element,
-  text: DOMRect,
-  ctx: RuleContext
-): RampLaid => {
-  const lost: RampLaid = { place: null, text };
-  const attached = attachedOf(readLayer(node, ctx).style);
-  const place = onCanvas(node, ctx) ? placeOf(node, ctx) : paddingBox(node);
-  const rests = rampRests(chain, node, ctx);
-
-  if (attached === "scroll" && !travels(chain, node, ctx)) {
-    return { place, text };
-  }
-
-  if (attached === "fixed") {
-    const view = viewOf(chain, node, text, ctx);
-
-    if (view === null) {
-      return lost;
-    }
-
-    const page = new DOMRect(0, 0, view.width, view.height);
-    const [left, right] = view.x;
-    const [top, bottom] = view.y;
-
-    return {
-      place: page,
-      text: rests ? text : new DOMRect(left, top, right - left, bottom - top),
-    };
-  }
-
-  const page =
-    place === null ? null : new DOMRect(0, 0, place.width, place.height);
-
-  return attached === "scroll" && rests && page !== null && contains(page, text)
-    ? { place: page, text }
-    : lost;
-};
-
 const LINE_SLACK = 0.25;
 
 const CUT: ReadonlySet<string> = new Set([
@@ -6349,6 +6318,57 @@ const shownIn = (
   }
 
   return rect;
+};
+
+const sweptText = (
+  chain: readonly Element[],
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): DOMRect =>
+  travels(chain, node, ctx) ||
+  (readLayer(node, ctx).scrolls && !onCanvas(node, ctx))
+    ? shownIn(chain, node, text, ctx)
+    : text;
+
+const rampPlace = (
+  chain: readonly Element[],
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): RampLaid => {
+  const lost: RampLaid = { place: null, text };
+  const attached = attachedOf(readLayer(node, ctx).style);
+  const place = onCanvas(node, ctx) ? placeOf(node, ctx) : paddingBox(node);
+  const rests = rampRests(chain, node, ctx);
+
+  if (attached === "scroll" && !pinnedUnder(chain, node, ctx)) {
+    return { place, text: sweptText(chain, node, text, ctx) };
+  }
+
+  if (attached === "fixed") {
+    const view = viewOf(chain, node, text, ctx);
+
+    if (view === null) {
+      return lost;
+    }
+
+    const page = new DOMRect(0, 0, view.width, view.height);
+    const [left, right] = view.x;
+    const [top, bottom] = view.y;
+
+    return {
+      place: page,
+      text: rests ? text : new DOMRect(left, top, right - left, bottom - top),
+    };
+  }
+
+  const page =
+    place === null ? null : new DOMRect(0, 0, place.width, place.height);
+
+  return attached === "scroll" && rests && page !== null && contains(page, text)
+    ? { place: page, text }
+    : lost;
 };
 
 const leaves = (
@@ -7209,8 +7229,10 @@ const hullOf = (
 ): Rgba[] | null => {
   const hull = hullAt(
     readLayer(node, ctx).style,
-    travels(chain, node, ctx) || !steady(node, ctx) ? null : placeOf(node, ctx),
-    text,
+    pinnedUnder(chain, node, ctx) || !steady(node, ctx)
+      ? null
+      : placeOf(node, ctx),
+    sweptText(chain, node, text, ctx),
     ctx
   );
 

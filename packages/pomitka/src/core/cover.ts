@@ -3951,8 +3951,24 @@ const glidesUnder = (
   );
 };
 
+const foresLetThrough = (el: Element): boolean =>
+  PSEUDOS.every((pseudo) => {
+    const { content, pointerEvents, position } = getComputedStyle(el, pseudo);
+
+    return (
+      pointerEvents === "none" ||
+      content === "none" ||
+      content === "normal" ||
+      !FREE.has(position)
+    );
+  });
+
 const letsThrough = (painter: Painter, index: Index): boolean =>
-  painter.style.pointerEvents === "none" ||
+  painter.shadow ||
+  painter.spill !== undefined ||
+  (painter.fore
+    ? foresLetThrough(painter.el)
+    : painter.style.pointerEvents === "none") ||
   (tucked(painter, index) && !showsPseudo(painter.el));
 
 const passedBy = (
