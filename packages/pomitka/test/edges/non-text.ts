@@ -3107,6 +3107,22 @@ const CHOICE =
 
 const WORDED: readonly EdgeCase[] = [
   {
+    expect: { "#t": "none" },
+    html: page(
+      `<div style="display:flex;gap:8px"><a href="/author/cara" id="t" aria-label="Cara Taylor" style="${ICON_BUTTON}color:#ccc">${SOLID}</a><div><strong><a href="/author/cara">Cara Taylor</a></strong></div></div>`
+    ),
+    name: "metro.co.uk author picture beside the author's name, both links to the same page",
+    why: "the words beside it say the same thing and open the same page, so nobody has to make out the icon",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain", "#c": "certain" },
+    html: page(
+      `<div style="display:flex;gap:8px"><a href="/author/cara" id="a" aria-label="Cara Taylor" style="${ICON_BUTTON}color:#ccc">${SOLID}</a><a href="/author/ann">Cara Taylor</a></div><div style="display:flex;gap:8px"><a href="/cart" id="b" aria-label="Cart" style="${ICON_BUTTON}color:#ccc">${SOLID}</a><a href="/cart">2 items</a></div><div style="display:flex;gap:200px"><a href="/help" id="c" aria-label="Help" style="${ICON_BUTTON}color:#ccc">${SOLID}</a><a href="/help">Help</a></div>`
+    ),
+    name: "faint icon links beside a link that goes elsewhere, says something else or is far away",
+    why: "nothing next to the icon tells what it does",
+  },
+  {
     expect: { "#a": "none", "#b": "none" },
     html: page(
       `<style>input::after{content:attr(aria-label)}#b::after{color:rgba(0,0,0,.5)}</style><input id="a" type="radio" name="n" aria-label="Preview" style="${CHOICE}"><input id="b" type="checkbox" aria-label="2" style="${CHOICE};width:32px">`
