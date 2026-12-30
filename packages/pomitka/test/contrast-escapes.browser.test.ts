@@ -11,10 +11,12 @@ const PASSES = 'data-expect=""';
 const PHOTO =
   "background-image: url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7)";
 
-const slide = (inside: string, own = ""): string => `
+const ASKS = 'data-expect="contrast:review"';
+
+const slide = (inside: string, own = "", want = FAILS, by = 100): string => `
   <div style="position: relative; width: 400px; height: 200px; overflow: hidden; background: #fff">
-    <div style="position: absolute; inset: 0; transform: translateY(100px); ${own}">${inside}</div>
-    <p style="position: absolute; left: 10px; top: 10px; margin: 0; font: 16px Arial; color: #bbb" ${FAILS}>Some words here</p>
+    <div style="position: absolute; inset: 0; transform: translateY(${by}px); ${own}">${inside}</div>
+    <p style="position: absolute; left: 10px; top: 10px; margin: 0; font: 16px Arial; color: #bbb" ${want}>Some words here</p>
   </div>`;
 
 describe("text outside the box that holds it", () => {
@@ -63,10 +65,20 @@ describe("text outside the box that holds it", () => {
       ),
     ],
     [
-      "a moved photo at zero opacity",
+      "a hidden photo a whole slide away",
       slide(
         `<div style="width: 400px; height: 200px; ${PHOTO}"></div>`,
-        "opacity: 0"
+        "opacity: 0",
+        FAILS,
+        200
+      ),
+    ],
+    [
+      "a hidden photo that still has to move under the text",
+      slide(
+        `<div style="width: 400px; height: 200px; ${PHOTO}"></div>`,
+        "opacity: 0",
+        ASKS
       ),
     ],
     [

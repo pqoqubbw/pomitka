@@ -303,7 +303,6 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks about text over a plate that a script hides and pushes aside until its section scrolls into view. On telemach.hr a light word failed at 1.39:1 against the white page before its dark plate moved in.
 - A link in a trail of steps such as "Home > Shoes > Boots" is no longer reported as a link in text marked by color alone, also when the page does not call the trail a breadcrumb.
 - `clipped-text` leaves out words the browser never draws, such as a `noscript` fallback. On matkahuolto.fi a photo got a question once the page was scrolled past it.
-- `target` treats a link with an empty `href` as a script control, like `#`. The slider arrows on sapa.c-nexco.co.jp counted as small copies of the home link in the footer.
 
 ## 0.0.4 (2026-12-26)
 

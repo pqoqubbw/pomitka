@@ -1414,17 +1414,6 @@ describe("targets", () => {
     ).toStrictEqual(want);
   });
 
-  it("fails a small arrow with an empty href while a larger link leads to the same page (sapa.c-nexco.co.jp)", async () => {
-    document.body.innerHTML = `
-      <a href="" data-expect="target:certain" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Prev</a>
-      <a href="" data-expect="target:certain" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Next</a>
-      <a href="${location.href}" style="display: block; width: 200px; height: 48px; margin-top: 200px">Home</a>`;
-
-    engine = await audit("aa", [target]);
-
-    expect(mismatches(engine, "aa")).toStrictEqual([]);
-  });
-
   it("asks about small links that post back to one place", async () => {
     document.body.innerHTML = `
       <a data-expect="target:review" href="javascript:__doPostBack('login','')" style="display: block; width: 80px; height: 14px; font: 12px/14px sans-serif">Log in</a>

@@ -89,7 +89,9 @@ const BRACKETED = /[«‹<].*[»›>]/su;
 const STEP = "\u0000";
 
 const TRAIL =
-  /^(?:[^\0]*:\s*)?(?<links>\0(?:\s*[>›»→▸▶►❯/]\s*\0)*)\s*[>›»→▸▶►❯/]\s*(?<last>[^\0]*)$/u;
+  /^(?:[^\0]*:\s*)?(?<links>\0(?:\s*[>›»→▸▶►❯/]\s*\0)*)(?:\s*[>›»→▸▶►❯/]\s*(?<last>[^\0]*))?$/u;
+
+const JOINED = /^[^\0]*\0\/\S/u;
 
 const SENTENCE_END = /[^.][.!?。！？]\s*$/u;
 
@@ -559,11 +561,13 @@ const stepsIn = (block: Element): string => {
 };
 
 const isTrail = (block: Element): boolean => {
-  const { last = "", links = "" } = TRAIL.exec(stepsIn(block))?.groups ?? {};
+  const steps = stepsIn(block);
+  const { last = "", links = "" } = TRAIL.exec(steps)?.groups ?? {};
   const words = last.split(/\s+/u).filter((word) => WORD.test(word)).length;
 
   return (
     links !== "" &&
+    !(links === STEP && JOINED.test(steps)) &&
     !SENTENCE_END.test(last) &&
     words <= (links === STEP ? MAX_LAST_STEP : MAX_LONG_STEP)
   );

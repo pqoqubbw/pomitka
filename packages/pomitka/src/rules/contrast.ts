@@ -17021,13 +17021,22 @@ const sleeps = (node: Element, opacity: number): boolean => {
   return performance.now() - last.since < WAKE_MS;
 };
 
-const slideOf = (node: Element): { x: number; y: number } | null => {
+const slideOf = (
+  node: Element,
+  ctx: RuleContext
+): { x: number; y: number } | null => {
   const { a, b, c, d, e, f, is2D } = new DOMMatrixReadOnly(
     getComputedStyle(node).transform
   );
+  const { height, width } = rectOf(node, ctx);
   const onlyMoved = is2D && a === 1 && b === 0 && c === 0 && d === 1;
 
-  return onlyMoved && (e !== 0 || f !== 0) ? { x: e, y: f } : null;
+  return onlyMoved &&
+    (e !== 0 || f !== 0) &&
+    Math.abs(e) < width &&
+    Math.abs(f) < height
+    ? { x: e, y: f }
+    : null;
 };
 
 const landedBox = (
@@ -17054,7 +17063,7 @@ const paintedIn = (sleeper: Element, ctx: RuleContext): Coated[] =>
 
 const coatedIn = (sleeper: Element, ctx: RuleContext): Coated[] => {
   const layers = paintedIn(sleeper, ctx);
-  const slide = slideOf(sleeper);
+  const slide = slideOf(sleeper, ctx);
 
   return slide === null
     ? layers
@@ -17072,7 +17081,7 @@ const sleptIn = (node: Element, ctx: RuleContext): DOMRect => {
     Math.max(box.width, node.scrollWidth),
     Math.max(box.height, node.scrollHeight)
   );
-  const slide = slideOf(node);
+  const slide = slideOf(node, ctx);
 
   return slide === null
     ? slept

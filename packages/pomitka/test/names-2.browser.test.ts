@@ -248,6 +248,9 @@ const LINKS = `
     <p>Every he/<a href="#89" data-expect="link-in-text:certain">she</a>/they form is fine here.</p>
     <p>Read »<a href="#90" data-expect="link-in-text:certain">Dagens Nyheter</a>» today please.</p>
     <p><a href="#91">Home</a> › <a href="#92">Shoes</a> › Trail runner with a wide toe box for winter roads</p>
+    <p>Photo: <a href="#93" data-expect="link-in-text:certain">AFP</a>/Getty Images</p>
+    <p>You are here: <a href="#94">Home</a> &gt; <a href="#95">Shoes</a> &gt; <a href="#96">Boots</a></p>
+    <p><a href="#97">Home</a> / Winter boots</p>
     <p>Open <a href="#84" data-expect="link-in-text:certain">Settings</a> &gt; Privacy first.</p>
     <p>Lisez « <a href="#85" data-expect="link-in-text:certain">Le Monde</a> » ce matin.</p>
     <p>Pass <a href="#50" data-expect="link-in-text:certain">Array&lt;string&gt;</a> here.</p>
