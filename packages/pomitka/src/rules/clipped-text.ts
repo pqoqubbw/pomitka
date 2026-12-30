@@ -88,9 +88,7 @@ const MIN_LETTERS = 3;
 
 const SLACK = 2;
 
-const MAX_SPILL = 8;
-
-const SPILL_PART = 5;
+const SPILL_EM = 0.2;
 
 const PAGE_PART = 0.8;
 
@@ -207,12 +205,12 @@ const slidBy = ({ style }: HTMLElement): boolean =>
   /translate(?:3d|X|Y)?\(/u.test(style.transform) ||
   !["", "none"].includes(style.translate);
 
-const spillOf = (tall: number): number =>
-  Math.max(SLACK, Math.min(tall / SPILL_PART, MAX_SPILL));
+const spillOf = (page: Element): number =>
+  Math.max(SLACK, leadingNumber(getComputedStyle(page).fontSize) * SPILL_EM);
 
 const holdsItsText = (page: Element): boolean =>
   page.clientHeight > 0 &&
-  page.scrollHeight <= page.clientHeight + spillOf(page.clientHeight) &&
+  page.scrollHeight <= page.clientHeight + spillOf(page) &&
   page.scrollWidth <= page.clientWidth + SLACK;
 
 const insideOf = (el: Element): { height: number; width: number } => {
