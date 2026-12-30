@@ -66,6 +66,11 @@ describe("text that scrolls over a gradient outside its scroller", () => {
       `${shell("none")}<style>body{background:linear-gradient(#fff,#333)}</style>`,
       ["Alpha:review"],
     ],
+    [
+      "passes text in a body that lends its overflow to the window",
+      `${shell("#fff")}<style>html{overflow:visible}body{background:linear-gradient(#333,#fff 100px)}</style>`,
+      [],
+    ],
   ])("%s", async (_name, html, expected) => {
     document.body.innerHTML = html;
 
