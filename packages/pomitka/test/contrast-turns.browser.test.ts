@@ -20,7 +20,7 @@ const PAGE = `<style>
   }
 </style>
 <div class="spot">
-  <div class="note" id="a">1 person likes it</div>
+  <div style="position:relative"><div class="note" id="a">1 person likes it</div></div>
   <div class="note" id="b" style="animation-delay:1s">2 people added it</div>
   <div class="note" id="c" style="animation-delay:2s;color:#e20714;background:rgba(226,7,20,.08)">Last 5 items</div>
 </div>
@@ -62,6 +62,29 @@ describe("texts that fade in turns on one spot", () => {
         .toStrictEqual(["a:review:?", "b:review:?", "c:review:?"]);
     }
   );
+
+  it("keeps the question when a recheck finds the text transparent", async () => {
+    document.body.innerHTML = PAGE;
+    document.querySelector("#d")?.remove();
+    holdAt(600);
+    engine = await audit("aa", [contrast]);
+
+    const live = engine;
+    const lines = ["a:review:?", "b:review:?", "c:review:?"];
+
+    await expect.poll(() => shown(live), POLL).toStrictEqual(lines);
+
+    holdAt(1800);
+    document.querySelector(".spot")?.classList.add("stuck");
+
+    document
+      .querySelector(".spot")
+      ?.insertAdjacentHTML("afterend", '<p id="e" style="color:#999">New</p>');
+
+    await expect
+      .poll(() => shown(live), POLL)
+      .toStrictEqual([...lines, "e:certain:2.84"]);
+  });
 
   it("still fails a text that fades on a spot of its own", async () => {
     document.body.innerHTML = PAGE;

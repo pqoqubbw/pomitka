@@ -28,6 +28,24 @@ const fadersOf = (): ReadonlySet<HTMLElement> => {
   return faders;
 };
 
+type Spot = { root: Element; x: number; y: number };
+
+const spotOf = (el: HTMLElement): Spot => {
+  const spot: Spot = { root: el, x: 0, y: 0 };
+
+  for (
+    let at: Element | null = el;
+    at instanceof HTMLElement;
+    at = at.offsetParent
+  ) {
+    spot.root = at;
+    spot.x += at.offsetLeft;
+    spot.y += at.offsetTop;
+  }
+
+  return spot;
+};
+
 const overlaps = (
   start: number,
   size: number,
@@ -36,11 +54,16 @@ const overlaps = (
 ): boolean =>
   Math.min(start + size, other + span) - Math.max(start, other) > SPARE;
 
-const sharesSpot = (a: HTMLElement, b: HTMLElement): boolean =>
-  a.offsetParent !== null &&
-  a.offsetParent === b.offsetParent &&
-  overlaps(a.offsetLeft, a.offsetWidth, b.offsetLeft, b.offsetWidth) &&
-  overlaps(a.offsetTop, a.offsetHeight, b.offsetTop, b.offsetHeight);
+const sharesSpot = (a: HTMLElement, b: HTMLElement): boolean => {
+  const own = spotOf(a);
+  const other = spotOf(b);
+
+  return (
+    own.root === other.root &&
+    overlaps(own.x, a.offsetWidth, other.x, b.offsetWidth) &&
+    overlaps(own.y, a.offsetHeight, other.y, b.offsetHeight)
+  );
+};
 
 const faderOver = (
   el: Element,
@@ -55,17 +78,17 @@ const faderOver = (
   return null;
 };
 
-const fadesInTurn = (el: Element, ctx: RuleContext): boolean => {
+const turnOf = (el: Element, ctx: RuleContext): HTMLElement | null => {
   const faders = ctx.pass("turns:faders", fadersOf);
   const own = faders.size < 2 ? null : faderOver(el, faders);
 
-  return (
-    own !== null &&
+  return own !== null &&
     [...faders].some(
       (other) =>
         !own.contains(other) && !other.contains(own) && sharesSpot(own, other)
     )
-  );
+    ? own
+    : null;
 };
 
-export { fadesInTurn };
+export { turnOf };

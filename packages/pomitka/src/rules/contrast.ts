@@ -355,7 +355,7 @@ import {
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
 import { parseTransitions } from "../core/transitions";
-import { fadesInTurn } from "../core/turns";
+import { turnOf } from "../core/turns";
 import { typedSpan } from "../core/typed";
 import { dropFrom, keepIn, undoable } from "../core/undo";
 import { noteSeen, wasSeen } from "../core/unseen";
@@ -19800,29 +19800,30 @@ const watchGrounds = (el: Element, ctx: RuleContext): void => {
   }
 };
 
-const MOMENTARY: ReadonlySet<string> = new Set(["bg", "fg", "ratio"]);
-
-const atNoMoment = (data: Data = {}): Data => ({
-  ...Object.fromEntries(
-    Object.entries(data).filter(([key]) => !MOMENTARY.has(key))
-  ),
-  ratio: "?",
-});
-
 const inTurn = (
   el: Element,
   found: Finding | null,
   ctx: RuleContext
-): Finding | null =>
-  found !== null && fadesInTurn(el, ctx)
-    ? {
-        ...found,
-        confirm: false,
-        data: atNoMoment(found.data),
-        reason: COVERED_REASON,
-        tier: "review",
-      }
-    : found;
+): Finding | null => {
+  const turn = turnOf(el, ctx);
+
+  if (turn === null || flatClosestOf(el, SILENT) !== null) {
+    return found;
+  }
+
+  HELD.set(turn, 1);
+
+  try {
+    const sample = sampleOf(el, ctx);
+    const text = { node: sample?.first ?? null, rect: null, sized: true };
+
+    return sample === null || (sample.first !== null && !shown(el, text))
+      ? null
+      : unknownReview(COVERED_REASON, needOf(sample, ctx), sample);
+  } finally {
+    HELD.clear();
+  }
+};
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const at = performance.now();
