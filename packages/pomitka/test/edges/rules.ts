@@ -1227,6 +1227,18 @@ const LABEL_FOR: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "none" },
+    html: '<label id="a" for="h">Birthday</label><div role="group" aria-labelledby="a"><span role="spinbutton" tabindex="0" aria-label="Month">mm</span></div><input type="hidden" id="h">',
+    name: "label pointing at a hidden input that names a group",
+    why: "the group takes its name from the label (Chakra UI and Ark UI date input)",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<label id="a" for="h">Birthday</label><div role="group" aria-labelledby="a" hidden><input></div><input type="hidden" id="h">',
+    name: "label that names a group nobody sees",
+    why: "the visible field stays without a name",
+  },
+  {
+    expect: { "#a": "none" },
     html: '<label id="a" for="x">Name</label><input id="x">',
     name: "label pointing at an input",
     why: "the ordinary pattern",

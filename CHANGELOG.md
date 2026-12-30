@@ -260,6 +260,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Rings of rows scrolled out of a dialog moved by `transform` are no longer drawn over the page. A half visible row gets a ring around its visible part.
 - A chip that a scrolling list cuts off no longer takes clicks meant for the page next to that list.
 - A button whose icon has shapes with `tabindex="-1"` no longer gets a question about nested interactive content. Motion libraries put that attribute on every line of an animated icon.
+- A label whose `for` points at a hidden input is fine when the same label names a visible group through `aria-labelledby`, as in the Chakra UI date input.
 
 ## 0.0.4 (2026-12-26)
 

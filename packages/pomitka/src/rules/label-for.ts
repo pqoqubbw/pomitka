@@ -1,5 +1,6 @@
-import { describe, formAssociated, tagOf } from "../core/dom";
+import { describe, formAssociated, isRendered, tagOf } from "../core/dom";
 import { attrOf } from "../core/el";
+import { scopeOf } from "../core/scope";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -41,6 +42,14 @@ const isLabelable = (el: Element): boolean | null => {
   return formAssociated(el);
 };
 
+const namesElsewhere = (label: Element): boolean =>
+  label.id !== "" &&
+  [
+    ...scopeOf(label).querySelectorAll(
+      `[aria-labelledby~="${CSS.escape(label.id)}"]`
+    ),
+  ].some((named) => named !== label && isRendered(named));
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const id = attrOf(el, "for");
 
@@ -54,7 +63,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     target === null ||
     isLabelable(target) !== false ||
     filled(target, "aria-label") ||
-    filled(target, "aria-labelledby")
+    filled(target, "aria-labelledby") ||
+    namesElsewhere(el)
   ) {
     return null;
   }
