@@ -136,8 +136,22 @@ describe("small targets behind a scrim", () => {
     }
   );
 
-  it("waits behind a shade in a wrapper that hides its overflow", async () => {
-    document.body.innerHTML = `${PAGE}<main style="overflow: hidden; height: 40px"><div style="${SCRIM}"></div></main>`;
+  it.each([
+    [
+      "in a wrapper that hides its overflow",
+      `<main style="overflow: hidden; height: 40px"><div style="${SCRIM}"></div></main>`,
+    ],
+    [
+      "drawn by a pseudo-element in a wrapper that hides its overflow",
+      `<style>.shade::before { content: ""; ${SCRIM} }</style><main style="overflow: hidden; height: 20px"><div class="shade"></div></main>`,
+    ],
+    [
+      "in an app shell with soft corners",
+      `<main style="position: fixed; inset: 0; overflow: hidden; border-radius: 12px; pointer-events: none"><div style="${SCRIM}; position: absolute; pointer-events: auto"></div></main>`,
+    ],
+  ])("waits behind a shade %s", async (_name, shade) => {
+    document.body.innerHTML = `${PAGE}${shade}`;
+
     engine = await audit("aa", [target]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);

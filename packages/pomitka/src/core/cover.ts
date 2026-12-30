@@ -7028,20 +7028,37 @@ const holdsPaint = (s: CSSStyleDeclaration): boolean =>
   PAINT_HELD.test(s.contain) ||
   s.contentVisibility === "auto";
 
+const MAX_ROUND = 24;
+
+const NUMBERS = /[\d.]+/gu;
+
 const showsView = (
   el: Element,
   s: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean =>
   !holdsPaint(s) ||
-  (s.borderRadius === "0px" && coversView(el.getBoundingClientRect(), ctx));
+  (!s.borderRadius.includes("%") &&
+    (s.borderRadius.match(NUMBERS) ?? []).every(
+      (size) => Number(size) <= MAX_ROUND
+    ) &&
+    coversView(el.getBoundingClientRect(), ctx));
 
 const heldOpen = (layer: Element, ctx: RuleContext): boolean => {
+  if (matchesOf(layer, TOP_LAYER)) {
+    return true;
+  }
+
   const roots = new Set<Element>([
     DOC.documentElement(document),
     DOC.body(document),
   ]);
-  let free = freeOf("", getComputedStyle(layer));
+  const pinned = PSEUDOS.some((pseudo) => {
+    const p = getComputedStyle(layer, pseudo);
+
+    return p.position === "fixed" && dimsAs(layer, p, ctx);
+  });
+  let free = pinned ? "fixed" : freeOf("", getComputedStyle(layer));
 
   return upTo(layer, null)
     .slice(1)

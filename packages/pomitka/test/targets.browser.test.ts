@@ -1493,12 +1493,15 @@ describe("targets", () => {
       1,
     ],
   ])("%s (lampen24.nl)", async (name, role, asked) => {
-    const padding = name.includes("right under") ? 0 : 20;
+    const [top, bottom] = [
+      name.includes("right under") ? 0 : 20,
+      name.includes("bottom edge") ? 0 : 20,
+    ];
 
     document.body.innerHTML = `
       <div role="tab" tabindex="0" style="width: 300px; background: #eee">
         <p style="margin: 0; font: 16px/40px sans-serif">Service</p>
-        <div role="${role}" style="padding: ${padding}px"><a href="/faq" style="display: block; width: 40px; height: 20px; font: 14px/20px sans-serif" ${asked === 0 ? "" : 'data-expect="target:review"'}>FAQ</a></div>
+        <div role="${role}" style="padding: ${top}px 20px ${bottom}px"><a href="/faq" style="display: block; width: 40px; height: 20px; font: 14px/20px sans-serif" ${asked === 0 ? "" : 'data-expect="target:review"'}>FAQ</a></div>
       </div>`;
 
     engine = await audit("aa", [target]);

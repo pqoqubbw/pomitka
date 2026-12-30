@@ -3597,25 +3597,6 @@ const leadsFrom = (
 ): boolean =>
   AT_START.has(align) || Math.abs(spanOf(sizes, gap) - gap - room) <= SLACK;
 
-const COUNTED_BACK = /^-\d/u;
-
-const WHOLE_LINE = /^\d+$/u;
-
-const spansBack = (start: string, end: string): boolean =>
-  start.startsWith("span ") &&
-  end !== "auto" &&
-  !end.startsWith("span ") &&
-  !(Number(end) > Number(start.slice(5)));
-
-const reachesBack = (start: string, end: string): boolean =>
-  spansBack(start, end) ||
-  ((COUNTED_BACK.test(start) || COUNTED_BACK.test(end)) &&
-    !(WHOLE_LINE.test(start) && end === "-1"));
-
-const countsBack = (style: CSSStyleDeclaration): boolean =>
-  reachesBack(style.gridRowStart, style.gridRowEnd) ||
-  reachesBack(style.gridColumnStart, style.gridColumnEnd);
-
 const WIDEST = 100_000;
 
 const spread = (
@@ -3654,6 +3635,73 @@ const linesFor = (
         end: String(names.findLastIndex((cell) => cell.includes(start)) + 2),
         start: String(first + 1),
       };
+};
+
+const FLOATS = /^(?:auto$|span )/u;
+
+const AREA_LINE = /^(?<name>.+)-(?<side>start|end)$/u;
+
+const lineNamed = (
+  line: string,
+  side: string,
+  names: readonly (readonly string[])[]
+): number | null => {
+  const found = (cell: readonly string[]): boolean => cell.includes(line);
+  const first = names.findIndex(found);
+  const { name = "", side: edge = side } = AREA_LINE.exec(line)?.groups ?? {};
+
+  if (first !== -1) {
+    return side === "start" ? first + 1 : names.findLastIndex(found) + 2;
+  }
+
+  return name === "" ? null : lineNamed(name, edge, names);
+};
+
+const lineOn = (
+  line: string,
+  side: string,
+  names: readonly (readonly string[])[]
+): number | null => {
+  const at = Number(line);
+
+  if (Number.isNaN(at)) {
+    return lineNamed(line, side, names);
+  }
+
+  return at < 0 ? names.length + 2 + at : at;
+};
+
+const leadsOut = (
+  { end, start }: Lines,
+  names: readonly (readonly string[])[]
+): boolean => {
+  if (FLOATS.test(start)) {
+    const to = FLOATS.test(end) ? Infinity : lineOn(end, "end", names);
+    const span = start === "auto" ? 1 : Number(start.slice(5));
+
+    return to === null || !(to - span >= 1);
+  }
+
+  return [
+    lineOn(start, "start", names),
+    FLOATS.test(end) ? null : lineOn(end, "end", names),
+  ].some((line) => line !== null && line < 1);
+};
+
+const itemsIn = (host: Element): CSSStyleDeclaration[] => {
+  const items = [...host.children].flatMap((kid) => {
+    const style = getComputedStyle(kid);
+
+    return style.display === "contents" ? itemsIn(kid) : [style];
+  });
+  const drawn = PSEUDOS.map((pseudo) => getComputedStyle(host, pseudo)).filter(
+    ({ content }) => content !== "none" && content !== "normal"
+  );
+
+  return [...items, ...drawn].filter(
+    ({ display, position }) =>
+      display !== "none" && position !== "absolute" && position !== "fixed"
+  );
 };
 
 type Seat = {
@@ -3702,6 +3750,11 @@ const gridRect = (
   const grid = getComputedStyle(host);
   const columns = tracksOf(grid.gridTemplateColumns);
   const rows = tracksOf(grid.gridTemplateRows);
+  const cells = areaCells(grid.gridTemplateAreas);
+  const [firstRow = []] = cells;
+  const columnNames = firstRow.map((_, column) =>
+    cells.map((row) => row[column] ?? "")
+  );
 
   if (
     columns === null ||
@@ -3710,10 +3763,13 @@ const gridRect = (
     grid.writingMode !== "horizontal-tb" ||
     [grid.columnGap, grid.rowGap].some((gap) => gap.endsWith("%")) ||
     scrollsNow(host, grid) ||
-    [
-      ...[...host.children].map((kid) => getComputedStyle(kid)),
-      ...PSEUDOS.map((pseudo) => getComputedStyle(host, pseudo)),
-    ].some(countsBack) ||
+    itemsIn(host).some(
+      (item) =>
+        leadsOut(
+          { end: item.gridColumnEnd, start: item.gridColumnStart },
+          columnNames
+        ) || leadsOut({ end: item.gridRowEnd, start: item.gridRowStart }, cells)
+    ) ||
     !leadsFrom(
       grid.justifyContent,
       columns,
@@ -3750,15 +3806,12 @@ const gridRect = (
 
   const width = outer("Width", ["Left", "Right"]);
   const height = outer("Height", ["Top", "Bottom"]);
-  const cells = areaCells(grid.gridTemplateAreas);
-  const [firstRow = []] = cells;
-
   const x = seatIn({
     align: [style.justifySelf, grid.justifyItems],
     banded,
     lines: linesFor(
       { end: style.gridColumnEnd, start: style.gridColumnStart },
-      firstRow.map((_, column) => cells.map((row) => row[column] ?? "")),
+      columnNames,
       grid.gridTemplateColumns
     ),
     margin: px(style.marginLeft),

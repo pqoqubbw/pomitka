@@ -249,13 +249,29 @@ const CASES: Readonly<Record<string, readonly [name: string, html: string][]>> =
         "asks when a named line puts the icon in the column of the text",
         installments({ names: "[before-start]" }, "#333", UNSURE),
       ],
-      [
-        "asks when an item spans back past the first column",
+      ...[
+        ["spans back past the first column", "grid-column: span 1 / 1"],
+        ["ends at the first line", "grid-column: auto / before-start"],
+        ["sits above the first row", "grid-row: -5"],
+      ].map(([name, item = ""]): [string, string] => [
+        `asks when a wrapped item ${name}`,
         installments({}, "#333", UNSURE).replace(
           "</div>",
-          '<i style="grid-area: 1 / span 1 / auto / 1"></i></div>'
+          `<b style="display: contents"><i style="${item}"></i></b></div>`
         ),
-      ],
+      ]),
+      ...[
+        ["spans two columns up to the last line", "grid-column: span 2 / -1"],
+        ["ends at a named line", "grid-column: span 1 / first-end"],
+        ["is not drawn", "display: none; grid-column: span 1 / 1"],
+        ["is out of the flow", "position: absolute; grid-column: span 1 / 1"],
+      ].map(([name, item = ""]): [string, string] => [
+        `judges the text when another item ${name}`,
+        installments({}, "#333", PASSES).replace(
+          "</div>",
+          `<i style="${item}"></i></div>`
+        ),
+      ]),
       [
         "asks when the icon spans into the column of the text",
         installments({ area: "1 / before / span 2 / second" }, "#333", UNSURE),

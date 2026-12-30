@@ -1310,15 +1310,16 @@ const inPanelOf = (el: Element, tab: Element): boolean => {
   }
 
   const box = panel.getBoundingClientRect();
+  const all = tab.getBoundingClientRect();
   const { height, width, x, y } = el.getBoundingClientRect();
   const [across, down] = [x + width / 2, y + height / 2];
   const reach = AA_SIZE / 2;
 
   return (
-    across - reach >= box.left &&
-    across + reach <= box.right &&
-    down - reach >= box.top &&
-    down + reach <= box.bottom
+    Math.max(across - reach, all.left) >= box.left - ROUND &&
+    Math.min(across + reach, all.right) <= box.right + ROUND &&
+    Math.max(down - reach, all.top) >= box.top - ROUND &&
+    Math.min(down + reach, all.bottom) <= box.bottom + ROUND
   );
 };
 
