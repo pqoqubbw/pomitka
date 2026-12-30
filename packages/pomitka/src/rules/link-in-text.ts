@@ -82,6 +82,9 @@ const FONT_PROPERTIES = [
 
 const WORD = /\p{L}{2,}/u;
 
+const WORDS =
+  /[\u3040-\u30FF\u3400-\u9FFF]{1,4}|[^\s\u3040-\u30FF\u3400-\u9FFF]+/gu;
+
 const ARROW = /^\s*[←‹«]|[→➔➜➝➞⟶⇒↗›»▸▶►>]\s*$/u;
 
 const BRACKETED = /[«‹<].*[»›>]/su;
@@ -568,7 +571,9 @@ const isTrail = (block: Element): boolean => {
     return links.length > STEP.length;
   }
 
-  const words = last.split(/\s+/u).filter((word) => WORD.test(word)).length;
+  const words = (last.match(WORDS) ?? []).filter((word) =>
+    WORD.test(word)
+  ).length;
 
   return (
     links !== "" &&
