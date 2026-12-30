@@ -31,6 +31,17 @@ const finding = (kind: string, problem: string, tag: string): Finding => ({
   tier: "review",
 });
 
+const follows = (el: Element, parent: Element): boolean => {
+  const first = [...parent.children].find(
+    (child) =>
+      TERMS.has(child.localName) &&
+      !hasAttrOf(child, "role") &&
+      isRendered(child)
+  );
+
+  return first !== undefined && first !== el;
+};
+
 const checkTerm = (el: Element): Finding | null => {
   if (
     hasAttrOf(el, "role") ||
@@ -56,6 +67,10 @@ const checkTerm = (el: Element): Finding | null => {
     GROUP_ROLES.has(attrOf(parent, "role")?.trim().toLowerCase() ?? "") &&
     parentOf(parent)?.localName === "dl"
   ) {
+    return null;
+  }
+
+  if (follows(el, parent)) {
     return null;
   }
 
@@ -158,7 +173,6 @@ const dl: Rule = {
     id: RULE_ID,
     label: "description list",
     level: "a",
-    local: true,
     source: "WCAG 2.2",
     tier: "review",
     title: "description list structure is broken",

@@ -4702,6 +4702,7 @@ const createEngine = (options: EngineOptions): Engine => {
     if (record.type === "childList") {
       markShallow(el);
       markNameOwners(node);
+      markShallow(neighbor(record.nextSibling, false));
 
       for (const added of record.addedNodes) {
         if (isElementNode(added) && !ignored(added)) {

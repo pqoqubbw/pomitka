@@ -2052,6 +2052,12 @@ const HIDDEN_FOCUS: EdgeCase[] = [
     "a library focus guard moves focus on arrival"
   ),
   edge(
+    "clear checkbox in a closed filter group (oceane.com.br)",
+    '<div aria-hidden="true" style="height:0;overflow:hidden"><label for="a">Kits</label><input type="checkbox" id="a" style="opacity:0"></div>',
+    { "#a": "certain" },
+    "a checkbox is a choice, never a focus guard, and the drawn box beside it does not take focus"
+  ),
+  edge(
     "button inside a hidden focus trap container",
     '<div data-focus-trap="x" aria-hidden="true"><button id="a">x</button></div>',
     { "#a": "certain" },

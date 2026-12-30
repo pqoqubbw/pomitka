@@ -54,7 +54,13 @@ const UNSEEN = 0.01;
 const isEmpty = (el: Element): boolean =>
   el.childElementCount === 0 && !el.textContent?.trim();
 
+const TICKED = 'input[type="checkbox" i], input[type="radio" i]';
+
 const isGuard = (el: Element): boolean => {
+  if (matchesOf(el, TICKED)) {
+    return false;
+  }
+
   const style = getComputedStyle(el);
 
   return isEmpty(el) && (Number(style.opacity) <= UNSEEN || clipsAll(style));

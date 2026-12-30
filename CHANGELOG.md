@@ -320,6 +320,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A control without a name inside a closed panel at opacity 0 is a sure failure now, since screen readers reach it there too.
 - A form field named `id`, `title`, `lang`, `dir` or `hidden` no longer turns the failures in its form into questions. Every Shopify product form has a field named `id`.
 - A field is checked again when a `<label for>` for it is added, removed or pointed at another field. Before, a field that got its label later stayed reported.
+- `dl` asks once about a group of `<dt>` and `<dd>` outside a `<dl>`, on its first item. Before, it asked about each item.
+- An `aria-hidden` checkbox or radio button at opacity 0 that still takes focus is a sure failure now. It used to pass for a focus guard.
 
 ## 0.0.4 (2026-12-26)
 
