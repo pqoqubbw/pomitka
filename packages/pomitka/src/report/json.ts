@@ -145,7 +145,9 @@ const indexChildren = (parent: Element | ShadowRoot, { at }: Steps): void => {
     groups.set(child.localName, same);
   }
 
-  for (const [tag, same] of groups) {
+  for (const [localName, same] of groups) {
+    const tag = CSS.escape(localName);
+
     for (const [index, child] of indexed(same)) {
       at.set(
         child,
@@ -159,14 +161,14 @@ const stepOf = (el: Element, steps: Steps): string => {
   const parent = parentOf(el) ?? el.getRootNode();
 
   if (!(parent instanceof Element || parent instanceof ShadowRoot)) {
-    return el.localName;
+    return CSS.escape(el.localName);
   }
 
   if (!steps.at.has(el)) {
     indexChildren(parent, steps);
   }
 
-  return steps.at.get(el) ?? el.localName;
+  return steps.at.get(el) ?? CSS.escape(el.localName);
 };
 
 const localSelectorOf = (el: Element, steps: Steps): string => {

@@ -69,6 +69,31 @@ describe(guard, () => {
     ).toStrictEqual({ inner: 'aria-hidden="true"', save: undefined });
   });
 
+  it("looks past the shadow root for boxes that clip or scroll", () => {
+    document.body.innerHTML = `
+      <div style="width: 1px; height: 1px; overflow: hidden"><shop-card></shop-card></div>
+      <div style="display: flex; width: 200px; overflow-x: auto"><i style="flex: none; width: 3000px"></i><shop-card></shop-card></div>`;
+
+    for (const host of document.querySelectorAll("shop-card")) {
+      host.attachShadow({
+        mode: "open",
+      }).innerHTML = `<p id="save" style="width: 100px">save</p>`;
+    }
+
+    expect(
+      hows([
+        probeOf("cut", { selector: "div > shop-card >>> #save", text: "save" }),
+        probeOf("later", {
+          selector: "i + shop-card >>> #save",
+          text: "save",
+        }),
+      ])
+    ).toStrictEqual({
+      cut: "a clipped parent of 1px or less",
+      later: undefined,
+    });
+  });
+
   it("names every way an element was hidden", () => {
     document.body.innerHTML = FIXTURE;
 

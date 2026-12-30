@@ -35,7 +35,7 @@ const run = async (): Promise<Pomitka> => {
 
 const CARD = `
   <div><div><span role="buton">Inner</span></div><span role="buton">Outer</span></div>
-  <p id="note" role="buton">Note</p>`;
+  <p id="note" role="buton">Note</p><o:p><b role="buton">Pasted</b></o:p>`;
 
 const showCards = (): void => {
   document.body.innerHTML = `<p id="note">Page note</p><shop-card></shop-card><shop-card></shop-card>`;
@@ -105,7 +105,7 @@ describe("report", () => {
     const { issues } = pomitka.report();
     const found = issues.map(({ selector }) => bySelector(selector));
 
-    expect(new Set(issues.map(({ id }) => id)).size).toBe(6);
+    expect(new Set(issues.map(({ id }) => id)).size).toBe(8);
 
     expect(new Set(found)).toStrictEqual(
       new Set(pomitka.issues().map(({ el }) => el))
