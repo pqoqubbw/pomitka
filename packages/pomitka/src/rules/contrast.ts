@@ -986,7 +986,9 @@ const nativeReason = (el: Element, style: CSSStyleDeclaration): string | null =>
     ? NATIVE_REASON
     : null;
 
-const flowOf = (display: string): Flow => {
+const LIFTED: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const flowOf = ({ display, position }: CSSStyleDeclaration): Flow => {
   if (display === "inline") {
     return "inline";
   }
@@ -995,7 +997,10 @@ const flowOf = (display: string): Flow => {
     return "none";
   }
 
-  return display.startsWith("inline") || display.startsWith("ruby")
+  return LIFTED.has(position) ||
+    display.startsWith("table-") ||
+    display.startsWith("inline") ||
+    display.startsWith("ruby")
     ? "atomic"
     : "block";
 };
@@ -1206,7 +1211,7 @@ const layerOf = (
     blur: contents ? 0 : blurOf(painting.backdrop),
     clips: !contents && !viewportFlow(el) && clipsAt(el, style),
     contents,
-    flow: flowOf(style.display),
+    flow: flowOf(style),
     group: contents ? null : groupReason(el, style, ctx),
     image: surfaceReason(el, bare, style, painting),
     insets: bare

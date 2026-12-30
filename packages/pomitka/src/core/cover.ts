@@ -1083,9 +1083,18 @@ const sheetsOf = (
       ];
 };
 
+const FRAME_GAP = 12;
+
 const scrollsUpTo = (el: Element, pin: Element): boolean => {
   for (let at: Element | null = el; at; at = flatParentOf(at)) {
-    if (at !== el && scrollsNow(at, getComputedStyle(at))) {
+    if (
+      at !== el &&
+      scrollsNow(at, getComputedStyle(at)) &&
+      Math.max(
+        at.scrollHeight - at.clientHeight,
+        at.scrollWidth - at.clientWidth
+      ) > FRAME_GAP
+    ) {
       return true;
     }
 

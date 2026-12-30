@@ -48,6 +48,12 @@ describe("a frame over the whole window", () => {
     await expect.poll(told).toStrictEqual(["far:certain", "near:certain"]);
   });
 
+  it("still covers the window as an inline frame with a sliver of line under it", async () => {
+    await checked(`${FULL}; display: inline`, "; overflow: auto");
+
+    expect(told()).toStrictEqual(["consent:review:veil"]);
+  });
+
   it("never takes a frame that scrolls inside its layer for a cover of the window, wherever the layer stands", async () => {
     await checked(
       "width: 100%; height: 120vh; margin-top: 40px",

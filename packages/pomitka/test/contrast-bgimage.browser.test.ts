@@ -201,6 +201,14 @@ const loaded = async (url: string): Promise<void> => {
 
 const ICON = noise(215, 250, [10, 5]);
 
+const onLink = (
+  style: string,
+  ground: string,
+  color: string,
+  verdict: string
+): string =>
+  `<p style="width: 300px"><a href="#a" style="position: relative; padding: 4px 60px; color: ${color}; background: ${ground}">&nbsp;<span data-expect="${verdict}" data-expect-webkit="contrast:review" style="${style}">Words</span></a></p>`;
+
 const iconLink = (color: string, icon: string, attrs: string): string =>
   `<p style="margin: 0; width: 200px"><a href="#go" ${attrs} style="padding-left: 20px; color: ${color}; background: ${picture(ICON, icon)}">Affiliation</a></p>`;
 
@@ -288,6 +296,28 @@ describe("contrast over a background image the page may read", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([
+    [
+      "an absolute label",
+      "position: absolute; left: 8px; top: 0; line-height: 24px",
+    ],
+    ["a table cell", "display: table-cell"],
+  ])(
+    "keeps the background of an inline link behind %s that stands on it",
+    async (_, style) => {
+      document.body.innerHTML = [picture(LIGHT, "0 0"), "rgb(238, 238, 238)"]
+        .map(
+          (ground) =>
+            `<section style="font: 16px/32px sans-serif; background: linear-gradient(rgb(20, 20, 20), rgb(50, 50, 50))">${onLink(style, ground, INK, "")}${onLink(style, ground, WHITE, "contrast:certain")}</section>`
+        )
+        .join("");
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
 
   it("stacks a photo under a gradient and under another photo in layer order", async () => {
     document.body.innerHTML = `<section>
