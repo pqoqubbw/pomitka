@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, REPLAYS } from "./helpers";
 import { settle } from "./settle";
 
 const COPIES = 6;
@@ -13,6 +13,7 @@ type Strip = {
   ground?: string;
   move?: string;
   port?: string;
+  words?: string;
 };
 
 const strip = ({
@@ -21,6 +22,7 @@ const strip = ({
   ground = "inset: 0; background: #000",
   move = "animation: ride 40s linear infinite",
   port = "overflow: hidden",
+  words = "Free shipping",
 }: Strip): string => `
   <style>
     html { background: none; }
@@ -34,7 +36,7 @@ const strip = ({
   </style>
   <div id="strip">
     <div id="ground"></div>
-    <div id="port"><div id="track">${"<span>Free shipping</span>".repeat(COPIES)}</div></div>
+    <div id="port"><div id="track">${`<span>${words}</span>`.repeat(COPIES)}</div></div>
     ${extra}
   </div>`;
 
@@ -60,7 +62,23 @@ describe("text on a solid layer beside it", () => {
     {
       name: "passes where the end of the strip cuts a word",
       page: { move: "" },
-      tiers: [],
+      tiers: REPLAYS ? [] : ["review"],
+    },
+    {
+      name: "asks when the layer is turned and its corners leave the ticker",
+      page: {
+        ground: "inset: -20px; background: #000; transform: rotate(20deg)",
+      },
+      tiers: ["review"],
+    },
+    {
+      name: "asks when a capital first letter reaches a light bar on the layer",
+      page: {
+        extra:
+          '<style>#track span { display: inline-block } #track span::first-letter { text-transform: uppercase }</style><div style="position: absolute; z-index: -1; top: 13px; left: 0; width: 360px; height: 5px; background: #ddd"></div>',
+        words: "ocean sea",
+      },
+      tiers: ["review"],
     },
     {
       name: "asks when the layer ends before the ticker does",

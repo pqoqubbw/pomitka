@@ -13463,6 +13463,7 @@ export {
   replayIdle,
   replayKept,
   replayOf,
+  startsOwn,
   glidesOver,
   turnedRange,
 };

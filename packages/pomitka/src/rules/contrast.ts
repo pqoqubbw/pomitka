@@ -264,6 +264,7 @@ import {
   GAUGES,
   MEDIA,
   foreAbove,
+  flowsInline,
   isolates,
   paintsAbove,
   paintsBelow,
@@ -311,6 +312,7 @@ import {
   glidesOver,
   groupedOver,
   turnedRange,
+  startsOwn,
 } from "../core/replay";
 import type { Outcome, Spot, Witness } from "../core/replay";
 import { atRest, wakeAtRest } from "../core/rest";
@@ -16079,9 +16081,29 @@ const laneOver = (
     }
   }
 
-  return Number.isFinite(low) && Number.isFinite(high) && high > low
+  const whole = rider === null && low <= words.left && high >= words.right;
+
+  return Number.isFinite(low) && Number.isFinite(high) && high > low && !whole
     ? { rect: new DOMRect(low, words.top, high - low, words.height), rider }
     : null;
+};
+
+const plainGround = (
+  el: Element,
+  ground: Element,
+  ctx: RuleContext
+): boolean => {
+  let context = flatParentOf(ground);
+
+  while (context !== null && !isolates(context)) {
+    context = flatParentOf(context);
+  }
+
+  return (
+    steady(ground, ctx) &&
+    (context === null || !flowsInline(context)) &&
+    !startsOwn(el)
+  );
 };
 
 const clearOnGround = (
@@ -16094,6 +16116,7 @@ const clearOnGround = (
 
   if (
     lane === null ||
+    !plainGround(el, ground, ctx) ||
     ![el, ground].every((from) => steadyTo(from, ground, el))
   ) {
     return false;
@@ -16143,16 +16166,22 @@ const onGround = (
   const { blocker } = LAST;
   const sample = sampleOf(el, ctx);
 
-  return found?.reason === COVERED_REASON &&
-    blocker !== null &&
-    sample !== null &&
-    !sample.unread &&
-    sample.fg.rgba.a === 1 &&
-    unfaded(ctx) &&
-    !visibleShadow(castBy(sample.style)) &&
-    clearOnGround(el, sample, blocker, ctx)
-    ? null
-    : found;
+  if (
+    found?.reason !== COVERED_REASON ||
+    blocker === null ||
+    sample === null ||
+    sample.unread ||
+    sample.fg.rgba.a < 1 ||
+    !unfaded(ctx) ||
+    visibleShadow(castBy(sample.style)) ||
+    !clearOnGround(el, sample, blocker, ctx)
+  ) {
+    return found;
+  }
+
+  LAST.painted = true;
+
+  return null;
 };
 
 const castDecides = (sample: Sample, ctx: RuleContext): boolean =>

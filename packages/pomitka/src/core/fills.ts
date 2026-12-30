@@ -6235,7 +6235,7 @@ const raisedClear = (
   style: CSSStyleDeclaration,
   pseudo: Pseudo
 ): boolean =>
-  style.float !== "none" &&
+  (style.float === "left" || style.float === "right") &&
   pseudo === "::before" &&
   HOLDS_LINES.test(box.display) &&
   unzoomed(host) &&
@@ -6278,6 +6278,16 @@ const seatsApart = (
       style.gridColumnStart === "auto"
     : box.display === "inline" || HOLDS_LINES.test(box.display);
 
+const paintedBeside = (
+  host: Element,
+  box: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
+  pseudo: Pseudo
+): boolean =>
+  pseudo === "::before" &&
+  (style.float === "left" ||
+    (style.float === "right" && leavesRoom(host, box, style)));
+
 const flowsBeside = (
   host: Element,
   box: CSSStyleDeclaration,
@@ -6287,7 +6297,7 @@ const flowsBeside = (
   const drawn = drawsContent(style) && !paintsBox(style);
 
   return (
-    (drawn || (style.float !== "none" && pseudo === "::before")) &&
+    (drawn || paintedBeside(host, box, style, pseudo)) &&
     ANCHORED.has(style.position) &&
     (style.offsetPath ?? "none") === "none" &&
     (style.shapeOutside ?? "none") === "none" &&
