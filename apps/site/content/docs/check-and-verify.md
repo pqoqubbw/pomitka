@@ -117,7 +117,7 @@ Checks that need real input, such as pressing Tab through a form, don't run in t
   Each WCAG criterion at the checked level with its state (`fails`, `review`, `clean` or `person`), and the totals.
 :::
 
-With `--scheme both`, a report has `schemes`, a finding seen in one scheme has `onlyIn`, and one with a different result in the other scheme has `elsewhere` with that scheme's `tier`, `headline`, `data` and `fix`. `verify --json` has `fixed`, `still`, `new`, `unstable`, `hidden` and `removed` lists of `{ url, issue }` and a `failed` list of `{ url, error }` instead of `reports`. An error that stops the run before any page prints one `{"error": …}` line on stderr.
+With `--scheme both`, a report has `schemes`, a finding seen in one scheme has `onlyIn`, and one with a different result in the other scheme has `elsewhere` with that scheme's `tier`, `headline`, `data` and `fix`. `verify --json` has `fixed`, `still`, `new`, `unstable`, `hidden` and `removed` lists of `{ url, issue }` and a `failed` list of `{ url, error }` instead of `reports`. `dimmed` there lists the URLs that a layer dimmed. An error that stops the run before any page prints one `{"error": …}` line on stderr.
 
 ## Hidden is not fixed
 
@@ -141,6 +141,8 @@ http://localhost:3000/  0 certain
 
 no certain issues, 1 to review (add --all), 1 url dimmed by a layer and only partly checked, 1 url
 ```
+
+`verify` warns the same way. A finding behind a banner that wasn't there in the last `check` may show up under fixed, because nothing could be measured there.
 
 To check the whole page, keep the banner closed. Turn it off in development, or pass a session where it was already answered with [`--storage-state`](/docs/pages-behind-a-sign-in). You can also close it in your own tab and run [`pomitka now`](/docs/the-tab-you-have-open).
 

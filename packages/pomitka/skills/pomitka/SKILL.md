@@ -37,7 +37,7 @@ A stop hook may answer when you try to finish. It judges only checks from this s
 
 Add `--level aaa` when the user asks for AAA. A path such as `/pricing` or `about.html` joins the `base` from the config. `--limit 20` caps the findings per URL when a page has many findings; `.pomitka/last.json` always has all of them.
 
-When a block warns that a layer dims this page (`dimmed: true` in a JSON report), a cookie banner or a dialog was open, and text, icons, placeholders and small targets behind it were not checked. Exit 0 doesn't cover them. Ask the user to close it in their tab and run `npx --no-install pomitka now`, or pass a `--storage-state` where the banner was already answered. Never remove the banner from the app to get past it.
+When a block warns that a layer dims this page (`dimmed: true` in a JSON report, a `dimmed` list of URLs in `verify --json`), a cookie banner or a dialog was open, and text, icons, placeholders and small targets behind it were not checked. Exit 0 doesn't cover them. Ask the user to close it in their tab and run `npx --no-install pomitka now`, or pass a `--storage-state` where the banner was already answered. Never remove the banner from the app to get past it.
 
 A URL that fails to load prints `✗ couldn't load /404: http 404` in its own block. The other URLs are still checked.
 

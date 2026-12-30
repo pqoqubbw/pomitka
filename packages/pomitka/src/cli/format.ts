@@ -128,6 +128,7 @@ type VerifyJson = Head & {
   hidden: HiddenJson[];
   removed: Entry[];
   failed: { url: string; error: ErrorJson }[];
+  dimmed?: string[];
   truncated?: boolean;
 };
 
@@ -354,6 +355,11 @@ const isDimmed = ({ error, report }: Run): boolean =>
       reason === VEIL_REASON && frame === undefined && answered !== "fine"
   );
 
+const dimmedLines = (run: Run, view: View): string[] =>
+  isDimmed(run)
+    ? [`${GAP}${view.paint.yellow(view.glyphs.warn)} ${DIMMED_NOTE}`]
+    : [];
+
 const blockOf = (run: Run, view: View): string[] => {
   const { paint } = view;
   const status = statusOf(run);
@@ -382,9 +388,7 @@ const blockOf = (run: Run, view: View): string[] => {
       : [
           `${GAP}${paint.yellow(view.glyphs.warn)} ${run.report.signIn === "possible" ? SIGN_IN_NOTE : SIGN_IN_ASIDE}`,
         ]),
-    ...(isDimmed(run)
-      ? [`${GAP}${paint.yellow(view.glyphs.warn)} ${DIMMED_NOTE}`]
-      : []),
+    ...dimmedLines(run, view),
     ...(run.report.server === undefined
       ? []
       : [
@@ -665,6 +669,12 @@ const formatDiff = (diff: Diff, runs: readonly Run[], view: View): string => {
     .filter((run) => run.error !== undefined)
     .map((run) => blockOf(run, view).join("\n"));
 
+  for (const run of runs.filter(isDimmed)) {
+    parts.push(
+      [view.paint.bold(run.url), ...dimmedLines(run, view)].join("\n")
+    );
+  }
+
   for (const name of SECTIONS) {
     const entries = sections[name];
 
@@ -810,10 +820,12 @@ const verifyJson = (
   };
 
   const [hidden, cut] = trimEntries(sortEntries(diff.hidden, urls), meta.limit);
+  const dimmed = runs.filter(isDimmed).map((run) => run.url);
 
   return {
     ...headOf(runs, meta),
     ...coverageField(runs, meta),
+    ...(dimmed.length > 0 ? { dimmed } : {}),
     failed: runs.flatMap((run) =>
       run.error === undefined
         ? []
@@ -855,6 +867,14 @@ const annotation = (kind: Kind, entry: Entry, suffix = ""): string => {
   return `::${kind} title=${escapeProperty(issue.rule)}::${escapeData(`${url} ${text}`)}`;
 };
 
+const dimmedWarnings = (runs: readonly Run[], view: View): string[] =>
+  runs
+    .filter(isDimmed)
+    .map(
+      (run) =>
+        `::warning title=pomitka::${escapeData(`${view.label(run.url)}: ${DIMMED_NOTE}`)}`
+    );
+
 const runAnnotations = (run: Run, view: View): string[] => {
   if (run.error !== undefined) {
     return [
@@ -885,6 +905,7 @@ const runAnnotations = (run: Run, view: View): string[] => {
     ...warnings.map(
       (warning) => `::warning title=pomitka::${escapeData(warning)}`
     ),
+    ...dimmedWarnings([run], view),
     ...lines,
   ];
 };
@@ -907,6 +928,7 @@ const githubDiff = (diff: Diff, runs: readonly Run[], view: View): string =>
     ...runs.flatMap((run) =>
       run.error === undefined ? [] : runAnnotations(run, view)
     ),
+    ...dimmedWarnings(runs, view),
     ...[...diff.still, ...diff.added].map((entry) =>
       annotation("error", entry)
     ),

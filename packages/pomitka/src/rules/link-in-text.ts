@@ -20,6 +20,7 @@ import {
 } from "../core/dom";
 import {
   attrOf,
+  closestOf,
   flatParentOf,
   isTextNode,
   matchesOf,
@@ -59,6 +60,8 @@ const PLAIN = "link-in-text:plain";
 
 const RECTS = "link-in-text:rects";
 
+const TRAILS = "link-in-text:trails";
+
 const SKIPPED_PLACES =
   'nav, menu, [role="navigation"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"], [aria-label*="breadcrumb" i], [class*="breadcrumb" i]:not(html, body)';
 
@@ -83,9 +86,16 @@ const ARROW = /^\s*[←‹«]|[→➔➜➝➞⟶⇒↗›»▸▶►>]\s*$/u;
 
 const BRACKETED = /[«‹<].*[»›>]/su;
 
-const STEP_AFTER = /^\s*[>›»→▸▶►❯/]/u;
+const STEP = "\u0000";
 
-const STEP_BEFORE = /[>›»→▸▶►❯/:]\s*$/u;
+const TRAIL =
+  /^(?:[^\0]*:\s*)?(?<links>\0(?:\s*[>›»→▸▶►❯/]\s*\0)*)\s*[>›»→▸▶►❯/]\s*(?<last>[^\0]*)$/u;
+
+const SENTENCE_END = /[^.][.!?。！？]\s*$/u;
+
+const MAX_LAST_STEP = 4;
+
+const MAX_LONG_STEP = 12;
 
 const MIN_CONTRAST = 3;
 
@@ -523,37 +533,49 @@ const plainWordIn = (
   return plain;
 };
 
-const wordsBeside = (
-  el: Element,
-  block: Element,
-  side: "after" | "before"
-): string | null => {
+const stepsIn = (block: Element): string => {
   const walker = DOC.createTreeWalker(
     block.ownerDocument,
     block,
     NodeFilter.SHOW_TEXT
   );
-  const step = (): Node | null =>
-    side === "after" ? walker.nextNode() : walker.previousNode();
+  let steps = "";
+  let last: Element | null = null;
 
-  walker.currentNode = el;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const holder = parentOf(node);
+    const link = holder === null ? null : closestOf(holder, LINK);
 
-  for (let node = step(); node; node = step()) {
-    if (isText(node) && !el.contains(node) && node.data.trim() !== "") {
-      return node.data;
+    if (link === null) {
+      steps += isText(node) ? node.data : "";
+    } else if (link !== last) {
+      steps += STEP;
     }
+
+    last = link ?? last;
   }
 
-  return null;
+  return steps;
 };
 
-const inTrail = (el: Element, block: Element): boolean => {
-  const before = wordsBeside(el, block, "before");
+const isTrail = (block: Element): boolean => {
+  const { last = "", links = "" } = TRAIL.exec(stepsIn(block))?.groups ?? {};
+  const words = last.split(/\s+/u).filter((word) => WORD.test(word)).length;
 
   return (
-    STEP_AFTER.test(wordsBeside(el, block, "after") ?? "") &&
-    (before === null || STEP_BEFORE.test(before))
+    links !== "" &&
+    !SENTENCE_END.test(last) &&
+    words <= (links === STEP ? MAX_LAST_STEP : MAX_LONG_STEP)
   );
+};
+
+const inTrail = (block: Element, ctx: RuleContext): boolean => {
+  const trails = ctx.pass(TRAILS, () => new Map<Element, boolean>());
+  const known = trails.get(block) ?? isTrail(block);
+
+  trails.set(block, known);
+
+  return known;
 };
 
 const besideText = (
@@ -562,7 +584,7 @@ const besideText = (
   text: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean => {
-  if (labelOnly(el) || inTrail(el, block)) {
+  if (labelOnly(el) || inTrail(block, ctx)) {
     return false;
   }
 
