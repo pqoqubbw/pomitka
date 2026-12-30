@@ -303,6 +303,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks about text over a plate that a script hides and pushes aside until its section scrolls into view. On telemach.hr a light word failed at 1.39:1 against the white page before its dark plate moved in.
 - A link in a trail of steps such as "Home > Shoes > Boots" is no longer reported as a link in text marked by color alone, also when the page does not call the trail a breadcrumb.
 - `clipped-text` leaves out words the browser never draws, such as a `noscript` fallback. On matkahuolto.fi a photo got a question once the page was scrolled past it.
+- Rules that skip `aria-hidden` content now skip `inert` content too. Screen readers and the keyboard can reach neither, so a closed `inert` drawer reports nothing until it opens (mq.se).
+- `link-in-text` counts Japanese and Chinese text by length, so a sentence after a link and a slash no longer reads as a breadcrumb.
 
 ## 0.0.4 (2026-12-26)
 

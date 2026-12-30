@@ -121,7 +121,7 @@ With `--scheme both`, a report has `schemes`, a finding seen in one scheme has `
 
 ## Hidden is not fixed
 
-A finding that went away because its element was hidden is not fixed. That covers `aria-hidden`, `display: none`, `opacity: 0`, a position no scroll can reach and the like. `verify` lists it under hidden, saves it to `.pomitka/hidden.json`, and `check` and `verify` keep exiting 1 until the hiding is undone.
+A finding that went away because its element was hidden is not fixed. That covers `aria-hidden`, `inert`, `display: none`, `opacity: 0`, a position no scroll can reach and the like. `verify` lists it under hidden, saves it to `.pomitka/hidden.json`, and `check` and `verify` keep exiting 1 until the hiding is undone.
 
 ```text title="Output"
 hidden 1

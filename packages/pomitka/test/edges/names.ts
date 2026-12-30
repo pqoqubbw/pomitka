@@ -2085,6 +2085,12 @@ const NESTED: EdgeCase[] = [
     "HTML content model only: ARIA 1.2 link has no presentational children, so ACT 307n5z does not apply"
   ),
   edge(
+    "link that tab skips inside button",
+    '<button id="a">Save <a href="/" tabindex="-1">x</a></button>',
+    { "#a": "review" },
+    "ACT 307n5z asks for a control in sequential focus order, and this one is not"
+  ),
+  edge(
     "link inside button",
     '<button id="a"><a href="/">x</a></button>',
     { "#a": "certain" },
