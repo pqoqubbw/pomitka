@@ -56,6 +56,37 @@ describe("small targets behind a scrim", () => {
     }
   );
 
+  it.each([
+    [
+      "fails small buttons around the spotlight of a product tour",
+      "certain",
+      `<div style="position: fixed; top: 300px; left: 40px; width: 200px; height: 80px"><div style="width: 200px; height: 80px; box-shadow: 0 0 0 9999px rgb(0 0 0 / 60%)"></div></div>`,
+    ],
+    [
+      "asks about small buttons behind an inert shade",
+      "review",
+      `<div inert><div style="${SCRIM}"></div></div>`,
+    ],
+    [
+      "asks about small buttons in the hole of a shade",
+      "review",
+      `<div style="${SCRIM}; clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 30px, 0 100px, 200px 100px, 200px 30px, 0 30px)"></div>`,
+    ],
+  ])("%s", async (_name, verdict, shade) => {
+    document.body.innerHTML = PAGE + shade;
+    expectAll(".dots", `target:${verdict}`);
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("waits behind a shade inside a wrapper that lets clicks through", async () => {
+    document.body.innerHTML = `${PAGE}<div style="position: fixed; inset: 0; pointer-events: none"><div style="${SCRIM}; position: absolute; pointer-events: auto"></div></div>`;
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("fails small buttons behind a shade that lets clicks through", async () => {
     document.body.innerHTML = `${PAGE}<div style="${SCRIM}; pointer-events: none"></div>`;
     expectAll(".dots", "target:certain");

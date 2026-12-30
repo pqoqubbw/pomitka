@@ -1582,18 +1582,16 @@ const overBase = (
   layers: readonly Rgba[][],
   style: CSSStyleDeclaration
 ): Rgba[] | null => {
-  const base = parseColor(style.backgroundColor);
+  const color = parseColor(style.backgroundColor);
+  const floored = layers.some((layer) => layer.every(({ a }) => a >= 1));
+  const base =
+    color === null || color.outOfGamut || color.rgba.a < 1 ? null : color.rgba;
 
-  if (
-    base === null ||
-    base.outOfGamut ||
-    base.rgba.a < 1 ||
-    style.backgroundClip.includes("text")
-  ) {
+  if ((base === null && !floored) || style.backgroundClip.includes("text")) {
     return null;
   }
 
-  const ranges = INKS.map((ink) => rangeOver(layers, base.rgba[ink], ink));
+  const ranges = INKS.map((ink) => rangeOver(layers, base?.[ink] ?? 0, ink));
 
   return times(OPAQUE_CORNERS, (mask) => {
     const [r = 0, g = 0, b = 0] = ranges.map(([low, high], bit) =>

@@ -57,6 +57,7 @@ import {
   wordless,
   shadowTones,
   castsOver,
+  haloBands,
   griddedBox,
   flowsBeside,
   pullsBack,
@@ -116,6 +117,7 @@ import {
   beforeEither,
   buriedUnder,
   canvasOf,
+  commonOf,
   foreAbove,
   inGecko,
   isolates,
@@ -7147,6 +7149,13 @@ const turnedRange = (
   return typeof shown === "string" ? shown : (shown?.levels ?? null);
 };
 
+const pictured = (shown: Picture, facts: Facts): string => {
+  facts.unknown += 1;
+  facts.pictures.push(shown);
+
+  return `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div>`;
+};
+
 const sweptIn = (
   node: Node,
   scene: Scene,
@@ -7194,10 +7203,7 @@ const sweptIn = (
     return "";
   }
 
-  facts.unknown += 1;
-  facts.pictures.push(shown);
-
-  return `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div>`;
+  return pictured(shown, facts);
 };
 
 const plainAround = ({ el, fore }: Node, scene: Scene): boolean => {
@@ -9126,6 +9132,14 @@ const canvasTiles = (
       );
 };
 
+const PINNED_LOOK = [
+  "background-color",
+  "background-image",
+  "background-position",
+  "background-repeat",
+  "background-size",
+];
+
 const pinnedRange = (style: CSSStyleDeclaration): Bound | null => {
   const base = parseColor(style.backgroundColor);
   const attached = argsOfList(style.backgroundAttachment);
@@ -9133,7 +9147,6 @@ const pinnedRange = (style: CSSStyleDeclaration): Bound | null => {
   if (
     base === null ||
     base.outOfGamut ||
-    base.rgba.a < 1 ||
     !attached.includes("fixed") ||
     attached.includes("local") ||
     vivid(style.backgroundImage) ||
@@ -9146,7 +9159,7 @@ const pinnedRange = (style: CSSStyleDeclaration): Bound | null => {
 
   const hull = gradientHull(style, null, new DOMRect());
 
-  return hull === null
+  return hull === null || (base.rgba.a < 1 && hull.some(({ a }) => a < 1))
     ? null
     : boundOf(hull.map((tone) => laidOver(tone, base.rgba)));
 };
@@ -9156,6 +9169,57 @@ const flatCanvas = (tones: Bound, facts: Facts): string => {
   facts.hazes.push(tones);
 
   return `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:var(--h${facts.hazes.length - 1})"></div>`;
+};
+
+const pinnedBands = (node: Node, scene: Scene): Picture | "sampling" | null => {
+  const { style } = node;
+
+  if (scene.sweep === null || !eachIs(style.backgroundAttachment, "fixed")) {
+    return null;
+  }
+
+  const { height, width } = viewOf();
+  const look = [
+    "position:absolute;left:0;top:0",
+    `width:${width}px;height:${height}px`,
+    ...PINNED_LOOK.map((name) => `${name}:${style.getPropertyValue(name)}`),
+  ].join(";");
+  const run = runFor(
+    node,
+    scene,
+    {
+      body: `<div style="${escaped(look)}"></div>`,
+      floor: null,
+      passes: [{ gate: "", look: "low" }],
+      pictures: [],
+    },
+    newFacts()
+  );
+
+  if (run?.state === "sampling") {
+    run.wakes.set(scene.el, wakeOf(scene));
+
+    return "sampling";
+  }
+
+  return run === null ? null : sweptShades(run, scene.el, scene.sweep);
+};
+
+const pinnedCanvas = (
+  node: Node,
+  range: Bound,
+  scene: Scene,
+  facts: Facts
+): string => {
+  const shown = pinnedBands(node, scene);
+
+  if (shown === null || shown === "sampling") {
+    facts.sampling ||= shown !== null;
+
+    return flatCanvas(range, facts);
+  }
+
+  return pictured(shown, facts);
 };
 
 const oddCanvas = (
@@ -9259,7 +9323,7 @@ const canvasNode = (
   facts.sheer = sheerCanvas(style);
 
   if (range !== null) {
-    return flatCanvas(range, facts);
+    return pinnedCanvas(node, range, scene, facts);
   }
 
   const fill = `<div style="${escaped(
@@ -9489,6 +9553,53 @@ const beside = (
   const box = grown(node.getBoundingClientRect(), haloOf(style) + 1);
 
   return !scene.lines.some((line) => meets(line, box));
+};
+
+const flowsUp = (from: Element, top: Element): boolean => {
+  for (
+    let at: Element | null = from;
+    at !== null && at !== top;
+    at = flatParentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+
+    if (!["static", "relative"].includes(style.position) || drifts(at, style)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const passesGlass = (
+  scene: Scene,
+  node: Element,
+  style: CSSStyleDeclaration
+): boolean => {
+  const top = commonOf(node, scene.el);
+
+  if (
+    scene.glass === null ||
+    scene.lines.length === 0 ||
+    top === null ||
+    top === node ||
+    scene.glass.contains(node) ||
+    SPREADING.test(style.filter) ||
+    SELF_DRAWN.has(tagOf(node)) ||
+    node.namespaceURI === SVG_NS ||
+    node.getAnimations().length > 0 ||
+    boxedPseudo(node, scene.ctx, true) ||
+    !flowsUp(node, top) ||
+    !flowsUp(scene.el, top)
+  ) {
+    return false;
+  }
+
+  const box = node.getBoundingClientRect();
+
+  return [box, ...haloBands(node, style, box, []), ...inkRects(node)].every(
+    (part) => !scene.lines.some((line) => meets(line, grown(part, 1)))
+  );
 };
 
 const steadyBy = (
@@ -9966,7 +10077,9 @@ const sparedIn = (
 
   if (
     spared === false &&
-    (rimOutside(scene, node, style) || railsBeside(scene, node, style))
+    (passesGlass(scene, node, style) ||
+      rimOutside(scene, node, style) ||
+      railsBeside(scene, node, style))
   ) {
     scene.clear.add(node);
 

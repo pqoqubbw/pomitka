@@ -7226,6 +7226,7 @@ export {
   collapsed,
   filterDrops,
   filterSpill,
+  holderOf,
   holds,
   imageMisses,
   imagesSized,

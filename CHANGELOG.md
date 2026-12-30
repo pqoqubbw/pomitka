@@ -271,6 +271,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` waits for the page behind a cookie banner's dark layer when that layer takes the clicks. It used to ask about every small link behind it.
 - `target` compares the stacking order of a small button and the pseudo-element of a link stretched over its card. Buttons above that link now fail for certain instead of asking whether something covers them.
 - `target` asks about small buttons under a stretched link that holds its own words, because the link takes their clicks. They used to fail for certain.
+- `contrast` reads a stack of gradients whose lowest layer is opaque when no `background-color` lies under it. It used to ask about all text on such a page.
+- `contrast` judges text over a page background with `background-attachment: fixed` by the band of that background the text can cross while the page scrolls. It used to count every tone of the picture.
+- `contrast` decides text on a glass chip beside another chip whose shadow stays clear of the words. It used to ask about both.
 
 ## 0.0.4 (2026-12-26)
 

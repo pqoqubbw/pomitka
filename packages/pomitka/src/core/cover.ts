@@ -9,6 +9,7 @@ import {
   TOP_LAYER,
   clippedAway,
   isFirstSummary,
+  isInert,
   tagOf,
   visuallyHidden,
 } from "./dom";
@@ -50,6 +51,7 @@ import {
   unseen,
   vanishes,
   visibleShadow,
+  holderOf,
 } from "./fills";
 import type { Free, Tones } from "./fills";
 import { passing } from "./flakes";
@@ -3558,8 +3560,11 @@ const foresUnder = (painter: Element, el: Element): boolean =>
     const style = getComputedStyle(painter, pseudo);
 
     return (
+      style.content === "none" ||
+      style.content === "normal" ||
+      style.display === "none" ||
+      style.visibility !== "visible" ||
       style.pointerEvents === "none" ||
-      reachFrom(painter, pseudo) === null ||
       beforeEither(
         { el: painter, fore: { last: pseudo === "::after", style } },
         { el, fore: null }
@@ -6975,13 +6980,69 @@ const shaded = (
 const veiled = (el: Element, ctx: RuleContext): boolean =>
   shaded(el, ctx, () => true);
 
-const tapsShut = (el: Element, ctx: RuleContext): boolean =>
-  shaded(
-    el,
-    ctx,
-    (layer, fore) =>
-      (fore?.style ?? getComputedStyle(layer)).pointerEvents !== "none"
+const upTo = (el: Element, top: Element | null): Element[] => {
+  const line: Element[] = [];
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    line.push(at);
+
+    if (at === top) {
+      break;
+    }
+  }
+
+  return line;
+};
+
+const wholeShape = (s: CSSStyleDeclaration): boolean =>
+  s.clipPath === "none" && s.borderRadius === "0px";
+
+const stopsTaps = (el: Element, ctx: RuleContext): boolean => {
+  const s = getComputedStyle(el);
+
+  return (
+    (s.pointerEvents !== "none" &&
+      s.visibility === "visible" &&
+      wholeShape(s) &&
+      coversView(el.getBoundingClientRect(), ctx)) ||
+    (mayHavePseudos(el, ctx) &&
+      PSEUDOS.some((pseudo) => {
+        const p = getComputedStyle(el, pseudo);
+
+        return (
+          p.pointerEvents !== "none" && wholeShape(p) && dimsAs(el, p, ctx)
+        );
+      }))
   );
+};
+
+const shutsTaps = (layer: Element, ctx: RuleContext): boolean => {
+  const inside = layer.querySelectorAll("*");
+
+  return (
+    inside.length <= MAX_INSIDE &&
+    [layer, ...inside].some(
+      (el) =>
+        stopsTaps(el, ctx) &&
+        !isInert(el) &&
+        upTo(el, layer).every((at) => getComputedStyle(at).clipPath === "none")
+    )
+  );
+};
+
+const newClosed = (): Map<Element, boolean> => new Map();
+
+const tapsShut = (el: Element, ctx: RuleContext): boolean =>
+  shaded(el, ctx, (layer) => {
+    const known = ctx.pass("cover:shut", newClosed);
+    const closed =
+      known.get(layer) ??
+      (matchesOf(layer, "dialog:modal") || shutsTaps(layer, ctx));
+
+    known.set(layer, closed);
+
+    return closed;
+  });
 
 const startsFlex = (s: CSSStyleDeclaration): boolean =>
   (s.display === "flex" || s.display === "inline-flex") &&
@@ -8317,29 +8378,89 @@ const lazyBoxes = (ctx: RuleContext): readonly Element[] =>
 
 type Stretch = { box: Box; fore: Fore; el: Element; island: Island };
 
-const stretchesOf = (ctx: RuleContext): readonly Stretch[] =>
-  ctx.slice("cover:stretches", () =>
-    indexOf(ctx).paints.flatMap(({ el, hosts, island }) =>
-      hosts && ownText(el) && mayPlacePseudos(el, ctx) && !drawnPseudo(el)
-        ? PSEUDOS.flatMap((pseudo): Stretch[] => {
-            const style = getComputedStyle(el, pseudo);
-            const area =
-              style.pointerEvents === "none" ? null : reachFrom(el, pseudo);
-
-            return area === null
-              ? []
-              : [
-                  {
-                    box: inIsland(area, island, ctx),
-                    el,
-                    fore: { last: pseudo === "::after", style },
-                    island,
-                  },
-                ];
-          })
-        : []
-    )
+const heldClips = (
+  { clips, el, island, style }: Paint,
+  holder: Element | null,
+  ctx: RuleContext
+): readonly Clip[] => {
+  const outer = clips.filter((clip) => clip.el.contains(holder));
+  const cut = upTo(el, null).filter(
+    (at) => getComputedStyle(at).clipPath !== "none"
   );
+  const clipOf = (at: Element, x: boolean, y: boolean): Clip => ({
+    box: inIsland(at.getBoundingClientRect(), island, ctx),
+    el: at,
+    held: true,
+    x,
+    y,
+  });
+
+  return [
+    ...outer,
+    ...(holder === el && CLIPPING.has(style.display)
+      ? [
+          clipOf(
+            el,
+            style.overflowX !== "visible",
+            style.overflowY !== "visible"
+          ),
+        ]
+      : []),
+    ...cut.map((at) => clipOf(at, true, true)),
+  ];
+};
+
+const stretchedBy = (
+  paint: Paint,
+  index: Index,
+  ctx: RuleContext
+): Stretch[] => {
+  const { el, hosts, island } = paint;
+
+  if (
+    !hosts ||
+    !ownText(el) ||
+    !mayPlacePseudos(el, ctx) ||
+    drawnPseudo(el) ||
+    index.pinned.some((pin) => pin.el === el) ||
+    isInert(el)
+  ) {
+    return [];
+  }
+
+  const holder = holderOf(el, "absolute");
+
+  if (island !== null && !island.contains(holder)) {
+    return [];
+  }
+
+  const clips = heldClips(paint, holder, ctx);
+
+  return PSEUDOS.flatMap((pseudo): Stretch[] => {
+    const style = getComputedStyle(el, pseudo);
+    const area =
+      style.pointerEvents === "none" || style.position === "fixed"
+        ? null
+        : reachFrom(el, pseudo);
+
+    if (area === null) {
+      return [];
+    }
+
+    const box = clipped(inIsland(area, island, ctx), clips);
+
+    return empty(box)
+      ? []
+      : [{ box, el, fore: { last: pseudo === "::after", style }, island }];
+  });
+};
+
+const stretchesOf = (ctx: RuleContext): readonly Stretch[] =>
+  ctx.pass("cover:stretches", () => {
+    const index = indexOf(ctx);
+
+    return index.paints.flatMap((paint) => stretchedBy(paint, index, ctx));
+  });
 
 const underStretch = (
   el: Element,
@@ -8349,12 +8470,13 @@ const underStretch = (
 ): boolean => {
   const stretches = stretchesOf(ctx);
 
-  if (stretches.length === 0) {
+  const index = indexOf(ctx);
+
+  if (stretches.length === 0 || index.pinned.some((pin) => pin.el === el)) {
     return false;
   }
 
-  const island =
-    chainOf(el, kinOf([el], false, false), indexOf(ctx)).at(-1) ?? null;
+  const island = chainOf(el, kinOf([el], false, false), index).at(-1) ?? null;
   const box = inIsland(rect, island, ctx);
 
   return stretches.some(
