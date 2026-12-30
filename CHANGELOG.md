@@ -322,6 +322,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A field is checked again when a `<label for>` for it is added, removed or pointed at another field. Before, a field that got its label later stayed reported.
 - `dl` asks once about a group of `<dt>` and `<dd>` outside a `<dl>`, on its first item. Before, it asked about each item.
 - An `aria-hidden` checkbox or radio button at opacity 0 that still takes focus is a sure failure now. It used to pass for a focus guard.
+- `hidden-focus` no longer takes a closed sidebar parked beside the page for an open dialog. Its buttons are sure failures when Tab reaches them there.
+- `contrast` treats a word that an icon font draws as one glyph as an icon, for icon fonts with a name of their own too.
+- `contrast` asks once about a page that a consent layer blurs lightly, or covers with a gradient that ends opaque. Before, it asked about every text.
 
 ## 0.0.4 (2026-12-26)
 
