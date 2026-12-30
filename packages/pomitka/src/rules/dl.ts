@@ -6,9 +6,18 @@ import {
   tagOf,
 } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
+import { indexIn } from "../core/epoch";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
-import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "dl";
 
@@ -31,24 +40,28 @@ const finding = (kind: string, problem: string, tag: string): Finding => ({
   tier: "review",
 });
 
-const follows = (el: Element, parent: Element): boolean => {
-  const first = [...parent.children].find(
-    (child) =>
-      TERMS.has(child.localName) &&
-      !hasAttrOf(child, "role") &&
-      isRendered(child)
-  );
+const isLoose = (el: Element, ctx: RuleContext): boolean =>
+  TERMS.has(el.localName) &&
+  !hasAttrOf(el, "role") &&
+  el.assignedSlot === null &&
+  !ctx.isOwn(el) &&
+  !isOwned(el) &&
+  isRendered(el) &&
+  !isUnexposed(el);
 
-  return first !== undefined && first !== el;
-};
+const firstLoose = (parent: Element, ctx: RuleContext): Element | null =>
+  indexIn("dl:first", parent, () => {
+    for (const child of parent.children) {
+      if (isLoose(child, ctx)) {
+        return child;
+      }
+    }
 
-const checkTerm = (el: Element): Finding | null => {
-  if (
-    hasAttrOf(el, "role") ||
-    el.assignedSlot !== null ||
-    isOwned(el) ||
-    !isRendered(el)
-  ) {
+    return null;
+  });
+
+const checkTerm = (el: Element, ctx: RuleContext): Finding | null => {
+  if (!isLoose(el, ctx)) {
     return null;
   }
 
@@ -70,7 +83,7 @@ const checkTerm = (el: Element): Finding | null => {
     return null;
   }
 
-  if (follows(el, parent)) {
+  if (firstLoose(parent, ctx) !== el) {
     return null;
   }
 
@@ -102,16 +115,16 @@ const checkList = (el: Element): Finding | null => {
       );
 };
 
-const scan = (el: Element): Finding | null => {
+const scan = (el: Element, ctx: RuleContext): Finding | null => {
   if (TERMS.has(el.localName)) {
-    return checkTerm(el);
+    return checkTerm(el, ctx);
   }
 
   return el.localName === "dl" ? checkList(el) : null;
 };
 
-const check = (el: Element): Finding | null => {
-  const found = scan(el);
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const found = scan(el, ctx);
 
   return found === null || isUnexposed(el) ? null : found;
 };

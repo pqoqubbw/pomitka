@@ -573,6 +573,8 @@ const LATE_TRIES = 3;
 
 const MAX_FLARED = 2000;
 
+const TERMS = new Set(["dt", "dd"]);
+
 const COLUMNS: ReadonlySet<string> = new Set(["col", "colgroup"]);
 
 const tableOf = (el: Element): Element | null =>
@@ -1522,6 +1524,12 @@ const createEngine = (options: EngineOptions): Engine => {
     if (el && !ignored(el)) {
       shallow.add(el);
       schedule();
+    }
+  };
+
+  const markTerm = (el: Element | null): void => {
+    if (el && TERMS.has(el.localName)) {
+      markShallow(el);
     }
   };
 
@@ -4702,7 +4710,7 @@ const createEngine = (options: EngineOptions): Engine => {
     if (record.type === "childList") {
       markShallow(el);
       markNameOwners(node);
-      markShallow(neighbor(record.nextSibling, false));
+      markTerm(neighbor(record.nextSibling, false));
 
       for (const added of record.addedNodes) {
         if (isElementNode(added) && !ignored(added)) {

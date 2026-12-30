@@ -151,6 +151,7 @@ const DL_FIXTURE = `
     <div><dt data-expect="dl:review">term</dt></div>
     <dd data-expect="dl:review">loose</dd>
     <div><p>Sections</p><dt hidden>hidden</dt><dt data-expect="dl:review">News</dt><dd>Politics</dd><dd>Economy</dd></div>
+    <div><dt aria-hidden="true">Icon</dt><dd data-expect="dl:review">Read after a hidden term</dd></div>
     <dl data-expect="dl:review"><p>stray</p><dt>a</dt><dd>b</dd></dl>
     <dl><div><div><dt data-expect="dl:review">double</dt></div></div></dl>
     <dl><div role="group"><dt data-expect="dl:review">role on div</dt></div></dl>
