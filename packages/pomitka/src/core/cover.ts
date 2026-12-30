@@ -6326,9 +6326,9 @@ const SCROLLBAR = 40;
 const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
   const html = DOC.documentElement(document);
   const { clientWidth } = DOC.view(document);
-  const end = fixed
-    ? Math.max(clientWidth, innerWidth - SCROLLBAR)
-    : clientWidth - scrollX;
+  const zoomedOut = innerWidth - clientWidth > SCROLLBAR;
+  const view = zoomedOut ? innerWidth : clientWidth;
+  const end = fixed ? view : clientWidth - scrollX;
 
   return (
     rect.left >= end &&
@@ -6800,11 +6800,14 @@ const hidesAll = (style: CSSStyleDeclaration, tag: string): boolean =>
     style.backgroundImage.includes("url(") ||
     MEDIA.has(tag));
 
+const headOver = ({ el, low }: Glaze): number =>
+  low ? el.getBoundingClientRect().top + scrollY : 0;
+
 const floorsOf = (veil: Glaze, ctx: RuleContext): readonly Element[] =>
   veil.fore === null && getComputedStyle(veil.el).position === "absolute"
     ? indexOf(ctx).paints.flatMap(({ el, style }) =>
         hidesAll(style, tagOf(el)) &&
-        coversPage(el.getBoundingClientRect(), ctx) &&
+        coversPage(el.getBoundingClientRect(), ctx, headOver(veil)) &&
         paintsAbove(veil.el, el)
           ? [el]
           : []
@@ -6874,6 +6877,49 @@ const keepsRoom = (pin: Element): boolean => {
   );
 };
 
+const shapedAbove = (el: Element): boolean => {
+  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
+    if (getComputedStyle(at).clipPath !== "none") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const shownPart = (el: Element): DOMRect => {
+  const free = freeOf("", getComputedStyle(el));
+  let rect = el.getBoundingClientRect();
+  let halt = haltsFrom(flatParentOf(el), free).first;
+
+  for (; halt !== null; halt = halt.next) {
+    const { clips, node, s } = halt;
+
+    if (clips && !viewportFlow(node)) {
+      const box = node.getBoundingClientRect();
+      const across = s.overflowX !== "visible";
+      const down = s.overflowY !== "visible";
+
+      rect = cutTo(
+        rect,
+        new DOMRect(
+          across ? box.left : rect.left,
+          down ? box.top : rect.top,
+          across ? box.width : rect.width,
+          down ? box.height : rect.height
+        )
+      );
+    }
+  }
+
+  return rect;
+};
+
+const staysWhole = (veil: Glaze, ctx: RuleContext): boolean =>
+  veil.fore !== null ||
+  (coversPage(shownPart(veil.el), ctx, headOver(veil)) &&
+    !shapedAbove(veil.el));
+
 const PAGE_VIEWS = 2;
 
 const backsPage = (pin: Element, ctx: RuleContext): boolean => {
@@ -6922,7 +6968,9 @@ const veilsOver = (ctx: RuleContext): readonly Glaze[] =>
       )
       .map(({ el }): Glaze => ({ by: el, el, fore: null, low: false }));
 
-    return [...pins, ...index.glazes].filter((veil) => dimsWords(veil, ctx));
+    const glazes = index.glazes.filter((veil) => staysWhole(veil, ctx));
+
+    return [...pins, ...glazes].filter((veil) => dimsWords(veil, ctx));
   });
 
 type Veils = {

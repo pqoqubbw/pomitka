@@ -35,15 +35,30 @@ const LOOPS: Record<string, Loop> = {
   },
 };
 
+const LATE_SHIFT = 120;
+
+const SLIVER = 0.5;
+
 const LATE: Loop = {
   port: "height: 24px; overflow: hidden",
-  shift: "0 -120px",
+  shift: `0 -${LATE_SHIFT}px`,
   text: "left: 20px; top: 84px",
 };
 
 const ridden = ({ port, shift, text }: Loop, color: string): string => `
   <style>html { overflow-x: hidden; } #track { position: relative; animation: ride ${LAP_MS}ms linear infinite; } @keyframes ride { to { translate: ${shift}; } }</style>
   <main style="position: relative; background: #fff; ${port}"><div id="track"><p style="position: absolute; ${text}; margin: 0; white-space: nowrap; font: 16px/24px Arial; color: ${color}">Breaking news</p></div></main>`;
+
+const sliver = (): number => {
+  const words = document.createRange();
+
+  words.selectNodeContents(document.querySelector("p") ?? document.body);
+
+  const { bottom } = words.getBoundingClientRect();
+  const top = document.querySelector("main")?.getBoundingClientRect().top ?? 0;
+
+  return (bottom - top - SLIVER) / LATE_SHIFT;
+};
 
 const held = (at: number): Animation[] => {
   const loops = document.getAnimations();
@@ -96,7 +111,7 @@ describe("text a loop carries into view after the check", () => {
     {
       name: "leaves half a pixel in view at the check",
       pause: (): (() => void) => vi.fn<() => void>(),
-      start: 103 / 120,
+      start: sliver,
     },
     {
       name: "sits in a box that is taken out of the page and put back",
@@ -111,7 +126,7 @@ describe("text a loop carries into view after the check", () => {
           }
         };
       },
-      start: 0.1,
+      start: (): number => 0.1,
     },
   ])("reports a ticker line that $name", async ({ pause, start }) => {
     const observe = vi.spyOn(IntersectionObserver.prototype, "observe");
@@ -120,7 +135,9 @@ describe("text a loop carries into view after the check", () => {
 
     document.body.innerHTML = ridden(LATE, "#ccc");
 
-    const loops = held(LAP_MS * start);
+    held(0);
+
+    const loops = held(LAP_MS * start());
 
     engine = await audit("aa", [contrast]);
 

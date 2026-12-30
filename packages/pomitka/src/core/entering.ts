@@ -2,6 +2,7 @@ import type { RuleContext } from "../types";
 import { playingOn } from "./animated";
 import { reachStop } from "./cover";
 import { DOC } from "./doc";
+import { holdEpoch, releaseEpoch } from "./epoch";
 import { guarded, recheckQuietly } from "./later";
 
 type Axis = "x" | "y";
@@ -10,7 +11,7 @@ type Doors = Record<Axis, WeakMap<Element, IntersectionObserver>> & {
   riders: Map<WeakRef<Element>, Rider>;
   seated: WeakMap<Element, WeakRef<Element>>;
   ticks: boolean;
-  wakes: WeakMap<Element, number>;
+  wakes: WeakMap<Element, Wake>;
 };
 
 type Rider = {
@@ -22,6 +23,8 @@ type Rider = {
   left: number;
   port: WeakRef<Element>;
 };
+
+type Wake = { at: number | null; count: number; lag: number; lap: number };
 
 type Lap = { runs: boolean; time: number };
 
@@ -43,6 +46,8 @@ const PAUSED_LOOK_MS = 1000;
 
 const MAX_IDLE_MS = 10_000;
 
+const MAX_REST_MS = 30_000;
+
 const INSET = 0.15;
 
 const doorsOf = (ctx: RuleContext): Doors => {
@@ -60,11 +65,28 @@ const doorsOf = (ctx: RuleContext): Doors => {
   return doors;
 };
 
-const wake = (ctx: RuleContext, text: Element): void => {
+const wakeOf = (ctx: RuleContext, text: Element): Wake => {
   const { wakes } = doorsOf(ctx);
+  const known = wakes.get(text) ?? { at: null, count: 0, lag: 0, lap: 0 };
 
-  wakes.set(text, (wakes.get(text) ?? 0) + 1);
-  recheckQuietly(ctx, 0, text);
+  wakes.set(text, known);
+
+  return known;
+};
+
+const wake = (ctx: RuleContext, text: Element): void => {
+  const known = wakeOf(ctx, text);
+
+  if (known.at !== null) {
+    return;
+  }
+
+  const { lag, lap } = known;
+  const ahead = lap > 0 ? (lap - (lag % lap)) % lap : 0;
+
+  known.at = performance.now() + ahead;
+  known.count += 1;
+  recheckQuietly(ctx, ahead, text);
 };
 
 const doorOf = (
@@ -243,7 +265,13 @@ const lookAgain = (ctx: RuleContext, wait: number): void => {
 
   window.setTimeout(
     guarded(ctx, () => {
-      look(ctx, wait);
+      holdEpoch();
+
+      try {
+        look(ctx, wait);
+      } finally {
+        releaseEpoch();
+      }
     }),
     wait
   );
@@ -257,13 +285,21 @@ const wakeInMiddle = (
 ): void => {
   const doors = doorsOf(ctx);
 
-  if ((doors.wakes.get(text) ?? 0) >= MAX_WAKES) {
-    return;
+  const known = wakeOf(ctx, text);
+  const spare = known.count - MAX_WAKES;
+
+  if (known.at !== null) {
+    known.lag = Math.max(0, performance.now() - known.at);
+    known.at = null;
   }
 
-  doorOf(ctx, port, axis).observe(text);
+  if (spare < 0) {
+    doorOf(ctx, port, axis).observe(text);
+  }
 
   const lap = doors.seated.has(text) ? null : lapOf(carrier);
+
+  known.lap = lap?.time ?? known.lap;
 
   if (lap === null) {
     return;
@@ -271,13 +307,15 @@ const wakeInMiddle = (
 
   const seat = new WeakRef(text);
   const every = lookEvery(lap);
+  const due =
+    spare < 0 ? every : Math.min(MAX_REST_MS, PAUSED_LOOK_MS * 2 ** spare);
 
   doors.seated.set(text, seat);
 
   doors.riders.set(seat, {
     axis,
     carrier: new WeakRef(carrier),
-    due: every,
+    due,
     every,
     idle: 0,
     left: lap.time * LAPS,
@@ -285,7 +323,7 @@ const wakeInMiddle = (
   });
 
   if (!doors.ticks) {
-    lookAgain(ctx, every);
+    lookAgain(ctx, Math.min(due, PAUSED_LOOK_MS));
   }
 };
 
