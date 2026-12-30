@@ -291,8 +291,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` judges text in a scrolling menu or panel over every part of a gradient it can pass. A menu that scrolls sideways over a header with flat bands passes without a question, and text in a panel with its own gradient keeps its verdict while the panel scrolls.
 - A `contrast` failure over a background picture with clear parts now shows the best ratio the text can have there. White text on green with a few thin white lines behind it read "white on white, 1:1".
 - `nested` no longer asks about plain elements with `tabindex="-1"` inside a link or button, such as a scrolling row of product pictures or an icon. They are not controls. It now notices a `role` added to an inner element later.
-- `name` fails a button, link or other control named by its content when that name is only one or two icon font characters from the private use area. WCAG defines a name as text, and text as something in human language. It still asks when the control has a title or a description, and about form fields.
-- `contrast` asks once about a card that looks disabled, not once per text in it. Links and buttons inside it still get their own question.
+- `name` fails a button, link or other control named by its content when that name is only one or two icon font characters from the private use area. WCAG defines a name as text, and text as something in human language. It still asks when the control has a title or a description, and about text fields, selects and sliders.
+- `contrast` asks once about a card that looks disabled, not once per text in it. Links, buttons and other controls inside it still get their own question.
+- `contrast` gives one answer about texts that fade in turns on one spot, at any moment of the loop. It used to switch between a failure and a question.
 
 ## 0.0.4 (2026-12-26)
 

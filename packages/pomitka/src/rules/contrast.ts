@@ -1,5 +1,6 @@
 import { buttonText } from "../core/accname";
 import { playingOn } from "../core/animated";
+import { WIDGET_ROLES, roleOf } from "../core/aria";
 import { wakeOnLoad, wakeOnShown } from "../core/awaited";
 import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
@@ -354,6 +355,7 @@ import {
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
 import { parseTransitions } from "../core/transitions";
+import { fadesInTurn } from "../core/turns";
 import { typedSpan } from "../core/typed";
 import { dropFrom, keepIn, undoable } from "../core/undo";
 import { noteSeen, wasSeen } from "../core/unseen";
@@ -7892,14 +7894,26 @@ const disabledAt = (el: Element): Element | null => {
   return null;
 };
 
-const LIVE_CONTROL =
-  'a[href], button, input, select, textarea, [role="button"], [role="link"], [role="option"], [role="menuitem"], [role="tab"]';
+const TAKES_PRESS =
+  'a[href], button, input, label, select, summary, textarea, [tabindex]:not([tabindex^="-"])';
+
+const takesPress = (el: Element): boolean =>
+  matchesOf(el, TAKES_PRESS) || WIDGET_ROLES.has(roleOf(el));
 
 const offHost = (el: Element): Element | null => {
   const off = disabledAt(el);
-  const control = off === null ? null : closestOf(el, LIVE_CONTROL);
 
-  return control !== null && off?.contains(control) === true ? control : off;
+  for (
+    let at: Element | null = off === null ? null : el;
+    at !== null && at !== off;
+    at = parentOf(at)
+  ) {
+    if (takesPress(at)) {
+      return at;
+    }
+  }
+
+  return off;
 };
 
 const looksDisabled = (el: Element): boolean =>
@@ -19786,6 +19800,30 @@ const watchGrounds = (el: Element, ctx: RuleContext): void => {
   }
 };
 
+const MOMENTARY: ReadonlySet<string> = new Set(["bg", "fg", "ratio"]);
+
+const atNoMoment = (data: Data = {}): Data => ({
+  ...Object.fromEntries(
+    Object.entries(data).filter(([key]) => !MOMENTARY.has(key))
+  ),
+  ratio: "?",
+});
+
+const inTurn = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null =>
+  found !== null && fadesInTurn(el, ctx)
+    ? {
+        ...found,
+        confirm: false,
+        data: atNoMoment(found.data),
+        reason: COVERED_REASON,
+        tier: "review",
+      }
+    : found;
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const at = performance.now();
 
@@ -19820,7 +19858,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const layers = [...LAST.rovers, ...roves];
   const judged = steadied(el, staged, { key, layers, pending }, ctx);
 
-  return oncePerCause(el, untilSeen(el, judged, ctx), ctx);
+  return oncePerCause(el, inTurn(el, untilSeen(el, judged, ctx), ctx), ctx);
 };
 
 const measured = (issue: Issue): boolean =>
