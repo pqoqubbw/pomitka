@@ -2707,6 +2707,9 @@ const dropTones = (layer: Layer): Rgba[] | null => {
   return tones;
 };
 
+const castsOnly = (layer: Layer): boolean =>
+  layer.group === FILTER_REASON && dropTones(layer) !== null;
+
 const seals = (layer: Layer, sealed: boolean): boolean =>
   sealed && layer.opacity === 1 && layer.group === null;
 
@@ -3574,11 +3577,7 @@ const castUnder = (
     !chain.slice(0, at).every((node) => {
       const inner = readLayer(node, ctx);
 
-      return (
-        inner.opacity === 1 &&
-        (inner.group === null ||
-          (inner.group === FILTER_REASON && dropTones(inner) !== null))
-      );
+      return inner.opacity === 1 && (inner.group === null || castsOnly(inner));
     })
   ) {
     return null;
@@ -9738,7 +9737,7 @@ const keepsPaint = (
 
     if (
       step.opacity !== 1 ||
-      step.group !== null ||
+      (step.group !== null && !castsOnly(step)) ||
       step.style.clipPath !== "none" ||
       pinsAt(step.style) ||
       (step.clips && !contains(rectOf(at, ctx), box)) ||
@@ -9853,7 +9852,7 @@ const opaquePaint = ({ bg, style }: Layer): boolean =>
 const solidPaint = (style: CSSStyleDeclaration): boolean =>
   !hasFrame(style) &&
   style.mixBlendMode === "normal" &&
-  style.filter === "none" &&
+  (style.filter === "none" || DROP_ONLY.test(style.filter)) &&
   style.backdropFilter === "none" &&
   (!outlines(style) || allOrNothing(style.outlineColor));
 
@@ -13403,7 +13402,7 @@ const floorOf = (
   const scope = chain.slice(at).find((node) => {
     const layer = readLayer(node, ctx);
 
-    return layer.opacity !== 1 || layer.group !== null;
+    return layer.opacity !== 1 || (layer.group !== null && !castsOnly(layer));
   });
 
   if (scope === undefined) {

@@ -55,6 +55,13 @@ const pictured = (): string => `
     ${LIST.replaceAll("display: block;", "position: relative; display: block;")}
   </div>`;
 
+const popover = (): string => `
+  <p style="margin: 0; padding: 20px"><select data-expect="" style="width: 200px; height: 160px"><option>Date</option></select></p>
+  <div style="position: absolute; left: 0; top: 0; z-index: 9; width: 300px; height: 260px; background: #fff; border-radius: 10px; filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.12))">
+    <p style="margin: 60px; font: 16px/24px Arial; color: #555" data-expect="">December</p>
+    <p style="margin: 60px; font: 16px/24px Arial; color: #999" data-expect="contrast:certain">2026</p>
+  </div>`;
+
 describe("a list that scrolls inside a rounded dialog", () => {
   let engine: Engine | null = null;
 
@@ -94,6 +101,13 @@ describe("a list that scrolls inside a rounded dialog", () => {
         ),
       name: "passes in a dialog with a see-through border",
     },
+    {
+      html:
+        PAGE +
+        VEIL +
+        modal("filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.12))"),
+      name: "passes in a dialog with a drop shadow",
+    },
   ])("$name", async ({ html }) => {
     await expect(verdicts(html)).resolves.toStrictEqual([]);
   });
@@ -104,6 +118,13 @@ describe("a list that scrolls inside a rounded dialog", () => {
       await expect(
         verdicts(PAGE + VEIL + drawer(pictured()))
       ).resolves.toStrictEqual([]);
+    }
+  );
+
+  it.runIf(REPLAYS)(
+    "checks a popover with a drop shadow over a select (react-aria.adobe.com)",
+    async () => {
+      await expect(verdicts(popover())).resolves.toStrictEqual([]);
     }
   );
 

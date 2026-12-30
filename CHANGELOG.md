@@ -252,6 +252,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A closed menu parked outside the page gets no contrast questions until it opens. On a phone the Cloudscape docs had about 100 of them.
 - Text in a list that scrolls inside a rounded dialog or drawer is no longer asked about when it stays clear of the rounded corners.
 - Text behind an opaque menu that fills the screen gets no contrast questions while the menu is open and the page cannot scroll. The page is checked again once it closes.
+- Text in a popover or dialog whose only filter is `drop-shadow()` is now judged against that popover's own fill. The contrast check used to ask whether the page behind it could show through.
+- Long code under a "Copy" button is now judged where the reader can scroll it clear of the button. The contrast check used to ask about every line, and still asks about text no scroll can move out from under the button.
 
 ## 0.0.4 (2026-12-26)
 

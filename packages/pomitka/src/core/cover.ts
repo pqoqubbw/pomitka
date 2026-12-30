@@ -3417,6 +3417,8 @@ const sweep = (text: DOMRect, scroller: Element, ctx: RuleContext): DOMRect => {
   );
 };
 
+const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
+
 const TONE_FILTER =
   /^(?:(?:brightness|contrast|grayscale|hue-rotate|invert|saturate|sepia)\([^()]*\)\s*)+$/u;
 
@@ -3428,7 +3430,9 @@ const keepsSeal = (
   s.opacity === "1" &&
   s.clipPath === "none" &&
   s.mixBlendMode === "normal" &&
-  (inertFilter(s.filter) || TONE_FILTER.test(s.filter)) &&
+  (inertFilter(s.filter) ||
+    TONE_FILTER.test(s.filter) ||
+    DROPS_ONLY.test(s.filter)) &&
   (s.maskImage === "" ||
     s.maskImage === "none" ||
     maskIsInert(s, box, rect, { x: null, y: null }));
@@ -5376,12 +5380,13 @@ const sealedBy = (painter: Element, top: Element, text: DOMRect): boolean => {
 
     if (
       s.opacity !== "1" ||
-      s.filter !== "none" ||
+      !(s.filter === "none" || DROPS_ONLY.test(s.filter)) ||
       s.mixBlendMode !== "normal" ||
       s.clipPath !== "none" ||
       s.visibility !== "visible" ||
       !(
-        clearPaint(s) ||
+        s.maskImage === "" ||
+        s.maskImage === "none" ||
         maskIsInert(s, p.getBoundingClientRect(), text, { x: null, y: null })
       )
     ) {
@@ -5411,7 +5416,7 @@ const sealedIn = (
     (painter) =>
       painter.el !== el &&
       !painter.shadow &&
-      painter.spill === undefined &&
+      (painter.spill === undefined || DROPS_ONLY.test(painter.style.filter)) &&
       contains(painter.box, box)
   );
   const own = near.length === 0 ? null : levelOf(el, ctx);
@@ -7871,6 +7876,71 @@ const lanesOf = (
     : [rest, ...outer.map((node) => [node, ...rest])];
 };
 
+type Way = { end: number; from: number; room: readonly [number, number] };
+
+const standsIn = (
+  [low, high]: readonly [number, number],
+  { end, from }: Way,
+  port: readonly [number, number]
+): readonly [number, number] | null => {
+  const first = Math.max(low, port[0] - from);
+  const last = Math.min(high, port[1] - end);
+
+  return first <= last ? [first, last] : null;
+};
+
+const passesOn = (
+  way: Way,
+  port: readonly [number, number],
+  [start, stop]: readonly [number, number]
+): boolean => {
+  const range = standsIn(way.room, way, port);
+
+  return (
+    range !== null &&
+    (way.end + range[0] <= start || way.from + range[1] >= stop)
+  );
+};
+
+const scrollsClear = (
+  node: Element,
+  el: Element,
+  text: DOMRect,
+  scroller: Element,
+  index: Index,
+  ctx: RuleContext
+): boolean => {
+  const s = getComputedStyle(scroller);
+  const room = sliced(ctx, "cover:rooms", scroller, () => roomOf(scroller));
+  const { box } = room;
+  const cover = node.getBoundingClientRect();
+  const x: Way = {
+    end: text.right,
+    from: text.left,
+    room: SCROLLING.has(s.overflowX) ? room.x : [0, 0],
+  };
+  const y: Way = {
+    end: text.bottom,
+    from: text.top,
+    room: SCROLLING.has(s.overflowY) ? room.y : [0, 0],
+  };
+  const across = [box.left, box.right] as const;
+  const down = [box.top, box.bottom] as const;
+
+  return (
+    !flipsDown(s) &&
+    !s.scrollSnapType.includes("mandatory") &&
+    standsIn(x.room, x, across) !== null &&
+    standsIn(y.room, y, down) !== null &&
+    (passesOn(x, across, [cover.left, cover.right]) ||
+      passesOn(y, down, [cover.top, cover.bottom])) &&
+    !scroller.contains(node) &&
+    !node.contains(scroller) &&
+    paintsAbove(node, el) &&
+    still(node, index)
+  );
+};
+
 const overlappedOn = (
   chain: readonly Element[],
   el: Element,
@@ -8046,6 +8116,7 @@ const overlappedOn = (
     reach = carriedBy(scroller, el, reach, ctx);
 
     const behind = behindScreen(scroller);
+    const rides = level === chain.length - 1;
 
     if (
       scroller !== null &&
@@ -8056,6 +8127,11 @@ const overlappedOn = (
         place: inIsland(rect, outer, ctx),
         near: inIsland(rect, outer, ctx),
         harmless: (node, style, shadow, away, spill, at) =>
+          (rides &&
+            !shadow &&
+            spill === undefined &&
+            style.content === "normal" &&
+            scrollsClear(node, el, rect, scroller, index, ctx)) ||
           harmless?.(node, style, shadow, away, spill, at) === true ||
           behind(node, style),
         kin,

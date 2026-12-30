@@ -824,6 +824,8 @@ const backdropOf = (style: CSSStyleDeclaration): string =>
   style.getPropertyValue("-webkit-backdrop-filter") ||
   "none";
 
+const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
+
 const toned = (style: CSSStyleDeclaration): boolean =>
   style.opacity !== "1" ||
   style.filter !== "none" ||
@@ -835,6 +837,14 @@ const shaped = (style: CSSStyleDeclaration): boolean =>
 
 const grouped = (style: CSSStyleDeclaration): boolean =>
   shaped(style) || backdropOf(style) !== "none";
+
+const casts = (style: CSSStyleDeclaration): boolean =>
+  DROPS_ONLY.test(style.filter) &&
+  style.opacity === "1" &&
+  style.mixBlendMode === "normal" &&
+  style.clipPath === "none" &&
+  !masked(style) &&
+  backdropOf(style) === "none";
 
 const clips = (style: CSSStyleDeclaration): boolean =>
   style.display !== "contents" &&
@@ -1543,8 +1553,6 @@ const oddMask = (style: CSSStyleDeclaration): boolean => {
 
 const blursOf = (filter: string): number[] =>
   [...filter.matchAll(BLUR)].map((match) => Number(match.groups?.radius ?? 0));
-
-const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
 
 const oddShape = (
   style: CSSStyleDeclaration,
@@ -3983,7 +3991,7 @@ const floorIn = (chain: readonly Element[], area: DOMRect): Element | null => {
     const style = getComputedStyle(el);
 
     if (
-      grouped(style) ||
+      (grouped(style) && !casts(style)) ||
       (clips(style) && !within(area, el.getBoundingClientRect()))
     ) {
       return floor;
@@ -8887,7 +8895,9 @@ const mixesGround = (
   const style = getComputedStyle(el);
 
   return (
-    (glass === null ? grouped(style) : rootsBackdrop(style, el)) &&
+    (glass === null
+      ? grouped(style) && !casts(style)
+      : rootsBackdrop(style, el)) &&
     frostIn(style) === 0 &&
     !inertFade(scene.chain, at, linesOf(scene.el))
   );
