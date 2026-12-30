@@ -1099,7 +1099,7 @@ const fragments = (t: Entry, other: Entry): boolean =>
   boxesOf(t).some((a) => boxesOf(other).some((b) => abuts(t, other, a, b)));
 
 const NOWHERE =
-  /^(?:#!?|javascript:\s*(?:void\s*(?:0|\(\s*0?\s*\)))?[\s;]*)$/iu;
+  /^(?:#!?|javascript:\s*(?:void\s*(?:0|\(\s*0?\s*\)))?[\s;]*)?$/iu;
 
 const PLACEHOLDER = "#";
 

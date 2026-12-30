@@ -219,6 +219,31 @@ describe("findings that follow the page without a rescan", () => {
       .toStrictEqual(["find:name:certain"]);
   });
 
+  it.each([
+    [
+      "matkahuolto.fi",
+      "<noscript><p>A photo of the staff at the depot</p></noscript>",
+    ],
+    [
+      "a closed note",
+      '<p style="display: none">A photo of the staff at the depot</p>',
+    ],
+  ])(
+    "leaves words that are never drawn out of a cut box above the screen: %s",
+    async (_name, words) => {
+      document.body.innerHTML = `<div style="width: 300px; height: 60px; overflow: hidden"><div style="height: 90px"></div>${words}</div><div style="height: 4000px"></div>`;
+      window.scrollTo(0, 2000);
+
+      const engine = await audit("aa", [clippedText]);
+
+      engines.push(engine);
+      await settle(engine);
+      window.scrollTo(0, 0);
+
+      expect(found(engine)).toStrictEqual([]);
+    }
+  );
+
   it("asks about clipped text that a transform does not move out of its box", async () => {
     const lines = "one two three four five six seven eight nine ten ".repeat(4);
     const engine = await started(
