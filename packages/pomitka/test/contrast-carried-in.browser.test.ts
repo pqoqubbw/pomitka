@@ -49,6 +49,17 @@ const ridden = ({ port, shift, text }: Loop, color: string): string => `
   <style>html { overflow-x: hidden; } #track { position: relative; animation: ride ${LAP_MS}ms linear infinite; } @keyframes ride { to { translate: ${shift}; } }</style>
   <main style="position: relative; background: #fff; ${port}"><div id="track"><p style="position: absolute; ${text}; margin: 0; white-space: nowrap; font: 16px/24px Arial; color: ${color}">Breaking news</p></div></main>`;
 
+const DELAYED = `
+  <style>#track { position: relative; animation: ride 1.5s 0.75s linear infinite; } @keyframes ride { to { translate: 0 -600px; } }</style>
+  <main style="position: relative; background: #fff; height: 120px; overflow: hidden"><div id="track"><p style="position: absolute; left: 20px; top: 300px; margin: 0; white-space: nowrap; font: 16px/24px Arial; color: #ccc">Breaking news</p></div></main>`;
+
+const outOfPort = (): boolean => {
+  const port = document.querySelector("main")?.getBoundingClientRect();
+  const words = document.querySelector("p")?.getBoundingClientRect();
+
+  return (words?.bottom ?? 0) < (port?.top ?? 0);
+};
+
 const sliver = (): number => {
   const words = document.createRange();
 
@@ -155,5 +166,24 @@ describe("text a loop carries into view after the check", () => {
     await expect.poll(tiers, { timeout: LONG_MS }).toStrictEqual(["certain"]);
 
     expect(before).toStrictEqual([]);
+  });
+
+  it("reports faint text again when its loop started after a delay", async () => {
+    document.body.innerHTML = DELAYED;
+
+    const words = document.querySelector("p");
+
+    engine = await audit("aa", [contrast]);
+
+    await expect.poll(tiers, { timeout: LONG_MS }).toStrictEqual(["certain"]);
+
+    words?.style.setProperty("color", "#000");
+
+    await expect.poll(tiers, { timeout: LONG_MS }).toStrictEqual([]);
+    await expect.poll(outOfPort, { interval: 16 }).toBe(true);
+
+    words?.style.setProperty("color", "#ccc");
+
+    await expect.poll(tiers, { timeout: LONG_MS }).toStrictEqual(["certain"]);
   });
 });

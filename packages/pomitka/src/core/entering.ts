@@ -26,11 +26,13 @@ type Rider = {
 
 type Wake = { at: number | null; count: number; lag: number; lap: number };
 
-type Lap = { runs: boolean; time: number };
+type Lap = { period: number; runs: boolean; time: number };
 
 const DOORS = new WeakMap<RuleContext, Doors>();
 
 const MAX_WAKES = 8;
+
+const MAX_LAG_MS = 5000;
 
 const MIDDLE: Record<Axis, string> = { x: "0px -40%", y: "-40% 0px" };
 
@@ -129,24 +131,24 @@ const doorOf = (
 };
 
 const lapOf = (carrier: Element): Lap | null => {
-  let time = 0;
+  let period = 0;
   let runs = false;
+  let time = 0;
 
   for (const { effect, playbackRate, playState } of playingOn(carrier)) {
     const timing = effect?.getComputedTiming();
 
     if (timing?.iterations === Number.POSITIVE_INFINITY && playbackRate !== 0) {
-      runs ||= playState === "running";
+      const speed = Math.abs(playbackRate);
+      const lap = Number(timing.duration) / speed;
 
-      time = Math.max(
-        time,
-        (Number(timing.duration) + Math.max(0, timing.delay ?? 0)) /
-          Math.abs(playbackRate)
-      );
+      runs ||= playState === "running";
+      period = Math.max(period, lap);
+      time = Math.max(time, lap + Math.max(0, timing.delay ?? 0) / speed);
     }
   }
 
-  return time > 0 ? { runs, time } : null;
+  return time > 0 ? { period, runs, time } : null;
 };
 
 const lookEvery = ({ runs, time }: Lap): number =>
@@ -289,7 +291,9 @@ const wakeInMiddle = (
   const spare = known.count - MAX_WAKES;
 
   if (known.at !== null) {
-    known.lag = Math.max(0, performance.now() - known.at);
+    const lag = Math.max(0, performance.now() - known.at);
+
+    known.lag = lag > MAX_LAG_MS ? known.lag : lag;
     known.at = null;
   }
 
@@ -299,7 +303,7 @@ const wakeInMiddle = (
 
   const lap = doors.seated.has(text) ? null : lapOf(carrier);
 
-  known.lap = lap?.time ?? known.lap;
+  known.lap = lap?.period ?? known.lap;
 
   if (lap === null) {
     return;
