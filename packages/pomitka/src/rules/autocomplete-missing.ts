@@ -221,11 +221,7 @@ const purposeOf = (el: Element, type: string): Purpose | null => {
 
   const known = TYPE_PURPOSES.get(type);
 
-  if (known === "tel" && countsThings(el)) {
-    return null;
-  }
-
-  if (known !== undefined) {
+  if (known !== undefined && !(known === "tel" && countsThings(el))) {
     return { pattern: OTHERS, strong: true, token: known };
   }
 

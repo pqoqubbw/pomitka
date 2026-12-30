@@ -70,6 +70,8 @@ const SPOKEN: ReadonlyMap<string, string> = new Map([["summary", "button"]]);
 
 const STATUS_ROLES: ReadonlySet<string> = new Set(["meter", "progressbar"]);
 
+const FILLED_IN = "input, select, textarea, iframe";
+
 const OPTIONAL_ROLES: ReadonlySet<string> = new Set([
   "dialog",
   "alertdialog",
@@ -587,6 +589,9 @@ const showsLater = (el: Element): boolean => {
 const isClear = (el: Element): boolean =>
   Number(getComputedStyle(el).opacity) === 0;
 
+const isUsable = (el: Element): boolean =>
+  isRendered(el) && !isUnexposed(el) && roleToCheck(el) !== null;
+
 const inFadedPanel = (el: Element): boolean => {
   if (isClear(el)) {
     return false;
@@ -598,10 +603,15 @@ const inFadedPanel = (el: Element): boolean => {
     panel = parentOf(panel);
   }
 
+  if (panel === null || el.querySelector("svg *, img") !== null) {
+    return panel !== null;
+  }
+
   return (
-    panel !== null &&
-    (el.querySelector("svg *, img") !== null ||
-      panel.querySelectorAll(FOCUSABLE).length > 1)
+    matchesOf(el, FILLED_IN) &&
+    [...panel.querySelectorAll(FOCUSABLE)].some(
+      (other) => other !== el && isUsable(other)
+    )
   );
 };
 
@@ -639,8 +649,14 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
     return OPTIONAL_ROLES.has(role) ? null : glyphNamed(el, role, named, ctx);
   }
 
-  if (isInvisible(el) && !showsLater(el) && !inFadedPanel(el)) {
-    return OPTIONAL_ROLES.has(role) ? null : asked(role, INVISIBLE_REASON);
+  if (isInvisible(el)) {
+    if (OPTIONAL_ROLES.has(role)) {
+      return null;
+    }
+
+    if (!showsLater(el) && !inFadedPanel(el)) {
+      return asked(role, INVISIBLE_REASON);
+    }
   }
 
   return unnamed(el, role, named);

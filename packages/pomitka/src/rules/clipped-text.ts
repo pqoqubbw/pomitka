@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import {
   cutAway,
   describe,
+  hasOwnText,
   isRendered,
   isUnexposed,
   styleOf,
@@ -190,23 +191,41 @@ const ownShift = (node: Element, ctx: RuleContext): Shift | null => {
   };
 };
 
+const slidBy = ({ style }: HTMLElement): boolean =>
+  /translate(?:3d|X|Y)?\(/u.test(style.transform) ||
+  !["", "none"].includes(style.translate);
+
+const isPage = (page: Element): boolean =>
+  page.clientHeight > 0 &&
+  page.scrollHeight <= page.clientHeight + SLACK &&
+  page.scrollWidth <= page.clientWidth + SLACK;
+
 const turnsPages = (node: Element, el: Element): boolean => {
-  if (!(node instanceof HTMLElement) || node.childElementCount < 2) {
+  const pages = [...node.children];
+  const [first, second] = pages;
+
+  if (
+    !(node instanceof HTMLElement) ||
+    first === undefined ||
+    second === undefined ||
+    !slidBy(node) ||
+    hasOwnText(node) ||
+    !pages.every(isPage)
+  ) {
     return false;
   }
 
-  const { transform, translate } = node.style;
+  const stacked =
+    second.getBoundingClientRect().top >=
+    first.getBoundingClientRect().bottom - SLACK;
 
-  return (
-    (transform.includes("translate") || translate !== "") &&
-    [...node.children].every((page) => {
-      const { height, width } = page.getBoundingClientRect();
+  return pages.every((page) => {
+    const { height, width } = page.getBoundingClientRect();
+    const tall = height - el.clientHeight;
+    const wide = width - el.clientWidth;
 
-      return (
-        height <= el.clientHeight + SLACK && width <= el.clientWidth + SLACK
-      );
-    })
-  );
+    return Math.max(tall, wide) <= SLACK && (stacked ? tall : wide) >= -SLACK;
+  });
 };
 
 const shiftIn = (

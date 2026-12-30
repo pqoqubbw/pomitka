@@ -584,6 +584,12 @@ const NAME: EdgeCase[] = [
     "a panel that fades in hides its text and controls together, while a lone clear field may lie over a visible one"
   ),
   edge(
+    "closed modal at opacity 0",
+    '<div style="opacity:0;pointer-events:none;position:fixed;inset:0"><div role="dialog" id="a"><button aria-label="Close"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></button><button id="b"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></button><a href="#x" id="c"></a><a href="#y">Go</a></div></div><div style="position:relative">Choose a file<div style="position:absolute;inset:0;opacity:0"><input type="file" id="d"><input type="text" style="display:none"><span tabindex="0"></span></div></div>',
+    { "#a": "none", "#b": "certain", "#c": "review", "#d": "review" },
+    "nobody opened the dialog yet, a script may still fill an empty link, and nothing else in the clear layer over the file button can be used"
+  ),
+  edge(
     "printoteka.pl icon font link that shows on hover",
     '<style>.fa-go::before{content:"\\f0a9"}a{display:block;width:80px;height:40px;opacity:0}</style><a id="a" href="#top"><i class="fa-go"></i></a><a id="b" href="#best" aria-label="Best"><i class="fa-go"></i></a>',
     { "#a": "review", "#b": "none" },

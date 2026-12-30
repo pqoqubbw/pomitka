@@ -52,6 +52,19 @@ const AUTOCOMPLETE_MISSING: readonly EdgeCase[] = [
     why: "type tel is used for its keyboard there, and nobody's phone number has one digit or sits between a minus and a plus",
   },
   {
+    expect: {
+      "#area": "review",
+      "#code": "review",
+      "#expiry": "review",
+      "#line": "review",
+      "#more": "review",
+      "#zip": "review",
+    },
+    html: '<form><input id="expiry" type="tel" maxlength="5" aria-label="Expiry date"><input id="code" type="tel" maxlength="4" aria-label="CVC"><input id="zip" type="tel" maxlength="5" aria-label="ZIP code"><input id="area" type="tel" maxlength="3" aria-label="Phone area code"><input id="line" type="tel" maxlength="4" aria-label="Phone line number"></form><div><div><input id="more" type="tel" aria-label="Phone number"></div><button>-</button><button>+</button></div>',
+    name: "short boxes with the telephone keyboard whose labels name the data",
+    why: "the label says it is a card, a postal code or a part of the person's phone number",
+  },
+  {
     expect: { "#a": "review" },
     html: '<label>Email <input id="a" type="email"></label>',
     name: "email field",
@@ -251,6 +264,34 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
       .join(""),
     name: "vertical slider one line tall (lafeltrinelli.it)",
     why: "a script moves each line into the box in turn, but not lines taller than the box or lines nothing moves",
+  },
+  {
+    expect: {
+      "#direct": "review",
+      "#hint": "review",
+      "#leftover": "review",
+      "#none": "review",
+      "#seated": "review",
+      "#tall": "review",
+    },
+    html: `${[
+      ["leftover", "transform: translate(0px, 0px)"],
+      ["none", "translate: none; transform: none"],
+      ["hint", "transform: translateZ(0)"],
+      [
+        "seated",
+        "position: absolute; top: 50%; transform: translate(0px, -50%)",
+      ],
+    ]
+      .map(
+        ([id, move]) =>
+          `<div id="${id}" style="position: relative; width: 200px; height: 60px; overflow: hidden; font: 16px/20px sans-serif"><div style="${move}">${'<p style="margin: 0">Terms apply to all orders</p>'.repeat(9)}</div></div>`
+      )
+      .join(
+        ""
+      )}<div id="direct" style="width: 200px; height: 20px; overflow: hidden; font: 16px/20px sans-serif"><div style="transform: translate(0px, 0px)">Terms apply<br>to all orders<br>and more<br>words here</div></div><div id="tall" style="width: 200px; height: 20px; overflow: hidden; font: 16px/20px sans-serif"><div style="transform: translate3d(0px, -20px, 0px)">${'<p style="margin: 0; height: 20px">Free delivery on every order over fifty euros now</p>'.repeat(3)}</div></div>`,
+    name: "cut text in a box that a script once moved",
+    why: "only a track whose pages each fill the box and hold their own text shows them one at a time",
   },
   {
     expect: { "#a": "none", "#b": "none", "#c": "review" },

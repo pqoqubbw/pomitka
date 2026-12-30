@@ -315,7 +315,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A transparent slide parked a fraction of a pixel short of its own size no longer turns the contrast of the visible slide into a question.
 - A title over a photo says so, also when the frame of the photo draws a placeholder under it.
 - `clipped-text` no longer asks about a vertical slider that shows one line at a time.
-- `autocomplete-missing` no longer takes a quantity field or a box for a one-time code for a phone number.
+- `autocomplete-missing` no longer takes a quantity field or a box for a one-time code for a phone number, and it suggests `cc-csc`, `cc-exp` or `postal-code` for a short field with the telephone keyboard whose label says so.
 - Text beside the page box, on a page wider than the screen, gets a sure answer when the page background is a photo that never shows behind it.
 - A control without a name inside a closed panel at opacity 0 is a sure failure now, since screen readers reach it there too.
 
