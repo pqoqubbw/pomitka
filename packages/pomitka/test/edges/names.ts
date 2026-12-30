@@ -231,8 +231,8 @@ const LABEL_IN_NAME: EdgeCase[] = [
   ),
   edge(
     "link that wraps at the bottom of an app shell whose page scrolls",
-    '<div style="height:200px;overflow:hidden;display:flex"><div style="flex:1;overflow-y:auto"><div style="height:180px"></div><p style="margin:0;width:110px;font:16px/20px Arial"><a id="a" href="/p" aria-label="Learn about our offer">Compare pricing plans</a></p><div style="height:400px"></div></div></div>',
-    { "#a": "certain" },
+    '<div style="height:200px;overflow:hidden;display:flex"><div style="flex:1;overflow-y:auto"><div style="height:180px"></div><p style="margin:0;width:110px;font:16px/20px Arial"><a id="a" href="/p" aria-label="Learn about our offer">Compare pricing plans</a></p><div style="height:400px"></div></div></div><div style="height:200px;overflow:hidden;display:flex"><div style="flex:1;overflow-y:scroll"><div style="height:180px"></div><p style="margin:0;width:110px;font:16px/20px Arial"><a id="b" href="/p" aria-label="Learn about our offer">Compare pricing plans</a></p><div style="height:400px"></div></div></div>',
+    { "#a": "certain", "#b": "certain" },
     "scrolling shows the second line, so the shell does not cut the label"
   ),
   edge(
