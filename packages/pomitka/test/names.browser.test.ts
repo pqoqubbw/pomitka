@@ -77,6 +77,9 @@ const NESTING = `
     <a href="#c" data-expect="nested:review">go <span tabindex="0"></span></a>
     <a href="#d" data-expect="nested:review">go <button tabindex="-1">x</button></a>
     <button data-expect="nested:review">go <span role="checkbox"></span></button>
+    <button aria-label="menu"><svg width="16" height="16"><line x2="16" tabindex="-1" /></svg></button>
+    <button aria-label="zoom" data-expect="nested:review"><svg width="16" height="16"><g role="button" tabindex="-1"><rect width="8" height="8" /></g></svg></button>
+    <button aria-label="map" data-expect="nested:certain"><svg width="16" height="16"><g tabindex="0"><rect width="8" height="8" /></g></svg></button>
     <p role="checkbox" aria-checked="false" tabindex="0" data-expect="nested:certain">agree to <a href="#terms">terms</a></p>
     <ul role="tablist"><li role="tab" data-expect="nested:certain"><a href="#t1">Tab 1</a></li></ul>
     <span role="img" aria-label="art" data-expect="nested:certain">art <a href="#art">link</a></span>

@@ -19058,12 +19058,14 @@ const crossOf = (a: DOMRect, b: DOMRect): DOMRect => {
 
 const farFromView = (el: Element, { reason }: Finding): boolean => {
   const words = wordsRect(el);
+  const stop = reachStop(el, words, true);
 
   return (
-    outOfReach(el, words, true) &&
+    stop !== null &&
     (parkedAway(el) ||
       (reason === COVERED_REASON &&
         (LAST.blocker === null ||
+          stop === DOC.documentElement(document) ||
           outOfReach(
             LAST.blocker,
             crossOf(LAST.blocker.getBoundingClientRect(), words),

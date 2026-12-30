@@ -27,6 +27,7 @@ import {
 } from "./el";
 import { epochMemo, indexIn, inEpoch, sliceIn } from "./epoch";
 import {
+  scrollsNow,
   dropsOf,
   areaOfPseudo,
   filterSpill,
@@ -1007,13 +1008,9 @@ const glazesOf = (host: Element, ctx: RuleContext): Glaze[] => {
     : fores.map((fore) => ({ by, el: host, fore }));
 };
 
-const canScroll = (el: Element): boolean =>
-  el.scrollHeight > el.clientHeight + SLACK ||
-  el.scrollWidth > el.clientWidth + SLACK;
-
 const insideRest = (el: Element): boolean => {
   for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
-    if (!viewportFlow(at) && scrolls(getComputedStyle(at)) && canScroll(at)) {
+    if (!viewportFlow(at) && scrollsNow(at, getComputedStyle(at))) {
       return false;
     }
   }
@@ -4970,10 +4967,7 @@ const innerScroller = (el: Element, pin: Element): Element | null => {
       return null;
     }
 
-    if (
-      scrolls(getComputedStyle(at)) &&
-      (at.scrollHeight > at.clientHeight || at.scrollWidth > at.clientWidth)
-    ) {
+    if (scrollsNow(at, getComputedStyle(at))) {
       return at;
     }
   }
@@ -5125,9 +5119,7 @@ const meetIn = (
 };
 
 const panned = (el: Element, s: CSSStyleDeclaration): boolean =>
-  (scrolls(s) &&
-    !viewportFlow(el) &&
-    (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth)) ||
+  (scrollsNow(el, s) && !viewportFlow(el)) ||
   el.scrollTop !== 0 ||
   el.scrollLeft !== 0;
 
@@ -5445,12 +5437,16 @@ const islandAround = (el: Element, index: Index): Island => {
   return at;
 };
 
+const pansAcross = (scroller: Element): boolean =>
+  SCROLLING.has(getComputedStyle(scroller).overflowX) &&
+  scroller.scrollWidth > scroller.clientWidth;
+
 const laneIn = (scroller: Element, text: DOMRect): DOMRect => {
   const box = scroller.getBoundingClientRect();
   const left = Math.max(box.left, text.left);
   const right = Math.min(box.right, text.right);
 
-  return scroller.scrollWidth > scroller.clientWidth || right <= left
+  return pansAcross(scroller) || right <= left
     ? box
     : new DOMRect(left, box.top, right - left, box.height);
 };
@@ -5779,10 +5775,7 @@ const unscrolled = (el: Element, text: DOMRect): Box | null => {
     }
   }
 
-  const held =
-    scrolls(getComputedStyle(el)) &&
-    !viewportFlow(el) &&
-    (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth);
+  const held = scrollsNow(el, getComputedStyle(el)) && !viewportFlow(el);
 
   return shift(boxOf(held ? el.getBoundingClientRect() : text), x, y);
 };
@@ -7902,30 +7895,64 @@ const passesOn = (
   );
 };
 
+const roomsOf = (chain: readonly Element[], ctx: RuleContext): Room[] =>
+  chain.map((scroller) => {
+    const { overflowX, overflowY } = getComputedStyle(scroller);
+    const { box, x, y } = sliced(ctx, "cover:rooms", scroller, () =>
+      roomOf(scroller)
+    );
+
+    return {
+      box,
+      x: SCROLLING.has(overflowX) ? x : [0, 0],
+      y: SCROLLING.has(overflowY) ? y : [0, 0],
+    };
+  });
+
+const fastened = ({ x, y }: Room): boolean => x[0] === x[1] && y[0] === y[1];
+
 const scrollsClear = (
   node: Element,
   el: Element,
   text: DOMRect,
-  scroller: Element,
+  chain: readonly Element[],
   index: Index,
   ctx: RuleContext
 ): boolean => {
+  const scroller = chain.at(-1);
+  const rooms = roomsOf(chain, ctx);
+  const room = rooms.pop();
+
+  if (
+    scroller === undefined ||
+    room === undefined ||
+    !rooms.every(fastened) ||
+    chain.some((at) => at.contains(node) || node.contains(at))
+  ) {
+    return false;
+  }
+
   const s = getComputedStyle(scroller);
-  const room = sliced(ctx, "cover:rooms", scroller, () => roomOf(scroller));
-  const { box } = room;
+  const boxes = [room, ...rooms].map(({ box }) => box);
   const cover = node.getBoundingClientRect();
   const x: Way = {
     end: text.right,
     from: text.left,
-    room: SCROLLING.has(s.overflowX) ? room.x : [0, 0],
+    room: room.x,
   };
   const y: Way = {
     end: text.bottom,
     from: text.top,
-    room: SCROLLING.has(s.overflowY) ? room.y : [0, 0],
+    room: room.y,
   };
-  const across = [box.left, box.right] as const;
-  const down = [box.top, box.bottom] as const;
+  const across = [
+    Math.max(...boxes.map((box) => box.left)),
+    Math.min(...boxes.map((box) => box.right)),
+  ] as const;
+  const down = [
+    Math.max(...boxes.map((box) => box.top)),
+    Math.min(...boxes.map((box) => box.bottom)),
+  ] as const;
 
   return (
     !flipsDown(s) &&
@@ -7934,8 +7961,6 @@ const scrollsClear = (
     standsIn(y.room, y, down) !== null &&
     (passesOn(x, across, [cover.left, cover.right]) ||
       passesOn(y, down, [cover.top, cover.bottom])) &&
-    !scroller.contains(node) &&
-    !node.contains(scroller) &&
     paintsAbove(node, el) &&
     still(node, index)
   );
@@ -8116,7 +8141,6 @@ const overlappedOn = (
     reach = carriedBy(scroller, el, reach, ctx);
 
     const behind = behindScreen(scroller);
-    const rides = level === chain.length - 1;
 
     if (
       scroller !== null &&
@@ -8127,11 +8151,10 @@ const overlappedOn = (
         place: inIsland(rect, outer, ctx),
         near: inIsland(rect, outer, ctx),
         harmless: (node, style, shadow, away, spill, at) =>
-          (rides &&
-            !shadow &&
+          (!shadow &&
             spill === undefined &&
             style.content === "normal" &&
-            scrollsClear(node, el, rect, scroller, index, ctx)) ||
+            scrollsClear(node, el, rect, chain.slice(level), index, ctx)) ||
           harmless?.(node, style, shadow, away, spill, at) === true ||
           behind(node, style),
         kin,

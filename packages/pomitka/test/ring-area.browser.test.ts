@@ -296,6 +296,80 @@ describe("the area a ring goes around", () => {
     ]).toStrictEqual([null, el]);
   });
 
+  it.each([
+    ["a centered dialog", "translate: -50% -50%"],
+    ["a dialog lifted by a transform", "transform: translate(-50%, -50%)"],
+  ])("rows scrolled out of %s have no ring", async (_, move) => {
+    document.body.innerHTML = `${STYLE}
+      <div id="dialog" style="position: fixed; left: 200px; top: 200px; ${move}; width: 200px; height: 200px; overflow-y: auto">
+        <div style="height: 60px" id="first">First</div>
+        <div style="height: 120px">Middle</div>
+        <div style="height: 60px" id="cut">Cut</div>
+        <div style="height: 60px" id="last">Last</div>
+      </div>`;
+
+    const overlay = mount();
+    const rows = ["first", "cut", "last"].map(byId);
+    const seen = (): (string | null)[] =>
+      [80, 110, 190, 270, 290, 330, 370].map(
+        (y) => overlay.pick(200, y)?.id ?? null
+      );
+    const shows = async (want: (string | null)[]): Promise<boolean> =>
+      await until(() => seen().join(",") === want.join(","));
+
+    overlay.setShown(rows.map((el) => shownOf(el, MIXED)));
+
+    await expect(
+      shows([null, "first", null, null, "cut", null, null])
+    ).resolves.toBe(true);
+
+    byId("dialog").scrollTop = 100;
+
+    await expect(
+      shows([null, null, "cut", "last", "last", null, null])
+    ).resolves.toBe(true);
+  });
+
+  it("a chip cut off by a scroller takes no clicks from the page around it", async () => {
+    document.body.innerHTML = `${STYLE}
+      <div id="list" style="margin: 60px 40px 0; width: 200px; height: 150px; overflow-y: auto">
+        ${["one", "two", "three", "four", "five"].map((id) => `<div id="${id}" style="height: 80px">${id}</div>`).join("")}
+      </div>
+      <div style="height: 600px">Page</div>`;
+
+    const overlay = mount();
+    const list = byId("list");
+
+    const spots = (from: number, to: number): string[] => {
+      const found = new Set<string>();
+
+      for (let y = from; y < to; y += 6) {
+        for (let x = 2; x < 280; x += 6) {
+          found.add(overlay.chipBox(x, y)?.el.id ?? "");
+        }
+      }
+
+      return [...found].filter((id) => id !== "");
+    };
+
+    overlay.setShown([...list.children].map((el) => shownOf(el, MIXED)));
+
+    await expect(until(() => spots(60, 210).includes("one"))).resolves.toBe(
+      true
+    );
+
+    await calm();
+    expect(spots(216, 600)).toStrictEqual([]);
+
+    list.scrollTop = 250;
+
+    await expect(until(() => spots(60, 210).includes("five"))).resolves.toBe(
+      true
+    );
+
+    expect(spots(0, 54)).toStrictEqual([]);
+  });
+
   it("a wrapped link is rung and picked line by line", async () => {
     document.body.innerHTML = `${STYLE}<p class="wrap">Most of the text <a href="#a" id="link">climate<br>models</a> and more words.</p>`;
 

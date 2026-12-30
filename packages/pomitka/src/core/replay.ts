@@ -1105,14 +1105,11 @@ const raised = (el: Element): boolean => {
   }
 };
 
-const scrolls = (el: Element, style: CSSStyleDeclaration): boolean => {
-  const range =
-    el.scrollHeight > el.clientHeight + 1 ||
-    el.scrollWidth > el.clientWidth + 1;
-  const free = SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY);
-
-  return (range && free) || el.scrollTop !== 0 || el.scrollLeft !== 0;
-};
+const scrolls = (el: Element, style: CSSStyleDeclaration): boolean =>
+  (SCROLLING.has(style.overflowY) && el.scrollHeight > el.clientHeight + 1) ||
+  (SCROLLING.has(style.overflowX) && el.scrollWidth > el.clientWidth + 1) ||
+  el.scrollTop !== 0 ||
+  el.scrollLeft !== 0;
 
 const drags = (el: Element, style: CSSStyleDeclaration): boolean =>
   raised(el) || (!portal(el) && scrolls(el, style));
@@ -8621,7 +8618,9 @@ const laneOf = ({ area, scope }: Scene, box: Box): Box => {
   const left = Math.max(box.left, area.left);
   const right = Math.min(box.left + box.width, area.left + area.width);
 
-  return scope.scrollWidth > scope.clientWidth || right <= left
+  return (SCROLLING.has(getComputedStyle(scope).overflowX) &&
+    scope.scrollWidth > scope.clientWidth) ||
+    right <= left
     ? box
     : { height: box.height, left, top: box.top, width: right - left };
 };

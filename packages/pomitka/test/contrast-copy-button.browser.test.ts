@@ -64,6 +64,23 @@ describe("code that scrolls under a copy button", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("looks through a wrapper that could scroll but has no room to", async () => {
+    document.body.innerHTML = block(
+      `${TOKENS}${GAP}\n`.repeat(20),
+      "width: 40px"
+    )
+      .replace(
+        '<div style="overflow: auto; height: 200px">',
+        '<div style="overflow: auto; height: 200px"><div style="overflow: auto; height: 200px">'
+      )
+      .replace("</pre></div>", "</pre></div></div>");
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("keeps the answers after the code scrolls", async () => {
     document.body.innerHTML = block(TOKENS + GAP, "width: 40px");
     document.querySelector("pre")?.parentElement?.scrollTo(100, 0);

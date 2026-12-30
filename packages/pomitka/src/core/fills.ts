@@ -7255,6 +7255,7 @@ export {
   pulsesIn,
   wordless,
   same,
+  scrollsNow,
   SHADOW_SPLIT,
   staysAside,
   sweptPseudo,

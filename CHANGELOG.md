@@ -255,6 +255,11 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Text in a popover or dialog whose only filter is `drop-shadow()` is now judged against that popover's own fill. The contrast check used to ask whether the page behind it could show through.
 - Long code under a "Copy" button is now judged where the reader can scroll it clear of the button. The contrast check used to ask about every line, and still asks about text no scroll can move out from under the button.
 - When a page has two or more pane splitters that take focus, the toolbar name check asks about each one without a name. WAI-ARIA 1.2 advises a name on each, and the shadcn/ui resizable handle ships without one.
+- Text over a page photo is now judged when its box cuts wide content with `overflow-x: hidden` but never scrolls. The contrast check used to ask about each line, for example 18 times in the phone outline on reka-ui.com.
+- Rows of a closed menu that waits above the screen no longer get contrast questions when their hidden part crosses the page.
+- Rings of rows scrolled out of a dialog moved by `transform` are no longer drawn over the page. A half visible row gets a ring around its visible part.
+- A chip that a scrolling list cuts off no longer takes clicks meant for the page next to that list.
+- A button whose icon has shapes with `tabindex="-1"` no longer gets a question about nested interactive content. Motion libraries put that attribute on every line of an animated icon.
 
 ## 0.0.4 (2026-12-26)
 
