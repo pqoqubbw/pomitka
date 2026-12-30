@@ -6113,7 +6113,7 @@ const pollFor = (scene: Scene): void => {
 const liftable = (node: Node, scene: Scene): boolean =>
   scene.frame === null &&
   !tilted(node.style) &&
-  node.style.display !== "inline";
+  (node.style.display !== "inline" || node.el.getClientRects().length === 1);
 
 const lifterOf =
   (node: Node, scene: Scene, facts: Facts) =>

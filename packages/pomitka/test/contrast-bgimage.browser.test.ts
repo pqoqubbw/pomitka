@@ -199,6 +199,11 @@ const loaded = async (url: string): Promise<void> => {
   await probe.decode();
 };
 
+const ICON = noise(215, 250, [10, 5]);
+
+const iconLink = (color: string, icon: string, attrs: string): string =>
+  `<p style="margin: 0; width: 200px"><a href="#go" ${attrs} style="padding-left: 20px; color: ${color}; background: ${picture(ICON, icon)}">Affiliation</a></p>`;
+
 describe("contrast over a background image the page may read", () => {
   let engine: Engine | null = null;
 
@@ -254,6 +259,18 @@ describe("contrast over a background image the page may read", () => {
       ${boxed("ends", `${picture(CAPPED, "no-repeat -580px 100%")} rgb(255, 255, 255)`, INK, "")}
       ${boxed("starts", `${picture(CAPPED, "no-repeat 56.5px 100%")} rgb(255, 255, 255)`, INK, "")}
       ${boxed("lined", `${picture(EDGED, "no-repeat 60px 0")} rgb(0, 0, 0)`, WHITE, "contrast:review")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads the icon in the background of an inline link by its place beside the words (cisceboard.org)", async () => {
+    document.body.innerHTML = `<section style="font: 16px/32px sans-serif; background: linear-gradient(rgb(20, 20, 20), rgb(50, 50, 50))">
+      ${iconLink(WHITE, "no-repeat 0 6px", 'data-expect-webkit="contrast:review"')}
+      ${iconLink("rgb(90, 90, 90)", "no-repeat 0 6px", 'data-expect="contrast:certain" data-expect-webkit="contrast:review"')}
+      ${iconLink(WHITE, "no-repeat 24px 0 / 40px 40px", 'data-expect="contrast:review"')}
     </section>`;
 
     engine = await audit("aa", [contrast]);

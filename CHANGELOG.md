@@ -338,6 +338,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `link-in-text` no longer skips a whole page because the class of its main part says `no-breadcrumbs`, as on doctoralia.cl.
 - `contrast` keeps quiet about the second panel of a closed drawer that is parked off the screen, as on testsieger.de. It used to ask when a fixed bar appeared on scroll.
 - Text in a ticker that moves in one long run is checked like text in an endless one. Pages built with jQuery Marquee got a question for every line, one of them 1,025.
+- An icon in the background of an inline link no longer leaves the link undecided when the page behind it has a gradient or a picture.
 
 ## 0.0.4 (2026-12-26)
 
