@@ -1024,7 +1024,7 @@ const BUILT: readonly {
     name: "white line over a ::before fill whose containing block lies outside the overflow clip around its host",
   },
   {
-    html: `<style>.oracle-pane::before{content:"";position:absolute;inset:0;background:#111}</style><div style="position:relative;height:100%;background:#fff"><div style="position:relative;overflow:hidden;height:20px"><div class="oracle-pane"></div></div><p data-want="certain" style="${TEXT}position:relative;margin:24px;color:#fff">Clipped pane leaves it bare</p></div>`,
+    html: `<style>.oracle-pane::before{content:"";position:absolute;inset:0;background:#111}</style><div style="position:relative;height:100%;background:#fff"><div style="position:relative;overflow:hidden;height:20px"><div class="oracle-pane"></div></div><p data-want="certain" style="${TEXT}position:relative;margin:24px;color:#fefefe">Clipped pane leaves it bare</p></div>`,
     name: "white line beside a ::before fill clipped by its positioned containing block",
   },
   {
@@ -1402,7 +1402,7 @@ const BUILT: readonly {
   {
     html: over(
       `<div style="position:relative;height:40px;overflow:hidden"><div style="position:absolute;left:0;right:0;top:0;height:400px;background:#111"></div></div>`,
-      line("certain", "Under a panel its parent clips")
+      line("certain", "Under a panel its parent clips", "#fefefe")
     ),
     name: "text under an absolute panel that its positioned parent clips",
   },
