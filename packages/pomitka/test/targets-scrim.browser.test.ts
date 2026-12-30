@@ -11,6 +11,8 @@ const DOTS = ["Pink", "Navy"]
   )
   .join("");
 
+const DOT_COUNT = 2;
+
 const PAGE = `<p>Pick a color for the case before you add it to the cart.</p><div class="dots" style="display: flex; gap: 2px">${DOTS}</div>`;
 
 const SCRIM = "position: fixed; inset: 0; background: rgb(0 0 0 / 60%)";
@@ -111,6 +113,35 @@ describe("small targets behind a scrim", () => {
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     }
   );
+
+  it.each([
+    ["a clip path", "clip-path: inset(0 0 100% 0)", SCRIM],
+    [
+      "a clip rectangle",
+      "position: absolute; width: 1px; height: 1px; clip: rect(0, 0, 0, 0)",
+      SCRIM,
+    ],
+    [
+      "round corners",
+      "position: fixed; inset: 0; border-radius: 400px; overflow: hidden; pointer-events: none",
+      `${SCRIM}; position: absolute; pointer-events: auto`,
+    ],
+  ])(
+    "reports small buttons beside a shade that %s of its wrapper cuts",
+    async (_name, wrapper, shade) => {
+      document.body.innerHTML = `${PAGE}<nav style="${wrapper}"><div style="${shade}"></div></nav>`;
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toHaveLength(DOT_COUNT);
+    }
+  );
+
+  it("waits behind a shade in a wrapper that hides its overflow", async () => {
+    document.body.innerHTML = `${PAGE}<main style="overflow: hidden; height: 40px"><div style="${SCRIM}"></div></main>`;
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 
   it("waits behind a shade inside a wrapper that lets clicks through", async () => {
     document.body.innerHTML = `${PAGE}<div style="position: fixed; inset: 0; pointer-events: none"><div style="${SCRIM}; position: absolute; pointer-events: auto"></div></div>`;

@@ -250,6 +250,13 @@ const CASES: Readonly<Record<string, readonly [name: string, html: string][]>> =
         installments({ names: "[before-start]" }, "#333", UNSURE),
       ],
       [
+        "asks when an item spans back past the first column",
+        installments({}, "#333", UNSURE).replace(
+          "</div>",
+          '<i style="grid-area: 1 / span 1 / auto / 1"></i></div>'
+        ),
+      ],
+      [
         "asks when the icon spans into the column of the text",
         installments({ area: "1 / before / span 2 / second" }, "#333", UNSURE),
       ],

@@ -4,7 +4,9 @@ import { holdRechecks } from "./later";
 
 type Ground = {
   held: (() => void) | null;
+  last: number;
   left: number;
+  room: number;
   seen: WeakSet<Element>;
   since: number | null;
   size: string;
@@ -19,6 +21,8 @@ const QUIET_MS = 200;
 const LONGEST_MS = 1000;
 
 const HOLDS = 4;
+
+const ROOM = 64;
 
 const GROUNDS = new WeakMap<RuleContext, Grounds>();
 
@@ -62,6 +66,11 @@ const resized = (
 
   const now = performance.now();
 
+  if (now - ground.last > LONGEST_MS) {
+    ground.left = HOLDS;
+  }
+
+  ground.last = now;
   ground.size = size;
   ground.since ??= now;
 
@@ -111,11 +120,29 @@ const groundsOf = (ctx: RuleContext): Grounds => {
   return grounds;
 };
 
+const prune = (ground: Ground): void => {
+  for (const ref of ground.texts) {
+    const text = ref.deref();
+
+    if (text?.isConnected !== true) {
+      ground.texts.delete(ref);
+
+      if (text !== undefined) {
+        ground.seen.delete(text);
+      }
+    }
+  }
+
+  ground.room = Math.max(ROOM, ground.texts.size * 2);
+};
+
 const wakeOnSwell = (box: Element, text: Element, ctx: RuleContext): void => {
   const { known, observer } = groundsOf(ctx);
   const ground = known.get(box) ?? {
     held: null,
+    last: 0,
     left: HOLDS,
+    room: ROOM,
     seen: new WeakSet(),
     since: null,
     size: sizeOf(box),
@@ -126,6 +153,10 @@ const wakeOnSwell = (box: Element, text: Element, ctx: RuleContext): void => {
   if (!known.has(box)) {
     known.set(box, ground);
     observer.observe(box);
+  }
+
+  if (ground.texts.size >= ground.room) {
+    prune(ground);
   }
 
   if (!ground.seen.has(text)) {

@@ -7019,6 +7019,44 @@ const stopsTaps = (el: Element, ctx: RuleContext): boolean => {
 
 const PAINT_HELD = /content|paint|strict/u;
 
+const clipsTaps = (s: CSSStyleDeclaration): boolean =>
+  s.clipPath !== "none" || s.getPropertyValue("clip") !== "auto";
+
+const holdsPaint = (s: CSSStyleDeclaration): boolean =>
+  s.overflowX !== "visible" ||
+  s.overflowY !== "visible" ||
+  PAINT_HELD.test(s.contain) ||
+  s.contentVisibility === "auto";
+
+const showsView = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  !holdsPaint(s) ||
+  (s.borderRadius === "0px" && coversView(el.getBoundingClientRect(), ctx));
+
+const heldOpen = (layer: Element, ctx: RuleContext): boolean => {
+  const roots = new Set<Element>([
+    DOC.documentElement(document),
+    DOC.body(document),
+  ]);
+  let free = freeOf("", getComputedStyle(layer));
+
+  return upTo(layer, null)
+    .slice(1)
+    .every((at) => {
+      const s = getComputedStyle(at);
+      const left = freed(free, s);
+
+      free = freeOf(left, s);
+
+      return (
+        !clipsTaps(s) && (roots.has(at) || left !== "" || showsView(at, s, ctx))
+      );
+    });
+};
+
 const shutsTaps = (layer: Element, ctx: RuleContext): boolean => {
   const inside = layer.querySelectorAll("*");
 
@@ -7031,18 +7069,10 @@ const shutsTaps = (layer: Element, ctx: RuleContext): boolean => {
         upTo(el, layer).every((at) => {
           const s = getComputedStyle(at);
 
-          return (
-            s.clipPath === "none" &&
-            s.getPropertyValue("clip") === "auto" &&
-            (at === el ||
-              (s.overflowX === "visible" &&
-                s.overflowY === "visible" &&
-                !PAINT_HELD.test(s.contain) &&
-                s.contentVisibility !== "auto") ||
-              coversView(at.getBoundingClientRect(), ctx))
-          );
+          return !clipsTaps(s) && (at === el || showsView(at, s, ctx));
         })
-    )
+    ) &&
+    heldOpen(layer, ctx)
   );
 };
 

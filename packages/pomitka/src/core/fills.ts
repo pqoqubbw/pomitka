@@ -3601,9 +3601,16 @@ const COUNTED_BACK = /^-\d/u;
 
 const WHOLE_LINE = /^\d+$/u;
 
+const spansBack = (start: string, end: string): boolean =>
+  start.startsWith("span ") &&
+  end !== "auto" &&
+  !end.startsWith("span ") &&
+  !(Number(end) > Number(start.slice(5)));
+
 const reachesBack = (start: string, end: string): boolean =>
-  (COUNTED_BACK.test(start) || COUNTED_BACK.test(end)) &&
-  !(WHOLE_LINE.test(start) && end === "-1");
+  spansBack(start, end) ||
+  ((COUNTED_BACK.test(start) || COUNTED_BACK.test(end)) &&
+    !(WHOLE_LINE.test(start) && end === "-1"));
 
 const countsBack = (style: CSSStyleDeclaration): boolean =>
   reachesBack(style.gridRowStart, style.gridRowEnd) ||
@@ -3703,7 +3710,10 @@ const gridRect = (
     grid.writingMode !== "horizontal-tb" ||
     [grid.columnGap, grid.rowGap].some((gap) => gap.endsWith("%")) ||
     scrollsNow(host, grid) ||
-    [...host.children].some((kid) => countsBack(getComputedStyle(kid))) ||
+    [
+      ...[...host.children].map((kid) => getComputedStyle(kid)),
+      ...PSEUDOS.map((pseudo) => getComputedStyle(host, pseudo)),
+    ].some(countsBack) ||
     !leadsFrom(
       grid.justifyContent,
       columns,

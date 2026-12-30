@@ -1305,7 +1305,21 @@ const PANEL = '[role="tabpanel" i]';
 const inPanelOf = (el: Element, tab: Element): boolean => {
   const panel = closestOf(el, PANEL);
 
-  return panel !== null && panel !== tab && tab.contains(panel);
+  if (panel === null || panel === tab || !tab.contains(panel)) {
+    return false;
+  }
+
+  const box = panel.getBoundingClientRect();
+  const { height, width, x, y } = el.getBoundingClientRect();
+  const [across, down] = [x + width / 2, y + height / 2];
+  const reach = AA_SIZE / 2;
+
+  return (
+    across - reach >= box.left &&
+    across + reach <= box.right &&
+    down - reach >= box.top &&
+    down + reach <= box.bottom
+  );
 };
 
 const around = (t: Entry, other: Entry): boolean =>

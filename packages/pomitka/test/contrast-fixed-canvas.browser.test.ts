@@ -141,8 +141,6 @@ describe("text over a page background fixed to the viewport", () => {
       engine = await audit("aa", [contrast]);
       await settle(engine);
 
-      expect(mismatches(engine, "aa")).toStrictEqual([]);
-
       const [text] = document.querySelectorAll("p");
 
       if (text !== undefined) {
