@@ -2119,6 +2119,11 @@ const dipOf = (host: Element, style: CSSStyleDeclaration): number =>
     ? leadingNumber(getComputedStyle(host).fontSize) * DESCENT
     : 0;
 
+const sinkOf = (host: Element, style: CSSStyleDeclaration): number =>
+  style.content === '""' && style.display === "inline-block"
+    ? dipOf(host, style) + Math.min(0, leadingNumber(style.marginBottom))
+    : 0;
+
 const trailsLine = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -2158,7 +2163,7 @@ const trailsLine = (
     near >= -SLACK &&
     ((after
       ? out.top + y >= -lift - SLACK
-      : out.bottom + y <= height + SLACK) ||
+      : out.bottom + y <= height + sinkOf(host, style) + SLACK) ||
       sharesOnlyLine(
         host,
         textOnLeft,

@@ -94,7 +94,7 @@ import type { Snap, Tiles } from "./frames";
 import { rootsBackdrop, sheeted, underRoot } from "./glass";
 import { SOLID, inkCells, typeOf } from "./glyphs";
 import type { Type } from "./glyphs";
-import { gradientHull, opaqueGradient } from "./hull";
+import { gradientHull, opaqueGradient, stripeAcross } from "./hull";
 import { initialOf } from "./initial";
 import { inkRects, inksMeet, lettersMeet } from "./ink";
 import { PSEUDOS, SIDES, SCROLLING, GRADIENTS } from "./keywords";
@@ -4691,12 +4691,13 @@ const keepsLengths = ({
 const thinLine = (
   scene: Scene,
   el: Element,
-  style: CSSStyleDeclaration
+  style: CSSStyleDeclaration,
+  height: number
 ): boolean =>
   style.position === "absolute" &&
   wordless(style) &&
   style.height.endsWith("px") &&
-  sizeOfPseudo(style)[1] <=
+  height <=
     Math.min(
       LINE_MAX,
       Math.max(
@@ -4714,20 +4715,30 @@ const thinLine = (
 const middleOf = ({ height, left, top, width }: DOMRect): DOMRect =>
   new DOMRect(left, top + height / 4, width, height / 2);
 
+const unframed = (style: CSSStyleDeclaration): boolean =>
+  [style.borderTopWidth, style.borderBottomWidth].every(
+    (width) => leadingNumber(width) === 0
+  );
+
 const strikesOut = (
   scene: Scene,
   { el, group }: Node,
   { last, style }: { last: boolean; style: CSSStyleDeclaration }
 ): boolean => {
+  const whole = pseudoBox(blockOf(el, "absolute"), style);
+  const stripe = unframed(style) ? stripeAcross(style, whole.height) : null;
+  const box =
+    stripe === null
+      ? whole
+      : new DOMRect(whole.x, whole.y + stripe.top, whole.width, stripe.height);
+
   if (
-    !thinLine(scene, el, style) ||
+    !thinLine(scene, el, style, box.height) ||
     (group && !scene.inChain.has(el)) ||
     !foreAbove(el, { last, style }, scene.el)
   ) {
     return false;
   }
-
-  const box = pseudoBox(blockOf(el, "absolute"), style);
 
   if (!linesOf(scene.el).some((line) => meets(box, middleOf(line)))) {
     return false;

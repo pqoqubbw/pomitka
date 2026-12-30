@@ -141,6 +141,22 @@ const CASES: Readonly<Record<string, readonly [name: string, html: string][]>> =
         price("height: 1px; background: #000", "#444", PASSES_IN_REPLAY),
       ],
       [
+        "reads a line drawn with a gradient the same way (sskamo.co.jp)",
+        price(
+          "height: 100%; top: 0; background: linear-gradient(rgba(0, 0, 0, 0) 47%, gray 47%, gray 52%, rgba(0, 0, 0, 0) 52%)",
+          "#444",
+          PASSES_IN_REPLAY
+        ),
+      ],
+      [
+        "asks about a gradient bar as thick as the digits",
+        price(
+          "height: 100%; top: 0; background: linear-gradient(rgba(0, 0, 0, 0) 30%, gray 30%, gray 70%, rgba(0, 0, 0, 0) 70%)",
+          "#444",
+          UNSURE
+        ),
+      ],
+      [
         "reads a slanted line the same way",
         price(
           "height: 2px; background: #e00; transform: rotate(-10deg)",

@@ -117,6 +117,20 @@ describe("contrast of text beside decoration that never reaches it", () => {
     document.body.innerHTML = "";
   });
 
+  it("a play mark set a little below the baseline stays in its line, one dropped further may reach the next (lrt.lt)", async () => {
+    await expect(
+      verdicts(
+        `h3 { width: 200px; margin: 0 0 40px; font: 700 18px/20px Arial; }
+        h3::before { content: ""; display: inline-block; position: relative; top: 3px; width: 18px; height: 18px; margin-right: 6px; background: #4258ff; }
+        .far::before { top: 9px; }
+        .sunk::before { margin-bottom: -3px; }`,
+        `<h3><a id="near">A long headline that takes three lines</a></h3>
+        <h3 class="far"><a id="far">A long headline that takes three lines</a></h3>
+        <h3 class="sunk"><a id="sunk">A long headline that takes three lines</a></h3>`
+      )
+    ).resolves.toStrictEqual({ far: "review", near: "pass", sunk: "review" });
+  });
+
   it("a legend dash raised above its line leaves the label alone, one pushed down or sideways may not", async () => {
     await expect(
       verdicts(
