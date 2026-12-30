@@ -214,6 +214,7 @@ import {
 import { recheckIn, recheckLater, recheckQuietly } from "../core/later";
 import {
   GRADIENT_CALL,
+  GRADIENT_SETUP,
   argsOfList,
   cycled,
   boxIn,
@@ -783,19 +784,22 @@ const flatStop = (raw: string): Rgba | null => {
 };
 
 const flatGradient = (layer: string): Rgba | null => {
-  const [inner] = linearLayers(layer.trim()) ?? [];
+  const image = layer.trim();
+  const inner =
+    linearLayers(image)?.[0] ?? GRADIENT_CALL.exec(image)?.groups?.inner;
 
   if (inner === undefined) {
     return null;
   }
 
   const args = argsOfList(inner);
-  const stops = flatStop(args[0] ?? "") === null ? args.slice(1) : args;
+  const stops = GRADIENT_SETUP.test((args[0] ?? "").trim())
+    ? args.slice(1)
+    : args;
   const colors = stops.map(flatStop);
   const [first] = colors;
 
-  return colors.length >= 2 &&
-    first !== undefined &&
+  return first !== undefined &&
     first !== null &&
     colors.every((color) => color !== null && same(color, first))
     ? first

@@ -325,6 +325,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `hidden-focus` no longer takes a closed sidebar parked beside the page for an open dialog. Its buttons are sure failures when Tab reaches them there.
 - `contrast` treats a word that an icon font draws as one glyph as an icon, for icon fonts with a name of their own too.
 - `contrast` asks once about a page that a consent layer blurs lightly, or covers with a gradient that ends opaque. Before, it asked about every text.
+- `contrast` reads a border image drawn as a conic or radial gradient of one color, a common way to stretch a band across the page.
 
 ## 0.0.4 (2026-12-26)
 

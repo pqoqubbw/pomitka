@@ -12,6 +12,7 @@ import { ANGLE } from "./keywords";
 import {
   zeroSized,
   GRADIENT_CALL,
+  GRADIENT_SETUP,
   LINEAR_CALL,
   argsOfList,
   attachedOf,
@@ -1224,9 +1225,6 @@ const layerSamples = (
 
 const HINT = /^-?[\d.]+(?:%|[a-z]+)$/u;
 
-const SETUP =
-  /^(?:to |in |from |at |circle|ellipse|closest-|farthest-|-?[\d.])/u;
-
 const boxOf = (segment: Segment): Rgba[] => {
   const { pieces } = piecesOf(segment, [0, 1]);
 
@@ -1434,7 +1432,8 @@ const stopTones = (layer: string): Rgba[] | null => {
   const inner = GRADIENT_CALL.exec(layer.trim())?.groups?.inner;
   const first = inner === undefined ? "" : (argsOfList(inner)[0] ?? "").trim();
   const head =
-    inner === undefined || !(COLOR_HEAD.test(first) || SETUP.test(first))
+    inner === undefined ||
+    !(COLOR_HEAD.test(first) || GRADIENT_SETUP.test(first))
       ? null
       : headOf(inner);
 
