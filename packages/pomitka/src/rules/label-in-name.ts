@@ -195,6 +195,8 @@ const TELLING = 4;
 
 const MAX_LINE = 20;
 
+const MAX_UNSPACED = 18;
+
 const ABBREVIATION = 4;
 
 const SHORT_CAPS = 3;
@@ -603,6 +605,9 @@ const sameScript = (
   );
 };
 
+const unspaced = (words: readonly Word[]): boolean =>
+  words.every(({ word }) => UNSPACED().test(word));
+
 const saidElsewhere = (
   words: readonly Word[],
   named: readonly string[]
@@ -611,7 +616,7 @@ const saidElsewhere = (
   const [script = -1] = scripts;
 
   return (
-    words.every(({ word }) => UNSPACED().test(word)) ||
+    unspaced(words) ||
     (scripts.size === 1 &&
       script !== -1 &&
       named.some((word) => LETTERS().test(word)) &&
@@ -721,7 +726,7 @@ const loneText = (
 
   return said.length === 1 &&
     node !== undefined &&
-    words.length > SHORT_CAPS &&
+    (words.length > SHORT_CAPS || UNSPACED().test(words)) &&
     !shortens(clean(words), clean(name)) &&
     snug(el, node, wide)
     ? node
@@ -770,7 +775,9 @@ const tooLong = (
   room: number
 ): boolean =>
   words.length > room ||
-  (words.length > MAX_WORDS && missing.length * 2 < words.length);
+  (words.length > MAX_WORDS && missing.length * 2 < words.length) ||
+  (unspaced(words) &&
+    words.map(({ word }) => word).join("").length > MAX_UNSPACED);
 
 const readsAsLabel = (
   words: readonly Word[],

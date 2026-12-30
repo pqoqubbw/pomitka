@@ -3385,7 +3385,12 @@ const failingPlate = (
 ): Element | null => {
   const plate = plateUnder(graphic, rect, isSheer);
 
-  if (plate === null || !chain.includes(plate) || walked.maybe.length > 0) {
+  if (
+    plate === null ||
+    !chain.includes(plate) ||
+    walked.maybe.length > 0 ||
+    plate.getAnimations().length > 0
+  ) {
     return null;
   }
 

@@ -15,6 +15,15 @@ const links = (count: number): string =>
 
 const HEADER = `<style>.stuck .menu { display: none; }</style><header><ul class="menu"><li>${links(6)}</li></ul><nav>${links(5)}</nav></header><p style="height: 3000px">Text</p>`;
 
+const scrollPage = async (top: number): Promise<void> => {
+  const moved = new Promise((resolve) => {
+    window.addEventListener("scroll", resolve, { once: true });
+  });
+
+  window.scrollTo(0, top);
+  await moved;
+};
+
 const tiersOf = (engine: Engine): string[] =>
   [...engine.issues.values()].map((issue) => `${issue.rule}:${issue.tier}`);
 
@@ -45,6 +54,29 @@ describe("checks that look at the body", () => {
 
     document.querySelector(".menu")?.remove();
     await expect.poll(() => tiersOf(live), POLL).toStrictEqual([]);
+  });
+
+  it("drops the skip link question once a banner with links is closed", async () => {
+    document.body.innerHTML = `<div class="banner"><ul><li>${links(6)}</li></ul></div><nav>${links(5)}</nav><p style="height: 3000px">Text</p>`;
+    engine = await audit("aa", [bypass]);
+
+    const live = engine;
+    const banner = document.querySelector<HTMLElement>(".banner");
+    const seen = [tiersOf(live)];
+
+    await scrollPage(500);
+    banner?.style.setProperty("display", "none");
+    live.rescan();
+    await live.flushNow();
+    await scrollPage(0);
+    await expect.poll(() => tiersOf(live), POLL).toStrictEqual([]);
+
+    await scrollPage(500);
+    live.rescan();
+    await live.flushNow();
+    seen.push(tiersOf(live));
+
+    expect(seen).toStrictEqual([["bypass:review"], []]);
   });
 
   it("asks once about header cells that share a role", async () => {

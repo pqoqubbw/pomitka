@@ -302,7 +302,6 @@ import {
 } from "../core/reasons";
 import {
   TOLERANCE,
-  atRest,
   raised,
   clearScene,
   SCENE,
@@ -310,9 +309,9 @@ import {
   glidesOver,
   groupedOver,
   turnedRange,
-  wakeAtRest,
 } from "../core/replay";
 import type { Outcome, Spot, Witness } from "../core/replay";
+import { atRest, wakeAtRest } from "../core/rest";
 import {
   restyledAt,
   swungIn,
@@ -4209,10 +4208,11 @@ const throughVeil = (
   let best: { back: Mix; ratio: number; text: Mix } | null = null;
 
   const variants = variantsOf(walked);
+  const parts = walked.maybe.every(({ part }) => part === true);
 
   for (const variant of soleFill(walked.maybe)
     ? variants
-    : variants.slice(1, -1)) {
+    : variants.slice(parts ? 0 : 1, -1)) {
     composeMixes(chain, fg, canvas, ctx, variant);
 
     const ratio = contrastRatio(TEXT_MIX, BACK_MIX);
@@ -6320,16 +6320,76 @@ const shownIn = (
   return rect;
 };
 
+const runsBack = (style: CSSStyleDeclaration): boolean =>
+  style.direction === "rtl" || style.flexDirection.endsWith("-reverse");
+
+const carriedSpan = (
+  [near, far]: readonly [number, number],
+  [start, end]: readonly [number, number],
+  { back, at, room }: { back: boolean; at: number; room: number }
+): [number, number] =>
+  back
+    ? [start, end]
+    : [Math.max(start, near - (room - at)), Math.min(end, far + at)];
+
+const slidWithin = (
+  rect: DOMRect,
+  at: Element,
+  style: CSSStyleDeclaration,
+  box: DOMRect
+): DOMRect => {
+  const back = runsBack(style);
+  const [left, right] = SCROLLED.test(style.overflowX)
+    ? carriedSpan([rect.left, rect.right], [box.left, box.right], {
+        at: at.scrollLeft,
+        back,
+        room: at.scrollWidth - at.clientWidth,
+      })
+    : [rect.left, rect.right];
+  const [top, bottom] = SCROLLED.test(style.overflowY)
+    ? carriedSpan([rect.top, rect.bottom], [box.top, box.bottom], {
+        at: at.scrollTop,
+        back,
+        room: at.scrollHeight - at.clientHeight,
+      })
+    : [rect.top, rect.bottom];
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(0, right - left),
+    Math.max(0, bottom - top)
+  );
+};
+
 const sweptText = (
   chain: readonly Element[],
   node: Element,
   text: DOMRect,
   ctx: RuleContext
-): DOMRect =>
-  travels(chain, node, ctx) ||
-  (readLayer(node, ctx).scrolls && !onCanvas(node, ctx))
-    ? shownIn(chain, node, text, ctx)
-    : text;
+): DOMRect => {
+  const root = DOC.documentElement(document);
+  let free: Free = "";
+  let rect = text;
+
+  for (const at of chain) {
+    const { scrolls, style } = readLayer(at, ctx);
+
+    free = freed(free, style);
+
+    if (scrolls && free === "" && at !== root && !viewportFlow(at)) {
+      rect = slidWithin(rect, at, style, rectOf(at, ctx));
+    }
+
+    if (at === node) {
+      break;
+    }
+
+    free = freeOf(free, style);
+  }
+
+  return rect;
+};
 
 const rampPlace = (
   chain: readonly Element[],

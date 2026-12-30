@@ -1177,10 +1177,16 @@ const ICONS: readonly EdgeCase[] = [
       "#front": "review",
       "#half": "review",
       "#pale": "certain",
+      "#shade": "review",
       "#strong": "none",
     },
     html: `<style>.shot{position:relative;width:200px;height:80px;background:#fff}.shot>img{width:200px;height:80px}.shot>div{position:absolute;left:20px;top:16px;width:24px;padding:12px;border-radius:50%}</style>${[
       playOn("pale", 'style="background:rgba(255,255,255,.89);color:#b2b2b2"'),
+      playOn(
+        "shade",
+        'style="background:rgba(255,255,255,.89);color:#b2b2b2"',
+        '<span style="position:absolute;inset:0;z-index:2;background:rgba(0,0,0,.6)"></span>'
+      ),
       playOn("half", 'style="background:rgba(255,255,255,.2);color:#b2b2b2"'),
       playOn("strong", 'style="background:rgba(255,255,255,.89);color:#333"'),
       playOn(
@@ -1196,7 +1202,7 @@ const ICONS: readonly EdgeCase[] = [
       ),
     ].join("")}`,
     name: "ceudeprata.com.br favorite button on a white circle that lets 11% of a photo through",
-    why: "#b2b2b2 on that circle is between 1.6 and 2.12 whatever the photo shows; a thinner circle, a circle that cuts the icon and a photo on top leave the answer open",
+    why: "#b2b2b2 on that circle is between 1.6 and 2.12 whatever the photo shows; a thinner circle, a circle that cuts the icon and a photo or a shade on top leave the answer open",
   },
   {
     expect: { "#t": "review" },

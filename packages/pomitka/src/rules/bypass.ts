@@ -1,6 +1,7 @@
 import { roleOf } from "../core/aria";
 import { isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { atRest, rescanAtRest } from "../core/rest";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -106,8 +107,8 @@ const safeSkip = (link: Element, ctx: RuleContext): boolean => {
 
 const ASKED = new WeakMap<Element, WeakSet<Element>>();
 
-const check = (root: Element, ctx: RuleContext): Finding[] => {
-  const asked = ctx.win.scrollY > 0 ? ASKED.get(root) : undefined;
+const leadingLinks = (root: Element, ctx: RuleContext): Element[] => {
+  const asked = atRest() ? undefined : ASKED.get(root);
 
   if (hasMain(root)) {
     return [];
@@ -131,13 +132,25 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 
   const tenth = leading.at(-1);
 
-  if (
-    tenth === undefined ||
+  return tenth === undefined ||
     leading.length < LINKS ||
     !enoughBlocks(leading) ||
     headingAfter(root, tenth, ctx)
-  ) {
+    ? []
+    : leading;
+};
+
+const check = (root: Element, ctx: RuleContext): Finding[] => {
+  const leading = leadingLinks(root, ctx);
+
+  if (leading.length === 0) {
+    ASKED.delete(root);
+
     return [];
+  }
+
+  if (!atRest()) {
+    rescanAtRest(ctx);
   }
 
   ASKED.set(root, new WeakSet(leading));

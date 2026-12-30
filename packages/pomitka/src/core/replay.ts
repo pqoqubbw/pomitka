@@ -148,6 +148,7 @@ import {
 import { mayHavePseudos } from "./pseudo";
 import { everlasting, keysIn, pulsesOf } from "./pulse";
 import { reelIn } from "./reel";
+import { atRest, wakeAtRest } from "./rest";
 import { RIM, rimWeight } from "./rim";
 import { partReach } from "./svg-ink";
 import { scalesPaint, wakeOnSwell } from "./swelling";
@@ -10817,47 +10818,6 @@ const brief = (el: Element, stirs: readonly Animation[]): boolean => {
   return true;
 };
 
-const UNRESTED: { el: WeakRef<Element>; ctx: WeakRef<RuleContext> }[] = [];
-
-const UNRESTED_SEEN = new WeakSet<Element>();
-
-const atRest = (): boolean =>
-  Math.abs(window.scrollX) < 1 && Math.abs(window.scrollY) < 1;
-
-const wakeRested = (): void => {
-  if (!atRest()) {
-    return;
-  }
-
-  window.removeEventListener("scroll", wakeRested);
-
-  for (const { ctx, el } of UNRESTED.splice(0)) {
-    const text = el.deref();
-    const live = ctx.deref();
-
-    if (text !== undefined) {
-      UNRESTED_SEEN.delete(text);
-
-      if (live !== undefined) {
-        nudged(text, live);
-      }
-    }
-  }
-};
-
-const wakeAtRest = (el: Element, ctx: RuleContext): void => {
-  if (UNRESTED_SEEN.has(el)) {
-    return;
-  }
-
-  if (UNRESTED.length === 0) {
-    window.addEventListener("scroll", wakeRested, { passive: true });
-  }
-
-  UNRESTED_SEEN.add(el);
-  UNRESTED.push({ ctx: new WeakRef(ctx), el: new WeakRef(el) });
-};
-
 const drawable = (el: Element): boolean => {
   const own = getComputedStyle(el);
 
@@ -13483,10 +13443,8 @@ const replayIdle = async (): Promise<void> => {
 export type { Outcome, Spot, Witness };
 export {
   groupedOver,
-  atRest,
   clearScene,
   SCENE,
-  wakeAtRest,
   RESTLESS_HOLD,
   RESTLESS_MS,
   RESTLESS_TRIES,

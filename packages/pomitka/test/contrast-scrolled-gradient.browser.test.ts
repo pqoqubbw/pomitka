@@ -16,6 +16,13 @@ const HEADER = `<header style="width:300px;padding-top:50px;background:linear-gr
 const panel = (fill: string): string =>
   `<aside class="moves" style="width:200px;height:200px;overflow:auto;background:linear-gradient(${fill})"><p style="margin:0;color:#666;font:16px/40px sans-serif">Alpha</p><div style="height:900px"></div></aside>`;
 
+const ROWS = '<div style="height:900px"></div>';
+
+const TEXT = "margin:0;font:16px/40px sans-serif";
+
+const shell = (fill: string): string =>
+  `<style>html{height:100%;overflow:hidden;background:${fill}}body{height:100%;margin:0;overflow:auto}</style><div style="height:300px"></div><p style="${TEXT};color:#666">Alpha</p><div style="height:2000px"></div>`;
+
 const TOPS = [0, 20, 90];
 
 describe("text that scrolls over a gradient outside its scroller", () => {
@@ -44,13 +51,28 @@ describe("text that scrolls over a gradient outside its scroller", () => {
       panel("#fff,#eee"),
       [],
     ],
+    [
+      "passes a heading that only moves up to the darker end",
+      `<aside class="moves" style="width:200px;height:400px;overflow:auto;background:linear-gradient(#1e3a8a,#60a5fa)"><p style="${TEXT};color:#fff">Alpha</p>${ROWS}</aside>`,
+      [],
+    ],
+    [
+      "asks about text in a page whose body scrolls over the gradient of the root",
+      shell("linear-gradient(#fff,#333)"),
+      ["Alpha:review"],
+    ],
+    [
+      "asks about text in a body that scrolls over its own gradient",
+      `${shell("none")}<style>body{background:linear-gradient(#fff,#333)}</style>`,
+      ["Alpha:review"],
+    ],
   ])("%s", async (_name, html, expected) => {
     document.body.innerHTML = html;
 
     const seen: string[][] = [];
 
     for (const at of TOPS) {
-      document.querySelector(".moves")?.scrollTo(at, at);
+      (document.querySelector(".moves") ?? document.body).scrollTo(at, at);
       engine?.stop();
       // eslint-disable-next-line no-await-in-loop
       engine = await audit("aa", [contrast]);

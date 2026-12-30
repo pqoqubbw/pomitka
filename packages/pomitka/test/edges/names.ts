@@ -131,7 +131,7 @@ const LABEL_IN_NAME: EdgeCase[] = [
   ),
   edge(
     "nnn.co.jp and kupat.co.il words the name says in another way or another language",
-    '<a id="a" href="/v" aria-label="動画ニュース一覧">新着動画</a><button id="b" aria-label="book-tickets" style="width:200px">לרכישה</button><button id="c" aria-label="カートを見る">カート</button><button id="d" aria-label="חיפוש באתר">חיפוש</button><button id="e" aria-label="search">検索 3</button><button id="f" aria-label="search">한국어 검색</button><button id="g" aria-label="ค้นหาสินค้า">ค้นหา</button><button id="h" aria-label="חיפוש">קנייה</button>',
+    '<a id="a" href="/v" aria-label="動画ニュース一覧">新着動画</a><button id="b" aria-label="book-tickets" style="width:200px">לרכישה</button><button id="c" aria-label="カートを見る">カート</button><button id="d" aria-label="חיפוש באתר">חיפוש</button><button id="e" aria-label="search">検索 3</button><button id="f" aria-label="search">한국어 검색</button><button id="g" aria-label="ค้นหาสินค้า">ค้นหา</button><button id="h" aria-label="חיפוש">קנייה</button><button id="i" aria-label="Search">検索</button><button id="j" aria-label="Search">검색</button><button id="k" aria-label="Search">ค้นหา</button><a id="l" href="/n" aria-label="記事を読む">来年四月から全国の小学校で新しい教科書を使った授業が始まります</a>',
     {
       "#a": "review",
       "#b": "review",
@@ -141,8 +141,12 @@ const LABEL_IN_NAME: EdgeCase[] = [
       "#f": "review",
       "#g": "none",
       "#h": "certain",
+      "#i": "review",
+      "#j": "review",
+      "#k": "review",
+      "#l": "none",
     },
-    "japanese, chinese, korean and thai don't always put a space between words, so only a name that holds none of the text as written gets a question"
+    "japanese, chinese, korean and thai don't always put a space between words, so only a name that holds none of the text as written gets a question, and a whole headline is content, not a label"
   ),
   edge(
     "nic.design button with its words and an arrow icon",
