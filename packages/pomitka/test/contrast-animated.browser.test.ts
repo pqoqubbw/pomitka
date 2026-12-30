@@ -35,6 +35,9 @@ const reasons = (engine: Engine): string[] =>
 
 const NO_VIEW_TIMELINE = !CSS.supports("animation-timeline: view()");
 
+const ticker = (id: string, run: string, color: string): string =>
+  `<section style="width: 600px; height: 24px; overflow: hidden; background: rgb(34, 34, 34)"><div style="width: 9000px; animation: ticker ${run} linear"><p id="${id}" style="margin: 0; color: ${color}">Win a prize for subscribers</p></div></section>`;
+
 describe("contrast while an entrance animation runs", () => {
   let current: Engine | null = null;
 
@@ -110,6 +113,46 @@ describe("contrast while an entrance animation runs", () => {
     await engine.flushNow();
 
     expect(reasons(engine)).toStrictEqual(settled);
+  });
+
+  it("judges a line one long run carries along like an endless ticker (rf-hobby.cz)", async () => {
+    document.body.innerHTML = `
+      <style>@keyframes ticker { to { transform: translateX(-9000px); } }</style>
+      <div style="font: 16px/24px sans-serif">
+        ${ticker("light", "9443s 1s 1", "rgb(255, 255, 255)")}
+        ${ticker("faint", "9443s 1s 1", "rgb(90, 90, 90)")}
+        ${ticker("laps", "600s 20", "rgb(90, 90, 90)")}
+        ${ticker("short", "20s 1", "rgb(255, 255, 255)")}
+      </div>`;
+
+    current = await audit("aa", [contrast]);
+
+    expect(reasons(current)).toStrictEqual([
+      "faint:certain:",
+      "laps:certain:",
+      `short:review:${MOVING}`,
+    ]);
+  });
+
+  it("judges the text where a long run leaves it", async () => {
+    document.body.innerHTML = `
+      <style>@keyframes shift { to { transform: translateX(200px); } }</style>
+      <div style="position: relative; height: 24px; background: #fff; font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0 auto 0 0; width: 150px; background: #000"></div>
+        <div id="run" style="position: relative; width: 100px; animation: shift 6000s linear forwards"><p id="line" style="margin: 0; color: #ccc">Win a prize</p></div>
+      </div>`;
+
+    current = await audit("aa", [contrast]);
+
+    const before = reasons(current);
+
+    document.querySelector("#run")?.getAnimations()[0]?.finish();
+
+    await expect
+      .poll(() => (current ? reasons(current) : []), { timeout: 4000 })
+      .toStrictEqual(["line:certain:"]);
+
+    expect(before).not.toContain("line:certain:");
   });
 
   it("keeps each verdict while a finite fade replays over the text", async () => {

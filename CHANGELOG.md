@@ -337,6 +337,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` knows how large a background SVG is painted when one side of `background-size` is `auto`, so links beside a small arrow, such as on woolworths.co.za, are no longer questions. An SVG with a `viewBox` and no size of its own fills its box, and text over it is now judged on it. Before, such text could pass or fail against the fill behind the picture.
 - `link-in-text` no longer skips a whole page because the class of its main part says `no-breadcrumbs`, as on doctoralia.cl.
 - `contrast` keeps quiet about the second panel of a closed drawer that is parked off the screen, as on testsieger.de. It used to ask when a fixed bar appeared on scroll.
+- Text in a ticker that moves in one long run is checked like text in an endless one. Pages built with jQuery Marquee got a question for every line, one of them 1,025.
 
 ## 0.0.4 (2026-12-26)
 

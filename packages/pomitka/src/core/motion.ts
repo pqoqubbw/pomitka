@@ -109,6 +109,15 @@ const STEPS = 2;
 
 const ENDING_MS = 5000;
 
+const LONG_RUN_MS = 60_000;
+
+const longRun = ({
+  activeDuration,
+  iterations,
+}: ComputedEffectTiming): boolean =>
+  iterations === Number.POSITIVE_INFINITY ||
+  Number(activeDuration) >= LONG_RUN_MS;
+
 const leftOf = (animation: Animation): number => {
   const timing = animation.effect?.getComputedTiming();
   const rate = Math.abs(animation.playbackRate);
@@ -656,12 +665,13 @@ const seenPlaying = (animation: Animation): Seen | null => {
       .flatMap((frame) => Object.keys(frame))
       .filter((key) => !(framed && cuts(key)))
   );
-  const once =
-    clock && effect.getComputedTiming().iterations !== Number.POSITIVE_INFINITY;
+  const timing = effect.getComputedTiming();
+  const once = clock && timing.iterations !== Number.POSITIVE_INFINITY;
+  const passing = once && !longRun(timing);
 
   if (
     ![...keys].some(
-      (key) => tints(key) || key === "opacity" || (once && MOVES.has(key))
+      (key) => tints(key) || key === "opacity" || (passing && MOVES.has(key))
     )
   ) {
     return null;
@@ -764,14 +774,14 @@ const loops = (
   { playState, timeline }: Animation,
   effect: KeyframeEffect
 ): boolean => {
-  const { direction, iterations } = effect.getComputedTiming();
+  const timing = effect.getComputedTiming();
 
   return (
     timeline === DOC.timeline(document) &&
     (playState === "running" ||
       (playState === "paused" && !matchMedia(REDUCE_QUERY).matches)) &&
-    iterations === Number.POSITIVE_INFINITY &&
-    ONE_WAY.has(direction ?? "normal")
+    longRun(timing) &&
+    ONE_WAY.has(timing.direction ?? "normal")
   );
 };
 
@@ -1367,6 +1377,7 @@ export {
   drawnOver,
   driftOf,
   leftOf,
+  longRun,
   motionIn,
   passagesOver,
   roams,
