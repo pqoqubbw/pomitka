@@ -942,6 +942,26 @@ describe("targets", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it.each([
+    ["rides in its own column (recipe.rakuten.co.jp)", 4000, ""],
+    ["has no room of its own", 0, "target:certain"],
+  ])(
+    "judges cramped links while a tall pinned list of the same links %s",
+    async (_name, room, wanted) => {
+      document.body.innerHTML = `
+        <style>aside { width: 300px } aside a { display: block; height: 75px; margin-top: 1500px } .stuck { position: fixed; top: 50px }</style>
+        <nav>${DRAWER_LINKS.replaceAll("<a ", `<a data-expect="${wanted}" `)}</nav>
+        <main style="display: flex; height: 4000px; align-items: flex-start"><div style="width: 300px; height: ${room}px"><aside class="stuck">${DRAWER_LINKS.replaceAll(/ style="[^"]*"/gu, "")}</aside></div></main>
+      `;
+
+      window.scrollTo(0, 600);
+      engine = await audit("aa", [target]);
+      window.scrollTo(0, 0);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("skips native checkboxes on a page whose root is a flex box", async () => {
     const root = document.documentElement;
 

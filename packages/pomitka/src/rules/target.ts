@@ -2166,6 +2166,31 @@ const parkedAbove = (t: Entry): boolean => {
   );
 };
 
+const ridesColumn = (t: Entry): boolean => {
+  const frame = frameIn(t);
+  const column = frame === null ? null : parentOf(frame);
+
+  if (
+    frame === null ||
+    column === null ||
+    column === DOC.body(document) ||
+    getComputedStyle(frame).position !== "fixed"
+  ) {
+    return false;
+  }
+
+  const own = frame.getBoundingClientRect();
+  const place = column.getBoundingClientRect();
+
+  return (
+    own.height > t.reading.view.height &&
+    Math.abs(own.left - place.left) <= 1 &&
+    Math.abs(own.right - place.right) <= 1 &&
+    own.top >= place.top - 1 &&
+    own.bottom <= place.bottom + 1
+  );
+};
+
 const overlaps = (a: DOMRect, b: DOMRect): boolean =>
   Math.min(a.right, b.right) - Math.max(a.left, b.left) >= 1 &&
   Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) >= 1;
@@ -2295,7 +2320,7 @@ const onTrack = (t: Entry, small: Entry): boolean => {
 const returning =
   (live: Live, small: Entry): Live =>
   (t) =>
-    live(t) || parkedAbove(t) || onTrack(t, small);
+    live(t) || parkedAbove(t) || ridesColumn(t) || onTrack(t, small);
 
 const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   const href = hrefOf(t.el);
