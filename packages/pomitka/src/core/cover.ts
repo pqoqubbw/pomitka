@@ -6308,9 +6308,14 @@ const shelved = (el: Element, end: number): boolean => {
   return found;
 };
 
+const SCROLLBAR = 40;
+
 const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
   const html = DOC.documentElement(document);
-  const end = DOC.view(document).clientWidth - (fixed ? 0 : scrollX);
+  const { clientWidth } = DOC.view(document);
+  const end = fixed
+    ? Math.max(clientWidth, innerWidth - SCROLLBAR)
+    : clientWidth - scrollX;
 
   return (
     rect.left >= end &&

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
@@ -196,6 +196,7 @@ describe("contrast on real pages, part six", () => {
   afterEach(() => {
     engine?.stop();
     engine = null;
+    vi.restoreAllMocks();
     document.body.replaceChildren();
   });
 
@@ -205,6 +206,22 @@ describe("contrast on real pages, part six", () => {
     await settle(engine);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges a fixed bar as wide as the page when a phone zooms out to fit it (vevor.nl)", async () => {
+    const bar = `<div style="position: fixed; left: 0; bottom: 0; width: 1280px; background: #fff"><a style="${TYPE}; position: relative; left: 1100px; display: inline-block; padding: 8px 20px; background: #ff5023; color: #fff">Accepteer alles</a></div>`;
+    const counts: number[] = [];
+
+    for (const width of [document.documentElement.clientWidth, 1280]) {
+      vi.spyOn(window, "innerWidth", "get").mockReturnValue(width);
+      document.body.innerHTML = bar;
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+      counts.push(engine.issues.size);
+      engine.stop();
+    }
+
+    expect(counts).toStrictEqual([0, 1]);
   });
 
   it("asks once the section opens over the line", async () => {

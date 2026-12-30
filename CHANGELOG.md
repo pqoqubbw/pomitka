@@ -330,6 +330,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `target` counts a link in a tall sidebar that a script pins while the page scrolls as reachable, so a small link to the same page no longer fails halfway down.
 - `contrast` answers for a label on one line that is pushed down a little beside its drawn check box, as on harveynorman.hr. It used to ask on every product.
 - `contrast` reports faint text in a running line or a vertical ticker even when the loop had carried it out of view at the moment of the check. Chromium and WebKit do not always say when an animation brings an element back, so such text could stay unreported.
+- `contrast` reads a fixed bar that is wider than a phone screen when the browser zooms out to fit the page, as on vevor.nl. It took the button at the right end for something parked off the screen.
 
 ## 0.0.4 (2026-12-26)
 
