@@ -2166,15 +2166,23 @@ const parkedAbove = (t: Entry): boolean => {
   );
 };
 
-const ridesColumn = (t: Entry): boolean => {
+const pinnedOut = (t: Entry): boolean => {
+  const { reading } = t;
+  const { height, left, right } = reading.view;
   const frame = frameIn(t);
   const column = frame === null ? null : parentOf(frame);
+  const reach = reachedAt(t.el, rectOf(t), reading);
 
   if (
     frame === null ||
     column === null ||
+    reach === null ||
     column === DOC.body(document) ||
-    getComputedStyle(frame).position !== "fixed"
+    getComputedStyle(frame).position !== "fixed" ||
+    (reach.bottom > 0 && reach.top < height) ||
+    reach.right <= left ||
+    reach.left >= right ||
+    cutAway(t.el)
   ) {
     return false;
   }
@@ -2183,11 +2191,10 @@ const ridesColumn = (t: Entry): boolean => {
   const place = column.getBoundingClientRect();
 
   return (
-    own.height > t.reading.view.height &&
+    own.height > height &&
+    place.height > height &&
     Math.abs(own.left - place.left) <= 1 &&
-    Math.abs(own.right - place.right) <= 1 &&
-    own.top >= place.top - 1 &&
-    own.bottom <= place.bottom + 1
+    Math.abs(own.right - place.right) <= 1
   );
 };
 
@@ -2320,7 +2327,7 @@ const onTrack = (t: Entry, small: Entry): boolean => {
 const returning =
   (live: Live, small: Entry): Live =>
   (t) =>
-    live(t) || parkedAbove(t) || ridesColumn(t) || onTrack(t, small);
+    live(t) || parkedAbove(t) || onTrack(t, small);
 
 const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   const href = hrefOf(t.el);
@@ -2619,6 +2626,20 @@ const sameLink = (
     sawOpen(t, covered, "maybe", ctx);
 
     return "maybe";
+  }
+
+  const pinned = (index.links.get(href) ?? []).find(
+    (other) =>
+      hasAttrOf(other.el, "download") === download &&
+      apart(t, other) &&
+      pinnedOut(other) &&
+      fits(other)
+  );
+
+  if (pinned !== undefined) {
+    const known = foldsOf(ctx).twins.get(t.el);
+
+    return known?.link.deref() === pinned.el ? known.same : "maybe";
   }
 
   const folded = foldedAway(t, href, ctx);
