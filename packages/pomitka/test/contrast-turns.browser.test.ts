@@ -11,7 +11,7 @@ const CRAWL = 1e-6;
 const POLL = { interval: 50, timeout: 5000 };
 
 const PAGE = `<style>
-  .spot { position: relative; height: 40px; margin-top: 60px; background: #fff; font: 500 13px Arial; }
+  .spot { position: relative; height: 18px; overflow: hidden; margin-top: 60px; background: #fff; font: 500 13px Arial; }
   .note { position: absolute; left: 0; top: 0; color: #084793; animation: turn ${LOOP}ms infinite both; }
   @keyframes turn {
     0% { opacity: 0; transform: translateY(20px); }
@@ -84,6 +84,49 @@ describe("texts that fade in turns on one spot", () => {
     await expect
       .poll(() => shown(live), POLL)
       .toStrictEqual([...lines, "e:certain:2.84"]);
+  });
+
+  it.each([
+    ["off the page", "position:absolute;left:-9999px"],
+    ["in a folded panel", "height:0"],
+    ["with clear ink", "-webkit-text-fill-color:transparent"],
+  ])("stays silent about texts %s", async (_name, style) => {
+    document.body.innerHTML = PAGE;
+    document.querySelector("#d")?.remove();
+    document.querySelector(".spot")?.setAttribute("style", style);
+    holdAt(600);
+    engine = await audit("aa", [contrast]);
+
+    expect(shown(engine)).toStrictEqual([]);
+  });
+
+  it("fails texts in rows that a transform moves apart", async () => {
+    document.body.innerHTML = `${PAGE}
+      <div style="position:relative;height:160px">
+        <div style="position:absolute;top:0;left:0"><div class="note" id="e" style="position:static;color:#999">Live</div></div>
+        <div style="position:absolute;top:0;left:0;transform:translateY(60px)"><div class="note" id="f" style="position:static;color:#999">Live</div></div>
+      </div>`;
+
+    document.querySelector(".spot")?.remove();
+    document.querySelector("#d")?.remove();
+    holdAt(600);
+    engine = await audit("aa", [contrast]);
+
+    expect(shown(engine)).toStrictEqual(["e:certain:2.84", "f:certain:2.84"]);
+  });
+
+  it("fails a text over a ring that fades and shows no words", async () => {
+    document.body.innerHTML = `${PAGE}<div style="position:relative">
+      <span class="note" style="inset:0;color:#999"></span>
+      <div class="note" id="e" style="position:static;color:#999">Live</div>
+    </div>`;
+
+    document.querySelector(".spot")?.remove();
+    document.querySelector("#d")?.remove();
+    holdAt(600);
+    engine = await audit("aa", [contrast]);
+
+    expect(shown(engine)).toStrictEqual(["e:certain:2.84"]);
   });
 
   it("still fails a text that fades on a spot of its own", async () => {

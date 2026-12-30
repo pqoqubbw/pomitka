@@ -355,7 +355,7 @@ import {
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
 import { parseTransitions } from "../core/transitions";
-import { turnOf } from "../core/turns";
+import { fromRest, turnOf } from "../core/turns";
 import { typedSpan } from "../core/typed";
 import { dropFrom, keepIn, undoable } from "../core/undo";
 import { noteSeen, wasSeen } from "../core/unseen";
@@ -19800,6 +19800,23 @@ const watchGrounds = (el: Element, ctx: RuleContext): void => {
   }
 };
 
+const seenAtRest = (el: Element, turn: Element, sample: Sample): boolean => {
+  const { x, y } = fromRest(turn);
+  const { height, left, top, width } = wordsRect(el);
+
+  HELD.set(turn, 1);
+
+  try {
+    return (
+      !inkless(sample) &&
+      !vanished(el) &&
+      reachStop(el, new DOMRect(left + x, top + y, width, height)) === null
+    );
+  } finally {
+    HELD.clear();
+  }
+};
+
 const inTurn = (
   el: Element,
   found: Finding | null,
@@ -19811,18 +19828,11 @@ const inTurn = (
     return found;
   }
 
-  HELD.set(turn, 1);
+  const sample = sampleOf(el, ctx);
 
-  try {
-    const sample = sampleOf(el, ctx);
-    const text = { node: sample?.first ?? null, rect: null, sized: true };
-
-    return sample === null || (sample.first !== null && !shown(el, text))
-      ? null
-      : unknownReview(COVERED_REASON, needOf(sample, ctx), sample);
-  } finally {
-    HELD.clear();
-  }
+  return sample !== null && seenAtRest(el, turn, sample)
+    ? unknownReview(COVERED_REASON, needOf(sample, ctx), sample)
+    : null;
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {

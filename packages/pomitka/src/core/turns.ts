@@ -1,12 +1,19 @@
 import type { RuleContext } from "../types";
 import { DOC } from "./doc";
 import { parentOf } from "./el";
+import { callOf, shiftOf } from "./motion";
+import type { Shift } from "./motion";
 import { everlasting } from "./pulse";
 
 const SPARE = 1;
 
+const PICTURES = "img, svg, picture, video, canvas";
+
 const goesOut = ({ opacity }: ComputedKeyframe): boolean =>
   opacity !== undefined && Number(opacity) === 0;
+
+const showsMore = (el: Element): boolean =>
+  (el.textContent ?? "").trim() !== "" || el.querySelector(PICTURES) !== null;
 
 const fadersOf = (): ReadonlySet<HTMLElement> => {
   const faders = new Set<HTMLElement>();
@@ -18,7 +25,9 @@ const fadersOf = (): ReadonlySet<HTMLElement> => {
       effect instanceof KeyframeEffect &&
       effect.pseudoElement === null &&
       effect.target instanceof HTMLElement &&
+      !faders.has(effect.target) &&
       everlasting(animation) &&
+      showsMore(effect.target) &&
       effect.getKeyframes().some(goesOut)
     ) {
       faders.add(effect.target);
@@ -28,67 +37,155 @@ const fadersOf = (): ReadonlySet<HTMLElement> => {
   return faders;
 };
 
-type Spot = { root: Element; x: number; y: number };
+const isMoved = (el: Element): boolean => {
+  const { rotate, scale, transform, translate } = getComputedStyle(el);
 
-const spotOf = (el: HTMLElement): Spot => {
-  const spot: Spot = { root: el, x: 0, y: 0 };
+  return [rotate, scale, transform, translate].some(
+    (value) => value !== "" && value !== "none"
+  );
+};
+
+type Movers = Map<Element, Element | null>;
+
+const moverOver = (el: Element, movers: Movers): Element | null => {
+  const above = parentOf(el);
+
+  if (above === null) {
+    return null;
+  }
+
+  const known = movers.get(above);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const mover = isMoved(above) ? above : moverOver(above, movers);
+
+  movers.set(above, mover);
+
+  return mover;
+};
+
+type Spot = {
+  base: Element | null;
+  bottom: number;
+  el: HTMLElement;
+  left: number;
+  mover: Element | null;
+  right: number;
+  top: number;
+};
+
+const spotOf = (el: HTMLElement, movers: Movers): Spot => {
+  let base: Element | null = el;
+  let left = 0;
+  let top = 0;
 
   for (
     let at: Element | null = el;
     at instanceof HTMLElement;
     at = at.offsetParent
   ) {
-    spot.root = at;
-    spot.x += at.offsetLeft;
-    spot.y += at.offsetTop;
+    base = at;
+    left += at.offsetLeft;
+    top += at.offsetTop;
   }
 
-  return spot;
+  return {
+    base: base === el ? null : base,
+    bottom: top + el.offsetHeight,
+    el,
+    left,
+    mover: moverOver(el, movers),
+    right: left + el.offsetWidth,
+    top,
+  };
 };
 
-const overlaps = (
-  start: number,
-  size: number,
-  other: number,
-  span: number
-): boolean =>
-  Math.min(start + size, other + span) - Math.max(start, other) > SPARE;
+const meets = (a: Spot, b: Spot): boolean =>
+  a.base === b.base &&
+  a.mover === b.mover &&
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) > SPARE &&
+  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > SPARE &&
+  !a.el.contains(b.el) &&
+  !b.el.contains(a.el);
 
-const sharesSpot = (a: HTMLElement, b: HTMLElement): boolean => {
-  const own = spotOf(a);
-  const other = spotOf(b);
+const sharersOf = (): ReadonlySet<Element> => {
+  const sharers = new Set<Element>();
+  const faders = fadersOf();
 
-  return (
-    own.root === other.root &&
-    overlaps(own.x, a.offsetWidth, other.x, b.offsetWidth) &&
-    overlaps(own.y, a.offsetHeight, other.y, b.offsetHeight)
-  );
+  if (faders.size < 2) {
+    return sharers;
+  }
+
+  const movers: Movers = new Map();
+  const spots = [...faders]
+    .map((el) => spotOf(el, movers))
+    .toSorted((a, b) => a.top - b.top);
+  let open: Spot[] = [];
+
+  for (const spot of spots) {
+    open = open.filter(({ bottom }) => bottom > spot.top);
+
+    for (const other of open) {
+      if (meets(spot, other)) {
+        sharers.add(spot.el);
+        sharers.add(other.el);
+      }
+    }
+
+    open.push(spot);
+  }
+
+  return sharers;
 };
 
-const faderOver = (
-  el: Element,
-  faders: ReadonlySet<Element>
-): HTMLElement | null => {
-  for (let at: Element | null = el; at; at = parentOf(at)) {
-    if (at instanceof HTMLElement && faders.has(at)) {
-      return at;
+const turnOf = (el: Element, ctx: RuleContext): Element | null => {
+  const sharers = ctx.pass("turns:sharers", sharersOf);
+
+  if (sharers.size > 0) {
+    for (let at: Element | null = el; at; at = parentOf(at)) {
+      if (sharers.has(at)) {
+        return at;
+      }
     }
   }
 
   return null;
 };
 
-const turnOf = (el: Element, ctx: RuleContext): HTMLElement | null => {
-  const faders = ctx.pass("turns:faders", fadersOf);
-  const own = faders.size < 2 ? null : faderOver(el, faders);
+const brightnessOf = ({ opacity }: ComputedKeyframe): number =>
+  opacity === undefined ? -1 : Number(opacity);
 
-  return own !== null &&
-    [...faders].some(
-      (other) =>
-        !own.contains(other) && !other.contains(own) && sharesSpot(own, other)
-    )
-    ? own
-    : null;
+const fromRest = (el: Element): Shift => {
+  const box = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const away = { x: 0, y: 0 };
+
+  for (const animation of el.getAnimations()) {
+    const frames =
+      animation.effect instanceof KeyframeEffect && everlasting(animation)
+        ? animation.effect.getKeyframes()
+        : [];
+    const [brightest] = frames.toSorted(
+      (a, b) => brightnessOf(b) - brightnessOf(a)
+    );
+
+    for (const key of ["transform", "translate"]) {
+      const rest = brightest?.[key];
+
+      if (typeof rest === "string") {
+        const at = shiftOf(callOf(key, rest), el, box);
+        const now = shiftOf(callOf(key, style.getPropertyValue(key)), el, box);
+
+        away.x += at && now ? at.x - now.x : 0;
+        away.y += at && now ? at.y - now.y : 0;
+      }
+    }
+  }
+
+  return away;
 };
 
-export { turnOf };
+export { fromRest, turnOf };
