@@ -19744,19 +19744,21 @@ const sinksInto = (
 
     if (
       !contents &&
-      (image !== null || insets.length > 0 || (look?.fills.length ?? 0) > 0)
+      (image !== null ||
+        insets.length > 0 ||
+        look?.fills.some(({ rect }) => intersects(rect, words)) === true)
     ) {
       return false;
     }
 
     if (!contents && bg.a > 0) {
-      if (bg.a < 1 || toCss(bg) !== ink) {
+      if (toCss({ ...bg, a: 1 }) !== ink) {
         return false;
       }
 
       if (
-        onCanvas(node, ctx) ||
-        contains(node.getBoundingClientRect(), words)
+        bg.a === 1 &&
+        (onCanvas(node, ctx) || contains(node.getBoundingClientRect(), words))
       ) {
         return true;
       }

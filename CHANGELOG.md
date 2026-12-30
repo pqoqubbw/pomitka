@@ -295,7 +295,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks once about a card that looks disabled, not once per text in it. Links, buttons and other controls inside it still get their own question.
 - `contrast` gives one answer about texts that fade in turns on one spot, such as rotating badges. It used to switch between a failure and a question with the phase of the loop.
 - `non-text-contrast` asks instead of failing when a link holds a drawing of several shapes that is at least 48 px wide and twice as wide as tall. It is often a logo, which WCAG exempts.
-- `target` no longer counts a menu item or another element with only a role as a target when all its words are in a link or a button inside it, and asks about one that nothing shows to be clickable. A small link beside such an item on fda.gov failed because of it.
+- `target` asks about a menu item or another element that has only a role, when nothing shows that it takes clicks, and about a small target next to one. On fda.gov the items of a plain list failed because of their role.
 - `contrast` asks instead of failing when all of a text has exactly the color of the plain fill it lies on. Pages hide words this way on purpose. On fotball.no it is the name of the server, and the finding turned from a question into a failure once it scrolled into view. A placeholder in the color of its field is a question too.
 
 ## 0.0.4 (2026-12-26)

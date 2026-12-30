@@ -3161,10 +3161,33 @@ const inSocialRow = (control: Element): boolean => {
   return false;
 };
 
-const strokesOf = (part: Element): number =>
-  part.localName === "path"
-    ? (part.getAttribute("d")?.match(/m/giu)?.length ?? 0)
-    : (WORDMARK_WEIGHT[part.localName] ?? 1);
+const spriteOf = (use: Element): Element | null => {
+  const href = use.getAttribute("href") ?? use.getAttribute("xlink:href") ?? "";
+
+  return href.startsWith("#") && href.length > 1
+    ? use.ownerDocument.querySelector(`#${CSS.escape(href.slice(1))}`)
+    : null;
+};
+
+const strokesOf = (part: Element, depth = 0): number => {
+  if (part.localName === "path") {
+    return part.getAttribute("d")?.match(/m/giu)?.length ?? 0;
+  }
+
+  const target = part.localName === "use" ? spriteOf(part) : null;
+
+  if (target === null || depth > 1) {
+    return WORDMARK_WEIGHT[part.localName] ?? 1;
+  }
+
+  let strokes = 0;
+
+  for (const inner of [target, ...target.querySelectorAll(DRAWN_PARTS)]) {
+    strokes += inner.matches(DRAWN_PARTS) ? strokesOf(inner, depth + 1) : 0;
+  }
+
+  return strokes;
+};
 
 const isWordmark = (control: Element, graphic: Element): boolean => {
   if (!(

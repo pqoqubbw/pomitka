@@ -1313,9 +1313,10 @@ const ICONS: readonly EdgeCase[] = [
       "#c": "certain",
       "#d": "certain",
       "#e": "certain",
+      "#f": "certain",
     },
     html: page(
-      `<a href="/new" id="a" aria-label="Back to start" style="color:#eee">${wide(LETTERS)}</a><a href="/map" id="b" aria-label="Map" style="color:#eee">${wide(LETTERS, 60)}</a><button id="c" aria-label="Menu" style="border:0;padding:0;background:none;color:#eee">${wide(LETTERS)}</button><a href="/next" id="d" aria-label="Next slide" style="color:#eee">${wide('<path d="M2 14h50v-6l14 8-14 8v-6H2z"/>')}</a><a href="/box" id="e" aria-label="Basket" style="color:#eee">${wide('<path d="M22 4h8v8h-8zM34 4h8v8h-8zM22 18h8v8h-8zM34 18h8v8h-8z"/>')}</a>`
+      `<svg width="0" height="0" style="position:absolute"><symbol id="arrow" viewBox="0 0 68 32"><path d="M2 14h50v-6l14 8-14 8v-6H2z"/></symbol></svg><a href="/next" id="f" aria-label="Next slide" style="color:#eee">${wide('<use href="#arrow"/>')}</a><a href="/new" id="a" aria-label="Back to start" style="color:#eee">${wide(LETTERS)}</a><a href="/map" id="b" aria-label="Map" style="color:#eee">${wide(LETTERS, 60)}</a><button id="c" aria-label="Menu" style="border:0;padding:0;background:none;color:#eee">${wide(LETTERS)}</button><a href="/next" id="d" aria-label="Next slide" style="color:#eee">${wide('<path d="M2 14h50v-6l14 8-14 8v-6H2z"/>')}</a><a href="/box" id="e" aria-label="Basket" style="color:#eee">${wide('<path d="M22 4h8v8h-8zM34 4h8v8h-8zM22 18h8v8h-8zM34 18h8v8h-8z"/>')}</a>`
     ),
     name: "wide drawing in a link to a start page (posti.fi)",
     why: "several shapes that run at least twice as wide as tall are most often a wordmark, and logos are exempt; a long arrow and a small icon in a wide svg are not",

@@ -240,6 +240,11 @@ const RUN: Reason = {
   text: "it runs straight into the link next to it as one piece of link text, so the inline exception may apply",
 };
 
+const BESIDE_NAMED: Reason = {
+  rank: 4,
+  text: "the element next to it has a role but no tabindex and no pointer cursor, so it may not be a target",
+};
+
 const format = (value: number): string =>
   Math.abs(value - Math.round(value)) < ROUND
     ? String(Math.round(value))
@@ -1129,6 +1134,35 @@ const sameDestination = (t: Entry, other: Entry): boolean => {
   return names.includes("") || names[0] === names[1];
 };
 
+const POINTED = new WeakMap<Element, boolean>();
+
+const underPointer = (el: Element): boolean => {
+  const hovered = closestOf(el, ":hover");
+
+  return hovered !== null && hovered !== DOC.body(document);
+};
+
+const pointsAtRest = (el: Element): boolean => {
+  const points = getComputedStyle(el).cursor === "pointer";
+
+  if (points && POINTED.get(el) === false && underPointer(el)) {
+    return false;
+  }
+
+  POINTED.set(el, points);
+
+  return points;
+};
+
+const onlyNamed = (el: Element): boolean =>
+  !hasAttrOf(el, "tabindex") && !hasAttrOf(el, "onclick") && !pointsAtRest(el);
+
+const mayIgnoreClicks = (el: Element): boolean =>
+  !TARGET_TAGS.has(el.localName) &&
+  !matchesOf(el, '[role="option"]') &&
+  onlyNamed(el) &&
+  closestOf(el, "[aria-activedescendant]") === null;
+
 const softOf = (t: Entry, other: Entry, reach: number): Soft => {
   if (other.el.contains(t.el)) {
     return AROUND;
@@ -1142,7 +1176,11 @@ const softOf = (t: Entry, other: Entry, reach: number): Soft => {
     return WRAP;
   }
 
-  return sameDestination(t, other) ? SAME_PLACE : null;
+  if (sameDestination(t, other)) {
+    return SAME_PLACE;
+  }
+
+  return mayIgnoreClicks(other.el) ? BESIDE_NAMED : null;
 };
 
 const clipsOf = (t: Entry): Element[] => {
@@ -2771,58 +2809,6 @@ const COVER_REASON = "another element might cover it";
 const NAMED_REASON =
   "it has a role but no tabindex and no pointer cursor, so it may not take clicks";
 
-const POINTED = new WeakMap<Element, boolean>();
-
-const pointsAtRest = (el: Element): boolean => {
-  const known = matchesOf(el, ":hover") ? POINTED.get(el) : undefined;
-
-  if (known !== undefined) {
-    return known;
-  }
-
-  const points = getComputedStyle(el).cursor === "pointer";
-
-  POINTED.set(el, points);
-
-  return points;
-};
-
-const onlyNamed = (el: Element): boolean =>
-  !hasAttrOf(el, "tabindex") && !hasAttrOf(el, "onclick") && !pointsAtRest(el);
-
-const PLAIN_TARGETS = "a[href], button";
-
-const worksNow = (el: Element): boolean => {
-  const { height, width } = el.getBoundingClientRect();
-
-  return (
-    width > 0 &&
-    height > 0 &&
-    !matchesOf(el, ":disabled") &&
-    getComputedStyle(el).visibility === "visible"
-  );
-};
-
-const wrapsTarget = (el: Element): boolean => {
-  let left = countOf(el);
-
-  if (left === 0) {
-    return false;
-  }
-
-  for (const inner of el.querySelectorAll(PLAIN_TARGETS)) {
-    left -= worksNow(inner) ? countOf(inner) : 0;
-  }
-
-  return left === 0 && onlyNamed(el);
-};
-
-const mayIgnoreClicks = (el: Element): boolean =>
-  !TARGET_TAGS.has(el.localName) &&
-  !matchesOf(el, '[role="option"]') &&
-  onlyNamed(el) &&
-  closestOf(el, "[aria-activedescendant]") === null;
-
 const reviewReason = (
   t: Entry,
   index: Equivalents,
@@ -3072,9 +3058,8 @@ const decide = (
 };
 
 const isTarget = (el: Element): boolean =>
-  TARGET_TAGS.has(el.localName)
-    ? matchesOf(el, TARGETS)
-    : hasAttrOf(el, "role") && matchesOf(el, TARGETS) && !wrapsTarget(el);
+  (TARGET_TAGS.has(el.localName) || hasAttrOf(el, "role")) &&
+  matchesOf(el, TARGETS);
 
 type IndexFor = (
   limit: number
@@ -3767,23 +3752,6 @@ const scanChanged = (top: Element, state: State, damage: Damage): boolean => {
   return true;
 };
 
-const scanHolder = (top: Element, state: State, damage: Damage): void => {
-  const above = parentOf(top);
-  const holder = above === null ? null : closestOf(above, "[role]");
-
-  if (holder !== null && state.root.contains(holder)) {
-    const t = state.byEl.get(holder);
-
-    if (t) {
-      damage.boxes.push(t);
-    }
-
-    if (t || isTarget(holder)) {
-      damage.reread.add(holder);
-    }
-  }
-};
-
 const scanShown = (shown: Set<Entry>, damage: Damage): boolean => {
   for (const t of shown) {
     if (!spend(damage)) {
@@ -3859,8 +3827,6 @@ const scan = function* scan(
       if (!scanChanged(top, state, damage)) {
         return false;
       }
-
-      scanHolder(top, state, damage);
 
       yield;
     }

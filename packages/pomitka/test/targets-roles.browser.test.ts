@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { target } from "../src/rules/target";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
-import { settle } from "./settle";
 
 const ROW = "width: 180px; height: 20px; font: 14px/20px sans-serif";
 
@@ -15,9 +14,11 @@ const rows = (attributes: string, verdict: string): string =>
       `<div ${attributes} style="${ROW}" data-expect="target:${verdict}">${name}</div>`
   ).join("");
 
+const SMALL = "width: 16px; height: 16px; padding: 0; border: 0";
+
 const LINKS = NAMES.map(
   (name) =>
-    `<div role="menuitem" style="${ROW}"><a href="/${name}" data-expect="target:certain" style="display: block; height: 16px">${name}</a></div>`
+    `<div role="menuitem" style="${ROW}; width: 60px" data-expect="target:review"><a href="/${name}" data-expect="target:certain" style="display: block; height: 16px">${name}</a></div>`
 ).join("");
 
 describe("target size of elements that have only a role", () => {
@@ -67,42 +68,21 @@ describe("target size of elements that have only a role", () => {
       ),
     ]),
     [
-      "judges the links in menu items, not the items (fda.gov)",
+      "asks about a small link whose only neighbor just has a role (fda.gov)",
+      `<div style="display: flex"><a href="/one" style="display: block; ${SMALL}" data-expect="target:review"></a><div role="menuitem" style="${SMALL}" data-expect="target:review"></div></div>`,
+    ],
+    [
+      "fails small links beside each other in items that only have a role",
       `<div role="menu">${LINKS}</div>`,
+    ],
+    [
+      "fails a small button beside another one, whatever else is near",
+      `<div style="display: flex"><button style="${SMALL}" data-expect="target:certain"></button><button style="${SMALL}" data-expect="target:certain"></button><div role="button" style="${SMALL}" data-expect="target:review"></div></div>`,
     ],
   ])("%s", async (_name, html) => {
     document.body.innerHTML = html;
     engine = await audit("aa", [target]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
-  });
-
-  it("follows a link in a menu item that is hidden and shown again", async () => {
-    document.body.innerHTML = `<div role="menu">${LINKS}</div>`;
-
-    engine = await audit("aa", [target]);
-
-    const run = engine;
-    const [link] = document.querySelectorAll("a");
-
-    const found = (): string[] =>
-      [...run.issues.values()]
-        .map(({ el, tier }) => `${el.localName}:${tier}`)
-        .toSorted();
-
-    const seen = [found()];
-
-    link?.style.setProperty("display", "none");
-    await settle(run);
-    seen.push(found());
-    link?.style.setProperty("display", "block");
-    await settle(run);
-    seen.push(found());
-
-    expect(seen).toStrictEqual([
-      ["a:certain", "a:certain"],
-      ["a:certain", "div:review"],
-      ["a:certain", "a:certain"],
-    ]);
   });
 });

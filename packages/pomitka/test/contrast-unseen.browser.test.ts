@@ -117,6 +117,9 @@ describe("words in the color of the page that nobody has scrolled to yet", () =>
       ${words("background: #fff; text-shadow: 0 0 4px #888", fails)}
       ${words("background: #fff", asks)}
       <div style="background: #123">${words("background: #fff; opacity: 0.9", asks)}</div>
+      <div style="background: rgba(255, 255, 255, 0.5)">${words("", asks)}</div>
+      <style>.badge { position: relative; padding: 0 0 20px; background: #fff; } .badge::before { content: ""; position: absolute; right: 0; bottom: 0; width: 8px; height: 8px; background: #d00; }</style>
+      <div class="badge">${words("", asks)}</div>
       <div style="width: 60px; background: #fff; white-space: nowrap">${words("", asks)}</div>
     </div>`;
 
