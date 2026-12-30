@@ -919,6 +919,12 @@ const IMAGE_ALT: EdgeCase[] = [
     "ACT 23a2a8 inapplicable: alt empty is presentational"
   ),
   edge(
+    "disabled image button with role=none",
+    '<input id="a" type="image" disabled role="none" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20">',
+    { "#a": "none" },
+    "it takes no focus, so the presentational role stands and there is no image to name"
+  ),
+  edge(
     "img role=none and presentation",
     '<img id="a" role="none" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><img id="b" role="presentation" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">',
     { "#a": "none", "#b": "none" },
@@ -1208,6 +1214,12 @@ const ARIA_PROHIBITED: EdgeCase[] = [
     '<input id="a" type="color" aria-label="Tint"><input id="b" type="date" aria-label="Start"><input id="c" type="file" aria-label="Photo"><input id="d" type="week" aria-label="Week" aria-roledescription="week picker">',
     { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
     "ARIA in HTML input type=color, date, file, week: no role, global aria-* attributes allowed; they are labelable controls, not generic"
+  ),
+  edge(
+    "header and footer of an article with aria-label",
+    '<article><header id="a" aria-label="Post">x</header><footer id="b" aria-label="Meta">x</footer></article>',
+    { "#a": "none", "#b": "none" },
+    "ARIA in HTML and the HTML-AAM drafts give a scoped header and footer different roles"
   ),
   edge(
     "div with aria-label",
