@@ -148,6 +148,7 @@ describe("text over a page background fixed to the viewport", () => {
     async () => {
       document.body.style.cssText =
         "margin: 0; background-image: linear-gradient(90deg, #000 50%, transparent 50%), linear-gradient(#fff, #fff); background-attachment: scroll, fixed";
+
       document.body.innerHTML = `${words('data-expect="contrast:certain"', "left: 10vw; color: rgb(60 60 60)")}${words("", "left: 10vw; color: rgb(220 220 220)")}`;
       engine = await audit("aa", [contrast]);
       await settle(engine);
