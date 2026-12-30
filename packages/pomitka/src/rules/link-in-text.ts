@@ -555,7 +555,7 @@ const stepsIn = (block: Element): string => {
     last = link ?? last;
   }
 
-  return steps;
+  return steps.trim();
 };
 
 const isTrail = (block: Element): boolean => {
