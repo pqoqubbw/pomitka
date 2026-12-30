@@ -1301,6 +1301,14 @@ const ICONS: readonly EdgeCase[] = [
     why: "a wide picture in the strip is a logo, a small one may be, and catalogos has nothing to do with logos",
   },
   {
+    expect: { "#a": "review", "#b": "certain", "#c": "certain" },
+    html: page(
+      `<a href="/new" id="a" aria-label="Back to start" style="color:#eee"><svg width="68" height="32" viewBox="0 0 68 32" fill="currentColor">${PATH}</svg></a><a href="/map" id="b" aria-label="Map" style="color:#eee"><svg width="60" height="32" viewBox="0 0 60 32" fill="currentColor">${PATH}</svg></a><button id="c" aria-label="Menu" style="border:0;padding:0;background:none;color:#eee"><svg width="68" height="32" viewBox="0 0 68 32" fill="currentColor">${PATH}</svg></button>`
+    ),
+    name: "wide picture in a link to a start page (posti.fi)",
+    why: "a picture at least twice as wide as tall is most often a wordmark, and logos are exempt",
+  },
+  {
     expect: { "#t": "review" },
     html: page(
       `<a href="/en" id="t" class="text-brand" aria-label="Acme" style="${ICON_BUTTON}color:#eee">${SOLID}</a>`

@@ -15,6 +15,7 @@ import {
   isInvisible,
   probeControl,
   tagOf,
+  FOCUSABLE,
   visuallyHidden,
 } from "../core/dom";
 import {
@@ -2768,6 +2769,20 @@ const sliderFits = (t: Entry, limit: number): boolean | null => {
 
 const COVER_REASON = "another element might cover it";
 
+const NAMED_REASON =
+  "it has a role but no tabindex and no pointer cursor, so it may not take clicks";
+
+const onlyNamed = (el: Element): boolean =>
+  !hasAttrOf(el, "tabindex") &&
+  !hasAttrOf(el, "onclick") &&
+  getComputedStyle(el).cursor !== "pointer";
+
+const mayIgnoreClicks = (el: Element): boolean =>
+  !TARGET_TAGS.has(el.localName) &&
+  !matchesOf(el, '[role="option"]') &&
+  onlyNamed(el) &&
+  closestOf(el, "[aria-activedescendant]") === null;
+
 const reviewReason = (
   t: Entry,
   index: Equivalents,
@@ -2778,6 +2793,10 @@ const reviewReason = (
 ): string | null => {
   if (Math.min(t.sw, t.sh) >= limit - BAND) {
     return `the target is within half a pixel of ${limit} px`;
+  }
+
+  if (mayIgnoreClicks(t.el)) {
+    return NAMED_REASON;
   }
 
   if (looksUnstyled(t.el)) {
@@ -3013,8 +3032,11 @@ const decide = (
 };
 
 const isTarget = (el: Element): boolean =>
-  (TARGET_TAGS.has(el.localName) || hasAttrOf(el, "role")) &&
-  matchesOf(el, TARGETS);
+  TARGET_TAGS.has(el.localName)
+    ? matchesOf(el, TARGETS)
+    : hasAttrOf(el, "role") &&
+      matchesOf(el, TARGETS) &&
+      !(el.querySelector(FOCUSABLE) !== null && onlyNamed(el));
 
 type IndexFor = (
   limit: number

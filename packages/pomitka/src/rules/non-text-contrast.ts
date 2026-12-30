@@ -249,6 +249,8 @@ const UNFINISHED =
 
 const LOGO_WIDTH = 48;
 
+const WORDMARK_SHAPE = 2;
+
 const STRIP_DEPTH = 6;
 
 const BRANDS =
@@ -3148,7 +3150,20 @@ const inSocialRow = (control: Element): boolean => {
   return false;
 };
 
+const isWordmark = (control: Element, graphic: Element): boolean => {
+  if (!(
+    control instanceof HTMLAnchorElement && graphic instanceof SVGSVGElement
+  )) {
+    return false;
+  }
+
+  const { height, width } = graphic.getBoundingClientRect();
+
+  return width >= LOGO_WIDTH && width >= height * WORDMARK_SHAPE;
+};
+
 const mayBeBrand = (control: Element, graphic: Element): boolean =>
+  isWordmark(control, graphic) ||
   BRANDS.test(accessibleName(control).name) ||
   isOtherSite(control) ||
   tintsBrand(control, graphic) ||
