@@ -150,6 +150,16 @@ describe("text on a solid layer beside it", () => {
       tiers: ["review"],
     },
     {
+      name: "asks when a light band sweeps along inside the ticker",
+      page: {
+        extra:
+          "<style>@keyframes sweep { to { transform: translateX(800px) } }</style>",
+        words:
+          '<i style="position: absolute; top: 0; left: -1200px; width: 80px; height: 22px; background: #fff; animation: sweep 5s linear infinite"></i>Free shipping',
+      },
+      tiers: ["review"],
+    },
+    {
       name: "asks when a second animation bobs the ticker off the layer",
       page: {
         extra: "<style>@keyframes bob { to { translate: 0 80px } }</style>",

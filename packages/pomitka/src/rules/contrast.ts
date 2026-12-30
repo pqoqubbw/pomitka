@@ -16184,8 +16184,7 @@ const movesAlone = (
   }
 
   return (
-    strip !== null &&
-    loopersIn(strip, ctx).every((target) => rider?.contains(target) ?? false)
+    strip !== null && loopersIn(strip, ctx).every((target) => target === rider)
   );
 };
 

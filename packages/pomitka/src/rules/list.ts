@@ -103,6 +103,11 @@ const isBlank = (el: Element): boolean =>
   !el.matches(CONTENT) &&
   el.querySelector(CONTENT) === null;
 
+const holdsHost = (el: Element): boolean =>
+  [...el.querySelectorAll("*")].some(
+    (node) => tagOf(node).includes("-") || node.shadowRoot !== null
+  );
+
 const listOver = (item: Element): Element | null => {
   let node = upOf(item)?.closest(LISTS) ?? null;
 
@@ -245,7 +250,8 @@ const isSettledAbove = (
   above !== null &&
   CONTAINERS.has(above.list.localName) &&
   above.through.localName !== "li" &&
-  (isBlank(above.through) || reports(above.list, ctx));
+  ((isBlank(above.through) && !holdsHost(above.through)) ||
+    reports(above.list, ctx));
 
 const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
   if (hasAttrOf(el, "role") || el.assignedSlot !== null || isOwned(el)) {
@@ -335,6 +341,28 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
   };
 };
 
+const REPORTED = new WeakMap<Element, boolean>();
+
+const recheckItems = (
+  list: Element,
+  reported: boolean,
+  ctx: RuleContext
+): void => {
+  const before = REPORTED.get(list) ?? reported;
+
+  REPORTED.set(list, reported);
+
+  if (before === reported) {
+    return;
+  }
+
+  for (const item of list.querySelectorAll("li")) {
+    if (listAbove(item)?.list === list && upOf(item) !== list) {
+      ctx.recheck?.(item);
+    }
+  }
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (isUnexposed(el)) {
     return null;
@@ -344,7 +372,15 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return checkItem(el, ctx);
   }
 
-  return CONTAINERS.has(el.localName) ? checkContainer(el, ctx) : null;
+  if (!CONTAINERS.has(el.localName)) {
+    return null;
+  }
+
+  const found = checkContainer(el, ctx);
+
+  recheckItems(el, found !== null, ctx);
+
+  return found;
 };
 
 const ITEM_LIST = "<ul><li>…</li></ul>";
