@@ -95,6 +95,7 @@ import {
   barelyThere,
   throughFade,
   throughFaint,
+  watchGrounds,
   unloadedUnder,
   svgMisses,
   IMAGE_REASON,
@@ -4861,7 +4862,13 @@ const drawnFor = (el: Element): Element =>
     : el;
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  const found = skipped(el, ctx) ? null : findingFor(el, ctx);
+  if (skipped(el, ctx)) {
+    return null;
+  }
+
+  watchGrounds(el, ctx);
+
+  const found = findingFor(el, ctx);
 
   if (found === null || veiled(el, ctx)) {
     return null;

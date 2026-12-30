@@ -92,25 +92,21 @@ describe("a page that grows after the check", () => {
     async ({ at, fails, page, rule }) => {
       document.body.innerHTML = page;
 
-      const mark = (failing: boolean): void => {
-        const text = document.querySelector<HTMLElement>(".t");
+      const text = document.querySelector<HTMLElement>(".t");
 
-        if (text !== null) {
-          text.dataset.expect = failing ? fails : "";
-        }
-      };
+      if (text !== null) {
+        text.dataset.expect = at === "darker" ? fails : "";
+      }
 
-      mark(at === "lighter");
       engine = await audit("aa", [rule]);
       await settle(engine);
 
-      expect(mismatches(engine, "aa")).toStrictEqual([]);
+      expect(mismatches(engine, "aa")).toHaveLength(1);
 
       const more = document.createElement("div");
 
       more.style.height = "2400px";
       (document.querySelector(".g") ?? document.body).append(more);
-      mark(at === "darker");
 
       await expect
         .poll(() => (engine === null ? null : mismatches(engine, "aa")), {

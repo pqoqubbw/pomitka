@@ -19490,12 +19490,16 @@ const scaledUnder = (el: Element, ctx: RuleContext): readonly Element[] => {
   return found;
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
-  const at = performance.now();
-
+const watchGrounds = (el: Element, ctx: RuleContext): void => {
   for (const ground of scaledUnder(el, ctx)) {
     wakeOnSwell(ground, el, ctx);
   }
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const at = performance.now();
+
+  watchGrounds(el, ctx);
 
   LAST.held = false;
   LAST.painted = false;
@@ -19879,6 +19883,7 @@ export {
   barelyThere,
   throughFade,
   throughFaint,
+  watchGrounds,
   underOwnFloor,
   unloadedUnder,
   reviewLine,
