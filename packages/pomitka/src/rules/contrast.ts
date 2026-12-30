@@ -243,6 +243,7 @@ import {
   drawnOver,
   driftOf,
   leftOf,
+  longRun,
   motionIn,
   passagesOver,
   roams,
@@ -16051,11 +16052,13 @@ const RIDE_KEYS: ReadonlySet<string> = new Set([
 
 const goesStraight = (el: Element, ctx: RuleContext): boolean => {
   const drift = driftOf(el, ctx);
+  const moves = playingOn(el);
 
   return (
     roams(drift) &&
     drift.ahead.y === drift.behind.y &&
-    playingOn(el).every(({ effect }) => {
+    moves.length === 1 &&
+    moves.every(({ effect }) => {
       const frames =
         effect instanceof KeyframeEffect ? effect.getKeyframes() : [];
 
@@ -16146,6 +16149,46 @@ const plainGround = (
   );
 };
 
+const loopersIn = (strip: Element, ctx: RuleContext): readonly Element[] => {
+  const memo = ctx.slice(
+    "contrast:loopers",
+    () => new Map<Element, readonly Element[]>()
+  );
+  const known =
+    memo.get(strip) ??
+    Element.prototype.getAnimations
+      .call(strip, { subtree: true })
+      .flatMap(({ effect }) =>
+        effect instanceof KeyframeEffect &&
+        effect.target !== null &&
+        longRun(effect.getComputedTiming())
+          ? [effect.target]
+          : []
+      );
+
+  memo.set(strip, known);
+
+  return known;
+};
+
+const movesAlone = (
+  el: Element,
+  ground: Element,
+  rider: Element | null,
+  ctx: RuleContext
+): boolean => {
+  let strip = flatParentOf(el);
+
+  while (strip !== null && !strip.contains(ground)) {
+    strip = flatParentOf(strip);
+  }
+
+  return (
+    strip !== null &&
+    loopersIn(strip, ctx).every((target) => rider?.contains(target) ?? false)
+  );
+};
+
 const clearOnGround = (
   el: Element,
   sample: Sample,
@@ -16158,6 +16201,7 @@ const clearOnGround = (
     lane === null ||
     !plainGround(el, ground, ctx) ||
     !paintsAsIs(el, ctx) ||
+    !movesAlone(el, ground, lane.rider, ctx) ||
     ![el, ground].every((from) => steadyTo(from, ground, el))
   ) {
     return false;

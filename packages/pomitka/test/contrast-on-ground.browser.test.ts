@@ -141,6 +141,25 @@ describe("text on a solid layer beside it", () => {
       tiers: ["review"],
     },
     {
+      name: "asks when a light band sweeps across the ticker now and then",
+      page: {
+        extra:
+          '<style>@keyframes sweep { to { transform: translateX(800px) } }</style><div style="position: absolute; inset: 0 auto 0 -400px; width: 80px; background: linear-gradient(90deg, #fff0, #fff, #fff0); animation: sweep 5s -0.1s linear infinite"></div>',
+        port: "overflow: hidden",
+      },
+      tiers: ["review"],
+    },
+    {
+      name: "asks when a second animation bobs the ticker off the layer",
+      page: {
+        extra: "<style>@keyframes bob { to { translate: 0 80px } }</style>",
+        ground: "inset: 0 0 100px; background: #000",
+        move: "animation: ride 40s linear infinite, bob 2s infinite alternate",
+        port: "overflow: hidden; height: 160px",
+      },
+      tiers: ["review"],
+    },
+    {
       name: "asks when the ticker fades out on its way, at full strength too",
       page: {
         extra:

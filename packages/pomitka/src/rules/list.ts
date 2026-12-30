@@ -229,14 +229,23 @@ const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
   return { data, rule: RULE_ID, tier: "certain" };
 };
 
-const listReports = (
+const reports = (list: Element, ctx: RuleContext): boolean => {
+  const known = ctx.slice("list:reports", () => new Map<Element, boolean>());
+  const verdict = known.get(list) ?? checkContainer(list, ctx) !== null;
+
+  known.set(list, verdict);
+
+  return verdict;
+};
+
+const isSettledAbove = (
   above: ReturnType<typeof listAbove>,
   ctx: RuleContext
 ): boolean =>
   above !== null &&
   CONTAINERS.has(above.list.localName) &&
   above.through.localName !== "li" &&
-  checkContainer(above.list, ctx) !== null;
+  (isBlank(above.through) || reports(above.list, ctx));
 
 const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
   if (hasAttrOf(el, "role") || el.assignedSlot !== null || isOwned(el)) {
@@ -258,7 +267,7 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
   const above = listAbove(el);
 
   if (tagOf(parent).includes("-")) {
-    if (listReports(above, ctx)) {
+    if (isSettledAbove(above, ctx)) {
       return null;
     }
 
@@ -300,7 +309,7 @@ const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (above !== null) {
-    return listReports(above, ctx)
+    return isSettledAbove(above, ctx)
       ? null
       : {
           data: {

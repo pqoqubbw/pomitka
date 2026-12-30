@@ -25,6 +25,7 @@ const FIXTURE = `
     <ul data-expect="list:review"><div style="display:contents"><li data-expect="list:review">wrapped</li></div></ul>
     <ul data-expect="list:review"><div style="display:contents">stray</div></ul>
     <ul data-expect="list:review"><x-row><li>one</li><li>two</li></x-row></ul>
+    <ul><div><li></li><li></li></div></ul>
     <ul aria-owns="owned-li"><x-row><li data-expect="list:review">owner</li></x-row></ul>
     <div><x-list><li data-expect="list:review">custom list</li></x-list></div>
     <div role="list"><li>aria list</li></div>
