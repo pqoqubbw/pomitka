@@ -74,6 +74,15 @@ describe("text outside the box that holds it", () => {
       ),
     ],
     [
+      "a hidden photo one slide away in whole pixels",
+      slide(
+        `<div style="width: 400px; height: 200px; ${PHOTO}"></div>`,
+        "opacity: 0",
+        FAILS,
+        199.6
+      ),
+    ],
+    [
       "a hidden photo that still has to move under the text",
       slide(
         `<div style="width: 400px; height: 200px; ${PHOTO}"></div>`,

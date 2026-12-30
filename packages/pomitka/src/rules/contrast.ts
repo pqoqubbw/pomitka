@@ -17033,8 +17033,8 @@ const slideOf = (
 
   return onlyMoved &&
     (e !== 0 || f !== 0) &&
-    Math.abs(e) < width &&
-    Math.abs(f) < height
+    Math.abs(e) < width - EDGE &&
+    Math.abs(f) < height - EDGE
     ? { x: e, y: f }
     : null;
 };
