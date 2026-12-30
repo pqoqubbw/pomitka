@@ -205,6 +205,8 @@ const ICON_SIZE = 24;
 
 const BESIDE_SIZE = 40;
 
+const THINNEST_LETTER = 0.3;
+
 const VALUE_REASON =
   "the words may be a value, a status or a badge, not the label";
 
@@ -772,6 +774,31 @@ const plainBeside = (el: Element): boolean =>
         getComputedStyle(node).backgroundImage === "none")
   );
 
+const drawnAsIcon = (text: Text, el: Element): boolean => {
+  const parent = parentOf(text);
+
+  if (parent === null) {
+    return false;
+  }
+
+  const style = getComputedStyle(parent);
+  const range = DOC.createRange(el.ownerDocument);
+
+  range.selectNodeContents(text);
+
+  let width = 0;
+
+  for (const rect of range.getClientRects()) {
+    width += rect.width;
+  }
+
+  return (
+    style.fontFamily !== getComputedStyle(el).fontFamily &&
+    width <
+      text.data.trim().length * leadingNumber(style.fontSize) * THINNEST_LETTER
+  );
+};
+
 const unsized = (el: Element): HTMLImageElement[] =>
   [...el.querySelectorAll("img")].filter((img) => {
     const { height, width } = img.getBoundingClientRect();
@@ -786,7 +813,12 @@ const unsized = (el: Element): HTMLImageElement[] =>
   });
 
 const asks = (el: Element, alone: Text | null, ctx: RuleContext): boolean => {
-  if (alone === null || !flowsIn(alone, el) || !plainBeside(el)) {
+  if (
+    alone === null ||
+    !flowsIn(alone, el) ||
+    drawnAsIcon(alone, el) ||
+    !plainBeside(el)
+  ) {
     return false;
   }
 

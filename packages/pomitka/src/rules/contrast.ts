@@ -256,6 +256,7 @@ import { offstage } from "../core/offstage";
 import type { Sure } from "../core/offstage";
 import { throughLoop, wakeOnOpen } from "../core/opening";
 import {
+  commonOf,
   appleEngine,
   CLEAR,
   GAUGES,
@@ -17049,6 +17050,49 @@ const growsLater = (img: HTMLImageElement): boolean =>
     (matchesOf(img, LEFT_FOR_LATER) && img.currentSrc.startsWith("data:"))) &&
   getComputedStyle(img).aspectRatio === "auto";
 
+const LINES_UP = /flex|grid/u;
+
+const newGrowth = (): Map<Element, boolean> => new Map();
+
+const growsWithin = (top: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("contrast:may-grow", newGrowth);
+  let grows = known.get(top);
+
+  if (grows === undefined) {
+    const parent = flatParentOf(top);
+
+    grows =
+      parent !== null && LINES_UP.test(getComputedStyle(parent).display)
+        ? growsWithin(parent, ctx)
+        : [...top.querySelectorAll("img")].some(growsLater);
+
+    known.set(top, grows);
+  }
+
+  return grows;
+};
+
+const ridesAlone = (from: Element, top: Element): boolean => {
+  for (let at: Element | null = from; at !== top; at = flatParentOf(at)) {
+    if (at === null) {
+      return true;
+    }
+
+    const { overflowX, overflowY, position } = getComputedStyle(at);
+
+    if (
+      position === "fixed" ||
+      position === "sticky" ||
+      SCROLLING.has(overflowX) ||
+      SCROLLING.has(overflowY)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const shutOut = (
   layer: Element,
   el: Element,
@@ -17056,9 +17100,13 @@ const shutOut = (
   ctx: RuleContext
 ): boolean =>
   cutOffFrom(layer, el, text, ctx, (clip) => {
+    const top = commonOf(clip, el);
+
     if (
-      viewportHeld(clip) !== viewportHeld(el) ||
-      [...clip.querySelectorAll("img")].some(growsLater)
+      top === null ||
+      ridesAlone(clip, top) ||
+      ridesAlone(el, top) ||
+      growsWithin(top, ctx)
     ) {
       return false;
     }
@@ -17516,7 +17564,9 @@ const looseOf = (node: Element, ctx: RuleContext): Loose => {
 const unsized = (node: Element, text: DOMRect, ctx: RuleContext): boolean =>
   isPicture(node) &&
   (drawnAsWords(node) ||
-    (rectOf(node, ctx).height < text.height && looseOf(node, ctx).free)) &&
+    ((rectOf(node, ctx).height < text.height ||
+      rectOf(node, ctx).width === 0) &&
+      looseOf(node, ctx).free)) &&
   looseOf(node, ctx).visible;
 
 const spillsFrom = (
@@ -17574,8 +17624,6 @@ const lengthOf = (asked: string, whole: number): number | null => {
 const PASSES = /^(?:contents|inline|table-.*)$/u;
 
 const HUGS = /^(?:inline|table)/u;
-
-const LINES_UP = /flex|grid/u;
 
 const wraps = (el: Element, inner: number, ctx: RuleContext): boolean => {
   const style = getComputedStyle(el);
@@ -17692,6 +17740,9 @@ const photoFrameOf = (
   return frame;
 };
 
+const stretchedThin = (box: DOMRect, text: DOMRect): boolean =>
+  box.width === 0 && box.height >= text.height;
+
 const holdsPhotoRoom = (
   node: Element,
   el: Element,
@@ -17712,10 +17763,10 @@ const holdsPhotoRoom = (
 
   return (
     intersects(box, text) &&
-    !frame.contains(el) &&
+    (!frame.contains(el) || stretchedThin(rectOf(node, ctx), text)) &&
     intersects(clipTo(laterBox(node, ctx), box), text) &&
     underText(node, el, floor) &&
-    !flooredOver(frame, el, text, ctx)
+    (frame.contains(el) || !flooredOver(frame, el, text, ctx))
   );
 };
 

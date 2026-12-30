@@ -164,6 +164,12 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "one line of words in a control with nothing bigger than an icon is likely its label"
   ),
   edge(
+    "word that a font of its own draws as one glyph",
+    '<button id="a" aria-label="Close" style="display:inline-flex;font-family:Arial"><i style="font:24px/1 serif;letter-spacing:-0.4em">cancel</i></button><button id="b" aria-label="Close" style="display:inline-flex;font-family:Arial"><i style="font:24px/1 serif">cancel</i></button>',
+    { "#a": "none", "#b": "review" },
+    "a word much narrower than its letters is an icon, not words people read"
+  ),
+  edge(
     "photo and icon links whose picture has no size before it loads",
     '<a id="a" href="/p" aria-label="Nike Air Max" style="display:inline-block"><img alt="" loading="lazy" src="/__pomitka/hold/label-photo"><span style="display:block">Sold out</span></a><a id="b" href="/p" aria-label="Compte" style="display:inline-flex"><img alt="" loading="lazy" width="24" height="24" src="/__pomitka/hold/label-icon"><span>Connexion</span></a><a id="c" href="/p" aria-label="Compte" style="display:inline-flex"><img alt="" loading="lazy" style="display:none" src="/__pomitka/hold/label-hidden"><span>Connexion</span></a>',
     { "#a": "none", "#b": "review", "#c": "certain" },
