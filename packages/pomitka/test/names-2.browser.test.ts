@@ -732,4 +732,23 @@ describe("names, labels, links, frames and orientation", () => {
     engine = await audit("aa", [orientationLock]);
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("rechecks a field when its label comes, points elsewhere and goes", async () => {
+    document.body.innerHTML =
+      '<p><input type="checkbox" id="gold"></p><p><input type="checkbox" id="silver"></p><div id="rows"><p>Rows</p></div>';
+
+    engine = await audit("aa", [name]);
+
+    const unnamed = (): string[] =>
+      [...(engine?.issues.values() ?? [])].map(({ el }) => el.id).toSorted();
+    const row = document.createElement("div");
+
+    row.innerHTML = '<label for="gold">Metal</label>';
+    document.querySelector("#rows")?.append(row);
+    await expect.poll(unnamed, POLL).toStrictEqual(["silver"]);
+    row.querySelector("label")?.setAttribute("for", "silver");
+    await expect.poll(unnamed, POLL).toStrictEqual(["gold"]);
+    row.remove();
+    await expect.poll(unnamed, POLL).toStrictEqual(["gold", "silver"]);
+  });
 });

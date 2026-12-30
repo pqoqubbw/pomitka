@@ -29,6 +29,7 @@ import {
   isPicture,
   matchesOf,
   parentOf,
+  domIdOf,
 } from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
 import { FIELD_TAGS } from "../core/keywords";
@@ -193,7 +194,7 @@ const roleToCheck = (el: Element): string | null => {
 };
 
 const popupOf = (el: Element): boolean => {
-  const { id } = el;
+  const id = domIdOf(el);
 
   if (id === "") {
     return false;
@@ -270,7 +271,7 @@ const mapOf = (img: Element): Element | null => {
 
   return (
     [...maps].find(
-      (map) => attrOf(map, "name") === wanted || map.id === wanted
+      (map) => attrOf(map, "name") === wanted || domIdOf(map) === wanted
     ) ?? null
   );
 };
@@ -744,7 +745,7 @@ const certainLine = (issue: Issue): string => {
     return GLYPH_LINE;
   }
 
-  if (takesLabel(issue) && issue.el.id === "") {
+  if (takesLabel(issue) && domIdOf(issue.el) === "") {
     return "Give it an id, then point a label at it";
   }
 
@@ -758,7 +759,7 @@ const fix = (issue: Issue): Fix => {
 
   if (takesLabel(issue)) {
     return {
-      code: `<label for="${issue.el.id || "id"}">…</label>`,
+      code: `<label for="${domIdOf(issue.el) || "id"}">…</label>`,
       text: "add a visible label that points at the field",
     };
   }

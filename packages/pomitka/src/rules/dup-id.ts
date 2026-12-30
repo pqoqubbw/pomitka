@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
-import { attrOf } from "../core/el";
+import { attrOf, domIdOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { scopeOf } from "../core/scope";
 import { code, note } from "../core/sheet";
@@ -44,7 +44,7 @@ const countOf = (scope: ParentNode, id: string): number => {
       const counts = new Map<string, number>();
 
       for (const node of scope.querySelectorAll("[id]")) {
-        counts.set(node.id, (counts.get(node.id) ?? 0) + 1);
+        counts.set(domIdOf(node), (counts.get(domIdOf(node)) ?? 0) + 1);
       }
 
       return counts;

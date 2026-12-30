@@ -12,6 +12,7 @@ import {
   isTextNode,
   matchesOf,
   isDocumentNode,
+  domIdOf,
 } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { ownersById, reflectedOf } from "./ids";
@@ -154,8 +155,8 @@ const labelsOf = (el: Element): HTMLLabelElement[] => {
     }
   }
 
-  if (el.id !== "") {
-    for (const label of forLabels(root, el.id)) {
+  if (domIdOf(el) !== "") {
+    for (const label of forLabels(root, domIdOf(el))) {
       if (label.control === el && !found.includes(label)) {
         found.push(label);
       }
@@ -508,7 +509,7 @@ const ownersOf = (el: Element): Map<Element, Element> | null => {
 };
 
 const ownedElsewhere = (child: Element, parent: Element): boolean => {
-  if (child.id === "") {
+  if (domIdOf(child) === "") {
     return false;
   }
 

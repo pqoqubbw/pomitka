@@ -7,7 +7,13 @@ import {
   isRendered,
   isUnexposed,
 } from "../core/dom";
-import { attrOf, hasAttrOf, matchesOf, isDocumentNode } from "../core/el";
+import {
+  attrOf,
+  hasAttrOf,
+  matchesOf,
+  isDocumentNode,
+  domIdOf,
+} from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { SCROLLING } from "../core/keywords";
 import { code, note } from "../core/sheet";
@@ -97,17 +103,17 @@ const referencedIn = (root: Node): Set<string> =>
   });
 
 const referenced = (el: Element): boolean => {
-  if (el.id === "") {
+  if (domIdOf(el) === "") {
     return false;
   }
 
   const root = el.getRootNode();
 
   return inEpoch()
-    ? referencedIn(root).has(el.id)
+    ? referencedIn(root).has(domIdOf(el))
     : DOC.querySelector(
         el.ownerDocument,
-        `[aria-controls~="${CSS.escape(el.id)}"], [aria-owns~="${CSS.escape(el.id)}"]`
+        `[aria-controls~="${CSS.escape(domIdOf(el))}"], [aria-owns~="${CSS.escape(domIdOf(el))}"]`
       ) !== null;
 };
 

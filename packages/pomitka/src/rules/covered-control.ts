@@ -9,7 +9,7 @@ import {
   firstOwnHit,
   OPAQUE_OPTIONS,
 } from "../core/dom";
-import { attrOf, closestOf, parentOf } from "../core/el";
+import { attrOf, closestOf, parentOf, domIdOf } from "../core/el";
 import { CLIPPING } from "../core/keywords";
 import { openModals } from "../core/modal";
 import { pinsAt } from "../core/pinned";
@@ -247,7 +247,7 @@ const NOUNS: Record<string, string> = {
 };
 
 const selectorOf = (el: Element): string => {
-  const id = el.id === "" ? "" : `#${CSS.escape(el.id)}`;
+  const id = domIdOf(el) === "" ? "" : `#${CSS.escape(domIdOf(el))}`;
   const classes = [...el.classList]
     .slice(0, 2)
     .map((name) => `.${CSS.escape(name)}`)

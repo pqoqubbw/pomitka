@@ -1,6 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { isValidRole, roleTokens, NAMED_ROLES } from "../core/aria";
 import { describe, isRendered, isUnexposed } from "../core/dom";
+import { domIdOf } from "../core/el";
 import { indexIn } from "../core/epoch";
 import { tokensOf } from "../core/ids";
 import { inPresentationalChildren } from "../core/presentational";
@@ -51,7 +52,7 @@ const controlledIn = (scope: ParentNode): Set<string> =>
   });
 
 const isPopup = (el: Element): boolean =>
-  el.id !== "" && controlledIn(scopeOf(el)).has(el.id);
+  domIdOf(el) !== "" && controlledIn(scopeOf(el)).has(domIdOf(el));
 
 const skipped = (el: Element): boolean =>
   isUnexposed(el) || !isRendered(el) || inPresentationalChildren(el);

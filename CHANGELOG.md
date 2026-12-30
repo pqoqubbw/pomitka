@@ -318,6 +318,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `autocomplete-missing` no longer takes a quantity field or a box for a one-time code for a phone number, and it suggests `cc-csc`, `cc-exp` or `postal-code` for a short field with the telephone keyboard whose label says so.
 - Text beside the page box, on a page wider than the screen, gets a sure answer when the page background is a photo that never shows behind it.
 - A control without a name inside a closed panel at opacity 0 is a sure failure now, since screen readers reach it there too.
+- A form field named `id`, `title`, `lang`, `dir` or `hidden` no longer turns the failures in its form into questions. Every Shopify product form has a field named `id`.
+- A field is checked again when a `<label for>` for it is added, removed or pointed at another field. Before, a field that got its label later stayed reported.
 
 ## 0.0.4 (2026-12-26)
 

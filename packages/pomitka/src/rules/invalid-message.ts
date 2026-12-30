@@ -1,7 +1,7 @@
 import { labelsOf } from "../core/accname";
 import { explicitRole } from "../core/aria";
 import { describe, isRendered, isUnexposed } from "../core/dom";
-import { attrOf, hasAttrOf, matchesOf } from "../core/el";
+import { attrOf, hasAttrOf, matchesOf, domIdOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { FIELD_TAGS } from "../core/keywords";
 import { code, note } from "../core/sheet";
@@ -101,13 +101,13 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const data: Data = {
-    field: el.id || (attrOf(el, "name") ?? "") || "field",
+    field: domIdOf(el) || (attrOf(el, "name") ?? "") || "field",
     where: describe(el),
   };
   const hidden = hiddenTarget(el, ctx);
 
   if (hidden !== null) {
-    data.ref = hidden.id;
+    data.ref = domIdOf(hidden);
     data.refTag = hidden.localName;
     data.refHidden = hasAttrOf(hidden, "hidden") ? "yes" : "no";
   }

@@ -35,6 +35,7 @@ import {
   parentOf,
   previousSiblingOf,
   isDocumentNode,
+  domIdOf,
 } from "../core/el";
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { FOREIGN } from "../core/foreign";
@@ -328,6 +329,8 @@ const LINK_ATTRS: ReadonlySet<string> = new Set([
   "aria-owns",
   "aria-activedescendant",
 ]);
+
+const LABEL_FOR = "label[for]";
 
 const LINKED = "[id], [aria-owns], [aria-activedescendant]";
 
@@ -1550,8 +1553,8 @@ const createEngine = (options: EngineOptions): Engine => {
       up && up !== parentOf(root);
       up = parentOf(up)
     ) {
-      if (up.id !== "") {
-        touchedIds.add(up.id);
+      if (domIdOf(up) !== "") {
+        touchedIds.add(domIdOf(up));
       }
     }
   };
@@ -4398,14 +4401,32 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const markLabeled = (scope: Node, id: string | null): void => {
+    if (id !== null && id !== "") {
+      markShallow(byIdIn(scope, id));
+    }
+  };
+
+  const touchLabeled = (node: Node, scope: Node): void => {
+    if (!isElementNode(node)) {
+      return;
+    }
+
+    for (const label of [node, ...node.querySelectorAll(LABEL_FOR)]) {
+      if (label.localName === "label") {
+        markLabeled(scope, attrOf(label, "for"));
+      }
+    }
+  };
+
   const touchLinked = (node: Node, scope: Node): void => {
     if (!isElementNode(node) || refs.size === 0) {
       return;
     }
 
     for (const el of [node, ...node.querySelectorAll(LINKED)]) {
-      if (el.id !== "" && refs.has(el.id)) {
-        touchedIds.add(el.id);
+      if (domIdOf(el) !== "" && refs.has(domIdOf(el))) {
+        touchedIds.add(domIdOf(el));
       }
 
       if (linksSeen) {
@@ -4444,9 +4465,13 @@ const createEngine = (options: EngineOptions): Engine => {
         touchedIds.add(record.oldValue);
       }
 
-      if (el.id !== "") {
-        touchedIds.add(el.id);
+      if (domIdOf(el) !== "") {
+        touchedIds.add(domIdOf(el));
       }
+    }
+
+    if (name === "for" && el.localName === "label") {
+      markLabeled(el, record.oldValue);
     }
 
     if (LINK_ATTRS.has(name)) {
@@ -4657,6 +4682,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
       if (isElementNode(removed)) {
         removedRoots.push(removed);
+        touchLabeled(removed, record.target);
         touchLinked(removed, record.target);
 
         if (!moves.has(removed)) {
@@ -4680,6 +4706,7 @@ const createEngine = (options: EngineOptions): Engine => {
       for (const added of record.addedNodes) {
         if (isElementNode(added) && !ignored(added)) {
           addDamage(added);
+          touchLabeled(added, record.target);
           touchLinked(added, record.target);
 
           if (moves.has(added)) {

@@ -306,6 +306,7 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
   },
   {
     expect: {
+      "#card": "review",
       "#float": "review",
       "#gap": "none",
       "#headline": "none",
@@ -338,6 +339,12 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
         60,
         "",
         '<h3 style="margin: 0; font: inherit">Terms</h3><p style="margin: -3px 0 0">Terms apply</p><p style="margin: 0">to all orders</p>',
+      ],
+      [
+        "card",
+        80,
+        "box-sizing: border-box; padding: 24px",
+        '<p style="margin: 0; line-height: 24px">Terms apply</p><p style="margin: 0; line-height: 24px">to all orders</p>',
       ],
       [
         "float",

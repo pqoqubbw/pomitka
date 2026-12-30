@@ -1,6 +1,6 @@
 import { roleOf } from "../core/aria";
 import { describe, isRendered, isUnexposed } from "../core/dom";
-import { closestOf } from "../core/el";
+import { closestOf, domIdOf } from "../core/el";
 import { indexIn } from "../core/epoch";
 import { tokensOf } from "../core/ids";
 import { TABLE_ROLES } from "../core/keywords";
@@ -24,8 +24,8 @@ const cellsOf = (table: Element): Map<string, Element> =>
     const cells = new Map<string, Element>();
 
     for (const cell of table.querySelectorAll("td[id], th[id]")) {
-      if (closestOf(cell, "table") === table && !cells.has(cell.id)) {
-        cells.set(cell.id, cell);
+      if (closestOf(cell, "table") === table && !cells.has(domIdOf(cell))) {
+        cells.set(domIdOf(cell), cell);
       }
     }
 

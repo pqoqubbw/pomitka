@@ -8,7 +8,13 @@ import {
   styleOf,
   textOf,
 } from "../core/dom";
-import { closestOf, hasAttrOf, isDocumentNode, parentOf } from "../core/el";
+import {
+  closestOf,
+  hasAttrOf,
+  isDocumentNode,
+  parentOf,
+  domIdOf,
+} from "../core/el";
 import { CLIPS, SCROLLING } from "../core/keywords";
 import { driftOf, roams } from "../core/motion";
 import { leadingNumber } from "../core/number";
@@ -84,7 +90,7 @@ const SLACK = 2;
 
 const MAX_SPILL = 8;
 
-const PAGE_PART = 0.75;
+const PAGE_PART = 0.8;
 
 const LINE_PART = 0.5;
 
@@ -236,6 +242,8 @@ const turnsPages = (node: Element, el: Element): boolean => {
   }
 
   const inside = insideOf(el);
+  const down = Math.max(inside.height * PAGE_PART, el.clientHeight / 2);
+  const across = Math.max(inside.width * PAGE_PART, el.clientWidth / 2);
   const boxes = pages.map((page) => page.getBoundingClientRect());
   const steps = boxes.slice(1).map((box, at) => ({
     x: Math.abs(box.left - (boxes[at]?.left ?? 0)),
@@ -247,8 +255,7 @@ const turnsPages = (node: Element, el: Element): boolean => {
       ({ height, width }) =>
         height <= el.clientHeight + SLACK && width <= el.clientWidth + SLACK
     ) &&
-    (steps.every(({ y }) => y >= inside.height * PAGE_PART) ||
-      steps.every(({ x }) => x >= inside.width * PAGE_PART))
+    (steps.every(({ y }) => y >= down) || steps.every(({ x }) => x >= across))
   );
 };
 
@@ -414,22 +421,22 @@ const opens = (control: Element, el: Element, alone: boolean): boolean =>
   (hasAttrOf(control, "aria-expanded") || (alone && sitsAtFoot(control, el)));
 
 const expander = (el: Element): boolean => {
-  if (el.id === "") {
+  if (domIdOf(el) === "") {
     return false;
   }
 
   const root = el.getRootNode();
-  const names = `[aria-controls~="${CSS.escape(el.id)}"]`;
+  const names = `[aria-controls~="${CSS.escape(domIdOf(el))}"]`;
   const selector = `[aria-expanded="false" i]${names}, button${names}:not([aria-expanded])`;
   let controls: readonly Element[] = [];
   let owner: Element | null = null;
 
   if (root instanceof ShadowRoot) {
     controls = [...root.querySelectorAll(selector)];
-    owner = root.querySelector(`#${CSS.escape(el.id)}`);
+    owner = root.querySelector(`#${CSS.escape(domIdOf(el))}`);
   } else if (isDocumentNode(root)) {
     controls = [...DOC.querySelectorAll(root, selector)];
-    owner = DOC.getElementById(root, el.id);
+    owner = DOC.getElementById(root, domIdOf(el));
   }
 
   return (

@@ -30,6 +30,7 @@ import {
   matchesOf,
   nextSiblingOf,
   parentOf,
+  domIdOf,
 } from "../core/el";
 import { reachOfPseudo } from "../core/fills";
 import { escapeOf, holds } from "../core/holds";
@@ -2747,7 +2748,7 @@ const stepsNumber = (t: Entry, limit: number): boolean => {
       return (
         more.length === 0 &&
         touching(t, field, limit) &&
-        (controls.includes(field.id) ||
+        (controls.includes(domIdOf(field)) ||
           [...holder.querySelectorAll(BUTTONS)].some(
             (other) =>
               other !== t.el &&

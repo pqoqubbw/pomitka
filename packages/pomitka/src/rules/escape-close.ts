@@ -1,7 +1,7 @@
 import { roleOf as computedRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, STYLE_VISIBLE } from "../core/dom";
-import { attrOf, closestOf, parentOf } from "../core/el";
+import { attrOf, closestOf, parentOf, domIdOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { OUT_OF_FLOW } from "../core/keywords";
 import { isAriaModal, matchesModal } from "../core/modal";
@@ -107,8 +107,9 @@ const triggerOf = (popup: Element, ctx: LiveContext): Element | null => {
     }
 
     if (
-      (popup.id !== "" && tokensOf(el, "aria-controls").includes(popup.id)) ||
-      (el.id !== "" && labels.includes(el.id))
+      (domIdOf(popup) !== "" &&
+        tokensOf(el, "aria-controls").includes(domIdOf(popup))) ||
+      (domIdOf(el) !== "" && labels.includes(domIdOf(el)))
     ) {
       return el;
     }

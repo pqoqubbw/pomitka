@@ -7,6 +7,7 @@ import {
   matchesOf,
   nextSiblingOf,
   parentOf,
+  domIdOf,
 } from "../core/el";
 import { BORDER_SIDES } from "../core/keywords";
 import { code, note } from "../core/sheet";
@@ -257,10 +258,10 @@ const describedText = (field: Element, ctx: LiveContext): boolean =>
 const isWired = (el: Element, doc: Document): boolean =>
   [el, ...el.querySelectorAll("[id]")].some(
     (node) =>
-      node.id !== "" &&
+      domIdOf(node) !== "" &&
       DOC.querySelector(
         doc,
-        `[aria-describedby~="${CSS.escape(node.id)}"], [aria-errormessage~="${CSS.escape(node.id)}"], [aria-labelledby~="${CSS.escape(node.id)}"]`
+        `[aria-describedby~="${CSS.escape(domIdOf(node))}"], [aria-errormessage~="${CSS.escape(domIdOf(node))}"], [aria-labelledby~="${CSS.escape(domIdOf(node))}"]`
       ) !== null
   );
 
@@ -497,7 +498,7 @@ const fix = (issue: Issue): Fix =>
       };
 
 const card = (issue: Issue): CardCopy => {
-  const id = `${issue.el.id === "" ? "field" : issue.el.id}-error`;
+  const id = `${domIdOf(issue.el) === "" ? "field" : domIdOf(issue.el)}-error`;
   const linked = [
     code("+", `aria-describedby="${id}"`),
     code("+", `<p id="${id}">…</p>`),

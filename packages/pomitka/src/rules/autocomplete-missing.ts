@@ -1,6 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { describe, isRendered, isUnexposed } from "../core/dom";
-import { attrOf, closestOf, hasAttrOf, parentOf } from "../core/el";
+import { attrOf, closestOf, hasAttrOf, parentOf, domIdOf } from "../core/el";
 import { lazy } from "../core/lazy";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -187,7 +187,7 @@ const labelOf = (el: Element): string =>
     accessibleName(el).name,
     attrOf(el, "placeholder") ?? "",
     spaced(attrOf(el, "name") ?? ""),
-    spaced(el.id),
+    spaced(domIdOf(el)),
   ]
     .join(" | ")
     .toLowerCase();
