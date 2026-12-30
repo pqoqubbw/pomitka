@@ -137,6 +137,13 @@ const matchesOf = (el: Element, selector: string): boolean =>
 const attrOf = (el: Element, name: string): string | null =>
   Element.prototype.getAttribute.call(el, name);
 
+const loadFrom = (
+  node: HTMLImageElement | HTMLVideoElement,
+  url: string
+): void => {
+  Element.prototype.setAttribute.call(node, "src", url);
+};
+
 const domIdOf = (el: Element): string => attrOf(el, "id") ?? "";
 
 const hasAttrOf = (el: Element, name: string): boolean =>
@@ -406,6 +413,7 @@ export {
   isPicture,
   isStubbed,
   isTextNode,
+  loadFrom,
   matchesOf,
   nextSiblingOf,
   nodeAfter,

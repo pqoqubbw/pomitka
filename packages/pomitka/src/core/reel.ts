@@ -1,4 +1,5 @@
 import { DOC } from "./doc";
+import { loadFrom } from "./el";
 import { holdRechecks } from "./later";
 import { frameIn } from "./picture";
 import type { Box, Picture, Source } from "./picture";
@@ -163,7 +164,7 @@ const twinOf = (video: HTMLVideoElement): Twin => {
   copy.muted = true;
   copy.preload = "auto";
   copy.crossOrigin = "anonymous";
-  copy.src = src;
+  loadFrom(copy, src);
   TWINS.set(video, twin);
 
   return twin;

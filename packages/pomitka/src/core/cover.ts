@@ -83,7 +83,7 @@ import {
 } from "./order";
 import type { Fore } from "./order";
 import { pinsAt } from "./pinned";
-import { noteImages } from "./pixels";
+import { noteImages, toneSamples } from "./pixels";
 import { mayHavePseudos, mayPicturePseudos, mayPlacePseudos } from "./pseudo";
 import {
   animatesForever,
@@ -863,16 +863,24 @@ const blocksClicks = (s: CSSStyleDeclaration): boolean =>
   s.pointerEvents !== "none" &&
   s.mixBlendMode === "normal";
 
+const shadeTones = (s: CSSStyleDeclaration): readonly Rgba[] => {
+  if (s.backgroundImage.includes("-gradient(")) {
+    return stopTones(s.backgroundImage) ?? [];
+  }
+
+  return blocksClicks(s) ? (toneSamples(s.backgroundImage) ?? []) : [];
+};
+
 const shadesAll = (s: CSSStyleDeclaration): boolean => {
   if (
-    !s.backgroundImage.includes("-gradient(") ||
+    s.backgroundImage === "none" ||
     !paintsWhole(s) ||
     s.maskImage !== "none"
   ) {
     return false;
   }
 
-  const stops = stopTones(s.backgroundImage) ?? [];
+  const stops = shadeTones(s);
   const alphas = stops.map(({ a }) => a * Number(s.opacity));
   const base = parseColor(s.backgroundColor)?.rgba.a ?? 1;
   const least = Math.min(...alphas);

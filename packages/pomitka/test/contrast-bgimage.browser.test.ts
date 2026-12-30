@@ -79,6 +79,8 @@ const CAPPED = painted(640, 640, (_x, y) => (y < 580 ? 0 : 250));
 
 const SMALL_LIGHT = noise(215, 250, [40, 20]);
 
+const SMALL_DARK = noise(5, 40, [40, 20]);
+
 const big = (): string => {
   const canvas = document.createElement("canvas");
 
@@ -674,5 +676,33 @@ describe("contrast over a background image the page may read", () => {
 
     expect(before).toStrictEqual([]);
     expect(checked.filter((id) => id.startsWith("apart"))).toStrictEqual([]);
+  });
+
+  it("alamy.de keeps the photo under the text when a consent script holds back img.src", async () => {
+    const native = Object.getOwnPropertyDescriptor(
+      HTMLImageElement.prototype,
+      "src"
+    );
+
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      configurable: true,
+      get: () => "",
+      set: vi.fn<() => void>(),
+    });
+
+    try {
+      document.body.innerHTML = `<section>
+        ${boxed("light", picture(SMALL_DARK, "0 0 / cover"), WHITE, "", "")}
+        ${boxed("dark", picture(SMALL_DARK, "0 0 / cover"), INK, "contrast:certain", "contrast:certain")}
+      </section>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      if (native !== undefined) {
+        Object.defineProperty(HTMLImageElement.prototype, "src", native);
+      }
+    }
   });
 });

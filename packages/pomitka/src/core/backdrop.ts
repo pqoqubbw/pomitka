@@ -1,5 +1,6 @@
 import { copyOf } from "./copies";
 import { DOC } from "./doc";
+import { loadFrom } from "./el";
 import { pageOrigin } from "./here";
 import { SIDES, WEB_PROTOCOLS, BOXES, TILING } from "./keywords";
 import { argsOfList, unblended } from "./layers";
@@ -548,7 +549,7 @@ const imageOf = (url: string): HTMLImageElement | null => {
 
   const img = DOC.createTag(document, "img");
 
-  img.src = url;
+  loadFrom(img, url);
 
   if (IMAGES.size >= MAX_IMAGES) {
     IMAGES.clear();

@@ -21,6 +21,24 @@ const line = (id: string, more = ""): string =>
 const slide = (id: string, color: string): string =>
   `<section style="${FULL} background: ${color}"><div style="${FULL} background: rgba(0, 0, 0, 0.5)"></div><p id="${id}" style="${TEXT} position: relative; color: #fff">Autumn sale</p></section>`;
 
+const tile = (draw: (paint: CanvasRenderingContext2D) => void): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 8;
+  canvas.height = 8;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    draw(paint);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const pictured = (picture: string): string =>
+  `<p id="near" style="${TEXT} color: #999; background: #fff">Orders</p><div id="shade" style="position: fixed; inset: 0; z-index: 40; background: url(${picture})"></div>`;
+
 const engines: Engine[] = [];
 
 const told = (engine: Engine): string[] =>
@@ -79,6 +97,26 @@ describe("absolute layers over the whole page", () => {
       "head:certain",
       "shade:review:veil",
     ]);
+  });
+
+  it("topmidianews.com.br asks once about a shade drawn with a see-through picture", async () => {
+    const dim = tile((paint) => {
+      paint.fillStyle = "rgba(20, 20, 20, 0.7)";
+      paint.fillRect(0, 0, 8, 8);
+    });
+    const engine = await checked(pictured(dim));
+
+    expect(told(engine)).toStrictEqual(["shade:review:veil"]);
+  });
+
+  it("keeps checking the text when the picture over the page has holes", async () => {
+    const dots = tile((paint) => {
+      paint.fillStyle = "rgba(20, 20, 20, 0.7)";
+      paint.fillRect(0, 0, 4, 4);
+    });
+    const engine = await checked(pictured(dots));
+
+    expect(told(engine)).toStrictEqual(["near:certain"]);
   });
 
   it.each([

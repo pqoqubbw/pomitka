@@ -1,4 +1,5 @@
 import { DOC } from "./doc";
+import { loadFrom } from "./el";
 import { holdRechecks } from "./later";
 import { NATIVE_PROMISE } from "./native";
 import type { Size } from "./picture";
@@ -103,7 +104,7 @@ const imageOf = async (
 ): Promise<HTMLImageElement> => {
   const image = DOC.createTag(document, "img");
 
-  image.src = await linkTo(new Blob([bytes], AS_IMAGE));
+  loadFrom(image, await linkTo(new Blob([bytes], AS_IMAGE)));
   await image.decode();
 
   return image;

@@ -1,6 +1,7 @@
 import type { RuleContext } from "../types";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
+import { attrOf, loadFrom } from "./el";
 import type { Answer } from "./fetch";
 import { askFor } from "./fetch";
 import { pageOrigin } from "./here";
@@ -365,7 +366,7 @@ const probeCopy = (url: string, mode: CorsMode): HTMLImageElement => {
 
   img.loading = "lazy";
   img.crossOrigin = mode;
-  img.src = url;
+  loadFrom(img, url);
 
   return img;
 };
@@ -410,7 +411,7 @@ const eagerCopy = async (url: string): Promise<HTMLImageElement | null> => {
   const img = DOC.createTag(document, "img");
 
   img.crossOrigin = mode;
-  img.src = url;
+  loadFrom(img, url);
   await img.decode().catch(() => null);
 
   return shownBy(img);
@@ -605,7 +606,7 @@ const pictureOf = async (
   const url = URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" }));
 
   try {
-    img.src = url;
+    loadFrom(img, url);
     await img.decode();
 
     return await createImageBitmap(img);
@@ -1126,12 +1127,16 @@ const decoded = async (url: string): Promise<HTMLImageElement | null> => {
 
   const img = DOC.createTag(document, "img");
 
-  img.src = url;
+  loadFrom(img, url);
 
   return await img
     .decode()
     .then(() => img)
-    .catch(() => (img.complete && img.naturalWidth === 0 ? null : img));
+    .catch(() =>
+      attrOf(img, "src") === url && img.complete && img.naturalWidth === 0
+        ? null
+        : img
+    );
 };
 
 const servedOk = (url: string): boolean =>
@@ -1190,7 +1195,7 @@ const ARRIVED = new Map<string, boolean>();
 const arrive = async (url: string): Promise<void> => {
   const img = DOC.createTag(document, "img");
 
-  img.src = url;
+  loadFrom(img, url);
   await img.decode().catch(() => null);
   ARRIVED.set(url, true);
   rescanReaders(url);
@@ -1293,7 +1298,7 @@ const drawnOf = async (
   const url = URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" }));
 
   try {
-    img.src = url;
+    loadFrom(img, url);
     await img.decode();
 
     return img;
@@ -1746,7 +1751,10 @@ const shadesOf = async (
     willReadFrequently: true,
   });
 
-  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawing)}`;
+  loadFrom(
+    img,
+    `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawing)}`
+  );
   await img.decode();
 
   if (paint === null) {

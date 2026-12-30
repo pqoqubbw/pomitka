@@ -167,6 +167,8 @@ const CONJUNCTIONS: ReadonlySet<string> = new Set(
 
 const PSEUDO_TEXT = /[\p{L}\p{N}]/u;
 
+const PSEUDO_PICTURE = /^url\("(?:[^"\\]|\\.)*"\)$/u;
+
 const CODE = /[{}<>=\\]|:\/\//u;
 
 const ARROW = "(?:<+[=-]*|[=-]*>+)";
@@ -232,10 +234,25 @@ const pseudoContent = (el: Element, pseudo: string): string => {
   return content === "none" || content === "normal" ? "" : content;
 };
 
-const hasPseudoText = (el: Element): boolean =>
-  ["::before", "::after"].some((pseudo) =>
-    PSEUDO_TEXT.test(unescapeCss(pseudoContent(el, pseudo)))
+const smallPicture = (el: Element, pseudo: string): boolean => {
+  const { height, width } = getComputedStyle(el, pseudo);
+
+  return (
+    leadingNumber(height) > 0 &&
+    leadingNumber(height) <= BESIDE_SIZE &&
+    leadingNumber(width) > 0 &&
+    leadingNumber(width) <= BESIDE_SIZE
   );
+};
+
+const hasPseudoText = (el: Element): boolean =>
+  ["::before", "::after"].some((pseudo) => {
+    const content = pseudoContent(el, pseudo);
+
+    return PSEUDO_PICTURE.test(content)
+      ? !smallPicture(el, pseudo)
+      : PSEUDO_TEXT.test(unescapeCss(content));
+  });
 
 const transparent = (color: string): boolean =>
   (parseColor(color)?.rgba.a ?? 1) === 0;
