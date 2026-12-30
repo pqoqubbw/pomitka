@@ -585,8 +585,14 @@ const NAME: EdgeCase[] = [
   ),
   edge(
     "closed modal at opacity 0",
-    '<div style="opacity:0;pointer-events:none;position:fixed;inset:0"><div role="dialog" id="a"><button aria-label="Close"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></button><button id="b"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></button><a href="#x" id="c"></a><a href="#y">Go</a></div></div><div style="position:relative">Choose a file<div style="position:absolute;inset:0;opacity:0"><input type="file" id="d"><input type="text" style="display:none"><span tabindex="0"></span></div></div>',
-    { "#a": "none", "#b": "certain", "#c": "review", "#d": "review" },
+    '<div style="opacity:0;pointer-events:none;position:fixed;inset:0"><div role="dialog" id="a"><button aria-label="Close"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></button><button id="b"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></button><a href="#x" id="c"></a><a href="#y">Go</a></div></div><div style="position:relative">Choose a file<div style="position:absolute;inset:0;opacity:0"><input type="file" id="d"><input type="text" style="display:none"><span tabindex="0"></span><button disabled>x</button></div></div><div style="opacity:0"><span role="switch" tabindex="0" id="e" aria-checked="false"></span><button>Save</button></div>',
+    {
+      "#a": "none",
+      "#b": "certain",
+      "#c": "review",
+      "#d": "review",
+      "#e": "certain",
+    },
     "nobody opened the dialog yet, a script may still fill an empty link, and nothing else in the clear layer over the file button can be used"
   ),
   edge(

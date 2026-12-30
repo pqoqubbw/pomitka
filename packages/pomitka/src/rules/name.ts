@@ -15,6 +15,7 @@ import {
   hasOwnText,
   hasTabIndex,
   hidesWords,
+  isDisabled,
   isFirstSummary,
   isInvisible,
   isRendered,
@@ -70,7 +71,8 @@ const SPOKEN: ReadonlyMap<string, string> = new Map([["summary", "button"]]);
 
 const STATUS_ROLES: ReadonlySet<string> = new Set(["meter", "progressbar"]);
 
-const FILLED_IN = "input, select, textarea, iframe";
+const FILLED_IN =
+  'input, select, textarea, iframe, [role~="switch" i], [role~="checkbox" i], [role~="radio" i]';
 
 const OPTIONAL_ROLES: ReadonlySet<string> = new Set([
   "dialog",
@@ -590,9 +592,37 @@ const isClear = (el: Element): boolean =>
   Number(getComputedStyle(el).opacity) === 0;
 
 const isUsable = (el: Element): boolean =>
-  isRendered(el) && !isUnexposed(el) && roleToCheck(el) !== null;
+  isRendered(el) &&
+  !isUnexposed(el) &&
+  !isDisabled(el) &&
+  roleToCheck(el) !== null;
 
-const inFadedPanel = (el: Element): boolean => {
+const newPanels = (): Map<Element, Element[]> => new Map();
+
+const firstTwoIn = (panel: Element, ctx: RuleContext): Element[] => {
+  const known = ctx.slice("name:panels", newPanels);
+  let found = known.get(panel);
+
+  if (found === undefined) {
+    found = [];
+
+    for (const el of panel.querySelectorAll(FOCUSABLE)) {
+      if (isUsable(el)) {
+        found.push(el);
+      }
+
+      if (found.length === 2) {
+        break;
+      }
+    }
+
+    known.set(panel, found);
+  }
+
+  return found;
+};
+
+const inFadedPanel = (el: Element, ctx: RuleContext): boolean => {
   if (isClear(el)) {
     return false;
   }
@@ -609,9 +639,7 @@ const inFadedPanel = (el: Element): boolean => {
 
   return (
     matchesOf(el, FILLED_IN) &&
-    [...panel.querySelectorAll(FOCUSABLE)].some(
-      (other) => other !== el && isUsable(other)
-    )
+    firstTwoIn(panel, ctx).some((other) => other !== el)
   );
 };
 
@@ -654,7 +682,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
       return null;
     }
 
-    if (!showsLater(el) && !inFadedPanel(el)) {
+    if (!showsLater(el) && !inFadedPanel(el, ctx)) {
       return asked(role, INVISIBLE_REASON);
     }
   }

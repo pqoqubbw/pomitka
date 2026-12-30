@@ -65,6 +65,17 @@ const AUTOCOMPLETE_MISSING: readonly EdgeCase[] = [
     why: "the label says it is a card, a postal code or a part of the person's phone number",
   },
   {
+    expect: {
+      "#a": "review",
+      "#b": "review",
+      "#c": "review",
+      "#digit": "none",
+    },
+    html: '<fieldset><legend>Phone number</legend><input id="a" type="tel" maxlength="3"></fieldset><p><input id="b" name="phone2" type="tel" maxlength="3"></p><p><input id="c" type="tel" maxlength="4" aria-label="Tel."></p><p><input id="digit" type="tel" maxlength="1" aria-label="Security code digit 1"></p>',
+    name: "parts of a phone number and of a one-time code",
+    why: "a legend or a numbered name says it is a phone number, and a box for one digit holds no whole value",
+  },
+  {
     expect: { "#a": "review" },
     html: '<label>Email <input id="a" type="email"></label>',
     name: "email field",
@@ -292,6 +303,56 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
       )}<div id="direct" style="width: 200px; height: 20px; overflow: hidden; font: 16px/20px sans-serif"><div style="transform: translate(0px, 0px)">Terms apply<br>to all orders<br>and more<br>words here</div></div><div id="tall" style="width: 200px; height: 20px; overflow: hidden; font: 16px/20px sans-serif"><div style="transform: translate3d(0px, -20px, 0px)">${'<p style="margin: 0; height: 20px">Free delivery on every order over fifty euros now</p>'.repeat(3)}</div></div>`,
     name: "cut text in a box that a script once moved",
     why: "only a track whose pages each fill the box and hold their own text shows them one at a time",
+  },
+  {
+    expect: {
+      "#float": "review",
+      "#gap": "none",
+      "#headline": "none",
+      "#padded": "none",
+      "#pulled": "review",
+      "#spare": "none",
+    },
+    html: [
+      ["gap", 24, "", '<p style="margin: 0 0 4px">Free delivery now</p>'],
+      [
+        "padded",
+        20,
+        "box-sizing: content-box; padding: 4px 0",
+        '<p style="margin: 0">Free delivery now</p>',
+      ],
+      [
+        "spare",
+        20,
+        "",
+        '<p style="margin: 0">Free delivery now</p><p style="display: none">Later</p><div></div>',
+      ],
+      [
+        "headline",
+        40,
+        "",
+        '<p style="margin: 0; font: bold 40px/1 Georgia, serif">Sale</p>',
+      ],
+      [
+        "pulled",
+        60,
+        "",
+        '<h3 style="margin: 0; font: inherit">Terms</h3><p style="margin: -3px 0 0">Terms apply</p><p style="margin: 0">to all orders</p>',
+      ],
+      [
+        "float",
+        60,
+        "",
+        '<b style="float: left; width: 200px">Terms</b><p style="margin: 0">Terms apply</p><p style="margin: 0">to all orders</p>',
+      ],
+    ]
+      .map(
+        ([id, height, look, pages]) =>
+          `<div id="${id}" style="width: 200px; height: ${height}px; overflow: hidden; font: 16px/20px sans-serif; ${look}"><div style="transform: translate3d(0px, 0px, 0px)">${String(pages).repeat(3)}</div></div>`
+      )
+      .join(""),
+    name: "vertical sliders with gaps, padding and spare slides",
+    why: "each step moves about one box, a page of lines moves by less",
   },
   {
     expect: { "#a": "none", "#b": "none", "#c": "review" },

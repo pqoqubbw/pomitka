@@ -119,6 +119,10 @@ const PURPOSES: readonly Purpose[] = [
   },
 ];
 
+const PHONE = word(
+  "phone|telephone|mobile|cell|tel|telefon(?:nummer)?|teléfono|téléphone|телефон"
+);
+
 const OTHERS = word(
   "friends?|recipients?|receivers?|invite(?:e|es)?|inviting|colleagues?|teammates?|team members?|members?|guests?|referrals?|referee|their|emergency|contact person|child|children|patient|beneficiary|company|organi[sz]ation|business|project|team|workspace|product|file|search|find|filter|coupon|promo|gift|qty|quantity|quantities"
 );
@@ -152,6 +156,8 @@ const MINUS = /^[-\u2010-\u2013\u2212]$/u;
 const CAMEL = /(?<lower>\p{Ll})(?<upper>\p{Lu})/gu;
 
 const SEPARATORS = /[-_.[\]]+/gu;
+
+const DIGITS = /\d+/gu;
 
 const SEARCH =
   'search, [role~="search" i], [role~="combobox" i], [role~="searchbox" i]';
@@ -206,10 +212,22 @@ const stepped = (el: Element): boolean => {
   );
 };
 
-const countsThings = (el: Element): boolean => {
-  const longest = Number(attrOf(el, "maxlength") ?? Number.NaN);
+const longestOf = (el: Element): number =>
+  Number(attrOf(el, "maxlength") ?? Number.NaN);
 
-  return (longest > 0 && longest < SHORTEST_PHONE) || stepped(el);
+const countsThings = (el: Element, label: string): boolean => {
+  const longest = longestOf(el);
+
+  if (!(longest > 0 && longest < SHORTEST_PHONE) && !stepped(el)) {
+    return false;
+  }
+
+  const group =
+    closestOf(el, "fieldset")?.querySelector("legend")?.textContent ?? "";
+
+  return !PHONE().test(
+    `${label} | ${group.toLowerCase()}`.replace(DIGITS, " ")
+  );
 };
 
 const purposeOf = (el: Element, type: string): Purpose | null => {
@@ -221,7 +239,11 @@ const purposeOf = (el: Element, type: string): Purpose | null => {
 
   const known = TYPE_PURPOSES.get(type);
 
-  if (known !== undefined && !(known === "tel" && countsThings(el))) {
+  if (known === "tel" && longestOf(el) === 1) {
+    return null;
+  }
+
+  if (known !== undefined && !(known === "tel" && countsThings(el, label))) {
     return { pattern: OTHERS, strong: true, token: known };
   }
 

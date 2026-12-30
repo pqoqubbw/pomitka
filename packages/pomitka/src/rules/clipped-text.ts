@@ -82,6 +82,10 @@ const MIN_LETTERS = 3;
 
 const SLACK = 2;
 
+const MAX_SPILL = 8;
+
+const PAGE_PART = 0.75;
+
 const LINE_PART = 0.5;
 
 const MIN_BOX = 2;
@@ -195,37 +199,57 @@ const slidBy = ({ style }: HTMLElement): boolean =>
   /translate(?:3d|X|Y)?\(/u.test(style.transform) ||
   !["", "none"].includes(style.translate);
 
-const isPage = (page: Element): boolean =>
+const spillOf = (tall: number): number =>
+  Math.max(SLACK, Math.min(tall / 8, MAX_SPILL));
+
+const holdsItsText = (page: Element): boolean =>
   page.clientHeight > 0 &&
-  page.scrollHeight <= page.clientHeight + SLACK &&
+  page.scrollHeight <= page.clientHeight + spillOf(page.clientHeight) &&
   page.scrollWidth <= page.clientWidth + SLACK;
 
-const turnsPages = (node: Element, el: Element): boolean => {
-  const pages = [...node.children];
-  const [first, second] = pages;
+const insideOf = (el: Element): { height: number; width: number } => {
+  const style = getComputedStyle(el);
 
-  if (
-    !(node instanceof HTMLElement) ||
-    first === undefined ||
-    second === undefined ||
-    !slidBy(node) ||
-    hasOwnText(node) ||
-    !pages.every(isPage)
-  ) {
+  return {
+    height:
+      el.clientHeight -
+      leadingNumber(style.paddingTop) -
+      leadingNumber(style.paddingBottom),
+    width:
+      el.clientWidth -
+      leadingNumber(style.paddingLeft) -
+      leadingNumber(style.paddingRight),
+  };
+};
+
+const turnsPages = (node: Element, el: Element): boolean => {
+  if (!(node instanceof HTMLElement) || !slidBy(node) || hasOwnText(node)) {
     return false;
   }
 
-  const stacked =
-    second.getBoundingClientRect().top >=
-    first.getBoundingClientRect().bottom - SLACK;
+  const pages = [...node.children].filter(
+    (page) => NON_SPACE.test(page.textContent ?? "") && isRendered(page)
+  );
 
-  return pages.every((page) => {
-    const { height, width } = page.getBoundingClientRect();
-    const tall = height - el.clientHeight;
-    const wide = width - el.clientWidth;
+  if (pages.length < 2 || !pages.every(holdsItsText)) {
+    return false;
+  }
 
-    return Math.max(tall, wide) <= SLACK && (stacked ? tall : wide) >= -SLACK;
-  });
+  const inside = insideOf(el);
+  const boxes = pages.map((page) => page.getBoundingClientRect());
+  const steps = boxes.slice(1).map((box, at) => ({
+    x: Math.abs(box.left - (boxes[at]?.left ?? 0)),
+    y: Math.abs(box.top - (boxes[at]?.top ?? 0)),
+  }));
+
+  return (
+    boxes.every(
+      ({ height, width }) =>
+        height <= el.clientHeight + SLACK && width <= el.clientWidth + SLACK
+    ) &&
+    (steps.every(({ y }) => y >= inside.height * PAGE_PART) ||
+      steps.every(({ x }) => x >= inside.width * PAGE_PART))
+  );
 };
 
 const shiftIn = (
