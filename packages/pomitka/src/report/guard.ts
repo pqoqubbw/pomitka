@@ -3,6 +3,7 @@ import { isAriaHidden, isInert, isInvisible, textOf } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { escapeOf, holds } from "../core/holds";
 import { leadingNumber } from "../core/number";
+import { bySelector } from "../core/selector";
 import { ELLIPSIS } from "../core/text";
 import type { IssueJson } from "./json";
 import { TEXT_MAX } from "./markup";
@@ -33,7 +34,7 @@ const markupTagOf = (markup: string): string | null =>
 
 const query = (selector: string): Element | null => {
   try {
-    return DOC.querySelector(document, selector);
+    return bySelector(selector);
   } catch {
     return null;
   }

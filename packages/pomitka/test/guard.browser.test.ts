@@ -50,6 +50,25 @@ describe(guard, () => {
     document.body.replaceChildren();
   });
 
+  it("follows a selector into a shadow root", () => {
+    document.body.innerHTML = `<p id="save">save</p><shop-card></shop-card>`;
+
+    const root = document
+      .querySelector("shop-card")
+      ?.attachShadow({ mode: "open" });
+
+    if (root) {
+      root.innerHTML = `<p id="save" aria-hidden="true">save</p>`;
+    }
+
+    expect(
+      hows([
+        probeOf("save"),
+        probeOf("save", { id: "inner", selector: "shop-card >>> #save" }),
+      ])
+    ).toStrictEqual({ inner: 'aria-hidden="true"', save: undefined });
+  });
+
   it("names every way an element was hidden", () => {
     document.body.innerHTML = FIXTURE;
 
