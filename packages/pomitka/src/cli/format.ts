@@ -1,3 +1,4 @@
+import { VEIL_REASON } from "../core/reasons";
 import type { Probe } from "../report/guard";
 import type { IssueJson, Report } from "../report/json";
 import { SCHEMA } from "../version";
@@ -94,6 +95,7 @@ type ReportJson = SchemeReport & {
   status: Status;
   error?: ErrorJson;
   faults?: string[];
+  dimmed?: true;
   truncated?: boolean;
 };
 
@@ -136,6 +138,9 @@ const SIGN_IN_ASIDE =
 
 const SIGN_IN_NOTE =
   "this page shows a sign-in form; the findings may be from the sign-in, not the page. pass --storage-state if it needs a session";
+
+const DIMMED_NOTE =
+  "a layer such as a cookie banner or a dialog dims this page, so text, icons and small targets behind it were not measured. check it again with that layer closed";
 
 const SOURCE = /^(?<file>.+):(?<line>\d+):(?<col>\d+)$/u;
 
@@ -342,6 +347,13 @@ const faultLines = (run: Run, view: View): string[] =>
 const namesOf = (runs: readonly Run[], view: View): string =>
   runs.map((run) => view.label(run.url)).join(", ");
 
+const isDimmed = ({ error, report }: Run): boolean =>
+  error === undefined &&
+  report.issues.some(
+    ({ answered, frame, reason }) =>
+      reason === VEIL_REASON && frame === undefined && answered !== "fine"
+  );
+
 const blockOf = (run: Run, view: View): string[] => {
   const { paint } = view;
   const status = statusOf(run);
@@ -370,6 +382,9 @@ const blockOf = (run: Run, view: View): string[] => {
       : [
           `${GAP}${paint.yellow(view.glyphs.warn)} ${run.report.signIn === "possible" ? SIGN_IN_NOTE : SIGN_IN_ASIDE}`,
         ]),
+    ...(isDimmed(run)
+      ? [`${GAP}${paint.yellow(view.glyphs.warn)} ${DIMMED_NOTE}`]
+      : []),
     ...(run.report.server === undefined
       ? []
       : [
@@ -428,6 +443,7 @@ const summaryText = (
   const signIns = runs.filter(
     (run) => run.error === undefined && run.report.signIn === "possible"
   ).length;
+  const dimmed = runs.filter((run) => isDimmed(run)).length;
   const clauses = [
     summary.failed > 0
       ? `${summary.failed} of ${plural(summary.urls, "url")} failed`
@@ -445,6 +461,9 @@ const summaryText = (
     summary.hidden > 0 ? `${summary.hidden} hidden instead of fixed` : "",
     signIns > 0
       ? `${plural(signIns, "url")} may show a sign-in form instead of the page`
+      : "",
+    dimmed > 0
+      ? `${plural(dimmed, "url")} dimmed by a layer and only partly checked`
       : "",
     elsewhereClause(runs),
     incomplete.length > 0 || summary.failed > 0
@@ -719,6 +738,7 @@ const reportJson = (run: Run, limit: number): ReportJson => {
     issues: truncated ? issues.slice(0, limit) : issues,
     status: statusOf(run),
     ...(run.error === undefined ? {} : { error: errorJson(run.error) }),
+    ...(isDimmed(run) ? { dimmed: true } : {}),
     ...(isFaulted(run) ? { faults: faultMessages(run) } : {}),
     ...(truncated ? { truncated: true } : {}),
   };

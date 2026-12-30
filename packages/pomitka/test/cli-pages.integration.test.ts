@@ -133,6 +133,46 @@ const serveFrames = async (
   };
 };
 
+describe.concurrent("pomitka cli and a cookie banner", () => {
+  it(
+    "says that a dimmed page was only partly checked",
+    async () => {
+      const { port, server } = await serveFrames({
+        "/": page(
+          '<p style="color: #aaa">Faint words</p><div style="position: fixed; inset: 0; background: rgb(0 0 0 / 50%)"></div>'
+        ),
+      });
+
+      try {
+        const checked = await runCli(
+          ["check", `http://127.0.0.1:${port}/`],
+          scratch("pomitka-banner-")
+        );
+
+        expect({
+          code: checked.code,
+          summary: checked.stdout
+            .split("\n")
+            .find((line) => line.startsWith("no certain issues")),
+          warned: checked.stdout.includes("dims this page"),
+        }).toStrictEqual({
+          code: 0,
+          summary:
+            "no certain issues, 1 to review (add --all), 1 url dimmed by a layer and only partly checked, 1 url",
+          warned: true,
+        });
+      } finally {
+        await new Promise<void>((resolve) => {
+          server.close(() => {
+            resolve();
+          });
+        });
+      }
+    },
+    TIMEOUT_MS
+  );
+});
+
 describe.concurrent("pomitka cli with frames", () => {
   it(
     "checks same-origin and cross-site frames and names the frame",

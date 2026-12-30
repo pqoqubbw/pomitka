@@ -76,6 +76,7 @@ import {
   shownUrl,
   signInOf,
 } from "../src/cli/signin";
+import { VEIL_REASON } from "../src/core/reasons";
 import type { IssueJson, Report } from "../src/report/json";
 import { scratch } from "./scratch";
 
@@ -657,6 +658,35 @@ describe(formatRun, () => {
         }),
       ])
     ).toBe("nothing checked: 1 url failed");
+  });
+
+  it("warns when a layer dims the page, unless the user called it fine or it is in a frame", () => {
+    const veil = issueOf({ id: "v1", reason: VEIL_REASON, tier: "review" });
+
+    const partly = [
+      veil,
+      { ...veil, frame: "http://x.test/ad" },
+      { ...veil, answered: "fine" as const },
+    ].map((issue) => {
+      const run = runOf([issue]);
+
+      return {
+        json: checkJson([run], [], {
+          exit: 0,
+          level: "aa",
+          limit: 0,
+          scheme: "light",
+          version: "0.0.0",
+        }).reports[0]?.dimmed,
+        text: formatRun([run], [], viewOf()).split("dims this page").length > 1,
+      };
+    });
+
+    expect(partly).toStrictEqual([
+      { json: true, text: true },
+      { json: undefined, text: false },
+      { json: undefined, text: false },
+    ]);
   });
 
   it("marks review with ? and certain with ✗, and caps with limit", () => {
