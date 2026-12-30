@@ -694,6 +694,14 @@ const plainBlock = (
   paintedPlainly(text) &&
   !tintedAbove(block, ctx);
 
+const gradeOf = (
+  block: Element,
+  ctx: RuleContext
+): Pick<Finding, "reason" | "tier"> =>
+  inTrail(block, ctx) === "maybe"
+    ? { reason: TRAIL_REASON, tier: "review" }
+    : { tier: "certain" };
+
 const scan = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     !matchesOf(el, LINK) ||
@@ -757,9 +765,8 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
 
   return {
     data: { link: toHex(link), ratio: ratioText(ratio), text: toHex(around) },
-    ...(inTrail(block, ctx) === "maybe" ? { reason: TRAIL_REASON } : {}),
     rule: RULE_ID,
-    tier: inTrail(block, ctx) === "maybe" ? "review" : "certain",
+    ...gradeOf(block, ctx),
   };
 };
 

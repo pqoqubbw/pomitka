@@ -1,6 +1,5 @@
 import { DOC } from "../core/doc";
 import { describe, isInert, isRendered } from "../core/dom";
-import { closestOf } from "../core/el";
 import { REDUCE_QUERY } from "../core/keywords";
 import { wholeSeconds } from "../core/number";
 import { code, note } from "../core/sheet";

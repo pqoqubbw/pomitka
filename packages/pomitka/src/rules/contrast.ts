@@ -83,7 +83,6 @@ import { driverOf } from "../core/driven";
 import {
   attrOf,
   closestOf,
-  flatClosestOf,
   flatParentOf,
   isPicture,
   isStubbed,

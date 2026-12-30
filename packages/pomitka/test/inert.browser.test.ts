@@ -20,6 +20,20 @@ const MARKUP = `
 
 let engine: Engine | null = null;
 
+const dimmed = (html: string): boolean | undefined => {
+  document.body.innerHTML = html;
+
+  return reportOf([], () => {}, {
+    chainOf: () => [],
+    level: "aa",
+    stats: { checked: 0, checking: false, ms: 0, passes: 0 },
+    unchecked: 0,
+  }).dimmed;
+};
+
+const dialog = (more = ""): string =>
+  `<div role="dialog" aria-label="Cookies" style="position: fixed; bottom: 0"><p>${"We use cookies. ".repeat(20)}</p>${more}</div>`;
+
 const found = (): string[] =>
   [
     ...new Set(
@@ -102,18 +116,6 @@ describe("content nobody can reach", () => {
   });
 
   it("the report says when an open dialog hides the rest of the page, and only then", () => {
-    const dimmed = (html: string): boolean | undefined => {
-      document.body.innerHTML = html;
-
-      return reportOf([], () => undefined, {
-        chainOf: () => [],
-        level: "aa",
-        stats: { checked: 0, checking: false, ms: 0, passes: 0 },
-        unchecked: 0,
-      }).dimmed;
-    };
-    const dialog = (more = ""): string =>
-      `<div role="dialog" aria-label="Cookies" style="position: fixed; bottom: 0"><p>${"We use cookies. ".repeat(20)}</p>${more}</div>`;
     const words = "<h1>Shop</h1><p>Shoes for the city and the hills.</p>";
     const menu = `<nav inert style="position: fixed; transform: translateX(-100%)">${words.repeat(9)}</nav>`;
 
