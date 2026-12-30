@@ -312,6 +312,7 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
       "#float": "review",
       "#gap": "none",
       "#headline": "none",
+      "#labeled": "none",
       "#nested": "none",
       "#padded": "none",
       "#pulled": "review",
@@ -348,6 +349,12 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
         60,
         "",
         '<div style="height: 60px"><h2 style="margin: 0; font: bold 40px/52px sans-serif">Sale</h2><p style="margin: 0; font: 14px/16px sans-serif">Terms</p></div>',
+      ],
+      [
+        "labeled",
+        40,
+        "",
+        '<div style="position: relative; height: 40px"><h2 style="margin: 0; font: bold 40px/1 Futura, Georgia, serif">Sale</h2><span style="position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; white-space: nowrap">Slide 2 of 3</span><i style="position: absolute; top: 32px; font: 10px/12px sans-serif; visibility: hidden">Tip</i></div>',
       ],
       [
         "nested",
