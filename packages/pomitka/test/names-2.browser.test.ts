@@ -238,6 +238,22 @@ const LINKS = `
     <p>Read <a href="#56">the docs <span style="display: contents">→</span></a> today.</p>
     <p>Pick <a href="#48" data-expect="link-in-text:certain">from → to</a> today.</p>
     <p>Lisez <a href="#49" data-expect="link-in-text:certain">« Le Monde »</a> ce matin.</p>
+    <ol>
+      <li style="display: inline"><a href="#80">Shops</a>&gt;</li><li style="display: inline"><a href="#81">Brands</a>&gt;</li><li style="display: inline">Neopasa</li>
+    </ol>
+    <p>You are here: <a href="#82">Home</a> / <a href="#83">Shoes</a> <span>/</span> Boots</p>
+    <p><a href="#86" data-expect="link-in-text:certain">Reuters</a>/Ipsos poll shows voters are split.</p>
+    <p><a href="#87" data-expect="link-in-text:certain">Settings</a> &gt; Privacy lets you change this at any time</p>
+    <p>We tested two systems: <a href="#88" data-expect="link-in-text:certain">iOS</a>/Android users were asked.</p>
+    <p>Every he/<a href="#89" data-expect="link-in-text:certain">she</a>/they form is fine here.</p>
+    <p>Read »<a href="#90" data-expect="link-in-text:certain">Dagens Nyheter</a>» today please.</p>
+    <p><a href="#91">Home</a> › <a href="#92">Shoes</a> › Trail runner with a wide toe box for winter roads</p>
+    <p>Photo: <a href="#93" data-expect="link-in-text:certain">AFP</a>/Getty Images</p>
+    <p>You are here: <a href="#94">Home</a> &gt; <a href="#95">Shoes</a> &gt; <a href="#96">Boots</a></p>
+    <p><a href="#97">Home</a> / Winter boots</p>
+    <p><span>Read the full story in the paper:</span> <a href="#98" data-expect="link-in-text:certain">AFP</a></p>
+    <p>Open <a href="#84" data-expect="link-in-text:certain">Settings</a> &gt; Privacy first.</p>
+    <p>Lisez « <a href="#85" data-expect="link-in-text:certain">Le Monde</a> » ce matin.</p>
     <p>Pass <a href="#50" data-expect="link-in-text:certain">Array&lt;string&gt;</a> here.</p>
     <p>Read <a href="#30"><span style="text-decoration: underline; text-decoration-color: #555">the</span> docs</a> today.</p>
     <p>Read <a href="#31" style="color: rgb(85 85 85 / 0.5)">the docs</a> today.</p>

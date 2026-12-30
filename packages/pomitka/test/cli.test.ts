@@ -39,10 +39,12 @@ import {
   exitCodeOf,
   formatDiff,
   formatRun,
+  githubDiff,
   githubRun,
   guardDiff,
   labelsOf,
   nextCarried,
+  verifyJson,
   withCarried,
 } from "../src/cli/format";
 import type { View } from "../src/cli/format";
@@ -76,6 +78,7 @@ import {
   shownUrl,
   signInOf,
 } from "../src/cli/signin";
+import { VEIL_REASON } from "../src/core/reasons";
 import type { IssueJson, Report } from "../src/report/json";
 import { scratch } from "./scratch";
 
@@ -657,6 +660,59 @@ describe(formatRun, () => {
         }),
       ])
     ).toBe("nothing checked: 1 url failed");
+  });
+
+  it("warns when a layer dims the page, unless the user called it fine or it is in a frame", () => {
+    const veil = issueOf({ id: "v1", reason: VEIL_REASON, tier: "review" });
+
+    const partly = [
+      veil,
+      { ...veil, frame: "http://x.test/ad" },
+      { ...veil, answered: "fine" as const },
+    ].map((issue) => {
+      const run = runOf([issue]);
+
+      return {
+        json: checkJson([run], [], {
+          exit: 0,
+          level: "aa",
+          limit: 0,
+          scheme: "light",
+          version: "0.0.0",
+        }).reports[0]?.dimmed,
+        text: formatRun([run], [], viewOf()).split("dims this page").length > 1,
+      };
+    });
+
+    expect(partly).toStrictEqual([
+      { json: true, text: true },
+      { json: undefined, text: false },
+      { json: undefined, text: false },
+    ]);
+  });
+
+  it("tells verify and github about a page that a layer dims", () => {
+    const veil = issueOf({ id: "v1", reason: VEIL_REASON, tier: "review" });
+    const runs = [runOf([veil]), runOf([], {}, "http://x.test/b")];
+    const diff = diffRuns([], [], []);
+
+    expect({
+      diffed: githubDiff(diff, runs, viewOf()).split("dims this page").length,
+      github: githubRun(runs, [], viewOf()).split("dims this page").length,
+      json: verifyJson(diff, runs, {
+        exit: 0,
+        level: "aa",
+        limit: 0,
+        scheme: "light",
+        version: "0.0.0",
+      }).dimmed,
+      text: formatDiff(diff, runs, viewOf()).split("dims this page").length,
+    }).toStrictEqual({
+      diffed: 2,
+      github: 2,
+      json: ["http://x.test/"],
+      text: 2,
+    });
   });
 
   it("marks review with ? and certain with ✗, and caps with limit", () => {

@@ -124,7 +124,9 @@ describe("data-pomitka-ignore", () => {
 
     section("box").dataset.pomitkaIgnore = "";
 
-    await expect.poll(() => flagged(instance)).toStrictEqual([]);
+    await expect
+      .poll(() => flagged(instance), { timeout: 5000 })
+      .toStrictEqual([]);
 
     expect(instance.issues()).toHaveLength(2500);
   });

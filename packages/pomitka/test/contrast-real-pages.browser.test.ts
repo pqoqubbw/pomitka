@@ -594,6 +594,22 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <section style="position: relative; height: 200px; background: rgb(255, 255, 255)">
+        <div style="position: absolute; inset: 0; background: rgb(33, 33, 33); opacity: 0; transform: translate(0px, 150px)"></div>
+        <div style="position: relative; padding: 10px"><p data-expect="contrast:review" style="margin: 0; color: rgb(5, 248, 181); font: 14px/21px sans-serif">Telemach</p></div>
+      </section>
+      <section style="position: relative; height: 200px; background: rgb(255, 255, 255)">
+        <div style="position: absolute; inset: 0; background: rgb(33, 33, 33); opacity: 0; transform: translate(0px, 150px)"></div>
+        <div style="position: relative; padding: 10px"><p data-expect="contrast:certain" style="margin: 0; color: rgb(130, 130, 130); font: 14px/21px sans-serif">Telemach</p></div>
+      </section>
+      <section style="position: relative; height: 200px; background: rgb(255, 255, 255)">
+        <div style="position: absolute; inset: 0; background: rgb(33, 33, 33); left: 100%; width: 100%; opacity: 0; transform: translate(0px, 150px)"></div>
+        <div style="position: relative; padding: 10px"><p data-expect="contrast:certain" style="margin: 0; color: rgb(5, 248, 181); font: 14px/21px sans-serif">Telemach</p></div>
+      </section>`,
+    name: "telemach.hr light text over a dark plate that a script hides and pushes down until it scrolls into view",
+  },
+  {
+    html: `
       <div style="background: rgb(242, 241, 238)">
         <header style="position: sticky; top: 0; z-index: 30; height: 64px">
           <div style="position: absolute; inset: 0; background: rgb(242, 241, 238)"></div>

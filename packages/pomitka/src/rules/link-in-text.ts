@@ -20,6 +20,7 @@ import {
 } from "../core/dom";
 import {
   attrOf,
+  closestOf,
   flatParentOf,
   isTextNode,
   matchesOf,
@@ -59,6 +60,8 @@ const PLAIN = "link-in-text:plain";
 
 const RECTS = "link-in-text:rects";
 
+const TRAILS = "link-in-text:trails";
+
 const SKIPPED_PLACES =
   'nav, menu, [role="navigation"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"], [aria-label*="breadcrumb" i], [class*="breadcrumb" i]:not(html, body)';
 
@@ -82,6 +85,19 @@ const WORD = /\p{L}{2,}/u;
 const ARROW = /^\s*[←‹«]|[→➔➜➝➞⟶⇒↗›»▸▶►>]\s*$/u;
 
 const BRACKETED = /[«‹<].*[»›>]/su;
+
+const STEP = "\u0000";
+
+const TRAIL =
+  /^(?:[^\0]*:\s*)?(?<links>\0(?:\s*[>›»→▸▶►❯/]\s*\0)*)(?:\s*[>›»→▸▶►❯/]\s*(?<last>[^\0]*))?$/u;
+
+const JOINED = /^[^\0]*\0\/\S/u;
+
+const SENTENCE_END = /[^.][.!?。！？]\s*$/u;
+
+const MAX_LAST_STEP = 4;
+
+const MAX_LONG_STEP = 12;
 
 const MIN_CONTRAST = 3;
 
@@ -519,13 +535,65 @@ const plainWordIn = (
   return plain;
 };
 
+const stepsIn = (block: Element): string => {
+  const walker = DOC.createTreeWalker(
+    block.ownerDocument,
+    block,
+    NodeFilter.SHOW_TEXT
+  );
+  let steps = "";
+  let last: Element | null = null;
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const holder = parentOf(node);
+    const link = holder === null ? null : closestOf(holder, LINK);
+
+    if (link === null) {
+      steps += isText(node) ? node.data : "";
+    } else if (link !== last) {
+      steps += STEP;
+    }
+
+    last = link ?? last;
+  }
+
+  return steps.trim();
+};
+
+const isTrail = (block: Element): boolean => {
+  const steps = stepsIn(block);
+  const { last, links = "" } = TRAIL.exec(steps)?.groups ?? {};
+
+  if (last === undefined) {
+    return links.length > STEP.length;
+  }
+
+  const words = last.split(/\s+/u).filter((word) => WORD.test(word)).length;
+
+  return (
+    links !== "" &&
+    !(links === STEP && JOINED.test(steps)) &&
+    !SENTENCE_END.test(last) &&
+    words <= (links === STEP ? MAX_LAST_STEP : MAX_LONG_STEP)
+  );
+};
+
+const inTrail = (block: Element, ctx: RuleContext): boolean => {
+  const trails = ctx.pass(TRAILS, () => new Map<Element, boolean>());
+  const known = trails.get(block) ?? isTrail(block);
+
+  trails.set(block, known);
+
+  return known;
+};
+
 const besideText = (
   el: Element,
   block: Element,
   text: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean => {
-  if (labelOnly(el)) {
+  if (labelOnly(el) || inTrail(block, ctx)) {
     return false;
   }
 

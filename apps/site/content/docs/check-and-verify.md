@@ -106,7 +106,7 @@ Checks that need real input, such as pressing Tab through a form, don't run in t
 
 - `reports`
 
-  One per URL, with `url`, `status` (`ok`, `failed` or `incomplete`), `counts` and `issues`. Each issue has `rule`, `tier`, `headline`, `selector`, `component` and `fix` with `text` and `code`. A failed URL has `error` with `reason` and `message`, and `hint` when you have to do something first. `truncated` means `--limit` cut the issues.
+  One per URL, with `url`, `status` (`ok`, `failed` or `incomplete`), `counts` and `issues`. Each issue has `rule`, `tier`, `headline`, `selector`, `component` and `fix` with `text` and `code`. A failed URL has `error` with `reason` and `message`, and `hint` when you have to do something first. `truncated` means `--limit` cut the issues, and `dimmed` that [a layer dimmed the page](#pages-with-a-cookie-banner).
 
 - `hidden`
 
@@ -117,7 +117,7 @@ Checks that need real input, such as pressing Tab through a form, don't run in t
   Each WCAG criterion at the checked level with its state (`fails`, `review`, `clean` or `person`), and the totals.
 :::
 
-With `--scheme both`, a report has `schemes`, a finding seen in one scheme has `onlyIn`, and one with a different result in the other scheme has `elsewhere` with that scheme's `tier`, `headline`, `data` and `fix`. `verify --json` has `fixed`, `still`, `new`, `unstable`, `hidden` and `removed` lists of `{ url, issue }` and a `failed` list of `{ url, error }` instead of `reports`. An error that stops the run before any page prints one `{"error": …}` line on stderr.
+With `--scheme both`, a report has `schemes`, a finding seen in one scheme has `onlyIn`, and one with a different result in the other scheme has `elsewhere` with that scheme's `tier`, `headline`, `data` and `fix`. `verify --json` has `fixed`, `still`, `new`, `unstable`, `hidden` and `removed` lists of `{ url, issue }` and a `failed` list of `{ url, error }` instead of `reports`. `dimmed` there lists the URLs that a layer dimmed. An error that stops the run before any page prints one `{"error": …}` line on stderr.
 
 ## Hidden is not fixed
 
@@ -133,12 +133,16 @@ http://localhost:3000/pricing
 
 ## Pages with a cookie banner
 
-`check` opens every page in a fresh browser, so a cookie banner or a welcome dialog may be open. When its backdrop dims the page, pomitka can't measure the text, icons, placeholders and small targets behind it. You get one review finding on the backdrop instead, and the page can exit 0 with failures left behind the banner. With `--all`, the finding says why:
+`check` opens every page in a fresh browser, so a cookie banner or a welcome dialog may be open. When its backdrop dims the page, pomitka can't measure the text, icons, placeholders and small targets behind it. The page can still exit 0 with failures left behind the banner, so the output warns you:
 
 ```text title="Output"
-? contrast  text contrast unknown, needs 4.5:1  div  html > body > div:nth-of-type(1)
-  why: this layer dims the page, so text behind it is checked after it closes
+http://localhost:3000/  0 certain
+  ! a layer such as a cookie banner or a dialog dims this page, so text, icons and small targets behind it were not measured. check it again with that layer closed
+
+no certain issues, 1 to review (add --all), 1 url dimmed by a layer and only partly checked, 1 url
 ```
+
+`verify` warns the same way. A finding behind a banner that wasn't there in the last `check` may show up under fixed, because nothing could be measured there.
 
 To check the whole page, keep the banner closed. Turn it off in development, or pass a session where it was already answered with [`--storage-state`](/docs/pages-behind-a-sign-in). You can also close it in your own tab and run [`pomitka now`](/docs/the-tab-you-have-open).
 

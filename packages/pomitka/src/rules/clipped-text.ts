@@ -243,8 +243,11 @@ const extentOf = (el: Element, ctx: RuleContext): Extent => {
 
       const rect = range.getBoundingClientRect();
 
-      extent.bottom = Math.max(extent.bottom, rect.bottom - shift.y);
-      extent.right = Math.max(extent.right, rect.right - shift.x);
+      if (rect.width > 0 || rect.height > 0) {
+        extent.bottom = Math.max(extent.bottom, rect.bottom - shift.y);
+        extent.right = Math.max(extent.right, rect.right - shift.x);
+      }
+
       count += 1;
     }
   }
