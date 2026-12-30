@@ -13338,7 +13338,10 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
       !intersects(rectOf(node, ctx), whole.text) &&
       !paintsAbove(node, whole.el)
     ) {
-      return !underGroup(node, whole) && underFloor(node, whole, true);
+      return (
+        underLid(node, whole) ||
+        (!underGroup(node, whole) && underFloor(node, whole, true))
+      );
     }
 
     return beside(node, style, shadow, away, spill, at);

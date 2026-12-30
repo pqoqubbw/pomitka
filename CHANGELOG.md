@@ -305,6 +305,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `clipped-text` leaves out words the browser never draws, such as a `noscript` fallback. On matkahuolto.fi a photo got a question once the page was scrolled past it.
 - Rules that skip `aria-hidden` content now skip `inert` content too. Screen readers and the keyboard can reach neither, so a closed `inert` drawer reports nothing until it opens (mq.se).
 - `link-in-text` counts Japanese and Chinese text by length, so a sentence after a link and a slash no longer reads as a breadcrumb.
+- Text on a fixed plate with an opaque gradient passes at every scroll position, also after the photo that was under it scrolled away.
+- A logo drawn by a floated `::before` in a flex or grid row no longer turns the contrast of the texts beside it into questions, because `float` does nothing there.
+- A transparent slide parked a fraction of a pixel short of its own size no longer turns the contrast of the visible slide into a question.
+- A title over a photo says so, also when the frame of the photo draws a placeholder under it.
 
 ## 0.0.4 (2026-12-26)
 
