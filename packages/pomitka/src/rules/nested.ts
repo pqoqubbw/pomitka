@@ -1,4 +1,4 @@
-import { EDITABLE, roleOf } from "../core/aria";
+import { EDITABLE, WIDGET_ROLES, roleOf } from "../core/aria";
 import {
   describe,
   hasTabIndex,
@@ -43,17 +43,20 @@ const disabledWithin = (inner: Element, outer: Element): boolean => {
   return found !== null && found !== outer && outer.contains(found);
 };
 
-const isDrawing = (el: Element): boolean =>
-  el.namespaceURI === SVG_NS &&
-  el.localName !== "a" &&
-  attrOf(el, "role") === null;
+const skipsFocus = (inner: Element): boolean =>
+  hasTabIndex(inner) &&
+  !matchesOf(inner, `${NATIVE}, ${EDITABLE}`) &&
+  !(inner.namespaceURI === SVG_NS && inner.localName === "a") &&
+  Number(attrOf(inner, "tabindex")) < 0 &&
+  !WIDGET_ROLES.has(roleOf(inner));
 
 const strengthOf = (inner: Element, outer: Element): Strength | null => {
   if (
     !isRendered(inner) ||
     isInert(inner) ||
     matchesOf(inner, ":disabled") ||
-    disabledWithin(inner, outer)
+    disabledWithin(inner, outer) ||
+    skipsFocus(inner)
   ) {
     return null;
   }
@@ -70,7 +73,7 @@ const strengthOf = (inner: Element, outer: Element): Strength | null => {
   const negative = raw !== null && hasTabIndex(inner) && inner.tabIndex < 0;
 
   if (negative) {
-    return isDrawing(inner) ? null : "review";
+    return "review";
   }
 
   if (matchesOf(inner, NATIVE)) {

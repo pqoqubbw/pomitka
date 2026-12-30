@@ -2092,8 +2092,20 @@ const NESTED: EdgeCase[] = [
   edge(
     "inner tabindex -1",
     '<a id="a" href="/"><span tabindex="-1">x</span></a>',
-    { "#a": "safe" },
-    "ACT 307n5z passed: not in sequential focus order"
+    { "#a": "none" },
+    "ACT 307n5z passed: not in sequential focus order, and the span is no control"
+  ),
+  edge(
+    "lampe.de scroll row and haaretz.co.il icon kept out of the tab order",
+    '<a id="a" href="/lamp"><div tabindex="-1" style="display:flex;overflow-x:auto;width:80px"><img alt="Lamp" src="x.png"></div></a><button id="b" aria-label="Close"><svg role="img" aria-hidden="true" tabindex="-1" width="9" height="9"><circle r="3"/></svg></button>',
+    { "#a": "none", "#b": "none" },
+    "tabindex=-1 takes the scroll row out of the tab order, and nothing in it is a control"
+  ),
+  edge(
+    "controls kept out of the tab order",
+    '<a id="a" href="/x">Lamp <span role="button" tabindex="-1">Save</span></a><a id="b" href="/y">Shoe <button tabindex="-1">Save</button></a><a id="c" href="/z">Hat <span role="option" tabindex="-1">Red</span></a>',
+    { "#a": "review", "#b": "review", "#c": "review" },
+    "a role or a native button still makes the inner element a control"
   ),
   edge(
     "hidden outer",
