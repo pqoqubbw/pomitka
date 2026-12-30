@@ -1,5 +1,6 @@
 import type { RuleContext } from "../types";
 import { declaredRole } from "./aria";
+import { outOfReach } from "./cover";
 import { DOC } from "./doc";
 import {
   FOCUSABLE,
@@ -76,7 +77,9 @@ const blocksPage = (el: Element): boolean =>
   (matchesModal(el) || isAriaModal(el)) &&
   isRendered(el) &&
   !isInert(el) &&
-  (!isAriaHidden(el) || el.checkVisibility(OPAQUE_OPTIONS));
+  (!isAriaHidden(el) ||
+    (el.checkVisibility(OPAQUE_OPTIONS) &&
+      !outOfReach(el, el.getBoundingClientRect())));
 
 const holds = (modal: Element, el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {

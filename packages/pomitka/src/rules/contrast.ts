@@ -191,7 +191,7 @@ import {
   opaqueGradient,
   stopTones,
 } from "../core/hull";
-import { setInIcons } from "../core/icon-font";
+import { drawsIcon } from "../core/icon-font";
 import {
   inkOf,
   inkRects,
@@ -5985,7 +5985,7 @@ const shapeOf = (
   weight: weightOf(sample.style),
 });
 
-const iconFont = (sample: Sample): boolean => setInIcons(sample.style);
+const iconFont = ({ first, style }: Sample): boolean => drawsIcon(first, style);
 
 const outcomeOf = (
   spread: Spread,

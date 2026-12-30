@@ -43,7 +43,7 @@ import { glassy } from "../core/glass";
 import { pageHost } from "../core/here";
 import { hoverTainted } from "../core/hover";
 import { stopTones } from "../core/hull";
-import { setInIcons } from "../core/icon-font";
+import { drawsIcon, setInIcons } from "../core/icon-font";
 import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { argsOfList } from "../core/layers";
 import { contextOf, fontOf } from "../core/meter";
@@ -326,8 +326,18 @@ const pseudoText = (el: Element, pseudo: "::before" | "::after"): string => {
   return QUOTED.exec(content)?.groups?.text ?? "";
 };
 
-const iconFontText = (el: Element, text: string, pseudo?: string): boolean =>
+const iconFontText = (el: Element, text: string, pseudo: string): boolean =>
   privateUse(text) || setInIcons(getComputedStyle(el, pseudo));
+
+const wordsIn = (el: Element): Text | null => {
+  for (let node = el.firstChild; node; node = nodeAfter(node)) {
+    if (isTextNode(node) && (node.nodeValue ?? "").trim() !== "") {
+      return node;
+    }
+  }
+
+  return null;
+};
 
 const directText = (el: Element): string => {
   let text = "";
@@ -415,7 +425,7 @@ const inspect = (
   const own = directText(el);
 
   if (own.trim() !== "") {
-    if (iconFontText(el, own)) {
+    if (privateUse(own) || drawsIcon(wordsIn(el), style)) {
       graphics.push({ el, pseudo: null });
     } else if (HUMAN_TEXT.test(own)) {
       return "text";

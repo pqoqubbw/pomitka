@@ -2076,6 +2076,12 @@ const HIDDEN_FOCUS: EdgeCase[] = [
     "looks like a guard but no library vouches for it"
   ),
   edge(
+    "closed modal sidebars parked beside the page (msmode.nl)",
+    '<div role="dialog" aria-modal="true" aria-hidden="true" aria-label="Sign in" style="position:fixed;top:0;left:100vw;width:300px;height:300px"><button id="a">x</button></div><div role="dialog" aria-modal="true" aria-hidden="true" aria-label="Register" style="position:fixed;top:0;left:100vw;width:300px;height:300px"><button id="b">y</button></div>',
+    { "#a": "certain", "#b": "certain" },
+    "no dialog is open, and tab reaches the buttons in both"
+  ),
+  edge(
     "aria-modal dialog open",
     '<div id="d" role="dialog" aria-modal="true" aria-label="d"><button>in</button></div><div aria-hidden="true"><button id="a">x</button></div>',
     { "#a": "review", "#d": "none" },

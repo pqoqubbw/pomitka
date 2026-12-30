@@ -2,6 +2,7 @@ import type { RuleContext } from "../types";
 import { DOC } from "./doc";
 import { parentOf } from "./el";
 import { PSEUDOS } from "./keywords";
+import { leadingNumber } from "./number";
 
 const ICON_FONT =
   /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon|bootstrap-icons|lucide|tabler/iu;
@@ -20,6 +21,28 @@ const firstOf = (family: string): string =>
   (family.split(",", 1)[0] ?? "").trim().replace(QUOTES, "").toLowerCase();
 
 const isIconFont = (family: string): boolean => ICON_NAME.test(firstOf(family));
+
+const LIGATURE = /^\p{L}[\p{L}\p{N}_-]{2,}$/u;
+
+const MAX_GLYPH_EM = 1.3;
+
+const oneGlyph = (node: Text, { fontSize }: CSSStyleDeclaration): boolean => {
+  const range = document.createRange();
+
+  range.selectNodeContents(node);
+
+  return (
+    range.getBoundingClientRect().width <=
+    MAX_GLYPH_EM * leadingNumber(fontSize)
+  );
+};
+
+const drawsIcon = (node: Text | null, style: CSSStyleDeclaration): boolean =>
+  setInIcons(style) ||
+  (node !== null &&
+    LIGATURE.test((node.nodeValue ?? "").trim()) &&
+    isIconFont(style.fontFamily) &&
+    oneGlyph(node, style));
 
 const WORD = /\p{L}{2}/u;
 
@@ -99,4 +122,4 @@ const namedByGlyph = (el: Element, name: string, ctx: RuleContext): boolean =>
     drawsLetter(part, name.trim(), ctx)
   );
 
-export { isIconFont, namedByGlyph, setInIcons };
+export { drawsIcon, isIconFont, namedByGlyph, setInIcons };
