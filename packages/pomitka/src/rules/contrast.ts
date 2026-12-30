@@ -4955,7 +4955,10 @@ type Known = {
 };
 
 const paintless = ({ bg, image, insets, look }: Layer): boolean =>
-  bg.a === 0 && image === null && insets.length === 0 && look === null;
+  bg.a === 0 &&
+  image === null &&
+  insets.length === 0 &&
+  (look === null || (look.fills.length === 0 && !look.aside));
 
 const sheetEchoes = (
   chain: readonly Element[],
@@ -12135,7 +12138,10 @@ const groundTone = (
     !paintsAbove(node, judge.el) &&
     holdsCover(node, judge.text) &&
     CHAIN.every(
-      (item) => paintless(readLayer(item, ctx)) || paintsAbove(node, item)
+      (item) =>
+        paintless(readLayer(item, ctx)) ||
+        onCanvas(item, ctx) ||
+        paintsAbove(node, item)
     ) &&
     tintsOver(node, judge, ctx).length === 0
     ? fill
@@ -16030,6 +16036,125 @@ const grounded = (
   };
 };
 
+type Course = { rect: DOMRect; rider: Element | null };
+
+const laneOver = (
+  el: Element,
+  ground: Element,
+  ctx: RuleContext
+): Course | null => {
+  const words = wordsRect(el);
+  let low = words.left;
+  let high = words.right;
+  let rider: Element | null = null;
+
+  for (
+    let at: Element | null = el;
+    at !== null && !at.contains(ground);
+    at = flatParentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+
+    if (style.position === "absolute" || style.position === "fixed") {
+      return null;
+    }
+
+    if (at !== el && CLIPPING.has(style.overflowX)) {
+      const port = at.getBoundingClientRect();
+
+      low = Math.max(low, port.left);
+      high = Math.min(high, port.right);
+    }
+
+    if (ridesAcross(at, ctx)) {
+      if (rider !== null) {
+        return null;
+      }
+
+      rider = at;
+      low = Number.NEGATIVE_INFINITY;
+      high = Number.POSITIVE_INFINITY;
+    } else if (!settledLayer(at)) {
+      return null;
+    }
+  }
+
+  return Number.isFinite(low) && Number.isFinite(high) && high > low
+    ? { rect: new DOMRect(low, words.top, high - low, words.height), rider }
+    : null;
+};
+
+const clearOnGround = (
+  el: Element,
+  sample: Sample,
+  ground: Element,
+  ctx: RuleContext
+): boolean => {
+  const lane = laneOver(el, ground, ctx);
+
+  if (
+    lane === null ||
+    ![el, ground].every((from) => steadyTo(from, ground, el))
+  ) {
+    return false;
+  }
+
+  const { rect, rider } = lane;
+  const fg = sample.fg.rgba;
+  const need = needOf(sample, ctx);
+  const judge: Judge = {
+    base: () => BACK_MIX,
+    el,
+    fails: false,
+    fg,
+    floor: ground,
+    inner: null,
+    need,
+    text: rect,
+    whole: true,
+  };
+  const tone = groundTone(ground, getComputedStyle(ground), judge, ctx);
+
+  if (tone === null || contrastRatio(fg, tone) < need) {
+    return false;
+  }
+
+  const harmless = othersHold({ ...judge, base: () => tone }, ctx);
+
+  return (
+    !underOthers(sample.from, wordsRect(el), ctx, harmless, false, true) &&
+    (rider === null ||
+      !underOthers(
+        sample.from,
+        rect,
+        ctx,
+        (node, ...rest) => rider.contains(node) || harmless(node, ...rest),
+        false,
+        true
+      ))
+  );
+};
+
+const onGround = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  const { blocker } = LAST;
+  const sample = sampleOf(el, ctx);
+
+  return found?.reason === COVERED_REASON &&
+    blocker !== null &&
+    sample !== null &&
+    !sample.unread &&
+    sample.fg.rgba.a === 1 &&
+    unfaded(ctx) &&
+    !visibleShadow(castBy(sample.style)) &&
+    clearOnGround(el, sample, blocker, ctx)
+    ? null
+    : found;
+};
+
 const castDecides = (sample: Sample, ctx: RuleContext): boolean =>
   visibleShadow(castBy(sample.style)) &&
   (LAST.shaded || !castHoldsAnywhere(sample, needOf(sample, ctx), ctx));
@@ -18851,7 +18976,11 @@ const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
 
     const found = edgesChecked(
       el,
-      replayed(el, slidden(grounded(el, rangedOf(read), ctx)), ctx),
+      replayed(
+        el,
+        slidden(grounded(el, onGround(el, rangedOf(read), ctx), ctx)),
+        ctx
+      ),
       ctx
     );
 
