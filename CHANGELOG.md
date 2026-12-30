@@ -350,6 +350,13 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A link with a small icon from a sprite in its background is no longer a question because it starts at a fraction of a pixel, as on resursecrestine.ro.
 - `label-in-name` counts a small picture in a `::before` or `::after` as an icon. It used to skip the control.
 - `list` reports a list once when a custom element sits between it and its items. Each item used to get a question of its own.
+- `contrast` treats a thin line drawn with a gradient across a text as a strikethrough. sskamo.co.jp crosses out old prices this way and got 168 questions.
+- An empty icon box that sits slightly below the baseline no longer leaves the words beside it undecided, as on lrt.lt.
+- `contrast` asks nothing about a menu item its box cuts off completely, as on lematin.ch. The item is checked when the box opens.
+- `placeholder-contrast` decides on hints in a rounded search field that sits over a picture, and in a form whose wrapper casts a drop shadow. On crazystore.co.za the first changed its answer with the picture and the second was a question.
+- Text further down a page keeps its `contrast` answer when it scrolls under a bar drawn by a fixed `::before` or `::after`, as on kewpie.co.jp.
+- Text in a ticker whose keyframes repeat the same `visibility` or color is judged like any other ticker, as on bndestem.nl. It used to be a question.
+- A line drawn by a shifted `::before` that has a row to itself no longer leaves the words under it undecided, as on hokkoku.co.jp.
 
 ## 0.0.4 (2026-12-26)
 

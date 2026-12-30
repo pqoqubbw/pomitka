@@ -1696,4 +1696,46 @@ const gradientSamples = (
   text: DOMRect
 ): Rgba[] | null => hullWith(style, { box, text }, false);
 
-export { gradientHull, gradientSamples, keptHull, opaqueGradient, stopTones };
+type Stripe = { top: number; height: number };
+
+const stripeAcross = (
+  style: CSSStyleDeclaration,
+  height: number
+): Stripe | null => {
+  const [layer = "", ...more] = argsOfList(style.backgroundImage);
+  const inner = GRADIENT_CALL.exec(layer)?.groups?.inner;
+  const head =
+    inner !== undefined && layer.startsWith("linear-gradient(")
+      ? headOf(inner)
+      : null;
+  const stops = head === null ? null : placedStops(head.stops, height);
+
+  if (
+    head === null ||
+    stops === null ||
+    more.length > 0 ||
+    head.words.length > 0 ||
+    !sizedFull(style, 0) ||
+    !unmoved(style, 0) ||
+    parseColor(style.backgroundColor)?.rgba.a !== 0
+  ) {
+    return null;
+  }
+
+  const at = stopsAt(stops, height);
+  const start = at[stops.findIndex(({ color }) => color.a > 0) - 1];
+  const end = at[stops.findLastIndex(({ color }) => color.a > 0) + 1];
+
+  return start === undefined || end === undefined
+    ? null
+    : { height: end - start, top: start };
+};
+
+export {
+  gradientHull,
+  gradientSamples,
+  keptHull,
+  opaqueGradient,
+  stopTones,
+  stripeAcross,
+};

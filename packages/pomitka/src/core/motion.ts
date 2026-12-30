@@ -645,6 +645,24 @@ const pausedOn = (animation: Animation): Seen | null => {
   return fadesOnly(keys) ? haltedOf(effect.target, effect) : { kind: "moving" };
 };
 
+const steady = (effect: KeyframeEffect, key: string): boolean => {
+  const { pseudoElement, target } = effect;
+  const values = new Set(
+    effect.getKeyframes().map((frame) => readOf(frame, key))
+  );
+
+  return (
+    values.size === 1 &&
+    !values.has(undefined) &&
+    !values.has(null) &&
+    (effect.getComputedTiming().progress !== null ||
+      (target !== null &&
+        values.has(
+          readOf(getComputedStyle(target, pseudoElement), camelOf(key))
+        )))
+  );
+};
+
 const seenPlaying = (animation: Animation): Seen | null => {
   const { effect, playState, timeline } = animation;
   const scrolled = timeline !== null && timeline !== DOC.timeline(document);
@@ -663,7 +681,9 @@ const seenPlaying = (animation: Animation): Seen | null => {
     effect
       .getKeyframes()
       .flatMap((frame) => Object.keys(frame))
-      .filter((key) => !(framed && cuts(key)))
+      .filter(
+        (key) => !(framed && cuts(key)) && !(tints(key) && steady(effect, key))
+      )
   );
   const timing = effect.getComputedTiming();
   const once = clock && timing.iterations !== Number.POSITIVE_INFINITY;

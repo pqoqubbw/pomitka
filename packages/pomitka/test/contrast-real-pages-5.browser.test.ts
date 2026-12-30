@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
+import { placeholderContrast } from "../src/rules/placeholder";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 import { settle } from "./settle";
@@ -16,6 +17,33 @@ const PASSES_IN_REPLAY = `${PASSES} data-expect-webkit="contrast:review"`;
 const UNSURE = 'data-expect="contrast:review"';
 
 const TYPE = "margin: 0; font: 14px/20px Arial";
+
+const FOLDED_NAV = `
+  <style>
+    .fold { position: sticky; top: 0; z-index: 2; height: 60px; }
+    .fold div { height: 50px; background: #fff; }
+    .fold ul { display: flex; flex-wrap: wrap; width: 150px; height: 50px; margin: 0; padding: 0; overflow: hidden; list-style: none; }
+    .fold a { display: block; position: relative; width: 100px; height: 50px; color: #666; }
+    .fold span { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+  </style>
+  <div class="fold"><div><ul>
+    <li><a href="#home"><span style="${TYPE}">Home</span></a></li>
+    <li><a href="#society"><span style="${TYPE}" ${PASSES}>Society</span></a></li>
+  </ul></div></div>
+  <section style="height: 300px; background: #e77b12"></section>
+  <div style="height: 3000px"></div>`;
+
+const FIELD_FAILS = 'data-expect="placeholder-contrast:certain"';
+
+const fieldIn = (wrapper: string, shape: string): string => `
+  <style>.field { box-sizing: border-box; width: 300px; height: 34px; padding: 4px 16px; border: 1px solid #555; background: #fff; font: 16px/24px Arial; } .field::placeholder { color: #999; opacity: 1; }</style>
+  <div style="position: relative; padding: 20px; background: #fff; ${wrapper}">
+    <div style="position: absolute; top: 0; left: 0; width: 150px; height: 60px; background: #333"></div>
+    <form style="display: flex; position: relative; flex-direction: column; margin: 0">
+      <input class="field" style="${shape}" aria-label="Search" placeholder="Search" ${FIELD_FAILS}>
+      <p style="${TYPE}; width: 300px">Search the store</p>
+    </form>
+  </div>`;
 
 const card = (shade: string, verdict: string): string => `
   <style>.card::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(transparent, ${shade}); }</style>
@@ -139,6 +167,22 @@ const CASES: Readonly<Record<string, readonly [name: string, html: string][]>> =
       [
         "reads a line drawn across an old price as a strikethrough",
         price("height: 1px; background: #000", "#444", PASSES_IN_REPLAY),
+      ],
+      [
+        "reads a line drawn with a gradient the same way (sskamo.co.jp)",
+        price(
+          "height: 100%; top: 0; background: linear-gradient(rgba(0, 0, 0, 0) 47%, gray 47%, gray 52%, rgba(0, 0, 0, 0) 52%)",
+          "#444",
+          PASSES_IN_REPLAY
+        ),
+      ],
+      [
+        "asks about a gradient bar as thick as the digits",
+        price(
+          "height: 100%; top: 0; background: linear-gradient(rgba(0, 0, 0, 0) 30%, gray 30%, gray 70%, rgba(0, 0, 0, 0) 70%)",
+          "#444",
+          UNSURE
+        ),
       ],
       [
         "reads a slanted line the same way",
@@ -327,6 +371,79 @@ describe("quiet pages", () => {
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     });
+  });
+
+  describe("crazystore.co.za search fields", () => {
+    it.each([
+      ["a pill over a picture", fieldIn("", "border-radius: 9999px")],
+      [
+        "a form that casts a drop shadow",
+        fieldIn("filter: drop-shadow(0 9px 7px rgb(0 0 0 / 0.1))", ""),
+      ],
+    ])("fails the hint of %s", async (_, html) => {
+      document.body.innerHTML = html;
+      engine = await audit("aa", [placeholderContrast]);
+      await settle(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+  });
+
+  it("keeps the kewpie.co.jp verdict under a bar drawn with a pseudo-element", async () => {
+    document.body.innerHTML = `
+      <style>.bar::after { content: ""; position: fixed; top: -100px; left: 0; z-index: 9; width: 100%; height: 70px; background: #fff; }</style>
+      <header class="bar" style="height: 90px"></header>
+      <div style="height: 4000px; padding-top: 650px"><p style="${TYPE}; color: #999" ${FAILS}>Pasta sauce</p></div>`;
+
+    const text = document.querySelector("p")?.getBoundingClientRect().top ?? 0;
+    const seen: string[][] = [];
+
+    for (const top of [0, text + 80, text - 200]) {
+      window.scrollTo({ behavior: "instant", top });
+      // eslint-disable-next-line no-await-in-loop
+      engine = await audit("aa", [contrast]);
+      // eslint-disable-next-line no-await-in-loop
+      await settle(engine);
+      seen.push(mismatches(engine, "aa"));
+      engine.stop();
+    }
+
+    window.scrollTo({ behavior: "instant", top: 0 });
+
+    expect(seen).toStrictEqual([[], [], []]);
+  });
+
+  it("counts a bar drawn with a pseudo-element under the text on it", async () => {
+    document.body.innerHTML = `
+      <style>
+        .call::after { content: ""; position: fixed; bottom: 0; left: 0; z-index: 5; width: 100%; height: 60px; background: #123; }
+        .band::after { content: ""; position: fixed; top: 150px; left: 0; z-index: 0; width: 100%; height: 300px; background: #123; }
+      </style>
+      <header class="call" style="height: 90px"></header>
+      <a href="#x" style="${TYPE}; position: fixed; bottom: 20px; left: 20px; z-index: 10; color: #333" ${FAILS_IN_REPLAY}>Call us today</a>
+      <a href="#x" style="${TYPE}; position: fixed; bottom: 20px; left: 180px; z-index: 10; color: #fff" data-expect-webkit="contrast:review">Write to us</a>
+      <header class="band" style="height: 90px"></header>
+      <h2 style="${TYPE}; position: relative; z-index: 1; margin: 0; color: #333" ${UNSURE}>Our services</h2>
+      <div style="height: 3000px"></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about lematin.ch menu items only while they show", async () => {
+    document.body.innerHTML = FOLDED_NAV;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const folded = mismatches(engine, "aa");
+
+    document.querySelector("ul")?.style.setProperty("overflow", "visible");
+    await settle(engine);
+
+    expect(folded).toStrictEqual([]);
+    expect(verdictsOf(engine)).toHaveLength(1);
   });
 
   it("keeps the verdicts of a card a script turns", async () => {

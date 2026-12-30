@@ -117,6 +117,46 @@ describe("contrast of text beside decoration that never reaches it", () => {
     document.body.innerHTML = "";
   });
 
+  it("a play mark set a little below the baseline stays in its line, one dropped further may reach the next (lrt.lt)", async () => {
+    await expect(
+      verdicts(
+        `h3 { width: 200px; margin: 0 0 40px; font: 700 18px/20px Arial; }
+        h3::before { content: ""; display: inline-block; position: relative; top: 3px; width: 18px; height: 18px; margin-right: 6px; background: #4258ff; }
+        .far::before { top: 9px; }
+        .sunk::before { margin-bottom: -3px; }`,
+        `<h3><a id="near">A long headline that takes three lines</a></h3>
+        <h3 class="far"><a id="far">A long headline that takes three lines</a></h3>
+        <h3 class="sunk"><a id="sunk">A long headline that takes three lines</a></h3>`
+      )
+    ).resolves.toStrictEqual({ far: "review", near: "pass", sunk: "review" });
+  });
+
+  it("a rule shifted sideways leaves the words alone while it has a line to itself (hokkoku.co.jp)", async () => {
+    await expect(
+      verdicts(
+        `.page { display: flex; flex-wrap: wrap; width: 600px; margin: 0 0 20px; }
+        .page p { flex: none; width: 240px; margin: 0; }
+        .page::before { content: ""; position: relative; left: 24px; width: 580px; height: 1px; border-top: 1px solid #444; }
+        .short::before { width: 200px; }
+        .low::before { top: 12px; }
+        .turned p { order: -1; }
+        .block { width: 600px; }
+        .block::before { content: ""; display: block; position: relative; left: 24px; height: 1px; background: #444; }`,
+        `<div class="page"><p id="own">Local news</p></div>
+        <div class="page short"><p id="shared">Local news</p></div>
+        <div class="page low"><p id="low">Local news</p></div>
+        <div class="page turned"><p id="turned">Local news</p></div>
+        <div class="block"><p id="block" style="margin: 0">Local news</p></div>`
+      )
+    ).resolves.toStrictEqual({
+      block: "pass",
+      low: "review",
+      own: "pass",
+      shared: "review",
+      turned: "review",
+    });
+  });
+
   it("a legend dash raised above its line leaves the label alone, one pushed down or sideways may not", async () => {
     await expect(
       verdicts(
