@@ -2,12 +2,19 @@ import { DOC } from "../core/doc";
 import {
   cutAway,
   describe,
+  hasOwnText,
   isRendered,
   isUnexposed,
   styleOf,
   textOf,
 } from "../core/dom";
-import { closestOf, hasAttrOf, isDocumentNode, parentOf } from "../core/el";
+import {
+  closestOf,
+  hasAttrOf,
+  isDocumentNode,
+  parentOf,
+  domIdOf,
+} from "../core/el";
 import { CLIPS, SCROLLING } from "../core/keywords";
 import { driftOf, roams } from "../core/motion";
 import { leadingNumber } from "../core/number";
@@ -80,6 +87,10 @@ const LAST_WORD = /\S+\s*$/u;
 const MIN_LETTERS = 3;
 
 const SLACK = 2;
+
+const SPILL_EM = 0.2;
+
+const PAGE_PART = 0.8;
 
 const LINE_PART = 0.5;
 
@@ -190,6 +201,64 @@ const ownShift = (node: Element, ctx: RuleContext): Shift | null => {
   };
 };
 
+const slidBy = ({ style }: HTMLElement): boolean =>
+  /translate(?:3d|X|Y)?\(/u.test(style.transform) ||
+  !["", "none"].includes(style.translate);
+
+const spillOf = (page: Element): number =>
+  Math.max(SLACK, leadingNumber(getComputedStyle(page).fontSize) * SPILL_EM);
+
+const holdsItsText = (page: Element): boolean =>
+  page.clientHeight > 0 &&
+  page.scrollHeight <= page.clientHeight + spillOf(page) &&
+  page.scrollWidth <= page.clientWidth + SLACK;
+
+const insideOf = (el: Element): { height: number; width: number } => {
+  const style = getComputedStyle(el);
+
+  return {
+    height:
+      el.clientHeight -
+      leadingNumber(style.paddingTop) -
+      leadingNumber(style.paddingBottom),
+    width:
+      el.clientWidth -
+      leadingNumber(style.paddingLeft) -
+      leadingNumber(style.paddingRight),
+  };
+};
+
+const turnsPages = (node: Element, el: Element): boolean => {
+  if (!(node instanceof HTMLElement) || !slidBy(node) || hasOwnText(node)) {
+    return false;
+  }
+
+  const pages = [...node.children].filter(
+    (page) => NON_SPACE.test(page.textContent ?? "") && isRendered(page)
+  );
+
+  if (pages.length < 2 || !pages.every(holdsItsText)) {
+    return false;
+  }
+
+  const inside = insideOf(el);
+  const down = Math.max(inside.height * PAGE_PART, el.clientHeight / 2);
+  const across = Math.max(inside.width * PAGE_PART, el.clientWidth / 2);
+  const boxes = pages.map((page) => page.getBoundingClientRect());
+  const steps = boxes.slice(1).map((box, at) => ({
+    x: Math.abs(box.left - (boxes[at]?.left ?? 0)),
+    y: Math.abs(box.top - (boxes[at]?.top ?? 0)),
+  }));
+
+  return (
+    boxes.every(
+      ({ height, width }) =>
+        height <= el.clientHeight + SLACK && width <= el.clientWidth + SLACK
+    ) &&
+    (steps.every(({ y }) => y >= down) || steps.every(({ x }) => x >= across))
+  );
+};
+
 const shiftIn = (
   node: Element | null,
   el: Element,
@@ -207,7 +276,8 @@ const shiftIn = (
   }
 
   const outer = shiftIn(node.parentElement, el, known, ctx);
-  const own = outer === null ? null : ownShift(node, ctx);
+  const own =
+    outer === null || turnsPages(node, el) ? null : ownShift(node, ctx);
   const shift =
     outer === null || own === null
       ? null
@@ -351,22 +421,22 @@ const opens = (control: Element, el: Element, alone: boolean): boolean =>
   (hasAttrOf(control, "aria-expanded") || (alone && sitsAtFoot(control, el)));
 
 const expander = (el: Element): boolean => {
-  if (el.id === "") {
+  if (domIdOf(el) === "") {
     return false;
   }
 
   const root = el.getRootNode();
-  const names = `[aria-controls~="${CSS.escape(el.id)}"]`;
+  const names = `[aria-controls~="${CSS.escape(domIdOf(el))}"]`;
   const selector = `[aria-expanded="false" i]${names}, button${names}:not([aria-expanded])`;
   let controls: readonly Element[] = [];
   let owner: Element | null = null;
 
   if (root instanceof ShadowRoot) {
     controls = [...root.querySelectorAll(selector)];
-    owner = root.querySelector(`#${CSS.escape(el.id)}`);
+    owner = root.querySelector(`#${CSS.escape(domIdOf(el))}`);
   } else if (isDocumentNode(root)) {
     controls = [...DOC.querySelectorAll(root, selector)];
-    owner = DOC.getElementById(root, el.id);
+    owner = DOC.getElementById(root, domIdOf(el));
   }
 
   return (

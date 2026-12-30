@@ -578,6 +578,24 @@ const NAME: EdgeCase[] = [
     "screen readers reach the button before the pointer shows its icon, an empty one may lie over a visible control"
   ),
   edge(
+    "checkboxes in a closed filter panel (ditur.dk)",
+    '<div style="opacity:0;max-height:0;overflow:hidden"><p><input type="checkbox" id="a"><span>Gold</span></p><p><input type="checkbox" id="b"><span>Silver</span></p></div><div style="position:relative">Choose a file<div style="position:absolute;inset:0;opacity:0"><input type="file" id="c"></div></div>',
+    { "#a": "certain", "#b": "certain", "#c": "review" },
+    "a panel that fades in hides its text and controls together, while a lone clear field may lie over a visible one"
+  ),
+  edge(
+    "closed modal at opacity 0",
+    '<div style="opacity:0;pointer-events:none;position:fixed;inset:0"><div role="dialog" id="a"><button aria-label="Close"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></button><button id="b"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></button><a href="#x" id="c"></a><a href="#y">Go</a></div></div><div style="position:relative">Choose a file<div style="position:absolute;inset:0;opacity:0"><input type="file" id="d"><input type="text" style="display:none"><span tabindex="0"></span><button disabled>x</button></div></div><div style="opacity:0"><span role="switch" tabindex="0" id="e" aria-checked="false"></span><button>Save</button></div>',
+    {
+      "#a": "none",
+      "#b": "certain",
+      "#c": "review",
+      "#d": "review",
+      "#e": "certain",
+    },
+    "nobody opened the dialog yet, a script may still fill an empty link, and nothing else in the clear layer over the file button can be used"
+  ),
+  edge(
     "printoteka.pl icon font link that shows on hover",
     '<style>.fa-go::before{content:"\\f0a9"}a{display:block;width:80px;height:40px;opacity:0}</style><a id="a" href="#top"><i class="fa-go"></i></a><a id="b" href="#best" aria-label="Best"><i class="fa-go"></i></a>',
     { "#a": "review", "#b": "none" },
@@ -2032,6 +2050,12 @@ const HIDDEN_FOCUS: EdgeCase[] = [
     '<span id="a" class="p-hidden-accessible" tabindex="0" role="presentation" aria-hidden="true" data-p-hidden-accessible="true" data-p-hidden-focusable="true" style="border:0;clip:rect(0,0,0,0);height:1px;margin:-1px;opacity:0;overflow:hidden;padding:0;pointer-events:none;position:absolute;white-space:nowrap;width:1px"></span>',
     { "#a": "none" },
     "a library focus guard moves focus on arrival"
+  ),
+  edge(
+    "clear checkbox in a closed filter group (oceane.com.br)",
+    '<div aria-hidden="true" style="height:0;overflow:hidden"><label for="a">Kits</label><input type="checkbox" id="a" style="opacity:0"></div>',
+    { "#a": "certain" },
+    "a checkbox is a choice, never a focus guard, and the drawn box beside it does not take focus"
   ),
   edge(
     "button inside a hidden focus trap container",

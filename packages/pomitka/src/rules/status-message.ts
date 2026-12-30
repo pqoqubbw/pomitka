@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { describe, styleOf, textOf, VISIBILITY_OPTIONS } from "../core/dom";
-import { attrOf, closestOf, parentOf } from "../core/el";
+import { attrOf, closestOf, parentOf, domIdOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { SNIPPET_LENGTH } from "../core/text";
 import { onAction } from "../live/action";
@@ -97,7 +97,7 @@ const floats = (el: Element, target: Element | null): boolean => {
 const isWired = (el: Element, doc: Document): boolean => {
   const ids = [el, ...el.querySelectorAll("[id]")]
     .slice(0, MAX_IDS)
-    .map((node) => node.id)
+    .map((node) => domIdOf(node))
     .filter(Boolean);
 
   return ids.some(

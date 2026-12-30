@@ -137,6 +137,8 @@ const matchesOf = (el: Element, selector: string): boolean =>
 const attrOf = (el: Element, name: string): string | null =>
   Element.prototype.getAttribute.call(el, name);
 
+const domIdOf = (el: Element): string => attrOf(el, "id") ?? "";
+
 const hasAttrOf = (el: Element, name: string): boolean =>
   Element.prototype.hasAttribute.call(el, name);
 
@@ -276,7 +278,6 @@ const READ_MEMBERS = new Set([
   "closest",
   "contains",
   "dataset",
-  "dir",
   "firstElementChild",
   "getAttribute",
   "getAttributeNames",
@@ -284,10 +285,6 @@ const READ_MEMBERS = new Set([
   "getClientRects",
   "getRootNode",
   "hasAttribute",
-  "hidden",
-  "id",
-  "inert",
-  "lang",
   "lastElementChild",
   "localName",
   "matches",
@@ -305,7 +302,6 @@ const READ_MEMBERS = new Set([
   "tabIndex",
   "tagName",
   "textContent",
-  "title",
 ]);
 
 const nameOfControl = (control: Element): string[] => [
@@ -396,6 +392,7 @@ export {
   isDocumentNode,
   closestUp,
   hasClobberedForm,
+  domIdOf,
   closestOf,
   controlsOf,
   hasAttrOf,

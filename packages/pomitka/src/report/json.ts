@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
-import { attrOf, parentOf } from "../core/el";
+import { attrOf, parentOf, domIdOf } from "../core/el";
 import { indexed } from "../core/native";
 import { pageShut } from "../core/shut";
 import { truncate } from "../core/text";
@@ -127,9 +127,9 @@ const anchorOf = (el: Element, steps: Steps): string | null => {
     }
   }
 
-  return STABLE_ID.test(el.id) &&
-    DOC.querySelectorAll(document, `#${CSS.escape(el.id)}`).length === 1
-    ? `#${CSS.escape(el.id)}`
+  return STABLE_ID.test(domIdOf(el)) &&
+    DOC.querySelectorAll(document, `#${CSS.escape(domIdOf(el))}`).length === 1
+    ? `#${CSS.escape(domIdOf(el))}`
     : null;
 };
 

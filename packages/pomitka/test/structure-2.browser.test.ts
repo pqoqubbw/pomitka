@@ -150,6 +150,8 @@ const DL_FIXTURE = `
   <section>
     <div><dt data-expect="dl:review">term</dt></div>
     <dd data-expect="dl:review">loose</dd>
+    <div><p>Sections</p><dt hidden>hidden</dt><dt data-expect="dl:review">News</dt><dd>Politics</dd><dd>Economy</dd></div>
+    <div><dt aria-hidden="true">Icon</dt><dd data-expect="dl:review">Read after a hidden term</dd></div>
     <dl data-expect="dl:review"><p>stray</p><dt>a</dt><dd>b</dd></dl>
     <dl><div><div><dt data-expect="dl:review">double</dt></div></div></dl>
     <dl><div role="group"><dt data-expect="dl:review">role on div</dt></div></dl>
@@ -343,6 +345,31 @@ describe("structure rules, batch 2", () => {
       ]);
 
     expect(erased).toStrictEqual(["empty"]);
+  });
+
+  it("asks about the next term when the first one of its group goes", async () => {
+    document.body.innerHTML =
+      '<div><dt id="a">News</dt><dd id="b">Politics</dd><dd id="c">Economy</dd></div>';
+
+    engine = await audit("aa", [dl]);
+
+    const asked = (): string[] =>
+      [...(engine?.issues.values() ?? [])].map(({ el }) => el.id);
+    const first = asked();
+
+    document.querySelector("#a")?.remove();
+    await engine.flushNow();
+
+    const second = asked();
+
+    document
+      .querySelector("#b")
+      ?.before(Object.assign(document.createElement("dt"), { id: "d" }));
+
+    document.querySelector("#d")?.append("News");
+    await engine.flushNow();
+
+    expect([first, second, asked()]).toStrictEqual([["a"], ["b"], ["d"]]);
   });
 
   it("rechecks a heading once text arrives in an element inside it", async () => {

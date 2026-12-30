@@ -1,5 +1,5 @@
 import { describe, formAssociated, isRendered, tagOf } from "../core/dom";
-import { attrOf } from "../core/el";
+import { attrOf, domIdOf } from "../core/el";
 import { scopeOf } from "../core/scope";
 import { code, note } from "../core/sheet";
 import type {
@@ -43,10 +43,10 @@ const isLabelable = (el: Element): boolean | null => {
 };
 
 const namesElsewhere = (label: Element): boolean =>
-  label.id !== "" &&
+  domIdOf(label) !== "" &&
   [
     ...scopeOf(label).querySelectorAll(
-      `[aria-labelledby~="${CSS.escape(label.id)}"]`
+      `[aria-labelledby~="${CSS.escape(domIdOf(label))}"]`
     ),
   ].some((named) => named !== label && isRendered(named));
 
@@ -90,7 +90,7 @@ const headline = (issue: Issue): string => {
 
 const card = (issue: Issue): CardCopy => {
   const tag = issueTag(issue);
-  const { id } = issue.el;
+  const id = domIdOf(issue.el);
 
   return {
     line: `${article(tag) === "an" ? "An" : "A"} ${tag} takes no name from a label`,

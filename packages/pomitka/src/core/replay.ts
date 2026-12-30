@@ -9343,8 +9343,7 @@ const canvasNode = (
 
   if (
     oddCanvas(root, style) ||
-    (bordered(root) && !offRim(scene, rect, root)) ||
-    (tiles === null && range === null)
+    (bordered(root) && !offRim(scene, rect, root))
   ) {
     return null;
   }
@@ -9360,6 +9359,12 @@ const canvasNode = (
 
   if (range !== null) {
     return pinnedCanvas(node, range, scene, facts);
+  }
+
+  if (tiles === null) {
+    facts.unknown += 1;
+
+    return UNKNOWN;
   }
 
   const fill = `<div style="${escaped(
@@ -9399,7 +9404,7 @@ const canvasNode = (
 
   return (
     fill +
-    (tiles ?? [])
+    tiles
       .map((tile) => tagged([...placedAt(tile, origin), ...look], ""))
       .join("")
   );

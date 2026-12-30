@@ -1,4 +1,4 @@
-import { isDocumentNode } from "./el";
+import { isDocumentNode, domIdOf } from "./el";
 import { inEpoch } from "./epoch";
 import { ownersById, reflectedOwned } from "./ids";
 import type { IdRoot } from "./ids";
@@ -10,10 +10,10 @@ const scopeOf = (el: Element): IdRoot => {
 };
 
 const ownedById = (el: Element): boolean =>
-  el.id !== "" &&
+  domIdOf(el) !== "" &&
   (inEpoch()
-    ? ownersById(scopeOf(el)).has(el.id)
-    : scopeOf(el).querySelector(`[aria-owns~="${CSS.escape(el.id)}"]`) !==
+    ? ownersById(scopeOf(el)).has(domIdOf(el))
+    : scopeOf(el).querySelector(`[aria-owns~="${CSS.escape(domIdOf(el))}"]`) !==
       null);
 
 const isOwned = (el: Element): boolean => {

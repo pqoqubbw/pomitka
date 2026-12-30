@@ -40,6 +40,42 @@ const GENERIC_TITLE: readonly EdgeCase[] = [
 
 const AUTOCOMPLETE_MISSING: readonly EdgeCase[] = [
   {
+    expect: {
+      "#code": "none",
+      "#count": "none",
+      "#phone": "review",
+      "#prefix": "review",
+      "#qty": "none",
+    },
+    html: '<div><div><input type="submit" value="-"></div><div><input id="count" type="tel"></div><div><input type="submit" value="+"></div></div><p><input id="code" type="tel" maxlength="1"></p><p><input id="qty" name="cart[qty]" type="tel"></p><p><input id="phone" type="tel" maxlength="12"></p><div><div><button>+</button></div><div><input id="prefix" type="tel"></div></div>',
+    name: "number of items and one-digit boxes with the telephone keyboard (masoutis.gr)",
+    why: "type tel is used for its keyboard there, and nobody's phone number has one digit or sits between a minus and a plus",
+  },
+  {
+    expect: {
+      "#area": "review",
+      "#code": "review",
+      "#expiry": "review",
+      "#line": "review",
+      "#more": "review",
+      "#zip": "review",
+    },
+    html: '<form><input id="expiry" type="tel" maxlength="5" aria-label="Expiry date"><input id="code" type="tel" maxlength="4" aria-label="CVC"><input id="zip" type="tel" maxlength="5" aria-label="ZIP code"><input id="area" type="tel" maxlength="3" aria-label="Phone area code"><input id="line" type="tel" maxlength="4" aria-label="Phone line number"></form><div><div><input id="more" type="tel" aria-label="Phone number"></div><button>-</button><button>+</button></div>',
+    name: "short boxes with the telephone keyboard whose labels name the data",
+    why: "the label says it is a card, a postal code or a part of the person's phone number",
+  },
+  {
+    expect: {
+      "#a": "review",
+      "#b": "review",
+      "#c": "review",
+      "#digit": "none",
+    },
+    html: '<fieldset><legend>Phone number</legend><input id="a" type="tel" maxlength="3"></fieldset><p><input id="b" name="phone2" type="tel" maxlength="3"></p><p><input id="c" type="tel" maxlength="4" aria-label="Tel."></p><p><input id="digit" type="tel" maxlength="1" aria-label="Security code digit 1"></p>',
+    name: "parts of a phone number and of a one-time code",
+    why: "a legend or a numbered name says it is a phone number, and a box for one digit holds no whole value",
+  },
+  {
     expect: { "#a": "review" },
     html: '<label>Email <input id="a" type="email"></label>',
     name: "email field",
@@ -224,6 +260,114 @@ const FIXED =
   "width:120px;height:40px;overflow:hidden;font:14px/20px sans-serif";
 
 const CLIPPED_TEXT: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "review", "#d": "review" },
+    html: [
+      ["a", "0px, -20px", 20],
+      ["b", "0px, 0px", 20],
+      ["c", "", 20],
+      ["d", "0px, -20px", 60],
+    ]
+      .map(
+        ([id, move, height]) =>
+          `<div id="${id}" style="width: 200px; height: 20px; overflow: hidden; font: 16px/20px sans-serif"><div style="${move === "" ? "" : `transform: translate3d(${move}, 0px)`}">${`<p style="margin: 0; height: ${height}px">Free delivery now</p>`.repeat(3)}</div></div>`
+      )
+      .join(""),
+    name: "vertical slider one line tall (lafeltrinelli.it)",
+    why: "a script moves each line into the box in turn, but not lines taller than the box or lines nothing moves",
+  },
+  {
+    expect: {
+      "#direct": "review",
+      "#hint": "review",
+      "#leftover": "review",
+      "#none": "review",
+      "#seated": "review",
+      "#tall": "review",
+    },
+    html: `${[
+      ["leftover", "transform: translate(0px, 0px)"],
+      ["none", "translate: none; transform: none"],
+      ["hint", "transform: translateZ(0)"],
+      [
+        "seated",
+        "position: absolute; top: 50%; transform: translate(0px, -50%)",
+      ],
+    ]
+      .map(
+        ([id, move]) =>
+          `<div id="${id}" style="position: relative; width: 200px; height: 60px; overflow: hidden; font: 16px/20px sans-serif"><div style="${move}">${'<p style="margin: 0">Terms apply to all orders</p>'.repeat(9)}</div></div>`
+      )
+      .join(
+        ""
+      )}<div id="direct" style="width: 200px; height: 20px; overflow: hidden; font: 16px/20px sans-serif"><div style="transform: translate(0px, 0px)">Terms apply<br>to all orders<br>and more<br>words here</div></div><div id="tall" style="width: 200px; height: 20px; overflow: hidden; font: 16px/20px sans-serif"><div style="transform: translate3d(0px, -20px, 0px)">${'<p style="margin: 0; height: 20px">Free delivery on every order over fifty euros now</p>'.repeat(3)}</div></div>`,
+    name: "cut text in a box that a script once moved",
+    why: "only a track whose pages each fill the box and hold their own text shows them one at a time",
+  },
+  {
+    expect: {
+      "#card": "review",
+      "#cut": "review",
+      "#float": "review",
+      "#gap": "none",
+      "#headline": "none",
+      "#padded": "none",
+      "#pulled": "review",
+      "#spare": "none",
+    },
+    html: [
+      ["gap", 24, "", '<p style="margin: 0 0 4px">Free delivery now</p>'],
+      [
+        "padded",
+        20,
+        "box-sizing: content-box; padding: 4px 0",
+        '<p style="margin: 0">Free delivery now</p>',
+      ],
+      [
+        "spare",
+        20,
+        "",
+        '<p style="margin: 0">Free delivery now</p><p style="display: none">Later</p><div></div>',
+      ],
+      [
+        "headline",
+        40,
+        "",
+        '<p style="margin: 0; font: bold 40px/1 Futura, Georgia, serif">Sale</p>',
+      ],
+      [
+        "cut",
+        40,
+        "",
+        '<p style="margin: 0; height: 40px; font: 10px/12px sans-serif">Terms<br>apply<br>to all<br>orders</p>',
+      ],
+      [
+        "pulled",
+        60,
+        "",
+        '<h3 style="margin: 0; font: inherit">Terms</h3><p style="margin: -3px 0 0">Terms apply</p><p style="margin: 0">to all orders</p>',
+      ],
+      [
+        "card",
+        80,
+        "box-sizing: border-box; padding: 24px",
+        '<p style="margin: 0; line-height: 24px">Terms apply</p><p style="margin: 0; line-height: 24px">to all orders</p>',
+      ],
+      [
+        "float",
+        60,
+        "",
+        '<b style="float: left; width: 200px">Terms</b><p style="margin: 0">Terms apply</p><p style="margin: 0">to all orders</p>',
+      ],
+    ]
+      .map(
+        ([id, height, look, pages]) =>
+          `<div id="${id}" style="width: 200px; height: ${height}px; overflow: hidden; font: 16px/20px sans-serif; ${look}"><div style="transform: translate3d(0px, 0px, 0px)">${String(pages).repeat(3)}</div></div>`
+      )
+      .join(""),
+    name: "vertical sliders with gaps, padding and spare slides",
+    why: "each step moves about one box, a page of lines moves by less",
+  },
   {
     expect: { "#a": "none", "#b": "none", "#c": "review" },
     html: `<div id="a" style="${FIXED}; position: absolute; clip-path: inset(50%)">${LONG}</div><div style="position: absolute; clip: rect(0, 0, 0, 0)"><div id="b" style="${FIXED}">${LONG}</div></div><div id="c" style="${FIXED}; clip-path: inset(0px)">${LONG}</div>`,

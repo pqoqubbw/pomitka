@@ -314,6 +314,14 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks about text beside a `::before` that is larger than its grid column or row, or that a negative margin pulls over the text in a reversed flex row or column. Such overlaps passed before.
 - A transparent slide parked a fraction of a pixel short of its own size no longer turns the contrast of the visible slide into a question.
 - A title over a photo says so, also when the frame of the photo draws a placeholder under it.
+- `clipped-text` no longer asks about a vertical slider that shows one line at a time.
+- `autocomplete-missing` no longer takes a quantity field or a box for a one-time code for a phone number, and it suggests `cc-csc`, `cc-exp` or `postal-code` for a short field with the telephone keyboard whose label says so.
+- Text beside the page box, on a page wider than the screen, gets a sure answer when the page background is a photo that never shows behind it.
+- A control without a name inside a closed panel at opacity 0 is a sure failure now, since screen readers reach it there too.
+- A form field named `id`, `title`, `lang`, `dir` or `hidden` no longer turns the failures in its form into questions. Every Shopify product form has a field named `id`.
+- A field is checked again when a `<label for>` for it is added, removed or pointed at another field. Before, a field that got its label later stayed reported.
+- `dl` asks once about a group of `<dt>` and `<dd>` outside a `<dl>`, on its first item. Before, it asked about each item.
+- An `aria-hidden` checkbox or radio button at opacity 0 that still takes focus is a sure failure now. It used to pass for a focus guard.
 
 ## 0.0.4 (2026-12-26)
 

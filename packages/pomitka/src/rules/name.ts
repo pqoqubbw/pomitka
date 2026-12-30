@@ -10,10 +10,12 @@ import {
   roleOf,
 } from "../core/aria";
 import {
+  FOCUSABLE,
   describe,
   hasOwnText,
   hasTabIndex,
   hidesWords,
+  isDisabled,
   isFirstSummary,
   isInvisible,
   isRendered,
@@ -27,6 +29,7 @@ import {
   isPicture,
   matchesOf,
   parentOf,
+  domIdOf,
 } from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
 import { FIELD_TAGS } from "../core/keywords";
@@ -68,6 +71,9 @@ const LABELED_ROLES: ReadonlySet<string> = new Set([
 const SPOKEN: ReadonlyMap<string, string> = new Map([["summary", "button"]]);
 
 const STATUS_ROLES: ReadonlySet<string> = new Set(["meter", "progressbar"]);
+
+const FILLED_IN =
+  'input, select, textarea, iframe, [role~="switch" i], [role~="checkbox" i], [role~="radio" i]';
 
 const OPTIONAL_ROLES: ReadonlySet<string> = new Set([
   "dialog",
@@ -188,7 +194,7 @@ const roleToCheck = (el: Element): string | null => {
 };
 
 const popupOf = (el: Element): boolean => {
-  const { id } = el;
+  const id = domIdOf(el);
 
   if (id === "") {
     return false;
@@ -265,7 +271,7 @@ const mapOf = (img: Element): Element | null => {
 
   return (
     [...maps].find(
-      (map) => attrOf(map, "name") === wanted || map.id === wanted
+      (map) => attrOf(map, "name") === wanted || domIdOf(map) === wanted
     ) ?? null
   );
 };
@@ -583,6 +589,61 @@ const showsLater = (el: Element): boolean => {
   );
 };
 
+const isClear = (el: Element): boolean =>
+  Number(getComputedStyle(el).opacity) === 0;
+
+const isUsable = (el: Element): boolean =>
+  isRendered(el) &&
+  !isUnexposed(el) &&
+  !isDisabled(el) &&
+  roleToCheck(el) !== null;
+
+const newPanels = (): Map<Element, Element[]> => new Map();
+
+const firstTwoIn = (panel: Element, ctx: RuleContext): Element[] => {
+  const known = ctx.slice("name:panels", newPanels);
+  let found = known.get(panel);
+
+  if (found === undefined) {
+    found = [];
+
+    for (const el of panel.querySelectorAll(FOCUSABLE)) {
+      if (isUsable(el)) {
+        found.push(el);
+      }
+
+      if (found.length === 2) {
+        break;
+      }
+    }
+
+    known.set(panel, found);
+  }
+
+  return found;
+};
+
+const inFadedPanel = (el: Element, ctx: RuleContext): boolean => {
+  if (isClear(el)) {
+    return false;
+  }
+
+  let panel = parentOf(el);
+
+  while (panel !== null && !isClear(panel)) {
+    panel = parentOf(panel);
+  }
+
+  if (panel === null || el.querySelector("svg *, img") !== null) {
+    return panel !== null;
+  }
+
+  return (
+    matchesOf(el, FILLED_IN) &&
+    firstTwoIn(panel, ctx).some((other) => other !== el)
+  );
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
   if (el.localName === "img" && hasAttrOf(el, "usemap")) {
     return imageMapCheck(el);
@@ -617,8 +678,14 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
     return OPTIONAL_ROLES.has(role) ? null : glyphNamed(el, role, named, ctx);
   }
 
-  if (isInvisible(el) && !showsLater(el)) {
-    return OPTIONAL_ROLES.has(role) ? null : asked(role, INVISIBLE_REASON);
+  if (isInvisible(el)) {
+    if (OPTIONAL_ROLES.has(role)) {
+      return null;
+    }
+
+    if (!showsLater(el) && !inFadedPanel(el, ctx)) {
+      return asked(role, INVISIBLE_REASON);
+    }
   }
 
   return unnamed(el, role, named);
@@ -678,7 +745,7 @@ const certainLine = (issue: Issue): string => {
     return GLYPH_LINE;
   }
 
-  if (takesLabel(issue) && issue.el.id === "") {
+  if (takesLabel(issue) && domIdOf(issue.el) === "") {
     return "Give it an id, then point a label at it";
   }
 
@@ -692,7 +759,7 @@ const fix = (issue: Issue): Fix => {
 
   if (takesLabel(issue)) {
     return {
-      code: `<label for="${issue.el.id || "id"}">…</label>`,
+      code: `<label for="${domIdOf(issue.el) || "id"}">…</label>`,
       text: "add a visible label that points at the field",
     };
   }

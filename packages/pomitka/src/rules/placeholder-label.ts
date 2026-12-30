@@ -1,6 +1,6 @@
 import { accessibleName, labelsOf } from "../core/accname";
 import { describe, isUnexposed } from "../core/dom";
-import { attrOf } from "../core/el";
+import { attrOf, domIdOf } from "../core/el";
 import { recheckQuietly } from "../core/later";
 import { blankLeft, placeholderOf } from "../core/placeholder";
 import { code } from "../core/sheet";
@@ -112,7 +112,8 @@ const headline = (issue: Issue): string =>
 const card = (issue: Issue): CardCopy => {
   const name = String(issue.data?.name ?? "");
   const text = clip(name, MAX_TEXT);
-  const { id, localName } = issue.el;
+  const id = domIdOf(issue.el);
+  const { localName } = issue.el;
 
   return {
     line:

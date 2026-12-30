@@ -1,6 +1,6 @@
 import { explicitRole } from "../core/aria";
 import { describe, isUnexposed, textOf } from "../core/dom";
-import { closestOf, closestUp, hasAttrOf } from "../core/el";
+import { closestOf, closestUp, hasAttrOf, domIdOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { TABLE_ROLES } from "../core/keywords";
 import { indexed } from "../core/native";
@@ -251,7 +251,9 @@ const assigned = (
 
   const ids = headerIdsOf(slot);
 
-  return ids === null || (header.id !== "" && ids.includes(header.id));
+  return (
+    ids === null || (domIdOf(header) !== "" && ids.includes(domIdOf(header)))
+  );
 };
 
 const dataIn = (
@@ -344,7 +346,7 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
   const right = highest(columns, -Infinity);
 
   if (
-    (el.id !== "" && referencedIds(table, ctx).has(el.id)) ||
+    (domIdOf(el) !== "" && referencedIds(table, ctx).has(domIdOf(el))) ||
     [...rows].some((row) => dataIn(grid, grid.slots[row] ?? [], right, el)) ||
     [...columns].some((column) => columnHasData(grid, column, last, el))
   ) {

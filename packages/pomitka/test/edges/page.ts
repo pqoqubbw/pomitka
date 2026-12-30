@@ -1080,9 +1080,15 @@ const PLACEHOLDER: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "review" },
-    html: '<style>#a::placeholder { color: #aaa; }</style><form aria-label="Switch"><input name="lang" aria-label="Language"><input id="a" aria-label="Docs URL" placeholder="https://docs.example.com" style="background:#fff;width:200px;height:32px"></form>',
-    name: "form with a field named lang",
-    why: "form.lang is read, so the form is clobbered",
+    html: '<style>#a::placeholder { color: #aaa; }</style><form aria-label="Switch"><input name="style" aria-label="Style"><input id="a" aria-label="Docs URL" placeholder="https://docs.example.com" style="background:#fff;width:200px;height:32px"></form>',
+    name: "form with a field named style",
+    why: "form.style is read, so the form is clobbered",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<style>input::placeholder { color: #aaa; } input { background: #fff; width: 200px; height: 32px }</style><form id="buy" aria-label="Buy"><input type="hidden" name="id" value="42"><input id="a" aria-label="Engraving" placeholder="Your text"></form><form aria-label="Sign up"><select name="title" aria-label="Title"><option>Mx</option></select><input name="lang" type="hidden"><input id="b" aria-label="Family name" placeholder="Family name"></form>',
+    name: "product form with a field named id (mattfabriken.se)",
+    why: "every shopify product form has a field named id, and forms ask for a title; pomitka reads both as attributes",
   },
   {
     expect: { "#a": "certain" },

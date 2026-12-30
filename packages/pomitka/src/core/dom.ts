@@ -8,6 +8,7 @@ import {
   matchesOf,
   nodeAfter,
   parentOf,
+  domIdOf,
 } from "./el";
 import { truncate } from "./text";
 
@@ -259,7 +260,7 @@ const behindModal = (el: Element): boolean => {
 
 const describe = (el: Element): string => {
   const tag = tagOf(el);
-  const id = el.id ? `#${el.id}` : "";
+  const id = domIdOf(el) ? `#${domIdOf(el)}` : "";
   const cls = [...el.classList]
     .slice(0, 2)
     .map((c) => `.${c}`)
