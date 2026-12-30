@@ -9,6 +9,9 @@ const TEXT = "margin: 0; font: 16px/24px sans-serif; color: #888;";
 
 const PINK = "color: color(display-p3 0.95 0.45 0.7);";
 
+const words = (id: string, ink: string): string =>
+  `<p id="${id}" style="${TEXT} color: ${ink}; position: relative">Klantenservice</p>`;
+
 const picture = (paint: (brush: CanvasRenderingContext2D) => void): string => {
   const canvas = document.createElement("canvas");
 
@@ -176,5 +179,19 @@ describe.runIf(REPLAYS)("photos behind a whole page", () => {
     );
 
     expect(told(engine)).toStrictEqual([]);
+  });
+
+  it("123inkt.nl judges text in a panel to the right of the page, whose photo is not read there", async () => {
+    document.body.style.background = `url(${photo()}) fixed`;
+
+    const found = told(
+      await checked(
+        `<div style="position: absolute; left: ${document.documentElement.clientWidth + 200}px; top: 0; width: 300px"><div style="position: relative; background: #fff"><div style="position: absolute; inset: 0; background: linear-gradient(90deg, #fff 200px, #000 260px)"></div>${words("dark", "#444")}${words("light", "#bbb")}</div>${words("bare", "#bbb")}</div>`
+      )
+    );
+
+    document.body.style.background = "";
+
+    expect(found).toStrictEqual(["bare:review", "light:certain"]);
   });
 });

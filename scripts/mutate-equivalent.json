@@ -300,6 +300,12 @@
     "reason": "The text nodes come from a walk inside the block, so each has a parent element and holder is never null."
   },
   {
+    "file": "link-in-text",
+    "kind": "guard",
+    "source": "if (!ARROW.test(el.textContent ?? \"\")) { return false; }",
+    "reason": "The rendered text is a part of the text content, so without an arrow in the content the last test fails too."
+  },
+  {
     "file": "nested",
     "kind": "guard",
     "source": "if (el.firstElementChild === null) { return null; }",

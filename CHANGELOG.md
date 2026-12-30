@@ -314,6 +314,10 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks about text beside a `::before` that is larger than its grid column or row, or that a negative margin pulls over the text in a reversed flex row or column. Such overlaps passed before.
 - A transparent slide parked a fraction of a pixel short of its own size no longer turns the contrast of the visible slide into a question.
 - A title over a photo says so, also when the frame of the photo draws a placeholder under it.
+- `clipped-text` no longer asks about a vertical slider that shows one line at a time.
+- `autocomplete-missing` no longer takes a quantity field or a box for a one-time code for a phone number.
+- Text beside the page box, on a page wider than the screen, gets a sure answer when the page background is a photo that never shows behind it.
+- A control without a name inside a closed panel at opacity 0 is a sure failure now, since screen readers reach it there too.
 
 ## 0.0.4 (2026-12-26)
 

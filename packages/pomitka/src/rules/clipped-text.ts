@@ -190,6 +190,25 @@ const ownShift = (node: Element, ctx: RuleContext): Shift | null => {
   };
 };
 
+const turnsPages = (node: Element, el: Element): boolean => {
+  if (!(node instanceof HTMLElement) || node.childElementCount < 2) {
+    return false;
+  }
+
+  const { transform, translate } = node.style;
+
+  return (
+    (transform.includes("translate") || translate !== "") &&
+    [...node.children].every((page) => {
+      const { height, width } = page.getBoundingClientRect();
+
+      return (
+        height <= el.clientHeight + SLACK && width <= el.clientWidth + SLACK
+      );
+    })
+  );
+};
+
 const shiftIn = (
   node: Element | null,
   el: Element,
@@ -207,7 +226,8 @@ const shiftIn = (
   }
 
   const outer = shiftIn(node.parentElement, el, known, ctx);
-  const own = outer === null ? null : ownShift(node, ctx);
+  const own =
+    outer === null || turnsPages(node, el) ? null : ownShift(node, ctx);
   const shift =
     outer === null || own === null
       ? null

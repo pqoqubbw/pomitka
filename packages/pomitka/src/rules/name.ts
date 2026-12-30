@@ -10,6 +10,7 @@ import {
   roleOf,
 } from "../core/aria";
 import {
+  FOCUSABLE,
   describe,
   hasOwnText,
   hasTabIndex,
@@ -583,6 +584,27 @@ const showsLater = (el: Element): boolean => {
   );
 };
 
+const isClear = (el: Element): boolean =>
+  Number(getComputedStyle(el).opacity) === 0;
+
+const inFadedPanel = (el: Element): boolean => {
+  if (isClear(el)) {
+    return false;
+  }
+
+  let panel = parentOf(el);
+
+  while (panel !== null && !isClear(panel)) {
+    panel = parentOf(panel);
+  }
+
+  return (
+    panel !== null &&
+    (el.querySelector("svg *, img") !== null ||
+      panel.querySelectorAll(FOCUSABLE).length > 1)
+  );
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
   if (el.localName === "img" && hasAttrOf(el, "usemap")) {
     return imageMapCheck(el);
@@ -617,7 +639,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
     return OPTIONAL_ROLES.has(role) ? null : glyphNamed(el, role, named, ctx);
   }
 
-  if (isInvisible(el) && !showsLater(el)) {
+  if (isInvisible(el) && !showsLater(el) && !inFadedPanel(el)) {
     return OPTIONAL_ROLES.has(role) ? null : asked(role, INVISIBLE_REASON);
   }
 

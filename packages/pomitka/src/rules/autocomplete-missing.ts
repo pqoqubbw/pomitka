@@ -1,6 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { describe, isRendered, isUnexposed } from "../core/dom";
-import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { attrOf, closestOf, hasAttrOf, parentOf } from "../core/el";
 import { lazy } from "../core/lazy";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -120,7 +120,7 @@ const PURPOSES: readonly Purpose[] = [
 ];
 
 const OTHERS = word(
-  "friends?|recipients?|receivers?|invite(?:e|es)?|inviting|colleagues?|teammates?|team members?|members?|guests?|referrals?|referee|their|emergency|contact person|child|children|patient|beneficiary|company|organi[sz]ation|business|project|team|workspace|product|file|search|find|filter|coupon|promo|gift"
+  "friends?|recipients?|receivers?|invite(?:e|es)?|inviting|colleagues?|teammates?|team members?|members?|guests?|referrals?|referee|their|emergency|contact person|child|children|patient|beneficiary|company|organi[sz]ation|business|project|team|workspace|product|file|search|find|filter|coupon|promo|gift|qty|quantity|quantities"
 );
 
 const ADDRESS_LIKE = word("e-?mail|ip|web|wallet|url|website|server|mac");
@@ -139,6 +139,15 @@ const TYPE_PURPOSES: ReadonlyMap<string, string> = new Map([
   ["email", "email"],
   ["tel", "tel"],
 ]);
+
+const SHORTEST_PHONE = 6;
+
+const PRESSED =
+  'a, button, [role~="button" i], input[type="button" i], input[type="submit" i]';
+
+const PLUS = /^[+\uFF0B]$/u;
+
+const MINUS = /^[-\u2010-\u2013\u2212]$/u;
 
 const CAMEL = /(?<lower>\p{Ll})(?<upper>\p{Lu})/gu;
 
@@ -177,6 +186,32 @@ const labelOf = (el: Element): string =>
     .join(" | ")
     .toLowerCase();
 
+const signOf = (el: Element): string =>
+  (el.localName === "input"
+    ? (attrOf(el, "value") ?? "")
+    : (el.textContent ?? "")
+  ).trim();
+
+const stepped = (el: Element): boolean => {
+  const around = parentOf(parentOf(el) ?? el);
+  const signs = [...(around?.querySelectorAll(PRESSED) ?? [])].map(signOf);
+  const fields = [...(around?.querySelectorAll(FIELDS) ?? [])].filter(
+    (field) => typeOf(field) !== null
+  );
+
+  return (
+    fields.length === 1 &&
+    signs.some((sign) => PLUS.test(sign)) &&
+    signs.some((sign) => MINUS.test(sign))
+  );
+};
+
+const countsThings = (el: Element): boolean => {
+  const longest = Number(attrOf(el, "maxlength") ?? Number.NaN);
+
+  return (longest > 0 && longest < SHORTEST_PHONE) || stepped(el);
+};
+
 const purposeOf = (el: Element, type: string): Purpose | null => {
   const label = labelOf(el);
 
@@ -185,6 +220,10 @@ const purposeOf = (el: Element, type: string): Purpose | null => {
   }
 
   const known = TYPE_PURPOSES.get(type);
+
+  if (known === "tel" && countsThings(el)) {
+    return null;
+  }
 
   if (known !== undefined) {
     return { pattern: OTHERS, strong: true, token: known };

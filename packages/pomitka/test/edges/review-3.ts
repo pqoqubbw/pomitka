@@ -40,6 +40,18 @@ const GENERIC_TITLE: readonly EdgeCase[] = [
 
 const AUTOCOMPLETE_MISSING: readonly EdgeCase[] = [
   {
+    expect: {
+      "#code": "none",
+      "#count": "none",
+      "#phone": "review",
+      "#prefix": "review",
+      "#qty": "none",
+    },
+    html: '<div><div><input type="submit" value="-"></div><div><input id="count" type="tel"></div><div><input type="submit" value="+"></div></div><p><input id="code" type="tel" maxlength="1"></p><p><input id="qty" name="cart[qty]" type="tel"></p><p><input id="phone" type="tel" maxlength="12"></p><div><div><button>+</button></div><div><input id="prefix" type="tel"></div></div>',
+    name: "number of items and one-digit boxes with the telephone keyboard (masoutis.gr)",
+    why: "type tel is used for its keyboard there, and nobody's phone number has one digit or sits between a minus and a plus",
+  },
+  {
     expect: { "#a": "review" },
     html: '<label>Email <input id="a" type="email"></label>',
     name: "email field",
@@ -224,6 +236,22 @@ const FIXED =
   "width:120px;height:40px;overflow:hidden;font:14px/20px sans-serif";
 
 const CLIPPED_TEXT: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "review", "#d": "review" },
+    html: [
+      ["a", "0px, -20px", 20],
+      ["b", "0px, 0px", 20],
+      ["c", "", 20],
+      ["d", "0px, -20px", 60],
+    ]
+      .map(
+        ([id, move, height]) =>
+          `<div id="${id}" style="width: 200px; height: 20px; overflow: hidden; font: 16px/20px sans-serif"><div style="${move === "" ? "" : `transform: translate3d(${move}, 0px)`}">${`<p style="margin: 0; height: ${height}px">Free delivery now</p>`.repeat(3)}</div></div>`
+      )
+      .join(""),
+    name: "vertical slider one line tall (lafeltrinelli.it)",
+    why: "a script moves each line into the box in turn, but not lines taller than the box or lines nothing moves",
+  },
   {
     expect: { "#a": "none", "#b": "none", "#c": "review" },
     html: `<div id="a" style="${FIXED}; position: absolute; clip-path: inset(50%)">${LONG}</div><div style="position: absolute; clip: rect(0, 0, 0, 0)"><div id="b" style="${FIXED}">${LONG}</div></div><div id="c" style="${FIXED}; clip-path: inset(0px)">${LONG}</div>`,

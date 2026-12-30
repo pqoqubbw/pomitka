@@ -578,6 +578,12 @@ const NAME: EdgeCase[] = [
     "screen readers reach the button before the pointer shows its icon, an empty one may lie over a visible control"
   ),
   edge(
+    "checkboxes in a closed filter panel (ditur.dk)",
+    '<div style="opacity:0;max-height:0;overflow:hidden"><p><input type="checkbox" id="a"><span>Gold</span></p><p><input type="checkbox" id="b"><span>Silver</span></p></div><div style="position:relative">Choose a file<div style="position:absolute;inset:0;opacity:0"><input type="file" id="c"></div></div>',
+    { "#a": "certain", "#b": "certain", "#c": "review" },
+    "a panel that fades in hides its text and controls together, while a lone clear field may lie over a visible one"
+  ),
+  edge(
     "printoteka.pl icon font link that shows on hover",
     '<style>.fa-go::before{content:"\\f0a9"}a{display:block;width:80px;height:40px;opacity:0}</style><a id="a" href="#top"><i class="fa-go"></i></a><a id="b" href="#best" aria-label="Best"><i class="fa-go"></i></a>',
     { "#a": "review", "#b": "none" },
