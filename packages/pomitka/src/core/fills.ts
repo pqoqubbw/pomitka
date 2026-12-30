@@ -293,6 +293,16 @@ const cornerInset = (
   return [rx * CORNER, ry * CORNER];
 };
 
+const paintsAcross = (
+  rect: DOMRect,
+  style: CSSStyleDeclaration,
+  area: DOMRect,
+  zoom: number
+): boolean =>
+  argsOfList(style.backgroundClip).at(-1) === "border-box" &&
+  covers(rect, area) &&
+  insideCorners(rect, style, area, zoom);
+
 type Edges = { bottom: number; left: number; right: number; top: number };
 
 const clearOfCorners = (
@@ -7510,6 +7520,7 @@ export {
   parkedBox,
   staysInItem,
   paintedBox,
+  paintsAcross,
   paintedNear,
   paintsBox,
   arriving,

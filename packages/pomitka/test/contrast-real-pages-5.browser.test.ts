@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
+import { placeholderContrast } from "../src/rules/placeholder";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 import { settle } from "./settle";
@@ -31,6 +32,18 @@ const FOLDED_NAV = `
   </ul></div></div>
   <section style="height: 300px; background: #e77b12"></section>
   <div style="height: 3000px"></div>`;
+
+const FIELD_FAILS = 'data-expect="placeholder-contrast:certain"';
+
+const fieldIn = (wrapper: string, shape: string): string => `
+  <style>.field { box-sizing: border-box; width: 300px; height: 34px; padding: 4px 16px; border: 1px solid #555; background: #fff; font: 16px/24px Arial; } .field::placeholder { color: #999; opacity: 1; }</style>
+  <div style="position: relative; padding: 20px; background: #fff; ${wrapper}">
+    <div style="position: absolute; top: 0; left: 0; width: 150px; height: 60px; background: #333"></div>
+    <form style="display: flex; position: relative; flex-direction: column; margin: 0">
+      <input class="field" style="${shape}" aria-label="Search" placeholder="Search" ${FIELD_FAILS}>
+      <p style="${TYPE}; width: 300px">Search the store</p>
+    </form>
+  </div>`;
 
 const card = (shade: string, verdict: string): string => `
   <style>.card::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(transparent, ${shade}); }</style>
@@ -358,6 +371,46 @@ describe("quiet pages", () => {
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     });
+  });
+
+  describe("crazystore.co.za search fields", () => {
+    it.each([
+      ["a pill over a picture", fieldIn("", "border-radius: 9999px")],
+      [
+        "a form that casts a drop shadow",
+        fieldIn("filter: drop-shadow(0 9px 7px rgb(0 0 0 / 0.1))", ""),
+      ],
+    ])("fails the hint of %s", async (_, html) => {
+      document.body.innerHTML = html;
+      engine = await audit("aa", [placeholderContrast]);
+      await settle(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+  });
+
+  it("keeps the kewpie.co.jp verdict under a bar drawn with a pseudo-element", async () => {
+    document.body.innerHTML = `
+      <style>.bar::after { content: ""; position: fixed; top: -100px; left: 0; z-index: 9; width: 100%; height: 70px; background: #fff; }</style>
+      <header class="bar" style="height: 90px"></header>
+      <div style="height: 4000px; padding-top: 650px"><p style="${TYPE}; color: #999" ${FAILS}>Pasta sauce</p></div>`;
+
+    const text = document.querySelector("p")?.getBoundingClientRect().top ?? 0;
+    const seen: string[][] = [];
+
+    for (const top of [0, text + 80, text - 200]) {
+      window.scrollTo({ behavior: "instant", top });
+      // eslint-disable-next-line no-await-in-loop
+      engine = await audit("aa", [contrast]);
+      // eslint-disable-next-line no-await-in-loop
+      await settle(engine);
+      seen.push(mismatches(engine, "aa"));
+      engine.stop();
+    }
+
+    window.scrollTo({ behavior: "instant", top: 0 });
+
+    expect(seen).toStrictEqual([[], [], []]);
   });
 
   it("asks about lematin.ch menu items only while they show", async () => {

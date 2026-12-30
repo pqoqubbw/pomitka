@@ -116,6 +116,7 @@ import {
   staysInItem,
   outlines,
   paintedBox,
+  paintsAcross,
   paintsBox,
   arriving,
   drawsContent,
@@ -11867,7 +11868,7 @@ const reachingSpill = (
 
 const castsWithText = (
   node: Element,
-  { el, floor }: Judge,
+  { el, floor }: Pick<Judge, "el" | "floor">,
   ctx: RuleContext
 ): boolean => {
   if (floor === null) {
@@ -12259,7 +12260,7 @@ const holdsBeside = (whole: Judge, ctx: RuleContext): Harmless => {
       return false;
     }
 
-    if (!shadow && cast !== undefined && castsWithText(node, judge, ctx)) {
+    if (cast !== undefined && castsWithText(node, judge, ctx)) {
       return true;
     }
 
@@ -13719,7 +13720,8 @@ const floorOf = (
       return false;
     }
 
-    const painted = paintedBox(fillOf(node, ctx), layer.style);
+    const rect = fillOf(node, ctx);
+    const painted = paintedBox(rect, layer.style);
 
     return (
       (layer.bg.a >= 1 ||
@@ -13727,7 +13729,8 @@ const floorOf = (
           !textClipped(layer.style) &&
           opaqueGradient(layer.style))) &&
       painted !== null &&
-      contains(painted, text)
+      (contains(painted, text) ||
+        paintsAcross(rect, layer.style, text, grownBy(node, rect)))
     );
   });
   const { at, group } = floorAt(chain, own, text, ctx);
@@ -13802,6 +13805,7 @@ const underOwnFloor = (
       spill === undefined &&
       at === undefined &&
       linesAside(node, style, el, text, ctx)) ||
+    (spill !== undefined && castsWithText(node, { el, floor }, ctx)) ||
     (floor !== null &&
       sunkUnder(node, floor) &&
       !paintsAbove(node, el) &&

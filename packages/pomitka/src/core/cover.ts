@@ -113,6 +113,7 @@ type Painter = {
   fore: boolean;
   spill: Tones | undefined;
   plain?: boolean;
+  view?: Box | undefined;
 };
 
 type Kin = {
@@ -1759,7 +1760,16 @@ type Piece = {
   fore: boolean;
   hold: Hold;
   shadow: boolean;
+  view?: Box | undefined;
 };
+
+const barOf = (el: Element, pseudo: Pseudo, box: DOMRect): Box | undefined =>
+  getComputedStyle(el, pseudo).position === "fixed" &&
+  (box.top > 0 || box.bottom < innerHeight) &&
+  !holdsFixed(getComputedStyle(el)) &&
+  viewFixed(el)
+    ? boxOf(box)
+    : undefined;
 
 const castPieces = (el: Element): Piece[] =>
   pseudoHalos(el).flatMap((halo) =>
@@ -1795,12 +1805,19 @@ const boxesOf = (
         }))
       : []),
     ...(whole && pseudo
-      ? pseudoReach(el).map((box) => ({
-          box,
-          fore: true,
-          hold: "free" as const,
-          shadow: false,
-        }))
+      ? PSEUDOS.flatMap((side) => {
+          const box = reachFrom(el, side);
+
+          return box === null
+            ? []
+            : {
+                box,
+                fore: true,
+                hold: "free" as const,
+                shadow: false,
+                view: barOf(el, side, box),
+              };
+        })
       : []),
     ...own
       .flatMap((piece) => haloBands(el, s, piece, frames))
@@ -2110,7 +2127,7 @@ const addPaint = (
   );
 
   for (const [box, at, band] of laidOut(kept, spill)) {
-    const { fore = false, shadow = false } = pieces[at] ?? {};
+    const { fore = false, shadow = false, view } = pieces[at] ?? {};
     const painter = {
       box,
       el,
@@ -2121,6 +2138,7 @@ const addPaint = (
       spill: band ? bandTones(el, s, spill) : undefined,
       style: s,
       text: text && !shadow && !band,
+      view,
     };
 
     painters.push(painter);
@@ -4037,6 +4055,18 @@ const letsThrough = (painter: Painter, index: Index): boolean =>
     : painter.style.pointerEvents === "none") ||
   (tucked(painter, index) && !showsPseudo(painter.el));
 
+const scrollsPast = (
+  { view }: Painter,
+  text: Box,
+  index: Index,
+  { skip }: Query
+): boolean =>
+  view !== undefined &&
+  !index.pinned.some((pin) => pin.el === skip) &&
+  (!meets(view, text) ||
+    (view.top >= text.bottom - text.top &&
+      DOC.page(document).scrollHeight - innerHeight >= text.bottom - view.top));
+
 const passedBy = (
   painter: Painter,
   region: Box,
@@ -4045,7 +4075,9 @@ const passedBy = (
 ): boolean =>
   (query.visual
     ? ghostOf(painter, index, query.seen)
-    : letsThrough(painter, index)) || glidesUnder(painter, region, query);
+    : letsThrough(painter, index)) ||
+  glidesUnder(painter, region, query) ||
+  scrollsPast(painter, region, index, query);
 
 const hitsIsland = (
   index: Index,
