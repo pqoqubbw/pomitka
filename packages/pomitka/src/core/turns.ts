@@ -155,37 +155,49 @@ const turnOf = (el: Element, ctx: RuleContext): Element | null => {
   return null;
 };
 
+const SLIDES = ["transform", "translate"];
+
 const brightnessOf = ({ opacity }: ComputedKeyframe): number =>
   opacity === undefined ? -1 : Number(opacity);
 
-const fromRest = (el: Element): Shift => {
-  const box = el.getBoundingClientRect();
-  const style = getComputedStyle(el);
-  const away = { x: 0, y: 0 };
+const brightestOf = (animation: Animation): ComputedKeyframe[] => {
+  const { effect } = animation;
 
-  for (const animation of el.getAnimations()) {
-    const frames =
-      animation.effect instanceof KeyframeEffect && everlasting(animation)
-        ? animation.effect.getKeyframes()
-        : [];
-    const [brightest] = frames.toSorted(
-      (a, b) => brightnessOf(b) - brightnessOf(a)
-    );
-
-    for (const key of ["transform", "translate"]) {
-      const rest = brightest?.[key];
-
-      if (typeof rest === "string") {
-        const at = shiftOf(callOf(key, rest), el, box);
-        const now = shiftOf(callOf(key, style.getPropertyValue(key)), el, box);
-
-        away.x += at && now ? at.x - now.x : 0;
-        away.y += at && now ? at.y - now.y : 0;
-      }
-    }
+  if (!(effect instanceof KeyframeEffect) || !everlasting(animation)) {
+    return [];
   }
 
-  return away;
+  const frames = effect.getKeyframes();
+  const top = Math.max(...frames.map(brightnessOf));
+
+  return frames.some((frame) => SLIDES.some((key) => key in frame))
+    ? frames.filter((frame) => brightnessOf(frame) === top)
+    : [];
 };
 
-export { fromRest, turnOf };
+const restsOf = (el: Element): Shift[] => {
+  const box = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const placeOf = (key: string, value: unknown): Shift =>
+    shiftOf(callOf(key, value), el, box) ?? { x: 0, y: 0 };
+  const now = SLIDES.map((key) => placeOf(key, style.getPropertyValue(key)));
+  const rests = el
+    .getAnimations()
+    .flatMap(brightestOf)
+    .map((frame) => {
+      const away = { x: 0, y: 0 };
+
+      for (const [at, key] of SLIDES.entries()) {
+        const to = placeOf(key, frame[key]);
+
+        away.x += to.x - (now[at]?.x ?? 0);
+        away.y += to.y - (now[at]?.y ?? 0);
+      }
+
+      return away;
+    });
+
+  return rests.length === 0 ? [{ x: 0, y: 0 }] : rests;
+};
+
+export { restsOf, turnOf };

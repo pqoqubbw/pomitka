@@ -89,6 +89,7 @@ describe("texts that fade in turns on one spot", () => {
   it.each([
     ["off the page", "position:absolute;left:-9999px"],
     ["in a folded panel", "height:0"],
+    ["in a clipped away box", "clip-path:inset(50%)"],
     ["with clear ink", "-webkit-text-fill-color:transparent"],
   ])("stays silent about texts %s", async (_name, style) => {
     document.body.innerHTML = PAGE;
@@ -99,6 +100,29 @@ describe("texts that fade in turns on one spot", () => {
 
     expect(shown(engine)).toStrictEqual([]);
   });
+
+  it.each([0, 100, 600, 1200, 1800, 2400])(
+    "gives one answer %d ms into a loop that slides in at full strength",
+    async (time) => {
+      document.body.innerHTML = `${PAGE}<style>
+        @keyframes turn {
+          0% { opacity: 1; transform: translateY(100%); }
+          8%, 33% { opacity: 1; transform: none; }
+          41%, 100% { opacity: 0; transform: none; }
+        }
+      </style>`;
+
+      document.querySelector("#d")?.remove();
+      holdAt(time);
+      engine = await audit("aa", [contrast]);
+
+      const live = engine;
+
+      await expect
+        .poll(() => shown(live), POLL)
+        .toStrictEqual(["a:review:?", "b:review:?", "c:review:?"]);
+    }
+  );
 
   it("fails texts in rows that a transform moves apart", async () => {
     document.body.innerHTML = `${PAGE}

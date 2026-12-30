@@ -355,7 +355,7 @@ import {
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
 import { parseTransitions } from "../core/transitions";
-import { fromRest, turnOf } from "../core/turns";
+import { restsOf, turnOf } from "../core/turns";
 import { typedSpan } from "../core/typed";
 import { dropFrom, keepIn, undoable } from "../core/undo";
 import { noteSeen, wasSeen } from "../core/unseen";
@@ -19801,7 +19801,6 @@ const watchGrounds = (el: Element, ctx: RuleContext): void => {
 };
 
 const seenAtRest = (el: Element, turn: Element, sample: Sample): boolean => {
-  const { x, y } = fromRest(turn);
   const { height, left, top, width } = wordsRect(el);
 
   HELD.set(turn, 1);
@@ -19810,7 +19809,11 @@ const seenAtRest = (el: Element, turn: Element, sample: Sample): boolean => {
     return (
       !inkless(sample) &&
       !vanished(el) &&
-      reachStop(el, new DOMRect(left + x, top + y, width, height)) === null
+      !cutAway(el) &&
+      restsOf(turn).some(
+        ({ x, y }) =>
+          reachStop(el, new DOMRect(left + x, top + y, width, height)) === null
+      )
     );
   } finally {
     HELD.clear();
@@ -19830,7 +19833,7 @@ const inTurn = (
 
   const sample = sampleOf(el, ctx);
 
-  return sample !== null && seenAtRest(el, turn, sample)
+  return sample !== null && (found !== null || seenAtRest(el, turn, sample))
     ? unknownReview(COVERED_REASON, needOf(sample, ctx), sample)
     : null;
 };
