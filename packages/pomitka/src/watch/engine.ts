@@ -4403,7 +4403,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const markLabeled = (scope: Node, id: string | null): void => {
     if (id !== null && id !== "") {
-      markShallow(byIdIn(scope, id));
+      markShallow(byIdIn(scope.isConnected ? scope : doc, id));
     }
   };
 

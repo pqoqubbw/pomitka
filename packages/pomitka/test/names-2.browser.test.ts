@@ -751,4 +751,24 @@ describe("names, labels, links, frames and orientation", () => {
     row.remove();
     await expect.poll(unnamed, POLL).toStrictEqual(["gold", "silver"]);
   });
+
+  it("rechecks a field when its label goes together with its row", async () => {
+    document.body.innerHTML =
+      '<p><input type="checkbox" id="gold"></p><div id="row"><label for="gold">Metal</label></div>';
+
+    engine = await audit("aa", [name]);
+
+    const field = document.querySelector("#gold") ?? document.body;
+    const before = issuesOn(engine, field);
+    const row = document.querySelector("#row");
+
+    row?.replaceChildren();
+    row?.remove();
+
+    await expect
+      .poll(() => (engine ? issuesOn(engine, field) : []), POLL)
+      .toStrictEqual(["name:certain:"]);
+
+    expect(before).toStrictEqual([]);
+  });
 });
