@@ -1172,6 +1172,33 @@ const ICONS: readonly EdgeCase[] = [
     why: "an opaque plate hides the photo, #ddd on white is 1.35:1; a see-through or pulsing plate, one whose round corners cut the icon, one under the photo or a scrim, and a box that is compared with what lies around it prove nothing",
   },
   {
+    expect: {
+      "#cut": "review",
+      "#front": "review",
+      "#half": "review",
+      "#pale": "certain",
+      "#strong": "none",
+    },
+    html: `<style>.shot{position:relative;width:200px;height:80px;background:#fff}.shot>img{width:200px;height:80px}.shot>div{position:absolute;left:20px;top:16px;width:24px;padding:12px;border-radius:50%}</style>${[
+      playOn("pale", 'style="background:rgba(255,255,255,.89);color:#b2b2b2"'),
+      playOn("half", 'style="background:rgba(255,255,255,.2);color:#b2b2b2"'),
+      playOn("strong", 'style="background:rgba(255,255,255,.89);color:#333"'),
+      playOn(
+        "cut",
+        'style="background:rgba(255,255,255,.89);color:#b2b2b2;padding:0"'
+      ),
+      playOn(
+        "front",
+        'style="background:rgba(255,255,255,.89);color:#b2b2b2"'
+      ).replace(
+        "</div></div>",
+        `</div>${PHOTO.replace("<img", '<img style="position:absolute;left:0;top:0;opacity:.5"')}</div>`
+      ),
+    ].join("")}`,
+    name: "ceudeprata.com.br favorite button on a white circle that lets 11% of a photo through",
+    why: "#b2b2b2 on that circle is between 1.6 and 2.12 whatever the photo shows; a thinner circle, a circle that cuts the icon and a photo on top leave the answer open",
+  },
+  {
     expect: { "#t": "review" },
     html: `<style>body{background:#fff}</style><div style="position:relative;width:200px;height:80px"><button id="t" aria-label="Menu" style="${ICON_BUTTON}color:#fff">${SOLID}</button></div><div style="position:absolute;left:0;top:0;width:300px;height:200px;z-index:-1">${PHOTO}</div>`,
     name: "white menu icon on a hero photo with a negative z-index",

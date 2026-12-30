@@ -493,6 +493,8 @@ const COVER_REASON = "a background does not fully cover the text";
 
 const FILTER_REASON = "a filter is applied";
 
+const SMEARED_REASON = "a blur makes the text unreadable";
+
 const BLEND_REASON = "a blend mode is applied";
 
 const MASK_REASON = "a mask is applied";
@@ -19558,12 +19560,33 @@ const fadeHost = (
   return sheet === null ? fadedBy(el) : underOnly(el, sheet, ctx);
 };
 
+const SMEARS = 0.25;
+
+const smearedBy = (el: Element): Element | null => {
+  const size = leadingNumber(getComputedStyle(el).fontSize);
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (reachBlur(getComputedStyle(at).filter) >= size * SMEARS) {
+      return at;
+    }
+  }
+
+  return null;
+};
+
 const oncePerCause = (
   el: Element,
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
   const reason = found?.reason ?? "";
+  const smear = found?.tier === "review" ? smearedBy(el) : null;
+
+  if (found !== null && smear !== null) {
+    return leadsAmong(el, { host: smear, kind: "blur" }, ctx)
+      ? { ...found, reason: SMEARED_REASON }
+      : null;
+  }
 
   if (ONCE.has(reason)) {
     return leadsSentence(el, reason, ctx) ? found : null;
@@ -19791,6 +19814,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [TOP_REASON]: "It opens above a faded wrapper",
   [SEALED_REASON]: "Its background is in a closed root",
   [SHADOW_REASON]: "The text has a shadow",
+  [SMEARED_REASON]: "It is blurred",
   [STROKE_REASON]: "The text has a stroke",
   [VEIL_REASON]: "Dims the page while it is open",
 };

@@ -104,7 +104,11 @@ const safeSkip = (link: Element, ctx: RuleContext): boolean => {
   }
 };
 
+const ASKED = new WeakMap<Element, WeakSet<Element>>();
+
 const check = (root: Element, ctx: RuleContext): Finding[] => {
+  const asked = ctx.win.scrollY > 0 ? ASKED.get(root) : undefined;
+
   if (hasMain(root)) {
     return [];
   }
@@ -112,7 +116,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
   const leading: Element[] = [];
 
   for (const link of root.querySelectorAll("a[href]")) {
-    if (counts(link, ctx)) {
+    if (asked?.has(link) === true || counts(link, ctx)) {
       if (leading.length < SKIP_WINDOW && safeSkip(link, ctx)) {
         return [];
       }
@@ -135,6 +139,8 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
   ) {
     return [];
   }
+
+  ASKED.set(root, new WeakSet(leading));
 
   return [
     {

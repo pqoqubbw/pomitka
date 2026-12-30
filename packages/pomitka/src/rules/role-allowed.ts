@@ -83,6 +83,7 @@ const ROW_SPECS: Record<string, RowSpec> = {
     stable: true,
   },
   audio: { allowed: "application", stable: true },
+  body: { allowed: "document generic", stable: true },
   button: { allowed: BUTTON_ROLES, stable: true },
   caption: { allowed: "caption", stable: true },
   dd: { allowed: "", legacy: "definition", stable: true },
@@ -212,7 +213,7 @@ const ROWS: ReadonlyMap<string, Row> = new Map(
 );
 
 const SIMPLE_ROWS: ReadonlySet<string> = new Set(
-  "article aside audio button caption dd details dialog dl dt embed fieldset figcaption footer form header hr iframe legend main math meter nav object picture progress search section textarea video".split(
+  "article aside audio body button caption dd details dialog dl dt embed fieldset figcaption footer form header hr iframe legend main math meter nav object picture progress search section textarea video".split(
     " "
   )
 );
@@ -527,7 +528,7 @@ const check = (el: Element): Finding | null => {
 
   const tag = tagOf(el);
   const data = {
-    allowed: [...row.allowed].join(", "),
+    allowed: key === "body" ? "" : [...row.allowed].join(", "),
     role,
     tag: tag === "input" ? `input type=${inputType(el)}` : tag,
   };

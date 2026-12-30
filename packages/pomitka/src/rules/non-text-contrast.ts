@@ -2,6 +2,7 @@ import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import {
   TRANSPARENT,
+  WHITE,
   contrastRatio,
   luminance,
   parseColor,
@@ -53,7 +54,7 @@ import {
   paintsBefore,
   paintsBetween,
 } from "../core/order";
-import { floorUnder, plateUnder, underPlate } from "../core/plate";
+import { floorUnder, isSheer, plateUnder, underPlate } from "../core/plate";
 import type { Floor } from "../core/plate";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
@@ -146,7 +147,7 @@ type Target = {
   allowed: readonly Element[];
   owner: Element;
   visual: Element;
-  plate?: Element | null;
+  plates?: readonly Element[];
 };
 
 const RULE_ID = "non-text-contrast";
@@ -2714,11 +2715,11 @@ const sameBackUnder =
   (
     el: Element,
     back: Rgba,
-    { plate, rect }: { plate: Element | null; rect: DOMRect },
+    { plates, rect }: { plates: readonly Element[]; rect: DOMRect },
     ctx: RuleContext
   ): Harmless =>
   (node, style, shadow, away, spill, at) => {
-    if (underPlate(node, style, plate)) {
+    if (plates.some((plate) => underPlate(node, style, plate))) {
       return true;
     }
 
@@ -2828,7 +2829,7 @@ const decide = (
       rect,
       ctx,
       target.allowed,
-      sameBackUnder(target.el, back, { plate: target.plate ?? null, rect }, ctx)
+      sameBackUnder(target.el, back, { plates: target.plates ?? [], rect }, ctx)
     )
   ) {
     return review(COVERED_REASON, data);
@@ -3325,13 +3326,17 @@ const stageOf = (
   };
 };
 
-const plateFor = (
+const platesFor = (
   kind: Kind,
   graphic: Graphic,
   rect: DOMRect,
-  floor: Floor | null
-): Element | null =>
-  kind === "icon" ? (plateUnder(graphic, rect) ?? floor?.el ?? null) : null;
+  { floor, veil }: { floor: Floor | null; veil: Element | null }
+): Element[] =>
+  kind === "icon"
+    ? [plateUnder(graphic, rect) ?? floor?.el ?? null, veil].filter(
+        (plate) => plate !== null
+      )
+    : [];
 
 const onEveryTone = (
   canvases: readonly Canvas[],
@@ -3359,6 +3364,47 @@ const cornersOf = (colors: readonly Rgba[]): readonly [Rgba, Rgba] => {
 
 type Pair = { bg: Rgba; fg: Rgba };
 
+const cornerLooks = (
+  pairs: readonly Pair[]
+): { lighter: boolean; ratio: number }[] => {
+  const backs = cornersOf(pairs.map(({ bg }) => bg));
+
+  return cornersOf(pairs.map(({ fg }) => fg)).flatMap((ink) =>
+    backs.map((back) => ({
+      lighter: luminance(ink) > luminance(back),
+      ratio: contrastRatio(ink, back),
+    }))
+  );
+};
+
+const failingPlate = (
+  graphic: Graphic,
+  rect: DOMRect,
+  { chain, color, walked }: { chain: Element[]; color: Rgba; walked: Walked },
+  ctx: RuleContext
+): Element | null => {
+  const plate = plateUnder(graphic, rect, isSheer);
+
+  if (plate === null || !chain.includes(plate) || walked.maybe.length > 0) {
+    return null;
+  }
+
+  const above = chain.slice(0, chain.indexOf(plate) + 1);
+  const pairs = [{ ...WHITE, b: 0, g: 0, r: 0 }, WHITE].map((tone) =>
+    compose(
+      above,
+      color,
+      { color: tone, dark: false, sheer: false, unknown: false },
+      ctx,
+      walked
+    )
+  );
+
+  return cornerLooks(pairs).every(({ ratio }) => ratio <= NEED - MARGIN)
+    ? plate
+    : null;
+};
+
 const iconOverGradient = (
   { chain, color, walked }: { chain: Element[]; color: Rgba; walked: Walked },
   rect: DOMRect,
@@ -3381,13 +3427,7 @@ const iconOverGradient = (
     return null;
   }
 
-  const backs = cornersOf(pairs.map(({ bg }) => bg));
-  const looks = cornersOf(pairs.map(({ fg }) => fg)).flatMap((ink) =>
-    backs.map((back) => ({
-      lighter: luminance(ink) > luminance(back),
-      ratio: contrastRatio(ink, back),
-    }))
-  );
+  const looks = cornerLooks(pairs);
 
   if (
     new Set(looks.map(({ lighter }) => lighter)).size === 1 &&
@@ -3523,7 +3563,10 @@ const iconFinding = (
       allowed: [control, owner],
       el: graphic.el,
       owner,
-      plate: plateFor(kind, graphic, rect, floor),
+      plates: platesFor(kind, graphic, rect, {
+        floor,
+        veil: failingPlate(graphic, rect, { chain, color, walked }, ctx),
+      }),
       visual: control,
     },
     rect,
@@ -3954,7 +3997,13 @@ const faintBox = (
   }
 
   return decide(
-    { allowed, el: visual, owner, plate: cardUnder(visual, rect), visual },
+    {
+      allowed,
+      el: visual,
+      owner,
+      plates: [cardUnder(visual, rect)].filter((card) => card !== null),
+      visual,
+    },
     rect,
     { back: scene.outside, data, ratio, reasons },
     ctx
