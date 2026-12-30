@@ -68,7 +68,42 @@ const dotted = (gap: number, verdict: string, extra = "", own = ""): string => `
     <span id="tab" style="${TYPE}; color: #fff" ${own}>Tab</span>
   </div>`;
 
+const compare = (
+  nudge: string,
+  verdict: string,
+  host = "white-space: nowrap",
+  mark = "width: 20px; height: 20px",
+  color = "#000"
+): string => `
+  <style>#compare::before { content: ""; display: inline-block; box-sizing: border-box; border: 1px solid #000; border-radius: 6px; background: #ccc; vertical-align: middle; ${mark} }</style>
+  <div style="padding: 20px; background: #fff">
+    <a id="compare" style="${TYPE}; display: inline-block; color: ${color}; ${host}"><span style="position: relative; ${nudge}" ${verdict}>Dodaj u usporedbu</span></a>
+  </div>`;
+
 const CASES: Record<string, string> = {
+  "harveynorman.hr: a label pushed down a little beside its drawn box": compare(
+    "top: 1.4px",
+    PASSES
+  ),
+  "a pale label pushed down beside its drawn box fails": compare(
+    "top: 1.4px",
+    FAILS,
+    "white-space: nowrap",
+    "width: 20px; height: 20px",
+    "#bbb"
+  ),
+  "a label pulled over its drawn box": compare("left: -12px", UNSURE),
+  "a label in a narrow box, lifted from its second line": compare(
+    "top: -18px",
+    UNSURE,
+    "width: 60px"
+  ),
+  "a label over a box drawn on a line of its own": compare(
+    "top: 24px",
+    UNSURE,
+    "white-space: nowrap",
+    "display: block; width: 90px; height: 20px; margin-bottom: -40px"
+  ),
   "btit.nz: a share label clipped to one point is hidden": share(
     "polygon(0px 0px, 0px 0px, 0px 0px)",
     PASSES

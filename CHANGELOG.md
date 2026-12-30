@@ -328,6 +328,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a border image drawn as a conic or radial gradient of one color, a common way to stretch a band across the page.
 - The `selector` of a finding inside a shadow root starts at the page and marks each step into a shadow root with `>>>`. Before, it left the host out, so it could match other elements, and findings in equal components shared one `id`. These ids change once, so mark ignored findings inside shadow roots again.
 - `target` counts a link in a tall sidebar that a script pins while the page scrolls as reachable, so a small link to the same page no longer fails halfway down.
+- `contrast` answers for a label on one line that is pushed down a little beside its drawn check box, as on harveynorman.hr. It used to ask on every product.
 
 ## 0.0.4 (2026-12-26)
 
