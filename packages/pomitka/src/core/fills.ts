@@ -1357,6 +1357,8 @@ const FLEX = /^(?:inline-)?flex$/u;
 
 const GRID = /^(?:inline-)?grid$/u;
 
+const ITEMS = /^(?:inline-)?(?:flex|grid)$/u;
+
 const CAP_PART = 0.7;
 
 const X_HALF = 0.3;
@@ -2163,18 +2165,6 @@ const staysPut = (
         (STACKS_LINES.test(getComputedStyle(host).display) &&
           risesAway(style, pseudo)))));
 
-const inFlow = (
-  host: Element,
-  style: CSSStyleDeclaration,
-  pseudo: (typeof PSEUDOS)[number],
-  gap: number | null
-): boolean =>
-  IN_FLOW.has(style.position) &&
-  style.float === "none" &&
-  (style.offsetPath ?? "none") === "none" &&
-  ((gap === null && trailsLine(host, style, pseudo)) ||
-    staysPut(host, style, pseudo, gap));
-
 const boxStyleOf = (
   host: Element,
   style: CSSStyleDeclaration
@@ -2183,6 +2173,24 @@ const boxStyleOf = (
 
   return above === null ? style : boxStyleOf(above, getComputedStyle(above));
 };
+
+const floatIn = (host: Element, style: CSSStyleDeclaration): string =>
+  style.float !== "none" &&
+  ITEMS.test(boxStyleOf(host, getComputedStyle(host)).display)
+    ? "none"
+    : style.float;
+
+const inFlow = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number],
+  gap: number | null
+): boolean =>
+  IN_FLOW.has(style.position) &&
+  floatIn(host, style) === "none" &&
+  (style.offsetPath ?? "none") === "none" &&
+  ((gap === null && trailsLine(host, style, pseudo)) ||
+    staysPut(host, style, pseudo, gap));
 
 const gridPlaced = (
   host: Element,
@@ -2530,7 +2538,8 @@ const keepsPlace = (
   pseudo: (typeof PSEUDOS)[number],
   style: CSSStyleDeclaration,
   casts: boolean
-): boolean => style.float === "none" && settled(host, pseudo, style, casts);
+): boolean =>
+  floatIn(host, style) === "none" && settled(host, pseudo, style, casts);
 
 const inOneRow = (host: Element, box: CSSStyleDeclaration): boolean =>
   box.flexWrap === "nowrap" && !ordered(host) && !spillsOver(host, box);
@@ -3052,7 +3061,7 @@ const seatRects = (
   casts = false
 ): DOMRect[] | null => {
   const seats =
-    style.float === "none"
+    floatIn(host, style) === "none"
       ? seatsOf(host, pseudo, style, casts)
       : floatSeats(host, pseudo, style, casts);
   const by = offAnchor(style);

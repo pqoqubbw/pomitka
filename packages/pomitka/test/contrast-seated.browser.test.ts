@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { COVERED_REASON, MEDIA_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, REPLAYS } from "./helpers";
@@ -22,6 +23,9 @@ const PHOTO = ((): string => {
 
   return `url(${canvas.toDataURL()})`;
 })();
+
+const MOVING =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEKAAAALAAAAAABAAEAAAICRAEAIfkEAQoAAAAsAAAAAAEAAQAAAgJEAQA7";
 
 const engines: Engine[] = [];
 
@@ -255,5 +259,49 @@ describe("contrast near a pseudo-element placed in the flow of its host", () => 
       ink: REPLAYS ? "pass" : "review",
       mid: "review",
     });
+  });
+
+  it("float does nothing to a pseudo-element that is a flex or grid item (dna.fr)", async () => {
+    await expect(
+      verdicts(
+        `.row { display: flex; width: 600px; }
+        .grid { display: grid; grid-template-columns: 180px 1fr; width: 600px; }
+        .block { width: 600px; }
+        .logo::before { content: ""; float: left; width: 180px; height: 100px; background: ${PHOTO}; }
+        .block::before { margin-right: -180px; }
+        .pulled::before { margin-right: -120px; }`,
+        `<div class="row logo"><p id="row">Sport</p></div>
+        <div class="row logo"><p id="faint" style="color: #ccc">Sport</p></div>
+        <div class="grid logo"><p id="grid">Sport</p></div>
+        <div class="row logo pulled"><p id="pulled">Sport</p></div>
+        <div class="block logo"><p id="block">Sport</p></div>`
+      )
+    ).resolves.toStrictEqual({
+      block: "review",
+      faint: "certain",
+      grid: "pass",
+      pulled: "review",
+      row: "pass",
+    });
+  });
+
+  it("a title over a photo that hides a placeholder logo says that it sits over an image (dna.fr)", async () => {
+    document.body.innerHTML = `<style>
+      article { position: relative; z-index: 0; width: 300px; height: 200px; background: linear-gradient(0deg, rgba(0, 0, 0, 0.6), transparent); }
+      figure { position: absolute; inset: 0; z-index: -1; margin: 0; background: rgba(0, 0, 0, 0.04) ${PHOTO} no-repeat center / 60% auto; }
+      img { display: block; width: 300px; height: 150px; }
+      h3 { position: absolute; left: 16px; margin: 0; font: 16px/20px Arial; color: #fff; }
+      </style><article><figure><img alt="" src="${MOVING}"></figure><h3 style="top: 40px">Local news</h3></article>
+      <article><figure><img alt="" src="${MOVING}"></figure><h3 style="top: 140px">Local news</h3></article>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+    await replayed(engine);
+
+    expect(
+      [...engine.issues.values()].map((issue) => issue.reason)
+    ).toStrictEqual([MEDIA_REASON, COVERED_REASON]);
   });
 });

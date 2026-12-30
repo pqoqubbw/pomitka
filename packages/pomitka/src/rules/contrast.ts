@@ -5593,6 +5593,11 @@ const hiddenUnder = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
   return true;
 };
 
+const framesPhoto = (node: Element, text: DOMRect): boolean =>
+  [...node.querySelectorAll("img, video")].some((photo) =>
+    contains(photo.getBoundingClientRect(), text)
+  );
+
 const coverReason = (
   el: Element,
   text: DOMRect,
@@ -5618,6 +5623,7 @@ const coverReason = (
         spill === undefined &&
         !paintsAbove(node, el) &&
         (PHOTOS.has(tagOf(node)) ||
+          framesPhoto(node, text) ||
           canvasBlank(node, style, { el, owner, rect: at ?? text }, ctx) ===
             false)
       ) {
