@@ -57,7 +57,8 @@ import {
   holdsSunk,
 } from "./order";
 import { pinsAt } from "./pinned";
-import { awaitsPicture, markAlpha, sizeOf } from "./pixels";
+import { awaitsPicture, markAlpha, naturalOf, sizeOf } from "./pixels";
+import type { Natural } from "./pixels";
 import {
   everlasting,
   frameOf,
@@ -467,27 +468,44 @@ const tornOf = (
 
 const tileWords = (
   words: readonly string[],
-  known: readonly [number, number] | null,
+  natural: Natural | null,
   area: DOMRect
 ): readonly (string | undefined)[] => {
-  const [first] = words;
+  const [first = "auto", second = "auto"] = words;
 
-  if (known === null) {
+  if (natural === null || natural.kind === "loose") {
     return words;
   }
 
-  if (first === "contain" || first === "cover") {
-    const fit = (first === "cover" ? Math.max : Math.min)(
-      area.width / known[0],
-      area.height / known[1]
-    );
+  const [wide, tall] = natural.size;
+  const free = first === "auto" && second === "auto";
 
-    return [`${known[0] * fit}px`, `${known[1] * fit}px`];
+  if (free && natural.kind === "fixed") {
+    return [`${wide}px`, `${tall}px`];
   }
 
-  return words.every((word) => word === "auto")
-    ? known.map((value) => `${value}px`)
-    : words;
+  if (free || first === "contain" || first === "cover") {
+    const fit = (first === "cover" ? Math.max : Math.min)(
+      area.width / wide,
+      area.height / tall
+    );
+
+    return [`${wide * fit}px`, `${tall * fit}px`];
+  }
+
+  if (first === "auto") {
+    const height = positionOf(second, area.height);
+
+    return [height === null ? first : `${(height * wide) / tall}px`, second];
+  }
+
+  if (second === "auto") {
+    const width = positionOf(first, area.width);
+
+    return [first, width === null ? second : `${(width * tall) / wide}px`];
+  }
+
+  return words;
 };
 
 const slicesOf = (
@@ -515,7 +533,7 @@ const slicesOf = (
 };
 
 type Strip = {
-  known: readonly [number, number] | null;
+  natural: Natural | null;
   origin: string;
   size: readonly string[];
   x: string | undefined;
@@ -525,7 +543,7 @@ const stripMisses = (
   style: CSSStyleDeclaration,
   { own, parts }: Torn,
   text: DOMRect,
-  { known, origin, size, x }: Strip
+  { natural, origin, size, x }: Strip
 ): boolean => {
   const whole = new DOMRect(
     0,
@@ -535,7 +553,7 @@ const stripMisses = (
   );
   const area = boxIn(whole, style, origin);
   const inner = boxIn(whole, style, "content-box");
-  const [width] = tileWords(size, known, area);
+  const [width] = tileWords(size, natural, area);
   const length =
     width === undefined || width === "auto"
       ? null
@@ -592,9 +610,9 @@ const imageMisses = (
     layers
       .filter(([, layer]) => !clearLayer(layer))
       .every(([index, layer]) => {
-        const known = sizeOf(layer);
+        const natural = naturalOf(layer);
 
-        if (known?.[0] === 0 && known[1] === 0) {
+        if (natural?.size.every((side) => side === 0) === true) {
           return true;
         }
 
@@ -612,7 +630,7 @@ const imageMisses = (
         const [left, right] = fixed?.x ?? [text.left, text.right];
         const [top, bottom] = fixed?.y ?? [text.top, text.bottom];
         const words = wordsOf(cycled(sizes, index, "auto"));
-        const [width, height] = tileWords(words, known, box);
+        const [width, height] = tileWords(words, natural, box);
         const [x, y] = wordsOf(cycled(positions, index, "0% 0%"));
         const [rx, ry] = repeatsOf(cycled(repeats, index, "repeat"));
 
@@ -625,7 +643,7 @@ const imageMisses = (
             fixed === null &&
             rx === "no-repeat" &&
             stripMisses(style, torn, text, {
-              known,
+              natural,
               origin: cycled(origins, index, "padding-box"),
               size: words,
               x,
