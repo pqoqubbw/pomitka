@@ -98,6 +98,14 @@ describe("contrast with blended layers", () => {
       `<style>.shade::before { content: ""; position: absolute; inset: 0; background: rgba(51, 65, 85, 0.8) }</style><div style="height: 200px"></div><div style="position: relative; z-index: 0; height: 60px; background: #fff"><div style="position: relative; display: contents"><div class="shade"></div><p style="position: relative; color: #334155" ${CERTAIN}>Plans that grow with you</p></div></div>`,
     ],
     [
+      "reads pictures inside a sticky wrapper that has no box",
+      `<div style="height: 200px"></div><div style="position: relative; z-index: 0; height: 60px; background: #111"><div style="position: sticky; top: 0; display: contents"><div style="position: absolute; inset: 0; background: url(${pictureOf("#9ca3af")}); opacity: 0.7"></div><div style="position: absolute; inset: 0; background: url(${pictureOf("#0b1020")}); mix-blend-mode: screen"></div></div><div style="display: contents"><p style="position: relative; color: #111" data-expect-webkit="contrast:review">Plans that grow with you</p></div></div>`,
+    ],
+    [
+      "does not blend with the background of a wrapper that has no box",
+      `<div style="position: relative; height: 60px; isolation: isolate"><div style="display: contents; background: #fff"><div style="position: absolute; inset: 0; background: #334155; mix-blend-mode: soft-light"></div><p style="position: relative; color: #334155" ${CERTAIN}>Plans that grow with you</p></div></div>`,
+    ],
+    [
       "keeps the order of layers inside a wrapper that has no box",
       `<div style="position: relative; z-index: 2; display: contents"><p style="position: relative; color: #334155">Plans that grow with you</p></div><div style="position: absolute; z-index: 1; inset: 0; background: #334155"></div>`,
     ],

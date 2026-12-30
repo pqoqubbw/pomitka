@@ -7682,6 +7682,7 @@ const sheetOf = (color: string): string =>
 
 const solidFloor = (style: CSSStyleDeclaration): boolean =>
   alphaOf(style.backgroundColor) === 1 &&
+  style.display !== "contents" &&
   style.visibility === "visible" &&
   style.backgroundClip !== "content-box" &&
   !style.boxShadow.includes("inset") &&
