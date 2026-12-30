@@ -195,6 +195,20 @@ describe("contrast of text with a shadow", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("reports the ratio of the two colors it names, not the one the shadow could reach at best (cekin.si)", async () => {
+    document.body.innerHTML =
+      '<p style="margin: 0; padding: 8px; font: 700 12px/22px sans-serif; background: rgb(193, 156, 90); color: rgb(255, 255, 255); text-shadow: rgba(0, 0, 0, 0.25) 0 0 4px">Label</p>';
+
+    engine = await audit("aa", [contrast]);
+
+    const [found] = engine.issues.values();
+
+    expect(found).toMatchObject({
+      data: { bg: "rgb(193 156 90)", fg: "rgb(255 255 255)", ratio: 2.57 },
+      tier: "certain",
+    });
+  });
+
   it("reads the hidden shadow a component sets around its slot", async () => {
     document.body.innerHTML =
       "<div data-expect='contrast:review'>All episodes</div>";

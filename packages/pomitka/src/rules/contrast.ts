@@ -14067,6 +14067,16 @@ type Failed = {
   walked: Walked;
 };
 
+const shownRatio = (
+  { style }: Sample,
+  ink: Rgba,
+  back: Rgba,
+  ratio: number
+): number =>
+  visibleShadow(castBy(style)) || stroked(style)
+    ? Math.min(ratio, contrastRatio(ink, back))
+    : ratio;
+
 const failed = (
   el: Element,
   sample: Sample,
@@ -14086,7 +14096,8 @@ const failed = (
     ...shape,
     bg: toCss(BACK_MIX),
     fg: toCss(TEXT_MIX),
-    ratio: Math.floor(ratio * CENTS) / CENTS,
+    ratio:
+      Math.floor(shownRatio(sample, TEXT_MIX, BACK_MIX, ratio) * CENTS) / CENTS,
     space: spaceOf(authored),
     ...authoredData(sample, authored, need === THRESHOLDS[ctx.target].large),
   };
@@ -15943,7 +15954,8 @@ const grounded = (
     data: {
       ...found.data,
       bg: toCss(ground.tone),
-      ratio: Math.floor(ratio * CENTS) / CENTS,
+      ratio:
+        Math.floor(shownRatio(sample, ink, ground.tone, ratio) * CENTS) / CENTS,
     },
   };
 };
