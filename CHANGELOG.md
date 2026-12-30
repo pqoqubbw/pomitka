@@ -262,6 +262,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - A button whose icon has shapes with `tabindex="-1"` no longer gets a question about nested interactive content. Motion libraries put that attribute on every line of an animated icon.
 - A label whose `for` points at a hidden input is fine when the same label names a visible group through `aria-labelledby`, as in the Chakra UI date input.
 - `contrast` now asks once about a scrim as faint as 2% when it covers the page and catches every click. On primeng.org a phone menu over a 5% scrim gave 185 questions and now gives 20.
+- `contrast` no longer mixes a photo that has `mix-blend-mode` with the page color under a layer with `isolation: isolate`. Text over such a photo could fail for certain or pass by mistake, and gets a question now.
+- `non-text-contrast` finds the check mark of a checkbox inside a wrapper with `display: contents`. Such a checkbox failed for its pale border before.
 
 ## 0.0.4 (2026-12-26)
 
