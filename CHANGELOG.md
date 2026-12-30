@@ -340,7 +340,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Text in a ticker that moves in one long run is checked like text in an endless one. Pages built with jQuery Marquee got a question for every line, one of them 1,025.
 - An icon in the background of an inline link no longer leaves the link undecided when the page behind it has a gradient or a picture.
 - The contrast ratio of text with a shadow is the ratio of the two colors the finding names. It used to be the best ratio the shadow could reach.
-- `contrast` no longer counts the background picture of an inline link behind a block inside it. Browsers do not paint it there, and white text on a dark gradient could fail against a light picture.
+- `contrast` no longer counts the background picture of an inline link behind a block inside it. Browsers do not paint it there, and white text on a dark gradient could fail against a light picture. It does count the background behind a label placed on the link with `position: absolute`, which it used to miss.
 
 ## 0.0.4 (2026-12-26)
 
