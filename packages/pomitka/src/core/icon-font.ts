@@ -1,4 +1,5 @@
 import type { RuleContext } from "../types";
+import { transformed } from "./accname";
 import { DOC } from "./doc";
 import { isTextNode, parentOf } from "./el";
 import { PSEUDOS } from "./keywords";
@@ -31,20 +32,24 @@ const NARROWS = 0.25;
 
 const LIGATURES_OFF = /no-common-ligatures|^none$/u;
 
-const LIGA_OFF = /["']liga["']\s+(?:0|off)/u;
+const LIGA = /["']liga["'](?:\s+(?<state>\w+))?/u;
 
-const joinsLetters = (style: CSSStyleDeclaration): boolean =>
-  style.textTransform === "none" &&
-  ["normal", "0px"].includes(style.letterSpacing) &&
-  !LIGATURES_OFF.test(style.fontVariantLigatures) &&
-  !LIGA_OFF.test(style.fontFeatureSettings);
+const joinsLetters = (style: CSSStyleDeclaration): boolean => {
+  const liga = LIGA.exec(style.fontFeatureSettings);
+
+  return liga === null
+    ? ["normal", "0px"].includes(style.letterSpacing) &&
+        !LIGATURES_OFF.test(style.fontVariantLigatures)
+    : !["0", "off"].includes(liga.groups?.state ?? "1");
+};
 
 const PEN: { paint: Paint | null } = { paint: null };
 
 const penOf = (): Paint | null => (PEN.paint ??= freshPaint());
 
-const oneGlyph = (text: string, style: CSSStyleDeclaration): boolean => {
+const oneGlyph = (word: string, style: CSSStyleDeclaration): boolean => {
   const paint = penOf();
+  const text = transformed(word, style.textTransform);
 
   if (paint === null || !joinsLetters(style)) {
     return false;

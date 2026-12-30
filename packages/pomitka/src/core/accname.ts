@@ -817,4 +817,11 @@ const accessibleName = (el: Element): NameResult => {
   return result;
 };
 
-export { UNREAD, accessibleName, buttonText, inTreeOrder, labelsOf };
+export {
+  UNREAD,
+  accessibleName,
+  buttonText,
+  inTreeOrder,
+  labelsOf,
+  transformed,
+};

@@ -2,7 +2,7 @@ import { copyOf } from "./copies";
 import { DOC } from "./doc";
 import { pageOrigin } from "./here";
 import { SIDES, WEB_PROTOCOLS, BOXES, TILING } from "./keywords";
-import { argsOfList } from "./layers";
+import { argsOfList, unblended } from "./layers";
 import { times } from "./native";
 import { leadingNumber } from "./number";
 import { bitmapOf, encoded, regionOf, rimAt, sampled, see } from "./picture";
@@ -660,9 +660,6 @@ const pictureOf = (
         token,
       };
 };
-
-const unblended = (style: CSSStyleDeclaration): boolean =>
-  argsOfList(style.backgroundBlendMode).every((mode) => mode === "normal");
 
 const floorOf = (style: CSSStyleDeclaration, layer: Layer): string | null => {
   const images = argsOfList(style.backgroundImage).filter(

@@ -224,6 +224,7 @@ import {
   paintsNoImage,
   noImage,
   attachedOf,
+  unblended,
 } from "../core/layers";
 import { lazy } from "../core/lazy";
 import {
@@ -793,9 +794,13 @@ const flatGradient = (layer: string): Rgba | null => {
   }
 
   const args = argsOfList(inner);
-  const stops = GRADIENT_SETUP.test((args[0] ?? "").trim())
-    ? args.slice(1)
-    : args;
+  const setup = (args[0] ?? "").trim();
+
+  if (setup.includes("longer hue")) {
+    return null;
+  }
+
+  const stops = GRADIENT_SETUP.test(setup) ? args.slice(1) : args;
   const colors = stops.map(flatStop);
   const [first] = colors;
 
@@ -816,6 +821,7 @@ const flatImage = (
   if (
     skip ||
     noImage(image) ||
+    !unblended(style) ||
     el === DOC.documentElement(document) ||
     el === DOC.body(document) ||
     !argsOfList(style.backgroundSize).every((size) =>

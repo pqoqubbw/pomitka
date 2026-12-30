@@ -318,6 +318,9 @@ const paintsNoImage = (style: CSSStyleDeclaration): boolean => {
   );
 };
 
+const unblended = (style: CSSStyleDeclaration): boolean =>
+  argsOfList(style.backgroundBlendMode).every((mode) => mode === "normal");
+
 const hasFrame = (style: CSSStyleDeclaration): boolean =>
   !noImage(style.borderImageSource ?? "");
 
@@ -375,6 +378,7 @@ export {
   noImage,
   positionOf,
   regionOf,
+  unblended,
   wordsOf,
   zeroSized,
 };

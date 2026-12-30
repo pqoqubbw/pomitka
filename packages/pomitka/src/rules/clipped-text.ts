@@ -12,6 +12,7 @@ import {
   closestOf,
   hasAttrOf,
   isDocumentNode,
+  isTextNode,
   parentOf,
   domIdOf,
 } from "../core/el";
@@ -205,19 +206,45 @@ const slidBy = ({ style }: HTMLElement): boolean =>
   /translate(?:3d|X|Y)?\(/u.test(style.transform) ||
   !["", "none"].includes(style.translate);
 
-const spillOf = (page: Element): number =>
-  Math.max(
-    SLACK,
-    ...[page, ...page.querySelectorAll("*")]
-      .filter(hasOwnText)
-      .map((el) => leadingNumber(getComputedStyle(el).fontSize) * SPILL_EM)
-  );
+const spillOf = (page: Element): number | null => {
+  const { bottom } = page.getBoundingClientRect();
+  const range = DOC.createRange(page.ownerDocument);
+  let spill = SLACK;
+
+  for (const el of [page, ...page.querySelectorAll("*")]) {
+    const allowed = Math.max(
+      SLACK,
+      leadingNumber(getComputedStyle(el).fontSize) * SPILL_EM
+    );
+
+    for (const node of el.childNodes) {
+      if (isTextNode(node) && NON_SPACE.test(node.nodeValue ?? "")) {
+        range.selectNodeContents(node);
+
+        const rect = range.getBoundingClientRect();
+
+        if (rect.width > 0 && rect.bottom > bottom + allowed) {
+          return null;
+        }
+
+        spill = Math.max(spill, rect.width > 0 ? allowed : 0);
+      }
+    }
+  }
+
+  return spill;
+};
+
+const spillsLittle = (page: Element): boolean => {
+  const over = page.scrollHeight - page.clientHeight;
+
+  return over <= SLACK || over <= (spillOf(page) ?? 0);
+};
 
 const holdsItsText = (page: Element): boolean =>
   page.clientHeight > 0 &&
   page.scrollWidth <= page.clientWidth + SLACK &&
-  (page.scrollHeight <= page.clientHeight + SLACK ||
-    page.scrollHeight <= page.clientHeight + spillOf(page));
+  spillsLittle(page);
 
 const insideOf = (el: Element): { height: number; width: number } => {
   const style = getComputedStyle(el);

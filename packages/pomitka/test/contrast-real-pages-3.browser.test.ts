@@ -637,7 +637,10 @@ describe("inth.com", () => {
     document.body.innerHTML = `
       <main style="background: #fff; padding: 20px; color: #999; font: 16px/24px 'shop-icons', Arial">
         <span data-expect="">cancel</span>
+        <span style="text-transform: lowercase" data-expect="">cancel</span>
+        <span style="letter-spacing: 1px; font-variant-ligatures: none; font-feature-settings: 'liga'" data-expect="">cancel</span>
         <p data-expect="contrast:certain">All</p>
+        <p style="text-transform: capitalize" data-expect="contrast:certain">cancel</p>
         <p style="text-transform: uppercase" data-expect="contrast:certain">cancel</p>
         <p style="letter-spacing: 1px" data-expect="contrast:certain">cancel</p>
         <p style="font-variant-ligatures: none" data-expect="contrast:certain">cancel</p>

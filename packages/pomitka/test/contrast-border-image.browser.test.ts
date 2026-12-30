@@ -19,6 +19,7 @@ const PAGE = `
     .cone { border-image: conic-gradient(#222 0 0) fill 0 / 0 / 0 100vw; }
     .ring { border-image: conic-gradient(#222 0 50%, #ddd 0) fill 0 / 0 / 0 100vw; }
     .disc { border-image: radial-gradient(circle at center, #222, #222) fill 0 / 0 / 0 100vw; }
+    .wheel { border-image: conic-gradient(from 90deg in hsl longer hue, #f00 0 0, #f00) fill 0 / 0 / 0 100vw; }
     .vivid { border-image: linear-gradient(color(display-p3 0 1 0), #222) fill 0 / 0 / 0 100vw; }
     .blend { border-image: linear-gradient(#222, #ddd) fill 0 / 0 / 0 100vw; }
     .cut { border-image: linear-gradient(#222, #222) 10 fill / 20px / 0 100vw; }
@@ -34,6 +35,7 @@ const PAGE = `
     <div class="cone"><p id="cone-faint" style="color: #555">Faint on the cone</p></div>
     <div class="ring"><p id="ring" style="color: #fff">On a cone of two colors</p></div>
     <div class="disc"><p id="disc" style="color: #fff">On a band of one disc</p></div>
+    <div class="wheel"><p id="wheel" style="color: #fff">On a wheel of every hue</p></div>
     <div class="vivid"><p id="vivid" style="color: #fff">On a band that starts vivid</p></div>
     <div class="blend"><p id="blend" style="color: #fff">On a band of two colors</p></div>
     <div class="cut"><p id="cut" style="color: #fff">On a band with cut corners</p></div>
@@ -94,6 +96,7 @@ describe("text over a border image", () => {
       `ring:review:${REASON}`,
       "under:review:measured on its own background, but another element might cover it",
       `vivid:review:${REASON}`,
+      `wheel:review:${REASON}`,
     ]);
   });
 
