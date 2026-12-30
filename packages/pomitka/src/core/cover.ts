@@ -10,6 +10,7 @@ import {
   clippedAway,
   isFirstSummary,
   isInert,
+  isUnexposed,
   tagOf,
   visuallyHidden,
 } from "./dom";
@@ -6938,10 +6939,7 @@ const veilsSpeech = (el: Element, ctx: RuleContext): boolean =>
       veil.by === el &&
       crowdsOn(ctx).some((crowd) =>
         crowd.some(
-          (text) =>
-            flatClosestOf(text, SILENT) === null &&
-            glazed(veil, text) &&
-            onView(text)
+          (text) => !isUnexposed(text) && glazed(veil, text) && onView(text)
         )
       )
   );

@@ -48,7 +48,8 @@ const loading = (frame: Element, doc: Document): boolean => {
 
 const tabbable = (el: Element): boolean =>
   isFocusable(el) &&
-  closestOf(el, "[inert], [hidden]") === null &&
+  !isInert(el) &&
+  closestOf(el, "[hidden]") === null &&
   el.checkVisibility(VISIBILITY_OPTIONS);
 
 const firstTabbable = (doc: Document): Element | null => {

@@ -142,10 +142,10 @@ http://localhost:3000/  0 certain
 no certain issues, 1 to review (add --all), 1 url behind an open layer and only partly checked, 1 url
 ```
 
-An open dialog can also make the rest of the page `inert` or `aria-hidden`. pomitka doesn't check such content. When that is most of the page's text, the warning says so instead:
+An open dialog can also make the rest of the page `inert` or `aria-hidden`. pomitka doesn't check such content, so the warning says that instead:
 
 ```text title="Output"
-  ! most of this page is inert or aria-hidden, as it is behind an open dialog or cookie banner, so it was not checked. check it again with that layer closed
+  ! an open dialog, such as a cookie banner, makes the rest of this page inert or aria-hidden, so it was not checked. check it again with that dialog closed
 ```
 
 `verify` warns the same way. A finding behind a banner that wasn't there in the last `check` may show up under fixed, because nothing could be measured there.

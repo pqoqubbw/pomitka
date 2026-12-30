@@ -2,7 +2,7 @@ import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { indexed } from "../core/native";
-import { mostlyShut } from "../core/shut";
+import { pageShut } from "../core/shut";
 import { truncate } from "../core/text";
 import { criterionOf } from "../core/wcag";
 import type { Criterion, WcagVersion } from "../core/wcag";
@@ -313,7 +313,7 @@ const reportOf = (
       ? "dark"
       : "light",
     counts: countsOf(list),
-    ...(mostlyShut() ? { dimmed: true as const } : {}),
+    ...(pageShut() ? { dimmed: true as const } : {}),
     issues: list,
     level: context.level,
     schema: SCHEMA,

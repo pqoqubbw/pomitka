@@ -248,8 +248,9 @@ const LINKS = `
     <p>Every he/<a href="#89" data-expect="link-in-text:certain">she</a>/they form is fine here.</p>
     <p>Read »<a href="#90" data-expect="link-in-text:certain">Dagens Nyheter</a>» today please.</p>
     <p><a href="#91">Home</a> › <a href="#92">Shoes</a> › Trail runner with a wide toe box for winter roads</p>
-    <p><a href="#99" data-expect="link-in-text:certain">トヨタ</a> / ホンダは来年から新しい電気自動車を世界中で販売すると発表した</p>
+    <p><a href="#99" data-expect="link-in-text:review">トヨタ</a> / ホンダは来年から新しい電気自動車を世界中で販売すると発表した</p>
     <p><a href="#101">ホーム</a> / 商品一覧</p>
+    <p><a href="#105" data-expect="link-in-text:review">ホーム</a> / 初心者でも失敗しないランニングシューズの選び方</p>
     <p><a href="#102" data-expect="link-in-text:review">ホーム</a> &gt; 初心者でも失敗しないランニングシューズの選び方</p>
     <p><a href="#103" data-expect="link-in-text:review">Home</a> › How to choose the right running shoes</p>
     <p><a href="#104" data-expect="link-in-text:certain">Settings</a> &gt; Privacy lets you change this at any time.</p>

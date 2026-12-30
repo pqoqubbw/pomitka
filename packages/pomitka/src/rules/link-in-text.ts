@@ -92,7 +92,7 @@ const BRACKETED = /[«‹<].*[»›>]/su;
 const STEP = "\u0000";
 
 const TRAIL =
-  /^(?:[^\0]*:\s*)?(?<links>\0(?:\s*[>›»→▸▶►❯/]\s*\0)*)(?:\s*(?<gap>[>›»→▸▶►❯/])\s*(?<last>[^\0]*))?$/u;
+  /^(?:[^\0]*:\s*)?(?<links>\0(?:\s*[>›»→▸▶►❯/]\s*\0)*)(?:\s*[>›»→▸▶►❯/]\s*(?<last>[^\0]*))?$/u;
 
 const JOINED = /^[^\0]*\0\/\S/u;
 
@@ -570,7 +570,7 @@ type Trail = "yes" | "maybe" | "no";
 
 const trailOf = (block: Element): Trail => {
   const steps = stepsIn(block);
-  const { gap, last, links = "" } = TRAIL.exec(steps)?.groups ?? {};
+  const { last, links = "" } = TRAIL.exec(steps)?.groups ?? {};
 
   if (last === undefined) {
     return links.length > STEP.length ? "yes" : "no";
@@ -592,7 +592,7 @@ const trailOf = (block: Element): Trail => {
     return "yes";
   }
 
-  return gap === "/" ? "no" : "maybe";
+  return "maybe";
 };
 
 const inTrail = (block: Element, ctx: RuleContext): Trail => {

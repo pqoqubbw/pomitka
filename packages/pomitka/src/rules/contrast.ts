@@ -71,6 +71,7 @@ import {
   FOCUSABLE,
   isDisabled,
   isInvisibleWith,
+  isUnexposed,
   looksOff,
   styleOf,
   tagOf,
@@ -208,7 +209,6 @@ import {
   PSEUDOS,
   SCROLLING,
   SIDES,
-  SILENT,
   ANGLE,
   WIDE_COLOR,
 } from "../core/keywords";
@@ -18680,7 +18680,7 @@ const staysOut = (el: Element, read: Finding, ctx: RuleContext): boolean =>
   (read.tier === "review" && shutFor(el, ctx)) || waitsPast(el, read, ctx);
 
 const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
-  if (flatClosestOf(el, SILENT) !== null && !veilsSpeech(el, ctx)) {
+  if (isUnexposed(el) && !veilsSpeech(el, ctx)) {
     return null;
   }
 
@@ -19970,7 +19970,7 @@ const inTurn = (
 ): Finding | null => {
   const turn = turnOf(el, ctx);
 
-  if (turn === null || flatClosestOf(el, SILENT) !== null) {
+  if (turn === null || isUnexposed(el)) {
     return found;
   }
 

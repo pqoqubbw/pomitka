@@ -1934,27 +1934,7 @@ const TOWARD_TEXT = {
   "::before": ["marginRight", "marginBottom"],
 } as const;
 
-const FLOW_SIDES = [
-  "marginTop",
-  "marginRight",
-  "marginBottom",
-  "marginLeft",
-] as const;
-
 const ROW_SIDES = ["marginLeft", "marginRight"] as const;
-
-const TURNED_BACK = /-reverse$/u;
-
-const flowSides = (
-  host: Element,
-  pseudo: (typeof PSEUDOS)[number]
-): readonly (typeof FLOW_SIDES)[number][] => {
-  const { display, flexDirection } = getComputedStyle(host);
-
-  return FLEX.test(display) && TURNED_BACK.test(flexDirection)
-    ? FLOW_SIDES
-    : TOWARD_TEXT[pseudo];
-};
 
 const PX_ONLY = /^-?[\d.]+(?:e-?\d+)?px$/u;
 
@@ -2159,6 +2139,44 @@ const trailsLine = (
   );
 };
 
+const boxStyleOf = (
+  host: Element,
+  style: CSSStyleDeclaration
+): CSSStyleDeclaration => {
+  const above = style.display === "contents" ? flatParentOf(host) : null;
+
+  return above === null ? style : boxStyleOf(above, getComputedStyle(above));
+};
+
+const TURNED_BACK = /^(?:row|column)-reverse$/u;
+
+const clearsText = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
+  const box = boxStyleOf(host, getComputedStyle(host));
+
+  if (!FLEX.test(box.display) || !TURNED_BACK.test(box.flexDirection)) {
+    return TOWARD_TEXT[pseudo].every(
+      (margin) => leadingNumber(style[margin]) >= 0
+    );
+  }
+
+  const first = pseudo === "::before";
+  const [margin, gap] =
+    box.flexDirection === "column-reverse"
+      ? [first ? style.marginTop : style.marginBottom, box.rowGap]
+      : [
+          first === (box.direction !== "rtl")
+            ? style.marginLeft
+            : style.marginRight,
+          box.columnGap,
+        ];
+
+  return leadingNumber(margin) + gapOf(gap) >= 0;
+};
+
 const staysPut = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -2174,9 +2192,10 @@ const staysPut = (
   ) &&
   translateStays(style, pseudo, gap !== null) &&
   (gap === null
-    ? flowSides(host, pseudo)
-    : rowSides(host, style, pseudo)
-  ).every((margin) => leadingNumber(style[margin]) + (gap ?? 0) >= 0) &&
+    ? clearsText(host, style, pseudo)
+    : rowSides(host, style, pseudo).every(
+        (margin) => leadingNumber(style[margin]) + gap >= 0
+      )) &&
   (style.position !== "relative" ||
     ([style.right, style.left].every(
       (offset) => offset === "auto" || leadingNumber(offset) === 0
@@ -2185,15 +2204,6 @@ const staysPut = (
         nudge(style.top, style.bottom) === 0 ||
         (STACKS_LINES.test(getComputedStyle(host).display) &&
           risesAway(style, pseudo)))));
-
-const boxStyleOf = (
-  host: Element,
-  style: CSSStyleDeclaration
-): CSSStyleDeclaration => {
-  const above = style.display === "contents" ? flatParentOf(host) : null;
-
-  return above === null ? style : boxStyleOf(above, getComputedStyle(above));
-};
 
 const floatIn = (host: Element, style: CSSStyleDeclaration): string =>
   style.float !== "none" &&
@@ -2245,6 +2255,33 @@ const tracksOf = (list: string): number[] | null => {
     : null;
 };
 
+const startsInFirst = (
+  host: Element,
+  grid: CSSStyleDeclaration,
+  width: number
+): boolean => {
+  const box = host.getBoundingClientRect();
+  const rtl = grid.direction === "rtl";
+  const edge = rtl
+    ? box.right - px(grid.borderRightWidth) - px(grid.paddingRight) - width
+    : box.left + px(grid.borderLeftWidth) + px(grid.paddingLeft) + width;
+
+  return [...host.childNodes].some((kid) => {
+    if (!isElementNode(kid)) {
+      return (
+        kid.nodeType === Node.TEXT_NODE && (kid.textContent ?? "").trim() !== ""
+      );
+    }
+
+    const rect = kid.getBoundingClientRect();
+
+    return (
+      rect.width > 0 &&
+      (rtl ? rect.right > edge + SLACK : rect.left < edge - SLACK)
+    );
+  });
+};
+
 const outgrowsTrack = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
@@ -2267,7 +2304,8 @@ const outgrowsTrack = (
         (columns[0] ?? 0) + gapOf(grid.columnGap) + SLACK) ||
     (rows.length > 1 &&
       px(style.marginTop) + height >
-        (rows[0] ?? 0) + gapOf(grid.rowGap) + SLACK)
+        (rows[0] ?? 0) + gapOf(grid.rowGap) + SLACK &&
+      (columns.length < 2 || startsInFirst(host, grid, columns[0] ?? 0)))
   );
 };
 
@@ -2305,6 +2343,13 @@ const STACKS: Readonly<RegExp> =
 const REORDERED: ReadonlySet<string> = new Set(["details", "fieldset"]);
 
 const ANCHORED: ReadonlySet<string> = new Set(["static", "relative"]);
+
+const FLOW_SIDES = [
+  "marginTop",
+  "marginRight",
+  "marginBottom",
+  "marginLeft",
+] as const;
 
 const pushesOut = (style: CSSStyleDeclaration): boolean =>
   FLOW_SIDES.every((side) => px(style[side]) >= 0);

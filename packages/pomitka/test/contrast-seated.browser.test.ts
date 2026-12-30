@@ -289,6 +289,9 @@ describe("contrast near a pseudo-element placed in the flow of its host", () => 
     await expect(
       verdicts(
         `.logo { width: 400px; }
+        .icon { width: 400px; }
+        .icon::before { content: ""; width: 24px; height: 32px; background: ${PHOTO}; }
+        .nudged::before { margin-top: -2px; margin-left: -4px; }
         .logo::before { content: ""; width: 180px; height: 60px; background: ${PHOTO}; }
         .grid { display: grid; }
         .back { display: flex; }`,
@@ -298,14 +301,23 @@ describe("contrast near a pseudo-element placed in the flow of its host", () => 
         <div class="grid logo" style="grid-template-rows: 20px auto"><p id="row">Some news from town</p></div>
         <style>.right::before { margin-left: -120px; } .up::before { margin-top: -20px; }</style>
         <div class="back logo right" style="flex-direction: row-reverse"><p id="right">Some news from town</p></div>
-        <div class="back logo up" style="flex-direction: column-reverse"><p id="up">Some news from town</p></div>`
+        <div class="back logo up" style="flex-direction: column-reverse"><p id="up">Some news from town</p></div>
+        <div style="display: flex; flex-direction: column-reverse"><div class="logo up" style="display: contents"><p id="nested">Some news from town</p></div></div>
+        <div class="grid icon" style="grid-template: 20px auto / 24px 1fr"><p id="beside">Some news</p><p style="grid-column: 2" id="under">Some news</p></div>
+        <div class="back icon nudged" style="flex-direction: row-reverse; gap: 8px"><p id="nudged">Some news from town</p></div>
+        <div class="back icon nudged" style="flex-direction: column-reverse; gap: 8px"><p id="lifted">Some news from town</p></div>`
       )
     ).resolves.toStrictEqual({
+      beside: "pass",
       column: "review",
       fits: "pass",
       gap: "review",
+      lifted: "pass",
+      nested: "review",
+      nudged: "pass",
       right: "review",
       row: "review",
+      under: "pass",
       up: "review",
     });
   });

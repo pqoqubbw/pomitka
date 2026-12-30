@@ -334,6 +334,7 @@ export {
   acrossShadows,
   closesUp,
   guardsFocus,
+  hidesPage,
   isAriaModal,
   isModal,
   isModalShape,

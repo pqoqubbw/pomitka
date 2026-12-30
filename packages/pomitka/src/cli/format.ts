@@ -144,7 +144,7 @@ const DIMMED_NOTE =
   "a layer such as a cookie banner or a dialog dims this page, so text, icons and small targets behind it were not measured. check it again with that layer closed";
 
 const SHUT_NOTE =
-  "most of this page is inert or aria-hidden, as it is behind an open dialog or cookie banner, so it was not checked. check it again with that layer closed";
+  "an open dialog, such as a cookie banner, makes the rest of this page inert or aria-hidden, so it was not checked. check it again with that dialog closed";
 
 const SOURCE = /^(?<file>.+):(?<line>\d+):(?<col>\d+)$/u;
 

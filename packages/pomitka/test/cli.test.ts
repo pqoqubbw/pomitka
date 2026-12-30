@@ -691,12 +691,13 @@ describe(formatRun, () => {
     ]);
   });
 
-  it("warns when most of the page is inert behind an open dialog", () => {
+  it("warns when an open dialog makes the rest of the page inert", () => {
     const run = runOf([]);
     const shut = { ...run, report: { ...run.report, dimmed: true as const } };
 
     expect({
-      github: githubRun([shut], [], viewOf()).split("is inert").length,
+      github: githubRun([shut], [], viewOf()).split("inert or aria-hidden")
+        .length,
       json: checkJson([shut], [], {
         exit: 0,
         level: "aa",
@@ -704,7 +705,8 @@ describe(formatRun, () => {
         scheme: "light",
         version: "0.0.0",
       }).reports[0]?.dimmed,
-      text: formatRun([shut], [], viewOf()).split("is inert").length,
+      text: formatRun([shut], [], viewOf()).split("inert or aria-hidden")
+        .length,
     }).toStrictEqual({ github: 2, json: true, text: 2 });
   });
 

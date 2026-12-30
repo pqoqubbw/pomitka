@@ -15,6 +15,7 @@ const MARKUP = `
   <table><tr><td headers="none">1</td><th scope="wide">2</th></tr></table>
   <dl><p>stray</p><dt>term</dt><dd>text</dd></dl>
   <img alt="IMG_1234.jpg" width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+  <p style="color: #bbb">Pale</p>
   <p style="color: #111">Read <a href="/k" style="color: #333; text-decoration: none">the terms</a> first.</p>`;
 
 let engine: Engine | null = null;
@@ -54,6 +55,7 @@ describe("content nobody can reach", () => {
       "aria-parent",
       "aria-prohibited",
       "autocomplete-missing",
+      "contrast",
       "dl",
       "heading-order",
       "link-in-text",
@@ -89,6 +91,7 @@ describe("content nobody can reach", () => {
         "aria-parent",
         "aria-prohibited",
         "autocomplete-missing",
+        "contrast",
         "dl",
         "link-in-text",
         "placeholder-label",
@@ -98,7 +101,7 @@ describe("content nobody can reach", () => {
     });
   });
 
-  it("the report says when most of the page is inert or hidden behind a dialog", () => {
+  it("the report says when an open dialog hides the rest of the page, and only then", () => {
     const dimmed = (html: string): boolean | undefined => {
       document.body.innerHTML = html;
 
@@ -109,22 +112,29 @@ describe("content nobody can reach", () => {
         unchecked: 0,
       }).dimmed;
     };
-    const banner =
-      '<div role="dialog" aria-label="Cookies">We use cookies</div>';
+    const dialog = (more = ""): string =>
+      `<div role="dialog" aria-label="Cookies" style="position: fixed; bottom: 0"><p>${"We use cookies. ".repeat(20)}</p>${more}</div>`;
     const words = "<h1>Shop</h1><p>Shoes for the city and the hills.</p>";
+    const menu = `<nav inert style="position: fixed; transform: translateX(-100%)">${words.repeat(9)}</nav>`;
 
     expect({
-      drawer: dimmed(`<main>${words}</main><div inert>Menu</div>`),
-      hidden: dimmed(`<main aria-hidden="true">${words}</main>${banner}`),
-      inert: dimmed(`<main inert>${words}</main>${banner}`),
-      parked: dimmed(
-        `<main>${words}</main><div inert style="visibility: hidden">${words.repeat(3)}</div>`
+      beside: dimmed(`<main>${words}</main>${menu}${dialog()}`),
+      closed: dimmed(
+        `<main inert>${words}</main><div role="dialog" aria-label="Cart" style="visibility: hidden">Empty</div>`
+      ),
+      drawer: dimmed(`<main>${words}</main>${menu}`),
+      hidden: dimmed(`<main aria-hidden="true">${words}</main>${dialog()}`),
+      inert: dimmed(`<main inert>${words}</main>${dialog()}`),
+      split: dimmed(
+        `<main aria-label="Shoes"><p aria-hidden="true">${words}</p></main>`
       ),
     }).toStrictEqual({
+      beside: undefined,
+      closed: undefined,
       drawer: undefined,
       hidden: true,
       inert: true,
-      parked: undefined,
+      split: undefined,
     });
   });
 });
