@@ -1,4 +1,4 @@
-import { EDITABLE, roleOf } from "../core/aria";
+import { EDITABLE, WIDGET_ROLES, roleOf } from "../core/aria";
 import {
   describe,
   hasTabIndex,
@@ -22,6 +22,20 @@ const NATIVE =
 
 const INNER = `${NATIVE}, ${EDITABLE}, [tabindex], [role="button" i], [role="link" i], [role="checkbox" i], [role="switch" i]`;
 
+const PLAYER = "audio[controls], video[controls]";
+
+const COMPOSITE_ROLES: ReadonlySet<string> = new Set([
+  "grid",
+  "listbox",
+  "menu",
+  "menubar",
+  "radiogroup",
+  "scrollbar",
+  "tablist",
+  "tree",
+  "treegrid",
+]);
+
 const ARIA_DISABLED = '[aria-disabled="true" i]';
 
 const SHADOW_REASON =
@@ -43,17 +57,23 @@ const disabledWithin = (inner: Element, outer: Element): boolean => {
   return found !== null && found !== outer && outer.contains(found);
 };
 
-const isDrawing = (el: Element): boolean =>
-  el.namespaceURI === SVG_NS &&
-  el.localName !== "a" &&
-  attrOf(el, "role") === null;
+const isWidget = (role: string): boolean =>
+  WIDGET_ROLES.has(role) || COMPOSITE_ROLES.has(role);
+
+const skipsFocus = (inner: Element): boolean =>
+  hasTabIndex(inner) &&
+  !matchesOf(inner, `${NATIVE}, ${EDITABLE}, ${PLAYER}`) &&
+  !(inner.namespaceURI === SVG_NS && inner.localName === "a") &&
+  Number(attrOf(inner, "tabindex")) < 0 &&
+  !isWidget(roleOf(inner));
 
 const strengthOf = (inner: Element, outer: Element): Strength | null => {
   if (
     !isRendered(inner) ||
     isInert(inner) ||
     matchesOf(inner, ":disabled") ||
-    disabledWithin(inner, outer)
+    disabledWithin(inner, outer) ||
+    skipsFocus(inner)
   ) {
     return null;
   }
@@ -70,7 +90,7 @@ const strengthOf = (inner: Element, outer: Element): Strength | null => {
   const negative = raw !== null && hasTabIndex(inner) && inner.tabIndex < 0;
 
   if (negative) {
-    return isDrawing(inner) ? null : "review";
+    return "review";
   }
 
   if (matchesOf(inner, NATIVE)) {

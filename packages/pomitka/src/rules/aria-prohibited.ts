@@ -3,6 +3,7 @@ import {
   NAME_FROM_CONTENT,
   NAME_PROHIBITED,
   NAME_PROHIBITED_DRAFT,
+  WIDGET_ROLES,
   declaredRole,
   explicitRole,
   implicitRole,
@@ -56,26 +57,6 @@ const implicitOf = (el: Element): string | null => {
 
   return PRESENTATIONAL.has(role) ? null : role;
 };
-
-const WIDGET_ROLES = new Set([
-  "button",
-  "checkbox",
-  "combobox",
-  "gridcell",
-  "link",
-  "menuitem",
-  "menuitemcheckbox",
-  "menuitemradio",
-  "option",
-  "radio",
-  "searchbox",
-  "slider",
-  "spinbutton",
-  "switch",
-  "tab",
-  "textbox",
-  "treeitem",
-]);
 
 const insideNamedContent = (el: Element): boolean => {
   for (let node = parentOf(el); node; node = parentOf(node)) {

@@ -1,5 +1,6 @@
 import { buttonText } from "../core/accname";
 import { playingOn } from "../core/animated";
+import { WIDGET_ROLES, roleOf } from "../core/aria";
 import { wakeOnLoad, wakeOnShown } from "../core/awaited";
 import { watchBuried } from "../core/buried";
 import { canvasBlank, canvasInked } from "../core/canvas";
@@ -354,6 +355,7 @@ import {
 } from "../core/tilt";
 import type { Point } from "../core/tilt";
 import { parseTransitions } from "../core/transitions";
+import { restsOf, turnOf } from "../core/turns";
 import { typedSpan } from "../core/typed";
 import { dropFrom, keepIn, undoable } from "../core/undo";
 import { noteSeen, wasSeen } from "../core/unseen";
@@ -7860,7 +7862,7 @@ const followed = (node: Element): boolean => {
   return pointerEvents !== "none" && !cursor.endsWith("not-allowed");
 };
 
-const looksDisabled = (el: Element): boolean => {
+const disabledAt = (el: Element): Element | null => {
   let mark: string = DISABLED_MARK;
   let node: Element | null = el;
 
@@ -7874,12 +7876,12 @@ const looksDisabled = (el: Element): boolean => {
         DISABLED_CLASS.test(token) &&
         !(INACTIVE_CLASS.test(token) && statedOff(node))
       ) {
-        return true;
+        return node;
       }
     }
 
     if (matchesOf(node, mark)) {
-      return true;
+      return node;
     }
 
     if (followed(node)) {
@@ -7889,8 +7891,33 @@ const looksDisabled = (el: Element): boolean => {
     node = parentOf(node);
   }
 
-  return looksOff(el, HELD);
+  return null;
 };
+
+const TAKES_PRESS =
+  'a[href], button, input, label, select, summary, textarea, [tabindex]:not([tabindex^="-"])';
+
+const takesPress = (el: Element): boolean =>
+  matchesOf(el, TAKES_PRESS) || WIDGET_ROLES.has(roleOf(el));
+
+const offHost = (el: Element): Element | null => {
+  const off = disabledAt(el);
+
+  for (
+    let at: Element | null = off === null ? null : el;
+    at !== null && at !== off;
+    at = parentOf(at)
+  ) {
+    if (takesPress(at)) {
+      return at;
+    }
+  }
+
+  return off;
+};
+
+const looksDisabled = (el: Element): boolean =>
+  disabledAt(el) !== null || looksOff(el, HELD);
 
 const shown = (el: Element, text: TextBox): DOMRect | null => {
   const rect = boxOf(text);
@@ -19686,6 +19713,12 @@ const oncePerCause = (
     return leadsSentence(el, reason, ctx) ? found : null;
   }
 
+  const off = reason === DISABLED_REASON ? offHost(el) : null;
+
+  if (off !== null) {
+    return leadsAmong(el, { host: off, kind: "disabled" }, ctx) ? found : null;
+  }
+
   const host = fadeHost(el, reason, ctx);
 
   if (host !== null) {
@@ -19767,6 +19800,44 @@ const watchGrounds = (el: Element, ctx: RuleContext): void => {
   }
 };
 
+const seenAtRest = (el: Element, turn: Element, sample: Sample): boolean => {
+  const { height, left, top, width } = wordsRect(el);
+
+  HELD.set(turn, 1);
+
+  try {
+    return (
+      !inkless(sample) &&
+      !vanished(el) &&
+      !cutAway(el) &&
+      restsOf(turn).some(
+        ({ x, y }) =>
+          reachStop(el, new DOMRect(left + x, top + y, width, height)) === null
+      )
+    );
+  } finally {
+    HELD.clear();
+  }
+};
+
+const inTurn = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  const turn = turnOf(el, ctx);
+
+  if (turn === null || flatClosestOf(el, SILENT) !== null) {
+    return found;
+  }
+
+  const sample = sampleOf(el, ctx);
+
+  return sample !== null && (found !== null || seenAtRest(el, turn, sample))
+    ? unknownReview(COVERED_REASON, needOf(sample, ctx), sample)
+    : null;
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const at = performance.now();
 
@@ -19801,7 +19872,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const layers = [...LAST.rovers, ...roves];
   const judged = steadied(el, staged, { key, layers, pending }, ctx);
 
-  return oncePerCause(el, untilSeen(el, judged, ctx), ctx);
+  return oncePerCause(el, inTurn(el, untilSeen(el, judged, ctx), ctx), ctx);
 };
 
 const measured = (issue: Issue): boolean =>

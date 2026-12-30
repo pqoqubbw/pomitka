@@ -18,6 +18,7 @@ import { isRendered, STYLE_VISIBLE, styleOf, tagOf, textOf } from "../core/dom";
 import {
   attrOf,
   closestOf,
+  closestUp,
   controlsOf,
   hasAttrOf,
   hasClobberedForm,
@@ -1526,6 +1527,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
       if (owner instanceof HTMLLabelElement && owner.control) {
         markShallow(owner.control);
+      }
+
+      if (owner === el) {
+        markShallow(closestUp(el, NAME_OWNERS));
       }
     }
 

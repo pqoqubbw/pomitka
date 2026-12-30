@@ -55,6 +55,10 @@ import type {
 
 const RULE_ID = "name";
 
+const ICON_ONLY = /^\s*\p{Co}\s*\p{Co}?\s*$/u;
+
+const APPLE_LOGO = "\u{F8FF}";
+
 const LABELED_ROLES: ReadonlySet<string> = new Set([
   "textbox",
   "combobox",
@@ -426,12 +430,18 @@ const fillsLater = (leaf: Element, el: Element): boolean =>
   !leaf.getAttributeNames().some((name) => BACKGROUND_NAME.test(name)) &&
   paintsNothing(leaf);
 
-const holdsOnlyLazySlots = (el: Element): boolean => {
-  const leaves = [...el.querySelectorAll("*")].filter(
+const leavesOf = (el: Element): Element[] =>
+  [...el.querySelectorAll("*")].filter(
     (node) =>
       !matchesOf(node, UNSEEN) &&
       [...node.children].every((child) => matchesOf(child, UNSEEN))
   );
+
+const holdsLazySlot = (el: Element): boolean =>
+  leavesOf(el).some((leaf) => fillsLater(leaf, el));
+
+const holdsOnlyLazySlots = (el: Element): boolean => {
+  const leaves = leavesOf(el);
 
   return leaves.length > 0 && leaves.every((leaf) => fillsLater(leaf, el));
 };
@@ -511,6 +521,43 @@ const unnamed = (
     : asked(role, reason);
 };
 
+const saysNothing = (name: string): boolean =>
+  ICON_ONLY.test(name) && !name.includes(APPLE_LOGO);
+
+const isDescribed = (el: Element): boolean =>
+  filled(el, "aria-describedby") ||
+  filled(el, "aria-description") ||
+  el.querySelector("[title]") !== null;
+
+const speaks = (el: Element): boolean =>
+  hasOwnText(el) && !ICON_ONLY.test(el.textContent ?? "");
+
+const glyphNamed = (
+  el: Element,
+  role: string,
+  named: ReturnType<typeof accessibleName>,
+  ctx: RuleContext
+): Finding | null => {
+  if (!GLYPHS.test(named.name) && !namedByGlyph(el, named.name, ctx)) {
+    return null;
+  }
+
+  const picture = pictureIn(el);
+
+  if (picture !== null) {
+    return picture === "loading" ? null : picture;
+  }
+
+  return saysNothing(named.name) &&
+    NAME_FROM_CONTENT.has(roleOf(el)) &&
+    !isDescribed(el) &&
+    !isInvisible(el) &&
+    !holdsLazySlot(el) &&
+    doubtOf(el, role, named) === null
+    ? { data: { glyph: "yes", role }, rule: RULE_ID, tier: "certain" }
+    : asked(role, GLYPH_REASON);
+};
+
 const isClosedDialog = (
   el: Element,
   role: string,
@@ -557,7 +604,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
   if (
     (el.localName === "button" || matchesOf(el, "a[href]")) &&
     NAME_FROM_CONTENT.has(role) &&
-    hasOwnText(el) &&
+    speaks(el) &&
     !hasAttrOf(el, "aria-labelledby")
   ) {
     return null;
@@ -574,10 +621,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
   const named = accessibleName(el);
 
   if (named.name !== "") {
-    return (GLYPHS.test(named.name) || namedByGlyph(el, named.name, ctx)) &&
-      !OPTIONAL_ROLES.has(role)
-      ? asked(role, GLYPH_REASON)
-      : null;
+    return OPTIONAL_ROLES.has(role) ? null : glyphNamed(el, role, named, ctx);
   }
 
   if (isInvisible(el) && !showsLater(el)) {
@@ -588,7 +632,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
 };
 
 const headline = (issue: Issue): string =>
-  issue.reason === GLYPH_REASON
+  issue.reason === GLYPH_REASON || issue.data?.glyph === "yes"
     ? "named only by an icon font character"
     : "no accessible name";
 
@@ -635,6 +679,10 @@ const certainLine = (issue: Issue): string => {
     return href === "" || leads.length > LINE_MAX
       ? `${area} is read as just “link”`
       : leads;
+  }
+
+  if (issue.data?.glyph === "yes") {
+    return GLYPH_LINE;
   }
 
   if (takesLabel(issue) && issue.el.id === "") {

@@ -294,6 +294,26 @@ const LANDMARK_SCOPES = "article, aside, main, nav, section";
 
 const ASIDE_SCOPES = "article, aside, nav, section";
 
+const WIDGET_ROLES: ReadonlySet<string> = new Set([
+  "button",
+  "checkbox",
+  "combobox",
+  "gridcell",
+  "link",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "radio",
+  "searchbox",
+  "slider",
+  "spinbutton",
+  "switch",
+  "tab",
+  "textbox",
+  "treeitem",
+]);
+
 const FIELD_INPUTS: ReadonlySet<string> = new Set(
   "color date datetime-local file month password time week".split(" ")
 );
@@ -829,4 +849,5 @@ export {
   isValidRole,
   isValidValue,
   roleOf,
+  WIDGET_ROLES,
 };

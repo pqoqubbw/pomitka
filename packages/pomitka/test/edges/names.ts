@@ -525,8 +525,45 @@ const NAME: EdgeCase[] = [
   edge(
     "postgresql.org search button with an icon font glyph",
     '<style>.fa-search::before{content:"\\f002"}</style><button id="a" type="submit"><i class="fa-search"></i></button><button id="b" type="submit"><i class="fa-search"></i> Search</button>',
-    { "#a": "review", "#b": "none" },
-    "the name is one private use character"
+    { "#a": "certain", "#b": "none" },
+    "the name is one private use character. WCAG 2.2 defines a name as text and text as something in human language"
+  ),
+  edge(
+    "icon font buttons that may still say something",
+    '<style>.i::before{content:"\\f002"}.apple::before{content:"\\f8ff"}.alt::before{content:"\\f002" / "Search"}.many::before{content:"\\e001\\e002\\e003"}</style><button id="a" title="Search"><i class="i"></i></button><button id="b" aria-describedby="t"><i class="i"></i></button><span id="t">Search</span><button id="c"><i class="i" title="Search"></i></button><button id="d"><i class="apple"></i></button><button id="e"><i class="alt"></i></button><button id="f"><i class="many"></i></button>',
+    {
+      "#a": "review",
+      "#b": "review",
+      "#c": "review",
+      "#d": "review",
+      "#e": "none",
+      "#f": "review",
+    },
+    "a title or a description is announced, VoiceOver reads U+F8FF as Apple, and longer runs may be a script set in private use characters"
+  ),
+  edge(
+    "fields labeled by an icon that also have a title or a placeholder",
+    '<style>.i::before{content:"\\f002"}</style><label for="a"><i class="i"></i></label><input id="a" type="search" placeholder="Search products"><label for="b"><i class="i"></i></label><input id="b" title="Search"><label for="c"><i class="i"></i></label><select id="c" title="Currency"><option>EUR</option></select>',
+    { "#a": "review", "#b": "review", "#c": "review" },
+    "browsers expose the title as a description and may read the placeholder"
+  ),
+  edge(
+    "links with an icon font glyph beside a picture that has not loaded",
+    '<style>.i::before{content:"\\e001"}</style><a id="a" href="/v"><img alt="Film trailer" loading="lazy" style="visibility:hidden"><i class="i"></i></a><a id="b" href="/w"><div class="lazy" style="width:100px;height:50px"></div><i class="i"></i></a>',
+    { "#a": "review", "#b": "review" },
+    "the picture may name the link once it arrives"
+  ),
+  edge(
+    "private use character written straight into the button",
+    '<button id="a">&#xf002;</button><a id="b" href="/x">&#xf002;</a><button id="c">&#xf002; Search</button><button id="d">&#xf002;<span>Search</span></button><a id="e" href="/y">&#xf002;<img alt="Search" src="x.png"></a>',
+    {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+    },
+    "the same glyph says the same nothing as one drawn by a stylesheet"
   ),
   edge(
     "primeng.dev dialog host that is empty while the dialog is closed",
@@ -2092,8 +2129,26 @@ const NESTED: EdgeCase[] = [
   edge(
     "inner tabindex -1",
     '<a id="a" href="/"><span tabindex="-1">x</span></a>',
-    { "#a": "safe" },
-    "ACT 307n5z passed: not in sequential focus order"
+    { "#a": "none" },
+    "ACT 307n5z passed: not in sequential focus order, and the span is no control"
+  ),
+  edge(
+    "lampe.de scroll row and haaretz.co.il icon kept out of the tab order",
+    '<a id="a" href="/lamp"><div tabindex="-1" style="display:flex;overflow-x:auto;width:80px"><img alt="Lamp" src="x.png"></div></a><button id="b" aria-label="Close"><svg role="img" aria-hidden="true" tabindex="-1" width="9" height="9"><circle r="3"/></svg></button>',
+    { "#a": "none", "#b": "none" },
+    "tabindex=-1 takes the scroll row out of the tab order, and nothing in it is a control"
+  ),
+  edge(
+    "controls kept out of the tab order",
+    '<a id="a" href="/x">Lamp <span role="button" tabindex="-1">Save</span></a><a id="b" href="/y">Shoe <button tabindex="-1">Save</button></a><a id="c" href="/z">Hat <span role="option" tabindex="-1">Red</span></a>',
+    { "#a": "review", "#b": "review", "#c": "review" },
+    "a role or a native button still makes the inner element a control"
+  ),
+  edge(
+    "players and lists kept out of the tab order",
+    '<a id="a" href="/x"><video controls tabindex="-1" width="80" height="40"></video></a><a id="b" href="/y">Size <span role="listbox" tabindex="-1">M</span></a><a id="c" href="/z"><video tabindex="-1" width="80" height="40"></video></a>',
+    { "#a": "review", "#b": "review", "#c": "none" },
+    "HTML treats a player with controls as interactive, and a listbox takes keys"
   ),
   edge(
     "hidden outer",
