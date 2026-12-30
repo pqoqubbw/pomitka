@@ -2800,6 +2800,15 @@ const WRAPPED: readonly EdgeCase[] = [
     name: "checkbox drawn by a faint line whose dash is half out",
     why: "a part of the line shows at 1.18:1",
   },
+  {
+    expect: { "#t": "certain" },
+    html: quasar("", {
+      ink: "#ddd",
+      line: "stroke-dasharray:33;stroke-dashoffset:100%",
+    }),
+    name: "checkbox drawn by a faint line shifted by a share of its drawing",
+    why: "100% is 24 units here, so 9 units of the dash still show",
+  },
 ];
 
 const onCode = (
