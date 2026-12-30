@@ -93,6 +93,7 @@ import {
 } from "./pulse";
 import { outgrown, skippedIn } from "./skipped";
 import { snows } from "./snow";
+import { scalesPaint, wakeOnSwell } from "./swelling";
 import { SVG_NS } from "./text";
 import { planeOf, steadyBox } from "./tilt";
 
@@ -7016,6 +7017,8 @@ const stopsTaps = (el: Element, ctx: RuleContext): boolean => {
   );
 };
 
+const PAINT_HELD = /content|paint|strict/u;
+
 const shutsTaps = (layer: Element, ctx: RuleContext): boolean => {
   const inside = layer.querySelectorAll("*");
 
@@ -7030,8 +7033,12 @@ const shutsTaps = (layer: Element, ctx: RuleContext): boolean => {
 
           return (
             s.clipPath === "none" &&
+            s.getPropertyValue("clip") === "auto" &&
             (at === el ||
-              (s.overflowX === "visible" && s.overflowY === "visible") ||
+              (s.overflowX === "visible" &&
+                s.overflowY === "visible" &&
+                !PAINT_HELD.test(s.contain) &&
+                s.contentVisibility !== "auto") ||
               coversView(at.getBoundingClientRect(), ctx))
           );
         })
@@ -8364,7 +8371,13 @@ const underOthers = (
       ctx,
       [],
       false,
-      harmless,
+      (node, style, ...rest) => {
+        if (scalesPaint(style)) {
+          wakeOnSwell(node, el, ctx);
+        }
+
+        return harmless(node, style, ...rest);
+      },
       rooted,
       inner,
       spread,

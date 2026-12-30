@@ -92,6 +92,26 @@ describe("small targets behind a scrim", () => {
     }
   );
 
+  it.each([
+    [
+      "a strip that contains its paint",
+      '<div style="height: 30px; margin-top: 300px; contain: paint"><div style="height: 200vh; margin-top: -300px; pointer-events: auto">Sizes</div></div>',
+    ],
+    [
+      "a clip rectangle",
+      '<div style="position: absolute; inset: 0; clip: rect(300px, 800px, 600px, 0); pointer-events: auto">Sizes</div>',
+    ],
+  ])(
+    "asks about small buttons beside a layer cut by %s",
+    async (_name, layer) => {
+      document.body.innerHTML = `${PAGE}<div style="${SCRIM}; pointer-events: none">${layer}</div>`;
+      expectAll(".dots", "target:review");
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("waits behind a shade inside a wrapper that lets clicks through", async () => {
     document.body.innerHTML = `${PAGE}<div style="position: fixed; inset: 0; pointer-events: none"><div style="${SCRIM}; position: absolute; pointer-events: auto"></div></div>`;
     engine = await audit("aa", [target]);

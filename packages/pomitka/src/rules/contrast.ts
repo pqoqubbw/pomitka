@@ -341,6 +341,7 @@ import type { Suggestion } from "../core/suggest";
 import { svgBudget, svgInk } from "../core/svg-ink";
 import type { Budget, SvgInk } from "../core/svg-ink";
 import { movedReach, partsStir } from "../core/svg-moves";
+import { scalesPaint, wakeOnSwell } from "../core/swelling";
 import { capitalize, SVG_NS } from "../core/text";
 import {
   cornersOf,
@@ -19463,8 +19464,38 @@ const tookBack = (
   );
 };
 
+const newScaled = (): Map<Element, readonly Element[]> => new Map();
+
+const scaledUnder = (el: Element, ctx: RuleContext): readonly Element[] => {
+  const known = ctx.slice("contrast:scaled", newScaled);
+  const seen = known.get(el);
+
+  if (seen !== undefined) {
+    return seen;
+  }
+
+  const above = flatParentOf(el);
+  const higher = above === null ? [] : scaledUnder(above, ctx);
+  const { bg, contents, image, look, style } = readLayer(el, ctx);
+  const grounds = !contents && bg.a === 1 && image === null ? [] : higher;
+  const found =
+    (image !== null && scalesPaint(style)) ||
+    (look !== null &&
+      PSEUDOS.some((pseudo) => scalesPaint(getComputedStyle(el, pseudo))))
+      ? [onCanvas(el, ctx) ? DOC.documentElement(document) : el, ...grounds]
+      : grounds;
+
+  known.set(el, found);
+
+  return found;
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const at = performance.now();
+
+  for (const ground of scaledUnder(el, ctx)) {
+    wakeOnSwell(ground, el, ctx);
+  }
 
   LAST.held = false;
   LAST.painted = false;

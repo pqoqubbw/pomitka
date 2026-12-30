@@ -279,6 +279,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Text beside a `::before` or `::after` that sits in its own named grid column gets a verdict instead of a contrast question.
 - An icon that a script keeps slightly see-through is judged when it fails, or passes, at that opacity and at full opacity alike.
 - Links inside a `tabpanel` that is nested in its `role="tab"` element are no longer reported as sitting inside a larger target.
+- `contrast` and `non-text-contrast` check text and icons over a gradient again when the box that holds the gradient grows, for example when a page loads more content. Such a finding used to stay on the page after the color under the text had changed, and a new failure went unnoticed.
 
 ## 0.0.4 (2026-12-26)
 

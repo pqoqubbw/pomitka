@@ -150,6 +150,7 @@ import { everlasting, keysIn, pulsesOf } from "./pulse";
 import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
 import { partReach } from "./svg-ink";
+import { scalesPaint, wakeOnSwell } from "./swelling";
 import { SVG_NS, HTML_NS } from "./text";
 import { ownLinear, planeOf } from "./tilt";
 import { withoutUnderlines } from "./underline";
@@ -6185,6 +6186,11 @@ const columnUnder = ({ el, style }: Node, scene: Scene): string[] => {
 
 const skinOf = (node: Node, facts: Facts, scene: Scene): string[] => {
   const { style } = node;
+
+  if (!node.bare && scalesPaint(style)) {
+    wakeOnSwell(node.el, scene.el, scene.ctx);
+  }
+
   const decl = [
     ...layersOf(
       node,
@@ -9172,11 +9178,21 @@ const flatCanvas = (tones: Bound, facts: Facts): string => {
   return `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:var(--h${facts.hazes.length - 1})"></div>`;
 };
 
-const SEATS = new WeakMap<Element, { at: string; moved: boolean }>();
+const SEATS = new WeakMap<
+  Element,
+  { at: string; moved: boolean; view: string }
+>();
 
 const roamed = ({ el, style }: Node): boolean => {
   const at = style.backgroundPosition;
-  const seen = SEATS.get(el) ?? { at, moved: false };
+  const { height, width } = viewOf();
+  const view = `${width} ${height}`;
+  const seen = SEATS.get(el) ?? { at, moved: false, view };
+
+  if (seen.view !== view) {
+    seen.at = at;
+    seen.view = view;
+  }
 
   seen.moved ||= seen.at !== at;
   SEATS.set(el, seen);
@@ -9608,6 +9624,10 @@ const keepsIn = (el: Element): boolean => {
     !((leadingNumber(style.webkitTextStrokeWidth) || 0) > 0) &&
     ["", "none"].includes(style.getPropertyValue(REFLECT)) &&
     !(tagOf(el) === "svg" && style.overflowX === "visible") &&
+    !(style.objectFit !== "fill" && style.overflowX === "visible") &&
+    !["::first-line", "::first-letter"].some((part) =>
+      visibleShadow(getComputedStyle(el, part).textShadow)
+    ) &&
     playingOn(el).length === 0
   );
 };

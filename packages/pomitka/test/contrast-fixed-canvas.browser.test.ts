@@ -96,6 +96,20 @@ describe("text over a page background fixed to the viewport", () => {
     }
   );
 
+  it.runIf(REPLAYS).each(["::first-line", "::first-letter"])(
+    "asks about a glass chip whose words the %s shadow of the next chip reaches",
+    async (part) => {
+      paint(GLOW, "rgb(55 75 96)");
+      document.body.innerHTML = `<style>.n${part} { text-shadow: -62px 0 0 }</style><div style="display: flex; gap: 8px; padding: 30px"><span style="${CHIP}" data-expect="contrast:review">Text</span><p class="n" style="margin: 0; ${CHIP}; ${SOFT}">Image</p></div>`;
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect(
+        mismatches(engine, "aa").filter((line) => line.includes("Text"))
+      ).toStrictEqual([]);
+    }
+  );
+
   it.runIf(REPLAYS).each([
     ["its parent slides", "", "animation: slide 1s linear infinite alternate"],
     ["it casts a text shadow", "text-shadow: -62px 0 0", ""],
