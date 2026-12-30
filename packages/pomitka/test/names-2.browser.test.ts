@@ -538,6 +538,26 @@ describe("names, labels, links, frames and orientation", () => {
 
   it.each([
     [
+      "the page's main part (doctoralia.cl)",
+      "main",
+      "container no-breadcrumbs",
+    ],
+    ["a wrapper of the page's main part", "div", "page page-breadcrumb"],
+    ["a section told to show one", "section", "faq with-breadcrumbs"],
+  ])(
+    "checks links in text while the class of %s mentions a breadcrumb",
+    async (_, tag, classes) => {
+      const inner = tag === "div" ? "main" : "div";
+
+      document.body.innerHTML = `<style>.links a { color: #014237; text-decoration: none }</style><${tag} class="${classes}" style="background: #fff; color: #191818"><${inner} class="links"><p>Read the <a href="#terms" data-expect="link-in-text:certain">terms of use</a> before you write to us.</p><div class="breadcrumbs"><a href="#home">Home</a> then the terms</div></${inner}></${tag}>`;
+
+      engine = await audit("aa", [linkInText]);
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    [
       "a dark layer lies under",
       "background: #102030",
       "color: #aebccc",
