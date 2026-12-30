@@ -295,8 +295,32 @@ const gapOf = (a: Box, b: Box): number =>
     b.top - a.bottom
   );
 
+const LIFTED: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const FILL_SLACK = 2;
+
+const fillsFrame = (picture: Element): boolean => {
+  const frame = picture instanceof HTMLElement ? picture.offsetParent : null;
+
+  if (frame === null || frame === picture.ownerDocument.body) {
+    return false;
+  }
+
+  const outer = frame.getBoundingClientRect();
+  const inner = picture.getBoundingClientRect();
+
+  return (
+    Math.abs(outer.width - inner.width) <= FILL_SLACK &&
+    Math.abs(outer.height - inner.height) <= FILL_SLACK
+  );
+};
+
+const popsUp = (picture: Element): boolean =>
+  LIFTED.has(getComputedStyle(picture).position) && !fillsFrame(picture);
+
 const belongs = (content: Element, trigger: Element): boolean =>
-  !matchesOf(content, "img, label") &&
+  !matchesOf(content, "label") &&
+  (!matchesOf(content, "img") || popsUp(content)) &&
   speaks(content) &&
   gapOf(boxOf(content), trigger.getBoundingClientRect()) <= NEAR;
 
@@ -572,8 +596,6 @@ const watch = (ctx: LiveContext): (() => void) => {
     if (
       !content ||
       holdsPage(current.trigger) ||
-      wraps(current.trigger) ||
-      isAriaHidden(current.trigger) ||
       shown.has(content) ||
       ctx.isOwn(content) ||
       content.contains(current.trigger) ||
@@ -588,7 +610,12 @@ const watch = (ctx: LiveContext): (() => void) => {
     const tooltip =
       matchesOf(content, TOOLTIP) || content.querySelector(TOOLTIP) !== null;
 
-    if (!tooltip && current.trigger.contains(content)) {
+    if (
+      !tooltip &&
+      (current.trigger.contains(content) ||
+        wraps(current.trigger) ||
+        isAriaHidden(current.trigger))
+    ) {
       pending.delete(node);
 
       return;

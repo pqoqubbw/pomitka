@@ -291,9 +291,24 @@ const drawnBar = (el: Element): boolean =>
   FLOATS.has(getComputedStyle(el).position) &&
   !NON_SPACE.test(el.textContent ?? "");
 
+const alike = (one: number, other: number): boolean =>
+  one >= other / 2 && one <= other + SLACK;
+
+const barsBeside = (el: Element): Element[] => {
+  const box = el.getBoundingClientRect();
+
+  return [...(parentOf(el)?.children ?? [])].filter((near) => {
+    const { height, width } = near.getBoundingClientRect();
+
+    return (
+      near !== el && (alike(height, box.height) || alike(width, box.width))
+    );
+  });
+};
+
 const scrolledByScript = (el: Element): boolean =>
-  [...(parentOf(el)?.children ?? []), ...el.children].some(
-    (near) => near !== el && near.matches(DRAWN_BAR) && drawnBar(near)
+  [...barsBeside(el), ...el.children].some(
+    (near) => near.matches(DRAWN_BAR) && drawnBar(near)
   );
 
 const tiny = (el: Element, style: CSSStyleDeclaration): boolean =>

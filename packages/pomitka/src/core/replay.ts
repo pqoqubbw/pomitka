@@ -8124,6 +8124,7 @@ const wallpaperIn = (
     dig.glass !== null ||
     node.namespaceURI === SVG_NS ||
     !RISING.has(mode) ||
+    (mode !== "normal" && !hosts.some(raised) && hosts.some(isolates)) ||
     boxedPseudo(node, scene.ctx, true) ||
     !hosts.every(plainHost)
   ) {

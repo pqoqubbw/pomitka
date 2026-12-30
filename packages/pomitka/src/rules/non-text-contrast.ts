@@ -4166,22 +4166,54 @@ const skinOf = (visual: Element, ctx: RuleContext): Element | null => {
 
 const UNCUT_PATHS = new Set(["none", "inset(0px)"]);
 
+const holdsAll = (outer: DOMRect, inner: DOMRect): boolean =>
+  holdsBox(outer, inner) &&
+  inner.top >= outer.top - HOLD_SLACK &&
+  inner.bottom <= outer.bottom + HOLD_SLACK;
+
+const uncut = ({ clipPath, maskImage }: CSSStyleDeclaration): boolean =>
+  UNCUT_PATHS.has(clipPath) && ["", "none"].includes(maskImage);
+
+const showsShapes = (mark: Element): boolean => {
+  const box = mark.getBoundingClientRect();
+
+  return [...mark.querySelectorAll("*")].every(
+    (part) =>
+      uncut(getComputedStyle(part)) &&
+      (!(part instanceof SVGGeometryElement) ||
+        holdsAll(box, part.getBoundingClientRect()))
+  );
+};
+
 const showsWhole = (mark: Element, stop: Element): boolean => {
   const rect = mark.getBoundingClientRect();
 
-  return [mark, ...ancestry(mark, stop)].every((at) => {
-    const style = getComputedStyle(at);
+  return (
+    showsShapes(mark) &&
+    [...ancestry(mark, stop), stop].every((at) => {
+      const style = getComputedStyle(at);
 
-    return (
-      UNCUT_PATHS.has(style.clipPath) &&
-      ["", "none"].includes(style.maskImage) &&
-      Number(style.opacity) === 1 &&
-      (style.overflowX === "visible" ||
-        at === mark ||
-        holdsBox(at.getBoundingClientRect(), rect))
-    );
-  });
+      return (
+        uncut(style) &&
+        Number(style.opacity) === 1 &&
+        (style.overflowX === "visible" ||
+          at === mark ||
+          holdsAll(at.getBoundingClientRect(), rect))
+      );
+    })
+  );
 };
+
+const paintedOver = (mark: Element, visual: Element): boolean =>
+  paintsPseudo(visual) ||
+  [...visual.querySelectorAll("*")].some(
+    (part) =>
+      !part.contains(mark) &&
+      !mark.contains(part) &&
+      !isInvisible(part) &&
+      (paintsSomething(part) || paintsPseudo(part)) &&
+      !paintsBefore(part, mark)
+  );
 
 const graphicsIn = (content: Content): readonly Graphic[] => {
   if (content.kind === "many") {
@@ -4203,6 +4235,7 @@ const markClears = (
     top === undefined ||
     top.pseudo !== null ||
     !showsWhole(top.el, visual) ||
+    paintedOver(top.el, visual) ||
     graphics.some(
       ({ el, pseudo }) =>
         el !== top.el && (pseudo !== null || !paintsBefore(el, top.el))
@@ -4416,22 +4449,20 @@ const sharesSpot = (
   ctx: RuleContext
 ): boolean => {
   const group = radiosNamed(ctx).get(input.name) ?? [];
-  const at = group.indexOf(input);
   const box = visual.getBoundingClientRect();
 
-  return (
-    at !== -1 &&
-    group.slice(at + 1).some((other) => {
-      const drawn = other.form === input.form ? standInOf(other) : null;
+  return group.some((other) => {
+    const drawn =
+      other !== input && other.form === input.form ? standInOf(other) : null;
 
-      return (
-        drawn !== null &&
-        drawn !== visual &&
-        !isInvisible(drawn) &&
-        sameSpot(drawn.getBoundingClientRect(), box)
-      );
-    })
-  );
+    return (
+      drawn !== null &&
+      drawn !== visual &&
+      !isInvisible(drawn) &&
+      sameSpot(drawn.getBoundingClientRect(), box) &&
+      paintsBefore(visual, drawn)
+    );
+  });
 };
 
 const nativeChoice = (el: HTMLInputElement, ctx: RuleContext) => {

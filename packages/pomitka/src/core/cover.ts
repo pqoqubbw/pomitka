@@ -7899,6 +7899,11 @@ const passesOn = (
   );
 };
 
+const bringsIn = (
+  { end, from, room }: Way,
+  port: readonly [number, number]
+): boolean => from + room[1] >= port[0] && end + room[0] <= port[1];
+
 const roomsOf = (chain: readonly Element[], ctx: RuleContext): Room[] =>
   chain.map((scroller) => {
     const { overflowX, overflowY } = getComputedStyle(scroller);
@@ -7939,16 +7944,7 @@ const scrollsClear = (
   const s = getComputedStyle(scroller);
   const boxes = [room, ...rooms].map(({ box }) => box);
   const cover = node.getBoundingClientRect();
-  const x: Way = {
-    end: text.right,
-    from: text.left,
-    room: room.x,
-  };
-  const y: Way = {
-    end: text.bottom,
-    from: text.top,
-    room: room.y,
-  };
+  const lines = textRects(el);
   const across = [
     Math.max(...boxes.map((box) => box.left)),
     Math.min(...boxes.map((box) => box.right)),
@@ -7961,10 +7957,17 @@ const scrollsClear = (
   return (
     !flipsDown(s) &&
     !s.scrollSnapType.includes("mandatory") &&
-    standsIn(x.room, x, across) !== null &&
-    standsIn(y.room, y, down) !== null &&
-    (passesOn(x, across, [cover.left, cover.right]) ||
-      passesOn(y, down, [cover.top, cover.bottom])) &&
+    (lines.length === 0 ? [text] : lines).every((line) => {
+      const x: Way = { end: line.right, from: line.left, room: room.x };
+      const y: Way = { end: line.bottom, from: line.top, room: room.y };
+
+      return (
+        bringsIn(x, across) &&
+        standsIn(y.room, y, down) !== null &&
+        (passesOn(x, across, [cover.left, cover.right]) ||
+          passesOn(y, down, [cover.top, cover.bottom]))
+      );
+    }) &&
     paintsAbove(node, el) &&
     still(node, index)
   );

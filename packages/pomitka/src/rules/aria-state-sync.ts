@@ -118,10 +118,19 @@ const signatureOf = (el: Element): string => {
   ].join("|");
 };
 
-const saysNow = (el: Element): boolean =>
-  (attrOf(el, "aria-valuetext")?.match(NUMBERS) ?? [])
-    .map(Number)
-    .includes(Number(attrOf(el, "aria-valuenow") ?? Number.NaN));
+const numbersIn = (text: string | null): number[] =>
+  (text?.match(NUMBERS) ?? []).map(Number);
+
+const saysNow = (el: Element, before: string | null): boolean => {
+  const now = Number(attrOf(el, "aria-valuenow") ?? Number.NaN);
+  const told = numbersIn(attrOf(el, "aria-valuetext"));
+  const old = numbersIn(before);
+
+  return (
+    told.includes(now) &&
+    !old.some((number, at) => number === now && told[at] !== now)
+  );
+};
 
 const boxOf = (el: Element): string => {
   const parent = parentOf(el);
@@ -201,7 +210,7 @@ const movedOn = (el: Element, before: Look, look: Look): boolean => {
   const retold = look.valuetext !== before.valuetext;
 
   return retold
-    ? !saysNow(el)
+    ? !saysNow(el, before.valuetext)
     : (el instanceof HTMLInputElement && look.value !== before.value) ||
         (look.box !== "" && look.box !== before.box);
 };

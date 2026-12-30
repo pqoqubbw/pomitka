@@ -22,6 +22,9 @@ const block = (line: string, button: string, more = "overflow: auto"): string =>
 
 const TOKENS = token("", 200) + token("", 160) + token(FAIL, 160, "#999");
 
+const long = (_: unknown, line: number): string =>
+  `<span data-expect="${line === 0 ? ASK : ""}" style="color: #032f62">${"const value = load(input); ".repeat(4)}</span>\n`;
+
 describe("code that scrolls under a copy button", () => {
   let engine: Engine | null = null;
 
@@ -75,6 +78,25 @@ describe("code that scrolls under a copy button", () => {
       )
       .replace("</pre></div>", "</pre></div></div>");
 
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    [0, 0],
+    [250, 0],
+    [420, 30],
+    [0, 400],
+    [1000, 1000],
+  ])("asks about the same long lines from offset %i, %i", async (x, y) => {
+    document.body.innerHTML = block(
+      Array.from({ length: 20 }, long).join(""),
+      "width: 40px"
+    );
+
+    document.querySelector("pre")?.parentElement?.scrollTo(x, y);
     engine = await audit("aa", [contrast]);
     await settle(engine);
 

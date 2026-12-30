@@ -238,6 +238,12 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "review" },
+    html: `<div style="position: relative; height: 300px"><div id="a" style="${FIXED}">${LONG}</div><div class="ps__rail-y" style="position: absolute; top: 0; right: 0; width: 8px; height: 300px"></div></div>`,
+    name: "cut heading at the top of a list a script scrolls",
+    why: "the scrollbar is as tall as the list and moves the list, not the text inside the heading",
+  },
+  {
+    expect: { "#a": "review" },
     html: `<div><div id="a" class="scrollbar-none" style="${FIXED}"><p class="scrollbar-none" style="margin: 0">${LONG}</p></div><p class="scrollbar-none">Next</p></div>`,
     name: "class that only hides scrollbars",
     why: "nothing scrolls the cut text",

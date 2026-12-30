@@ -46,6 +46,10 @@ describe("target size of stretched links", () => {
       "asks when a turned pseudo-element may reach past the button",
       '<style>.dot::after { content: ""; position: absolute; inset: -20px; transform: rotate(10deg) }</style><button class="dot" data-expect="target:review" aria-label="Mute" style="position: relative; width: 12px; height: 12px; border: 0; padding: 0"></button><button aria-label="Play" style="width: 30px; height: 30px; border: 0; padding: 0"></button>',
     ],
+    [
+      "asks about small buttons whose stretched areas cover each other",
+      `<style>.grow { position: relative; display: block; width: 16px; height: 16px; margin: 0 0 4px 40px; border: 0; padding: 0 } .grow::after { content: ""; position: absolute; inset: -4px }</style>${["Bold", "Italic", "Strike"].map((label) => `<button class="grow" aria-label="${label}" ${AROUND}></button>`).join("")}`,
+    ],
   ])("%s", async (_name, html) => {
     document.body.innerHTML = STYLES + html;
     engine = await audit("aa", [target]);

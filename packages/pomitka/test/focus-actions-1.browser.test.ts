@@ -126,11 +126,13 @@ describe("live action checks", () => {
         </div>
         <section style="position: fixed; top: 300px; left: 0; width: 240px"><button id="apply" onclick="const t = document.createElement('p'); t.dataset.expect = 'status-message:review'; t.textContent = 'coupon applied'; this.parentElement.append(t)">Apply</button></section>
         <aside style="position: fixed; top: 100px; left: 0"><button id="next" onclick="document.querySelector('#body').innerHTML = '<p>Second chapter</p>'">Next</button></aside>
-        <div style="position: fixed; top: 100px; left: 200px; right: 0; bottom: 0"><h1>Guide</h1><div id="body"></div></div>`,
+        <div style="position: fixed; top: 100px; left: 200px; right: 0; bottom: 0"><h1>Guide</h1><div id="body"></div></div>
+        <div id="toaster" style="position: fixed; inset: 0; pointer-events: none"></div>
+        <button id="send" style="position: fixed; top: 400px; left: 0" onclick="const t = document.createElement('div'); t.dataset.expect = 'status-message:review'; t.textContent = 'message sent'; document.querySelector('#toaster').append(t)">Send</button>`,
           [statusMessage]
         );
 
-        await clickAll(["#tab", "#copy", "#save", "#apply", "#next"]);
+        await clickAll(["#tab", "#copy", "#save", "#apply", "#next", "#send"]);
         await current.flushNow();
 
         await expect

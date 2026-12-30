@@ -124,6 +124,38 @@ describe("live action checks", () => {
       LONG
     );
 
+    it.each([
+      [
+        "a player whose minutes hold the same number",
+        "0",
+        "0:00 of 3:20",
+        "0:05 of 3:20",
+      ],
+      [
+        "a rating whose limit is the same number",
+        "5",
+        "5 of 5 stars",
+        "4 of 5 stars",
+      ],
+    ])(
+      "asks about %s",
+      async (_name, now, before, after) => {
+        const current = await run(
+          `<div id="at" role="slider" tabindex="0" aria-label="at" aria-valuemin="0" aria-valuemax="200" aria-valuenow="${now}" aria-valuetext="${before}" onkeydown="if (event.key === 'ArrowUp') this.setAttribute('aria-valuetext', '${after}')" data-expect="aria-state-sync:review">at</div>`,
+          [ariaStateSync]
+        );
+
+        element("#at").focus();
+        await userEvent.keyboard("{ArrowUp}");
+        await acted();
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+      },
+      LONG
+    );
+
     it(
       "stays quiet on widgets that keep their state in step",
       async () => {

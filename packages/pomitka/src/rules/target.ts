@@ -1976,6 +1976,27 @@ const spreadsOver = (el: Element, limit: number): boolean =>
       holdsArea(area, areaOf(el))
   );
 
+const leavesRoom = (area: Box, taken: Box, limit: number): boolean => {
+  const right = taken.x + taken.w;
+  const bottom = taken.y + taken.h;
+  const wide = Math.max(taken.x - area.x, area.x + area.w - right);
+  const tall = Math.max(taken.y - area.y, area.y + area.h - bottom);
+  const need = limit - ROUND;
+
+  return (wide >= need && area.h >= need) || (tall >= need && area.w >= need);
+};
+
+const sharesSpread = (t: Entry, other: Entry, limit: number): boolean =>
+  !other.el.contains(t.el) &&
+  !t.el.contains(other.el) &&
+  pseudoAreas(t.el).some(
+    (area) =>
+      area !== null &&
+      [areaOf(other.el), ...pseudoAreas(other.el)].some(
+        (taken) => taken === null || !leavesRoom(area, taken, limit)
+      )
+  );
+
 const mayEnlarge = (el: Element, ctx: RuleContext): boolean =>
   tagOf(el).includes("-") || el.shadowRoot !== null || mayHavePseudos(el, ctx);
 
@@ -2857,8 +2878,16 @@ const presetOf = (t: Entry, size: number): Spec => ({
   preset: under(t, AAA_SIZE) ? "wcag" : "platform",
 });
 
-const spreads = (t: Entry, limit: number, ctx: RuleContext): boolean =>
-  mayHavePseudos(t.el, ctx) && spreadsOver(t.el, limit) && clearOf(t, ctx);
+const spreads = (
+  t: Entry,
+  conflict: Hit | null,
+  limit: number,
+  ctx: RuleContext
+): boolean =>
+  mayHavePseudos(t.el, ctx) &&
+  spreadsOver(t.el, limit) &&
+  clearOf(t, ctx) &&
+  (conflict === null || !sharesSpread(t, conflict.other, limit));
 
 const decide = (
   t: Entry,
@@ -2904,7 +2933,11 @@ const decide = (
 
   const text = inlineText(t.el, blocks);
 
-  if (text.same >= TEXT_MIN || nativeDefault(t) || spreads(t, limit, ctx)) {
+  if (
+    text.same >= TEXT_MIN ||
+    nativeDefault(t) ||
+    spreads(t, conflict, limit, ctx)
+  ) {
     return null;
   }
 

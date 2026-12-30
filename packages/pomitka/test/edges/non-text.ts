@@ -2807,6 +2807,9 @@ const emptyBox = (inner: string): string =>
     `<label style="position:relative;display:inline-flex;gap:10px"><input type="checkbox" id="t" style="position:absolute;opacity:0;width:1px;height:1px"><span aria-hidden="true" style="box-sizing:border-box;width:20px;height:20px;border:1px solid #d4d4d8;border-radius:4px;display:inline-flex">${inner}</span><span>Accept terms</span></label>`
   );
 
+const DARK_TICK =
+  '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 12l5 5L20 6" fill="none" stroke="#111"/></svg>';
+
 const BLANK_DRAWINGS: readonly EdgeCase[] = [
   {
     expect: { "#t": "certain" },
@@ -2859,6 +2862,41 @@ const BLANK_DRAWINGS: readonly EdgeCase[] = [
     ),
     name: "checkbox with a border and a dark mark inside",
     why: "the mark alone shows where the control is",
+  },
+  {
+    expect: { "#t": "review" },
+    html: emptyBox(
+      `<span style="display:block;width:18px;height:18px;overflow:hidden">${DARK_TICK.replace("<svg", '<svg style="transform:translateY(30px)"')}</span>`
+    ),
+    name: "dark mark moved down out of its box until it is checked",
+    why: "the box cuts the mark, so only the 1.5:1 border shows",
+  },
+  {
+    expect: { "#t": "review" },
+    html: emptyBox(
+      DARK_TICK.replace("<path", '<path transform="translate(0 40)"')
+    ),
+    name: "dark mark moved out of its own svg",
+    why: "the svg cuts the mark, so only the 1.5:1 border shows",
+  },
+  {
+    expect: { "#t": "review" },
+    html: emptyBox(
+      DARK_TICK.replace(
+        "<path",
+        '<clipPath id="none"><rect width="0" height="24"/></clipPath><path clip-path="url(#none)"'
+      )
+    ),
+    name: "dark mark under a clip path without width",
+    why: "nothing of the mark shows until the clip opens",
+  },
+  {
+    expect: { "#t": "review" },
+    html: emptyBox(
+      `<span style="position:relative;display:block">${DARK_TICK}<span style="position:absolute;inset:0;background:#fff"></span></span>`
+    ),
+    name: "dark mark under a white cover",
+    why: "the cover hides the mark until it slides away",
   },
   {
     expect: { "#t": "certain" },
@@ -2915,6 +2953,12 @@ const BLANK_DRAWINGS: readonly EdgeCase[] = [
       .join("")}</div>`,
     name: "rating in half steps with two radios on every star (mantine.dev)",
     why: "both radios of a star show the same star, so it is reported once",
+  },
+  {
+    expect: { "#a": "review", "#b": "none" },
+    html: `<div role="radiogroup" aria-label="Rate" style="position:relative;width:20px">${half("a", 0).replace("position:absolute;display:block", "position:absolute;z-index:1;display:block").replace(";clip-path:inset(0 100% 0 0)", "")}${half("b", 1)}</div>`,
+    name: "two radios on one star where the first one lies on top",
+    why: "the star people see belongs to the first radio, so that one is asked about",
   },
 ];
 
