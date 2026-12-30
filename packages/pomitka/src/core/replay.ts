@@ -9148,6 +9148,7 @@ const pinnedRange = (style: CSSStyleDeclaration): Bound | null => {
     base === null ||
     base.outOfGamut ||
     !attached.includes("fixed") ||
+    (base.rgba.a < 1 && attached.includes("scroll")) ||
     attached.includes("local") ||
     vivid(style.backgroundImage) ||
     !argsOfList(style.backgroundImage).every(
@@ -9171,10 +9172,26 @@ const flatCanvas = (tones: Bound, facts: Facts): string => {
   return `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:var(--h${facts.hazes.length - 1})"></div>`;
 };
 
+const SEATS = new WeakMap<Element, { at: string; moved: boolean }>();
+
+const roamed = ({ el, style }: Node): boolean => {
+  const at = style.backgroundPosition;
+  const seen = SEATS.get(el) ?? { at, moved: false };
+
+  seen.moved ||= seen.at !== at;
+  SEATS.set(el, seen);
+
+  return seen.moved;
+};
+
 const pinnedBands = (node: Node, scene: Scene): Picture | "sampling" | null => {
   const { style } = node;
 
-  if (scene.sweep === null || !eachIs(style.backgroundAttachment, "fixed")) {
+  if (
+    roamed(node) ||
+    scene.sweep === null ||
+    !eachIs(style.backgroundAttachment, "fixed")
+  ) {
     return null;
   }
 
@@ -9202,7 +9219,9 @@ const pinnedBands = (node: Node, scene: Scene): Picture | "sampling" | null => {
     return "sampling";
   }
 
-  return run === null ? null : sweptShades(run, scene.el, scene.sweep);
+  return run === null || run.merged
+    ? null
+    : sweptShades(run, scene.el, scene.sweep);
 };
 
 const pinnedCanvas = (
@@ -9555,6 +9574,8 @@ const beside = (
   return !scene.lines.some((line) => meets(line, box));
 };
 
+const REFLECT = "-webkit-box-reflect";
+
 const flowsUp = (from: Element, top: Element): boolean => {
   for (
     let at: Element | null = from;
@@ -9563,12 +9584,41 @@ const flowsUp = (from: Element, top: Element): boolean => {
   ) {
     const style = getComputedStyle(at);
 
-    if (!["static", "relative"].includes(style.position) || drifts(at, style)) {
+    if (
+      !["static", "relative"].includes(style.position) ||
+      drifts(at, style) ||
+      playingOn(at).length > 0
+    ) {
       return false;
     }
   }
 
   return true;
+};
+
+const MAX_CHIP = 50;
+
+const keepsIn = (el: Element): boolean => {
+  const style = getComputedStyle(el);
+
+  return (
+    style.display !== "list-item" &&
+    style.borderImageSource === "none" &&
+    !visibleShadow(style.textShadow) &&
+    !((leadingNumber(style.webkitTextStrokeWidth) || 0) > 0) &&
+    ["", "none"].includes(style.getPropertyValue(REFLECT)) &&
+    !(tagOf(el) === "svg" && style.overflowX === "visible") &&
+    playingOn(el).length === 0
+  );
+};
+
+const compact = (chip: Element, ctx: RuleContext): boolean => {
+  const inside = chip.querySelectorAll("*");
+
+  return (
+    inside.length <= MAX_CHIP &&
+    [chip, ...inside].every((el) => keepsIn(el) && !boxedPseudo(el, ctx, true))
+  );
 };
 
 const passesGlass = (
@@ -9587,8 +9637,7 @@ const passesGlass = (
     SPREADING.test(style.filter) ||
     SELF_DRAWN.has(tagOf(node)) ||
     node.namespaceURI === SVG_NS ||
-    node.getAnimations().length > 0 ||
-    boxedPseudo(node, scene.ctx, true) ||
+    !compact(node, scene.ctx) ||
     !flowsUp(node, top) ||
     !flowsUp(scene.el, top)
   ) {
@@ -9792,8 +9841,6 @@ const inwardShadow = (style: CSSStyleDeclaration): boolean =>
   style.boxShadow
     .split(SHADOW_SPLIT)
     .every((shadow) => shadow.includes("inset"));
-
-const REFLECT = "-webkit-box-reflect";
 
 const spillBelow = (style: CSSStyleDeclaration): number | null => {
   const haze = hazeOf(style.filter);

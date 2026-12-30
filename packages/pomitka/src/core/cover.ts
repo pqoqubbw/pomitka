@@ -7025,7 +7025,16 @@ const shutsTaps = (layer: Element, ctx: RuleContext): boolean => {
       (el) =>
         stopsTaps(el, ctx) &&
         !isInert(el) &&
-        upTo(el, layer).every((at) => getComputedStyle(at).clipPath === "none")
+        upTo(el, layer).every((at) => {
+          const s = getComputedStyle(at);
+
+          return (
+            s.clipPath === "none" &&
+            (at === el ||
+              (s.overflowX === "visible" && s.overflowY === "visible") ||
+              coversView(at.getBoundingClientRect(), ctx))
+          );
+        })
     )
   );
 };

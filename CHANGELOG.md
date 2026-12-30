@@ -274,6 +274,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a stack of gradients whose lowest layer is opaque when no `background-color` lies under it. It used to ask about all text on such a page.
 - `contrast` judges text over a page background with `background-attachment: fixed` by the band of that background the text can cross while the page scrolls. It used to count every tone of the picture.
 - `contrast` decides text on a glass chip beside another chip whose shadow stays clear of the words. It used to ask about both.
+- `contrast` places a gradient on `body` by the height of the page, and by the window when it is fixed, for text in a fixed or sticky header. It could take the wrong tone and stay silent about dark text on a dark part when a check started down the page.
 
 ## 0.0.4 (2026-12-26)
 

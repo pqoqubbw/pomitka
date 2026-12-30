@@ -6155,12 +6155,10 @@ const paddingBox = (node: Element): DOMRect | null => {
 };
 
 const gradientRange = (
-  node: Element,
+  place: DOMRect | null,
   angle: number,
   text: DOMRect
 ): [number, number] => {
-  const place = paddingBox(node);
-
   if (place === null) {
     return [0, 1];
   }
@@ -6209,6 +6207,79 @@ const textExtent = (el: Element): DOMRect => {
 
 const onCanvas = (node: Element, ctx: RuleContext): boolean =>
   node === DOC.documentElement(document) || node === canvasOwner(ctx);
+
+const placeOf = (node: Element, ctx: RuleContext): DOMRect | null => {
+  const html = DOC.documentElement(document);
+
+  if (node !== html && node !== canvasOwner(ctx)) {
+    return rectOf(node, ctx);
+  }
+
+  return flatEdges(readLayer(html, ctx).style, true) &&
+    (node === html || flatEdges(readLayer(node, ctx).style, false))
+    ? rectOf(html, ctx)
+    : null;
+};
+
+type RampLaid = { place: DOMRect | null; text: DOMRect };
+
+const rampRests = (
+  chain: readonly Element[],
+  node: Element,
+  ctx: RuleContext
+): boolean => {
+  const above = chain.slice(0, chain.indexOf(node));
+  const at = above.findIndex((item) => pinsAt(readLayer(item, ctx).style));
+  const pin = above[at];
+
+  return (
+    onCanvas(node, ctx) &&
+    pin !== undefined &&
+    readLayer(pin, ctx).style.position === "fixed" &&
+    !above.slice(0, at).some((item) => readLayer(item, ctx).scrolls) &&
+    !chain.slice(at + 1).some((item) => holdsFixed(readLayer(item, ctx).style))
+  );
+};
+
+const rampPlace = (
+  chain: readonly Element[],
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): RampLaid => {
+  const lost: RampLaid = { place: null, text };
+  const attached = attachedOf(readLayer(node, ctx).style);
+  const place = onCanvas(node, ctx) ? placeOf(node, ctx) : paddingBox(node);
+  const rests = rampRests(chain, node, ctx);
+
+  if (attached === "scroll" && !travels(chain, node, ctx)) {
+    return { place, text };
+  }
+
+  if (attached === "fixed") {
+    const view = viewOf(chain, node, text, ctx);
+
+    if (view === null) {
+      return lost;
+    }
+
+    const page = new DOMRect(0, 0, view.width, view.height);
+    const [left, right] = view.x;
+    const [top, bottom] = view.y;
+
+    return {
+      place: page,
+      text: rests ? text : new DOMRect(left, top, right - left, bottom - top),
+    };
+  }
+
+  const page =
+    place === null ? null : new DOMRect(0, 0, place.width, place.height);
+
+  return attached === "scroll" && rests && page !== null && contains(page, text)
+    ? { place: page, text }
+    : lost;
+};
 
 const LINE_SLACK = 0.25;
 
@@ -6356,7 +6427,8 @@ const gradientClears = (
         return null;
       }
 
-      const [from, to] = gradientRange(area, gradient.angle, text);
+      const laid = rampPlace(chain, node, text, ctx);
+      const [from, to] = gradientRange(laid.place, gradient.angle, laid.text);
       const points = [
         ...times(
           GRADIENT_STEPS + 1,
@@ -7112,19 +7184,6 @@ const flatEdges = (style: CSSStyleDeclaration, margin: boolean): boolean =>
       leadingNumber(style.getPropertyValue(`border-${side}-width`)) === 0 &&
       (!margin || leadingNumber(style.getPropertyValue(`margin-${side}`)) === 0)
   );
-
-const placeOf = (node: Element, ctx: RuleContext): DOMRect | null => {
-  const html = DOC.documentElement(document);
-
-  if (node !== html && node !== canvasOwner(ctx)) {
-    return rectOf(node, ctx);
-  }
-
-  return flatEdges(readLayer(html, ctx).style, true) &&
-    (node === html || flatEdges(readLayer(node, ctx).style, false))
-    ? rectOf(html, ctx)
-    : null;
-};
 
 const newHulls = (): Map<string, Rgba[] | null> => new Map();
 

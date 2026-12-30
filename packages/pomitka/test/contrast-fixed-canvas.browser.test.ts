@@ -14,6 +14,11 @@ const SHADE =
 const words = (expected: string, style: string): string =>
   `<p style="position: relative; margin: 0; width: 120px; font: 16px/24px sans-serif; ${style}" ${expected}>Pick a plan</p>`;
 
+const CHIP =
+  "padding: 6px 14px; font: 12px/18px sans-serif; background: rgb(255 253 250 / 60%); backdrop-filter: blur(12px)";
+
+const SOFT = "box-shadow: 0 6px 16px -8px rgb(22 48 79 / 28%)";
+
 const chips = (gap: number, shadow: string): string =>
   `<div style="display: flex; gap: ${gap}px"><span style="padding: 6px 14px; font: 12px/18px sans-serif; background: rgb(255 253 250 / 60%); backdrop-filter: blur(12px) saturate(1.3)">Text</span><span style="padding: 6px 14px; font: 12px/18px sans-serif; background: rgb(255 253 250 / 60%); backdrop-filter: blur(12px) saturate(1.3); box-shadow: ${shadow}">Image</span></div>`;
 
@@ -84,6 +89,79 @@ describe("text over a page background fixed to the viewport", () => {
         first.dataset.expect = "contrast:review";
       }
 
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.runIf(REPLAYS).each([
+    ["its parent slides", "", "animation: slide 1s linear infinite alternate"],
+    ["it casts a text shadow", "text-shadow: -62px 0 0", ""],
+    ["it has a wide outline of letters", "-webkit-text-stroke: 110px", ""],
+    [
+      "its border image reaches out",
+      "border: 1px solid; border-image: linear-gradient(#37506b, #37506b) 1 / 1px / 60px",
+      "",
+    ],
+  ])(
+    "asks about a glass chip when the next one can cover it because %s",
+    async (_name, chip, parent) => {
+      paint(GLOW, "rgb(55 75 96)");
+      document.body.innerHTML = `<style>@keyframes slide { to { transform: translateX(-60px) } }</style><div style="display: flex; gap: 8px; padding: 30px"><span style="${CHIP}" data-expect="contrast:review">Text</span><div style="${parent}"><span style="${CHIP}; ${SOFT}; background: rgb(55 75 96); color: #fff; ${chip}">Image</span></div></div>`;
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect(
+        mismatches(engine, "aa").filter((line) => line.includes("Text"))
+      ).toStrictEqual([]);
+    }
+  );
+
+  it.runIf(REPLAYS)(
+    "asks about text over a fixed background that a script moves",
+    async () => {
+      paint(SHADE, "rgb(100 100 100)");
+      document.body.innerHTML = `${words("", "left: 60vw")}<div style="height: 200vh"></div>`;
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+      const [text] = document.querySelectorAll("p");
+
+      if (text !== undefined) {
+        text.dataset.expect = "contrast:review";
+      }
+
+      document.body.style.backgroundPosition = "10vw 0px";
+
+      await expect
+        .poll(() => (engine === null ? null : mismatches(engine, "aa")))
+        .toStrictEqual([]);
+    }
+  );
+
+  it.runIf(REPLAYS)(
+    "keeps the exact verdict over a picture that scrolls above a fixed one",
+    async () => {
+      document.body.style.cssText =
+        "margin: 0; background-image: linear-gradient(90deg, #000 50%, transparent 50%), linear-gradient(#fff, #fff); background-attachment: scroll, fixed";
+      document.body.innerHTML = `${words('data-expect="contrast:certain"', "left: 10vw; color: rgb(60 60 60)")}${words("", "left: 10vw; color: rgb(220 220 220)")}`;
+      engine = await audit("aa", [contrast]);
+      await settle(engine);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each(["scroll", "fixed"])(
+    "does not pass a fixed header by the wrong part of a long %s background",
+    async (attachment) => {
+      document.body.style.cssText = `margin: 0; background: linear-gradient(#000 50%, #fff 50%) ${attachment}`;
+      document.body.innerHTML = `<header style="position: fixed; top: 10px; left: 20px"><p data-expect="contrast:review" style="margin: 0; color: rgb(60 60 60)">Prices</p><p style="margin: 0; color: rgb(220 220 220)">Stories</p></header><div style="height: 300vh"></div>`;
+      scrollTo(0, innerHeight * 1.2);
       engine = await audit("aa", [contrast]);
       await settle(engine);
 

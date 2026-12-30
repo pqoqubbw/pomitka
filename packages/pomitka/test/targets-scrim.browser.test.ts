@@ -80,6 +80,18 @@ describe("small targets behind a scrim", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it.each([0, 600])(
+    "asks about small buttons above a half sheet scrolled to %i",
+    async (top) => {
+      document.body.innerHTML = `${PAGE}<div style="${SCRIM}; pointer-events: none"><div class="sheet" style="position: absolute; bottom: 0; left: 0; right: 0; height: 50vh; overflow: auto; pointer-events: auto; background: #fff"><div style="height: 400vh">Pick your size</div></div></div>`;
+      expectAll(".dots", "target:review");
+      document.querySelector(".sheet")?.scrollTo(0, top);
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("waits behind a shade inside a wrapper that lets clicks through", async () => {
     document.body.innerHTML = `${PAGE}<div style="position: fixed; inset: 0; pointer-events: none"><div style="${SCRIM}; position: absolute; pointer-events: auto"></div></div>`;
     engine = await audit("aa", [target]);
