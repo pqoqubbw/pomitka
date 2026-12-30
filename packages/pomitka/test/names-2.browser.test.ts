@@ -251,6 +251,7 @@ const LINKS = `
     <p>Photo: <a href="#93" data-expect="link-in-text:certain">AFP</a>/Getty Images</p>
     <p>You are here: <a href="#94">Home</a> &gt; <a href="#95">Shoes</a> &gt; <a href="#96">Boots</a></p>
     <p><a href="#97">Home</a> / Winter boots</p>
+    <p><span>Read the full story in the paper:</span> <a href="#98" data-expect="link-in-text:certain">AFP</a></p>
     <p>Open <a href="#84" data-expect="link-in-text:certain">Settings</a> &gt; Privacy first.</p>
     <p>Lisez « <a href="#85" data-expect="link-in-text:certain">Le Monde</a> » ce matin.</p>
     <p>Pass <a href="#50" data-expect="link-in-text:certain">Array&lt;string&gt;</a> here.</p>

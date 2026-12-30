@@ -562,7 +562,12 @@ const stepsIn = (block: Element): string => {
 
 const isTrail = (block: Element): boolean => {
   const steps = stepsIn(block);
-  const { last = "", links = "" } = TRAIL.exec(steps)?.groups ?? {};
+  const { last, links = "" } = TRAIL.exec(steps)?.groups ?? {};
+
+  if (last === undefined) {
+    return links.length > STEP.length;
+  }
+
   const words = last.split(/\s+/u).filter((word) => WORD.test(word)).length;
 
   return (
