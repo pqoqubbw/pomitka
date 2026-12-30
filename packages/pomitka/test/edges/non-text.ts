@@ -2899,6 +2899,31 @@ const BLANK_DRAWINGS: readonly EdgeCase[] = [
     why: "the cover hides the mark until it slides away",
   },
   {
+    expect: { "#t": "none" },
+    html: emptyBox(
+      DARK_TICK.replace(
+        "<path",
+        '<defs><clipPath id="figma"><rect width="24" height="24" fill="white"/></clipPath><path d="M0 0h2v2z"/></defs><path style="display:none" d="M0 0h2v2z"/><path clip-path="url(#figma)"'
+      )
+    ),
+    name: "dark mark exported with a clip path as large as the icon and spare shapes",
+    why: "the clip cuts nothing and the spare shapes are not drawn, so the mark shows whole",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<style>.halo::before{content:"";position:absolute;inset:-4px;z-index:-1;background:#eef}.ring::after{content:"";position:absolute;inset:-3px;border:1px solid #eee}</style>${emptyBox(
+      `<span class="halo ring" style="position:relative;z-index:0;display:block">${DARK_TICK}<span style="position:absolute;inset:0;background:rgba(0,0,0,.04)"></span></span>`
+    )}`,
+    name: "dark mark with a halo behind it, a ring around it and a faint ripple",
+    why: "none of them hides the mark",
+  },
+  {
+    expect: { "#t": "none" },
+    html: emptyBox(`<span style="display:contents">${DARK_TICK}</span>`),
+    name: "dark mark inside a wrapper with display contents",
+    why: "the wrapper has no box, but the mark is drawn",
+  },
+  {
     expect: { "#t": "certain" },
     html: nested("rgba(255,255,255,.24)"),
     name: "checkbox whose border is drawn three levels down (naiveui.com)",
@@ -2959,6 +2984,12 @@ const BLANK_DRAWINGS: readonly EdgeCase[] = [
     html: `<div role="radiogroup" aria-label="Rate" style="position:relative;width:20px">${half("a", 0).replace("position:absolute;display:block", "position:absolute;z-index:1;display:block").replace(";clip-path:inset(0 100% 0 0)", "")}${half("b", 1)}</div>`,
     name: "two radios on one star where the first one lies on top",
     why: "the star people see belongs to the first radio, so that one is asked about",
+  },
+  {
+    expect: { "#a": "none", "#b": "certain" },
+    html: `<div role="radiogroup" aria-label="Rate" style="position:relative;width:20px">${half("a", 0).replace("position:absolute;display:block", "position:absolute;z-index:1;display:block")}${half("b", 1)}</div>`,
+    name: "two radios on one star where the first one is cut away",
+    why: "a star cut to nothing hides nothing, so the second one is what people see",
   },
 ];
 

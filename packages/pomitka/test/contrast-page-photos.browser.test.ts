@@ -149,6 +149,25 @@ describe.runIf(REPLAYS)("photos behind a whole page", () => {
     }
   );
 
+  it.each([
+    ["multiply", "isolation: isolate", "#0b1020", "#e8c9a0", "#334155"],
+    ["multiply", "isolation: isolate", "#0b1020", "#fff", "#cbd5e1"],
+    ["screen", "z-index: 0", "#fff", "#111", "#334155"],
+  ])(
+    "asks about code that shares a layer with a photo in %s mode and %s",
+    async (mode, group, floor, tone, ink) => {
+      const layer = picture((brush) => {
+        brush.fillStyle = tone;
+        brush.fillRect(0, 0, 400, 600);
+      });
+      const engine = await checked(
+        `<div style="width: 400px; height: 600px; background: ${floor}"><div style="position: relative; height: 600px; ${group}"><div style="position: absolute; inset: 0; background: url(${layer}) no-repeat; mix-blend-mode: ${mode}"></div>${code("code", 200, 140, `color: ${ink}`).replace("background: rgba(255, 255, 255, 0.05); ", "")}</div></div>`
+      );
+
+      expect(told(engine)).toStrictEqual(["code:review"]);
+    }
+  );
+
   it("headlessui.com judges the first row of a table whose rows share their lines", async () => {
     const engine = await checked(
       page(

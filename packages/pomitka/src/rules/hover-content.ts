@@ -300,18 +300,19 @@ const LIFTED: ReadonlySet<string> = new Set(["absolute", "fixed"]);
 const FILL_SLACK = 2;
 
 const fillsFrame = (picture: Element): boolean => {
-  const frame = picture instanceof HTMLElement ? picture.offsetParent : null;
+  if (!(picture instanceof HTMLElement)) {
+    return false;
+  }
+
+  const frame = picture.offsetParent;
 
   if (frame === null || frame === picture.ownerDocument.body) {
     return false;
   }
 
-  const outer = frame.getBoundingClientRect();
-  const inner = picture.getBoundingClientRect();
-
   return (
-    Math.abs(outer.width - inner.width) <= FILL_SLACK &&
-    Math.abs(outer.height - inner.height) <= FILL_SLACK
+    Math.abs(frame.clientWidth - picture.offsetWidth) <= FILL_SLACK &&
+    Math.abs(frame.clientHeight - picture.offsetHeight) <= FILL_SLACK
   );
 };
 

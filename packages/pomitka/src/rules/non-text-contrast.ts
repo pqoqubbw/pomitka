@@ -47,7 +47,12 @@ import { PSEUDOS, SIDES, HUMAN_TEXT, WEB_PROTOCOLS } from "../core/keywords";
 import { argsOfList } from "../core/layers";
 import { contextOf, fontOf } from "../core/meter";
 import { leadingNumber } from "../core/number";
-import { paintsAbove, paintsBefore, paintsBetween } from "../core/order";
+import {
+  beforeEither,
+  paintsAbove,
+  paintsBefore,
+  paintsBetween,
+} from "../core/order";
 import { floorUnder, plateUnder, underPlate } from "../core/plate";
 import type { Floor } from "../core/plate";
 import { prepareCssAndCover } from "../core/prepare";
@@ -367,7 +372,9 @@ const inspect = (
   graphics: Graphic[],
   ctx: RuleContext
 ): "text" | "other" | "skip" | "descend" => {
-  if (el !== control && (isInvisible(el) || visuallyHidden(el))) {
+  const boxless = el !== control && getComputedStyle(el).display === "contents";
+
+  if (el !== control && !boxless && (isInvisible(el) || visuallyHidden(el))) {
     return "skip";
   }
 
@@ -4174,22 +4181,62 @@ const holdsAll = (outer: DOMRect, inner: DOMRect): boolean =>
 const uncut = ({ clipPath, maskImage }: CSSStyleDeclaration): boolean =>
   UNCUT_PATHS.has(clipPath) && ["", "none"].includes(maskImage);
 
-const showsShapes = (mark: Element): boolean => {
-  const box = mark.getBoundingClientRect();
+const LINKED = /^url\("#(?<id>[^"]+)"\)$/u;
 
-  return [...mark.querySelectorAll("*")].every(
-    (part) =>
-      uncut(getComputedStyle(part)) &&
-      (!(part instanceof SVGGeometryElement) ||
-        holdsAll(box, part.getBoundingClientRect()))
+const framedWhole = (part: Element, ctx: RuleContext): boolean => {
+  const id = LINKED.exec(getComputedStyle(part).clipPath)?.groups?.id;
+  const clip = id === undefined ? null : ctx.byId(part, id);
+  const frame = clip?.firstElementChild;
+
+  if (
+    !(part instanceof SVGGraphicsElement) ||
+    !(clip instanceof SVGClipPathElement) ||
+    !(frame instanceof SVGRectElement) ||
+    clip.childElementCount !== 1 ||
+    clip.clipPathUnits.baseVal !== SVGUnitTypes.SVG_UNIT_TYPE_USERSPACEONUSE ||
+    [clip, frame].some((el) => getComputedStyle(el).transform !== "none") ||
+    getComputedStyle(clip).clipPath !== "none"
+  ) {
+    return false;
+  }
+
+  const inner = part.getBBox();
+  const { height, width, x, y } = frame;
+  const left = x.baseVal.value;
+  const top = y.baseVal.value;
+
+  return (
+    inner.x >= left &&
+    inner.y >= top &&
+    inner.x + inner.width <= left + width.baseVal.value &&
+    inner.y + inner.height <= top + height.baseVal.value
   );
 };
 
-const showsWhole = (mark: Element, stop: Element): boolean => {
+const showsShapes = (mark: Element, ctx: RuleContext): boolean => {
+  const box = mark.getBoundingClientRect();
+
+  return [...mark.querySelectorAll("*")]
+    .filter(
+      (part) => part.checkVisibility() && closestOf(part, UNPAINTED) === null
+    )
+    .every(
+      (part) =>
+        (uncut(getComputedStyle(part)) || framedWhole(part, ctx)) &&
+        (!(part instanceof SVGGeometryElement) ||
+          holdsAll(box, part.getBoundingClientRect()))
+    );
+};
+
+const showsWhole = (
+  mark: Element,
+  stop: Element,
+  ctx: RuleContext
+): boolean => {
   const rect = mark.getBoundingClientRect();
 
   return (
-    showsShapes(mark) &&
+    showsShapes(mark, ctx) &&
     [...ancestry(mark, stop), stop].every((at) => {
       const style = getComputedStyle(at);
 
@@ -4204,16 +4251,44 @@ const showsWhole = (mark: Element, stop: Element): boolean => {
   );
 };
 
-const paintedOver = (mark: Element, visual: Element): boolean =>
-  paintsPseudo(visual) ||
-  [...visual.querySelectorAll("*")].some(
+const HAZE = 0.1;
+
+const tints = (style: CSSStyleDeclaration): boolean =>
+  style.backgroundImage !== "none" ||
+  (parseColor(style.backgroundColor)?.rgba.a ?? 1) * Number(style.opacity) >
+    HAZE;
+
+const tintsAfter = (host: Element, mark: Element): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const style = getComputedStyle(host, pseudo);
+
+    return (
+      style.content !== "none" &&
+      style.content !== "normal" &&
+      style.display !== "none" &&
+      style.visibility === "visible" &&
+      tints(style) &&
+      !beforeEither(
+        { el: host, fore: { last: pseudo === "::after", style } },
+        { el: mark, fore: null }
+      )
+    );
+  });
+
+const paintedOver = (mark: Element, visual: Element): boolean => {
+  const box = mark.getBoundingClientRect();
+
+  return [visual, ...visual.querySelectorAll("*")].some(
     (part) =>
-      !part.contains(mark) &&
       !mark.contains(part) &&
       !isInvisible(part) &&
-      (paintsSomething(part) || paintsPseudo(part)) &&
-      !paintsBefore(part, mark)
+      (tintsAfter(part, mark) ||
+        (!part.contains(mark) &&
+          tints(getComputedStyle(part)) &&
+          overlaps(part.getBoundingClientRect(), box) &&
+          !paintsBefore(part, mark)))
   );
+};
 
 const graphicsIn = (content: Content): readonly Graphic[] => {
   if (content.kind === "many") {
@@ -4234,7 +4309,7 @@ const markClears = (
   if (
     top === undefined ||
     top.pseudo !== null ||
-    !showsWhole(top.el, visual) ||
+    !showsWhole(top.el, visual, ctx) ||
     paintedOver(top.el, visual) ||
     graphics.some(
       ({ el, pseudo }) =>
@@ -4443,6 +4518,11 @@ const radiosNamed = (ctx: RuleContext): Map<string, HTMLInputElement[]> =>
 const sameSpot = (a: DOMRect, b: DOMRect): boolean =>
   SPOT_SIDES.every((side) => Math.abs(a[side] - b[side]) < 1);
 
+const uncutWithin = (visual: Element): boolean =>
+  [visual, ...visual.querySelectorAll("*")].every((part) =>
+    uncut(getComputedStyle(part))
+  );
+
 const sharesSpot = (
   input: HTMLInputElement,
   visual: Element,
@@ -4460,7 +4540,8 @@ const sharesSpot = (
       drawn !== visual &&
       !isInvisible(drawn) &&
       sameSpot(drawn.getBoundingClientRect(), box) &&
-      paintsBefore(visual, drawn)
+      uncutWithin(drawn) &&
+      (paintsBefore(visual, drawn) || !uncutWithin(visual))
     );
   });
 };

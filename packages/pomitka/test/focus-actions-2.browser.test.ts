@@ -106,7 +106,7 @@ describe("live action checks", () => {
       "accepts a slider with two axes whose text still names the value (ark-ui.com)",
       async () => {
         const current = await run(
-          `<section>${slider("area", "saturation 72.5, brightness 93")}${slider("stuck", "saturation 73.5, brightness 92").replace("role=", 'data-expect="aria-state-sync:review" role=')}</section>`,
+          `<section>${slider("area", "saturation 72.5, brightness 93")}${slider("stuck", "saturation 73.5, brightness 92").replace("role=", 'data-expect="aria-state-sync:review" role=')}${slider("pure", "saturation 100, brightness 99").replace('now="72.5"', 'now="100"').replace("saturation 72.5, brightness 92", "saturation 100, brightness 100")}</section>`,
           [ariaStateSync]
         );
 
@@ -114,6 +114,9 @@ describe("live action checks", () => {
         await userEvent.keyboard("{ArrowUp}");
         await acted();
         element("#stuck").focus();
+        await userEvent.keyboard("{ArrowUp}");
+        await acted();
+        element("#pure").focus();
         await userEvent.keyboard("{ArrowUp}");
         await acted();
 

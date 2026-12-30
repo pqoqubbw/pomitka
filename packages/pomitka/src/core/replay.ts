@@ -8110,6 +8110,20 @@ const picturedIn = (
   return true;
 };
 
+const groupedOver = (from: Element | null): boolean => {
+  for (let at = from; at !== null; at = flatParentOf(at)) {
+    if (solidFloor(getComputedStyle(at))) {
+      return false;
+    }
+
+    if (isolates(at)) {
+      return parentOf(at) !== null;
+    }
+  }
+
+  return false;
+};
+
 const wallpaperIn = (
   dig: Dig,
   heap: Heap,
@@ -8124,7 +8138,9 @@ const wallpaperIn = (
     dig.glass !== null ||
     node.namespaceURI === SVG_NS ||
     !RISING.has(mode) ||
-    (mode !== "normal" && !hosts.some(raised) && hosts.some(isolates)) ||
+    (mode !== "normal" &&
+      !hosts.some(raised) &&
+      groupedOver(flatParentOf(node))) ||
     boxedPseudo(node, scene.ctx, true) ||
     !hosts.every(plainHost)
   ) {
@@ -9292,8 +9308,16 @@ const staged = (body: string, facts: Facts, win: Box): Stage | null =>
     ? { body, facts, mapped: facts.wide ? mappedOf(body) : null, win }
     : null;
 
+const mixesInside = ({ nodes }: Scene): boolean =>
+  [...nodes.values()].some(({ style, veils }) =>
+    [style, ...veils.map((veil) => veil.style)].some(
+      (skin) => skin.mixBlendMode !== "normal"
+    )
+  );
+
 const groundBody = (scene: Scene, facts: Facts): string => {
-  const ground = scene.open ? groundIn(scene, facts) : null;
+  const parted = mixesInside(scene) && groupedOver(scene.scope);
+  const ground = scene.open && !parted ? groundIn(scene, facts) : null;
 
   facts.unknown += ground === null || ground.bound !== null ? 1 : 0;
   facts.ground = ground?.bound ?? null;
@@ -13273,6 +13297,7 @@ const replayIdle = async (): Promise<void> => {
 
 export type { Outcome, Spot, Witness };
 export {
+  groupedOver,
   atRest,
   clearScene,
   SCENE,

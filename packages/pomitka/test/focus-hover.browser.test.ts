@@ -479,6 +479,14 @@ describe("live hover content check", () => {
       place: "inset: 0; width: 100%; height: 100%",
     },
     {
+      content:
+        '<img alt="Banner" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">',
+      frame:
+        '<div id="frame" style="position: absolute; left: 20px; top: 62px; width: 60px; height: 40px; border: 3px solid"></div>',
+      name: "a zoomed picture that finishes loading in a card with a border",
+      place: "inset: 0; width: 100%; height: 100%; transform: scale(1.2)",
+    },
+    {
       content: "<div>more about this</div>",
       name: "a row that arrives far away (rsuitejs.com)",
       place: "left: 300px; top: 300px; width: 90px; height: 40px",

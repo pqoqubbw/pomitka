@@ -306,6 +306,7 @@ import {
   SCENE,
   replayOf,
   glidesOver,
+  groupedOver,
   turnedRange,
   wakeAtRest,
 } from "../core/replay";
@@ -10095,6 +10096,8 @@ const reachOf = (
     reach.pinned ||= pinsAt(step);
     reach.alpha *= Number(step.opacity);
   }
+
+  reach.isolated ||= style.mixBlendMode !== "normal" && groupedOver(at);
 
   return at === null ? null : reach;
 };

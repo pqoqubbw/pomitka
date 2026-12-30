@@ -291,17 +291,26 @@ const drawnBar = (el: Element): boolean =>
   FLOATS.has(getComputedStyle(el).position) &&
   !NON_SPACE.test(el.textContent ?? "");
 
+const BAR_GAP = 24;
+
 const alike = (one: number, other: number): boolean =>
   one >= other / 2 && one <= other + SLACK;
+
+const levelWith = (a: DOMRect, b: DOMRect): boolean =>
+  a.top <= b.bottom + BAR_GAP && b.top <= a.bottom + BAR_GAP;
 
 const barsBeside = (el: Element): Element[] => {
   const box = el.getBoundingClientRect();
 
   return [...(parentOf(el)?.children ?? [])].filter((near) => {
-    const { height, width } = near.getBoundingClientRect();
+    const bar = near.getBoundingClientRect();
 
     return (
-      near !== el && (alike(height, box.height) || alike(width, box.width))
+      near !== el &&
+      levelWith(bar, box) &&
+      (bar.width > bar.height
+        ? alike(bar.width, box.width)
+        : alike(bar.height, box.height))
     );
   });
 };

@@ -75,7 +75,8 @@ const floats = (el: Element, target: Element | null): boolean => {
     const { pointerEvents, position } = styleOf(node);
     const page =
       node.querySelector(PAGE) !== null ||
-      (pointerEvents !== "none" && fillsWindow(node));
+      ((pointerEvents !== "none" || node.contains(target)) &&
+        fillsWindow(node));
 
     if (position === "fixed") {
       return !page || lifted;
