@@ -128,6 +128,12 @@ const wallIn = (overflow: string): string => `
   <div class="days"><div style="height: 98px"><div class="day" id="day">Nov</div></div></div>
   <div style="height: 3000px"></div>`;
 
+const sheet = (id: string, style: string, words: string): string =>
+  `<div id="${id}" style="position: fixed; left: 0; width: 300px; background: #fff; font: 16px/20px Arial; ${style}">${words}</div>`;
+
+const faintLine = (style = "", expected = ""): string =>
+  `<p style="margin: 0; color: #bbb; ${style}"${expected}>Faint words</p>`;
+
 describe("pinned layers and moving cards on real sites", () => {
   let engine: Engine | null = null;
 
@@ -634,27 +640,23 @@ describe("pinned layers and moving cards on real sites", () => {
   });
 
   it("leaves out the words of a sheet parked under the screen, and checks a panel the screen cuts off (gwmmotors.com.br)", async () => {
-    const panel = (id: string, style: string, words: string): string =>
-      `<div id="${id}" style="position: fixed; left: 0; width: 300px; background: #fff; font: 16px/20px Arial; ${style}">${words}</div>`;
-    const faint = (style = "", expected = ""): string =>
-      `<p style="margin: 0; color: #bbb; ${style}"${expected}>Faint words</p>`;
     const fails = ' data-expect="contrast:certain"';
 
     document.body.innerHTML = [
-      panel(
+      sheet(
         "shut",
         "bottom: 0; height: 200px; transform: translateY(100%)",
-        faint()
+        faintLine()
       ),
-      panel(
+      sheet(
         "peek",
         "bottom: 0; height: 200px; transform: translateY(80%)",
-        faint("padding-top: 100px", fails)
+        faintLine("padding-top: 100px", fails)
       ),
-      panel(
+      sheet(
         "tall",
         "top: 0; left: 320px; height: 3000px",
-        faint("padding-top: 2500px", fails)
+        faintLine("padding-top: 2500px", fails)
       ),
     ].join("");
 
@@ -665,6 +667,7 @@ describe("pinned layers and moving cards on real sites", () => {
     document
       .querySelector<HTMLElement>("#shut")
       ?.style.setProperty("transform", "none");
+
     await engine.flushNow();
 
     const open = [...engine.issues.values()]

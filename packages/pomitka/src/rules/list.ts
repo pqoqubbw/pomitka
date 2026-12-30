@@ -136,6 +136,14 @@ const listAbove = (el: Element): { list: Element; through: Element } | null => {
   return node !== null && isListLike(node) ? { list: node, through } : null;
 };
 
+type Above = ReturnType<typeof listAbove>;
+
+const listReports = (above: Above): boolean =>
+  above !== null &&
+  CONTAINERS.has(above.list.localName) &&
+  !hasAttrOf(above.list, "role") &&
+  above.through.localName !== "li";
+
 const checkItem = (el: Element): Finding | null => {
   if (hasAttrOf(el, "role") || el.assignedSlot !== null || isOwned(el)) {
     return null;
@@ -153,7 +161,13 @@ const checkItem = (el: Element): Finding | null => {
     tag: wrapper?.localName ?? parent.localName,
   };
 
+  const above = listAbove(el);
+
   if (tagOf(parent).includes("-")) {
+    if (listReports(above)) {
+      return null;
+    }
+
     return {
       data: {
         kind: "item",
@@ -191,12 +205,8 @@ const checkItem = (el: Element): Finding | null => {
     };
   }
 
-  const above = listAbove(el);
-
   if (above !== null) {
-    return CONTAINERS.has(above.list.localName) &&
-      !hasAttrOf(above.list, "role") &&
-      above.through.localName !== "li"
+    return listReports(above)
       ? null
       : {
           data: {

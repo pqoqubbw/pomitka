@@ -346,7 +346,7 @@ const mosaicOf = (
   const tall = art.tall * down + padY * 2;
 
   if (across === 1 && down === 1 && floor === null) {
-    return { image, tall, wide };
+    return { image, tall, upright: true, wide };
   }
 
   if (wide * tall > MAX_FRINGED) {
@@ -381,7 +381,7 @@ const mosaicOf = (
     }
   }
 
-  return { image: canvas, tall, wide };
+  return { image: canvas, tall, upright: true, wide };
 };
 
 const periodOf = (span: Span, axis: Axis): Span => {

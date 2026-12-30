@@ -24,6 +24,8 @@ const FIXTURE = `
     <ol data-expect="list:review"><div>stray</div><li>fine</li></ol>
     <ul data-expect="list:review"><div style="display:contents"><li data-expect="list:review">wrapped</li></div></ul>
     <ul data-expect="list:review"><div style="display:contents">stray</div></ul>
+    <ul data-expect="list:review"><x-row><li>one</li><li>two</li></x-row></ul>
+    <div><x-list><li data-expect="list:review">custom list</li></x-list></div>
     <div role="list"><li>aria list</li></div>
     <ul data-expect="list:certain">Rex Mizrach</ul>
     <ul>Loose <li>fine</li></ul>
