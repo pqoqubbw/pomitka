@@ -55,6 +55,14 @@ describe("text behind a menu that fills the screen", () => {
       name: "asks about the page while it can still scroll, since a script may fade the menu in",
     },
     {
+      html: `${page("")}<div aria-hidden="true" data-expect="${ASK}" style="position: fixed; inset: 0; z-index: 1; background: rgba(2, 6, 23, 0.05)"></div>`,
+      name: "asks once about a faint scrim that catches every click (primeng.org)",
+    },
+    {
+      html: `${page(FAIL)}<div style="position: fixed; inset: 0; z-index: 1; pointer-events: none; background: rgba(2, 6, 23, 0.05)"></div>`,
+      name: "fails the page under a faint tint that lets clicks through",
+    },
+    {
       html: `${LOCK}${page(FAIL)}<div style="position: fixed; inset: 0; z-index: -1; background: #fff"></div>`,
       name: "fails the page over a sheet that lies under it",
     },

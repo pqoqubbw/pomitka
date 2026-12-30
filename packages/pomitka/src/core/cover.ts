@@ -830,6 +830,8 @@ const dimsView = (
 
 const FAINT = 0.1;
 
+const TRACE = 0.02;
+
 const SHADE = 0.3;
 
 const WHOLE = new Set(["100%", "100% 100%", "auto", "cover"]);
@@ -908,6 +910,11 @@ const lookOf = (el: Element, full: boolean): Look => {
     : "whole";
 };
 
+const blocksClicks = (s: CSSStyleDeclaration): boolean =>
+  s.position === "fixed" &&
+  s.pointerEvents !== "none" &&
+  s.mixBlendMode === "normal";
+
 const sheer = (s: CSSStyleDeclaration): boolean => {
   if (!fillsBox(s)) {
     return false;
@@ -916,7 +923,9 @@ const sheer = (s: CSSStyleDeclaration): boolean => {
   const alpha =
     (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
 
-  return (alpha >= FAINT && alpha < 1) || shadesAll(s);
+  return (
+    (alpha >= (blocksClicks(s) ? TRACE : FAINT) && alpha < 1) || shadesAll(s)
+  );
 };
 
 const MOST = 0.4;
@@ -971,11 +980,6 @@ const dimsFore = (host: Element, ctx: RuleContext): boolean =>
   host.checkVisibility(SHOWN) &&
   !cutUpTo(host, host, ctx) &&
   PSEUDOS.some((name) => dimsAs(host, getComputedStyle(host, name), ctx));
-
-const blocksClicks = (s: CSSStyleDeclaration): boolean =>
-  s.position === "fixed" &&
-  s.pointerEvents !== "none" &&
-  s.mixBlendMode === "normal";
 
 const pulsesFore = (host: Element, last: boolean): boolean =>
   host
