@@ -17084,7 +17084,8 @@ const ridesAlone = (from: Element, top: Element): boolean => {
       position === "fixed" ||
       position === "sticky" ||
       SCROLLING.has(overflowX) ||
-      SCROLLING.has(overflowY)
+      SCROLLING.has(overflowY) ||
+      (at !== from && overflowX === "hidden" && at.scrollWidth > at.clientWidth)
     ) {
       return true;
     }
@@ -17564,9 +17565,7 @@ const looseOf = (node: Element, ctx: RuleContext): Loose => {
 const unsized = (node: Element, text: DOMRect, ctx: RuleContext): boolean =>
   isPicture(node) &&
   (drawnAsWords(node) ||
-    ((rectOf(node, ctx).height < text.height ||
-      rectOf(node, ctx).width === 0) &&
-      looseOf(node, ctx).free)) &&
+    (rectOf(node, ctx).height < text.height && looseOf(node, ctx).free)) &&
   looseOf(node, ctx).visible;
 
 const spillsFrom = (
@@ -17740,9 +17739,6 @@ const photoFrameOf = (
   return frame;
 };
 
-const stretchedThin = (box: DOMRect, text: DOMRect): boolean =>
-  box.width === 0 && box.height >= text.height;
-
 const holdsPhotoRoom = (
   node: Element,
   el: Element,
@@ -17763,10 +17759,10 @@ const holdsPhotoRoom = (
 
   return (
     intersects(box, text) &&
-    (!frame.contains(el) || stretchedThin(rectOf(node, ctx), text)) &&
+    !frame.contains(el) &&
     intersects(clipTo(laterBox(node, ctx), box), text) &&
     underText(node, el, floor) &&
-    (frame.contains(el) || !flooredOver(frame, el, text, ctx))
+    !flooredOver(frame, el, text, ctx)
   );
 };
 
@@ -17830,7 +17826,7 @@ const reaches = (
   const parent = drawnAsWords(node) ? flatParentOf(node) : null;
 
   if (contains(rectOf(node, ctx), text)) {
-    return !shutOut(node, el, text, ctx);
+    return true;
   }
 
   return (
@@ -17963,8 +17959,7 @@ const unloadedUnder = (
           hidTillLoad(node)) &&
         (node.contains(el)
           ? floor === null || floor.contains(node)
-          : underText(node, el, floor)) &&
-        !shutOut(node, el, rect, ctx)
+          : underText(node, el, floor))
     ) || hungOverPicture(el, rect, { floor, images }, ctx) !== null
   );
 };

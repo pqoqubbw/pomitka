@@ -27,6 +27,7 @@ import { leadingNumber } from "../core/number";
 import { offStart } from "../core/off-start";
 import { inPresentationalChildren } from "../core/presentational";
 import { code, note } from "../core/sheet";
+import { wakeOnSwell } from "../core/swelling";
 import type {
   CardCopy,
   Evidence,
@@ -205,7 +206,7 @@ const ICON_SIZE = 24;
 
 const BESIDE_SIZE = 40;
 
-const THINNEST_LETTER = 0.3;
+const THINNEST_LETTER = 0.34;
 
 const VALUE_REASON =
   "the words may be a value, a status or a badge, not the label";
@@ -823,6 +824,8 @@ const asks = (el: Element, alone: Text | null, ctx: RuleContext): boolean => {
   }
 
   const awaited = unsized(el);
+
+  wakeOnSwell(el, el, ctx);
 
   for (const img of awaited) {
     wakeOnLoad(img, el, ctx);

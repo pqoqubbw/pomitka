@@ -13,6 +13,9 @@ import { audit, mismatches } from "./helpers";
 const PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
+const ICON_FONT =
+  "data:font/ttf;base64,AAEAAAALAIAAAwAwR1NVQrEOtBsAAAMsAAAAWE9TLzJFQURLAAABOAAAAGBjbWFwAO0BtgAAAbQAAABUZ2x5Zj9ZeX4AAAIYAAAAtmhlYWQxsuWcAAAAvAAAADZoaGVhBwoDWgAAAPQAAAAkaG10eA+gAV4AAAGYAAAAHGxvY2EAnADQAAACCAAAABBtYXhwAAkABgAAARgAAAAgbmFtZQCuccgAAALQAAAAPHBvc3QAAwAAAAADDAAAACAAAQAAAAEAAF2wn4lfDzz1AAMD6AAAAADnWlEAAAAAAOdaUQAAMgAAA7YCvAAAAAMAAgAAAAAAAAABAAADIP84AAAD6AAyADIDtgABAAAAAAAAAAAAAAAAAAAABwABAAAABwAEAAEAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAMCOwGQAAUABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAD8/Pz8AAABhAG4DIP84AAADIADIAAAAAAAAAAAAAAAAAAAAIAAGAfQAMgH0ADIB9AAyAfQAMgH0ADIB9AAyA+gAMgAAAAIAAAADAAAAFAADAAEAAAAUAAQAQAAAAAwACAACAAQAYQBjAGUAbABu//8AAABhAGMAZQBsAG7///+h/57/n/+Z/5UAAQAAAAAAAAAAAAAAAAAAAA0AGgAnADQAQQBOAFsAAQAyAAABwgK8AAMAADMRIREyAZACvP1EAAABADIAAAHCArwAAwAAMxEhETIBkAK8/UQAAAEAMgAAAcICvAADAAAzESERMgGQArz9RAAAAQAyAAABwgK8AAMAADMRIREyAZACvP1EAAABADIAAAHCArwAAwAAMxEhETIBkAK8/UQAAAEAMgAAAcICvAADAAAzESERMgGQArz9RAAAAQAyAAADtgK8AAMAADMRIREyA4QCvP1EAAAAAAAABAA2AAEAAAAAAAEAAQAAAAEAAAAAAAIAAQABAAMAAQQJAAEAAgACAAMAAQQJAAIAAgAEaVIAaQBSAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAoAHgAsAAFERkxUAAgABAAAAAD//wABAAAAAWxpZ2EACAAAAAEAAAABAAQABAAAAAEACAABABoAAQAIAAEABAAGAAYAAgADAAEABAAFAAEAAQAB";
+
 const POLL = { interval: 50, timeout: 5000 };
 
 const FALLBACK_LAID_OUT_PX = 20;
@@ -407,6 +410,28 @@ describe("names, labels, links, frames and orientation", () => {
     }
 
     await expect.poll(tiers, POLL).toStrictEqual(["icon:review"]);
+  });
+
+  it("drops the question about a word once its icon font has loaded", async () => {
+    document.body.innerHTML = `<style>.mark{font-family:"acme-ui",serif}</style><button aria-label="Close" style="display:inline-flex;font-family:Arial"><i class="mark">cancel</i></button>`;
+    engine = await audit("aa", [labelInName]);
+
+    const live = engine;
+    const tiers = (): string[] =>
+      [...live.issues.values()].map((issue) => issue.tier);
+
+    expect(tiers()).toStrictEqual(["review"]);
+
+    const face = new FontFace("acme-ui", `url("${ICON_FONT}")`);
+
+    await face.load();
+    document.fonts.add(face);
+
+    try {
+      await expect.poll(tiers, POLL).toStrictEqual([]);
+    } finally {
+      document.fonts.delete(face);
+    }
   });
 
   it("checks image map areas through their image", async () => {
