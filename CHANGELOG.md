@@ -333,6 +333,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a fixed bar that is wider than a phone screen when the browser zooms out to fit the page, as on vevor.nl. It took the button at the right end for something parked off the screen.
 - `contrast` asks once about a shade that covers the page from below its header to the end, as over the locked articles on avisa-hordaland.no. It used to ask about every line under the shade.
 - `contrast` reads the margins of a drawn box beside right-to-left text on the correct side, so a box pulled over the text is no longer taken for one beside it.
+- `contrast` and the other checks that read colors ask once about a frame that covers the whole window, such as the consent dialog on bergfex.fr. Each text behind it used to turn into a question of its own. `check` now warns about such a frame too.
 
 ## 0.0.4 (2026-12-26)
 

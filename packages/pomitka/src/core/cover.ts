@@ -1083,12 +1083,27 @@ const sheetsOf = (
       ];
 };
 
+const framesView = (pin: Element, ctx: RuleContext): boolean => {
+  const frames =
+    tagOf(pin) === "iframe" ? [pin] : [...pin.querySelectorAll("iframe")];
+
+  return frames.some(
+    (frame) =>
+      getComputedStyle(frame).pointerEvents !== "none" &&
+      frame.checkVisibility(SHOWN) &&
+      coversView(frame.getBoundingClientRect(), ctx) &&
+      strengthOf(frame) >= SHADE &&
+      !cutUpTo(frame, pin, ctx)
+  );
+};
+
 const veilsView = (
   el: Element,
   s: CSSStyleDeclaration,
   { full, r }: { full: boolean; r: DOMRect },
   ctx: RuleContext
-): boolean => (full && dimsView(el, s, r, ctx)) || dimsFore(el, ctx);
+): boolean =>
+  (full && dimsView(el, s, r, ctx)) || framesView(el, ctx) || dimsFore(el, ctx);
 
 const islandOrigin = (island: Island): { x: number; y: number } => {
   if (island === null) {

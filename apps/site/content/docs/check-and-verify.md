@@ -133,7 +133,7 @@ http://localhost:3000/pricing
 
 ## Pages with a cookie banner
 
-`check` opens every page in a fresh browser, so a cookie banner or a welcome dialog may be open. When its backdrop dims the page, pomitka can't measure the text, icons, placeholders and small targets behind it. The page can still exit 0 with failures left behind the banner, so the output warns you:
+`check` opens every page in a fresh browser, so a cookie banner or a welcome dialog may be open. When its backdrop dims the page, or it sits in a frame that covers the whole window, pomitka can't measure the text, icons, placeholders and small targets behind it. The page can still exit 0 with failures left behind the banner, so the output warns you:
 
 ```text title="Output"
 http://localhost:3000/  0 certain
