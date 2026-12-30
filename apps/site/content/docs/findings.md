@@ -125,6 +125,18 @@ for (const finding of pomitka.json()) {
   A provable problem outside WCAG. It never counts as a WCAG failure or toward the command line's exit code.
 :::
 
+## Answers that come later
+
+pomitka can't judge some elements until the page is ready. It checks them again by itself, so a finding can change its tier or go away without an edit:
+
+- A picture under the text hasn't loaded. The text is review, or has no finding yet, until the picture arrives.
+- Text in almost the color of its background hasn't scrolled into view. It is review until it has been on screen for 1.5 seconds, because pages often load a picture once such a section scrolls into view. Text in exactly the color of the plain fill it lies on stays review, because pages also hide words this way on purpose.
+- A layer dims the page, such as the backdrop of a dialog or a cookie banner. Text, icons, placeholders and small targets behind it are checked after it closes. In `check` nobody closes it, so see [Pages with a cookie banner](/docs/check-and-verify#pages-with-a-cookie-banner).
+
+## One finding for many elements
+
+When one cause keeps pomitka from deciding about many texts, `contrast` gives one review finding instead of one per line. This happens with a layer that dims the page, a block under a strong blur, a list or code block that fades at its edge, a card that looks disabled, and a sentence whose words light up one by one. Look at all the text it covers before you ignore it.
+
 ## Settings and tiers
 
 `wcag: "2.1"` turns findings for the nine criteria added in 2.2 into review, with the reason "a WCAG 2.2 criterion, not part of WCAG 2.1". Those criteria are 2.4.11, 2.4.12, 2.4.13, 2.5.7, 2.5.8, 3.2.6, 3.3.7, 3.3.8 and 3.3.9.

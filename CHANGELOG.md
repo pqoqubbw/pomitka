@@ -297,6 +297,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `non-text-contrast` asks instead of failing when a link holds a drawing of several shapes that is at least 48 px wide and twice as wide as tall. It is often a logo, which WCAG exempts.
 - `target` asks about a menu item or another element that has only a role, when nothing shows that it takes clicks, and about a small target next to one. On fda.gov the items of a plain list failed because of their role.
 - `contrast` asks instead of failing when all of a text has exactly the color of the plain fill it lies on. Pages hide words this way on purpose. On fotball.no it is the name of the server, and the finding turned from a question into a failure once it scrolled into view. A placeholder in the color of its field is a question too.
+- The docs and the agent skill say when an answer comes later, when one finding covers many elements, and what `check` leaves out when a cookie banner dims the page.
 
 ## 0.0.4 (2026-12-26)
 
