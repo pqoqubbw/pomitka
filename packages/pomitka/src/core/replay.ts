@@ -7626,7 +7626,11 @@ const drawnWhole = (
   }
 
   const paint = tagged(
-    [...placedAt(rect, { x: rect.left, y: rect.top }), ...decl],
+    [
+      ...placedAt(rect, { x: rect.left, y: rect.top }),
+      ...decl,
+      "isolation:isolate",
+    ],
     inner
   );
 

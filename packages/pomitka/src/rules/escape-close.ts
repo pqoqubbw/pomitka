@@ -1,8 +1,9 @@
 import { roleOf as computedRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, STYLE_VISIBLE } from "../core/dom";
-import { attrOf, closestOf } from "../core/el";
+import { attrOf, closestOf, parentOf } from "../core/el";
 import { tokensOf } from "../core/ids";
+import { OUT_OF_FLOW } from "../core/keywords";
 import { isAriaModal, matchesModal } from "../core/modal";
 import { code, note } from "../core/sheet";
 import { onAction, stillFor } from "../live/action";
@@ -31,6 +32,20 @@ const isModal = (el: Element): boolean => isAriaModal(el) || matchesModal(el);
 const isOpen = (el: Element): boolean =>
   el.isConnected && el.checkVisibility(STYLE_VISIBLE);
 
+const inFlow = (popup: Element, target: Element): boolean => {
+  for (
+    let at: Element | null = popup;
+    at !== null && !at.contains(target);
+    at = parentOf(at)
+  ) {
+    if (OUT_OF_FLOW.has(getComputedStyle(at).position)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const comboboxPopup = (target: Element, ctx: LiveContext): Open | null => {
   if (
     roleOf(target) !== "combobox" ||
@@ -45,7 +60,7 @@ const comboboxPopup = (target: Element, ctx: LiveContext): Open | null => {
   ]) {
     const popup = ctx.byId(target, id);
 
-    if (popup && isOpen(popup) && !popup.contains(target)) {
+    if (popup && isOpen(popup) && !inFlow(popup, target)) {
       return { popup, role: roleOf(popup) || "listbox", trigger: target };
     }
   }

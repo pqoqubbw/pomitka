@@ -70,17 +70,19 @@ const fillsWindow = (el: Element): boolean => {
 
 const floats = (el: Element, target: Element | null): boolean => {
   let lifted = false;
+  let shared = false;
 
   for (let node: Element | null = el; node; node = parentOf(node)) {
     const { pointerEvents, position } = styleOf(node);
     const page =
       node.querySelector(PAGE) !== null ||
-      ((pointerEvents !== "none" || node.contains(target)) &&
-        fillsWindow(node));
+      ((pointerEvents !== "none" || shared) && fillsWindow(node));
 
     if (position === "fixed") {
       return !page || lifted;
     }
+
+    shared ||= node.contains(target);
 
     lifted ||=
       position === "absolute" &&

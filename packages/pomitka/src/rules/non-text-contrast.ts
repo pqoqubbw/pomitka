@@ -4201,15 +4201,16 @@ const framedWhole = (part: Element, ctx: RuleContext): boolean => {
   }
 
   const inner = part.getBBox();
-  const { height, width, x, y } = frame;
-  const left = x.baseVal.value;
-  const top = y.baseVal.value;
+  const { height, width, x, y } = getComputedStyle(frame);
+  const left = leadingNumber(x);
+  const top = leadingNumber(y);
 
   return (
+    [height, width, x, y].every((size) => size.endsWith("px")) &&
     inner.x >= left &&
     inner.y >= top &&
-    inner.x + inner.width <= left + width.baseVal.value &&
-    inner.y + inner.height <= top + height.baseVal.value
+    inner.x + inner.width <= left + leadingNumber(width) &&
+    inner.y + inner.height <= top + leadingNumber(height)
   );
 };
 
@@ -4253,8 +4254,22 @@ const showsWhole = (
 
 const HAZE = 0.1;
 
+const SHADOW_SIZES = /-?\d+(?:\.\d+)?px/gu;
+
+const RIM_MAX = 2;
+
+const shadesInside = (shadow: string): boolean =>
+  argsOfList(shadow).some(
+    (layer) =>
+      layer.includes("inset") &&
+      (layer.match(SHADOW_SIZES) ?? []).some(
+        (size) => Math.abs(leadingNumber(size)) > RIM_MAX
+      )
+  );
+
 const tints = (style: CSSStyleDeclaration): boolean =>
   style.backgroundImage !== "none" ||
+  shadesInside(style.boxShadow) ||
   (parseColor(style.backgroundColor)?.rgba.a ?? 1) * Number(style.opacity) >
     HAZE;
 

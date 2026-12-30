@@ -38,7 +38,7 @@ type Snapshot = {
 };
 
 const RULE_ID = "aria-state-sync";
-const LIMITS = /(?:\/|\bof\b)\s*-?\d+(?:[.:]\d+)*/giu;
+const PARTS = /[,;،、]\s/u;
 
 const CLOCK = /\d+(?::\d+)+/gu;
 
@@ -132,15 +132,21 @@ const inSeconds = (clock: string): string => {
   return ` ${total} `;
 };
 
-const saysNow = (el: Element): boolean =>
-  (
-    (attrOf(el, "aria-valuetext") ?? "")
-      .replace(LIMITS, " ")
-      .replace(CLOCK, inSeconds)
-      .match(NUMBERS) ?? []
-  )
-    .map(Number)
-    .includes(Number(attrOf(el, "aria-valuenow") ?? Number.NaN));
+const numbersIn = (text: string): number[] =>
+  (text.replace(CLOCK, inSeconds).match(NUMBERS) ?? []).map(Number);
+
+const saysNow = (el: Element, before: string | null): boolean => {
+  const now = Number(attrOf(el, "aria-valuenow") ?? Number.NaN);
+  const text = attrOf(el, "aria-valuetext") ?? "";
+  const told = numbersIn(text);
+  const old = numbersIn(before ?? "");
+
+  return (
+    text.split(PARTS).some((part) => numbersIn(part)[0] === now) ||
+    (told.includes(now) &&
+      !old.some((number, at) => number === now && told[at] !== now))
+  );
+};
 
 const boxOf = (el: Element): string => {
   const parent = parentOf(el);
@@ -220,7 +226,7 @@ const movedOn = (el: Element, before: Look, look: Look): boolean => {
   const retold = look.valuetext !== before.valuetext;
 
   return retold
-    ? !saysNow(el)
+    ? !saysNow(el, before.valuetext)
     : (el instanceof HTMLInputElement && look.value !== before.value) ||
         (look.box !== "" && look.box !== before.box);
 };

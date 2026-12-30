@@ -154,7 +154,7 @@ describe("keyboard contracts", () => {
           <button id="menu-button" aria-haspopup="menu" aria-expanded="true" aria-controls="menu" data-expect="escape-close:review">actions</button>
           <div id="menu" role="menu" aria-labelledby="menu-button"><div role="menuitem" id="copy" tabindex="-1">copy</div><div role="menuitem" tabindex="-1">paste</div></div>
           <input id="combo" role="combobox" aria-label="city" aria-expanded="true" aria-controls="cities" data-expect="escape-close:review">
-          <div id="cities" role="listbox" aria-label="cities"><div role="option" aria-selected="false">kyiv</div></div>
+          <div id="cities" role="listbox" aria-label="cities" style="position: absolute"><div role="option" aria-selected="false">kyiv</div></div>
         </section>`,
           [escapeClose]
         );
@@ -177,6 +177,7 @@ describe("keyboard contracts", () => {
           <button id="good-button" aria-haspopup="menu" aria-expanded="true" aria-controls="good-menu">actions</button>
           <div id="good-menu" role="menu" aria-labelledby="good-button" data-trigger="good-button" onkeydown="${CLOSE}"><div role="menuitem" id="good-item" tabindex="-1">copy</div></div>
           <div role="listbox" aria-label="static"><div role="option" id="static" tabindex="0" aria-selected="true">apple</div></div>
+          <input id="command" role="combobox" aria-label="command" aria-expanded="true" aria-controls="commands"><div id="commands" role="listbox" aria-label="commands"><div role="option" aria-selected="true">open</div></div>
           <button id="modal-button" aria-haspopup="dialog" aria-expanded="true" aria-controls="modal">edit</button>
           <div id="modal" role="dialog" aria-modal="true" aria-label="edit"><button id="modal-inside">save</button></div>
           <button id="closed-button" aria-expanded="false" aria-controls="closed-menu">more</button>
@@ -187,6 +188,7 @@ describe("keyboard contracts", () => {
 
         await press("#good-item", ["{Escape}"], ESCAPE_MS);
         await press("#static", ["{Escape}"], ESCAPE_MS);
+        await press("#command", ["{Escape}"], ESCAPE_MS);
         await press("#modal-inside", ["{Escape}"], ESCAPE_MS);
         await press("#closed-item", ["{Escape}"], ESCAPE_MS);
         await current.flushNow();

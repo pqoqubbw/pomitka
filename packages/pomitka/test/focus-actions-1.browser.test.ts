@@ -129,7 +129,8 @@ describe("live action checks", () => {
         <div style="position: fixed; top: 100px; left: 200px; right: 0; bottom: 0"><h1>Guide</h1><div id="body"></div></div>
         <div id="toaster" style="position: fixed; inset: 0; pointer-events: none"></div>
         <button id="send" style="position: fixed; top: 400px; left: 0" onclick="const t = document.createElement('div'); t.dataset.expect = 'status-message:review'; t.textContent = 'message sent'; document.querySelector('#toaster').append(t)">Send</button>
-        <div style="position: fixed; inset: 0; pointer-events: none"><aside style="pointer-events: auto; position: absolute; top: 460px; left: 0; width: 180px"><button id="layers" onclick="document.querySelector('#panel').innerHTML = '<p>Terrain</p>'">Layers</button><div id="panel"><p>Streets</p></div></aside></div>`,
+        <div style="position: fixed; inset: 0; pointer-events: none"><aside style="pointer-events: auto; position: absolute; top: 460px; left: 0; width: 180px"><button id="layers" onclick="document.querySelector('#panel').innerHTML = '<p>Terrain</p>'">Layers</button><div id="panel"><p>Streets</p></div></aside></div>
+        <div style="position: fixed; inset: 0; pointer-events: none"><button id="pin" style="pointer-events: auto; position: absolute; top: 500px; left: 0" onclick="const t = document.createElement('div'); t.dataset.expect = 'status-message:review'; t.textContent = 'place saved'; document.querySelector('#hud').append(t)">Pin</button><div id="hud"></div></div>`,
           [statusMessage]
         );
 
@@ -141,6 +142,7 @@ describe("live action checks", () => {
           "#next",
           "#send",
           "#layers",
+          "#pin",
         ]);
 
         await current.flushNow();

@@ -2910,6 +2910,20 @@ const BLANK_DRAWINGS: readonly EdgeCase[] = [
     why: "the clip cuts nothing and the spare shapes are not drawn, so the mark shows whole",
   },
   {
+    expect: { "#t": "review" },
+    html: `<style>#wipe rect{width:0}</style>${emptyBox(DARK_TICK.replace("<path", '<clipPath id="wipe"><rect width="24" height="24"/></clipPath><path clip-path="url(#wipe)"'))}`,
+    name: "dark mark whose clip a style sheet keeps closed until it is checked",
+    why: "the attribute says 24, but the drawn clip has no width",
+  },
+  {
+    expect: { "#t": "review" },
+    html: emptyBox(
+      `<span style="position:relative;display:block">${DARK_TICK}<span style="position:absolute;inset:0;box-shadow:inset 0 0 0 10px #fff"></span></span>`
+    ),
+    name: "dark mark under a thick inset shadow",
+    why: "the shadow fills the box and hides the mark",
+  },
+  {
     expect: { "#t": "none" },
     html: `<style>.halo::before{content:"";position:absolute;inset:-4px;z-index:-1;background:#eef}.ring::after{content:"";position:absolute;inset:-3px;border:1px solid #eee}</style>${emptyBox(
       `<span class="halo ring" style="position:relative;z-index:0;display:block">${DARK_TICK}<span style="position:absolute;inset:0;background:rgba(0,0,0,.04)"></span></span>`

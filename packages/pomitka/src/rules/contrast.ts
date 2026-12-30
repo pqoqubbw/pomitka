@@ -8922,6 +8922,35 @@ const sheerEdges = (
         0
   ) && edgesOver(node, style, text)?.length !== 0;
 
+const blendsOver = (node: Element, el: Element): boolean => {
+  for (
+    let at: Element | null = node;
+    at !== null && !at.contains(el);
+    at = flatParentOf(at)
+  ) {
+    if (getComputedStyle(at).mixBlendMode !== "normal") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const paintsImageOver = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean =>
+  style.backgroundImage !== "none" &&
+  !imageMisses(
+    style,
+    rectOf(node, ctx),
+    text,
+    null,
+    tornOf(node, style, false)
+  );
+
 const veils = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -8937,18 +8966,10 @@ const veils = (
   const { opacity, sheer } = shownThrough(node, el, ctx);
   const { alpha: peak, swings } = showOf(node, el, ctx);
   const fill = parseColor(style.backgroundColor)?.rgba.a ?? Number.NaN;
-  const solid = fill * opacity >= 1 && !sheer && !swings;
+  const mixed = blendsOver(node, el);
+  const solid = fill * opacity >= 1 && !sheer && !swings && !mixed;
   const seen = Math.max(opacity, peak);
-  const drawn =
-    style.backgroundImage !== "none" &&
-    !away &&
-    !imageMisses(
-      style,
-      rectOf(node, ctx),
-      text,
-      null,
-      tornOf(node, style, false)
-    );
+  const drawn = !away && paintsImageOver(node, style, text, ctx);
 
   return (
     !solid &&
@@ -8959,7 +8980,7 @@ const veils = (
       (!away &&
         (sheerEdges(node, style, text) ||
           canvasInked(node, style, text, ctx) ||
-          filmed(node, style, { el, faded: seen < 1, text }, ctx))) ||
+          filmed(node, style, { el, faded: seen < 1 || mixed, text }, ctx))) ||
       conjures(node, style) ||
       (!away && foreVeils(node, judge, ctx)))
   );
@@ -13729,7 +13750,8 @@ const ownBlend = (chain: readonly Element[], judged: Judged): Blend | null => {
     textClipped(sample.style) ||
     (usesLinePseudos(ctx) && linePseudoColors(sample.from, sample.style)) ||
     (!walked.opaque && (canvas.unknown || canvas.sheer)) ||
-    !blendsOnItsOwn(chain, judged, ctx)
+    !blendsOnItsOwn(chain, judged, ctx) ||
+    chain.some((node) => glassy(readLayer(node, ctx).style))
     ? null
     : mode;
 };

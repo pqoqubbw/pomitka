@@ -264,6 +264,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` now asks once about a scrim as faint as 2% when it covers the page and catches every click. On primeng.org a phone menu over a 5% scrim gave 185 questions and now gives 20.
 - `contrast` no longer mixes a photo that has `mix-blend-mode` with the page color under a layer with `isolation: isolate`. Text over such a photo could fail for certain or pass by mistake, and gets a question now.
 - `non-text-contrast` finds the check mark of a checkbox inside a wrapper with `display: contents`. Such a checkbox failed for its pale border before.
+- `contrast` no longer blends layers inside a glass card (`backdrop-filter`) with the page behind the glass. White text on such a card could fail at 1.02:1 while it shows at 5.6:1.
+- `contrast` asks about text under a picture or a solid layer with `mix-blend-mode`. It took such a layer for a cover that hides the text.
+- `escape-close` skips a combobox whose list is always on the page, such as a command menu. There is no popup for Escape to close.
 
 ## 0.0.4 (2026-12-26)
 

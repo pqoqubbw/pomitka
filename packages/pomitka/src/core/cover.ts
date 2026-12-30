@@ -7200,11 +7200,11 @@ const stickyRest = (pin: Pinned, outer: Element | null): number | null => {
   );
 };
 
-const hairline = (el: Element): boolean => {
-  const box = el.getBoundingClientRect();
+const thin = ({ height, width }: DOMRect): boolean =>
+  width <= SLACK * 2 || height <= SLACK * 2;
 
-  return box.width <= SLACK * 2 || box.height <= SLACK * 2;
-};
+const hairline = (el: Element): boolean =>
+  thin(el.getBoundingClientRect()) && pseudoReach(el).every(thin);
 
 const underSeal = (
   index: Index,

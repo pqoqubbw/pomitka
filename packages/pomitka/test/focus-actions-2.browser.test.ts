@@ -140,6 +140,7 @@ describe("live action checks", () => {
         "5 of 5 stars",
         "4 of 5 stars",
       ],
+      ["a rating in German", "5", "5 von 5 Sternen", "4 von 5 Sternen"],
     ])(
       "asks about %s",
       async (_name, now, before, after) => {
