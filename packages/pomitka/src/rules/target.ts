@@ -4,6 +4,7 @@ import {
   coverNow,
   mightBeHidden,
   prepareCover,
+  tapsShut,
   viewportFlow,
   withCover,
 } from "../core/cover";
@@ -2889,6 +2890,9 @@ const spreads = (
   clearOf(t, ctx) &&
   (conflict === null || !sharesSpread(t, conflict.other, limit));
 
+const unasked = (t: Entry, ctx: RuleContext): boolean =>
+  nativeDefault(t) || tapsShut(t.el, ctx);
+
 const decide = (
   t: Entry,
   index: Equivalents,
@@ -2935,7 +2939,7 @@ const decide = (
 
   if (
     text.same >= TEXT_MIN ||
-    nativeDefault(t) ||
+    unasked(t, ctx) ||
     spreads(t, conflict, limit, ctx)
   ) {
     return null;

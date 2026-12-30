@@ -63,6 +63,7 @@ import { scrubbed } from "./motion";
 import { indexed, times } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
+  beforeEither,
   foreAbove,
   CLEAR,
   commonOf,
@@ -3552,12 +3553,26 @@ const holdsPinned = (el: Element, ctx: RuleContext): boolean =>
     return false;
   });
 
+const foresUnder = (painter: Element, el: Element): boolean =>
+  PSEUDOS.every((pseudo) => {
+    const style = getComputedStyle(painter, pseudo);
+
+    return (
+      style.pointerEvents === "none" ||
+      reachFrom(painter, pseudo) === null ||
+      beforeEither(
+        { el: painter, fore: { last: pseudo === "::after", style } },
+        { el, fore: null }
+      )
+    );
+  });
+
 const below = (painter: Painter, query: Query): boolean =>
   query.after !== -1 &&
   ((painter.order < query.after &&
     (painter.plain ??= plainOf(painter.style))) ||
     (query.self !== undefined &&
-      !painter.fore &&
+      (!painter.fore || foresUnder(painter.el, query.self.el)) &&
       (painter.order < query.after
         ? !paintsAbove(painter.el, query.self.el)
         : !holdsPinned(painter.el, query.ctx) &&
@@ -6939,16 +6954,34 @@ const sheetsOver = (ctx: RuleContext): readonly Element[] =>
     );
   });
 
-const veiled = (el: Element, ctx: RuleContext): boolean => {
-  const veils = veilsOver(ctx);
+const shaded = (
+  el: Element,
+  ctx: RuleContext,
+  counts: (layer: Element, fore: Fore | null) => boolean
+): boolean => {
+  const veils = veilsOver(ctx).filter((veil) => counts(veil.el, veil.fore));
   const lifted = veils.length > 0 && flatClosestOf(el, TOP_LAYER) !== null;
 
   return (
     veils.some(
       (veil) => (!lifted && matchesOf(veil.el, TOP_LAYER)) || glazed(veil, el)
-    ) || sheetsOver(ctx).some((sheet) => paintsAbove(sheet, el))
+    ) ||
+    sheetsOver(ctx).some(
+      (sheet) => counts(sheet, null) && paintsAbove(sheet, el)
+    )
   );
 };
+
+const veiled = (el: Element, ctx: RuleContext): boolean =>
+  shaded(el, ctx, () => true);
+
+const tapsShut = (el: Element, ctx: RuleContext): boolean =>
+  shaded(
+    el,
+    ctx,
+    (layer, fore) =>
+      (fore?.style ?? getComputedStyle(layer)).pointerEvents !== "none"
+  );
 
 const startsFlex = (s: CSSStyleDeclaration): boolean =>
   (s.display === "flex" || s.display === "inline-flex") &&
@@ -8282,13 +8315,67 @@ const lazyBoxes = (ctx: RuleContext): readonly Element[] =>
     (el) => el.isConnected && getComputedStyle(el).contentVisibility === "auto"
   );
 
+type Stretch = { box: Box; fore: Fore; el: Element; island: Island };
+
+const stretchesOf = (ctx: RuleContext): readonly Stretch[] =>
+  ctx.slice("cover:stretches", () =>
+    indexOf(ctx).paints.flatMap(({ el, hosts, island }) =>
+      hosts && ownText(el) && mayPlacePseudos(el, ctx) && !drawnPseudo(el)
+        ? PSEUDOS.flatMap((pseudo): Stretch[] => {
+            const style = getComputedStyle(el, pseudo);
+            const area =
+              style.pointerEvents === "none" ? null : reachFrom(el, pseudo);
+
+            return area === null
+              ? []
+              : [
+                  {
+                    box: inIsland(area, island, ctx),
+                    el,
+                    fore: { last: pseudo === "::after", style },
+                    island,
+                  },
+                ];
+          })
+        : []
+    )
+  );
+
+const underStretch = (
+  el: Element,
+  rect: DOMRect,
+  ctx: RuleContext,
+  allowed: readonly Element[]
+): boolean => {
+  const stretches = stretchesOf(ctx);
+
+  if (stretches.length === 0) {
+    return false;
+  }
+
+  const island =
+    chainOf(el, kinOf([el], false, false), indexOf(ctx)).at(-1) ?? null;
+  const box = inIsland(rect, island, ctx);
+
+  return stretches.some(
+    (stretch) =>
+      stretch.island === island &&
+      meets(stretch.box, box) &&
+      !allowed.includes(stretch.el) &&
+      !stretch.el.contains(el) &&
+      !el.contains(stretch.el) &&
+      !beforeEither(stretch, { el, fore: null })
+  );
+};
+
 const mightBeHidden = (
   el: Element,
   rect: DOMRect,
   ctx: RuleContext,
   allowed: readonly Element[] = []
 ): boolean =>
-  overlapped(el, rect, ctx, allowed, true, null, true, false, false, false);
+  overlapped(el, rect, ctx, allowed, true, null, true, false, false, false) ||
+  underStretch(el, rect, ctx, allowed);
 
 export type { Harmless, Layer };
 export {
@@ -8333,6 +8420,7 @@ export {
   tilted,
   upright,
   uncharted,
+  tapsShut,
   veiled,
   veilsSpeech,
   veilsMoved,

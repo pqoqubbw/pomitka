@@ -13,6 +13,9 @@ const STYLES = `<style>
 const row = (attributes: string, { box = "", more = "" } = {}): string =>
   `<div class="row" role="menuitem" tabindex="-1" style="${box}"><div style="overflow: hidden"><a href="/card" ${attributes}>Card</a></div>${more}</div>`;
 
+const card = (link: string, dots: string, dot = ""): string =>
+  `<style>.whole::after { content: ""; position: absolute; inset: 0; ${link} }</style><div style="position: relative; width: 240px; height: 200px"><div style="position: absolute; top: 20px; left: 20px; display: flex; gap: 2px; ${dots}">${["Pink", "Navy"].map((color) => `<button aria-label="${color}" style="width: 16px; height: 16px; border: 0; padding: 0" ${dot}></button>`).join("")}</div><h3 style="margin: 0; padding-top: 80px"><a class="whole" href="/case" style="display: block; font: 14px/30px sans-serif"><span>Case</span></a></h3></div>`;
+
 const AROUND = 'data-expect="target:review"';
 
 describe("target size of stretched links", () => {
@@ -49,6 +52,30 @@ describe("target size of stretched links", () => {
     [
       "asks about small buttons whose stretched areas cover each other",
       `<style>.grow { position: relative; display: block; width: 16px; height: 16px; margin: 0 0 4px 40px; border: 0; padding: 0 } .grow::after { content: ""; position: absolute; inset: -4px }</style>${["Bold", "Italic", "Strike"].map((label) => `<button class="grow" aria-label="${label}" ${AROUND}></button>`).join("")}`,
+    ],
+    [
+      "fails small swatches above the link stretched over their card (smaphocase.com)",
+      card("z-index: 1", "z-index: 2", 'data-expect="target:certain"'),
+    ],
+    [
+      "fails small swatches under a stretched layer that lets clicks through",
+      card(
+        "z-index: 2; pointer-events: none",
+        "",
+        'data-expect="target:certain"'
+      ),
+    ],
+    [
+      "asks about small swatches under the link stretched over their card",
+      card("z-index: 2", "z-index: 1", AROUND),
+    ],
+    [
+      "asks about small swatches the stretched link covers by order alone",
+      card("", "", AROUND),
+    ],
+    [
+      "asks about small swatches under a stretched link that holds its own words",
+      card("", "", AROUND).replaceAll(/<\/?span>/gu, ""),
     ],
   ])("%s", async (_name, html) => {
     document.body.innerHTML = STYLES + html;

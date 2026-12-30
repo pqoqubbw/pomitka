@@ -268,6 +268,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks about text under a picture or a solid layer with `mix-blend-mode`. It took such a layer for a cover that hides the text.
 - `escape-close` skips a combobox whose list is always on the page, such as a command menu. There is no popup for Escape to close.
 - `contrast` ignores `position` and `z-index` on a wrapper with `display: contents`, as the browser does. A shade drawn by `::before` inside such a wrapper could make readable text fail for certain or hide a real failure.
+- `target` waits for the page behind a cookie banner's dark layer when that layer takes the clicks. It used to ask about every small link behind it.
+- `target` compares the stacking order of a small button and the pseudo-element of a link stretched over its card. Buttons above that link now fail for certain instead of asking whether something covers them.
+- `target` asks about small buttons under a stretched link that holds its own words, because the link takes their clicks. They used to fail for certain.
 
 ## 0.0.4 (2026-12-26)
 
