@@ -124,10 +124,10 @@ const LABEL_IN_NAME: EdgeCase[] = [
       "#b": "certain",
       "#c": "none",
       "#d": "none",
-      "#e": "none",
-      "#f": "none",
+      "#e": "review",
+      "#f": "review",
     },
-    "words alone in the control are its label, a second text or a badge may not be"
+    "words alone in the control are its label, and words drawn like a badge may be a value"
   ),
   edge(
     "nic.design button with its words and an arrow icon",
@@ -138,8 +138,36 @@ const LABEL_IN_NAME: EdgeCase[] = [
   edge(
     "words beside an icon that may be a status or a value",
     '<button id="a" aria-label="Notifications" style="display:inline-flex;gap:8px"><svg aria-hidden="true" width="16" height="16"></svg><span>Fresh</span></button><button id="b" aria-label="Notifications, new" style="display:inline-flex;gap:8px"><svg aria-hidden="true" width="16" height="16"></svg><span>New messages</span></button><button id="c" aria-label="Choose date range" style="display:inline-flex;gap:8px"><svg aria-hidden="true" width="16" height="16"></svg><span>Last seven days</span></button><button id="d" aria-label="Shopping cart" style="display:inline-flex;gap:8px"><svg aria-hidden="true" width="16" height="16"></svg><span>Three items inside</span></button><button id="e" aria-label="New notifications" style="display:inline-flex;gap:8px"><svg aria-hidden="true" width="16" height="16"></svg><span>New messages</span></button>',
-    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "none" },
-    "the icon can be what the name describes"
+    {
+      "#a": "review",
+      "#b": "review",
+      "#c": "review",
+      "#d": "review",
+      "#e": "review",
+    },
+    "the icon can be what the name describes, and a person can tell"
+  ),
+  edge(
+    "fixpart.fr account link whose words are a paragraph beside an icon",
+    '<div role="link" tabindex="0" id="a" aria-label="Compte" style="display:inline-flex;gap:8px"><svg aria-hidden="true" width="20" height="20"></svg><p style="margin:0">Connexion</p></div><a id="b" href="/p" aria-label="Compte" style="display:inline-flex;gap:8px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40"><span>Connexion</span></a><a id="c" href="/p" aria-label="Compte" style="display:inline-flex;gap:8px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="41" height="41"><span>Connexion</span></a><a id="d" href="/p" aria-label="Compte" style="display:inline-flex;gap:8px"><span style="width:60px;height:60px;background:linear-gradient(#ddd,#eee)"></span><p style="margin:0">Connexion</p></a><a id="e" href="/p" aria-label="Compte" style="display:inline-flex;gap:8px"><h3 style="margin:0">Connexion</h3><p style="margin:0">Commandes</p></a><a id="f" href="/p" aria-label="Compte" style="display:inline-flex;position:relative"><p style="margin:0;position:absolute">Connexion</p>&nbsp;</a><a id="g" href="/p" aria-label="Compte" style="display:inline-flex;height:200px"><p style="margin:0">Connexion</p></a><a id="h" href="/p" aria-label="Connexion au compte" style="display:inline-flex"><p style="margin:0">Connexion</p></a><button id="i" aria-expanded="false" aria-label="Compte" style="display:inline-flex"><p style="margin:0">Connexion</p></button>',
+    {
+      "#a": "review",
+      "#b": "review",
+      "#c": "none",
+      "#d": "none",
+      "#e": "none",
+      "#f": "none",
+      "#g": "none",
+      "#h": "none",
+      "#i": "none",
+    },
+    "one line of words in a control with nothing bigger than an icon is likely its label"
+  ),
+  edge(
+    "photo and icon links whose picture has no size before it loads",
+    '<a id="a" href="/p" aria-label="Nike Air Max" style="display:inline-block"><img alt="" loading="lazy" src="/__pomitka/hold/label-photo"><span style="display:block">Sold out</span></a><a id="b" href="/p" aria-label="Compte" style="display:inline-flex"><img alt="" loading="lazy" width="24" height="24" src="/__pomitka/hold/label-icon"><span>Connexion</span></a><a id="c" href="/p" aria-label="Compte" style="display:inline-flex"><img alt="" loading="lazy" style="display:none" src="/__pomitka/hold/label-hidden"><span>Connexion</span></a>',
+    { "#a": "none", "#b": "review", "#c": "certain" },
+    "a photo makes the words a badge, so the check waits for its size"
   ),
   edge(
     "a badge in a card with a picture",
@@ -150,7 +178,7 @@ const LABEL_IN_NAME: EdgeCase[] = [
   edge(
     "status words over a product picture",
     '<a id="a" href="/p" aria-label="Nike Air Max" style="display:block;position:relative;width:200px;height:200px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="200" height="200"><span style="position:absolute;top:8px;left:8px">Limited</span></a><a id="b" href="/q" aria-label="Nike Air Max" style="display:flex;width:200px;height:200px;background-image:linear-gradient(#ddd,#eee)"><span>Sold out</span></a><button id="c" aria-label="Notifications" style="display:inline-flex"><svg aria-hidden="true" width="16" height="16"></svg><span>Fresh</span></button><a id="d" href="/r" aria-label="Nike Air Max" style="display:block;position:relative;width:200px;height:200px"><span style="position:absolute;top:8px;left:8px">Limited</span></a>',
-    { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
+    { "#a": "none", "#b": "none", "#c": "review", "#d": "none" },
     "the picture is what names the control for people who see it"
   ),
   edge(
@@ -174,8 +202,8 @@ const LABEL_IN_NAME: EdgeCase[] = [
   edge(
     "privadovpn.com slider tabs with an unnamed graphic before the words",
     '<button id="a" aria-label="Slide 1"><svg role="img" width="24" height="24"></svg> Ad blocker</button><button id="b" aria-label="Slide 1"><svg role="img" aria-label="Slide 1" width="24" height="24"></svg> Ad blocker</button><button id="c" aria-label="Slide 1"><svg role="img" width="24" height="24"><title>Slide 1</title></svg> Ad blocker</button>',
-    { "#a": "certain", "#b": "none", "#c": "none" },
-    "a graphic without a name says nothing"
+    { "#a": "certain", "#b": "review", "#c": "review" },
+    "a graphic without a name says nothing, a named one may be the label"
   ),
   edge(
     "husqvarna-motorcycles.com cookie notice link with a line break before its words",
@@ -210,7 +238,7 @@ const LABEL_IN_NAME: EdgeCase[] = [
   edge(
     "bold badge beside drawn bars",
     '<button id="a" aria-label="Open navigation"><span style="display:block;width:20px;height:2px;background:#222"></span><span style="font-weight:700">Beta</span></button>',
-    { "#a": "none" },
+    { "#a": "review" },
     "bars drawn with a fill are an icon, so the words may be a badge"
   ),
   edge(
@@ -231,9 +259,9 @@ const LABEL_IN_NAME: EdgeCase[] = [
     {
       "#a": "certain",
       "#b": "none",
-      "#c": "none",
-      "#d": "none",
-      "#e": "none",
+      "#c": "review",
+      "#d": "review",
+      "#e": "review",
     },
     "larger words alone in a button are its label, a layer shown only on hover changes nothing, and small words may be a badge"
   ),
@@ -262,14 +290,14 @@ const LABEL_IN_NAME: EdgeCase[] = [
   ),
   edge(
     "attekmi.com menu buttons all named Close, with an arrow after the word",
-    `<style>.i{font:16px "Font Awesome 6 Free";display:inline-block;width:16px;height:16px}</style><button id="a" aria-label="Close">Solutions <span><svg width="100%" height="100%" style="display:block;width:8px;height:8px"></svg></span></button><a id="b" href="/demo" aria-label="open demo popup form">Enroll now<svg width="24" height="24"><path d="M4 4h16v16z"/></svg></a><span id="c" role="button" tabindex="0" aria-label="Learn about features">product <i class="i"></i></span><button id="d" aria-label="Order online"><svg width="96" height="24"></svg> Same day</button><button id="e" aria-label="Order online"><svg width="24" height="24"><title>Order online</title></svg> Same day</button><button id="f" aria-label="Order online"><img src="${GIF}" width="24" height="24" alt="Order"> Same day</button><button id="g" aria-label="Order online"><img src="${GIF}" width="24" height="24"> Same day</button>`,
+    `<style>.i{font:16px "Font Awesome 6 Free";display:inline-block;width:16px;height:16px}</style><button id="a" aria-label="Close">Solutions <span><svg width="100%" height="100%" style="display:block;width:8px;height:8px"></svg></span></button><a id="b" href="/demo" aria-label="open demo popup form">Enroll now<svg width="24" height="24"><path d="M4 4h16v16z"/></svg></a><span id="c" role="button" tabindex="0" aria-label="Learn about features">product <i class="i"></i></span><button id="d" aria-label="Order online"><svg width="96" height="24"></svg> Same day</button><button id="e" aria-label="Order online"><svg width="24" height="24"><title>Order online</title></svg> Same day</button><button id="f" aria-label="Order online"><svg role="img" aria-label="Order" width="24" height="24"></svg> Same day</button><button id="g" aria-label="Order online"><img src="${GIF}" width="24" height="24"> Same day</button>`,
     {
       "#a": "certain",
       "#b": "certain",
       "#c": "certain",
       "#d": "none",
-      "#e": "none",
-      "#f": "none",
+      "#e": "review",
+      "#f": "review",
       "#g": "certain",
     },
     "a small icon without a name leaves the words as the label, a wide or a named one may be the label itself"
@@ -277,8 +305,14 @@ const LABEL_IN_NAME: EdgeCase[] = [
   edge(
     "state words beside an icon that css draws",
     '<style>.i{width:16px;height:16px}.k::after{content:"";width:6px;height:6px;border:1px solid}</style><button id="a" aria-label="Notifications" style="display:inline-flex"><span class="i" style="background-color:currentColor;mask:linear-gradient(#000,#000)"></span><span>Fresh</span></button><button id="b" aria-label="Server status" style="display:flex"><i style="width:8px;height:8px;background:#0a0"></i><span>Online</span></button><button id="c" aria-label="Notifications" style="display:inline-flex"><i style="width:0;height:0;border:8px solid transparent;border-left-color:#000"></i><span>Paused</span></button><button id="d" class="k" aria-label="Notifications" style="display:inline-flex"><span>Paused</span></button><button id="e" aria-label="Purchase" style="display:inline-flex"><span>Buy now</span><i class="i" hidden></i></button>',
-    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "certain" },
-    "the icon may be what names the control, so only a lone text is its label"
+    {
+      "#a": "review",
+      "#b": "review",
+      "#c": "review",
+      "#d": "review",
+      "#e": "certain",
+    },
+    "the icon may be what names the control, so only a lone text is surely its label"
   ),
   edge(
     "link stretched over a photo that lies beside it",

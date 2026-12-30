@@ -376,6 +376,39 @@ describe("names, labels, links, frames and orientation", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("asks about words beside a picture only once the picture has a size", async () => {
+    document.body.innerHTML =
+      '<a class="photo" href="/a" aria-label="Nike Air Max" style="display:inline-block"><img alt=""><span style="display:block">Sold out</span></a><a class="icon" href="/b" aria-label="Compte" style="display:inline-flex"><img alt=""><span>Connexion</span></a>';
+
+    engine = await audit("aa", [labelInName]);
+
+    const live = engine;
+    const tiers = (): string[] =>
+      [...live.issues.values()].map(
+        (issue) => `${issue.el.className}:${issue.tier}`
+      );
+
+    expect(tiers()).toStrictEqual([]);
+
+    for (const [selector, side] of [
+      [".photo img", 200],
+      [".icon img", 24],
+    ] as const) {
+      const canvas = document.createElement("canvas");
+
+      canvas.width = side;
+      canvas.height = side;
+
+      const img = document.querySelector<HTMLImageElement>(selector);
+
+      if (img !== null) {
+        img.src = canvas.toDataURL();
+      }
+    }
+
+    await expect.poll(tiers, POLL).toStrictEqual(["icon:review"]);
+  });
+
   it("checks image map areas through their image", async () => {
     document.body.innerHTML = AREAS;
     engine = await audit("aa", [name, imageAlt]);

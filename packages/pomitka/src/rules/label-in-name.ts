@@ -1,5 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
+import { wakeOnLoad } from "../core/awaited";
 import { parseColor } from "../core/color";
 import { unescapeCss } from "../core/css-content";
 import { DOC } from "../core/doc";
@@ -33,6 +34,7 @@ import type {
   Fix,
   Issue,
   Rule,
+  RuleContext,
   SheetRow,
 } from "../types";
 
@@ -65,6 +67,7 @@ type Collect = {
   font: string;
   pieces: Piece[];
   root: Element;
+  styled: boolean;
   unsure: boolean;
 };
 
@@ -80,10 +83,15 @@ const VALUE_BUTTONS: ReadonlySet<string> = new Set([
   "submit",
 ]);
 
+const TITLES =
+  'h1, h2, h3, h4, h5, h6, p, [role="heading"], [role="paragraph"]';
+
 const STRUCTURE =
-  'h1, h2, h3, h4, h5, h6, p, ul, ol, li, dl, table, kbd, input, select, textarea, video, canvas, [role="heading"], [role="paragraph"], [role="list"]';
+  'ul, ol, li, dl, table, kbd, input, select, textarea, video, canvas, [role="list"]';
 
 const IMAGES = 'img, svg, picture, [role="img"]';
+
+const PICTURES = "img, svg, canvas, video, object, iframe";
 
 const DECORATIVE =
   '[aria-hidden="true"], svg[role="none" i], svg[role="presentation" i], img[alt=""]';
@@ -194,6 +202,11 @@ const CLIP_SIZE = 1;
 const SHOWN = 40;
 
 const ICON_SIZE = 24;
+
+const BESIDE_SIZE = 40;
+
+const VALUE_REASON =
+  "the words may be a value, a status or a badge, not the label";
 
 const clean = (text: string): string =>
   text
@@ -423,6 +436,12 @@ const isIcon = (el: Element): boolean =>
 const isImage = (el: Element): boolean =>
   matchesOf(el, IMAGES) && !matchesOf(el, DECORATIVE) && !isIcon(el);
 
+const beside = (image: Element): boolean => {
+  const { height, width } = image.getBoundingClientRect();
+
+  return height <= BESIDE_SIZE && width <= BESIDE_SIZE;
+};
+
 const collectChild = (
   child: Element,
   fit: number,
@@ -443,9 +462,12 @@ const collectChild = (
   const hidden = attrOf(child, "aria-hidden")?.trim().toLowerCase() === "true";
   const before = state.pieces.length;
 
-  if (matchesOf(child, STRUCTURE) || isImage(child)) {
-    state.unsure = true;
-  }
+  state.styled ||= matchesOf(child, TITLES);
+
+  state.unsure ||=
+    matchesOf(child, STRUCTURE) || (isImage(child) && !beside(child));
+
+  state.styled ||= isImage(child);
 
   const style = getComputedStyle(child);
 
@@ -455,7 +477,7 @@ const collectChild = (
     return;
   }
 
-  state.unsure ||= style.fontFamily !== state.font;
+  state.styled ||= style.fontFamily !== state.font;
 
   const apart =
     !INLINE.has(style.display) ||
@@ -658,11 +680,11 @@ const snug = (el: Element, text: Text): boolean => {
   return box.height <= height * SNUG && box.width <= width + box.height * SNUG;
 };
 
-const floorOf = (
+const loneText = (
   el: Element,
   pieces: readonly Piece[],
   name: string
-): number => {
+): Text | null => {
   const said = pieces.filter((piece) => PSEUDO_TEXT.test(piece.text));
   const node = said[0]?.node;
   const words = said[0]?.text.trim() ?? "";
@@ -671,11 +693,15 @@ const floorOf = (
     node !== undefined &&
     words.length > SHORT_CAPS &&
     !shortens(clean(words), clean(name)) &&
-    snug(el, node) &&
-    holdsOnly(el, node, opensAlike(words, name))
+    snug(el, node)
+    ? node
+    : null;
+};
+
+const floorOf = (el: Element, node: Text | null, name: string): number =>
+  node !== null && holdsOnly(el, node, opensAlike(node.data.trim(), name))
     ? BOXED
     : PLAIN;
-};
 
 const saysWords = (missing: readonly Word[]): boolean => {
   const spelledOut = missing.filter((word) => !isAbbreviation(word.raw));
@@ -716,19 +742,62 @@ const tooLong = (
   words.length > room ||
   (words.length > MAX_WORDS && missing.length * 2 < words.length);
 
-const isLabel = (
+const readsAsLabel = (
   words: readonly Word[],
   missing: readonly Word[],
-  named: readonly string[],
-  floor: number
+  named: readonly string[]
 ): boolean =>
   (words.every(
     ({ joined, word }, at) =>
       joined || LETTERS().test(word) || isArticle(words, at)
   ) ||
     sameScript(words, named, missing)) &&
-  saysWords(missing) &&
-  missing.every((word) => word.fit >= floor);
+  saysWords(missing);
+
+const flowsIn = (node: Text, el: Element): boolean => {
+  for (let at = parentOf(node); at !== null && at !== el; at = parentOf(at)) {
+    if (OUT_OF_FLOW.has(getComputedStyle(at).position)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const plainBeside = (el: Element): boolean =>
+  [el, ...el.querySelectorAll("*")].every(
+    (node) =>
+      beside(node) ||
+      (!matchesOf(node, PICTURES) &&
+        getComputedStyle(node).backgroundImage === "none")
+  );
+
+const unsized = (el: Element): HTMLImageElement[] =>
+  [...el.querySelectorAll("img")].filter((img) => {
+    const { height, width } = img.getBoundingClientRect();
+    const failed = img.complete && img.currentSrc !== "";
+
+    return (
+      img.naturalWidth === 0 &&
+      !failed &&
+      (width === 0 || height === 0) &&
+      !isInvisible(img)
+    );
+  });
+
+const asks = (el: Element, alone: Text | null, ctx: RuleContext): boolean => {
+  if (alone === null || !flowsIn(alone, el) || !plainBeside(el)) {
+    return false;
+  }
+
+  const awaited = unsized(el);
+
+  for (const img of awaited) {
+    wakeOnLoad(img, el, ctx);
+  }
+
+  return awaited.length === 0;
+};
 
 const closeGlyph = (words: readonly Word[]): boolean =>
   words.length === 1 && CLOSE_GLYPH.test(words[0]?.raw ?? "");
@@ -800,7 +869,44 @@ const missingFrom = (
 const filled = (el: Element, attribute: string): boolean =>
   (attrOf(el, attribute)?.trim() ?? "") !== "";
 
-const check = (el: Element): Finding | null => {
+const gathered = (el: Element): Collect => {
+  const style = getComputedStyle(el);
+  const state: Collect = {
+    caps: style.textTransform === "uppercase",
+    font: style.fontFamily,
+    pieces: [],
+    root: el,
+    styled: false,
+    unsure: isIconFont(style.fontFamily),
+  };
+
+  if (el instanceof HTMLInputElement && VALUE_BUTTONS.has(el.type)) {
+    state.unsure ||= !valueShown(el, style);
+    state.pieces.push({ fit: PLAIN, text: el.value });
+  } else {
+    collect(el, PLAIN, style, state);
+  }
+
+  return state;
+};
+
+const tierOf = (
+  el: Element,
+  state: Collect,
+  { missing, name }: { missing: readonly Word[]; name: string },
+  ctx: RuleContext
+): "certain" | "review" | null => {
+  const alone = loneText(el, state.pieces, name);
+  const floor = floorOf(el, alone, name);
+
+  if (!state.styled && missing.every((word) => word.fit >= floor)) {
+    return "certain";
+  }
+
+  return asks(el, alone, ctx) ? "review" : null;
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
   const role = roleOf(el);
 
   if (
@@ -815,22 +921,7 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const style = getComputedStyle(el);
-  const state: Collect = {
-    caps: style.textTransform === "uppercase",
-    font: style.fontFamily,
-    pieces: [],
-    root: el,
-    unsure: isIconFont(style.fontFamily),
-  };
-
-  if (el instanceof HTMLInputElement && VALUE_BUTTONS.has(el.type)) {
-    state.unsure ||= !valueShown(el, style);
-    state.pieces.push({ fit: PLAIN, text: el.value });
-  } else {
-    collect(el, PLAIN, style, state);
-  }
-
+  const state = gathered(el);
   const words = wordsOf(state.pieces);
 
   if (state.unsure || words.length === 0 || unspoken(words, state)) {
@@ -847,8 +938,14 @@ const check = (el: Element): Finding | null => {
     missing.length === 0 ||
     named.join("").includes(visible.join("")) ||
     tooLong(words, missing, roomFor(el, state.pieces)) ||
-    !isLabel(words, missing, named, floorOf(el, state.pieces, name))
+    !readsAsLabel(words, missing, named)
   ) {
+    return null;
+  }
+
+  const tier = tierOf(el, state, { missing, name }, ctx);
+
+  if (tier === null) {
     return null;
   }
 
@@ -865,7 +962,8 @@ const check = (el: Element): Finding | null => {
         .slice(0, SHOWN),
     },
     rule: RULE_ID,
-    tier: "certain",
+    tier,
+    ...(tier === "review" && { reason: VALUE_REASON }),
   };
 };
 
@@ -874,7 +972,10 @@ const VALUE_MAX = 20;
 const clip = (text: string): string =>
   text.length > VALUE_MAX ? `${text.slice(0, VALUE_MAX - 1)}…` : text;
 
-const headline = (): string => "accessible name lacks the visible label";
+const headline = (issue: Issue): string =>
+  issue.tier === "review"
+    ? "accessible name lacks the visible words"
+    : "accessible name lacks the visible label";
 
 const card = (issue: Issue): CardCopy => {
   const visible = clip(String(issue.data?.visible ?? ""));
@@ -915,7 +1016,10 @@ const fix = (issue: Issue): Fix => {
 
   return {
     code: `aria-label="${visible}"`,
-    text: "start the accessible name with the visible label, or drop aria-label",
+    text:
+      issue.tier === "review"
+        ? "if the words are its label, start the accessible name with them or drop aria-label"
+        : "start the accessible name with the visible label, or drop aria-label",
   };
 };
 
@@ -936,6 +1040,7 @@ const labelInName: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Label in name?",
     family: "names",
     gate: { attrs: ["aria-label", "aria-labelledby"] },
     help: "speech users say what they see. the accessible name must contain the visible label, best at the start.",
