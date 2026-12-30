@@ -332,7 +332,7 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
         "headline",
         40,
         "",
-        '<p style="margin: 0; font: bold 40px/1 Georgia, serif">Sale</p>',
+        '<p style="margin: 0; font: bold 40px/1 Futura, Georgia, serif">Sale</p>',
       ],
       [
         "pulled",

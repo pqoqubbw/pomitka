@@ -90,6 +90,8 @@ const SLACK = 2;
 
 const MAX_SPILL = 8;
 
+const SPILL_PART = 5;
+
 const PAGE_PART = 0.8;
 
 const LINE_PART = 0.5;
@@ -206,7 +208,7 @@ const slidBy = ({ style }: HTMLElement): boolean =>
   !["", "none"].includes(style.translate);
 
 const spillOf = (tall: number): number =>
-  Math.max(SLACK, Math.min(tall / 8, MAX_SPILL));
+  Math.max(SLACK, Math.min(tall / SPILL_PART, MAX_SPILL));
 
 const holdsItsText = (page: Element): boolean =>
   page.clientHeight > 0 &&
