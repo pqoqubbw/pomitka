@@ -206,12 +206,18 @@ const slidBy = ({ style }: HTMLElement): boolean =>
   !["", "none"].includes(style.translate);
 
 const spillOf = (page: Element): number =>
-  Math.max(SLACK, leadingNumber(getComputedStyle(page).fontSize) * SPILL_EM);
+  Math.max(
+    SLACK,
+    ...[page, ...page.querySelectorAll("*")]
+      .filter(hasOwnText)
+      .map((el) => leadingNumber(getComputedStyle(el).fontSize) * SPILL_EM)
+  );
 
 const holdsItsText = (page: Element): boolean =>
   page.clientHeight > 0 &&
-  page.scrollHeight <= page.clientHeight + spillOf(page) &&
-  page.scrollWidth <= page.clientWidth + SLACK;
+  page.scrollWidth <= page.clientWidth + SLACK &&
+  (page.scrollHeight <= page.clientHeight + SLACK ||
+    page.scrollHeight <= page.clientHeight + spillOf(page));
 
 const insideOf = (el: Element): { height: number; width: number } => {
   const style = getComputedStyle(el);

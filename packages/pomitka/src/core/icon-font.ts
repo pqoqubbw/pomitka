@@ -29,6 +29,16 @@ const LIGATURE = /^[a-z][\w-]{2,}$/iu;
 
 const NARROWS = 0.25;
 
+const LIGATURES_OFF = /no-common-ligatures|^none$/u;
+
+const LIGA_OFF = /["']liga["']\s+(?:0|off)/u;
+
+const joinsLetters = (style: CSSStyleDeclaration): boolean =>
+  style.textTransform === "none" &&
+  ["normal", "0px"].includes(style.letterSpacing) &&
+  !LIGATURES_OFF.test(style.fontVariantLigatures) &&
+  !LIGA_OFF.test(style.fontFeatureSettings);
+
 const PEN: { paint: Paint | null } = { paint: null };
 
 const penOf = (): Paint | null => (PEN.paint ??= freshPaint());
@@ -36,7 +46,7 @@ const penOf = (): Paint | null => (PEN.paint ??= freshPaint());
 const oneGlyph = (text: string, style: CSSStyleDeclaration): boolean => {
   const paint = penOf();
 
-  if (paint === null) {
+  if (paint === null || !joinsLetters(style)) {
     return false;
   }
 

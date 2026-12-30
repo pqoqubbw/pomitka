@@ -638,6 +638,10 @@ describe("inth.com", () => {
       <main style="background: #fff; padding: 20px; color: #999; font: 16px/24px 'shop-icons', Arial">
         <span data-expect="">cancel</span>
         <p data-expect="contrast:certain">All</p>
+        <p style="text-transform: uppercase" data-expect="contrast:certain">cancel</p>
+        <p style="letter-spacing: 1px" data-expect="contrast:certain">cancel</p>
+        <p style="font-variant-ligatures: none" data-expect="contrast:certain">cancel</p>
+        <p style="font-feature-settings: 'liga' 0" data-expect="contrast:certain">cancel</p>
         <p style="writing-mode: vertical-rl" data-expect="contrast:certain">Feedback</p>
         <p data-expect="contrast:certain">cancel<br>products on sale</p>
         <button aria-label="Close" style="color: #999; font: inherit; border: 0; background: #fff" data-expect="non-text-contrast:certain">cancel</button>
