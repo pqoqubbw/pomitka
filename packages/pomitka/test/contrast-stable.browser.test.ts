@@ -344,6 +344,19 @@ describe("contrast decided without the viewport", () => {
     expect(snapshot(engine).join(" ")).not.toContain(VEIL_REASON);
   });
 
+  it("names the layer as the cause when it blurs itself and the page (lenouvelliste.ch)", async () => {
+    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">The media group</p><div id="layer" style="position:fixed;inset:0;z-index:9;background:rgba(207,207,207,.5);filter:blur(5px);backdrop-filter:blur(5px)"></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `layer:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
   it("skips text under an iubenda banner that dims the page with a pseudo-element and judges it once the banner goes", async () => {
     document.body.innerHTML = `<style>#banner{position:fixed;inset:0;display:flex;align-items:flex-end;overflow:hidden;pointer-events:none;z-index:99999998}#banner::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.5)}</style><p id="dimmed" style="${TEXT}color:#999">The new Payments API</p><p id="fine" style="${TEXT}color:#333">Read the docs</p><div id="banner"><div style="position:relative;z-index:2;width:100%;padding:20px;background:#fff"><p id="title" style="${TEXT}color:#222">Your privacy matters</p></div></div>`;
 

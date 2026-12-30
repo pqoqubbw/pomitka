@@ -299,6 +299,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks instead of failing when all of a text has exactly the color of the plain fill it lies on. Pages hide words this way on purpose. On fotball.no it is the name of the server, and the finding turned from a question into a failure once it scrolled into view. A placeholder in the color of its field is a question too.
 - The docs and the agent skill say when an answer comes later, when one finding covers many elements, and what `check` leaves out when a cookie banner dims the page.
 - `check`, `verify` and `now` say when a cookie banner or a dialog dims the page, because text, icons and small targets behind it can't be measured. Such a page looked clean before. JSON reports get `dimmed: true`.
+- `contrast` names the layer as the cause when a consent banner dims and blurs the page, as on lenouvelliste.ch. It used to say that a blur makes the text unreadable.
 
 ## 0.0.4 (2026-12-26)
 

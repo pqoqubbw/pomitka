@@ -19704,7 +19704,8 @@ const oncePerCause = (
   ctx: RuleContext
 ): Finding | null => {
   const reason = found?.reason ?? "";
-  const smear = found?.tier === "review" ? smearedBy(el) : null;
+  const smear =
+    found?.tier === "review" && reason !== VEIL_REASON ? smearedBy(el) : null;
 
   if (found !== null && smear !== null) {
     return leadsAmong(el, { host: smear, kind: "blur" }, ctx)
