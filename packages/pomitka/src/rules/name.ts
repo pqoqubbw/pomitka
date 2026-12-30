@@ -55,6 +55,10 @@ import type {
 
 const RULE_ID = "name";
 
+const ICON_ONLY = /^\s*\p{Co}\s*\p{Co}?\s*$/u;
+
+const APPLE_LOGO = "\u{F8FF}";
+
 const LABELED_ROLES: ReadonlySet<string> = new Set([
   "textbox",
   "combobox",
@@ -511,6 +515,29 @@ const unnamed = (
     : asked(role, reason);
 };
 
+const saysNothing = (name: string): boolean =>
+  ICON_ONLY.test(name) && !name.includes(APPLE_LOGO);
+
+const glyphNamed = (
+  el: Element,
+  role: string,
+  named: ReturnType<typeof accessibleName>,
+  ctx: RuleContext
+): Finding | null => {
+  if (!GLYPHS.test(named.name) && !namedByGlyph(el, named.name, ctx)) {
+    return null;
+  }
+
+  return saysNothing(named.name) &&
+    !isInvisible(el) &&
+    !filled(el, "aria-describedby") &&
+    !filled(el, "aria-description") &&
+    el.querySelector("[title]") === null &&
+    doubtOf(el, role, named) === null
+    ? { data: { glyph: "yes", role }, rule: RULE_ID, tier: "certain" }
+    : asked(role, GLYPH_REASON);
+};
+
 const isClosedDialog = (
   el: Element,
   role: string,
@@ -574,10 +601,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
   const named = accessibleName(el);
 
   if (named.name !== "") {
-    return (GLYPHS.test(named.name) || namedByGlyph(el, named.name, ctx)) &&
-      !OPTIONAL_ROLES.has(role)
-      ? asked(role, GLYPH_REASON)
-      : null;
+    return OPTIONAL_ROLES.has(role) ? null : glyphNamed(el, role, named, ctx);
   }
 
   if (isInvisible(el) && !showsLater(el)) {
@@ -588,7 +612,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
 };
 
 const headline = (issue: Issue): string =>
-  issue.reason === GLYPH_REASON
+  issue.reason === GLYPH_REASON || issue.data?.glyph === "yes"
     ? "named only by an icon font character"
     : "no accessible name";
 
@@ -635,6 +659,10 @@ const certainLine = (issue: Issue): string => {
     return href === "" || leads.length > LINE_MAX
       ? `${area} is read as just “link”`
       : leads;
+  }
+
+  if (issue.data?.glyph === "yes") {
+    return GLYPH_LINE;
   }
 
   if (takesLabel(issue) && issue.el.id === "") {

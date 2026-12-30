@@ -525,8 +525,21 @@ const NAME: EdgeCase[] = [
   edge(
     "postgresql.org search button with an icon font glyph",
     '<style>.fa-search::before{content:"\\f002"}</style><button id="a" type="submit"><i class="fa-search"></i></button><button id="b" type="submit"><i class="fa-search"></i> Search</button>',
-    { "#a": "review", "#b": "none" },
-    "the name is one private use character"
+    { "#a": "certain", "#b": "none" },
+    "the name is one private use character. WCAG 2.2 defines a name as text and text as something in human language"
+  ),
+  edge(
+    "icon font buttons that may still say something",
+    '<style>.i::before{content:"\\f002"}.apple::before{content:"\\f8ff"}.alt::before{content:"\\f002" / "Search"}.many::before{content:"\\e001\\e002\\e003"}</style><button id="a" title="Search"><i class="i"></i></button><button id="b" aria-describedby="t"><i class="i"></i></button><span id="t">Search</span><button id="c"><i class="i" title="Search"></i></button><button id="d"><i class="apple"></i></button><button id="e"><i class="alt"></i></button><button id="f"><i class="many"></i></button>',
+    {
+      "#a": "review",
+      "#b": "review",
+      "#c": "review",
+      "#d": "review",
+      "#e": "none",
+      "#f": "review",
+    },
+    "a title or a description is announced, VoiceOver reads U+F8FF as Apple, and longer runs may be a script set in private use characters"
   ),
   edge(
     "primeng.dev dialog host that is empty while the dialog is closed",
