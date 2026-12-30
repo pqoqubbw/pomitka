@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createPomitka, start } from "../src";
 import type { Instance, Pomitka } from "../src";
+import { bySelector } from "../src/core/selector";
 import { ariaAttr } from "../src/rules/aria-attr";
 import { contrast } from "../src/rules/contrast";
 import { name } from "../src/rules/name";
@@ -30,6 +31,18 @@ const run = async (): Promise<Pomitka> => {
   await expect(pomitka.settled()).resolves.toBe(true);
 
   return pomitka;
+};
+
+const CARD = `
+  <div><div><span role="buton">Inner</span></div><span role="buton">Outer</span></div>
+  <p id="note" role="buton">Note</p><o:p><b role="buton">Pasted</b></o:p>`;
+
+const showCards = (): void => {
+  document.body.innerHTML = `<p id="note">Page note</p><shop-card></shop-card><shop-card></shop-card>`;
+
+  for (const host of document.querySelectorAll("shop-card")) {
+    host.attachShadow({ mode: "open" }).innerHTML = CARD;
+  }
 };
 
 describe("report", () => {
@@ -81,6 +94,26 @@ describe("report", () => {
     );
 
     expect(new Set(first.map((issue) => issue.id)).size).toBe(first.length);
+  });
+
+  it("gives selectors that lead into the right shadow root (tnt.fr)", async () => {
+    showCards();
+    pomitka = start({ rules: [role] });
+
+    await expect(pomitka.settled()).resolves.toBe(true);
+
+    const { issues } = pomitka.report();
+    const found = issues.map(({ selector }) => bySelector(selector));
+
+    expect(new Set(issues.map(({ id }) => id)).size).toBe(8);
+
+    expect(new Set(found)).toStrictEqual(
+      new Set(pomitka.issues().map(({ el }) => el))
+    );
+
+    expect(issues.map(({ selector }) => selector)).toContain(
+      "html > body > shop-card:nth-of-type(2) >>> #note"
+    );
   });
 
   it("leaves field values out of the markup", async () => {

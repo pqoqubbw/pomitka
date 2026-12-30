@@ -82,7 +82,7 @@ for (const finding of pomitka.json()) {
 :::fields
 - `selector` `string`
 
-  A CSS selector for the element. It starts at the element or the nearest ancestor with a unique `data-testid` or `id`, so adding one keeps the selector and the `id` stable when the page around it changes.
+  A CSS selector for the element. It starts at the element or the nearest ancestor with a unique `data-testid` or `id`, so adding one keeps the selector and the `id` stable when the page around it changes. `>>>` marks a step into a shadow root, as in `shop-card >>> button`: find the part before it, then look for the rest in that element's `shadowRoot`.
 
 - `element` `string`
 
@@ -135,7 +135,7 @@ pomitka can't judge some elements until the page is ready. It checks them again 
 
 ## One finding for many elements
 
-When one cause keeps pomitka from deciding about many texts, `contrast` gives one review finding instead of one per line. This happens with a layer that dims the page, a block under a strong blur, a list or code block that fades at its edge, a card that looks disabled, and a sentence whose words light up one by one. Look at all the text it covers before you ignore it.
+When one cause keeps pomitka from deciding about many texts, `contrast` gives one review finding instead of one per line. This happens with a layer that dims or blurs the page, a block under a blur, a list or code block that fades at its edge, a card that looks disabled, and a sentence whose words light up one by one. Look at all the text it covers before you ignore it.
 
 ## Settings and tiers
 

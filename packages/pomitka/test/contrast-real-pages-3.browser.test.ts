@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPomitka } from "../src";
 import { contrast } from "../src/rules/contrast";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
 import type { Rule } from "../src/types";
 import { loadFonts } from "../src/ui/fonts";
 import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
+import { ICON_FONT } from "./icon-font";
 import { replayed } from "./replayed";
 import { settle } from "./settle";
 
@@ -30,6 +32,8 @@ const themed = (query: string): string =>
 
 const overThemed = (query: string): string =>
   `<div class="page"><img class="art" alt="" src="${themed(query)}"><p ${UNSURE}>One platform</p></div>`;
+
+const DOT = drawn('<rect x="10" y="10" width="20" height="20"/>');
 
 const APART = drawn(
   '<rect class="a" x="260" y="0" width="60" height="60" fill="#192c37"/>'
@@ -623,6 +627,38 @@ describe("inth.com", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("takes a word that an icon font draws as one glyph for an icon (spar.co.za)", async () => {
+    const face = await new FontFace("shop-icons", `url("${ICON_FONT}")`).load();
+
+    document.fonts.add(face);
+
+    document.body.innerHTML = `
+      <main style="background: #fff; padding: 20px; color: #999; font: 16px/24px 'shop-icons', Arial">
+        <span data-expect="">cancel</span>
+        <span style="text-transform: lowercase" data-expect="">cancel</span>
+        <span style="letter-spacing: 1px; font-variant-ligatures: none; font-feature-settings: 'liga'" data-expect="">cancel</span>
+        <p data-expect="contrast:certain">All</p>
+        <p style="text-transform: capitalize" data-expect="contrast:certain">cancel</p>
+        <p style="text-transform: uppercase" data-expect="contrast:certain">cancel</p>
+        <p style="letter-spacing: 1px" data-expect="contrast:certain">cancel</p>
+        <p style="font-variant-ligatures: none" data-expect="contrast:certain">cancel</p>
+        <p style="font-feature-settings: 'liga' 0" data-expect="contrast:certain">cancel</p>
+        <p style="writing-mode: vertical-rl" data-expect="contrast:certain">Feedback</p>
+        <p data-expect="contrast:certain">cancel<br>products on sale</p>
+        <button aria-label="Close" style="color: #999; font: inherit; border: 0; background: #fff" data-expect="non-text-contrast:certain">cancel</button>
+        <button style="color: #eee; font: 0/0 'shop-icons'; border: 0; width: 40px; height: 40px; background: #fff url(&quot;${DOT}&quot;) center no-repeat" data-expect="">Close</button>
+        <button style="color: #eee; font: 0/0 'Material Icons'; border: 0; width: 40px; height: 40px; background: #fff url(&quot;${DOT}&quot;) center no-repeat" data-expect="">Close</button>
+      </main>`;
+
+    try {
+      engine = await audit("aa", [contrast, nonTextContrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      document.fonts.delete(face);
+    }
   });
 
   it("checks words on a page that lists an icon font as a fallback", async () => {

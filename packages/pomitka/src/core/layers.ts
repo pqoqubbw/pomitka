@@ -191,6 +191,9 @@ const stopsAt = (
   return at.map((value) => value ?? 0);
 };
 
+const GRADIENT_SETUP: Readonly<RegExp> =
+  /^(?:to |in |from |at |circle|ellipse|closest-|farthest-|-?[\d.])/u;
+
 const cycled = (
   list: readonly string[],
   index: number,
@@ -315,6 +318,9 @@ const paintsNoImage = (style: CSSStyleDeclaration): boolean => {
   );
 };
 
+const unblended = (style: CSSStyleDeclaration): boolean =>
+  argsOfList(style.backgroundBlendMode).every((mode) => mode === "normal");
+
 const hasFrame = (style: CSSStyleDeclaration): boolean =>
   !noImage(style.borderImageSource ?? "");
 
@@ -357,6 +363,7 @@ const linearLayers = (image: string): string[] | null => {
 export type { Region };
 export {
   GRADIENT_CALL,
+  GRADIENT_SETUP,
   LINEAR_CALL,
   argsOfList,
   attachedOf,
@@ -371,6 +378,7 @@ export {
   noImage,
   positionOf,
   regionOf,
+  unblended,
   wordsOf,
   zeroSized,
 };

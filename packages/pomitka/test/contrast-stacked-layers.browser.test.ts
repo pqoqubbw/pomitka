@@ -192,6 +192,21 @@ describe("layers that add up under a text", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it.each(["linear-gradient(#222 0 0)", "conic-gradient(#222 0 0)"])(
+    "reads the color that blended gradients paint (%s)",
+    async (top) => {
+      document.body.innerHTML = `
+        <main style="padding: 20px; font: 16px/24px Arial; background: ${top}, linear-gradient(#ddd, #ddd); background-blend-mode: difference">
+          <p style="color: #fff" data-expect="contrast:certain" data-expect-webkit="contrast:review">Light words</p>
+          <p style="color: #111" data-expect="" data-expect-webkit="contrast:review">Dark words</p>
+        </main>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it.runIf(SCROLL_TIMELINES)(
     "gives one answer for pinned text over a layer that scrolling dims",
     async () => {

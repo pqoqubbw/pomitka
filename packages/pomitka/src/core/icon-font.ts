@@ -1,7 +1,11 @@
 import type { RuleContext } from "../types";
+import { transformed } from "./accname";
 import { DOC } from "./doc";
-import { parentOf } from "./el";
+import { isTextNode, parentOf } from "./el";
 import { PSEUDOS } from "./keywords";
+import { leadingNumber } from "./number";
+import { freshPaint } from "./scratch";
+import type { Paint } from "./scratch";
 
 const ICON_FONT =
   /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon|bootstrap-icons|lucide|tabler/iu;
@@ -14,12 +18,69 @@ const QUOTES = /^["']|["']$/gu;
 const LETTER = /^[\p{L}\p{N}]$/u;
 
 const setInIcons = (style: CSSStyleDeclaration): boolean =>
+  leadingNumber(style.fontSize) > 0 &&
   ICON_FONT.test(style.fontFamily.split(",", 1)[0] ?? "");
 
 const firstOf = (family: string): string =>
   (family.split(",", 1)[0] ?? "").trim().replace(QUOTES, "").toLowerCase();
 
 const isIconFont = (family: string): boolean => ICON_NAME.test(firstOf(family));
+
+const LIGATURE = /^[a-z][\w-]{2,}$/iu;
+
+const NARROWS = 0.25;
+
+const LIGATURES_OFF = /no-common-ligatures|^none$/u;
+
+const LIGA = /["']liga["'](?:\s+(?<state>\w+))?/u;
+
+const joinsLetters = (style: CSSStyleDeclaration): boolean => {
+  const liga = LIGA.exec(style.fontFeatureSettings);
+
+  return liga === null
+    ? ["normal", "0px"].includes(style.letterSpacing) &&
+        !LIGATURES_OFF.test(style.fontVariantLigatures)
+    : !["0", "off"].includes(liga.groups?.state ?? "1");
+};
+
+const PEN: { paint: Paint | null } = { paint: null };
+
+const penOf = (): Paint | null => (PEN.paint ??= freshPaint());
+
+const oneGlyph = (word: string, style: CSSStyleDeclaration): boolean => {
+  const paint = penOf();
+  const text = transformed(word, style.textTransform);
+
+  if (paint === null || !joinsLetters(style)) {
+    return false;
+  }
+
+  paint.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+
+  const whole = paint.measureText(text).width;
+  let apart = 0;
+
+  for (const letter of text) {
+    apart += paint.measureText(letter).width;
+  }
+
+  return whole > 0 && Math.abs(whole - apart) > apart * NARROWS;
+};
+
+const wordsOf = (node: Text): string[] =>
+  [...(parentOf(node) ?? node).childNodes].flatMap((child) => {
+    const text = isTextNode(child) ? (child.nodeValue ?? "").trim() : "";
+
+    return text === "" ? [] : [text];
+  });
+
+const drawsIcon = (node: Text | null, style: CSSStyleDeclaration): boolean =>
+  setInIcons(style) ||
+  (node !== null &&
+    isIconFont(style.fontFamily) &&
+    wordsOf(node).every(
+      (text) => LIGATURE.test(text) && oneGlyph(text, style)
+    ));
 
 const WORD = /\p{L}{2}/u;
 
@@ -99,4 +160,4 @@ const namedByGlyph = (el: Element, name: string, ctx: RuleContext): boolean =>
     drawsLetter(part, name.trim(), ctx)
   );
 
-export { isIconFont, namedByGlyph, setInIcons };
+export { drawsIcon, isIconFont, namedByGlyph, setInIcons };

@@ -15,6 +15,11 @@ const DRAWER_LINKS = ["Alpha", "Beta"]
   )
   .join("");
 
+const columnOf = (room: number, list: string): string => `
+  <style>aside { width: 300px } aside a { display: block; height: 75px } .stuck { position: fixed; top: 50px }</style>
+  <nav>${DRAWER_LINKS.replaceAll("<a ", '<a data-expect="" ')}</nav>
+  <main style="display: flex; height: 4000px; align-items: flex-start"><div style="width: 300px; height: ${room}px"><aside><p style="margin: 0; height: 1500px">Popular recipes</p><div style="${list}">${DRAWER_LINKS.replaceAll(/ style="[^"]*"/gu, "")}</div></aside></div></main>`;
+
 const productCard = (name: string): string =>
   `<div style="flex: none; width: 200px"><a href="/${name}" style="display: block; height: 150px">${name}</a><a href="/${name}" style="display: block; width: 60px; height: 12px; margin-top: 30px; font: 12px/12px sans-serif">${name}</a><a href="/save/${name}" data-expect="target:certain" style="display: block; width: 60px; height: 12px; margin-top: 4px; font: 12px/12px sans-serif">Save</a></div>`;
 
@@ -940,6 +945,53 @@ describe("targets", () => {
     engine = await audit("aa", [target]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([
+    ["fills its own column", 2000, "", "target:review"],
+    ["has no room of its own", 0, "", "target:certain"],
+    [
+      "keeps them in a closed box",
+      2000,
+      "height: 0; overflow: hidden",
+      "target:certain",
+    ],
+  ])(
+    "judges cramped links while a tall pinned list of the same links %s",
+    async (_name, room, list, wanted) => {
+      document.body.innerHTML = columnOf(room, list).replaceAll(
+        'data-expect=""',
+        `data-expect="${wanted}"`
+      );
+
+      document.querySelector("aside")?.classList.add("stuck");
+      window.scrollTo(0, 600);
+      engine = await audit("aa", [target]);
+
+      const found = mismatches(engine, "aa");
+
+      window.scrollTo(0, 0);
+
+      expect(found).toStrictEqual([]);
+    }
+  );
+
+  it("keeps cramped links quiet while a script pins the list of the same links (recipe.rakuten.co.jp)", async () => {
+    document.body.innerHTML = columnOf(2000, "");
+    engine = await audit("aa", [target]);
+
+    const seen = [mismatches(engine, "aa")];
+
+    for (const top of [600, 1800]) {
+      window.scrollTo(0, top);
+      document.querySelector("aside")?.classList.toggle("stuck", top === 600);
+      await engine.flushNow();
+      seen.push(mismatches(engine, "aa"));
+    }
+
+    window.scrollTo(0, 0);
+
+    expect(seen).toStrictEqual([[], [], []]);
   });
 
   it("skips native checkboxes on a page whose root is a flex box", async () => {

@@ -1,8 +1,9 @@
 import { DOC } from "../core/doc";
 import { isAriaHidden, isInert, isInvisible, textOf } from "../core/dom";
-import { attrOf, parentOf } from "../core/el";
+import { attrOf, flatParentOf } from "../core/el";
 import { escapeOf, holds } from "../core/holds";
 import { leadingNumber } from "../core/number";
+import { bySelector } from "../core/selector";
 import { ELLIPSIS } from "../core/text";
 import type { IssueJson } from "./json";
 import { TEXT_MAX } from "./markup";
@@ -33,7 +34,7 @@ const markupTagOf = (markup: string): string | null =>
 
 const query = (selector: string): Element | null => {
   try {
-    return DOC.querySelector(document, selector);
+    return bySelector(selector);
   } catch {
     return null;
   }
@@ -136,7 +137,11 @@ const isOutside = (el: Element, found: DOMRect): boolean => {
   let rect = found;
   let escape = escapeOf(getComputedStyle(el));
 
-  for (let node = parentOf(el); node && node !== root; node = parentOf(node)) {
+  for (
+    let node = flatParentOf(el);
+    node && node !== root;
+    node = flatParentOf(node)
+  ) {
     const style = getComputedStyle(node);
 
     if (!holds(escape, style)) {
@@ -175,7 +180,7 @@ const isOutside = (el: Element, found: DOMRect): boolean => {
 };
 
 const clippedBy = (el: Element): boolean => {
-  for (let node = parentOf(el); node; node = parentOf(node)) {
+  for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
     const style = getComputedStyle(node);
 
     if (

@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { attrOf, parentOf, domIdOf } from "../core/el";
 import { indexed } from "../core/native";
+import { PIERCE } from "../core/selector";
 import { pageShut } from "../core/shut";
 import { truncate } from "../core/text";
 import { criterionOf } from "../core/wcag";
@@ -92,6 +93,11 @@ type Steps = {
 
 const newSteps = (): Steps => ({ at: new Map(), ids: new Map() });
 
+const allIn = (root: Node, selector: string): NodeListOf<Element> =>
+  root instanceof ShadowRoot
+    ? root.querySelectorAll(selector)
+    : DOC.querySelectorAll(document, selector);
+
 const testIdsIn = (root: Node, { ids }: Steps): Map<string, number> => {
   const known = ids.get(root);
 
@@ -100,12 +106,8 @@ const testIdsIn = (root: Node, { ids }: Steps): Map<string, number> => {
   }
 
   const counts = new Map<string, number>();
-  const found =
-    root instanceof ShadowRoot
-      ? root.querySelectorAll("[data-testid]")
-      : DOC.querySelectorAll(document, "[data-testid]");
 
-  for (const el of found) {
+  for (const el of allIn(root, "[data-testid]")) {
     const testId = attrOf(el, "data-testid") ?? "";
 
     counts.set(testId, (counts.get(testId) ?? 0) + 1);
@@ -128,12 +130,12 @@ const anchorOf = (el: Element, steps: Steps): string | null => {
   }
 
   return STABLE_ID.test(domIdOf(el)) &&
-    DOC.querySelectorAll(document, `#${CSS.escape(domIdOf(el))}`).length === 1
+    allIn(el.getRootNode(), `#${CSS.escape(domIdOf(el))}`).length === 1
     ? `#${CSS.escape(domIdOf(el))}`
     : null;
 };
 
-const indexChildren = (parent: Element, { at }: Steps): void => {
+const indexChildren = (parent: Element | ShadowRoot, { at }: Steps): void => {
   const groups = new Map<string, Element[]>();
 
   for (const child of parent.children) {
@@ -143,7 +145,9 @@ const indexChildren = (parent: Element, { at }: Steps): void => {
     groups.set(child.localName, same);
   }
 
-  for (const [tag, same] of groups) {
+  for (const [localName, same] of groups) {
+    const tag = CSS.escape(localName);
+
     for (const [index, child] of indexed(same)) {
       at.set(
         child,
@@ -154,20 +158,20 @@ const indexChildren = (parent: Element, { at }: Steps): void => {
 };
 
 const stepOf = (el: Element, steps: Steps): string => {
-  const parent = parentOf(el);
+  const parent = parentOf(el) ?? el.getRootNode();
 
-  if (!parent) {
-    return el.localName;
+  if (!(parent instanceof Element || parent instanceof ShadowRoot)) {
+    return CSS.escape(el.localName);
   }
 
   if (!steps.at.has(el)) {
     indexChildren(parent, steps);
   }
 
-  return steps.at.get(el) ?? el.localName;
+  return steps.at.get(el) ?? CSS.escape(el.localName);
 };
 
-const selectorOf = (el: Element, steps: Steps = newSteps()): string => {
+const localSelectorOf = (el: Element, steps: Steps): string => {
   const path: string[] = [];
 
   for (let node: Element | null = el; node; node = parentOf(node)) {
@@ -187,6 +191,20 @@ const selectorOf = (el: Element, steps: Steps = newSteps()): string => {
   }
 
   return path.join(" > ");
+};
+
+const selectorOf = (el: Element, steps: Steps = newSteps()): string => {
+  const root = el.getRootNode();
+  const selector = localSelectorOf(el, steps);
+
+  if (!(root instanceof ShadowRoot)) {
+    return selector;
+  }
+
+  const inner =
+    root.querySelector(selector) === el ? selector : `:host > ${selector}`;
+
+  return `${selectorOf(root.host, steps)}${PIERCE}${inner}`;
 };
 
 const idFrom = (

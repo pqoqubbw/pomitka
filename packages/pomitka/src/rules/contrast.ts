@@ -191,7 +191,7 @@ import {
   opaqueGradient,
   stopTones,
 } from "../core/hull";
-import { setInIcons } from "../core/icon-font";
+import { drawsIcon } from "../core/icon-font";
 import {
   inkOf,
   inkRects,
@@ -214,6 +214,7 @@ import {
 import { recheckIn, recheckLater, recheckQuietly } from "../core/later";
 import {
   GRADIENT_CALL,
+  GRADIENT_SETUP,
   argsOfList,
   cycled,
   boxIn,
@@ -223,6 +224,7 @@ import {
   paintsNoImage,
   noImage,
   attachedOf,
+  unblended,
 } from "../core/layers";
 import { lazy } from "../core/lazy";
 import {
@@ -783,19 +785,26 @@ const flatStop = (raw: string): Rgba | null => {
 };
 
 const flatGradient = (layer: string): Rgba | null => {
-  const [inner] = linearLayers(layer.trim()) ?? [];
+  const image = layer.trim();
+  const inner =
+    linearLayers(image)?.[0] ?? GRADIENT_CALL.exec(image)?.groups?.inner;
 
   if (inner === undefined) {
     return null;
   }
 
   const args = argsOfList(inner);
-  const stops = flatStop(args[0] ?? "") === null ? args.slice(1) : args;
+  const setup = (args[0] ?? "").trim();
+
+  if (setup.includes("longer hue")) {
+    return null;
+  }
+
+  const stops = GRADIENT_SETUP.test(setup) ? args.slice(1) : args;
   const colors = stops.map(flatStop);
   const [first] = colors;
 
-  return colors.length >= 2 &&
-    first !== undefined &&
+  return first !== undefined &&
     first !== null &&
     colors.every((color) => color !== null && same(color, first))
     ? first
@@ -812,6 +821,7 @@ const flatImage = (
   if (
     skip ||
     noImage(image) ||
+    !unblended(style) ||
     el === DOC.documentElement(document) ||
     el === DOC.body(document) ||
     !argsOfList(style.backgroundSize).every((size) =>
@@ -5985,7 +5995,7 @@ const shapeOf = (
   weight: weightOf(sample.style),
 });
 
-const iconFont = (sample: Sample): boolean => setInIcons(sample.style);
+const iconFont = ({ first, style }: Sample): boolean => drawsIcon(first, style);
 
 const outcomeOf = (
   spread: Spread,
@@ -19738,17 +19748,20 @@ const fadeHost = (
 
 const SMEARS = 0.25;
 
-const smearedBy = (el: Element): Element | null => {
-  const size = leadingNumber(getComputedStyle(el).fontSize);
+const HAZES = 2;
 
+const blurredBy = (el: Element, least: number): Element | null => {
   for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
-    if (reachBlur(getComputedStyle(at).filter) >= size * SMEARS) {
+    if (reachBlur(getComputedStyle(at).filter) >= least) {
       return at;
     }
   }
 
   return null;
 };
+
+const smearedBy = (el: Element): Element | null =>
+  blurredBy(el, leadingNumber(getComputedStyle(el).fontSize) * SMEARS);
 
 const oncePerCause = (
   el: Element,
@@ -19767,6 +19780,12 @@ const oncePerCause = (
 
   if (ONCE.has(reason)) {
     return leadsSentence(el, reason, ctx) ? found : null;
+  }
+
+  const haze = reason === FILTER_REASON ? blurredBy(el, HAZES) : null;
+
+  if (haze !== null) {
+    return leadsAmong(el, { host: haze, kind: "blur" }, ctx) ? found : null;
   }
 
   const off = reason === DISABLED_REASON ? offHost(el) : null;

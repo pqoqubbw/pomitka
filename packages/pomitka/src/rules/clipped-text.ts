@@ -12,6 +12,7 @@ import {
   closestOf,
   hasAttrOf,
   isDocumentNode,
+  isTextNode,
   parentOf,
   domIdOf,
 } from "../core/el";
@@ -205,13 +206,64 @@ const slidBy = ({ style }: HTMLElement): boolean =>
   /translate(?:3d|X|Y)?\(/u.test(style.transform) ||
   !["", "none"].includes(style.translate);
 
-const spillOf = (page: Element): number =>
-  Math.max(SLACK, leadingNumber(getComputedStyle(page).fontSize) * SPILL_EM);
+const floorOf = (el: Element, page: Element): number => {
+  let floor = Infinity;
+
+  for (
+    let node: Element | null = el;
+    node !== null && node !== page;
+    node = node.parentElement
+  ) {
+    if (getComputedStyle(node).overflowY !== "visible") {
+      floor = Math.min(floor, node.getBoundingClientRect().bottom);
+    }
+  }
+
+  return floor;
+};
+
+const spillOf = (page: Element): number | null => {
+  const { bottom } = page.getBoundingClientRect();
+  const range = DOC.createRange(page.ownerDocument);
+  let spill = SLACK;
+
+  for (const el of [page, ...page.querySelectorAll("*")]) {
+    const { fontSize, visibility } = getComputedStyle(el);
+    const allowed = Math.max(SLACK, leadingNumber(fontSize) * SPILL_EM);
+    const nodes = visibility === "visible" ? el.childNodes : [];
+
+    for (const node of nodes) {
+      if (isTextNode(node) && NON_SPACE.test(node.nodeValue ?? "")) {
+        range.selectNodeContents(node);
+
+        const rect = range.getBoundingClientRect();
+
+        if (
+          rect.width > 0 &&
+          rect.bottom > bottom + allowed &&
+          floorOf(el, page) > bottom + allowed
+        ) {
+          return null;
+        }
+
+        spill = Math.max(spill, rect.width > 0 ? allowed : 0);
+      }
+    }
+  }
+
+  return spill;
+};
+
+const spillsLittle = (page: Element): boolean => {
+  const over = page.scrollHeight - page.clientHeight;
+
+  return over <= SLACK || over <= (spillOf(page) ?? 0);
+};
 
 const holdsItsText = (page: Element): boolean =>
   page.clientHeight > 0 &&
-  page.scrollHeight <= page.clientHeight + spillOf(page) &&
-  page.scrollWidth <= page.clientWidth + SLACK;
+  page.scrollWidth <= page.clientWidth + SLACK &&
+  spillsLittle(page);
 
 const insideOf = (el: Element): { height: number; width: number } => {
   const style = getComputedStyle(el);

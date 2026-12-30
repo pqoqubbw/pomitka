@@ -2166,6 +2166,38 @@ const parkedAbove = (t: Entry): boolean => {
   );
 };
 
+const pinnedOut = (t: Entry): boolean => {
+  const { reading } = t;
+  const { height, left, right } = reading.view;
+  const frame = frameIn(t);
+  const column = frame === null ? null : parentOf(frame);
+  const reach = reachedAt(t.el, rectOf(t), reading);
+
+  if (
+    frame === null ||
+    column === null ||
+    reach === null ||
+    column === DOC.body(document) ||
+    getComputedStyle(frame).position !== "fixed" ||
+    (reach.bottom > 0 && reach.top < height) ||
+    reach.right <= left ||
+    reach.left >= right ||
+    cutAway(t.el)
+  ) {
+    return false;
+  }
+
+  const own = frame.getBoundingClientRect();
+  const place = column.getBoundingClientRect();
+
+  return (
+    own.height > height &&
+    place.height > height &&
+    Math.abs(own.left - place.left) <= 1 &&
+    Math.abs(own.right - place.right) <= 1
+  );
+};
+
 const overlaps = (a: DOMRect, b: DOMRect): boolean =>
   Math.min(a.right, b.right) - Math.max(a.left, b.left) >= 1 &&
   Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) >= 1;
@@ -2594,6 +2626,20 @@ const sameLink = (
     sawOpen(t, covered, "maybe", ctx);
 
     return "maybe";
+  }
+
+  const pinned = (index.links.get(href) ?? []).find(
+    (other) =>
+      hasAttrOf(other.el, "download") === download &&
+      apart(t, other) &&
+      pinnedOut(other) &&
+      fits(other)
+  );
+
+  if (pinned !== undefined) {
+    const known = foldsOf(ctx).twins.get(t.el);
+
+    return known?.link.deref() === pinned.el ? known.same : "maybe";
   }
 
   const folded = foldedAway(t, href, ctx);
