@@ -1,5 +1,5 @@
 import { accessibleName, labelsOf } from "../core/accname";
-import { describe, isAriaHidden } from "../core/dom";
+import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
 import { recheckQuietly } from "../core/later";
 import { blankLeft, placeholderOf } from "../core/placeholder";
@@ -68,7 +68,7 @@ const recheckBlank = (el: Element, ctx: RuleContext): void => {
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (!isTextField(el) || isAriaHidden(el)) {
+  if (!isTextField(el) || isUnexposed(el)) {
     return null;
   }
 

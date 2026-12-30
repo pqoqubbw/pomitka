@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { describe, isAriaHidden, isInvisible } from "../core/dom";
+import { describe, isInvisible, isUnexposed } from "../core/dom";
 import { isElementNode, isTextNode } from "../core/el";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -106,7 +106,7 @@ const scan = (el: Element): Finding | null => {
 const check = (el: Element): Finding | null => {
   const found = scan(el);
 
-  return found === null || isAriaHidden(el) ? null : found;
+  return found === null || isUnexposed(el) ? null : found;
 };
 
 const headline = (): string => "justified text";

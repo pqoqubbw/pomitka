@@ -1,5 +1,5 @@
 import { explicitRole, roleOf } from "../core/aria";
-import { describe, isAriaHidden, tagOf } from "../core/dom";
+import { describe, isUnexposed, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf, upOf } from "../core/el";
 import { TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
@@ -100,7 +100,7 @@ const check = (el: Element): Finding | null => {
     required === undefined ||
     el.assignedSlot !== null ||
     isOwned(el) ||
-    isAriaHidden(el)
+    isUnexposed(el)
   ) {
     return null;
   }

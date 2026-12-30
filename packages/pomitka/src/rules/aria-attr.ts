@@ -1,7 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { ATTRS } from "../core/aria";
 import { closest } from "../core/closest";
-import { describe, isAriaHidden } from "../core/dom";
+import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -41,7 +41,7 @@ const scan = (el: Element): Finding[] | null => {
 const check = (el: Element): Finding[] | null => {
   const found = scan(el);
 
-  return found === null || isAriaHidden(el) ? null : found;
+  return found === null || isUnexposed(el) ? null : found;
 };
 
 const headline = (issue: Issue): string =>

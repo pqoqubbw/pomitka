@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { describe, isAriaHidden, isRendered, textOf } from "../core/dom";
+import { describe, isRendered, isUnexposed, textOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { SNIPPET_LENGTH } from "../core/text";
@@ -51,7 +51,7 @@ const isSilentFilled = (region: Element): boolean => {
     attrOf(region, "aria-busy")?.trim().toLowerCase() !== "true" &&
     text.length >= MIN_TEXT &&
     !BUSY.test(text) &&
-    !isAriaHidden(region) &&
+    !isUnexposed(region) &&
     isRendered(region)
   );
 };

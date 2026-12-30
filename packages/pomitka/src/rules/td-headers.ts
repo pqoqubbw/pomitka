@@ -1,5 +1,5 @@
 import { roleOf } from "../core/aria";
-import { describe, isAriaHidden, isRendered } from "../core/dom";
+import { describe, isRendered, isUnexposed } from "../core/dom";
 import { closestOf } from "../core/el";
 import { indexIn } from "../core/epoch";
 import { tokensOf } from "../core/ids";
@@ -56,7 +56,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     tokens.length === 0 ||
     table === null ||
     !TABLE_ROLES.has(roleOf(table)) ||
-    isAriaHidden(table) ||
+    isUnexposed(table) ||
     !isRendered(table) ||
     !isRendered(el)
   ) {

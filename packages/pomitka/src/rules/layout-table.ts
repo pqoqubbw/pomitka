@@ -1,5 +1,5 @@
 import { roleOf } from "../core/aria";
-import { describe, isAriaHidden } from "../core/dom";
+import { describe, isUnexposed } from "../core/dom";
 import { PRESENTATIONAL } from "../core/keywords";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -31,7 +31,7 @@ const headerCells = (table: HTMLTableElement): number => {
 const check = (el: Element): Finding | null => {
   const role = roleOf(el);
 
-  if (!isTable(el) || !PRESENTATIONAL.has(role) || isAriaHidden(el)) {
+  if (!isTable(el) || !PRESENTATIONAL.has(role) || isUnexposed(el)) {
     return null;
   }
 

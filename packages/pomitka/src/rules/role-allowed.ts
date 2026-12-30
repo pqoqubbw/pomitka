@@ -8,9 +8,9 @@ import {
 } from "../core/aria";
 import {
   describe,
-  isAriaHidden,
   isFirstSummary,
   isRendered,
+  isUnexposed,
   tagOf,
 } from "../core/dom";
 import { attrOf, closestOf, closestUp, hasAttrOf, parentOf } from "../core/el";
@@ -358,7 +358,7 @@ const repeats = (el: Element, role: string): boolean => {
     if (
       holderOf(twin) === holder &&
       declaredRole(twin) === role &&
-      !isAriaHidden(twin) &&
+      !isUnexposed(twin) &&
       isRendered(twin)
     ) {
       return twin !== el;
@@ -522,7 +522,7 @@ const check = (el: Element): Finding | null => {
       ? closestUp(el, "select")
       : el;
 
-  if (shown === null || isAriaHidden(el) || !isRendered(shown)) {
+  if (shown === null || isUnexposed(el) || !isRendered(shown)) {
     return null;
   }
 

@@ -1,11 +1,11 @@
 import { explicitRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import {
-  FOCUSABLE,
   describe,
-  isAriaHidden,
+  FOCUSABLE,
   isInert,
   isRendered,
+  isUnexposed,
 } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf, isDocumentNode } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
@@ -137,7 +137,7 @@ const unreachable = (el: Element, ctx: RuleContext): boolean =>
   hasContent(el) &&
   el.querySelector(FOCUSABLE) === null &&
   !isInert(el) &&
-  !isAriaHidden(el) &&
+  !isUnexposed(el) &&
   isRendered(el) &&
   !referenced(el);
 

@@ -1,6 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { isValidRole, roleTokens, NAMED_ROLES } from "../core/aria";
-import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
+import { describe, isRendered, isUnexposed } from "../core/dom";
 import { indexIn } from "../core/epoch";
 import { tokensOf } from "../core/ids";
 import { inPresentationalChildren } from "../core/presentational";
@@ -54,10 +54,7 @@ const isPopup = (el: Element): boolean =>
   el.id !== "" && controlledIn(scopeOf(el)).has(el.id);
 
 const skipped = (el: Element): boolean =>
-  isAriaHidden(el) ||
-  isInert(el) ||
-  !isRendered(el) ||
-  inPresentationalChildren(el);
+  isUnexposed(el) || !isRendered(el) || inPresentationalChildren(el);
 
 const check = (el: Element): Finding | null => {
   const tokens = roleTokens(el);

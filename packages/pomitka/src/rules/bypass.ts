@@ -1,5 +1,5 @@
 import { roleOf } from "../core/aria";
-import { isAriaHidden, isRendered } from "../core/dom";
+import { isRendered, isUnexposed } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import { atRest, rescanAtRest } from "../core/rest";
 import { code, note } from "../core/sheet";
@@ -31,7 +31,7 @@ const BLOCK_LINKS = 3;
 const MIN_BLOCKS = 2;
 
 const counts = (el: Element, ctx: RuleContext): boolean =>
-  !ctx.isOwn(el) && !isAriaHidden(el) && isRendered(el);
+  !ctx.isOwn(el) && !isUnexposed(el) && isRendered(el);
 
 const hasMain = (root: Element): boolean => {
   if (closestOf(root, MAIN) !== null) {
@@ -39,7 +39,7 @@ const hasMain = (root: Element): boolean => {
   }
 
   for (const el of root.querySelectorAll(MAIN)) {
-    if (roleOf(el) === "main" && !isAriaHidden(el)) {
+    if (roleOf(el) === "main" && !isUnexposed(el)) {
       return true;
     }
   }

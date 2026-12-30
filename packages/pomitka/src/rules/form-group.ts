@@ -1,6 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
-import { describe, isAriaHidden, isRendered } from "../core/dom";
+import { describe, isRendered, isUnexposed } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { scopeOf } from "../core/scope";
@@ -56,7 +56,7 @@ const groupOf = (el: Element): Element | typeof CELL | null => {
   return null;
 };
 
-const counts = (el: Element): boolean => isRendered(el) && !isAriaHidden(el);
+const counts = (el: Element): boolean => isRendered(el) && !isUnexposed(el);
 
 const keyOf = (el: Element): string => `${typeOf(el)}\u0000${nameOf(el)}`;
 
@@ -147,7 +147,7 @@ const groupsChoices = (fieldset: Element): boolean => {
 };
 
 const fieldsetFinding = (el: Element): Finding | null => {
-  if (el.localName !== "fieldset" || isAriaHidden(el)) {
+  if (el.localName !== "fieldset" || isUnexposed(el)) {
     return null;
   }
 

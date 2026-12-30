@@ -9,10 +9,10 @@ import {
 import type { ParsedColor } from "../core/color";
 import { veiled } from "../core/cover";
 import {
-  isAriaHidden,
   isDisabled,
   isInvisible,
   isRendered,
+  isUnexposed,
   probeControl,
   tagOf,
 } from "../core/dom";
@@ -190,7 +190,7 @@ const applies = (el: Element): boolean =>
   isField(el) &&
   matchesOf(el, ":placeholder-shown") &&
   !isDisabled(el) &&
-  !isAriaHidden(el) &&
+  !isUnexposed(el) &&
   isRendered(el) &&
   !isInvisible(el);
 

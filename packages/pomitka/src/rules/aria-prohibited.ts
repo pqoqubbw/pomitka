@@ -11,7 +11,7 @@ import {
   isValidRole,
   roleOf,
 } from "../core/aria";
-import { isAriaHidden } from "../core/dom";
+import { isUnexposed } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { PRESENTATIONAL, VOWEL } from "../core/keywords";
 import { code, note } from "../core/sheet";
@@ -215,7 +215,7 @@ const scan = (el: Element): Finding | null => {
 const check = (el: Element): Finding | null => {
   const found = scan(el);
 
-  return found === null || isAriaHidden(el) ? null : found;
+  return found === null || isUnexposed(el) ? null : found;
 };
 
 const NOUNS: ReadonlyMap<string, string> = new Map([

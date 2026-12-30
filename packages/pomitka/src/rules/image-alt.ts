@@ -1,7 +1,7 @@
 import { accessibleName, labelsOf } from "../core/accname";
 import { explicitRole } from "../core/aria";
 import { DOC } from "../core/doc";
-import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
+import { describe, isRendered, isUnexposed } from "../core/dom";
 import {
   attrOf,
   hasAttrOf,
@@ -195,8 +195,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   if (
     kind === null ||
-    isAriaHidden(el) ||
-    isInert(el) ||
+    isUnexposed(el) ||
     !isRendered(el) ||
     inPresentationalChildren(el)
   ) {

@@ -4,10 +4,11 @@ import {
   hasOwnText,
   isFocusable,
   isRendered,
+  isUnexposed,
   tagOf,
   isContents,
 } from "../core/dom";
-import { attrOf, closestOf, hasAttrOf, matchesOf, nodeAfter } from "../core/el";
+import { closestOf, hasAttrOf, matchesOf, nodeAfter } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { TRANSPARENT_ROLES } from "../core/keywords";
 import { isOwned } from "../core/scope";
@@ -173,7 +174,7 @@ const isNativeOption = (el: Element): boolean =>
   NATIVE_OPTIONS.has(el.localName) && closestOf(el, "select") !== null;
 
 const isHidden = (el: Element): boolean =>
-  attrOf(el, "aria-hidden")?.trim().toLowerCase() === "true" ||
+  isUnexposed(el) ||
   (isNativeOption(el)
     ? hasAttrOf(el, "hidden")
     : !(isRendered(el) || isContents(el)));
@@ -384,7 +385,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     role === null ||
     allowed === undefined ||
     closestOf(el, '[aria-busy="true" i]') !== null ||
-    closestOf(el, '[aria-hidden="true" i]') !== null ||
+    isUnexposed(el) ||
     !isRendered(el)
   ) {
     return null;

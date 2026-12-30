@@ -1,6 +1,6 @@
 import { labelsOf } from "../core/accname";
 import { explicitRole } from "../core/aria";
-import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
+import { describe, isRendered, isUnexposed } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { FIELD_TAGS } from "../core/keywords";
@@ -87,8 +87,7 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     attrOf(el, "aria-invalid")?.trim().toLowerCase() !== "true" ||
     !isControl(el) ||
-    matchesOf(el, ":disabled") ||
-    isInert(el)
+    matchesOf(el, ":disabled")
   ) {
     return null;
   }
@@ -124,7 +123,7 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const found = scan(el, ctx);
 
-  return found === null || isAriaHidden(el) ? null : found;
+  return found === null || isUnexposed(el) ? null : found;
 };
 
 const headline = (): string => "marked invalid with no error message";

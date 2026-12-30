@@ -1,5 +1,5 @@
 import { accessibleName } from "../core/accname";
-import { describe, isAriaHidden, isRendered } from "../core/dom";
+import { describe, isRendered, isUnexposed } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { clip } from "../core/text";
@@ -81,7 +81,7 @@ const framesIn = (
     if (
       !isFrame(frame) ||
       ctx.isOwn(frame) ||
-      isAriaHidden(frame) ||
+      isUnexposed(frame) ||
       !isRendered(frame)
     ) {
       continue;

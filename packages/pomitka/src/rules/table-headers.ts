@@ -1,5 +1,5 @@
 import { explicitRole } from "../core/aria";
-import { describe, isAriaHidden, isRendered } from "../core/dom";
+import { describe, isRendered, isUnexposed } from "../core/dom";
 import { closestOf } from "../core/el";
 import { TABLE_ROLES } from "../core/keywords";
 import { code, note } from "../core/sheet";
@@ -81,7 +81,7 @@ const isDataCandidate = (
     closestOf(table, "td, th") === null &&
     closestOf(table, EDITABLE) === null &&
     table.querySelector(HEADERS) === null &&
-    !isAriaHidden(table) &&
+    !isUnexposed(table) &&
     isRendered(table)
   );
 };

@@ -1,12 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
-import {
-  describe,
-  hidesWords,
-  isAriaHidden,
-  isInert,
-  tagOf,
-} from "../core/dom";
+import { describe, hidesWords, isUnexposed, tagOf } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
 import { namedByGlyph } from "../core/icon-font";
 import { recheckIn } from "../core/later";
@@ -103,8 +97,7 @@ const hasCustomElement = (el: Element): boolean =>
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     roleOf(el) !== "heading" ||
-    isAriaHidden(el) ||
-    isInert(el) ||
+    isUnexposed(el) ||
     closestOf(el, '[aria-busy="true" i]') !== null
   ) {
     return null;

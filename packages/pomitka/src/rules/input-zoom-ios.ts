@@ -1,4 +1,4 @@
-import { clipsAll, isAriaHidden, styleOf } from "../core/dom";
+import { clipsAll, isUnexposed, styleOf } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { offStart } from "../core/off-start";
@@ -111,7 +111,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  if (isAriaHidden(el) || offPage(el)) {
+  if (isUnexposed(el) || offPage(el)) {
     return null;
   }
 

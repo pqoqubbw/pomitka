@@ -14,11 +14,10 @@ import {
   hasOwnText,
   hasTabIndex,
   hidesWords,
-  isAriaHidden,
   isFirstSummary,
-  isInert,
   isInvisible,
   isRendered,
+  isUnexposed,
   STYLE_VISIBLE,
 } from "../core/dom";
 import {
@@ -144,7 +143,7 @@ const titledInside = (el: Element): boolean =>
       (title.textContent ?? "").trim() !== "" &&
       svg !== null &&
       PRESENTATIONAL_ROLES.has(explicitRole(svg) ?? "") &&
-      !isAriaHidden(svg)
+      !isUnexposed(svg)
     );
   });
 
@@ -222,8 +221,7 @@ const namedElsewhere = (el: Element, role: string): boolean => {
 };
 
 const skipped = (el: Element): boolean =>
-  isAriaHidden(el) ||
-  isInert(el) ||
+  isUnexposed(el) ||
   !isRendered(el) ||
   inPresentationalChildren(el) ||
   Boolean(closestUp(el, "select, datalist"));
@@ -296,12 +294,7 @@ const areaNamed = (area: Element, areas: readonly Element[]): boolean => {
 const imageMapCheck = (img: Element): Finding[] | null => {
   const map = mapOf(img);
 
-  if (
-    map === null ||
-    isAriaHidden(img) ||
-    isInert(img) ||
-    inPresentationalChildren(img)
-  ) {
+  if (map === null || isUnexposed(img) || inPresentationalChildren(img)) {
     return null;
   }
 
@@ -315,7 +308,7 @@ const imageMapCheck = (img: Element): Finding[] | null => {
   const findings: Finding[] = [];
 
   for (const [index, area] of indexed(areas)) {
-    if (!isAriaHidden(area) && !areaNamed(area, areas)) {
+    if (!isUnexposed(area) && !areaNamed(area, areas)) {
       findings.push({
         data: {
           area: describe(area),
@@ -354,11 +347,11 @@ const naming = (img: Element): img is HTMLImageElement =>
   filled(img, "alt") &&
   img.checkVisibility() &&
   !img.checkVisibility(STYLE_VISIBLE) &&
-  !isAriaHidden(img) &&
+  !isUnexposed(img) &&
   arriving(img);
 
 const standsIn = (el: Element): boolean =>
-  el.localName === "data-img" && filled(el, "alt") && !isAriaHidden(el);
+  el.localName === "data-img" && filled(el, "alt") && !isUnexposed(el);
 
 const LAZY_SLOT = '[class*="lazy" i]:is(div, picture, span)';
 
@@ -426,7 +419,7 @@ const inLazySlot = (leaf: Element, el: Element): boolean => {
 const fillsLater = (leaf: Element, el: Element): boolean =>
   inLazySlot(leaf, el) &&
   leaf.checkVisibility(STYLE_VISIBLE) &&
-  !isAriaHidden(leaf) &&
+  !isUnexposed(leaf) &&
   !leaf.getAttributeNames().some((name) => BACKGROUND_NAME.test(name)) &&
   paintsNothing(leaf);
 

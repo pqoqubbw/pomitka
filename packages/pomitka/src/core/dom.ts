@@ -175,6 +175,9 @@ const isAriaHidden = (el: Element): boolean =>
 
 const isInert = (el: Element): boolean => flatClosestOf(el, "[inert]") !== null;
 
+const isUnexposed = (el: Element): boolean =>
+  flatClosestOf(el, '[aria-hidden="true" i], [inert]') !== null;
+
 const isDisabled = (el: Element): boolean =>
   matchesOf(el, ":disabled") ||
   closestOf(el, '[aria-disabled="true" i]') !== null;
@@ -432,6 +435,7 @@ export {
   isFirstSummary,
   isFocusable,
   isInert,
+  isUnexposed,
   isInvisible,
   isInvisibleWith,
   isRendered,

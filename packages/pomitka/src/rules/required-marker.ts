@@ -1,6 +1,6 @@
 import { labelsOf } from "../core/accname";
 import { DOC } from "../core/doc";
-import { describe, isAriaHidden, isRendered } from "../core/dom";
+import { describe, isRendered, isUnexposed } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import type {
@@ -86,7 +86,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     isRequired(el) ||
     el.disabled ||
     hasAttrOf(el, "readonly") ||
-    isAriaHidden(el)
+    isUnexposed(el)
   ) {
     return null;
   }

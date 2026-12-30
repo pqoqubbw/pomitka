@@ -1,6 +1,6 @@
 import { parseColor, toOklch } from "../core/color";
 import { DOC } from "../core/doc";
-import { describe, isAriaHidden, STYLE_VISIBLE, textOf } from "../core/dom";
+import { describe, isUnexposed, STYLE_VISIBLE, textOf } from "../core/dom";
 import {
   attrOf,
   closestOf,
@@ -365,7 +365,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       !field.isConnected ||
       (field === active && field !== action.focusBefore) ||
       !field.checkVisibility(STYLE_VISIBLE) ||
-      isAriaHidden(field) ||
+      isUnexposed(field) ||
       attrOf(field, "aria-invalid")?.trim().toLowerCase() === "true" ||
       tried.invalid.some((event) => event.target === field) ||
       isUserInvalid(field) ||

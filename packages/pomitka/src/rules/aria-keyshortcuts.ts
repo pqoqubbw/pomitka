@@ -1,4 +1,4 @@
-import { describe, isAriaHidden } from "../core/dom";
+import { describe, isUnexposed } from "../core/dom";
 import { attrOf } from "../core/el";
 import { code, note, replaced } from "../core/sheet";
 import type {
@@ -248,7 +248,7 @@ const scan = (el: Element): Finding | null => {
 const check = (el: Element): Finding | null => {
   const found = scan(el);
 
-  return found === null || isAriaHidden(el) ? null : found;
+  return found === null || isUnexposed(el) ? null : found;
 };
 
 const COUNTS = ["no", "one", "two", "three", "four", "five"];

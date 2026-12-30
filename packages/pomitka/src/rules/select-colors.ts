@@ -6,7 +6,7 @@ import {
   viewOf,
 } from "../core/css-index";
 import type { CssEntry } from "../core/css-index";
-import { isAriaHidden, styleOf } from "../core/dom";
+import { isUnexposed, styleOf } from "../core/dom";
 import { hasAttrOf } from "../core/el";
 import { code } from "../core/sheet";
 import type { CardCopy, Finding, Fix, Rule, RuleContext } from "../types";
@@ -106,7 +106,7 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const found = scan(el, ctx);
 
-  return found === null || isAriaHidden(el) ? null : found;
+  return found === null || isUnexposed(el) ? null : found;
 };
 
 const value = (): string => "no background";

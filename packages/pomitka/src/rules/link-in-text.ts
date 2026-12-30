@@ -14,7 +14,7 @@ import { DOC } from "../core/doc";
 import {
   cutAway,
   describe,
-  isAriaHidden,
+  isUnexposed,
   styleOf,
   visuallyHidden,
 } from "../core/dom";
@@ -753,7 +753,7 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const found = scan(el, ctx);
 
-  return found === null || isAriaHidden(el) || shutFor(el, ctx) ? null : found;
+  return found === null || isUnexposed(el) || shutFor(el, ctx) ? null : found;
 };
 
 const headline = (issue: Issue): string =>
