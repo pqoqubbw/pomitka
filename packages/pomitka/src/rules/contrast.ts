@@ -17025,9 +17025,9 @@ const slideOf = (node: Element): { x: number; y: number } | null => {
   const { a, b, c, d, e, f, is2D } = new DOMMatrixReadOnly(
     getComputedStyle(node).transform
   );
-  const slides = is2D && a === 1 && b === 0 && c === 0 && d === 1;
+  const onlyMoved = is2D && a === 1 && b === 0 && c === 0 && d === 1;
 
-  return slides && (e !== 0 || f !== 0) ? { x: e, y: f } : null;
+  return onlyMoved && (e !== 0 || f !== 0) ? { x: e, y: f } : null;
 };
 
 const landedBox = (

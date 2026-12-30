@@ -238,6 +238,10 @@ const LINKS = `
     <p>Read <a href="#56">the docs <span style="display: contents">→</span></a> today.</p>
     <p>Pick <a href="#48" data-expect="link-in-text:certain">from → to</a> today.</p>
     <p>Lisez <a href="#49" data-expect="link-in-text:certain">« Le Monde »</a> ce matin.</p>
+    <ol><li style="display: inline"><a href="#80">Shops</a>&gt;</li><li style="display: inline"><a href="#81">Brands</a>&gt;</li><li style="display: inline">Neopasa</li></ol>
+    <p>You are here: <a href="#82">Home</a> / <a href="#83">Shoes</a> <span>/</span> Boots</p>
+    <p>Open <a href="#84" data-expect="link-in-text:certain">Settings</a> &gt; Privacy first.</p>
+    <p>Lisez « <a href="#85" data-expect="link-in-text:certain">Le Monde</a> » ce matin.</p>
     <p>Pass <a href="#50" data-expect="link-in-text:certain">Array&lt;string&gt;</a> here.</p>
     <p>Read <a href="#30"><span style="text-decoration: underline; text-decoration-color: #555">the</span> docs</a> today.</p>
     <p>Read <a href="#31" style="color: rgb(85 85 85 / 0.5)">the docs</a> today.</p>

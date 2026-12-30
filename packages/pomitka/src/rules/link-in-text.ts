@@ -83,6 +83,10 @@ const ARROW = /^\s*[←‹«]|[→➔➜➝➞⟶⇒↗›»▸▶►>]\s*$/u;
 
 const BRACKETED = /[«‹<].*[»›>]/su;
 
+const STEP_AFTER = /^\s*[>›»→▸▶►❯/]/u;
+
+const STEP_BEFORE = /[>›»→▸▶►❯/:]\s*$/u;
+
 const MIN_CONTRAST = 3;
 
 const MIN_DELTA_E = 10;
@@ -519,13 +523,46 @@ const plainWordIn = (
   return plain;
 };
 
+const wordsBeside = (
+  el: Element,
+  block: Element,
+  side: "after" | "before"
+): string | null => {
+  const walker = DOC.createTreeWalker(
+    block.ownerDocument,
+    block,
+    NodeFilter.SHOW_TEXT
+  );
+  const step = (): Node | null =>
+    side === "after" ? walker.nextNode() : walker.previousNode();
+
+  walker.currentNode = el;
+
+  for (let node = step(); node; node = step()) {
+    if (isText(node) && !el.contains(node) && node.data.trim() !== "") {
+      return node.data;
+    }
+  }
+
+  return null;
+};
+
+const inTrail = (el: Element, block: Element): boolean => {
+  const before = wordsBeside(el, block, "before");
+
+  return (
+    STEP_AFTER.test(wordsBeside(el, block, "after") ?? "") &&
+    (before === null || STEP_BEFORE.test(before))
+  );
+};
+
 const besideText = (
   el: Element,
   block: Element,
   text: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean => {
-  if (labelOnly(el)) {
+  if (labelOnly(el) || inTrail(el, block)) {
     return false;
   }
 
