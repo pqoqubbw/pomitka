@@ -186,6 +186,7 @@ const rechecksPending = (): boolean => {
 const holdsReleased = (): number => HOLDS.released;
 
 export {
+  guarded,
   holdRechecks,
   holdsReleased,
   recheckIn,

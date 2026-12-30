@@ -329,6 +329,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - The `selector` of a finding inside a shadow root starts at the page and marks each step into a shadow root with `>>>`. Before, it left the host out, so it could match other elements, and findings in equal components shared one `id`. These ids change once, so mark ignored findings inside shadow roots again.
 - `target` counts a link in a tall sidebar that a script pins while the page scrolls as reachable, so a small link to the same page no longer fails halfway down.
 - `contrast` answers for a label on one line that is pushed down a little beside its drawn check box, as on harveynorman.hr. It used to ask on every product.
+- `contrast` reports faint text in a running line or a vertical ticker even when the loop had carried it out of view at the moment of the check. Chromium and WebKit do not always say when an animation brings an element back, so such text could stay unreported.
 
 ## 0.0.4 (2026-12-26)
 

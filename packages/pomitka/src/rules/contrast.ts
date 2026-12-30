@@ -5672,7 +5672,10 @@ const wakeOnRide = (ctx: RuleContext, port: Element, el: Element): void => {
       const across = Math.abs(ahead.x - behind.x);
       const down = Math.abs(ahead.y - behind.y);
 
-      wakeInMiddle(ctx, port, el, across >= down ? "x" : "y");
+      wakeInMiddle(ctx, port, el, {
+        axis: across >= down ? "x" : "y",
+        carrier: at,
+      });
 
       return;
     }
@@ -5688,6 +5691,9 @@ const heldOut = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
     }
   } else if (stop !== null) {
     wakeOnOpen(ctx, stop, el);
+  }
+
+  if (stop !== null) {
     wakeOnRide(ctx, stop, el);
   }
 
