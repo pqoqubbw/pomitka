@@ -81,7 +81,7 @@ describe("text outside the box that holds it", () => {
     ],
     [
       "a white caption above a dark table on a white page",
-      `<main style="background: #fff"><table style="width: 200px; background: #111"><caption style="color: #fff" ${FAILS}>Plans</caption><tbody><tr><td style="color: #fff" ${PASSES}>Free</td></tr></tbody></table></main>`,
+      `<main style="background: #fff"><table style="width: 200px; background: #111"><caption style="color: #fefefe" ${FAILS}>Plans</caption><tbody><tr><td style="color: #fff" ${PASSES}>Free</td></tr></tbody></table></main>`,
     ],
     [
       "a white caption above a white table on a dark page",
@@ -89,11 +89,11 @@ describe("text outside the box that holds it", () => {
     ],
     [
       "a white caption below a dark table on a white page",
-      `<main style="background: #fff"><table style="width: 200px; background: #111; caption-side: bottom"><caption style="color: #fff" ${FAILS}>Plans</caption><tbody><tr><td style="color: #fff" ${PASSES}>Free</td></tr></tbody></table></main>`,
+      `<main style="background: #fff"><table style="width: 200px; background: #111; caption-side: bottom"><caption style="color: #fefefe" ${FAILS}>Plans</caption><tbody><tr><td style="color: #fff" ${PASSES}>Free</td></tr></tbody></table></main>`,
     ],
     [
       "a caption that fails, with a faint sheet over the page",
-      `<main style="position: relative; background: #fff"><table style="width: 200px; background: #111"><caption style="color: #fff" ${FAILS}>Plans</caption><tbody><tr><td style="height: 20px"></td></tr></tbody></table><i style="position: absolute; inset: 0; background: rgba(128, 128, 128, 0.02)"></i></main>`,
+      `<main style="position: relative; background: #fff"><table style="width: 200px; background: #111"><caption style="color: #fefefe" ${FAILS}>Plans</caption><tbody><tr><td style="height: 20px"></td></tr></tbody></table><i style="position: absolute; inset: 0; background: rgba(128, 128, 128, 0.02)"></i></main>`,
     ],
     [
       "a legend that stands across the top edge of its fieldset",

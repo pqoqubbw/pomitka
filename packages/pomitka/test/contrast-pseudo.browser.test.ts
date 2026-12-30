@@ -907,7 +907,7 @@ describe("contrast with pseudo-element fills", () => {
           .reel p { position: relative; margin: 0; padding: 210px 0 600px; }
         </style>
         <div class="reel"><p id="dark" style="color: #111">Below the fill</p></div>
-        <div class="reel"><p id="pale" style="color: #fff">Below the fill</p></div>
+        <div class="reel"><p id="pale" style="color: #fefefe">Below the fill</p></div>
       `;
 
       for (const reel of document.querySelectorAll(".reel")) {

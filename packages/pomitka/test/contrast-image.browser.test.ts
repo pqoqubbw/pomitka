@@ -222,7 +222,7 @@ describe("contrast on background images", () => {
     document.body.innerHTML = onBody(
       `/__pomitka/hold/${key}`,
       "",
-      "rgb(255, 255, 255)"
+      "rgb(254, 254, 254)"
     );
 
     const engine = await audit("aa", [contrast]);
@@ -421,7 +421,7 @@ describe("contrast on background images", () => {
     const restore = replace();
 
     try {
-      const engine = await check(onBody(dark));
+      const engine = await check(onBody(dark, "", "rgb(1, 1, 1)"));
 
       await expect(until(engine, "certain")).resolves.toBe("certain");
     } finally {

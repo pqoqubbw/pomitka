@@ -34,6 +34,8 @@ import type {
   RuleContext,
 } from "../types";
 import {
+  MATCHED_REASON,
+  blendsIn,
   FAINT_REASON,
   THRESHOLDS,
   aloneLine,
@@ -310,6 +312,12 @@ const inkOpacity = (style: CSSStyleDeclaration): number => {
   return Number.isNaN(opacity) ? 1 : opacity;
 };
 
+const marked = (finding: Finding, style: CSSStyleDeclaration): Finding => ({
+  ...finding,
+  ...(blendsIn(finding, style) ? { confirm: true } : {}),
+  rule: RULE_ID,
+});
+
 const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
   const style = getComputedStyle(el, "::placeholder");
   const browser = browserLook(el, style);
@@ -416,7 +424,7 @@ const findingFor = (el: Element, ctx: RuleContext): Finding | null => {
     underOwnFloor(el, textRect, chain, ctx)
   );
 
-  return finding && { ...finding, rule: RULE_ID };
+  return finding && marked(finding, style);
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null =>
@@ -431,6 +439,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null =>
         },
         ctx
       );
+
+const confirm = (): string => MATCHED_REASON;
 
 const placeholderFix = fixOf("placeholder");
 
@@ -528,6 +538,7 @@ const evidence = (issue: Issue): Evidence => contrastEvidence(issue);
 const placeholderContrast: Rule = {
   card,
   check,
+  confirm,
   evidence,
   fix,
   headline,

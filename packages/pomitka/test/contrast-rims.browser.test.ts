@@ -59,7 +59,7 @@ describe("text over the border of its container", () => {
   it("fails light words on a light border of a dark box", async () => {
     await expect(
       verdictOf(
-        ".bar { border-bottom: 30px solid #fff; background: #000; } #text { color: #fff; }",
+        ".bar { border-bottom: 30px solid #fff; background: #000; } #text { color: #fefefe; }",
         UNDER
       )
     ).resolves.toBe(REPLAYS ? "certain" : "review");

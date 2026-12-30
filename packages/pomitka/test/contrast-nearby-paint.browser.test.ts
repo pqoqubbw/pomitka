@@ -536,7 +536,7 @@ describe("paint near a text", () => {
     ],
   ])("%s", async (_, html) => {
     document.body.innerHTML = `
-      <style>.tag { width: 60px; padding: 8px; background: linear-gradient(135deg, rgb(15, 23, 42), rgb(30, 27, 75)); color: rgb(255, 255, 255); font: 16px Arial; white-space: nowrap; }</style>
+      <style>.tag { width: 60px; padding: 8px; background: linear-gradient(135deg, rgb(15, 23, 42), rgb(30, 27, 75)); color: #fefefe; font: 16px Arial; white-space: nowrap; }</style>
       <div style="background: rgb(255, 255, 255)">${html}</div>`;
 
     engine = await audit("aa", [contrast]);

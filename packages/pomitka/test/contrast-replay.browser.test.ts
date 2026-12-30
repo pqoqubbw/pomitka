@@ -344,7 +344,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       ${card(`<div style="${bar}; ${slate}; rotate: 3deg; scale: 1.05; translate: 0 5%"></div><p id="bar" ${UNPLAYED} style="${TEXT}; color: ${WHITE}">Text over a bar</p>`, paper)}
       ${card(`<div style="${bar}; background: rgb(250, 204, 21); transform: rotate(-3deg)"></div><p id="sticker" data-expect="contrast:certain" ${UNPLAYED} style="${TEXT}; color: rgb(118, 118, 118)">Text over a sticker</p>`, paper)}
       ${card(`<div style="${bar}; ${slate}; transform: matrix(1.2, 0.05, -0.3, 1.4, 6, -4); transform-origin: 20% 70%"></div><p id="matrix" ${UNPLAYED} style="${TEXT}; color: ${WHITE}">Text over a bar</p>`, paper)}
-      ${card(`<div style="position: absolute; left: 86px; top: -310px; width: 300px; height: 300px; ${slate}; rotate: 45deg"></div><p id="corner" data-expect="contrast:certain" ${UNPLAYED} style="${TEXT}; color: ${WHITE}">Text in a corner</p>`, paper)}
+      ${card(`<div style="position: absolute; left: 86px; top: -310px; width: 300px; height: 300px; ${slate}; rotate: 45deg"></div><p id="corner" data-expect="contrast:certain" ${UNPLAYED} style="${TEXT}; color: rgb(254, 254, 254)">Text in a corner</p>`, paper)}
       ${card(`<div style="${bar}; rotate: 3deg"><div style="position: absolute; inset: 0; ${slate}"></div></div>${text("child", WHITE, "contrast:review")}`, paper)}
       ${card(`<div class="tilt-dot" style="${bar}; rotate: 3deg"></div>${text("pseudo", WHITE, "contrast:review")}`, paper)}
       ${card(`<div style="${bar}; ${slate}; rotate: x 40deg"></div>${text("axis", WHITE, "contrast:review")}`, paper)}
@@ -663,7 +663,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     document.body.innerHTML = `<section>
       ${nav("light", WHITE, "overflow: hidden")}
       ${nav("gray", "rgb(90, 90, 90)", "overflow: hidden")}
-      ${nav("held", WHITE, "position: relative; overflow: hidden")}
+      ${nav("held", "rgb(254, 254, 254)", "position: relative; overflow: hidden")}
     </section>`;
 
     await Promise.all(

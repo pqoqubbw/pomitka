@@ -1031,7 +1031,7 @@ describe("contrast decided without the viewport", () => {
   });
 
   it("reads no gradient on a page that lost its height to a fixed body", async () => {
-    document.body.innerHTML = `<p id="gray" style="${TEXT}background:none;color:#666">Latest topics</p><p id="white" style="${TEXT}background:none;color:#fff">Pricing</p>`;
+    document.body.innerHTML = `<p id="gray" style="${TEXT}background:none;color:#666">Latest topics</p><p id="white" style="${TEXT}background:none;color:#fefefe">Pricing</p>`;
 
     const lock = "position:fixed;inset:0;margin:0;background:";
     const fill = "linear-gradient(#222,#333)";

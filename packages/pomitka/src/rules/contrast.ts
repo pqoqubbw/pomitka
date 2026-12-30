@@ -519,6 +519,9 @@ const SLOT_REASON =
 const UNSEEN_REASON =
   "the text has almost the same color as its background, and a picture may load there once it scrolls into view";
 
+const MATCHED_REASON =
+  "the text has exactly the color of its background, so it may be hidden on purpose or wait for a picture";
+
 const FAINT_REASON = "it is almost faded out, so it may still be fading in";
 
 const WORDS_REASON =
@@ -19730,11 +19733,49 @@ const oncePerCause = (
   return found;
 };
 
+const blendsIn = (
+  found: Finding,
+  { color, webkitTextFillColor }: CSSStyleDeclaration
+): boolean => {
+  if (found.tier !== "certain" || found.data?.bg === undefined) {
+    return false;
+  }
+
+  const ink = parseColor(webkitTextFillColor || color)?.rgba;
+
+  return (
+    found.data.fg === found.data.bg &&
+    ink !== undefined &&
+    toCss({ ...ink, a: 1 }) === found.data.bg
+  );
+};
+
+const MATCHED = new WeakMap<RuleContext, WeakSet<Element>>();
+
+const matchedIn = (ctx: RuleContext): WeakSet<Element> => {
+  const known = MATCHED.get(ctx) ?? new WeakSet<Element>();
+
+  MATCHED.set(ctx, known);
+
+  return known;
+};
+
 const untilSeen = (
   el: Element,
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
+  const matched = matchedIn(ctx);
+
+  if (found !== null && blendsIn(found, getComputedStyle(el))) {
+    matched.add(el);
+    noteSeen(el, ctx);
+
+    return { ...found, confirm: true };
+  }
+
+  matched.delete(el);
+
   if (
     found?.tier === "certain" &&
     Number(found.data?.ratio) < UNSEEN_RATIO &&
@@ -19751,7 +19792,7 @@ const untilSeen = (
 };
 
 const confirm = (el: Element, ctx: RuleContext): boolean | string =>
-  wasSeen(el, ctx) || UNSEEN_REASON;
+  matchedIn(ctx).has(el) ? MATCHED_REASON : wasSeen(el, ctx) || UNSEEN_REASON;
 
 const tookBack = (
   el: Element,
@@ -19973,6 +20014,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [SLOT_REASON]: "A picture may still load under it",
   [UNSEEN_REASON]: "A picture may load under it on scroll",
   [FAINT_REASON]: "It is almost faded out",
+  [MATCHED_REASON]: "It has the color of its background",
   [SCHEME_REASON]: "The background follows the color scheme",
   [BEHIND_REASON]: "A backdrop shows through",
   [CROSSED_REASON]: "Another open popover shares its spot",
@@ -20221,9 +20263,11 @@ export {
   DISABLED_MARK,
   FAINT_REASON,
   INACTIVE_CLASS,
+  MATCHED_REASON,
   PAGE_TAGS,
   asReveal,
   barelyThere,
+  blendsIn,
   throughFade,
   throughFaint,
   watchGrounds,

@@ -437,7 +437,7 @@ describe("findings that follow the page without a rescan", () => {
 
   it("keeps the answer about a text once a scroll script changes what is behind it off screen (pulse.red)", async () => {
     const engine = await started(
-      `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fff">Log in</a></p></div>`,
+      `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fefefe">Log in</a></p></div>`,
       [contrast]
     );
     const disc = byId("disc");
@@ -472,7 +472,7 @@ describe("findings that follow the page without a rescan", () => {
 
   it("checks a text again when it comes back over what a scroll script changed for good", async () => {
     const engine = await started(
-      `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fff">Log in</a></p></div>`,
+      `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fefefe">Log in</a></p></div>`,
       [contrast]
     );
     const seen = [found(engine)];
@@ -500,7 +500,7 @@ describe("findings that follow the page without a rescan", () => {
 
   it("reports a text off screen when a change without scrolling breaks it", async () => {
     const engine = await started(
-      `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fff">Log in</a></p></div>`,
+      `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fefefe">Log in</a></p></div>`,
       [contrast]
     );
 
@@ -556,7 +556,7 @@ describe("findings that follow the page without a rescan", () => {
     async (_, change) => {
       const sheets = document.head.childElementCount;
       const engine = await started(
-        `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:200px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fff">Log in</a></p><p id="white" style="position:absolute;top:400px;background:#fff"></p></div>`,
+        `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:200px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fefefe">Log in</a></p><p id="white" style="position:absolute;top:400px;background:#fff"></p></div>`,
         [contrast]
       );
 
@@ -594,7 +594,7 @@ describe("findings that follow the page without a rescan", () => {
 
   it("checks a text that comes back in every instance on the page", async () => {
     const engine = await started(
-      `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fff">Log in</a></p></div>`,
+      `<div style="position:relative;height:4000px"><div id="disc" style="position:absolute;left:0;top:0;width:600px;height:400px;background:#d0021b"></div><p style="position:relative;margin:0;padding:20px"><a id="login" href="/login" style="color:#fefefe">Log in</a></p></div>`,
       [contrast]
     );
     const other = await audit("aa", [contrast]);

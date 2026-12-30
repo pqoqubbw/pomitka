@@ -257,7 +257,7 @@ describe("inth.com", () => {
   it("a drawing with a dark scheme counts only where it paints under the text", async () => {
     engine = await show(
       `.art { position: absolute; left: 0; top: 0; width: 320px; height: 60px; }
-        .page p { position: relative; width: 200px; }`,
+        .page p { position: relative; width: 200px; color: rgb(26, 45, 56); }`,
       `<div class="page"><img class="art" alt="" src="${APART}"><p ${STYLED} ${SVG_UNDRAWN}>One platform</p></div>
         <div class="page"><img class="art" alt="" src="${BEHIND}"><p ${FAILS} ${STYLED} ${SVG_UNDRAWN}>One banner</p></div>
         <div class="page"><img class="art" style="color-scheme:dark" alt="" src="${APART}"><p ${STYLED} ${SVG_UNDRAWN}>One registry</p></div>
@@ -485,7 +485,7 @@ describe("inth.com", () => {
 
   it("a failure does not outlive the backdrop it was measured on", async () => {
     engine = await show(
-      ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; color: #fff; }",
+      ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; color: #fefefe; }",
       '<div class="plan"><p>Count the sale</p></div>'
     );
 

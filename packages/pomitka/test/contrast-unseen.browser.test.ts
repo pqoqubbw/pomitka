@@ -8,7 +8,7 @@ import { settle } from "./settle";
 const PHOTO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#123"/></svg>')}`;
 
 const card = (id: string, attrs = ""): string =>
-  `<div ${attrs} style="position: relative; width: 300px; height: 150px"><h2 id="${id}" style="position: relative; margin: 0; padding: 20px; color: #fff; font: 20px/24px Arial">Top 10 beaches</h2></div>`;
+  `<div ${attrs} style="position: relative; width: 300px; height: 150px"><h2 id="${id}" style="position: relative; margin: 0; padding: 20px; color: #fefefe; font: 20px/24px Arial">Top 10 beaches</h2></div>`;
 
 describe("words in the color of the page that nobody has scrolled to yet", () => {
   let engine: Engine | null = null;
@@ -98,7 +98,7 @@ describe("words in the color of the page that nobody has scrolled to yet", () =>
 
   it("fails words in a box that display contents leaves without one", async () => {
     document.body.innerHTML =
-      '<button style="border: 0; background: #fff; color: #fff"><span id="label" style="display: contents">Save it</span></button>';
+      '<button style="border: 0; background: #fff; color: #fefefe"><span id="label" style="display: contents">Save it</span></button>';
 
     engine = await audit("aa", [contrast]);
 
