@@ -3626,46 +3626,27 @@ const spread = (
     : null;
 };
 
-type Lined = Pick<
-  CSSStyleDeclaration,
-  "gridColumnEnd" | "gridColumnStart" | "gridRowEnd" | "gridRowStart"
->;
-
 type Lines = { end: string; start: string };
 
-const linesNamed = (
-  areas: string,
-  { gridColumnEnd, gridColumnStart, gridRowEnd, gridRowStart }: Lined
-): { columns: Lines; rows: Lines } | null => {
-  const cells = [...areas.matchAll(/"(?<row>[^"]*)"/gu)].map((row) =>
+const areaCells = (areas: string): string[][] =>
+  [...areas.matchAll(/"(?<row>[^"]*)"/gu)].map((row) =>
     (row.groups?.row ?? "").trim().split(SPACES)
   );
-  const rows = cells.flatMap((row, index) =>
-    row.includes(gridRowStart) ? [index] : []
-  );
-  const [first] = rows;
 
-  if (
-    first === undefined ||
-    [gridColumnEnd, gridColumnStart, gridRowEnd].some(
-      (line) => line !== gridRowStart
-    )
-  ) {
-    return null;
-  }
+const linesFor = (
+  lines: Lines,
+  names: readonly (readonly string[])[],
+  tracks: string
+): Lines => {
+  const { end, start } = lines;
+  const first = names.findIndex((cell) => cell.includes(start));
 
-  const row = cells[first] ?? [];
-
-  return {
-    columns: {
-      end: String(row.lastIndexOf(gridRowStart) + 2),
-      start: String(row.indexOf(gridRowStart) + 1),
-    },
-    rows: {
-      end: String(first + rows.length + 1),
-      start: String(first + 1),
-    },
-  };
+  return start !== end || first === -1 || tracks.includes(`${start}-`)
+    ? lines
+    : {
+        end: String(names.findLastIndex((cell) => cell.includes(start)) + 2),
+        start: String(first + 1),
+      };
 };
 
 type Seat = {
@@ -3759,15 +3740,17 @@ const gridRect = (
 
   const width = outer("Width", ["Left", "Right"]);
   const height = outer("Height", ["Top", "Bottom"]);
-  const named = linesNamed(grid.gridTemplateAreas, style);
+  const cells = areaCells(grid.gridTemplateAreas);
+  const [firstRow = []] = cells;
 
   const x = seatIn({
     align: [style.justifySelf, grid.justifyItems],
     banded,
-    lines: named?.columns ?? {
-      end: style.gridColumnEnd,
-      start: style.gridColumnStart,
-    },
+    lines: linesFor(
+      { end: style.gridColumnEnd, start: style.gridColumnStart },
+      firstRow.map((_, column) => cells.map((row) => row[column] ?? "")),
+      grid.gridTemplateColumns
+    ),
     margin: px(style.marginLeft),
     outer: width + px(style.marginLeft) + px(style.marginRight),
     size: width,
@@ -3776,10 +3759,11 @@ const gridRect = (
   const y = seatIn({
     align: [style.alignSelf, grid.alignItems],
     banded,
-    lines: named?.rows ?? {
-      end: style.gridRowEnd,
-      start: style.gridRowStart,
-    },
+    lines: linesFor(
+      { end: style.gridRowEnd, start: style.gridRowStart },
+      cells,
+      grid.gridTemplateRows
+    ),
     margin: px(style.marginTop),
     outer: height + px(style.marginTop) + px(style.marginBottom),
     size: height,

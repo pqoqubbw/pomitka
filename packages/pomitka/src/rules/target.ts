@@ -1300,8 +1300,17 @@ const TOGGLES = [
 
 const GOES = 'a[href], [role="link" i], [role="tab" i]';
 
+const PANEL = '[role="tabpanel" i]';
+
+const inPanelOf = (el: Element, tab: Element): boolean => {
+  const panel = closestOf(el, PANEL);
+
+  return panel !== null && panel !== tab && tab.contains(panel);
+};
+
 const around = (t: Entry, other: Entry): boolean =>
   other.el.contains(t.el) &&
+  !inPanelOf(t.el, other.el) &&
   (!matchesOf(t.el, TOGGLES) || matchesOf(other.el, GOES)) &&
   Math.max(other.w - t.w, other.h - t.h) >= AA_SIZE * 2 &&
   matchesOf(other.el, PRESSED) &&

@@ -93,6 +93,7 @@ import {
   INACTIVE_CLASS,
   PAGE_TAGS,
   barelyThere,
+  throughFade,
   throughFaint,
   unloadedUnder,
   svgMisses,
@@ -4867,14 +4868,15 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const drawn = drawnFor(el);
+  const again = (): Finding | null => findingFor(el, ctx);
 
   return barelyThere(drawn) || cutAway(drawn)
     ? null
     : throughFaint(
         drawn,
-        found,
+        throughFade(drawn, found, again, ctx),
         {
-          again: () => findingFor(el, ctx),
+          again,
           ask: ({ data = {} }) => review(FAINT_REASON, data),
         },
         ctx

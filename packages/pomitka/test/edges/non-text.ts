@@ -2456,6 +2456,22 @@ const FACES: EdgeCase[] = [
   {
     expect: { "#t": "certain" },
     html: page(
+      `<div style="opacity: 0.9;"><a href="/x" id="t" aria-label="Save" style="${ICON_BUTTON}color:#ccc">${SOLID}</a></div>`
+    ),
+    name: "a faint icon a script keeps at 90% opacity (crocs.cl)",
+    why: "it stays under 3:1 at full opacity too",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="opacity: 0.9;"><a href="/x" id="t" aria-label="Save" style="${ICON_BUTTON}color:#8f8f8f">${SOLID}</a></div>`
+    ),
+    name: "an icon that passes only once its section is fully shown",
+    why: "a script sets the opacity and may still raise it",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
       `<label style="display:flex"><span style="position:absolute;opacity:0"><input type="checkbox" id="t"></span><span style="width:18px;height:18px;border:1px solid #ddd"></span><span>Remember me</span></label>`
     ),
     name: "a faint box beside a checkbox whose wrapper is invisible",

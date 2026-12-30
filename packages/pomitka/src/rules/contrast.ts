@@ -15660,6 +15660,46 @@ const failsFaded = (
   return full;
 };
 
+const throughFade = (
+  el: Element,
+  found: Finding | null,
+  again: () => Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  if (found?.reason !== REVEAL_REASON) {
+    return found;
+  }
+
+  const faded: [Element, number][] = [];
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (scripted(at, ctx)) {
+      faded.push([at, Number(getComputedStyle(at).opacity)]);
+    }
+  }
+
+  const last = { ...LAST };
+
+  try {
+    const looks = FADE_SHARES.map((share) => {
+      for (const [at, opacity] of faded) {
+        HELD.set(at, opacity + (1 - opacity) * share);
+      }
+
+      return again();
+    });
+    const [now = null] = looks;
+
+    return looks.every((look) => look?.tier === now?.tier) &&
+      now?.tier !== "review"
+      ? now
+      : found;
+  } finally {
+    HELD.clear();
+    Object.assign(LAST, last);
+  }
+};
+
 const REPLAYABLE: ReadonlySet<string> = new Set([
   FRAME_REASON,
   RIM_REASON,
@@ -19806,6 +19846,7 @@ export {
   PAGE_TAGS,
   asReveal,
   barelyThere,
+  throughFade,
   throughFaint,
   underOwnFloor,
   unloadedUnder,

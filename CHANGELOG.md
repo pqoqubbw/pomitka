@@ -276,6 +276,9 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` decides text on a glass chip beside another chip whose shadow stays clear of the words. It used to ask about both.
 - `contrast` places a gradient on `body` by the height of the page, and by the window when it is fixed, for text in a fixed or sticky header. It could take the wrong tone and stay silent about dark text on a dark part when a check started down the page.
 - A page that copies the browser's own `matches` onto its elements, as old polyfills do, no longer turns certain findings inside them into questions.
+- Text beside a `::before` or `::after` that sits in its own named grid column gets a verdict instead of a contrast question.
+- An icon that a script keeps slightly see-through is judged when it fails, or passes, at that opacity and at full opacity alike.
+- Links inside a `tabpanel` that is nested in its `role="tab"` element are no longer reported as sitting inside a larger target.
 
 ## 0.0.4 (2026-12-26)
 

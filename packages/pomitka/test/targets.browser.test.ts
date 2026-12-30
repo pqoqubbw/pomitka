@@ -1479,4 +1479,23 @@ describe("targets", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it.each([
+    [
+      "judges links in the panel of an open section on their own",
+      "tabpanel",
+      0,
+    ],
+    ["asks about a small link inside a tab", "group", 1],
+  ])("%s (lampen24.nl)", async (_name, role, asked) => {
+    document.body.innerHTML = `
+      <div role="tab" tabindex="0" style="width: 300px; background: #eee">
+        <p style="margin: 0; font: 16px/40px sans-serif">Service</p>
+        <div role="${role}" style="padding: 20px"><a href="/faq" style="display: block; width: 40px; height: 20px; font: 14px/20px sans-serif" ${asked === 0 ? "" : 'data-expect="target:review"'}>FAQ</a></div>
+      </div>`;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 });
