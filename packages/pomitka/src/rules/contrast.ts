@@ -7330,12 +7330,36 @@ const hullAt = (
 
 const NOTHING: Rgba = { a: 0, b: 0, g: 0, r: 0 };
 
+const laysUnder = (
+  chain: readonly Element[],
+  node: Element,
+  ctx: RuleContext
+): boolean => {
+  let below: Flow = "none";
+
+  for (const at of chain) {
+    const layer = readLayer(at, ctx);
+
+    if (at === node) {
+      return paintOf(layer, below) !== "no";
+    }
+
+    below = flowBelow(layer, below);
+  }
+
+  return true;
+};
+
 const hullOf = (
   chain: readonly Element[],
   node: Element,
   text: DOMRect,
   ctx: RuleContext
 ): Rgba[] | null => {
+  if (!laysUnder(chain, node, ctx)) {
+    return [NOTHING];
+  }
+
   const hull = hullAt(
     readLayer(node, ctx).style,
     pinnedUnder(chain, node, ctx) || !steady(node, ctx)
@@ -8160,7 +8184,10 @@ const imageHulls = (
   const hulls: { at: number; colors: Rgba[] }[] = [];
 
   for (const [at, node] of indexed(chain)) {
-    if (readLayer(node, ctx).image === IMAGE_REASON) {
+    if (
+      readLayer(node, ctx).image === IMAGE_REASON &&
+      laysUnder(chain, node, ctx)
+    ) {
       const colors = hullOf(chain, node, text, ctx);
 
       if (colors === null) {
@@ -14067,16 +14094,6 @@ type Failed = {
   walked: Walked;
 };
 
-const shownRatio = (
-  { style }: Sample,
-  ink: Rgba,
-  back: Rgba,
-  ratio: number
-): number =>
-  visibleShadow(castBy(style)) || stroked(style)
-    ? Math.min(ratio, contrastRatio(ink, back))
-    : ratio;
-
 const failed = (
   el: Element,
   sample: Sample,
@@ -14096,8 +14113,7 @@ const failed = (
     ...shape,
     bg: toCss(BACK_MIX),
     fg: toCss(TEXT_MIX),
-    ratio:
-      Math.floor(shownRatio(sample, TEXT_MIX, BACK_MIX, ratio) * CENTS) / CENTS,
+    ratio: Math.floor(ratio * CENTS) / CENTS,
     space: spaceOf(authored),
     ...authoredData(sample, authored, need === THRESHOLDS[ctx.target].large),
   };
@@ -15954,8 +15970,7 @@ const grounded = (
     data: {
       ...found.data,
       bg: toCss(ground.tone),
-      ratio:
-        Math.floor(shownRatio(sample, ink, ground.tone, ratio) * CENTS) / CENTS,
+      ratio: Math.floor(ratio * CENTS) / CENTS,
     },
   };
 };
@@ -20029,6 +20044,38 @@ const inTurn = (
     : null;
 };
 
+const edgesInk = (el: Element, ctx: RuleContext): boolean => {
+  const style = sampleOf(el, ctx)?.style;
+
+  return (
+    style !== undefined && (visibleShadow(castBy(style)) || stroked(style))
+  );
+};
+
+const namedRatio = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  if (found?.tier !== "certain" || !edgesInk(el, ctx)) {
+    return found;
+  }
+
+  const { data = {} } = found;
+  const ink = parseColor(String(data.fg))?.rgba;
+  const back = parseColor(String(data.bg))?.rgba;
+
+  if (!ink || !back) {
+    return found;
+  }
+
+  const ratio = Math.floor(contrastRatio(ink, back) * CENTS) / CENTS;
+
+  return ratio < Number(data.ratio)
+    ? { ...found, data: { ...data, ratio } }
+    : found;
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const at = performance.now();
 
@@ -20063,7 +20110,13 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const layers = [...LAST.rovers, ...roves];
   const judged = steadied(el, staged, { key, layers, pending }, ctx);
 
-  return oncePerCause(el, inTurn(el, untilSeen(el, judged, ctx), ctx), ctx);
+  const said = oncePerCause(
+    el,
+    inTurn(el, untilSeen(el, judged, ctx), ctx),
+    ctx
+  );
+
+  return namedRatio(el, said, ctx);
 };
 
 const measured = (issue: Issue): boolean =>

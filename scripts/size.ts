@@ -10,7 +10,7 @@ const DIST = path.join(import.meta.dirname, "../packages/pomitka/dist");
 
 const BUDGETS: readonly Budget[] = [
   { file: "pomitka.iife.js", limit: 581_000 },
-  { file: "pomitka.cli.iife.js", limit: 433_000 },
+  { file: "pomitka.cli.iife.js", limit: 437_500 },
   { file: "pomitka.chain.iife.js", limit: 1175 },
   { file: "cli.js", limit: 64_930 },
   { file: "vite.js", limit: 3660 },

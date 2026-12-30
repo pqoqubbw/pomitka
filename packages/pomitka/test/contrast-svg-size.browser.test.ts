@@ -13,8 +13,6 @@ const UNSIZED = drawn('viewBox="0 0 9 14"');
 
 const FLUID = drawn('width="100%" height="100%" viewBox="0 0 9 14"');
 
-const WIDE_ONLY = drawn('width="9"');
-
 const SHAPELESS = drawn("");
 
 const UNDRAWN =
@@ -77,16 +75,27 @@ describe("text beside or over a background SVG", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("never counts a drawing with no proportions as clear of the text", async () => {
+  it("reads the proportions of a drawing whose root tag has a style or automatic sides", async () => {
     document.body.innerHTML = `<section style="background: #fff">${[
-      link(WIDE_ONLY, "auto 10px"),
-      link(SHAPELESS, "auto 10px"),
-    ].join("")}</section>`;
+      drawn(
+        'viewBox="0 0 9 14" style="enable-background:new 0 0 9 14; max-width:9px"'
+      ),
+      drawn('viewBox="0 0 9 14" width="auto" height="auto"'),
+    ]
+      .map((image) => link(image, "contain"))
+      .join("")}</section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("asks about a drawing with no proportions that stretches under the text", async () => {
+    document.body.innerHTML = `<section style="background: #fff">${link(SHAPELESS, "auto 10px")}</section>`;
 
     engine = await audit("aa", [contrast]);
 
     expect([...engine.issues.values()].map(({ tier }) => tier)).toStrictEqual([
-      "review",
       "review",
     ]);
   });

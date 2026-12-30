@@ -9,8 +9,8 @@ import { settle } from "./settle";
 const LINE =
   "margin: 0; padding: 20px; background: #fff; font: 16px/24px sans-serif; color: #999";
 
-const page = (frame: string): string =>
-  `<p id="near" style="${LINE}">Orders</p><div style="height: 3000px"></div><p id="far" style="${LINE}">Archive</p><div id="consent" style="position: fixed; inset: 0; z-index: 9"><iframe title="Cookies" srcdoc="<p>We use cookies</p>" style="display: block; border: 0; ${frame}"></iframe></div>`;
+const page = (frame: string, layer: string): string =>
+  `<p id="near" style="${LINE}">Orders</p><div style="height: 3000px"></div><p id="far" style="${LINE}">Archive</p><div id="consent" style="position: fixed; inset: 0; z-index: 9${layer}"><iframe title="Cookies" srcdoc="<p>We use cookies</p>" style="display: block; border: 0; ${frame}"></iframe></div>`;
 
 const FULL = "width: 100%; height: 100%";
 
@@ -26,8 +26,8 @@ describe("a frame over the whole window", () => {
       )
       .toSorted();
 
-  const checked = async (frame: string): Promise<void> => {
-    document.body.innerHTML = page(frame);
+  const checked = async (frame: string, layer = ""): Promise<void> => {
+    document.body.innerHTML = page(frame, layer);
     engine = await audit("aa", [contrast]);
     await settle(engine);
   };
@@ -46,6 +46,23 @@ describe("a frame over the whole window", () => {
     document.querySelector("#consent")?.remove();
 
     await expect.poll(told).toStrictEqual(["far:certain", "near:certain"]);
+  });
+
+  it("never takes a frame that scrolls inside its layer for a cover of the window, wherever the layer stands", async () => {
+    await checked(
+      "width: 100%; height: 120vh; margin-top: 40px",
+      "; overflow: auto"
+    );
+
+    const atTop = told();
+
+    engine?.stop();
+    document.querySelector("#consent")?.scrollTo({ top: 60 });
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(told()).toStrictEqual(atTop);
+    expect(atTop).toStrictEqual(["far:review", "near:review"]);
   });
 
   it.each([

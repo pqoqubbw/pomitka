@@ -132,18 +132,19 @@ const DEFAULT_SIZE = [300, 150] as const;
 
 const ROOT_TAG = /<svg\b[^>]*>/iu;
 
-const OWN_SIDE = /\s(?:width|height)\s*=\s*["'](?![^"']*%)|\sstyle\s*=/iu;
+const OWN_SIDE =
+  /\s(?:width|height)\s*=\s*["'](?!\s*auto|[^"']*%)|\sstyle\s*=\s*["'](?:[^"']*;)?\s*(?:width|height|aspect-ratio)\s*:/iu;
 
 const LOCKED_RATIO = /\spreserveAspectRatio\s*=\s*["']\s*none/iu;
 
 const RASTER_FILE = /\.(?:avif|gif|jpe?g|png|webp)$/iu;
 
 type Natural = {
-  kind: "fixed" | "loose" | "ratio";
+  kind: "fixed" | "guessed" | "loose" | "ratio";
   size: readonly [number, number];
 };
 
-const RATIOS = new Map<string, readonly [number, number] | null>();
+const RATIOS = new Map<string, readonly [number, number] | "loose" | null>();
 
 const LOADS = new Map<string, Load>();
 
@@ -1026,11 +1027,10 @@ const noteRatio = (
   const text = kind === "raster" ? "" : new TextDecoder().decode(bytes);
   const ratio = ratioIn(text);
 
-  if (ratio !== undefined) {
-    RATIOS.set(url, ratio);
-  } else if (!text.includes("<svg") || SIDES_IN.test(text)) {
-    RATIOS.set(url, null);
-  }
+  RATIOS.set(
+    url,
+    ratio ?? (!text.includes("<svg") || SIDES_IN.test(text) ? null : "loose")
+  );
 };
 
 const measure = async (url: string): Promise<Rgba[] | null> => {
@@ -1514,12 +1514,16 @@ const naturalOf = (layer: string): Natural | null => {
 
   const ratio = RATIOS.get(url);
 
+  if (ratio === "loose") {
+    return { kind: "loose", size };
+  }
+
   if (ratio) {
     return { kind: "ratio", size: ratio };
   }
 
   return {
-    kind: ratio === null || RASTER_FILE.test(pathOf(url)) ? "fixed" : "loose",
+    kind: ratio === null || RASTER_FILE.test(pathOf(url)) ? "fixed" : "guessed",
     size,
   };
 };

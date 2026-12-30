@@ -473,7 +473,13 @@ const tileWords = (
 ): readonly (string | undefined)[] => {
   const [first = "auto", second = "auto"] = words;
 
-  if (natural === null || natural.kind === "loose") {
+  const fits = first === "contain" || first === "cover";
+
+  if (
+    natural === null ||
+    natural.kind === "loose" ||
+    (natural.kind === "guessed" && !fits)
+  ) {
     return words;
   }
 
@@ -484,7 +490,7 @@ const tileWords = (
     return [`${wide}px`, `${tall}px`];
   }
 
-  if (free || first === "contain" || first === "cover") {
+  if (free || fits) {
     const fit = (first === "cover" ? Math.max : Math.min)(
       area.width / wide,
       area.height / tall

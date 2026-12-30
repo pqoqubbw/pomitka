@@ -1083,6 +1083,20 @@ const sheetsOf = (
       ];
 };
 
+const scrollsUpTo = (el: Element, pin: Element): boolean => {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    if (at !== el && scrollsNow(at, getComputedStyle(at))) {
+      return true;
+    }
+
+    if (at === pin) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
 const framesView = (pin: Element, ctx: RuleContext): boolean => {
   const frames =
     tagOf(pin) === "iframe" ? [pin] : [...pin.querySelectorAll("iframe")];
@@ -1093,7 +1107,8 @@ const framesView = (pin: Element, ctx: RuleContext): boolean => {
       frame.checkVisibility(SHOWN) &&
       coversView(frame.getBoundingClientRect(), ctx) &&
       strengthOf(frame) >= SHADE &&
-      !cutUpTo(frame, pin, ctx)
+      !cutUpTo(frame, pin, ctx) &&
+      !scrollsUpTo(frame, pin)
   );
 };
 

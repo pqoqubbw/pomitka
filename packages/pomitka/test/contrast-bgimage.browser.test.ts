@@ -278,6 +278,17 @@ describe("contrast over a background image the page may read", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("leaves the picture of an inline link out of the block inside it, where browsers do not paint it", async () => {
+    document.body.innerHTML = `<section style="font: 16px/32px sans-serif; background: linear-gradient(rgb(20, 20, 20), rgb(50, 50, 50))">
+      <p style="width: 300px"><a href="#a" style="color: ${WHITE}; background: ${picture(LIGHT, "0 0")}"><span style="display: block">Block words</span></a></p>
+      <p style="width: 300px"><a href="#b" style="color: rgb(17, 17, 17); background: ${picture(LIGHT, "0 0")}"><span data-expect="contrast:certain" style="display: block">Block words</span></a></p>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("stacks a photo under a gradient and under another photo in layer order", async () => {
     document.body.innerHTML = `<section>
       ${boxed("tinted", `linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)), ${picture(STRIPED, FULL)}`, WHITE, "")}

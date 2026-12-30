@@ -556,6 +556,15 @@ describe("names, labels, links, frames and orientation", () => {
     }
   );
 
+  it("keeps quiet in a trail whose only class tells when to hide it", async () => {
+    document.body.innerHTML =
+      '<style>a { color: #014237; text-decoration: none }</style><div class="hide-breadcrumb-mobile" style="background: #fff; color: #191818">You are here: <a href="#home">Home</a> <a href="#tools">Tools</a> Current page</div>';
+
+    engine = await audit("aa", [linkInText]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it.each([
     [
       "a dark layer lies under",

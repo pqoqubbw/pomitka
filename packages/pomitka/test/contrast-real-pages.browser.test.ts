@@ -289,7 +289,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </ul>
       <section style="padding: 12px 15px; background: rgb(255, 255, 255)">
         <a style="padding: 0 0 0 24px; color: rgb(149, 149, 149); background: ${ICON} 0 1px / 20px 16px no-repeat; font-size: 14px"><time data-expect="contrast:certain">6 hours ago</time></a>
-        <a style="padding: 0 0 0 24px; color: rgb(149, 149, 149); background: ${ICON} 0 1px / 20px 16px repeat-x; font-size: 14px"><time data-expect="contrast:review">6 hours ago</time></a>
+        <a style="padding: 0 0 0 24px; color: rgb(149, 149, 149); background: ${ICON} 0 1px / 20px 16px repeat-x; font-size: 14px"><time data-expect="contrast:certain" data-expect-firefox="contrast:review" data-expect-webkit="contrast:review">6 hours ago</time></a>
       </section>`,
     name: "kajabi.com and elixirforum.com no-repeat icons beside the text",
   },

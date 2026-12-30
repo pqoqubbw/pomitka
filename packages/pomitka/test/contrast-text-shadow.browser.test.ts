@@ -209,6 +209,15 @@ describe("contrast of text with a shadow", () => {
     });
   });
 
+  it("still fails text in the color of its background when the shadow alone is too weak to show it", async () => {
+    document.body.innerHTML =
+      '<div style="height: 4000px"></div><p style="margin: 0; padding: 20px; font: 16px/24px sans-serif; background: #fff; color: #fff; text-shadow: rgba(0, 0, 0, 0.4) 0 1px 2px">Label</p>';
+
+    engine = await audit("aa", [contrast]);
+
+    expect(tierOf(engine)).toBe("certain");
+  });
+
   it("reads the hidden shadow a component sets around its slot", async () => {
     document.body.innerHTML =
       "<div data-expect='contrast:review'>All episodes</div>";

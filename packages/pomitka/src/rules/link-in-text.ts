@@ -72,6 +72,8 @@ const PAGE_PART = 'main, article, [role="main"]';
 const CRUMB_SWITCH =
   /(?:^|[-_])(?:has|hide|no|show|with|without)[-_]?breadcrumb/iu;
 
+const PROSE = "p, h1, h2, h3, section";
+
 const EMBEDDED =
   "img, svg, picture, video, canvas, object, embed, iframe, input, button, select, textarea, math";
 
@@ -316,7 +318,11 @@ const holdsCrumbs = (node: Element): boolean =>
   node.querySelector(PAGE_PART) === null &&
   (attrOf(node, "class") ?? "")
     .split(/\s+/u)
-    .some((name) => /breadcrumb/iu.test(name) && !CRUMB_SWITCH.test(name));
+    .some(
+      (name) =>
+        /breadcrumb/iu.test(name) &&
+        (!CRUMB_SWITCH.test(name) || node.querySelector(PROSE) === null)
+    );
 
 const skippedPlace = (node: Element): true | undefined =>
   matchesOf(node, SKIPPED_PLACES) || holdsCrumbs(node) ? true : undefined;

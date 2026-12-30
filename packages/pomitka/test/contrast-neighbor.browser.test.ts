@@ -29,7 +29,7 @@ const MEASURED: readonly [string, string, string, number][] = [
     "the box and the shadow of the text",
     page(box("#f0a090"), CAST),
     "rgb(240 160 144)",
-    3.19,
+    2.07,
   ],
 ];
 
