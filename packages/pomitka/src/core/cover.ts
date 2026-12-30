@@ -102,6 +102,8 @@ type Box = { left: number; top: number; right: number; bottom: number };
 
 type Island = Element | null;
 
+type Bar = { box: Box; side: "::after" | "::before" };
+
 type Painter = {
   el: Element;
   box: Box;
@@ -113,7 +115,7 @@ type Painter = {
   fore: boolean;
   spill: Tones | undefined;
   plain?: boolean;
-  view?: Box | undefined;
+  view?: Bar | undefined;
 };
 
 type Kin = {
@@ -1760,15 +1762,15 @@ type Piece = {
   fore: boolean;
   hold: Hold;
   shadow: boolean;
-  view?: Box | undefined;
+  view?: Bar | undefined;
 };
 
-const barOf = (el: Element, pseudo: Pseudo, box: DOMRect): Box | undefined =>
-  getComputedStyle(el, pseudo).position === "fixed" &&
+const barOf = (el: Element, side: Pseudo, box: DOMRect): Bar | undefined =>
+  getComputedStyle(el, side).position === "fixed" &&
   (box.top > 0 || box.bottom < innerHeight) &&
   !holdsFixed(getComputedStyle(el)) &&
   viewFixed(el)
-    ? boxOf(box)
+    ? { box: boxOf(box), side }
     : undefined;
 
 const castPieces = (el: Element): Piece[] =>
@@ -4056,16 +4058,26 @@ const letsThrough = (painter: Painter, index: Index): boolean =>
   (tucked(painter, index) && !showsPseudo(painter.el));
 
 const scrollsPast = (
-  { view }: Painter,
+  { el, view }: Painter,
   text: Box,
   index: Index,
-  { skip }: Query
+  { kin, self }: Query
 ): boolean =>
   view !== undefined &&
-  !index.pinned.some((pin) => pin.el === skip) &&
-  (!meets(view, text) ||
-    (view.top >= text.bottom - text.top &&
-      DOC.page(document).scrollHeight - innerHeight >= text.bottom - view.top));
+  self !== undefined &&
+  !index.pinned.some((pin) => pin.el === self.el || kin.above.has(pin.el)) &&
+  foreAbove(
+    el,
+    {
+      last: view.side === "::after",
+      style: getComputedStyle(el, view.side),
+    },
+    self.el
+  ) &&
+  (!meets(view.box, text) ||
+    (view.box.top >= text.bottom - text.top &&
+      DOC.page(document).scrollHeight - innerHeight >=
+        text.bottom - view.box.top));
 
 const passedBy = (
   painter: Painter,

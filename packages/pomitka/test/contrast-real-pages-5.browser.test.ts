@@ -413,6 +413,25 @@ describe("quiet pages", () => {
     expect(seen).toStrictEqual([[], [], []]);
   });
 
+  it("counts a bar drawn with a pseudo-element under the text on it", async () => {
+    document.body.innerHTML = `
+      <style>
+        .call::after { content: ""; position: fixed; bottom: 0; left: 0; z-index: 5; width: 100%; height: 60px; background: #123; }
+        .band::after { content: ""; position: fixed; top: 150px; left: 0; z-index: 0; width: 100%; height: 300px; background: #123; }
+      </style>
+      <header class="call" style="height: 90px"></header>
+      <a href="#x" style="${TYPE}; position: fixed; bottom: 20px; left: 20px; z-index: 10; color: #333" ${FAILS_IN_REPLAY}>Call us today</a>
+      <a href="#x" style="${TYPE}; position: fixed; bottom: 20px; left: 180px; z-index: 10; color: #fff" data-expect-webkit="contrast:review">Write to us</a>
+      <header class="band" style="height: 90px"></header>
+      <h2 style="${TYPE}; position: relative; z-index: 1; margin: 0; color: #333" ${UNSURE}>Our services</h2>
+      <div style="height: 3000px"></div>`;
+
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("asks about lematin.ch menu items only while they show", async () => {
     document.body.innerHTML = FOLDED_NAV;
     engine = await audit("aa", [contrast]);

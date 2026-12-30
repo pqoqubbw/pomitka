@@ -143,6 +143,7 @@ describe("contrast while an entrance animation runs", () => {
       <div style="font: 16px/24px sans-serif">
         ${ticker("light", "20s infinite", "rgb(255, 255, 255)")}
         ${ticker("faint", "20s infinite", "rgb(90, 90, 90)")}
+        ${ticker("later", "20s 100s infinite", "rgb(90, 90, 90)")}
         <p id="tinted" style="margin: 0; animation: tint 20s linear infinite">Win a prize</p>
       </div>`;
 
@@ -150,6 +151,7 @@ describe("contrast while an entrance animation runs", () => {
 
     expect(reasons(current)).toStrictEqual([
       "faint:certain:",
+      "later:certain:",
       `tinted:review:${MOVING}`,
     ]);
   });

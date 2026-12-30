@@ -646,6 +646,7 @@ const pausedOn = (animation: Animation): Seen | null => {
 };
 
 const steady = (effect: KeyframeEffect, key: string): boolean => {
+  const { pseudoElement, target } = effect;
   const values = new Set(
     effect.getKeyframes().map((frame) => readOf(frame, key))
   );
@@ -654,7 +655,11 @@ const steady = (effect: KeyframeEffect, key: string): boolean => {
     values.size === 1 &&
     !values.has(undefined) &&
     !values.has(null) &&
-    effect.getComputedTiming().progress !== null
+    (effect.getComputedTiming().progress !== null ||
+      (target !== null &&
+        values.has(
+          readOf(getComputedStyle(target, pseudoElement), camelOf(key))
+        )))
   );
 };
 

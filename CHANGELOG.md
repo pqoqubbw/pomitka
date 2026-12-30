@@ -354,7 +354,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - An empty icon box that sits slightly below the baseline no longer leaves the words beside it undecided, as on lrt.lt.
 - `contrast` asks nothing about a menu item its box cuts off completely, as on lematin.ch. The item is checked when the box opens.
 - `placeholder-contrast` decides on hints in a rounded search field that sits over a picture, and in a form whose wrapper casts a drop shadow. On crazystore.co.za the first changed its answer with the picture and the second was a question.
-- `contrast` gives the same answer at every scroll position on a page with a bar drawn by a fixed `::before` or `::after`, as on kewpie.co.jp.
+- Text further down a page keeps its `contrast` answer when it scrolls under a bar drawn by a fixed `::before` or `::after`, as on kewpie.co.jp.
 - Text in a ticker whose keyframes repeat the same `visibility` or color is judged like any other ticker, as on bndestem.nl. It used to be a question.
 - A line drawn by a shifted `::before` that has a row to itself no longer leaves the words under it undecided, as on hokkoku.co.jp.
 
