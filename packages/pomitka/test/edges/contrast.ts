@@ -2267,10 +2267,10 @@ const MEDIA: readonly EdgeCase[] = [
     why: "looks disabled",
   },
   {
-    expect: { "#t": "certain", "#u": "review", "#v": "review" },
+    expect: { "#t": "certain", "#u": "review", "#v": "none" },
     html: '<style>span{color:#bbb;font:14px sans-serif}</style><div role="region" data-disabled="" style="background:#fff"><ul><li><a href="#c"><span id="t">Container</span></a></li><li><a href="#d" style="pointer-events:none"><span id="u">Drawer</span></a></li><li><span id="v">Editor</span></li></ul></div>',
     name: "link inside a section that cannot be folded (ui.nuxt.com)",
-    why: "t takes a click, so only the fold is off; u and v may be off themselves",
+    why: "t takes a click, so only the fold is off; u and v may be off themselves, which is one question about the section",
   },
   {
     expect: { "#t": "review" },

@@ -293,6 +293,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `non-text-contrast` stays silent on a faint icon link when a text link right beside it opens the same page and says the same words, such as an author's picture next to their name.
 - `nested` no longer asks about plain elements with `tabindex="-1"` inside a link or button, such as a scrolling row of product pictures or an icon. They are not controls.
 - `name` fails a button or link whose whole name is an icon font character from the private use area. WCAG defines a name as text, and text as something in human language. It still asks when the control has a title or a description.
+- `contrast` asks once about a card that looks disabled, not once per text in it.
 
 ## 0.0.4 (2026-12-26)
 

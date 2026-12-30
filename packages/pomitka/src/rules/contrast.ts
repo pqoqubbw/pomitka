@@ -7860,7 +7860,7 @@ const followed = (node: Element): boolean => {
   return pointerEvents !== "none" && !cursor.endsWith("not-allowed");
 };
 
-const looksDisabled = (el: Element): boolean => {
+const disabledAt = (el: Element): Element | null => {
   let mark: string = DISABLED_MARK;
   let node: Element | null = el;
 
@@ -7874,12 +7874,12 @@ const looksDisabled = (el: Element): boolean => {
         DISABLED_CLASS.test(token) &&
         !(INACTIVE_CLASS.test(token) && statedOff(node))
       ) {
-        return true;
+        return node;
       }
     }
 
     if (matchesOf(node, mark)) {
-      return true;
+      return node;
     }
 
     if (followed(node)) {
@@ -7889,8 +7889,11 @@ const looksDisabled = (el: Element): boolean => {
     node = parentOf(node);
   }
 
-  return looksOff(el, HELD);
+  return null;
 };
+
+const looksDisabled = (el: Element): boolean =>
+  disabledAt(el) !== null || looksOff(el, HELD);
 
 const shown = (el: Element, text: TextBox): DOMRect | null => {
   const rect = boxOf(text);
@@ -19684,6 +19687,12 @@ const oncePerCause = (
 
   if (ONCE.has(reason)) {
     return leadsSentence(el, reason, ctx) ? found : null;
+  }
+
+  const off = reason === DISABLED_REASON ? disabledAt(el) : null;
+
+  if (off !== null) {
+    return leadsAmong(el, { host: off, kind: "disabled" }, ctx) ? found : null;
   }
 
   const host = fadeHost(el, reason, ctx);
