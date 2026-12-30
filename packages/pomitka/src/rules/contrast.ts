@@ -14913,6 +14913,20 @@ const movedOutcome = (
   return unknownReview(MEDIA_REASON, judged.need, judged.sample);
 };
 
+const whileShown = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  if (found === null || walkWith(CHAIN, TEXT_BOX, ctx)?.hidden !== true) {
+    return found;
+  }
+
+  waitOut(el, ctx);
+
+  return null;
+};
+
 const checkSample = (
   el: Element,
   sample: Sample,
@@ -14950,7 +14964,7 @@ const checkSample = (
   if (passesWhole(sunk, sealed, chain, sample, ctx)) {
     let base: Rgba | null = null;
 
-    return passUnder(el, sample, chain, need, ctx, () => {
+    const found = passUnder(el, sample, chain, need, ctx, () => {
       if (base === null) {
         composeMixes(chain, sample.fg.rgba, canvasColor(ctx), ctx);
         base = { ...BACK_MIX };
@@ -14958,6 +14972,8 @@ const checkSample = (
 
       return base;
     });
+
+    return whileShown(el, found, ctx);
   }
 
   FADES.length = 0;

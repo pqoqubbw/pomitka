@@ -17,6 +17,21 @@ const UNSURE = 'data-expect="contrast:review"';
 
 const TYPE = "margin: 0; font: 14px/20px Arial";
 
+const FOLDED_NAV = `
+  <style>
+    .fold { position: sticky; top: 0; z-index: 2; height: 60px; }
+    .fold div { height: 50px; background: #fff; }
+    .fold ul { display: flex; flex-wrap: wrap; width: 150px; height: 50px; margin: 0; padding: 0; overflow: hidden; list-style: none; }
+    .fold a { display: block; position: relative; width: 100px; height: 50px; color: #666; }
+    .fold span { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+  </style>
+  <div class="fold"><div><ul>
+    <li><a href="#home"><span style="${TYPE}">Home</span></a></li>
+    <li><a href="#society"><span style="${TYPE}" ${PASSES}>Society</span></a></li>
+  </ul></div></div>
+  <section style="height: 300px; background: #e77b12"></section>
+  <div style="height: 3000px"></div>`;
+
 const card = (shade: string, verdict: string): string => `
   <style>.card::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(transparent, ${shade}); }</style>
   <div style="position: relative; overflow: hidden; width: 380px; height: 210px; border-radius: 8px">
@@ -343,6 +358,20 @@ describe("quiet pages", () => {
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     });
+  });
+
+  it("asks about lematin.ch menu items only while they show", async () => {
+    document.body.innerHTML = FOLDED_NAV;
+    engine = await audit("aa", [contrast]);
+    await settle(engine);
+
+    const folded = mismatches(engine, "aa");
+
+    document.querySelector("ul")?.style.setProperty("overflow", "visible");
+    await settle(engine);
+
+    expect(folded).toStrictEqual([]);
+    expect(verdictsOf(engine)).toHaveLength(1);
   });
 
   it("keeps the verdicts of a card a script turns", async () => {
