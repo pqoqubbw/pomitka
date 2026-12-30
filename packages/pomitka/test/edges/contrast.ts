@@ -1080,6 +1080,23 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the photo lies under the white words but its wrapper is still see-through; a photo beside the words, a card with its own fill and gray words that fail either way keep their verdict",
   },
   {
+    expect: { "#beside": "certain", "#low": "certain", "#t": "review" },
+    html: `<div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:flex;align-items:center;justify-content:center;width:220px;height:160px"><picture><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="max-width:100%"></picture></a><p id="t" style="${BASE}position:absolute;left:150px;top:10px;color:#cecece">New</p></div><div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:flex;align-items:center;justify-content:center;width:220px;height:160px"><picture><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="max-width:100%"></picture></a><p id="low" style="${BASE}position:absolute;left:150px;top:190px;color:#cecece">New</p></div><div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:flex;align-items:center;justify-content:center;width:220px;height:160px"><picture><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="max-width:100%"></picture></a><p id="beside" style="${BASE}position:absolute;left:224px;top:10px;color:#cecece">New</p></div>`,
+    name: "goodlookin.pl label over a photo that has no size before it loads",
+    why: "the frame keeps the room for the photo, so the photo comes under the mark, unless the mark sits below or beside the frame",
+  },
+  {
+    expect: {
+      "#open": "review",
+      "#slide": "certain",
+      "#t": "certain",
+      "#wide": "review",
+    },
+    html: `<div style="position:relative;background:#fff;width:600px;height:140px;display:flex"><div style="position:relative;overflow:hidden;width:200px;height:100px"><img alt="" src="${MEDIA_PNG}" style="position: absolute; top: 0px; left: 0px; width: 600px; height: 300px; opacity: 0;"></div><p id="t" style="${BASE}position:relative;color:#a5a8ac">In stock</p></div><div style="position:relative;background:#fff;width:600px;height:140px;display:flex"><div style="position:relative;width:200px;height:100px"><img alt="" src="${MEDIA_PNG}" style="position: absolute; top: 0px; left: 0px; width: 600px; height: 300px; opacity: 0;"></div><p id="open" style="${BASE}position:relative;color:#a5a8ac">In stock</p></div><div style="position:relative;background:#fff;width:600px;height:140px;display:flex"><div style="position:relative;overflow:hidden;width:200px;height:100px"><div style="opacity: 0;"><img alt="" src="${MEDIA_PNG}" style="position: absolute; top: 0px; left: 0px; width: 600px; height: 300px;"></div></div><p id="slide" style="${BASE}position:relative;color:#fff">In stock</p></div><div style="position:relative;background:#fff;width:600px;height:140px;display:flex"><div style="position:relative;width:200px;height:100px"><div style="opacity: 0;"><img alt="" src="${MEDIA_PNG}" style="position: absolute; top: 0px; left: 0px; width: 600px; height: 300px;"></div></div><p id="wide" style="${BASE}position:relative;color:#fff">In stock</p></div>`,
+    name: "appleguyza.co.za product details beside the zoomed photo of a gallery",
+    why: "the gallery cuts the see-through zoomed photo and the hidden slide off before the words, while an uncut one may still show under them",
+  },
+  {
     expect: { "#g": "certain", "#h": "certain", "#t": "review" },
     html: `<div style="position:relative;width:300px;height:200px;background:#fff"><video preload="metadata" src="/__pomitka/hold/title-video" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video  style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="g" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video preload="none" src="/__pomitka/hold/hover-video" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="h" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div>`,
     name: "mia-bijoux.ca title over a video the page hides until it loads",

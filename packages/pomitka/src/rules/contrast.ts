@@ -17061,8 +17061,10 @@ const sleeperUnder = (
         !node.contains(el) &&
         control?.contains(node) !== true &&
         (viewportHeld(node) || intersects(rect, text)) &&
-        layers().some((layer) =>
-          wakesUnder(layer, el, { ...colors, control, floor, text })
+        layers().some(
+          (layer) =>
+            wakesUnder(layer, el, { ...colors, control, floor, text }) &&
+            !cutOffFrom(layer.node, el, text, ctx)
         )
     ) ?? null
   );
@@ -17618,6 +17620,23 @@ const sharesCell = (
     );
   }) ?? null;
 
+const holdsSpot = (
+  node: Element,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const frame = isPicture(node)
+    ? frameAround(node, rectOf(node, ctx), ctx)
+    : null;
+
+  return (
+    frame !== null &&
+    !frame.contains(el) &&
+    intersects(rectOf(frame, ctx), text)
+  );
+};
+
 const hungOverPicture = (
   el: Element,
   text: DOMRect,
@@ -17641,7 +17660,9 @@ const hungOverPicture = (
         (node) =>
           host.contains(node) &&
           !node.contains(el) &&
-          (drawnAsWords(node) ? intersects(laterBox(node, ctx), text) : spills)
+          (drawnAsWords(node)
+            ? intersects(laterBox(node, ctx), text)
+            : spills || holdsSpot(node, el, text, ctx))
       );
 
       if (cover !== undefined) {
@@ -17676,7 +17697,7 @@ const reaches = (
   const parent = drawnAsWords(node) ? flatParentOf(node) : null;
 
   if (contains(rectOf(node, ctx), text)) {
-    return true;
+    return !cutOffFrom(node, el, text, ctx);
   }
 
   return (
@@ -17791,22 +17812,27 @@ const unloadedUnder = (
   rect: DOMRect,
   ctx: RuleContext
 ): boolean => {
-  const waiting = unloadedIn(el.getRootNode(), ctx).filter(
-    (node) => node !== el && contains(rectOf(node, ctx), rect)
+  const images = unloadedIn(el.getRootNode(), ctx).filter(
+    (node) => node !== el
   );
 
-  if (waiting.length === 0) {
+  if (images.length === 0) {
     return false;
   }
 
   const { floor } = floorOf(chainOf(el, ctx), rect, ctx);
 
-  return waiting.some(
-    (node) =>
-      (getComputedStyle(node).visibility === "visible" || hidTillLoad(node)) &&
-      (node.contains(el)
-        ? floor === null || floor.contains(node)
-        : underText(node, el, floor))
+  return (
+    images.some(
+      (node) =>
+        contains(rectOf(node, ctx), rect) &&
+        (getComputedStyle(node).visibility === "visible" ||
+          hidTillLoad(node)) &&
+        (node.contains(el)
+          ? floor === null || floor.contains(node)
+          : underText(node, el, floor)) &&
+        !cutOffFrom(node, el, rect, ctx)
+    ) || hungOverPicture(el, rect, { floor, images }, ctx) !== null
   );
 };
 

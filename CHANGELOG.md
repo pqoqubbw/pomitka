@@ -280,6 +280,8 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - An icon that a script keeps slightly see-through is judged when it fails, or passes, at that opacity and at full opacity alike.
 - Links inside a `tabpanel` that is nested in its `role="tab"` element are no longer reported as sitting inside a larger target.
 - `contrast` and `non-text-contrast` check text and icons over a gradient again when the box that holds the gradient grows, for example when a page loads more content. Such a finding used to stay on the page after the color under the text had changed, and a new failure went unnoticed.
+- Text beside a photo gallery no longer gets a question about the see-through zoomed photo that the gallery cuts off, and neither does text beside hidden slides in a cut strip.
+- A label or an icon placed over a photo that has no size until it loads is a question from the start, not a failure that turns into a question on scroll.
 
 ## 0.0.4 (2026-12-26)
 

@@ -1294,6 +1294,14 @@ const ICONS: readonly EdgeCase[] = [
     why: "a logout icon and an icon in the brand color are no logos: #eee on white",
   },
   {
+    expect: { "#beside": "certain", "#low": "certain", "#t": "review" },
+    html: page(
+      `<div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:flex;align-items:center;justify-content:center;width:220px;height:160px"><picture><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="max-width:100%"></picture></a><a href="/w" id="t" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:150px;top:10px;color:#cecece">${SOLID}</a></div><div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:flex;align-items:center;justify-content:center;width:220px;height:160px"><picture><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="max-width:100%"></picture></a><a href="/w" id="low" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:150px;top:190px;color:#cecece">${SOLID}</a></div><div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:flex;align-items:center;justify-content:center;width:220px;height:160px"><picture><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="max-width:100%"></picture></a><a href="/w" id="beside" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:224px;top:10px;color:#cecece">${SOLID}</a></div>`
+    ),
+    name: "goodlookin.pl heart over a photo that has no size before it loads",
+    why: "the frame keeps the room for the photo, so the photo comes under the mark, unless the mark sits below or beside the frame",
+  },
+  {
     expect: {
       "#a": "review",
       "#b": "review",
