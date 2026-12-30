@@ -333,6 +333,14 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` reads a fixed bar that is wider than a phone screen when the browser zooms out to fit the page, as on vevor.nl. It took the button at the right end for something parked off the screen.
 - `contrast` asks once about a shade that covers the page from below its header to the end, as over the locked articles on avisa-hordaland.no. It used to ask about every line under the shade.
 - `contrast` reads the margins of a drawn box beside right-to-left text on the correct side, so a box pulled over the text is no longer taken for one beside it.
+- `contrast` and the other checks that read colors ask once about a frame that covers the whole window, such as the consent dialog on bergfex.fr. Each text behind it used to turn into a question of its own. `check` now warns about such a frame too.
+- `contrast` knows how large a background SVG is painted when one side of `background-size` is `auto`, so links beside a small arrow, such as on woolworths.co.za, are no longer questions. An SVG with a `viewBox` and no size of its own fills its box, and text over it is now judged on it. Before, such text could pass or fail against the fill behind the picture.
+- `link-in-text` no longer skips a whole page because the class of its main part says `no-breadcrumbs`, as on doctoralia.cl.
+- `contrast` keeps quiet about the second panel of a closed drawer that is parked off the screen, as on testsieger.de. It used to ask when a fixed bar appeared on scroll.
+- Text in a ticker that moves in one long run is checked like text in an endless one. Pages built with jQuery Marquee got a question for every line, one of them 1,025.
+- An icon in the background of an inline link no longer leaves the link undecided when the page behind it has a gradient or a picture.
+- The contrast ratio of text with a shadow is the ratio of the two colors the finding names. It used to be the best ratio the shadow could reach.
+- `contrast` no longer counts the background picture of an inline link behind a block inside it. Browsers do not paint it there, and white text on a dark gradient could fail against a light picture. It does count the background behind a label placed on the link with `position: absolute`, which it used to miss.
 
 ## 0.0.4 (2026-12-26)
 

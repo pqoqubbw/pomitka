@@ -130,6 +130,22 @@ const SIZES = new Map<string, readonly [number, number]>();
 
 const DEFAULT_SIZE = [300, 150] as const;
 
+const ROOT_TAG = /<svg\b[^>]*>/iu;
+
+const OWN_SIDE =
+  /\s(?:width|height)\s*=\s*["'](?!\s*auto|[^"']*%)|\sstyle\s*=\s*["'](?:[^"']*;)?\s*(?:width|height|aspect-ratio)\s*:/iu;
+
+const LOCKED_RATIO = /\spreserveAspectRatio\s*=\s*["']\s*none/iu;
+
+const RASTER_FILE = /\.(?:avif|gif|jpe?g|png|webp)$/iu;
+
+type Natural = {
+  kind: "fixed" | "guessed" | "loose" | "ratio";
+  size: readonly [number, number];
+};
+
+const RATIOS = new Map<string, readonly [number, number] | "loose" | null>();
+
 const LOADS = new Map<string, Load>();
 
 const MISSED = new Set<string>();
@@ -987,9 +1003,43 @@ const scan = async (
   return [...(clear ? [CLEAR] : []), ...cornersOf(solid), ...cornersOf(soft)];
 };
 
+const ratioIn = (text: string): readonly [number, number] | undefined => {
+  const root = ROOT_TAG.exec(text)?.[0] ?? "";
+  const [wide = 0, tall = 0] = (VIEW_BOX.exec(root)?.groups?.box ?? "")
+    .trim()
+    .split(/[\s,]+/u)
+    .slice(2)
+    .map(Number);
+
+  return wide > 0 &&
+    tall > 0 &&
+    !OWN_SIDE.test(root) &&
+    !LOCKED_RATIO.test(root)
+    ? [wide, tall]
+    : undefined;
+};
+
+const noteRatio = (
+  url: string,
+  bytes: Uint8Array,
+  kind: ReturnType<typeof kindOf>
+): void => {
+  const text = kind === "raster" ? "" : new TextDecoder().decode(bytes);
+  const ratio = ratioIn(text);
+
+  RATIOS.set(
+    url,
+    ratio ?? (!text.includes("<svg") || SIDES_IN.test(text) ? null : "loose")
+  );
+};
+
 const measure = async (url: string): Promise<Rgba[] | null> => {
   const bytes = await bytesOf(url);
   const kind = bytes === null ? null : kindOf(bytes);
+
+  if (bytes !== null) {
+    noteRatio(url, bytes, kind);
+  }
 
   if (
     bytes === null ||
@@ -1443,6 +1493,41 @@ const sizeOf = (layer: string): readonly [number, number] | null => {
   return SIZES.get(url) ?? null;
 };
 
+const pathOf = (url: string): string => {
+  try {
+    return new URL(url, document.baseURI).pathname;
+  } catch {
+    return "";
+  }
+};
+
+const naturalOf = (layer: string): Natural | null => {
+  const size = sizeOf(layer);
+  const url = soleUrl(layer) ?? "";
+
+  if (
+    size === null ||
+    (size[0] !== DEFAULT_SIZE[0] && size[1] !== DEFAULT_SIZE[1])
+  ) {
+    return size === null ? null : { kind: "fixed", size };
+  }
+
+  const ratio = RATIOS.get(url);
+
+  if (ratio === "loose") {
+    return { kind: "loose", size };
+  }
+
+  if (ratio) {
+    return { kind: "ratio", size: ratio };
+  }
+
+  return {
+    kind: ratio === null || RASTER_FILE.test(pathOf(url)) ? "fixed" : "guessed",
+    size,
+  };
+};
+
 const STILLS = new Map<string, boolean>();
 
 const DRAWINGS = new Map<string, Drawing | null>();
@@ -1790,13 +1875,14 @@ const vectorAt = (url: string): Drawing | null => {
     : drawing;
 };
 
-export type { Drawing, Grid };
+export type { Drawing, Grid, Natural };
 export {
   askAnew,
   drawingAt,
   fetchedBytes,
   gridOf,
   imagesLoading,
+  naturalOf,
   LATE,
   markAlpha,
   awaitsPicture,

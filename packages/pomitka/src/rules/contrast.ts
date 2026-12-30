@@ -986,7 +986,9 @@ const nativeReason = (el: Element, style: CSSStyleDeclaration): string | null =>
     ? NATIVE_REASON
     : null;
 
-const flowOf = (display: string): Flow => {
+const LIFTED: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const flowOf = ({ display, position }: CSSStyleDeclaration): Flow => {
   if (display === "inline") {
     return "inline";
   }
@@ -995,7 +997,10 @@ const flowOf = (display: string): Flow => {
     return "none";
   }
 
-  return display.startsWith("inline") || display.startsWith("ruby")
+  return LIFTED.has(position) ||
+    display.startsWith("table-") ||
+    display.startsWith("inline") ||
+    display.startsWith("ruby")
     ? "atomic"
     : "block";
 };
@@ -1206,7 +1211,7 @@ const layerOf = (
     blur: contents ? 0 : blurOf(painting.backdrop),
     clips: !contents && !viewportFlow(el) && clipsAt(el, style),
     contents,
-    flow: flowOf(style.display),
+    flow: flowOf(style),
     group: contents ? null : groupReason(el, style, ctx),
     image: surfaceReason(el, bare, style, painting),
     insets: bare
@@ -7330,12 +7335,36 @@ const hullAt = (
 
 const NOTHING: Rgba = { a: 0, b: 0, g: 0, r: 0 };
 
+const laysUnder = (
+  chain: readonly Element[],
+  node: Element,
+  ctx: RuleContext
+): boolean => {
+  let below: Flow = "none";
+
+  for (const at of chain) {
+    const layer = readLayer(at, ctx);
+
+    if (at === node) {
+      return paintOf(layer, below) !== "no";
+    }
+
+    below = flowBelow(layer, below);
+  }
+
+  return true;
+};
+
 const hullOf = (
   chain: readonly Element[],
   node: Element,
   text: DOMRect,
   ctx: RuleContext
 ): Rgba[] | null => {
+  if (!laysUnder(chain, node, ctx)) {
+    return [NOTHING];
+  }
+
   const hull = hullAt(
     readLayer(node, ctx).style,
     pinnedUnder(chain, node, ctx) || !steady(node, ctx)
@@ -8160,7 +8189,10 @@ const imageHulls = (
   const hulls: { at: number; colors: Rgba[] }[] = [];
 
   for (const [at, node] of indexed(chain)) {
-    if (readLayer(node, ctx).image === IMAGE_REASON) {
+    if (
+      readLayer(node, ctx).image === IMAGE_REASON &&
+      laysUnder(chain, node, ctx)
+    ) {
       const colors = hullOf(chain, node, text, ctx);
 
       if (colors === null) {
@@ -19551,6 +19583,7 @@ const farFromView = (el: Element, { reason }: Finding): boolean => {
       (reason === COVERED_REASON &&
         (LAST.blocker === null ||
           stop === DOC.documentElement(document) ||
+          outOfReach(stop, stop.getBoundingClientRect()) ||
           outOfReach(
             LAST.blocker,
             crossOf(LAST.blocker.getBoundingClientRect(), words),
@@ -20016,6 +20049,38 @@ const inTurn = (
     : null;
 };
 
+const edgesInk = (el: Element, ctx: RuleContext): boolean => {
+  const style = sampleOf(el, ctx)?.style;
+
+  return (
+    style !== undefined && (visibleShadow(castBy(style)) || stroked(style))
+  );
+};
+
+const namedRatio = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  if (found?.tier !== "certain" || !edgesInk(el, ctx)) {
+    return found;
+  }
+
+  const { data = {} } = found;
+  const ink = parseColor(String(data.fg))?.rgba;
+  const back = parseColor(String(data.bg))?.rgba;
+
+  if (!ink || !back) {
+    return found;
+  }
+
+  const ratio = Math.floor(contrastRatio(ink, back) * CENTS) / CENTS;
+
+  return ratio < Number(data.ratio)
+    ? { ...found, data: { ...data, ratio } }
+    : found;
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const at = performance.now();
 
@@ -20050,7 +20115,13 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const layers = [...LAST.rovers, ...roves];
   const judged = steadied(el, staged, { key, layers, pending }, ctx);
 
-  return oncePerCause(el, inTurn(el, untilSeen(el, judged, ctx), ctx), ctx);
+  const said = oncePerCause(
+    el,
+    inTurn(el, untilSeen(el, judged, ctx), ctx),
+    ctx
+  );
+
+  return namedRatio(el, said, ctx);
 };
 
 const measured = (issue: Issue): boolean =>

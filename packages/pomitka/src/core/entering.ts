@@ -4,6 +4,7 @@ import { reachStop } from "./cover";
 import { DOC } from "./doc";
 import { holdEpoch, releaseEpoch } from "./epoch";
 import { guarded, recheckQuietly } from "./later";
+import { longRun } from "./motion";
 
 type Axis = "x" | "y";
 
@@ -138,7 +139,7 @@ const lapOf = (carrier: Element): Lap | null => {
   for (const { effect, playbackRate, playState } of playingOn(carrier)) {
     const timing = effect?.getComputedTiming();
 
-    if (timing?.iterations === Number.POSITIVE_INFINITY && playbackRate !== 0) {
+    if (timing && longRun(timing) && playbackRate !== 0) {
       const speed = Math.abs(playbackRate);
       const lap = Number(timing.duration) / speed;
 

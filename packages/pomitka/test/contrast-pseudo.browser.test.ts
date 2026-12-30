@@ -1248,6 +1248,7 @@ describe("contrast with pseudo-element fills", () => {
       band: "review",
       fallen: "review",
       far: "review",
+      lifted: "certain",
       pulled: "review",
       slid: "review",
       spun: "review",

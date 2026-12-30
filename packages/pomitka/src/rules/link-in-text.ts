@@ -63,7 +63,16 @@ const RECTS = "link-in-text:rects";
 const TRAILS = "link-in-text:trails";
 
 const SKIPPED_PLACES =
-  'nav, menu, [role="navigation"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"], [aria-label*="breadcrumb" i], [class*="breadcrumb" i]:not(html, body)';
+  'nav, menu, [role="navigation"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"], [aria-label*="breadcrumb" i]';
+
+const CRUMBS = '[class*="breadcrumb" i]:not(html, body)';
+
+const PAGE_PART = 'main, article, [role="main"]';
+
+const CRUMB_SWITCH =
+  /(?:^|[-_])(?:has|hide|no|show|with|without)[-_]?breadcrumb/iu;
+
+const PROSE = "p, h1, h2, h3, section";
 
 const EMBEDDED =
   "img, svg, picture, video, canvas, object, embed, iframe, input, button, select, textarea, math";
@@ -303,8 +312,20 @@ const atRest = (block: Element): boolean => {
   return true;
 };
 
+const holdsCrumbs = (node: Element): boolean =>
+  matchesOf(node, CRUMBS) &&
+  !matchesOf(node, PAGE_PART) &&
+  node.querySelector(PAGE_PART) === null &&
+  (attrOf(node, "class") ?? "")
+    .split(/\s+/u)
+    .some(
+      (name) =>
+        /breadcrumb/iu.test(name) &&
+        (!CRUMB_SWITCH.test(name) || node.querySelector(PROSE) === null)
+    );
+
 const skippedPlace = (node: Element): true | undefined =>
-  matchesOf(node, SKIPPED_PLACES) ? true : undefined;
+  matchesOf(node, SKIPPED_PLACES) || holdsCrumbs(node) ? true : undefined;
 
 const inSkippedPlace = (el: Element, ctx: RuleContext): boolean =>
   upward(

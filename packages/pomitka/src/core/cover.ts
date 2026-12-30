@@ -1083,12 +1083,51 @@ const sheetsOf = (
       ];
 };
 
+const FRAME_GAP = 12;
+
+const scrollsUpTo = (el: Element, pin: Element): boolean => {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    if (
+      at !== el &&
+      scrollsNow(at, getComputedStyle(at)) &&
+      Math.max(
+        at.scrollHeight - at.clientHeight,
+        at.scrollWidth - at.clientWidth
+      ) > FRAME_GAP
+    ) {
+      return true;
+    }
+
+    if (at === pin) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+const framesView = (pin: Element, ctx: RuleContext): boolean => {
+  const frames =
+    tagOf(pin) === "iframe" ? [pin] : [...pin.querySelectorAll("iframe")];
+
+  return frames.some(
+    (frame) =>
+      getComputedStyle(frame).pointerEvents !== "none" &&
+      frame.checkVisibility(SHOWN) &&
+      coversView(frame.getBoundingClientRect(), ctx) &&
+      strengthOf(frame) >= SHADE &&
+      !cutUpTo(frame, pin, ctx) &&
+      !scrollsUpTo(frame, pin)
+  );
+};
+
 const veilsView = (
   el: Element,
   s: CSSStyleDeclaration,
   { full, r }: { full: boolean; r: DOMRect },
   ctx: RuleContext
-): boolean => (full && dimsView(el, s, r, ctx)) || dimsFore(el, ctx);
+): boolean =>
+  (full && dimsView(el, s, r, ctx)) || framesView(el, ctx) || dimsFore(el, ctx);
 
 const islandOrigin = (island: Island): { x: number; y: number } => {
   if (island === null) {
