@@ -6207,6 +6207,40 @@ const headroom = (
     : 0;
 };
 
+const leavesRoom = (
+  host: Element,
+  box: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): boolean => {
+  const range = host.ownerDocument.createRange();
+
+  range.selectNodeContents(host);
+
+  const outer = host.getBoundingClientRect();
+  const wide =
+    sizeOfPseudo(style)[0] + px(style.marginLeft) + px(style.marginRight);
+  const left = outer.left + px(box.borderLeftWidth) + px(box.paddingLeft);
+  const right = outer.right - px(box.borderRightWidth) - px(box.paddingRight);
+
+  return [...range.getClientRects()].every((line) =>
+    style.float === "left"
+      ? line.left >= left + wide - SLACK
+      : line.right <= right - wide + SLACK
+  );
+};
+
+const raisedClear = (
+  host: Element,
+  box: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
+  pseudo: Pseudo
+): boolean =>
+  (style.float === "left" || style.float === "right") &&
+  pseudo === "::before" &&
+  HOLDS_LINES.test(box.display) &&
+  unzoomed(host) &&
+  leavesRoom(host, box, style);
+
 const staysBeside = (
   host: Element,
   box: CSSStyleDeclaration,
@@ -6220,10 +6254,11 @@ const staysBeside = (
 
   return (
     stray !== null &&
-    above >= 0 &&
     below >= 0 &&
-    stray.top >=
-      -Math.max(slack, drawn ? headroom(host, box, style) : 0) - above &&
+    (above >= 0
+      ? stray.top >=
+        -Math.max(slack, drawn ? headroom(host, box, style) : 0) - above
+      : raisedClear(host, box, style, pseudo)) &&
     stray.bottom <= slack + below &&
     staysAcross(stray, style, {
       after: wordsAfter(style, pseudo),
@@ -6243,6 +6278,16 @@ const seatsApart = (
       style.gridColumnStart === "auto"
     : box.display === "inline" || HOLDS_LINES.test(box.display);
 
+const paintedBeside = (
+  host: Element,
+  box: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
+  pseudo: Pseudo
+): boolean =>
+  pseudo === "::before" &&
+  (style.float === "left" ||
+    (style.float === "right" && leavesRoom(host, box, style)));
+
 const flowsBeside = (
   host: Element,
   box: CSSStyleDeclaration,
@@ -6252,7 +6297,7 @@ const flowsBeside = (
   const drawn = drawsContent(style) && !paintsBox(style);
 
   return (
-    (style.float === "left" ? pseudo === "::before" : drawn) &&
+    (drawn || paintedBeside(host, box, style, pseudo)) &&
     ANCHORED.has(style.position) &&
     (style.offsetPath ?? "none") === "none" &&
     (style.shapeOutside ?? "none") === "none" &&

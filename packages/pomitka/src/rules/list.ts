@@ -103,6 +103,11 @@ const isBlank = (el: Element): boolean =>
   !el.matches(CONTENT) &&
   el.querySelector(CONTENT) === null;
 
+const holdsHost = (el: Element): boolean =>
+  [...el.querySelectorAll("*")].some(
+    (node) => tagOf(node).includes("-") || node.shadowRoot !== null
+  );
+
 const listOver = (item: Element): Element | null => {
   let node = upOf(item)?.closest(LISTS) ?? null;
 
@@ -134,92 +139,6 @@ const listAbove = (el: Element): { list: Element; through: Element } | null => {
   }
 
   return node !== null && isListLike(node) ? { list: node, through } : null;
-};
-
-const checkItem = (el: Element): Finding | null => {
-  if (hasAttrOf(el, "role") || el.assignedSlot !== null || isOwned(el)) {
-    return null;
-  }
-
-  const { parent, throughContents } = listParent(el);
-
-  if (parent === null) {
-    return null;
-  }
-
-  const wrapper = upOf(el);
-  const around = {
-    role: wrapper ? (attrOf(wrapper, "role") ?? "") : "",
-    tag: wrapper?.localName ?? parent.localName,
-  };
-
-  if (tagOf(parent).includes("-")) {
-    return {
-      data: {
-        kind: "item",
-        problem: `li inside <${parent.localName}>`,
-        role: "",
-        tag: parent.localName,
-      },
-      reason: CUSTOM_LIST_REASON,
-      rule: RULE_ID,
-      tier: "review",
-    };
-  }
-
-  if (isListLike(parent)) {
-    return throughContents
-      ? {
-          data: {
-            kind: "item",
-            problem: "li wrapped inside the list",
-            ...around,
-          },
-          reason: CONTENTS_REASON,
-          rule: RULE_ID,
-          tier: "review",
-        }
-      : null;
-  }
-
-  if (listBehindWrappers(parent)) {
-    return {
-      data: { kind: "item", problem: "li wrapped inside the list", ...around },
-      reason: WRAPPER_REASON,
-      rule: RULE_ID,
-      tier: "review",
-    };
-  }
-
-  const above = listAbove(el);
-
-  if (above !== null) {
-    return CONTAINERS.has(above.list.localName) &&
-      !hasAttrOf(above.list, "role") &&
-      above.through.localName !== "li"
-      ? null
-      : {
-          data: {
-            kind: "item",
-            problem: "li wrapped inside the list",
-            ...around,
-          },
-          reason: BETWEEN_REASON,
-          rule: RULE_ID,
-          tier: "review",
-        };
-  }
-
-  return {
-    data: {
-      kind: "item",
-      problem: `li inside <${parent.localName}>`,
-      role: "",
-      tag: parent.localName,
-    },
-    rule: RULE_ID,
-    tier: "certain",
-  };
 };
 
 const isRecast = (el: Element, ctx: RuleContext): boolean =>
@@ -315,16 +234,153 @@ const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
   return { data, rule: RULE_ID, tier: "certain" };
 };
 
+const reports = (list: Element, ctx: RuleContext): boolean => {
+  const known = ctx.slice("list:reports", () => new Map<Element, boolean>());
+  const verdict = known.get(list) ?? checkContainer(list, ctx) !== null;
+
+  known.set(list, verdict);
+
+  return verdict;
+};
+
+const isSettledAbove = (
+  above: ReturnType<typeof listAbove>,
+  ctx: RuleContext
+): boolean =>
+  above !== null &&
+  CONTAINERS.has(above.list.localName) &&
+  above.through.localName !== "li" &&
+  ((isBlank(above.through) && !holdsHost(above.through)) ||
+    reports(above.list, ctx));
+
+const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
+  if (hasAttrOf(el, "role") || el.assignedSlot !== null || isOwned(el)) {
+    return null;
+  }
+
+  const { parent, throughContents } = listParent(el);
+
+  if (parent === null) {
+    return null;
+  }
+
+  const wrapper = upOf(el);
+  const around = {
+    role: wrapper ? (attrOf(wrapper, "role") ?? "") : "",
+    tag: wrapper?.localName ?? parent.localName,
+  };
+
+  const above = listAbove(el);
+
+  if (tagOf(parent).includes("-")) {
+    if (isSettledAbove(above, ctx)) {
+      return null;
+    }
+
+    return {
+      data: {
+        kind: "item",
+        problem: `li inside <${parent.localName}>`,
+        role: "",
+        tag: parent.localName,
+      },
+      reason: CUSTOM_LIST_REASON,
+      rule: RULE_ID,
+      tier: "review",
+    };
+  }
+
+  if (isListLike(parent)) {
+    return throughContents
+      ? {
+          data: {
+            kind: "item",
+            problem: "li wrapped inside the list",
+            ...around,
+          },
+          reason: CONTENTS_REASON,
+          rule: RULE_ID,
+          tier: "review",
+        }
+      : null;
+  }
+
+  if (listBehindWrappers(parent)) {
+    return {
+      data: { kind: "item", problem: "li wrapped inside the list", ...around },
+      reason: WRAPPER_REASON,
+      rule: RULE_ID,
+      tier: "review",
+    };
+  }
+
+  if (above !== null) {
+    return isSettledAbove(above, ctx)
+      ? null
+      : {
+          data: {
+            kind: "item",
+            problem: "li wrapped inside the list",
+            ...around,
+          },
+          reason: BETWEEN_REASON,
+          rule: RULE_ID,
+          tier: "review",
+        };
+  }
+
+  return {
+    data: {
+      kind: "item",
+      problem: `li inside <${parent.localName}>`,
+      role: "",
+      tag: parent.localName,
+    },
+    rule: RULE_ID,
+    tier: "certain",
+  };
+};
+
+const REPORTED = new WeakMap<Element, boolean>();
+
+const recheckItems = (
+  list: Element,
+  reported: boolean,
+  ctx: RuleContext
+): void => {
+  const before = REPORTED.get(list) ?? reported;
+
+  REPORTED.set(list, reported);
+
+  if (before === reported) {
+    return;
+  }
+
+  for (const item of list.querySelectorAll("li")) {
+    if (listAbove(item)?.list === list && upOf(item) !== list) {
+      ctx.recheck?.(item);
+    }
+  }
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (isUnexposed(el)) {
     return null;
   }
 
   if (el.localName === "li") {
-    return checkItem(el);
+    return checkItem(el, ctx);
   }
 
-  return CONTAINERS.has(el.localName) ? checkContainer(el, ctx) : null;
+  if (!CONTAINERS.has(el.localName)) {
+    return null;
+  }
+
+  const found = checkContainer(el, ctx);
+
+  recheckItems(el, found !== null, ctx);
+
+  return found;
 };
 
 const ITEM_LIST = "<ul><li>…</li></ul>";

@@ -1,5 +1,6 @@
 import { copyOf } from "./copies";
 import { DOC } from "./doc";
+import { loadFrom } from "./el";
 import { pageOrigin } from "./here";
 import { SIDES, WEB_PROTOCOLS, BOXES, TILING } from "./keywords";
 import { argsOfList, unblended } from "./layers";
@@ -345,7 +346,7 @@ const mosaicOf = (
   const tall = art.tall * down + padY * 2;
 
   if (across === 1 && down === 1 && floor === null) {
-    return { image, tall, wide };
+    return { image, tall, upright: true, wide };
   }
 
   if (wide * tall > MAX_FRINGED) {
@@ -380,7 +381,7 @@ const mosaicOf = (
     }
   }
 
-  return { image: canvas, tall, wide };
+  return { image: canvas, tall, upright: true, wide };
 };
 
 const periodOf = (span: Span, axis: Axis): Span => {
@@ -548,7 +549,7 @@ const imageOf = (url: string): HTMLImageElement | null => {
 
   const img = DOC.createTag(document, "img");
 
-  img.src = url;
+  loadFrom(img, url);
 
   if (IMAGES.size >= MAX_IMAGES) {
     IMAGES.clear();

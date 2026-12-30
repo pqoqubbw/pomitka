@@ -32,6 +32,7 @@ import {
   flatParentOf,
   isPicture,
   isTextNode,
+  loadFrom,
   matchesOf,
   nextSiblingOf,
   nodeAfter,
@@ -11966,7 +11967,10 @@ const drawn = async (
   const svg = `<svg xmlns="${SVG_NS}" width="${width}" height="${height}"><foreignObject x="0" y="0" width="${width}" height="${height}"><div xmlns="${HTML_NS}" style="position:relative;width:${width}px;height:${height}px;margin:0">${body}</div></foreignObject></svg>`;
   const image = DOC.createTag(document, "img");
 
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  loadFrom(
+    image,
+    `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+  );
 
   if (!(await decoded(image))) {
     return null;
@@ -13459,6 +13463,7 @@ export {
   replayIdle,
   replayKept,
   replayOf,
+  startsOwn,
   glidesOver,
   turnedRange,
 };

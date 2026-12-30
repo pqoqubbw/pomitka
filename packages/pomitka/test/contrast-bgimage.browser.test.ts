@@ -75,9 +75,17 @@ const SEAMED = striped(24, 80, 18);
 
 const EDGED = painted(24, 80, (x) => (x === 23 ? 240 : 20));
 
+const arrowOf = (wide: number): string =>
+  painted(300, 40, (x) => (x < wide ? 20 : 255));
+
+const arrowed = (wide: number, left: number, verdict: string): string =>
+  `<p style="margin:0 0 20px ${left}px;font:13px/18px Arial;color:${INK}"><span ${verdict} style="padding-left:8px;background:url(${arrowOf(wide)}) 0 0 no-repeat">Read the archive</span></p>`;
+
 const CAPPED = painted(640, 640, (_x, y) => (y < 580 ? 0 : 250));
 
 const SMALL_LIGHT = noise(215, 250, [40, 20]);
+
+const SMALL_DARK = noise(5, 40, [40, 20]);
 
 const big = (): string => {
   const canvas = document.createElement("canvas");
@@ -674,5 +682,44 @@ describe("contrast over a background image the page may read", () => {
 
     expect(before).toStrictEqual([]);
     expect(checked.filter((id) => id.startsWith("apart"))).toStrictEqual([]);
+  });
+
+  it("resursecrestine.ro reads a sprite arrow beside a link at any fraction of a pixel", async () => {
+    document.body.innerHTML = `<section>
+      ${[0, 0.3, 0.7, 0.9].map((left) => arrowed(3, left, expected(""))).join("")}
+      ${arrowed(20, 0.7, expected("contrast:review"))}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("alamy.de keeps the photo under the text when a consent script holds back img.src", async () => {
+    const native = Object.getOwnPropertyDescriptor(
+      HTMLImageElement.prototype,
+      "src"
+    );
+
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      configurable: true,
+      get: () => "",
+      set: vi.fn<() => void>(),
+    });
+
+    try {
+      document.body.innerHTML = `<section>
+        ${boxed("light", picture(SMALL_DARK, "0 0 / cover"), WHITE, "", "")}
+        ${boxed("dark", picture(SMALL_DARK, "0 0 / cover"), INK, "contrast:certain", "contrast:certain")}
+      </section>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      if (native !== undefined) {
+        Object.defineProperty(HTMLImageElement.prototype, "src", native);
+      }
+    }
   });
 });

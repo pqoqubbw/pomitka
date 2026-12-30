@@ -261,6 +261,29 @@ describe("contrast near a pseudo-element placed in the flow of its host", () => 
     });
   });
 
+  it("a painted sign floated to the end of a row stays beside a short label, also when it is raised (dt.gob.cl)", async () => {
+    await expect(
+      verdicts(
+        `.rows { display: table; width: 300px; }
+        .rows a { display: block; padding: 10px 15px; background: #f2f2f2; color: #475156; font: 20px/22px Arial; }
+        .rows a::before { content: "+"; float: right; width: 26px; height: 32px; margin-top: -7px; background: #333; color: #fff; }
+        .rows .pulled::before { margin-left: -120px; }`,
+        `<div class="rows">
+          <h3><a href="#one">Arica</a></h3>
+          <h3><a href="#two" id="label">Atacama</a></h3>
+          <h3><a href="#three" id="faint" style="color: #bbb">Atacama</a></h3>
+          <h3><a href="#four" id="long">Atacama and all the other regions of the country</a></h3>
+          <h3><a href="#five" id="pulled" class="pulled">Atacama and the other regions</a></h3>
+        </div>`
+      )
+    ).resolves.toStrictEqual({
+      faint: REPLAYS ? "certain" : "review",
+      label: REPLAYS ? "pass" : "review",
+      long: REPLAYS ? "pass" : "review",
+      pulled: "review",
+    });
+  });
+
   it("float does nothing to a pseudo-element that is a flex or grid item (dna.fr)", async () => {
     await expect(
       verdicts(

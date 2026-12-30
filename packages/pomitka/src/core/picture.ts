@@ -69,6 +69,7 @@ type Source = {
   cut?: Cut;
   turned?: boolean;
   smooth?: boolean;
+  upright?: boolean;
 };
 
 const MAX_SCRATCH = 1_048_576;
@@ -80,6 +81,8 @@ const LOBES = 3;
 const UPSCALED = 0.5;
 
 const HALF = 0.5;
+
+const SAME_SIZE = 1e-6;
 
 const CUBIC: Overshoot = { levels: 0, share: 0.29 };
 
@@ -302,6 +305,11 @@ const reachOf = (sx: number, sy: number): number =>
 
 const cubicOf = (most: number): number =>
   KERNEL + (most > 1 ? KERNEL * Math.ceil(most) : 0);
+
+const ownSize = (sx: number, sy: number): boolean =>
+  Math.abs(sx - 1) < SAME_SIZE &&
+  Math.abs(sy - 1) < SAME_SIZE &&
+  Number.isInteger(globalThis.devicePixelRatio);
 
 const ringsAt = (source: Source, most: number): boolean =>
   source.smooth !== true &&
@@ -715,7 +723,8 @@ const sampled = (
   const sx = source.wide / object.width;
   const sy = source.tall / object.height;
   const most = Math.max(sx, sy);
-  const ringing = ringsAt(source, most);
+  const ringing =
+    !(source.upright === true && ownSize(sx, sy)) && ringsAt(source, most);
   const reach = ringing ? reachOf(sx, sy) : cubicOf(most);
   const xs = spansOf(region.width, region.left, object.left, sx, {
     reach,
@@ -764,7 +773,9 @@ const kindAt = (at: number, from: number, size: number): number => {
 
 const rimAt = ({ high, low }: Bounds, at: number): void => {
   const light = Math.max(high[at] ?? 0, high[at + 1] ?? 0, high[at + 2] ?? 0);
+  const dark = Math.min(low[at] ?? 0, low[at + 1] ?? 0, low[at + 2] ?? 0);
 
+  low[at + 3] = Math.ceil(((BYTE - dark) * (low[at + 3] ?? 0)) / BYTE);
   low.fill(0, at, at + 3);
   high[at + 3] = Math.ceil((light * (high[at + 3] ?? 0)) / BYTE);
   high.fill(BYTE, at, at + 3);

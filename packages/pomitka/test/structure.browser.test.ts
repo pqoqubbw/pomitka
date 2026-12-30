@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { dupId } from "../src/rules/dup-id";
 import { headingOrder } from "../src/rules/heading-order";
@@ -24,6 +24,10 @@ const FIXTURE = `
     <ol data-expect="list:review"><div>stray</div><li>fine</li></ol>
     <ul data-expect="list:review"><div style="display:contents"><li data-expect="list:review">wrapped</li></div></ul>
     <ul data-expect="list:review"><div style="display:contents">stray</div></ul>
+    <ul data-expect="list:review"><x-row><li>one</li><li>two</li></x-row></ul>
+    <ul><div><li></li><li></li></div></ul>
+    <ul aria-owns="owned-li"><x-row><li data-expect="list:review">owner</li></x-row></ul>
+    <div><x-list><li data-expect="list:review">custom list</li></x-list></div>
     <div role="list"><li>aria list</li></div>
     <ul data-expect="list:certain">Rex Mizrach</ul>
     <ul>Loose <li>fine</li></ul>
@@ -148,6 +152,40 @@ describe("structure rules", () => {
     attachShadows();
     engine = await audit("aa", ELEMENT_RULES);
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  const listTiers = (): string[] =>
+    [...(engine?.issues.values() ?? [])].map(
+      ({ el, tier }) => `${el.localName}:${tier}`
+    );
+
+  it("asks about items that sit in the shadow roots of a wrapped list", async () => {
+    document.body.innerHTML =
+      "<ul><div><x-item></x-item><x-item></x-item></div></ul>";
+
+    for (const host of document.querySelectorAll("x-item")) {
+      host.attachShadow({ mode: "open" }).innerHTML = "<li>One</li>";
+    }
+
+    engine = await audit("aa", [list]);
+
+    expect(listTiers()).toStrictEqual(["li:review", "li:review"]);
+  });
+
+  it("asks about the items once their list takes other items over", async () => {
+    document.body.innerHTML =
+      '<ul><x-row><li>One</li></x-row></ul><p id="more">Two</p>';
+
+    engine = await audit("aa", [list]);
+
+    expect(listTiers()).toStrictEqual(["ul:review"]);
+
+    document.querySelector("ul")?.setAttribute("aria-owns", "more");
+    await engine.flushNow();
+
+    await vi.waitFor(() => {
+      expect(listTiers()).toStrictEqual(["li:review"]);
+    });
   });
 
   it("leaves the html lang to the document rule when the root is html", async () => {

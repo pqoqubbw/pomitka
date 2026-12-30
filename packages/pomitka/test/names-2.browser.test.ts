@@ -110,6 +110,8 @@ const DIALOGS = `
 const LABELS = `
   <style>
     .pseudo::before { content: "Begin "; }
+    .funnel::before { content: url("${PNG}"); display: inline-block; width: 17px; height: 20px; }
+    .wordmark::before { content: url("${PNG}"); display: inline-block; width: 120px; height: 20px; }
     .icon-glyph { font-family: "Material Symbols Outlined", monospace; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .badge { background: #eee; padding: 0 4px; border-radius: 4px; }
@@ -146,6 +148,9 @@ const LABELS = `
     <button aria-label="Close">×</button>
     <button aria-label="Frequently asked questions">FAQ</button>
     <button aria-label="Go" class="pseudo">Start</button>
+    <button aria-label="Open panel" class="funnel" data-expect="label-in-name:certain">Filter by</button>
+    <button aria-label="Open panel" class="funnel" data-expect="label-in-name:review"><span style="font-size: 11px; color: #555">Filter by</span></button>
+    <button aria-label="Open panel" class="wordmark">Filter by</button>
     <button aria-label="Run">Go <code>now</code></button>
     <button aria-label="Save">Save <span aria-hidden="true">now</span></button>
     <button aria-label="Search"><span aria-hidden="true">Find</span></button>

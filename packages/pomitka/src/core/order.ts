@@ -643,6 +643,7 @@ export {
   GAUGES,
   ITEM,
   MEDIA,
+  flowsInline,
   isolates,
   levelOf,
   paintsAbove,

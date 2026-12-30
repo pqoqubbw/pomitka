@@ -128,6 +128,12 @@ const wallIn = (overflow: string): string => `
   <div class="days"><div style="height: 98px"><div class="day" id="day">Nov</div></div></div>
   <div style="height: 3000px"></div>`;
 
+const sheet = (id: string, style: string, words: string): string =>
+  `<div id="${id}" style="position: fixed; left: 0; width: 300px; background: #fff; font: 16px/20px Arial; ${style}">${words}</div>`;
+
+const faintLine = (style = "", expected = ""): string =>
+  `<p style="margin: 0; color: #bbb; ${style}"${expected}>Faint words</p>`;
+
 describe("pinned layers and moving cards on real sites", () => {
   let engine: Engine | null = null;
 
@@ -631,6 +637,44 @@ describe("pinned layers and moving cards on real sites", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("leaves out the words of a sheet parked under the screen, and checks a panel the screen cuts off (gwmmotors.com.br)", async () => {
+    const fails = ' data-expect="contrast:certain"';
+
+    document.body.innerHTML = [
+      sheet(
+        "shut",
+        "bottom: 0; height: 200px; transform: translateY(100%)",
+        faintLine()
+      ),
+      sheet(
+        "peek",
+        "bottom: 0; height: 200px; transform: translateY(80%)",
+        faintLine("padding-top: 100px", fails)
+      ),
+      sheet(
+        "tall",
+        "top: 0; left: 320px; height: 3000px",
+        faintLine("padding-top: 2500px", fails)
+      ),
+    ].join("");
+
+    engine = await audit("aa", [contrast]);
+
+    const shut = mismatches(engine, "aa");
+
+    document
+      .querySelector<HTMLElement>("#shut")
+      ?.style.setProperty("transform", "none");
+
+    await engine.flushNow();
+
+    const open = [...engine.issues.values()]
+      .filter(({ el }) => el.closest("#shut"))
+      .map(({ tier }) => tier);
+
+    expect({ open, shut }).toStrictEqual({ open: ["certain"], shut: [] });
   });
 
   it("keeps the failure of a sticky date below a wall of cards that slides inside its own box, and asks when nothing cuts the wall off (onepage.io)", async () => {

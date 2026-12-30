@@ -243,6 +243,7 @@ import {
   drawnOver,
   driftOf,
   leftOf,
+  longRun,
   motionIn,
   passagesOver,
   roams,
@@ -264,6 +265,7 @@ import {
   GAUGES,
   MEDIA,
   foreAbove,
+  flowsInline,
   isolates,
   paintsAbove,
   paintsBelow,
@@ -311,6 +313,7 @@ import {
   glidesOver,
   groupedOver,
   turnedRange,
+  startsOwn,
 } from "../core/replay";
 import type { Outcome, Spot, Witness } from "../core/replay";
 import { atRest, wakeAtRest } from "../core/rest";
@@ -378,7 +381,7 @@ import type {
 const RULE_ID = "contrast";
 const FORMATS = ["hex", "lab", "lch", "oklab", "oklch", "p3"] as const;
 
-type Flow = "inline" | "atomic" | "block" | "none";
+type Flow = "inline" | "atomic" | "backed" | "block" | "none";
 
 type Paint = "yes" | "no" | "maybe";
 
@@ -1005,6 +1008,51 @@ const flowOf = ({ display, position }: CSSStyleDeclaration): Flow => {
     : "block";
 };
 
+const BACKED_SLACK = 0.5;
+
+const encloses = (outer: DOMRect, inner: DOMRect): boolean =>
+  outer.left <= inner.left + BACKED_SLACK &&
+  outer.top <= inner.top + BACKED_SLACK &&
+  outer.right >= inner.right - BACKED_SLACK &&
+  outer.bottom >= inner.bottom - BACKED_SLACK;
+
+const backed = (el: Element, style: CSSStyleDeclaration): boolean => {
+  if (
+    LIFTED.has(style.position) ||
+    style.zIndex.startsWith("-") ||
+    el.scrollWidth > el.clientWidth ||
+    el.scrollHeight > el.clientHeight
+  ) {
+    return false;
+  }
+
+  const box = el.getBoundingClientRect();
+
+  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
+    const { display } = getComputedStyle(at);
+
+    if (display === "contents") {
+      continue;
+    }
+
+    if (display !== "inline") {
+      return true;
+    }
+
+    if (![...at.getClientRects()].some((rect) => encloses(rect, box))) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const flowAt = (el: Element, style: CSSStyleDeclaration): Flow => {
+  const flow = flowOf(style);
+
+  return flow === "atomic" && backed(el, style) ? "backed" : flow;
+};
+
 const paintOf = (layer: Layer, below: Flow): Paint => {
   if (layer.flow !== "inline" || below === "none" || below === "inline") {
     return "yes";
@@ -1013,8 +1061,13 @@ const paintOf = (layer: Layer, below: Flow): Paint => {
   return below === "block" ? "no" : "maybe";
 };
 
-const flowBelow = (layer: Layer, below: Flow): Flow =>
-  layer.flow === "block" || layer.flow === "atomic" ? layer.flow : below;
+const flowBelow = (layer: Layer, below: Flow): Flow => {
+  if (layer.flow === "backed") {
+    return below === "atomic" ? below : "inline";
+  }
+
+  return layer.flow === "block" || layer.flow === "atomic" ? layer.flow : below;
+};
 
 const backOf = (
   contents: boolean,
@@ -1211,7 +1264,7 @@ const layerOf = (
     blur: contents ? 0 : blurOf(painting.backdrop),
     clips: !contents && !viewportFlow(el) && clipsAt(el, style),
     contents,
-    flow: flowOf(style),
+    flow: flowAt(el, style),
     group: contents ? null : groupReason(el, style, ctx),
     image: surfaceReason(el, bare, style, painting),
     insets: bare
@@ -4905,7 +4958,10 @@ type Known = {
 };
 
 const paintless = ({ bg, image, insets, look }: Layer): boolean =>
-  bg.a === 0 && image === null && insets.length === 0 && look === null;
+  bg.a === 0 &&
+  image === null &&
+  insets.length === 0 &&
+  (look === null || (look.fills.length === 0 && !look.aside));
 
 const sheetEchoes = (
   chain: readonly Element[],
@@ -12085,7 +12141,10 @@ const groundTone = (
     !paintsAbove(node, judge.el) &&
     holdsCover(node, judge.text) &&
     CHAIN.every(
-      (item) => paintless(readLayer(item, ctx)) || paintsAbove(node, item)
+      (item) =>
+        paintless(readLayer(item, ctx)) ||
+        onCanvas(item, ctx) ||
+        paintsAbove(node, item)
     ) &&
     tintsOver(node, judge, ctx).length === 0
     ? fill
@@ -15980,6 +16039,235 @@ const grounded = (
   };
 };
 
+type Course = { rect: DOMRect; rider: Element | null };
+
+const RIDE_KEYS: ReadonlySet<string> = new Set([
+  "composite",
+  "computedOffset",
+  "easing",
+  "offset",
+  "transform",
+  "translate",
+]);
+
+const goesStraight = (el: Element, ctx: RuleContext): boolean => {
+  const drift = driftOf(el, ctx);
+  const moves = playingOn(el);
+
+  return (
+    roams(drift) &&
+    drift.ahead.y === drift.behind.y &&
+    moves.length === 1 &&
+    moves.every(({ effect }) => {
+      const frames =
+        effect instanceof KeyframeEffect ? effect.getKeyframes() : [];
+
+      return (
+        frames.length === 2 &&
+        frames.every((frame) =>
+          Object.keys(frame).every((key) => RIDE_KEYS.has(key))
+        )
+      );
+    })
+  );
+};
+
+const paintsAsIs = (el: Element, ctx: RuleContext): boolean =>
+  chainOf(el, ctx).every((node) => {
+    const { style } = readLayer(node, ctx);
+
+    return (
+      unmasked(style) &&
+      style.mixBlendMode === "normal" &&
+      inertFilter(style.filter)
+    );
+  });
+
+const laneOver = (
+  el: Element,
+  ground: Element,
+  ctx: RuleContext
+): Course | null => {
+  const words = wordsRect(el);
+  let low = words.left;
+  let high = words.right;
+  let rider: Element | null = null;
+
+  for (
+    let at: Element | null = el;
+    at !== null && !at.contains(ground);
+    at = flatParentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+
+    if (style.position === "absolute" || style.position === "fixed") {
+      return null;
+    }
+
+    if (at !== el && CLIPPING.has(style.overflowX)) {
+      const port = at.getBoundingClientRect();
+
+      low = Math.max(low, port.left);
+      high = Math.min(high, port.right);
+    }
+
+    if (ridesAcross(at, ctx)) {
+      if (rider !== null || !goesStraight(at, ctx)) {
+        return null;
+      }
+
+      rider = at;
+      low = Number.NEGATIVE_INFINITY;
+      high = Number.POSITIVE_INFINITY;
+    } else if (!settledLayer(at)) {
+      return null;
+    }
+  }
+
+  const whole = rider === null && low <= words.left && high >= words.right;
+
+  return Number.isFinite(low) && Number.isFinite(high) && high > low && !whole
+    ? { rect: new DOMRect(low, words.top, high - low, words.height), rider }
+    : null;
+};
+
+const plainGround = (
+  el: Element,
+  ground: Element,
+  ctx: RuleContext
+): boolean => {
+  let context = flatParentOf(ground);
+
+  while (context !== null && !isolates(context)) {
+    context = flatParentOf(context);
+  }
+
+  return (
+    steady(ground, ctx) &&
+    (context === null || !flowsInline(context)) &&
+    !startsOwn(el)
+  );
+};
+
+const loopersIn = (strip: Element, ctx: RuleContext): readonly Element[] => {
+  const memo = ctx.slice(
+    "contrast:loopers",
+    () => new Map<Element, readonly Element[]>()
+  );
+  const known =
+    memo.get(strip) ??
+    Element.prototype.getAnimations
+      .call(strip, { subtree: true })
+      .flatMap(({ effect }) =>
+        effect instanceof KeyframeEffect &&
+        effect.target !== null &&
+        longRun(effect.getComputedTiming())
+          ? [effect.target]
+          : []
+      );
+
+  memo.set(strip, known);
+
+  return known;
+};
+
+const movesAlone = (
+  el: Element,
+  ground: Element,
+  rider: Element | null,
+  ctx: RuleContext
+): boolean => {
+  let strip = flatParentOf(el);
+
+  while (strip !== null && !strip.contains(ground)) {
+    strip = flatParentOf(strip);
+  }
+
+  return (
+    strip !== null && loopersIn(strip, ctx).every((target) => target === rider)
+  );
+};
+
+const clearOnGround = (
+  el: Element,
+  sample: Sample,
+  ground: Element,
+  ctx: RuleContext
+): boolean => {
+  const lane = laneOver(el, ground, ctx);
+
+  if (
+    lane === null ||
+    !plainGround(el, ground, ctx) ||
+    !paintsAsIs(el, ctx) ||
+    !movesAlone(el, ground, lane.rider, ctx) ||
+    ![el, ground].every((from) => steadyTo(from, ground, el))
+  ) {
+    return false;
+  }
+
+  const { rect, rider } = lane;
+  const fg = sample.fg.rgba;
+  const need = needOf(sample, ctx);
+  const judge: Judge = {
+    base: () => BACK_MIX,
+    el,
+    fails: false,
+    fg,
+    floor: ground,
+    inner: null,
+    need,
+    text: rect,
+    whole: true,
+  };
+  const tone = groundTone(ground, getComputedStyle(ground), judge, ctx);
+
+  if (tone === null || contrastRatio(fg, tone) < need) {
+    return false;
+  }
+
+  const harmless = othersHold({ ...judge, base: () => tone }, ctx);
+
+  return (
+    !underOthers(sample.from, wordsRect(el), ctx, harmless, false, true) &&
+    (rider === null ||
+      !underOthers(
+        sample.from,
+        rect,
+        ctx,
+        (node, ...rest) => rider.contains(node) || harmless(node, ...rest),
+        false,
+        true
+      ))
+  );
+};
+
+const onGround = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  const { blocker } = LAST;
+  const sample = sampleOf(el, ctx);
+
+  if (
+    found?.reason !== COVERED_REASON ||
+    blocker === null ||
+    sample === null ||
+    sample.unread ||
+    sample.fg.rgba.a < 1 ||
+    !unfaded(ctx) ||
+    visibleShadow(castBy(sample.style)) ||
+    !clearOnGround(el, sample, blocker, ctx)
+  ) {
+    return found;
+  }
+
+  LAST.painted = true;
+
+  return null;
+};
+
 const castDecides = (sample: Sample, ctx: RuleContext): boolean =>
   visibleShadow(castBy(sample.style)) &&
   (LAST.shaded || !castHoldsAnywhere(sample, needOf(sample, ctx), ctx));
@@ -18801,7 +19089,11 @@ const checkNow = (el: Element, ctx: RuleContext): Finding | null => {
 
     const found = edgesChecked(
       el,
-      replayed(el, slidden(grounded(el, rangedOf(read), ctx)), ctx),
+      replayed(
+        el,
+        slidden(grounded(el, onGround(el, rangedOf(read), ctx), ctx)),
+        ctx
+      ),
       ctx
     );
 

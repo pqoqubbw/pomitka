@@ -83,7 +83,7 @@ import {
 } from "./order";
 import type { Fore } from "./order";
 import { pinsAt } from "./pinned";
-import { noteImages } from "./pixels";
+import { noteImages, toneSamples } from "./pixels";
 import { mayHavePseudos, mayPicturePseudos, mayPlacePseudos } from "./pseudo";
 import {
   animatesForever,
@@ -839,6 +839,8 @@ const TRACE = 0.02;
 
 const SHADE = 0.3;
 
+const STRETCHED = new Set(["100% 100%", "cover"]);
+
 const WHOLE = new Set(["100%", "100% 100%", "auto", "cover"]);
 
 const SHIFTED = /(?:^|[\s(])-?(?:0?\.0*[1-9]|[1-9])[\d.]*px/u;
@@ -854,7 +856,9 @@ const fillsBox = (s: CSSStyleDeclaration): boolean =>
 
 const paintsWhole = (s: CSSStyleDeclaration): boolean =>
   s.backgroundRepeat === "repeat" ||
-  (WHOLE.has(s.backgroundSize) &&
+  ((s.backgroundImage.includes("-gradient(") ? WHOLE : STRETCHED).has(
+    s.backgroundSize
+  ) &&
     !SHIFTED.test(s.backgroundPosition) &&
     (s.backgroundOrigin !== "content-box" || !hasPadding(s)));
 
@@ -863,16 +867,24 @@ const blocksClicks = (s: CSSStyleDeclaration): boolean =>
   s.pointerEvents !== "none" &&
   s.mixBlendMode === "normal";
 
+const shadeTones = (s: CSSStyleDeclaration): readonly Rgba[] => {
+  if (s.backgroundImage.includes("-gradient(")) {
+    return stopTones(s.backgroundImage) ?? [];
+  }
+
+  return blocksClicks(s) ? (toneSamples(s.backgroundImage) ?? []) : [];
+};
+
 const shadesAll = (s: CSSStyleDeclaration): boolean => {
   if (
-    !s.backgroundImage.includes("-gradient(") ||
+    s.backgroundImage === "none" ||
     !paintsWhole(s) ||
     s.maskImage !== "none"
   ) {
     return false;
   }
 
-  const stops = stopTones(s.backgroundImage) ?? [];
+  const stops = shadeTones(s);
   const alphas = stops.map(({ a }) => a * Number(s.opacity));
   const base = parseColor(s.backgroundColor)?.rgba.a ?? 1;
   const least = Math.min(...alphas);
@@ -6379,6 +6391,33 @@ const pastEnd = (el: Element, rect: DOMRect, fixed: boolean): boolean => {
   );
 };
 
+const sunkSheet = (el: Element, rect: DOMRect): boolean => {
+  const end = Math.max(innerHeight, DOC.view(document).clientHeight);
+
+  if (rect.top < end) {
+    return false;
+  }
+
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    const s = getComputedStyle(node);
+
+    if (s.transform !== "none" || s.translate !== "none") {
+      const { height, top } = node.getBoundingClientRect();
+      const [, down] = shiftOf(node, s);
+
+      return (
+        height > 0 &&
+        top >= end - 1 &&
+        Number.isFinite(down) &&
+        down >= height - 1 &&
+        !carried(el)
+      );
+    }
+  }
+
+  return false;
+};
+
 const offPage = (
   rect: DOMRect,
   fixed: boolean,
@@ -6486,7 +6525,9 @@ const reachStop = (
 
   const fixed = halts.free === "fixed";
 
-  return offPage(rect, fixed, sticky) || pastEnd(el, rect, fixed)
+  return offPage(rect, fixed, sticky) ||
+    pastEnd(el, rect, fixed) ||
+    (fixed && sunkSheet(el, rect))
     ? DOC.documentElement(document)
     : null;
 };

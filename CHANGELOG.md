@@ -341,6 +341,15 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - An icon in the background of an inline link no longer leaves the link undecided when the page behind it has a gradient or a picture.
 - The contrast ratio of text with a shadow is the ratio of the two colors the finding names. It used to be the best ratio the shadow could reach.
 - `contrast` no longer counts the background picture of an inline link behind a block inside it. Browsers do not paint it there, and white text on a dark gradient could fail against a light picture. It does count the background behind a label placed on the link with `position: absolute`, which it used to miss.
+- `contrast` reads background pictures on pages whose consent script replaces `img.src`, as on alamy.de. The script blanked the copies the check loads, and white text on a dark photo could fail at 1:1.
+- A page dimmed by a see-through background picture gets one question, like a page dimmed by a color or a gradient. topmidianews.com.br went from 79 questions to 1.
+- `contrast` compares text in a box inside an inline link with the fill around the box. It could use the fill of the link, which does not reach that far.
+- `contrast` no longer asks about text beside a painted `::before` that floats to the end of a line, as on dt.gob.cl.
+- `contrast` leaves out the words of a sheet that a page keeps parked under the bottom of the screen until it opens, as on gwmmotors.com.br.
+- Text in a ticker over a solid layer placed behind it passes when the layer covers its whole way and the colors are far enough apart, as on elegancecamisas.com.br.
+- A link with a small icon from a sprite in its background is no longer a question because it starts at a fraction of a pixel, as on resursecrestine.ro.
+- `label-in-name` counts a small picture in a `::before` or `::after` as an icon. It used to skip the control.
+- `list` reports a list once when a custom element sits between it and its items. Each item used to get a question of its own.
 
 ## 0.0.4 (2026-12-26)
 
