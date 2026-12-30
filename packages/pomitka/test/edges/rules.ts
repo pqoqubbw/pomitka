@@ -1866,6 +1866,18 @@ const TOOLBAR_NAME: readonly EdgeCase[] = [
     name: "fallback list on one toolbar",
     why: "browsers differ in fallback handling, so not certain",
   },
+  {
+    expect: { "#a": "review", "#b": "none", "#c": "review" },
+    html: '<div id="a" role="separator" tabindex="0" aria-valuenow="50" style="width:8px;height:40px"></div><div id="b" role="separator" tabindex="0" aria-valuenow="50" aria-label="Sidebar width" style="width:8px;height:40px"></div><div id="c" role="separator" tabindex="0" aria-valuenow="50" style="width:8px;height:40px"></div>',
+    name: "splitters of a layout with resizable panes (ui.shadcn.com)",
+    why: "WAI-ARIA 1.2 separator: authors SHOULD provide a name for each focusable separator when there is more than one",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<div id="a" role="separator" tabindex="0" aria-valuenow="50" style="width:8px;height:40px"></div><div id="b" role="separator"></div><hr>',
+    name: "one splitter beside static separators",
+    why: "a static separator is no widget, and one splitter needs no name to tell it apart",
+  },
 ];
 
 const DEPRECATED_ROLES: readonly EdgeCase[] = [

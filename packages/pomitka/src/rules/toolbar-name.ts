@@ -1,6 +1,12 @@
 import { accessibleName } from "../core/accname";
 import { isValidRole, roleTokens } from "../core/aria";
-import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
+import {
+  describe,
+  isAriaHidden,
+  isFocusable,
+  isInert,
+  isRendered,
+} from "../core/dom";
 import { FALLBACK_REASON, UNSURE_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import type {
@@ -15,70 +21,111 @@ import type {
 
 const RULE_ID = "toolbar-name";
 
-const SELECTOR = '[role~="toolbar" i]';
+const SPLITTER_REASON =
+  "wai-aria 1.2 only advises a name on each splitter, so a page may rely on what is around it";
 
-const isToolbar = (el: Element, ctx: RuleContext): boolean =>
-  roleTokens(el).find(isValidRole) === "toolbar" &&
-  !ctx.isOwn(el) &&
-  !isAriaHidden(el) &&
-  !isInert(el) &&
-  isRendered(el);
+type Kind = { noun: string; role: string };
 
-const check = (root: Element, ctx: RuleContext): Finding[] => {
-  const toolbars = [...root.querySelectorAll(SELECTOR)].filter((el) =>
-    isToolbar(el, ctx)
+const TOOLBAR: Kind = { noun: "toolbars", role: "toolbar" };
+
+const SPLITTER: Kind = { noun: "splitters", role: "separator" };
+
+const shownIn = (
+  root: Element,
+  { role }: Kind,
+  ctx: RuleContext
+): readonly Element[] =>
+  [...root.querySelectorAll(`[role~="${role}" i]`)].filter(
+    (el) =>
+      roleTokens(el).find(isValidRole) === role &&
+      (role !== SPLITTER.role || isFocusable(el)) &&
+      !ctx.isOwn(el) &&
+      !isAriaHidden(el) &&
+      !isInert(el) &&
+      isRendered(el)
   );
 
-  if (toolbars.length < 2) {
+const doubtOf = (el: Element, kind: Kind, unsure: boolean): string | null => {
+  if (unsure) {
+    return UNSURE_REASON;
+  }
+
+  if (roleTokens(el).length > 1) {
+    return FALLBACK_REASON;
+  }
+
+  return kind === SPLITTER ? SPLITTER_REASON : null;
+};
+
+const unnamed = (root: Element, kind: Kind, ctx: RuleContext): Finding[] => {
+  const shown = shownIn(root, kind, ctx);
+  const count = shown.length;
+
+  if (count < 2) {
     return [];
   }
 
-  const count = toolbars.length;
-
-  return toolbars.flatMap((el): Finding[] => {
+  return shown.flatMap((el): Finding[] => {
     const { name, unsure } = accessibleName(el);
 
     if (name !== "") {
       return [];
     }
 
-    const data = { count, where: describe(el) };
+    const reason = doubtOf(el, kind, unsure);
+    const found = {
+      data: { count, noun: kind.noun, where: describe(el) },
+      node: el,
+      rule: RULE_ID,
+    };
 
-    if (unsure || roleTokens(el).length > 1) {
-      return [
-        {
-          data,
-          node: el,
-          reason: unsure ? UNSURE_REASON : FALLBACK_REASON,
-          rule: RULE_ID,
-          tier: "review",
-        },
-      ];
-    }
-
-    return [{ data, node: el, rule: RULE_ID, tier: "certain" }];
+    return [
+      reason === null
+        ? { ...found, tier: "certain" }
+        : { ...found, reason, tier: "review" },
+    ];
   });
 };
 
-const headline = (issue: Issue): string =>
-  `no name to tell ${issue.data?.count} toolbars apart`;
+const check = (root: Element, ctx: RuleContext): Finding[] => [
+  ...unnamed(root, TOOLBAR, ctx),
+  ...unnamed(root, SPLITTER, ctx),
+];
 
-const card = (): CardCopy => ({
-  line: "Read out as just “toolbar”",
-  sheet: [code("+", 'aria-label="…"'), note("name it by what it controls")],
+const splits = (issue: Issue): boolean => issue.data?.noun === SPLITTER.noun;
+
+const headline = (issue: Issue): string =>
+  `no name to tell ${issue.data?.count} ${issue.data?.noun} apart`;
+
+const card = (issue: Issue): CardCopy => ({
+  line: `Read out as just “${splits(issue) ? SPLITTER.role : TOOLBAR.role}”`,
+  sheet: [
+    code("+", 'aria-label="…"'),
+    note(
+      splits(issue)
+        ? "name it by the pane it resizes"
+        : "name it by what it controls"
+    ),
+  ],
 });
 
 const value = (): string => "no name";
 
-const fix = (): Fix => ({
-  code: 'aria-label="Text formatting"',
-  text: "give each toolbar a name that tells them apart",
-});
+const fix = (issue: Issue): Fix =>
+  splits(issue)
+    ? {
+        code: 'aria-label="Sidebar width"',
+        text: "give each splitter a name that says which pane it resizes",
+      }
+    : {
+        code: 'aria-label="Text formatting"',
+        text: "give each toolbar a name that tells them apart",
+      };
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
   pairs: [
-    ["toolbars on the page", String(issue.data?.count)],
+    [`${issue.data?.noun} on the page`, String(issue.data?.count)],
     ["where", String(issue.data?.where)],
   ],
 });
@@ -92,13 +139,13 @@ const toolbarName: Rule = {
   meta: {
     ask: "Name?",
     family: "names",
-    help: "with more than one toolbar on the page, wai-aria 1.2 requires a name on each, so people can tell them apart.",
+    help: "with more than one toolbar on the page, wai-aria 1.2 requires a name on each, so people can tell them apart. it advises the same for splitters that take focus.",
     id: RULE_ID,
     label: "toolbar name",
     level: "a",
     source: "WAI-ARIA 1.2",
     tier: "certain",
-    title: "one of several toolbars has no accessible name",
+    title: "one of several toolbars or splitters has no accessible name",
     wcag: "4.1.2",
   },
   scope: "page",

@@ -466,6 +466,14 @@ const CASES: readonly Case[] = [
     title: "No name to tell 2 toolbars apart",
   },
   {
+    at: "#one",
+    html: '<div id="one" role="separator" tabindex="0" aria-valuenow="50" style="height:9px"></div><div role="separator" tabindex="0" aria-valuenow="50" style="height:9px"></div>',
+    line: "Read out as just “separator”",
+    rule: toolbarName,
+    sheet: ['+ aria-label="…"', "// name it by the pane it resizes"],
+    title: "No name to tell 2 splitters apart",
+  },
+  {
     at: "#video",
     html: '<video id="video" autoplay muted width="40" height="20"></video>',
     line: "Kept in place on the page",

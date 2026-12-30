@@ -254,6 +254,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - Text behind an opaque menu that fills the screen gets no contrast questions while the menu is open and the page cannot scroll. The page is checked again once it closes.
 - Text in a popover or dialog whose only filter is `drop-shadow()` is now judged against that popover's own fill. The contrast check used to ask whether the page behind it could show through.
 - Long code under a "Copy" button is now judged where the reader can scroll it clear of the button. The contrast check used to ask about every line, and still asks about text no scroll can move out from under the button.
+- When a page has two or more pane splitters that take focus, the toolbar name check asks about each one without a name. WAI-ARIA 1.2 advises a name on each, and the shadcn/ui resizable handle ships without one.
 
 ## 0.0.4 (2026-12-26)
 
