@@ -104,6 +104,52 @@ describe("text on a solid layer beside it", () => {
       tiers: ["review"],
     },
     {
+      name: "asks when a mask fades the ticker",
+      page: {
+        extra:
+          "<style>#track { mask-image: linear-gradient(rgb(0 0 0 / 40%), rgb(0 0 0 / 40%)) }</style>",
+      },
+      tiers: ["review"],
+    },
+    {
+      name: "asks when the words blend into the layer",
+      page: {
+        extra: "<style>#track span { mix-blend-mode: multiply }</style>",
+      },
+      tiers: ["review"],
+    },
+    {
+      name: "asks when the ticker also sinks below the layer",
+      page: {
+        extra:
+          "<style>@keyframes sink { to { transform: translate(-50%, 80px) } }</style>",
+        ground: "inset: 0 0 100px; background: #000",
+        move: "animation: sink 40s linear infinite",
+        port: "overflow: hidden; height: 160px",
+      },
+      tiers: ["review"],
+    },
+    {
+      name: "asks when the ticker dips below the layer halfway",
+      page: {
+        extra:
+          "<style>@keyframes dip { 50% { transform: translate(-25%, 80px) } to { transform: translate(-50%, 0) } }</style>",
+        ground: "inset: 0 0 100px; background: #000",
+        move: "animation: dip 40s linear infinite",
+        port: "overflow: hidden; height: 160px",
+      },
+      tiers: ["review"],
+    },
+    {
+      name: "asks when the ticker fades out on its way, at full strength too",
+      page: {
+        extra:
+          "<style>@keyframes fade { 0% { opacity: 0; transform: none } 10%, 90% { opacity: 1 } 100% { opacity: 0; transform: translateX(-50%) } }</style>",
+        move: "animation: fade 40s -20s linear infinite",
+      },
+      tiers: ["review"],
+    },
+    {
       name: "asks when the layer is see-through",
       page: { ground: "inset: 0; background: rgb(0 0 0 / 70%)" },
       tiers: ["review"],

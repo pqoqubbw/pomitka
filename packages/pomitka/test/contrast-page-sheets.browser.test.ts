@@ -36,8 +36,8 @@ const tile = (draw: (paint: CanvasRenderingContext2D) => void): string => {
   return canvas.toDataURL("image/png");
 };
 
-const pictured = (picture: string): string =>
-  `<p id="near" style="${TEXT} color: #999; background: #fff">Orders</p><div id="shade" style="position: fixed; inset: 0; z-index: 40; background: url(${picture})"></div>`;
+const pictured = (picture: string, laid = ""): string =>
+  `<p id="near" style="${TEXT} color: #999; background: #fff">Orders</p><div id="shade" style="position: fixed; inset: 0; z-index: 40; background: url(${picture}) ${laid}"></div>`;
 
 const engines: Engine[] = [];
 
@@ -115,6 +115,16 @@ describe("absolute layers over the whole page", () => {
       paint.fillRect(0, 0, 4, 4);
     });
     const engine = await checked(pictured(dots));
+
+    expect(told(engine)).toStrictEqual(["near:certain"]);
+  });
+
+  it("keeps checking the text beside a small picture in the middle of the screen", async () => {
+    const logo = tile((paint) => {
+      paint.fillStyle = "rgba(20, 20, 20, 0.7)";
+      paint.fillRect(0, 0, 8, 8);
+    });
+    const engine = await checked(pictured(logo, "no-repeat center"));
 
     expect(told(engine)).toStrictEqual(["near:certain"]);
   });

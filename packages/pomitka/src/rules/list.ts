@@ -136,102 +136,6 @@ const listAbove = (el: Element): { list: Element; through: Element } | null => {
   return node !== null && isListLike(node) ? { list: node, through } : null;
 };
 
-type Above = ReturnType<typeof listAbove>;
-
-const listReports = (above: Above): boolean =>
-  above !== null &&
-  CONTAINERS.has(above.list.localName) &&
-  !hasAttrOf(above.list, "role") &&
-  above.through.localName !== "li";
-
-const checkItem = (el: Element): Finding | null => {
-  if (hasAttrOf(el, "role") || el.assignedSlot !== null || isOwned(el)) {
-    return null;
-  }
-
-  const { parent, throughContents } = listParent(el);
-
-  if (parent === null) {
-    return null;
-  }
-
-  const wrapper = upOf(el);
-  const around = {
-    role: wrapper ? (attrOf(wrapper, "role") ?? "") : "",
-    tag: wrapper?.localName ?? parent.localName,
-  };
-
-  const above = listAbove(el);
-
-  if (tagOf(parent).includes("-")) {
-    if (listReports(above)) {
-      return null;
-    }
-
-    return {
-      data: {
-        kind: "item",
-        problem: `li inside <${parent.localName}>`,
-        role: "",
-        tag: parent.localName,
-      },
-      reason: CUSTOM_LIST_REASON,
-      rule: RULE_ID,
-      tier: "review",
-    };
-  }
-
-  if (isListLike(parent)) {
-    return throughContents
-      ? {
-          data: {
-            kind: "item",
-            problem: "li wrapped inside the list",
-            ...around,
-          },
-          reason: CONTENTS_REASON,
-          rule: RULE_ID,
-          tier: "review",
-        }
-      : null;
-  }
-
-  if (listBehindWrappers(parent)) {
-    return {
-      data: { kind: "item", problem: "li wrapped inside the list", ...around },
-      reason: WRAPPER_REASON,
-      rule: RULE_ID,
-      tier: "review",
-    };
-  }
-
-  if (above !== null) {
-    return listReports(above)
-      ? null
-      : {
-          data: {
-            kind: "item",
-            problem: "li wrapped inside the list",
-            ...around,
-          },
-          reason: BETWEEN_REASON,
-          rule: RULE_ID,
-          tier: "review",
-        };
-  }
-
-  return {
-    data: {
-      kind: "item",
-      problem: `li inside <${parent.localName}>`,
-      role: "",
-      tag: parent.localName,
-    },
-    rule: RULE_ID,
-    tier: "certain",
-  };
-};
-
 const isRecast = (el: Element, ctx: RuleContext): boolean =>
   hasAttrOf(el, "role") ||
   (attrOf(el, "aria-owns") ?? "")
@@ -325,13 +229,110 @@ const checkContainer = (el: Element, ctx: RuleContext): Finding | null => {
   return { data, rule: RULE_ID, tier: "certain" };
 };
 
+const listReports = (
+  above: ReturnType<typeof listAbove>,
+  ctx: RuleContext
+): boolean =>
+  above !== null &&
+  CONTAINERS.has(above.list.localName) &&
+  above.through.localName !== "li" &&
+  checkContainer(above.list, ctx) !== null;
+
+const checkItem = (el: Element, ctx: RuleContext): Finding | null => {
+  if (hasAttrOf(el, "role") || el.assignedSlot !== null || isOwned(el)) {
+    return null;
+  }
+
+  const { parent, throughContents } = listParent(el);
+
+  if (parent === null) {
+    return null;
+  }
+
+  const wrapper = upOf(el);
+  const around = {
+    role: wrapper ? (attrOf(wrapper, "role") ?? "") : "",
+    tag: wrapper?.localName ?? parent.localName,
+  };
+
+  const above = listAbove(el);
+
+  if (tagOf(parent).includes("-")) {
+    if (listReports(above, ctx)) {
+      return null;
+    }
+
+    return {
+      data: {
+        kind: "item",
+        problem: `li inside <${parent.localName}>`,
+        role: "",
+        tag: parent.localName,
+      },
+      reason: CUSTOM_LIST_REASON,
+      rule: RULE_ID,
+      tier: "review",
+    };
+  }
+
+  if (isListLike(parent)) {
+    return throughContents
+      ? {
+          data: {
+            kind: "item",
+            problem: "li wrapped inside the list",
+            ...around,
+          },
+          reason: CONTENTS_REASON,
+          rule: RULE_ID,
+          tier: "review",
+        }
+      : null;
+  }
+
+  if (listBehindWrappers(parent)) {
+    return {
+      data: { kind: "item", problem: "li wrapped inside the list", ...around },
+      reason: WRAPPER_REASON,
+      rule: RULE_ID,
+      tier: "review",
+    };
+  }
+
+  if (above !== null) {
+    return listReports(above, ctx)
+      ? null
+      : {
+          data: {
+            kind: "item",
+            problem: "li wrapped inside the list",
+            ...around,
+          },
+          reason: BETWEEN_REASON,
+          rule: RULE_ID,
+          tier: "review",
+        };
+  }
+
+  return {
+    data: {
+      kind: "item",
+      problem: `li inside <${parent.localName}>`,
+      role: "",
+      tag: parent.localName,
+    },
+    rule: RULE_ID,
+    tier: "certain",
+  };
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (isUnexposed(el)) {
     return null;
   }
 
   if (el.localName === "li") {
-    return checkItem(el);
+    return checkItem(el, ctx);
   }
 
   return CONTAINERS.has(el.localName) ? checkContainer(el, ctx) : null;

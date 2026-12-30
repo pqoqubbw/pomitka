@@ -839,6 +839,8 @@ const TRACE = 0.02;
 
 const SHADE = 0.3;
 
+const STRETCHED = new Set(["100% 100%", "cover"]);
+
 const WHOLE = new Set(["100%", "100% 100%", "auto", "cover"]);
 
 const SHIFTED = /(?:^|[\s(])-?(?:0?\.0*[1-9]|[1-9])[\d.]*px/u;
@@ -854,7 +856,9 @@ const fillsBox = (s: CSSStyleDeclaration): boolean =>
 
 const paintsWhole = (s: CSSStyleDeclaration): boolean =>
   s.backgroundRepeat === "repeat" ||
-  (WHOLE.has(s.backgroundSize) &&
+  ((s.backgroundImage.includes("-gradient(") ? WHOLE : STRETCHED).has(
+    s.backgroundSize
+  ) &&
     !SHIFTED.test(s.backgroundPosition) &&
     (s.backgroundOrigin !== "content-box" || !hasPadding(s)));
 

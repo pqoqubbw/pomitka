@@ -16040,6 +16040,46 @@ const grounded = (
 
 type Course = { rect: DOMRect; rider: Element | null };
 
+const RIDE_KEYS: ReadonlySet<string> = new Set([
+  "composite",
+  "computedOffset",
+  "easing",
+  "offset",
+  "transform",
+  "translate",
+]);
+
+const goesStraight = (el: Element, ctx: RuleContext): boolean => {
+  const drift = driftOf(el, ctx);
+
+  return (
+    roams(drift) &&
+    drift.ahead.y === drift.behind.y &&
+    playingOn(el).every(({ effect }) => {
+      const frames =
+        effect instanceof KeyframeEffect ? effect.getKeyframes() : [];
+
+      return (
+        frames.length === 2 &&
+        frames.every((frame) =>
+          Object.keys(frame).every((key) => RIDE_KEYS.has(key))
+        )
+      );
+    })
+  );
+};
+
+const paintsAsIs = (el: Element, ctx: RuleContext): boolean =>
+  chainOf(el, ctx).every((node) => {
+    const { style } = readLayer(node, ctx);
+
+    return (
+      unmasked(style) &&
+      style.mixBlendMode === "normal" &&
+      inertFilter(style.filter)
+    );
+  });
+
 const laneOver = (
   el: Element,
   ground: Element,
@@ -16069,7 +16109,7 @@ const laneOver = (
     }
 
     if (ridesAcross(at, ctx)) {
-      if (rider !== null) {
+      if (rider !== null || !goesStraight(at, ctx)) {
         return null;
       }
 
@@ -16117,6 +16157,7 @@ const clearOnGround = (
   if (
     lane === null ||
     !plainGround(el, ground, ctx) ||
+    !paintsAsIs(el, ctx) ||
     ![el, ground].every((from) => steadyTo(from, ground, el))
   ) {
     return false;
