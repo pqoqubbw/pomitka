@@ -27,6 +27,8 @@ const SCRIPTED = ["data-hover", "data-hovered", "data-highlighted"] as const;
 const COLORLESS =
   /^(?:z-index|cursor|will-change|touch-action|pointer-events|(?:-webkit-)?user-select|transition-.+|text-decoration-.+|text-underline-.+)$/u;
 
+const POINTS = /pointer|var\(/u;
+
 type Effect = "color" | "cursor" | "order";
 
 const recolors = ({ style }: CssEntry): boolean =>
@@ -36,7 +38,7 @@ const reorders = ({ style }: CssEntry): boolean =>
   style !== null && style.zIndex !== "";
 
 const repoints = ({ style }: CssEntry): boolean =>
-  style === null || style.cursor !== "";
+  style === null || POINTS.test(style.cursor);
 
 const ofHover = (entry: CssEntry): boolean =>
   HOVER.test(entry.selector.replace(NEGATED, ""));

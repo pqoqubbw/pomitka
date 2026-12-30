@@ -127,4 +127,25 @@ describe("target size of elements that have only a role", () => {
       ]);
     }
   );
+
+  it("fails menu items once their list without a role names an active one", async () => {
+    document.body.innerHTML = `<div id="list">${rows('role="menuitem"', "review")}</div>`;
+    engine = await audit("aa", [target]);
+
+    const run = engine;
+    const list = document.querySelector("#list");
+
+    const tiers = (): string[] =>
+      [...run.issues.values()].map(({ tier }) => tier);
+
+    const before = tiers();
+
+    list?.setAttribute("aria-activedescendant", "first");
+    await settle(run);
+
+    expect([before, tiers()]).toStrictEqual([
+      ["review", "review"],
+      ["certain", "certain"],
+    ]);
+  });
 });

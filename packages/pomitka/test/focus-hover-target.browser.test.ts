@@ -24,6 +24,12 @@ describe("target size of elements that have only a role, under the pointer", () 
     ["asks while an item", ".item:hover { cursor: pointer }", "", "review"],
     ["asks while a menu", ".menu:hover { cursor: pointer }", "", "review"],
     ["fails once a class", "", "pressable", "certain"],
+    [
+      "fails over a plain hover cursor once a class",
+      ".menu:hover { cursor: default }",
+      "pressable",
+      "certain",
+    ],
   ])(
     "%s sets the pointer cursor under the mouse",
     async (_name, css, added, expected) => {
