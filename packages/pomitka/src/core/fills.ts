@@ -3639,6 +3639,8 @@ const linesFor = (
 
 const FLOATS = /^(?:auto$|span )/u;
 
+const COUNTED_BACK = /^-\d/u;
+
 const AREA_LINE = /^(?<name>.+)-(?<side>start|end)$/u;
 
 const lineNamed = (
@@ -3665,7 +3667,7 @@ const lineOn = (
   const at = Number(line);
 
   if (Number.isNaN(at)) {
-    return lineNamed(line, side, names);
+    return COUNTED_BACK.test(line) ? 0 : lineNamed(line, side, names);
   }
 
   return at < 0 ? names.length + 2 + at : at;

@@ -253,6 +253,10 @@ const CASES: Readonly<Record<string, readonly [name: string, html: string][]>> =
         ["spans back past the first column", "grid-column: span 1 / 1"],
         ["ends at the first line", "grid-column: auto / before-start"],
         ["sits above the first row", "grid-row: -5"],
+        [
+          "counts a named line back past the first column",
+          "grid-column: -9 price",
+        ],
       ].map(([name, item = ""]): [string, string] => [
         `asks when a wrapped item ${name}`,
         installments({}, "#333", UNSURE).replace(

@@ -14569,7 +14569,8 @@ const cutOffFrom = (
   frame: Element,
   el: Element,
   text: DOMRect,
-  ctx: RuleContext
+  ctx: RuleContext,
+  trusts: (clip: Element) => boolean = () => true
 ): boolean => {
   let escape = escapeOf(readLayer(frame, ctx).style);
   let missed = false;
@@ -14584,7 +14585,8 @@ const cutOffFrom = (
     if (drivenAway(at) || style.animationName !== "none") {
       missed = false;
     } else if (holdsFree(escape, style)) {
-      missed ||= cutsAt(style) && missedBy(rectOf(at, ctx), style, text);
+      missed ||=
+        cutsAt(style) && missedBy(rectOf(at, ctx), style, text) && trusts(at);
     }
 
     if (holdsFree(escape, style)) {
@@ -17040,6 +17042,32 @@ const wakesUnder = (
 const lettersBox = (el: Element, ctx: RuleContext): DOMRect =>
   shown(el, TEXT_BOX) ?? rectOf(el, ctx);
 
+const LEFT_FOR_LATER = "[data-src], [data-srcset], [data-lazy-src]";
+
+const growsLater = (img: HTMLImageElement): boolean =>
+  (img.naturalWidth <= 1 ||
+    (matchesOf(img, LEFT_FOR_LATER) && img.currentSrc.startsWith("data:"))) &&
+  getComputedStyle(img).aspectRatio === "auto";
+
+const shutOut = (
+  layer: Element,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean =>
+  cutOffFrom(layer, el, text, ctx, (clip) => {
+    if (
+      viewportHeld(clip) !== viewportHeld(el) ||
+      [...clip.querySelectorAll("img")].some(growsLater)
+    ) {
+      return false;
+    }
+
+    wakeOnSwell(clip, el, ctx);
+
+    return true;
+  });
+
 const sleeperUnder = (
   el: Element,
   colors: { back: Rgba; ink: Rgba; need: number },
@@ -17064,7 +17092,7 @@ const sleeperUnder = (
         layers().some(
           (layer) =>
             wakesUnder(layer, el, { ...colors, control, floor, text }) &&
-            !cutOffFrom(layer.node, el, text, ctx)
+            !shutOut(layer.node, el, text, ctx)
         )
     ) ?? null
   );
@@ -17467,12 +17495,29 @@ const drawnAsWords = (node: Element): node is HTMLImageElement =>
   node.naturalWidth === 0 &&
   (attrOf(node, "alt")?.trim() ?? "") !== "";
 
+type Loose = { free: boolean; visible: boolean };
+
+const newLoose = (): Map<Element, Loose> => new Map();
+
+const looseOf = (node: Element, ctx: RuleContext): Loose => {
+  const known = ctx.pass("contrast:loose", newLoose);
+  let loose = known.get(node);
+
+  if (loose === undefined) {
+    const { aspectRatio, visibility } = getComputedStyle(node);
+
+    loose = { free: aspectRatio === "auto", visible: visibility === "visible" };
+    known.set(node, loose);
+  }
+
+  return loose;
+};
+
 const unsized = (node: Element, text: DOMRect, ctx: RuleContext): boolean =>
   isPicture(node) &&
   (drawnAsWords(node) ||
-    (rectOf(node, ctx).height < text.height &&
-      getComputedStyle(node).aspectRatio === "auto")) &&
-  getComputedStyle(node).visibility === "visible";
+    (rectOf(node, ctx).height < text.height && looseOf(node, ctx).free)) &&
+  looseOf(node, ctx).visible;
 
 const spillsFrom = (
   host: Element,
@@ -17620,20 +17665,57 @@ const sharesCell = (
     );
   }) ?? null;
 
-const holdsSpot = (
+const newPhotoFrames = (): Map<Element, Element | null> => new Map();
+
+const failedToLoad = (img: HTMLImageElement): boolean =>
+  img.complete &&
+  img.naturalWidth === 0 &&
+  img.currentSrc !== "" &&
+  !img.currentSrc.startsWith("data:");
+
+const photoFrameOf = (
+  img: HTMLImageElement,
+  ctx: RuleContext
+): Element | null => {
+  const known = ctx.pass("contrast:photo-frames", newPhotoFrames);
+  let frame = known.get(img);
+
+  if (frame === undefined) {
+    frame =
+      failedToLoad(img) || getComputedStyle(img).display === "none"
+        ? null
+        : frameAround(img, rectOf(img, ctx), ctx);
+
+    known.set(img, frame);
+  }
+
+  return frame;
+};
+
+const holdsPhotoRoom = (
   node: Element,
   el: Element,
-  text: DOMRect,
+  { floor, text }: { floor: Element | null; text: DOMRect },
   ctx: RuleContext
 ): boolean => {
-  const frame = isPicture(node)
-    ? frameAround(node, rectOf(node, ctx), ctx)
-    : null;
+  if (!isPicture(node)) {
+    return false;
+  }
+
+  const frame = photoFrameOf(node, ctx);
+
+  if (frame === null) {
+    return false;
+  }
+
+  const box = rectOf(frame, ctx);
 
   return (
-    frame !== null &&
+    intersects(box, text) &&
     !frame.contains(el) &&
-    intersects(rectOf(frame, ctx), text)
+    intersects(clipTo(laterBox(node, ctx), box), text) &&
+    underText(node, el, floor) &&
+    !flooredOver(frame, el, text, ctx)
   );
 };
 
@@ -17662,7 +17744,7 @@ const hungOverPicture = (
           !node.contains(el) &&
           (drawnAsWords(node)
             ? intersects(laterBox(node, ctx), text)
-            : spills || holdsSpot(node, el, text, ctx))
+            : spills || holdsPhotoRoom(node, el, { floor, text }, ctx))
       );
 
       if (cover !== undefined) {
@@ -17697,7 +17779,7 @@ const reaches = (
   const parent = drawnAsWords(node) ? flatParentOf(node) : null;
 
   if (contains(rectOf(node, ctx), text)) {
-    return !cutOffFrom(node, el, text, ctx);
+    return !shutOut(node, el, text, ctx);
   }
 
   return (
@@ -17831,7 +17913,7 @@ const unloadedUnder = (
         (node.contains(el)
           ? floor === null || floor.contains(node)
           : underText(node, el, floor)) &&
-        !cutOffFrom(node, el, rect, ctx)
+        !shutOut(node, el, rect, ctx)
     ) || hungOverPicture(el, rect, { floor, images }, ctx) !== null
   );
 };
