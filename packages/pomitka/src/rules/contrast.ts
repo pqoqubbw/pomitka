@@ -6320,8 +6320,20 @@ const shownIn = (
   return rect;
 };
 
-const runsBack = (style: CSSStyleDeclaration): boolean =>
-  style.direction === "rtl" || style.flexDirection.endsWith("-reverse");
+const runsBack = (
+  style: CSSStyleDeclaration
+): { across: boolean; down: boolean } => {
+  const turned =
+    style.writingMode !== "horizontal-tb" || style.flexWrap === "wrap-reverse";
+
+  return {
+    across:
+      turned ||
+      style.direction === "rtl" ||
+      style.flexDirection === "row-reverse",
+    down: turned || style.flexDirection === "column-reverse",
+  };
+};
 
 const carriedSpan = (
   [near, far]: readonly [number, number],
@@ -6338,18 +6350,18 @@ const slidWithin = (
   style: CSSStyleDeclaration,
   box: DOMRect
 ): DOMRect => {
-  const back = runsBack(style);
+  const { across, down } = runsBack(style);
   const [left, right] = SCROLLED.test(style.overflowX)
     ? carriedSpan([rect.left, rect.right], [box.left, box.right], {
         at: at.scrollLeft,
-        back,
+        back: across,
         room: at.scrollWidth - at.clientWidth,
       })
     : [rect.left, rect.right];
   const [top, bottom] = SCROLLED.test(style.overflowY)
     ? carriedSpan([rect.top, rect.bottom], [box.top, box.bottom], {
         at: at.scrollTop,
-        back,
+        back: down,
         room: at.scrollHeight - at.clientHeight,
       })
     : [rect.top, rect.bottom];

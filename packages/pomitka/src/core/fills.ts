@@ -6700,7 +6700,7 @@ const plainPlaced = (
     return true;
   }
 
-  guess(painted, { above: slot === null, color, part: true, slot: slot ?? at });
+  guess(painted, { above: slot === null, color, slot: slot ?? at });
 
   return painted.maybe.length <= MAX_MAYBE;
 };

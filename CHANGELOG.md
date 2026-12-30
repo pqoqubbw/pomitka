@@ -289,7 +289,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `label-in-name` asks about short Japanese, Chinese, Korean and Thai labels that the accessible name lacks, and about a Hebrew or Arabic label with an English name. It used to say nothing about them.
 - `target` no longer asks whether something covers a small link when a shade drawn by a pseudo-element lets clicks through, and the answer stays the same while the page scrolls. A box-shadow never counts as a cover for clicks.
 - `contrast` judges text in a scrolling menu or panel over every part of a gradient it can pass. A menu that scrolls sideways over a header with flat bands passes without a question, and text in a panel with its own gradient keeps its verdict while the panel scrolls.
-- A `contrast` failure over a layer that covers only part of the text now shows the best ratio the text reaches. White text on green with white lines of a picture under a few letters read "white on white, 1:1".
+- A `contrast` failure over a background picture with clear parts now shows the best ratio the text can have there. White text on green with a few thin white lines behind it read "white on white, 1:1".
 
 ## 0.0.4 (2026-12-26)
 

@@ -57,6 +57,21 @@ describe("text that scrolls over a gradient outside its scroller", () => {
       [],
     ],
     [
+      "passes the same heading in a right-to-left panel",
+      `<aside class="moves" dir="rtl" style="width:200px;height:400px;overflow:auto;background:linear-gradient(#1e3a8a,#60a5fa)"><p style="${TEXT};color:#fff">Alpha</p>${ROWS}</aside>`,
+      [],
+    ],
+    [
+      "asks about a right-to-left row that scrolls over a sideways gradient",
+      `<div class="back" dir="rtl" style="display:flex;width:300px;overflow-x:auto;background:linear-gradient(90deg,#333,#fff)"><p style="${TEXT};flex:none;width:80px;color:#666">Alpha</p><div style="flex:none;width:900px"></div></div>`,
+      ["Alpha:review"],
+    ],
+    [
+      "asks about vertical text that scrolls over a sideways gradient",
+      `<div class="back" style="writing-mode:vertical-rl;width:300px;height:200px;overflow-x:auto;background:linear-gradient(90deg,#fff,#333)"><p style="margin:0;width:240px"></p><p style="${TEXT};color:#444">Alpha</p><div style="width:900px"></div></div>`,
+      ["Alpha:review"],
+    ],
+    [
       "asks about text in a page whose body scrolls over the gradient of the root",
       shell("linear-gradient(#fff,#333)"),
       ["Alpha:review"],
@@ -78,6 +93,7 @@ describe("text that scrolls over a gradient outside its scroller", () => {
 
     for (const at of TOPS) {
       (document.querySelector(".moves") ?? document.body).scrollTo(at, at);
+      document.querySelector(".back")?.scrollTo(-at, 0);
       engine?.stop();
       // eslint-disable-next-line no-await-in-loop
       engine = await audit("aa", [contrast]);
