@@ -9,7 +9,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer asks about text in an opaque sticky bar because a sticky sidebar passes under the bar. 0.0.4 did.
 - `contrast` finds unreadable text on a `::before` or `::after` that has a picture over a fill. It used to compare the text with the fill, which the picture hides, and reported nothing.
 - The first check of a page uses 20% to 33% less CPU than in 0.0.4 on MDN, Base UI, Wikipedia and Supabase, and about the same on react.dev. When a background picture loads late, only the texts near it are checked again, not the whole page.
-- New check `label-in-name` (WCAG 2.5.3) finds a button or link whose accessible name leaves out the words people see on it, such as "Shop now" named "Last minute gifting". It reports only what it can prove and never asks.
+- New check `label-in-name` (WCAG 2.5.3) finds a button or link whose accessible name leaves out the words people see on it, such as "Shop now" named "Last minute gifting". It asks when the words may be a value, a status or a badge, such as "English" on a button named "Change language".
 - `contrast` no longer fails a heading over a picture that a script loads later, while a stretched one-pixel image holds its place. Older versions of `next/image` do this, as on backtrace.io. It asks until the picture arrives.
 - `contrast` asks about text over a blank placeholder picture while `data-src` or `data-srcset` names another picture. On honor.com white card titles over an empty `placeholder.png` failed at 1:1 until the script loaded the photo.
 - A check that a scroll interrupts no longer mixes positions from before and after the scroll. White text over a dark photo on att.com failed at 1:1 for about two seconds, because the check looked for the photo in the wrong place.
@@ -268,6 +268,20 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` asks about text under a picture or a solid layer with `mix-blend-mode`. It took such a layer for a cover that hides the text.
 - `escape-close` skips a combobox whose list is always on the page, such as a command menu. There is no popup for Escape to close.
 - `contrast` ignores `position` and `z-index` on a wrapper with `display: contents`, as the browser does. A shade drawn by `::before` inside such a wrapper could make readable text fail for certain or hide a real failure.
+- `target` waits for the page behind a cookie banner's dark layer when that layer takes the clicks. It used to ask about every small link behind it.
+- `target` compares the stacking order of a small button and the pseudo-element of a link stretched over its card. Buttons above that link now fail for certain instead of asking whether something covers them.
+- `target` asks about small buttons under a stretched link that holds its own words, because the link takes their clicks. They used to fail for certain.
+- `contrast` reads a stack of gradients whose lowest layer is opaque when no `background-color` lies under it. It used to ask about all text on such a page.
+- `contrast` judges text over a page background with `background-attachment: fixed` by the band of that background the text can cross while the page scrolls. It used to count every tone of the picture.
+- `contrast` decides text on a glass chip beside another chip whose shadow stays clear of the words. It used to ask about both.
+- `contrast` places a gradient on `body` by the height of the page, and by the window when it is fixed, for text in a fixed or sticky header. It could take the wrong tone and stay silent about dark text on a dark part when a check started down the page.
+- A page that copies the browser's own `matches` onto its elements, as old polyfills do, no longer turns certain findings inside them into questions.
+- Text beside a `::before` or `::after` that sits in its own named grid column gets a verdict instead of a contrast question.
+- An icon that a script keeps slightly see-through is judged when it fails, or passes, at that opacity and at full opacity alike.
+- Links inside a `tabpanel` that is nested in its `role="tab"` element are no longer reported as sitting inside a larger target.
+- `contrast` and `non-text-contrast` check text and icons over a gradient again when the box that holds the gradient grows, for example when a page loads more content. Such a finding used to stay on the page after the color under the text had changed, and a new failure went unnoticed.
+- Text beside a photo gallery no longer gets a question about the see-through zoomed photo that the gallery cuts off, once the photo has loaded.
+- A label or an icon placed over a photo that has no size until it loads is a question from the start, not a failure that turns into a question on scroll.
 
 ## 0.0.4 (2026-12-26)
 

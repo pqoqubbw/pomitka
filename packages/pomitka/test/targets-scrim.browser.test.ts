@@ -1,0 +1,174 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { target } from "../src/rules/target";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const DOTS = ["Pink", "Navy"]
+  .map(
+    (color) =>
+      `<button aria-label="${color}" style="width: 16px; height: 16px; border: 0; padding: 0"></button>`
+  )
+  .join("");
+
+const DOT_COUNT = 2;
+
+const PAGE = `<p>Pick a color for the case before you add it to the cart.</p><div class="dots" style="display: flex; gap: 2px">${DOTS}</div>`;
+
+const SCRIM = "position: fixed; inset: 0; background: rgb(0 0 0 / 60%)";
+
+const expectAll = (selector: string, verdict: string): void => {
+  for (const el of document.querySelectorAll<HTMLElement>(
+    `${selector} button`
+  )) {
+    el.dataset.expect = verdict;
+  }
+};
+
+describe("small targets behind a scrim", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it.each([
+    ["an element", `<div class="scrim" style="${SCRIM}"></div>`],
+    [
+      "a pseudo-element",
+      `<style>.scrim::before { content: ""; ${SCRIM} }</style><div class="scrim"></div>`,
+    ],
+  ])(
+    "waits for the page behind a consent scrim painted by %s (oefb.at)",
+    async (_name, scrim) => {
+      document.body.innerHTML = `${PAGE}${scrim}<div role="dialog" aria-label="Cookies" class="ask" style="position: fixed; top: 200px; left: 40px; display: flex; gap: 2px; background: #fff">${DOTS}</div>`;
+      expectAll(".ask", "target:certain");
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+      document.querySelector(".scrim")?.remove();
+      expectAll(".dots", "target:certain");
+
+      await expect
+        .poll(() => (engine === null ? null : mismatches(engine, "aa")))
+        .toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    [
+      "fails small buttons around the spotlight of a product tour",
+      "certain",
+      `<div style="position: fixed; top: 300px; left: 40px; width: 200px; height: 80px"><div style="width: 200px; height: 80px; box-shadow: 0 0 0 9999px rgb(0 0 0 / 60%)"></div></div>`,
+    ],
+    [
+      "asks about small buttons behind an inert shade",
+      "review",
+      `<div inert><div style="${SCRIM}"></div></div>`,
+    ],
+    [
+      "asks about small buttons in the hole of a shade",
+      "review",
+      `<div style="${SCRIM}; clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 0 30px, 0 100px, 200px 100px, 200px 30px, 0 30px)"></div>`,
+    ],
+  ])("%s", async (_name, verdict, shade) => {
+    document.body.innerHTML = PAGE + shade;
+    expectAll(".dots", `target:${verdict}`);
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each([0, 600])(
+    "asks about small buttons above a half sheet scrolled to %i",
+    async (top) => {
+      document.body.innerHTML = `${PAGE}<div style="${SCRIM}; pointer-events: none"><div class="sheet" style="position: absolute; bottom: 0; left: 0; right: 0; height: 50vh; overflow: auto; pointer-events: auto; background: #fff"><div style="height: 400vh">Pick your size</div></div></div>`;
+      expectAll(".dots", "target:review");
+      document.querySelector(".sheet")?.scrollTo(0, top);
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    [
+      "a strip that contains its paint",
+      '<div style="height: 30px; margin-top: 300px; contain: paint"><div style="height: 200vh; margin-top: -300px; pointer-events: auto">Sizes</div></div>',
+    ],
+    [
+      "a clip rectangle",
+      '<div style="position: absolute; inset: 0; clip: rect(300px, 800px, 600px, 0); pointer-events: auto">Sizes</div>',
+    ],
+  ])(
+    "asks about small buttons beside a layer cut by %s",
+    async (_name, layer) => {
+      document.body.innerHTML = `${PAGE}<div style="${SCRIM}; pointer-events: none">${layer}</div>`;
+      expectAll(".dots", "target:review");
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([
+    ["a clip path", "clip-path: inset(0 0 100% 0)", SCRIM],
+    [
+      "a clip rectangle",
+      "position: absolute; width: 1px; height: 1px; clip: rect(0, 0, 0, 0)",
+      SCRIM,
+    ],
+    [
+      "round corners",
+      "position: fixed; inset: 0; border-radius: 400px; overflow: hidden; pointer-events: none",
+      `${SCRIM}; position: absolute; pointer-events: auto`,
+    ],
+  ])(
+    "reports small buttons beside a shade that %s of its wrapper cuts",
+    async (_name, wrapper, shade) => {
+      document.body.innerHTML = `${PAGE}<nav style="${wrapper}"><div style="${shade}"></div></nav>`;
+      engine = await audit("aa", [target]);
+
+      expect(mismatches(engine, "aa")).toHaveLength(DOT_COUNT);
+    }
+  );
+
+  it.each([
+    [
+      "in a wrapper that hides its overflow",
+      `<main style="overflow: hidden; height: 40px"><div style="${SCRIM}"></div></main>`,
+    ],
+    [
+      "drawn by a pseudo-element in a wrapper that hides its overflow",
+      `<style>.shade::before { content: ""; ${SCRIM} }</style><main style="overflow: hidden; height: 20px"><div class="shade"></div></main>`,
+    ],
+    [
+      "in an app shell with soft corners",
+      `<main style="position: fixed; inset: 0; overflow: hidden; border-radius: 12px; pointer-events: none"><div style="${SCRIM}; position: absolute; pointer-events: auto"></div></main>`,
+    ],
+  ])("waits behind a shade %s", async (_name, shade) => {
+    document.body.innerHTML = `${PAGE}${shade}`;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("waits behind a shade inside a wrapper that lets clicks through", async () => {
+    document.body.innerHTML = `${PAGE}<div style="position: fixed; inset: 0; pointer-events: none"><div style="${SCRIM}; position: absolute; pointer-events: auto"></div></div>`;
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("fails small buttons behind a shade that lets clicks through", async () => {
+    document.body.innerHTML = `${PAGE}<div style="${SCRIM}; pointer-events: none"></div>`;
+    expectAll(".dots", "target:certain");
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

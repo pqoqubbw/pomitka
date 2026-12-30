@@ -295,6 +295,33 @@ describe("hostile pages", () => {
     expect([rulesOf(instance), errors]).toStrictEqual([["name"], []]);
   });
 
+  it.each([
+    ["certain", "the browser's own method", "matches"],
+    ["certain", "the prefixed twin of the method", "webkitMatchesSelector"],
+    ["review", "a method of another kind", "closest"],
+  ])(
+    "reports %s when a page sets matches on an element to %s (nintendo.com)",
+    async (tier, _name, key) => {
+      document.body.innerHTML = `<div><button></button></div>`;
+
+      const own: unknown = Object.getOwnPropertyDescriptor(
+        Element.prototype,
+        key
+      )?.value;
+
+      Object.assign(document.querySelector("div") ?? {}, { matches: own });
+
+      const instance = createPomitka({ rules: [name] });
+
+      live.push(instance);
+      await instance.settled();
+
+      expect(instance.issues().map((issue) => issue.tier)).toStrictEqual([
+        tier,
+      ]);
+    }
+  );
+
   it("keeps contrast and meaningful-sequence on when walmart.com stubs an element's own members", async () => {
     document.body.innerHTML = `<div style="display: grid; order: 2"><span>Deals</span></div><p style="color: rgb(170, 170, 170)">Pickup today</p>`;
 

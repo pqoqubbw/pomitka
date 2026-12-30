@@ -256,6 +256,7 @@ import { offstage } from "../core/offstage";
 import type { Sure } from "../core/offstage";
 import { throughLoop, wakeOnOpen } from "../core/opening";
 import {
+  commonOf,
   appleEngine,
   CLEAR,
   GAUGES,
@@ -341,6 +342,7 @@ import type { Suggestion } from "../core/suggest";
 import { svgBudget, svgInk } from "../core/svg-ink";
 import type { Budget, SvgInk } from "../core/svg-ink";
 import { movedReach, partsStir } from "../core/svg-moves";
+import { scalesPaint, wakeOnSwell } from "../core/swelling";
 import { capitalize, SVG_NS } from "../core/text";
 import {
   cornersOf,
@@ -6155,12 +6157,10 @@ const paddingBox = (node: Element): DOMRect | null => {
 };
 
 const gradientRange = (
-  node: Element,
+  place: DOMRect | null,
   angle: number,
   text: DOMRect
 ): [number, number] => {
-  const place = paddingBox(node);
-
   if (place === null) {
     return [0, 1];
   }
@@ -6209,6 +6209,79 @@ const textExtent = (el: Element): DOMRect => {
 
 const onCanvas = (node: Element, ctx: RuleContext): boolean =>
   node === DOC.documentElement(document) || node === canvasOwner(ctx);
+
+const placeOf = (node: Element, ctx: RuleContext): DOMRect | null => {
+  const html = DOC.documentElement(document);
+
+  if (node !== html && node !== canvasOwner(ctx)) {
+    return rectOf(node, ctx);
+  }
+
+  return flatEdges(readLayer(html, ctx).style, true) &&
+    (node === html || flatEdges(readLayer(node, ctx).style, false))
+    ? rectOf(html, ctx)
+    : null;
+};
+
+type RampLaid = { place: DOMRect | null; text: DOMRect };
+
+const rampRests = (
+  chain: readonly Element[],
+  node: Element,
+  ctx: RuleContext
+): boolean => {
+  const above = chain.slice(0, chain.indexOf(node));
+  const at = above.findIndex((item) => pinsAt(readLayer(item, ctx).style));
+  const pin = above[at];
+
+  return (
+    onCanvas(node, ctx) &&
+    pin !== undefined &&
+    readLayer(pin, ctx).style.position === "fixed" &&
+    !above.slice(0, at).some((item) => readLayer(item, ctx).scrolls) &&
+    !chain.slice(at + 1).some((item) => holdsFixed(readLayer(item, ctx).style))
+  );
+};
+
+const rampPlace = (
+  chain: readonly Element[],
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): RampLaid => {
+  const lost: RampLaid = { place: null, text };
+  const attached = attachedOf(readLayer(node, ctx).style);
+  const place = onCanvas(node, ctx) ? placeOf(node, ctx) : paddingBox(node);
+  const rests = rampRests(chain, node, ctx);
+
+  if (attached === "scroll" && !travels(chain, node, ctx)) {
+    return { place, text };
+  }
+
+  if (attached === "fixed") {
+    const view = viewOf(chain, node, text, ctx);
+
+    if (view === null) {
+      return lost;
+    }
+
+    const page = new DOMRect(0, 0, view.width, view.height);
+    const [left, right] = view.x;
+    const [top, bottom] = view.y;
+
+    return {
+      place: page,
+      text: rests ? text : new DOMRect(left, top, right - left, bottom - top),
+    };
+  }
+
+  const page =
+    place === null ? null : new DOMRect(0, 0, place.width, place.height);
+
+  return attached === "scroll" && rests && page !== null && contains(page, text)
+    ? { place: page, text }
+    : lost;
+};
 
 const LINE_SLACK = 0.25;
 
@@ -6356,7 +6429,8 @@ const gradientClears = (
         return null;
       }
 
-      const [from, to] = gradientRange(area, gradient.angle, text);
+      const laid = rampPlace(chain, node, text, ctx);
+      const [from, to] = gradientRange(laid.place, gradient.angle, laid.text);
       const points = [
         ...times(
           GRADIENT_STEPS + 1,
@@ -7112,19 +7186,6 @@ const flatEdges = (style: CSSStyleDeclaration, margin: boolean): boolean =>
       leadingNumber(style.getPropertyValue(`border-${side}-width`)) === 0 &&
       (!margin || leadingNumber(style.getPropertyValue(`margin-${side}`)) === 0)
   );
-
-const placeOf = (node: Element, ctx: RuleContext): DOMRect | null => {
-  const html = DOC.documentElement(document);
-
-  if (node !== html && node !== canvasOwner(ctx)) {
-    return rectOf(node, ctx);
-  }
-
-  return flatEdges(readLayer(html, ctx).style, true) &&
-    (node === html || flatEdges(readLayer(node, ctx).style, false))
-    ? rectOf(html, ctx)
-    : null;
-};
 
 const newHulls = (): Map<string, Rgba[] | null> => new Map();
 
@@ -14509,7 +14570,8 @@ const cutOffFrom = (
   frame: Element,
   el: Element,
   text: DOMRect,
-  ctx: RuleContext
+  ctx: RuleContext,
+  trusts: (clip: Element) => boolean = () => true
 ): boolean => {
   let escape = escapeOf(readLayer(frame, ctx).style);
   let missed = false;
@@ -14524,7 +14586,8 @@ const cutOffFrom = (
     if (drivenAway(at) || style.animationName !== "none") {
       missed = false;
     } else if (holdsFree(escape, style)) {
-      missed ||= cutsAt(style) && missedBy(rectOf(at, ctx), style, text);
+      missed ||=
+        cutsAt(style) && missedBy(rectOf(at, ctx), style, text) && trusts(at);
     }
 
     if (holdsFree(escape, style)) {
@@ -15599,6 +15662,46 @@ const failsFaded = (
   }
 
   return full;
+};
+
+const throughFade = (
+  el: Element,
+  found: Finding | null,
+  again: () => Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  if (found?.reason !== REVEAL_REASON) {
+    return found;
+  }
+
+  const faded: [Element, number][] = [];
+
+  for (let at: Element | null = el; at !== null; at = flatParentOf(at)) {
+    if (scripted(at, ctx)) {
+      faded.push([at, Number(getComputedStyle(at).opacity)]);
+    }
+  }
+
+  const last = { ...LAST };
+
+  try {
+    const looks = FADE_SHARES.map((share) => {
+      for (const [at, opacity] of faded) {
+        HELD.set(at, opacity + (1 - opacity) * share);
+      }
+
+      return again();
+    });
+    const [now = null] = looks;
+
+    return looks.every((look) => look?.tier === now?.tier) &&
+      now?.tier !== "review"
+      ? now
+      : found;
+  } finally {
+    HELD.clear();
+    Object.assign(LAST, last);
+  }
 };
 
 const REPLAYABLE: ReadonlySet<string> = new Set([
@@ -16940,6 +17043,80 @@ const wakesUnder = (
 const lettersBox = (el: Element, ctx: RuleContext): DOMRect =>
   shown(el, TEXT_BOX) ?? rectOf(el, ctx);
 
+const LEFT_FOR_LATER = "[data-src], [data-srcset], [data-lazy-src]";
+
+const growsLater = (img: HTMLImageElement): boolean =>
+  (img.naturalWidth <= 1 ||
+    (matchesOf(img, LEFT_FOR_LATER) && img.currentSrc.startsWith("data:"))) &&
+  getComputedStyle(img).aspectRatio === "auto";
+
+const LINES_UP = /flex|grid/u;
+
+const newGrowth = (): Map<Element, boolean> => new Map();
+
+const growsWithin = (top: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("contrast:may-grow", newGrowth);
+  let grows = known.get(top);
+
+  if (grows === undefined) {
+    const parent = flatParentOf(top);
+
+    grows =
+      parent !== null && LINES_UP.test(getComputedStyle(parent).display)
+        ? growsWithin(parent, ctx)
+        : [...top.querySelectorAll("img")].some(growsLater);
+
+    known.set(top, grows);
+  }
+
+  return grows;
+};
+
+const ridesAlone = (from: Element, top: Element): boolean => {
+  for (let at: Element | null = from; at !== top; at = flatParentOf(at)) {
+    if (at === null) {
+      return true;
+    }
+
+    const { overflowX, overflowY, position } = getComputedStyle(at);
+
+    if (
+      position === "fixed" ||
+      position === "sticky" ||
+      SCROLLING.has(overflowX) ||
+      SCROLLING.has(overflowY) ||
+      (at !== from && overflowX === "hidden" && at.scrollWidth > at.clientWidth)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const shutOut = (
+  layer: Element,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean =>
+  cutOffFrom(layer, el, text, ctx, (clip) => {
+    const top = commonOf(clip, el);
+
+    if (
+      top === null ||
+      ridesAlone(clip, top) ||
+      ridesAlone(el, top) ||
+      growsWithin(top, ctx)
+    ) {
+      return false;
+    }
+
+    wakeOnSwell(clip, el, ctx);
+
+    return true;
+  });
+
 const sleeperUnder = (
   el: Element,
   colors: { back: Rgba; ink: Rgba; need: number },
@@ -16961,8 +17138,10 @@ const sleeperUnder = (
         !node.contains(el) &&
         control?.contains(node) !== true &&
         (viewportHeld(node) || intersects(rect, text)) &&
-        layers().some((layer) =>
-          wakesUnder(layer, el, { ...colors, control, floor, text })
+        layers().some(
+          (layer) =>
+            wakesUnder(layer, el, { ...colors, control, floor, text }) &&
+            !shutOut(layer.node, el, text, ctx)
         )
     ) ?? null
   );
@@ -17365,12 +17544,29 @@ const drawnAsWords = (node: Element): node is HTMLImageElement =>
   node.naturalWidth === 0 &&
   (attrOf(node, "alt")?.trim() ?? "") !== "";
 
+type Loose = { free: boolean; visible: boolean };
+
+const newLoose = (): Map<Element, Loose> => new Map();
+
+const looseOf = (node: Element, ctx: RuleContext): Loose => {
+  const known = ctx.pass("contrast:loose", newLoose);
+  let loose = known.get(node);
+
+  if (loose === undefined) {
+    const { aspectRatio, visibility } = getComputedStyle(node);
+
+    loose = { free: aspectRatio === "auto", visible: visibility === "visible" };
+    known.set(node, loose);
+  }
+
+  return loose;
+};
+
 const unsized = (node: Element, text: DOMRect, ctx: RuleContext): boolean =>
   isPicture(node) &&
   (drawnAsWords(node) ||
-    (rectOf(node, ctx).height < text.height &&
-      getComputedStyle(node).aspectRatio === "auto")) &&
-  getComputedStyle(node).visibility === "visible";
+    (rectOf(node, ctx).height < text.height && looseOf(node, ctx).free)) &&
+  looseOf(node, ctx).visible;
 
 const spillsFrom = (
   host: Element,
@@ -17427,8 +17623,6 @@ const lengthOf = (asked: string, whole: number): number | null => {
 const PASSES = /^(?:contents|inline|table-.*)$/u;
 
 const HUGS = /^(?:inline|table)/u;
-
-const LINES_UP = /flex|grid/u;
 
 const wraps = (el: Element, inner: number, ctx: RuleContext): boolean => {
   const style = getComputedStyle(el);
@@ -17518,6 +17712,60 @@ const sharesCell = (
     );
   }) ?? null;
 
+const newPhotoFrames = (): Map<Element, Element | null> => new Map();
+
+const failedToLoad = (img: HTMLImageElement): boolean =>
+  img.complete &&
+  img.naturalWidth === 0 &&
+  img.currentSrc !== "" &&
+  !img.currentSrc.startsWith("data:");
+
+const photoFrameOf = (
+  img: HTMLImageElement,
+  ctx: RuleContext
+): Element | null => {
+  const known = ctx.pass("contrast:photo-frames", newPhotoFrames);
+  let frame = known.get(img);
+
+  if (frame === undefined) {
+    frame =
+      failedToLoad(img) || getComputedStyle(img).display === "none"
+        ? null
+        : frameAround(img, rectOf(img, ctx), ctx);
+
+    known.set(img, frame);
+  }
+
+  return frame;
+};
+
+const holdsPhotoRoom = (
+  node: Element,
+  el: Element,
+  { floor, text }: { floor: Element | null; text: DOMRect },
+  ctx: RuleContext
+): boolean => {
+  if (!isPicture(node)) {
+    return false;
+  }
+
+  const frame = photoFrameOf(node, ctx);
+
+  if (frame === null) {
+    return false;
+  }
+
+  const box = rectOf(frame, ctx);
+
+  return (
+    intersects(box, text) &&
+    !frame.contains(el) &&
+    intersects(clipTo(laterBox(node, ctx), box), text) &&
+    underText(node, el, floor) &&
+    !flooredOver(frame, el, text, ctx)
+  );
+};
+
 const hungOverPicture = (
   el: Element,
   text: DOMRect,
@@ -17541,7 +17789,9 @@ const hungOverPicture = (
         (node) =>
           host.contains(node) &&
           !node.contains(el) &&
-          (drawnAsWords(node) ? intersects(laterBox(node, ctx), text) : spills)
+          (drawnAsWords(node)
+            ? intersects(laterBox(node, ctx), text)
+            : spills || holdsPhotoRoom(node, el, { floor, text }, ctx))
       );
 
       if (cover !== undefined) {
@@ -17691,22 +17941,26 @@ const unloadedUnder = (
   rect: DOMRect,
   ctx: RuleContext
 ): boolean => {
-  const waiting = unloadedIn(el.getRootNode(), ctx).filter(
-    (node) => node !== el && contains(rectOf(node, ctx), rect)
+  const images = unloadedIn(el.getRootNode(), ctx).filter(
+    (node) => node !== el
   );
 
-  if (waiting.length === 0) {
+  if (images.length === 0) {
     return false;
   }
 
   const { floor } = floorOf(chainOf(el, ctx), rect, ctx);
 
-  return waiting.some(
-    (node) =>
-      (getComputedStyle(node).visibility === "visible" || hidTillLoad(node)) &&
-      (node.contains(el)
-        ? floor === null || floor.contains(node)
-        : underText(node, el, floor))
+  return (
+    images.some(
+      (node) =>
+        contains(rectOf(node, ctx), rect) &&
+        (getComputedStyle(node).visibility === "visible" ||
+          hidTillLoad(node)) &&
+        (node.contains(el)
+          ? floor === null || floor.contains(node)
+          : underText(node, el, floor))
+    ) || hungOverPicture(el, rect, { floor, images }, ctx) !== null
   );
 };
 
@@ -19364,8 +19618,42 @@ const tookBack = (
   );
 };
 
+const newScaled = (): Map<Element, readonly Element[]> => new Map();
+
+const scaledUnder = (el: Element, ctx: RuleContext): readonly Element[] => {
+  const known = ctx.slice("contrast:scaled", newScaled);
+  const seen = known.get(el);
+
+  if (seen !== undefined) {
+    return seen;
+  }
+
+  const above = flatParentOf(el);
+  const higher = above === null ? [] : scaledUnder(above, ctx);
+  const { bg, contents, image, look, style } = readLayer(el, ctx);
+  const grounds = !contents && bg.a === 1 && image === null ? [] : higher;
+  const found =
+    (image !== null && scalesPaint(style)) ||
+    (look !== null &&
+      PSEUDOS.some((pseudo) => scalesPaint(getComputedStyle(el, pseudo))))
+      ? [onCanvas(el, ctx) ? DOC.documentElement(document) : el, ...grounds]
+      : grounds;
+
+  known.set(el, found);
+
+  return found;
+};
+
+const watchGrounds = (el: Element, ctx: RuleContext): void => {
+  for (const ground of scaledUnder(el, ctx)) {
+    wakeOnSwell(ground, el, ctx);
+  }
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const at = performance.now();
+
+  watchGrounds(el, ctx);
 
   LAST.held = false;
   LAST.painted = false;
@@ -19747,7 +20035,9 @@ export {
   PAGE_TAGS,
   asReveal,
   barelyThere,
+  throughFade,
   throughFaint,
+  watchGrounds,
   underOwnFloor,
   unloadedUnder,
   reviewLine,

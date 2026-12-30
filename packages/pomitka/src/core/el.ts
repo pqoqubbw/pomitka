@@ -313,9 +313,25 @@ const nameOfControl = (control: Element): string[] => [
   Element.prototype.getAttribute.call(control, "id") ?? "",
 ];
 
+const memberOf = (holder: object, key: string): unknown =>
+  Object.getOwnPropertyDescriptor(holder, key)?.value;
+
+const keepsNative = (el: Element, key: string): boolean => {
+  const own = memberOf(el, key);
+
+  return (
+    typeof own === "function" &&
+    (own === memberOf(Element.prototype, key) ||
+      own === memberOf(Node.prototype, key) ||
+      (key === "matches" &&
+        own === memberOf(Element.prototype, "webkitMatchesSelector")))
+  );
+};
+
 const shadowsMember = (el: Element): boolean =>
   Reflect.ownKeys(el).some(
-    (key) => typeof key === "string" && READ_MEMBERS.has(key)
+    (key) =>
+      typeof key === "string" && READ_MEMBERS.has(key) && !keepsNative(el, key)
   );
 
 const isStubbed = (el: Element): boolean =>

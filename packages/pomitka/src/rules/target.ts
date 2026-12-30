@@ -4,6 +4,7 @@ import {
   coverNow,
   mightBeHidden,
   prepareCover,
+  tapsShut,
   viewportFlow,
   withCover,
 } from "../core/cover";
@@ -1299,8 +1300,32 @@ const TOGGLES = [
 
 const GOES = 'a[href], [role="link" i], [role="tab" i]';
 
+const PANEL = '[role="tabpanel" i]';
+
+const inPanelOf = (el: Element, tab: Element): boolean => {
+  const panel = closestOf(el, PANEL);
+
+  if (panel === null || panel === tab || !tab.contains(panel)) {
+    return false;
+  }
+
+  const box = panel.getBoundingClientRect();
+  const all = tab.getBoundingClientRect();
+  const { height, width, x, y } = el.getBoundingClientRect();
+  const [across, down] = [x + width / 2, y + height / 2];
+  const reach = AA_SIZE / 2;
+
+  return (
+    Math.max(across - reach, all.left) >= box.left - ROUND &&
+    Math.min(across + reach, all.right) <= box.right + ROUND &&
+    Math.max(down - reach, all.top) >= box.top - ROUND &&
+    Math.min(down + reach, all.bottom) <= box.bottom + ROUND
+  );
+};
+
 const around = (t: Entry, other: Entry): boolean =>
   other.el.contains(t.el) &&
+  !inPanelOf(t.el, other.el) &&
   (!matchesOf(t.el, TOGGLES) || matchesOf(other.el, GOES)) &&
   Math.max(other.w - t.w, other.h - t.h) >= AA_SIZE * 2 &&
   matchesOf(other.el, PRESSED) &&
@@ -2889,6 +2914,9 @@ const spreads = (
   clearOf(t, ctx) &&
   (conflict === null || !sharesSpread(t, conflict.other, limit));
 
+const unasked = (t: Entry, ctx: RuleContext): boolean =>
+  nativeDefault(t) || tapsShut(t.el, ctx);
+
 const decide = (
   t: Entry,
   index: Equivalents,
@@ -2935,7 +2963,7 @@ const decide = (
 
   if (
     text.same >= TEXT_MIN ||
-    nativeDefault(t) ||
+    unasked(t, ctx) ||
     spreads(t, conflict, limit, ctx)
   ) {
     return null;

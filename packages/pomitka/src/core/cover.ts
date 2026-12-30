@@ -9,6 +9,7 @@ import {
   TOP_LAYER,
   clippedAway,
   isFirstSummary,
+  isInert,
   tagOf,
   visuallyHidden,
 } from "./dom";
@@ -50,6 +51,7 @@ import {
   unseen,
   vanishes,
   visibleShadow,
+  holderOf,
 } from "./fills";
 import type { Free, Tones } from "./fills";
 import { passing } from "./flakes";
@@ -63,6 +65,7 @@ import { scrubbed } from "./motion";
 import { indexed, times } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
+  beforeEither,
   foreAbove,
   CLEAR,
   commonOf,
@@ -90,6 +93,7 @@ import {
 } from "./pulse";
 import { outgrown, skippedIn } from "./skipped";
 import { snows } from "./snow";
+import { scalesPaint, wakeOnSwell } from "./swelling";
 import { SVG_NS } from "./text";
 import { planeOf, steadyBox } from "./tilt";
 
@@ -3552,12 +3556,29 @@ const holdsPinned = (el: Element, ctx: RuleContext): boolean =>
     return false;
   });
 
+const foresUnder = (painter: Element, el: Element): boolean =>
+  PSEUDOS.every((pseudo) => {
+    const style = getComputedStyle(painter, pseudo);
+
+    return (
+      style.content === "none" ||
+      style.content === "normal" ||
+      style.display === "none" ||
+      style.visibility !== "visible" ||
+      style.pointerEvents === "none" ||
+      beforeEither(
+        { el: painter, fore: { last: pseudo === "::after", style } },
+        { el, fore: null }
+      )
+    );
+  });
+
 const below = (painter: Painter, query: Query): boolean =>
   query.after !== -1 &&
   ((painter.order < query.after &&
     (painter.plain ??= plainOf(painter.style))) ||
     (query.self !== undefined &&
-      !painter.fore &&
+      (!painter.fore || foresUnder(painter.el, query.self.el)) &&
       (painter.order < query.after
         ? !paintsAbove(painter.el, query.self.el)
         : !holdsPinned(painter.el, query.ctx) &&
@@ -6939,16 +6960,152 @@ const sheetsOver = (ctx: RuleContext): readonly Element[] =>
     );
   });
 
-const veiled = (el: Element, ctx: RuleContext): boolean => {
-  const veils = veilsOver(ctx);
+const shaded = (
+  el: Element,
+  ctx: RuleContext,
+  counts: (layer: Element, fore: Fore | null) => boolean
+): boolean => {
+  const veils = veilsOver(ctx).filter((veil) => counts(veil.el, veil.fore));
   const lifted = veils.length > 0 && flatClosestOf(el, TOP_LAYER) !== null;
 
   return (
     veils.some(
       (veil) => (!lifted && matchesOf(veil.el, TOP_LAYER)) || glazed(veil, el)
-    ) || sheetsOver(ctx).some((sheet) => paintsAbove(sheet, el))
+    ) ||
+    sheetsOver(ctx).some(
+      (sheet) => counts(sheet, null) && paintsAbove(sheet, el)
+    )
   );
 };
+
+const veiled = (el: Element, ctx: RuleContext): boolean =>
+  shaded(el, ctx, () => true);
+
+const upTo = (el: Element, top: Element | null): Element[] => {
+  const line: Element[] = [];
+
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    line.push(at);
+
+    if (at === top) {
+      break;
+    }
+  }
+
+  return line;
+};
+
+const wholeShape = (s: CSSStyleDeclaration): boolean =>
+  s.clipPath === "none" && s.borderRadius === "0px";
+
+const stopsTaps = (el: Element, ctx: RuleContext): boolean => {
+  const s = getComputedStyle(el);
+
+  return (
+    (s.pointerEvents !== "none" &&
+      s.visibility === "visible" &&
+      wholeShape(s) &&
+      coversView(el.getBoundingClientRect(), ctx)) ||
+    (mayHavePseudos(el, ctx) &&
+      PSEUDOS.some((pseudo) => {
+        const p = getComputedStyle(el, pseudo);
+
+        return (
+          p.pointerEvents !== "none" && wholeShape(p) && dimsAs(el, p, ctx)
+        );
+      }))
+  );
+};
+
+const PAINT_HELD = /content|paint|strict/u;
+
+const clipsTaps = (s: CSSStyleDeclaration): boolean =>
+  s.clipPath !== "none" || s.getPropertyValue("clip") !== "auto";
+
+const holdsPaint = (s: CSSStyleDeclaration): boolean =>
+  s.overflowX !== "visible" ||
+  s.overflowY !== "visible" ||
+  PAINT_HELD.test(s.contain) ||
+  s.contentVisibility === "auto";
+
+const MAX_ROUND = 24;
+
+const NUMBERS = /[\d.]+/gu;
+
+const showsView = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean =>
+  !holdsPaint(s) ||
+  (!s.borderRadius.includes("%") &&
+    (s.borderRadius.match(NUMBERS) ?? []).every(
+      (size) => Number(size) <= MAX_ROUND
+    ) &&
+    coversView(el.getBoundingClientRect(), ctx));
+
+const heldOpen = (layer: Element, ctx: RuleContext): boolean => {
+  if (matchesOf(layer, TOP_LAYER)) {
+    return true;
+  }
+
+  const roots = new Set<Element>([
+    DOC.documentElement(document),
+    DOC.body(document),
+  ]);
+  const pinned = PSEUDOS.some((pseudo) => {
+    const p = getComputedStyle(layer, pseudo);
+
+    return p.position === "fixed" && dimsAs(layer, p, ctx);
+  });
+  let free = pinned ? "fixed" : freeOf("", getComputedStyle(layer));
+
+  return upTo(layer, null)
+    .slice(1)
+    .every((at) => {
+      const s = getComputedStyle(at);
+      const left = freed(free, s);
+
+      free = freeOf(left, s);
+
+      return (
+        !clipsTaps(s) && (roots.has(at) || left !== "" || showsView(at, s, ctx))
+      );
+    });
+};
+
+const shutsTaps = (layer: Element, ctx: RuleContext): boolean => {
+  const inside = layer.querySelectorAll("*");
+
+  return (
+    inside.length <= MAX_INSIDE &&
+    [layer, ...inside].some(
+      (el) =>
+        stopsTaps(el, ctx) &&
+        !isInert(el) &&
+        upTo(el, layer).every((at) => {
+          const s = getComputedStyle(at);
+
+          return !clipsTaps(s) && (at === el || showsView(at, s, ctx));
+        })
+    ) &&
+    heldOpen(layer, ctx)
+  );
+};
+
+const newClosed = (): Map<Element, boolean> => new Map();
+
+const tapsShut = (el: Element, ctx: RuleContext): boolean =>
+  shaded(el, ctx, (layer) => {
+    const known = ctx.pass("cover:shut", newClosed);
+    const closed =
+      known.get(layer) ??
+      (matchesOf(layer, "dialog:modal") || shutsTaps(layer, ctx));
+
+    known.set(layer, closed);
+
+    return closed;
+  });
 
 const startsFlex = (s: CSSStyleDeclaration): boolean =>
   (s.display === "flex" || s.display === "inline-flex") &&
@@ -8261,7 +8418,13 @@ const underOthers = (
       ctx,
       [],
       false,
-      harmless,
+      (node, style, ...rest) => {
+        if (scalesPaint(style)) {
+          wakeOnSwell(node, el, ctx);
+        }
+
+        return harmless(node, style, ...rest);
+      },
       rooted,
       inner,
       spread,
@@ -8282,13 +8445,128 @@ const lazyBoxes = (ctx: RuleContext): readonly Element[] =>
     (el) => el.isConnected && getComputedStyle(el).contentVisibility === "auto"
   );
 
+type Stretch = { box: Box; fore: Fore; el: Element; island: Island };
+
+const heldClips = (
+  { clips, el, island, style }: Paint,
+  holder: Element | null,
+  ctx: RuleContext
+): readonly Clip[] => {
+  const outer = clips.filter((clip) => clip.el.contains(holder));
+  const cut = upTo(el, null).filter(
+    (at) => getComputedStyle(at).clipPath !== "none"
+  );
+  const clipOf = (at: Element, x: boolean, y: boolean): Clip => ({
+    box: inIsland(at.getBoundingClientRect(), island, ctx),
+    el: at,
+    held: true,
+    x,
+    y,
+  });
+
+  return [
+    ...outer,
+    ...(holder === el && CLIPPING.has(style.display)
+      ? [
+          clipOf(
+            el,
+            style.overflowX !== "visible",
+            style.overflowY !== "visible"
+          ),
+        ]
+      : []),
+    ...cut.map((at) => clipOf(at, true, true)),
+  ];
+};
+
+const stretchedBy = (
+  paint: Paint,
+  index: Index,
+  ctx: RuleContext
+): Stretch[] => {
+  const { el, hosts, island } = paint;
+
+  if (
+    !hosts ||
+    !ownText(el) ||
+    !mayPlacePseudos(el, ctx) ||
+    drawnPseudo(el) ||
+    index.pinned.some((pin) => pin.el === el) ||
+    isInert(el)
+  ) {
+    return [];
+  }
+
+  const holder = holderOf(el, "absolute");
+
+  if (island !== null && !island.contains(holder)) {
+    return [];
+  }
+
+  const clips = heldClips(paint, holder, ctx);
+
+  return PSEUDOS.flatMap((pseudo): Stretch[] => {
+    const style = getComputedStyle(el, pseudo);
+    const area =
+      style.pointerEvents === "none" || style.position === "fixed"
+        ? null
+        : reachFrom(el, pseudo);
+
+    if (area === null) {
+      return [];
+    }
+
+    const box = clipped(inIsland(area, island, ctx), clips);
+
+    return empty(box)
+      ? []
+      : [{ box, el, fore: { last: pseudo === "::after", style }, island }];
+  });
+};
+
+const stretchesOf = (ctx: RuleContext): readonly Stretch[] =>
+  ctx.pass("cover:stretches", () => {
+    const index = indexOf(ctx);
+
+    return index.paints.flatMap((paint) => stretchedBy(paint, index, ctx));
+  });
+
+const underStretch = (
+  el: Element,
+  rect: DOMRect,
+  ctx: RuleContext,
+  allowed: readonly Element[]
+): boolean => {
+  const stretches = stretchesOf(ctx);
+
+  const index = indexOf(ctx);
+
+  if (stretches.length === 0 || index.pinned.some((pin) => pin.el === el)) {
+    return false;
+  }
+
+  const island = chainOf(el, kinOf([el], false, false), index).at(-1) ?? null;
+  const box = inIsland(rect, island, ctx);
+
+  return stretches.some(
+    (stretch) =>
+      stretch.island === island &&
+      meets(stretch.box, box) &&
+      !allowed.includes(stretch.el) &&
+      !stretch.el.contains(el) &&
+      !el.contains(stretch.el) &&
+      !beforeEither(stretch, { el, fore: null })
+  );
+};
+
 const mightBeHidden = (
   el: Element,
   rect: DOMRect,
   ctx: RuleContext,
   allowed: readonly Element[] = []
 ): boolean =>
-  overlapped(el, rect, ctx, allowed, true, null, true, false, false, false);
+  overlapped(el, rect, ctx, allowed, true, null, true, false, false, false) ||
+  underStretch(el, rect, ctx, allowed);
 
 export type { Harmless, Layer };
 export {
@@ -8333,6 +8611,7 @@ export {
   tilted,
   upright,
   uncharted,
+  tapsShut,
   veiled,
   veilsSpeech,
   veilsMoved,

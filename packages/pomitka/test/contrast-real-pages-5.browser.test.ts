@@ -87,6 +87,23 @@ const flipCard = (
     <div class="side back"><p style="${TYPE}; color: #333" ${back}>Range 300 m</p></div>
   </div></div>`;
 
+const installments = (
+  {
+    area = "1 / before / span 2",
+    names = "",
+  }: { area?: string; names?: string },
+  color: string,
+  verdict: string
+): string => `
+  <style>
+    .terms { display: grid; grid-template: "before first" "before second" / 16px ${names} 1fr; gap: 2px 5px; width: 160px; background: #fff; }
+    .terms::before { content: ""; grid-area: ${area}; background: linear-gradient(#000, #333); }
+  </style>
+  <div class="terms">
+    <p style="${TYPE}; grid-area: first; color: ${color}" ${verdict}>10x no fee</p>
+    <p style="${TYPE}; grid-area: second; color: ${color}" ${verdict}>21x with fee</p>
+  </div>`;
+
 const PANEL = `
   <ul style="position: absolute; top: 0; right: 0; z-index: 10; width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden auto; background: #fff; transform: translateX(100%)">
     <li style="${TYPE}; padding: 8px; background: #fff; color: #222" ${PASSES}>Back</li>
@@ -217,6 +234,51 @@ const CASES: Readonly<Record<string, readonly [name: string, html: string][]>> =
       [
         "asks about a preload box that shows its content",
         preloaded("width: 0; height: 0", UNSURE),
+      ],
+    ],
+    "trocafone.com.br": [
+      [
+        "judges text beside an icon in its own grid column",
+        installments({}, "#333", PASSES),
+      ],
+      [
+        "fails pale text beside an icon in its own grid column",
+        installments({}, "#aaa", FAILS),
+      ],
+      [
+        "asks when a named line puts the icon in the column of the text",
+        installments({ names: "[before-start]" }, "#333", UNSURE),
+      ],
+      ...[
+        ["spans back past the first column", "grid-column: span 1 / 1"],
+        ["ends at the first line", "grid-column: auto / before-start"],
+        ["sits above the first row", "grid-row: -5"],
+        [
+          "counts a named line back past the first column",
+          "grid-column: -9 price",
+        ],
+      ].map(([name, item = ""]): [string, string] => [
+        `asks when a wrapped item ${name}`,
+        installments({}, "#333", UNSURE).replace(
+          "</div>",
+          `<b style="display: contents"><i style="${item}"></i></b></div>`
+        ),
+      ]),
+      ...[
+        ["spans two columns up to the last line", "grid-column: span 2 / -1"],
+        ["ends at a named line", "grid-column: span 1 / first-end"],
+        ["is not drawn", "display: none; grid-column: span 1 / 1"],
+        ["is out of the flow", "position: absolute; grid-column: span 1 / 1"],
+      ].map(([name, item = ""]): [string, string] => [
+        `judges the text when another item ${name}`,
+        installments({}, "#333", PASSES).replace(
+          "</div>",
+          `<i style="${item}"></i></div>`
+        ),
+      ]),
+      [
+        "asks when the icon spans into the column of the text",
+        installments({ area: "1 / before / span 2 / second" }, "#333", UNSURE),
       ],
     ],
     "well.pl": [

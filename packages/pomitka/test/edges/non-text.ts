@@ -1295,6 +1295,22 @@ const ICONS: readonly EdgeCase[] = [
   },
   {
     expect: {
+      "#t": "review",
+      "#low": "certain",
+      "#beside": "certain",
+      "#small": "certain",
+      "#hidden": "certain",
+      "#broken": "certain",
+      "#plate": "certain",
+    },
+    html: page(
+      `<div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:block;width:220px;height:160px;display:flex;align-items:center;justify-content:center"><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="max-width:100%"></a><a href="/w" id="t" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:150px;top:10px;color:#cecece">${SOLID}</a></div><div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:block;width:220px;height:160px;display:flex;align-items:center;justify-content:center"><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="max-width:100%"></a><a href="/w" id="low" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:150px;top:190px;color:#cecece">${SOLID}</a></div><div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:block;width:220px;height:160px;display:flex;align-items:center;justify-content:center"><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="max-width:100%"></a><a href="/w" id="beside" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:224px;top:10px;color:#cecece">${SOLID}</a></div><div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:block;width:220px;height:160px"><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="width:40px"></a><a href="/w" id="small" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:150px;top:10px;color:#cecece">${SOLID}</a></div><div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:block;width:220px;height:160px"><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="display:none"></a><a href="/w" id="hidden" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:150px;top:10px;color:#cecece">${SOLID}</a></div><div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:block;width:220px;height:160px"><img alt="" src="/__pomitka/gone.png" data-src="/__pomitka/gone.png" style="width:100%"></a><a href="/w" id="broken" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:150px;top:10px;color:#cecece">${SOLID}</a></div><div style="position:relative;width:300px;height:240px;background:#fff"><a href="/p" aria-label="Set" style="display:block;width:220px;height:160px"><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="width:100%"></a><div style="position:absolute;inset:0;background:#fff"></div><a href="/w" id="plate" aria-label="Save" style="${ICON_BUTTON}position:absolute;left:150px;top:10px;color:#cecece">${SOLID}</a></div>`
+    ),
+    name: "goodlookin.pl heart over a photo that has no size before it loads",
+    why: "the frame keeps the room for the photo, so the photo comes under the mark; a small, hidden or broken photo, one under an opaque box and a mark below or beside the frame leave the failure alone",
+  },
+  {
+    expect: {
       "#a": "review",
       "#b": "review",
       "#c": "certain",
@@ -2452,6 +2468,22 @@ const FACES: EdgeCase[] = [
     ),
     name: "a faint icon in a section at 10% opacity",
     why: "the icon is 1.4:1 once the section shows too",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<div style="opacity: 0.9;"><a href="/x" id="t" aria-label="Save" style="${ICON_BUTTON}color:#ccc">${SOLID}</a></div>`
+    ),
+    name: "a faint icon a script keeps at 90% opacity (crocs.cl)",
+    why: "it stays under 3:1 at full opacity too",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="opacity: 0.9;"><a href="/x" id="t" aria-label="Save" style="${ICON_BUTTON}color:#8f8f8f">${SOLID}</a></div>`
+    ),
+    name: "an icon that passes only once its section is fully shown",
+    why: "a script sets the opacity and may still raise it",
   },
   {
     expect: { "#t": "certain" },

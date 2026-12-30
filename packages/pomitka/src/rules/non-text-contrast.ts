@@ -93,7 +93,9 @@ import {
   INACTIVE_CLASS,
   PAGE_TAGS,
   barelyThere,
+  throughFade,
   throughFaint,
+  watchGrounds,
   unloadedUnder,
   svgMisses,
   IMAGE_REASON,
@@ -4860,21 +4862,28 @@ const drawnFor = (el: Element): Element =>
     : el;
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  const found = skipped(el, ctx) ? null : findingFor(el, ctx);
+  if (skipped(el, ctx)) {
+    return null;
+  }
+
+  watchGrounds(el, ctx);
+
+  const found = findingFor(el, ctx);
 
   if (found === null || veiled(el, ctx)) {
     return null;
   }
 
   const drawn = drawnFor(el);
+  const again = (): Finding | null => findingFor(el, ctx);
 
   return barelyThere(drawn) || cutAway(drawn)
     ? null
     : throughFaint(
         drawn,
-        found,
+        throughFade(drawn, found, again, ctx),
         {
-          again: () => findingFor(el, ctx),
+          again,
           ask: ({ data = {} }) => review(FAINT_REASON, data),
         },
         ctx
