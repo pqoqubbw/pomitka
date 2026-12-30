@@ -631,7 +631,7 @@ describe("inth.com", () => {
         <p style="color: #999" data-expect="contrast:certain">Opening hours</p>
         <p style="color: #111" data-expect="">Opening hours</p>
         <span style="color: #999; font-family: 'Material Icons', sans-serif" data-expect="">close</span>
-        <span style="color: #999; font-family: spar-icon-set, sans-serif; letter-spacing: -0.52em" data-expect="">FormfieldExpand</span>
+        <span style="color: #999; font-family: spar-icon-set, sans-serif; letter-spacing: -0.44em" data-expect="">FormfieldExpand</span>
         <span style="color: #999; font-family: spar-icon-set, sans-serif" data-expect="contrast:certain">FormfieldExpand</span>
       </main>`;
 
