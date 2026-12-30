@@ -4254,17 +4254,14 @@ const showsWhole = (
 
 const HAZE = 0.1;
 
-const SHADOW_SIZES = /-?\d+(?:\.\d+)?px/gu;
-
 const RIM_MAX = 2;
 
 const shadesInside = (shadow: string): boolean =>
-  argsOfList(shadow).some(
-    (layer) =>
-      layer.includes("inset") &&
-      (layer.match(SHADOW_SIZES) ?? []).some(
-        (size) => Math.abs(leadingNumber(size)) > RIM_MAX
-      )
+  shadowParts(shadow).some(
+    ({ blur, color, inset, spread, x, y }) =>
+      inset &&
+      (color?.a ?? 1) > HAZE &&
+      [blur, spread, x, y].some((size) => Math.abs(size) > RIM_MAX)
   );
 
 const tints = (style: CSSStyleDeclaration): boolean =>

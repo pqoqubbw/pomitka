@@ -44,6 +44,8 @@ const CLOCK = /\d+(?::\d+)+/gu;
 
 const NUMBERS = /-?\d+(?:\.\d+)?/gu;
 
+const DEFAULT_MAX = 100;
+
 const SPLIT = /\s+/u;
 const LOOKS =
   "the control looks different after the click but this state did not change";
@@ -137,15 +139,17 @@ const numbersIn = (text: string): number[] =>
 
 const saysNow = (el: Element, before: string | null): boolean => {
   const now = Number(attrOf(el, "aria-valuenow") ?? Number.NaN);
+  const limit = Number(attrOf(el, "aria-valuemax") ?? DEFAULT_MAX);
   const text = attrOf(el, "aria-valuetext") ?? "";
   const told = numbersIn(text);
   const old = numbersIn(before ?? "");
+  const kept =
+    told.includes(now) &&
+    !old.some((number, at) => number === now && told[at] !== now);
 
-  return (
-    text.split(PARTS).some((part) => numbersIn(part)[0] === now) ||
-    (told.includes(now) &&
-      !old.some((number, at) => number === now && told[at] !== now))
-  );
+  return now === limit
+    ? told[0] === now || (kept && old.includes(now))
+    : kept || text.split(PARTS).some((part) => numbersIn(part)[0] === now);
 };
 
 const boxOf = (el: Element): string => {

@@ -186,8 +186,22 @@ const stepFrom = (
   z: s.position !== "static" || item ? zOf(s) : 0,
 });
 
+const BOXLESS: Readonly<Step> = {
+  floats: false,
+  flow: false,
+  order: 0,
+  placed: false,
+  stacks: false,
+  top: false,
+  z: 0,
+};
+
 const stepOf = (at: Element, parent: Element | null): Step =>
   indexIn("order:steps", at, () => {
+    if (getComputedStyle(at).display === "contents") {
+      return BOXLESS;
+    }
+
     const step = stepFrom(
       getComputedStyle(at),
       parent !== null && ITEM.test(getComputedStyle(parent).display),

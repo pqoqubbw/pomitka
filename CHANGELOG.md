@@ -267,6 +267,7 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` no longer blends layers inside a glass card (`backdrop-filter`) with the page behind the glass. White text on such a card could fail at 1.02:1 while it shows at 5.6:1.
 - `contrast` asks about text under a picture or a solid layer with `mix-blend-mode`. It took such a layer for a cover that hides the text.
 - `escape-close` skips a combobox whose list is always on the page, such as a command menu. There is no popup for Escape to close.
+- `contrast` ignores `position` and `z-index` on a wrapper with `display: contents`, as the browser does. A shade drawn by `::before` inside such a wrapper could make readable text fail for certain or hide a real failure.
 
 ## 0.0.4 (2026-12-26)
 

@@ -89,6 +89,18 @@ describe("contrast with blended layers", () => {
       "sees the shade that a block without height draws under a sticky one",
       `<style>.shade::before { content: ""; position: absolute; inset: 0; background: #334155; opacity: 0.8 }</style><div class="shade"></div><div style="position: sticky; top: 0"><p style="color: #334155" ${CERTAIN}>Plans that grow with you</p></div>`,
     ],
+    [
+      "looks past a positioned wrapper that has no box",
+      `<style>.shade::before { content: ""; position: absolute; inset: 0; background: rgba(203, 213, 225, 0.6) }</style><div style="height: 200px"></div><div style="position: relative; z-index: 0; height: 60px; background: #111"><div style="position: relative; display: contents"><div class="shade"></div><p style="position: relative; color: #0b1020" data-expect-webkit="contrast:review">Plans that grow with you</p></div></div>`,
+    ],
+    [
+      "sees the shade drawn inside a positioned wrapper that has no box",
+      `<style>.shade::before { content: ""; position: absolute; inset: 0; background: rgba(51, 65, 85, 0.8) }</style><div style="height: 200px"></div><div style="position: relative; z-index: 0; height: 60px; background: #fff"><div style="position: relative; display: contents"><div class="shade"></div><p style="position: relative; color: #334155" ${CERTAIN}>Plans that grow with you</p></div></div>`,
+    ],
+    [
+      "keeps the order of layers inside a wrapper that has no box",
+      `<div style="position: relative; z-index: 2; display: contents"><p style="position: relative; color: #334155">Plans that grow with you</p></div><div style="position: absolute; z-index: 1; inset: 0; background: #334155"></div>`,
+    ],
   ])("%s", async (_name, html) => {
     document.body.innerHTML = `<style>p { margin: 0; padding: 10px; font: 16px Arial }</style><section style="position: relative; width: 200px; height: 60px; background: #fff">${html}</section>`;
     engine = await audit("aa", [contrast]);

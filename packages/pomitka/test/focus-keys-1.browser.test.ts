@@ -170,6 +170,30 @@ describe("keyboard contracts", () => {
     );
 
     it(
+      "reviews lists that opened in the page or in a floating panel",
+      async () => {
+        const current = await run(
+          `<section>
+          <input id="town" role="combobox" aria-label="town" aria-expanded="false" aria-controls="towns" oninput="this.setAttribute('aria-expanded', 'true'); document.querySelector('#towns').hidden = false" data-expect="escape-close:review">
+          <div id="towns" role="listbox" aria-label="towns" hidden><div role="option" aria-selected="false">kyiv</div></div>
+          <button aria-expanded="true" aria-controls="panel">country</button>
+          <div id="panel" style="position: absolute"><input id="search" role="combobox" aria-label="search" aria-expanded="true" aria-controls="countries" data-expect="escape-close:review">
+          <div id="countries" role="listbox" aria-label="countries"><div role="option" aria-selected="false">ukraine</div></div></div>
+        </section>`,
+          [escapeClose]
+        );
+
+        await press("#town", ["k", "{Escape}"], ESCAPE_MS);
+        await press("#search", ["{Escape}"], ESCAPE_MS);
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+      },
+      LONG
+    );
+
+    it(
       "stays quiet on popups that close, static lists and modal dialogs",
       async () => {
         const current = await run(

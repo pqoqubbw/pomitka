@@ -2925,6 +2925,14 @@ const BLANK_DRAWINGS: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: emptyBox(
+      `<span style="position:relative;display:block">${DARK_TICK}<span style="position:absolute;inset:0;box-shadow:inset 0 2px 4px 0 rgba(0,0,0,.05),inset 0 0 0 10px transparent"></span></span>`
+    ),
+    name: "dark mark under a faint inset shadow (tailwindcss.com)",
+    why: "a shadow this faint does not hide the mark",
+  },
+  {
+    expect: { "#t": "none" },
     html: `<style>.halo::before{content:"";position:absolute;inset:-4px;z-index:-1;background:#eef}.ring::after{content:"";position:absolute;inset:-3px;border:1px solid #eee}</style>${emptyBox(
       `<span class="halo ring" style="position:relative;z-index:0;display:block">${DARK_TICK}<span style="position:absolute;inset:0;background:rgba(0,0,0,.04)"></span></span>`
     )}`,

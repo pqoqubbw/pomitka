@@ -4037,6 +4037,12 @@ const topsOver = (node: Element, ctx: RuleContext): Tops => {
     if (tops.context === null) {
       const s = getComputedStyle(at);
 
+      if (s.display === "contents") {
+        known.set(at, tops);
+
+        continue;
+      }
+
       if (contextual(s)) {
         tops = { context: at, positioned: tops.positioned };
       } else if (tops.positioned === null && s.position !== "static") {

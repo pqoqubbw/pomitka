@@ -46,13 +46,38 @@ const inFlow = (popup: Element, target: Element): boolean => {
   return true;
 };
 
-const comboboxPopup = (target: Element, ctx: LiveContext): Open | null => {
-  if (
-    roleOf(target) !== "combobox" ||
-    attrOf(target, "aria-expanded") !== "true"
-  ) {
+const inOpenPanel = (target: Element, ctx: LiveContext): boolean =>
+  [...DOC.querySelectorAll(ctx.doc, '[aria-expanded="true"]')].some(
+    (el) =>
+      isOpen(el) &&
+      tokensOf(el, "aria-controls").some((id) => {
+        const panel = ctx.byId(el, id);
+
+        return (
+          panel !== null &&
+          panel.contains(target) &&
+          !panel.contains(el) &&
+          !isModal(panel) &&
+          !inFlow(panel, el)
+        );
+      })
+  );
+
+const isCombobox = (el: Element): boolean => roleOf(el) === "combobox";
+
+const isExpanded = (el: Element): boolean =>
+  attrOf(el, "aria-expanded") === "true";
+
+const comboboxPopup = (
+  target: Element,
+  toggled: WeakSet<Element>,
+  ctx: LiveContext
+): Open | null => {
+  if (!isCombobox(target) || !isExpanded(target)) {
     return null;
   }
+
+  const opened = toggled.has(target) || inOpenPanel(target, ctx);
 
   for (const id of [
     ...tokensOf(target, "aria-controls"),
@@ -60,7 +85,12 @@ const comboboxPopup = (target: Element, ctx: LiveContext): Open | null => {
   ]) {
     const popup = ctx.byId(target, id);
 
-    if (popup && isOpen(popup) && !inFlow(popup, target)) {
+    if (
+      popup &&
+      isOpen(popup) &&
+      !popup.contains(target) &&
+      (opened || !inFlow(popup, target))
+    ) {
       return { popup, role: roleOf(popup) || "listbox", trigger: target };
     }
   }
@@ -87,8 +117,12 @@ const triggerOf = (popup: Element, ctx: LiveContext): Element | null => {
   return null;
 };
 
-const openOf = (target: Element, ctx: LiveContext): Open | null => {
-  const combobox = comboboxPopup(target, ctx);
+const openOf = (
+  target: Element,
+  toggled: WeakSet<Element>,
+  ctx: LiveContext
+): Open | null => {
+  const combobox = comboboxPopup(target, toggled, ctx);
 
   if (combobox) {
     return combobox;
@@ -109,6 +143,7 @@ const openOf = (target: Element, ctx: LiveContext): Open | null => {
 
 const watch = (ctx: LiveContext): (() => void) => {
   const pending = new Map<number, Open>();
+  const toggled = new WeakSet<Element>();
 
   const judge = ctx.guard(async (action: Action, open: Open): Promise<void> => {
     const still =
@@ -137,6 +172,10 @@ const watch = (ctx: LiveContext): (() => void) => {
       const { cause } = start;
       const { target } = cause;
 
+      if (target && isCombobox(target) && !isExpanded(target)) {
+        toggled.add(target);
+      }
+
       if (
         cause.type !== "keydown" ||
         cause.key !== "Escape" ||
@@ -149,7 +188,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         return;
       }
 
-      const open = openOf(target, ctx);
+      const open = openOf(target, toggled, ctx);
 
       if (open) {
         pending.set(start.id, open);
@@ -157,6 +196,12 @@ const watch = (ctx: LiveContext): (() => void) => {
     }),
     end: ctx.guard((action: Action): void => {
       const open = pending.get(action.id);
+
+      for (const [el, changed] of action.attributes) {
+        if (changed.has("aria-expanded") && isCombobox(el)) {
+          toggled.add(el);
+        }
+      }
 
       pending.delete(action.id);
 

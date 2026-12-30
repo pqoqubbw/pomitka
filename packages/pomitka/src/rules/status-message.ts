@@ -82,7 +82,8 @@ const floats = (el: Element, target: Element | null): boolean => {
       return !page || lifted;
     }
 
-    shared ||= node.contains(target);
+    shared ||=
+      node.contains(target) && (pointerEvents !== "none" || !fillsWindow(node));
 
     lifted ||=
       position === "absolute" &&

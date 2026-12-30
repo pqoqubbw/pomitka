@@ -141,11 +141,18 @@ describe("live action checks", () => {
         "4 of 5 stars",
       ],
       ["a rating in German", "5", "5 von 5 Sternen", "4 von 5 Sternen"],
+      [
+        "a rating that names its limit apart",
+        "5",
+        "5 stars, out of 5",
+        "4 stars, out of 5",
+      ],
+      ["a rating that starts with a word", "5", "Excellent", "4 of 5"],
     ])(
       "asks about %s",
       async (_name, now, before, after) => {
         const current = await run(
-          `<div id="at" role="slider" tabindex="0" aria-label="at" aria-valuemin="0" aria-valuemax="200" aria-valuenow="${now}" aria-valuetext="${before}" onkeydown="if (event.key === 'ArrowUp') this.setAttribute('aria-valuetext', '${after}')" data-expect="aria-state-sync:review">at</div>`,
+          `<div id="at" role="slider" tabindex="0" aria-label="at" aria-valuemin="0" aria-valuemax="${now === "0" ? 200 : now}" aria-valuenow="${now}" aria-valuetext="${before}" onkeydown="if (event.key === 'ArrowUp') this.setAttribute('aria-valuetext', '${after}')" data-expect="aria-state-sync:review">at</div>`,
           [ariaStateSync]
         );
 

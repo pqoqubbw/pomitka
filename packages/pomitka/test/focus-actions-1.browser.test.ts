@@ -130,7 +130,9 @@ describe("live action checks", () => {
         <div id="toaster" style="position: fixed; inset: 0; pointer-events: none"></div>
         <button id="send" style="position: fixed; top: 400px; left: 0" onclick="const t = document.createElement('div'); t.dataset.expect = 'status-message:review'; t.textContent = 'message sent'; document.querySelector('#toaster').append(t)">Send</button>
         <div style="position: fixed; inset: 0; pointer-events: none"><aside style="pointer-events: auto; position: absolute; top: 460px; left: 0; width: 180px"><button id="layers" onclick="document.querySelector('#panel').innerHTML = '<p>Terrain</p>'">Layers</button><div id="panel"><p>Streets</p></div></aside></div>
-        <div style="position: fixed; inset: 0; pointer-events: none"><button id="pin" style="pointer-events: auto; position: absolute; top: 500px; left: 0" onclick="const t = document.createElement('div'); t.dataset.expect = 'status-message:review'; t.textContent = 'place saved'; document.querySelector('#hud').append(t)">Pin</button><div id="hud"></div></div>`,
+        <div style="position: fixed; inset: 0; pointer-events: none"><button id="pin" style="pointer-events: auto; position: absolute; top: 500px; left: 0" onclick="const t = document.createElement('div'); t.dataset.expect = 'status-message:review'; t.textContent = 'place saved'; document.querySelector('#hud').append(t)">Pin</button><div id="hud"></div></div>
+        <div style="position: fixed; inset: 0; pointer-events: none"><div style="height: 100%"><button id="mark" style="pointer-events: auto; position: absolute; top: 540px; left: 0" onclick="const t = document.createElement('div'); t.dataset.expect = 'status-message:review'; t.textContent = 'place marked'; document.querySelector('#notes').append(t)">Mark</button><div id="notes"></div></div></div>
+        <div style="position: fixed; inset: 0; pointer-events: none"><div style="height: 100%; pointer-events: none"><div style="height: 100%"><aside style="pointer-events: auto; position: absolute; top: 580px; left: 0; width: 180px"><button id="legend" onclick="document.querySelector('#keys').innerHTML = '<p>Rivers</p>'">Legend</button><div id="keys"><p>Roads</p></div></aside></div></div></div>`,
           [statusMessage]
         );
 
@@ -143,6 +145,8 @@ describe("live action checks", () => {
           "#send",
           "#layers",
           "#pin",
+          "#mark",
+          "#legend",
         ]);
 
         await current.flushNow();

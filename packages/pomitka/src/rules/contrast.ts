@@ -181,6 +181,7 @@ import {
   canClip,
   escapeOf,
   holds as holdsFree,
+  holdsAbsolute,
   holdsFixed,
 } from "../core/holds";
 import {
@@ -14230,7 +14231,7 @@ const driftsOut = (owner: Element, ctx: RuleContext): boolean => {
   for (let node: Element | null = owner; node; node = flatParentOf(node)) {
     const { style } = readLayer(node, ctx);
 
-    if (style.position !== "static") {
+    if (holdsAbsolute(style)) {
       return false;
     }
 
