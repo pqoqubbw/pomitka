@@ -86,7 +86,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div id="t" style="display:flex;align-items:center;justify-content:center;width:100px;height:100px;border-radius:50%;background:#0a66c2;color:#fff;font:14px/14px Arial;box-shadow:inset 36px 36px 0 0 rgb(255 255 255/.9),${Array.from({ length: 6 }, () => "inset 0 0 0 1px #fff1").join(",")}">OK</div>`,
+    html: `<div id="t" style="display:flex;align-items:center;justify-content:center;width:100px;height:100px;border-radius:50%;background:#0a66c2;color:#fefefe;font:14px/14px Arial;box-shadow:inset 36px 36px 0 0 rgb(255 255 255/.9),${Array.from({ length: 6 }, () => "inset 0 0 0 1px #fff1").join(",")}">OK</div>`,
     name: "round button whose diagonal inset shadow reaches the label",
     why: "the shadow moves along the diagonal, so on a circle it reaches farther than its x or y offset",
   },
@@ -117,7 +117,7 @@ const CONTRAST: readonly EdgeCase[] = [
   {
     expect: { "#t": "review" },
     html: p(
-      `color:#fff;background:#d63d4d;background-image:none,${NOISE};background-size:auto,100%`
+      `color:#fefefe;background:#d63d4d;background-image:none,${NOISE};background-size:auto,100%`
     ),
     name: "white on red under a noise image",
     why: "the noise darkens and lightens the red around 4.53:1",
@@ -139,7 +139,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="background:#fff;width:420px;height:120px"><div style="width:200px;overflow:hidden;transform:scale(2);transform-origin:0 0"><p style="margin:0;padding-left:120px;font:16px/20px sans-serif"><span id="t" style="color:#fff;text-shadow:0 0 2px #000,0 0 2px #000">Zoom</span></p></div></div>`,
+    html: `<div style="background:#fff;width:420px;height:120px"><div style="width:200px;overflow:hidden;transform:scale(2);transform-origin:0 0"><p style="margin:0;padding-left:120px;font:16px/20px sans-serif"><span id="t" style="color:#fefefe;text-shadow:0 0 2px #000,0 0 2px #000">Zoom</span></p></div></div>`,
     name: "white label with a dark halo on a card zoomed 2x that clips its content",
     why: "the card scales by 2, so its untransformed client box ends at 200px while the label sits near 240px inside the visible card; the halo is on screen and the text needs review, never a verdict that drops the shadow",
   },
@@ -450,7 +450,7 @@ const CONTRAST: readonly EdgeCase[] = [
   {
     expect: { "#t": "review" },
     html: p(
-      "color:#fff;background:linear-gradient(#141414,#3c3c3c);text-shadow:0 0 4px #000,0 0 4px #fff"
+      "color:#fefefe;background:linear-gradient(#141414,#3c3c3c);text-shadow:0 0 4px #000,0 0 4px #fff"
     ),
     name: "white text with a halo in two colors over a dark gradient",
     why: "the gradient alone passes, but a halo in two colors has no single color to mix beside the glyphs; review",
@@ -459,7 +459,7 @@ const CONTRAST: readonly EdgeCase[] = [
     expect: { "#t": "review" },
     html: over(
       `<progress value="100" max="100" style="position:absolute;left:0;top:18px;width:360px;height:24px"></progress>`,
-      "color:#fff",
+      "color:#fefefe",
       "Uploading 100%"
     ),
     name: "white label over a full progress bar on a white page",
@@ -479,7 +479,7 @@ const CONTRAST: readonly EdgeCase[] = [
     expect: { "#t": "review" },
     html: over(
       `<button type="button" tabindex="-1" aria-hidden="true" style="position:absolute;left:0;top:10px;width:360px;height:40px"></button>`,
-      "color:#fff",
+      "color:#fefefe",
       "Label over a plain button"
     ),
     name: "white label over a button with the browser's default look",
@@ -489,7 +489,7 @@ const CONTRAST: readonly EdgeCase[] = [
     expect: { "#t": "review" },
     html: over(
       `<div style="position:absolute;left:20px;top:28px;width:320px;height:4px;outline:14px solid #111"></div>`,
-      "color:#fff",
+      "color:#fefefe",
       "Over a wide outline"
     ),
     name: "white text across the dark outline of an earlier box",
@@ -1040,25 +1040,25 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="position:relative;width:600px;height:200px;background:#fbf3e0"><div style="position:absolute;inset:0"><img alt="" data-src="/a.jpg" style="width:100%;height:100%;opacity:0"></div><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fff">Essay title</h2></div>`,
+    html: `<div style="position:relative;width:600px;height:200px;background:#fbf3e0"><div style="position:absolute;inset:0"><img alt="" data-src="/a.jpg" style="width:100%;height:100%;opacity:0"></div><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fefefe">Essay title</h2></div>`,
     name: "eadem.co heading over a photo that loads on scroll",
     why: "the photo is not there yet, so the page color says nothing about the final look",
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="position:relative;width:600px;height:200px;background:#f7f8fa"><img alt="" lazy-src="/a.jpg" lazy-srcset="/b.jpg 2x" style="width:100%;height:100%;opacity:0"><h2 id="t" style="position:absolute;left:20px;top:20px;margin:0;font:30px Arial;color:#fff">Essay title</h2></div>`,
+    html: `<div style="position:relative;width:600px;height:200px;background:#f7f8fa"><img alt="" lazy-src="/a.jpg" lazy-srcset="/b.jpg 2x" style="width:100%;height:100%;opacity:0"><h2 id="t" style="position:absolute;left:20px;top:20px;margin:0;font:30px Arial;color:#fefefe">Essay title</h2></div>`,
     name: "archiproducts.com heading over a photo whose loader names it in lazy-src",
     why: "loaders keep the address in attributes of their own, with or without data-",
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="position:relative;width:300px;height:200px;background:#f7f7f7"><amp-img src="/vi/0.jpg" style="display:block;height:200px"><img alt="" src="/vi/0.jpg" style="display:none"></amp-img><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
+    html: `<div style="position:relative;width:300px;height:200px;background:#f7f7f7"><amp-img src="/vi/0.jpg" style="display:block;height:200px"><img alt="" src="/vi/0.jpg" style="display:none"></amp-img><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fefefe">Videos</p></div>`,
     name: "caption over an amp-img that has not loaded",
     why: "the photo comes under the text on scroll",
   },
   {
     expect: { "#s": "certain", "#t": "review" },
-    html: `<div style="position:relative;width:300px;height:200px"><picture><source data-srcset="/outerwear.jpg 640w"><lazy-img data-src="/outerwear.jpg?width=1024" style="position:absolute;inset:0;width:100%;height:100%;visibility:hidden"></lazy-img></picture><h3 id="t" style="position:absolute;left:20px;top:20px;margin:0;font:30px Arial;color:#fff">Outerwear Icons</h3></div><div style="position:relative;width:300px;height:200px"><lazy-panel data-src="/panel.html" style="position:absolute;inset:0;width:100%;height:100%;visibility:hidden"></lazy-panel><h3 id="s" style="position:absolute;left:20px;top:20px;margin:0;font:30px Arial;color:#fff">Outerwear Icons</h3></div>`,
+    html: `<div style="position:relative;width:300px;height:200px"><picture><source data-srcset="/outerwear.jpg 640w"><lazy-img data-src="/outerwear.jpg?width=1024" style="position:absolute;inset:0;width:100%;height:100%;visibility:hidden"></lazy-img></picture><h3 id="t" style="position:absolute;left:20px;top:20px;margin:0;font:30px Arial;color:#fefefe">Outerwear Icons</h3></div><div style="position:relative;width:300px;height:200px"><lazy-panel data-src="/panel.html" style="position:absolute;inset:0;width:100%;height:100%;visibility:hidden"></lazy-panel><h3 id="s" style="position:absolute;left:20px;top:20px;margin:0;font:30px Arial;color:#fefefe">Outerwear Icons</h3></div>`,
     name: "laura.ca heading over a photo element that stays hidden until it loads",
     why: "the element names a photo in data-src and shows it on scroll, while a panel that names a page stays empty",
   },
@@ -1075,7 +1075,7 @@ const CONTRAST: readonly EdgeCase[] = [
       "#f": "certain",
       "#t": "review",
     },
-    html: `<div style="position:relative;width:300px;height:200px;background:#fff"><div style="position:absolute;inset:0;opacity:0"><img alt="" src="${MEDIA_PNG}" style="width:300px;height:200px"></div><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Soft blankets</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><div style="position:absolute;left:0;top:120px;opacity:0"><img alt="" src="${MEDIA_PNG}" style="width:300px;height:80px"></div><p id="b" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Soft blankets</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><div style="position:absolute;inset:0;opacity:0"><img alt="" src="${MEDIA_PNG}" style="width:300px;height:200px"></div><p id="f" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff;background:#fff">Soft blankets</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><div style="position:absolute;inset:0;opacity:0"><img alt="" src="${MEDIA_PNG}" style="width:300px;height:200px"></div><p id="a" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#999">Soft blankets</p></div>`,
+    html: `<div style="position:relative;width:300px;height:200px;background:#fff"><div style="position:absolute;inset:0;opacity:0"><img alt="" src="${MEDIA_PNG}" style="width:300px;height:200px"></div><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fefefe">Soft blankets</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><div style="position:absolute;left:0;top:120px;opacity:0"><img alt="" src="${MEDIA_PNG}" style="width:300px;height:80px"></div><p id="b" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fefefe">Soft blankets</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><div style="position:absolute;inset:0;opacity:0"><img alt="" src="${MEDIA_PNG}" style="width:300px;height:200px"></div><p id="f" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fefefe;background:#fff">Soft blankets</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><div style="position:absolute;inset:0;opacity:0"><img alt="" src="${MEDIA_PNG}" style="width:300px;height:200px"></div><p id="a" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#999">Soft blankets</p></div>`,
     name: "thefleececompany.com title over a photo that fades in once it is scrolled to",
     why: "the photo lies under the white words but its wrapper is still see-through; a photo beside the words, a card with its own fill and gray words that fail either way keep their verdict",
   },
@@ -1101,7 +1101,7 @@ const CONTRAST: readonly EdgeCase[] = [
       "#t": "certain",
       "#wide": "review",
     },
-    html: `<div style="position:relative;background:#fff;width:600px;height:140px;display:flex"><div style="position:relative;overflow:hidden;width:200px;height:100px"><img alt="" src="${MEDIA_PNG}" style="position: absolute; top: 0px; left: 0px; width: 600px; height: 300px; opacity: 0;"></div><p id="t" style="${BASE}position:relative;color:#a5a8ac">In stock</p></div><div style="position:relative;background:#fff;width:600px;height:140px;display:flex"><div style="position:relative;width:200px;height:100px"><img alt="" src="${MEDIA_PNG}" style="position: absolute; top: 0px; left: 0px; width: 600px; height: 300px; opacity: 0;"></div><p id="open" style="${BASE}position:relative;color:#a5a8ac">In stock</p></div><div style="position:relative;background:#fff;width:600px;height:140px;display:flex"><div style="position:relative;overflow:hidden;width:200px;height:100px"><div style="opacity: 0;"><img alt="" src="${MEDIA_PNG}" style="position: absolute; top: 0px; left: 0px; width: 600px; height: 300px;"></div></div><p id="slide" style="${BASE}position:relative;color:#fff">In stock</p></div><div style="position:relative;background:#fff;width:600px;height:140px;display:flex"><div style="position:relative;width:200px;height:100px"><div style="opacity: 0;"><img alt="" src="${MEDIA_PNG}" style="position: absolute; top: 0px; left: 0px; width: 600px; height: 300px;"></div></div><p id="wide" style="${BASE}position:relative;color:#fff">In stock</p></div><div style="position:relative;background:#fff;width:600px;height:300px"><div style="position:relative;overflow:hidden;min-height:20px"><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="display:block;width:100%"><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="position:absolute;left:0;top:0;width:600px;height:300px;max-width:none"></div><p id="grow" style="${BASE}position:absolute;left:300px;top:40px;color:#a5a8ac">In stock</p></div>`,
+    html: `<div style="position:relative;background:#fff;width:600px;height:140px;display:flex"><div style="position:relative;overflow:hidden;width:200px;height:100px"><img alt="" src="${MEDIA_PNG}" style="position: absolute; top: 0px; left: 0px; width: 600px; height: 300px; opacity: 0;"></div><p id="t" style="${BASE}position:relative;color:#a5a8ac">In stock</p></div><div style="position:relative;background:#fff;width:600px;height:140px;display:flex"><div style="position:relative;width:200px;height:100px"><img alt="" src="${MEDIA_PNG}" style="position: absolute; top: 0px; left: 0px; width: 600px; height: 300px; opacity: 0;"></div><p id="open" style="${BASE}position:relative;color:#a5a8ac">In stock</p></div><div style="position:relative;background:#fff;width:600px;height:140px;display:flex"><div style="position:relative;overflow:hidden;width:200px;height:100px"><div style="opacity: 0;"><img alt="" src="${MEDIA_PNG}" style="position: absolute; top: 0px; left: 0px; width: 600px; height: 300px;"></div></div><p id="slide" style="${BASE}position:relative;color:#fefefe">In stock</p></div><div style="position:relative;background:#fff;width:600px;height:140px;display:flex"><div style="position:relative;width:200px;height:100px"><div style="opacity: 0;"><img alt="" src="${MEDIA_PNG}" style="position: absolute; top: 0px; left: 0px; width: 600px; height: 300px;"></div></div><p id="wide" style="${BASE}position:relative;color:#fefefe">In stock</p></div><div style="position:relative;background:#fff;width:600px;height:300px"><div style="position:relative;overflow:hidden;min-height:20px"><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="display:block;width:100%"><img alt="" loading="lazy" src="/__pomitka/hold/product-photo" style="position:absolute;left:0;top:0;width:600px;height:300px;max-width:none"></div><p id="grow" style="${BASE}position:absolute;left:300px;top:40px;color:#a5a8ac">In stock</p></div>`,
     name: "appleguyza.co.za product details beside the zoomed photo of a gallery",
     why: "the gallery cuts the see-through zoomed photo off before the words, while an uncut one, or one that has not loaded, may still show under them",
   },
@@ -1119,19 +1119,19 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#g": "certain", "#h": "certain", "#t": "review" },
-    html: `<div style="position:relative;width:300px;height:200px;background:#fff"><video preload="metadata" src="/__pomitka/hold/title-video" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video  style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="g" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video preload="none" src="/__pomitka/hold/hover-video" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="h" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Gold rings</p></div>`,
+    html: `<div style="position:relative;width:300px;height:200px;background:#fff"><video preload="metadata" src="/__pomitka/hold/title-video" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fefefe">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video  style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="g" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fefefe">Gold rings</p></div><div style="position:relative;width:300px;height:200px;background:#fff"><video preload="none" src="/__pomitka/hold/hover-video" style="position:absolute;left:0;top:0;width:300px;height:200px;opacity:0"></video><p id="h" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fefefe">Gold rings</p></div>`,
     name: "mia-bijoux.ca title over a video the page hides until it loads",
     why: "the video shows under the words once it has loaded, while a video without a source never does",
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazyload block" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
+    html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazyload block" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fefefe">Videos</p></div>`,
     name: "mercipourlinfo.fr caption over a loaded photo its lazy loader still hides",
     why: "the loader shows the photo once the card scrolls into view",
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazy not-loaded" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fff">Videos</p></div>`,
+    html: `<div style="position:relative;width:300px;height:200px;background:#fdefe7"><img alt="" class="lazy not-loaded" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'/%3E" style="width:100%;height:100%;opacity:0"><p id="t" style="position:absolute;left:20px;top:20px;margin:0;font:16px/24px Arial;color:#fefefe">Videos</p></div>`,
     name: "caption over a hidden photo whose loader marks it as not loaded",
     why: "the class ends in loaded but says the photo is still to come",
   },
@@ -1155,55 +1155,55 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `${LAZY_PAIRS}<style>.hero{background-image:var(--wpr-bg-1)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    html: `${LAZY_PAIRS}<style>.hero{background-image:var(--wpr-bg-1)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fefefe">What our customers say</h2></section></div>`,
     name: "WP Rocket section whose photo waits in a variable (serveravatar.com)",
     why: "a script on the page holds the picture for a variable that is not set yet",
   },
   {
     expect: { "#t": "review" },
-    html: `${LAZY_PAIRS}<style>.hero{background:var(--wpr-bg-1) no-repeat center/cover}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    html: `${LAZY_PAIRS}<style>.hero{background:var(--wpr-bg-1) no-repeat center/cover}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fefefe">What our customers say</h2></section></div>`,
     name: "WP Rocket section whose photo waits in the background shorthand",
     why: "the script names the same variable",
   },
   {
     expect: { "#t": "certain" },
-    html: `<style>.hero{background:var(--brand)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    html: `<style>.hero{background:var(--brand)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fefefe">What our customers say</h2></section></div>`,
     name: "section whose background color names a variable nobody sets",
     why: "the variable may hold a color, and the page shows none",
   },
   {
     expect: { "#t": "certain" },
-    html: `<style>.hero{background-image:linear-gradient(to right, var(--tw-gradient-stops))}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    html: `<style>.hero{background-image:linear-gradient(to right, var(--tw-gradient-stops))}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fefefe">What our customers say</h2></section></div>`,
     name: "section with a Tailwind gradient class and no stops",
     why: "no script brings a picture, so the section stays bare",
   },
   {
     expect: { "#t": "certain" },
-    html: `<style>:root{--photo:none}.hero{background-image:var(--photo)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">What our customers say</h2></section></div>`,
+    html: `<style>:root{--photo:none}.hero{background-image:var(--photo)}</style><div style="background:#fff"><section class="hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fefefe">What our customers say</h2></section></div>`,
     name: "section whose photo variable says none",
     why: "the variable is set, so no picture is on its way",
   },
   {
     expect: { "#t": "review" },
-    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.hero{background-image:url(/a.jpg)}</style><div style="background:#fff"><section class="e-con hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.hero{background-image:url(/a.jpg)}</style><div style="background:#fff"><section class="e-con hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fefefe">Merge every channel</h2></section></div>`,
     name: "Elementor section whose photo waits for the scroll (cyberbiz.co)",
     why: "the page switches the photo off until the section comes near, so the background is not the final one",
   },
   {
     expect: { "#t": "review" },
-    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.photo{background-image:url(/a.jpg)}</style><div style="background:#fff"><section class="e-con" style="position:relative;padding:40px"><div class="photo" style="position:absolute;inset:0"></div><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.photo{background-image:url(/a.jpg)}</style><div style="background:#fff"><section class="e-con" style="position:relative;padding:40px"><div class="photo" style="position:absolute;inset:0"></div><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fefefe">Merge every channel</h2></section></div>`,
     name: "Elementor slide with its photo in a sibling layer",
     why: "the photo under the text is switched off for now",
   },
   {
     expect: { "#t": "review" },
-    html: `<style>.lazyload{background-image:none!important}</style><div style="background:#fff"><section class="lazyload" style="padding:40px;background-image:url(/a.jpg)"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
+    html: `<style>.lazyload{background-image:none!important}</style><div style="background:#fff"><section class="lazyload" style="padding:40px;background-image:url(/a.jpg)"><h2 id="t" style="margin:0;font:30px Arial;color:#fefefe">Merge every channel</h2></section></div>`,
     name: "inline photo switched off by a lazyload class",
     why: "the photo in the style attribute shows once the class is gone",
   },
   {
     expect: { "#t": "review" },
-    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}</style><div style="background:#fff"><section class="e-con" data-settings='{"background_background":"classic"}' style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}</style><div style="background:#fff"><section class="e-con" data-settings='{"background_background":"classic"}' style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fefefe">Merge every channel</h2></section></div>`,
     name: "Elementor section whose settings name a background that a script adds later",
     why: "the section has no fill yet, but its settings say it gets one",
   },
@@ -1233,7 +1233,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.e-con{--photo:url(/a.jpg)}.hero{background:var(--photo) center/cover}</style><div style="background:#fff"><section class="e-con hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fff">Merge every channel</h2></section></div>`,
+    html: `<style>.e-con:not(.e-lazyloaded),.e-con:not(.e-lazyloaded) *{background-image:none!important}.e-con{--photo:url(/a.jpg)}.hero{background:var(--photo) center/cover}</style><div style="background:#fff"><section class="e-con hero" style="padding:40px"><h2 id="t" style="margin:0;font:30px Arial;color:#fefefe">Merge every channel</h2></section></div>`,
     name: "Elementor section whose photo comes from a variable",
     why: "the variable still holds the photo while the page switches it off",
   },
@@ -1263,13 +1263,13 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div data-bg="/a.jpg" style="width:600px;height:200px;background:#fbf3e0"><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fff">Essay title</h2></div>`,
+    html: `<div data-bg="/a.jpg" style="width:600px;height:200px;background:#fbf3e0"><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fefefe">Essay title</h2></div>`,
     name: "heading in a box whose background image loads on scroll",
     why: "data-bg names a picture the box does not show yet",
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="background:#fff"><div class="shop_lazy" data-background-img-lazy="https://shop.test/img/footer.jpg" style="width:600px;height:200px"><div id="t" style="font:30px Arial;color:#fff">Shop news</div></div></div>`,
+    html: `<div style="background:#fff"><div class="shop_lazy" data-background-img-lazy="https://shop.test/img/footer.jpg" style="width:600px;height:200px"><div id="t" style="font:30px Arial;color:#fefefe">Shop news</div></div></div>`,
     name: "parfumdo.com title in a lazy box that names its background in its own attribute",
     why: "a script puts the photo from the data attribute behind the title",
   },
@@ -1291,7 +1291,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="position:relative;width:600px;height:200px;background:#fff"><picture data-img-src="/match.jpg" data-img-alt="" style="position:absolute;inset:0"></picture><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fff">Next games</h2></div>`,
+    html: `<div style="position:relative;width:600px;height:200px;background:#fff"><picture data-img-src="/match.jpg" data-img-alt="" style="position:absolute;inset:0"></picture><h2 id="t" style="position:relative;margin:0;font:30px Arial;color:#fefefe">Next games</h2></div>`,
     name: "fcbarcelona.es heading over an empty picture a script fills on scroll",
     why: "data-img-src names the photo that will lie under the words",
   },
@@ -1357,7 +1357,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="background:#000;padding:20px"><div style="opacity:.15"><h2 id="t" style="margin:0;font:700 32px/40px Arial;color:#fff;opacity:.38">Hello there</h2><p style="margin:0;font:700 32px/40px Arial;color:#fff">More words here</p></div></div>`,
+    html: `<div style="background:#000;padding:20px"><div style="opacity:.15"><h2 id="t" style="margin:0;font:700 32px/40px Arial;color:#fefefe;opacity:.38">Hello there</h2><p style="margin:0;font:700 32px/40px Arial;color:#fefefe">More words here</p></div></div>`,
     name: "dimmed heading in a block waiting for its scroll reveal",
     why: "the heading passes at its own opacity once the block is shown",
   },
@@ -1399,7 +1399,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="background:#fff"><div class="lazyload" data-bgset="/hero.jpg 800w" style="padding:20px"><p id="t" style="margin:0;font:16px/24px Arial;color:#fff">Latest topics</p></div></div>`,
+    html: `<div style="background:#fff"><div class="lazyload" data-bgset="/hero.jpg 800w" style="padding:20px"><p id="t" style="margin:0;font:16px/24px Arial;color:#fefefe">Latest topics</p></div></div>`,
     name: "white text over a data-bgset photo that has not loaded",
     why: "the photo that will sit under the text is not there yet",
   },
@@ -1417,7 +1417,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="background:#fff;padding:20px"><div style="opacity:.12;background:linear-gradient(#102030,#203040)"><h3 id="t" style="margin:0;font:700 24px Arial;color:#fff">Lessons</h3><b aria-hidden="true">Plans</b></div></div>`,
+    html: `<div style="background:#fff;padding:20px"><div style="opacity:.12;background:linear-gradient(#102030,#203040)"><h3 id="t" style="margin:0;font:700 24px Arial;color:#fefefe">Lessons</h3><b aria-hidden="true">Plans</b></div></div>`,
     name: "nearly invisible card with a gradient fill",
     why: "the card is waiting for its reveal, its own fill is a gradient",
   },
@@ -1453,7 +1453,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="background:#fff"><div class="lazyload" data-src="/hero.jpg" style="padding:20px"><p id="t" style="margin:0;font:16px/24px Arial;color:#fff">Latest topics</p></div></div>`,
+    html: `<div style="background:#fff"><div class="lazyload" data-src="/hero.jpg" style="padding:20px"><p id="t" style="margin:0;font:16px/24px Arial;color:#fefefe">Latest topics</p></div></div>`,
     name: "white text in a lazyload box with data-src",
     why: "the lazy loader will paint the photo behind the text",
   },
@@ -1507,7 +1507,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="background:#fff"><div class="uk-background-cover" data-src="/hero.jpg" uk-img style="padding:20px"><p id="t" style="margin:0;font:16px/24px Arial;color:#fff">Latest topics</p></div></div>`,
+    html: `<div style="background:#fff"><div class="uk-background-cover" data-src="/hero.jpg" uk-img style="padding:20px"><p id="t" style="margin:0;font:16px/24px Arial;color:#fefefe">Latest topics</p></div></div>`,
     name: "UIkit background before its picture loads",
     why: "uk-img paints data-src behind the text",
   },
@@ -1543,13 +1543,13 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="position:relative;isolation:isolate;background:#fff"><div style="position:absolute;inset:0;background:#0b1020"></div><div style="position:relative;background:linear-gradient(rgba(255,255,255,.1),rgba(255,255,255,.03))"><div style="opacity:.1"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fff">See pricing</p></div></div></div>`,
+    html: `<div style="position:relative;isolation:isolate;background:#fff"><div style="position:absolute;inset:0;background:#0b1020"></div><div style="position:relative;background:linear-gradient(rgba(255,255,255,.1),rgba(255,255,255,.03))"><div style="opacity:.1"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fefefe">See pricing</p></div></div></div>`,
     name: "white text on a glass card over a dark sibling before its reveal",
     why: "the dark layer beside the card is the real backdrop",
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="background:#fff"><div style="background:rgba(0,0,0,.45)"><div style="background:rgba(0,0,0,.45)"><div style="opacity:.1"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fff">See pricing</p></div></div></div></div>`,
+    html: `<div style="background:#fff"><div style="background:rgba(0,0,0,.45)"><div style="background:rgba(0,0,0,.45)"><div style="opacity:.1"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fefefe">See pricing</p></div></div></div></div>`,
     name: "white text on two dark tints before its reveal",
     why: "the tints add up to a dark backdrop",
   },
@@ -1567,19 +1567,19 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="background:#fff"><div class="lazy" data-src="https://images.example.com/photo-15222?w=650" style="padding:20px"><p id="t" style="font:16px/24px Arial;margin:0;color:#fff">Latest topics</p></div></div>`,
+    html: `<div style="background:#fff"><div class="lazy" data-src="https://images.example.com/photo-15222?w=650" style="padding:20px"><p id="t" style="font:16px/24px Arial;margin:0;color:#fefefe">Latest topics</p></div></div>`,
     name: "lazy box with a picture address without an extension",
     why: "the lazy loader will paint the picture behind the text",
   },
   {
     expect: { "#t": "certain" },
-    html: `<div style="background:#fff"><div style="background:rgba(0,0,0,.35)"><div style="opacity:.1"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fff">See pricing</p></div></div></div>`,
+    html: `<div style="background:#fff"><div style="background:rgba(0,0,0,.35)"><div style="opacity:.1"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fefefe">See pricing</p></div></div></div>`,
     name: "white text on one light tint before its reveal",
     why: "the tint alone never gets dark enough",
   },
   {
     expect: { "#t": "certain" },
-    html: `<div style="background:#fff"><div style="opacity:.39;transition:opacity .3s;background:rgba(0,0,0,.5)"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fff">See pricing</p></div></div>`,
+    html: `<div style="background:#fff"><div style="opacity:.39;transition:opacity .3s;background:rgba(0,0,0,.5)"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fefefe">See pricing</p></div></div>`,
     name: "white text in a dim block with its own tint",
     why: "the tint of the block gives 3.95 at full strength",
   },
@@ -1627,7 +1627,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="position:relative;isolation:isolate;background:#fff"><div style="position:absolute;inset:0;background:#999"></div><div style="position:relative;opacity:.1;background:rgba(0,0,0,.5)"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fff">See pricing</p></div></div>`,
+    html: `<div style="position:relative;isolation:isolate;background:#fff"><div style="position:absolute;inset:0;background:#999"></div><div style="position:relative;opacity:.1;background:rgba(0,0,0,.5)"><p style="font:16px/24px Arial;margin:0" aria-hidden="true">Our plans</p><p id="t" style="font:16px/24px Arial;margin:0;color:#fefefe">See pricing</p></div></div>`,
     name: "white text in a tinted card over a gray sibling before its reveal",
     why: "the tint over the gray layer gets dark enough",
   },
@@ -1645,37 +1645,37 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
-    html: `<div style="position:relative;width:148px;height:207px;background:#fff"><img alt="" data-src="/book.jpg" width="148" height="207" style="display:block"><div id="t" style="position:absolute;top:0;right:0;padding:2px 6px;border-radius:0 0 0 4px;background:#3ea8ff;color:#fff;font:700 10px/15px Arial">Free</div></div>`,
+    html: `<div style="position:relative;width:148px;height:207px;background:#fff"><img alt="" data-src="/book.jpg" width="148" height="207" style="display:block"><div id="t" style="position:absolute;top:0;right:0;padding:2px 6px;border-radius:0 0 0 4px;background:#3ea8ff;color:#fefefe;font:700 10px/15px Arial">Free</div></div>`,
     name: "zenn.dev price badge with a rounded corner over a cover that has not loaded",
     why: "the letters sit on the badge's own fill, the cover never shows behind them",
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="position:relative;width:148px;height:207px;background:#fff"><img alt="" data-src="/book.jpg" width="148" height="207" style="display:block"><div id="t" style="position:absolute;top:0;right:0;padding:2px 6px;border-radius:0 0 0 4px;color:#fff;font:700 10px/15px Arial">Free</div></div>`,
+    html: `<div style="position:relative;width:148px;height:207px;background:#fff"><img alt="" data-src="/book.jpg" width="148" height="207" style="display:block"><div id="t" style="position:absolute;top:0;right:0;padding:2px 6px;border-radius:0 0 0 4px;color:#fefefe;font:700 10px/15px Arial">Free</div></div>`,
     name: "price without a fill over a cover that has not loaded",
     why: "the cover will sit right behind the letters",
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="position:relative;z-index:0;width:289px;height:200px;background:linear-gradient(to top,rgba(1,23,41,0.4),rgba(1,23,41,0.4)) #fff"><img alt="" data-src="/van.jpg" style="position:absolute;z-index:-1;inset:0;width:100%;height:100%;visibility:hidden"><h2 id="t" style="margin:0;padding:20px;font:16px/24px Arial;color:#fff">Courier and delivery</h2></div>`,
+    html: `<div style="position:relative;z-index:0;width:289px;height:200px;background:linear-gradient(to top,rgba(1,23,41,0.4),rgba(1,23,41,0.4)) #fff"><img alt="" data-src="/van.jpg" style="position:absolute;z-index:-1;inset:0;width:100%;height:100%;visibility:hidden"><h2 id="t" style="margin:0;padding:20px;font:16px/24px Arial;color:#fefefe">Courier and delivery</h2></div>`,
     name: "geotab.com card title over a picture that stays hidden until it loads",
     why: "the script shows the picture under the letters once it has an address",
   },
   {
     expect: { "#t": "certain" },
-    html: `<div style="position:relative;z-index:0;width:289px;height:200px;background:linear-gradient(to top,rgba(1,23,41,0.4),rgba(1,23,41,0.4)) #fff"><img alt="" src="/van.jpg" style="position:absolute;z-index:-1;inset:0;width:100%;height:100%;visibility:hidden"><h2 id="t" style="margin:0;padding:20px;font:16px/24px Arial;color:#fff">Courier and delivery</h2></div>`,
+    html: `<div style="position:relative;z-index:0;width:289px;height:200px;background:linear-gradient(to top,rgba(1,23,41,0.4),rgba(1,23,41,0.4)) #fff"><img alt="" src="/van.jpg" style="position:absolute;z-index:-1;inset:0;width:100%;height:100%;visibility:hidden"><h2 id="t" style="margin:0;padding:20px;font:16px/24px Arial;color:#fefefe">Courier and delivery</h2></div>`,
     name: "card title over a hidden picture that already has its address",
     why: "nothing says that the page will ever show the picture",
   },
   {
     expect: { "#t": "review" },
-    html: `<div style="position:relative;height:200px;background:#fdf3f0"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="position:absolute;inset:0;width:100%;height:100%"><h2 id="t" style="position:relative;margin:0;font:700 36px/40px Arial;color:#fff">The community for developers</h2></div>`,
+    html: `<div style="position:relative;height:200px;background:#fdf3f0"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="position:absolute;inset:0;width:100%;height:100%"><h2 id="t" style="position:relative;margin:0;font:700 36px/40px Arial;color:#fefefe">The community for developers</h2></div>`,
     name: "backtrace.io heading over a picture that is still a stretched one-pixel gif",
     why: "a script puts the real picture there once it comes near the screen",
   },
   {
     expect: { "#t": REPLAYS ? "certain" : "review" },
-    html: `<div style="position:relative;height:200px;background:#fdf3f0"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="position:absolute;left:20px;top:20px;width:1px;height:1px"><h2 id="t" style="position:relative;margin:0;font:700 36px/40px Arial;color:#fff">The community for developers</h2></div>`,
+    html: `<div style="position:relative;height:200px;background:#fdf3f0"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="position:absolute;left:20px;top:20px;width:1px;height:1px"><h2 id="t" style="position:relative;margin:0;font:700 36px/40px Arial;color:#fefefe">The community for developers</h2></div>`,
     name: "heading over a one-pixel tracking gif",
     why: "nothing stretches the pixel, so it stands in for no picture; WebKit has no replay and cannot read the image under the letters",
   },
@@ -1866,6 +1866,12 @@ const CONTRAST: readonly EdgeCase[] = [
     html: `<button id="t" style="color:#fff;background:#60a5fa;border:0;font:16px sans-serif;padding:8px">Continue</button>`,
     name: "white on light blue button",
     why: "#fff on #60a5fa is 2.5:1",
+  },
+  {
+    expect: { "#a": "review", "#b": "review", "#c": "certain" },
+    html: `<style>*,*::before,*::after{box-sizing:border-box}</style><div style="background:#fff;font:16px/24px Arial"><div id="a" style="color:#fff">0</div><p style="margin:0;color:#222">Kick-off <span id="b" style="color:#fff">ISFWEB05</span></p><p id="c" style="margin:0;color:#fdfdfd">Sold out</p></div>`,
+    name: "words in the exact color of the page (aqicn.org, fotball.no)",
+    why: "a spacer or a note for the maintainers hides this way on purpose, so it is a question, while words a shade off are still a failure",
   },
 ];
 
@@ -2095,19 +2101,19 @@ const AAA: readonly EdgeCase[] = [
 const MEDIA: readonly EdgeCase[] = [
   {
     expect: { "#t": REPLAYS ? "none" : "review" },
-    html: `<style>.carousel-item{position:relative;z-index:1}.carousel-item img{display:block;width:600px;height:300px}.mask{position:absolute;inset:0;z-index:999}.caption{position:absolute;top:40px;left:40px;z-index:1000;color:#fff}</style><div class="carousel-item"><picture><img src="${MEDIA_PNG}" alt=""></picture><div class="mask"></div><div class="caption"><h2 id="t" style="font:700 45px/45px sans-serif;margin:0">Vote for the best</h2></div></div>`,
+    html: `<style>.carousel-item{position:relative;z-index:1}.carousel-item img{display:block;width:600px;height:300px}.mask{position:absolute;inset:0;z-index:999}.caption{position:absolute;top:40px;left:40px;z-index:1000;color:#fefefe}</style><div class="carousel-item"><picture><img src="${MEDIA_PNG}" alt=""></picture><div class="mask"></div><div class="caption"><h2 id="t" style="font:700 45px/45px sans-serif;margin:0">Vote for the best</h2></div></div>`,
     name: "privatbank caption over a sibling slide image",
     why: "the styles say nothing about the image under the text and axe says incomplete, while its pixels are dark enough for white text",
   },
   {
     expect: { "#t": "review", "#u": "review" },
-    html: `<style>body{background:#fff}header{position:sticky;top:0;z-index:5}nav{padding:40px}nav a{color:#fff;text-decoration:none;font:14px sans-serif;margin-right:24px}.topper{position:relative;height:500px;margin-top:-120px}.topper figure{position:absolute;inset:0;margin:0;z-index:-1}.topper video{display:block;width:100%;height:100%;object-fit:cover}</style><header><nav><a id="t" href="#news">News</a><a href="#gallery">Gallery</a></nav></header><section class="topper"><figure><video muted playsinline poster="${MEDIA_PNG}"></video></figure><h1 id="u" style="color:#fff;padding:160px 40px 0;margin:0;font:32px sans-serif">Hero</h1></section>`,
+    html: `<style>body{background:#fff}header{position:sticky;top:0;z-index:5}nav{padding:40px}nav a{color:#fefefe;text-decoration:none;font:14px sans-serif;margin-right:24px}.topper{position:relative;height:500px;margin-top:-120px}.topper figure{position:absolute;inset:0;margin:0;z-index:-1}.topper video{display:block;width:100%;height:100%;object-fit:cover}</style><header><nav><a id="t" href="#news">News</a><a href="#gallery">Gallery</a></nav></header><section class="topper"><figure><video muted playsinline poster="${MEDIA_PNG}"></video></figure><h1 id="u" style="color:#fefefe;padding:160px 40px 0;margin:0;font:32px sans-serif">Hero</h1></section>`,
     name: "whitehouse nav over a z-index -1 hero video",
     why: "the video paints behind the body's content but above the canvas",
   },
   {
     expect: { "#t": "review" },
-    html: `<style>body{background:#fff}</style><video muted poster="${MEDIA_PNG}" style="position:fixed;inset:0;width:100%;height:100%;z-index:-1;object-fit:cover"></video><p id="t" style="color:#fff;font:16px sans-serif;margin:40px">Text straight on the body</p>`,
+    html: `<style>body{background:#fff}</style><video muted poster="${MEDIA_PNG}" style="position:fixed;inset:0;width:100%;height:100%;z-index:-1;object-fit:cover"></video><p id="t" style="color:#fefefe;font:16px sans-serif;margin:40px">Text straight on the body</p>`,
     name: "body text over a fixed background video",
     why: "a negative z-index video paints over the body background",
   },
@@ -2131,7 +2137,7 @@ const MEDIA: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: `<style>body{background:#fff;margin:0}</style><div style="position:fixed;left:0;right:0;bottom:0;height:40px;background:#323232"><div style="white-space:nowrap;padding-left:100%;transform:translateX(0)"><a id="t" href="/withdrawal" style="color:#fff;font:15px sans-serif">Withdrawal</a></div></div>`,
+    html: `<style>body{background:#fff;margin:0}</style><div style="position:fixed;left:0;right:0;bottom:0;height:40px;background:#323232"><div style="white-space:nowrap;padding-left:100%;transform:translateX(0)"><a id="t" href="/withdrawal" style="color:#fefefe;font:15px sans-serif">Withdrawal</a></div></div>`,
     name: "white link that waits beside the screen on a moving row of a fixed bar",
     why: "the row can slide into view",
   },
@@ -2202,13 +2208,13 @@ const MEDIA: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: '<div style="position:relative;width:400px;height:120px"><canvas width="400" height="120" style="position:absolute;inset:0"></canvas><p id="t" style="position:relative;color:#fff;margin:0;padding:40px;font:16px sans-serif">Over a canvas</p></div>',
+    html: '<div style="position:relative;width:400px;height:120px"><canvas width="400" height="120" style="position:absolute;inset:0"></canvas><p id="t" style="position:relative;color:#fefefe;margin:0;padding:40px;font:16px sans-serif">Over a canvas</p></div>',
     name: "text over a sibling canvas",
     why: "canvas pixels are unknown",
   },
   {
     expect: { "#t": REPLAYS ? "none" : "review" },
-    html: `<div style="position:relative;width:400px;height:120px"><div style="position:absolute;inset:0;background-image:url(${MEDIA_PNG})"></div><p id="t" style="position:relative;color:#fff;margin:0;padding:40px;font:16px sans-serif">Over a sibling with a background image</p></div>`,
+    html: `<div style="position:relative;width:400px;height:120px"><div style="position:absolute;inset:0;background-image:url(${MEDIA_PNG})"></div><p id="t" style="position:relative;color:#fefefe;margin:0;padding:40px;font:16px sans-serif">Over a sibling with a background image</p></div>`,
     name: "text over a sibling background image",
     why: "the replay reads the tiled navy image, 18:1 under white text; without the replay the image backdrop is unknown",
   },
@@ -2334,7 +2340,7 @@ const MEDIA: readonly EdgeCase[] = [
       "#d": "certain",
       "#e": "certain",
     },
-    html: `<style>.c{position:relative;width:480px;font:20px Arial;color:#fff}.t{position:absolute;left:20px;top:100px;margin:0}</style><div class="c"><p id="a" class="t">A new era</p><div><img loading="lazy" src="data:text/html,x" data-media-pc="/a.jpg" alt="The system" style="width:100%"></div></div><div style="height:200px"></div><div class="c" style="height:300px"><p id="b" class="t">A new era</p><img data-src="/a.jpg" alt="The system" style="width:480px;height:300px"></div><div class="c" style="height:300px"><div style="position:absolute;inset:0"><img data-src="/a.jpg" alt="The system" style="width:100%;height:100%"></div><p id="c" class="t">A new era</p></div><div class="c"><img data-src="/a.jpg" alt="The system" style="width:480px;height:300px"><p id="d" style="color:#ccc">A new era</p></div><div class="c" style="height:300px"><img data-src="/a.jpg" alt="The system" style="width:480px;height:300px"><p id="e" class="t" style="top:0;background:#fff;color:#ccc">Sale</p></div>`,
+    html: `<style>.c{position:relative;width:480px;font:20px Arial;color:#fefefe}.t{position:absolute;left:20px;top:100px;margin:0}</style><div class="c"><p id="a" class="t">A new era</p><div><img loading="lazy" src="data:text/html,x" data-media-pc="/a.jpg" alt="The system" style="width:100%"></div></div><div style="height:200px"></div><div class="c" style="height:300px"><p id="b" class="t">A new era</p><img data-src="/a.jpg" alt="The system" style="width:480px;height:300px"></div><div class="c" style="height:300px"><div style="position:absolute;inset:0"><img data-src="/a.jpg" alt="The system" style="width:100%;height:100%"></div><p id="c" class="t">A new era</p></div><div class="c"><img data-src="/a.jpg" alt="The system" style="width:480px;height:300px"><p id="d" style="color:#ccc">A new era</p></div><div class="c" style="height:300px"><img data-src="/a.jpg" alt="The system" style="width:480px;height:300px"><p id="e" class="t" style="top:0;background:#fff;color:#ccc">Sale</p></div>`,
     name: "hyundai.com title over a photo that a script loads on scroll",
     why: "until then the browser draws the alt text in a small box, and the photo will reach under the title",
   },
@@ -2388,7 +2394,7 @@ const MEDIA: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "none", "#b": "certain", "#c": "review" },
-    html: `<style>.bar{position:sticky;top:0;z-index:9;height:64px;font:16px/24px Arial}.bar::after{content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(rgb(113,44,249),rgba(113,44,249,.95))}.bar a{position:relative;display:inline-block;padding:20px 8px;text-decoration:none}</style><div class="bar"><a id="a" href="/a" style="color:rgba(255,255,255,.85)">Examples</a><a id="b" href="/b" style="color:rgb(180,140,250)">Icons</a><a id="c" href="/c" style="color:#fff;z-index:-2">Blog</a></div>`,
+    html: `<style>.bar{position:sticky;top:0;z-index:9;height:64px;font:16px/24px Arial}.bar::after{content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(rgb(113,44,249),rgba(113,44,249,.95))}.bar a{position:relative;display:inline-block;padding:20px 8px;text-decoration:none}</style><div class="bar"><a id="a" href="/a" style="color:rgba(255,255,255,.85)">Examples</a><a id="b" href="/b" style="color:rgb(180,140,250)">Icons</a><a id="c" href="/c" style="color:#fefefe;z-index:-2">Blog</a></div>`,
     name: "getbootstrap.com links on a bar that paints its gradient through a pseudo-element",
     why: "the gradient covers the whole link, so its tones decide; a link that sinks below it is hidden",
   },

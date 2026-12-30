@@ -630,7 +630,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="background: rgb(255, 255, 255)">
         <header style="position: absolute; top: 0; right: 0; left: 0; z-index: 20; background: rgb(255, 255, 255)">
-          <nav style="padding: 40px 200px"><a style="position: relative; color: rgb(255, 255, 255); font: 500 16px sans-serif" data-expect="contrast:certain">Novera</a></nav>
+          <nav style="padding: 40px 200px"><a style="position: relative; color: rgb(254, 254, 254); font: 500 16px sans-serif" data-expect="contrast:certain">Novera</a></nav>
         </header>
         <main style="position: relative">
           <section style="height: 600px"></section>

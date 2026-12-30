@@ -519,6 +519,9 @@ const SLOT_REASON =
 const UNSEEN_REASON =
   "the text has almost the same color as its background, and a picture may load there once it scrolls into view";
 
+const MATCHED_REASON =
+  "the text has exactly the color of its background, so it may be hidden on purpose or wait for a picture";
+
 const FAINT_REASON = "it is almost faded out, so it may still be fading in";
 
 const WORDS_REASON =
@@ -19730,11 +19733,97 @@ const oncePerCause = (
   return found;
 };
 
+const sinksInto = (
+  el: Element,
+  words: DOMRect,
+  ink: string,
+  ctx: RuleContext
+): boolean => {
+  for (const node of chainOf(el, ctx)) {
+    const { bg, contents, image, insets, look } = readLayer(node, ctx);
+
+    if (
+      !contents &&
+      (image !== null ||
+        insets.length > 0 ||
+        look?.fills.some(({ rect }) => intersects(rect, words)) === true)
+    ) {
+      return false;
+    }
+
+    if (!contents && bg.a > 0) {
+      if (toCss({ ...bg, a: 1 }) !== ink) {
+        return false;
+      }
+
+      if (
+        bg.a === 1 &&
+        (onCanvas(node, ctx) || contains(node.getBoundingClientRect(), words))
+      ) {
+        return true;
+      }
+    }
+  }
+
+  const { color, unknown } = canvasColor(ctx);
+
+  return !unknown && toCss(color) === ink;
+};
+
+const blendsIn = (
+  el: Element,
+  found: Finding,
+  { style, words }: { style: CSSStyleDeclaration; words: DOMRect },
+  ctx: RuleContext
+): boolean => {
+  if (
+    found.tier !== "certain" ||
+    found.data?.ratio !== 1 ||
+    visibleShadow(style.textShadow) ||
+    stroked(style)
+  ) {
+    return false;
+  }
+
+  const ink = parseColor(style.webkitTextFillColor || style.color)?.rgba;
+
+  return (
+    ink !== undefined &&
+    ink.a > 0 &&
+    sinksInto(el, words, toCss({ ...ink, a: 1 }), ctx) &&
+    !mightBeCovered(el, words, ctx)
+  );
+};
+
+const MATCHED = new WeakMap<RuleContext, WeakSet<Element>>();
+
+const matchedIn = (ctx: RuleContext): WeakSet<Element> => {
+  const known = MATCHED.get(ctx) ?? new WeakSet<Element>();
+
+  MATCHED.set(ctx, known);
+
+  return known;
+};
+
 const untilSeen = (
   el: Element,
   found: Finding | null,
   ctx: RuleContext
 ): Finding | null => {
+  const matched = matchedIn(ctx);
+
+  if (
+    found !== null &&
+    blendsIn(el, found, { style: getComputedStyle(el), words: inkBox(el) }, ctx)
+  ) {
+    matched.add(el);
+    wasSeen(el, ctx);
+
+    return { ...found, confirm: true };
+  }
+
+  matched.delete(el);
+
   if (
     found?.tier === "certain" &&
     Number(found.data?.ratio) < UNSEEN_RATIO &&
@@ -19751,7 +19840,7 @@ const untilSeen = (
 };
 
 const confirm = (el: Element, ctx: RuleContext): boolean | string =>
-  wasSeen(el, ctx) || UNSEEN_REASON;
+  matchedIn(ctx).has(el) ? MATCHED_REASON : wasSeen(el, ctx) || UNSEEN_REASON;
 
 const tookBack = (
   el: Element,
@@ -19973,6 +20062,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [SLOT_REASON]: "A picture may still load under it",
   [UNSEEN_REASON]: "A picture may load under it on scroll",
   [FAINT_REASON]: "It is almost faded out",
+  [MATCHED_REASON]: "It has the color of its background",
   [SCHEME_REASON]: "The background follows the color scheme",
   [BEHIND_REASON]: "A backdrop shows through",
   [CROSSED_REASON]: "Another open popover shares its spot",
@@ -20221,9 +20311,11 @@ export {
   DISABLED_MARK,
   FAINT_REASON,
   INACTIVE_CLASS,
+  MATCHED_REASON,
   PAGE_TAGS,
   asReveal,
   barelyThere,
+  blendsIn,
   throughFade,
   throughFaint,
   watchGrounds,

@@ -32,6 +32,7 @@ import {
 } from "../core/el";
 import { reachOfPseudo } from "../core/fills";
 import { escapeOf, holds } from "../core/holds";
+import { hoverPoints } from "../core/hover";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
 import { recheckLater } from "../core/later";
 import { leadingNumber, pixelsOf } from "../core/number";
@@ -238,6 +239,11 @@ const WRAP: Reason = {
 const RUN: Reason = {
   rank: 3,
   text: "it runs straight into the link next to it as one piece of link text, so the inline exception may apply",
+};
+
+const BESIDE_NAMED: Reason = {
+  rank: 4,
+  text: "the element next to it has a role but no tabindex and no pointer cursor, so it may not be a target",
 };
 
 const format = (value: number): string =>
@@ -1129,7 +1135,37 @@ const sameDestination = (t: Entry, other: Entry): boolean => {
   return names.includes("") || names[0] === names[1];
 };
 
-const softOf = (t: Entry, other: Entry, reach: number): Soft => {
+const POINTED = new WeakMap<Element, boolean>();
+
+const pointsAtRest = (el: Element, ctx: RuleContext): boolean => {
+  const points = getComputedStyle(el).cursor === "pointer";
+
+  if (points && POINTED.get(el) === false && hoverPoints(el, ctx)) {
+    return false;
+  }
+
+  POINTED.set(el, points);
+
+  return points;
+};
+
+const onlyNamed = (el: Element, ctx: RuleContext): boolean =>
+  !hasAttrOf(el, "tabindex") &&
+  !hasAttrOf(el, "onclick") &&
+  !pointsAtRest(el, ctx);
+
+const mayIgnoreClicks = (el: Element, ctx: RuleContext): boolean =>
+  !TARGET_TAGS.has(el.localName) &&
+  !matchesOf(el, '[role="option"]') &&
+  onlyNamed(el, ctx) &&
+  closestOf(el, "[aria-activedescendant]") === null;
+
+const softOf = (
+  t: Entry,
+  other: Entry,
+  reach: number,
+  ctx: RuleContext
+): Soft => {
   if (other.el.contains(t.el)) {
     return AROUND;
   }
@@ -1142,7 +1178,11 @@ const softOf = (t: Entry, other: Entry, reach: number): Soft => {
     return WRAP;
   }
 
-  return sameDestination(t, other) ? SAME_PLACE : null;
+  if (sameDestination(t, other)) {
+    return SAME_PLACE;
+  }
+
+  return mayIgnoreClicks(other.el, ctx) ? BESIDE_NAMED : null;
 };
 
 const clipsOf = (t: Entry): Element[] => {
@@ -1386,7 +1426,7 @@ const conflictOf = (
           : NEVER_TOGETHER;
 
       if (together !== NEVER_TOGETHER) {
-        const reason = softOf(t, other, reach);
+        const reason = softOf(t, other, reach, ctx);
 
         if (reason !== null) {
           soft =
@@ -2768,6 +2808,9 @@ const sliderFits = (t: Entry, limit: number): boolean | null => {
 
 const COVER_REASON = "another element might cover it";
 
+const NAMED_REASON =
+  "it has a role but no tabindex and no pointer cursor, so it may not take clicks";
+
 const reviewReason = (
   t: Entry,
   index: Equivalents,
@@ -2778,6 +2821,10 @@ const reviewReason = (
 ): string | null => {
   if (Math.min(t.sw, t.sh) >= limit - BAND) {
     return `the target is within half a pixel of ${limit} px`;
+  }
+
+  if (mayIgnoreClicks(t.el, ctx)) {
+    return NAMED_REASON;
   }
 
   if (looksUnstyled(t.el)) {

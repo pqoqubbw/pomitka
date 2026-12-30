@@ -249,6 +249,19 @@ const UNFINISHED =
 
 const LOGO_WIDTH = 48;
 
+const WORDMARK_SHAPE = 2;
+
+const WORDMARK_STROKES = 4;
+
+const WORDMARK_WEIGHT: Readonly<Record<string, number>> = {
+  image: WORDMARK_STROKES,
+  text: WORDMARK_STROKES,
+  use: WORDMARK_STROKES,
+};
+
+const DRAWN_PARTS =
+  "path, rect, circle, ellipse, line, polyline, polygon, text, image, use";
+
 const STRIP_DEPTH = 6;
 
 const BRANDS =
@@ -3148,7 +3161,70 @@ const inSocialRow = (control: Element): boolean => {
   return false;
 };
 
+const spriteOf = (use: Element): Element | null => {
+  const href = use.getAttribute("href") ?? use.getAttribute("xlink:href") ?? "";
+
+  return href.startsWith("#") && href.length > 1
+    ? use.ownerDocument.querySelector(`#${CSS.escape(href.slice(1))}`)
+    : null;
+};
+
+const strokesOf = (part: Element, depth = 0): number => {
+  if (part.localName === "path") {
+    return part.getAttribute("d")?.match(/m/giu)?.length ?? 0;
+  }
+
+  const target = part.localName === "use" ? spriteOf(part) : null;
+
+  if (target === null || depth > 1) {
+    return WORDMARK_WEIGHT[part.localName] ?? 1;
+  }
+
+  let strokes = 0;
+
+  for (const inner of [target, ...target.querySelectorAll(DRAWN_PARTS)]) {
+    strokes += inner.matches(DRAWN_PARTS) ? strokesOf(inner, depth + 1) : 0;
+  }
+
+  return strokes;
+};
+
+const isWordmark = (control: Element, graphic: Element): boolean => {
+  if (!(
+    control instanceof HTMLAnchorElement && graphic instanceof SVGSVGElement
+  )) {
+    return false;
+  }
+
+  let [bottom, left, right, strokes, top] = [
+    Number.NEGATIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    0,
+    Number.POSITIVE_INFINITY,
+  ];
+
+  for (const part of graphic.querySelectorAll(DRAWN_PARTS)) {
+    const rect = part.getBoundingClientRect();
+
+    if (rect.width > 0 || rect.height > 0) {
+      bottom = Math.max(bottom, rect.bottom);
+      left = Math.min(left, rect.left);
+      right = Math.max(right, rect.right);
+      strokes += strokesOf(part);
+      top = Math.min(top, rect.top);
+    }
+  }
+
+  return (
+    strokes >= WORDMARK_STROKES &&
+    right - left >= LOGO_WIDTH &&
+    right - left >= (bottom - top) * WORDMARK_SHAPE
+  );
+};
+
 const mayBeBrand = (control: Element, graphic: Element): boolean =>
+  isWordmark(control, graphic) ||
   BRANDS.test(accessibleName(control).name) ||
   isOtherSite(control) ||
   tintsBrand(control, graphic) ||

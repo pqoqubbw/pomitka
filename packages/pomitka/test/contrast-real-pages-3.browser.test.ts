@@ -485,7 +485,7 @@ describe("inth.com", () => {
 
   it("a failure does not outlive the backdrop it was measured on", async () => {
     engine = await show(
-      ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; color: #fff; }",
+      ".plan { position: relative; width: 320px; height: 80px; } .plan svg { position: absolute; inset: 0; } .plan p { position: absolute; left: 10px; top: 36px; color: #fefefe; }",
       '<div class="plan"><p>Count the sale</p></div>'
     );
 

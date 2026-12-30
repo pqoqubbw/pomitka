@@ -1049,6 +1049,12 @@ const FIELDS = ["text", "search", "email", "url", "tel", "password", "number"];
 
 const PLACEHOLDER: readonly EdgeCase[] = [
   {
+    expect: { "#a": "review", "#b": "certain" },
+    html: `<style>input { background: #fff; } #a::placeholder { color: #fff; } #b::placeholder { color: #fdfdfd; }</style><input id="a" aria-label="Email" placeholder="you@example.com"><input id="b" aria-label="Email" placeholder="you@example.com">`,
+    name: "placeholder in the exact color of its field",
+    why: "a page can hide a placeholder this way, so it is a question",
+  },
+  {
     expect: Object.fromEntries(FIELDS.map((type) => [`#${type}`, "certain"])),
     html: `<style>.f { background: #fff; } .f::placeholder { color: #aaa; }</style>${FIELDS.map((type) => `<input id="${type}" class="f" type="${type}" aria-label="${type}" placeholder="for example 12">`).join("")}`,
     name: "a pale placeholder in every kind of text field",

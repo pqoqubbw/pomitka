@@ -264,6 +264,17 @@ const SUBTREE_ATTRS = new Set([
 
 const STYLE_ATTRS: ReadonlySet<string> = new Set(["class", "style"]);
 
+const CLICK_ATTRS: ReadonlySet<string> = new Set(["onclick", "tabindex"]);
+
+const startsOrStops = (
+  el: Element,
+  name: string,
+  old: string | null
+): boolean =>
+  (old !== null) !== hasAttrOf(el, name) &&
+  (name === "aria-activedescendant" ||
+    (CLICK_ATTRS.has(name) && hasAttrOf(el, "role")));
+
 const EMBEDS: ReadonlySet<string> = new Set(["iframe", "object"]);
 
 const SKIP = new Set([
@@ -4467,6 +4478,10 @@ const createEngine = (options: EngineOptions): Engine => {
     } else {
       markShallow(el);
       markNameOwners(el);
+
+      if (startsOrStops(el, name, record.oldValue)) {
+        addDamage(el);
+      }
     }
   };
 

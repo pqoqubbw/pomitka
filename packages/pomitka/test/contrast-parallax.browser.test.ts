@@ -17,7 +17,7 @@ const section = (layer: string, text: string, height = 300): string => `
 const words = (ink: string, want: string): string =>
   `<p style="margin: 0; color: ${ink}" ${want}>Learn more</p>`;
 
-const WHITE = "rgb(255, 255, 255)";
+const WHITE = "rgb(254, 254, 254)";
 const DARK = "rgb(17, 17, 17)";
 const REVIEW = 'data-expect="contrast:review"';
 const FAILS = 'data-expect="contrast:certain"';

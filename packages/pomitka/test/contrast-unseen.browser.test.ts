@@ -2,13 +2,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, mismatches } from "./helpers";
 import { settle } from "./settle";
 
 const PHOTO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#123"/></svg>')}`;
 
 const card = (id: string, attrs = ""): string =>
-  `<div ${attrs} style="position: relative; width: 300px; height: 150px"><h2 id="${id}" style="position: relative; margin: 0; padding: 20px; color: #fff; font: 20px/24px Arial">Top 10 beaches</h2></div>`;
+  `<div ${attrs} style="position: relative; width: 300px; height: 150px"><h2 id="${id}" style="position: relative; margin: 0; padding: 20px; color: #fefefe; font: 20px/24px Arial">Top 10 beaches</h2></div>`;
+
+const words = (css: string, want: string): string =>
+  `<p style="margin: 0; ${css}" ${want}>Plans for every team</p>`;
 
 describe("words in the color of the page that nobody has scrolled to yet", () => {
   let engine: Engine | null = null;
@@ -98,10 +101,30 @@ describe("words in the color of the page that nobody has scrolled to yet", () =>
 
   it("fails words in a box that display contents leaves without one", async () => {
     document.body.innerHTML =
-      '<button style="border: 0; background: #fff; color: #fff"><span id="label" style="display: contents">Save it</span></button>';
+      '<button style="border: 0; background: #fff; color: #fefefe"><span id="label" style="display: contents">Save it</span></button>';
 
     engine = await audit("aa", [contrast]);
 
     expect(tiers()).toStrictEqual(["label:certain"]);
+  });
+
+  it("asks about hidden words only when nothing of them shows", async () => {
+    const fails = 'data-expect="contrast:certain"';
+    const asks = 'data-expect="contrast:review"';
+
+    document.body.innerHTML = `<div style="width: 300px; color: #fff; font: 16px/24px Arial">
+      ${words("background: linear-gradient(90deg, #1d4ed8 0 60px, #fff 60px)", `${fails} data-expect-webkit="contrast:review"`)}
+      ${words("background: #fff; text-shadow: 0 0 4px #888", fails)}
+      ${words("background: #fff", asks)}
+      <div style="background: #123">${words("background: #fff; opacity: 0.9", asks)}</div>
+      <div style="background: rgba(255, 255, 255, 0.5)">${words("", asks)}</div>
+      <style>.badge { position: relative; padding: 0 0 20px; background: #fff; } .badge::before { content: ""; position: absolute; right: 0; bottom: 0; width: 8px; height: 8px; background: #d00; }</style>
+      <div class="badge">${words("", asks)}</div>
+      <div style="width: 60px; background: #fff; white-space: nowrap">${words("", asks)}</div>
+    </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });

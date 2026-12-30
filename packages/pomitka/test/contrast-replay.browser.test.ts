@@ -663,7 +663,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     document.body.innerHTML = `<section>
       ${nav("light", WHITE, "overflow: hidden")}
       ${nav("gray", "rgb(90, 90, 90)", "overflow: hidden")}
-      ${nav("held", WHITE, "position: relative; overflow: hidden")}
+      ${nav("held", "rgb(254, 254, 254)", "position: relative; overflow: hidden")}
     </section>`;
 
     await Promise.all(

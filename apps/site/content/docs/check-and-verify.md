@@ -131,6 +131,17 @@ http://localhost:3000/pricing
   hidden with display, visibility or opacity
 ```
 
+## Pages with a cookie banner
+
+`check` opens every page in a fresh browser, so a cookie banner or a welcome dialog may be open. When its backdrop dims the page, pomitka can't measure the text, icons, placeholders and small targets behind it. You get one review finding on the backdrop instead, and the page can exit 0 with failures left behind the banner. With `--all`, the finding says why:
+
+```text title="Output"
+? contrast  text contrast unknown, needs 4.5:1  div  html > body > div:nth-of-type(1)
+  why: this layer dims the page, so text behind it is checked after it closes
+```
+
+To check the whole page, keep the banner closed. Turn it off in development, or pass a session where it was already answered with [`--storage-state`](/docs/pages-behind-a-sign-in). You can also close it in your own tab and run [`pomitka now`](/docs/the-tab-you-have-open).
+
 ## Flags and exit codes
 
 The flags you'll reach for most: `--all` for every tier, `--level aaa`, `--scheme both` for light and dark in one run, `--base` to check another server, and `--json` for scripts. The [command reference](/docs/command-reference#check) lists every flag of [`check`](/docs/command-reference#check) and [`verify`](/docs/command-reference#verify), and `npx pomitka <command> --help` prints them too.

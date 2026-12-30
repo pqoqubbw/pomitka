@@ -845,7 +845,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <style>
         .hc { border-spacing: 0; margin-bottom: 8px; background: rgb(255, 255, 255); color: rgb(55, 65, 81); font: 14px/20px sans-serif; }
         .hc .gone { display: none; }
-        .hc .lit { color: rgb(255, 255, 255); }
+        .hc .lit { color: rgb(254, 254, 254); }
         .hc .blue { background: rgb(29, 78, 216); }
       </style>
       <table class="hc"><colgroup><col><col><col class="blue"></colgroup><tr><td>Seats</td><td class="gone">10</td><td>Alpha</td></tr></table>

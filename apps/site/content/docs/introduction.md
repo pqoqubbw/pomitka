@@ -7,7 +7,7 @@ description: pomitka checks your web app for accessibility problems while you bu
 
 pomitka checks the live page in your browser. Each problem gets a ring around its element and a chip with the measured value or the check's name. It keeps checking as you click, type and scroll, and rechecks only what changed.
 
-Checks run in 4 ms slices, nearest the viewport first, and pause while the page scrolls, so the page keeps its frame rate. No verdict depends on the scroll position: text in a sticky or fixed header is judged where the header rests at scroll 0.
+Checks run in 4 ms slices, nearest the viewport first, and pause while the page scrolls, so the page keeps its frame rate. A failure stays the same wherever you scroll: text in a sticky or fixed header is judged where the header rests at scroll 0. Some answers come later, once a picture has loaded or a dialog has closed. See [Answers that come later](/docs/findings#answers-that-come-later).
 
 Coding agents read findings from the command line, from the tab you have open, and in CI.
 
