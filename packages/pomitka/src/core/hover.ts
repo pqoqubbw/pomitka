@@ -24,8 +24,24 @@ const HOVERABLE =
 
 const SCRIPTED = ["data-hover", "data-hovered", "data-highlighted"] as const;
 
-const hoverEntry = (entry: CssEntry): boolean =>
+const COLORLESS =
+  /^(?:z-index|cursor|will-change|touch-action|pointer-events|(?:-webkit-)?user-select|transition-.+|text-decoration-.+|text-underline-.+)$/u;
+
+type Effect = "color" | "order";
+
+const recolors = ({ style }: CssEntry): boolean =>
+  style === null || [...style].some((name) => !COLORLESS.test(name));
+
+const reorders = ({ style }: CssEntry): boolean =>
+  style !== null && style.zIndex !== "";
+
+const ofHover = (entry: CssEntry): boolean =>
   HOVER.test(entry.selector.replace(NEGATED, ""));
+
+const ENTRIES: Record<Effect, (entry: CssEntry) => boolean> = {
+  color: (entry) => ofHover(entry) && recolors(entry),
+  order: (entry) => ofHover(entry) && reorders(entry),
+};
 
 const liveSelector = (entry: CssEntry): string =>
   entry.selector.replace(PSEUDO_ELEMENT, "");
@@ -59,8 +75,8 @@ const scripted = (el: Element): boolean =>
 const indexOf = (ctx: RuleContext): ReturnType<typeof cssIndexOf> =>
   cssIndexOf(DOC.documentElement(ctx.doc), ctx);
 
-const styledNow = (el: Element, ctx: RuleContext): boolean => {
-  const view = viewOf(indexOf(ctx), "hover", hoverEntry);
+const styledNow = (el: Element, effect: Effect, ctx: RuleContext): boolean => {
+  const view = viewOf(indexOf(ctx), `hover:${effect}`, ENTRIES[effect]);
 
   if (view.size === 0) {
     return false;
@@ -85,22 +101,23 @@ const hoverAny = (doc: Document): boolean => {
     : DOC.querySelector(doc, ":hover") !== null;
 };
 
-const taintOf = (node: Element, ctx: RuleContext): boolean => {
-  const memo = ctx.slice("hover:taint", () => new Map<Element, boolean>());
+const taintOf = (node: Element, effect: Effect, ctx: RuleContext): boolean => {
+  const memo = ctx.slice(`hover:${effect}`, () => new Map<Element, boolean>());
   const known = memo.get(node);
 
   if (known !== undefined) {
     return known;
   }
 
-  const value = scripted(node) || styledNow(node, ctx);
+  const value =
+    (effect === "color" && scripted(node)) || styledNow(node, effect, ctx);
 
   memo.set(node, value);
 
   return value;
 };
 
-const taintedNow = (el: Element, ctx: RuleContext): boolean => {
+const taintedNow = (el: Element, effect: Effect, ctx: RuleContext): boolean => {
   const anything = ctx.slice("hover:any", () => hoverAny(ctx.doc));
 
   if (!anything) {
@@ -119,7 +136,7 @@ const taintedNow = (el: Element, ctx: RuleContext): boolean => {
       return false;
     }
 
-    if (taintOf(node, ctx)) {
+    if (taintOf(node, effect, ctx)) {
       return true;
     }
   }
@@ -127,12 +144,22 @@ const taintedNow = (el: Element, ctx: RuleContext): boolean => {
   return false;
 };
 
-const hoverTainted = (el: Element, ctx: RuleContext): boolean => {
+const hoverChanges = (
+  el: Element,
+  effect: Effect,
+  ctx: RuleContext
+): boolean => {
   try {
-    return taintedNow(el, ctx);
+    return taintedNow(el, effect, ctx);
   } catch {
     return false;
   }
 };
 
-export { hoverTainted };
+const hoverTainted = (el: Element, ctx: RuleContext): boolean =>
+  hoverChanges(el, "color", ctx);
+
+const hoverLifts = (el: Element, ctx: RuleContext): boolean =>
+  hoverChanges(el, "order", ctx);
+
+export { hoverLifts, hoverTainted };

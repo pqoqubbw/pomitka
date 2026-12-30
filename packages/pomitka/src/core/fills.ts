@@ -292,6 +292,37 @@ const cornerInset = (
   return [rx * CORNER, ry * CORNER];
 };
 
+type Edges = { bottom: number; left: number; right: number; top: number };
+
+const clearOfCorners = (
+  rect: DOMRect,
+  style: CSSStyleDeclaration,
+  area: Edges
+): [number, number] => {
+  const [rx, ry] = roundOf(style, rect.width, rect.height);
+
+  if (area.left >= rect.left + rx && area.right <= rect.right - rx) {
+    return [rx, 0];
+  }
+
+  return area.top >= rect.top + ry && area.bottom <= rect.bottom - ry
+    ? [0, ry]
+    : [rx * CORNER, ry * CORNER];
+};
+
+const paintedNear = (
+  rect: DOMRect,
+  style: CSSStyleDeclaration,
+  area: Edges
+): DOMRect | null => {
+  const clip = argsOfList(style.backgroundClip).at(-1) ?? "border-box";
+  const [x, y] = clearOfCorners(rect, style, area);
+
+  return clip === "text"
+    ? null
+    : shrink(boxIn(rect, style, clip), [y, x, y, x]);
+};
+
 const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
   const image = style.backgroundImage;
 
@@ -1300,7 +1331,14 @@ const stretchOf = (scale: string): Shift | null => {
     : null;
 };
 
+const untransformed = (style: CSSStyleDeclaration): boolean =>
+  style.display === "inline";
+
 const ownShift = (style: CSSStyleDeclaration): Shift | null => {
+  if (untransformed(style)) {
+    return IDENTITY;
+  }
+
   const shift = shiftOf(style.transform);
 
   if (style.rotate === "none" && style.scale === "none") {
@@ -1903,7 +1941,7 @@ const translateStays = (
   pseudo: (typeof PSEUDOS)[number],
   row: boolean
 ): boolean => {
-  if (style.translate === "none") {
+  if (style.translate === "none" || untransformed(style)) {
     return true;
   }
 
@@ -7203,6 +7241,7 @@ export {
   parkedBox,
   staysInItem,
   paintedBox,
+  paintedNear,
   paintsBox,
   arriving,
   drawsContent,
@@ -7216,6 +7255,7 @@ export {
   pulsesIn,
   wordless,
   same,
+  scrollsNow,
   SHADOW_SPLIT,
   staysAside,
   sweptPseudo,

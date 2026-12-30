@@ -221,6 +221,53 @@ Every release of pomitka, newest first. The npm package and the Chrome extension
 - `contrast` passes see-through text and layers whose stated colors add up to the needed ratio. It asked about many of them because the screen rounds each blended color.
 - `non-text-contrast` and `placeholder-contrast` wait while a layer dims the page. `contrast` asks once about that layer, also when screen readers skip it, and icons and placeholders get their answer when it closes.
 - `field-boundary` skips the invisible field that lies over the boxes of a one-time code.
+- `contrast` also asks once about a shade that is `position: absolute` and covers the whole page. The dialogs of gluestack.io used to get more than 300 questions each.
+- `contrast` ignores a `transform` on an inline `::before` or `::after`, because browsers don't apply it there. Docusaurus shifts the arrows of its page links that way.
+- `status-message` no longer takes new page content for a toast when the whole page sits in a fixed container. A toast in such a container is still found.
+- `name` fails an icon button without a name that shows up only on hover. Screen readers read it all the time. An empty invisible button still gets a question.
+- `hover-content` no longer blames the main content of a page when its header slides back in.
+- `contrast` checks text again while the pointer is over it when the hover style changes no color, for example only `z-index` or an underline. An accordion header in Bootstrap kept its old answer after a click until the pointer left it.
+- `hidden-focus` and `focus-escape` know the focus guards of PrimeNG and PrimeVue, and `name` skips the empty host that PrimeNG leaves on the page for a closed dialog.
+- `contrast` knows a fade built from several masks that intersect, as Tailwind CSS 4 writes it, and leaves it out when a script lifts it at the ends of the scroll.
+- `non-text-contrast` judges more checkboxes and switches that `::before` draws, such as those of Radix Themes, coss.com and Mantine. It reads the fill, ring, gradient and soft shadow of the pseudo-element, and measures the check mark against that fill.
+- `contrast` no longer asks about table cells because of a thin drawn scrollbar beside them, or because of the next block of the page when the table cuts the cell off. RSuite tables got more than 100 such questions per page.
+- `target` counts a slider as one target with its track, as the note to WCAG 2.5.8 says. A tiny handle in a large color panel is fine, and a handle on a thin track gets a question.
+- `target` asks about small up and down buttons beside a text field with a number keyboard, as it does beside a number field. Typing in the field does the same.
+- `contrast` asks once about code under a fade when a button sits on the fade too. The code previews of tremor.so got about 65 questions each.
+- `non-text-contrast` judges a checkbox, radio button or switch that its only child draws, and passes a radio button or a rating star whose own icon is clear. It asked about each filled star of Ark UI and Chakra UI and each selected radio button of MUI.
+- `contrast` asks fewer questions on pages with photos behind the whole layout: 7 instead of about 1,870 on Headless UI's listbox page. It reads only the part of a sticky or screened photo that can pass behind a text, judges scrolling code by the photos behind its own box, ignores column lines that stay clear of the text, and checks the first row of a table with shared borders.
+- `clipped-text` no longer asks about lists and code editors that a script scrolls, or about text in a scroller inside the clipped box.
+- `hover-content` waits for the next Escape when the first one closed a menu or a dialog. It no longer counts ripples, floating labels, things that appear far from the pointer or menus opened by a press as hover content.
+- `aria-state-sync` accepts a slider with two axes, such as a color area, while its `aria-valuetext` still names `aria-valuenow`.
+- `role-allowed` asks once per table or list when every cell or item has the same unusual role. A React Aria table with 50 rows got 50 questions before.
+- `aria-prohibited` stays quiet about the label of a region without a name, because `container-name` already reports it.
+- Text in a page that scrolls inside its own shell no longer gets a contrast question because of a sticky column beside it.
+- A fixed layer cut by `clip-path: polygon()` counts as cover only where the shape is, and a size container around a fixed layer no longer hides where that layer sits.
+- `aria-allowed` asks once per list, menu or table when every item has the same unsupported attribute set to `false`. The Vuetify docs got a question for each link of their sidebar before.
+- `non-text-contrast` judges an icon on a gradient by every tone the gradient can put under it, as it already did for the edges of controls. Before, such an icon was always a question, and an icon on a button with its own gradient was not checked at all.
+- `clipped-text` skips screen reader only text that has a width of its own.
+- `target` measures a link or button by the area of its `::before` or `::after` when that covers it, as in stretched links. A decorative pseudo-element inside a small button no longer turns the failure into a question.
+- `non-text-contrast` finds the box of a checkbox or radio when it sits several levels deep or takes its border from a separate layer, and says for certain when all of it stays under 3:1. Naive UI and Evergreen controls were questions before. A rating in half steps gets one finding per star.
+- `contrast` measures a fixed layer after its `clip-path`. A chat widget that fills the screen and is cut down to its button in the corner, as on heroui.com, no longer puts a question on the code that scrolls past it.
+- A closed menu parked outside the page gets no contrast questions until it opens. On a phone the Cloudscape docs had about 100 of them.
+- Text in a list that scrolls inside a rounded dialog or drawer is no longer asked about when it stays clear of the rounded corners.
+- Text behind an opaque menu that fills the screen gets no contrast questions while the menu is open and the page cannot scroll. The page is checked again once it closes.
+- Text in a popover or dialog whose only filter is `drop-shadow()` is now judged against that popover's own fill. The contrast check used to ask whether the page behind it could show through.
+- Long code under a "Copy" button is now judged where the reader can scroll it clear of the button. The contrast check used to ask about every line, and still asks about text no scroll can move out from under the button.
+- When a page has two or more pane splitters that take focus, the toolbar name check asks about each one without a name. WAI-ARIA 1.2 advises a name on each, and the shadcn/ui resizable handle ships without one.
+- Text over a page photo is now judged when its box cuts wide content with `overflow-x: hidden` but never scrolls. The contrast check used to ask about each line, for example 18 times in the phone outline on reka-ui.com.
+- Rows of a closed menu that waits above the screen no longer get contrast questions when their hidden part crosses the page.
+- Rings of rows scrolled out of a dialog moved by `transform` are no longer drawn over the page. A half visible row gets a ring around its visible part.
+- A chip that a scrolling list cuts off no longer takes clicks meant for the page next to that list.
+- A button whose icon has shapes with `tabindex="-1"` no longer gets a question about nested interactive content. Motion libraries put that attribute on every line of an animated icon.
+- A label whose `for` points at a hidden input is fine when the same label names a visible group through `aria-labelledby`, as in the Chakra UI date input.
+- `contrast` now asks once about a scrim as faint as 2% when it covers the page and catches every click. On primeng.org a phone menu over a 5% scrim gave 185 questions and now gives 20.
+- `contrast` no longer mixes a photo that has `mix-blend-mode` with the page color under a layer with `isolation: isolate`. Text over such a photo could fail for certain or pass by mistake, and gets a question now.
+- `non-text-contrast` finds the check mark of a checkbox inside a wrapper with `display: contents`. Such a checkbox failed for its pale border before.
+- `contrast` no longer blends layers inside a glass card (`backdrop-filter`) with the page behind the glass. White text on such a card could fail at 1.02:1 while it shows at 5.6:1.
+- `contrast` asks about text under a picture or a solid layer with `mix-blend-mode`. It took such a layer for a cover that hides the text.
+- `escape-close` skips a combobox whose list is always on the page, such as a command menu. There is no popup for Escape to close.
+- `contrast` ignores `position` and `z-index` on a wrapper with `display: contents`, as the browser does. A shade drawn by `::before` inside such a wrapper could make readable text fail for certain or hide a real failure.
 
 ## 0.0.4 (2026-12-26)
 

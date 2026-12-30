@@ -185,6 +185,11 @@ describe("targets", () => {
       "review",
     ],
     [
+      "asks about steppers beside a text field with a number keyboard (rsuitejs.com)",
+      'type="text" inputmode="numeric"',
+      "review",
+    ],
+    [
       "fails steppers beside a number field nobody can type in",
       'type="number" readonly',
       "certain",

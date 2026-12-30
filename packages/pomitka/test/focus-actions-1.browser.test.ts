@@ -115,6 +115,50 @@ describe("live action checks", () => {
     );
 
     it(
+      "tells a toast from new content in a page that sits in a fixed shell",
+      async () => {
+        const current = await run(
+          `<div style="position: fixed; inset: 0; overflow: auto; background: #fff">
+          <button id="tab" onclick="document.querySelector('pre').innerHTML = '<span>import</span> <span>from</span>'">Manual</button>
+          <button id="copy" onclick="const t = document.createElement('div'); t.style.cssText = 'position: fixed; bottom: 0; right: 0'; t.dataset.expect = 'status-message:review'; t.textContent = 'link copied'; this.parentElement.append(t)">Copy</button>
+          <button id="save" onclick="const t = document.createElement('div'); t.style.cssText = 'position: absolute; top: 200px; left: 200px'; t.dataset.expect = 'status-message:review'; t.textContent = 'draft saved'; this.parentElement.append(t)">Save</button>
+          <pre></pre>
+        </div>
+        <section style="position: fixed; top: 300px; left: 0; width: 240px"><button id="apply" onclick="const t = document.createElement('p'); t.dataset.expect = 'status-message:review'; t.textContent = 'coupon applied'; this.parentElement.append(t)">Apply</button></section>
+        <aside style="position: fixed; top: 100px; left: 0"><button id="next" onclick="document.querySelector('#body').innerHTML = '<p>Second chapter</p>'">Next</button></aside>
+        <div style="position: fixed; top: 100px; left: 200px; right: 0; bottom: 0"><h1>Guide</h1><div id="body"></div></div>
+        <div id="toaster" style="position: fixed; inset: 0; pointer-events: none"></div>
+        <button id="send" style="position: fixed; top: 400px; left: 0" onclick="const t = document.createElement('div'); t.dataset.expect = 'status-message:review'; t.textContent = 'message sent'; document.querySelector('#toaster').append(t)">Send</button>
+        <div style="position: fixed; inset: 0; pointer-events: none"><aside style="pointer-events: auto; position: absolute; top: 460px; left: 0; width: 180px"><button id="layers" onclick="document.querySelector('#panel').innerHTML = '<p>Terrain</p>'">Layers</button><div id="panel"><p>Streets</p></div></aside></div>
+        <div style="position: fixed; inset: 0; pointer-events: none"><button id="pin" style="pointer-events: auto; position: absolute; top: 500px; left: 0" onclick="const t = document.createElement('div'); t.dataset.expect = 'status-message:review'; t.textContent = 'place saved'; document.querySelector('#hud').append(t)">Pin</button><div id="hud"></div></div>
+        <div style="position: fixed; inset: 0; pointer-events: none"><div style="height: 100%"><button id="mark" style="pointer-events: auto; position: absolute; top: 540px; left: 0" onclick="const t = document.createElement('div'); t.dataset.expect = 'status-message:review'; t.textContent = 'place marked'; document.querySelector('#notes').append(t)">Mark</button><div id="notes"></div></div></div>
+        <div style="position: fixed; inset: 0; pointer-events: none"><div style="height: 100%; pointer-events: none"><div style="height: 100%"><aside style="pointer-events: auto; position: absolute; top: 580px; left: 0; width: 180px"><button id="legend" onclick="document.querySelector('#keys').innerHTML = '<p>Rivers</p>'">Legend</button><div id="keys"><p>Roads</p></div></aside></div></div></div>`,
+          [statusMessage]
+        );
+
+        await clickAll([
+          "#tab",
+          "#copy",
+          "#save",
+          "#apply",
+          "#next",
+          "#send",
+          "#layers",
+          "#pin",
+          "#mark",
+          "#legend",
+        ]);
+
+        await current.flushNow();
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+      },
+      LONG
+    );
+
+    it(
       "stays quiet on live regions, popups, focus moves and wired errors",
       async () => {
         const current = await run(

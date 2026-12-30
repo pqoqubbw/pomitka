@@ -55,11 +55,40 @@ const isShown = (el: Element): boolean => {
   return rect.width > 1 && rect.height > 1;
 };
 
-const isFixed = (el: Element): boolean => {
+const PAGE = 'main, [role~="main"], h1';
+
+const VIEW_SHARE = 0.9;
+
+const fillsWindow = (el: Element): boolean => {
+  const { height, width } = el.getBoundingClientRect();
+
+  return (
+    width >= window.innerWidth * VIEW_SHARE &&
+    height >= window.innerHeight * VIEW_SHARE
+  );
+};
+
+const floats = (el: Element, target: Element | null): boolean => {
+  let lifted = false;
+  let shared = false;
+
   for (let node: Element | null = el; node; node = parentOf(node)) {
-    if (styleOf(node).position === "fixed") {
-      return true;
+    const { pointerEvents, position } = styleOf(node);
+    const page =
+      node.querySelector(PAGE) !== null ||
+      ((pointerEvents !== "none" || shared) && fillsWindow(node));
+
+    if (position === "fixed") {
+      return !page || lifted;
     }
+
+    shared ||=
+      node.contains(target) && (pointerEvents !== "none" || !fillsWindow(node));
+
+    lifted ||=
+      position === "absolute" &&
+      !page &&
+      (target === null || !node.contains(target));
   }
 
   return false;
@@ -213,7 +242,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
       const inline = area !== null && area.contains(el);
 
-      if (!inline && !isFixed(el)) {
+      if (!inline && !floats(el, target)) {
         continue;
       }
 

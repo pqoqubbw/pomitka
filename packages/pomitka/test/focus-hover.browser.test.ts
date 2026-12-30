@@ -314,6 +314,53 @@ describe("live hover content check", () => {
       .toStrictEqual(["trigger:hover-content:review:hoverable"]);
   });
 
+  it.each([
+    [
+      "a wrapper around a disabled button",
+      '<span id="trigger" style="position: absolute; left: 20px; top: 20px; width: 120px; height: 40px"><button disabled style="pointer-events: none">Save</button></span>',
+    ],
+    [
+      "a hidden question mark",
+      '<span id="trigger" aria-hidden="true" style="position: absolute; left: 20px; top: 20px; width: 120px; height: 40px">?</span>',
+    ],
+  ])("flags a tooltip on %s", async (_name, trigger) => {
+    const current = await run(`${PAGE}${trigger}${LANDING}`);
+
+    tooltipFor(element("#trigger"), {});
+    await userEvent.hover(element("#trigger"));
+    await wait(NOTICED_MS);
+    await userEvent.hover(element("#landing"));
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:certain:hoverable"]);
+  });
+
+  it("asks about a lone picture that closes before the pointer reaches it", async () => {
+    const current = await run(`${PAGE}${TRIGGER}${LANDING}`);
+    const trigger = element("#trigger");
+    const preview = new Image();
+
+    preview.alt = "Preview of the page";
+    preview.style.cssText = TIP_STYLE;
+
+    trigger.addEventListener("pointerenter", () => {
+      document.body.append(preview);
+    });
+
+    trigger.addEventListener("pointerleave", () => {
+      preview.remove();
+    });
+
+    await userEvent.hover(trigger);
+    await wait(NOTICED_MS);
+    await userEvent.hover(element("#landing"));
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:review:hoverable"]);
+  });
+
   it("names the button, not a line of its icon, as what opens the card (ui.nuxt.com)", async () => {
     const icon =
       '<svg width="40" height="40" viewBox="0 0 40 40"><path id="line" tabindex="-1" d="M0 0h40v40H0z"/></svg>';
@@ -381,6 +428,154 @@ describe("live hover content check", () => {
     await expect
       .poll(() => findings(current), POLL)
       .toStrictEqual(["trigger:hover-content:review:dismissible"]);
+  });
+
+  it("waits for the next escape when the first one closes a menu (mui.com)", async () => {
+    const current = await run(
+      `${PAGE}${TRIGGER}<ul id="menu" role="menu" style="position: absolute; left: 300px; top: 0; width: 80px"><li role="menuitem">Edit</li></ul>`
+    );
+
+    tooltipFor(element("#trigger"), { escape: false, hoverable: true });
+
+    document.addEventListener(
+      "keydown",
+      () => {
+        element("#menu").remove();
+      },
+      { once: true }
+    );
+
+    await userEvent.hover(element("#trigger"));
+    await wait(NOTICED_MS);
+    await userEvent.keyboard("{Escape}");
+    await wait(AFTER_DISMISS_MS);
+    await current.flushNow();
+
+    expect(document.querySelector("#menu")).toBeNull();
+    expect(findings(current)).toStrictEqual([]);
+
+    await userEvent.keyboard("{Escape}");
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:review:dismissible"]);
+  });
+
+  it.each([
+    {
+      content: "<span></span>",
+      name: "a ripple without words (material.angular.dev)",
+    },
+    {
+      content: '<label for="trigger">more about this</label>',
+      name: "a floating label (vuetifyjs.com)",
+    },
+    {
+      content:
+        '<img alt="Banner" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">',
+      frame:
+        '<div id="frame" style="position: absolute; left: 20px; top: 62px; width: 60px; height: 40px"></div>',
+      name: "a picture that finishes loading (vuetifyjs.com)",
+      place: "inset: 0; width: 100%; height: 100%",
+    },
+    {
+      content:
+        '<img alt="Banner" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">',
+      frame:
+        '<div id="frame" style="position: absolute; left: 20px; top: 62px; width: 60px; height: 40px; border: 3px solid"></div>',
+      name: "a zoomed picture that finishes loading in a card with a border",
+      place: "inset: 0; width: 100%; height: 100%; transform: scale(1.2)",
+    },
+    {
+      content: "<div>more about this</div>",
+      name: "a row that arrives far away (rsuitejs.com)",
+      place: "left: 300px; top: 300px; width: 90px; height: 40px",
+    },
+    {
+      content: "<div>more about this</div>",
+      name: "words that arrive over a hidden backdrop (gluestack.io)",
+      trigger:
+        '<div id="trigger" aria-hidden="true" tabindex="-1" style="position: absolute; left: 0; top: 0; width: 90px; height: 24px"></div>',
+    },
+    {
+      content: "<div>more about this</div>",
+      name: "words that arrive while the pointer is on a wrapper (mantine.dev)",
+      trigger:
+        '<div id="trigger" style="position: absolute; left: 0; top: 0; width: 300px; height: 24px"><button style="margin-left: 200px">Copy</button></div>',
+    },
+    {
+      content: "<div>more about this</div>",
+      name: "a menu that a press opens (rsuitejs.com)",
+      opens: "pointerdown",
+    },
+  ])(
+    "does not count $name as hover content",
+    async ({
+      content,
+      frame = "",
+      opens = "pointerenter",
+      place = TIP_STYLE,
+      trigger = TRIGGER,
+    }) => {
+      const current = await run(
+        `${PAGE}${trigger}${frame}<p style="position: absolute; left: 300px; top: 300px; margin: 0">far words</p>`
+      );
+
+      element("#trigger").addEventListener(
+        opens,
+        () => {
+          const host = document.createElement("div");
+
+          host.innerHTML = content;
+
+          const shown = host.firstElementChild;
+
+          if (shown !== null) {
+            shown.id = "shown";
+            shown.setAttribute("style", `position: absolute; ${place}`);
+            (document.querySelector("#frame") ?? document.body).append(shown);
+          }
+        },
+        { once: true }
+      );
+
+      await userEvent.hover(element("#trigger"), {
+        position: { x: 10, y: 10 },
+      });
+
+      if (opens === "pointerdown") {
+        await userEvent.click(element("#trigger"));
+      }
+
+      await wait(NOTICED_MS);
+      await userEvent.keyboard("{Escape}");
+      await wait(AFTER_DISMISS_MS);
+      await current.flushNow();
+
+      expect(element("#shown").isConnected).toBe(true);
+      expect(findings(current)).toStrictEqual([]);
+    }
+  );
+
+  it("does not take the main content as the trigger when the header slides back in (mui.com)", async () => {
+    const current = await run(
+      `<div id="main" tabindex="-1" style="height: 400px"><h1>Base concepts</h1>${PAGE}</div>`
+    );
+
+    tooltipFor(element("#main"), {
+      escape: false,
+      hoverable: true,
+      role: "banner",
+    });
+
+    await userEvent.hover(element("#main"));
+    await wait(NOTICED_MS);
+    await userEvent.keyboard("{Escape}");
+    await wait(AFTER_DISMISS_MS);
+    await current.flushNow();
+
+    expect(element("#tip").isConnected).toBe(true);
+    expect(findings(current)).toStrictEqual([]);
   });
 
   it("ignores an escape key that a page script dispatches", async () => {

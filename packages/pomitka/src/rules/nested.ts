@@ -10,6 +10,7 @@ import { attrOf, closestOf, matchesOf } from "../core/el";
 import { VOWEL } from "../core/keywords";
 import { PRESENTATIONAL_CHILDREN } from "../core/presentational";
 import { code, note } from "../core/sheet";
+import { SVG_NS } from "../core/text";
 import type { CardCopy, Evidence, Finding, Issue, Rule } from "../types";
 
 const RULE_ID = "nested";
@@ -42,6 +43,11 @@ const disabledWithin = (inner: Element, outer: Element): boolean => {
   return found !== null && found !== outer && outer.contains(found);
 };
 
+const isDrawing = (el: Element): boolean =>
+  el.namespaceURI === SVG_NS &&
+  el.localName !== "a" &&
+  attrOf(el, "role") === null;
+
 const strengthOf = (inner: Element, outer: Element): Strength | null => {
   if (
     !isRendered(inner) ||
@@ -64,7 +70,7 @@ const strengthOf = (inner: Element, outer: Element): Strength | null => {
   const negative = raw !== null && hasTabIndex(inner) && inner.tabIndex < 0;
 
   if (negative) {
-    return "review";
+    return isDrawing(inner) ? null : "review";
   }
 
   if (matchesOf(inner, NATIVE)) {

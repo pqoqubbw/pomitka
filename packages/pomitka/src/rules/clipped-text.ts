@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import {
+  cutAway,
   describe,
   isAriaHidden,
   isRendered,
@@ -7,7 +8,7 @@ import {
   textOf,
 } from "../core/dom";
 import { closestOf, hasAttrOf, isDocumentNode, parentOf } from "../core/el";
-import { CLIPS } from "../core/keywords";
+import { CLIPS, SCROLLING } from "../core/keywords";
 import { driftOf, roams } from "../core/motion";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
@@ -62,6 +63,11 @@ const GROWS: ReadonlySet<string> = new Set([
 const MOVES: ReadonlySet<string> = new Set(["transform", "translate"]);
 
 const TURNS: ReadonlySet<string> = new Set([...MOVES, "rotate", "scale"]);
+
+const DRAWN_BAR =
+  '[role~="scrollbar" i], [class*="scrollbar" i], [class*="ps__rail" i]';
+
+const FLOATS: ReadonlySet<string> = new Set(["absolute", "sticky"]);
 
 const PICTURE = '[role~="img" i], [role~="image" i]';
 
@@ -154,6 +160,10 @@ const carried = (
   );
 };
 
+const scrolls = (node: Element, style: CSSStyleDeclaration): boolean =>
+  (SCROLLING.has(style.overflowY) && node.scrollHeight > node.clientHeight) ||
+  (SCROLLING.has(style.overflowX) && node.scrollWidth > node.clientWidth);
+
 const ownShift = (node: Element, ctx: RuleContext): Shift | null => {
   const style = getComputedStyle(node);
   const { transform, translate } = style;
@@ -164,6 +174,7 @@ const ownShift = (node: Element, ctx: RuleContext): Shift | null => {
     style.scale !== "none" ||
     style.rotate !== "none" ||
     leadingNumber(style.opacity) === 0 ||
+    scrolls(node, style) ||
     carried(node, style, ctx)
   ) {
     return null;
@@ -276,6 +287,39 @@ const kindOf = (
     : null;
 };
 
+const drawnBar = (el: Element): boolean =>
+  FLOATS.has(getComputedStyle(el).position) &&
+  !NON_SPACE.test(el.textContent ?? "");
+
+const BAR_GAP = 24;
+
+const alike = (one: number, other: number): boolean =>
+  one >= other / 2 && one <= other + SLACK;
+
+const levelWith = (a: DOMRect, b: DOMRect): boolean =>
+  a.top <= b.bottom + BAR_GAP && b.top <= a.bottom + BAR_GAP;
+
+const barsBeside = (el: Element): Element[] => {
+  const box = el.getBoundingClientRect();
+
+  return [...(parentOf(el)?.children ?? [])].filter((near) => {
+    const bar = near.getBoundingClientRect();
+
+    return (
+      near !== el &&
+      levelWith(bar, box) &&
+      (bar.width > bar.height
+        ? alike(bar.width, box.width)
+        : alike(bar.height, box.height))
+    );
+  });
+};
+
+const scrolledByScript = (el: Element): boolean =>
+  [...barsBeside(el), ...el.children].some(
+    (near) => near.matches(DRAWN_BAR) && drawnBar(near)
+  );
+
 const tiny = (el: Element, style: CSSStyleDeclaration): boolean =>
   el.clientWidth < MIN_BOX ||
   el.clientHeight < MIN_BOX ||
@@ -377,6 +421,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     isAriaHidden(el) ||
     closestOf(el, PICTURE) !== null ||
     !isRendered(el) ||
+    cutAway(el) ||
     reachable(el, style, ctx)
   ) {
     return null;
@@ -384,7 +429,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const kind = kindOf(el, style, ctx);
 
-  return kind === null
+  return kind === null || (kind === "cut" && scrolledByScript(el))
     ? null
     : {
         data: { kind, text, where: describe(el) },

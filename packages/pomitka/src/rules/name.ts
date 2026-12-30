@@ -511,6 +511,38 @@ const unnamed = (
     : asked(role, reason);
 };
 
+const isClosedDialog = (
+  el: Element,
+  role: string,
+  ctx: RuleContext
+): boolean => {
+  const { height, width } = el.getBoundingClientRect();
+
+  return (
+    (role === "dialog" || role === "alertdialog") &&
+    height * width === 0 &&
+    el.childElementCount === 0 &&
+    !hasOwnText(el) &&
+    ctx.shadowRootOf(el) === null
+  );
+};
+
+const passedOver = (el: Element, role: string, ctx: RuleContext): boolean =>
+  skipped(el) || isClosedDialog(el, role, ctx);
+
+const showsLater = (el: Element): boolean => {
+  const host = parentOf(el);
+  const { opacity, pointerEvents } = getComputedStyle(el);
+
+  return (
+    Number(opacity) === 0 &&
+    pointerEvents !== "none" &&
+    host !== null &&
+    !isInvisible(host) &&
+    el.querySelector(":scope svg *") !== null
+  );
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
   if (el.localName === "img" && hasAttrOf(el, "usemap")) {
     return imageMapCheck(el);
@@ -531,7 +563,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
     return null;
   }
 
-  if (skipped(el)) {
+  if (passedOver(el, role, ctx)) {
     return null;
   }
 
@@ -548,7 +580,7 @@ const check = (el: Element, ctx: RuleContext): Finding | Finding[] | null => {
       : null;
   }
 
-  if (isInvisible(el)) {
+  if (isInvisible(el) && !showsLater(el)) {
     return OPTIONAL_ROLES.has(role) ? null : asked(role, INVISIBLE_REASON);
   }
 

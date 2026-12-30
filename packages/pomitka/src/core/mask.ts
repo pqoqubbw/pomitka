@@ -1174,6 +1174,21 @@ const spans = (
   );
 };
 
+const clearLayer = (layer: Layer, region: Region, box: DOMRect): boolean => {
+  const [size, whole] =
+    layer.axis === "x" ? [region.w, box.width] : [region.h, box.height];
+
+  return (
+    region.x <= SLACK &&
+    region.y <= SLACK &&
+    region.w >= box.width - SLACK &&
+    region.h >= box.height - SLACK &&
+    opaqueSpans(layer, size).some(
+      ([from, to]) => from <= SLACK && to >= whole - SLACK
+    )
+  );
+};
+
 const scrollFade = (
   style: CSSStyleDeclaration,
   shown: DOMRect,
@@ -1191,11 +1206,9 @@ const scrollFade = (
   const size = axis === "x" ? text.w : text.h;
   const layers = linearLayers(style.maskImage);
 
-  if (
-    layers === null ||
-    !plainMode(style) ||
-    compositeOf(style, layers.length) !== "add"
-  ) {
+  const composite = layers === null ? null : compositeOf(style, layers.length);
+
+  if (layers === null || composite === null || !plainMode(style)) {
     return false;
   }
 
@@ -1212,16 +1225,21 @@ const scrollFade = (
       return false;
     }
 
-    if (layer.stops.every((stop) => stop.alpha === 1)) {
-      continue;
-    }
-
     const region = regionOf(
       cycled(sizes, index, "auto"),
       cycled(positions, index, "0px 0px"),
       cycled(repeats, index, "repeat"),
       box
     );
+
+    if (
+      layer.stops.every((stop) => stop.alpha === 1) ||
+      (composite === "intersect" &&
+        region !== null &&
+        clearLayer(layer, region, box))
+    ) {
+      continue;
+    }
 
     if (
       layer.axis !== axis ||

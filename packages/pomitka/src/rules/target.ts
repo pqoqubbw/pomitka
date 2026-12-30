@@ -29,6 +29,7 @@ import {
   nextSiblingOf,
   parentOf,
 } from "../core/el";
+import { reachOfPseudo } from "../core/fills";
 import { escapeOf, holds } from "../core/holds";
 import { OUT_OF_FLOW, WEB_PROTOCOLS, LAYOUTS } from "../core/keywords";
 import { recheckLater } from "../core/later";
@@ -1893,16 +1894,108 @@ const looksUnstyled = (el: Element): boolean => {
   );
 };
 
-const enlargedByPseudo = (el: Element): boolean =>
-  (["::before", "::after"] as const).some((pseudo) => {
+const cutToClips = (el: Element, area: DOMRect, position: string): Box => {
+  let { bottom, left, right, top } = area;
+  let escape = position;
+
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    const style = getComputedStyle(node);
+
+    if (!holds(escape, style)) {
+      continue;
+    }
+
+    if (SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY)) {
+      break;
+    }
+
+    escape = escapeOf(style);
+
+    if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+      const rect = node.getBoundingClientRect();
+
+      bottom = Math.min(bottom, rect.bottom);
+      left = Math.max(left, rect.left);
+      right = Math.min(right, rect.right);
+      top = Math.max(top, rect.top);
+    }
+  }
+
+  return { h: bottom - top, w: right - left, x: left, y: top };
+};
+
+const UNTURNED = ["clip-path", "filter", "rotate", "scale", "transform"];
+
+const takesClicks = (style: CSSStyleDeclaration): boolean =>
+  style.content !== "none" &&
+  style.content !== "normal" &&
+  style.display !== "none" &&
+  style.position === "absolute" &&
+  style.pointerEvents !== "none";
+
+const pseudoAreas = (el: Element): (Box | null)[] =>
+  (["::before", "::after"] as const).flatMap((pseudo) => {
     const style = getComputedStyle(el, pseudo);
 
-    return (
-      style.content !== "none" &&
-      style.content !== "normal" &&
-      style.position === "absolute"
-    );
+    if (!takesClicks(style)) {
+      return [];
+    }
+
+    const known =
+      style.visibility === "visible" &&
+      !style.zIndex.startsWith("-") &&
+      UNTURNED.every((name) => style.getPropertyValue(name) === "none");
+
+    return [
+      known
+        ? cutToClips(el, reachOfPseudo(el, "absolute", style), "absolute")
+        : null,
+    ];
   });
+
+const holdsArea = (outer: Box, inner: Box): boolean =>
+  outer.x <= inner.x + ROUND &&
+  outer.y <= inner.y + ROUND &&
+  outer.x + outer.w >= inner.x + inner.w - ROUND &&
+  outer.y + outer.h >= inner.y + inner.h - ROUND;
+
+const areaOf = (el: Element): Box => {
+  const { height, width, x, y } = el.getBoundingClientRect();
+
+  return { h: height, w: width, x, y };
+};
+
+const enlargedByPseudo = (el: Element): boolean =>
+  pseudoAreas(el).some((area) => area === null || !holdsArea(areaOf(el), area));
+
+const spreadsOver = (el: Element, limit: number): boolean =>
+  pseudoAreas(el).some(
+    (area) =>
+      area !== null &&
+      Math.min(area.w, area.h) >= limit - ROUND &&
+      holdsArea(area, areaOf(el))
+  );
+
+const leavesRoom = (area: Box, taken: Box, limit: number): boolean => {
+  const right = taken.x + taken.w;
+  const bottom = taken.y + taken.h;
+  const wide = Math.max(taken.x - area.x, area.x + area.w - right);
+  const tall = Math.max(taken.y - area.y, area.y + area.h - bottom);
+  const need = limit - ROUND;
+
+  return (wide >= need && area.h >= need) || (tall >= need && area.w >= need);
+};
+
+const sharesSpread = (t: Entry, other: Entry, limit: number): boolean =>
+  !other.el.contains(t.el) &&
+  !t.el.contains(other.el) &&
+  pseudoAreas(t.el).some(
+    (area) =>
+      area !== null &&
+      [areaOf(other.el), ...pseudoAreas(other.el)].some(
+        (taken) => taken === null || !leavesRoom(area, taken, limit)
+      )
+  );
 
 const mayEnlarge = (el: Element, ctx: RuleContext): boolean =>
   tagOf(el).includes("-") || el.shadowRoot !== null || mayHavePseudos(el, ctx);
@@ -2538,7 +2631,7 @@ const STEPPER_REASON =
   "it may step the number in the field beside it, and typing the number there does the same";
 
 const NUMBER_FIELD =
-  ':is(input[type="number" i], input[role="spinbutton" i]):not([readonly], :disabled)';
+  ':is(input[type="number" i], input[role="spinbutton" i], input[inputmode="numeric" i], input[inputmode="decimal" i], input[aria-valuenow]):not([readonly], :disabled)';
 
 const STEPPER_LEVELS = 3;
 
@@ -2604,6 +2697,48 @@ const stepsNumber = (t: Entry, limit: number): boolean => {
   }
 
   return false;
+};
+
+const SLIDER_REASON =
+  "the track of a slider counts as part of it, so the whole slider may be large enough";
+
+const SLIDER = '[role="slider" i]';
+
+const RAIL_LEVELS = 4;
+
+const RAIL_RATIO = 2;
+
+const railOf = (t: Entry): DOMRect | null => {
+  let holder = t.el.parentElement;
+
+  for (let level = 0; holder !== null && level < RAIL_LEVELS; level += 1) {
+    const rect = holder.getBoundingClientRect();
+
+    if (
+      Math.max(rect.width / t.rect.width, rect.height / t.rect.height) >=
+      RAIL_RATIO
+    ) {
+      return [...holder.querySelectorAll(TARGETS)].every((other) =>
+        other.matches(SLIDER)
+      )
+        ? rect
+        : null;
+    }
+
+    holder = holder.parentElement;
+  }
+
+  return null;
+};
+
+const sliderFits = (t: Entry, limit: number): boolean | null => {
+  if (!t.el.matches(SLIDER) || Math.max(t.sw, t.sh) >= limit) {
+    return null;
+  }
+
+  const rail = railOf(t);
+
+  return rail !== null && Math.min(rail.width, rail.height) >= limit - ROUND;
 };
 
 const COVER_REASON = "another element might cover it";
@@ -2743,6 +2878,17 @@ const presetOf = (t: Entry, size: number): Spec => ({
   preset: under(t, AAA_SIZE) ? "wcag" : "platform",
 });
 
+const spreads = (
+  t: Entry,
+  conflict: Hit | null,
+  limit: number,
+  ctx: RuleContext
+): boolean =>
+  mayHavePseudos(t.el, ctx) &&
+  spreadsOver(t.el, limit) &&
+  clearOf(t, ctx) &&
+  (conflict === null || !sharesSpread(t, conflict.other, limit));
+
 const decide = (
   t: Entry,
   index: Equivalents,
@@ -2787,7 +2933,11 @@ const decide = (
 
   const text = inlineText(t.el, blocks);
 
-  if (text.same >= TEXT_MIN || nativeDefault(t)) {
+  if (
+    text.same >= TEXT_MIN ||
+    nativeDefault(t) ||
+    spreads(t, conflict, limit, ctx)
+  ) {
     return null;
   }
 
@@ -2801,6 +2951,12 @@ const decide = (
 
   if (same === "yes") {
     return null;
+  }
+
+  const fits = sliderFits(t, limit);
+
+  if (fits !== null) {
+    return fits ? null : review(SLIDER_REASON);
   }
 
   if (conflict?.reason === AROUND) {

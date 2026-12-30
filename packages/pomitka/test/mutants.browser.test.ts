@@ -390,10 +390,10 @@ const NON_TEXT_CONTRAST: readonly EdgeCase[] = [
     why: "the right border is the only mark of the selected tab, and it is under 3:1",
   },
   {
-    expect: { "#a": "review" },
+    expect: { "#a": "none" },
     html: '<button id="a" role="checkbox" aria-checked="true" aria-label="A" style="width: 16px; height: 16px; padding: 0; border: 1px solid #ccc; background: #fff"><svg width="14" height="14" viewBox="0 0 14 14" style="display: block; background: #2563eb"><path d="M3 7l3 3 5-6" stroke="#fff" fill="none"></path></svg></button>',
     name: "checked checkbox filled by its svg",
-    why: "the svg may draw the edge the faint border lacks, so a person should look",
+    why: "the white check reaches 5.17:1 on the blue square of the svg, so the box and its state are clear",
   },
   {
     expect: { "#a": "none" },

@@ -3,6 +3,7 @@ import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { flatParentOf, isTextNode } from "./el";
 import { inertFilter } from "./fills";
+import { opaqueGradient } from "./hull";
 import { PSEUDOS } from "./keywords";
 import { leadingNumber } from "./number";
 import { MEDIA, commonOf, paintsBefore, paintsBetween } from "./order";
@@ -129,7 +130,6 @@ const isPlate = (
   rect: DOMRect
 ): boolean =>
   node instanceof HTMLElement &&
-  parseColor(style.backgroundColor)?.rgba.a === 1 &&
   tagOf(node) !== "fieldset" &&
   node.getClientRects().length === 1 &&
   BOXES.has(style.display) &&
@@ -137,6 +137,9 @@ const isPlate = (
   style.backgroundClip === "border-box" &&
   ROUND.has(style.getPropertyValue("corner-shape")) &&
   holdsRect(node, style, rect);
+
+const isFilled = (style: CSSStyleDeclaration): boolean =>
+  parseColor(style.backgroundColor)?.rgba.a === 1;
 
 const union = (rects: readonly DOMRect[], around: number): DOMRect => {
   const left = Math.min(...rects.map((rect) => rect.left)) - around;
@@ -241,7 +244,10 @@ const plateUnder = (drawing: Drawing, rect: DOMRect): Element | null => {
     if (plate === null && !page.has(at)) {
       const held = style.position !== "static";
 
-      if (isPlate(at, style, drawn)) {
+      if (
+        (isFilled(style) || opaqueGradient(style)) &&
+        isPlate(at, style, drawn)
+      ) {
         if (loose && !held) {
           return null;
         }
@@ -289,9 +295,10 @@ const underPlate = (
   plate !== node &&
   !FIELDS.has(tagOf(node)) &&
   style.outlineStyle === "none" &&
-  [...node.childNodes].every(
-    (child) => !isTextNode(child) || (child.nodeValue ?? "").trim() === ""
-  ) &&
+  (getComputedStyle(plate).position !== "static" ||
+    [...node.childNodes].every(
+      (child) => !isTextNode(child) || (child.nodeValue ?? "").trim() === ""
+    )) &&
   ((MEDIA.has(tagOf(node)) && tagOf(node) !== "picture") ||
     PSEUDOS.every(
       (pseudo) => getComputedStyle(node, pseudo).content === "none"
@@ -360,6 +367,7 @@ const floorUnder = (
 
     if (
       style.backgroundImage === "none" &&
+      isFilled(style) &&
       isPlate(el, style, drawn) &&
       (floor === null || paintsBefore(floor.el, el)) &&
       paintsBetween(el, drawing.el, null)

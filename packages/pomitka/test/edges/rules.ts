@@ -1227,6 +1227,18 @@ const LABEL_FOR: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "none" },
+    html: '<label id="a" for="h">Birthday</label><div role="group" aria-labelledby="a"><span role="spinbutton" tabindex="0" aria-label="Month">mm</span></div><input type="hidden" id="h">',
+    name: "label pointing at a hidden input that names a group",
+    why: "the group takes its name from the label (Chakra UI and Ark UI date input)",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<label id="a" for="h">Birthday</label><div role="group" aria-labelledby="a" hidden><input></div><input type="hidden" id="h">',
+    name: "label that names a group nobody sees",
+    why: "the visible field stays without a name",
+  },
+  {
+    expect: { "#a": "none" },
     html: '<label id="a" for="x">Name</label><input id="x">',
     name: "label pointing at an input",
     why: "the ordinary pattern",
@@ -1427,6 +1439,25 @@ const VIEWPORT_FONT: readonly EdgeCase[] = [
 ];
 
 const ROLE_ALLOWED: readonly EdgeCase[] = [
+  {
+    expect: {
+      "#a": "none",
+      "#b": "review",
+      "#c": "none",
+      "#d": "review",
+      "#e": "none",
+      "#f": "review",
+    },
+    html: '<table role="grid"><tr hidden><td id="a" role="cell">x</td></tr><tr><td id="b" role="cell"><table role="grid"><tr><td id="f" role="cell">x</td></tr></table></td><td id="c" role="cell">x</td><td id="d" role="rowheader">x</td></tr><tr><td id="e" role="rowheader">x</td></tr></table>',
+    name: "the same cell role through a grid (react-aria.adobe.com)",
+    why: "one question per role and table is enough, on the first cell people see",
+  },
+  {
+    expect: { "#a": "review", "#b": "none", "#c": "certain", "#d": "certain" },
+    html: '<ul><li id="a" role="menuitem">x</li><li id="b" role="menuitem">x</li></ul><dl><dt id="c" role="button">x</dt><dt id="d" role="button">x</dt></dl>',
+    name: "the same role through a list",
+    why: "one question per list, but every sure failure is reported",
+  },
   {
     expect: { "#a": "certain" },
     html: '<button id="a" role="heading" aria-level="2">x</button>',
@@ -1846,6 +1877,18 @@ const TOOLBAR_NAME: readonly EdgeCase[] = [
     html: '<div id="a" role="toolbar group"><button>B</button></div><div id="b" role="toolbar"><button>I</button></div>',
     name: "fallback list on one toolbar",
     why: "browsers differ in fallback handling, so not certain",
+  },
+  {
+    expect: { "#a": "review", "#b": "none", "#c": "review" },
+    html: '<div id="a" role="separator" tabindex="0" aria-valuenow="50" style="width:8px;height:40px"></div><div id="b" role="separator" tabindex="0" aria-valuenow="50" aria-label="Sidebar width" style="width:8px;height:40px"></div><div id="c" role="separator" tabindex="0" aria-valuenow="50" style="width:8px;height:40px"></div>',
+    name: "splitters of a layout with resizable panes (ui.shadcn.com)",
+    why: "WAI-ARIA 1.2 separator: authors SHOULD provide a name for each focusable separator when there is more than one",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<div id="a" role="separator" tabindex="0" aria-valuenow="50" style="width:8px;height:40px"></div><div id="b" role="separator"></div><hr>',
+    name: "one splitter beside static separators",
+    why: "a static separator is no widget, and one splitter needs no name to tell it apart",
   },
 ];
 

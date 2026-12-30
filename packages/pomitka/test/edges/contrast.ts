@@ -348,6 +348,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "rgb(238 238 236) on the ::before fill stays above 9:1 with every inset shadow on or off",
   },
   {
+    expect: { "#a": "none", "#b": "review" },
+    html: '<style>#a::before, #b::before { content: "←"; padding-right: 4px; background: #fff; transform: translateX(30px); } #b::before { display: inline-block; }</style><div style="padding:20px;background:#fff;color:#176bff;font:700 16px/20px sans-serif"><div id="a">ion-alert</div><div id="b">ion-alert</div></div>',
+    name: "docusaurus pager with a shifted arrow before the page name",
+    why: "a transform moves only the inline-block arrow, an inline one stays beside the words",
+  },
+  {
     expect: { "#t": "none" },
     html: `<div style="background:#111;padding:8px"><button id="t" type="button" style="position:relative;isolation:isolate;display:inline-flex;align-items:center;height:32px;padding:0 10px;border:1px solid transparent;border-radius:8px;background:none;color:rgb(17 17 16);font:14px/20px sans-serif">Copy agent prompt</button><style>#t::before{content:"";pointer-events:none;position:absolute;inset:-1px;z-index:-10;border-radius:inherit;background:rgb(238 238 236);box-shadow:rgba(255,255,255,.95) 0 1px 0 0 inset,rgba(255,255,255,.7) 0 12px 16px -10px inset,rgba(0,0,0,.24) 0 -12px 16px -10px inset,rgba(0,0,0,.4) 0 0 0 1px}</style></div>`,
     name: "raised light button painted by ::before with inset shadows",
@@ -883,10 +889,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "its first letters are on screen",
   },
   {
-    expect: { "#in": "review", "#t": "certain" },
+    expect: { "#in": "certain", "#t": "certain" },
     html: `<div style="background:#fff;padding:20px;height:100vh;box-sizing:border-box"><p id="t" style="margin:0;width:200px;font:16px/24px Arial;color:#bbb">Reports are ready</p><p id="in" style="position:absolute;right:10px;top:calc(100vh - 50px);margin:0;font:16px/24px Arial;color:#bbb">Soon</p></div><div style="position:fixed;inset:0;clip-path:inset(calc(100% - 84px) 0 0 calc(100% - 84px));background:linear-gradient(#111,#eee)"></div>`,
     name: "text under a full-page layer cut to its corner, the heroui.com chat frame",
-    why: "only 84 px of the layer show, so it lies over the corner alone",
+    why: "only 84 px of the layer show, and a widget that small is no cover",
   },
   {
     expect: { "#t": "none" },
@@ -2359,6 +2365,18 @@ const MEDIA: readonly EdgeCase[] = [
     html: `<style>code{padding:2px 8px;font:500 14px/27px Arial}</style><p><code id="a" style="background:#f4f4f5;color:oklab(0.204625 0 0 / 0.6)">class</code></p><p style="background:#f6f7f9"><code id="b" style="background:rgba(255,255,255,.7);color:rgb(35,133,81)">children</code></p><p><code id="c" style="background:#f4f4f5;color:oklab(0.204625 0 0 / 0.597)">class</code></p>`,
     name: "bits-ui.com and blueprintjs.com code whose see-through colors add up to just above the threshold",
     why: "the stated colors give 4.54:1 and 4.52:1, and WCAG compares the stated colors; just below it the painted pixel may still reach it",
+  },
+  {
+    expect: { "#a": "none", "#b": "certain", "#c": "review" },
+    html: `<style>.view{position:relative;width:200px;height:90px;overflow:hidden;font:14px/20px Arial}.cell{position:absolute;left:0;top:10px;width:300px}.low{top:50px}.rows{position:absolute;width:200px;height:45402px;overflow:hidden;box-sizing:border-box;border-bottom:1px solid #f2f2f5}.bar{position:absolute;right:0;top:0;width:10px;height:90px;z-index:1;background:rgba(229,229,234,.4);opacity:.6}.wide{width:60px}</style><div class="view"><div id="a" class="cell" style="color:#343434">Abigayle Heidenreich and company</div><div id="b" class="cell low" style="color:#999">Abigayle Heidenreich and company</div><div class="rows"></div><div class="bar" role="scrollbar" aria-controls="a" aria-valuenow="0"></div></div><div class="view"><div id="c" class="cell" style="color:#343434">Abigayle Heidenreich and company</div><div class="rows"></div><div class="bar wide" role="scrollbar" aria-controls="c" aria-valuenow="0"></div></div>`,
+    name: "rsuitejs.com table cell that ends under a drawn scrollbar",
+    why: "a thin scrollbar only passes over the row, a wide box is a cover",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<style>.table{position:relative;width:340px;height:100px;overflow:hidden;font:14px/20px Arial}.moved{transform:translateY(108px)}.cell{position:absolute;left:180px;width:100px;color:#575757}.next{width:200px;height:60px;border-bottom:3px solid}.next div{width:320px;height:40px;background:#fff}</style><div class="table"><div class="moved"><div id="a" class="cell">Kshlerin Port</div></div></div><div class="next"><div></div></div><div class="table"><div class="moved"><div id="b" class="cell">Kshlerin Port</div></div></div><div class="next" style="overflow:hidden"><div></div></div>`,
+    name: "rsuitejs.com table cells below the cut of the table, where the next block of the page lies",
+    why: "nothing outside the table can cover a cell that only shows inside it",
   },
   {
     expect: { "#t": "certain" },

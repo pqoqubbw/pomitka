@@ -17,6 +17,9 @@ import {
 } from "./focus-actions";
 import { mismatches } from "./helpers";
 
+const slider = (id: string, next: string): string =>
+  `<div id="${id}" role="slider" tabindex="0" aria-label="saturation and brightness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="72.5" aria-valuetext="saturation 72.5, brightness 92" onkeydown="if (event.key === 'ArrowUp') this.setAttribute('aria-valuetext', '${next}')">72</div>`;
+
 describe("live action checks", () => {
   useActionPage();
 
@@ -90,6 +93,71 @@ describe("live action checks", () => {
         await acted();
         element("#page").focus();
         await userEvent.keyboard("{PageDown}");
+        await acted();
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+      },
+      LONG
+    );
+
+    it(
+      "accepts a slider with two axes whose text still names the value (ark-ui.com)",
+      async () => {
+        const current = await run(
+          `<section>${slider("area", "saturation 72.5, brightness 93")}${slider("stuck", "saturation 73.5, brightness 92").replace("role=", 'data-expect="aria-state-sync:review" role=')}${slider("pure", "saturation 100, brightness 99").replace('now="72.5"', 'now="100"').replace("saturation 72.5, brightness 92", "saturation 100, brightness 100")}</section>`,
+          [ariaStateSync]
+        );
+
+        element("#area").focus();
+        await userEvent.keyboard("{ArrowUp}");
+        await acted();
+        element("#stuck").focus();
+        await userEvent.keyboard("{ArrowUp}");
+        await acted();
+        element("#pure").focus();
+        await userEvent.keyboard("{ArrowUp}");
+        await acted();
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+      },
+      LONG
+    );
+
+    it.each([
+      [
+        "a player whose minutes hold the same number",
+        "0",
+        "0:00 of 3:20",
+        "0:05 of 3:20",
+      ],
+      [
+        "a rating whose limit is the same number",
+        "5",
+        "5 of 5 stars",
+        "4 of 5 stars",
+      ],
+      ["a rating in German", "5", "5 von 5 Sternen", "4 von 5 Sternen"],
+      [
+        "a rating that names its limit apart",
+        "5",
+        "5 stars, out of 5",
+        "4 stars, out of 5",
+      ],
+      ["a rating that starts with a word", "5", "Excellent", "4 of 5"],
+    ])(
+      "asks about %s",
+      async (_name, now, before, after) => {
+        const current = await run(
+          `<div id="at" role="slider" tabindex="0" aria-label="at" aria-valuemin="0" aria-valuemax="${now === "0" ? 200 : now}" aria-valuenow="${now}" aria-valuetext="${before}" onkeydown="if (event.key === 'ArrowUp') this.setAttribute('aria-valuetext', '${after}')" data-expect="aria-state-sync:review">at</div>`,
+          [ariaStateSync]
+        );
+
+        element("#at").focus();
+        await userEvent.keyboard("{ArrowUp}");
         await acted();
 
         await expect

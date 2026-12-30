@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, REPLAYS } from "./helpers";
 
 const CODE = "rgb(247, 247, 247)";
 
@@ -152,6 +152,20 @@ describe("contrast under a sheet that fades text out", () => {
     });
 
     await expect(asked(found, 1)).resolves.toHaveLength(1);
+  });
+
+  it("tremor.so code that scrolls under a gradient with a glass button on it asks once", async () => {
+    const found = await check(`
+      <div style="position: relative; height: 104px">
+        <div style="height: 104px; overflow-y: auto; background: ${CODE}">${listing(20)}</div>
+        <div style="position: absolute; inset: 0; background: linear-gradient(transparent, ${CODE})"></div>
+        <button style="position: absolute; inset: auto auto 16px 0; width: 240px; border: 0; background: rgba(0, 0, 0, 0.04); backdrop-filter: blur(2px); color: rgb(17, 17, 17)">Show code</button>
+      </div>`);
+
+    await expect(asked(found, REPLAYS ? 1 : 2)).resolves.toStrictEqual([
+      "review const",
+      ...(REPLAYS ? [] : ["review Show code"]),
+    ]);
   });
 
   it.each([

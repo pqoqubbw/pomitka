@@ -687,13 +687,13 @@ const SWITCHES: readonly EdgeCase[] = [
     why: "neither the track nor the nested thumb reaches 3:1, and the thumb is no brighter against the page",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "none" },
     html: page(
       `<span role="checkbox" id="t" aria-checked="false" aria-label="A" style="display:inline-flex;width:20px;height:20px"><span style="display:flex;width:20px;height:20px;padding:4px;box-sizing:border-box;background:rgb(17, 17, 17)"><span style="display:block;width:12px;height:12px;background:rgb(252, 252, 252)"></span></span></span>`,
       "rgb(25, 25, 25)"
     ),
     name: "checkbox with a faint box and a bright square nested inside",
-    why: "only a switch is judged by a thumb inside its track; a checkbox needs its own edge, review",
+    why: "the only child draws the whole box, and the square in it is 18:1",
   },
   {
     expect: { "#t": "review" },
@@ -885,12 +885,20 @@ const SWITCHES: readonly EdgeCase[] = [
     why: "gray-200 track 1.24:1 on white, the pseudo-element thumb's gray-300 border 1.19:1 on the track",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: flowbite(
       `${FLOWBITE_THUMB};background-image:linear-gradient(#fff,#9ca3af)`
     ),
-    name: "tailwind toggle whose pseudo-element thumb has a gradient",
-    why: "the gradient's darker end is not read, review",
+    name: "tailwind toggle whose pseudo-element thumb has a pale gradient",
+    why: "the darkest tone of the gradient is 2.05:1 on the track and 2.54:1 on the page",
+  },
+  {
+    expect: { "#t": "review" },
+    html: flowbite(
+      `${FLOWBITE_THUMB};background-image:linear-gradient(#fff,#6b7280)`
+    ),
+    name: "tailwind toggle whose pseudo-element thumb has a gradient to a dark end",
+    why: "the darker end is 4.83:1 on the page and may show the thumb",
   },
 ];
 
@@ -1071,12 +1079,36 @@ const ICONS: readonly EdgeCase[] = [
     why: "the button clips the parked arrow away entirely, so no icon is on the page to measure",
   },
   {
-    expect: { "#t": "none" },
+    expect: { "#t": "certain" },
     html: iconButton(
       "color:#ddd;background-image:linear-gradient(#fff,#fafafa)"
     ),
-    name: "icon on a button with a gradient background",
-    why: "an image background is not measured",
+    name: "faint icon on a button with a gradient background",
+    why: "the icon stays under 1.4:1 on every tone of the gradient",
+  },
+  {
+    expect: { "#t": "none" },
+    html: iconButton(
+      "color:#fff;background-image:linear-gradient(#1d4ed8,#6d28d9)"
+    ),
+    name: "clear icon on a button with a gradient background",
+    why: "white holds 3:1 on every tone of the gradient",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "color:#fff;background-image:linear-gradient(90deg,#1d4ed8,#fff)"
+    ),
+    name: "icon on a button whose gradient runs from dark to white",
+    why: "the icon is clear on one end and gone on the other",
+  },
+  {
+    expect: { "#t": "none" },
+    html: iconButton(
+      "color:#ddd;background:linear-gradient(#000,#000) no-repeat 50% 50% / 16px 2px"
+    ),
+    name: "icon button that draws a bar with a gradient",
+    why: "the bar may be the icon people see",
   },
   {
     expect: { "#t": "certain" },
@@ -1356,12 +1388,36 @@ const ICONS: readonly EdgeCase[] = [
     why: "a filter changes the painted color, review",
   },
   {
+    expect: { "#t": "certain" },
+    html: page(
+      `<div style="background-image:linear-gradient(45deg,#228be6,#22b8cf);padding:8px"><button type="button" id="t" aria-label="Close banner" style="${ICON_BUTTON}color:#fff;background:rgba(255,255,255,.2)">${STROKE}</button></div>`
+    ),
+    name: "close icon on a gradient banner (mantine.dev)",
+    why: "white reaches 2.7:1 at most on the tones of the gradient under a 20% white fill",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<p style="margin:0;height:60px;background:#fff">Text under the banner</p><div style="position:fixed;inset:0 0 auto;background-image:linear-gradient(45deg,#228be6,#22b8cf);padding:8px"><button type="button" id="t" aria-label="Close banner" style="${ICON_BUTTON}color:#fff;background:rgba(255,255,255,.2)">${STROKE}</button></div>`
+    ),
+    name: "close icon on a fixed gradient banner over the page",
+    why: "the gradient is opaque, so the page under it never shows",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<div style="background-image:linear-gradient(45deg,#1e3a8a,#5b21b6);padding:8px"><button type="button" id="t" aria-label="Close banner" style="${ICON_BUTTON}color:#fff;background:none">${STROKE}</button></div>`
+    ),
+    name: "close icon on a dark gradient banner",
+    why: "white holds 3:1 on every tone",
+  },
+  {
     expect: { "#t": "review" },
     html: page(
-      `<div style="background-image:linear-gradient(#fff,#f5f5f5);padding:8px"><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc">${STROKE}</button></div>`
+      `<div style="background-image:linear-gradient(90deg,#1e3a8a,#fff 60px);padding:8px"><button type="button" id="t" aria-label="Close banner" style="${ICON_BUTTON}color:#fff;background:none">${STROKE}</button></div>`
     ),
-    name: "icon button on a gradient section",
-    why: "image background behind the icon, review",
+    name: "close icon where the banner's gradient turns white",
+    why: "the icon crosses tones on both sides of 3:1",
   },
   {
     expect: { "#t": "review" },
@@ -2082,6 +2138,24 @@ const pseudoBox = (before: string, after = "content:none", own = ""): string =>
     `<style>#t{position:relative;display:block;width:20px;height:20px;${own}}#t::before{content:"";position:absolute;inset:0;${before}}#t::after{${after}}</style><span role="checkbox" id="t" tabindex="0" aria-checked="false" aria-label="Pack"></span>`
   );
 
+const CHECK =
+  '<svg width="9" height="9" viewBox="0 0 9 9" fill="#fff" style="position:absolute"><path d="M8 1 4 8 1 5l1-1 2 2 3-6z"></path></svg>';
+
+const flowBox = (before: string, inside = ""): string =>
+  page(
+    `<style>#t{all:unset;display:flex;align-items:center;justify-content:center;position:relative;width:16px;height:20px}#t::before{content:"";display:block;width:16px;height:16px;border-radius:4px;${before}}</style><button role="checkbox" id="t" aria-checked="${String(inside !== "")}" aria-label="Pack">${inside}</button>`
+  );
+
+const dottedSwitch = (dot: string): string =>
+  page(
+    `<style>#t{all:unset;display:block;position:relative;width:38px;height:20px;border-radius:32px;background:#dee2e6}#t span{position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff}#t span::before{content:"";position:absolute;inset:0;background:radial-gradient(closest-side, ${dot} calc(40% - .5px), transparent calc(40% + .5px))}</style><button role="switch" id="t" aria-checked="false" aria-label="Pack"><span></span></button>`
+  );
+
+const slidSwitch = (place: string, start = "#3e63dd 40%"): string =>
+  page(
+    `<style>#t{all:unset;display:inline-flex;align-items:center;position:relative;height:20px}#t::before{content:"";display:block;width:35px;height:20px;border-radius:9999px;background:linear-gradient(to right, ${start}, rgba(0,0,0,0) 60%) ${place} / 90px 100% no-repeat rgba(0,0,51,.06);box-shadow:inset 0 0 0 1px rgba(0,9,50,.12)}#t span{position:absolute;left:1px;width:18px;height:18px;border-radius:50%;background:#fff}</style><button role="switch" id="t" aria-checked="${String(place === "0%")}" aria-label="Pack"><span></span></button>`
+  );
+
 const DRAWN_BOXES: readonly EdgeCase[] = [
   {
     expect: { "#t": "certain" },
@@ -2135,11 +2209,196 @@ const DRAWN_BOXES: readonly EdgeCase[] = [
     name: "a border image on the box",
     why: "the image paints over the border color",
   },
+  {
+    expect: { "#t": "certain" },
+    html: pseudoBox(
+      "inset:0;box-shadow:0 1px rgba(0,0,0,.04)",
+      "content:none",
+      "border:1px solid #e5e5e5;background:#fff;"
+    ),
+    name: "coss.com checkbox whose pseudo-element only adds a soft shadow",
+    why: "the border is 1.25:1 and the shadow is fainter still",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `${pseudoBox("inset:0", "content:none", "border:1px solid #e5e5e5;background:#fff;")}<style>.g::before,.g::after{content:"";position:absolute;top:0;bottom:0;width:1px;background:#ddd}.g::before{left:-3px}.g::after{right:-3px}</style><div class="g" style="position:absolute;inset:0;z-index:45;pointer-events:none"></div>`,
+    name: "coss.com checkbox on a page with guide lines in a layer above",
+    why: "the layer paints nothing but two lines far from the box",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: flowBox(
+      "background:rgba(255,255,255,.85);box-shadow:rgba(0,6,46,.196) 0 0 0 1px inset"
+    ),
+    name: "radix themes checkbox drawn by a pseudo-element in the flow",
+    why: "the ring is 1.5:1 on white and the host paints nothing",
+  },
+  {
+    expect: { "#t": "review" },
+    html: flowBox(
+      "background:rgba(255,255,255,.85);box-shadow:rgba(0,6,46,.196) 0 0 0 1px inset;margin-left:30px"
+    ),
+    name: "a pseudo-element pushed out of the checkbox by a margin",
+    why: "it lies over whatever is beside the box",
+  },
+  {
+    expect: { "#t": "none" },
+    html: flowBox("background:#3e63dd", CHECK),
+    name: "radix themes checked checkbox with a white check on a blue fill",
+    why: "the fill is 5.1:1 on the page and the check 5.1:1 on the fill",
+  },
+  {
+    expect: { "#t": "review" },
+    html: flowBox("background:#3e63dd", CHECK.replace("#fff", "#30a46c")),
+    name: "a green check on a blue pseudo-element",
+    why: "the box is clear, but the check barely shows on it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: flowBox("background:#ffe629", CHECK),
+    name: "a white check on a yellow pseudo-element",
+    why: "neither the box nor the check reaches 3:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: flowBox("width:0;height:0;background:#3e63dd", CHECK),
+    name: "a white check beside a pseudo-element without a size",
+    why: "nothing covers the white page under the white check",
+  },
+  {
+    expect: { "#t": "review" },
+    html: pseudoBox("background:#3e63dd").replace(
+      ' aria-checked="false" aria-label="Pack">',
+      ` aria-checked="true" aria-label="Pack">${CHECK.replace(' style="position:absolute"', "")}`
+    ),
+    name: "a check that lies under the fill of a pseudo-element",
+    why: "the absolute fill paints over the static check and hides it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: pseudoBox(
+      "backdrop-filter:brightness(.4)",
+      "content:none",
+      "border:1px solid #ddd;"
+    ),
+    name: "a pseudo-element that darkens the box through a backdrop filter",
+    why: "the box paints #666, 5.7:1, which no color of its own tells",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#e2e1de" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg><svg viewBox="0 0 24 24" fill="#eb5e41" style="clip-path:inset(0)"><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
+    ),
+    name: "ark-ui.com star with a dark star over a pale one",
+    why: "the star on top is 3.6:1 on white",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#e2e1de" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg><svg viewBox="0 0 24 24" fill="#eb5e41" style="clip-path:inset(0 100% 0 0)"><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
+    ),
+    name: "a star whose dark copy is cut in half",
+    why: "half of the star shows the pale copy",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#eb5e41" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg><svg viewBox="0 0 24 24" fill="#e2e1de" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
+    ),
+    name: "a pale star over a dark one",
+    why: "the star on top is 1.31:1 and hides the dark one",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}#t{background:#f5f5f5}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#5f5f5f" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
+    ),
+    name: "bits-ui.com toolbar radio with a pale fill and a dark icon",
+    why: "the icon is 5.7:1 on the fill, which is enough to find the control",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;position:relative;width:24px;height:24px}#t svg{position:absolute;inset:0;width:24px;height:24px}#t{background:#f5f5f5}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><svg viewBox="0 0 24 24" fill="#ccc" style=""><path d="M12 2l3 7h7l-6 4 2 8-6-5-6 5 2-8-6-4h7z"></path></svg></button>`
+    ),
+    name: "a radio with a pale fill and a pale icon",
+    why: "neither the fill nor the icon reaches 3:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;}#t>div{box-sizing:border-box;display:flex;width:16px;height:16px;border-radius:99px;border:1px solid #d1d5db;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.05)}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><div></div></button>`
+    ),
+    name: "tremor.so radio whose only child draws the circle",
+    why: "the ring #d1d5db is 1.47:1 on white and nothing else is drawn",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;}#t>div{box-sizing:border-box;display:flex;width:16px;height:16px;border-radius:99px;border:1px solid #6b7280;background:#fff}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><div></div></button>`
+    ),
+    name: "a radio whose only child draws a dark circle",
+    why: "the ring #6b7280 is 4.8:1 on white",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>#t{all:unset;display:inline-flex;padding:4px;background:#f3f4f6;}#t>div{box-sizing:border-box;display:flex;width:16px;height:16px;border-radius:99px;border:1px solid #d1d5db;background:#fff}</style><button role="radio" id="t" aria-checked="false" aria-label="Pack"><div></div></button>`
+    ),
+    name: "a radio with a pale circle in a larger pale box",
+    why: "the box, the ring and the fill all stay under 3:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<style>#t{all:unset;display:inline-flex;position:relative;width:40px;height:22px;border-radius:99px;background:#aaa}#t::after{content:"";position:absolute;inset:0;border-radius:99px;background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.4))}</style><button role="switch" id="t" aria-checked="false" aria-label="Pack"></button>'
+    ),
+    name: "a see-through dark gradient over a gray track",
+    why: "together they paint #6f6f6f to #666, which no color of its own tells",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<style>#t{all:unset;display:inline-flex;position:relative;width:40px;height:22px;border-radius:99px;background:#aaa}#t::after{content:"";position:absolute;inset:0;border-radius:99px;background:rgba(0,0,0,.4)}</style><button role="switch" id="t" aria-checked="false" aria-label="Pack"></button>'
+    ),
+    name: "a see-through dark fill over a gray track",
+    why: "together they paint #666, which no color of its own tells",
+  },
+  {
+    expect: { "#t": "none" },
+    html: slidSwitch("0%"),
+    name: "radix themes switch turned on, which shows the solid start of a wide gradient",
+    why: "the track is #3e63dd, 5.1:1 on the page",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: slidSwitch("100%"),
+    name: "radix themes switch turned off, which shows the clear end of a wide gradient",
+    why: "the track is 1.1:1, its ring 1.4:1 and the thumb is white on white",
+  },
+  {
+    expect: { "#t": "review" },
+    html: slidSwitch("50%"),
+    name: "a wide gradient in a switch stopped halfway",
+    why: "the track shows the blend between both ends",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: dottedSwitch("#dee2e6"),
+    name: "mantine switch whose thumb draws a dot in the color of the track",
+    why: "the dot is a gradient, and its strongest tone is 1.3:1 on the thumb",
+  },
+  {
+    expect: { "#t": "review" },
+    html: dottedSwitch("#444"),
+    name: "a switch whose thumb draws a dark dot with a gradient",
+    why: "the dot is 9.7:1 and may be enough to find the switch",
+  },
 ];
 
 const FACES: EdgeCase[] = [
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "none" },
     html: page(
       `<div role="radiogroup" aria-label="Theme"><input type="radio" id="t" name="theme" style="appearance:none;position:absolute;width:1px;height:1px;margin:-1px;opacity:0"><label for="t" style="display:inline-block;width:32px;height:32px;box-sizing:border-box;border:1px solid #eee;border-radius:16px"><span style="display:block;color:#222">${SOLID}</span></label></div>`
     ),
@@ -2362,10 +2621,10 @@ const WRAPPED: readonly EdgeCase[] = [
     why: "the border alone shows where the control is",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: quasar("border:2px solid #ddd;background:#fff", { around: "#fff" }),
     name: "Quasar checkbox with a faint border",
-    why: "the wrapper draws 1.36:1 and the hidden tick nothing, a person decides",
+    why: "the wrapper draws 1.36:1 and the hidden tick nothing",
   },
   {
     expect: { "#t": "review" },
@@ -2534,10 +2793,22 @@ const star = (over: string): string =>
       .join("")}</span></span></div>`
   );
 
+const half = (id: string, at: number): string =>
+  `<input type="radio" name="rate" id="${id}" aria-label="${id}" style="position:absolute;opacity:0;width:0;height:0;margin:0"><label for="${id}" style="position:${at === 0 ? "absolute" : "relative"};display:block;top:0;left:0"><div style="width:20px;height:20px${at === 0 ? ";clip-path:inset(0 100% 0 0)" : ""}"><svg viewBox="0 0 20 20" width="20" height="20" style="display:block"><path fill="#dee2e6" d="M10 1l3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1z"/></svg></div></label>`;
+
+const framed = (line: string, mark: string): string =>
+  `<div style="background:#fafafc;padding:20px"><div role="checkbox" id="t" tabindex="0" aria-checked="false" aria-label="A" style="width:16px"><div style="position:relative;width:16px;height:16px;background:#fff;border-radius:2px"><div style="position:absolute;inset:1px"><svg width="7" height="7" viewBox="0 0 7 7" style="opacity:${mark}"><path d="M1 3l2 2 3-4" stroke="#333"/></svg></div><div style="position:absolute;inset:0;box-sizing:border-box;border:1px solid ${line};border-radius:2px"></div></div></div></div>`;
+
+const nested = (line: string): string =>
+  `<div style="background:#2f2f33;padding:20px"><div role="checkbox" id="t" tabindex="0" aria-checked="false" aria-label="A" style="width:16px"><div style="position:relative;width:16px;height:16px"><div style="position:absolute;inset:0"><div style="position:absolute;inset:1px"><svg width="7" height="7" viewBox="0 0 7 7" style="opacity:0"><path d="M1 3l2 2 3-4" stroke="#fff"/></svg></div><div style="position:absolute;inset:0;box-sizing:border-box;border:1px solid ${line};border-radius:2px"></div></div></div></div></div>`;
+
 const emptyBox = (inner: string): string =>
   page(
     `<label style="position:relative;display:inline-flex;gap:10px"><input type="checkbox" id="t" style="position:absolute;opacity:0;width:1px;height:1px"><span aria-hidden="true" style="box-sizing:border-box;width:20px;height:20px;border:1px solid #d4d4d8;border-radius:4px;display:inline-flex">${inner}</span><span>Accept terms</span></label>`
   );
+
+const DARK_TICK =
+  '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 12l5 5L20 6" fill="none" stroke="#111"/></svg>';
 
 const BLANK_DRAWINGS: readonly EdgeCase[] = [
   {
@@ -2560,7 +2831,7 @@ const BLANK_DRAWINGS: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
-    html: star("#18181b;clip-path:inset(0 50% 0 0)"),
+    html: star("#18181b;clip-path:inset(0 100% 0 0)"),
     name: "half of a dark star over a faint one",
     why: "two drawings share the star",
   },
@@ -2577,12 +2848,170 @@ const BLANK_DRAWINGS: readonly EdgeCase[] = [
     why: "an svg without shapes draws nothing, so the border is all there is, 1.5:1",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: emptyBox(
       '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 12l5 5L20 6" fill="none" stroke="#ccc"/></svg>'
     ),
     name: "checkbox with a border and a faint mark inside",
-    why: "the svg draws a part of the control",
+    why: "the border and the mark both stay under 3:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: emptyBox(
+      '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M4 12l5 5L20 6" fill="none" stroke="#111"/></svg>'
+    ),
+    name: "checkbox with a border and a dark mark inside",
+    why: "the mark alone shows where the control is",
+  },
+  {
+    expect: { "#t": "review" },
+    html: emptyBox(
+      `<span style="display:block;width:18px;height:18px;overflow:hidden">${DARK_TICK.replace("<svg", '<svg style="transform:translateY(30px)"')}</span>`
+    ),
+    name: "dark mark moved down out of its box until it is checked",
+    why: "the box cuts the mark, so only the 1.5:1 border shows",
+  },
+  {
+    expect: { "#t": "review" },
+    html: emptyBox(
+      DARK_TICK.replace("<path", '<path transform="translate(0 40)"')
+    ),
+    name: "dark mark moved out of its own svg",
+    why: "the svg cuts the mark, so only the 1.5:1 border shows",
+  },
+  {
+    expect: { "#t": "review" },
+    html: emptyBox(
+      DARK_TICK.replace(
+        "<path",
+        '<clipPath id="none"><rect width="0" height="24"/></clipPath><path clip-path="url(#none)"'
+      )
+    ),
+    name: "dark mark under a clip path without width",
+    why: "nothing of the mark shows until the clip opens",
+  },
+  {
+    expect: { "#t": "review" },
+    html: emptyBox(
+      `<span style="position:relative;display:block">${DARK_TICK}<span style="position:absolute;inset:0;background:#fff"></span></span>`
+    ),
+    name: "dark mark under a white cover",
+    why: "the cover hides the mark until it slides away",
+  },
+  {
+    expect: { "#t": "none" },
+    html: emptyBox(
+      DARK_TICK.replace(
+        "<path",
+        '<defs><clipPath id="figma"><rect width="24" height="24" fill="white"/></clipPath><path d="M0 0h2v2z"/></defs><path style="display:none" d="M0 0h2v2z"/><path clip-path="url(#figma)"'
+      )
+    ),
+    name: "dark mark exported with a clip path as large as the icon and spare shapes",
+    why: "the clip cuts nothing and the spare shapes are not drawn, so the mark shows whole",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>#wipe rect{width:0}</style>${emptyBox(DARK_TICK.replace("<path", '<clipPath id="wipe"><rect width="24" height="24"/></clipPath><path clip-path="url(#wipe)"'))}`,
+    name: "dark mark whose clip a style sheet keeps closed until it is checked",
+    why: "the attribute says 24, but the drawn clip has no width",
+  },
+  {
+    expect: { "#t": "review" },
+    html: emptyBox(
+      `<span style="position:relative;display:block">${DARK_TICK}<span style="position:absolute;inset:0;box-shadow:inset 0 0 0 10px #fff"></span></span>`
+    ),
+    name: "dark mark under a thick inset shadow",
+    why: "the shadow fills the box and hides the mark",
+  },
+  {
+    expect: { "#t": "none" },
+    html: emptyBox(
+      `<span style="position:relative;display:block">${DARK_TICK}<span style="position:absolute;inset:0;box-shadow:inset 0 2px 4px 0 rgba(0,0,0,.05),inset 0 0 0 10px transparent"></span></span>`
+    ),
+    name: "dark mark under a faint inset shadow (tailwindcss.com)",
+    why: "a shadow this faint does not hide the mark",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<style>.halo::before{content:"";position:absolute;inset:-4px;z-index:-1;background:#eef}.ring::after{content:"";position:absolute;inset:-3px;border:1px solid #eee}</style>${emptyBox(
+      `<span class="halo ring" style="position:relative;z-index:0;display:block">${DARK_TICK}<span style="position:absolute;inset:0;background:rgba(0,0,0,.04)"></span></span>`
+    )}`,
+    name: "dark mark with a halo behind it, a ring around it and a faint ripple",
+    why: "none of them hides the mark",
+  },
+  {
+    expect: { "#t": "none" },
+    html: emptyBox(`<span style="display:contents">${DARK_TICK}</span>`),
+    name: "dark mark inside a wrapper with display contents",
+    why: "the wrapper has no box, but the mark is drawn",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: nested("rgba(255,255,255,.24)"),
+    name: "checkbox whose border is drawn three levels down (naiveui.com)",
+    why: "the only painted part has the size of the control and reaches 2.15:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: nested("rgba(255,255,255,.7)"),
+    name: "checkbox whose clear border is drawn three levels down",
+    why: "the only painted part has the size of the control and holds 3:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="position:relative">${nested("rgba(255,255,255,.24)")}<div style="position:absolute;inset:0;border:1px solid #555"></div></div>`,
+    name: "the same checkbox in a list framed by an empty layer (naiveui.com)",
+    why: "the frame draws only its own edge, far from the checkbox",
+  },
+  {
+    expect: { "#t": "none" },
+    html: '<label style="position:relative;display:inline-flex;padding:0 14px;background:#99e2b7;font:14px/34px Arial"><input type="radio" id="t" checked style="position:absolute;opacity:0;inset:0;margin:0"><div style="position:absolute;inset:0;box-shadow:inset 0 0 0 1px transparent"></div><div>dots</div></label>',
+    name: "segmented radio whose words lie over its state layer (naiveui.com)",
+    why: "the words and the fill show the control, there is no box to find",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: framed("#e0e0e6", "0"),
+    name: "white checkbox on a gray row with its border on a child (naiveui.com)",
+    why: "the fill and the border both stay under 3:1 and the mark is not shown",
+  },
+  {
+    expect: { "#t": "none" },
+    html: framed("#767c82", "0"),
+    name: "white checkbox on a gray row with a clear border on a child",
+    why: "the border holds 3:1 on both sides",
+  },
+  {
+    expect: { "#t": "none" },
+    html: framed("#e0e0e6", "1"),
+    name: "white checkbox on a gray row with a mark in a layer of its own",
+    why: "the dark mark alone shows where the control is",
+  },
+  {
+    expect: { "#a": "none", "#b": "certain", "#c": "none", "#d": "certain" },
+    html: `<div role="radiogroup" aria-label="Rate" style="display:flex">${[
+      ["a", "b"],
+      ["c", "d"],
+    ]
+      .map(
+        (pair) =>
+          `<div style="position:relative">${pair.map(half).join("")}</div>`
+      )
+      .join("")}</div>`,
+    name: "rating in half steps with two radios on every star (mantine.dev)",
+    why: "both radios of a star show the same star, so it is reported once",
+  },
+  {
+    expect: { "#a": "review", "#b": "none" },
+    html: `<div role="radiogroup" aria-label="Rate" style="position:relative;width:20px">${half("a", 0).replace("position:absolute;display:block", "position:absolute;z-index:1;display:block").replace(";clip-path:inset(0 100% 0 0)", "")}${half("b", 1)}</div>`,
+    name: "two radios on one star where the first one lies on top",
+    why: "the star people see belongs to the first radio, so that one is asked about",
+  },
+  {
+    expect: { "#a": "none", "#b": "certain" },
+    html: `<div role="radiogroup" aria-label="Rate" style="position:relative;width:20px">${half("a", 0).replace("position:absolute;display:block", "position:absolute;z-index:1;display:block")}${half("b", 1)}</div>`,
+    name: "two radios on one star where the first one is cut away",
+    why: "a star cut to nothing hides nothing, so the second one is what people see",
   },
 ];
 

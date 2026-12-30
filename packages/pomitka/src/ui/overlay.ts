@@ -3,6 +3,7 @@ import { viewportFlow } from "../core/cover";
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
 import { flatParentOf, parentOf, previousSiblingOf, upOf } from "../core/el";
+import { escapeOf, holds as holdsEscape } from "../core/holds";
 import { SCROLLING, CLIPS } from "../core/keywords";
 import { indexed, microtask } from "../core/native";
 import { leadingNumber } from "../core/number";
@@ -754,14 +755,15 @@ const CLIPS_OWN: ReadonlySet<string> = new Set([
   "table-cell",
 ]);
 
+const clipsFlush = ({ overflowClipMargin }: CSSStyleDeclaration): boolean =>
+  ["", undefined].includes(overflowClipMargin) ||
+  overflowClipMargin.startsWith("0px");
+
 const cutOf = (parent: Element, style: CSSStyleDeclaration): Cut | null => {
   const x = CLIPS.has(style.overflowX);
   const y = CLIPS.has(style.overflowY);
-  const margin = style.overflowClipMargin;
 
-  return (x || y) &&
-    CLIPS_OWN.has(style.display) &&
-    (margin === undefined || margin === "" || margin.startsWith("0px"))
+  return (x || y) && CLIPS_OWN.has(style.display) && clipsFlush(style)
     ? { el: parent, x, y }
     : null;
 };
@@ -822,6 +824,44 @@ const cutsAbove = (node: Element, own: CSSStyleDeclaration): readonly Cut[] => {
 
 const cutsOf = (el: Element): readonly Cut[] =>
   cutsAbove(el, getComputedStyle(el));
+
+const cutsPart = (axis: string): boolean =>
+  CLIPS.has(axis) || SCROLLING.has(axis);
+
+const portsOf = (el: Element): readonly Cut[] => {
+  const cuts: Cut[] = [];
+  const own = getComputedStyle(el);
+  let escape = escapeOf(own);
+  let turns = loops(own);
+
+  for (
+    let at = flatParentOf(el);
+    at !== null && at !== DOC.documentElement(document) && !turns;
+    at = flatParentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+
+    turns = loops(style);
+
+    if (holdsEscape(escape, style)) {
+      const x = cutsPart(style.overflowX);
+      const y = cutsPart(style.overflowY);
+
+      if (
+        (x || y) &&
+        CLIPS_OWN.has(style.display) &&
+        clipsFlush(style) &&
+        !viewportFlow(at)
+      ) {
+        cuts.push({ el: at, x, y });
+      }
+
+      escape = escapeOf(style);
+    }
+  }
+
+  return cuts;
+};
 
 const cutRect = (r: DOMRect, cuts: readonly Cut[]): DOMRect | null => {
   let { bottom, left, right, top } = r;
@@ -2581,6 +2621,11 @@ const createOverlay = (
     );
   };
 
+  const cutsFor = (e: Entry): readonly Cut[] =>
+    e.layer?.kind === "loose"
+      ? portsOf(shownFor(e.el))
+      : cutsOf(shownFor(e.el));
+
   const measure = (e: Entry) => {
     e.epoch = epoch;
 
@@ -2595,7 +2640,7 @@ const createOverlay = (
     }
 
     if (e.cuts.length > 0) {
-      e.cuts = state === "hidden" ? [] : cutsOf(shownFor(e.el));
+      e.cuts = state === "hidden" ? [] : cutsFor(e);
     }
 
     const { mode } = e;
@@ -2630,7 +2675,7 @@ const createOverlay = (
 
     const state = e.el.isConnected ? hiddenOrSkipped(e.el) : "hidden";
 
-    e.cuts = state === null ? cutsOf(shownFor(e.el)) : [];
+    e.cuts = state === null ? cutsFor(e) : [];
 
     if (state === null) {
       relook(e);
@@ -4882,12 +4927,36 @@ const createOverlay = (
     removeNode(topRoot);
   };
 
+  const showsAt = (layer: Layer, x: number, y: number): boolean => {
+    for (let up: Layer | null = layer; up !== null; up = up.parent) {
+      if (up.clip.style.visibility === "hidden") {
+        return false;
+      }
+
+      if (up.kind === "scroller") {
+        const box = up.clip.getBoundingClientRect();
+        const reach = up.clip.style.clipPath === "" ? 0 : OPEN_REACH;
+
+        if (
+          x < box.left ||
+          x > box.right ||
+          y < box.top - reach ||
+          y > box.bottom + reach
+        ) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  };
+
   const pick = (x: number, y: number): Element | null => {
     let best: Element | null = null;
     let area = Number.POSITIVE_INFINITY;
 
     for (const layer of layers.values()) {
-      if (layer.items.length === 0) {
+      if (layer.items.length === 0 || !showsAt(layer, x, y)) {
         continue;
       }
 
@@ -4935,7 +5004,7 @@ const createOverlay = (
     for (const layer of layers.values()) {
       const { hits } = layer.surface;
 
-      if (hits.length === 0) {
+      if (hits.length === 0 || !showsAt(layer, x, y)) {
         continue;
       }
 

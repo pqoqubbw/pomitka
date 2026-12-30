@@ -69,6 +69,8 @@ const MAX_IMAGES = 256;
 
 const MAX_KEPT = 8;
 
+const CROP_PAD = 4;
+
 const WAIT_MS = 10_000;
 
 const IMAGES = new Map<string, HTMLImageElement>();
@@ -722,12 +724,24 @@ const placeOf = (
   return axes === null || axes === "absent" ? axes : { axes, region };
 };
 
-const backdropIn = (
-  el: Element,
+type Place = { rect: Box; reach: Box; style: CSSStyleDeclaration };
+
+type Laid = {
+  url: string;
+  art: Art;
+  axes: readonly [Axis, Axis];
+  floor: string | null;
+  region: Box;
+  token: string;
+};
+
+type Unready = Exclude<Backdrop, Picture>;
+
+const laidIn = (
   layer: Layer,
-  { rect, reach, style }: { rect: Box; reach: Box; style: CSSStyleDeclaration },
+  { rect, reach, style }: Place,
   wake?: () => void
-): Backdrop | null => {
+): Laid | Unready | null => {
   const url = soleUrl(layer.image);
 
   if (
@@ -786,14 +800,99 @@ const backdropIn = (
     ...axes.flatMap((axis) => [axis.origin, axis.tile, axis.repeat]),
   ].join("|");
 
+  return {
+    art: { image: source, tall: bitmap[1], wide: bitmap[0] },
+    url,
+    axes,
+    floor,
+    region,
+    token,
+  };
+};
+
+const isLaid = (put: Laid | Unready | null): put is Laid =>
+  put !== null && typeof put !== "string" && "axes" in put;
+
+const backdropIn = (
+  el: Element,
+  layer: Layer,
+  place: Place,
+  wake?: () => void
+): Backdrop | null => {
+  const put = laidIn(layer, place, wake);
+
+  if (!isLaid(put)) {
+    return put;
+  }
+
+  const { art, axes, floor, region, token } = put;
+
   return madeIn(el, token, () =>
-    pictureOf(
-      { image: source, tall: bitmap[1], wide: bitmap[0] },
-      region,
-      axes,
-      { blended: !unblended(style), floor, token }
-    )
+    pictureOf(art, region, axes, {
+      blended: !unblended(place.style),
+      floor,
+      token,
+    })
   );
+};
+
+const cropOf = (
+  from: number,
+  count: number,
+  { origin, repeat, tile }: Axis,
+  size: number
+): Span | null => {
+  if (repeat) {
+    return { from: 0, to: size };
+  }
+
+  const scale = size / tile;
+  const pad = CROP_PAD * Math.max(1, scale);
+  const start = Math.max(0, Math.floor((from - origin) * scale - pad));
+  const end = Math.min(size, Math.ceil((from + count - origin) * scale + pad));
+
+  return end > start ? { from: start, to: end } : null;
+};
+
+const NOTHING: Shades = {
+  alpha: 0,
+  tones: [
+    [0, 0, 0],
+    [0, 0, 0],
+  ],
+};
+
+const stripIn = (
+  layer: Layer,
+  place: Place,
+  wake?: () => void
+): Shades | Exclude<Unready, "absent"> | null => {
+  const put = laidIn(layer, place, wake);
+
+  if (put === "absent") {
+    return NOTHING;
+  }
+
+  if (!isLaid(put)) {
+    return put;
+  }
+
+  const { art, axes, region, url } = put;
+  const across = cropOf(region.left, region.width, axes[0], art.wide);
+  const down = cropOf(region.top, region.height, axes[1], art.tall);
+
+  if (across === null || down === null) {
+    return NOTHING;
+  }
+
+  const shades = shadesOf(url, art.image, [art.wide, art.tall], wake, {
+    height: down.to - down.from,
+    left: across.from,
+    top: down.from,
+    width: across.to - across.from,
+  });
+
+  return shades === undefined ? "sampling" : shades;
 };
 
 const rangeIn = (
@@ -835,4 +934,4 @@ const rangeIn = (
 };
 
 export type { Backdrop, Layer };
-export { backdropIn, rangeIn };
+export { backdropIn, rangeIn, stripIn };

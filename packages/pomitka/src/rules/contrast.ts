@@ -177,7 +177,13 @@ import {
   underRoot,
 } from "../core/glass";
 import { glowBeside } from "../core/glow";
-import { canClip, escapeOf, holds as holdsFree } from "../core/holds";
+import {
+  canClip,
+  escapeOf,
+  holds as holdsFree,
+  holdsAbsolute,
+  holdsFixed,
+} from "../core/holds";
 import {
   gradientHull,
   keptHull,
@@ -301,6 +307,7 @@ import {
   SCENE,
   replayOf,
   glidesOver,
+  groupedOver,
   turnedRange,
   wakeAtRest,
 } from "../core/replay";
@@ -2702,6 +2709,9 @@ const dropTones = (layer: Layer): Rgba[] | null => {
   return tones;
 };
 
+const castsOnly = (layer: Layer): boolean =>
+  layer.group === FILTER_REASON && dropTones(layer) !== null;
+
 const seals = (layer: Layer, sealed: boolean): boolean =>
   sealed && layer.opacity === 1 && layer.group === null;
 
@@ -3569,11 +3579,7 @@ const castUnder = (
     !chain.slice(0, at).every((node) => {
       const inner = readLayer(node, ctx);
 
-      return (
-        inner.opacity === 1 &&
-        (inner.group === null ||
-          (inner.group === FILTER_REASON && dropTones(inner) !== null))
-      );
+      return inner.opacity === 1 && (inner.group === null || castsOnly(inner));
     })
   ) {
     return null;
@@ -3762,22 +3768,6 @@ const travels = (
 
     return layer.scrolls || pinsAt(layer.style);
   });
-
-const FIXED_BLOCK = [
-  "transform",
-  "translate",
-  "scale",
-  "rotate",
-  "perspective",
-  "filter",
-] as const;
-
-const holdsFixed = (s: CSSStyleDeclaration): boolean =>
-  FIXED_BLOCK.some((name) => s[name] !== "none") ||
-  (s.backdropFilter !== "" && s.backdropFilter !== "none") ||
-  s.willChange !== "auto" ||
-  s.contain !== "none" ||
-  s.containerType !== "normal";
 
 const viewOf = (
   chain: readonly Element[],
@@ -8933,6 +8923,35 @@ const sheerEdges = (
         0
   ) && edgesOver(node, style, text)?.length !== 0;
 
+const blendsOver = (node: Element, el: Element): boolean => {
+  for (
+    let at: Element | null = node;
+    at !== null && !at.contains(el);
+    at = flatParentOf(at)
+  ) {
+    if (getComputedStyle(at).mixBlendMode !== "normal") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const paintsImageOver = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean =>
+  style.backgroundImage !== "none" &&
+  !imageMisses(
+    style,
+    rectOf(node, ctx),
+    text,
+    null,
+    tornOf(node, style, false)
+  );
+
 const veils = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -8948,18 +8967,10 @@ const veils = (
   const { opacity, sheer } = shownThrough(node, el, ctx);
   const { alpha: peak, swings } = showOf(node, el, ctx);
   const fill = parseColor(style.backgroundColor)?.rgba.a ?? Number.NaN;
-  const solid = fill * opacity >= 1 && !sheer && !swings;
+  const mixed = blendsOver(node, el);
+  const solid = fill * opacity >= 1 && !sheer && !swings && !mixed;
   const seen = Math.max(opacity, peak);
-  const drawn =
-    style.backgroundImage !== "none" &&
-    !away &&
-    !imageMisses(
-      style,
-      rectOf(node, ctx),
-      text,
-      null,
-      tornOf(node, style, false)
-    );
+  const drawn = !away && paintsImageOver(node, style, text, ctx);
 
   return (
     !solid &&
@@ -8970,7 +8981,7 @@ const veils = (
       (!away &&
         (sheerEdges(node, style, text) ||
           canvasInked(node, style, text, ctx) ||
-          filmed(node, style, { el, faded: seen < 1, text }, ctx))) ||
+          filmed(node, style, { el, faded: seen < 1 || mixed, text }, ctx))) ||
       conjures(node, style) ||
       (!away && foreVeils(node, judge, ctx)))
   );
@@ -9749,7 +9760,7 @@ const keepsPaint = (
 
     if (
       step.opacity !== 1 ||
-      step.group !== null ||
+      (step.group !== null && !castsOnly(step)) ||
       step.style.clipPath !== "none" ||
       pinsAt(step.style) ||
       (step.clips && !contains(rectOf(at, ctx), box)) ||
@@ -9864,7 +9875,7 @@ const opaquePaint = ({ bg, style }: Layer): boolean =>
 const solidPaint = (style: CSSStyleDeclaration): boolean =>
   !hasFrame(style) &&
   style.mixBlendMode === "normal" &&
-  style.filter === "none" &&
+  (style.filter === "none" || DROP_ONLY.test(style.filter)) &&
   style.backdropFilter === "none" &&
   (!outlines(style) || allOrNothing(style.outlineColor));
 
@@ -10107,6 +10118,8 @@ const reachOf = (
     reach.pinned ||= pinsAt(step);
     reach.alpha *= Number(step.opacity);
   }
+
+  reach.isolated ||= style.mixBlendMode !== "normal" && groupedOver(at);
 
   return at === null ? null : reach;
 };
@@ -13414,7 +13427,7 @@ const floorOf = (
   const scope = chain.slice(at).find((node) => {
     const layer = readLayer(node, ctx);
 
-    return layer.opacity !== 1 || layer.group !== null;
+    return layer.opacity !== 1 || (layer.group !== null && !castsOnly(layer));
   });
 
   if (scope === undefined) {
@@ -13738,7 +13751,8 @@ const ownBlend = (chain: readonly Element[], judged: Judged): Blend | null => {
     textClipped(sample.style) ||
     (usesLinePseudos(ctx) && linePseudoColors(sample.from, sample.style)) ||
     (!walked.opaque && (canvas.unknown || canvas.sheer)) ||
-    !blendsOnItsOwn(chain, judged, ctx)
+    !blendsOnItsOwn(chain, judged, ctx) ||
+    chain.some((node) => glassy(readLayer(node, ctx).style))
     ? null
     : mode;
 };
@@ -14217,7 +14231,7 @@ const driftsOut = (owner: Element, ctx: RuleContext): boolean => {
   for (let node: Element | null = owner; node; node = flatParentOf(node)) {
     const { style } = readLayer(node, ctx);
 
-    if (style.position !== "static") {
+    if (holdsAbsolute(style)) {
       return false;
     }
 
@@ -19070,17 +19084,19 @@ const crossOf = (a: DOMRect, b: DOMRect): DOMRect => {
 
 const farFromView = (el: Element, { reason }: Finding): boolean => {
   const words = wordsRect(el);
+  const stop = reachStop(el, words, true);
 
   return (
-    outOfReach(el, words, true) &&
+    stop !== null &&
     (parkedAway(el) ||
       (reason === COVERED_REASON &&
-        LAST.blocker !== null &&
-        outOfReach(
-          LAST.blocker,
-          crossOf(LAST.blocker.getBoundingClientRect(), words),
-          true
-        )))
+        (LAST.blocker === null ||
+          stop === DOC.documentElement(document) ||
+          outOfReach(
+            LAST.blocker,
+            crossOf(LAST.blocker.getBoundingClientRect(), words),
+            true
+          ))))
   );
 };
 
@@ -19237,6 +19253,19 @@ const wordsOnly = (node: Element, style: CSSStyleDeclaration): boolean =>
   !glassy(style) &&
   !drawsPseudo(node);
 
+const BUTTONS = 'button, [role="button" i]';
+
+const sitsOnSheet = (node: Element, sheet: Element, el: Element): boolean => {
+  const button = closestOf(node, BUTTONS);
+
+  return (
+    button !== null &&
+    button.parentElement === sheet.parentElement &&
+    !button.contains(el) &&
+    getComputedStyle(button).position === "absolute"
+  );
+};
+
 const underOnly = (
   el: Element,
   { el: sheet, pseudo }: FadeSheet,
@@ -19249,7 +19278,7 @@ const underOnly = (
     ctx,
     (node, style, shadow) =>
       (pseudo ? node === sheet : sheet.contains(node)) ||
-      (!shadow && wordsOnly(node, style)),
+      (!shadow && (wordsOnly(node, style) || sitsOnSheet(node, sheet, el))),
     true,
     true
   );
@@ -19709,6 +19738,7 @@ export {
   IMAGE_REASON,
   hullLayers,
   headlineOf,
+  linesAside,
   isLarge,
   DISABLED_CLASS,
   DISABLED_MARK,

@@ -1,6 +1,6 @@
 import type { Mark, RuleContext } from "../types";
 import { playingOn } from "./animated";
-import { clipRects, clipShare, clipsAway, insetRect } from "./clip";
+import { clipBounds, clipRects, clipShare, clipsAway, insetRect } from "./clip";
 import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { hidesBack } from "./depth";
@@ -27,9 +27,9 @@ import {
 } from "./el";
 import { epochMemo, indexIn, inEpoch, sliceIn } from "./epoch";
 import {
+  scrollsNow,
   dropsOf,
   areaOfPseudo,
-  cornerInset,
   filterSpill,
   haloBands,
   haloBounds,
@@ -37,7 +37,7 @@ import {
   haloed,
   holds,
   inertFilter,
-  paintedBox,
+  paintedNear,
   filledBox,
   paintsBox as boxPaints,
   SHADOW_SPLIT,
@@ -830,6 +830,8 @@ const dimsView = (
 
 const FAINT = 0.1;
 
+const TRACE = 0.02;
+
 const SHADE = 0.3;
 
 const WHOLE = new Set(["100%", "100% 100%", "auto", "cover"]);
@@ -908,6 +910,11 @@ const lookOf = (el: Element, full: boolean): Look => {
     : "whole";
 };
 
+const blocksClicks = (s: CSSStyleDeclaration): boolean =>
+  s.position === "fixed" &&
+  s.pointerEvents !== "none" &&
+  s.mixBlendMode === "normal";
+
 const sheer = (s: CSSStyleDeclaration): boolean => {
   if (!fillsBox(s)) {
     return false;
@@ -916,7 +923,9 @@ const sheer = (s: CSSStyleDeclaration): boolean => {
   const alpha =
     (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
 
-  return (alpha >= FAINT && alpha < 1) || shadesAll(s);
+  return (
+    (alpha >= (blocksClicks(s) ? TRACE : FAINT) && alpha < 1) || shadesAll(s)
+  );
 };
 
 const MOST = 0.4;
@@ -972,11 +981,6 @@ const dimsFore = (host: Element, ctx: RuleContext): boolean =>
   !cutUpTo(host, host, ctx) &&
   PSEUDOS.some((name) => dimsAs(host, getComputedStyle(host, name), ctx));
 
-const blocksClicks = (s: CSSStyleDeclaration): boolean =>
-  s.position === "fixed" &&
-  s.pointerEvents !== "none" &&
-  s.mixBlendMode === "normal";
-
 const pulsesFore = (host: Element, last: boolean): boolean =>
   host
     .getAnimations({ subtree: true })
@@ -1006,6 +1010,58 @@ const glazesOf = (host: Element, ctx: RuleContext): Glaze[] => {
   return by === null || ctx.audits?.(by) === false
     ? []
     : fores.map((fore) => ({ by, el: host, fore }));
+};
+
+const insideRest = (el: Element): boolean => {
+  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
+    if (!viewportFlow(at) && scrollsNow(at, getComputedStyle(at))) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const coversPage = (r: DOMRect, ctx: RuleContext): boolean => {
+  const page = DOC.documentElement(document);
+  const left = r.left + scrollX;
+  const top = r.top + scrollY;
+
+  return (
+    fillsView(r, ctx) &&
+    left <= SLACK &&
+    top <= SLACK &&
+    left + r.width >= page.scrollWidth - SLACK &&
+    top + r.height >= page.scrollHeight - SLACK
+  );
+};
+
+const sheetsOf = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  pinned: Element | null,
+  ctx: RuleContext
+): Glaze[] => {
+  if (
+    pinned !== null ||
+    s.position !== "absolute" ||
+    s.pointerEvents === "none" ||
+    s.mixBlendMode !== "normal" ||
+    !sheer(s) ||
+    !coversPage(el.getBoundingClientRect(), ctx) ||
+    !dims(el, s) ||
+    strengthOf(el) < SHADE ||
+    cutUpTo(el, el, ctx) ||
+    !insideRest(el)
+  ) {
+    return [];
+  }
+
+  const by = speakerFor(el);
+
+  return by === null || ctx.audits?.(by) === false
+    ? []
+    : [{ by, el, fore: null }];
 };
 
 const veilsView = (
@@ -1553,7 +1609,7 @@ const ownClip = (
 ): DOMRect | null =>
   s.clipPath === "none" || inline || !upright(el)
     ? null
-    : insetRect(s.clipPath, el.getBoundingClientRect());
+    : clipBounds(s.clipPath, el.getBoundingClientRect());
 
 const cutTo = (rect: DOMRect, clip: DOMRect | null): DOMRect => {
   if (clip === null) {
@@ -2399,13 +2455,26 @@ const leftOut = (el: Element, ctx: RuleContext): boolean =>
   tagOf(el).startsWith("pomitka") ||
   matchesOf(el, FOREIGN);
 
+const RAIL_MAX = 20;
+
+const skipsRail = (el: Element, s: CSSStyleDeclaration): boolean => {
+  if (attrOf(el, "role") !== "scrollbar" || !FREE.has(s.position)) {
+    return false;
+  }
+
+  const { height, width } = el.getBoundingClientRect();
+
+  return Math.min(height, width) <= RAIL_MAX;
+};
+
 const skipsFlake = (
   el: Element,
   s: CSSStyleDeclaration,
   index: Index,
   ctx: RuleContext
 ): boolean => {
-  const passes = passing(el, ctx) || snows(el, ctx) || hidesBack(el, s);
+  const passes =
+    passing(el, ctx) || snows(el, ctx) || hidesBack(el, s) || skipsRail(el, s);
 
   for (const part of passes ? el.querySelectorAll("*") : []) {
     index.orders.set(part, index.orders.size);
@@ -2482,7 +2551,7 @@ const visit = (
 
   if (pinnedHere) {
     const r = el.getBoundingClientRect();
-    const big = fillsView(r, ctx);
+    const big = fillsView(cutTo(r, ownClip(el, s, false)), ctx);
     const full = big && showsPaint(el, s, ctx);
     const fixed = s.position === "fixed";
     const veil = big && fixed && veilsView(el, s, { full, r }, ctx);
@@ -2512,6 +2581,8 @@ const visit = (
   if (!pinnedHere) {
     index.glazes.push(...glazesOf(el, ctx));
   }
+
+  index.glazes.push(...sheetsOf(el, s, pinned, ctx));
 
   const inner = !pinnedHere && scrolls(s) && !viewportFlow(el);
 
@@ -3347,6 +3418,8 @@ const sweep = (text: DOMRect, scroller: Element, ctx: RuleContext): DOMRect => {
   );
 };
 
+const DROPS_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
+
 const TONE_FILTER =
   /^(?:(?:brightness|contrast|grayscale|hue-rotate|invert|saturate|sepia)\([^()]*\)\s*)+$/u;
 
@@ -3358,7 +3431,9 @@ const keepsSeal = (
   s.opacity === "1" &&
   s.clipPath === "none" &&
   s.mixBlendMode === "normal" &&
-  (inertFilter(s.filter) || TONE_FILTER.test(s.filter)) &&
+  (inertFilter(s.filter) ||
+    TONE_FILTER.test(s.filter) ||
+    DROPS_ONLY.test(s.filter)) &&
   (s.maskImage === "" ||
     s.maskImage === "none" ||
     maskIsInert(s, box, rect, { x: null, y: null }));
@@ -3389,7 +3464,7 @@ const opaqueWithin = (
       s.visibility === "visible" &&
       s.backgroundImage === "none" &&
       s.backgroundColor.startsWith("rgb(")
-        ? paintedBox(box, s)
+        ? paintedNear(box, s, boxOf(rect))
         : null;
 
     sealed =
@@ -3961,6 +4036,12 @@ const topsOver = (node: Element, ctx: RuleContext): Tops => {
   for (const at of line.toReversed()) {
     if (tops.context === null) {
       const s = getComputedStyle(at);
+
+      if (s.display === "contents") {
+        known.set(at, tops);
+
+        continue;
+      }
 
       if (contextual(s)) {
         tops = { context: at, positioned: tops.positioned };
@@ -4829,15 +4910,7 @@ const inView = (box: Box): boolean =>
 
 type Column = Pick<Box, "left" | "right">;
 
-const columnOf = (
-  el: Element,
-  text: DOMRect,
-  ctx: RuleContext
-): Column | null => {
-  if (extentOf(ctx)[0] > 0) {
-    return null;
-  }
-
+const acrossOf = (el: Element, text: DOMRect): Column => {
   let column: Column = { left: text.left, right: text.right };
 
   for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
@@ -4852,6 +4925,12 @@ const columnOf = (
 
   return column;
 };
+
+const columnOf = (
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): Column | null => (extentOf(ctx)[0] > 0 ? null : acrossOf(el, text));
 
 const reaches = (
   pin: Pinned,
@@ -4898,10 +4977,7 @@ const innerScroller = (el: Element, pin: Element): Element | null => {
       return null;
     }
 
-    if (
-      scrolls(getComputedStyle(at)) &&
-      (at.scrollHeight > at.clientHeight || at.scrollWidth > at.clientWidth)
-    ) {
+    if (scrollsNow(at, getComputedStyle(at))) {
       return at;
     }
   }
@@ -5053,9 +5129,7 @@ const meetIn = (
 };
 
 const panned = (el: Element, s: CSSStyleDeclaration): boolean =>
-  (scrolls(s) &&
-    !viewportFlow(el) &&
-    (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth)) ||
+  (scrollsNow(el, s) && !viewportFlow(el)) ||
   el.scrollTop !== 0 ||
   el.scrollLeft !== 0;
 
@@ -5280,24 +5354,19 @@ const bare = (
   );
 };
 
+const BOX_CLIPS: ReadonlySet<string> = new Set(["border-box", "padding-box"]);
+
 const opaqueOver = (painter: Element, text: DOMRect): boolean => {
   const s = getComputedStyle(painter);
   const rect = filledBox(painter, s, painter.getBoundingClientRect());
-
-  const [x, y] = cornerInset(s, rect.width, rect.height);
+  const painted = BOX_CLIPS.has(s.backgroundClip)
+    ? paintedNear(rect, s, boxOf(text))
+    : null;
 
   return (
-    s.backgroundClip === "border-box" &&
+    painted !== null &&
     steadyBox(painter) &&
-    contains(
-      {
-        bottom: rect.bottom - y,
-        left: rect.left + x,
-        right: rect.right - x,
-        top: rect.top + y,
-      },
-      boxOf(text)
-    ) &&
+    contains(boxOf(painted), boxOf(text)) &&
     (s.backgroundColor.startsWith("rgb(") ||
       (gradientHull(s, rect, text)?.every((color) => color.a >= 1) ?? false))
   );
@@ -5313,12 +5382,13 @@ const sealedBy = (painter: Element, top: Element, text: DOMRect): boolean => {
 
     if (
       s.opacity !== "1" ||
-      s.filter !== "none" ||
+      !(s.filter === "none" || DROPS_ONLY.test(s.filter)) ||
       s.mixBlendMode !== "normal" ||
       s.clipPath !== "none" ||
       s.visibility !== "visible" ||
       !(
-        clearPaint(s) ||
+        s.maskImage === "" ||
+        s.maskImage === "none" ||
         maskIsInert(s, p.getBoundingClientRect(), text, { x: null, y: null })
       )
     ) {
@@ -5348,7 +5418,7 @@ const sealedIn = (
     (painter) =>
       painter.el !== el &&
       !painter.shadow &&
-      painter.spill === undefined &&
+      (painter.spill === undefined || DROPS_ONLY.test(painter.style.filter)) &&
       contains(painter.box, box)
   );
   const own = near.length === 0 ? null : levelOf(el, ctx);
@@ -5375,6 +5445,20 @@ const islandAround = (el: Element, index: Index): Island => {
   }
 
   return at;
+};
+
+const pansAcross = (scroller: Element): boolean =>
+  SCROLLING.has(getComputedStyle(scroller).overflowX) &&
+  scroller.scrollWidth > scroller.clientWidth;
+
+const laneIn = (scroller: Element, text: DOMRect): DOMRect => {
+  const box = scroller.getBoundingClientRect();
+  const left = Math.max(box.left, text.left);
+  const right = Math.min(box.right, text.right);
+
+  return pansAcross(scroller) || right <= left
+    ? box
+    : new DOMRect(left, box.top, right - left, box.height);
 };
 
 const sealed = (
@@ -5409,40 +5493,17 @@ const sealed = (
     index,
     el,
     islandAround(island, index),
-    island.getBoundingClientRect(),
+    laneIn(island, text),
     ctx,
     under
   );
 };
 
-const trapsFixed = ({
-  backdropFilter,
-  contain,
-  containerType,
-  filter,
-  perspective,
-  rotate,
-  scale,
-  transform,
-  translate,
-  willChange,
-}: CSSStyleDeclaration): boolean =>
-  transform !== "none" ||
-  translate !== "none" ||
-  scale !== "none" ||
-  rotate !== "none" ||
-  perspective !== "none" ||
-  filter !== "none" ||
-  (backdropFilter !== "" && backdropFilter !== "none") ||
-  contain !== "none" ||
-  containerType !== "normal" ||
-  willChange !== "auto";
-
 const viewFixed = (el: Element): boolean =>
   sliceIn("cover:view-fixed", el, () => {
     const at = flatParentOf(el);
 
-    return at === null || (!trapsFixed(getComputedStyle(at)) && viewFixed(at));
+    return at === null || (!holdsFixed(getComputedStyle(at)) && viewFixed(at));
   });
 
 const fixedRoot = (
@@ -5724,10 +5785,7 @@ const unscrolled = (el: Element, text: DOMRect): Box | null => {
     }
   }
 
-  const held =
-    scrolls(getComputedStyle(el)) &&
-    !viewportFlow(el) &&
-    (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth);
+  const held = scrollsNow(el, getComputedStyle(el)) && !viewportFlow(el);
 
   return shift(boxOf(held ? el.getBoundingClientRect() : text), x, y);
 };
@@ -6646,17 +6704,41 @@ const stillDims = (veil: Glaze): boolean => {
   );
 };
 
+const hidesAll = (style: CSSStyleDeclaration, tag: string): boolean =>
+  Number(style.opacity) === 1 &&
+  (parseColor(style.backgroundColor)?.rgba.a === 1 ||
+    style.backgroundImage.includes("url(") ||
+    MEDIA.has(tag));
+
+const floorsOf = (veil: Glaze, ctx: RuleContext): readonly Element[] =>
+  veil.fore === null && getComputedStyle(veil.el).position === "absolute"
+    ? indexOf(ctx).paints.flatMap(({ el, style }) =>
+        hidesAll(style, tagOf(el)) &&
+        coversPage(el.getBoundingClientRect(), ctx) &&
+        paintsAbove(veil.el, el)
+          ? [el]
+          : []
+      )
+    : [];
+
 const dimsWords = (veil: Glaze, ctx: RuleContext): boolean => {
   if (matchesOf(veil.el, TOP_LAYER)) {
     return true;
   }
+
+  const floors = floorsOf(veil, ctx);
 
   for (const crowd of crowdsOn(ctx)) {
     const reached = [crowd[0], crowd.at(-1)].some(
       (el) => el !== undefined && glazed(veil, el)
     );
     const text = reached
-      ? crowd.find((el) => glazed(veil, el) && onView(el))
+      ? crowd.find(
+          (el) =>
+            glazed(veil, el) &&
+            onView(el) &&
+            !floors.some((floor) => paintsAbove(floor, el))
+        )
       : undefined;
 
     if (text !== undefined) {
@@ -6827,17 +6909,44 @@ const veilsSpeech = (el: Element, ctx: RuleContext): boolean =>
       )
   );
 
+const LOCKS: ReadonlySet<string> = new Set(["clip", "hidden"]);
+
+const pageLocked = (): boolean => {
+  const { overflowY } = getComputedStyle(DOC.documentElement(document));
+  const body: Element | null = DOC.body(document);
+
+  return overflowY === "visible" && body !== null
+    ? LOCKS.has(getComputedStyle(body).overflowY)
+    : LOCKS.has(overflowY);
+};
+
+const sheetsOver = (ctx: RuleContext): readonly Element[] =>
+  ctx.pass("cover:sheets", () => {
+    if (!pageLocked()) {
+      return [];
+    }
+
+    const view = new DOMRect(
+      SLACK,
+      SLACK,
+      ctx.win.innerWidth - SLACK * 2,
+      ctx.win.innerHeight - SLACK * 2
+    );
+    const root = DOC.documentElement(document);
+
+    return indexOf(ctx).pinned.flatMap(({ el, fixed, full }) =>
+      fixed && full && sealedBy(el, root, view) ? [el] : []
+    );
+  });
+
 const veiled = (el: Element, ctx: RuleContext): boolean => {
   const veils = veilsOver(ctx);
+  const lifted = veils.length > 0 && flatClosestOf(el, TOP_LAYER) !== null;
 
-  if (veils.length === 0) {
-    return false;
-  }
-
-  const lifted = flatClosestOf(el, TOP_LAYER) !== null;
-
-  return veils.some(
-    (veil) => (!lifted && matchesOf(veil.el, TOP_LAYER)) || glazed(veil, el)
+  return (
+    veils.some(
+      (veil) => (!lifted && matchesOf(veil.el, TOP_LAYER)) || glazed(veil, el)
+    ) || sheetsOver(ctx).some((sheet) => paintsAbove(sheet, el))
   );
 };
 
@@ -7097,11 +7206,11 @@ const stickyRest = (pin: Pinned, outer: Element | null): number | null => {
   );
 };
 
-const hairline = (el: Element): boolean => {
-  const box = el.getBoundingClientRect();
+const thin = ({ height, width }: DOMRect): boolean =>
+  width <= SLACK * 2 || height <= SLACK * 2;
 
-  return box.width <= SLACK * 2 || box.height <= SLACK * 2;
-};
+const hairline = (el: Element): boolean =>
+  thin(el.getBoundingClientRect()) && pseudoReach(el).every(thin);
 
 const underSeal = (
   index: Index,
@@ -7326,7 +7435,16 @@ const reachRect = (
     return null;
   }
 
-  return ridesIn(el, outer) ? outer.getBoundingClientRect() : null;
+  if (!ridesIn(el, outer)) {
+    return null;
+  }
+
+  const port = outer.getBoundingClientRect();
+  const across = acrossOf(el, rect);
+  const left = Math.max(port.left, across.left);
+  const right = Math.min(port.right, across.right);
+
+  return new DOMRect(left, port.top, Math.max(0, right - left), port.height);
 };
 
 const barAt = (
@@ -7400,7 +7518,9 @@ const shownBy = (
 
 const UNCUT = /^(?:inline$|ruby|table(?!-cell|-caption))/u;
 
-const inClips = (el: Element, rect: DOMRect, index: Index): DOMRect => {
+type Clipped = { cut: Element | null; rect: DOMRect };
+
+const inClips = (el: Element, rect: DOMRect, index: Index): Clipped => {
   let free = freeOf("", getComputedStyle(el));
   let seen = rect;
 
@@ -7418,7 +7538,7 @@ const inClips = (el: Element, rect: DOMRect, index: Index): DOMRect => {
         const shown = shownBy(seen, node, s);
 
         if (shown === null) {
-          return rect;
+          return { cut: node, rect };
         }
 
         seen = shown;
@@ -7428,7 +7548,66 @@ const inClips = (el: Element, rect: DOMRect, index: Index): DOMRect => {
     }
   }
 
-  return seen;
+  return { cut: null, rect: seen };
+};
+
+const flatLine = (el: Element): Element[] => {
+  const line: Element[] = [];
+
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    line.push(node);
+  }
+
+  return line;
+};
+
+const pinnedAt = (el: Element, index: Index): boolean =>
+  index.pinned.some((pin) => pin.el === el);
+
+const pastCut = (
+  cut: Element | null,
+  harmless: Harmless | null,
+  index: Index
+): Harmless | null => {
+  if (cut === null) {
+    return harmless;
+  }
+
+  const box = cut.getBoundingClientRect();
+  const line = flatLine(cut);
+  const stop = line.findIndex(
+    (node) => index.islands.has(node) || pinnedAt(node, index)
+  );
+
+  const apart = (el: Element): boolean => {
+    let shell = el;
+
+    for (let node: Element | null = el; node; node = flatParentOf(node)) {
+      const met = line.indexOf(node);
+
+      if (met !== -1) {
+        return (
+          met > 0 &&
+          (stop === -1 || met <= stop) &&
+          !meets(shell.getBoundingClientRect(), box)
+        );
+      }
+
+      if (pinnedAt(node, index)) {
+        return false;
+      }
+
+      if (index.islands.has(node) && ridesIn(shell, node)) {
+        shell = node;
+      }
+    }
+
+    return false;
+  };
+
+  return (node, style, shadow, away, spill, at) =>
+    (!shadow && style.content === "normal" && apart(node)) ||
+    harmless?.(node, style, shadow, away, spill, at) === true;
 };
 
 const flowsAfter = (node: Element, section: Element): boolean => {
@@ -7700,6 +7879,106 @@ const lanesOf = (
     : [rest, ...outer.map((node) => [node, ...rest])];
 };
 
+type Way = { end: number; from: number; room: readonly [number, number] };
+
+const standsIn = (
+  [low, high]: readonly [number, number],
+  { end, from }: Way,
+  port: readonly [number, number]
+): readonly [number, number] | null => {
+  const first = Math.max(low, port[0] - from);
+  const last = Math.min(high, port[1] - end);
+
+  return first <= last ? [first, last] : null;
+};
+
+const passesOn = (
+  way: Way,
+  port: readonly [number, number],
+  [start, stop]: readonly [number, number]
+): boolean => {
+  const range = standsIn(way.room, way, port);
+
+  return (
+    range !== null &&
+    (way.end + range[0] <= start || way.from + range[1] >= stop)
+  );
+};
+
+const bringsIn = (
+  { end, from, room }: Way,
+  port: readonly [number, number]
+): boolean => from + room[1] >= port[0] && end + room[0] <= port[1];
+
+const roomsOf = (chain: readonly Element[], ctx: RuleContext): Room[] =>
+  chain.map((scroller) => {
+    const { overflowX, overflowY } = getComputedStyle(scroller);
+    const { box, x, y } = sliced(ctx, "cover:rooms", scroller, () =>
+      roomOf(scroller)
+    );
+
+    return {
+      box,
+      x: SCROLLING.has(overflowX) ? x : [0, 0],
+      y: SCROLLING.has(overflowY) ? y : [0, 0],
+    };
+  });
+
+const fastened = ({ x, y }: Room): boolean => x[0] === x[1] && y[0] === y[1];
+
+const scrollsClear = (
+  node: Element,
+  el: Element,
+  text: DOMRect,
+  chain: readonly Element[],
+  index: Index,
+  ctx: RuleContext
+): boolean => {
+  const scroller = chain.at(-1);
+  const rooms = roomsOf(chain, ctx);
+  const room = rooms.pop();
+
+  if (
+    scroller === undefined ||
+    room === undefined ||
+    !rooms.every(fastened) ||
+    chain.some((at) => at.contains(node) || node.contains(at))
+  ) {
+    return false;
+  }
+
+  const s = getComputedStyle(scroller);
+  const boxes = [room, ...rooms].map(({ box }) => box);
+  const cover = node.getBoundingClientRect();
+  const lines = textRects(el);
+  const across = [
+    Math.max(...boxes.map((box) => box.left)),
+    Math.min(...boxes.map((box) => box.right)),
+  ] as const;
+  const down = [
+    Math.max(...boxes.map((box) => box.top)),
+    Math.min(...boxes.map((box) => box.bottom)),
+  ] as const;
+
+  return (
+    !flipsDown(s) &&
+    !s.scrollSnapType.includes("mandatory") &&
+    (lines.length === 0 ? [text] : lines).every((line) => {
+      const x: Way = { end: line.right, from: line.left, room: room.x };
+      const y: Way = { end: line.bottom, from: line.top, room: room.y };
+
+      return (
+        bringsIn(x, across) &&
+        standsIn(y.room, y, down) !== null &&
+        (passesOn(x, across, [cover.left, cover.right]) ||
+          passesOn(y, down, [cover.top, cover.bottom]))
+      );
+    }) &&
+    paintsAbove(node, el) &&
+    still(node, index)
+  );
+};
+
 const overlappedOn = (
   chain: readonly Element[],
   el: Element,
@@ -7716,9 +7995,14 @@ const overlappedOn = (
   const self = kinOf([el], inner, spread);
   const kin = kinWith(el, allowed, self);
   const index = indexOf(ctx);
-  const rect = inClips(el, full, index);
+  const { cut, rect } = inClips(el, full, index);
   const root = pinnedRootOf(self, index);
-  const harmless = pastBars(el, rect, root, pastLazy(el, full, given, ctx));
+  const harmless = pastBars(
+    el,
+    rect,
+    root,
+    pastCut(cut, pastLazy(el, full, given, ctx), index)
+  );
   const seen = ctx.pass("cover:seen", () => new Map<Element, boolean>());
   const glyphs = ctx.pass("cover:glyphs", () => new Map<Painter, Box[]>());
   const fixed = fixedRoot(el, root, chain, index);
@@ -7880,6 +8164,10 @@ const overlappedOn = (
         place: inIsland(rect, outer, ctx),
         near: inIsland(rect, outer, ctx),
         harmless: (node, style, shadow, away, spill, at) =>
+          (!shadow &&
+            spill === undefined &&
+            style.content === "normal" &&
+            scrollsClear(node, el, rect, chain.slice(level), index, ctx)) ||
           harmless?.(node, style, shadow, away, spill, at) === true ||
           behind(node, style),
         kin,

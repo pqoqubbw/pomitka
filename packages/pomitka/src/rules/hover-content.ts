@@ -1,5 +1,11 @@
 import { DOC } from "../core/doc";
-import { boxedBy, describe, isInvisible } from "../core/dom";
+import {
+  boxedBy,
+  describe,
+  isAriaHidden,
+  isInvisible,
+  tagOf,
+} from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { paintsBox } from "../core/fills";
 import { note } from "../core/sheet";
@@ -63,6 +69,19 @@ const PATH_SLACK = 8;
 
 const MIN_SIZE = 4;
 
+const NEAR = 96;
+
+const KEPT_KEYS: ReadonlySet<string> = new Set([
+  "Alt",
+  "Control",
+  "Escape",
+  "Meta",
+  "Shift",
+  "Tab",
+]);
+
+const NON_SPACE = /\S/u;
+
 const PSEUDOS = ["::before", "::after"] as const;
 
 const SAMPLES = [0.2, 0.5, 0.8];
@@ -76,6 +95,9 @@ const LIVE =
   '[role="alert" i], [role="status" i], [role="log" i], [role="alertdialog" i], [aria-live]:not([aria-live="off" i])';
 
 const MODAL = 'dialog, [aria-modal="true" i]';
+
+const LAYERS =
+  '[aria-haspopup][aria-expanded="true" i], [role="combobox" i][aria-expanded="true" i], [role="menu" i], [role="listbox" i], [role="dialog" i], [role="alertdialog" i], dialog[open]';
 
 const ROLE_SPLIT = /\s+/u;
 
@@ -245,7 +267,63 @@ const contentOf = (node: Element): Element | null => {
   return isPositioned(node) || isPopoverOpen(node) ? node : null;
 };
 
-const UNREACHED_DRAWING = '[tabindex^="-"]';
+const UNREACHED = '[tabindex^="-"]';
+
+const PAGE_PARTS = 'main, [role="main"], h1';
+
+const holdsPage = (el: Element): boolean =>
+  tagOf(el) === "html" ||
+  tagOf(el) === "body" ||
+  (matchesOf(el, UNREACHED) &&
+    (matchesOf(el, PAGE_PARTS) || el.querySelector(PAGE_PARTS) !== null));
+
+const speaks = (content: Element): boolean =>
+  NON_SPACE.test(content.textContent ?? "") ||
+  matchesOf(content, TEXT_OR_MEDIA) ||
+  content.querySelector(TEXT_OR_MEDIA) !== null ||
+  content.shadowRoot !== null ||
+  content.querySelector("*:not(:defined), slot") !== null;
+
+const wraps = (el: Element): boolean =>
+  !matchesOf(el, TRIGGER) && el.querySelector(TRIGGER) !== null;
+
+const gapOf = (a: Box, b: Box): number =>
+  Math.max(
+    a.left - b.right,
+    b.left - a.right,
+    a.top - b.bottom,
+    b.top - a.bottom
+  );
+
+const LIFTED: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const FILL_SLACK = 2;
+
+const fillsFrame = (picture: Element): boolean => {
+  if (!(picture instanceof HTMLElement)) {
+    return false;
+  }
+
+  const frame = picture.offsetParent;
+
+  if (frame === null || frame === picture.ownerDocument.body) {
+    return false;
+  }
+
+  return (
+    Math.abs(frame.clientWidth - picture.offsetWidth) <= FILL_SLACK &&
+    Math.abs(frame.clientHeight - picture.offsetHeight) <= FILL_SLACK
+  );
+};
+
+const popsUp = (picture: Element): boolean =>
+  LIFTED.has(getComputedStyle(picture).position) && !fillsFrame(picture);
+
+const belongs = (content: Element, trigger: Element): boolean =>
+  !matchesOf(content, "label") &&
+  (!matchesOf(content, "img") || popsUp(content)) &&
+  speaks(content) &&
+  gapOf(boxOf(content), trigger.getBoundingClientRect()) <= NEAR;
 
 const triggerOf = (el: Element): Element => {
   const trigger = closestOf(el, TRIGGER);
@@ -255,7 +333,7 @@ const triggerOf = (el: Element): Element => {
   }
 
   const parent =
-    trigger instanceof SVGElement && matchesOf(trigger, UNREACHED_DRAWING)
+    trigger instanceof SVGElement && matchesOf(trigger, UNREACHED)
       ? parentOf(trigger)
       : null;
 
@@ -518,8 +596,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     if (
       !content ||
-      current.trigger === DOC.body(ctx.doc) ||
-      current.trigger === DOC.documentElement(ctx.doc) ||
+      holdsPage(current.trigger) ||
       shown.has(content) ||
       ctx.isOwn(content) ||
       content.contains(current.trigger) ||
@@ -534,7 +611,12 @@ const watch = (ctx: LiveContext): (() => void) => {
     const tooltip =
       matchesOf(content, TOOLTIP) || content.querySelector(TOOLTIP) !== null;
 
-    if (!tooltip && current.trigger.contains(content)) {
+    if (
+      !tooltip &&
+      (current.trigger.contains(content) ||
+        wraps(current.trigger) ||
+        isAriaHidden(current.trigger))
+    ) {
       pending.delete(node);
 
       return;
@@ -547,6 +629,10 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
 
     pending.delete(node);
+
+    if (!tooltip && !belongs(content, current.trigger)) {
+      return;
+    }
 
     shown.set(content, {
       arriving: false,
@@ -810,8 +896,27 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
   });
 
-  const dismissCheck = ctx.guard((item: Shown): void => {
+  const layersBeside = (item: Shown): Element[] =>
+    [...DOC.querySelectorAll(ctx.doc, LAYERS)].filter(
+      (layer) => !item.content.contains(layer) && isShowing(layer)
+    );
+
+  const disarm = (): void => {
+    armed = null;
+    pending.clear();
+  };
+
+  const press = ctx.guard((event: PointerEvent): void => {
+    if (event.isTrusted) {
+      disarm();
+    }
+
+    interrupt(event);
+  });
+
+  const dismissCheck = ctx.guard((item: Shown, layers: Element[]): void => {
     if (
+      layers.some((layer) => !isShowing(layer) || !matchesOf(layer, LAYERS)) ||
       !isShowing(item.content) ||
       item.content.getAnimations({ subtree: true }).length > 0 ||
       isError(item, ctx) ||
@@ -831,11 +936,17 @@ const watch = (ctx: LiveContext): (() => void) => {
     if (event.key === "Escape") {
       for (const item of shown.values()) {
         if (isShowing(item.content)) {
+          const layers = layersBeside(item);
+
           ctx.win.setTimeout(() => {
-            dismissCheck(item);
+            dismissCheck(item, layers);
           }, DISMISS_MS);
         }
       }
+    }
+
+    if (!KEPT_KEYS.has(event.key)) {
+      disarm();
     }
 
     interrupt(event);
@@ -886,7 +997,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
   DOC.addEventListener(ctx.doc, "pointermove", onMove, capture);
   DOC.addEventListener(ctx.doc, "pointerover", onOver, capture);
-  DOC.addEventListener(ctx.doc, "pointerdown", interrupt, capture);
+  DOC.addEventListener(ctx.doc, "pointerdown", press, capture);
   DOC.addEventListener(ctx.doc, "wheel", interrupt, capture);
   DOC.addEventListener(ctx.doc, "keydown", onKey, true);
   DOC.addEventListener(ctx.doc, "transitionend", onMotionEnd, capture);
@@ -900,7 +1011,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   return () => {
     DOC.removeEventListener(ctx.doc, "pointermove", onMove, capture);
     DOC.removeEventListener(ctx.doc, "pointerover", onOver, capture);
-    DOC.removeEventListener(ctx.doc, "pointerdown", interrupt, capture);
+    DOC.removeEventListener(ctx.doc, "pointerdown", press, capture);
     DOC.removeEventListener(ctx.doc, "wheel", interrupt, capture);
     DOC.removeEventListener(ctx.doc, "keydown", onKey, true);
     DOC.removeEventListener(ctx.doc, "transitionend", onMotionEnd, capture);

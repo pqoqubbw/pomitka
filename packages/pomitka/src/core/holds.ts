@@ -26,10 +26,12 @@ const holdsBox = (style: CSSStyleDeclaration): boolean =>
   CONTAINED.test(style.contain);
 
 const holdsFixed = (style: CSSStyleDeclaration): boolean =>
-  style.display === "inline" ? holdsInline(style) : holdsBox(style);
+  style.display !== "contents" &&
+  (style.display === "inline" ? holdsInline(style) : holdsBox(style));
 
 const holdsAbsolute = (style: CSSStyleDeclaration): boolean =>
-  style.position !== "static" || holdsFixed(style);
+  (style.position !== "static" && style.display !== "contents") ||
+  holdsFixed(style);
 
 const escapeOf = (style: CSSStyleDeclaration): string =>
   style.position === "fixed" || style.position === "absolute"

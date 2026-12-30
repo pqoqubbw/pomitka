@@ -38,6 +38,14 @@ type Snapshot = {
 };
 
 const RULE_ID = "aria-state-sync";
+const PARTS = /[,;،、]\s/u;
+
+const CLOCK = /\d+(?::\d+)+/gu;
+
+const NUMBERS = /-?\d+(?:\.\d+)?/gu;
+
+const DEFAULT_MAX = 100;
+
 const SPLIT = /\s+/u;
 const LOOKS =
   "the control looks different after the click but this state did not change";
@@ -116,6 +124,34 @@ const signatureOf = (el: Element): string => {
   ].join("|");
 };
 
+const inSeconds = (clock: string): string => {
+  let total = 0;
+
+  for (const part of clock.split(":")) {
+    total = total * 60 + Number(part);
+  }
+
+  return ` ${total} `;
+};
+
+const numbersIn = (text: string): number[] =>
+  (text.replace(CLOCK, inSeconds).match(NUMBERS) ?? []).map(Number);
+
+const saysNow = (el: Element, before: string | null): boolean => {
+  const now = Number(attrOf(el, "aria-valuenow") ?? Number.NaN);
+  const limit = Number(attrOf(el, "aria-valuemax") ?? DEFAULT_MAX);
+  const text = attrOf(el, "aria-valuetext") ?? "";
+  const told = numbersIn(text);
+  const old = numbersIn(before ?? "");
+  const kept =
+    told.includes(now) &&
+    !old.some((number, at) => number === now && told[at] !== now);
+
+  return now === limit
+    ? told[0] === now || (kept && old.includes(now))
+    : kept || text.split(PARTS).some((part) => numbersIn(part)[0] === now);
+};
+
 const boxOf = (el: Element): string => {
   const parent = parentOf(el);
 
@@ -189,6 +225,15 @@ const contradiction = (
   after !== "unknown" &&
   before !== after &&
   ((after === "shown" && state !== on) || (after === "hidden" && state === on));
+
+const movedOn = (el: Element, before: Look, look: Look): boolean => {
+  const retold = look.valuetext !== before.valuetext;
+
+  return retold
+    ? !saysNow(el, before.valuetext)
+    : (el instanceof HTMLInputElement && look.value !== before.value) ||
+        (look.box !== "" && look.box !== before.box);
+};
 
 const watch = (ctx: LiveContext): (() => void) => {
   const pending = new Map<number, Snapshot>();
@@ -274,12 +319,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     const look = lookOf(el);
 
     if (isRange(el) && kept("aria-valuenow")) {
-      const moved =
-        look.valuetext !== snap.look.valuetext ||
-        (el instanceof HTMLInputElement && look.value !== snap.look.value) ||
-        (look.box !== "" && look.box !== snap.look.box);
-
-      if (moved) {
+      if (movedOn(el, snap.look, look)) {
         report(
           "aria-valuenow",
           "review",

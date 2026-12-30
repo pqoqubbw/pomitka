@@ -224,6 +224,33 @@ const insetRect = (value: string, box: DOMRect): DOMRect | null => {
   return shrink(box, [top, right, bottom, left]);
 };
 
+const polygonRect = (value: string, box: DOMRect): DOMRect | null => {
+  const inner = POLYGON.exec(value.trim())?.groups?.inner;
+  const points =
+    inner === undefined
+      ? null
+      : pointsOf(inner.replace(RULE, ""), box.width, box.height);
+
+  if (points === null) {
+    return null;
+  }
+
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+
+  return new DOMRect(
+    box.left + left,
+    box.top + top,
+    Math.max(...xs) - left,
+    Math.max(...ys) - top
+  );
+};
+
+const clipBounds = (value: string, box: DOMRect): DOMRect | null =>
+  insetRect(value, box) ?? polygonRect(value, box);
+
 const ROUND = /^(?<kind>circle|ellipse)\((?<radii>.*?)(?:\bat (?<at>.*))?\)$/u;
 
 const GRID = [0.1, 0.3, 0.5, 0.7, 0.9];
@@ -336,4 +363,4 @@ const clipShare = (clip: string, box: DOMRect, view: DOMRect): number => {
   return points.filter(holds).length / points.length;
 };
 
-export { clipRects, clipShare, clipsAway, insetRect };
+export { clipBounds, clipRects, clipShare, clipsAway, insetRect };

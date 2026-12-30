@@ -225,6 +225,42 @@ const FIXED =
 
 const CLIPPED_TEXT: readonly EdgeCase[] = [
   {
+    expect: { "#a": "none", "#b": "none", "#c": "review" },
+    html: `<div id="a" style="${FIXED}; position: absolute; clip-path: inset(50%)">${LONG}</div><div style="position: absolute; clip: rect(0, 0, 0, 0)"><div id="b" style="${FIXED}">${LONG}</div></div><div id="c" style="${FIXED}; clip-path: inset(0px)">${LONG}</div>`,
+    name: "cut text that a clip hides whole (bits-ui.com)",
+    why: "a screen reader only text with its own width shows nothing on screen, so no part of it is cut for people",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<div style="position: relative"><div id="a" style="${FIXED}">${LONG}</div><div class="ant-listy-scrollbar" style="position: absolute; top: 0; right: 0; bottom: 0; width: 8px"></div></div><div class="ps" id="b" style="${FIXED}; position: relative">${LONG}<div class="ps__rail-y" style="position: absolute; top: 0; right: 0; width: 8px; height: 20px"><div class="ps__thumb-y"></div></div></div>`,
+    name: "list a script scrolls",
+    why: "a drawn scrollbar beside or inside the box moves its text",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<div style="position: relative; height: 300px"><div id="a" style="${FIXED}">${LONG}</div><div class="ps__rail-y" style="position: absolute; top: 0; right: 0; width: 8px; height: 300px"></div></div>`,
+    name: "cut heading at the top of a list a script scrolls",
+    why: "the scrollbar is as tall as the list and moves the list, not the text inside the heading",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<div style="position: relative; height: 300px"><div id="a" style="${FIXED}">${LONG}</div><div class="ps__rail-x" style="position: absolute; bottom: 0; left: 0; height: 8px; width: 120px"></div></div>`,
+    name: "cut heading as wide as the scrollbar at the foot of its list",
+    why: "a scrollbar far below the heading moves the list",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<div><div id="a" class="scrollbar-none" style="${FIXED}"><p class="scrollbar-none" style="margin: 0">${LONG}</p></div><p class="scrollbar-none">Next</p></div>`,
+    name: "class that only hides scrollbars",
+    why: "nothing scrolls the cut text",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="width: 200px; height: 60px; overflow: hidden"><div style="height: 66px; overflow: auto">${LONG} ${LONG}</div></div>`,
+    name: "scroller a little taller than its box",
+    why: "scrolling brings every line up",
+  },
+  {
     expect: { "#a": "review" },
     html: `<p id="a" style="${ELLIPSIS}">${LONG}</p>`,
     name: "ellipsis",

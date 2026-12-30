@@ -183,6 +183,11 @@ const PICKER = `
     </div>
   </div>`;
 
+const side = (left: string, item: string): string =>
+  `<div data-side style="${BOX}; --start: 0px; --end: 200px; overflow: hidden auto; scrollbar-width: none; mask-composite: intersect; mask-image: linear-gradient(to left, rgb(0, 0, 0) ${left}, rgba(0, 0, 0, 0) 100%), linear-gradient(to right, rgb(0, 0, 0) 100%, rgba(0, 0, 0, 0) 100%), linear-gradient(rgb(0, 0, 0) calc(100% - min(24px, var(--end))), rgba(0, 0, 0, 0) 100%), linear-gradient(to top, rgb(0, 0, 0) calc(100% - min(24px, var(--start))), rgba(0, 0, 0, 0) 100%), linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255))">
+    <div style="height: 376px"></div><p ${item} style="${TEXT}">Last page</p>
+  </div>`;
+
 const verdicts = (engine: Engine): string[] =>
   [...engine.issues.values()].map(
     (issue) => `${issue.el.textContent}: ${issue.tier} ${issue.reason ?? ""}`
@@ -397,6 +402,16 @@ describe("contrast under scroll fades", () => {
     current = engine;
 
     await expect(settled(engine)).resolves.toStrictEqual([]);
+  });
+
+  it("coss.com sidebar whose four edge fades intersect", async () => {
+    document.body.innerHTML = `<section>${side("100%", "")}${side("calc(100% - 60px)", 'data-expect="contrast:certain"')}</section>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    await expect(settled(engine)).resolves.toHaveLength(1);
   });
 
   it("a fixed edge fade still counts after a script mirrors the scroll into one unrelated property", async () => {
